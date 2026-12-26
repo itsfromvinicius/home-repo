@@ -1,3 +1,4 @@
+import itertools
 import json
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from scripts.coletor import (
     robo_x,
     rotina_vps,
     vps_chrome,
+    vps_trava,
 )
 
 AGORA = datetime(2026, 12, 27, 9, 30, tzinfo=UTC)
@@ -112,6 +114,7 @@ class Base(unittest.TestCase):
         lista.write_text("- https://x.com/rui (nota)\n", encoding="utf-8")
         self.reservar(AGORA + timedelta(hours=4))
         self.avisos, self.aberturas, self.carga, self.agora, self.enderecos = [], [], 1.0, AGORA, []
+        self.comandos = []
         modelo = mock.patch("scripts.aprender.modelo.perguntar", return_value="{}")
         self.modelo = modelo.start()
         self.addCleanup(modelo.stop)
@@ -125,7 +128,8 @@ class Base(unittest.TestCase):
 
     def mundo(self, aba):
         @contextmanager
-        def navegador(endereco):
+        def navegador(endereco, posse):
+            self.posse = posse
             self.enderecos.append(endereco)
             self.aberturas.append("abriu")
             try:
@@ -133,7 +137,15 @@ class Base(unittest.TestCase):
             finally:
                 self.aberturas.append("fechou")
 
-        return vps_chrome.Mundo(self.avisos.append, lambda _: None, lambda: self.agora, lambda: self.carga, self.persona / "tranca", navegador)
+        return vps_chrome.Mundo(self.avisos.append, lambda _: None, lambda: self.agora, lambda: self.carga, self.persona / "tranca", navegador, self.servico)
+
+    def servico(self, comando, *_):
+        self.comandos.append(comando)
+        if comando == "show":
+            return "frozen"
+        with vps_chrome._chrome_livre(self.persona / "tranca") as livre:
+            self.assertFalse(livre, comando)
+        return ""
 
     def ler(self, aba):
         return leitor_vps.ler(self.persona, self.mundo(aba))
@@ -301,11 +313,47 @@ class Rotina(Base):
         self.assertIn("marcados: 0 visitas, 0 s cada, 0.0 novos por visita, 1 adiadas", rotina_vps.resumo(self.persona))
 
 
+class Trava(Base):
+    def test_solta_no_meio_da_leitura_e_so_mexe_no_congelamento_com_a_trava(self):
+        with mock.patch.object(vps_trava.time, "monotonic", side_effect=itertools.count(0, 100)):
+            self.assertEqual(self.ler(Aba()), "ok")
+        self.assertGreater(self.comandos.count("thaw"), 10)
+        self.assertEqual(self.comandos.count("thaw"), self.comandos.count("freeze"))
+        self.assertEqual(self.comandos[-1], "freeze")
+
+    def test_quem_posta_entra_no_intervalo_e_erro_congela_de_novo(self):
+        entrou = []
+
+        def intervalo(_):
+            with vps_chrome._chrome_livre(self.persona / "tranca") as livre:
+                entrou.append(livre)
+
+        posse = vps_trava.Posse(self.persona / "tranca", intervalo, self.servico)
+        self.assertTrue(posse.pegar())
+        self.assertTrue(posse.respirar(0))
+        self.assertEqual((entrou, self.comandos), ([True], ["show", "thaw", "freeze", "show", "thaw"]))
+        posse.largar()
+        self.assertEqual(self.ler(Aba({})), "parou")
+        self.assertEqual((self.comandos[-1], self.posse.arquivo), ("freeze", None))
+
+    def test_ocupado_nao_toca_no_chrome_e_desiste_sem_fechar_aba(self):
+        contexto = mock.Mock(pages=[])
+        posse = vps_trava.Posse(self.persona / "tranca", lambda _: None, self.servico)
+        self.assertTrue(posse.pegar())
+        with vps_chrome._aba(contexto, "", posse):
+            posse.largar()
+            self.comandos.clear()
+            with vps_chrome._chrome_livre(self.persona / "tranca"):
+                self.assertFalse(posse.respirar(0))
+        self.assertEqual(self.comandos, [])
+        contexto.new_page.return_value.close.assert_not_called()
+
+
 class Porta(unittest.TestCase):
     def entrar(self, estado, aberta):
         porta = mock.patch.object(vps_chrome, "porta_aberta", return_value=aberta)
-        with mock.patch.object(vps_chrome, "login_sh", return_value=estado) as login, porta, vps_chrome._porta():
-            pass
+        with mock.patch.object(vps_chrome, "login_sh", return_value=estado) as login, porta:
+            vps_chrome._conferir_porta()
         return [chamada.args[0] for chamada in login.call_args_list]
 
     def test_sem_login_para_e_com_a_pagina_ligada_adia_sem_abrir(self):
@@ -314,24 +362,26 @@ class Porta(unittest.TestCase):
         with self.assertRaises(vps_chrome.Parar):
             self.entrar("logado no X: não\npágina: inactive", False)
 
-    def test_so_fecha_a_porta_que_ele_mesmo_abriu(self):
+    def test_porta_muda_adia_e_nunca_reinicia_o_chrome(self):
         estado = "logado no X: sim\npágina: inactive"
         self.assertEqual(self.entrar(estado, True), ["estado"])
-        self.assertEqual(self.entrar(estado, False), ["estado", "abrir-porta", "fechar-porta"])
+        with mock.patch.object(vps_chrome, "porta_aberta", return_value=False), mock.patch.object(vps_chrome, "login_sh", return_value=estado) as login:
+            self.assertRaises(vps_chrome.Adiar, vps_chrome._conferir_porta)
+        login.assert_called_once_with("estado")
 
     def test_usa_a_aba_fixa_sem_fechar_e_devolve_ao_lugar(self):
         fixa = mock.Mock(url="https://x.com/notifications")
         contexto = mock.Mock(pages=[fixa])
-        with vps_chrome._aba(contexto, "notifications") as aba:
+        with vps_chrome._aba(contexto, "notifications", mock.Mock()) as aba:
             self.assertIs(aba, fixa)
             fixa.url = "https://x.com/i/timeline"
         fixa.goto.assert_called_once_with("https://x.com/notifications", wait_until="domcontentloaded")
-        with vps_chrome._aba(contexto, "") as outra:
+        with vps_chrome._aba(contexto, "", mock.Mock()) as outra:
             self.assertIs(outra, contexto.new_page.return_value)
         outra.close.assert_called_once()
         fixa.close.assert_not_called()
         salvos = mock.Mock(url="https://x.com/i/history")
-        with vps_chrome._aba(mock.Mock(pages=[salvos]), "i/bookmarks") as aba:
+        with vps_chrome._aba(mock.Mock(pages=[salvos]), "i/bookmarks", mock.Mock()) as aba:
             self.assertIs(aba, salvos)
         salvos.goto.assert_not_called()
         salvos.close.assert_not_called()

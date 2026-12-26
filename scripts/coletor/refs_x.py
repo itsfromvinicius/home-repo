@@ -50,6 +50,7 @@ def colher(sessao, destino, vistos):
             if not item or item["id"] in vistos:
                 continue
             if pasta:
+                sessao.respirar(20)
                 arquivo = Path(pasta) / "prints" / f"{item['id'].split(':')[1]}.jpg"
                 item["print"] = _fotografar(sessao.aba, bruto["link"], arquivo) if campos.com_midia(item) else None
             vistos[item["id"]] = item

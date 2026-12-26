@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.coletor import guarda, refs_x_pagina
+from scripts.coletor import guarda, refs_x_pagina, vps_trava
 
 TRANCA_DO_CHROME = Path.home() / ".local/state/robo-vps/chrome.lock"
 LOGIN_SH = Path.home() / "video-dados/robo-vps/login.sh"
@@ -20,6 +20,7 @@ PORTA = 9227
 ABAS_FIXAS = {"notifications": "notifications", "i/bookmarks": "i/history"}
 CONTA = "/fromvinicius"
 VOLTAS = 40
+ESPERAS_DA_TELA = 4
 SEM_NOVIDADE = 3
 ENTRE_ROLAGENS = 5
 CARGA_MAXIMA = 10
@@ -56,42 +57,36 @@ def login_sh(comando):
 
 
 @contextmanager
-def _aba_propria(contexto):
+def _aba_propria(contexto, posse):
     aba = contexto.new_page()
     try:
         yield aba
     finally:
-        with suppress(Exception):
-            aba.close()
+        if posse.arquivo:
+            with suppress(Exception):
+                aba.close()
 
 
 def porta_aberta():
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{PORTA}/json/version", timeout=2):
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORTA}/json/version", timeout=10):
             return True
     except OSError:
         return False
 
 
-@contextmanager
-def _porta():
+def _conferir_porta():
     estado = login_sh("estado")
     if "página: inactive" not in estado:
         raise Adiar("a página de login está ligada")
     if "logado no X: sim" not in estado:
         raise Parar("login")
-    if porta_aberta():
-        yield
-        return
-    try:
-        login_sh("abrir-porta")
-        yield
-    finally:
-        login_sh("fechar-porta")
+    if not porta_aberta():
+        raise Adiar("o Chrome da VPS não respondeu na porta")
 
 
 @contextmanager
-def _aba(contexto, endereco):
+def _aba(contexto, endereco, posse):
     if endereco in ABAS_FIXAS:
         alvo = f"https://x.com/{ABAS_FIXAS[endereco]}"
         fixa = next((aba for aba in contexto.pages if aba.url.split("?")[0] == alvo), None)
@@ -100,20 +95,21 @@ def _aba(contexto, endereco):
             if fixa.url.split("?")[0] != alvo:
                 fixa.goto(f"https://x.com/{endereco}", wait_until="domcontentloaded")
             return
-    with _aba_propria(contexto) as aba:
+    with _aba_propria(contexto, posse) as aba:
         yield aba
 
 
 @contextmanager
-def chrome(endereco=""):
+def chrome(endereco, posse):
     from playwright.sync_api import Error, sync_playwright
 
-    with _porta(), sync_playwright() as motor:
+    _conferir_porta()
+    with sync_playwright() as motor:
         try:
             contexto = motor.chromium.connect_over_cdp(f"http://127.0.0.1:{PORTA}", timeout=20_000).contexts[0]
         except Error as erro:
             raise Adiar("o Chrome da VPS não respondeu na porta") from erro
-        with _aba(contexto, endereco) as aba:
+        with _aba(contexto, endereco, posse) as aba:
             yield aba
 
 
@@ -129,6 +125,7 @@ class Mundo(NamedTuple):
     carga: Callable = lambda: os.getloadavg()[0]
     tranca: Path = TRANCA_DO_CHROME
     navegador: Callable = chrome
+    servico: Callable = vps_trava.sistema
 
 
 def _marcados_para_postar(persona):
@@ -183,6 +180,11 @@ class Sessao(NamedTuple):
     persona: Path
     mundo: Mundo
     limitado: list
+    posse: vps_trava.Posse
+
+    def respirar(self, limite=vps_trava.SEGURAR):
+        if not self.posse.respirar(limite):
+            raise Adiar("o Chrome está em uso para postar")
 
     def conferir(self):
         if motivo := impedimento(self.persona, self.mundo):
@@ -203,18 +205,23 @@ class Sessao(NamedTuple):
         return estado
 
     def esperar_tela(self):
-        with suppress(Exception):
-            self.aba.wait_for_selector(refs_x_pagina.CARREGOU, timeout=30_000)
+        for _ in range(ESPERAS_DA_TELA):
+            self.respirar()
+            with suppress(Exception):
+                self.aba.wait_for_selector(refs_x_pagina.CARREGOU, timeout=15_000)
+                break
         self.mundo.dormir(ENTRE_ROLAGENS)
 
     def abrir(self, endereco):
-        self.aba.goto(f"https://x.com/{endereco}", wait_until="domcontentloaded")
+        self.respirar(15)
+        self.aba.goto(f"https://x.com/{endereco}", wait_until="domcontentloaded", timeout=40_000)
         self.esperar_tela()
         return self.conferir()
 
     def rolar(self, colher):
         parado = 0
         for _ in range(VOLTAS):
+            self.respirar()
             estado = self.conferir()
             novos, basta = colher(self.aba.evaluate(refs_x_pagina.ARTIGOS))
             parado = 0 if novos else parado + 1
@@ -238,10 +245,17 @@ def _esperar_a_vez(persona, mundo, espera):
 @contextmanager
 def vez(persona, mundo, endereco="", espera=ESPERA_DA_VEZ):
     _esperar_a_vez(persona, mundo, espera)
-    with _chrome_livre(mundo.tranca) as livre:
-        if not livre:
-            raise Adiar("o Chrome está em uso para postar")
-        with mundo.navegador(endereco) as aba:
+    posse = vps_trava.Posse(mundo.tranca, mundo.dormir, mundo.servico)
+    try:
+        minha = posse.pegar()
+    except (OSError, subprocess.SubprocessError) as erro:
+        raise Adiar("não consegui ver ou descongelar o Chrome") from erro
+    if not minha:
+        raise Adiar("o Chrome está em uso para postar")
+    try:
+        with mundo.navegador(endereco, posse) as aba:
             limitado = []
             aba.on("response", lambda r: limitado.append(r.url) if r.status == 429 and "x.com/" in r.url else None)
-            yield Sessao(aba, persona, mundo, limitado)
+            yield Sessao(aba, persona, mundo, limitado, posse)
+    finally:
+        posse.largar()
