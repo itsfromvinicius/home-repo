@@ -37,8 +37,16 @@ class Clone:
         self.repo.git("config", "core.editor", "true")
 
     def rodar(self, *args, **ambiente):
-        feito = subprocess.run(["git", *args], cwd=self.repo.raiz, capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", check=False, env={**os.environ, **ambiente})
+        feito = subprocess.run(
+            ["git", *args],
+            cwd=self.repo.raiz,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            env={**os.environ, **ambiente},
+        )
         return feito.returncode, feito.stdout + feito.stderr
 
     def sem_ganchos(self, *args):
@@ -82,12 +90,17 @@ def historia(clone, ate="HEAD"):
 
 def quatro_commits(clone, conflito=False):
     clone.repo.git("checkout", "-qb", "ramo")
-    conteudos = [("um.txt", "um\n"), ("dois.txt", "dois\n"), ("dado.txt", f"antes\n{SEGREDO}\ndepois\n"),
-                 ("quatro.txt", "quatro\n")]
+    conteudos = [
+        ("um.txt", "um\n"),
+        ("dois.txt", "dois\n"),
+        ("dado.txt", f"antes\n{SEGREDO}\ndepois\n"),
+        ("quatro.txt", "quatro\n"),
+    ]
     for numero, (caminho, conteudo) in enumerate(conteudos, start=1):
         clone.repo.adicionar(caminho, conteudo)
-        clone.sem_ganchos("commit", "-qm", f"commit {numero}\n\ncorpo {numero}",
-                          f"--author=Pessoa{numero} <{EMAIL_DO_DONO}>")
+        clone.sem_ganchos(
+            "commit", "-qm", f"commit {numero}\n\ncorpo {numero}", f"--author=Pessoa{numero} <{EMAIL_DO_DONO}>"
+        )
     clone.repo.git("checkout", "-q", "main")
     clone.commit("dado.txt" if conflito else "main.txt", "da main\n")
     clone.repo.git("checkout", "-q", "ramo")
@@ -136,8 +149,12 @@ class BarradoNaSequencia(unittest.TestCase):
                 self.assertEqual(codigo, 0, saida)
 
     def test_com_conflito_a_resolucao_ruim_e_barrada_e_a_limpa_passa(self):
-        continuar = {"merge": ("commit", "--no-edit"), "rebase": ("rebase", "--continue"),
-                     "rebase --apply": ("rebase", "--continue"), "cherry-pick": ("cherry-pick", "--continue")}
+        continuar = {
+            "merge": ("commit", "--no-edit"),
+            "rebase": ("rebase", "--continue"),
+            "rebase --apply": ("rebase", "--continue"),
+            "cherry-pick": ("cherry-pick", "--continue"),
+        }
         for nome, comando in continuar.items():
             for ruim in (SEGREDO, PESSOAL):
                 with self.subTest(nome=nome, ruim=ruim[:4]):
@@ -170,8 +187,16 @@ class SeguirDepoisDeBarrado(unittest.TestCase):
         self.assertLess(saida.index("--abort"), saida.index("Para continuar"))
         comandos = re.findall(r"^    (\S.*)$", saida.split("Para continuar")[1], re.M)
         for comando in comandos:
-            feito = subprocess.run(comando.replace("<arquivo>", "dado.txt"), shell=True, cwd=clone.repo.raiz,
-                                   capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+            feito = subprocess.run(
+                comando.replace("<arquivo>", "dado.txt"),
+                shell=True,
+                cwd=clone.repo.raiz,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
             self.assertEqual(feito.returncode, 0, comando + feito.stderr)
 
     def assert_tudo_entrou(self, clone, quantos):

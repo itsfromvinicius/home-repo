@@ -32,13 +32,26 @@ def clone_novo(teste):
 
 def tentar_commit(repo, caminho, conteudo):
     repo.adicionar(caminho, conteudo)
-    return subprocess.run(["git", "commit", "-q", "-m", "tentativa"], cwd=repo.raiz, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", check=False)
+    return subprocess.run(
+        ["git", "commit", "-q", "-m", "tentativa"],
+        cwd=repo.raiz,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
 
 
 def preparar(repo):
-    return subprocess.run([NPM, "run", "prepare", "--prefix", "scripts/freios"], cwd=repo.raiz, capture_output=True,
-                          text=True, encoding="utf-8", check=True).stdout
+    return subprocess.run(
+        [NPM, "run", "prepare", "--prefix", "scripts/freios"],
+        cwd=repo.raiz,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
 
 
 @unittest.skipUnless(NPM and SH, "npm e sh são necessários")
@@ -119,15 +132,31 @@ class PythonDoGancho(unittest.TestCase):
                 falso = Path(pasta) / nome
                 falso.write_text(f'#!{SH}\necho "{nome} $*"\n', encoding="utf-8")
                 falso.chmod(0o755)
-            return {g: subprocess.run([SH, str(RAIZ_PADRAO / ".githooks" / g), "MSG"], env={"PATH": pasta}, capture_output=True,
-                                      text=True, check=False).stdout.strip() for g in ("pre-commit", "commit-msg")}
+            return {
+                g: subprocess.run(
+                    [SH, str(RAIZ_PADRAO / ".githooks" / g), "MSG"],
+                    env={"PATH": pasta},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                ).stdout.strip()
+                for g in ("pre-commit", "commit-msg")
+            }
 
     def test_sem_python_o_gancho_usa_o_python3(self):
-        self.assertEqual(self.rodar_com("python3"), {"pre-commit": "python3 scripts/freios/freios.py --commit",
-                                                     "commit-msg": "python3 scripts/freios/freios.py --mensagem MSG"})
+        self.assertEqual(
+            self.rodar_com("python3"),
+            {
+                "pre-commit": "python3 scripts/freios/freios.py --commit",
+                "commit-msg": "python3 scripts/freios/freios.py --mensagem MSG",
+            },
+        )
 
     def test_o_push_nao_tem_gancho(self):
-        self.assertEqual(sorted(p.name for p in (RAIZ_PADRAO / ".githooks").iterdir()), ["commit-msg", "pre-applypatch", "pre-commit", "prepare-commit-msg"])
+        self.assertEqual(
+            sorted(p.name for p in (RAIZ_PADRAO / ".githooks").iterdir()),
+            ["commit-msg", "pre-applypatch", "pre-commit", "prepare-commit-msg"],
+        )
 
     def test_com_os_dois_o_gancho_usa_o_python(self):
         self.assertEqual(self.rodar_com("python", "python3")["pre-commit"], "python scripts/freios/freios.py --commit")

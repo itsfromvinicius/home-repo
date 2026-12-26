@@ -12,7 +12,7 @@ Nesta ordem, antes de dizer que a mudança está pronta:
 2. `python scripts/freios/freios.py --tudo --sem-testes` (regras em `docs/freios.md`). Sem a opção, roda a suíte inteira.
 3. `python -m scripts.mutar`: muda de propósito só as linhas que você mudou e vê se os testes percebem; nunca o arquivo todo. Skill `mutation-testing`.
 
-Lint: `ruff check --config scripts/freios/ruff.toml .`
+Lint: `ruff check --config scripts/freios/ruff.toml .`; o commit formata sozinho o que você pôs no stage.
 
 Arquivo de código para em 20 mil bytes (~5 mil tokens); o que já passa não cresce. Desenho de módulo: skill `codebase-design`.
 

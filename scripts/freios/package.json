@@ -9,6 +9,7 @@
     "@typescript-eslint/parser": "8.73.0",
     "eslint": "9.39.5",
     "globals": "17.14.0",
+    "oxfmt": "0.84.0",
     "typescript": "5.9.3"
   }
 }
