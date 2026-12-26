@@ -7,7 +7,7 @@ from scripts.freios.registro_da_pr import falta_da_revisao
 
 HEAD = "a" * 40
 PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", **dict.fromkeys(porta.PERIGOS, False), "revert_basta": True}
-LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "achados": []}
+LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "muda_a_tela": False, "achados": []}
 ACHADO = {"arquivo": "a.py", "linha": 3, "problema": "quebra com lista vazia"}
 CHAVE = "segredo-de-teste-com-tamanho-normal-0123456789"
 
@@ -34,7 +34,7 @@ class Veredito(unittest.TestCase):
                  json.dumps({"structured_output": LIMPA})]
         ruins += [resposta({**LIMPA, **muda}) for muda in ({"veredito": "clean"}, {"risco": "NENHUM"}, {"achados": None}, {"nota": "x"}, {"porta": None}, {"porta": {}},
                                                          *({"porta": {**PORTA, **p}} for p in ({"qual": "sim"}, {"motivo": " "}, {"motivo": "x" * 601}, {"revert_basta": "sim"}, {"mais": 1})),
-                                                         {"achados": [ACHADO]}, {"veredito": "FINDINGS"})]
+                                                         {"achados": [ACHADO]}, {"muda_a_tela": "não"}, {"veredito": "FINDINGS"})]
         ruins += [resposta({**LIMPA, "veredito": "FINDINGS", "achados": lista}) for lista in (
             [{**ACHADO, "arquivo": "b.py"}], [{**ACHADO, "linha": "3"}], [{**ACHADO, "linha": True}], [{**ACHADO, "problema": " "}],
             [{**ACHADO, "problema": "x" * 1501}], [{"arquivo": "a.py"}], ["x"], [ACHADO] * 21)]

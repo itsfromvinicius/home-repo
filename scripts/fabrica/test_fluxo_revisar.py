@@ -1,0 +1,65 @@
+import re
+import unittest
+from pathlib import Path
+
+FLUXOS = Path(__file__).parents[2] / ".github/workflows"
+
+
+def trabalhos_de(texto):
+    partes = re.split(r"(?m)^  (\w+):\n(?=    name:)", texto.split("\njobs:\n")[1])
+    return dict(zip(partes[1::2], partes[2::2], strict=True))
+
+
+def passos_de(trabalho):
+    return re.split(r"(?m)^      - ", trabalho.split("    steps:\n")[1])[1:]
+
+
+class Trabalhos(unittest.TestCase):
+    def setUp(self):
+        self.texto = (FLUXOS / "revisar.yml").read_text(encoding="utf-8")
+        self.trabalhos = trabalhos_de(self.texto)
+
+    def permissoes(self, nome):
+        achado = re.search(r"(?m)^    permissions:(?: \{\}\n|\n((?:      .+\n)+))", self.trabalhos[nome])
+        return set((achado[1] or "").split("\n")) - {""}
+
+    def test_leu_todos_os_trabalhos(self):
+        self.assertEqual(list(self.trabalhos), ["liberar", "agente", "porta", "escrita", "esperar", "juntar", "parar"])
+
+    def test_nenhum_checkout_e_da_pr(self):
+        refs = re.findall(r"(?m)^          ref: (.+)$", self.texto)
+        self.assertEqual(set(refs), {"${{ github.workflow_sha }}"})
+        self.assertEqual(len(refs), self.texto.count("actions/checkout@"))
+        self.assertNotIn("pull_request_target", self.texto)
+
+    def test_a_chave_do_claude_so_chega_a_quem_nao_tem_permissao(self):
+        com_chave = {nome: set(re.findall(r"secrets\.(\w+)", texto)) for nome, texto in self.trabalhos.items() if "secrets." in texto}
+        self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "escrita": {"FACTORY_PAT"}})
+        self.assertEqual(self.permissoes("agente"), set())
+        self.assertNotIn("github.token", self.trabalhos["agente"])
+        self.assertNotIn("artifact", self.texto)
+
+    def test_quem_escreve(self):
+        self.assertIn("\npermissions: {}\n", self.texto)
+        escrevem = {nome for nome in self.trabalhos if any("write" in p for p in self.permissoes(nome))}
+        self.assertEqual(escrevem, {"escrita", "esperar", "juntar", "parar"})
+        self.assertEqual({nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"juntar"})
+
+    def test_o_agente_nao_tem_ferramenta_e_a_versao_e_fixa(self):
+        self.assertIn('--tools "" --strict-mcp-config --setting-sources ""', self.trabalhos["agente"])
+        self.assertRegex(self.trabalhos["agente"], r"claude-code@\d+\.\d+\.\d+")
+
+    def test_nada_do_evento_entra_no_shell_e_toda_acao_e_presa(self):
+        for texto in self.trabalhos.values():
+            for passo in passos_de(texto):
+                self.assertNotIn("${{", passo.partition("run:")[2])
+            for acao in re.findall(r"uses: (.+)", texto):
+                self.assertRegex(acao, r"\A[\w/-]+@[0-9a-f]{40}\Z")
+
+    def test_o_merge_pede_etiqueta_pronta_e_chave_ligada(self):
+        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
+        self.assertIn("\n  group: fabrica-revisar-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
+
+
+if __name__ == "__main__":
+    unittest.main()

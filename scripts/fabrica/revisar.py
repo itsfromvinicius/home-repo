@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import check_da_porta, porta, porteiro, veredito
+from scripts.fabrica import check_da_porta, foto, porta, porteiro, veredito
 from scripts.fabrica.comum import Recusa, exigir_o_mesmo_corpo, gh, git, paginas, saida, trocar_etiqueta
 from scripts.fabrica.mesclar import da_fila, esperar, juntar
 from scripts.fabrica.no_ar import LISTA, avisos
@@ -21,8 +21,8 @@ MAXIMO_DE_ARQUIVOS = 2000
 MAXIMO_DOS_ARQUIVOS = 300_000
 ROBO = ("github-actions[bot]", 41898282)
 MANUAL = re.compile(r"\.github/|\.sandcastle/|scripts/fabrica/", re.IGNORECASE)
-CORRIGIR, DONO, LINHA, PRONTA, PARADA = "fabrica:corrigir", "fabrica:dono", "fabrica:porta", "fabrica:pronta", "fabrica:parada"
-FALTA = {PRONTA: "Ida e volta: entra quando os outros checks ficarem verdes", DONO: ESPERA_O_SIM, LINHA: "Falta a linha Door na forma certa",
+CORRIGIR, DONO, LINHA, FOTO, PRONTA, PARADA = (f"fabrica:{nome}" for nome in ("corrigir", "dono", "porta", "foto", "pronta", "parada"))
+FALTA = {PRONTA: "Ida e volta: entra quando os outros checks ficarem verdes", DONO: ESPERA_O_SIM, LINHA: "Falta a linha Door na forma certa", FOTO: "Muda a tela e o revisor não deixou foto neste commit",
          CORRIGIR: "A revisão achou defeito", PARADA: "A Fábrica parou: precisa de gente"}
 PEDE_O_SIM = """
 @{dono}, esta PR não volta atrás com um revert e só entra com o seu sim.
@@ -39,6 +39,7 @@ Porta: diga pelo diff, sem levar em conta o que o autor acha, se a mudança é b
 - mexe_em_segredo_ou_login: lê, grava, move ou expõe segredo, senha, token ou sessão, ou muda como alguém entra?
 - afrouxa_trava_ou_freio: tira, pula ou enfraquece teste, freio, permissão, aprovação ou limite?
 - revert_basta: reverter o commit basta para desfazer?
+muda_a_tela, fora da porta: muda alguma coisa que uma pessoa vê numa página, painel, aplicativo ou imagem gerada?
 Os avisos dizem que arquivo mudado é usado por serviço ligado: isso só pede que você confira se o revert basta."""
 CONFERENCIA = """
 Esta é a conferência de um conserto. Você recebe os achados da revisão anterior e só a diferença desde ela. Responda CLEAN se cada achado foi resolvido e a diferença não trouxe defeito novo. Se algum continua, repita-o."""
@@ -54,12 +55,19 @@ def permissao(repo, quem):
     return dita["permission"] if dita["user"]["id"] == quem["id"] else ""
 
 
-def etapa(feitas, head, corpo):
-    if any((feita["head"], feita["corpo"]) == (head, corpo) for feita in feitas):
+def etapa(feitas, pr, corpo):
+    head, de_novo = pr["head"]["sha"], {PARADA, FOTO} & {rotulo["name"] for rotulo in pr["labels"]}
+    if not de_novo and any((feita["head"], feita["corpo"]) == (head, corpo) for feita in feitas):
         raise Recusa("este commit, com este corpo, já foi revisado pela Fábrica")
-    if len({feita["head"] for feita in feitas} - {head}) >= MAXIMO_DE_REVISOES:
+    outras = [feita for feita in feitas if feita["head"] != head]
+    if len({feita["head"] for feita in outras}) >= MAXIMO_DE_REVISOES:
         raise Recusa("a PR já teve a revisão e as duas conferências")
-    return feitas[-1] if feitas else None
+    uteis = outras if de_novo else feitas
+    return uteis[-1] if uteis else None
+
+
+def ponta_da_principal(repo, principal):
+    return git("ls-remote", f"https://github.com/{repo}.git", f"refs/heads/{principal}").split()[0]
 
 
 def execucoes_de_hoje(repo, execucao):
@@ -91,11 +99,12 @@ def liberar(ambiente):
     if motivo:
         raise Recusa(motivo)
     numero, head, corpo = pr["number"], pr["head"]["sha"], porta.marca_do_corpo(pr["body"])
-    anterior = etapa(anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")), head, corpo)
+    anterior = etapa(anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")), pr, corpo)
     arquivos = [nome for um in paginas(f"repos/{repo}/pulls/{numero}/files?per_page=100") for nome in (um["filename"], um.get("previous_filename") or "")]
     manual = "sim" if any(MANUAL.match(nome) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS else ""
     lida = {"titulo": pr["title"], "corpo": porta.sem_a_porta(pr["body"])}
-    saida(ambiente, numero=numero, head=head, manual=manual, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}))
+    saida(ambiente, numero=numero, head=head, manual=manual, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}),
+          foto="falta" if foto.falta(repo, corrida["id"], head, arquivos) else "tem" if foto.tem(repo, corrida["id"], head) else "")
 
 
 def buscar(repo, *commits):
@@ -123,7 +132,7 @@ def pedido(ambiente):
     repo, head = ambiente["GITHUB_REPOSITORY"], ambiente["HEAD"]
     anterior, lida, principal = json.loads(ambiente["ANTERIOR"]), json.loads(ambiente["LIDA"]), ambiente["PRINCIPAL"]
     buscar(repo, principal, head, *([anterior["head"]] if anterior else []))
-    inicio = ponto_de_partida(anterior, git("ls-remote", f"https://github.com/{repo}.git", f"refs/heads/{principal}").split()[0], head)
+    inicio = ponto_de_partida(anterior, ponta_da_principal(repo, principal), head)
     texto = diferenca(inicio, head, "-U20")
     if not texto.strip() or len(texto) > MAXIMO_DO_DIFF:
         raise Recusa(f"o diff tem {len(texto)} letras; a revisão automática vai de 1 a {MAXIMO_DO_DIFF}")
@@ -149,12 +158,17 @@ def validar(ambiente):
 def conferir_porta(ambiente):
     repo, head = ambiente["GITHUB_REPOSITORY"], ambiente["HEAD"]
     pr = gh(f"repos/{repo}/pulls/{ambiente['NUMERO']}")
-    buscar(repo, head)
-    bruto = diferenca(git("merge-base", "HEAD", head).strip(), head, "--raw", "-z")
+    principal = ponta_da_principal(repo, ambiente["PRINCIPAL"])
+    buscar(repo, principal, head)
+    bruto = diferenca(git("merge-base", principal, head).strip(), head, "--raw", "-z")
     exigir_o_mesmo_corpo(pr, ambiente)
     base = "main" if pr["base"]["ref"] == ambiente["PRINCIPAL"] else pr["base"]["ref"]
     qual, motivos = porta.decidir(porta.Pedido(repo, bruto, pr["body"] or "", json.loads(ambiente["REVISAO"])["porta"], base))
     saida(ambiente, porta=json.dumps({"qual": qual, "motivos": motivos}, ensure_ascii=False))
+
+
+def sem_a_foto(dado, estado_da_foto):
+    return estado_da_foto == "falta" or (dado["muda_a_tela"] and estado_da_foto != "tem")
 
 
 def destino(dado, qual, conferencias):
@@ -170,18 +184,20 @@ def publicar(ambiente):
         raise Recusa("a PR mudou durante a revisão; nada foi publicado")
     exigir_o_mesmo_corpo(pr, ambiente)
     feitas = anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100"))
-    etapa(feitas, head, ambiente["CORPO"])
+    etapa(feitas, pr, ambiente["CORPO"])
     outras = len({feita["head"] for feita in feitas} - {head})
     dado, decidida = json.loads(ambiente["REVISAO"]), json.loads(ambiente["PORTA"])
     registro = veredito.Registro(head, pr["user"]["login"], f"Fábrica ({ambiente['MODELO']})", bool(feitas), ambiente["CORPO"])
     nova = destino(dado, decidida["qual"], outras)
+    if nova in {PRONTA, DONO} and sem_a_foto(dado, ambiente["FOTO"]):
+        nova = FOTO
+    check_da_porta.publicar(repo, head, ambiente["CORPO"], (check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova]))
     motivos = "".join(f"\n> {veredito.limpo(motivo)}\n>" for motivo in decidida["motivos"])
     execucao = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
     pede = PEDE_O_SIM.format(dono=repo.split("/")[0], repo=repo, numero=numero, curto=head[:8]) if nova == DONO else ""
     estado = f"Porta: **{decidida['qual']}**. Etiqueta: `{nova}`. [Execução]({execucao})\n{motivos}{pede}\n\n{veredito.marca(dado, registro)}"
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": estado}))
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": veredito.texto_do_registro(dado, registro)}), token=ambiente["REGISTRO_TOKEN"])
-    check_da_porta.publicar(repo, head, ambiente["CORPO"], (check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova]))
     trocar_etiqueta(repo, numero, nova)
     saida(ambiente, destino=nova)
     print(f"✓ {dado['veredito']} em {head}: {nova}")

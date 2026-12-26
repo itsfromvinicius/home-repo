@@ -2,23 +2,21 @@ import contextlib
 import io
 import json
 import os
-import re
 import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from scripts.fabrica import check_da_porta, comum, porta, revisar, veredito
+from scripts.fabrica import check_da_porta, comum, foto, porta, revisar, veredito
 from scripts.freios.registro_da_pr import falta_da_revisao
 
-FLUXOS = Path(__file__).parents[2] / ".github/workflows"
 REPO, ROBO = "itsfromvinicius/fabrica-teste", {"type": "Bot", "login": "github-actions[bot]", "id": 41898282}
 CHAVE = "chave-de-mentira-com-tamanho-normal-0123"
 PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", **dict.fromkeys(porta.PERIGOS, False), "revert_basta": True}
 PAT = {"type": "User", "login": "itsfromvinicius", "id": 48294278}
-CORRIDA = {"path": ".github/workflows/agent-review.yml", "event": "pull_request", "conclusion": "success", "head_branch": "pr", "head_repository": {"full_name": REPO}, "triggering_actor": {"login": "p", "id": 1}}
-LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "achados": []}
+CORRIDA = {"id": 77, "path": ".github/workflows/agent-review.yml", "event": "pull_request", "conclusion": "success", "head_branch": "pr", "head_repository": {"full_name": REPO}, "triggering_actor": {"login": "p", "id": 1}}
+LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "muda_a_tela": False, "achados": []}
 CORPO = "Door: two-way"
 VOLTA = '{"qual":"ida e volta","motivos":[]}'
 RUIM = {**LIMPA, "veredito": "FINDINGS", "risco": "ALTA", "achados": [{"arquivo": "docs/adr/a.md", "linha": 1, "problema": "errado"}]}
@@ -34,7 +32,7 @@ class GitHubFalso:
     def __init__(self, head):
         self.pr = {"number": 5, "title": "t", "body": CORPO, "state": "open", "user": {"login": "pessoa"},
                    "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}, "labels": []}
-        self.abertas, self.portas = [self.pr], []
+        self.abertas, self.portas, self.fotos = [self.pr], [], []
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
@@ -53,7 +51,7 @@ class GitHubFalso:
         if "/check-runs" in caminho:
             return [{"check_runs": []}]
         if "/actions/runs/" in caminho:
-            return {"workflow_id": 9}
+            return {"workflow_id": 9, "artifacts": self.fotos if "/runs/77/" in caminho else []}
         if "/actions/workflows/" in caminho:
             return [{"workflow_runs": [{"conclusion": None}] * self.execucoes + [{"conclusion": "skipped"}] * 50}]
         if "/pulls?" in caminho:
@@ -85,7 +83,7 @@ class Fluxo(unittest.TestCase):
         self.git("switch", "-q", "main")
         self.github, self.corrida = GitHubFalso(self.head), CORRIDA
         origem = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.repo}.insteadOf", "GIT_CONFIG_VALUE_0": f"https://github.com/{REPO}.git"}
-        for troca in (mock.patch.object(revisar, "gh", self.github), mock.patch.object(comum, "gh", self.github), mock.patch.object(check_da_porta, "gh", self.github), mock.patch.dict(os.environ, origem)):
+        for troca in (mock.patch.object(revisar, "gh", self.github), mock.patch.object(comum, "gh", self.github), mock.patch.object(check_da_porta, "gh", self.github), mock.patch.object(foto, "gh", self.github), mock.patch.dict(os.environ, origem)):
             troca.start()
             self.addCleanup(troca.stop)
 
@@ -113,7 +111,7 @@ class Fluxo(unittest.TestCase):
         saida.write_text("", encoding="utf-8")
         ambiente = {"GITHUB_EVENT_PATH": str(self.pasta / "evento.json"), "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "MODELO": "m",
                     "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "CORPO": porta.marca_do_corpo(self.github.pr["body"]), "HEAD": self.head, "NUMERO": "5",
-                    "LIDA": json.dumps(lida), "PRINCIPAL": "main", "REGISTRO_TOKEN": "pat"}
+                    "LIDA": json.dumps(lida), "PRINCIPAL": "main", "REGISTRO_TOKEN": "pat", "FOTO": ""}
         fala = io.StringIO()
         with mock.patch.dict(os.environ, {**ambiente, **mais}), contextlib.redirect_stdout(fala):
             codigo = revisar.main([passo])
@@ -279,68 +277,46 @@ class Fluxo(unittest.TestCase):
             self.assertIsNone(self.tudo())
         self.assertEqual(self.github.comentarios, [])
 
+    def test_tela_sem_foto_do_revisor_neste_commit_nao_entra(self):
+        foto_de = {"name": f"foto-{self.head}", "size_in_bytes": 9, "expired": False}
+        for arquivos, fotos, dita in ((["a/pagina.html"], [], "falta"), (["a/pagina.js"], [{**foto_de, "name": "foto-" + "b" * 40}], "falta"), (["a/x.css"], [{**foto_de, "size_in_bytes": 0}], "falta"),
+                                      (["a/pagina.html"], [foto_de], "tem"), (["a/test_x.js", "a/b.test.js", "scripts/freios/a.mjs", "a.py"], [], ""), (["a.py"], [foto_de], "tem")):
+            with self.subTest(arquivos=arquivos, fotos=fotos):
+                self.github.arquivos, self.github.fotos = arquivos, fotos
+                self.assertEqual(self.rodar("liberar")[1]["foto"], dita)
+        for muda, dita, nova in ((False, "falta", "fabrica:foto"), (True, "", "fabrica:foto"), (True, "tem", "fabrica:pronta"), (False, "", "fabrica:pronta")):
+            with self.subTest(muda=muda, dita=dita):
+                self.github.comentarios, self.github.portas = [], []
+                self.rodar("publicar", REVISAO=json.dumps({**LIMPA, "muda_a_tela": muda}), PORTA=VOLTA, FOTO=dita)
+                self.assertIn(nova, self.github.rotulos)
+                self.assertEqual(self.github.portas[0][1], "success" if nova == "fabrica:pronta" else "failure")
+
+    def test_o_dono_e_chamado_com_o_commit_na_mao(self):
+        self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA='{"qual":"sem volta","motivos":["x"]}')
+        self.assertEqual(self.github.portas, [(self.head, "failure", "Espera o sim do dono")])
+        self.assertIn(f"cole `5@{self.head[:8]}`", self.github.comentarios[0]["body"])
+
+    def test_parada_por_falha_ou_sem_foto_pode_ser_revista_no_mesmo_commit(self):
+        velha = {"head": "a" * 40, "corpo": "x", "achados": []}
+        feitas = [velha, {"head": self.head, "corpo": "y", "achados": []}]
+        self.github.pr["labels"] = []
+        with self.assertRaises(comum.Recusa):
+            revisar.etapa(feitas, self.github.pr, "y")
+        for nome in ("fabrica:parada", "fabrica:foto"):
+            with self.subTest(nome=nome):
+                self.github.pr["labels"] = [{"name": nome}]
+                self.assertEqual(revisar.etapa(feitas, self.github.pr, "y"), velha)
+                self.assertIsNone(revisar.etapa(feitas[1:], self.github.pr, "y"))
+        self.github.pr["labels"] = [{"name": "fabrica:corrigir"}]
+        with self.assertRaises(comum.Recusa):
+            revisar.etapa(feitas, self.github.pr, "y")
+
     def test_parar_troca_a_etiqueta(self):
         self.rodar("parar")
         self.assertEqual(sorted(self.github.rotulos), ["bug", "fabrica:parada"])
         self.rodar("parar", MANUAL="sim")
         self.assertEqual(["manual" in c["body"] for c in self.github.comentarios], [False, True])
         self.assertEqual([p[:2] for p in self.github.portas], [(self.head, "failure")] * 2)
-
-
-def trabalhos_de(texto):
-    partes = re.split(r"(?m)^  (\w+):\n(?=    name:)", texto.split("\njobs:\n")[1])
-    return dict(zip(partes[1::2], partes[2::2], strict=True))
-
-
-def passos_de(trabalho):
-    return re.split(r"(?m)^      - ", trabalho.split("    steps:\n")[1])[1:]
-
-
-class Trabalhos(unittest.TestCase):
-    def setUp(self):
-        self.texto = (FLUXOS / "revisar.yml").read_text(encoding="utf-8")
-        self.trabalhos = trabalhos_de(self.texto)
-
-    def permissoes(self, nome):
-        achado = re.search(r"(?m)^    permissions:(?: \{\}\n|\n((?:      .+\n)+))", self.trabalhos[nome])
-        return set((achado[1] or "").split("\n")) - {""}
-
-    def test_leu_todos_os_trabalhos(self):
-        self.assertEqual(list(self.trabalhos), ["liberar", "agente", "porta", "escrita", "esperar", "juntar", "parar"])
-
-    def test_nenhum_checkout_e_da_pr(self):
-        refs = re.findall(r"(?m)^          ref: (.+)$", self.texto)
-        self.assertEqual(set(refs), {"${{ github.event.repository.default_branch }}"})
-        self.assertEqual(len(refs), self.texto.count("actions/checkout@"))
-        self.assertNotIn("pull_request_target", self.texto)
-
-    def test_a_chave_do_claude_so_chega_a_quem_nao_tem_permissao(self):
-        com_chave = {nome: set(re.findall(r"secrets\.(\w+)", texto)) for nome, texto in self.trabalhos.items() if "secrets." in texto}
-        self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "escrita": {"FACTORY_PAT"}})
-        self.assertEqual(self.permissoes("agente"), set())
-        self.assertNotIn("github.token", self.trabalhos["agente"])
-        self.assertNotIn("artifact", self.texto)
-
-    def test_quem_escreve(self):
-        self.assertIn("\npermissions: {}\n", self.texto)
-        escrevem = {nome for nome in self.trabalhos if any("write" in p for p in self.permissoes(nome))}
-        self.assertEqual(escrevem, {"escrita", "esperar", "juntar", "parar"})
-        self.assertEqual({nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"juntar"})
-
-    def test_o_agente_nao_tem_ferramenta_e_a_versao_e_fixa(self):
-        self.assertIn('--tools "" --strict-mcp-config --setting-sources ""', self.trabalhos["agente"])
-        self.assertRegex(self.trabalhos["agente"], r"claude-code@\d+\.\d+\.\d+")
-
-    def test_nada_do_evento_entra_no_shell_e_toda_acao_e_presa(self):
-        for texto in self.trabalhos.values():
-            for passo in passos_de(texto):
-                self.assertNotIn("${{", passo.partition("run:")[2])
-            for acao in re.findall(r"uses: (.+)", texto):
-                self.assertRegex(acao, r"\A[\w/-]+@[0-9a-f]{40}\Z")
-
-    def test_o_merge_pede_etiqueta_pronta_e_chave_ligada(self):
-        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
-        self.assertIn("\n  group: fabrica-revisar-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
 
 
 if __name__ == "__main__":

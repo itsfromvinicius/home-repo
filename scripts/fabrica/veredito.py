@@ -16,11 +16,12 @@ PORTA = {
     "properties": {"qual": {"enum": list(RESPOSTAS)}, "motivo": {"type": "string"}, **{campo: {"type": "boolean"} for campo in SIM_OU_NAO}},
 }
 ESQUEMA = {
-    "type": "object", "additionalProperties": False, "required": ["veredito", "risco", "porta", "achados"],
+    "type": "object", "additionalProperties": False, "required": ["veredito", "risco", "porta", "muda_a_tela", "achados"],
     "properties": {
         "veredito": {"enum": [LIMPO, ACHADOS]},
         "risco": {"enum": list(RISCOS)},
         "porta": PORTA,
+        "muda_a_tela": {"type": "boolean"},
         "achados": {"type": "array", "maxItems": MAXIMO_DE_ACHADOS, "items": {
             "type": "object", "additionalProperties": False, "required": ["arquivo", "linha", "problema"],
             "properties": {"arquivo": {"type": "string"}, "linha": {"type": "integer"}, "problema": {"type": "string"}}}},
@@ -73,7 +74,8 @@ def conferir_porta(dita):
 
 
 def validar(dado, caminhos):
-    exigir(isinstance(dado, dict) and set(dado) == {"veredito", "risco", "porta", "achados"}, "resposta fora do formato")
+    exigir(isinstance(dado, dict) and set(dado) == {"veredito", "risco", "porta", "muda_a_tela", "achados"}, "resposta fora do formato")
+    exigir(isinstance(dado["muda_a_tela"], bool), "muda_a_tela não é sim ou não")
     exigir(dado["veredito"] in (LIMPO, ACHADOS), "veredito desconhecido")
     exigir(dado["risco"] in RISCOS, "risco desconhecido")
     conferir_porta(dado["porta"])

@@ -28,12 +28,13 @@ jobs:
       manual: ${{ steps.liberar.outputs.manual }}
       anterior: ${{ steps.liberar.outputs.anterior }}
       lida: ${{ steps.liberar.outputs.lida }}
+      foto: ${{ steps.liberar.outputs.foto }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - id: liberar
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,7 +57,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - id: pedido
         env:
           HEAD: ${{ needs.liberar.outputs.head }}
@@ -100,7 +101,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - id: porta
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,7 +129,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - id: publicar
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,6 +139,7 @@ jobs:
           CORPO: ${{ needs.liberar.outputs.corpo }}
           REVISAO: ${{ needs.agente.outputs.revisao }}
           PORTA: ${{ needs.porta.outputs.porta }}
+          FOTO: ${{ needs.liberar.outputs.foto }}
           MODELO: ${{ vars.FABRICA_MODELO || 'opus' }}
         run: python3 -m scripts.fabrica.revisar publicar
 
@@ -157,7 +159,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - env:
           GH_TOKEN: ${{ github.token }}
           NUMERO: ${{ needs.liberar.outputs.numero }}
@@ -183,7 +185,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - name: Testar a soma com a main e juntar essa soma
         env:
           GH_TOKEN: ${{ github.token }}
@@ -214,7 +216,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.workflow_sha }}
       - id: parar
         env:
           GH_TOKEN: ${{ github.token }}

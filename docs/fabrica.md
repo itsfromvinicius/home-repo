@@ -77,6 +77,7 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 | `fabrica:pronta` | nada: entra na fila quando os checks ficam verdes |
 | `fabrica:dono` | o sim do dono |
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
+| `fabrica:foto` | o revisor abrir a página e deixar a foto dele neste commit (`agent:review` de novo) |
 | `fabrica:corrigir` | consertar os achados, ou o que quebrou na soma, e pôr `agent:review` de novo |
 | `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
 
@@ -86,6 +87,9 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - O evento é `workflow_run`, que roda o código da main. O GitHub bloqueia `pull_request_target` em repositório público.
 - "Porta" é check obrigatório na proteção da main, preso ao app do GitHub Actions. Sem ele verde, `gh pr merge` também não passa. Commit novo não tem "Porta": o sim cai.
 - O dono e os agentes usam o mesmo login. A proteção segura descuido e atalho; quem tem esse login ainda pode apertar o botão do sim, publicar um "Porta" de outro workflow ou tirar a proteção.
+- PR que muda tela (arquivo de página, ou o segundo revisor diz que muda) só passa se a revisão guardou uma foto com o SHA do commit: `foto.py` lê isso na execução, não no texto. Ele confere que a foto existe, não o que ela mostra.
+- Cada execução usa o código do commit em que nasceu (`github.workflow_sha`), para o fluxo e o código nunca virem de versões diferentes.
+- Repor `agent:review` no mesmo commit só vale se a PR está em `fabrica:parada` ou `fabrica:foto`.
 - Quem sai da fila recebe o motivo na PR, e as outras seguem.
 - Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.
