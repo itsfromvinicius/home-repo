@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -67,6 +68,17 @@ class Vazamento(unittest.TestCase):
         self.assertEqual(feito.returncode, 0, feito.stderr)
         self.assertIn(aviso, feito.stderr)
         self.assertNotIn("Traceback", feito.stderr)
+
+    def test_o_que_sobe_e_conferido_fora_de_aprender_tambem(self):
+        self.escrever(self.repo / "scripts/outra/nota.md", REAL + "\n")
+        self.git("add", "-A")
+        mensagem = self.casa / "mensagem"
+        self.escrever(mensagem, "x\n")
+        for extra, codigo in (([], 0), (["--tudo-que-sobe"], 1)):
+            feito = subprocess.run([sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
+                                   cwd=self.repo, capture_output=True, text=True,
+                                   env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"})
+            self.assertEqual(feito.returncode, codigo, feito.stderr)
 
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
         for conteudo, tipo in (

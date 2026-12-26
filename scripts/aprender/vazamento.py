@@ -20,6 +20,7 @@ MENOR_TRECHO = 8
 DE_CODIGO = frozenset("=()[]{}")
 MENOR_NOME = 4
 MENSAGEM = "mensagem do commit"
+TUDO_QUE_SOBE = "--tudo-que-sobe"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
 
@@ -154,10 +155,10 @@ def _novas(lados, base):
     return {linha for lado in contra for linha in acrescidas(lado)}
 
 
-def _conferir(mensagem, persona, mesa):
+def _conferir(mensagem, persona, mesa, tudo):
     lados = _lados()
     base = _base_na_main(lados)
-    if not _da_area(base):
+    if not (tudo or _da_area(base)):
         return []
     linhas = [*_novas(lados, base), *_da_mensagem(mensagem)]
     return sorted({*_nas_listas(linhas, persona), *_nas_mensagens(linhas, persona, mesa)})
@@ -169,8 +170,9 @@ def _recusar(motivo):
 
 
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
+    pedidos = argumentos or sys.argv[1:]
     try:
-        achados = _conferir(Path((argumentos or sys.argv[1:])[0]), persona, mesa)
+        achados = _conferir(Path(pedidos[-1]), persona, mesa, TUDO_QUE_SOBE in pedidos)
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}")
     except Exception as erro:

@@ -10,6 +10,7 @@ Nesta ordem, antes de dizer que a mudança está pronta:
 
 1. `python -m unittest <módulos de teste do que mudou>`. A suíte inteira é do CI: `gh workflow run suite-a-pedido.yml --ref <branch>`.
 2. `python scripts/freios/freios.py --tudo --sem-testes` (regras em `docs/freios.md`). Sem a opção, roda a suíte inteira.
+3. `python -m scripts.mutar`: muda de propósito só as linhas que você mudou e vê se os testes percebem; nunca o arquivo todo. Skill `mutation-testing`.
 
 Lint: `ruff check --config scripts/freios/ruff.toml .`
 
