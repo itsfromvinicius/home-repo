@@ -34,6 +34,17 @@ jobs:
         run: |
           python3 ensaio/mut.py scripts/robo_facebook/tela.py 'if _publico_na_tela(dialogo) != pedido.publico:' 'if False:'
           ! ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_tela.NaPaginaFalsa.test_tela_errada_antes_do_clique_nao_publica
+      - name: Mutantes do roteiro
+        if: always()
+        run: |
+          git checkout -q scripts
+          A=scripts/robo_facebook/janela/roteiro.py
+          mata() { python3 ensaio/mut.py $A "$1" "$2"; ! git diff --quiet $A || { echo "NAO APLICOU $1"; exit 1; }; if ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_roteiro >/tmp/m 2>&1; then echo "MUTANTE VIVO: $1"; exit 1; fi; echo "MUTANTE morto: $1: $(tail -1 /tmp/m)"; git checkout -q $A; }
+          mata 'if achadas - {"public_profile"} != set(PERMISSOES):' 'if False:'
+          mata 'if self.do_dono:' 'if False:'
+          mata 'first.fill(chaves[0])' 'first.fill(chaves[0]); self.curta = chaves[0]'
+          mata 'CHAVE.sub("[chave]", feito.stdout.strip())' 'feito.stdout.strip()'
+          mata 'if any(q.evaluate(TEM_SENHA) for q in pagina.frames):' 'if False:'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
