@@ -81,10 +81,5 @@
       "motivo": "tem funções acima dos limites de saúde; o dono mandou deixá-lo de fora até ser dividido em módulos; esta exclusão sai junto com a divisão e do extend-exclude do ruff.toml"
     }
   ],
-  "eslint": [
-    {
-      "glob": ".sandcastle/agent-workflows/review/diff-lines.ts",
-      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está (26/12); uma função passa do teto de complexidade"
-    }
-  ]
+  "eslint": []
 }

@@ -68,4 +68,8 @@ export default [
     files: ['.pi/extensions/**/*.ts', '.pi/extensions/**/*.mts'],
     rules: extensoesDoPi,
   },
+  {
+    files: ['.sandcastle/agent-workflows/review/diff-lines.ts'],
+    rules: { complexity: ['error', 10] },
+  },
 ];

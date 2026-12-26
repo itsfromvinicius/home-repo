@@ -55,13 +55,11 @@ class TesteDoArquivoUnicoDeExcecoes(unittest.TestCase):
     def test_a_fabrica_do_modelo_so_escapa_de_comentario_e_de_tamanho(self):
         contexto = contexto_de_memoria({})
         workflows = [f".github/workflows/{nome}" for nome in DO_MODELO]
-        for caminho in [*workflows, ".sandcastle/agent-workflows/review/review.ts"]:
+        for caminho in [*workflows, ".sandcastle/agent-workflows/review/review.ts", ".sandcastle/agent-workflows/review/diff-lines.ts"]:
             with self.subTest(caminho=caminho):
                 presas = {categoria for categoria in CATEGORIAS if contexto.excecao(categoria, caminho)}
                 self.assertEqual(presas - {"tamanho"}, {"comentarios"})
                 self.assertEqual("tamanho" in presas, caminho.endswith("agent-implement-spec.yml"))
-        no_diff_lines = {categoria for categoria in CATEGORIAS if contexto.excecao(categoria, ".sandcastle/agent-workflows/review/diff-lines.ts")}
-        self.assertEqual(no_diff_lines, {"comentarios", "eslint"})
         for vizinho in (".github/workflows/agent-outro.yml", ".github/workflows/freios.yml", ".sandcastle/x.ts", "x/.sandcastle/agent-workflows/a.ts"):
             with self.subTest(vizinho=vizinho):
                 self.assertFalse(contexto.excecao("comentarios", vizinho))
