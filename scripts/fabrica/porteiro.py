@@ -7,8 +7,20 @@ DE_PR = "agent:review"
 REVISOR_DO_MODELO = ".github/workflows/agent-review.yml"
 BLOQUEADA = "agent:blocked"
 LIGADA = "ligada"
-DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/", "scripts/freios/", "scripts/video/requirements-montar.txt", ".githooks/", ".claude/",
-              ".mcp.json", ".npmrc", "tsconfig.json", "node_modules/", "agent-browser.json")
+DA_FABRICA = (
+    ".github/",
+    ".sandcastle/",
+    "scripts/fabrica/",
+    "scripts/freios/",
+    "scripts/video/requirements-montar.txt",
+    ".githooks/",
+    ".claude/",
+    ".mcp.json",
+    ".npmrc",
+    "tsconfig.json",
+    "node_modules/",
+    "agent-browser.json",
+)
 RECUSADO = re.compile(r"Recusado: (.{1,300})\.")
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
@@ -57,7 +69,9 @@ def da_execucao(corrida, repositorio):
 
 
 def da_revisao(conclusao, trabalhos, avisos):
-    if conclusao == "success" and [trabalho["conclusion"] for trabalho in trabalhos if trabalho["name"] == "review"] == ["success"]:
+    if conclusao == "success" and [
+        trabalho["conclusion"] for trabalho in trabalhos if trabalho["name"] == "review"
+    ] == ["success"]:
         return None
     ditos = [dito.group(1) for dito in map(RECUSADO.fullmatch, avisos) if dito]
     return ditos[0] if ditos else "a primeira revisão não rodou até o fim"

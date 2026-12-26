@@ -15,11 +15,24 @@ REPO, ROBO = "itsfromvinicius/fabrica-teste", {"type": "Bot", "login": "github-a
 CHAVE = "chave-de-mentira-com-tamanho-normal-0123"
 PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", **dict.fromkeys(porta.PERIGOS, False), "revert_basta": True}
 PAT = {"type": "User", "login": "itsfromvinicius", "id": 48294278}
-CORRIDA = {"id": 77, "path": ".github/workflows/agent-review.yml", "event": "pull_request", "conclusion": "success", "head_branch": "pr", "head_repository": {"full_name": REPO}, "triggering_actor": {"login": "p", "id": 1}}
+CORRIDA = {
+    "id": 77,
+    "path": ".github/workflows/agent-review.yml",
+    "event": "pull_request",
+    "conclusion": "success",
+    "head_branch": "pr",
+    "head_repository": {"full_name": REPO},
+    "triggering_actor": {"login": "p", "id": 1},
+}
 LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "muda_a_tela": False, "achados": []}
 CORPO = "Door: two-way"
 VOLTA = '{"qual":"ida e volta","motivos":[]}'
-RUIM = {**LIMPA, "veredito": "FINDINGS", "risco": "ALTA", "achados": [{"arquivo": "docs/adr/a.md", "linha": 1, "problema": "errado"}]}
+RUIM = {
+    **LIMPA,
+    "veredito": "FINDINGS",
+    "risco": "ALTA",
+    "achados": [{"arquivo": "docs/adr/a.md", "linha": 1, "problema": "errado"}],
+}
 
 
 def comentario(head, dado=LIMPA, quem=ROBO):
@@ -30,11 +43,25 @@ def comentario(head, dado=LIMPA, quem=ROBO):
 
 class GitHubFalso:
     def __init__(self, head):
-        self.pr = {"number": 5, "title": "t", "body": CORPO, "state": "open", "user": {"login": "pessoa"},
-                   "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}, "labels": []}
+        self.pr = {
+            "number": 5,
+            "title": "t",
+            "body": CORPO,
+            "state": "open",
+            "user": {"login": "pessoa"},
+            "head": {"sha": head, "repo": {"full_name": REPO}},
+            "base": {"ref": "main"},
+            "labels": [],
+        }
         self.abertas, self.portas, self.fotos, self.consertos = [self.pr], [], [], []
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
-        self.trabalhos, self.avisos = [{"id": 1, "name": "liberar", "conclusion": "success"}, {"id": 2, "name": "review", "conclusion": "success"}], []
+        self.trabalhos, self.avisos = (
+            [
+                {"id": 1, "name": "liberar", "conclusion": "success"},
+                {"id": 2, "name": "review", "conclusion": "success"},
+            ],
+            [],
+        )
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
     def __call__(self, caminho, *args, entrada=None, token=None):
@@ -55,7 +82,11 @@ class GitHubFalso:
     def da_execucao(self, caminho):
         if "/jobs?" in caminho:
             return [{"jobs": self.trabalhos}]
-        return [[{"message": aviso} for aviso in self.avisos if "/check-runs/1/" in caminho]] if "/annotations" in caminho else [{"check_runs": []}]
+        return (
+            [[{"message": aviso} for aviso in self.avisos if "/check-runs/1/" in caminho]]
+            if "/annotations" in caminho
+            else [{"check_runs": []}]
+        )
 
     def ler(self, caminho):
         if "/check-runs" in caminho or "/runs/77/jobs" in caminho:
@@ -92,8 +123,18 @@ class Base(unittest.TestCase):
         self.head = self.escrever("docs/adr/a.md", "texto\n")
         self.git("switch", "-q", "main")
         self.github, self.corrida = GitHubFalso(self.head), CORRIDA
-        origem = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.repo}.insteadOf", "GIT_CONFIG_VALUE_0": f"https://github.com/{REPO}.git"}
-        for troca in (mock.patch.object(revisar, "gh", self.github), mock.patch.object(comum, "gh", self.github), mock.patch.object(check_da_porta, "gh", self.github), mock.patch.object(foto, "gh", self.github), mock.patch.dict(os.environ, origem)):
+        origem = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.{self.repo}.insteadOf",
+            "GIT_CONFIG_VALUE_0": f"https://github.com/{REPO}.git",
+        }
+        for troca in (
+            mock.patch.object(revisar, "gh", self.github),
+            mock.patch.object(comum, "gh", self.github),
+            mock.patch.object(check_da_porta, "gh", self.github),
+            mock.patch.object(foto, "gh", self.github),
+            mock.patch.dict(os.environ, origem),
+        ):
             troca.start()
             self.addCleanup(troca.stop)
 
@@ -119,9 +160,26 @@ class Base(unittest.TestCase):
         (self.pasta / "evento.json").write_text(json.dumps(evento), encoding="utf-8")
         saida = self.pasta / "saida"
         saida.write_text("", encoding="utf-8")
-        ambiente = {"GITHUB_EVENT_PATH": str(self.pasta / "evento.json"), "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "MODELO": "m",
-                    "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "RECUSADA": "", "CORPO": porta.marca_do_corpo(self.github.pr["body"]), "HEAD": self.head, "NUMERO": "5",
-                    "LIDA": json.dumps(lida), "PRINCIPAL": "main", "REGISTRO_TOKEN": "pat", "FOTO": ""}
+        ambiente = {
+            "GITHUB_EVENT_PATH": str(self.pasta / "evento.json"),
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_RUN_ID": "1",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "MODELO": "m",
+            "GITHUB_OUTPUT": str(saida),
+            "RUNNER_TEMP": str(self.pasta),
+            "ESTADO": "ligada",
+            "TETO": "",
+            "MANUAL": "",
+            "RECUSADA": "",
+            "CORPO": porta.marca_do_corpo(self.github.pr["body"]),
+            "HEAD": self.head,
+            "NUMERO": "5",
+            "LIDA": json.dumps(lida),
+            "PRINCIPAL": "main",
+            "REGISTRO_TOKEN": "pat",
+            "FOTO": "",
+        }
         fala = io.StringIO()
         with mock.patch.dict(os.environ, {**ambiente, **mais}), contextlib.redirect_stdout(fala):
             codigo = revisar.main([passo])
@@ -137,7 +195,9 @@ class Base(unittest.TestCase):
         if "+COPIA-A-CHAVE" in novas:
             dado = {**RUIM, "achados": [{**RUIM["achados"][0], "problema": CHAVE}]}
         resposta = {"is_error": False, "subtype": "success", "structured_output": dado}
-        (self.pasta / "resposta.json").write_text("cortada {" if "+SEM-RESPOSTA" in novas else json.dumps(resposta), encoding="utf-8")
+        (self.pasta / "resposta.json").write_text(
+            "cortada {" if "+SEM-RESPOSTA" in novas else json.dumps(resposta), encoding="utf-8"
+        )
 
     def tudo(self):
         campos = self.rodar("liberar")[1]
@@ -163,7 +223,12 @@ class Fluxo(Base):
         self.assertNotIn("Veredito:", estado["body"])
 
     def test_so_acorda_com_uma_pr_aberta_da_revisao(self):
-        for muda in ({"path": ".github/workflows/x.yml"}, {"conclusion": "cancelled"}, {"conclusion": "skipped"}, {"head_branch": "outra"}):
+        for muda in (
+            {"path": ".github/workflows/x.yml"},
+            {"conclusion": "cancelled"},
+            {"conclusion": "skipped"},
+            {"head_branch": "outra"},
+        ):
             self.corrida = {**CORRIDA, **muda}
             self.assertEqual(self.rodar("liberar"), (0, {}))
         self.corrida = CORRIDA
@@ -293,17 +358,30 @@ class Fluxo(Base):
 
     def test_tela_sem_foto_do_revisor_neste_commit_nao_entra(self):
         foto_de = {"name": f"foto-{self.head}", "size_in_bytes": 9, "expired": False}
-        for arquivos, fotos, dita in ((["a/pagina.html"], [], "falta"), (["a/pagina.js"], [{**foto_de, "name": "foto-" + "b" * 40}], "falta"), (["a/x.css"], [{**foto_de, "size_in_bytes": 0}], "falta"),
-                                      (["a/pagina.html"], [foto_de], "tem"), (["a/test_x.js", "a/b.test.js", "scripts/freios/a.mjs", "a.py"], [], ""), (["a.py"], [foto_de], "tem")):
+        for arquivos, fotos, dita in (
+            (["a/pagina.html"], [], "falta"),
+            (["a/pagina.js"], [{**foto_de, "name": "foto-" + "b" * 40}], "falta"),
+            (["a/x.css"], [{**foto_de, "size_in_bytes": 0}], "falta"),
+            (["a/pagina.html"], [foto_de], "tem"),
+            (["a/test_x.js", "a/b.test.js", "scripts/freios/a.mjs", "a.py"], [], ""),
+            (["a.py"], [foto_de], "tem"),
+        ):
             with self.subTest(arquivos=arquivos, fotos=fotos):
                 self.github.arquivos, self.github.fotos = arquivos, fotos
                 self.assertEqual(self.rodar("liberar")[1]["foto"], dita)
-        for muda, dita, nova in ((False, "falta", "fabrica:foto"), (True, "", "fabrica:foto"), (True, "tem", "fabrica:na-fila-esperando-checks"), (False, "", "fabrica:na-fila-esperando-checks")):
+        for muda, dita, nova in (
+            (False, "falta", "fabrica:foto"),
+            (True, "", "fabrica:foto"),
+            (True, "tem", "fabrica:na-fila-esperando-checks"),
+            (False, "", "fabrica:na-fila-esperando-checks"),
+        ):
             with self.subTest(muda=muda, dita=dita):
                 self.github.comentarios, self.github.portas = [], []
                 self.rodar("publicar", REVISAO=json.dumps({**LIMPA, "muda_a_tela": muda}), PORTA=VOLTA, FOTO=dita)
                 self.assertIn(nova, self.github.rotulos)
-                self.assertEqual(self.github.portas[0][1], "success" if nova == "fabrica:na-fila-esperando-checks" else "failure")
+                self.assertEqual(
+                    self.github.portas[0][1], "success" if nova == "fabrica:na-fila-esperando-checks" else "failure"
+                )
 
     def test_o_dono_e_chamado_com_o_commit_na_mao(self):
         self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA='{"qual":"sem volta","motivos":["x"]}')

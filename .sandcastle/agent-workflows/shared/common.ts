@@ -17,10 +17,7 @@ export const required = (name: string): string => {
 
 export const writeJson = (filename: string, value: unknown): void => {
   fs.mkdirSync(outputDir(), { recursive: true });
-  fs.writeFileSync(
-    path.join(outputDir(), filename),
-    JSON.stringify(value, null, 2)
-  );
+  fs.writeFileSync(path.join(outputDir(), filename), JSON.stringify(value, null, 2));
 };
 
 export const claudeAgent = () =>

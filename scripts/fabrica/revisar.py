@@ -8,7 +8,24 @@ from pathlib import Path
 from urllib.parse import quote
 
 from scripts.fabrica import check_da_porta, conserto, foto, porta, porteiro, veredito
-from scripts.fabrica.comum import CONSERTOS, CORRIGIR, DONO, FOTO, LINHA, PARADA, PRONTA, ROBO, Recusa, chamar_o_conserto, exigir_o_mesmo_corpo, gh, git, paginas, saida, trocar_etiqueta
+from scripts.fabrica.comum import (
+    CONSERTOS,
+    CORRIGIR,
+    DONO,
+    FOTO,
+    LINHA,
+    PARADA,
+    PRONTA,
+    ROBO,
+    Recusa,
+    chamar_o_conserto,
+    exigir_o_mesmo_corpo,
+    gh,
+    git,
+    paginas,
+    saida,
+    trocar_etiqueta,
+)
 from scripts.fabrica.mesclar import da_fila, esperar, juntar
 from scripts.fabrica.no_ar import LISTA, avisos
 from scripts.fabrica.sim import ESPERA_O_SIM, MEXE_NA_FABRICA, sim
@@ -18,8 +35,14 @@ NAO_REVISADA = "<!-- fabrica:nao-revisada -->"
 MAXIMO_DO_DIFF = 400_000
 MAXIMO_DE_ARQUIVOS = 2000
 MAXIMO_DOS_ARQUIVOS = 300_000
-FALTA = {PRONTA: "Ida e volta: entra quando os outros checks ficarem verdes", DONO: ESPERA_O_SIM, LINHA: "Falta a linha Door na forma certa", FOTO: "Muda a tela e o revisor não deixou foto neste commit",
-         CORRIGIR: "A revisão achou defeito: em conserto", PARADA: "A Fábrica parou: precisa de gente"}
+FALTA = {
+    PRONTA: "Ida e volta: entra quando os outros checks ficarem verdes",
+    DONO: ESPERA_O_SIM,
+    LINHA: "Falta a linha Door na forma certa",
+    FOTO: "Muda a tela e o revisor não deixou foto neste commit",
+    CORRIGIR: "A revisão achou defeito: em conserto",
+    PARADA: "A Fábrica parou: precisa de gente",
+}
 PEDE_O_SIM = """
 @{dono}, esta PR não volta atrás com um revert e só entra com o seu sim.
 Abra https://github.com/{repo}/actions/workflows/sim-do-dono.yml, aperte **Run workflow** e cole `{numero}@{curto}`. Para várias, separe por espaço."""
@@ -69,7 +92,9 @@ def ponta_da_principal(repo, principal):
 def execucoes_de_hoje(repo, execucao):
     fluxo = gh(f"repos/{repo}/actions/runs/{execucao}")["workflow_id"]
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    paginas_de_execucoes = gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp")
+    paginas_de_execucoes = gh(
+        f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp"
+    )
     return sum(um["conclusion"] != "skipped" for pagina in paginas_de_execucoes for um in pagina["workflow_runs"])
 
 
@@ -82,11 +107,23 @@ def pr_da_execucao(repo, corrida):
 
 
 def falta_a_primeira(repo, corrida):
-    trabalhos = [um for pagina in gh(f"repos/{repo}/actions/runs/{corrida['id']}/jobs?per_page=100", "--paginate", "--slurp") for um in pagina["jobs"]]
+    trabalhos = [
+        um
+        for pagina in gh(f"repos/{repo}/actions/runs/{corrida['id']}/jobs?per_page=100", "--paginate", "--slurp")
+        for um in pagina["jobs"]
+    ]
     if porteiro.da_revisao(corrida["conclusion"], trabalhos, []) is None:
         return None
     porteiros = [um["id"] for um in trabalhos if um["name"] == "liberar"]
-    return porteiro.da_revisao(corrida["conclusion"], trabalhos, [um["message"] for numero in porteiros for um in paginas(f"repos/{repo}/check-runs/{numero}/annotations?per_page=50")])
+    return porteiro.da_revisao(
+        corrida["conclusion"],
+        trabalhos,
+        [
+            um["message"]
+            for numero in porteiros
+            for um in paginas(f"repos/{repo}/check-runs/{numero}/annotations?per_page=50")
+        ],
+    )
 
 
 def liberar(ambiente):
@@ -94,8 +131,14 @@ def liberar(ambiente):
     repo, corrida = ambiente["GITHUB_REPOSITORY"], evento["workflow_run"]
     if ambiente.get("GITHUB_RUN_ATTEMPT") != "1":
         raise Recusa("execução repetida à mão não vale; ponha agent:review de novo")
-    uso = {"estado": ambiente.get("ESTADO"), "teto": ambiente.get("TETO"), "hoje": execucoes_de_hoje(repo, ambiente["GITHUB_RUN_ID"])}
-    motivo = porteiro.da_execucao(corrida, repo) or (None if uso["estado"] == porteiro.LIGADA else "a Fábrica está desligada")
+    uso = {
+        "estado": ambiente.get("ESTADO"),
+        "teto": ambiente.get("TETO"),
+        "hoje": execucoes_de_hoje(repo, ambiente["GITHUB_RUN_ID"]),
+    }
+    motivo = porteiro.da_execucao(corrida, repo) or (
+        None if uso["estado"] == porteiro.LIGADA else "a Fábrica está desligada"
+    )
     if motivo:
         raise Recusa(motivo)
     pr = pr_da_execucao(repo, corrida)
@@ -104,12 +147,39 @@ def liberar(ambiente):
         raise Recusa(motivo)
     numero, head, corpo = pr["number"], pr["head"]["sha"], porta.marca_do_corpo(pr["body"])
     anterior = etapa(anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")), pr, corpo)
-    arquivos = [nome for um in paginas(f"repos/{repo}/pulls/{numero}/files?per_page=100") for nome in (um["filename"], um.get("previous_filename") or "")]
-    manual = "sim" if any(nome.lower().startswith(porteiro.DA_FABRICA) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS else ""
-    recusada = "" if manual else falta_a_primeira(repo, corrida) or porteiro.de_quem_pediu(permissao(repo, corrida["triggering_actor"]), uso) or ""
+    arquivos = [
+        nome
+        for um in paginas(f"repos/{repo}/pulls/{numero}/files?per_page=100")
+        for nome in (um["filename"], um.get("previous_filename") or "")
+    ]
+    manual = (
+        "sim"
+        if any(nome.lower().startswith(porteiro.DA_FABRICA) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS
+        else ""
+    )
+    recusada = (
+        ""
+        if manual
+        else falta_a_primeira(repo, corrida)
+        or porteiro.de_quem_pediu(permissao(repo, corrida["triggering_actor"]), uso)
+        or ""
+    )
     lida = {"titulo": pr["title"], "corpo": porta.sem_a_porta(pr["body"])}
-    saida(ambiente, numero=numero, head=head, manual=manual, recusada=recusada, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}),
-          foto="falta" if foto.falta(repo, corrida["id"], head, arquivos) else "tem" if foto.tem(repo, corrida["id"], head) else "")
+    saida(
+        ambiente,
+        numero=numero,
+        head=head,
+        manual=manual,
+        recusada=recusada,
+        corpo=corpo,
+        lida=json.dumps(lida, ensure_ascii=False),
+        anterior=json.dumps(anterior or {}),
+        foto="falta"
+        if foto.falta(repo, corrida["id"], head, arquivos)
+        else "tem"
+        if foto.tem(repo, corrida["id"], head)
+        else "",
+    )
 
 
 def buscar(repo, *commits):
@@ -144,7 +214,13 @@ def pedido(ambiente):
     caminhos = [c for _, c in porta.mudancas(diferenca(inicio, head, "--raw", "-z"))]
     lista = json.loads(LISTA.read_text(encoding="utf-8"))
     hoje = datetime.datetime.now(datetime.UTC).date()
-    partes = {"avisos": avisos(LISTA.parents[2], lista, caminhos, hoje), **lida, "achados_da_revisao_anterior": anterior.get("achados", []), "diff": texto, "arquivos_depois": inteiros(head, caminhos)}
+    partes = {
+        "avisos": avisos(LISTA.parents[2], lista, caminhos, hoje),
+        **lida,
+        "achados_da_revisao_anterior": anterior.get("achados", []),
+        "diff": texto,
+        "arquivos_depois": inteiros(head, caminhos),
+    }
     pasta = Path(ambiente["RUNNER_TEMP"])
     (pasta / "pedido.json").write_text(json.dumps(partes, ensure_ascii=False, indent=1), encoding="utf-8")
     (pasta / "ordem.txt").write_text(ORDEM + (CONFERENCIA if anterior else ""), encoding="utf-8")
@@ -157,7 +233,11 @@ def validar(ambiente):
     caminhos = json.loads((pasta / "caminhos.json").read_text(encoding="utf-8"))
     resposta = (pasta / "resposta.json").read_text(encoding="utf-8", errors="replace")
     dado = veredito.ler_resposta(resposta, caminhos, [ambiente.get("CLAUDE_CODE_OAUTH_TOKEN")])
-    saida(ambiente, revisao=json.dumps(dado, ensure_ascii=False), resumo=f"{dado['veredito']}, risco {dado['risco']}, em {ambiente['HEAD']}")
+    saida(
+        ambiente,
+        revisao=json.dumps(dado, ensure_ascii=False),
+        resumo=f"{dado['veredito']}, risco {dado['risco']}, em {ambiente['HEAD']}",
+    )
 
 
 def conferir_porta(ambiente):
@@ -168,7 +248,9 @@ def conferir_porta(ambiente):
     bruto = diferenca(git("merge-base", principal, head).strip(), head, "--raw", "-z")
     exigir_o_mesmo_corpo(pr, ambiente)
     base = "main" if pr["base"]["ref"] == ambiente["PRINCIPAL"] else pr["base"]["ref"]
-    qual, motivos = porta.decidir(porta.Pedido(repo, bruto, pr["body"] or "", json.loads(ambiente["REVISAO"])["porta"], base))
+    qual, motivos = porta.decidir(
+        porta.Pedido(repo, bruto, pr["body"] or "", json.loads(ambiente["REVISAO"])["porta"], base)
+    )
     saida(ambiente, porta=json.dumps({"qual": qual, "motivos": motivos}, ensure_ascii=False))
 
 
@@ -191,17 +273,30 @@ def publicar(ambiente):
     feitas = anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100"))
     etapa(feitas, pr, ambiente["CORPO"])
     dado, decidida = json.loads(ambiente["REVISAO"]), json.loads(ambiente["PORTA"])
-    registro = veredito.Registro(head, pr["user"]["login"], f"Fábrica ({ambiente['MODELO']})", bool(feitas), ambiente["CORPO"])
+    registro = veredito.Registro(
+        head, pr["user"]["login"], f"Fábrica ({ambiente['MODELO']})", bool(feitas), ambiente["CORPO"]
+    )
     nova = destino(dado, decidida["qual"])
     if nova in {PRONTA, DONO} and sem_a_foto(dado, ambiente["FOTO"]):
         nova = FOTO
-    check_da_porta.publicar(repo, head, ambiente["CORPO"], (check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova]))
+    check_da_porta.publicar(
+        repo,
+        head,
+        ambiente["CORPO"],
+        (check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova]),
+    )
     motivos = "".join(f"\n> {veredito.limpo(motivo)}\n>" for motivo in decidida["motivos"])
     execucao = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
     pede = PEDE_O_SIM.format(dono=repo.split("/")[0], repo=repo, numero=numero, curto=head[:8]) if nova == DONO else ""
     estado = f"Porta: **{decidida['qual']}**. Etiqueta: `{nova}`. [Execução]({execucao})\n{motivos}{pede}\n\n{veredito.marca(dado, registro)}"
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": estado}))
-    gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": veredito.texto_do_registro(dado, registro)}), token=ambiente["REGISTRO_TOKEN"])
+    gh(
+        f"repos/{repo}/issues/{numero}/comments",
+        "--input",
+        "-",
+        entrada=json.dumps({"body": veredito.texto_do_registro(dado, registro)}),
+        token=ambiente["REGISTRO_TOKEN"],
+    )
     trocar_etiqueta(repo, numero, nova)
     if nova == CORRIGIR:
         chamar_o_conserto(repo, ambiente["PRINCIPAL"], numero)
@@ -211,7 +306,11 @@ def publicar(ambiente):
 
 def avisar_a_recusa(repo, numero, motivo, link):
     corpo = f"Não revisada: {veredito.limpo(motivo)}. A PR está fora da fila. Para recomeçar, tire `agent:review` e ponha de novo. Execução: {link}\n\n{NAO_REVISADA}"
-    meus = [um for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100") if (um["user"]["login"], um["user"]["id"]) == ROBO and NAO_REVISADA in um["body"]]
+    meus = [
+        um
+        for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")
+        if (um["user"]["login"], um["user"]["id"]) == ROBO and NAO_REVISADA in um["body"]
+    ]
     onde = ("comments/" + str(meus[-1]["id"]), "--method", "PATCH") if meus else (f"{numero}/comments",)
     gh(f"repos/{repo}/issues/{onde[0]}", *onde[1:], "--input", "-", entrada=json.dumps({"body": corpo}))
 
@@ -222,13 +321,37 @@ def parar(ambiente):
     if ambiente["RECUSADA"]:
         avisar_a_recusa(repo, numero, ambiente["RECUSADA"], link)
     else:
-        motivo = "a PR mexe em `.github/` ou na Fábrica: a revisão é manual" if ambiente["MANUAL"] else "a execução falhou"
-        gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": f"A Fábrica parou nesta PR: {motivo}. Execução: {link}"}))
-    check_da_porta.publicar(repo, ambiente["HEAD"], ambiente["CORPO"], (check_da_porta.VERMELHO, MEXE_NA_FABRICA if ambiente["MANUAL"] else FALTA[PARADA]))
+        motivo = (
+            "a PR mexe em `.github/` ou na Fábrica: a revisão é manual" if ambiente["MANUAL"] else "a execução falhou"
+        )
+        gh(
+            f"repos/{repo}/issues/{numero}/comments",
+            "--input",
+            "-",
+            entrada=json.dumps({"body": f"A Fábrica parou nesta PR: {motivo}. Execução: {link}"}),
+        )
+    check_da_porta.publicar(
+        repo,
+        ambiente["HEAD"],
+        ambiente["CORPO"],
+        (check_da_porta.VERMELHO, MEXE_NA_FABRICA if ambiente["MANUAL"] else FALTA[PARADA]),
+    )
     trocar_etiqueta(repo, numero, PARADA)
 
 
-PASSOS = {"liberar": liberar, "pedido": pedido, "validar": validar, "porta": conferir_porta, "publicar": publicar, "parar": parar, "esperar": da_fila(esperar), "juntar": da_fila(juntar), "tarefas": tarefas, "sim": sim, **conserto.PASSOS}
+PASSOS = {
+    "liberar": liberar,
+    "pedido": pedido,
+    "validar": validar,
+    "porta": conferir_porta,
+    "publicar": publicar,
+    "parar": parar,
+    "esperar": da_fila(esperar),
+    "juntar": da_fila(juntar),
+    "tarefas": tarefas,
+    "sim": sim,
+    **conserto.PASSOS,
+}
 
 
 def main(argv=None):

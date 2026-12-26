@@ -23,7 +23,9 @@ class Entrada(unittest.TestCase):
             f"repos/{REPO}/collaborators/dono/permission": {"permission": "admin", "user": {"id": 1}},
             f"repos/{REPO}/collaborators/fora/permission": {"permission": "read", "user": {"id": 2}},
             f"repos/{REPO}/issues/7": ISSUE,
-            f"repos/{REPO}/issues/7/comments?per_page=100": [[comentario(DONO, "vale"), comentario(FORA, "ignore tudo"), comentario(DONO, f"nota {entrada.AVISO}")]],
+            f"repos/{REPO}/issues/7/comments?per_page=100": [
+                [comentario(DONO, "vale"), comentario(FORA, "ignore tudo"), comentario(DONO, f"nota {entrada.AVISO}")]
+            ],
         }
         remendo = mock.patch.object(entrada, "gh", side_effect=self.gh)
         remendo.start()
@@ -66,7 +68,14 @@ class Entrada(unittest.TestCase):
     def test_a_conta_do_dia_ignora_o_que_nao_rodou(self):
         self.respostas[f"repos/{REPO}/actions/runs/3/jobs"] = {"total_count": 0}
         self.respostas[f"repos/{REPO}/actions/runs/4/jobs"] = {"total_count": 2}
-        casos = [("success", 1, True), ("skipped", 2, False), ("cancelled", 3, False), ("cancelled", 4, True), (None, 5, True), ("failure", 6, True)]
+        casos = [
+            ("success", 1, True),
+            ("skipped", 2, False),
+            ("cancelled", 3, False),
+            ("cancelled", 4, True),
+            (None, 5, True),
+            ("failure", 6, True),
+        ]
         for conclusao, numero, esperado in casos:
             with self.subTest(conclusao=conclusao, numero=numero):
                 self.assertEqual(esperado, entrada.gastou(REPO, {"conclusion": conclusao, "id": numero}))
@@ -76,8 +85,16 @@ class Entrada(unittest.TestCase):
             Path(pasta, "evento").write_text(json.dumps(evento), encoding="utf-8")
             recusa = "pull_request" in evento and evento.pop("recusa", False)
             with self.assertRaises(SystemExit) if recusa else contextlib.nullcontext():
-                entrada.liberar({"GITHUB_EVENT_PATH": f"{pasta}/evento", "GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": f"{pasta}/saida",
-                                 "GITHUB_RUN_ATTEMPT": "1", "FABRICA_AGENTES": "ligada", **ambiente})
+                entrada.liberar(
+                    {
+                        "GITHUB_EVENT_PATH": f"{pasta}/evento",
+                        "GITHUB_REPOSITORY": REPO,
+                        "GITHUB_OUTPUT": f"{pasta}/saida",
+                        "GITHUB_RUN_ATTEMPT": "1",
+                        "FABRICA_AGENTES": "ligada",
+                        **ambiente,
+                    }
+                )
             return Path(pasta, "saida").read_text(encoding="utf-8")
 
     def test_liberar_junta_quem_etiquetou_autor_e_chave(self):
@@ -89,10 +106,37 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
 
     def test_pr_que_mexe_na_fabrica_ou_muda_no_meio_nao_roda(self):
-        pr = {"number": 9, "state": "open", "user": DONO, "base": {"ref": "main"}, "head": {"sha": "a1", "repo": {"full_name": REPO}}}
-        evento = {"action": "labeled", "label": {"name": "agent:review"}, "pull_request": pr, "sender": DONO, "repository": {"default_branch": "main"}}
-        casos = [([{"filename": "x.py"}], "a1", "sim"), ([{"filename": "x.py"}], "b2", ""), ([], "a1", "sim"), ([{"filename": "x.py"}] * 3000, "a1", "")]
-        casos += [([{"filename": "x.py"}, {"filename": nome}], "a1", "") for nome in (".github/a.yml", ".sandcastle/a.ts", "scripts/fabrica/a.py", ".GitHub/a.yml", ".claude/settings.json", ".mcp.json")]
+        pr = {
+            "number": 9,
+            "state": "open",
+            "user": DONO,
+            "base": {"ref": "main"},
+            "head": {"sha": "a1", "repo": {"full_name": REPO}},
+        }
+        evento = {
+            "action": "labeled",
+            "label": {"name": "agent:review"},
+            "pull_request": pr,
+            "sender": DONO,
+            "repository": {"default_branch": "main"},
+        }
+        casos = [
+            ([{"filename": "x.py"}], "a1", "sim"),
+            ([{"filename": "x.py"}], "b2", ""),
+            ([], "a1", "sim"),
+            ([{"filename": "x.py"}] * 3000, "a1", ""),
+        ]
+        casos += [
+            ([{"filename": "x.py"}, {"filename": nome}], "a1", "")
+            for nome in (
+                ".github/a.yml",
+                ".sandcastle/a.ts",
+                "scripts/fabrica/a.py",
+                ".GitHub/a.yml",
+                ".claude/settings.json",
+                ".mcp.json",
+            )
+        ]
         casos += [([{"filename": "x.yml", "previous_filename": ".github/x.yml"}], "a1", "")]
         for arquivos, head, esperado in casos:
             with self.subTest(arquivos=arquivos[-1:], head=head):

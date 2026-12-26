@@ -3,7 +3,9 @@ import re
 from scripts.fabrica.comum import gh
 
 TELA = re.compile(r"\.(?:html?|css|scss|svg|jsx|tsx|vue|svelte|[cm]?js)\Z", re.IGNORECASE)
-SEM_TELA = re.compile(r"(?:\A|/)(?:node_modules|freios|e2e|testes?|dados_de_teste)/|(?:\A|/)test_|\.(?:test|spec|config)\.[cm]?js\Z")
+SEM_TELA = re.compile(
+    r"(?:\A|/)(?:node_modules|freios|e2e|testes?|dados_de_teste)/|(?:\A|/)test_|\.(?:test|spec|config)\.[cm]?js\Z"
+)
 
 
 def muda_a_tela(arquivos):

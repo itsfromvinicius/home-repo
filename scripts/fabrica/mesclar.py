@@ -4,10 +4,25 @@ import subprocess
 import time
 
 from scripts.fabrica import check_da_porta, falha, porta
-from scripts.fabrica.comum import CORRIGIR, PARADA, PRONTA, Recusa, chamar_o_conserto, comentar, gh, saida, trocar_etiqueta
+from scripts.fabrica.comum import (
+    CORRIGIR,
+    PARADA,
+    PRONTA,
+    Recusa,
+    chamar_o_conserto,
+    comentar,
+    gh,
+    saida,
+    trocar_etiqueta,
+)
 
 REGISTRO, SUITE, PORTEIRO = "Registro da PR", "freios.yml", "liberar"
-DA_SUITE = ("Freios", "Auditoria de dependências", "Regras dos freios", *(f"Testes ({parte} de 4)" for parte in range(1, 5)))
+DA_SUITE = (
+    "Freios",
+    "Auditoria de dependências",
+    "Regras dos freios",
+    *(f"Testes ({parte} de 4)" for parte in range(1, 5)),
+)
 EXIGIDOS = (*DA_SUITE, REGISTRO, check_da_porta.NOME)
 CORRIDA = re.compile(r"/actions/runs/(\d+)")
 PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S, VOLTAS = 20, 10 * 60, 40 * 60, 5
@@ -20,7 +35,11 @@ class Vermelha(Recusa):
 
 
 def vermelhos(ultimos):
-    return {nome: um for nome, um in ultimos.items() if um["status"] == "completed" and um["conclusion"] not in falha.BOAS and nome != PORTEIRO}
+    return {
+        nome: um
+        for nome, um in ultimos.items()
+        if um["status"] == "completed" and um["conclusion"] not in falha.BOAS and nome != PORTEIRO
+    }
 
 
 def verdes(ultimos):
@@ -57,7 +76,11 @@ def repetir_ou_recusar(repo, corrida):
 def prontos(repo, head, registro_a_caminho):
     ultimos = check_da_porta.ultimos(repo, head)
     ruins = vermelhos(ultimos)
-    da_suite = {achado[1] for um in ruins.values() if (achado := CORRIDA.search(um.get("details_url") or "")) and um["name"] != REGISTRO}
+    da_suite = {
+        achado[1]
+        for um in ruins.values()
+        if (achado := CORRIDA.search(um.get("details_url") or "")) and um["name"] != REGISTRO
+    }
     for corrida in sorted(da_suite):
         repetir_ou_recusar(repo, corrida)
     if ruins and not da_suite and not (registro_a_caminho and set(ruins) == {REGISTRO}):
@@ -92,7 +115,12 @@ def ponta(repo, ramo):
 def somar(ambiente, ramo, antes, dono):
     repo, titulo = ambiente["GITHUB_REPOSITORY"], f"Merge pull request #{ambiente['NUMERO']}"
     try:
-        junto = gh(f"repos/{repo}/merges", "--input", "-", entrada=json.dumps({"base": ramo, "head": ambiente["HEAD"], "commit_message": titulo}))
+        junto = gh(
+            f"repos/{repo}/merges",
+            "--input",
+            "-",
+            entrada=json.dumps({"base": ramo, "head": ambiente["HEAD"], "commit_message": titulo}),
+        )
     except subprocess.CalledProcessError as erro:
         if "409" not in (erro.stderr or ""):
             raise
@@ -100,8 +128,27 @@ def somar(ambiente, ramo, antes, dono):
     if not junto:
         raise Recusa("a main já tem este commit")
     autor = {"name": dono["login"], "email": f"{dono['id']}+{dono['login']}@users.noreply.github.com"}
-    soma = gh(f"repos/{repo}/git/commits", "--input", "-", entrada=json.dumps({"message": titulo, "tree": junto["commit"]["tree"]["sha"], "parents": [antes, ambiente["HEAD"]], "author": autor}))["sha"]
-    gh(f"repos/{repo}/git/refs/heads/{ramo}", "--method", "PATCH", "--input", "-", entrada=json.dumps({"sha": soma, "force": True}))
+    soma = gh(
+        f"repos/{repo}/git/commits",
+        "--input",
+        "-",
+        entrada=json.dumps(
+            {
+                "message": titulo,
+                "tree": junto["commit"]["tree"]["sha"],
+                "parents": [antes, ambiente["HEAD"]],
+                "author": autor,
+            }
+        ),
+    )["sha"]
+    gh(
+        f"repos/{repo}/git/refs/heads/{ramo}",
+        "--method",
+        "PATCH",
+        "--input",
+        "-",
+        entrada=json.dumps({"sha": soma, "force": True}),
+    )
     return soma
 
 
@@ -109,7 +156,9 @@ def testar(repo, ramo, soma):
     gh(f"repos/{repo}/actions/workflows/{SUITE}/dispatches", "--input", "-", entrada=json.dumps({"ref": ramo}))
 
     def passou():
-        achadas = gh(f"repos/{repo}/actions/workflows/{SUITE}/runs?event=workflow_dispatch&head_sha={soma}")["workflow_runs"]
+        achadas = gh(f"repos/{repo}/actions/workflows/{SUITE}/runs?event=workflow_dispatch&head_sha={soma}")[
+            "workflow_runs"
+        ]
         if not achadas or achadas[0]["status"] != "completed":
             return False
         if achadas[0]["conclusion"] != "success":
@@ -123,12 +172,23 @@ def levar_os_checks(repo, head, soma):
     da_pr = check_da_porta.ultimos(repo, head)
     for nome in (REGISTRO, check_da_porta.NOME):
         texto = f"Copiado do commit {head} da PR, que entrou nesta soma."
-        check_da_porta.gravar(repo, soma, {"name": nome, "conclusion": da_pr[nome]["conclusion"], "output": {"title": texto, "summary": texto}})
+        check_da_porta.gravar(
+            repo,
+            soma,
+            {"name": nome, "conclusion": da_pr[nome]["conclusion"], "output": {"title": texto, "summary": texto}},
+        )
 
 
 def avancar(repo, principal, antes, soma):
     try:
-        gh(f"repos/{repo}/git/refs/heads/{principal}", "--method", "PATCH", "--input", "-", entrada=json.dumps({"sha": soma, "force": False}))
+        gh(
+            f"repos/{repo}/git/refs/heads/{principal}",
+            "--method",
+            "PATCH",
+            "--input",
+            "-",
+            entrada=json.dumps({"sha": soma, "force": False}),
+        )
     except subprocess.CalledProcessError as erro:
         agora = ponta(repo, principal)
         if agora == antes:
@@ -154,7 +214,10 @@ def tentar(ambiente, ramo):
 
 def juntar(ambiente):
     numero = ambiente["NUMERO"]
-    voltas = (tentar(ambiente, f"fila/{numero}-{ambiente['GITHUB_RUN_ID']}-{ambiente.get('TENTATIVA', '0')}{volta}") for volta in range(VOLTAS))
+    voltas = (
+        tentar(ambiente, f"fila/{numero}-{ambiente['GITHUB_RUN_ID']}-{ambiente.get('TENTATIVA', '0')}{volta}")
+        for volta in range(VOLTAS)
+    )
     soma = next((soma for soma in voltas if soma), None)
     if not soma:
         raise Recusa(f"a main não aceitou a soma em {VOLTAS} tentativas")
@@ -166,8 +229,14 @@ def sair_da_fila(ambiente, erro):
     quebrou = isinstance(erro, Vermelha)
     motivo = str(erro) if isinstance(erro, Recusa) else f"o GitHub recusou um pedido: {(erro.stderr or '')[:300]}"
     execucao = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
-    segue = "O agente do conserto já foi chamado." if quebrou else "Precisa de gente. Para voltar, ponha `agent:review`."
-    comentar(repo, numero, f"Saiu da fila de merge, no commit {head}: {motivo}.\n{segue} As outras PRs seguem. [Execução]({execucao})")
+    segue = (
+        "O agente do conserto já foi chamado." if quebrou else "Precisa de gente. Para voltar, ponha `agent:review`."
+    )
+    comentar(
+        repo,
+        numero,
+        f"Saiu da fila de merge, no commit {head}: {motivo}.\n{segue} As outras PRs seguem. [Execução]({execucao})",
+    )
     trocar_etiqueta(repo, numero, CORRIGIR if quebrou else PARADA)
     if quebrou:
         check_da_porta.publicar(repo, head, "", (check_da_porta.VERMELHO, "Saiu da fila de merge: em conserto"))
@@ -175,7 +244,9 @@ def sair_da_fila(ambiente, erro):
 
 
 def do_github(erro):
-    return isinstance(erro, subprocess.CalledProcessError) and re.search(r"HTTP 5\d\d|timeout|connection", erro.stderr or "", re.IGNORECASE)
+    return isinstance(erro, subprocess.CalledProcessError) and re.search(
+        r"HTTP 5\d\d|timeout|connection", erro.stderr or "", re.IGNORECASE
+    )
 
 
 def da_fila(passo):

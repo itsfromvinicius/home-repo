@@ -16,13 +16,25 @@ ROBO = {"login": "github-actions[bot]", "id": 41898282}
 
 
 def rodar_git(pasta, *args):
-    return subprocess.run(["git", "-C", str(pasta), "-c", "user.name=a", "-c", "user.email=a@b", *args], capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(pasta), "-c", "user.name=a", "-c", "user.email=a@b", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 class Classe(unittest.TestCase):
     def test_separa_maquina_fila_e_defeito(self):
-        casos = (("failure", "Testes", "FAIL: x", "defeito"), ("failure", "Testes", "npm error ECONNRESET", "máquina"), ("cancelled", "Testes", "", "máquina"), ("timed_out", "Testes", "", "máquina"),
-                 ("failure", "Instalar o ambiente dos testes", "x", "máquina"), ("failure", "Freios", "✗ autoria: um (1)", "fila"), ("failure", "Freios", "✗ autoria: um (1)\n✗ tamanho: b (1)", "defeito"))
+        casos = (
+            ("failure", "Testes", "FAIL: x", "defeito"),
+            ("failure", "Testes", "npm error ECONNRESET", "máquina"),
+            ("cancelled", "Testes", "", "máquina"),
+            ("timed_out", "Testes", "", "máquina"),
+            ("failure", "Instalar o ambiente dos testes", "x", "máquina"),
+            ("failure", "Freios", "✗ autoria: um (1)", "fila"),
+            ("failure", "Freios", "✗ autoria: um (1)\n✗ tamanho: b (1)", "defeito"),
+        )
         for conclusao, passo, log, esperada in casos:
             with self.subTest(passo=passo, log=log):
                 trabalho = {"conclusion": conclusao, "steps": [{"name": passo, "conclusion": conclusao}]}
@@ -44,7 +56,16 @@ class Base(unittest.TestCase):
         self.github.pr(5, self.head, CORPO)
         self.github.prs[5]["title"], self.github.rotulos[5] = "t", ["fabrica:corrigir", "bug"]
         self.empurrados, self.arquivos = [], [{"filename": "a.py"}]
-        for alvo, nome, troca in ((comum, "gh", self.chamar), (conserto, "gh", self.chamar), (falha, "gh", self.chamar), (entrada, "gh", self.chamar), (entrada, "paginas", lambda _: self.arquivos), (falha, "texto", self.github.texto), (conserto, "paginas", self.paginas), (conserto.time, "sleep", lambda _: None)):
+        for alvo, nome, troca in (
+            (comum, "gh", self.chamar),
+            (conserto, "gh", self.chamar),
+            (falha, "gh", self.chamar),
+            (entrada, "gh", self.chamar),
+            (entrada, "paginas", lambda _: self.arquivos),
+            (falha, "texto", self.github.texto),
+            (conserto, "paginas", self.paginas),
+            (conserto.time, "sleep", lambda _: None),
+        ):
             um = mock.patch.object(alvo, nome, troca)
             um.start()
             self.addCleanup(um.stop)
@@ -74,8 +95,20 @@ class Base(unittest.TestCase):
     def ambiente(self, **mais):
         saida = self.pasta / "saida"
         saida.touch()
-        return {"GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "9", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "NUMERO": "5", "PRINCIPAL": "main",
-                "HEAD": self.head, "VEZ": "1", "CORPO": porta.marca_do_corpo(CORPO), "FABRICA_TOKEN": "t", **mais}
+        return {
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_RUN_ID": "9",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_OUTPUT": str(saida),
+            "RUNNER_TEMP": str(self.pasta),
+            "NUMERO": "5",
+            "PRINCIPAL": "main",
+            "HEAD": self.head,
+            "VEZ": "1",
+            "CORPO": porta.marca_do_corpo(CORPO),
+            "FABRICA_TOKEN": "t",
+            **mais,
+        }
 
     def saiu(self):
         return (self.pasta / "saida").read_text(encoding="utf-8")
@@ -88,7 +121,12 @@ class Liberar(Base):
         self.assertIn("FAIL: test_x", (self.pasta / "quebrou.md").read_text(encoding="utf-8"))
 
     def test_achado_do_revisor_vai_ao_agente(self):
-        dado = {"veredito": "FINDINGS", "risco": "BAIXA", "porta": {}, "achados": [{"arquivo": "a.py", "linha": 1, "problema": "soma errada"}]}
+        dado = {
+            "veredito": "FINDINGS",
+            "risco": "BAIXA",
+            "porta": {},
+            "achados": [{"arquivo": "a.py", "linha": 1, "problema": "soma errada"}],
+        }
         registro = veredito.Registro(self.head, "a", "b", False, "")
         self.github.comentarios[5] = [veredito.marca(dado, registro)]
         conserto.liberar(self.ambiente())

@@ -21,9 +21,13 @@ class Entrega(unittest.TestCase):
         self.git("clone", "-q", str(self.raiz / "origem"), str(self.raiz / "limpo"))
 
     def git(self, *args):
-        nomes = {f"GIT_{quem}_{campo}": "x@example.com" for quem in ("AUTHOR", "COMMITTER") for campo in ("NAME", "EMAIL")}
+        nomes = {
+            f"GIT_{quem}_{campo}": "x@example.com" for quem in ("AUTHOR", "COMMITTER") for campo in ("NAME", "EMAIL")
+        }
         cwd = Path.cwd() if (Path.cwd() / ".git").is_dir() and self.raiz in Path.cwd().parents else self.raiz
-        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env={**os.environ, **nomes}).stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env={**os.environ, **nomes}
+        ).stdout.strip()
 
     def commit(self, nome, texto):
         Path(nome).parent.mkdir(parents=True, exist_ok=True)

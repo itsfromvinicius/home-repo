@@ -8,13 +8,34 @@ from pathlib import Path
 
 from scripts.fabrica import entrada, entrega, falha, porta, porteiro, veredito
 from scripts.fabrica.agente import proibidos
-from scripts.fabrica.comum import CONSERTOS, CORRIGIR, HUMANO, PARADA, ROBO, Recusa, comentar, gh, git, paginas, saida, trocar_etiqueta
+from scripts.fabrica.comum import (
+    CONSERTOS,
+    CORRIGIR,
+    HUMANO,
+    PARADA,
+    ROBO,
+    Recusa,
+    comentar,
+    gh,
+    git,
+    paginas,
+    saida,
+    trocar_etiqueta,
+)
 
 REVISAR, PAUSA_S, ESPERA_DO_HEAD_S, MAXIMO_DO_CORPO = "agent:review", 5, 120, 60_000
 FEITO = re.compile(r"<!-- fabrica:conserto ([0-9a-f]{40}) -->")
-DE_TESTE = re.compile(r"(?:^|/)(?:tests?|e2e|__tests__)/|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$|\.(?:test|spec)\.\w+$", re.IGNORECASE)
-DE_LIMITE = re.compile(r"(?:^|/)(?:\.sandcastle/|limites\.json|excecoes\.json|\.?eslint[^/]*|\.?ruff[^/]*|pyproject\.toml|setup\.cfg|tox\.ini|pytest\.ini|tsconfig[^/]*|package(?:-lock)?\.json|requirements[^/]*\.txt)", re.IGNORECASE)
-CALA = re.compile(r"\bnoqa\b|type:\s*ignore|eslint-disable|@ts-(?:ignore|expect-error|nocheck)|\bnosec\b|pragma:\s*no cover|\bskip(?:If|Unless|Test)?\(|\.(?:skip|only|todo)\(|expectedFailure")
+DE_TESTE = re.compile(
+    r"(?:^|/)(?:tests?|e2e|__tests__)/|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$|\.(?:test|spec)\.\w+$",
+    re.IGNORECASE,
+)
+DE_LIMITE = re.compile(
+    r"(?:^|/)(?:\.sandcastle/|limites\.json|excecoes\.json|\.?eslint[^/]*|\.?ruff[^/]*|pyproject\.toml|setup\.cfg|tox\.ini|pytest\.ini|tsconfig[^/]*|package(?:-lock)?\.json|requirements[^/]*\.txt)",
+    re.IGNORECASE,
+)
+CALA = re.compile(
+    r"\bnoqa\b|type:\s*ignore|eslint-disable|@ts-(?:ignore|expect-error|nocheck)|\bnosec\b|pragma:\s*no cover|\bskip(?:If|Unless|Test)?\(|\.(?:skip|only|todo)\(|expectedFailure"
+)
 FIXAS = re.compile(r"(?im)^.*\b(?:door|close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of)\b.*$")
 
 
@@ -63,7 +84,11 @@ def liberar(ambiente):
     pr = ler_a_pr(ambiente)
     motivo = porteiro.do_teto({"teto": ambiente.get("FABRICA_TETO"), "hoje": entrada.execucoes_de_hoje(repo)})
     if motivo:
-        comentar(repo, numero, f"O conserto não começou: {motivo}. Nenhuma tentativa foi gasta. Amanhã, rode `Corrigir a PR` com o número {numero}.")
+        comentar(
+            repo,
+            numero,
+            f"O conserto não começou: {motivo}. Nenhuma tentativa foi gasta. Amanhã, rode `Corrigir a PR` com o número {numero}.",
+        )
         return
     motivo = entrada.revisao_manual(repo, pr)
     if motivo:
@@ -72,14 +97,20 @@ def liberar(ambiente):
     comentarios = paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")
     classe, quebrou = o_que_quebrou(ambiente, comentarios, pr["head"]["sha"])
     if classe != falha.DEFEITO:
-        comentar(repo, numero, f"O que falhou foi {classe}, não o código da PR: nenhuma tentativa foi gasta. Para voltar, ponha `agent:review`.")
+        comentar(
+            repo,
+            numero,
+            f"O que falhou foi {classe}, não o código da PR: nenhuma tentativa foi gasta. Para voltar, ponha `agent:review`.",
+        )
         trocar_etiqueta(repo, numero, PARADA)
         return
     vez = feitos(comentarios) + 1
     if vez > CONSERTOS:
         desistir(repo, numero, f"{CONSERTOS} consertos do agente e ainda não passou. Último motivo: {quebrou[-300:]}")
         return
-    Path(ambiente["RUNNER_TEMP"], "quebrou.md").write_text(f"{quebrou}\n\n# {pr['title']}\n\n{pr['body'] or ''}", encoding="utf-8")
+    Path(ambiente["RUNNER_TEMP"], "quebrou.md").write_text(
+        f"{quebrou}\n\n# {pr['title']}\n\n{pr['body'] or ''}", encoding="utf-8"
+    )
     saida(ambiente, head=pr["head"]["sha"], ramo=pr["head"]["ref"], vez=vez, corpo=porta.marca_do_corpo(pr["body"]))
 
 
@@ -89,15 +120,31 @@ def mudados(antes, depois):
 
 
 def somadas(antes, depois, caminho):
-    return {linha[1:] for linha in git("diff", "-U0", "--no-renames", antes, depois, "--", caminho).splitlines() if linha.startswith("+") and not linha.startswith("+++")}
+    return {
+        linha[1:]
+        for linha in git("diff", "-U0", "--no-renames", antes, depois, "--", caminho).splitlines()
+        if linha.startswith("+") and not linha.startswith("+++")
+    }
 
 
 def afrouxa(head, principal, novo):
     da_pr, da_main = mudados(head, novo), mudados(principal, novo)
     do_agente = {caminho: cabecalho for caminho, cabecalho in da_pr.items() if caminho in da_main}
-    ruins = set(proibidos("\0".join(campo for caminho, cabecalho in do_agente.items() for campo in (cabecalho, caminho))))
-    ruins |= {caminho for caminho, cabecalho in do_agente.items() if caminho.lower().startswith(porteiro.DA_FABRICA) or DE_LIMITE.search(caminho) or (DE_TESTE.search(caminho) and (not cabecalho.endswith(" A") or caminho.endswith("conftest.py")))}
-    ruins |= {caminho for caminho in do_agente if any(CALA.search(linha) for linha in somadas(head, novo, caminho) & somadas(principal, novo, caminho))}
+    ruins = set(
+        proibidos("\0".join(campo for caminho, cabecalho in do_agente.items() for campo in (cabecalho, caminho)))
+    )
+    ruins |= {
+        caminho
+        for caminho, cabecalho in do_agente.items()
+        if caminho.lower().startswith(porteiro.DA_FABRICA)
+        or DE_LIMITE.search(caminho)
+        or (DE_TESTE.search(caminho) and (not cabecalho.endswith(" A") or caminho.endswith("conftest.py")))
+    }
+    ruins |= {
+        caminho
+        for caminho in do_agente
+        if any(CALA.search(linha) for linha in somadas(head, novo, caminho) & somadas(principal, novo, caminho))
+    }
     return sorted(ruins)
 
 
@@ -145,31 +192,79 @@ def empurrar(ambiente):
     pasta, pr = Path(ambiente["RUNNER_TEMP"], "conserto"), ler_a_pr(ambiente)
     if pr["head"]["sha"] != head:
         raise Recusa("a branch andou durante o conserto; nada foi empurrado")
-    comentar(repo, numero, f"Conserto {ambiente['VEZ']} de {CONSERTOS} feito pelo agente. [Execução](https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']})\n\n<!-- fabrica:conserto {head} -->")
+    comentar(
+        repo,
+        numero,
+        f"Conserto {ambiente['VEZ']} de {CONSERTOS} feito pelo agente. [Execução](https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']})\n\n<!-- fabrica:conserto {head} -->",
+    )
     novo = sem_segredo(pasta, head)
     corpo = corpo_novo(pasta, pr, ambiente)
     if novo == head and corpo is None:
         motivo = pasta / "motivo.md"
-        desistir(repo, numero, "o agente não achou conserto permitido. " + (motivo.read_text(encoding="utf-8") if motivo.is_file() else ""))
+        desistir(
+            repo,
+            numero,
+            "o agente não achou conserto permitido. "
+            + (motivo.read_text(encoding="utf-8") if motivo.is_file() else ""),
+        )
         return
     ruins = afrouxa(head, git("merge-base", f"origin/{ambiente['PRINCIPAL']}", novo).strip(), novo)
     if ruins:
-        desistir(repo, numero, "o conserto só ficava verde mexendo em teste, freio ou limite, e não foi empurrado: " + ", ".join(ruins)[:300])
+        desistir(
+            repo,
+            numero,
+            "o conserto só ficava verde mexendo em teste, freio ou limite, e não foi empurrado: "
+            + ", ".join(ruins)[:300],
+        )
         return
     if novo != head:
         senha = base64.b64encode(f"x-access-token:{ambiente['FABRICA_TOKEN']}".encode()).decode()
-        chave = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader", "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {senha}"}
-        subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "push", "-q", f"https://github.com/{repo}.git", f"{novo}:refs/heads/{pr['head']['ref']}"], env={**os.environ, **chave}, check=True)
+        chave = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {senha}",
+        }
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "push",
+                "-q",
+                f"https://github.com/{repo}.git",
+                f"{novo}:refs/heads/{pr['head']['ref']}",
+            ],
+            env={**os.environ, **chave},
+            check=True,
+        )
         esperar_o_head(repo, numero, novo)
     if corpo is not None:
-        gh(f"repos/{repo}/pulls/{numero}", "--method", "PATCH", "--input", "-", entrada=json.dumps({"body": corpo}), token=ambiente["FABRICA_TOKEN"])
+        gh(
+            f"repos/{repo}/pulls/{numero}",
+            "--method",
+            "PATCH",
+            "--input",
+            "-",
+            entrada=json.dumps({"body": corpo}),
+            token=ambiente["FABRICA_TOKEN"],
+        )
     trocar_etiqueta(repo, numero, None)
-    gh(f"repos/{repo}/issues/{numero}/labels", "--input", "-", entrada=json.dumps({"labels": [REVISAR]}), token=ambiente["FABRICA_TOKEN"])
+    gh(
+        f"repos/{repo}/issues/{numero}/labels",
+        "--input",
+        "-",
+        entrada=json.dumps({"labels": [REVISAR]}),
+        token=ambiente["FABRICA_TOKEN"],
+    )
 
 
 def falhou(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"]
-    comentar(repo, numero, f"O conserto parou no meio, sem empurrar nada. Precisa de gente. [Execução](https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']})")
+    comentar(
+        repo,
+        numero,
+        f"O conserto parou no meio, sem empurrar nada. Precisa de gente. [Execução](https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']})",
+    )
     trocar_etiqueta(repo, numero, PARADA)
 
 

@@ -30,19 +30,15 @@ const result = await runWithExtraction({
   extractionPrompt: extractionPrompt("comments", reviewSchema),
 });
 
-const git = (...args: string[]): string =>
-  execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 const hunks = diffLines(git("diff", `origin/${BASE_REF}...HEAD`));
 const { comments: found }: z.infer<typeof reviewSchema> = result.output;
-const inDiff = ({ path: file, line }: { path: string; line: number }) =>
-  hunks.get(file)?.has(line) ?? false;
+const inDiff = ({ path: file, line }: { path: string; line: number }) => hunks.get(file)?.has(line) ?? false;
 const posted = found.filter(inDiff);
 const dropped = found.filter((comment) => !inDiff(comment));
 for (const { path: file, line } of dropped) {
-  console.error(
-    `${file}:${line} is not in the diff: the finding goes in the verdict.`
-  );
+  console.error(`${file}:${line} is not in the diff: the finding goes in the verdict.`);
 }
 
 const verdict = fs.existsSync(VERDICT)

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 FLUXOS = Path(__file__).parents[2] / ".github/workflows"
-TERMINOU = "contains(fromJSON('[\"success\", \"failure\"]'), github.event.workflow_run.conclusion)"
+TERMINOU = 'contains(fromJSON(\'["success", "failure"]\'), github.event.workflow_run.conclusion)'
 
 
 def trabalhos_de(texto):
@@ -34,7 +34,11 @@ class Trabalhos(unittest.TestCase):
         self.assertNotIn("pull_request_target", self.texto)
 
     def test_a_chave_do_claude_so_chega_a_quem_nao_tem_permissao(self):
-        com_chave = {nome: set(re.findall(r"secrets\.(\w+)", texto)) for nome, texto in self.trabalhos.items() if "secrets." in texto}
+        com_chave = {
+            nome: set(re.findall(r"secrets\.(\w+)", texto))
+            for nome, texto in self.trabalhos.items()
+            if "secrets." in texto
+        }
         self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "escrita": {"FACTORY_PAT"}})
         self.assertEqual(self.permissoes("agente"), set())
         self.assertNotIn("github.token", self.trabalhos["agente"])
@@ -44,7 +48,9 @@ class Trabalhos(unittest.TestCase):
         self.assertIn("\npermissions: {}\n", self.texto)
         escrevem = {nome for nome in self.trabalhos if any("write" in p for p in self.permissoes(nome))}
         self.assertEqual(escrevem, {"escrita", "esperar", "juntar", "parar"})
-        self.assertEqual({nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"juntar"})
+        self.assertEqual(
+            {nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"juntar"}
+        )
 
     def test_o_agente_nao_tem_ferramenta_e_a_versao_e_fixa(self):
         self.assertIn('--tools "" --strict-mcp-config --setting-sources ""', self.trabalhos["agente"])
@@ -60,15 +66,25 @@ class Trabalhos(unittest.TestCase):
     def test_revisao_recusada_nao_chama_agente_e_avisa_na_pr(self):
         self.assertIn("      recusada: ${{ steps.liberar.outputs.recusada }}\n", self.trabalhos["liberar"])
         self.assertIn("    if: ${{ " + TERMINOU + " }}\n", self.trabalhos["liberar"])
-        self.assertIn("needs.liberar.outputs.manual == '' && needs.liberar.outputs.recusada == '' && ", self.trabalhos["agente"])
+        self.assertIn(
+            "needs.liberar.outputs.manual == '' && needs.liberar.outputs.recusada == '' && ", self.trabalhos["agente"]
+        )
         self.assertIn("|| needs.liberar.outputs.recusada != '' ||", self.trabalhos["parar"])
         self.assertIn("          RECUSADA: ${{ needs.liberar.outputs.recusada }}\n", self.trabalhos["parar"])
         for nome in ("porta", "escrita", "juntar"):
             self.assertNotIn("\n    if:", self.trabalhos[nome])
 
     def test_o_merge_pede_etiqueta_pronta_e_chave_ligada(self):
-        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:na-fila-esperando-checks' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
-        self.assertIn("\n  group: fabrica-revisar-${{ " + TERMINOU + " && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
+        self.assertIn(
+            "if: ${{ needs.escrita.outputs.destino == 'fabrica:na-fila-esperando-checks' && vars.FABRICA_MERGE == 'ligada' }}",
+            self.trabalhos["esperar"],
+        )
+        self.assertIn(
+            "\n  group: fabrica-revisar-${{ "
+            + TERMINOU
+            + " && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n",
+            self.texto,
+        )
 
 
 class Conserto(unittest.TestCase):
@@ -76,7 +92,11 @@ class Conserto(unittest.TestCase):
         self.trabalhos = trabalhos_de((FLUXOS / "corrigir.yml").read_text(encoding="utf-8"))
 
     def test_o_agente_nao_ve_a_chave_que_escreve(self):
-        com_chave = {nome: set(re.findall(r"secrets\.(\w+)", texto)) for nome, texto in self.trabalhos.items() if "secrets." in texto}
+        com_chave = {
+            nome: set(re.findall(r"secrets\.(\w+)", texto))
+            for nome, texto in self.trabalhos.items()
+            if "secrets." in texto
+        }
         self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "empurrar": {"FACTORY_PAT"}})
         self.assertNotIn("github.token", self.trabalhos["agente"])
         self.assertNotIn(": write", self.trabalhos["agente"])
@@ -85,7 +105,9 @@ class Conserto(unittest.TestCase):
         texto = (FLUXOS / "fechar-tarefas.yml").read_text(encoding="utf-8")
         trabalhos = trabalhos_de(texto)
         self.assertEqual(list(trabalhos), ["fechar"])
-        self.assertIn("\n    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && ", trabalhos["fechar"])
+        self.assertIn(
+            "\n    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && ", trabalhos["fechar"]
+        )
         self.assertNotIn("||", texto.split("    if: ", 1)[1].split("\n", 1)[0].split(" && (", 1)[0])
 
     def test_fabrica_desligada_nao_anota_o_sim_nem_junta(self):
@@ -104,14 +126,20 @@ class Conserto(unittest.TestCase):
         passos = passos_de(self.trabalhos["agente"])
         com_chave = next(n for n, passo in enumerate(passos) if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in passo)
         self.assertIn("        working-directory: casa\n", passos[com_chave])
-        self.assertIn("run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/conserto/conserto.ts\n", passos[com_chave])
-        self.assertIn("        working-directory: casa\n        run: bash scripts/fabrica/blindar.sh ../pr\n", passos[com_chave - 1])
+        self.assertIn(
+            "run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/conserto/conserto.ts\n",
+            passos[com_chave],
+        )
+        self.assertIn(
+            "        working-directory: casa\n        run: bash scripts/fabrica/blindar.sh ../pr\n",
+            passos[com_chave - 1],
+        )
         preparo = next(n for n, passo in enumerate(passos) if "npm install --global" in passo)
         abre = next(n for n, passo in enumerate(passos) if "          path: pr\n" in passo)
         self.assertLess(preparo, abre)
         self.assertIn("        working-directory: casa\n", passos[preparo])
         self.assertNotRegex(self.trabalhos["agente"], r"npm ci (?!--ignore-scripts)")
-        na_pr = passos[abre + 1:com_chave - 1]
+        na_pr = passos[abre + 1 : com_chave - 1]
         self.assertEqual(len(na_pr), 1)
         self.assertNotRegex(na_pr[0], r"python|npm|node |bash|tsx")
         self.assertLess(na_pr[0].index("git merge"), na_pr[0].index("core.hooksPath"))

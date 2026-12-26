@@ -45,7 +45,10 @@ def fluxos_da_casa():
 
 def execucoes_de_hoje(repo):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    listas = [gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp") for fluxo in fluxos_da_casa()]
+    listas = [
+        gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp")
+        for fluxo in fluxos_da_casa()
+    ]
     return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
 
 
@@ -57,11 +60,18 @@ def revisao_manual(repo, pr):
 
 
 def liberar(ambiente):
-    evento, repo = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")), ambiente["GITHUB_REPOSITORY"]
+    evento, repo = (
+        json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")),
+        ambiente["GITHUB_REPOSITORY"],
+    )
     autor = (evento.get("pull_request") or evento["issue"])["user"]
     permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
-    uso = {"estado": ambiente.get("FABRICA_AGENTES"), "teto": ambiente.get("FABRICA_TETO"), "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-           "hoje": execucoes_de_hoje(repo)}
+    uso = {
+        "estado": ambiente.get("FABRICA_AGENTES"),
+        "teto": ambiente.get("FABRICA_TETO"),
+        "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
+        "hoje": execucoes_de_hoje(repo),
+    }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     if not motivo and "pull_request" in evento:
         motivo = revisao_manual(repo, evento["pull_request"])
@@ -83,15 +93,26 @@ def ler_issue(repo, numero):
 
     if not escreve(issue["user"]):
         return None
-    comentarios = [{"author": um["user"]["login"], "createdAt": um["created_at"], "body": um["body"] or ""}
-                   for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100") if escreve(um["user"]) and AVISO not in (um["body"] or "")]
-    return {"number": issue["number"], "title": issue["title"], "body": issue["body"] or "", "createdAt": issue["created_at"], "comments": comentarios}
+    comentarios = [
+        {"author": um["user"]["login"], "createdAt": um["created_at"], "body": um["body"] or ""}
+        for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")
+        if escreve(um["user"]) and AVISO not in (um["body"] or "")
+    ]
+    return {
+        "number": issue["number"],
+        "title": issue["title"],
+        "body": issue["body"] or "",
+        "createdAt": issue["created_at"],
+        "comments": comentarios,
+    }
 
 
 def em_texto(issue):
     texto = f"# {issue['title']}\n\n{issue['body']}"
     if issue["comments"]:
-        texto += "\n\n## Comments\n" + "".join(f"\n### {um['author']} ({um['createdAt']})\n\n{um['body']}\n" for um in issue["comments"])
+        texto += "\n\n## Comments\n" + "".join(
+            f"\n### {um['author']} ({um['createdAt']})\n\n{um['body']}\n" for um in issue["comments"]
+        )
     return texto + "\n"
 
 
@@ -104,7 +125,11 @@ def ticket(ambiente):
 
 def lote(ambiente):
     repo = ambiente["GITHUB_REPOSITORY"]
-    marcadas = [um for um in paginas(f"repos/{repo}/issues?state=open&labels=agent:explore&per_page=100") if not um.get("pull_request")]
+    marcadas = [
+        um
+        for um in paginas(f"repos/{repo}/issues?state=open&labels=agent:explore&per_page=100")
+        if not um.get("pull_request")
+    ]
     issues = [lida for lida in (ler_issue(repo, um["number"]) for um in marcadas) if lida]
     Path("/tmp/explore").mkdir(exist_ok=True)
     Path("/tmp/explore/issues.json").write_text(json.dumps(issues, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -112,7 +137,9 @@ def lote(ambiente):
 
 def numero_do_ticket(repo, ramo, corpo):
     da_fabrica = RAMO.fullmatch(ramo)
-    fecha = re.search(rf"(?i)\b(?:closes|fixes|resolves) (?:#|https://github\.com/{re.escape(repo)}/issues/)([0-9]+)", corpo)
+    fecha = re.search(
+        rf"(?i)\b(?:closes|fixes|resolves) (?:#|https://github\.com/{re.escape(repo)}/issues/)([0-9]+)", corpo
+    )
     achado = da_fabrica or fecha
     return int(achado.group(1)) if achado else None
 

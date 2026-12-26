@@ -121,9 +121,18 @@ class RegistroPassa(unittest.TestCase):
 
     def test_caminhos_parecidos_mas_fora_da_lista_nao_sao_sensiveis(self):
         parecidos = [
-            "scripts/crew.pyc", "scripts/crew.py.bak", "wiki/AGENTS.md", "docs/CLAUDE.md",
-            "model_routing.json.bak", "repos.jsonl", ".pit/x", ".github-old/x", ".sandcastle-old/x", ".agents/other/x",
-            "scripts/freios-old/x.py", ".agents/skills",
+            "scripts/crew.pyc",
+            "scripts/crew.py.bak",
+            "wiki/AGENTS.md",
+            "docs/CLAUDE.md",
+            "model_routing.json.bak",
+            "repos.jsonl",
+            ".pit/x",
+            ".github-old/x",
+            ".sandcastle-old/x",
+            ".agents/other/x",
+            "scripts/freios-old/x.py",
+            ".agents/skills",
         ]
         self.assertEqual(caminhos_sensiveis(parecidos), [])
 
@@ -252,7 +261,7 @@ class ProvaFalha(unittest.TestCase):
         self.assertIn(trecho, mensagem)
 
     def test_sem_a_secao(self):
-        self.falha("", "não tem a seção \"Prova real\"")
+        self.falha("", 'não tem a seção "Prova real"')
 
     def test_head_abreviado_ou_de_outro_commit(self):
         self.falha(prova(HEAD[:8]), "abreviado")
@@ -308,7 +317,7 @@ class Categoria(unittest.TestCase):
         self.falha("Categoria: freio\nCategoria: freio", "mais de uma linha de categoria")
 
     def test_valor_fora_da_lista(self):
-        self.falha("Categoria: melhoria", "a categoria \"melhoria\" não está na lista")
+        self.falha("Categoria: melhoria", 'a categoria "melhoria" não está na lista')
         self.falha("Categoria: freio e plano", "não está na lista")
 
     def test_sem_diferenca_de_caixa_nem_acento(self):

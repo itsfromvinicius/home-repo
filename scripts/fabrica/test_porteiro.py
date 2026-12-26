@@ -4,12 +4,30 @@ import unittest
 from scripts.fabrica import porteiro
 
 REPO = "dono/repo"
-EVENTO = {"action": "labeled", "label": {"name": "agent:review"}, "repository": {"default_branch": "main"},
-          "pull_request": {"state": "open", "base": {"ref": "main"}, "head": {"sha": "a" * 40, "repo": {"full_name": "Dono/Repo"}}}}
-ISSUE = {"action": "labeled", "label": {"name": "agent:implement"}, "repository": {"default_branch": "main"}, "issue": {"state": "open"}}
+EVENTO = {
+    "action": "labeled",
+    "label": {"name": "agent:review"},
+    "repository": {"default_branch": "main"},
+    "pull_request": {
+        "state": "open",
+        "base": {"ref": "main"},
+        "head": {"sha": "a" * 40, "repo": {"full_name": "Dono/Repo"}},
+    },
+}
+ISSUE = {
+    "action": "labeled",
+    "label": {"name": "agent:implement"},
+    "repository": {"default_branch": "main"},
+    "issue": {"state": "open"},
+}
 CASA, FORK = {"full_name": "Dono/Repo"}, {"full_name": "outro/repo"}
 PR = {"state": "open", "base": {"ref": "main"}, "labels": [{"name": "bug"}], "head": {"sha": "a" * 40, "repo": CASA}}
-CORRIDA = {"path": ".github/workflows/agent-review.yml", "event": "pull_request", "conclusion": "success", "head_repository": CASA}
+CORRIDA = {
+    "path": ".github/workflows/agent-review.yml",
+    "event": "pull_request",
+    "conclusion": "success",
+    "head_repository": CASA,
+}
 
 
 def uso(estado="ligada", hoje=1, teto="", tentativa="1"):
@@ -49,9 +67,14 @@ class Porteiro(unittest.TestCase):
 
     def test_cada_condicao_da_pr(self):
         cabeca = EVENTO["pull_request"]["head"]
-        casos = [({"label": {"name": "bug"}}, "etiqueta"), ({"action": "unlabeled"}, "etiqueta"), ({"pr": {"state": "closed"}}, "aberta"),
-                 ({"pr": {"head": {**cabeca, "repo": {"full_name": "outro/repo"}}}}, "fork"),
-                 ({"pr": {"head": {**cabeca, "repo": None}}}, "fork"), ({"pr": {"base": {"ref": "outra"}}}, "principal")]
+        casos = [
+            ({"label": {"name": "bug"}}, "etiqueta"),
+            ({"action": "unlabeled"}, "etiqueta"),
+            ({"pr": {"state": "closed"}}, "aberta"),
+            ({"pr": {"head": {**cabeca, "repo": {"full_name": "outro/repo"}}}}, "fork"),
+            ({"pr": {"head": {**cabeca, "repo": None}}}, "fork"),
+            ({"pr": {"base": {"ref": "outra"}}}, "principal"),
+        ]
         for muda, esperado in casos:
             with self.subTest(muda=muda):
                 self.assertIn(esperado, self.recusa(**muda))
@@ -86,8 +109,14 @@ class DepoisDaRevisao(unittest.TestCase):
 
     def test_so_a_revisao_do_modelo_que_terminou_bem_acorda(self):
         self.assertIsNone(porteiro.da_execucao(CORRIDA, REPO))
-        casos = [({"path": ".github/workflows/outro.yml"}, "revisão do modelo"), ({"event": "push"}, "revisão do modelo"), ({"conclusion": "cancelled"}, "terminou bem"),
-                 ({"conclusion": "skipped"}, "terminou bem"), ({"head_repository": FORK}, "fork"), ({"head_repository": None}, "fork")]
+        casos = [
+            ({"path": ".github/workflows/outro.yml"}, "revisão do modelo"),
+            ({"event": "push"}, "revisão do modelo"),
+            ({"conclusion": "cancelled"}, "terminou bem"),
+            ({"conclusion": "skipped"}, "terminou bem"),
+            ({"head_repository": FORK}, "fork"),
+            ({"head_repository": None}, "fork"),
+        ]
         for muda, esperado in casos:
             with self.subTest(muda=muda):
                 self.assertIn(esperado, porteiro.da_execucao({**CORRIDA, **muda}, REPO))
@@ -101,13 +130,20 @@ class DepoisDaRevisao(unittest.TestCase):
                 self.assertIn("não rodou", porteiro.da_revisao("success", [aberto, {**feita, "conclusion": fim}], []))
         for trabalhos in ([], [aberto], [feita, feita], [{**feita, "name": "Review"}]):
             with self.subTest(trabalhos=trabalhos):
-                self.assertIn("não rodou", porteiro.da_revisao("success", trabalhos, ["Recusado: a\nb.", "outro aviso"]))
+                self.assertIn(
+                    "não rodou", porteiro.da_revisao("success", trabalhos, ["Recusado: a\nb.", "outro aviso"])
+                )
         self.assertEqual("o teto acabou", porteiro.da_revisao("failure", [aberto], ["Recusado: o teto acabou."]))
 
     def test_cada_condicao_da_pr(self):
         self.assertIsNone(porteiro.da_pr(PR, REPO, "main"))
-        casos = [({"state": "closed"}, "aberta"), ({"head": {"repo": FORK}}, "fork"), ({"head": {"repo": None}}, "fork"),
-                 ({"base": {"ref": "outra"}}, "principal"), ({"labels": [{"name": "agent:blocked"}]}, "bloqueada")]
+        casos = [
+            ({"state": "closed"}, "aberta"),
+            ({"head": {"repo": FORK}}, "fork"),
+            ({"head": {"repo": None}}, "fork"),
+            ({"base": {"ref": "outra"}}, "principal"),
+            ({"labels": [{"name": "agent:blocked"}]}, "bloqueada"),
+        ]
         for muda, esperado in casos:
             with self.subTest(muda=muda):
                 self.assertIn(esperado, porteiro.da_pr({**PR, **muda}, REPO, "main"))

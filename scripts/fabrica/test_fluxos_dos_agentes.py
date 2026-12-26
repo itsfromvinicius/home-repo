@@ -34,7 +34,12 @@ def prints_recebidos(nome, prints):
             (entrega / "evidence").mkdir()
             (entrega / "evidence" / foto).write_bytes(b"x")
         comando = "python3() { :; }\n" + textwrap.dedent(passo).replace("/tmp/", f"{pasta}/")
-        subprocess.run(["bash", "-e", "-c", comando], check=True, capture_output=True, env={**os.environ, "HEAD_SHA": "a", "GITHUB_SHA": "a", "GITHUB_OUTPUT": "/dev/null"})
+        subprocess.run(
+            ["bash", "-e", "-c", comando],
+            check=True,
+            capture_output=True,
+            env={**os.environ, "HEAD_SHA": "a", "GITHUB_SHA": "a", "GITHUB_OUTPUT": "/dev/null"},
+        )
         return [foto.name for foto in (Path(pasta) / "evidence").iterdir()]
 
 
@@ -46,15 +51,23 @@ class Fluxos(unittest.TestCase):
                 self.assertNotIn("FACTORY_PAT", partes[nome])
                 self.assertNotIn("GH_TOKEN", partes[nome])
                 self.assertIn("    permissions:\n      contents: read\n\n", partes[nome])
-                self.assertEqual([nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto])
+                self.assertEqual(
+                    [nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto]
+                )
 
     def test_nada_roda_desligado_nem_antes_do_porteiro(self):
         for nome, rotulo in FLUXOS.items():
             _, partes = jobs(nome)
             with self.subTest(nome=nome):
-                self.assertIn(f"    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == '{rotulo}'\n", partes["liberar"])
+                self.assertIn(
+                    f"    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == '{rotulo}'\n",
+                    partes["liberar"],
+                )
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
-                self.assertRegex(partes[nome], r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n")
+                self.assertRegex(
+                    partes[nome],
+                    r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",
+                )
 
     def test_a_entrega_chega_com_print_e_sem_print(self):
         for nome in ("implement", "review"):
@@ -78,13 +91,29 @@ class Fluxos(unittest.TestCase):
 
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
         parte = jobs("review")[1]["review"]
-        ate_a_chave = parte[:parte.index("- name: Pack")]
+        ate_a_chave = parte[: parte.index("- name: Pack")]
         lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
-        esperados = {".githooks", ".sandcastle", "scripts/freios", "scripts/freios/requirements.txt", "scripts/video/requirements-montar.txt",
-                     "scripts/fabrica/blindar.sh", ".sandcastle/agent-workflows/review/review.ts"}
+        esperados = {
+            ".githooks",
+            ".sandcastle",
+            "scripts/freios",
+            "scripts/freios/requirements.txt",
+            "scripts/video/requirements-montar.txt",
+            "scripts/fabrica/blindar.sh",
+            ".sandcastle/agent-workflows/review/review.ts",
+        }
         self.assertEqual(esperados, set(lidos))
         self.assertNotIn("python -m", ate_a_chave)
-        for caminho in [*esperados, ".npmrc", "tsconfig.json", "node_modules", "agent-browser.json", ".claude", ".mcp.json", ".github"]:
+        for caminho in [
+            *esperados,
+            ".npmrc",
+            "tsconfig.json",
+            "node_modules",
+            "agent-browser.json",
+            ".claude",
+            ".mcp.json",
+            ".github",
+        ]:
             arquivo = caminho if "." in caminho[1:] or caminho == ".npmrc" else f"{caminho}/x"
             with self.subTest(arquivo=arquivo):
                 self.assertIsNotNone(porteiro.dos_arquivos([{"filename": arquivo}]))

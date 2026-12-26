@@ -4,7 +4,9 @@ import subprocess
 
 from scripts.fabrica.porta import marca_do_corpo
 
-CORRIGIR, DONO, LINHA, FOTO, PRONTA, PARADA = (f"fabrica:{nome}" for nome in ("corrigir", "dono", "porta", "foto", "na-fila-esperando-checks", "parada"))
+CORRIGIR, DONO, LINHA, FOTO, PRONTA, PARADA = (
+    f"fabrica:{nome}" for nome in ("corrigir", "dono", "porta", "foto", "na-fila-esperando-checks", "parada")
+)
 HUMANO, ROBO, CONSERTOS = "needs-a-human", ("github-actions[bot]", 41898282), 3
 
 
@@ -13,17 +15,29 @@ class Recusa(Exception):
 
 
 def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+    return subprocess.run(
+        ["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True
+    ).stdout
 
 
 def gh(caminho, *args, entrada=None, token=None):
     comando = ["gh", "api", caminho, *args]
-    saida = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", input=entrada, env={**os.environ, "GH_TOKEN": token} if token else None, check=True).stdout
+    saida = subprocess.run(
+        comando,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        input=entrada,
+        env={**os.environ, "GH_TOKEN": token} if token else None,
+        check=True,
+    ).stdout
     return json.loads(saida) if saida.strip() else None
 
 
 def texto(caminho):
-    return subprocess.run(["gh", "api", caminho], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+    return subprocess.run(
+        ["gh", "api", caminho], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True
+    ).stdout
 
 
 def comentar(repo, numero, corpo):
@@ -52,4 +66,11 @@ def exigir_o_mesmo_corpo(pr, ambiente):
 def trocar_etiqueta(repo, numero, nova):
     atuais = {rotulo["name"] for rotulo in paginas(f"repos/{repo}/issues/{numero}/labels?per_page=100")}
     ficam = [nome for nome in atuais if not nome.startswith("fabrica:") and nome != HUMANO]
-    gh(f"repos/{repo}/issues/{numero}/labels", "-X", "PUT", "--input", "-", entrada=json.dumps({"labels": [*ficam, nova] if nova else ficam}))
+    gh(
+        f"repos/{repo}/issues/{numero}/labels",
+        "-X",
+        "PUT",
+        "--input",
+        "-",
+        entrada=json.dumps({"labels": [*ficam, nova] if nova else ficam}),
+    )

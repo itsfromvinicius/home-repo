@@ -17,14 +17,20 @@ def ultimos(repo, commit):
 
 def gravar(repo, head, dado):
     velho = ultimos(repo, head).get(dado["name"])
-    metodo, caminho = ("PATCH", f"repos/{repo}/check-runs/{velho['id']}") if velho else ("POST", f"repos/{repo}/check-runs")
+    metodo, caminho = (
+        ("PATCH", f"repos/{repo}/check-runs/{velho['id']}") if velho else ("POST", f"repos/{repo}/check-runs")
+    )
     corpo = dado if velho else {**dado, "head_sha": head}
     gh(caminho, "--method", metodo, "--input", "-", entrada=json.dumps({"status": "completed", **corpo}))
 
 
 def publicar(repo, head, corpo, parecer):
     conclusao, titulo = parecer
-    gravar(repo, head, {"name": NOME, "conclusion": conclusao, "external_id": corpo, "output": {"title": titulo, "summary": titulo}})
+    gravar(
+        repo,
+        head,
+        {"name": NOME, "conclusion": conclusao, "external_id": corpo, "output": {"title": titulo, "summary": titulo}},
+    )
 
 
 def aberta(repo, head, corpo):

@@ -11,7 +11,12 @@ CAMPOS = "merged baseRefName url mergeCommit{oid} closingIssuesReferences(first:
 def ler(repo, numero):
     dono, nome = repo.split("/")
     texto = "query($d:String!,$n:String!,$p:Int!){repository(owner:$d,name:$n){pullRequest(number:$p){" + CAMPOS + "}}}"
-    dita = gh("graphql", "--input", "-", entrada=json.dumps({"query": texto, "variables": {"d": dono, "n": nome, "p": int(numero)}}))
+    dita = gh(
+        "graphql",
+        "--input",
+        "-",
+        entrada=json.dumps({"query": texto, "variables": {"d": dono, "n": nome, "p": int(numero)}}),
+    )
     return dita["data"]["repository"]["pullRequest"]
 
 
@@ -27,7 +32,11 @@ def esperar_o_merge(repo, numero, principal):
 
 
 def filhas_abertas(repo, numero):
-    return [uma for uma in paginas(f"repos/{repo}/issues?labels=spec:{numero}&state=open&per_page=100") if "pull_request" not in uma]
+    return [
+        uma
+        for uma in paginas(f"repos/{repo}/issues?labels=spec:{numero}&state=open&per_page=100")
+        if "pull_request" not in uma
+    ]
 
 
 def fechar(repo, numero, pr):
@@ -35,7 +44,14 @@ def fechar(repo, numero, pr):
     if not any(marca in (um["body"] or "") for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")):
         texto = f"Feita: {pr['url']} entrou na {pr['baseRefName']} no commit {pr['mergeCommit']['oid']}. {marca}"
         gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": texto}))
-    gh(f"repos/{repo}/issues/{numero}", "--method", "PATCH", "--input", "-", entrada=json.dumps({"state": "closed", "state_reason": "completed"}))
+    gh(
+        f"repos/{repo}/issues/{numero}",
+        "--method",
+        "PATCH",
+        "--input",
+        "-",
+        entrada=json.dumps({"state": "closed", "state_reason": "completed"}),
+    )
 
 
 def fechar_as_ligadas(repo, pr):
@@ -54,7 +70,12 @@ def fechar_as_ligadas(repo, pr):
 
 def seguir_o_spec(repo, spec, pr):
     if filhas_abertas(repo, spec):
-        gh(f"repos/{repo}/actions/workflows/{FILA_DO_SPEC}/dispatches", "--input", "-", entrada=json.dumps({"ref": pr["baseRefName"], "inputs": {"spec_issue": spec}}))
+        gh(
+            f"repos/{repo}/actions/workflows/{FILA_DO_SPEC}/dispatches",
+            "--input",
+            "-",
+            entrada=json.dumps({"ref": pr["baseRefName"], "inputs": {"spec_issue": spec}}),
+        )
     elif gh(f"repos/{repo}/issues/{spec}")["state"] == "open":
         fechar(repo, spec, pr)
 

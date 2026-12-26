@@ -16,7 +16,9 @@ class Recusa(Exception):
 
 def git(*args):
     comando = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
-    return subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+    return subprocess.run(
+        comando, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True
+    ).stdout
 
 
 def exigir_sem_segredo(nome, texto):

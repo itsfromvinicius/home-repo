@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { diffLines } from "./diff-lines";
 
 const diff = (...lines: string[]) => lines.join("\n");
-const read = (text: string) =>
-  [...diffLines(text)].map(([name, lines]) => [name, [...lines]]);
+const read = (text: string) => [...diffLines(text)].map(([name, lines]) => [name, [...lines]]);
 
 describe("diffLines", () => {
   it("counts added and context lines, and skips removed ones", () => {
@@ -19,7 +18,7 @@ describe("diffLines", () => {
       "@@ -20 +20,2 @@",
       "+one",
       "+two",
-      "\\ No newline at end of file"
+      "\\ No newline at end of file",
     );
     expect(read(text)).toEqual([["a.py", [3, 4, 5, 20, 21]]]);
   });
@@ -31,7 +30,7 @@ describe("diffLines", () => {
       "+++ b/a.md",
       "@@ -0,0 +1,2 @@",
       "+++ b/other.md",
-      "+diff --git a/x b/x"
+      "+diff --git a/x b/x",
     );
     expect(read(text)).toEqual([["a.md", [1, 2]]]);
   });
@@ -49,7 +48,7 @@ describe("diffLines", () => {
       "--- a/b.py",
       "+++ b/b.py",
       "@@ -1 +1 @@",
-      "+x"
+      "+x",
     );
     expect(read(text)).toEqual([["b.py", [1]]]);
   });

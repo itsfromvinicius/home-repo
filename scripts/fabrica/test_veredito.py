@@ -30,21 +30,69 @@ class Veredito(unittest.TestCase):
         self.assertEqual(self.ler(resposta(com_achado)), com_achado)
 
     def test_vazia_cortada_ou_fora_do_formato_nao_e_revisao(self):
-        ruins = ["", "{", "CLEAN", "[]", "null", resposta(None), resposta(LIMPA, is_error=True), resposta(LIMPA, subtype="error_max_turns"),
-                 json.dumps({"structured_output": LIMPA})]
-        ruins += [resposta({**LIMPA, **muda}) for muda in ({"veredito": "clean"}, {"risco": "NENHUM"}, {"achados": None}, {"nota": "x"}, {"porta": None}, {"porta": {}},
-                                                         *({"porta": {**PORTA, **p}} for p in ({"qual": "sim"}, {"motivo": " "}, {"motivo": "x" * 601}, {"revert_basta": "sim"}, {"mais": 1})),
-                                                         {"achados": [ACHADO]}, {"muda_a_tela": "não"}, {"veredito": "FINDINGS"})]
-        ruins += [resposta({**LIMPA, "veredito": "FINDINGS", "achados": lista}) for lista in (
-            [{**ACHADO, "arquivo": "b.py"}], [{**ACHADO, "linha": "3"}], [{**ACHADO, "linha": True}], [{**ACHADO, "problema": " "}],
-            [{**ACHADO, "problema": "x" * 1501}], [{"arquivo": "a.py"}], ["x"], [ACHADO] * 21)]
+        ruins = [
+            "",
+            "{",
+            "CLEAN",
+            "[]",
+            "null",
+            resposta(None),
+            resposta(LIMPA, is_error=True),
+            resposta(LIMPA, subtype="error_max_turns"),
+            json.dumps({"structured_output": LIMPA}),
+        ]
+        ruins += [
+            resposta({**LIMPA, **muda})
+            for muda in (
+                {"veredito": "clean"},
+                {"risco": "NENHUM"},
+                {"achados": None},
+                {"nota": "x"},
+                {"porta": None},
+                {"porta": {}},
+                *(
+                    {"porta": {**PORTA, **p}}
+                    for p in (
+                        {"qual": "sim"},
+                        {"motivo": " "},
+                        {"motivo": "x" * 601},
+                        {"revert_basta": "sim"},
+                        {"mais": 1},
+                    )
+                ),
+                {"achados": [ACHADO]},
+                {"muda_a_tela": "não"},
+                {"veredito": "FINDINGS"},
+            )
+        ]
+        ruins += [
+            resposta({**LIMPA, "veredito": "FINDINGS", "achados": lista})
+            for lista in (
+                [{**ACHADO, "arquivo": "b.py"}],
+                [{**ACHADO, "linha": "3"}],
+                [{**ACHADO, "linha": True}],
+                [{**ACHADO, "problema": " "}],
+                [{**ACHADO, "problema": "x" * 1501}],
+                [{"arquivo": "a.py"}],
+                ["x"],
+                [ACHADO] * 21,
+            )
+        ]
         for ruim in ruins:
             with self.subTest(resposta=ruim[:90]):
                 self.recusada(ruim)
 
     def test_a_chave_nao_sai_nem_disfarcada(self):
-        disfarces = [CHAVE, CHAVE[::-1], CHAVE.encode().hex(), " ".join(CHAVE), *(base64.b64encode(b"z" * n + CHAVE.encode()).decode() for n in range(4)),
-                     "sk-ant-" + "x", "ghp_" + "a" * 36, "-----BEGIN RSA PRIVATE " + "KEY-----"]
+        disfarces = [
+            CHAVE,
+            CHAVE[::-1],
+            CHAVE.encode().hex(),
+            " ".join(CHAVE),
+            *(base64.b64encode(b"z" * n + CHAVE.encode()).decode() for n in range(4)),
+            "sk-ant-" + "x",
+            "ghp_" + "a" * 36,
+            "-----BEGIN RSA PRIVATE " + "KEY-----",
+        ]
         for texto in disfarces:
             with self.subTest(texto=texto[:30]):
                 self.recusada(resposta({**LIMPA, "veredito": "FINDINGS", "achados": [{**ACHADO, "problema": texto}]}))
