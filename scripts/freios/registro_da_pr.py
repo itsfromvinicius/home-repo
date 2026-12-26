@@ -10,6 +10,7 @@ from typing import Optional
 
 from scripts.freios import saida_utf8
 from scripts.freios.achados import falta_nos_registros
+from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
@@ -69,6 +70,7 @@ class Pr:
     criada: Optional[str] = None
     base: Optional[str] = None
     categorias_desde: Optional[str] = None
+    entrega: Optional[list] = None
 
 
 @dataclass
@@ -132,7 +134,8 @@ def categorias_desde(base, pasta):
 
 def pr_lida(dados, repositorio, pasta):
     desde = categorias_desde(dados.get("base"), pasta)
-    return Pr(repositorio=repositorio, categorias_desde=desde, **dados)
+    entrega = faltas_da_entrega(dados["corpo"], dados.get("base"), dados["head"], pasta)
+    return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, **dados)
 
 
 def instante(texto):
@@ -312,6 +315,14 @@ def mensagem_de_falha(pr, faltas):
     )
 
 
+def faltas_da_conferencia(pr, quadro):
+    if pr.entrega is None:
+        return [falta_da_revisao(pr.registros, pr.head, pr.autor), falta_da_prova_da_pr(pr, quadro)]
+    if veredito_que_reprova(com_veredito(pr.registros), pr.head):
+        return [*pr.entrega, "um revisor reprovou este head: a entrega do dono não passa por cima"]
+    return pr.entrega
+
+
 def conferir(pr):
     linhas = linhas_que_valem(pr.corpo)
     textos = [linha.texto for linha in linhas]
@@ -321,12 +332,13 @@ def conferir(pr):
         exige_categoria(pr) and falta_da_categoria(textos, ler_categorias()),
         falta_do_caminho_sensivel(quadro),
         falta_da_issue(linhas, pr.repositorio),
-        falta_da_revisao(pr.registros, pr.head, pr.autor),
-        falta_da_prova_da_pr(pr, quadro),
+        *faltas_da_conferencia(pr, quadro),
     ]
     faltas = [falta for falta in faltas if falta]
     if faltas:
         return False, mensagem_de_falha(pr, faltas)
+    if pr.entrega is not None:
+        return True, f"registro da PR ok no head {pr.head}: entrega do dono, só arquivos novos, sem revisor"
     prova = f", {FRASE}" if quadro.alta else ""
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
