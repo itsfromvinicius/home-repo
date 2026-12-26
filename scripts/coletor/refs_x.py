@@ -17,7 +17,7 @@ def perfis(persona):
 def _fotografar(aba, link, arquivo):
     imagem = None
     with suppress(Exception):
-        imagem = aba.locator(f'article[data-testid="tweet"]:has(a[href="{link}"])').first.screenshot(type="jpeg", quality=70, timeout=5000)
+        imagem = aba.locator(f'article:has(a[href="{link}"])').first.screenshot(type="jpeg", quality=70, timeout=5000)
     if imagem is None:
         return None
     guarda.pasta_privada(arquivo.parent)

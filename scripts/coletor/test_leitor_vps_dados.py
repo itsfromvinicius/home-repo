@@ -103,6 +103,16 @@ PERFIL = f"""<nav><a data-testid="AppTabBar_Profile_Link" href="/fromvinicius">P
 ESTREITA = """<button data-testid="SideNav_AccountSwitcher_Button"><div data-testid="UserAvatar-Container-fromvinicius"></div></button>
 <div role="dialog">termos novos</div>"""
 
+NOVO = """<nav aria-label="Primary"><a aria-label="Profile" href="/fromvinicius">Profile</a></nav><aside>rate limit nos assuntos</aside><main>
+<article><span dir="auto">New post notifications for <a href="/ana">Ana</a></span></article>
+<article role="none"><div><span>Pinned</span></div><a href="/ana"><span dir="ltr">@ana</span></a><a href="/ana/status/2003600000000000000">3h</a>
+<div dir="auto" lang="en"><span>linha um\n\nlinha dois</span><button type="button">Show more</button></div>
+<a aria-label="Image" href="/ana/status/2003600000000000000/photo/1"><img alt="um gráfico"></a>
+<div role="link"><a href="/bia/status/2003500000000000000"></a><article><span dir="ltr">@bia</span><span>12h</span><a href="/bia/status/2003500000000000000/photo/1"><img alt="do citado"></a><div dir="auto" lang="en">citado</div></article></div>
+<div role="group" aria-label="2 likes, 3 bookmarks"><button aria-label="0 Replies. Reply"></button><button aria-label="1,154 reposts. Repost"></button><button aria-label="2 Likes. Like"></button><button aria-label="Explain this post"></button></div></article>
+<article role="none"><a href="/ana/status/2003600000000000001">4h</a><div dir="auto" lang="en">com video</div>
+<div role="group" aria-label="Video"><video></video><span>04:56</span></div><div role="group" aria-label="5 replies, 172 likes"></div></article></main>"""
+
 
 @unittest.skipUnless(NAVEGADOR, "sem playwright ou Chrome")
 class PaginaFalsa(unittest.TestCase):
@@ -129,6 +139,24 @@ class PaginaFalsa(unittest.TestCase):
         self.assertEqual((visto["conta"], refs_x_campos.numero(visto["seguidores"]), visto["caixa"], cliques), ("/fromvinicius", 1234, False, 0))
         self.assertNotIn("rate limit", visto["fora"])
         self.assertEqual((estreita["conta"], estreita["caixa"]), ("/fromvinicius", True))
+
+    def test_pagina_de_dezembro_sem_nomes_internos(self):
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as motor:
+            aba = self.abrir(motor, NOVO)
+            visto, achados = aba.evaluate(refs_x_pagina.PAGINA), aba.evaluate(refs_x_pagina.ARTIGOS)
+            troca = "() => { const n = document.querySelector('nav a').cloneNode(); n.href = '/outra'; document.querySelector('nav').append(n) }"
+            aba.evaluate(troca)
+            duas = aba.evaluate(refs_x_pagina.PAGINA)["conta"]
+        self.assertEqual((visto["conta"], visto["caixa"], visto["login"], duas), ("/fromvinicius", False, False, "mais de uma"))
+        self.assertNotIn("rate limit", visto["fora"])
+        aviso, item, video = (refs_x_campos.post(achado, "ana", "") for achado in achados)
+        self.assertIsNone(aviso)
+        self.assertEqual((item["texto"], item["texto_inteiro"], item["fixado"], item["data"][:10]), ("linha um\n\nlinha dois", False, True, "2025-12-23"))
+        self.assertEqual((item["imagens"], item["citado"]), ({"quantas": 1, "alts": ["um gráfico"]}, {"autor": "@bia", "texto": "citado"}))
+        self.assertEqual(item["numeros"], {"respostas": 0, "reposts": 1154, "curtidas": 2, "salvos": 3, "visualizacoes": None})
+        self.assertEqual((video["formato"], video["duracao"], video["numeros"]["curtidas"]), ("video", "04:56", 172))
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ def _aviso_ja_lido(sessao, marca):
 
 def ler_marcados(sessao):
     sessao.abrir("notifications")
-    avisos = sessao.aba.locator('article[data-testid="notification"]')
+    avisos = sessao.aba.locator('article[data-testid="notification"], article:not([role]):not([data-testid]):not(article article)')
     aviso = avisos.filter(has_text=AVISO_DE_POST)
     if not aviso.count():
         if not avisos.count():
