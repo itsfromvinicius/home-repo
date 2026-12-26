@@ -22,7 +22,7 @@ class Loja:
             **opcoes,
         )
         self.chamadas, self.nossos, self.renova, self.dns, self.zona = [], set(), True, [], []
-        self.zona_cf, self.servidores = False, ["park1.invalid", "park2.invalid"]
+        self.ssl, self.zona_cf, self.servidores = None, False, ["park1.invalid", "park2.invalid"]
 
     def compras(self):
         return [
@@ -87,6 +87,9 @@ class Loja:
         if (metodo, caminho) == ("POST", "/cf/zones"):
             self.zona_cf = True
             return 200, {"success": True, "result": self.ficha_da_zona()}
+        if (metodo, caminho) == ("PATCH", "/cf/zones/z1/settings/ssl"):
+            self.ssl = corpo["value"]
+            return 200, {"success": True, "result": corpo}
         if caminho == "/cf/zones/z1/activation_check":
             return 200, {"success": True, "result": {"id": "z1"}}
         if caminho == CONTA + "domain-check" and sum(c[1] == caminho for c in self.chamadas) > 1:
@@ -164,7 +167,7 @@ class Porta(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(bruto)
 
-    do_GET = do_POST = do_PUT = do_DELETE = atender
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = atender
 
     def log_message(self, *_):
         pass

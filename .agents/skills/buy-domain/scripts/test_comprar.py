@@ -94,6 +94,7 @@ class Comprar(ComLoja):
         self.ligar()
         self.confere(0, [HOSTINGER], "pronto: https://%s/ no ar" % D)
         self.assertFalse(self.loja.renova)
+        self.assertEqual(self.loja.ssl, "strict")
         self.assertEqual(self.registros(), [(D, "127.0.0.1", True), ("www." + D, "127.0.0.1", True)])
         self.assertEqual(self.loja.servidores, NAMESERVERS)
 

@@ -20,8 +20,13 @@ class SiteComFalsos(ComFalsos):
         self.assertEqual((feito.returncode, len(self.chamadas("certbot"))), (10, 1), feito.stdout)
         self.assertIn(MOTIVO_DO_CERTBOT, feito.stdout)
 
-    def test_dns_que_nao_chegou_segue_com_codigo_3_e_nao_chama_o_certbot(self):
+    def test_dominio_atras_do_proxy_resolve_para_outro_ip_e_chega_ao_fim(self):
         self.env["BUY_IP"] = "192.0.2.9"
+        feito = self.rodar("vps_site.py", "ex.localhost")
+        self.assertEqual((feito.returncode, len(self.chamadas("certbot"))), (0, 1), feito.stdout)
+
+    def test_dns_que_nao_chegou_segue_com_codigo_3_e_nao_chama_o_certbot(self):
+        (self.raiz / "dns-fora").write_text("x")
         feito = self.rodar("vps_site.py", "ex.localhost")
         self.assertEqual((feito.returncode, self.chamadas("certbot")), (3, []), feito.stdout)
 
@@ -44,7 +49,7 @@ class SiteComFalsos(ComFalsos):
         self.assertEqual(feito.returncode, 7, feito.stdout)
         self.assertIn("403", feito.stdout)
         self.assertFalse(self.site.exists())
-        self.assertFalse((self.raiz / "no-ar/ex.localhost").exists(), "o nginx não recarregou")
+        self.assertFalse((self.raiz / "no-ar/zz-ex.localhost").exists(), "o nginx não recarregou")
 
     def test_site_que_ja_tinha_config_e_perde_o_200_volta_a_anterior(self):
         self.site.write_text(ANTERIOR)
@@ -52,7 +57,7 @@ class SiteComFalsos(ComFalsos):
         feito = self.rodar("vps_site.py", "ex.localhost")
         self.assertEqual(feito.returncode, 7, feito.stdout)
         self.assertEqual(self.site.read_text(), ANTERIOR)
-        self.assertEqual((self.raiz / "no-ar/ex.localhost").read_text(), ANTERIOR)
+        self.assertEqual((self.raiz / "no-ar/zz-ex.localhost").read_text(), ANTERIOR)
 
     def test_nginx_que_recusa_a_versao_http_volta_ao_que_havia(self):
         (self.raiz / "nginx-recusa").write_text("http")
@@ -80,7 +85,9 @@ class SiteComFalsos(ComFalsos):
         with open(self.raiz / "nginx.conf", "a") as config:
             config.write(curingas + "server { listen 198.51.100.2:8443 ssl; }\n")
         self.assertEqual(self.rodar("vps_site.py", "ex.localhost").returncode, 0)
-        self.assertEqual({e.split()[0].rsplit(":", 1)[0] for v in self.versoes() for e in self.escutas(v)}, set(ENDERECOS))
+        self.assertEqual(
+            {e.split()[0].rsplit(":", 1)[0] for v in self.versoes() for e in self.escutas(v)}, set(ENDERECOS)
+        )
 
     def test_sem_endereco_na_configuracao_atual_para_antes_de_gravar(self):
         (self.raiz / "nginx.conf").write_text("server { listen 80; listen 443 ssl; }\n")

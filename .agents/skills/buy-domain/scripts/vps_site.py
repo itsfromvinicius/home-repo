@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import collections, json, os, re, shlex, socket, subprocess, sys, time
+import collections, json, os, re, secrets, shlex, signal, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_name import check_domain
@@ -24,7 +24,7 @@ Writes /var/www/<domain> (DIR copied, or a placeholder page), an HTTP-only vhost
 then checks the new site and the sites already served. An nginx failure, another site that changes its answer, or a new site without a 200 puts the previous nginx config back and reloads. Rerun is safe: with a certificate already there it goes straight to the HTTPS vhost.
 It listens only on the addresses the current nginx config already uses for ports 80 and 443 (read with nginx -T), never on every address, and stops when there is none.
 After every reload it checks the sites already served and, with its certificate, the page Tailscale serves on this machine (name read from tailscale status).
-Exit codes: 0 live, 3 files and HTTP vhost ready but DNS does not point here yet (A for @ and www to this VPS): rerun once it does, 7 failed (the line before says which step; the nginx config is back as it was), 10 certbot failed (called once, its reason is printed; the HTTP site stays).
+Exit codes: 0 live, 3 files and HTTP vhost ready but the domain does not reach this machine yet (a random file is fetched by the public name): rerun in a while, 7 failed (the line before says which step; the nginx config is back as it was), 10 certbot failed (called once, its reason is printed; the HTTP site stays).
 """
 
 
@@ -42,6 +42,22 @@ def escrever(caminho, texto):
         parar("cannot write " + caminho)
 
 
+def trocar_arquivo(caminho, texto):
+    pasta = os.path.join(os.path.dirname(SITES), ".tmp-" + os.path.basename(SITES))
+    temporario = os.path.join(pasta, os.path.basename(caminho))
+    if rodar([*SUDO, "mkdir", "-p", pasta]).returncode:
+        parar("cannot create " + pasta)
+    escrever(temporario, texto)
+    if rodar([*SUDO, "mv", temporario, caminho]).returncode:
+        parar("cannot write " + caminho)
+
+
+def nao_passar_na_frente(nome):
+    outros = [n for n in rodar([*SUDO, "ls", "-1", SITES]).stdout.split() if n != nome]
+    if outros and nome < min(outros):
+        parar("%s would become the first site file, and so the default for unknown names: nothing was changed" % nome)
+
+
 def enderecos_do_nginx():
     config = re.sub("#.*", "", rodar([*NGINX, "-T"]).stdout)
     achados = re.findall(r"\blisten\s+(\[[0-9a-fA-F:.]+\]|[0-9]+(?:\.[0-9]+){3}):([0-9]+)[\s;]", config)
@@ -55,8 +71,9 @@ def enderecos_do_nginx():
     return por_porta
 
 
-def ja_servido(dominio):
-    config = re.sub("#.*", "", rodar([*NGINX, "-T"]).stdout)
+def ja_servido(dominio, nosso=""):
+    tudo = rodar([*NGINX, "-T"]).stdout
+    config = re.sub("#.*", "", tudo.replace(nosso, "", 1) if nosso else tudo)
     nomes = {nome for linha in re.findall(r"\bserver_name\s+([^;]+);", config) for nome in linha.split()}
     return bool(nomes & {dominio, "www." + dominio})
 
@@ -78,16 +95,25 @@ def vhost(dominio, com_certificado, enderecos):
     )
 
 
-def responde(url, nome=None):
-    comando = ["curl", "-s" if url.endswith(".ts.net/") else "-sk", "-m", "20", "-o", "/dev/null", "-w", "%{http_code}"]
+def responde(url, nome=None, verificar=False):
+    comando = [
+        "curl",
+        "-s" if verificar or url.endswith(".ts.net/") else "-sk",
+        "-m",
+        "20",
+        "-o",
+        "/dev/null",
+        "-w",
+        "%{http_code}",
+    ]
     if nome and RESOLVE:
         comando += ["--resolve", "%s:%s:%s" % (nome, RESOLVE.split(":")[0], RESOLVE.split(":")[1])]
     return rodar([*comando, url]).stdout.strip()
 
 
-def espera_resposta(url, esperado, nome=None):
+def espera_resposta(url, esperado, nome=None, verificar=False):
     for _ in range(10):
-        codigo = responde(url, nome)
+        codigo = responde(url, nome, verificar)
         if codigo == esperado:
             break
         time.sleep(float(os.environ.get("BUY_POLL", "1")))
@@ -111,15 +137,28 @@ def ip_desta_vps():
     return rota[rota.index("src") + 1] if "src" in rota else parar("cannot tell this VPS public IP: set BUY_IP")
 
 
-def aponta_para_ca(dominio):
-    ip = ip_desta_vps()
-    for nome in (dominio, "www." + dominio):
-        try:
-            if socket.gethostbyname(nome) != ip:
-                return False
-        except OSError:
-            return False
-    return True
+def entrega(url, token):
+    for _ in range(10):
+        if rodar(["curl", "-s", "-m", "20", url]).stdout.strip() == token:
+            return True
+        time.sleep(float(os.environ.get("BUY_POLL", "1")))
+    return False
+
+
+def chega_aqui(dominio):
+    token = secrets.token_hex(16)
+    pasta = "%s/%s/.well-known/acme-challenge" % (WWW, dominio)
+    if rodar([*SUDO, "mkdir", "-p", pasta]).returncode:
+        parar("cannot create " + pasta)
+    escrever("%s/%s" % (pasta, token), token)
+    porta = "" if HTTP == "80" else ":" + HTTP
+    try:
+        return all(
+            entrega("http://%s%s/.well-known/acme-challenge/%s" % (nome, porta, token), token)
+            for nome in (dominio, "www." + dominio)
+        )
+    finally:
+        rodar([*SUDO, "rm", "-f", "%s/%s" % (pasta, token)])
 
 
 def recarregar():
@@ -134,17 +173,24 @@ def recolocar(m):
     if m.antes is None:
         rodar([*SUDO, "rm", "-f", m.arquivo])
     else:
-        escrever(m.arquivo, m.antes)
-    recarregar()
+        trocar_arquivo(m.arquivo, m.antes)
+    voltou = recarregar()
     for url, codigo in m.outros.items():
         print("[verify] %s after the config was put back: %s -> %s" % (url, codigo, espera_resposta(url, codigo)))
+    return (
+        "config put back"
+        if voltou
+        else "the previous file was written back but nginx REFUSES the config: run nginx -t and fix it now"
+    )
 
 
 def publicar_arquivos(dominio, pasta):
     raiz = "%s/%s" % (WWW, dominio)
-    rodar([*SUDO, "mkdir", "-p", raiz])
+    if rodar([*SUDO, "mkdir", "-p", raiz]).returncode:
+        parar("cannot create " + raiz)
     if pasta:
-        rodar([*SUDO, "cp", "-a", pasta.rstrip("/") + "/.", raiz])
+        if rodar([*SUDO, "cp", "-a", pasta.rstrip("/") + "/.", raiz]).returncode:
+            parar("cannot copy %s to %s: the site was not updated" % (pasta, raiz))
     elif rodar([*SUDO, "test", "-f", raiz + "/index.html"]).returncode:
         escrever(
             raiz + "/index.html", "<!doctype html><meta charset=utf-8><title>%s</title><p>%s</p>\n" % (dominio, dominio)
@@ -156,10 +202,10 @@ def tem_certificado(dominio):
 
 
 def pedir_certificado(dominio):
-    if not aponta_para_ca(dominio):
+    if not chega_aqui(dominio):
         print(
-            "[dns] %s and www.%s do not resolve to %s yet: the site is ready and waits; add an A record for @ and one for www, then rerun."
-            % (dominio, dominio, ip_desta_vps())
+            "[dns] %s and www.%s do not reach this machine yet: the site is ready and waits; rerun in a while."
+            % (dominio, dominio)
         )
         sys.exit(3)
     feito = rodar(
@@ -190,25 +236,22 @@ def pedir_certificado(dominio):
 
 def carregar(m, com_certificado):
     nome = "HTTPS" if com_certificado else "HTTP"
-    escrever(m.arquivo, vhost(m.dominio, com_certificado, m.enderecos))
+    trocar_arquivo(m.arquivo, vhost(m.dominio, com_certificado, m.enderecos))
     if not recarregar():
-        recolocar(m)
-        parar("nginx -t failed with the %s vhost; config put back" % nome)
+        parar("nginx -t failed with the %s vhost; %s" % (nome, recolocar(m)))
     print("[nginx] %s vhost loaded" % nome)
     for url, codigo in m.outros.items():
         agora = espera_resposta(url, codigo)
         print("[verify] %s %s -> %s" % (url, codigo, agora))
         if agora != codigo:
-            recolocar(m)
-            parar("%s changed its answer; config put back" % url)
+            parar("%s changed its answer; %s" % (url, recolocar(m)))
 
 
 def conferir(m):
     codigo = espera_resposta(URL % m.dominio, "200", m.dominio)
     print("[verify] %s -> %s" % (URL % m.dominio, codigo))
     if codigo != "200":
-        recolocar(m)
-        parar("the new site does not answer 200; config put back, the files and the certificate stay, rerun to retry")
+        parar("the new site does not answer 200; %s, the files and the certificate stay, rerun to retry" % recolocar(m))
 
 
 def main(a):
@@ -221,19 +264,27 @@ def main(a):
     pasta = a[2] if len(a) > 2 and a[1] == "--site-dir" else None
     if pasta is not None and not os.path.isdir(pasta):
         parar("--site-dir %s is not a folder; nothing was changed" % pasta)
-    arquivo = "%s/%s" % (SITES, dominio)
+    nome = "zz-" + dominio
+    arquivo = "%s/%s" % (SITES, nome)
     existente = rodar([*SUDO, "cat", arquivo])
     if existente.returncode == 0 and MARCA not in existente.stdout:
         parar("%s already exists and was not written by buy-domain: not touching it" % arquivo)
     antes = existente.stdout if existente.returncode == 0 else None
+    if ja_servido(dominio, antes or ""):
+        parar("nginx already serves %s from another file: not touching it" % dominio)
+    nao_passar_na_frente(nome)
     m = Mudanca(dominio, arquivo, antes, enderecos_do_nginx(), {u: responde(u) for u in OUTROS + pagina_do_tailscale()})
     publicar_arquivos(dominio, pasta)
     print("[site] files in %s/%s" % (WWW, dominio))
-    if not tem_certificado(dominio):
-        carregar(m, False)
-        pedir_certificado(dominio)
-    carregar(m, True)
-    conferir(m)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        if not tem_certificado(dominio):
+            carregar(m, False)
+            pedir_certificado(dominio)
+        carregar(m, True)
+        conferir(m)
+    except KeyboardInterrupt:
+        parar("interrupted; %s" % recolocar(m))
     print("[done] live: " + URL % dominio)
 
 

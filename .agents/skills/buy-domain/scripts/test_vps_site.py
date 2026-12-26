@@ -31,19 +31,39 @@ class Site(unittest.TestCase):
         (self.raiz / "certbot").chmod(stat.S_IRWXU)
         (self.raiz / "nginx.conf").write_text(
             "pid %s/nginx.pid;\nevents {}\nhttp {\n access_log off; error_log %s/erro.log;\n client_body_temp_path %s/tmp;\n"
-            " server { listen 127.0.0.1:%d default_server; return 200 outro; }\n server { listen 127.0.0.1:%d ssl default_server; ssl_reject_handshake on; }\n include %s/sites/*;\n}\n" % (self.raiz, self.raiz, self.raiz, self.http, self.https, self.raiz))
+            " server { listen 127.0.0.1:%d default_server; return 200 outro; }\n server { listen 127.0.0.1:%d ssl default_server; ssl_reject_handshake on; }\n include %s/sites/*;\n}\n"
+            % (self.raiz, self.raiz, self.raiz, self.http, self.https, self.raiz)
+        )
         self.nginx = "%s -p %s/ -e %s/erro.log -c %s/nginx.conf" % (NGINX, self.raiz, self.raiz, self.raiz)
         subprocess.run(self.nginx.split(), check=True)
-        self.env = dict(os.environ, FALSO=str(self.raiz), BUY_SUDO="", BUY_NGINX=self.nginx, BUY_CERTBOT=str(self.raiz / "certbot"), BUY_NGINX_SITES=str(self.raiz / "sites"),
-                        BUY_WWW=str(self.raiz / "www"), BUY_LE_LIVE=str(self.raiz / "live"), BUY_HTTP_PORT=str(self.http), BUY_HTTPS_PORT=str(self.https), BUY_IP="127.0.0.1",
-                        BUY_CHECK_URLS="http://127.0.0.1:%d/" % self.http, BUY_RESOLVE="%d:127.0.0.1" % self.https, BUY_URL="https://%s:" + str(self.https) + "/", BUY_POLL="0.2", BUY_SETTLE="0.5", BUY_TAILSCALE="false")
+        self.env = dict(
+            os.environ,
+            FALSO=str(self.raiz),
+            BUY_SUDO="",
+            BUY_NGINX=self.nginx,
+            BUY_CERTBOT=str(self.raiz / "certbot"),
+            BUY_NGINX_SITES=str(self.raiz / "sites"),
+            BUY_WWW=str(self.raiz / "www"),
+            BUY_LE_LIVE=str(self.raiz / "live"),
+            BUY_HTTP_PORT=str(self.http),
+            BUY_HTTPS_PORT=str(self.https),
+            BUY_IP="127.0.0.1",
+            BUY_CHECK_URLS="http://127.0.0.1:%d/" % self.http,
+            BUY_RESOLVE="%d:127.0.0.1" % self.https,
+            BUY_URL="https://%s:" + str(self.https) + "/",
+            BUY_POLL="0.2",
+            BUY_SETTLE="0.5",
+            BUY_TAILSCALE="false",
+        )
 
     def tearDown(self):
         subprocess.run((self.nginx + " -s stop").split())
         self.pasta.cleanup()
 
     def rodar(self, *args):
-        feito = subprocess.run([sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=self.env, timeout=120)
+        feito = subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), *args], capture_output=True, text=True, env=self.env, timeout=120
+        )
         return feito.returncode, feito.stdout
 
     def certbot(self):
@@ -51,7 +71,23 @@ class Site(unittest.TestCase):
         return log.read_text().count("\n") if log.exists() else 0
 
     def curl(self, url):
-        return subprocess.run(["curl", "-sk", "-o", "/dev/null", "-w", "%{http_code}", "--resolve", "ex.localhost:%d:127.0.0.1" % self.https, "--resolve", "ex.localhost:%d:127.0.0.1" % self.http, url], capture_output=True, text=True).stdout
+        return subprocess.run(
+            [
+                "curl",
+                "-sk",
+                "-o",
+                "/dev/null",
+                "-w",
+                "%{http_code}",
+                "--resolve",
+                "ex.localhost:%d:127.0.0.1" % self.https,
+                "--resolve",
+                "ex.localhost:%d:127.0.0.1" % self.http,
+                url,
+            ],
+            capture_output=True,
+            text=True,
+        ).stdout
 
     def test_so_com_o_nome_sobe_com_pagina_provisoria_e_https(self):
         codigo, saida = self.rodar("ex.localhost")
@@ -71,21 +107,21 @@ class Site(unittest.TestCase):
         self.assertEqual((codigo, self.certbot()), (3, 0), saida)
         self.assertIn("waits", saida)
         self.assertTrue((self.raiz / "www/ex.invalid/index.html").exists())
-        self.assertNotIn("ssl", (self.raiz / "sites/ex.invalid").read_text())
+        self.assertNotIn("ssl", (self.raiz / "sites/zz-ex.invalid").read_text())
         self.assertEqual(self.curl("http://127.0.0.1:%d/" % self.http), "200")
 
     def test_certificado_que_o_nginx_recusa_desfaz_e_o_outro_site_segue(self):
         (self.raiz / "cert-quebrado").write_text("x")
         codigo, saida = self.rodar("ex.localhost")
         self.assertEqual(codigo, 7, saida)
-        self.assertFalse((self.raiz / "sites/ex.localhost").exists())
+        self.assertFalse((self.raiz / "sites/zz-ex.localhost").exists())
         self.assertEqual(self.curl("http://127.0.0.1:%d/" % self.http), "200")
 
     def test_config_alheia_com_o_mesmo_nome_nao_e_tocada(self):
-        (self.raiz / "sites/ex.localhost").write_text("server { listen %d; }\n" % porta_livre())
+        (self.raiz / "sites/zz-ex.localhost").write_text("server { listen %d; }\n" % porta_livre())
         codigo, saida = self.rodar("ex.localhost")
         self.assertEqual(codigo, 7, saida)
-        self.assertEqual((self.raiz / "sites/ex.localhost").read_text().count("listen"), 1)
+        self.assertEqual((self.raiz / "sites/zz-ex.localhost").read_text().count("listen"), 1)
         self.assertEqual(self.certbot(), 0)
 
     def test_site_dir_e_copiado(self):
@@ -104,13 +140,13 @@ class Site(unittest.TestCase):
         codigo, saida = self.rodar("ex.localhost")
         self.assertEqual(codigo, 7, saida)
         self.assertIn("403", saida)
-        self.assertFalse((self.raiz / "sites/ex.localhost").exists())
+        self.assertFalse((self.raiz / "sites/zz-ex.localhost").exists())
 
     def test_outro_site_que_deixa_de_responder_desfaz(self):
         self.env["BUY_CHECK_URLS"] = "http://127.0.0.1:%d/ http://ex.localhost:%d/x" % (self.http, self.http)
         codigo, saida = self.rodar("ex.localhost")
         self.assertEqual(codigo, 7, saida)
-        self.assertFalse((self.raiz / "sites/ex.localhost").exists())
+        self.assertFalse((self.raiz / "sites/zz-ex.localhost").exists())
 
 
 if __name__ == "__main__":

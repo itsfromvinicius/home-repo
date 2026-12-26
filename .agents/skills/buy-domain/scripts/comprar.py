@@ -168,26 +168,31 @@ def resolver(dominio, opcoes):
     pergunta_feita(cotacao.perguntar(prontas(dominio, achadas)))
 
 
-def esperar_dns(dominio, ip):
-    for _ in range(100):
-        if vps_site.aponta_para_ca(dominio):
-            return
-        time.sleep(ESPERA)
-    hostinger.parar(3, "o DNS ainda não chegou a %s. O domínio está comprado; rode o mesmo comando daqui a pouco." % ip)
-
-
-def publicar(dominio, ip, pasta):
+def publicar(dominio, pasta):
     extra = ["--site-dir", pasta] if pasta else []
-    feito = subprocess.run(
-        [sys.executable, "-I", os.path.join(HERE, "vps_site.py"), dominio, *extra],
-        capture_output=True,
-        text=True,
-        env=dict(os.environ, BUY_IP=ip),
-    )
-    for linha in (feito.stdout + feito.stderr).splitlines():
-        dizer("site", linha)
+    for _ in range(100):
+        feito = subprocess.run(
+            [sys.executable, "-I", os.path.join(HERE, "vps_site.py"), dominio, *extra], capture_output=True, text=True
+        )
+        for linha in (feito.stdout + feito.stderr).splitlines():
+            dizer("site", linha)
+        if feito.returncode != 3:
+            break
+        time.sleep(ESPERA)
     if feito.returncode:
         hostinger.parar(feito.returncode, "o domínio está comprado, mas o site não subiu; o motivo está acima.")
+
+
+def fechar_o_https(dominio):
+    zona_cf.estrito(dominio)
+    for nome in (dominio, "www." + dominio):
+        codigo = vps_site.espera_resposta("https://%s/" % nome, "200", nome, verificar=True)
+        if codigo != "200":
+            hostinger.parar(
+                7,
+                "https://%s/ respondeu %s com o certificado conferido; rode o mesmo comando daqui a pouco"
+                % (nome, codigo),
+            )
 
 
 def dns_incerto(dominio):
@@ -222,8 +227,9 @@ def tudo(opcoes):
     with hostinger.momento(dns_incerto, dominio):
         zona_cf.apontar(dominio, ip, nome, novo)
     dizer("dns", "%s e www apontam para %s" % (dominio, ip))
-    esperar_dns(dominio, ip)
-    publicar(dominio, ip, opcoes.pasta)
+    publicar(dominio, opcoes.pasta)
+    with hostinger.momento(dns_incerto, dominio):
+        fechar_o_https(dominio)
     if guardada:
         cotacao.guardar(dict(guardada, publicado=True))
     dizer("pronto", "https://%s/ no ar" % dominio)

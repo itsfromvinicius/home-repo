@@ -99,6 +99,14 @@ def esperar_ativa(dominio, zona):
     )
 
 
+def estrito(dominio):
+    zona = achar(dominio) or {}
+    feito(
+        *cf.call("PATCH", "/zones/%s/settings/ssl" % zona.get("id"), {"value": "strict"}),
+        "ligou o SSL em Full (strict)",
+    )
+
+
 def apontar(dominio, ip, fornecedor, novo):
     zona = garantir(dominio, fornecedor == "cloudflare")
     base = "/zones/%s/dns_records" % zona["id"]

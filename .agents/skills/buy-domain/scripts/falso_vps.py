@@ -66,7 +66,14 @@ def painel():
 def curl():
     if ".ts.net" in args[-1]:
         return painel()
-    site = raiz / "no-ar" / args[-1].split("/")[2].split(":")[0]
+    host = args[-1].split("/")[2].split(":")[0]
+    nome = host[4:] if host.startswith("www.") else host
+    site = raiz / "no-ar" / ("zz-" + nome)
+    if "/.well-known/" in args[-1]:
+        ficha = raiz / "www" / nome / ".well-known/acme-challenge" / args[-1].rsplit("/", 1)[1]
+        if site.exists() and ficha.exists() and not (raiz / "dns-fora").exists():
+            print(ficha.read_text())
+        return
     codigo = raiz / "codigo"
     no_ar = site.exists() and " ssl;" in site.read_text()
     print((codigo.read_text() if codigo.exists() else "200") if no_ar else "000")
@@ -103,7 +110,7 @@ class ComFalsos(unittest.TestCase):
             (self.raiz / nome).write_text(FERRAMENTA)
             (self.raiz / nome).chmod(stat.S_IRWXU)
         (self.raiz / "nginx.conf").write_text(CONFIG_ATUAL)
-        self.site = self.raiz / "sites/ex.localhost"
+        self.site = self.raiz / "sites/zz-ex.localhost"
         self.env = dict(
             os.environ,
             PATH="%s:%s" % (self.raiz, os.environ["PATH"]),
@@ -136,7 +143,7 @@ class ComFalsos(unittest.TestCase):
 
     def versoes(self):
         log = self.raiz / "versoes.log"
-        return [json.loads(linha)["ex.localhost"] for linha in log.read_text().splitlines()] if log.exists() else []
+        return [json.loads(linha)["zz-ex.localhost"] for linha in log.read_text().splitlines()] if log.exists() else []
 
     def conferidos(self):
         log = self.raiz / "conferidos.log"
