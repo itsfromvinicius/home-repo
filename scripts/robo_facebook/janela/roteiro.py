@@ -137,7 +137,8 @@ class Roteiro:
         except (OSError, subprocess.SubprocessError) as erro:
             raise Recusado(f"o comando que guarda não respondeu ({type(erro).__name__}): conferir a chave guardada antes de repetir") from None
         if feito.returncode:
-            raise Recusado(f"o comando que guarda saiu com {feito.returncode}: {CHAVE.sub("[chave]", feito.stdout.strip())[:200]}")
+            dito = CHAVE.sub("[chave]", feito.stdout.strip())[:200]
+            raise Recusado(f"o comando que guarda saiu com {feito.returncode}: {dito}")
         self.curta = self.longa = ""
         self.pagina.goto("about:blank")
         return "chave guardada"
