@@ -79,7 +79,7 @@ ligar)
   for _ in $(seq 40); do [ -S "/tmp/.X11-unix/X${TELA#:}" ] && break; sleep .25; done
   systemd-run --user --unit="$LOGIN" "${TETO[@]}" -p CPUWeight=500 -p RuntimeMaxSec=40min -p TimeoutStopSec=5 -p UMask=0077 \
     -p "ExecStopPost=-/usr/bin/tailscale serve --https=$PUB off" -p "ExecStopPost=-/usr/bin/systemctl --user --no-block stop $CHROME.service" \
-    -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html $R/roteiro $R/roteiro.sock" -p StandardOutput=null -p StandardError=journal \
+    -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html $R/roteiro $R/roteiro.sock $R/vnc.sock" -p "ExecStopPost=-/usr/bin/rm -rf $R/fotos" -p StandardOutput=null -p StandardError=journal \
     -- "$G/pagina.sh" "$TELA" "$R/xauth" "$R/vnc.sock" "$D/senha" "$PORTA" "$LOGIN.service"
   for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
   tailscale serve --bg --https=$PUB "http://127.0.0.1:$PORTA" >/dev/null
@@ -122,6 +122,7 @@ PY
 parar)
   fechar_pagina
   fechar_chrome
+  rm -rf "$R/fotos"
   rm -f "$R/xauth" "$R/roteiro" "$R/roteiro.sock" "$R/chrome.pid"
   echo "página e Chrome desligados" ;;
 estado)

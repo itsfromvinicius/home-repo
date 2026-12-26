@@ -1,0 +1,96 @@
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.robo_facebook.test_tela import navegador_existe
+
+CURTA, LONGA = "EAA" + "c" * 40, "EAA" + "L" * 60
+CERTAS = "pages_show_list, pages_read_engagement, pages_manage_posts, public_profile"
+EXPLORER = f"<button>Generate Access Token</button><input value='{CURTA}'>"
+DEBUG = """<input><button onclick="r.hidden=false">Debug</button><div id=r hidden><p>APP</p><p>PERMISSOES</p>
+<button onclick="l.textContent='EAA'+'L'.repeat(60)">Extend Access Token</button><p id=l></p></div>"""
+
+
+@unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
+class NoRoteiro(unittest.TestCase):
+    def setUp(self):
+        from playwright.sync_api import sync_playwright
+
+        from scripts.robo_facebook.janela import roteiro
+
+        self.modulo, self.app, self.permissoes, self.explorer = roteiro, "canal-envio", CERTAS, EXPLORER
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        pw = sync_playwright().start()
+        self.addCleanup(pw.stop)
+        navegador = pw.chromium.launch()
+        self.addCleanup(navegador.close)
+        self.contexto = navegador.new_context()
+        self.contexto.route("**/*", self.servir)
+        self.entrar()
+        self.roteiro = roteiro.Roteiro(self.contexto, Path(pasta.name))
+        self.contexto.set_default_timeout(1500)
+        self.roteiro.pagina.goto(roteiro.LUGARES["explorer"])
+
+    def entrar(self):
+        self.contexto.add_cookies([{"name": "c_user", "value": "1", "domain": ".facebook.com", "path": "/"}])
+
+    def servir(self, rota):
+        corpo = DEBUG.replace("APP", self.app).replace("PERMISSOES", self.permissoes) if "/debug/" in rota.request.url else self.explorer
+        rota.fulfill(body=corpo, content_type="text/html")
+
+    def pedir(self, *pedido):
+        resposta = self.roteiro.atender(list(pedido))
+        self.assertNotIn("EAA", resposta)
+        return resposta
+
+    def guardar(self, **feito):
+        with mock.patch.object(self.modulo.subprocess, "run", **feito) as chamado:
+            return self.pedir("guardar"), chamado
+
+    def test_chave_vai_so_pela_entrada_padrao_e_some_depois(self):
+        self.assertIn("combinadas", self.pedir("levar"))
+        self.assertIn("memória", self.pedir("estender"))
+        resposta, chamado = self.guardar(return_value=subprocess.CompletedProcess([], 0, "deu certo", ""))
+        self.assertEqual(resposta, "chave guardada")
+        self.assertEqual(chamado.call_args.kwargs["input"], LONGA)
+        self.assertNotIn(LONGA, " ".join(chamado.call_args.args[0]))
+        self.assertIn("primeiro: estender", self.pedir("guardar"))
+
+    def test_falha_ao_guardar_aparece_sem_a_chave(self):
+        self.pedir("levar")
+        self.pedir("estender")
+        self.assertIn("saiu com 1: erro [chave]", self.guardar(return_value=subprocess.CompletedProcess([], 1, f"erro {LONGA}", ""))[0])
+        for erro in (FileNotFoundError(), subprocess.TimeoutExpired("x", 1)):
+            self.assertIn("não respondeu", self.guardar(side_effect=erro)[0])
+
+    def test_permissao_a_mais_a_menos_ou_app_errado_nao_deixa_estender(self):
+        for app, permissoes in (("canal-envio", CERTAS + ", ads_management"), ("canal-envio", "pages_show_list"), ("outro", CERTAS)):
+            with self.subTest(app=app, permissoes=permissoes):
+                self.app, self.permissoes = app, permissoes
+                self.roteiro.pagina.goto(self.modulo.LUGARES["explorer"])
+                self.assertRegex(self.pedir("levar"), "RECUSADO|NÃO DEU")
+                self.assertIn("primeiro: levar", self.pedir("estender"))
+
+    def test_na_vez_do_dono_ou_com_senha_na_tela_recusa_tudo(self):
+        tudo = (("foto",), ("levar",), ("estender",), ("abrir", "explorer"), ("tocar", "button", "Generate Access Token"))
+        self.pedir("passar")
+        for pedido in tudo:
+            self.assertIn("vez do dono", self.pedir(*pedido))
+        self.pedir("retomar")
+        self.explorer = "<input type=password>"
+        self.roteiro.pagina.reload()
+        for pedido in tudo:
+            self.assertIn("há senha na tela", self.pedir(*pedido))
+
+    def test_sem_conta_aberta_ou_no_consentimento_recusa(self):
+        self.contexto.new_page().goto("https://www.facebook.com/v25.0/dialog/oauth")
+        self.assertIn("a tela é do dono", self.pedir("foto"))
+        self.contexto.clear_cookies()
+        self.assertIn("a conta não está aberta", self.pedir("foto"))
+
+
+if __name__ == "__main__":
+    unittest.main()

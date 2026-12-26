@@ -23,6 +23,7 @@ PAPEIS = {"button", "combobox", "option", "menuitem", "checkbox", "textbox"}
 CONSENTIMENTO = re.compile(r"/(dialog/|privacy/consent|login|checkpoint|two_step_verification|two_factor|recover)", re.IGNORECASE)
 TAMPAR = "input, textarea, pre, code, [contenteditable=true]"
 DEPURADOR = "https://developers.facebook.com/tools/debug/accesstoken/"
+CHAVE = re.compile(r"EAA\w+")
 TEM_SENHA = "() => [...document.querySelectorAll('input[type=password]')].some(e => e.offsetParent)"
 CHAVES = """() => [...new Set((document.body.innerText + ' ' + [...document.querySelectorAll('input, textarea')].map(e => e.value).join(' '))
   .match(/EAA[A-Za-z0-9]{20,}/g) || [])]"""
@@ -98,20 +99,20 @@ class Roteiro:
         return self.estado()
 
     def levar(self):
+        self.curta = self.longa = ""
         self._minha_vez()
         chaves = self.pagina.evaluate(CHAVES)
         if not self._no("explorer") or len(chaves) != 1:
             raise Recusado("não achei uma chave só no Explorer")
-        self.curta = chaves[0]
         self.pagina.goto(DEPURADOR, wait_until="domcontentloaded")
         self._minha_vez()
-        self.pagina.get_by_role("textbox").first.fill(self.curta)
+        self.pagina.get_by_role("textbox").first.fill(chaves[0])
         self.pagina.get_by_role("button", name="Debug", exact=True).click()
         self.pagina.get_by_text(APP).first.wait_for()
         achadas = set(re.findall(r"\b(?:pages|instagram|business|ads|publish|user|public|email|read|manage)_[a-z_]+\b", self.pagina.inner_text("body")))
         if achadas - {"public_profile"} != set(PERMISSOES):
-            self.curta = ""
             raise Recusado(f"as permissões não são as combinadas: {', '.join(sorted(achadas))}")
+        self.curta = chaves[0]
         return f"app {APP} e só as permissões combinadas"
 
     def estender(self):
@@ -136,7 +137,7 @@ class Roteiro:
         except (OSError, subprocess.SubprocessError) as erro:
             raise Recusado(f"o comando que guarda não respondeu ({type(erro).__name__}): conferir a chave guardada antes de repetir") from None
         if feito.returncode:
-            raise Recusado(f"o comando que guarda saiu com {feito.returncode}: {feito.stdout.strip()[:200]}")
+            raise Recusado(f"o comando que guarda saiu com {feito.returncode}: {CHAVE.sub("[chave]", feito.stdout.strip())[:200]}")
         self.curta = self.longa = ""
         self.pagina.goto("about:blank")
         return "chave guardada"
