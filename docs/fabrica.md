@@ -64,19 +64,28 @@ revisar.yml                    acorda sozinho quando essa revisão termina
   1. outro revisor, sem ferramenta nem permissão, lê o diff do head de agora
   2. porta.py junta a linha Door, a resposta dele e o veto
   3. registro publicado na PR; o check "Registro da PR" fica verde
-  4. two-way, CLEAN e todos os checks verdes no mesmo commit: mescla
+  4. check "Porta" no commit: verde se é two-way e CLEAN; vermelho no resto
+  5. fila de merge, uma PR por vez: soma a main de agora com o commit aprovado,
+     roda a suíte nessa soma e a main avança para ela. A main andou? Refaz
+  6. fecha as tarefas ligadas com `Closes` e chama a próxima do spec
+sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele commit
+                               fica verde e a PR vai para a mesma fila
 ```
 
 | Etiqueta | O que falta |
 |---|---|
-| `fabrica:pronta` | nada: mescla quando os checks ficam verdes |
+| `fabrica:pronta` | nada: entra na fila quando os checks ficam verdes |
 | `fabrica:dono` | o sim do dono |
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
-| `fabrica:corrigir` | consertar os achados e pôr `agent:review` de novo |
+| `fabrica:corrigir` | consertar os achados, ou o que quebrou na soma, e pôr `agent:review` de novo |
 | `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
 
 - Liga com as variáveis `FABRICA_REVISAO` e `FABRICA_MERGE` iguais a `ligada`. Sem elas, nada roda.
 - O revisor que conserta não é o que dá o CLEAN: o segundo lê os consertos do primeiro.
 - Commit ou corpo novo depois da revisão invalida o CLEAN.
 - O evento é `workflow_run`, que roda o código da main. O GitHub bloqueia `pull_request_target` em repositório público.
+- "Porta" é check obrigatório na proteção da main, preso ao app do GitHub Actions. Sem ele verde, `gh pr merge` também não passa. Commit novo não tem "Porta": o sim cai.
+- O dono e os agentes usam o mesmo login. A proteção segura descuido e atalho; quem tem esse login ainda pode apertar o botão do sim, publicar um "Porta" de outro workflow ou tirar a proteção.
+- Quem sai da fila recebe o motivo na PR, e as outras seguem.
+- Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.

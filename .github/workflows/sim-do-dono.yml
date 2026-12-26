@@ -1,0 +1,76 @@
+name: Sim do dono
+
+on:
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: "PRs que você aprova, como 71@bb913f48. Várias: separe por espaço"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  sim:
+    name: Conferir o sim
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      checks: write
+    outputs:
+      aprovadas: ${{ steps.sim.outputs.aprovadas }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+      - id: sim
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ inputs.prs }}
+          QUEM: ${{ github.triggering_actor }}
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+        run: python3 -m scripts.fabrica.revisar sim
+
+  juntar:
+    name: Fila de merge
+    needs: [sim]
+    if: ${{ !cancelled() && needs.sim.outputs.aprovadas != '' && needs.sim.outputs.aprovadas != '[]' && vars.FABRICA_MERGE == 'ligada' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.sim.outputs.aprovadas) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    concurrency:
+      group: fabrica-fila
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: write
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Testar a soma com a main e juntar essa soma
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ matrix.pr.numero }}
+          HEAD: ${{ matrix.pr.head }}
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+        run: python3 -m scripts.fabrica.revisar juntar
+      - name: Fechar as tarefas que a PR terminou
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ matrix.pr.numero }}
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+        run: python3 -m scripts.fabrica.revisar tarefas

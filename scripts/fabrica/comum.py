@@ -31,3 +31,9 @@ def saida(ambiente, **campos):
 def exigir_o_mesmo_corpo(pr, ambiente):
     if marca_do_corpo(pr["body"]) != ambiente["CORPO"]:
         raise Recusa("o corpo da PR mudou depois da etiqueta; ponha a etiqueta de revisar de novo")
+
+
+def trocar_etiqueta(repo, numero, nova):
+    atuais = {rotulo["name"] for rotulo in paginas(f"repos/{repo}/issues/{numero}/labels?per_page=100")}
+    ficam = [nome for nome in atuais if not nome.startswith("fabrica:")]
+    gh(f"repos/{repo}/issues/{numero}/labels", "-X", "PUT", "--input", "-", entrada=json.dumps({"labels": [*ficam, nova]}))

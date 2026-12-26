@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from scripts.fabrica import comum, porta, revisar, veredito
+from scripts.fabrica import check_da_porta, comum, porta, revisar, veredito
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 FLUXOS = Path(__file__).parents[2] / ".github/workflows"
@@ -34,7 +34,7 @@ class GitHubFalso:
     def __init__(self, head):
         self.pr = {"number": 5, "title": "t", "body": CORPO, "state": "open", "user": {"login": "pessoa"},
                    "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}, "labels": []}
-        self.abertas = [self.pr]
+        self.abertas, self.portas = [self.pr], []
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
@@ -44,10 +44,14 @@ class GitHubFalso:
     def escrever(self, caminho, dado, token):
         if caminho.endswith("/labels"):
             self.rotulos = dado["labels"]
+        elif caminho.endswith("/check-runs"):
+            self.portas.append((dado["head_sha"], dado["conclusion"], dado["output"]["title"]))
         else:
             self.comentarios.append({"body": dado["body"], "user": PAT if token else ROBO})
 
     def ler(self, caminho):
+        if "/check-runs" in caminho:
+            return [{"check_runs": []}]
         if "/actions/runs/" in caminho:
             return {"workflow_id": 9}
         if "/actions/workflows/" in caminho:
@@ -81,7 +85,7 @@ class Fluxo(unittest.TestCase):
         self.git("switch", "-q", "main")
         self.github, self.corrida = GitHubFalso(self.head), CORRIDA
         origem = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.repo}.insteadOf", "GIT_CONFIG_VALUE_0": f"https://github.com/{REPO}.git"}
-        for troca in (mock.patch.object(revisar, "gh", self.github), mock.patch.object(comum, "gh", self.github), mock.patch.dict(os.environ, origem)):
+        for troca in (mock.patch.object(revisar, "gh", self.github), mock.patch.object(comum, "gh", self.github), mock.patch.object(check_da_porta, "gh", self.github), mock.patch.dict(os.environ, origem)):
             troca.start()
             self.addCleanup(troca.stop)
 
@@ -280,6 +284,7 @@ class Fluxo(unittest.TestCase):
         self.assertEqual(sorted(self.github.rotulos), ["bug", "fabrica:parada"])
         self.rodar("parar", MANUAL="sim")
         self.assertEqual(["manual" in c["body"] for c in self.github.comentarios], [False, True])
+        self.assertEqual([p[:2] for p in self.github.portas], [(self.head, "failure")] * 2)
 
 
 def trabalhos_de(texto):
@@ -301,7 +306,7 @@ class Trabalhos(unittest.TestCase):
         return set((achado[1] or "").split("\n")) - {""}
 
     def test_leu_todos_os_trabalhos(self):
-        self.assertEqual(list(self.trabalhos), ["liberar", "agente", "porta", "escrita", "mesclar", "parar"])
+        self.assertEqual(list(self.trabalhos), ["liberar", "agente", "porta", "escrita", "esperar", "juntar", "parar"])
 
     def test_nenhum_checkout_e_da_pr(self):
         refs = re.findall(r"(?m)^          ref: (.+)$", self.texto)
@@ -319,8 +324,8 @@ class Trabalhos(unittest.TestCase):
     def test_quem_escreve(self):
         self.assertIn("\npermissions: {}\n", self.texto)
         escrevem = {nome for nome in self.trabalhos if any("write" in p for p in self.permissoes(nome))}
-        self.assertEqual(escrevem, {"escrita", "mesclar", "parar"})
-        self.assertEqual({nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"mesclar"})
+        self.assertEqual(escrevem, {"escrita", "esperar", "juntar", "parar"})
+        self.assertEqual({nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"juntar"})
 
     def test_o_agente_nao_tem_ferramenta_e_a_versao_e_fixa(self):
         self.assertIn('--tools "" --strict-mcp-config --setting-sources ""', self.trabalhos["agente"])
@@ -334,7 +339,7 @@ class Trabalhos(unittest.TestCase):
                 self.assertRegex(acao, r"\A[\w/-]+@[0-9a-f]{40}\Z")
 
     def test_o_merge_pede_etiqueta_pronta_e_chave_ligada(self):
-        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["mesclar"])
+        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
         self.assertIn("\n  group: fabrica-revisar-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
 
 
