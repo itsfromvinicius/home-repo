@@ -10,6 +10,12 @@ from pathlib import Path
 from scripts.freios import partes
 
 
+def nome_do_teste(teste):
+    if callable(teste.id):
+        return teste.id()
+    return type(teste).id(teste)
+
+
 class Resultado(unittest.TextTestResult):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -21,7 +27,7 @@ class Resultado(unittest.TextTestResult):
         super().startTest(test)
 
     def stopTest(self, test):
-        self.tempos[test.id()] = round(time.perf_counter() - self._inicio, 4)
+        self.tempos[nome_do_teste(test)] = round(time.perf_counter() - self._inicio, 4)
         super().stopTest(test)
 
 
@@ -29,7 +35,7 @@ def uma_rodada(saida):
     inicio = time.perf_counter()
     suite = partes.load_tests(None, None, None)
     descoberta = time.perf_counter() - inicio
-    da_suite = [teste.id() for teste in partes.achatar(suite)]
+    da_suite = [nome_do_teste(teste) for teste in partes.achatar(suite)]
     inicio = time.perf_counter()
     resultado = unittest.TextTestRunner(stream=sys.stderr, resultclass=Resultado).run(suite)
     dados = {
@@ -37,8 +43,8 @@ def uma_rodada(saida):
         "execucao": round(time.perf_counter() - inicio, 2),
         "suite": da_suite,
         "tempos": resultado.tempos,
-        "pulados": {teste.id(): motivo for teste, motivo in resultado.skipped},
-        "falhas": [teste.id() for teste, _ in resultado.failures + resultado.errors],
+        "pulados": {nome_do_teste(teste): motivo for teste, motivo in resultado.skipped},
+        "falhas": [nome_do_teste(teste) for teste, _ in resultado.failures + resultado.errors],
         "carga": round(os.getloadavg()[0], 2),
     }
     Path(saida).write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
