@@ -21,6 +21,7 @@ python -m scripts.aprender.papel revisor --post ID --pedido PEDIDO.md --nota NOT
 - **Contexto limpo:** cada pedido é uma sessão nova, que recebe só as regras vivas, o gosto dele (o que aprovou e o que devolveu com motivo), o pedido e a nota. O comando junta as duas primeiras sozinho.
 - **O revisor não vê rascunho anterior** nem o raciocínio do escritor. As versões velhas do mesmo post saem do gosto dele, e o comando recusa o pedido que traz uma delas.
 - **Cota do Gemini acabou:** o comando avisa a hora da volta, espera e segue sozinho, sempre com o mesmo modelo. Enquanto espera, solta a vaga; na volta, junta de novo as regras e o gosto. O check de escrita não espera: sai com 2 e diz a hora.
+- **Check de escrita:** rascunho passa só no código (`--so-codigo`). O Neon faz uma revisão inteira, no texto escolhido para o dono, com `--post ID`; depois, uma volta só nos lados que reprovaram ([a economia](video/escrita-post.md#a-economia-de-neon)).
 - **`refaz` vira pedido novo:** se o motivo for verdadeiro, escreva-o na nota e chame o escritor de novo. `--mostrar` imprime o pedido inteiro, sem gastar.
 
 Para a spec, rode `python -m scripts.aprender.caderno --regras` e cole nela o selo: o check de escrita avisa quando ele falta ou quando o dono decidiu alguma coisa depois.

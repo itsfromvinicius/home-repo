@@ -2,7 +2,7 @@
 
 `python -m scripts.video escrita <arquivo> --tipo roteiro|post|pagina [--spec ARQUIVO] [--idioma en|pt] [--so-codigo]`
 
-É um comando só: primeiro sai o que o código pega, depois o que o [revisor Neon](#o-revisor) acha. `--so-codigo` pula o Neon.
+É um comando só: primeiro sai o que o código pega, depois o que o [revisor Neon](#o-revisor) acha. `--so-codigo` pula o Neon. Post sem `--post ID` é rascunho e também não gasta Neon ([a economia](escrita-post.md#a-economia-de-neon)).
 
 Lê Markdown, texto, HTML e o `.json` do roteiro, do mapa de fala e do kit. Cada aviso traz a frase, a regra, o porquê e uma versão melhor. Só avisa: sai com 0 mesmo com avisos, e com 2 quando não consegue ler um arquivo ou quando uma parte da revisão não terminou. O `voz` mostra os mesmos avisos no roteiro, e o `publicar checar`, no título e na descrição.
 
