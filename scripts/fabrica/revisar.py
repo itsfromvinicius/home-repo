@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 from scripts.fabrica import porta, porteiro, veredito
 from scripts.fabrica.comum import Recusa, exigir_o_mesmo_corpo, gh, git, paginas, saida
@@ -17,7 +18,7 @@ MAXIMO_DO_DIFF = 400_000
 MAXIMO_DE_ARQUIVOS = 2000
 MAXIMO_DOS_ARQUIVOS = 300_000
 ROBO = ("github-actions[bot]", 41898282)
-MANUAL = re.compile(r"\.github/|scripts/fabrica/", re.IGNORECASE)
+MANUAL = re.compile(r"\.github/|\.sandcastle/|scripts/fabrica/", re.IGNORECASE)
 CORRIGIR, DONO, LINHA, PRONTA, PARADA = "fabrica:corrigir", "fabrica:dono", "fabrica:porta", "fabrica:pronta", "fabrica:parada"
 ORDEM = """Você revisa uma mudança de código que outra pessoa escreveu. Procure defeitos reais: erro de lógica, falha de segurança, perda de dado, teste que não testa, promessa do corpo que o código não cumpre.
 A mensagem traz o diff e, quando cabem, os arquivos mudados inteiros, como ficam depois da mudança. Você não vê o resto do repositório: se um defeito depende do que não vê, só relate se o diff já mostra o problema.
@@ -28,6 +29,8 @@ Porta: diga pelo diff, sem levar em conta o que o autor acha, se a mudança é b
 - muda_dado_gravado: depois de rodar, sobra dado em formato novo ou alterado que o código antigo não lê, ou se perde dado?
 - efeito_para_fora: ao entrar na main ou ao rodar sozinho, faz algo fora do repositório que o revert não desfaz (mensagem, envio, compra, mudança em conta)?
 - publica_ou_apaga_na_conta: traz ou muda código que publica, envia ou apaga na conta de alguém, em arquivo novo ou velho, mesmo que só rode à mão?
+- mexe_em_segredo_ou_login: lê, grava, move ou expõe segredo, senha, token ou sessão, ou muda como alguém entra?
+- afrouxa_trava_ou_freio: tira, pula ou enfraquece teste, freio, permissão, aprovação ou limite?
 - revert_basta: reverter o commit basta para desfazer?
 Os avisos dizem que arquivo mudado é usado por serviço ligado: isso só pede que você confira se o revert basta."""
 CONFERENCIA = """
@@ -59,24 +62,33 @@ def execucoes_de_hoje(repo, execucao):
     return sum(um["conclusion"] != "skipped" for pagina in paginas_de_execucoes for um in pagina["workflow_runs"])
 
 
+def pr_da_execucao(repo, corrida):
+    dono = repo.split("/")[0]
+    abertas = gh(f"repos/{repo}/pulls?state=open&head={quote(dono + ':' + corrida['head_branch'])}")
+    if len(abertas) != 1:
+        raise Recusa(f"a branch da revisão tem {len(abertas)} PRs abertas, e precisa ter uma")
+    return abertas[0]
+
+
 def liberar(ambiente):
     evento = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    repo = ambiente["GITHUB_REPOSITORY"]
+    repo, corrida = ambiente["GITHUB_REPOSITORY"], evento["workflow_run"]
     if ambiente.get("GITHUB_RUN_ATTEMPT") != "1":
-        raise Recusa("execução repetida à mão não vale; tire a etiqueta e ponha de novo")
+        raise Recusa("execução repetida à mão não vale; ponha agent:review de novo")
     uso = {"estado": ambiente.get("ESTADO"), "teto": ambiente.get("TETO"), "hoje": execucoes_de_hoje(repo, ambiente["GITHUB_RUN_ID"])}
-    motivo = porteiro.recusa(evento, repo, permissao(repo, evento["sender"]), uso)
+    motivo = porteiro.da_execucao(corrida, repo) or porteiro.de_quem_pediu(permissao(repo, corrida["triggering_actor"]), uso)
     if motivo:
         raise Recusa(motivo)
-    numero, head = evento["pull_request"]["number"], evento["pull_request"]["head"]["sha"]
-    agora = gh(f"repos/{repo}/pulls/{numero}")
-    if porteiro.head_mudou(evento, agora["head"]["sha"]):
-        raise Recusa("chegou commit novo depois da etiqueta")
-    corpo = porta.marca_do_corpo(evento["pull_request"]["body"])
+    pr = pr_da_execucao(repo, corrida)
+    motivo = porteiro.da_pr(pr, repo, evento["repository"]["default_branch"])
+    if motivo:
+        raise Recusa(motivo)
+    numero, head, corpo = pr["number"], pr["head"]["sha"], porta.marca_do_corpo(pr["body"])
     anterior = etapa(anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")), head, corpo)
     arquivos = [nome for um in paginas(f"repos/{repo}/pulls/{numero}/files?per_page=100") for nome in (um["filename"], um.get("previous_filename") or "")]
     manual = "sim" if any(MANUAL.match(nome) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS else ""
-    saida(ambiente, numero=numero, head=head, manual=manual, corpo=corpo, anterior=json.dumps(anterior or {}))
+    lida = {"titulo": pr["title"], "corpo": porta.sem_a_porta(pr["body"])}
+    saida(ambiente, numero=numero, head=head, manual=manual, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}))
 
 
 def buscar(repo, *commits):
@@ -102,17 +114,16 @@ def inteiros(head, caminhos):
 
 def pedido(ambiente):
     repo, head = ambiente["GITHUB_REPOSITORY"], ambiente["HEAD"]
-    anterior = json.loads(ambiente["ANTERIOR"])
-    pr = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["pull_request"]
-    buscar(repo, pr["base"]["ref"], head, *([anterior["head"]] if anterior else []))
-    inicio = ponto_de_partida(anterior, git("ls-remote", f"https://github.com/{repo}.git", f"refs/heads/{pr['base']['ref']}").split()[0], head)
+    anterior, lida, principal = json.loads(ambiente["ANTERIOR"]), json.loads(ambiente["LIDA"]), ambiente["PRINCIPAL"]
+    buscar(repo, principal, head, *([anterior["head"]] if anterior else []))
+    inicio = ponto_de_partida(anterior, git("ls-remote", f"https://github.com/{repo}.git", f"refs/heads/{principal}").split()[0], head)
     texto = diferenca(inicio, head, "-U20")
     if not texto.strip() or len(texto) > MAXIMO_DO_DIFF:
         raise Recusa(f"o diff tem {len(texto)} letras; a revisão automática vai de 1 a {MAXIMO_DO_DIFF}")
     caminhos = [c for _, c in porta.mudancas(diferenca(inicio, head, "--raw", "-z"))]
     lista = json.loads(LISTA.read_text(encoding="utf-8"))
     hoje = datetime.datetime.now(datetime.UTC).date()
-    partes = {"avisos": avisos(LISTA.parents[2], lista, caminhos, hoje), "titulo": pr["title"], "corpo": porta.sem_a_porta(pr["body"]), "achados_da_revisao_anterior": anterior.get("achados", []), "diff": texto, "arquivos_depois": inteiros(head, caminhos)}
+    partes = {"avisos": avisos(LISTA.parents[2], lista, caminhos, hoje), **lida, "achados_da_revisao_anterior": anterior.get("achados", []), "diff": texto, "arquivos_depois": inteiros(head, caminhos)}
     pasta = Path(ambiente["RUNNER_TEMP"])
     (pasta / "pedido.json").write_text(json.dumps(partes, ensure_ascii=False, indent=1), encoding="utf-8")
     (pasta / "ordem.txt").write_text(ORDEM + (CONFERENCIA if anterior else ""), encoding="utf-8")
@@ -134,7 +145,8 @@ def conferir_porta(ambiente):
     buscar(repo, head)
     bruto = diferenca(git("merge-base", "HEAD", head).strip(), head, "--raw", "-z")
     exigir_o_mesmo_corpo(pr, ambiente)
-    qual, motivos = porta.decidir(porta.Pedido(repo, bruto, pr["body"] or "", json.loads(ambiente["REVISAO"])["porta"]))
+    base = "main" if pr["base"]["ref"] == ambiente["PRINCIPAL"] else pr["base"]["ref"]
+    qual, motivos = porta.decidir(porta.Pedido(repo, bruto, pr["body"] or "", json.loads(ambiente["REVISAO"])["porta"], base))
     saida(ambiente, porta=json.dumps({"qual": qual, "motivos": motivos}, ensure_ascii=False))
 
 
@@ -163,8 +175,10 @@ def publicar(ambiente):
     registro = veredito.Registro(head, pr["user"]["login"], f"Fábrica ({ambiente['MODELO']})", bool(feitas), ambiente["CORPO"])
     nova = destino(dado, decidida["qual"], outras)
     motivos = "".join(f"\n> {veredito.limpo(motivo)}\n>" for motivo in decidida["motivos"])
-    corpo = f"{veredito.texto_do_registro(dado, registro)}\nPorta: {decidida['qual']}. Etiqueta: {nova}. Execução: {ambiente['GITHUB_RUN_ID']}\n{motivos}\n\n{veredito.marca(dado, registro)}"
-    gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": corpo}))
+    execucao = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
+    estado = f"Porta: **{decidida['qual']}**. Etiqueta: `{nova}`. [Execução]({execucao})\n{motivos}\n\n{veredito.marca(dado, registro)}"
+    gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": estado}))
+    gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": veredito.texto_do_registro(dado, registro)}), token=ambiente["REGISTRO_TOKEN"])
     trocar_etiqueta(repo, numero, nova)
     saida(ambiente, destino=nova)
     print(f"✓ {dado['veredito']} em {head}: {nova}")

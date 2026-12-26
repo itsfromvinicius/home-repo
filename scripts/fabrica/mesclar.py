@@ -6,26 +6,32 @@ from scripts.fabrica import porta, veredito
 from scripts.fabrica.comum import Recusa, exigir_o_mesmo_corpo, gh, saida
 
 BOAS = ("success", "skipped", "neutral")
-PAUSA_S, ESPERA_DO_CI_S, ESPERA_DA_MAIN_S = 20, 40 * 60, 30 * 60
+REGISTRO = "Registro da PR"
+EXIGIDOS = ("Freios", "Auditoria de dependências", "Regras dos freios", REGISTRO, *(f"Testes ({parte} de 4)" for parte in range(1, 5)))
+PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S, ESPERA_DA_MAIN_S = 20, 10 * 60, 40 * 60, 30 * 60
 
 
-def da_fabrica(repo, commit, execucao):
-    fluxo = gh(f"repos/{repo}/actions/runs/{execucao}")["workflow_id"]
-    paginas = gh(f"repos/{repo}/actions/runs?head_sha={commit}&per_page=100", "--paginate", "--slurp")
-    return {execucao, *(str(um["id"]) for pagina in paginas for um in pagina["workflow_runs"] if um["workflow_id"] == fluxo)}
-
-
-def checks(repo, commit, execucao):
-    nossas = tuple(f"/runs/{uma}/" for uma in da_fabrica(repo, commit, execucao))
+def checks(repo, commit):
     paginas = gh(f"repos/{repo}/commits/{commit}/check-runs?per_page=100", "--paginate", "--slurp")
-    return [um for pagina in paginas for um in pagina["check_runs"] if not any(nossa in (um["details_url"] or "") for nossa in nossas)]
+    ultimos = {}
+    for um in sorted((um for pagina in paginas for um in pagina["check_runs"]), key=lambda um: um["id"]):
+        ultimos[um["name"]] = um
+    return ultimos
 
 
-def estado(achados):
-    ruins = sorted({um["name"] for um in achados if um["status"] == "completed" and um["conclusion"] not in BOAS})
+def estado(ultimos, registro_a_caminho):
+    ruins = {nome for nome, um in ultimos.items() if um["status"] == "completed" and um["conclusion"] not in BOAS}
+    if registro_a_caminho and ruins == {REGISTRO}:
+        return False
     if ruins:
-        raise Recusa("check vermelho: " + ", ".join(ruins)[:300])
-    return bool(achados) and all(um["status"] == "completed" for um in achados) and any(um["conclusion"] == "success" for um in achados)
+        raise Recusa("check vermelho: " + ", ".join(sorted(ruins))[:300])
+    verdes = {nome for nome, um in ultimos.items() if um["conclusion"] == "success"}
+    return all(um["status"] == "completed" for um in ultimos.values()) and verdes.issuperset(EXIGIDOS)
+
+
+def esperar_os_checks(repo, head):
+    limite = time.monotonic() + ESPERA_DO_REGISTRO_S
+    esperar(lambda: estado(checks(repo, head), time.monotonic() < limite), ESPERA_DO_CI_S, "os checks da PR")
 
 
 def esperar(pronto, limite, oque):
@@ -65,7 +71,7 @@ def rodar_na_main(repo, fluxo, principal, commit):
 def mesclar(ambiente):
     repo, numero, head = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"], ambiente["HEAD"]
     exigir_que_pode(ambiente, gh(f"repos/{repo}/pulls/{numero}"))
-    esperar(lambda: estado(checks(repo, head, ambiente["GITHUB_RUN_ID"])), ESPERA_DO_CI_S, "os checks da PR")
+    esperar_os_checks(repo, head)
     pr = gh(f"repos/{repo}/pulls/{numero}")
     exigir_que_pode(ambiente, pr)
     if pr["draft"]:

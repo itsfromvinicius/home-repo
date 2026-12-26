@@ -2,11 +2,11 @@ import base64
 import json
 import unittest
 
-from scripts.fabrica import veredito
+from scripts.fabrica import porta, veredito
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 HEAD = "a" * 40
-PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", "muda_dado_gravado": False, "efeito_para_fora": False, "publica_ou_apaga_na_conta": False, "revert_basta": True}
+PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", **dict.fromkeys(porta.PERIGOS, False), "revert_basta": True}
 LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "achados": []}
 ACHADO = {"arquivo": "a.py", "linha": 3, "problema": "quebra com lista vazia"}
 CHAVE = "segredo-de-teste-com-tamanho-normal-0123456789"

@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 
 from scripts.fabrica.porta import marca_do_corpo
@@ -12,9 +13,9 @@ def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
 
 
-def gh(caminho, *args, entrada=None):
+def gh(caminho, *args, entrada=None, token=None):
     comando = ["gh", "api", caminho, *args]
-    saida = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", input=entrada, check=True).stdout
+    saida = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", input=entrada, env={**os.environ, "GH_TOKEN": token} if token else None, check=True).stdout
     return json.loads(saida) if saida.strip() else None
 
 
