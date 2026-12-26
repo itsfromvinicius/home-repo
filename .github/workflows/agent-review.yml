@@ -219,7 +219,7 @@ jobs:
         id: receive
         run: |
           set -euo pipefail
-          mkdir -p /tmp/evidence
+          mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
           status=0
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT" || status=$?

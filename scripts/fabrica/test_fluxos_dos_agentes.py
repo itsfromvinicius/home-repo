@@ -1,5 +1,9 @@
 import json
+import os
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -20,6 +24,20 @@ def jobs(nome):
     return texto, partes
 
 
+def prints_recebidos(nome, prints):
+    passo = re.search(r"id: receive\n        run: \|\n((?:          .*\n)+)", jobs(nome)[1]["publish"])[1]
+    with tempfile.TemporaryDirectory() as pasta:
+        entrega = Path(pasta) / "delivery"
+        entrega.mkdir()
+        (entrega / "review-verdict.md").write_text("ok", encoding="utf-8")
+        for foto in prints:
+            (entrega / "evidence").mkdir()
+            (entrega / "evidence" / foto).write_bytes(b"x")
+        comando = "python3() { :; }\n" + textwrap.dedent(passo).replace("/tmp/", f"{pasta}/")
+        subprocess.run(["bash", "-e", "-c", comando], check=True, capture_output=True, env={**os.environ, "HEAD_SHA": "a", "GITHUB_SHA": "a", "GITHUB_OUTPUT": "/dev/null"})
+        return [foto.name for foto in (Path(pasta) / "evidence").iterdir()]
+
+
 class Fluxos(unittest.TestCase):
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
@@ -37,6 +55,12 @@ class Fluxos(unittest.TestCase):
                 self.assertIn(f"    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == '{rotulo}'\n", partes["liberar"])
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
                 self.assertRegex(partes[nome], r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n")
+
+    def test_a_entrega_chega_com_print_e_sem_print(self):
+        for nome in ("implement", "review"):
+            for prints in ([], ["tela.png"]):
+                with self.subTest(nome=nome, prints=prints):
+                    self.assertEqual(prints, prints_recebidos(nome, prints))
 
     def test_nada_mescla_nem_forca(self):
         for nome in FLUXOS:

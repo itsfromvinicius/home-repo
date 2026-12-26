@@ -222,7 +222,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$GITHUB_SHA" "$GITHUB_OUTPUT"
-          mkdir -p /tmp/evidence
+          mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery -maxdepth 1 -name '*.md' -exec cp {} /tmp/ \;
           find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
 
