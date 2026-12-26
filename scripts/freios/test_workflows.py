@@ -30,7 +30,7 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
         for arquivo in sorted(WORKFLOWS.glob("*.yml")):
             texto = arquivo.read_text(encoding="utf-8")
             with self.subTest(arquivo=arquivo.name):
-                self.assertEqual(texto.count("persist-credentials: false"), texto.count("actions/checkout@"))
+                self.assertEqual(len(re.findall(r"(?m)^ *persist-credentials: false$", texto)), texto.count("actions/checkout@"))
                 self.assertEqual(texto.count("fetch-depth: 0"), texto.count("actions/checkout@"))
                 self.assertNotIn("git fetch", texto)
 
