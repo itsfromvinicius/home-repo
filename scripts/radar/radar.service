@@ -1,0 +1,13 @@
+[Unit]
+Description=Radar de noticias: uma visita as fontes oficiais, sem IA nem navegador
+
+[Service]
+Type=oneshot
+Nice=15
+CPUQuota=50%
+MemoryMax=300M
+UMask=0077
+TimeoutStartSec=8min
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=%h/home-repo
+ExecStart=/usr/bin/python3 -m scripts.radar visitar
