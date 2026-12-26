@@ -6,12 +6,14 @@ from unittest import mock
 
 from scripts.freios import principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
+from scripts.freios.contexto import RAIZ_PADRAO, carregar_json
 
 
 class TesteDoPrincipal(unittest.TestCase):
     def setUp(self):
         self.repo = RepositorioTemporario()
         self.addCleanup(self.repo.limpar)
+        self.repo.git("config", "user.email", carregar_json("limites.json")["autoria"]["emails_do_dono"][0])
         self.repo.escrever(".git/nomes.txt", "Fulana Inventada\n")
         lista = mock.patch.dict(os.environ, {"FREIOS_NOMES": str(self.repo.raiz / ".git" / "nomes.txt")})
         lista.start()
@@ -52,10 +54,10 @@ class TesteDoPrincipal(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn("grande.md", saida)
 
-    def test_commit_roda_tamanho_comentarios_e_dados_que_nao_podem_sair(self):
+    def test_commit_roda_tudo_o_que_e_por_arquivo_e_a_autoria(self):
         _, saida = self.rodar("--commit")
         self.assertEqual(
-            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], ["tamanho", "comentarios", "segredo", "dados_pessoais", "pasta_pessoal"]
+            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], [v.ID for v in principal.POR_ARQUIVO] + ["autoria"]
         )
 
     def test_tudo_roda_todas_as_verificacoes(self):
@@ -82,6 +84,20 @@ class TesteDoPrincipal(unittest.TestCase):
         self.assertIn("e mais 5", saida)
         _, completa = self.rodar("--commit", "--completo")
         self.assertNotIn("e mais", completa)
+
+    def test_o_ci_roda_tudo_o_que_o_commit_roda_e_a_suite_inteira(self):
+        tudo = principal.verificacoes_do_modo(principal.ler_argumentos(["--tudo"]))
+        self.assertEqual([v.ID for v in principal.NO_COMMIT if v not in tudo], [])
+        self.assertIn(principal.testes, tudo)
+        self.assertNotIn(principal.testes, principal.NO_COMMIT)
+        texto = (RAIZ_PADRAO / ".github/workflows/freios.yml").read_text(encoding="utf-8")
+        self.assertIn("freios.py --tudo --sem-testes", texto)
+        self.assertIn("parte: [1, 2, 3, 4]\n", texto)
+        self.assertIn("PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", texto)
+
+    def test_o_modo_push_nao_existe_mais(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            principal.ler_argumentos(["--push"])
 
     def test_sem_modo_e_erro(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
