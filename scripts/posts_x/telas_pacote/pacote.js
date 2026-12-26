@@ -55,13 +55,18 @@ function botaoDeAprovar(p) {
   return `<button class="aprovar ${ja ? 'ja' : ''}" data-a="aprovar" ${travado}>${figura}<span>${frases[p.situacao]}<b>${forte}</b></span></button>`;
 }
 
+const leve = (acao, rotulo, dados = '') => `<button class="leve" data-a="${acao}" ${dados}${S.semRede || S.ocupado ? 'disabled' : ''}>${rotulo}</button>`;
+
+function simDado(p) {
+  const frase = p.situacao === 'desligada' ? 'Aprovado, com a rede desligada' : 'Aprovado';
+  return `<div class="sim">${icone('feito')}<span>${frase}<b>${horario(p)}</b></span></div>${leve('desfazer', 'Desfazer', `data-id="${limpo(p.id)}" `)}`;
+}
+
 function pes(p) {
   const n = prontos().length;
-  const principal = p.estado === 'falta'
-    ? botaoDeAprovar(p)
-    : `<div class="sim">${icone('feito')}<span>${p.situacao === 'desligada' ? 'Aprovado, com a rede desligada' : 'Aprovado'}<b>${horario(p)}</b></span></div><button class="leve" data-a="desfazer" data-id="${limpo(p.id)}" ${S.semRede || S.ocupado ? 'disabled' : ''}>Desfazer</button>`;
-  const todos = n > 1 ? `<button class="leve" data-a="tudo" ${S.semRede || S.ocupado ? 'disabled' : ''}>Aprovar tudo (${n})</button>` : '';
-  const muda = p.muda ? `<button class="leve" data-a="mudar" ${S.semRede || S.ocupado ? 'disabled' : ''}>${p.muda === 'hora' ? 'Mudar a hora' : 'Mudar hora ou texto'}</button>` : '';
+  const principal = p.estado === 'falta' ? botaoDeAprovar(p) : simDado(p);
+  const muda = p.muda ? leve('mudar', p.muda === 'hora' ? 'Mudar a hora' : 'Mudar hora ou texto') : '';
+  const todos = n > 1 ? leve('tudo', `Aprovar tudo (${n})`) : '';
   return `<div class="pes">${principal}${muda}${todos}</div>`;
 }
 
