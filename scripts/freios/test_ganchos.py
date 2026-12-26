@@ -127,7 +127,7 @@ class PythonDoGancho(unittest.TestCase):
                                                      "commit-msg": "python3 scripts/freios/freios.py --mensagem MSG"})
 
     def test_o_push_nao_tem_gancho(self):
-        self.assertEqual(sorted(p.name for p in (RAIZ_PADRAO / ".githooks").iterdir()), ["commit-msg", "pre-commit"])
+        self.assertEqual(sorted(p.name for p in (RAIZ_PADRAO / ".githooks").iterdir()), ["commit-msg", "pre-applypatch", "pre-commit", "prepare-commit-msg"])
 
     def test_com_os_dois_o_gancho_usa_o_python(self):
         self.assertEqual(self.rodar_com("python", "python3")["pre-commit"], "python scripts/freios/freios.py --commit")
