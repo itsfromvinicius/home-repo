@@ -43,6 +43,7 @@
       "crew"
     ],
     "scripts/freios": [
+      "classe_da_pr",
       "contexto",
       "de_fora",
       "github_api",

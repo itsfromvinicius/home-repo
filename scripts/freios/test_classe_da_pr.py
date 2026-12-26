@@ -1,7 +1,6 @@
 import re
 import unittest
 
-from scripts.fabrica import porta
 from scripts.freios import classe_da_pr
 from scripts.freios import test_entrega_do_dono as entrega
 from scripts.freios.classe_da_pr import SO_DOCUMENTO, SO_TESTE, classe_leve, heads_equivalentes
@@ -120,8 +119,8 @@ class TesteDaClasse(ComRepositorio):
                 self.assertIsNone(self.classe({nome: "a = 2\n"}))
                 self.assertIsNone(self.classe({nome: "a = 2\n", CODIGO: linhas(201)}))
 
-    def test_nada_sensivel_da_lista_da_porta_e_livre(self):
-        for caminho in (*porta.PUBLICAM, *porta.GUARDAM_SEGREDO, *CAMINHOS_SENSIVEIS):
+    def test_nenhum_caminho_sensivel_e_livre(self):
+        for caminho in CAMINHOS_SENSIVEIS:
             self.assertFalse(classe_da_pr.eh_livre(caminho) or classe_da_pr.eh_documento(caminho), caminho)
 
     def test_so_vale_para_a_main_e_sem_conflito(self):
