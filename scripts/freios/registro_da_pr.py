@@ -32,6 +32,7 @@ CAMINHOS_SENSIVEIS = (
     "scripts/fabrica/",
     ".githooks/",
     ".github/",
+    ".sandcastle/",
     "scripts/crew.py",
     ".pi/",
     "model_routing.json",
