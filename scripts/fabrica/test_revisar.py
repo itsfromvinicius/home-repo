@@ -34,6 +34,7 @@ class GitHubFalso:
                    "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}, "labels": []}
         self.abertas, self.portas, self.fotos, self.consertos = [self.pr], [], [], []
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
+        self.trabalhos, self.avisos = [{"id": 1, "name": "liberar", "conclusion": "success"}, {"id": 2, "name": "review", "conclusion": "success"}], []
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
     def __call__(self, caminho, *args, entrada=None, token=None):
@@ -46,12 +47,19 @@ class GitHubFalso:
             self.rotulos = dado["labels"]
         elif caminho.endswith("/check-runs"):
             self.portas.append((dado["head_sha"], dado["conclusion"], dado["output"]["title"]))
+        elif "/issues/comments/" in caminho:
+            self.comentarios[int(caminho.rsplit("/", 1)[1])]["body"] = dado["body"]
         else:
-            self.comentarios.append({"body": dado["body"], "user": PAT if token else ROBO})
+            self.comentarios.append({"id": len(self.comentarios), "body": dado["body"], "user": PAT if token else ROBO})
+
+    def da_execucao(self, caminho):
+        if "/jobs?" in caminho:
+            return [{"jobs": self.trabalhos}]
+        return [[{"message": aviso} for aviso in self.avisos if "/check-runs/1/" in caminho]] if "/annotations" in caminho else [{"check_runs": []}]
 
     def ler(self, caminho):
-        if "/check-runs" in caminho:
-            return [{"check_runs": []}]
+        if "/check-runs" in caminho or "/runs/77/jobs" in caminho:
+            return self.da_execucao(caminho)
         if "/actions/runs/" in caminho:
             return {"workflow_id": 9, "artifacts": self.fotos if "/runs/77/" in caminho else []}
         if "/actions/workflows/" in caminho:
@@ -67,7 +75,7 @@ class GitHubFalso:
         return [[{"name": nome} for nome in self.rotulos]] if "/labels" in caminho else self.pr
 
 
-class Fluxo(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
@@ -112,7 +120,7 @@ class Fluxo(unittest.TestCase):
         saida = self.pasta / "saida"
         saida.write_text("", encoding="utf-8")
         ambiente = {"GITHUB_EVENT_PATH": str(self.pasta / "evento.json"), "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "MODELO": "m",
-                    "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "CORPO": porta.marca_do_corpo(self.github.pr["body"]), "HEAD": self.head, "NUMERO": "5",
+                    "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "RECUSADA": "", "CORPO": porta.marca_do_corpo(self.github.pr["body"]), "HEAD": self.head, "NUMERO": "5",
                     "LIDA": json.dumps(lida), "PRINCIPAL": "main", "REGISTRO_TOKEN": "pat", "FOTO": ""}
         fala = io.StringIO()
         with mock.patch.dict(os.environ, {**ambiente, **mais}), contextlib.redirect_stdout(fala):
@@ -144,6 +152,8 @@ class Fluxo(unittest.TestCase):
         self.assertEqual(self.rodar("publicar", REVISAO=revisao["revisao"], PORTA=decidida)[0], 0, self.fala)
         return [nome for nome in self.github.rotulos if nome.startswith("fabrica:")]
 
+
+class Fluxo(Base):
     def test_limpa_e_de_ida_e_volta_fica_pronta(self):
         self.assertEqual(self.tudo(), ["fabrica:na-fila-esperando-checks"])
         self.assertIn("bug", self.github.rotulos)
@@ -153,7 +163,7 @@ class Fluxo(unittest.TestCase):
         self.assertNotIn("Veredito:", estado["body"])
 
     def test_so_acorda_com_uma_pr_aberta_da_revisao(self):
-        for muda in ({"path": ".github/workflows/x.yml"}, {"conclusion": "failure"}, {"head_branch": "outra"}):
+        for muda in ({"path": ".github/workflows/x.yml"}, {"conclusion": "cancelled"}, {"conclusion": "skipped"}, {"head_branch": "outra"}):
             self.corrida = {**CORRIDA, **muda}
             self.assertEqual(self.rodar("liberar"), (0, {}))
         self.corrida = CORRIDA
@@ -228,7 +238,7 @@ class Fluxo(unittest.TestCase):
 
     def test_quem_etiqueta_e_conferido_pelo_id(self):
         self.github.dono = {"permission": "write", "user": {"id": 2}}
-        self.assertEqual(self.rodar("liberar"), (0, {}))
+        self.assertIn("não tem escrita", self.rodar("liberar")[1]["recusada"])
 
     def test_pr_na_fabrica_ou_no_github_e_manual(self):
         for nome in (".github/workflows/x.yml", "scripts/fabrica/porta.py", ".GitHub/x", ".sandcastle/x.ts"):
@@ -258,9 +268,10 @@ class Fluxo(unittest.TestCase):
         self.assertEqual(self.github.comentarios, [])
 
     def test_recusas_do_porteiro(self):
-        for muda in ({"ESTADO": ""}, {"GITHUB_RUN_ATTEMPT": "2"}, {"TETO": "0"}):
+        for muda in ({"ESTADO": ""}, {"GITHUB_RUN_ATTEMPT": "2"}):
             with self.subTest(muda=muda):
                 self.assertEqual(self.rodar("liberar", **muda), (0, {}))
+        self.assertIn("teto de 0", self.rodar("liberar", TETO="0")[1]["recusada"])
 
     def test_historico_reescrito_nao_e_conferido(self):
         self.github.comentarios = [comentario(self.git("rev-parse", "main"), RUIM)]

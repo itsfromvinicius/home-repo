@@ -6,7 +6,7 @@ import time
 from scripts.fabrica import check_da_porta, falha, porta
 from scripts.fabrica.comum import CORRIGIR, PARADA, PRONTA, Recusa, chamar_o_conserto, comentar, gh, saida, trocar_etiqueta
 
-REGISTRO, SUITE = "Registro da PR", "freios.yml"
+REGISTRO, SUITE, PORTEIRO = "Registro da PR", "freios.yml", "liberar"
 DA_SUITE = ("Freios", "Auditoria de dependências", "Regras dos freios", *(f"Testes ({parte} de 4)" for parte in range(1, 5)))
 EXIGIDOS = (*DA_SUITE, REGISTRO, check_da_porta.NOME)
 CORRIDA = re.compile(r"/actions/runs/(\d+)")
@@ -20,7 +20,7 @@ class Vermelha(Recusa):
 
 
 def vermelhos(ultimos):
-    return {nome: um for nome, um in ultimos.items() if um["status"] == "completed" and um["conclusion"] not in falha.BOAS}
+    return {nome: um for nome, um in ultimos.items() if um["status"] == "completed" and um["conclusion"] not in falha.BOAS and nome != PORTEIRO}
 
 
 def verdes(ultimos):

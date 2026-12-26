@@ -110,6 +110,7 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - PR que muda tela (arquivo de página, ou o segundo revisor diz que muda) só passa se a revisão guardou uma foto com o SHA do commit: `foto.py` lê isso na execução, não no texto. Ele confere que a foto existe, não o que ela mostra.
 - Cada execução usa o código do commit em que nasceu (`github.workflow_sha`), para o fluxo e o código nunca virem de versões diferentes.
 - Repor `agent:review` no mesmo commit só vale se a PR está em `fabrica:parada` ou `fabrica:foto`.
+- Revisão recusada (teto, falta de escrita, chave desligada) não conta como feita: `agent-review.yml` termina em falha, e `revisar.yml` ainda confere pela API que o job `review` terminou bem. A PR recebe um comentário «Não revisada», com o motivo, e fica em `fabrica:parada`. Não chama o conserto. Se ela já estava em `agent:blocked`, o motivo fica só na execução.
 - Quem sai da fila recebe o motivo na PR, e as outras seguem.
 - A soma nasce com o dono do repositório como autor. A API de merge assina como robô, e o freio `autoria` reprova.
 

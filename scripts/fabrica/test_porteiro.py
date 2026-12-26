@@ -86,11 +86,23 @@ class DepoisDaRevisao(unittest.TestCase):
 
     def test_so_a_revisao_do_modelo_que_terminou_bem_acorda(self):
         self.assertIsNone(porteiro.da_execucao(CORRIDA, REPO))
-        casos = [({"path": ".github/workflows/outro.yml"}, "revisão do modelo"), ({"event": "push"}, "revisão do modelo"), ({"conclusion": "failure"}, "terminou bem"),
+        casos = [({"path": ".github/workflows/outro.yml"}, "revisão do modelo"), ({"event": "push"}, "revisão do modelo"), ({"conclusion": "cancelled"}, "terminou bem"),
                  ({"conclusion": "skipped"}, "terminou bem"), ({"head_repository": FORK}, "fork"), ({"head_repository": None}, "fork")]
         for muda, esperado in casos:
             with self.subTest(muda=muda):
                 self.assertIn(esperado, porteiro.da_execucao({**CORRIDA, **muda}, REPO))
+
+    def test_so_a_primeira_revisao_que_rodou_ate_o_fim_vale(self):
+        feita, aberto = {"name": "review", "conclusion": "success"}, {"name": "liberar", "conclusion": "success"}
+        self.assertIsNone(porteiro.da_revisao("success", [aberto, feita], []))
+        self.assertIn("não rodou", porteiro.da_revisao("failure", [aberto, feita], []))
+        for fim in ("skipped", "cancelled", "failure", "timed_out", None):
+            with self.subTest(fim=fim):
+                self.assertIn("não rodou", porteiro.da_revisao("success", [aberto, {**feita, "conclusion": fim}], []))
+        for trabalhos in ([], [aberto], [feita, feita], [{**feita, "name": "Review"}]):
+            with self.subTest(trabalhos=trabalhos):
+                self.assertIn("não rodou", porteiro.da_revisao("success", trabalhos, ["Recusado: a\nb.", "outro aviso"]))
+        self.assertEqual("o teto acabou", porteiro.da_revisao("failure", [aberto], ["Recusado: o teto acabou."]))
 
     def test_cada_condicao_da_pr(self):
         self.assertIsNone(porteiro.da_pr(PR, REPO, "main"))

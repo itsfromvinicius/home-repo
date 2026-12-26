@@ -8,24 +8,26 @@ on:
 permissions: {}
 
 concurrency:
-  group: fabrica-revisar-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch || github.run_id }}
+  group: fabrica-revisar-${{ contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.head_branch || github.run_id }}
   queue: max
 
 jobs:
   liberar:
     name: Liberar
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
       actions: read
+      checks: read
     outputs:
       numero: ${{ steps.liberar.outputs.numero }}
       head: ${{ steps.liberar.outputs.head }}
       corpo: ${{ steps.liberar.outputs.corpo }}
       manual: ${{ steps.liberar.outputs.manual }}
+      recusada: ${{ steps.liberar.outputs.recusada }}
       anterior: ${{ steps.liberar.outputs.anterior }}
       lida: ${{ steps.liberar.outputs.lida }}
       foto: ${{ steps.liberar.outputs.foto }}
@@ -45,7 +47,7 @@ jobs:
   agente:
     name: Agente sem permissão nenhuma
     needs: [liberar]
-    if: ${{ needs.liberar.outputs.numero != '' && needs.liberar.outputs.manual == '' && github.run_attempt == 1 }}
+    if: ${{ needs.liberar.outputs.numero != '' && needs.liberar.outputs.manual == '' && needs.liberar.outputs.recusada == '' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: {}
@@ -207,7 +209,7 @@ jobs:
   parar:
     name: Parar e avisar
     needs: [liberar, agente, porta, escrita]
-    if: ${{ !cancelled() && needs.liberar.outputs.numero != '' && (needs.liberar.outputs.manual != '' || contains(needs.*.result, 'failure')) }}
+    if: ${{ !cancelled() && needs.liberar.outputs.numero != '' && (needs.liberar.outputs.manual != '' || needs.liberar.outputs.recusada != '' || contains(needs.*.result, 'failure')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -228,4 +230,5 @@ jobs:
           HEAD: ${{ needs.liberar.outputs.head }}
           CORPO: ${{ needs.liberar.outputs.corpo }}
           MANUAL: ${{ needs.liberar.outputs.manual }}
+          RECUSADA: ${{ needs.liberar.outputs.recusada }}
         run: python3 -m scripts.fabrica.revisar parar

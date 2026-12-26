@@ -68,6 +68,8 @@ def liberar(ambiente):
     print(f"::warning::Recusado: {motivo}." if motivo else "Liberado.")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"liberado={'' if motivo else 'sim'}\n")
+    if motivo and "pull_request" in evento:
+        raise SystemExit(1)
 
 
 def ler_issue(repo, numero):

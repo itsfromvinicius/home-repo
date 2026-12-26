@@ -14,6 +14,7 @@ from scripts.fabrica.no_ar import LISTA, avisos
 from scripts.fabrica.sim import ESPERA_O_SIM, MEXE_NA_FABRICA, sim
 from scripts.fabrica.tarefas import tarefas
 
+NAO_REVISADA = "<!-- fabrica:nao-revisada -->"
 MAXIMO_DO_DIFF = 400_000
 MAXIMO_DE_ARQUIVOS = 2000
 MAXIMO_DOS_ARQUIVOS = 300_000
@@ -80,13 +81,21 @@ def pr_da_execucao(repo, corrida):
     return abertas[0]
 
 
+def falta_a_primeira(repo, corrida):
+    trabalhos = [um for pagina in gh(f"repos/{repo}/actions/runs/{corrida['id']}/jobs?per_page=100", "--paginate", "--slurp") for um in pagina["jobs"]]
+    if porteiro.da_revisao(corrida["conclusion"], trabalhos, []) is None:
+        return None
+    porteiros = [um["id"] for um in trabalhos if um["name"] == "liberar"]
+    return porteiro.da_revisao(corrida["conclusion"], trabalhos, [um["message"] for numero in porteiros for um in paginas(f"repos/{repo}/check-runs/{numero}/annotations?per_page=50")])
+
+
 def liberar(ambiente):
     evento = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     repo, corrida = ambiente["GITHUB_REPOSITORY"], evento["workflow_run"]
     if ambiente.get("GITHUB_RUN_ATTEMPT") != "1":
         raise Recusa("execução repetida à mão não vale; ponha agent:review de novo")
     uso = {"estado": ambiente.get("ESTADO"), "teto": ambiente.get("TETO"), "hoje": execucoes_de_hoje(repo, ambiente["GITHUB_RUN_ID"])}
-    motivo = porteiro.da_execucao(corrida, repo) or porteiro.de_quem_pediu(permissao(repo, corrida["triggering_actor"]), uso)
+    motivo = porteiro.da_execucao(corrida, repo) or (None if uso["estado"] == porteiro.LIGADA else "a Fábrica está desligada")
     if motivo:
         raise Recusa(motivo)
     pr = pr_da_execucao(repo, corrida)
@@ -97,8 +106,9 @@ def liberar(ambiente):
     anterior = etapa(anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")), pr, corpo)
     arquivos = [nome for um in paginas(f"repos/{repo}/pulls/{numero}/files?per_page=100") for nome in (um["filename"], um.get("previous_filename") or "")]
     manual = "sim" if any(nome.lower().startswith(porteiro.DA_FABRICA) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS else ""
+    recusada = "" if manual else falta_a_primeira(repo, corrida) or porteiro.de_quem_pediu(permissao(repo, corrida["triggering_actor"]), uso) or ""
     lida = {"titulo": pr["title"], "corpo": porta.sem_a_porta(pr["body"])}
-    saida(ambiente, numero=numero, head=head, manual=manual, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}),
+    saida(ambiente, numero=numero, head=head, manual=manual, recusada=recusada, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}),
           foto="falta" if foto.falta(repo, corrida["id"], head, arquivos) else "tem" if foto.tem(repo, corrida["id"], head) else "")
 
 
@@ -199,11 +209,21 @@ def publicar(ambiente):
     print(f"✓ {dado['veredito']} em {head}: {nova}")
 
 
+def avisar_a_recusa(repo, numero, motivo, link):
+    corpo = f"Não revisada: {veredito.limpo(motivo)}. A PR está fora da fila. Para recomeçar, tire `agent:review` e ponha de novo. Execução: {link}\n\n{NAO_REVISADA}"
+    meus = [um for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100") if (um["user"]["login"], um["user"]["id"]) == ROBO and NAO_REVISADA in um["body"]]
+    onde = ("comments/" + str(meus[-1]["id"]), "--method", "PATCH") if meus else (f"{numero}/comments",)
+    gh(f"repos/{repo}/issues/{onde[0]}", *onde[1:], "--input", "-", entrada=json.dumps({"body": corpo}))
+
+
 def parar(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"]
-    motivo = "a PR mexe em `.github/` ou na Fábrica: a revisão é manual" if ambiente["MANUAL"] else "a execução falhou"
     link = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
-    gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": f"A Fábrica parou nesta PR: {motivo}. Execução: {link}"}))
+    if ambiente["RECUSADA"]:
+        avisar_a_recusa(repo, numero, ambiente["RECUSADA"], link)
+    else:
+        motivo = "a PR mexe em `.github/` ou na Fábrica: a revisão é manual" if ambiente["MANUAL"] else "a execução falhou"
+        gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": f"A Fábrica parou nesta PR: {motivo}. Execução: {link}"}))
     check_da_porta.publicar(repo, ambiente["HEAD"], ambiente["CORPO"], (check_da_porta.VERMELHO, MEXE_NA_FABRICA if ambiente["MANUAL"] else FALTA[PARADA]))
     trocar_etiqueta(repo, numero, PARADA)
 

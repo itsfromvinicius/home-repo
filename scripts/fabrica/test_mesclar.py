@@ -141,6 +141,13 @@ class Espera(Base):
         self.github.checks[HEAD] = [um for um in self.github.checks[HEAD] if um["name"] != "Freios"]
         self.assertIn("tempo", self.recusada(mesclar.esperar))
 
+    def test_revisao_recusada_nao_e_defeito_do_codigo(self):
+        self.github.check(HEAD, "liberar", "failure", details_url="https://g/actions/runs/700/job/1")
+        self.rodar(mesclar.esperar)
+        self.rodar()
+        self.assertEqual([fluxo for fluxo, *_ in self.github.disparos], ["freios.yml"])
+        self.assertNotIn("fabrica:corrigir", self.github.rotulos[5])
+
     def test_check_de_outro_app_nao_conta(self):
         self.github.checks[HEAD] = [um for um in self.github.checks[HEAD] if um["name"] != "Porta"]
         self.github.check(HEAD, "Porta", app={"id": 1})

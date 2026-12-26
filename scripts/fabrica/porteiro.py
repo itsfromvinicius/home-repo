@@ -9,6 +9,7 @@ BLOQUEADA = "agent:blocked"
 LIGADA = "ligada"
 DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/", "scripts/freios/", "scripts/video/requirements-montar.txt", ".githooks/", ".claude/",
               ".mcp.json", ".npmrc", "tsconfig.json", "node_modules/", "agent-browser.json")
+RECUSADO = re.compile(r"Recusado: (.{1,300})\.")
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
 
@@ -50,9 +51,16 @@ def da_execucao(corrida, repositorio):
     origem = ((corrida.get("head_repository") or {}).get("full_name") or "").lower()
     if corrida["path"] != REVISOR_DO_MODELO or corrida["event"] != "pull_request":
         return "quem terminou não foi a revisão do modelo"
-    if corrida["conclusion"] != "success":
+    if corrida["conclusion"] not in ("success", "failure"):
         return "a revisão do modelo não terminou bem"
     return "a execução vem de um fork" if origem != repositorio.lower() else None
+
+
+def da_revisao(conclusao, trabalhos, avisos):
+    if conclusao == "success" and [trabalho["conclusion"] for trabalho in trabalhos if trabalho["name"] == "review"] == ["success"]:
+        return None
+    ditos = [dito.group(1) for dito in map(RECUSADO.fullmatch, avisos) if dito]
+    return ditos[0] if ditos else "a primeira revisão não rodou até o fim"
 
 
 def dos_arquivos(arquivos):

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 FLUXOS = Path(__file__).parents[2] / ".github/workflows"
+TERMINOU = "contains(fromJSON('[\"success\", \"failure\"]'), github.event.workflow_run.conclusion)"
 
 
 def trabalhos_de(texto):
@@ -56,9 +57,18 @@ class Trabalhos(unittest.TestCase):
             for acao in re.findall(r"uses: (.+)", texto):
                 self.assertRegex(acao, r"\A[\w/-]+@[0-9a-f]{40}\Z")
 
+    def test_revisao_recusada_nao_chama_agente_e_avisa_na_pr(self):
+        self.assertIn("      recusada: ${{ steps.liberar.outputs.recusada }}\n", self.trabalhos["liberar"])
+        self.assertIn("    if: ${{ " + TERMINOU + " }}\n", self.trabalhos["liberar"])
+        self.assertIn("needs.liberar.outputs.manual == '' && needs.liberar.outputs.recusada == '' && ", self.trabalhos["agente"])
+        self.assertIn("|| needs.liberar.outputs.recusada != '' ||", self.trabalhos["parar"])
+        self.assertIn("          RECUSADA: ${{ needs.liberar.outputs.recusada }}\n", self.trabalhos["parar"])
+        for nome in ("porta", "escrita", "juntar"):
+            self.assertNotIn("\n    if:", self.trabalhos[nome])
+
     def test_o_merge_pede_etiqueta_pronta_e_chave_ligada(self):
         self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:na-fila-esperando-checks' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
-        self.assertIn("\n  group: fabrica-revisar-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
+        self.assertIn("\n  group: fabrica-revisar-${{ " + TERMINOU + " && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
 
 
 class Conserto(unittest.TestCase):
@@ -70,6 +80,11 @@ class Conserto(unittest.TestCase):
         self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "empurrar": {"FACTORY_PAT"}})
         self.assertNotIn("github.token", self.trabalhos["agente"])
         self.assertNotIn(": write", self.trabalhos["agente"])
+
+    def test_conserto_recusado_nao_chega_a_quem_empurra(self):
+        self.assertIn("    if: ${{ needs.liberar.outputs.head != '' && ", self.trabalhos["agente"])
+        self.assertIn("    needs: [liberar, agente]\n", self.trabalhos["empurrar"])
+        self.assertNotIn("\n    if:", self.trabalhos["empurrar"])
 
     def test_a_limpeza_da_chave_vem_antes_e_nada_da_pr_roda_antes_do_agente(self):
         passos = passos_de(self.trabalhos["agente"])

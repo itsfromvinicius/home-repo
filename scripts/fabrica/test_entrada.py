@@ -1,3 +1,4 @@
+import contextlib
 import json
 import subprocess
 import tempfile
@@ -73,8 +74,10 @@ class Entrada(unittest.TestCase):
     def liberado(self, evento, **ambiente):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "execucoes_de_hoje", return_value=1):
             Path(pasta, "evento").write_text(json.dumps(evento), encoding="utf-8")
-            entrada.liberar({"GITHUB_EVENT_PATH": f"{pasta}/evento", "GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": f"{pasta}/saida",
-                             "GITHUB_RUN_ATTEMPT": "1", "FABRICA_AGENTES": "ligada", **ambiente})
+            recusa = "pull_request" in evento and evento.pop("recusa", False)
+            with self.assertRaises(SystemExit) if recusa else contextlib.nullcontext():
+                entrada.liberar({"GITHUB_EVENT_PATH": f"{pasta}/evento", "GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": f"{pasta}/saida",
+                                 "GITHUB_RUN_ATTEMPT": "1", "FABRICA_AGENTES": "ligada", **ambiente})
             return Path(pasta, "saida").read_text(encoding="utf-8")
 
     def test_liberar_junta_quem_etiquetou_autor_e_chave(self):
@@ -95,7 +98,7 @@ class Entrada(unittest.TestCase):
             with self.subTest(arquivos=arquivos[-1:], head=head):
                 self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [arquivos]
                 self.respostas[f"repos/{REPO}/pulls/9"] = {"head": {"sha": head}}
-                self.assertEqual(f"liberado={esperado}\n", self.liberado(evento))
+                self.assertEqual(f"liberado={esperado}\n", self.liberado({**evento, "recusa": not esperado}))
 
 
 if __name__ == "__main__":
