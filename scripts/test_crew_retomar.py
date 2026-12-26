@@ -179,7 +179,7 @@ class ConversaQuebrada(Base):
         self.assertEqual((resultado["conversa"], resultado["copia"]), ("t-job-3", "caiu no recomeço"))
         comando = self.herdr.launched[resultado["pane"]]
         self.assertIn("--session-id t-job-3 ", comando + " ")
-        self.assertIn("--model x/y:high", comando)
+        self.assertIn("--model x/y:medium", comando)
         texto = self.mensagens[-1][1]
         self.assertIn("Leia o arquivo %s" % self.meta["brief"], texto)
         self.assertIn(self.meta["branch"], texto)
@@ -249,11 +249,12 @@ class ModeloVetado(Base):
     def test_o_modelo_trocado_a_mao_na_conversa_continua(self):
         self.antigo()
         self.em_uso("claude-bridge/claude-sonnet-5-5")
-        self.escrever("t-job", [json.dumps(dict(type="model_change", provider="claude-bridge", modelId="claude-fable-5-2"))])
+        self.escrever("t-job", [json.dumps(evento) for evento in (
+            dict(type="model_change", provider="claude-bridge", modelId="claude-fable-5-2"), dict(type="thinking_level_change", thinkingLevel="low"))])
         resultado = self.retomar()
         self.assertNotIn("--model", self.comando(resultado))
         self.assertNotIn("troca", resultado)
-        self.assertEqual(self.modelo_guardado(), "claude-bridge/claude-fable-5-2:high")
+        self.assertEqual(self.modelo_guardado(), "claude-bridge/claude-fable-5-2:low")
 
     def test_quem_passou_para_5_5_a_mao_tambem_troca(self):
         self.antigo(model=self.AGORA, thinking="medium")

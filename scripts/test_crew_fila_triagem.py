@@ -33,7 +33,7 @@ class ATarefaLevaOsCampos(VpsDeMentira):
         self.encher("um", type="implement", triagem="fazer: vale para todos")
         fila = self.crew.module("crew_fila")
         tarefa, = fila.ler()
-        for campo in ("triagem", "etapa", "pr", "outra_revisao_do_dono"):
+        for campo in ("triagem", "etapa", "pr", "outra_revisao_do_dono", "esforco_alto_do_dono"):
             tarefa["pedido"].pop(campo, None)
         fila.gravar([tarefa])
         self.uma.gravar_livro({})

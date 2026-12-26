@@ -341,10 +341,11 @@ def emit(kind, name, **extra):
     return event
 
 
-def route_for(task_type, model):
+def route_for(task_type, model, palavras=None):
     escolhido, nivel = rota_pedida(task_type, model)
     if MODELO_VETADO.search(escolhido):
         raise Fail("route", "%s é um modelo 5.5, e o dono proibiu abrir agente nele: use claude-bridge/claude-opus-5-6:medium (ou :low)" % escolhido)
+    module("crew_esforco").recusar(escolhido, nivel, palavras)
     return escolhido, nivel
 
 
@@ -421,7 +422,7 @@ def abrir_worker(a):
     if os.path.exists(meta_path(name)) and not read_meta(name).get("closed"):
         raise Fail("name", "worker %r already exists; `close` it or pick another task name" % name)
     module("crew_frota").recusar_nome(name)
-    model, level = route_for(a.type, a.model)
+    model, level = route_for(a.type, a.model, module("crew_esforco").palavras_do_dono(a))
     request = a.request
     if a.request_file:
         with open(a.request_file, encoding="utf-8") as f:
@@ -468,6 +469,7 @@ def abrir_worker(a):
                 request=request, done_when=a.done)
     if frente:
         meta["frente"] = frente
+    module("crew_esforco").anotar(meta, a)
     if a.dry_run:
         return dict(ok=True, dry_run=True, **meta)
 
@@ -940,6 +942,7 @@ def main():
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="a PR que este worker revisa; repita para cada uma. Obrigatório em review: as PRs citadas no texto não contam")
     s.add_argument("--outra-revisao-do-dono", help="só o dono libera uma segunda revisão independente da mesma PR: as palavras dele, entre aspas; o chief nunca usa por conta própria")
     s.add_argument("--model", help="override: an on_request name (e.g. fable) or provider/id:thinking")
+    module("crew_esforco").argumento(s)
     s.add_argument("--request", help="what the worker must do, in the owner's own words")
     s.add_argument("--request-file", help="file holding the request")
     s.add_argument("--done", help="the checkable condition that makes the task finished (required)")
