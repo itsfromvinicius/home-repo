@@ -91,6 +91,48 @@ class NoRoteiro(unittest.TestCase):
         self.contexto.clear_cookies()
         self.assertIn("a conta não está aberta", self.pedir("foto"))
 
+    def test_com_chave_na_tela_nao_fotografa_nem_navega_nem_toca(self):
+        for pedido in (("foto",), ("abrir", "explorer"), ("tocar", "button", "Generate Access Token")):
+            self.assertIn("há chave na tela", self.pedir(*pedido))
+
+    def sem_chave(self, corpo):
+        self.explorer = corpo
+        self.roteiro.pagina.goto(self.modulo.LUGARES["explorer"])
+
+    def test_so_toca_nos_botoes_da_lista(self):
+        self.sem_chave("<button onclick='document.title=1'>Continue</button><a href=# onclick='document.title=1'>Meta App</a>")
+        for pedido in (("button", "Continue"), ("link", "Meta App")):
+            self.assertIn("não está na lista", self.pedir("tocar", *pedido))
+        self.assertEqual(self.roteiro.pagina.title(), "")
+
+    def test_gerar_a_chave_passa_a_vez_mesmo_se_o_clique_falha(self):
+        for botao in ("<button>Generate Access Token</button>", "<button disabled>Generate Access Token</button>", ""):
+            with self.subTest(botao):
+                self.roteiro.do_dono = False
+                self.sem_chave(botao)
+                self.assertIn("do dono", self.pedir("tocar", "button", "Generate Access Token"))
+                self.assertIn("é a vez do dono", self.pedir("foto"))
+
+    def test_guardar_na_vez_do_dono_nao_mexe_na_tela(self):
+        self.pedir("levar")
+        self.pedir("estender")
+        antes = self.roteiro.pagina.url
+        self.pedir("passar")
+        resposta, chamado = self.guardar(return_value=subprocess.CompletedProcess([], 0, "deu certo", ""))
+        self.assertIn("é a vez do dono", resposta)
+        chamado.assert_not_called()
+        self.assertEqual(self.roteiro.pagina.url, antes)
+
+    def fotografar(self, corpo):
+        self.sem_chave(corpo)
+        return Path(self.pedir("foto")).read_bytes()
+
+    def test_foto_tampa_os_campos(self):
+        molde = "<p>{0}</p><input value={1}><textarea>{1}</textarea><pre>{1}</pre><code>{1}</code><div contenteditable=true style='width:200px'>{1}</div>"
+        limpa = self.fotografar(molde.format("a", "11111"))
+        self.assertEqual(limpa, self.fotografar(molde.format("a", "88888")))
+        self.assertNotEqual(limpa, self.fotografar(molde.format("b", "11111")))
+
 
 if __name__ == "__main__":
     unittest.main()

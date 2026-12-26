@@ -28,7 +28,7 @@ jobs:
         run: bash ensaio/rodar.sh
       - name: Robô na página falsa
         if: always()
-        run: ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_tela scripts.robo_facebook.test_envio scripts.robo_facebook.test_roteiro
+        run: ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_tela scripts.robo_facebook.test_envio scripts.robo_facebook.test_roteiro scripts.robo_facebook.test_janela
       - name: Mutante, não conferir o público
         if: always()
         run: |

@@ -92,9 +92,15 @@ class Roteiro:
         self._livre()
         if not self._no("explorer"):
             raise Recusado("só toco no Explorer")
-        self.pagina.get_by_role(papel, name=nome, exact=True).click()
+        botao = self.pagina.get_by_role(papel, name=nome, exact=True)
         if nome == "Generate Access Token":
-            return self.passar()
+            passei = self.passar()
+            try:
+                botao.click()
+            except Error as erro:
+                raise Recusado(f"o clique não respondeu ({type(erro).__name__}) e a vez já é do dono") from None
+            return passei
+        botao.click()
         self.pagina.wait_for_timeout(1500)
         return self.estado()
 
@@ -130,6 +136,7 @@ class Roteiro:
         raise Recusado("a chave longa não apareceu")
 
     def guardar(self):
+        self._minha_vez()
         if not self.longa:
             raise Recusado("primeiro: estender")
         try:

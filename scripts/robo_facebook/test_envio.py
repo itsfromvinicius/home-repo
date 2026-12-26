@@ -152,6 +152,35 @@ class Marcado(Base):
             with self.subTest(hora), self.assertRaises(pedido.Recusado):
                 self.marcar(hora, selo)
 
+    def desmarcar(self, *de_pe, teimosas=()):
+        vivas, pedidos = set(de_pe), []
+
+        def chamar(comando):
+            pedidos.append(comando)
+            unidade = comando[-1]
+            if "stop" in comando and unidade not in teimosas:
+                vivas.discard(unidade)
+            return mock.Mock(returncode=0, stderr="", stdout="active\n" if unidade in vivas else "inactive\n")
+
+        with mock.patch.object(marcar, "_chamar", chamar):
+            return marcar.desmarcar(postar.Robo(self.casa), "a"), vivas
+
+    def test_desmarcar_para_a_hora_e_o_robo_que_ja_comecou(self):
+        timer, servico = "robo-facebook-post-a.timer", "robo-facebook-post-a.service"
+        for de_pe in ((timer,), (servico,), (timer, servico)):
+            with self.subTest(de_pe):
+                self.assertEqual(self.desmarcar(*de_pe), ("DESMARCADO: a", set()))
+        self.assertEqual(self.desmarcar()[0], "NADA MARCADO: a")
+
+    def test_desmarcar_so_afirma_o_que_conferiu(self):
+        servico = "robo-facebook-post-a.service"
+        self.assertTrue(self.desmarcar(servico, teimosas=(servico,))[0].startswith("NÃO DESMARQUEI"))
+        with mock.patch.object(marcar, "_chamar", return_value=mock.Mock(returncode=1, stdout="", stderr="")):
+            self.assertTrue(marcar.desmarcar(postar.Robo(self.casa), "a").startswith("NÃO DESMARQUEI"))
+        (self.casa / "tentativas").mkdir()
+        (self.casa / "tentativas" / "a.json").write_text("{}")
+        self.assertIn("PODE TER SAÍDO", self.desmarcar(servico)[0])
+
 
 if __name__ == "__main__":
     unittest.main()
