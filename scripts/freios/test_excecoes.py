@@ -60,7 +60,7 @@ class TesteDoArquivoUnicoDeExcecoes(unittest.TestCase):
                 presas = {categoria for categoria in CATEGORIAS if contexto.excecao(categoria, caminho)}
                 self.assertEqual(presas - {"tamanho"}, {"comentarios"})
                 self.assertEqual("tamanho" in presas, caminho.endswith("agent-implement-spec.yml"))
-        for vizinho in (".github/workflows/agent-outro.yml", ".github/workflows/freios.yml", ".sandcastle/x.ts", "x/.sandcastle/agent-workflows/a.ts"):
+        for vizinho in (".github/workflows/agent-outro.yml", ".github/workflows/freios.yml", ".sandcastle/x.ts", ".sandcastle/agent-workflows/review/novo.ts", ".sandcastle/agent-workflows/review/review.ts.py", ".sandcastle/agent-workflows/shared/x.sh", "x/.sandcastle/agent-workflows/a.ts"):
             with self.subTest(vizinho=vizinho):
                 self.assertFalse(contexto.excecao("comentarios", vizinho))
 
