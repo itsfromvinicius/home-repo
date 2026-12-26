@@ -11,6 +11,7 @@ PASTA = Path.home() / "video-dados/persona/radar"
 POSTS_DO_X = Path.home() / "video-dados/persona/bruto/x-robo.jsonl"
 GUARDA = timedelta(days=7)
 PAGINAS_POR_VISITA = 10
+ESPERA_MAXIMA = 86400
 
 
 def _abrir(url, estado, baixar, guardado=None):
@@ -59,7 +60,7 @@ def _ler(fonte, estado, agora, baixar):
 
 def _anotar(ficha, erro, agora):
     ficha["erro"] = str(erro) if isinstance(erro, rede.Falhou) else f"formato inesperado ({type(erro).__name__})"
-    ficha["espera_ate"] = (agora + timedelta(seconds=getattr(erro, "espera", 0))).isoformat()
+    ficha["espera_ate"] = (agora + timedelta(seconds=min(getattr(erro, "espera", 0), ESPERA_MAXIMA))).isoformat()
 
 
 def _visitar_fonte(fonte, estado, agora, baixar):

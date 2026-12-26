@@ -334,6 +334,7 @@ def spawn(a, job):
     host, name = job["host"], job["name"]
     home = ssh(host, 'printf %s "$HOME"', "host").strip()
     meta = describe(a, job, home)
+    crew.module("crew_esforco").anotar(meta, a)
     if job.get("frente"):
         meta["frente"] = job["frente"]
     if a.dry_run:
