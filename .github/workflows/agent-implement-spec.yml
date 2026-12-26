@@ -50,10 +50,10 @@ name: Agent — Implement A Spec
 #                               Sandcastle scripts in
 #                               .sandcastle/agent-workflows/implement-spec/.
 #   secrets.FACTORY_PAT       — a fine-grained PAT on this repository with
-#                               Issues, Pull requests, Contents and Actions,
-#                               all read/write, and no Workflows permission: a
-#                               push that changes .github/workflows is refused
-#                               and its ticket is parked with a comment. Every step that talks
+#                               Issues, Pull requests, Contents, Workflows and
+#                               Actions, all read/write. A branch that changes
+#                               .github is not pushed: its ticket is parked
+#                               with a comment. Every step that talks
 #                               to GitHub uses it, and only those steps: no
 #                               agent step, and no step that runs code an
 #                               agent wrote, has it in its environment.
@@ -538,22 +538,21 @@ jobs:
         id: push
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          BASE: ${{ steps.branch.outputs.base }}
         run: |
           set -euo pipefail
+          # The agent never ships a change to .github: a person makes it.
+          if ! git diff --quiet "$BASE" HEAD -- .github; then
+            echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
+            echo "::error::The agent changed .github, which the factory does not push."
+            exit 1
+          fi
           # The token reaches git for this one push, with hooks off, so
           # nothing the agent wrote runs while it holds it.
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          if ! git -c core.hooksPath=/dev/null \
+          git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}" \
-            2>&1 | tee /tmp/push.log; then
-            # FACTORY_PAT has no Workflows permission, on purpose.
-            if grep -q "refusing to allow" /tmp/push.log; then
-              echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
-              echo "::error::GitHub refused the push: the branch changes .github/workflows and FACTORY_PAT has no Workflows permission."
-            fi
-            exit 1
-          fi
+            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}"
 
       - name: Open the draft PR
         id: ship
@@ -639,7 +638,7 @@ jobs:
               --description "An agent run failed here. Its comment says how to retry" || true
             gh issue edit "$TICKET" --add-label "agent:blocked"
             why=""
-            [ "$WORKFLOW_REFUSED" = "true" ] && why=" **GitHub refused the push: the branch changes \`.github/workflows\`, and the factory's token has no Workflows permission.** Nothing was pushed. A person has to make that change."
+            [ "$WORKFLOW_REFUSED" = "true" ] && why=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."
             gh issue comment "$TICKET" \
               --body "The chain could not finish this one (**${{ job.status }}**) — [logs](${RUN_URL}).${why} Left open and labelled for a person. The queue will skip past it. Take \`agent:blocked\` off to put it back in the queue. <!-- factory:status -->"
           fi

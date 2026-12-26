@@ -51,9 +51,8 @@ name: Agent — Review A Pull Request
 #   secrets.FACTORY_PAT — the factory's one token. Only the steps that call
 #     GitHub get it; the agent's step does not. It pushes the review's
 #     commits and posts its verdict and inline comments, so it needs
-#     Contents and Pull requests: write. It has no Workflows permission: a
-#     fix that changes .github/workflows is refused, and the PR goes to
-#     `agent:blocked` with a comment that says so. Keeping it out of the agent's
+#     Contents and Pull requests: write. A fix that changes .github is not
+#     pushed, and the PR goes to `agent:blocked` with a comment that says so. Keeping it out of the agent's
 #     environment is tidiness, not a wall: the agent shares the machine with
 #     the steps that push and post. The real defence is who can reach the
 #     agent — same-repo PRs only, and a label only a collaborator can apply.
@@ -231,6 +230,12 @@ jobs:
             echo "The review made no commits. Nothing to push."
             exit 0
           fi
+          # The agent never ships a change to .github: a person makes it.
+          if ! git diff --quiet "$HEAD_SHA" HEAD -- .github; then
+            echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
+            echo "::error::The agent changed .github, which the factory does not push."
+            exit 1
+          fi
           git log --oneline "$HEAD_SHA..HEAD"
           # The token exists for these commands. Hooks are off, so nothing
           # the PR or the agent wrote runs while it does.
@@ -238,20 +243,12 @@ jobs:
           push_to() {
             git -c core.hooksPath=/dev/null \
               -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-              push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$1" \
-              2>&1 | tee /tmp/push.log
+              push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
           }
           # Not a force push: if someone pushed to the branch during the run,
           # this is rejected.
           if push_to "$BRANCH"; then
             exit 0
-          fi
-          # FACTORY_PAT has no Workflows permission, on purpose. Another branch
-          # would be refused for the same reason, so stop here.
-          if grep -q "refusing to allow" /tmp/push.log; then
-            echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
-            echo "::error::GitHub refused the push: it changes .github/workflows and FACTORY_PAT has no Workflows permission."
-            exit 1
           fi
           # Rejected. Never force it, and never lose the fixes: push them to a
           # branch of their own, which this run's id makes new.
@@ -297,7 +294,7 @@ jobs:
           if [ "$WORKFLOW_REFUSED" = "true" ]; then
             {
               echo ""
-              echo "**GitHub refused the push: the branch changes \`.github/workflows\`, and the factory's token has no Workflows permission.** Nothing was pushed. A person has to make that change. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
+              echo "**Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
             } >> /tmp/review-verdict.md
           fi
           if [ "$FALLBACK" = "true" ]; then
