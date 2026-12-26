@@ -45,7 +45,7 @@ jobs:
   agente:
     name: Agente sem permissão nenhuma
     needs: [liberar]
-    if: ${{ needs.liberar.outputs.numero != '' && needs.liberar.outputs.manual == '' }}
+    if: ${{ needs.liberar.outputs.numero != '' && needs.liberar.outputs.manual == '' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: {}

@@ -44,6 +44,7 @@ jobs:
           NUMERO: ${{ inputs.numero }}
           CORRIDA: ${{ inputs.corrida }}
           PRINCIPAL: ${{ github.event.repository.default_branch }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
         run: python3 -m scripts.fabrica.revisar conserto-liberar
       - if: ${{ steps.liberar.outputs.head != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -55,7 +56,7 @@ jobs:
   agente:
     name: 'Conserto ${{ needs.liberar.outputs.vez }} de 3'
     needs: [liberar]
-    if: ${{ needs.liberar.outputs.head != '' }}
+    if: ${{ needs.liberar.outputs.head != '' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -63,64 +64,66 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: quebrou
-          path: ${{ runner.temp }}
-      - name: Escrever a ordem do agente
-        run: |
-          mkdir "$RUNNER_TEMP/conserto"
-          python3 -m scripts.fabrica.revisar conserto-ordem
-      - name: Abrir a branch da PR
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-          ref: ${{ needs.liberar.outputs.head }}
+          path: casa
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
-      - name: Instalar as ferramentas da casa
+      - name: Instalar as ferramentas da casa e afastar a chave dos comandos do agente
+        working-directory: casa
         run: |
           python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
-          npm ci --prefix scripts/freios
+          npm ci --ignore-scripts --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
           npm install --global @anthropic-ai/claude-code@2.1.358
+          bash scripts/fabrica/blindar.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: quebrou
+          path: /tmp
+      - name: Abrir a branch da PR em outra pasta
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.liberar.outputs.head }}
+          path: pr
       - name: Trazer a principal de agora, com o conflito aberto se houver
+        working-directory: pr
         env:
           PRINCIPAL: ${{ github.event.repository.default_branch }}
         run: |
+          set -euo pipefail
           git config user.name "agent-factory[bot]"
           git config user.email "48294278+itsfromvinicius@users.noreply.github.com"
           git checkout -q -B conserto
           git merge --no-edit "origin/$PRINCIPAL" || git status --short
           git rev-parse HEAD > "$RUNNER_TEMP/partida"
+          git config core.hooksPath .githooks
+          cp -r ../casa/scripts/freios/node_modules scripts/freios/
       - name: Agente
+        working-directory: casa
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          MODELO: ${{ vars.FABRICA_MODELO || 'opus' }}
-        run: |
-          set -euo pipefail
-          timeout 45m claude -p --model "$MODELO" --setting-sources "" --settings '{"includeCoAuthoredBy":false}' --strict-mcp-config \
-            --dangerously-skip-permissions --no-session-persistence --output-format json < "$RUNNER_TEMP/ordem.md" > "$RUNNER_TEMP/resposta.json"
-          jq -e '.is_error == false' "$RUNNER_TEMP/resposta.json"
-          jq -r '.result // ""' "$RUNNER_TEMP/resposta.json" | tail -n 1 > "$RUNNER_TEMP/conserto/motivo.txt"
-      - name: Guardar só os commits do agente
+          PASTA_DA_PR: ${{ github.workspace }}/pr
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/conserto/conserto.ts
+      - name: Guardar só o que o agente fez, sem segredo
+        working-directory: pr
         env:
           HEAD: ${{ needs.liberar.outputs.head }}
-          PRINCIPAL: ${{ github.event.repository.default_branch }}
+          PYTHONPATH: ${{ github.workspace }}/casa
         run: |
           set -euo pipefail
           if [ -e .git/MERGE_HEAD ] || [ "$(git rev-parse HEAD)" = "$(cat "$RUNNER_TEMP/partida")" ]; then
             echo "O agente não fez commit."
-          else
-            git bundle create "$RUNNER_TEMP/conserto/commits.bundle" HEAD "^$HEAD" "^origin/$PRINCIPAL"
+            git reset -q --hard "$HEAD"
           fi
+          [ -e /tmp/motivo.md ] || : > /tmp/motivo.md
+          python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/conserto" "$HEAD" /tmp/corpo.md /tmp/motivo.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: conserto

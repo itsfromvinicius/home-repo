@@ -16,7 +16,7 @@ class GitHub:
         self.ramos, self.somas = {"main": "m0"}, 0
         self.prs, self.checks, self.issues, self.comentarios, self.rotulos, self.disparos = {}, {}, {}, {}, {}, []
         self.resultado, self.antes_de_avancar, self.protegida, self.conflito = {}, [], False, False
-        self.log, self.repetidas, self.autores = "FAIL: test_x", [], []
+        self.log, self.repetidas, self.autores, self.no_dia = "FAIL: test_x", [], [], 0
 
     def pr(self, numero=5, head=HEAD, corpo=CORPO):
         self.prs[numero] = {"number": numero, "state": "open", "body": corpo, "head": {"sha": head, "ref": "ramo", "repo": {"full_name": "X/y"}}, "base": {"ref": "main", "repo": {"owner": {"login": "x", "id": 7}}}, "merged": False, "liga": []}
@@ -99,6 +99,9 @@ class GitHub:
     def execucoes(self, _, soma):
         return {"workflow_runs": [{"id": soma, "status": "completed", "conclusion": self.resultado.get(soma, "success"), "html_url": "corrida"}]}
 
+    def execucoes_do_dia(self, *_):
+        return [{"workflow_runs": [{"id": n, "conclusion": "success"} for n in range(self.no_dia)]}]
+
     def ler_checks(self, _, commit):
         return [{"check_runs": self.checks.get(commit, [])}]
 
@@ -136,7 +139,7 @@ class GitHub:
         (r"GET pulls/(\d+)", ler_pr), (r"GET git/ref/heads/(.+)", ler_ref), (r"POST git/refs", criar_ref), (r"DELETE git/refs/heads/(.+)", apagar_ref),
         (r"PATCH git/refs/heads/(.+)", mover_ref), (r"POST merges", somar), (r"POST git/commits", criar_commit), (r"GET actions/runs/([^/]+)", ler_corrida),
         (r"GET actions/runs/(.+)/jobs\?per_page=100", trabalhos), (r"POST actions/runs/(.+)/rerun-failed-jobs", repetir), (r"POST actions/workflows/([\w.-]+)/dispatches", disparar),
-        (r"GET actions/workflows/freios\.yml/runs\?event=workflow_dispatch&head_sha=(.+)", execucoes), (r"GET commits/(.+)/check-runs\?per_page=100", ler_checks),
+        (r"GET actions/workflows/freios\.yml/runs\?event=workflow_dispatch&head_sha=(.+)", execucoes), (r"GET actions/workflows/[\w.-]+/runs\?created=.+", execucoes_do_dia), (r"GET commits/(.+)/check-runs\?per_page=100", ler_checks),
         (r"POST check-runs", criar_check), (r"PATCH check-runs/(\d+)", mudar_check), (r"GET issues/(\d+)/comments\?per_page=100", ler_comentarios),
         (r"POST issues/(\d+)/comments", comentar), (r"GET issues/(\d+)/labels\?per_page=100", ler_rotulos), (r"PUT issues/(\d+)/labels", por_rotulos),
         (r"DELETE issues/(\d+)/labels/(.+)", tirar_rotulo), (r"GET issues\?labels=(.+)&state=open&per_page=100", filhas), (r"GET issues/(\d+)", ler_issue), (r"PATCH issues/(\d+)", mudar_issue),

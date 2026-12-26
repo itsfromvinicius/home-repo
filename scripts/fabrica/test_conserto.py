@@ -6,9 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from scripts.fabrica import comum, conserto, falha, porta, veredito
+from scripts.fabrica import comum, conserto, entrada, falha, porta, veredito
 from scripts.fabrica.comum import Recusa
 from scripts.fabrica.github_de_ensaio import REPO, GitHub
+from scripts.fabrica.test_entrega import FALSO
 
 CORPO = "Conserta x.\n\nDoor: two-way\n\nCloses #1"
 ROBO = {"login": "github-actions[bot]", "id": 41898282}
@@ -42,8 +43,8 @@ class Base(unittest.TestCase):
         self.github = GitHub()
         self.github.pr(5, self.head, CORPO)
         self.github.prs[5]["title"], self.github.rotulos[5] = "t", ["fabrica:corrigir", "bug"]
-        self.empurrados = []
-        for alvo, nome, troca in ((comum, "gh", self.chamar), (conserto, "gh", self.chamar), (falha, "gh", self.chamar), (falha, "texto", self.github.texto), (conserto, "paginas", self.paginas), (conserto.time, "sleep", lambda _: None)):
+        self.empurrados, self.arquivos = [], [{"filename": "a.py"}]
+        for alvo, nome, troca in ((comum, "gh", self.chamar), (conserto, "gh", self.chamar), (falha, "gh", self.chamar), (entrada, "gh", self.chamar), (entrada, "paginas", lambda _: self.arquivos), (falha, "texto", self.github.texto), (conserto, "paginas", self.paginas), (conserto.time, "sleep", lambda _: None)):
             um = mock.patch.object(alvo, nome, troca)
             um.start()
             self.addCleanup(um.stop)
@@ -99,6 +100,22 @@ class Liberar(Base):
         self.assertEqual(self.saiu(), "")
         self.assertEqual(self.github.rotulos[5], ["bug", "fabrica:parada"])
         self.assertEqual(conserto.feitos(self.paginas("")), 0)
+
+    def test_teto_do_dia_segura_o_conserto_sem_gastar_tentativa(self):
+        self.github.no_dia = 9
+        conserto.liberar(self.ambiente(CORRIDA="500", FABRICA_TETO="8"))
+        self.assertEqual(self.saiu(), "")
+        self.assertEqual(self.github.rotulos[5], ["fabrica:corrigir", "bug"])
+        self.assertIn("o teto de 8 execuções por dia acabou", self.github.comentarios[5][-1])
+        self.assertEqual(conserto.feitos(self.paginas("")), 0)
+
+    def test_o_conserto_entra_na_conta_do_dia(self):
+        self.assertIn("corrigir.yml", entrada.FLUXOS)
+
+    def test_pr_que_mexe_na_fabrica_vai_para_gente(self):
+        self.arquivos = [{"filename": ".githooks/pre-commit"}]
+        conserto.liberar(self.ambiente(CORRIDA="500"))
+        self.assertEqual((self.saiu(), self.github.rotulos[5]), ("", ["bug", "needs-a-human"]))
 
     def test_na_quarta_vez_chama_gente_com_o_motivo_em_uma_linha(self):
         self.github.comentarios[5] = [f"<!-- fabrica:conserto {'a' * 40} -->"] * 3
@@ -167,10 +184,26 @@ class Empurrar(Base):
 
     def test_sem_commit_diz_o_motivo(self):
         (self.pasta / "conserto").mkdir()
-        (self.pasta / "conserto/motivo.txt").write_text("o teste está errado", encoding="utf-8")
+        (self.pasta / "conserto/motivo.md").write_text("o teste está errado", encoding="utf-8")
         self.empurrar()
         self.assertEqual(self.github.rotulos[5], ["bug", "needs-a-human"])
         self.assertIn("o teste está errado", self.github.comentarios[5][-1])
+
+    def test_segredo_no_commit_no_motivo_ou_no_corpo_nao_sai(self):
+        self.mudar({"a.py": FALSO + "\n"})
+        self.agente({"a.py": "x = 3\n"})
+        with self.assertRaisesRegex(Recusa, "token do GitHub") as erro:
+            self.empurrar()
+        self.assertNotIn(FALSO, str(erro.exception))
+        (self.pasta / "conserto/commits.bundle").unlink()
+        for nome in ("motivo.md", "corpo.md"):
+            texto = self.pasta / "conserto" / nome
+            texto.write_text(FALSO, encoding="utf-8")
+            with self.subTest(nome=nome), self.assertRaisesRegex(Recusa, "token do GitHub"):
+                self.empurrar()
+            texto.unlink()
+        self.assertEqual(self.empurrados, [])
+        self.assertNotIn(FALSO, str(self.github.comentarios))
 
     def test_so_o_corpo_muda_sem_tocar_nas_linhas_fixas(self):
         (self.pasta / "conserto").mkdir()
