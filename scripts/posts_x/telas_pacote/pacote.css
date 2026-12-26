@@ -56,6 +56,10 @@ summary { min-height: 34px; font-weight: 700; cursor: pointer; }
 .aprovar svg { width: 52px; height: 52px; }
 .leve { flex: none; width: 100%; min-height: 60px; padding: 6px 14px; background: #fff; font-size: 18px; font-weight: 700; }
 .leve + .leve, .aprovar + .leve { border-top: 2px solid var(--tinta); }
+.par { display: flex; flex: none; border-top: 2px solid var(--tinta); }
+.par:empty { display: none; }
+.par .leve { flex: 1; }
+.par .leve + .leve { border-top: 0; border-left: 2px solid var(--tinta); }
 .sim { flex: 1 0 104px; display: flex; align-items: center; gap: 12px; padding: 8px 16px; font-size: 17px; }
 .sim b { display: block; font-size: 22px; font-weight: 800; }
 .sim svg { width: 44px; height: 44px; }

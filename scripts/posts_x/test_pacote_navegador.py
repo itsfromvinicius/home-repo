@@ -140,7 +140,7 @@ class Tela(unittest.TestCase):
         self.assertIn("texto vazio", self.pagina.text_content("#falha"))
         self.pagina.fill("#novo-texto", FURO)
         self.pagina.click("[data-a=salvar]")
-        self.pagina.wait_for_selector("#folha:not([open])", state="hidden")
+        self.pagina.wait_for_selector("#folha", state="hidden")
         self.assertEqual(self.pagina.text_content("[data-parte='0']"), FURO)
         self.assertIsNone(self.pagina.evaluate("window.furo ?? null"))
         self.assertEqual(set(self.estados()), {"rascunho"})

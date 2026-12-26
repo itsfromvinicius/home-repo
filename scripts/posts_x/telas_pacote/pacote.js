@@ -67,7 +67,7 @@ function pes(p) {
   const principal = p.estado === 'falta' ? botaoDeAprovar(p) : simDado(p);
   const muda = p.muda ? leve('mudar', p.muda === 'hora' ? 'Mudar a hora' : 'Mudar hora ou texto') : '';
   const todos = n > 1 ? leve('tudo', `Aprovar tudo (${n})`) : '';
-  return `<div class="pes">${principal}${muda}${todos}</div>`;
+  return `<div class="pes">${principal}<div class="par">${muda}${todos}</div></div>`;
 }
 
 function faixas() {
