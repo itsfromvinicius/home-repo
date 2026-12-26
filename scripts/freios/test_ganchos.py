@@ -10,15 +10,17 @@ from unittest import mock
 
 from scripts.freios import ganchos, principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
-from scripts.freios.contexto import RAIZ_PADRAO
+from scripts.freios.contexto import RAIZ_PADRAO, carregar_json
 
 NPM = shutil.which("npm")
 SH = shutil.which("sh")
+EMAIL_DO_DONO = carregar_json("limites.json")["autoria"]["emails_do_dono"][0]
 
 
 def clone_novo(teste):
     repo = RepositorioTemporario()
     teste.addCleanup(repo.limpar)
+    repo.git("config", "user.email", EMAIL_DO_DONO)
     ignorar = shutil.ignore_patterns("node_modules", "__pycache__")
     for pasta in ("scripts/freios", ".githooks"):
         shutil.copytree(RAIZ_PADRAO / pasta, repo.raiz / pasta, ignore=ignorar)
@@ -73,6 +75,7 @@ class AvisoDosFreios(unittest.TestCase):
     def setUp(self):
         self.repo = RepositorioTemporario()
         self.addCleanup(self.repo.limpar)
+        self.repo.git("config", "user.email", EMAIL_DO_DONO)
         self.repo.adicionar(".githooks/pre-commit", "#!/bin/sh\n")
 
     def rodar(self):
@@ -93,6 +96,7 @@ class AvisoDosFreios(unittest.TestCase):
 
     def test_ligados_o_freio_nao_avisa(self):
         self.repo.git("config", "core.hooksPath", ".githooks")
+        self.repo.escrever("scripts/freios/ruff.toml", "")
         lista = self.repo.raiz / "nomes.txt"
         lista.write_text("Fulana Inventada\n", encoding="utf-8")
         with mock.patch.dict(os.environ, {"FREIOS_NOMES": str(lista)}):
@@ -115,12 +119,15 @@ class PythonDoGancho(unittest.TestCase):
                 falso = Path(pasta) / nome
                 falso.write_text(f'#!{SH}\necho "{nome} $*"\n', encoding="utf-8")
                 falso.chmod(0o755)
-            return {g: subprocess.run([SH, str(RAIZ_PADRAO / ".githooks" / g)], env={"PATH": pasta}, capture_output=True,
-                                      text=True, check=False).stdout.strip() for g in ("pre-commit", "pre-push")}
+            return {g: subprocess.run([SH, str(RAIZ_PADRAO / ".githooks" / g), "MSG"], env={"PATH": pasta}, capture_output=True,
+                                      text=True, check=False).stdout.strip() for g in ("pre-commit", "commit-msg")}
 
     def test_sem_python_o_gancho_usa_o_python3(self):
         self.assertEqual(self.rodar_com("python3"), {"pre-commit": "python3 scripts/freios/freios.py --commit",
-                                                     "pre-push": "python3 scripts/freios/freios.py --push"})
+                                                     "commit-msg": "python3 scripts/freios/freios.py --mensagem MSG"})
+
+    def test_o_push_nao_tem_gancho(self):
+        self.assertEqual(sorted(p.name for p in (RAIZ_PADRAO / ".githooks").iterdir()), ["commit-msg", "pre-commit"])
 
     def test_com_os_dois_o_gancho_usa_o_python(self):
         self.assertEqual(self.rodar_com("python", "python3")["pre-commit"], "python scripts/freios/freios.py --commit")

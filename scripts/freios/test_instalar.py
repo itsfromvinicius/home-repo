@@ -67,7 +67,7 @@ class Copia(unittest.TestCase):
 
     def test_repo_vazio_recebe_os_freios_os_ganchos_e_os_workflows(self):
         mudados = instalar.copiar(self.pasta, SLUG, self.arquivos)
-        for caminho in ("scripts/freios/freios.py", ".githooks/pre-push", ".github/workflows/freios.yml", ".gitignore"):
+        for caminho in ("scripts/freios/freios.py", ".githooks/commit-msg", ".github/workflows/freios.yml", ".gitignore"):
             self.assertIn(caminho, mudados)
         self.assertNotIn("scripts/freios/instalar.py", mudados)
 
@@ -94,6 +94,15 @@ class Copia(unittest.TestCase):
         mudados = instalar.copiar(self.pasta, SLUG, self.arquivos, proprios)
         self.assertEqual(self.ler("scripts/freios/registro_da_pr.py"), "regra do alvo\n")
         self.assertIn("scripts/freios/principal.py", mudados)
+
+    def test_gancho_de_push_velho_do_home_sai_e_o_proprio_do_alvo_fica(self):
+        tirou = instalar.rodar(["git", "log", "-1", "--diff-filter=D", "--format=%H", "--", ".githooks/pre-push"], cwd=instalar.RAIZ).strip()
+        antes = f"{tirou}~1" if tirou else "HEAD"
+        velho = instalar.rodar(["git", "show", f"{antes}:.githooks/pre-push"], cwd=instalar.RAIZ)
+        self.git_do_alvo({".githooks/pre-push": velho, "scripts/freios/rapidos.py": "do alvo\n"})
+        self.assertEqual(instalar.aposentar(self.pasta), [".githooks/pre-push"])
+        self.assertFalse((self.pasta / ".githooks/pre-push").exists())
+        self.assertEqual(self.ler("scripts/freios/rapidos.py"), "do alvo\n")
 
     def test_o_modelo_de_pr_aponta_para_as_issues_do_alvo(self):
         instalar.copiar(self.pasta, SLUG, self.arquivos)

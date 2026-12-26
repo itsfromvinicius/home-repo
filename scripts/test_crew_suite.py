@@ -28,7 +28,7 @@ LIBERADOS = (
     "python -m unittest scripts.test_crew_suite", "python -m unittest scripts.test_crew_suite.Barra.test_focado",
     "python -m unittest scripts/test_crew_suite.py", "python -m unittest discover -s scripts/pesquisa -t .",
     "python -m unittest discover -p 'test_crew*.py'", "python -m unittest discover -k pesado", "python -m unittest -k pesado",
-    "cd scripts && python -m unittest discover", "python scripts/freios/freios.py --commit", "python scripts/freios/freios.py --push",
+    "cd scripts && python -m unittest discover", "python scripts/freios/freios.py --commit", "python scripts/freios/freios.py --mensagem msg.txt",
     "python scripts/freios/freios.py --tudo --sem-testes", "python scripts/freios/freios.py --tudo --so tamanho",
     "python scripts/freios/freios.py --tudo --repo dono/outro", "python scripts/freios/freios.py --help",
     "echo python -m unittest discover", "echo 'x && python -m unittest discover'", "grep -rn 'python -m unittest discover' docs",

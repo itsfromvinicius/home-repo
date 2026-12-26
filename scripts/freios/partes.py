@@ -5,7 +5,6 @@ import unittest
 from collections import defaultdict
 
 from scripts.freios.contexto import carregar_json
-from scripts.freios.rapidos import segundos
 
 SEGUNDOS_POR_TESTE = 0.2
 
@@ -26,7 +25,7 @@ def pesos(testes, medidas):
     por_modulo = defaultdict(float)
     for teste in testes:
         por_modulo[modulo(teste)] += SEGUNDOS_POR_TESTE
-    return {nome: segundos(medidas, nome) if nome in medidas["modulos"] else estimado for nome, estimado in por_modulo.items()}
+    return {nome: medidas["modulos"][nome] if nome in medidas["modulos"] else estimado for nome, estimado in por_modulo.items()}
 
 
 def dividir(por_modulo, quantas):
@@ -56,7 +55,7 @@ def load_tests(_carregador, _testes, _padrao):
     testes = list(achatar(carregador.discover(".")))
     if carregador.errors:
         raise ImportError(f"{len(carregador.errors)} módulo(s) de teste não carregaram, então a divisão não vale:\n" + "\n".join(carregador.errors))
-    meus = da_parte(testes, carregar_json("rapidos.json"), qual, quantas)
+    meus = da_parte(testes, carregar_json("tempos.json"), qual, quantas)
     if not meus:
         raise ValueError(f"a parte {qual} de {quantas} ficou sem nenhum teste")
     sys.stderr.write(f"parte {qual} de {quantas}: {len(meus)} dos {len(testes)} testes\n")
