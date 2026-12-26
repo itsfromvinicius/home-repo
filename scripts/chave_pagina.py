@@ -1,0 +1,129 @@
+import argparse
+import json
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlencode
+
+from scripts.video.publicar.acesso import gravar
+from scripts.video.publicar.api import FalhaPassageira, Pedido, trocar
+
+GRAFO = "https://graph.facebook.com/v27.0"
+SEGREDOS = Path.home() / ".config"
+APP = "1806369113803517"
+PAGINA = "1541344975727873"
+CONTA_INSTAGRAM = "itsfromvinicius"
+DA_PAGINA = {"pages_show_list", "pages_read_engagement", "pages_manage_posts"}
+DO_INSTAGRAM = {"instagram_basic", "instagram_manage_contents"}
+CHAVE_LONGA_S = 7 * 24 * 3600
+
+
+class Recusa(Exception):
+    pass
+
+
+def exigir(certo, tipo):
+    if not certo:
+        raise Recusa(tipo)
+
+
+def ler(grafo, caminho, chave, etapa, **consulta):
+    url = f"{grafo}/{caminho}?{urlencode({**consulta, 'access_token': chave})}"
+    resposta = trocar(Pedido("GET", url))
+    try:
+        dados = json.loads(resposta.corpo or b"{}")
+    except ValueError:
+        dados = None
+    exigir(isinstance(dados, dict), f"{etapa}: resposta que não é JSON ({resposta.codigo})")
+    erro = dados.get("error")
+    codigo = erro.get("code") if isinstance(erro, dict) else None
+    codigo = codigo if isinstance(codigo, int) else "sem código"
+    exigir(resposta.codigo == 200 and not erro, f"{etapa}: a Meta recusou ({resposta.codigo}, {codigo})")
+    return dados
+
+
+def ficha(grafo, olhada, quem_olha, etapa):
+    dados = ler(grafo, "debug_token", quem_olha, etapa, input_token=olhada).get("data") or {}
+    exigir(dados.get("is_valid") is True, f"{etapa}: chave inválida")
+    exigir(str(dados.get("app_id")) == APP, f"{etapa}: chave de outro app")
+    return dados
+
+
+def trocar_pela_da_pagina(grafo, pessoa, agora):
+    dados = ficha(grafo, pessoa, pessoa, "chave da pessoa")
+    exigir(dados.get("type") == "USER", "chave da pessoa: não é chave de pessoa")
+    permissoes = set(dados.get("scopes") or [])
+    falta = sorted(DA_PAGINA - permissoes)
+    exigir(not falta, f"chave da pessoa: falta permissão {', '.join(falta)}")
+    vence = dados.get("expires_at")
+    exigir(vence == 0 or vence and vence - agora > CHAVE_LONGA_S, "chave da pessoa: é a curta, falta estender")
+    contas = ler(grafo, "me/accounts", pessoa, "lista de Páginas", fields="id,access_token", limit=100).get("data") or []
+    chaves = [conta.get("access_token") for conta in contas if conta.get("id") == PAGINA]
+    exigir(len(chaves) == 1 and chaves[0], "lista de Páginas: a nossa Página não veio")
+    return chaves[0], permissoes
+
+
+def conferir_pagina(grafo, chave, pessoa):
+    dados = ficha(grafo, chave, pessoa, "chave da Página")
+    exigir(dados.get("type") == "PAGE" and str(dados.get("profile_id")) == PAGINA, "chave da Página: é de outra Página")
+    exigir(dados.get("expires_at") == 0, "chave da Página: tem data para vencer")
+    exigir(str(ler(grafo, "me", chave, "chave da Página", fields="id").get("id")) == PAGINA, "chave da Página: abre outra conta")
+    ate = dados.get("data_access_expires_at")
+    return {"vence_em": datetime.fromtimestamp(ate, UTC).date().isoformat()} if ate else {}
+
+
+def conferir_instagram(grafo, pessoa, permissoes):
+    falta = sorted(DO_INSTAGRAM - permissoes)
+    exigir(not falta, f"Instagram: falta permissão {', '.join(falta)}")
+    lida = ler(grafo, PAGINA, pessoa, "Instagram", fields="instagram_business_account{username}")
+    conta = (lida.get("instagram_business_account") or {}).get("username")
+    exigir(conta == CONTA_INSTAGRAM, "Instagram: a conta ligada à Página não é a nossa")
+
+
+def tentar(acao, dizer, nome):
+    try:
+        acao()
+    except (Recusa, FalhaPassageira) as erro:
+        dizer(f"{nome}: ERRO, {erro}; nada foi guardado")
+    except Exception as erro:
+        dizer(f"{nome}: ERRO inesperado, {type(erro).__name__}; confira antes de usar")
+    else:
+        dizer(f"{nome}: deu certo")
+        return True
+    return False
+
+
+def rodar(escrito, instagram=False, segredos=SEGREDOS, grafo=GRAFO, agora=None, dizer=print):
+    pessoa, segredos, concedidas = escrito.strip(), Path(segredos), set()
+
+    def da_pagina():
+        exigir(pessoa and pessoa.isascii() and pessoa.isalnum(), "entrada: não parece uma chave")
+        chave, permissoes = trocar_pela_da_pagina(grafo, pessoa, agora or time.time())
+        validade = conferir_pagina(grafo, chave, pessoa)
+        gravar(segredos / "facebook-pagina/pagina.json", {"pagina": PAGINA, "token": chave, **validade})
+        concedidas.update(permissoes)
+
+    def do_instagram():
+        conferir_instagram(grafo, pessoa, concedidas)
+        gravar(segredos / "instagram-apagar/acesso.json", {"token": pessoa})
+
+    if not tentar(da_pagina, dizer, "Página"):
+        return 1
+    if instagram and not tentar(do_instagram, dizer, "Instagram"):
+        return 3
+    return 0
+
+
+def main(argv=None):
+    argumentos = argparse.ArgumentParser(description="Lê da entrada padrão a chave longa da pessoa, busca a da Página, confere e guarda.")
+    argumentos.add_argument("--instagram", action="store_true", help="guarda também a chave que apaga no Instagram; só com o sim do dono")
+    args = argumentos.parse_args(argv)
+    if sys.stdin.isatty():
+        print("ERRO: a chave vem pela entrada padrão, nunca digitada na tela")
+        return 1
+    return rodar(sys.stdin.read(), args.instagram)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
