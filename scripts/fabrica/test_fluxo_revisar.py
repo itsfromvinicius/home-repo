@@ -81,6 +81,13 @@ class Conserto(unittest.TestCase):
         self.assertNotIn("github.token", self.trabalhos["agente"])
         self.assertNotIn(": write", self.trabalhos["agente"])
 
+    def test_fabrica_desligada_nao_fecha_tarefa(self):
+        texto = (FLUXOS / "fechar-tarefas.yml").read_text(encoding="utf-8")
+        trabalhos = trabalhos_de(texto)
+        self.assertEqual(list(trabalhos), ["fechar"])
+        self.assertIn("\n    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && ", trabalhos["fechar"])
+        self.assertNotIn("||", texto.split("    if: ", 1)[1].split("\n", 1)[0].split(" && (", 1)[0])
+
     def test_conserto_recusado_nao_chega_a_quem_empurra(self):
         self.assertIn("    if: ${{ needs.liberar.outputs.head != '' && ", self.trabalhos["agente"])
         self.assertIn("    needs: [liberar, agente]\n", self.trabalhos["empurrar"])

@@ -9,7 +9,7 @@ permissions: {}
 jobs:
   fechar:
     name: Fechar as tarefas da PR
-    if: ${{ github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'closed' || github.event.label.name == 'fabrica:fechar-tarefas') }}
+    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'closed' || github.event.label.name == 'fabrica:fechar-tarefas') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

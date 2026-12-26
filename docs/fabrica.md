@@ -131,5 +131,5 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - O conserto conta no `FABRICA_TETO`. PR que mexe na Fábrica não chama o agente: vai para gente.
 - São no máximo 3 consertos por PR, contados nos comentários do robô. Falha de máquina e da fila não gasta tentativa.
 - Consertada, a PR volta para `agent:review`: o conserto também é revisado antes do merge.
-- Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
+- Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`, que só roda com `FABRICA_MERGE` em `ligada`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.
