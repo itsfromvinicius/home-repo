@@ -23,7 +23,7 @@ PRAZO_DA_ESPERA_S = 20 * 60
 def avisar(recado):
     feito = subprocess.run([sys.executable, str(Path.home() / "home-repo/scripts/crew.py"), "tell", CHEFE, recado], timeout=60, check=False)
     if feito.returncode:
-        print("o aviso ao chefe não saiu", flush=True)
+        sys.stderr.write("o aviso ao chefe não saiu\n")
 
 
 @dataclass
@@ -102,7 +102,8 @@ def _na_pagina(robo, pagina, post, feito):
         feito["clicou"] = True
         robo.tela.clicar(pagina)
         feito["link"] = robo.tela.confirmar(pagina, robo.base, post, conta)
-        robo.tela.provar(pagina, feito["link"], post, conta, prints / "2-no-ar.png")
+        robo.tela.abrir_o_post(pagina, feito["link"], prints / "2-no-ar.png")
+        robo.tela.provar(pagina, post, conta)
         feito["print"] = str(prints / "2-no-ar.png")
     except Exception as erro:
         feito["motivo"] = _bloqueou(robo, pagina, erro)

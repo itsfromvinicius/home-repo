@@ -213,13 +213,16 @@ def confirmar(pagina, base, pedido, conta):
     raise TelaDiferente("não achei no perfil um post só, com este texto e com link")
 
 
-def provar(pagina, link, pedido, conta, destino):
+def abrir_o_post(pagina, link, destino):
     pagina.goto(link)
-    artigo = pagina.locator(ARTIGO).first
-    artigo.wait_for()
+    pagina.locator(ARTIGO).first.wait_for()
     pagina.wait_for_timeout(ASSENTAR_MS)
     sem_aviso(pagina)
     pagina.screenshot(path=destino)
+
+
+def provar(pagina, pedido, conta):
+    artigo = pagina.locator(ARTIGO).first
     if not artigo.get_by_text(conta["nome"], exact=True).count():
         raise TelaDiferente("o post aberto pelo link não é desta conta")
     if pedido.texto not in normal(artigo.inner_text()):

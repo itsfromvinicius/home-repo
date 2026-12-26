@@ -22,20 +22,18 @@ def _ver(robo, nome):
 
 def main(argumentos):
     robo = postar.Robo()
-    match argumentos:
-        case ["ver", nome]:
-            return _ver(robo, nome)
-        case ["ensaio", nome]:
-            return postar.ensaiar(robo, nome)
-        case ["agora", nome, selo]:
-            return postar.enviar(robo, nome, selo)
-        case ["agora", nome, selo, "--esperar"]:
-            return postar.enviar(robo, nome, selo, postar.PRAZO_DA_ESPERA_S)
-        case ["marcar", nome, selo, hora]:
-            return marcar.marcar(robo, nome, selo, hora)
-        case ["desmarcar", nome]:
-            return marcar.desmarcar(nome)
-    return USO
+    comandos = {
+        ("ver", 2): lambda nome: _ver(robo, nome),
+        ("ensaio", 2): lambda nome: postar.ensaiar(robo, nome),
+        ("agora", 3): lambda nome, selo: postar.enviar(robo, nome, selo),
+        ("marcar", 4): lambda nome, selo, hora: marcar.marcar(robo, nome, selo, hora),
+        ("desmarcar", 2): marcar.desmarcar,
+    }
+    if argumentos[-1:] == ["--esperar"] and len(argumentos) == 4:
+        _, nome, selo, _ = argumentos
+        return postar.enviar(robo, nome, selo, postar.PRAZO_DA_ESPERA_S) if argumentos[0] == "agora" else USO
+    comando = comandos.get((argumentos[0], len(argumentos))) if argumentos else None
+    return comando(*argumentos[1:]) if comando else USO
 
 
 if __name__ == "__main__":

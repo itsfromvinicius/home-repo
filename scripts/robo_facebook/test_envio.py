@@ -66,7 +66,7 @@ class Envio(Base):
         self.assertIn("não repetir", self.enviar("b"))
 
     def test_nao_sei_nunca_repete(self):
-        for passo in ("clicar", "confirmar", "provar"):
+        for passo in ("clicar", "confirmar", "abrir_o_post", "provar"):
             with self.subTest(passo):
                 self.setUp()
                 self.tela.quebra, self.tela.erro = passo, tela.TelaDiferente("sumiu")
@@ -135,7 +135,8 @@ class Pedidos(Base):
 class Marcado(Base):
     def marcar(self, hora, selo=None):
         chamar = mock.Mock(return_value=mock.Mock(returncode=0, stderr=""))
-        return marcar.marcar(postar.Robo(self.casa), "a", selo or self.selo(), hora, chamar), chamar
+        with mock.patch.object(marcar, "_chamar", chamar):
+            return marcar.marcar(postar.Robo(self.casa), "a", selo or self.selo(), hora), chamar
 
     def test_marca_com_hora_selo_e_uma_unidade_por_post(self):
         hora = datetime.now().astimezone() + timedelta(hours=1)

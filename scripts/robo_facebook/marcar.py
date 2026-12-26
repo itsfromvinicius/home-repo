@@ -22,7 +22,7 @@ def comando(nome, selo, quando):
     ]
 
 
-def marcar(robo, nome, selo, hora, chamar=_chamar):
+def marcar(robo, nome, selo, hora):
     quando = datetime.fromisoformat(hora)
     if quando.tzinfo is None:
         raise pedido.Recusado("diga o fuso na hora, como 2026-12-27T10:00-03:00")
@@ -30,12 +30,12 @@ def marcar(robo, nome, selo, hora, chamar=_chamar):
         raise pedido.Recusado("essa hora já passou")
     if pedido.selo(pedido.ler(robo.casa, nome)) != selo:
         raise pedido.Recusado("o selo não é o deste texto, público e anexos")
-    feito = chamar(comando(nome, selo, quando))
+    feito = _chamar(comando(nome, selo, quando))
     if feito.returncode:
         raise pedido.Recusado(f"não consegui marcar: {feito.stderr.strip()}")
     return f"MARCADO: {nome} sai em {quando.isoformat()}"
 
 
-def desmarcar(nome, chamar=_chamar):
-    feito = chamar(["systemctl", "--user", "stop", f"{_unidade(nome)}.timer"])
+def desmarcar(nome):
+    feito = _chamar(["systemctl", "--user", "stop", f"{_unidade(nome)}.timer"])
     return f"NÃO DESMARQUEI: {feito.stderr.strip()}" if feito.returncode else f"DESMARCADO: {nome}"
