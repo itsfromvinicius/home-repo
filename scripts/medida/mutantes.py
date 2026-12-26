@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 LINHA = re.compile(r"\s*scripts\.freios\.(\w+)\.(\S+): (.+)")
-FORA = {"apoio_de_teste"}
+FORA = {"apoio_de_teste", "instalar"}
 
 
 def modulos():

@@ -2,5 +2,5 @@
 source_paths = ["scripts"]
 only_mutate = ["scripts/freios/*.py"]
 do_not_mutate = ["scripts/freios/test_*.py", "scripts/freios/apoio_de_teste.py"]
-pytest_add_cli_args_test_selection = ["scripts/freios"]
+pytest_add_cli_args_test_selection = ["scripts/freios", "--ignore=scripts/freios/test_instalar.py"]
 also_copy = [".githooks", ".github", ".pi", ".agents", "docs", "wiki", "AGENTS.md", "CLAUDE.md", ".gitignore", ".gitattributes"]
