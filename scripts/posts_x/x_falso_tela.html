@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><title>X de mentira</title>
+<nav><button aria-label="Account menu">Eu @__CONTA__</button></nav>
+<main id="feed"></main>
+<div id="janela" role="dialog" data-composer="v1" hidden style="position:fixed;top:40px;background:#fff;border:1px solid">
+<h2>Create post</h2><button aria-label="Close">x</button><button>Drafts</button>
+<div id="partes"></div>
+<button aria-label="Add media">m</button><input type="file" aria-hidden="true" multiple hidden>
+<button aria-label="Add another post">+</button><button id="enviar" disabled>Post</button>
+</div>
+<script>
+const falha = "__FALHA__", conta = "__CONTA__", posts = __POSTS__
+const chaveDoRascunho = 'compose:1', feed = document.querySelector('#feed'), janela = document.querySelector('#janela')
+const enviar = document.querySelector('#enviar'), arquivo = document.querySelector('input[type=file]')
+const deStatus = location.pathname.includes('/status/')
+const mostrar = lista => lista.forEach((post, i) => {
+  const artigo = document.createElement('article')
+  artigo.innerHTML = `<a href="/${conta}"><span dir="ltr">${conta}</span></a><a href="/${conta}/status/${post.id}">agora</a><div dir="auto" lang="en"></div>`
+  const [, hora, corpo] = artigo.children
+  corpo.textContent = post.texto
+  if (!deStatus) { hora.id = `p${i}-time`; corpo.id = `p${i}-text` }
+  post.anexos.forEach(() => artigo.append(document.createElement('img')))
+  feed.append(artigo)
+})
+mostrar(posts)
+let foco = null
+const AVISOS = {
+  alerta: '<div role="alert">Something new happened to this account</div>',
+  outra_janela: '<div role="dialog"><h2>One more step</h2><button>Got it</button></div>',
+  limite: '<div>You have reached the daily limit for sending posts.</div>',
+  faixa: '<div>Your account is suspended</div>',
+}
+const blocos = () => [...document.querySelectorAll('[data-media-upload-dropzone]')]
+const arrumar = () => {
+  enviar.textContent = blocos().length > 1 ? 'Post all' : 'Post'
+  enviar.disabled = falha === 'imagem_presa' && document.querySelector('[data-media-tile]') !== null || blocos().some(b => !b.querySelector('textarea').value && !b.anexos.length)
+}
+const parte = () => {
+  const bloco = document.createElement('div')
+  bloco.dataset.mediaUploadDropzone = ''
+  bloco.anexos = []
+  bloco.innerHTML = '<textarea aria-label="What\'s happening?" rows="4"></textarea><ul></ul>'
+  const campo = bloco.firstChild
+  campo.addEventListener('focus', () => { foco = bloco })
+  campo.addEventListener('input', () => {
+    if (falha === 'texto') campo.value += ' .'
+    if (falha === 'verificacao_tarde') janela.append('Verify your identity to continue')
+    if (falha === 'captcha_tarde') document.body.insertAdjacentHTML('beforeend', '<iframe src="/captcha"></iframe>')
+    const aviso = AVISOS[falha]
+    if (aviso) document.body.insertAdjacentHTML('beforeend', aviso)
+    sessionStorage.setItem(chaveDoRascunho, document.querySelector('textarea').value)
+    arrumar()
+  })
+  document.querySelector('#partes').append(bloco)
+  campo.focus()
+  arrumar()
+}
+document.querySelector('[aria-label="Add another post"]').addEventListener('click', parte)
+arquivo.addEventListener('change', async () => {
+  const bloco = foco, novos = [...arquivo.files]
+  arquivo.value = ''
+  for (const um of falha === 'imagem_some' ? novos.slice(1) : novos) {
+    bloco.anexos.push(await um.text())
+    bloco.lastChild.insertAdjacentHTML('beforeend', `<li data-media-tile="${um.name}"><button aria-label="Retry ${um.name}" ${falha === 'imagem_falhou' ? '' : 'hidden'}>r</button><button aria-label="Remove ${um.name}">x</button></li>`)
+  }
+  arrumar()
+})
+enviar.addEventListener('click', async () => {
+  const partes = blocos().map(b => ({texto: b.querySelector('textarea').value, anexos: b.anexos}))
+  janela.hidden = true
+  sessionStorage.removeItem(chaveDoRascunho)
+  if (falha === 'recusado') return document.body.insertAdjacentHTML('beforeend', '<div>This request looks like it might be automated.</div>')
+  const novos = await (await fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})).json()
+  if (falha !== 'so_no_perfil') mostrar(novos)
+})
+if (location.pathname === '/compose/post') {
+  janela.hidden = false
+  document.querySelector('nav').setAttribute('aria-hidden', 'true')
+  parte()
+  document.querySelector('textarea').value = sessionStorage.getItem(chaveDoRascunho) ?? ''
+  if (falha === 'rascunho') { document.querySelector('textarea').value = 'rascunho velho'; parte() }
+  if (falha === 'coberto') document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:9"></div>')
+}
+</script>
