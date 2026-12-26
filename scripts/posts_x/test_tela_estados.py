@@ -190,16 +190,16 @@ class Estados(test_tela_pagina.Tela):
         for quantos in (2, 3):
             self.com_comecos(quantos)
             self.abrir()
-            self.ve(".ordem", f"começo 1 de {quantos}")
+            self.ve(".ordem", f"gancho 1 de {quantos}")
             self.tocar("comecos")
             self.assertEqual(self.pagina.locator(".comecos section").count(), quantos)
             self.foto(f"48-comecos-{quantos}")
             self.tocar("fechar", " >> nth=0")
         self.tocar("comecos")
         self.tocar("usarComeco", '[data-n="2"]')
-        self.aviso("Ficou o começo 3")
+        self.aviso("Ficou o gancho 3")
         self.ve(".papel", COMECOS[2]["text"])
-        self.ve(".ordem", "começo 3 de 3")
+        self.ve(".ordem", "gancho 3 de 3")
         self.assertEqual(self.dados()["partes"][0]["texto"], COMECOS[2]["text"])
 
     def test_notas_se_juntam_e_vao_num_toque(self):

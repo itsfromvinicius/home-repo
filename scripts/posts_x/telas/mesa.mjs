@@ -51,7 +51,7 @@ function parteComeco(p) {
   const total = p.opcoes.textos.length;
   const n = comecoUsado(p);
   if (!total || (total === 1 && n === 0)) return '';
-  return ` com o ${botao('comecos', n < 0 ? 'texto mudado' : `começo ${n + 1} de ${total}`, p)}`;
+  return ` com o ${botao('comecos', n < 0 ? 'texto mudado' : `gancho ${n + 1} de ${total}`, p)}`;
 }
 
 function travado(p) {

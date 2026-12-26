@@ -331,7 +331,7 @@ const ACOES = {
     const p = post(id);
     const o = p.opcoes.textos[n];
     const [texto, texto2 = null] = p.partes.map((t, i) => [o.texto, o.texto2][i] ?? t.texto);
-    salvarTexto(id, { versao: p.versao, texto, texto2, imagem: nomeDaImagem(p.partes[0].imagem) }, `Ficou o começo ${Number(n) + 1}. Falta o seu sim`);
+    salvarTexto(id, { versao: p.versao, texto, texto2, imagem: nomeDaImagem(p.partes[0].imagem) }, `Ficou o gancho ${Number(n) + 1}. Falta o seu sim`);
   },
   editar({ id }) { F.edicao = null; abrir(() => folhaEditar(id)); },
   usarImagem({ nome }) { F.edicao.imagem = nome; refolha(); },

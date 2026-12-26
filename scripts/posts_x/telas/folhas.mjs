@@ -130,9 +130,9 @@ export function folhaAnotar() {
 export function folhaComecos(id) {
   const p = post(id);
   const usado = comecoUsado(p);
-  const secao = (o, n) => `<section ${n === usado ? 'data-usado' : ''}><h3>Começo ${n + 1}</h3>${[o.texto, o.texto2].filter(Boolean).map(t => `<p class="fala">${limpo(t)}</p>`).join('<hr>')}
-    ${n === usado ? comId('fechar', id, 'Ficar com este', 'principal clara') : comId('usarComeco', id, `Usar o começo ${n + 1}`, 'principal', `data-n="${n}" ${semRede()}`)}</section>`;
-  return `${topo('Qual começo?')}<div class="miolo"><p>É o mesmo post, com começos diferentes. Sai só o que você escolher.</p>
+  const secao = (o, n) => `<section ${n === usado ? 'data-usado' : ''}><h3>Gancho ${n + 1}</h3>${[o.texto, o.texto2].filter(Boolean).map(t => `<p class="fala">${limpo(t)}</p>`).join('<hr>')}
+    ${n === usado ? comId('fechar', id, 'Ficar com este', 'principal clara') : comId('usarComeco', id, `Usar o gancho ${n + 1}`, 'principal', `data-n="${n}" ${semRede()}`)}</section>`;
+  return `${topo('Qual gancho?')}<div class="miolo"><p>É o mesmo post, com ganchos diferentes. Sai só o que você escolher.</p>
     ${situacao(p) === 'marcado' ? nota(`<b>Trocar tira o post da agenda.</b> Ele perde ${quando(p)}.`, 'aviso-troca') : ''}<div class="comecos">${p.opcoes.textos.map(secao).join('')}</div></div>`;
 }
 const igual = (p, o) => o.texto === p.partes[0].texto && (!o.texto2 || !p.partes[1] || o.texto2 === p.partes[1].texto);
