@@ -12,13 +12,27 @@ const falha = "__FALHA__", conta = "__CONTA__", posts = __POSTS__
 const chaveDoRascunho = 'compose:1', feed = document.querySelector('#feed'), janela = document.querySelector('#janela')
 const enviar = document.querySelector('#enviar'), arquivo = document.querySelector('input[type=file]')
 const deStatus = location.pathname.includes('/status/')
+const ehVideo = anexo => anexo.startsWith('video:')
+const figura = (anexo, corte) => {
+  const no = document.createElement(ehVideo(anexo) ? 'video' : 'img')
+  if (ehVideo(anexo)) Object.defineProperty(no, 'duration', {value: Number(anexo.slice(6)) - (falha === corte ? 2 : 0)})
+  return no
+}
+const lerAnexo = async um => {
+  const cru = new Uint8Array(await um.arrayBuffer())
+  if (String.fromCharCode(...cru.slice(4, 8)) !== 'ftyp') return 'imagem'
+  const onde = new TextDecoder('latin1').decode(cru).indexOf('mvhd'), numeros = new DataView(cru.buffer)
+  return `video:${numeros.getUint32(onde + 20) / numeros.getUint32(onde + 16)}`
+}
 const mostrar = lista => lista.forEach((post, i) => {
   const artigo = document.createElement('article')
   artigo.innerHTML = `<a href="/${conta}"><span dir="ltr">${conta}</span></a><a href="/${conta}/status/${post.id}">agora</a><div dir="auto" lang="en"></div>`
   const [, hora, corpo] = artigo.children
   corpo.textContent = post.texto
   if (!deStatus) { hora.id = `p${i}-time`; corpo.id = `p${i}-text` }
-  post.anexos.forEach(() => artigo.append(document.createElement('img')))
+  post.anexos.forEach(anexo => {
+    if (falha !== 'video_some_no_ar' || !ehVideo(anexo)) artigo.append(figura(anexo, 'video_cortado_no_ar'))
+  })
   feed.append(artigo)
 })
 mostrar(posts)
@@ -30,6 +44,18 @@ const AVISOS = {
   faixa: '<div>Your account is suspended</div>',
 }
 const blocos = () => [...document.querySelectorAll('[data-media-upload-dropzone]')]
+const preparar = bloco => {
+  if (!falha.startsWith('video_')) return
+  const barra = document.createElement('div')
+  barra.setAttribute('role', 'progressbar')
+  barra.textContent = '50%'
+  bloco.append(barra)
+  if (falha === 'video_preso') return
+  setTimeout(() => {
+    if (falha !== 'video_falhou') barra.remove()
+    setTimeout(() => { if (falha.startsWith('video_falh')) bloco.querySelector('[aria-label^=Retry]').hidden = false }, 20)
+  }, 700)
+}
 const arrumar = () => {
   enviar.textContent = blocos().length > 1 ? 'Post all' : 'Post'
   enviar.disabled = falha === 'imagem_presa' && document.querySelector('[data-media-tile]') !== null || blocos().some(b => !b.querySelector('textarea').value && !b.anexos.length)
@@ -59,8 +85,13 @@ arquivo.addEventListener('change', async () => {
   const bloco = foco, novos = [...arquivo.files]
   arquivo.value = ''
   for (const um of falha === 'imagem_some' ? novos.slice(1) : novos) {
-    bloco.anexos.push(await um.text())
+    const anexo = await lerAnexo(um)
+    bloco.anexos.push(anexo)
     bloco.lastChild.insertAdjacentHTML('beforeend', `<li data-media-tile="${um.name}"><button aria-label="Retry ${um.name}" ${falha === 'imagem_falhou' ? '' : 'hidden'}>r</button><button aria-label="Remove ${um.name}">x</button></li>`)
+    if (ehVideo(anexo)) {
+      bloco.lastChild.lastChild.append(falha === 'video_vira_imagem' ? document.createElement('img') : figura(anexo, 'video_cortado'))
+      preparar(bloco)
+    }
   }
   arrumar()
 })

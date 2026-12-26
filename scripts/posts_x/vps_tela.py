@@ -4,8 +4,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from scripts.posts_x import conta, site, texto
-from scripts.posts_x.caminho import eh_video
+from scripts.posts_x import conta, site, texto, vps_video
 from scripts.posts_x.destino import SESSAO_CAIU
 
 JANELA = "[role=dialog][data-composer]"
@@ -89,8 +88,6 @@ def _botao(pagina, partes):
 
 
 def _anexar(pagina, indice, anexos, temporaria):
-    if any(map(eh_video, anexos)):
-        raise site.TelaDiferente("vídeo ainda não sai pela VPS")
     arquivos = []
     for ordem, anexo in enumerate(anexos):
         arquivos.append(temporaria / f"{indice}-{ordem}-{site._nome_do_anexo(anexo)}")
@@ -114,6 +111,8 @@ def montar(pagina, partes):
 
 def _esperar_o_botao(pagina, partes):
     botao = _botao(pagina, partes)
+    if vps_video.tem(partes):
+        vps_video.esperar_o_preparo(pagina, pagina.locator(JANELA), botao)
     for _ in range(site.ESPERA_MS // 500):
         if botao.is_enabled():
             break
@@ -133,6 +132,9 @@ def conferir(pagina, partes):
             raise site.TelaDiferente("o texto na tela não é o aprovado")
         if bloco.locator(ANEXO).count() != len(parte.anexos):
             raise site.TelaDiferente("o anexo na tela não é o aprovado")
+        segundos = vps_video.da_parte(parte)
+        if segundos is not None and not vps_video.o_mesmo(bloco.locator(ANEXO), segundos):
+            raise site.TelaDiferente("o vídeo na tela não é o aprovado")
     if pagina.locator(f"{JANELA} button[aria-label^=Retry]:visible").count():
         raise site.TelaDiferente("o anexo não subiu")
     try:
@@ -187,9 +189,19 @@ def confirmar(pagina, base, partes, achados):
         _procurar(pagina, partes, achados, (ESPERA_DA_THREAD, desde))
 
 
+def _do_post(base, numero):
+    endereco = f"/{conta.ARROBA}/status/{numero}"
+    return f"{base}{endereco}", f'article:has(a[href="{endereco}"])'
+
+
+def video_no_ar(pagina, base, numero, segundos):
+    return vps_video.no_ar(pagina, *_do_post(base, numero), segundos)
+
+
 def fotografar(pagina, base, numero, destino):
-    pagina.goto(f"{base}/{conta.ARROBA}/status/{numero}")
-    artigo = pagina.locator(f'article:has(a[href="/{conta.ARROBA}/status/{numero}"])').first
+    endereco, artigo = _do_post(base, numero)
+    pagina.goto(endereco)
+    artigo = pagina.locator(artigo).first
     artigo.wait_for()
     pagina.wait_for_timeout(ASSENTAR_MS)
     artigo.evaluate(LEGENDA, pagina.url)

@@ -172,6 +172,18 @@ class PelaVps(ComVps):
                 self.assertNotIn("SAIU", self.enviar())
                 self.assertEqual(len(self.falso.envios), 1)
 
+    def test_aba_que_morre_antes_do_clique_nao_envia_e_depois_vira_duvida_sem_repetir(self):
+        for passo, fase, envios in (("conferir", "nao_saiu", 0), ("confirmar", "duvida", 1)):
+            with self.subTest(passo):
+                self.setUp()
+                self.post(("one", 0))
+                with mock.patch.object(vps_tela, passo, lambda pagina, *_: pagina.goto("chrome://crash")):
+                    self.assertEqual(veredito(self.enviar())[0], fase)
+                self.assertEqual((len(self.falso.envios), len(self.anotadas())), (envios, envios))
+                if envios:
+                    self.assertNotIn("SAIU", self.enviar())
+                    self.assertEqual(len(self.falso.envios), 1)
+
     def test_post_que_so_aparece_no_perfil_e_achado(self):
         self.post(("one", 0))
         self.assertEqual(veredito(self.enviar("so_no_perfil"))[0], "saiu")
