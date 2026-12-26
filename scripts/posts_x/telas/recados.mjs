@@ -1,17 +1,20 @@
 import {
   S, caminhoDe, falhas, icone, limpo, nomeDia, oQueMudou, parado, pelo, quando, situacao,
 } from './nucleo.mjs';
-import { notasSoltas } from './post.mjs';
 
 export const noRobo = p => p.caminho === 'site';
 const comoSai = p => (noRobo(p) ? 'Reservado' : 'Sai');
+export function comEscritor(p) {
+  if (p.guardado) return 'Ainda neste aparelho';
+  return p.recebido ? 'O escritor recebeu' : 'Indo para o escritor';
+}
 const ESTADOS = {
   marcado: p => `${parado() ? 'Parado, era para' : comoSai(p)} ${quando(p)}`,
   mao: () => 'Você está postando',
   duvida: p => (p.robo?.estado === 'duvida' ? 'NÃO SEI: confira no X' : 'Não sei, confira'),
   robo: () => 'Postando agora',
   falhou: p => p.saida?.frase ?? `Não saiu ${quando(p)}`,
-  mudando: () => 'O agente está mudando',
+  mudando: comEscritor,
   saiu: p => `Saiu ${quando(p)}`,
   decidir: p => (p.estado === 'aprovado' ? 'Você já aprovou' : p.mudou ? 'Versão nova' : 'Falta decidir'),
 };
@@ -28,8 +31,8 @@ const RECADOS = {
   duvida: p => nota(p.robo?.estado === 'duvida' ? limpo(p.robo.frase) : `<b>Pode já ter saído.</b> A fila inteira espera. ${limpo((p.saida?.falhas ?? []).join(', '))}`, 'ruim'),
   robo: p => nota(limpo(p.robo.frase)),
   falhou: p => nota(`<b>${limpo(estadoDe(p))}.</b> ${limpo((p.saida?.falhas ?? []).join(', ') || p.agenda.aviso)}`, 'ruim'),
-  mudando: p => nota(`<b>Você pediu:</b> ${pedidos(p)}. Ele só sai depois do seu novo sim.`),
-  decidir: p => (p.estado === 'aprovado' ? nota('<b>Você já aprovou.</b> Falta marcar.') : '') + (p.mudou ? `<details class="recado"><summary><b>Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ''}</details>` : ''),
+  mudando: p => nota(`<b>Você pediu:</b> ${pedidos(p)}. ${comEscritor(p)}. Ele só sai depois do seu novo sim.`),
+  decidir: p => (p.estado === 'aprovado' ? nota('<b>Você já aprovou.</b> Falta marcar.') : '') + (p.mudou ? `<details class="recado"><summary><b>${p.comentarios.length ? 'Versão nova pronta. ' : ''}Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ''}</details>` : ''),
   marcado: p => (noRobo(p) && !parado() ? reserva(p) : semSaida(p)),
   saiu: p => (p.saida?.frase ? nota(`<b>${limpo(p.saida.frase)}</b>${p.saida.falhas.length ? `: ${limpo(p.saida.falhas.join(', '))}` : ''}`, p.saida.falhas.length ? 'ruim' : '') : ''),
 };
@@ -71,11 +74,10 @@ function checks(p) {
   if (c && !c.pronto) itens.unshift(nota(`<b>${limpo(c.nome)}: ${limpo(c.motivo)}.</b> Toque em “${pelo(p)}” embaixo e escolha outro`, 'barra'));
   return itens.join('');
 }
-const minhasSoltas = p => notasSoltas(p).map(n => `<p class="minha solta">${limpo(n.texto)}${n.trecho ? `<small>${n.alvo === 'imagem' ? 'na imagem de antes' : `era em “${limpo(n.trecho)}”`}</small>` : ''}</p>`).join('');
 
 export function recado(p) {
-  if (S.trocou?.id === p.id) return nota('<b>O texto mudou enquanto você lia.</b> Leia a parte marcada antes de tocar.', 'aviso-troca') + minhasSoltas(p);
-  return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? '')) + checks(p) + minhasSoltas(p);
+  if (S.trocou?.id === p.id) return nota('<b>O texto mudou enquanto você lia.</b> Leia a parte marcada antes de tocar.', 'aviso-troca');
+  return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? '')) + checks(p);
 }
 
 export function faixas(guardadas, quantos, presos) {

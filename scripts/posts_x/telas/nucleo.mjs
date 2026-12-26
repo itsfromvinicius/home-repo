@@ -18,7 +18,7 @@ const ICONES = {
 };
 
 export const $ = (s, r = document) => r.querySelector(s);
-export const S = { dados: null, foco: null, semRede: false, trocou: null, ultimo: null, so: null, escolhas: {} };
+export const S = { dados: null, foco: null, semRede: false, trocou: null, ultimo: null, so: null, escolhas: {}, notas: null };
 export const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 export const limpo = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
@@ -141,6 +141,7 @@ export function ocupada(p, dia, hora) {
 }
 export function alvo(p) {
   if (situacao(p) === 'marcado') return { dia: p.agenda.dia, hora: p.agenda.hora };
+  if (p.sugestao && !ocupada(p, p.sugestao.dia, p.sugestao.hora)) return p.sugestao;
   const hora = S.dados.sugestao_hora;
   let dia = hoje();
   while (doDia(dia).length || ocupada(p, dia, hora)) dia = mais(dia, 1);

@@ -29,6 +29,15 @@ def momento_escolhido(pasta, dia, hora):
     return quando
 
 
+def sugestao(pasta, post):
+    sugerida = post.get("sugestao") or {}
+    try:
+        momento_escolhido(pasta, sugerida.get("dia"), sugerida.get("hora"))
+    except revisar.Recusa:
+        return None
+    return {"dia": sugerida["dia"], "hora": sugerida["hora"]}
+
+
 def da_revisao(estado, numero):
     return next((p for p in reversed(estado["posts"]) if p.get("revisao") == numero), None)
 

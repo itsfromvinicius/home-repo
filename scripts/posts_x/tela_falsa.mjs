@@ -17,15 +17,19 @@ const ouvintes = {};
 const ouvir = (nome, f) => { (ouvintes[nome] ??= []).push(f); };
 const disparar = (nome, e) => { for (const f of ouvintes[nome] ?? []) f(e); };
 function peca() {
+  const seus = {};
   return {
-    innerHTML: '', className: '', hidden: true, open: false, inert: false, dataset: {},
-    addEventListener() {}, prepend() {}, contains: () => false,
-    showModal() { this.open = true; }, close() { this.open = false; },
+    innerHTML: '', value: '', className: '', hidden: true, open: false, inert: false, dataset: {},
+    addEventListener(nome, f) { (seus[nome] ??= []).push(f); }, prepend() {}, contains: () => false,
+    showModal() { this.open = true; }, close() {
+      this.open = false;
+      queueMicrotask(() => { for (const f of seus.close ?? []) f({}); });
+    },
   };
 }
-const pecas = { '#app': peca(), '#folha': peca(), '#aviso': peca() };
+const pecas = { '#app': peca(), '#folha': peca(), '#aviso': peca(), '#marcado': peca(), '#escrever textarea': peca(), '#escrever button': peca() };
 globalThis.document = {
-  hidden: false, body: peca(), addEventListener: ouvir, querySelector: s => pecas[s] ?? null, querySelectorAll: () => [],
+  hidden: false, body: peca(), getSelection: () => null, addEventListener: ouvir, querySelector: s => pecas[s] ?? null, querySelectorAll: () => [],
 };
 Object.assign(globalThis, { addEventListener: ouvir, matchMedia: () => ({ matches: false }), location: { search: '' } });
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true } });
@@ -38,7 +42,7 @@ const visivel = () => [pecas['#folha'].open && pecas['#folha'], !pecas['#aviso']
 const semMarca = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const texto = () => semMarca(visivel());
 const ordem = () => semMarca(/<h1.*<\/h1>/s.exec(pecas['#app'].innerHTML)[0]);
-const notas = () => Object.values(JSON.parse(guardado['um-por-vez:notas'] ?? '{}')).flat().map(n => n.texto);
+const notas = () => Object.values(JSON.parse(guardado['um-por-vez:notas'] ?? '{}')).flat().map(n => n.comentario);
 const dizer = (...frases) => process.stdout.write(`${JSON.stringify(frases)}\n`);
 
 function achar(acao, id) {
@@ -48,16 +52,24 @@ function achar(acao, id) {
   return Object.fromEntries([...botao.matchAll(/data-([a-z]+)="([^"]*)"/g)].map(([, nome, valor]) => [nome, valor]));
 }
 const toque = dataset => {
-  const alvo = { dataset, disabled: false, classList: { contains: () => false } };
+  const alvo = { dataset, disabled: false, matches: () => false };
   return { target: { closest: s => (s === '[data-a]' ? alvo : null) }, timeStamp: performance.now(), stopImmediatePropagation() {}, preventDefault() {} };
 };
+const notaDita = frase => Object.values(JSON.parse(guardado['um-por-vez:notas'])).flat().find(n => n.comentario === frase).uid;
 async function tocar(acao, id) {
   await calmo();
   disparar('click', toque(achar(acao, id)));
   await calmo();
 }
+async function abrirNota(frase) {
+  await calmo();
+  disparar('click', toque({ a: 'anotar', id: 'a', uid: notaDita(frase) }));
+  await calmo();
+}
 async function escrever(frase) {
-  disparar('submit', { target: { id: 'escrever', dataset: { id: 'a' }, querySelector: () => ({ value: frase }) }, preventDefault() {} });
+  const target = { id: 'escrever', value: frase, dataset: {}, closest: s => s === '#escrever' };
+  disparar('input', { target });
+  disparar('submit', { target, preventDefault() {} });
   await calmo();
 }
 async function anotar(frase) {
@@ -74,7 +86,7 @@ async function abrirO(id) {
 }
 function outraAba(id, frase) {
   const chave = 'um-por-vez:notas';
-  const nota = { chave: 'geral', alvo: 'geral', trecho: '', texto: frase, versao: 1, uid: `outra-${id}` };
+  const nota = { onde: '', alvo: 'geral', trecho: null, comentario: frase, versao: 1, uid: `outra-${id}` };
   guardado[chave] = JSON.stringify({ ...JSON.parse(guardado[chave] ?? '{}'), [id]: [nota] });
   disparar('storage', { key: chave });
 }
@@ -88,7 +100,7 @@ const ROTEIROS = {
     if (!pecas['#folha'].open) await tocar('anotar');
     await escrever('segunda');
     dizer('antes', notas());
-    await tocar('anotar');
+    await abrirNota('segunda');
     await tocar('apagarNota');
     dizer('apagou', notas());
     await tocar('desfazer');

@@ -61,6 +61,23 @@ class Acoes(Base):
         self.assertEqual([c["comentario"] for c in self.post()["comentarios"]], ["muda"])
         self.assertEqual((self.post()["estado"], self.agenda(), self.textos()), ("mudando", None, []))
 
+    def test_varias_notas_entram_juntas_uma_vez_com_trecho_e_versao(self):
+        self.marcar_pelo_app()
+        um = {"uid": "u1", "versao": 1, "alvo": "texto", "trecho": "first part", "comentario": "fraco"}
+        dois = {"uid": "u2", "versao": 1, "alvo": "imagem", "trecho": "x.png", "x": 25, "y": 30, "comentario": "tira"}
+        tres = {"uid": "u3", "versao": 1, "alvo": "geral", "trecho": None, "comentario": "mais curto"}
+        aviso = self.agir("comentar", notas=[um, dois, dois])[1]
+        self.assertIn("«first part»: fraco", aviso)
+        self.assertIsNone(self.agir("comentar", notas=[um, dois])[1])
+        self.agir("comentar", notas=[dois, tres])
+        guardadas = [{chave: nota[chave] for chave in pedida} for nota, pedida in zip(self.post()["comentarios"], (um, dois, tres), strict=True)]
+        self.assertEqual((guardadas, self.agenda()), ([um, dois, tres], None))
+
+    def test_nota_vazia_no_meio_nao_guarda_nenhuma(self):
+        for notas in ([{"uid": "u1", "comentario": "boa"}, {"uid": "u2", "comentario": " "}], [], ["x"], "x"):
+            self.recusa("comentar", notas=notas)
+        self.assertEqual(self.post()["comentarios"], [])
+
     def test_editar_pede_outro_sim_e_so_o_texto_novo_sai(self):
         self.marcar_pelo_app()
         self.agir("editar", texto="new part")

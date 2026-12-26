@@ -177,7 +177,7 @@ class NoCelular(Tela):
         self.tocar("fechar")
         self.tocar("anotar", ".linha")
         self.foto("6-anotar-na-frase")
-        self.ve("#folha", "Isto tira o post da agenda")
+        self.ve("#folha", "Mandar a nota tira o post da agenda")
         self.tocar("fechar")
         self.tocar("lista")
         self.foto("6-lista")
@@ -304,11 +304,11 @@ class NoCelular(Tela):
         self.abrir()
         self.abrir_o("a")
         self.pagina.click('.saidas [data-a="anotar"]')
-        self.ve("#folha", "Isto tira o post da agenda")
+        self.ve("#folha", "Mandar a nota tira o post da agenda")
         self.tocar("notaPronta", ':text-is("Mais curto")')
         self.assertEqual(self.estado_na_fila(), "marcado")
-        self.pagina.click("#escrever .principal")
-        self.aviso("Nota mandada ao agente. Saiu da agenda, perdeu")
+        self.tocar("mandarNotas")
+        self.aviso("1 nota indo para o escritor. Saiu da agenda, perdeu")
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def test_texto_com_html_aparece_como_texto(self):

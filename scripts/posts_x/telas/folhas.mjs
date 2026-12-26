@@ -2,7 +2,7 @@ import {
   $, S, alvo, dinheiro, falhas, hoje, icone, ligadosHoje, limpo, lembrado, mais, nomeDaImagem, nomeDia, numero,
   marcados, ocupada, parado, pelo, plano, post, quando, semana, situacao, titulo,
 } from './nucleo.mjs';
-import { notaEm, rascunho } from './notas.mjs';
+import { acharNota } from './notas.mjs';
 import { xPost } from './post.mjs';
 import { nota } from './recados.mjs';
 
@@ -106,27 +106,25 @@ const PRONTAS = {
   texto: () => ['Muito cara de IA', 'Gancho fraco', 'Não entendi', 'Está errado'],
   imagem: () => ['Outra imagem', 'Muito cara de IA', 'Não entendi', 'Está errado'],
 };
+const TITULOS = { geral: 'Anotar no post todo', texto: 'Anotar neste trecho', imagem: 'Anotar neste ponto' };
 const SOBRE = {
   geral: () => '<p>Para uma parte só, volte e toque nela.</p>',
   texto: trecho => `<blockquote>${limpo(trecho)}</blockquote>`,
   imagem: () => '',
 };
-const campoDaNota = (id, texto, sai) => `<form id="escrever" data-id="${limpo(id)}"><textarea rows="3" maxlength="2000" aria-label="Sua nota" placeholder="Ou escreva do seu jeito">${limpo(texto)}</textarea>
-      <button class="principal" ${texto.trim() ? '' : 'disabled'}>${sai ? 'Mandar e tirar da agenda' : 'Guardar a nota'}</button></form>`;
-const TITULO = { geral: 'Anotar no post todo', texto: 'Anotar nesta frase', imagem: 'Anotar na imagem' };
-export function folhaAnotar(id) {
+const campoDaNota = texto => `<form id="escrever"><textarea rows="3" maxlength="2000" aria-label="Sua nota" placeholder="Ou escreva do seu jeito">${limpo(texto)}</textarea>
+      <button class="principal" ${texto.trim() ? '' : 'disabled'}>Guardar a nota</button></form>`;
+export function folhaAnotar() {
+  const { id, uid, alvo: onde, trecho } = F.ponto;
   const p = post(id);
-  const { alvo: onde, chave, trecho } = F.ponto;
-  const sai = situacao(p) === 'marcado';
-  const feita = onde === 'geral' ? null : notaEm(p, chave, trecho);
-  const extra = onde === 'geral' ? comId('editar', id, 'Mudar eu mesmo', '', semRede()) : '';
-  const pronta = t => `<button type="button" data-a="notaPronta" data-id="${limpo(id)}" data-texto="${t}">${t}</button>`;
-  return `${topo(TITULO[onde])}<div class="miolo">
-    ${sai ? nota(`<b>Isto tira o post da agenda.</b> Ele perde ${quando(p)}, volta refeito e pede outro sim.`, 'aviso-troca') : ''}
+  const feita = acharNota(id, uid);
+  const pronta = t => `<button type="button" data-a="notaPronta" data-texto="${t}">${t}</button>`;
+  return `${topo(TITULOS[onde])}<div class="miolo">
+    ${situacao(p) === 'marcado' ? nota(`<b>Mandar a nota tira o post da agenda.</b> Ele perde ${quando(p)}, volta refeito e pede outro sim.`, 'aviso-troca') : ''}
     ${SOBRE[onde](trecho)}
     <div class="prontas">${PRONTAS[onde](p).map(pronta).join('')}</div>
-    ${campoDaNota(id, rascunho(`${id}|${chave}`) || (feita?.texto ?? ''), sai)}
-    <div class="saidas">${feita ? comId('apagarNota', id, 'Apagar a nota', '', `data-chave="${chave}" data-uid="${limpo(feita.uid)}"`) : ''}${extra}</div></div>`;
+    ${campoDaNota(feita?.comentario ?? '')}
+    <div class="saidas">${feita ? comId('apagarNota', id, 'Apagar a nota', '') : ''}${onde === 'geral' ? comId('editar', id, 'Mudar eu mesmo', '', semRede()) : ''}</div></div>`;
 }
 
 export function folhaComecos(id) {

@@ -218,7 +218,7 @@ class Estados(test_tela_pagina.Tela):
         self.pagina.reload()
         self.ve(".mando .principal", "Mandar 2 notas e refazer")
         self.tocar("mandarNotas")
-        self.aviso("2 notas mandadas")
+        self.aviso("2 notas indo para o escritor")
         self.assertEqual(self.comentarios(), [("texto", "Gancho fraco"), ("imagem", "tira esta faixa")])
         self.assertEqual(self.dados()["estado"], "mudando")
         self.abrir_o("a")

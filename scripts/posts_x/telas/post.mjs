@@ -1,46 +1,64 @@
 import { S, limpo, nomeDaImagem } from './nucleo.mjs';
-import { notaEm, notasDe } from './notas.mjs';
+import { notasDe } from './notas.mjs';
 
 const MEIO = 50;
-const recadoMeu = nota => (nota ? `<span class="minha">${limpo(nota.texto)}</span>` : '');
-const novidade = (p, linha) => S.trocou?.id === p.id && !S.trocou.antes.includes(linha);
+const RECORTE = 60;
+const curto = t => (t.length > RECORTE ? `${t.slice(0, RECORTE - 1)}…` : t);
+const linhas = parte => parte.texto.split('\n');
+const lugar = onde => onde.slice(1).split('-').map(Number);
 
-const linhasDe = (parte, i) => parte.texto.split('\n').map((texto, k) => ({ chave: `t${i}-${k}`, texto }));
-const naTela = p => p.partes.flatMap((parte, i) => [
-  ...linhasDe(parte, i).map(l => `${l.chave}:${l.texto}`),
-  `i${i}:${nomeDaImagem(parte.imagem)}`,
-]);
+function noLugar(p, { alvo, onde, trecho }) {
+  if (alvo === 'geral') return false;
+  const [i, k] = lugar(onde);
+  const parte = p.partes[i];
+  if (!parte) return false;
+  return alvo === 'imagem' ? nomeDaImagem(parte.imagem) === trecho : Boolean(linhas(parte)[k]?.includes(trecho.split('\n').at(-1)));
+}
+const bilhete = (p, n, antes = '') => `<button class="bilhete" data-a="anotar" data-id="${limpo(p.id)}" data-uid="${limpo(n.uid)}">${antes}${limpo(n.comentario)}</button>`;
+const citado = n => `<small>${n.alvo === 'imagem' ? 'na imagem de antes' : `“${limpo(curto(n.trecho))}”`}</small>`;
+
 export function notasSoltas(p) {
-  const pontos = naTela(p);
-  return notasDe(p).filter(n => !pontos.includes(`${n.chave}:${n.trecho}`));
+  return notasDe(p.id).filter(n => !noLugar(p, n))
+    .map(n => bilhete(p, n, n.alvo === 'geral' ? '<small>No post todo</small>' : citado(n))).join('');
 }
 
-function linha(p, { chave, texto }, toca) {
+function comMarcas(texto, trechos) {
+  const trecho = trechos.find(t => texto.includes(t));
+  if (!trecho) return limpo(texto);
+  const i = texto.indexOf(trecho);
+  return `${limpo(texto.slice(0, i))}<mark class="meu">${limpo(trecho)}</mark>${comMarcas(texto.slice(i + trecho.length), trechos)}`;
+}
+function linha(p, texto, onde, toca) {
+  const novo = S.trocou?.id === p.id && texto && !S.trocou.antes.includes(texto);
+  const notas = toca ? notasDe(p.id).filter(n => n.onde === onde && noLugar(p, n)) : [];
+  const dentro = comMarcas(texto, notas.map(n => n.trecho.split('\n').at(-1)));
+  const pintada = novo ? `<mark>${dentro}</mark>` : dentro;
   if (!texto.trim()) return '<i class="vao"></i>';
-  const dentro = novidade(p, texto) ? `<mark>${limpo(texto)}</mark>` : limpo(texto);
-  if (!toca) return `<span class="linha">${dentro}</span>`;
-  const nota = notaEm(p, chave, texto);
-  return `<button class="linha" data-a="anotar" data-id="${limpo(p.id)}" data-chave="${chave}" ${nota ? 'data-tem' : ''}>${dentro}</button>${recadoMeu(nota)}`;
+  if (!toca) return `<span class="linha">${pintada}</span>`;
+  const bilhetes = notas.map(n => bilhete(p, n, n.trecho === texto ? '' : citado(n))).join('');
+  return `<span class="linha" role="button" tabindex="0" data-a="anotar" data-id="${limpo(p.id)}" data-onde="${onde}">${pintada}</span>${bilhetes}`;
 }
 function imagem(p, url, i, toca) {
   if (!url) return '';
   const img = `<img src="${limpo(url)}" alt="Imagem da parte ${i + 1}">`;
   if (!toca) return `<span class="foto">${img}</span>`;
-  const nota = notaEm(p, `i${i}`, nomeDaImagem(url));
-  const ponto = nota ? `<i style="left:${Number(nota.x)}%;top:${Number(nota.y)}%"></i>` : '';
-  return `<button class="foto" data-a="anotar" data-id="${limpo(p.id)}" data-chave="i${i}" aria-label="Anotar na imagem da parte ${i + 1}">${img}${ponto}</button>${recadoMeu(nota)}`;
+  const notas = notasDe(p.id).filter(n => n.onde === `i${i}` && noLugar(p, n));
+  const pontos = notas.map((n, k) => `<i style="left:${Number(n.x)}%;top:${Number(n.y)}%">${k + 1}</i>`).join('');
+  return `<button class="foto anotavel" data-a="anotar" data-id="${limpo(p.id)}" data-onde="i${i}" aria-label="Anotar na imagem da parte ${i + 1}">${img}${pontos}</button>${notas.map((n, k) => bilhete(p, n, `<small>Ponto ${k + 1}</small>`)).join('')}`;
 }
 export function xPost(p, toca = false) {
   const total = p.partes.length;
-  const parte = (t, i) => `<article class="${i < total - 1 ? 'segue' : ''}"><span class="rosto" aria-hidden="true">V</span><div>
-    <p class="quem"><b>Vinicius</b> @fromvinicius${total > 1 ? `<em>${i + 1} de ${total}</em>` : ''}</p>
-    <div class="texto">${linhasDe(t, i).map(l => linha(p, l, toca)).join('\n')}</div>${imagem(p, t.imagem, i, toca)}</div></article>`;
+  const parte = (t, i) => `<article class="${i < total - 1 ? 'segue' : ''}">
+    <span class="rosto" aria-hidden="true">V</span><div><p class="quem"><b>Vinicius</b> @fromvinicius${total > 1 ? `<em>${i + 1} de ${total}</em>` : ''}</p>
+    <div class="texto">${linhas(t).map((l, k) => linha(p, l, `t${i}-${k}`, toca)).join('\n')}</div>${imagem(p, t.imagem, i, toca)}</div></article>`;
   return `<div class="x">${p.partes.map(parte).join('')}</div>`;
 }
 
-export function pontoDe(p, chave, toque) {
-  if (!chave) return { chave: 'geral', alvo: 'geral', trecho: '' };
-  const [i, k] = chave.slice(1).split('-').map(Number);
-  if (chave[0] === 't') return { chave, alvo: 'texto', trecho: p.partes[i].texto.split('\n')[k] };
-  return { chave, alvo: 'imagem', trecho: nomeDaImagem(p.partes[i].imagem), x: toque.x ?? MEIO, y: toque.y ?? MEIO };
+export function pontoDe(p, { onde, trecho, x, y }) {
+  const base = { uid: null, versao: p.versao };
+  if (!onde) return { ...base, onde: '', alvo: 'geral', trecho: null };
+  const [i, k] = lugar(onde);
+  if (onde[0] === 'i') return { ...base, onde, alvo: 'imagem', trecho: nomeDaImagem(p.partes[i].imagem), x: x ?? MEIO, y: y ?? MEIO };
+  return { ...base, onde, alvo: 'texto', trecho: trecho ?? linhas(p.partes[i])[k] };
 }
+export const notaDaLinha = (p, { onde, trecho, alvo }) => (alvo === 'texto' ? notasDe(p.id).find(n => n.onde === onde && n.trecho === trecho) : null);

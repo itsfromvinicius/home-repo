@@ -1,14 +1,14 @@
 import {
   $, S, barrado, caminhoDe, dinheiro, horaDoMs, lembrado, limpo, marcados, nomeDia, ocupada, parado, pelo, pendentes, plano, post,
-  posts, quando, selo, situacao, vazios,
+  posts, quando, selo, situacao, titulo, vazios,
 } from './nucleo.mjs';
 import { fila } from './envio.mjs';
 import { comecoUsado } from './folhas.mjs';
 import { barra } from './lista.mjs';
 import { notasDe } from './notas.mjs';
 import { ajustarImagens } from './pc.mjs';
-import { xPost } from './post.mjs';
-import { esperaServidor, faixas, noRobo, porqueNaoSai, recado } from './recados.mjs';
+import { notasSoltas, xPost } from './post.mjs';
+import { comEscritor, esperaServidor, faixas, noRobo, porqueNaoSai, recado } from './recados.mjs';
 
 const PERFIL = 'https://x.com/fromvinicius';
 const URGENTES = ['robo', 'duvida', 'falhou', 'mao'];
@@ -92,16 +92,16 @@ function esperando(p) {
     saidas: [tira ? '' : botao('tirar', 'Tirar da agenda', p), pendentes().some(o => o !== p) ? '<button data-a="segue">Voltar ao que falta</button>' : ''],
   };
 }
+const contarNotas = n => `${n} ${n > 1 ? 'notas' : 'nota'}`;
 function marcadoComNota(p, n) {
   const hoje = parado() || porqueNaoSai(p) ? 'Está marcado para' : 'Vai sair';
   return `${hoje} ${quando(p)}, sem ${n > 1 ? 'as suas notas' : 'a sua nota'}. Mandar tira da agenda.`;
 }
 const comNotas = p => {
-  const n = notasDe(p).length;
-  const varias = n > 1 ? `${n} notas` : '1 nota';
+  const n = notasDe(p.id).length;
   return {
     frase: situacao(p) === 'marcado' ? marcadoComNota(p, n) : 'Volta refeito, e só sai com outro toque seu.',
-    principal: principal('mandarNotas', `Mandar ${varias} e refazer`, p),
+    principal: principal('mandarNotas', `Mandar ${contarNotas(n)} e refazer`, p),
     saidas: [botao('limparNotas', n > 1 ? 'Apagar as notas' : 'Apagar a nota', p), anotar(p, 'Anotar mais')],
   };
 };
@@ -143,7 +143,7 @@ const MANDOS = {
 };
 function mandoDe(p) {
   if (esperaServidor(p)) return esperando(p);
-  if (notasDe(p).length && anotavel(p)) return comNotas(p);
+  if (notasDe(p.id).length && anotavel(p)) return comNotas(p);
   return MANDOS[situacao(p)](p);
 }
 function mando(p) {
@@ -160,7 +160,7 @@ function proximoASair() {
   return `O próximo ${noRobo(p) ? 'está reservado para' : 'sai'} ${quando(p)}, ${pelo(p)}.`;
 }
 function notaEsquecida() {
-  const p = marcados().find(o => notasDe(o).length);
+  const p = marcados().find(o => notasDe(o.id).length);
   return p ? `<p>O post de ${quando(p)} tem nota que você não mandou.</p>${botao('focar', 'Ver o post', p)}` : '';
 }
 function acabou() {
@@ -168,16 +168,29 @@ function acabou() {
   const falta = n ? `${n === 1 ? 'Falta post para 1 dia' : `Faltam posts para ${n} dias`} dos próximos 7.` : 'A semana está cheia.';
   return `<section class="acabou"><h1>Nada para decidir.</h1><p>${proximoASair()}</p>${notaEsquecida()}<p>${falta}</p><button class="principal" data-a="novos" ${semRede()}>Pedir 3 posts novos</button></section>`;
 }
+const faixaDe = (frase, p) => `<p class="faixa"><span>${frase}</span>${botao('focar', 'Ver', p)}</p>`;
+function esquecidas(p) {
+  if (!p) return '';
+  const outro = posts().find(o => o !== p && anotavel(o) && notasDe(o.id).length);
+  return outro ? faixaDe(`<b>${contarNotas(notasDe(outro.id).length)} sem mandar</b> em outro post`, outro) : '';
+}
+function refazendo(p) {
+  const outros = posts().filter(o => o !== p && situacao(o) === 'mudando');
+  if (!outros.length) return '';
+  const mais = outros.length > 1 ? ` e mais ${outros.length - 1}` : '';
+  return faixaDe(`<b>${comEscritor(outros[0])}:</b> ${limpo(titulo(outros[0]))}${mais}`, outros[0]);
+}
 function desenhar() {
   const p = atual();
   const em = lembrado('copia')?.em;
   const presos = posts().filter(o => situacao(o) === 'duvida' && o !== p);
-  const alto = `${barra(em && horaDoMs(em))}${faixas(fila().length, pendentes().length, presos)}`;
+  const alto = `${barra(em && horaDoMs(em))}${faixas(fila().length, pendentes().length, presos)}${esquecidas(p)}${refazendo(p)}`;
   if (!p) return `${alto}${acabou()}`;
   const novo = p.id === S.ultimo ? '' : 'entra';
   S.ultimo = p.id;
+  const toca = anotavel(p);
   const curto = p.partes.length === 1 && !p.partes[0].imagem ? 'curto' : '';
-  return `${alto}<section class="mesa"><div class="papel" data-rola="${limpo(p.id)}"><div class="${novo}">${recado(p)}<div class="prova ${curto}">${xPost(p, anotavel(p))}</div></div></div>${mando(p)}</section>`;
+  return `${alto}<section class="mesa"><div class="papel" data-rola="${limpo(p.id)}"><div class="${novo}">${recado(p)}${toca ? notasSoltas(p) : ''}<div class="prova ${curto}">${xPost(p, toca)}</div></div></div>${mando(p)}</section>`;
 }
 function voltarAoLugar({ id, y, aberto: estava }) {
   const papel = $('.papel');

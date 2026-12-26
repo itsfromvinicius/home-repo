@@ -33,14 +33,15 @@ svg { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColo
 .x .rosto { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #1f6fe0; color: #fff; font-weight: 700; font-size: 19px; }
 .x .quem { margin-bottom: 3px; color: var(--suave); font-size: 15px; } .x .quem b { color: var(--preto); } .x .quem em { float: right; font-style: normal; }
 .x .linha { display: block; width: 100%; overflow-wrap: anywhere; }
-.x button.linha { margin: 0 -4px; padding: 5px 4px; width: calc(100% + 8px); border-radius: 5px; user-select: text; -webkit-user-select: text; }
-.x span.linha { padding: 5px 0; }
-.x button.linha:active { background: rgb(255 214 10 / .4); } .x .linha[data-tem] { background: var(--amarelo); }
+.x .linha[data-a] { margin: 0 -4px; padding: 5px 4px; width: calc(100% + 8px); border-radius: 5px; cursor: pointer; user-select: text; -webkit-user-select: text; touch-action: manipulation; }
+.x .linha:not([data-a]) { padding: 5px 0; }
+.x .linha[data-a]:active { background: rgb(255 214 10 / .4); }
 .x .foto { display: block; position: relative; width: fit-content; max-width: 100%; margin-top: 10px; }
-.x .foto img { border-radius: 14px; height: auto; }
-.x .foto i { position: absolute; width: 30px; height: 30px; margin: -15px; border: 5px solid #c3210f; border-radius: 50%; background: #fff; }
-.minha { display: block; margin: 4px 0 8px; color: #c3210f; font: 660 16px/1.25 Bricolage; overflow-wrap: anywhere; } .minha::before { content: '↳ '; }
-.minha.solta { color: var(--vermelho); } .minha small { display: block; color: var(--preto); font-weight: 450; font-size: 15px; }
+.x .foto i { position: absolute; width: 32px; height: 32px; margin: -16px; display: grid; place-items: center; border: 4px solid #c3210f; border-radius: 50%; background: #fff; color: #c3210f; font: 700 15px/1 Bricolage; pointer-events: none; }
+.x .foto i { position: absolute; width: 32px; height: 32px; margin: -16px; display: grid; place-items: center; border: 4px solid #c3210f; border-radius: 50%; background: #fff; color: #c3210f; font: 700 15px/1 Bricolage; pointer-events: none; }
+.bilhete { display: block; width: fit-content; max-width: 100%; min-height: 44px; margin: 2px 0 8px; color: #c3210f; font: 660 16px/1.25 Bricolage; text-align: left; overflow-wrap: anywhere; -webkit-user-select: none; user-select: none; }
+.bilhete small { display: block; color: var(--preto); font-weight: 450; font-size: 15px; }
+#marcado { position: fixed; z-index: 6; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: auto; max-width: 460px; margin: auto; box-shadow: 0 6px 24px #0004; -webkit-user-select: none; user-select: none; } #marcado[hidden] { display: none; }
 mark { background: var(--amarelo); color: inherit; }
 
 #aviso { flex: none; display: flex; align-items: center; gap: 14px; width: calc(100% - 16px); max-width: 640px; min-height: 60px; margin: 8px auto 0; padding: 6px 8px 6px 16px; border-radius: 14px; background: var(--preto); color: #fff; font-weight: 640; line-height: 1.2; }

@@ -1,28 +1,25 @@
 import { S, lembrado, lembrar } from './nucleo.mjs';
 
 const todas = () => S.notas ?? lembrado('notas') ?? {};
-export const notasDe = p => todas()[p.id] ?? [];
-export const notaEm = (p, chave, trecho) => notasDe(p).find(n => n.chave === chave && n.trecho === trecho);
-export function trocarNotas(id, lista) {
+export const notasDe = id => todas()[id] ?? [];
+export const acharNota = (id, uid) => notasDe(id).find(n => n.uid === uid);
+function trocar(id, lista) {
   const { [id]: _, ...outros } = todas();
   const novas = lista.length ? { ...outros, [id]: lista } : outros;
   S.notas = lembrar('notas', novas) ? null : novas;
 }
-export function tirarNotas(p, notas) {
+export function tirarNotas(id, notas) {
   const fora = notas.map(n => n.uid);
-  trocarNotas(p.id, notasDe(p).filter(n => !fora.includes(n.uid)));
+  trocar(id, notasDe(id).filter(n => !fora.includes(n.uid)));
 }
-export function devolverNotas(p, notas) {
-  tirarNotas(p, notas);
-  trocarNotas(p.id, [...notas, ...notasDe(p)]);
+export function devolverNotas(id, notas) {
+  tirarNotas(id, notas);
+  trocar(id, [...notas, ...notasDe(id)]);
 }
-export function porNota(p, nota) {
-  const outras = notasDe(p).filter(n => nota.alvo === 'geral' || n.chave !== nota.chave || n.trecho !== nota.trecho);
-  trocarNotas(p.id, [...outras, { ...nota, versao: p.versao, uid: crypto.randomUUID() }]);
-}
-
-export const rascunho = chave => lembrado('rascunhos')?.[chave] ?? '';
-export function guardarRascunho(chave, texto) {
-  const { [chave]: _, ...outros } = lembrado('rascunhos') ?? {};
-  lembrar('rascunhos', texto ? { ...outros, [chave]: texto } : outros);
+export function escreverNota(id, ponto, comentario) {
+  const nova = { ...ponto, comentario, uid: crypto.randomUUID() };
+  const antes = notasDe(id);
+  const lista = acharNota(id, ponto.uid) ? antes.map(n => (n.uid === ponto.uid ? nova : n)) : [...antes, nova];
+  trocar(id, lista);
+  return nova.uid;
 }

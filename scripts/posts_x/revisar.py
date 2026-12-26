@@ -12,6 +12,7 @@ from scripts.posts_x import fila, saiu, texto
 PAGINA = Path(__file__).with_name("revisar.html")
 MAIOR_IMAGEM = 5 * 1024 * 1024
 MAIOR_PEDIDO = 8 * 1024 * 1024
+MAIS_NOTAS = 100
 PNG = b"\x89PNG"
 NOME = re.compile(r"[0-9a-f]{12}\.png")
 
@@ -171,19 +172,42 @@ def _conferir_vivo(post):
         raise Recusa("este post está recusado: toque em Recuperar antes")
 
 
-def _comentar(pasta, post, pedido):
-    if _ja_recebido(post["comentarios"], pedido.get("uid")):
-        return {}, None
-    _conferir_vivo(post)
-    frase = str(pedido.get("comentario", "")).strip()[:2000]
+def notas_novas(post, pedido):
+    notas = pedido.get("notas", [pedido])
+    if not isinstance(notas, list) or not 0 < len(notas) <= MAIS_NOTAS or not all(isinstance(n, dict) for n in notas):
+        raise Recusa("notas ilegíveis")
+    novas = []
+    for nota in notas:
+        if not _ja_recebido([*post["comentarios"], *novas], nota.get("uid")):
+            novas.append(nota)
+    return novas
+
+
+def _nota(pedido, quando):
+    frase = str(pedido.get("comentario") or "").strip()[:2000]
     if not frase:
         raise Recusa("o comentário está vazio")
-    _segurar(pasta, post)
     nota = {chave: pedido.get(chave) for chave in ("versao", "alvo", "trecho", "x", "y", "uid")}
-    post["comentarios"].append(nota | {"comentario": frase, "quando": _agora().isoformat(timespec="seconds")})
+    return nota | {"comentario": frase, "quando": quando}
+
+
+def _no_aviso(nota):
+    trecho = f" em «{nota['trecho']}»" if nota["trecho"] else ""
+    return f"versão {nota['versao']} ({nota['alvo']}){trecho}: {nota['comentario']}"
+
+
+def _comentar(pasta, post, pedido):
+    novas = notas_novas(post, pedido)
+    if not novas:
+        return {}, None
+    _conferir_vivo(post)
+    quando = _agora().isoformat(timespec="seconds")
+    notas = [_nota(nova, quando) for nova in novas]
+    _segurar(pasta, post)
+    post["comentarios"].extend(notas)
     post["estado"] = "mudando"
-    onde = f"{post['id']} versão {pedido.get('versao')} ({pedido.get('alvo')})"
-    return {}, f"x-posts: o dono PEDIU MUDANÇA em {onde}: {frase}"
+    quantas = f", {len(notas)} notas:" if len(notas) > 1 else ""
+    return {}, f"x-posts: o dono PEDIU MUDANÇA em {post['id']}{quantas} {' | '.join(map(_no_aviso, notas))}"
 
 
 def _conferir_base(post, pedido):

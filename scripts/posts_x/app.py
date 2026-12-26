@@ -79,6 +79,7 @@ def _post(pasta, estado, post):
     campos["selo"] = marcar.selo_da_tela(pasta, versao)
     campos["aviso_texto"] = revisar.aviso_texto(versao)
     campos["pt"] = versao.get("pt", "")
+    campos["sugestao"] = marcar.sugestao(pasta, post)
     campos["a_mao_aberto"] = post["id"] in marcar.abertos_a_mao(pasta)
     campos["custo_usd"] = round(sum(gasto.de_uma_parte(p["texto"], bool(p["imagem"])) for p in marcar.partes_de(versao)), 3)
     return campos | {"opcoes": {"textos": textos, "imagens": imagens}, "agenda": _agenda(pasta, estado, post["id"])}
@@ -111,8 +112,9 @@ def dados(pasta, a_mao=""):
 
 def _repetido(pasta, acao, pedido):
     post = revisar._achar(revisar.ler(pasta), pedido.get("id"))
-    itens = post["comentarios"] if acao == "comentar" else post["versoes"]
-    return revisar._ja_recebido(itens, pedido.get("uid"))
+    if acao == "comentar":
+        return not revisar.notas_novas(post, pedido)
+    return revisar._ja_recebido(post["versoes"], pedido.get("uid"))
 
 
 def _desmarcar(pasta, numero):

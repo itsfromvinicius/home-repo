@@ -9,11 +9,11 @@ import { topo } from './folhas.mjs';
 const da = estado => posts().filter(p => situacao(p) === estado);
 const naoSai = p => parado() || Boolean(porqueNaoSai(p));
 function doMarcado(p) {
-  const n = notasDe(p).length;
+  const n = notasDe(p.id).length;
   const notas = n && (n > 1 ? `${n} notas não mandadas` : '1 nota não mandada');
   return [`${p.agenda.hora}, ${pelo(p)}`, naoSai(p) && 'assim não sai', notas].filter(Boolean).join(' · ');
 }
-const ruim = p => p.saida?.falhas?.length || (situacao(p) === 'marcado' && (naoSai(p) || notasDe(p).length));
+const ruim = p => p.saida?.falhas?.length || (situacao(p) === 'marcado' && (naoSai(p) || notasDe(p.id).length));
 const LADOS = {
   decidir: p => (p.estado === 'aprovado' || p.mudou ? `${estadoDe(p)} · ${tempoDe([p])}` : tempoDe([p])),
   marcado: doMarcado,
