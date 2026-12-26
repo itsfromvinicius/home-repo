@@ -7,14 +7,14 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from scripts.posts_x import dono, fila, mao, pacote, revisar, youtube
+from scripts.posts_x import dono, fila, mao, mudar, pacote, revisar, youtube
 
 TELAS = Path(__file__).with_name("telas_pacote")
 PORTA = 4492
 RAIZ = "/pacote/"
 DO_YOUTUBE = "/youtube/"
 TELAS_DO_YOUTUBE = (Path(__file__).with_name("telas_youtube"), Path(__file__).with_name("telas"))
-FEITOS = {"aprovar": "APROVOU", "desfazer": "DESFEZ o sim de", "anotar": "mandou notas para refazer", "recusar": "RECUSOU", "trazer": "trouxe de volta"}
+FEITOS = {"aprovar": "APROVOU", "desfazer": "DESFEZ o sim de", "mudar": "MUDOU, e falta o novo sim de", "anotar": "mandou notas para refazer", "recusar": "RECUSOU", "trazer": "trouxe de volta"}
 TIPOS = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8",
@@ -112,7 +112,7 @@ class Pedido(mao.Pedido):
     def do_POST(self):
         do_youtube = self.path.startswith(DO_YOUTUBE)
         acao = self.path.removeprefix(DO_YOUTUBE if do_youtube else RAIZ)
-        if acao not in ("aprovar", "desfazer", *(youtube.ACOES if do_youtube else ())) or self.headers.get(mao.CABECALHO) != "1":
+        if acao not in ("aprovar", "desfazer", *(youtube.ACOES if do_youtube else ("mudar",))) or self.headers.get(mao.CABECALHO) != "1":
             return self._json(403, {"erro": "pedido recusado"})
         if self.server.real and not dono.e_o_dono(self):
             return self._json(403, {"erro": "só o dono, num aparelho dele"})
@@ -138,6 +138,8 @@ class Pedido(mao.Pedido):
     def _agir(self, acao, itens):
         if acao in youtube.ACOES:
             return youtube.agir(self.server.pasta, acao, itens), []
+        if acao == "mudar":
+            return mudar.mudar(self.server.pasta, itens), []
         if acao == "aprovar":
             return pacote.aprovar(self.server.pasta, itens), []
         return pacote.desfazer(self.server.pasta, itens)

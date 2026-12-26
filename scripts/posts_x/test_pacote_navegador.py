@@ -130,6 +130,22 @@ class Tela(unittest.TestCase):
         self.assertIsNone(self.pagina.evaluate("window.furo ?? null"))
         self.assertEqual(set(self.estados()), {"rascunho"})
 
+    def test_mudar_o_texto_mostra_o_novo_e_pede_outro_sim(self):
+        self.ir_para("Facebook")
+        self.pagina.click("[data-a=mudar]")
+        self.foto("mudar")
+        self.pagina.fill("#novo-texto", "")
+        self.pagina.click("[data-a=salvar]")
+        self.pagina.wait_for_selector("#falha:not([hidden])")
+        self.assertIn("texto vazio", self.pagina.text_content("#falha"))
+        self.pagina.fill("#novo-texto", FURO)
+        self.pagina.click("[data-a=salvar]")
+        self.pagina.wait_for_selector("#folha:not([open])", state="hidden")
+        self.assertEqual(self.pagina.text_content("[data-parte='0']"), FURO)
+        self.assertIsNone(self.pagina.evaluate("window.furo ?? null"))
+        self.assertEqual(set(self.estados()), {"rascunho"})
+        self.foto("mudado")
+
     def test_sem_internet_nao_aprova(self):
         self.contexto.set_offline(True)
         self.pagina.wait_for_selector("text=Sem internet")

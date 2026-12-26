@@ -126,6 +126,12 @@ def _legenda(post):
     return pacotes.ler(post["pacote"]).arquivo("legenda").read_text(encoding="utf-8") if post.get("pacote") else ""
 
 
+def _o_que_muda(post):
+    if _do_x(post) or refazendo(post):
+        return ""
+    return "hora" if post.get("pacote") else "tudo"
+
+
 def _cartao(estado, post, pasta, agora):
     quando = fila.momento(post["quando"]).astimezone(agora.tzinfo)
     rede = fila.rede_de(post)
@@ -136,7 +142,7 @@ def _cartao(estado, post, pasta, agora):
         "estado": APROVADO if post["estado"] == "aprovado" else FALTA,
         "situacao": situacao(estado, post, pasta, agora), "passou": quando <= agora, "prazo_h": prazo.total_seconds() // 3600,
         "limite": f"{_dia(limite, agora)} às {limite:%H:%M}",
-        "dia": _dia(quando, agora), "numero": quando.day, "hora": f"{quando:%H:%M}",
+        "dia": _dia(quando, agora), "data": f"{quando:%Y-%m-%d}", "muda": _o_que_muda(post), "numero": quando.day, "hora": f"{quando:%H:%M}",
         "titulo": post.get("titulo", "") if rede == "youtube" else "", "partes": post["partes"],
         "midias": _midias(post), "aviso": post.get("aviso", ""),
         "capa": bool(post.get("pacote")), "legenda": "", "visto": "",

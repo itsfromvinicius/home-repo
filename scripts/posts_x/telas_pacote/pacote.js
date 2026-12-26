@@ -61,7 +61,8 @@ function pes(p) {
     ? botaoDeAprovar(p)
     : `<div class="sim">${icone('feito')}<span>${p.situacao === 'desligada' ? 'Aprovado, com a rede desligada' : 'Aprovado'}<b>${horario(p)}</b></span></div><button class="leve" data-a="desfazer" data-id="${limpo(p.id)}" ${S.semRede || S.ocupado ? 'disabled' : ''}>Desfazer</button>`;
   const todos = n > 1 ? `<button class="leve" data-a="tudo" ${S.semRede || S.ocupado ? 'disabled' : ''}>Aprovar tudo (${n})</button>` : '';
-  return `<div class="pes">${principal}${todos}</div>`;
+  const muda = p.muda ? `<button class="leve" data-a="mudar" ${S.semRede || S.ocupado ? 'disabled' : ''}>${p.muda === 'hora' ? 'Mudar a hora' : 'Mudar hora ou texto'}</button>` : '';
+  return `<div class="pes">${principal}${muda}${todos}</div>`;
 }
 
 function faixas() {
@@ -149,6 +150,7 @@ async function mandar(acao, itens) {
     erro = resposta.ok ? '' : dados.erro;
   } catch {}
   S.ocupado = false;
+  S.erro = erro;
   mostrar(await buscar());
   if (erro) avisar(erro);
   return erro ? null : dados;
@@ -180,7 +182,36 @@ function grupo(classe, nome, frase, itens) {
   return `<section class="grupo ${classe}"><h3>${nome}</h3><p>${frase}</p><ul>${linhas.join('')}</ul></section>`;
 }
 
+const campo = (nome, rotulo, controle) => `<label class="campo" for="novo-${nome}">${rotulo}${controle}</label>`;
+function formulario(p) {
+  const hora = campo('dia', 'Dia', `<input id="novo-dia" type="date" value="${p.data}">`) + campo('hora', 'Hora', `<input id="novo-hora" type="time" value="${p.hora}">`);
+  if (p.muda === 'hora') return hora;
+  const doTitulo = p.rede === 'youtube' ? campo('titulo', 'Título', `<input id="novo-titulo" type="text" value="${limpo(p.titulo)}">`) : '';
+  return `${hora}${doTitulo}${campo('texto', 'Texto', `<textarea id="novo-texto" rows="8">\n${limpo(p.partes[0])}</textarea>`)}`;
+}
+
 const ACOES = {
+  mudar() {
+    const p = atual();
+    S.mudando = p;
+    $('#folha').innerHTML = `<div class="topo"><h2 id="folha-titulo">Mudar no ${p.nome}</h2><button class="fechar" data-a="fechar">Voltar</button></div>
+      <div class="miolo"><div class="formulario">${formulario(p)}<p class="recado ruim" id="falha" role="alert" hidden></p></div></div>
+      <button class="aprovar" data-a="salvar"><span>Só muda nesta rede<b>Salvar e ver de novo</b></span></button>`;
+    $('#folha').showModal();
+  },
+  async salvar() {
+    const p = S.mudando;
+    const valor = (nome, antes) => $(`#novo-${nome}`)?.value ?? antes;
+    const novo = { id: p.id, visto: p.visto, dia: valor('dia', p.data), hora: valor('hora', p.hora), titulo: valor('titulo', p.titulo), texto: valor('texto', p.partes[0]) };
+    const deu = await mandar('mudar', [novo]);
+    if (deu) {
+      $('#folha').close();
+      pintar();
+      return avisar('Mudado. Falta aprovar de novo');
+    }
+    if (deu === null) Object.assign($('#falha'), { hidden: false, textContent: S.erro });
+    return null;
+  },
   focar({ id }) { S.foco = id; pintar(); $('.papel').scrollTop = 0; },
   andar({ passo }) {
     const i = S.itens.indexOf(atual()) + Number(passo);
