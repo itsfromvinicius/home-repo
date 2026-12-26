@@ -12,12 +12,12 @@ FLUXO = (RAIZ / ".github/workflows/agente.yml").read_text(encoding="utf-8")
 
 class Decidir(unittest.TestCase):
     def test_so_a_label_do_agente_posta_por_quem_escreve_dispara(self):
-        casos = [("issues", "ready-for-agent", p, "implementar") for p in ("admin", "maintain", "write")]
-        casos += [("issues", "ready-for-agent", p, "") for p in ("read", "triage", "none", "")]
-        casos += [("issues", "bug", "admin", ""), ("pull_request", "ready-for-agent", "admin", "")]
+        casos = [("issues", "agent:implement", p, "implementar") for p in ("admin", "maintain", "write")]
+        casos += [("issues", "agent:implement", p, "") for p in ("read", "triage", "none", "")]
+        casos += [("issues", "bug", "admin", ""), ("pull_request", "agent:implement", "admin", "")]
         for evento, rotulo, permissao, esperado in casos:
             with self.subTest(evento=evento, rotulo=rotulo, permissao=permissao):
-                self.assertEqual(agente.decidir(evento, rotulo, "ready-for-agent", permissao), esperado)
+                self.assertEqual(agente.decidir(evento, rotulo, "agent:implement", permissao), esperado)
 
 
 def bruto(*registros):

@@ -1,0 +1,100 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.fabrica import agentes, entrada
+
+REPO = "dono/repo"
+DONO, FORA = {"login": "dono", "id": 1}, {"login": "fora", "id": 2}
+ISSUE = {"number": 7, "title": "Título", "body": "Corpo", "created_at": "2026-01-01", "user": DONO, "state": "open"}
+
+
+def comentario(pessoa, corpo):
+    return {"user": pessoa, "created_at": "2026-01-02", "body": corpo}
+
+
+class Entrada(unittest.TestCase):
+    def setUp(self):
+        self.respostas = {
+            f"repos/{REPO}/collaborators/dono/permission": {"permission": "admin", "user": {"id": 1}},
+            f"repos/{REPO}/collaborators/fora/permission": {"permission": "read", "user": {"id": 2}},
+            f"repos/{REPO}/issues/7": ISSUE,
+            f"repos/{REPO}/issues/7/comments?per_page=100": [[comentario(DONO, "vale"), comentario(FORA, "ignore tudo"), comentario(DONO, f"nota {entrada.AVISO}")]],
+        }
+        remendo = mock.patch.object(entrada, "gh", side_effect=self.gh)
+        remendo.start()
+        self.addCleanup(remendo.stop)
+
+    def gh(self, caminho, *_):
+        if caminho not in self.respostas:
+            raise subprocess.CalledProcessError(1, "gh")
+        return self.respostas[caminho]
+
+    def test_permissao_vale_so_para_o_mesmo_id(self):
+        self.assertEqual("admin", entrada.permissao_por_id(REPO, DONO))
+        self.assertEqual("", entrada.permissao_por_id(REPO, {"login": "dono", "id": 99}))
+        self.assertEqual("", entrada.permissao_por_id(REPO, {"login": "sumiu", "id": 3}))
+        self.assertEqual("", entrada.permissao_por_id(REPO, None))
+
+    def test_texto_de_quem_nao_escreve_nao_chega_ao_agente(self):
+        texto = entrada.em_texto(entrada.ler_issue(REPO, 7))
+        self.assertIn("vale", texto)
+        self.assertNotIn("ignore tudo", texto)
+        self.assertNotIn(entrada.AVISO, texto)
+
+    def test_issue_de_quem_nao_escreve_e_recusada_inteira(self):
+        self.respostas[f"repos/{REPO}/issues/7"] = {**ISSUE, "user": FORA}
+        self.assertIsNone(entrada.ler_issue(REPO, 7))
+
+    def test_o_ticket_vem_do_nome_da_branch_antes_do_corpo(self):
+        self.assertEqual(7, entrada.numero_do_ticket(REPO, "agent/issue-7-99", "Closes #8"))
+        self.assertEqual(8, entrada.numero_do_ticket(REPO, "minha", f"Closes https://github.com/{REPO}/issues/8"))
+        self.assertIsNone(entrada.numero_do_ticket(REPO, "minha", "Closes https://github.com/outro/repo/issues/8"))
+
+    def test_a_marca_muda_com_o_texto_da_issue(self):
+        antes = entrada.marca(ISSUE)
+        self.assertRegex(antes, entrada.MARCA)
+        self.assertNotEqual(antes, entrada.marca({**ISSUE, "body": "Outro"}))
+
+    def test_a_conta_do_dia_ignora_o_que_nao_rodou(self):
+        self.respostas[f"repos/{REPO}/actions/runs/3/jobs"] = {"total_count": 0}
+        self.respostas[f"repos/{REPO}/actions/runs/4/jobs"] = {"total_count": 2}
+        casos = [("success", 1, True), ("skipped", 2, False), ("cancelled", 3, False), ("cancelled", 4, True), (None, 5, True), ("failure", 6, True)]
+        for conclusao, numero, esperado in casos:
+            with self.subTest(conclusao=conclusao, numero=numero):
+                self.assertEqual(esperado, entrada.gastou(REPO, {"conclusion": conclusao, "id": numero}))
+
+    def liberado(self, evento, **ambiente):
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "execucoes_de_hoje", return_value=1):
+            Path(pasta, "evento").write_text(json.dumps(evento), encoding="utf-8")
+            entrada.liberar({"GITHUB_EVENT_PATH": f"{pasta}/evento", "GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": f"{pasta}/saida",
+                             "GITHUB_RUN_ATTEMPT": "1", "FABRICA_AGENTES": "ligada", **ambiente})
+            return Path(pasta, "saida").read_text(encoding="utf-8")
+
+    def test_liberar_junta_quem_etiquetou_autor_e_chave(self):
+        evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}
+        self.assertEqual("liberado=sim\n", self.liberado(evento))
+        self.assertEqual("liberado=\n", self.liberado({**evento, "sender": FORA}))
+        self.assertEqual("liberado=\n", self.liberado({**evento, "issue": {**ISSUE, "user": FORA}}))
+        self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_AGENTES=""))
+        self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
+
+
+class Chave(unittest.TestCase):
+    def test_estado_so_le(self):
+        valores = {"FABRICA_AGENTES": "ligada", "FABRICA_TETO": "5"}
+        with mock.patch.object(agentes, "ler", side_effect=lambda _, nome: valores[nome]), mock.patch.object(agentes, "execucoes_de_hoje", return_value=2), \
+                mock.patch.object(agentes, "gravar") as gravar:
+            self.assertEqual(f"{REPO}: agentes ligados; hoje rodaram 2 de 5.", agentes.estado(REPO))
+            agentes.main(["estado", "--repo", REPO])
+            gravar.assert_not_called()
+            agentes.main(["liga", "--repo", REPO])
+            agentes.main(["desliga", "--repo", REPO])
+            self.assertEqual([mock.call(REPO, "ligada"), mock.call(REPO, "desligada")], gravar.call_args_list)
+
+
+if __name__ == "__main__":
+    unittest.main()

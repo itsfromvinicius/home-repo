@@ -1,0 +1,23 @@
+{
+  "env": {
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"
+  },
+  "includeCoAuthoredBy": false,
+  "allowManagedHooksOnly": true,
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Agent",
+      "Skill",
+      "TodoWrite"
+    ],
+    "deny": [
+      "Read(//proc/**)"
+    ]
+  }
+}

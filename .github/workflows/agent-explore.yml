@@ -1,0 +1,292 @@
+name: Agent — Explore The Tickets
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: ${{ github.event.label.name == 'agent:explore' && 'agent-explore' || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  liberar:
+    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:explore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+
+    outputs:
+      liberado: ${{ steps.liberar.outputs.liberado }}
+      batch: ${{ steps.batch.outputs.numbers }}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check who asked, the switch and the daily cap
+        id: liberar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+        run: python3 -m scripts.fabrica.entrada liberar
+
+      - name: List the batch
+        if: steps.liberar.outputs.liberado
+        id: batch
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sleep 5
+
+          GH_TOKEN="$READ_TOKEN" python3 -m scripts.fabrica.entrada lote
+
+          numbers="$(jq -c '[.[].number] | sort' /tmp/explore/issues.json)"
+          echo "Batch: $numbers"
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+
+          if [ "$numbers" != "[]" ]; then
+            gh label create "agent:in-progress" --color FBCA04 \
+              --description "An agent is working on this right now" || true
+            gh label create "agent:blocked" --color B60205 \
+              --description "An agent run failed here. Its comment says how to retry" || true
+          fi
+          for n in $(jq -r '.[]' <<< "$numbers"); do
+            gh issue edit "$n" --remove-label "agent:explore" || true
+            gh issue edit "$n" --remove-label "agent:blocked" || true
+            gh issue edit "$n" --add-label "agent:in-progress"
+          done
+
+      - name: Hand the batch to the agent
+        if: steps.liberar.outputs.liberado && steps.batch.outputs.numbers != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: batch
+          path: /tmp/explore/issues.json
+
+  explore:
+    needs: liberar
+    if: needs.liberar.outputs.liberado && needs.liberar.outputs.batch != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+
+    outputs:
+      plan: ${{ steps.plan.outputs.json }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --ignore-scripts --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
+          git config core.hooksPath .githooks
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+
+      - name: Keep the Claude key away from the agent's commands
+        run: bash scripts/fabrica/blindar.sh
+
+      - name: Install agent-browser
+        run: |
+          npm install -g agent-browser@0.27.0
+          agent-browser install
+
+      - name: Take the batch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: batch
+          path: /tmp/explore
+
+      - name: Explore
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OUTPUT_DIR: ${{ runner.temp }}
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts
+
+      - name: Hand the plan to the apply job
+        id: plan
+        run: |
+          set -euo pipefail
+          python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/plan.json"
+          echo "json=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the screenshots to the apply job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: explore-evidence
+          path: /tmp/evidence/*.png
+          if-no-files-found: ignore
+
+  apply:
+    needs: [liberar, explore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the screenshots from the explore job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: explore-evidence
+          path: /tmp/evidence
+          merge-multiple: true
+
+      - name: Check the plan
+        env:
+          BATCH: ${{ needs.liberar.outputs.batch }}
+          PLAN: ${{ needs.explore.outputs.plan }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PLAN" > /tmp/plan.json
+          [ -s /tmp/plan.json ] || { echo "The explore run returned no plan." >&2; exit 1; }
+          python3 -m scripts.fabrica.entrega texto /tmp/plan.json
+
+          jq -r --argjson batch "$BATCH" '
+            .issues as $plan
+            | [
+                (if ([$plan[].number] | sort) != $batch
+                 then "The plan needs exactly one entry for each of \($batch)."
+                 else empty end),
+
+                ($plan[] | select(.tag | IN("easy-call", "needs-a-human", "blocked") | not)
+                 | "#\(.number) has a tag this workflow does not know: \(.tag)."),
+
+                ($plan[] | select((.comment // "") | test("\\S") | not)
+                 | "#\(.number) has an empty comment."),
+
+                ($plan[] | select(.duplicate_of) | . as $dup
+                 | select([$plan[] | select(.number == $dup.duplicate_of and (.duplicate_of | not))] == [])
+                 | "#\(.number) is a duplicate of #\(.duplicate_of), which is not a surviving issue in this batch.")
+              ]
+            | .[]
+          ' /tmp/plan.json > /tmp/problems.txt
+
+          if [ -s /tmp/problems.txt ]; then
+            echo "Refusing the plan. Nothing was written, and the finish job marks the batch agent:blocked." >&2
+            cat /tmp/problems.txt >&2
+            exit 1
+          fi
+
+      - name: Apply the plan
+        run: |
+          set -euo pipefail
+          gh label create "needs-a-human" --color D93F0B \
+            --description "The factory stopped here" || true
+          gh label create "agent:implement" --color 5319E7 \
+            --description "Hand this issue to the implementer agent" || true
+
+          shopt -s nullglob
+
+          for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' /tmp/plan.json); do
+            entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' /tmp/plan.json)"
+            dup="$(jq -r '.duplicate_of // empty' <<< "$entry")"
+            tag="$(jq -r '.tag' <<< "$entry")"
+
+            if [ -n "$dup" ]; then
+              next="Closed as duplicate of #$dup."
+            elif [ "$tag" = "easy-call" ]; then
+              next="Easy call. Handed to the implementer. Nobody is being asked first."
+            else
+              next="Stopped at \`$tag\`. Settle the open questions, then label \`agent:implement\` yourself."
+            fi
+
+            jq -r '.comment' <<< "$entry" > /tmp/comment.md
+            printf '\n\n---\n\n_%s_ [Logs](%s)\n' "$next" "$RUN_URL" >> /tmp/comment.md
+            attach=()
+            for png in /tmp/evidence/"$n"-*.png; do attach+=(--attach "$png"); done
+            gh issue comment "$n" --body-file /tmp/comment.md "${attach[@]}"
+
+            if [ -n "$dup" ]; then
+              gh issue edit "$n" --remove-label "agent:in-progress"
+              gh api --method PATCH "repos/$GH_REPO/issues/$n" \
+                -f state=closed -f state_reason=duplicate --silent
+            elif [ "$tag" = "easy-call" ]; then
+              gh issue edit "$n" \
+                --remove-label "agent:in-progress" --add-label "agent:implement"
+            else
+              gh issue edit "$n" \
+                --remove-label "agent:in-progress" --add-label "needs-a-human"
+            fi
+          done
+
+  finish:
+    needs: [liberar, explore, apply]
+    if: always() && needs.liberar.outputs.batch != '' && needs.liberar.outputs.batch != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions: {}
+
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+      GH_REPO: ${{ github.repository }}
+      BATCH: ${{ needs.liberar.outputs.batch }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Mark blocked on failure
+        if: contains(needs.*.result, 'failure')
+        run: |
+          for n in $(jq -r '.[]' <<< "$BATCH"); do
+            gh issue view "$n" --json labels --jq '.labels[].name' \
+              | grep -qx "agent:in-progress" || continue
+            gh issue edit "$n" --add-label "agent:blocked" || true
+            gh issue comment "$n" --body \
+              "Explore run **failed** — [logs](${RUN_URL}). Re-add \`agent:explore\` to retry. <!-- factory:status -->"
+          done
+
+      - name: Always remove in-progress
+        if: always()
+        run: |
+          for n in $(jq -r '.[]' <<< "$BATCH"); do
+            gh issue edit "$n" --remove-label "agent:in-progress" || true
+          done

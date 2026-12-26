@@ -1,0 +1,388 @@
+name: Agent — Review A Pull Request
+
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event.label.name == 'agent:review' && format('agent-review-{0}', github.event.pull_request.number) || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  liberar:
+    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+
+    outputs:
+      liberado: ${{ steps.liberar.outputs.liberado }}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check who asked, the switch and the daily cap
+        id: liberar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+        run: python3 -m scripts.fabrica.entrada liberar
+
+      - name: Transition labels
+        if: steps.liberar.outputs.liberado
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh label create "agent:in-progress" --color FBCA04 \
+            --description "An agent is working on this right now" || true
+          gh label create "agent:blocked" --color B60205 \
+            --description "An agent run failed here. Its comment says how to retry" || true
+          gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
+          gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
+          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
+
+      - name: Collect the ticket
+        if: steps.liberar.outputs.liberado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m scripts.fabrica.entrada spec
+          cat /tmp/review-spec.md
+
+      - name: Hand the ticket to the reviewer
+        if: steps.liberar.outputs.liberado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: spec
+          path: /tmp/review-spec.md
+
+  review:
+    needs: liberar
+    if: needs.liberar.outputs.liberado
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout the factory's own rules
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Keep the rules out of the pull request's reach
+        run: |
+          cp -a . "$RUNNER_TEMP/factory"
+          echo "FABRICA=$RUNNER_TEMP/factory" >> "$GITHUB_ENV"
+
+      - name: Checkout the pull request
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a pull request that configures its own reviewer
+        run: |
+          for path in .sandcastle/.env .claude/settings.json .claude/settings.local.json .mcp.json; do
+            if [ -e "$path" ]; then
+              echo "::error::The pull request carries $path, which would configure the reviewer."
+              exit 1
+            fi
+          done
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r "$FABRICA/scripts/freios/requirements.txt" -r "$FABRICA/scripts/video/requirements-montar.txt"
+          npm ci --ignore-scripts --prefix scripts/freios
+          npm ci --ignore-scripts --prefix "$FABRICA/.sandcastle"
+          git config core.hooksPath .githooks
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+
+      - name: Keep the Claude key away from the agent's commands
+        run: bash "$FABRICA/scripts/fabrica/blindar.sh"
+
+      - name: Install agent-browser
+        run: |
+          npm install -g agent-browser@0.27.0
+          agent-browser install
+
+      - name: Open the branch
+        run: |
+          set -euo pipefail
+          git config user.name "agent-factory[bot]"
+          git config user.email "48294278+itsfromvinicius@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          if [ "$(git config core.hooksPath)" != ".githooks" ]; then
+            echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
+            exit 1
+          fi
+
+      - name: Take the ticket
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: spec
+          path: /tmp
+
+      - name: Review the pull request
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OUTPUT_DIR: ${{ runner.temp }}
+        run: |
+          "$FABRICA/.sandcastle/node_modules/.bin/tsx" "$FABRICA/.sandcastle/agent-workflows/review/review.ts"
+
+      - name: Pack the commits, the text and the screenshots
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::warning::The review left uncommitted changes. Only its commits are pushed."
+            git status --short
+          fi
+          delivery="$PWD"
+          cd "$FABRICA"
+          GIT_DIR="$delivery/.git" python3 -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" /tmp/review-verdict.md "$RUNNER_TEMP/review-comments.json"
+
+      - name: Hand them to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: delivery
+          path: ${{ runner.temp }}/delivery
+
+  publish:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    outputs:
+      fallback: ${{ steps.push.outputs.fallback }}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the reviewer's work
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery
+          path: /tmp/delivery
+
+      - name: Check the reviewer's work
+        id: receive
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/evidence
+          find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
+          status=0
+          python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT" || status=$?
+          cp /tmp/delivery/review-verdict.md /tmp/review-verdict.md
+          exit "$status"
+
+      - name: Push the review's fixes
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          LEFT_SHA: ${{ steps.receive.outputs.head }}
+        run: |
+          set -euo pipefail
+          if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
+            echo "The review made no commits. Nothing to push."
+            exit 0
+          fi
+          git log --oneline "$HEAD_SHA..$LEFT_SHA"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          push_to() {
+            git -c core.hooksPath=/dev/null \
+              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push "https://github.com/${GH_REPO}.git" "${LEFT_SHA}:refs/heads/$1"
+          }
+          if push_to "$BRANCH"; then
+            exit 0
+          fi
+          echo "::warning::The push to $BRANCH was rejected. Pushing the fixes to $FALLBACK_BRANCH instead."
+          push_to "$FALLBACK_BRANCH"
+          echo "fallback=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request for the rejected push
+        id: fallback
+        if: steps.push.outputs.fallback == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The \`agent:review\` run on #${PR_NUMBER} committed fixes on top of \`${BRANCH}\`,"
+            echo "but \`${BRANCH}\` moved during the run and the push was rejected. These are those fixes,"
+            echo "so they are not lost. Keep this PR or #${PR_NUMBER}, and close the other."
+            echo ""
+            echo "Built unattended by [this run](${RUN_URL})."
+          } > /tmp/review-fallback.md
+          url="$(gh pr create \
+            --draft \
+            --base "$BASE_REF" \
+            --head "$FALLBACK_BRANCH" \
+            --title "$(gh pr view "$PR_NUMBER" --json title --jq .title) (review run ${{ github.run_id }})" \
+            --body-file /tmp/review-fallback.md)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Post the verdict on the pull request
+        if: always() && steps.receive.outputs.head
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FALLBACK: ${{ steps.push.outputs.fallback }}
+          WORKFLOW_REFUSED: ${{ steps.receive.outputs.workflow_refused }}
+          FALLBACK_URL: ${{ steps.fallback.outputs.url }}
+        run: |
+          set -euo pipefail
+          [ -s /tmp/review-verdict.md ] || \
+            echo "The review run produced no verdict. See the logs. Re-add \`agent:review\` to retry." \
+              > /tmp/review-verdict.md
+          if [ "$WORKFLOW_REFUSED" = "true" ]; then
+            {
+              echo ""
+              echo "**Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
+            } >> /tmp/review-verdict.md
+          fi
+          if [ "$FALLBACK" = "true" ]; then
+            {
+              echo ""
+              echo "The push of this review's fixes to \`$BRANCH\` was **rejected**: the branch moved during this run. Nothing was force-pushed."
+              echo "The fixes are on \`$FALLBACK_BRANCH\`${FALLBACK_URL:+, opened as ${FALLBACK_URL}}. Labelled \`agent:blocked\`: keep one of the two PRs."
+            } >> /tmp/review-verdict.md
+          fi
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "Reviewed by the review workflow — [logs](${RUN_URL}). This run"
+            echo "saw the diff, the standards and the ticket, and nothing else."
+          } >> /tmp/review-verdict.md
+          shopt -s nullglob
+          attach=()
+          for png in /tmp/evidence/*.png; do attach+=(--attach "$png"); done
+          gh pr comment "$PR_NUMBER" --body-file /tmp/review-verdict.md "${attach[@]}"
+
+      - name: Keep the reviewer's screenshots for that head
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: foto-${{ steps.receive.outputs.head }}
+          path: /tmp/evidence/*.png
+          if-no-files-found: ignore
+
+      - name: Post the inline comments
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          LEFT_SHA: ${{ steps.receive.outputs.head }}
+          TARGET: ${{ steps.fallback.outputs.number || github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          review="$RUNNER_TEMP/review-comments.json"
+          jq --arg head "$LEFT_SHA" '{commit_id: $head, event: "COMMENT", body: "The findings this review left for you, on their lines. The verdict is in its own comment.", comments: [.comments[] | {path, line, body, side: "RIGHT"}]}' \
+            /tmp/delivery/review-comments.json > "$review"
+          if [ "$(jq '.comments | length' "$review")" -eq 0 ]; then
+            echo "No inline comments: the review fixed or passed everything."
+            exit 0
+          fi
+          gh api --method POST "repos/$GH_REPO/pulls/$TARGET/reviews" \
+            --input "$review" --silent
+
+      - name: Mark the pull request ready
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          if grep -q '## Standards:' /tmp/review-verdict.md; then
+            gh pr ready "$PR_NUMBER"
+          else
+            echo "No verdict, so the PR stays a draft."
+          fi
+
+  finish:
+    needs: [liberar, review, publish]
+    if: always() && needs.liberar.outputs.liberado
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions: {}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Mark blocked on failure or a rejected push
+        if: contains(needs.*.result, 'failure') || needs.publish.outputs.fallback == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+
+      - name: Always remove in-progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh pr edit "$PR_NUMBER" --remove-label "agent:in-progress" || true

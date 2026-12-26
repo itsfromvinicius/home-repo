@@ -31,6 +31,7 @@ CAMINHOS_DE_TESTE = (
     "scripts/fabrica/etiqueta.py",
     ".githooks/pre-commit",
     ".github/workflows/freios.yml",
+    ".sandcastle/agent-workflows/review/prompt.md",
     "scripts/crew.py",
     ".pi/extensions/fm-calm.ts",
     "model_routing.json",
@@ -121,7 +122,7 @@ class RegistroPassa(unittest.TestCase):
     def test_caminhos_parecidos_mas_fora_da_lista_nao_sao_sensiveis(self):
         parecidos = [
             "scripts/crew.pyc", "scripts/crew.py.bak", "wiki/AGENTS.md", "docs/CLAUDE.md",
-            "model_routing.json.bak", "repos.jsonl", ".pit/x", ".github-old/x", ".agents/other/x",
+            "model_routing.json.bak", "repos.jsonl", ".pit/x", ".github-old/x", ".sandcastle-old/x", ".agents/other/x",
             "scripts/freios-old/x.py", ".agents/skills",
         ]
         self.assertEqual(caminhos_sensiveis(parecidos), [])

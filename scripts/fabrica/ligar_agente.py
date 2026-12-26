@@ -8,7 +8,7 @@ from scripts.freios.instalar import Falha, rodar
 CHAMADA = ".github/workflows/agente.yml"
 MODELO = Path(__file__).with_name("chamada-agente.yml")
 LOGIN = "CLAUDE_CODE_OAUTH_TOKEN"
-ROTULO = "ready-for-agent"
+ROTULO = "agent:implement"
 FALTA_LOGIN = f"o login do agente (segredo {LOGIN} do repositório)"
 FALTA_PERMISSAO = ("a permissão para o Actions abrir PR (Settings, Actions, General, "
                    "\"Allow GitHub Actions to create and approve pull requests\")")
