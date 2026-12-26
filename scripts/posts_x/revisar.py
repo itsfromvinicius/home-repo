@@ -111,7 +111,7 @@ def _somar_notas(post, notas):
 
 def registrar(pasta, **fato):
     arquivo = guarda.pasta_privada(pasta / "revisar") / "registro.jsonl"
-    linha = {"quando": _agora().isoformat(timespec="seconds")} | {k: str(v)[:200] for k, v in fato.items()}
+    linha = {"quando": _agora().isoformat(timespec="seconds")} | {k: str(v)[:2000] for k, v in fato.items()}
     with open(arquivo, "a", encoding="utf-8") as saida:
         saida.write(json.dumps(linha, ensure_ascii=False) + "\n")
     arquivo.chmod(0o600)

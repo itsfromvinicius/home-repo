@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, marcar, revisar, saiu, texto
+from scripts.posts_x import fila, marcar, recados, revisar, saiu, texto
 
 PAGINA = Path(__file__).with_name("mao.html")
 ARQUIVO = "na-mao.json"
@@ -191,10 +191,9 @@ class Pedido(BaseHTTPRequestHandler):
             return self._recusar(409, str(recusa), acao, pedido)
         except ValueError:
             return self._recusar(400, "pedido ilegível", acao, {})
-        revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho)
+        revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho, aviso=aviso or "")
         self._json(200, resposta)
-        if aviso:
-            self.server.avisar(aviso)
+        recados.avisar_ou_deixar(self.server, aviso)
         return None
 
     def _recusar(self, codigo, motivo, acao, pedido):
@@ -275,13 +274,17 @@ class Pedido(BaseHTTPRequestHandler):
         feito, resposta = anotar(self.server.pasta, versao)
         if not feito:
             return self._json(409, {"erro": resposta})
-        avisado = self.server.avisar(f"x-posts: o dono marcou JÁ POSTEI na página (post que começa com '{resposta}')")
+        aviso = f"x-posts: o dono marcou JÁ POSTEI na página (post que começa com '{resposta}')"
+        aparelho = self.headers.get("User-Agent") or "página de postar"
+        revisar.registrar(self.server.pasta, acao="ja-postei", post=numero or "", ok=True, aparelho=aparelho, aviso=aviso)
+        avisado = recados.avisar_ou_deixar(self.server, aviso)
         return self._json(200, {"avisado": avisado})
 
 
 def servidor(pasta, porta, aviso):
     novo = ThreadingHTTPServer(("127.0.0.1", porta), Pedido)
     novo.pasta, novo.avisar = pasta, aviso
+    novo.recados = recados.PASTA if pasta.resolve() == fila.PASTA.resolve() else None
     return novo
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from scripts.coletor import x_entrada
-from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, revisar, robo_pc, toque
+from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, recados, revisar, robo_pc, toque
 
 PORTA = 4490
 MAO_NA_REDE = 8490
@@ -301,8 +301,8 @@ class Pedido(mao.Pedido):
         except Exception as erro:
             self.server.avisar(f"x-posts: ERRO no toque de {campos.get('id')}: {type(erro).__name__}")
             return "deu erro no meio. Confira no X antes de tocar de novo"
-        revisar.registrar(self.server.pasta, acao=f"toque {campos.get('caminho')}", post=campos.get("id"), ok=True)
-        self.server.avisar(aviso)
+        revisar.registrar(self.server.pasta, acao=f"toque {campos.get('caminho')}", post=campos.get("id"), ok=True, aviso=aviso or "")
+        recados.avisar_ou_deixar(self.server, aviso)
         return recado
 
     def _voltou_do_x(self, consulta):
@@ -326,7 +326,7 @@ class Pedido(mao.Pedido):
             self.end_headers()
             return None
         if caminho == "/app/dados.json":
-            return self._json(200, dados(self.server.pasta, self.server.a_mao))
+            return self._json(200, recados.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados))
         if caminho.startswith("/app/img/"):
             return self._imagem_do_app(caminho.removeprefix("/app/img/"))
         if caminho.startswith("/app/"):
@@ -366,12 +366,9 @@ class Pedido(mao.Pedido):
             self.server.avisar(f"x-posts: ERRO de arquivo no app em {acao} ({pedido.get('id')})")
             return self._recusar(500, "deu erro no meio. Confira no X antes de tentar de novo", acao, pedido)
         aparelho = self.headers.get("User-Agent", "")
-        revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho)
+        revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho, aviso=aviso or "")
         self._json(200, resposta)
-        if aviso:
-            self.server.avisar(aviso)
-        if aviso and acao == "comentar":
-            self.server.avisar(aviso, "home-x-posts")
+        recados.avisar_ou_deixar(self.server, aviso)
         return None
 
 
@@ -382,6 +379,7 @@ def servidor(pasta, porta, telas, conexao):
     novo.real, novo.toques, novo.recado, novo.vez = real, deque(maxlen=20), "", threading.Lock()
     novo.caminhos, novo.usados = None, deque(maxlen=20)
     novo.a_mao = f"https://{urlsplit(conexao.volta).hostname}:{MAO_NA_REDE}/" if conexao and real else ""
+    novo.recados = recados.PASTA if real else None
     novo.avisar = mao.avisar if real else lambda *_: True
     return novo
 
