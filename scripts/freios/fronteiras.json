@@ -43,6 +43,8 @@
       "crew"
     ],
     "scripts/freios": [
+      "achados",
+      "achados_issues",
       "contexto",
       "de_fora",
       "github_api",

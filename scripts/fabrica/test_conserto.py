@@ -125,12 +125,33 @@ class Liberar(Base):
             "veredito": "FINDINGS",
             "risco": "BAIXA",
             "porta": {},
-            "achados": [{"arquivo": "a.py", "linha": 1, "problema": "soma errada"}],
+            "achados": [
+                {
+                    "arquivo": "a.py",
+                    "linha": 1,
+                    "oque": "soma errada",
+                    "repeticao": 3,
+                    "perigo": 3,
+                    "prova": "2 e 2 dá 5",
+                    "seguranca": False,
+                },
+                {
+                    "arquivo": "a.py",
+                    "linha": 2,
+                    "oque": "nome feio",
+                    "repeticao": 3,
+                    "perigo": 1,
+                    "prova": "linha 2",
+                    "seguranca": False,
+                },
+            ],
         }
         registro = veredito.Registro(self.head, "a", "b", False, "")
         self.github.comentarios[5] = [veredito.marca(dado, registro)]
         conserto.liberar(self.ambiente())
-        self.assertIn("soma errada", (self.pasta / "quebrou.md").read_text(encoding="utf-8"))
+        quebrou = (self.pasta / "quebrou.md").read_text(encoding="utf-8")
+        self.assertIn("soma errada", quebrou)
+        self.assertNotIn("nome feio", quebrou)
 
     def test_maquina_nao_gasta_tentativa_nem_agente(self):
         self.github.log = "npm error ECONNRESET"

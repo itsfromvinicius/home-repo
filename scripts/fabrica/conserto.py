@@ -73,7 +73,9 @@ def o_que_quebrou(ambiente, comentarios, head):
         return classe, f"Os checks reprovaram. Fim do log de cada um:\n\n{log}"
     parecer = ultimo_parecer(comentarios, head)
     if parecer and parecer["veredito"] == veredito.ACHADOS:
-        return falha.DEFEITO, "Achados do revisor:\n\n" + json.dumps(parecer["achados"], ensure_ascii=False, indent=1)
+        return falha.DEFEITO, "Achados do revisor:\n\n" + json.dumps(
+            veredito.a_consertar(parecer["achados"]), ensure_ascii=False, indent=1
+        )
     return falha.DEFEITO, "A PR tem conflito com a branch principal de agora."
 
 
