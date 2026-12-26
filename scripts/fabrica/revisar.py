@@ -181,7 +181,7 @@ def publicar(ambiente):
     estado = f"Porta: **{decidida['qual']}**. Etiqueta: `{nova}`. [Execução]({execucao})\n{motivos}{pede}\n\n{veredito.marca(dado, registro)}"
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": estado}))
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": veredito.texto_do_registro(dado, registro)}), token=ambiente["REGISTRO_TOKEN"])
-    check_da_porta.publicar(repo, head, ambiente["CORPO"], check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova])
+    check_da_porta.publicar(repo, head, ambiente["CORPO"], (check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova]))
     trocar_etiqueta(repo, numero, nova)
     saida(ambiente, destino=nova)
     print(f"✓ {dado['veredito']} em {head}: {nova}")
@@ -192,7 +192,7 @@ def parar(ambiente):
     motivo = "a PR mexe em `.github/` ou na Fábrica: a revisão é manual" if ambiente["MANUAL"] else "a execução falhou"
     link = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": f"A Fábrica parou nesta PR: {motivo}. Execução: {link}"}))
-    check_da_porta.publicar(repo, ambiente["HEAD"], ambiente["CORPO"], check_da_porta.VERMELHO, MEXE_NA_FABRICA if ambiente["MANUAL"] else FALTA[PARADA])
+    check_da_porta.publicar(repo, ambiente["HEAD"], ambiente["CORPO"], (check_da_porta.VERMELHO, MEXE_NA_FABRICA if ambiente["MANUAL"] else FALTA[PARADA]))
     trocar_etiqueta(repo, numero, PARADA)
 
 

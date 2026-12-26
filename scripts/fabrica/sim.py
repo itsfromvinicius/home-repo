@@ -39,7 +39,7 @@ def conferir(repo, principal, pedido):
 
 def aprovar(repo, numero, conferida):
     head, corpo, vai_para_a_fila = conferida
-    check_da_porta.publicar(repo, head, corpo, check_da_porta.VERDE, "O dono disse sim a este commit")
+    check_da_porta.publicar(repo, head, corpo, (check_da_porta.VERDE, "O dono disse sim a este commit"))
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": f"O dono disse sim ao commit {head}. {'Vai para a fila de merge' if vai_para_a_fila else 'Falta juntar à mão'}. Um commit novo pede outro sim."}))
     if vai_para_a_fila:
         trocar_etiqueta(repo, numero, "fabrica:pronta")

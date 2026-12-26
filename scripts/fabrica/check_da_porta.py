@@ -22,7 +22,8 @@ def gravar(repo, head, dado):
     gh(caminho, "--method", metodo, "--input", "-", entrada=json.dumps({"status": "completed", **corpo}))
 
 
-def publicar(repo, head, corpo, conclusao, titulo):
+def publicar(repo, head, corpo, parecer):
+    conclusao, titulo = parecer
     gravar(repo, head, {"name": NOME, "conclusion": conclusao, "external_id": corpo, "output": {"title": titulo, "summary": titulo}})
 
 

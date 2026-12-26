@@ -137,7 +137,7 @@ def sair_da_fila(ambiente, erro):
     texto = f"Saiu da fila de merge, no commit {head}: {motivo}.\nAs outras PRs seguem. Para voltar: conserte ou atualize a branch e ponha `agent:review`. [Execução]({execucao})"
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": texto}))
     if quebrou:
-        check_da_porta.publicar(repo, head, "", check_da_porta.VERMELHO, "Saiu da fila de merge: precisa de conserto")
+        check_da_porta.publicar(repo, head, "", (check_da_porta.VERMELHO, "Saiu da fila de merge: precisa de conserto"))
     trocar_etiqueta(repo, numero, CORRIGIR if quebrou else PARADA)
 
 
