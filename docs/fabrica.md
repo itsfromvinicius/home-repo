@@ -22,6 +22,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 | `agent:implement` na issue | `agent-implement.yml` | PR em rascunho, já com `agent:review` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer, comentários nas linhas e a PR fora de rascunho |
 
+- Implementar roda em Sonnet 5.6 e revisar em Opus 5.6, os dois em esforço médio (`shared/common.ts`). O agente roda só os testes do que mudou; a suíte inteira é do CI, e o merge espera por ela.
 - Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.

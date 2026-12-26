@@ -113,7 +113,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt -r scripts/mutar/requirements.txt
           npm ci --ignore-scripts --prefix scripts/freios
           npm ci --ignore-scripts --prefix .sandcastle
           git config core.hooksPath .githooks
