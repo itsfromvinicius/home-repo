@@ -22,7 +22,11 @@ def _ler(feito):
         return None, f"{feito.stderr}\n{feito.stdout}"
     if dados.get("status") != "SUCCESS":
         return None, f"{json.dumps(dados, ensure_ascii=False)}\n{feito.stderr}"
-    return str(dados.get("response") or ""), ""
+    resposta = str(dados.get("response") or "")
+    if not resposta.strip():
+        erros = [str(e["error"]) for e in eventos if e.get("error")]
+        return None, "\n".join(["resposta vazia", feito.stderr, *erros])
+    return resposta, ""
 
 
 def perguntar(modelo, pedido):
