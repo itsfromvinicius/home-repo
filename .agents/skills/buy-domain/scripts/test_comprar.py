@@ -4,7 +4,7 @@ import sys
 import unittest
 
 from falso_vps import AQUI, ComFalsos
-from falsos_fornecedores import CONTA, D, Loja, abrir
+from falsos_fornecedores import CONTA, D, NAMESERVERS, Loja, abrir
 
 HOSTINGER, CLOUDFLARE = "/api/domains/v1/portfolio", CONTA + "registrations"
 
@@ -29,6 +29,9 @@ class ComLoja(ComFalsos):
         )
         for nome in ("CREW_AGENT_NAME", "CREW_CHIEF_EM"):
             self.env.pop(nome, None)
+
+    def registros(self):
+        return [(r["name"], r["content"], r["proxied"]) for r in self.loja.dns]
 
     def comprar(self, *args):
         feito = self.rodar("comprar.py", D, *args)
@@ -91,37 +94,42 @@ class Comprar(ComLoja):
         self.ligar()
         self.confere(0, [HOSTINGER], "pronto: https://%s/ no ar" % D)
         self.assertFalse(self.loja.renova)
-        self.assertEqual(
-            {z["name"]: z["records"] for z in self.loja.zona}, {n: [{"content": "127.0.0.1"}] for n in ("@", "www")}
-        )
+        self.assertEqual(self.registros(), [(D, "127.0.0.1", True), ("www." + D, "127.0.0.1", True)])
+        self.assertEqual(self.loja.servidores, NAMESERVERS)
 
     def test_estacionamento_sai_do_dominio_novo_e_o_email_fica(self):
-        self.ligar()
-        email, parado = (
-            {"name": "@", "type": "MX", "records": [{"content": "mx."}]},
-            {"name": "www", "type": "CNAME", "records": [{"content": "parking."}]},
-        )
-        self.loja.zona = [email, parado]
-        self.confere(0, [HOSTINGER])
-        self.assertIn(email, self.loja.zona)
-        self.assertNotIn(parado, self.loja.zona)
+        self.ligar(hostinger=5999)
+        email = {"id": "e", "type": "MX", "name": D, "content": "mx.invalid"}
+        parado = {"id": "p", "type": "CNAME", "name": "www." + D, "content": "parking.invalid"}
+        self.loja.dns = [email, parado]
+        self.confere(0, [CLOUDFLARE])
+        self.assertIn(email, self.loja.dns)
+        self.assertNotIn(parado, self.loja.dns)
 
     def test_dominio_que_ja_era_nosso_nao_perde_registro(self):
         self.ligar()
         self.loja.nossos.add("hostinger")
-        self.loja.zona = [{"name": "www", "type": "CNAME", "records": [{"content": "loja."}]}]
-        self.confere(7, [], "loja.")
-        self.assertEqual(len(self.loja.zona), 1)
+        self.loja.zona = [{"name": "@", "type": "MX", "records": [{"content": "mx.invalid"}]}]
+        self.confere(7, [], "mx.invalid")
+        self.assertNotEqual(self.loja.servidores, NAMESERVERS)
+
+    def test_nameserver_que_nao_pega_para(self):
+        self.ligar(nameserver_nao_pega=True)
+        self.confere(7, [HOSTINGER], "mostra os nameservers", "é nosso")
+
+    def test_zona_que_nao_ativa_sai_com_3_e_continua_depois(self):
+        self.ligar(zona="pending")
+        self.confere(3, [HOSTINGER], "ainda não ficou ativa")
+        self.loja.opcoes["zona"] = "active"
+        self.confere(0, [HOSTINGER])
+        self.assertEqual(len(self.loja.dns), 2)
 
     def test_cloudflare_mais_barata_vai_ate_o_site_no_ar(self):
         self.ligar(hostinger=5999)
         self.confere(0, [CLOUDFLARE], "pronto: https://%s/ no ar" % D)
         pedido = next(c[2] for c in self.loja.chamadas if c[:2] == ("POST", CLOUDFLARE))
         self.assertEqual(pedido, {"domain_name": D, "years": 1, "auto_renew": False})
-        self.assertEqual(
-            [(r["name"], r["content"], r["proxied"]) for r in self.loja.dns],
-            [(D, "127.0.0.1", False), ("www." + D, "127.0.0.1", False)],
-        )
+        self.assertEqual(self.registros(), [(D, "127.0.0.1", True), ("www." + D, "127.0.0.1", True)])
 
     def test_cloudflare_em_andamento_espera_o_fim(self):
         self.ligar(hostinger=5999, resposta_cf=202)

@@ -93,31 +93,3 @@ def comprar(dominio, valor):
         ficha = registro(dominio) or {}
         if ficha.get("auto_renew") is not False:
             h.parar(7, "a renovação automática não aparece desligada; desligue em dash.cloudflare.com")
-
-
-def zona(dominio):
-    for _ in range(TENTATIVAS):
-        estado, dados = cf.call("GET", "/zones?name=" + dominio)
-        if estado == 200 and dados.get("result"):
-            return dados["result"][0]["id"]
-        time.sleep(ESPERA)
-    h.parar(7, "a zona de DNS de %s ainda não apareceu na Cloudflare; rode de novo" % dominio)
-
-
-def apontar_nome(base, nome, ip):
-    registros = cf.call("GET", "%s?name=%s" % (base, nome))[1]["result"]
-    outros = [r for r in registros if r["type"] in ("AAAA", "CNAME")]
-    atuais = [r for r in registros if r["type"] == "A"]
-    if outros or len(atuais) > 1:
-        h.parar(7, "o DNS de %s já tem registros que eu não troco sozinho: %s" % (nome, json.dumps(registros)))
-    corpo = {"type": "A", "name": nome, "content": ip, "proxied": False, "ttl": 60}
-    estado, dados = cf.call("PUT", "%s/%s" % (base, atuais[0]["id"]), corpo) if atuais else cf.call("POST", base, corpo)
-    if not dados.get("success") or dados["result"]["content"] != ip:
-        h.parar(7, "a Cloudflare não gravou o DNS de %s (%s): %s" % (nome, estado, json.dumps(dados.get("errors"))))
-
-
-def apontar(dominio, ip, _novo):
-    with h.momento(comprado, dominio):
-        base = "/zones/%s/dns_records" % zona(dominio)
-        for nome in (dominio, "www." + dominio):
-            apontar_nome(base, nome, ip)

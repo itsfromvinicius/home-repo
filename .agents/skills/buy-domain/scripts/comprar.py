@@ -10,6 +10,7 @@ import conferir  # noqa: E402
 import cotacao  # noqa: E402
 import hostinger  # noqa: E402
 import vps_site  # noqa: E402
+import zona_cf  # noqa: E402
 from domain_name import check_domain  # noqa: E402
 
 PERGUNTADO = 5
@@ -19,23 +20,12 @@ INICIO = time.monotonic()
 USO = """Compra um domínio com o sim do dono e põe o site no ar.
 Sem --decisao: cota nos dois fornecedores e manda ao dono a pergunta com botão. Com --decisao: compra só se aquele botão foi o sim, no máximo uma vez,
 com a renovação desligada, e segue para DNS, HTTPS e site. Domínio que já é nosso vai direto ao site. Rodar de novo é seguro.
-Saídas: 0 no ar; 2 nome inválido ou indisponível; 4 o preço subiu (pergunta nova enviada); 5 pergunta enviada, falta o sim; 6 sem o sim do dono;
+Saídas: 0 no ar; 2 nome inválido ou indisponível; 3 o DNS ainda não propagou (rode de novo); 4 o preço subiu (pergunta nova enviada); 5 pergunta enviada, falta o sim; 6 sem o sim do dono;
 7 um passo falhou; 8 falta cartão ou dados do dono; 9 já houve um pedido de compra sem resultado conhecido; 10 certificado; 11 o fornecedor não respondeu."""
 
 
 def dizer(passo, texto):
     print("[%5.1fs] %s: %s" % (time.monotonic() - INICIO, passo, texto), flush=True)
-
-
-def tirar_estacionamento(dominio):
-    caminho = "/api/dns/v1/zones/" + dominio
-    filtros = [
-        {"name": z["name"], "type": z["type"]}
-        for z in hostinger.ler(caminho)
-        if z["name"] in ("@", "www") and z["type"] in ("AAAA", "ALIAS", "CNAME")
-    ]
-    if filtros:
-        hostinger.chamar("DELETE", caminho, {"filters": filtros})
 
 
 class Hostinger:
@@ -50,13 +40,6 @@ class Hostinger:
     @staticmethod
     def comprar(dominio, valor):
         return hostinger.comprar(dominio, str(valor))
-
-    @staticmethod
-    def apontar(dominio, ip, novo):
-        with hostinger.momento(hostinger.dns_incerto, dominio, ip):
-            if novo:
-                tirar_estacionamento(dominio)
-            hostinger.apontar(dominio, ip)
 
 
 FORNECEDORES = {"hostinger": Hostinger, "cloudflare": cloudflare}
@@ -207,6 +190,13 @@ def publicar(dominio, ip, pasta):
         hostinger.parar(feito.returncode, "o domínio está comprado, mas o site não subiu; o motivo está acima.")
 
 
+def dns_incerto(dominio):
+    return (
+        "DNS: NÃO CONFIRMADO. O domínio %s é nosso; rodar o mesmo comando de novo é seguro e não compra outra vez."
+        % dominio
+    )
+
+
 def tudo(opcoes):
     try:
         dominio = check_domain(opcoes.dominio)
@@ -227,10 +217,15 @@ def tudo(opcoes):
     if not comprou:
         fornecedor.comprar(dominio, None)
     dizer("compra", "%s é nosso na %s, renovação desligada" % (dominio, nome))
-    fornecedor.apontar(dominio, ip, comprou)
+    guardada = cotacao.ler(dominio)
+    novo = os.path.lexists(hostinger.arquivo_da_trava(dominio)) and not (guardada or {}).get("publicado")
+    with hostinger.momento(dns_incerto, dominio):
+        zona_cf.apontar(dominio, ip, nome, novo)
     dizer("dns", "%s e www apontam para %s" % (dominio, ip))
     esperar_dns(dominio, ip)
     publicar(dominio, ip, opcoes.pasta)
+    if guardada:
+        cotacao.guardar(dict(guardada, publicado=True))
     dizer("pronto", "https://%s/ no ar" % dominio)
 
 
