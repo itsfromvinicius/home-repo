@@ -54,8 +54,10 @@ def post(bruto, perfil, lido_em):
     autor, identificador = achado.groups()
     escrita = PARTE.match(bruto["texto"])
     parte = int(escrita.group(1)) if escrita else None
-    fio = bruto["fio"] or parte == 1
+    continua = bruto.get("continua")
+    fio = bool(continua) or bruto["fio"] or parte == 1
     link = f"https://x.com{bruto['link']}"
+    primeira = f"https://x.com{continua}" if continua else link if parte in (None, 1) else None
     return {
         "id": f"x-ref:{identificador}",
         "fonte": "x-ref",
@@ -67,7 +69,7 @@ def post(bruto, perfil, lido_em):
         "texto_inteiro": not bruto["cortado"],
         "formato": _formato(bruto, fio),
         "titulo": bruto["artigo"],
-        "thread": {"parte": parte, "primeira": link if fio and parte in (None, 1) else None} if fio else None,
+        "thread": {"parte": parte, "primeira": primeira} if fio else None,
         "resposta": bruto["resposta"],
         "repost": bool(REPOSTOU.search(bruto["contexto"])) or autor.lower() != perfil.lower(),
         "fixado": bool(FIXADO.match(bruto["contexto"])),

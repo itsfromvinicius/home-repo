@@ -1,12 +1,15 @@
+import importlib.util
 import json
+import shutil
 import unittest
 from datetime import timedelta
 from unittest import mock
 
-from scripts.coletor import refs_x_pagina, rotina_vps, vps_chrome
+from scripts.coletor import refs_x_campos, refs_x_pagina, rotina_vps, vps_chrome
 from scripts.coletor.test_leitor_vps import AGORA, Aba, Base, bruto, dia_comum
 
 ERRO_NA_TELA = "Something went wrong. Try reloading. texto alheio"
+NAVEGADOR = shutil.which("google-chrome") if importlib.util.find_spec("playwright") else None
 
 
 class Quebrada(Aba):
@@ -189,6 +192,32 @@ class Interrompida(Base):
         self.assertEqual(self.ler(Rolando()), "ok")
         self.assertEqual(self.numeros(), [str(200000 + n) for n in range(12)])
         self.assertEqual(json.loads((self.persona / "robo-coleta/parciais.json").read_text(encoding="utf-8"))["bookmarks"], [])
+
+
+def celula(*posts):
+    artigos = "".join(f'<div><article role="none"><a href="/{autor}/status/{numero}">1h</a>{dentro}</article></div>' for autor, numero, dentro in posts)
+    return f"<li>{artigos}</li>"
+
+
+class Continuacao(unittest.TestCase):
+    def test_item_9_a_continuacao_da_propria_thread_aponta_a_primeira(self):
+        item = refs_x_campos.post(bruto(100002, continua="/ana/status/100001"), "ana", "")
+        self.assertEqual((item["thread"], item["formato"]), ({"parte": None, "primeira": "https://x.com/ana/status/100001"}, "thread"))
+        self.assertIsNone(refs_x_campos.post(bruto(100002, continua=""), "ana", "")["thread"])
+
+    @unittest.skipUnless(NAVEGADOR, "sem Chrome ou Playwright")
+    def test_item_9_a_pagina_marca_so_a_continuacao_do_mesmo_autor(self):
+        from playwright.sync_api import sync_playwright
+
+        citado = '<div role="link"><article><a href="/ana/status/100009">2h</a></article></div>'
+        html = celula(("ana", 100001, ""), ("Ana", 100002, citado)) + celula(("bia", 100003, ""), ("ana", 100004, "")) + celula(("ana", 100005, ""))
+        with sync_playwright() as motor:
+            navegador = motor.chromium.launch(executable_path=NAVEGADOR)
+            aba = navegador.new_page()
+            aba.set_content(f"<main><ul>{html}</ul></main>")
+            achados = aba.evaluate(refs_x_pagina.ARTIGOS)
+            navegador.close()
+        self.assertEqual([a["continua"] for a in achados], ["", "/ana/status/100001", "", "", ""])
 
 
 class Impedimento(unittest.TestCase):

@@ -8,7 +8,15 @@ ARTIGOS = r"""
   const NOMES = '[data-testid="User-Name"]';
   const PROPRIO = /^\/\w{1,15}\/status\/(\d{5,20})$/;
   const doNumero = numero => new Date(Number((BigInt(numero) >> 22n) + 1288834974657n)).toISOString();
-  return [...document.querySelectorAll('article')].filter(a => !a.parentElement.closest('article')).map(artigo => {
+  const deFora = no => [...no.querySelectorAll('article')].filter(a => !a.parentElement.closest('article'));
+  const linkDe = artigo => artigo && [...artigo.querySelectorAll('a[href*="/status/"]')].map(a => a.getAttribute('href')).find(h => PROPRIO.test(h));
+  const autorDe = link => link?.split('/')[1].toLowerCase();
+  const continuaDe = artigo => {
+    const celula = artigo.closest('li');
+    const primeiro = celula && deFora(celula)[0];
+    return primeiro && primeiro !== artigo && autorDe(linkDe(primeiro)) === autorDe(linkDe(artigo)) ? linkDe(primeiro) : '';
+  };
+  return deFora(document).map(artigo => {
     const citado = [...artigo.querySelectorAll('div[role="link"], article')].find(d => d.querySelector(NOMES) || d.matches('article') || d.querySelector('article'));
     const meus = seletor => [...artigo.querySelectorAll(seletor)].filter(e => !citado || !citado.contains(e));
     const um = seletor => meus(seletor)[0];
@@ -24,6 +32,7 @@ ARTIGOS = r"""
     const botoes = rotulos('button[aria-label], a[aria-label]').filter(t => /^[\d.,]+\s*(K|M|B|mil|mi)?\s*(repl|repost|like|bookmark|view|resposta|curtida|salvo|visualiza)/i.test(t)).map(t => t.split('. ')[0]);
     return {
       link: endereco,
+      continua: continuaDe(artigo),
       data: hora ? hora.getAttribute('datetime') : endereco ? doNumero(endereco.match(PROPRIO)[1]) : '',
       texto: texto(corpo),
       anuncio: soltos.some(t => /^(Ad|Promoted|Anúncio|Promovido)$/.test(t)),
