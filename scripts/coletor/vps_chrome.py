@@ -56,15 +56,32 @@ def login_sh(comando):
     return subprocess.run([str(LOGIN_SH), comando], capture_output=True, text=True, timeout=120, check=True).stdout
 
 
+def _marca_da_aba(posse):
+    return posse.caminho.with_name("aba-do-leitor")
+
+
+def _fechar_sobra(contexto, posse):
+    marca = _marca_da_aba(posse)
+    if not marca.exists():
+        return
+    alvo, chrome_inteiro = marca.read_text(encoding="ascii"), contexto.browser.new_browser_cdp_session()
+    if any(aba["targetId"] == alvo for aba in chrome_inteiro.send("Target.getTargets")["targetInfos"]):
+        chrome_inteiro.send("Target.closeTarget", {"targetId": alvo})
+    marca.unlink()
+
+
 @contextmanager
 def _aba_propria(contexto, posse):
     aba = contexto.new_page()
+    alvo = contexto.new_cdp_session(aba).send("Target.getTargetInfo")["targetInfo"]["targetId"]
+    _marca_da_aba(posse).write_text(alvo, encoding="ascii")
     try:
         yield aba
     finally:
         if posse.arquivo:
             with suppress(Exception):
                 aba.close()
+                _marca_da_aba(posse).unlink()
 
 
 def porta_aberta():
@@ -107,6 +124,7 @@ def chrome(endereco, posse):
     with sync_playwright() as motor:
         try:
             contexto = motor.chromium.connect_over_cdp(f"http://127.0.0.1:{PORTA}", timeout=20_000).contexts[0]
+            _fechar_sobra(contexto, posse)
         except Error as erro:
             raise Adiar("o Chrome da VPS não respondeu na porta") from erro
         with _aba(contexto, endereco, posse) as aba:
@@ -145,7 +163,7 @@ def post_perto(persona, agora):
 
 
 def impedimento(persona, mundo):
-    if (persona / "posts/PARAR").exists() or (persona / "posts/PARADO-site").exists():
+    if any((persona / "posts" / nome).exists() for nome in ("PARAR", "PARADO-site", "PARADO-vps")):
         raise Adiar("o Robô de posts está parado")
     if (persona / "referencias-x/PAUSA").exists():
         return "pediram pausa"

@@ -313,6 +313,12 @@ class Rotina(Base):
         self.assertIn("marcados: 0 visitas, 0 s cada, 0.0 novos por visita, 1 adiadas", rotina_vps.resumo(self.persona))
 
 
+def contexto_falso(paginas=()):
+    contexto = mock.Mock(pages=list(paginas))
+    contexto.new_cdp_session.return_value.send.return_value = {"targetInfo": {"targetId": "minha"}}
+    return contexto
+
+
 class Trava(Base):
     def test_solta_no_meio_da_leitura_e_so_mexe_no_congelamento_com_a_trava(self):
         with mock.patch.object(vps_trava.time, "monotonic", side_effect=itertools.count(0, 100)):
@@ -337,7 +343,7 @@ class Trava(Base):
         self.assertEqual((self.comandos[-1], self.posse.arquivo), ("freeze", None))
 
     def test_ocupado_nao_toca_no_chrome_e_desiste_sem_fechar_aba(self):
-        contexto = mock.Mock(pages=[])
+        contexto = contexto_falso()
         posse = vps_trava.Posse(self.persona / "tranca", lambda _: None, self.servico)
         self.assertTrue(posse.pegar())
         with vps_chrome._aba(contexto, "", posse):
@@ -347,6 +353,30 @@ class Trava(Base):
                 self.assertFalse(posse.respirar(0))
         self.assertEqual(self.comandos, [])
         contexto.new_page.return_value.close.assert_not_called()
+        sobra = self.persona / "aba-do-leitor"
+        self.assertEqual(sobra.read_text(encoding="ascii"), "minha")
+        inteiro = contexto.browser.new_browser_cdp_session.return_value
+        inteiro.send.return_value = {"targetInfos": [{"targetId": "alheia"}, {"targetId": "minha"}]}
+        vps_chrome._fechar_sobra(contexto, posse)
+        fechadas = [c.args[1] for c in inteiro.send.call_args_list if c.args[0] == "Target.closeTarget"]
+        self.assertEqual((fechadas, sobra.exists()), ([{"targetId": "minha"}], False))
+        inteiro.send.reset_mock()
+        vps_chrome._fechar_sobra(contexto, posse)
+        inteiro.send.assert_not_called()
+
+    def test_aba_fechada_direito_nao_deixa_marca(self):
+        posse = vps_trava.Posse(self.persona / "tranca", lambda _: None, self.servico)
+        self.assertTrue(posse.pegar())
+        contexto = contexto_falso()
+        with vps_chrome._aba(contexto, "", posse):
+            self.assertTrue((self.persona / "aba-do-leitor").exists())
+        posse.largar()
+        contexto.new_page.return_value.close.assert_called_once()
+        self.assertFalse((self.persona / "aba-do-leitor").exists())
+
+    def test_aviso_do_robo_da_vps_impede_a_leitura(self):
+        (self.persona / "posts/PARADO-vps").touch()
+        self.assertEqual((self.ler(Aba()), self.aberturas, self.comandos), ("adiado", [], []))
 
 
 class Porta(unittest.TestCase):
@@ -371,7 +401,7 @@ class Porta(unittest.TestCase):
 
     def test_usa_a_aba_fixa_sem_fechar_e_devolve_ao_lugar(self):
         fixa = mock.Mock(url="https://x.com/notifications")
-        contexto = mock.Mock(pages=[fixa])
+        contexto = contexto_falso([fixa])
         with vps_chrome._aba(contexto, "notifications", mock.Mock()) as aba:
             self.assertIs(aba, fixa)
             fixa.url = "https://x.com/i/timeline"
