@@ -197,6 +197,15 @@ def _motivo_para_esperar(persona, mundo):
         return "" if livre else "o Chrome está em uso para postar"
 
 
+def _conferir_o_texto(estado):
+    if INEXISTENTE.search(estado["vazio"]):
+        return
+    if ALERTA.search(estado["fora"]):
+        raise Parar("alerta")
+    if ERRO_DO_X.search(estado["fora"]):
+        raise QuebrouNoX("tela")
+
+
 class Sessao(NamedTuple):
     aba: object
     persona: Path
@@ -222,11 +231,7 @@ class Sessao(NamedTuple):
             raise Parar("caixa")
         if estado["conta"].lower() != CONTA:
             raise Parar("conta")
-        if not INEXISTENTE.search(estado["vazio"]):
-            if ALERTA.search(estado["fora"]):
-                raise Parar("alerta")
-            if ERRO_DO_X.search(estado["fora"]):
-                raise QuebrouNoX("tela")
+        _conferir_o_texto(estado)
         return estado
 
     def esperar_tela(self):
