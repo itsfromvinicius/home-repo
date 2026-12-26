@@ -165,3 +165,4 @@ def registrar(sub):
     s.set_defaults(fn=reabrir)
     crew.module("crew_drill_chief").registrar(sub)
     crew.module("crew_servico").registrar(sub)
+    crew.module("crew_troca_conversa").registrar(sub)
