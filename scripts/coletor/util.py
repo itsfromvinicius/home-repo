@@ -9,6 +9,7 @@ from scripts.aprender import barrar, fontes, modelo, vazamento
 from scripts.coletor import entregas, guarda
 
 PERSONA = Path.home() / "video-dados/persona"
+SESSOES = Path.home() / ".local/share/crew/pi-agent/sessions"
 ACEITOS = {
     "ia": ("fala",),
     "lavish": ("fala", "escolha"),
@@ -50,31 +51,44 @@ def texto_dele(registro):
     return registro["texto"]
 
 
-def recusa(registro, texto):
+def recusa(registro, texto, vizinhos):
     if texto is None:
         return "não é dele ou tipo fora da lista"
     if registro.get("intimo"):
         return barrar.INTIMO
+    de_conversa = registro["tipo"] == "zap" or registro.get("do_chief", False)
+    if de_conversa and barrar.chave(registro) in vizinhos:
+        return barrar.PERTO
     if len(texto) < CURTO:
         return "curto"
     if len(texto) > LONGO:
         return "longo"
     if registro["fonte"] == "x" and texto.startswith("RT "):
         return "repost"
-    return barrar.motivo(texto, de_conversa=registro["fonte"] == "whatsapp")
+    return barrar.motivo(texto, de_conversa=de_conversa)
 
 
-def do_filtrado(persona, desde, ate=None):
+def do_filtrado(persona):
     for arquivo in sorted((persona / "filtrado").glob("*.jsonl")):
-        if arquivo.stem >= desde and (ate is None or arquivo.stem <= ate):
-            yield from guarda.ler(arquivo)
+        for registro in guarda.ler(arquivo):
+            yield arquivo.stem, registro
 
 
-def escolher(persona, desde, fora, ate=None):
+def _lidos(persona, sessoes):
+    passar = fontes.das_sessoes(sessoes)
+    return [(dia, passado) for dia, registro in do_filtrado(persona) if (passado := passar(registro))]
+
+
+def escolher(persona, periodo, fora, sessoes):
+    desde, ate = periodo
+    lidos = _lidos(persona, sessoes)
+    vizinhos = fontes.vizinhos_do_intimo(persona, lidos)
     itens, motivos = {}, Counter()
-    for registro in do_filtrado(persona, desde, ate):
+    for dia, registro in lidos:
+        if dia < desde or (ate and dia > ate):
+            continue
         texto = texto_dele(registro)
-        motivo = fora.get(registro["id"]) or recusa(registro, texto)
+        motivo = fora.get(registro["id"]) or recusa(registro, texto, vizinhos)
         if motivo:
             motivos[motivo] += 1
             continue
@@ -129,7 +143,7 @@ def _quatro_palavras(texto):
 def conferente(persona):
     limpar = fontes.limpador(persona)
     alheias = set()
-    for registro in do_filtrado(persona, ""):
+    for _, registro in do_filtrado(persona):
         if registro.get("tipo") == "zap_outro":
             alheias |= _quatro_palavras(registro["texto"])
 
@@ -179,13 +193,13 @@ def _desde(persona, pedida):
     return guardada.read_text(encoding="utf-8").strip()
 
 
-def rodar(persona, desde=None, agora=None):
+def rodar(persona, desde=None, agora=None, sessoes=SESSOES):
     agora = agora or datetime.now(UTC)
     carregar_listas(persona)
     with guarda.tranca(persona / "util"):
         inicio = _desde(persona, desde)
         fora = {julgado["id"]: "já julgado" for julgado in julgados(persona)} | da_amostra(persona)
-        itens, motivos = escolher(persona, inicio, fora)
+        itens, motivos = escolher(persona, (inicio, None), fora, sessoes)
         for motivo, quantos in sorted(motivos.items()):
             print(f"fora, {motivo}: {quantos}")
         lote = itens[:POR_CHAMADA]

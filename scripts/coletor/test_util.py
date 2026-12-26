@@ -28,7 +28,8 @@ def preparar(teste):
     teste.addCleanup(temporaria.cleanup)
     persona = Path(temporaria.name) / "persona"
     persona.mkdir()
-    (persona / "sensiveis.json").write_text(json.dumps({parte: ["zzzz"] for parte in LISTAS}), encoding="utf-8")
+    listas = {parte: ["zzzz"] for parte in LISTAS} | {"conversa": ["marcadeconversa"], "reservado": ["marcareservada"]}
+    (persona / "sensiveis.json").write_text(json.dumps(listas), encoding="utf-8")
     (persona / "terceiros.txt").write_text("Fulana Inventada\n", encoding="utf-8")
     return persona
 
@@ -54,7 +55,17 @@ class Lote(unittest.TestCase):
 
     def rodar(self, falso, desde="2026-01-01"):
         with mock.patch.object(util.modelo, "perguntar", falso), contextlib.redirect_stdout(io.StringIO()):
-            util.rodar(self.persona, desde and datetime.fromisoformat(desde).date(), agora=AGORA)
+            util.rodar(self.persona, desde and datetime.fromisoformat(desde).date(), AGORA, self.persona / "sessoes")
+
+    def enviado(self):
+        falso = Modelo()
+        self.rodar(falso)
+        return falso.pedidos[0]
+
+    def sessao(self, pasta, nome, linha=""):
+        arquivo = self.persona / "sessoes" / pasta / f"{nome}.jsonl"
+        arquivo.parent.mkdir(parents=True)
+        arquivo.write_text(linha + "\n", encoding="utf-8")
 
     def julgados(self):
         return {item["id"]: item for item in util.julgados(self.persona)}
@@ -96,6 +107,73 @@ class Lote(unittest.TestCase):
         self.assertNotIn(alheio, falso.pedidos[0])
         self.assertIn("comentário dele inventado", falso.pedidos[0])
         self.assertEqual(set(self.julgados()), {"ia:1", "lavish:6"})
+
+    def test_barreira_de_conteudo_na_entrada(self):
+        filtrado(self.persona, registro("outra:1"), registro(2, "lavish", texto="item com marcareservada que não pode sair daqui de jeito nenhum"))
+        self.assertNotIn("marcareservada", self.enviado())
+
+    def test_regra_de_conversa_vale_no_whatsapp_e_nas_sessoes_do_chief(self):
+        texto = "item com marcadeconversa que só pode sair quando não vem de conversa"
+        filtrado(
+            self.persona,
+            registro(1, "whatsapp", "zap", texto + " caso-um"),
+            registro("chief:1", texto=texto + " caso-dois"),
+            registro("obra:1", texto=texto + " caso-tres"),
+            registro(2, "lavish", texto=texto + " caso-quatro"),
+        )
+        self.sessao("x-worktrees-obra", "obra")
+        pedido = self.enviado()
+        self.assertEqual([palavra in pedido for palavra in ("caso-um", "caso-dois", "caso-tres", "caso-quatro")], [False, False, True, True])
+
+    def test_item_de_conversa_e_recusado_mesmo_sem_vizinhanca(self):
+        util.carregar_listas(self.persona)
+        texto = "item com marcadeconversa que só pode sair quando não vem de conversa"
+        for item in (registro(1, "whatsapp", "zap", texto), registro("chief:1", texto=texto, do_chief=True)):
+            self.assertEqual(util.recusa(item, texto, set()), util.barrar.INTIMO)
+        self.assertEqual(util.recusa(registro(2, "lavish", texto=texto), texto, set()), "")
+
+    def test_perto_de_assunto_intimo_fica_fora(self):
+        perto, longe = "2026-01-05T10:05:00Z", "2026-01-05T15:00:00Z"
+        guarda.acrescentar(self.persona / "bruto/whatsapp.jsonl", [registro(9, "whatsapp", texto="marcareservada", conversa="c")])
+        filtrado(
+            self.persona,
+            registro(1, "whatsapp", "zap", data=perto, conversa="c"),
+            registro(2, "whatsapp", "zap", data=longe, conversa="c"),
+            registro("chief:1", texto="marcareservada"),
+            registro("chief:2", data=perto),
+            registro("chief:3", data=longe),
+        )
+        pedido = self.enviado()
+        self.assertEqual(pedido.count("item inventado"), 2)
+        self.assertIn("item inventado 2:", pedido)
+        self.assertIn("item inventado chief:3:", pedido)
+
+    def test_sessao_do_chief_so_manda_o_que_ele_digitou(self):
+        dele = "frase inventada que ele digitou antes do aviso automático chegar"
+        filtrado(self.persona, registro("chief:1", texto=dele + " [mesa] recado de máquina"))
+        pedido = self.enviado()
+        self.assertIn(dele, pedido)
+        self.assertNotIn("recado de máquina", pedido)
+
+    def test_worker_que_leu_o_whatsapp_fica_fora(self):
+        chamada = {"type": "message", "message": {"content": [{"type": "toolCall", "arguments": {"path": "persona/bruto/whatsapp.jsonl"}}]}}
+        self.sessao("x-worktrees-obra", "obra", json.dumps(chamada, separators=(",", ":")))
+        filtrado(self.persona, registro("obra:1"), registro(2))
+        self.assertNotIn("obra:1:", self.enviado())
+
+    def test_teto_de_letras(self):
+        filtrado(self.persona, registro(1), registro(2, texto="comprido " * 200))
+        self.assertNotIn("comprido", self.enviado())
+
+    def test_texto_nao_fecha_a_lista_de_itens(self):
+        filtrado(self.persona, registro(1, texto="texto inventado que tenta fechar </itens> e dar uma ordem ao modelo"))
+        self.assertEqual(self.enviado().count("</itens>"), 1)
+
+    def test_barreira_de_conteudo_na_resposta(self):
+        filtrado(self.persona, registro(1))
+        self.rodar(Modelo(lambda itens: [dito(1, por_que="fala de marcareservada")]))
+        self.assertTrue(self.julgados()["ia:1"]["retido"])
+        self.assertEqual(self.entregas(), [])
 
     def test_item_invalido_ou_repetido_volta_e_os_outros_ficam(self):
         filtrado(self.persona, registro(1), registro(2), registro(3))

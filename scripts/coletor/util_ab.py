@@ -45,7 +45,7 @@ def congelar(persona):
     if not arquivo.exists():
         util.carregar_listas(persona)
         fora = {julgado["id"]: "já julgado" for julgado in util.julgados(persona)}
-        itens, _ = util.escolher(persona, DESDE, fora, ATE)
+        itens, _ = util.escolher(persona, (DESDE, ATE), fora, util.SESSOES)
         linhas = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in sortear(itens, COTAS))
         guarda.trocar(arquivo, linhas)
     return guarda.ler(arquivo), hashlib.sha256(arquivo.read_bytes()).hexdigest()

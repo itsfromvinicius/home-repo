@@ -181,8 +181,8 @@ def _ultimos_dias(leitura):
     return [str(hoje - timedelta(days=atras)) for atras in range(1, leitura.dias + 1)]
 
 
-def _das_sessoes(leitura):
-    achadas = leitura.sessoes.glob("*/*.jsonl") if leitura.sessoes else ()
+def das_sessoes(sessoes):
+    achadas = sessoes.glob("*/*.jsonl") if sessoes else ()
     caminhos, leram = {f"ia:{caminho.stem}": caminho for caminho in achadas}, {}
 
     def passar(registro):
@@ -203,18 +203,18 @@ def _das_sessoes(leitura):
 
 def _registros(leitura):
     tipos = (*DO_DIA, "zap", "zap_outro") if leitura.zap else DO_DIA
-    passar = _das_sessoes(leitura)
+    passar = das_sessoes(leitura.sessoes)
     for dia in _ultimos_dias(leitura):
         for registro in _linhas(leitura.pasta / "filtrado" / f"{dia}.jsonl"):
             if registro.get("tipo") in tipos and (passado := passar(registro)):
                 yield dia, passado
 
 
-def _perto(leitura, lidos):
+def vizinhos_do_intimo(pasta, lidos):
     zap = {barrar.chave(r): r for _, r in lidos if r["tipo"].startswith("zap")}
     if zap:
         desde = min(r["data"][:10] for r in zap.values())
-        brutas = _linhas(leitura.pasta / "bruto/whatsapp.jsonl")
+        brutas = _linhas(pasta / "bruto/whatsapp.jsonl")
         zap |= {barrar.chave(r): r for r in brutas if r.get("data", "")[:10] >= desde and r.get("texto")}
     do_chief = [r for _, r in lidos if r.get("do_chief")]
     return barrar.perto_do_intimo([*zap.values(), *do_chief])
@@ -222,7 +222,7 @@ def _perto(leitura, lidos):
 
 def do_dia(leitura):
     lidos = list(_registros(leitura))
-    vizinhos = _perto(leitura, lidos)
+    vizinhos = vizinhos_do_intimo(leitura.pasta, lidos)
     lidos = [(dia, registro) for dia, registro in lidos if not registro.get("intimo")]
     for dia, registro in lidos:
         tipo = registro["tipo"]
@@ -289,7 +289,7 @@ def _ditos(fonte, registro):
 
 def _o_que_ele_escreveu(leitura):
     for fonte in ("ia", "lavish", *(["whatsapp"] if leitura.zap else [])):
-        passar = _das_sessoes(leitura)
+        passar = das_sessoes(leitura.sessoes)
         for registro in _linhas(leitura.pasta / "bruto" / f"{fonte}.jsonl"):
             passado = passar(registro)
             if passado and (ditos := _ditos(fonte, passado)):
