@@ -29,3 +29,7 @@ reference each screenshot by its absolute path, e.g.
 
 Keep the lines .github/PULL_REQUEST_TEMPLATE.md adds after Merge Danger. Leave
 out its `Closes` line, because the workflow writes it.
+
+The Door line is read by code. Write exactly `**Door:** two-way` or
+`**Door:** one-way`, in English and with nothing else on the line. The reason
+goes on the line below.
