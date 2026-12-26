@@ -16,17 +16,18 @@ class GitHub:
         self.ramos, self.somas = {"main": "m0"}, 0
         self.prs, self.checks, self.issues, self.comentarios, self.rotulos, self.disparos = {}, {}, {}, {}, {}, []
         self.resultado, self.antes_de_avancar, self.protegida, self.conflito = {}, [], False, False
+        self.log, self.repetidas, self.autores = "FAIL: test_x", [], []
 
     def pr(self, numero=5, head=HEAD, corpo=CORPO):
-        self.prs[numero] = {"number": numero, "state": "open", "body": corpo, "head": {"sha": head, "repo": {"full_name": "X/y"}}, "base": {"ref": "main"}, "merged": False, "liga": []}
-        self.rotulos[numero] = ["fabrica:pronta"]
+        self.prs[numero] = {"number": numero, "state": "open", "body": corpo, "head": {"sha": head, "repo": {"full_name": "X/y"}}, "base": {"ref": "main", "repo": {"owner": {"login": "x", "id": 7}}}, "merged": False, "liga": []}
+        self.rotulos[numero] = ["fabrica:na-fila-esperando-checks"]
         for nome in mesclar.EXIGIDOS:
             self.check(head, nome)
 
     def check(self, commit, nome, conclusao="success", **mais):
         lista = self.checks.setdefault(commit, [])
         lista.append({"id": 1 + sum(map(len, self.checks.values())), "name": nome, "status": "completed" if conclusao else "queued", "conclusion": conclusao,
-                      "external_id": "", "output": {"title": ""}, "app": {"id": check_da_porta.APP_DO_ACTIONS}, **mais})
+                      "external_id": "", "details_url": "https://g/actions/runs/500/job/1", "output": {"title": ""}, "app": {"id": check_da_porta.APP_DO_ACTIONS}, **mais})
 
     def __call__(self, caminho, *args, entrada=None, **_):
         dado = json.loads(entrada) if entrada else None
@@ -61,7 +62,7 @@ class GitHub:
     def mover_ref(self, dado, ramo):
         if self.antes_de_avancar:
             self.antes_de_avancar.pop(0)()
-        if self.protegida or not dado["sha"].startswith(self.ramos[ramo] + "+") or dado["force"]:
+        if self.protegida or (ramo == "main" and (dado["force"] or not dado["sha"].startswith(self.ramos[ramo] + "+"))):
             raise erro(422)
         self.ramos[ramo] = dado["sha"]
 
@@ -72,13 +73,30 @@ class GitHub:
         for pr in self.prs.values():
             if pr["head"]["sha"] == dado["head"]:
                 pr["soma"] = soma
-        return {"sha": soma}
+        return {"sha": "do-robo", "commit": {"tree": {"sha": "t"}}}
+
+    def criar_commit(self, dado):
+        self.autores.append(dado["author"]["email"])
+        return {"sha": f"{dado['parents'][0]}+{dado['parents'][1][:1]}"}
+
+    def ler_corrida(self, _, corrida):
+        return {"status": "completed", "run_attempt": 1 + self.repetidas.count(corrida), "html_url": "corrida"}
+
+    def trabalhos(self, _, corrida):
+        deu = self.resultado.get(corrida, "failure")
+        return {"jobs": [{"id": 1, "name": "Testes (1 de 4)", "conclusion": deu, "steps": [{"name": "Testes", "conclusion": deu}]}, {"id": 2, "name": "Freios", "conclusion": deu, "steps": []}]}
+
+    def repetir(self, _, corrida):
+        self.repetidas.append(corrida)
+
+    def texto(self, _):
+        return self.log
 
     def disparar(self, dado, fluxo):
         self.disparos.append((fluxo, self.ramos.get(dado["ref"], ""), dado.get("inputs")))
 
     def execucoes(self, _, soma):
-        return {"workflow_runs": [{"status": "completed", "conclusion": self.resultado.get(soma, "success"), "html_url": "corrida"}]}
+        return {"workflow_runs": [{"id": soma, "status": "completed", "conclusion": self.resultado.get(soma, "success"), "html_url": "corrida"}]}
 
     def ler_checks(self, _, commit):
         return [{"check_runs": self.checks.get(commit, [])}]
@@ -115,7 +133,8 @@ class GitHub:
 
     ROTAS = (
         (r"GET pulls/(\d+)", ler_pr), (r"GET git/ref/heads/(.+)", ler_ref), (r"POST git/refs", criar_ref), (r"DELETE git/refs/heads/(.+)", apagar_ref),
-        (r"PATCH git/refs/heads/(.+)", mover_ref), (r"POST merges", somar), (r"POST actions/workflows/([\w.-]+)/dispatches", disparar),
+        (r"PATCH git/refs/heads/(.+)", mover_ref), (r"POST merges", somar), (r"POST git/commits", criar_commit), (r"GET actions/runs/([^/]+)", ler_corrida),
+        (r"GET actions/runs/(.+)/jobs\?per_page=100", trabalhos), (r"POST actions/runs/(.+)/rerun-failed-jobs", repetir), (r"POST actions/workflows/([\w.-]+)/dispatches", disparar),
         (r"GET actions/workflows/freios\.yml/runs\?event=workflow_dispatch&head_sha=(.+)", execucoes), (r"GET commits/(.+)/check-runs\?per_page=100", ler_checks),
         (r"POST check-runs", criar_check), (r"PATCH check-runs/(\d+)", mudar_check), (r"GET issues/(\d+)/comments\?per_page=100", ler_comentarios),
         (r"POST issues/(\d+)/comments", comentar), (r"GET issues/(\d+)/labels\?per_page=100", ler_rotulos), (r"PUT issues/(\d+)/labels", por_rotulos),

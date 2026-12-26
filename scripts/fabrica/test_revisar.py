@@ -32,7 +32,7 @@ class GitHubFalso:
     def __init__(self, head):
         self.pr = {"number": 5, "title": "t", "body": CORPO, "state": "open", "user": {"login": "pessoa"},
                    "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}, "labels": []}
-        self.abertas, self.portas, self.fotos = [self.pr], [], []
+        self.abertas, self.portas, self.fotos, self.consertos = [self.pr], [], [], []
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
@@ -40,7 +40,9 @@ class GitHubFalso:
         return self.escrever(caminho, json.loads(entrada), token) if entrada else self.ler(caminho)
 
     def escrever(self, caminho, dado, token):
-        if caminho.endswith("/labels"):
+        if caminho.endswith("/dispatches"):
+            self.consertos.append(dado["inputs"]["numero"])
+        elif caminho.endswith("/labels"):
             self.rotulos = dado["labels"]
         elif caminho.endswith("/check-runs"):
             self.portas.append((dado["head_sha"], dado["conclusion"], dado["output"]["title"]))
@@ -143,7 +145,7 @@ class Fluxo(unittest.TestCase):
         return [nome for nome in self.github.rotulos if nome.startswith("fabrica:")]
 
     def test_limpa_e_de_ida_e_volta_fica_pronta(self):
-        self.assertEqual(self.tudo(), ["fabrica:pronta"])
+        self.assertEqual(self.tudo(), ["fabrica:na-fila-esperando-checks"])
         self.assertIn("bug", self.github.rotulos)
         estado, registro = self.github.comentarios
         self.assertEqual([c["user"] for c in (estado, registro)], [ROBO, PAT])
@@ -175,18 +177,19 @@ class Fluxo(unittest.TestCase):
         self.mudar_a_pr("docs/adr/a.md", "ERRO-PLANTADO\n")
         self.assertEqual(self.tudo(), ["fabrica:corrigir"])
         self.mudar_a_pr("docs/adr/b.md", "conserto\n")
-        self.assertEqual(self.tudo(), ["fabrica:pronta"])
+        self.assertEqual(self.tudo(), ["fabrica:na-fila-esperando-checks"])
         visto = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))
         self.assertIn("conserto", visto["diff"])
         self.assertNotIn("a.md", visto["diff"])
         self.assertEqual(len(visto["achados_da_revisao_anterior"]), 1)
 
-    def test_depois_de_duas_conferencias_com_achado_para(self):
+    def test_cada_achado_chama_o_conserto_ate_o_teto(self):
         etiquetas = []
-        for vez in range(3):
+        for vez in range(4):
             self.mudar_a_pr("docs/adr/a.md", f"ERRO-PLANTADO {vez}\n")
             etiquetas.append(self.tudo())
-        self.assertEqual(etiquetas, [["fabrica:corrigir"], ["fabrica:corrigir"], ["fabrica:parada"]])
+        self.assertEqual(etiquetas, [["fabrica:corrigir"]] * 4)
+        self.assertEqual(self.github.consertos, ["5"] * 4)
         self.mudar_a_pr("docs/adr/a.md", "mais uma\n")
         self.assertIsNone(self.tudo())
 
@@ -204,7 +207,7 @@ class Fluxo(unittest.TestCase):
         self.github.pr["body"] = "Door: one-way"
         self.assertEqual(self.tudo(), ["fabrica:dono"])
         self.github.pr["body"] = CORPO
-        self.assertEqual(self.tudo(), ["fabrica:pronta"])
+        self.assertEqual(self.tudo(), ["fabrica:na-fila-esperando-checks"])
         self.assertIn("a.md", json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))["diff"])
         self.assertIsNone(self.tudo())
 
@@ -284,12 +287,12 @@ class Fluxo(unittest.TestCase):
             with self.subTest(arquivos=arquivos, fotos=fotos):
                 self.github.arquivos, self.github.fotos = arquivos, fotos
                 self.assertEqual(self.rodar("liberar")[1]["foto"], dita)
-        for muda, dita, nova in ((False, "falta", "fabrica:foto"), (True, "", "fabrica:foto"), (True, "tem", "fabrica:pronta"), (False, "", "fabrica:pronta")):
+        for muda, dita, nova in ((False, "falta", "fabrica:foto"), (True, "", "fabrica:foto"), (True, "tem", "fabrica:na-fila-esperando-checks"), (False, "", "fabrica:na-fila-esperando-checks")):
             with self.subTest(muda=muda, dita=dita):
                 self.github.comentarios, self.github.portas = [], []
                 self.rodar("publicar", REVISAO=json.dumps({**LIMPA, "muda_a_tela": muda}), PORTA=VOLTA, FOTO=dita)
                 self.assertIn(nova, self.github.rotulos)
-                self.assertEqual(self.github.portas[0][1], "success" if nova == "fabrica:pronta" else "failure")
+                self.assertEqual(self.github.portas[0][1], "success" if nova == "fabrica:na-fila-esperando-checks" else "failure")
 
     def test_o_dono_e_chamado_com_o_commit_na_mao(self):
         self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA='{"qual":"sem volta","motivos":["x"]}')

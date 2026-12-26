@@ -2,7 +2,7 @@ import json
 import re
 
 from scripts.fabrica import check_da_porta, porta
-from scripts.fabrica.comum import Recusa, gh, saida, trocar_etiqueta
+from scripts.fabrica.comum import PRONTA, Recusa, gh, saida, trocar_etiqueta
 
 PEDIDO = re.compile(r"#?(\d{1,7})@([0-9a-f]{7,40})")
 MAXIMO = 20
@@ -42,7 +42,7 @@ def aprovar(repo, numero, conferida):
     check_da_porta.publicar(repo, head, corpo, (check_da_porta.VERDE, "O dono disse sim a este commit"))
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": f"O dono disse sim ao commit {head}. {'Vai para a fila de merge' if vai_para_a_fila else 'Falta juntar à mão'}. Um commit novo pede outro sim."}))
     if vai_para_a_fila:
-        trocar_etiqueta(repo, numero, "fabrica:pronta")
+        trocar_etiqueta(repo, numero, PRONTA)
     return [{"numero": numero, "head": head}] if vai_para_a_fila else []
 
 

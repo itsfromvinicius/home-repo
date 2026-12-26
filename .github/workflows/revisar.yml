@@ -122,6 +122,7 @@ jobs:
       pull-requests: write
       issues: write
       checks: write
+      actions: write
     outputs:
       destino: ${{ steps.publicar.outputs.destino }}
     steps:
@@ -139,6 +140,7 @@ jobs:
           CORPO: ${{ needs.liberar.outputs.corpo }}
           REVISAO: ${{ needs.agente.outputs.revisao }}
           PORTA: ${{ needs.porta.outputs.porta }}
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
           FOTO: ${{ needs.liberar.outputs.foto }}
           MODELO: ${{ vars.FABRICA_MODELO || 'opus' }}
         run: python3 -m scripts.fabrica.revisar publicar
@@ -146,7 +148,7 @@ jobs:
   esperar:
     name: Esperar os checks
     needs: [liberar, escrita]
-    if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}
+    if: ${{ needs.escrita.outputs.destino == 'fabrica:na-fila-esperando-checks' && vars.FABRICA_MERGE == 'ligada' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -154,6 +156,7 @@ jobs:
       pull-requests: write
       issues: write
       checks: write
+      actions: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -164,6 +167,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMERO: ${{ needs.liberar.outputs.numero }}
           HEAD: ${{ needs.liberar.outputs.head }}
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
         run: python3 -m scripts.fabrica.revisar esperar
 
   juntar:

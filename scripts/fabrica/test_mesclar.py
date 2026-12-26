@@ -5,12 +5,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scripts.fabrica import check_da_porta, comum, mesclar, porta, sim, tarefas
+from scripts.fabrica import check_da_porta, comum, falha, mesclar, porta, sim, tarefas
 from scripts.fabrica.comum import Recusa
 from scripts.fabrica.github_de_ensaio import CORPO, HEAD, REPO, GitHub
 
 NOVO = "c" * 40
-MODULOS = (comum, mesclar, check_da_porta, tarefas, sim)
+MODULOS = (comum, falha, mesclar, check_da_porta, tarefas, sim)
 
 
 class Base(unittest.TestCase):
@@ -21,7 +21,7 @@ class Base(unittest.TestCase):
         descritor, self.saida = tempfile.mkstemp()
         os.close(descritor)
         self.addCleanup(os.remove, self.saida)
-        for alvo, nome, troca in (*((modulo, "gh", self.github) for modulo in MODULOS), (mesclar.time, "sleep", self.dormir), (mesclar.time, "monotonic", lambda: self.relogio)):
+        for alvo, nome, troca in (*((modulo, "gh", self.github) for modulo in MODULOS), (falha, "texto", self.github.texto), (mesclar.time, "sleep", self.dormir), (mesclar.time, "monotonic", lambda: self.relogio)):
             um = mock.patch.object(alvo, nome, troca)
             um.start()
             self.addCleanup(um.stop)
@@ -63,11 +63,29 @@ class Fila(Base):
         self.porta("success", head="b" * 40)
         self.github.resultado["m0+a+b"] = "failure"
         self.rodar()
-        self.assertIn("quebra junto", self.recusada(NUMERO="6", HEAD="b" * 40))
+        self.assertIn("check vermelho", self.recusada(NUMERO="6", HEAD="b" * 40))
+        self.assertEqual(self.github.disparos[-1], ("corrigir.yml", "m0+a", {"numero": "6", "corrida": "m0+a+b"}))
         self.assertEqual(self.github.ramos["main"], "m0+a")
-        self.assertEqual(self.github.rotulos, {5: ["fabrica:pronta"], 6: ["fabrica:corrigir"]})
+        self.assertEqual(self.github.rotulos, {5: ["fabrica:na-fila-esperando-checks"], 6: ["fabrica:corrigir"]})
         self.assertIn("Saiu da fila", self.github.comentarios[6][0])
         self.assertEqual(check_da_porta.ultimos(REPO, "b" * 40)["Porta"]["conclusion"], "failure")
+
+    def test_a_soma_sai_com_o_dono_como_autor(self):
+        self.rodar()
+        self.assertEqual(self.github.autores, ["7+x@users.noreply.github.com"])
+
+    def test_falha_de_maquina_repete_e_nao_chama_o_agente(self):
+        self.github.resultado["m0+a"], self.github.log = "failure", "npm error ECONNRESET"
+        self.assertIn("falha de máquina", self.recusada())
+        self.assertEqual(self.github.repetidas, ["m0+a"] * 2)
+        self.assertEqual([fluxo for fluxo, *_ in self.github.disparos], ["freios.yml"])
+        self.assertEqual(self.github.rotulos[5], ["fabrica:parada"])
+
+    def test_so_a_autoria_da_soma_nao_e_defeito_da_pr(self):
+        self.github.resultado["m0+a"], self.github.log = "failure", "✗ autoria: um commit (1)"
+        self.assertIn("autoria", self.recusada())
+        self.assertEqual([fluxo for fluxo, *_ in self.github.disparos], ["freios.yml"])
+        self.assertEqual(self.github.rotulos[5], ["fabrica:parada"])
 
     def test_sem_poder_nao_entra(self):
         for muda in ({"head": {"sha": NOVO}}, {"state": "closed"}, {"base": {"ref": "outra"}}, {"body": CORPO + "\nApaga x."}):
@@ -93,9 +111,9 @@ class Fila(Base):
         self.assertIn("conflito", self.recusada())
         self.github.conflito, self.github.resultado["m0+a"] = False, "cancelled"
         self.porta("success")
-        self.github.rotulos[5] = ["fabrica:pronta"]
-        self.assertIn("não terminaram", self.recusada())
-        self.github.resultado, self.github.protegida, self.github.rotulos[5] = {}, True, ["fabrica:pronta"]
+        self.github.rotulos[5] = ["fabrica:na-fila-esperando-checks"]
+        self.assertIn("falha de máquina", self.recusada())
+        self.github.resultado, self.github.protegida, self.github.rotulos[5] = {}, True, ["fabrica:na-fila-esperando-checks"]
         self.assertIn("proteção", self.recusada())
         self.assertEqual(self.github.rotulos[5], ["fabrica:parada"])
 
@@ -113,9 +131,10 @@ class Espera(Base):
             self.rodar(mesclar.esperar)
 
     def test_vermelho_ou_ausente_nao_passa(self):
-        for nome, conclusao, motivo in (("Freios", "failure", "vermelho"), ("e2e", "cancelled", "vermelho"), ("Registro da PR", "failure", "vermelho"), ("Freios", None, "tempo"), ("Freios", "skipped", "tempo")):
+        for nome, conclusao, motivo in (("Freios", "failure", "vermelho"), ("e2e", "cancelled", "máquina"), ("Registro da PR", "failure", "vermelho"), ("Freios", None, "tempo"), ("Freios", "skipped", "tempo")):
             with self.subTest(nome=nome, conclusao=conclusao):
                 self.github.check(HEAD, nome, conclusao)
+                self.github.resultado["500"], self.github.rotulos[5] = conclusao, ["fabrica:na-fila-esperando-checks"]
                 self.assertIn(motivo, self.recusada(mesclar.esperar))
                 self.github.checks[HEAD] = []
                 self.github.pr()

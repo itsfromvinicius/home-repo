@@ -57,8 +57,30 @@ class Trabalhos(unittest.TestCase):
                 self.assertRegex(acao, r"\A[\w/-]+@[0-9a-f]{40}\Z")
 
     def test_o_merge_pede_etiqueta_pronta_e_chave_ligada(self):
-        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
+        self.assertIn("if: ${{ needs.escrita.outputs.destino == 'fabrica:na-fila-esperando-checks' && vars.FABRICA_MERGE == 'ligada' }}", self.trabalhos["esperar"])
         self.assertIn("\n  group: fabrica-revisar-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n", self.texto)
+
+
+class Conserto(unittest.TestCase):
+    def setUp(self):
+        self.trabalhos = trabalhos_de((FLUXOS / "corrigir.yml").read_text(encoding="utf-8"))
+
+    def test_o_agente_nao_ve_a_chave_que_escreve(self):
+        com_chave = {nome: set(re.findall(r"secrets\.(\w+)", texto)) for nome, texto in self.trabalhos.items() if "secrets." in texto}
+        self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "empurrar": {"FACTORY_PAT"}})
+        self.assertNotIn("github.token", self.trabalhos["agente"])
+        self.assertNotIn(": write", self.trabalhos["agente"])
+
+    def test_so_o_agente_abre_o_codigo_da_pr(self):
+        abrem = {nome for nome, texto in self.trabalhos.items() if "ref: ${{ needs.liberar.outputs.head }}" in texto}
+        self.assertEqual(abrem, {"agente"})
+
+    def test_nada_de_fora_entra_no_shell_e_toda_acao_e_presa(self):
+        for texto in self.trabalhos.values():
+            for passo in passos_de(texto):
+                self.assertNotIn("${{", passo.partition("run:")[2])
+            for acao in re.findall(r"uses: (.+)", texto):
+                self.assertRegex(acao, r"\A[\w/-]+@[0-9a-f]{40}\Z")
 
 
 if __name__ == "__main__":

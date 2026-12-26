@@ -1,7 +1,7 @@
 import json
 import time
 
-from scripts.fabrica.comum import Recusa, gh, paginas
+from scripts.fabrica.comum import Recusa, gh, paginas, trocar_etiqueta
 
 FILA_DO_SPEC, EM_REVISAO = "agent-implement-spec.yml", "agent:in-review"
 PAUSA_S, ESPERA_DO_MERGE_S = 5, 3 * 60
@@ -62,5 +62,6 @@ def seguir_o_spec(repo, spec, pr):
 def tarefas(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"]
     pr = esperar_o_merge(repo, numero, ambiente["PRINCIPAL"])
+    trocar_etiqueta(repo, numero, None)
     for spec in fechar_as_ligadas(repo, pr):
         seguir_o_spec(repo, spec, pr)

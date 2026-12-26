@@ -1,0 +1,194 @@
+import json
+import os
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+from scripts.fabrica import comum, conserto, falha, porta, veredito
+from scripts.fabrica.comum import Recusa
+from scripts.fabrica.github_de_ensaio import REPO, GitHub
+
+CORPO = "Conserta x.\n\nDoor: two-way\n\nCloses #1"
+ROBO = {"login": "github-actions[bot]", "id": 41898282}
+
+
+def rodar_git(pasta, *args):
+    return subprocess.run(["git", "-C", str(pasta), "-c", "user.name=a", "-c", "user.email=a@b", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Classe(unittest.TestCase):
+    def test_separa_maquina_fila_e_defeito(self):
+        casos = (("failure", "Testes", "FAIL: x", "defeito"), ("failure", "Testes", "npm error ECONNRESET", "máquina"), ("cancelled", "Testes", "", "máquina"), ("timed_out", "Testes", "", "máquina"),
+                 ("failure", "Instalar o ambiente dos testes", "x", "máquina"), ("failure", "Freios", "✗ autoria: um (1)", "fila"), ("failure", "Freios", "✗ autoria: um (1)\n✗ tamanho: b (1)", "defeito"))
+        for conclusao, passo, log, esperada in casos:
+            with self.subTest(passo=passo, log=log):
+                trabalho = {"conclusion": conclusao, "steps": [{"name": passo, "conclusion": conclusao}]}
+                self.assertEqual(falha.classe(trabalho, log), esperada)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        temporaria = TemporaryDirectory()
+        self.addCleanup(temporaria.cleanup)
+        self.pasta = Path(temporaria.name)
+        self.casa = self.pasta / "casa"
+        self.casa.mkdir()
+        rodar_git(self.casa, "init", "-q", "-b", "main")
+        self.base = self.mudar({"a.py": "x = 1\n", "test_a.py": "assert 1\n", "limites.json": "{}\n"})
+        rodar_git(self.casa, "update-ref", "refs/remotes/origin/main", self.base)
+        self.head = self.mudar({"a.py": "x = 2\n"})
+        self.github = GitHub()
+        self.github.pr(5, self.head, CORPO)
+        self.github.prs[5]["title"], self.github.rotulos[5] = "t", ["fabrica:corrigir", "bug"]
+        self.empurrados = []
+        for alvo, nome, troca in ((comum, "gh", self.chamar), (conserto, "gh", self.chamar), (falha, "gh", self.chamar), (falha, "texto", self.github.texto), (conserto, "paginas", self.paginas), (conserto.time, "sleep", lambda _: None)):
+            um = mock.patch.object(alvo, nome, troca)
+            um.start()
+            self.addCleanup(um.stop)
+        antes = Path.cwd()
+        os.chdir(self.casa)
+        self.addCleanup(os.chdir, antes)
+
+    def mudar(self, arquivos):
+        for nome, texto in arquivos.items():
+            (self.casa / nome).write_text(texto, encoding="utf-8")
+        rodar_git(self.casa, "add", "-A")
+        rodar_git(self.casa, "commit", "-q", "-m", "m")
+        return rodar_git(self.casa, "rev-parse", "HEAD")
+
+    def chamar(self, caminho, *args, entrada=None, token=None):
+        if token and "/labels" in caminho:
+            self.github.rotulos[5] += json.loads(entrada)["labels"]
+            return None
+        if token:
+            self.github.prs[5].update(json.loads(entrada))
+            return None
+        return self.github(caminho, *args, entrada=entrada)
+
+    def paginas(self, _):
+        return [{"body": texto, "user": ROBO} for texto in self.github.comentarios.get(5, [])]
+
+    def ambiente(self, **mais):
+        saida = self.pasta / "saida"
+        saida.touch()
+        return {"GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "9", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "NUMERO": "5", "PRINCIPAL": "main",
+                "HEAD": self.head, "VEZ": "1", "CORPO": porta.marca_do_corpo(CORPO), "FABRICA_TOKEN": "t", **mais}
+
+    def saiu(self):
+        return (self.pasta / "saida").read_text(encoding="utf-8")
+
+
+class Liberar(Base):
+    def test_check_vermelho_leva_o_log_ao_agente(self):
+        conserto.liberar(self.ambiente(CORRIDA="500"))
+        self.assertIn(f"head={self.head}", self.saiu())
+        self.assertIn("FAIL: test_x", (self.pasta / "quebrou.md").read_text(encoding="utf-8"))
+
+    def test_achado_do_revisor_vai_ao_agente(self):
+        dado = {"veredito": "FINDINGS", "risco": "BAIXA", "porta": {}, "achados": [{"arquivo": "a.py", "linha": 1, "problema": "soma errada"}]}
+        registro = veredito.Registro(self.head, "a", "b", False, "")
+        self.github.comentarios[5] = [veredito.marca(dado, registro)]
+        conserto.liberar(self.ambiente())
+        self.assertIn("soma errada", (self.pasta / "quebrou.md").read_text(encoding="utf-8"))
+
+    def test_maquina_nao_gasta_tentativa_nem_agente(self):
+        self.github.log = "npm error ECONNRESET"
+        conserto.liberar(self.ambiente(CORRIDA="500"))
+        self.assertEqual(self.saiu(), "")
+        self.assertEqual(self.github.rotulos[5], ["bug", "fabrica:parada"])
+        self.assertEqual(conserto.feitos(self.paginas("")), 0)
+
+    def test_na_quarta_vez_chama_gente_com_o_motivo_em_uma_linha(self):
+        self.github.comentarios[5] = [f"<!-- fabrica:conserto {'a' * 40} -->"] * 3
+        conserto.liberar(self.ambiente(CORRIDA="500"))
+        self.assertEqual(self.saiu(), "")
+        self.assertEqual(self.github.rotulos[5], ["bug", "needs-a-human"])
+        self.assertNotIn("\n", self.github.comentarios[5][-1])
+
+    def test_conserto_contado_so_no_comentario_do_robo(self):
+        falso = {"body": f"<!-- fabrica:conserto {'a' * 40} -->", "user": {"login": "outro", "id": 1}}
+        self.assertEqual(conserto.feitos([falso]), 0)
+
+    def test_sem_a_etiqueta_nao_comeca(self):
+        self.github.rotulos[5] = ["fabrica:dono"]
+        with self.assertRaises(Recusa):
+            conserto.liberar(self.ambiente())
+
+
+class Empurrar(Base):
+    def agente(self, arquivos):
+        novo = self.mudar(arquivos)
+        destino = self.pasta / "conserto"
+        destino.mkdir()
+        rodar_git(self.casa, "bundle", "create", str(destino / "commits.bundle"), "HEAD", f"^{self.head}")
+        rodar_git(self.casa, "reset", "-q", "--hard", self.head)
+        return novo
+
+    def empurrar(self):
+        original = subprocess.run
+
+        def sem_rede(comando, **mais):
+            if "push" in comando:
+                self.empurrados.append(comando[-1])
+                self.github.prs[5]["head"]["sha"] = comando[-1].partition(":")[0]
+                return None
+            return original(comando, **mais)
+
+        self.github.prs[5]["head"]["ref"] = "pr"
+        with mock.patch.object(conserto.subprocess, "run", sem_rede):
+            conserto.empurrar(self.ambiente())
+
+    def test_conserto_do_codigo_volta_para_a_revisao(self):
+        novo = self.agente({"a.py": "x = 3\n", "test_novo.py": "assert 1\n"})
+        self.empurrar()
+        self.assertEqual(self.empurrados, [f"{novo}:refs/heads/pr"])
+        self.assertEqual(self.github.rotulos[5], ["bug", "agent:review"])
+        self.assertEqual(conserto.feitos(self.paginas("")), 1)
+
+    def test_afrouxar_para_e_chama_gente(self):
+        for arquivos in ({"test_a.py": "pass\n"}, {"limites.json": '{"a": 9}\n'}, {"a.py": "x = 3  # noqa\n"}):
+            with self.subTest(arquivos=arquivos):
+                self.agente(arquivos)
+                self.empurrar()
+                self.assertEqual((self.empurrados, self.github.rotulos[5]), ([], ["bug", "needs-a-human"]))
+                self.github.rotulos[5] = ["fabrica:corrigir", "bug"]
+                (self.pasta / "conserto/commits.bundle").unlink()
+                (self.pasta / "conserto").rmdir()
+
+    def test_o_que_veio_da_main_nao_e_do_agente(self):
+        rodar_git(self.casa, "checkout", "-q", self.base)
+        principal = self.mudar({"test_a.py": "assert 2\n"})
+        rodar_git(self.casa, "checkout", "-q", self.head)
+        rodar_git(self.casa, "merge", "-q", "--no-edit", principal)
+        novo = self.mudar({"a.py": "x = 3\n"})
+        self.assertEqual(conserto.afrouxa(self.head, principal, novo), [])
+
+    def test_sem_commit_diz_o_motivo(self):
+        (self.pasta / "conserto").mkdir()
+        (self.pasta / "conserto/motivo.txt").write_text("o teste está errado", encoding="utf-8")
+        self.empurrar()
+        self.assertEqual(self.github.rotulos[5], ["bug", "needs-a-human"])
+        self.assertIn("o teste está errado", self.github.comentarios[5][-1])
+
+    def test_so_o_corpo_muda_sem_tocar_nas_linhas_fixas(self):
+        (self.pasta / "conserto").mkdir()
+        corpo = self.pasta / "conserto/corpo.md"
+        corpo.write_text(CORPO.replace("two-way", "one-way"), encoding="utf-8")
+        with self.assertRaises(Recusa):
+            self.empurrar()
+        corpo.write_text(CORPO.replace("Conserta x.", "Conserta y."), encoding="utf-8")
+        self.empurrar()
+        self.assertIn("Conserta y.", self.github.prs[5]["body"])
+        self.assertEqual((self.empurrados, self.github.rotulos[5]), ([], ["bug", "agent:review"]))
+
+    def test_branch_que_andou_nao_recebe_nada(self):
+        self.agente({"a.py": "x = 3\n"})
+        self.github.prs[5]["head"]["sha"] = "f" * 40
+        with self.assertRaises(Recusa):
+            conserto.empurrar(self.ambiente())
+
+
+if __name__ == "__main__":
+    unittest.main()

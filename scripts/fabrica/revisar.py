@@ -8,22 +8,19 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import check_da_porta, foto, porta, porteiro, veredito
-from scripts.fabrica.comum import Recusa, exigir_o_mesmo_corpo, gh, git, paginas, saida, trocar_etiqueta
+from scripts.fabrica import check_da_porta, conserto, foto, porta, porteiro, veredito
+from scripts.fabrica.comum import CONSERTOS, CORRIGIR, DONO, FOTO, LINHA, PARADA, PRONTA, ROBO, Recusa, chamar_o_conserto, exigir_o_mesmo_corpo, gh, git, paginas, saida, trocar_etiqueta
 from scripts.fabrica.mesclar import da_fila, esperar, juntar
 from scripts.fabrica.no_ar import LISTA, avisos
 from scripts.fabrica.sim import ESPERA_O_SIM, MEXE_NA_FABRICA, sim
 from scripts.fabrica.tarefas import tarefas
 
-MAXIMO_DE_REVISOES = 3
 MAXIMO_DO_DIFF = 400_000
 MAXIMO_DE_ARQUIVOS = 2000
 MAXIMO_DOS_ARQUIVOS = 300_000
-ROBO = ("github-actions[bot]", 41898282)
 MANUAL = re.compile(r"\.github/|\.sandcastle/|scripts/fabrica/", re.IGNORECASE)
-CORRIGIR, DONO, LINHA, FOTO, PRONTA, PARADA = (f"fabrica:{nome}" for nome in ("corrigir", "dono", "porta", "foto", "pronta", "parada"))
 FALTA = {PRONTA: "Ida e volta: entra quando os outros checks ficarem verdes", DONO: ESPERA_O_SIM, LINHA: "Falta a linha Door na forma certa", FOTO: "Muda a tela e o revisor não deixou foto neste commit",
-         CORRIGIR: "A revisão achou defeito", PARADA: "A Fábrica parou: precisa de gente"}
+         CORRIGIR: "A revisão achou defeito: em conserto", PARADA: "A Fábrica parou: precisa de gente"}
 PEDE_O_SIM = """
 @{dono}, esta PR não volta atrás com um revert e só entra com o seu sim.
 Abra https://github.com/{repo}/actions/workflows/sim-do-dono.yml, aperte **Run workflow** e cole `{numero}@{curto}`. Para várias, separe por espaço."""
@@ -60,8 +57,8 @@ def etapa(feitas, pr, corpo):
     if not de_novo and any((feita["head"], feita["corpo"]) == (head, corpo) for feita in feitas):
         raise Recusa("este commit, com este corpo, já foi revisado pela Fábrica")
     outras = [feita for feita in feitas if feita["head"] != head]
-    if len({feita["head"] for feita in outras}) >= MAXIMO_DE_REVISOES:
-        raise Recusa("a PR já teve a revisão e as duas conferências")
+    if len({feita["head"] for feita in outras}) > CONSERTOS:
+        raise Recusa("a PR já teve todas as revisões a que tinha direito")
     uteis = outras if de_novo else feitas
     return uteis[-1] if uteis else None
 
@@ -171,9 +168,9 @@ def sem_a_foto(dado, estado_da_foto):
     return estado_da_foto == "falta" or (dado["muda_a_tela"] and estado_da_foto != "tem")
 
 
-def destino(dado, qual, conferencias):
+def destino(dado, qual):
     if dado["veredito"] == veredito.ACHADOS:
-        return PARADA if conferencias >= MAXIMO_DE_REVISOES - 1 else CORRIGIR
+        return CORRIGIR
     return {porta.IDA_E_VOLTA: PRONTA, porta.SEM_LINHA: LINHA}.get(qual, DONO)
 
 
@@ -185,10 +182,9 @@ def publicar(ambiente):
     exigir_o_mesmo_corpo(pr, ambiente)
     feitas = anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100"))
     etapa(feitas, pr, ambiente["CORPO"])
-    outras = len({feita["head"] for feita in feitas} - {head})
     dado, decidida = json.loads(ambiente["REVISAO"]), json.loads(ambiente["PORTA"])
     registro = veredito.Registro(head, pr["user"]["login"], f"Fábrica ({ambiente['MODELO']})", bool(feitas), ambiente["CORPO"])
-    nova = destino(dado, decidida["qual"], outras)
+    nova = destino(dado, decidida["qual"])
     if nova in {PRONTA, DONO} and sem_a_foto(dado, ambiente["FOTO"]):
         nova = FOTO
     check_da_porta.publicar(repo, head, ambiente["CORPO"], (check_da_porta.VERDE if nova == PRONTA else check_da_porta.VERMELHO, FALTA[nova]))
@@ -199,6 +195,8 @@ def publicar(ambiente):
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": estado}))
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": veredito.texto_do_registro(dado, registro)}), token=ambiente["REGISTRO_TOKEN"])
     trocar_etiqueta(repo, numero, nova)
+    if nova == CORRIGIR:
+        chamar_o_conserto(repo, ambiente["PRINCIPAL"], numero)
     saida(ambiente, destino=nova)
     print(f"✓ {dado['veredito']} em {head}: {nova}")
 
@@ -212,7 +210,7 @@ def parar(ambiente):
     trocar_etiqueta(repo, numero, PARADA)
 
 
-PASSOS = {"liberar": liberar, "pedido": pedido, "validar": validar, "porta": conferir_porta, "publicar": publicar, "parar": parar, "esperar": da_fila(esperar), "juntar": da_fila(juntar), "tarefas": tarefas, "sim": sim}
+PASSOS = {"liberar": liberar, "pedido": pedido, "validar": validar, "porta": conferir_porta, "publicar": publicar, "parar": parar, "esperar": da_fila(esperar), "juntar": da_fila(juntar), "tarefas": tarefas, "sim": sim, **conserto.PASSOS}
 
 
 def main(argv=None):
@@ -222,7 +220,7 @@ def main(argv=None):
     try:
         PASSOS[passo](os.environ)
     except (Recusa, veredito.Invalida) as erro:
-        recusada = passo == "liberar"
+        recusada = passo in {"liberar", "conserto-liberar"}
         print(f"::{'notice' if recusada else 'error'}::{passo}: {erro}")
         return 0 if recusada else 1
     return 0

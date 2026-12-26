@@ -1,30 +1,31 @@
 import json
+import re
 import subprocess
 import time
 
-from scripts.fabrica import check_da_porta, porta
-from scripts.fabrica.comum import Recusa, gh, saida, trocar_etiqueta
+from scripts.fabrica import check_da_porta, falha, porta
+from scripts.fabrica.comum import CORRIGIR, PARADA, PRONTA, Recusa, chamar_o_conserto, comentar, gh, saida, trocar_etiqueta
 
-BOAS = ("success", "skipped", "neutral")
 REGISTRO, SUITE = "Registro da PR", "freios.yml"
 DA_SUITE = ("Freios", "Auditoria de dependências", "Regras dos freios", *(f"Testes ({parte} de 4)" for parte in range(1, 5)))
 EXIGIDOS = (*DA_SUITE, REGISTRO, check_da_porta.NOME)
-PRONTA, CORRIGIR, PARADA = "fabrica:pronta", "fabrica:corrigir", "fabrica:parada"
+CORRIDA = re.compile(r"/actions/runs/(\d+)")
 PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S, VOLTAS = 20, 10 * 60, 40 * 60, 5
 
 
 class Vermelha(Recusa):
-    pass
+    def __init__(self, motivo, corrida=""):
+        super().__init__(motivo)
+        self.corrida = corrida
 
 
-def estado(ultimos, registro_a_caminho):
-    ruins = {nome for nome, um in ultimos.items() if um["status"] == "completed" and um["conclusion"] not in BOAS}
-    if registro_a_caminho and ruins == {REGISTRO}:
-        return False
-    if ruins:
-        raise Vermelha("check vermelho: " + ", ".join(sorted(ruins))[:300])
-    verdes = {nome for nome, um in ultimos.items() if um["conclusion"] == "success"}
-    return all(um["status"] == "completed" for um in ultimos.values()) and verdes.issuperset(EXIGIDOS)
+def vermelhos(ultimos):
+    return {nome: um for nome, um in ultimos.items() if um["status"] == "completed" and um["conclusion"] not in falha.BOAS}
+
+
+def verdes(ultimos):
+    passaram = {nome for nome, um in ultimos.items() if um["conclusion"] == "success"}
+    return all(um["status"] == "completed" for um in ultimos.values()) and passaram.issuperset(EXIGIDOS)
 
 
 def esperar_ate(pronto, limite, oque):
@@ -38,10 +39,36 @@ def esperar_ate(pronto, limite, oque):
             raise Recusa(f"passou do tempo esperando {oque}")
 
 
+def repetir_ou_recusar(repo, corrida):
+    feita = gh(f"repos/{repo}/actions/runs/{corrida}")
+    if feita["status"] != "completed":
+        return
+    classe, _ = falha.ler(repo, corrida)
+    onde = feita["html_url"]
+    if classe == falha.DEFEITO:
+        raise Vermelha(f"check vermelho: {onde}", corrida)
+    if classe == falha.FILA:
+        raise Recusa(f"só o freio de autoria reprovou, e isso não é defeito do código da PR: {onde}")
+    if feita["run_attempt"] > falha.REPETICOES:
+        raise Recusa(f"falha de máquina que não passou em {falha.REPETICOES} repetições: {onde}")
+    falha.repetir(repo, corrida)
+
+
+def prontos(repo, head, registro_a_caminho):
+    ultimos = check_da_porta.ultimos(repo, head)
+    ruins = vermelhos(ultimos)
+    da_suite = {achado[1] for um in ruins.values() if (achado := CORRIDA.search(um.get("details_url") or "")) and um["name"] != REGISTRO}
+    for corrida in sorted(da_suite):
+        repetir_ou_recusar(repo, corrida)
+    if ruins and not da_suite and not (registro_a_caminho and set(ruins) == {REGISTRO}):
+        raise Recusa("check vermelho que o conserto não alcança: " + ", ".join(sorted(ruins))[:300])
+    return not ruins and verdes(ultimos)
+
+
 def esperar(ambiente):
     repo, head = ambiente["GITHUB_REPOSITORY"], ambiente["HEAD"]
     limite = time.monotonic() + ESPERA_DO_REGISTRO_S
-    esperar_ate(lambda: estado(check_da_porta.ultimos(repo, head), time.monotonic() < limite), ESPERA_DO_CI_S, "os checks da PR")
+    esperar_ate(lambda: prontos(repo, head, time.monotonic() < limite), ESPERA_DO_CI_S, "os checks da PR")
 
 
 def exigir_que_pode(ambiente):
@@ -50,10 +77,10 @@ def exigir_que_pode(ambiente):
     if pr["head"]["sha"] != head or pr["state"] != "open" or pr["base"]["ref"] != ambiente["PRINCIPAL"]:
         raise Recusa("a PR mudou depois da revisão")
     if PRONTA not in {rotulo["name"] for rotulo in pr["labels"]}:
-        raise Recusa("alguém tirou a etiqueta fabrica:pronta")
+        raise Recusa(f"alguém tirou a etiqueta {PRONTA}")
     if not check_da_porta.aberta(repo, head, porta.marca_do_corpo(pr["body"])):
         raise Recusa("o check Porta não está verde para este commit e este corpo")
-    if not estado(check_da_porta.ultimos(repo, head), False):
+    if not verdes(check_da_porta.ultimos(repo, head)):
         raise Recusa("falta um check verde neste commit")
     return pr
 
@@ -62,29 +89,34 @@ def ponta(repo, ramo):
     return gh(f"repos/{repo}/git/ref/heads/{ramo}")["object"]["sha"]
 
 
-def somar(repo, ramo, ambiente):
-    titulo = f"Merge pull request #{ambiente['NUMERO']}"
+def somar(ambiente, ramo, antes, dono):
+    repo, titulo = ambiente["GITHUB_REPOSITORY"], f"Merge pull request #{ambiente['NUMERO']}"
     try:
-        soma = gh(f"repos/{repo}/merges", "--input", "-", entrada=json.dumps({"base": ramo, "head": ambiente["HEAD"], "commit_message": titulo}))
+        junto = gh(f"repos/{repo}/merges", "--input", "-", entrada=json.dumps({"base": ramo, "head": ambiente["HEAD"], "commit_message": titulo}))
     except subprocess.CalledProcessError as erro:
         if "409" not in (erro.stderr or ""):
             raise
         raise Vermelha("a PR tem conflito com a main de agora") from erro
-    return soma["sha"]
+    if not junto:
+        raise Recusa("a main já tem este commit")
+    autor = {"name": dono["login"], "email": f"{dono['id']}+{dono['login']}@users.noreply.github.com"}
+    soma = gh(f"repos/{repo}/git/commits", "--input", "-", entrada=json.dumps({"message": titulo, "tree": junto["commit"]["tree"]["sha"], "parents": [antes, ambiente["HEAD"]], "author": autor}))["sha"]
+    gh(f"repos/{repo}/git/refs/heads/{ramo}", "--method", "PATCH", "--input", "-", entrada=json.dumps({"sha": soma, "force": True}))
+    return soma
 
 
 def testar(repo, ramo, soma):
     gh(f"repos/{repo}/actions/workflows/{SUITE}/dispatches", "--input", "-", entrada=json.dumps({"ref": ramo}))
 
-    def terminou():
+    def passou():
         achadas = gh(f"repos/{repo}/actions/workflows/{SUITE}/runs?event=workflow_dispatch&head_sha={soma}")["workflow_runs"]
-        return achadas[0] if achadas and achadas[0]["status"] == "completed" else None
+        if not achadas or achadas[0]["status"] != "completed":
+            return False
+        if achadas[0]["conclusion"] != "success":
+            repetir_ou_recusar(repo, achadas[0]["id"])
+        return achadas[0]["conclusion"] == "success"
 
-    feita = esperar_ate(terminou, ESPERA_DO_CI_S, "os testes da soma")
-    if feita["conclusion"] not in ("success", "failure"):
-        raise Recusa(f"os testes da soma não terminaram ({feita['conclusion']}): {feita['html_url']}")
-    if feita["conclusion"] == "failure":
-        raise Vermelha(f"passa sozinha, mas quebra junto com a main de agora: {feita['html_url']}")
+    esperar_ate(passou, ESPERA_DO_CI_S, "os testes da soma")
 
 
 def levar_os_checks(repo, head, soma):
@@ -107,11 +139,11 @@ def avancar(repo, principal, antes, soma):
 
 def tentar(ambiente, ramo):
     repo, principal = ambiente["GITHUB_REPOSITORY"], ambiente["PRINCIPAL"]
-    exigir_que_pode(ambiente)
+    dono = exigir_que_pode(ambiente)["base"]["repo"]["owner"]
     antes = ponta(repo, principal)
     gh(f"repos/{repo}/git/refs", "--input", "-", entrada=json.dumps({"ref": f"refs/heads/{ramo}", "sha": antes}))
     try:
-        soma = somar(repo, ramo, ambiente)
+        soma = somar(ambiente, ramo, antes, dono)
         testar(repo, ramo, soma)
         exigir_que_pode(ambiente)
         levar_os_checks(repo, ambiente["HEAD"], soma)
@@ -122,7 +154,7 @@ def tentar(ambiente, ramo):
 
 def juntar(ambiente):
     numero = ambiente["NUMERO"]
-    voltas = (tentar(ambiente, f"fila/{numero}-{ambiente['GITHUB_RUN_ID']}-{volta}") for volta in range(VOLTAS))
+    voltas = (tentar(ambiente, f"fila/{numero}-{ambiente['GITHUB_RUN_ID']}-{ambiente.get('TENTATIVA', '0')}{volta}") for volta in range(VOLTAS))
     soma = next((soma for soma in voltas if soma), None)
     if not soma:
         raise Recusa(f"a main não aceitou a soma em {VOLTAS} tentativas")
@@ -134,19 +166,29 @@ def sair_da_fila(ambiente, erro):
     quebrou = isinstance(erro, Vermelha)
     motivo = str(erro) if isinstance(erro, Recusa) else f"o GitHub recusou um pedido: {(erro.stderr or '')[:300]}"
     execucao = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
-    texto = f"Saiu da fila de merge, no commit {head}: {motivo}.\nAs outras PRs seguem. Para voltar: conserte ou atualize a branch e ponha `agent:review`. [Execução]({execucao})"
-    gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": texto}))
-    if quebrou:
-        check_da_porta.publicar(repo, head, "", (check_da_porta.VERMELHO, "Saiu da fila de merge: precisa de conserto"))
+    segue = "O agente do conserto já foi chamado." if quebrou else "Precisa de gente. Para voltar, ponha `agent:review`."
+    comentar(repo, numero, f"Saiu da fila de merge, no commit {head}: {motivo}.\n{segue} As outras PRs seguem. [Execução]({execucao})")
     trocar_etiqueta(repo, numero, CORRIGIR if quebrou else PARADA)
+    if quebrou:
+        check_da_porta.publicar(repo, head, "", (check_da_porta.VERMELHO, "Saiu da fila de merge: em conserto"))
+        chamar_o_conserto(repo, ambiente["PRINCIPAL"], numero, erro.corrida)
+
+
+def do_github(erro):
+    return isinstance(erro, subprocess.CalledProcessError) and re.search(r"HTTP 5\d\d|timeout|connection", erro.stderr or "", re.IGNORECASE)
 
 
 def da_fila(passo):
     def rodar(ambiente):
-        try:
-            passo(ambiente)
-        except (Recusa, subprocess.CalledProcessError) as erro:
-            sair_da_fila(ambiente, erro)
-            raise
+        for volta in range(falha.REPETICOES + 1):
+            try:
+                return passo({**ambiente, "TENTATIVA": str(volta)})
+            except (Recusa, subprocess.CalledProcessError) as erro:
+                if do_github(erro) and volta < falha.REPETICOES:
+                    time.sleep(PAUSA_S)
+                    continue
+                sair_da_fila(ambiente, erro)
+                raise
+        return None
 
     return rodar

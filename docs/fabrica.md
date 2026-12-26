@@ -74,7 +74,7 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 
 | Etiqueta | O que falta |
 |---|---|
-| `fabrica:pronta` | nada: entra na fila quando os checks ficam verdes |
+| `fabrica:na-fila-esperando-checks` | nada: entra na fila quando os checks ficam verdes |
 | `fabrica:dono` | o sim do dono |
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
 | `fabrica:foto` | o revisor abrir a página e deixar a foto dele neste commit (`agent:review` de novo) |
