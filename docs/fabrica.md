@@ -29,7 +29,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` ou outro arquivo que o preparo do revisor executa (`DA_FABRICA`, em `porteiro.py`) tem revisão manual.
 - Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
 
-**Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code.
+**Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
 
 ## Nomes globais de cada repositório
 
