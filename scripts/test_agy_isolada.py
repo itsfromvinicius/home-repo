@@ -270,6 +270,12 @@ class Isolamento(unittest.TestCase):
             with self.assertRaises(ValueError):
                 agy_intermediario.nome_pedido(abertura(*extensoes))
 
+    def morreu(self, situacao):
+        try:
+            return situacao.read_text(encoding="utf-8").rsplit(") ", 1)[1][0] == "Z"
+        except (FileNotFoundError, ProcessLookupError):
+            return True
+
     def test_filho_solto_morre_no_fim_e_no_tempo_esgotado(self):
         solta = "import subprocess,sys,time; f=subprocess.Popen(['/bin/sleep','300'],stdin=-3,stdout=-3,stderr=-3); open('pid','w').write(str(f.pid)); time.sleep(float(sys.argv[1]))"
         porta = self.escutar()
@@ -279,7 +285,7 @@ class Isolamento(unittest.TestCase):
                 agy_preso.preso([PYTHON, "-I", "-c", solta, demora], self.casa, porta, ler=[sys.base_prefix], timeout=prazo)
             situacao = Path("/proc", (self.casa / "trabalho/pid").read_text(encoding="utf-8"), "stat")
             for _ in range(50):
-                if not situacao.exists() or situacao.read_text(encoding="utf-8").rsplit(") ", 1)[1][0] == "Z":
+                if self.morreu(situacao):
                     break
                 time.sleep(0.1)
             else:
