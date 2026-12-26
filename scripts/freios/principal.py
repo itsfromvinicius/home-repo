@@ -61,11 +61,23 @@ def descrever(achado):
     return f"{onde}: {achado.detalhe}" if onde else achado.detalhe
 
 
-def imprimir_falha(verificacao, achados, completo):
+def propostas(ctx, verificacao, achados):
+    propor = getattr(verificacao, "propor", None)
+    if propor is None or ctx is None:
+        return {}
+    por_arquivo = {achado.arquivo: achado for achado in achados}
+    return {arquivo: propor(ctx, achado) for arquivo, achado in por_arquivo.items()}
+
+
+def imprimir_falha(verificacao, achados, completo, ctx=None):
     print(f"✗ {verificacao.ID}: {verificacao.TITULO} ({len(achados)})")
     mostrados = achados if completo else achados[:LINHAS_POR_VERIFICACAO]
+    sugeridas = propostas(ctx, verificacao, mostrados)
     for achado in mostrados:
         print("    " + descrever(achado).replace("\n", "\n      "))
+        proposta = sugeridas.pop(achado.arquivo, None)
+        if proposta:
+            print("      " + proposta.replace("\n", "\n      "))
     if len(mostrados) < len(achados):
         print(f"    ... e mais {len(achados) - len(mostrados)} (use --completo para listar todos)")
     print(f"  Conserto: {verificacao.CONSERTO}")
@@ -93,7 +105,7 @@ def executar(ctx, verificacoes, completo):
         achados, divida = verificar_com_catraca(ctx, verificacao)
         if achados:
             falhas.append(verificacao)
-            imprimir_falha(verificacao, achados, completo)
+            imprimir_falha(verificacao, achados, completo, ctx)
         else:
             print(linha_de_quem_passou(ctx, verificacao, divida))
     return falhas
