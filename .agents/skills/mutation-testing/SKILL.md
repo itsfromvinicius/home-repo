@@ -1,0 +1,42 @@
+---
+name: mutation-testing
+description: Mutation testing of the lines you changed in this repo, with `python -m scripts.mutar`. Use before reporting a Python, JS or TS change as done, when asked whether the tests would catch a bug, or when reading a surviving mutant.
+---
+
+`python -m scripts.mutar` breaks each changed line in small ways (each break is a **mutant**) and runs the tests that reach that code. A mutant no test notices **survived**: the tests would miss that bug too. A survivor is a verdict on the test, so the fix starts in the test.
+
+## Run
+
+1. Run the tests of what you changed until they pass.
+2. `python -m scripts.mutar` (`--base <ref>` to compare with something other than `origin/main`). Uncommitted edits count; a new code file needs `git add -N` first.
+3. Paste the score line, or the sentence saying there was no mutable line, in the PR body.
+
+The mutants run on GitHub Actions, never on this machine: the command pushes a throwaway `medida/mutar-*` branch, waits, prints the report and deletes the branch. **The command publishes your uncommitted code on a temporary branch of a public repo.** The commit hooks and the private-conversation check run first on exactly what will be sent; a refusal, or a check that cannot run, sends nothing. Unpushed commits go squashed, without their history.
+
+## Read each survivor
+
+One round: fix what the survivors show, run again once, and list what is left in the PR body; a leftover survivor does not hold the merge.
+
+`-` is your line, `+` is the mutant the tests accepted. Ask: **what input makes the two give a different result?**
+
+| You find | Do |
+|---|---|
+| An input, and the behaviour matters | Add the assertion for that input. Boundary mutants (`<` to `<=`) need the value on the boundary. |
+| No test runs the line (Stryker's `NoCoverage`, or the whole function survives) | Write the test that calls it, through the public interface. |
+| The mutant shows the line does nothing | Delete the code. |
+| No input exists (**equivalent**) | Add an entry to the `equivalentes.json` of the command. |
+| A difference exists and you accept the risk | Same file, and the reason says which difference and why it is acceptable. |
+
+An entry copies `arquivo`, `codigo` (the `-` line) and `mutacao` (the `+` line) from the report and gives a `motivo`:
+
+```json
+{"arquivo": "scripts/x.py", "codigo": "if n <= 0:", "mutacao": "if n < 1:", "motivo": "n is always an integer"}
+```
+
+An `AVISO` that an entry matches nothing means the code moved on: update or remove it.
+
+## Other refusals
+
+- **No test imports the changed code**: write that test. The report lists the tests it chose for each file; a test counts when it imports the module, directly or through the modules above it.
+- **Tests fail without any mutant**: the run happens on a clean Ubuntu checkout with the freios and video dependencies, so a test that leans on this machine fails there.
+- **`NÃO conferi`**: the tool covers no such language. Say so in the PR.

@@ -5,8 +5,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-CONTAS = ("/tmp/agy-home", os.path.expanduser("~/.local/share/crew/agy-2"))
-ESTADO = Path(__file__).resolve().parents[1] / "state" / "crew"
+CONTAS = (os.path.expanduser("~/agy-home"), os.path.expanduser("~/.local/share/crew/agy-2"))
+ESTADO = Path(os.path.expanduser("~/.local/share/crew/agy-cotas"))
+RETESTE_S = 15 * 60
 
 
 class SemCota(RuntimeError):
@@ -44,26 +45,44 @@ def volta(casa):
         return 0
 
 
+def anotar_teste(casa):
+    try:
+        os.utime(marca(casa), (time.time(),) * 2)
+    except FileNotFoundError:
+        pass
+
+
+def em_espera(casa):
+    if casa not in CONTAS or volta(casa) <= time.time():
+        return False
+    return time.time() - marca(casa).stat().st_mtime < RETESTE_S
+
+
 def registrar(casa, ate):
     if ate and casa in CONTAS:
         arquivo = marca(casa)
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         arquivo.write_text(str(ate))
+        anotar_teste(casa)
 
 
 def executar(tentar, fixa=None):
+    casas = sorted((fixa,) if fixa else CONTAS, key=em_espera)
     prazos = []
-    for casa in (fixa,) if fixa else CONTAS:
-        ate = volta(casa) if casa in CONTAS else 0
-        if ate <= time.time():
-            valor, erro = tentar(casa)
-            ate = prazo(erro)
-            if ate is None:
-                return valor
-            registrar(casa, ate)
+    for casa in casas:
+        marcada = casa in CONTAS and volta(casa) > time.time()
+        valor, erro = tentar(casa)
+        ate = prazo(erro)
+        if marcada:
+            anotar_teste(casa)
+        if ate is None:
+            if marcada and erro and casa != casas[-1]:
+                continue
+            return valor
+        registrar(casa, ate)
         prazos.append(ate)
     hora = datetime.fromtimestamp(min(prazos)).astimezone().strftime("%d/%m %H:%M:%S %Z") if all(prazos) else "não informada"
-    onde = "nas duas contas" if len(prazos) == 2 else "na conta fixada"
+    onde = "nas duas contas" if len(casas) == 2 else "na conta fixada"
     raise SemCota(f"Gemini sem cota {onde}; próxima volta: {hora}")
 
 

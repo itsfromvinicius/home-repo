@@ -26,11 +26,11 @@ O script é idempotente. Rodado na VPS nova, a segunda rodada só confirma o que
 | Herdr 0.9.5 e a ponte do PC | sim | sim | já no script |
 | `quota-axi` | 0.1.60 | 0.1.69 | npm global em `~/.local`; `scripts/crew_cota.py` precisa dele |
 | `ruff` 0.17.6 | sem rastro | instalado | `uv tool install` da versão fixa, com link em `/usr/local/bin`: o freios roda `ruff` do PATH, e um `ssh` sem login ou um serviço não têm `~/.local/bin` nele |
-| ESLint do freios | por checkout | por checkout | `npm ci --prefix scripts/freios` em cada clone; não é global |
+| ESLint do freios | por checkout | por clone | `npm ci --prefix scripts/freios` em cada clone; as worktrees dele usam uma instalação só (`python scripts/freios/dependencias.py --todas` liga as já abertas) |
 | `lavish-axi` | 0.1.98 pelo `npx` | pelo `npx -y` | roda sob demanda, não precisa instalar |
 | `gh-axi`, `tasks-axi`, `chrome-devtools-axi`, `agent-browser` | citados nos docs e no histórico | não instalados | não achei quem dependa deles na VPS; entram em Sugestões |
 | Tailscale | sim (as pontes SSH com o PC e o Mac passam por ele) | sim, com login feito | repositório apt oficial, com a chave assinada; o login é do dono |
-| Docker | só para o CodeScene | sim | só serve ao CodeScene, fora do `vps-setup.sh` |
+| Docker | só para o CodeScene | sim | só servia ao CodeScene, parado desde 26/12/2026; fora do `vps-setup.sh` |
 | `cloudflared`, `wrangler` | sem rastro | não instalados | sem token do Cloudflare não há o que fazer com eles |
 
 ## Navegador e provas
@@ -77,7 +77,6 @@ O script é idempotente. Rodado na VPS nova, a segunda rodada só confirma o que
 | `.config/firstmate-secrets/cloudflare.env` | skill `buy-domain` (`CF_API_TOKEN`); o nome da pasta é legado | falta |
 | `.config/aapanel/servers/prod.json` e `credentials/prod.password` | skills `aapanel` e `buy-domain` | faltam |
 | `.config/freios/nomes.txt` | freios `dados_pessoais` (lista de nomes, um por linha) | falta |
-| Chave privada do GitHub App do CodeScene | CodeScene | falta; veja a nota abaixo |
 
 O `vps-setup.sh` cria as pastas, põe modo 600 no que existir e imprime `ok` ou `MISSING` por caminho, sem abrir nenhum arquivo.
 
@@ -95,8 +94,7 @@ O teto fica perto de 35 min de conexões do PC (30 min parada mais até 5 min at
 2. **Token do Cloudflare** (`CF_API_TOKEN`) para `~/.config/firstmate-secrets/cloudflare.env`.
 3. **Arquivos do aaPanel**: `prod.json` e `prod.password`.
 4. **Lista de nomes do freios** (`nomes.txt`). Sem ela o freios só confere e-mail, IP e caminho de usuário.
-5. **Chave privada do GitHub App** do CodeScene, se o dono quiser mesmo o CodeScene.
 
 ## Nota sobre o CodeScene
 
-O brief desta tarefa proíbe instalar ou copiar o CodeScene. O ADR 0002 (`docs/adr/0002-codescene-na-vps-nova.md`, PR #138, já na main) registra que o dono liberou subir o `opencleancode` de novo na VPS nova, e o container já roda lá, subido por outro trabalho. Este trabalho não o instalou, não o tocou e não o põe no `vps-setup.sh`; `scripts/vps-codescene.sh` segue como está. Quem decide qual dos dois vale é o dono.
+O dono mandou tirar o CodeScene em 26/12/2026. O contêiner está parado, com os volumes guardados; `scripts/vps-codescene.sh` e o ADR 0002 (`docs/adr/0002-codescene-na-vps-nova.md`) ficam como registro e dizem como voltar.

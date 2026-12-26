@@ -1,6 +1,8 @@
 # O CodeScene roda na VPS nova, com a análise fora do volume do app
 
-O gate de toda PR é o nosso CodeScene (`opencleancode:7.5.20`), que perdeu a máquina quando a VPS antiga levou ban em 09/12. O dono liberou subir de novo, mesmo sendo o CodeScene com a checagem de licença trocada: é o mesmo servidor que a wiki de 29/11 registra como o que "faz tudo", e as proibições velhas de contornar a licença não valem mais. `scripts/vps-codescene.sh` sobe o contêiner na porta 3003 com `--restart unless-stopped`; a imagem só existe no PC, que é a cópia de referência, e vem por `docker save`.
+**Fora de uso desde 26/12/2026.** O dono mandou tirar o CodeScene: o contêiner `opencleancode` está parado, com os volumes guardados, e ele deixa de ser gate de PR. O resto deste texto é o registro de como ele rodava. Para voltar: `docker update --restart=unless-stopped opencleancode && docker start opencleancode`.
+
+O gate de toda PR era o nosso CodeScene (`opencleancode:7.5.20`), que perdeu a máquina quando a VPS antiga levou ban em 09/12. O dono liberou subir de novo, mesmo sendo o CodeScene com a checagem de licença trocada: é o mesmo servidor que a wiki de 29/11 registra como o que "faz tudo", e as proibições velhas de contornar a licença não valem mais. `scripts/vps-codescene.sh` sobe o contêiner na porta 3003 com `--restart unless-stopped`; a imagem só existe no PC, que é a cópia de referência, e vem por `docker save`.
 
 ## Por que `CODESCENE_ANALYSIS_RESULTS_ROOT=/codescene/analysis`
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Radar de noticias a cada 12 minutos (ligar so depois da revisao e com ordem)
+
+[Timer]
+OnCalendar=*-*-* *:00/12
+RandomizedDelaySec=60
+Persistent=false
+
+[Install]
+WantedBy=timers.target

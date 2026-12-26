@@ -1,0 +1,5 @@
+interface:
+  display_name: "Setup Mutation Testing"
+  short_description: "Mutation testing on the current diff"
+policy:
+  allow_implicit_invocation: false

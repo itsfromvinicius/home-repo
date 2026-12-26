@@ -60,10 +60,20 @@ class Cliente:
             pagina += 1
 
 
+class Registro(str):
+    quando = ""
+
+
+def registro_datado(dados):
+    registro = Registro(dados.get("body") or "")
+    registro.quando = dados.get("submitted_at") or dados.get("created_at") or ""
+    return registro
+
+
 def corpos_em_ordem(registros):
     aceitos = [r for r in registros if r.get("author_association") in QUEM_REGISTRA]
     aceitos.sort(key=lambda r: r.get("submitted_at") or r.get("created_at") or "")
-    return [r.get("body") or "" for r in aceitos]
+    return [registro_datado(r) for r in aceitos]
 
 
 def caminhos_dos_arquivos(arquivos):
