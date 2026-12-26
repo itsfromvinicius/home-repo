@@ -2,7 +2,6 @@ import argparse
 import datetime
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +17,6 @@ from scripts.fabrica.tarefas import tarefas
 MAXIMO_DO_DIFF = 400_000
 MAXIMO_DE_ARQUIVOS = 2000
 MAXIMO_DOS_ARQUIVOS = 300_000
-MANUAL = re.compile(r"\.github/|\.sandcastle/|scripts/fabrica/", re.IGNORECASE)
 FALTA = {PRONTA: "Ida e volta: entra quando os outros checks ficarem verdes", DONO: ESPERA_O_SIM, LINHA: "Falta a linha Door na forma certa", FOTO: "Muda a tela e o revisor não deixou foto neste commit",
          CORRIGIR: "A revisão achou defeito: em conserto", PARADA: "A Fábrica parou: precisa de gente"}
 PEDE_O_SIM = """
@@ -98,7 +96,7 @@ def liberar(ambiente):
     numero, head, corpo = pr["number"], pr["head"]["sha"], porta.marca_do_corpo(pr["body"])
     anterior = etapa(anteriores(paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")), pr, corpo)
     arquivos = [nome for um in paginas(f"repos/{repo}/pulls/{numero}/files?per_page=100") for nome in (um["filename"], um.get("previous_filename") or "")]
-    manual = "sim" if any(MANUAL.match(nome) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS else ""
+    manual = "sim" if any(nome.lower().startswith(porteiro.DA_FABRICA) for nome in arquivos) or len(arquivos) >= MAXIMO_DE_ARQUIVOS else ""
     lida = {"titulo": pr["title"], "corpo": porta.sem_a_porta(pr["body"])}
     saida(ambiente, numero=numero, head=head, manual=manual, corpo=corpo, lida=json.dumps(lida, ensure_ascii=False), anterior=json.dumps(anterior or {}),
           foto="falta" if foto.falta(repo, corrida["id"], head, arquivos) else "tem" if foto.tem(repo, corrida["id"], head) else "")
