@@ -35,7 +35,7 @@ export const specDecompositionSchema = z
               "cross-cutting",
             ])
             .describe(
-              "Where the ticket's change mostly lands. `service-module`: a rule, calculation or query behind a module's entry point, with its tests. `route-only`: a loader or action, and nothing it calls changes. `ui-only`: components and what they render, no data change. `schema-change`: the schema plus its migration. `cross-cutting`: more than one of these at once — usually a ticket worth splitting."
+              "Where the ticket's change mostly lands. `service-module`: a rule, calculation or query behind a module's entry point, with its tests. `route-only`: a command or a server route, and nothing it calls changes. `ui-only`: components and what they render, no data change. `schema-change`: the format of saved data, plus what converts the old data. `cross-cutting`: more than one of these at once — usually a ticket worth splitting."
             ),
           depends_on: z
             .array(z.number().int().min(1))

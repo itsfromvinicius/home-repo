@@ -7,7 +7,7 @@ Review it with the code-review skill, .agents/skills/code-review/SKILL.md:
 - spec: /tmp/review-spec.md
 - standards: CODING_STANDARDS.md
 
-A split that `scripts/check-file-tokens.js` forced is in scope for any
+A split that the file size limit in `scripts/freios/` forced is in scope for any
 ticket: tell both axes so. Check moved code with
 `git diff --color-moved=plain --color-moved-ws=allow-indentation-change origin/{{BASE_REF}}...HEAD`,
 which shows any line that changed on the way.
@@ -16,11 +16,12 @@ which shows any line that changed on the way.
 
 The human reviewer gets **decisions** only: product behaviour the ticket
 leaves open, or a trade-off between two documented rules. Everything else you
-fix on `{{BRANCH}}`, however large: deepening a module, taking `db` as a
+fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
 parameter, writing the tests a module lacks, extracting a shared component,
 splitting a function off a lint exemption list. A fix is done when
-`npm run check` passes and the hook accepts its commit. Commit each fix on
-its own. The workflow pushes your commits. Leave `.github/` untouched.
+`python3 scripts/freios/freios.py --push` passes and the hook accepts its commit. Commit each fix on
+its own. The workflow pushes your commits. Leave `.github/` untouched, and write no
+`Co-authored-by` line.
 
 Every finding you leave becomes an inline comment on the first line it
 concerns, one comment per finding. You will be asked for them as structured

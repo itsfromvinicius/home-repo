@@ -44,31 +44,16 @@ name: Agent — Implement A Spec
 #   The workflow has no memory between runs; the queue on GitHub is the state.
 #   That is the trick — the issues are the program counter.
 #
-# WHAT IT IS POINTED AT: ADMIN PLATFORM ANALYTICS
-#
-#   The spec this was built for is the admin platform analytics rollup: revenue
-#   and enrolment reporting for the whole platform, over a date range, over the
-#   `purchases`, `refunds`, `courses` and `enrollments` tables that are already
-#   there. Per-course revenue net of refunds, per-instructor rollups, and a
-#   month-by-month trend, read by an admin and nobody else.
-#
-#   ⚠ `purchases.created_at` and `courses.instructor_id` have NO INDEX, and
-#   this workflow is not allowed to add one. Every date-ranged report the queue
-#   builds is therefore a full scan, and it gets slower with every seeded row.
-#   That is not an oversight and it is not yours to tidy up: the slow-query
-#   detector later in this section is supposed to find it, file its own ticket
-#   about it, and hand that ticket back to this same queue. Fix it now and you
-#   have nothing for the detector to find. The prompt below says so to the
-#   agent, in as many words.
-#
 # WHAT IT NEEDS
 #
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token. Both agents are
 #                               Sandcastle scripts in
 #                               .sandcastle/agent-workflows/implement-spec/.
 #   secrets.FACTORY_PAT       — a fine-grained PAT on this repository with
-#                               Issues, Pull requests, Contents, Workflows and
-#                               Actions, all read/write. Every step that talks
+#                               Issues, Pull requests, Contents and Actions,
+#                               all read/write, and no Workflows permission: a
+#                               push that changes .github/workflows is refused
+#                               and its ticket is parked with a comment. Every step that talks
 #                               to GitHub uses it, and only those steps: no
 #                               agent step, and no step that runs code an
 #                               agent wrote, has it in its environment.
@@ -281,8 +266,9 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Read the spec
@@ -294,20 +280,33 @@ jobs:
             --jq '"# " + .title + "\n\n" + .body' > /tmp/spec.md
           cat /tmp/spec.md
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          node-version: "22"
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
           cache: npm
+          cache-dependency-path: |
+            .sandcastle/package-lock.json
+            scripts/freios/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        # The same tools as the tests in freios.yml. There is no database to
+        # prepare: the tests make their own invented data in temporary folders.
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Cache agent-browser's Chrome
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.agent-browser/browsers
           key: agent-browser-0.27.0-${{ runner.os }}
@@ -325,7 +324,7 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}
         # Reads only. The queue comes back as queue.json, shaped and validated
         # by .sandcastle/agent-workflows/implement-spec/decomposition-schema.ts.
-        run: npx tsx .sandcastle/agent-workflows/implement-spec/decompose.ts
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement-spec/decompose.ts
 
       - name: Write the queue as issues
         env:
@@ -408,25 +407,38 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          node-version: "22"
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
           cache: npm
+          cache-dependency-path: |
+            .sandcastle/package-lock.json
+            scripts/freios/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        # The same tools as the tests in freios.yml. There is no database to
+        # prepare: the tests make their own invented data in temporary folders.
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Cache agent-browser's Chrome
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.agent-browser/browsers
           key: agent-browser-0.27.0-${{ runner.os }}
@@ -437,11 +449,6 @@ jobs:
         run: |
           npm install -g agent-browser@0.27.0
           agent-browser install
-
-      - name: Migrate and seed the database
-        run: |
-          npm run db:migrate
-          npm run db:seed
 
       - name: Claim the ticket
         # Moving the label first is what stops a cron tick that lands during a
@@ -487,13 +494,17 @@ jobs:
         id: branch
         run: |
           set -euo pipefail
+          # The `autoria` rule in scripts/freios accepts only the owner's address
+          # and no Co-authored-by line.
+          mkdir -p ~/.claude
+          echo '{"includeCoAuthoredBy": false}' > ~/.claude/settings.json
           git config user.name "agent-factory[bot]"
-          git config user.email "agent-factory[bot]@users.noreply.github.com"
+          git config user.email "48294278+itsfromvinicius@users.noreply.github.com"
           git checkout -b "$BRANCH"
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # Same as agent-implement.yml: the agent commits through the repo's
           # pre-commit hook, which `npm ci` installed. Fail if it did not.
-          if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
+          if [ "$(git config core.hooksPath)" != ".githooks" ]; then
             echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
             exit 1
           fi
@@ -501,7 +512,7 @@ jobs:
       - name: Build the ticket
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: npx tsx .sandcastle/agent-workflows/implement-spec/build.ts
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement-spec/build.ts
 
       - name: Check the agent committed
         # A run with no commit fails here, so the ticket is parked with
@@ -524,6 +535,7 @@ jobs:
           git log --oneline "$BASE..HEAD"
 
       - name: Push
+        id: push
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
@@ -531,9 +543,17 @@ jobs:
           # The token reaches git for this one push, with hooks off, so
           # nothing the agent wrote runs while it holds it.
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c core.hooksPath=/dev/null \
+          if ! git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}"
+            push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/${BRANCH}" \
+            2>&1 | tee /tmp/push.log; then
+            # FACTORY_PAT has no Workflows permission, on purpose.
+            if grep -q "refusing to allow" /tmp/push.log; then
+              echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
+              echo "::error::GitHub refused the push: the branch changes .github/workflows and FACTORY_PAT has no Workflows permission."
+            fi
+            exit 1
+          fi
 
       - name: Open the draft PR
         id: ship
@@ -551,7 +571,9 @@ jobs:
             echo ""
             echo "---"
             echo ""
-            echo "Closes #${TICKET}. Part of spec #${SPEC}."
+            echo "Closes https://github.com/${GH_REPO}/issues/${TICKET}"
+            echo ""
+            echo "Part of spec #${SPEC}."
             echo "Built unattended by [this run](${RUN_URL}); nobody has read it yet."
           } >> /tmp/pr-body.md
 
@@ -598,6 +620,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           PR_URL: ${{ steps.ship.outputs.url }}
+          WORKFLOW_REFUSED: ${{ steps.push.outputs.workflow_refused }}
         run: |
           set -euo pipefail
           gh issue edit "$TICKET" --remove-label "agent:in-progress" || true
@@ -615,8 +638,10 @@ jobs:
             gh label create "agent:blocked" --color B60205 \
               --description "An agent run failed here. Its comment says how to retry" || true
             gh issue edit "$TICKET" --add-label "agent:blocked"
+            why=""
+            [ "$WORKFLOW_REFUSED" = "true" ] && why=" **GitHub refused the push: the branch changes \`.github/workflows\`, and the factory's token has no Workflows permission.** Nothing was pushed. A person has to make that change."
             gh issue comment "$TICKET" \
-              --body "The chain could not finish this one (**${{ job.status }}**) — [logs](${RUN_URL}). Left open and labelled for a person. The queue will skip past it. Take \`agent:blocked\` off to put it back in the queue. <!-- factory:status -->"
+              --body "The chain could not finish this one (**${{ job.status }}**) — [logs](${RUN_URL}).${why} Left open and labelled for a person. The queue will skip past it. Take \`agent:blocked\` off to put it back in the queue. <!-- factory:status -->"
           fi
 
   # ── THE CHAIN ─────────────────────────────────────────────────────────────

@@ -51,7 +51,9 @@ name: Agent — Review A Pull Request
 #   secrets.FACTORY_PAT — the factory's one token. Only the steps that call
 #     GitHub get it; the agent's step does not. It pushes the review's
 #     commits and posts its verdict and inline comments, so it needs
-#     Contents and Pull requests: write. Keeping it out of the agent's
+#     Contents and Pull requests: write. It has no Workflows permission: a
+#     fix that changes .github/workflows is refused, and the PR goes to
+#     `agent:blocked` with a comment that says so. Keeping it out of the agent's
 #     environment is tidiness, not a wall: the agent shares the machine with
 #     the steps that push and post. The real defence is who can reach the
 #     agent — same-repo PRs only, and a label only a collaborator can apply.
@@ -119,7 +121,7 @@ jobs:
           gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
 
       - name: Checkout the pull request
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           # The PR's head, so the review's fixes are commits on top of it.
           # Full history: the review diffs it against the base.
@@ -139,11 +141,11 @@ jobs:
           # 2. The standards: CODING_STANDARDS.md, in the checkout.
           # 3. The spec. Whatever issue this PR closes — found in the PR body,
           #    which is the one thing here we do read from the PR. If there is
-          #    no `Closes #n`, the Spec axis reports "no spec available"
+          #    no `Closes` line, the Spec axis reports "no spec available"
           #    rather than inventing one.
           gh pr view "$PR_NUMBER" --json body --jq .body > /tmp/pr-body.md
-          issue=$(grep -oiE '(closes|fixes|resolves) #[0-9]+' /tmp/pr-body.md \
-            | head -n1 | grep -oE '[0-9]+' || true)
+          issue=$(grep -oiE "(closes|fixes|resolves) (#|https://github.com/$GH_REPO/issues/)[0-9]+" /tmp/pr-body.md \
+            | head -n1 | grep -oE '[0-9]+$' || true)
           if [ -n "$issue" ]; then
             gh issue view "$issue" --json number,title,body \
               --jq '"# Ticket #" + (.number|tostring) + ": " + .title + "\n\n" + .body' \
@@ -154,20 +156,33 @@ jobs:
           fi
           cat /tmp/review-spec.md
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          node-version: "22"
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
           cache: npm
+          cache-dependency-path: |
+            .sandcastle/package-lock.json
+            scripts/freios/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        # The same tools as the tests in freios.yml. There is no database to
+        # prepare: the tests make their own invented data in temporary folders.
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code
 
       - name: Cache agent-browser's Chrome
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.agent-browser/browsers
           key: agent-browser-0.27.0-${{ runner.os }}
@@ -179,22 +194,19 @@ jobs:
           npm install -g agent-browser@0.27.0
           agent-browser install
 
-      - name: Migrate and seed the database
-        # The pre-commit hook runs on every commit the agent makes, and the
-        # repo's checks need a database.
-        run: |
-          npm run db:migrate
-          npm run db:seed
-
       - name: Open the branch
         run: |
           set -euo pipefail
+          # The `autoria` rule in scripts/freios accepts only the owner's address
+          # and no Co-authored-by line.
+          mkdir -p ~/.claude
+          echo '{"includeCoAuthoredBy": false}' > ~/.claude/settings.json
           git config user.name "agent-factory[bot]"
-          git config user.email "agent-factory[bot]@users.noreply.github.com"
+          git config user.email "48294278+itsfromvinicius@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          # `npm ci` ran husky, which points git at .husky/_. If it did not,
+          # `npm ci` ran ganchos.mjs, which points git at .githooks. If it did not,
           # the agent's commits would skip the hook without anyone noticing.
-          if [ "$(git config core.hooksPath)" != ".husky/_" ]; then
+          if [ "$(git config core.hooksPath)" != ".githooks" ]; then
             echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
             exit 1
           fi
@@ -203,7 +215,7 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT_DIR: ${{ runner.temp }}
-        run: npx tsx .sandcastle/agent-workflows/review/review.ts
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/review/review.ts
 
       - name: Push the review's fixes
         id: push
@@ -226,12 +238,20 @@ jobs:
           push_to() {
             git -c core.hooksPath=/dev/null \
               -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-              push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
+              push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$1" \
+              2>&1 | tee /tmp/push.log
           }
           # Not a force push: if someone pushed to the branch during the run,
           # this is rejected.
           if push_to "$BRANCH"; then
             exit 0
+          fi
+          # FACTORY_PAT has no Workflows permission, on purpose. Another branch
+          # would be refused for the same reason, so stop here.
+          if grep -q "refusing to allow" /tmp/push.log; then
+            echo "workflow_refused=true" >> "$GITHUB_OUTPUT"
+            echo "::error::GitHub refused the push: it changes .github/workflows and FACTORY_PAT has no Workflows permission."
+            exit 1
           fi
           # Rejected. Never force it, and never lose the fixes: push them to a
           # branch of their own, which this run's id makes new.
@@ -267,12 +287,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           FALLBACK: ${{ steps.push.outputs.fallback }}
+          WORKFLOW_REFUSED: ${{ steps.push.outputs.workflow_refused }}
           FALLBACK_URL: ${{ steps.fallback.outputs.url }}
         run: |
           set -euo pipefail
           [ -s /tmp/review-verdict.md ] || \
             echo "The review run produced no verdict. See the logs. Re-add \`agent:review\` to retry." \
               > /tmp/review-verdict.md
+          if [ "$WORKFLOW_REFUSED" = "true" ]; then
+            {
+              echo ""
+              echo "**GitHub refused the push: the branch changes \`.github/workflows\`, and the factory's token has no Workflows permission.** Nothing was pushed. A person has to make that change. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
+            } >> /tmp/review-verdict.md
+          fi
           if [ "$FALLBACK" = "true" ]; then
             {
               echo ""
