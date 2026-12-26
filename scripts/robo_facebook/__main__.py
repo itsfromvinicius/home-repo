@@ -27,7 +27,7 @@ def main(argumentos):
         ("ensaio", 2): lambda nome: postar.ensaiar(robo, nome),
         ("agora", 3): lambda nome, selo: postar.enviar(robo, nome, selo),
         ("marcar", 4): lambda nome, selo, hora: marcar.marcar(robo, nome, selo, hora),
-        ("desmarcar", 2): marcar.desmarcar,
+        ("desmarcar", 2): lambda nome: marcar.desmarcar(robo, nome),
     }
     if argumentos[-1:] == ["--esperar"] and len(argumentos) == 4:
         _, nome, selo, _ = argumentos

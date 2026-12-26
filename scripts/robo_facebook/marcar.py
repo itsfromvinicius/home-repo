@@ -11,13 +11,14 @@ def _unidade(nome):
 
 
 def _chamar(comando):
-    return subprocess.run(comando, capture_output=True, text=True, timeout=30, check=False)
+    return subprocess.run(comando, capture_output=True, text=True, timeout=120, check=False)
 
 
 def comando(nome, selo, quando):
     return [
         *("systemd-run", "--user", "--collect", "--quiet", f"--unit={_unidade(nome)}", f"--working-directory={RAIZ}"),
         *(f"--on-calendar=@{int(quando.timestamp())}", "--timer-property=AccuracySec=1s"),
+        *("-p", "KillMode=mixed", "-p", "TimeoutStopSec=90"),
         *("--", sys.executable, "-m", "scripts.robo_facebook", "agora", nome, selo, "--esperar"),
     ]
 
@@ -36,6 +37,22 @@ def marcar(robo, nome, selo, hora):
     return f"MARCADO: {nome} sai em {quando.isoformat()}"
 
 
-def desmarcar(nome):
-    feito = _chamar(["systemctl", "--user", "stop", f"{_unidade(nome)}.timer"])
-    return f"NÃO DESMARQUEI: {feito.stderr.strip()}" if feito.returncode else f"DESMARCADO: {nome}"
+def _de_pe(unidade):
+    feito = _chamar(["systemctl", "--user", "show", "-p", "ActiveState", "--value", unidade])
+    return feito.stdout.strip() not in {"inactive", "failed"}
+
+
+def desmarcar(robo, nome):
+    unidades = [f"{_unidade(nome)}.{tipo}" for tipo in ("timer", "service")]
+    try:
+        havia = [u for u in unidades if _de_pe(u)]
+        for unidade in unidades:
+            _chamar(["systemctl", "--user", "stop", unidade])
+        ficou = [u for u in unidades if _de_pe(u)]
+    except subprocess.TimeoutExpired:
+        ficou = unidades
+    if ficou:
+        return f"NÃO DESMARQUEI: ainda de pé: {', '.join(ficou)}"
+    if (robo.casa / "tentativas" / f"{nome}.json").exists():
+        return f"PAREI, MAS PODE TER SAÍDO: {nome} já tinha começado; olhar o perfil, não repetir"
+    return f"DESMARCADO: {nome}" if havia else f"NADA MARCADO: {nome}"
