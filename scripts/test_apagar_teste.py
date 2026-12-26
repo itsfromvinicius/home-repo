@@ -7,8 +7,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from scripts import apagar_teste
-from scripts.apagar_teste import CONTAS, TEXTO, Ambiente, Enderecos
+from scripts.apagar_teste import TEXTO, Ambiente, Enderecos
 
+CONTAS = {"instagram": "conta-falsa", "linkedin": "perfil-falso", "tiktok": "conta-falsa"}
 CHAVE = "chave-falsa-que-nunca-aparece"
 URN = "urn:li:share:7540000000000000001"
 LINKS = {"instagram": "https://www.instagram.com/reel/AbCdEf12345/", "linkedin": f"https://www.linkedin.com/feed/update/{URN}"}
@@ -103,6 +104,10 @@ class Base(unittest.TestCase):
             arquivo.parent.mkdir()
             arquivo.write_text(json.dumps(dados))
             arquivo.chmod(0o600)
+        contas = self.pasta / "apagador/contas.json"
+        contas.parent.mkdir()
+        contas.write_text(json.dumps(CONTAS))
+        contas.chmod(0o600)
         self.registrar()
 
     def registrar(self, conta=None, aceito="b1", guardado="b1", hora="26/12 17:00:10"):
@@ -188,6 +193,10 @@ class TestAsDuasRedes(Base):
 
     def test_sem_registro_e_sem_chave(self):
         for rede in self.nas_duas():
+            contas = self.pasta / "apagador/contas.json"
+            contas.rename(contas.with_name("guardado"))
+            self.recusa("falta o arquivo local")
+            contas.with_name("guardado").rename(contas)
             (self.pasta / f"{rede}-apagar/acesso.json").unlink()
             self.recusa("falta o acesso")
             (self.pasta / f"ao-vivo-{rede}.id").unlink()

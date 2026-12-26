@@ -9,8 +9,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from scripts import chave_pagina
-from scripts.chave_pagina import APP, CONTA_INSTAGRAM, DA_PAGINA, DO_INSTAGRAM, PAGINA
+from scripts.chave_pagina import DA_PAGINA, DO_INSTAGRAM
 
+APP, PAGINA, CONTA_INSTAGRAM = "111", "222", "conta-falsa"
 PESSOA, CHAVE, SEGREDO_DA_META = "PessoaLongaFalsa1", "PaginaLongaFalsa2", "SegredoNaRespostaDaMeta"
 AGORA = 1_798_000_000
 DIA = 24 * 3600
@@ -75,6 +76,10 @@ class TestChavePagina(unittest.TestCase):
         self.instagram = self.pasta / "instagram-apagar/acesso.json"
         self.pagina.parent.mkdir()
         self.pagina.write_text('{"token": "antiga"}')
+        self.contas = self.pasta / "apagador/contas.json"
+        self.contas.parent.mkdir()
+        self.contas.write_text(json.dumps({"app": APP, "pagina": PAGINA, "instagram": CONTA_INSTAGRAM}))
+        self.contas.chmod(0o600)
 
     def rodar(self, escrito=PESSOA + "\n", instagram=False):
         saida = io.StringIO()
@@ -120,6 +125,11 @@ class TestChavePagina(unittest.TestCase):
                 self.recusa(trecho)
         self.mundo.fichas[CHAVE], self.mundo.quem_sou = certa, "999"
         self.recusa("abre outra conta")
+
+    def test_sem_o_arquivo_local_das_contas(self):
+        self.contas.unlink()
+        self.recusa("falta o arquivo local")
+        self.assertEqual(self.mundo.caminhos, [])
 
     def test_a_nossa_pagina_nao_veio(self):
         self.mundo.contas.pop()

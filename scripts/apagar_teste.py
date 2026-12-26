@@ -15,7 +15,6 @@ from scripts.video.publicar.acesso import ler_segredo
 from scripts.video.publicar.api import ErroDeEnvio, Pedido, trocar
 
 TEXTO = "Testing my posting setup. Deleting this in a minute."
-CONTAS = {"instagram": "itsfromvinicius", "linkedin": "vinicius-oliveira-si", "tiktok": "itsfromvinicius"}
 PROVAS = Path.home() / "video-dados/persona/teste-redes-2612/provas"
 SEGREDOS = Path.home() / ".config"
 FUSO = ZoneInfo("America/Fortaleza")
@@ -48,6 +47,10 @@ class Ambiente(NamedTuple):
     dormir: Callable = time.sleep
     dizer: Callable = print
 
+    @property
+    def contas(self):
+        return ler_segredo(self.segredos / "apagador/contas.json", "falta o arquivo local com os nomes das contas")
+
 
 DE_VERDADE = Ambiente()
 
@@ -74,7 +77,8 @@ def momento(escrito):
         raise NaoApago("a rede não disse a hora do post") from erro
 
 
-def registro(rede, provas):
+def registro(rede, ambiente):
+    provas = ambiente.provas
     arquivo, diario = provas / f"ao-vivo-{rede}.id", provas / "ao-vivo.jsonl"
     exigir(arquivo.is_file() and diario.is_file(), f"não há registro de teste no ar em {rede}")
     numero = arquivo.read_text(encoding="utf-8").strip()
@@ -83,7 +87,7 @@ def registro(rede, provas):
     aceitos = [linha for linha in linhas if linha.get("passo") == "pedido aceito"]
     contas = {linha.get("conta") for linha in linhas if linha.get("passo") == "conta"}
     exigir(numero and [linha.get("numero") for linha in aceitos] == [numero], "o id guardado não é o que o nosso teste criou")
-    exigir(contas == {CONTAS[rede]}, "a conta do registro do teste não é a esperada")
+    exigir(contas == {ambiente.contas[rede]}, "a conta do registro do teste não é a esperada")
     return numero, aceitos[0]["hora"]
 
 
@@ -96,7 +100,7 @@ def conferir_no_buffer(rede, numero, hora, ambiente):
     exigir(codigo == 200 and post and not dados.get("errors"), f"o Buffer não mostrou o post do teste ({codigo})")
     exigir(post["id"] == numero and post["channelService"] == rede, "o Buffer mostrou outro post")
     exigir(post["status"] == "sent", f"no Buffer o post está {post['status']}, não publicado")
-    exigir((post.get("channel") or {}).get("name") == CONTAS[rede], "no Buffer a conta é outra")
+    exigir((post.get("channel") or {}).get("name") == ambiente.contas[rede], "no Buffer a conta é outra")
     exigir(post["text"] == TEXTO, "no Buffer o texto não é o do teste")
     saiu = momento(post["sentAt"])
     pedido = datetime.strptime(f"{saiu.astimezone(FUSO).year}/{hora}", "%Y/%d/%m %H:%M:%S").replace(tzinfo=FUSO)
@@ -109,6 +113,7 @@ class Instagram:
 
     def __init__(self, link, saiu, ambiente):
         self.link, self.saiu, self.grafo = link, saiu, ambiente.enderecos.grafo
+        self.conta = ambiente.contas["instagram"]
         self.token = ler_segredo(ambiente.segredos / "instagram-apagar/acesso.json", self.falta).get("token")
         self.numero = None
 
@@ -127,14 +132,14 @@ class Instagram:
         exigir(codigo_do_link, "o link do Buffer não é de um post do Instagram")
         paginas = self._ler("me/accounts", fields="instagram_business_account{id,username}").get("data") or []
         contas = [p["instagram_business_account"] for p in paginas if p.get("instagram_business_account")]
-        contas = [c["id"] for c in contas if c.get("username") == CONTAS["instagram"]]
+        contas = [c["id"] for c in contas if c.get("username") == self.conta]
         exigir(len(contas) == 1, f"esperava 1 conta do Instagram com o nosso nome e achei {len(contas)}")
         midias = self._ler(f"{contas[0]}/media", fields="id,permalink", limit=50).get("data") or []
         achados = [m["id"] for m in midias if self._mesmo_post(m, codigo_do_link[1])]
         exigir(len(achados) == 1, f"esperava 1 post com o link do teste e achei {len(achados)}")
         lido = self._ler(achados[0], fields=MIDIA)
         exigir(lido.get("id") == achados[0] and self._mesmo_post(lido, codigo_do_link[1]), "o Instagram mostrou outro post")
-        exigir(lido.get("username") == CONTAS["instagram"], "no Instagram a conta é outra")
+        exigir(lido.get("username") == self.conta, "no Instagram a conta é outra")
         exigir(lido.get("caption") == TEXTO, "no Instagram o texto não é o do teste")
         exigir(abs(momento(lido.get("timestamp")) - self.saiu) <= FOLGA, "no Instagram a hora não bate com a do teste")
         self.numero = achados[0]
@@ -163,6 +168,7 @@ class LinkedIn:
 
     def __init__(self, link, _saiu, ambiente):
         self.link, self.enderecos = link, ambiente.enderecos
+        self.conta = ambiente.contas["linkedin"]
         self.token = ler_segredo(ambiente.segredos / "linkedin-apagar/acesso.json", self.falta).get("token")
         self.numero = None
 
@@ -177,7 +183,7 @@ class LinkedIn:
         codigo, pagina = self._pagina()
         exigir(codigo == 200, f"a página pública do post não abriu ({codigo})")
         autores = re.findall(r'href="([^"]+feed-actor-name[^"]*)"', pagina)
-        exigir([urlsplit(a).path.rstrip("/") for a in autores] == [f"/in/{CONTAS['linkedin']}"], "no LinkedIn o autor é outro")
+        exigir([urlsplit(a).path.rstrip("/") for a in autores] == [f"/in/{self.conta}"], "no LinkedIn o autor é outro")
         exigir(TEXTO in pagina, "no LinkedIn o texto não é o do teste")
         return self.numero
 
@@ -211,14 +217,14 @@ def rodar(rede, apagar=False, ambiente=DE_VERDADE):
     dizer = ambiente.dizer
     try:
         exigir(rede in REDES, "o TikTok não documenta como apagar pela API; este teste se apaga no app")
-        numero, hora = registro(rede, ambiente.provas)
+        numero, hora = registro(rede, ambiente)
         link, saiu = conferir_no_buffer(rede, numero, hora, ambiente)
         post = REDES[rede](link, saiu, ambiente)
         alvo = post.conferir()
     except (NaoApago, ErroDeEnvio, ValueError, KeyError, TypeError) as erro:
         dizer(f"NÃO APAGUEI: {erro if isinstance(erro, (NaoApago, ErroDeEnvio)) else 'resposta fora do esperado'}")
         return 1
-    dizer(f"Conferido: {rede}, {CONTAS[rede]}, {saiu.astimezone(FUSO):%d/%m %H:%M:%S}, {alvo}, {link}")
+    dizer(f"Conferido: {rede}, {ambiente.contas[rede]}, {saiu.astimezone(FUSO):%d/%m %H:%M:%S}, {alvo}, {link}")
     if not apagar:
         dizer("Só conferi. Para apagar, repita com --apagar")
         return 0
@@ -235,7 +241,7 @@ def rodar(rede, apagar=False, ambiente=DE_VERDADE):
 
 def main(argv=None):
     argumentos = argparse.ArgumentParser(description="Apaga da rede só o post que o nosso teste criou.")
-    argumentos.add_argument("rede", choices=sorted(CONTAS))
+    argumentos.add_argument("rede", choices=[*REDES, "tiktok"])
     argumentos.add_argument("--apagar", action="store_true", help="sem isto, só confere")
     args = argumentos.parse_args(argv)
     return rodar(args.rede, args.apagar)
