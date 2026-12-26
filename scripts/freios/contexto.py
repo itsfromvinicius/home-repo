@@ -95,6 +95,7 @@ class Contexto:
         self.base = configuracao.base
         self.execucao = configuracao.execucao
         self.avisos = []
+        self.sem_conferir = {}
         self._cache = {}
         self.links = {e.caminho: self._alvo_do_link(e) for e in self.universo if e.modo == MODO_LINK}
         self.arquivos = {e.caminho: e for e in self.universo if e.modo != MODO_LINK}
