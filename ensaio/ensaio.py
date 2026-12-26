@@ -5,6 +5,10 @@ from playwright.sync_api import sync_playwright
 D=Path(__file__).parent; L=str(D/"janela/login.sh"); senha=(Path.home()/".local/share/ensaio-facebook/senha").read_text().strip()
 def cmd(*a):
     r=subprocess.run([L,*a],capture_output=True,text=True,timeout=120); o=(r.stdout+r.stderr).strip(); print('>',*a,'=>',o,flush=True); return o
+def cookies(quando):
+    import sqlite3
+    f=Path.home()/".local/share/ensaio-facebook/perfil/Default/Cookies"
+    c=sqlite3.connect(f"file:{f}?mode=ro",uri=True); print("cookies =>",quando,c.execute("select host_key,name,is_persistent,length(encrypted_value),expires_utc from cookies where host_key like '%facebook%'").fetchall(),flush=True)
 def pedir(*a): return cmd("pedir",*a)
 def tem(x,y): assert x in y,(x,y)
 def main():
@@ -23,7 +27,7 @@ def main():
         def escreve(t): p.fill("#c",t); p.click("#enviar"); time.sleep(1)
         foto("1-login"); tem("não está ligado",pedir("estado"))
         toca(200,199); escreve("abc"); foto("2-digitou"); toca(200,273); time.sleep(3); foto("3-dentro")
-        t=time.time(); tem("conta aberta: sim",cmd("roteiro")); print("reabriu em %.1fs"%(time.time()-t))
+        cookies("antes"); t=time.time(); aberta=cmd("roteiro"); cookies("depois"); time.sleep(3); pedir("estado"); cookies("3s"); tem("conta aberta: sim",aberta); print("reabriu em %.1fs"%(time.time()-t))
         time.sleep(1); foto("4-reaberto"); assert p.evaluate("document.getElementById('e').textContent").startswith("O e-mail"),"a página caiu na troca"
         tem("business",pedir("abrir","integracoes") + " business"); tem(".png",pedir("foto"))
         tem("explorer",pedir("abrir","explorer")); pedir("tocar","button","Meta App"); tem(".png",pedir("foto"))
