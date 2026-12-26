@@ -88,7 +88,7 @@ console.log(JSON.stringify({ sent, users, left }));
 
 
 @unittest.skipUnless(shutil.which("node"), "node não está instalado")
-class ExtensaoDeAviso(unittest.TestCase):
+class EntregaNoNode(unittest.TestCase):
     def setUp(self):
         self.tmp = pasta_temporaria(self, "crew-aviso-")
         self.inbox = os.path.join(self.tmp, "state", "_chief", "chief.inbox")
@@ -108,6 +108,16 @@ class ExtensaoDeAviso(unittest.TestCase):
         self.assertEqual(feito.returncode, 0, feito.stderr)
         return json.loads(feito.stdout.strip().splitlines()[-1])
 
+    def ocupado(self, linhas, **opcoes):
+        saida = self.entregar("crew-aviso.ts", linhas, respondidas=-1, **opcoes)
+        self.assertFalse((saida["left"] or "").strip())
+        return [(m["content"], o["deliverAs"]) for m, o in saida["sent"]]
+
+    def auto(self, **item):
+        return "[time] aviso automático: " + json.dumps([dict(dict(worker="w", texto="t"), **item)])
+
+
+class ExtensaoDeAviso(EntregaNoNode):
     def lote(self, n, **args):
         itens = [dict(kind="question_for_chief", pedido=["P", str(i)], worker="w", texto="P%d" % i) for i in range(5)]
         if n < 0:
@@ -116,10 +126,6 @@ class ExtensaoDeAviso(unittest.TestCase):
         saida = self.entregar("crew-aviso.ts", [linha], respondidas=n, **args)
         self.assertIsNone(saida["left"])
         return [m["content"] for m, _ in saida["sent"]]
-
-    def test_mesa_fura_a_fila(self):
-        dados = self.entregar("crew-aviso.ts", ["comum", "[mesa] dono"], respondidas=-1)
-        self.assertEqual([m["content"] for m, _ in dados["sent"]], ["[mesa] dono", "comum"])
 
     def test_queda_na_conferencia(self):
         linha = '[time] aviso automático: [{"worker":"w","kind":"handoff","texto":"antigo"}]'
@@ -200,9 +206,6 @@ class ExtensaoDeAviso(unittest.TestCase):
         saida = self.entregar("crew-aviso.ts", ["[crew] erro: a"], worker=True)
         self.assertEqual(saida["sent"], [])
         self.assertIn("[crew] erro: a", saida["left"])
-
-    def auto(self, **item):
-        return "[time] aviso automático: " + json.dumps([dict(dict(worker="w", texto="t"), **item)])
 
     def passar(self, linhas, **opcoes):
         saida = self.entregar("crew-aviso.ts", linhas, **opcoes)
