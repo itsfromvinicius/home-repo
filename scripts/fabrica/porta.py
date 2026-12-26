@@ -15,9 +15,14 @@ DE_SEM_VOLTA = re.compile(r"(one[- ]way|sem volta)\b")
 RESSALVA = re.compile(
     r"\b(mas|exceto|menos|salvo|porem|contudo|todavia|embora|apesar|excecao|entanto|entretanto|so que|a nao ser|parcial\w*|talvez|nunca|impossive\w*|irreversive\w*|definitiv\w*|permanente\w*|sem retorno"
     r"|but|except|unless|stays?|however|although|though|partial\w*|never|not|cannot|irreversible|permanent\w*)\b|n't\b"
+    r"|dificil|dificeis|complicad\w*|custos\w*|arriscad\w*|hard|difficult|tirando|afora|fora (?:o|a|os|as)\b|depende\w*|so se\b|only if\b|quase|almost|mostly"
+    r"|\b(?:sem|without|no way)\b[^.;:]*\b(?:volta\w*|revert\w*|desfaz\w*|deslig\w*|undo\w*)"
     r"|(?<!nao )(?<!nao sao )(?<!nao e )\bapaga\w*|\bnao\b[^.;:]*\b(volt|desfa|desfe|revert|sei\b)"
 )
-FORMA_CONHECIDA = re.compile(r"(two[- ]way|ida e volta)\s*([.:]?|[.:].*\b(revert\w*|deslig\w*|desfaz\w*)\b.*)")
+VOLTA = (r"(?:(?:um |o |a )?(?:git )?revert|reverter|desligar)(?: (?:o|a|este|esta|the|this) (?:commit|pr|merge|mudanca|change))?"
+         r" (?:basta|resolve|desfaz(?: tudo)?|is enough|undoes (?:it|everything))")
+SEM_EFEITO = r"(?:(?:so|apenas) arquivos novos, )?(?:sem|nenhum|nao ha) (?:dado|efeito)(?: migrado| gravado muda)?(?: (?:nem|ou) efeito)?(?: fora do repo)?"
+FORMA_CONHECIDA = re.compile(rf"(?:two[- ]way|ida e volta)(?:\s*[.:]?|\s*[.:]\s*{VOLTA}(?:[.;,] {SEM_EFEITO})?\.?)")
 TRACOS = re.compile("[\u2010-\u2015\u2212]")
 RESPOSTAS = ("ida_e_volta", "sem_volta", "nao_sei")
 PERIGOS = {"muda_dado_gravado": "muda dado gravado", "efeito_para_fora": "tem efeito para fora", "publica_ou_apaga_na_conta": "publica ou apaga na conta do dono",
@@ -94,7 +99,7 @@ def visiveis(corpo):
 
 def porta_do_autor(corpo):
     textos = visiveis(corpo)
-    ditas = [sem_caixa_nem_acento(dita) for dita in valores_de(textos, "Door")]
+    ditas = [sem_caixa_nem_acento(dita).replace("\u2019", "'") for dita in valores_de(textos, "Door")]
     if len(ditas) != 1:
         return SEM_LINHA, "o corpo precisa de uma única linha «Door: two-way» ou «Door: one-way»"
     if DE_SEM_VOLTA.search(ditas[0]) and DE_IDA_E_VOLTA.search(ditas[0]):
@@ -106,7 +111,7 @@ def porta_do_autor(corpo):
     if RESSALVA.search(ditas[0]):
         return SEM_VOLTA, f"o two-way do autor tem ressalva: {ditas[0][:80]}"
     if not FORMA_CONHECIDA.fullmatch(ditas[0]):
-        return SEM_LINHA, f"depois de two-way só vale o fim da linha, ou «: git revert basta» (reverter, desligar, desfaz): {ditas[0][:80]}"
+        return SEM_LINHA, f"depois de two-way só vale o fim da linha ou «: git revert basta»; o resto vai na linha de baixo: {ditas[0][:80]}"
     if any(DE_SEM_VOLTA.search(sem_caixa_nem_acento(texto)) for texto in textos):
         return SEM_LINHA, "o corpo diz two-way na linha Door e one-way em outra linha"
     return IDA_E_VOLTA, None

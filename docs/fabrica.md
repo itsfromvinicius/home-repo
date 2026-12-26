@@ -33,11 +33,11 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 
 | Quem | O que diz | Se faltar ou discordar |
 |---|---|---|
-| Autor | uma única linha `Door: two-way` no corpo; na mesma linha só vale mais a volta, depois de `:` ou `.`, com reverter, desligar ou desfaz (`two-way: git revert basta`); o resto vai embaixo | sem a linha, com explicação fora dessa forma, ou com two-way e one-way juntos: a Fábrica pede ao autor, não ao dono |
+| Autor | uma única linha `Door: two-way` no corpo; na mesma linha só vale mais uma frase da lista fechada `FORMA_CONHECIDA` (`two-way: git revert basta`, com ou sem «Sem dado migrado nem efeito fora do repo.»); o resto vai na linha de baixo | sem a linha, com qualquer outra frase na linha, ou com two-way e one-way juntos: a Fábrica pede ao autor, não ao dono |
 | Revisor | se a mudança é barata de voltar atrás, lendo o diff sem ver a linha do autor | `sem_volta`, `nao_sei` ou resposta que se contradiz: espera o dono |
 | Código | a lista curta de veto (`VETOS`) | qualquer arquivo nela espera o dono, mesmo com two-way |
 
-- `Door: one-way` espera o dono. Ressalva na linha do two-way (mas, exceto, embora, não desfaz, irreversível, but, except, unless, stay e outras de `RESSALVA`) também. "one-way" ou "sem volta" em outra linha do corpo contradiz o two-way: a Fábrica pede a correção ao autor.
+- `Door: one-way` espera o dono. Ressalva na linha do two-way (mas, exceto, embora, não desfaz, irreversível, but, except, unless, stay sem como reverter, difícil reverter e outras de `RESSALVA`) também. A lista de ressalvas só escolhe quem responde: frase que ela não conhece também não passa, porque está fora da lista fechada. "one-way" ou "sem volta" em outra linha do corpo contradiz o two-way: a Fábrica pede a correção ao autor.
 - Contam só as linhas que aparecem como texto: comentário HTML, citação, cerca e bloco de código com 4 espaços não contam.
 - Vetos, por nome de arquivo e não por palavra:
   - trava: `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/`, as extensões `crew-trava` (com `lib/chief-trava.ts`, onde está a regra dela) e `crew-aprovacao`, e `scripts/crew_mesclar.py`;
