@@ -179,6 +179,16 @@ class RevisorNeon(unittest.TestCase):
                 self.assertIn("Gemini sem cota", saida)
                 self.assertNotIn("claude", saida)
 
+    def test_sucesso_sem_texto_nao_e_resposta_e_o_429_escondido_nele_conta_como_cota(self):
+        vazio = json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": " "}})
+        cota = "AGY_ERROR: RESOURCE_EXHAUSTED (code 429) Resets in 4h53m"
+        for dito, motivo in ((f"\n{vazio}", "resposta vazia"), (f"{cota}\n{vazio}", "Gemini sem cota")):
+            (self.casa / "bin" / "resposta.json").write_text(dito, encoding="utf-8")
+            with self.subTest(motivo):
+                codigo, saida = self.rodar()
+                self.assertEqual(codigo, 2)
+                self.assertIn(motivo, saida)
+
     def test_no_ci_nao_chama_e_pedido_grande_demais_diz_o_motivo(self):
         with mock.patch.dict(os.environ, {"CI": "true"}):
             self.assertIn("não roda no CI", self.rodar()[1])
