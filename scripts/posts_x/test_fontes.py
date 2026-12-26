@@ -1,4 +1,3 @@
-import json
 import unittest
 
 from scripts.posts_x import fila, marcar, revisar, saiu, vps_partes
