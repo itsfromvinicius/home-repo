@@ -8,14 +8,33 @@ from scripts.test_crew_retomar import BRIDGE, Base, resposta
 
 OPUS = "claude-bridge/claude-opus-5-6"
 PALAVRAS = "pode usar high nesta tarefa"
-ACIMA = (OPUS + ":high", OPUS + ":xhigh", OPUS + ":max", OPUS + ":hihg", "openai-codex/astra-15-5:high", "agy/gemini-4-neon-high")
+ACIMA = (
+    OPUS + ":high",
+    OPUS + ":xhigh",
+    OPUS + ":max",
+    OPUS + ":hihg",
+    "openai-codex/astra-15-5:high",
+    "agy/gemini-4-neon-high",
+)
 PERMITIDOS = (OPUS + ":low", OPUS + ":medium", "agy/gemini-4-neon-medium", "fable", "opus")
 
 
 class Spawn(CrewCase):
     def abrir(self, modelo, **campos):
-        dados = dict(repo="Test", task="job", type=None, model=modelo, request="faça", request_file=None, done="feito", context=None, host="local",
-                     start_timeout=5, prompt_timeout=10, dry_run=True)
+        dados = dict(
+            repo="Test",
+            task="job",
+            type=None,
+            model=modelo,
+            request="faça",
+            request_file=None,
+            done="feito",
+            context=None,
+            host="local",
+            start_timeout=5,
+            prompt_timeout=10,
+            dry_run=True,
+        )
         return self.crew.cmd_spawn(types.SimpleNamespace(**dict(dados, **campos)))
 
     def test_recusa_acima_de_medium_antes_de_criar_qualquer_coisa(self):
@@ -59,12 +78,40 @@ class Spawn(CrewCase):
                 self.assertIn(rota["thinking"], ("low", "medium"))
         self.assertEqual(self.crew.route_for("chefe", None), ("claude-bridge/claude-sonnet-5-6", "medium"))
 
+    def test_cada_rota_abre_no_modelo_que_o_dono_escolheu(self):
+        opus, sonnet = "claude-bridge/claude-opus-5-6", "claude-bridge/claude-sonnet-5-6"
+        esperado = {
+            (opus, "medium"): ("orchestrate", "plan", "review", "prototype", "wayfinder"),
+            (sonnet, "medium"): (None, "chefe", "implement"),
+            (sonnet, "low"): ("merge", "research", "secondmate", "mecanico"),
+        }
+        for rota, tipos in esperado.items():
+            for tipo in tipos:
+                with self.subTest(tipo):
+                    self.assertEqual(self.crew.route_for(tipo, None), rota)
+
     def test_as_palavras_viajam_para_a_outra_maquina(self):
         frota = self.crew.module("crew_frota")
-        pedido = types.SimpleNamespace(cmd="retomar", name="t-job", start_timeout=5, prompt_timeout=10, esforco_alto_do_dono=PALAVRAS)
+        pedido = types.SimpleNamespace(
+            cmd="retomar", name="t-job", start_timeout=5, prompt_timeout=10, esforco_alto_do_dono=PALAVRAS
+        )
         self.assertIn("--esforco-alto-do-dono=" + PALAVRAS, frota.argv_de(pedido))
-        abrir = types.SimpleNamespace(cmd="spawn", repo="Test", task="job", type=None, model=OPUS + ":high", request="faça", request_file=None, done="feito",
-                                      context=None, frente=None, start_timeout=5, prompt_timeout=10, dry_run=False, esforco_alto_do_dono=PALAVRAS)
+        abrir = types.SimpleNamespace(
+            cmd="spawn",
+            repo="Test",
+            task="job",
+            type=None,
+            model=OPUS + ":high",
+            request="faça",
+            request_file=None,
+            done="feito",
+            context=None,
+            frente=None,
+            start_timeout=5,
+            prompt_timeout=10,
+            dry_run=False,
+            esforco_alto_do_dono=PALAVRAS,
+        )
         self.assertIn("--esforco-alto-do-dono=" + PALAVRAS, frota.argv_de(abrir))
 
 
@@ -73,10 +120,21 @@ class Retomar(Base):
         self.parado(type="implement", model=OPUS, thinking="high", **campos)
         provedor, _, nome = OPUS.partition("/")
         mensagem = dict(role="assistant", provider=provedor, model=nome, stopReason="stop", content=[])
-        self.escrever("t-job", [json.dumps(evento) for evento in (dict(type="thinking_level_change", thinkingLevel=conversa), dict(type="message", message=mensagem))])
+        self.escrever(
+            "t-job",
+            [
+                json.dumps(evento)
+                for evento in (
+                    dict(type="thinking_level_change", thinkingLevel=conversa),
+                    dict(type="message", message=mensagem),
+                )
+            ],
+        )
 
     def voltar(self, **campos):
-        resultado = self.crew.module("crew_retomada").retomar(types.SimpleNamespace(name="t-job", start_timeout=5, prompt_timeout=10, **campos))
+        resultado = self.crew.module("crew_retomada").retomar(
+            types.SimpleNamespace(name="t-job", start_timeout=5, prompt_timeout=10, **campos)
+        )
         return resultado, self.herdr.launched[resultado["pane"]]
 
     def test_conversa_em_high_volta_na_mesma_conversa_em_medium(self):
