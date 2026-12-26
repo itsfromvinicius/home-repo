@@ -17,7 +17,10 @@ class Commit:
 def git(raiz, *args, entrada=None):
     resposta = subprocess.run(
         ["git", "-c", "core.quotepath=off", *args],
-        cwd=raiz, input=entrada, capture_output=True, check=False,
+        cwd=raiz,
+        input=entrada,
+        capture_output=True,
+        check=False,
     )
     if resposta.returncode != 0:
         erro = resposta.stderr.decode("utf-8", errors="replace").strip()
@@ -53,7 +56,9 @@ def identidade(raiz, papel):
 def ref_existe(raiz, ref):
     resposta = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-        cwd=raiz, capture_output=True, check=False,
+        cwd=raiz,
+        capture_output=True,
+        check=False,
     )
     return resposta.returncode == 0
 
@@ -78,6 +83,11 @@ def entradas_da_ref(raiz, ref):
     return entradas
 
 
+def caminhos_na_ref(raiz, ref, caminho):
+    saida = git(raiz, "ls-tree", "-r", "--name-only", "-z", ref, "--", caminho)
+    return list(filter(None, saida.decode("utf-8", errors="replace").split("\0")))
+
+
 def commits_entre(raiz, base, cabeca):
     formato = "%H%x09%ae%x09%ce%x09%s%x1f%B"
     saida = git(raiz, "log", "-z", "--no-show-signature", f"--format={formato}", f"{base}..{cabeca}")
@@ -92,6 +102,7 @@ def commits_entre(raiz, base, cabeca):
 def leitor_do_indice(raiz):
     def ler(entrada):
         return git(raiz, "cat-file", "blob", entrada.sha)
+
     return ler
 
 

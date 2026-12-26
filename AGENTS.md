@@ -14,6 +14,8 @@ Nesta ordem, antes de dizer que a mudança está pronta:
 
 Lint: `ruff check --config scripts/freios/ruff.toml .`; o commit formata sozinho o que você pôs no stage.
 
+Um módulo importa o outro só pelas `entradas` de `scripts/freios/fronteiras.json`, e sem ciclo: `python scripts/freios/freios.py --tudo --so fronteiras`.
+
 Arquivo de código para em 20 mil bytes (~5 mil tokens); o que já passa não cresce. Desenho de módulo: skill `codebase-design`.
 
 ## About agent-browser

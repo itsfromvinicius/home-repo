@@ -13,6 +13,7 @@ from scripts.freios import (
     depuracao,
     externos,
     formatacao,
+    fronteiras,
     funcoes,
     ganchos,
     links,
@@ -41,9 +42,9 @@ POR_ARQUIVO = [
     externos,
     pasta_pessoal,
 ]
-NO_COMMIT = POR_ARQUIVO + [autoria]
+NO_COMMIT = POR_ARQUIVO + [autoria, fronteiras]
 NA_SEQUENCIA = [segredo, dados_pessoais]
-DO_REPOSITORIO = [formatacao, skills, links, orcamento, autoria, testes]
+DO_REPOSITORIO = [formatacao, fronteiras, skills, links, orcamento, autoria, testes]
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
 

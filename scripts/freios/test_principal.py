@@ -57,13 +57,16 @@ class TesteDoPrincipal(unittest.TestCase):
     def test_commit_roda_tudo_o_que_e_por_arquivo_e_a_autoria(self):
         _, saida = self.rodar("--commit")
         self.assertEqual(
-            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))], [v.ID for v in principal.POR_ARQUIVO] + ["autoria"]
+            [linha[2:] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))],
+            [v.ID for v in principal.POR_ARQUIVO] + ["autoria", "fronteiras"],
         )
 
     def test_tudo_roda_todas_as_verificacoes(self):
         self.repo.adicionar("a.md", "oi" + chr(10))
         _, saida = self.rodar("--tudo")
-        rodadas = [linha[2:].split(":")[0].split(" ")[0] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))]
+        rodadas = [
+            linha[2:].split(":")[0].split(" ")[0] for linha in saida.splitlines() if linha.startswith(("✓", "✗"))
+        ]
         esperadas = [v.ID for v in principal.POR_ARQUIVO + principal.DO_REPOSITORIO if v is not principal.testes]
         self.assertEqual(rodadas, esperadas)
 
