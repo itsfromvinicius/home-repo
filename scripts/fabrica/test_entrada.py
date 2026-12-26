@@ -82,6 +82,18 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_AGENTES=""))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
 
+    def test_pr_que_mexe_na_fabrica_ou_muda_no_meio_nao_roda(self):
+        pr = {"number": 9, "state": "open", "user": DONO, "base": {"ref": "main"}, "head": {"sha": "a1", "repo": {"full_name": REPO}}}
+        evento = {"action": "labeled", "label": {"name": "agent:review"}, "pull_request": pr, "sender": DONO, "repository": {"default_branch": "main"}}
+        casos = [([{"filename": "x.py"}], "a1", "sim"), ([{"filename": "x.py"}], "b2", ""), ([], "a1", "sim"), ([{"filename": "x.py"}] * 3000, "a1", "")]
+        casos += [([{"filename": "x.py"}, {"filename": nome}], "a1", "") for nome in (".github/a.yml", ".sandcastle/a.ts", "scripts/fabrica/a.py", ".GitHub/a.yml")]
+        casos += [([{"filename": "x.yml", "previous_filename": ".github/x.yml"}], "a1", "")]
+        for arquivos, head, esperado in casos:
+            with self.subTest(arquivos=arquivos[-1:], head=head):
+                self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [arquivos]
+                self.respostas[f"repos/{REPO}/pulls/9"] = {"head": {"sha": head}}
+                self.assertEqual(f"liberado={esperado}\n", self.liberado(evento))
+
 
 class Chave(unittest.TestCase):
     def test_estado_so_le(self):

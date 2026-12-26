@@ -26,6 +26,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
+- `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/` ou `scripts/fabrica/` tem revisão manual.
 - Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
 
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. O check "Comando do agente não lê a chave" planta uma chave falsa e tenta lê-la. A limpeza não protege contra defeito do próprio Claude Code.
@@ -103,7 +104,7 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - Liga com as variáveis `FABRICA_REVISAO` e `FABRICA_MERGE` iguais a `ligada`. Sem elas, nada roda.
 - O revisor que conserta não é o que dá o CLEAN: o segundo lê os consertos do primeiro.
 - Commit ou corpo novo depois da revisão invalida o CLEAN.
-- O evento é `workflow_run`, que roda o código da main. O GitHub bloqueia `pull_request_target` em repositório público.
+- O evento é `workflow_run`, que roda o código da main.
 - "Porta" é check obrigatório na proteção da main, preso ao app do GitHub Actions. Sem ele verde, `gh pr merge` também não passa. Commit novo não tem "Porta": o sim cai.
 - O dono e os agentes usam o mesmo login. A proteção segura descuido e atalho; quem tem esse login ainda pode apertar o botão do sim, publicar um "Porta" de outro workflow ou tirar a proteção.
 - PR que muda tela (arquivo de página, ou o segundo revisor diz que muda) só passa se a revisão guardou uma foto com o SHA do commit: `foto.py` lê isso na execução, não no texto. Ele confere que a foto existe, não o que ela mostra.

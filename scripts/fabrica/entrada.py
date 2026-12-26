@@ -47,6 +47,13 @@ def execucoes_de_hoje(repo):
     return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
 
 
+def revisao_manual(repo, pr):
+    caminho = f"repos/{repo}/pulls/{pr['number']}"
+    motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
+    mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
+    return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
+
+
 def liberar(ambiente):
     evento, repo = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")), ambiente["GITHUB_REPOSITORY"]
     autor = (evento.get("pull_request") or evento["issue"])["user"]
@@ -54,6 +61,8 @@ def liberar(ambiente):
     uso = {"estado": ambiente.get("FABRICA_AGENTES"), "teto": ambiente.get("FABRICA_TETO"), "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
            "hoje": execucoes_de_hoje(repo)}
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
+    if not motivo and "pull_request" in evento:
+        motivo = revisao_manual(repo, evento["pull_request"])
     print(f"::warning::Recusado: {motivo}." if motivo else "Liberado.")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"liberado={'' if motivo else 'sim'}\n")
