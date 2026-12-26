@@ -2,8 +2,24 @@ import re
 
 from scripts.fabrica.agente import PERMISSOES
 
-ROTULO_DE_REVISAO = "fabrica:revisar"
+DE_ISSUE = ("agent:implement", "agent:explore")
+DE_PR = "agent:review"
 LIGADA = "ligada"
+DA_FABRICA = (
+    ".github/",
+    ".sandcastle/",
+    "scripts/fabrica/",
+    "scripts/freios/",
+    "scripts/video/requirements-montar.txt",
+    ".githooks/",
+    ".claude/",
+    ".mcp.json",
+    ".npmrc",
+    "tsconfig.json",
+    "node_modules/",
+    "agent-browser.json",
+)
+LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
 
 
@@ -11,11 +27,16 @@ def numero_do_teto(texto):
     return int(texto) if re.fullmatch(r"[0-9]{1,3}", texto or "") else TETO_POR_DIA
 
 
+def da_issue(evento):
+    issue = evento["issue"]
+    if issue["state"] != "open" or issue.get("pull_request"):
+        return "a issue não está aberta"
+    return None
+
+
 def da_pr(evento, repositorio):
     pr = evento["pull_request"]
     origem = ((pr["head"].get("repo") or {}).get("full_name") or "").lower()
-    if evento.get("action") != "labeled" or evento["label"]["name"] != ROTULO_DE_REVISAO:
-        return "a etiqueta não é a de revisão"
     if pr["state"] != "open":
         return "a PR não está aberta"
     if origem != repositorio.lower():
@@ -25,17 +46,35 @@ def da_pr(evento, repositorio):
     return None
 
 
-def recusa(evento, repositorio, permissao, uso):
+def dos_arquivos(arquivos):
+    if len(arquivos) >= LISTA_CHEIA:
+        return "a PR tem arquivos demais para conferir; a revisão é manual"
+    nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
+    if any(nome.lower().startswith(DA_FABRICA) for nome in nomes):
+        return "a PR mexe na própria Fábrica; a revisão é manual"
+    return None
+
+
+def do_pedido(evento, repositorio):
+    rotulo = evento["label"]["name"] if evento.get("action") == "labeled" else None
+    if rotulo in DE_ISSUE and "issue" in evento:
+        return da_issue(evento)
+    if rotulo == DE_PR and "pull_request" in evento:
+        return da_pr(evento, repositorio)
+    return "a etiqueta não chama agente"
+
+
+def recusa(evento, repositorio, permissoes, uso):
     if uso["estado"] != LIGADA:
         return "a Fábrica está desligada"
-    if permissao not in PERMISSOES:
+    if uso.get("tentativa", "1") != "1":
+        return "execução repetida não vale; ponha a etiqueta de novo"
+    if permissoes["quem_etiquetou"] not in PERMISSOES:
         return "quem pôs a etiqueta não tem escrita no repositório"
-    motivo = da_pr(evento, repositorio)
+    if permissoes["autor"] not in PERMISSOES:
+        return "quem escreveu a issue ou a PR não tem escrita no repositório"
+    motivo = do_pedido(evento, repositorio)
     if motivo:
         return motivo
     teto = numero_do_teto(uso["teto"])
     return f"o teto de {teto} execuções por dia acabou" if uso["hoje"] > teto else None
-
-
-def head_mudou(evento, head_agora):
-    return evento["pull_request"]["head"]["sha"] != head_agora
