@@ -24,6 +24,7 @@ AVISO_SEM_LISTA = (
     "dados_pessoais: sem lista de nomes (aponte FREIOS_NOMES para um arquivo ou crie ~/.config/freios/nomes.txt, "
     "um nome por linha); nesta máquina só e-mail, IP e caminho são conferidos"
 )
+NOMES_SEM_CONFERIR = "nomes de pessoa"
 
 EMAIL = re.compile(r"(?<![\w.%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![\w-])")
 ENDERECOS_SEM_DONO = {"noreply", "no-reply", "git"}
@@ -94,6 +95,7 @@ def _nomes_da_lista(ctx):
         linhas = _caminho_da_lista().read_text(encoding="utf-8").splitlines()
     except (OSError, RuntimeError, UnicodeDecodeError):
         ctx.avisos.append(AVISO_SEM_LISTA)
+        ctx.sem_conferir[ID] = NOMES_SEM_CONFERIR
         return None
     return _padrao_dos_nomes([linha.strip() for linha in linhas if linha.strip() and not linha.startswith("#")])
 

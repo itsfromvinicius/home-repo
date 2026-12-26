@@ -93,7 +93,10 @@ class AvisoDosFreios(unittest.TestCase):
 
     def test_ligados_o_freio_nao_avisa(self):
         self.repo.git("config", "core.hooksPath", ".githooks")
-        self.assertNotIn("aviso:", self.rodar()[1])
+        lista = self.repo.raiz / "nomes.txt"
+        lista.write_text("Fulana Inventada\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"FREIOS_NOMES": str(lista)}):
+            self.assertNotIn("aviso:", self.rodar()[1])
 
     def test_no_ci_nao_avisa(self):
         with mock.patch.dict(os.environ, {"CI": "true"}):

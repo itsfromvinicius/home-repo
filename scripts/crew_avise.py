@@ -14,6 +14,7 @@ PASSO = "avise"
 LIMITE_MINUTOS = 90
 ABRIR_SEGUNDOS = 120
 LOG_DIAS = 7
+DEU_CERTO = "acabou, deu certo"
 CONFIRA = " Confira o que já foi feito antes de repetir"
 AJUDA = ("run a command in the background and tell the chief when it ends, with exit code and log path; returns at once. "
          "For anything the chief would wait for: CI, a merge, a suite, a render (`avise -- crew.py pesado -- ...`). "
@@ -67,7 +68,10 @@ def contar(ficha, texto):
 def encerrar(ficha, desfecho):
     with contextlib.suppress(OSError):
         gravar(dict(ficha, desfecho=desfecho))
-    contar(ficha, desfecho)
+    if ficha.get("de_outro") and desfecho == DEU_CERTO:
+        crew.module("crew_vigia").anotar(["- %s: %s. Log: %s" % (ficha["nome"], desfecho, caminho(ficha["id"], "log"))])
+    else:
+        contar(ficha, desfecho)
     with contextlib.suppress(FileNotFoundError):
         os.remove(caminho(ficha["id"], "json"))
 
@@ -89,7 +93,7 @@ def esperar(filho, ficha):
     except subprocess.TimeoutExpired:
         matar(filho)
         return "CORTADO no limite de %g min.%s" % (ficha["limite"], CONFIRA)
-    return "acabou, deu certo" if rc == 0 else "acabou, FALHOU (código %d)" % rc
+    return DEU_CERTO if rc == 0 else "acabou, FALHOU (código %d)" % rc
 
 
 def executar(ident, cmd):
@@ -121,8 +125,13 @@ def comando(a):
     ident = uuid.uuid4().hex[:8]
     os.makedirs(pasta(), exist_ok=True)
     os.chmod(pasta(), 0o700)
-    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now()))
+    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), de_outro=de_outro()))
     return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next="siga com o dono; o aviso chega sozinho quando acabar", **vigiar())
+
+
+def de_outro():
+    painel = crew.module("crew_conversa").chief_pane()
+    return bool(painel) and os.environ.get("HERDR_PANE_ID") != painel
 
 
 def abrir(ident, cmd):

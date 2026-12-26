@@ -10,13 +10,13 @@ from scripts.freios.de_fora import configuracao_de_fora
 from scripts.freios.git import montar_contexto, raiz_do_repositorio
 
 POR_ARQUIVO = [tamanho, funcoes, comentarios, sintaxe, segredo, binario, dados_pessoais, depuracao, externos, pasta_pessoal]
-NO_COMMIT = [tamanho, comentarios, pasta_pessoal]
+NO_COMMIT = [tamanho, comentarios, segredo, dados_pessoais, pasta_pessoal]
 NO_PUSH = POR_ARQUIVO + [autoria, rapidos]
 DO_REPOSITORIO = [skills, links, orcamento, autoria, testes]
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
 
---commit confere o tamanho e os comentários dos arquivos que estão no commit e recusa arquivo pessoal (gancho pre-commit).
+--commit confere tamanho, comentários, segredo e dados pessoais dos arquivos que estão no commit e recusa arquivo pessoal (gancho pre-commit).
 --push confere só os arquivos que mudaram contra --base e roda os testes rápidos de scripts/freios/rapidos.json (gancho pre-push, até 5 s).
 --tudo confere o índice inteiro, sem arquivo não rastreado, e os commits da branch contra --base (CI).
 Tamanho, comentários, dados pessoais e print() têm como teto a medida do arquivo na main (o ponto em que a branch saiu de --base): encolher passa, crescer reprova e arquivo novo nasce dentro dos limites.
@@ -81,6 +81,13 @@ def verificar_com_catraca(ctx, verificacao):
     return achados, 0
 
 
+def linha_de_quem_passou(ctx, verificacao, divida):
+    no_teto = f" ({divida} no teto da main)" if divida else ""
+    if verificacao.ID in ctx.sem_conferir:
+        return f"! {verificacao.ID}{no_teto}: passou só em parte, NÃO conferi {ctx.sem_conferir[verificacao.ID]}"
+    return f"✓ {verificacao.ID}{no_teto}"
+
+
 def executar(ctx, verificacoes, completo):
     falhas = []
     for verificacao in verificacoes:
@@ -89,7 +96,7 @@ def executar(ctx, verificacoes, completo):
             falhas.append(verificacao)
             imprimir_falha(verificacao, achados, completo)
         else:
-            print(f"✓ {verificacao.ID}" + (f" ({divida} no teto da main)" if divida else ""))
+            print(linha_de_quem_passou(ctx, verificacao, divida))
     return falhas
 
 
@@ -112,5 +119,6 @@ def main(argv=None):
     if falhas:
         print(f"\n{len(falhas)} verificação(ões) falharam: {', '.join(v.ID for v in falhas)}")
         return 1
-    print("\ntudo certo")
+    faltou = ", ".join(ctx.sem_conferir.values())
+    print(f"\nnada reprovou, mas NÃO conferi {faltou}" if faltou else "\ntudo certo")
     return 0
