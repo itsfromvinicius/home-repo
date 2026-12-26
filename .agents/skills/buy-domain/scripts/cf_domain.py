@@ -8,8 +8,7 @@ USO = """Cloudflare Registrar and DNS helper for the buy-domain skill. Standard 
 
   cf_domain.py search "<words>"            candidate names with cached prices (discovery only)
   cf_domain.py check <domain>...           live availability and price (the price to show the captain)
-  cf_domain.py buy <domain> --price X.XX   register; refuses unless X.XX equals the live price right now
-  cf_domain.py status <domain>             registration state after a buy
+  cf_domain.py status <domain>             registration state of a domain bought by comprar.py
   cf_domain.py dns <domain> <ip>           upsert proxied A records for @ and www, idempotent
   cf_domain.py txt <domain> <value>        upsert a TXT record on the apex (Google Search Console and similar ownership checks)
   cf_domain.py verify <domain> [path...]   HTTP and certificate probe from outside (default path /)
@@ -67,13 +66,6 @@ def zone(domain):
     return d["result"][0]["id"]
 
 
-def live_price(domain):
-    s, d = call("POST", "/accounts/%s/registrar/domain-check" % account(), {"domains": [domain]})
-    if s != 200 or not d.get("success"):
-        sys.exit("check failed: " + json.dumps(d.get("errors")))
-    return d["result"]["domains"][0]
-
-
 def show(item):
     p = item.get("pricing") or {}
     print(
@@ -105,24 +97,6 @@ def cmd_check(a):
         sys.exit(json.dumps(d.get("errors")))
     for it in d["result"]["domains"]:
         show(it)
-
-
-def cmd_buy(a):
-    if len(a) != 4 or a[2] != "--price":
-        sys.exit("usage: buy <domain> --price X.XX")
-    it = live_price(a[1])
-    if not it.get("registrable"):
-        sys.exit("not registrable: " + it.get("reason", "unknown"))
-    if float(it["pricing"]["registration_cost"]) != float(a[3]):
-        sys.exit(
-            "price moved: live %s, you confirmed %s. Show the captain the live price again."
-            % (it["pricing"]["registration_cost"], a[3])
-        )
-    s, d = call(
-        "POST", "/accounts/%s/registrar/registrations" % account(), {"domain_name": a[1]}, {"Prefer": "respond-async"}
-    )
-    print(s, json.dumps(d.get("result") or d.get("errors")))
-    print("Never retry a buy that returned in_progress: run status until it settles.")
 
 
 def cmd_status(a):
@@ -179,7 +153,6 @@ def cmd_verify(a):
 COMMANDS = {
     "search": cmd_search,
     "check": cmd_check,
-    "buy": cmd_buy,
     "status": cmd_status,
     "dns": cmd_dns,
     "txt": cmd_txt,
@@ -196,8 +169,7 @@ def main(a):
         COMMANDS[a[0]](a)
     except (OSError, ValueError) as erro:
         sys.exit(
-            "no usable answer from Cloudflare (%s). A buy may or may not have been sent: check with status before anything else."
-            % type(erro).__name__
+            "no usable answer from Cloudflare (%s). Nothing was bought here: rerun the command." % type(erro).__name__
         )
 
 
