@@ -2,6 +2,7 @@ import json
 import re
 import subprocess
 import time
+from typing import NamedTuple
 
 from scripts.fabrica import check_da_porta, falha, porta
 from scripts.fabrica.comum import (
@@ -12,7 +13,6 @@ from scripts.fabrica.comum import (
     chamar_o_conserto,
     comentar,
     gh,
-    saida,
     trocar_etiqueta,
 )
 
@@ -25,13 +25,22 @@ DA_SUITE = (
 )
 EXIGIDOS = (*DA_SUITE, REGISTRO, check_da_porta.NOME)
 CORRIDA = re.compile(r"/actions/runs/(\d+)")
-PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S, VOLTAS = 20, 10 * 60, 40 * 60, 5
+PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S = 20, 10 * 60, 40 * 60
 
 
 class Vermelha(Recusa):
     def __init__(self, motivo, corrida=""):
         super().__init__(motivo)
         self.corrida = corrida
+
+
+class JaEntrou(Recusa):
+    pass
+
+
+class Soma(NamedTuple):
+    commit: str
+    arvore: str
 
 
 def vermelhos(ultimos):
@@ -112,6 +121,18 @@ def ponta(repo, ramo):
     return gh(f"repos/{repo}/git/ref/heads/{ramo}")["object"]["sha"]
 
 
+def arvore(repo, commit):
+    return gh(f"repos/{repo}/git/commits/{commit}")["tree"]["sha"]
+
+
+def criar_ramo(repo, ramo, commit):
+    gh(f"repos/{repo}/git/refs", "--input", "-", entrada=json.dumps({"ref": f"refs/heads/{ramo}", "sha": commit}))
+
+
+def apagar_ramo(repo, ramo):
+    gh(f"repos/{repo}/git/refs/heads/{ramo}", "--method", "DELETE")
+
+
 def somar(ambiente, ramo, antes, dono):
     repo, titulo = ambiente["GITHUB_REPOSITORY"], f"Merge pull request #{ambiente['NUMERO']}"
     try:
@@ -126,7 +147,7 @@ def somar(ambiente, ramo, antes, dono):
             raise
         raise Vermelha("a PR tem conflito com a main de agora") from erro
     if not junto:
-        raise Recusa("a main já tem este commit")
+        raise JaEntrou("a main já tem este commit")
     autor = {"name": dono["login"], "email": f"{dono['id']}+{dono['login']}@users.noreply.github.com"}
     soma = gh(
         f"repos/{repo}/git/commits",
@@ -149,7 +170,7 @@ def somar(ambiente, ramo, antes, dono):
         "-",
         entrada=json.dumps({"sha": soma, "force": True}),
     )
-    return soma
+    return Soma(soma, junto["commit"]["tree"]["sha"])
 
 
 def testar(repo, ramo, soma):
@@ -168,15 +189,13 @@ def testar(repo, ramo, soma):
     esperar_ate(passou, ESPERA_DO_CI_S, "os testes da soma")
 
 
-def levar_os_checks(repo, head, soma):
-    da_pr = check_da_porta.ultimos(repo, head)
-    for nome in (REGISTRO, check_da_porta.NOME):
-        texto = f"Copiado do commit {head} da PR, que entrou nesta soma."
-        check_da_porta.gravar(
-            repo,
-            soma,
-            {"name": nome, "conclusion": da_pr[nome]["conclusion"], "output": {"title": texto, "summary": texto}},
-        )
+def levar_os_checks(repo, heads, soma, com_a_suite):
+    lidos = [check_da_porta.ultimos(repo, head) for head in heads]
+    texto = f"Copiado do que entrou nesta soma: {', '.join(heads)}."
+    for nome in (REGISTRO, check_da_porta.NOME, *(DA_SUITE if com_a_suite else ())):
+        passou = all(um[nome]["conclusion"] == "success" for um in lidos)
+        dado = {"conclusion": "success" if passou else "failure", "output": {"title": texto, "summary": texto}}
+        check_da_porta.gravar(repo, soma, {"name": nome, **dado})
 
 
 def avancar(repo, principal, antes, soma):
@@ -195,33 +214,6 @@ def avancar(repo, principal, antes, soma):
             raise Recusa(f"a proteção da {principal} recusou a soma: {(erro.stderr or '')[:300]}") from erro
         return agora == soma
     return True
-
-
-def tentar(ambiente, ramo):
-    repo, principal = ambiente["GITHUB_REPOSITORY"], ambiente["PRINCIPAL"]
-    dono = exigir_que_pode(ambiente)["base"]["repo"]["owner"]
-    antes = ponta(repo, principal)
-    gh(f"repos/{repo}/git/refs", "--input", "-", entrada=json.dumps({"ref": f"refs/heads/{ramo}", "sha": antes}))
-    try:
-        soma = somar(ambiente, ramo, antes, dono)
-        testar(repo, ramo, soma)
-        exigir_que_pode(ambiente)
-        levar_os_checks(repo, ambiente["HEAD"], soma)
-        return soma if avancar(repo, principal, antes, soma) else None
-    finally:
-        gh(f"repos/{repo}/git/refs/heads/{ramo}", "--method", "DELETE")
-
-
-def juntar(ambiente):
-    numero = ambiente["NUMERO"]
-    voltas = (
-        tentar(ambiente, f"fila/{numero}-{ambiente['GITHUB_RUN_ID']}-{ambiente.get('TENTATIVA', '0')}{volta}")
-        for volta in range(VOLTAS)
-    )
-    soma = next((soma for soma in voltas if soma), None)
-    if not soma:
-        raise Recusa(f"a main não aceitou a soma em {VOLTAS} tentativas")
-    saida(ambiente, commit=soma)
 
 
 def sair_da_fila(ambiente, erro):

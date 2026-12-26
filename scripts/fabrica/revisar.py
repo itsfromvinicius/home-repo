@@ -26,7 +26,8 @@ from scripts.fabrica.comum import (
     saida,
     trocar_etiqueta,
 )
-from scripts.fabrica.mesclar import da_fila, esperar, juntar
+from scripts.fabrica.lote import esperar, juntar
+from scripts.fabrica.mesclar import da_fila
 from scripts.fabrica.no_ar import LISTA, avisos
 from scripts.fabrica.sim import ESPERA_O_SIM, MEXE_NA_FABRICA, sim
 from scripts.fabrica.tarefas import tarefas

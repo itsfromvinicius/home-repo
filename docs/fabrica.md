@@ -84,7 +84,7 @@ revisar.yml                    acorda sozinho quando essa revisão termina
   2. porta.py junta a linha Door, a resposta dele e o veto
   3. registro publicado na PR; o check "Registro da PR" fica verde
   4. check "Porta" no commit: verde se é two-way e CLEAN; vermelho no resto
-  5. fila de merge, uma PR por vez: soma a main de agora com o commit aprovado,
+  5. fila de merge, um lote por vez: soma a main de agora com o commit aprovado,
      roda a suíte nessa soma e a main avança para ela. A main andou? Refaz
   6. fecha as tarefas ligadas com `Closes` e chama a próxima do spec
 sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele commit
@@ -112,6 +112,9 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - Repor `agent:review` no mesmo commit só vale se a PR está em `fabrica:parada` ou `fabrica:foto`.
 - Revisão recusada (teto, falta de escrita, chave desligada) não conta como feita: `agent-review.yml` termina em falha, e `revisar.yml` ainda confere pela API que o job `review` terminou bem. A PR recebe um comentário «Não revisada», com o motivo, e fica em `fabrica:parada`. Não chama o conserto. Se ela já estava em `agent:blocked`, o motivo fica só na execução.
 - Quem sai da fila recebe o motivo na PR, e as outras seguem.
+- Na vez de uma PR, entram junto até 4 outras que já esperam a vez, verdes e com a execução da fila viva. É um teste só para a soma de todas. Se esse teste falha, cada uma vai sozinha, e só a culpada sai.
+- PR sem volta não entra em lote: vai sozinha, depois do sim. Cancelar a execução ou tirar a etiqueta tira a PR do lote.
+- Se a árvore da soma é igual à do commit da PR, a suíte daquele commit já vale: os checks são copiados, sem testar de novo.
 - A soma nasce com o dono do repositório como autor. A API de merge assina como robô, e o freio `autoria` reprova.
 
 ### Quando um check fica vermelho
@@ -131,5 +134,5 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - O conserto conta no `FABRICA_TETO`. PR que mexe na Fábrica não chama o agente: vai para gente.
 - São no máximo 3 consertos por PR, contados nos comentários do robô. Falha de máquina e da fila não gasta tentativa.
 - Consertada, a PR volta para `agent:review`: o conserto também é revisado antes do merge.
-- Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`, que só roda com `FABRICA_MERGE` em `ligada`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
+- Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`, que só roda com `FABRICA_MERGE` em `ligada`; para repetir, rode esse workflow à mão com o número da PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.

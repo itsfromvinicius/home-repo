@@ -106,9 +106,11 @@ class Conserto(unittest.TestCase):
         trabalhos = trabalhos_de(texto)
         self.assertEqual(list(trabalhos), ["fechar"])
         self.assertIn(
-            "\n    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && ", trabalhos["fechar"]
+            "\n    if: ${{ vars.FABRICA_MERGE == 'ligada' && (github.event_name == 'workflow_dispatch' || "
+            "(github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository)) }}\n",
+            trabalhos["fechar"],
         )
-        self.assertNotIn("||", texto.split("    if: ", 1)[1].split("\n", 1)[0].split(" && (", 1)[0])
+        self.assertIn("  pull_request:\n    types: [closed]\n", texto)
 
     def test_fabrica_desligada_nao_anota_o_sim_nem_junta(self):
         trabalhos = trabalhos_de((FLUXOS / "sim-do-dono.yml").read_text(encoding="utf-8"))

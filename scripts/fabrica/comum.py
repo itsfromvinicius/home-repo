@@ -58,6 +58,11 @@ def saida(ambiente, **campos):
         arquivo.writelines(f"{nome}={valor}\n" for nome, valor in campos.items())
 
 
+def resumir(ambiente, linha):
+    with open(ambiente.get("GITHUB_STEP_SUMMARY") or os.devnull, "a", encoding="utf-8") as arquivo:
+        arquivo.write(f"{linha}\n\n")
+
+
 def exigir_o_mesmo_corpo(pr, ambiente):
     if marca_do_corpo(pr["body"]) != ambiente["CORPO"]:
         raise Recusa("o corpo da PR mudou depois da etiqueta; ponha a etiqueta de revisar de novo")

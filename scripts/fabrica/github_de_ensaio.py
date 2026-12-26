@@ -16,6 +16,8 @@ class GitHub:
         self.ramos, self.somas = {"main": "m0"}, 0
         self.prs, self.checks, self.issues, self.comentarios, self.rotulos, self.disparos = {}, {}, {}, {}, {}, []
         self.resultado, self.antes_de_avancar, self.protegida, self.conflito = {}, [], False, False
+        self.em_dia, self.corridas_vivas, self.conflitos = False, set(), set()
+        self.somente_a_ref = False
         self.log, self.repetidas, self.autores, self.no_dia = "FAIL: test_x", [], [], 0
 
     def pr(self, numero=5, head=HEAD, corpo=CORPO):
@@ -26,6 +28,7 @@ class GitHub:
             "head": {"sha": head, "ref": "ramo", "repo": {"full_name": "X/y"}},
             "base": {"ref": "main", "repo": {"owner": {"login": "x", "id": 7}}},
             "merged": False,
+            "merge_commit_sha": None,
             "liga": [],
         }
         self.rotulos[numero] = ["fabrica:na-fila-esperando-checks"]
@@ -95,6 +98,9 @@ class GitHub:
         }
 
     def ler_pr(self, _, numero):
+        pr = self.prs[int(numero)]
+        if f"+{pr['head']['sha'][:1]}" in self.ramos["main"] and not self.somente_a_ref:
+            pr.update(state="closed", merged=True, merge_commit_sha=self.ramos["main"])
         return {**self.prs[int(numero)], "labels": [{"name": nome} for nome in self.rotulos[int(numero)]]}
 
     def ler_ref(self, _, ramo):
@@ -115,20 +121,29 @@ class GitHub:
         self.ramos[ramo] = dado["sha"]
 
     def somar(self, dado):
-        if self.conflito:
+        if self.conflito or dado["head"] in self.conflitos:
             raise erro(409)
+        if f"+{dado['head'][:1]}" in self.ramos[dado["base"]]:
+            return None
         soma = self.ramos[dado["base"]] = f"{self.ramos[dado['base']]}+{dado['head'][:1]}"
         for pr in self.prs.values():
             if pr["head"]["sha"] == dado["head"]:
                 pr["soma"] = soma
-        return {"sha": "do-robo", "commit": {"tree": {"sha": "t"}}}
+        return {"sha": "do-robo", "commit": {"tree": {"sha": self.arvore(soma)}}}
+
+    def arvore(self, commit):
+        return "a mesma" if self.em_dia and commit in ("m0+a", HEAD) else f"de {commit}"
+
+    def ler_commit(self, _, commit):
+        return {"tree": {"sha": self.arvore(commit)}}
 
     def criar_commit(self, dado):
         self.autores.append(dado["author"]["email"])
         return {"sha": f"{dado['parents'][0]}+{dado['parents'][1][:1]}"}
 
     def ler_corrida(self, _, corrida):
-        return {"status": "completed", "run_attempt": 1 + self.repetidas.count(corrida), "html_url": "corrida"}
+        estado = "in_progress" if corrida in self.corridas_vivas else "completed"
+        return {"status": estado, "run_attempt": 1 + self.repetidas.count(corrida), "html_url": "corrida"}
 
     def trabalhos(self, _, corrida):
         deu = self.resultado.get(corrida, "failure")
@@ -193,12 +208,18 @@ class GitHub:
         self.rotulos[int(numero)].remove(nome)
 
     def filhas(self, _, rotulo):
+        prs = [
+            {"number": n, "pull_request": {}}
+            for n in self.prs
+            if self.ler_pr(None, n)["state"] == "open" and rotulo in self.rotulos[n]
+        ]
         return [
+            prs,
             [
                 {"number": n}
                 for n, uma in self.issues.items()
                 if uma["state"] == "open" and rotulo in self.rotulos.get(n, [])
-            ]
+            ],
         ]
 
     def ler_issue(self, _, numero):
@@ -215,6 +236,7 @@ class GitHub:
         (r"PATCH git/refs/heads/(.+)", mover_ref),
         (r"POST merges", somar),
         (r"POST git/commits", criar_commit),
+        (r"GET git/commits/(.+)", ler_commit),
         (r"GET actions/runs/([^/]+)", ler_corrida),
         (r"GET actions/runs/(.+)/jobs\?per_page=100", trabalhos),
         (r"POST actions/runs/(.+)/rerun-failed-jobs", repetir),

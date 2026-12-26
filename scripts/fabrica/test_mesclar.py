@@ -5,12 +5,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scripts.fabrica import check_da_porta, comum, falha, mesclar, porta, sim, tarefas
+from scripts.fabrica import check_da_porta, comum, falha, lote, mesclar, porta, sim, tarefas
 from scripts.fabrica.comum import Recusa
 from scripts.fabrica.github_de_ensaio import CORPO, HEAD, REPO, GitHub
 
 NOVO = "c" * 40
-MODULOS = (comum, falha, mesclar, check_da_porta, tarefas, sim)
+MODULOS = (comum, falha, lote, mesclar, check_da_porta, tarefas, sim)
 
 
 class Base(unittest.TestCase):
@@ -51,10 +51,10 @@ class Base(unittest.TestCase):
             **mais,
         }
 
-    def rodar(self, passo=mesclar.juntar, **mais):
+    def rodar(self, passo=lote.juntar, **mais):
         mesclar.da_fila(passo)(self.ambiente(**mais))
 
-    def recusada(self, passo=mesclar.juntar, **mais):
+    def recusada(self, passo=lote.juntar, **mais):
         with self.assertRaises((Recusa, subprocess.CalledProcessError)) as erro:
             self.rodar(passo, **mais)
         self.assertEqual(list(self.github.ramos), ["main"])
@@ -168,7 +168,7 @@ class Espera(Base):
             self.github.check(HEAD, "Registro da PR")
 
         with mock.patch.object(mesclar.time, "sleep", acorda):
-            self.rodar(mesclar.esperar)
+            self.rodar(lote.esperar)
 
     def test_vermelho_ou_ausente_nao_passa(self):
         for nome, conclusao, motivo in (
@@ -181,15 +181,15 @@ class Espera(Base):
             with self.subTest(nome=nome, conclusao=conclusao):
                 self.github.check(HEAD, nome, conclusao)
                 self.github.resultado["500"], self.github.rotulos[5] = conclusao, ["fabrica:na-fila-esperando-checks"]
-                self.assertIn(motivo, self.recusada(mesclar.esperar))
+                self.assertIn(motivo, self.recusada(lote.esperar))
                 self.github.checks[HEAD] = []
                 self.github.pr()
         self.github.checks[HEAD] = [um for um in self.github.checks[HEAD] if um["name"] != "Freios"]
-        self.assertIn("tempo", self.recusada(mesclar.esperar))
+        self.assertIn("tempo", self.recusada(lote.esperar))
 
     def test_revisao_recusada_nao_e_defeito_do_codigo(self):
         self.github.check(HEAD, "liberar", "failure", details_url="https://g/actions/runs/700/job/1")
-        self.rodar(mesclar.esperar)
+        self.rodar(lote.esperar)
         self.rodar()
         self.assertEqual([fluxo for fluxo, *_ in self.github.disparos], ["freios.yml"])
         self.assertNotIn("fabrica:corrigir", self.github.rotulos[5])
@@ -197,7 +197,7 @@ class Espera(Base):
     def test_check_de_outro_app_nao_conta(self):
         self.github.checks[HEAD] = [um for um in self.github.checks[HEAD] if um["name"] != "Porta"]
         self.github.check(HEAD, "Porta", app={"id": 1})
-        self.assertIn("tempo", self.recusada(mesclar.esperar))
+        self.assertIn("tempo", self.recusada(lote.esperar))
 
 
 class Sim(Base):

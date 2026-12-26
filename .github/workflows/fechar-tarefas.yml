@@ -2,14 +2,20 @@ name: Fechar as tarefas da PR
 
 on:
   pull_request:
-    types: [closed, labeled]
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      numero:
+        description: "Número da PR que já entrou, para repetir o fechamento"
+        required: true
+        type: string
 
 permissions: {}
 
 jobs:
   fechar:
     name: Fechar as tarefas da PR
-    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'closed' || github.event.label.name == 'fabrica:fechar-tarefas') }}
+    if: ${{ vars.FABRICA_MERGE == 'ligada' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -25,6 +31,6 @@ jobs:
           ref: ${{ github.workflow_sha }}
       - env:
           GH_TOKEN: ${{ github.token }}
-          NUMERO: ${{ github.event.pull_request.number }}
+          NUMERO: ${{ github.event.pull_request.number || inputs.numero }}
           PRINCIPAL: ${{ github.event.repository.default_branch }}
         run: python3 -m scripts.fabrica.revisar tarefas
