@@ -8,6 +8,7 @@ from scripts.freios.test_registro_da_pr import HEAD, REPO, revisao
 RAIZ = Path(__file__).resolve().parents[2]
 WORKFLOWS = RAIZ / ".github" / "workflows"
 MODELO = RAIZ / ".github" / "PULL_REQUEST_TEMPLATE.md"
+DO_MODELO = {"agent-review.yml", "agent-implement.yml", "agent-explore.yml", "agent-implement-spec.yml"}
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)\s*$", re.M)
 
 
@@ -33,8 +34,8 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
                 self.assertEqual(texto.count("fetch-depth: 0"), texto.count("actions/checkout@"))
                 self.assertNotIn("git fetch", texto)
 
-    def test_workflows_nao_tem_comentario(self):
-        for arquivo in sorted(WORKFLOWS.glob("*.yml")):
+    def test_workflows_nao_tem_comentario_fora_os_quatro_do_modelo(self):
+        for arquivo in sorted(set(WORKFLOWS.glob("*.yml")) - {WORKFLOWS / nome for nome in DO_MODELO}):
             with self.subTest(arquivo=arquivo.name):
                 self.assertNotRegex(arquivo.read_text(encoding="utf-8"), r"(?m)^\s*#")
 

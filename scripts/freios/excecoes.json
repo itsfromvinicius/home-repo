@@ -15,12 +15,36 @@
     {
       "glob": "scripts/crew.py",
       "motivo": "é o maior arquivo do repositório e o dono mandou deixá-lo de fora até ser dividido em módulos; esta exceção sai junto com a divisão"
+    },
+    {
+      "glob": ".github/workflows/agent-implement-spec.yml",
+      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está (26/12); passa do teto pelos comentários"
     }
   ],
   "comentarios": [
     {
       "glob": "scripts/crew.py",
       "motivo": "tem comentários e docstrings que o dono mandou deixar até o arquivo ser dividido; esta exceção sai junto com a divisão"
+    },
+    {
+      "glob": ".github/workflows/agent-review.yml",
+      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está, com os comentários (26/12)"
+    },
+    {
+      "glob": ".github/workflows/agent-implement.yml",
+      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está, com os comentários (26/12)"
+    },
+    {
+      "glob": ".github/workflows/agent-explore.yml",
+      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está, com os comentários (26/12)"
+    },
+    {
+      "glob": ".github/workflows/agent-implement-spec.yml",
+      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está, com os comentários (26/12)"
+    },
+    {
+      "glob": ".sandcastle/agent-workflows/",
+      "motivo": "veio do modelo da fábrica (cohort-005) e o dono mandou trazer como está, com os comentários (26/12)"
     }
   ],
   "sintaxe": [],

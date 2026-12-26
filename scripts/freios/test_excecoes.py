@@ -4,6 +4,7 @@ import unittest
 
 from scripts.freios.apoio_de_teste import contexto_de_memoria
 from scripts.freios.contexto import PASTA
+from scripts.freios.test_workflows import DO_MODELO
 
 CATEGORIAS = {
     "tamanho", "funcoes", "comentarios", "sintaxe", "segredo", "binario", "dados_pessoais", "depuracao", "ruff", "eslint",
@@ -50,6 +51,18 @@ class TesteDoArquivoUnicoDeExcecoes(unittest.TestCase):
     def test_crew_py_e_a_excecao_do_dono_em_tamanho_comentarios_funcoes_e_ruff(self):
         for categoria in ("tamanho", "comentarios", "funcoes", "ruff"):
             self.assertIn("scripts/crew.py", globs(categoria))
+
+    def test_a_fabrica_do_modelo_so_escapa_de_comentario_e_de_tamanho(self):
+        contexto = contexto_de_memoria({})
+        workflows = [f".github/workflows/{nome}" for nome in DO_MODELO]
+        for caminho in [*workflows, ".sandcastle/agent-workflows/review/review.ts"]:
+            with self.subTest(caminho=caminho):
+                presas = {categoria for categoria in CATEGORIAS if contexto.excecao(categoria, caminho)}
+                self.assertEqual(presas - {"tamanho"}, {"comentarios"})
+                self.assertEqual("tamanho" in presas, caminho.endswith("agent-implement-spec.yml"))
+        for vizinho in (".github/workflows/agent-outro.yml", ".github/workflows/freios.yml", ".sandcastle/x.ts", "x/.sandcastle/agent-workflows/a.ts"):
+            with self.subTest(vizinho=vizinho):
+                self.assertFalse(contexto.excecao("comentarios", vizinho))
 
     def test_o_contexto_usa_o_mesmo_arquivo(self):
         self.assertTrue(contexto_de_memoria({}).excecao("ruff", "scripts/crew.py"))
