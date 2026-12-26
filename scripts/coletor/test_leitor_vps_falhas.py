@@ -100,6 +100,24 @@ class Falhas(Base):
         self.assertEqual((self.aberturas[-1], self.posse.arquivo, self.comandos[-1]), ("fechou", None, "freeze"))
 
 
+class Limite(Base):
+    def test_429_seguido_de_timeout_antes_da_conferencia_para_tudo(self):
+        class Limitada(Aba):
+            def on(self, _, ouvir):
+                self.ouvir = ouvir
+
+            def goto(self, endereco, **resto):
+                super().goto(endereco, **resto)
+                if self.onde == "i/bookmarks":
+                    self.ouvir(mock.Mock(status=429, url="https://x.com/i/api"))
+                    raise TimeoutError
+
+        aba = Limitada()
+        self.assertEqual(self.ler(aba), "parou")
+        self.assertEqual(aba.visitas, ["notifications", "i/bookmarks"])
+        self.assertIn("aviso ou limite", self.avisos[-1])
+
+
 class NaRotina(Base):
     def setUp(self):
         super().setUp()

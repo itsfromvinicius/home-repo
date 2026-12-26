@@ -279,6 +279,18 @@ def _esperar_a_vez(persona, mundo, espera):
 
 
 @contextmanager
+def _limite_para_tudo(limitado):
+    try:
+        yield
+    except Adiar:
+        raise
+    except Exception as erro:
+        if limitado:
+            raise Parar("alerta") from erro
+        raise
+
+
+@contextmanager
 def vez(persona, mundo, endereco="", espera=ESPERA_DA_VEZ):
     _esperar_a_vez(persona, mundo, espera)
     posse = vps_trava.Posse(mundo.tranca, mundo.dormir, mundo.servico)
@@ -292,6 +304,7 @@ def vez(persona, mundo, endereco="", espera=ESPERA_DA_VEZ):
         with mundo.navegador(endereco, posse) as aba:
             limitado = []
             aba.on("response", lambda r: limitado.append(r.url) if r.status == 429 and "x.com/" in r.url else None)
-            yield Sessao(aba, persona, mundo, limitado, posse)
+            with _limite_para_tudo(limitado):
+                yield Sessao(aba, persona, mundo, limitado, posse)
     finally:
         posse.largar()
