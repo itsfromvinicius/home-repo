@@ -4,8 +4,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from apoio_hostinger import COMPRA, COMPRAR, CasoHostinger  # noqa: E402
 
-ANTES = [("GET", COMPRA), ("POST", "/api/domains/v1/availability"), ("GET", "/api/billing/v1/catalog"), ("GET", "/api/billing/v1/payment-methods"), ("GET", "/api/domains/v1/whois")]
-DEPOIS = [("DELETE", "/api/billing/v1/subscriptions/sub1/auto-renewal/disable"), ("PUT", COMPRA + "/ex.shop/privacy-protection"), ("GET", COMPRA + "/ex.shop"), ("GET", "/api/billing/v1/subscriptions")]
+ANTES = [
+    ("GET", COMPRA),
+    ("POST", "/api/domains/v1/availability"),
+    ("GET", "/api/billing/v1/catalog"),
+    ("GET", "/api/billing/v1/payment-methods"),
+    ("GET", "/api/domains/v1/whois"),
+]
+DEPOIS = [
+    ("DELETE", "/api/billing/v1/subscriptions/sub1/auto-renewal/disable"),
+    ("PUT", COMPRA + "/ex.shop/privacy-protection"),
+    ("GET", COMPRA + "/ex.shop"),
+    ("GET", "/api/billing/v1/subscriptions"),
+]
 ILEGIVEIS = ("presa", "cortada", "html")
 STATUS = "hostinger.py status ex.shop"
 
@@ -37,7 +48,14 @@ class SemResposta(CasoHostinger):
 
     def test_no_envio_diz_que_nao_sabe_e_nunca_repete(self):
         def conferir(modo):
-            self.conferir(7 if modo == "500" else 11, "PURCHASE: UNKNOWN", "I do not know if ex.shop was bought", "NEVER repeat", "hPanel", STATUS)
+            self.conferir(
+                7 if modo == "500" else 11,
+                "PURCHASE: UNKNOWN",
+                "I do not know if ex.shop was bought",
+                "NEVER repeat",
+                "hPanel",
+                STATUS,
+            )
             self.assertEqual((len(self.compras()), self.trava.exists()), (1, True))
             self.estado.portfolio.clear()
             self.executar(*COMPRAR)
@@ -48,7 +66,9 @@ class SemResposta(CasoHostinger):
     def test_depois_do_envio_diz_que_esta_comprado_e_o_status_termina(self):
         def conferir(modo):
             if self.codigo or modo != "500":
-                self.conferir(7 if modo == "500" else 11, "ordered ex.shop", "PURCHASE: BOUGHT", "do not buy it again", STATUS)
+                self.conferir(
+                    7 if modo == "500" else 11, "ordered ex.shop", "PURCHASE: BOUGHT", "do not buy it again", STATUS
+                )
             self.assertEqual(len(self.compras()), 1)
             self.executar("status", "ex.shop")
             self.assertEqual((self.codigo, len(self.compras())), (0, 1))
@@ -82,7 +102,11 @@ class SemResposta(CasoHostinger):
 
     def test_dns_e_status_sem_resposta_nao_viram_traceback(self):
         zona = "/api/dns/v1/zones/ex.shop"
-        casos = [(("dns", "ex.shop", "203.0.113.7"), ("GET", zona)), (("dns", "ex.shop", "203.0.113.7"), ("PUT", zona)), (("status", "ex.shop"), ("GET", COMPRA))]
+        casos = [
+            (("dns", "ex.shop", "203.0.113.7"), ("GET", zona)),
+            (("dns", "ex.shop", "203.0.113.7"), ("PUT", zona)),
+            (("status", "ex.shop"), ("GET", COMPRA)),
+        ]
         for comando, chamada in casos:
             for modo in ILEGIVEIS:
                 with self.subTest(chamada=chamada, modo=modo):
@@ -94,7 +118,7 @@ class SemResposta(CasoHostinger):
         self.env.unlink()
         self.rodar(*COMPRAR)
         self.assertEqual(self.erros, "")
-        self.conferir(7, "hostinger_token.py", "PURCHASE: NOT SENT")
+        self.conferir(7, "chaves.py hostinger", "PURCHASE: NOT SENT")
 
 
 if __name__ == "__main__":

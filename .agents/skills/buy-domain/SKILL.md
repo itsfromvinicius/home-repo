@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 ## One command: `scripts/comprar.py <domain> [--pasta DIR]`
 
-Use this one first. It needs no model in the middle and asks nothing: it quotes Hostinger and Cloudflare together, picks the cheaper first year, refuses anything above R$60, buys at most once, turns auto-renewal off, sets the DNS, and publishes with nginx and HTTPS on this VPS (`vps_site.py`). Running it is the captain's yes for any price up to R$60, so run it only when they asked to buy that exact name. `--so-preco` only shows the prices; `--fornecedor hostinger|cloudflare` forces one.
+Use this one first. It needs no model in the middle and asks nothing: it quotes Hostinger and Cloudflare together, picks the cheaper first year, refuses anything above R$60, buys at most once, turns auto-renewal off, sets the DNS, and publishes with nginx and HTTPS on this VPS (`vps_site.py`). Running it is the captain's yes for any price up to R$60, so run it only when they asked to buy that exact name. `--so-preco` only shows the prices; `--conferir` only reads both accounts and buys nothing; `--fornecedor hostinger|cloudflare` forces one.
 
 Judgment is needed only when it prints `PAROU <code>`: tell the captain the text, which says what happened and whether money moved.
 
@@ -16,7 +16,7 @@ Judgment is needed only when it prints `PAROU <code>`: tell the captain the text
 
 Rerunning is safe: a domain already ours is not bought again, and one lock file per domain blocks a second purchase at either provider. Prices are without tax. Dollars become reais at the live rate plus 10% for card tax and spread; with no rate, Cloudflare is left out. A provider with no key is left out too.
 
-Cloudflare needs, once, in `cloudflare.env`: `CF_API_TOKEN` with Registrar Domains Admin, Zone Read and DNS Write; and in the dashboard a default payment method, a default registrant contact and the accepted registration agreement. It sells through the API the extensions its live check accepts, never premium names. Its DNS records are created unproxied, because certbot and the check look for this VPS's own IP.
+Cloudflare needs, once, in `cloudflare.env`: `CF_API_TOKEN` (a user token) with Registrar Domains Admin, Zone Edit, DNS Edit, Zone Settings Edit and Billing Read; and in the dashboard a default payment method, a default registrant contact and the accepted registration agreement. It sells through the API the extensions its live check accepts, never premium names. Its DNS records are created unproxied, because certbot and the check look for this VPS's own IP.
 
 ## The older command: `go.py`
 
@@ -67,9 +67,9 @@ Tell the captain the domain, the price paid, and the expiry date (auto-renew is 
 
 Individual steps run alone through `scripts/cf_domain.py` (`search`, `check`, `buy`, `status`, `dns`, `txt`, `verify`) and `scripts/aa_site.py <profile> ensure|cert|remove <domain>`.
 
-## Hostinger token (for `.shop`)
+## Keys
 
-The owner pastes the token once, hidden, with `python3 -I scripts/hostinger_token.py`. Create it in hPanel > API (https://hpanel.hostinger.com/profile/api, from Hostinger's own API README). The script saves `~/.config/firstmate-secrets/hostinger.env` (mode 600) only after read-only calls accept it, never prints it, and reports how many payment methods and WHOIS profiles the account has. 
+The owner pastes the keys once, on a tailnet page: run `python3 -I scripts/ligar.py` in the background and send him the link it prints. In a terminal, `python3 -I scripts/chaves.py hostinger|cloudflare` does the same, typed hidden. Each key is saved to `~/.config/firstmate-secrets/` (mode 600) only after read-only calls accept it, and is never printed.
 
 `scripts/hostinger.py buy <domain> [--confirm-price X.XX]` buys through the Hostinger API: the first run prints the first-year price, the renewal and the currency (without VAT) and stops (exit 4); it buys only when X.XX equals the live price, after checking a usable payment method and a WHOIS profile for the TLD (exit 8 says which is missing). It then turns privacy on and auto-renewal off and reads both back. A purchase is sent at most once. `status <domain>` reads the portfolio, privacy and auto-renewal; `dns <domain> <ip>` sets A for `@` and `www` and keeps the other records (mail).
 

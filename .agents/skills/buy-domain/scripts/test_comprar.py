@@ -8,7 +8,7 @@ from falsos_fornecedores import CONTA, D, Loja, abrir
 HOSTINGER, CLOUDFLARE = "/api/domains/v1/portfolio", CONTA + "registrations"
 
 
-class Comprar(ComFalsos):
+class ComLoja(ComFalsos):
     def ligar(self, **opcoes):
         self.loja = Loja(**opcoes)
         servidor, base = abrir(self.loja)
@@ -17,7 +17,14 @@ class Comprar(ComFalsos):
         (self.raiz / "h.env").write_text("HOSTINGER_API_TOKEN=falso\n")
         (self.raiz / "cf.env").write_text("CF_API_TOKEN=falso\n")
         self.trava = self.raiz / "hostinger-purchases" / (D + ".json")
-        self.env.update(HOSTINGER_ENV=str(self.raiz / "h.env"), HOSTINGER_API_BASE=base, CF_ENV=str(self.raiz / "cf.env"), CF_API_BASE=base + "/cf", CAMBIO_URL=base + "/cambio", COMPRAR_ESPERA="0")
+        self.env.update(
+            HOSTINGER_ENV=str(self.raiz / "h.env"),
+            HOSTINGER_API_BASE=base,
+            CF_ENV=str(self.raiz / "cf.env"),
+            CF_API_BASE=base + "/cf",
+            CAMBIO_URL=base + "/cambio",
+            COMPRAR_ESPERA="0",
+        )
 
     def comprar(self, *args):
         feito = self.rodar("comprar.py", D, *args)
@@ -33,15 +40,22 @@ class Comprar(ComFalsos):
         for trecho in trechos:
             self.assertIn(trecho, self.saida)
 
+
+class Comprar(ComLoja):
     def test_hostinger_mais_barata_vai_ate_o_site_no_ar(self):
         self.ligar()
         self.confere(0, [HOSTINGER], "pronto: https://%s/ no ar" % D)
         self.assertFalse(self.loja.renova)
-        self.assertEqual({z["name"]: z["records"] for z in self.loja.zona}, {n: [{"content": "127.0.0.1"}] for n in ("@", "www")})
+        self.assertEqual(
+            {z["name"]: z["records"] for z in self.loja.zona}, {n: [{"content": "127.0.0.1"}] for n in ("@", "www")}
+        )
 
     def test_estacionamento_sai_do_dominio_novo_e_o_email_fica(self):
         self.ligar()
-        email, parado = {"name": "@", "type": "MX", "records": [{"content": "mx."}]}, {"name": "www", "type": "CNAME", "records": [{"content": "parking."}]}
+        email, parado = (
+            {"name": "@", "type": "MX", "records": [{"content": "mx."}]},
+            {"name": "www", "type": "CNAME", "records": [{"content": "parking."}]},
+        )
         self.loja.zona = [email, parado]
         self.confere(0, [HOSTINGER])
         self.assertIn(email, self.loja.zona)
@@ -59,7 +73,10 @@ class Comprar(ComFalsos):
         self.confere(0, [CLOUDFLARE], "pronto: https://%s/ no ar" % D)
         pedido = next(c[2] for c in self.loja.chamadas if c[:2] == ("POST", CLOUDFLARE))
         self.assertEqual(pedido, {"domain_name": D, "years": 1, "auto_renew": False})
-        self.assertEqual([(r["name"], r["content"], r["proxied"]) for r in self.loja.dns], [(D, "127.0.0.1", False), ("www." + D, "127.0.0.1", False)])
+        self.assertEqual(
+            [(r["name"], r["content"], r["proxied"]) for r in self.loja.dns],
+            [(D, "127.0.0.1", False), ("www." + D, "127.0.0.1", False)],
+        )
 
     def test_cloudflare_em_andamento_espera_o_fim(self):
         self.ligar(hostinger=5999, resposta_cf=202)
@@ -103,7 +120,11 @@ class Comprar(ComFalsos):
         self.confere(0, [HOSTINGER], "cloudflare: fora")
 
     def test_compra_incerta_trava_os_dois_fornecedores(self):
-        casos = ({"resposta_hostinger": (500, {}), "portfolio_atrasado": True}, HOSTINGER), ({"hostinger": 5999, "resposta_cf": 500}, CLOUDFLARE), ({"hostinger": 5999, "estado_cf": "action_required"}, CLOUDFLARE)
+        casos = (
+            ({"resposta_hostinger": (500, {}), "portfolio_atrasado": True}, HOSTINGER),
+            ({"hostinger": 5999, "resposta_cf": 500}, CLOUDFLARE),
+            ({"hostinger": 5999, "estado_cf": "action_required"}, CLOUDFLARE),
+        )
         for opcoes, caminho in casos:
             with self.subTest(opcoes):
                 self.ligar(**opcoes)
@@ -130,14 +151,24 @@ class Comprar(ComFalsos):
     def test_duas_ao_mesmo_tempo_compram_uma_vez(self):
         self.ligar(hostinger=5999)
         comando = [sys.executable, "-I", str(AQUI / "comprar.py"), D]
-        juntas = [subprocess.Popen(comando, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(3)]
+        juntas = [
+            subprocess.Popen(comando, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(3)
+        ]
         for processo in juntas:
             processo.wait(120)
         self.assertEqual(self.loja.compras(), [CLOUDFLARE])
 
     def test_so_preco_e_erros_de_entrada_nao_compram(self):
         self.ligar()
-        self.assertEqual([self.comprar("--so-preco"), self.comprar("--pasta", "/nao/existe"), self.rodar("comprar.py", "nome ruim").returncode], [0, 7, 2])
+        self.assertEqual(
+            [
+                self.comprar("--so-preco"),
+                self.comprar("--pasta", "/nao/existe"),
+                self.rodar("comprar.py", "nome ruim").returncode,
+            ],
+            [0, 7, 2],
+        )
         self.assertEqual(self.loja.compras(), [])
 
 

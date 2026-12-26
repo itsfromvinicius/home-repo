@@ -1,93 +1,55 @@
 #!/usr/bin/env python3
-import http.client, json, os, re, secrets, subprocess, sys, threading, time, urllib.error, urllib.request
+import ipaddress, json, os, secrets, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostinger_token as ht  # noqa: E402
+import chaves  # noqa: E402
 
-USO = """One-use page on the tailnet where the owner pastes the Hostinger API token: ligar_hostinger.py [--host IP] [--porta N] [--horas H] [--https]
+USO = """One-use page on the tailnet where the owner pastes the Hostinger and Cloudflare keys: ligar.py [--host IP] [--porta N] [--horas H]
 
-Prints one line with the link (host defaults to this machine's tailnet IP, port 8492, 24 h by default, the page states the real time). The page accepts one successful POST of the same origin, tests the token
-with read-only calls, saves it with hostinger_token.gravar (mode 600), shows whether a payment method exists, and then shuts the server down. Nothing is bought.
+Prints one line with the link (host defaults to this machine's tailnet IP, port 8492, 24 h by default, the page states the real time). It only listens on a tailnet or loopback address.
+One field per key still missing; either may come first. Each key is tested with read-only calls, saved once (mode 600) and never shown. The page shuts down when none is missing,
+after five refused keys or at the deadline. Nothing is bought.
 """
 
 PAGINA = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>Ligar a Hostinger</title>
+<meta name="referrer" content="no-referrer"><title>Entregar as chaves dos domínios</title>
 <style>body{font:18px/1.45 system-ui,sans-serif;margin:0;background:#f4f6f8;color:#14202b}main{max-width:620px;margin:0 auto;padding:18px}
 section{background:#fff;border-radius:12px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 3px #0002}h1{font-size:26px;margin:6px 0 14px}h2{font-size:20px;margin:0 0 8px}
 ol{padding-left:22px;margin:6px 0}li{margin:6px 0}a.b,button{display:block;width:100%;box-sizing:border-box;text-align:center;font:inherit;font-weight:600;padding:14px;border-radius:10px;border:0;background:#5b3df5;color:#fff;text-decoration:none;margin:10px 0}
 input{display:block;width:100%;box-sizing:border-box;font:inherit;padding:12px;border:2px solid #9aa7b4;border-radius:10px}button:disabled{opacity:.5}
 #r{margin-top:10px}.ok{background:#e3f6e8;border:2px solid #1e9e45;color:#0b5a25;border-radius:10px;padding:12px}.erro{background:#fdeaea;border:2px solid #c0392b;color:#7a1c12;border-radius:10px;padding:12px}.aviso{background:#fff4dd;border:2px solid #d99a00;border-radius:10px;padding:12px;margin-top:8px}</style>
-<main><h1>Ligar a Hostinger</h1>
-<section><h2>O que é</h2><p>Uma página temporária, só sua, para entregar ao nosso assistente a chave que ele precisa para comprar e configurar domínios na sua conta da Hostinger. Ela funciona uma vez, vale __VALE__ e se desliga sozinha depois de ligar.</p></section>
-<section><h2>O que você faz</h2><ol>
-<li>Toque no botão roxo e entre na sua conta da Hostinger.</li>
-<li>Na página que abrir (menu API), crie uma chave e copie.</li>
-<li>Volte aqui, cole a chave no campo e toque em Ligar.</li></ol>
-<a class="b" href="https://hpanel.hostinger.com/profile/api" target="_blank" rel="noopener noreferrer">Abrir a Hostinger (chave de API)</a>
-<p>O cartão fica guardado só na Hostinger: aqui nunca vemos nem guardamos os dados dele, só se existe um. Nada é comprado sem o seu sim no preço, que você vê antes, em outro passo.</p></section>
-<section id="s"><form id="f" autocomplete="off"><label for="c"><b>Cole a chave aqui</b> (ela não aparece)</label>
-<input id="c" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required><button id="b" type="submit">Ligar</button></form><div id="r" role="status"></div></section></main>
+<main><h1>Chaves para comprar domínios</h1>
+<section><p>Página temporária, só sua. Cole aqui as chaves que o assistente usa para comprar e configurar domínios nas suas contas. Vale __VALE__ e se desliga quando tiver as duas. Pode entregar uma agora e a outra depois.</p>
+<p>O cartão fica guardado só na Hostinger e na Cloudflare. Nada é comprado sem o seu sim, com o preço na tela.</p></section>
+<form id="f" autocomplete="off">
+<section data-chave="hostinger"><h2>Hostinger</h2><a class="b" href="https://hpanel.hostinger.com/profile/api" target="_blank" rel="noopener noreferrer">Abrir a Hostinger (chave de API)</a>
+<p>Crie uma chave, copie e cole abaixo.</p><input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Chave da Hostinger"></section>
+<section data-chave="cloudflare"><h2>Cloudflare</h2><a class="b" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">Abrir a Cloudflare (chaves)</a>
+<p>Crie uma chave de usuário com estas permissões: Registrar Domains (Admin), Zone (Edit), DNS (Edit), Zone Settings (Edit) e Billing (Read). Copie e cole abaixo.</p><input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Chave da Cloudflare"></section>
+<button id="b" type="submit">Entregar</button></form><div id="r" role="status"></div></main>
 <script>
-const f=document.getElementById('f'),c=document.getElementById('c'),b=document.getElementById('b'),r=document.getElementById('r');
-f.addEventListener('submit',async e=>{e.preventDefault();b.disabled=true;r.className='';r.textContent='Testando...';let d;
-try{const x=await fetch('/__CAMINHO__/ligar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chave:c.value}),credentials:'omit',cache:'no-store',redirect:'error'});d=await x.json()}catch(_){d={ok:false,erro:'Não consegui falar com o servidor.'}}
-c.value='';b.disabled=false;
-if(d.ok){f.hidden=true;r.className='ok';r.textContent='';
-r.textContent='Pronto, ligou. Cartão salvo: '+(d.pagamento?'sim.':'não.');
-if(!d.pagamento){const a=document.createElement('a');a.className='b';a.href='https://hpanel.hostinger.com/';a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir a Hostinger e guardar um cartão (menu de cobrança ou pagamentos)';r.append(a)}}
-else{r.className='erro';r.textContent=d.erro||'Não deu certo.'}});
+const f=document.getElementById('f'),b=document.getElementById('b'),r=document.getElementById('r');
+const nomes={hostinger:'Hostinger',cloudflare:'Cloudflare'};
+const secao=n=>f.querySelector('[data-chave="'+n+'"]');
+function mostrar(faltam){for(const n in nomes)secao(n).hidden=!faltam.includes(n)}
+function linha(classe,texto){const p=document.createElement('p');p.className=classe;p.textContent=texto;r.append(p)}
+mostrar(__FALTAM__);
+f.addEventListener('submit',async e=>{e.preventDefault();b.disabled=true;r.textContent='Testando...';
+const corpo={};for(const n in nomes)corpo[n]=secao(n).querySelector('input').value;let d;
+try{const x=await fetch('/__CAMINHO__/ligar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo),credentials:'omit',cache:'no-store',redirect:'error'});d=await x.json()}catch(_){d=null}
+b.disabled=false;r.textContent='';
+if(!d){linha('erro','Não consegui falar com o servidor. A página pode já ter fechado.');return}
+for(const n in d.chaves){const c=d.chaves[n];if(c.ok){secao(n).querySelector('input').value='';linha('ok',nomes[n]+': guardada.'+(c.pagamento===false?' Falta um cartão salvo na conta.':''))}else linha('erro',nomes[n]+': '+c.erro)}
+mostrar(d.faltam);
+if(!d.faltam.length){f.hidden=true;linha('ok','Pronto, as duas estão guardadas.')}
+else if(d.fechou){f.hidden=true;linha('erro','Esta página fechou; peça outro link.')}});
 </script></html>"""
-
-FORMATO = re.compile(r"[A-Za-z0-9._|+/=-]{16,512}")
-
-
-class SemRedirecionar(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-ABRIR = urllib.request.build_opener(SemRedirecionar).open
-
-
-def ler(token, caminho):
-    pedido = urllib.request.Request(
-        ht.BASE + caminho,
-        headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": "buy-domain/1"},
-    )
-    try:
-        with ABRIR(pedido, timeout=30) as resposta:
-            return resposta.status, json.load(resposta)
-    except urllib.error.HTTPError as erro:
-        return erro.code, None
-
-
-def cartoes(corpo):
-    lista = corpo.get("data", []) if isinstance(corpo, dict) else corpo
-    if not isinstance(lista, list):
-        return []
-    return [c for c in lista if isinstance(c, dict) and not c.get("is_expired") and not c.get("is_suspended")]
-
-
-def testar(token):
-    try:
-        estado, pagamentos = ler(token, "/api/billing/v1/payment-methods")
-        _, perfis = ler(token, "/api/domains/v1/whois")
-    except (OSError, ValueError, http.client.HTTPException):
-        return {"ok": False, "erro": "A Hostinger não respondeu. Tente de novo em um minuto; a chave pode estar certa."}
-    if estado in (401, 403):
-        return {"ok": False, "recusada": True, "erro": "A Hostinger não aceitou essa chave. Crie outra e cole de novo."}
-    if estado != 200:
-        return {
-            "ok": False,
-            "erro": "A Hostinger respondeu com erro (%d). Tente de novo em um minuto; a chave pode estar certa."
-            % estado,
-        }
-    ht.gravar(token)
-    return {"ok": True, "pagamento": bool(cartoes(pagamentos)), "perfis": ht.quantos(perfis)}
 
 
 class Pedido(BaseHTTPRequestHandler):
+    timeout = 10
+
     def log_message(self, *args):
         pass
 
@@ -110,23 +72,27 @@ class Pedido(BaseHTTPRequestHandler):
         self.wfile.write(dados)
 
     def valido(self, rota):
-        return self.path == "/%s%s" % (self.server.caminho, rota) and time.time() < self.server.prazo
+        return (
+            not self.server.fechado
+            and self.path == "/%s%s" % (self.server.caminho, rota)
+            and time.time() < self.server.prazo
+        )
 
     def mesma_origem(self):
-        esquemas = ("http", "https") if self.server.https else ("http",)
         return (
-            self.headers.get("Origin") in [e + "://" + (self.headers.get("Host") or "?") for e in esquemas]
+            self.headers.get("Origin") == "http://" + (self.headers.get("Host") or "?")
             and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin"
         )
 
     def do_GET(self):
         if not self.valido(""):
             return self.responder(404, b"", "text/plain")
-        self.responder(
-            200,
-            PAGINA.replace("__CAMINHO__", self.server.caminho).replace("__VALE__", self.server.vale).encode(),
-            "text/html",
+        pagina = (
+            PAGINA.replace("__CAMINHO__", self.server.caminho)
+            .replace("__VALE__", self.server.vale)
+            .replace("__FALTAM__", json.dumps(sorted(self.server.faltam)))
         )
+        self.responder(200, pagina.encode(), "text/html")
 
     def do_POST(self):
         if not self.valido("/ligar"):
@@ -134,20 +100,19 @@ class Pedido(BaseHTTPRequestHandler):
         if not self.mesma_origem():
             return self.responder(403, {"ok": False, "erro": "Origem não permitida."})
         try:
-            chave = str(
-                json.loads(self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 2000)))).get(
-                    "chave", ""
-                )
-            ).strip()
+            corpo = json.loads(self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 2000))))
+            coladas = {nome: str(corpo.get(nome) or "").strip() for nome in chaves.ARQUIVOS}
         except (ValueError, AttributeError):
-            chave = ""
-        if not FORMATO.fullmatch(chave):
-            return self.responder(200, {"ok": False, "erro": "Isso não parece uma chave. Copie de novo, inteira."})
-        self.server.ligar(self, chave)
+            coladas = {}
+        self.server.ligar(self, {nome: texto for nome, texto in coladas.items() if texto})
+
+
+def que_faltam():
+    return {nome for nome, (caminho, _) in chaves.ARQUIVOS.items() if not os.path.lexists(caminho)}
 
 
 class Servidor(ThreadingHTTPServer):
-    def __init__(self, endereco, prazo, https=False):
+    def __init__(self, endereco, prazo):
         super().__init__(endereco, Pedido)
         self.caminho, self.prazo, self.erros, self.trava = (
             secrets.token_urlsafe(16),
@@ -155,23 +120,39 @@ class Servidor(ThreadingHTTPServer):
             0,
             threading.Lock(),
         )
-        self.vale, self.https = por_extenso(prazo), https
+        self.vale, self.faltam, self.fechado = por_extenso(prazo), que_faltam(), False
 
     def handle_error(self, *args):
         pass
 
-    def ligar(self, pedido, chave):
+    def ligar(self, pedido, coladas):
         with self.trava:
-            resultado = {"ok": False}
+            if self.fechado:
+                return pedido.responder(404, {"ok": False})
             try:
-                resultado = testar(chave)
-                self.erros += bool(resultado.get("recusada"))
-                if not resultado["ok"] and self.erros >= 5:
-                    resultado["erro"] += " Esta página fechou; peça outro link."
-                pedido.responder(200, resultado)
+                self.guardar(pedido, coladas)
             finally:
-                if resultado["ok"] or self.erros >= 5:
+                if not self.faltam or self.erros >= 5:
+                    self.fechado = True
                     threading.Thread(target=self.shutdown, daemon=True).start()
+
+    def guardar(self, pedido, coladas):
+        resultados = {}
+        for nome in sorted(self.faltam & coladas.keys()):
+            resultados[nome] = chaves.testar_e_gravar(nome, coladas[nome])
+            self.erros += bool(resultados[nome].get("recusada"))
+            if resultados[nome]["ok"]:
+                self.faltam.discard(nome)
+        ok = bool(resultados) and all(r["ok"] for r in resultados.values())
+        pedido.responder(
+            200,
+            {
+                "ok": ok,
+                "chaves": resultados,
+                "faltam": sorted(self.faltam),
+                "fechou": not self.faltam or self.erros >= 5,
+            },
+        )
 
 
 def por_extenso(segundos):
@@ -185,16 +166,32 @@ def opcao(args, nome, padrao):
     return args[args.index(nome) + 1] if nome in args else padrao
 
 
+def enderecos_da_tailnet():
+    try:
+        return subprocess.run(["tailscale", "ip"], capture_output=True, text=True).stdout.split()
+    except OSError:
+        return []
+
+
+def da_tailnet(host):
+    try:
+        local = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+    return local or host in enderecos_da_tailnet()
+
+
 def main(args):
     if "-h" in args or "--help" in args:
         return print(USO)
-    host = (
-        opcao(args, "--host", None)
-        or subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True).stdout.split()[0]
-    )
-    servidor = Servidor(
-        (host, int(opcao(args, "--porta", "8492"))), float(opcao(args, "--horas", "24")) * 3600, "--https" in args
-    )
+    host = opcao(args, "--host", None) or next(iter(enderecos_da_tailnet()), "")
+    if not da_tailnet(host):
+        sys.exit(
+            "--host must be this machine's tailnet or loopback address: this page takes keys and must not face the internet"
+        )
+    if not que_faltam():
+        return print("both keys are already saved; nothing to open")
+    servidor = Servidor((host, int(opcao(args, "--porta", "8492"))), float(opcao(args, "--horas", "24")) * 3600)
     threading.Timer(servidor.prazo - time.time(), servidor.shutdown).start()
     print("http://%s:%d/%s" % (host, servidor.server_port, servidor.caminho), flush=True)
     servidor.serve_forever()

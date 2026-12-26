@@ -2,11 +2,13 @@ import json, os, socket, struct, subprocess, sys, tempfile, threading, unittest,
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("ligar_hostinger.py")
+SCRIPT = Path(__file__).with_name("ligar.py")
 CHAVE = "chave-falsa-ABCDEF0123456789xyz"
 
 
 def falso(modo, vistos, destino=None):
+    contas = {"/zones?per_page=1": {"result": [{"account": {"id": "c1"}}]}}
+
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
             vistos.append((self.command, self.path, self.headers.get("Authorization")))
@@ -19,10 +21,18 @@ def falso(modo, vistos, destino=None):
             if modo == "demora":
                 threading.Event().wait(1.5)
             cartao = {"id": 1, "is_expired": modo == "vencido"}
-            corpo = json.dumps([cartao] if "payment" in self.path and modo != "sem_cartao" else []).encode()
+            corpo = json.dumps(
+                contas.get(self.path, [cartao] if "payment" in self.path and modo != "sem_cartao" else [])
+            ).encode()
             self.send_response(200 if ok else 429 if modo == "limite" else 401)
             self.end_headers()
             self.wfile.write(corpo)
+
+        def do_POST(self):
+            vistos.append((self.command, self.path, self.headers.get("Authorization")))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
 
         def log_message(self, *args):
             pass
@@ -53,8 +63,13 @@ class Pagina(unittest.TestCase):
             destino = "http://127.0.0.1:%d" % alheio.server_port
         api = falso(modo, self.vistos, destino)
         self.abertos.append(api)
+        base = "http://127.0.0.1:%d" % api.server_port
         ambiente = dict(
-            os.environ, HOSTINGER_ENV=str(self.env), HOSTINGER_API_BASE="http://127.0.0.1:%d" % api.server_port
+            os.environ,
+            HOSTINGER_ENV=str(self.env),
+            CF_ENV=str(self.env.with_name("cloudflare.env")),
+            HOSTINGER_API_BASE=base,
+            CF_API_BASE=base,
         )
         self.proc = subprocess.Popen(
             [sys.executable, "-I", str(SCRIPT), "--host", "127.0.0.1", "--porta", "0", "--horas", horas, *extra],
@@ -81,13 +96,13 @@ class Pagina(unittest.TestCase):
             return e.code, e.read().decode()
 
     def ligar(self, chave=CHAVE, origem="mesma"):
-        return self.pedir(self.url + "/ligar", {"chave": chave}, origem)
+        return self.pedir(self.url + "/ligar", {"hostinger": chave}, origem)
 
     def test_pagina_so_no_caminho_secreto_e_sem_a_chave(self):
         self.subir()
         codigo, texto = self.pedir(self.url)
         self.assertEqual(codigo, 200)
-        self.assertIn("O que é", texto)
+        self.assertIn("Página temporária", texto)
         self.assertIn("hpanel.hostinger.com/profile/api", texto)
         self.assertEqual(self.pedir(self.origem + "/errado")[0], 404)
         self.assertEqual(self.pedir(self.origem + "/")[0], 404)
@@ -101,9 +116,10 @@ class Pagina(unittest.TestCase):
             self.proc.wait()
             self.proc.stdout.close()
 
-    def ligar_com_origem_https(self):
+    def test_origem_https_nunca_vale_nem_pedindo_https(self):
+        self.subir(extra=("--https",))
         host, porta = self.origem[len("http://") :].split(":")
-        corpo = json.dumps({"chave": CHAVE}).encode()
+        corpo = json.dumps({"hostinger": CHAVE}).encode()
         with socket.create_connection((host, int(porta))) as c:
             c.sendall(
                 (
@@ -112,34 +128,61 @@ class Pagina(unittest.TestCase):
                 ).encode()
                 + corpo
             )
-            return c.recv(20).split()[1]
-
-    def test_origem_https_so_vale_quando_publicada_por_funnel(self):
-        self.subir()
-        self.assertEqual(self.ligar_com_origem_https(), b"403")
+            self.assertEqual(c.recv(20).split()[1], b"403")
         self.assertEqual(self.vistos, [])
-        self.proc.kill()
-        self.proc.wait()
-        self.proc.stdout.close()
-        self.subir(extra=("--https",))
-        self.assertEqual(self.ligar_com_origem_https(), b"200")
-        self.assertTrue(self.env.exists())
 
-    def test_liga_grava_600_diz_que_tem_cartao_e_desliga(self):
+    def test_endereco_fora_da_tailnet_e_recusado(self):
+        for host in ("0.0.0.0", "203.0.113.7"):
+            feito = subprocess.run(
+                [sys.executable, "-I", str(SCRIPT), "--host", host, "--porta", "0"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertNotEqual(feito.returncode, 0)
+            self.assertNotIn("http://", feito.stdout)
+
+    def test_uma_chave_agora_outra_depois_e_cada_uma_grava_uma_vez(self):
         self.subir()
-        codigo, texto = self.ligar()
-        self.assertEqual((codigo, json.loads(texto)["ok"], json.loads(texto)["pagamento"]), (200, True, True))
+        primeira = json.loads(self.ligar()[1])
+        self.assertEqual((primeira["ok"], primeira["faltam"]), (True, ["cloudflare"]))
+        repetida = json.loads(self.ligar("outra-chave-ABCDEF0123456789")[1])
+        self.assertEqual(repetida["chaves"], {})
+        self.assertIn(CHAVE, self.env.read_text())
+        segunda = json.loads(self.pedir(self.url + "/ligar", {"cloudflare": CHAVE})[1])
+        self.assertEqual((segunda["ok"], segunda["faltam"], segunda["fechou"]), (True, [], True))
+        self.assertEqual(self.proc.wait(timeout=10), 0)
+
+    def test_falha_de_disco_vira_frase_e_a_pagina_continua(self):
+        (Path(self.pasta.name) / "cfg").write_text("isto é um arquivo")
+        self.subir()
+        corpo = json.loads(self.ligar()[1])
+        self.assertIn("gravar", corpo["chaves"]["hostinger"]["erro"])
+        self.assertIsNone(self.proc.poll())
+
+    def test_conexao_parada_e_fechada(self):
+        self.subir()
+        host, porta = self.origem[len("http://") :].split(":")
+        with socket.create_connection((host, int(porta))) as c:
+            c.settimeout(15)
+            self.assertEqual(c.recv(1), b"")
+
+    def test_liga_as_duas_grava_600_diz_que_tem_cartao_e_desliga(self):
+        self.subir()
+        codigo, texto = self.pedir(self.url + "/ligar", {"hostinger": CHAVE, "cloudflare": CHAVE})
+        corpo = json.loads(texto)
+        self.assertEqual((codigo, corpo["ok"], corpo["chaves"]["hostinger"]["pagamento"]), (200, True, True))
         self.assertEqual(self.env.read_text(), "HOSTINGER_API_TOKEN=%s\n" % CHAVE)
         self.assertEqual(oct(self.env.stat().st_mode)[-3:], "600")
         self.assertEqual(self.proc.wait(timeout=10), 0)
         with self.assertRaises(OSError):
             self.pedir(self.url)
-        self.assertTrue(all(v[0] == "GET" for v in self.vistos))
+        self.assertTrue(all(v[0] == "GET" or v[1].endswith("/registrar/domain-check") for v in self.vistos))
 
     def test_sem_cartao_avisa_sem_mostrar_dados(self):
         self.subir("sem_cartao")
         corpo = json.loads(self.ligar()[1])
-        self.assertEqual((corpo["ok"], corpo["pagamento"]), (True, False))
+        self.assertEqual((corpo["ok"], corpo["chaves"]["hostinger"]["pagamento"]), (True, False))
         self.assertNotIn(CHAVE, json.dumps(corpo))
 
     def test_origem_de_outro_site_e_recusada_sem_chamar_a_hostinger(self):
@@ -167,7 +210,7 @@ class Pagina(unittest.TestCase):
     def test_cliente_que_derruba_a_conexao_nao_deixa_o_servidor_ligado(self):
         self.subir("demora")
         host, porta = self.origem[len("http://") :].split(":")
-        corpo = json.dumps({"chave": CHAVE}).encode()
+        corpo = json.dumps({"hostinger": CHAVE, "cloudflare": CHAVE}).encode()
         with socket.create_connection((host, int(porta))) as c:
             c.sendall(
                 (
@@ -177,19 +220,19 @@ class Pagina(unittest.TestCase):
                 + corpo
             )
             c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-        self.assertEqual(self.proc.wait(timeout=15), 0)
+        self.assertEqual(self.proc.wait(timeout=20), 0)
         self.assertTrue(self.env.exists())
 
     def test_erro_da_hostinger_nao_manda_criar_outra_chave_nem_conta_como_recusa(self):
         self.subir("limite")
         for _ in range(6):
             corpo = json.loads(self.ligar()[1])
-            self.assertNotIn("Crie outra", corpo["erro"])
+            self.assertNotIn("Crie outra", corpo["chaves"]["hostinger"]["erro"])
         self.assertIsNone(self.proc.poll())
 
     def test_cartao_vencido_nao_conta_como_salvo(self):
         self.subir("vencido")
-        self.assertFalse(json.loads(self.ligar()[1])["pagamento"])
+        self.assertFalse(json.loads(self.ligar()[1])["chaves"]["hostinger"]["pagamento"])
 
     def test_content_length_negativo_nao_le_alem_do_limite(self):
         self.subir()
@@ -209,11 +252,11 @@ class Pagina(unittest.TestCase):
 
     def test_a_chave_nao_aparece_em_log_nem_em_arquivo_algum(self):
         self.subir()
-        self.ligar()
+        self.pedir(self.url + "/ligar", {"hostinger": CHAVE, "cloudflare": CHAVE})
         saida = self.proc.stdout.read()
         self.assertNotIn(CHAVE, saida)
         achados = [p for p in Path(self.pasta.name).rglob("*") if p.is_file() and CHAVE in p.read_text(errors="ignore")]
-        self.assertEqual(achados, [self.env])
+        self.assertEqual(sorted(achados), [self.env.with_name("cloudflare.env"), self.env])
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cambio  # noqa: E402
 import cloudflare_compra as cloudflare  # noqa: E402
+import conferir  # noqa: E402
 import hostinger  # noqa: E402
 import vps_site  # noqa: E402
 from domain_name import check_domain  # noqa: E402
@@ -29,7 +30,11 @@ def dizer(passo, texto):
 
 def tirar_estacionamento(dominio):
     caminho = "/api/dns/v1/zones/" + dominio
-    filtros = [{"name": z["name"], "type": z["type"]} for z in hostinger.ler(caminho) if z["name"] in ("@", "www") and z["type"] in ("AAAA", "ALIAS", "CNAME")]
+    filtros = [
+        {"name": z["name"], "type": z["type"]}
+        for z in hostinger.ler(caminho)
+        if z["name"] in ("@", "www") and z["type"] in ("AAAA", "ALIAS", "CNAME")
+    ]
     if filtros:
         hostinger.chamar("DELETE", caminho, {"filters": filtros})
 
@@ -76,7 +81,11 @@ def mostrar(nome, situacao, dados):
         dizer(nome, "o domínio já é nosso, sem compra")
     elif situacao is False:
         reais, valor, moeda, renovacao = dados
-        dizer(nome, "R$%s no primeiro ano (%s %s sem imposto; renovação %s %s)" % (reais.quantize(Decimal("0.01"), ROUND_UP), moeda, valor, moeda, renovacao))
+        dizer(
+            nome,
+            "R$%s no primeiro ano (%s %s sem imposto; renovação %s %s)"
+            % (reais.quantize(Decimal("0.01"), ROUND_UP), moeda, valor, moeda, renovacao),
+        )
     else:
         dizer(nome, "fora: " + dados)
 
@@ -90,7 +99,11 @@ def escolher(dominio, nomes):
     if nossos:
         return nossos[0][0], None
     if os.path.lexists(hostinger.arquivo_da_trava(dominio)):
-        hostinger.parar(9, "já houve um pedido de compra de %s sem resultado conhecido. Nada foi enviado agora.\nOlhe as contas da Hostinger e da Cloudflare e a fatura do cartão. Só se não houver pedido nem cobrança, apague %s e rode de novo." % (dominio, hostinger.arquivo_da_trava(dominio)))
+        hostinger.parar(
+            9,
+            "já houve um pedido de compra de %s sem resultado conhecido. Nada foi enviado agora.\nOlhe as contas da Hostinger e da Cloudflare e a fatura do cartão. Só se não houver pedido nem cobrança, apague %s e rode de novo."
+            % (dominio, hostinger.arquivo_da_trava(dominio)),
+        )
     precos = [(dados[0], nome, dados[1]) for nome, situacao, dados in cotacoes if situacao is False]
     if not precos:
         hostinger.parar(max(c[1] for c in cotacoes), "nenhum fornecedor vende %s agora. Nada foi comprado." % dominio)
@@ -110,7 +123,12 @@ def esperar_dns(dominio, ip):
 
 def publicar(dominio, ip, pasta):
     extra = ["--site-dir", pasta] if pasta else []
-    feito = subprocess.run([sys.executable, "-I", os.path.join(HERE, "vps_site.py"), dominio, *extra], capture_output=True, text=True, env=dict(os.environ, BUY_IP=ip))
+    feito = subprocess.run(
+        [sys.executable, "-I", os.path.join(HERE, "vps_site.py"), dominio, *extra],
+        capture_output=True,
+        text=True,
+        env=dict(os.environ, BUY_IP=ip),
+    )
     for linha in (feito.stdout + feito.stderr).splitlines():
         dizer("site", linha)
     if feito.returncode:
@@ -124,6 +142,8 @@ def tudo(opcoes):
         hostinger.parar(2, erro)
     if opcoes.pasta and not os.path.isdir(opcoes.pasta):
         hostinger.parar(7, "a pasta %s não existe. Nada foi comprado." % opcoes.pasta)
+    if opcoes.conferir:
+        sys.exit(conferir.conferir(dominio, dizer))
     ip = None
     if not opcoes.so_preco:
         ip = vps_site.ip_desta_vps()
@@ -147,6 +167,7 @@ def main():
     leitor.add_argument("--pasta", help="pasta com o site; sem ela sobe uma página provisória")
     leitor.add_argument("--fornecedor", choices=FORNECEDORES, help="sem isto, o mais barato dos dois")
     leitor.add_argument("--so-preco", action="store_true", help="mostra os preços e não compra")
+    leitor.add_argument("--conferir", action="store_true", help="só lê as duas contas e mostra o que achou; não compra")
     try:
         tudo(leitor.parse_args())
     except hostinger.Parada as parada:
