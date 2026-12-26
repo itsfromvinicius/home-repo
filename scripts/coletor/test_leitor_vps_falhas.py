@@ -133,15 +133,19 @@ class NaRotina(Base):
 
     def test_item_4_volta_na_rodada_seguinte_ate_3_vezes_e_descansa_ate_amanha(self):
         visitas = [self.rodada(Quebrada("fromvinicius", erro=OSError))[1] for _ in range(4)]
-        self.assertEqual(visitas, [["notifications", "fromvinicius"]] * 3 + [["notifications", "i/bookmarks"]])
+        self.assertEqual(visitas, [["fromvinicius"]] * 3 + [["i/bookmarks"]])
         self.agora += timedelta(days=1)
-        self.assertEqual(self.rodada(Aba()), ("ok", ["notifications", "fromvinicius"]))
+        self.assertEqual(self.rodada(Aba()), ("ok", ["fromvinicius"]))
         self.assertEqual(self.desligados, [])
 
     def test_item_4_o_sininho_tambem_descansa(self):
+        def sininho(aba):
+            return rotina_vps.sininho(self.persona, self.mundo(aba), self.fail, lambda: 0.0)
+
         for _ in range(3):
-            self.rodada(Quebrada("notifications", erro=OSError))
-        self.assertEqual(self.rodada(Aba()), ("ok", []))
+            sininho(Quebrada("notifications", erro=OSError))
+        aba = Aba()
+        self.assertEqual((sininho(aba), aba.visitas), ("ok", []))
 
     def test_item_5_falha_isolada_cala_e_a_terceira_avisa_uma_vez(self):
         for vezes, avisos in ((1, 0), (2, 0), (3, 1), (4, 1)):
@@ -151,15 +155,13 @@ class NaRotina(Base):
         self.assertNotIn("alheio", self.avisos[0])
 
     def test_item_5_todas_as_partes_falhando_avisam_um_so(self):
-        for vezes in (1, 2, 3):
-            self.rodada(Quebrada("notifications", "fromvinicius", erro=OSError))
-            self.assertEqual(len(self.avisos), vezes)
+        with mock.patch.object(rotina_vps, "devidas", return_value=["bookmarks", "meus"]):
+            for vezes in (1, 2, 3):
+                self.rodada(Quebrada("i/bookmarks", "fromvinicius", erro=OSError))
+                self.assertEqual(len(self.avisos), vezes)
         self.assertIn("todas as partes", self.avisos[-1])
 
     def test_item_5_terceira_falha_avisa_mesmo_se_a_rodada_adia_depois(self):
-        for _ in range(2):
-            self.rodada(Quebrada("notifications", erro=OSError))
-        self.avisos.clear()
         teste = self
 
         class PostChegando(Quebrada):
@@ -168,11 +170,15 @@ class NaRotina(Base):
                     teste.reservar(teste.agora, "robo-pc.json")
                 return super().evaluate(roteiro)
 
+        with mock.patch.object(rotina_vps, "devidas", return_value=["bookmarks"]):
+            for _ in range(2):
+                self.rodada(Quebrada("i/bookmarks", erro=OSError))
+        self.avisos.clear()
         self.reservar(AGORA + timedelta(days=3), "robo-pc.json")
-        with mock.patch.object(rotina_vps, "devidas", return_value=["marcados", "meus"]):
-            self.assertEqual(self.rodada(PostChegando("notifications", erro=OSError))[0], "adiado")
+        with mock.patch.object(rotina_vps, "devidas", return_value=["bookmarks", "meus"]):
+            self.assertEqual(self.rodada(PostChegando("i/bookmarks", erro=OSError))[0], "adiado")
         self.assertEqual(len(self.avisos), 1)
-        self.assertIn("parte marcados", self.avisos[0])
+        self.assertIn("parte bookmarks", self.avisos[0])
 
 
 class Interrompida(Base):

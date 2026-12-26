@@ -1,5 +1,4 @@
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -8,15 +7,18 @@ from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from scripts.coletor import guarda, refs_x, robo_x, robo_x_assuntos, vps_chrome
+from scripts.coletor import guarda, refs_x, robo_x_assuntos, vps_chrome
 from scripts.coletor import refs_x_campos as campos
 
+PERSONA = Path.home() / "video-dados/persona"
+TETOS = {"bookmarks": 20, "seguindo": 40, "marcados": 20}
+DELE = "fromvinicius"
 AVISO_DE_POST = re.compile(r"New post notifications? for|Novas? notifica\S+ de posts?", re.IGNORECASE)
 ENTRE_SECOES = 60
 TETO_DOS_MEUS = 20
 POUCO_NO_SEGUINDO = 10
 FALHAS_NO_DIA = 3
-REABRIR_O_AVISO = timedelta(hours=3)
+ERRO_DO_X_RECENTE = timedelta(minutes=30)
 ABA_DOS_SALVOS = re.compile(r"bookmarks|itens salvos|salvos|marcadores", re.IGNORECASE)
 ENDERECO_DA_PARTE = {"marcados": "notifications", "bookmarks": "i/bookmarks"}
 
@@ -27,7 +29,7 @@ def _conhecidos(persona, secao):
 
 
 def _guardar_secao(sessao, secao):
-    achados, teto = {}, robo_x.TETOS[secao]
+    achados, teto = {}, TETOS[secao]
     caminho_dos_parciais = sessao.persona / "robo-coleta/parciais.json"
     parciais = set(_ler_json(caminho_dos_parciais).get(secao, []))
     conhecidos, encontrados = _conhecidos(sessao.persona, secao) - parciais, []
@@ -36,7 +38,8 @@ def _guardar_secao(sessao, secao):
         novos = 0
         for bruto in brutos:
             item = campos.post(bruto, "", sessao.mundo.agora().isoformat())
-            if not item or bruto["anuncio"] or item["id"] in achados:
+            privado = secao == "marcados" and bruto.get("protegido")
+            if not item or bruto["anuncio"] or privado or item["id"] in achados:
                 continue
             if secao != "seguindo" and item["id"].split(":")[1] in conhecidos:
                 encontrados.append(item["id"])
@@ -62,7 +65,7 @@ def _guardar_secao(sessao, secao):
 def _gravar_secao(sessao, secao, achados):
     registros = []
     for item in achados.values():
-        if item["autor"].lower() == robo_x.DELE and secao != "bookmarks":
+        if item["autor"].lower() == DELE and secao != "bookmarks":
             continue
         numero = item["id"].split(":")[1]
         campos_da_secao = {"id": f"x-robo:{secao}:{numero}", "fonte": "x-robo", "secao": secao, "visto_em": item.pop("lido_em")}
@@ -70,13 +73,6 @@ def _gravar_secao(sessao, secao, achados):
         registros.append(item | campos_da_secao | {"texto": item["texto"][:2000]})
     guarda.acrescentar(sessao.persona / "bruto/x-robo.jsonl", registros)
     return registros
-
-
-def _aviso_ja_lido(sessao, marca):
-    lido = _ler_json(sessao.persona / "robo-coleta/sininho.json")
-    if lido.get("marca") != marca:
-        return False
-    return sessao.mundo.agora() - guarda.momento(lido["aberto_em"]) < REABRIR_O_AVISO
 
 
 def ler_marcados(sessao):
@@ -87,15 +83,11 @@ def ler_marcados(sessao):
         if not avisos.count():
             raise vps_chrome.Parar("tela")
         return {"posts": 0, "nota": "sem aviso de post novo na página de notificações"}
-    marca = hashlib.sha256(aviso.first.inner_text().encode()).hexdigest()
-    if _aviso_ja_lido(sessao, marca):
-        return {"posts": 0, "nota": "sem novidade"}
     aviso.first.get_by_text(AVISO_DE_POST).first.click(timeout=10_000)
     sessao.esperar_tela()
     quantos, visto = _guardar_secao(sessao, "marcados")
     if not visto:
         raise vps_chrome.Parar("tela")
-    _trocar_json(sessao.persona / "robo-coleta/sininho.json", {"marca": marca, "aberto_em": sessao.mundo.agora().isoformat()})
     return {"posts": quantos}
 
 
@@ -143,8 +135,8 @@ def ler_seguindo(sessao):
 
 
 def ler_meus(sessao):
-    estado = refs_x.abrir_perfil(sessao, robo_x.DELE)
-    vistos = refs_x.rolar_posts(sessao, (None, robo_x.DELE))
+    estado = refs_x.abrir_perfil(sessao, DELE)
+    vistos = refs_x.rolar_posts(sessao, (None, DELE))
     lido_em = sessao.mundo.agora().isoformat()
     meus = [item for item in vistos.values() if not item["repost"]][: TETO_DOS_MEUS * 2]
     seguidores = campos.numero(estado["seguidores"])
@@ -214,6 +206,10 @@ class Falhas:
     def descansa(self, parte):
         return self._vezes(parte) >= FALHAS_NO_DIA
 
+    def _outra_quebrou(self, parte):
+        marca = _ler_json(self.caminho).get("erro_do_x")
+        return bool(marca) and marca["parte"] != parte and self.mundo.agora() - guarda.momento(marca["quando"]) < ERRO_DO_X_RECENTE
+
     def tentar(self, parte, ler):
         self.tentadas += 1
         try:
@@ -226,9 +222,11 @@ class Falhas:
             if codigo not in ("tela", "erro"):
                 raise
             if isinstance(erro, vps_chrome.QuebrouNoX):
-                if self.erro_do_x:
+                if self.erro_do_x or self._outra_quebrou(parte):
                     raise vps_chrome.Parar("alerta") from erro
                 self.erro_do_x = True
+                marca = {"parte": parte, "quando": self.mundo.agora().isoformat()}
+                _trocar_json(self.caminho, _ler_json(self.caminho) | {"erro_do_x": marca})
             self._anotar(parte, f"{codigo} ({type(erro).__name__})")
             return None
 
@@ -248,17 +246,29 @@ class Falhas:
                 self.mundo.avisar(f"coletor-audio: a parte {parte} da leitura do X pela VPS falhou {vezes} vezes hoje e descansa até amanhã: {motivo}.")
 
 
+def visitas(pasta):
+    try:
+        return json.loads((pasta / "visitas.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+
+
+def anotar_visita(pasta, visita):
+    outras = [v for v in visitas(pasta) if v["dia"] != visita["dia"]]
+    guarda.trocar(pasta / "visitas.json", json.dumps([*outras, visita][-90:], ensure_ascii=False, indent=1))
+
+
 def _visitar(persona, mundo, dia):
     pasta = persona / "robo-coleta"
     estado = _ler_json(pasta / "leitura-vps.json")
     if estado.get("dia") != dia:
-        if any(v["dia"] == dia for v in robo_x.visitas(pasta)):
+        if any(v["dia"] == dia for v in visitas(pasta)):
             return "já houve visita hoje", {}
         estado = {"dia": dia, "feitas": {}, "fim": False}
         _trocar_json(pasta / "leitura-vps.json", estado)
     if estado["fim"]:
         return "já houve visita hoje", {}
-    robo_x._anotar(pasta, {"dia": dia, "resultado": "começou na VPS"})
+    anotar_visita(pasta, {"dia": dia, "resultado": "começou na VPS"})
     passos = _passos(persona)
     with Falhas(persona, mundo, dia) as falhas:
         for passo in passos:
@@ -272,7 +282,7 @@ def _visitar(persona, mundo, dia):
     if any(passo not in estado["feitas"] and not falhas.descansa(passo) for passo in passos):
         return "com falha", estado["feitas"]
     _trocar_json(pasta / "leitura-vps.json", estado | {"fim": True})
-    robo_x._anotar(pasta, {"dia": dia, "resultado": "ok", "motivo": "VPS"})
+    anotar_visita(pasta, {"dia": dia, "resultado": "ok", "motivo": "VPS"})
     return "ok", estado["feitas"]
 
 
@@ -320,7 +330,7 @@ def ler(persona, mundo):
 def main(lista=None):
     analisador = argparse.ArgumentParser(prog="python -m scripts.coletor.leitor_vps")
     analisador.add_argument("acao", choices=("ler", "liberar"))
-    analisador.add_argument("--pasta", type=Path, default=robo_x.PERSONA)
+    analisador.add_argument("--pasta", type=Path, default=PERSONA)
     opcoes = analisador.parse_args(lista)
     if opcoes.acao == "liberar":
         (opcoes.pasta / "robo-coleta/PARADO").unlink(missing_ok=True)

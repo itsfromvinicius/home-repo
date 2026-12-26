@@ -10,8 +10,6 @@ from unittest import mock
 from scripts.coletor import (
     leitor_vps,
     refs_x_pagina,
-    robo_x,
-    rotina_vps,
     vps_chrome,
     vps_trava,
 )
@@ -164,7 +162,7 @@ class Visita(Base):
         self.assertEqual(aba.visitas, ["notifications", "i/bookmarks", "home", "fromvinicius", "rui"])
         self.assertEqual(self.aberturas, ["abriu", "fechou"] * 5)
         secoes = [r["secao"] for r in self.jsonl("bruto/x-robo.jsonl")]
-        self.assertEqual({s: secoes.count(s) for s in robo_x.TETOS}, {"marcados": 2, "bookmarks": 20, "seguindo": 40})
+        self.assertEqual({s: secoes.count(s) for s in leitor_vps.TETOS}, {"marcados": 2, "bookmarks": 20, "seguindo": 40})
         meus = self.jsonl("robo-coleta/meus-posts.jsonl")
         self.assertEqual([(r["numeros"]["respostas"], r["numeros"]["visualizacoes"], r["seguidores"]) for r in meus], [(3, 900, 12300)])
         self.assertEqual(len(self.jsonl("referencias-x/posts.jsonl")), 20)
@@ -179,7 +177,6 @@ class Visita(Base):
         self.ler(Aba())
         aba = Aba()
         self.assertEqual((self.ler(aba), aba.visitas), ("já houve visita hoje", []))
-        self.assertEqual(robo_x.motivo_para_pular(self.persona, AGORA, "2026-12-27"), "já houve visita hoje")
 
     def test_visita_do_pc_no_dia_impede_a_da_vps(self):
         (self.persona / "robo-coleta").mkdir()
@@ -256,63 +253,6 @@ class Travas(Base):
         self.reservar(AGORA + timedelta(hours=4), "robo-pc.json")
         aba = Aba()
         self.assertEqual((self.ler(aba), aba.visitas[0]), ("ok", "i/bookmarks"))
-
-
-class Rotina(Base):
-    def setUp(self):
-        super().setUp()
-        self.agora = AGORA.replace(hour=13)
-        self.reservar(AGORA + timedelta(days=2))
-
-    def rodada(self, aba):
-        self.desligados = getattr(self, "desligados", [])
-        return rotina_vps.rodada(self.persona, self.mundo(aba), lambda: self.desligados.append("timer"), lambda: 0.0)
-
-    def test_sininho_toda_vez_e_o_resto_um_por_rodada(self):
-        partes = []
-        for minutos in (0, 30, 60, 90, 120):
-            self.agora = AGORA.replace(hour=10) + timedelta(minutes=minutos)
-            antes = len(self.enderecos)
-            self.assertEqual(self.rodada(Aba()), "ok")
-            partes.append(len(self.enderecos) - antes)
-        self.assertEqual(partes, [2, 2, 2, 1, 1])
-        self.assertEqual(rotina_vps.devidas({"meus": 1, "bookmarks": 1, "seguindo": 1}, 19), ["marcados", "meus"])
-        self.assertEqual(rotina_vps.devidas({"meus": 2, "bookmarks": 1, "seguindo": 1}, 22), ["marcados"])
-        self.assertEqual((self.avisos, self.montar.call_count, self.jsonl("referencias-x/posts.jsonl")), ([], 0, []))
-
-    def test_sem_novidade_nao_abre_mais_nada(self):
-        self.rodada(Aba())
-        self.agora += timedelta(minutes=30)
-        aba = Aba()
-        self.rodada(aba)
-        self.assertNotIn("aviso", aba.cliques)
-        self.agora += timedelta(minutes=30)
-        aba = Aba()
-        aba.texto_do_aviso = "New post notifications for Bia"
-        self.rodada(aba)
-        self.assertIn("aviso", aba.cliques)
-
-    def test_aviso_igual_e_reaberto_depois_de_tres_horas_e_para_no_conhecido(self):
-        self.rodada(Aba())
-        telas = dia_comum()
-        telas["marcados"] = [bruto(100009, "ana"), bruto(100001), bruto(100010, "bia")]
-        self.agora += timedelta(hours=3)
-        aba = Aba(telas)
-        self.rodada(aba)
-        novos = [r["id"] for r in self.jsonl("bruto/x-robo.jsonl") if r["secao"] == "marcados"]
-        self.assertEqual(novos, ["x-robo:marcados:100001", "x-robo:marcados:100002", "x-robo:marcados:100009"])
-
-    def test_aviso_na_tela_desliga_a_rotina_e_nao_tenta_de_novo(self):
-        self.assertEqual(self.rodada(Aba(estado={"captcha": True})), "parou")
-        aba = Aba()
-        self.assertEqual((self.rodada(aba), aba.visitas, self.desligados, len(self.avisos)), ("parado até alguém olhar", [], ["timer"], 1))
-
-    def test_post_perto_sai_da_frente_calado_e_de_noite_nada(self):
-        self.reservar(self.agora + timedelta(minutes=5), "robo-pc.json")
-        self.assertEqual((self.rodada(Aba()), self.avisos, self.aberturas), ("adiado", [], []))
-        self.agora = AGORA.replace(hour=3)
-        self.assertEqual(self.rodada(Aba()), "fora do horário")
-        self.assertIn("marcados: 0 visitas, 0 s cada, 0.0 novos por visita, 1 adiadas", rotina_vps.resumo(self.persona))
 
 
 def contexto_falso(paginas=()):

@@ -7,8 +7,8 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from scripts.aprender import modelo
 from scripts.coletor import (
-    candidatos_x,
     rascunhos_x,
     refs_x,
     refs_x_campos,
@@ -35,38 +35,102 @@ class Rascunhos(Base):
         (self.persona / "bruto").mkdir(exist_ok=True)
         (self.persona / "bruto/x-robo.jsonl").write_text("".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8")
 
-    def test_regra_escolhe_sininho_fresco_acima_do_normal_e_assunto_de_duas_pessoas(self):
-        self.guardar()
-        escolha = candidatos_x.escolher(self.persona, AGORA)
-        self.assertEqual([c["link"][-1] for c in escolha["respostas"]], ["1", "4"])
-        self.assertEqual([c["link"][-1] for c in escolha["citacoes"]], ["2", "3"])
-        [assunto] = escolha["assuntos"]
-        self.assertEqual((assunto["termo"], assunto["pessoas"], assunto["reforco"], assunto["quente"], assunto["cruza_com_ele"]), ("agentes", 2, 1, True, True))
+    def linhas(self, *posts):
+        linhas = []
+        for chave, texto, horas in posts:
+            secao, numero, autor = chave.split()
+            data = (AGORA - timedelta(hours=horas)).isoformat()
+            base = {"id": f"x-robo:{secao}:{numero}", "fonte": "x-robo", "secao": secao, "autor": autor, "texto": texto, "data": data}
+            linhas.append(base | {"link": f"https://x.com/{autor}/status/{numero}", "visto_em": data})
+        (self.persona / "bruto").mkdir(exist_ok=True)
+        (self.persona / "bruto/x-robo.jsonl").write_text("".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8")
 
-    def test_lote_guarda_rascunho_com_link_e_recusa_o_que_tem_link_ou_arroba(self):
-        self.guardar()
-        pedidos = []
+    def responder(self, pedido):
+        self.pedidos.append(pedido)
+        posts = json.loads(pedido[pedido.index('{"voz"') :])["posts"]
+        return json.dumps({"rascunhos": [{"n": p["n"], "reply": "quantos falharam?", "quote": "o difícil é saber onde parou", "ideia": "Onde travam?"} for p in posts]})
 
-        def perguntar(pedido):
-            pedidos.append(pedido)
-            resposta = {"respostas": [{"n": 0, "texto": "quantos falharam?"}, {"n": 1, "texto": "veja https://x"}, {"n": 9, "texto": "fora"}]}
-            return json.dumps(resposta | {"citacoes": [{"n": 0, "texto": "@ana isso"}], "ideias": [{"n": 0, "pergunta": "O que quebrou?"}]})
+    def do_dia(self):
+        return json.loads((self.persona / "robo-coleta/rascunhos/2026-12-27.json").read_text(encoding="utf-8"))
 
-        self.assertEqual(rascunhos_x.lote(self.persona, AGORA, perguntar), {"respostas": 1, "citacoes": 0, "ideias": 1})
-        dia = json.loads((self.persona / "robo-coleta/rascunhos/2026-12-27.json").read_text(encoding="utf-8"))
-        self.assertEqual(dia["respostas"], [{"link": "https://x.com/ana/status/1", "texto": "quantos falharam?"}])
-        self.assertEqual(rascunhos_x.lote(self.persona, AGORA + timedelta(hours=1), perguntar), {})
-        for horas in (3, 6, 9, 12):
-            rascunhos_x.lote(self.persona, AGORA + timedelta(hours=horas), perguntar)
-        self.assertLessEqual(len(pedidos), rascunhos_x.LOTES_DO_DIA)
+    def setUp(self):
+        super().setUp()
+        self.pedidos = []
 
-    def test_sem_candidato_nao_chama_o_modelo_e_falha_do_modelo_nao_desliga_a_rotina(self):
-        self.assertEqual(rascunhos_x.lote(self.persona, AGORA, self.fail), {})
+    def test_so_post_fresco_do_sininho_que_cruza_os_assuntos_dele_vira_rascunho_na_hora(self):
+        posts = [("marcados 1 ana", "agentes rodando sozinhos", 1), ("marcados 2 bia", "receita de bolo", 1)]
+        posts += [("marcados 3 caio", "agentes velhos", 30), ("seguindo 4 duda", "agentes por todo lado", 1)]
+        self.linhas(*posts, ("bookmarks 5 eva", "como montar agentes", 10))
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 1)
+        [item] = self.do_dia()["sininho"]
+        self.assertEqual((item["id"], item["reply"], item["cruza"], item["modelo"]), ("1", "quantos falharam?", ["agentes"], modelo.MODELO))
+        material = self.pedidos[0]
+        self.assertTrue(all(fora not in material for fora in ("receita", "velhos", "por todo lado", "como montar")))
+        [ideia] = self.jsonl("robo-coleta/ideias-do-sininho.jsonl")
+        self.assertEqual((ideia["id"], ideia["texto"]), ("1", "Onde travam?"))
+        self.assertEqual((rascunhos_x.rascunhar(self.persona, AGORA, self.fail), len(self.pedidos)), (0, 1))
+        self.assertEqual(rascunhos_x.medianas(self.persona / "robo-coleta"), ["do post ao rascunho: mediana 60 min em 1"])
+
+    def test_teto_de_dez_por_dia_e_o_que_tem_link_arroba_ou_hashtag_e_recusado(self):
+        interesse = ("bookmarks 99 eva", "como montar agentes", 10)
+        self.linhas(*[(f"marcados {n} p{n}", "agentes novos", 1) for n in range(1, 9)], interesse)
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 8)
+        self.linhas(*[(f"marcados {n} p{n}", "agentes novos", 1) for n in range(1, 16)], interesse)
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 2)
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
+        self.assertEqual(sum(bool(i["quote"]) for i in self.do_dia()["sininho"]), 10)
+        ruins = {"n": 0, "reply": "veja https://x", "quote": "@ana isso", "ideia": "#tema"}
+        self.assertEqual([rascunhos_x._texto(ruins, c) for c in ("reply", "quote", "ideia")], ["", "", ""])
+
+    def test_o_teto_de_resposta_e_o_de_citacao_contam_separados(self):
+        self.linhas(("marcados 50 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
+        (self.persona / "robo-coleta/rascunhos").mkdir(parents=True)
+        cheios = [{"reply": "ja foi", "quote": "", "id": str(n)} for n in range(10)]
+        dia = {"sininho": cheios, "tentados": []}
+        (self.persona / "robo-coleta/rascunhos/2026-12-27.json").write_text(json.dumps(dia), encoding="utf-8")
+        rascunhos_x.rascunhar(self.persona, AGORA, self.responder)
+        novo = self.do_dia()["sininho"][-1]
+        self.assertEqual((novo["reply"], novo["quote"]), ("", "o difícil é saber onde parou"))
+
+    def test_nao_serve_tira_o_autor_e_usei_passa_na_frente(self):
+        self.linhas(("marcados 1 ana", "agentes um", 1), ("marcados 2 bia", "agentes dois", 5), ("marcados 3 caio", "agentes três", 2), ("bookmarks 9 eva", "montar agentes", 10))
+        toques = [{"autor": "Ana", "o_que": "nao_serve"}] * 3 + [{"autor": "bia", "o_que": "usei"}]
+        (self.persona / "robo-coleta").mkdir(exist_ok=True)
+        (self.persona / "robo-coleta/retorno.jsonl").write_text("".join(json.dumps(t) + "\n" for t in toques) + "lixo\n", encoding="utf-8")
+        rascunhos_x.rascunhar(self.persona, AGORA, self.responder)
+        self.assertEqual([i["autor"] for i in self.do_dia()["sininho"]], ["bia", "caio"])
+
+    def test_de_madrugada_guarda_calado_e_as_oito_sai_um_aviso_so(self):
+        self.linhas(("marcados 1 ana", "agentes um", 1), ("marcados 2 bia", "agentes dois", 2), ("bookmarks 9 eva", "montar agentes", 10))
+        madrugada = AGORA.replace(hour=9, minute=0)
+        rascunhos_x.rascunhar(self.persona, madrugada, self.responder)
+        self.assertEqual(rascunhos_x.avisar(self.persona, madrugada), 0)
+        self.assertFalse((self.persona / "robo-coleta/aviso.json").exists())
+        oito = AGORA.replace(hour=11, minute=0)
+        self.assertEqual((rascunhos_x.avisar(self.persona, oito), rascunhos_x.avisar(self.persona, oito + timedelta(minutes=10))), (2, 0))
+        aviso = json.loads((self.persona / "robo-coleta/aviso.json").read_text(encoding="utf-8"))
+        self.assertEqual((sorted(aviso["ids"]), aviso["quando"]), (["1", "2"], oito.isoformat()))
+        self.assertEqual(rascunhos_x.avisar(self.persona, oito + timedelta(days=2)), 0)
+
+    def test_resposta_quebrada_nao_repete_o_mesmo_post_e_falha_da_chamada_repete(self):
+        self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
+
+        def cair(_):
+            raise OSError("teto")
+
+        self.assertRaises(OSError, rascunhos_x.rascunhar, self.persona, AGORA, cair)
+        self.assertRaises(ValueError, rascunhos_x.rascunhar, self.persona, AGORA, lambda _: "sem json")
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
+
+    def test_sininho_rascunha_na_mesma_visita_sem_ferramentas_e_falha_do_modelo_nao_para(self):
+        self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
+        self.assertIn("--no-tools", modelo.comando(modelo.MODELO))
         self.modelo.side_effect = OSError("teto")
         self.agora = AGORA.replace(hour=13)
         self.reservar(AGORA + timedelta(days=2))
-        self.assertEqual(rotina_vps.rodada(self.persona, self.mundo(Aba()), self.fail, lambda: 0.0), "ok")
+        self.assertEqual(rotina_vps.sininho(self.persona, self.mundo(Aba()), self.fail, lambda: 0.0), "ok")
         self.assertFalse((self.persona / "robo-coleta/PARADO").exists())
+        self.assertEqual(self.modelo.call_count, 1)
 
 
 class Campos(unittest.TestCase):

@@ -1,13 +1,14 @@
 [Unit]
-Description=Leitura do X pelo Robo: bookmarks, Seguindo e sininho
+Description=Sininho do X pelo Chrome da VPS e os rascunhos
 
 [Service]
 Type=oneshot
-Nice=10
+Nice=15
+CPUQuota=100%
+MemoryMax=1G
 UMask=0077
-TimeoutStartSec=30min
-MemoryMax=2G
+TimeoutStartSec=20min
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PATH=%h/.local/share/crew/bin:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=/home/factory/video-dados/mapa-conteudo/painel-coletor/atual
-ExecStart=/usr/bin/python3 -m scripts.coletor.robo_x visitar
+ExecStart=/home/factory/video-venv/bin/python -m scripts.coletor.rotina_vps sininho

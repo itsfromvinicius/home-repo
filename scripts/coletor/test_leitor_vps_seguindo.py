@@ -88,14 +88,13 @@ class Rolagem(Base):
 
 
 class SemModelo(Base):
-    def test_item_11_texto_de_terceiro_nao_vai_ao_modelo(self):
+    def test_item_11_sem_post_do_sininho_que_cruze_nada_vai_ao_modelo(self):
         self.ler(Aba())
         self.assertGreater(MONTAR_DE_VERDADE(self.persona, AGORA), 0)
         self.agora = AGORA.replace(hour=13)
         self.reservar(AGORA.replace(day=30))
         self.assertEqual(rotina_vps.rodada(self.persona, self.mundo(Aba()), self.fail, lambda: 0.0), "ok")
         self.assertEqual(self.modelo.call_count, 0)
-        self.assertTrue((self.persona / "robo-coleta/candidatos.json").exists())
 
 
 if __name__ == "__main__":
