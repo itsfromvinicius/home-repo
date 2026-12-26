@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +22,19 @@ SEM_GANCHO = ("core.hooksPath=/dev/null",)
 
 
 class Vazamento(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pasta = TemporaryDirectory()
+        cls.addClassCleanup(pasta.cleanup)
+        cls.modelo = Path(pasta.name) / "repo"
+        shutil.copytree(REPO / "scripts", cls.modelo / "scripts", ignore=shutil.ignore_patterns("__pycache__", "video"))
+        shutil.copytree(REPO / ".githooks", cls.modelo / ".githooks")
+        (cls.modelo / "scripts/aprender/nota.md").write_text("base\n", encoding="utf-8")
+        identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0]]
+        for comando in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "inicio"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")} | {"GIT_CONFIG_NOSYSTEM": "1", "HOME": pasta.name}
+            subprocess.run(["git", *identidade, *comando], cwd=cls.modelo, env=limpo, check=True)
+
     def setUp(self):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
@@ -33,11 +47,7 @@ class Vazamento(unittest.TestCase):
         self.escrever(self.mesa, [{"resposta": DA_MESA}])
         self.escrever(self.persona / "sensiveis.json", LISTAS | {"das_conversas": [r"\bberinjela\b"]})
         self.escrever(self.persona / "terceiros.txt", "Sicrana\n")
-        shutil.copytree(REPO / "scripts", self.repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(REPO / ".githooks", self.repo / ".githooks")
-        self.git("init", "-q")
-        self.commitar("inicio", "base", config=SEM_GANCHO)
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        shutil.copytree(self.modelo, self.repo)
 
     def escrever(self, arquivo, dados):
         arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -67,6 +77,17 @@ class Vazamento(unittest.TestCase):
         self.assertEqual(feito.returncode, 0, feito.stderr)
         self.assertIn(aviso, feito.stderr)
         self.assertNotIn("Traceback", feito.stderr)
+
+    def test_o_que_sobe_e_conferido_fora_de_aprender_tambem(self):
+        self.escrever(self.repo / "scripts/outra/nota.md", REAL + "\n")
+        self.git("add", "-A")
+        mensagem = self.casa / "mensagem"
+        self.escrever(mensagem, "x\n")
+        for extra, codigo in (([], 0), (["--tudo-que-sobe"], 1)):
+            feito = subprocess.run([sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
+                                   cwd=self.repo, capture_output=True, text=True,
+                                   env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"})
+            self.assertEqual(feito.returncode, codigo, feito.stderr)
 
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
         for conteudo, tipo in (

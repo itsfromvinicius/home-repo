@@ -963,6 +963,7 @@ def main():
     module("crew_avise").registrar(sub)
     module("crew_mesclar").registrar(sub)
     module("crew_pronto").registrar(sub)
+    module("crew_passar").registrar(sub)
     module("crew_maquinas").registrar(sub)
     module("crew_frota").registrar(sub)
     module("crew_doctor").registrar(sub)

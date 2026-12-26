@@ -8,7 +8,7 @@ from unittest import mock
 
 from scripts import pessoal
 from scripts.video import cli
-from scripts.video.escrita import conteudo, revisor
+from scripts.video.escrita import conteudo, revisor, vaga
 
 PAO = "### Bread (Pão)\n\n**Fala**\n\n- Bake the bread now.  \n  *Asse o pão agora.*\n\n**Pedido ao agente**\n\n> Set up MyOven in this kitchen.\n"
 MEL = "### Honey (Mel)\n\n**Fala**\n\n- Open the jar with your hand.  \n  *Abra o pote com a mão.*\n"
@@ -27,7 +27,7 @@ def modelo_de_mentira(_modelo, sistema, _texto):
 class LadoConteudo(unittest.TestCase):
     def rodar(self, nome="roteiro.md", tipo="roteiro", antes=None, spec=None):
         saida = io.StringIO()
-        with tempfile.TemporaryDirectory() as pasta, mock.patch("os.nice"), mock.patch.dict("os.environ", {"CI": "", pessoal.VARIAVEL: pasta}), mock.patch.object(revisor, "chamar", side_effect=modelo_de_mentira) as chamar:
+        with tempfile.TemporaryDirectory() as pasta, mock.patch("os.nice"), mock.patch.dict("os.environ", {"CI": "", pessoal.VARIAVEL: pasta, vaga.VARIAVEL: f"{pasta}/neon"}), mock.patch.object(revisor, "chamar", side_effect=modelo_de_mentira) as chamar:
             Path(pasta, nome).write_text(TEXTO, encoding="utf-8")
             Path(pasta, "dele.md").write_text("Okay, you bake it.", encoding="utf-8")
             Path(pasta, "config.json").write_text(json.dumps({revisor.CHAVE_DA_PERSONA: "dele.md", revisor.CHAVE_DAS_FALAS: "dele.md"}), encoding="utf-8")

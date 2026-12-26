@@ -33,10 +33,13 @@ class ClienteFalso:
         return self.arquivos if caminho.endswith("/files") else []
 
 
-def rodar(cliente, *argv, nota=None):
-    args = ler_argumentos([*argv, "--pr", "7"])
+def rodar(cliente, *argv, nota=None, achados="[]"):
     saida = io.StringIO()
-    with contextlib.redirect_stdout(saida):
+    with tempfile.TemporaryDirectory() as pasta, contextlib.redirect_stdout(saida):
+        arquivo = Path(pasta, "achados.json")
+        arquivo.write_text(achados, encoding="utf-8")
+        extra = ["--achados", str(arquivo)] if argv[0] == "revisao" else []
+        args = ler_argumentos([*argv, *extra, "--pr", "7"])
         codigo = registrar_na_pr.executar(cliente, args, nota or "")
     return codigo, saida.getvalue()
 
@@ -74,6 +77,26 @@ class Revisao(unittest.TestCase):
         cliente = ClienteFalso()
         _, saida = rodar(cliente, *REVISAO_ARGS, nota="Achei tudo em ordem.\n")
         self.assertIn("Achei tudo em ordem.", saida)
+
+    def test_achado_de_5_publica_findings_sem_abrir_issue(self):
+        cliente = ClienteFalso()
+        achado = '[{"arquivo": "a.py", "linha": 1, "oque": "quebra", "repeticao": 5, "perigo": 1, "prova": "rodei"}]'
+        codigo, saida = rodar(cliente, *REVISAO_ARGS, "--publicar", achados=achado)
+        self.assertEqual(codigo, 1, saida)
+        (_, _, corpo), = cliente.escritas
+        self.assertIn("Veredito: FINDINGS", corpo["body"])
+        self.assertIn("Nota: 5", corpo["body"])
+
+    def test_achado_sem_prova_nada_publica(self):
+        cliente = ClienteFalso()
+        achado = '[{"arquivo": "a.py", "linha": 1, "oque": "quebra", "repeticao": 5, "perigo": 1}]'
+        codigo, saida = rodar(cliente, *REVISAO_ARGS, "--publicar", achados=achado)
+        self.assertEqual((codigo, cliente.escritas), (1, []), saida)
+        self.assertIn("faltam os campos prova", saida)
+
+    def test_veredito_nao_e_opcao(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            ler_argumentos(["revisao", "--pr", "7", "--veredito", "CLEAN"])
 
     def test_recusa_head_que_nao_e_o_da_pr(self):
         cliente = ClienteFalso()

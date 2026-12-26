@@ -5,10 +5,13 @@
     "chefe":       { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "medium" },
     "plan":        { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
     "review":      { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
-    "implement":   { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
-    "merge":       { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
-    "research":    { "model": "claude-bridge/claude-opus-5-6",   "thinking": "low" },
-    "secondmate":  { "model": "claude-bridge/claude-opus-5-6",   "thinking": "low" }
+    "prototype":   { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
+    "wayfinder":   { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
+    "implement":   { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "medium" },
+    "merge":       { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "low" },
+    "research":    { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "low" },
+    "secondmate":  { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "low" },
+    "mecanico":    { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "low" }
   },
   "on_request": {
     "fable": { "model": "claude-bridge/claude-fable-5-2", "thinking": "medium" },

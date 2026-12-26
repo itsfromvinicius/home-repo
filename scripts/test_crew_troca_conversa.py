@@ -61,9 +61,11 @@ for (let i = 0; i < meio; i++) {
 for (let i = 0; i < volta; i++) {
   compactou = false;
   volta_atual = i;
-  const espera = new Promise((resolve) => { fim = resolve; setTimeout(resolve, 700); });
+  let prazo;
+  const espera = new Promise((resolve) => { fim = resolve; prazo = setTimeout(resolve, 700); });
   await handlers.agent_settled({}, ctx);
   await espera;
+  clearTimeout(prazo);
   if (!compactou) { saidas.push(null); continue; }
   const feito = await handlers.session_before_compact({ branchEntries: ramo, preparation: { tokensBefore: tokens } }, ctx);
   const entrada = { type: "compaction", id: "c" + i, timestamp: new Date().toISOString(), ...feito?.compaction };

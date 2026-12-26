@@ -94,3 +94,18 @@ A change can pass one axis and fail the other:
 - Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
 
 Reporting them separately stops one axis from masking the other.
+
+## Record the review on the PR
+
+Each finding gets **nota = repetição (0 a 5) × perigo (1 a 5)** from the reviewer, never from the author, plus one line of proof (what happened, or the command that shows it). Without proof it is a question, not a finding.
+
+| | repetição: how often in real use | perigo: what happens if it ships |
+|---|---|---|
+| 0 | cannot be made to happen | (does not exist) |
+| 1 | rare combination | ugly or confusing |
+| 2 | now and then | gets in the way, easy way out |
+| 3 | every week | one function fails |
+| 4 | every day | loses work or stops a front |
+| 5 | every time | leaks data or secret, spends money, publishes wrong, deletes for good |
+
+Write the findings as JSON and let the recorder do the sum: `python -m scripts.freios.registrar_na_pr revisao --help`. Nota 5 or more, or perigo 5, is fixed before merge; the rest becomes a `bug P3` issue by itself. Free remarks go in `--nota`, without severity labels. A second review after a fix looks only at what was fixed and what the fix changed.
