@@ -1,0 +1,24 @@
+{
+  "env": {
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com"
+  },
+  "includeCoAuthoredBy": false,
+  "allowManagedHooksOnly": true,
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Agent",
+      "Skill",
+      "TodoWrite"
+    ],
+    "deny": [
+      "Read(//proc/**)"
+    ]
+  }
+}
