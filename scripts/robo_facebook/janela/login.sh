@@ -35,12 +35,24 @@ fechar_chrome() {
     sleep .25
   done
 }
+conta_gravada() {
+  python3 -I - "$D/perfil/Default/Cookies" <<'PY'
+import sqlite3, sys
+try:
+    banco = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=1)
+    nomes = {n for (n,) in banco.execute("SELECT name FROM cookies WHERE host_key = '.facebook.com' AND name IN ('c_user', 'xs')")}
+except sqlite3.Error:
+    nomes = set()
+sys.exit(nomes != {"c_user", "xs"})
+PY
+}
 abrir_chrome() {
   fechar_chrome
+  rm -f "$R/roteiro" "$R/roteiro.sock"
   [ -s "$D/perfil/Default/Preferences" ] || echo '{"credentials_enable_service":false,"profile":{"password_manager_enabled":false},"autofill":{"profile_enabled":false,"credit_card_enabled":false},"translate":{"enabled":false},"browser":{"check_default_browser":false}}' > "$D/perfil/Default/Preferences"
   rm -f "$R/xauth"
   xauth -q -f "$R/xauth" add "$TELA" . "$(mcookie)" 2>/dev/null
-  systemd-run --user --unit="$CHROME" "${TETO[@]}" -p CPUWeight="${PESO:-100}" --setenv=TAMANHO="$TAMANHO" -p KillMode=mixed -p TimeoutStopSec=15 -- "$G/chrome.sh" "$TELA" "$R/xauth" "$D/perfil" "$@"
+  systemd-run --user --unit="$CHROME" "${TETO[@]}" -p CPUWeight="${PESO:-100}" --setenv=TAMANHO="$TAMANHO" -p KillMode=mixed -p TimeoutStopSec=15 -- "$G/chrome.sh" "$TELA" "$R/xauth" "$D/perfil" "$R" "$@"
 }
 fechar_pagina() {
   systemctl --user stop "$LOGIN.service" 2>/dev/null || true
@@ -65,9 +77,9 @@ ligar)
   python3 -I -c 'import secrets; a="abcdefghjkmnpqrstuvwxyz23456789"; print("-".join("".join(secrets.choice(a) for _ in range(5)) for _ in range(4)))' > "$D/senha"
   PESO=500 TAMANHO=540x960 abrir_chrome "file://$R/entrada.html"
   for _ in $(seq 40); do [ -S "/tmp/.X11-unix/X${TELA#:}" ] && break; sleep .25; done
-  systemd-run --user --unit="$LOGIN" "${TETO[@]}" -p CPUWeight=500 -p RuntimeMaxSec=4h -p TimeoutStopSec=5 -p UMask=0077 \
+  systemd-run --user --unit="$LOGIN" "${TETO[@]}" -p CPUWeight=500 -p RuntimeMaxSec=40min -p TimeoutStopSec=5 -p UMask=0077 \
     -p "ExecStopPost=-/usr/bin/tailscale serve --https=$PUB off" -p "ExecStopPost=-/usr/bin/systemctl --user --no-block stop $CHROME.service" \
-    -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html" -p StandardOutput=null -p StandardError=journal \
+    -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html $R/roteiro $R/roteiro.sock" -p StandardOutput=null -p StandardError=journal \
     -- "$G/pagina.sh" "$TELA" "$R/xauth" "$R/vnc.sock" "$D/senha" "$PORTA" "$LOGIN.service"
   for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
   tailscale serve --bg --https=$PUB "http://127.0.0.1:$PORTA" >/dev/null
@@ -82,13 +94,38 @@ abrir-porta)
   fechar_chrome
   echo "ERRO: o Chrome não abriu a porta"
   exit 1 ;;
+roteiro)
+  ativo "$LOGIN" && ativo "$CHROME" || { echo "ESPERA: o roteiro só existe com a página de login ligada"; exit 1; }
+  [ -S "$R/roteiro.sock" ] && { echo "o roteiro já está ligado"; exit 0; }
+  for _ in $(seq 50); do conta_gravada && break; sleep 1; done
+  conta_gravada || { echo "ESPERA: o login ainda não está gravado; nada foi fechado"; exit 1; }
+  touch "$R/roteiro"
+  kill "$(cat "$R/chrome.pid")"
+  for _ in $(seq 80); do [ -S "$R/roteiro.sock" ] && exec "$0" pedir estado; sleep .5; done
+  "$0" parar
+  echo "ERRO: o roteiro não abriu"
+  exit 1 ;;
+pedir)
+  shift
+  python3 -I - "$R/roteiro.sock" "$@" <<'PY'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(60)
+try:
+    s.connect(sys.argv[1])
+except OSError:
+    sys.exit("ESPERA: o roteiro não está ligado")
+s.sendall(json.dumps(sys.argv[2:]).encode())
+print(s.recv(65536).decode())
+PY
+  ;;
 parar)
   fechar_pagina
   fechar_chrome
-  rm -f "$R/xauth"
+  rm -f "$R/xauth" "$R/roteiro" "$R/roteiro.sock" "$R/chrome.pid"
   echo "página e Chrome desligados" ;;
 estado)
   echo "chrome: $(systemctl --user is-active "$CHROME.service" || true)"
   echo "página: $(systemctl --user is-active "$LOGIN.service" || true)" ;;
-*) echo "uso: login.sh ligar|abrir-porta|parar|estado"; exit 1 ;;
+*) echo "uso: login.sh ligar|roteiro|pedir ...|abrir-porta|parar|estado"; exit 1 ;;
 esac
