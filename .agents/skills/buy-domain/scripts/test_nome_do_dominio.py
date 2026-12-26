@@ -5,8 +5,27 @@ from falso_vps import ComFalsos
 
 INJETA = "x.invalid; return 200 injetado; index y"
 FORA = "../conf.d/fora.conf"
-MAUS = (INJETA, FORA, "ex.localhost\nreturn", "ex.localhost\n", "ex_1.localhost", "www.-ex.localhost", "ex-.localhost", "ex..localhost", "ex.localhost.", "a" * 64 + ".localhost")
-MAUS_SHOP = ("ex; return 200 injetado; x.shop", "../conf.d/fora.shop", "ex\nx.shop", "ex_1.shop", "ex-.shop", "ex..shop", "a" * 64 + ".shop")
+MAUS = (
+    INJETA,
+    FORA,
+    "ex.localhost\nreturn",
+    "ex.localhost\n",
+    "ex_1.localhost",
+    "www.-ex.localhost",
+    "ex-.localhost",
+    "ex..localhost",
+    "ex.localhost.",
+    "a" * 64 + ".localhost",
+)
+MAUS_SHOP = (
+    "ex; return 200 injetado; x.shop",
+    "../conf.d/fora.shop",
+    "ex\nx.shop",
+    "ex_1.shop",
+    "ex-.shop",
+    "ex..shop",
+    "a" * 64 + ".shop",
+)
 
 
 class NomeDoDominio(ComFalsos):
@@ -50,7 +69,21 @@ class NomeDoDominio(ComFalsos):
         self.assertEqual(len(longo), 253)
 
     def test_check_domain_recusa_com_value_error(self):
-        for nome in MAUS + MAUS_SHOP + ("", ".", "shop", "ex .shop", "ex/x.shop", "\u212a.shop", "\u0131.shop", "-ex.shop", ".".join(["a" * 63] * 3 + ["b" * 62])):
+        for nome in (
+            MAUS
+            + MAUS_SHOP
+            + (
+                "",
+                ".",
+                "shop",
+                "ex .shop",
+                "ex/x.shop",
+                "\u212a.shop",
+                "\u0131.shop",
+                "-ex.shop",
+                ".".join(["a" * 63] * 3 + ["b" * 62]),
+            )
+        ):
             with self.subTest(nome=nome), self.assertRaises(ValueError):
                 check_domain(nome)
 

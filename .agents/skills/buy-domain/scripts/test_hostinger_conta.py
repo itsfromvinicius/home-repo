@@ -55,7 +55,11 @@ class Conta(CasoHostinger):
         self.assertEqual((codigo, self.desligadas(), len(self.compras())), (0, ["sub1"], 1), saida)
 
     def test_sem_id_e_sem_um_nome_igual_avisa_e_nao_mexe_em_nenhuma(self):
-        casos = {"nome de produto": (".SHOP Domain", ".SHOP Domain"), "so parecidas": ("flex.shop", "ex.shopping"), "duas iguais": ("ex.shop", "ex.shop")}
+        casos = {
+            "nome de produto": (".SHOP Domain", ".SHOP Domain"),
+            "so parecidas": ("flex.shop", "ex.shopping"),
+            "duas iguais": ("ex.shop", "ex.shop"),
+        }
         for nome, (outra, dela) in casos.items():
             with self.subTest(nome):
                 codigo, saida = self.rodar("status", "ex.shop", estado=self.conta_com(outra, nome_da_assinatura=dela))
@@ -69,16 +73,29 @@ class Conta(CasoHostinger):
         self.assertIn("no subscription was changed", saida)
 
     def test_dns_mostra_o_registro_que_conflita_e_nao_diz_que_deu_certo(self):
-        for nome, tipo, valor in (("@", "AAAA", "2001:db8::1"), ("@", "ALIAS", "outro.example."), ("www", "CNAME", "outro.example."), ("www", "AAAA", "2001:db8::1")):
+        for nome, tipo, valor in (
+            ("@", "AAAA", "2001:db8::1"),
+            ("@", "ALIAS", "outro.example."),
+            ("www", "CNAME", "outro.example."),
+            ("www", "AAAA", "2001:db8::1"),
+        ):
             with self.subTest(nome=nome, tipo=tipo):
-                codigo, saida = self.rodar("dns", "ex.shop", "203.0.113.7", zona=[{"name": nome, "type": tipo, "records": [{"content": valor}]}])
+                codigo, saida = self.rodar(
+                    "dns",
+                    "ex.shop",
+                    "203.0.113.7",
+                    zona=[{"name": nome, "type": tipo, "records": [{"content": valor}]}],
+                )
                 self.assertEqual(codigo, 7, saida)
                 self.assertIn("%s %s %s" % (nome, tipo, valor), saida)
                 self.assertNotIn("dns: @ and www ->", saida)
                 self.assertEqual([c for c in self.estado.chamadas if c[0] == "PUT"], [])
 
     def test_dns_aceita_registro_que_nao_conflita(self):
-        outros = [{"name": "blog", "type": "CNAME", "records": [{"content": "outro.example."}]}, {"name": "@", "type": "TXT", "records": [{"content": "v=spf1"}]}]
+        outros = [
+            {"name": "blog", "type": "CNAME", "records": [{"content": "outro.example."}]},
+            {"name": "@", "type": "TXT", "records": [{"content": "v=spf1"}]},
+        ]
         codigo, saida = self.rodar("dns", "ex.shop", "203.0.113.7", zona=outros)
         self.assertEqual(codigo, 0, saida)
 
@@ -92,7 +109,9 @@ class Conta(CasoHostinger):
         antigos = [{"name": nome, "type": "A", "records": [{"content": "198.51.100.1"}]} for nome in ("@", "www")]
         codigo, saida = self.rodar("dns", "ex.shop", "203.0.113.7", zona=antigos)
         self.assertEqual(codigo, 0, saida)
-        self.assertEqual([z["records"] for z in self.estado.zona if z["type"] == "A"], [[{"content": "203.0.113.7"}]] * 2)
+        self.assertEqual(
+            [z["records"] for z in self.estado.zona if z["type"] == "A"], [[{"content": "203.0.113.7"}]] * 2
+        )
 
 
 if __name__ == "__main__":

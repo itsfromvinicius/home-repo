@@ -31,7 +31,9 @@ class Compra(CasoHostinger):
         self.assertEqual(len(self.compras()), 1)
 
     def test_resposta_202_para_e_manda_consultar(self):
-        codigo, saida = self.rodar(*COMPRAR, compra=(202, {"id": 1, "subscription_id": "sub1", "status": "payment_initiated"}))
+        codigo, saida = self.rodar(
+            *COMPRAR, compra=(202, {"id": 1, "subscription_id": "sub1", "status": "payment_initiated"})
+        )
         self.assertEqual(codigo, 7)
         self.assertIn("NEVER repeat", saida)
         self.assertEqual(len(self.compras()), 1)
@@ -63,8 +65,12 @@ class Compra(CasoHostinger):
 
     def test_rodar_de_novo_sem_resposta_certa_nao_compra_outra_vez(self):
         pendente = (202, {"id": 1, "subscription_id": "sub1", "status": "payment_initiated"})
-        casos = {"202": {"compra": pendente}, "500": {"compra": (500, {})}, "403": {"compra": (403, {})},
-                 "200 e portfolio atrasado": {"portfolio_atrasado": True}}
+        casos = {
+            "202": {"compra": pendente},
+            "500": {"compra": (500, {})},
+            "403": {"compra": (403, {})},
+            "200 e portfolio atrasado": {"portfolio_atrasado": True},
+        }
         for nome, opcoes in casos.items():
             with self.subTest(nome):
                 self.trava.unlink(missing_ok=True)
@@ -78,7 +84,10 @@ class Compra(CasoHostinger):
     def test_duas_execucoes_juntas_enviam_uma_compra(self):
         self.ligar(Estado(juntas=threading.Barrier(2)))
         comando = [sys.executable, "-I", str(SCRIPT), *COMPRAR]
-        juntas = [subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.ambiente()) for _ in range(2)]
+        juntas = [
+            subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.ambiente())
+            for _ in range(2)
+        ]
         saidas = [p.communicate(timeout=60)[0].decode() for p in juntas]
         self.assertEqual(len(self.compras()), 1, saidas)
         self.assertEqual(sorted(p.returncode for p in juntas), [0, 9], saidas)
@@ -138,11 +147,16 @@ class Compra(CasoHostinger):
                 if len(chamadas) == vez:
                     raise OSError("disco cheio")
                 real(fd)
+
             return fsync
 
         for vez in (1, 2, 3):
             chamadas.clear()
-            with self.subTest(vez), mock.patch.object(modulo.os, "fsync", falha_na(vez)), self.assertRaises(modulo.Parada) as parada:
+            with (
+                self.subTest(vez),
+                mock.patch.object(modulo.os, "fsync", falha_na(vez)),
+                self.assertRaises(modulo.Parada) as parada,
+            ):
                 modulo.travar("ex.shop", PRECO)
             self.assertIn("nothing was sent", str(parada.exception))
             self.assertFalse(self.trava.exists())
@@ -150,7 +164,13 @@ class Compra(CasoHostinger):
     def test_intencao_sincroniza_o_arquivo_e_a_pasta(self):
         modulo = self.importar()
         gravados = []
-        with mock.patch.object(modulo.os, "fsync", lambda fd: gravados.append((stat.S_ISDIR(os.fstat(fd).st_mode), os.fstat(fd).st_ino, os.fstat(fd).st_size > 0))):
+        with mock.patch.object(
+            modulo.os,
+            "fsync",
+            lambda fd: gravados.append(
+                (stat.S_ISDIR(os.fstat(fd).st_mode), os.fstat(fd).st_ino, os.fstat(fd).st_size > 0)
+            ),
+        ):
             modulo.travar("ex.shop", PRECO)
         self.assertIn((False, self.trava.stat().st_ino, True), gravados)
         self.assertIn(self.trava.parent.stat().st_ino, [ino for pasta, ino, _ in gravados if pasta])
@@ -158,8 +178,14 @@ class Compra(CasoHostinger):
 
     def test_resposta_cortada_ou_que_nao_e_json_trava_sem_traceback(self):
         inteira = json.dumps({"id": 1, "subscription_id": "sub1", "status": "completed"}).encode()
-        casos = {"cortada": (11, {"compra": (200, inteira[:20]), "falta": 40}), "html": (11, {"compra": (200, b"<html>ok</html>")}), "fora do utf-8": (11, {"compra": (200, b"\xff\xfe\x00")}),
-                 "vazia": (7, {"compra": (200, b"")}), "lista": (7, {"compra": (200, [1])}), "texto": (7, {"compra": (200, "ok")})}
+        casos = {
+            "cortada": (11, {"compra": (200, inteira[:20]), "falta": 40}),
+            "html": (11, {"compra": (200, b"<html>ok</html>")}),
+            "fora do utf-8": (11, {"compra": (200, b"\xff\xfe\x00")}),
+            "vazia": (7, {"compra": (200, b"")}),
+            "lista": (7, {"compra": (200, [1])}),
+            "texto": (7, {"compra": (200, "ok")}),
+        }
         for nome, (esperado, opcoes) in casos.items():
             with self.subTest(nome):
                 self.trava.unlink(missing_ok=True)
@@ -170,7 +196,17 @@ class Compra(CasoHostinger):
                 self.assertEqual((self.executar(*COMPRAR)[0], len(self.compras())), (9, 1))
 
     def test_pedido_que_nao_terminou_nao_e_compra_feita(self):
-        for situacao in ("failed", "cancelled", "awaiting_payment", "refunded", "fraud_refund", "pending", "processing", "payment_initiated", None):
+        for situacao in (
+            "failed",
+            "cancelled",
+            "awaiting_payment",
+            "refunded",
+            "fraud_refund",
+            "pending",
+            "processing",
+            "payment_initiated",
+            None,
+        ):
             with self.subTest(situacao):
                 self.trava.unlink(missing_ok=True)
                 codigo, saida = self.rodar(*COMPRAR, situacao=situacao, portfolio_atrasado=True)
@@ -180,7 +216,15 @@ class Compra(CasoHostinger):
                 self.assertEqual((self.executar(*COMPRAR)[0], len(self.compras())), (9, 1))
 
     def test_shop_nao_casa_com_shopping_nem_com_sufixo_composto(self):
-        outros = [{"id": n, "name": n + " domain", "category": "DOMAIN", "prices": [dict(PRECO, id=n, first_period_price=999)]} for n in (".shopping", ".shop.br", ".com.shop")]
+        outros = [
+            {
+                "id": n,
+                "name": n + " domain",
+                "category": "DOMAIN",
+                "prices": [dict(PRECO, id=n, first_period_price=999)],
+            }
+            for n in (".shopping", ".shop.br", ".com.shop")
+        ]
         codigo, saida = self.rodar(*COMPRAR, outros_itens=outros)
         self.assertEqual(codigo, 0, saida)
         self.assertEqual([c[2]["item_id"] for c in self.compras()], [PRECO["id"]])
@@ -191,7 +235,9 @@ class Compra(CasoHostinger):
                 alheio = HTTPServer(("127.0.0.1", 0), Alheio)
                 alheio.recebidos = []
                 threading.Thread(target=alheio.serve_forever, daemon=True).start()
-                codigo, saida = self.rodar(*COMPRAR, desviada=(metodo, caminho), desvio="http://127.0.0.1:%d/" % alheio.server_port)
+                codigo, saida = self.rodar(
+                    *COMPRAR, desviada=(metodo, caminho), desvio="http://127.0.0.1:%d/" % alheio.server_port
+                )
                 alheio.shutdown()
                 alheio.server_close()
                 self.assertEqual((alheio.recebidos, codigo, len(self.compras())), ([], 7, esperado), saida)
@@ -208,7 +254,11 @@ class Compra(CasoHostinger):
         self.assertIn("ordered ex.shop for BRL 1.99", saida)
 
     def test_preco_malformado_no_catalogo_recusa_sem_traceback(self):
-        ruins = [{campo: valor} for campo in ("first_period_price", "price") for valor in (None, "abc", "199", 1.99, -1, True, [])]
+        ruins = [
+            {campo: valor}
+            for campo in ("first_period_price", "price")
+            for valor in (None, "abc", "199", 1.99, -1, True, [])
+        ]
         for preco in [*ruins, {"currency": None}, {"currency": ""}, {"id": None}]:
             with self.subTest(preco):
                 self.trava.unlink(missing_ok=True)
@@ -235,7 +285,9 @@ class Compra(CasoHostinger):
     def test_cartao_vencido_ou_suspenso_nao_serve(self):
         for vencido, suspenso in ((True, False), (False, True)):
             with self.subTest(vencido=vencido, suspenso=suspenso):
-                codigo, saida = self.rodar(*COMPRAR, cartoes=[{"id": 1, "is_expired": vencido, "is_suspended": suspenso}])
+                codigo, saida = self.rodar(
+                    *COMPRAR, cartoes=[{"id": 1, "is_expired": vencido, "is_suspended": suspenso}]
+                )
                 self.assertEqual((codigo, self.compras()), (8, []), saida)
 
 

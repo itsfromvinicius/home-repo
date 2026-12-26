@@ -3,7 +3,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("hostinger.py")
-PRECO = {"id": "hostingercom-domain-shop-usd-1y", "currency": "USD", "price": 2499, "first_period_price": 199, "period": 1, "period_unit": "year"}
+PRECO = {
+    "id": "hostingercom-domain-shop-usd-1y",
+    "currency": "USD",
+    "price": 2499,
+    "first_period_price": 199,
+    "period": 1,
+    "period_unit": "year",
+}
 
 
 class Estado:
@@ -72,13 +79,21 @@ class Falso(BaseHTTPRequestHandler):
         if modo == "presa":
             self.server.estado.presa.set()
             self.server.estado.solta.wait(300)
-        trocas = {"cortada": (codigo, resposta, 40), "html": (200, b"<html>ok</html>", 0), "vazia": (200, b"", 0), "500": (500, {}, 0)}
+        trocas = {
+            "cortada": (codigo, resposta, 40),
+            "html": (200, b"<html>ok</html>", 0),
+            "vazia": (200, b"", 0),
+            "500": (500, {}, 0),
+        }
         return trocas.get(modo, (codigo, resposta, 0))
 
     def catalogo(self, corpo):
         opcoes = self.server.estado.opcoes
         preco = dict(PRECO, **opcoes.get("preco", {}))
-        return 200, [*opcoes.get("outros_itens", []), {"id": "d", "name": ".shop domain", "category": "DOMAIN", "prices": [preco]}]
+        return 200, [
+            *opcoes.get("outros_itens", []),
+            {"id": "d", "name": ".shop domain", "category": "DOMAIN", "prices": [preco]},
+        ]
 
     def cartoes(self, corpo):
         return 200, self.server.estado.opcoes.get("cartoes", [{"id": 1, "is_expired": False, "is_suspended": False}])
@@ -94,7 +109,9 @@ class Falso(BaseHTTPRequestHandler):
 
     def disponibilidade(self, corpo):
         opcoes = self.server.estado.opcoes
-        return 200, [{"domain": "ex.shop", "is_available": opcoes.get("livre", True), "is_premium": opcoes.get("premium", False)}]
+        return 200, [
+            {"domain": "ex.shop", "is_available": opcoes.get("livre", True), "is_premium": opcoes.get("premium", False)}
+        ]
 
     def lista(self, corpo):
         return 200, self.server.estado.portfolio
@@ -102,7 +119,11 @@ class Falso(BaseHTTPRequestHandler):
     def compra(self, corpo):
         estado = self.server.estado
         estado.opcoes.get("ao_comprar", lambda: None)()
-        pedido = {"id": 1, "subscription_id": None if estado.opcoes.get("sem_id") else "sub1", "status": estado.opcoes.get("situacao", "completed")}
+        pedido = {
+            "id": 1,
+            "subscription_id": None if estado.opcoes.get("sem_id") else "sub1",
+            "status": estado.opcoes.get("situacao", "completed"),
+        }
         if "compra" in estado.opcoes:
             return estado.opcoes["compra"]
         if not estado.opcoes.get("portfolio_atrasado"):
@@ -124,18 +145,31 @@ class Falso(BaseHTTPRequestHandler):
 
     def ficha(self, corpo):
         estado = self.server.estado
-        return (200, {"domain": "ex.shop", "is_privacy_protected": estado.privacidade}) if {"domain": "ex.shop"} in estado.portfolio else (404, {})
+        return (
+            (200, {"domain": "ex.shop", "is_privacy_protected": estado.privacidade})
+            if {"domain": "ex.shop"} in estado.portfolio
+            else (404, {})
+        )
 
     def assinaturas(self, corpo):
         estado = self.server.estado
-        return 200, [*estado.opcoes.get("outras_assinaturas", []), {"id": "sub1", "name": estado.opcoes.get("nome_da_assinatura", "ex.shop"), "is_auto_renewed": estado.renovacao}]
+        return 200, [
+            *estado.opcoes.get("outras_assinaturas", []),
+            {
+                "id": "sub1",
+                "name": estado.opcoes.get("nome_da_assinatura", "ex.shop"),
+                "is_auto_renewed": estado.renovacao,
+            },
+        ]
 
     def gravar_zona(self, corpo):
         estado = self.server.estado
         for novo in corpo["zone"]:
             iguais = [z for z in estado.zona if (z["name"], z["type"]) == (novo["name"], novo["type"])]
             antigos = [] if corpo.get("overwrite", True) else [r for z in iguais for r in z["records"]]
-            estado.zona = [z for z in estado.zona if z not in iguais] + [{"name": novo["name"], "type": novo["type"], "records": antigos + novo["records"]}]
+            estado.zona = [z for z in estado.zona if z not in iguais] + [
+                {"name": novo["name"], "type": novo["type"], "records": antigos + novo["records"]}
+            ]
         return 200, {"message": "ok"}
 
     def ler_zona(self, corpo):
@@ -183,12 +217,20 @@ class CasoHostinger(unittest.TestCase):
 
     def ambiente(self):
         sem_prazo = {nome: valor for nome, valor in os.environ.items() if nome != "HOSTINGER_TIMEOUT"}
-        return dict(sem_prazo, HOSTINGER_ENV=str(self.env), HOSTINGER_API_BASE="http://127.0.0.1:%d" % self.servidor.server_port)
+        return dict(
+            sem_prazo, HOSTINGER_ENV=str(self.env), HOSTINGER_API_BASE="http://127.0.0.1:%d" % self.servidor.server_port
+        )
 
     def executar(self, *args):
         chamada, modo = self.estado.opcoes.get("estraga", (None, None))
         inicio = ["-c", PRAZO_SO_DA_PRESA, json.dumps(chamada)] if modo == "presa" else []
-        feito = subprocess.run([sys.executable, "-I", *inicio, str(SCRIPT), *args], capture_output=True, text=True, env=self.ambiente(), timeout=300)
+        feito = subprocess.run(
+            [sys.executable, "-I", *inicio, str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            env=self.ambiente(),
+            timeout=300,
+        )
         self.codigo, self.saida, self.erros = feito.returncode, feito.stdout, feito.stderr
         if modo == "presa":
             self.assertTrue(self.estado.presa.wait(60), "a chamada presa nunca chegou")
@@ -197,7 +239,13 @@ class CasoHostinger(unittest.TestCase):
     def _formatMessage(self, msg, padrao):
         rodada = "\nultima rodada: codigo %s, %d POST de compra, trava no disco: %s\nstdout:\n%s\nstderr:\n%s"
         compras = len(self.compras()) if self.estado else 0
-        return super()._formatMessage(msg, padrao) + rodada % (self.codigo, compras, self.trava.exists(), self.saida, self.erros)
+        return super()._formatMessage(msg, padrao) + rodada % (
+            self.codigo,
+            compras,
+            self.trava.exists(),
+            self.saida,
+            self.erros,
+        )
 
     def compras(self):
         return [c for c in self.estado.chamadas if c[:2] == ("POST", "/api/domains/v1/portfolio")]

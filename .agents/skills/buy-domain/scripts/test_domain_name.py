@@ -20,8 +20,34 @@ class CheckDomain(unittest.TestCase):
                 check_domain(nome)
 
     def test_recusa_o_que_nao_e_rotulo(self):
-        ruins = ["", "shop", ".shop", "ex.", "ex..shop", "ex.shop.", "-ex.shop", "ex-.shop", "ex.-shop", "ex.shop-", "../ex.shop", "ex.shop/..", "ex/a.shop",
-                 "ex.shop\n", " ex.shop", "ex .shop", "ex_a.shop", "ex.shop?x=1", "ex.shop#a", "ex%2e.shop", "\u00e9.shop", "\u212a.shop", "\u0661.shop", "ex;id.shop", "*.shop", "ex.shop\0"]
+        ruins = [
+            "",
+            "shop",
+            ".shop",
+            "ex.",
+            "ex..shop",
+            "ex.shop.",
+            "-ex.shop",
+            "ex-.shop",
+            "ex.-shop",
+            "ex.shop-",
+            "../ex.shop",
+            "ex.shop/..",
+            "ex/a.shop",
+            "ex.shop\n",
+            " ex.shop",
+            "ex .shop",
+            "ex_a.shop",
+            "ex.shop?x=1",
+            "ex.shop#a",
+            "ex%2e.shop",
+            "\u00e9.shop",
+            "\u212a.shop",
+            "\u0661.shop",
+            "ex;id.shop",
+            "*.shop",
+            "ex.shop\0",
+        ]
         for nome in ruins:
             with self.subTest(nome=nome), self.assertRaises(ValueError):
                 check_domain(nome)
