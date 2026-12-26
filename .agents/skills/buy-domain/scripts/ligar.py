@@ -51,7 +51,10 @@ ABRIR = urllib.request.build_opener(SemRedirecionar).open
 
 
 def ler(token, caminho):
-    pedido = urllib.request.Request(ht.BASE + caminho, headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": "buy-domain/1"})
+    pedido = urllib.request.Request(
+        ht.BASE + caminho,
+        headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": "buy-domain/1"},
+    )
     try:
         with ABRIR(pedido, timeout=30) as resposta:
             return resposta.status, json.load(resposta)
@@ -75,7 +78,11 @@ def testar(token):
     if estado in (401, 403):
         return {"ok": False, "recusada": True, "erro": "A Hostinger não aceitou essa chave. Crie outra e cole de novo."}
     if estado != 200:
-        return {"ok": False, "erro": "A Hostinger respondeu com erro (%d). Tente de novo em um minuto; a chave pode estar certa." % estado}
+        return {
+            "ok": False,
+            "erro": "A Hostinger respondeu com erro (%d). Tente de novo em um minuto; a chave pode estar certa."
+            % estado,
+        }
     ht.gravar(token)
     return {"ok": True, "pagamento": bool(cartoes(pagamentos)), "perfis": ht.quantos(perfis)}
 
@@ -87,8 +94,17 @@ class Pedido(BaseHTTPRequestHandler):
     def responder(self, codigo, corpo, tipo="application/json"):
         dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
         self.send_response(codigo)
-        for nome, valor in (("Content-Type", tipo + "; charset=utf-8"), ("Content-Length", str(len(dados))), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
-                            ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'"), ("X-Frame-Options", "DENY")):
+        for nome, valor in (
+            ("Content-Type", tipo + "; charset=utf-8"),
+            ("Content-Length", str(len(dados))),
+            ("Cache-Control", "no-store"),
+            ("Referrer-Policy", "no-referrer"),
+            (
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'",
+            ),
+            ("X-Frame-Options", "DENY"),
+        ):
             self.send_header(nome, valor)
         self.end_headers()
         self.wfile.write(dados)
@@ -98,12 +114,19 @@ class Pedido(BaseHTTPRequestHandler):
 
     def mesma_origem(self):
         esquemas = ("http", "https") if self.server.https else ("http",)
-        return self.headers.get("Origin") in [e + "://" + (self.headers.get("Host") or "?") for e in esquemas] and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin"
+        return (
+            self.headers.get("Origin") in [e + "://" + (self.headers.get("Host") or "?") for e in esquemas]
+            and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin"
+        )
 
     def do_GET(self):
         if not self.valido(""):
             return self.responder(404, b"", "text/plain")
-        self.responder(200, PAGINA.replace("__CAMINHO__", self.server.caminho).replace("__VALE__", self.server.vale).encode(), "text/html")
+        self.responder(
+            200,
+            PAGINA.replace("__CAMINHO__", self.server.caminho).replace("__VALE__", self.server.vale).encode(),
+            "text/html",
+        )
 
     def do_POST(self):
         if not self.valido("/ligar"):
@@ -111,7 +134,11 @@ class Pedido(BaseHTTPRequestHandler):
         if not self.mesma_origem():
             return self.responder(403, {"ok": False, "erro": "Origem não permitida."})
         try:
-            chave = str(json.loads(self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 2000)))).get("chave", "")).strip()
+            chave = str(
+                json.loads(self.rfile.read(max(0, min(int(self.headers.get("Content-Length") or 0), 2000)))).get(
+                    "chave", ""
+                )
+            ).strip()
         except (ValueError, AttributeError):
             chave = ""
         if not FORMATO.fullmatch(chave):
@@ -122,7 +149,12 @@ class Pedido(BaseHTTPRequestHandler):
 class Servidor(ThreadingHTTPServer):
     def __init__(self, endereco, prazo, https=False):
         super().__init__(endereco, Pedido)
-        self.caminho, self.prazo, self.erros, self.trava = secrets.token_urlsafe(16), time.time() + prazo, 0, threading.Lock()
+        self.caminho, self.prazo, self.erros, self.trava = (
+            secrets.token_urlsafe(16),
+            time.time() + prazo,
+            0,
+            threading.Lock(),
+        )
         self.vale, self.https = por_extenso(prazo), https
 
     def handle_error(self, *args):
@@ -156,8 +188,13 @@ def opcao(args, nome, padrao):
 def main(args):
     if "-h" in args or "--help" in args:
         return print(USO)
-    host = opcao(args, "--host", None) or subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True).stdout.split()[0]
-    servidor = Servidor((host, int(opcao(args, "--porta", "8492"))), float(opcao(args, "--horas", "24")) * 3600, "--https" in args)
+    host = (
+        opcao(args, "--host", None)
+        or subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True).stdout.split()[0]
+    )
+    servidor = Servidor(
+        (host, int(opcao(args, "--porta", "8492"))), float(opcao(args, "--horas", "24")) * 3600, "--https" in args
+    )
     threading.Timer(servidor.prazo - time.time(), servidor.shutdown).start()
     print("http://%s:%d/%s" % (host, servidor.server_port, servidor.caminho), flush=True)
     servidor.serve_forever()

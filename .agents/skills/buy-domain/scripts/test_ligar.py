@@ -53,8 +53,16 @@ class Pagina(unittest.TestCase):
             destino = "http://127.0.0.1:%d" % alheio.server_port
         api = falso(modo, self.vistos, destino)
         self.abertos.append(api)
-        ambiente = dict(os.environ, HOSTINGER_ENV=str(self.env), HOSTINGER_API_BASE="http://127.0.0.1:%d" % api.server_port)
-        self.proc = subprocess.Popen([sys.executable, "-I", str(SCRIPT), "--host", "127.0.0.1", "--porta", "0", "--horas", horas, *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=ambiente)
+        ambiente = dict(
+            os.environ, HOSTINGER_ENV=str(self.env), HOSTINGER_API_BASE="http://127.0.0.1:%d" % api.server_port
+        )
+        self.proc = subprocess.Popen(
+            [sys.executable, "-I", str(SCRIPT), "--host", "127.0.0.1", "--porta", "0", "--horas", horas, *extra],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=ambiente,
+        )
         self.url = self.proc.stdout.readline().strip()
         self.origem = self.url.rsplit("/", 1)[0]
         return self.url
@@ -63,7 +71,9 @@ class Pagina(unittest.TestCase):
         cabecalhos = {"Content-Type": "application/json"}
         if corpo is not None:
             cabecalhos["Origin"] = self.origem if origem == "mesma" else "http://evil.example"
-        pedido = urllib.request.Request(url, data=json.dumps(corpo).encode() if corpo is not None else None, headers=cabecalhos)
+        pedido = urllib.request.Request(
+            url, data=json.dumps(corpo).encode() if corpo is not None else None, headers=cabecalhos
+        )
         try:
             with urllib.request.urlopen(pedido, timeout=20) as r:
                 return r.status, r.read().decode()
@@ -92,10 +102,16 @@ class Pagina(unittest.TestCase):
             self.proc.stdout.close()
 
     def ligar_com_origem_https(self):
-        host, porta = self.origem[len("http://"):].split(":")
+        host, porta = self.origem[len("http://") :].split(":")
         corpo = json.dumps({"chave": CHAVE}).encode()
         with socket.create_connection((host, int(porta))) as c:
-            c.sendall(("POST %s/ligar HTTP/1.1\r\nHost: %s:%s\r\nOrigin: https://%s:%s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (self.url[len(self.origem):], host, porta, host, porta, len(corpo))).encode() + corpo)
+            c.sendall(
+                (
+                    "POST %s/ligar HTTP/1.1\r\nHost: %s:%s\r\nOrigin: https://%s:%s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+                    % (self.url[len(self.origem) :], host, porta, host, porta, len(corpo))
+                ).encode()
+                + corpo
+            )
             return c.recv(20).split()[1]
 
     def test_origem_https_so_vale_quando_publicada_por_funnel(self):
@@ -150,10 +166,16 @@ class Pagina(unittest.TestCase):
 
     def test_cliente_que_derruba_a_conexao_nao_deixa_o_servidor_ligado(self):
         self.subir("demora")
-        host, porta = self.origem[len("http://"):].split(":")
+        host, porta = self.origem[len("http://") :].split(":")
         corpo = json.dumps({"chave": CHAVE}).encode()
         with socket.create_connection((host, int(porta))) as c:
-            c.sendall(("POST %s/ligar HTTP/1.1\r\nHost: %s:%s\r\nOrigin: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % (self.url[len(self.origem):], host, porta, self.origem, len(corpo))).encode() + corpo)
+            c.sendall(
+                (
+                    "POST %s/ligar HTTP/1.1\r\nHost: %s:%s\r\nOrigin: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n"
+                    % (self.url[len(self.origem) :], host, porta, self.origem, len(corpo))
+                ).encode()
+                + corpo
+            )
             c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         self.assertEqual(self.proc.wait(timeout=15), 0)
         self.assertTrue(self.env.exists())
@@ -171,9 +193,14 @@ class Pagina(unittest.TestCase):
 
     def test_content_length_negativo_nao_le_alem_do_limite(self):
         self.subir()
-        host, porta = self.origem[len("http://"):].split(":")
+        host, porta = self.origem[len("http://") :].split(":")
         with socket.create_connection((host, int(porta))) as c:
-            c.sendall(("POST %s/ligar HTTP/1.1\r\nHost: %s:%s\r\nOrigin: %s\r\nContent-Length: -1\r\n\r\n" % (self.url[len(self.origem):], host, porta, self.origem)).encode())
+            c.sendall(
+                (
+                    "POST %s/ligar HTTP/1.1\r\nHost: %s:%s\r\nOrigin: %s\r\nContent-Length: -1\r\n\r\n"
+                    % (self.url[len(self.origem) :], host, porta, self.origem)
+                ).encode()
+            )
             self.assertIn(b"200", c.recv(200))
 
     def test_prazo_vencido_fecha(self):

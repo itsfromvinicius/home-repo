@@ -15,7 +15,10 @@ only after a read-only call accepts it. It is never printed.
 
 
 def ler(token, caminho):
-    pedido = urllib.request.Request(BASE + caminho, headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": "buy-domain/1"})
+    pedido = urllib.request.Request(
+        BASE + caminho,
+        headers={"Authorization": "Bearer " + token, "Accept": "application/json", "User-Agent": "buy-domain/1"},
+    )
     try:
         with urllib.request.urlopen(pedido, timeout=30) as resposta:
             return resposta.status, json.load(resposta)

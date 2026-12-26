@@ -12,7 +12,9 @@ class Falso(BaseHTTPRequestHandler):
             self.send_response(401)
             self.end_headers()
             return
-        corpo = {"/api/billing/v1/payment-methods": [{"id": 1}], "/api/domains/v1/whois": [{"id": 7}, {"id": 8}]}.get(self.path, [])
+        corpo = {"/api/billing/v1/payment-methods": [{"id": 1}], "/api/domains/v1/whois": [{"id": 7}, {"id": 8}]}.get(
+            self.path, []
+        )
         self.send_response(200)
         self.end_headers()
         self.wfile.write(json.dumps(corpo).encode())
@@ -33,9 +35,19 @@ class Token(unittest.TestCase):
         self.pasta.cleanup()
 
     def colar(self, token):
-        ambiente = dict(os.environ, HOSTINGER_ENV=str(self.env), HOSTINGER_API_BASE="http://127.0.0.1:%d" % self.servidor.server_port)
+        ambiente = dict(
+            os.environ,
+            HOSTINGER_ENV=str(self.env),
+            HOSTINGER_API_BASE="http://127.0.0.1:%d" % self.servidor.server_port,
+        )
         mestre, escravo = pty.openpty()
-        processo = subprocess.Popen([sys.executable, "-I", str(SCRIPT)], stdin=escravo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ambiente)
+        processo = subprocess.Popen(
+            [sys.executable, "-I", str(SCRIPT)],
+            stdin=escravo,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=ambiente,
+        )
         os.close(escravo)
         aviso = processo.stdout.read(len("Hostinger API token (hidden): "))
         time.sleep(0.5)
@@ -60,7 +72,13 @@ class Token(unittest.TestCase):
         self.assertNotIn("tok-ruim", saida)
 
     def test_sem_terminal_recusa(self):
-        feito = subprocess.run([sys.executable, "-I", str(SCRIPT)], input=BOM, capture_output=True, text=True, env=dict(os.environ, HOSTINGER_ENV=str(self.env)))
+        feito = subprocess.run(
+            [sys.executable, "-I", str(SCRIPT)],
+            input=BOM,
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, HOSTINGER_ENV=str(self.env)),
+        )
         self.assertEqual(feito.returncode, 2)
         self.assertFalse(self.env.exists())
 
