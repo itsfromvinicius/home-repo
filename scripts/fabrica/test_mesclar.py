@@ -24,11 +24,15 @@ def verdes(*mais):
 REGISTRO_VELHO = check("Registro da PR", "failure", numero=2)
 
 
+def tarefa(numero, *etiquetas, estado="OPEN", repo="X/y"):
+    return {"number": numero, "state": estado, "repository": {"nameWithOwner": repo}, "labels": {"nodes": [{"name": nome} for nome in etiquetas]}}
+
+
 class Mesclar(unittest.TestCase):
     def setUp(self):
         self.pr = {"head": {"sha": HEAD}, "state": "open", "body": CORPO, "base": {"ref": "main"}, "draft": True, "labels": [{"name": "fabrica:pronta"}], "merge_commit_sha": NOVO}
         self.checks, self.da_main, self.comandos, self.relogio = [verdes()], "success", [], 0
-        self.saiu, self.corpo = {}, CORPO
+        self.saiu, self.corpo, self.tarefas = {}, CORPO, []
         for alvo, nome, troca in ((mesclar, "gh", self.gh), (mesclar, "saida", lambda _, **c: self.saiu.update(c)), (mesclar.time, "sleep", self.dormir),
                                   (mesclar.time, "monotonic", lambda: self.relogio), (subprocess, "run", lambda c, **_: self.comandos.append(c))):
             um = mock.patch.object(alvo, nome, troca)
@@ -42,6 +46,9 @@ class Mesclar(unittest.TestCase):
         if "/check-runs" in caminho:
             self.assertIn(HEAD, caminho)
             return [{"check_runs": self.checks.pop(0) if len(self.checks) > 1 else self.checks[0]}]
+        if caminho == "graphql":
+            self.assertEqual(json.loads(entrada)["variables"], {"d": "x", "n": "y", "p": 5})
+            return {"data": {"repository": {"pullRequest": {"closingIssuesReferences": {"nodes": self.tarefas}}}}}
         if entrada:
             self.comandos.append([caminho, entrada])
             return None
@@ -70,6 +77,20 @@ class Mesclar(unittest.TestCase):
         self.assertEqual(self.mesclou(), [["gh", "pr", "merge", "5", "--repo", "x/y", "--merge", "--match-head-commit", HEAD]])
         self.assertEqual(self.comandos[-1], ["repos/x/y/actions/workflows/freios.yml/dispatches", '{"ref": "main"}'])
         self.assertEqual(self.saiu, {"commit": NOVO})
+
+    def pedidos(self, trecho):
+        return [(c[0], json.loads(c[1])) for c in self.comandos if trecho in c[0]]
+
+    def test_fecha_a_tarefa_e_acorda_a_fila_do_spec_dela(self):
+        self.tarefas = [tarefa(7, "spec:3", "bug"), tarefa(8, "spec:3", estado="CLOSED"), tarefa(9, "spec:4", repo="outro/repo")]
+        self.rodar()
+        self.assertEqual(self.pedidos("/issues/"), [("repos/x/y/issues/7", {"state": "closed", "state_reason": "completed"})])
+        self.assertEqual(self.pedidos("agent-implement-spec"), [("repos/x/y/actions/workflows/agent-implement-spec.yml/dispatches", {"ref": "main", "inputs": {"spec_issue": "3"}})])
+
+    def test_main_vermelha_para_a_fila_do_spec(self):
+        self.tarefas, self.da_main = [tarefa(7, "spec:3")], "failure"
+        self.recusada()
+        self.assertEqual(self.pedidos("agent-implement-spec"), [])
 
     def test_nao_mescla(self):
         for args in ({"qual": "sem volta"}, {"revisao": {**LIMPA, "veredito": "FINDINGS"}}):

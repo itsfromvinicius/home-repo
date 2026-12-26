@@ -6,7 +6,7 @@ from scripts.fabrica import porta, veredito
 from scripts.fabrica.comum import Recusa, exigir_o_mesmo_corpo, gh, saida
 
 BOAS = ("success", "skipped", "neutral")
-REGISTRO = "Registro da PR"
+REGISTRO, FILA_DO_SPEC = "Registro da PR", "agent-implement-spec.yml"
 EXIGIDOS = ("Freios", "Auditoria de dependências", "Regras dos freios", REGISTRO, *(f"Testes ({parte} de 4)" for parte in range(1, 5)))
 PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S, ESPERA_DA_MAIN_S = 20, 10 * 60, 40 * 60, 30 * 60
 
@@ -68,6 +68,27 @@ def rodar_na_main(repo, fluxo, principal, commit):
     return esperar(terminou, ESPERA_DA_MAIN_S, f"{fluxo} na main")
 
 
+def tarefas(repo, numero):
+    dono, nome = repo.split("/")
+    campos = "closingIssuesReferences(first:50){nodes{number state repository{nameWithOwner} labels(first:50){nodes{name}}}}"
+    texto = "query($d:String!,$n:String!,$p:Int!){repository(owner:$d,name:$n){pullRequest(number:$p){" + campos + "}}}"
+    dita = gh("graphql", "--input", "-", entrada=json.dumps({"query": texto, "variables": {"d": dono, "n": nome, "p": int(numero)}}))
+    achadas = dita["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+    return [uma for uma in achadas if uma["repository"]["nameWithOwner"].lower() == repo.lower()]
+
+
+def fechar(repo, feitas):
+    for uma in feitas:
+        if uma["state"] == "OPEN":
+            gh(f"repos/{repo}/issues/{uma['number']}", "--method", "PATCH", "--input", "-", entrada=json.dumps({"state": "closed", "state_reason": "completed"}))
+
+
+def acordar_a_fila(repo, principal, feitas):
+    etiquetas = {rotulo["name"] for uma in feitas for rotulo in uma["labels"]["nodes"]}
+    for spec in sorted(nome.removeprefix("spec:") for nome in etiquetas if nome.startswith("spec:")):
+        gh(f"repos/{repo}/actions/workflows/{FILA_DO_SPEC}/dispatches", "--input", "-", entrada=json.dumps({"ref": principal, "inputs": {"spec_issue": spec}}))
+
+
 def mesclar(ambiente):
     repo, numero, head = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"], ambiente["HEAD"]
     exigir_que_pode(ambiente, gh(f"repos/{repo}/pulls/{numero}"))
@@ -79,7 +100,10 @@ def mesclar(ambiente):
     subprocess.run(["gh", "pr", "merge", numero, "--repo", repo, "--merge", "--match-head-commit", head], check=True)
     commit = gh(f"repos/{repo}/pulls/{numero}")["merge_commit_sha"]
     saida(ambiente, commit=commit)
+    feitas = tarefas(repo, numero)
+    fechar(repo, feitas)
     for fluxo in ambiente["FLUXOS_DA_MAIN"].split():
         feita = rodar_na_main(repo, fluxo, ambiente["PRINCIPAL"], commit)
         if feita["conclusion"] != "success":
             raise Recusa(f"a main ficou vermelha depois do merge: {feita['html_url']}")
+    acordar_a_fila(repo, ambiente["PRINCIPAL"], feitas)
