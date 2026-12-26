@@ -1,0 +1,49 @@
+name: Medida dos mutantes
+
+on:
+  push:
+    branches: [medida/checks]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medida-mutantes
+  cancel-in-progress: true
+
+jobs:
+  mutmut:
+    name: mutmut em scripts/freios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - run: python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt mutmut==3.10.0 pytest==9.2.0
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
+      - name: Os testes passam no pytest
+        run: python -m pytest -q -p no:cacheprovider scripts/freios 2>&1 | tail -40
+      - name: Mutar
+        run: |
+          mutmut run > "$RUNNER_TEMP/mutmut.log" 2>&1 || echo "mutmut saiu com $?"
+          tr '\r' '\n' < "$RUNNER_TEMP/mutmut.log" | grep -v '^. [0-9]*/' | tail -80
+          tr '\r' '\n' < "$RUNNER_TEMP/mutmut.log" | tail -2
+          mutmut results --all true > "$RUNNER_TEMP/resultados.txt" || true
+          mutmut export-cicd-stats || true
+          cp mutants/mutmut-cicd-stats.json "$RUNNER_TEMP/" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: mutmut
+          path: |
+            ${{ runner.temp }}/mutmut.log
+            ${{ runner.temp }}/resultados.txt
+            ${{ runner.temp }}/mutmut-cicd-stats.json
