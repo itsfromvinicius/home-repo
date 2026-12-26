@@ -119,6 +119,17 @@ class Fluxos(unittest.TestCase):
                 self.assertIsNotNone(porteiro.dos_arquivos([{"filename": arquivo}]))
         self.assertIsNone(porteiro.dos_arquivos([{"filename": "scripts/video/montar.py"}]))
 
+    def test_a_suite_inteira_fica_no_ci_e_cada_papel_tem_seu_modelo(self):
+        pasta = RAIZ / ".sandcastle/agent-workflows"
+        comum = (pasta / "shared/common.ts").read_text(encoding="utf-8")
+        for papel, modelo in {"implement": "claude-sonnet-5-6", "review": "claude-opus-5-6"}.items():
+            with self.subTest(papel=papel):
+                pedido = (pasta / papel / "prompt.md").read_text(encoding="utf-8")
+                self.assertEqual([" --sem-testes"], re.findall(r"freios\.py --tudo( --sem-testes)?", pedido))
+                self.assertIn("Never run the whole suite here", pedido)
+                self.assertIn(f'claudeAgent("{papel}")', (pasta / papel / f"{papel}.ts").read_text(encoding="utf-8"))
+                self.assertIn(f'{papel}: "{modelo}"', comum)
+
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):
         gerenciado = json.loads((RAIZ / "scripts/fabrica/claude-gerenciado.json").read_text(encoding="utf-8"))
         self.assertEqual("1", gerenciado["env"]["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"])

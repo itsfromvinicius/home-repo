@@ -19,13 +19,20 @@ leaves open, or a trade-off between two documented rules. Everything else you
 fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
 parameter, writing the tests a module lacks, extracting a shared component,
 splitting a function off a lint exemption list. A fix is done when
-`python3 scripts/freios/freios.py --tudo` passes and the hook accepts its commit. Commit each fix on
-its own. The workflow pushes your commits. Leave `.github/` untouched, and write no
+`python3 scripts/freios/freios.py --tudo --sem-testes` and the test modules of what
+it touches pass, and the hook accepts its commit. Commit each fix on its own.
+The workflow pushes your commits. Leave `.github/` untouched, and write no
 `Co-authored-by` line.
 
 Every finding you leave becomes an inline comment on the first line it
 concerns, one comment per finding. You will be asked for them as structured
 output. Its body says what decision it needs.
+
+## The whole suite is CI's
+
+Never run the whole suite here, not even in parts. CI runs it on this same head
+and the merge waits for it. You have no token to read that result, so do not
+wait for it. Run only the test modules of what the pull request changed.
 
 ## Score every finding
 

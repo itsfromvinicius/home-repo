@@ -5,7 +5,7 @@ import { claudeAgent, idleTimeoutSeconds } from "../shared/common";
 
 await sandcastle.run({
   name: "implement",
-  agent: claudeAgent(),
+  agent: claudeAgent("implement"),
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },

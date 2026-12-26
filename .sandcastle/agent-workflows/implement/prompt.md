@@ -8,9 +8,14 @@ Read CODING_STANDARDS.md and AGENTS.md.
 
 - Behaviour goes in a deep module under scripts/, behind an entry point a
   test can call, never inline in a command's `main`.
-- Ship tests with the code. End with more passing tests than you started
-  with, and none failing.
-- `python3 scripts/freios/freios.py --tudo` must pass too.
+- Ship tests with the code, and add at least one. Run only the test modules of
+  what you changed: `python3 -m unittest <modules>`.
+- `python3 scripts/freios/freios.py --tudo --sem-testes` must pass too.
+- When you changed Python that is not a test, commit and run once
+  `timeout 300 python3 -m scripts.mutar --aqui --base "$GITHUB_SHA"`. A mutant
+  left alive on your lines is a missing test. If it runs out of time, go on.
+- Never run the whole suite here. CI runs it on your pull request, and a red
+  check comes back as a fix.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
