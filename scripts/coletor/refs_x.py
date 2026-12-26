@@ -7,6 +7,11 @@ from scripts.coletor import guarda, vps_chrome
 from scripts.coletor import refs_x_campos as campos
 
 TETO = 20
+IMAGENS_PRONTAS = """async artigo => {
+  const falta = () => [...artigo.querySelectorAll('img')].some(i => !i.complete || !i.naturalWidth);
+  for (let vez = 0; vez < 40 && falta(); vez++) await new Promise(pronto => setTimeout(pronto, 250));
+  return !falta();
+}"""
 
 
 def perfis(persona):
@@ -17,7 +22,10 @@ def perfis(persona):
 def _fotografar(aba, link, arquivo):
     imagem = None
     with suppress(Exception):
-        imagem = aba.locator(f'article:has(a[href="{link}"])').first.screenshot(type="jpeg", quality=70, timeout=5000)
+        artigo = aba.locator(f'article:has(a[href="{link}"])').first
+        artigo.scroll_into_view_if_needed(timeout=5000)
+        if artigo.evaluate(IMAGENS_PRONTAS):
+            imagem = artigo.screenshot(type="jpeg", quality=70, timeout=5000)
     if imagem is None:
         return None
     guarda.pasta_privada(arquivo.parent)

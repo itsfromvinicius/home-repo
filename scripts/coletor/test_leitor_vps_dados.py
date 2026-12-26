@@ -1,12 +1,16 @@
 import importlib.util
 import json
 import shutil
+import tempfile
 import unittest
 from datetime import timedelta
+from pathlib import Path
+from unittest import mock
 
 from scripts.coletor import (
     candidatos_x,
     rascunhos_x,
+    refs_x,
     refs_x_campos,
     refs_x_pagina,
     rotina_vps,
@@ -139,6 +143,20 @@ class PaginaFalsa(unittest.TestCase):
         self.assertEqual((visto["conta"], refs_x_campos.numero(visto["seguidores"]), visto["caixa"], cliques), ("/fromvinicius", 1234, False, 0))
         self.assertNotIn("rate limit", visto["fora"])
         self.assertEqual((estreita["conta"], estreita["caixa"]), ("/fromvinicius", True))
+
+    def test_print_espera_a_imagem_e_nao_sai_em_branco(self):
+        from playwright.sync_api import sync_playwright
+
+        corpo = '<article><a href="/ana/status/12345">3h</a><img width="50" height="50"></article>'
+        ponto = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        with tempfile.TemporaryDirectory() as pasta, sync_playwright() as motor:
+            aba = self.abrir(motor, corpo)
+            aba.evaluate("fim => setTimeout(() => { document.querySelector('img').src = fim }, 700)", ponto)
+            self.assertTrue(refs_x._fotografar(aba, "/ana/status/12345", Path(pasta, "prints/certa.jpg")))
+            self.assertTrue(aba.evaluate("() => document.querySelector('img').naturalWidth > 0"))
+            aba.evaluate("() => { document.querySelector('img').src = 'data:image/gif;base64,AAAA' }")
+            with mock.patch.object(refs_x, "IMAGENS_PRONTAS", refs_x.IMAGENS_PRONTAS.replace("vez < 40", "vez < 2")):
+                self.assertIsNone(refs_x._fotografar(aba, "/ana/status/12345", Path(pasta, "prints/quebrada.jpg")))
 
     def test_pagina_de_dezembro_sem_nomes_internos(self):
         from playwright.sync_api import sync_playwright
