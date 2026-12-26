@@ -26,6 +26,7 @@ LINK_INSTAGRAM = re.compile(r"https://www\.instagram\.com/(?:[\w.]+/)?(?:p|reel)
 POST = """query($input: PostInput!) { post(input: $input) {
  id status text sentAt externalLink channelService channel { name } } }"""
 MIDIA = "id,caption,permalink,timestamp,username"
+TEXTO_NO_LINKEDIN = re.compile(r'data-test-id="main-feed-activity-embed-card__commentary"[^>]*>(.*?)</p>', re.S)
 NAVEGADOR = (("User-Agent", "Mozilla/5.0"), ("Accept-Language", "en-US,en"))
 
 
@@ -60,6 +61,16 @@ def exigir(certo, motivo):
         raise NaoApago(motivo)
 
 
+def ler_chave(caminho, falta, campo="token"):
+    chave = ler_segredo(caminho, falta).get(campo)
+    exigir(isinstance(chave, str) and re.fullmatch(r"[!-~]+", chave), f"a chave em {caminho} está vazia ou tem espaço ou quebra de linha")
+    return chave
+
+
+def motivo(erro):
+    return str(erro) if isinstance(erro, (NaoApago, ErroDeEnvio)) else f"erro inesperado, {type(erro).__name__}"
+
+
 def ler_json(pedido, quem):
     resposta = trocar(pedido)
     try:
@@ -92,7 +103,7 @@ def registro(rede, ambiente):
 
 
 def conferir_no_buffer(rede, numero, hora, ambiente):
-    chave = ler_segredo(ambiente.segredos / "buffer/chave.json", "falta a chave da API do Buffer").get("chave")
+    chave = ler_chave(ambiente.segredos / "buffer/chave.json", "falta a chave da API do Buffer", "chave")
     corpo = json.dumps({"query": POST, "variables": {"input": {"id": numero}}}).encode()
     cabecalhos = (("Authorization", f"Bearer {chave}"), ("Content-Type", "application/json"))
     codigo, dados = ler_json(Pedido("POST", ambiente.enderecos.buffer, corpo, cabecalhos), "o Buffer")
@@ -114,7 +125,7 @@ class Instagram:
     def __init__(self, link, saiu, ambiente):
         self.link, self.saiu, self.grafo = link, saiu, ambiente.enderecos.grafo
         self.conta = ambiente.contas["instagram"]
-        self.token = ler_segredo(ambiente.segredos / "instagram-apagar/acesso.json", self.falta).get("token")
+        self.token = ler_chave(ambiente.segredos / "instagram-apagar/acesso.json", self.falta)
         self.numero = None
 
     def _pedir(self, metodo, caminho, **consulta):
@@ -169,12 +180,12 @@ class LinkedIn:
     def __init__(self, link, _saiu, ambiente):
         self.link, self.enderecos = link, ambiente.enderecos
         self.conta = ambiente.contas["linkedin"]
-        self.token = ler_segredo(ambiente.segredos / "linkedin-apagar/acesso.json", self.falta).get("token")
+        self.token = ler_chave(ambiente.segredos / "linkedin-apagar/acesso.json", self.falta)
         self.numero = None
 
     def _pagina(self):
         resposta = trocar(Pedido("GET", f"{self.enderecos.publico}/embed/feed/update/{self.numero}", b"", NAVEGADOR))
-        return resposta.codigo, html.unescape(resposta.corpo.decode("utf-8", "replace"))
+        return resposta.codigo, resposta.corpo.decode("utf-8", "replace")
 
     def conferir(self):
         achado = LINK_LINKEDIN.fullmatch(self.link)
@@ -184,7 +195,8 @@ class LinkedIn:
         exigir(codigo == 200, f"a página pública do post não abriu ({codigo})")
         autores = re.findall(r'href="([^"]+feed-actor-name[^"]*)"', pagina)
         exigir([urlsplit(a).path.rstrip("/") for a in autores] == [f"/in/{self.conta}"], "no LinkedIn o autor é outro")
-        exigir(TEXTO in pagina, "no LinkedIn o texto não é o do teste")
+        textos = [html.unescape(texto).strip() for texto in TEXTO_NO_LINKEDIN.findall(pagina)]
+        exigir(textos == [TEXTO], "no LinkedIn o texto não é o do teste")
         return self.numero
 
     def apagar(self):
@@ -208,7 +220,7 @@ def provar(post, dormir):
         try:
             if post.sumiu():
                 return True
-        except (ErroDeEnvio, NaoApago):
+        except Exception:
             continue
     return False
 
@@ -221,8 +233,8 @@ def rodar(rede, apagar=False, ambiente=DE_VERDADE):
         link, saiu = conferir_no_buffer(rede, numero, hora, ambiente)
         post = REDES[rede](link, saiu, ambiente)
         alvo = post.conferir()
-    except (NaoApago, ErroDeEnvio, ValueError, KeyError, TypeError) as erro:
-        dizer(f"NÃO APAGUEI: {erro if isinstance(erro, (NaoApago, ErroDeEnvio)) else 'resposta fora do esperado'}")
+    except Exception as erro:
+        dizer(f"NÃO APAGUEI: {motivo(erro)}")
         return 1
     dizer(f"Conferido: {rede}, {ambiente.contas[rede]}, {saiu.astimezone(FUSO):%d/%m %H:%M:%S}, {alvo}, {link}")
     if not apagar:
@@ -230,8 +242,8 @@ def rodar(rede, apagar=False, ambiente=DE_VERDADE):
         return 0
     try:
         dizer(f"Resposta ao pedido de apagar: {post.apagar()}")
-    except (ErroDeEnvio, NaoApago) as erro:
-        dizer(f"Sem resposta clara ao pedido de apagar: {erro}")
+    except Exception as erro:
+        dizer(f"Sem resposta clara ao pedido de apagar: {motivo(erro)}")
     if provar(post, ambiente.dormir):
         dizer("APAGADO: a rede não mostra mais o post")
         return 0

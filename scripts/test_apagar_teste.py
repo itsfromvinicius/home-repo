@@ -4,15 +4,18 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 from urllib.parse import unquote, urlsplit
 
 from scripts import apagar_teste
-from scripts.apagar_teste import TEXTO, Ambiente, Enderecos
+from scripts.apagar_teste import TEXTO, Ambiente, Enderecos, LinkedIn
 
 CONTAS = {"instagram": "conta-falsa", "linkedin": "perfil-falso", "tiktok": "conta-falsa"}
 CHAVE = "chave-falsa-que-nunca-aparece"
 URN = "urn:li:share:7540000000000000001"
 LINKS = {"instagram": "https://www.instagram.com/reel/AbCdEf12345/", "linkedin": f"https://www.linkedin.com/feed/update/{URN}"}
+PAGINA = """<a href="{autor}">x</a><p class="c" dir="ltr" data-test-id="main-feed-activity-embed-card__commentary">{texto}</p>
+<p data-test-id="comentario">{comentario}</p>"""
 AUTOR = "https://www.linkedin.com/in/{}?trk=public_post_embed_feed-actor-name"
 
 
@@ -29,6 +32,7 @@ class Mundo:
         }
         self.conta_instagram = CONTAS["instagram"]
         self.publicos, self.autor, self.texto = {URN}, CONTAS["linkedin"], TEXTO
+        self.comentario, self.pagina_fora, self.leitura = "Um comentário", 404, None
         self.apagar = "apaga"
         self.acesso_caiu = False
 
@@ -55,13 +59,19 @@ class Atendente(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers["Content-Length"]))
         self.responder(200, {"data": {"post": self.server.mundo.post}})
 
+    def pagina_do_linkedin(self, mundo, alvo):
+        if alvo not in mundo.publicos:
+            return self.responder(mundo.pagina_fora, "")
+        pagina = PAGINA.format(autor=AUTOR.format(mundo.autor), texto=mundo.texto, comentario=mundo.comentario)
+        return self.responder(200, pagina)
+
     def do_GET(self):
         mundo, caminho = self.server.mundo, unquote(urlsplit(self.path).path).strip("/")
         mundo.pedidos.append(("GET", caminho))
         if caminho.startswith("embed/"):
-            if caminho.rsplit("/", 1)[1] not in mundo.publicos:
-                return self.responder(404, "")
-            return self.responder(200, f'<a href="{AUTOR.format(mundo.autor)}">x</a><p>{mundo.texto}</p>')
+            return self.pagina_do_linkedin(mundo, caminho.rsplit("/", 1)[1])
+        if mundo.leitura and mundo.apagados():
+            return self.responder(400, mundo.leitura)
         if mundo.acesso_caiu:
             return self.responder(400, {"error": {"code": 190}})
         if caminho == "me":
@@ -191,6 +201,20 @@ class TestAsDuasRedes(Base):
                     self.mundo.post = {**certo, **troca}
                     self.recusa(trecho)
 
+    def test_buffer_mostra_post_de_outra_rede(self):
+        for _ in self.nas_duas():
+            self.mundo.post["channelService"] = "facebook"
+            self.recusa("outro post")
+
+    def test_chave_com_quebra_de_linha(self):
+        for rede in self.nas_duas():
+            for arquivo, campo in ((f"{rede}-apagar/acesso.json", "token"), ("buffer/chave.json", "chave")):
+                with self.subTest(rede=rede, arquivo=arquivo):
+                    certo = (self.pasta / arquivo).read_text()
+                    (self.pasta / arquivo).write_text(json.dumps({campo: CHAVE + "\n"}))
+                    self.recusa("quebra de linha")
+                    (self.pasta / arquivo).write_text(certo)
+
     def test_sem_registro_e_sem_chave(self):
         for rede in self.nas_duas():
             contas = self.pasta / "apagador/contas.json"
@@ -223,6 +247,12 @@ class TestInstagram(Base):
         self.mundo.apagar = "derruba o acesso"
         self.assertEqual(self.rodar(), 2)
 
+    def test_leitura_estranha_depois_de_apagar_da_nao_sei(self):
+        self.mundo.leitura = {"error": "texto solto"}
+        self.assertEqual(self.rodar(), 2)
+        self.assertEqual(self.mundo.apagados(), ["900"])
+        self.assertIn("NÃO SEI", self.falas[-1])
+
 
 class TestLinkedIn(Base):
     def setUp(self):
@@ -233,6 +263,24 @@ class TestLinkedIn(Base):
         self.recusa("o autor é outro")
         self.mundo.autor, self.mundo.texto = CONTAS["linkedin"], "outro texto"
         self.recusa("o texto")
+
+    def test_o_texto_tem_de_ser_o_do_proprio_post(self):
+        for texto, comentario in ((TEXTO + " E mais", ""), (TEXTO + "&lt;/p&gt; E mais", ""), ("outro texto", TEXTO)):
+            with self.subTest(texto):
+                self.mundo.texto, self.mundo.comentario = texto, comentario
+                self.recusa("o texto")
+
+    def test_so_404_prova_que_sumiu(self):
+        for codigo in (429, 500, 999):
+            with self.subTest(codigo):
+                self.mundo.publicos, self.mundo.pagina_fora = {URN}, codigo
+                self.assertEqual(self.rodar(), 2)
+                self.assertIn("NÃO SEI", self.falas[-1])
+
+    def test_erro_inesperado_ao_apagar_mostra_so_o_tipo(self):
+        with mock.patch.object(LinkedIn, "apagar", side_effect=RuntimeError(CHAVE)):
+            self.assertEqual(self.rodar(), 2)
+        self.assertIn("RuntimeError", self.falas[-2])
 
     def test_post_que_ja_saiu_do_ar(self):
         self.mundo.publicos.clear()
