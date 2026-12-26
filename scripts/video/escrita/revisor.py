@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 from scripts import pessoal
 from scripts.aprender import caderno
-from scripts.video.escrita import conteudo, do_dono, guardadas, memoria, neon, vaga
+from scripts.video.escrita import conteudo, do_dono, guardadas, medidas, memoria, neon, vaga
 from scripts.video.escrita.invencoes import invencoes
 
 PADROES = Path(__file__).resolve().parents[3] / "docs" / "video" / "padroes-de-copy.md"
@@ -24,6 +24,7 @@ LADOS = ("spec", "copy", "funcao")
 VOLTA = "volta"
 VOLTA_NO_TIPO = ("post",)
 VOLTA_A_PARTIR_DE = 2
+PRIMEIRA_PESSOA = re.compile(r"\b(I|my|mine|me)\b", re.I)
 PEDIDO = "pedido"
 LINHA_DA_REGRA = re.compile(r"^\| `([a-z0-9-]+)` \|", re.M)
 CAMPOS = {"regra", "frase", "porque", "melhor"}
@@ -295,6 +296,11 @@ def volta_para_quem_escreveu(respostas):
     return [r.pergunta for r in respostas if r.resposta == "nao" and r.melhor != FICA]
 
 
+def volta_calada(frases, idioma):
+    texto = " ".join(f.texto for f in frases)
+    return (idioma or medidas.idioma_do_texto(texto)) == "en" and not PRIMEIRA_PESSOA.search(texto)
+
+
 def passou(revisao):
     return not revisao.achados and not revisao.sem_prova and not volta_para_quem_escreveu(revisao.respostas)
 
@@ -310,8 +316,12 @@ def _material(args):
     return Material(args.tipo, da_persona, das_falas, ler_privado("", args.spec, "spec", "")[0] if args.spec else "")
 
 
-def _do_teto(caso):
-    lados = ", ".join(caso.reprovados()) or "nenhum"
+def _que_avisam(caso, frases, args):
+    return [lado for lado in caso.reprovados() if lado != VOLTA or not volta_calada(frases, args.idioma)]
+
+
+def _do_teto(reprovados):
+    lados = ", ".join(reprovados) or "nenhum"
     return f"AVISO: o post já teve a revisão e {guardadas.VOLTAS} volta; este texto não foi revisado e vai ao dono com este aviso. Lados que ainda reprovam: {lados}\n"
 
 
@@ -326,7 +336,7 @@ def rodar(frases, args, lembrada, pedidos=()):
 def _rodar(frases, args, dele, caso):
     lembrada, pedidos = dele
     if caso and caso.no_teto:
-        sys.stdout.write(_do_teto(caso))
+        sys.stdout.write(_do_teto(_que_avisam(caso, frases, args)))
         return True, None
     material = _material(args)
 
@@ -341,8 +351,8 @@ def _rodar(frases, args, dele, caso):
     if caso:
         prontos = {lado: r for lado, r in feitos.items() if r is not None}
         caso.anotar({lado: passou(r) for lado, r in prontos.items()}, sum(not r.guardada for r in prontos.values()))
-        if caso.na_volta and caso.reprovados():
-            sys.stdout.write(f"AVISO: depois da volta ainda reprovam: {', '.join(caso.reprovados())}. Não há outra revisão; o texto vai ao dono com este aviso\n")
+        if caso.na_volta and (reprovados := _que_avisam(caso, frases, args)):
+            sys.stdout.write(f"AVISO: depois da volta ainda reprovam: {', '.join(reprovados)}. Não há outra revisão; o texto vai ao dono com este aviso\n")
     inteira = all([*(r is not None for r in feitos.values()), _conteudo(args, material)])
     julgado = feitos.get(VOLTA)
     return inteira, volta_para_quem_escreveu(julgado.respostas) if julgado else None

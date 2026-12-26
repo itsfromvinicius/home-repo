@@ -70,10 +70,13 @@ def revisao_do_neon(args, frases, lembrada, pedidos):
 def do_post(args, frases, nao):
     if args.tipo not in revisor.VOLTA_NO_TIPO or nao is None:
         return ""
-    voltou = len(nao) >= revisor.VOLTA_A_PARTIR_DE
+    acusou = len(nao) >= revisor.VOLTA_A_PARTIR_DE
+    voltou = acusou and not revisor.volta_calada(frases, args.idioma)
     caderno.guardar_check("\n".join(frase.texto for frase in frases), nao, voltou)
     spec = Path(args.spec).read_text(encoding="utf-8") if args.spec else ""
     aviso = f"AVISO: {len(nao)} “não” no lado volta ({', '.join(nao)}); leia os motivos antes de levar ao dono\n" if voltou else ""
+    if acusou and not voltou:
+        aviso = f"lado volta: {len(nao)} “não”, sem aviso, porque o post não tem primeira pessoa (opinião ou dica); ainda pode ser genérico, leia os motivos\n"
     return aviso + caderno.conferir_leitura(spec) + "\n"
 
 

@@ -138,6 +138,17 @@ class RevisorNeon(ComNeonDeMentira):
                 codigo, saida = self.rodar()
                 self.assertEqual((codigo, "AVISO: 2 “não” no lado volta" in saida), (0, avisa))
 
+    def test_mutante_post_em_ingles_sem_primeira_pessoa_nao_leva_o_aviso_da_volta(self):
+        self.responder(respostas(p_agora={"resposta": "nao"}, p_espanto={"resposta": "nao"}), [])
+        bolo = "Your loaf came out flat"
+        casos = ((bolo, (), False), (f"My loaf is flat\n\n{bolo}", (), True), (f"AI bakes it\n\n{bolo}", (), False), (bolo, ("--idioma", "pt"), True))
+        for n, (abre, extras, avisa) in enumerate(casos):
+            with self.subTest(abre=abre, extras=extras):
+                self.post.write_text(f"{abre}\n\n{FRASE}", encoding="utf-8")
+                codigo, saida = self.rodar("--post", f"pao-{n}", *extras)
+                self.assertEqual((codigo, "AVISO" in saida, "sem aviso, porque o post não tem primeira pessoa" in saida), (0, avisa, not avisa))
+                self.assertIn("[p-agora: não]", saida)
+
     def test_mutante_volta_com_pergunta_sem_resposta_e_revisao_incompleta(self):
         self.responder([r for r in respostas() if r["pergunta"] != "p-espanto"], [])
         codigo, saida = self.rodar()

@@ -26,6 +26,15 @@ Por algumas horas, em 26/12, dois "não" devolviam o texto. Nos 17 posts da prim
 
 Os 8 bons são os 5 aprovados antigos e 3 novos. Dos 3 novos, voltariam os dois que são opinião ou dica direta: as perguntas pedem um fato vivido, e ele gosta de opinião sem fato.
 
+Post em inglês sem primeira pessoa ("I", "my", "mine", "me") não leva o `AVISO` do lado `volta`: é opinião ou dica. As perguntas rodam do mesmo jeito, os motivos saem na tela e as respostas ficam no caderno.
+
+| Nas mesmas respostas, 1ª e 2ª rodada | Aviso em todos | Sem os de opinião ou dica |
+|---|---|---|
+| Bons com aviso, de 8 | 3 e 4 | 1 e 2 |
+| Outros com aviso, de 24 | 19 e 19 | 16 e 16 |
+
+A regra nasceu desses textos. Ela só fica se, em 8 bons novos ou mais, no máximo 1 em cada 8 levar aviso. O custo: um post genérico sem primeira pessoa também sai sem `AVISO`. Em português nada mudou, porque não foi medido.
+
 Post de um bloco só não ganhou régua própria. Havia dois, os dois com quatro "não", ele gostou da ideia dos dois, e nenhum foi recusado: falta com o que comparar.
 
 O lado recebe só o texto, sem a persona nem as falas. A resposta do lado fica no [caderno dos posts](../../scripts/aprender/README.md#caderno-dos-posts), ao lado da decisão do dono. Ele só volta a barrar se uma conta com textos novos separar.

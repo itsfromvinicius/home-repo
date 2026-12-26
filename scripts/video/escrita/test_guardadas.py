@@ -50,6 +50,13 @@ class EconomiaDoNeon(ComNeonDeMentira):
         self.assertEqual((codigo, lados), (0, []))
         self.assertIn("Lados que ainda reprovam: copy", saida)
 
+    def test_mutante_sem_primeira_pessoa_a_volta_e_refeita_mas_nao_entra_nos_avisos(self):
+        self.responder(respostas(p_agora=NAO, p_espanto=NAO), [])
+        self.pedidos(texto=f"Your loaf came out flat\n\n{FRASE}")
+        _codigo, saida, lados = self.pedidos(texto=f"Your two loaves came out flat\n\n{FRASE}")
+        self.assertEqual((lados, "AVISO" in saida), (["volta"], False))
+        self.assertIn("Lados que ainda reprovam: nenhum", self.pedidos(texto=f"Your three loaves came out flat\n\n{FRASE}")[1])
+
     def test_a_volta_que_passa_nao_traz_aviso(self):
         self.responder(respostas(p_voz=NAO), [])
         self.pedidos()
