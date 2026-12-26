@@ -35,6 +35,17 @@ fechar_chrome() {
     sleep .25
   done
 }
+conta_gravada() {
+  python3 -I - "$D/perfil/Default/Cookies" <<'PY'
+import sqlite3, sys
+try:
+    banco = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=1)
+    nomes = {n for (n,) in banco.execute("SELECT name FROM cookies WHERE host_key = '.facebook.com' AND name IN ('c_user', 'xs')")}
+except sqlite3.Error:
+    nomes = set()
+sys.exit(nomes != {"c_user", "xs"})
+PY
+}
 abrir_chrome() {
   fechar_chrome
   rm -f "$R/roteiro" "$R/roteiro.sock"
@@ -86,6 +97,8 @@ abrir-porta)
 roteiro)
   ativo "$LOGIN" && ativo "$CHROME" || { echo "ESPERA: o roteiro só existe com a página de login ligada"; exit 1; }
   [ -S "$R/roteiro.sock" ] && { echo "o roteiro já está ligado"; exit 0; }
+  for _ in $(seq 50); do conta_gravada && break; sleep 1; done
+  conta_gravada || { echo "ESPERA: o login ainda não está gravado; nada foi fechado"; exit 1; }
   touch "$R/roteiro"
   kill "$(cat "$R/chrome.pid")"
   for _ in $(seq 80); do [ -S "$R/roteiro.sock" ] && exec "$0" pedir estado; sleep .5; done

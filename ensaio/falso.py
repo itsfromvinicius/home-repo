@@ -15,15 +15,16 @@ class R(BaseHTTPRequestHandler):
         with open(sys.argv[3],'a') as f: f.write(f"GET {h}{p}\n")
         c=DEB if 'debug' in p else EXP if h.startswith('developers') else LOGIN if p.startswith('/login') else INT if p.startswith('/settings') else CONS if 'dialog' in p else HOME
         self.r(c)
-    def r(self,c,cod=200,**k):
+    def r(self,c,cod=200,cookies=False,**k):
         b=c.encode(); self.send_response(cod); self.send_header('Content-Type','text/html'); self.send_header('Content-Length',str(len(b)))
         for a,v in k.items(): self.send_header(a.replace('_','-'),v)
+        for n in ('c_user','xs') if cookies else (): self.send_header('Set-Cookie',n+'=1; Domain=.facebook.com; Path=/; Max-Age=999999; Secure')
         self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         b=self.rfile.read(int(self.headers['Content-Length'])).decode(errors='replace')
         ok='p=abc' in b
         with open(sys.argv[3],'a') as f: f.write(f"POST senha certa={ok}\n")
-        self.r('',303,Location='/' if ok else '/login/',**({'Set_Cookie':'c_user=1; Domain=.facebook.com; Path=/; Max-Age=999999; Secure'} if ok else {}))
+        self.r('',303,Location='/' if ok else '/login/',cookies=ok)
 s=ThreadingHTTPServer(('127.0.0.1',int(sys.argv[1])),R)
 c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(sys.argv[2])
 s.socket=c.wrap_socket(s.socket,server_side=True); s.serve_forever()
