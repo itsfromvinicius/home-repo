@@ -44,6 +44,17 @@ class Falhas(Base):
         self.assertEqual(len(self.avisos), len(casos))
         self.assertFalse((self.persona / "robo-coleta/falhas.json").exists())
 
+    def test_item_1_depois_de_uma_falha_de_parte_o_captcha_ainda_para_tudo(self):
+        class ComCaptcha(Quebrada):
+            def evaluate(self, roteiro):
+                visto = super().evaluate(roteiro)
+                return visto | {"captcha": True} if self.onde == "home" and roteiro == refs_x_pagina.PAGINA else visto
+
+        aba = ComCaptcha("i/bookmarks", erro=OSError)
+        self.assertEqual((self.ler(aba), self.parado()), ("parou", True))
+        self.assertEqual(aba.visitas, ["notifications", "i/bookmarks", "home"])
+        self.assertEqual(len(self.avisos), 1)
+
     def test_item_2_tela_e_erro_anotam_a_parte_e_seguem_para_a_proxima(self):
         for erro, motivo in ((TimeoutError, "erro (TimeoutError)"), (None, "tela (Parar)")):
             (self.persona / "robo-coleta/leitura-vps.json").unlink(missing_ok=True)
@@ -109,7 +120,7 @@ class NaRotina(Base):
     def test_item_4_o_sininho_tambem_descansa(self):
         for _ in range(3):
             self.rodada(Quebrada("notifications", erro=OSError))
-        self.assertNotIn("notifications", self.rodada(Aba())[1])
+        self.assertEqual(self.rodada(Aba()), ("ok", []))
 
     def test_item_5_falha_isolada_cala_e_a_terceira_avisa_uma_vez(self):
         for vezes, avisos in ((1, 0), (2, 0), (3, 1), (4, 1)):
