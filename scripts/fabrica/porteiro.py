@@ -7,7 +7,7 @@ DE_PR = "agent:review"
 REVISOR_DO_MODELO = ".github/workflows/agent-review.yml"
 BLOQUEADA = "agent:blocked"
 LIGADA = "ligada"
-DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/")
+DA_FABRICA = (".github/", ".sandcastle/", "scripts/fabrica/", ".claude/", ".mcp.json")
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
 

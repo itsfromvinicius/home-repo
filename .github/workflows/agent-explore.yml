@@ -108,6 +108,10 @@ jobs:
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            .sandcastle/package-lock.json
+            scripts/freios/package-lock.json
 
       - name: Install dependencies
         run: |
@@ -121,6 +125,12 @@ jobs:
 
       - name: Keep the Claude key away from the agent's commands
         run: bash scripts/fabrica/blindar.sh
+
+      - name: Cache agent-browser's Chrome
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.agent-browser/browsers
+          key: agent-browser-0.27.0-${{ runner.os }}
 
       - name: Install agent-browser
         run: |

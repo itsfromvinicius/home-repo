@@ -4,7 +4,7 @@ O agente por etiqueta dos outros repositórios está desligado. Para ligar falta
 
 | Passo | Quem faz | Onde está |
 |---|---|---|
-| 1. Etiqueta `agent:implement` na issue | quem tem escrita no repositório | `.github/workflows/agente.yml`, job `liberar` |
+| 1. Etiqueta `ready-for-agent` na issue | quem tem escrita no repositório | `.github/workflows/agente.yml`, job `liberar` |
 | 2. Implementar, sem token de escrita | agente | job `implementar` |
 | 3. Conferir a mudança e abrir a PR em rascunho | código | job `abrir_pr` |
 | 4. Verificações da Fábrica, depois do clique em "Approve and run workflows" | gente | `.github/workflows/fabrica.yml` |
@@ -20,16 +20,16 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 |---|---|---|
 | `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml` | PR em rascunho, já com `agent:review` |
-| `agent:review` na PR | `agent-review.yml`, outra execução, com as regras da principal | parecer, comentários nas linhas e a PR fora de rascunho |
+| `agent:review` na PR | `agent-review.yml`, outra execução | parecer, comentários nas linhas e a PR fora de rascunho |
 
-- Ligar, desligar e ver: `python3 -m scripts.fabrica.agentes liga`, `desliga` ou `estado`. Só o dono liga.
+- Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
-- `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/` ou `scripts/fabrica/` tem revisão manual.
+- `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `scripts/fabrica/`, `.claude/` ou `.mcp.json` tem revisão manual.
 - Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
 
-**Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. O check "Comando do agente não lê a chave" planta uma chave falsa e tenta lê-la. A limpeza não protege contra defeito do próprio Claude Code.
+**Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code.
 
 ## Nomes globais de cada repositório
 

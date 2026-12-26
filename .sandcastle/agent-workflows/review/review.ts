@@ -25,7 +25,6 @@ const result = await runWithExtraction({
     PR_NUMBER: required("PR_NUMBER"),
     BRANCH: required("BRANCH"),
     BASE_REF,
-    RULES: required("FABRICA"),
   },
   output: sandcastle.Output.object({ tag: "comments", schema: reviewSchema }),
   extractionPrompt: extractionPrompt("comments", reviewSchema),

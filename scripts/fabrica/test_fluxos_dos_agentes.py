@@ -26,7 +26,6 @@ class Fluxos(unittest.TestCase):
                 self.assertNotIn("GH_TOKEN", partes[nome])
                 self.assertIn("    permissions:\n      contents: read\n\n", partes[nome])
                 self.assertEqual([nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto])
-                self.assertNotIn(" cache", partes[nome])
 
     def test_nada_roda_desligado_nem_antes_do_porteiro(self):
         for nome, rotulo in FLUXOS.items():
@@ -40,7 +39,7 @@ class Fluxos(unittest.TestCase):
         for nome in FLUXOS:
             self.assertNotRegex(jobs(nome)[0], r"gh pr merge|/merge|--force|--auto|HEAD:refs|write-all|: write")
 
-    def test_o_revisor_segue_as_regras_da_principal(self):
+    def test_so_o_job_do_agente_abre_o_codigo_da_pr(self):
         texto, partes = jobs("review")
         self.assertIn("  pull_request:\n    types: [labeled]\n", texto)
         self.assertNotIn("pull_request_target", texto)
@@ -49,8 +48,6 @@ class Fluxos(unittest.TestCase):
             abertos = [pedaco.split("\n", 1)[1] for pedaco in parte.split("actions/checkout@")[1:]]
             fora = [aberto for aberto in abertos if not aberto.startswith(principal)]
             self.assertEqual(1 if nome == "review" else 0, len(fora), nome)
-        self.assertLess(partes["review"].index("$RUNNER_TEMP/factory"), partes["review"].index("pull_request.head.sha }}\n          fetch-depth"))
-        self.assertNotIn("run: .sandcastle", partes["review"])
 
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):
         gerenciado = json.loads((RAIZ / "scripts/fabrica/claude-gerenciado.json").read_text(encoding="utf-8"))

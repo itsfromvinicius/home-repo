@@ -8,7 +8,7 @@ on:
         required: true
       rotulo_agente:
         type: string
-        default: agent:implement
+        default: ready-for-agent
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false

@@ -1,5 +1,4 @@
 import datetime
-import hashlib
 import json
 import os
 import re
@@ -12,10 +11,8 @@ from scripts.fabrica.agente import PERMISSOES
 
 FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml")
 AVISO = "<!-- factory:status -->"
-MARCA = re.compile(r"<!-- factory:ticket ([0-9]+) ([0-9a-f]{64}) -->")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
-MUDOU = "> The ticket changed after this pull request was built. Say so in the verdict, and judge against the text below.\n\n"
 
 
 def gh(caminho, *args):
@@ -91,17 +88,11 @@ def em_texto(issue):
     return texto + "\n"
 
 
-def marca(issue):
-    resumo = hashlib.sha256(f"{issue['title']}\n{issue['body']}".encode()).hexdigest()
-    return f"<!-- factory:ticket {issue['number']} {resumo} -->"
-
-
 def ticket(ambiente):
     issue = ler_issue(ambiente["GITHUB_REPOSITORY"], ambiente["ISSUE_NUMBER"])
     if issue is None:
         raise SystemExit("quem escreveu a issue não tem escrita no repositório")
     Path("/tmp/ticket.md").write_text(em_texto(issue), encoding="utf-8")
-    Path("/tmp/ticket-mark").write_text(marca(issue) + "\n", encoding="utf-8")
 
 
 def lote(ambiente):
@@ -126,9 +117,7 @@ def spec(ambiente):
     issue = ler_issue(repo, numero) if numero else None
     texto = SEM_SPEC
     if issue:
-        antiga = MARCA.search(corpo)
-        texto = MUDOU if antiga and antiga.group(0) != marca(issue) else ""
-        texto += f"# Ticket #{issue['number']}: {issue['title']}\n\n{issue['body']}\n"
+        texto = f"# Ticket #{issue['number']}: {issue['title']}\n\n{issue['body']}\n"
     Path("/tmp/review-spec.md").write_text(texto, encoding="utf-8")
 
 

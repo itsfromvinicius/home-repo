@@ -93,7 +93,7 @@ class LigarAgente(unittest.TestCase):
 
     def test_sem_a_etiqueta_diz_que_falta(self):
         saida = self.ensaiar(RepoDeMentira(rotulo=False))[1]
-        self.assertIn("falta: a etiqueta agent:implement", saida)
+        self.assertIn("falta: a etiqueta ready-for-agent", saida)
 
     def test_chamada_de_outra_versao_seria_trocada(self):
         saida = self.ensaiar(RepoDeMentira(chamada=ligar_agente.texto_da_chamada("v0")), "--etiqueta", "v1")[1]

@@ -1,6 +1,7 @@
 {
   "env": {
-    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com"
   },
   "includeCoAuthoredBy": false,
   "allowManagedHooksOnly": true,

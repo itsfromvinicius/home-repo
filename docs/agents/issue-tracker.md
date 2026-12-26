@@ -56,4 +56,4 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 | `agent:blocked` | nada; a execução falhou, e o comentário diz como repetir |
 | `needs-a-human` | nada; espera uma decisão de gente |
 
-`ready-for-agent`, da triagem, não começa agente nenhum.
+`ready-for-agent`, da triagem, não começa agente neste repositório.

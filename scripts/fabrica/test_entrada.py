@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import agentes, entrada
+from scripts.fabrica import entrada
 
 REPO = "dono/repo"
 DONO, FORA = {"login": "dono", "id": 1}, {"login": "fora", "id": 2}
@@ -54,11 +54,6 @@ class Entrada(unittest.TestCase):
         self.assertEqual(8, entrada.numero_do_ticket(REPO, "minha", f"Closes https://github.com/{REPO}/issues/8"))
         self.assertIsNone(entrada.numero_do_ticket(REPO, "minha", "Closes https://github.com/outro/repo/issues/8"))
 
-    def test_a_marca_muda_com_o_texto_da_issue(self):
-        antes = entrada.marca(ISSUE)
-        self.assertRegex(antes, entrada.MARCA)
-        self.assertNotEqual(antes, entrada.marca({**ISSUE, "body": "Outro"}))
-
     def test_a_conta_do_dia_ignora_o_que_nao_rodou(self):
         self.respostas[f"repos/{REPO}/actions/runs/3/jobs"] = {"total_count": 0}
         self.respostas[f"repos/{REPO}/actions/runs/4/jobs"] = {"total_count": 2}
@@ -86,26 +81,13 @@ class Entrada(unittest.TestCase):
         pr = {"number": 9, "state": "open", "user": DONO, "base": {"ref": "main"}, "head": {"sha": "a1", "repo": {"full_name": REPO}}}
         evento = {"action": "labeled", "label": {"name": "agent:review"}, "pull_request": pr, "sender": DONO, "repository": {"default_branch": "main"}}
         casos = [([{"filename": "x.py"}], "a1", "sim"), ([{"filename": "x.py"}], "b2", ""), ([], "a1", "sim"), ([{"filename": "x.py"}] * 3000, "a1", "")]
-        casos += [([{"filename": "x.py"}, {"filename": nome}], "a1", "") for nome in (".github/a.yml", ".sandcastle/a.ts", "scripts/fabrica/a.py", ".GitHub/a.yml")]
+        casos += [([{"filename": "x.py"}, {"filename": nome}], "a1", "") for nome in (".github/a.yml", ".sandcastle/a.ts", "scripts/fabrica/a.py", ".GitHub/a.yml", ".claude/settings.json", ".mcp.json")]
         casos += [([{"filename": "x.yml", "previous_filename": ".github/x.yml"}], "a1", "")]
         for arquivos, head, esperado in casos:
             with self.subTest(arquivos=arquivos[-1:], head=head):
                 self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [arquivos]
                 self.respostas[f"repos/{REPO}/pulls/9"] = {"head": {"sha": head}}
                 self.assertEqual(f"liberado={esperado}\n", self.liberado(evento))
-
-
-class Chave(unittest.TestCase):
-    def test_estado_so_le(self):
-        valores = {"FABRICA_AGENTES": "ligada", "FABRICA_TETO": "5"}
-        with mock.patch.object(agentes, "ler", side_effect=lambda _, nome: valores[nome]), mock.patch.object(agentes, "execucoes_de_hoje", return_value=2), \
-                mock.patch.object(agentes, "gravar") as gravar:
-            self.assertEqual(f"{REPO}: agentes ligados; hoje rodaram 2 de 5.", agentes.estado(REPO))
-            agentes.main(["estado", "--repo", REPO])
-            gravar.assert_not_called()
-            agentes.main(["liga", "--repo", REPO])
-            agentes.main(["desliga", "--repo", REPO])
-            self.assertEqual([mock.call(REPO, "ligada"), mock.call(REPO, "desligada")], gravar.call_args_list)
 
 
 if __name__ == "__main__":
