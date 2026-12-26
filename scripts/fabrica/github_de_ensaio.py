@@ -19,7 +19,7 @@ class GitHub:
         self.log, self.repetidas, self.autores = "FAIL: test_x", [], []
 
     def pr(self, numero=5, head=HEAD, corpo=CORPO):
-        self.prs[numero] = {"number": numero, "state": "open", "body": corpo, "head": {"sha": head, "repo": {"full_name": "X/y"}}, "base": {"ref": "main", "repo": {"owner": {"login": "x", "id": 7}}}, "merged": False, "liga": []}
+        self.prs[numero] = {"number": numero, "state": "open", "body": corpo, "head": {"sha": head, "ref": "ramo", "repo": {"full_name": "X/y"}}, "base": {"ref": "main", "repo": {"owner": {"login": "x", "id": 7}}}, "merged": False, "liga": []}
         self.rotulos[numero] = ["fabrica:na-fila-esperando-checks"]
         for nome in mesclar.EXIGIDOS:
             self.check(head, nome)
@@ -60,10 +60,11 @@ class GitHub:
         del self.ramos[ramo]
 
     def mover_ref(self, dado, ramo):
-        if self.antes_de_avancar:
-            self.antes_de_avancar.pop(0)()
-        if self.protegida or (ramo == "main" and (dado["force"] or not dado["sha"].startswith(self.ramos[ramo] + "+"))):
-            raise erro(422)
+        if ramo == "main":
+            if self.antes_de_avancar:
+                self.antes_de_avancar.pop(0)()
+            if self.protegida or dado["force"] or not dado["sha"].startswith(self.ramos[ramo] + "+"):
+                raise erro(422)
         self.ramos[ramo] = dado["sha"]
 
     def somar(self, dado):

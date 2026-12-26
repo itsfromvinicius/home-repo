@@ -78,7 +78,8 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 | `fabrica:dono` | o sim do dono |
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
 | `fabrica:foto` | o revisor abrir a página e deixar a foto dele neste commit (`agent:review` de novo) |
-| `fabrica:corrigir` | consertar os achados, ou o que quebrou na soma, e pôr `agent:review` de novo |
+| `fabrica:corrigir` | nada: o agente do conserto já foi chamado e põe `agent:review` quando termina |
+| `needs-a-human` | gente: o conserto desistiu, com o motivo no comentário |
 | `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
 
 - Liga com as variáveis `FABRICA_REVISAO` e `FABRICA_MERGE` iguais a `ligada`. Sem elas, nada roda.
@@ -91,5 +92,21 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - Cada execução usa o código do commit em que nasceu (`github.workflow_sha`), para o fluxo e o código nunca virem de versões diferentes.
 - Repor `agent:review` no mesmo commit só vale se a PR está em `fabrica:parada` ou `fabrica:foto`.
 - Quem sai da fila recebe o motivo na PR, e as outras seguem.
+- A soma nasce com o dono do repositório como autor. A API de merge assina como robô, e o freio `autoria` reprova.
+
+### Quando um check fica vermelho
+
+`falha.py` lê o log e decide o que quebrou:
+
+| O que quebrou | Como sabe | O que acontece |
+|---|---|---|
+| Máquina | job cancelado ou estourado, passo de preparo, erro de rede | repete só o que falhou, até 2 vezes; depois `fabrica:parada` |
+| Fila | só o freio `autoria` reprovou | `fabrica:parada`: não é defeito da PR |
+| Código | o resto | `fabrica:corrigir`, e o `corrigir.yml` chama o agente |
+
+- O agente do conserto reproduz o vermelho, acha a causa, conserta e roda de novo. Ele não tem token de escrita: devolve os commits, e outro job confere e empurra, sem force.
+- Conserto que mexe em teste que já existe, freio, limite, exceção, dependência ou `.github/`, ou que cala aviso, não é empurrado e chama gente.
+- São no máximo 3 consertos por PR, contados nos comentários do robô. Falha de máquina e da fila não gasta tentativa.
+- Consertada, a PR volta para `agent:review`: o conserto também é revisado antes do merge.
 - Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.
