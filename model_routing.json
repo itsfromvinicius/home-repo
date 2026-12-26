@@ -2,6 +2,7 @@
   "default": "implement",
   "routes": {
     "orchestrate": { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
+    "chefe":       { "model": "claude-bridge/claude-sonnet-5-6", "thinking": "medium" },
     "plan":        { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
     "review":      { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
     "implement":   { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" },
@@ -10,7 +11,7 @@
     "secondmate":  { "model": "claude-bridge/claude-opus-5-6",   "thinking": "low" }
   },
   "on_request": {
-    "fable": { "model": "claude-bridge/claude-fable-5-2", "thinking": "high" },
+    "fable": { "model": "claude-bridge/claude-fable-5-2", "thinking": "medium" },
     "opus":  { "model": "claude-bridge/claude-opus-5-6",   "thinking": "medium" }
   }
 }

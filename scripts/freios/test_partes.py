@@ -22,7 +22,7 @@ class ASomaDasPartes(unittest.TestCase):
     def setUpClass(cls):
         carregador = unittest.TestLoader()
         cls.todos = list(partes.achatar(carregador.discover(str(RAIZ))))
-        cls.medidas = carregar_json("rapidos.json")
+        cls.medidas = carregar_json("tempos.json")
         cls.fatias = [partes.da_parte(cls.todos, cls.medidas, n, QUANTAS) for n in range(1, QUANTAS + 1)]
 
     def test_a_soma_roda_exatamente_os_testes_do_discover_sem_faltar_nem_repetir(self):

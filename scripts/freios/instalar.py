@@ -41,6 +41,13 @@ DO_REPOSITORIO = {
     "scripts/freios/ruff.toml",
     ".github/PULL_REQUEST_TEMPLATE.md",
 }
+APOSENTADOS = [
+    ".githooks/pre-push",
+    "scripts/freios/rapidos.json",
+    "scripts/freios/rapidos.py",
+    "scripts/freios/rapidos_tempos.py",
+    "scripts/freios/test_rapidos.py",
+]
 IGNORADOS = ["__pycache__/", "*.pyc", ".env", "node_modules/"]
 CHECKS = ["Freios", "Registro da PR", "Auditoria de dependências"]
 APP_DO_ACTIONS = 15368
@@ -158,6 +165,14 @@ def copiar(pasta, slug, arquivos, proprios=()):
         if caminho.startswith(".githooks/"):
             (pasta / caminho).chmod(0o755)
     return mudados
+
+
+def aposentar(pasta, rodar_=rodar):
+    proprios = proprios_do_alvo(pasta, APOSENTADOS, rodar_)
+    tirados = [c for c in APOSENTADOS if c not in proprios and (pasta / c).exists()]
+    for caminho in tirados:
+        (pasta / caminho).unlink()
+    return tirados
 
 
 def protecao_nova(checks):
@@ -320,7 +335,8 @@ def planejar(args, slug, pasta, rodar_=rodar):
     ramo = preparar_pasta(slug, pasta, novo, rodar_)
     arquivos = arquivos_do_home(rodar_)
     proprios = [] if novo else proprios_do_alvo(pasta, arquivos, rodar_)
-    plano = Plano(slug, pasta, ramo, copiar(pasta, slug, arquivos, proprios), proprios)
+    mudados = copiar(pasta, slug, arquivos, proprios) + ([] if novo else aposentar(pasta, rodar_))
+    plano = Plano(slug, pasta, ramo, mudados, proprios)
     plano.privado = not novo and e_privado(slug, rodar_)
     if plano.privado:
         return plano

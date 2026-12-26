@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from scripts.aprender.amostra import LISTAS
+from scripts.freios.contexto import carregar_json
 
 REPO = Path(__file__).resolve().parents[2]
 REAL = "turquesa voa baixo sobre o farol"
@@ -15,6 +16,7 @@ DA_IA = "o pinguim coleciona selos antigos"
 DO_LAVISH = "uma bicicleta verde atravessou nuvens"
 DA_MESA = "três marmotas dançam no telhado"
 INVENTADO = "conteúdo inventado"
+EMAIL_DO_DONO = carregar_json("limites.json")["autoria"]["emails_do_dono"][0]
 SEM_GANCHO = ("core.hooksPath=/dev/null",)
 
 
@@ -47,7 +49,7 @@ class Vazamento(unittest.TestCase):
         limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")}
         limpo["PATH"] = f"{self.casa / 'bin'}{os.pathsep}{limpo['PATH']}"
         limpo |= {"HOME": str(self.casa), "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-        nome = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        nome = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}"]
         return subprocess.run(["git", *nome, *args], cwd=self.repo, env=limpo, capture_output=True, text=True)
 
     def commitar(self, mensagem, conteudo, onde="scripts/aprender/nota.md", config=()):
@@ -93,6 +95,12 @@ class Vazamento(unittest.TestCase):
         for frase in (DA_IA, DO_LAVISH, DA_MESA):
             with self.subTest(frase=frase):
                 self.recusado(self.commitar("nota", frase), "frase de mensagem real")
+
+    def test_o_mesmo_gancho_recusa_coautor(self):
+        antes = self.git("rev-parse", "HEAD").stdout
+        self.assertNotEqual(self.commitar("nota\n\nCo-authored-by: A <a@example.com>", INVENTADO).returncode, 0)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, antes)
+        self.aceito(self.commitar("nota", INVENTADO))
 
     def test_arquivo_privado_que_falta_recusa_dizendo_qual(self):
         for arquivo, trecho in (
