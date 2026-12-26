@@ -98,7 +98,7 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 | `fabrica:dono` | o sim do dono |
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
 | `fabrica:foto` | o revisor abrir a página e deixar a foto dele neste commit (`agent:review` de novo) |
-| `fabrica:corrigir` | nada: o agente do conserto já foi chamado e põe `agent:review` quando termina |
+| `fabrica:corrigir` | nada: o agente do conserto já foi chamado e chama a conferência quando termina |
 | `needs-a-human` | gente: o conserto desistiu, com o motivo no comentário |
 | `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
 
@@ -131,6 +131,8 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 - O que o agente entrega passa pela busca de segredo de `entrega.py` duas vezes: antes do artefato e antes do push.
 - O conserto conta no `FABRICA_TETO`. PR que mexe na Fábrica não chama o agente: vai para gente.
 - São no máximo 3 consertos por PR, contados nos comentários do robô. Falha de máquina e da fila não gasta tentativa.
-- Consertada, a PR volta para `agent:review`: o conserto também é revisado antes do merge.
+- Cada PR tem uma revisão completa. Depois de um conserto roda só a conferência (`revisar.yml`): um agente sem ferramenta lê a diferença desde o commit revisado, confere os achados e não faz commit. A porta, o risco e a tela da revisão completa continuam valendo. Conserto que muda a tela volta para `agent:review`, porque a foto é do commit exato.
+- O revisor aponta, conserta o que tem conserto claro e olha o CI do commit que leu antes de entregar. Os agentes de implement, review e conserto têm `gh` com o token do job, que só lê: push, comentário e etiqueta ficam no job separado. As recusas do conserto (teste, limite, supressão) valem para os commits dele.
+- A contagem dos testes no fim do corpo é escrita por código (`evidencia.py`), com o link do CI do commit. Ela fica fora da marca do corpo e não gasta conserto.
 - Tarefa só fecha com a PR na main. `Part of #N` não fecha. O spec fecha quando a última filha fecha. Merge feito por gente passa pelo `fechar-tarefas.yml`, que só roda com `FABRICA_MERGE` em `ligada`; para repetir, ponha `fabrica:fechar-tarefas` na PR.
 - O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.

@@ -11,6 +11,9 @@ from scripts.fabrica import porteiro
 
 RAIZ = Path(__file__).resolve().parents[2]
 FLUXOS = {"implement": "agent:implement", "review": "agent:review", "explore": "agent:explore"}
+LEITURA = "    permissions:\n" + "".join(
+    f"      {alvo}: read\n" for alvo in ("contents", "issues", "pull-requests", "actions", "checks")
+)
 
 
 def jobs(nome):
@@ -49,8 +52,8 @@ class Fluxos(unittest.TestCase):
             _, partes = jobs(nome)
             with self.subTest(nome=nome):
                 self.assertNotIn("FACTORY_PAT", partes[nome])
-                self.assertNotIn("GH_TOKEN", partes[nome])
-                self.assertIn("    permissions:\n      contents: read\n\n", partes[nome])
+                self.assertNotRegex(partes[nome], r"GH_TOKEN: (?!\$\{\{ github\.token \}\}\n)")
+                self.assertIn("    permissions:\n      contents: read\n", partes[nome])
                 self.assertEqual(
                     [nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto]
                 )
@@ -129,6 +132,18 @@ class Fluxos(unittest.TestCase):
                 self.assertIn("Never run the whole suite here", pedido)
                 self.assertIn(f'claudeAgent("{papel}")', (pasta / papel / f"{papel}.ts").read_text(encoding="utf-8"))
                 self.assertIn(f'{papel}: "{modelo}"', comum)
+
+    def test_o_agente_le_o_github_e_nao_escreve(self):
+        for nome in ("implement", "review"):
+            with self.subTest(nome=nome):
+                pedido = (RAIZ / f".sandcastle/agent-workflows/{nome}/prompt.md").read_text(encoding="utf-8")
+                self.assertIn("a token that only reads", pedido)
+                self.assertIn(LEITURA, jobs(nome)[1][nome])
+                self.assertEqual(1, jobs(nome)[1][nome].count("GH_TOKEN: ${{ github.token }}"))
+
+    def test_o_conserto_do_revisor_e_conferido_antes_do_push(self):
+        publica = jobs("review")[1]["publish"]
+        self.assertLess(publica.index("revisar commits-do-revisor"), publica.index("FACTORY_PAT"))
 
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):
         gerenciado = json.loads((RAIZ / "scripts/fabrica/claude-gerenciado.json").read_text(encoding="utf-8"))

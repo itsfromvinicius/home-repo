@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 
 from scripts.fabrica.porta import marca_do_corpo
@@ -8,6 +9,7 @@ CORRIGIR, DONO, LINHA, FOTO, PRONTA, PARADA = (
     f"fabrica:{nome}" for nome in ("corrigir", "dono", "porta", "foto", "na-fila-esperando-checks", "parada")
 )
 HUMANO, ROBO, CONSERTOS = "needs-a-human", ("github-actions[bot]", 41898282), 3
+FEITO = re.compile(r"<!-- fabrica:conserto ([0-9a-f]{40}) -->")
 
 
 class Recusa(Exception):
@@ -47,6 +49,11 @@ def comentar(repo, numero, corpo):
 def chamar_o_conserto(repo, principal, numero, corrida=""):
     entrada = {"ref": principal, "inputs": {"numero": str(numero), "corrida": str(corrida)}}
     gh(f"repos/{repo}/actions/workflows/corrigir.yml/dispatches", "--input", "-", entrada=json.dumps(entrada))
+
+
+def chamar_a_conferencia(repo, principal, numero):
+    entrada = {"ref": principal, "inputs": {"numero": str(numero)}}
+    gh(f"repos/{repo}/actions/workflows/revisar.yml/dispatches", "--input", "-", entrada=json.dumps(entrada))
 
 
 def paginas(caminho):

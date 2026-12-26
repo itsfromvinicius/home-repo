@@ -55,7 +55,7 @@ class Base(unittest.TestCase):
         self.github = GitHub()
         self.github.pr(5, self.head, CORPO)
         self.github.prs[5]["title"], self.github.rotulos[5] = "t", ["fabrica:corrigir", "bug"]
-        self.empurrados, self.arquivos = [], [{"filename": "a.py"}]
+        self.empurrados, self.arquivos, self.chamadas = [], [{"filename": "a.py"}], []
         for alvo, nome, troca in (
             (comum, "gh", self.chamar),
             (conserto, "gh", self.chamar),
@@ -81,6 +81,9 @@ class Base(unittest.TestCase):
         return rodar_git(self.casa, "rev-parse", "HEAD")
 
     def chamar(self, caminho, *args, entrada=None, token=None):
+        self.chamadas.append((caminho, entrada))
+        if caminho.endswith("/revisar.yml/dispatches"):
+            return None
         if token and "/labels" in caminho:
             self.github.rotulos[5] += json.loads(entrada)["labels"]
             return None
@@ -216,11 +219,20 @@ class Empurrar(Base):
         with mock.patch.object(conserto.subprocess, "run", sem_rede):
             conserto.empurrar(self.ambiente())
 
-    def test_conserto_do_codigo_volta_para_a_revisao(self):
+    def conferencias(self):
+        return [entrada for caminho, entrada in self.chamadas if caminho.endswith("/revisar.yml/dispatches")]
+
+    def test_conserto_de_tela_volta_para_quem_tira_a_foto(self):
+        self.agente({"a.css": "a {}\n"})
+        self.empurrar()
+        self.assertEqual((self.conferencias(), self.github.rotulos[5]), ([], ["bug", "agent:review"]))
+
+    def test_conserto_do_codigo_so_chama_a_conferencia(self):
         novo = self.agente({"a.py": "x = 3\n", "test_novo.py": "assert 1\n"})
         self.empurrar()
         self.assertEqual(self.empurrados, [f"{novo}:refs/heads/pr"])
-        self.assertEqual(self.github.rotulos[5], ["bug", "agent:review"])
+        self.assertEqual(self.github.rotulos[5], ["bug"])
+        self.assertEqual([json.loads(um) for um in self.conferencias()], [{"ref": "main", "inputs": {"numero": "5"}}])
         self.assertEqual(conserto.feitos(self.paginas("")), 1)
 
     def test_afrouxar_para_e_chama_gente(self):
@@ -273,7 +285,8 @@ class Empurrar(Base):
         corpo.write_text(CORPO.replace("Conserta x.", "Conserta y."), encoding="utf-8")
         self.empurrar()
         self.assertIn("Conserta y.", self.github.prs[5]["body"])
-        self.assertEqual((self.empurrados, self.github.rotulos[5]), ([], ["bug", "agent:review"]))
+        self.assertEqual((self.empurrados, self.github.rotulos[5]), ([], ["bug"]))
+        self.assertEqual(len(self.conferencias()), 1)
 
     def test_branch_que_andou_nao_recebe_nada(self):
         self.agente({"a.py": "x = 3\n"})

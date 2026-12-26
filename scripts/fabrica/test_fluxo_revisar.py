@@ -25,7 +25,9 @@ class Trabalhos(unittest.TestCase):
         return set((achado[1] or "").split("\n")) - {""}
 
     def test_leu_todos_os_trabalhos(self):
-        self.assertEqual(list(self.trabalhos), ["liberar", "agente", "porta", "escrita", "esperar", "juntar", "parar"])
+        self.assertEqual(
+            list(self.trabalhos), ["liberar", "agente", "porta", "escrita", "evidencia", "esperar", "juntar", "parar"]
+        )
 
     def test_nenhum_checkout_e_da_pr(self):
         refs = re.findall(r"(?m)^          ref: (.+)$", self.texto)
@@ -47,7 +49,7 @@ class Trabalhos(unittest.TestCase):
     def test_quem_escreve(self):
         self.assertIn("\npermissions: {}\n", self.texto)
         escrevem = {nome for nome in self.trabalhos if any("write" in p for p in self.permissoes(nome))}
-        self.assertEqual(escrevem, {"escrita", "esperar", "juntar", "parar"})
+        self.assertEqual(escrevem, {"escrita", "evidencia", "esperar", "juntar", "parar"})
         self.assertEqual(
             {nome for nome in self.trabalhos if "      contents: write" in self.permissoes(nome)}, {"juntar"}
         )
@@ -65,7 +67,9 @@ class Trabalhos(unittest.TestCase):
 
     def test_revisao_recusada_nao_chama_agente_e_avisa_na_pr(self):
         self.assertIn("      recusada: ${{ steps.liberar.outputs.recusada }}\n", self.trabalhos["liberar"])
-        self.assertIn("    if: ${{ " + TERMINOU + " }}\n", self.trabalhos["liberar"])
+        self.assertIn(
+            "    if: ${{ github.event_name == 'workflow_dispatch' || " + TERMINOU + " }}\n", self.trabalhos["liberar"]
+        )
         self.assertIn(
             "needs.liberar.outputs.manual == '' && needs.liberar.outputs.recusada == '' && ", self.trabalhos["agente"]
         )
@@ -80,7 +84,7 @@ class Trabalhos(unittest.TestCase):
             self.trabalhos["esperar"],
         )
         self.assertIn(
-            "\n  group: fabrica-revisar-${{ "
+            "\n  group: fabrica-revisar-${{ inputs.numero && format('pr-{0}', inputs.numero) || "
             + TERMINOU
             + " && github.event.workflow_run.head_branch || github.run_id }}\n  queue: max\n",
             self.texto,
@@ -98,7 +102,7 @@ class Conserto(unittest.TestCase):
             if "secrets." in texto
         }
         self.assertEqual(com_chave, {"agente": {"CLAUDE_CODE_OAUTH_TOKEN"}, "empurrar": {"FACTORY_PAT"}})
-        self.assertNotIn("github.token", self.trabalhos["agente"])
+        self.assertEqual(self.trabalhos["agente"].count("GH_TOKEN: ${{ github.token }}"), 1)
         self.assertNotIn(": write", self.trabalhos["agente"])
 
     def test_fabrica_desligada_nao_fecha_tarefa(self):
@@ -147,6 +151,12 @@ class Conserto(unittest.TestCase):
     def test_o_que_sai_do_agente_passa_pela_busca_de_segredo_antes_do_artefato(self):
         agente = self.trabalhos["agente"]
         self.assertLess(agente.index("python3 -P -m scripts.fabrica.entrega guardar"), agente.index("upload-artifact"))
+
+    def test_so_o_terceiro_conserto_sobe_de_modelo(self):
+        raiz = FLUXOS.parents[1]
+        roteiro = (raiz / ".sandcastle/agent-workflows/conserto/conserto.ts").read_text(encoding="utf-8")
+        self.assertIn('claudeAgent(process.env.VEZ === "3" ? "review" : "implement")', roteiro)
+        self.assertIn("VEZ: ${{ needs.liberar.outputs.vez }}", self.trabalhos["agente"])
 
     def test_repetir_so_o_que_falhou_nao_chama_agente(self):
         for fluxo in ("corrigir", "revisar"):

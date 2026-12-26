@@ -6,15 +6,17 @@ import subprocess
 import time
 from pathlib import Path
 
-from scripts.fabrica import entrada, entrega, falha, porta, porteiro, veredito
+from scripts.fabrica import conferencia, entrada, entrega, falha, foto, porta, porteiro, veredito
 from scripts.fabrica.agente import proibidos
 from scripts.fabrica.comum import (
     CONSERTOS,
     CORRIGIR,
+    FEITO,
     HUMANO,
     PARADA,
     ROBO,
     Recusa,
+    chamar_a_conferencia,
     comentar,
     gh,
     git,
@@ -24,7 +26,6 @@ from scripts.fabrica.comum import (
 )
 
 REVISAR, PAUSA_S, ESPERA_DO_HEAD_S, MAXIMO_DO_CORPO = "agent:review", 5, 120, 60_000
-FEITO = re.compile(r"<!-- fabrica:conserto ([0-9a-f]{40}) -->")
 DE_TESTE = re.compile(
     r"(?:^|/)(?:tests?|e2e|__tests__)/|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$|\.(?:test|spec)\.\w+$",
     re.IGNORECASE,
@@ -189,6 +190,31 @@ def esperar_o_head(repo, numero, novo):
         time.sleep(PAUSA_S)
 
 
+def conferir_o_revisor(ambiente):
+    novo, principal = ambiente["LEFT_SHA"], f"origin/{ambiente['BASE_REF']}"
+    ruins = afrouxa(ambiente["HEAD_SHA"], principal, novo)
+    if ruins:
+        motivo = f"o conserto do revisor mexe no que não pode: {', '.join(ruins)[:300]}"
+        with Path(ambiente["VEREDITO"]).open("a", encoding="utf-8") as arquivo:
+            arquivo.write(f"\n**Não empurrado:** {motivo}. Precisa de gente.\n")
+        raise Recusa(motivo)
+
+
+def chamar_de_volta(ambiente, novo):
+    repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"]
+    partida = conferencia.desde(ambiente["HEAD"], f"origin/{ambiente['PRINCIPAL']}", novo)
+    if not foto.muda_a_tela(mudados(partida, novo)):
+        chamar_a_conferencia(repo, ambiente["PRINCIPAL"], numero)
+        return
+    gh(
+        f"repos/{repo}/issues/{numero}/labels",
+        "--input",
+        "-",
+        entrada=json.dumps({"labels": [REVISAR]}),
+        token=ambiente["FABRICA_TOKEN"],
+    )
+
+
 def empurrar(ambiente):
     repo, numero, head = ambiente["GITHUB_REPOSITORY"], ambiente["NUMERO"], ambiente["HEAD"]
     pasta, pr = Path(ambiente["RUNNER_TEMP"], "conserto"), ler_a_pr(ambiente)
@@ -251,13 +277,7 @@ def empurrar(ambiente):
             token=ambiente["FABRICA_TOKEN"],
         )
     trocar_etiqueta(repo, numero, None)
-    gh(
-        f"repos/{repo}/issues/{numero}/labels",
-        "--input",
-        "-",
-        entrada=json.dumps({"labels": [REVISAR]}),
-        token=ambiente["FABRICA_TOKEN"],
-    )
+    chamar_de_volta(ambiente, novo)
 
 
 def falhou(ambiente):
@@ -270,4 +290,9 @@ def falhou(ambiente):
     trocar_etiqueta(repo, numero, PARADA)
 
 
-PASSOS = {"conserto-liberar": liberar, "conserto-empurrar": empurrar, "conserto-falhou": falhou}
+PASSOS = {
+    "conserto-liberar": liberar,
+    "conserto-empurrar": empurrar,
+    "conserto-falhou": falhou,
+    "commits-do-revisor": conferir_o_revisor,
+}

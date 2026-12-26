@@ -5,7 +5,7 @@ import { claudeAgent, idleTimeoutSeconds, required } from "../shared/common";
 
 await sandcastle.run({
   name: "conserto",
-  agent: claudeAgent(),
+  agent: claudeAgent(process.env.VEZ === "3" ? "review" : "implement"),
   cwd: required("PASTA_DA_PR"),
   idleTimeoutSeconds,
   sandbox: noSandbox(),
