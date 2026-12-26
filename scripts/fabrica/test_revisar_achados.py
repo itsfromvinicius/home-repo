@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest import mock
 
-from scripts.fabrica import revisar
+from scripts.fabrica import revisar, veredito
 from scripts.fabrica.test_revisar import Base
 
 
@@ -31,6 +31,37 @@ class Achados(Base):
         self.assertIn("conserto", visto["diff"])
         self.assertNotIn("a.md", visto["diff"])
         self.assertEqual(len(visto["achados_da_revisao_anterior"]), 1)
+
+    def nada_publico(self):
+        marca = veredito.ler_marca(self.github.comentarios[-2]["body"])
+        tudo = [marca, self.revisao, *self.github.comentarios, self.github.portas]
+        for detalhe in ("entra sem login", "docs/adr/a.md", "diz o contrário"):
+            self.assertNotIn(detalhe, json.dumps(tudo, ensure_ascii=False))
+        return marca
+
+    def test_furo_vai_para_gente_sem_o_detalhe_e_a_volta_e_inteira(self):
+        self.mudar_a_pr("docs/adr/a.md", "FURO\n")
+        self.tudo()
+        self.assertEqual((self.github.rotulos, self.github.consertos), (["bug", "needs-a-human"], []))
+        self.assertEqual(self.nada_publico()["veredito"], "FINDINGS")
+        self.assertEqual(self.github.portas[-1][1], "failure")
+        self.assertIn("fora do GitHub", self.github.comentarios[0]["body"])
+        self.mudar_a_pr("docs/adr/b.md", "conserto\n")
+        self.github.rotulos = ["agent:review"]
+        self.tudo()
+        visto = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))
+        self.assertIn("docs/adr/a.md", visto["diff"])
+
+    def test_furo_pequeno_vira_issue_sem_detalhe_e_nao_volta_ao_revisor(self):
+        self.mudar_a_pr("docs/adr/a.md", "FURO-PEQUENO\n")
+        with mock.patch.object(revisar, "abrir_issues", return_value=[]) as abrir:
+            self.tudo()
+        self.assertEqual(self.nada_publico()["veredito"], "CLEAN")
+        self.assertNotIn("login", str(abrir.call_args))
+        self.mudar_a_pr("docs/adr/b.md", "mais\n")
+        self.tudo()
+        visto = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))
+        self.assertEqual((visto["achados_da_revisao_anterior"], "a.md" in visto["diff"]), ([], False))
 
     def test_cada_achado_chama_o_conserto_ate_o_teto(self):
         etiquetas = []

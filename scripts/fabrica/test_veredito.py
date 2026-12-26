@@ -111,6 +111,20 @@ class Veredito(unittest.TestCase):
             with self.subTest(resposta=ruim[:90]):
                 self.recusada(ruim)
 
+    def test_achado_de_seguranca_perde_o_detalhe_mesmo_sem_a_marca_do_modelo(self):
+        for muda in ({"seguranca": True}, {"prova": "o token aparece com lista vazia"}):
+            outro = {**ACHADO, **muda, "oque": "outra lista vazia"}
+            porta_dita = {**PORTA, "motivo": "a lista vazia não volta"}
+            dado = self.ler(
+                resposta({**LIMPA, "porta": porta_dita, "achados": [{**ACHADO, **muda}, outro, {**ACHADO, "linha": 9}]})
+            )
+            escondido, segundo, comum = dado["achados"]
+            for texto in (escondido, segundo, dado["porta"]):
+                self.assertNotRegex(json.dumps(texto), r"a\.py|vazia|token")
+            self.assertEqual((escondido["linha"], escondido["seguranca"], comum["linha"]), (1, True, 9))
+            self.assertEqual((dado["veredito"], comum["oque"]), ("FINDINGS", ACHADO["oque"]))
+            self.assertNotEqual(escondido["oque"], segundo["oque"])
+
     def test_a_chave_nao_sai_nem_disfarcada(self):
         disfarces = [
             CHAVE,
