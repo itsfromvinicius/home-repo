@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -38,6 +39,17 @@ class Enderecos(NamedTuple):
     grafo: str = "https://graph.facebook.com/v27.0"
     linkedin: str = "https://api.linkedin.com"
     publico: str = "https://www.linkedin.com"
+
+
+class Ambiente(NamedTuple):
+    provas: Path = PROVAS
+    segredos: Path = SEGREDOS
+    enderecos: Enderecos = Enderecos()
+    dormir: Callable = time.sleep
+    dizer: Callable = print
+
+
+DE_VERDADE = Ambiente()
 
 
 def exigir(certo, motivo):
@@ -75,11 +87,11 @@ def registro(rede, provas):
     return numero, aceitos[0]["hora"]
 
 
-def conferir_no_buffer(rede, numero, hora, segredos, endereco):
-    chave = ler_segredo(segredos / "buffer/chave.json", "falta a chave da API do Buffer").get("chave")
+def conferir_no_buffer(rede, numero, hora, ambiente):
+    chave = ler_segredo(ambiente.segredos / "buffer/chave.json", "falta a chave da API do Buffer").get("chave")
     corpo = json.dumps({"query": POST, "variables": {"input": {"id": numero}}}).encode()
     cabecalhos = (("Authorization", f"Bearer {chave}"), ("Content-Type", "application/json"))
-    codigo, dados = ler_json(Pedido("POST", endereco, corpo, cabecalhos), "o Buffer")
+    codigo, dados = ler_json(Pedido("POST", ambiente.enderecos.buffer, corpo, cabecalhos), "o Buffer")
     post = (dados.get("data") or {}).get("post")
     exigir(codigo == 200 and post and not dados.get("errors"), f"o Buffer não mostrou o post do teste ({codigo})")
     exigir(post["id"] == numero and post["channelService"] == rede, "o Buffer mostrou outro post")
@@ -95,9 +107,9 @@ def conferir_no_buffer(rede, numero, hora, segredos, endereco):
 class Instagram:
     falta = "falta o acesso do Instagram: chave de pessoa com instagram_basic e instagram_manage_contents"
 
-    def __init__(self, link, saiu, segredos, enderecos):
-        self.link, self.saiu, self.grafo = link, saiu, enderecos.grafo
-        self.token = ler_segredo(segredos / "instagram-apagar/acesso.json", self.falta).get("token")
+    def __init__(self, link, saiu, ambiente):
+        self.link, self.saiu, self.grafo = link, saiu, ambiente.enderecos.grafo
+        self.token = ler_segredo(ambiente.segredos / "instagram-apagar/acesso.json", self.falta).get("token")
         self.numero = None
 
     def _pedir(self, metodo, caminho, **consulta):
@@ -149,9 +161,9 @@ class Instagram:
 class LinkedIn:
     falta = "falta o acesso do LinkedIn: chave de pessoa com w_member_social"
 
-    def __init__(self, link, _saiu, segredos, enderecos):
-        self.link, self.enderecos = link, enderecos
-        self.token = ler_segredo(segredos / "linkedin-apagar/acesso.json", self.falta).get("token")
+    def __init__(self, link, _saiu, ambiente):
+        self.link, self.enderecos = link, ambiente.enderecos
+        self.token = ler_segredo(ambiente.segredos / "linkedin-apagar/acesso.json", self.falta).get("token")
         self.numero = None
 
     def _pagina(self):
@@ -195,12 +207,13 @@ def provar(post, dormir):
     return False
 
 
-def rodar(rede, apagar=False, provas=PROVAS, segredos=SEGREDOS, enderecos=Enderecos(), dormir=time.sleep, dizer=print):
+def rodar(rede, apagar=False, ambiente=DE_VERDADE):
+    dizer = ambiente.dizer
     try:
         exigir(rede in REDES, "o TikTok não documenta como apagar pela API; este teste se apaga no app")
-        numero, hora = registro(rede, Path(provas))
-        link, saiu = conferir_no_buffer(rede, numero, hora, Path(segredos), enderecos.buffer)
-        post = REDES[rede](link, saiu, Path(segredos), enderecos)
+        numero, hora = registro(rede, ambiente.provas)
+        link, saiu = conferir_no_buffer(rede, numero, hora, ambiente)
+        post = REDES[rede](link, saiu, ambiente)
         alvo = post.conferir()
     except (NaoApago, ErroDeEnvio, ValueError, KeyError, TypeError) as erro:
         dizer(f"NÃO APAGUEI: {erro if isinstance(erro, (NaoApago, ErroDeEnvio)) else 'resposta fora do esperado'}")
@@ -213,7 +226,7 @@ def rodar(rede, apagar=False, provas=PROVAS, segredos=SEGREDOS, enderecos=Endere
         dizer(f"Resposta ao pedido de apagar: {post.apagar()}")
     except (ErroDeEnvio, NaoApago) as erro:
         dizer(f"Sem resposta clara ao pedido de apagar: {erro}")
-    if provar(post, dormir):
+    if provar(post, ambiente.dormir):
         dizer("APAGADO: a rede não mostra mais o post")
         return 0
     dizer(f"NÃO SEI se apagou: abra {link} e confira. Não repeti o pedido")

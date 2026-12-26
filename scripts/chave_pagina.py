@@ -4,6 +4,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlencode
 
 from scripts.video.publicar.acesso import gravar
@@ -21,6 +22,15 @@ CHAVE_LONGA_S = 7 * 24 * 3600
 
 class Recusa(Exception):
     pass
+
+
+class Ambiente(NamedTuple):
+    segredos: Path = SEGREDOS
+    grafo: str = GRAFO
+    agora: float | None = None
+
+
+DE_VERDADE = Ambiente()
 
 
 def exigir(certo, tipo):
@@ -81,21 +91,22 @@ def conferir_instagram(grafo, pessoa, permissoes):
     exigir(conta == CONTA_INSTAGRAM, "Instagram: a conta ligada à Página não é a nossa")
 
 
-def tentar(acao, dizer, nome):
+def tentar(acao, nome):
     try:
         acao()
     except (Recusa, FalhaPassageira) as erro:
-        dizer(f"{nome}: ERRO, {erro}; nada foi guardado")
+        print(f"{nome}: ERRO, {erro}; nada foi guardado")
     except Exception as erro:
-        dizer(f"{nome}: ERRO inesperado, {type(erro).__name__}; confira antes de usar")
+        print(f"{nome}: ERRO inesperado, {type(erro).__name__}; confira antes de usar")
     else:
-        dizer(f"{nome}: deu certo")
+        print(f"{nome}: deu certo")
         return True
     return False
 
 
-def rodar(escrito, instagram=False, segredos=SEGREDOS, grafo=GRAFO, agora=None, dizer=print):
-    pessoa, segredos, concedidas = escrito.strip(), Path(segredos), set()
+def rodar(escrito, instagram=False, ambiente=DE_VERDADE):
+    pessoa, concedidas = escrito.strip(), set()
+    segredos, grafo, agora = ambiente
 
     def da_pagina():
         exigir(pessoa and pessoa.isascii() and pessoa.isalnum(), "entrada: não parece uma chave")
@@ -108,9 +119,9 @@ def rodar(escrito, instagram=False, segredos=SEGREDOS, grafo=GRAFO, agora=None, 
         conferir_instagram(grafo, pessoa, concedidas)
         gravar(segredos / "instagram-apagar/acesso.json", {"token": pessoa})
 
-    if not tentar(da_pagina, dizer, "Página"):
+    if not tentar(da_pagina, "Página"):
         return 1
-    if instagram and not tentar(do_instagram, dizer, "Instagram"):
+    if instagram and not tentar(do_instagram, "Instagram"):
         return 3
     return 0
 

@@ -79,7 +79,7 @@ class TestChavePagina(unittest.TestCase):
     def rodar(self, escrito=PESSOA + "\n", instagram=False):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
-            codigo = chave_pagina.rodar(escrito, instagram, self.pasta, self.grafo, AGORA)
+            codigo = chave_pagina.rodar(escrito, instagram, chave_pagina.Ambiente(self.pasta, self.grafo, AGORA))
         for segredo in (PESSOA, CHAVE, SEGREDO_DA_META, "OutraPagina"):
             self.assertNotIn(segredo, saida.getvalue())
         return codigo, saida.getvalue()

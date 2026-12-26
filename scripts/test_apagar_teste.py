@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from scripts import apagar_teste
-from scripts.apagar_teste import CONTAS, TEXTO, Enderecos
+from scripts.apagar_teste import CONTAS, TEXTO, Ambiente, Enderecos
 
 CHAVE = "chave-falsa-que-nunca-aparece"
 URN = "urn:li:share:7540000000000000001"
@@ -114,7 +114,8 @@ class Base(unittest.TestCase):
         (self.pasta / f"ao-vivo-{self.rede}.id").write_text(guardado)
 
     def rodar(self, apagar=True):
-        codigo = apagar_teste.rodar(self.rede, apagar, self.pasta, self.pasta, self.enderecos, lambda _: None, self.falas.append)
+        ambiente = Ambiente(self.pasta, self.pasta, self.enderecos, lambda _: None, self.falas.append)
+        codigo = apagar_teste.rodar(self.rede, apagar, ambiente)
         self.assertNotIn(CHAVE, " ".join(self.falas))
         return codigo
 
