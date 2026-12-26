@@ -76,12 +76,13 @@ class Conserto(unittest.TestCase):
         com_chave = next(n for n, passo in enumerate(passos) if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in passo)
         self.assertIn("        working-directory: casa\n", passos[com_chave])
         self.assertIn("run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/conserto/conserto.ts\n", passos[com_chave])
-        preparo = next(n for n, passo in enumerate(passos) if "bash scripts/fabrica/blindar.sh\n" in passo)
+        self.assertIn("        working-directory: casa\n        run: bash scripts/fabrica/blindar.sh ../pr\n", passos[com_chave - 1])
+        preparo = next(n for n, passo in enumerate(passos) if "npm install --global" in passo)
         abre = next(n for n, passo in enumerate(passos) if "          path: pr\n" in passo)
         self.assertLess(preparo, abre)
         self.assertIn("        working-directory: casa\n", passos[preparo])
         self.assertNotRegex(self.trabalhos["agente"], r"npm ci (?!--ignore-scripts)")
-        na_pr = passos[abre + 1:com_chave]
+        na_pr = passos[abre + 1:com_chave - 1]
         self.assertEqual(len(na_pr), 1)
         self.assertNotRegex(na_pr[0], r"python|npm|node |bash|tsx")
         self.assertLess(na_pr[0].index("git merge"), na_pr[0].index("core.hooksPath"))
