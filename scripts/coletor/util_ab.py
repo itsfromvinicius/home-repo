@@ -154,7 +154,8 @@ def comparar(lidas, total):
     }
 
 
-def imprimir(conta, lidas, total, amostra, fontes):
+def imprimir(conta, lidas, amostra, fontes):
+    total = sum(fontes.values())
     print(f"amostra: {total} itens ({', '.join(f'{f} {n}' for f, n in sorted(fontes.items()))}), sha256 {amostra}")
     for (nome, rodada), resposta in sorted(lidas.items()):
         print(
@@ -204,7 +205,7 @@ def rodar(persona, so_comparar=False):
             chamar(persona, itens, amostra)
         lidas = respostas(persona, amostra)
         fontes = {fonte: sum(item["fonte"] == fonte for item in itens) for fonte in COTAS}
-        imprimir(comparar(lidas, len(itens)), lidas, len(itens), amostra, fontes)
+        imprimir(comparar(lidas, len(itens)), lidas, amostra, fontes)
         print(f"exemplos para ele: {exemplos(persona, itens, lidas)}, em {pasta(persona) / 'exemplos.md'}")
 
 

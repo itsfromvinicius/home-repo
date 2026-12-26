@@ -42,7 +42,7 @@ class Modelo:
         self.pedidos = []
         self.responder = responder or (lambda itens: [dito(item["n"]) for item in itens])
 
-    def __call__(self, pasta, dia, pedido, modelo):
+    def __call__(self, pasta, dia, pedido):
         self.pedidos.append(pedido)
         itens = json.loads(pedido.split("<itens>\n")[1].split("\n</itens>")[0])
         return json.dumps({"itens": self.responder(itens)})

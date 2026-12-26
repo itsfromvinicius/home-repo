@@ -147,7 +147,7 @@ def da_amostra(persona):
     return {item["id"]: "amostra do A/B" for item in guarda.ler(persona / "util/ab/amostra.jsonl")}
 
 
-def _julgar(persona, itens, lidos, nome_do_modelo, agora):
+def _julgar(persona, itens, lidos, agora):
     retido = conferente(persona)
     anteriores = julgados(persona)
     novos = []
@@ -160,7 +160,7 @@ def _julgar(persona, itens, lidos, nome_do_modelo, agora):
             **{campo: resposta[campo] for campo in ("util", "uso", "destino")},
             **campos,
             "retido": any(retido(campo) for campo in campos.values()),
-            "modelo": nome_do_modelo,
+            "modelo": modelo.MODELO,
             "julgado_em": agora.isoformat(),
         }
         if julgado["util"] and not julgado["retido"]:
@@ -179,7 +179,7 @@ def _desde(persona, pedida):
     return guardada.read_text(encoding="utf-8").strip()
 
 
-def rodar(persona, desde=None, nome_do_modelo=modelo.MODELO, agora=None):
+def rodar(persona, desde=None, agora=None):
     agora = agora or datetime.now(UTC)
     carregar_listas(persona)
     with guarda.tranca(persona / "util"):
@@ -192,8 +192,8 @@ def rodar(persona, desde=None, nome_do_modelo=modelo.MODELO, agora=None):
         print(f"a julgar: {len(lote)}; ficam para a próxima: {len(itens) - len(lote)}")
         novos = []
         if lote:
-            resposta = modelo.perguntar(persona / "util", date.today().isoformat(), pedido(lote), nome_do_modelo)
-            novos = _julgar(persona, lote, ler_resposta(resposta, len(lote)), nome_do_modelo, agora)
+            resposta = modelo.perguntar(persona / "util", date.today().isoformat(), pedido(lote))
+            novos = _julgar(persona, lote, ler_resposta(resposta, len(lote)), agora)
         guarda.trocar(persona / "util/desde.txt", inicio)
         entregas.publicar(persona, julgados(persona))
     retidos = sum(julgado["retido"] for julgado in novos)
