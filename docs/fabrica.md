@@ -54,3 +54,29 @@ O agente por etiqueta está desligado. Para ligar faltam o workflow no repositó
 - `scripts/fabrica/no-ar.json` guarda os nomes. Vence em 14 dias, e vencida o aviso diz isso. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
 - A medida lê `~/.config/systemd/user/*.service` e segue os `import`, os nomes `scripts.x` e qualquer nome de arquivo de código escrito num arquivo que está no ar.
 - A medida não vê: nome montado na hora (`scripts/video/montar/comando.py` faz isso), processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab.
+
+## Do pedido ao merge
+
+```text
+issue com agent:implement      agente faz a mudança e abre a PR em rascunho
+PR com agent:review            revisor do modelo lê, conserta o que dá e tira do rascunho
+revisar.yml                    acorda sozinho quando essa revisão termina
+  1. outro revisor, sem ferramenta nem permissão, lê o diff do head de agora
+  2. porta.py junta a linha Door, a resposta dele e o veto
+  3. registro publicado na PR; o check "Registro da PR" fica verde
+  4. two-way, CLEAN e todos os checks verdes no mesmo commit: mescla
+```
+
+| Etiqueta | O que falta |
+|---|---|
+| `fabrica:pronta` | nada: mescla quando os checks ficam verdes |
+| `fabrica:dono` | o sim do dono |
+| `fabrica:porta` | o autor escrever a linha Door na forma certa |
+| `fabrica:corrigir` | consertar os achados e pôr `agent:review` de novo |
+| `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
+
+- Liga com as variáveis `FABRICA_REVISAO` e `FABRICA_MERGE` iguais a `ligada`. Sem elas, nada roda.
+- O revisor que conserta não é o que dá o CLEAN: o segundo lê os consertos do primeiro.
+- Commit ou corpo novo depois da revisão invalida o CLEAN.
+- O evento é `workflow_run`, que roda o código da main. O GitHub bloqueia `pull_request_target` em repositório público.
+- O registro sai com o `FACTORY_PAT`: comentário de robô não conta no "Registro da PR" nem o acorda.

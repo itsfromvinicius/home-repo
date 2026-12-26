@@ -39,13 +39,15 @@ class GitHubFalso:
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
 
     def __call__(self, caminho, *args, entrada=None, token=None):
-        if entrada:
-            dado = json.loads(entrada)
-            if caminho.endswith("/labels"):
-                self.rotulos = dado["labels"]
-            else:
-                self.comentarios.append({"body": dado["body"], "user": PAT if token else ROBO})
-            return None
+        return self.escrever(caminho, json.loads(entrada), token) if entrada else self.ler(caminho)
+
+    def escrever(self, caminho, dado, token):
+        if caminho.endswith("/labels"):
+            self.rotulos = dado["labels"]
+        else:
+            self.comentarios.append({"body": dado["body"], "user": PAT if token else ROBO})
+
+    def ler(self, caminho):
         if "/actions/runs/" in caminho:
             return {"workflow_id": 9}
         if "/actions/workflows/" in caminho:
