@@ -20,7 +20,7 @@ class R(BaseHTTPRequestHandler):
         for a,v in k.items(): self.send_header(a.replace('_','-'),v)
         self.end_headers(); self.wfile.write(b)
     def do_POST(self):
-        b=self.rfile.read(int(self.headers['Content-Length'])).decode()
+        b=self.rfile.read(int(self.headers['Content-Length'])).decode(errors='replace')
         ok='p=abc' in b
         with open(sys.argv[3],'a') as f: f.write(f"POST senha certa={ok}\n")
         self.r('',303,Location='/' if ok else '/login/',**({'Set_Cookie':'c_user=1; Domain=.facebook.com; Path=/; Max-Age=999999; Secure'} if ok else {}))

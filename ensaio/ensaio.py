@@ -22,7 +22,7 @@ def main():
         toca=lambda x,y:(p.mouse.click(q["x"]+x*e,q["y"]+y*e),time.sleep(.7))
         def escreve(t): p.fill("#c",t); p.click("#enviar"); time.sleep(1)
         foto("1-login"); tem("não está ligado",pedir("estado"))
-        toca(200,86+105); escreve("abc"); foto("2-digitou"); toca(200,86+175); time.sleep(3); foto("3-dentro")
+        toca(200,199); escreve("abc"); foto("2-digitou"); toca(200,273); time.sleep(3); foto("3-dentro")
         t=time.time(); tem("conta aberta: sim",cmd("roteiro")); print("reabriu em %.1fs"%(time.time()-t))
         time.sleep(1); foto("4-reaberto"); assert p.evaluate("document.getElementById('e').textContent").startswith("O e-mail"),"a página caiu na troca"
         tem("business",pedir("abrir","integracoes") + " business"); tem(".png",pedir("foto"))

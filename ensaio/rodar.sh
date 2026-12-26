@@ -2,7 +2,7 @@
 cd "$(dirname "$0")/.."; D=$PWD/ensaio
 rm -rf ~/.local/share/ensaio-facebook $D/janela $D/*.png $D/acessos.log; cp -r scripts/robo_facebook/janela $D/janela
 sed -i 's#share/robo-facebook#share/ensaio-facebook#; s#}/robo-facebook$#}/ensaio-facebook#; s#=robo-facebook-#=ensaio-facebook-#; s/TELA=:97/TELA=:96/; s/PORTA=4541/PORTA=4551/; s/PUB=8474/PUB=8479/; s/DEPURAR=9237/DEPURAR=9247/' $D/janela/login.sh
-sed -i 's#^OPCOES=(#&"--host-resolver-rules=MAP * 127.0.0.1:4552" --ignore-certificate-errors --disable-quic #' $D/janela/chrome.sh
+sed -i 's#^OPCOES=(#&--test-type "--host-resolver-rules=MAP * 127.0.0.1:4552" --ignore-certificate-errors --disable-quic #' $D/janela/chrome.sh
 sed -i "s#^GUARDAR = .*#GUARDAR = ('python3', '$D/guarda_falsa.py')#" $D/janela/roteiro.py
 grep -nE '^(D|R|CHROME|LOGIN|TELA|PORTA|PUB|DEPURAR)=' $D/janela/login.sh; grep -c 'MAP \*' $D/janela/chrome.sh
 openssl req -x509 -newkey rsa:2048 -nodes -keyout $D/k.pem -out $D/c.pem -days 2 -subj /CN=x 2>/dev/null; cat $D/k.pem $D/c.pem > $D/kc.pem

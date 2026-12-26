@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - name: Preparar
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq xvfb x11vnc xauth novnc >/dev/null
+          sudo apt-get update -q && sudo apt-get install -yq xvfb x11vnc xauth novnc ffmpeg >/dev/null
           python3 -m venv ~/video-venv && ~/video-venv/bin/pip -q install playwright==1.63.0 aiohttp==3.14.5
           ~/video-venv/bin/playwright install chromium >/dev/null
           sudo cp ensaio/tailscale /usr/bin/tailscale
