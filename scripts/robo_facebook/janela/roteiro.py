@@ -131,7 +131,10 @@ class Roteiro:
     def guardar(self):
         if not self.longa:
             raise Recusado("primeiro: estender")
-        feito = subprocess.run(GUARDAR, input=self.longa, cwd=CASA_DO_GUARDAR, capture_output=True, text=True, timeout=50, check=False)
+        try:
+            feito = subprocess.run(GUARDAR, input=self.longa, cwd=CASA_DO_GUARDAR, capture_output=True, text=True, timeout=50, check=False)
+        except (OSError, subprocess.SubprocessError) as erro:
+            raise Recusado(f"o comando que guarda não respondeu ({type(erro).__name__}): conferir a chave guardada antes de repetir") from None
         if feito.returncode:
             raise Recusado(f"o comando que guarda saiu com {feito.returncode}: {feito.stdout.strip()[:200]}")
         self.curta = self.longa = ""

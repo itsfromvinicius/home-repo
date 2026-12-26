@@ -1,7 +1,7 @@
 import json,subprocess,sys,time,os
 INICIO=time.time()
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 D=Path(__file__).parent; L=str(D/"janela/login.sh"); senha=(Path.home()/".local/share/ensaio-facebook/senha").read_text().strip()
 def cmd(*a):
     r=subprocess.run([L,*a],capture_output=True,text=True,timeout=120); o=(r.stdout+r.stderr).strip(); print('>',*a,'=>',o,flush=True); return o
@@ -39,9 +39,15 @@ def main():
         toca(*json.loads(os.environ.get("CAMPO","[200,150]"))); escreve("abc"); foto("6-senha-no-consentimento"); toca(*json.loads(os.environ.get("CONT","[200,220]"))); time.sleep(2); foto("7-voltou")
         pedir("retomar"); o=pedir("foto"); tem("há chave",o)
         tem("combinadas",pedir("levar")); tem("há chave",pedir("foto")); tem("memória",pedir("estender")); tem("não parece uma chave",pedir("guardar"))
-        portas=subprocess.run("ss -ltnp | grep -E 'chrome|python' | awk '{print $4}'",shell=True,capture_output=True,text=True).stdout; print("portas:",portas.split())
-        args=subprocess.run("ps -eo args | grep '^/opt/google/chrome/chrome .*ensaio-facebook' | grep -v type=",shell=True,capture_output=True,text=True).stdout; print("remote:",[a for a in args.split() if "remote" in a])
-        p.on("dialog",lambda d:d.accept()); p.click("#fim"); time.sleep(6); cmd("estado"); n.close()
+        portas=subprocess.run("ss -ltnp | grep -E 'chrome|python' | awk '{print $4}'",shell=True,capture_output=True,text=True).stdout; print("portas:",portas.split()); assert not any(x in portas for x in (":9247",":9222",":9237")),portas
+        args=subprocess.run("ps -eo args | grep '^/opt/google/chrome/chrome .*ensaio-facebook' | grep -v type=",shell=True,capture_output=True,text=True).stdout; r=[a for a in args.split() if "remote" in a]; print("remote:",r); assert r==["--remote-debugging-pipe"],r
+        p.on("dialog",lambda d:d.accept()); p.click("#fim"); time.sleep(6); o=cmd("estado"); assert " active" not in o,o
+        casa=Path.home()/".local/share/ensaio-facebook"; corre=Path(os.environ["XDG_RUNTIME_DIR"])/"ensaio-facebook"
+        sobras=[str(f) for f in (casa/"senha",corre/"entrada.html",corre/"roteiro",corre/"roteiro.sock",corre/"vnc.sock") if f.exists()]; print("sobras:",sobras); assert not sobras,sobras
+        vivos=subprocess.run("pgrep -af '[e]nsaio-facebook/perfil|[r]oteiro.py|[X]vfb :96'",shell=True,capture_output=True,text=True).stdout; print("vivos:",vivos); assert not vivos,vivos
+        try: p.request.get("http://127.0.0.1:4551/",timeout=2000); raise SystemExit("a página ainda responde")
+        except Error: print("a página não responde mais")
+        n.close()
     print("ENSAIO OK em %.0fs"%(time.time()-INICIO))
 
 if __name__ == "__main__":
