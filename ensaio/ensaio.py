@@ -32,7 +32,6 @@ def main():
         for a in (("foto",),("abrir","explorer"),("tocar","button","Meta App")): tem("vez do dono",pedir(*a))
         pedir("retomar"); tem("RECUSADO",pedir("foto")); pedir("passar")
         if len(sys.argv)>1: input()
-        im=D/"5-consentimento.png"
         toca(*json.loads(os.environ.get("CAMPO","[200,150]"))); escreve("abc"); foto("6-senha-no-consentimento"); toca(*json.loads(os.environ.get("CONT","[200,220]"))); time.sleep(2); foto("7-voltou")
         pedir("retomar"); o=pedir("foto"); tem("há chave",o)
         tem("combinadas",pedir("levar")); tem("há chave",pedir("foto")); tem("memória",pedir("estender")); tem("não parece uma chave",pedir("guardar"))
