@@ -249,6 +249,43 @@ class NoCI(unittest.TestCase):
         self.assertEqual(codigo, 1, saida)
         self.assertIn("NÃO formatei novo.ts", saida)
 
+    def conferir_de_fora(self, no_codigo, no_projeto):
+        codigo, projeto = Clone(self, modulos=no_codigo).repo.raiz, self.clone.repo.raiz
+        if not no_projeto:
+            (projeto / "scripts/freios/node_modules").unlink()
+        feito = subprocess.run(
+            ["python3", "-I", codigo / "scripts/freios/freios.py", "--tudo", "--so", formatacao.ID, "--base", "main"]
+            + ["--raiz", projeto.name],
+            cwd=projeto.parent,
+            env={**os.environ, "CI": "true"},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        return feito.returncode, feito.stdout + feito.stderr
+
+    def cobra_so_o_torto(self, no_codigo, no_projeto):
+        self.clone.base("certo.ts", TS_CERTO)
+        self.clone.base("torto.ts", TS_TORTO)
+        codigo, saida = self.conferir_de_fora(no_codigo, no_projeto)
+        self.assertEqual(codigo, 1, saida)
+        self.assertIn("fora do formato: torto.ts\n", saida)
+        self.assertNotIn("NÃO formatei", saida)
+        self.assertNotIn("certo.ts", saida)
+
+    def test_com_a_raiz_em_outra_pasta_usa_o_oxfmt_ao_lado_do_codigo(self):
+        self.cobra_so_o_torto(no_codigo=True, no_projeto=False)
+
+    def test_sem_oxfmt_ao_lado_do_codigo_usa_o_do_projeto(self):
+        self.cobra_so_o_torto(no_codigo=False, no_projeto=True)
+
+    def test_com_a_raiz_em_outra_pasta_e_sem_oxfmt_em_nenhuma_reprova_com_o_motivo(self):
+        self.clone.base("certo.ts", TS_CERTO)
+        codigo, saida = self.conferir_de_fora(False, False)
+        self.assertEqual(codigo, 1, saida)
+        self.assertIn("NÃO formatei certo.ts: oxfmt não está instalado", saida)
+
 
 class SaidaEmOrdem(unittest.TestCase):
     def test_no_commit_as_verificacoes_rodam_juntas_e_saem_na_ordem(self):

@@ -14,6 +14,7 @@ from scripts.freios.tamanho import contar_linhas
 ID = "formatacao"
 TITULO = "Os arquivos Python e JS/TS que a mudança toca estão formatados"
 MARCA = "scripts/freios/formatacao.py"
+AO_LADO = Path(__file__).resolve().parent / "node_modules/.bin"
 CONSERTO = "Rode o comando acima na raiz do repositório e commite o resultado."
 MODOS_DE_ARQUIVO = ("100644", "100755")
 EM_ANDAMENTO = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
@@ -30,7 +31,9 @@ class Formatador:
     instalar: str
 
     def executavel(self, raiz):
-        return shutil.which(self.nome, path=str(Path(raiz) / self.pasta) if self.pasta else None)
+        if not self.pasta:
+            return shutil.which(self.nome)
+        return shutil.which(self.nome, path=os.pathsep.join(map(str, (AO_LADO, Path(raiz).resolve() / self.pasta))))
 
     def filtrar(self, raiz, caminho, dados):
         nome = [parte.format(caminho) for parte in self.pela_entrada]
