@@ -13,9 +13,13 @@ concurrency:
 
 jobs:
   mutmut:
-    name: mutmut em scripts/freios
+    name: mutmut em scripts/freios (${{ matrix.parte }} de 8)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -27,23 +31,83 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
-      - run: python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt mutmut==3.10.0 pytest==9.2.0
+      - run: python -m pip install -q --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt mutmut==3.10.0 cosmic-ray==8.9.0 pytest==9.2.0
       - run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
-      - name: Os testes passam no pytest
-        run: python -m pytest -q -p no:cacheprovider scripts/freios 2>&1 | tail -40
-      - name: Mutar
+      - name: Atalho do ESLint que sobrevive à cópia do mutmut
         run: |
-          mutmut run > "$RUNNER_TEMP/mutmut.log" 2>&1 || echo "mutmut saiu com $?"
-          tr '\r' '\n' < "$RUNNER_TEMP/mutmut.log" | grep -v '^. [0-9]*/' | tail -80
-          tr '\r' '\n' < "$RUNNER_TEMP/mutmut.log" | tail -2
-          mutmut results --all true > "$RUNNER_TEMP/resultados.txt" || true
-          mutmut export-cicd-stats || true
-          cp mutants/mutmut-cicd-stats.json "$RUNNER_TEMP/" || true
+          rm scripts/freios/node_modules/.bin/eslint
+          printf '#!/bin/sh\nexec node "$(dirname "$0")/../eslint/bin/eslint.js" "$@"\n' > scripts/freios/node_modules/.bin/eslint
+          chmod +x scripts/freios/node_modules/.bin/eslint
+      - name: Mutar (reprova se nenhum mutante for testado)
+        env:
+          PARTE: ${{ matrix.parte }}/8
+        run: python -m scripts.medida.mutantes "$RUNNER_TEMP/mutmut-${{ matrix.parte }}.json"
+      - name: Todos os testes que caem na cópia, sem mutante
+        if: failure() && matrix.parte == 1
+        run: cd mutants && MUTANT_UNDER_TEST= python -m pytest -q --tb=line -p no:cacheprovider scripts/freios 2>&1 | tail -60
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: mutmut
-          path: |
-            ${{ runner.temp }}/mutmut.log
-            ${{ runner.temp }}/resultados.txt
-            ${{ runner.temp }}/mutmut-cicd-stats.json
+          name: mutmut-${{ matrix.parte }}
+          path: ${{ runner.temp }}/mutmut-${{ matrix.parte }}.json
+
+  mesmo_pedaco:
+    name: mutmut contra cosmic-ray, mesmo pedaço
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - run: python -m pip install -q --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt mutmut==3.10.0 cosmic-ray==8.9.0 pytest==9.2.0
+      - run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
+      - name: Atalho do ESLint que sobrevive à cópia do mutmut
+        run: |
+          rm scripts/freios/node_modules/.bin/eslint
+          printf '#!/bin/sh\nexec node "$(dirname "$0")/../eslint/bin/eslint.js" "$@"\n' > scripts/freios/node_modules/.bin/eslint
+          chmod +x scripts/freios/node_modules/.bin/eslint
+      - name: cosmic-ray em tamanho.py e segredo.py
+        env:
+          TESTES: scripts/freios/test_tamanho.py scripts/freios/test_tamanho_bordas.py scripts/freios/test_tamanho_mensagem.py scripts/freios/test_segredo.py scripts/freios/test_segredo_padroes.py scripts/freios/test_segredo_valores.py
+        run: |
+          cat > cr.toml <<FIM
+          [cosmic-ray]
+          module-path = ["scripts/freios/tamanho.py", "scripts/freios/segredo.py"]
+          timeout = 30.0
+          excluded-modules = []
+          test-command = "python -m pytest -x -q -p no:cacheprovider $TESTES"
+          [cosmic-ray.distributor]
+          name = "local"
+          FIM
+          cosmic-ray init cr.toml cr.sqlite
+          cosmic-ray baseline cr.toml
+          i=$(date +%s); cosmic-ray exec cr.toml cr.sqlite; echo "COSMIC segundos $(( $(date +%s) - i ))"
+          cr-report cr.sqlite --show-pending > "$RUNNER_TEMP/cosmic.txt"; tail -4 "$RUNNER_TEMP/cosmic.txt"
+          git diff --stat -- scripts/freios
+          tail -4 "$RUNNER_TEMP/cosmic.txt" | grep -q '^complete: [1-9]' || { echo "REPROVADO: nada testado"; exit 1; }
+      - name: mutmut no mesmo pedaço, com 1 e com 4 processos
+        run: |
+          python - <<'FIM'
+          import re
+          from pathlib import Path
+          t = Path("pyproject.toml").read_text()
+          t = t.replace('["scripts/freios/*.py"]', '["scripts/freios/tamanho.py", "scripts/freios/segredo.py"]')
+          testes = "scripts/freios/test_tamanho.py scripts/freios/test_tamanho_bordas.py scripts/freios/test_tamanho_mensagem.py scripts/freios/test_segredo.py scripts/freios/test_segredo_padroes.py scripts/freios/test_segredo_valores.py".split()
+          t = re.sub(r'(?m)^pytest_add_cli_args_test_selection.*$', "pytest_add_cli_args_test_selection = " + str(testes).replace("'", '"'), t)
+          Path("pyproject.toml").write_text(t)
+          FIM
+          for n in 1 4; do rm -rf mutants; i=$(date +%s); mutmut run --max-children $n > m.log 2>&1; echo "MUTMUT processos $n segundos $(( $(date +%s) - i ))"; done
+          mutmut export-cicd-stats; cat mutants/mutmut-cicd-stats.json
+          python -c "import json;d=json.load(open('mutants/mutmut-cicd-stats.json'));raise SystemExit(d['killed']+d['survived']==0)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: cosmic
+          path: ${{ runner.temp }}/cosmic.txt
