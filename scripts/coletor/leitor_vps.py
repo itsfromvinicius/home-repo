@@ -14,6 +14,7 @@ from scripts.coletor import refs_x_campos as campos
 AVISO_DE_POST = re.compile(r"New post notifications? for|Novas? notifica\S+ de posts?", re.IGNORECASE)
 ENTRE_SECOES = 60
 TETO_DOS_MEUS = 20
+POUCO_NO_SEGUINDO = 10
 FALHAS_NO_DIA = 3
 REABRIR_O_AVISO = timedelta(hours=3)
 ABA_DOS_SALVOS = re.compile(r"bookmarks|itens salvos|salvos|marcadores", re.IGNORECASE)
@@ -48,7 +49,7 @@ def _guardar_secao(sessao, secao):
 
     try:
         estado = sessao.rolar(colhe)
-    except vps_chrome.Adiar:
+    except (vps_chrome.Adiar, vps_chrome.Parar):
         lidos = {r["id"].rsplit(":", 1)[1] for r in _gravar_secao(sessao, secao, achados)}
         _trocar_json(caminho_dos_parciais, _ler_json(caminho_dos_parciais) | {secao: sorted(parciais | lidos)})
         raise
@@ -118,6 +119,15 @@ def _clicar(sessao, papel, nome):
     return True
 
 
+def _fechar_o_menu(sessao):
+    nomes = [" ".join(nome.split())[:40] for nome in sessao.aba.get_by_role("menuitem").all_inner_texts()[:8]]
+    sessao.aba.keyboard.press("Escape")
+    sessao.mundo.dormir(vps_chrome.ENTRE_ROLAGENS)
+    if sessao.aba.locator('[role="menu"]').count():
+        raise vps_chrome.Parar("tela")
+    return nomes
+
+
 def ler_seguindo(sessao):
     sessao.abrir("home")
     aba_seguindo = ("tab", r"^(Following|Seguindo)$")
@@ -125,10 +135,11 @@ def ler_seguindo(sessao):
         raise vps_chrome.Parar("tela")
     _clicar(sessao, *aba_seguindo)
     recente = _clicar(sessao, "menuitem", r"^(Recent|Recentes)$")
+    menu = {} if recente else {"menu": _fechar_o_menu(sessao)}
     quantos, visto = _guardar_secao(sessao, "seguindo")
     if not visto:
         raise vps_chrome.Parar("tela")
-    return {"posts": quantos, "ordem": "recente" if recente else "como estava"}
+    return {"posts": quantos, "ordem": "recente" if recente else "como estava"} | menu
 
 
 def ler_meus(sessao):
@@ -173,9 +184,13 @@ def ler_passo(passo, persona, mundo, espera=vps_chrome.ESPERA_DA_VEZ):
     return ficha
 
 
+def pouco(passo, ficha):
+    return passo == "seguindo" and ficha["posts"] < POUCO_NO_SEGUINDO
+
+
 def _resumo(feitas):
     perfis = [ficha for passo, ficha in feitas.items() if passo.startswith("perfil:")]
-    secoes = ", ".join(f"{passo} {feitas[passo]['posts']}" for passo in SECOES if passo in feitas)
+    secoes = ", ".join(f"{passo} {feitas[passo]['posts']}{' (pouco)' if pouco(passo, feitas[passo]) else ''}" for passo in SECOES if passo in feitas)
     return f"{secoes}; perfis {len(perfis)} ({sum(f.get('posts', 0) for f in perfis)} posts)"
 
 

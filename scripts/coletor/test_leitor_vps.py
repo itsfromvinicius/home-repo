@@ -84,6 +84,8 @@ class Aba:
     def evaluate(self, roteiro):
         if roteiro == refs_x_pagina.PAGINA:
             return pagina(**self.estado)
+        if roteiro == vps_chrome.POSICAO:
+            return [0, 0]
         return self.telas.get(self.onde, [])
 
     def locator(self, seletor):

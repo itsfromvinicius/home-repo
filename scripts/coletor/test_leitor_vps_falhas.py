@@ -177,7 +177,7 @@ class Interrompida(Base):
                 self.rolagens = 0
 
             def evaluate(self, roteiro):
-                if self.onde != "i/bookmarks" or roteiro == refs_x_pagina.PAGINA:
+                if self.onde != "i/bookmarks" or roteiro != refs_x_pagina.ARTIGOS:
                     return super().evaluate(roteiro)
                 if self.rolagens + 1 == self.para_em:
                     teste.reservar(AGORA + timedelta(minutes=5), "robo-pc.json")

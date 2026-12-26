@@ -41,7 +41,9 @@ def _fazer(persona, mundo, parte, relogio):
     except Exception as erro:
         _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": f"falhou ({type(erro).__name__})"})
         raise
-    _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": "ok", "novos": ficha["posts"]})
+    medida |= {chave: ficha[chave] for chave in ("ordem", "menu") if chave in ficha}
+    resultado = "pouco" if leitor_vps.pouco(parte, ficha) else "ok"
+    _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": resultado, "novos": ficha["posts"]})
     return ficha
 
 

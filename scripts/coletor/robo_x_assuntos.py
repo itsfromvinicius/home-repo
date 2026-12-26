@@ -2,10 +2,8 @@ import hashlib
 import json
 import re
 from datetime import timedelta
-from functools import partial
 from zoneinfo import ZoneInfo
 
-from scripts.aprender import modelo
 from scripts.coletor import guarda, seu_dia
 
 VALIDADE_DO_NICHO, VALIDADE_DO_BOOKMARK = timedelta(days=3), timedelta(days=7)
@@ -21,7 +19,7 @@ def _recentes(registros, agora, campo, validade):
 
 
 def _quentes(posts, perguntar):
-    if len({p["autor"] for p in posts}) < 2:
+    if not perguntar or len({p["autor"] for p in posts}) < 2:
         return []
     dados = [{"n": n, "autor": p["autor"], "texto": p["texto"][:400]} for n, p in enumerate(posts)]
     resposta = perguntar(PEDIDO + json.dumps(dados, ensure_ascii=False))
@@ -68,7 +66,6 @@ def montar(persona, agora, perguntar=None):
         return 0
     dia = agora.astimezone(ZoneInfo((persona / "fuso.txt").read_text(encoding="utf-8").strip())).date()
     posts = list({r["link"]: r for r in _recentes(registros, agora, "data", VALIDADE_DO_NICHO)}.values())
-    perguntar = perguntar or partial(modelo.perguntar, persona / "robo-coleta", dia.isoformat())
     ganchos = [*_quentes(posts, perguntar), *_salvos(registros, agora)]
     seu_dia.gravar(guarda.pasta_privada(persona / "seu-dia"), dia, {"ganchos": ganchos})
     return len(ganchos)

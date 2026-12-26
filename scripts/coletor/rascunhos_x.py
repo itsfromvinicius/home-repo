@@ -3,10 +3,8 @@ import json
 import re
 import sys
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from pathlib import Path
 
-from scripts.aprender import modelo
 from scripts.coletor import candidatos_x, guarda, leitor_vps, robo_x
 
 DO_DIA = {"respostas": 10, "citacoes": 10, "ideias": 3}
@@ -73,12 +71,13 @@ def lote(persona, agora, perguntar=None, inteiro=False):
     if not _pode(feito, agora, inteiro):
         return {}
     escolha = candidatos_x.gravar(persona, agora)
+    if not perguntar:
+        return {}
     teto = DO_DIA if inteiro else DO_LOTE
     quantos = {t: min(teto[t], DO_DIA[t] - len(feito[t])) for t in DO_DIA}
     novos = _novos(escolha, feito, quantos)
     if not any(novos.values()):
         return {}
-    perguntar = perguntar or partial(modelo.perguntar, pasta, dia)
     feito["lotes"].append(agora.isoformat())
     destino = guarda.pasta_privada(pasta / "rascunhos") / f"{dia}.json"
     guarda.trocar(destino, json.dumps(feito, ensure_ascii=False, indent=1))

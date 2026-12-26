@@ -22,6 +22,8 @@ CONTA = "/fromvinicius"
 VOLTAS = 40
 ESPERAS_DA_TELA = 4
 SEM_NOVIDADE = 3
+SEM_ANDAR = 2
+POSICAO = "() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]"
 ENTRE_ROLAGENS = 5
 CARGA_MAXIMA = 10
 ESPERA_DA_VEZ = 1800
@@ -249,7 +251,7 @@ class Sessao(NamedTuple):
         return self.conferir()
 
     def rolar(self, colher):
-        parado = 0
+        parado = preso = 0
         for _ in range(VOLTAS):
             self.respirar()
             estado = self.conferir()
@@ -257,8 +259,12 @@ class Sessao(NamedTuple):
             parado = 0 if novos else parado + 1
             if basta or parado >= SEM_NOVIDADE:
                 break
+            antes, fundo = self.aba.evaluate(POSICAO)
             self.aba.mouse.wheel(0, 1600)
             self.mundo.dormir(ENTRE_ROLAGENS)
+            preso = preso + 1 if antes < fundo - 1 and self.aba.evaluate(POSICAO)[0] == antes else 0
+            if preso >= SEM_ANDAR:
+                raise Parar("tela")
         return estado
 
 
