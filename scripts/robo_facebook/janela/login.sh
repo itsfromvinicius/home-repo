@@ -1,0 +1,94 @@
+#!/bin/bash
+set -euo pipefail
+G=$(cd "$(dirname "$0")" && pwd)
+D=$HOME/.local/share/robo-facebook
+R=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/robo-facebook
+CONTAS=$HOME/video-dados/contas-das-redes.md
+CHROME=robo-facebook-chrome
+LOGIN=robo-facebook-login
+TELA=:97
+PORTA=4541
+PUB=8474
+DEPURAR=9237
+LIVRE_MB=2500
+CARGA_MAXIMA=13
+TETO=(-p CPUQuota=100% -p MemoryMax=2G -p MemorySwapMax=0 --nice=15 --collect --quiet)
+umask 077
+mkdir -p "$D/perfil/Default" "$R"
+chmod 700 "$D" "$D/perfil" "$R"
+
+ativo() { systemctl --user is-active --quiet "$1.service"; }
+porta_de_pe() { curl -s -m 3 -o /dev/null "http://127.0.0.1:$DEPURAR/json/version"; }
+folga() {
+  local livre carga
+  livre=$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
+  carga=$(awk '{print int($1 > $2 ? $1 : $2)}' /proc/loadavg)
+  [ "$livre" -ge "$LIVRE_MB" ] && [ "$carga" -lt "$CARGA_MAXIMA" ] && return 0
+  echo "SEM FOLGA: ${livre} MB livres (preciso de $LIVRE_MB) e carga $carga (tem de ficar abaixo de $CARGA_MAXIMA)"
+  return 1
+}
+fechar_chrome() {
+  systemctl --user stop "$CHROME.service" 2>/dev/null || true
+  for _ in $(seq 60); do
+    [ "$(systemctl --user show -p LoadState --value "$CHROME.service")" = not-found ] && break
+    systemctl --user reset-failed "$CHROME.service" 2>/dev/null || true
+    sleep .25
+  done
+}
+abrir_chrome() {
+  fechar_chrome
+  [ -s "$D/perfil/Default/Preferences" ] || echo '{"credentials_enable_service":false,"profile":{"password_manager_enabled":false},"autofill":{"profile_enabled":false,"credit_card_enabled":false},"translate":{"enabled":false},"browser":{"check_default_browser":false}}' > "$D/perfil/Default/Preferences"
+  rm -f "$R/xauth"
+  xauth -q -f "$R/xauth" add "$TELA" . "$(mcookie)" 2>/dev/null
+  systemd-run --user --unit="$CHROME" "${TETO[@]}" -p CPUWeight="${PESO:-100}" --setenv=TAMANHO="$TAMANHO" -p KillMode=mixed -p TimeoutStopSec=15 -- "$G/chrome.sh" "$TELA" "$R/xauth" "$D/perfil" "$@"
+}
+fechar_pagina() {
+  systemctl --user stop "$LOGIN.service" 2>/dev/null || true
+  rm -f "$D/senha" "$R/vnc.sock" "$R/entrada.html"
+}
+escrever_entrada() {
+  python3 -I - "$CONTAS" > "$R/entrada.html" <<'PY'
+import json, re, sys
+from pathlib import Path
+from urllib.parse import quote
+email = re.search(r"^E-mail para tudo:\s*(\S+@\S+)", Path(sys.argv[1]).read_text(encoding="utf-8"), re.M)[1]
+print(f"<!doctype html><script>location.replace({json.dumps('https://www.facebook.com/login/?email=' + quote(email))})</script>")
+PY
+}
+
+case "${1:-}" in
+ligar)
+  ativo "$CHROME" && { echo "JÁ EM USO: o Chrome do Facebook está aberto; feche com: login.sh parar"; exit 1; }
+  folga
+  fechar_pagina
+  escrever_entrada
+  python3 -I -c 'import secrets; a="abcdefghjkmnpqrstuvwxyz23456789"; print("-".join("".join(secrets.choice(a) for _ in range(5)) for _ in range(4)))' > "$D/senha"
+  PESO=500 TAMANHO=540x960 abrir_chrome "file://$R/entrada.html"
+  for _ in $(seq 40); do [ -S "/tmp/.X11-unix/X${TELA#:}" ] && break; sleep .25; done
+  systemd-run --user --unit="$LOGIN" "${TETO[@]}" -p CPUWeight=500 -p RuntimeMaxSec=4h -p TimeoutStopSec=5 -p UMask=0077 \
+    -p "ExecStopPost=-/usr/bin/tailscale serve --https=$PUB off" -p "ExecStopPost=-/usr/bin/systemctl --user --no-block stop $CHROME.service" \
+    -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html" -p StandardOutput=null -p StandardError=journal \
+    -- "$G/pagina.sh" "$TELA" "$R/xauth" "$R/vnc.sock" "$D/senha" "$PORTA" "$LOGIN.service"
+  for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
+  tailscale serve --bg --https=$PUB "http://127.0.0.1:$PORTA" >/dev/null
+  echo "no ar: https://$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))'):$PUB/"
+  echo "senha no arquivo: $D/senha" ;;
+abrir-porta)
+  ativo "$LOGIN" && { echo "ESPERA: a página de login do Facebook está ligada"; exit 1; }
+  porta_de_pe && { echo "porta: 127.0.0.1:$DEPURAR"; exit 0; }
+  folga || exit 1
+  TAMANHO=1280x960 abrir_chrome about:blank --remote-debugging-address=127.0.0.1 --remote-debugging-port=$DEPURAR
+  for _ in $(seq 60); do porta_de_pe && { echo "porta: 127.0.0.1:$DEPURAR"; exit 0; }; sleep .5; done
+  fechar_chrome
+  echo "ERRO: o Chrome não abriu a porta"
+  exit 1 ;;
+parar)
+  fechar_pagina
+  fechar_chrome
+  rm -f "$R/xauth"
+  echo "página e Chrome desligados" ;;
+estado)
+  echo "chrome: $(systemctl --user is-active "$CHROME.service" || true)"
+  echo "página: $(systemctl --user is-active "$LOGIN.service" || true)" ;;
+*) echo "uso: login.sh ligar|abrir-porta|parar|estado"; exit 1 ;;
+esac
