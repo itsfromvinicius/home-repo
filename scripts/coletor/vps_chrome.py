@@ -28,10 +28,10 @@ ESPERA_DA_VEZ = 1800
 LONGE_DO_POST = timedelta(minutes=10)
 ALERTA = re.compile(
     r"captcha|arkose|verification challenge|authenticate your account|verify your identity|are you (a )?human|rate limit|limite de taxa|"
-    r"temporarily limited|atividade incomum|unusual activity|account (has been )?(locked|suspended)|conta (foi )?(bloqueada|suspensa)|"
-    r"something went wrong|algo deu errado",
+    r"temporarily limited|atividade incomum|unusual activity|account (has been )?(locked|suspended)|conta (foi )?(bloqueada|suspensa)",
     re.IGNORECASE,
 )
+ERRO_DO_X = re.compile(r"something went wrong|algo deu errado", re.IGNORECASE)
 INEXISTENTE = re.compile(r"account suspended|conta suspensa|doesn.t exist|não existe", re.IGNORECASE)
 PAREI = {
     "alerta": "o X mostrou aviso ou limite",
@@ -45,6 +45,10 @@ PAREI = {
 
 
 class Parar(Exception):
+    pass
+
+
+class QuebrouNoX(Parar):
     pass
 
 
@@ -218,8 +222,11 @@ class Sessao(NamedTuple):
             raise Parar("caixa")
         if estado["conta"].lower() != CONTA:
             raise Parar("conta")
-        if ALERTA.search(estado["fora"]) and not INEXISTENTE.search(estado["vazio"]):
-            raise Parar("alerta")
+        if not INEXISTENTE.search(estado["vazio"]):
+            if ALERTA.search(estado["fora"]):
+                raise Parar("alerta")
+            if ERRO_DO_X.search(estado["fora"]):
+                raise QuebrouNoX("tela")
         return estado
 
     def esperar_tela(self):

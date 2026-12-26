@@ -215,7 +215,7 @@ class Travas(Base):
         self.assertEqual((len(self.avisos), self.jsonl("bruto/x-robo.jsonl")), (len(casos), []))
         self.assertFalse((self.persona / "posts/PARADO-site").exists())
 
-    def test_429_e_tela_sem_nada_param(self):
+    def test_429_para_e_tela_sem_nada_vira_falha(self):
         class Limitada(Aba):
             def goto(self, endereco, **resto):
                 super().goto(endereco, **resto)
@@ -226,7 +226,7 @@ class Travas(Base):
         (self.persona / "robo-coleta/PARADO").unlink()
         self.agora = AGORA + timedelta(days=1)
         self.reservar(self.agora + timedelta(hours=4))
-        self.assertEqual(self.ler(Aba({})), "parou")
+        self.assertEqual(self.ler(Aba({})), "com falha")
 
     def test_chrome_ocupado_carga_e_post_marcado_adiam_sem_abrir(self):
         with vps_chrome._chrome_livre(self.persona / "tranca") as livre:
@@ -339,7 +339,7 @@ class Trava(Base):
         self.assertTrue(posse.respirar(0))
         self.assertEqual((entrou, self.comandos), ([True], ["show", "thaw", "freeze", "show", "thaw"]))
         posse.largar()
-        self.assertEqual(self.ler(Aba({})), "parou")
+        self.assertEqual(self.ler(Aba({})), "com falha")
         self.assertEqual((self.comandos[-1], self.posse.arquivo), ("freeze", None))
 
     def test_ocupado_nao_toca_no_chrome_e_desiste_sem_fechar_aba(self):

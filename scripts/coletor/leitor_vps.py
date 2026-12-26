@@ -4,6 +4,7 @@ import json
 import re
 import sys
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ from scripts.coletor import refs_x_campos as campos
 AVISO_DE_POST = re.compile(r"New post notifications? for|Novas? notifica\S+ de posts?", re.IGNORECASE)
 ENTRE_SECOES = 60
 TETO_DOS_MEUS = 20
+FALHAS_NO_DIA = 3
 REABRIR_O_AVISO = timedelta(hours=3)
 ABA_DOS_SALVOS = re.compile(r"bookmarks|itens salvos|salvos|marcadores", re.IGNORECASE)
 ENDERECO_DA_PARTE = {"marcados": "notifications", "bookmarks": "i/bookmarks"}
@@ -25,7 +27,9 @@ def _conhecidos(persona, secao):
 
 def _guardar_secao(sessao, secao):
     achados, teto = {}, robo_x.TETOS[secao]
-    conhecidos, encontrados = _conhecidos(sessao.persona, secao), []
+    caminho_dos_parciais = sessao.persona / "robo-coleta/parciais.json"
+    parciais = set(_ler_json(caminho_dos_parciais).get(secao, []))
+    conhecidos, encontrados = _conhecidos(sessao.persona, secao) - parciais, []
 
     def colhe(brutos):
         novos = 0
@@ -42,7 +46,19 @@ def _guardar_secao(sessao, secao):
             novos += 1
         return novos, len(achados) >= teto
 
-    estado = sessao.rolar(colhe)
+    try:
+        estado = sessao.rolar(colhe)
+    except vps_chrome.Adiar:
+        lidos = {r["id"].rsplit(":", 1)[1] for r in _gravar_secao(sessao, secao, achados)}
+        _trocar_json(caminho_dos_parciais, _ler_json(caminho_dos_parciais) | {secao: sorted(parciais | lidos)})
+        raise
+    registros = _gravar_secao(sessao, secao, achados)
+    if parciais:
+        _trocar_json(caminho_dos_parciais, _ler_json(caminho_dos_parciais) | {secao: []})
+    return len(registros), bool(achados or encontrados or estado["vazio"])
+
+
+def _gravar_secao(sessao, secao, achados):
     registros = []
     for item in achados.values():
         if item["autor"].lower() == robo_x.DELE and secao != "bookmarks":
@@ -52,7 +68,7 @@ def _guardar_secao(sessao, secao):
         item.pop("perfil"), item.pop("repost")
         registros.append(item | campos_da_secao | {"texto": item["texto"][:2000]})
     guarda.acrescentar(sessao.persona / "bruto/x-robo.jsonl", registros)
-    return len(registros), bool(achados or encontrados or estado["vazio"])
+    return registros
 
 
 def _aviso_ja_lido(sessao, marca):
@@ -163,6 +179,60 @@ def _resumo(feitas):
     return f"{secoes}; perfis {len(perfis)} ({sum(f.get('posts', 0) for f in perfis)} posts)"
 
 
+class Falhas:
+    def __init__(self, persona, mundo, dia):
+        self.caminho = persona / "robo-coleta/falhas.json"
+        self.mundo, self.dia = mundo, dia
+        self.tentadas, self.falharam, self.erro_do_x = 0, {}, False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, tipo, *_):
+        if tipo is None or issubclass(tipo, vps_chrome.Adiar):
+            self._avisar(tipo is None and self.tentadas > 1 and len(self.falharam) == self.tentadas)
+
+    def _vezes(self, parte):
+        ficha = _ler_json(self.caminho).get(parte, {})
+        return ficha["vezes"] if ficha.get("dia") == self.dia else 0
+
+    def descansa(self, parte):
+        return self._vezes(parte) >= FALHAS_NO_DIA
+
+    def tentar(self, parte, ler):
+        self.tentadas += 1
+        try:
+            return ler()
+        except vps_chrome.Adiar:
+            self.tentadas -= 1
+            raise
+        except Exception as erro:
+            codigo = str(erro) if isinstance(erro, vps_chrome.Parar) else "erro"
+            if codigo not in ("tela", "erro"):
+                raise
+            if isinstance(erro, vps_chrome.QuebrouNoX):
+                if self.erro_do_x:
+                    raise vps_chrome.Parar("alerta") from erro
+                self.erro_do_x = True
+            self._anotar(parte, f"{codigo} ({type(erro).__name__})")
+            return None
+
+    def _anotar(self, parte, motivo):
+        vezes = self._vezes(parte) + 1
+        ficha = {"dia": self.dia, "vezes": vezes, "motivo": motivo, "quando": self.mundo.agora().isoformat()}
+        _trocar_json(self.caminho, _ler_json(self.caminho) | {parte: ficha})
+        self.falharam[parte] = (vezes, motivo)
+
+    def _avisar(self, todas):
+        if todas:
+            partes = "; ".join(f"{parte} {motivo}, {vezes}ª vez hoje" for parte, (vezes, motivo) in self.falharam.items())
+            self.mundo.avisar(f"coletor-audio: a leitura do X pela VPS falhou em todas as partes desta visita: {partes}.")
+            return
+        for parte, (vezes, motivo) in self.falharam.items():
+            if vezes == FALHAS_NO_DIA:
+                self.mundo.avisar(f"coletor-audio: a parte {parte} da leitura do X pela VPS falhou {vezes} vezes hoje e descansa até amanhã: {motivo}.")
+
+
 def _visitar(persona, mundo, dia):
     pasta = persona / "robo-coleta"
     estado = _ler_json(pasta / "leitura-vps.json")
@@ -174,12 +244,18 @@ def _visitar(persona, mundo, dia):
     if estado["fim"]:
         return "já houve visita hoje", {}
     robo_x._anotar(pasta, {"dia": dia, "resultado": "começou na VPS"})
-    for passo in _passos(persona):
-        if passo in estado["feitas"]:
-            continue
-        estado["feitas"][passo] = ler_passo(passo, persona, mundo)
-        _trocar_json(pasta / "leitura-vps.json", estado)
-        mundo.dormir(ENTRE_SECOES)
+    passos = _passos(persona)
+    with Falhas(persona, mundo, dia) as falhas:
+        for passo in passos:
+            if passo in estado["feitas"] or falhas.descansa(passo):
+                continue
+            ficha = falhas.tentar(passo, partial(ler_passo, passo, persona, mundo))
+            if ficha is not None:
+                estado["feitas"][passo] = ficha
+                _trocar_json(pasta / "leitura-vps.json", estado)
+            mundo.dormir(ENTRE_SECOES)
+    if any(passo not in estado["feitas"] and not falhas.descansa(passo) for passo in passos):
+        return "com falha", estado["feitas"]
     _trocar_json(pasta / "leitura-vps.json", estado | {"fim": True})
     robo_x._anotar(pasta, {"dia": dia, "resultado": "ok", "motivo": "VPS"})
     return "ok", estado["feitas"]

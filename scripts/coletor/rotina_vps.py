@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 from scripts.aprender import modelo
@@ -14,9 +15,9 @@ NA_VEZ = (("meus", 7, 1), ("bookmarks", 7, 1), ("seguindo", 7, 1), ("meus", 19, 
 TIMER = "leitor-vps.timer"
 
 
-def devidas(feitas, hora):
-    pendentes = [parte for parte, desde, vezes in NA_VEZ if hora >= desde and feitas.get(parte, 0) < vezes]
-    return ["marcados", *pendentes[:1]]
+def devidas(feitas, hora, descansa=lambda _: False):
+    pendentes = [parte for parte, desde, vezes in NA_VEZ if hora >= desde and feitas.get(parte, 0) < vezes and not descansa(parte)]
+    return [*([] if descansa("marcados") else ["marcados"]), *pendentes[:1]]
 
 
 def desligar():
@@ -37,10 +38,11 @@ def _fazer(persona, mundo, parte, relogio):
     except vps_chrome.Adiar as motivo:
         _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": f"adiado: {motivo}"})
         raise
-    except Exception:
-        _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": "parou"})
+    except Exception as erro:
+        _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": f"falhou ({type(erro).__name__})"})
         raise
     _medir(pasta, medida | {"segundos": round(relogio() - inicio), "resultado": "ok", "novos": ficha["posts"]})
+    return ficha
 
 
 def _rascunhar(persona, mundo):
@@ -55,11 +57,14 @@ def _rodar_partes(persona, mundo, relogio, agora):
     estado = leitor_vps._ler_json(pasta / "rotina.json")
     if estado.get("dia") != dia:
         estado = {"dia": dia, "feitas": {}}
-    for parte in devidas(estado["feitas"], agora.hour):
-        _fazer(persona, mundo, parte, relogio)
-        estado["feitas"][parte] = estado["feitas"].get(parte, 0) + 1
-        leitor_vps._trocar_json(pasta / "rotina.json", estado)
-        robo_x._anotar(pasta, {"dia": dia, "resultado": "ok", "motivo": "VPS"})
+    with leitor_vps.Falhas(persona, mundo, dia) as falhas:
+        for parte in devidas(estado["feitas"], agora.hour, falhas.descansa):
+            if falhas.tentar(parte, partial(_fazer, persona, mundo, parte, relogio)) is None:
+                continue
+            estado["feitas"][parte] = estado["feitas"].get(parte, 0) + 1
+            leitor_vps._trocar_json(pasta / "rotina.json", estado)
+            robo_x._anotar(pasta, {"dia": dia, "resultado": "ok", "motivo": "VPS"})
+    return "com falha" if falhas.falharam else "ok"
 
 
 def rodada(persona, mundo, desligar=desligar, relogio=time.monotonic):
@@ -71,7 +76,7 @@ def rodada(persona, mundo, desligar=desligar, relogio=time.monotonic):
         return "fora do horário"
     try:
         with guarda.tranca(pasta):
-            _rodar_partes(persona, mundo, relogio, agora)
+            resultado = _rodar_partes(persona, mundo, relogio, agora)
     except vps_chrome.Adiar:
         return "adiado"
     except Exception as erro:  # noqa: BLE001
@@ -79,7 +84,7 @@ def rodada(persona, mundo, desligar=desligar, relogio=time.monotonic):
         desligar()
         return "parou"
     _rascunhar(persona, mundo)
-    return "ok"
+    return resultado
 
 
 def resumo(persona):
