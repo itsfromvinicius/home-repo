@@ -1,6 +1,9 @@
 import json
+import re
 import unittest
 from pathlib import Path
+
+from scripts.fabrica import porteiro
 
 RAIZ = Path(__file__).resolve().parents[2]
 FLUXOS = {"implement": "agent:implement", "review": "agent:review", "explore": "agent:explore"}
@@ -33,7 +36,7 @@ class Fluxos(unittest.TestCase):
             with self.subTest(nome=nome):
                 self.assertIn(f"    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == '{rotulo}'\n", partes["liberar"])
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
-                self.assertIn("if: needs.liberar.outputs.liberado", partes[nome])
+                self.assertRegex(partes[nome], r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n")
 
     def test_nada_mescla_nem_forca(self):
         for nome in FLUXOS:
@@ -48,6 +51,20 @@ class Fluxos(unittest.TestCase):
             abertos = [pedaco.split("\n", 1)[1] for pedaco in parte.split("actions/checkout@")[1:]]
             fora = [aberto for aberto in abertos if not aberto.startswith(principal)]
             self.assertEqual(1 if nome == "review" else 0, len(fora), nome)
+
+    def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
+        parte = jobs("review")[1]["review"]
+        ate_a_chave = parte[:parte.index("- name: Pack")]
+        lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
+        esperados = {".githooks", ".sandcastle", "scripts/freios", "scripts/freios/requirements.txt", "scripts/video/requirements-montar.txt",
+                     "scripts/fabrica/blindar.sh", ".sandcastle/agent-workflows/review/review.ts"}
+        self.assertEqual(esperados, set(lidos))
+        self.assertNotIn("python -m", ate_a_chave)
+        for caminho in [*esperados, ".npmrc", "tsconfig.json", "node_modules", "agent-browser.json", ".claude", ".mcp.json", ".github"]:
+            arquivo = caminho if "." in caminho[1:] or caminho == ".npmrc" else f"{caminho}/x"
+            with self.subTest(arquivo=arquivo):
+                self.assertIsNotNone(porteiro.dos_arquivos([{"filename": arquivo}]))
+        self.assertIsNone(porteiro.dos_arquivos([{"filename": "scripts/video/montar.py"}]))
 
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):
         gerenciado = json.loads((RAIZ / "scripts/fabrica/claude-gerenciado.json").read_text(encoding="utf-8"))

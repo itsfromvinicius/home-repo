@@ -82,7 +82,7 @@ jobs:
 
   explore:
     needs: liberar
-    if: needs.liberar.outputs.liberado && needs.liberar.outputs.batch != '[]'
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado && needs.liberar.outputs.batch != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

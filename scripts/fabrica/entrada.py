@@ -9,7 +9,8 @@ from pathlib import Path
 from scripts.fabrica import porteiro
 from scripts.fabrica.agente import PERMISSOES
 
-FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml")
+FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "corrigir.yml")
+PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
 AVISO = "<!-- factory:status -->"
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
@@ -38,9 +39,13 @@ def gastou(repo, execucao):
     return execucao["conclusion"] != "skipped"
 
 
+def fluxos_da_casa():
+    return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
+
+
 def execucoes_de_hoje(repo):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    listas = [gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp") for fluxo in FLUXOS]
+    listas = [gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp") for fluxo in fluxos_da_casa()]
     return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
 
 

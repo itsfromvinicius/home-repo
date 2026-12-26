@@ -77,7 +77,7 @@ jobs:
 
   implement:
     needs: liberar
-    if: needs.liberar.outputs.liberado
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

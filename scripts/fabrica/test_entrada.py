@@ -33,6 +33,14 @@ class Entrada(unittest.TestCase):
             raise subprocess.CalledProcessError(1, "gh")
         return self.respostas[caminho]
 
+    def test_o_conserto_conta_no_teto_onde_existir(self):
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "PASTA", Path(pasta)):
+            for fluxo in entrada.FLUXOS[:3]:
+                (Path(pasta) / fluxo).touch()
+            self.assertNotIn("corrigir.yml", entrada.fluxos_da_casa())
+            (Path(pasta) / "corrigir.yml").touch()
+            self.assertEqual(list(entrada.FLUXOS), entrada.fluxos_da_casa())
+
     def test_permissao_vale_so_para_o_mesmo_id(self):
         self.assertEqual("admin", entrada.permissao_por_id(REPO, DONO))
         self.assertEqual("", entrada.permissao_por_id(REPO, {"login": "dono", "id": 99}))
