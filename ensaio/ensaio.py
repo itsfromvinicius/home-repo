@@ -7,35 +7,39 @@ def cmd(*a):
     r=subprocess.run([L,*a],capture_output=True,text=True,timeout=120); o=(r.stdout+r.stderr).strip(); print('>',*a,'=>',o,flush=True); return o
 def pedir(*a): return cmd("pedir",*a)
 def tem(x,y): assert x in y,(x,y)
-with sync_playwright() as pw:
-    n=pw.chromium.launch(channel="chrome"); p=n.new_page(viewport={"width":390,"height":844})
-    p.goto("http://127.0.0.1:4551/")
-    p.context.add_cookies([])
-    p.request.post("http://127.0.0.1:4551/entrar",form={"senha":senha},max_redirects=0)
-    r=p.request.post("http://127.0.0.1:4551/entrar",form={"senha":senha},max_redirects=0)
-    v=r.headers["set-cookie"].split(";")[0].split("=",1)[1]
-    p.context.add_cookies([{"name":"robo_facebook","value":v,"url":"http://127.0.0.1:4551"}]); p.goto("http://127.0.0.1:4551/")
-    p.wait_for_function("document.getElementById('e')?.textContent.startsWith('O e-mail')",timeout=30000); time.sleep(5)
-    foto=lambda x:p.screenshot(path=D/f"{x}.png")
-    q=p.locator("#t canvas").bounding_box(); e=q["width"]/540
-    toca=lambda x,y:(p.mouse.click(q["x"]+x*e,q["y"]+y*e),time.sleep(.7))
-    def escreve(t): p.fill("#c",t); p.click("#enviar"); time.sleep(1)
-    foto("1-login"); tem("não está ligado",pedir("estado"))
-    toca(200,86+105); escreve("abc"); foto("2-digitou"); toca(200,86+175); time.sleep(3); foto("3-dentro")
-    t=time.time(); tem("conta aberta: sim",cmd("roteiro")); print("reabriu em %.1fs"%(time.time()-t))
-    time.sleep(1); foto("4-reaberto"); assert p.evaluate("document.getElementById('e').textContent").startswith("O e-mail"),"a página caiu na troca"
-    tem("business",pedir("abrir","integracoes") + " business"); tem(".png",pedir("foto"))
-    tem("explorer",pedir("abrir","explorer")); pedir("tocar","button","Meta App"); tem(".png",pedir("foto"))
-    tem("RECUSADO",pedir("tocar","button","Continue"))
-    tem("vez do dono",pedir("tocar","button","Generate Access Token")); time.sleep(2); foto("5-consentimento")
-    for a in (("foto",),("abrir","explorer"),("tocar","button","Meta App")): tem("vez do dono",pedir(*a))
-    pedir("retomar"); tem("RECUSADO",pedir("foto")); pedir("passar")
-    if len(sys.argv)>1: input()
-    im=D/"5-consentimento.png"
-    toca(*json.loads(os.environ.get("CAMPO","[200,150]"))); escreve("abc"); foto("6-senha-no-consentimento"); toca(*json.loads(os.environ.get("CONT","[200,220]"))); time.sleep(2); foto("7-voltou")
-    pedir("retomar"); o=pedir("foto"); tem("há chave",o)
-    tem("combinadas",pedir("levar")); tem("há chave",pedir("foto")); tem("memória",pedir("estender")); tem("não parece uma chave",pedir("guardar"))
-    portas=subprocess.run("ss -ltnp | grep -E 'chrome|python' | awk '{print $4}'",shell=True,capture_output=True,text=True).stdout; print("portas:",portas.split())
-    args=subprocess.run("ps -eo args | grep '^/opt/google/chrome/chrome .*ensaio-facebook' | grep -v type=",shell=True,capture_output=True,text=True).stdout; print("remote:",[a for a in args.split() if "remote" in a])
-    p.on("dialog",lambda d:d.accept()); p.click("#fim"); time.sleep(6); cmd("estado"); n.close()
-print("ENSAIO OK em %.0fs"%(time.time()-INICIO))
+def main():
+    with sync_playwright() as pw:
+        n=pw.chromium.launch(channel="chrome"); p=n.new_page(viewport={"width":390,"height":844})
+        p.goto("http://127.0.0.1:4551/")
+        p.context.add_cookies([])
+        p.request.post("http://127.0.0.1:4551/entrar",form={"senha":senha},max_redirects=0)
+        r=p.request.post("http://127.0.0.1:4551/entrar",form={"senha":senha},max_redirects=0)
+        v=r.headers["set-cookie"].split(";")[0].split("=",1)[1]
+        p.context.add_cookies([{"name":"robo_facebook","value":v,"url":"http://127.0.0.1:4551"}]); p.goto("http://127.0.0.1:4551/")
+        p.wait_for_function("document.getElementById('e')?.textContent.startsWith('O e-mail')",timeout=30000); time.sleep(5)
+        foto=lambda x:p.screenshot(path=D/f"{x}.png")
+        q=p.locator("#t canvas").bounding_box(); e=q["width"]/540
+        toca=lambda x,y:(p.mouse.click(q["x"]+x*e,q["y"]+y*e),time.sleep(.7))
+        def escreve(t): p.fill("#c",t); p.click("#enviar"); time.sleep(1)
+        foto("1-login"); tem("não está ligado",pedir("estado"))
+        toca(200,86+105); escreve("abc"); foto("2-digitou"); toca(200,86+175); time.sleep(3); foto("3-dentro")
+        t=time.time(); tem("conta aberta: sim",cmd("roteiro")); print("reabriu em %.1fs"%(time.time()-t))
+        time.sleep(1); foto("4-reaberto"); assert p.evaluate("document.getElementById('e').textContent").startswith("O e-mail"),"a página caiu na troca"
+        tem("business",pedir("abrir","integracoes") + " business"); tem(".png",pedir("foto"))
+        tem("explorer",pedir("abrir","explorer")); pedir("tocar","button","Meta App"); tem(".png",pedir("foto"))
+        tem("RECUSADO",pedir("tocar","button","Continue"))
+        tem("vez do dono",pedir("tocar","button","Generate Access Token")); time.sleep(2); foto("5-consentimento")
+        for a in (("foto",),("abrir","explorer"),("tocar","button","Meta App")): tem("vez do dono",pedir(*a))
+        pedir("retomar"); tem("RECUSADO",pedir("foto")); pedir("passar")
+        if len(sys.argv)>1: input()
+        im=D/"5-consentimento.png"
+        toca(*json.loads(os.environ.get("CAMPO","[200,150]"))); escreve("abc"); foto("6-senha-no-consentimento"); toca(*json.loads(os.environ.get("CONT","[200,220]"))); time.sleep(2); foto("7-voltou")
+        pedir("retomar"); o=pedir("foto"); tem("há chave",o)
+        tem("combinadas",pedir("levar")); tem("há chave",pedir("foto")); tem("memória",pedir("estender")); tem("não parece uma chave",pedir("guardar"))
+        portas=subprocess.run("ss -ltnp | grep -E 'chrome|python' | awk '{print $4}'",shell=True,capture_output=True,text=True).stdout; print("portas:",portas.split())
+        args=subprocess.run("ps -eo args | grep '^/opt/google/chrome/chrome .*ensaio-facebook' | grep -v type=",shell=True,capture_output=True,text=True).stdout; print("remote:",[a for a in args.split() if "remote" in a])
+        p.on("dialog",lambda d:d.accept()); p.click("#fim"); time.sleep(6); cmd("estado"); n.close()
+    print("ENSAIO OK em %.0fs"%(time.time()-INICIO))
+
+if __name__ == "__main__":
+    main()

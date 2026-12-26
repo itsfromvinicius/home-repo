@@ -174,16 +174,20 @@ class Roteiro:
             return f"NÃO DEU: {type(erro).__name__}"
 
 
+def _ouvir(roteiro, porta):
+    conversa, _ = porta.accept()
+    with conversa:
+        conversa.settimeout(2)
+        resposta = roteiro.atender(json.loads(conversa.recv(4096)))
+        conversa.sendall(resposta.encode())
+
+
 def servir(roteiro, porta):
     with contextlib.suppress(Error):
         while roteiro.contexto.pages:
             roteiro.contexto.pages[0].wait_for_timeout(100)
             with contextlib.suppress(TimeoutError, OSError, ValueError):
-                conversa, _ = porta.accept()
-                with conversa:
-                    conversa.settimeout(2)
-                    resposta = roteiro.atender(json.loads(conversa.recv(4096)))
-                    conversa.sendall(resposta.encode())
+                _ouvir(roteiro, porta)
 
 
 def main(perfil, pasta, *opcoes):
