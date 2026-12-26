@@ -1,0 +1,3 @@
+#!/bin/bash
+[ "$1" = status ] && echo '{"Self":{"DNSName":"ensaio.local."}}'
+exit 0

@@ -1,0 +1,40 @@
+name: Ensaio do login (página falsa)
+on:
+  push:
+    branches: [pi/robo-facebook-ensaio]
+permissions:
+  contents: read
+jobs:
+  ensaio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Preparar
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb x11vnc xauth novnc >/dev/null
+          python3 -m venv ~/video-venv && ~/video-venv/bin/pip -q install playwright==1.63.0 aiohttp==3.14.5
+          ~/video-venv/bin/playwright install chromium >/dev/null
+          sudo cp ensaio/tailscale /usr/bin/tailscale
+          mkdir -p ~/video-dados && echo "E-mail para tudo: pessoa@example.com" > ~/video-dados/contas-das-redes.md
+          sudo loginctl enable-linger "$USER"; sleep 3
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+          google-chrome --version
+      - name: Troca de mãos
+        run: bash ensaio/rodar.sh
+      - name: Robô na página falsa
+        if: always()
+        run: ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_tela scripts.robo_facebook.test_envio
+      - name: Mutante, não conferir o público
+        if: always()
+        run: |
+          python3 ensaio/mut.py scripts/robo_facebook/tela.py 'if _publico_na_tela(dialogo) != pedido.publico:' 'if False:'
+          ! ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_tela.NaPaginaFalsa.test_tela_errada_antes_do_clique_nao_publica
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos
+          path: ensaio/*.png
