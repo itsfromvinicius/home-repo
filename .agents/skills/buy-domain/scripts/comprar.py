@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
 import argparse, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
-from decimal import ROUND_UP, Decimal
+from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import cambio  # noqa: E402
 import cloudflare_compra as cloudflare  # noqa: E402
 import conferir  # noqa: E402
+import cotacao  # noqa: E402
 import hostinger  # noqa: E402
 import vps_site  # noqa: E402
 from domain_name import check_domain  # noqa: E402
 
-LIMITE = Decimal(60)
-ACIMA_DO_LIMITE = 12
+PERGUNTADO = 5
 ESPERA = float(os.environ.get("COMPRAR_ESPERA", "3"))
 INICIO = time.monotonic()
 
-USO = """Compra um domínio e põe o site no ar, sem perguntas:
-preço nos dois fornecedores, limite de R$60 no primeiro ano, no máximo uma compra, renovação desligada, DNS, HTTPS e site.
-Rodar de novo é seguro: o que já foi feito não se repete.
-Saídas: 0 no ar; 2 nome inválido ou indisponível; 4 o preço mudou; 7 um passo falhou; 8 falta cartão ou dados do dono na Hostinger;
-9 já houve um pedido de compra sem resultado conhecido; 10 certificado; 11 o fornecedor não respondeu; 12 acima de R$60."""
+USO = """Compra um domínio com o sim do dono e põe o site no ar.
+Sem --decisao: cota nos dois fornecedores e manda ao dono a pergunta com botão. Com --decisao: compra só se aquele botão foi o sim, no máximo uma vez,
+com a renovação desligada, e segue para DNS, HTTPS e site. Domínio que já é nosso vai direto ao site. Rodar de novo é seguro.
+Saídas: 0 no ar; 2 nome inválido ou indisponível; 4 o preço subiu (pergunta nova enviada); 5 pergunta enviada, falta o sim; 6 sem o sim do dono;
+7 um passo falhou; 8 falta cartão ou dados do dono; 9 já houve um pedido de compra sem resultado conhecido; 10 certificado; 11 o fornecedor não respondeu."""
 
 
 def dizer(passo, texto):
@@ -50,7 +49,7 @@ class Hostinger:
 
     @staticmethod
     def comprar(dominio, valor):
-        hostinger.comprar(dominio, str(valor))
+        return hostinger.comprar(dominio, str(valor))
 
     @staticmethod
     def apontar(dominio, ip, novo):
@@ -69,7 +68,19 @@ def cotar(nome, dominio):
         if fornecedor.ja_e_nosso(dominio):
             return nome, True, None
         valor, moeda, renovacao = fornecedor.preco(dominio)
-        return nome, False, (cambio.em_reais(valor, moeda), valor, moeda, renovacao)
+        total, depois = cotacao.ate(nome, valor, moeda), cotacao.ate(nome, renovacao, moeda)
+        return (
+            nome,
+            False,
+            {
+                "dominio": dominio,
+                "fornecedor": nome,
+                "base": str(valor),
+                "moeda": moeda,
+                "ate": str(total),
+                "renovacao": str(depois),
+            },
+        )
     except hostinger.Parada as parada:
         return nome, parada.codigo, str(parada)
     except (Exception, SystemExit) as erro:
@@ -80,37 +91,98 @@ def mostrar(nome, situacao, dados):
     if situacao is True:
         dizer(nome, "o domínio já é nosso, sem compra")
     elif situacao is False:
-        reais, valor, moeda, renovacao = dados
         dizer(
             nome,
-            "R$%s no primeiro ano (%s %s sem imposto; renovação %s %s)"
-            % (reais.quantize(Decimal("0.01"), ROUND_UP), moeda, valor, moeda, renovacao),
+            "até %s no primeiro ano (%s %s sem imposto); renovação até %s"
+            % (cotacao.em_texto(dados["ate"]), dados["moeda"], dados["base"], cotacao.em_texto(dados["renovacao"])),
         )
     else:
         dizer(nome, "fora: " + dados)
 
 
-def escolher(dominio, nomes):
+def cotacoes(dominio, nomes):
     with ThreadPoolExecutor() as juntos:
-        cotacoes = list(juntos.map(lambda nome: cotar(nome, dominio), nomes))
-    for cotacao in cotacoes:
-        mostrar(*cotacao)
-    nossos = [c for c in cotacoes if c[1] is True]
-    if nossos:
-        return nossos[0][0], None
+        achadas = list(juntos.map(lambda nome: cotar(nome, dominio), nomes))
+    for achada in achadas:
+        mostrar(*achada)
+    return achadas
+
+
+def recusar_incerta(dominio):
     if os.path.lexists(hostinger.arquivo_da_trava(dominio)):
         hostinger.parar(
             9,
             "já houve um pedido de compra de %s sem resultado conhecido. Nada foi enviado agora.\nOlhe as contas da Hostinger e da Cloudflare e a fatura do cartão. Só se não houver pedido nem cobrança, apague %s e rode de novo."
             % (dominio, hostinger.arquivo_da_trava(dominio)),
         )
-    precos = [(dados[0], nome, dados[1]) for nome, situacao, dados in cotacoes if situacao is False]
-    if not precos:
-        hostinger.parar(max(c[1] for c in cotacoes), "nenhum fornecedor vende %s agora. Nada foi comprado." % dominio)
-    reais, nome, valor = min(precos)
-    if reais > LIMITE:
-        hostinger.parar(ACIMA_DO_LIMITE, "o mais barato passa de R$%s. Nada foi comprado." % LIMITE)
-    return nome, valor
+
+
+def prontas(dominio, achadas):
+    recusas = [(situacao, "%s: %s" % (nome, dados)) for nome, situacao, dados in achadas if situacao is not False]
+    for nome, _, dados in sorted((a for a in achadas if a[1] is False), key=lambda a: Decimal(a[2]["ate"])):
+        try:
+            return dict(dados, cartao=cotacao.faltando(dominio, nome))
+        except hostinger.Parada as parada:
+            dizer(nome, "não dá para comprar: %s" % parada)
+            recusas.append((parada.codigo, "%s: %s" % (nome, parada)))
+    hostinger.parar(
+        max(r[0] for r in recusas),
+        "nenhum fornecedor pode vender %s agora. Nada foi perguntado nem comprado." % dominio,
+    )
+
+
+def pergunta_feita(codigo):
+    hostinger.parar(
+        PERGUNTADO, "pergunta %s enviada ao dono. Depois do sim: comprar.py <domínio> --decisao %s" % (codigo, codigo)
+    )
+
+
+def comprar_aprovado(dominio, codigo):
+    guardada = cotacao.ler(dominio)
+    cotacao.exigir_sim(guardada, codigo)
+    nome = guardada["fornecedor"]
+    atual = cotar(nome, dominio)
+    mostrar(*atual)
+    if atual[1] is True:
+        return nome, False
+    recusar_incerta(dominio)
+    if atual[1] is not False:
+        hostinger.parar(atual[1], "a %s não vende %s agora. Nada foi comprado." % (nome, dominio))
+    agora = dict(atual[2], cartao=guardada.get("cartao"))
+    if agora["moeda"] != guardada["moeda"] or Decimal(agora["base"]) > Decimal(guardada["base"]):
+        dizer(nome, "o preço subiu depois do sim. Nada foi comprado.")
+        hostinger.parar(4, "o preço subiu; pergunta nova %s enviada ao dono." % cotacao.perguntar(agora))
+    cotacao.exigir_sim(guardada, codigo)
+    try:
+        cobrado = cotacao.cobrado(FORNECEDORES[nome].comprar(dominio, Decimal(agora["base"])))
+    except hostinger.Recusada as parada:
+        novo = cotacao.perguntar(agora, cotacao.TENTAR)
+        hostinger.parar(
+            parada.codigo,
+            "%s\nNada foi cobrado. Pergunta %s (tentar de novo) enviada ao dono." % (parada, novo),
+            parada.situacao,
+        )
+    if cobrado and cobrado > Decimal(guardada["ate"]):
+        dizer(
+            "atenção",
+            "cobrado %s, acima do até %s que o dono aprovou. Avise o dono com os dois números."
+            % (cotacao.em_texto(cobrado), cotacao.em_texto(guardada["ate"])),
+        )
+    return nome, True
+
+
+def resolver(dominio, opcoes):
+    nomes = [opcoes.fornecedor] if opcoes.fornecedor else list(FORNECEDORES)
+    if opcoes.decisao:
+        return comprar_aprovado(dominio, opcoes.decisao)
+    achadas = cotacoes(dominio, nomes)
+    if opcoes.so_preco:
+        return None, False
+    nossos = [a[0] for a in achadas if a[1] is True]
+    if nossos:
+        return nossos[0], False
+    recusar_incerta(dominio)
+    pergunta_feita(cotacao.perguntar(prontas(dominio, achadas)))
 
 
 def esperar_dns(dominio, ip):
@@ -148,13 +220,14 @@ def tudo(opcoes):
     if not opcoes.so_preco:
         ip = vps_site.ip_desta_vps()
         vps_site.enderecos_do_nginx()
-    nome, valor = escolher(dominio, [opcoes.fornecedor] if opcoes.fornecedor else list(FORNECEDORES))
+    nome, comprou = resolver(dominio, opcoes)
     if opcoes.so_preco:
         return
     fornecedor = FORNECEDORES[nome]
-    fornecedor.comprar(dominio, valor)
+    if not comprou:
+        fornecedor.comprar(dominio, None)
     dizer("compra", "%s é nosso na %s, renovação desligada" % (dominio, nome))
-    fornecedor.apontar(dominio, ip, valor is not None)
+    fornecedor.apontar(dominio, ip, comprou)
     dizer("dns", "%s e www apontam para %s" % (dominio, ip))
     esperar_dns(dominio, ip)
     publicar(dominio, ip, opcoes.pasta)
@@ -166,6 +239,7 @@ def main():
     leitor.add_argument("dominio")
     leitor.add_argument("--pasta", help="pasta com o site; sem ela sobe uma página provisória")
     leitor.add_argument("--fornecedor", choices=FORNECEDORES, help="sem isto, o mais barato dos dois")
+    leitor.add_argument("--decisao", metavar="Dnn", help="a pergunta que o dono respondeu; sem isto, só pergunta")
     leitor.add_argument("--so-preco", action="store_true", help="mostra os preços e não compra")
     leitor.add_argument("--conferir", action="store_true", help="só lê as duas contas e mostra o que achou; não compra")
     try:

@@ -9,7 +9,8 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 MOTIVO_DO_CERTBOT = "Detail: 203.0.113.7: Invalid response from http://ex.localhost/.well-known/acme-challenge/abc: 404"
-FERRAMENTA = """#!%s -I
+FERRAMENTA = (
+    """#!%s -I
 import json, os, shutil, sys, time
 from pathlib import Path
 nome, args, raiz = Path(sys.argv[0]).name, sys.argv[1:], Path(sys.argv[0]).parent
@@ -40,6 +41,8 @@ def nginx():
 
 
 def certbot():
+    if "--version" in args:
+        return
     if (raiz / "certbot-falha").exists():
         print((raiz / "certbot-falha").read_text())
         print("Some challenges have failed. " + "See the logfile for more details. " * 8, file=sys.stderr)
@@ -78,11 +81,15 @@ def sudo():
 
 
 globals()[nome]()
-""" % sys.executable
+"""
+    % sys.executable
+)
 
 
 ENDERECOS = ("203.0.113.7", "127.0.0.1", "[2001:db8::1]")
-CONFIG_ATUAL = "server {\n%s  server_name outro.invalid;\n}\n" % "".join("  listen %s:80;\n  listen %s:443 ssl;\n" % (e, e) for e in ENDERECOS)
+CONFIG_ATUAL = "server {\n%s  server_name outro.invalid;\n}\n" % "".join(
+    "  listen %s:80;\n  listen %s:443 ssl;\n" % (e, e) for e in ENDERECOS
+)
 
 
 class ComFalsos(unittest.TestCase):
@@ -97,12 +104,30 @@ class ComFalsos(unittest.TestCase):
             (self.raiz / nome).chmod(stat.S_IRWXU)
         (self.raiz / "nginx.conf").write_text(CONFIG_ATUAL)
         self.site = self.raiz / "sites/ex.localhost"
-        self.env = dict(os.environ, PATH="%s:%s" % (self.raiz, os.environ["PATH"]), HOME=str(self.raiz), BUY_SUDO=str(self.raiz / "sudo"), BUY_NGINX=str(self.raiz / "nginx"),
-                        BUY_CERTBOT=str(self.raiz / "certbot"), BUY_NGINX_SITES=str(self.raiz / "sites"), BUY_WWW=str(self.raiz / "www"), BUY_LE_LIVE=str(self.raiz / "live"),
-                        BUY_IP="127.0.0.1", GO_IP="127.0.0.1", GO_HOSTINGER=str(self.raiz / "hostinger"), BUY_CHECK_URLS="", BUY_TAILSCALE=str(self.raiz / "tailscale"), BUY_SETTLE="0", BUY_POLL="0", GO_WAIT="0")
+        self.env = dict(
+            os.environ,
+            PATH="%s:%s" % (self.raiz, os.environ["PATH"]),
+            HOME=str(self.raiz),
+            BUY_SUDO=str(self.raiz / "sudo"),
+            BUY_NGINX=str(self.raiz / "nginx"),
+            BUY_CERTBOT=str(self.raiz / "certbot"),
+            BUY_NGINX_SITES=str(self.raiz / "sites"),
+            BUY_WWW=str(self.raiz / "www"),
+            BUY_LE_LIVE=str(self.raiz / "live"),
+            BUY_IP="127.0.0.1",
+            GO_IP="127.0.0.1",
+            GO_HOSTINGER=str(self.raiz / "hostinger"),
+            BUY_CHECK_URLS="",
+            BUY_TAILSCALE=str(self.raiz / "tailscale"),
+            BUY_SETTLE="0",
+            BUY_POLL="0",
+            GO_WAIT="0",
+        )
 
     def rodar(self, script, *args):
-        return subprocess.run([sys.executable, "-I", str(AQUI / script), *args], capture_output=True, text=True, env=self.env, timeout=120)
+        return subprocess.run(
+            [sys.executable, "-I", str(AQUI / script), *args], capture_output=True, text=True, env=self.env, timeout=120
+        )
 
     def chamadas(self, ferramenta=None):
         log = self.raiz / "chamadas.log"

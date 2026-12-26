@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import contextlib, http.client, json, os, re, shlex, socket, sys, urllib.error, urllib.request
+import contextlib, http.client, json, os, re, shlex, socket, sys, time, urllib.error, urllib.request
 from decimal import Decimal, InvalidOperation
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,6 +13,7 @@ RECUSAS_CERTAS = (401, 422)
 NUNCA_SAIU = (ConnectionRefusedError, socket.gaierror)
 SEM_RESPOSTA = 11
 ESPERA = float(os.environ.get("HOSTINGER_TIMEOUT", "40"))
+VEZES, PAUSA = 40, float(os.environ.get("COMPRAR_ESPERA", "3"))
 
 USO = """Hostinger domain helper for the buy-domain skill. Standard library only.
 
@@ -37,6 +38,10 @@ class SemResposta(Parada):
     def __init__(self, chamada, erro):
         super().__init__(SEM_RESPOSTA, "no usable answer from Hostinger to %s (%s)" % (chamada, type(erro).__name__))
         self.nunca_saiu = isinstance(getattr(erro, "reason", None), NUNCA_SAIU)
+
+
+class Recusada(Parada):
+    pass
 
 
 def parar(codigo, texto, situacao=None):
@@ -281,9 +286,17 @@ def assinatura_guardada(dominio):
 def nada_foi_comprado(dominio, motivo):
     with contextlib.suppress(OSError):
         os.unlink(arquivo_da_trava(dominio))
-    parar(
+    raise Recusada(
         7, motivo, "PURCHASE: NOT BOUGHT. This is certain: nothing was bought. Fix the cause above and run buy again."
     )
+
+
+def aparecer_na_conta(dominio):
+    for _ in range(VEZES):
+        if no_portfolio(dominio):
+            return True
+        time.sleep(PAUSA)
+    return False
 
 
 def enviar_compra(dominio, preco):
@@ -297,6 +310,8 @@ def enviar_compra(dominio, preco):
         nada_foi_comprado(dominio, "Hostinger refused the purchase (HTTP %s)" % estado)
     if isinstance(pedido, dict) and pedido.get("subscription_id"):
         guardar_assinatura(dominio, pedido["subscription_id"])
+    if estado == 202 and aparecer_na_conta(dominio):
+        return pedido if isinstance(pedido, dict) else {}
     if estado != 200 or not isinstance(pedido, dict):
         parar(7, "purchase answered %s (202 means payment still processing)" % estado)
     if pedido.get("status") != "completed":
@@ -353,12 +368,13 @@ def comprar(dominio, confirmado):
             travar(dominio, preco)
     if comprado_antes:
         print("already in the portfolio, no purchase")
-        assinatura_id = None
+        pedido = {}
     else:
         with momento(incerta, dominio):
-            assinatura_id = enviar_compra(dominio, preco).get("subscription_id")
+            pedido = enviar_compra(dominio, preco)
     with momento(comprado, dominio):
-        ajustar(dominio, assinatura_id)
+        ajustar(dominio, pedido.get("subscription_id"))
+    return pedido
 
 
 def mostrar(dominio):

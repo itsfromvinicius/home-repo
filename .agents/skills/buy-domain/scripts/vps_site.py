@@ -48,8 +48,17 @@ def enderecos_do_nginx():
     por_porta = {porta: sorted({e for e, p in achados if p == porta} - {"0.0.0.0", "[::]"}) for porta in (HTTP, HTTPS)}
     for porta, enderecos in por_porta.items():
         if not enderecos:
-            parar("the current nginx config has no listen with an address on port %s: a listen on every address would take the port from other services, so nothing was changed" % porta)
+            parar(
+                "the current nginx config has no listen with an address on port %s: a listen on every address would take the port from other services, so nothing was changed"
+                % porta
+            )
     return por_porta
+
+
+def ja_servido(dominio):
+    config = re.sub("#.*", "", rodar([*NGINX, "-T"]).stdout)
+    nomes = {nome for linha in re.findall(r"\bserver_name\s+([^;]+);", config) for nome in linha.split()}
+    return bool(nomes & {dominio, "www." + dominio})
 
 
 def vhost(dominio, com_certificado, enderecos):
@@ -57,8 +66,16 @@ def vhost(dominio, com_certificado, enderecos):
     escuta = "".join("  listen %s:%s;\n" % (e, HTTP) for e in enderecos[HTTP])
     if com_certificado:
         escuta += "".join("  listen %s:%s ssl;\n" % (e, HTTPS) for e in enderecos[HTTPS])
-        escuta += "  ssl_certificate %s/%s/fullchain.pem;\n  ssl_certificate_key %s/%s/privkey.pem;\n" % (LIVE, dominio, LIVE, dominio)
-    return "%s\nserver {\n%s  server_name %s www.%s;\n  root %s;\n  index index.html;\n  server_tokens off;\n  location /.well-known/acme-challenge/ { root %s; }\n  location / { try_files $uri $uri/ =404; }\n}\n" % (MARCA, escuta, dominio, dominio, raiz, raiz)
+        escuta += "  ssl_certificate %s/%s/fullchain.pem;\n  ssl_certificate_key %s/%s/privkey.pem;\n" % (
+            LIVE,
+            dominio,
+            LIVE,
+            dominio,
+        )
+    return (
+        "%s\nserver {\n%s  server_name %s www.%s;\n  root %s;\n  index index.html;\n  server_tokens off;\n  location /.well-known/acme-challenge/ { root %s; }\n  location / { try_files $uri $uri/ =404; }\n}\n"
+        % (MARCA, escuta, dominio, dominio, raiz, raiz)
+    )
 
 
 def responde(url, nome=None):
@@ -129,7 +146,9 @@ def publicar_arquivos(dominio, pasta):
     if pasta:
         rodar([*SUDO, "cp", "-a", pasta.rstrip("/") + "/.", raiz])
     elif rodar([*SUDO, "test", "-f", raiz + "/index.html"]).returncode:
-        escrever(raiz + "/index.html", "<!doctype html><meta charset=utf-8><title>%s</title><p>%s</p>\n" % (dominio, dominio))
+        escrever(
+            raiz + "/index.html", "<!doctype html><meta charset=utf-8><title>%s</title><p>%s</p>\n" % (dominio, dominio)
+        )
 
 
 def tem_certificado(dominio):
@@ -138,12 +157,35 @@ def tem_certificado(dominio):
 
 def pedir_certificado(dominio):
     if not aponta_para_ca(dominio):
-        print("[dns] %s and www.%s do not resolve to %s yet: the site is ready and waits; add an A record for @ and one for www, then rerun." % (dominio, dominio, ip_desta_vps()))
+        print(
+            "[dns] %s and www.%s do not resolve to %s yet: the site is ready and waits; add an A record for @ and one for www, then rerun."
+            % (dominio, dominio, ip_desta_vps())
+        )
         sys.exit(3)
-    feito = rodar([*CERTBOT, "certonly", "--webroot", "-w", "%s/%s" % (WWW, dominio), "-d", dominio, "-d", "www." + dominio, "--non-interactive", "--agree-tos", "--register-unsafely-without-email", "--deploy-hook", "systemctl reload nginx"])
+    feito = rodar(
+        [
+            *CERTBOT,
+            "certonly",
+            "--webroot",
+            "-w",
+            "%s/%s" % (WWW, dominio),
+            "-d",
+            dominio,
+            "-d",
+            "www." + dominio,
+            "--non-interactive",
+            "--agree-tos",
+            "--register-unsafely-without-email",
+            "--deploy-hook",
+            "systemctl reload nginx",
+        ]
+    )
     if feito.returncode:
         print("[cert] " + (feito.stdout + feito.stderr).strip())
-        parar("certbot failed (reason above) and is not tried again: fix the cause before the next run, Let's Encrypt limits failed tries. The HTTP site stays", 10)
+        parar(
+            "certbot failed (reason above) and is not tried again: fix the cause before the next run, Let's Encrypt limits failed tries. The HTTP site stays",
+            10,
+        )
 
 
 def carregar(m, com_certificado):

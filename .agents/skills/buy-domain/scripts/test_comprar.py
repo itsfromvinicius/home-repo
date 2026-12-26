@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import unittest
@@ -24,7 +25,10 @@ class ComLoja(ComFalsos):
             CF_API_BASE=base + "/cf",
             CAMBIO_URL=base + "/cambio",
             COMPRAR_ESPERA="0",
+            CREW_STATE_DIR=str(self.raiz / "crew"),
         )
+        for nome in ("CREW_AGENT_NAME", "CREW_CHIEF_EM"):
+            self.env.pop(nome, None)
 
     def comprar(self, *args):
         feito = self.rodar("comprar.py", D, *args)
@@ -35,8 +39,49 @@ class ComLoja(ComFalsos):
     def _formatMessage(self, msg, padrao):
         return "%s\n%s" % (super()._formatMessage(msg, padrao), getattr(self, "saida", ""))
 
+    def perguntas(self):
+        caminho = self.raiz / "crew/decisions.jsonl"
+        todas = {}
+        for linha in caminho.read_text().splitlines() if caminho.exists() else []:
+            entrada = json.loads(linha)
+            todas.setdefault(entrada["id"], {}).update(entrada)
+        return list(todas.values())
+
+    def crew(self, funcao, pedido):
+        codigo = (
+            "import json, sys; sys.path.insert(0, sys.argv[1]); import crew; crew.module('crew_decisoes').%s(json.loads(sys.argv[2]))"
+            % funcao
+        )
+        subprocess.run(
+            [sys.executable, "-I", "-c", codigo, str(AQUI.parents[3] / "scripts"), json.dumps(pedido)],
+            env=self.env,
+            check=True,
+            capture_output=True,
+            timeout=60,
+        )
+
+    def responder(self, **resposta):
+        pergunta = self.perguntas()[-1]
+        self.crew(
+            "responder",
+            dict(
+                {"id": pergunta["id"], "versao": pergunta.get("reaberta_at") or pergunta["at"], "confirmado": True},
+                **resposta,
+            ),
+        )
+        return pergunta["id"]
+
+    def comprar_com_sim(self, *args):
+        codigo = self.comprar(*args)
+        if codigo != 5:
+            return codigo
+        antes = self.saida
+        codigo = self.comprar("--decisao", self.responder(opcao=self.perguntas()[-1]["recommend"]), *args)
+        self.saida = antes + self.saida
+        return codigo
+
     def confere(self, codigo, compras, *trechos):
-        self.assertEqual((self.comprar(), self.loja.compras()), (codigo, compras))
+        self.assertEqual((self.comprar_com_sim(), self.loja.compras()), (codigo, compras))
         for trecho in trechos:
             self.assertIn(trecho, self.saida)
 
@@ -87,24 +132,13 @@ class Comprar(ComLoja):
             with self.subTest(opcoes):
                 self.ligar(**opcoes)
                 self.trava.unlink(missing_ok=True)
-                self.assertEqual([self.comprar(), self.comprar()], [0, 0])
+                self.assertEqual([self.comprar_com_sim(), self.comprar_com_sim()], [0, 0])
                 self.assertEqual(len(self.loja.compras()), 1)
                 self.assertIn("já é nosso", self.saida)
 
-    def test_limite_de_60_reais(self):
-        self.ligar(hostinger=6001, cloudflare="10.91")
-        self.confere(12, [], "Nada foi comprado")
-        self.ligar(hostinger=6000, cloudflare="10.91")
-        self.confere(0, [HOSTINGER])
-
-    def test_preco_que_muda_antes_do_envio_nao_compra(self):
-        self.ligar(hostinger=5999, cloudflare_depois="80.00")
-        self.confere(4, [], "NOT SENT")
-        self.assertFalse(self.trava.exists())
-
     def test_dolar_fora_da_faixa_tira_a_cloudflare(self):
         self.ligar(hostinger=6001, dolar="0.50")
-        self.confere(12, [], "cotação do dólar fora do esperado")
+        self.confere(0, [HOSTINGER], "cotação do dólar fora do esperado")
 
     def test_indisponivel_nos_dois(self):
         self.ligar(livre=False)
@@ -150,7 +184,8 @@ class Comprar(ComLoja):
 
     def test_duas_ao_mesmo_tempo_compram_uma_vez(self):
         self.ligar(hostinger=5999)
-        comando = [sys.executable, "-I", str(AQUI / "comprar.py"), D]
+        self.assertEqual(self.comprar(), 5)
+        comando = [sys.executable, "-I", str(AQUI / "comprar.py"), D, "--decisao", self.responder(opcao="Comprar")]
         juntas = [
             subprocess.Popen(comando, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             for _ in range(3)

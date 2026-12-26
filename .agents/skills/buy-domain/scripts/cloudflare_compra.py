@@ -9,6 +9,7 @@ import hostinger as h
 
 RECUSAS_CERTAS = (400, 401, 403, 422)
 TENTATIVAS = 40
+AINDA_ANDANDO = ("pending", "in_progress", "blocked")
 ESPERA = float(os.environ.get("COMPRAR_ESPERA", "3"))
 
 
@@ -19,7 +20,10 @@ Registro que bloqueia uma segunda compra: %s""" % (dominio, dominio, h.arquivo_d
 
 
 def comprado(dominio):
-    return "COMPRA: FEITA. %s está comprado na Cloudflare: não compre de novo. Rodar o mesmo comando é seguro, continua de onde parou." % dominio
+    return (
+        "COMPRA: FEITA. %s está comprado na Cloudflare: não compre de novo. Rodar o mesmo comando é seguro, continua de onde parou."
+        % dominio
+    )
 
 
 @functools.lru_cache
@@ -54,7 +58,11 @@ def enviar(dominio):
     estado, dados = cf.call("POST", "/accounts/%s/registrar/registrations" % conta(), pedido)
     if estado in RECUSAS_CERTAS:
         os.unlink(h.arquivo_da_trava(dominio))
-        h.parar(7, "a Cloudflare recusou a compra (%s): %s" % (estado, json.dumps(dados.get("errors"))), "COMPRA: NÃO SAIU. Nada foi cobrado. Conserte a causa acima e rode de novo.")
+        raise h.Recusada(
+            7,
+            "a Cloudflare recusou a compra (%s): %s" % (estado, json.dumps(dados.get("errors"))),
+            "COMPRA: NÃO SAIU. Nada foi cobrado. Conserte a causa acima e rode de novo.",
+        )
     if estado not in (200, 201, 202):
         h.parar(7, "a Cloudflare respondeu %s à compra" % estado)
     return dados["result"]["state"]
@@ -62,11 +70,13 @@ def enviar(dominio):
 
 def esperar(dominio, situacao):
     for _ in range(TENTATIVAS):
-        if situacao != "in_progress":
+        if situacao not in AINDA_ANDANDO:
             break
         time.sleep(ESPERA)
         dados = cf.call("GET", "/accounts/%s/registrar/registrations/%s/registration-status" % (conta(), dominio))[1]
         situacao = (dados.get("result") or {}).get("state", "in_progress")
+    if situacao == "action_required":
+        h.parar(7, "a Cloudflare pede uma ação do titular no painel (dash.cloudflare.com) para concluir o registro")
     if situacao != "succeeded":
         h.parar(7, "o registro na Cloudflare parou em %s" % situacao)
 
