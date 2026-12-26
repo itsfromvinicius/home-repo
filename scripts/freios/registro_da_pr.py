@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from scripts.freios import saida_utf8
+from scripts.freios.achados import falta_nos_registros
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
@@ -222,6 +223,9 @@ def falta_da_revisao(registros, head, autor_da_pr):
             f"um registro de revisão deste head tem o veredito {reprovado}, não {VEREDITO_LIMPO}; "
             "um veredito que não é CLEAN no head não se desfaz com outro comentário: corrija e faça um commit novo"
         )
+    dos_achados = falta_nos_registros(registros, head)
+    if dos_achados:
+        return dos_achados
     faltas = [falta_do_registro(textos, autor_da_pr) for textos in do_head]
     return None if None in faltas else faltas[-1]
 
