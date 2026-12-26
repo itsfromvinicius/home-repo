@@ -161,20 +161,21 @@ def chega_aqui(dominio):
         rodar([*SUDO, "rm", "-f", "%s/%s" % (pasta, token)])
 
 
-def recarregar():
+def recarregar(assentar=True):
     if rodar([*NGINX, "-t"]).returncode:
         return False
     feito = rodar([*NGINX, "-s", "reload"]).returncode == 0
-    time.sleep(float(os.environ.get("BUY_SETTLE", "2")))
+    if assentar:
+        time.sleep(float(os.environ.get("BUY_SETTLE", "2")))
     return feito
 
 
-def recolocar(m):
+def recolocar(m, assentar=True):
     if m.antes is None:
         rodar([*SUDO, "rm", "-f", m.arquivo])
     else:
         trocar_arquivo(m.arquivo, m.antes)
-    voltou = recarregar()
+    voltou = recarregar(assentar)
     for url, codigo in m.outros.items():
         print("[verify] %s after the config was put back: %s -> %s" % (url, codigo, espera_resposta(url, codigo)))
     return (
@@ -284,7 +285,7 @@ def main(a):
         carregar(m, True)
         conferir(m)
     except KeyboardInterrupt:
-        parar("interrupted; %s" % recolocar(m))
+        parar("interrupted; %s" % recolocar(m, assentar=False))
     print("[done] live: " + URL % dominio)
 
 

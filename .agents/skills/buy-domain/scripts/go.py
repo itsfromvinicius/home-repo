@@ -3,9 +3,18 @@ import glob, ipaddress, json, os, socket, subprocess, sys, tempfile, time, urlli
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import cf_domain as cf  # noqa: E402
-import aa_site as aa  # noqa: E402
 from domain_name import check_domain  # noqa: E402
+
+cf = aa = None
+
+
+def load_cloudflare():
+    global cf, aa
+    import cf_domain
+    import aa_site
+
+    cf, aa = cf_domain, aa_site
+
 
 PLACEHOLDER = "<!doctype html><meta charset=utf-8><title>%s</title><p>%s</p>"
 
@@ -167,6 +176,7 @@ def main(a):
         stop(7, str(error))
     opt = dict(zip(a[1::2], a[2::2]))
 
+    load_cloudflare()
     require_zone(domain)
     profile, ip = find_vps(opt)
 

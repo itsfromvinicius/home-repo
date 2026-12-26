@@ -53,6 +53,13 @@ def ler(dominio):
         return None
 
 
+def exigir_chave_do_dns():
+    try:
+        cf.token()
+    except (OSError, SystemExit):
+        h.parar(8, "falta a chave da Cloudflare, que faz o DNS de qualquer compra. Nada foi comprado.")
+
+
 def faltando(dominio, fornecedor):
     if vps_site.ja_servido(dominio):
         h.parar(7, "o nginx desta VPS já serve %s: não compro por cima" % dominio)

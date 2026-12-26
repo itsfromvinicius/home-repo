@@ -20,7 +20,7 @@ ol{padding-left:22px;margin:6px 0}li{margin:6px 0}a.b,button{display:block;width
 input{display:block;width:100%;box-sizing:border-box;font:inherit;padding:12px;border:2px solid #9aa7b4;border-radius:10px}button:disabled{opacity:.5}
 #r{margin-top:10px}.ok{background:#e3f6e8;border:2px solid #1e9e45;color:#0b5a25;border-radius:10px;padding:12px}.erro{background:#fdeaea;border:2px solid #c0392b;color:#7a1c12;border-radius:10px;padding:12px}.aviso{background:#fff4dd;border:2px solid #d99a00;border-radius:10px;padding:12px;margin-top:8px}</style>
 <main><h1>Chaves para comprar domínios</h1>
-<section><p>Página temporária, só sua. Cole aqui as chaves que o assistente usa para comprar e configurar domínios nas suas contas. Vale __VALE__ e se desliga quando tiver as duas. Pode entregar uma agora e a outra depois.</p>
+<section><p>Página temporária, só sua. Cole aqui as chaves que o assistente usa para comprar e configurar domínios nas suas contas. Esta página vale __VALE__ e se desliga quando tiver as duas. Pode entregar uma agora e a outra depois.</p>
 <p>O cartão fica guardado só na Hostinger e na Cloudflare. Nada é comprado sem o seu sim, com o preço na tela.</p></section>
 <form id="f" autocomplete="off">
 <section data-chave="hostinger"><h2>Hostinger</h2><a class="b" href="https://hpanel.hostinger.com/profile/api" target="_blank" rel="noopener noreferrer">Abrir a Hostinger (chave de API)</a>

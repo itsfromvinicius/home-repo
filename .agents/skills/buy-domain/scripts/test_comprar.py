@@ -18,6 +18,8 @@ class ComLoja(ComFalsos):
         (self.raiz / "h.env").write_text("HOSTINGER_API_TOKEN=falso\n")
         (self.raiz / "cf.env").write_text("CF_API_TOKEN=falso\n")
         self.trava = self.raiz / "hostinger-purchases" / (D + ".json")
+        for nome in [n for n in self.env if n.startswith(("CREW_", "TIME_", "HERDR_"))]:
+            del self.env[nome]
         self.env.update(
             HOSTINGER_ENV=str(self.raiz / "h.env"),
             HOSTINGER_API_BASE=base,
@@ -27,8 +29,6 @@ class ComLoja(ComFalsos):
             COMPRAR_ESPERA="0",
             CREW_STATE_DIR=str(self.raiz / "crew"),
         )
-        for nome in ("CREW_AGENT_NAME", "CREW_CHIEF_EM"):
-            self.env.pop(nome, None)
 
     def registros(self):
         return [(r["name"], r["content"], r["proxied"]) for r in self.loja.dns]
@@ -136,14 +136,17 @@ class Comprar(ComLoja):
         self.ligar(hostinger=5999, resposta_cf=202)
         self.confere(0, [CLOUDFLARE])
 
-    def test_rodar_de_novo_nao_compra_outra_vez(self):
-        for opcoes in ({}, {"hostinger": 5999}):
-            with self.subTest(opcoes):
-                self.ligar(**opcoes)
-                self.trava.unlink(missing_ok=True)
-                self.assertEqual([self.comprar_com_sim(), self.comprar_com_sim()], [0, 0])
-                self.assertEqual(len(self.loja.compras()), 1)
-                self.assertIn("já é nosso", self.saida)
+    def rodar_duas_vezes(self, **opcoes):
+        self.ligar(**opcoes)
+        self.assertEqual([self.comprar_com_sim(), self.comprar_com_sim()], [0, 0])
+        self.assertEqual(len(self.loja.compras()), 1)
+        self.assertIn("já é nosso", self.saida)
+
+    def test_rodar_de_novo_nao_compra_outra_vez_na_hostinger(self):
+        self.rodar_duas_vezes()
+
+    def test_rodar_de_novo_nao_compra_outra_vez_na_cloudflare(self):
+        self.rodar_duas_vezes(hostinger=5999)
 
     def test_dolar_fora_da_faixa_tira_a_cloudflare(self):
         self.ligar(hostinger=6001, dolar="0.50")
@@ -151,16 +154,17 @@ class Comprar(ComLoja):
 
     def test_indisponivel_nos_dois(self):
         self.ligar(livre=False)
-        self.confere(2, [], "Nada foi comprado")
+        self.confere(2, [], "Nada foi perguntado nem comprado")
 
     def test_hostinger_fora_do_ar_usa_a_cloudflare(self):
         self.ligar(hostinger_fora=True)
         self.confere(0, [CLOUDFLARE], "hostinger: fora")
 
-    def test_sem_chave_da_cloudflare_usa_a_hostinger(self):
+    def test_sem_chave_da_cloudflare_nao_pergunta_nem_compra(self):
         self.ligar(hostinger=5999)
         (self.raiz / "cf.env").unlink()
-        self.confere(0, [HOSTINGER], "cloudflare: fora")
+        self.confere(8, [], "falta a chave da Cloudflare")
+        self.assertEqual(self.perguntas(), [])
 
     def test_compra_incerta_trava_os_dois_fornecedores(self):
         casos = (
@@ -187,7 +191,7 @@ class Comprar(ComLoja):
 
     def test_resposta_estranha_do_dns_diz_que_esta_comprado_e_continua_depois(self):
         self.ligar(hostinger=5999, dns_estranho=True)
-        self.confere(11, [CLOUDFLARE], "COMPRA: FEITA")
+        self.confere(11, [CLOUDFLARE], "DNS: NÃO CONFIRMADO")
         self.loja.opcoes["dns_estranho"] = False
         self.confere(0, [CLOUDFLARE], "pronto")
 

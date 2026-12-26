@@ -136,6 +136,7 @@ def comprar_aprovado(dominio, codigo):
         dizer(nome, "o preço subiu depois do sim. Nada foi comprado.")
         hostinger.parar(4, "o preço subiu; pergunta nova %s enviada ao dono." % cotacao.perguntar(agora))
     cotacao.exigir_sim(guardada, codigo)
+    cotacao.exigir_chave_do_dns()
     try:
         cobrado = cotacao.cobrado(FORNECEDORES[nome].comprar(dominio, Decimal(agora["base"])))
     except hostinger.Recusada as parada:
@@ -165,6 +166,7 @@ def resolver(dominio, opcoes):
     if nossos:
         return nossos[0], False
     recusar_incerta(dominio)
+    cotacao.exigir_chave_do_dns()
     pergunta_feita(cotacao.perguntar(prontas(dominio, achadas)))
 
 

@@ -48,8 +48,8 @@ class Loja:
             return self.opcoes.get(
                 "resposta_hostinger", (200, {"id": 1, "subscription_id": "s1", "status": "completed"})
             )
-        if caminho.startswith("/api/domains/v1/portfolio/" + D):
-            return self.nameservers(caminho, corpo)
+        if caminho == "/api/domains/v1/portfolio/%s/nameservers" % D:
+            return self.nameservers(corpo)
         if metodo == "DELETE" and "/dns/" in caminho:
             self.zona = [z for z in self.zona if {"name": z["name"], "type": z["type"]} not in corpo["filters"]]
         elif metodo == "DELETE":
@@ -74,7 +74,7 @@ class Loja:
             "/api/billing/v1/payment-methods": [{"id": 1}],
             "/api/domains/v1/whois": [{"tld": "localhost"}],
             "/api/billing/v1/subscriptions": [{"id": "s1", "name": D, "is_auto_renewed": self.renova}],
-            "/api/domains/v1/portfolio/" + D: {"is_privacy_protected": True},
+            "/api/domains/v1/portfolio/" + D: self.ficha_do_dominio(),
             "/api/dns/v1/zones/" + D: self.zona,
         }
         return 200, fixas.get(caminho, {})
@@ -117,12 +117,16 @@ class Loja:
             )
         return 200, {"result": fixas[caminho]}
 
-    def nameservers(self, caminho, corpo):
-        if caminho.endswith("/nameservers"):
-            if not self.opcoes.get("nameserver_nao_pega"):
-                self.servidores = [corpo["ns1"], corpo["ns2"]]
-            return 200, {}
-        return 200, {"name_servers": {"ns%d" % (i + 1): n for i, n in enumerate(self.servidores)}}
+    def nameservers(self, corpo):
+        if not self.opcoes.get("nameserver_nao_pega"):
+            self.servidores = [corpo["ns1"], corpo["ns2"]]
+        return 200, {}
+
+    def ficha_do_dominio(self):
+        return {
+            "is_privacy_protected": True,
+            "name_servers": {"ns%d" % (i + 1): n for i, n in enumerate(self.servidores)},
+        }
 
     def registros_cf(self, metodo, caminho, corpo):
         if metodo == "GET":
