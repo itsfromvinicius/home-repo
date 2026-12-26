@@ -88,6 +88,13 @@ class Conserto(unittest.TestCase):
         self.assertIn("\n    if: ${{ vars.FABRICA_MERGE == 'ligada' && github.event.pull_request.merged && ", trabalhos["fechar"])
         self.assertNotIn("||", texto.split("    if: ", 1)[1].split("\n", 1)[0].split(" && (", 1)[0])
 
+    def test_fabrica_desligada_nao_anota_o_sim_nem_junta(self):
+        trabalhos = trabalhos_de((FLUXOS / "sim-do-dono.yml").read_text(encoding="utf-8"))
+        self.assertEqual(list(trabalhos), ["sim", "juntar"])
+        self.assertIn("\n    if: ${{ vars.FABRICA_REVISAO == 'ligada' }}\n", trabalhos["sim"])
+        self.assertIn("needs.sim.outputs.aprovadas != '' && ", trabalhos["juntar"])
+        self.assertIn(" && vars.FABRICA_MERGE == 'ligada' }}\n", trabalhos["juntar"])
+
     def test_conserto_recusado_nao_chega_a_quem_empurra(self):
         self.assertIn("    if: ${{ needs.liberar.outputs.head != '' && ", self.trabalhos["agente"])
         self.assertIn("    needs: [liberar, agente]\n", self.trabalhos["empurrar"])
