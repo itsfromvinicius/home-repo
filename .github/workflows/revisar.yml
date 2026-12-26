@@ -1,0 +1,230 @@
+name: Revisar
+
+on:
+  pull_request_target:
+    types: [labeled]
+  workflow_call:
+    inputs:
+      fluxos_da_main:
+        type: string
+        default: ""
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: fabrica-revisar-${{ github.event.pull_request.number }}
+  queue: max
+
+jobs:
+  liberar:
+    name: Liberar
+    if: ${{ github.event_name == 'pull_request_target' && github.event.label.name == 'fabrica:revisar' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      numero: ${{ steps.liberar.outputs.numero }}
+      head: ${{ steps.liberar.outputs.head }}
+      manual: ${{ steps.liberar.outputs.manual }}
+      anterior: ${{ steps.liberar.outputs.anterior }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: fabrica
+      - id: liberar
+        working-directory: fabrica
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          GH_TOKEN: ${{ github.token }}
+          ESTADO: ${{ vars.FABRICA_REVISAO }}
+          TETO: ${{ vars.FABRICA_TETO }}
+        run: python3 -P -m scripts.fabrica.revisar liberar
+
+  agente:
+    name: Agente sem permissão nenhuma
+    needs: [liberar]
+    if: ${{ needs.liberar.outputs.numero != '' && needs.liberar.outputs.manual == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {}
+    outputs:
+      revisao: ${{ steps.validar.outputs.revisao }}
+      resumo: ${{ steps.validar.outputs.resumo }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          path: projeto
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: fabrica
+      - id: pedido
+        working-directory: projeto
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          HEAD: ${{ needs.liberar.outputs.head }}
+          ANTERIOR: ${{ needs.liberar.outputs.anterior }}
+        run: python3 -P -m scripts.fabrica.revisar pedido
+      - name: Claude em versão fixa, sem a chave por perto
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
+      - name: Agente sem ferramentas, fora de qualquer checkout
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODELO: ${{ vars.FABRICA_MODELO || 'opus' }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/vazia" "$RUNNER_TEMP/cfg"
+          cd "$RUNNER_TEMP/vazia"
+          CLAUDE_CONFIG_DIR="$RUNNER_TEMP/cfg" timeout 20m claude -p --model "$MODELO" --tools "" --strict-mcp-config --setting-sources "" \
+            --disable-slash-commands --no-session-persistence --system-prompt-file "$RUNNER_TEMP/ordem.txt" \
+            --json-schema "$(cat "$RUNNER_TEMP/esquema.json")" --output-format json < "$RUNNER_TEMP/pedido.json" > "$RUNNER_TEMP/resposta.json"
+      - id: validar
+        working-directory: fabrica
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          HEAD: ${{ needs.liberar.outputs.head }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python3 -P -m scripts.fabrica.revisar validar
+
+  porta:
+    name: 'Revisão: ${{ needs.agente.outputs.resumo }}'
+    needs: [liberar, agente]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      porta: ${{ steps.porta.outputs.porta }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          path: projeto
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: fabrica
+      - id: porta
+        working-directory: projeto
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ needs.liberar.outputs.numero }}
+          HEAD: ${{ needs.liberar.outputs.head }}
+          REVISAO: ${{ needs.agente.outputs.revisao }}
+        run: python3 -P -m scripts.fabrica.revisar porta
+
+  escrita:
+    name: Registrar na PR
+    needs: [liberar, agente, porta]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      destino: ${{ steps.publicar.outputs.destino }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: fabrica
+      - id: publicar
+        working-directory: fabrica
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ needs.liberar.outputs.numero }}
+          HEAD: ${{ needs.liberar.outputs.head }}
+          REVISAO: ${{ needs.agente.outputs.revisao }}
+          PORTA: ${{ needs.porta.outputs.porta }}
+          MODELO: ${{ vars.FABRICA_MODELO || 'opus' }}
+        run: python3 -P -m scripts.fabrica.revisar publicar
+
+  mesclar:
+    name: Mesclar
+    needs: [liberar, agente, porta, escrita]
+    if: ${{ needs.escrita.outputs.destino == 'fabrica:pronta' && vars.FABRICA_MERGE == 'ligada' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      actions: write
+    outputs:
+      commit: ${{ steps.mesclar.outputs.commit }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: fabrica
+      - id: mesclar
+        working-directory: fabrica
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ needs.liberar.outputs.numero }}
+          HEAD: ${{ needs.liberar.outputs.head }}
+          REVISAO: ${{ needs.agente.outputs.revisao }}
+          PORTA: ${{ needs.porta.outputs.porta }}
+          PRINCIPAL: ${{ github.event.repository.default_branch }}
+          FLUXOS_DA_MAIN: ${{ inputs.fluxos_da_main || 'freios.yml' }}
+        run: python3 -P -m scripts.fabrica.revisar mesclar
+
+  parar:
+    name: Parar e avisar
+    needs: [liberar, agente, porta, escrita, mesclar]
+    if: ${{ !cancelled() && needs.liberar.outputs.numero != '' && (needs.liberar.outputs.manual != '' || contains(needs.*.result, 'failure')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: fabrica
+      - id: parar
+        working-directory: fabrica
+        env:
+          PYTHONPATH: ${{ github.workspace }}/fabrica
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ needs.liberar.outputs.numero }}
+          HEAD: ${{ needs.liberar.outputs.head }}
+          MANUAL: ${{ needs.liberar.outputs.manual }}
+        run: python3 -P -m scripts.fabrica.revisar parar
