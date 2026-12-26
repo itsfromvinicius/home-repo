@@ -220,8 +220,6 @@ class Sessao(NamedTuple):
             raise Adiar("o Chrome está em uso para postar")
 
     def conferir(self):
-        if motivo := impedimento(self.persona, self.mundo):
-            raise Adiar(motivo)
         estado = self.aba.evaluate(refs_x_pagina.PAGINA)
         if estado["captcha"] or "/account/access" in self.aba.url:
             raise Parar("captcha")
@@ -234,6 +232,8 @@ class Sessao(NamedTuple):
         if estado["conta"].lower() != CONTA:
             raise Parar("conta")
         _conferir_o_texto(estado)
+        if motivo := impedimento(self.persona, self.mundo):
+            raise Adiar(motivo)
         return estado
 
     def esperar_tela(self):
@@ -282,12 +282,12 @@ def _esperar_a_vez(persona, mundo, espera):
 def _limite_para_tudo(limitado):
     try:
         yield
-    except Adiar:
-        raise
     except Exception as erro:
         if limitado:
             raise Parar("alerta") from erro
         raise
+    if limitado:
+        raise Parar("alerta")
 
 
 @contextmanager

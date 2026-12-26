@@ -3,7 +3,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from scripts.coletor import rotina_vps
+from scripts.coletor import refs_x_pagina, rotina_vps
 from scripts.coletor.test_leitor_vps import AGORA, Aba, Base, bruto, dia_comum
 
 
@@ -78,6 +78,51 @@ class Rotina(Base):
         self.assertEqual(self.sininho(Aba(estado=erro)), "com falha")
         self.agora += timedelta(minutes=5)
         self.assertEqual(self.rodada(Aba(estado=erro)), "parou")
+
+    def sinal_no_x(self, carga, estado=None):
+        teste = self
+
+        class ComSinal(Aba):
+            def goto(self, endereco, **resto):
+                super().goto(endereco, **resto)
+                teste.carga = carga
+                if estado is None:
+                    self.ouvintes[-1](mock.Mock(status=429, url="https://x.com/i/api"))
+
+        self.parou_e_nao_volta(ComSinal(estado=estado))
+
+    def parou_e_nao_volta(self, aba):
+        self.assertEqual(self.sininho(aba), "parou")
+        self.assertTrue((self.persona / "robo-coleta/PARADO").exists())
+        self.carga, limpa = 1.0, Aba()
+        self.agora += timedelta(minutes=10)
+        self.assertEqual((self.sininho(limpa), limpa.visitas), ("parado até alguém olhar", []))
+
+    def test_429_com_carga_baixa(self):
+        self.sinal_no_x(1.0)
+
+    def test_429_com_a_vps_carregada(self):
+        self.sinal_no_x(11.0)
+
+    def test_captcha_com_a_vps_carregada(self):
+        self.sinal_no_x(11.0, {"captcha": True})
+
+    def test_login_com_a_vps_carregada(self):
+        self.sinal_no_x(11.0, {"login": True})
+
+    def test_aviso_de_limite_na_tela_com_a_vps_carregada(self):
+        self.sinal_no_x(11.0, {"fora": "Rate limit exceeded"})
+
+    def test_429_depois_da_ultima_conferencia(self):
+        class NoFim(Aba):
+            def evaluate(self, roteiro):
+                if roteiro == refs_x_pagina.ARTIGOS:
+                    self.ouvintes[-1](mock.Mock(status=429, url="https://x.com/i/api"))
+                return super().evaluate(roteiro)
+
+        self.assertEqual(self.sininho(Aba()), "ok")
+        self.agora += timedelta(minutes=10)
+        self.parou_e_nao_volta(NoFim())
 
     def test_aviso_na_tela_desliga_a_rotina_e_nao_tenta_de_novo(self):
         self.assertEqual(self.rodada(Aba(estado={"captcha": True})), "parou")
