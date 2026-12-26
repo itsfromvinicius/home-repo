@@ -5,10 +5,11 @@ import subprocess
 import unittest
 from unittest import mock
 
-from scripts.fabrica import mesclar
+from scripts.fabrica import mesclar, porta
 from scripts.fabrica.comum import Recusa
 
 HEAD, NOVO = "a" * 40, "c" * 40
+CORPO = "Door: two-way"
 LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "achados": []}
 
 
@@ -18,9 +19,9 @@ def check(nome="Testes", conclusao="success", estado="completed", execucao=1):
 
 class Mesclar(unittest.TestCase):
     def setUp(self):
-        self.pr = {"head": {"sha": HEAD}, "state": "open", "base": {"ref": "main"}, "draft": True, "labels": [{"name": "fabrica:pronta"}], "merge_commit_sha": NOVO}
+        self.pr = {"head": {"sha": HEAD}, "state": "open", "body": CORPO, "base": {"ref": "main"}, "draft": True, "labels": [{"name": "fabrica:pronta"}], "merge_commit_sha": NOVO}
         self.checks, self.da_main, self.comandos, self.relogio = [[check()]], "success", [], 0
-        self.saiu = {}
+        self.saiu, self.corpo = {}, CORPO
         for alvo, nome, troca in ((mesclar, "gh", self.gh), (mesclar, "saida", lambda _, **c: self.saiu.update(c)), (mesclar.time, "sleep", self.dormir),
                                   (mesclar.time, "monotonic", lambda: self.relogio), (subprocess, "run", lambda c, **_: self.comandos.append(c))):
             um = mock.patch.object(alvo, nome, troca)
@@ -34,6 +35,10 @@ class Mesclar(unittest.TestCase):
         if "/check-runs" in caminho:
             self.assertIn(HEAD, caminho)
             return [{"check_runs": self.checks.pop(0) if len(self.checks) > 1 else self.checks[0]}]
+        if caminho.endswith("/actions/runs/9"):
+            return {"workflow_id": 4}
+        if "/actions/runs?" in caminho:
+            return [{"workflow_runs": [{"id": 8, "workflow_id": 4}, {"id": 1, "workflow_id": 5}]}]
         if entrada:
             self.comandos.append([caminho, entrada])
             return None
@@ -43,7 +48,7 @@ class Mesclar(unittest.TestCase):
         return self.pr
 
     def rodar(self, revisao=LIMPA, qual="ida e volta"):
-        ambiente = {"GITHUB_REPOSITORY": "x/y", "GITHUB_RUN_ID": "9", "NUMERO": "5", "HEAD": HEAD, "PRINCIPAL": "main", "FLUXOS_DA_MAIN": "freios.yml",
+        ambiente = {"GITHUB_REPOSITORY": "x/y", "GITHUB_RUN_ID": "9", "NUMERO": "5", "HEAD": HEAD, "CORPO": porta.marca_do_corpo(self.corpo), "PRINCIPAL": "main", "FLUXOS_DA_MAIN": "freios.yml",
                     "REVISAO": json.dumps(revisao), "PORTA": json.dumps({"qual": qual, "motivos": []})}
         with contextlib.redirect_stdout(io.StringIO()):
             mesclar.mesclar(ambiente)
@@ -67,7 +72,7 @@ class Mesclar(unittest.TestCase):
         for args in ({"qual": "sem volta"}, {"revisao": {**LIMPA, "veredito": "FINDINGS"}}):
             self.assertIn("só entra sozinha", self.recusada(**args))
         boa = self.pr
-        for muda in ({"head": {"sha": NOVO}}, {"state": "closed"}, {"base": {"ref": "outra"}}, {"labels": []}):
+        for muda in ({"head": {"sha": NOVO}}, {"state": "closed"}, {"base": {"ref": "outra"}}, {"labels": []}, {"body": CORPO + "\nApaga x."}):
             with self.subTest(muda=muda):
                 self.pr = {**boa, **muda}
                 self.recusada()
@@ -75,7 +80,7 @@ class Mesclar(unittest.TestCase):
 
     def test_ci_vermelho_parado_ou_sem_nenhum_verde_nao_mescla(self):
         for checks, motivo in (([check(conclusao="failure")], "vermelho"), ([check(), check("e2e", "cancelled")], "vermelho"), ([], "tempo"),
-                               ([check(), check(estado="in_progress", conclusao=None)], "tempo"), ([check(conclusao="skipped")], "tempo"), ([check(execucao=9)], "tempo")):
+                               ([check(), check(estado="in_progress", conclusao=None)], "tempo"), ([check(conclusao="skipped")], "tempo"), ([check(execucao=9)], "tempo"), ([check(execucao=8)], "tempo")):
             with self.subTest(motivo=motivo, checks=checks):
                 self.checks = [checks]
                 self.assertIn(motivo, self.recusada())
@@ -88,6 +93,15 @@ class Mesclar(unittest.TestCase):
         with mock.patch.object(mesclar, "gh", lambda c, *a, **k: next(trocas) if c.endswith("/pulls/5") else original(c, *a, **k)):
             self.assertIn("mudou depois", self.recusada())
         self.assertEqual(self.mesclou(), [])
+
+    def test_revisao_antiga_que_falhou_no_mesmo_commit_nao_conta(self):
+        self.checks = [[check(), check("Agente", "failure", execucao=8)]]
+        self.rodar()
+        self.assertEqual(len(self.mesclou()), 1)
+
+    def test_corpo_sem_two_way_nao_mescla(self):
+        self.corpo = self.pr["body"] = "Door: one-way"
+        self.assertIn("two-way", self.recusada())
 
     def test_main_vermelha_avisa(self):
         self.da_main = "failure"

@@ -3,15 +3,24 @@ import json
 import re
 from typing import NamedTuple
 
+from scripts.fabrica.porta import PERIGOS, RESPOSTAS
+
 LIMPO, ACHADOS = "CLEAN", "FINDINGS"
 RISCOS = ("BAIXA", "MÉDIA", "ALTA")
 MAXIMO_DE_ACHADOS, MAXIMO_DE_LETRAS = 20, 1500
 SEGREDO = re.compile(r"sk-ant-|gh[pousr]_\w{20}|github_pat_|PRIVATE KEY|AKIA[0-9A-Z]{12}|AIza[\w-]{20}|xox[abp]-|eyJ[\w-]{15,}\.eyJ")
+SIM_OU_NAO = (*PERIGOS, "revert_basta")
+MAXIMO_DO_MOTIVO = 600
+PORTA = {
+    "type": "object", "additionalProperties": False, "required": ["qual", "motivo", *SIM_OU_NAO],
+    "properties": {"qual": {"enum": list(RESPOSTAS)}, "motivo": {"type": "string"}, **{campo: {"type": "boolean"} for campo in SIM_OU_NAO}},
+}
 ESQUEMA = {
-    "type": "object", "additionalProperties": False, "required": ["veredito", "risco", "achados"],
+    "type": "object", "additionalProperties": False, "required": ["veredito", "risco", "porta", "achados"],
     "properties": {
         "veredito": {"enum": [LIMPO, ACHADOS]},
         "risco": {"enum": list(RISCOS)},
+        "porta": PORTA,
         "achados": {"type": "array", "maxItems": MAXIMO_DE_ACHADOS, "items": {
             "type": "object", "additionalProperties": False, "required": ["arquivo", "linha", "problema"],
             "properties": {"arquivo": {"type": "string"}, "linha": {"type": "integer"}, "problema": {"type": "string"}}}},
@@ -28,6 +37,7 @@ class Registro(NamedTuple):
     autor: str
     revisor: str
     conferencia: bool
+    corpo: str
 
 
 def exigir(condicao, motivo):
@@ -55,10 +65,18 @@ def conferir_achado(achado, caminhos):
     exigir(isinstance(problema, str) and 0 < len(problema.strip()) and len(problema) <= MAXIMO_DE_LETRAS, "achado sem texto ou longo demais")
 
 
+def conferir_porta(dita):
+    exigir(isinstance(dita, dict) and set(dita) == {"qual", "motivo", *SIM_OU_NAO}, "porta fora do formato")
+    exigir(dita["qual"] in RESPOSTAS, "porta desconhecida")
+    exigir(isinstance(dita["motivo"], str) and 0 < len(dita["motivo"].strip()) and len(dita["motivo"]) <= MAXIMO_DO_MOTIVO, "porta sem motivo ou com motivo longo demais")
+    exigir(all(type(dita[campo]) is bool for campo in SIM_OU_NAO), "porta com resposta que não é sim nem não")
+
+
 def validar(dado, caminhos):
-    exigir(isinstance(dado, dict) and set(dado) == {"veredito", "risco", "achados"}, "resposta fora do formato")
+    exigir(isinstance(dado, dict) and set(dado) == {"veredito", "risco", "porta", "achados"}, "resposta fora do formato")
     exigir(dado["veredito"] in (LIMPO, ACHADOS), "veredito desconhecido")
     exigir(dado["risco"] in RISCOS, "risco desconhecido")
+    conferir_porta(dado["porta"])
     achados = dado["achados"]
     exigir(isinstance(achados, list) and len(achados) <= MAXIMO_DE_ACHADOS, "lista de achados fora do formato")
     for achado in achados:
@@ -95,7 +113,7 @@ def texto_do_registro(dado, registro):
 
 
 def marca(dado, registro):
-    corpo = {"head": registro.head, "veredito": dado["veredito"], "risco": dado["risco"], "achados": dado["achados"]}
+    corpo = {"head": registro.head, "corpo": registro.corpo, **dado}
     return f"<!-- fabrica:{base64.b64encode(json.dumps(corpo, ensure_ascii=False).encode()).decode()} -->"
 
 

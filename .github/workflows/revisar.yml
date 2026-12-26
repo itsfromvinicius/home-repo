@@ -1,7 +1,7 @@
 name: Revisar
 
 on:
-  pull_request_target:
+  pull_request:
     types: [labeled]
   workflow_call:
     inputs:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   liberar:
     name: Liberar
-    if: ${{ github.event_name == 'pull_request_target' && github.event.label.name == 'fabrica:revisar' }}
+    if: ${{ github.event_name == 'pull_request' && github.event.label.name == 'fabrica:revisar' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -31,6 +31,7 @@ jobs:
     outputs:
       numero: ${{ steps.liberar.outputs.numero }}
       head: ${{ steps.liberar.outputs.head }}
+      corpo: ${{ steps.liberar.outputs.corpo }}
       manual: ${{ steps.liberar.outputs.manual }}
       anterior: ${{ steps.liberar.outputs.anterior }}
     steps:
@@ -39,7 +40,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}
           path: fabrica
       - id: liberar
         working-directory: fabrica
@@ -72,13 +73,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}
           path: fabrica
       - id: pedido
         working-directory: projeto
         env:
           PYTHONPATH: ${{ github.workspace }}/fabrica
           HEAD: ${{ needs.liberar.outputs.head }}
+          CORPO: ${{ needs.liberar.outputs.corpo }}
           ANTERIOR: ${{ needs.liberar.outputs.anterior }}
         run: python3 -P -m scripts.fabrica.revisar pedido
       - name: Claude em versão fixa, sem a chave por perto
@@ -99,6 +101,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/fabrica
           HEAD: ${{ needs.liberar.outputs.head }}
+          CORPO: ${{ needs.liberar.outputs.corpo }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python3 -P -m scripts.fabrica.revisar validar
 
@@ -124,7 +127,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}
           path: fabrica
       - id: porta
         working-directory: projeto
@@ -133,6 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMERO: ${{ needs.liberar.outputs.numero }}
           HEAD: ${{ needs.liberar.outputs.head }}
+          CORPO: ${{ needs.liberar.outputs.corpo }}
           REVISAO: ${{ needs.agente.outputs.revisao }}
         run: python3 -P -m scripts.fabrica.revisar porta
 
@@ -153,7 +157,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}
           path: fabrica
       - id: publicar
         working-directory: fabrica
@@ -162,6 +166,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMERO: ${{ needs.liberar.outputs.numero }}
           HEAD: ${{ needs.liberar.outputs.head }}
+          CORPO: ${{ needs.liberar.outputs.corpo }}
           REVISAO: ${{ needs.agente.outputs.revisao }}
           PORTA: ${{ needs.porta.outputs.porta }}
           MODELO: ${{ vars.FABRICA_MODELO || 'opus' }}
@@ -186,7 +191,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}
           path: fabrica
       - id: mesclar
         working-directory: fabrica
@@ -195,6 +200,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMERO: ${{ needs.liberar.outputs.numero }}
           HEAD: ${{ needs.liberar.outputs.head }}
+          CORPO: ${{ needs.liberar.outputs.corpo }}
           REVISAO: ${{ needs.agente.outputs.revisao }}
           PORTA: ${{ needs.porta.outputs.porta }}
           PRINCIPAL: ${{ github.event.repository.default_branch }}
@@ -217,7 +223,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
+          ref: ${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}
           path: fabrica
       - id: parar
         working-directory: fabrica
@@ -226,5 +232,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMERO: ${{ needs.liberar.outputs.numero }}
           HEAD: ${{ needs.liberar.outputs.head }}
+          CORPO: ${{ needs.liberar.outputs.corpo }}
           MANUAL: ${{ needs.liberar.outputs.manual }}
         run: python3 -P -m scripts.fabrica.revisar parar

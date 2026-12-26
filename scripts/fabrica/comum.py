@@ -1,6 +1,8 @@
 import json
 import subprocess
 
+from scripts.fabrica.porta import marca_do_corpo
+
 
 class Recusa(Exception):
     pass
@@ -23,3 +25,8 @@ def paginas(caminho):
 def saida(ambiente, **campos):
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as arquivo:
         arquivo.writelines(f"{nome}={valor}\n" for nome, valor in campos.items())
+
+
+def exigir_o_mesmo_corpo(pr, ambiente):
+    if marca_do_corpo(pr["body"]) != ambiente["CORPO"]:
+        raise Recusa("o corpo da PR mudou depois da etiqueta; ponha a etiqueta de revisar de novo")

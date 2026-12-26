@@ -3,15 +3,22 @@ import subprocess
 import time
 
 from scripts.fabrica import porta, veredito
-from scripts.fabrica.comum import Recusa, gh, saida
+from scripts.fabrica.comum import Recusa, exigir_o_mesmo_corpo, gh, saida
 
 BOAS = ("success", "skipped", "neutral")
 PAUSA_S, ESPERA_DO_CI_S, ESPERA_DA_MAIN_S = 20, 40 * 60, 30 * 60
 
 
+def da_fabrica(repo, commit, execucao):
+    fluxo = gh(f"repos/{repo}/actions/runs/{execucao}")["workflow_id"]
+    paginas = gh(f"repos/{repo}/actions/runs?head_sha={commit}&per_page=100", "--paginate", "--slurp")
+    return {execucao, *(str(um["id"]) for pagina in paginas for um in pagina["workflow_runs"] if um["workflow_id"] == fluxo)}
+
+
 def checks(repo, commit, execucao):
+    nossas = tuple(f"/runs/{uma}/" for uma in da_fabrica(repo, commit, execucao))
     paginas = gh(f"repos/{repo}/commits/{commit}/check-runs?per_page=100", "--paginate", "--slurp")
-    return [um for pagina in paginas for um in pagina["check_runs"] if f"/runs/{execucao}/" not in (um["details_url"] or "")]
+    return [um for pagina in paginas for um in pagina["check_runs"] if not any(nossa in (um["details_url"] or "") for nossa in nossas)]
 
 
 def estado(achados):
@@ -38,6 +45,9 @@ def exigir_que_pode(ambiente, pr):
         raise Recusa("só entra sozinha a PR limpa e de ida e volta")
     if pr["head"]["sha"] != ambiente["HEAD"] or pr["state"] != "open" or pr["base"]["ref"] != ambiente["PRINCIPAL"]:
         raise Recusa("a PR mudou depois da revisão")
+    exigir_o_mesmo_corpo(pr, ambiente)
+    if porta.porta_do_autor(pr["body"])[0] != porta.IDA_E_VOLTA:
+        raise Recusa("o corpo já não diz two-way")
     if "fabrica:pronta" not in {rotulo["name"] for rotulo in pr["labels"]}:
         raise Recusa("alguém tirou a etiqueta fabrica:pronta")
 

@@ -9,24 +9,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from scripts.fabrica import comum, revisar, veredito
+from scripts.fabrica import comum, porta, revisar, veredito
 
 FLUXOS = Path(__file__).parents[2] / ".github/workflows"
 REPO, ROBO = "itsfromvinicius/fabrica-teste", {"type": "Bot", "login": "github-actions[bot]", "id": 41898282}
 CHAVE = "chave-de-mentira-com-tamanho-normal-0123"
-LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "achados": []}
-RUIM = {"veredito": "FINDINGS", "risco": "ALTA", "achados": [{"arquivo": "docs/adr/a.md", "linha": 1, "problema": "errado"}]}
+PORTA = {"qual": "ida_e_volta", "motivo": "reverter basta", "muda_dado_gravado": False, "efeito_para_fora": False, "publica_ou_apaga_na_conta": False, "revert_basta": True}
+LIMPA = {"veredito": "CLEAN", "risco": "BAIXA", "porta": PORTA, "achados": []}
+CORPO = "Door: two-way"
+VOLTA = '{"qual":"ida e volta","motivos":[]}'
+RUIM = {**LIMPA, "veredito": "FINDINGS", "risco": "ALTA", "achados": [{"arquivo": "docs/adr/a.md", "linha": 1, "problema": "errado"}]}
 
 
 def comentario(head, dado=LIMPA, quem=ROBO):
-    registro = veredito.Registro(head, "a", "b", False)
+    registro = veredito.Registro(head, "a", "b", False, porta.marca_do_corpo(CORPO))
     corpo = veredito.texto_do_registro(dado, registro) + veredito.marca(dado, registro)
     return {"body": corpo, "user": quem}
 
 
 class GitHubFalso:
     def __init__(self, head):
-        self.pr = {"number": 5, "title": "t", "body": "Door: two-way", "state": "open", "user": {"login": "pessoa"},
+        self.pr = {"number": 5, "title": "t", "body": CORPO, "state": "open", "user": {"login": "pessoa"},
                    "head": {"sha": head, "repo": {"full_name": REPO}}, "base": {"ref": "main"}}
         self.comentarios, self.rotulos, self.execucoes = [], ["fabrica:revisar", "bug"], 1
         self.arquivos, self.dono = ["docs/adr/a.md"], {"permission": "write", "user": {"id": 1}}
@@ -96,7 +99,7 @@ class Fluxo(unittest.TestCase):
         saida = self.pasta / "saida"
         saida.write_text("", encoding="utf-8")
         ambiente = {"GITHUB_EVENT_PATH": str(self.pasta / "evento.json"), "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "MODELO": "m",
-                    "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "HEAD": self.head, "NUMERO": "5"}
+                    "GITHUB_OUTPUT": str(saida), "RUNNER_TEMP": str(self.pasta), "ESTADO": "ligada", "TETO": "", "MANUAL": "", "CORPO": porta.marca_do_corpo(self.github.pr["body"]), "HEAD": self.head, "NUMERO": "5"}
         fala = io.StringIO()
         with mock.patch.dict(os.environ, {**ambiente, **mais}), contextlib.redirect_stdout(fala):
             codigo = revisar.main([passo])
@@ -106,7 +109,7 @@ class Fluxo(unittest.TestCase):
     def responder(self):
         diff = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))["diff"]
         novas = [linha for linha in diff.split("\n") if linha.startswith("+")]
-        dado = {**LIMPA, "risco": "ALTA" if "+RISCO-ALTO" in novas else "BAIXA"}
+        dado = {**LIMPA, "porta": {**PORTA, "qual": "sem_volta" if "+APAGA-TUDO" in novas else "ida_e_volta"}}
         if any("ERRO-PLANTADO" in linha for linha in novas):
             dado = RUIM
         if "+COPIA-A-CHAVE" in novas:
@@ -123,8 +126,8 @@ class Fluxo(unittest.TestCase):
         codigo, revisao = self.rodar("validar", CLAUDE_CODE_OAUTH_TOKEN=CHAVE)
         if codigo:
             return None
-        porta = self.rodar("porta", REVISAO=revisao["revisao"])[1]["porta"]
-        self.assertEqual(self.rodar("publicar", REVISAO=revisao["revisao"], PORTA=porta)[0], 0, self.fala)
+        decidida = self.rodar("porta", REVISAO=revisao["revisao"])[1]["porta"]
+        self.assertEqual(self.rodar("publicar", REVISAO=revisao["revisao"], PORTA=decidida)[0], 0, self.fala)
         return [nome for nome in self.github.rotulos if nome.startswith("fabrica:")]
 
     def test_limpa_e_de_ida_e_volta_fica_pronta(self):
@@ -133,12 +136,12 @@ class Fluxo(unittest.TestCase):
         self.assertIn(f"Head: {self.head}", self.github.comentarios[0]["body"])
 
     def test_limpa_e_sem_volta_espera_o_dono(self):
-        self.mudar_a_pr("scripts/posts.py", "x = 1\n")
+        self.mudar_a_pr("scripts/logins.py", "x = 1\n")
         self.assertEqual(self.tudo(), ["fabrica:dono"])
-        self.assertIn("fora da lista", self.github.comentarios[0]["body"])
+        self.assertIn("segredo e login", self.github.comentarios[0]["body"])
 
-    def test_risco_alto_do_revisor_espera_o_dono(self):
-        self.mudar_a_pr("docs/adr/a.md", "RISCO-ALTO\n")
+    def test_porta_que_o_revisor_nao_confirma_espera_o_dono(self):
+        self.mudar_a_pr("docs/adr/a.md", "APAGA-TUDO\n")
         self.assertEqual(self.tudo(), ["fabrica:dono"])
 
     def test_achado_volta_ao_autor_e_a_conferencia_ve_so_a_diferenca(self):
@@ -163,8 +166,31 @@ class Fluxo(unittest.TestCase):
     def test_mesmo_commit_nao_e_revisado_de_novo(self):
         self.tudo()
         self.assertIsNone(self.tudo())
-        self.assertEqual(self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA='{"qual":"sem volta","motivos":[]}')[0], 1)
+        self.assertEqual(self.rodar("publicar", REVISAO=json.dumps(LIMPA), PORTA=VOLTA)[0], 1)
         self.assertEqual(len(self.github.comentarios), 1)
+
+    def test_sem_linha_door_pede_ao_autor(self):
+        self.github.pr["body"] = "nada"
+        self.assertEqual(self.tudo(), ["fabrica:porta"])
+
+    def test_corpo_mudado_e_revisado_de_novo_por_inteiro(self):
+        self.github.pr["body"] = "Door: one-way"
+        self.assertEqual(self.tudo(), ["fabrica:dono"])
+        self.github.pr["body"] = CORPO
+        self.assertEqual(self.tudo(), ["fabrica:pronta"])
+        self.assertIn("a.md", json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))["diff"])
+        self.assertIsNone(self.tudo())
+
+    def test_corpo_mudado_no_meio_nao_publica(self):
+        antes = porta.marca_do_corpo("Door: one-way")
+        self.assertEqual(self.rodar("porta", CORPO=antes, REVISAO=json.dumps(LIMPA)), (1, {}))
+        self.assertEqual(self.rodar("publicar", CORPO=antes, REVISAO=json.dumps(LIMPA), PORTA=VOLTA)[0], 1)
+        self.assertEqual(self.github.comentarios, [])
+
+    def test_o_revisor_nao_recebe_a_linha_door(self):
+        self.github.pr["body"] = "Muda x.\n\nDoor: two-way"
+        self.rodar("pedido", ANTERIOR="{}")
+        self.assertNotIn("two-way", (self.pasta / "pedido.json").read_text(encoding="utf-8"))
 
     def test_registro_de_outra_conta_nao_conta(self):
         self.github.comentarios = [comentario(self.head, quem={**ROBO, **muda}) for muda in ({"login": "x"}, {"id": 7})]
@@ -198,7 +224,7 @@ class Fluxo(unittest.TestCase):
     def test_commit_novo_no_meio_nao_publica(self):
         velho = self.head
         self.mudar_a_pr("docs/adr/a.md", "outro\n")
-        self.assertEqual(self.rodar("publicar", HEAD=velho, REVISAO=json.dumps(LIMPA), PORTA='{"qual":"ida e volta","motivos":[]}')[0], 1)
+        self.assertEqual(self.rodar("publicar", HEAD=velho, REVISAO=json.dumps(LIMPA), PORTA=VOLTA)[0], 1)
         self.assertEqual(self.github.comentarios, [])
 
     def test_recusas_do_porteiro(self):
@@ -254,9 +280,9 @@ class Trabalhos(unittest.TestCase):
 
     def test_nenhum_checkout_e_da_pr(self):
         refs = re.findall(r"(?m)^          ref: (.+)$", self.texto)
-        self.assertEqual(set(refs), {"${{ github.event.repository.default_branch }}", "${{ job.workflow_sha }}"})
+        self.assertEqual(set(refs), {"${{ github.event.repository.default_branch }}", "${{ job.workflow_repository == github.repository && github.event.repository.default_branch || job.workflow_sha }}"})
         self.assertEqual(len(refs), self.texto.count("actions/checkout@"))
-        self.assertNotIn("pull_request:", self.texto)
+        self.assertNotIn("pull_request_target", self.texto)
 
     def test_a_chave_do_claude_so_chega_a_quem_nao_tem_permissao(self):
         com_chave = {nome for nome, texto in self.trabalhos.items() if "secrets." in texto}
