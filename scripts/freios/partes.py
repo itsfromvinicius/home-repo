@@ -1,12 +1,40 @@
+import json
 import os
 import re
 import sys
+import time
 import unittest
 from collections import defaultdict
+from itertools import groupby
+from pathlib import Path
 
 from scripts.freios.contexto import carregar_json
 
-SEGUNDOS_POR_TESTE = 0.2
+SEGUNDOS_POR_TESTE = 0.01
+CORTE = 0.5
+MARCA = "tempo-de-modulo"
+MEDIDO = re.compile(rf"{MARCA} (\S+) (\d+\.\d+)")
+TEMPOS = Path(__file__).with_name("tempos.json")
+
+
+class Cronometrada(unittest.TestSuite):
+    def __init__(self, nome, testes):
+        super().__init__(testes)
+        self.nome = nome
+
+    def run(self, result, debug=False):
+        inicio = time.monotonic()
+        super().run(result, debug)
+        sys.stderr.write(f"\n{MARCA} {self.nome} {time.monotonic() - inicio:.2f}\n")
+        return result
+
+
+def regravar(registro, medidas):
+    medidos = {nome: float(segundos) for nome, segundos in MEDIDO.findall(registro)}
+    if not medidos:
+        raise ValueError(f"nenhuma linha '{MARCA}' no registro: passe o de uma rodada dos testes do CI")
+    juntos = medidas["modulos"] | medidos
+    return medidas | {"modulos": {nome: juntos[nome] for nome in sorted(juntos) if juntos[nome] >= CORTE}}
 
 
 def achatar(suite):
@@ -59,4 +87,9 @@ def load_tests(_carregador, _testes, _padrao):
     if not meus:
         raise ValueError(f"a parte {qual} de {quantas} ficou sem nenhum teste")
     sys.stderr.write(f"parte {qual} de {quantas}: {len(meus)} dos {len(testes)} testes\n")
-    return unittest.TestSuite(meus)
+    return unittest.TestSuite(Cronometrada(nome, grupo) for nome, grupo in groupby(meus, modulo))
+
+
+if __name__ == "__main__":
+    novas = regravar(sys.stdin.read(), carregar_json("tempos.json"))
+    TEMPOS.write_text(json.dumps(novas, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
