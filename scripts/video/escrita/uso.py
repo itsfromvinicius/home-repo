@@ -1,8 +1,9 @@
 import argparse
 import os
 import sys
+from pathlib import Path
 
-from scripts.aprender import atualizada
+from scripts.aprender import atualizada, caderno
 from scripts.freios import saida_utf8
 from scripts.video.escrita import conferencia, leitura, memoria, neon, revisor, tabela
 
@@ -15,7 +16,8 @@ A exceção do código fica na própria linha, com o motivo:
   <!-- escrita-ok curta: é citação -->        no Markdown, no texto e no HTML
   "escrita_ok": ["curta: é citação"]          no ponto do roteiro em .json
 A última linha diz se a voz do dono foi atualizada hoje; "voz-hoje" mostra só isso.
-Sai com 0 mesmo com avisos; com 2 quando não consegue ler um arquivo ou quando uma parte da revisão não terminou."""
+Em post, o lado volta também só avisa: no texto novo de 26/12 ele não separou o que o dono aprova do que ele recusa. A resposta fica anotada no caderno, ao lado da decisão do dono.
+Sai com 0 mesmo com os outros avisos; com 2 quando não consegue ler um arquivo ou quando uma parte da revisão não terminou."""
 
 
 def construir_parser():
@@ -53,12 +55,22 @@ def revisao_do_neon(args, frases, lembrada, pedidos):
     if args.so_codigo or os.environ.get("CI") or not (frases or pedidos):
         motivo = "pedido só o código" if args.so_codigo else "não roda no CI" if frases or pedidos else "o texto não tem frase"
         sys.stdout.write(f"revisor: não rodou ({motivo})\n")
-        return True
+        return True, None
     try:
         return revisor.rodar(frases, args, lembrada, pedidos)
     except revisor.ErroDoRevisor as erro:
         sys.stderr.write(f"escrita: {erro}\n")
-        return False
+        return False, None
+
+
+def do_post(args, frases, nao):
+    if args.tipo not in revisor.VOLTA_NO_TIPO or nao is None:
+        return ""
+    voltou = len(nao) >= revisor.VOLTA_A_PARTIR_DE
+    caderno.guardar_check("\n".join(frase.texto for frase in frases), nao, voltou)
+    spec = Path(args.spec).read_text(encoding="utf-8") if args.spec else ""
+    aviso = f"AVISO: {len(nao)} “não” no lado volta ({', '.join(nao)}); leia os motivos antes de levar ao dono\n" if voltou else ""
+    return aviso + caderno.conferir_leitura(spec) + "\n"
 
 
 def main(argv):
@@ -74,6 +86,8 @@ def main(argv):
     sys.stdout.write("\n".join([*conferencia.linhas(conferencia.conferir(frases, args.idioma, regras, todas=args.todas)), resumo]) + "\n")
     if pedidos:
         sys.stdout.write("\n".join(conferencia.linhas(conferencia.conferir(pedidos, args.idioma, tabela.DO_PEDIDO), "pedidos ao agente")) + "\n")
-    inteira = revisao_do_neon(args, frases, lembrada, pedidos) and lembrou
+    revisada, nao = revisao_do_neon(args, frases, lembrada, pedidos)
+    inteira = revisada and lembrou
+    sys.stdout.write(do_post(args, frases, nao))
     sys.stdout.write(("" if inteira else "revisão incompleta: uma parte não terminou; o motivo está acima\n") + voz_de_hoje() + "\n")
     return 0 if inteira else 2

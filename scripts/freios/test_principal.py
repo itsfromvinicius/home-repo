@@ -27,7 +27,7 @@ class TesteDoPrincipal(unittest.TestCase):
         self.repo.adicionar("a.md", "x" * 20001)
         codigo, saida = self.rodar("--commit")
         self.assertEqual(codigo, 1)
-        self.assertIn("a.md: 20001 bytes", saida)
+        self.assertIn("a.md: 5.001 tokens, teto 5.000 (20001 bytes", saida)
         self.assertIn("Conserto:", saida)
 
     def test_no_commit_so_confere_o_que_esta_preparado(self):

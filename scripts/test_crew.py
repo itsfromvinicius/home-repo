@@ -172,7 +172,7 @@ class CrewCase(unittest.TestCase):
 
     def worker_meta(self, name, pane, fields):
         folder = os.path.join(self.state, name)
-        meta = dict(name=name, repo="Test", repo_path=self.repo.replace("\\", "/"), task="job", type="implement", model="x/y", thinking="high",
+        meta = dict(name=name, repo="Test", repo_path=self.repo.replace("\\", "/"), task="job", type="implement", model="x/y", thinking="medium",
                     worktree=os.path.join(self.home, "worktrees", "Test-job").replace("\\", "/"), branch="pi/job", base="origin/main",
                     base_sha=git(self.repo, "rev-parse", "HEAD"), brief=folder + "/brief.md", report=folder + "/report.md",
                     state_file=(folder + "/state.json").replace("\\", "/"), started=minutes_ago(30), pane=pane)

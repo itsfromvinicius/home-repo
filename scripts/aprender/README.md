@@ -60,6 +60,15 @@ install -D scripts/aprender/depois-da-coleta.conf ~/.config/systemd/user/coletor
 systemctl --user daemon-reload
 ```
 
+## Caderno dos posts
+
+`python -m scripts.aprender.caderno` junta em `persona/posts/caderno.jsonl` cada decisão dele no app (aprovou, recusou, mudança): a versão e o texto exato, a nota, o que o check tinha dito antes dela e as visualizações com 1, 3 e 24 horas. Não usa IA nem rede. A linha já escrita guarda o texto daquela hora, mesmo que o post mude depois. Leitura que não aconteceu fica vazia, nunca zero.
+
+- `--tabela` mostra o caderno; `--regras` mostra as regras vivas de `persona/retro-perfil/regras.jsonl` e as últimas decisões, com o selo que a spec do post leva.
+- `--marcar FAMILIA POST [POST...]` diz que os posts são a mesma mensagem com outras palavras; sem marca, a família é o próprio post. `--familias` compara as formas publicadas, cada uma com a anterior: só na mesma faixa de hora, com 2 dias ou mais entre elas e com a leitura de 24 h das duas. Menos de 4 vezes de diferença conta como empate: em 144 posts dele, um par qualquer já difere 2,1 vezes na mediana, e um em cada cinco passa de 4,3. Uma família é pista, não regra.
+- O que o check disse vem de `persona/posts/checks.jsonl`, que o check de escrita preenche em todo post. Ele acha a pasta pela chave `caderno_dos_posts` do `config.json` pessoal; sem a chave ou sem a pasta, não grava nada.
+- Na VPS, `posts-caderno.path` roda o comando quando ele decide, quando um post sai e quando chega uma leitura.
+
 ## Página "Seu dia"
 
 `python3 -m scripts.aprender.seu_dia montar` escreve em `persona/seu-dia/AAAA-MM-DD.json` até 3 posts em inglês com tradução (`ideias`) e até 3 propostas de regra (`aprendi`), sem tocar nas outras chaves do arquivo. O modelo tem teto de tokens próprio, separado da leitura diária. A rodada diária com `--com-wispr` chama o `montar` sozinha e avisa quando o dia fica sem ideia; a ideia mostrada num dia não volta no outro, e a que está nos dois bancos com o mesmo id entra uma vez só (descartada num, não volta pelo outro).

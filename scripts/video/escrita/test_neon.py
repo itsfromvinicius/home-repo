@@ -10,7 +10,7 @@ from unittest import mock
 
 from scripts import agy_contas, pessoal
 from scripts.video import cli
-from scripts.video.escrita import neon, revisor
+from scripts.video.escrita import neon, revisor, vaga
 
 AGY_DE_MENTIRA = """#!{python}
 import json, os, sys
@@ -32,7 +32,7 @@ FRASE = "You should wait ten minutes"
 
 
 def respostas(**trocas):
-    base = {p: {"pergunta": p, "resposta": "sim", "frase": FRASE, "porque": "está lá", "melhor": ""} for lado in revisor.LADOS for p in revisor.perguntas(lado)}
+    base = {p: {"pergunta": p, "resposta": "sim", "frase": FRASE, "porque": "está lá", "melhor": ""} for lado in (*revisor.LADOS, revisor.VOLTA) for p in revisor.perguntas(lado)}
     for nome, muda in trocas.items():
         base[nome.replace("_", "-")].update(muda)
     return list(base.values())
@@ -46,7 +46,7 @@ class RevisorNeon(unittest.TestCase):
         programa.write_text(AGY_DE_MENTIRA.format(python=sys.executable), encoding="utf-8")
         programa.chmod(0o755)
         ambiente = {k: v for k, v in os.environ.items() if k != "CI"}
-        ambiente.update({"AGY_HOME": str(self.casa), pessoal.VARIAVEL: str(self.casa)})
+        ambiente.update({"AGY_HOME": str(self.casa), vaga.VARIAVEL: str(self.casa / "vagas"), pessoal.VARIAVEL: str(self.casa)})
         self.enterContext(mock.patch.dict(os.environ, ambiente, clear=True))
         self.post = self.casa / "post.md"
         self.post.write_text(POST, encoding="utf-8")
@@ -74,14 +74,16 @@ class RevisorNeon(unittest.TestCase):
         for nome, corpo in (("spec", "Precisa ter: o tempo do forno."), ("falas", "So, you wait, right?")):
             (self.casa / f"{nome}.md").write_text(corpo, encoding="utf-8")
         self.rodar("--spec", str(self.casa / "spec.md"), "--falas", str(self.casa / "falas.md"))
-        da_spec, da_copy, da_funcao = (v["pedido"] for v in self.vistos())
+        da_spec, da_copy, da_funcao, da_volta = (v["pedido"] for v in self.vistos())
         for visto in self.vistos():
             argv = visto["argv"]
             self.assertEqual((visto["pasta"], argv[argv.index("--model") + 1]), ([], neon.MODELO))
             self.assertFalse({"--continue", "-c", "--conversation", "--dangerously-skip-permissions"} & set(argv))
         self.assertIn("<SPEC>\nPrecisa ter: o tempo do forno.\n</SPEC>", da_spec)
         self.assertNotIn(revisor.PADROES.read_text(encoding="utf-8"), da_spec)
-        self.assertNotIn("o tempo do forno", da_copy + da_funcao)
+        self.assertNotIn("o tempo do forno", da_copy + da_funcao + da_volta)
+        self.assertIn("| `p-agora` |", da_volta)
+        self.assertFalse([anexo for anexo in ("<PERSONA>", "<FALAS_REAIS>") if anexo in da_volta])
         self.assertIn(revisor.IDENTIDADE.read_text(encoding="utf-8"), da_funcao)
         self.assertNotIn(revisor.PADROES.read_text(encoding="utf-8"), da_funcao)
         for parte in (revisor.PADROES.read_text(encoding="utf-8"), "<FALAS_REAIS>\nSo, you wait, right?\n</FALAS_REAIS>", "frente a frente, com uma pessoa?", FRASE):
@@ -89,7 +91,7 @@ class RevisorNeon(unittest.TestCase):
 
     def test_sem_spec_o_lado_spec_nao_roda_e_a_falta_aparece(self):
         codigo, saida = self.rodar()
-        self.assertEqual((codigo, len(self.vistos())), (0, 2))
+        self.assertEqual((codigo, len(self.vistos())), (0, 3))
         self.assertIn("lado spec: não rodou, falta --spec", saida)
         self.assertIn(f"{len(revisor.perguntas('copy'))} sim, 0 nao", saida)
 
@@ -109,20 +111,39 @@ class RevisorNeon(unittest.TestCase):
 
     def test_mutante_persona_falas_e_texto_vao_pela_entrada_e_nunca_no_argumento(self):
         self.rodar()
+        self.assertEqual(["Baker, 61." in visto["pedido"] for visto in self.vistos()], [True, True, False])
         for visto in self.vistos():
-            self.assertIn("Baker, 61.", visto["pedido"])
             for parte in ("Baker, 61.", "Okay, you bake it.", FRASE):
                 self.assertNotIn(parte, " ".join(visto["argv"]))
 
     def test_mutante_lado_sem_nenhuma_resposta_valida_e_revisao_incompleta(self):
         so_copy = [r for r in respostas() if r["pergunta"] in revisor.perguntas("copy")]
-        for ditas, vazios in (([], 2), ([{**r, "frase": "Never said."} for r in respostas()], 2), (so_copy, 1)):
+        for ditas, vazios in (([], 3), ([{**r, "frase": "Not in there."} for r in respostas()], 3), (so_copy, 2)):
             with self.subTest(ditas=len(ditas), vazios=vazios):
                 self.responder(ditas, [{"regra": "unslop", "frase": FRASE, "porque": "soa a manual", "melhor": ""}])
                 codigo, saida = self.rodar()
                 self.assertEqual((codigo, saida.count("nenhuma pergunta teve resposta válida")), (2, vazios))
                 self.assertIn("revisão incompleta", saida)
                 self.assertIn(f"[unslop] {FRASE}", saida)
+
+    def test_mutante_dois_nao_no_lado_volta_avisam_um_so_nao_e_nenhum_barra(self):
+        nao = {"resposta": "nao"}
+        for trocas, avisa in (({}, False), ({"p_agora": nao}, False), ({"p_agora": nao, "p_espanto": nao}, True), ({"p_voz": nao, "p_util": nao}, False)):
+            with self.subTest(trocas=list(trocas)):
+                self.responder(respostas(**trocas), [])
+                codigo, saida = self.rodar()
+                self.assertEqual((codigo, "AVISO: 2 “não” no lado volta" in saida), (0, avisa))
+
+    def test_mutante_volta_com_pergunta_sem_resposta_e_revisao_incompleta(self):
+        self.responder([r for r in respostas() if r["pergunta"] != "p-espanto"], [])
+        codigo, saida = self.rodar()
+        self.assertEqual(codigo, 2)
+        self.assertIn("faltou resposta válida", saida)
+
+    def test_mutante_so_o_post_passa_pelo_lado_volta(self):
+        self.responder(respostas(p_agora={"resposta": "nao"}, p_espanto={"resposta": "nao"}), [])
+        codigo, saida = self.rodar("--tipo", "pagina")
+        self.assertEqual((codigo, "lado volta" in saida), (0, False))
 
     def gravar_notas(self, dados):
         arquivo = self.casa / "notas.json"
@@ -178,6 +199,16 @@ class RevisorNeon(unittest.TestCase):
                 self.assertEqual(codigo, 2)
                 self.assertIn("Gemini sem cota", saida)
                 self.assertNotIn("claude", saida)
+
+    def test_sucesso_sem_texto_nao_e_resposta_e_o_429_escondido_nele_conta_como_cota(self):
+        vazio = json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": " "}})
+        cota = "AGY_ERROR: RESOURCE_EXHAUSTED (code 429) Resets in 4h53m"
+        for dito, motivo in ((f"\n{vazio}", "resposta vazia"), (f"{cota}\n{vazio}", "Gemini sem cota")):
+            (self.casa / "bin" / "resposta.json").write_text(dito, encoding="utf-8")
+            with self.subTest(motivo):
+                codigo, saida = self.rodar()
+                self.assertEqual(codigo, 2)
+                self.assertIn(motivo, saida)
 
     def test_no_ci_nao_chama_e_pedido_grande_demais_diz_o_motivo(self):
         with mock.patch.dict(os.environ, {"CI": "true"}):

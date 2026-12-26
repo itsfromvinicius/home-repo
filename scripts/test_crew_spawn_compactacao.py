@@ -54,13 +54,13 @@ class SpawnLocal(CrewCase):
         self.assertEqual(self.ler(), antes)
 
     def test_modelo_fora_do_roteamento_so_avisa(self):
-        result = self.spawn(model=FORA_DO_ROTEAMENTO + ":high")
+        result = self.spawn(model=FORA_DO_ROTEAMENTO + ":medium")
         self.assertIn(FORA_DO_ROTEAMENTO, result["compactacao"])
         self.assertIn("não tem override", result["compactacao"])
         self.assertFalse(os.path.exists(self.settings))
 
     def test_modelo_de_janela_pequena_nao_ganha_override_nem_aviso(self):
-        result = self.spawn(model=JANELA_PEQUENA + ":high")
+        result = self.spawn(model=JANELA_PEQUENA + ":medium")
         self.assertNotIn("compactacao", result)
         self.assertFalse(os.path.exists(self.settings))
 
@@ -114,12 +114,12 @@ class SpawnRemoto(unittest.TestCase):
         self.assertEqual(self.ler(), antes)
 
     def test_modelo_fora_do_roteamento_so_avisa(self):
-        resultado = self.spawn("--model", FORA_DO_ROTEAMENTO + ":high")
+        resultado = self.spawn("--model", FORA_DO_ROTEAMENTO + ":medium")
         self.assertIn("não tem override", resultado["compactacao"])
         self.assertFalse(os.path.exists(self.settings))
 
     def test_modelo_de_janela_pequena_nao_ganha_override_nem_aviso(self):
-        self.assertNotIn("compactacao", self.spawn("--model", JANELA_PEQUENA + ":high"))
+        self.assertNotIn("compactacao", self.spawn("--model", JANELA_PEQUENA + ":medium"))
         self.assertFalse(os.path.exists(self.settings))
 
     def test_settings_ilegivel_avisa_e_nao_apaga(self):
