@@ -8,7 +8,12 @@ from scripts.freios.test_registro_da_pr import HEAD, REPO, revisao
 RAIZ = Path(__file__).resolve().parents[2]
 WORKFLOWS = RAIZ / ".github" / "workflows"
 MODELO = RAIZ / ".github" / "PULL_REQUEST_TEMPLATE.md"
-USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)\s*$", re.M)
+USES = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)[^\n]*$", re.M)
+SHA_INTEIRO = r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$"
+
+
+def linhas_iguais(texto, linha):
+    return len(re.findall(rf"(?m)^ *{re.escape(linha)}$", texto))
 
 
 def ler(nome):
@@ -23,14 +28,25 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
             usadas = USES.findall(arquivo.read_text(encoding="utf-8"))
             for usada in usadas:
                 with self.subTest(arquivo=arquivo.name, action=usada):
-                    self.assertRegex(usada, r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$")
+                    self.assertRegex(usada, SHA_INTEIRO)
+
+    def test_comentario_na_linha_nao_esconde_a_action_solta(self):
+        for linha in ("      - uses: alguem/qualquer@main # solto", "        uses: actions/checkout@v4 # v4", "      - uses: alguem/qualquer@main"):
+            with self.subTest(linha=linha):
+                self.assertNotRegex(USES.findall(linha)[0], SHA_INTEIRO)
+        self.assertRegex(USES.findall(f"        uses: actions/checkout@{'a' * 40} # v4")[0], SHA_INTEIRO)
+
+    def test_comentario_nao_conta_como_opcao_do_checkout(self):
+        for opcao in ("persist-credentials: false", "fetch-depth: 0"):
+            with self.subTest(opcao=opcao):
+                self.assertEqual(linhas_iguais(f"          # {opcao}\n          {opcao}\n          x: 1 # {opcao}\n", opcao), 1)
 
     def test_todo_checkout_busca_o_historico_e_nao_deixa_o_token_no_git(self):
         for arquivo in sorted(WORKFLOWS.glob("*.yml")):
             texto = arquivo.read_text(encoding="utf-8")
             with self.subTest(arquivo=arquivo.name):
-                self.assertEqual(texto.count("persist-credentials: false"), texto.count("actions/checkout@"))
-                self.assertEqual(texto.count("fetch-depth: 0"), texto.count("actions/checkout@"))
+                self.assertEqual(linhas_iguais(texto, "persist-credentials: false"), texto.count("actions/checkout@"))
+                self.assertEqual(linhas_iguais(texto, "fetch-depth: 0"), texto.count("actions/checkout@"))
                 self.assertNotIn("git fetch", texto)
 
     def test_workflows_nao_tem_comentario(self):
