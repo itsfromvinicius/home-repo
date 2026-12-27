@@ -1,0 +1,14 @@
+[Unit]
+Description=Nicho: termos repetidos entre contas lidas
+
+[Service]
+Type=oneshot
+Nice=15
+CPUQuota=50%
+MemoryMax=600M
+UMask=0077
+TimeoutStartSec=20min
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=%h/.local/share/crew/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/home-repo
+ExecStart=/usr/bin/python3 -m scripts.aprender.nicho
