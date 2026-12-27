@@ -1,7 +1,7 @@
 import subprocess
 from pathlib import Path
 
-from scripts.posts_x import fila
+from scripts.posts_x import fila, vps_video
 
 PARADO = "PARADO-vps"
 SIMULADO = "robo-simulado"
@@ -44,9 +44,19 @@ def robo(pasta):
     return CODIGO if pasta.resolve() == fila.PASTA.resolve() else pasta / SIMULADO
 
 
+def casa(pasta):
+    return CASA if pasta.resolve() == fila.PASTA.resolve() else pasta / "casa-vps"
+
+
+def aceita_video(pasta):
+    return vps_video.aceito(casa(pasta))
+
+
 def estado_do_chrome():
     try:
-        feito = subprocess.run([str(CASA / "login.sh"), "estado"], capture_output=True, text=True, timeout=30, check=True)
+        feito = subprocess.run(
+            [str(CASA / "login.sh"), "estado"], capture_output=True, text=True, timeout=30, check=True
+        )
     except (OSError, subprocess.SubprocessError):
         return {}
     return dict(linha.split(": ", 1) for linha in feito.stdout.splitlines() if ": " in linha)

@@ -17,8 +17,14 @@ RODADAS_DE_FOLGA = 20
 PERGUNTA = "Pergunta do drill do Chief: a caixa guarda isto?"
 MARCA = "DRILL_CHIEF_ANTIGO"
 PERGUNTA_ANTIGA = "Pergunta do drill ao Chief aberto à moda antiga: chegou?"
-EXTENSOES = ("crew-state.ts", "crew-aviso.ts", os.path.join("lib", "crew-chief.ts"), os.path.join("lib", "crew-saida.ts"),
-             os.path.join("lib", "crew-varredura.ts"))
+EXTENSOES = (
+    "crew-state.ts",
+    "crew-aviso.ts",
+    os.path.join("lib", "crew-chief.ts"),
+    os.path.join("lib", "crew-saida.ts"),
+    os.path.join("lib", "crew-varredura.ts"),
+    os.path.join("lib", "chief-trava.ts"),
+)
 CREW_DA_CASA = """import runpy
 import sys
 
@@ -54,7 +60,6 @@ def ler(caminho):
 
 
 class Prova:
-
     def __init__(self, base):
         self.base = base
         self.casa = os.path.join(base.pasta, "casa")
@@ -64,38 +69,80 @@ class Prova:
     def pi_dos_paineis(self, pi):
         atalho = os.path.join(self.base.pasta, "bin", "pi")
         os.makedirs(os.path.dirname(atalho), exist_ok=True)
-        crew.write_text(atalho, PI_DA_CASA % (shlex.quote(os.path.realpath(self.casa)), SEM_FERRAMENTAS, shlex.quote(pi), shlex.quote(pi)))
+        crew.write_text(
+            atalho,
+            PI_DA_CASA % (shlex.quote(os.path.realpath(self.casa)), SEM_FERRAMENTAS, shlex.quote(pi), shlex.quote(pi)),
+        )
         os.chmod(atalho, 0o755)
         return atalho
 
     def recusar_chief_com_ferramentas(self):
         atalho = os.path.join(self.base.pasta, "bin", "pi")
-        achado = subprocess.run([self.base.env["SHELL"], "-ic", "command -v pi"], cwd=self.casa, env=self.base.env, capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, start_new_session=True, timeout=30, check=False)
+        achado = subprocess.run(
+            [self.base.env["SHELL"], "-ic", "command -v pi"],
+            cwd=self.casa,
+            env=self.base.env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+            timeout=30,
+            check=False,
+        )
         if (achado.stdout.splitlines() or [""])[-1] != atalho:
-            raise Fail("drill", "recusei rodar: o Chief de teste abriria com ferramentas de verdade nesta máquina (o `pi` do painel é %s, e devia ser %s)" % (
-                achado.stdout.strip() or "nenhum", atalho))
+            raise Fail(
+                "drill",
+                "recusei rodar: o Chief de teste abriria com ferramentas de verdade nesta máquina (o `pi` do painel é %s, e devia ser %s)"
+                % (achado.stdout.strip() or "nenhum", atalho),
+            )
 
     def conferir_sem_ferramentas(self, pid):
         if SEM_FERRAMENTAS not in ler("/proc/%s/environ" % pid).split("\0"):
             os.kill(pid, signal.SIGKILL)
-            raise Fail("drill", "o Chief de teste (pid %s) abriu com ferramentas de verdade; matei o Pi dele e parei" % pid)
+            raise Fail(
+                "drill", "o Chief de teste (pid %s) abriu com ferramentas de verdade; matei o Pi dele e parei" % pid
+            )
 
     def entradas(self):
-        return [json.loads(linha) for texto in (ler(self.antigo()), self.conversa()) for linha in texto.splitlines() if linha.strip()]
+        return [
+            json.loads(linha)
+            for texto in (ler(self.antigo()), self.conversa())
+            for linha in texto.splitlines()
+            if linha.strip()
+        ]
 
     def ferramentas_usadas(self):
-        blocos = [bloco for entrada in self.entradas() for bloco in (entrada.get("message") or {}).get("content") or [] if isinstance(bloco, dict)]
-        return [json.dumps(bloco.get("arguments"), ensure_ascii=False)[:200] for bloco in blocos if bloco.get("type") == "toolCall"]
+        blocos = [
+            bloco
+            for entrada in self.entradas()
+            for bloco in (entrada.get("message") or {}).get("content") or []
+            if isinstance(bloco, dict)
+        ]
+        return [
+            json.dumps(bloco.get("arguments"), ensure_ascii=False)[:200]
+            for bloco in blocos
+            if bloco.get("type") == "toolCall"
+        ]
 
     def avisos_de_fora(self):
-        textos = [str(entrada.get("content", "")) for entrada in self.entradas() if entrada.get("type") == "custom_message"]
-        return [linha for texto in textos for linha in texto.splitlines() if AVISO_AUTOMATICO.match(linha) and self.base.nome not in linha]
+        textos = [
+            str(entrada.get("content", "")) for entrada in self.entradas() if entrada.get("type") == "custom_message"
+        ]
+        return [
+            linha
+            for texto in textos
+            for linha in texto.splitlines()
+            if AVISO_AUTOMATICO.match(linha) and self.base.nome not in linha
+        ]
 
     def nada_de_verdade(self):
         usadas, de_fora = self.ferramentas_usadas(), self.avisos_de_fora()
         if usadas or de_fora:
-            raise Fail("drill", "o Chief de teste saiu do ensaio: ferramentas usadas %s; avisos de fora %s" % (usadas, de_fora))
+            raise Fail(
+                "drill", "o Chief de teste saiu do ensaio: ferramentas usadas %s; avisos de fora %s" % (usadas, de_fora)
+            )
         return "o Chief de teste não usou nenhuma ferramenta e só recebeu avisos do próprio ensaio"
 
     def estado(self):
@@ -120,8 +167,12 @@ class Prova:
         for linha in self.conversa().splitlines():
             entrada = json.loads(linha)
             texto = str(entrada.get("content", ""))
-            trecho = re.split(r"\n\[(?:crew|time)\] ", texto[texto.find(marca):])[0] if marca in texto else ""
-            if entrada.get("type") == "custom_message" and entrada.get("customType") in ("crew", "time") and PERGUNTA in trecho:
+            trecho = re.split(r"\n\[(?:crew|time)\] ", texto[texto.find(marca) :])[0] if marca in texto else ""
+            if (
+                entrada.get("type") == "custom_message"
+                and entrada.get("customType") in ("crew", "time")
+                and PERGUNTA in trecho
+            ):
                 mensagens.append(" ".join(trecho.split())[:400])
         return mensagens
 
@@ -140,15 +191,24 @@ class Prova:
     def por_o_crew(self):
         scripts = os.path.join(crew.ROOT, "scripts")
         os.makedirs(os.path.join(self.casa, "scripts"), exist_ok=True)
-        crew.write_text(os.path.join(self.casa, "scripts", "crew.py"), CREW_DA_CASA % (scripts, os.path.join(scripts, "crew.py"), self.saidas_do_crew()))
+        crew.write_text(
+            os.path.join(self.casa, "scripts", "crew.py"),
+            CREW_DA_CASA % (scripts, os.path.join(scripts, "crew.py"), self.saidas_do_crew()),
+        )
 
     def saidas_do_crew(self):
         return os.path.join(self.casa, "crew-saidas.txt")
 
     def conferir_a_entrega(self, antes):
-        saidas = [linha for linha in ler(self.saidas_do_crew()).splitlines()[antes:] if linha.startswith("entregar-avisos ")]
+        saidas = [
+            linha for linha in ler(self.saidas_do_crew()).splitlines()[antes:] if linha.startswith("entregar-avisos ")
+        ]
         if not saidas or set(saidas) != {"entregar-avisos 0"}:
-            raise Fail("drill", "o aviso chegou, mas sem o crew.py conferir: %s" % (", ".join(saidas) or "nenhuma conferência terminou"))
+            raise Fail(
+                "drill",
+                "o aviso chegou, mas sem o crew.py conferir: %s"
+                % (", ".join(saidas) or "nenhuma conferência terminou"),
+            )
 
     def antigo(self):
         return os.path.join(self.base.pasta, "antigo.jsonl")
@@ -157,19 +217,29 @@ class Prova:
         achados = []
         for pasta in glob.glob("/proc/[0-9]*"):
             ambiente = ler(os.path.join(pasta, "environ")).split("\0")
-            if MARCA + "=" + self.antigo() in ambiente and os.path.realpath(os.path.join(pasta, "cwd")) == os.path.realpath(self.casa):
+            if MARCA + "=" + self.antigo() in ambiente and os.path.realpath(
+                os.path.join(pasta, "cwd")
+            ) == os.path.realpath(self.casa):
                 achados.append(int(os.path.basename(pasta)))
         return achados
 
     def chief_a_moda_antiga_recebe_o_aviso(self):
         painel = self.base.env["HERDR_PANE_ID"]
-        self.base.herdr("pane", "run", painel, "cd %s && %s=%s pi --approve --session %s" % (shlex.quote(self.casa), MARCA, shlex.quote(self.antigo()), shlex.quote(self.antigo())))
+        self.base.herdr(
+            "pane",
+            "run",
+            painel,
+            "cd %s && %s=%s pi --approve --session %s"
+            % (shlex.quote(self.casa), MARCA, shlex.quote(self.antigo()), shlex.quote(self.antigo())),
+        )
         self.base.esperar(self.pids_do_antigo, ESPERA_DA_VOLTA, "o Chief antigo abrir")
         for pid in self.pids_do_antigo():
             self.conferir_sem_ferramentas(pid)
         time.sleep(5)
         self.base.crew_py("tell", "chief", PERGUNTA_ANTIGA)
-        self.base.esperar(lambda: PERGUNTA_ANTIGA in ler(self.antigo()), ESPERA_DA_VOLTA, "o aviso chegar ao Chief antigo")
+        self.base.esperar(
+            lambda: PERGUNTA_ANTIGA in ler(self.antigo()), ESPERA_DA_VOLTA, "o aviso chegar ao Chief antigo"
+        )
         if PERGUNTA_ANTIGA not in ler(os.path.join(self.base.estado, "_chief", "chief.inbox")):
             raise Fail("drill", "a caixa chief.inbox não guardou o aviso dado ao Chief antigo")
         if self.estado():
@@ -179,28 +249,42 @@ class Prova:
         for pid in pids:
             os.kill(pid, signal.SIGTERM)
         self.base.esperar(lambda: not self.pids_do_antigo(), 30, "o Chief antigo sair")
-        return "o Chief aberto com --session %s (conversa %s, pids %s) recebeu o aviso pelo painel %s, e a caixa chief.inbox o guardou" % (
-            self.antigo(), conversa, pids, painel)
+        return (
+            "o Chief aberto com --session %s (conversa %s, pids %s) recebeu o aviso pelo painel %s, e a caixa chief.inbox o guardou"
+            % (self.antigo(), conversa, pids, painel)
+        )
 
     def abrir_chief(self):
         painel = self.base.env["HERDR_PANE_ID"]
-        self.base.herdr("pane", "run", painel, "cd %s && %s" % (shlex.quote(self.casa), crew.module("crew_chief").COMANDO))
+        self.base.herdr(
+            "pane", "run", painel, "cd %s && %s" % (shlex.quote(self.casa), crew.module("crew_chief").COMANDO)
+        )
         self.esperar_o_chief(None)
         return "o Chief de teste abriu na conversa chief (pid %s)" % self.pid()
 
     def esperar_o_chief(self, antigo):
         vivo = crew.module("crew_causa").vivo
-        self.base.esperar(lambda: self.pid() not in (None, antigo) and vivo(self.pid()) and self.estado().get("state") == "idle", ESPERA_DA_VOLTA,
-                          "o Chief de teste ficar de pé")
+        self.base.esperar(
+            lambda: self.pid() not in (None, antigo) and vivo(self.pid()) and self.estado().get("state") == "idle",
+            ESPERA_DA_VOLTA,
+            "o Chief de teste ficar de pé",
+        )
         self.conferir_sem_ferramentas(self.pid())
 
     def subir_vigia(self):
         self.base.parar_batida.set()
         painel = self.estado()["pane"]
         registro = open(os.path.join(self.base.pasta, "vigia.log"), "a", encoding="utf-8")
-        self.vigia = subprocess.Popen([sys.executable, os.path.join(crew.ROOT, "scripts", "crew.py"), "watch", "--chief", painel, "--every", "5"],
-                                      env=self.base.env, stdout=registro, stderr=registro, stdin=subprocess.DEVNULL)
-        self.base.esperar(lambda: os.path.exists(os.path.join(self.base.estado, "watch.heartbeat")), 30, "o Vigia do drill bater")
+        self.vigia = subprocess.Popen(
+            [sys.executable, os.path.join(crew.ROOT, "scripts", "crew.py"), "watch", "--chief", painel, "--every", "5"],
+            env=self.base.env,
+            stdout=registro,
+            stderr=registro,
+            stdin=subprocess.DEVNULL,
+        )
+        self.base.esperar(
+            lambda: os.path.exists(os.path.join(self.base.estado, "watch.heartbeat")), 30, "o Vigia do drill bater"
+        )
         return "o Vigia do drill roda com o Worker de teste aberto"
 
     def parar_vigia(self):
@@ -247,26 +331,44 @@ class Prova:
         self.base.crew_py("ask", PERGUNTA, "--worker", self.base.nome, "--para", "dono", "--recommend", "sim")
         self.subir_vigia()
         self.esperar_o_chief(morto)
-        self.base.esperar(lambda: self.chegou("Causa da queda") and self.chegou("aviso automático"), ESPERA_DA_VOLTA,
-                          "a mensagem de volta, com a pergunta no resumo, e o aviso da caixa chegarem ao Chief")
+        self.base.esperar(
+            lambda: self.chegou("Causa da queda") and self.chegou("aviso automático"),
+            ESPERA_DA_VOLTA,
+            "a mensagem de volta, com a pergunta no resumo, e o aviso da caixa chegarem ao Chief",
+        )
         self.conferir_a_entrega(antes)
-        antigas = [nome for nome in os.listdir(os.path.join(self.base.estado, "_chief")) if nome.endswith(".inbox") and nome != "chief.inbox"]
+        antigas = [
+            nome
+            for nome in os.listdir(os.path.join(self.base.estado, "_chief"))
+            if nome.endswith(".inbox") and nome != "chief.inbox"
+        ]
         if antigas:
             raise Fail("drill", "com a conversa chief aberta o aviso ainda foi para a caixa do painel: %s" % antigas)
-        return "chegaram ao Chief reaberto, como mensagens do crew: %s" % " || ".join(self.chegou("Causa da queda") + self.chegou("aviso automático"))
+        return "chegaram ao Chief reaberto, como mensagens do crew: %s" % " || ".join(
+            self.chegou("Causa da queda") + self.chegou("aviso automático")
+        )
 
     def duas_reaberturas_ao_mesmo_tempo(self):
         self.parar_vigia()
         antes, morto = self.reaberturas(), self.matar_o_pi()
         comando = [sys.executable, os.path.join(crew.ROOT, "scripts", "crew.py"), "chief-reabrir"]
-        provas = [subprocess.Popen(comando, env=self.base.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        provas = [
+            subprocess.Popen(comando, env=self.base.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            for _ in range(2)
+        ]
         saidas = [(prova.communicate(timeout=ESPERA_DA_VOLTA), prova.returncode) for prova in provas]
         passaram = [saida for saida, codigo in saidas if codigo == 0]
         if len(passaram) != 1 or self.reaberturas() != antes + 1:
-            raise Fail("drill", "de duas reaberturas ao mesmo tempo devia passar uma; passaram %d: %s" % (len(passaram), saidas))
+            raise Fail(
+                "drill",
+                "de duas reaberturas ao mesmo tempo devia passar uma; passaram %d: %s" % (len(passaram), saidas),
+            )
         self.esperar_o_chief(morto)
         recusa = [saida[0][0] or saida[0][1] for saida in saidas if saida[1] != 0]
-        return "de duas reaberturas ao mesmo tempo, só uma passou; a outra respondeu: %s" % " ".join(str(recusa[0]).split())[:300]
+        return (
+            "de duas reaberturas ao mesmo tempo, só uma passou; a outra respondeu: %s"
+            % " ".join(str(recusa[0]).split())[:300]
+        )
 
     def limpar(self):
         self.parar_vigia()
@@ -284,9 +386,12 @@ class Prova:
         pontes = glob.glob(os.path.join(crew.module("crew_retomada").pi_dir(), "claude-bridge", "sessions", "s-*.json"))
         processos = glob.glob(os.path.join(os.path.expanduser("~"), ".claude", "sessions", "*.json"))
         for caminho in [c for c in pontes if cwd_do(c) == self.casa] + [c for c in processos if cwd_do(c) == self.casa]:
-            for achado in [caminho] + glob.glob(caminho[:-len(".json")] + ".*.key"):
+            for achado in [caminho] + glob.glob(caminho[: -len(".json")] + ".*.key"):
                 os.remove(achado)
-        shutil.rmtree(os.path.join(os.path.expanduser("~"), ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", self.casa)), ignore_errors=True)
+        shutil.rmtree(
+            os.path.join(os.path.expanduser("~"), ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", self.casa)),
+            ignore_errors=True,
+        )
 
 
 SEQUENCIA = (
@@ -313,17 +418,25 @@ def drill(a):
     finally:
         prova.limpar()
     passos = prova.base.passos
-    return dict(ok=len(passos) == len(SEQUENCIA) and all(p["ok"] for p in passos), sessao=prova.base.sessao, passos=passos)
+    return dict(
+        ok=len(passos) == len(SEQUENCIA) and all(p["ok"] for p in passos), sessao=prova.base.sessao, passos=passos
+    )
 
 
 def comando(a):
     relatorio = drill(a)
     if not relatorio["ok"]:
-        raise Fail("drill", "; ".join("%s: %s" % (p["nome"], p["detalhe"] if not p["ok"] else "ok") for p in relatorio["passos"]))
+        raise Fail(
+            "drill",
+            "; ".join("%s: %s" % (p["nome"], p["detalhe"] if not p["ok"] else "ok") for p in relatorio["passos"]),
+        )
     return relatorio
 
 
 def registrar(sub):
-    s = sub.add_parser("drill-chief", help="prove the Chief's return with real Herdr and Pi, in a disposable Herdr session: kill the test Chief's Pi and check the Vigia reopens it once, with the notices that came while it was out; run it on the VPS")
+    s = sub.add_parser(
+        "drill-chief",
+        help="prove the Chief's return with real Herdr and Pi, in a disposable Herdr session: kill the test Chief's Pi and check the Vigia reopens it once, with the notices that came while it was out; run it on the VPS",
+    )
     s.add_argument("--model", help="provider/id:thinking of the test worker")
     s.set_defaults(fn=comando)

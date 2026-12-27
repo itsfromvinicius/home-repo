@@ -35,7 +35,7 @@ def _palavras(texto):
 
 
 def _gramas(palavras, n):
-    return (" ".join(palavras[i:i + n]) for i in range(len(palavras) - n + 1))
+    return (" ".join(palavras[i : i + n]) for i in range(len(palavras) - n + 1))
 
 
 def _so_contagem(sequencia):
@@ -115,7 +115,9 @@ def _nas_listas(linhas, persona):
     proibidos = _proibidos(persona)
     for arquivo, numero, texto in linhas:
         dobrado = filtro.dobrar(texto)
-        yield from ((arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes))
+        yield from (
+            (arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes)
+        )
 
 
 def _nas_mensagens(linhas, persona, mesa):
@@ -151,8 +153,13 @@ def _da_area(base):
 
 
 def _novas(lados, base):
-    contra = [base] if base and len(lados) > 1 else lados
-    return {linha for lado in contra for linha in acrescidas(lado)}
+    if base and not _git("diff", "--name-only", f"{base}...HEAD", "--", AREA).strip():
+        return set(acrescidas(base))
+    novas_na_branch = set(acrescidas("HEAD"))
+    if not (base and len(lados) > 1):
+        return novas_na_branch
+    ainda_fora_da_main = set(acrescidas(base))
+    return novas_na_branch & ainda_fora_da_main
 
 
 def _conferir(mensagem, persona, mesa, tudo):

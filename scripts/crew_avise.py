@@ -16,9 +16,11 @@ ABRIR_SEGUNDOS = 120
 LOG_DIAS = 7
 DEU_CERTO = "acabou, deu certo"
 CONFIRA = " Confira o que já foi feito antes de repetir"
-AJUDA = ("run a command in the background and tell the chief when it ends, with exit code and log path; returns at once. "
-         "For anything the chief would wait for: CI, a merge, a suite, a render (`avise -- crew.py pesado -- ...`). "
-         "The notice never carries the command or its output")
+AJUDA = (
+    "run a command in the background and tell the chief when it ends, with exit code and log path; returns at once. "
+    "For anything the chief would wait for: CI, a merge, a suite, a render (`avise -- crew.py pesado -- ...`). "
+    "The notice never carries the command or its output"
+)
 
 
 def pasta():
@@ -31,7 +33,11 @@ def caminho(ident, sufixo):
 
 def fichas():
     nomes = sorted(os.listdir(pasta())) if os.path.isdir(pasta()) else []
-    return [ficha for ficha in (crew.file_state(os.path.join(pasta(), nome)) for nome in nomes if nome.endswith(".json")) if ficha]
+    return [
+        ficha
+        for ficha in (crew.file_state(os.path.join(pasta(), nome)) for nome in nomes if nome.endswith(".json"))
+        if ficha
+    ]
 
 
 def so_do_dono(alvo, modos):
@@ -62,14 +68,22 @@ def vivo(visto):
 
 def contar(ficha, texto):
     pane = crew.module("crew_conversa").chief_pane()
-    crew.tell_chief(pane, "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")), crew.module("crew_chefes").caixa_viva(ficha.get("chefe")))
+    crew.tell_chief(
+        pane,
+        "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")),
+        crew.module("crew_chefes").caixa_viva(ficha.get("chefe")),
+    )
 
 
 def encerrar(ficha, desfecho):
     with contextlib.suppress(OSError):
         gravar(dict(ficha, desfecho=desfecho))
     chefes = crew.module("crew_chefes")
-    if ficha.get("de_outro") and desfecho == DEU_CERTO and chefes.caixa_viva(ficha.get("chefe")) == chefes.SUPERIOR:
+    if (
+        (ficha.get("de_outro") or crew.module("crew_filtro").ligado())
+        and desfecho == DEU_CERTO
+        and chefes.caixa_viva(ficha.get("chefe")) == chefes.SUPERIOR
+    ):
         crew.module("crew_vigia").anotar(["- %s: %s. Log: %s" % (ficha["nome"], desfecho, caminho(ficha["id"], "log"))])
     else:
         contar(ficha, desfecho)
@@ -102,7 +116,9 @@ def executar(ident, cmd):
     gravar(ficha)
     with open(caminho(ident, "log"), "w", encoding="utf-8", opener=so_do_dono) as log:
         try:
-            filho = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            filho = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+            )
         except OSError as e:
             encerrar(ficha, "não abriu (%s)" % e.strerror)
             return
@@ -120,14 +136,23 @@ def comando(a):
         raise Fail(PASSO, "o aviso vai para o chief; worker espera no próprio terminal")
     cmd = a.comando[1:] if a.comando[:1] == ["--"] else a.comando
     if not cmd:
-        raise Fail(PASSO, "dê o comando depois de `--`: crew.py avise --nome \"o que é\" -- <comando>")
+        raise Fail(PASSO, 'dê o comando depois de `--`: crew.py avise --nome "o que é" -- <comando>')
     if a.limite <= 0:
         raise Fail(PASSO, "--limite precisa ser maior que zero")
     ident = uuid.uuid4().hex[:8]
     os.makedirs(pasta(), exist_ok=True)
     os.chmod(pasta(), 0o700)
-    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=crew.module("crew_chefes").quem_sou(), de_outro=de_outro()))
-    return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next="siga com o dono; o aviso chega sozinho quando acabar", **vigiar())
+    chefes = crew.module("crew_chefes")
+    chefe, outro = chefes.quem_sou(), de_outro()
+    gravar(
+        dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=chefe, de_outro=outro)
+    )
+    depois = (
+        "só a falha avisa o chief; se der certo, fica em resumo.md"
+        if outro and chefe == chefes.SUPERIOR
+        else "siga com o dono; o aviso chega sozinho quando acabar"
+    )
+    return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next=depois, **vigiar())
 
 
 def de_outro():
@@ -136,8 +161,13 @@ def de_outro():
 
 
 def abrir(ident, cmd):
-    vigilante = subprocess.Popen([sys.executable, os.path.join(crew.ROOT, "scripts", "crew.py"), PASSO, "--executar", ident],
-                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    vigilante = subprocess.Popen(
+        [sys.executable, os.path.join(crew.ROOT, "scripts", "crew.py"), PASSO, "--executar", ident],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     with vigilante.stdin as entrada:
         entrada.write(json.dumps(cmd).encode())
     return vigilante.pid
@@ -155,7 +185,9 @@ def laudo(ficha, agora):
     if ficha.get("desfecho"):
         return ficha["desfecho"]
     if not ficha.get("vigilante"):
-        return "não chegou a começar" if agora - os.path.getmtime(caminho(ficha["id"], "json")) > ABRIR_SEGUNDOS else None
+        return (
+            "não chegou a começar" if agora - os.path.getmtime(caminho(ficha["id"], "json")) > ABRIR_SEGUNDOS else None
+        )
     if not ficha.get("filho"):
         return "não sei se o comando chegou a rodar: quem o vigiava caiu na largada.%s" % CONFIRA
     if not vivo(ficha["filho"]):
@@ -173,7 +205,11 @@ def conferir(vista, agora):
     if desfecho:
         encerrar(ficha, desfecho)
     elif ficha.get("filho") and not ficha.get("solto"):
-        contar(ficha, "não sei o resultado: quem o vigiava caiu, mas o comando ainda roda (pid %d).%s; aviso de novo quando ele parar" % (ficha["filho"]["pid"], CONFIRA))
+        contar(
+            ficha,
+            "não sei o resultado: quem o vigiava caiu, mas o comando ainda roda (pid %d).%s; aviso de novo quando ele parar"
+            % (ficha["filho"]["pid"], CONFIRA),
+        )
         gravar(dict(ficha, solto=True))
 
 
@@ -198,7 +234,12 @@ def limpar(abertas, agora):
 def registrar(sub):
     s = sub.add_parser(PASSO, help=AJUDA)
     s.add_argument("--nome", help="what it is, for the notice (without it the notice says only `comando sem nome`)")
-    s.add_argument("--limite", type=float, default=LIMITE_MINUTOS, help="minutes before it is killed and reported as cut (default %d)" % LIMITE_MINUTOS)
+    s.add_argument(
+        "--limite",
+        type=float,
+        default=LIMITE_MINUTOS,
+        help="minutes before it is killed and reported as cut (default %d)" % LIMITE_MINUTOS,
+    )
     s.add_argument("--executar", help=argparse.SUPPRESS)
     s.add_argument("comando", nargs=argparse.REMAINDER, help="after `--`: the command")
     s.set_defaults(fn=comando)

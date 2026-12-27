@@ -3,7 +3,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from scripts.freios import fronteiras_js, fronteiras_python
+from scripts.freios import fronteiras_curta, fronteiras_js, fronteiras_python
 from scripts.freios.contexto import Achado
 from scripts.freios.fronteiras_mapa import JS, LISTA, RAIZ_PYTHON, entradas_js, ler_listas, nome_python, pastas_sem_init
 from scripts.freios.git import caminhos_na_ref, git, ponto_de_comparacao
@@ -22,13 +22,6 @@ def _python(ctx):
 
 def _js(ctx):
     return [c for c in ctx.arquivos if c.endswith(JS)]
-
-
-def _alvos(ctx, caminhos):
-    if ctx.execucao != "commit":
-        return caminhos
-    no_stage = {e.caminho for e in ctx.alvos}
-    return caminhos if LISTA in no_stage else [c for c in caminhos if c in no_stage]
 
 
 def _disco_igual_ao_stage(ctx, sufixos):
@@ -83,7 +76,7 @@ def _achados_da_entrada(quebras, modulos):
 
 def _conferir_python(ctx, listas):
     caminhos = _python(ctx)
-    if not _alvos(ctx, caminhos):
+    if not caminhos:
         return []
     if fronteiras_python.executavel() is None:
         return _pular(ctx, "import-linter", "python -m pip install -r scripts/freios/requirements.txt")
@@ -105,8 +98,7 @@ def _conferir_python(ctx, listas):
 
 def _conferir_js(ctx, listas):
     caminhos = _js(ctx)
-    alvos = _alvos(ctx, caminhos)
-    if not alvos:
+    if not caminhos:
         return []
     if not fronteiras_js.instalado():
         return _pular(ctx, "dependency-cruiser", "python3 scripts/freios/dependencias.py")
@@ -116,7 +108,7 @@ def _conferir_js(ctx, listas):
         raiz = _raiz_para_ler(ctx, caminhos, JS, pasta)
         arquivo = Path(pasta) / "fronteiras.config.json"
         arquivo.write_text(json.dumps(fronteiras_js.configuracao(caminhos, entradas, prefixos)), encoding="utf-8")
-        resposta = fronteiras_js.rodar(ctx.raiz, raiz, arquivo, alvos)
+        resposta = fronteiras_js.rodar(ctx.raiz, raiz, arquivo, caminhos)
     try:
         achadas = fronteiras_js.violacoes(resposta)
     except (ValueError, KeyError):
@@ -128,6 +120,25 @@ def _texto_js(destino, regra, entradas):
     if regra == "ciclo":
         return f"ciclo com {destino}: um dos dois lados tem de deixar de importar o outro"
     return f"importa {destino}, que é de dentro de {regra}: {_por_onde(entradas)}"
+
+
+def _conferir_o_stage(ctx, listas):
+    no_stage = {e.caminho for e in ctx.alvos}
+    achados = []
+    python, js = _python(ctx), _js(ctx)
+    alvos_python = [c for c in python if c in no_stage]
+    alvos_js = [c for c in js if c in no_stage]
+    if not alvos_python and not alvos_js:
+        return []
+    ctx.avisos.append("fronteiras: no commit só os imports do stage; ciclos ficam para o CI")
+    if alvos_python:
+        modulos, quebras, ilegiveis = fronteiras_curta.quebras_python(ctx, python, alvos_python, listas)
+        achados += _achados_da_entrada(quebras, modulos)
+        achados += [Achado(ID, c, f"a leitura dos imports não terminou: {erro}") for c, erro in ilegiveis]
+    for origem, destino, regra, linha in fronteiras_curta.quebras_js(ctx, js, alvos_js, listas):
+        entradas = entradas_js(regra, listas[1]["entradas"], listas[0]["prefixos_js"])
+        achados.append(Achado(ID, origem, _texto_js(destino, regra, entradas), linha))
+    return achados
 
 
 def _lista_apagada(ctx):
@@ -145,6 +156,8 @@ def verificar(ctx):
     if LISTA not in ctx.arquivos:
         return _lista_apagada(ctx)
     listas = ler_listas(ctx)
+    if ctx.execucao == "commit":
+        return _conferir_o_stage(ctx, listas)
     with ThreadPoolExecutor(2) as linhas:
         partes = [linhas.submit(parte, ctx, listas) for parte in (_conferir_python, _conferir_js)]
         return [achado for parte in partes for achado in parte.result()]

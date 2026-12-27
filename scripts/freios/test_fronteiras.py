@@ -142,11 +142,11 @@ class TesteDePython(ComRepositorio):
 
     def test_ciclo_entre_modulos_reprova(self):
         self.guardar({"scripts/loja/venda.py": "from scripts.caixa import conta\n"})
-        self.assertTrue(any(a.detalhe.startswith("ciclo: ") for a in self.conferir("commit")))
+        self.assertTrue(any(a.detalhe.startswith("ciclo: ") for a in self.conferir()))
 
     def test_ciclo_dentro_do_modulo_reprova(self):
         self.guardar({"scripts/loja/estoque.py": "from scripts.loja import venda\n"})
-        self.assertTrue(any(a.detalhe.startswith("ciclo: ") for a in self.conferir("commit")))
+        self.assertTrue(any(a.detalhe.startswith("ciclo: ") for a in self.conferir()))
 
     def test_conhecida_passa_e_outra_no_mesmo_arquivo_reprova(self):
         linha = "scripts.caixa.conta -> scripts.loja.estoque"
@@ -197,6 +197,75 @@ class TesteDePython(ComRepositorio):
         self.assertIn("não terminou", achado.detalhe)
 
 
+class NoCommitSoOsImportsDoStage(ComRepositorio):
+    def test_nao_chama_as_ferramentas_e_diz_que_nao_ve_ciclo(self):
+        self.guardar(
+            {
+                "scripts/caixa/conta.py": "from scripts.loja import estoque\n",
+                "web/b/uso.ts": LOJA["web/b/uso.ts"] + "\n",
+            }
+        )
+        with (
+            mock.patch.object(fronteiras_python, "rodar", side_effect=AssertionError("import-linter no commit")),
+            mock.patch.object(fronteiras_js, "rodar", side_effect=AssertionError("dependency-cruiser no commit")),
+        ):
+            [achado] = self.conferir("commit")
+        self.assertEqual((achado.arquivo, achado.linha), ("scripts/caixa/conta.py", 1))
+        self.assertIn("ciclos ficam para o CI", " ".join(self.ctx.avisos))
+
+    def test_ciclo_so_o_ci_ve(self):
+        self.guardar({"scripts/loja/estoque.py": "from scripts.loja import venda\n"})
+        self.assertEqual(self.conferir("commit"), [])
+        self.assertTrue(any(a.detalhe.startswith("ciclo: ") for a in self.conferir()))
+
+    def test_formas_de_import_do_python(self):
+        for texto in (
+            "import scripts.loja.estoque\n",
+            "from scripts.loja.estoque import TOTAL\n",
+            "from ..loja import estoque\n",
+            "from ..loja.estoque import TOTAL as t\n",
+            "def f():\n    from scripts.loja import venda, estoque\n",
+        ):
+            with self.subTest(texto):
+                self.guardar({"scripts/caixa/conta.py": texto})
+                [achado] = self.conferir("commit")
+                self.assertIn("scripts.loja.estoque", achado.detalhe)
+
+    def test_formas_de_import_do_js(self):
+        for texto in (
+            "import { um } from '../a/dentro.ts';\n",
+            'import type { U } from "../a/dentro";\n',
+            "import '../a/dentro.js';\n",
+            "export * from '../a/dentro.ts';\n",
+            "export {\n  um, // o primeiro\n} from '../a/dentro.ts';\n",
+            "const d = require('../a/dentro.ts');\n",
+            "const d = await import('../a/dentro.ts');\n",
+            "const s = `${require('../a/dentro.ts')}`;\n",
+        ):
+            with self.subTest(texto):
+                self.guardar({"web/b/uso.ts": texto})
+                [achado] = self.conferir("commit")
+                self.assertIn("web/a/dentro.ts", achado.detalhe)
+
+    def test_import_dentro_de_texto_ou_comentario_nao_conta(self):
+        texto = (
+            "// import x from '../a/dentro.ts'\n/* require('../a/dentro.ts') */\n"
+            "const a = \"import x from '../a/dentro.ts'\";\nconst b = `require('../a/dentro.ts') ${1}`;\n"
+            "const c = /require('..\\/a\\/dentro.ts')/;\nobj.require('../a/dentro.ts');\n"
+        )
+        self.guardar({"web/b/uso.ts": texto})
+        self.assertEqual(self.conferir("commit"), [])
+
+    def test_js_vale_o_stage_e_nao_o_disco(self):
+        ruim, bom = "import '../a/dentro.ts';\n", LOJA["web/b/uso.ts"]
+        self.guardar({"web/b/uso.ts": ruim})
+        self.escrever({"web/b/uso.ts": bom})
+        self.assertEqual(len(self.conferir("commit")), 1)
+        self.guardar({"web/b/uso.ts": bom + "\n"})
+        self.escrever({"web/b/uso.ts": ruim})
+        self.assertEqual(self.conferir("commit"), [])
+
+
 class TesteDeJs(ComRepositorio):
     def test_por_dentro_reprova_e_diz_a_entrada(self):
         self.guardar({"web/b/uso.ts": "import { um } from '../a/dentro.ts';\nexport const dois = um;\n"})
@@ -241,7 +310,7 @@ class TesteDeJs(ComRepositorio):
         self.guardar(
             {"web/a/dentro.ts": "import * as e from './entrada.ts';\nexport const um = 1;\nexport const z = e;\n"}
         )
-        self.assertTrue(any(a.detalhe.startswith("ciclo com ") for a in self.conferir("commit")))
+        self.assertTrue(any(a.detalhe.startswith("ciclo com ") for a in self.conferir()))
 
     def test_vale_o_stage_e_nao_o_disco(self):
         ruim = "import { um } from '../a/dentro.ts';\nexport const dois = um;\n"
@@ -253,13 +322,13 @@ class TesteDeJs(ComRepositorio):
         resposta = mock.Mock(stdout='{"summary": {"totalCruised": 0, "violations": []}}', stderr="")
         self.guardar({"web/b/uso.ts": "export const x = 1;\n"})
         with mock.patch.object(fronteiras_js, "rodar", return_value=resposta):
-            self.assertEqual(len(self.conferir("commit")), 1)
+            self.assertEqual(len(self.conferir()), 1)
 
 
 class TesteDoCommit(ComRepositorio):
     def ferramentas_que_rodam(self, arquivo):
         self.git("reset", "-q", "--hard")
-        self.guardar({arquivo: "Y = 2\n"})
+        self.guardar({arquivo: json.dumps(self.da_main, indent=1) if arquivo == LISTA else "Y = 2\n"})
         parada = subprocess.CompletedProcess([], 1, "", "")
         python = mock.patch.object(fronteiras_python, "rodar", return_value=({}, parada))
         js = mock.patch.object(fronteiras_js, "rodar", return_value=parada)
@@ -267,10 +336,10 @@ class TesteDoCommit(ComRepositorio):
             self.conferir("commit")
         return rodou_python.called, rodou_js.called
 
-    def test_so_roda_a_ferramenta_da_linguagem_do_stage(self):
-        self.assertEqual(self.ferramentas_que_rodam("leia.md"), (False, False))
-        self.assertEqual(self.ferramentas_que_rodam("scripts/loja/estoque.py"), (True, False))
-        self.assertEqual(self.ferramentas_que_rodam("web/a/dentro.ts"), (False, True))
+    def test_no_commit_nenhuma_ferramenta_roda(self):
+        for arquivo in ("leia.md", "scripts/loja/estoque.py", "web/a/dentro.ts", LISTA):
+            with self.subTest(arquivo):
+                self.assertEqual(self.ferramentas_que_rodam(arquivo), (False, False))
 
     def test_sem_a_ferramenta_avisa_e_o_ci_reprova_o_pulo(self):
         with mock.patch.object(fronteiras_python, "executavel", return_value=None):
