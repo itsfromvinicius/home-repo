@@ -18,7 +18,8 @@ LUGARES = {
     "explorer": "https://developers.facebook.com/tools/explorer/",
 }
 PERMISSOES = ("pages_show_list", "pages_read_engagement", "pages_manage_posts")
-TOCAVEIS = {APP, "Meta App", "User or Page", "Get User Access Token", "Add a Permission", "Generate Access Token", *PERMISSOES}
+DO_INSTAGRAM = ("instagram_basic", "instagram_manage_contents")
+TOCAVEIS = {APP, "Meta App", "User or Page", "Get User Access Token", "Add a Permission", "Generate Access Token", *PERMISSOES, *DO_INSTAGRAM}
 PAPEIS = {"button", "combobox", "option", "menuitem", "checkbox", "textbox"}
 CONSENTIMENTO = re.compile(r"/(dialog/|privacy/consent|login|checkpoint|two_step_verification|two_factor|recover)", re.IGNORECASE)
 TAMPAR = "input, textarea, pre, code, [contenteditable=true]"
@@ -35,7 +36,7 @@ class Recusado(RuntimeError):
 
 class Roteiro:
     def __init__(self, contexto, fotos):
-        self.contexto, self.fotos, self.do_dono, self.curta, self.longa = contexto, fotos, False, "", ""
+        self.contexto, self.fotos, self.do_dono, self.curta, self.longa, self.instagram = contexto, fotos, False, "", "", False
         contexto.set_default_timeout(15000)
         contexto.on("dialog", lambda _: None)
         self.pagina = contexto.pages[0] if contexto.pages else contexto.new_page()
@@ -116,10 +117,11 @@ class Roteiro:
         self.pagina.get_by_role("button", name="Debug", exact=True).click()
         self.pagina.get_by_text(APP).first.wait_for()
         achadas = set(re.findall(r"\b(?:pages|instagram|business|ads|publish|user|public|email|read|manage)_[a-z_]+\b", self.pagina.inner_text("body")))
-        if achadas - {"public_profile"} != set(PERMISSOES):
+        self.instagram = achadas >= set(DO_INSTAGRAM)
+        if achadas - {"public_profile"} != {*PERMISSOES, *(DO_INSTAGRAM if self.instagram else ())}:
             raise Recusado(f"as permissões não são as combinadas: {', '.join(sorted(achadas))}")
         self.curta = chaves[0]
-        return f"app {APP} e só as permissões combinadas"
+        return f"app {APP} e só as permissões combinadas, {'com' if self.instagram else 'SEM'} Instagram"
 
     def estender(self):
         self._minha_vez()
@@ -140,7 +142,8 @@ class Roteiro:
         if not self.longa:
             raise Recusado("primeiro: estender")
         try:
-            feito = subprocess.run(GUARDAR, input=self.longa, cwd=CASA_DO_GUARDAR, capture_output=True, text=True, timeout=50, check=False)
+            comando = (*GUARDAR, "--instagram") if self.instagram else GUARDAR
+            feito = subprocess.run(comando, input=self.longa, cwd=CASA_DO_GUARDAR, capture_output=True, text=True, timeout=50, check=False)
         except (OSError, subprocess.SubprocessError) as erro:
             raise Recusado(f"o comando que guarda não respondeu ({type(erro).__name__}): conferir a chave guardada antes de repetir") from None
         if feito.returncode:
@@ -148,7 +151,7 @@ class Roteiro:
             raise Recusado(f"o comando que guarda saiu com {feito.returncode}: {dito}")
         self.curta = self.longa = ""
         self.pagina.goto("about:blank")
-        return "chave guardada"
+        return f"chave guardada, {'com' if self.instagram else 'SEM'} Instagram"
 
     def foto(self):
         self._livre()
