@@ -29,12 +29,15 @@ function fotografia() {
   return { notas: { ...estado.notas }, cenas: { ...estado.cenas }, enviado: estado.enviado };
 }
 
+function deveAtualizar(anterior, valor) {
+  if (!anterior || anterior.em < valor.em) return true;
+  return anterior.em === valor.em && valor.confirmadaEm === valor.em && anterior.confirmadaEm !== valor.em;
+}
+
 function juntarGrupo(meu, outro) {
   let mudou = false;
   for (const [id, valor] of Object.entries(outro || {})) {
-    const anterior = meu[id];
-    if (anterior && anterior.em > valor.em) continue;
-    if (anterior?.em === valor.em && (valor.confirmadaEm !== valor.em || anterior.confirmadaEm === valor.em)) continue;
+    if (!deveAtualizar(meu[id], valor)) continue;
     meu[id] = valor;
     mudou = true;
   }
