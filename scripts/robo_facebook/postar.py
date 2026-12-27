@@ -21,7 +21,9 @@ PRAZO_DA_ESPERA_S = 20 * 60
 
 
 def avisar(recado):
-    feito = subprocess.run([sys.executable, str(Path.home() / "home-repo/scripts/crew.py"), "tell", CHEFE, recado], timeout=60, check=False)
+    feito = subprocess.run(
+        [sys.executable, str(Path.home() / "home-repo/scripts/crew.py"), "tell", CHEFE, recado], timeout=60, check=False
+    )
     if feito.returncode:
         sys.stderr.write("o aviso ao chefe não saiu\n")
 
@@ -67,7 +69,13 @@ def _reservar(robo, nome, aprovado):
     marca = _marca_do_texto(post.texto)
     if any(t["nome"] == nome or t["texto"] == marca for t in _tentativas(robo.casa)):
         raise pedido.Recusado("já houve uma tentativa deste post: olhar o perfil, não repetir")
-    registro = {"nome": nome, "texto": marca, "selo": aprovado, "quando": datetime.now().astimezone().isoformat(timespec="seconds"), "estado": "tentando"}
+    registro = {
+        "nome": nome,
+        "texto": marca,
+        "selo": aprovado,
+        "quando": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "estado": "tentando",
+    }
     arquivo = robo.casa / "tentativas" / f"{nome}.json"
     guarda.trocar(arquivo, json.dumps(registro))
     return post, arquivo, registro
@@ -120,7 +128,9 @@ def _rodar(robo, post, clicar):
     except Exception as erro:
         traceback.print_exc()
         sabido = isinstance(erro, (tela.Bloqueio, tela.TelaDiferente, pedido.Recusado))
-        feito["motivo"] = feito["motivo"] or (str(erro) if sabido else f"a tela não respondeu como esperado ({type(erro).__name__})")
+        feito["motivo"] = feito["motivo"] or (
+            str(erro) if sabido else f"a tela não respondeu como esperado ({type(erro).__name__})"
+        )
     return feito
 
 

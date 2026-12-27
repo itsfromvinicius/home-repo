@@ -111,7 +111,13 @@ class Pedidos(Base):
     def test_recusa_o_que_nao_sabe_conferir(self):
         for nome in ("v.mp4", "i.png"):
             (self.casa / "posts" / nome).write_bytes(b"x")
-        casos = ({"texto": " "}, {"publico": "Friends"}, {"anexos": ["falta.png"]}, {"anexos": ["v.mp4", "i.png"]}, {"anexos": ["i.png"] * 6})
+        casos = (
+            {"texto": " "},
+            {"publico": "Friends"},
+            {"anexos": ["falta.png"]},
+            {"anexos": ["v.mp4", "i.png"]},
+            {"anexos": ["i.png"] * 6},
+        )
         for campos in casos:
             with self.subTest(campos), self.assertRaises(pedido.Recusado):
                 self.escrever(**campos)

@@ -13,12 +13,13 @@ class R(BaseHTTPRequestHandler):
     def do_GET(self):
         h=self.headers.get('Host',''); p=self.path.split('?')[0]
         with open(sys.argv[3],'a') as f: f.write(f"GET {h}{p}\n")
-        c=DEB if 'debug' in p else EXP if h.startswith('developers') else LOGIN if p.startswith('/login') else INT if p.startswith('/settings') else CONS if 'dialog' in p else HOME
+        c=DEB if 'debug' in p else EXP if h.startswith('developers') else LOGIN if p.startswith('/login') or (h.endswith('tiktok.com') and 'sessao=1' not in self.headers.get('Cookie','')) else INT if p.startswith('/settings') else CONS if 'dialog' in p else HOME
         self.r(c)
     def r(self,c,cod=200,cookies=False,**k):
         b=c.encode(); self.send_response(cod); self.send_header('Content-Type','text/html'); self.send_header('Content-Length',str(len(b)))
         for a,v in k.items(): self.send_header(a.replace('_','-'),v)
-        for n in ('c_user','xs') if cookies else (): self.send_header('Set-Cookie',n+'=1; Domain=.facebook.com; Path=/; Max-Age=999999; Secure')
+        tk=self.headers.get('Host','').endswith('tiktok.com')
+        for n in (('sessao',) if tk else ('c_user','xs')) if cookies else (): self.send_header('Set-Cookie',n+'=1; Domain='+('.tiktok.com' if tk else '.facebook.com')+'; Path=/; Max-Age=999999; Secure')
         self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         b=self.rfile.read(int(self.headers['Content-Length'])).decode(errors='replace')

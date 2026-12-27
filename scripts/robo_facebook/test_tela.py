@@ -32,7 +32,21 @@ def navegador(_):
 
 def midia(arquivo):
     fonte = "color=c=blue:s=320x240:d=1"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", fonte, *([] if arquivo.suffix == ".mp4" else ["-frames:v", "1"]), str(arquivo)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            fonte,
+            *([] if arquivo.suffix == ".mp4" else ["-frames:v", "1"]),
+            str(arquivo),
+        ],
+        check=True,
+    )
 
 
 @unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
@@ -42,7 +56,9 @@ class NaPaginaFalsa(Base):
         self.falso = FacebookFalso()
         self.addCleanup(self.falso.fechar)
         self.robo = postar.Robo(self.casa, navegador, self.falso.base, self.avisos.append)
-        remendo = mock.patch.multiple(tela, ASSENTAR_MS=50, ESPERA_DO_ANEXO_S=3, ESPERA_DO_POST_S=2, PRAZO_DO_CLIQUE_MS=1000)
+        remendo = mock.patch.multiple(
+            tela, ASSENTAR_MS=50, ESPERA_DO_ANEXO_S=3, ESPERA_DO_POST_S=2, PRAZO_DO_CLIQUE_MS=1000
+        )
         remendo.start()
         self.addCleanup(remendo.stop)
 
@@ -70,7 +86,9 @@ class NaPaginaFalsa(Base):
                 self.escrever(f"p{n}", texto=texto, publico=publico, anexos=anexos)
                 self.assertRegex(self.enviar(nome=f"p{n}"), r"^SAIU: http\S+/posts/pfbid")
                 envio = self.falso.envios[-1]
-                self.assertEqual((pedido.normal(envio["texto"]), envio["publico"], envio["anexos"]), (texto, visto, anexos))
+                self.assertEqual(
+                    (pedido.normal(envio["texto"]), envio["publico"], envio["anexos"]), (texto, visto, anexos)
+                )
                 self.assertEqual(len(list(self.casa.glob(f"prints/*-p{n}/*.png"))), 2)
         self.assertEqual(len(self.falso.envios), len(formatos))
 
@@ -83,7 +101,16 @@ class NaPaginaFalsa(Base):
                 self.assertEqual((self.falso.envios, (self.casa / postar.PARADO).exists()), ([], False))
 
     def test_aviso_do_facebook_para_o_robo(self):
-        for falha in ("login", "checkpoint", "outra_conta", "outro_autor", "bloqueado", "captcha", "senha", "outra_janela"):
+        for falha in (
+            "login",
+            "checkpoint",
+            "outra_conta",
+            "outro_autor",
+            "bloqueado",
+            "captcha",
+            "senha",
+            "outra_janela",
+        ):
             with self.subTest(falha):
                 self.recomecar()
                 self.assertTrue(self.enviar(falha).startswith("NÃO SAIU:"))
