@@ -276,16 +276,18 @@ def refresh():
         if fim.ligado():
             fim.rodada({}, [])
         return
+    coleta = fim.iniciar_coleta() if fim.ligado() else None
     prs, erros = ler_repos(anterior)
     lidos = [repo for repo in prs if repo not in erros]
     automaticas = crew.module("crew_revisor_auto").abrir(prs, lidos, anterior)
     if automaticas is None:
         return
-    if fim.ligado():
+    if coleta is not None:
         for repo in lidos:
             for pr in prs[repo]:
                 pr["chave"] = chave(repo, pr)
-    direto = fim.ligado() and fim.rodada(prs, lidos)
+                pr["coleta"] = coleta
+    direto = coleta is not None and fim.rodada(prs, lidos, coleta)
     if not direto and anterior:
         avisar((repo, pr) for repo, pr in novidades(anterior, prs) if chave(repo, pr) not in automaticas)
     rascunhos = crew.module("crew_rascunhos").avisar(anterior, prs, lidos)

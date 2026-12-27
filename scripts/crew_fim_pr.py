@@ -46,6 +46,18 @@ def inscrever(dados, meta, alvo, evento):
     return cod
 
 
+def iniciar_coleta():
+    try:
+        with trancar():
+            dados = ler()
+            dados["coleta"] = dados.get("coleta", 0) + 1
+            gravar(dados)
+            return dados["coleta"]
+    except (OSError, ValueError, TypeError, Fail) as erro:
+        crew.module("crew_vigia").avisar_erro(PASSO, type(erro).__name__)
+        return None
+
+
 def comando(a):
     nome = os.environ.get("CREW_AGENT_NAME")
     if not ligado() or not nome or crew.module("crew_empurrar").destino():
@@ -64,6 +76,7 @@ def comando(a):
         cod = inscrever(dados, meta, (a.alvo, a.head), a.evento)
         ficha = dados["esperas"][cod]
         ficha.pop("implicita", None)
+        ficha.setdefault("apos", dados.get("coleta", 0))
         if ultima.get("head") and ultima["head"] != a.head:
             ficha["anterior"] = ultima["head"]
         gravar(dados)
@@ -129,14 +142,15 @@ def invalidar(esperas, novo):
             item.pop("anterior", None)
         if item.get("recibo") or novo in (item["head"], item.get("anterior")):
             continue
-        if item.get("enviado") or item.get("anulada") or item.get("resultado", "").startswith("head mudou"):
+        if item.get("enviado") or item.get("anulada"):
             continue
         chave = item["nome"], item["inicio"], item["head"]
         if chave in primeiros:
             item["anulada"] = primeiros[chave]
         else:
             primeiros[chave] = cod
-            concluir(item, "head mudou para " + novo + "; espera antiga cancelada")
+            item.setdefault("desde", crew.time.time())
+            item["resultado"] = "head mudou para " + novo + "; espera antiga cancelada"
 
 
 def autor_unico(metas, repo, pr):
@@ -171,6 +185,7 @@ def inscrever_autor(dados, meta, atual, anterior):
 def observar(dados, metas, repo, pr):
     head = pr["head"]
     chave = pr["chave"]
+    esperas = {k: v for k, v in dados["esperas"].items() if v["pr"] == chave}
     anterior = dados["ultimas"].get(chave, {})
     antigos = anterior.get("antigos", [])
     quando = pr.get("atualizada", "")
@@ -180,7 +195,6 @@ def observar(dados, metas, repo, pr):
         antigos.append(anterior["head"])
     atual = dict(pr=chave, head=head, antigos=antigos, resultados=pr["resultados"], quando=quando)
     dados["ultimas"][chave] = atual
-    esperas = {k: v for k, v in dados["esperas"].items() if v["pr"] == chave}
     if not any(
         not i.get("implicita")
         and not i.get("anulada")
@@ -189,16 +203,29 @@ def observar(dados, metas, repo, pr):
     ):
         inscrever_autor(dados, autor_unico(metas.values(), repo, pr), atual, anterior)
         esperas = {k: v for k, v in dados["esperas"].items() if v["pr"] == chave}
-    invalidar(esperas, head)
-    for item in esperas.values():
-        resultado = atual["resultados"].get(item["evento"])
+    aplicar(esperas, pr)
+
+
+def aplicar(esperas, pr):
+    head = pr["head"]
+    anteriores = {}
+    for cod, item in esperas.items():
+        if item.get("apos", 0) < pr["coleta"]:
+            anteriores[cod] = item
+        elif item["head"] != head:
+            item["anterior"] = head
+    invalidar(anteriores, head)
+    for item in anteriores.values():
+        resultado = pr["resultados"].get(item["evento"])
         if item["head"] == head and resultado and "resultado" not in item and not item.get("anulada"):
             concluir(item, resultado)
 
 
-def processar(prs, lidos):
+def processar(prs, lidos, coleta):
     with trancar():
         dados = ler()
+        if lidos and coleta != dados.get("coleta"):
+            return
         if not lidos and not dados.get("pendentes", True):
             return
         metas = {m["name"]: m for m in crew.workers(True)}
@@ -216,9 +243,9 @@ def processar(prs, lidos):
             entregar(dados, cod, item, metas.get(item["nome"]))
 
 
-def rodada(prs, lidos):
+def rodada(prs, lidos, coleta=None):
     try:
-        processar(prs, lidos)
+        processar(prs, lidos, coleta)
         return True
     except (OSError, ValueError, TypeError, KeyError, Fail) as erro:
         crew.module("crew_vigia").avisar_erro(PASSO, type(erro).__name__)

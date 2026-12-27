@@ -68,6 +68,78 @@ class Fim(CrewCase):
         self.assertEqual(list(self.livro()), [primeira["id"]])
         self.assertEqual(self.livro()[primeira["id"]]["nome"], "um")
 
+    def test_inscricao_durante_busca_sobrevive_ao_reinicio(self):
+        def coletar(repo):
+            if repo != "Test":
+                return []
+            self.esperar(head=B)
+            self.crew.MODULES.pop("crew_fim_pr")
+            return [pr(checks=[OK])]
+
+        with patch.object(self.prs, "buscar", side_effect=coletar):
+            self.rodada()
+        self.assertFalse(self.enviados)
+        self.rodada(pr(checks=[OK]))
+        self.assertFalse(self.enviados)
+        self.rodada(pr(head=B, checks=[ERRO]))
+        self.assertEqual(len(self.enviados), 1)
+        self.assertIn("CI falhou", self.enviados[0][1])
+
+    def test_coleta_em_voo_preserva_resultado_para_inscricao_anterior(self):
+        self.esperar()
+
+        def buscar(repo):
+            if repo != "Test":
+                return []
+            self.esperar("merge", "dois", B)
+            return [pr(checks=[ERRO])]
+
+        with patch.object(self.prs, "buscar", side_effect=buscar):
+            self.rodada()
+        self.assertEqual([p for p, _ in self.enviados], ["painel-1"])
+        self.assertIn("CI falhou", self.enviados[0][1])
+        self.rodada(pr(head=B, state="MERGED"))
+        self.assertIn("mesclada", self.enviados[-1][1])
+
+    def test_marca_em_worker_com_sufixo_nao_confirma(self):
+        cod = self.esperar()
+        self.rodada(pr(checks=[OK]))
+        self.add_worker("um-2", "painel-3")
+        self.entrada("um-2", cod)
+        self.rodada()
+        self.assertFalse(self.livro()[cod].get("recibo"))
+        self.crew.write_meta(dict(self.a, conversa="um-3"))
+        self.entrada("um-3", cod)
+        self.rodada()
+        self.assertTrue(self.livro()[cod]["recibo"])
+        self.assertEqual(len(self.enviados), 1)
+
+    def test_recibo_tardio_de_retomada_registrada(self):
+        self.crew.write_meta(dict(self.a, conversa="um-2"))
+        self.crew.emit("resumed", "um", conversa="um-2")
+        cod = self.esperar()
+        self.rodada(pr(checks=[OK]))
+        self.crew.write_meta(dict(self.a, conversa="um-3"))
+        self.entrada("um-2", cod)
+        self.rodada()
+        self.assertTrue(self.livro()[cod]["recibo"])
+
+    def test_apos_erro_reenvia_so_a_mudanca_atual(self):
+        cod = self.esperar()
+        self.esperar("merge")
+        self.rodada(pr())
+        with patch.object(self.crew, "send", side_effect=OSError):
+            self.rodada(pr(head=B))
+        self.crew.MODULES.pop("crew_fim_pr")
+        self.rodada(pr(head="c" * 40))
+        self.entrada("um", cod)
+        self.rodada(pr(head="c" * 40))
+        self.assertEqual(len(self.enviados), 1)
+        self.assertIn("c" * 40, self.enviados[0][1])
+        self.assertNotIn(B, self.enviados[0][1])
+        self.assertEqual(len(self.alertas), 1)
+        self.assertTrue(self.livro()[cod]["recibo"])
+
     def test_recebe_falha_uma_vez_apos_reinicio(self):
         cod = self.esperar()
         self.assertEqual(self.esperar(), cod)

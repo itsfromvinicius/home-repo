@@ -72,10 +72,29 @@ def chegou(entrada):
     )
 
 
+def sessoes_confirmadas(meta):
+    retomada = crew.module("crew_retomada")
+    nome, atual = meta["name"], retomada.conversa_de(meta)
+    yield atual
+    if atual == nome:
+        return
+    yield nome
+    for evento in reversed(crew.read_events()):
+        if not evento or evento.get("worker") != nome or evento.get("kind") != "resumed":
+            continue
+        anterior = evento.get("conversa")
+        if anterior and anterior not in (nome, atual) and evento.get("at", "") >= meta["started"]:
+            yield anterior
+
+
 def entrou_worker(meta, cod):
     esperado = marca(cod)
     busca = esperado.encode("utf-8")
-    for caminho in crew.module("crew_retomada").conversas_do_worker(meta):
+    retomada = crew.module("crew_retomada")
+    for conversa in sessoes_confirmadas(meta):
+        caminho = retomada.arquivo_da_conversa(meta, conversa)
+        if not caminho:
+            continue
         with open(caminho, "rb") as linhas:
             if any(busca in linha and esperado in json.dumps(chegou(entrada_de(linha))) for linha in linhas):
                 return True
