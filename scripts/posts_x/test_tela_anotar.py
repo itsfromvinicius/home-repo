@@ -35,7 +35,7 @@ class Anotar(Tela):
         self.fechou()
 
     def fechou(self):
-        self.pagina.wait_for_function("!document.querySelector('#folha').open")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
 
     def no_ponto(self, x, y, nota):
         self.pagina.click(".papel .anotavel")

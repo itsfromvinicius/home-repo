@@ -34,7 +34,7 @@ class Cheia(Tela):
         self.pagina.wait_for_selector("#folha[open] .rolo")
 
     def fechou(self):
-        self.pagina.wait_for_function("!document.querySelector('#folha').open")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
 
     def lugar(self):
         return self.pagina.evaluate(
