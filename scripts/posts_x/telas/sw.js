@@ -8,6 +8,8 @@ const CASCA = [
   "nucleo.mjs",
   "notas.mjs",
   "post.mjs",
+  "escrita.mjs",
+  "escrita.css",
   "selecao.mjs",
   "envio.mjs",
   "folhas.mjs",
