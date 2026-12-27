@@ -17,7 +17,7 @@ TIPOS = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 MAIOR_TEXTO = 280
 MAIOR_NOTA = 500
 DECISOES = "decisoes-versao.jsonl"
-FORA = ("devolvida", "recusada")
+ESTADOS = ("devolvida", "recusada", "retomada")
 
 
 def _linhas(arquivo):
@@ -46,17 +46,17 @@ def _toques(pasta):
 
 
 def _decisoes(pasta):
-    fora, abertos, notas = set(), set(), {}
+    estados, abertos, notas = {}, set(), {}
     for linha in _linhas(pasta.parent / PASTA / DECISOES):
         if not isinstance(linha, dict):
             continue
-        numero, tipo, versao = (str(linha.get(chave)) for chave in ("id", "tipo", "versao"))
-        if linha.get("o_que") in FORA:
-            fora.add((numero, tipo, versao))
-            abertos.add((numero, tipo, str(linha.get("aberto"))))
+        chave = tuple(str(linha.get(campo)) for campo in ("id", "tipo", "versao"))
+        if linha.get("o_que") in ESTADOS:
+            estados[chave] = linha
+            abertos.add((*chave, str(linha.get("aberto"))))
         elif linha.get("o_que") == "nota":
-            notas[(numero, tipo, versao)] = str(linha.get("texto", ""))
-    return fora, abertos, notas
+            notas.setdefault(chave, {})[str(linha.get("rascunho"))] = str(linha.get("texto", ""))
+    return estados, abertos, notas
 
 
 def _marca(texto):
@@ -64,16 +64,36 @@ def _marca(texto):
 
 
 def _rascunhos(cru, numero, abertos, decisoes):
-    fora, velhos, notas = decisoes
+    estados, velhos, notas = decisoes
     versoes = {tipo: _marca(str(cru[tipo])) for tipo in BOTOES if cru.get(tipo)}
-    versoes = {tipo: versao for tipo, versao in versoes.items() if (numero, tipo, versao) not in fora}
-    abertos = {tipo: texto for tipo, texto in abertos.items() if (numero, tipo, texto) not in velhos}
+    estado = {tipo: estados.get((numero, tipo, v), {}).get("o_que") for tipo, v in versoes.items()}
+    versoes = {tipo: v for tipo, v in versoes.items() if estado[tipo] != "recusada"}
+    antigos = {(tipo, texto) for n, tipo, v, texto in velhos if n == numero and v != versoes.get(tipo)}
+    abertos = {tipo: texto for tipo, texto in abertos.items() if (tipo, texto) not in antigos}
     return {
         "rascunhos": {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in versoes},
         "versoes": versoes,
-        "notas": {tipo: notas[(numero, tipo, v)] for tipo, v in versoes.items() if (numero, tipo, v) in notas},
+        "refazendo": [tipo for tipo in versoes if estado[tipo] == "devolvida"],
+        "notas": {
+            tipo: [{"rascunho": r, "texto": t} for r, t in notas.get((numero, tipo, v), {}).items()]
+            for tipo, v in versoes.items()
+        },
         "abertos": [tipo for tipo in versoes if tipo in abertos],
     }
+
+
+def pendentes(pasta):
+    agora, fechados = marcar.agora_no_fuso(pasta), _toques(pasta)[0]
+    atuais = {}
+    for dia in (agora - DIA, agora):
+        for cru in _do_dia(pasta, dia) or []:
+            if isinstance(cru, dict):
+                atuais |= {(str(cru.get("id")), tipo): _marca(str(cru[tipo])) for tipo in BOTOES if cru.get(tipo)}
+    return [
+        {campo: linha.get(campo) for campo in ("id", "tipo", "versao", "texto", "rascunho", "quando")}
+        for (numero, tipo, versao), linha in _decisoes(pasta)[0].items()
+        if linha["o_que"] == "devolvida" and numero not in fechados and atuais.get((numero, tipo)) == versao
+    ]
 
 
 def _do_dia(pasta, dia):
@@ -157,12 +177,17 @@ def dados(pasta):
 
 def resumo(pasta):
     lido = dados(pasta)
-    return {"responder": len(lido["itens"]), "aviso_responder": lido["aviso"]}
+    prontos = [item for item in lido["itens"] if set(item["rascunhos"]) - set(item["refazendo"])]
+    return {"responder": len(prontos), "aviso_responder": lido["aviso"]}
 
 
 def _usei(item, pedido):
     tipo, texto = pedido.get("tipo"), pedido.get("texto")
-    if tipo not in item["rascunhos"] or not isinstance(texto, str) or not 0 < len(texto.strip()) <= MAIOR_TEXTO:
+    if (
+        tipo not in set(item["rascunhos"]) - set(item["refazendo"])
+        or not isinstance(texto, str)
+        or not 0 < len(texto.strip()) <= MAIOR_TEXTO
+    ):
         raise revisar.Recusa("não anotei: texto vazio, grande demais ou botão que já saiu")
     return {"tipo": tipo, "texto": texto}
 
@@ -179,6 +204,8 @@ def _por_versao(pasta, item, pedido):
     tipo, o_que = pedido.get("tipo"), pedido["o_que"]
     if not item or tipo not in item["rascunhos"] or pedido.get("versao") != item["versoes"][tipo]:
         raise revisar.Recusa("não anotei: essa versão já saiu")
+    if o_que == "retomada" and tipo not in item["refazendo"]:
+        raise revisar.Recusa("não há pedido de refazer para voltar atrás")
     nota, visto = str(pedido.get("texto") or "").strip(), pedido.get("rascunho")
     if len(nota) > MAIOR_NOTA or (o_que == "nota" and not nota):
         raise revisar.Recusa("não anotei: nota vazia ou grande demais")
@@ -208,7 +235,7 @@ def _decidir(pasta, pedido):
         return _desfazer(pasta, str(pedido.get("id")))
     item = next((item for item in dados(pasta)["itens"] if item["id"] == pedido.get("id")), None)
     o_que = pedido.get("o_que")
-    if o_que == "nota" or o_que in FORA:
+    if o_que == "nota" or o_que in ESTADOS:
         return _por_versao(pasta, item, pedido)
     if not item or o_que not in ("usei", "postei", "nao_serve"):
         raise revisar.Recusa("este já saiu da lista")

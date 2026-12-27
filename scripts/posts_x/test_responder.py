@@ -168,10 +168,10 @@ class PorVersao(ComRascunhos):
     def test_nota_e_recusa_nao_tocam_o_retorno_nem_o_outro_lado(self):
         self.escrever(self.item("1", 1))
         self.toque("nota", texto="mais curto")
-        self.assertEqual(self.item_1()["notas"], {"reply": "mais curto"})
+        self.assertEqual([n["texto"] for n in self.item_1()["notas"]["reply"]], ["mais curto"])
         self.toque("recusada", rascunho="Editado antes de recusar")
         self.assertEqual(list(self.item_1()["rascunhos"]), ["quote"])
-        self.assertEqual((responder.resumo(self.pasta)["responder"], self.item_1()["notas"]), (1, {}))
+        self.assertEqual((responder.resumo(self.pasta)["responder"], self.item_1()["notas"]), (1, {"quote": []}))
         self.assertFalse((self.pasta.parent / responder.PASTA / "retorno.jsonl").exists())
 
     def test_versao_vencida_e_alvo_errado_sao_recusados_e_a_nova_volta(self):
@@ -183,7 +183,7 @@ class PorVersao(ComRascunhos):
                 pedido = {"id": "1", "o_que": "recusada", "tipo": "reply", "rascunho": "x"}
                 responder.registrar(self.pasta, pedido | {"versao": self.item_1()["versoes"]["reply"]} | mais)
         self.toque("devolvida")
-        self.assertEqual(self.ids(), [])
+        self.assertEqual(self.item_1()["refazendo"], ["reply"])
         self.escrever(self.item("1", 1, quote="", reply="Terceiro texto?"))
         self.assertEqual(self.item_1()["rascunhos"], {"reply": "Terceiro texto?"})
 
@@ -203,7 +203,42 @@ class PorVersao(ComRascunhos):
         responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
         self.assertEqual(self.ids(), [])
         responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
-        self.assertEqual((self.ids(), self.item_1()["notas"]), (["1"], {"reply": "ok"}))
+        self.assertEqual((self.ids(), [n["texto"] for n in self.item_1()["notas"]["reply"]]), (["1"], ["ok"]))
+
+    def test_refazer_da_ultima_caixa_fica_pendente_ate_vir_outro(self):
+        self.escrever(self.item("1", 1, quote=""))
+        self.toque("devolvida", texto="sem pergunta")
+        self.assertEqual((self.ids(), self.item_1()["refazendo"]), (["1"], ["reply"]))
+        self.assertEqual(responder.resumo(self.pasta)["responder"], 0)
+        [pendente] = responder.pendentes(self.pasta)
+        self.assertEqual((pendente["id"], pendente["tipo"], pendente["texto"]), ("1", "reply", "sem pergunta"))
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "x"})
+        self.toque("retomada")
+        self.assertEqual((self.item_1()["refazendo"], responder.pendentes(self.pasta)), ([], []))
+        self.toque("devolvida")
+        self.escrever(self.item("1", 1, quote="", reply="Veio outro?"))
+        self.assertEqual((self.item_1()["refazendo"], responder.pendentes(self.pasta)), ([], []))
+
+    def test_recusa_posterior_e_postei_anulam_o_refazer(self):
+        self.escrever(self.item("1", 1), self.item("2", 2))
+        responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "Aberto"})
+        self.toque("devolvida")
+        responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
+        self.assertEqual(responder.pendentes(self.pasta), [])
+        responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
+        self.toque("recusada")
+        self.assertEqual(responder.pendentes(self.pasta), [])
+        self.assertEqual(list(self.item_1()["rascunhos"]), ["quote"])
+
+    def test_notas_de_textos_editados_diferentes_nao_se_misturam(self):
+        self.escrever(self.item("1", 1))
+        for texto, nota in (("Edição A", "nota da A"), ("Edição B", "nota da B"), ("Edição A", "A de novo")):
+            self.toque("nota", texto=nota, rascunho=texto)
+        self.assertEqual(
+            self.item_1()["notas"]["reply"],
+            [{"rascunho": "Edição A", "texto": "A de novo"}, {"rascunho": "Edição B", "texto": "nota da B"}],
+        )
 
 
 class PeloApp(ComRascunhos):

@@ -31,13 +31,25 @@ function acao(item, tipo) {
   if (copia.certo) return link(item, tipo, "Copiado: abrir o post") + COMO;
   return `<p class="falhou" role="alert">Não consegui copiar. Selecione e copie o texto acima.</p>${COPIAR("Tentar copiar")}${link(item, tipo, "Já copiei: abrir o post")}${COMO}`;
 }
-const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
+const bloco = (item, tipo) =>
+  item.refazendo.includes(tipo)
+    ? pendencia(item, tipo)
+    : `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
   <button class="ver-escrita" data-escrita="${limpo(item.id)}" data-base="${limpo(item.rascunhos[tipo])}">Ver a escrita</button>
   <div class="acao">${acao(item, tipo)}</div>${item.abertos.includes(tipo) ? ABERTO : ""}${decisao(item, tipo)}</div>`;
 const daVersao = (item, tipo) => `${item.id}:${tipo}:${item.versoes[tipo]}`;
+const notasDe = (item, tipo) =>
+  item.notas[tipo]
+    .map((n) => `<p class="nota-dada">Sua nota sobre «${limpo(n.rascunho)}»: ${limpo(n.texto)}</p>`)
+    .join("");
+function pendencia(item, tipo) {
+  return `<div class="rascunho" data-tipo="${tipo}"><span class="selo">${NOMES[tipo]}</span>
+  <p class="como">Refazer pedido. Ainda não veio outro rascunho.</p><p class="nota-dada">«${limpo(textoDe(item, tipo))}»</p>${notasDe(item, tipo)}
+  <div class="decisao"><button data-a="retomada">Voltar a este</button><button data-a="recusada">Recusar este</button></div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
+}
 function decisao(item, tipo) {
-  const nota = item.notas[tipo] ? `<p class="nota-dada">Sua nota: ${limpo(item.notas[tipo])}</p>` : "";
+  const nota = notasDe(item, tipo);
   const chave = daVersao(item, tipo);
   if (!decidindo.has(chave)) return `${nota}<button class="mais" data-a="decidir">Nota, refazer ou recusar</button>`;
   return `${nota}<textarea class="nota" rows="2" maxlength="500" aria-label="Nota sobre este rascunho">${limpo(rabisco.get(chave) ?? "")}</textarea>
@@ -71,7 +83,8 @@ function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
   $("#app").innerHTML = quebrado + vazio + itens.map(cartao).join("");
-  $(".abas b").textContent = itens.length || "";
+  const prontos = itens.filter((item) => Object.keys(item.rascunhos).some((tipo) => !item.refazendo.includes(tipo)));
+  $(".abas b").textContent = prontos.length || "";
 }
 let some;
 function avisar(texto, desfazer) {
@@ -158,6 +171,7 @@ const deQuem = (alvo) => itens.find((item) => item.id === alvo.closest("article"
 const ANOTADO = {
   nota: "Nota guardada.",
   devolvida: "Pedido de refazer guardado.",
+  retomada: "Rascunho de volta.",
   recusada: "Rascunho recusado.",
 };
 async function decidir(botao) {
@@ -181,7 +195,7 @@ async function decidir(botao) {
   if (!(await anotar(pedido))) return;
   decidindo.delete(chave);
   rabisco.delete(chave);
-  if (o_que !== "nota") escrito.delete(`${item.id}:${tipo}`);
+  if (o_que === "recusada") escrito.delete(`${item.id}:${tipo}`);
   avisar(ANOTADO[o_que]);
   pintar();
 }
@@ -214,7 +228,7 @@ document.addEventListener("click", (e) => {
   const abrir = e.target.closest(".abrir");
   const botaoCopiar = e.target.closest(".copiar");
   const botaoDecidir = e.target.closest(
-    '[data-a="decidir"], [data-a="nota"], [data-a="devolvida"], [data-a="recusada"]',
+    '[data-a="decidir"], [data-a="nota"], [data-a="devolvida"], [data-a="recusada"], [data-a="retomada"]',
   );
   if (botaoDecidir) return decidir(botaoDecidir);
   if (abrir) abrirNoX(abrir, e);
