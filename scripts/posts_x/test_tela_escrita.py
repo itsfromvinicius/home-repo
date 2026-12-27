@@ -1,14 +1,16 @@
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.posts_x import escrita, responder, revisar, test_escrita, test_responder, test_tela_pagina
+from scripts.posts_x import casca, escrita, responder, revisar, test_escrita, test_responder, test_tela_pagina
 
 
 class SemRede(unittest.TestCase):
     def test_os_dois_pontos_de_entrada_e_a_comparacao_vem_na_casca(self):
         raiz = Path(__file__).parent
-        cache = (raiz / "telas/sw.js").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as pasta:
+            cache = casca.ler(Path(pasta), raiz / "telas/sw.js").decode()
         for modulo in ("telas/post.mjs", "telas/responder.mjs", "telas/escrita.mjs"):
             arquivo = raiz / modulo
             self.assertIn("data-escrita", arquivo.read_text(encoding="utf-8"))

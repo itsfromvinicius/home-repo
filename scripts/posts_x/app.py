@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from scripts import agy_contas
 from scripts.coletor import x_entrada
 from scripts.posts_x import (
+    casca,
     checks,
     conectar,
     conferir,
@@ -294,10 +295,7 @@ class Pedido(mao.Pedido):
         arquivo = self.server.telas / nome
         if not NOME_DE_ARQUIVO.fullmatch(nome) or arquivo.suffix not in TIPOS or not arquivo.is_file():
             return self._json(404, {"erro": "não existe"})
-        corpo = arquivo.read_bytes()
-        if arquivo.suffix == ".html":
-            corpo = revisar.com_barra(self.server.pasta, corpo)
-        return self._responder(200, TIPOS[arquivo.suffix], corpo)
+        return self._responder(200, TIPOS[arquivo.suffix], casca.ler(self.server.pasta, arquivo))
 
     def _imagem_do_app(self, caminho):
         if caminho.startswith("/app/responder/"):
