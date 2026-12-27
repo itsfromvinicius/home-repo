@@ -30,7 +30,7 @@ class Diario:
 
 def assinatura(pacote):
     partes = [pacote.dados["titulo"], pacote.descricao(), pacote.dados["canal"]]
-    partes += [pacotes.sha256(pacote.arquivo(c)) for c in ("miniatura", "legenda")]
+    partes += [pacotes.sha256(pacote.arquivo(c)) for c in ("miniatura", "legenda") if pacote.dados.get(c)]
     return hashlib.sha256(json.dumps(partes).encode()).hexdigest()
 
 

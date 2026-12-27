@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from scripts.freios import divisao
 from scripts.freios.contexto import Achado
 from scripts.freios.orcamento import BYTES_POR_TOKEN, tokens
 
@@ -34,6 +35,13 @@ def verificar(ctx):
             continue
         achados += _achados_do_arquivo(entrada.caminho, dados, teto, codigo)
     return achados
+
+
+def propor(ctx, achado):
+    try:
+        return divisao.propor(ctx, achado.arquivo)
+    except Exception:
+        return None
 
 
 def _com_ponto(numero):

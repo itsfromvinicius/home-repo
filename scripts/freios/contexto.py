@@ -104,6 +104,12 @@ class Contexto:
     def _alvo_do_link(self, entrada):
         return self.leitor(entrada).decode("utf-8", errors="replace").strip()
 
+    def trocar(self, nova, dados):
+        self.universo = [nova if e.caminho == nova.caminho else e for e in self.universo]
+        self.alvos = [nova if e.caminho == nova.caminho else e for e in self.alvos]
+        self.arquivos[nova.caminho] = nova
+        self._cache[nova.caminho] = dados
+
     def ler(self, entrada):
         if entrada.caminho not in self._cache:
             self._cache[entrada.caminho] = self._ler_ou_nada(entrada)

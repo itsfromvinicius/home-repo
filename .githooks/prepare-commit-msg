@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+g=$(git rev-parse --git-dir)
+[ -f "$g/MERGE_HEAD" ] || [ -f "$g/CHERRY_PICK_HEAD" ] || [ -d "$g/rebase-merge" ] || [ -d "$g/rebase-apply" ] || exit 0
+command -v python >/dev/null 2>&1 || exec python3 scripts/freios/freios.py --sequencia
+exec python scripts/freios/freios.py --sequencia

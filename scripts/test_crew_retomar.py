@@ -10,7 +10,9 @@ from scripts.crew_sessao import pasta_da_sessao
 from scripts.test_crew import CrewCase
 
 DISCO = dict(type="error", message="ENOSPC: no space left on device, write")
-BRIDGE = dict(type="error", message="Cut boundary 9847936c-1111-2222-3333-444455556666 is not on the primary parent chain")
+BRIDGE = dict(
+    type="error", message="Cut boundary 9847936c-1111-2222-3333-444455556666 is not on the primary parent chain"
+)
 DATA = "2026-11-27T10-00-00-000Z"
 
 
@@ -18,11 +20,12 @@ def resposta(parou, erro=None):
     mensagem = dict(role="assistant", stopReason=parou, content=[dict(type="text", text="ok")])
     if erro:
         mensagem["errorMessage"] = erro
-    return json.dumps(dict(type="message", timestamp="2026-11-27T10:00:00.000Z", message=mensagem), separators=(",", ":"))
+    return json.dumps(
+        dict(type="message", timestamp="2026-11-27T10:00:00.000Z", message=mensagem), separators=(",", ":")
+    )
 
 
 class Base(CrewCase):
-
     def setUp(self):
         super().setUp()
         self.pi = os.path.join(self.tmp, "pi")
@@ -75,7 +78,9 @@ class Base(CrewCase):
             json.dump(dict(state="idle", turns=1, at="2026-11-27T11:00:00+00:00", outcome=desfecho), f)
 
     def conversa_do_worker(self, nome="t-job"):
-        cabeca = json.dumps(dict(type="session", version=3, id=nome, timestamp="2026-11-27T10:00:00.000Z", cwd=self.meta["worktree"]))
+        cabeca = json.dumps(
+            dict(type="session", version=3, id=nome, timestamp="2026-11-27T10:00:00.000Z", cwd=self.meta["worktree"])
+        )
         self.escrever(nome, [cabeca, resposta("stop")])
 
     def retomar(self, nome="t-job"):
@@ -85,7 +90,6 @@ class Base(CrewCase):
 
 
 class Retomada(Base):
-
     def test_closes_the_old_pane_and_opens_pi_again_in_the_same_conversation_without_a_model(self):
         self.parado()
         resultado = self.retomar()
@@ -98,7 +102,7 @@ class Retomada(Base):
     def test_the_message_back_carries_the_cause_and_not_the_brief_again(self):
         self.parado()
         resultado = self.retomar()
-        (pane, texto), = self.mensagens
+        ((pane, texto),) = self.mensagens
         self.assertEqual(pane, resultado["pane"])
         self.assertIn("disco", texto)
         self.assertNotIn("Leia o arquivo", texto)
@@ -141,7 +145,6 @@ class Retomada(Base):
 
 
 class ConversaQuebrada(Base):
-
     def setUp(self):
         super().setUp()
         self.parado(desfecho=BRIDGE)
@@ -153,17 +156,24 @@ class ConversaQuebrada(Base):
         self.assertIn("--session-id t-job-2 ", self.herdr.launched[resultado["pane"]] + " ")
         original, copia = self.linhas("t-job"), self.linhas("t-job-2")
         self.assertEqual(json.loads(copia[0])["id"], "t-job-2")
-        self.assertEqual(copia[1:len(original)], original[1:])
+        self.assertEqual(copia[1 : len(original)], original[1:])
         self.assertEqual((resultado["conversa"], resultado["copia"]), ("t-job-2", "funcionou"))
         self.assertEqual(self.crew.read_meta("t-job")["conversa"], "t-job-2")
         self.assertIn("conversa quebrada no bridge", self.mensagens[0][1])
 
     def test_the_copy_keeps_a_line_with_unicode_separators_whole(self):
-        self.escrever("t-job", [json.dumps(dict(type="message", message=dict(role="user", content="a\u2028b\u0085c")), ensure_ascii=False)])
+        self.escrever(
+            "t-job",
+            [
+                json.dumps(
+                    dict(type="message", message=dict(role="user", content="a\u2028b\u0085c")), ensure_ascii=False
+                )
+            ],
+        )
         self.responder = lambda conversa: resposta("stop")
         self.retomar()
         original, copia = (self.bruto(conversa).split("\n") for conversa in ("t-job", "t-job-2"))
-        self.assertEqual(copia[1:len(original) - 1], original[1:-1])
+        self.assertEqual(copia[1 : len(original) - 1], original[1:-1])
         self.assertNotIn("", copia[:-1])
 
     def test_the_next_resume_follows_the_copy(self):
@@ -174,7 +184,9 @@ class ConversaQuebrada(Base):
         self.assertIn("--session-id t-job-2 ", self.herdr.launched[resultado["pane"]] + " ")
 
     def test_falls_back_to_a_new_conversation_with_the_brief_when_the_copy_breaks_again(self):
-        self.responder = lambda conversa: resposta("error", BRIDGE["message"]) if conversa == "t-job-2" else resposta("stop")
+        self.responder = lambda conversa: (
+            resposta("error", BRIDGE["message"]) if conversa == "t-job-2" else resposta("stop")
+        )
         resultado = self.retomar()
         self.assertEqual((resultado["conversa"], resultado["copia"]), ("t-job-3", "caiu no recomeço"))
         comando = self.herdr.launched[resultado["pane"]]
@@ -197,7 +209,7 @@ class ConversaQuebrada(Base):
 
 
 class ModeloVetado(Base):
-    AGORA = "claude-bridge/claude-opus-5-6"
+    AGORA = "claude-bridge/claude-sonnet-5-6"
 
     def antigo(self, **campos):
         dados = dict(type="implement", model="claude-bridge/claude-sonnet-5-5", thinking="high")
@@ -211,11 +223,13 @@ class ModeloVetado(Base):
         resultado = self.retomar()
         self.assertIn("--session-id t-job ", self.comando(resultado))
         self.assertIn("--model %s:medium" % self.AGORA, self.comando(resultado))
-        self.assertEqual(resultado["troca"], dict(antes="claude-bridge/claude-sonnet-5-5:high", agora=self.AGORA + ":medium"))
+        self.assertEqual(
+            resultado["troca"], dict(antes="claude-bridge/claude-sonnet-5-5:high", agora=self.AGORA + ":medium")
+        )
         meta = self.crew.read_meta("t-job")
         self.assertEqual((meta["model"], meta["thinking"]), (self.AGORA, "medium"))
         self.assertIn("claude-sonnet-5-5:high", self.mensagens[0][1])
-        self.assertIn("claude-opus-5-6:medium", self.mensagens[0][1])
+        self.assertIn("claude-sonnet-5-6:medium", self.mensagens[0][1])
 
     def test_o_chief_fica_sabendo_uma_vez(self):
         self.antigo()
@@ -225,12 +239,23 @@ class ModeloVetado(Base):
         self.assertEqual(len(avisos), 1)
         vigia = self.crew.module("crew_vigia")
         self.assertEqual(vigia.motivo(avisos[0], set(), {}), "modelo trocado")
-        self.assertIn("claude-opus-5-6:medium", vigia.texto(avisos[0]))
+        self.assertIn("claude-sonnet-5-6:medium", vigia.texto(avisos[0]))
 
     def em_uso(self, modelo, nivel="high"):
         provedor, _, nome = modelo.partition("/")
-        self.escrever("t-job", [json.dumps(evento, separators=(",", ":")) for evento in (
-            dict(type="thinking_level_change", thinkingLevel=nivel), dict(type="message", message=dict(role="assistant", provider=provedor, model=nome, stopReason="stop", content=[])))])
+        self.escrever(
+            "t-job",
+            [
+                json.dumps(evento, separators=(",", ":"))
+                for evento in (
+                    dict(type="thinking_level_change", thinkingLevel=nivel),
+                    dict(
+                        type="message",
+                        message=dict(role="assistant", provider=provedor, model=nome, stopReason="stop", content=[]),
+                    ),
+                )
+            ],
+        )
 
     def modelo_guardado(self):
         meta = self.crew.read_meta("t-job")
@@ -249,8 +274,16 @@ class ModeloVetado(Base):
     def test_o_modelo_trocado_a_mao_na_conversa_continua(self):
         self.antigo()
         self.em_uso("claude-bridge/claude-sonnet-5-5")
-        self.escrever("t-job", [json.dumps(evento) for evento in (
-            dict(type="model_change", provider="claude-bridge", modelId="claude-fable-5-2"), dict(type="thinking_level_change", thinkingLevel="low"))])
+        self.escrever(
+            "t-job",
+            [
+                json.dumps(evento)
+                for evento in (
+                    dict(type="model_change", provider="claude-bridge", modelId="claude-fable-5-2"),
+                    dict(type="thinking_level_change", thinkingLevel="low"),
+                )
+            ],
+        )
         resultado = self.retomar()
         self.assertNotIn("--model", self.comando(resultado))
         self.assertNotIn("troca", resultado)
@@ -273,7 +306,9 @@ class ModeloVetado(Base):
         self.herdr.handlers[("pane", "run")] = abrir
         resultado = self.retomar()
         self.assertIn("--model %s:medium" % self.AGORA, self.comando(resultado))
-        self.assertIn("Modelo trocado de claude-bridge/claude-sonnet-5-5:high para %s:medium" % self.AGORA, self.mensagens[-1][1])
+        self.assertIn(
+            "Modelo trocado de claude-bridge/claude-sonnet-5-5:high para %s:medium" % self.AGORA, self.mensagens[-1][1]
+        )
         self.assertEqual(len([e for e in self.events() if e["kind"] == "modelo_trocado"]), 1)
 
     def test_o_aviso_nao_se_perde_quando_a_reabertura_falha(self):
@@ -301,7 +336,9 @@ class ModeloVetado(Base):
         self.antigo()
         real = self.crew.load
         velha = dict(model="claude-bridge/claude-sonnet-5-5", thinking="high")
-        self.crew.load = lambda nome: dict(default="implement", routes=dict(implement=velha)) if nome == "model_routing.json" else real(nome)
+        self.crew.load = lambda nome: (
+            dict(default="implement", routes=dict(implement=velha)) if nome == "model_routing.json" else real(nome)
+        )
         self.addCleanup(setattr, self.crew, "load", real)
         with self.assertRaises(self.crew.Fail):
             self.retomar()

@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Optional
 
 from scripts.freios import saida_utf8
+from scripts.freios.achados import falta_nos_registros
+from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
@@ -32,6 +34,7 @@ CAMINHOS_SENSIVEIS = (
     "scripts/fabrica/",
     ".githooks/",
     ".github/",
+    ".sandcastle/",
     "scripts/crew.py",
     ".pi/",
     "model_routing.json",
@@ -47,6 +50,8 @@ LISTA_DE_CATEGORIAS = "scripts/freios/categorias.json"
 PUBLICADOR = "scripts.freios.registrar_na_pr"
 MARCAS_DE_PROVA_PARCIAL = re.compile(r"\b(nao[\s-]+cobert[oa]s?|bloquead[oa]s?)\b")
 LINHA_DE_FECHAMENTO = re.compile(r"^closes\s+(\S.*)$", re.I)
+
+
 def uma_linha_de(campo):
     return ", ".join(f'"{campo}: {valor}"' for valor in ATENCOES)
 
@@ -68,6 +73,7 @@ class Pr:
     criada: Optional[str] = None
     base: Optional[str] = None
     categorias_desde: Optional[str] = None
+    entrega: Optional[list] = None
 
 
 @dataclass
@@ -102,7 +108,7 @@ def atencao_de(textos):
         return None, f"o corpo não tem a linha de atenção (uma linha {uma_linha_de('Atenção')})"
     if len(ditas) > 1:
         return None, f"o corpo diz mais de uma atenção ({' e '.join(ditas)})"
-    return None, f"a atenção \"{ditas[0]}\" do corpo não é {' nem '.join(ATENCOES)} (o valor sozinho na linha)"
+    return None, f'a atenção "{ditas[0]}" do corpo não é {" nem ".join(ATENCOES)} (o valor sozinho na linha)'
 
 
 def ler_categorias():
@@ -113,11 +119,11 @@ def falta_da_categoria(textos, categorias):
     ditas = valores_de(textos, "Categoria")
     validas = f"as válidas, de {LISTA_DE_CATEGORIAS}: {', '.join(categorias)}"
     if not ditas:
-        return f"o corpo não tem a linha de categoria (uma linha \"Categoria: <valor>\"; {validas})"
+        return f'o corpo não tem a linha de categoria (uma linha "Categoria: <valor>"; {validas})'
     if len(ditas) > 1:
         return f"o corpo tem mais de uma linha de categoria ({' e '.join(ditas)}); deixe uma só ({validas})"
     if not any(igual(categoria, ditas[0]) for categoria in categorias):
-        return f"a categoria \"{ditas[0]}\" não está na lista ({validas})"
+        return f'a categoria "{ditas[0]}" não está na lista ({validas})'
     return None
 
 
@@ -131,7 +137,8 @@ def categorias_desde(base, pasta):
 
 def pr_lida(dados, repositorio, pasta):
     desde = categorias_desde(dados.get("base"), pasta)
-    return Pr(repositorio=repositorio, categorias_desde=desde, **dados)
+    entrega = faltas_da_entrega(dados["corpo"], dados.get("base"), dados["head"], pasta)
+    return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, **dados)
 
 
 def instante(texto):
@@ -155,18 +162,18 @@ def falta_da_issue(linhas, repositorio):
     sem_url = [achado.group(0) for achado in citadas if not url.match(achado.group(1))]
     if sem_url:
         return (
-            f"a linha \"{sem_url[0]}\" não tem a URL completa da issue "
+            f'a linha "{sem_url[0]}" não tem a URL completa da issue '
             f"(https://github.com/{repositorio or '<dono>/<repo>'}/issues/<N>; o número solto e a issue de outro repositório não valem)"
         )
     if citadas or any(igual(texto, SEM_ISSUE) for texto in puros):
         return None
-    return f"o corpo não diz a issue: uma linha \"Closes <URL completa da issue>\" por issue, ou \"{SEM_ISSUE}\" sozinho na linha"
+    return f'o corpo não diz a issue: uma linha "Closes <URL completa da issue>" por issue, ou "{SEM_ISSUE}" sozinho na linha'
 
 
 def falta_do_registro(textos, autor_da_pr):
     autor, revisor = (valores_de(textos, campo)[:1] for campo in ("Autor", "Revisor"))
     if not autor or not revisor:
-        return "o registro de revisão não diz quem é o autor e quem é o revisor (linhas \"Autor:\" e \"Revisor:\")"
+        return 'o registro de revisão não diz quem é o autor e quem é o revisor (linhas "Autor:" e "Revisor:")'
     if igual(autor[0], revisor[0]):
         return f"o revisor do registro é o próprio autor ({autor[0]})"
     if autor_da_pr and igual(revisor[0], autor_da_pr):
@@ -206,7 +213,7 @@ def falta_sem_registro_do_head(todos, head):
     if not todos:
         return (
             "nenhum comentário ou revisão da PR é o registro de revisão independente "
-            "(linhas \"Veredito: CLEAN\", \"Head: <SHA>\", \"Autor:\", \"Revisor:\" e \"Risco:\")"
+            '(linhas "Veredito: CLEAN", "Head: <SHA>", "Autor:", "Revisor:" e "Risco:")'
         )
     return falta_do_head(todos[-1], head, "o registro de revisão mais recente")
 
@@ -222,6 +229,9 @@ def falta_da_revisao(registros, head, autor_da_pr):
             f"um registro de revisão deste head tem o veredito {reprovado}, não {VEREDITO_LIMPO}; "
             "um veredito que não é CLEAN no head não se desfaz com outro comentário: corrija e faça um commit novo"
         )
+    dos_achados = falta_nos_registros(registros, head)
+    if dos_achados:
+        return dos_achados
     faltas = [falta_do_registro(textos, autor_da_pr) for textos in do_head]
     return None if None in faltas else faltas[-1]
 
@@ -229,11 +239,11 @@ def falta_da_revisao(registros, head, autor_da_pr):
 def falta_da_prova(corpo, head):
     trecho = trecho_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
     if trecho is None:
-        return f"atenção ALTA: o corpo não tem a seção \"{SECAO_DA_PROVA}\""
+        return f'atenção ALTA: o corpo não tem a seção "{SECAO_DA_PROVA}"'
     parcial = marca_de_prova_parcial("\n".join(linha.crua for linha in trecho))
     if parcial:
         return (
-            f"atenção ALTA: a seção \"{SECAO_DA_PROVA}\" diz {parcial}: prova parcial não vale como {FRASE}; "
+            f'atenção ALTA: a seção "{SECAO_DA_PROVA}" diz {parcial}: prova parcial não vale como {FRASE}; '
             "prove o que falta e escreva a nota sem NÃO COBERTO nem BLOQUEADA"
         )
     return falta_do_texto_da_prova([linha.texto for linha in trecho if linha.vale], head)
@@ -241,15 +251,15 @@ def falta_da_prova(corpo, head):
 
 def falta_do_texto_da_prova(prova, head):
     if FRASE not in prova:
-        return f"atenção ALTA: a seção \"{SECAO_DA_PROVA}\" não tem a linha {FRASE} (a frase sozinha na linha)"
-    sem_head = falta_do_head(prova, head, f"a seção \"{SECAO_DA_PROVA}\"")
+        return f'atenção ALTA: a seção "{SECAO_DA_PROVA}" não tem a linha {FRASE} (a frase sozinha na linha)'
+    sem_head = falta_do_head(prova, head, f'a seção "{SECAO_DA_PROVA}"')
     if sem_head:
         return f"atenção ALTA: {sem_head}"
     explicacao = " ".join(t for t in prova if t and not igual(t, FRASE) and not igual(t.split(":")[0], "Head"))
     if len(explicacao) >= MINIMO_DA_PROVA:
         return None
     return (
-        f"atenção ALTA: a seção \"{SECAO_DA_PROVA}\" não explica o que foi provado "
+        f'atenção ALTA: a seção "{SECAO_DA_PROVA}" não explica o que foi provado '
         f"(escreva ao menos {MINIMO_DA_PROVA} caracteres sobre o que rodou e o que apareceu)"
     )
 
@@ -279,9 +289,8 @@ def montar_quadro(textos, pr):
 def falta_do_caminho_sensivel(quadro):
     if not quadro.sensiveis or quadro.do_corpo not in ATENCOES[:-1]:
         return None
-    return (
-        f"a PR mexe em caminho sensível, e isso conta como ALTA, mas o corpo diz {quadro.do_corpo}: "
-        + "; ".join(quadro.sensiveis[:5])
+    return f"a PR mexe em caminho sensível, e isso conta como ALTA, mas o corpo diz {quadro.do_corpo}: " + "; ".join(
+        quadro.sensiveis[:5]
     )
 
 
@@ -308,6 +317,14 @@ def mensagem_de_falha(pr, faltas):
     )
 
 
+def faltas_da_conferencia(pr, quadro):
+    if pr.entrega is None:
+        return [falta_da_revisao(pr.registros, pr.head, pr.autor), falta_da_prova_da_pr(pr, quadro)]
+    if veredito_que_reprova(com_veredito(pr.registros), pr.head):
+        return [*pr.entrega, "um revisor reprovou este head: a entrega do dono não passa por cima"]
+    return pr.entrega
+
+
 def conferir(pr):
     linhas = linhas_que_valem(pr.corpo)
     textos = [linha.texto for linha in linhas]
@@ -317,12 +334,13 @@ def conferir(pr):
         exige_categoria(pr) and falta_da_categoria(textos, ler_categorias()),
         falta_do_caminho_sensivel(quadro),
         falta_da_issue(linhas, pr.repositorio),
-        falta_da_revisao(pr.registros, pr.head, pr.autor),
-        falta_da_prova_da_pr(pr, quadro),
+        *faltas_da_conferencia(pr, quadro),
     ]
     faltas = [falta for falta in faltas if falta]
     if faltas:
         return False, mensagem_de_falha(pr, faltas)
+    if pr.entrega is not None:
+        return True, f"registro da PR ok no head {pr.head}: entrega do dono, só arquivos novos, sem revisor"
     prova = f", {FRASE}" if quadro.alta else ""
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
@@ -343,7 +361,9 @@ def main(env):
         print(f"✗ Não consegui ler a PR {env['PR']} no GitHub: {erro}")
         return 2
     if pr.head != head:
-        print(f"✗ O head da PR agora é {pr.head}, não {head}: um commit novo chegou durante a execução; rode o check de novo.")
+        print(
+            f"✗ O head da PR agora é {pr.head}, não {head}: um commit novo chegou durante a execução; rode o check de novo."
+        )
         return 1
     ok, mensagem = conferir(pr)
     print(mensagem)

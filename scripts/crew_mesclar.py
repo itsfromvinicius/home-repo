@@ -128,20 +128,29 @@ def juntar(ficha):
     return "NÃO mesclada: " + ficha["erro"] if ficha["recusas"] >= TENTATIVAS else None
 
 
-def fim_do_pedido(ficha, pr):
+def recusa_da_porta(pedido, pr):
+    if fim_da_pr(pedido, pr) or pr["mergeStateStatus"] != "CLEAN":
+        return None
+    return crew.module("crew_chefes_portao").recusa_na_hora(pedido)
+
+
+def fim_do_pedido(ficha, pr, recusa):
     fim = fim_da_pr(ficha, pr)
     if fim:
         return fim
-    return juntar(ficha) if pr["mergeStateStatus"] == "CLEAN" else fim_da_espera(ficha, pr, crew.time.time())
+    if pr["mergeStateStatus"] != "CLEAN":
+        return fim_da_espera(ficha, pr, crew.time.time())
+    return "NÃO mesclada: " + recusa if recusa else juntar(ficha)
 
 
 def andar(arquivo):
     with open(arquivo, encoding="utf-8") as f:
         pedido = json.load(f)
     try:
-        pr, ilegivel = ler(pedido), None
+        pr = ler(pedido)
+        recusa, ilegivel = recusa_da_porta(pedido, pr), None
     except Fail as e:
-        pr, ilegivel = None, e
+        pr, recusa, ilegivel = None, None, e
     with trancado():
         ficha = crew.file_state(arquivo)
         if ficha != pedido:
@@ -149,7 +158,7 @@ def andar(arquivo):
         try:
             if ilegivel:
                 raise ilegivel
-            fim = fim_do_pedido(ficha, pr)
+            fim = fim_do_pedido(ficha, pr, recusa)
         except Fail as e:
             if crew.time.time() - ficha["pedida"] < LIMITE_SEGUNDOS:
                 raise
@@ -157,7 +166,7 @@ def andar(arquivo):
         if not fim:
             gravar(arquivo, ficha)
             return
-        crew.tell_chief(crew.module("crew_conversa").chief_pane(), "[time] PR %s: %s." % (ficha["pr"], fim))
+        crew.tell_chief(crew.module("crew_conversa").chief_pane(), "[time] PR %s: %s." % (ficha["pr"], fim), crew.module("crew_chefes").caixa_de_quem_pediu(ficha.get("chefe")))
         os.remove(arquivo)
 
 
@@ -204,7 +213,7 @@ def comando(a):
                 raise Fail(PASSO, "não há pedido de merge para %s" % alvo.chave)
             os.remove(arquivo)
         return dict(ok=True, pr=alvo.chave, cancelado=True)
-    ficha = dict(pr=alvo.chave, slug=alvo.slug, numero=alvo.numero, head=a.sha, pedida=crew.time.time())
+    ficha = dict(pr=alvo.chave, slug=alvo.slug, numero=alvo.numero, head=a.sha, pedida=crew.time.time(), chefe=crew.module("crew_chefes").quem_sou())
     conferir_pedido(ficha, a.sha)
     os.makedirs(pasta(), exist_ok=True)
     with trancado():
