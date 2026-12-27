@@ -191,13 +191,14 @@ def modelo_em_uso(meta):
 def trocar_vetado(meta):
     usado, nivel = modelo_em_uso(meta)
     pendente = meta.pop("trocou_de", None)
-    if not crew.MODELO_VETADO.search(usado):
-        if crew.MODELO_VETADO.search(meta.get("model") or ""):
-            meta["model"], meta["thinking"] = usado, nivel
-        return {}
     antes = pendente or "%s:%s" % (usado, nivel)
-    rotas = crew.load("model_routing.json").get("routes", {})
-    meta["model"], meta["thinking"] = crew.route_for(meta.get("type") if meta.get("type") in rotas else None, None)
+    if crew.MODELO_VETADO.search(usado):
+        rotas = crew.load("model_routing.json").get("routes", {})
+        meta["model"], meta["thinking"] = crew.route_for(meta.get("type") if meta.get("type") in rotas else None, None)
+    else:
+        meta["model"], meta["thinking"] = usado, crew.module("crew_esforco").baixar(meta, usado, nivel)
+        if antes == modelo_de(meta):
+            return {}
     meta["trocou_de"] = antes
     return dict(troca=dict(antes=antes, agora=modelo_de(meta)))
 
@@ -263,6 +264,7 @@ def retomar(a):
         if not minha or meta.get("pane") != antes.get("pane"):
             return dict(ok=True, already_running=True, worker=meta["name"], pane=meta.get("pane"))
         causa = crew.module("crew_causa").da_parada(crew.file_state(meta["state_file"]))
+        crew.module("crew_esforco").anotar(meta, a)
         ja_avisado = meta.get("trocou_de")
         trocado = trocar_vetado(meta)
         gravar(meta)
@@ -285,6 +287,7 @@ def registrar(sub):
     s.add_argument("name")
     s.add_argument("--start-timeout", type=int, default=90, help="seconds to wait for Pi to be ready")
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the message")
+    crew.module("crew_esforco").argumento(s, crew.module("crew_esforco").AO_RETOMAR)
     s.set_defaults(fn=retomar)
     crew.module("crew_chief").registrar(sub)
     crew.module("crew_drill_sozinha").registrar(sub)

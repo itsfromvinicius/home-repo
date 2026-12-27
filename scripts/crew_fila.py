@@ -20,7 +20,7 @@ CARGA_MAXIMA = 12.0
 MEMORIA_LIVRE_PARALELA_MB = 6 * 1024
 ABERTAS_EM_PARALELO = 3
 COM_PRIORIDADE = ("merge", "review")
-OPCIONAIS = ("frente", "revisa", "triagem", "etapa", "pr", "outra_revisao_do_dono")
+OPCIONAIS = ("frente", "revisa", "triagem", "etapa", "pr", "outra_revisao_do_dono", "esforco_alto_do_dono")
 LEITURA_VELHA_MINUTOS = 10
 ACORDA_APOS_MINUTOS = 15
 OCIOSO_MINUTOS = 60
@@ -135,7 +135,7 @@ SEM_COTA_CLAUDE = ("agy/", "openai-codex/")
 
 def gasta_claude(a):
     try:
-        modelo = crew.route_for(a.type, a.model)[0]
+        modelo = crew.route_for(a.type, a.model, getattr(a, "esforco_alto_do_dono", None))[0]
     except Fail:
         return True
     return not modelo.startswith(SEM_COTA_CLAUDE)

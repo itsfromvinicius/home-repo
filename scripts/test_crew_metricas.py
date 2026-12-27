@@ -147,7 +147,7 @@ class CloseTest(Base):
         self.assertTrue(resultado["ok"])
         [gravada] = self.gravadas()
         fechado = self.crew.read_meta("a")
-        esperado = dict(worker="a", repo="Test", tarefa="a", tipo="implement", modelo="x/y", esforco="high", aberto=meta["started"],
+        esperado = dict(worker="a", repo="Test", tarefa="a", tipo="implement", modelo="x/y", esforco="medium", aberto=meta["started"],
                         fechado=fechado["closed"], inicio=utc(100), fim=utc(20), minutos=24, turnos=3, entrada=10, saida=360,
                         cache_lido=10000, cache_escrito=600, pr=9, categoria="recurso", atencao="MÉDIA", mesclada=True)
         self.assertEqual({k: gravada[k] for k in esperado}, esperado)

@@ -40,3 +40,20 @@ Usados pelo skill `triage` (`.agents/skills/triage/SKILL.md`). Os nomes do repo 
 - Estado: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
 
 PR não leva rótulo de estado: o estado dela sai dos checks e dos Workers a cada volta (`python -m scripts.crew_triagem`).
+
+## Etiquetas dos agentes
+
+Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras começam trabalho e gastam cota na hora.
+
+| Etiqueta | O que dispara |
+|---|---|
+| `agent:implement` | um agente implementa a issue e abre a PR em rascunho |
+| `agent:review` | outro agente revisa a PR |
+| `agent:explore` | um agente lê as issues com ela e separa o que é fácil do que precisa de decisão |
+| `agent:implement-spec` | nada ainda; é a de um spec, que nunca leva `agent:implement` |
+| `agent:in-progress` | nada; um agente está trabalhando |
+| `agent:queued` | nada ainda; espera a vez |
+| `agent:blocked` | nada; a execução falhou, e o comentário diz como repetir |
+| `needs-a-human` | nada; espera uma decisão de gente |
+
+`ready-for-agent`, da triagem, não começa agente neste repositório.

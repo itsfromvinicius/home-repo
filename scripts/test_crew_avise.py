@@ -60,6 +60,37 @@ class Avise(unittest.TestCase):
         self.assertRegex(self.caixa()[0], r"^\[time\] suíte do vídeo: acabou, deu certo\. Log: /\S+$")
         self.assertNotIn("42 testes", self.caixa()[0])
 
+    def resumo(self):
+        try:
+            with open(os.path.join(self.estado, "resumo.md"), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def chief_no_painel(self, painel):
+        with open(os.path.join(self.estado, "watch.heartbeat"), "w", encoding="utf-8") as f:
+            json.dump(dict(chief=painel), f)
+
+    def test_sucesso_que_o_chief_nao_pediu_vai_so_para_o_resumo(self):
+        self.chief_no_painel("1-1")
+        self.pedir("--nome", "recados", *self.python("pass"), HERDR_PANE_ID="2-1")
+        self.esperar(self.resumo)
+        self.esperar(lambda: not self.avise.fichas())
+        self.assertIn("recados: acabou, deu certo", self.resumo())
+        self.assertEqual(self.caixa(), [])
+
+    def test_sucesso_que_o_chief_pediu_chega(self):
+        self.chief_no_painel("1-1")
+        self.pedir("--nome", "CI", *self.python("pass"), HERDR_PANE_ID="1-1")
+        self.esperar(self.caixa)
+        self.assertIn("CI: acabou, deu certo", self.caixa()[0])
+
+    def test_falha_que_o_chief_nao_pediu_chega(self):
+        self.chief_no_painel("1-1")
+        self.pedir("--nome", "CI", *self.python("raise SystemExit(7)"), HERDR_PANE_ID="2-1")
+        self.esperar(self.caixa)
+        self.assertIn("FALHOU", self.caixa()[0])
+
     def test_falha_chega_com_o_codigo(self):
         self.pedir("--nome", "CI", *self.python("raise SystemExit(7)"))
         self.esperar(self.caixa)

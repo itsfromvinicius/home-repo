@@ -81,6 +81,15 @@ class Visita(unittest.TestCase):
         self.visitar(falsa, depois=12)
         self.assertEqual(len(falsa.pedidos), antes)
 
+    def test_espera_absurda_vale_um_dia(self):
+        falsa = Rede({FEED.url: rede.Falhou("HTTP 429", 10**20)})
+        self.assertEqual(self.visitar(falsa)["erros"], {"feed": "HTTP 429"})
+        antes = len(falsa.pedidos)
+        self.visitar(falsa, depois=23 * 60)
+        self.assertEqual(len(falsa.pedidos), antes)
+        self.visitar(falsa, depois=25 * 60)
+        self.assertGreater(len(falsa.pedidos), antes)
+
     def test_peneira_cinco_por_dia_e_um_por_assunto(self):
         titulos = ["GPT 9 model", "GPT-9 model mini", "Receita de bolo"] + [f"Agent numero{n}" for n in "abcdef"]
         self.assertEqual(self.visitar(Rede({FEED.url: rss(*titulos)}))["ideias"], 5)

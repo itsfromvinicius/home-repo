@@ -8,7 +8,7 @@ from scripts.test_crew import CrewCase
 from scripts.test_crew_compactacao import janelas_do_pi
 from scripts import test_crew_remote
 
-DA_ROTA = "claude-bridge/claude-opus-5-6"
+DA_ROTA = "claude-bridge/claude-sonnet-5-6"
 FORA_DO_ROTEAMENTO = "outro/modelo-de-400k"
 JANELA_PEQUENA = "outro/modelo-de-128k"
 
@@ -24,8 +24,20 @@ class SpawnLocal(CrewCase):
         os.environ["PATH"] = bin + os.pathsep + os.environ["PATH"]
 
     def spawn(self, model=None, dry_run=False):
-        args = types.SimpleNamespace(repo="Test", task="job", type=None, model=model, request="do it", request_file=None, done="done",
-                                     context=None, host="local", start_timeout=5, prompt_timeout=10, dry_run=dry_run)
+        args = types.SimpleNamespace(
+            repo="Test",
+            task="job",
+            type=None,
+            model=model,
+            request="do it",
+            request_file=None,
+            done="done",
+            context=None,
+            host="local",
+            start_timeout=5,
+            prompt_timeout=10,
+            dry_run=dry_run,
+        )
         return self.crew.cmd_spawn(args)
 
     def escrever(self, texto):
@@ -54,13 +66,13 @@ class SpawnLocal(CrewCase):
         self.assertEqual(self.ler(), antes)
 
     def test_modelo_fora_do_roteamento_so_avisa(self):
-        result = self.spawn(model=FORA_DO_ROTEAMENTO + ":high")
+        result = self.spawn(model=FORA_DO_ROTEAMENTO + ":medium")
         self.assertIn(FORA_DO_ROTEAMENTO, result["compactacao"])
         self.assertIn("não tem override", result["compactacao"])
         self.assertFalse(os.path.exists(self.settings))
 
     def test_modelo_de_janela_pequena_nao_ganha_override_nem_aviso(self):
-        result = self.spawn(model=JANELA_PEQUENA + ":high")
+        result = self.spawn(model=JANELA_PEQUENA + ":medium")
         self.assertNotIn("compactacao", result)
         self.assertFalse(os.path.exists(self.settings))
 
@@ -86,7 +98,20 @@ class SpawnRemoto(unittest.TestCase):
         self.settings = self.base.vps + "/.local/share/crew/pi-agent/settings.json"
 
     def spawn(self, *extra):
-        resultado, _ = self.base.crew("spawn", "home-repo", "toy", "--request", "x", "--done", "y", "--triagem", "fazer: teste", "--start-timeout", "20", *extra)
+        resultado, _ = self.base.crew(
+            "spawn",
+            "home-repo",
+            "toy",
+            "--request",
+            "x",
+            "--done",
+            "y",
+            "--triagem",
+            "fazer: teste",
+            "--start-timeout",
+            "20",
+            *extra,
+        )
         self.assertTrue(resultado["ok"], resultado)
         return resultado
 
@@ -114,12 +139,12 @@ class SpawnRemoto(unittest.TestCase):
         self.assertEqual(self.ler(), antes)
 
     def test_modelo_fora_do_roteamento_so_avisa(self):
-        resultado = self.spawn("--model", FORA_DO_ROTEAMENTO + ":high")
+        resultado = self.spawn("--model", FORA_DO_ROTEAMENTO + ":medium")
         self.assertIn("não tem override", resultado["compactacao"])
         self.assertFalse(os.path.exists(self.settings))
 
     def test_modelo_de_janela_pequena_nao_ganha_override_nem_aviso(self):
-        self.assertNotIn("compactacao", self.spawn("--model", JANELA_PEQUENA + ":high"))
+        self.assertNotIn("compactacao", self.spawn("--model", JANELA_PEQUENA + ":medium"))
         self.assertFalse(os.path.exists(self.settings))
 
     def test_settings_ilegivel_avisa_e_nao_apaga(self):
@@ -129,7 +154,9 @@ class SpawnRemoto(unittest.TestCase):
         self.assertEqual(self.ler(), "{")
 
     def test_dry_run_nao_toca_no_host(self):
-        resultado, _ = self.base.crew("spawn", "home-repo", "toy", "--request", "x", "--done", "y", "--triagem", "fazer: teste", "--dry-run")
+        resultado, _ = self.base.crew(
+            "spawn", "home-repo", "toy", "--request", "x", "--done", "y", "--triagem", "fazer: teste", "--dry-run"
+        )
         self.assertTrue(resultado["dry_run"])
         self.assertFalse(os.path.exists(self.settings))
 

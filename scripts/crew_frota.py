@@ -74,7 +74,7 @@ def argv_do_spawn(a):
     argv = ["spawn", "--host=local", "--start-timeout=%s" % a.start_timeout, "--prompt-timeout=%s" % a.prompt_timeout]
     for opcao, valor in (("--type", a.type), ("--model", a.model), ("--request", pedido), ("--done", a.done), ("--frente", a.frente)):
         argv += ["%s=%s" % (opcao, valor)] if valor else []
-    argv += ["--context=%s" % item for item in a.context or []] + da_revisao(a)
+    argv += ["--context=%s" % item for item in a.context or []] + da_revisao(a) + crew.module("crew_esforco").repassar(a)
     return argv + (["--dry-run"] if a.dry_run else []) + ["--", a.repo, a.task]
 
 
@@ -87,7 +87,7 @@ def argv_de(a):
         return ["read", "--lines=%s" % a.lines, "--", a.name]
     if a.cmd == "close":
         return ["close"] + (["--force"] if a.force else []) + (["--herdeira=%d" % a.herdeira] if a.herdeira else []) + ["--", a.name]
-    return ["retomar", "--start-timeout=%s" % a.start_timeout, "--prompt-timeout=%s" % a.prompt_timeout, "--", a.name]
+    return ["retomar", "--start-timeout=%s" % a.start_timeout, "--prompt-timeout=%s" % a.prompt_timeout, *crew.module("crew_esforco").repassar(a), "--", a.name]
 
 
 def espera_de(a):
@@ -223,10 +223,12 @@ def receber_pedidos(maquina, pedidos, reiniciou=False):
 
 
 def receber_avisos(maquina, eventos):
-    conversa, chief = crew.module("crew_conversa"), crew.module("crew_chief")
+    conversa, chief, chefes = crew.module("crew_conversa"), crew.module("crew_chief"), crew.module("crew_chefes")
     for evento in eventos:
         if evento.get("kind") == "told_chief":
-            chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (evento.get("worker"), maquina, evento.get("message", "")))
+            chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (evento.get("worker"), maquina, evento.get("message", "")), chefes.caixa_do_recado(evento.get("worker"), evento.get("message", "")))
+        if evento.get("kind") == "told_peer":
+            chefes.recado_de_longe(evento)
 
 
 def linha_do_board(nome, dados, maquina):

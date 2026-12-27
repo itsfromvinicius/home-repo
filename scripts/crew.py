@@ -44,7 +44,7 @@ import sys
 import time
 
 AMBIENTE = ("STATE_DIR", "STATE_FILE", "AGENT_NAME", "HOME", "REPOS", "CHIEF_AQUI", "CHIEF_EM", "CHIEF_CREW", "CHIEF_DIR", "HERDR_SESSION", "HERDR_BIN",
-            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE")
+            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE")
 
 
 def ler_o_time(ambiente):
@@ -184,8 +184,8 @@ def herdr(step, *args):
         return text
 
 
-def tell_chief(pane, text):
-    module("crew_chief").avisar(pane, " ".join(text.split()))
+def tell_chief(pane, text, chefe="chief"):
+    module("crew_chief").avisar(pane, " ".join(text.split()), chefe)
 
 
 def passthrough():
@@ -341,10 +341,11 @@ def emit(kind, name, **extra):
     return event
 
 
-def route_for(task_type, model):
+def route_for(task_type, model, palavras=None):
     escolhido, nivel = rota_pedida(task_type, model)
     if MODELO_VETADO.search(escolhido):
         raise Fail("route", "%s é um modelo 5.5, e o dono proibiu abrir agente nele: use claude-bridge/claude-opus-5-6:medium (ou :low)" % escolhido)
+    module("crew_esforco").recusar(escolhido, nivel, palavras)
     return escolhido, nivel
 
 
@@ -421,7 +422,7 @@ def abrir_worker(a):
     if os.path.exists(meta_path(name)) and not read_meta(name).get("closed"):
         raise Fail("name", "worker %r already exists; `close` it or pick another task name" % name)
     module("crew_frota").recusar_nome(name)
-    model, level = route_for(a.type, a.model)
+    model, level = route_for(a.type, a.model, module("crew_esforco").palavras_do_dono(a))
     request = a.request
     if a.request_file:
         with open(a.request_file, encoding="utf-8") as f:
@@ -468,6 +469,7 @@ def abrir_worker(a):
                 request=request, done_when=a.done)
     if frente:
         meta["frente"] = frente
+    module("crew_esforco").anotar(meta, a)
     if a.dry_run:
         return dict(ok=True, dry_run=True, **meta)
 
@@ -476,7 +478,8 @@ def abrir_worker(a):
     if not module("crew_empurrar").destino():
         herdr("herdr", "pane", "get", my_pane("herdr"))
     run("fetch", ["git", "-C", path, "fetch", "--quiet", "origin"])
-    meta["base_sha"] = module("crew_worktree").criar(path, branch, worktree, base)
+    module("crew_worktree").escolher_ramo(lambda *args: run("worktree", ["git", "-C", path, *args]), meta)
+    meta["base_sha"] = module("crew_worktree").criar(path, meta["branch"], worktree, base)
     os.makedirs(folder, exist_ok=True)
     with open(meta["brief"], "w", encoding="utf-8") as f:
         f.write(BRIEF.format(home=posix(ROOT), context_block=context_block, **meta))
@@ -494,6 +497,7 @@ def abrir_worker(a):
         emit("spawn_failed", name, step=e.step, error=e.error)
         raise Fail(e.step, "%s (worktree %s and state kept; fix and `close %s` before retrying)" % (e.error, meta["worktree"], name))
     emit("spawned", name, repo=a.repo, type=meta["type"], model="%s:%s" % (model, level))
+    module("crew_worktree").avisar_do_ramo(meta)
     if not watcher_alive():
         module("crew_frota").iniciar_vigia() if module("crew_empurrar").destino() else start_watcher(my_pane("watch"))
     return dict(ok=True, watching=True, **meta, **(dict(compactacao=aviso) if aviso else {}))
@@ -832,8 +836,9 @@ def start_watcher(chief, every=20, stall=20):
     log = open(os.path.join(STATE, "watch.log"), "a", encoding="utf-8")
     cmd = [sys.executable, os.path.abspath(__file__), "watch", "--chief", chief, "--every", str(every), "--stall", str(stall)]
     extra = dict(creationflags=0x08000000 | 0x00000200) if os.name == "nt" else dict(start_new_session=True)
+    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE")}
     try:
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **extra)
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=sem_chefe, **extra)
     except OSError as e:
         raise Fail("watch", "could not start the watcher: %s" % e)
     return proc.pid
@@ -877,7 +882,7 @@ def watch_loop(a, beat, calar):
         sync_remote()
         beat(chief)
         open_workers = workers()
-        if open_workers or module("crew_avise").fichas() or module("crew_fila").pendentes() or module("crew_mesclar").pedidos() or module("crew_frota").abertos_nas_maquinas():
+        if open_workers or module("crew_chefes").ligado() or module("crew_avise").fichas() or module("crew_fila").pendentes() or module("crew_mesclar").pedidos() or module("crew_frota").abertos_nas_maquinas():
             quiet_since = time.time()
         elif time.time() - quiet_since > 600:
             calar()
@@ -940,6 +945,7 @@ def main():
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="a PR que este worker revisa; repita para cada uma. Obrigatório em review: as PRs citadas no texto não contam")
     s.add_argument("--outra-revisao-do-dono", help="só o dono libera uma segunda revisão independente da mesma PR: as palavras dele, entre aspas; o chief nunca usa por conta própria")
     s.add_argument("--model", help="override: an on_request name (e.g. fable) or provider/id:thinking")
+    module("crew_esforco").argumento(s)
     s.add_argument("--request", help="what the worker must do, in the owner's own words")
     s.add_argument("--request-file", help="file holding the request")
     s.add_argument("--done", help="the checkable condition that makes the task finished (required)")
@@ -960,6 +966,7 @@ def main():
     module("crew_avise").registrar(sub)
     module("crew_mesclar").registrar(sub)
     module("crew_pronto").registrar(sub)
+    module("crew_passar").registrar(sub)
     module("crew_maquinas").registrar(sub)
     module("crew_frota").registrar(sub)
     module("crew_doctor").registrar(sub)
@@ -1027,7 +1034,7 @@ def main():
     s.set_defaults(fn=cmd_guard)
     a = p.parse_args()
     try:
-        result = module("crew_frota").roteador(a)(a)
+        result = module("crew_chefes").rodar(a, module("crew_frota").roteador(a))
         if result is not None:
             print(json.dumps(result, indent=2, ensure_ascii=False))
     except Fail as e:

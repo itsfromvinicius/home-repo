@@ -12,6 +12,8 @@ LINK_DE_PERFIL = re.compile(r"(?i)\b((?:x|twitter)\.com/)(?!i/)\w{1,15}(?:/statu
 
 
 def dobrar(texto):
+    if texto.isascii():
+        return texto.casefold()
     decomposto = unicodedata.normalize("NFKD", texto)
     return "".join(letra for letra in decomposto if not unicodedata.combining(letra)).casefold()
 
@@ -26,7 +28,7 @@ def _letra(letra):
 
 
 def sem_contato(texto):
-    texto = LINK_DE_CONVERSA.sub(r"\1[telefone]", EMAIL.sub("[email]", texto))
+    texto = LINK_DE_CONVERSA.sub(r"\1[telefone]", EMAIL.sub("[email]", texto) if "@" in texto else texto)
     return TELEFONE.sub("[telefone]", texto)
 
 

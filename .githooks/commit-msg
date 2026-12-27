@@ -1,5 +1,10 @@
 #!/bin/sh
 set -e
+if command -v python >/dev/null 2>&1; then
+    python scripts/freios/freios.py --mensagem "$1"
+else
+    python3 scripts/freios/freios.py --mensagem "$1"
+fi
 [ -f scripts/aprender/vazamento.py ] || exit 0
 passar() {
     echo "vazamento: commit não conferido: $1" >&2
