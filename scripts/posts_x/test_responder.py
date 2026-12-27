@@ -5,7 +5,7 @@ from unittest import mock
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from scripts.posts_x import app, mao, marcar, responder, revisar
@@ -289,6 +289,24 @@ class PorVersao(ComRascunhos):
         self.toque("devolvida", texto="mais curto")
         self.assertEqual(self.item_1()["andamento"], {"reply": ""})
         self.assertNotEqual(responder.pendentes(self.pasta)[0]["quando"], primeiro["quando"])
+
+    def test_relogio_congelado_nao_repete_a_tentativa(self):
+        self.escrever(self.item("1", 1, quote=""))
+        parado = datetime.now(timezone.utc).replace(microsecond=0)
+        antigo = self.pasta.parent / responder.PASTA / responder.DECISOES
+        item = self.item_1()
+        velha = {"id": "1", "tipo": "reply", "versao": item["versoes"]["reply"], "o_que": "devolvida"}
+        antigo.write_text(json.dumps(velha | {"quando": parado.isoformat(timespec="seconds")}) + "\n")
+        with patch.object(responder, "datetime", wraps=datetime) as relogio:
+            relogio.now.return_value = parado
+            vistos = [responder.pendentes(self.pasta)[0]]
+            for _ in range(2):
+                self.toque("retomada")
+                self.toque("devolvida")
+                vistos.append(responder.pendentes(self.pasta)[0])
+        self.assertEqual(len({pedido["quando"] for pedido in vistos}), 3)
+        self.consumidor(vistos[0], "falhou", "vazia")
+        self.assertEqual(self.item_1()["andamento"], {"reply": ""})
 
     def test_sem_consumidor_ligado_nao_aceita_refazer(self):
         (self.pasta.parent / responder.PASTA / responder.LIGADO).unlink()

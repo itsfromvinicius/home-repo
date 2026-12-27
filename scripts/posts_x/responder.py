@@ -234,8 +234,16 @@ def _usei(item, pedido):
     return {"tipo": tipo, "texto": texto}
 
 
+def _inedito(pasta, agora):
+    linhas = _linhas(pasta.parent / PASTA / DECISOES)
+    usados = [datetime.fromisoformat(n["quando"]) for n in linhas if isinstance(n, dict) and n.get("quando")]
+    depois = max(usados) + timedelta(microseconds=1) if usados else agora
+    return max(agora, depois).isoformat(timespec="microseconds")
+
+
 def _anotar(pasta, linha, nome="retorno.jsonl"):
-    linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="microseconds" if nome == DECISOES else "seconds")
+    agora = datetime.now(timezone.utc)
+    linha["quando"] = _inedito(pasta, agora) if nome == DECISOES else agora.isoformat(timespec="seconds")
     arquivo = guarda.pasta_privada(pasta.parent / PASTA) / nome
     with open(os.open(arquivo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as aberto:
         aberto.write(json.dumps(linha, ensure_ascii=False) + "\n")
