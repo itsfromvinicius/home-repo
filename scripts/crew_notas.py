@@ -70,8 +70,18 @@ def cartao(n):
 
 
 def nova(pedido, ident, texto):
-    return dict(evento=pedido["evento"], decisao=ident, at=crew.now(), texto=texto, elemento=curto(pedido.get("elemento")) or "tela", opcao=curto(pedido.get("opcao")),
-                trecho=curto(pedido.get("trecho")), x=ponto(pedido.get("x")), y=ponto(pedido.get("y")), entrega="pendente")
+    return dict(
+        evento=pedido["evento"],
+        decisao=ident,
+        at=crew.now(),
+        texto=texto,
+        elemento=curto(pedido.get("elemento")) or "tela",
+        opcao=curto(pedido.get("opcao")),
+        trecho=curto(pedido.get("trecho")),
+        x=ponto(pedido.get("x")),
+        y=ponto(pedido.get("y")),
+        entrega="pendente",
+    )
 
 
 def guardar(pedido, ident, texto):
@@ -82,12 +92,23 @@ def guardar(pedido, ident, texto):
         crew.module("crew_decisoes").sincronizar(arquivo())
     else:
         exigir(not antiga.get("apagada_at") and antiga["decisao"] == ident, "essa nota foi apagada")
-        gravar(dict(evento=antiga["evento"], texto=texto, mexida_at=crew.module("crew_decisoes").agora().isoformat(), entrega="pendente", chief_leu_at=None))
+        gravar(
+            dict(
+                evento=antiga["evento"],
+                texto=texto,
+                mexida_at=crew.module("crew_decisoes").agora().isoformat(),
+                entrega="pendente",
+                chief_leu_at=None,
+            )
+        )
 
 
 def anotar(pedido):
     evento, texto = evento_de(pedido), pedido.get("texto")
-    exigir(isinstance(texto, str) and texto.strip() and len(texto) <= TEXTO_MAX, "a nota veio vazia ou passou de %d letras" % TEXTO_MAX)
+    exigir(
+        isinstance(texto, str) and texto.strip() and len(texto) <= TEXTO_MAX,
+        "a nota veio vazia ou passou de %d letras" % TEXTO_MAX,
+    )
     d = crew.module("crew_decisoes").achar(pedido.get("id"))
     with trancado():
         guardar(pedido, d["id"], texto.strip())
@@ -99,7 +120,14 @@ def apagar(pedido):
     with trancado():
         nota = ler().get(evento)
         if nota and not nota.get("apagada_at"):
-            gravar(dict(evento=evento, apagada_at=crew.now(), mexida_at=crew.module("crew_decisoes").agora().isoformat(), entrega="pendente"))
+            gravar(
+                dict(
+                    evento=evento,
+                    apagada_at=crew.now(),
+                    mexida_at=crew.module("crew_decisoes").agora().isoformat(),
+                    entrega="pendente",
+                )
+            )
     return dict(ok=True)
 
 
@@ -109,11 +137,20 @@ def da_decisao(todas, ident):
 
 def desde(momento):
     quando = crew.module("crew_decisoes").hora
-    return ["nota em %s, %s: %s" % (n["decisao"], onde(n), n["texto"][:200]) for n in ler().values() if not n.get("apagada_at") and quando(mexida(n)) > momento]
+    return [
+        "nota em %s, %s: %s" % (n["decisao"], onde(n), n["texto"][:200])
+        for n in ler().values()
+        if not n.get("apagada_at") and quando(mexida(n)) > momento
+    ]
 
 
 def onde(n):
-    return ", ".join(filter(None, (n["elemento"], "opção %s" % n["opcao"] if n["opcao"] else "", "«%s»" % n["trecho"] if n["trecho"] else "")))
+    return ", ".join(
+        filter(
+            None,
+            (n["elemento"], "opção %s" % n["opcao"] if n["opcao"] else "", "«%s»" % n["trecho"] if n["trecho"] else ""),
+        )
+    )
 
 
 def frase(n):
@@ -125,7 +162,10 @@ def frase(n):
 
 def recado(notas, d):
     return "%s do dono no slide «%s». É comentário, não é resposta nem aprovação:\n%s" % (
-        "1 nota" if len(notas) == 1 else "%d notas" % len(notas), crew.module("crew_decisoes").titulo_de(d), "\n".join("%d. %s" % (i, frase(n)) for i, n in enumerate(notas, 1)))
+        "1 nota" if len(notas) == 1 else "%d notas" % len(notas),
+        crew.module("crew_decisoes").titulo_de(d),
+        "\n".join("%d. %s" % (i, frase(n)) for i, n in enumerate(notas, 1)),
+    )
 
 
 def marcar(notas, **campos):
@@ -148,7 +188,10 @@ def entregar(ident, notas):
     for n in dizer:
         marcar([n], entrega="indo", lote=lote, dita=" ".join(n["texto"].split())[:DITA_MAX])
     nota = decisoes.ao_agente(d, texto, aviso=True)
-    decisoes.ao_chief("[mesa] %s (%s): %s (%s)%s" % (d["id"], d["worker"], texto, recibo.marca(lote), " [%s]" % nota if nota else ""))
+    decisoes.ao_chief(
+        "[mesa] %s (%s): %s (%s)%s" % (d["id"], d["worker"], texto, recibo.marca(lote), " [%s]" % nota if nota else ""),
+        d,
+    )
     marcar(dizer, entrega="feita")
 
 

@@ -72,9 +72,19 @@ def argv_do_spawn(a):
         with open(a.request_file, encoding="utf-8") as f:
             pedido = f.read()
     argv = ["spawn", "--host=local", "--start-timeout=%s" % a.start_timeout, "--prompt-timeout=%s" % a.prompt_timeout]
-    for opcao, valor in (("--type", a.type), ("--model", a.model), ("--request", pedido), ("--done", a.done), ("--frente", a.frente)):
+    for opcao, valor in (
+        ("--type", a.type),
+        ("--model", a.model),
+        ("--request", pedido),
+        ("--done", a.done),
+        ("--frente", a.frente),
+        ("--chefe", getattr(a, "chefe", None)),
+        ("--urgente", getattr(a, "urgente", None)),
+    ):
         argv += ["%s=%s" % (opcao, valor)] if valor else []
-    argv += ["--context=%s" % item for item in a.context or []] + da_revisao(a) + crew.module("crew_esforco").repassar(a)
+    argv += (
+        ["--context=%s" % item for item in a.context or []] + da_revisao(a) + crew.module("crew_esforco").repassar(a)
+    )
     return argv + (["--dry-run"] if a.dry_run else []) + ["--", a.repo, a.task]
 
 
@@ -86,8 +96,20 @@ def argv_de(a):
     if a.cmd == "read":
         return ["read", "--lines=%s" % a.lines, "--", a.name]
     if a.cmd == "close":
-        return ["close"] + (["--force"] if a.force else []) + (["--herdeira=%d" % a.herdeira] if a.herdeira else []) + ["--", a.name]
-    return ["retomar", "--start-timeout=%s" % a.start_timeout, "--prompt-timeout=%s" % a.prompt_timeout, *crew.module("crew_esforco").repassar(a), "--", a.name]
+        return (
+            ["close"]
+            + (["--force"] if a.force else [])
+            + (["--herdeira=%d" % a.herdeira] if a.herdeira else [])
+            + ["--", a.name]
+        )
+    return [
+        "retomar",
+        "--start-timeout=%s" % a.start_timeout,
+        "--prompt-timeout=%s" % a.prompt_timeout,
+        *crew.module("crew_esforco").repassar(a),
+        "--",
+        a.name,
+    ]
 
 
 def espera_de(a):
@@ -98,13 +120,25 @@ def repassar(maquina, argv, espera=ESPERA):
     destino = frota()[maquina]
     comando = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", destino["ssh"], destino["crew"] + " pela-vps"]
     try:
-        feito = subprocess.run(comando, input=json.dumps(dict(argv=argv), ensure_ascii=False), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=espera)
+        feito = subprocess.run(
+            comando,
+            input=json.dumps(dict(argv=argv), ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=espera,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail("frota", "%s: %s" % (maquina, e)) from None
     try:
         resposta = json.loads(feito.stdout)
     except ValueError:
-        raise Fail("frota", "%s (ssh %s) saiu com %d: %s" % (maquina, destino["ssh"], feito.returncode, (feito.stderr or feito.stdout).strip()[-400:])) from None
+        raise Fail(
+            "frota",
+            "%s (ssh %s) saiu com %d: %s"
+            % (maquina, destino["ssh"], feito.returncode, (feito.stderr or feito.stdout).strip()[-400:]),
+        ) from None
     if isinstance(resposta, dict) and resposta.get("ok") is False:
         raise Fail(resposta.get("step", "frota"), "%s: %s" % (maquina, resposta.get("error")))
     return dict(resposta, maquina=maquina) if isinstance(resposta, dict) else resposta
@@ -115,7 +149,9 @@ def responder(a):
     maquina, local = maquina_do_pedido(a.id.upper())
     if not entrada:
         return a.fn(a)
-    _, resposta, repetida = crew.module("crew_conversa").responder_e_levar(entrada["id"], a.answer, lambda _: crew.module("crew_resposta").levar(maquina, entrada["id"], local, a.answer))
+    _, resposta, repetida = crew.module("crew_conversa").responder_e_levar(
+        entrada["id"], a.answer, lambda _: crew.module("crew_resposta").levar(maquina, entrada["id"], local, a.answer)
+    )
     return dict(resposta or dict(ok=True), id=entrada["id"], na_maquina=local, repetida=repetida)
 
 
@@ -157,7 +193,9 @@ def nome_do_spawn(a):
 def onde_esta(nome):
     for maquina in frota():
         ficha = crew.module("crew_maquinas").ficha_de(maquina)
-        if maquina != aqui() and nome in (ficha.get("abertos") or []) + (ficha.get("fila") or []) + list(workers_de(maquina)):
+        if maquina != aqui() and nome in (ficha.get("abertos") or []) + (ficha.get("fila") or []) + list(
+            workers_de(maquina)
+        ):
             return maquina
     return None
 
@@ -172,7 +210,11 @@ def recusar_nome(nome, na_vps_tambem=False):
         return
     onde = onde_esta(nome) or (na_vps_tambem and na_vps(nome) and aqui())
     if onde:
-        raise Fail("name", "worker %r já está aberto ou na Fila do %s: o mesmo nome em duas máquinas deixa um deles sem dono; espere-o fechar ou escolha outro nome" % (nome, onde))
+        raise Fail(
+            "name",
+            "worker %r já está aberto ou na Fila do %s: o mesmo nome em duas máquinas deixa um deles sem dono; espere-o fechar ou escolha outro nome"
+            % (nome, onde),
+        )
 
 
 def pela_vps(a):
@@ -184,7 +226,14 @@ def pela_vps(a):
     ambiente = dict(os.environ)
     for nome, padrao in (("CHIEF_EM", "vps"), ("HERDR_SESSION", "crew")):
         ambiente["CREW_" + nome] = ambiente["TIME_" + nome] = os.environ.get("CREW_" + nome) or padrao
-    feito = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")] + argv, env=ambiente, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    feito = subprocess.run(
+        [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")] + argv,
+        env=ambiente,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     try:
         return json.loads(feito.stdout)
     except ValueError:
@@ -205,7 +254,12 @@ def receber_pedidos(maquina, pedidos, reiniciou=False):
         crew.write_text(os.path.join(pasta(maquina), "pedidos.json"), json.dumps(mapa))
     conversa = crew.module("crew_conversa")
     for pedido in pedidos if isinstance(pedidos, list) else []:
-        if not isinstance(pedido, dict) or not pedido.get("id") or pedido["id"] in mapa or pedido.get("para") not in ("chief", "dono"):
+        if (
+            not isinstance(pedido, dict)
+            or not pedido.get("id")
+            or pedido["id"] in mapa
+            or pedido.get("para") not in ("chief", "dono")
+        ):
             continue
         motivo = pedido.get("login_mudou") if isinstance(pedido.get("login_mudou"), str) else None
         try:
@@ -217,7 +271,14 @@ def receber_pedidos(maquina, pedidos, reiniciou=False):
             continue
         pergunta = "[%s] %s" % (maquina, pedido.get("question", ""))
         origem = crew.module("crew_visto").origem(maquina, pedido["id"], pedido.get("at"), pergunta)
-        entrada = conversa.register(pedido.get("worker", "?"), pedido.get("repo", "?"), dict(question=pergunta, recommend=pedido.get("recommend"), login_mudou=motivo, origem=origem, so_aberta=True), pedido["para"])
+        entrada = conversa.register(
+            pedido.get("worker", "?"),
+            pedido.get("repo", "?"),
+            dict(
+                question=pergunta, recommend=pedido.get("recommend"), login_mudou=motivo, origem=origem, so_aberta=True
+            ),
+            pedido["para"],
+        )
         mapa[pedido["id"]] = entrada["id"]
         crew.write_text(os.path.join(pasta(maquina), "pedidos.json"), json.dumps(mapa))
 
@@ -226,7 +287,17 @@ def receber_avisos(maquina, eventos):
     conversa, chief, chefes = crew.module("crew_conversa"), crew.module("crew_chief"), crew.module("crew_chefes")
     for evento in eventos:
         if evento.get("kind") == "told_chief":
-            chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (evento.get("worker"), maquina, evento.get("message", "")), chefes.caixa_do_recado(evento.get("worker"), evento.get("message", "")))
+            quem, texto = evento.get("worker"), evento.get("message", "")
+            caixa = chefes.caixa_do_recado(quem, texto)
+            if caixa != chefes.SUPERIOR or not crew.module("crew_filtro").filtrar(
+                quem,
+                texto,
+                evento.get("tipo"),
+                assunto=evento.get("assunto"),
+                urgente=evento.get("urgente"),
+                sinais=True,
+            ):
+                chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (quem, maquina, texto), caixa)
         if evento.get("kind") == "told_peer":
             chefes.recado_de_longe(evento)
 
@@ -236,7 +307,13 @@ def linha_do_board(nome, dados, maquina):
         return "- **%s** [%s] %s" % (nome, maquina, dados["ilegivel"])
     meta, visto = dados.get("meta") or {}, dados.get("state") or {}
     causa = dados.get("causa")
-    estado = "parou, causa: %s" % causa if causa else "trabalhando" if visto.get("state") == "working" else visto.get("state") or "?"
+    estado = (
+        "parou, causa: %s" % causa
+        if causa
+        else "trabalhando"
+        if visto.get("state") == "working"
+        else visto.get("state") or "?"
+    )
     resposta = (dados.get("relatorio") or "").strip().splitlines()
     ultima = resposta[0][:160] if resposta else "sem relatório"
     return "- **%s** [%s · %s] %s; %s" % (nome, meta.get("repo", "?"), maquina, estado, ultima)
@@ -262,16 +339,37 @@ def iniciar_vigia():
     ambiente = []
     for chave in AMBIENTE_DO_VIGIA:
         ambiente += crew.os_dois(chave, os.environ["CREW_" + chave]) if os.environ.get("CREW_" + chave) else []
-    aba = crew.herdr("vigia", "tab", "create", "--workspace", crew.crew_workspace(), "--cwd", crew.ROOT, "--label", "vigia-da-maquina", "--no-focus", *ambiente)
+    aba = crew.herdr(
+        "vigia",
+        "tab",
+        "create",
+        "--workspace",
+        crew.crew_workspace(),
+        "--cwd",
+        crew.ROOT,
+        "--label",
+        "vigia-da-maquina",
+        "--no-focus",
+        *ambiente,
+    )
     painel = crew.find(aba, ("pane_id",))
     if not painel:
         raise Fail("vigia", "Herdr did not return a pane id for the watcher")
     crew_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")
-    crew.herdr("vigia", "pane", "run", painel, "%s %s watch --chief maquina" % (crew.posix(sys.executable), crew.posix(crew_py)))
+    crew.herdr(
+        "vigia",
+        "pane",
+        "run",
+        painel,
+        "%s %s watch --chief maquina" % (crew.posix(sys.executable), crew.posix(crew_py)),
+    )
     return painel
 
 
 def registrar(sub):
-    s = sub.add_parser("pela-vps", help="on the PC or the Mac: run a spawn, tell, read, close, retomar or answer the chief on the VPS sends over ssh, as JSON on stdin ({\"argv\": [...]})")
+    s = sub.add_parser(
+        "pela-vps",
+        help='on the PC or the Mac: run a spawn, tell, read, close, retomar or answer the chief on the VPS sends over ssh, as JSON on stdin ({"argv": [...]})',
+    )
     s.set_defaults(fn=pela_vps)
     crew.module("crew_gc").registrar(sub)
