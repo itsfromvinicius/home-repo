@@ -24,7 +24,7 @@ def _desligou(timer):
 
 
 def desligar(avisar):
-    ligados = [timer for timer in TIMERS if not _desligou(timer)]
-    if ligados:
-        avisar(f"coletor-audio: a leitura do X parou, mas não consegui desligar: {', '.join(ligados)}.")
-    return ligados
+    nao_desligados = [timer for timer in TIMERS if not _desligou(timer)]
+    if nao_desligados:
+        avisar(f"coletor-audio: a leitura do X parou, mas não consegui desligar: {', '.join(nao_desligados)}.")
+    return nao_desligados
