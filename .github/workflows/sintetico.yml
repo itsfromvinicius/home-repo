@@ -48,64 +48,60 @@ jobs:
            document.querySelector('#cancel').onclick=()=>{if(${bug}===2){localStorage.setItem(key,'bad');field.textContent='bad'}};
            </script>`)
           });
-          async function cmd(...args){const {stdout}=await exec(...args,{timeout:6000,maxBuffer:500000});traffic+=stdout+'\n';return stdout.trim()}
-          const ab=(...a)=>cmd('/tmp/agent-browser',a),pin=(...a)=>cmd('/tmp/pinchtab',a);
           function spawn(bin,args){const proc=cp.spawn(bin,args,{stdio:'ignore'});proc.on('error',()=>out.spawn=false);return proc}
-          let rpc;
-          async function light(){
-           stage='lp-connect';const ws=new WebSocket('ws://127.0.0.1:9222');await new Promise((ok,err)=>{ws.onopen=ok;ws.onerror=err});
-           let id=0,sessionId;const pending=new Map();
-           ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [ok,err]=pending.get(m.id);pending.delete(m.id);if(m.error)err(Error(m.error.message));else ok(m.result)}};
-           rpc=(method,params={})=>new Promise((ok,err)=>{const i=++id;pending.set(i,[ok,err]);ws.send(JSON.stringify({id:i,method,params,sessionId}));setTimeout(()=>{if(pending.delete(i))err(Error('timeout'))},3000).unref()});
-           stage='lp-context';const {browserContextId}=await rpc('Target.createBrowserContext');
-           stage='lp-target';const {targetId}=await rpc('Target.createTarget',{url:'about:blank',browserContextId});
-           stage='lp-attach';sessionId=(await rpc('Target.attachToTarget',{targetId,flatten:true})).sessionId;
-           await rpc('Page.enable');
+          const {PNG}=require('/tmp/pixels.js'),{encode}=require('/tmp/tok/cjs/encoding/o200k_base.js');
+          const batch=mode.startsWith('lot'),direct=mode==='direct',pinch=mode==='pin',engine=mode.endsWith('lp')?'lightpanda':mode.endsWith('ob')?'obscura':'chromium';
+          let calls=0,daemonTicks=0;
+          function counters(){
+           const s=process.cpuUsage(),stat=read('/proc/self/stat').split(' ');
+           let ticks=0;for(const p of fs.readdirSync('/proc').filter(x=>/^\d+$/.test(x))){try{const fields=read('/proc/'+p+'/stat').split(' ');if(fields[1]==='(agent-browser)'&&fields[3]!=='1')ticks+=+fields[13]+ +fields[14];else if(fields[1]==='(agent-browser)')ticks+=+fields[13]+ +fields[14]}catch{}}
+           return [performance.now(),cpu()/1000,(s.system+s.user)/1000,(Number(stat[15])+Number(stat[16])+ticks)*10];
           }
-          async function evaluate(expression){const r=await rpc('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error('eval failed');return r.result.value}
-          async function launch(){
+          function diff(a,b){return b.map((v,i)=>Math.round(v-a[i]))}
+          async function cli(args,input){calls++;let proc=exec(pinch?'/tmp/pinchtab':'/tmp/agent-browser',args,{timeout:8500,maxBuffer:500000});if(input)proc.child.stdin.end(JSON.stringify(input));const {stdout}=await proc;traffic+=stdout;return stdout.trim()}
+          async function start(){
            stage='motor';
-           if(mode==='ardia'){
-            const child=cp.spawn('/tmp/ardia',['--appimage-extract-and-run',base+'0'],{stdio:['ignore','ignore','pipe']});let info='';child.stderr.on('data',v=>info+=v.toString().slice(0,200));await sleep(9000);out.exit=child.exitCode;out.hint=['Vulkan','sandbox','display','shared libraries','permission','GPU','space','FUSE'].filter(x=>info.toLowerCase().includes(x.toLowerCase()));stage='sem-controle-verificado';throw Error();
-           }
-           if(mode==='pin'){
-            process.chdir(process.env.HOME);process.env.PINCHTAB_CONFIG=process.env.HOME+'/config.json';stage='pin-init';await exec('/tmp/pinchtab',['config','init'],{timeout:4000});const conf=JSON.parse(read(process.env.PINCHTAB_CONFIG));conf.browser={...conf.browser,binary:shell};conf.security={...conf.security,allowEvaluate:true,allowedDomains:['127.0.0.1','localhost']};fs.writeFileSync(process.env.PINCHTAB_CONFIG,JSON.stringify(conf));spawn('/tmp/pinchtab',['server']);await sleep(1000);return;
-           }
-           if(mode==='lp')spawn('/tmp/lightpanda',['serve','--port','9222']);
-           else if(mode==='ob')spawn('/tmp/obscura',['serve','--port','9222','--allow-private-network']);
-           else spawn(shell,['--no-sandbox','--window-size=1280,720','--remote-debugging-port=9222','--user-data-dir=/tmp/lab','about:blank']);
-           for(let i=0;i<80;i++){
-            const ready=await new Promise(r=>{const s=require('net').connect(9222,'127.0.0.1',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});if(ready)break;await sleep(50);
-           }
-           stage='controle';if(mode==='lp')return light();
-           if(['ab','refs'].includes(mode)){await ab('--cdp','9222','get','title');return}
-           browser=await chromium.connectOverCDP(['ob','lp'].includes(mode)?'ws://127.0.0.1:9222':'http://127.0.0.1:9222',{timeout:5000});
-           const context=browser.contexts()[0]||await browser.newContext();page=context.pages()[0]||await context.newPage();page.setDefaultTimeout(3000);
+           if(pinch){process.chdir(process.env.HOME);process.env.PINCHTAB_CONFIG=process.env.HOME+'/config.json';stage='pin-init';await exec('/tmp/pinchtab',['config','init'],{timeout:4000});const conf=JSON.parse(read(process.env.PINCHTAB_CONFIG));conf.browser={...conf.browser,binary:shell};conf.security={...conf.security,allowEvaluate:true,allowedDomains:['127.0.0.1','localhost']};fs.writeFileSync(process.env.PINCHTAB_CONFIG,JSON.stringify(conf));spawn('/tmp/pinchtab',['server']);await sleep(1000);return}
+           if(engine!=='chromium'){process.env.OBSCURA_ALLOW_PRIVATE_NETWORK='1';await cli(['--engine',engine,'--executable-path','/tmp/'+engine,'open','about:blank']);return}
+           spawn(shell,['--no-sandbox','--window-size=1280,720','--remote-debugging-port=9222','--user-data-dir=/tmp/lab','about:blank']);
+           for(let i=0;i<100;i++){const ready=await new Promise(r=>{const s=require('net').connect(9222,'127.0.0.1',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});if(ready)break;await sleep(25)}
+           stage='controle';if(!direct){await cli(['--cdp','9222','get','title']);return}
+           browser=await chromium.connectOverCDP('http://127.0.0.1:9222',{timeout:5000});page=browser.contexts()[0].pages()[0];page.setDefaultTimeout(3000);
           }
-          async function go(url){stage='abrir';if(['ab','refs'].includes(mode))return ab('open',url);if(mode==='pin')return pin('nav',url);if(mode==='lp'){stage='lp-navigate';await rpc('Page.navigate',{url});for(let i=0;i<30;i++){if(await evaluate('!!document.querySelector("#save")'))return;await sleep(20)}throw Error('navigation failed')}await page.goto(url,{waitUntil:'domcontentloaded'})}
-          async function click(id){stage=id;if(mode==='lp'){const ok=await evaluate(`(document.querySelector('#${id}').click(),true)`);if(!ok)throw Error('click failed');return}if(mode==='refs'){const snap=await ab('snapshot','-i');const line=snap.split('\n').find(x=>x.toLowerCase().includes(id));const ref=line?.match(/\be\d+/)?.[0];if(!ref)throw Error('missing ref');return ab('click','@'+ref)}if(mode==='ab')return ab('click','#'+id);if(mode==='pin')return pin('click','#'+id);await page.click('#'+id)}
-          async function readState(){stage='ler';const expr=`'LAB:'+document.querySelector('#status').textContent+':'+(document.documentElement.scrollWidth>innerWidth?'wide':'ok')+':END'`;
-           const result=mode==='lp'?await evaluate(expr):['ab','refs'].includes(mode)?await ab('eval',expr):mode==='pin'?await pin('eval',expr):await page.evaluate(expr);
-           if(page||mode==='lp')traffic+=result+'\n';const match=result.match(/LAB:(\w+):(wide|ok):END/);if(!match)throw Error();return match.slice(1)
+          const expr=`'LAB:'+document.querySelector('#status').textContent+':'+(document.documentElement.scrollWidth>innerWidth?'wide':'ok')+':END'`;
+          async function step([action,x]){
+           stage=action;
+           if(!direct)return cli([pinch&&action==='open'?'nav':action,x]);
+           if(action==='open'){await page.goto(x,{waitUntil:'domcontentloaded'});return ''}
+           if(action==='click'){await page.click(x);return ''}
+           const val=await page.evaluate(x);traffic+=val+'\n';return val
           }
-          async function image(){stage='png';const p='/tmp/test.png';if(mode==='lp'){const shot=await rpc('Page.captureScreenshot',{format:'png'});fs.writeFileSync(p,Buffer.from(shot.data,'base64'))}else if(['ab','refs'].includes(mode))await ab('screenshot',p);else if(mode==='pin')await pin('screenshot','-o',p);else await page.screenshot({path:p,timeout:3000}); const buf=fs.readFileSync(p);if(buf.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();const rgb=require('/tmp/png').PNG.sync.read(buf);return [rgb.width,rgb.height,crypto.createHash('sha256').update(rgb.data).digest('hex').slice(0,12),rgb.data.subarray(4*(rgb.width*15+1150),4*(rgb.width*15+1150)+3).toString('hex')]}
+          async function journey(n){
+           const url=base+n,nav=['open',url],probe=['eval',expr];const list=[nav,probe,['click','#save'],probe,['click','#cancel'],probe,nav,probe,nav,probe];
+           let values=[];stage='batch';
+           if(batch){const rows=JSON.parse(await cli(['batch','--json','--omit-command','--bail'],list));if(!Array.isArray(rows)||rows.length!==list.length||rows.some(x=>x.success===false))throw Error('batch failed');values=rows.map(x=>JSON.stringify(x.result))}
+           else for(const pair of list)values.push(await step(pair));
+           stage='ler';const states=[1,3,5,7,9].map(i=>{const m=String(values[i]).match(/LAB:(\w+):(wide|ok):END/);if(!m)throw Error('invalid state');return m.slice(1)});
+           const [[a],[b,width],[c],[d],[e]]=states,found=[];
+           if(a!=='empty')found.push('dirty');if(b!=='saved')found.push('save');if(c!==b)found.push('cancel');if(d!==c)found.push('persist');if(e!==d)found.push('unstable');if(width==='wide')found.push('wide');return found
+          }
+          async function picture(n){
+           const p='/tmp/shot'+n+'.png';if(direct)await page.screenshot({path:p});else if(pinch)await cli(['screenshot','-o',p]);else await cli(['screenshot',p]);
+           const rgb=PNG.sync.read(fs.readFileSync(p));const sample=4*(rgb.width*15+1150);return [rgb.width,rgb.height,crypto.createHash('sha256').update(rgb.data).digest('hex').slice(0,12),rgb.data.subarray(sample,sample+3).toString('hex')]
+          }
           async function run(){
-           await new Promise(r=>server.listen(8000,'127.0.0.1',r));const start=performance.now(),c=cpu();let timer=setInterval(memory,100);out.cases=[];
+           await new Promise(r=>server.listen(8000,'127.0.0.1',r));const begin=counters();let timer=setInterval(memory,100);out.cases=[];let visual=0,pixelCpu=0;
            try{
-           await launch();
-           for(const n of [0,1,2,3]){
-            const t=performance.now(),cc=cpu();const url=base+n;await go(url);
-            if(mode==='map'&&(await readState())[0]!=='empty')throw Error();
-            await click('save');const first=await readState();await click('cancel');const second=await readState();
-            await go(url);const third=await readState();const found=[];
-            if(first[0]!=='saved')found.push('save');if(second[0]!==first[0])found.push('cancel');if(third[0]!==second[0])found.push('persist');if(first[1]==='wide')found.push('wide');
-            if(mode==='map'){await go(url);if((await readState())[0]!==third[0])found.push('unstable')}
-            let png;try{png=await image()}catch{png=false}
-            out.cases.push({n,found,png,ms:Math.round(performance.now()-t),cpu:Math.round((cpu()-cc)/1000)});
+           await start();out.start=diff(begin,counters());
+           for(let n=0;n<4;n++){
+            const t=counters();const found=await journey(n);const end=counters();let png=false;
+            try{png=await picture(n)}catch{}const pic=diff(end,counters());visual+=pic[0];pixelCpu+=pic[1];out.cases.push({n,found,metrics:diff(t,end),png})
            }
-           }catch(e){out.failed=stage;out.tags=['operation not permitted','mode','unsafe','write','writing','flag','requires','config','auth','port','missing ref','token','not allowed','refused','disabled','insecure','not implemented','not available','unsupported','profile','directory','detect','modification','not running','permission','not enabled','invalid','unknown','binary','server','connect','denied','browser','executable','security','access','blocked','private','not ready','timed out','not supported','initializ','cannot','failed','initial','chrome','timeout','session','protocol','target','context','frame','page','not found','navigation','detached','closed','not a function'].filter(k=>[e.message,e.stdout,e.stderr].join(' ').toLowerCase().includes(k));out.code=String(e.code||e.name).slice(0,18);out.reason=['ENOENT','permission denied','not supported','ECONNREFUSED','Timeout','unknown flag','unknown argument','unknown command','blocked','not found','Target closed','closed','invalid','sandbox','failed to launch'].find(k=>String(e.message).toLowerCase().includes(k.toLowerCase()))||'other'}
-           clearInterval(timer);memory();out.peakKiB=peak;out.totalMs=Math.round(performance.now()-start);out.cpuMs=Math.round((cpu()-c)/1000);
-           out.tokens=require('/tmp/tok/cjs/encoding/o200k_base.js').encode(traffic).length;
+           }catch(e){out.failed=stage;out.code=String(e.code||e.name).slice(0,16);out.tags=['requires','config','auth','port','token','not allowed','refused','disabled','not implemented','not available','unsupported','permission','not enabled','invalid','unknown','binary','server','connect','denied','browser','executable','security','access','blocked','private','not ready','timed out','not supported','cannot','failed','initial','chrome','timeout','session','protocol','target','context','frame','page','not found','navigation','detached','closed','not a function','batch','no such','operation not permitted','writing'].filter(k=>[e.message,e.stdout,e.stderr].join(' ').toLowerCase().includes(k))}
+           clearInterval(timer);memory();out.peakKiB=peak;out.total=diff(begin,counters());out.visual=[visual,pixelCpu];out.calls=calls;
+           const expected=[[],['persist'],['cancel'],['wide']];const mismatches=out.cases.filter(x=>JSON.stringify(x.found)!==JSON.stringify(expected[x.n])).map(x=>[x.n,x.found]);
+           const answer=JSON.stringify(out.failed?{ok:false,stage:out.failed,completed:out.cases.length}:mismatches.length?{ok:false,mismatches}:{ok:true,detected:3,clean:1});
+           out.bytes=[Buffer.byteLength(traffic),Buffer.byteLength(answer)];out.tokens=[encode(traffic).length,encode(answer).length];out.reply=JSON.parse(answer);
            console.log('RESULT '+JSON.stringify(out));process.exit(0)
           }
           run().catch(()=>{console.log('RESULT '+JSON.stringify({mode,round,failed:stage}));process.exit(1)})
@@ -116,14 +112,15 @@ jobs:
           mkdir -m 700 /tmp/home
           export HOME=/tmp/home LANG=C.UTF-8 XDG_RUNTIME_DIR=/tmp/runtime LIGHTPANDA_DISABLE_TELEMETRY=true
           mkdir -m 700 runtime
-          for pkg in pw tok png; do mkdir "$pkg"; tar xzf /lab/"$pkg" -C "$pkg" --strip-components=1; done
+          tar -xOzf /lab/png package/browser.js >pixels.js
+          for pkg in pw tok; do mkdir "$pkg"; tar xzf /lab/"$pkg" -C "$pkg" --strip-components=1; done
           export SHELL_BIN=$(find /ms-playwright -name chrome-headless-shell -type f | head -1)
           test -x "$SHELL_BIN"
           case "$1" in
-           ab|refs) install -m 755 /lab/ab agent-browser;;
+           *lp) install -m 755 /lab/ab agent-browser; install -m 755 /lab/lp lightpanda;;
            pin) install -m 755 /lab/pin pinchtab;;
-           lp) install -m 755 /lab/lp lightpanda;;
-           ob) mkdir extract; tar xzf /lab/ob -C extract; install -m 755 "$(find extract -name obscura -type f | head -1)" obscura;;
+           act|lot) install -m 755 /lab/ab agent-browser;;
+           *ob) install -m 755 /lab/ab agent-browser; mkdir extract; tar xzf /lab/ob -C extract; install -m 755 "$(find extract -name obscura -type f | head -1)" obscura;;
            ardia) install -m 755 /lab/ar ardia; export DISPLAY=:99; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp & sleep 1; exec node /lab/prova.cjs "$@";;
           esac
           exec node /lab/prova.cjs "$@"
@@ -136,8 +133,8 @@ jobs:
               echo 'unavailable'
               grep -oE 'not found|No such file|Cannot find module|Permission denied|Read-only file system|No space left|not permitted|error while loading shared libraries|xauth command not found' err | head -3 || true
             fi
-            grep '^RESULT {' result | cut -c1-1600 || true
+            grep '^RESULT {' result | cut -c1-2000 || true
           }
-          for order in 'pw map ab refs' 'refs ab map pw' 'map pw refs ab'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; done; done
+          for order in 'direct act lot' 'lot act direct' 'act direct lot'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; done; done
           i=0
-          for order in 'lp ob pin' 'pin ob lp' 'ob lp pin'; do i=$((i+1)); for tool in $order; do measure "$tool" "$i"; done; done
+          for order in 'actlp lotlp actob lotob pin' 'lotob actob lotlp actlp' 'lotlp actlp lotob actob'; do i=$((i+1)); for tool in $order; do measure "$tool" "$i"; done; done
