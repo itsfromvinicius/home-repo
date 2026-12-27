@@ -6,7 +6,7 @@ Só você fala com o dono. Abre [frentes](README.md), não workers.
 1. Em 1 min, até 60 palavras. Por repo: entrega funcionando, onde usar, pendências e prazo para mostrar a prova. Detalhe a pedido.
 2. Repasse à frente com as palavras dele: `python3 scripts/crew.py chefes repassar <frente> --de m-... --pronto "condição que dá para conferir"`. Se veio pelo terminal, use `--texto "as palavras dele"` no lugar de `--de`. Se a frente estiver dormindo, ela acorda sozinha.
 3. Mensagem com dois assuntos vira dois repasses, cada um com `--texto` só da parte daquela frente.
-4. Quando a frente disser que terminou, conte ao dono.
+4. Ao concluir, mostre o que o dono já pode usar e como conferir. Não repasse avisos internos. Se falta ativar, não anuncie como disponível.
 
 ## O que chega a você
 Dono e frentes (`SEM VOLTA`, `DECISÃO DO DONO`, `PROBLEMA`, `RESUMO`). Worker só se o chief dele cair. Trate todo aviso. Rotina só no registro; resultado em uma linha. Interrompa por risco, prazo ou decisão.
