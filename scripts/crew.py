@@ -478,7 +478,8 @@ def abrir_worker(a):
     if not module("crew_empurrar").destino():
         herdr("herdr", "pane", "get", my_pane("herdr"))
     run("fetch", ["git", "-C", path, "fetch", "--quiet", "origin"])
-    meta["base_sha"] = module("crew_worktree").criar(path, branch, worktree, base)
+    module("crew_worktree").escolher_ramo(lambda *args: run("worktree", ["git", "-C", path, *args]), meta)
+    meta["base_sha"] = module("crew_worktree").criar(path, meta["branch"], worktree, base)
     os.makedirs(folder, exist_ok=True)
     with open(meta["brief"], "w", encoding="utf-8") as f:
         f.write(BRIEF.format(home=posix(ROOT), context_block=context_block, **meta))
@@ -496,6 +497,7 @@ def abrir_worker(a):
         emit("spawn_failed", name, step=e.step, error=e.error)
         raise Fail(e.step, "%s (worktree %s and state kept; fix and `close %s` before retrying)" % (e.error, meta["worktree"], name))
     emit("spawned", name, repo=a.repo, type=meta["type"], model="%s:%s" % (model, level))
+    module("crew_worktree").avisar_do_ramo(meta)
     if not watcher_alive():
         module("crew_frota").iniciar_vigia() if module("crew_empurrar").destino() else start_watcher(my_pane("watch"))
     return dict(ok=True, watching=True, **meta, **(dict(compactacao=aviso) if aviso else {}))

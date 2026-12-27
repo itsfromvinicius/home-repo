@@ -12,7 +12,13 @@ def mutante(estado, mutacao="if a <= b:", linha=2):
 
 
 def dados(*mutantes, problemas=()):
-    item = {"arquivo": "x.py", "linhas": [(2, 2), (4, 6)], "testes": ["test_x.py"], "no_arquivo": 9, "nas_linhas": len(mutantes)}
+    item = {
+        "arquivo": "x.py",
+        "linhas": [(2, 2), (4, 6)],
+        "testes": ["test_x.py"],
+        "no_arquivo": 9,
+        "nas_linhas": len(mutantes),
+    }
     base = {"base": "abc", "arquivos": [item], "mutantes": list(mutantes), "segundos": 3.2}
     return base | {"problemas": list(problemas), "avisos": [], "nao_conferidos": []}
 
@@ -24,7 +30,7 @@ def entrada(**troca):
 class Veredito(unittest.TestCase):
     def test_tudo_morto_aprova_e_mostra_a_nota(self):
         saida = relatorio.texto(dados(mutante("morto"), mutante("invalido")))
-        self.assertIn("Nota: 1 de 1 mortos (100%), 0 aceitos com motivo, 1 inválidos, 3 s", saida)
+        self.assertIn("Nota: 1 de 1 mortos (100%), 0 mortos por tempo, 0 aceitos com motivo, 1 inválidos, 3 s", saida)
         self.assertIn("linhas 2,4-6; 2 de 9 mutantes do arquivo; testes (1): test_x.py", saida)
         self.assertTrue(saida.endswith("APROVADO"))
         self.assertEqual(relatorio.codigo_de_saida(dados(mutante("morto"))), 0)

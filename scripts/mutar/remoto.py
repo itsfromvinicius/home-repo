@@ -78,7 +78,7 @@ def _ja_publicado(raiz, commit, publicado):
     return diff.git(raiz, "merge-base", commit, publicado).strip() == commit
 
 
-def montar_commit(raiz, base, pasta):
+def montar_commit(raiz, base, pasta, opcoes=""):
     fora = _sem_rastreio(raiz)
     publicado = diff.base_comum(raiz, "origin/main")
     arvore, ambiente = _arvore_de_agora(raiz, pasta)
@@ -88,7 +88,7 @@ def montar_commit(raiz, base, pasta):
         _conferir_o_envio(raiz, publicado, antes, pasta)
         base = pai = _commit(raiz, antes, publicado)
     _conferir_o_envio(raiz, publicado, arvore, pasta)
-    molde = diff.git(raiz, "show", f"{arvore}:{MOLDE}").replace("__BASE__", base)
+    molde = diff.git(raiz, "show", f"{arvore}:{MOLDE}").replace("__BASE__", base).replace("__OPCOES__", opcoes)
     blob = diff.git(raiz, "hash-object", "-w", "--stdin", entrada=molde).strip()
     diff.git(raiz, "update-index", "--add", "--cacheinfo", f"100644,{blob},{WORKFLOW}", env=ambiente)
     return _commit(raiz, diff.git(raiz, "write-tree", env=ambiente).strip(), pai), fora
@@ -154,10 +154,10 @@ def _apagar(raiz, ramo):
         diff.git(raiz, "push", "-q", "origin", "--delete", ramo)
 
 
-def rodar(raiz, base, ganchos):
+def rodar(raiz, base, ganchos, opcoes=""):
     repo = repositorio(raiz)
     with tempfile.TemporaryDirectory(prefix="mutar-envio-") as pasta:
-        commit, fora = montar_commit(raiz, base, pasta)
+        commit, fora = montar_commit(raiz, base, pasta, opcoes)
         if fora:
             ganchos.avisar(f"não enviei arquivo não rastreado (git add se o teste precisa): {', '.join(fora)}")
         ramo = f"medida/mutar-{commit[:12]}"
