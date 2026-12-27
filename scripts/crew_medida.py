@@ -69,12 +69,48 @@ def anotar(medida, relogio, entrada):
         medida["fim"] = entrada["timestamp"]
 
 
-def medir(caminhos):
+def conferir_marca(e, pendentes, fim):
+    dados = e.get("data")
+    if not isinstance(dados, dict) or dados.get("maquina") not in ("pc", "mac", "vps"):
+        return None
+    ident = dados.get("resposta")
+    quando = instante(e.get("timestamp"))
+    if not isinstance(ident, str) or ident not in pendentes or not quando or not quando.tzinfo:
+        return None
+    return dados["maquina"] if pendentes.pop(ident) <= quando < fim else None
+
+
+def maquina_da_sessao(entradas, inicio, fim):
+    if not (inicio and inicio.tzinfo and fim and fim.tzinfo):
+        return None
+    pendentes = {}
+    vistos = set()
+    maquinas = set()
+    for e in entradas:
+        if papel_de(e) == "assistant":
+            ident = e.get("id")
+            quando = instante(e.get("timestamp"))
+            if not isinstance(ident, str) or not ident or not quando or not quando.tzinfo or quando < inicio:
+                return None
+            if ident in vistos:
+                return None
+            vistos.add(ident)
+            pendentes[ident] = quando
+        elif e.get("type") == "custom" and e.get("customType") == "crew-execucao":
+            maquinas.add(conferir_marca(e, pendentes, fim))
+    return maquinas.pop() if not pendentes and len(maquinas) == 1 else None
+
+
+def medir(caminhos, aberto=None, fechado=None):
     medida = dict(inicio=None, fim=None, minutos=0, turnos=0, compactacoes=[], **{nome: 0 for nome, _ in TOKENS})
     relogio = Relogio()
+    maquinas = set()
     for caminho in caminhos:
-        for entrada in entradas_de(caminho):
+        entradas = entradas_de(caminho)
+        maquinas.add(maquina_da_sessao(entradas, instante(aberto), instante(fechado)))
+        for entrada in entradas:
             anotar(medida, relogio, entrada)
         relogio.fechar()
+    medida["maquina"] = maquinas.pop() if len(maquinas) == 1 else None
     medida["minutos"] = round(relogio.segundos / 60)
     return medida

@@ -177,7 +177,12 @@ export default function (pi: any) {
   );
   pi.on("tool_result", async (event: any) => (file ? encurtarResultado(event) : undefined));
   pi.on("turn_end", async (event: any) => {
-    if (!inert) record.turnEnd(event?.message);
+    if (inert) return;
+    record.turnEnd(event?.message);
+    if (!file || !estadoDoAgente() || !event?.messageEntryId || !Array.isArray(event.entries)) return;
+    const hosts: Record<string, string> = { win32: "pc", darwin: "mac", linux: "vps" };
+    const data = { resposta: event.messageEntryId, maquina: hosts[process.platform] ?? null };
+    return { entries: [...event.entries, { type: "custom", customType: "crew-execucao", data }] };
   });
   pi.on("agent_start", async () => write("working"));
   pi.on("agent_settled", async () => {

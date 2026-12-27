@@ -100,7 +100,7 @@ def segmentos(chave, chamadas, janela, campos):
 def contexto(chave, m, janela, eventos):
     inicio, fim = janela
     hosts = {e.get("host") for e in eventos if e["kind"] == "spawned" and inicio <= utc(e["at"]) < fim}
-    host = next(iter(hosts)) if len(hosts) == 1 else None
+    host = m.get("maquina", next(iter(hosts)) if len(hosts) == 1 else None)
     return dict(
         tentativa=opaco(chave, "tentativa", m["worker"], inicio),
         tarefa=opaco(chave, "tarefa", m["repo"], m["tarefa"]) if m.get("tarefa") else None,
