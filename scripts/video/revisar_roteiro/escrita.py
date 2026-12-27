@@ -86,6 +86,12 @@ def entrada(roteiro, versao, gravado):
     return dados, contexto(itens, gravado)
 
 
+def vigentes(roteiro, versao, gravado):
+    dados, _ = entrada(roteiro, versao, gravado)
+    prefixo = "escrita-" + avaliacao.chave(dados) + "-"
+    return {prefixo + p["id"]: p for p in dados["pecas"]}
+
+
 def registros(parecer, grupo):
     if grupo in parecer:
         return parecer[grupo]

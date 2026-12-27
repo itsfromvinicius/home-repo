@@ -46,7 +46,8 @@ function minhaNota(caixa, p) {
     campo.value = nota ? (nota.apagada ? "" : nota.texto.slice(prefixo.length)) : (base?.nota ?? "");
   }
   campo.addEventListener("change", () => {
-    R.notas.avaliar(id, p.cena, campo.value === "" ? "" : prefixo + campo.value);
+    const unidade = R.unidade(p.id + (p.tipo === "legenda" ? ".pt" : ".en"));
+    R.notas.avaliar(id, p.cena, campo.value === "" ? "" : prefixo + campo.value, unidade);
   });
   R.ouvir("mudou", atualizar);
   atualizar();
@@ -92,4 +93,5 @@ function anexar(no, id) {
   no.append(caixa);
 }
 
-R.escrita = { anexar };
+const vigentes = new Set([...pecas.keys()].map((id) => "escrita-" + relatorio.chave + "-" + id));
+R.escrita = { anexar, vigentes };

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from scripts.video.revisar.entrada import ErroDeRevisao
 from scripts.video.revisar.feedback import BLOCO, arquivo_de_estado, caminho_exato
-from scripts.video.revisar_roteiro import ler, uniao
+from scripts.video.revisar_roteiro import escrita, guarda, uniao
 from scripts.video.revisar_roteiro.ler import ErroDeRoteiro
 
 ETIQUETA = "script-review"
@@ -19,7 +19,11 @@ def pacote_do_texto(texto):
         pacote = json.loads(bloco.group(1)) if bloco else None
     except ValueError as erro:
         raise ErroDeRoteiro(f"o bloco json das notas não abre: {erro}") from erro
-    if not isinstance(pacote, dict) or not isinstance(pacote.get("notas"), list) or not isinstance(pacote.get("aprovadas"), list):
+    if (
+        not isinstance(pacote, dict)
+        or not isinstance(pacote.get("notas"), list)
+        or not isinstance(pacote.get("aprovadas"), list)
+    ):
         raise ErroDeRoteiro("o texto não tem o bloco json com notas e aprovadas que a página manda")
     if pacote.get("total") != len(pacote["notas"]):
         raise ErroDeRoteiro(f"chegaram {len(pacote['notas'])} notas de {pacote.get('total')}: o envio veio cortado")
@@ -55,7 +59,7 @@ def pacote_deste(texto, arquivo):
 
 
 def ja_guardados(bruto):
-    return json.loads(bruto.read_text(encoding="utf-8"))["envios"] if bruto.is_file() else []
+    return json.loads(bruto.read_text(encoding="utf-8")) if bruto.is_file() else {"envios": []}
 
 
 def escrever_json(alvo, dados):
@@ -65,19 +69,34 @@ def escrever_json(alvo, dados):
 def contas(pacotes, disco, pacote, trocadas):
     apagadas = sum(1 for n in disco.get("notas", {}).values() if n.get("apagada"))
     por_envio = " + ".join(str(len(p["notas"])) for p in pacotes)
-    linhas = [f"{len(pacotes)} envios ({por_envio} notas); guarda-notas: {len(disco.get('notas', {})) - apagadas} notas e {apagadas} apagadas; juntas: {pacote['total']}"]
-    return linhas + [f'ficou de fora, porque o guarda-notas tem outro texto no mesmo trecho: "{n["texto"]}" em "{" ".join(p["texto"] for p in n["pedacos"])}"' for n in trocadas]
+    linhas = [
+        f"{len(pacotes)} envios ({por_envio} notas); guarda-notas: {len(disco.get('notas', {})) - apagadas} notas e {apagadas} apagadas; juntas: {pacote['total']}"
+    ]
+    return linhas + [
+        f'ficou de fora, porque o guarda-notas tem outro texto no mesmo trecho: "{n["texto"]}" em "{" ".join(p["texto"] for p in n["pedacos"])}"'
+        for n in trocadas
+    ]
 
 
-def guardar(roteiro, textos, disco):
+def historico(disco, anterior):
+    antigas = {k: v for k, v in anterior.get("notas", {}).items() if k.startswith("escrita-")}
+    if not antigas:
+        return disco
+    return {**disco, "notas": guarda.juntar({"notas": antigas}, disco)["notas"]}
+
+
+def guardar(roteiro, textos, disco, gravado=""):
     roteiro = Path(roteiro)
     alvo = roteiro.with_name(f"notas-{roteiro.stem}.json")
     bruto = alvo.with_name(f"{alvo.stem}-bruto.json")
-    envios = list(dict.fromkeys([*ja_guardados(bruto), *textos]))
+    anterior = ja_guardados(bruto)
+    disco = historico(disco, anterior.get("disco", {}))
+    envios = list(dict.fromkeys([*anterior["envios"], *textos]))
     pacotes = [pacote_deste(t, roteiro.name) for t in envios]
     escrever_json(bruto, {"envios": envios, "disco": disco})
-    lido = ler.ler(roteiro)
-    pacote, trocadas = uniao.unir(pacotes, disco, lido)
+    lido, versao = escrita.ler_versao(roteiro)
+    vigentes = escrita.vigentes(lido, versao, gravado)
+    pacote, trocadas = uniao.unir(pacotes, disco, lido, vigentes)
     pacote = {"roteiro": roteiro.name, **pacote}
     escrever_json(alvo, pacote)
     alvo.with_suffix(".md").write_text(uniao.markdown(pacote, lido), encoding="utf-8")

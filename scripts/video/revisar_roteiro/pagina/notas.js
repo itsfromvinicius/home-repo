@@ -51,9 +51,13 @@ function ordem(nota) {
   return R.dados.cenas.findIndex((c) => c.id === cena) * 1e6 + parseInt(resto, 10) * 1e4 + ancora[0].de + 1;
 }
 
+function vigente(nota) {
+  return !nota.id?.startsWith("escrita-") || R.escrita.vigentes.has(nota.id);
+}
+
 function todas() {
   return Object.values(estado.notas)
-    .filter((n) => !n.apagada)
+    .filter((n) => !n.apagada && vigente(n))
     .sort((a, b) => ordem(a) - ordem(b) || a.em - b.em);
 }
 
@@ -81,13 +85,13 @@ R.notas = {
     porEnviar(quemEnviou);
     return notas || cenas || dele > meu;
   },
-  avaliar(id, cena, texto) {
+  avaliar(id, cena, texto, unidade) {
     estado.notas[id] = {
       id,
       tipo: "nota",
       texto,
       apagada: !texto,
-      pedacos: [],
+      pedacos: unidade ? [R.pedaco(unidade)] : [],
       cena,
       titulo: R.cena(cena).en,
       em: agora(),
@@ -138,7 +142,7 @@ R.notas = {
     mexer();
   },
   pendente() {
-    const mexidas = [...Object.values(estado.notas), ...Object.values(estado.cenas)];
+    const mexidas = [...Object.values(estado.notas).filter(vigente), ...Object.values(estado.cenas)];
     return mexidas.some((v) => v.em > estado.enviado && !(v.apagada && !estado.enviado));
   },
   oQueVai: () => ({ ...fotografia(), enviado: agora() }),

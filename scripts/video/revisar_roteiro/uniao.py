@@ -9,8 +9,14 @@ def visivel(texto):
 
 
 def unidades(roteiro):
-    return {f"{item['id']}.{lingua}": visivel(item[lingua])
-            for cena in roteiro["cenas"] for parte in cena["partes"] for item in parte["itens"] for lingua in ("en", "pt") if item[lingua]}
+    return {
+        f"{item['id']}.{lingua}": visivel(item[lingua])
+        for cena in roteiro["cenas"]
+        for parte in cena["partes"]
+        for item in parte["itens"]
+        for lingua in ("en", "pt")
+        if item[lingua]
+    }
 
 
 def cena_de(unidade):
@@ -18,7 +24,7 @@ def cena_de(unidade):
 
 
 def combina(pedaco, texto):
-    return texto[pedaco["de"]:pedaco["ate"]] == pedaco["texto"] and pedaco.get("frase") in (None, texto)
+    return texto[pedaco["de"] : pedaco["ate"]] == pedaco["texto"] and pedaco.get("frase") in (None, texto)
 
 
 def achar(pedaco, textos, cenas):
@@ -41,7 +47,11 @@ def ancorar(nota, textos, cenas):
 
 
 def lugar(nota):
-    return (nota["tipo"], None if nota["pedacos"] else nota["cena"], tuple((p["u"], p["de"], p["ate"]) for p in nota["pedacos"]))
+    return (
+        nota["tipo"],
+        None if nota["pedacos"] else nota["cena"],
+        tuple((p["u"], p["de"], p["ate"]) for p in nota["pedacos"]),
+    )
 
 
 def juntar_notas(pacotes, disco):
@@ -74,12 +84,32 @@ def para_entregar(nota, textos, cenas):
     ancora = ancorar(nota, textos, cenas)
     pedacos = ancora or nota["pedacos"]
     cena = cenas.get(cena_de(ancora[0]["u"]) if ancora else nota["cena"])
-    return {"id": nota.get("id"), "em": nota.get("em"), "tipo": nota["tipo"], "cena": cena["id"] if cena else nota["cena"], "titulo": cena["en"] if cena else nota["titulo"],
-            "lingua": pedacos[0]["u"][-2:] if pedacos else None, "trecho": " ".join(p["texto"] for p in pedacos),
-            "frases": [textos[p["u"]] for p in ancora] if ancora else [p["frase"] for p in pedacos if p.get("frase")], "texto": nota["texto"].strip(), "pedacos": pedacos, "trecho_mudou": ancora is None}
+    return {
+        "id": nota.get("id"),
+        "em": nota.get("em"),
+        "tipo": nota["tipo"],
+        "cena": cena["id"] if cena else nota["cena"],
+        "titulo": cena["en"] if cena else nota["titulo"],
+        "lingua": pedacos[0]["u"][-2:] if pedacos else None,
+        "trecho": " ".join(p["texto"] for p in pedacos),
+        "frases": [textos[p["u"]] for p in ancora] if ancora else [p["frase"] for p in pedacos if p.get("frase")],
+        "texto": nota["texto"].strip(),
+        "pedacos": pedacos,
+        "trecho_mudou": ancora is None,
+    }
 
 
-def unir(pacotes, disco, roteiro):
+def da_versao(vivas, vigentes):
+    for nota in vivas:
+        id_ = nota.get("id") or ""
+        if not id_.startswith("escrita-"):
+            yield nota, None
+        elif id_ in vigentes:
+            p = vigentes[id_]
+            yield nota, p
+
+
+def unir(pacotes, disco, roteiro, vigentes):
     textos, cenas = unidades(roteiro), {c["id"]: c for c in roteiro["cenas"]}
     ordem_da_cena, ordem_da_frase = list(cenas), list(textos)
 
@@ -90,13 +120,26 @@ def unir(pacotes, disco, roteiro):
         return (cena, ordem_da_frase.index(nota["pedacos"][0]["u"]), nota["pedacos"][0]["de"])
 
     vivas, trocadas = juntar_notas(pacotes, disco)
-    notas = sorted((para_entregar(n, textos, cenas) for n in vivas), key=ordem)
-    return {"total": len(notas), "aprovadas": juntar_aprovadas(pacotes, disco, cenas), "notas": [{"n": i, **n} for i, n in enumerate(notas, 1)]}, trocadas
+    notas = []
+    for n, p in da_versao(vivas, vigentes):
+        item = para_entregar(n, textos, cenas)
+        if p and not item["trecho"]:
+            item["trecho"] = p["texto"] if p["tipo"] not in ("conjunto", "cena") else p["tipo"]
+        notas.append(item)
+    notas.sort(key=ordem)
+    return {
+        "total": len(notas),
+        "aprovadas": juntar_aprovadas(pacotes, disco, cenas),
+        "notas": [{"n": i, **n} for i, n in enumerate(notas, 1)],
+    }, trocadas
 
 
 def linhas_da_nota(nota):
     alvo = f'"{nota["trecho"]}"' if nota["trecho"] else "a cena inteira"
-    linhas = [f"{nota['n']}. {alvo}", f"   {TIPOS.get(nota['tipo'], nota['tipo'])}" + (f": {nota['texto']}" if nota["texto"] else "")]
+    linhas = [
+        f"{nota['n']}. {alvo}",
+        f"   {TIPOS.get(nota['tipo'], nota['tipo'])}" + (f": {nota['texto']}" if nota["texto"] else ""),
+    ]
     inteira = " ".join(nota["frases"])
     if nota["trecho"] and inteira and inteira != nota["trecho"]:
         linhas.append(f'   Na frase: "{inteira}"')
@@ -108,8 +151,13 @@ def linhas_da_nota(nota):
 def markdown(pacote, roteiro):
     nomes = {c["id"]: c["en"] for c in roteiro["cenas"]}
     aprovadas = "; ".join(nomes[i] for i in pacote["aprovadas"])
-    linhas = [f"# Notas do dono · {pacote['roteiro']}", "", f"{pacote['total']} notas, {len(pacote['aprovadas'])} de {len(nomes)} cenas aprovadas", "",
-              f"Cenas aprovadas, não mexa nelas: {aprovadas}." if aprovadas else "Nenhuma cena aprovada ainda."]
+    linhas = [
+        f"# Notas do dono · {pacote['roteiro']}",
+        "",
+        f"{pacote['total']} notas, {len(pacote['aprovadas'])} de {len(nomes)} cenas aprovadas",
+        "",
+        f"Cenas aprovadas, não mexa nelas: {aprovadas}." if aprovadas else "Nenhuma cena aprovada ainda.",
+    ]
     titulo = None
     for nota in pacote["notas"]:
         if nota["titulo"] != titulo:

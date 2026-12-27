@@ -72,7 +72,7 @@ def guardar(args):
         disco = guarda.ler(guarda.pasta_padrao(), gerar.chave(args.roteiro))
     except ValueError as erro:
         raise ErroDeRoteiro(f"o arquivo do guarda-notas em {guarda.pasta_padrao()} está estragado: {erro}") from erro
-    alvo, contas = entregue.guardar(args.roteiro, textos, disco)
+    alvo, contas = entregue.guardar(args.roteiro, textos, disco, transcricao(args))
     return "\n".join([f"notas guardadas em {alvo}", *contas]) + "\n"
 
 
@@ -102,10 +102,14 @@ def resumo(html, dados):
     return "\n".join(linhas)
 
 
+def transcricao(args):
+    return Path(args.gravado).read_text(encoding="utf-8").strip() if args.gravado else ""
+
+
 def analisar(args, dados):
     from scripts.video.revisar_roteiro import escrita
 
-    gravado = Path(args.gravado).read_text(encoding="utf-8").strip() if args.gravado else ""
+    gravado = transcricao(args)
     parecer = gerar.abrir_json(args.parecer, "o parecer") if args.parecer else None
     relatorio = escrita.relatorio(args.roteiro, dados, gravado, parecer)
     if Path(args.escrita).resolve() == (pasta_de(args) / "index.html").resolve():
@@ -116,9 +120,10 @@ def analisar(args, dados):
 
 
 def validar(args):
-    if (args.parecer or args.gravado) and not args.escrita:
+    salvar = args.guardar or args.guardar_de
+    if (args.parecer or (args.gravado and not salvar)) and not args.escrita:
         raise ErroDeRoteiro("--parecer e --gravado exigem --escrita")
-    if args.escrita and (args.guardar or args.guardar_de):
+    if args.escrita and salvar:
         raise ErroDeRoteiro("--escrita é da geração da página, não do --guardar")
 
 

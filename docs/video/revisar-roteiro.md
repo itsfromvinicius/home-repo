@@ -28,7 +28,7 @@ Abra o resumo do conjunto, título, cena ou frase. A página mostra as falas viz
 
 Para reaproveitar um parecer, use o relatório exportado e acrescente as avaliações do [contrato de escrita](escrita.md) no campo `avaliacoes` (lista na raiz ou, se ausente, por peça). Use o id e a chave guardados quando a peça foi revisada. Não invente uma chave para parecer antigo. A versão inclui os bytes do roteiro inteiro: editar qualquer frase invalida também as junções. Outro contexto ou outras regras também vencem o parecer. O original permanece no disco.
 
-“Minha nota” usa o guarda-notas existente. Para alterar a nota, use o mesmo seletor; para retirar, escolha —. Enviar e guardar seguem o fluxo das outras anotações. Gerar outro relatório do mesmo roteiro no mesmo caminho lê as notas salvas daquela versão. Para ver uma versão anterior, reabra o arquivo anterior com seu contexto; para comparar, use `--antes`.
+“Minha nota” usa o guarda-notas existente. Para alterar a nota, use o mesmo seletor; para retirar, escolha —. O envio e `--guardar` incluem apenas notas de escrita da versão atual. O histórico fica no guarda-notas e no JSON bruto. Se usou `--gravado`, repita a opção com a mesma transcrição ao guardar; sem ela só valem notas da versão sem transcrição. Gerar outro relatório do mesmo roteiro no mesmo caminho lê as notas salvas daquela versão. Para ver uma versão anterior, reabra o arquivo anterior com seu contexto; para comparar, use `--antes`.
 
 ## O formato do roteiro
 

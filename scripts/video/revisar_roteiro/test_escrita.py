@@ -49,12 +49,29 @@ def conferir_na_pagina(caso, telas):
         caso.assertEqual(quadro.inner_text("#cena-the-kettle .aprovar"), "Aprovar")
         if not i:
             pagina.close()
+    pagina.close()
+    original = caso.roteiro.read_text(encoding="utf-8")
+    caso.roteiro.write_text(original.replace("Look at this kettle.", "Watch this kettle."), encoding="utf-8")
+    dados = gerar.montar(caso.roteiro)
+    with mock.patch.dict(os.environ, ROTEIRO_GUARDA_PASTA=str(caso.pasta / "guarda")):
+        dados["escrita"] = escrita.relatorio(caso.roteiro, dados, "", None)
+    gerar.escrever(caso.html.parent, dados)
+    _, quadro = caso.abrir(telas[0])
+    quadro.wait_for_function("Object.keys(R.notas.estado().notas).length === 1")
+    caso.assertEqual(quadro.inner_text("#abrir-painel"), "0 notas")
+    item = quadro.locator('[data-peca="the-kettle/2"]')
+    item.locator("summary").click()
+    caso.assertEqual(item.locator("select").input_value(), "")
+    item.locator("select").select_option("5")
+    caso.salvo(quadro)
     quadro.click("#enviar")
     texto = caso.esperar_no_lavish()
+    caso.assertEqual(entregue.pacote_do_texto(texto)["total"], 1)
     alvo = entregue.guardar(caso.roteiro, [texto], {})[0]
     pacote = json.loads(alvo.read_text(encoding="utf-8"))
     caso.assertEqual(pacote["total"], 1)
     caso.assertEqual(pacote["notas"][0]["texto"], "Escrita · the-kettle/2 · 5")
+    caso.assertEqual(pacote["notas"][0]["trecho"], "Watch this kettle.")
 
 
 class Escrita(unittest.TestCase):
@@ -185,6 +202,55 @@ class Escrita(unittest.TestCase):
         self.assertFalse(nova["pecas"][4]["avaliacoes"])
         arq.write_text(json.dumps({"notas": {id_: dict(n, apagada=True)}}))
         self.assertFalse(self.novo(3, "--parecer", self.pasta / "2.json")["pecas"][4]["notas"])
+
+    def test_guardar_reabre_so_a_nota_da_versao_mesmo_com_envio_antigo(self):
+        arquivo = self.pasta / (gerar.chave(self.roteiro) + ".json")
+        notas = {}
+        envio = self.pasta / "envio.txt"
+        alvo = self.pasta / "notas-v1.json"
+        novo = TEXTO.replace("Ready?", "Boiling?")
+
+        def conferir(texto, valor):
+            self.roteiro.write_text(texto, encoding="utf-8")
+            r = escrita.relatorio(self.roteiro, gerar.montar(self.roteiro), "", None)
+            self.assertEqual([n["nota"] for n in r["pecas"][4]["notas"]], [] if valor is None else [valor])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(uso.main([str(self.roteiro), "--guardar-de", str(envio)]), 0)
+            pacote = json.loads(alvo.read_text())
+            self.assertFalse(pacote["aprovadas"])
+            self.assertEqual(
+                [n["texto"] for n in pacote["notas"]], [] if valor is None else [f"Escrita · hot/2 · {valor}"]
+            )
+            if valor is not None:
+                self.assertEqual(pacote["notas"][0]["trecho"], "Ready?" if texto == TEXTO else "Boiling?")
+            return r
+
+        def avaliar(rel, valor):
+            id_ = "escrita-" + rel["chave"] + "-hot/2"
+            notas[id_] = dict(
+                id=id_,
+                tipo="nota",
+                texto=f"Escrita · hot/2 · {valor}",
+                pedacos=[],
+                cena="hot",
+                titulo="Hot",
+                em=valor + 1,
+            )
+            arquivo.write_text(json.dumps({"notas": notas}))
+
+        avaliar(self.novo(1), 0)
+        pacote = dict(roteiro=self.roteiro.name, total=1, notas=list(notas.values()), aprovadas=[])
+        envio.write_text("```json\n" + json.dumps(pacote) + "\n```\n")
+        original = conferir(TEXTO, 0)
+        editada = conferir(novo, None)
+        self.assertNotEqual(original["chave"], editada["chave"])
+        avaliar(editada, 5)
+        conferir(novo, 5)
+        conferir(TEXTO, 0)
+        conferir(novo, 5)
+        bruto = json.loads((self.pasta / "notas-v1-bruto.json").read_text())
+        self.assertEqual(bruto["disco"]["notas"], notas)
+        self.assertEqual(len(bruto["envios"]), 1)
 
     def test_vizinha_mudou_refaz_contexto_e_recupera_versao(self):
         antes = self.pasta / "antes.md"
