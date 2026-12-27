@@ -223,12 +223,12 @@ def anotar(linhas):
 
 
 def avisar(chief, linhas):
-    calado = crew.module("crew_rotina").calado
-    chegam = [linha for linha in linhas if not calado(linha)]
+    calado, chefes = crew.module("crew_rotina").calado, crew.module("crew_chefes")
+    com_frentes = chefes.ligado()
     try:
-        if chegam:
-            corpo = json.dumps(chegam, ensure_ascii=False) if isinstance(chegam[0], dict) else " | ".join(chegam)
-            crew.tell_chief(chief, PREFIXO + corpo)
+        for caixa, itens in chefes.separar([linha for linha in linhas if not calado(linha, com_frentes)]).items():
+            corpo = json.dumps(itens, ensure_ascii=False) if isinstance(itens[0], dict) else " | ".join(itens)
+            crew.tell_chief(chief, PREFIXO + corpo, caixa)
         textos = [linha["texto"] for linha in linhas if calado(linha)]
         if textos:
             anotar(["- %s %s" % (hora(crew.time.time()), " | ".join(textos))])
@@ -408,6 +408,7 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     eventos = avisar_eventos(chief, minutos)
     if eventos is None:
         return
+    avisar_erro("chefes", crew.module("crew_chefes").rodada())
     avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("mesclar", crew.module("crew_mesclar").rodada())
     crew.module("crew_acorda").rodada(chief, eventos, ciclo_de_vida(eventos))

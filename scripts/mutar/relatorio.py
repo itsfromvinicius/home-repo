@@ -69,7 +69,9 @@ def _do_arquivo(item):
     testes = item["testes"][:TESTES_NA_TELA]
     mais = len(item["testes"]) - len(testes)
     nomes = ", ".join(testes) + (f" e mais {mais}" if mais > 0 else "")
-    total = "" if item.get("no_arquivo") is None else f"; {item['nas_linhas']} de {item['no_arquivo']} mutantes do arquivo"
+    total = (
+        "" if item.get("no_arquivo") is None else f"; {item['nas_linhas']} de {item['no_arquivo']} mutantes do arquivo"
+    )
     return f"{item['arquivo']}, linhas {linhas}{total}; testes ({len(item['testes'])}): {nomes or 'nenhum'}"
 
 
@@ -79,7 +81,12 @@ def _nota(dados):
         return []
     mortos = contar(dados, "morto")
     partes = [f"Nota: {mortos} de {testados} mortos ({mortos * 100 // testados}%)"]
-    partes += [f"{contar(dados, 'aceito')} aceitos com motivo", f"{contar(dados, 'invalido')} inválidos"]
+    por_tempo = sum(m.get("por_tempo", False) for m in dados["mutantes"])
+    partes += [
+        f"{por_tempo} mortos por tempo",
+        f"{contar(dados, 'aceito')} aceitos com motivo",
+        f"{contar(dados, 'invalido')} inválidos",
+    ]
     return [", ".join(partes) + f", {dados['segundos']:.0f} s"]
 
 

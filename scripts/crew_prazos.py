@@ -44,12 +44,22 @@ def perguntas_do_dono():
     return [d for d in crew.decisions().values() if d.get("status") == "open" and d["id"].startswith("D")]
 
 
+def dono_do_prazo(item):
+    if item.startswith(PARADO):
+        return item.removeprefix(PARADO)
+    return next((d["worker"] for d in perguntas_do_dono() if item == chave_da_pergunta(d)), "chief")
+
+
+def chave_da_pergunta(d):
+    return "pergunta %s de %s" % (d["id"], d["at"])
+
+
 def perguntas_velhas():
     itens = {}
     for d in perguntas_do_dono():
         horas = crew.minutes_since(d["at"]) // 60
         if horas >= PERGUNTA_HORAS:
-            itens["pergunta %s de %s" % (d["id"], d["at"])] = "%s espera o dono há %d h (%s): lembre-o, ou registre com `answer` por que ela perdeu o sentido «%s»" % (
+            itens[chave_da_pergunta(d)] = "%s espera o dono há %d h (%s): lembre-o, ou registre com `answer` por que ela perdeu o sentido «%s»" % (
                 d["id"], horas, d["worker"], " ".join(d["question"].split())[:80])
     return itens
 
@@ -116,7 +126,7 @@ def rodada(chief):
     agora = itens(avisados, erros)
     novos = {item: texto for item, texto in agora.items() if texto and item not in avisados}
     vigia = crew.module("crew_vigia")
-    linhas = [vigia.aviso(dict(kind="prazo", worker="chief", item=item), texto) for item, texto in novos.items()]
+    linhas = [vigia.aviso(dict(kind="prazo", worker=dono_do_prazo(item), item=item), texto) for item, texto in novos.items()]
     if linhas and not vigia.avisar(chief, linhas):
         agora = {item: texto for item, texto in agora.items() if item not in novos}
     guardados = {*agora, *(item for item in avisados if item.startswith(FINAL))}
