@@ -1,0 +1,37 @@
+name: Mutação das linhas mudadas
+
+on:
+  push:
+    branches: ["medida/mutar-**"]
+
+permissions:
+  contents: read
+
+jobs:
+  mutar:
+    name: Mutação das linhas mudadas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: Instalar o ambiente dos testes e as ferramentas
+        run: |
+          python -m pip install -q --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt -r scripts/mutar/requirements.txt
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/mutar
+      - name: Mutar
+        run: python -m scripts.mutar --aqui --base a24871db2ef82282bd8357fd6047a0550c1b7f57 --saida "$RUNNER_TEMP/mutar.json" 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: mutar
+          path: ${{ runner.temp }}/mutar.json

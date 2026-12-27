@@ -38,6 +38,17 @@ class Parado(CrewCase):
             json.dump(dict(progress=dict(mark=marca, at=minutes_ago(25))), f)
         return self.crew.snapshot(meta, False, 20)["stalled"]
 
+    def test_progresso_usa_o_mesmo_topo_da_verificacao_de_merge(self):
+        meta = self.add_worker(at=utc_minutes_ago(30))
+        self.herdr.screen = "tela"
+        alarmes = self.crew.module("crew_alarmes")
+        with mock.patch.object(alarmes, "topo", side_effect=["abc", ""]) as ler:
+            for topo in ("abc", ""):
+                snap = self.crew.snapshot(meta, False, 20)
+                esperado = hashlib.sha1((topo + "\ntela").encode()).hexdigest()
+                self.assertEqual(snap["progress"]["mark"], esperado)
+        self.assertEqual(ler.call_args_list, [mock.call(meta), mock.call(meta)])
+
     def test_laco_de_espera_do_ci_nao_e_parado(self):
         comando = 'for i in $(seq 1 40); do h=$(gh pr view 844 --json mergeable); [ "$h" = ok ] && break; sleep 45; done'
         self.assertFalse(self.parado_com_a_tela(rodando(comando)))

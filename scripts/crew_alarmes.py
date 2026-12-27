@@ -23,10 +23,13 @@ def ler_tela(meta):
         return ""
 
 
-def marca(meta, tela=None):
-    topo = subprocess.run(crew.git_argv(meta) + ["rev-parse", meta["branch"]], capture_output=True, text=True).stdout.strip()
+def topo(meta):
+    return subprocess.run(crew.git_argv(meta) + ["rev-parse", meta["branch"]], capture_output=True, text=True).stdout.strip()
+
+
+def marca(meta, tela=None, head=None):
     tela = ler_tela(meta) if tela is None else tela
-    return topo + chr(10) + CRONOMETRO.sub("", BRAILLE.sub("", tela))
+    return (topo(meta) if head is None else head) + chr(10) + CRONOMETRO.sub("", BRAILLE.sub("", tela))
 
 
 def comando_rodando(tela):
@@ -51,8 +54,8 @@ def sem_turno_na_tela(tela):
     return bool(tela.strip()) and not FAIXA_DE_TURNO.search(tela)
 
 
-def progresso(meta, seen, tela):
-    atual = hashlib.sha1(marca(meta, tela).encode("utf-8", "replace")).hexdigest()
+def progresso(meta, seen, tela, head):
+    atual = hashlib.sha1(marca(meta, tela, head).encode("utf-8", "replace")).hexdigest()
     ultimo = crew.file_state(os.path.join(crew.STATE, meta["name"], "watch.json")).get("progress")
     if not ultimo:
         return dict(mark=atual, at=seen["at"])
@@ -87,11 +90,9 @@ def dados_do_aviso(nome, snap, minutos):
     return dict(minutes=SEM_RELATORIO_MINUTOS, sem_relatorio=True, ordem=ultima_ordem(nome)) if snap["state"] == "idle" else dict(minutes=minutos)
 
 
-def avaliar(meta, seen, minutos, snap):
-    if snap["state"] == "idle":
-        return dict(stalled=sem_relatorio(meta, seen, snap))
+def avaliar(meta, seen, minutos, head):
     tela = ler_tela(meta)
-    andamento = progresso(meta, seen, tela)
+    andamento = progresso(meta, seen, tela, head)
     quieto = silencio(meta, seen, andamento) > minutos
     folgado = espera_legitima(tela) or (sem_turno_na_tela(tela) and os.path.exists(meta["report"]))
     return dict(progress=andamento, stalled=quieto and not folgado)

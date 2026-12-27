@@ -538,12 +538,16 @@ def snapshot(meta, fetch, stall_minutes=0, unstarted_minutes=UNSTARTED_MINUTES):
         return snap
     if fetch:
         subprocess.run(git_argv(meta) + ["fetch", "--quiet", "origin"], capture_output=True)
-    head = subprocess.run(git_argv(meta) + ["rev-parse", meta["branch"]], capture_output=True, text=True).stdout.strip()
+    head = module("crew_alarmes").topo(meta)
     if head and head != meta.get("base_sha") and has_own_commit(meta):
         merged = subprocess.run(git_argv(meta) + ["merge-base", "--is-ancestor", head, meta["base"]], capture_output=True)
         snap["merged"] = merged.returncode == 0
     if state in ("working", "idle") and stall_minutes and seen.get("at"):
-        snap.update(module("crew_alarmes").avaliar(meta, seen, stall_minutes, snap))
+        alarmes = module("crew_alarmes")
+        if state == "idle":
+            snap["stalled"] = alarmes.sem_relatorio(meta, seen, snap)
+        else:
+            snap.update(alarmes.avaliar(meta, seen, stall_minutes, head))
     return snap
 
 
@@ -821,7 +825,7 @@ def fetch_once_per_repo(open_workers):
 
 
 def snapshots(open_workers, fetch, stall, unstarted):
-    """The snapshots in the workers' order, taken in parallel: each worker on the VPS costs several ssh round trips, which queued up to minutes."""
+    """Parallel SSH snapshots in worker order."""
     if fetch:
         fetch_once_per_repo(open_workers)
     for name in ("crew_causa", "crew_alarmes", "crew_remote"):
