@@ -94,8 +94,9 @@ def derrubar(a, abertura=None, mesclada=False):
         with crew.module("crew_decisoes").trancado() if mesclada else contextlib.nullcontext():
             with meta_trancado(nome):
                 conferir_abertura(crew.read_meta(nome), abertura)
-                notas = crew.take_down(meta, a.force) + avisos
-                meta["closed"] = crew.now("auto")
+            notas = crew.take_down(meta, a.force) + avisos
+            meta["closed"] = crew.now("auto")
+            with meta_trancado(nome):
                 registro = vinculos.capturar(meta, notas)
                 gravar_fechamento(meta, abertura, mesclada)
         vinculos.salvar(registro, notas)
