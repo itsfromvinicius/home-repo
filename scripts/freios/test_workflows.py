@@ -50,7 +50,9 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_roda_o_comando_unico_dos_freios_e_os_testes(self):
         self.assertIn("python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee", self.texto)
-        self.assertIn("PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto)
+        self.assertIn(
+            "PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto
+        )
         self.assertIn("parte: [1, 2, 3, 4]\n", self.texto)
         self.assertIn("fail-fast: false", self.texto)
 
@@ -73,15 +75,27 @@ class WorkflowFreios(unittest.TestCase):
         self.assertIn("PARTE: ${{ matrix.parte }}/3\n", job)
         self.assertIn("parte: [1, 2, 3]\n", job)
         self.assertIn("python -m unittest -v scripts.freios.navegador 2>&1 | tee", job)
+        self.assertIn(
+            'strace -f --seccomp-bpf -y -e trace=open,openat,openat2 -o "$RUNNER_TEMP/abriu.txt" python -m unittest',
+            job,
+        )
+        self.assertIn('python -m scripts.freios.navegador "$RUNNER_TEMP/abriu.txt"\n          ! grep -E', job)
+        self.assertIn("command -v strace || sudo apt-get install -y strace", job)
         self.assertIn("        shell: bash\n", job)
         self.assertIn('! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"', job)
         self.assertNotIn("continue-on-error", self.texto)
 
     def test_o_navegador_so_deixa_de_rodar_quando_a_cobertura_diz_nao(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
-        self.assertIn("BASE: ${{ github.event.pull_request.base.sha }}\n        run: python3 -m scripts.freios.navegador | tee -a", job)
+        self.assertIn(
+            "BASE: ${{ github.event.pull_request.base.sha }}\n        run: python3 -m scripts.freios.navegador | tee -a",
+            job,
+        )
         condicoes = re.findall(r"(?m)^ +if: (.+)$", job)
-        self.assertEqual(set(condicoes), {"steps.cobertura.outputs.rodar != 'nao'", "${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}"})
+        self.assertEqual(
+            set(condicoes),
+            {"steps.cobertura.outputs.rodar != 'nao'", "${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}"},
+        )
         self.assertNotRegex(job, r"(?m)^    if:")
 
     def test_instala_ruff_e_as_dependencias_do_eslint_antes_dos_freios(self):
@@ -97,7 +111,7 @@ class WorkflowFreios(unittest.TestCase):
         self.assertEqual(self.texto.count("set -o pipefail"), 2)
 
     def test_a_pr_tambem_roda_os_freios_nos_arquivos_dela_com_as_dependencias_dela(self):
-        trecho = self.texto[self.texto.index("Voltar aos freios da PR"): self.texto.index("Nenhuma ferramenta pulada")]
+        trecho = self.texto[self.texto.index("Voltar aos freios da PR") : self.texto.index("Nenhuma ferramenta pulada")]
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios", trecho)
         self.assertIn("python scripts/freios/freios.py --tudo --sem-testes", trecho)
         self.assertEqual(trecho.count("env.FREIOS_DA_BASE == '1'"), 3)
@@ -129,7 +143,9 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_job_da_auditoria_roda_a_auditoria_da_base_contra_a_base_da_mudanca(self):
         self.assertIn("name: Auditoria de dependências", self.texto)
-        self.assertIn('python -m scripts.freios.auditoria_npm --raiz "$GITHUB_WORKSPACE" --base "$BASE_SHA"', self.texto)
+        self.assertIn(
+            'python -m scripts.freios.auditoria_npm --raiz "$GITHUB_WORKSPACE" --base "$BASE_SHA"', self.texto
+        )
         self.assertIn('cd "$FREIOS_RAIZ"', self.texto)
         self.assertIn("github.event.pull_request.base.sha || github.event.before", self.texto)
 
@@ -170,7 +186,7 @@ class WorkflowReexecutarRegistro(unittest.TestCase):
         self.assertIn("github.event.issue.pull_request", self.texto)
 
     def test_so_olha_comentario_de_quem_pode_registrar_e_que_traz_veredito(self):
-        quem = "contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association)"
+        quem = 'contains(fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\'), github.event.comment.author_association)'
         self.assertIn(quem, self.texto)
         self.assertIn("contains(github.event.comment.body, 'Veredito:')", self.texto)
 
@@ -200,7 +216,14 @@ class ModeloDaPr(unittest.TestCase):
     def conferir(self, corpo):
         achado = FECHAMENTO_DO_MODELO.search(MODELO.read_text(encoding="utf-8"))
         repositorio = achado.group(1) if achado else REPO
-        pr = Pr(corpo=corpo, head=HEAD, registros=[revisao(HEAD)], arquivos=["wiki/index.md"], autor="dono", repositorio=repositorio)
+        pr = Pr(
+            corpo=corpo,
+            head=HEAD,
+            registros=[revisao(HEAD)],
+            arquivos=["wiki/index.md"],
+            autor="dono",
+            repositorio=repositorio,
+        )
         return conferir(pr)
 
     def test_o_modelo_cru_nao_passa_e_o_que_esta_em_comentario_nao_conta(self):
