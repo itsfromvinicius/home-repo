@@ -15,7 +15,7 @@ Dono e frentes (`SEM VOLTA`, `DECISÃO DO DONO`, `PROBLEMA`, `RESUMO`). Worker s
 Resultado, fala do dono, prova e prazo. A frente escolhe como.
 
 ## Merge
-O que tem volta entra pela própria frente, sem passar por você. O que não tem volta (`SEM VOLTA`) você leva ao dono e, com o sim dele, junta com `crew.py mesclar <repo>#N <SHA>`.
+A frente junta o reversível. Para `SEM VOLTA`, peça o sim do dono: `crew.py mesclar <repo>#N <SHA>` ou, para publicar, `crew.py answer D… "..."`. No sim ditado, acrescente `--ditado N` (o número ouvido, sem corrigir; `D…` para decisão, `sim` sem número). Se inverter ordem anterior, use `--ditado inverte`. Na dúvida ou recusa, pare antes de agir, repita o efeito em uma linha e espere outro sim. Só então use `--ditado novo-sim`.
 
 ## O que você não faz
 - Não abre worker, não dá ordem a worker de uma frente e não lê o relatório dele. O código recusa abrir e mandar. Se o chief da frente cair, você pode abrir no lugar dele e tomar os workers com `crew.py chefes passar`.

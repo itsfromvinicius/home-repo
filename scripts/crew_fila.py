@@ -21,6 +21,8 @@ CARGA_MAXIMA = 12.0
 MEMORIA_LIVRE_PARALELA_MB = 6 * 1024
 ABERTAS_EM_PARALELO = 3
 COM_PRIORIDADE = ("merge", "review")
+SO_LEITURA = ("research", "plan")
+MEMORIA_MINIMA_LEITURA_MB = 3584
 OPCIONAIS = (
     "chefe",
     "urgente",
@@ -175,10 +177,25 @@ def motivo_da_cota(tipo, liberada, a):
     return None
 
 
+def motivo_para_leitura(host, leitura):
+    if not leitura.get("folga", True):
+        for motivo in (leitura.get("motivo") or "").split("; "):
+            if not motivo.startswith(("processador:", "memória:")):
+                return f"sem Folga no {nome_de(host)}: {motivo}"
+    livre = (leitura.get("memoria") or {}).get("livre_mb")
+    if livre is None:
+        return f"sem leitura de memória livre no {nome_de(host)}"
+    if livre < MEMORIA_MINIMA_LEITURA_MB:
+        return f"sem Folga no {nome_de(host)}: memória: {livre} MB livres (mínimo {MEMORIA_MINIMA_LEITURA_MB})"
+    return None
+
+
 def motivo_da_maquina(host, tipo=None):
     if tipo in COM_PRIORIDADE:
         return None
     leitura = leitura_de(maquina_de(host))
+    if tipo in SO_LEITURA:
+        return motivo_para_leitura(host, leitura)
     carga = carga_de(leitura)
     if carga is not None and carga > CARGA_MAXIMA:
         return "carga alta no %s: %s em 5 min (máximo %s para abrir)" % (nome_de(host), carga, CARGA_MAXIMA)
@@ -227,6 +244,8 @@ def escolher(a, repo, tipo, liberada=False):
     motivo = motivo_da_cota(tipo, liberada, a)
     if motivo:
         return fixa, motivo
+    if tipo in SO_LEITURA and getattr(a, "etapa", None) == "fix":
+        tipo = "fix"
     if fixa:
         return fixa, motivo_da_maquina(fixa, tipo)
     na_vps = motivo_da_maquina("vps", tipo) or sem_clone_na_vps(repo)
