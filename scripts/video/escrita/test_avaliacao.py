@@ -7,8 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.video import cli
-from scripts.video.escrita import avaliacao, conferencia, neon
+from scripts.video.escrita import avaliacao, conferencia, neon, uso
 
 EXEMPLO = Path(__file__).with_name("avaliacao.exemplo.json")
 
@@ -23,8 +22,8 @@ def entrada():
 
 def comando(caminho):
     saida, erro = io.StringIO(), io.StringIO()
-    with redirect_stdout(saida), redirect_stderr(erro), patch("os.nice"):
-        codigo = cli.main(["escrita", "--avaliacao", str(caminho)])
+    with redirect_stdout(saida), redirect_stderr(erro):
+        codigo = uso.main(["--avaliacao", str(caminho)])
     return codigo, saida.getvalue(), erro.getvalue()
 
 
