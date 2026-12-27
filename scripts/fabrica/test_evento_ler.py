@@ -31,6 +31,10 @@ class Entrada(unittest.TestCase):
         with self.assertRaises(entrega.Recusa):
             evento_ler.consultar("")
 
+    def test_resposta_curta_valida(self):
+        self.resposta.read.return_value = b"[]"
+        self.assertEqual(evento_ler.consultar(""), [])
+
     def test_nao_le_erro_ou_historico_truncado(self):
         for status, link in ((199, ""), (201, ""), (302, ""), (403, ""), (200, '<outra>; rel="next"')):
             self.resposta.status = status
@@ -299,6 +303,72 @@ class Recibo(unittest.TestCase):
             ler.assert_not_called()
             evento_ler.rodada(self.pasta)
             ler.assert_called_once()
+
+    def test_prazo_ja_vencido_antes_e_durante_a_busca(self):
+        self.habilitar()
+        fim = self.inicio + 900
+        self.agora.return_value = fim + 1
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.pedir("", fim)
+        evento_ler.rodada(self.pasta)
+        self.origem.assert_not_called()
+        self.assertEqual(json.loads(self.arquivo.read_text())["estado"], "expirado")
+
+    def test_resposta_tardia_com_evento_valido_nao_reserva(self):
+        self.habilitar()
+
+        def tardia(_):
+            self.agora.return_value = self.inicio + 901
+            return [self.evento]
+
+        self.origem.side_effect = tardia
+        evento_ler.rodada(self.pasta)
+        self.origem.assert_called_once_with("/events?per_page=100")
+        self.assertEqual(json.loads(self.arquivo.read_text())["estado"], "expirado")
+
+    def test_rotulo_e_transicao_exatos(self):
+        for nome in ("agent:implementar", "agent:ler-mais"):
+            outro = self.evento | {"label": {"name": nome}}
+            self.origem.side_effect = [[self.evento, outro]]
+            self.assertEqual(evento_ler.ultimo(self.inicio + 900), self.evento)
+            self.assertFalse(evento_ler.elegivel(outro))
+        self.assertFalse(evento_ler.elegivel(self.evento | {"event": "closed"}))
+        self.origem.side_effect = [{"url": "https://api.github.com/aaa", "number": 476}]
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.ler(self.evento, self.inicio + 900)
+
+    def test_diretorio_aberto_com_protecao_e_sincronizado(self):
+        import os
+
+        with (
+            mock.patch.object(os, "open", wraps=os.open) as abrir,
+            mock.patch.object(os, "fsync", wraps=os.fsync) as sincronizar,
+            mock.patch.object(evento_ler, "ler", return_value={}),
+        ):
+            evento_ler.consumir(self.pasta, self.evento, self.inicio + 900)
+        abrir.assert_any_call(self.pasta, os.O_RDONLY | os.O_DIRECTORY)
+        self.assertEqual(sincronizar.call_count, 3)
+
+    def test_pasta_e_arquivo_exigem_dono_e_vinculo(self):
+        self.habilitar()
+        info = self.pasta.stat()
+        for uid in (info.st_uid - 1, info.st_uid + 1):
+            falso = mock.Mock(st_uid=uid, st_mode=info.st_mode)
+            with mock.patch.object(Path, "lstat", return_value=falso), self.assertRaises(entrega.Recusa):
+                evento_ler.janela(self.pasta)
+        marco = self.marco.stat()
+        removido = mock.Mock(st_uid=marco.st_uid, st_mode=marco.st_mode, st_nlink=0)
+        with mock.patch.object(evento_ler.os, "fstat", return_value=removido), self.assertRaises(entrega.Recusa):
+            evento_ler.janela(self.pasta)
+
+    def test_janela_exige_inicio_positivo(self):
+        self.habilitar()
+        dados = json.loads(self.marco.read_text())
+        self.marco.write_text(json.dumps(dados | {"inicio": -1}))
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.janela(self.pasta)
+        self.marco.write_text(json.dumps(dados | {"inicio": 1}))
+        self.assertEqual(evento_ler.janela(self.pasta), (1, self.inicio + 900))
 
     def test_falha_fechado_sem_marco(self):
         with self.assertRaises(OSError):

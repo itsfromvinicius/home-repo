@@ -65,6 +65,19 @@ class Disparo(unittest.TestCase):
             crew_ler_issue.rodada()
             chamar.assert_not_called()
 
+    def test_pasta_por_link_nao_inicia_consulta(self):
+        destino = self.pasta / "externa"
+        destino.mkdir(mode=0o700)
+        (destino / "40863462985.json").touch(mode=0o600)
+        (self.pasta / "_ler-476").symlink_to(destino, target_is_directory=True)
+        with (
+            mock.patch.object(crew_ler_issue, "crew", SimpleNamespace(STATE=self.pasta, ROOT=self.pasta)),
+            mock.patch.dict(os.environ, {"CREW_CHIEF_AQUI": "1"}),
+            mock.patch.object(crew_ler_issue.threading, "Thread") as iniciar,
+        ):
+            self.assertIsNone(crew_ler_issue.rodada())
+            iniciar.assert_not_called()
+
     def test_apenas_chief_a_cada_cinco_minutos(self):
         local = self.pasta / "_ler-476"
         local.mkdir(mode=0o700)
