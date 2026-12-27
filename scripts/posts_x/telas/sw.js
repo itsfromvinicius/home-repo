@@ -6,6 +6,8 @@ const CASCA = [
   "app.css",
   "pc.css",
   "nucleo.mjs",
+  "escrita.mjs",
+  "escrita.css",
   "envio.mjs",
   "folhas.mjs",
   "lista.mjs",

@@ -14,6 +14,7 @@ from scripts.posts_x import (
     conectar,
     conferir,
     dono,
+    escrita,
     escolha,
     fila,
     gasto,
@@ -413,6 +414,8 @@ class Pedido(mao.Pedido):
             pedido = mao.json.loads(self.rfile.read(tamanho))
             if not isinstance(pedido, dict):
                 raise revisar.Recusa("pedido ilegível")
+            if acao == "escrita":
+                return self._json(200, escrita.relatorio(self.server.pasta, pedido))
             resposta, aviso = agir(self.server.pasta, acao, pedido, self.server.caminhos)
         except revisar.Recusa as recusa:
             return self._recusar(409, str(recusa), acao, pedido)

@@ -89,10 +89,16 @@ def avisar_a_espera(ficha, em_andamento):
     return bool(em_andamento)
 
 
+def trava_da_vez():
+    return crew.module("crew_fila").trancar(os.path.join(pasta(), "vez.json"), PASSO, "a vez das rodadas pesadas")
+
+
 def minha_vez(ficha, maximo, minimo_gib):
-    with crew.module("crew_fila").trancar(os.path.join(pasta(), "vez.json"), PASSO, "a vez das rodadas pesadas"):
+    with trava_da_vez():
         todas = fichas()
         rodando = [x for x in todas if x["estado"] == "roda"]
+        if any(x.get("leve") for x in rodando):
+            return False
         esperando = sorted((x for x in todas if x["estado"] == "espera"), key=ordem)
         na_frente = bool(esperando) and esperando[0]["id"] != ficha["id"]
         if na_frente or len(rodando) >= vagas(rodando, maximo) or memoria_livre_gib() < minimo_gib:
@@ -137,6 +143,7 @@ def rodar(comando, prioridade, maximo, minimo_gib):
         pid=os.getpid(),
         em=time.time(),
         estado="espera",
+        aceita_leve=True,
         prioridade=prioridade,
         comando=os.path.basename(comando[0]),
         worker=os.environ.get("CREW_AGENT_NAME") or "chief",
@@ -189,3 +196,6 @@ def registrar(sub):
     )
     s.add_argument("comando", nargs=argparse.REMAINDER, help="after `--`: the command")
     s.set_defaults(fn=comando)
+    leve = sub.add_parser("leve", help="um teste unitário de revisão, um por vez, com 256 MiB e 45 s")
+    leve.add_argument("alvo", help="módulo, classe ou método de unittest da lista de scripts/crew_leve.py")
+    leve.set_defaults(fn=lambda a: crew.module("crew_leve").comando(a))

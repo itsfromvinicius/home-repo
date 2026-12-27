@@ -1,0 +1,104 @@
+.ver-escrita {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 4px auto;
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#escrita {
+  margin: auto;
+  padding: 0 16px 20px;
+  width: min(840px, 96vw);
+  max-height: 92dvh;
+  border: 2px solid #111;
+  color: #111;
+  background: white;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#escrita::backdrop {
+  background: #1119;
+}
+#escrita header,
+#escrita label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#escrita header {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+  border-bottom: 2px solid;
+  padding-block: 4px;
+}
+#escrita button {
+  min-height: 44px;
+  padding-inline: 12px;
+  font-weight: 700;
+}
+#escrita [role="status"]:not(:empty) {
+  position: sticky;
+  top: 54px;
+  background: #fff1b8;
+  padding: 8px;
+}
+#escrita fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+#escrita label {
+  margin-block: 12px;
+  font-weight: 650;
+}
+#escrita select {
+  width: min(60%, 300px);
+  min-height: 44px;
+  border: 1px solid #111;
+  background: white;
+  padding: 6px;
+}
+#escrita p {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+#escrita small {
+  display: flow-root;
+  color: #575757;
+  margin-block: 6px;
+}
+#escrita section {
+  padding-top: 12px;
+  border-top: 1px solid #bbb;
+}
+#escrita summary {
+  cursor: pointer;
+  padding-block: 10px;
+  font-weight: 650;
+}
+#escrita .par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 8px;
+}
+#escrita .par > :only-child {
+  grid-column: span 2;
+}
+#escrita .par > :nth-child(2) {
+  border-left: 1px solid #ccc;
+  padding-left: 10px;
+}
+#escrita .par > b {
+  font-size: 15px;
+}
+#escrita .sem-peca {
+  color: #666;
+}
