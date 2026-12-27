@@ -73,12 +73,11 @@ def conferir_abertura(meta, abertura):
 
 def gravar_fechamento(meta, abertura, mesclada):
     nome = meta["name"]
-    with crew.module("crew_decisoes").trancado() if mesclada else contextlib.nullcontext():
-        conferir_abertura(crew.read_meta(nome), abertura)
-        perguntas = crew.module("crew_conversa").pendentes_do_chief(nome, abertura) if mesclada else set()
-        crew.write_meta(meta)
-        if perguntas:
-            crew.module("crew_conversa").fechar_perguntas(nome, perguntas, abertura)
+    conferir_abertura(crew.read_meta(nome), abertura)
+    perguntas = crew.module("crew_conversa").pendentes_do_chief(nome, abertura) if mesclada else set()
+    crew.write_meta(meta)
+    if perguntas:
+        crew.module("crew_conversa").fechar_perguntas(nome, perguntas, abertura)
 
 
 def derrubar(a, abertura=None, mesclada=False):
@@ -91,11 +90,13 @@ def derrubar(a, abertura=None, mesclada=False):
             conferir_abertura(meta, abertura)
             conferir_abertura(meta, getattr(a, "abertura", abertura))
         avisos = recusar_de_novo(a, meta)
-        notas = crew.take_down(meta, a.force) + avisos
-        meta["closed"] = crew.now("auto")
-        with meta_trancado(nome):
-            vinculos = crew.module("crew_vinculo")
-            registro = vinculos.capturar(meta, notas)
-            gravar_fechamento(meta, abertura, mesclada)
+        vinculos = crew.module("crew_vinculo")
+        with crew.module("crew_decisoes").trancado() if mesclada else contextlib.nullcontext():
+            with meta_trancado(nome):
+                conferir_abertura(crew.read_meta(nome), abertura)
+                notas = crew.take_down(meta, a.force) + avisos
+                meta["closed"] = crew.now("auto")
+                registro = vinculos.capturar(meta, notas)
+                gravar_fechamento(meta, abertura, mesclada)
         vinculos.salvar(registro, notas)
     return meta, notas

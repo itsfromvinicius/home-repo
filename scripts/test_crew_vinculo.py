@@ -168,6 +168,30 @@ class Vinculo(Base):
         ds = self.crew.decisions()
         self.assertEqual((ds["P1"]["status"], ds["P2"]["status"]), ("closed", "open"))
 
+    def test_trava_de_decisoes_indisponivel_falha_antes_de_derrubar_e_permite_repetir(self):
+        fila = self.crew.module("crew_fila")
+        decisoes = self.crew.module("crew_decisoes")
+        self.pergunta("P1", abertura=self.meta["started"])
+        with (
+            patch.object(fila, "ESPERA_DA_TRAVA_SEGUNDOS", 0),
+            patch.object(self.crew, "snapshot", return_value=dict(merged=True)),
+            patch.object(self.crew, "take_down", wraps=self.crew.take_down) as derruba,
+        ):
+            with decisoes.trancado():
+                with self.assertRaisesRegex(self.crew.Fail, "lista de perguntas está trancada"):
+                    self.close("privado")
+                derruba.assert_not_called()
+                self.assertNotIn("closed", self.crew.read_meta("privado"))
+                self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
+                self.assertFalse(self.pasta.exists())
+            self.assertTrue(self.close("privado")["ok"])
+            self.assertTrue(self.crew.read_meta("privado")["closed"])
+            self.assertEqual(self.crew.decisions()["P1"]["status"], "closed")
+            with self.assertRaises(self.crew.Fail):
+                self.close("privado")
+            derruba.assert_called_once()
+            self.assertEqual(len(list(self.pasta.glob("*.json"))), 1)
+
     def test_fechamento_repetido_nao_altera_perguntas(self):
         with patch.object(self.crew, "snapshot", return_value=dict(merged=True)):
             self.close("privado")
