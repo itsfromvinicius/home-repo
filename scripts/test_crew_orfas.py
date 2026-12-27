@@ -49,7 +49,7 @@ class CodigoSemPr(VigiaCase):
 
     def test_filtra_sem_perder_escapes_ou_ultima_linha_sem_quebra(self):
         with open(self.crew.EVENTS, "wb") as f:
-            f.write(b'null\r\n{"kind":"report_written",\n{"kind":"other","message":"report_written","worker":"c"}\n')
+            f.write(b'null\r\n{"kind":"report_written",\n{"kind":"told","message":"report_written","worker":"c"}\n')
             f.write(b'{"kind":"report\\u005fwritten","worker":"a","msg":"\xff"}\r')
             f.write(b'{"worker":"b","kind":"report_written"}')
         eventos = self.crew.read_events()
