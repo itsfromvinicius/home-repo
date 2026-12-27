@@ -22,6 +22,7 @@ from scripts.posts_x import (
     mao,
     marcar,
     na_mao,
+    outras,
     publicar,
     recebidos,
     responder,
@@ -399,6 +400,8 @@ class Pedido(mao.Pedido):
         acao = self.path.removeprefix("/app/")
         if acao == self.path or self.headers.get(mao.CABECALHO) != "1":
             return self._json(403, {"erro": "pedido recusado"})
+        if acao == "ideias":
+            return outras.ler(self)
         impedido = self._impedido(acao in PUBLICA)
         if impedido:
             return self._json(403, {"erro": impedido})

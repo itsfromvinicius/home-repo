@@ -26,9 +26,16 @@
 <link rel="stylesheet" href="pc.css" media="(min-width: 900px)">
 <link rel="stylesheet" href="escrita.css">
 <script type="module" src="escrita.mjs"></script>
+<link rel="stylesheet" href="outras.css">
+<script type="module" src="outras.mjs"></script>
 </head>
 <body>
-<nav class="abas"><a href="./" aria-current="page">Posts</a><a href="responder.html">Responder <b></b></a></nav>
+<nav class="abas"><a href="./" aria-current="page">Posts</a><a href="responder.html">Responder <b></b></a><button type="button" id="outras" aria-haspopup="dialog">Outras ideias</button></nav>
+<dialog id="ideias" aria-labelledby="titulo-ideias">
+<header><h2 id="titulo-ideias">Outras ideias</h2><button type="button" class="leve">Fechar</button></header>
+<p>Fio · só para avaliar</p>
+<div aria-live="polite"></div>
+</dialog>
 <main id="app"><p class="carregando">Carregando os posts…</p></main>
 <dialog id="folha"></dialog>
 <button id="marcado" class="marcar" data-a="anotar" hidden>Anotar o trecho marcado</button>
