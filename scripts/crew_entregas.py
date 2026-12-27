@@ -89,6 +89,7 @@ def conferir_quem(quem):
     chefes = crew.module("crew_chefes")
     if quem == "chief" or quem in chefes.FRENTES:
         return
+    crew.module("crew_fila_abrir").conferir_cancelamento(quem)
     frota = crew.module("crew_frota")
     if not re.fullmatch(r"[\w-]+", quem) or not (frota.na_vps(quem) or frota.onde_esta(quem)):
         raise Fail(PASSO, "responsável ausente ou fechado: %s; use chief até repassar" % quem)

@@ -109,6 +109,37 @@ class Entregas(CasoDeFechar):
         self.assertEqual(self.caixa.read_text().count(mapa), 1)
         self.assertNotIn(foto, self.caixa.read_text())
 
+    def test_cancelamento_travado_nao_abre_e_pode_ser_repetido(self):
+        nome = "t-mapa"
+        fila = self.crew.module("crew_fila")
+        cancelar = self.crew.module("crew_fila_abrir").desistir
+        fila.gravar([dict(name=nome, pedido=dict(repo="Test", task="mapa"))])
+        _, mapa, foto = self.separar(self.fala, ("chief", "Coleção"), (nome, "Mapa"), (nome, "Foto"))
+        with (self.pagina / ".sync-trava").open("a+b") as trava, mock.patch.object(self.modulo, "time") as relogio:
+            self.assertTrue(fila.tentar_travar(trava))
+            relogio.monotonic.side_effect = [0, 11]
+            with self.assertRaisesRegex(self.crew.Fail, "trancados"):
+                cancelar(nome, "Sem vaga")
+            relogio.sleep.assert_not_called()
+        self.assertEqual([t["name"] for t in fila.ler()], [nome])
+        self.assertFalse(any(e["kind"] == "fila_tirada" for e in self.events()))
+        with mock.patch.object(fila, "decidir", side_effect=AssertionError("cancelada")):
+            fila.rodada()
+        with self.assertRaisesRegex(self.crew.Fail, "cancelamento pendente"):
+            self.modulo.conferir_quem(nome)
+        with self.assertRaisesRegex(self.crew.Fail, "cancelamento pendente"):
+            with self.crew.module("crew_fila_abrir").nome_preso(nome):
+                self.fail("nome liberado durante o cancelamento")
+        self.anotar(foto, "andando", "t-job")
+        cancelar(nome, "Sem vaga")
+        with self.assertRaisesRegex(self.crew.Fail, "nenhuma Tarefa 't-mapa' na Fila"):
+            cancelar(nome, "Sem vaga")
+        self.assertFalse(fila.ler())
+        self.assertEqual([e["worker"] for e in self.events() if e["kind"] == "fila_tirada"], [nome])
+        self.assertEqual([p["id"] for p in self.modulo.abertos("chief")], [self.fala, mapa])
+        self.assertEqual([p["id"] for p in self.modulo.abertos("t-job")], [foto])
+        self.assertEqual(self.caixa.read_text().count(mapa), 1)
+
     def test_cancelamento_remoto_repetido_nao_duplica_devolucao(self):
         self.anotar("p1", "andando", "t-lua")
         self.anotar("p2", "andando", "t-lua")

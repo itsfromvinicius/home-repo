@@ -29,8 +29,17 @@ def vez():
         yield fila().tentar_travar(trava)
 
 
-def nome_preso(nome):
-    return fila().trancar(os.path.join(crew.STATE, "_abrindo", nome), "abrindo", "%s está sendo aberto" % nome)
+def conferir_cancelamento(nome):
+    if any(t["name"] == nome and t.get("cancelando") for t in fila().ler()):
+        raise Fail("fila", "cancelamento pendente: repita --tirar %s com --motivo" % nome)
+
+
+@contextlib.contextmanager
+def nome_preso(nome, retirando=False):
+    with fila().trancar(os.path.join(crew.STATE, "_abrindo", nome), "abrindo", "%s está sendo aberto" % nome):
+        if not retirando:
+            conferir_cancelamento(nome)
+        yield
 
 
 def mudar(nome, **campos):
@@ -69,6 +78,8 @@ def descartar_a_que_nao_lancou(tarefa):
 def por_abrir(tarefas):
     restam = []
     for tarefa in tarefas:
+        if tarefa.get("cancelando"):
+            continue
         if tarefa.get("abrindo"):
             descartar_a_que_nao_lancou(tarefa)
         if ja_aberta(tarefa):
@@ -245,14 +256,16 @@ def soltar_a_pr(tarefa):
 def desistir(nome, motivo):
     if not (motivo or "").strip():
         raise Fail("fila", 'diga por que a Tarefa sai: --tirar %s --motivo "..."' % nome)
-    with esperar_a_vez(), nome_preso(nome):
+    with esperar_a_vez(), nome_preso(nome, retirando=True):
         tarefa = next((tarefa for tarefa in fila().ler_com_trava() if tarefa["name"] == nome), None)
         if not tarefa:
             raise Fail("fila", "nenhuma Tarefa %r na Fila (veja `fila`)" % nome)
-        if not por_abrir([tarefa]):
-            raise Fail("fila", "%s já abriu e saiu da Fila; para parar o worker use `close %s`" % (nome, nome))
+        if not tarefa.get("cancelando"):
+            if not por_abrir([tarefa]):
+                raise Fail("fila", "%s já abriu e saiu da Fila; para parar o worker use `close %s`" % (nome, nome))
+            mudar(nome, cancelando=True, espera="cancelamento pendente; repita --tirar com --motivo")
+        crew.module("crew_entregas").devolver(nome)
         sobrou = o_que_sobrou(tarefa)
         soltar_a_pr(tarefa)
         tirar(nome)
-        crew.module("crew_entregas").devolver(nome)
     crew.emit("fila_tirada", nome, motivo=motivo.strip(), **(dict(sobrou=sobrou) if sobrou else {}))
