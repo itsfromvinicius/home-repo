@@ -148,7 +148,7 @@ def leitura_de(maquina):
     return leitura
 
 
-SEM_COTA_CLAUDE = ("agy/", "openai-codex/")
+SEM_COTA_CLAUDE = ("agy/", "openai-codex/", "openai/")
 
 
 def gasta_claude(a):
