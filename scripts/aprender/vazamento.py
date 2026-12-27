@@ -6,7 +6,7 @@ import sys
 from itertools import count
 from pathlib import Path
 
-from scripts.aprender import barrar, fontes
+from scripts.aprender import barrar, corpo_pr, fontes
 from scripts.coletor import filtro
 
 PERSONA = Path.home() / "video-dados/persona"
@@ -21,6 +21,7 @@ DE_CODIGO = frozenset("=()[]{}")
 MENOR_NOME = 4
 MENSAGEM = "mensagem do commit"
 TUDO_QUE_SOBE = "--tudo-que-sobe"
+CORPO = "--corpo-pr"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
 
@@ -162,13 +163,25 @@ def _novas(lados, base):
     return novas_na_branch & ainda_fora_da_main
 
 
-def _conferir(mensagem, persona, mesa, tudo):
+def _texto(mensagem, modo):
+    if modo != CORPO:
+        return list(_da_mensagem(mensagem)), set()
+    corpo = mensagem.read_text(encoding="utf-8")
+    numeros = corpo_pr.metadados(corpo, _git("rev-parse", "HEAD").strip())
+    linhas = [(MENSAGEM, i, linha) for i, linha in enumerate(corpo.split("\n"), 1)]
+    return linhas, numeros
+
+
+def _conferir(mensagem, persona, mesa, modo):
     lados = _lados()
     base = _base_na_main(lados)
-    if not (tudo or _da_area(base)):
+    if not (modo or _da_area(base)):
         return []
-    linhas = [*_novas(lados, base), *_da_mensagem(mensagem)]
-    return sorted({*_nas_listas(linhas, persona), *_nas_mensagens(linhas, persona, mesa)})
+    novas = _novas(lados, base)
+    texto, metadados = _texto(mensagem, modo)
+    prosa = [linha for linha in texto if linha[1] not in metadados]
+    listas = _nas_listas([*novas, *texto], persona)
+    return sorted({*listas, *_nas_mensagens([*novas, *prosa], persona, mesa)})
 
 
 def _recusar(motivo):
@@ -179,7 +192,14 @@ def _recusar(motivo):
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
     pedidos = argumentos or sys.argv[1:]
     try:
-        achados = _conferir(Path(pedidos[-1]), persona, mesa, TUDO_QUE_SOBE in pedidos)
+        modo = TUDO_QUE_SOBE in pedidos
+        if CORPO in pedidos:
+            if pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
+                raise corpo_pr.Invalido
+            modo = CORPO
+        achados = _conferir(Path(pedidos[-1]), persona, mesa, modo)
+    except corpo_pr.Invalido:
+        return _recusar("corpo da PR fora do modelo ou de outro head")
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}")
     except Exception as erro:

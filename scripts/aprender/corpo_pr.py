@@ -1,0 +1,60 @@
+from scripts.freios import registro_da_pr as registro
+from scripts.freios import registro_texto as md
+
+CAMPO = "**Atenção:** " + "ALTA"
+TITULO = f"## {registro.SECAO_DA_PROVA}"
+RISCO = "Merge Danger"
+SECOES = ("Summary", "Evidence", RISCO, registro.SECAO_DA_PROVA)
+
+
+class Invalido(ValueError):
+    pass
+
+
+def _secoes(linhas):
+    titulos = [linha.crua for linha in linhas if linha.nivel in (1, 2)]
+    if titulos != [f"## {nome}" for nome in SECOES]:
+        raise Invalido
+    for nome in SECOES:
+        secao = md.trecho_da_secao(linhas, nome)
+        if not any(linha.texto for linha in secao):
+            raise Invalido
+
+
+def _prova(linhas, head):
+    prova = [linha.crua for linha in md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA) if linha.vale and linha.texto]
+    if len(prova) < 2 or prova[1] != f"Head: {head}":
+        raise Invalido
+    if prova[0] not in (registro.FRASE, "BLOQUEADA-parcial"):
+        raise Invalido
+    if md.valores_de(prova, "Head") != [head] or prova.count(registro.FRASE) + prova.count("BLOQUEADA-parcial") != 1:
+        raise Invalido
+
+
+def _risco(linhas):
+    secao = [linha for linha in md.trecho_da_secao(linhas, RISCO) if linha.crua.strip()]
+    if len(secao) != 5 or not all(linha.puro for linha in secao):
+        raise Invalido
+    porta, alcance, campo, categoria, issue = secao
+    if porta.crua not in ("**Door:** one-way", "**Door:** two-way"):
+        raise Invalido
+    if not alcance.crua.startswith("**Blast Radius:** ") or not md.valores_de([alcance.texto], "Blast Radius"):
+        raise Invalido
+    if campo.crua != CAMPO or not categoria.crua.startswith("**Categoria:** "):
+        raise Invalido
+    if registro.falta_da_issue([issue], "itsfromvinicius/home-repo"):
+        raise Invalido
+
+
+def metadados(corpo, head):
+    linhas = md.linhas_do_corpo(corpo)
+    _secoes(linhas)
+    _prova(linhas, head)
+    _risco(linhas)
+    textos = [linha.texto for linha in linhas if linha.vale]
+    if md.valores_de(textos, "Atenção") != ["ALTA"] or registro.falta_da_categoria(textos, registro.ler_categorias()):
+        raise Invalido
+    originais = corpo.split("\n")
+    if originais.count(CAMPO) != 1 or originais.count(TITULO) != 1:
+        raise Invalido
+    return {originais.index(CAMPO) + 1, originais.index(TITULO) + 1}
