@@ -73,7 +73,7 @@ FALSOS = {
 
 
 class Paralelo(Repo):
-    def rodar(self, jobs, quantos=3, prazo_s=60):
+    def rodar(self, jobs, quantos=3, prazo_s=60, fatia=(0, 1)):
         programa = self.pasta / "cosmic-ray"
         programa.write_text(f"#!{sys.executable}\n{PROGRAMA}")
         programa.chmod(0o755)
@@ -86,7 +86,7 @@ class Paralelo(Repo):
         self.escrever("m.py", "x = 1\ny = 2\n")
         self.avisos = []
         with mock.patch.dict(sys.modules, FALSOS), mock.patch.object(python_cosmic, "_programa", lambda: str(programa)):
-            return aqui.rodar(self.raiz, "HEAD", limites=aqui.Limites(prazo_s, quantos, self.avisos.append))
+            return aqui.rodar(self.raiz, "HEAD", limites=aqui.Limites(prazo_s, quantos, self.avisos.append, fatia))
 
     def test_fatias_cobrem_todos_uma_vez(self):
         for total, quantas in ((10, 3), (2, 8), (0, 4), (7, 1)):
@@ -100,6 +100,21 @@ class Paralelo(Repo):
         self.assertEqual(sum(m.get("por_tempo", False) for m in dados["mutantes"]), 1)
         self.assertIn("1 mortos por tempo", relatorio.texto(dados))
         self.assertIn("andamento: m.py: 7/7 mutantes, 1 vivos", " ".join(self.avisos))
+
+    def test_maquina_nao_roda_o_mutante_de_outra(self):
+        dados = self.rodar([f"morto{n}" for n in range(6)] + ["trava"], quantos=2, prazo_s=20, fatia=(1, 3))
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"] * 2)
+        self.assertEqual(dados["problemas"], [])
+
+    def test_divisao_nao_depende_do_identificador_sorteado(self):
+        def spec(vez):
+            return types.SimpleNamespace(start_pos=(2, 0), operator_name="op", occurrence=vez)
+
+        banco = mock.Mock()
+        with mock.patch.dict(sys.modules, FALSOS):
+            um = python_cosmic._so_desta_maquina(banco, {"b": spec(0), "a": spec(1)}, (0, 2))
+            outro = python_cosmic._so_desta_maquina(banco, {"c": spec(0), "d": spec(1)}, (1, 2))
+        self.assertEqual((um, outro), (["b"], ["d"]))
 
     def test_prazo_estourado_entrega_parcial_reprovado(self):
         inicio = time.monotonic()

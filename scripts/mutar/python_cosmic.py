@@ -54,6 +54,22 @@ def _descartar(banco, linhas):
     return len(itens), {item.job_id: item.mutations[0] for item in itens if item.job_id not in set(fora)}
 
 
+def _lugar(spec):
+    extras = getattr(spec, "operator_args", None), getattr(spec, "occurrence", 0)
+    return spec.start_pos, spec.operator_name, str(extras[0]), extras[1]
+
+
+def _so_desta_maquina(banco, ficam, fatia):
+    from cosmic_ray.work_item import WorkerOutcome, WorkResult
+
+    jobs = sorted(ficam, key=lambda job: (_lugar(ficam[job]), job))
+    primeira, quantas = fatia
+    alheios = [job for n, job in enumerate(jobs) if n % quantas != primeira]
+    if alheios:
+        banco.set_multiple_results(alheios, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="de outra máquina"))
+    return jobs[primeira::quantas]
+
+
 def trecho_do_diff(texto):
     tirada, posta = [], []
     for linha in (texto or "").splitlines():
@@ -155,8 +171,6 @@ def mutar(pedido):
     _cosmic(copia, "init", str(cfg), str(sessao))
     with use_db(sessao, WorkDB.Mode.open) as banco:
         total, ficam = _descartar(banco, pedido.linhas)
-    jobs = sorted(ficam, key=lambda job: (ficam[job].start_pos, ficam[job].operator_name, job))
-    primeira, quantas = pedido.fatia
-    jobs = jobs[primeira::quantas]
+        jobs = _so_desta_maquina(banco, ficam, pedido.fatia)
     resultados = _executar(pedido, cfg, sessao, jobs) if jobs and time.monotonic() < pedido.fim else {}
-    return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items() if job in set(jobs)]
+    return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items() if job in jobs]
