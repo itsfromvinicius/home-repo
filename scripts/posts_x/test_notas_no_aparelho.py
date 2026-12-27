@@ -36,7 +36,10 @@ class NotasNoAparelho(DoApp):
         servidor = app.servidor(self.pasta, 0, AQUI / "telas", None)
         servidor.RequestHandlerClass = ComAtos
         servidor.caminhos, servidor.avisar = self.caminhos(), lambda *_: None
-        servidor.atos = {"/teste/versao": self.outra_versao, "/teste/para": lambda: (self.pasta / "PARADO-api").write_text("x")}
+        servidor.atos = {
+            "/teste/versao": self.outra_versao,
+            "/teste/para": lambda: (self.pasta / "PARADO-api").write_text("x"),
+        }
         threading.Thread(target=servidor.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)

@@ -66,7 +66,13 @@ class Tela(DoApp):
     def encher(self):
         dados = revisar.ler(self.pasta)
         imagem = revisar.guardar_imagem(self.pasta, desenho((255, 214, 10)))
-        dados["posts"][0]["versoes"][-1] = {"n": 1, "texto": "A thread about my home agents.", "imagem": imagem, "mudou": "", "checado": True}
+        dados["posts"][0]["versoes"][-1] = {
+            "n": 1,
+            "texto": "A thread about my home agents.",
+            "imagem": imagem,
+            "mudou": "",
+            "checado": True,
+        }
         dados["posts"][0]["versoes"][-1]["pt"] = "Uma sequência sobre os meus agentes de casa."
         for numero, frase in TEXTOS.items():
             versao = {"n": 1, "texto": frase, "imagem": imagem if numero != "c" else "", "mudou": "", "checado": True}
@@ -104,10 +110,15 @@ class Tela(DoApp):
         self.ve(".barra button", texto)
 
     def aviso(self, trecho):
-        self.pagina.wait_for_function("t => { const a = document.querySelector('#aviso'); return !a.hidden && a.textContent.includes(t); }", arg=trecho)
+        self.pagina.wait_for_function(
+            "t => { const a = document.querySelector('#aviso'); return !a.hidden && a.textContent.includes(t); }",
+            arg=trecho,
+        )
 
     def ve(self, seletor, trecho):
-        self.pagina.wait_for_function("([s, t]) => document.querySelector(s)?.textContent.includes(t)", arg=[seletor, trecho])
+        self.pagina.wait_for_function(
+            "([s, t]) => document.querySelector(s)?.textContent.includes(t)", arg=[seletor, trecho]
+        )
 
     def foto(self, nome):
         if FOTOS:
@@ -143,7 +154,9 @@ class Tela(DoApp):
 
     def cabe(self, nome):
         self.foto(nome)
-        self.assertEqual(self.medir(), {"largura": 0, "passa": [], "fora": [], "baixos": [], "cortados": [], "tapados": []}, nome)
+        self.assertEqual(
+            self.medir(), {"largura": 0, "passa": [], "fora": [], "baixos": [], "cortados": [], "tapados": []}, nome
+        )
 
 
 class NoCelular(Tela):
@@ -161,7 +174,12 @@ class NoCelular(Tela):
         self.cabe("1-decidir-sem-caminho")
         self.tocar("caminhos")
         self.foto("2-por-onde")
-        self.assertEqual(self.pagina.locator(".caminhos button").evaluate_all("bs => bs.map(b => [b.firstChild.textContent, b.disabled])"), [["API", False], ["Robô", True], ["Agente", True], ["À mão", False]])
+        self.assertEqual(
+            self.pagina.locator(".caminhos button").evaluate_all(
+                "bs => bs.map(b => [b.firstChild.textContent, b.disabled])"
+            ),
+            [["API", False], ["Robô", True], ["Agente", True], ["À mão", False]],
+        )
         for caminho in ("site", "pc"):
             self.ve(f'[data-caminho="{caminho}"]', "Ainda não ligado")
         self.tocar("fechar")
@@ -328,7 +346,9 @@ class NoCelular(Tela):
     def test_versao_nova_diz_o_que_mudou_e_mostra_como_era(self):
         dados = revisar.ler(self.pasta)
         dados["posts"][0]["estado"] = "para revisar"
-        dados["posts"][0]["versoes"].append({"n": 2, "texto": "A shorter thread.", "imagem": "", "mudou": "Mais curto" + " e mais direto" * 30})
+        dados["posts"][0]["versoes"].append(
+            {"n": 2, "texto": "A shorter thread.", "imagem": "", "mudou": "Mais curto" + " e mais direto" * 30}
+        )
         revisar.gravar(self.pasta, dados)
         self.abrir()
         self.quantos("Faltam 4")

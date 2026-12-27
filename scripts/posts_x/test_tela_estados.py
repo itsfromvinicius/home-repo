@@ -228,7 +228,7 @@ class Estados(test_tela_pagina.Tela):
     def test_apagar_as_notas_tem_volta(self):
         self.abrir()
         self.tocar("anotar", ".linha")
-        self.tocar("notaPronta", ' >> nth=0')
+        self.tocar("notaPronta", " >> nth=0")
         self.tocar("limparNotas")
         self.aviso("Nota apagada")
         self.tocar("desfazer")

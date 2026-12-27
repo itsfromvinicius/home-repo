@@ -19,7 +19,12 @@ class PainelNoPC(test_tela_pagina.Tela):
     def formatos(self):
         dados = revisar.ler(self.pasta)
         imagem = dados["posts"][0]["versoes"][-1]["imagem"]
-        casos = {"curto-sem": (CURTO, ""), "curto-com": (CURTO + " Pic.", imagem), "longo-sem": (COMPRIDO, ""), "longo-com": (COMPRIDO + " Pic.", imagem)}
+        casos = {
+            "curto-sem": (CURTO, ""),
+            "curto-com": (CURTO + " Pic.", imagem),
+            "longo-sem": (COMPRIDO, ""),
+            "longo-com": (COMPRIDO + " Pic.", imagem),
+        }
         dados["posts"] = dados["posts"][:1]
         for numero, (texto, dela) in casos.items():
             versao = {"n": 1, "texto": texto, "imagem": dela, "mudou": "mais curto", "checado": True}

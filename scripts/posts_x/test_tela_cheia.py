@@ -37,17 +37,17 @@ class Cheia(Tela):
         self.pagina.wait_for_function("!document.querySelector('#folha').open")
 
     def lugar(self):
-        return self.pagina.evaluate("() => { const p = document.querySelector('.papel'); return [p.dataset.rola, Math.round(p.scrollTop)]; }")
+        return self.pagina.evaluate(
+            "() => { const p = document.querySelector('.papel'); return [p.dataset.rola, Math.round(p.scrollTop)]; }"
+        )
 
     def largura(self):
         return self.pagina.evaluate(CAIXA)["largura"]
 
     def no_segundo(self):
         self.abrir()
-        self.tocar("andar", '[data-passo="1"]')
-        self.pagina.wait_for_function("document.querySelector('.papel').dataset.rola !== 'a'")
-        self.tocar("andar", '[data-passo="-1"]')
-        self.pagina.wait_for_function("document.querySelector('.papel').scrollHeight > document.querySelector('.papel').clientHeight")
+        self.abrir_o("b")
+        self.abrir_o("a")
         self.pagina.locator(".papel .anotavel").first.scroll_into_view_if_needed()
         return self.lugar()
 

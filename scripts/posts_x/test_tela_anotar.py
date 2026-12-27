@@ -76,14 +76,19 @@ class NoCelular(Anotar):
         imagem = revisar.ler(self.pasta)["posts"][0]["versoes"][-1]["imagem"]
         versao = self.dados()["versao"]
         guardadas = [(n["alvo"], n["trecho"], n["comentario"], n["versao"]) for n in self.notas()]
-        self.assertEqual(guardadas, [
-            ("texto", LINHAS[0], "gancho fraco aqui", versao),
-            ("texto", LINHAS[1], "não entendi esta", versao),
-            ("imagem", imagem, "tira isto da imagem", versao),
-        ])
+        self.assertEqual(
+            guardadas,
+            [
+                ("texto", LINHAS[0], "gancho fraco aqui", versao),
+                ("texto", LINHAS[1], "não entendi esta", versao),
+                ("imagem", imagem, "tira isto da imagem", versao),
+            ],
+        )
         ponto = self.notas()[-1]
         self.assertTrue(abs(ponto["x"] - 25) <= 2 and abs(ponto["y"] - 30) <= 2, ponto)
-        self.assertEqual((len(pedidos), len({n["uid"] for n in self.notas()}), self.dados()["estado"]), (1, 3, "mudando"))
+        self.assertEqual(
+            (len(pedidos), len({n["uid"] for n in self.notas()}), self.dados()["estado"]), (1, 3, "mudando")
+        )
         self.tocar("focar", '[data-id="a"]')
         self.ve(".recado", "não entendi esta")
         self.ve(".recado", "Indo para o escritor")
@@ -118,7 +123,10 @@ class NoCelular(Anotar):
         self.cabe("45-nota-da-versao-anterior")
         self.mandar("1 nota")
         self.aviso("1 nota indo para o escritor")
-        self.assertEqual([(n["versao"], n["trecho"], n["comentario"]) for n in self.notas()], [(velha, LINHAS[0], "escrita pela metade")])
+        self.assertEqual(
+            [(n["versao"], n["trecho"], n["comentario"]) for n in self.notas()],
+            [(velha, LINHAS[0], "escrita pela metade")],
+        )
 
     def test_sem_internet_as_notas_vao_uma_vez_quando_ela_volta(self):
         self.abrir()
@@ -187,7 +195,10 @@ class NoCelular(Anotar):
         self.foto("47-sequencia")
         self.mandar("2 notas")
         self.aviso("2 notas indo para o escritor")
-        self.assertEqual([(n["alvo"], n["comentario"]) for n in self.notas()], [("texto", "na segunda"), ("imagem", "imagem da segunda")])
+        self.assertEqual(
+            [(n["alvo"], n["comentario"]) for n in self.notas()],
+            [("texto", "na segunda"), ("imagem", "imagem da segunda")],
+        )
 
 
 class NoPC(Anotar):
