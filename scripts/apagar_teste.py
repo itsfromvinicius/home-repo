@@ -225,6 +225,19 @@ def provar(post, dormir):
     return False
 
 
+def apagar_e_provar(post, link, ambiente):
+    dizer = ambiente.dizer
+    try:
+        dizer(f"Resposta ao pedido de apagar: {post.apagar()}")
+    except Exception as erro:
+        dizer(f"Sem resposta clara ao pedido de apagar: {motivo(erro)}")
+    if provar(post, ambiente.dormir):
+        dizer("APAGADO: a rede não mostra mais o post")
+        return 0
+    dizer(f"NÃO SEI se apagou: abra {link} e confira. Não repeti o pedido")
+    return 2
+
+
 def rodar(rede, apagar=False, ambiente=DE_VERDADE):
     dizer = ambiente.dizer
     try:
@@ -240,15 +253,7 @@ def rodar(rede, apagar=False, ambiente=DE_VERDADE):
     if not apagar:
         dizer("Só conferi. Para apagar, repita com --apagar")
         return 0
-    try:
-        dizer(f"Resposta ao pedido de apagar: {post.apagar()}")
-    except Exception as erro:
-        dizer(f"Sem resposta clara ao pedido de apagar: {motivo(erro)}")
-    if provar(post, ambiente.dormir):
-        dizer("APAGADO: a rede não mostra mais o post")
-        return 0
-    dizer(f"NÃO SEI se apagou: abra {link} e confira. Não repeti o pedido")
-    return 2
+    return apagar_e_provar(post, link, ambiente)
 
 
 def main(argv=None):
