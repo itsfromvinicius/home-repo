@@ -128,7 +128,8 @@ class Vazamento(unittest.TestCase):
         self.recusado(self.conferir_texto(corpo), "frase de mensagem real")
         self.aceito(self.conferir_texto(corpo, "--corpo-pr"))
         self.recusado(self.conferir_texto(campo, "--corpo-pr"), "corpo")
-        for extra in (CURTA, f"## {CURTA}", f'"{campo}"'):
+        self.recusado(self.conferir_texto(f"{corpo}\n## {CURTA}", "--corpo-pr"), "corpo")
+        for extra in (CURTA, f"### {CURTA}", f'"{campo}"'):
             self.recusado(self.conferir_texto(f"{corpo}\n{extra}", "--corpo-pr"), "frase de mensagem real")
         self.recusado(self.commitar(campo, "x"), "frase de mensagem real")
         self.escrever(self.repo / "nota.md", campo)
