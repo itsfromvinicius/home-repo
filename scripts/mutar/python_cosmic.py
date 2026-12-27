@@ -1,7 +1,10 @@
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
+
+from scripts.mutar import processos
 
 ESTADOS = {"killed": "morto", "survived": "vivo", "incompetent": "invalido"}
 DE_BITS = {"BitOr", "BitAnd", "BitXor", "LShift", "RShift"}
@@ -9,8 +12,12 @@ DE_IDENTIDADE = {"Is", "IsNot"}
 RUIDO = {"ReplaceBinaryOperator": DE_BITS, "ReplaceComparisonOperator": DE_IDENTIDADE}
 
 
+def _programa():
+    return shutil.which("cosmic-ray") or "cosmic-ray"
+
+
 def _cosmic(copia, *args):
-    subprocess.run([shutil.which("cosmic-ray") or "cosmic-ray", *args], cwd=copia, check=True)
+    subprocess.run([_programa(), *args], cwd=copia, check=True)
 
 
 def configuracao(arquivo, comando, limite_s):
@@ -41,7 +48,9 @@ def _descartar(banco, linhas):
     itens = list(banco.work_items)
     fora = [i.job_id for i in itens if not any(toca(m, linhas) and not ruido(m.operator_name) for m in i.mutations)]
     if fora:
-        banco.set_multiple_results(fora, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="fora das linhas mudadas ou troca de ruído"))
+        banco.set_multiple_results(
+            fora, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="fora das linhas mudadas ou troca de ruído")
+        )
     return len(itens), {item.job_id: item.mutations[0] for item in itens if item.job_id not in set(fora)}
 
 
@@ -58,14 +67,81 @@ def trecho_do_diff(texto):
 def _mutante(arquivo, spec, resultado):
     codigo, mutacao = trecho_do_diff(resultado.diff if resultado else "")
     desfecho = resultado.test_outcome if resultado else None
-    return {
+    estado = ESTADOS.get(getattr(desfecho, "value", None), "nao_rodado")
+    mutante = {
         "arquivo": arquivo,
         "linha": spec.start_pos[0],
         "operador": spec.operator_name,
         "codigo": codigo,
         "mutacao": mutacao,
-        "estado": ESTADOS.get(getattr(desfecho, "value", None), "nao_rodado"),
+        "estado": estado,
     }
+    if estado == "morto" and getattr(resultado, "output", None) == "timeout":
+        mutante["por_tempo"] = True
+    return mutante
+
+
+def fatias(jobs, quantas):
+    return [jobs[i::quantas] for i in range(min(quantas, len(jobs)))]
+
+
+def _resultados(sessao, fatia):
+    from cosmic_ray.work_db import WorkDB, use_db
+
+    with use_db(sessao, WorkDB.Mode.open) as banco:
+        todos = dict(banco.results)
+    return {job: todos[job] for job in fatia if job in todos}
+
+
+def _repartir(sessao, jobs, quantas):
+    from cosmic_ray.work_db import WorkDB, use_db
+    from cosmic_ray.work_item import WorkerOutcome, WorkResult
+
+    partes = []
+    for numero, fatia in enumerate(fatias(jobs, quantas)):
+        parte = sessao.with_name(f"cosmic-{numero}.sqlite")
+        shutil.copyfile(sessao, parte)
+        alheios = [job for job in jobs if job not in set(fatia)]
+        if alheios:
+            with use_db(parte, WorkDB.Mode.open) as banco:
+                banco.set_multiple_results(
+                    alheios, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="de outra fatia")
+                )
+        partes.append((parte, fatia))
+    return partes
+
+
+def _andamento(pedido, partes, inicio):
+    feitos = vivos = 0
+    for parte, fatia in partes:
+        try:
+            resultados = _resultados(parte, fatia).values()
+        except Exception:  # noqa: BLE001
+            continue
+        feitos += len(resultados)
+        vivos += sum(getattr(r.test_outcome, "value", None) == "survived" for r in resultados)
+    total = sum(len(fatia) for _, fatia in partes)
+    gasto = time.monotonic() - inicio
+    pedido.avisar(f"andamento: {pedido.arquivo}: {feitos}/{total} mutantes, {vivos} vivos, {gasto:.0f} s")
+
+
+def _executar(pedido, cfg, sessao, jobs):
+    copias = pedido.copias or (pedido.copia,)
+    partes = _repartir(sessao, jobs, len(copias))
+    tarefas = [([_programa(), "exec", str(cfg), str(parte)], copia) for (parte, _), copia in zip(partes, copias)]
+    inicio = time.monotonic()
+    pedido.avisar(f"andamento: {pedido.arquivo}: {len(jobs)} mutantes em {len(tarefas)} processos")
+    feitos = processos.rodar(tarefas, pedido.fim, lambda: _andamento(pedido, partes, inicio))
+    _andamento(pedido, partes, inicio)
+    resultados = {}
+    for numero, ((parte, fatia), feito) in enumerate(zip(partes, feitos), 1):
+        resultados |= _resultados(parte, fatia)
+        if feito.codigo:
+            fim = "\n".join(feito.saida.splitlines()[-10:])
+            pedido.problemas.append(
+                f"o processo {numero} do cosmic-ray morreu em {pedido.arquivo} (código {feito.codigo}):\n{fim}"
+            )
+    return resultados
 
 
 def mutar(pedido):
@@ -79,8 +155,6 @@ def mutar(pedido):
     _cosmic(copia, "init", str(cfg), str(sessao))
     with use_db(sessao, WorkDB.Mode.open) as banco:
         total, ficam = _descartar(banco, pedido.linhas)
-    if ficam:
-        _cosmic(copia, "exec", str(cfg), str(sessao))
-    with use_db(sessao, WorkDB.Mode.open) as banco:
-        resultados = dict(banco.results)
+    jobs = sorted(ficam, key=lambda job: (ficam[job].start_pos, ficam[job].operator_name, job))
+    resultados = _executar(pedido, cfg, sessao, jobs) if jobs and time.monotonic() < pedido.fim else {}
     return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items()]
