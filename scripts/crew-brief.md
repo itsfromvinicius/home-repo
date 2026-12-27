@@ -27,7 +27,7 @@ Após último push na pasta da PR (aguarda CI e exige head limpo, enviado e verd
 Ao terminar ou travar escreva {report} e pare. O dono só vê relatório e decisões. Em linguagem simples:
 **Resultado**: feito | parcial | bloqueado e efeito
 ## O que mudou
-Commits e hashes.
+O que mudou para quem usa, como conferir e o que ainda não está em uso. Commits e hashes como referência.
 ## Como verifiquei
 Comandos e resultados.
 ## Falta

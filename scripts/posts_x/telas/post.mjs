@@ -71,7 +71,7 @@ export function xPost(p, toca = false) {
       .map((l, k) => linha(p, l, `t${i}-${k}`, toca))
       .join("\n")}</div>${imagem(p, t.imagem, i, toca)}</div></article>`;
   const comparar = S.dados?.posts?.includes(p)
-    ? `<button class="ver-escrita" data-escrita="${limpo(p.id)}" data-versao="${p.versao}">Comparar a escrita</button>`
+    ? `<button class="ver-escrita" data-escrita="${limpo(p.id)}" data-versao="${p.versao}">${p.anterior ? "Ver o que mudou" : "Ver a escrita"}</button>`
     : "";
   return `<div class="x">${p.partes.map(parte).join("")}</div>${comparar}`;
 }

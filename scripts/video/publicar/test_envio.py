@@ -284,6 +284,7 @@ class CapaDoShort(ComServidor):
                 self.depois = (andamento, "processed")
                 self.assertEqual(self.enviar(), ("https://youtu.be/video1", [], []))
                 self.assertEqual((len(self.esperas), self.capas()), (3, 1))
+            self.mundo.sessoes.clear()
             self.mundo.videos.clear()
             self.mundo.legendas.clear()
             self.mundo.pedidos.clear()

@@ -12,7 +12,7 @@
 #escrita {
   margin: auto;
   padding: 0 16px 20px;
-  width: min(840px, 96vw);
+  width: min(1040px, 96vw);
   max-height: 92dvh;
   border: 2px solid #111;
   color: #111;
@@ -99,6 +99,57 @@
 #escrita .par > b {
   font-size: 15px;
 }
-#escrita .sem-peca {
-  color: #666;
+#escrita .pedido-escrita {
+  margin-top: 12px;
+  background: #fff0b0;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+#escrita .pedido-escrita button {
+  background: #fff9df;
+  border: 1px solid #ad923b;
+  border-radius: 8px;
+}
+#escrita .leitura > div {
+  border: 1px solid #ccc;
+  padding: 16px;
+  border-radius: 12px;
+  min-width: 0;
+}
+#escrita .leitura .atual {
+  border-color: #6e9d85;
+}
+#escrita .leitura p {
+  font-size: 18px;
+  line-height: 1.55;
+}
+#escrita del {
+  background: #ffe5de;
+  color: #8e3826;
+}
+#escrita ins {
+  background: #cdf4dc;
+  color: #104e31;
+  font-weight: 600;
+}
+#escrita details {
+  border-top: 1px solid #ddd;
+}
+@media (max-width: 680px) {
+  #escrita .par {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  #escrita .par > :only-child {
+    grid-column: auto;
+  }
+  #escrita .leitura .atual {
+    order: -1;
+  }
+  #escrita .leitura p {
+    font-size: 17px;
+  }
+  #escrita .pedido-escrita {
+    padding: 10px 12px;
+  }
 }

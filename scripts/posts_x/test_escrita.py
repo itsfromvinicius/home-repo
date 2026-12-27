@@ -80,6 +80,77 @@ class Prova(unittest.TestCase):
         anterior = nova["outras"][0]["pecas"]
         self.assertEqual(next(p["humana"] for p in anterior if p["id"] == "gancho"), 5)
 
+    def test_ultimo_pedido_com_origem_e_diferencas_sem_mexer_nas_notas(self):
+        self.post["versoes"].append({"n": 3, "texto": "Névoa\nLuz\nAgora"})
+        self.gravar()
+        d = self.ler(versao=3)
+        self.assertEqual(d["origem_pedido"], 1)
+        self.assertEqual(d["pedidos"], ["Mude a abertura"])
+        self.assertEqual(d["outras"][0]["diferencas"][-1], ["Volte", "Agora"])
+        for outra in d["outras"]:
+            partes = outra["diferencas"]
+            self.assertEqual("".join(p[0] for p in partes), outra["leitura"])
+            self.assertEqual("".join(p[1] for p in partes), d["atual"]["leitura"])
+        self.assertEqual(revisar.ler(self.pasta)["posts"], [self.post])
+
+    def test_ultimo_lote_recebido_vence_mesmo_quando_veio_de_versao_antiga(self):
+        self.post["versoes"].append({"n": 3, "texto": "Hoje"})
+        self.post["comentarios"] = [
+            {"versao": 1, "comentario": "Antigo", "quando": "08:00"},
+            {"versao": 2, "comentario": "Outro", "quando": "10:00"},
+            {"versao": 1, "comentario": "Luz", "quando": "09:00"},
+            {"versao": 1, "comentario": "Cor", "quando": "09:00"},
+        ]
+        self.gravar()
+        d = self.ler(versao=3)
+        self.assertEqual((d["origem_pedido"], d["pedidos"]), (1, ["Luz", "Cor"]))
+
+    def test_so_o_ultimo_lote_contiguo_da_origem_recebida(self):
+        self.post["versoes"].append({"n": 3, "texto": "Hoje"})
+        for primeira, ultima, hora in ((1, 2, "10:00"), (2, 1, "10:00"), (1, 1, "09:00")):
+            with self.subTest(primeira=primeira, ultima=ultima, hora=hora):
+                self.post["comentarios"] = [
+                    {"versao": primeira, "comentario": "Fora", "quando": "10:00"},
+                    {"versao": ultima, "comentario": "Farol", "quando": hora},
+                    {"versao": ultima, "comentario": "Névoa", "quando": hora},
+                ]
+                self.gravar()
+                d = self.ler(versao=3)
+                self.assertEqual((d["origem_pedido"], d["pedidos"]), (ultima, ["Farol", "Névoa"]))
+
+    def test_pedido_na_atual_nao_resgata_um_anterior(self):
+        self.post["comentarios"].append({"versao": 2, "comentario": "Luz", "quando": "11:00"})
+        self.gravar()
+        d = self.ler()
+        self.assertIsNone(d["origem_pedido"])
+        self.assertEqual(d["pedidos"], [])
+        self.assertIsNone(d["atendida"])
+        with self.assertRaises(revisar.Recusa):
+            self.ler(salvar={"selo": d["selo"], "atendida": True})
+
+    def test_atendida_nao_migra_entre_pedidos_identicos_e_nem_apaga_decisao(self):
+        self.post["versoes"].append({"n": 3, "texto": "Hoje"})
+        nota = {"versao": 1, "comentario": "Luz", "quando": "09:00", "uid": "a"}
+        self.post["comentarios"] = [nota]
+        self.gravar()
+        salvo = self.ler(versao=3, salvar={"atendida": True, "selo": self.ler(versao=3)["selo"]})
+        arquivo = self.pasta / "revisar/escrita.json"
+        antes = arquivo.read_bytes()
+        for origem in (1, 2):
+            self.post["comentarios"] = [nota, nota | {"versao": origem, "quando": "10:00", "uid": "b"}]
+            self.gravar()
+            novo = self.ler(versao=3)
+            self.assertEqual(novo["origem_pedido"], origem)
+            self.assertEqual(novo["pedidos"], ["Luz"])
+            self.assertIsNone(novo["atendida"])
+            self.assertNotEqual(novo["selo"], salvo["selo"])
+            with self.assertRaises(revisar.Recusa):
+                self.ler(versao=3, salvar={"atendida": False, "selo": salvo["selo"]})
+            self.assertEqual(arquivo.read_bytes(), antes)
+        self.post["comentarios"] = [nota]
+        self.gravar()
+        self.assertIs(self.ler(versao=3)["atendida"], True)
+
     def test_nota_editavel_e_limites(self):
         for nota in (True, -1, 6, 2.5, "3"):
             with self.subTest(nota), self.assertRaises(revisar.Recusa):

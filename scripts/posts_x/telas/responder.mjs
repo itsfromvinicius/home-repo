@@ -31,7 +31,7 @@ function acao(item, tipo) {
 }
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
-  <button class="ver-escrita" data-escrita="${limpo(item.id)}" data-base="${limpo(item.rascunhos[tipo])}">Comparar a escrita</button>
+  <button class="ver-escrita" data-escrita="${limpo(item.id)}" data-base="${limpo(item.rascunhos[tipo])}">Ver a escrita</button>
   <div class="acao">${acao(item, tipo)}</div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
 const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
 const midia = (post) => {
