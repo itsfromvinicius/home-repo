@@ -90,8 +90,14 @@ const quem = (post, depois = "") =>
   `<p class="quem">${post.foto ? foto(post.foto, "rosto") : ""}<span>${post.nome ? `<b>${limpo(post.nome)}</b> ` : ""}<span class="arroba">@${limpo(post.autor)}</span>${depois}</span></p>`;
 const outro = (post, classe) =>
   post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : "";
+const RESPONDEU = '<p class="selo">Respondeu a você</p>';
+const contexto = (item) =>
+  item.respondeu_a_voce && item.acima
+    ? `<small class="seu">Seu post</small>${outro(item.acima, "acima")}`
+    : outro(item.acima, "acima");
 const cartao = (item) => `<article data-id="${limpo(item.id)}">
-  ${outro(item.acima, "acima")}
+  ${item.respondeu_a_voce ? RESPONDEU : ""}
+  ${contexto(item)}
   ${item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ""}
   ${quem(item, ` · ${haQuanto(item.publicado_em)}`)}
   <p class="dele">${limpo(item.texto)}</p>

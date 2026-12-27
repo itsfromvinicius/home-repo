@@ -117,6 +117,12 @@ def _rascunhos(cru, numero, abertos, decisoes):
     }
 
 
+def tratados(pasta):
+    decisoes = _decisoes(pasta)[0].items()
+    recusadas = {chave[:2] for chave, linha in decisoes if linha["o_que"] == "recusada"}
+    return {"fechados": set(_toques(pasta)[0]), "recusadas": recusadas}
+
+
 def pendentes(pasta):
     agora, fechados = marcar.agora_no_fuso(pasta), _toques(pasta)[0]
     atuais = {}
@@ -184,6 +190,7 @@ def _item(cru, agora, toques, decisoes):
         return None
     campos = _post(cru) | {"id": link[1], "link": link[0], "resposta_a": str(cru.get("resposta_a") or "")}
     campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
+    campos["respondeu_a_voce"] = cru.get("respondeu_a_voce") is True
     campos |= {"sem_refazer": _sem_refazer(agora - momento, decisoes[-1])}
     return campos | lados | {"publicado_em": momento.astimezone(timezone.utc).isoformat()}
 
@@ -213,7 +220,7 @@ def dados(pasta):
         falha = falha or crus is None
         for item in filter(None, (_item(cru, agora, toques, decisoes) for cru in crus or [])):
             itens[item["id"]] = item
-    novos = sorted(itens.values(), key=lambda item: item["publicado_em"], reverse=True)
+    novos = sorted(itens.values(), key=lambda item: (item["respondeu_a_voce"], item["publicado_em"]), reverse=True)
     return {"itens": novos, "falha": falha, "aviso": _aviso(pasta, itens)}
 
 

@@ -32,3 +32,4 @@ article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid va
 .nota-dada { margin: 0; color: var(--apoio); overflow-wrap: anywhere; }
 .decisao { display: flex; flex-wrap: wrap; gap: 8px; }
 .decisao button { flex: 1; min-height: 44px; border: 2px solid var(--tinta); font-weight: 750; }
+.seu { color: var(--apoio); font-weight: 750; }
