@@ -253,6 +253,13 @@ class Empurrar(Base):
         novo = self.mudar({"a.py": "x = 3\n"})
         self.assertEqual(conserto.afrouxa(self.head, principal, novo), [])
 
+    def test_teste_da_pr_apagado_ou_devolvido_a_main_e_afrouxar(self):
+        head = self.mudar({"test_a.py": "assert 1\nassert 2\n", "test_novo.py": "assert 3\n"})
+        rodar_git(self.casa, "checkout", "-q", self.base, "--", "test_a.py")
+        rodar_git(self.casa, "rm", "-q", "-f", "test_novo.py")
+        novo = self.mudar({"a.py": "x = 3\n"})
+        self.assertEqual(conserto.afrouxa(head, self.base, novo), ["test_a.py", "test_novo.py"])
+
     def test_sem_commit_diz_o_motivo(self):
         (self.pasta / "conserto").mkdir()
         (self.pasta / "conserto/motivo.md").write_text("o teste está errado", encoding="utf-8")

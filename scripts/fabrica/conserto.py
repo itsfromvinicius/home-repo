@@ -130,6 +130,11 @@ def somadas(antes, depois, caminho):
     }
 
 
+def testes_perdidos(head, principal, da_pr, da_main):
+    tinha = mudados(git("merge-base", principal, head).strip(), head)
+    return {caminho for caminho in da_pr if caminho in tinha and caminho not in da_main and DE_TESTE.search(caminho)}
+
+
 def afrouxa(head, principal, novo):
     da_pr, da_main = mudados(head, novo), mudados(principal, novo)
     do_agente = {caminho: cabecalho for caminho, cabecalho in da_pr.items() if caminho in da_main}
@@ -148,7 +153,7 @@ def afrouxa(head, principal, novo):
         for caminho in do_agente
         if any(CALA.search(linha) for linha in somadas(head, novo, caminho) & somadas(principal, novo, caminho))
     }
-    return sorted(ruins)
+    return sorted(ruins | testes_perdidos(head, principal, da_pr, da_main))
 
 
 def corpo_novo(pasta, pr, ambiente):
