@@ -88,3 +88,9 @@ mark { background: #FFE58A; color: inherit; border-radius: 3px; } .recado.aviso-
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .trio .agora-mao { text-align: center; }
+.abas { display: grid; grid-template-columns: 1fr 1fr; flex: none; padding-top: env(safe-area-inset-top); border-bottom: 2px solid var(--tinta); }
+.abas a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; color: var(--tinta); font-weight: 750; text-decoration: none; }
+.abas a[aria-current] { background: var(--tinta); color: #fff; }
+.abas b:not(:empty) { min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--marca); color: var(--sobre); font-size: 14px; line-height: 22px; text-align: center; }
+.abas ~ #app { padding-top: 0; }
+.faixa.novos { background: var(--marca); color: var(--sobre); } .faixa.novos span { flex: 1; } .faixa.novos a { display: flex; align-items: center; min-height: 44px; margin: -4px -6px -4px 0; padding: 0 18px; background: #fff; color: var(--tinta); font-weight: 750; text-decoration: none; }

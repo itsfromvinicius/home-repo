@@ -22,7 +22,7 @@ class ASomaDasPartes(unittest.TestCase):
     def setUpClass(cls):
         carregador = unittest.TestLoader()
         cls.todos = list(partes.achatar(carregador.discover(str(RAIZ))))
-        cls.medidas = carregar_json("rapidos.json")
+        cls.medidas = carregar_json("tempos.json")
         cls.fatias = [partes.da_parte(cls.todos, cls.medidas, n, QUANTAS) for n in range(1, QUANTAS + 1)]
 
     def test_a_soma_roda_exatamente_os_testes_do_discover_sem_faltar_nem_repetir(self):
@@ -66,6 +66,12 @@ class OComando(unittest.TestCase):
         self.modulo("a", "pass")
         self.modulo("b", "pass")
         self.assertEqual(self.codigos(), [0, 0])
+        registro = "".join(self.rodar(f"{n}/2").stderr for n in (1, 2))
+        novas = partes.regravar(registro, {"medido_em": "x", "modulos": {"test_a": 9.0, "test_z": 1.0}})
+        self.assertEqual(novas["modulos"], {"test_z": 1.0})
+        self.assertEqual(partes.regravar("..tempo-de-modulo test_a 3.50", novas)["modulos"], {"test_a": 3.5, "test_z": 1.0})
+        with self.assertRaises(ValueError):
+            partes.regravar("Ran 2 tests", novas)
 
     def test_so_a_parte_do_teste_quebrado_falha(self):
         self.modulo("a", "pass")

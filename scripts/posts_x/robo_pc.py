@@ -11,27 +11,21 @@ from math import ceil
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import checks, fila, mao, marcar, marcas_do_robo, revisar, sonda_pc
+from scripts.posts_x import checks, destino, fila, mao, marcar, marcas_do_robo, revisar, vps_partes, vps_video
 from scripts.posts_x.veredito_do_robo import VALE_ESPERAR, veredito
 
-ROBO = Path.home() / "video-dados" / "robo-pc"
-SIMULADO = "robo-simulado"
+SIMULADO = destino.SIMULADO
 TRAVA = "robo-pc.trava"
 REGISTRO = "robo-pc.log"
 PRAZO = timedelta(minutes=10)
 INTERVALO = 20.0
 NASCENDO = timedelta(seconds=40)
 MONTANDO = timedelta(seconds=30)
-LIMITE_DA_CHAMADA = 360
 ANDANDO = ("esperando", "chamando")
-RESERVADO = "PC ligado e desbloqueado nessa hora"
 NAO_DISPAROU = "o servidor não disparou o robô no horário"
 AVISAR_ANTES = timedelta(minutes=15)
 PASSO_DO_RELOGIO = 15.0
 MOSTRAR_A_CONTAGEM = 60
-CAIU_ANTES = "o robô caiu antes de chegar ao seu PC"
-LARGUE = "Largue o mouse: o robô começa depois de 1 min parado"
-FAZENDO = "Montando no seu PC, costuma levar uns 3 min"
 VEZ = threading.Lock()
 
 
@@ -39,8 +33,12 @@ def _agora():
     return datetime.now().astimezone()
 
 
+def _real(pasta):
+    return pasta.resolve() == fila.PASTA.resolve()
+
+
 def _robo(pasta):
-    return ROBO if pasta.resolve() == fila.PASTA.resolve() else pasta / SIMULADO
+    return destino.robo(pasta)
 
 
 def instalado(pasta):
@@ -96,7 +94,7 @@ def ver(pasta, numero):
     if ficha["fase"] == "chamando":
         return ficha | {"fase": "duvida", "motivo": "o robô caiu no meio da montagem"}
     if ficha["fase"] == "esperando":
-        return ficha | {"fase": "nao_saiu", "motivo": CAIU_ANTES}
+        return ficha | {"fase": "nao_saiu", "motivo": destino.FRASES["caiu"]}
     return ficha
 
 
@@ -116,10 +114,10 @@ def _ate(ficha):
 def _andando(ficha):
     if ficha["fase"] == "chamando":
         montando = _agora() - datetime.fromisoformat(ficha["chamada"]) >= MONTANDO
-        return FAZENDO if montando else LARGUE
+        return destino.FRASES["fazendo" if montando else "largue"]
     if ficha.get("quando") and ficha.get("motivo"):
-        return f"Esperando o seu PC: {ficha['motivo']}. Tento até {_ate(ficha)}"
-    return LARGUE
+        return f"{destino.FRASES['esperando']}: {ficha['motivo']}. Tento até {_ate(ficha)}"
+    return destino.FRASES["largue"]
 
 
 def frase(ficha):
@@ -187,16 +185,16 @@ def marcada(pasta, numero):
 
 
 def sondar(pasta):
-    if _robo(pasta) == ROBO:
-        return sonda_pc.motivo()
-    arquivo = pasta / SIMULADO / "sonda.txt"
+    if _real(pasta):
+        return destino.motivo(pasta)
+    arquivo = _robo(pasta) / "sonda.txt"
     return arquivo.read_text(encoding="utf-8").strip() if arquivo.exists() else ""
 
 
 def _chamar(pasta, numero, selo):
     comando = [sys.executable, "-I", "-B", str(_robo(pasta) / "postar.py"), numero, selo]
     try:
-        feito = subprocess.run(comando, capture_output=True, text=True, timeout=LIMITE_DA_CHAMADA, check=False)
+        feito = subprocess.run(comando, capture_output=True, text=True, timeout=destino.LIMITE_DA_CHAMADA, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return "duvida", "o robô não respondeu a tempo", []
     with open(pasta / REGISTRO, "a", encoding="utf-8") as registro:
@@ -213,6 +211,8 @@ def _barra_mudou(pasta, numero, ficha):
 
 
 def _impedido(pasta, numero, ficha):
+    if ficha.get("onde") != destino.ONDE:
+        return "o robô mudou de lugar depois do seu toque"
     if (pasta / "PARAR").exists() or (pasta / "PARADO-site").exists():
         return "o botão de parar está ligado"
     if fila.com(fila.ler(pasta), "duvida") or _em_fase(pasta, ("duvida",)):
@@ -253,8 +253,8 @@ def _limite(ficha, prazo):
 
 def _desisti(ficha, falta):
     if ficha.get("quando"):
-        return f"o seu PC não ficou pronto em 20 minutos ({falta})"
-    return "o PC não ficou parado em 10 minutos"
+        return f"{destino.FRASES['desistiu_marcado']} ({falta})"
+    return destino.FRASES["desistiu"]
 
 
 def _tentar(pasta, numero, prazo, intervalo):
@@ -285,14 +285,17 @@ def _pegar_a_vez(pasta, trava):
 
 
 def _avisar(pasta, mensagem):
-    if _robo(pasta) == ROBO:
-        mao.avisar(mensagem)
+    if _real(pasta):
+        mao.avisar(mensagem, "chief" if "AVISE O DONO" in mensagem else "home-x-posts")
 
 
 def _contar_o_fim(pasta, numero):
     ficha = marcas_do_robo.ler(pasta)[numero]
     alerta = "" if ficha["fase"] == "saiu" else "AVISE O DONO: "
-    _avisar(pasta, f"x-posts: {alerta}ROBÔ do PC, {numero}: {frase(ficha)} {' '.join(ficha.get('links', []))}")
+    _avisar(
+        pasta,
+        f"x-posts: {alerta}{destino.FRASES['robo']}, {numero}: {frase(ficha)} {' '.join(ficha.get('links', []))}{destino.entrada(ficha.get('motivo') or '')}",
+    )
 
 
 def rodar(pasta, numero, prazo=PRAZO, intervalo=INTERVALO):
@@ -301,7 +304,7 @@ def rodar(pasta, numero, prazo=PRAZO, intervalo=INTERVALO):
         if not ficha or ficha["fase"] != "esperando":
             return
         tarde = _agora() - datetime.fromisoformat(ficha["batida"]) >= NASCENDO
-        fim = ("nao_saiu", CAIU_ANTES, []) if tarde else _tentar(pasta, numero, prazo, intervalo)
+        fim = ("nao_saiu", destino.FRASES["caiu"], []) if tarde else _tentar(pasta, numero, prazo, intervalo)
         if not fim:
             return
         fase, motivo, links = fim
@@ -321,7 +324,9 @@ def _disparar(pasta, numero):
             return
         if _em_fase(pasta, ANDANDO):
             return
-        if _anotar_se(pasta, numero, ("marcado",), fase="esperando", desde=_agora().isoformat(), motivo="") and not lancar(pasta, numero):
+        if _anotar_se(
+            pasta, numero, ("marcado",), fase="esperando", desde=_agora().isoformat(), motivo=""
+        ) and not lancar(pasta, numero):
             _anotar(pasta, numero, fase="nao_saiu", motivo="não consegui ligar o robô na VPS")
             _contar_o_fim(pasta, numero)
 
@@ -331,8 +336,15 @@ def _conferir_o_pc(pasta, numero, ficha, falta):
     if ficha.get("sondado") in (etapa, "perto"):
         return
     motivo = sondar(pasta)
-    if _anotar_se(pasta, numero, ("marcado",), sondado=etapa, falta=motivo) and motivo and etapa == "perto":
-        _avisar(pasta, f"x-posts: AVISE O DONO: o post {numero} está reservado para {ficha['hora']} (hora dele) no robô e o PC não está pronto: {motivo}")
+    if (
+        _anotar_se(pasta, numero, ("marcado",), sondado=etapa, falta=motivo)
+        and motivo
+        and (etapa == "perto" or destino.pede_alguem(motivo))
+    ):
+        _avisar(
+            pasta,
+            f"x-posts: AVISE O DONO: o post {numero} está reservado para {ficha['hora']} (hora dele) no robô e {destino.FRASES['nao_pronto']}: {motivo}{destino.entrada(motivo)}",
+        )
 
 
 def _vigiar_um(pasta, numero):
@@ -347,7 +359,9 @@ def _vigiar_um(pasta, numero):
             _conferir_o_pc(pasta, numero, ficha, falta)
     elif ficha["fase"] in ANDANDO:
         visto = ver(pasta, numero)
-        if visto["fase"] not in ANDANDO and _anotar_se(pasta, numero, (ficha["fase"],), fase=visto["fase"], motivo=visto["motivo"]):
+        if visto["fase"] not in ANDANDO and _anotar_se(
+            pasta, numero, (ficha["fase"],), fase=visto["fase"], motivo=visto["motivo"]
+        ):
             _contar_o_fim(pasta, numero)
 
 
@@ -367,7 +381,14 @@ def relogio(pasta, passo=PASSO_DO_RELOGIO):
 
 def lancar(pasta, numero):
     raiz = Path(__file__).resolve().parents[2]
-    comando = ["systemd-run", "--user", "--collect", "--quiet", f"--unit=robo-pc-{time.time_ns()}", f"--working-directory={raiz}"]
+    comando = [
+        "systemd-run",
+        "--user",
+        "--collect",
+        "--quiet",
+        f"--unit=robo-pc-{time.time_ns()}",
+        f"--working-directory={raiz}",
+    ]
     comando += [sys.executable, "-B", "-m", "scripts.posts_x.robo_pc", str(pasta.resolve()), numero]
     try:
         return subprocess.run(comando, check=False, timeout=30).returncode == 0
@@ -400,7 +421,11 @@ def _conferir_post(pasta, numero, pedido):
     post = revisar._achar(revisar.ler(pasta), numero)
     if post["estado"] not in ("aprovado", "para revisar"):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
-    marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"])
+    marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"], robo=True)
+    if revisar.tem_video(post["versoes"][-1]) and (defeito := vps_video.defeito_de(vps_partes.ler(pasta, numero))):
+        raise revisar.Recusa(f"{defeito}. Nada foi enviado")
+    if len(marcar.partes_de(post["versoes"][-1])) > 1 and not (pasta / destino.PROVA_DE_THREAD).exists():
+        raise revisar.Recusa(destino.SEM_THREAD)
     checks.barrar(pasta, numero, pedido.get("ciente") is True)
     return post
 
@@ -409,7 +434,7 @@ def _aprovar(pasta, numero, pedido, post):
     if post["estado"] == "para revisar":
         revisar.agir(pasta, "aprovar", {"id": numero, "versao": pedido.get("versao")})
     selo_robo = _selo_do_robo(pasta, numero)
-    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero)["versoes"][-1], pedido["selo"])
+    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero)["versoes"][-1], pedido["selo"], robo=True)
     return selo_robo
 
 
@@ -421,7 +446,13 @@ def _abrir(pasta, numero, pedido):
     if not vaga["agora"]:
         raise revisar.Recusa(f"há outro post perto demais (30 minutos entre eles). Toque de novo às {vaga['hora']}")
     selo_robo = _aprovar(pasta, numero, pedido, post)
-    ficha = {"fase": "esperando", "selo": pedido["selo"], "selo_robo": selo_robo, "desde": _agora().isoformat()}
+    ficha = {
+        "fase": "esperando",
+        "selo": pedido["selo"],
+        "selo_robo": selo_robo,
+        "desde": _agora().isoformat(),
+        "onde": destino.ONDE,
+    }
     ficha |= {"barra": revisar.selo_da_barra(pasta, numero), "pedido": None}
     _anotar(pasta, numero, **ficha, quando=None, motivo="", links=[])
     if not lancar(pasta, numero):
@@ -448,7 +479,15 @@ def _marcar_hora(pasta, numero, pedido):
     marcar.tirar(pasta, numero)
     with guarda.tranca(pasta):
         _anular(pasta, anterior.get("pedido"))
-    ficha = {"barra": revisar.selo_da_barra(pasta, numero), "pedido": uid, "fase": "marcado", "selo": pedido["selo"], "selo_robo": selo_robo, "quando": quando.isoformat()}
+    ficha = {
+        "barra": revisar.selo_da_barra(pasta, numero),
+        "pedido": uid,
+        "fase": "marcado",
+        "selo": pedido["selo"],
+        "selo_robo": selo_robo,
+        "quando": quando.isoformat(),
+        "onde": destino.ONDE,
+    }
     ficha |= {"dia": pedido["dia"], "hora": pedido["hora"], "partes": partes}
     _anotar(pasta, numero, **ficha, motivo="", links=[], sondado=None, falta="")
 
@@ -460,13 +499,15 @@ def pelo_app(pasta, acao, pedido):
     if acao == "agendar":
         with VEZ:
             _marcar_hora(pasta, numero, pedido)
-        return {"aviso": RESERVADO}, f"x-posts: o dono RESERVOU {numero} para {pedido['dia']} {pedido['hora']} pelo robô do PC"
-    resposta = {"publicado": False, "links": [], "aviso": LARGUE}
+        return {
+            "aviso": destino.FRASES["reservado"]
+        }, f"x-posts: o dono RESERVOU {numero} para {pedido['dia']} {pedido['hora']} pelo {destino.FRASES['robo']}"
+    resposta = {"publicado": False, "links": [], "aviso": destino.FRASES["largue"]}
     with VEZ:
         if prende(pasta, numero, ANDANDO):
             return resposta, ""
         _abrir(pasta, numero, pedido)
-    return resposta, f"x-posts: o dono mandou POSTAR AGORA {numero} pelo robô do PC"
+    return resposta, f"x-posts: o dono mandou POSTAR AGORA {numero} pelo {destino.FRASES['robo']}"
 
 
 if __name__ == "__main__":

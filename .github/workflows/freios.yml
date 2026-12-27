@@ -85,6 +85,21 @@ jobs:
       - name: Nenhuma ferramenta pulada
         if: ${{ !cancelled() }}
         run: python -m scripts.freios.sem_pulo "$RUNNER_TEMP"/freios*.txt
+      - name: Tipos e testes dos scripts da fábrica
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ -n "$BASE" ] && [ ! -e .sandcastle/package.json ]; then
+            inicio="$(git merge-base "origin/$BASE" HEAD)"
+            if [ -z "$(git ls-tree "$inicio" -- .sandcastle/package.json)" ]; then
+              echo "dispensado: .sandcastle/package.json não existe nesta PR nem em $inicio, de onde ela saiu"
+              exit 0
+            fi
+          fi
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .sandcastle
+          npm run typecheck --prefix .sandcastle
+          npm test --prefix .sandcastle
 
   testes:
     name: Testes (${{ matrix.parte }} de 4)

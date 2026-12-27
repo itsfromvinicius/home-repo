@@ -17,7 +17,10 @@ class Commit:
 def git(raiz, *args, entrada=None):
     resposta = subprocess.run(
         ["git", "-c", "core.quotepath=off", *args],
-        cwd=raiz, input=entrada, capture_output=True, check=False,
+        cwd=raiz,
+        input=entrada,
+        capture_output=True,
+        check=False,
     )
     if resposta.returncode != 0:
         erro = resposta.stderr.decode("utf-8", errors="replace").strip()
@@ -45,18 +48,17 @@ def caminhos_do_commit(raiz):
     return set(filter(None, saida.decode("utf-8", errors="replace").split("\0")))
 
 
-def caminhos_do_push(raiz, base):
-    ponto = ponto_de_comparacao(raiz, base)
-    if ponto is None:
-        return None
-    saida = git(raiz, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", ponto)
-    return set(filter(None, saida.decode("utf-8", errors="replace").split("\0")))
+def identidade(raiz, papel):
+    assinatura = git(raiz, "var", f"GIT_{papel}_IDENT").decode("utf-8", errors="replace")
+    return assinatura.rpartition("<")[2].partition(">")[0]
 
 
 def ref_existe(raiz, ref):
     resposta = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-        cwd=raiz, capture_output=True, check=False,
+        cwd=raiz,
+        capture_output=True,
+        check=False,
     )
     return resposta.returncode == 0
 
@@ -81,6 +83,11 @@ def entradas_da_ref(raiz, ref):
     return entradas
 
 
+def caminhos_na_ref(raiz, ref, caminho):
+    saida = git(raiz, "ls-tree", "-r", "--name-only", "-z", ref, "--", caminho)
+    return list(filter(None, saida.decode("utf-8", errors="replace").split("\0")))
+
+
 def commits_entre(raiz, base, cabeca):
     formato = "%H%x09%ae%x09%ce%x09%s%x1f%B"
     saida = git(raiz, "log", "-z", "--no-show-signature", f"--format={formato}", f"{base}..{cabeca}")
@@ -95,6 +102,7 @@ def commits_entre(raiz, base, cabeca):
 def leitor_do_indice(raiz):
     def ler(entrada):
         return git(raiz, "cat-file", "blob", entrada.sha)
+
     return ler
 
 
@@ -104,10 +112,6 @@ def montar_contexto(raiz, modo, base, configuracao=None):
     if modo == "commit":
         escolhidos = caminhos_do_commit(raiz)
         alvos = [e for e in universo if e.caminho in escolhidos]
-    if modo == "push":
-        escolhidos = caminhos_do_push(raiz, base)
-        if escolhidos is not None:
-            alvos = [e for e in universo if e.caminho in escolhidos]
     if configuracao is None:
         configuracao = Configuracao(carregar_json("limites.json"), carregar_json("excecoes.json"), base, modo)
     return Contexto(raiz, Selecao(universo, alvos), leitor_do_indice(raiz), configuracao)

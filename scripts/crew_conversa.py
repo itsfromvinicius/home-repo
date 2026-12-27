@@ -32,12 +32,12 @@ def chief_pane():
         return None
 
 
-def wake(text):
+def wake(text, chefe="chief"):
     pane = chief_pane()
     if not pane:
         return False
     try:
-        crew.tell_chief(pane, text)
+        crew.tell_chief(pane, text, chefe)
     except OSError:
         return False
     return True
@@ -49,17 +49,32 @@ def register(name, repo, ask, para):
     question, recommend = ask["question"], ask.get("recommend")
     with crew.module("crew_fila").trancar(crew.DECISIONS, "ask", "a lista de perguntas está trancada"):
         repetida = crew.module("crew_visto").ja_pedida(ask)
-        entry = repetida or dict(id=next_id(para), at=crew.now(), worker=name, repo=repo, question=question, recommend=recommend, status="open", para=para)
+        entry = repetida or dict(
+            id=next_id(para),
+            at=crew.now(),
+            worker=name,
+            repo=repo,
+            question=question,
+            recommend=recommend,
+            status="open",
+            para=para,
+        )
         entry.update({k: v for k, v in ask.items() if v and k not in entry and k != "so_aberta"})
         if not repetida:
             crew.log_decision(entry)
-    crew.module("crew_visto").avisar_do_pedido(entry, "decision_needed" if para == "dono" else "question_for_chief", bool(repetida))
+    crew.module("crew_visto").avisar_do_pedido(
+        entry, "decision_needed" if para == "dono" else "question_for_chief", bool(repetida)
+    )
     return entry
 
 
 def freio(para, pergunta, login_mudou):
     if para == "dono":
         crew.module("logins").barrar(pergunta, login_mudou)
+
+
+def destino(a):
+    return a.para or ("chief" if a.worker or os.environ.get("CREW_AGENT_NAME") else "dono")
 
 
 def ask(a):
@@ -69,23 +84,38 @@ def ask(a):
     elif a.repo:
         name, repo = "chief", a.repo
     else:
-        raise Fail("ask", "run this from a worker's pane, or pass --worker, or --repo for a decision of the chief's own")
-    para = a.para or ("dono" if name == "chief" else "chief")
+        raise Fail(
+            "ask", "run this from a worker's pane, or pass --worker, or --repo for a decision of the chief's own"
+        )
+    para = destino(a)
     if name == "chief" and para == "chief":
         raise Fail("ask", "the chief has no one above it but the owner: use --para dono")
     freio(para, a.question, getattr(a, "login_mudou", None))
-    pedido = dict(crew.module("crew_decisoes").detalhes(a, para), question=a.question, recommend=a.recommend, login_mudou=getattr(a, "login_mudou", None))
+    pedido = dict(
+        crew.module("crew_decisoes").detalhes(a, para),
+        question=a.question,
+        recommend=a.recommend,
+        login_mudou=getattr(a, "login_mudou", None),
+    )
     entry = register(name, repo, pedido, para)
     return dict(ok=True, id=entry["id"], para=para, next=NEXT)
 
 
-def notice(who, message):
+def notice(who, message, tipo=None, **opcoes):
     if crew.module("crew_empurrar").destino() or chief_pane() == "maquina":
-        crew.emit("told_chief", who, message=message)
-        return
+        crew.emit("told_chief", who, message=message, **{k: v for k, v in dict(opcoes, tipo=tipo).items() if v})
+        return None
+    chefes = crew.module("crew_chefes")
+    sobe_ao_chief = chefes.caixa_do_recado(who, message) == chefes.SUPERIOR
+    barrada = crew.module("crew_filtro").filtrar(who, message, tipo, sinais=True, **opcoes) if sobe_ao_chief else None
+    if barrada:
+        crew.emit("chief_anotado", who, message=message, motivo=barrada["motivo"])
+        return barrada
     if not chief_pane():
         raise Fail("tell", UNKNOWN_CHIEF)
-    if not wake("[time] %s avisa o chief: %s" % (who, message)):
+    if not wake(
+        "[time] %s avisa o chief: %s" % (who, message), crew.module("crew_chefes").caixa_do_recado(who, message)
+    ):
         raise Fail("tell", "could not write to the chief's inbox")
     crew.emit("told_chief", who, message=message)
 
@@ -96,14 +126,39 @@ def entregar(entry, answer):
     if not os.path.exists(crew.meta_path(entry["worker"])):
         return "not delivered: the worker no longer exists (no meta.json)"
     meta = crew.read_meta(entry["worker"])
-    if meta.get("closed") or crew.worker_state(meta) == "gone" or (not meta.get("host") and crew.module("crew_causa").morto(crew.file_state(meta["state_file"]))):
+    if (
+        meta.get("closed")
+        or crew.worker_state(meta) == "gone"
+        or (not meta.get("host") and crew.module("crew_causa").morto(crew.file_state(meta["state_file"])))
+    ):
         return "not delivered: the worker is closed or its Pi is gone"
     crew.send("prompt", meta["pane"], "[chief] %s %s (%s): %s" % (label(entry), entry["id"], entry["question"], answer))
     return None
 
 
 def tell(a):
-    notice(os.environ.get("CREW_AGENT_NAME") or "chief", a.message)
+    barrada = notice(
+        os.environ.get("CREW_AGENT_NAME") or crew.module("crew_chefes").quem_sou(),
+        a.message,
+        getattr(a, "tipo", None),
+        assunto=getattr(a, "assunto", None),
+        urgente=getattr(a, "urgente", False),
+    )
+    if barrada:
+        return dict(
+            ok=True,
+            para=barrada["para"] or "registro",
+            delivered=False,
+            subiu=False,
+            motivo=barrada["motivo"],
+            note="não subiu ao chief (%s): ficou gravado%s. Só sobe com --tipo %s, sem repetir e até %d por hora; segredo ou dado exposto: --tipo risco --urgente, que passa sempre"
+            % (
+                barrada["motivo"],
+                " e foi a %s" % barrada["para"] if barrada["para"] else "",
+                "|".join(crew.module("crew_filtro").TIPOS),
+                crew.module("crew_filtro").TETO_HORA,
+            ),
+        )
     return dict(ok=True, para="chief", delivered=True, note="a notice only; to get an answer use `ask --para chief`")
 
 
@@ -118,7 +173,9 @@ def open_for_owner(open_entries):
 def fechar_perguntas(nome):
     for d in open_questions(crew.decisions().values()):
         if d["worker"] == nome and d.get("status") == "open":
-            crew.log_decision(dict(id=d["id"], status="closed", closed_at=crew.now(), reason="Worker fechado com PR mesclada."))
+            crew.log_decision(
+                dict(id=d["id"], status="closed", closed_at=crew.now(), reason="Worker fechado com PR mesclada.")
+            )
 
 
 def a_caminho(entry):
@@ -137,10 +194,25 @@ def fechar_com(ident, texto):
         if entry.get("status") == "closed":
             raise Fail("answer", "%s: %s" % (ident, entry["reason"]))
         if entry.get("status") != "open" and not mesma_do_chief(entry, texto):
-            raise Fail("answer", "%s was already answered: %s%s" % (ident, entry.get("answer"), " (delivery did not finish: repeat the same answer)" if a_caminho(entry) else ""))
+            raise Fail(
+                "answer",
+                "%s was already answered: %s%s"
+                % (
+                    ident,
+                    entry.get("answer"),
+                    " (delivery did not finish: repeat the same answer)" if a_caminho(entry) else "",
+                ),
+            )
         if entry.get("status") != "open" and not a_caminho(entry):
             return entry, None
-        feito = dict(crew.module("crew_decisoes").LIMPA, id=ident, entrega="indo", status="answered", answered_at=crew.module("crew_decisoes").agora().isoformat(), answer=texto)
+        feito = dict(
+            crew.module("crew_decisoes").LIMPA,
+            id=ident,
+            entrega="indo",
+            status="answered",
+            answered_at=crew.module("crew_decisoes").agora().isoformat(),
+            answer=texto,
+        )
         crew.module("crew_decisoes").gravar(feito)
     return entry, feito
 
@@ -148,7 +220,9 @@ def fechar_com(ident, texto):
 def reabrir(feito):
     with crew.module("crew_decisoes").trancado():
         if crew.decisions()[feito["id"]].get("answered_at") == feito["answered_at"]:
-            crew.module("crew_decisoes").gravar(dict(id=feito["id"], status="open", answered_at=None, answer=None, entrega=None))
+            crew.module("crew_decisoes").gravar(
+                dict(id=feito["id"], status="open", answered_at=None, answer=None, entrega=None)
+            )
 
 
 def nao_chegou(volta):
@@ -165,7 +239,9 @@ def responder_e_levar(ident, texto, levar):
     except (Fail, OSError, KeyError, ValueError):
         reabrir(feito)
         raise
-    gravou = crew.module("crew_decisoes").gravar_se(ident, "answered_at", feito["answered_at"], entrega="voltou" if nao_chegou(volta) else "feita")
+    gravou = crew.module("crew_decisoes").gravar_se(
+        ident, "answered_at", feito["answered_at"], entrega="voltou" if nao_chegou(volta) else "feita"
+    )
     if gravou or crew.decisions()[ident].get("answer") != texto:
         crew.emit("decision_answered", entry["worker"], id=ident, answer=texto)
     return entry, volta, False
@@ -185,5 +261,5 @@ def questions_lines(open_entries, tudo):
             continue
         out.append("- **%s** [%s · %s] %s" % (d["id"], d["repo"], d["worker"], d["question"]))
         out.append("  - recomendação do worker: %s" % (d.get("recommend") or "nenhuma"))
-        out.append("  - pedida %s. Responder: `python scripts/crew.py answer %s \"...\"`" % (crew.ago(d["at"]), d["id"]))
+        out.append('  - pedida %s. Responder: `python scripts/crew.py answer %s "..."`' % (crew.ago(d["at"]), d["id"]))
     return out + [""]

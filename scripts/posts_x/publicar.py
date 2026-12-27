@@ -11,10 +11,15 @@ from scripts.posts_x.caminho import Duvida, NaoPublicou, link
 ESPACO = timedelta(minutes=30)
 ATRASO_MAXIMO_DO_MARCADO = timedelta(hours=2)
 POSTS_POR_DIA = 7
+TETO_DO_DIA = {"2026-12-26": 14}
 ESPERA_PARA_CONFIAR_NA_AUSENCIA = timedelta(minutes=10)
 FOLGA_DO_RELOGIO = timedelta(minutes=5)
 PAGINAS_DA_CONTA = 32
 NA_MAO_ABERTO = "você abriu o X para postar este à mão"
+
+
+def teto(dia):
+    return TETO_DO_DIA.get(dia.isoformat(), POSTS_POR_DIA)
 
 
 def caminho_de(estado, post):
@@ -96,7 +101,7 @@ class Rodada:
         hoje = sum(quando.date() == self.agora.date() for quando in feitas)
         prontos = []
         for post in fila.com(self.estado, "aprovado"):
-            cabe = not hoje or hoje + len(post["partes"]) - len(post["enviados"]) <= POSTS_POR_DIA
+            cabe = not hoje or hoje + len(post["partes"]) - len(post["enviados"]) <= teto(self.agora.date())
             chegou = fila.momento(post["quando"]) <= self.agora
             if self.liberado(post) and cabe and chegou and (post["enviados"] or not cedo):
                 prontos.append(post)

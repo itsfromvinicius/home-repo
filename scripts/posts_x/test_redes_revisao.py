@@ -191,6 +191,26 @@ class Revisao559(ComPacote):
 
 
 class DepoisDoConserto(ComPacote):
+    def test_short_ainda_processando_espera_a_capa_e_sai_uma_vez(self):
+        self.ligar("youtube")
+        self.short, original = True, self.tubo.criar_video
+
+        def criar(sessao):
+            video = original(sessao)
+            self.tubo.videos[video]["processingDetails"]["processingStatus"] = "processing"
+            return video
+
+        self.tubo.criar_video = criar
+        with mock.patch.object(pacotes, "problemas", return_value=[]):
+            self.pacote()
+            self.votar(f"{self.incluir_pacote(AGORA)}: Aprovar")
+            self.rodar()
+            self.assertEqual((len(self.tubo.videos), self.publicos()), (1, []))
+            self.tubo.videos["video1"]["processingDetails"]["processingStatus"] = "succeeded"
+            self.rodar(5)
+        self.assertEqual([v["contentDetails"]["hasCustomThumbnail"] for v in self.publicos()], [True])
+        self.assertEqual(len(self.tubo.videos), 1)
+
     def test_pacote_trocado_sai_com_o_novo_sim_e_so_o_novo(self):
         self.ligar("youtube")
         with mock.patch.object(pacotes, "problemas", return_value=[]):

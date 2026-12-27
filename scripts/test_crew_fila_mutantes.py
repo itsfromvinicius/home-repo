@@ -13,8 +13,11 @@ class Fila(FilaCase):
         self.assertTrue(self.fila(liberar="t-job")[0]["liberada"])
 
     def test_merge_e_revisao_passam_na_frente_de_quem_chegou_antes(self):
-        tarefas = [dict(tipo="implement", t=1), dict(tipo="review", t=2), dict(tipo="merge", t=3)]
-        ordem = sorted(tarefas, key=self.crew.module("crew_fila").prioridade)
+        tarefas = [
+            dict(name=tipo, tipo=tipo, t=t, pedido=dict(repo="Test"))
+            for t, tipo in enumerate(("implement", "review", "merge"))
+        ]
+        ordem = self.crew.module("crew_fila").em_ordem(tarefas)
         self.assertEqual([t["tipo"] for t in ordem], ["review", "merge", "implement"])
 
     def test_a_rodada_troca_o_motivo_da_espera_pelo_de_agora(self):
@@ -49,5 +52,5 @@ class Fila(FilaCase):
         self.recursos(folga=False, motivo=SEM_MEMORIA)
         self.spawn()
         antes = self.fila()[0]["espera"]
-        self.crew.module("crew_fila").anotar_a_rodada([], set())
+        self.crew.module("crew_fila").anotar_a_rodada([])
         self.assertEqual(self.fila()[0]["espera"], antes)

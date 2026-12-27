@@ -23,7 +23,7 @@ def avisos_de_escrita(lido):
     textos = [("título", lido.dados["titulo"])]
     if lido.arquivo("descricao").is_file():
         textos.append(("descrição", pacote.CAPITULO.sub("", lido.descricao())))
-    return [linha for nome, texto in textos for linha in conferencia.linhas(conferencia.do_texto(texto, "post", nome, fora=("ponto-final",)))]
+    return [linha for nome, texto in textos for linha in conferencia.linhas(conferencia.do_texto(texto, "post", nome, fora=("ponto-final", "primeira-linha")))]
 
 
 def comando_checar(args):
@@ -60,7 +60,7 @@ def comando_enviar(args):
     dizer(f"não listado: {link}", *erros, *espera)
     if erros:
         return 1
-    dizer("rode de novo mais tarde: só falta a leitura" if espera else "tudo lido de volta e igual ao pacote")
+    dizer("rode de novo mais tarde para terminar" if espera else "tudo lido de volta e igual ao pacote")
     return 3 if espera else 0
 
 

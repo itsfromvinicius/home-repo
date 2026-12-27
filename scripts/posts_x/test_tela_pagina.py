@@ -319,8 +319,9 @@ class NoCelular(Tela):
         self.abrir()
         self.tocar("focar", '[data-id="a"]')
         self.tocar("mudar")
-        self.tocar("pedir", ':text-is("Mais curto")')
-        self.aviso("Pedido mandado ao agente")
+        self.tocar("notaPronta", ':text-is("Mais curto")')
+        self.tocar("mandarNotas")
+        self.aviso("1 nota indo para o escritor")
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def test_texto_com_html_aparece_como_texto(self):
@@ -354,7 +355,7 @@ class NoCelular(Tela):
         self.ve("h1", "1 de 4")
         self.tocar("andar", '[data-passo="-1"]')
         self.ve(".recado", "Mudou: Mais curto")
-        self.ve(".checks", "Texto antigo, ainda sem revisão")
+        self.ve(".checks", "Texto ainda sem revisão: não dá para postar")
         altura = "document.querySelector('.recado').getBoundingClientRect().height"
         self.assertLessEqual(self.pagina.evaluate(altura), 44)
         self.cabe("18-versao-nova")
@@ -379,7 +380,7 @@ class NoCelular(Tela):
         self.assertEqual(self.pagina.get_attribute(".papel", "data-rola"), "b")
         self.ve(".checks .pede", "Ligado hoje: API")
         self.tocar("andar", '[data-passo="-1"]')
-        self.ve(".checks", "Texto antigo, ainda sem revisão")
+        self.ve(".checks", "Texto ainda sem revisão: não dá para postar")
 
     def test_o_que_ele_ja_aprovou_nao_aparece_como_novidade(self):
         dados = revisar.ler(self.pasta)

@@ -1,12 +1,15 @@
 import {
   $, S, icone, limpo, hoje, numero, semana, curto, nomeDia, dinheiro, situacao, posts, post, parado, decidir, titulo,
-  caminhoDe, quando, doDia, marcados, semanaToda, vazios, alvo, falhas, barrado, ligadosHoje, mini, xPost, botaoLeve,
+  caminhoDe, quando, doDia, marcados, semanaToda, vazios, alvo, falhas, barrado, ligadosHoje, mini, botaoLeve, lembrado,
 } from './nucleo.mjs';
 import {
-  acoesDe, botaoAgora, estadoDe, noRobo, recado, travaDoDia,
+  acoesDe, botaoAgora, comEscritor, estadoDe, noRobo, recado, travaDoDia,
 } from './folhas.mjs';
 import { fila } from './envio.mjs';
+import { notasDe } from './notas.mjs';
+import { notasSoltas, xPost } from './post.mjs';
 import { ajustarImagens, proximos, rolarFila } from './pc.mjs';
+import { guardarVideos } from './video.mjs';
 
 export function atual() {
   const visto = post(S.foco);
@@ -40,7 +43,34 @@ function fraseDeHoje() {
   return o ? HOJE[situacao(o)](o) : '<b>Hoje: nada</b>';
 }
 
-function faixas() {
+const ANOTAVEIS = ['decidir', 'marcado', 'mudando'];
+const anotavel = p => ANOTAVEIS.includes(situacao(p)) && !p.tirando && !p.pendente;
+const contar = n => `${n} ${n > 1 ? 'notas' : 'nota'}`;
+function esquecidas(p) {
+  const outro = posts().find(o => o !== p && anotavel(o) && notasDe(o.id).length);
+  return outro ? `<p class="faixa"><span><b>${contar(notasDe(outro.id).length)} sem mandar</b> em outro post</span><button data-a="focar" data-id="${limpo(outro.id)}">Ver</button></p>` : '';
+}
+function bilhetes(p) {
+  const notas = notasDe(p.id);
+  if (!notas.length) return '<p class="dica">Toque numa frase ou num ponto da imagem para anotar.</p>';
+  const ainda = situacao(p) === 'marcado' ? `<p class="recado aviso-troca"><b>Ainda marcado para ${quando(p)}, sem as notas.</b> Mandar tira da agenda, e ele espera o seu novo sim.</p>` : '';
+  return ainda + notasSoltas(p);
+}
+function acoesComNotas(p, n) {
+  const saida = situacao(p) === 'marcado' ? botaoLeve('tirar', nomesDeMarcado(p)[1], p) : botaoLeve('recusar', 'Recusar', p);
+  const efeito = situacao(p) === 'marcado' ? 'Tira da agenda' : 'Volta para o seu sim';
+  return `<div class="pes notas"><div class="junto"><button class="marcar cheio" data-a="mandarNotas" data-id="${limpo(p.id)}"><span>${efeito}<b>Mandar ${contar(n)} e refazer</b></span></button></div>
+    <div class="trio">${botaoLeve('mudar', 'Anotar no post todo', p)}${botaoLeve('limparNotas', n > 1 ? 'Apagar as notas' : 'Apagar a nota', p)}${saida}</div></div>`;
+}
+
+function refazendo(p) {
+  const outros = posts().filter(o => o !== p && situacao(o) === 'mudando');
+  if (!outros.length) return '';
+  const mais = outros.length > 1 ? ` e mais ${outros.length - 1}` : '';
+  return `<p class="faixa"><span><b>${comEscritor(outros[0])}:</b> ${limpo(titulo(outros[0]))}${mais}</span><button data-a="focar" data-id="${limpo(outros[0].id)}">Ver</button></p>`;
+}
+
+function faixas(p) {
   const presos = posts().filter(p => situacao(p) === 'duvida');
   const guardadas = fila().length;
   const partes = [];
@@ -51,13 +81,19 @@ function faixas() {
     const texto = guardadas ? `${guardadas} ${guardadas > 1 ? 'mudanças guardadas' : 'mudança guardada'} aqui. Só vale quando a internet voltar.` : 'O que já está marcado sai na hora.';
     partes.push(`<p class="faixa">${icone('sem')}<span><b>Sem internet.</b> ${texto}</span></p>`);
   }
-  return partes.join('');
+  return partes.join('') + novosParaResponder() + esquecidas(p) + refazendo(p);
+}
+
+function novosParaResponder() {
+  const a = S.dados.aviso_responder;
+  if (!a || lembrado('aviso-responder') === a.quando) return '';
+  const frase = a.novos > 1 ? `${a.novos} posts novos para responder.` : '1 post novo para responder.';
+  return `<p class="faixa novos"><span><b>${frase}</b></span><a href="responder.html">Ver</a></p>`;
 }
 
 const conectar = f => (f.id === 'conta' ? ' <a href="../conectar">Conectar</a>' : '');
 function avisosDe(p, c) {
   const itens = falhas(p).map(f => `<li class="${f.bloqueia ? 'barra' : ''}">${limpo(f.frase)}${conectar(f)}</li>`);
-  if (p.aviso_texto) itens.push(`<li>${limpo(p.aviso_texto[0].toUpperCase() + p.aviso_texto.slice(1))}</li>`);
   if (c && !c.pronto) itens.unshift(`<li class="barra">${limpo(c.nome)}: ${limpo(c.motivo)}. Escolha outro</li>`);
   return itens;
 }
@@ -124,10 +160,12 @@ function desenhar() {
   const p = atual();
   const n = vazios().length;
   const tira = `<section class="agenda">${frase(n)}<div class="tira">${semanaToda().map(dia => celula(dia, p)).join('')}</div>${proximos(p)}</section>`;
-  if (!p) return `${faixas()}${tira}${acabou(n)}`;
+  if (!p) return `${faixas(p)}${tira}${acabou(n)}`;
   const novo = p.id === S.ultimo ? '' : 'entra';
   S.ultimo = p.id;
-  return `${faixas()}${tira}<section class="mesa"><div class="cabeca">${cabeca(p)}</div><div class="papel" data-rola="${limpo(p.id)}"><div class="${novo}">${recado(p)}${xPost(p)}</div></div><div class="lado">${checks(p)}${acoesDaMesa(p)}</div></section>`;
+  const toca = anotavel(p);
+  const notas = toca ? notasDe(p.id).length : 0;
+  return `${faixas(p)}${tira}<section class="mesa"><div class="cabeca">${cabeca(p)}</div><div class="papel" data-rola="${limpo(p.id)}"><div class="${novo}">${recado(p)}${toca ? bilhetes(p) : ''}${xPost(p, toca)}</div></div><div class="lado">${checks(p)}${notas ? acoesComNotas(p, notas) : acoesDaMesa(p)}</div></section>`;
 }
 function voltarAoLugar({ id, y, aberto }) {
   const papel = $('.papel');
@@ -139,7 +177,11 @@ export function pintar() {
   if (!S.dados) return;
   const papel = $('.papel');
   const antes = papel && { id: papel.dataset.rola, y: papel.scrollTop, aberto: Boolean($('details.recado')?.open) };
+  const devolver = guardarVideos();
   $('#app').innerHTML = desenhar();
+  const contador = $('.abas b');
+  if (contador) contador.textContent = S.dados.responder || '';
+  devolver();
   ajustarImagens();
   rolarFila();
   if (antes) voltarAoLugar(antes);

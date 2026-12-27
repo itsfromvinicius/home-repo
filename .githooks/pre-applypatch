@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+[ -f "$(git rev-parse --git-dir)/rebase-apply/rebasing" ] || exit 0
+command -v python >/dev/null 2>&1 || exec python3 scripts/freios/freios.py --sequencia
+exec python scripts/freios/freios.py --sequencia

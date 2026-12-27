@@ -13,7 +13,7 @@ const ICONES = {
 };
 
 export const $ = (s, r = document) => r.querySelector(s);
-export const S = { dados: null, foco: null, semRede: false, trocou: null, ultimo: null, so: null };
+export const S = { dados: null, foco: null, semRede: false, trocou: null, ultimo: null, so: null, notas: null };
 export const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 export const limpo = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
@@ -96,6 +96,7 @@ export function ocupada(p, dia, hora) {
 }
 export function alvo(p) {
   if (situacao(p) === 'marcado') return { dia: p.agenda.dia, hora: p.agenda.hora };
+  if (p.sugestao && !ocupada(p, p.sugestao.dia, p.sugestao.hora)) return p.sugestao;
   const hora = S.dados.sugestao_hora;
   let dia = hoje();
   while (doDia(dia).length || ocupada(p, dia, hora)) dia = mais(dia, 1);
@@ -107,15 +108,10 @@ export const barrado = p => falhas(p).some(c => c.bloqueia && c.id !== 'aprovado
 export const pedeCiencia = p => falhas(p).find(c => c.id === 'duplicado' && !c.bloqueia);
 
 export const nomeDaImagem = url => (url ?? '').split('?')[0].split('/').pop();
-export const mini = p => p.partes[0].imagem ? `<img class="mini" src="${limpo(p.partes[0].imagem)}" alt="">` : '';
-function corpo(p, texto) {
-  const antes = S.trocou?.id === p.id ? S.trocou.antes : null;
-  if (!antes) return limpo(texto);
-  return texto.split('\n\n').map(b => antes.includes(b) ? limpo(b) : `<mark>${limpo(b)}</mark>`).join('\n\n');
-}
-export function xPost(p) {
-  return `<div class="x">${p.partes.map((t, i) => `<article class="${i < p.partes.length - 1 ? 'segue' : ''}">
-    <span class="foto" aria-hidden="true">V</span><div><p class="quem"><b>Vinicius</b> @fromvinicius</p>
-    <p class="texto">${corpo(p, t.texto)}</p>${t.imagem ? `<img src="${limpo(t.imagem)}" alt="Imagem da parte ${i + 1}">` : ''}</div></article>`).join('')}</div>`;
+export const ehVideo = url => nomeDaImagem(url).endsWith('.mp4');
+export function mini(p) {
+  const url = p.partes[0].imagem;
+  if (!url) return '';
+  return ehVideo(url) ? '<span class="mini filme-mini">Vídeo</span>' : `<img class="mini" src="${limpo(url)}" alt="">`;
 }
 export const botaoLeve = (a, texto, p, outros = '') => `<button class="leve" data-a="${a}" data-id="${limpo(p?.id)}" ${outros}>${texto}</button>`;

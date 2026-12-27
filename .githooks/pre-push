@@ -1,4 +1,0 @@
-#!/bin/sh
-set -e
-command -v python >/dev/null 2>&1 || exec python3 scripts/freios/freios.py --push
-exec python scripts/freios/freios.py --push

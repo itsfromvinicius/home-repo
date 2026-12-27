@@ -43,7 +43,7 @@ class DoApp(ComToque):
 
     def outro_post(self, frase):
         dados = revisar.ler(self.pasta)
-        versao = {"n": 1, "texto": frase, "imagem": "", "mudou": ""}
+        versao = {"n": 1, "texto": frase, "imagem": "", "mudou": "", "checado": True}
         novo = {"id": "b", "titulo": "B", "estado": "aprovado", "versoes": [versao], "comentarios": []}
         dados["posts"].append(novo | {"opcoes": {"textos": [], "imagens": []}})
         revisar.gravar(self.pasta, dados)
@@ -113,7 +113,7 @@ class ChecksAntes(DoApp):
     def test_igual_a_um_marcado_nao_vai(self):
         self.outro_post("First  part")
         self.marcar_para("a", 5)
-        self.assertIn("Igual a um post que marcado para", self.check("duplicado", "b")["frase"])
+        self.assertIn("Igual a um post que está marcado para", self.check("duplicado", "b")["frase"])
         self.recusa("Igual", "agora", id="b", caminho="api", ciente=True)
 
     def test_igual_a_um_que_ja_saiu_nao_vai_na_segunda_parte(self):
@@ -124,7 +124,7 @@ class ChecksAntes(DoApp):
         self.outro_post(QUASE)
         self.marcar_para("b", 5)
         self.versao(texto=LONGO)
-        self.assertIn("Quase igual", self.check("duplicado")["frase"])
+        self.assertRegex(self.check("duplicado")["frase"], rf"^Quase igual a um post que está marcado para \d\d/\d\d às \d\d:\d\d: “{QUASE}”$")
         self.recusa("Quase igual", "agora", caminho="api")
         self.assertTrue(self.pedir("agora", caminho="api", ciente=True)["publicado"])
 
@@ -135,7 +135,19 @@ class ChecksAntes(DoApp):
         (bruto / "x.jsonl").write_text(json.dumps(campos) + "\n", encoding="utf-8")
         with mock.patch.object(checks.guarda, "ler", lambda _: [campos]):
             self.versao(texto=LONGO)
-            self.assertIn("Quase igual a um post que já saiu em 02/01/2026", self.check("duplicado")["frase"])
+            self.assertEqual(self.check("duplicado")["frase"], f"Quase igual a um post que já saiu em 02/01/2026: “{QUASE}”")
+
+    def test_o_trecho_do_parecido_e_a_primeira_linha_sem_cortar_palavra(self):
+        self.assertEqual(checks._trecho("\n First line \nsecond"), "First line")
+        cortado = checks._trecho("word " * 40)
+        self.assertEqual(cortado, " ".join(["word"] * 18) + "…")
+
+    def test_o_que_saiu_mostra_o_texto_como_foi_escrito(self):
+        escrito, quando = "My Agents Found it", "2026-01-02T10:00:00+00:00"
+        saiu.anotar_na_mao(self.pasta, quando, escrito, None)
+        with mock.patch.object(checks, "_do_coletor", lambda _: [("my agents found it", quando, escrito)]):
+            achados = checks.outros(self.pasta, fila.ler(self.pasta), marcar.agora_no_fuso(self.pasta))
+        self.assertEqual({a.escrito for a in achados}, {escrito})
 
     def test_texto_diferente_nao_e_parecido(self):
         self.assertLess(checks.semelhanca(LONGO, "you gotta test the tests too or they lie to you"), checks.PARECIDO)

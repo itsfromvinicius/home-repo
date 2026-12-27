@@ -1,4 +1,5 @@
 import { S, lembrado, lembrar, post } from './nucleo.mjs';
+import { devolverNotas } from './notas.mjs';
 
 const { navigator } = globalThis;
 const ESPERA = 10e3;
@@ -19,8 +20,8 @@ const EFEITOS = {
     dados.posts = dados.posts.filter(o => o !== p);
     dados.recusados.push({ id: p.id, titulo: p.titulo, guardado: true });
   },
-  comentar(p, { comentario }) {
-    p.comentarios.push({ comentario });
+  comentar(p, { notas, comentario }) {
+    p.comentarios.push(...(notas ?? [{ comentario }]));
     Object.assign(p, { estado: 'mudando', agenda: null, guardado: true });
   },
   caminho(p, { caminho, lembrar: sempre }, dados) {
@@ -84,16 +85,18 @@ const CONTRARIO = {
   agendar: ({ id, pedido }) => ({ n: crypto.randomUUID(), acao: 'tirar', corpo: { id, anula: pedido } }),
   recusar: ({ id }) => ({ n: crypto.randomUUID(), acao: 'recuperar', corpo: { id } }),
 };
+const devolver = ({ corpo }) => { if (corpo.notas) devolverNotas(corpo.id, corpo.notas); };
 export function desistir(n) {
   const item = fila().find(i => i.n === n);
   if (!item) return 'foi';
   const fica = item.nuncaFoi ? [] : [CONTRARIO[item.acao]?.(item.corpo) ?? item];
   if (!lembrar('fila', fila().flatMap(i => (i.n === n ? fica : [i])))) return 'falhou';
+  if (item.nuncaFoi) devolver(item);
   S.dados = montar(lembrado('copia').dados);
   return item.nuncaFoi ? 'largou' : 'duvida';
 }
 
-const NOMES = { agendar: 'marcar', tirar: 'tirar da agenda', recusar: 'recusar', recuperar: 'trazer de volta', comentar: 'mandar o pedido de', caminho: 'trocar o caminho de' };
+const NOMES = { agendar: 'marcar', tirar: 'tirar da agenda', recusar: 'recusar', recuperar: 'trazer de volta', comentar: 'mandar as notas de', caminho: 'trocar o caminho de' };
 async function esvaziar() {
   const recusas = [];
   const foram = [];
@@ -104,6 +107,7 @@ async function esvaziar() {
     if (r.caiu) return { caiu: true, recusas, foram };
     if (!fila().some(i => i.n === item.n)) continue;
     lembrar('fila', fila().filter(i => i.n !== item.n));
+    if (r.erro) devolver(item);
     if (r.erro) recusas.push(`Não consegui ${NOMES[item.acao]} “${post(item.corpo.id)?.titulo ?? 'um post'}”: ${r.erro}`);
     else foram.push(item.acao);
   }

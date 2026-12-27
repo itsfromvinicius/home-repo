@@ -7,7 +7,9 @@ from scripts.freios.lexico import achar_comentarios
 ID = "comentarios"
 TITULO = "Nenhum comentário nem docstring no código"
 CONSERTO = (
-    "Apague o comentário: o nome e a estrutura do código devem dizer o que ele faz. "
+    "Apague o comentário e ponha no lugar dele: um nome de função ou variável que diga o que ele dizia; "
+    "o trecho explicado, separado numa função com esse nome; o porquê que o nome não diz, num teste que "
+    "falha se alguém desfizer a escolha, ou no corpo da PR. "
     "O texto de --help vira uma constante (USO = \"\"\"...\"\"\"). Passam só o #! da linha 1 e a "
     "diretiva com código de regra de uma ferramenta que o repo roda (# noqa: F401, // @ts-expect-error). "
     "Uma exceção é um glob com motivo em scripts/freios/excecoes.json, só por PR revisada pelo dono."

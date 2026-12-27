@@ -131,7 +131,7 @@ class TesteDoTamanho(BaseDosTestes):
         self.repo.adicionar("novo.md", bytes_de(20001))
         codigo, saida = self.rodar()
         self.assertEqual(codigo, 1)
-        self.assertIn("novo.md: 20001 bytes", saida)
+        self.assertIn("novo.md: 5.001 tokens, teto 5.000 (20001 bytes", saida)
 
     def test_arquivo_novo_dentro_do_teto_passa(self):
         self.na_main({"grande.md": bytes_de(30000)})

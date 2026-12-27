@@ -32,3 +32,6 @@
 .proximos [aria-current=true] { background: var(--tinta); color: #fff; }
 
 .acabou { margin: 0; padding: 24px; } .acabou h1 { font-size: 64px; } .enorme b { font-size: min(118cqh, 80cqw); } .enorme span { font-size: 64px; }
+.pes.notas { height: auto; } .pes.notas .junto { grid-template: 104px / 1fr; } .pes.notas .trio:not(.duo) { grid-template: 48px 48px / 1fr 1fr; } .pes.notas .trio > :first-child { grid-column: 1 / -1; border-left: 2px solid var(--tinta); }
+#marcado { left: 300px; }
+.x .anotavel { width: fit-content; max-width: 100%; }

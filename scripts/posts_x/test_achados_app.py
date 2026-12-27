@@ -15,6 +15,9 @@ class SemSimOuDuasVezes(Base):
         saiu.anotar_na_mao(self.pasta, marcar.agora_no_fuso(self.pasta).isoformat(), texto.igual("first part"), None)
         try:
             self.agir("editar", texto="first part fixed", texto2="second part fixed")
+            dados = revisar.ler(self.pasta)
+            dados["posts"][0]["versoes"][-1]["checado"] = True
+            revisar.gravar(self.pasta, dados)
             self.agir("agendar", versao=2, **self.quando())
         except revisar.Recusa:
             pass

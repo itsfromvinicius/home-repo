@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -11,13 +12,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, marcar, revisar, saiu, texto
+from scripts.posts_x import fila, marcar, recebidos, revisar, saiu, texto
 
 PAGINA = Path(__file__).with_name("mao.html")
 ARQUIVO = "na-mao.json"
 VERSOES = "na-mao-versoes.json"
 PORTA = 4489
 CREW = Path.home() / "home-repo/scripts/crew.py"
+SESSAO = {"CREW_HERDR_SESSION": "crew"}
 CABECALHO = "X-Na-Mao"
 PROCURAR_LINK = 1800
 NA_REDE = re.compile(r"([a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net):849[01]")
@@ -32,7 +34,10 @@ def avisar(mensagem, para="chief"):
         return False
     comando = [sys.executable, str(CREW), "tell", para, mensagem]
     try:
-        return subprocess.run(comando, capture_output=True, timeout=120, check=False).returncode == 0
+        return (
+            subprocess.run(comando, env=SESSAO | os.environ, capture_output=True, timeout=120, check=False).returncode
+            == 0
+        )
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -60,9 +65,12 @@ def _bytes(pasta, nome):
 
 def _aprovado(pasta, numero):
     post = next((p for p in revisar.ler(pasta)["posts"] if p["id"] == numero), None)
+    segurado = {"texto": "", "imagem": "", "segurado": True, "revisao": numero}
     if not post or post["estado"] not in ("aprovado", "postado"):
-        return {"texto": "", "imagem": "", "segurado": True, "revisao": numero}
+        return segurado
     versao = post["versoes"][-1]
+    if revisar.tem_video(versao):
+        return segurado | {"video": True}
     novo = revisar._para_postar(versao) | {"peca": post.get("peca"), "revisao": numero}
     if versao.get("resposta"):
         novo["resposta"] = revisar._para_postar(versao["resposta"])
@@ -120,13 +128,17 @@ def completar_links(pasta):
     achados = []
     for item in guarda.ler(brutos):
         if item["tipo"] in ("post", "fio"):
-            achados.append((texto.igual(item["texto"]), item["id"].removeprefix("x:"), item["data"].replace("Z", "+00:00")))
+            achados.append(
+                (texto.igual(item["texto"]), item["id"].removeprefix("x:"), item["data"].replace("Z", "+00:00"))
+            )
     with guarda.tranca(pasta):
         return saiu.completar(pasta, achados)
 
 
 def porque_nao_abrir(pasta, numero, versao):
     post = carregar(pasta, numero)[0]
+    if post.get("video"):
+        return revisar.SO_PELO_ROBO
     if post.get("segurado"):
         return "este post voltou para a revisão. Recarregue a página"
     if post["versao"] != versao:
@@ -164,7 +176,9 @@ class Pedido(BaseHTTPRequestHandler):
         if caminho == "/revisar/":
             return self._pagina(revisar.PAGINA)
         if caminho == "/revisar/revisar.js":
-            return self._responder(200, "text/javascript; charset=utf-8", revisar.PAGINA.with_suffix(".js").read_bytes())
+            return self._responder(
+                200, "text/javascript; charset=utf-8", revisar.PAGINA.with_suffix(".js").read_bytes()
+            )
         if caminho == "/revisar/dados.json":
             return self._json(200, revisar.mostrar(self.server.pasta))
         nome = caminho.removeprefix("/revisar/img/")
@@ -191,10 +205,11 @@ class Pedido(BaseHTTPRequestHandler):
             return self._recusar(409, str(recusa), acao, pedido)
         except ValueError:
             return self._recusar(400, "pedido ilegível", acao, {})
-        revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho)
+        revisar.registrar(
+            self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho, aviso=aviso or ""
+        )
         self._json(200, resposta)
-        if aviso:
-            self.server.avisar(aviso)
+        recebidos.avisar_ou_deixar(self.server, aviso)
         return None
 
     def _recusar(self, codigo, motivo, acao, pedido):
@@ -222,7 +237,11 @@ class Pedido(BaseHTTPRequestHandler):
             return self._imagem(imagem if caminho == "/imagem.png" else self._segunda(post))
         lembrar(self.server.pasta, post)
         dados = {chave: post.get(chave) for chave in ("texto", "aviso", "versao", "revisao")}
-        dados |= {"postado": ja_anotado(self.server.pasta, post), "sem_imagem": not imagem, "parecido": parecido(self.server.pasta, post)}
+        dados |= {
+            "postado": ja_anotado(self.server.pasta, post),
+            "sem_imagem": not imagem,
+            "parecido": parecido(self.server.pasta, post),
+        }
         dados["aviso_texto"] = _sem_checagem(self.server.pasta, post.get("revisao"))
         dados["impedido"] = marcar.impedimento_a_mao(fila.ler(self.server.pasta), post.get("revisao"))
         dados["aberto"] = marcar.abertos_a_mao(self.server.pasta).get(post.get("revisao"), "")
@@ -275,13 +294,19 @@ class Pedido(BaseHTTPRequestHandler):
         feito, resposta = anotar(self.server.pasta, versao)
         if not feito:
             return self._json(409, {"erro": resposta})
-        avisado = self.server.avisar(f"x-posts: o dono marcou JÁ POSTEI na página (post que começa com '{resposta}')")
+        aviso = f"x-posts: o dono marcou JÁ POSTEI na página (post que começa com '{resposta}')"
+        aparelho = self.headers.get("User-Agent") or "página de postar"
+        revisar.registrar(
+            self.server.pasta, acao="ja-postei", post=numero or "", ok=True, aparelho=aparelho, aviso=aviso
+        )
+        avisado = recebidos.avisar_ou_deixar(self.server, aviso)
         return self._json(200, {"avisado": avisado})
 
 
 def servidor(pasta, porta, aviso):
     novo = ThreadingHTTPServer(("127.0.0.1", porta), Pedido)
     novo.pasta, novo.avisar = pasta, aviso
+    novo.recados = recebidos.PASTA if pasta.resolve() == fila.PASTA.resolve() else None
     return novo
 
 

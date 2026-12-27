@@ -69,13 +69,21 @@ def _escrever(pasta, conteudo):
     guarda.trocar(pasta / ARQUIVO, conteudo)
 
 
-def anotar_na_mao(pasta, quando, escrito, peca):
+def _anotar_antes_do_link(pasta, quando, escrito, origem):
     antes = _texto(pasta)
     if antes and not antes.endswith("\n"):
         antes += "\n"
-    campos = {"quando": quando, "rede": "x", "conta": conta.ARROBA, "peca": peca, "chave": texto.igual(escrito)}
-    campos |= {"id": None, "link": None, "por": "mao", "selo": _selo(escrito)}
+    campos = {"quando": quando, "rede": "x", "conta": conta.ARROBA, "peca": origem["peca"], "chave": texto.igual(escrito)}
+    campos |= {"id": None, "link": None, "por": origem["por"], "selo": _selo(escrito)}
     _escrever(pasta, antes + json.dumps(campos, ensure_ascii=False) + "\n")
+
+
+def anotar_na_mao(pasta, quando, escrito, peca):
+    _anotar_antes_do_link(pasta, quando, escrito, {"peca": peca, "por": "mao"})
+
+
+def anotar_do_robo(pasta, quando, escrito, peca):
+    _anotar_antes_do_link(pasta, quando, escrito, {"peca": peca, "por": "robo-x"})
 
 
 def _mais_perto(linha, achados, usados):
