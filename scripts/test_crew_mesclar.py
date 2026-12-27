@@ -40,7 +40,7 @@ class Mesclar(unittest.TestCase):
         self.ligado = []
         self.trocar(crew.module("crew_fila"), "ligar_o_vigia", lambda: self.ligado.append(1))
         self.trocar(self.mesclar.subprocess, "run", self.gh)
-        self.trocar(crew, "tell_chief", lambda _pane, texto: self.avisos.append(texto))
+        self.trocar(crew, "tell_chief", lambda _pane, texto, _chefe="chief": self.avisos.append(texto))
         self.trocar(crew.module("crew_conversa"), "chief_pane", lambda: "w1:p1")
         self.trocar(crew, "time", types.SimpleNamespace(time=lambda: self.agora))
         self.trocar(crew, "load", lambda _nome: {"PerpetualMiner": {"remote": "https://github.com/dono/PerpetualMiner.git"}})
@@ -335,6 +335,45 @@ class Mesclar(unittest.TestCase):
     def test_o_pedido_liga_o_vigia(self):
         self.pedir()
         self.assertEqual(self.ligado, [1])
+
+    def test_pedido_de_frente_rele_a_porta_antes_de_juntar(self):
+        portao, porta = crew.module("crew_chefes_portao"), crew.module("crew_porta")
+        self.trocar(crew.module("crew_chefes"), "ligado", lambda: True)
+        for recusa, junta in (("virou one-way", False), (None, True)):
+            with self.subTest(recusa=recusa), mock.patch.object(porta, "recusa", return_value=recusa) as lida:
+                self.pr.update(state="OPEN", mergeStateStatus="CLEAN")
+                self.chamadas.clear()
+                self.avisos.clear()
+                self.pedir()
+                arquivo = self.mesclar.pedidos()[0]
+                self.mesclar.gravar(arquivo, dict(crew.file_state(arquivo), chefe="chief-x"))
+                self.mesclar.rodada()
+                self.assertEqual(lida.call_count, 1)
+                self.assertEqual(any(c[0] == "merge" for c in self.chamadas), junta)
+                self.assertIn("MESCLADA" if junta else "NÃO mesclada: virou one-way", self.avisos[0])
+                self.assertEqual(self.mesclar.pedidos(), [])
+        self.assertIsNone(portao.recusa_na_hora(dict(chefe="chief")))
+
+    def test_a_porta_e_lida_com_a_fila_destrancada(self):
+        self.trocar(crew.module("crew_chefes"), "ligado", lambda: True)
+        self.pr.update(state="OPEN", mergeStateStatus="CLEAN")
+        self.pedir()
+        arquivo = self.mesclar.pedidos()[0]
+        self.mesclar.gravar(arquivo, dict(crew.file_state(arquivo), chefe="chief-x"))
+        tranca, dentro, vistas = self.mesclar.trancado, [], []
+
+        @contextlib.contextmanager
+        def marcada():
+            with tranca():
+                dentro.append(1)
+                yield
+                dentro.pop()
+
+        self.trocar(self.mesclar, "trancado", marcada)
+        self.trocar(crew.module("crew_porta"), "recusa", lambda _: vistas.append(len(dentro)))
+        self.mesclar.rodada()
+        self.assertEqual(vistas, [0])
+        self.assertIn("MESCLADA", self.avisos[0])
 
 
 class VigiaJunta(VigiaCase):

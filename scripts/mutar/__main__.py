@@ -9,10 +9,14 @@ from scripts.mutar import aqui, diff, relatorio, remoto
 
 
 def argumentos(argv):
-    parser = argparse.ArgumentParser(prog="python -m scripts.mutar", description="Mutação só nas linhas mudadas, no Actions.")
+    parser = argparse.ArgumentParser(
+        prog="python -m scripts.mutar", description="Mutação só nas linhas mudadas, no Actions."
+    )
     parser.add_argument("--base", default="origin/main", help="compara com o ponto em comum com esta referência")
     parser.add_argument("--aqui", action="store_true", help="muta nesta máquina; só o Actions usa")
     parser.add_argument("--saida", help="grava o relatório em JSON (com --aqui)")
+    parser.add_argument("--prazo", type=int, help=f"segundos até entregar o parcial, no máximo {aqui.PRAZO_S}")
+    parser.add_argument("--processos", type=int, help="mutantes ao mesmo tempo (padrão: os núcleos do runner)")
     return parser.parse_args(argv)
 
 
@@ -20,14 +24,17 @@ def executar(raiz, args, no_actions):
     if args.aqui:
         if not no_actions:
             raise remoto.Falhou("mutação não roda nesta máquina: rode sem --aqui, que o comando usa o Actions")
-        dados = aqui.rodar(raiz, args.base)
+        prazo_s = min(args.prazo or aqui.PRAZO_S, aqui.PRAZO_S)
+        dados = aqui.rodar(raiz, args.base, limites=aqui.Limites(prazo_s, args.processos))
         if args.saida:
             Path(args.saida).write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
         return dados
     dados, codigo = aqui.planejar(raiz, args.base)
     if not codigo or dados["problemas"]:
         return dados
-    return remoto.rodar(raiz, dados["base"], remoto.Ganchos(lambda aviso: print(aviso, flush=True)))
+    opcoes = [f"--{nome} {valor}" for nome, valor in (("prazo", args.prazo), ("processos", args.processos)) if valor]
+    ganchos = remoto.Ganchos(lambda aviso: print(aviso, flush=True))
+    return remoto.rodar(raiz, dados["base"], ganchos, " ".join(opcoes))
 
 
 def main(argv=None):

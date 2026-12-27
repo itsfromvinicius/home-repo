@@ -14,9 +14,11 @@ MAXIMO = 2
 MEMORIA_GIB = 5
 SONDA_SEGUNDOS = 5
 LONGA_SEGUNDOS = 600
-AJUDA = ("run a heavy command (render, montar, conferir, Whisper) when the machine has room: waits by itself for MemAvailable and a free slot, "
-         "runs it under systemd-run with a memory cap, and logs wait and duration; `--prioridade dono` goes first (a queue ticket is a file in state/crew/_pesado). "
-         "One run past 10 min stops counting as a slot while the load allows")
+AJUDA = (
+    "run a heavy command (render, montar, conferir, Whisper) when the machine has room: waits by itself for MemAvailable and a free slot, "
+    "runs it under systemd-run with a memory cap, and logs wait and duration; `--prioridade dono` goes first (a queue ticket is a file in state/crew/_pesado). "
+    "Nothing starts while a collection or a post is running. One run past 10 min stops counting as a slot while the load allows"
+)
 
 
 def pasta():
@@ -80,6 +82,13 @@ def vagas(rodando, maximo):
     return maximo + 1 if longa and maximo >= MAXIMO and carga_permite() else maximo
 
 
+def avisar_a_espera(ficha, em_andamento):
+    if em_andamento and not ficha.get("avisada"):
+        ficha["avisada"] = True
+        sys.stderr.write(f"crew: esperando a coleta ou o post acabar: {', '.join(em_andamento)}\n")
+    return bool(em_andamento)
+
+
 def minha_vez(ficha, maximo, minimo_gib):
     with crew.module("crew_fila").trancar(os.path.join(pasta(), "vez.json"), PASSO, "a vez das rodadas pesadas"):
         todas = fichas()
@@ -88,6 +97,8 @@ def minha_vez(ficha, maximo, minimo_gib):
         na_frente = bool(esperando) and esperando[0]["id"] != ficha["id"]
         if na_frente or len(rodando) >= vagas(rodando, maximo) or memoria_livre_gib() < minimo_gib:
             return False
+        if avisar_a_espera(ficha, crew.module("crew_coletas").em_andamento()):
+            return False
         ficha.update(estado="roda", comeco=time.time())
         gravar(ficha)
         return True
@@ -95,11 +106,24 @@ def minha_vez(ficha, maximo, minimo_gib):
 
 def envolver(comando, dono):
     cpu = ["-p", "CPUWeight=1000"] if dono else []
-    return ["nice", "-n", "5" if dono else "19", "systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=3G"] + cpu + ["--"] + comando
+    return (
+        ["nice", "-n", "5" if dono else "19", "systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=3G"]
+        + cpu
+        + ["--"]
+        + comando
+    )
 
 
 def registrar_rodada(ficha, espera, duracao, rc):
-    linha = dict(at=crew.now(), worker=ficha["worker"], prioridade=ficha["prioridade"], comando=ficha["comando"], espera_s=espera, duracao_s=duracao, rc=rc)
+    linha = dict(
+        at=crew.now(),
+        worker=ficha["worker"],
+        prioridade=ficha["prioridade"],
+        comando=ficha["comando"],
+        espera_s=espera,
+        duracao_s=duracao,
+        rc=rc,
+    )
     os.makedirs(os.path.join(crew.STATE, "_log"), exist_ok=True)
     with open(os.path.join(crew.STATE, "_log", "pesado.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(linha, ensure_ascii=False) + "\n")
@@ -108,7 +132,15 @@ def registrar_rodada(ficha, espera, duracao, rc):
 
 def rodar(comando, prioridade, maximo, minimo_gib):
     dono = prioridade == "dono"
-    ficha = dict(id=uuid.uuid4().hex, pid=os.getpid(), em=time.time(), estado="espera", prioridade=prioridade, comando=os.path.basename(comando[0]), worker=os.environ.get("CREW_AGENT_NAME") or "chief")
+    ficha = dict(
+        id=uuid.uuid4().hex,
+        pid=os.getpid(),
+        em=time.time(),
+        estado="espera",
+        prioridade=prioridade,
+        comando=os.path.basename(comando[0]),
+        worker=os.environ.get("CREW_AGENT_NAME") or "chief",
+    )
     os.makedirs(pasta(), exist_ok=True)
     gravar(ficha)
     try:
@@ -116,7 +148,10 @@ def rodar(comando, prioridade, maximo, minimo_gib):
             time.sleep(SONDA_SEGUNDOS)
         comeco = time.time()
         espera = round(comeco - ficha["em"])
-        filho = subprocess.Popen(envolver(comando, dono), env={**os.environ, "CREW_PESADO_ID": ficha["id"], "CREW_PESADO_ESPERA_S": str(espera)})
+        filho = subprocess.Popen(
+            envolver(comando, dono),
+            env={**os.environ, "CREW_PESADO_ID": ficha["id"], "CREW_PESADO_ESPERA_S": str(espera)},
+        )
         ficha["filho"] = filho.pid
         gravar(ficha)
         rc = filho.wait()
@@ -144,7 +179,13 @@ def comando(a):
 
 def registrar(sub):
     s = sub.add_parser(PASSO, help=AJUDA)
-    s.add_argument("--prioridade", choices=("dono",), help="something the owner is waiting for: goes first in line, with more CPU")
-    s.add_argument("--max", type=int, help="heavy runs at the same time (default 2, or CREW_PESADO_MAX); below 2 it is exact, with no extra slot for a long run")
+    s.add_argument(
+        "--prioridade", choices=("dono",), help="something the owner is waiting for: goes first in line, with more CPU"
+    )
+    s.add_argument(
+        "--max",
+        type=int,
+        help="heavy runs at the same time (default 2, or CREW_PESADO_MAX); below 2 it is exact, with no extra slot for a long run",
+    )
     s.add_argument("comando", nargs=argparse.REMAINDER, help="after `--`: the command")
     s.set_defaults(fn=comando)

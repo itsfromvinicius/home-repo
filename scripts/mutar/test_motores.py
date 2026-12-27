@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
-from scripts.mutar import js_stryker, python_cosmic
+from scripts.mutar import js_stryker, processos, python_cosmic
 from scripts.mutar.pedido import Pedido
 
 
@@ -37,7 +37,11 @@ class Cosmic(unittest.TestCase):
         work_db = types.SimpleNamespace(use_db=use_db, WorkDB=types.SimpleNamespace(Mode=types.SimpleNamespace(open=1)))
         resultado = mock.Mock()
         work_item = types.SimpleNamespace(WorkResult=resultado, WorkerOutcome=types.SimpleNamespace(SKIPPED="s"))
-        nomes = {"cosmic_ray": types.ModuleType("cosmic_ray"), "cosmic_ray.work_db": work_db, "cosmic_ray.work_item": work_item}
+        nomes = {
+            "cosmic_ray": types.ModuleType("cosmic_ray"),
+            "cosmic_ray.work_db": work_db,
+            "cosmic_ray.work_item": work_item,
+        }
         return mock.patch.dict(sys.modules, nomes)
 
     def rodar(self, itens, linhas, resultados):
@@ -45,10 +49,19 @@ class Cosmic(unittest.TestCase):
 
         def cosmic(_copia, *args):
             chamadas.append(args[0])
-            if args[0] == "exec":
-                banco.resultados = resultados
+            Path(args[2]).touch()
 
-        with tempfile.TemporaryDirectory() as pasta, self.falso(banco), mock.patch.object(python_cosmic, "_cosmic", cosmic):
+        def rodar(tarefas, *_):
+            chamadas.append(tarefas[0][0][1])
+            banco.resultados = resultados
+            return [processos.Feito(0, 0, "")]
+
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            self.falso(banco),
+            mock.patch.object(python_cosmic, "_cosmic", cosmic),
+            mock.patch.object(processos, "rodar", rodar),
+        ):
             saida = python_cosmic.mutar(Pedido(pasta, Path(pasta, "copia"), "x.py", linhas, "teste", 30))
         return saida, banco.pulados, chamadas
 
@@ -58,16 +71,36 @@ class Cosmic(unittest.TestCase):
         itens = {"fora": spec(1), "dentro": spec(2), "atravessa": spec(1, 2), "depois": spec(3)}
         (total, mutantes), pulados, chamadas = self.rodar(itens, {2}, {"dentro": morto})
         self.assertEqual((total, sorted(pulados), chamadas), (4, ["depois", "fora"], ["init", "exec"]))
-        primeiro = {"arquivo": "x.py", "linha": 2, "operador": "op", "codigo": "a < b", "mutacao": "a <= b", "estado": "morto"}
+        primeiro = {
+            "arquivo": "x.py",
+            "linha": 2,
+            "operador": "op",
+            "codigo": "a < b",
+            "mutacao": "a <= b",
+            "estado": "morto",
+        }
         self.assertEqual(mutantes[0], primeiro)
         self.assertEqual(mutantes[1]["estado"], "nao_rodado")
 
     def test_troca_que_ninguem_escreveria_fica_de_fora(self):
-        fora = ("ReplaceBinaryOperator_Add_BitOr", "ReplaceBinaryOperator_Sub_LShift", "ExceptionReplacer",
-                "ReplaceComparisonOperator_LtE_Is", "ReplaceComparisonOperator_Eq_IsNot")
-        fica = ("ReplaceBinaryOperator_Add_Sub", "ReplaceBinaryOperator_BitOr_BitAnd", "AddNot",
-                "ReplaceComparisonOperator_Is_IsNot", "ReplaceComparisonOperator_Lt_LtE",
-                "ReplaceComparisonOperator_IsNot_Is", "NumberReplacer", "ReplaceAndWithOr", "ReplaceTrueWithFalse")
+        fora = (
+            "ReplaceBinaryOperator_Add_BitOr",
+            "ReplaceBinaryOperator_Sub_LShift",
+            "ExceptionReplacer",
+            "ReplaceComparisonOperator_LtE_Is",
+            "ReplaceComparisonOperator_Eq_IsNot",
+        )
+        fica = (
+            "ReplaceBinaryOperator_Add_Sub",
+            "ReplaceBinaryOperator_BitOr_BitAnd",
+            "AddNot",
+            "ReplaceComparisonOperator_Is_IsNot",
+            "ReplaceComparisonOperator_Lt_LtE",
+            "ReplaceComparisonOperator_IsNot_Is",
+            "NumberReplacer",
+            "ReplaceAndWithOr",
+            "ReplaceTrueWithFalse",
+        )
         self.assertEqual([n for n in fora if not python_cosmic.ruido(f"core/{n}")], [])
         self.assertEqual([n for n in fica if python_cosmic.ruido(f"core/{n}")], [])
 
@@ -82,19 +115,31 @@ class Cosmic(unittest.TestCase):
 
 
 class Stryker(unittest.TestCase):
-    relatorio = {"files": {"a.mjs": {"source": "const x = 1\nif (a < b) f()\n", "mutants": [
-        {"mutatorName": "Eq", "replacement": "a <= b", "status": "Survived",
-         "location": {"start": {"line": 2, "column": 5}, "end": {"line": 2, "column": 10}}},
-    ]}}}
+    relatorio = {
+        "files": {
+            "a.mjs": {
+                "source": "const x = 1\nif (a < b) f()\n",
+                "mutants": [
+                    {
+                        "mutatorName": "Eq",
+                        "replacement": "a <= b",
+                        "status": "Survived",
+                        "location": {"start": {"line": 2, "column": 5}, "end": {"line": 2, "column": 10}},
+                    },
+                ],
+            }
+        }
+    }
 
     def test_chama_so_os_intervalos_e_le_o_resultado(self):
         visto = {}
 
-        def chamar(comando, cwd, check):
-            visto.update(json.loads(Path(comando[2]).read_text(encoding="utf-8")))
+        def rodar(tarefas, *_, **__):
+            visto.update(json.loads(Path(tarefas[0][0][2]).read_text(encoding="utf-8")))
             Path(visto["jsonReporter"]["fileName"]).write_text(json.dumps(self.relatorio), encoding="utf-8")
+            return [processos.Feito(0, 0, "")]
 
-        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(js_stryker.subprocess, "run", chamar):
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(js_stryker.processos, "rodar", rodar):
             total, mutantes = js_stryker.mutar(Pedido(pasta, Path(pasta, "c"), "a.mjs", {2, 3, 7}, "node --test", 30))
         self.assertEqual(visto["mutate"], ["a.mjs:2-3", "a.mjs:7-7"])
         self.assertEqual((visto["commandRunner"]["command"], visto["timeoutMS"]), ("node --test", 30000))

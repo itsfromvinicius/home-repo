@@ -1,3 +1,4 @@
+import math
 import os
 import shlex
 import shutil
@@ -5,14 +6,17 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.mutar import diff, js_stryker, ligados, python_cosmic, relatorio
-from scripts.mutar.pedido import Pedido
+from scripts.mutar import diff, js_stryker, ligados, processos, python_cosmic, relatorio
+from scripts.mutar.pedido import Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
 DEPENDENCIAS_DE_FORA = ("scripts/freios/node_modules", "scripts/mutar/node_modules")
 PRAZO_SEM_MUTANTE_S = 900
+PRAZO_S = 24 * 60
 LINHAS_DA_FALHA = 30
 
 
@@ -63,15 +67,30 @@ def copiar(raiz, destino):
             Path(destino, pasta).symlink_to(Path(raiz, pasta).resolve())
 
 
+def nucleos():
+    afinidade = getattr(os, "sched_getaffinity", None)
+    return len(afinidade(0)) if afinidade else os.cpu_count() or 1
+
+
+def sem_mutantes(copias, comando, fim=math.inf):
+    fim = min(fim, time.monotonic() + PRAZO_SEM_MUTANTE_S)
+    feitos = processos.rodar([(["sh", "-c", comando], copia) for copia in copias], fim)
+    ruim = next((f for f in feitos if f.codigo != 0), None)
+    return max(f.gasto for f in feitos), ruim
+
+
 def sem_mutante(copia, comando):
-    ambiente = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
-    inicio = time.monotonic()
-    feito = subprocess.run(
-        comando, shell=True, cwd=copia, env=ambiente, capture_output=True, text=True, errors="replace",
-        check=False, timeout=PRAZO_SEM_MUTANTE_S,
-    )
-    fim = "\n".join((feito.stdout + feito.stderr).splitlines()[-LINHAS_DA_FALHA:])
-    return feito.returncode, time.monotonic() - inicio, fim
+    gasto, ruim = sem_mutantes([copia], comando)
+    if not ruim:
+        return 0, gasto, ""
+    return 1 if ruim.codigo is None else ruim.codigo, gasto, _fim_da_falha(ruim)
+
+
+def _fim_da_falha(feito):
+    linhas = feito.saida.splitlines()
+    nomes = [linha for linha in linhas if linha.startswith(("ERROR: ", "FAIL: "))]
+    aviso = [f"passou de {feito.gasto:.0f} s"] if feito.codigo is None else []
+    return "\n".join(aviso + nomes + linhas[-LINHAS_DA_FALHA:])
 
 
 def motor(pedido):
@@ -80,16 +99,54 @@ def motor(pedido):
     return js_stryker.mutar(pedido)
 
 
-def _um_arquivo(onde, item, linhas, dados):
-    raiz, copia, mutar = onde
+@dataclass(frozen=True)
+class Rodada:
+    raiz: Path
+    copias: tuple
+    mutar: object
+    fim: float
+    avisar: object
+
+
+def _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados):
     comando = comando_dos_testes(item["testes"])
-    codigo, gasto, fim = sem_mutante(copia, comando)
-    if codigo:
-        dados["problemas"].append(f"os testes de {item['arquivo']} falham sem mutante:\n{fim}")
-        return
+    rodada.avisar(f"andamento: {item['arquivo']}: testes sem mutante em {len(copias)} cópias juntas")
+    gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
+    if ruim and len(copias) > 1 and time.monotonic() < rodada.fim:
+        juntos, copias = _fim_da_falha(ruim), copias[:1]
+        gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
+        if not ruim:
+            dados["avisos"].append(f"{item['arquivo']} rodou com 1 processo: os testes falham quando juntos:\n{juntos}")
+    if ruim and time.monotonic() < rodada.fim:
+        dados["problemas"].append(f"os testes de {item['arquivo']} falham sem mutante:\n{_fim_da_falha(ruim)}")
+        return None
+    return gasto, copias
+
+
+def _um_arquivo(rodada, item, linhas, dados):
+    comando = comando_dos_testes(item["testes"])
+    copias = rodada.copias if Path(item["arquivo"]).suffix in diff.PYTHON else rodada.copias[:1]
+    gasto = 0
+    if time.monotonic() < rodada.fim:
+        medido = _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados)
+        if not medido:
+            return
+        gasto, copias = medido
     limite_s = max(30, round(gasto * 3) + 10)
+    pedido = Pedido(
+        rodada.raiz,
+        copias[0],
+        item["arquivo"],
+        linhas,
+        comando,
+        limite_s,
+        copias=copias,
+        fim=rodada.fim,
+        avisar=rodada.avisar,
+        problemas=dados["problemas"],
+    )
     try:
-        total, mutantes = mutar(Pedido(raiz, copia, item["arquivo"], linhas, comando, limite_s))
+        total, mutantes = rodada.mutar(pedido)
     except (OSError, subprocess.CalledProcessError) as erro:
         dados["problemas"].append(f"a ferramenta falhou em {item['arquivo']}: {erro}")
         return
@@ -97,15 +154,38 @@ def _um_arquivo(onde, item, linhas, dados):
     dados["mutantes"] += mutantes
 
 
-def rodar(raiz, base, mutar=motor):
+def _o_que_faltou(dados, prazo_s):
+    faltam = Counter(m["arquivo"] for m in dados["mutantes"] if m["estado"] == "nao_rodado")
+    if not faltam:
+        return []
+    onde = ", ".join(f"{arquivo} ({quantos})" for arquivo, quantos in sorted(faltam.items()))
+    return [f"PARCIAL: prazo interno de {prazo_s} s estourado, faltaram {faltam.total()} mutantes: {onde}"]
+
+
+@dataclass(frozen=True)
+class Limites:
+    prazo_s: int = PRAZO_S
+    processos: int | None = None
+    avisar: object = avisar_na_hora
+
+
+def rodar(raiz, base, mutar=motor, limites=Limites()):
     inicio = time.monotonic()
+    fim = inicio + limites.prazo_s
     dados, codigo = planejar(raiz, base)
     if codigo and not dados["problemas"]:
+        com_python = any(Path(a).suffix in diff.PYTHON for a in codigo)
         with tempfile.TemporaryDirectory(prefix="mutar-") as pasta:
-            copia = Path(pasta, "copia")
-            copiar(raiz, copia)
+            copias = tuple(
+                Path(pasta, f"copia-{n}") for n in range((limites.processos or nucleos()) if com_python else 1)
+            )
+            for copia in copias:
+                copiar(raiz, copia)
+            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar)
             for item in dados["arquivos"]:
-                _um_arquivo((raiz, copia, mutar), item, codigo[item["arquivo"]], dados)
+                _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)
+        if time.monotonic() >= fim:
+            dados["problemas"] += _o_que_faltou(dados, limites.prazo_s)
         fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
         equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
         dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)

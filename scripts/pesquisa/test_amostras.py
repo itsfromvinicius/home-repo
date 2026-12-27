@@ -6,7 +6,6 @@ if TEM_DEPENDENCIAS:
     from scripts.pesquisa import amostras, folha, quadros
 
 
-
 def v(i, rel):
     return {"id": f"v{i}", "relativo": rel, "titulo": "t", "views": 100}
 
@@ -14,7 +13,10 @@ def v(i, rel):
 @unittest.skipUnless(TEM_DEPENDENCIAS, "faltam pillow e opencv (pip install -r scripts/video/requirements-montar.txt)")
 class TestAmostras(unittest.TestCase):
     def test_escolhe_outliers_e_medianos_sem_repetir(self):
-        estudo = {"melhores": [v(i, 9 - i) for i in range(8)], "medianos": [v(0, 1), v(20, 1.0), v(21, 1.1), v(22, 0.9), v(23, 1)]}
+        estudo = {
+            "melhores": [v(i, 9 - i) for i in range(8)],
+            "medianos": [v(0, 1), v(20, 1.0), v(21, 1.1), v(22, 0.9), v(23, 1)],
+        }
         escolha = amostras.escolher(estudo)
         self.assertEqual([x["papel"] for x in escolha], ["outlier"] * 5 + ["mediano"] * 3)
         self.assertEqual(len({x["id"] for x in escolha}), 8)
@@ -23,6 +25,18 @@ class TestAmostras(unittest.TestCase):
         self.assertEqual(folha.formatar_views(1_500_000), "1.5M")
         self.assertEqual(folha.formatar_views(42_000), "42k")
         self.assertEqual(folha.formatar_views(None), "?")
+
+    def test_formatar_views_vira_milhao_quando_o_milhar_arredonda_para_mil(self):
+        casos = {999_499: "999k", 999_500: "1.0M", 999_999: "1.0M", 1_000_000: "1.0M"}
+        for valor, texto in casos.items():
+            with self.subTest(valor=valor):
+                self.assertEqual(folha.formatar_views(valor), texto)
+
+    def test_formatar_views_abaixo_do_milhao_fica_igual(self):
+        casos = {None: "?", 999: "999", 1_000: "1k", 42_000: "42k"}
+        for valor, texto in casos.items():
+            with self.subTest(valor=valor):
+                self.assertEqual(folha.formatar_views(valor), texto)
 
     def test_fundo_com_musica_nas_pausas(self):
         palavras = [{"t": float(t), "p": "a"} for t in range(0, 20, 6)]

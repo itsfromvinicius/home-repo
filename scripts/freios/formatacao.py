@@ -2,6 +2,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -16,6 +17,7 @@ TITULO = "Os arquivos Python e JS/TS que a mudança toca estão formatados"
 MARCA = "scripts/freios/formatacao.py"
 AO_LADO = Path(__file__).resolve().parent / "node_modules/.bin"
 CONSERTO = "Rode o comando acima na raiz do repositório e commite o resultado."
+PASTAS_PULADAS = frozenset((".git", ".hg", ".jj", ".sl", ".svn"))
 MODOS_DE_ARQUIVO = ("100644", "100755")
 EM_ANDAMENTO = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
 
@@ -28,6 +30,7 @@ class Formatador:
     pasta: str
     antes_da_config: tuple
     pela_entrada: tuple
+    no_lote: tuple
     instalar: str
 
     def executavel(self, raiz):
@@ -39,6 +42,40 @@ class Formatador:
         nome = [parte.format(caminho) for parte in self.pela_entrada]
         comando = [self.executavel(raiz), *self.antes_da_config, self.config, *nome]
         return subprocess.run(comando, cwd=raiz, input=dados, capture_output=True, check=False)
+
+    def em_lote(self, raiz, arquivos):
+        raiz = Path(raiz).resolve()
+        juntos = {caminho: dados for caminho, dados in arquivos.items() if self._entra_no_lote(caminho)}
+        prontos = self._juntos(raiz, juntos) if len(juntos) > 1 else None
+        saidas = {caminho: (dados, "") for caminho, dados in (prontos or {}).items()}
+        sozinhos = [(caminho, dados) for caminho, dados in arquivos.items() if caminho not in saidas]
+        with ThreadPoolExecutor() as fila:
+            resultados = fila.map(lambda par: self._sozinho(raiz, *par), sozinhos)
+            saidas.update(zip([caminho for caminho, _ in sozinhos], resultados))
+        return saidas
+
+    def _entra_no_lote(self, caminho):
+        return Path(caminho).suffix in self.extensoes and not PASTAS_PULADAS.intersection(Path(caminho).parts[:-1])
+
+    def _juntos(self, raiz, arquivos):
+        with tempfile.TemporaryDirectory(prefix="formatar-") as pasta:
+            for caminho, dados in arquivos.items():
+                alvo = Path(pasta) / caminho
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                alvo.write_bytes(dados)
+            alvos = [f"./{caminho}" for caminho in arquivos] if "{}" in self.no_lote else []
+            fixos = [a for a in self.no_lote if a != "{}"]
+            comando = [self.executavel(raiz), *self.antes_da_config, str(raiz / self.config), *fixos, *alvos]
+            if subprocess.run(comando, cwd=pasta, capture_output=True, check=False).returncode != 0:
+                return None
+            return {caminho: (Path(pasta) / caminho).read_bytes() for caminho in arquivos}
+
+    def _sozinho(self, raiz, caminho, dados):
+        resposta = self.filtrar(raiz, caminho, dados)
+        if resposta.returncode != 0:
+            erro = resposta.stderr.decode("utf-8", errors="replace").strip().split("\n")[0]
+            return dados, erro or f"saiu com {resposta.returncode}"
+        return resposta.stdout, ""
 
     def comando(self, caminhos):
         programa = f"{self.pasta}/{self.nome}" if self.pasta else self.nome
@@ -52,7 +89,8 @@ FORMATADORES = (
         "scripts/freios/ruff.toml",
         "",
         ("format", "--config"),
-        ("--stdin-filename", "{}", "-"),
+        ("--stdin-filename={}", "-"),
+        ("--no-cache", "{}"),
         "pip install -r scripts/freios/requirements.txt",
     ),
     Formatador(
@@ -62,7 +100,8 @@ FORMATADORES = (
         "scripts/freios/node_modules/.bin",
         ("-c",),
         ("--stdin-filepath={}",),
-        "npm ci --prefix scripts/freios",
+        ("--with-node-modules", "."),
+        "python3 -m scripts.freios.dependencias",
     ),
 )
 
@@ -118,24 +157,36 @@ def _estouro(ctx, caminho, antes, depois):
     return _funcoes_que_crescem(ctx, caminho, antes, depois)
 
 
-def _examinar(ctx, par):
+def _como_instalar(ctx, formatador):
+    modulos = Path(ctx.raiz) / "scripts/freios/node_modules"
+    if formatador.pasta and modulos.is_dir() and not modulos.is_symlink():
+        return "npm ci --prefix scripts/freios"
+    return formatador.instalar
+
+
+def _examinar(ctx, par, lido):
     entrada, formatador = par
-    if formatador.executavel(ctx.raiz) is None:
-        return Exame(entrada, formatador, falha=f"{formatador.nome} não está instalado (rode {formatador.instalar})")
-    antes = ctx.ler(entrada)
-    resposta = formatador.filtrar(ctx.raiz, entrada.caminho, antes)
-    if resposta.returncode != 0:
-        erro = resposta.stderr.decode("utf-8", errors="replace").strip().split("\n")[0]
+    if lido is None:
+        falta = f"{formatador.nome} não está instalado (rode {_como_instalar(ctx, formatador)})"
+        return Exame(entrada, formatador, falha=falta)
+    antes, (depois, erro) = lido
+    if erro:
         return Exame(entrada, formatador, falha=f"{formatador.nome} falhou: {erro}")
-    depois = resposta.stdout
     if depois == antes:
         return Exame(entrada, formatador)
     return Exame(entrada, formatador, antes, depois, _estouro(ctx, entrada.caminho, antes, depois))
 
 
 def _examinar_todos(ctx, candidatos):
+    lotes = {}
+    for entrada, formatador in candidatos:
+        if formatador.executavel(ctx.raiz) is not None:
+            lotes.setdefault(formatador, {})[entrada.caminho] = ctx.ler(entrada)
+    lidos = {}
     with ThreadPoolExecutor() as fila:
-        return list(fila.map(lambda par: _examinar(ctx, par), candidatos))
+        for lote, saidas in zip(lotes.values(), fila.map(lambda par: par[0].em_lote(ctx.raiz, par[1]), lotes.items())):
+            lidos.update({caminho: (lote[caminho], saida) for caminho, saida in saidas.items()})
+    return [_examinar(ctx, par, lidos.get(par[0].caminho)) for par in candidatos]
 
 
 def _nao_formatados(exames):
