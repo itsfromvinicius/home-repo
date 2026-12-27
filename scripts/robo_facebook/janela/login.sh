@@ -1,27 +1,42 @@
 #!/bin/bash
 set -euo pipefail
 G=$(cd "$(dirname "$0")" && pwd)
-D=$HOME/.local/share/robo-facebook
-R=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/robo-facebook
+REDES="facebook tiktok"
+REDE=facebook
+case "${1:-}" in facebook | tiktok) REDE=$1 && shift ;; esac
+case $REDE in
+facebook) NOME=Facebook TELA=:97 PORTA=4541 PUB=8474 DEPURAR=9237 ;;
+tiktok) NOME=TikTok TELA=:98 PORTA=4542 PUB=8475 DEPURAR=9238 ;;
+esac
+D=$HOME/.local/share/robo-$REDE
+CORRE=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+R=$CORRE/robo-$REDE
+TRANCA=$CORRE/robo-facebook
 CONTAS=$HOME/video-dados/contas-das-redes.md
-CHROME=robo-facebook-chrome
-LOGIN=robo-facebook-login
-TELA=:97
-PORTA=4541
-PUB=8474
-DEPURAR=9237
+CHROME=robo-$REDE-chrome
+LOGIN=robo-$REDE-login
+VIGIA=robo-$REDE-vigia
 LIVRE_MB=1500
+FECHA_MB=800
+JANELA_MIN=60
 RESPOSTA_S=5
 TETO=(-p CPUQuota=100% -p MemoryMax=2G -p MemorySwapMax=0 --nice=15 --collect --quiet)
 umask 077
-mkdir -p "$D/perfil/Default" "$R"
-chmod 700 "$D" "$D/perfil" "$R"
+mkdir -p "$D/perfil/Default" "$R" "$TRANCA"
+chmod 700 "$D" "$D/perfil" "$R" "$TRANCA"
 
 trancar() {
-  exec 9>"$R/tranca"
-  flock "$@" 9 || { echo "ESPERA: outro comando do Chrome do Facebook está em andamento"; exit 1; }
+  exec 9>"$TRANCA/tranca"
+  flock "$@" 9 || { echo "ESPERA: outro comando da janela de login está em andamento"; exit 1; }
 }
 ativo() { systemctl --user is-active --quiet "$1.service"; }
+uma_por_vez() {
+  local outra
+  for outra in $REDES; do
+    [ "$outra" != "$REDE" ] && ativo "robo-$outra-chrome" && { echo "JÁ EM USO: a janela de outra rede está aberta; feche com: login.sh $outra parar"; exit 1; }
+  done
+  return 0
+}
 porta_de_pe() { curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$DEPURAR/json/version"; }
 folga() {
   local livre carga
@@ -78,6 +93,10 @@ desfazer() {
   exit 1
 }
 escrever_entrada() {
+  if [ "$REDE" = tiktok ]; then
+    echo '<!doctype html><script>location.replace("https://www.tiktok.com/login")</script>' > "$R/entrada.html"
+    return
+  fi
   python3 -I - "$CONTAS" > "$R/entrada.html" <<'PY'
 import json, re, sys
 from pathlib import Path
@@ -90,7 +109,9 @@ PY
 case "${1:-}" in
 ligar)
   trancar -n
-  ativo "$CHROME" && { echo "JÁ EM USO: o Chrome do Facebook está aberto; feche com: login.sh parar"; exit 1; }
+  ativo "$CHROME" && { echo "JÁ EM USO: o Chrome do $NOME está aberto; feche com: login.sh $REDE parar"; exit 1; }
+  uma_por_vez
+  python3 -I "$G/posts.py" "$JANELA_MIN" || { echo "ESPERA: não abri nada; preciso de $JANELA_MIN min sem post"; exit 1; }
   folga
   trap desfazer EXIT
   trap "exit 1" INT TERM HUP
@@ -103,16 +124,19 @@ ligar)
   systemd-run --user --unit="$LOGIN" "${TETO[@]}" -p CPUWeight=500 -p RuntimeMaxSec=40min -p TimeoutStopSec=5 -p UMask=0077 \
     -p "ExecStopPost=-/usr/bin/tailscale serve --https=$PUB off" -p "ExecStopPost=-/usr/bin/systemctl --user --no-block stop $CHROME.service" \
     -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html $R/roteiro $R/roteiro.sock $R/vnc.sock" -p "ExecStopPost=-/usr/bin/rm -rf $R/fotos" -p StandardOutput=null -p StandardError=journal \
-    -- "$G/pagina.sh" "$TELA" "$R/xauth" "$R/vnc.sock" "$D/senha" "$PORTA" "$LOGIN.service"
+    -- "$G/pagina.sh" "$TELA" "$R/xauth" "$R/vnc.sock" "$D/senha" "$PORTA" "$LOGIN.service" "$NOME"
   for _ in $(seq 60); do curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
   curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$PORTA/"
+  systemctl --user stop "$VIGIA.service" 2>/dev/null || true
+  systemd-run --user --unit="$VIGIA" --collect --quiet -p Restart=on-failure -p RuntimeMaxSec=45min -- "$G/vigia.sh" "$REDE" "$LOGIN.service" "$FECHA_MB" "$JANELA_MIN"
   tailscale serve --bg --https=$PUB "http://127.0.0.1:$PORTA" >/dev/null
   echo "no ar: https://$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))'):$PUB/"
   trap - EXIT
   echo "senha no arquivo: $D/senha" ;;
 abrir-porta)
   trancar -n
-  ativo "$LOGIN" && { echo "ESPERA: a página de login do Facebook está ligada"; exit 1; }
+  ativo "$LOGIN" && { echo "ESPERA: a página de login do $NOME está ligada"; exit 1; }
+  uma_por_vez
   folga || exit 1
   PRAZO=20min TAMANHO=1280x960 abrir_chrome about:blank --remote-debugging-address=127.0.0.1 --remote-debugging-port=$DEPURAR
   touch "$R/porta"
@@ -126,9 +150,13 @@ fechar-porta)
   fechar_chrome
   rm -f "$R/porta" "$R/xauth" ;;
 roteiro)
+  [ "$REDE" = facebook ] || { echo "RECUSADO: o roteiro da chave só existe no Facebook"; exit 1; }
   trancar -n
   ativo "$LOGIN" && ativo "$CHROME" || { echo "ESPERA: o roteiro só existe com a página de login ligada"; exit 1; }
   [ -S "$R/roteiro.sock" ] && { echo "o roteiro já está ligado"; exit 0; }
+  codigo=0
+  python3 -I "$G/posts.py" "$JANELA_MIN" || codigo=$?
+  case $codigo in 0 | 3) ;; *) echo "ESPERA: não troquei de mãos; nada foi fechado"; exit 1 ;; esac
   for _ in $(seq 50); do conta_gravada && break; sleep 1; done
   conta_gravada || { echo "ESPERA: o login ainda não está gravado; nada foi fechado"; exit 1; }
   touch "$R/roteiro"
@@ -158,5 +186,5 @@ parar)
 estado)
   echo "chrome: $(systemctl --user is-active "$CHROME.service" || true)"
   echo "página: $(systemctl --user is-active "$LOGIN.service" || true)" ;;
-*) echo "uso: login.sh ligar|roteiro|pedir ...|abrir-porta|fechar-porta|parar|estado"; exit 1 ;;
+*) echo "uso: login.sh [facebook|tiktok] ligar|roteiro|pedir ...|abrir-porta|fechar-porta|parar|estado"; exit 1 ;;
 esac

@@ -9,7 +9,10 @@ from aiohttp import WSMsgType, web
 AQUI = Path(__file__).resolve().parent
 NOVNC = Path("/usr/share/novnc")
 SOQUETE, SENHA, PORTA, UNIDADE = sys.argv[1], Path(sys.argv[2]).read_text().strip(), int(sys.argv[3]), sys.argv[4]
-BOLACHA = "robo_facebook"
+NOME = sys.argv[5]
+BOLACHA = f"robo_{NOME.lower()}"
+COM_EMAIL = "O e-mail já está escrito. Você digita a senha e o código, se pedirem."
+SEM_EMAIL = "Toque no campo, escreva aqui em cima e toque em Enviar."
 ENTRADAS = set()
 ERROS = []
 MAXIMO_DE_ERROS = 15
@@ -20,8 +23,13 @@ def dentro(pedido):
     return pedido.cookies.get(BOLACHA) in ENTRADAS
 
 
+def escrito(nome):
+    texto = (AQUI / nome).read_text(encoding="utf-8")
+    return texto if NOME == "Facebook" else texto.replace("Facebook", NOME).replace(COM_EMAIL, SEM_EMAIL)
+
+
 def pagina(nome):
-    return web.Response(text=(AQUI / nome).read_text(encoding="utf-8"), content_type="text/html", headers=CABECALHOS)
+    return web.Response(text=escrito(nome), content_type="text/html", headers=CABECALHOS)
 
 
 async def inicio(pedido):
