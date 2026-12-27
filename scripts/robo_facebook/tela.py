@@ -21,7 +21,9 @@ ANEXO = 'img[src^="blob:"], video'
 ARTIGO = "[role=article]"
 ENDERECO_DE_POST = re.compile(r"/posts/|/permalink\.php|/story\.php|/photo|/reel/|/videos/|/watch")
 ESTRANHOS = 'iframe[src*="captcha" i], iframe[title*="captcha" i], iframe[src*="arkose" i], iframe[src*="challenge" i], input[type=password]:visible'
-CAMINHO_ESTRANHO = re.compile(r"/(login|checkpoint|two_step_verification|two_factor|recover|confirmemail|cookie)\b", re.I)
+CAMINHO_ESTRANHO = re.compile(
+    r"/(login|checkpoint|two_step_verification|two_factor|recover|confirmemail|cookie)\b", re.I
+)
 AVISOS = re.compile(
     r"confirm (your identity|it['’]s you|you['’]re human)|temporar(ily|iamente) (blocked|restricted|bloquead|restring)"
     r"|account (is|has been|was) (restricted|suspended|disabled|locked)|we limit how often|security check|automated behaviou?r|session expired"

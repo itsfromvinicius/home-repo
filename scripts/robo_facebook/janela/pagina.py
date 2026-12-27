@@ -80,9 +80,7 @@ async def tela(pedido):
 async def desligar(pedido):
     if not dentro(pedido) or pedido.headers.get("X-Pedido") != "desligar":
         raise web.HTTPForbidden
-    asyncio.get_running_loop().call_later(
-        1, subprocess.Popen, ["systemctl", "--user", "--no-block", "stop", UNIDADE]
-    )
+    asyncio.get_running_loop().call_later(1, subprocess.Popen, ["systemctl", "--user", "--no-block", "stop", UNIDADE])
     return web.Response(text="ok")
 
 

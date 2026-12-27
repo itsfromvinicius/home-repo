@@ -8,7 +8,11 @@ from scripts.robo_facebook.test_tela import navegador_existe
 
 CURTA, LONGA = "EAA" + "c" * 40, "EAA" + "L" * 60
 CERTAS = "pages_show_list, pages_read_engagement, pages_manage_posts, public_profile"
-INSTAGRAM_ERRADO = ("instagram_basic", "instagram_manage_contents", "instagram_basic, instagram_manage_contents, instagram_content_publish")
+INSTAGRAM_ERRADO = (
+    "instagram_basic",
+    "instagram_manage_contents",
+    "instagram_basic, instagram_manage_contents, instagram_content_publish",
+)
 EXPLORER = f"<button>Generate Access Token</button><input value='{CURTA}'>"
 DEBUG = """<input><button onclick="r.hidden=false">Debug</button><div id=r hidden><p>APP</p><p>PERMISSOES</p>
 <button onclick="l.textContent='EAA'+'L'.repeat(60)">Extend Access Token</button><p id=l></p></div>"""
@@ -39,7 +43,11 @@ class NoRoteiro(unittest.TestCase):
         self.contexto.add_cookies([{"name": "c_user", "value": "1", "domain": ".facebook.com", "path": "/"}])
 
     def servir(self, rota):
-        corpo = DEBUG.replace("APP", self.app).replace("PERMISSOES", self.permissoes) if "/debug/" in rota.request.url else self.explorer
+        corpo = (
+            DEBUG.replace("APP", self.app).replace("PERMISSOES", self.permissoes)
+            if "/debug/" in rota.request.url
+            else self.explorer
+        )
         rota.fulfill(body=corpo, content_type="text/html")
 
     def pedir(self, *pedido):
@@ -69,17 +77,27 @@ class NoRoteiro(unittest.TestCase):
         resposta, chamado = self.guardar(return_value=subprocess.CompletedProcess([], 3, dito, ""))
         self.assertIn("saiu com 3: Página: deu certo", resposta)
         self.assertEqual(chamado.call_args.args[0][-1], "--instagram")
-        self.assertEqual(self.guardar(return_value=subprocess.CompletedProcess([], 0, "", ""))[0], "chave guardada, com Instagram")
+        self.assertEqual(
+            self.guardar(return_value=subprocess.CompletedProcess([], 0, "", ""))[0], "chave guardada, com Instagram"
+        )
 
     def test_falha_ao_guardar_aparece_sem_a_chave(self):
         self.pedir("levar")
         self.pedir("estender")
-        self.assertIn("saiu com 1: erro [chave]", self.guardar(return_value=subprocess.CompletedProcess([], 1, f"erro {LONGA}", ""))[0])
+        self.assertIn(
+            "saiu com 1: erro [chave]",
+            self.guardar(return_value=subprocess.CompletedProcess([], 1, f"erro {LONGA}", ""))[0],
+        )
         for erro in (FileNotFoundError(), subprocess.TimeoutExpired("x", 1)):
             self.assertIn("não respondeu", self.guardar(side_effect=erro)[0])
 
     def test_permissao_a_mais_a_menos_ou_app_errado_nao_deixa_estender(self):
-        for app, permissoes in (("canal-envio", CERTAS + ", ads_management"), ("canal-envio", "pages_show_list"), ("outro", CERTAS), *(("canal-envio", f"{CERTAS}, {mais}") for mais in INSTAGRAM_ERRADO)):
+        for app, permissoes in (
+            ("canal-envio", CERTAS + ", ads_management"),
+            ("canal-envio", "pages_show_list"),
+            ("outro", CERTAS),
+            *(("canal-envio", f"{CERTAS}, {mais}") for mais in INSTAGRAM_ERRADO),
+        ):
             with self.subTest(app=app, permissoes=permissoes):
                 self.app, self.permissoes = app, permissoes
                 self.roteiro.pagina.goto(self.modulo.LUGARES["explorer"])
@@ -87,7 +105,13 @@ class NoRoteiro(unittest.TestCase):
                 self.assertIn("primeiro: levar", self.pedir("estender"))
 
     def test_na_vez_do_dono_ou_com_senha_na_tela_recusa_tudo(self):
-        tudo = (("foto",), ("levar",), ("estender",), ("abrir", "explorer"), ("tocar", "button", "Generate Access Token"))
+        tudo = (
+            ("foto",),
+            ("levar",),
+            ("estender",),
+            ("abrir", "explorer"),
+            ("tocar", "button", "Generate Access Token"),
+        )
         self.pedir("passar")
         for pedido in tudo:
             self.assertIn("vez do dono", self.pedir(*pedido))
@@ -112,7 +136,9 @@ class NoRoteiro(unittest.TestCase):
         self.roteiro.pagina.goto(self.modulo.LUGARES["explorer"])
 
     def test_so_toca_nos_botoes_da_lista(self):
-        self.sem_chave("<button onclick='document.title=1'>Continue</button><a href=# onclick='document.title=1'>Meta App</a>")
+        self.sem_chave(
+            "<button onclick='document.title=1'>Continue</button><a href=# onclick='document.title=1'>Meta App</a>"
+        )
         for pedido in (("button", "Continue"), ("link", "Meta App")):
             self.assertIn("não está na lista", self.pedir("tocar", *pedido))
         self.assertEqual(self.roteiro.pagina.title(), "")

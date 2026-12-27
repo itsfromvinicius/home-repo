@@ -60,10 +60,17 @@ class NaJanela(unittest.TestCase):
         for nome, corpo in FALSOS.items():
             (bin_ / nome).write_text("#!/bin/bash\n" + textwrap.dedent(corpo) + "\n")
             (bin_ / nome).chmod(0o700)
-        self.ambiente = os.environ | {"HOME": str(self.casa), "XDG_RUNTIME_DIR": str(self.corre), "F": str(self.f), "PATH": f"{bin_}:{os.environ['PATH']}"}
+        self.ambiente = os.environ | {
+            "HOME": str(self.casa),
+            "XDG_RUNTIME_DIR": str(self.corre),
+            "F": str(self.f),
+            "PATH": f"{bin_}:{os.environ['PATH']}",
+        }
 
     def comecar(self, acao):
-        return subprocess.Popen([str(chrome.LOGIN), acao], env=self.ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return subprocess.Popen(
+            [str(chrome.LOGIN), acao], env=self.ambiente, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
 
     def pedir(self, acao):
         processo = self.comecar(acao)
@@ -125,7 +132,11 @@ class NaJanela(unittest.TestCase):
             for acao in ("ligar", "abrir-porta"):
                 with self.subTest(acao, livre=livre):
                     saiu, dito = self.pedir(acao)
-                    self.assertEqual((saiu, "SEM FOLGA" in dito, bool(self.unidade(CHROME))), (codigo, bool(codigo), not codigo), dito)
+                    self.assertEqual(
+                        (saiu, "SEM FOLGA" in dito, bool(self.unidade(CHROME))),
+                        (codigo, bool(codigo), not codigo),
+                        dito,
+                    )
                     self.pedir("parar")
 
     def test_um_comando_por_vez(self):
@@ -161,7 +172,13 @@ class NaJanela(unittest.TestCase):
                 sys.stdout.write("aberto\\n"); sys.stdout.flush()
                 time.sleep(30)
         """
-        robo = subprocess.Popen([sys.executable, "-c", textwrap.dedent(codigo)], cwd=RAIZ, env=self.ambiente, stdout=subprocess.PIPE, text=True)
+        robo = subprocess.Popen(
+            [sys.executable, "-c", textwrap.dedent(codigo)],
+            cwd=RAIZ,
+            env=self.ambiente,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
         self.addCleanup(robo.stdout.close)
         self.addCleanup(robo.kill)
         self.assertEqual(robo.stdout.readline(), "aberto\n")

@@ -21,14 +21,18 @@ class _Atendente(BaseHTTPRequestHandler):
         caminho, falso = urlsplit(self.path).path, self.server
         falso.abertas.append(caminho)
         if caminho == "/me":
-            desvio = {"login": "/login/", "checkpoint": "/checkpoint/1", "outra_conta": "/profile.php?id=999"}.get(falso.falha)
+            desvio = {"login": "/login/", "checkpoint": "/checkpoint/1", "outra_conta": "/profile.php?id=999"}.get(
+                falso.falha
+            )
             return self._responder("", 302, desvio or f"/profile.php?id={PERFIL}")
         if caminho in ("/login/", "/checkpoint/1"):
             return self._responder("<h1>Log in</h1>")
         if caminho == "/profile.php":
             return self._responder(falso.montar(falso.no_ar, sozinho=False))
         if "/posts/" in caminho:
-            return self._responder(falso.montar([p for p in falso.no_ar if p["id"] == caminho.rsplit("/", 1)[1]], sozinho=True))
+            return self._responder(
+                falso.montar([p for p in falso.no_ar if p["id"] == caminho.rsplit("/", 1)[1]], sozinho=True)
+            )
         return self._responder("", 404)
 
     def do_POST(self):
@@ -49,7 +53,12 @@ class FacebookFalso(ThreadingHTTPServer):
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
 
     def montar(self, posts, sozinho):
-        trocas = {"__NOME__": NOME, "__FALHA__": self.falha, "__SOZINHO__": json.dumps(sozinho), "__POSTS__": json.dumps(posts).replace("<", "\\u003c")}
+        trocas = {
+            "__NOME__": NOME,
+            "__FALHA__": self.falha,
+            "__SOZINHO__": json.dumps(sozinho),
+            "__POSTS__": json.dumps(posts).replace("<", "\\u003c"),
+        }
         pagina = PAGINA
         for marca, valor in trocas.items():
             pagina = pagina.replace(marca, valor)
