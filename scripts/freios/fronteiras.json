@@ -17,6 +17,7 @@
       "chief-falas.ts",
       "chief-trava.ts",
       "crew-chief.ts",
+      "crew-resumo.ts",
       "crew-saida.ts",
       "crew-varredura.ts",
       "fm-operational-input.ts"

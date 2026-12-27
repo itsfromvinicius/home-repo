@@ -21,6 +21,7 @@ EXTENSOES = (
     "crew-state.ts",
     "crew-aviso.ts",
     os.path.join("lib", "crew-chief.ts"),
+    os.path.join("lib", "crew-resumo.ts"),
     os.path.join("lib", "crew-saida.ts"),
     os.path.join("lib", "crew-varredura.ts"),
     os.path.join("lib", "chief-trava.ts"),

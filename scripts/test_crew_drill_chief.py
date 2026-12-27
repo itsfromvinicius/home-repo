@@ -59,6 +59,10 @@ class DrillDoChief(CrewCase):
             self.assertTrue(sessao.startswith("drill-"))
             self.assertNotEqual(pane, CHIEF)
 
+    def test_o_painel_descartavel_copia_o_gancho_de_resumo_sem_liga_lo(self):
+        casa = self.casa_pronta().casa
+        self.assertTrue(os.path.isfile(os.path.join(casa, ".pi", "extensions", "lib", "crew-resumo.ts")))
+
     def test_o_crew_da_casa_do_chief_confere_os_avisos_em_vez_de_engolir(self):
         prova = self.casa_pronta()
         feito = self.entregar(prova, "[time] Retomada: você caiu.")

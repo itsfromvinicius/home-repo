@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { recusarEspera } from "./lib/chief-trava.ts";
 import { chiefDir, chiefName } from "./lib/crew-chief.ts";
+import { resumoBarato } from "./lib/crew-resumo.ts";
 import { encurtarResultado, limparSaidas } from "./lib/crew-saida.ts";
 import { recusarVarredura } from "./lib/crew-varredura.ts";
 
@@ -157,6 +158,9 @@ export default function (pi: any) {
     stopBeat = startBeat(() => record.beat());
     withoutBreakingTheSession(limparSaidas);
   });
+  pi.on("session_before_compact", (event: any, ctx: any) =>
+    file && name ? resumoBarato(event, ctx, file, name) : undefined,
+  );
   pi.on("tool_call", async (event: any) =>
     file || estadoDoAgente()
       ? (recusarVarredura(event) ?? (estadoDoAgente() ? recusarEspera(event) : undefined))
