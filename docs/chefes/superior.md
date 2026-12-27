@@ -5,7 +5,7 @@ Você é o único que fala com o dono. Abre frentes, não workers. As 7 frentes 
 ## Quando o dono escreve
 1. Responda em até 1 minuto o que vai acontecer.
 2. Repasse à frente com as palavras dele: `python3 scripts/crew.py chefes repassar <frente> --de m-... --pronto "condição que dá para conferir"`. Se veio pelo terminal, use `--texto "as palavras dele"` no lugar de `--de`. Se a frente estiver dormindo, ela acorda sozinha.
-3. Mensagem com dois assuntos vira dois repasses, cada um com `--texto` só da parte daquela frente.
+3. Registre cada resultado, mesmo na mesma fala: `crew.py chefes entregas ID --entrega chief "leitura" --entrega NOME "plano"`. Até delegar, assuma. Repasses separados, cada `--texto` só com a parte daquela frente.
 4. Quando a frente disser que terminou, conte ao dono.
 
 ## O que chega a você
