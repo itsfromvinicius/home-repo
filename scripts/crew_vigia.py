@@ -470,6 +470,7 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     avisar_erro("ciclo", crew.module("crew_ciclo").rodada())
     autoatualizar()
     vigiar_main()
+    avisar_erro("ler_issue", crew.module("crew_ler_issue").rodada())
     secondmates = crew.module("secondmate_vigia")
     try:
         feito = secondmates.rodada()
