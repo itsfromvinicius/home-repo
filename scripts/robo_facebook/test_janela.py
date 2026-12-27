@@ -288,6 +288,7 @@ class NaJanela(unittest.TestCase):
                 self.pedir(f"{rede} ligar")
                 (self.f / "livre").write_text("800")
                 ordem, vigia = self.vigiar(rede)
+                self.assertIn(f"--setenv=PATH={self.ambiente['PATH']}\n", self.unidade(f"robo-{rede}-vigia"))
                 self.assertEqual(ordem[1:], [rede, f"robo-{rede}-login.service", "800", "60"])
                 with self.assertRaises(subprocess.TimeoutExpired):
                     vigia.wait(timeout=1)
