@@ -1,3 +1,5 @@
+import re
+from difflib import SequenceMatcher
 from hashlib import sha256
 
 from scripts.posts_x import responder, revisar
@@ -6,6 +8,11 @@ from scripts.posts_x import responder, revisar
 def inteiro(versao):
     partes = [versao.get("texto"), (versao.get("resposta") or {}).get("texto")]
     return "\n\n".join(texto.strip() for texto in partes if isinstance(texto, str) and texto.strip())
+
+
+def diferencas(antes, atual):
+    a, b = (re.findall(r"\w+|[^\w\s]|\s+", t) for t in (antes, atual))
+    return [["".join(a[i:j]), "".join(b[k:m])] for _, i, j, k, m in SequenceMatcher(None, a, b).get_opcodes()]
 
 
 def pecas(versao):

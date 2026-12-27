@@ -16,8 +16,8 @@ const detalhe = (a) => `<details><summary>${limpo(a.criterio)} · ${limpo(a.nota
   <p>${limpo(a.trecho)}</p><p>${limpo(a.justificativa)}</p>${a.alternativa ? `<p>Alternativa: ${limpo(a.alternativa)}</p>` : ""}</details>`;
 
 function coluna(p) {
-  if (!p) return '<div class="sem-peca">—</div>';
-  return `<div><p>${limpo(p.texto)}</p><small>Sua nota: ${limpo(p.humana ?? "—")}</small>${p.avaliacoes.map(detalhe).join("") || "<small>Sugestão: —</small>"}</div>`;
+  if (!p) return "<div></div>";
+  return `<div><p>${limpo(p.texto)}</p>${p.avaliacoes.map(detalhe).join("")}</div>`;
 }
 function diferencas(a, b) {
   if (!a || !b) return a ? "Nova nesta versão" : "Não está nesta versão";
@@ -74,26 +74,70 @@ function historico(h) {
     <p>Aprovar não prova que o leitor agiu.</p>${h.incompleto ? "<p>Histórico incompleto.</p>" : ""}
     <p>Mesma ação, formato e presença de imagem, de 24 a 27 h. Amostra: ${h.amostra}.</p>${anos || "Sem dois anos comparáveis."}</details>`;
 }
-function montar(d) {
-  const versoes = d.outras.map((v, i) => opcao(i, v.rotulo, 0)).join("");
+function pedidoAnterior(d) {
+  if (!d.pedidos.length) return "";
+  return `<div class="pedido-escrita"><b>Seu último pedido · versão ${d.origem_pedido}</b>
+  ${d.pedidos.map((p) => `<p>${limpo(p)}</p>`).join("")}<button type="button" data-origem></button></div>`;
+}
+function trechos(outra, lado, tag) {
+  return outra.diferencas
+    .map((par) => {
+      const t = limpo(par[lado]);
+      return par[0] === par[1] || !t.trim() ? t : `<${tag}>${t}</${tag}>`;
+    })
+    .join("");
+}
+function tituloDaLeitura(outra) {
+  if (!outra) return "Texto atual";
+  const anterior = /^\d+$/.test(outra.versao) || outra.rotulo === "Antes de editar";
+  return anterior ? "O que mudou no texto" : "Alternativas";
+}
+function leitura(atual, outra, indice) {
+  const antes = outra
+    ? `<div><b>${indice === 0 && /^\d+$/.test(outra.versao) ? "Anterior · " : ""}${limpo(outra.rotulo)}</b><p>${trechos(outra, 0, "del")}</p></div>`
+    : "";
+  const texto = outra ? trechos(outra, 1, "ins") : limpo(atual.leitura);
+  const rotulo = /^\d+$/.test(atual.versao) ? " · " + limpo(atual.rotulo) : "";
+  return `<div class="par leitura">${antes}<div class="atual"><b>Atual${rotulo}</b><p>${texto}</p></div></div>`;
+}
+function escolhas(d) {
+  if (!d.outras.length) return "";
+  const antigos = [],
+    alternativas = [];
+  d.outras.forEach((v, i) => {
+    const lista = /^\d+$/.test(v.versao) ? antigos : alternativas;
+    lista.push(opcao(i, v.rotulo, 0));
+  });
+  const grupo = (nome, lista) => (lista.length ? `<optgroup label="${nome}">${lista.join("")}</optgroup>` : "");
+  return `<label>Comparar com <select name="versao">${grupo("Versões anteriores", antigos)}${grupo("Alternativas", alternativas)}</select></label>`;
+}
+function extras(d) {
   const metas = Object.entries(d.acoes)
     .map(([k, nome]) => opcao(k, nome, d.historico.acao))
     .join("");
-  const pedido = d.pedidos.length
-    ? `<section><b>Pedido na versão anterior</b><p>${limpo(d.pedidos.join("\n"))}</p>
-    <label>Foi atendido? <select name="atendida">${opcao("", "—", null)}${opcao("sim", "Sim", d.atendida === true ? "sim" : null)}${opcao("nao", "Não", d.atendida === false ? "nao" : null)}</select></label></section>`
+  const atendida = d.pedidos.length
+    ? `<label>Pedido atendido? <select name="atendida">${opcao("", "—", null)}${opcao("sim", "Sim", d.atendida === true ? "sim" : null)}${opcao("nao", "Não", d.atendida === false ? "nao" : null)}</select></label>`
     : "";
   const vencidas = d.atual.vencidas;
-  const parecer = {
-    ausente: "Sem parecer do revisor para esta versão.",
-    vencido: "O parecer anterior venceu.",
-    atual: "Parecer desta versão.",
-  };
-  return `<p>${limpo(d.atual.rotulo)} · As notas não bloqueiam a publicação.</p><small>${parecer[d.atual.estado_papel] ?? ""}</small>
-    ${versoes ? `<label>Comparar com <select name="versao">${versoes}</select></label>` : "<p>Sem outra versão.</p>"}
-    ${d.atual.mudou ? `<p>${limpo(d.atual.mudou)}</p>` : ""}${pedido}<div class="comparacao"></div>
-    ${vencidas.length ? `<details><summary>Notas vencidas · ${vencidas.length}</summary>${vencidas.map(detalhe).join("")}</details>` : ""}
-    <label>Ação pedida <select name="acao">${opcao("", "Não definida", "")}${metas}</select></label>${historico(d.historico)}`;
+  const aviso = d.atual.estado_papel === "vencido" ? "<p>O parecer anterior venceu.</p>" : "";
+  return `<details class="notas-escrita"><summary>Notas e sugestões (opcional)</summary>${aviso}${atendida}<div class="comparacao"></div>
+  ${vencidas.length ? `<details><summary>Notas vencidas · ${vencidas.length}</summary>${vencidas.map(detalhe).join("")}</details>` : ""}
+  <label>Ação pedida <select name="acao">${opcao("", "Não definida", "")}${metas}</select></label></details>`;
+}
+function montar(d) {
+  const mudou =
+    d.atual.mudou && d.outras.length
+      ? `<details><summary>Explicação do escritor</summary><p>${limpo(d.atual.mudou)}</p></details>`
+      : "";
+  const h = d.historico;
+  return (
+    pedidoAnterior(d) +
+    escolhas(d) +
+    '<div class="resumo-escrita"></div>' +
+    mudou +
+    extras(d) +
+    (h.escolhas.length || h.anos.length ? historico(h) : "")
+  );
 }
 async function consultar(pedido) {
   const r = await fetch("escrita", {
@@ -105,12 +149,16 @@ async function consultar(pedido) {
   if (!r.ok) throw new Error(dados.erro ?? "Não consegui consultar a escrita.");
   return dados;
 }
-function abrir(botao) {
+function pedidoDe(botao) {
   const caixa = botao.closest(".rascunho");
   const pedido = { id: botao.dataset.escrita };
   if (caixa)
     Object.assign(pedido, { tipo: caixa.dataset.tipo, base: botao.dataset.base, texto: $("textarea", caixa).value });
   else pedido.versao = Number(botao.dataset.versao);
+  return pedido;
+}
+function abrir(botao) {
+  const pedido = pedidoDe(botao);
   const modal = document.createElement("dialog");
   modal.id = "escrita";
   modal.innerHTML =
@@ -121,7 +169,21 @@ function abrir(botao) {
   let dados,
     indice = 0;
   const mostrar = () => {
-    $(".comparacao", corpo).innerHTML = comparar(dados.atual, dados.outras[indice]);
+    const outra = dados.outras[indice];
+    $("h2", modal).textContent = tituloDaLeitura(outra);
+    $(".resumo-escrita", corpo).innerHTML = leitura(dados.atual, outra, indice);
+    $(".comparacao", corpo).innerHTML = comparar(dados.atual, outra);
+    const ir = $("[data-origem]", corpo);
+    if (ir) {
+      const origem = dados.outras.findIndex((v) => v.versao === String(dados.origem_pedido));
+      ir.hidden = origem <= 0;
+      ir.textContent = indice === origem ? "Voltar à anterior" : "Comparar com a versão " + dados.origem_pedido;
+      ir.onclick = () => {
+        indice = indice === origem ? 0 : origem;
+        $("[name=versao]", corpo).value = String(indice);
+        mostrar();
+      };
+    }
   };
   async function atualizar(salvar) {
     corpo.disabled = true;
@@ -129,7 +191,9 @@ function abrir(botao) {
       dados = await consultar({ ...pedido, salvar });
       if (!modal.open) return;
       const posicao = modal.scrollTop;
+      const abertas = $(".notas-escrita", corpo)?.open;
       corpo.innerHTML = montar(dados);
+      $(".notas-escrita", corpo).open = Boolean(abertas);
       const seletor = $("[name=versao]", corpo);
       if (seletor) seletor.value = String(indice);
       mostrar();
