@@ -79,6 +79,9 @@ O código ainda usa `projeto` (no `board`); renomear aos poucos.
 Reabrir um Chief ou Worker que parou, na mesma conversa, e dizer a ele por que parou.
 _Avoid_: resume, restore, relaunch, revive, reabertura
 
+**Dado do radar**:
+Uma série numérica de fonte primária, com link, data, o que mede, período, licença e ressalva. Não é notícia nem ideia automática: `python -m scripts.radar dados` lê a lista por assunto para `home-posts-novos`, sem rede. `python -m scripts.radar visitar-dados` atualiza essa lista explicitamente, no máximo uma vez por dia por fonte; o timer de notícias não dispara a visita de dados. A lista não é autorização de publicação.
+
 ## Memória e contexto
 
 **Wiki**:

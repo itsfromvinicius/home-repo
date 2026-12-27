@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.radar import leitores, peneira, rede
+from scripts.radar import dados, leitores, peneira, rede
 from scripts.radar.fontes import CONTAS_X, FONTES
 
 PASTA = Path.home() / "video-dados/persona/radar"
@@ -52,6 +52,8 @@ def _ler(fonte, estado, agora, baixar):
     if fonte.leitor == "sitemap":
         faltam = _faltam(fonte, corpo, estado.setdefault("paginas", {}), agora)
         achados, sobrou, falha = _paginas(faltam, estado, baixar)
+    elif fonte.tipo == "dado":
+        achados, sobrou, falha = [dados.ler(corpo, fonte, agora)], False, None
     else:
         achados, sobrou, falha = getattr(leitores, fonte.leitor)(corpo, fonte), False, None
     ficha["condicao"] = {} if sobrou or falha else condicao
@@ -77,8 +79,32 @@ def _visitar_fonte(fonte, estado, agora, baixar):
     ficha.update(erro="", espera_ate="", ok_em=agora.isoformat(), iniciada=not (inicio and sobrou))
     if falha and falha.espera:
         _anotar(ficha, falha, agora)
-    extra = {"fonte": fonte.nome, "empresa": fonte.empresa, "tipo": fonte.tipo, "inicio": inicio}
+    extra = {"fonte": fonte.nome, "empresa": fonte.empresa, "tipo": fonte.tipo}
+    if fonte.tipo == "dado":
+        extra["para"] = "home-posts-novos"
+    else:
+        extra["inicio"] = inicio
     return [{**achado, **extra} for achado in achados]
+
+
+def _visitar_dado(fonte, estado, agora, baixar):
+    ficha = estado.setdefault("fontes", {}).setdefault(fonte.nome, {})
+    if ficha.get("rever_em", "") > agora.isoformat():
+        return []
+    ficha["rever_em"] = (agora + timedelta(days=1)).isoformat()
+    return _visitar_fonte(fonte, estado, agora, baixar)
+
+
+def visitar_dados(pasta=PASTA, fontes=dados.FONTES, agora=None, baixar=rede.baixar):
+    agora = agora or datetime.now(UTC)
+    with guarda.tranca(pasta):
+        arquivo = pasta / "estado-dados.json"
+        estado = json.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
+        achados = [a for fonte in fontes for a in _visitar_dado(fonte, estado, agora, baixar)]
+        mudou = dados.guardar(pasta, achados)
+        guarda.trocar(arquivo, json.dumps(estado))
+    erros = {nome: f["erro"] for nome, f in estado.get("fontes", {}).items() if f.get("erro")}
+    return {"dados": mudou, "erros": erros}
 
 
 def _do_x(arquivo):
@@ -94,9 +120,7 @@ def visitar(pasta=PASTA, fontes=FONTES, agora=None, baixar=rede.baixar):
         estado = json.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
         achados = [a for fonte in fontes for a in _visitar_fonte(fonte, estado, agora, baixar)]
         achados += _do_x(POSTS_DO_X)
-        recentes = [
-            {**a, "visto_em": agora.isoformat()} for a in achados if agora - guarda.momento(a["data"]) < GUARDA
-        ]
+        recentes = [{**a, "visto_em": agora.isoformat()} for a in achados if agora - guarda.momento(a["data"]) < GUARDA]
         novas = guarda.acrescentar(pasta / "novidades.jsonl", recentes)
         ideias = guarda.ler(pasta / "ideias.jsonl")
         escolhidas = peneira.escolher(guarda.ler(pasta / "novidades.jsonl"), ideias, agora)
