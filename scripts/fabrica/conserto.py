@@ -31,7 +31,7 @@ DE_TESTE = re.compile(
     re.IGNORECASE,
 )
 DE_LIMITE = re.compile(
-    r"(?:^|/)(?:\.sandcastle/|limites\.json|excecoes\.json|\.?eslint[^/]*|\.?ruff[^/]*|pyproject\.toml|setup\.cfg|tox\.ini|pytest\.ini|tsconfig[^/]*|package(?:-lock)?\.json|requirements[^/]*\.txt)",
+    r"(?:^|/)(?:\.sandcastle/|limites\.json|excecoes\.json|equivalentes\.json|\.?eslint[^/]*|\.?ruff[^/]*|pyproject\.toml|setup\.cfg|tox\.ini|pytest\.ini|tsconfig[^/]*|package(?:-lock)?\.json|requirements[^/]*\.txt)",
     re.IGNORECASE,
 )
 CALA = re.compile(

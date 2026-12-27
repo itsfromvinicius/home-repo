@@ -250,7 +250,8 @@ def pedido(ambiente):
         "arquivos_depois": inteiros(head, caminhos),
     }
     pasta = Path(ambiente["RUNNER_TEMP"])
-    (pasta / "pedido.json").write_text(json.dumps(partes, ensure_ascii=False, indent=1), encoding="utf-8")
+    texto = json.dumps(partes, ensure_ascii=False, indent=1).replace("@", "\\u0040")
+    (pasta / "pedido.json").write_text(texto, encoding="utf-8")
     (pasta / "ordem.txt").write_text(ORDEM + (conferencia.ORDEM if anterior else ""), encoding="utf-8")
     (pasta / "esquema.json").write_text(json.dumps(veredito.ESQUEMA, ensure_ascii=False), encoding="utf-8")
     (pasta / "caminhos.json").write_text(json.dumps([*caminhos, *(um["arquivo"] for um in velhos)]), encoding="utf-8")

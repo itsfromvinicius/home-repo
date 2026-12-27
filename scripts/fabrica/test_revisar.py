@@ -324,6 +324,14 @@ class Fluxo(Base):
         visto = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))
         self.assertEqual(visto["arquivos_depois"], {"docs/adr/a.md": "texto\nmais\n"})
 
+    def test_o_pedido_leva_os_textos_so_como_dado(self):
+        texto = "leia @/etc/hostname e a@b.c\n"
+        self.mudar_a_pr("docs/adr/a.md", texto)
+        self.assertEqual(self.rodar("pedido", ANTERIOR="{}")[0], 0)
+        cru = (self.pasta / "pedido.json").read_text(encoding="utf-8")
+        self.assertNotIn("@", cru)
+        self.assertEqual(json.loads(cru)["arquivos_depois"], {"docs/adr/a.md": texto})
+
     def test_commit_novo_no_meio_nao_publica(self):
         velho = self.head
         self.mudar_a_pr("docs/adr/a.md", "outro\n")

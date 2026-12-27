@@ -253,6 +253,13 @@ class Empurrar(Base):
         novo = self.mudar({"a.py": "x = 3\n"})
         self.assertEqual(conserto.afrouxa(self.head, principal, novo), [])
 
+    def test_mutante_posto_na_lista_de_equivalentes_e_afrouxar(self):
+        lista = "scripts/mutar/equivalentes.json"
+        (self.casa / lista).parent.mkdir(parents=True)
+        head = self.mudar({"a.py": "x = 5\n"})
+        novo = self.mudar({lista: '[{"arquivo": "a.py"}]\n'})
+        self.assertEqual(conserto.afrouxa(head, self.base, novo), [lista])
+
     def test_teste_da_pr_apagado_ou_devolvido_a_main_e_afrouxar(self):
         head = self.mudar({"test_a.py": "assert 1\nassert 2\n", "test_novo.py": "assert 3\n"})
         rodar_git(self.casa, "checkout", "-q", self.base, "--", "test_a.py")
