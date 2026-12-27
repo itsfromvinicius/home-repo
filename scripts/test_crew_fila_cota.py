@@ -94,7 +94,7 @@ class QuandoACotaEstaPertoDoLimite(FilaCase):
         fila = self.crew.module("crew_fila")
         for status in ("allowed_warning", "rejected"):
             self.cota(status, extra="rejected")
-            for modelo in ("agy/gemini-3-pro", "openai-codex/gpt-5:medium"):
+            for modelo in ("agy/gemini-3-pro", "openai-codex/gpt-5:medium", "openai/gpt-6.3-astra:medium"):
                 with self.subTest(status=status, modelo=modelo):
                     pedido = types.SimpleNamespace(type="implement", model=modelo)
                     self.assertIsNone(fila.motivo_da_cota("implement", False, pedido))
@@ -110,7 +110,9 @@ class QuandoACotaEstaPertoDoLimite(FilaCase):
                 claude = types.SimpleNamespace(type="implement", model=None)
                 self.assertIn("ilegível", fila.motivo_da_cota("implement", False, claude))
                 for modelo in ("agy/gemini-3-pro", "openai-codex/gpt-5:medium"):
-                    self.assertIsNone(fila.motivo_da_cota("implement", False, types.SimpleNamespace(type="implement", model=modelo)))
+                    self.assertIsNone(
+                        fila.motivo_da_cota("implement", False, types.SimpleNamespace(type="implement", model=modelo))
+                    )
 
     def test_cota_do_claude_segura_worker_claude_mesmo_com_modelo_pedido(self):
         self.cota("allowed_warning")

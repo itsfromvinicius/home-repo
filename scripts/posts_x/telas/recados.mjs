@@ -1,9 +1,23 @@
-import { S, caminhoDe, falhas, icone, limpo, nomeDia, oQueMudou, parado, pelo, quando, situacao } from "./nucleo.mjs";
+import {
+  S,
+  caminhoDe,
+  falhas,
+  horaEm,
+  icone,
+  limpo,
+  nomeDia,
+  oQueMudou,
+  parado,
+  pelo,
+  quando,
+  situacao,
+} from "./nucleo.mjs";
 
 export const noRobo = (p) => p.caminho === "site";
 const comoSai = (p) => (noRobo(p) ? "Reservado" : "Sai");
 export function comEscritor(p) {
   if (p.guardado) return "Ainda neste aparelho";
+  if (p.espera_cota * 1000 > Date.now()) return `Esperando cota até ${horaEm(p.espera_cota * 1000)}`;
   return p.recebido ? "O escritor recebeu" : "Indo para o escritor";
 }
 const ESTADOS = {

@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import agenda, api, conferir, conta, fila, item, mao, publicar, redes, sininho, site
+from scripts.posts_x import agenda, api, conferir, conta, fila, item, mao, na_tela, publicar, redes, sininho, site
 
 
 def avisar(mensagem):
@@ -26,8 +26,17 @@ def _na_fila(acao):
 
 def _incluir(args):
     pedidos = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
-    for post in _na_fila(lambda estado, agora: [fila.incluir(estado, p, fila.PASTA, agora) for p in pedidos]):
-        print(f"{post['id']}: rascunho, {post['quando'][:16]}")
+    for post in _na_fila(lambda estado, agora: na_tela.incluir(estado, pedidos, fila.PASTA, agora)):
+        print(f"{post['id']}: na tela, para revisar")
+
+
+def _trazer(args):
+    pedidos = json.loads(Path(args.arquivo).read_text(encoding="utf-8"))
+    if args.gravar:
+        avisos = _na_fila(lambda estado, agora: na_tela.trazer(estado, pedidos, fila.PASTA, agora))
+    else:
+        avisos = na_tela.olhar(fila.ler(fila.PASTA), pedidos, fila.PASTA, datetime.now().astimezone())
+    print("\n".join(avisos))
 
 
 def _dizer_o_item(pedido):
@@ -84,7 +93,9 @@ def _estado(_):
     for post in fila.com(estado, *situacoes):
         marca = f"({fila.MARCA})" if post.get("origem") == fila.PRIVADA else ""
         resto = f"{marca} {' '.join(post.get('links', []))}".strip()
-        print(f"{fila.nome_do_pedido(post)} {post['quando'][:16]} {post['estado']} {publicar.caminho_de(estado, post)} {resto}".rstrip())
+        print(
+            f"{fila.nome_do_pedido(post)} {post['quando'][:16]} {post['estado']} {publicar.caminho_de(estado, post)} {resto}".rstrip()
+        )
 
 
 def _conferir_o_que_saiu():
@@ -141,11 +152,21 @@ def _argumentos():
         for campo, opcoes in campos:
             novo.add_argument(campo, **opcoes)
 
-    comando("incluir", _incluir, ("arquivo", {"help": "JSON: lista de {partes, origem, anexo, peca, quando}"}))
-    comando("incluir-video", _incluir_video, ("arquivo", {"help": "JSON: {origem, quando, anexo ou pacote, redes: {rede: {titulo, texto}}}"}))
+    comando("incluir", _incluir, ("arquivo", {"help": "JSON: lista de {partes, pt, origem, anexo, peca, quando}"}))
+    trazer = ("arquivo", {"help": "JSON: lista de {id, partes, pt}; sem partes, vai o texto do rascunho"})
+    comando("trazer", _trazer, trazer, ("--gravar", {"action": "store_true", "help": "sem isto, só mostra"}))
     comando(
-        "incluir-corte", _incluir_corte, ("pasta", {"help": "a saída de scripts.video.pecas_de_um_video"}), ("corte", {}),
-        ("--quando", {"required": True}), ("--redes", {"default": ",".join(r for r in item.REDES if r != "linkedin")}),
+        "incluir-video",
+        _incluir_video,
+        ("arquivo", {"help": "JSON: {origem, quando, anexo ou pacote, redes: {rede: {titulo, texto}}}"}),
+    )
+    comando(
+        "incluir-corte",
+        _incluir_corte,
+        ("pasta", {"help": "a saída de scripts.video.pecas_de_um_video"}),
+        ("corte", {}),
+        ("--quando", {"required": True}),
+        ("--redes", {"default": ",".join(r for r in item.REDES if r != "linkedin")}),
     )
     comando("votos", _votos, ("arquivo", {}))
     comando("liberar-link", _liberar_link, ("id", {}))
@@ -162,7 +183,9 @@ def _argumentos():
     porta = ("--porta", {"type": int, "default": 4397})
     minutos = ("--minutos", {"type": int, "default": 60})
     comando("entrar-site", _entrar_no_site)
-    comando("entrar", _entrar, ("--volta", {"required": True, "help": "endereço https cadastrado no X"}), porta, minutos)
+    comando(
+        "entrar", _entrar, ("--volta", {"required": True, "help": "endereço https cadastrado no X"}), porta, minutos
+    )
     return parser
 
 

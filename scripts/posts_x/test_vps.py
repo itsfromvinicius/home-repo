@@ -1,11 +1,25 @@
 import contextlib
+import struct
 import unittest
 from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from unittest import mock
 
-from scripts.posts_x import destino, marcar, marcas_do_robo, revisar, robo_pc, saiu, site, vps_partes, vps_postar, vps_tela
+from scripts.posts_x import (
+    destino,
+    mao,
+    marcar,
+    marcas_do_robo,
+    revisar,
+    robo_pc,
+    saiu,
+    site,
+    vps_partes,
+    vps_postar,
+    vps_tela,
+    vps_video,
+)
 from scripts.posts_x.test_caminhos_e_checks import DoApp, png
 from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.veredito_do_robo import veredito
@@ -20,6 +34,11 @@ from scripts.posts_x.test_vps import navegador
 pasta = Path(__file__).resolve().parents[1]
 """
 LINHAS = "First line 🧪\n\nSecond line, não é?"
+
+
+def mp4(segundos=4, codec=b"avc1"):
+    cabeca = b"mvhd" + bytes(12) + struct.pack(">II", 1000, int(segundos * 1000))
+    return b"\x00\x00\x00\x18ftypisom" + bytes(12) + cabeca + codec + bytes(80)
 
 
 @contextlib.contextmanager
@@ -40,7 +59,13 @@ class ComVps(DoApp):
         self.falso = TelaFalsa()
         self.addCleanup(self.falso.fechar)
         self.robo = vps_postar.Robo(self.pasta, self.pasta / "casa-vps", navegador, self.falso.base)
-        esperas = {"ASSENTAR_MS": 50, "ESPERA_NA_TELA": 2, "ESPERA_NO_PERFIL": 1, "ESPERA_DA_THREAD": 2, "PRAZO_DO_BOTAO_MS": 3000}
+        esperas = {
+            "ASSENTAR_MS": 50,
+            "ESPERA_NA_TELA": 2,
+            "ESPERA_NO_PERFIL": 1,
+            "ESPERA_DA_THREAD": 2,
+            "PRAZO_DO_BOTAO_MS": 3000,
+        }
         for remendo in (mock.patch.multiple(vps_tela, **esperas), mock.patch.object(site, "ESPERA_MS", 3000)):
             remendo.start()
             self.addCleanup(remendo.stop)
@@ -107,7 +132,16 @@ class PelaVps(ComVps):
 
     def test_aviso_do_x_para_o_robo(self):
         self.post(("one", 0))
-        for falha in ("acesso", "outra_conta", "verificacao_tarde", "captcha_tarde", "alerta", "outra_janela", "limite", "faixa"):
+        for falha in (
+            "acesso",
+            "outra_conta",
+            "verificacao_tarde",
+            "captcha_tarde",
+            "alerta",
+            "outra_janela",
+            "limite",
+            "faixa",
+        ):
             with self.subTest(falha):
                 (self.pasta / destino.PARADO).unlink(missing_ok=True)
                 self.assertEqual(veredito(self.enviar(falha))[0], "nao_saiu")
@@ -124,7 +158,10 @@ class PelaVps(ComVps):
     def test_parar_ligado_durante_a_montagem_impede_o_clique(self):
         self.post(("one", 0))
         for nome in ("PARAR", site.PARADO, destino.PARADO):
-            with self.subTest(nome), mock.patch.object(vps_tela, "conferir", lambda *_, nome=nome: (self.pasta / nome).touch()):
+            with (
+                self.subTest(nome),
+                mock.patch.object(vps_tela, "conferir", lambda *_, nome=nome: (self.pasta / nome).touch()),
+            ):
                 self.assertEqual(veredito(self.enviar())[0], "nao_saiu")
                 self.assertEqual((self.falso.envios, self.anotadas()), ([], []))
             (self.pasta / nome).unlink()
@@ -172,6 +209,18 @@ class PelaVps(ComVps):
                 self.assertNotIn("SAIU", self.enviar())
                 self.assertEqual(len(self.falso.envios), 1)
 
+    def test_aba_que_morre_antes_do_clique_nao_envia_e_depois_vira_duvida_sem_repetir(self):
+        for passo, fase, envios in (("conferir", "nao_saiu", 0), ("confirmar", "duvida", 1)):
+            with self.subTest(passo):
+                self.setUp()
+                self.post(("one", 0))
+                with mock.patch.object(vps_tela, passo, lambda pagina, *_: pagina.goto("chrome://crash")):
+                    self.assertEqual(veredito(self.enviar())[0], fase)
+                self.assertEqual((len(self.falso.envios), len(self.anotadas())), (envios, envios))
+                if envios:
+                    self.assertNotIn("SAIU", self.enviar())
+                    self.assertEqual(len(self.falso.envios), 1)
+
     def test_x_que_demora_a_responder_ao_clique_ainda_sai_uma_vez(self):
         self.post(("one", 0))
         self.assertEqual((veredito(self.enviar("clique_lento"))[0], len(self.falso.envios)), ("saiu", 1))
@@ -211,9 +260,13 @@ class DoBotao(ComVps):
         (self.pasta / destino.PROVA_DE_THREAD).touch()
         simulado = self.pasta / destino.SIMULADO
         simulado.mkdir(exist_ok=True)
-        (simulado / "partes.py").write_text(f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8")
+        (simulado / "partes.py").write_text(
+            f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8"
+        )
         robo = f"vps_postar.Robo(pasta, pasta / 'casa-vps', navegador, {self.falso.base!r})"
-        (simulado / "postar.py").write_text(f"{ROBO}print(vps_postar.enviar({robo}, *sys.argv[1:]))\n", encoding="utf-8")
+        (simulado / "postar.py").write_text(
+            f"{ROBO}print(vps_postar.enviar({robo}, *sys.argv[1:]))\n", encoding="utf-8"
+        )
         self.lancados = []
         remendo = mock.patch.object(robo_pc, "lancar", lambda _, numero: self.lancados.append(numero) or True)
         remendo.start()
@@ -226,7 +279,11 @@ class DoBotao(ComVps):
     def saiu_pela_vps(self):
         robo_pc.rodar(self.pasta, "a", intervalo=0)
         robo = self.dados()["robo"]
-        self.assertEqual((robo["estado"], len(robo["links"]), len(self.falso.envios)), ("saiu", len(self.falso.no_ar), 1), robo["frase"])
+        self.assertEqual(
+            (robo["estado"], len(robo["links"]), len(self.falso.envios)),
+            ("saiu", len(self.falso.no_ar), 1),
+            robo["frase"],
+        )
 
     def test_postar_agora_sai_pela_vps(self):
         self.post(("one", 1), ("two", 1))
@@ -243,6 +300,65 @@ class DoBotao(ComVps):
             self.assertEqual(self.lancados, lancados)
         with mock.patch.object(robo_pc, "_agora", lambda: quando + timedelta(seconds=7)):
             self.saiu_pela_vps()
+
+    def com_video(self, dados, aceita=True):
+        nome = f"{sha256(dados).hexdigest()[:12]}.mp4"
+        (self.pasta / "revisar" / "img" / nome).write_bytes(dados)
+        self.versao(texto="a clip", imagem=nome, imagens=[nome], resposta=None, mais=[])
+        casa = self.pasta / "casa-vps"
+        casa.mkdir(exist_ok=True)
+        (casa / vps_video.ACEITA).write_text("video" if aceita else "", encoding="utf-8")
+        remendo = mock.patch.multiple(vps_video, ESPERA_DO_PREPARO_MS=3000, ESPERA_NO_AR=1, VOLTAS_NO_AR=2)
+        remendo.start()
+        self.addCleanup(remendo.stop)
+
+    def recusado(self, frase, *toques):
+        for tocar in toques or (lambda: self.pedir("agora", caminho="site"), self.marcar_robo):
+            with self.assertRaisesRegex(revisar.Recusa, frase):
+                tocar()
+        self.assertEqual((self.lancados, self.falso.envios, marcas_do_robo.ler(self.pasta)), ([], [], {}))
+
+    def test_video_com_o_robo_sem_aceitar_fica_so_para_ver(self):
+        self.com_video(mp4(), aceita=False)
+        self.assertIn("só para ver", self.check("imagem")["frase"])
+        self.recusado("só para ver")
+
+    def test_video_sai_na_hora_pelo_robo(self):
+        self.com_video(mp4())
+        self.assertTrue(self.check("imagem")["ok"])
+        self.pedir("agora", caminho="site")
+        self.saiu_pela_vps()
+
+    def test_video_marcado_sai_pelo_robo_na_hora(self):
+        self.com_video(mp4())
+        self.marcar_robo()
+        quando = datetime.fromisoformat(marcas_do_robo.ler(self.pasta)["a"]["quando"])
+        with mock.patch.object(robo_pc, "_agora", lambda: quando + timedelta(seconds=1)):
+            robo_pc.vigiar(self.pasta)
+        self.assertEqual(self.lancados, ["a"])
+        with mock.patch.object(robo_pc, "_agora", lambda: quando + timedelta(seconds=7)):
+            self.saiu_pela_vps()
+
+    def test_video_so_sai_pelo_robo(self):
+        self.com_video(mp4())
+        self.recusado("só pelo Robô", lambda: self.marcar_para("a", 24))
+        self.pedir("aprovar")
+        self.assertIn("só pelo Robô", mao.porque_nao_abrir(self.pasta, "a", ""))
+        na_mao = self.pasta / "na-mao.json"
+        self.assertNotIn(".mp4", na_mao.read_text(encoding="utf-8") if na_mao.exists() else "")
+
+    def test_video_fora_do_formato_e_recusado_no_toque_e_diz_o_motivo(self):
+        self.com_video(mp4(0.2))
+        self.recusado("meio segundo")
+
+    def test_video_desligado_depois_da_reserva_nao_sai_e_diz_o_motivo(self):
+        self.com_video(mp4())
+        self.pedir("agora", caminho="site")
+        (self.pasta / "casa-vps" / vps_video.ACEITA).unlink()
+        robo_pc.rodar(self.pasta, "a", intervalo=0)
+        robo = self.dados()["robo"]
+        self.assertEqual((robo["estado"], self.falso.envios), ("nao_saiu", []))
+        self.assertIn("vídeo", robo["frase"])
 
     def test_o_que_o_app_nao_mostra_nao_sai_nem_e_marcado(self):
         for formato in ([("one", 0), ("two", 0), ("three", 0)], [("one", 2)], [("one", 0), ("two", 2)]):
@@ -279,7 +395,10 @@ class DoBotao(ComVps):
         casa, avisos = self.pasta / "casa-vps", []
         casa.mkdir(exist_ok=True)
         (casa / "entrada.txt").write_text("https://entrar.exemplo/", encoding="utf-8")
-        with mock.patch.object(destino, "CASA", casa), mock.patch.object(robo_pc, "_avisar", lambda _, frase: avisos.append(frase)):
+        with (
+            mock.patch.object(destino, "CASA", casa),
+            mock.patch.object(robo_pc, "_avisar", lambda _, frase: avisos.append(frase)),
+        ):
             for minutos in (300, 299, 10, 9):
                 with mock.patch.object(robo_pc, "_agora", lambda ate=quando - timedelta(minutes=minutos): ate):
                     robo_pc.vigiar(self.pasta)
