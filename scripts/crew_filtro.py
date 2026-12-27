@@ -14,7 +14,7 @@ DOS_AVISOS = {
     "retomada_esgotada": "travado",
     "maquina_muda": "travado",
 }
-COBRAR = {"decisao", "merge", "travado", "sinal"}
+COBRAR = {"decisao", "merge", "travado", "sinal", "resultado"}
 TETO_HORA = 2
 REPETIDA_HORAS = 12
 RISCO_REPETIDO_MINUTOS = 15
@@ -30,14 +30,15 @@ SINAL = re.compile(
 PEDIDO_AO_CHIEF = re.compile(
     r"\b(decis[ãa]o (é )?sua|s[óo] voc[êe]|seus? (ok|sim|aviso)|suas? respostas?|respostas? suas?|(é|são) seus?|para você (ler|conferir)"
     r"|me aceita|sim dele|toques? dele|2º toque|ele aprovou|pedido por ele|faltava a ele|pode gravar|n[ãa]o marque"
-    r"|confirme o hor[áa]rio|chamadas? pagas?|falta (só )?voc[êe]|reposit[óo]rios? p[úu]blicos?)\b|\b(aceita|autorizas?)\?|\bdas \d{1,2}:\d{2}",
+    r"|confirme o hor[áa]rio|chamadas? pagas?|falta (só )?voc[êe]|reposit[óo]rios? p[úu]blicos?|abrem? sem login"
+    r"|pedido (pronto|escrito),? n[ãa]o enviado|celular dele|toque exato|ele aponta|pedi que ele decida|me diga)\b|\b(aceita|autorizas?)\?|\bdas \d{1,2}:\d{2}|\bposso\b[^.?!]{0,200}\?",
     re.I,
 )
 NAO_ESPERA = re.compile(
-    r"\bURGENTE\b|\bPRECISA DELE\b|\bN[ÃA]O (?i:mescl\w*|junt\w*|ligue\b)"
+    r"\bURGENTE\b|\bNA TELA AGORA\b|\bPRECISA (DELE|MUDAR)\b|\b(?i:n[ãa]o (mescl\w*|junt\w*|ligue\b|publi(que|car)\b))"
     r"|(?i:\bresponda (já|até)\b|\bn[ãa]o volta sozinh\w*)"
 )
-PRAZO = re.compile(r"\b(?:até|às|antes das)\s+(\d{1,2}):(\d{2})", re.I)
+PRAZO = re.compile(r"\b(?:até|às|antes das|roda|sai)\s+(?:às\s+)?(\d{1,2}):(\d{2})", re.I)
 ASSINATURA = re.compile(r"^\s*(?:(?:\[[^\]]{1,40}\]|(?:De )?[\w.-]{1,40}:)\s*){0,2}")
 SO_NO_TERMINAL = "só no terminal"
 DO_ROBO = re.compile(r"saiu da lista do dono: «[^»]*», ele respondeu: Saiu pelo robô[^|]*")
@@ -110,10 +111,11 @@ def nao_espera(texto):
 
 
 def classificar(texto, tipo, opcoes):
-    if opcoes.get("urgente") or nao_espera(texto):
+    lido = opcoes.get("inteiro") or texto
+    if opcoes.get("urgente") or nao_espera(lido):
         return "risco"
     achado = tipo_de(texto, tipo)
-    if achado in (None, "resultado") and opcoes.get("sinais") and com_sinal(texto):
+    if achado in (None, "resultado") and opcoes.get("sinais") and com_sinal(lido):
         return "sinal"
     return achado
 
@@ -298,7 +300,9 @@ def dos_avisos(caixa, itens):
             if item["kind"] == "question_for_chief" and quem in config().get("frentes", {}):
                 tipo = "decisao"
         pergunta = isinstance(item, dict) and item["kind"] == "question_for_chief"
-        if not filtrar(quem, item_texto, tipo, repassar=acao, sinais=pergunta):
+        inteiro = pergunta and crew.decisions().get("".join(item.get("pedido") or []), {}).get("question")
+        opcoes = dict(repassar=acao, sinais=pergunta, inteiro=inteiro and "%s %s" % (item_texto, inteiro))
+        if not filtrar(quem, item_texto, tipo, **opcoes):
             sobem.append(item)
     return sobem
 
@@ -314,7 +318,7 @@ def cobrar(agora_mesmo=False):
     chefes = crew.module("crew_chefes")
     chefes.escrever(
         chefes.SUPERIOR,
-        "[time] %d urgente(s) seguro(s) pelo teto da hora: %s"
+        "[time] %d aviso(s) juntado(s) em um lote: %s"
         % (len(presas), " || ".join("%s: %s" % (h["quem"], " ".join(h["texto"].split())) for h in presas)),
     )
     JA_COBRADAS.update((onde, h["t"]) for h in presas)

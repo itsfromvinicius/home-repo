@@ -93,6 +93,96 @@ class Cortados(FiltroCase):
         self.assertIn("a recomendação é voltar", ditos[0])
 
 
+class SegundaRevisao(FiltroCase):
+    def cheio(self):
+        self.diz("um", tipo="decisao")
+        self.diz("dois", tipo="decisao")
+
+    def passa_o_teto(self, *textos):
+        self.cheio()
+        for texto in textos:
+            self.assertIsNone(self.diz(texto, sinais=True), texto)
+
+    def tem_sinal(self, *textos):
+        self.cheio()
+        for texto in textos:
+            self.assertEqual(self.diz(texto, sinais=True)["motivo"], "teto da hora", texto)
+
+    def test_a_pergunta_e_lida_inteira_e_sai_curta(self):
+        longa = "Ensaio passou " + "sem mudar nada " * 10 + "Pedido para o dono: dois sins"
+        self.patch(self.crew, "decisions", lambda: {"P9": dict(question=longa)})
+        item = dict(kind="question_for_chief", worker="home-x-posts", texto="pergunta P9 «Ensaio…»")
+        self.cheio()
+        itens = [dict(item, pedido=["P", "9"])]
+        self.filtro.dos_avisos("chief", itens)
+        ultima = self.filtro.historia()[-1]
+        self.assertEqual((ultima["tipo"], ultima["texto"]), ("sinal", item["texto"]))
+
+    def test_veto_sem_maiusculas_sem_acento_e_precisa_mudar(self):
+        self.passa_o_teto(
+            "0.4.59: NAO publique ainda",
+            "FINDINGS; não mesclar ainda. Duas altas",
+            "#315: PRECISA MUDAR. O CLEAN é de um commit antigo",
+        )
+
+    def test_veto_de_juntar_sozinho(self):
+        self.passa_o_teto("NÃO junte a #9")
+
+    def test_pergunta_de_posso_e_dado_que_abre_sem_login(self):
+        self.tem_sinal(
+            "Posso ligar sem WhatsApp quando revisão e CI passarem?",
+            "os 2 commits antigos ainda abrem sem login",
+            "Pedido pronto, NÃO enviado",
+        )
+
+    def test_cada_sinal_vale_sozinho(self):
+        self.tem_sinal(
+            "faltam suas respostas",
+            "é o toque dele",
+            "ele aprovou",
+            "pode gravar",
+            "falta você",
+        )
+
+    def test_o_que_so_ele_faz_no_aparelho_e_sinal(self):
+        self.tem_sinal(
+            "precisa do CELULAR dele e do código",
+            "Toque exato: entrar na conta e não fechar",
+            "ele aponta a câmera",
+            "pedi que ele decida",
+            "me diga 'trava' que eu crio",
+        )
+
+    def test_codigo_na_tela_agora_passa_o_teto(self):
+        self.passa_o_teto("QR NA TELA AGORA, grave o vídeo")
+
+    def test_roda_as_tantas_conta_como_prazo_ate_depois_da_meia_noite(self):
+        self.relogio = datetime.datetime(2027, 1, 1, 23, 55).timestamp()
+        self.passa_o_teto("v0 roda 00:05", "o robô sai às 00:06")
+        self.assertIsNotNone(self.diz("v0 roda 23:00", sinais=True))
+
+    def test_duas_assinaturas_antes_do_motivo(self):
+        self.assertIsNone(self.diz("coletor-audio: [frente] PROBLEMA na trava", sinais=True))
+        self.assertEqual(self.filtro.historia()[-1]["tipo"], "travado")
+
+    def test_sinal_vale_em_aviso_marcado_como_resultado(self):
+        self.diz("pronto, ele aprovou", tipo="resultado", sinais=True)
+        self.assertEqual(self.filtro.historia()[-1]["tipo"], "sinal")
+
+    def test_teto_zero_junta_tudo_que_nao_e_risco_num_lote(self):
+        self.configurar(frentes={}, teto_hora=0)
+        ditos = []
+        self.patch(self.crew.module("crew_chefes"), "escrever", lambda chefe, texto: ditos.append(texto))
+        self.assertEqual(self.diz("terminei", tipo="resultado")["motivo"], "teto da hora")
+        self.assertEqual(self.diz("qual nome?", tipo="decisao")["motivo"], "teto da hora")
+        self.assertIsNone(self.diz("URGENTE: post agora", sinais=True))
+        self.relogio += 16 * 60
+        self.filtro.cobrar()
+        self.assertEqual(len(ditos), 1)
+        self.assertIn("terminei", ditos[0])
+        self.assertIn("qual nome?", ditos[0])
+
+
 class PerguntaNoTerminal(FiltroCase):
     def test_alarme_de_pergunta_feita_so_no_terminal_sobe(self):
         linha = (
