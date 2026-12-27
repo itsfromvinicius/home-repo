@@ -108,8 +108,8 @@ class QuestionToTheChief(ConversaCase):
         owner_part = text[text.index("## Cole no fim") :]
         self.assertNotIn("qual abordagem?", owner_part)
         self.assertIn("Suas decisões**: nenhuma", owner_part)
-        chief_part = text[: text.index("## Decisões esperando")]
-        self.assertIn("## Perguntas ao chief (1)", chief_part)
+        inicio = text.index("## Perguntas ao chief (1)")
+        chief_part = text[inicio : text.index("\n## ", inicio)]
         self.assertIn("qual abordagem?", chief_part)
 
     def test_it_is_announced_once_and_never_twice(self):
