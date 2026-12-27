@@ -21,6 +21,8 @@ jobs:
           echo 'e46c1c2dc65de88a8276b1934cf7282aa6c993c7025871eca131d1fee40664a4f6f4215c9c9120ebdaa2b066ca7ac429cf146af7240ee25060b1a67c49ac1c19  lab/tok' | sha512sum -c -
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-linux-x64' -o lab/ab
           echo '02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603  lab/ab' | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/obscura-x86_64-linux.tar.gz' -o lab/ob
+          echo 'c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25  lab/ob' | sha256sum -c -
           mkdir lab/ui
           curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/app.css' -o lab/ui/app.css
           echo 'e3b031293d5715fb2d7d1378576f936202c9cc9ab587af769eb98f74cb3b10a2  lab/ui/app.css' | sha256sum -c -
@@ -63,7 +65,7 @@ jobs:
           cat >lab/prova.cjs <<'END_JS'
           const fs=require('fs'),http=require('http'),cp=require('child_process'),util=require('util'),crypto=require('crypto');
           const exec=util.promisify(cp.execFile),sleep=util.promisify(setTimeout),pw=require('/tmp/pw'),{encode}=require('/tmp/tok/cjs/encoding/o200k_base.js');
-          const [mode,iteration]=process.argv.slice(2),AB=mode==='B',url='http://127.0.0.1:8000/',root='/lab/ui/';
+          const [mode,iteration]=process.argv.slice(2),AB=true,ob=mode.startsWith('ob'),lote=mode.endsWith('lote'),url='http://127.0.0.1:8000/',root='/lab/ui/';
           const out={mode,iteration,cases:[]};let stage='boot',page,bytes='',calls=0,peak=0,denied=0;
           const server=http.createServer((r,s)=>{
            const name=new URL(r.url,url).pathname.slice(1)||'index.html';if(r.method!=='GET'||!/^[-a-z0-9.]+$/.test(name)){denied++;s.writeHead(403);return s.end()}
@@ -79,6 +81,7 @@ jobs:
           const sel='.papel .linha',note='.papel .bilhete';
           const observe=`'CHECK:'+JSON.stringify([...document.querySelectorAll('.papel .bilhete')].map(e=>e.innerText))`;
           async function drive(list){
+           if(!lote){let value;for(const args of list){stage='cli-'+args[0];value=(await cli(args)).trim();if(value.startsWith('"'))value=JSON.parse(value)}return value}
            if(AB){const rows=JSON.parse(await cli(['batch','--json','--omit-command','--bail'],list));if(rows.length!==list.length||rows.some(r=>r.success!==true))throw Error('batch');const v=rows.at(-1).result;return typeof v==='string'?v:v.result??v.value??''}
            let v;for(const [a,b,c] of list){if(a==='open')await page.goto(b,{waitUntil:'domcontentloaded'});if(a==='click')await page.click(b);if(a==='fill')await page.fill(b,c);if(a==='eval')v=await page.evaluate(b);if(a==='wait'){if(/^\d+$/.test(b))await page.waitForTimeout(+b);else await page.waitForSelector(b)}}
            if(v)bytes+=v;return v
@@ -86,9 +89,11 @@ jobs:
           async function picture(n){let buf;if(AB){await cli(['screenshot','/tmp/shot.png']);buf=fs.readFileSync('/tmp/shot.png')}else buf=await page.screenshot();if(buf.readUInt32BE(16)!==390||buf.readUInt32BE(20)!==844)throw Error('viewport');return crypto.createHash('sha256').update(buf).digest('hex').slice(0,16)}
           async function main(){
            await new Promise(r=>server.listen(8000,'127.0.0.1',r));const start=t();setInterval(memory,125);
+           if(ob){process.env.OBSCURA_ALLOW_PRIVATE_NETWORK='1';await cli(['--engine','obscura','--executable-path','/tmp/obscura','open','about:blank']);stage='viewport';await cli(['set','viewport','390','844'])}else{
            cp.spawn(process.env.SHELL_BIN,['--no-sandbox','--remote-debugging-port=9222','--window-size=390,844','--user-data-dir=/tmp/lab','about:blank'],{stdio:'ignore'});
            for(let i=0;i<100;i++){const ready=await new Promise(r=>{const s=require('net').connect(9222,'127.0.0.1',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});if(ready)break;await sleep(25)}
            if(AB)await cli(['--cdp','9222','get','title']);else{const browser=await pw.chromium.connectOverCDP('http://127.0.0.1:9222');page=browser.contexts()[0].pages()[0];page.setDefaultTimeout(5000)}
+           }
            out.start=cost(start);
            for(const i of [0,1,2,3]){
             const begin=t(),good='Mais direto',draft=i<2?'Falta a fonte':'Qual foi o prazo?',expected='CHECK:'+JSON.stringify([good,draft]);
@@ -107,7 +112,7 @@ jobs:
            out.total=cost(start);memory();out.peak=peak;out.calls=calls;out.denied=denied;out.bytes=Buffer.byteLength(bytes);out.tokens=encode(bytes).length;
            const reply=JSON.stringify({ok:out.cases.every(c=>c.correct),found:out.cases.filter(c=>c.observed!=='ok').map(c=>c.i)});out.reply=[Buffer.byteLength(reply),encode(reply).length];
           }
-          main().catch(e=>{out.fail=stage;out.reason=['batch','first','Timeout','viewport','unknown','strict','click','selector','ECONNREFUSED','failed','eval'].filter(k=>String(e.message).includes(k))}).finally(()=>{console.log('RESULT '+JSON.stringify(out));process.exit(0)})
+          const initial=t();main().catch(e=>{out.fail=stage;out.partial=cost(initial);out.calls=calls;out.peak=peak;out.reason=['batch','first','Timeout','viewport','unknown','strict','click','selector','ECONNREFUSED','failed','eval','unsupported','not supported','not found','denied','closed','protocol'].filter(k=>String(e.message).includes(k))}).finally(()=>{console.log('RESULT '+JSON.stringify(out));process.exit(0)})
           END_JS
           cat >lab/iniciar <<'END_SH'
           set -eu
@@ -118,6 +123,7 @@ jobs:
           export SHELL_BIN=$(find /ms-playwright -name chrome-headless-shell -type f | head -1)
           test -x "$SHELL_BIN"
           install -m 755 /lab/ab agent-browser
+          if [[ $1 == ob* ]]; then mkdir extract; tar xzf /lab/ob -C extract; install -m 755 "$(find extract -name obscura -type f | head -1)" obscura; fi
           exec node /lab/prova.cjs "$@"
           END_SH
           chmod -R a+rX lab
@@ -130,4 +136,14 @@ jobs:
             fi
             grep '^RESULT {' result | cut -c1-2000 || true
           }
-          for order in 'A B' 'B A' 'A B'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; if ! grep -q '^RESULT .*"total":' result; then exit 1; fi; done; done
+          declare -A failed=()
+          for order in 'chromecli obcli oblote' 'oblote obcli chromecli' 'obcli chromecli oblote'; do
+            i=$((${i:-0}+1))
+            for tool in $order; do
+              if [[ -z "${failed[$tool]:-}" ]]; then
+                measure "$tool" "$i"
+                if ! grep -q '^RESULT .*"total":' result; then failed[$tool]=1; fi
+              fi
+            done
+          done
+          if [[ ${#failed[@]} -gt 0 ]]; then exit 1; fi
