@@ -194,6 +194,7 @@ export function folhaDaNota(p, { alvo, nome, trecho }) {
   const perde = p.estado === "marcado" ? `<p class="regra">Mandar a nota tira da agenda e perde ${quando(p)}.</p>` : "";
   return `${topo(limpo(nome))}<div class="miolo">${trecho ? `<blockquote>${limpo(trecho)}</blockquote>` : ""}${perde}
     <div class="prontas">${PRONTAS[alvo.split("-")[0]].map((frase) => `<button data-a="pronta" data-texto="${frase}">${frase}</button>`).join("")}</div>
+    <p class="ruim" role="alert" hidden>Não consegui guardar: o aparelho está sem espaço. O texto continua aqui.</p>
     <form id="escrever"><textarea rows="3" maxlength="1000" aria-label="A sua nota" placeholder="Ou escreva aqui">${limpo(n?.texto)}</textarea><button class="principal" ${n ? "" : "disabled"}>Guardar a nota</button></form>
     ${n ? '<div class="saidas"><button data-a="apagarNota">Apagar a nota</button></div>' : ""}</div>`;
 }

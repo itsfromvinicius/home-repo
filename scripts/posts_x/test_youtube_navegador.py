@@ -277,6 +277,38 @@ class TelaDoYoutube(unittest.TestCase):
         self.assertIn("Sobe com o par 2", self.ordem())
         self.foto("sem-internet")
 
+    def test_outra_aba_muda_a_escolha_e_o_toque_pede_conferencia(self):
+        outra = self.contexto.new_page()
+        outra.goto(self.pagina.url)
+        outra.click("[data-a=par][data-n='1']")
+        outra.click("[data-a=primeiro]")
+        self.assertIn("Sobe com o par 1", self.ordem())
+        self.pagina.click("[data-a=marcar]")
+        self.aviso("A escolha mudou")
+        self.assertEqual(self.posts()[0]["estado"], "rascunho")
+        self.assertIn("Sobe com o par 2", self.ordem())
+        self.pagina.click("[data-a=marcar]")
+        self.aviso("Marcado")
+        self.assertEqual(self.posts()[0]["escolha"]["par"], 1)
+
+    def test_sem_espaco_a_nota_fica_aberta_e_avisa(self):
+        self.pagina.click("[data-a=anotar][data-alvo=par-0]")
+        self.pagina.evaluate(
+            "() => { window.gravar = Storage.prototype.setItem;"
+            " Storage.prototype.setItem = () => { throw new DOMException('cheio', 'QuotaExceededError'); }; }"
+        )
+        for guardar in ("#escrever button", "[data-a=pronta] >> nth=0"):
+            self.pagina.fill("#escrever textarea", "")
+            if guardar.startswith("#"):
+                self.pagina.fill("#escrever textarea", "nota que não pode sumir")
+            self.pagina.click(guardar)
+            self.pagina.wait_for_selector("#folha [role=alert]")
+            self.assertTrue(self.pagina.input_value("#escrever textarea"))
+        self.pagina.evaluate("Storage.prototype.setItem = window.gravar")
+        self.pagina.click("#escrever button")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open")
+        self.assertEqual(self.pagina.locator("[data-a=mandarNotas]").count(), 1)
+
     def test_resposta_perdida_nao_diz_que_valeu(self):
         self.contexto.route("**/aprovar", lambda rota: rota.abort())
         self.pagina.click("[data-a=marcar]")

@@ -37,7 +37,7 @@ const DE_NOVO = 20e3;
 const COM_DESFAZER = 60e3;
 const SO_AVISO = 8e3;
 let montado = "";
-let relogioAviso, desfaz, ponto, rolou, ocupado;
+let relogioAviso, desfaz, ponto, rolou, ocupado, mostrada;
 
 const folha = $("#folha");
 const video = () => $("video");
@@ -135,6 +135,7 @@ function pintar() {
   $(".painel").innerHTML = `${pares(p)}${textos(p)}`;
   $(".painel").scrollTop = altura;
   $(".mando").innerHTML = mando(p);
+  mostrada = JSON.stringify(escolha(p));
   andar();
 }
 
@@ -198,6 +199,12 @@ const FRASES = {
 };
 function marcar(p) {
   const { par, teste } = escolha(p);
+  if (JSON.stringify(escolha(p)) !== mostrada) {
+    delete V.ver[p.id];
+    pintar();
+    avisar("A escolha mudou em outra aba. Confira e toque de novo");
+    return;
+  }
   const comPar = p.pares.length > 0 ? { par, teste } : {};
   fazer("aprovar", p, { situacao: p.situacao, ...comPar }, () => {
     seguinte(p.id);
@@ -225,7 +232,13 @@ function anotar(p, alvo) {
 }
 function guardarNota(texto) {
   const p = atual();
-  porNota(p, { alvo: ponto.alvo, trecho: `${ponto.nome}: ${ponto.trecho}`, texto });
+  if (!porNota(p, { alvo: ponto.alvo, trecho: `${ponto.nome}: ${ponto.trecho}`, texto })) {
+    const campo = $("textarea", folha);
+    campo.value = texto;
+    $(".principal", campo.form).disabled = false;
+    $("[role=alert]", folha).hidden = false;
+    return;
+  }
   fechar();
   pintar();
 }
