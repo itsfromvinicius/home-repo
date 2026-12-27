@@ -165,6 +165,8 @@ class Base(unittest.TestCase):
 
     def rodar(self, passo, **mais):
         evento = {"repository": {"default_branch": "main"}, "workflow_run": self.corrida}
+        if not self.corrida:
+            evento = {**evento, "inputs": {"numero": "5"}, "sender": ROBO}
         lida = {"titulo": "t", "corpo": porta.sem_a_porta(self.github.pr["body"])}
         (self.pasta / "evento.json").write_text(json.dumps(evento), encoding="utf-8")
         saida = self.pasta / "saida"
@@ -220,7 +222,7 @@ class Base(unittest.TestCase):
             return None
         self.assertEqual(self.rodar("pedido", ANTERIOR=campos["anterior"], LIDA=campos["lida"])[0], 0, self.fala)
         self.responder()
-        codigo, revisao = self.rodar("validar", CLAUDE_CODE_OAUTH_TOKEN=CHAVE)
+        codigo, revisao = self.rodar("validar", CLAUDE_CODE_OAUTH_TOKEN=CHAVE, ANTERIOR=campos["anterior"])
         if codigo:
             return None
         self.revisao = revisao

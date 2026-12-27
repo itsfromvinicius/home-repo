@@ -3,6 +3,9 @@ import subprocess
 from scripts.fabrica import foto, porta, veredito
 from scripts.fabrica.comum import FEITO, ROBO, Recusa, git
 
+ORDEM = """
+Esta é a conferência de um conserto. Você recebe os achados da revisão anterior e só a diferença desde ela. A lista fica vazia se cada achado foi resolvido e o conserto não criou defeito. Não procure melhoria nem defeito que já estava lá na revisão anterior. Se o diff vier inteiro, só o corpo mudou: confira os achados contra ele. Se algum continua, repita-o com o mesmo oque; nota menor pede prova nova."""
+
 
 def exigir_o_conserto(comentarios, anterior):
     if not anterior:

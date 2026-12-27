@@ -73,8 +73,6 @@ Porta: diga pelo diff, sem levar em conta o que o autor acha, se a mudança é b
 - revert_basta: reverter o commit basta para desfazer?
 muda_a_tela, fora da porta: muda alguma coisa que uma pessoa vê numa página, painel, aplicativo ou imagem gerada?
 Os avisos dizem que arquivo mudado é usado por serviço ligado: isso só pede que você confira se o revert basta."""
-CONFERENCIA = """
-Esta é a conferência de um conserto. Você recebe os achados da revisão anterior e só a diferença desde ela. A lista fica vazia se cada achado foi resolvido e o conserto não criou defeito. Não procure melhoria nem defeito que já estava lá na revisão anterior. Se o diff vier inteiro, só o corpo mudou: confira os achados contra ele. Se algum continua, repita-o com o mesmo oque; nota menor pede prova nova."""
 
 
 def anteriores(comentarios):
@@ -243,18 +241,19 @@ def pedido(ambiente):
     caminhos = [c for _, c in porta.mudancas(diferenca(inicio, head, "--raw", "-z"))]
     lista = json.loads(LISTA.read_text(encoding="utf-8"))
     hoje = datetime.datetime.now(datetime.UTC).date()
+    velhos = [um for um in anterior.get("achados", []) if not um["seguranca"]]
     partes = {
         "avisos": avisos(LISTA.parents[2], lista, caminhos, hoje),
         **lida,
-        "achados_da_revisao_anterior": [um for um in anterior.get("achados", []) if not um["seguranca"]],
+        "achados_da_revisao_anterior": velhos,
         "diff": texto,
         "arquivos_depois": inteiros(head, caminhos),
     }
     pasta = Path(ambiente["RUNNER_TEMP"])
     (pasta / "pedido.json").write_text(json.dumps(partes, ensure_ascii=False, indent=1), encoding="utf-8")
-    (pasta / "ordem.txt").write_text(ORDEM + (CONFERENCIA if anterior else ""), encoding="utf-8")
+    (pasta / "ordem.txt").write_text(ORDEM + (conferencia.ORDEM if anterior else ""), encoding="utf-8")
     (pasta / "esquema.json").write_text(json.dumps(veredito.ESQUEMA, ensure_ascii=False), encoding="utf-8")
-    (pasta / "caminhos.json").write_text(json.dumps(caminhos), encoding="utf-8")
+    (pasta / "caminhos.json").write_text(json.dumps([*caminhos, *(um["arquivo"] for um in velhos)]), encoding="utf-8")
 
 
 def validar(ambiente):

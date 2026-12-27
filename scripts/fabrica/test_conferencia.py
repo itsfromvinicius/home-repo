@@ -1,7 +1,8 @@
+import json
 import unittest
 from unittest import mock
 
-from scripts.fabrica import comum, conferencia, conserto, evidencia, porta, veredito
+from scripts.fabrica import comum, conferencia, conserto, evidencia, porta, test_revisar, veredito
 from scripts.fabrica.test_conserto import CORPO, ROBO, Base
 from scripts.fabrica.test_revisar import PORTA
 
@@ -99,3 +100,32 @@ class Veredito(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DePontaAPonta(test_revisar.Base):
+    def consertar(self, texto):
+        self.github.comentarios.append({"body": f"<!-- fabrica:conserto {self.head} -->", "user": test_revisar.ROBO})
+        self.mudar_a_pr("docs/adr/b.md", texto)
+        self.corrida = None
+
+    def test_o_conserto_e_conferido_sem_outra_revisao_completa(self):
+        self.mudar_a_pr("docs/adr/a.md", "ERRO-PLANTADO\n")
+        self.assertEqual(self.tudo(), ["fabrica:corrigir"])
+        self.consertar("conserto\n")
+        self.assertEqual(self.tudo(), ["fabrica:na-fila-esperando-checks"])
+        visto = json.loads((self.pasta / "pedido.json").read_text(encoding="utf-8"))
+        self.assertNotIn("a.md", visto["diff"])
+        self.assertEqual(len(visto["achados_da_revisao_anterior"]), 1)
+
+    def test_defeito_criado_pelo_conserto_ainda_reprova(self):
+        self.mudar_a_pr("docs/adr/a.md", "ERRO-PLANTADO\n")
+        self.tudo()
+        self.consertar("ERRO-PLANTADO\n")
+        self.assertEqual(self.tudo(), ["fabrica:corrigir"])
+
+    def test_sem_conserto_da_fabrica_a_conferencia_nao_roda(self):
+        self.mudar_a_pr("docs/adr/a.md", "ERRO-PLANTADO\n")
+        self.tudo()
+        self.mudar_a_pr("docs/adr/b.md", "outra coisa\n")
+        self.corrida = None
+        self.assertIsNone(self.tudo())
