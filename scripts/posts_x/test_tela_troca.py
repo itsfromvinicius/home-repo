@@ -1,11 +1,39 @@
 import hashlib
 import json
 import os
-from unittest import mock
+import sys
+import unittest
+from pathlib import Path
 
-from scripts.posts_x import dono, fila, outras, responder, sem_alvo
-from scripts.posts_x.test_tela_pagina import Tela
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
 
+TELAS = Path(__file__).with_name("telas")
+BASE = "http://prova.local/app/"
+TIPOS = {
+    ".html": "text/html; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".woff2": "font/woff2",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".webmanifest": "application/manifest+json",
+}
+CELULAR = {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True, "device_scale_factor": 2}
+MESA = {
+    "caminhos": [],
+    "caminho_padrao": "",
+    "agora": "2026-12-27T18:00:00+01:00",
+    "fuso": "",
+    "responder": 0,
+    "aviso_responder": None,
+    "automatico": {"ligado": False, "parado": False, "conectado": "exemplo", "um_toque": True, "relogio": True},
+    "sugestao_hora": "12:00",
+    "posts": [],
+}
 PENDENTES = [
     {
         "pedido": f"exemplo-{n}",
@@ -25,30 +53,65 @@ SEM_ESTOURO = "document.documentElement.scrollWidth - innerWidth"
 
 
 class Troca:
+    APARELHO = CELULAR
+
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.addClassCleanup(cls.playwright.stop)
+        cls.navegador = cls.playwright.webkit.launch()
+        cls.addClassCleanup(cls.navegador.close)
+
     def setUp(self):
-        super().setUp()
-        arquivo = self.pasta.parent / responder.PASTA / sem_alvo.ARQUIVO
-        arquivo.parent.mkdir(exist_ok=True)
-        arquivo.write_text(json.dumps({"pendentes": PENDENTES}), encoding="utf-8")
-        fio = self.pasta / "exemplos/r1/formatos37/fio.json"
-        fio.parent.mkdir(parents=True)
-        fio.write_text(json.dumps(FIO), encoding="utf-8")
-        selo = hashlib.sha256(fio.read_bytes()).hexdigest()
-        licenca = {"arquivo": fio.relative_to(self.pasta).as_posix(), "sha256": selo, "finalidade": "avaliar"}
-        (self.pasta / outras.AUTORIZACAO).write_text(json.dumps(licenca), encoding="utf-8")
-        self.servidor.real, self.servidor.recados = True, None
         self.eh_dono = True
-        for troca in (
-            mock.patch.object(fila, "PASTA", self.servidor.pasta.resolve()),
-            mock.patch.object(dono, "e_o_dono", lambda _pedido: self.eh_dono),
-            mock.patch.dict(os.environ, {outras.DIGESTO: selo}),
-        ):
-            troca.start()
-            self.addCleanup(troca.stop)
-        self.servidor.pasta = self.servidor.pasta.resolve()
-        self.envios, self.erros = [], []
-        self.pagina.on("request", lambda p: p.method != "GET" and self.envios.append(p.url.rsplit("/", 1)[-1]))
+        self.envios, self.erros, self.fora, self.servidos = [], [], [], {}
+        contexto = self.navegador.new_context(service_workers="block", **self.APARELHO)
+        self.addCleanup(self.registrar)
+        self.addCleanup(contexto.close)
+        contexto.route("**/*", self.responder)
+        self.pagina = contexto.new_page()
+        self.pagina.set_default_timeout(10_000)
         self.pagina.on("pageerror", lambda erro: self.erros.append(str(erro)))
+
+    def responder(self, rota):
+        pedido = rota.request
+        if not pedido.url.startswith(BASE):
+            self.fora.append(pedido.url)
+            return rota.abort()
+        nome = pedido.url.removeprefix(BASE).split("?")[0] or "index.html"
+        if pedido.method != "GET":
+            self.envios.append(nome)
+            return self.json(rota, FIO if nome == "ideias" and self.eh_dono else {}, 200 if self.eh_dono else 403)
+        if nome == "dados.json":
+            return self.json(rota, MESA)
+        if nome == "responder.json":
+            extra = {"pendentes": PENDENTES} if self.eh_dono else {}
+            return self.json(rota, {"itens": [], "falha": False, "aviso": None} | extra)
+        arquivo = TELAS / nome
+        if "/" in nome or arquivo.suffix not in TIPOS or not arquivo.is_file():
+            self.fora.append(nome)
+            return rota.fulfill(status=404, body="")
+        corpo = arquivo.read_bytes()
+        self.servidos[nome] = hashlib.sha256(corpo).hexdigest()
+        return rota.fulfill(body=corpo, content_type=TIPOS[arquivo.suffix])
+
+    def json(self, rota, dados, status=200):
+        rota.fulfill(status=status, body=json.dumps(dados), content_type="application/json")
+
+    def registrar(self):
+        for nome, soma in sorted(self.servidos.items()):
+            sys.stderr.write(f"servido {self.APARELHO['viewport']['width']} telas/{nome} {soma}\n")
+
+    def abrir(self):
+        self.pagina.goto(BASE)
+        self.pagina.wait_for_selector(".mesa, .acabou")
+
+    def foto(self, nome):
+        pasta = os.environ.get("FOTOS_DA_TELA")
+        if pasta:
+            Path(pasta).mkdir(parents=True, exist_ok=True)
+            self.pagina.wait_for_timeout(350)
+            self.pagina.screenshot(path=f"{pasta}/{nome}-{self.APARELHO['viewport']['width']}.png")
 
     def acionar(self, seletor):
         if self.APARELHO.get("has_touch"):
@@ -79,7 +142,7 @@ class Troca:
             self.foto(f"troca-responder-{volta}")
             self.acionar('.abas a[href="./"]')
             self.pagina.wait_for_selector(".mesa, .acabou")
-        self.assertEqual((self.envios, self.erros, self.x.no_ar), ([], [], []))
+        self.assertEqual((self.envios, self.erros, self.fora), ([], [], []))
 
     def test_outras_ideias_abre_o_fio_e_descarta_ao_fechar(self):
         self.abrir()
@@ -102,13 +165,13 @@ class Troca:
             self.acionar("#ideias header button")
             self.pagina.wait_for_selector("#ideias", state="hidden")
             self.assertEqual(artigos.count(), 0)
-        self.assertEqual((self.envios, self.erros, self.x.no_ar), (["ideias", "ideias"], [], []))
+        self.assertEqual((self.envios, self.erros, self.fora), (["ideias", "ideias"], [], []))
 
     def test_quem_nao_e_o_dono_nao_recebe_pendentes_nem_fio(self):
         self.eh_dono = False
         self.abrir()
         self.acionar("#outras")
-        self.ve("#ideias div", "Não há fio disponível")
+        self.pagina.wait_for_selector("#ideias div:has-text('Não há fio disponível')")
         self.assertEqual(self.pagina.locator("#ideias article").count(), 0)
         self.foto("troca-negado")
         self.acionar("#ideias header button")
@@ -116,12 +179,14 @@ class Troca:
         self.pagina.wait_for_selector("#app > *")
         self.assertEqual(self.pagina.locator("#sem-alvo").count(), 0)
         self.assertNotIn("Exemplo inventado", self.pagina.inner_text("body"))
-        self.assertEqual((self.envios, self.erros, self.x.no_ar), (["ideias"], [], []))
+        self.assertEqual((self.envios, self.erros, self.fora), (["ideias"], [], []))
 
 
-class TrocaNoCelular(Troca, Tela):
+@unittest.skipUnless(sync_playwright, "playwright não instalado: roda no CI")
+class TrocaNoCelular(Troca, unittest.TestCase):
     pass
 
 
-class TrocaNoPC(Troca, Tela):
+@unittest.skipUnless(sync_playwright, "playwright não instalado: roda no CI")
+class TrocaNoPC(Troca, unittest.TestCase):
     APARELHO = {"viewport": {"width": 1440, "height": 844}}
