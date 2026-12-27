@@ -339,7 +339,7 @@ def data(texto):
 def registrar(sub):
     s = sub.add_parser(
         "metricas",
-        help="the numbers of each worker, recorded on close in state/crew/metricas.jsonl: a table with the total",
+        help="show per-worker totals from state/crew/metricas.jsonl (recorded at close)",
     )
     s.add_argument(
         "--por", choices=POR, help="one row per task, type, PR category, repo or model (default: one per worker)"
