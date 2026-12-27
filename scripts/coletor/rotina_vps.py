@@ -66,6 +66,15 @@ def _fazer(persona, mundo, parte, relogio):
 
 
 def _rascunhar(persona, mundo):
+    pasta, chamadas = persona / "robo-coleta", []
+    dia = leitor_vps.dia_dele(persona, mundo.agora()).date().isoformat()
+    antes, perguntar = modelo.gastos(pasta).get(dia, 0), modelo.perguntar
+
+    def contada(*args):
+        chamadas.append(1)
+        return perguntar(*args)
+
+    modelo.perguntar = contada
     try:
         rascunhos_x.rascunhar(persona, mundo.agora())
     except Exception as erro:  # noqa: BLE001
@@ -79,6 +88,11 @@ def _rascunhar(persona, mundo):
                 "resultado": f"adiado: modelo ({type(erro).__name__})",
             },
         )
+    finally:
+        modelo.perguntar = perguntar
+    tokens = modelo.gastos(pasta).get(dia, 0) - antes
+    medida = {"dia": dia, "parte": "modelo", "novos": 0, "segundos": 0, "resultado": "ok"}
+    _medir(pasta, medida | {"chamadas": len(chamadas), "tokens": tokens})
     rascunhos_x.avisar(persona, mundo.agora())
 
 

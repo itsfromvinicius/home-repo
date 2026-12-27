@@ -11,7 +11,7 @@ from scripts.coletor import guarda, refs_x, robo_x_assuntos, vps_chrome
 from scripts.coletor import refs_x_campos as campos
 
 PERSONA = Path.home() / "video-dados/persona"
-TETOS = {"bookmarks": 20, "seguindo": 40, "marcados": 20}
+TETOS = {"bookmarks": 20, "seguindo": 40, "marcados": 10_000}
 DELE = "fromvinicius"
 AVISO_DE_POST = re.compile(r"New post notifications? for|Novas? notifica\S+ de posts?", re.IGNORECASE)
 ENTRE_SECOES = 60

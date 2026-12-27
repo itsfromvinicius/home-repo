@@ -97,50 +97,69 @@ class Rascunhos(Base):
         super().setUp()
         self.pedidos = []
 
-    def test_so_post_fresco_do_sininho_que_cruza_os_assuntos_dele_vira_rascunho_na_hora(self):
+    def test_so_post_das_ultimas_tres_horas_do_sininho_vira_rascunho_na_hora(self):
         posts = [("marcados 1 ana", "agentes rodando sozinhos", 1), ("marcados 2 bia", "receita de bolo", 1)]
-        posts += [("marcados 3 caio", "agentes velhos", 30), ("seguindo 4 duda", "agentes por todo lado", 1)]
+        posts += [("marcados 3 caio", "agentes velhos", 4), ("seguindo 4 duda", "agentes por todo lado", 1)]
         self.linhas(*posts, ("bookmarks 5 eva", "como montar agentes", 10))
-        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 1)
-        [item] = self.do_dia()["sininho"]
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 2)
+        [item, outro] = self.do_dia()["sininho"]
+        self.assertEqual(outro["cruza"], [])
         self.assertEqual(
             (item["id"], item["reply"], item["cruza"], item["modelo"]),
             ("1", "quantos falharam?", ["agentes"], modelo.MODELO),
         )
         material = self.pedidos[0]
-        self.assertTrue(all(fora not in material for fora in ("receita", "velhos", "por todo lado", "como montar")))
-        [ideia] = self.jsonl("robo-coleta/ideias-do-sininho.jsonl")
+        self.assertTrue(all(fora not in material for fora in ("velhos", "por todo lado", "como montar")))
+        ideia = self.jsonl("robo-coleta/ideias-do-sininho.jsonl")[0]
         self.assertEqual((ideia["id"], ideia["texto"]), ("1", "Onde travam?"))
         self.assertEqual((rascunhos_x.rascunhar(self.persona, AGORA, self.fail), len(self.pedidos)), (0, 1))
         self.assertEqual(
-            rascunhos_x.medianas(self.persona / "robo-coleta"), ["do post ao rascunho: mediana 60 min em 1"]
+            rascunhos_x.medianas(self.persona / "robo-coleta"), ["do post ao rascunho: mediana 60 min em 2"]
         )
 
-    def test_teto_de_dez_por_dia_e_o_que_tem_link_arroba_ou_hashtag_e_recusado(self):
-        interesse = ("bookmarks 99 eva", "como montar agentes", 10)
-        self.linhas(*[(f"marcados {n} p{n}", "agentes novos", 1) for n in range(1, 9)], interesse)
-        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 8)
-        self.linhas(*[(f"marcados {n} p{n}", "agentes novos", 1) for n in range(1, 16)], interesse)
-        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 2)
-        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
-        self.assertEqual(sum(bool(i["quote"]) for i in self.do_dia()["sininho"]), 10)
+    def test_sem_teto_de_quantidade_o_texto_vai_inteiro_e_o_mais_novo_fica_em_cima(self):
+        longo = "agentes " * 150 + "fim do texto"
+        self.linhas(*[(f"marcados {n} p{n}", longo, (30 - n) / 20) for n in range(1, 26)])
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 25)
+        self.assertIn("fim do texto", self.pedidos[0])
+        self.assertEqual(len(self.pedidos), 1)
+        self.assertEqual([i["id"] for i in self.do_dia()["sininho"]][:2], ["25", "24"])
         ruins = {"n": 0, "reply": "veja https://x", "quote": "@ana isso", "ideia": "#tema"}
         self.assertEqual([rascunhos_x._texto(ruins, c) for c in ("reply", "quote", "ideia")], ["", "", ""])
 
-    def test_o_teto_de_resposta_e_o_de_citacao_contam_separados(self):
-        self.linhas(("marcados 50 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
-        (self.persona / "robo-coleta/rascunhos").mkdir(parents=True)
-        cheios = [{"reply": "ja foi", "quote": "", "id": str(n)} for n in range(10)]
-        dia = {"sininho": cheios, "tentados": []}
-        (self.persona / "robo-coleta/rascunhos/2026-12-27.json").write_text(json.dumps(dia), encoding="utf-8")
-        rascunhos_x.rascunhar(self.persona, AGORA, self.responder)
-        novo = self.do_dia()["sininho"][-1]
-        self.assertEqual((novo["reply"], novo["quote"]), ("", "o difícil é saber onde parou"))
+    def test_post_ja_decidido_nao_volta_e_sem_post_novo_nao_chama_o_modelo(self):
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
+        self.linhas(("marcados 1 ana", "agentes um", 1), ("marcados 2 bia", "agentes dois", 1))
+        pasta = self.persona / "robo-coleta"
+        (pasta / "rascunhos").mkdir(parents=True)
+        (pasta / "retorno.jsonl").write_text('{"id": "1", "autor": "ana", "o_que": "usei"}\n', encoding="utf-8")
+        a_mao = {"sininho": [{"id": "2", "reply": "ja foi", "quote": ""}], "tentados": []}
+        (pasta / "rascunhos/2026-12-27.json").write_text(json.dumps(a_mao), encoding="utf-8")
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
 
-    def test_nao_serve_tira_o_autor_e_usei_passa_na_frente(self):
+    def test_recusa_do_modelo_fica_com_o_motivo_e_nao_vira_rascunho(self):
+        self.linhas(("marcados 1 ana", "faltam 9h", 2))
+        recusa = json.dumps({"rascunhos": [{"n": 0, "nao": "prazo já venceu"}]})
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, lambda _: recusa), 0)
+        self.assertEqual(self.do_dia()["recusados"], [{"id": "1", "motivo": "prazo já venceu"}])
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
+
+    def test_teto_de_tokens_fica_escrito_para_a_tela_e_sai_quando_volta_a_rascunhar(self):
+        self.linhas(("marcados 1 ana", "agentes um", 1))
+
+        def estourar(_):
+            raise modelo.Teto("teto")
+
+        self.assertRaises(modelo.Teto, rascunhos_x.rascunhar, self.persona, AGORA, estourar)
+        parado = self.do_dia()["parado"]
+        self.assertEqual((parado["motivo"], parado["desde"]), ("teto", AGORA.isoformat()))
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 1)
+        self.assertNotIn("parado", self.do_dia())
+
+    def test_nao_serve_tira_o_autor_e_o_mais_novo_fica_em_cima(self):
         self.linhas(
             ("marcados 1 ana", "agentes um", 1),
-            ("marcados 2 bia", "agentes dois", 5),
+            ("marcados 2 bia", "agentes dois", 2.5),
             ("marcados 3 caio", "agentes três", 2),
             ("bookmarks 9 eva", "montar agentes", 10),
         )
@@ -150,9 +169,9 @@ class Rascunhos(Base):
             "".join(json.dumps(t) + "\n" for t in toques) + "lixo\n", encoding="utf-8"
         )
         rascunhos_x.rascunhar(self.persona, AGORA, self.responder)
-        self.assertEqual([i["autor"] for i in self.do_dia()["sininho"]], ["bia", "caio"])
+        self.assertEqual([i["autor"] for i in self.do_dia()["sininho"]], ["caio", "bia"])
 
-    def test_de_madrugada_guarda_calado_e_as_oito_sai_um_aviso_so(self):
+    def test_de_madrugada_guarda_calado_e_as_oito_avisa_uma_vez_so_o_que_ainda_tem_menos_de_tres_horas(self):
         self.linhas(
             ("marcados 1 ana", "agentes um", 1),
             ("marcados 2 bia", "agentes dois", 2),
@@ -165,10 +184,10 @@ class Rascunhos(Base):
         oito = AGORA.replace(hour=11, minute=0)
         self.assertEqual(
             (rascunhos_x.avisar(self.persona, oito), rascunhos_x.avisar(self.persona, oito + timedelta(minutes=10))),
-            (2, 0),
+            (1, 0),
         )
         aviso = json.loads((self.persona / "robo-coleta/aviso.json").read_text(encoding="utf-8"))
-        self.assertEqual((sorted(aviso["ids"]), aviso["quando"]), (["1", "2"], oito.isoformat()))
+        self.assertEqual((sorted(aviso["ids"]), aviso["quando"]), (["1"], oito.isoformat()))
         self.assertEqual(rascunhos_x.avisar(self.persona, oito + timedelta(days=2)), 0)
 
     def test_resposta_quebrada_nao_repete_o_mesmo_post_e_falha_da_chamada_repete(self):
@@ -182,12 +201,14 @@ class Rascunhos(Base):
         self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
 
     def test_sininho_rascunha_na_mesma_visita_sem_ferramentas_e_falha_do_modelo_nao_para(self):
-        self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
+        self.linhas(("marcados 1 ana", "agentes um", -2), ("bookmarks 9 eva", "montar agentes", 10))
         self.assertIn("--no-tools", modelo.comando(modelo.MODELO))
         self.modelo.side_effect = OSError("teto")
         self.agora = AGORA.replace(hour=13)
         self.reservar(AGORA + timedelta(days=2))
         self.assertEqual(rotina_vps.sininho(self.persona, self.mundo(Aba()), self.fail, lambda: 0.0), "ok")
+        [medida] = [m for m in self.jsonl("robo-coleta/medidas.jsonl") if m["parte"] == "modelo"]
+        self.assertEqual((medida["chamadas"], medida["tokens"]), (1, 0))
         self.assertFalse((self.persona / "robo-coleta/PARADO").exists())
         self.assertEqual(self.modelo.call_count, 1)
 
