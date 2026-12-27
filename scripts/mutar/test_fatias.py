@@ -16,7 +16,7 @@ def parte(mutantes, problemas=()):
         "arquivos": [item],
         "mutantes": mutantes,
         "problemas": list(problemas),
-        "avisos": ["um aviso"],
+        "avisos": ["aviso_x"],
         "nao_conferidos": [],
         "segundos": len(mutantes),
     }
@@ -39,7 +39,7 @@ class Fatias(Repo):
         dados = self.juntar(parte([mutante(1, "morto")]), parte([mutante(1, "vivo"), mutante(1, "morto")]))
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto", "aceito", "morto"])
         self.assertEqual((dados["arquivos"][0]["nas_linhas"], dados["segundos"]), (3, 2))
-        self.assertEqual((dados["avisos"], dados["problemas"]), (["um aviso"], []))
+        self.assertEqual((dados["avisos"], dados["problemas"]), (["aviso_x"], []))
 
     def test_maquina_sem_relatorio_reprova(self):
         dados = self.juntar(parte([mutante(1, "morto")]))
