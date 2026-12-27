@@ -134,6 +134,9 @@ def comando(a):
     cmd = a.comando[1:] if a.comando[:1] == ["--"] else a.comando
     if not cmd:
         raise Fail(PASSO, "dê o comando depois de `--`: crew.py pesado -- <comando>")
+    motivo = crew.module("crew_suite").recusa_do_argv(cmd, os.getcwd(), crew.STATE)
+    if motivo:
+        raise Fail(PASSO, motivo)
     maximo = a.max or int(os.environ.get("CREW_PESADO_MAX") or MAXIMO)
     minimo = float(os.environ.get("CREW_PESADO_MEM_GIB") or MEMORIA_GIB)
     sys.exit(rodar(cmd, a.prioridade or "normal", maximo, minimo))

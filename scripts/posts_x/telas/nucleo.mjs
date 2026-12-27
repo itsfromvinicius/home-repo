@@ -166,5 +166,10 @@ export const barrado = p => falhas(p).some(c => c.bloqueia && c.id !== 'aprovado
 export const pedeCiencia = p => falhas(p).find(c => c.id === 'duplicado' && !c.bloqueia);
 
 export const nomeDaImagem = url => (url ?? '').split('?')[0].split('/').pop();
-export const mini = p => p.partes[0].imagem ? `<img class="mini" src="${limpo(p.partes[0].imagem)}" alt="">` : '';
+export const ehVideo = url => nomeDaImagem(url).endsWith('.mp4');
+export function mini(p) {
+  const url = p.partes[0].imagem;
+  if (!url) return '';
+  return ehVideo(url) ? '<span class="mini filme-mini">Vídeo</span>' : `<img class="mini" src="${limpo(url)}" alt="">`;
+}
 export const botaoLeve = (a, texto, p, outros = '') => `<button class="leve" data-a="${a}" data-id="${limpo(p?.id)}" ${outros}>${texto}</button>`;

@@ -1,4 +1,8 @@
+line-length = 120
 extend = "ruff.regras.toml"
 extend-exclude = [
   "scripts/crew.py",
 ]
+
+[format]
+preview = false

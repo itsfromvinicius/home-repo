@@ -341,10 +341,11 @@ def emit(kind, name, **extra):
     return event
 
 
-def route_for(task_type, model):
+def route_for(task_type, model, palavras=None):
     escolhido, nivel = rota_pedida(task_type, model)
     if MODELO_VETADO.search(escolhido):
         raise Fail("route", "%s é um modelo 5.5, e o dono proibiu abrir agente nele: use claude-bridge/claude-opus-5-6:medium (ou :low)" % escolhido)
+    module("crew_esforco").recusar(escolhido, nivel, palavras)
     return escolhido, nivel
 
 
@@ -395,11 +396,12 @@ def worker_name(a):
 
 
 def cmd_spawn(a):
-    try:
-        return abrir_worker(a)
-    except BaseException:
-        module("crew_uma_revisao").liberar(a, worker_name(a)[2])
-        raise
+    with module("crew_fila_abrir").nome_preso(worker_name(a)[2]):
+        try:
+            return abrir_worker(a)
+        except BaseException:
+            module("crew_uma_revisao").liberar(a, worker_name(a)[2])
+            raise
 
 
 def abrir_pi(meta, model, level, a):
@@ -420,7 +422,7 @@ def abrir_worker(a):
     if os.path.exists(meta_path(name)) and not read_meta(name).get("closed"):
         raise Fail("name", "worker %r already exists; `close` it or pick another task name" % name)
     module("crew_frota").recusar_nome(name)
-    model, level = route_for(a.type, a.model)
+    model, level = route_for(a.type, a.model, module("crew_esforco").palavras_do_dono(a))
     request = a.request
     if a.request_file:
         with open(a.request_file, encoding="utf-8") as f:
@@ -467,6 +469,7 @@ def abrir_worker(a):
                 request=request, done_when=a.done)
     if frente:
         meta["frente"] = frente
+    module("crew_esforco").anotar(meta, a)
     if a.dry_run:
         return dict(ok=True, dry_run=True, **meta)
 
@@ -486,6 +489,8 @@ def abrir_worker(a):
         else:
             abrir_pi(meta, model, level, a)
     except Fail as e:
+        if getattr(a, "da_fila", False) and not meta.get("pane"):
+            raise
         meta["error"] = dict(step=e.step, error=e.error)
         write_meta(meta)
         emit("spawn_failed", name, step=e.step, error=e.error)
@@ -622,7 +627,7 @@ def cmd_mesa(a):
 def ensure_watcher(puxar=True):
     if puxar:
         sync_remote()
-    if (workers() or module("crew_avise").fichas() or module("crew_mesclar").pedidos()) and not watcher_alive() and os.environ.get("HERDR_PANE_ID"):
+    if not watcher_alive() and os.environ.get("HERDR_PANE_ID") and module("crew_coracao").ha_trabalho():
         try:
             start_watcher(my_pane("watch"))
         except Fail:
@@ -717,22 +722,13 @@ def cmd_close(a):
     meta = read_meta(a.name)
     module("crew_destino").recusar_fechar(meta, getattr(a, "herdeira", None))
     snap = snapshot(meta, True)
-    if not snap["merged"] and not a.force:
-        raise Fail("close", "branch %s is not merged into %s; merge it first or pass --force to drop the worktree anyway" % (meta["branch"], meta["base"]))
-    meta["closing"] = now()
-    write_meta(meta)
-    try:
-        notes = take_down(meta, a.force)
-    except BaseException:
-        meta.pop("closing", None)
-        write_meta(meta)
-        raise
-    meta["closed"] = now()
-    write_meta(meta)
+    if not a.force:
+        module("crew_destino").recusar_com_trabalho(meta)
+    meta, notes = module("crew_troca").derrubar(a)
     if snap["merged"]:
         module("crew_conversa").fechar_perguntas(meta["name"])
     notes += module("crew_metricas").no_close(meta, snap["merged"])
-    emit("closed", meta["name"], merged=snap["merged"])
+    emit("closed", a.name, merged=snap["merged"], **module("crew_fecha_sozinho").autoria(a))
     return dict(ok=True, worker=meta["name"], merged=snap["merged"], branch_kept=meta["branch"], notes=notes)
 
 
@@ -748,6 +744,10 @@ def take_down(meta, force):
         try:
             run("worktree", cmd)
         except Fail as e:
+            if not force and not meta.get("host") and not os.path.exists(os.path.join(meta["worktree"], ".git")):
+                aviso = "pasta %s já não é um worktree: fica onde está e o worker conta como fechado" % posix(meta["worktree"])
+                print(json.dumps(dict(ok=True, step="close", worker=meta["name"], aviso=aviso), ensure_ascii=False), file=sys.stderr, flush=True)
+                return notes + [aviso]
             if not force or meta.get("host"):
                 raise
             notes.append("worktree: " + e.error)
@@ -842,6 +842,8 @@ def start_watcher(chief, every=20, stall=20):
 
 
 def cmd_watch(a):
+    if getattr(a, "servico", False):
+        return module("crew_servico").servir(a)
     if not a.chief:
         chief = my_pane("watch")
         if watcher_alive():
@@ -890,7 +892,7 @@ def watch_loop(a, beat, calar):
             new = []
             if snap["turns"] > old["turns"]:
                 new.append(emit("turn_ended", name, turns=snap["turns"]))
-            if read_meta(name).get("closing"):
+            if module("crew_troca").em_troca(name):
                 snap = dict(snap, state=old["state"], cause=old["cause"])
             if snap["state"] == "gone" and old["state"] != "gone":
                 new.append(emit("gone", name))
@@ -940,6 +942,7 @@ def main():
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="a PR que este worker revisa; repita para cada uma. Obrigatório em review: as PRs citadas no texto não contam")
     s.add_argument("--outra-revisao-do-dono", help="só o dono libera uma segunda revisão independente da mesma PR: as palavras dele, entre aspas; o chief nunca usa por conta própria")
     s.add_argument("--model", help="override: an on_request name (e.g. fable) or provider/id:thinking")
+    module("crew_esforco").argumento(s)
     s.add_argument("--request", help="what the worker must do, in the owner's own words")
     s.add_argument("--request-file", help="file holding the request")
     s.add_argument("--done", help="the checkable condition that makes the task finished (required)")
@@ -960,6 +963,7 @@ def main():
     module("crew_avise").registrar(sub)
     module("crew_mesclar").registrar(sub)
     module("crew_pronto").registrar(sub)
+    module("crew_passar").registrar(sub)
     module("crew_maquinas").registrar(sub)
     module("crew_frota").registrar(sub)
     module("crew_doctor").registrar(sub)
@@ -1015,6 +1019,7 @@ def main():
     module("crew_destino").argumentos(sub, cmd_close)
     s = sub.add_parser("watch", help="the hidden background watcher: logs what happens and wakes the chief only for errors, stalls, requests, PRs ready for review or merge and merged branches; the rest goes to state/crew/resumo.md. spawn starts it")
     s.add_argument("--chief", help="pane to notify; given, the watch loop runs in this process")
+    s.add_argument("--servico", action="store_true", help="what the systemd service runs: no Herdr pane needed, waits for its turn and reopens the chief")
     s.add_argument("--every", type=int, default=20, help="seconds between checks")
     s.add_argument("--stall", type=int, default=20, help="minutes without progress (same screen, same commits) before a working worker counts as stalled")
     s.add_argument("--resumo", type=int, default=30, help="minutes between lines of state/crew/resumo.md (what did not wake the chief)")

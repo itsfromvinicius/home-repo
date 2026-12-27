@@ -1,4 +1,4 @@
-import { S, limpo, nomeDaImagem } from './nucleo.mjs';
+import { S, ehVideo, limpo, nomeDaImagem } from './nucleo.mjs';
 import { notasDe } from './notas.mjs';
 
 const MEIO = 50;
@@ -38,13 +38,16 @@ function linha(p, texto, onde, toca) {
   const bilhetes = notas.map(n => bilhete(p, n, n.trecho === texto ? '' : citado(n))).join('');
   return `<span class="linha" role="button" tabindex="0" data-a="anotar" data-id="${limpo(p.id)}" data-onde="${onde}">${pintada}</span>${bilhetes}`;
 }
+const notasNaImagem = (p, i) => notasDe(p.id).filter(n => n.onde === `i${i}` && noLugar(p, n));
+export const pontosDe = (p, i) => notasNaImagem(p, i).map((n, k) => `<i style="left:${Number(n.x)}%;top:${Number(n.y)}%">${k + 1}</i>`).join('');
 function imagem(p, url, i, toca) {
   if (!url) return '';
+  const cheia = toca ? `data-id="${limpo(p.id)}" data-a="ampliar" data-onde="i${i}" aria-label="Abrir ${ehVideo(url) ? 'o vídeo' : 'a imagem'} da parte ${i + 1} em tela cheia"` : '';
+  if (ehVideo(url)) return `<video class="filme" controls playsinline preload="metadata" src="${limpo(url)}" aria-label="Vídeo da parte ${i + 1}"></video>${toca ? `<button class="ver-cheia" ${cheia}>Tela cheia</button>` : ''}`;
   const img = `<img src="${limpo(url)}" alt="Imagem da parte ${i + 1}">`;
   if (!toca) return `<span class="foto">${img}</span>`;
-  const notas = notasDe(p.id).filter(n => n.onde === `i${i}` && noLugar(p, n));
-  const pontos = notas.map((n, k) => `<i style="left:${Number(n.x)}%;top:${Number(n.y)}%">${k + 1}</i>`).join('');
-  return `<button class="foto anotavel" data-a="anotar" data-id="${limpo(p.id)}" data-onde="i${i}" aria-label="Anotar na imagem da parte ${i + 1}">${img}${pontos}</button>${notas.map((n, k) => bilhete(p, n, `<small>Ponto ${k + 1}</small>`)).join('')}`;
+  const notas = notasNaImagem(p, i);
+  return `<button class="foto anotavel" ${cheia}>${img}${pontosDe(p, i)}</button>${notas.map((n, k) => bilhete(p, n, `<small>Ponto ${k + 1}</small>`)).join('')}`;
 }
 export function xPost(p, toca = false) {
   const total = p.partes.length;

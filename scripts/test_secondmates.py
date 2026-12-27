@@ -14,8 +14,16 @@ PROJETOS = ("cloakbrowser-perfis", "Nova-AI", "PerpetualMiner")
 class SecondmatesCase(CrewCase):
     def setUp(self):
         super().setUp()
-        repos = {nome: dict(path=self.repo, remote="https://github.com/dono/%s" % nome, short=nome[:2].lower(), branch="pi/{task}", default_branch="main")
-                 for nome in PROJETOS}
+        repos = {
+            nome: dict(
+                path=self.repo,
+                remote="https://github.com/dono/%s" % nome,
+                short=nome[:2].lower(),
+                branch="pi/{task}",
+                default_branch="main",
+            )
+            for nome in PROJETOS
+        }
         caminho = os.path.join(self.tmp, "repos3.json")
         with open(caminho, "w") as f:
             json.dump(repos, f)
@@ -53,7 +61,9 @@ class Mesclar(SecondmatesCase):
     def test_mescla_so_com_o_head_exato_e_sem_admin(self):
         feito = secondmates.cmd_mesclar(types.SimpleNamespace(repo="Nova-AI", numero=12))
         self.assertTrue(feito["mesclada"])
-        self.assertEqual(self.chamadas[-1], ["pr", "merge", "12", "--merge", "--match-head-commit", HEAD, "--repo", "dono/Nova-AI"])
+        self.assertEqual(
+            self.chamadas[-1], ["pr", "merge", "12", "--merge", "--match-head-commit", HEAD, "--repo", "dono/Nova-AI"]
+        )
         self.assertIn("secondmate_mesclou", [e["kind"] for e in self.events()])
 
     def test_nao_mescla_o_que_as_regras_barram(self):
@@ -74,7 +84,7 @@ class RerunDoRegistro(SecondmatesCase):
         return secondmates.cmd_mesclar(types.SimpleNamespace(repo="cloakbrowser-perfis", numero=12))
 
     def comandos(self, *inicio):
-        return [c for c in self.chamadas if tuple(c[:len(inicio)]) == inicio]
+        return [c for c in self.chamadas if tuple(c[: len(inicio)]) == inicio]
 
     def limpo(self):
         return pr(checks=[check("Testes"), registro_em("SUCCESS", "2026-12-01T18:28:52Z", 103)])
@@ -91,7 +101,10 @@ class RerunDoRegistro(SecondmatesCase):
         self.mesclar()
         reruns = [i for i, c in enumerate(self.chamadas) if c[:2] == ["run", "rerun"]]
         self.assertEqual(len(reruns), 2)
-        self.assertIn(["run", "view", "102", "--repo", "dono/cloakbrowser-perfis", "--json", "attempt,status"], self.chamadas[reruns[0] + 1:reruns[1]])
+        self.assertIn(
+            ["run", "view", "102", "--repo", "dono/cloakbrowser-perfis", "--json", "attempt,status"],
+            self.chamadas[reruns[0] + 1 : reruns[1]],
+        )
 
     def test_desiste_depois_de_poucas_voltas_sem_mesclar(self):
         self.prs = [pr(checks=com_registro_velho()) for _ in range(10)]
@@ -103,7 +116,9 @@ class RerunDoRegistro(SecondmatesCase):
     def test_run_que_nao_termina_falha_sem_mesclar(self):
         self.prs = [pr(checks=com_registro_velho()) for _ in range(3)]
         falso = self.gh
-        secondmates.gh = lambda *a: json.dumps(dict(attempt=2, status="in_progress")) if a[:2] == ("run", "view") else falso(*a)
+        secondmates.gh = lambda *a: (
+            json.dumps(dict(attempt=2, status="in_progress")) if a[:2] == ("run", "view") else falso(*a)
+        )
         with self.assertRaises(self.crew.Fail):
             self.mesclar()
         self.assertFalse(self.comandos("pr", "merge"))
@@ -150,7 +165,7 @@ class Ligar(SecondmatesCase):
         self.assertTrue(feito["ok"])
         self.assertEqual(sorted(feito["secondmates"]), sorted(PROJETOS))
         rota = self.crew.load("model_routing.json")["routes"]["secondmate"]["model"]
-        self.assertEqual(rota, "claude-bridge/claude-opus-5-6")
+        self.assertEqual(rota, "claude-bridge/claude-sonnet-5-6")
 
     def test_nao_abre_dois_para_o_mesmo_projeto(self):
         self.add_worker("no-secondmate", repo="Nova-AI", type="secondmate", state="idle")
@@ -163,7 +178,10 @@ class Ligar(SecondmatesCase):
 
 class Desligar(SecondmatesCase):
     def test_quem_tem_pergunta_ao_dono_nao_impede_os_outros_de_fechar(self):
-        regras = types.SimpleNamespace(PROJETOS=("a", "b"), de_cada_projeto=lambda: {r: dict(name="s-" + r) for r in ("a", "b") if r not in fechados})
+        regras = types.SimpleNamespace(
+            PROJETOS=("a", "b"),
+            de_cada_projeto=lambda: {r: dict(name="s-" + r) for r in ("a", "b") if r not in fechados},
+        )
         fechados = []
 
         def fechar(pedido):
@@ -200,7 +218,7 @@ class Carta(SecondmatesCase):
 
     def test_a_carta_nunca_manda_mesclar_a_mao(self):
         texto = self.carta("Nova-AI")
-        self.assertIn("secondmates.py\" mesclar", texto)
+        self.assertIn('secondmates.py" mesclar', texto)
 
 
 if __name__ == "__main__":

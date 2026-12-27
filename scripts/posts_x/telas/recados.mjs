@@ -41,7 +41,7 @@ function reserva(p) {
   const { em_min: min, aviso, segura } = p.agenda;
   if (segura) return nota(`<b>Não vai sair: ${limpo(segura)}.</b> Se ainda quer, toque na hora e escolha de novo.`, 'ruim');
   const falta = aviso ? ` <b>Agora falta: ${limpo(aviso)}.</b>` : '';
-  return nota(`<b>Reservado: ${quando(p)}, pelo Robô, no seu PC.</b> ${min === null || min === undefined ? '' : comeca(min)}PC ligado e desbloqueado nessa hora, com o X aberto no Opera e sem ninguém mexendo.${falta}`, aviso ? 'ruim' : '');
+  return nota(`<b>Reservado: ${quando(p)}, pelo Robô, na VPS.</b> ${min === null || min === undefined ? '' : comeca(min)}Sai sem precisar do seu PC.${falta}`, aviso ? 'ruim' : '');
 }
 export function porqueNaoSai(p) {
   if (p.guardado) return 'está guardado só neste aparelho';
@@ -70,7 +70,6 @@ function checks(p) {
   if (esperaServidor(p) || !['decidir', 'marcado', 'falhou'].includes(situacao(p))) return '';
   const c = caminhoDe(p);
   const itens = falhas(p).map(f => nota(`${limpo(f.frase)}${conectar(f)}`, f.bloqueia ? 'barra' : ''));
-  if (p.aviso_texto) itens.push(nota(limpo(p.aviso_texto[0].toUpperCase() + p.aviso_texto.slice(1))));
   if (c && !c.pronto) itens.unshift(nota(`<b>${limpo(c.nome)}: ${limpo(c.motivo)}.</b> Toque em “${pelo(p)}” embaixo e escolha outro`, 'barra'));
   return itens.join('');
 }

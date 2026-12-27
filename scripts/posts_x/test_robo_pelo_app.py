@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from scripts.posts_x import app, fila, marcar, marcas_do_robo, publicar, revisar, robo_pc, saiu, site, sonda_pc
+from scripts.posts_x import app, destino, fila, marcar, marcas_do_robo, publicar, revisar, robo_pc, saiu, site
 from scripts.posts_x.test_caminhos_e_checks import DoApp
 from scripts.posts_x.veredito_do_robo import NADA_FEITO
 
@@ -27,6 +27,7 @@ print(respostas[min(feitas, len(respostas)) - 1])
 class ComRobo(DoApp):
     def setUp(self):
         super().setUp()
+        (self.pasta / destino.PROVA_DE_THREAD).touch()
         self.robo = self.pasta / robo_pc.SIMULADO
         (self.robo / "postar.py").write_text(FALSO, encoding="utf-8")
         (self.robo / "partes.py").write_text('print("selo-do-robo []")\n', encoding="utf-8")
@@ -142,8 +143,22 @@ class CancelarEMarcar(ComRobo):
 
 
 class RoboPeloApp(ComRobo):
+    def test_sem_prova_o_robo_recusa_thread_e_diz_por_que(self):
+        (self.pasta / destino.PROVA_DE_THREAD).unlink()
+        for tentar in (self.tocar, self.marcar_robo):
+            with self.assertRaisesRegex(revisar.Recusa, "ainda não posta thread"):
+                tentar()
+        self.assertEqual(marcas_do_robo.ler(self.pasta), {})
+
+    def test_a_unica_opcao_de_robo_e_a_vps(self):
+        self.assertEqual(robo_pc._robo(robo_pc.fila.PASTA), destino.CODIGO)
+        nomes = [c["nome"] for c in app.dados(self.pasta)["caminhos"]]
+        self.assertEqual(nomes.count("Robô"), 1)
+        with mock.patch.object(destino, "estado_do_chrome", return_value={"chrome": "inactive"}):
+            self.assertIn("VPS", robo_pc.sondar(fila.PASTA))
+
     def test_marcar_guarda_o_sim_e_nada_dispara_nem_entra_na_fila(self):
-        self.assertEqual(self.marcar_robo()["aviso"], robo_pc.RESERVADO)
+        self.assertEqual(self.marcar_robo()["aviso"], destino.FRASES["reservado"])
         post = self.dados()
         ficha = post["agenda"]
         self.assertEqual((ficha["estado"], ficha["hora"], ficha["sai_sozinho"], post["caminho"]), ("marcado", "12:00", True, "site"))
@@ -202,7 +217,7 @@ class RoboPeloApp(ComRobo):
         self.assertEqual((self.rodar()["estado"], len(self.chamadas())), ("saiu", 1))
 
     def test_post_ja_aprovado_vai_ao_pc_e_nada_entra_na_fila_nem_na_api(self):
-        self.assertEqual(self.tocar()["aviso"], robo_pc.LARGUE)
+        self.assertEqual(self.tocar()["aviso"], destino.FRASES["largue"])
         self.assertEqual((self.dados()["robo"]["andando"], self.chamadas()), (True, []))
         robo = self.rodar()
         self.assertEqual((robo["estado"], robo["links"], self.chamadas()), ("saiu", PARTES, ["a selo-do-robo"]))
@@ -226,7 +241,7 @@ class RoboPeloApp(ComRobo):
 
     def test_demora_demais_e_duvida(self):
         self.tocar()
-        with mock.patch.object(robo_pc, "LIMITE_DA_CHAMADA", 0.001):
+        with mock.patch.object(destino, "LIMITE_DA_CHAMADA", 0.001):
             self.assertEqual(self.rodar()["estado"], "duvida")
 
     def test_robo_morto_no_meio_e_duvida_e_antes_de_chegar_ao_pc_nao_saiu(self):
@@ -245,7 +260,7 @@ class RoboPeloApp(ComRobo):
     def test_pc_que_nunca_fica_parado_nao_sai_e_pode_tocar_de_novo(self):
         self.responde(USANDO)
         self.tocar()
-        self.assertIn("não ficou parado", self.rodar(prazo=timedelta(0))["frase"])
+        self.assertIn("não ficou pronta", self.rodar(prazo=timedelta(0))["frase"])
         self.tocar()
         self.assertEqual(self.lancados, ["a", "a"])
 
@@ -279,7 +294,7 @@ class RoboPeloApp(ComRobo):
             return RUN(comando, **mais)
 
         with mock.patch.object(robo_pc, "lancar", LANCAR), mock.patch.object(robo_pc.subprocess, "run", demora):
-            self.assertEqual(self.tocar()["aviso"], robo_pc.LARGUE)
+            self.assertEqual(self.tocar()["aviso"], destino.FRASES["largue"])
         self.assertEqual(self.dados()["robo"]["estado"], "esperando")
 
     def test_robo_que_nasce_tarde_nao_posta_depois_de_a_tela_dizer_que_nao_saiu(self):
@@ -396,7 +411,7 @@ class Relogio(ComRobo):
         self.bater(minutes=-14)
         self.bater(minutes=-13)
         self.assertEqual(len(self.avisos), 1)
-        self.assertIn("não está pronto", self.avisos[0])
+        self.assertIn("não está pronta", self.avisos[0])
 
 
 class Respostas(unittest.TestCase):
@@ -415,12 +430,6 @@ class Respostas(unittest.TestCase):
             "": "duvida",
         }
         self.assertEqual({saida: robo_pc.veredito(saida)[0] for saida in casos}, casos)
-
-    def test_a_sonda_so_libera_com_uma_janela_do_x(self):
-        self.assertEqual(sonda_pc.entender("janelas=1\n"), "")
-        for saida in ("janelas=0", "janelas=2", "bloqueado", ""):
-            self.assertTrue(sonda_pc.entender(saida), saida)
-        self.assertIn("-EncodedCommand", sonda_pc.pedido())
 
 
 if __name__ == "__main__":

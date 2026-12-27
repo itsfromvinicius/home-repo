@@ -38,8 +38,11 @@ class Anotar(Tela):
         self.pagina.wait_for_function("!document.querySelector('#folha').open")
 
     def no_ponto(self, x, y, nota):
-        caixa = self.pagina.locator(".anotavel img").bounding_box()
-        self.pagina.locator(".anotavel img").click(position={"x": caixa["width"] * x / 100, "y": caixa["height"] * y / 100})
+        self.pagina.click(".papel .anotavel")
+        self.tocar("anotarNaCheia")
+        imagem = self.pagina.locator("#folha .quadro img")
+        caixa = imagem.bounding_box()
+        imagem.click(position={"x": caixa["width"] * x / 100, "y": caixa["height"] * y / 100})
         self.escrever(nota)
 
     def mandar(self, quantas):
@@ -177,7 +180,9 @@ class NoCelular(Anotar):
         revisar.gravar(self.pasta, dados)
         self.abrir()
         self.anotar("With two lines.", "na segunda")
-        self.pagina.locator(".anotavel").nth(1).click()
+        self.pagina.locator(".papel .anotavel").nth(1).click()
+        self.tocar("anotarNaCheia")
+        self.pagina.click("#folha .quadro")
         self.escrever("imagem da segunda")
         self.foto("47-sequencia")
         self.mandar("2 notas")

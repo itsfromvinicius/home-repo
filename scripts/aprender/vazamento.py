@@ -20,6 +20,7 @@ MENOR_TRECHO = 8
 DE_CODIGO = frozenset("=()[]{}")
 MENOR_NOME = 4
 MENSAGEM = "mensagem do commit"
+TUDO_QUE_SOBE = "--tudo-que-sobe"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
 
@@ -37,8 +38,13 @@ def _gramas(palavras, n):
     return (" ".join(palavras[i:i + n]) for i in range(len(palavras) - n + 1))
 
 
+def _so_contagem(sequencia):
+    return all(len(palavra) == 1 and palavra.isdigit() for palavra in sequencia.split())
+
+
 def sequencias(linha):
-    yield from _gramas(_palavras(" ".join(t for t in linha.split() if "/" not in t)), SEQUENCIA)
+    inteira = _gramas(_palavras(" ".join(t for t in linha.split() if "/" not in t)), SEQUENCIA)
+    yield from (sequencia for sequencia in inteira if not _so_contagem(sequencia))
     corrido = [] if DE_CODIGO & set(linha) else [linha]
     for pedaco in [*corrido, *("".join(achado) for achado in ENTRE_ASPAS.findall(linha))]:
         palavras = _palavras(pedaco)
@@ -149,10 +155,10 @@ def _novas(lados, base):
     return {linha for lado in contra for linha in acrescidas(lado)}
 
 
-def _conferir(mensagem, persona, mesa):
+def _conferir(mensagem, persona, mesa, tudo):
     lados = _lados()
     base = _base_na_main(lados)
-    if not _da_area(base):
+    if not (tudo or _da_area(base)):
         return []
     linhas = [*_novas(lados, base), *_da_mensagem(mensagem)]
     return sorted({*_nas_listas(linhas, persona), *_nas_mensagens(linhas, persona, mesa)})
@@ -164,8 +170,9 @@ def _recusar(motivo):
 
 
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
+    pedidos = argumentos or sys.argv[1:]
     try:
-        achados = _conferir(Path((argumentos or sys.argv[1:])[0]), persona, mesa)
+        achados = _conferir(Path(pedidos[-1]), persona, mesa, TUDO_QUE_SOBE in pedidos)
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}")
     except Exception as erro:

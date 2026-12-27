@@ -162,7 +162,8 @@ class FilaIlegivel(FilaCase):
         with open(self.crew.NOTIFIED, "w") as f:
             f.write("0")
         self.watch()
-        self.assertIn("t-antiga: espera na Fila", " ".join(self.told_chief()))
+        with open(os.path.join(self.crew.STATE, "resumo.md")) as f:
+            self.assertIn("t-antiga: espera na Fila", f.read())
         mesa = io.StringIO()
         with contextlib.redirect_stdout(mesa):
             self.crew.cmd_mesa(types.SimpleNamespace(json=False))

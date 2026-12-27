@@ -45,7 +45,7 @@ const comId = (...[acao, id, texto, classe, outros = '']) => `<button class="${c
 
 const CAMINHO = {
   api: p => [`${dinheiro(p.custo_usd)}`, 'Sai direto do servidor, mesmo com o PC desligado.'],
-  site: () => ['De graça', 'Abre o X no Opera do seu PC e posta como você faria. Precisa do PC ligado, desbloqueado e sem ninguém mexendo.'],
+  site: () => ['De graça', 'Abre o X na VPS e posta como você faria. Não precisa do seu PC.'],
   pc: () => ['', ''],
   mao: () => ['De graça', 'Abre o X com o texto pronto e você toca em Postar lá. Só a conferência custa.'],
 };
@@ -108,7 +108,7 @@ const PRONTAS = {
 };
 const TITULOS = { geral: 'Anotar no post todo', texto: 'Anotar neste trecho', imagem: 'Anotar neste ponto' };
 const SOBRE = {
-  geral: () => '<p>Para uma parte só, volte e toque nela.</p>',
+  geral: () => '<p>Para uma parte só, volte e toque na frase, ou abra a imagem e toque em Anotar.</p>',
   texto: trecho => `<blockquote>${limpo(trecho)}</blockquote>`,
   imagem: () => '',
 };

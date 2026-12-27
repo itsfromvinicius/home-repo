@@ -8,6 +8,7 @@ import { barra } from './lista.mjs';
 import { notasDe } from './notas.mjs';
 import { ajustarImagens } from './pc.mjs';
 import { notasSoltas, xPost } from './post.mjs';
+import { guardarVideos } from './video.mjs';
 import { comEscritor, esperaServidor, faixas, noRobo, porqueNaoSai, recado } from './recados.mjs';
 
 const PERFIL = 'https://x.com/fromvinicius';
@@ -180,11 +181,17 @@ function refazendo(p) {
   const mais = outros.length > 1 ? ` e mais ${outros.length - 1}` : '';
   return faixaDe(`<b>${comEscritor(outros[0])}:</b> ${limpo(titulo(outros[0]))}${mais}`, outros[0]);
 }
+function novosParaResponder() {
+  const a = S.dados.aviso_responder;
+  if (!a || lembrado('aviso-responder') === a.quando) return '';
+  const frase = a.novos > 1 ? `${a.novos} posts novos para responder.` : '1 post novo para responder.';
+  return `<p class="faixa"><span><b>${frase}</b></span><a href="responder.html">Ver</a></p>`;
+}
 function desenhar() {
   const p = atual();
   const em = lembrado('copia')?.em;
   const presos = posts().filter(o => situacao(o) === 'duvida' && o !== p);
-  const alto = `${barra(em && horaDoMs(em))}${faixas(fila().length, pendentes().length, presos)}${esquecidas(p)}${refazendo(p)}`;
+  const alto = `${barra(em && horaDoMs(em))}${faixas(fila().length, pendentes().length, presos)}${novosParaResponder()}${esquecidas(p)}${refazendo(p)}`;
   if (!p) return `${alto}${acabou()}`;
   const novo = p.id === S.ultimo ? '' : 'entra';
   S.ultimo = p.id;
@@ -202,7 +209,11 @@ export function pintar() {
   if (!S.dados) return;
   const papel = $('.papel');
   const antes = papel && { id: papel.dataset.rola, y: papel.scrollTop, aberto: Boolean($('details.recado')?.open) };
+  const devolver = guardarVideos();
   $('#app').innerHTML = desenhar();
+  const contador = $('.abas b');
+  if (contador) contador.textContent = S.dados.responder || '';
+  devolver();
   ajustarImagens();
   if (antes) voltarAoLugar(antes);
 }

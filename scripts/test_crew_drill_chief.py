@@ -187,7 +187,7 @@ class VigiaDoEnsaio(PrazosCase):
             proibido.start()
             self.addCleanup(proibido.stop)
         vigia.rodada(CHIEF)
-        self.assertLessEqual(chamados, {"secondmate_vigia", "crew_chief", "crew_orfas", "crew_prs", "crew_retomada_auto"})
+        self.assertLessEqual(chamados, {"secondmate_vigia", "crew_chief", "crew_orfas", "crew_prs", "crew_retomada_auto", "crew_rotina"})
 
     def test_sem_a_pasta_de_estado_propria_o_vigia_de_verdade_nao_vira_ensaio(self):
         os.environ["CREW_VIGIA_DO_ENSAIO"] = "1"

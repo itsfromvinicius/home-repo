@@ -1,9 +1,6 @@
-import contextlib
-import io
 import json
 import os
 import re
-import types
 
 Fail = None
 crew = None
@@ -56,6 +53,7 @@ RESUMO = {
     "report_written": ("relatório de worker com PR ou de revisão de PR", "relatórios de worker com PR ou de revisão de PR"),
 }
 TEXTOS_COM_DADOS = {
+    "closed": lambda e: "%s: %s" % (e["worker"], e.get("motivo")),
     "stalled": lambda e: "%s: %s" % (e["worker"], "não progride: a tela e os commits não mudam há tempo demais" if not e.get("sem_relatorio") else
                                      "encerrou a vez há mais de %d min sem relatório, sem PR e sem pergunta aberta; %s" % (
                                          e["minutes"], "sua última ordem: «%s»" % e["ordem"] if e.get("ordem") else "nenhuma ordem sua depois da abertura")),
@@ -153,6 +151,8 @@ def motivo(evento, sem_pr, ciclo):
             return None
     if obsoleto(evento, ciclo):
         return None
+    if evento["kind"] == "closed" and evento.get("quem") == "vigia":
+        return "fechado sozinho"
     for nome, tipos in ACORDAM.items():
         if evento["kind"] in tipos:
             return nome
@@ -217,10 +217,21 @@ def agrupar(eventos, sem_pr, ciclo, caixa=False):
     return ["%s: %s" % (nome, "; ".join(lista)) for nome, lista in grupos.items()]
 
 
+def anotar(linhas):
+    with open(arquivo("resumo.md"), "a", encoding="utf-8") as f:
+        f.writelines(linha + "\n" for linha in linhas)
+
+
 def avisar(chief, linhas):
+    calado = crew.module("crew_rotina").calado
+    chegam = [linha for linha in linhas if not calado(linha)]
     try:
-        corpo = json.dumps(linhas, ensure_ascii=False) if isinstance(linhas[0], dict) else " | ".join(linhas)
-        crew.tell_chief(chief, PREFIXO + corpo)
+        if chegam:
+            corpo = json.dumps(chegam, ensure_ascii=False) if isinstance(chegam[0], dict) else " | ".join(chegam)
+            crew.tell_chief(chief, PREFIXO + corpo)
+        textos = [linha["texto"] for linha in linhas if calado(linha)]
+        if textos:
+            anotar(["- %s %s" % (hora(crew.time.time()), " | ".join(textos))])
     except OSError as e:
         print(json.dumps(dict(ok=False, step="notify", error=str(e))), flush=True)
         return False
@@ -281,16 +292,7 @@ def hora(segundos):
     return crew.datetime.datetime.fromtimestamp(segundos).strftime("%H:%M")
 
 
-def guardar(chief, linha):
-    with open(arquivo("resumo.md"), "a", encoding="utf-8") as f:
-        f.write(linha + "\n")
-    try:
-        crew.tell_chief(chief, "[resumo] " + linha.lstrip("- "))
-    except OSError as e:
-        print(json.dumps(dict(ok=False, step="resumo", error=str(e))), flush=True)
-
-
-def resumir(chief, eventos, minutos, sem_pr):
+def resumir(eventos, minutos, sem_pr):
     caminho = arquivo("resumo.json")
     visto = crew.file_state(caminho)
     agora = crew.time.time()
@@ -299,17 +301,9 @@ def resumir(chief, eventos, minutos, sem_pr):
     elif agora - visto.get("t", agora) >= minutos * 60:
         contas = contar([e for e in eventos[visto["n"]:] if e], sem_pr, ciclo_de_vida(eventos))
         if contas:
-            guardar(chief, "- %s–%s: %s" % (hora(visto["t"]), hora(agora), contas))
+            anotar(["- %s–%s: %s" % (hora(visto["t"]), hora(agora), contas)])
         visto = dict(n=len(eventos), t=agora)
     crew.write_text(caminho, json.dumps(visto))
-
-
-def fechar(nome, force=False):
-    try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            crew.cmd_close(types.SimpleNamespace(name=nome, force=force))
-    except crew.Fail as e:
-        print(json.dumps(dict(ok=False, step="close", worker=nome, error=e.error)), flush=True)
 
 
 def mesclado_com_relatorio(meta):
@@ -319,15 +313,14 @@ def mesclado_com_relatorio(meta):
 
 def fechar_mesclados():
     com_pergunta = {d["worker"] for d in crew.module("crew_prazos").perguntas_do_dono()}
-    prontos = [meta for meta in crew.workers() if meta["name"] not in com_pergunta and mesclado_com_relatorio(meta)]
+    sozinho = crew.module("crew_fecha_sozinho")
+    prontos = [meta for meta in crew.workers() if meta["name"] not in com_pergunta and mesclado_com_relatorio(meta) and sozinho.livre(meta)]
     if not prontos:
         return
-    dono = crew.module("crew_dono")
-    abertas = [d for d in crew.decisions().values() if d.get("status") == "open"]
-    paginas = dono.paginas_esperando(" ".join("%s %s" % (d["question"], d.get("recommend") or "") for d in abertas))
+    paginas = sozinho.paginas_do_dono()
     for meta in prontos:
-        if not dono.tem_pagina(meta["worktree"], paginas):
-            fechar(meta["name"])
+        if not crew.module("crew_dono").tem_pagina(meta["worktree"], paginas):
+            sozinho.fechar(meta, "a branch entrou na base e o relatório está pronto")
 
 
 def avisar_erro(passo, erro):
@@ -376,7 +369,7 @@ def avisar_eventos(chief, minutos):
     if linhas and not avisar(chief, linhas):
         return None
     crew.write_text(crew.NOTIFIED, str(len(eventos)))
-    resumir(chief, eventos, minutos, sem_pr)
+    resumir(eventos, minutos, sem_pr)
     return eventos
 
 

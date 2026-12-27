@@ -2,11 +2,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from scripts.aprender.amostra import LISTAS
+from scripts.freios.contexto import carregar_json
 
 REPO = Path(__file__).resolve().parents[2]
 REAL = "turquesa voa baixo sobre o farol"
@@ -15,10 +17,24 @@ DA_IA = "o pinguim coleciona selos antigos"
 DO_LAVISH = "uma bicicleta verde atravessou nuvens"
 DA_MESA = "três marmotas dançam no telhado"
 INVENTADO = "conteúdo inventado"
+EMAIL_DO_DONO = carregar_json("limites.json")["autoria"]["emails_do_dono"][0]
 SEM_GANCHO = ("core.hooksPath=/dev/null",)
 
 
 class Vazamento(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pasta = TemporaryDirectory()
+        cls.addClassCleanup(pasta.cleanup)
+        cls.modelo = Path(pasta.name) / "repo"
+        shutil.copytree(REPO / "scripts", cls.modelo / "scripts", ignore=shutil.ignore_patterns("__pycache__", "video"))
+        shutil.copytree(REPO / ".githooks", cls.modelo / ".githooks")
+        (cls.modelo / "scripts/aprender/nota.md").write_text("base\n", encoding="utf-8")
+        identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0]]
+        for comando in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "inicio"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
+            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")} | {"GIT_CONFIG_NOSYSTEM": "1", "HOME": pasta.name}
+            subprocess.run(["git", *identidade, *comando], cwd=cls.modelo, env=limpo, check=True)
+
     def setUp(self):
         pasta = TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
@@ -31,11 +47,7 @@ class Vazamento(unittest.TestCase):
         self.escrever(self.mesa, [{"resposta": DA_MESA}])
         self.escrever(self.persona / "sensiveis.json", LISTAS | {"das_conversas": [r"\bberinjela\b"]})
         self.escrever(self.persona / "terceiros.txt", "Sicrana\n")
-        shutil.copytree(REPO / "scripts", self.repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(REPO / ".githooks", self.repo / ".githooks")
-        self.git("init", "-q")
-        self.commitar("inicio", "base", config=SEM_GANCHO)
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        shutil.copytree(self.modelo, self.repo)
 
     def escrever(self, arquivo, dados):
         arquivo.parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +59,7 @@ class Vazamento(unittest.TestCase):
         limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")}
         limpo["PATH"] = f"{self.casa / 'bin'}{os.pathsep}{limpo['PATH']}"
         limpo |= {"HOME": str(self.casa), "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-        nome = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        nome = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}"]
         return subprocess.run(["git", *nome, *args], cwd=self.repo, env=limpo, capture_output=True, text=True)
 
     def commitar(self, mensagem, conteudo, onde="scripts/aprender/nota.md", config=()):
@@ -65,6 +77,17 @@ class Vazamento(unittest.TestCase):
         self.assertEqual(feito.returncode, 0, feito.stderr)
         self.assertIn(aviso, feito.stderr)
         self.assertNotIn("Traceback", feito.stderr)
+
+    def test_o_que_sobe_e_conferido_fora_de_aprender_tambem(self):
+        self.escrever(self.repo / "scripts/outra/nota.md", REAL + "\n")
+        self.git("add", "-A")
+        mensagem = self.casa / "mensagem"
+        self.escrever(mensagem, "x\n")
+        for extra, codigo in (([], 0), (["--tudo-que-sobe"], 1)):
+            feito = subprocess.run([sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
+                                   cwd=self.repo, capture_output=True, text=True,
+                                   env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"})
+            self.assertEqual(feito.returncode, codigo, feito.stderr)
 
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
         for conteudo, tipo in (
@@ -93,6 +116,12 @@ class Vazamento(unittest.TestCase):
         for frase in (DA_IA, DO_LAVISH, DA_MESA):
             with self.subTest(frase=frase):
                 self.recusado(self.commitar("nota", frase), "frase de mensagem real")
+
+    def test_o_mesmo_gancho_recusa_coautor(self):
+        antes = self.git("rev-parse", "HEAD").stdout
+        self.assertNotEqual(self.commitar("nota\n\nCo-authored-by: A <a@example.com>", INVENTADO).returncode, 0)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, antes)
+        self.aceito(self.commitar("nota", INVENTADO))
 
     def test_arquivo_privado_que_falta_recusa_dizendo_qual(self):
         for arquivo, trecho in (
@@ -187,6 +216,18 @@ class Vazamento(unittest.TestCase):
         self.juntar(("velha",), "origin/main")
         self.aceito(self.git("-c", "core.hooksPath=.githooks", "commit", "-q", "-m", "junta"))
         self.aceito(self.commitar("segue fora da area", INVENTADO, onde="scripts/outro.md"))
+
+    def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
+        self.escrever(self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}])
+        self.aceito(self.commitar("c", "parte: [1, 2, 3, 4]"))
+        self.recusado(self.commitar("c", "gavetas 1, 2, 3"), "nota.md:1: frase de mensagem real")
+        self.recusado(self.commitar("c", "55 11 90000 1234"), "nota.md:1: frase de mensagem real")
+
+    def test_linha_ja_publicada_na_branch_que_chega_continua_recusada(self):
+        self.branch_antiga(REAL)
+        self.git("update-ref", "refs/remotes/origin/velha", "velha")
+        self.juntar(("-b", "nova", "origin/main"), "velha")
+        self.recusado(self.commitar("junta", INVENTADO), "scripts/outro.md:1: frase de mensagem real")
 
     def test_sem_os_dados_privados_passa_dizendo_que_nao_conferiu(self):
         shutil.rmtree(self.persona)

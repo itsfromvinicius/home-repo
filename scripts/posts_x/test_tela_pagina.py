@@ -334,7 +334,7 @@ class NoCelular(Tela):
         self.quantos("Faltam 4")
         self.abrir_o("a")
         self.ve(".recado", "Mudou: Mais curto")
-        self.ve(".papel", "Texto antigo, ainda sem revisão")
+        self.ve(".papel", "Texto ainda sem revisão: não dá para postar")
         altura = "document.querySelector('.recado').getBoundingClientRect().height"
         self.assertLessEqual(self.pagina.evaluate(altura), 44)
         self.cabe("18-versao-nova")
@@ -359,7 +359,7 @@ class NoCelular(Tela):
         self.assertEqual(self.pagina.get_attribute(".papel", "data-rola"), "b")
         self.ve(".ordem .pede", "onde? Escolha")
         self.abrir_o("a")
-        self.ve(".papel", "Texto antigo, ainda sem revisão")
+        self.ve(".papel", "Texto ainda sem revisão: não dá para postar")
 
     def test_o_que_ele_ja_aprovou_nao_aparece_como_novidade(self):
         dados = revisar.ler(self.pasta)

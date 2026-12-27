@@ -235,6 +235,7 @@ class TesteDosDadosPessoaisNaCatraca(unittest.TestCase):
     def test_dado_que_ja_estava_na_main_passa(self):
         self.na_main({"a.md": EMAIL_PESSOAL + NL})
         self.repo.adicionar("b.md", "oi" + NL)
+        self.repo.escrever(".config/freios/nomes.txt", "Fulana Inventada" + NL)
         codigo, saida = self.rodar()
         self.assertEqual(codigo, 0, saida)
         self.assertIn("✓ dados_pessoais (1 no teto da main)", saida)

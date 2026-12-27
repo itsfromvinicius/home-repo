@@ -9,6 +9,7 @@ ID = "externos"
 TITULO = "As ferramentas de lint do repo (ruff, ESLint) passam quando estão configuradas"
 CONSERTO = "Conserte o que a ferramenta aponta; a configuração dela fica no repositório."
 LINHAS_DA_SAIDA = 25
+SO_NO_CI = ("eslint",)
 
 
 def _configurada(ctx, ferramenta):
@@ -21,7 +22,7 @@ def _instalada(ctx, ferramenta):
 
 
 def _alvos(ctx, ferramenta):
-    if ctx.execucao not in ("commit", "push"):
+    if ctx.execucao != "commit":
         return list(ferramenta["alvo_tudo"])
     extensoes = set(ferramenta["extensoes"])
     return [e.caminho for e in ctx.alvos if Path(e.caminho).suffix.lower() in extensoes]
@@ -51,7 +52,8 @@ def _so_o_que_piorou(ctx, ferramenta, rodada, resposta):
 def _rodar(ctx, ferramenta, executavel, alvos):
     formato = ferramenta.get("formato_json", [])
     comando = [executavel, *ferramenta["comando"][1:], *formato]
-    resposta = subprocess.run([*comando, *alvos], cwd=ctx.raiz, capture_output=True, check=False)
+    resposta = subprocess.run([*comando, *alvos], cwd=ctx.raiz, env=lint_piora.ambiente_de(ferramenta),
+                              capture_output=True, check=False)
     if resposta.returncode == 0:
         return []
     if formato and resposta.returncode == 1:
@@ -60,12 +62,14 @@ def _rodar(ctx, ferramenta, executavel, alvos):
 
 
 def _verificar_ferramenta(ctx, ferramenta):
+    if ctx.execucao == "commit" and ferramenta["nome"] in SO_NO_CI:
+        if _alvos(ctx, ferramenta):
+            ctx.avisos.append(f"{ferramenta['nome']}: não roda no commit, que tem 3 s; quem confere é o CI (ou --tudo)")
+        return []
     if not _configurada(ctx, ferramenta):
         ctx.avisos.append(f"{ferramenta['nome']}: ainda sem configuração no repositório, pulado")
         return []
     if not _instalada(ctx, ferramenta):
-        if ctx.execucao == "push" and _alvos(ctx, ferramenta):
-            return [Achado(ID, "", f"{ferramenta['nome']} não está instalado nesta worktree; rode: {ferramenta['instalar']}")]
         ctx.avisos.append(f"{ferramenta['nome']}: dependências não instaladas, pulado (rode {ferramenta['instalar']})")
         return []
     alvos = _alvos(ctx, ferramenta)

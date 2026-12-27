@@ -83,6 +83,9 @@ class Acoes(Base):
         self.agir("editar", texto="new part")
         self.assertEqual((self.post()["estado"], self.agenda()), ("para revisar", None))
         self.assertEqual(self.textos(), [])
+        dados = revisar.ler(self.pasta)
+        dados["posts"][0]["versoes"][-1]["checado"] = True
+        revisar.gravar(self.pasta, dados)
         self.marcar_pelo_app(versao=2)
         self.assertEqual(self.textos(), ["new part", "second part"])
 

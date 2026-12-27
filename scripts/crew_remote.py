@@ -334,6 +334,7 @@ def spawn(a, job):
     host, name = job["host"], job["name"]
     home = ssh(host, 'printf %s "$HOME"', "host").strip()
     meta = describe(a, job, home)
+    crew.module("crew_esforco").anotar(meta, a)
     if job.get("frente"):
         meta["frente"] = job["frente"]
     if a.dry_run:
@@ -346,6 +347,8 @@ def spawn(a, job):
     try:
         start_pi(a, meta, home, extension)
     except Fail as e:
+        if getattr(a, "da_fila", False) and not meta.get("pane"):
+            raise
         meta["error"] = dict(step=e.step, error=e.error)
         crew.write_meta(meta)
         crew.emit("spawn_failed", name, step=e.step, error=e.error)

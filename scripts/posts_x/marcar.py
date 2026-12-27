@@ -46,16 +46,32 @@ def partes_de(versao):
     return [parte for parte in (versao, versao.get("resposta")) if parte]
 
 
+def _conferir_o_que_ele_viu(versao):
+    if revisar.tem_video(versao):
+        raise revisar.Recusa(revisar.SO_PARA_VER)
+    if revisar.aviso_texto(versao):
+        raise revisar.Recusa(revisar.SEM_REVISAO)
+    escondida = any(parte.get("imagens") not in (None, [], [parte["imagem"]]) for parte in partes_de(versao))
+    if versao.get("mais") or escondida:
+        raise revisar.Recusa("o post tem partes ou imagens que o app ainda não mostra. Nada foi enviado")
+
+
+def _sha(arquivo):
+    with open(arquivo, "rb") as aberto:
+        return hashlib.file_digest(aberto, "sha256").hexdigest()
+
+
 def selo_da_tela(pasta, versao):
     vistas = [versao["n"]]
     for parte in partes_de(versao):
         arquivo = parte["imagem"] and pasta / "revisar/img" / parte["imagem"]
-        imagem = hashlib.sha256(arquivo.read_bytes()).hexdigest() if arquivo and arquivo.is_file() else parte["imagem"]
+        imagem = _sha(arquivo) if arquivo and arquivo.is_file() else parte["imagem"]
         vistas.append([texto.composto(parte["texto"]), imagem])
     return hashlib.sha256(json.dumps(vistas).encode()).hexdigest()
 
 
 def _conferir_tela(pasta, versao, visto):
+    _conferir_o_que_ele_viu(versao)
     if visto is not None and visto != selo_da_tela(pasta, versao):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 

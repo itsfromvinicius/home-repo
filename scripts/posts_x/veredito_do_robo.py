@@ -19,6 +19,10 @@ VALE_ESPERAR = tuple(frase for _, frase in PARADAS)
 
 def _sem_clique(linhas):
     dito = next((n for n in linhas if n.startswith(("ESPERA:", "PAREI:"))), "")
+    if dito.startswith("ESPERA: vps: "):
+        return "esperar", dito.removeprefix("ESPERA: vps: "), []
+    if dito.startswith("PAREI: vps: "):
+        return "nao_saiu", dito.removeprefix("PAREI: vps: "), []
     if dito.startswith("ESPERA:"):
         return "esperar", "você estava usando o PC", []
     conhecido = next((frase for comeco, frase in PARADAS if dito.startswith(comeco)), "")

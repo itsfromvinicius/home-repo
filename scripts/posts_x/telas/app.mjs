@@ -1,11 +1,12 @@
 import {
-  $, S, limpo, lembrar, lembrado, aparelho, nomeDaImagem, nomeDia, situacao, post, posts, parado, pendentes, pedeCiencia, prender,
+  $, S, ehVideo, limpo, lembrar, lembrado, aparelho, nomeDaImagem, nomeDia, situacao, post, posts, parado, pendentes, pedeCiencia, prender,
   pelo, quando, respirar, soltar,
 } from './nucleo.mjs';
 import {
   F, abrir, contagem, enviando, fecharFolha, folhaAberta, folhaAnotar, folhaAntes, folhaCaminhos, folhaCiente, folhaComecos,
   folhaEditar, folhaOutraHora, folhaPassos, folhaQuando, noAr, pintarConta, refolha, voltarFolha,
 } from './folhas.mjs';
+import { ACOES_CHEIA } from './cheia.mjs';
 import { folhaLista, levarAoAberto } from './lista.mjs';
 import { atual, pintar, vizinho } from './mesa.mjs';
 import { acharNota, devolverNotas, escreverNota, notasDe, tirarNotas } from './notas.mjs';
@@ -49,7 +50,7 @@ function contarEnvio({ recusas, foram, erro }) {
 }
 function guardarParaDepois() {
   if (!navigator.serviceWorker?.controller || S.semRede) return;
-  posts().filter(p => situacao(p) !== 'saiu').flatMap(p => p.partes).filter(t => t.imagem && !baixadas.has(t.imagem)).forEach(t => {
+  posts().filter(p => situacao(p) !== 'saiu').flatMap(p => p.partes).filter(t => t.imagem && !ehVideo(t.imagem) && !baixadas.has(t.imagem)).forEach(t => {
     baixadas.add(t.imagem);
     fetch(t.imagem).then(r => r.ok || baixadas.delete(t.imagem), () => baixadas.delete(t.imagem));
   });
@@ -211,6 +212,7 @@ async function mandarNotas(id) {
 }
 
 const ACOES = {
+  ...ACOES_CHEIA,
   focar({ id }) { fecharFolha(); S.foco = id; S.trocou = null; pintar(); },
   andar({ passo }) {
     const outro = vizinho(atual(), Number(passo));
@@ -373,7 +375,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]');
   if (!b || b.disabled) return;
   if (b.matches('.linha, .anotavel') && trechoMarcado()) return;
-  ACOES[b.dataset.a]({ ...b.dataset, ...pontoDoToque(e, b) });
+  ACOES[b.dataset.a]({ ...b.dataset, ...pontoDoToque(e, b), detalhe: e.detail, clientX: e.clientX, clientY: e.clientY });
 });
 document.addEventListener('submit', e => {
   if (e.target.id !== 'escrever') return;
@@ -416,7 +418,7 @@ $('#folha').addEventListener('cancel', e => { if (S.enviando) e.preventDefault()
 $('#folha').addEventListener('click', e => { if (e.target.id === 'folha' && !$('#folha').classList.contains('conta')) fecharFolha(); });
 
 let toque;
-document.addEventListener('touchstart', e => { toque = e.target.closest('.papel') && { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+document.addEventListener('touchstart', e => { toque = !e.target.closest('video') && e.target.closest('.papel') && { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!toque || trechoMarcado() || pendentes().length < 2) return;
   const { clientX, clientY } = e.changedTouches[0];
@@ -425,7 +427,7 @@ document.addEventListener('touchend', e => {
 }, { passive: true });
 
 const LADOS = { ArrowLeft: -1, ArrowRight: 1 };
-const ocupado = e => folhaAberta() || $('#app').inert || e.target.closest('input, textarea, select');
+const ocupado = e => folhaAberta() || $('#app').inert || e.target.closest('input, textarea, select, video');
 const comTecla = e => e.altKey || e.ctrlKey || e.metaKey;
 document.addEventListener('keydown', e => {
   if (['Enter', ' '].includes(e.key) && e.target.matches('.linha[data-a]')) { e.preventDefault(); e.target.click(); return; }
