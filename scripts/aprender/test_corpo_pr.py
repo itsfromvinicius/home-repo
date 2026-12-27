@@ -53,6 +53,14 @@ class CorpoDaPR(unittest.TestCase):
             with self.subTest(linha=linha), self.assertRaises(corpo_pr.Invalido):
                 corpo_pr.metadados(CORPO.replace(CAMPO, linha), HEAD)
 
+    def test_subtitulo_nao_pode_se_passar_pela_secao_obrigatoria(self):
+        inicio, resto = CORPO.split("## Merge Danger\n")
+        campos, prova = resto.split(TITULO)
+        for falso in ("### Merge Danger", "#### merge danger", "### **Merge Danger**"):
+            movido = inicio.replace("X", f"X\n{falso}\n{campos}")
+            with self.subTest(falso=falso), self.assertRaises(corpo_pr.Invalido):
+                corpo_pr.metadados(f"{movido}## Merge Danger\nZ\n{TITULO}{prova}", HEAD)
+
     def test_titulo_e_campo_so_no_lugar_exato(self):
         for literal in (TITULO, CAMPO):
             for variante in (

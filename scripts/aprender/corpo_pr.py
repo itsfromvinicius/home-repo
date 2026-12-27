@@ -16,6 +16,8 @@ def _secoes(linhas):
     if titulos != [f"## {nome}" for nome in SECOES]:
         raise Invalido
     for nome in SECOES:
+        if sum(1 for linha in linhas if linha.nivel and md.igual(linha.texto, nome)) != 1:
+            raise Invalido
         secao = md.trecho_da_secao(linhas, nome)
         if not any(linha.texto for linha in secao):
             raise Invalido
