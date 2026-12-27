@@ -1,20 +1,18 @@
 import subprocess
 
+from scripts.coletor import systemd
+
 TIMERS = ("leitor-vps.timer", "sininho-vps.timer")
 
 
-def _systemctl(*args):
-    return subprocess.run(["systemctl", "--user", *args], check=True, capture_output=True, text=True, timeout=30).stdout
-
-
 def _ausente(timer):
-    estado = _systemctl("show", timer, "--property=LoadState,ActiveState").splitlines()
-    return {"LoadState=not-found", "ActiveState=inactive"} <= set(estado)
+    estado = systemd.propriedades(timer, ["LoadState", "ActiveState"])
+    return estado == {"LoadState": "not-found", "ActiveState": "inactive"}
 
 
 def _desligou(timer):
     try:
-        _systemctl("disable", "--now", timer)
+        systemd.systemctl("disable", "--now", timer)
     except subprocess.CalledProcessError:
         try:
             return _ausente(timer)

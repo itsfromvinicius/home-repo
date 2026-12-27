@@ -7,7 +7,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from scripts.coletor import guarda, saude
+from scripts.coletor import guarda, saude, systemd
 from scripts.coletor.saude_comum import CORES, ler_texto
 
 LEMBRAR_VERMELHO = timedelta(hours=24)
@@ -25,10 +25,7 @@ def _ja_avisado(item, marca, agora):
         return False
     if marca.get("tipo", _tipo(item)) != _tipo(item):
         return False
-    return (
-        item["cor"] != "vermelho"
-        or agora - datetime.fromisoformat(marca["em"]) < LEMBRAR_VERMELHO
-    )
+    return item["cor"] != "vermelho" or agora - datetime.fromisoformat(marca["em"]) < LEMBRAR_VERMELHO
 
 
 def avisar_novos(estado, marcas, agora, avisar):
@@ -53,22 +50,7 @@ def avisar_novos(estado, marcas, agora, avisar):
     return seguem
 
 
-def _systemctl(*argumentos):
-    return subprocess.run(
-        ["systemctl", "--user", *argumentos],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=True,
-    ).stdout
-
-
-def _propriedades(unidade, nomes, chamar):
-    saida = chamar("show", unidade, *(f"--property={nome}" for nome in nomes))
-    return dict(linha.split("=", 1) for linha in saida.splitlines() if "=" in linha)
-
-
-def ler_servico(nome, agora, chamar=_systemctl):
+def ler_servico(nome, agora, chamar=systemd.systemctl):
     try:
         return _consultar(nome, agora, chamar)
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -76,17 +58,12 @@ def ler_servico(nome, agora, chamar=_systemctl):
 
 
 def _consultar(nome, agora, chamar):
-    ligado = (
-        _propriedades(f"{nome}.timer", ["ActiveState"], chamar).get("ActiveState")
-        == "active"
-    )
-    servico = _propriedades(f"{nome}.service", ["ActiveState", "Result"], chamar)
+    ligado = systemd.propriedades(f"{nome}.timer", ["ActiveState"], chamar).get("ActiveState") == "active"
+    servico = systemd.propriedades(f"{nome}.service", ["ActiveState", "Result"], chamar)
     rodando = servico.get("ActiveState") in ("active", "activating")
     proxima = None
     if ligado:
-        agenda = json.loads(
-            chamar("list-timers", "--all", "--output=json", f"{nome}.timer") or "[]"
-        )
+        agenda = json.loads(chamar("list-timers", "--all", "--output=json", f"{nome}.timer") or "[]")
         micros = agenda[0].get("next") if agenda else None
         proxima = datetime.fromtimestamp(micros / 1_000_000, UTC) if micros else agora
     return saude.Servico(proxima, servico.get("Result", ""), rodando)
@@ -134,20 +111,12 @@ def rodar(lugares, saida, avisar, agora):
 
 def main(argumentos=None):
     conteudo = Path("~/video-dados/mapa-conteudo").expanduser()
-    analisador = argparse.ArgumentParser(
-        description="Confere a saúde do coletor, grava o estado e avisa o chief"
-    )
-    analisador.add_argument(
-        "--persona", type=Path, default=Path("~/video-dados/persona").expanduser()
-    )
+    analisador = argparse.ArgumentParser(description="Confere a saúde do coletor, grava o estado e avisa o chief")
+    analisador.add_argument("--persona", type=Path, default=Path("~/video-dados/persona").expanduser())
     analisador.add_argument("--rotina", type=Path, default=conteudo / "rotina")
     analisador.add_argument("--web", type=Path, default=conteudo / "whatsapp-web")
-    analisador.add_argument(
-        "--saida", type=Path, default=conteudo / "painel-coletor/estado"
-    )
-    analisador.add_argument(
-        "--sem-avisar", action="store_true", help="para conferir numa cópia"
-    )
+    analisador.add_argument("--saida", type=Path, default=conteudo / "painel-coletor/estado")
+    analisador.add_argument("--sem-avisar", action="store_true", help="para conferir numa cópia")
     opcoes = analisador.parse_args(argumentos)
     os.umask(0o077)
     lugares = saude.Lugares(opcoes.persona, opcoes.rotina, opcoes.web)

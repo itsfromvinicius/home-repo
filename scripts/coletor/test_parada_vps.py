@@ -29,7 +29,7 @@ class SystemdFalso:
     def conferir_chamada(self, comando, opcoes):
         assert comando[:2] == ["systemctl", "--user"], comando
         assert comando[2] == "show" or comando[2:4] == ["disable", "--now"], comando
-        assert opcoes["check"] and opcoes["text"] and opcoes["capture_output"] and opcoes["timeout"] == 30, opcoes
+        assert opcoes["check"] and opcoes["text"] and opcoes["capture_output"] and opcoes["timeout"] == 60, opcoes
 
     def estado(self, comando, timer):
         carga = "loaded" if timer in self.instalados else "not-found"
@@ -54,7 +54,7 @@ class Desligar(unittest.TestCase):
         self.assertEqual((self.desligar(systemd), systemd.ligados, self.avisos), ([], set(), []))
 
     def test_falha_de_um_avisa_o_nome_e_ainda_desliga_o_outro(self):
-        for erro in (subprocess.TimeoutExpired("systemctl", 30), FileNotFoundError("systemctl")):
+        for erro in (subprocess.TimeoutExpired("systemctl", 60), FileNotFoundError("systemctl")):
             with self.subTest(erro=erro):
                 systemd = SystemdFalso([LEITOR, SININHO], falhas={LEITOR: erro})
                 self.assertEqual((self.desligar(systemd), systemd.ligados), ([LEITOR], {LEITOR}))
