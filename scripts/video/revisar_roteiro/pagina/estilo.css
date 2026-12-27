@@ -38,6 +38,12 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--linha); border
 #trilha button.aqui::before { box-shadow: 0 0 0 2px var(--tinta); }
 
 main { padding: 8px 32px 45vh; max-width: 900px; width: 100%; margin: 0 auto; }
+.escrita { margin: 4px 0; color: var(--fraca); font: 15px/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+.escrita summary { cursor: pointer; color: var(--acento); padding: 6px 0; }
+.escrita[open] { background: var(--papel); border: 1px solid var(--linha); border-radius: 8px; padding: 8px 12px; }
+.escrita p { margin: 0 0 8px; }
+.escrita b { color: var(--tinta); }
+.escrita select { padding: 8px; font: inherit; }
 main > h2 { font-size: 16px; color: var(--fraca); font-weight: 600; margin: 40px 0 8px; }
 .cena { border-top: 1px solid var(--linha); padding: 18px 0; scroll-margin-top: 78px; }
 .cena > header { display: flex; align-items: center; gap: 8px; }

@@ -15,6 +15,21 @@ python -m scripts.video revisar-roteiro <roteiro novo.md> --antes <roteiro anter
 
 `--escolhidos` marca "Você escolheu" nos trechos que o dono já votou, e reprova se algum não estiver igual no roteiro: `{"trechos": [{"nome": "...", "frases": ["..."]}]}`.
 
+## Escrita na mesma revisão
+
+```
+python -m scripts.video revisar-roteiro v2.md --antes v1.md --escrita leitura-v2.json --gravado fim-da-parte.txt --sem-abrir
+python -m scripts.video revisar-roteiro v2.md --escrita segunda-leitura.json --gravado fim-da-parte.txt --parecer leitura-v2.json --sem-abrir
+```
+
+Sem `--escrita` a revisão continua como antes. Com ele, a página e o JSON privado mostram o mesmo relatório. Use arquivo novo, fora do Git. O comando não envia texto a modelo e não lê áudio. `--gravado` é opcional: passe o trecho final da transcrição já gravada. Para legenda explícita use a seção **Legenda** (uma linha por legenda). Instrução de tela e tradução não são legendas.
+
+Abra o resumo do conjunto, título, cena ou frase. A página mostra as falas vizinhas, repetições na junção e os critérios de leitura. As avaliações vêm do check de escrita e de `--parecer`, não de uma média. Uma regra pode sugerir 2; sem evidência aparece —, não 0. Voz e fluidez aqui são leitura do texto, não prova de pronúncia. Aprovação continua separada.
+
+Para reaproveitar um parecer, use o relatório exportado e acrescente as avaliações do [contrato de escrita](escrita.md) no campo `avaliacoes` (lista na raiz ou, se ausente, por peça). Use o id e a chave guardados quando a peça foi revisada. Não invente uma chave para parecer antigo. A versão inclui os bytes do roteiro inteiro: editar qualquer frase invalida também as junções. Outro contexto ou outras regras também vencem o parecer. O original permanece no disco.
+
+“Minha nota” usa o guarda-notas existente. Para alterar a nota, use o mesmo seletor; para retirar, escolha —. Enviar e guardar seguem o fluxo das outras anotações. Gerar outro relatório do mesmo roteiro no mesmo caminho lê as notas salvas daquela versão. Para ver uma versão anterior, reabra o arquivo anterior com seu contexto; para comparar, use `--antes`.
+
 ## O formato do roteiro
 
 `## Bloco (tradução)`, `### Cena (tradução)` e, na cena, as seções `**Tela**`, `**Fala**`, `**Fazer**`, `**Pedido ao agente**` e `**Ponte**`. Na fala e na ponte, cada frase é `- English.` com `  *Português.*` embaixo. Texto entre `[colchetes]` é campo em branco. Linha que o comando não entende reprova com o número dela, para nada sumir da página. O tempo de cada cena é a fala em inglês a 157,5 palavras por minuto.

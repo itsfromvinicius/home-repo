@@ -15,10 +15,11 @@ function lembrarDoTempo() {
 }
 
 function porEnviar(quemEnviou) {
-  for (const grupo of ['notas', 'cenas']) {
+  for (const grupo of ["notas", "cenas"]) {
     for (const [id, valor] of Object.entries(estado[grupo])) {
       const enviada = (quemEnviou[grupo] || {})[id];
-      if (valor.em <= estado.enviado && !(enviada && enviada.em >= valor.em)) estado[grupo][id] = { ...valor, em: agora() };
+      if (valor.em <= estado.enviado && !(enviada && enviada.em >= valor.em))
+        estado[grupo][id] = { ...valor, em: agora() };
     }
   }
 }
@@ -46,17 +47,19 @@ function ordem(nota) {
   const ancora = ancoraDe(nota);
   if (!ancora) return -1;
   if (!ancora.length) return R.dados.cenas.findIndex((c) => c.id === nota.cena) * 1e6;
-  const [cena, resto] = [R.cenaDe(ancora[0].u), ancora[0].u.split('/').pop()];
+  const [cena, resto] = [R.cenaDe(ancora[0].u), ancora[0].u.split("/").pop()];
   return R.dados.cenas.findIndex((c) => c.id === cena) * 1e6 + parseInt(resto, 10) * 1e4 + ancora[0].de + 1;
 }
 
 function todas() {
-  return Object.values(estado.notas).filter((n) => !n.apagada).sort((a, b) => ordem(a) - ordem(b) || a.em - b.em);
+  return Object.values(estado.notas)
+    .filter((n) => !n.apagada)
+    .sort((a, b) => ordem(a) - ordem(b) || a.em - b.em);
 }
 
 function mexer(calado) {
   R.guarda.salvar(estado);
-  if (!calado) R.avisar('mudou');
+  if (!calado) R.avisar("mudou");
 }
 
 R.notas = {
@@ -78,9 +81,30 @@ R.notas = {
     porEnviar(quemEnviou);
     return notas || cenas || dele > meu;
   },
+  avaliar(id, cena, texto) {
+    estado.notas[id] = {
+      id,
+      tipo: "nota",
+      texto,
+      apagada: !texto,
+      pedacos: [],
+      cena,
+      titulo: R.cena(cena).en,
+      em: agora(),
+    };
+    mexer();
+  },
   criar(tipo, pedacos, cena, texto) {
     const em = agora();
-    const nota = { id: 'n' + em.toString(36) + Math.random().toString(36).slice(2, 6), tipo, texto: texto || '', pedacos, cena, titulo: R.cena(cena).en, em };
+    const nota = {
+      id: "n" + em.toString(36) + Math.random().toString(36).slice(2, 6),
+      tipo,
+      texto: texto || "",
+      pedacos,
+      cena,
+      titulo: R.cena(cena).en,
+      em,
+    };
     estado.notas[nota.id] = nota;
     mexer();
     return nota;
@@ -90,7 +114,7 @@ R.notas = {
     if (!nota || nota.texto === texto) return;
     estado.notas[id] = { ...nota, texto, em: agora() };
     mexer(true);
-    R.avisar('pendencia');
+    R.avisar("pendencia");
   },
   apagar(id) {
     estado.notas[id] = { ...estado.notas[id], apagada: true, em: agora() };

@@ -4,7 +4,14 @@ import re
 import unicodedata
 from pathlib import Path
 
-SECOES = {"Fala": "fala", "Ponte": "ponte", "Tela": "tela", "Fazer": "fazer", "Pedido ao agente": "pedido"}
+SECOES = {
+    "Fala": "fala",
+    "Legenda": "legenda",
+    "Ponte": "ponte",
+    "Tela": "tela",
+    "Fazer": "fazer",
+    "Pedido ao agente": "pedido",
+}
 FALADAS = ("fala", "ponte")
 PALAVRAS_POR_MINUTO = 157.5
 TITULO = re.compile(r"^(?P<en>.*?)(?: \((?P<pt>[^()]*)\))?(?: · (?P<minutos>[\d.,]+) min)?$")

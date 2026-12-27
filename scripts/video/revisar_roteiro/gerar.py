@@ -6,7 +6,18 @@ from scripts.video.revisar_roteiro import comparar, guarda, ler
 from scripts.video.revisar_roteiro.ler import ErroDeRoteiro
 
 PAGINA = Path(__file__).resolve().parent / "pagina"
-ROTEIROS = ("base.js", "texto.js", "notas.js", "guardar.js", "cenas.js", "escolha.js", "lista.js", "enviar.js", "inicio.js")
+ROTEIROS = (
+    "base.js",
+    "texto.js",
+    "notas.js",
+    "guardar.js",
+    "escrita.js",
+    "cenas.js",
+    "escolha.js",
+    "lista.js",
+    "enviar.js",
+    "inicio.js",
+)
 
 
 def item_do_voto(nome):
@@ -28,7 +39,9 @@ def abrir_json(caminho, o_que):
 def montar(roteiro, antes=None, resposta=(None, None), escolhidos=None):
     notas, feitos = resposta
     if (notas or feitos) and not antes:
-        raise ErroDeRoteiro("--notas e --feitos são da rodada seguinte: passe também --antes, o roteiro que recebeu as notas")
+        raise ErroDeRoteiro(
+            "--notas e --feitos são da rodada seguinte: passe também --antes, o roteiro que recebeu as notas"
+        )
     novo = ler.ler(roteiro)
     dados = {"saiu": [], "pedidos": [], "aprovadas": [], "comparado": bool(antes)}
     if antes:
@@ -40,8 +53,15 @@ def montar(roteiro, antes=None, resposta=(None, None), escolhidos=None):
             dados["pedidos"], dados["aprovadas"] = comparar.rodada_anterior(novo, velho, pacote, respostas)
     if escolhidos:
         comparar.escolhidos(novo, abrir_json(escolhidos, "os trechos escolhidos")["trechos"])
-    return {**novo, **dados, "arquivo": Path(roteiro).name, "nome": Path(roteiro).stem, "chave": chave(roteiro),
-            "guarda": guarda.porta_padrao(), "item": item_do_voto(Path(roteiro).stem)}
+    return {
+        **novo,
+        **dados,
+        "arquivo": Path(roteiro).name,
+        "nome": Path(roteiro).stem,
+        "chave": chave(roteiro),
+        "guarda": guarda.porta_padrao(),
+        "item": item_do_voto(Path(roteiro).stem),
+    }
 
 
 def pagina(dados):

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.video.revisar_roteiro import comparar, entregue, gerar, guarda
+from scripts.video.revisar_roteiro import comparar, entregue, gerar, guarda, test_escrita
 from scripts.video.revisar_roteiro.exemplo import V1, V2
 
 try:
@@ -22,7 +22,11 @@ except ImportError:
 LAVISH = ["npx", "-y", "lavish-axi"]
 ESPERA_S = 90
 PC = {"viewport": {"width": 1280, "height": 800}}
-TELAS = (PC, {"viewport": {"width": 1920, "height": 1080}}, {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True})
+TELAS = (
+    PC,
+    {"viewport": {"width": 1920, "height": 1080}},
+    {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True},
+)
 ARRASTAR = """([i, de, j, ate]) => {
   const u = [...document.querySelectorAll('.fala .un[lang=en]')];
   u[i].scrollIntoView({ block: 'center' });
@@ -47,8 +51,14 @@ class NoLavish(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
         porta, self.porta_da_guarda = porta_livre(), porta_livre()
-        self.env = {**os.environ, "LAVISH_AXI_PORT": str(porta), "LAVISH_AXI_STATE_DIR": str(self.pasta / "estado"), "LAVISH_AXI_NO_OPEN": "1", "LAVISH_AXI_TELEMETRY": "0",
-                    "ROTEIRO_GUARDA_PORTA": str(self.porta_da_guarda)}
+        self.env = {
+            **os.environ,
+            "LAVISH_AXI_PORT": str(porta),
+            "LAVISH_AXI_STATE_DIR": str(self.pasta / "estado"),
+            "LAVISH_AXI_NO_OPEN": "1",
+            "LAVISH_AXI_TELEMETRY": "0",
+            "ROTEIRO_GUARDA_PORTA": str(self.porta_da_guarda),
+        }
         troca = mock.patch.dict(os.environ, self.env)
         troca.start()
         self.addCleanup(troca.stop)
@@ -56,8 +66,12 @@ class NoLavish(unittest.TestCase):
         self.roteiro.write_text(V1, encoding="utf-8")
         self.html = self.gerar()
         self.ligar_a_guarda()
-        feito = subprocess.run([*LAVISH, str(self.html)], env=self.env, capture_output=True, text=True, timeout=ESPERA_S, check=False)
-        self.addCleanup(subprocess.run, [*LAVISH, "stop"], env=self.env, capture_output=True, timeout=ESPERA_S, check=False)
+        feito = subprocess.run(
+            [*LAVISH, str(self.html)], env=self.env, capture_output=True, text=True, timeout=ESPERA_S, check=False
+        )
+        self.addCleanup(
+            subprocess.run, [*LAVISH, "stop"], env=self.env, capture_output=True, timeout=ESPERA_S, check=False
+        )
         achou = re.search(r"/session/([0-9a-f]+)", feito.stdout)
         if not achou:
             self.skipTest(f"o lavish-axi não abriu: {feito.stderr[-300:]}")
@@ -122,6 +136,9 @@ class NoLavish(unittest.TestCase):
                 self.assertEqual([p["texto"] for p in ultima["pedacos"]], ["this kettle.", "It whistles"])
                 pagina.context.close()
 
+    def test_escrita_preserva_nota_sem_aprovar(self):
+        test_escrita.conferir_na_pagina(self, (PC, TELAS[-1]))
+
     def test_o_envio_chega_inteiro_e_vira_arquivo_para_o_escritor(self):
         _, quadro = self.abrir()
         for i in range(40):
@@ -141,11 +158,20 @@ class NoLavish(unittest.TestCase):
         self.anotar(quadro, "nota", 'com "aspas", vírgula e \\barra')
         quadro.click("#enviar")
         self.esperar_no_lavish()
-        saida = subprocess.run([*LAVISH, "poll", str(self.html)], env=self.env, capture_output=True, text=True, timeout=ESPERA_S, check=False).stdout
+        saida = subprocess.run(
+            [*LAVISH, "poll", str(self.html)],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=ESPERA_S,
+            check=False,
+        ).stdout
         with self.assertRaisesRegex(entregue.ErroDeRoteiro, "não tem notas"):
             entregue.do_lavish(self.html)
         dados = json.loads(entregue.guardar(self.roteiro, entregue.do_texto(saida), {})[0].read_text(encoding="utf-8"))
-        self.assertTrue(self.roteiro.with_name("notas-chaleira.md").read_text(encoding="utf-8").startswith("# Notas do dono"))
+        self.assertTrue(
+            self.roteiro.with_name("notas-chaleira.md").read_text(encoding="utf-8").startswith("# Notas do dono")
+        )
         self.assertEqual(dados["notas"][0]["texto"], 'com "aspas", vírgula e \\barra')
 
     def esperar_no_lavish(self):
@@ -180,7 +206,10 @@ class NoLavish(unittest.TestCase):
         quadro.wait_for_selector("#notas .alerta")
         self.assertTrue(quadro.is_visible("#cena-the-kettle .alerta"))
         enviada = quadro.evaluate("R.envio.montar().pacote")
-        self.assertEqual((enviada["aprovadas"], enviada["notas"][0]["trecho_mudou"], enviada["notas"][0]["trecho"]), ([], True, "It whistles"))
+        self.assertEqual(
+            (enviada["aprovadas"], enviada["notas"][0]["trecho_mudou"], enviada["notas"][0]["trecho"]),
+            ([], True, "It whistles"),
+        )
 
     def test_a_nota_nao_gruda_em_outra_frase_com_a_mesma_palavra(self):
         pagina, quadro = self.abrir()
@@ -188,7 +217,12 @@ class NoLavish(unittest.TestCase):
         self.salvo(quadro)
         antes = quadro.evaluate("R.notas.ancora(R.notas.todas()[0])[0].texto")
         pagina.context.close()
-        self.roteiro.write_text(V1.replace("Look at this kettle.", "Look at this.").replace("I never burn my tea anymore.", "Hug my other kettle."), encoding="utf-8")
+        self.roteiro.write_text(
+            V1.replace("Look at this kettle.", "Look at this.").replace(
+                "I never burn my tea anymore.", "Hug my other kettle."
+            ),
+            encoding="utf-8",
+        )
         self.gerar()
         _, quadro = self.abrir()
         quadro.wait_for_function("R.notas.todas().length === 1")
@@ -201,7 +235,10 @@ class NoLavish(unittest.TestCase):
         self.anotar(quadro, "nota", "segue", onde=(0, 13, 0, 19))
         self.salvo(quadro)
         pagina.context.close()
-        self.roteiro.write_text(V1.replace("- Look at this kettle.", "- One kettle more.\n  *Mais uma.*\n- Look at this kettle."), encoding="utf-8")
+        self.roteiro.write_text(
+            V1.replace("- Look at this kettle.", "- One kettle more.\n  *Mais uma.*\n- Look at this kettle."),
+            encoding="utf-8",
+        )
         self.gerar()
         _, quadro = self.abrir()
         quadro.wait_for_function("R.notas.todas().length === 1")
@@ -276,7 +313,10 @@ class NoLavish(unittest.TestCase):
             with self.subTest(saida=saida):
                 self.comecar_a_escrever(quadro, "nota", f"texto {saida}")
                 sair()
-                achadas = quadro.evaluate("t => R.notas.todas().filter((n) => n.texto === t).map((n) => [n.tipo, n.pedacos.map((p) => p.texto).join(' ')])", f"texto {saida}")
+                achadas = quadro.evaluate(
+                    "t => R.notas.todas().filter((n) => n.texto === t).map((n) => [n.tipo, n.pedacos.map((p) => p.texto).join(' ')])",
+                    f"texto {saida}",
+                )
                 self.assertEqual(achadas, [["nota", "this kettle. It whistles"]])
                 quadro.evaluate("R.escolha.fechar()")
 
@@ -317,7 +357,11 @@ class NoLavish(unittest.TestCase):
         quadro.click("#desfazer")
         quadro.evaluate("scrollTo(0, 9999)")
         quadro.click("#notas .trecho")
-        self.assertTrue(quadro.evaluate("(() => { const c = R.unidade('the-kettle/2.en').getBoundingClientRect(); return c.top > 0 && c.bottom < innerHeight; })()"))
+        self.assertTrue(
+            quadro.evaluate(
+                "(() => { const c = R.unidade('the-kettle/2.en').getBoundingClientRect(); return c.top > 0 && c.bottom < innerHeight; })()"
+            )
+        )
         quadro.locator("body").press("p")
         self.assertFalse(quadro.is_visible(".fala [lang=pt-BR]"))
 
@@ -327,7 +371,11 @@ class NoLavish(unittest.TestCase):
         quadro.wait_for_selector("#menu:not([hidden])")
         quadro.tap("#mais")
         self.assertEqual(quadro.evaluate("R.escolha.atual().pedacos.length"), 2)
-        self.assertTrue(quadro.evaluate("R.faixaDe(R.escolha.atual().pedacos.at(-1)).getBoundingClientRect().bottom <= document.getElementById('menu').getBoundingClientRect().top"))
+        self.assertTrue(
+            quadro.evaluate(
+                "R.faixaDe(R.escolha.atual().pedacos.at(-1)).getBoundingClientRect().bottom <= document.getElementById('menu').getBoundingClientRect().top"
+            )
+        )
         quadro.tap("[data-tipo=nao-entendi]")
         self.assertEqual(quadro.inner_text("#abrir-painel"), "1 nota")
 
@@ -336,7 +384,15 @@ class NoLavish(unittest.TestCase):
         antes.write_text(V1, encoding="utf-8")
         self.roteiro.write_text(V2, encoding="utf-8")
         notas, feitos = self.pasta / "notas.json", self.pasta / "feitos.json"
-        nota = {"n": 1, "tipo": "ia", "cena": "the-kettle", "titulo": "The kettle", "trecho": "It whistles", "texto": "", "pedacos": [{"texto": "It whistles"}]}
+        nota = {
+            "n": 1,
+            "tipo": "ia",
+            "cena": "the-kettle",
+            "titulo": "The kettle",
+            "trecho": "It whistles",
+            "texto": "",
+            "pedacos": [{"texto": "It whistles"}],
+        }
         notas.write_text(json.dumps({"notas": [nota], "aprovadas": ["the-timer"]}), encoding="utf-8")
         feitos.write_text(json.dumps({"1": "Troquei a frase."}), encoding="utf-8")
         self.gerar(antes=antes, resposta=(notas, feitos))
