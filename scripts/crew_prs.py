@@ -81,7 +81,9 @@ def execucao(check):
 def so_falta_o_e2e(pr):
     checks = mais_novos(pr.get("statusCheckRollup") or [])
     vermelhos = [c for c in checks if nome_do_check(c) != REGISTRO and veredito_do_check(c) == "falhou"]
-    if not pr.get("isDraft") or [(nome_do_check(c), c.get("conclusion")) for c in vermelhos] != [(TESTES_OK, "FAILURE")]:
+    if not pr.get("isDraft") or [(nome_do_check(c), c.get("conclusion")) for c in vermelhos] != [
+        (TESTES_OK, "FAILURE")
+    ]:
         return False
     da_rodada = [c for c in checks if execucao(c) and execucao(c) == execucao(vermelhos[0])]
     pulados = [nome_do_check(c) for c in da_rodada if c.get("conclusion") in ("SKIPPED", "NEUTRAL")]
@@ -105,10 +107,37 @@ def do_rascunho(pr):
     return pelos_checks([c for c in checks if nome_do_check(c) != TESTES_OK] if so_falta_o_e2e(pr) else checks)
 
 
+def ci(pr):
+    checks = mais_novos(pr.get("statusCheckRollup") or [])
+    resultados = [veredito_do_check(c) for c in checks if nome_do_check(c) not in ("", REGISTRO)]
+    if not resultados or "rodando" in resultados:
+        return None
+    return "CI falhou" if "falhou" in resultados else "CI terminou sem falha"
+
+
 def resumir_pr(pr):
-    return dict(number=pr["number"], branch=pr["headRefName"], head=pr["headRefOid"], title=pr.get("title", ""),
-                state=pr["state"], estado=estado(pr), rascunho=do_rascunho(pr), falta_e2e=so_falta_o_e2e(pr), freios=any(c.get("name") == "Freios" and c.get("conclusion") == "SUCCESS"
-                                                              for c in pr.get("statusCheckRollup") or []))
+    resumo = dict(
+        number=pr["number"],
+        branch=pr["headRefName"],
+        head=pr["headRefOid"],
+        title=pr.get("title", ""),
+        state=pr["state"],
+        estado=estado(pr),
+        rascunho=do_rascunho(pr),
+        falta_e2e=so_falta_o_e2e(pr),
+        freios=any(
+            c.get("name") == "Freios" and c.get("conclusion") == "SUCCESS" for c in pr.get("statusCheckRollup") or []
+        ),
+    )
+    if crew.module("crew_fim_pr").ligado():
+        resumo["fork"] = pr.get("isCrossRepository")
+        resumo["atualizada"] = pr.get("updatedAt") or ""
+        resumo["resultados"] = dict(
+            ci=ci(pr),
+            revisao=crew.module("crew_resultado_pr").revisao(pr),
+            merge="PR mesclada" if pr["state"] == "MERGED" else None,
+        )
+    return resumo
 
 
 def buscar(repo_path):
@@ -120,13 +149,22 @@ def buscar(repo_path):
 
 
 def listar(repo_path, estado_pedido, limite):
-    return gh_json(repo_path, "pr", "list", "--state", estado_pedido, "--limit", limite, "--json", CAMPOS)
+    extras = ",author,reviews,comments,updatedAt,isCrossRepository" if crew.module("crew_fim_pr").ligado() else ""
+    return gh_json(repo_path, "pr", "list", "--state", estado_pedido, "--limit", limite, "--json", CAMPOS + extras)
 
 
 def gh_json(repo_path, *args):
     try:
-        saida = subprocess.run(["gh", *args], cwd=repo_path,
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
+        saida = subprocess.run(
+            ["gh", *args],
+            cwd=repo_path,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail("gh", str(e)) from e
     if saida.returncode != 0:
@@ -139,8 +177,16 @@ def viva(repo, numero):
     if not caminho or not numero or not os.path.isdir(caminho):
         return None
     try:
-        saida = subprocess.run(["gh", "pr", "view", str(numero), "--json", "state,headRefOid"], cwd=caminho, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=30, check=False)
+        saida = subprocess.run(
+            ["gh", "pr", "view", str(numero), "--json", "state,headRefOid"],
+            cwd=caminho,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
         dados = json.loads(saida.stdout) if saida.returncode == 0 else {}
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
@@ -225,17 +271,33 @@ def avisar(achados):
 
 def refresh():
     anterior = crew.file_state(arquivo())
+    fim = crew.module("crew_fim_pr")
     if crew.time.time() - anterior.get("t", 0) < INTERVALO:
+        if fim.ligado():
+            fim.rodada({}, [])
         return
     prs, erros = ler_repos(anterior)
     lidos = [repo for repo in prs if repo not in erros]
     automaticas = crew.module("crew_revisor_auto").abrir(prs, lidos, anterior)
     if automaticas is None:
         return
-    if anterior:
+    if fim.ligado():
+        for repo in lidos:
+            for pr in prs[repo]:
+                pr["chave"] = chave(repo, pr)
+    direto = fim.ligado() and fim.rodada(prs, lidos)
+    if not direto and anterior:
         avisar((repo, pr) for repo, pr in novidades(anterior, prs) if chave(repo, pr) not in automaticas)
     rascunhos = crew.module("crew_rascunhos").avisar(anterior, prs, lidos)
-    dados = dict(t=crew.time.time(), at=crew.now(), prs=prs, visto=lembrar(anterior, prs), lidos=lidos, erros=erros, rascunhos=rascunhos)
+    dados = dict(
+        t=crew.time.time(),
+        at=crew.now(),
+        prs=prs,
+        visto=lembrar(anterior, prs),
+        lidos=lidos,
+        erros=erros,
+        rascunhos=rascunhos,
+    )
     crew.write_text(arquivo(), json.dumps(dados, ensure_ascii=False))
 
 
@@ -246,5 +308,8 @@ def leitura_falhou(repo):
 def com_pr():
     dados = crew.file_state(arquivo())
     prs, erros = dados.get("prs", {}), dados.get("erros", {})
-    return {m["name"] for m in crew.workers(True)
-            if m["repo"] in erros or any(p["branch"] == m["branch"] for p in prs.get(m["repo"], []))}
+    return {
+        m["name"]
+        for m in crew.workers(True)
+        if m["repo"] in erros or any(p["branch"] == m["branch"] for p in prs.get(m["repo"], []))
+    }

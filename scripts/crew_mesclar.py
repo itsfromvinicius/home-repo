@@ -271,6 +271,7 @@ def comando(a):
 
 
 def registrar(sub):
+    crew.module("crew_fim_pr").registrar(sub)
     s = sub.add_parser(PASSO, help=AJUDA)
     s.add_argument("alvo", help="N (home-repo), <repo>#N ou <dono/repo>#N")
     s.add_argument("sha", nargs="?", help="o commit conferido, inteiro; se a branch mudar, não junta")
