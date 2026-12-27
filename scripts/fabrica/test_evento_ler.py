@@ -8,6 +8,53 @@ from unittest import mock
 from scripts.fabrica import entrega, evento_ler, ler_issue
 
 
+class Entrada(unittest.TestCase):
+    def setUp(self):
+        self.https = self.enterContext(mock.patch.object(evento_ler.http.client, "HTTPSConnection"))
+        self.conexao = self.https.return_value
+        self.resposta = self.conexao.getresponse.return_value
+        self.resposta.status = 200
+        self.resposta.getheader.return_value = ""
+
+    def test_api_publica_sem_autorizacao_nem_redirecionamento(self):
+        self.resposta.read.return_value = b"[]" + b" " * 1_999_998
+        self.assertEqual(evento_ler.consultar("/events?per_page=100"), [])
+        self.https.assert_called_once_with("api.github.com", timeout=3)
+        self.conexao.request.assert_called_once_with(
+            "GET",
+            "/repos/itsfromvinicius/home-repo/issues/476/events?per_page=100",
+            headers={"User-Agent": "home-repo-leitura"},
+        )
+        self.resposta.read.assert_called_once_with(2_000_001)
+        self.conexao.close.assert_called_once()
+        self.resposta.read.return_value += b" "
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.consultar("")
+
+    def test_nao_le_erro_ou_historico_truncado(self):
+        for status, link in ((199, ""), (201, ""), (302, ""), (403, ""), (200, '<outra>; rel="next"')):
+            self.resposta.status = status
+            self.resposta.getheader.return_value = link
+            with self.subTest(status=status), self.assertRaises(entrega.Recusa):
+                evento_ler.consultar("")
+        self.resposta.read.assert_not_called()
+        self.assertEqual(self.conexao.close.call_count, 5)
+
+    def test_sem_id_correto_ou_apos_limite_em_bytes(self):
+        for dados in (None, {}, {"evento": 6}, {"evento": 8}):
+            with self.assertRaises(entrega.Recusa):
+                ler_issue.preparar(dados, 7)
+        dados = {"evento": 7, "titulo": "ç"}
+        texto = ler_issue.preparar(dados, 7)
+        self.assertIn("ç", texto)
+        self.assertEqual(texto, json.dumps(json.loads(texto), ensure_ascii=False, sort_keys=True))
+        dados["titulo"] += "a" * (100_000 - len(texto.encode()))
+        self.assertEqual(len(ler_issue.preparar(dados, 7).encode()), 100_000)
+        dados["titulo"] += "a"
+        with self.assertRaises(entrega.Recusa):
+            ler_issue.preparar(dados, 7)
+
+
 class Recibo(unittest.TestCase):
     def setUp(self):
         self.pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -53,7 +100,7 @@ class Recibo(unittest.TestCase):
             "number": 476,
             "state": "open",
             "user": {"id": evento_ler.DONO},
-            "labels": [{"id": evento_ler.ROTULO, "name": ler_issue.ETIQUETA}],
+            "labels": [{"id": 13647591224, "name": "agent:ler"}],
             "title": "Título interno",
             "body": "- [ ] Item interno",
         }
@@ -139,6 +186,119 @@ class Recibo(unittest.TestCase):
         with self.assertRaises((OSError, entrega.Recusa)):
             evento_ler.rodada(self.pasta)
         self.origem.assert_not_called()
+
+    def test_autorizacao_do_marco_e_permissoes_exatas(self):
+        self.habilitar()
+        dados = json.loads(self.marco.read_text())
+        self.assertEqual(dados["evento"], 40863462985)
+        for alteracao in (
+            {"evento": 1},
+            {"evento": 40863462986},
+            {"numero": 475},
+            {"numero": 477},
+            {"inicio": 0},
+            {"inicio": 1.5},
+            {"fim": self.inicio},
+            {"fim": self.inicio - 1},
+            {"fim": "123"},
+        ):
+            self.marco.write_text(json.dumps(dados | alteracao))
+            with self.subTest(alteracao=alteracao), self.assertRaises(entrega.Recusa):
+                evento_ler.rodada(self.pasta)
+        self.habilitar()
+        self.pasta.chmod(0o755)
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.rodada(self.pasta)
+        self.pasta.chmod(0o700)
+        self.marco.chmod(0o644)
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.rodada(self.pasta)
+        self.marco.chmod(0o600)
+        (self.pasta / "alias").hardlink_to(self.marco)
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.rodada(self.pasta)
+        self.origem.assert_not_called()
+
+    def test_ultima_transicao_e_limite_do_prazo(self):
+        self.habilitar()
+        retirada = self.evento | {"event": "unlabeled"}
+        outra = self.evento | {"label": {"name": "outra"}}
+        self.origem.side_effect = [
+            [],
+            [self.evento, retirada, outra],
+            [self.evento | {"created_at": "2026-01-01T00:15:00Z"}],
+        ]
+        for _ in range(3):
+            evento_ler.rodada(self.pasta)
+        self.assertFalse(self.arquivo.exists())
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.pedir("", self.agora.return_value)
+        self.assertEqual(self.origem.call_count, 3)
+
+    def test_identidade_exata_e_sem_outros_agentes(self):
+        self.assertTrue(evento_ler.elegivel(self.evento | {"actor": {"id": 48294278}}))
+        for troca in ({"id": True}, {"id": 1}, {"actor": {"id": 48294279}}, {"actor": {"id": 48294277}}):
+            self.assertFalse(evento_ler.elegivel(self.evento | troca))
+        issue = {
+            "url": f"https://api.github.com/{ler_issue.ROTA}",
+            "number": 476,
+            "state": "open",
+            "user": {"id": 48294278},
+        }
+        certa = {"id": 13647591224, "name": "agent:ler"}
+        for troca in (
+            {"url": "outra"},
+            {"labels": []},
+            {"labels": [certa, {"id": 44, "name": "agent:review"}]},
+            {"labels": [certa | {"id": 2}]},
+            {"user": {"id": 48294279}},
+            {"number": 475},
+        ):
+            self.origem.side_effect = [issue | troca]
+            with self.subTest(troca=troca), self.assertRaises(entrega.Recusa):
+                evento_ler.ler(self.evento, self.inicio + 900)
+
+    def test_cli_de_marco_invalido_termina_sem_consultar(self):
+        import runpy
+        import sys
+        import warnings
+
+        with warnings.catch_warnings(), mock.patch.object(sys, "argv", ["leitor", str(self.pasta)]):
+            warnings.simplefilter("ignore", RuntimeWarning)
+            with self.assertRaises(SystemExit) as saida:
+                runpy.run_module("scripts.fabrica.evento_ler", run_name="__main__")
+            self.assertEqual(saida.exception.code, 1)
+
+    def test_marco_de_outro_usuario_e_permissoes_menores(self):
+        self.habilitar()
+        info = self.marco.stat()
+        for uid in (info.st_uid - 1, info.st_uid + 1):
+            with mock.patch.object(evento_ler.os, "getuid", return_value=uid), self.assertRaises(entrega.Recusa):
+                evento_ler.janela(self.pasta)
+            falso = mock.Mock(st_uid=uid, st_mode=info.st_mode, st_nlink=1)
+            with mock.patch.object(evento_ler.os, "fstat", return_value=falso), self.assertRaises(entrega.Recusa):
+                evento_ler.janela(self.pasta)
+        self.pasta.chmod(0o500)
+        try:
+            with self.assertRaises(entrega.Recusa):
+                evento_ler.janela(self.pasta)
+        finally:
+            self.pasta.chmod(0o700)
+        self.marco.chmod(0o400)
+        with self.assertRaises(entrega.Recusa):
+            evento_ler.janela(self.pasta)
+
+    def test_primeiro_segundo_inclusivo_e_ultimo_exclusivo(self):
+        self.habilitar()
+        self.origem.side_effect = [
+            [self.evento | {"created_at": "2026-01-01T00:15:01Z"}],
+            [self.evento | {"created_at": "2026-01-01T00:00:00Z"}],
+        ]
+        with mock.patch.object(evento_ler, "ler", return_value={}) as ler:
+            evento_ler.rodada(self.pasta)
+            ler.assert_not_called()
+            evento_ler.rodada(self.pasta)
+            ler.assert_called_once()
 
     def test_falha_fechado_sem_marco(self):
         with self.assertRaises(OSError):
