@@ -137,6 +137,16 @@ class Rascunhos(Base):
         (pasta / "rascunhos/2026-12-27.json").write_text(json.dumps(a_mao), encoding="utf-8")
         self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
 
+    def test_o_cartao_diz_o_tipo_e_leva_o_titulo_do_artigo_e_o_post_citado(self):
+        citado = {"autor": "@bia", "texto": "o post de cima"}
+        self.assertEqual(rascunhos_x._cartao({"formato": "texto"}), {"tipo": "texto"})
+        self.assertEqual(rascunhos_x._cartao({"formato": "imagem", "resposta": True}), {"tipo": "resposta"})
+        self.assertEqual(
+            rascunhos_x._cartao({"formato": "artigo", "titulo": "Um título"}),
+            {"tipo": "artigo", "artigo": {"titulo": "Um título"}},
+        )
+        self.assertEqual(rascunhos_x._cartao({"formato": "citacao", "citado": citado})["citado"], citado)
+
     def test_recusa_do_modelo_fica_com_o_motivo_e_nao_vira_rascunho(self):
         self.linhas(("marcados 1 ana", "faltam 9h", 2))
         recusa = json.dumps({"rascunhos": [{"n": 0, "nao": "prazo já venceu"}]})

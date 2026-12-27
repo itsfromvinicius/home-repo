@@ -83,6 +83,20 @@ def _decididos(pasta):
     return achados
 
 
+TIPOS = {"imagem": "foto", "video": "vídeo", "artigo": "artigo", "citacao": "citação", "thread": "fio"}
+TIPOS |= {"enquete": "enquete", "cartao-de-link": "link"}
+
+
+def _cartao(p):
+    tipo = "resposta" if p.get("resposta") else TIPOS.get(p.get("formato"), "texto")
+    cartao = {"tipo": tipo}
+    if p.get("formato") == "artigo":
+        cartao["artigo"] = {"titulo": p.get("titulo") or ""}
+    if isinstance(p.get("citado"), dict):
+        cartao["citado"] = p["citado"]
+    return cartao
+
+
 def _nao_visto(p):
     faltas = [NAO_VISTO[p["formato"]]] if p.get("formato") in NAO_VISTO else []
     faltas += ["foto: não vi"] if not faltas and (p.get("imagens") or {}).get("quantas") else []
@@ -187,7 +201,7 @@ def rascunhar(persona, agora, perguntar=None):
             )
         if not any(textos.values()):
             continue
-        campos = _campos(post, textos, agora)
+        campos = _campos(post, textos, agora) | _cartao(post)
         feito["sininho"].append(campos)
         entraram += 1
     feito["sininho"].sort(key=lambda i: guarda.momento(i["publicado_em"]), reverse=True)
