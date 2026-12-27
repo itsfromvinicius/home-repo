@@ -72,6 +72,30 @@ class Execucao(Base):
         gravar("ana-2", "mac")
         self.assertIsNone(self.metricas.medida(meta)["maquina"])
 
+    def test_identidade_e_limites_do_cabecalho_plano(self):
+        abertura = utc(60)
+        meta = dict(worktree="meio", started=abertura, closed=utc(10))
+        arquivo = Path(self.tmp, "data_ana.jsonl")
+
+        def ler(tipo="session", pasta="meio", quando=abertura):
+            cabeca = dict(type=tipo, timestamp=quando, cwd=pasta)
+            arquivo.write_text(json.dumps(cabeca), encoding="utf-8")
+            return self.metricas.sessao_plana(arquivo, meta)
+
+        self.assertIsNotNone(ler())
+        self.assertIsNone(ler(quando=utc(9)))
+        for pasta in ("antes", "outra"):
+            self.assertIsNone(ler(pasta=pasta))
+        for tipo in ("message", "toolResult"):
+            with self.assertRaises(ValueError):
+                ler(tipo=tipo)
+        for quando in (None, utc(30).removesuffix("Z")):
+            with self.assertRaises(ValueError):
+                ler(quando=quando)
+        meta["started"] = utc(60).removesuffix("Z")
+        with self.assertRaises(ValueError):
+            ler()
+
     def test_aberturas_legadas_conflitantes(self):
         eventos = [dict(kind="spawned", host=h, at=utc(30)) for h in ("mac", "pc")]
         janela = fontes.utc(utc(60)), fontes.utc(utc(10))
