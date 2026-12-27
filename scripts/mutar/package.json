@@ -1,0 +1,7 @@
+{
+  "name": "home-repo-mutar",
+  "private": true,
+  "devDependencies": {
+    "@stryker-mutator/core": "10.2.0"
+  }
+}

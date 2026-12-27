@@ -1,29 +1,44 @@
 # Home Repo
 
-Ponto de partida do agente: os skills que valem em qualquer repo e os ponteiros para os outros repos.
+Skills que valem em qualquer repo e ponteiros para os outros.
 
 Na primeira mensagem de cada sessão, rode `python scripts/crew.py mesa` e resuma ao usuário onde paramos: decisões pendentes, o que roda e o que travou.
 
-## Skills
+## Verification checks
 
-Os skills daqui valem para qualquer repo; o que serve a um repo só vive nele. Skill novo entra aqui quando o usuário pedir.
+Nesta ordem, antes de dizer que a mudança está pronta:
 
-Um skill daqui age no repo do trabalho: glossário, ADRs, specs, tickets e pesquisas vão para o repo de que a tarefa trata, seguindo o `docs/agents/` dele quando existir. Ficam neste repo (`GLOSSARY.md` no lugar de `CONTEXT.md`) só quando a tarefa é sobre ele ou cruza repos.
+1. `python -m unittest <módulos de teste do que mudou>`. A suíte inteira é do CI: `gh workflow run suite-a-pedido.yml --ref <branch>`.
+2. `python scripts/freios/freios.py --tudo --sem-testes` (regras em `docs/freios.md`). Sem a opção, roda a suíte inteira.
+3. `python -m scripts.mutar`: muda de propósito só as linhas que você mudou e vê se os testes percebem; nunca o arquivo todo. Skill `mutation-testing`.
 
-## Freios
+Lint: `ruff check --config scripts/freios/ruff.toml .`.
 
-`python scripts/freios/freios.py --commit` confere tamanho, comentários, segredo e dado pessoal; `--tudo` confere o índice inteiro e os commits da branch. Cada verificação diz o conserto quando falha. O teto de tamanho e de comentários de cada arquivo é a medida dele na `main` (calculada na hora, no ponto em que a branch saiu dela): encolher passa sem editar nada, crescer reprova e arquivo novo nasce dentro dos limites. Os tetos ficam em `limites.json` e as exceções, com motivo, num só arquivo, `excecoes.json` (que o ruff e o ESLint também leem); mudar um deles é decisão do dono. Num clone novo, rode `npm ci --prefix scripts/freios` uma vez: ele instala o ESLint e liga os ganchos (`.githooks`); sem isso, os freios e a mesa avisam.
+Fronteiras: cada pasta com código é um módulo, e um módulo importa outro só pela entrada dele (o arquivo que ele expõe), sem ciclo. A lista está em `entradas` de `scripts/freios/fronteiras.json`. Confira: `python scripts/freios/freios.py --tudo --so fronteiras`.
 
-O pre-push roda `freios.py --push` em até 5 s: só os arquivos mudados e os testes marcados em `scripts/freios/rapidos.json`; a suíte inteira fica no CI.
+Arquivo de código para em 20 mil bytes (~5 mil tokens); o que já passa não cresce. Desenho de módulo: skill `codebase-design`.
 
-## Wiki
+## About agent-browser
 
-`wiki/index.md` é o ponto de entrada. Consulte antes de perguntar algo ao usuário; o que ele ensinar de duradouro sobre si vai para a pasta pessoal (`scripts/pessoal.py`), fora deste repo; depois de gravar lá, rode `python scripts/pessoal.py sincronizar`.
+Dúvida sobre o que uma página faz ou mostra: abra-a num navegador de verdade e responda você, em vez de perguntar. `docs/agents/agent-browser.md`.
 
-Post do X: leia antes `docs/post-do-x.md`.
+## When something breaks
 
-## Outros repos
+| Sintoma | Causa e conserto |
+| --- | --- |
+| `Registro da PR` diz que não é o head | commit novo: peça revisão do head atual |
+| PR travada com a última rodada verde | há rodada vermelha antiga: `gh run rerun <id> --failed` |
+| Job de macOS `not acquired by Runner` | falta máquina no GitHub: rode de novo |
+| `No module named 'cv2'` na VPS | use `~/video-venv/bin/python` |
 
-Antes de trabalhar em um deles, rode `git pull` (o clone local fica atrás do GitHub) e leia o AGENTS.md dele. Os skills de um repo não carregam aqui: quando a tarefa pedir um, leia o `SKILL.md` dele em `.claude/skills/<nome>/` como arquivo e siga-o.
+Bug sem causa à vista, seu ou achado no caminho: skill `diagnosing-bugs`.
 
-Para delegar a agentes, cada um no seu worktree: `python scripts/crew.py --help`. Os caminhos e remotes dos repos estão em `repos.json`. O chief e o vigia rodam na VPS (`CREW_CHIEF_AQUI=1`): sem `--host`, a Tarefa fica lá e, sem Folga, entra na Fila (`python scripts/crew.py fila`). PC e Mac são máquinas de trabalho: o vigia de cada uma empurra o estado para a VPS (`CREW_CHIEF_EM=vps`) e o board mostra os workers delas. `--host pc` ou `--host mac` só para prova que precisa da máquina; os comandos desses workers vão por ssh ao `crew.py` dela. A VPS se refaz do zero com `tr -d '\r' < scripts/vps-setup.sh | ssh vps bash -s`.
+## Skills e issues
+
+Um skill daqui age no repo do trabalho: glossário, ADRs, specs, tickets e pesquisas vão para ele, seguindo o `docs/agents/` dele. Ficam neste repo (`GLOSSARY.md` no lugar de `CONTEXT.md`) só quando a tarefa é sobre ele ou cruza repos. Skill novo entra aqui quando o usuário pedir. Tickets: `docs/agents/issue-tracker.md`.
+
+## Ponteiros
+
+- `wiki/index.md`: consulte antes de perguntar algo ao usuário; o duradouro sobre ele vai para a pasta pessoal (`scripts/pessoal.py`), fora deste repo, seguido de `python scripts/pessoal.py sincronizar`.
+- Post do X: leia antes `docs/post-do-x.md`.
+- Outro repo ou delegar a agentes: `docs/outros-repos.md`.

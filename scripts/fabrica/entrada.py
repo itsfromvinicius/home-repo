@@ -1,0 +1,159 @@
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from scripts.fabrica import porteiro
+from scripts.fabrica.agente import PERMISSOES
+
+FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "corrigir.yml")
+PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
+AVISO = "<!-- factory:status -->"
+RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
+SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
+
+
+def gh(caminho, *args):
+    feito = subprocess.run(["gh", "api", caminho, *args], capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(feito.stdout)
+
+
+def paginas(caminho):
+    return [item for pagina in gh(caminho, "--paginate", "--slurp") for item in pagina]
+
+
+def permissao_por_id(repo, pessoa):
+    try:
+        dado = gh(f"repos/{repo}/collaborators/{pessoa['login']}/permission")
+    except (subprocess.CalledProcessError, KeyError, TypeError):
+        return ""
+    return dado["permission"] if (dado.get("user") or {}).get("id") == pessoa["id"] else ""
+
+
+def gastou(repo, execucao):
+    if execucao["conclusion"] == "cancelled":
+        return gh(f"repos/{repo}/actions/runs/{execucao['id']}/jobs")["total_count"] > 0
+    return execucao["conclusion"] != "skipped"
+
+
+def fluxos_da_casa():
+    return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
+
+
+def execucoes_de_hoje(repo):
+    hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
+    listas = [
+        gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp")
+        for fluxo in fluxos_da_casa()
+    ]
+    return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
+
+
+def revisao_manual(repo, pr):
+    caminho = f"repos/{repo}/pulls/{pr['number']}"
+    motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
+    mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
+    return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
+
+
+def liberar(ambiente):
+    evento, repo = (
+        json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")),
+        ambiente["GITHUB_REPOSITORY"],
+    )
+    autor = (evento.get("pull_request") or evento["issue"])["user"]
+    permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
+    uso = {
+        "estado": ambiente.get("FABRICA_AGENTES"),
+        "teto": ambiente.get("FABRICA_TETO"),
+        "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
+        "hoje": execucoes_de_hoje(repo),
+    }
+    motivo = porteiro.recusa(evento, repo, permissoes, uso)
+    if not motivo and "pull_request" in evento:
+        motivo = revisao_manual(repo, evento["pull_request"])
+    print(f"::warning::Recusado: {motivo}." if motivo else "Liberado.")
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        saida.write(f"liberado={'' if motivo else 'sim'}\n")
+
+
+def ler_issue(repo, numero):
+    issue, vistos = gh(f"repos/{repo}/issues/{numero}"), {}
+
+    def escreve(pessoa):
+        chave = (pessoa or {}).get("id")
+        if chave not in vistos:
+            vistos[chave] = permissao_por_id(repo, pessoa) in PERMISSOES
+        return vistos[chave]
+
+    if not escreve(issue["user"]):
+        return None
+    comentarios = [
+        {"author": um["user"]["login"], "createdAt": um["created_at"], "body": um["body"] or ""}
+        for um in paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")
+        if escreve(um["user"]) and AVISO not in (um["body"] or "")
+    ]
+    return {
+        "number": issue["number"],
+        "title": issue["title"],
+        "body": issue["body"] or "",
+        "createdAt": issue["created_at"],
+        "comments": comentarios,
+    }
+
+
+def em_texto(issue):
+    texto = f"# {issue['title']}\n\n{issue['body']}"
+    if issue["comments"]:
+        texto += "\n\n## Comments\n" + "".join(
+            f"\n### {um['author']} ({um['createdAt']})\n\n{um['body']}\n" for um in issue["comments"]
+        )
+    return texto + "\n"
+
+
+def ticket(ambiente):
+    issue = ler_issue(ambiente["GITHUB_REPOSITORY"], ambiente["ISSUE_NUMBER"])
+    if issue is None:
+        raise SystemExit("quem escreveu a issue não tem escrita no repositório")
+    Path("/tmp/ticket.md").write_text(em_texto(issue), encoding="utf-8")
+
+
+def lote(ambiente):
+    repo = ambiente["GITHUB_REPOSITORY"]
+    marcadas = [
+        um
+        for um in paginas(f"repos/{repo}/issues?state=open&labels=agent:explore&per_page=100")
+        if not um.get("pull_request")
+    ]
+    issues = [lida for lida in (ler_issue(repo, um["number"]) for um in marcadas) if lida]
+    Path("/tmp/explore").mkdir(exist_ok=True)
+    Path("/tmp/explore/issues.json").write_text(json.dumps(issues, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def numero_do_ticket(repo, ramo, corpo):
+    da_fabrica = RAMO.fullmatch(ramo)
+    fecha = re.search(
+        rf"(?i)\b(?:closes|fixes|resolves) (?:#|https://github\.com/{re.escape(repo)}/issues/)([0-9]+)", corpo
+    )
+    achado = da_fabrica or fecha
+    return int(achado.group(1)) if achado else None
+
+
+def spec(ambiente):
+    repo = ambiente["GITHUB_REPOSITORY"]
+    corpo = gh(f"repos/{repo}/pulls/{ambiente['PR_NUMBER']}")["body"] or ""
+    numero = numero_do_ticket(repo, ambiente["BRANCH"], corpo)
+    issue = ler_issue(repo, numero) if numero else None
+    texto = SEM_SPEC
+    if issue:
+        texto = f"# Ticket #{issue['number']}: {issue['title']}\n\n{issue['body']}\n"
+    Path("/tmp/review-spec.md").write_text(texto, encoding="utf-8")
+
+
+PASSOS = {"liberar": liberar, "ticket": ticket, "lote": lote, "spec": spec}
+
+if __name__ == "__main__":
+    PASSOS[sys.argv[1]](os.environ)

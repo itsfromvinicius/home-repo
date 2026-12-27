@@ -93,7 +93,8 @@ class Provas(unittest.TestCase):
 class FaltaDeMemoriaDeVerdade(unittest.TestCase):
     def iniciar(self, codigo, limite="100M"):
         def criar(job, prefixo, app, pasta):
-            prefixo, _ = paralelo_exec.comando_do_job(job, [], sys.executable, paralelo_exec.prefixo_do_scope(job, True, f"conferir-teste-{os.getpid()}-{time.monotonic_ns()}", limite))
+            scope = paralelo_exec.prefixo_do_scope(job, True, f"conferir-teste-{os.getpid()}-{time.monotonic_ns()}", limite)
+            prefixo, _ = paralelo_exec.comando_do_job(job, [], sys.executable, [*scope, "-p", "MemorySwapMax=0"])
             return paralelo_exec.Processo(job, prefixo, [sys.executable, "-c", codigo], pasta)
 
         return criar

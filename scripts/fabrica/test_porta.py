@@ -56,14 +56,16 @@ class Porta(unittest.TestCase):
                 self.assertEqual(len(motivos), 1)
 
     def test_a_linha_da_skill_vale_com_a_explicacao_na_linha_ou_embaixo(self):
-        for corpo in ("**Door:** two-way\n\nReverter basta.", "- **Door:** two-way", "Door: ida e volta", "Door: `two-way`", "**Door:** two-way: git revert e recarregar a sessão do chief.",
-                      "**Door:** two-way: `crew.py troca desligar` devolve a compactação do Pi.", "**Door:** two-way.", "**Door:** two-way: reverter o commit desfaz tudo; não há dado migrado nem efeito fora do repo.", "**Door:** two-way. `git revert` basta; as marcas antigas não são apagadas.",
-                      "Door: two-way\n\nO post é irreversível."):
+        for corpo in ("**Door:** two-way\n\nReverter basta.", "- **Door:** two-way", "Door: ida e volta", "Door: `two-way`", "**Door:** two-way.", "**Door:** two-way: git revert basta", "Door: two-way\n\nO post é irreversível.",
+                      "**Door:** two-way: um revert basta.", "**Door:** two-way. `git revert` basta.", "Door: two-way: reverter o commit desfaz tudo", "Door: ida e volta: desligar basta",
+                      "**Door:** two-way: um revert basta. Sem dado migrado nem efeito fora do repo.", "**Door:** two-way: um revert basta. Só arquivos novos, sem dado migrado nem efeito fora do repo.",
+                      "Door: two-way: a git revert is enough", "Door: two-way: git revert undoes everything"):
             with self.subTest(corpo=corpo):
                 self.assertEqual(self.decidir(corpo=corpo), (porta.IDA_E_VOLTA, []))
 
     def test_explicacao_fora_da_forma_conhecida_pede_a_linha_ao_autor(self):
-        for resto in ("? pode ser", " (git revert)", ", git revert", ": qualquer coisa", ". O merge só mostra; publicar é à parte.", " git revert"):
+        for resto in (": reverter volta à #498", ": git revert e recarregar a sessão", ": reverter o commit desfaz tudo; as marcas ficam", ": revert basta, o envio segue", ": dá para reverter", ": o revert ajuda",
+                      ": revert basta. O resto vai embaixo", ": quem reverter que se vire", "? pode ser", " (git revert)", ", git revert", ": qualquer coisa", ". O merge só mostra; publicar é à parte.", " git revert"):
             with self.subTest(resto=resto):
                 saida, motivos = self.decidir(corpo=f"**Door:** two-way{resto}")
                 self.assertEqual(saida, porta.SEM_LINHA)
@@ -76,7 +78,9 @@ class Porta(unittest.TestCase):
                 self.assertEqual(self.decidir(corpo=f"Door: two-way\n\nO envio é one{traco}way.")[0], porta.SEM_LINHA)
 
     def test_ressalva_com_a_forma_conhecida_espera_o_dono(self):
-        for resto in ("git revert, but posts go out", "git revert, posts stay", "revert, o post não é desfeito", "revert, except the data", "revert unless it was sent", "a post can't be reverted", "do not revert", "revert is partial",
+        for resto in ("sem como reverter", "difícil reverter", "revert, fora o envio", "revert won\u2019t undo the post", "revert can\u2019t undo it", "sem jeito de reverter", "revert is hard",
+                      "without a revert", "no way to revert", "reverter custoso", "revert basta, tirando o post", "revert só se ninguém leu", "revert basta quase sempre", "depende do revert",
+                      "git revert, but posts go out", "git revert, posts stay", "revert, o post não é desfeito", "revert, except the data", "revert unless it was sent", "a post can't be reverted", "do not revert", "revert is partial",
                       "reverter, embora o envio fique", "revert basta, apesar do dado gravado", "revert, com exceção do envio", "reverter, no entanto o token muda", "não é possível reverter o post",
                       "não há como desfazer; reverter", "não pode ser desfeito com revert", "impossível reverter o envio", "revert; irreversíveis os posts", "revert, sem retorno para o post", "reverter apaga os dados antigos"):
             with self.subTest(resto=resto):

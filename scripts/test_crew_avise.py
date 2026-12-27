@@ -27,8 +27,17 @@ class Avise(unittest.TestCase):
         self.avise = crew.module("crew_avise")
 
     def pedir(self, *args, **ambiente):
-        env = dict({n: v for n, v in os.environ.items() if n != "HERDR_PANE_ID"}, CREW_STATE_DIR=self.estado, **ambiente)
-        feito = subprocess.run([sys.executable, CREW, "avise", *args], capture_output=True, text=True, encoding="utf-8", env=env, timeout=LIMITE)
+        env = dict(
+            {n: v for n, v in os.environ.items() if n != "HERDR_PANE_ID"}, CREW_STATE_DIR=self.estado, **ambiente
+        )
+        feito = subprocess.run(
+            [sys.executable, CREW, "avise", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            timeout=LIMITE,
+        )
         return feito.returncode, json.loads(feito.stdout)
 
     def caixa(self):
@@ -60,6 +69,37 @@ class Avise(unittest.TestCase):
         self.assertRegex(self.caixa()[0], r"^\[time\] suíte do vídeo: acabou, deu certo\. Log: /\S+$")
         self.assertNotIn("42 testes", self.caixa()[0])
 
+    def resumo(self):
+        try:
+            with open(os.path.join(self.estado, "resumo.md"), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def chief_no_painel(self, painel):
+        with open(os.path.join(self.estado, "watch.heartbeat"), "w", encoding="utf-8") as f:
+            json.dump(dict(chief=painel), f)
+
+    def test_sucesso_que_o_chief_nao_pediu_vai_so_para_o_resumo(self):
+        self.chief_no_painel("1-1")
+        self.pedir("--nome", "recados", *self.python("pass"), HERDR_PANE_ID="2-1")
+        self.esperar(self.resumo)
+        self.esperar(lambda: not self.avise.fichas())
+        self.assertIn("recados: acabou, deu certo", self.resumo())
+        self.assertEqual(self.caixa(), [])
+
+    def test_sucesso_que_o_chief_pediu_chega(self):
+        self.chief_no_painel("1-1")
+        self.pedir("--nome", "CI", *self.python("pass"), HERDR_PANE_ID="1-1")
+        self.esperar(self.caixa)
+        self.assertIn("CI: acabou, deu certo", self.caixa()[0])
+
+    def test_falha_que_o_chief_nao_pediu_chega(self):
+        self.chief_no_painel("1-1")
+        self.pedir("--nome", "CI", *self.python("raise SystemExit(7)"), HERDR_PANE_ID="2-1")
+        self.esperar(self.caixa)
+        self.assertIn("FALHOU", self.caixa()[0])
+
     def test_falha_chega_com_o_codigo(self):
         self.pedir("--nome", "CI", *self.python("raise SystemExit(7)"))
         self.esperar(self.caixa)
@@ -72,7 +112,10 @@ class Avise(unittest.TestCase):
 
     def test_o_que_nao_acaba_e_cortado_com_os_filhos_e_avisado(self):
         neto = os.path.join(self.estado, "neto")
-        codigo = "import subprocess,time\nn = subprocess.Popen(['sleep', '600'])\nopen(%r, 'w').write(str(n.pid))\ntime.sleep(600)" % neto
+        codigo = (
+            "import subprocess,time\nn = subprocess.Popen(['sleep', '600'])\nopen(%r, 'w').write(str(n.pid))\ntime.sleep(600)"
+            % neto
+        )
         self.pedir("--nome", "preso", "--limite", "0.1", *self.python(codigo))
         self.esperar(self.caixa)
         self.assertIn("preso: CORTADO no limite", self.caixa()[0])
@@ -102,7 +145,11 @@ class Avise(unittest.TestCase):
         self.avise.rodada()
         self.avise.rodada()
         self.assertEqual(len(self.caixa()), 1)
-        for trecho in ("não sei o resultado", "ainda roda (pid %d)" % filho, "Confira o que já foi feito antes de repetir"):
+        for trecho in (
+            "não sei o resultado",
+            "ainda roda (pid %d)" % filho,
+            "Confira o que já foi feito antes de repetir",
+        ):
             self.assertIn(trecho, self.caixa()[0])
         self.assertNotIn("MORREU", self.caixa()[0])
         self.derrubar(filho)
@@ -165,12 +212,21 @@ class Avise(unittest.TestCase):
 
     def test_segredo_do_comando_e_da_saida_nao_chega_ao_aviso_nem_a_ficha(self):
         porta = os.path.join(self.estado, "porta")
-        codigo = "import os,sys,time\nprint('token=' + sys.argv[1], flush=True)\nwhile not os.path.exists(%r): time.sleep(0.02)" % porta
+        codigo = (
+            "import os,sys,time\nprint('token=' + sys.argv[1], flush=True)\nwhile not os.path.exists(%r): time.sleep(0.02)"
+            % porta
+        )
         _, dados = self.pedir(*self.python(codigo), "SEGREDO123")
         self.esperar(lambda: self.ficha().get("filho") and self.ler(dados["log"]))
         self.assertIn("SEGREDO123", self.ler(dados["log"]))
         self.assertNotIn("SEGREDO", json.dumps(self.ficha()))
-        self.assertEqual([oct(os.stat(p).st_mode & 0o777) for p in (self.avise.pasta(), dados["log"], self.avise.caminho(dados["id"], "json"))], ["0o700", "0o600", "0o600"])
+        self.assertEqual(
+            [
+                oct(os.stat(p).st_mode & 0o777)
+                for p in (self.avise.pasta(), dados["log"], self.avise.caminho(dados["id"], "json"))
+            ],
+            ["0o700", "0o600", "0o600"],
+        )
         open(porta, "w").close()
         self.esperar(self.caixa)
         self.assertEqual(self.caixa(), ["[time] comando sem nome: acabou, deu certo. Log: %s" % dados["log"]])
@@ -199,7 +255,9 @@ class Avise(unittest.TestCase):
             open(alvo, "w").close()
             os.utime(alvo, (time.time() - dias * 86400,) * 2)
         self.avise.rodada()
-        self.assertEqual(sorted(n for n in os.listdir(self.avise.pasta()) if n.endswith(".log")), ["a1.log", "novo.log"])
+        self.assertEqual(
+            sorted(n for n in os.listdir(self.avise.pasta()) if n.endswith(".log")), ["a1.log", "novo.log"]
+        )
 
     def test_recusa_worker_e_pedido_vazio(self):
         self.assertEqual(self.pedir("--", "true", CREW_AGENT_NAME="home-x")[0], 1)
@@ -223,7 +281,11 @@ class SemWorkerAberto(CrewCase):
     def test_pedir_um_aviso_liga_o_vigia(self):
         self.crew.watcher_alive = lambda: False
         with mock.patch.object(self.avise, "abrir", lambda ident, cmd: 7):
-            self.assertTrue(self.avise.comando(types.SimpleNamespace(executar=None, comando=["--", "true"], limite=1, nome="CI"))["ok"])
+            self.assertTrue(
+                self.avise.comando(types.SimpleNamespace(executar=None, comando=["--", "true"], limite=1, nome="CI"))[
+                    "ok"
+                ]
+            )
         self.assertEqual(self.ligados, ["w3:p3"])
 
     def test_status_e_guarda_religam_o_vigia_so_com_aviso_pendente(self):
@@ -241,11 +303,17 @@ class SemWorkerAberto(CrewCase):
     def test_vigia_conta_a_queda_mesmo_sem_worker(self):
         self.ficha()
         self.watch()
-        self.assertEqual(len([linha for linha in self.told_chief() if "não sei se o comando chegou a rodar" in linha]), 1)
+        self.assertEqual(
+            len([linha for linha in self.told_chief() if "não sei se o comando chegou a rodar" in linha]), 1
+        )
 
     def dez_minutos(self):
         with contextlib.redirect_stdout(io.StringIO()):
             return self.crew.cmd_watch(types.SimpleNamespace(chief=CHIEF, every=700, stall=20, unstarted=4, rounds=2))
+
+    def test_sem_saber_o_painel_do_chief_o_pedido_nao_e_de_outro(self):
+        with mock.patch.object(self.crew.module("crew_conversa"), "chief_pane", lambda: None):
+            self.assertFalse(self.avise.de_outro())
 
     def test_vigia_nao_vai_embora_com_aviso_pendente(self):
         self.avise.fichas = lambda: [dict(id="a1")]

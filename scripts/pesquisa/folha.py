@@ -6,12 +6,13 @@ CELULA = (256, 144)
 COLUNAS = 5
 FAIXA_DO_TEXTO = 34
 FUNDO = (24, 24, 28)
+VIRA_MILHAO = 999_500
 
 
 def formatar_views(valor):
     if valor is None:
         return "?"
-    if valor >= 1_000_000:
+    if valor >= VIRA_MILHAO:
         return f"{valor / 1_000_000:.1f}M"
     if valor >= 1000:
         return f"{valor / 1000:.0f}k"
@@ -46,7 +47,9 @@ def rotulos_de_miniaturas(videos):
 
 
 def folha_de_miniaturas(videos, pasta_miniaturas, destino):
-    itens = [(os.path.join(pasta_miniaturas, v["id"] + ".jpg"), r) for v, r in zip(videos, rotulos_de_miniaturas(videos))]
+    itens = [
+        (os.path.join(pasta_miniaturas, v["id"] + ".jpg"), r) for v, r in zip(videos, rotulos_de_miniaturas(videos))
+    ]
     return montar(itens, destino)
 
 

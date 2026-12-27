@@ -338,8 +338,9 @@ def ao_agente(d, texto, aviso=False):
         return "not delivered: %s" % (getattr(e, "error", None) or e)
 
 
-def ao_chief(texto):
-    crew.tell_chief(crew.module("crew_conversa").chief_pane(), texto)
+def ao_chief(texto, d):
+    chefes = crew.module("crew_chefes")
+    chefes.escrever(chefes.caixa_de(d["worker"]), texto)
 
 
 def curta(ident, texto):
@@ -357,7 +358,7 @@ def gravar_se(ident, campo, valor, **campos):
 def entregar_desfeita(d):
     texto = "o dono DESFEZ a resposta «%s». Pare o que começou por causa dela e espere a nova." % d["desfeita"][:AVISO_MAX]
     nota = ao_agente(d, texto, aviso=True)
-    ao_chief("[mesa] %s (%s, %s): %s%s" % (d["id"], titulo_de(d), d["worker"], texto, " [%s]" % nota if nota else ""))
+    ao_chief("[mesa] %s (%s, %s): %s%s" % (d["id"], titulo_de(d), d["worker"], texto, " [%s]" % nota if nota else ""), d)
     gravar_se(d["id"], "desfeita", d["desfeita"], desfeita=None)
 
 
@@ -377,7 +378,7 @@ def entregar_resposta(d):
         crew.emit("decision_answered", d["worker"], id=d["id"], answer=d["answer"])
     recibo = crew.module("crew_recibo")
     ao_chief("[mesa] o dono %s %s (%s, %s): %s (%s; ele vê na página: marque com `crew.py decisoes %s --andamento` e, no fim, `--feita`)%s" % (
-        "mandou MAIS em" if mais else "respondeu", d["id"], titulo_de(d), d["worker"], curta(d["id"], mais or d["answer"]), recibo.marca(codigo_de(d)), d["id"], " [%s]" % nota if nota else ""))
+        "mandou MAIS em" if mais else "respondeu", d["id"], titulo_de(d), d["worker"], curta(d["id"], mais or d["answer"]), recibo.marca(codigo_de(d)), d["id"], " [%s]" % nota if nota else ""), d)
     anda(entrega="feita")
 
 
@@ -407,7 +408,7 @@ def avisar_as_que_sairam():
     for d, motivo in separar()[1]:
         if d.get("fora") != motivo and not (d.get("nao_sei_at") and segundos_desde(d["nao_sei_at"]) < GRACA_S):
             ao_chief("[decisões] %s saiu da lista do dono sem resposta: %s («%s»). Refaça a pergunta, ou feche com `crew.py answer %s \"...\"`" % (
-                d["id"], motivo, titulo_de(d)[:120], d["id"]))
+                d["id"], motivo, titulo_de(d)[:120], d["id"]), d)
             gravar_se(d["id"], "status", "open", fora=motivo)
 
 

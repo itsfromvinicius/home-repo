@@ -57,15 +57,14 @@ class FechaMesclado(CasoMesclado):
         self.assertEqual(self.crew.workers(), [])
         self.assertIn("closed", self.kinds())
 
-    def test_o_fechamento_sozinho_chega_numa_linha_de_rotina(self):
+    def test_o_fechamento_sozinho_fica_no_arquivo_e_nao_chega(self):
         self.rodada(1)
         self.worker_com_branch(mesclada=True, relatorio=True)
         self.prs = [dict(verde_com_registro(), state="MERGED")]
         avisos = self.rodada(31)
         self.assertEqual(len(avisos), 1, avisos)
-        self.assertEqual(self.crew.module("crew_vigia").entregar(avisos).splitlines(), [
-            "[rotina] 1 aviso em lote, sem pedido nem falha:",
-            "[time] aviso automático: fechado sozinho: t-job: a branch entrou na base e o relatório está pronto"])
+        self.assertIn("fechado sozinho: t-job: a branch entrou na base", avisos[0])
+        self.assertEqual(self.told_chief(), [])
         self.assertEqual(self.rodada(), avisos)
 
     def test_pasta_que_ja_nao_e_worktree_fecha_com_um_aviso_so(self):

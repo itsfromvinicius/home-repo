@@ -53,7 +53,7 @@ def _nome(caso):
 
 
 def _dos_dois_lados(texto, modelo, material):
-    copy, funcao = (revisor.revisar(lado, texto, modelo, material) for lado in revisor.LADOS[1:])
+    copy, funcao = (revisor.revisar_de_novo(lado, texto, modelo, material) for lado in revisor.LADOS[1:])
     return revisor.Revisao(*(a + b for a, b in zip(copy, funcao, strict=True)))
 
 

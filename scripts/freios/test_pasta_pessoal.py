@@ -4,12 +4,14 @@ import unittest
 
 from scripts.freios import principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
+from scripts.freios.contexto import carregar_json
 
 
 class TesteDaPastaPessoal(unittest.TestCase):
     def setUp(self):
         self.repo = RepositorioTemporario()
         self.addCleanup(self.repo.limpar)
+        self.repo.git("config", "user.email", carregar_json("limites.json")["autoria"]["emails_do_dono"][0])
 
     def rodar(self):
         saida = io.StringIO()

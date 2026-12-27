@@ -22,6 +22,7 @@ DIAS_ENTRE = 2
 IDADE_DE_24H = (24, 27)
 VAIVEM = 4
 DECISOES = {"aprovar": "aprovou", "agendar": "aprovou", "agora": "aprovou", "postei": "aprovou", "recusar": "recusou", "comentar": "mudança", "editar": "mudança"}
+DEVOLVEU = ("mudança", "recusou")
 ESTADOS = ("regra", "confirmada", "pista")
 MARCAS = ("1h", "3h", "24h")
 PERTO = timedelta(seconds=5)
@@ -146,6 +147,12 @@ def vivas(pasta):
 def _configurada():
     pasta = Path(pessoal.dado(CHAVE, "")).expanduser()
     return pasta if pessoal.dado(CHAVE) and pasta.is_dir() else None
+
+
+def devolvido_em(post):
+    pasta = _configurada()
+    voltas = [linha["quando"] for linha in _linhas(pasta / CADERNO) if linha["post"] == post and linha["decisao"] in DEVOLVEU] if pasta else []
+    return max(voltas, key=guarda.momento, default="")
 
 
 def conferir_leitura(spec):

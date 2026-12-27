@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -38,7 +39,7 @@ def respostas(**trocas):
     return list(base.values())
 
 
-class RevisorNeon(unittest.TestCase):
+class ComNeonDeMentira(unittest.TestCase):
     def setUp(self):
         self.casa = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.casa / "bin").mkdir()
@@ -59,17 +60,20 @@ class RevisorNeon(unittest.TestCase):
         (self.casa / "config.json").write_text(json.dumps(dados), encoding="utf-8")
 
     def responder(self, ditas, achados, status="SUCCESS"):
+        shutil.rmtree(self.casa / "vagas", ignore_errors=True)
         corpo = json.dumps({"respostas": ditas, "achados": achados})
         (self.casa / "bin" / "resposta.json").write_text(json.dumps({"status": status, "response": corpo}), encoding="utf-8")
 
     def rodar(self, *extras):
         saida = io.StringIO()
         with mock.patch("os.nice"), contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
-            return cli.main(["escrita", str(self.post), "--tipo", "post", *extras]), saida.getvalue()
+            return cli.main(["escrita", str(self.post), "--tipo", "post", "--post", "pao", *extras]), saida.getvalue()
 
     def vistos(self):
         return [json.loads(linha) for linha in (self.casa / "bin" / "visto.jsonl").read_text(encoding="utf-8").splitlines()]
 
+
+class RevisorNeon(ComNeonDeMentira):
     def test_os_tres_lados_rodam_no_neon_em_sessoes_novas_e_cada_um_so_ve_o_seu(self):
         for nome, corpo in (("spec", "Precisa ter: o tempo do forno."), ("falas", "So, you wait, right?")):
             (self.casa / f"{nome}.md").write_text(corpo, encoding="utf-8")

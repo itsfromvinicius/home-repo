@@ -11,7 +11,7 @@ from unittest import mock
 
 from scripts import pessoal
 from scripts.video import cli, regras
-from scripts.video.escrita import comparar, conferencia, leitura, repetida, revisor, tabela
+from scripts.video.escrita import comparar, conferencia, leitura, repetida, revisor, tabela, vaga
 
 CENA = str(comparar.RAIZ / "scripts/video/prototipo_kit/cena_12.json")
 PERSONA = "Zuleide Inventada, 61, cria abelhas em Marte e odeia siglas."
@@ -53,7 +53,7 @@ class ComClaudeDeMentira(unittest.TestCase):
         programa.write_text(CLAUDE_DE_MENTIRA.format(python=sys.executable, pagas=PAGAS), encoding="utf-8")
         programa.chmod(0o755)
         ambiente = {k: v for k, v in os.environ.items() if k != "CI"}
-        ambiente.update({"PATH": f"{pasta}{os.pathsep}{os.environ['PATH']}", pessoal.VARIAVEL: pasta, **dict.fromkeys(PAGAS, "chave-de-mentira")})
+        ambiente.update({"PATH": f"{pasta}{os.pathsep}{os.environ['PATH']}", pessoal.VARIAVEL: pasta, vaga.VARIAVEL: f"{pasta}/neon", **dict.fromkeys(PAGAS, "chave-de-mentira")})
         self.enterContext(mock.patch.dict(os.environ, ambiente, clear=True))
         (self.pasta / "persona-de-teste.md").write_text("Baker, 61.", encoding="utf-8")
         (self.pasta / "ditas.md").write_text(self.FALAS, encoding="utf-8")
