@@ -5,6 +5,7 @@ from unittest import mock
 
 from scripts.aprender import caderno, papel
 from scripts.aprender.amostra import Amostra
+from scripts.video.escrita import avaliacao
 
 PEDIDO = "FATOS: the oven runs 20 degrees cold"
 
@@ -121,6 +122,21 @@ class Papel(ComCaderno):
                 mock.patch.object(papel.time, "time", return_value=1000),
             ):
                 self.assertEqual(papel._ate_a_cota(), esperado)
+
+    def test_um_parecer_para_todas_as_dimensoes_da_versao(self):
+        texto = "Your oven lies"
+        entrada = dict(
+            versao="2", formato="post", contexto=PEDIDO, regras="A", pecas=[dict(id="p", tipo="gancho", texto=texto)]
+        )
+        motivos = [dict(trecho=texto, porque="Teste", troca="Does it?", criterio=c) for c in ("voz", "gancho")]
+        selo = avaliacao.chave(entrada)
+        with mock.patch.object(
+            papel.neon, "perguntar", return_value=json.dumps(dict(decisao="refaz", motivos=motivos))
+        ) as pedir:
+            resposta = papel.revisar(self.pasta, papel.Pedido("forno", PEDIDO, texto=texto))
+            rel = avaliacao.relatorio(entrada | {"papel": json.loads(resposta) | {"chave": selo}})
+            self.assertEqual(pedir.call_count, 1)
+        self.assertEqual([a["criterio"] for a in rel["pecas"][0]["avaliacoes"]], ["voz", "gancho"])
 
     def test_a_revisao_sai_em_json_e_resposta_torta_nao_passa(self):
         codigo, saida, vaga = self.rodar('Ok: {"decisao": "refaz", "motivos": [], "rascunho": "x"}')
