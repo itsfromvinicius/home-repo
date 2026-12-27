@@ -48,7 +48,9 @@ def vez(trava, espera=ESPERA_DA_TRAVA):
 
 
 def _porta(acao):
-    return subprocess.run([str(destino.CASA / "login.sh"), acao], capture_output=True, text=True, timeout=90, check=False)
+    return subprocess.run(
+        [str(destino.CASA / "login.sh"), acao], capture_output=True, text=True, timeout=90, check=False
+    )
 
 
 def _abrir_a_porta():
@@ -60,7 +62,9 @@ def _abrir_a_porta():
 
 
 def _systemctl(*partes):
-    return subprocess.run(["systemctl", "--user", *partes, UNIDADE_DO_CHROME], capture_output=True, text=True, timeout=30, check=False)
+    return subprocess.run(
+        ["systemctl", "--user", *partes, UNIDADE_DO_CHROME], capture_output=True, text=True, timeout=30, check=False
+    )
 
 
 @contextlib.contextmanager
@@ -127,7 +131,11 @@ def impedimento(robo, numero, textos, peca):
 def desanotar(pasta, quando, quantas, tentativa):
     with guarda.tranca(pasta):
         linhas = (pasta / saiu.ARQUIVO).read_text(encoding="utf-8").splitlines(keepends=True)
-        minhas = {n for n, linha in enumerate(linhas) if linha.strip() and (lida := json.loads(linha))["quando"] == quando and lida["id"] is None}
+        minhas = {
+            n
+            for n, linha in enumerate(linhas)
+            if linha.strip() and (lida := json.loads(linha))["quando"] == quando and lida["id"] is None
+        }
         if len(minhas) != quantas:
             return f"ATENCAO: nao tirei a anotacao (linhas parecidas: {len(minhas)})"
         guarda.trocar(pasta / saiu.ARQUIVO, "".join(linha for n, linha in enumerate(linhas) if n not in minhas))
@@ -145,7 +153,9 @@ def concluir(pasta, partes, feito, quando):
         return f"DUVIDA: esta no ar, mas nao vi o video aprovado. {ditas}. Nao repetir (anotacao mantida)"
     if len(achados) == len(partes):
         return f"SAIU: {len(achados)} de {len(partes)} no ar. {ditas}"
-    return f"DUVIDA: cliquei; {len(achados)} de {len(partes)} no ar confirmadas. {ditas}. Nao repetir (anotacao mantida)"
+    return (
+        f"DUVIDA: cliquei; {len(achados)} de {len(partes)} no ar confirmadas. {ditas}. Nao repetir (anotacao mantida)"
+    )
 
 
 def _parar_se_o_x_avisou(pasta, pagina, erro):

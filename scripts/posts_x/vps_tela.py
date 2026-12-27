@@ -81,7 +81,10 @@ def abrir(pagina, base):
     aberta = pagina.locator(CONTA).first.inner_text()
     if not re.search(rf"@{conta.ARROBA}(?!\w)", aberta, re.I):
         raise Bloqueio(f"a conta aberta na VPS não é @{conta.ARROBA}")
-    if any(campo.input_value() for campo in pagina.locator(f"{JANELA} textarea").all()) or pagina.locator(f"{JANELA} {ANEXO}").count():
+    if (
+        any(campo.input_value() for campo in pagina.locator(f"{JANELA} textarea").all())
+        or pagina.locator(f"{JANELA} {ANEXO}").count()
+    ):
         raise site.TelaDiferente("a janela do X abriu com um rascunho dentro")
 
 

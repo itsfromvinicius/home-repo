@@ -54,7 +54,9 @@ def aceita_video(pasta):
 
 def estado_do_chrome():
     try:
-        feito = subprocess.run([str(CASA / "login.sh"), "estado"], capture_output=True, text=True, timeout=30, check=True)
+        feito = subprocess.run(
+            [str(CASA / "login.sh"), "estado"], capture_output=True, text=True, timeout=30, check=True
+        )
     except (OSError, subprocess.SubprocessError):
         return {}
     return dict(linha.split(": ", 1) for linha in feito.stdout.splitlines() if ": " in linha)

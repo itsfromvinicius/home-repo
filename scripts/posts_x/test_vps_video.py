@@ -13,7 +13,10 @@ from scripts.posts_x.veredito_do_robo import veredito
 class Medida(unittest.TestCase):
     def test_duracao_nos_dois_formatos_e_arquivo_estragado(self):
         longa = b"mvhd\x01" + bytes(19) + struct.pack(">IQ", 600, 1500)
-        self.assertEqual([vps_video.duracao(d) for d in (mp4(2.5), longa, b"mvhd\x00", b"nada", b"mvhd" + bytes(20))], [2.5, 2.5, 0, 0, 0])
+        self.assertEqual(
+            [vps_video.duracao(d) for d in (mp4(2.5), longa, b"mvhd\x00", b"nada", b"mvhd" + bytes(20))],
+            [2.5, 2.5, 0, 0, 0],
+        )
 
 
 @unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
@@ -59,7 +62,10 @@ class VideoPelaVps(ComVps):
 
     def test_barra_que_aparece_atrasada_e_esperada(self):
         self.com([mp4()])
-        with mock.patch.object(vps_video, "ESPERA_DO_PREPARO_MS", 30000), mock.patch.object(vps_tela, "ASSENTAR_MS", 2500):
+        with (
+            mock.patch.object(vps_video, "ESPERA_DO_PREPARO_MS", 30000),
+            mock.patch.object(vps_tela, "ASSENTAR_MS", 2500),
+        ):
             self.assertEqual(veredito(self.enviar("video_barra_tarde"))[0], "saiu")
 
     def test_com_a_barra_na_tela_na_hora_do_clique_nao_envia(self):
@@ -69,7 +75,14 @@ class VideoPelaVps(ComVps):
 
     def test_problema_antes_do_clique_nao_envia_nem_deixa_anotacao(self):
         self.com([mp4()])
-        for falha in ("video_preso", "video_falhou", "video_falha_tarde", "video_vira_imagem", "video_cortado", "imagem_some"):
+        for falha in (
+            "video_preso",
+            "video_falhou",
+            "video_falha_tarde",
+            "video_vira_imagem",
+            "video_cortado",
+            "imagem_some",
+        ):
             with self.subTest(falha):
                 self.nada_saiu(self.enviar(falha))
 
@@ -85,7 +98,14 @@ class VideoPelaVps(ComVps):
                 self.assertEqual(len(self.falso.envios), 1)
 
     def test_arquivo_errado_e_recusado_sem_abrir_o_x(self):
-        ruins = ([mp4(), png(1200, 675)], [mp4(), mp4(5)], [mp4(0.2)], [mp4(141)], [mp4(codec=b"hvc1")], [b"\x00\x00\x00\x18ftypisomavc1"])
+        ruins = (
+            [mp4(), png(1200, 675)],
+            [mp4(), mp4(5)],
+            [mp4(0.2)],
+            [mp4(141)],
+            [mp4(codec=b"hvc1")],
+            [b"\x00\x00\x00\x18ftypisomavc1"],
+        )
         for anexos in ruins:
             with self.subTest(len(anexos)):
                 self.com(anexos)

@@ -118,7 +118,7 @@ def _segredo(texto):
 
 
 def _contato(texto):
-    return filtro.EMAIL.search(texto) or filtro.TELEFONE.search(texto) or DOCUMENTO.search(texto)
+    return ("@" in texto and filtro.EMAIL.search(texto)) or filtro.TELEFONE.search(texto) or DOCUMENTO.search(texto)
 
 
 REGRAS = (

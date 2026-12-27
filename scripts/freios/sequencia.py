@@ -62,14 +62,20 @@ def _como_seguir_no_rebase(pasta):
     comando, curto = _ultimo_comando(pasta)
     com_conflito = (pasta / "rebase-merge" / "message").is_file()
     if com_conflito or comando in SEM_REAGENDAR:
-        return _blocos("rebase", ["git add <arquivo>", "git rebase --continue"],
-                       "Para continuar daqui, conserte o arquivo e rode, uma linha por vez:")
+        return _blocos(
+            "rebase",
+            ["git add <arquivo>", "git rebase --continue"],
+            "Para continuar daqui, conserte o arquivo e rode, uma linha por vez:",
+        )
     if comando not in REAGENDADOS:
         return [DESISTIR, "    git rebase --abort"]
     registrar = "git commit --amend --no-edit" if comando == "fixup" else "git commit -C REBASE_HEAD"
     tirar = f"""GIT_SEQUENCE_EDITOR="sed -i.bak '1{{/^[a-zA-Z -]* {curto}/d;}}'" git rebase --edit-todo"""
-    return _blocos("rebase", ["git add <arquivo>", registrar, tirar, "git rebase --continue"],
-                   "Para continuar daqui (o git reagendou este commit), conserte o arquivo e rode, uma linha por vez:")
+    return _blocos(
+        "rebase",
+        ["git add <arquivo>", registrar, tirar, "git rebase --continue"],
+        "Para continuar daqui (o git reagendou este commit), conserte o arquivo e rode, uma linha por vez:",
+    )
 
 
 def como_seguir(raiz):
@@ -81,4 +87,6 @@ def como_seguir(raiz):
     else:
         operacao = "merge" if (pasta / "MERGE_HEAD").is_file() else "cherry-pick"
         continuar = ["git add <arquivo>", f"git {operacao} --continue"]
-    return "\n".join(_blocos(operacao, continuar, "Para continuar daqui, conserte o arquivo e rode, uma linha por vez:"))
+    return "\n".join(
+        _blocos(operacao, continuar, "Para continuar daqui, conserte o arquivo e rode, uma linha por vez:")
+    )

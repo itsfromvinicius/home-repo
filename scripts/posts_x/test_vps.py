@@ -6,7 +6,20 @@ from hashlib import sha256
 from pathlib import Path
 from unittest import mock
 
-from scripts.posts_x import destino, mao, marcar, marcas_do_robo, revisar, robo_pc, saiu, site, vps_partes, vps_postar, vps_tela, vps_video
+from scripts.posts_x import (
+    destino,
+    mao,
+    marcar,
+    marcas_do_robo,
+    revisar,
+    robo_pc,
+    saiu,
+    site,
+    vps_partes,
+    vps_postar,
+    vps_tela,
+    vps_video,
+)
 from scripts.posts_x.test_caminhos_e_checks import DoApp, png
 from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.veredito_do_robo import veredito
@@ -46,7 +59,13 @@ class ComVps(DoApp):
         self.falso = TelaFalsa()
         self.addCleanup(self.falso.fechar)
         self.robo = vps_postar.Robo(self.pasta, self.pasta / "casa-vps", navegador, self.falso.base)
-        esperas = {"ASSENTAR_MS": 50, "ESPERA_NA_TELA": 2, "ESPERA_NO_PERFIL": 1, "ESPERA_DA_THREAD": 2, "PRAZO_DO_BOTAO_MS": 3000}
+        esperas = {
+            "ASSENTAR_MS": 50,
+            "ESPERA_NA_TELA": 2,
+            "ESPERA_NO_PERFIL": 1,
+            "ESPERA_DA_THREAD": 2,
+            "PRAZO_DO_BOTAO_MS": 3000,
+        }
         for remendo in (mock.patch.multiple(vps_tela, **esperas), mock.patch.object(site, "ESPERA_MS", 3000)):
             remendo.start()
             self.addCleanup(remendo.stop)
@@ -113,7 +132,16 @@ class PelaVps(ComVps):
 
     def test_aviso_do_x_para_o_robo(self):
         self.post(("one", 0))
-        for falha in ("acesso", "outra_conta", "verificacao_tarde", "captcha_tarde", "alerta", "outra_janela", "limite", "faixa"):
+        for falha in (
+            "acesso",
+            "outra_conta",
+            "verificacao_tarde",
+            "captcha_tarde",
+            "alerta",
+            "outra_janela",
+            "limite",
+            "faixa",
+        ):
             with self.subTest(falha):
                 (self.pasta / destino.PARADO).unlink(missing_ok=True)
                 self.assertEqual(veredito(self.enviar(falha))[0], "nao_saiu")
@@ -130,7 +158,10 @@ class PelaVps(ComVps):
     def test_parar_ligado_durante_a_montagem_impede_o_clique(self):
         self.post(("one", 0))
         for nome in ("PARAR", site.PARADO, destino.PARADO):
-            with self.subTest(nome), mock.patch.object(vps_tela, "conferir", lambda *_, nome=nome: (self.pasta / nome).touch()):
+            with (
+                self.subTest(nome),
+                mock.patch.object(vps_tela, "conferir", lambda *_, nome=nome: (self.pasta / nome).touch()),
+            ):
                 self.assertEqual(veredito(self.enviar())[0], "nao_saiu")
                 self.assertEqual((self.falso.envios, self.anotadas()), ([], []))
             (self.pasta / nome).unlink()
@@ -229,9 +260,13 @@ class DoBotao(ComVps):
         (self.pasta / destino.PROVA_DE_THREAD).touch()
         simulado = self.pasta / destino.SIMULADO
         simulado.mkdir(exist_ok=True)
-        (simulado / "partes.py").write_text(f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8")
+        (simulado / "partes.py").write_text(
+            f"{ROBO}print(vps_partes.selo(vps_partes.ler(pasta, sys.argv[1])))\n", encoding="utf-8"
+        )
         robo = f"vps_postar.Robo(pasta, pasta / 'casa-vps', navegador, {self.falso.base!r})"
-        (simulado / "postar.py").write_text(f"{ROBO}print(vps_postar.enviar({robo}, *sys.argv[1:]))\n", encoding="utf-8")
+        (simulado / "postar.py").write_text(
+            f"{ROBO}print(vps_postar.enviar({robo}, *sys.argv[1:]))\n", encoding="utf-8"
+        )
         self.lancados = []
         remendo = mock.patch.object(robo_pc, "lancar", lambda _, numero: self.lancados.append(numero) or True)
         remendo.start()
@@ -244,7 +279,11 @@ class DoBotao(ComVps):
     def saiu_pela_vps(self):
         robo_pc.rodar(self.pasta, "a", intervalo=0)
         robo = self.dados()["robo"]
-        self.assertEqual((robo["estado"], len(robo["links"]), len(self.falso.envios)), ("saiu", len(self.falso.no_ar), 1), robo["frase"])
+        self.assertEqual(
+            (robo["estado"], len(robo["links"]), len(self.falso.envios)),
+            ("saiu", len(self.falso.no_ar), 1),
+            robo["frase"],
+        )
 
     def test_postar_agora_sai_pela_vps(self):
         self.post(("one", 1), ("two", 1))
@@ -356,7 +395,10 @@ class DoBotao(ComVps):
         casa, avisos = self.pasta / "casa-vps", []
         casa.mkdir(exist_ok=True)
         (casa / "entrada.txt").write_text("https://entrar.exemplo/", encoding="utf-8")
-        with mock.patch.object(destino, "CASA", casa), mock.patch.object(robo_pc, "_avisar", lambda _, frase: avisos.append(frase)):
+        with (
+            mock.patch.object(destino, "CASA", casa),
+            mock.patch.object(robo_pc, "_avisar", lambda _, frase: avisos.append(frase)),
+        ):
             for minutos in (300, 299, 10, 9):
                 with mock.patch.object(robo_pc, "_agora", lambda ate=quando - timedelta(minutes=minutos): ate):
                     robo_pc.vigiar(self.pasta)
