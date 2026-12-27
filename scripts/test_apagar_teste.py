@@ -13,7 +13,10 @@ from scripts.apagar_teste import TEXTO, Ambiente, Enderecos, LinkedIn
 CONTAS = {"instagram": "conta-falsa", "linkedin": "perfil-falso", "tiktok": "conta-falsa"}
 CHAVE = "chave-falsa-que-nunca-aparece"
 URN = "urn:li:share:7540000000000000001"
-LINKS = {"instagram": "https://www.instagram.com/reel/AbCdEf12345/", "linkedin": f"https://www.linkedin.com/feed/update/{URN}"}
+LINKS = {
+    "instagram": "https://www.instagram.com/reel/AbCdEf12345/",
+    "linkedin": f"https://www.linkedin.com/feed/update/{URN}",
+}
 PAGINA = """<a href="{autor}">x</a><p class="c" dir="ltr" data-test-id="main-feed-activity-embed-card__commentary">{texto}</p>
 <p data-test-id="comentario">{comentario}</p>"""
 AUTOR = "https://www.linkedin.com/in/{}?trk=public_post_embed_feed-actor-name"
@@ -23,8 +26,13 @@ class Mundo:
     def __init__(self, rede):
         self.rede, self.pedidos = rede, []
         self.post = {
-            "id": "b1", "status": "sent", "text": TEXTO, "sentAt": "2026-12-26T20:01:00.000Z", "externalLink": LINKS[rede],
-            "channelService": rede, "channel": {"name": CONTAS[rede]},
+            "id": "b1",
+            "status": "sent",
+            "text": TEXTO,
+            "sentAt": "2026-12-26T20:01:00.000Z",
+            "externalLink": LINKS[rede],
+            "channelService": rede,
+            "channel": {"name": CONTAS[rede]},
         }
         self.midias = {
             "900": self.midia("900", LINKS["instagram"], TEXTO),
@@ -38,7 +46,13 @@ class Mundo:
 
     @staticmethod
     def midia(numero, link, texto):
-        return {"id": numero, "permalink": link, "caption": texto, "timestamp": "2026-12-26T20:01:20+0000", "username": CONTAS["instagram"]}
+        return {
+            "id": numero,
+            "permalink": link,
+            "caption": texto,
+            "timestamp": "2026-12-26T20:01:20+0000",
+            "username": CONTAS["instagram"],
+        }
 
     def apagados(self):
         return [caminho for metodo, caminho in self.pedidos if metodo == "DELETE"]
@@ -77,9 +91,13 @@ class Atendente(BaseHTTPRequestHandler):
         if caminho == "me":
             return self.responder(200, {"id": "1"})
         if caminho == "me/accounts":
-            return self.responder(200, {"data": [{"instagram_business_account": {"id": "77", "username": mundo.conta_instagram}}]})
+            return self.responder(
+                200, {"data": [{"instagram_business_account": {"id": "77", "username": mundo.conta_instagram}}]}
+            )
         if caminho == "77/media":
-            return self.responder(200, {"data": [{"id": m["id"], "permalink": m["permalink"]} for m in mundo.midias.values()]})
+            return self.responder(
+                200, {"data": [{"id": m["id"], "permalink": m["permalink"]} for m in mundo.midias.values()]}
+            )
         if caminho in mundo.midias:
             return self.responder(200, mundo.midias[caminho])
         return self.responder(400, {"error": {"code": 100, "error_subcode": 33}})
@@ -109,7 +127,11 @@ class Base(unittest.TestCase):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
-        for nome, dados in (("buffer", {"chave": CHAVE}), ("instagram-apagar", {"token": CHAVE}), ("linkedin-apagar", {"token": CHAVE})):
+        for nome, dados in (
+            ("buffer", {"chave": CHAVE}),
+            ("instagram-apagar", {"token": CHAVE}),
+            ("linkedin-apagar", {"token": CHAVE}),
+        ):
             arquivo = self.pasta / nome / ("chave.json" if nome == "buffer" else "acesso.json")
             arquivo.parent.mkdir()
             arquivo.write_text(json.dumps(dados))
@@ -191,8 +213,12 @@ class TestAsDuasRedes(Base):
 
     def test_buffer_mostra_algo_diferente(self):
         casos = {
-            "o texto": {"text": TEXTO + " x"}, "a conta é outra": {"channel": {"name": "outra"}}, "outro post": {"id": "b9"},
-            "não publicado": {"status": "scheduled"}, "a hora": {"sentAt": None}, "o link do Buffer": {"externalLink": None},
+            "o texto": {"text": TEXTO + " x"},
+            "a conta é outra": {"channel": {"name": "outra"}},
+            "outro post": {"id": "b9"},
+            "não publicado": {"status": "scheduled"},
+            "a hora": {"sentAt": None},
+            "o link do Buffer": {"externalLink": None},
         }
         for _ in self.nas_duas():
             certo = self.mundo.post
@@ -232,7 +258,11 @@ class TestInstagram(Base):
         self.preparar("instagram")
 
     def test_o_instagram_mostra_algo_diferente(self):
-        casos = {"o texto": {"caption": "outro"}, "a hora": {"timestamp": "2026-12-26T21:01:20+0000"}, "a conta": {"username": "outra"}}
+        casos = {
+            "o texto": {"caption": "outro"},
+            "a hora": {"timestamp": "2026-12-26T21:01:20+0000"},
+            "a conta": {"username": "outra"},
+        }
         certo = self.mundo.midias["900"]
         for trecho, troca in casos.items():
             with self.subTest(trecho):

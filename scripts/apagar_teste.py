@@ -63,7 +63,10 @@ def exigir(certo, motivo):
 
 def ler_chave(caminho, falta, campo="token"):
     chave = ler_segredo(caminho, falta).get(campo)
-    exigir(isinstance(chave, str) and re.fullmatch(r"[!-~]+", chave), f"a chave em {caminho} está vazia ou tem espaço ou quebra de linha")
+    exigir(
+        isinstance(chave, str) and re.fullmatch(r"[!-~]+", chave),
+        f"a chave em {caminho} está vazia ou tem espaço ou quebra de linha",
+    )
     return chave
 
 
@@ -97,7 +100,10 @@ def registro(rede, ambiente):
     linhas = [linha for linha in linhas if linha.get("rede") == rede]
     aceitos = [linha for linha in linhas if linha.get("passo") == "pedido aceito"]
     contas = {linha.get("conta") for linha in linhas if linha.get("passo") == "conta"}
-    exigir(numero and [linha.get("numero") for linha in aceitos] == [numero], "o id guardado não é o que o nosso teste criou")
+    exigir(
+        numero and [linha.get("numero") for linha in aceitos] == [numero],
+        "o id guardado não é o que o nosso teste criou",
+    )
     exigir(contas == {ambiente.contas[rede]}, "a conta do registro do teste não é a esperada")
     return numero, aceitos[0]["hora"]
 
@@ -149,7 +155,9 @@ class Instagram:
         achados = [m["id"] for m in midias if self._mesmo_post(m, codigo_do_link[1])]
         exigir(len(achados) == 1, f"esperava 1 post com o link do teste e achei {len(achados)}")
         lido = self._ler(achados[0], fields=MIDIA)
-        exigir(lido.get("id") == achados[0] and self._mesmo_post(lido, codigo_do_link[1]), "o Instagram mostrou outro post")
+        exigir(
+            lido.get("id") == achados[0] and self._mesmo_post(lido, codigo_do_link[1]), "o Instagram mostrou outro post"
+        )
         exigir(lido.get("username") == self.conta, "no Instagram a conta é outra")
         exigir(lido.get("caption") == TEXTO, "no Instagram o texto não é o do teste")
         exigir(abs(momento(lido.get("timestamp")) - self.saiu) <= FOLGA, "no Instagram a hora não bate com a do teste")
@@ -201,8 +209,10 @@ class LinkedIn:
 
     def apagar(self):
         cabecalhos = {
-            "Authorization": f"Bearer {self.token}", "LinkedIn-Version": VERSAO_LINKEDIN,
-            "X-Restli-Protocol-Version": "2.0.0", "X-RestLi-Method": "DELETE",
+            "Authorization": f"Bearer {self.token}",
+            "LinkedIn-Version": VERSAO_LINKEDIN,
+            "X-Restli-Protocol-Version": "2.0.0",
+            "X-RestLi-Method": "DELETE",
         }
         alvo = f"{self.enderecos.linkedin}/rest/posts/{quote(self.numero, safe='')}"
         return str(trocar(Pedido("DELETE", alvo, b"", tuple(cabecalhos.items()))).codigo)

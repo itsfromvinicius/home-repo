@@ -26,7 +26,9 @@ def guardar(escrito, ambiente=DE_VERDADE):
     chave = escrito.strip()
     try:
         exigir(re.fullmatch(r"[!-~]+", chave), "não parece uma chave")
-        pedido = Pedido("GET", f"{ambiente.enderecos.linkedin}/v2/userinfo", b"", (("Authorization", f"Bearer {chave}"),))
+        pedido = Pedido(
+            "GET", f"{ambiente.enderecos.linkedin}/v2/userinfo", b"", (("Authorization", f"Bearer {chave}"),)
+        )
         codigo, dados = ler_json(pedido, "o LinkedIn")
         pessoa, nome = str(dados.get("sub") or ""), dados.get("name")
         exigir(codigo == 200 and re.fullmatch(r"[\w-]+", pessoa) and nome, f"o LinkedIn não aceitou a chave ({codigo})")
@@ -40,7 +42,10 @@ def guardar(escrito, ambiente=DE_VERDADE):
 
 def reservar(ambiente):
     sim = ambiente.provas.parent / "sim-do-dono-ao-vivo.txt"
-    exigir(sim.is_file() and "linkedin-direto" in sim.read_text(encoding="utf-8").split(), "sem o sim do dono para este teste")
+    exigir(
+        sim.is_file() and "linkedin-direto" in sim.read_text(encoding="utf-8").split(),
+        "sem o sim do dono para este teste",
+    )
     guardado = ler_segredo(ambiente.segredos / ACESSO, LinkedIn.falta)
     exigir(guardado.get("pessoa"), "a chave guardada não diz de quem é; guarde de novo")
     LinkedIn("", None, ambiente)
@@ -53,15 +58,22 @@ def reservar(ambiente):
 
 def publicar(guardado, ambiente):
     corpo = {
-        "author": f"urn:li:person:{guardado['pessoa']}", "commentary": TEXTO, "visibility": "PUBLIC",
+        "author": f"urn:li:person:{guardado['pessoa']}",
+        "commentary": TEXTO,
+        "visibility": "PUBLIC",
         "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
-        "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False,
+        "lifecycleState": "PUBLISHED",
+        "isReshareDisabledByAuthor": False,
     }
     cabecalhos = (
-        ("Authorization", f"Bearer {guardado['token']}"), ("LinkedIn-Version", VERSAO_LINKEDIN),
-        ("X-Restli-Protocol-Version", "2.0.0"), ("Content-Type", "application/json"),
+        ("Authorization", f"Bearer {guardado['token']}"),
+        ("LinkedIn-Version", VERSAO_LINKEDIN),
+        ("X-Restli-Protocol-Version", "2.0.0"),
+        ("Content-Type", "application/json"),
     )
-    resposta = trocar(Pedido("POST", f"{ambiente.enderecos.linkedin}/rest/posts", json.dumps(corpo).encode(), cabecalhos))
+    resposta = trocar(
+        Pedido("POST", f"{ambiente.enderecos.linkedin}/rest/posts", json.dumps(corpo).encode(), cabecalhos)
+    )
     numero = resposta.cabecalhos.get("x-restli-id") or ""
     exigir(resposta.codigo == 201 and NUMERO.fullmatch(numero), f"o LinkedIn não confirmou o post ({resposta.codigo})")
     return numero
@@ -102,7 +114,9 @@ def provar_direto(ambiente=DE_VERDADE):
 
 
 def main(argv=None):
-    argumentos = argparse.ArgumentParser(description="Guarda a chave do LinkedIn e prova que ela apaga um post criado por ela mesma.")
+    argumentos = argparse.ArgumentParser(
+        description="Guarda a chave do LinkedIn e prova que ela apaga um post criado por ela mesma."
+    )
     argumentos.add_argument("acao", choices=("guardar", "provar"))
     if argumentos.parse_args(argv).acao == "provar":
         return provar_direto()

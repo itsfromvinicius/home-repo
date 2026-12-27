@@ -37,7 +37,13 @@ class Mundo:
         comum = {"is_valid": True, "app_id": APP}
         self.fichas = {
             PESSOA: {**comum, "type": "USER", "scopes": sorted(DA_PAGINA), "expires_at": AGORA + 60 * DIA},
-            CHAVE: {**comum, "type": "PAGE", "profile_id": PAGINA, "expires_at": 0, "data_access_expires_at": AGORA + 90 * DIA},
+            CHAVE: {
+                **comum,
+                "type": "PAGE",
+                "profile_id": PAGINA,
+                "expires_at": 0,
+                "data_access_expires_at": AGORA + 90 * DIA,
+            },
         }
         self.contas = [{"id": "999", "access_token": "OutraPagina"}, {"id": PAGINA, "access_token": CHAVE}]
         self.quem_sou = PAGINA
@@ -106,7 +112,9 @@ class TestChavePagina(unittest.TestCase):
 
     def test_chave_da_pessoa_que_nao_serve(self):
         casos = {
-            "chave inválida": {"is_valid": False}, "outro app": {"app_id": "1"}, "não é chave de pessoa": {"type": "PAGE"},
+            "chave inválida": {"is_valid": False},
+            "outro app": {"app_id": "1"},
+            "não é chave de pessoa": {"type": "PAGE"},
             "falta permissão pages_manage_posts": {"scopes": ["pages_show_list", "pages_read_engagement"]},
             "falta estender": {"expires_at": AGORA + 3600},
         }

@@ -80,9 +80,15 @@ def trocar_pela_da_pagina(meta, pessoa, agora):
 
 def conferir_pagina(meta, chave, pessoa):
     dados = ficha(meta, chave, pessoa, "chave da Página")
-    exigir(dados.get("type") == "PAGE" and str(dados.get("profile_id")) == meta.pagina, "chave da Página: é de outra Página")
+    exigir(
+        dados.get("type") == "PAGE" and str(dados.get("profile_id")) == meta.pagina,
+        "chave da Página: é de outra Página",
+    )
     exigir(dados.get("expires_at") == 0, "chave da Página: tem data para vencer")
-    exigir(str(ler(meta, "me", chave, "chave da Página", fields="id").get("id")) == meta.pagina, "chave da Página: abre outra conta")
+    exigir(
+        str(ler(meta, "me", chave, "chave da Página", fields="id").get("id")) == meta.pagina,
+        "chave da Página: abre outra conta",
+    )
     ate = dados.get("data_access_expires_at")
     return {"vence_em": datetime.fromtimestamp(ate, UTC).date().isoformat()} if ate else {}
 
@@ -136,8 +142,12 @@ def rodar(escrito, instagram=False, ambiente=DE_VERDADE):
 
 
 def main(argv=None):
-    argumentos = argparse.ArgumentParser(description="Lê da entrada padrão a chave longa da pessoa, busca a da Página, confere e guarda.")
-    argumentos.add_argument("--instagram", action="store_true", help="guarda também a chave que apaga no Instagram; só com o sim do dono")
+    argumentos = argparse.ArgumentParser(
+        description="Lê da entrada padrão a chave longa da pessoa, busca a da Página, confere e guarda."
+    )
+    argumentos.add_argument(
+        "--instagram", action="store_true", help="guarda também a chave que apaga no Instagram; só com o sim do dono"
+    )
     args = argumentos.parse_args(argv)
     if sys.stdin.isatty():
         print("ERRO: a chave vem pela entrada padrão, nunca digitada na tela")
