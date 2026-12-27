@@ -23,7 +23,9 @@ def ficha_de(maquina):
 
 
 def gravar_ficha(maquina, ficha):
-    crew.write_text(os.path.join(pasta(maquina), "ficha.json"), json.dumps(dict(ficha, eventos=crew.module("crew_visto").tamanho())))
+    crew.write_text(
+        os.path.join(pasta(maquina), "ficha.json"), json.dumps(dict(ficha, eventos=crew.module("crew_visto").tamanho()))
+    )
 
 
 @contextlib.contextmanager
@@ -42,7 +44,11 @@ def ler_pacote(maquina, bruto):
     certo = isinstance(eventos, list) and all(isinstance(e, dict) and e.get("kind") for e in eventos)
     numeros = certo and all(isinstance(pacote.get(c), int) and pacote[c] >= 0 for c in ("desde", "total"))
     if not numeros or pacote.get("maquina") != maquina or not isinstance(pacote.get("log") or "", str):
-        raise Fail("receber", "pacote inválido: precisa de maquina=%s, desde, total e eventos (cada um com kind); log, se vier, é texto" % maquina)
+        raise Fail(
+            "receber",
+            "pacote inválido: precisa de maquina=%s, desde, total e eventos (cada um com kind); log, se vier, é texto"
+            % maquina,
+        )
     return pacote
 
 
@@ -55,11 +61,15 @@ def aceitar(cursor, pacote):
     desde, eventos = pacote["desde"], pacote["eventos"]
     if desde > cursor:
         return cursor, []
-    return max(cursor, desde + len(eventos)), eventos[cursor - desde:]
+    return max(cursor, desde + len(eventos)), eventos[cursor - desde :]
 
 
 def acrescentar(maquina, eventos, primeira, ficha):
-    novos = [dict(e, maquina=maquina, posicao=posicao) for posicao, e in enumerate(eventos, primeira) if e["kind"] not in SO_NA_MAQUINA]
+    novos = [
+        dict(e, maquina=maquina, posicao=posicao)
+        for posicao, e in enumerate(eventos, primeira)
+        if e["kind"] not in SO_NA_MAQUINA
+    ]
     crew.module("crew_registro").acrescentar(crew.EVENTS, crew.module("crew_visto").novos_da_maquina(ficha, novos))
 
 
@@ -89,7 +99,13 @@ def guardar(maquina, pacote):
     crew.write_text(os.path.join(pasta(maquina), "workers.json"), json.dumps(limpar(pacote.get("workers"))))
     abertos, fila = ([n for n in pacote.get(c) or [] if NOME_DE_WORKER.fullmatch(str(n))] for c in ("abertos", "fila"))
     log = pacote.get("log") or ficha.get("log")
-    gravar_ficha(maquina, dict(cursor=cursor, log=log, recebido_em=crew.time.time(), em=crew.now(), abertos=abertos, fila=fila, muda=False))
+    gravar_ficha(
+        maquina,
+        dict(
+            cursor=cursor, log=log, recebido_em=crew.time.time(), em=crew.now(), abertos=abertos, fila=fila, muda=False
+        ),
+    )
+    crew.module("crew_recursos_pc").receber(maquina, pacote)
     return dict(ok=True, cursor=cursor, gravados=len(novos), reiniciou=reiniciou)
 
 
@@ -102,7 +118,11 @@ def receber(a):
 
 
 def silenciosa(ficha):
-    return bool(ficha.get("abertos")) and not ficha.get("muda") and crew.time.time() - ficha.get("recebido_em", 0) > MUDA_SEGUNDOS
+    return (
+        bool(ficha.get("abertos"))
+        and not ficha.get("muda")
+        and crew.time.time() - ficha.get("recebido_em", 0) > MUDA_SEGUNDOS
+    )
 
 
 def avisar_silencio(maquina):
@@ -110,7 +130,9 @@ def avisar_silencio(maquina):
         ficha = ficha_de(maquina)
         if livre and silenciosa(ficha):
             minutos = int((crew.time.time() - ficha["recebido_em"]) // 60)
-            crew.module("crew_visto").emitir_da_maquina(ficha, "maquina_muda", maquina, minutos=minutos, abertos=ficha["abertos"])
+            crew.module("crew_visto").emitir_da_maquina(
+                ficha, "maquina_muda", maquina, minutos=minutos, abertos=ficha["abertos"]
+            )
             gravar_ficha(maquina, dict(ficha, muda=True))
 
 
@@ -126,13 +148,23 @@ def rodada():
 def texto(evento):
     maquina = evento["maquina"]
     if evento["kind"] == "maquina_muda":
-        return "%s: não manda o estado há %d min (workers abertos lá: %s)" % (maquina, evento.get("minutos", 0), ", ".join(evento.get("abertos") or []))
+        return "%s: não manda o estado há %d min (workers abertos lá: %s)" % (
+            maquina,
+            evento.get("minutos", 0),
+            ", ".join(evento.get("abertos") or []),
+        )
     if evento["kind"] == "maquina_reiniciada":
-        return "%s: perdeu o histórico de eventos (a pasta de estado foi refeita); o que ficou sem ser enviado não chega" % maquina
+        return (
+            "%s: perdeu o histórico de eventos (a pasta de estado foi refeita); o que ficou sem ser enviado não chega"
+            % maquina
+        )
     return "%s: voltou a mandar o estado" % maquina
 
 
 def registrar(sub):
-    s = sub.add_parser("receber", help="the VPS takes what a machine's watcher pushes (a JSON package on stdin: its events from the cursor on, the state of its workers) and merges the events into events.jsonl; the reply carries the cursor the machine must resume from")
+    s = sub.add_parser(
+        "receber",
+        help="the VPS takes what a machine's watcher pushes (a JSON package on stdin: its events from the cursor on, the state of its workers) and merges the events into events.jsonl; the reply carries the cursor the machine must resume from",
+    )
     s.add_argument("maquina", choices=MAQUINAS)
     s.set_defaults(fn=receber)
