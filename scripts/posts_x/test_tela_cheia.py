@@ -96,6 +96,20 @@ class NoCelular(Cheia):
         self.ampliar()
         self.assertAlmostEqual(self.largura(), inteira, delta=1)
 
+    def test_toque_na_imagem_e_logo_num_botao_nao_fecha(self):
+        self.no_segundo()
+        for botao in ('[aria-label="Aumentar"]', '[data-a="anotarNaCheia"]'):
+            with self.subTest(botao):
+                self.ampliar()
+                self.pagina.evaluate(
+                    "b => { document.querySelector('#folha .quadro').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); document.querySelector(`#folha ${b}`).click(); }",
+                    botao,
+                )
+                self.pagina.wait_for_timeout(450)
+                self.assertTrue(self.pagina.evaluate("document.querySelector('#folha').open"))
+                self.pagina.keyboard.press("Escape")
+                self.fechou()
+
     def test_imagem_em_pe_cabe_inteira(self):
         self.versao(imagem=revisar.guardar_imagem(self.pasta, desenho((10, 200, 90), 600, 1800)))
         self.abrir()
@@ -144,6 +158,24 @@ class NoCelular(Cheia):
         self.fechou()
         self.assertTrue(filme.evaluate("v => v.paused"))
         self.assertEqual(self.lugar(), antes)
+
+
+class NoDedo(Cheia):
+    APARELHO = CELULAR
+
+    def test_no_dedo_dois_toques_dao_zoom_e_um_toque_fecha(self):
+        self.no_segundo()
+        self.ampliar()
+        inteira = self.largura()
+        caixa = self.pagina.locator("#folha .quadro").bounding_box()
+        meio = (caixa["x"] + caixa["width"] / 2, caixa["y"] + caixa["height"] / 2)
+        self.pagina.touchscreen.tap(*meio)
+        self.pagina.touchscreen.tap(*meio)
+        self.pagina.wait_for_timeout(450)
+        self.assertTrue(self.pagina.evaluate("document.querySelector('#folha').open"))
+        self.assertAlmostEqual(self.largura(), inteira * 2.5, delta=1)
+        self.pagina.touchscreen.tap(*meio)
+        self.fechou()
 
 
 class NoPC(NoCelular):

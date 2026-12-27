@@ -9,7 +9,12 @@ const DOIS_TOQUES = 280;
 const PERTO = 2.5;
 const vista = { id: null, parte: 0, anotando: false, zoom: 1, base: 0 };
 let espera, pinca, arrasto, arrastou, pequeno;
+let ampliou = 0;
 
+function esquecerToque() {
+  clearTimeout(espera);
+  espera = null;
+}
 const midia = () => $("#folha .rolo img, #folha .rolo video");
 const BARRA = `<button data-a="zoomCheia" data-vezes="${1 / PASSO}" aria-label="Diminuir">−</button><button data-a="zoomCheia" data-vezes="${PASSO}" aria-label="Aumentar">+</button>`;
 const SAIR = '<button data-a="fechar" aria-label="Fechar" autofocus>✕</button>';
@@ -72,13 +77,15 @@ export const ACOES_CHEIA = {
     abrirCheia(id, onde.slice(1));
   },
   tocarCheia({ detalhe, clientX, clientY }) {
-    clearTimeout(espera);
-    if (arrastou) return;
+    const segundo = espera;
+    esquecerToque();
+    if (arrastou || Date.now() - ampliou < DOIS_TOQUES) return;
     if (!detalhe) {
       fecharFolha();
       return;
     }
-    if (detalhe > 1) {
+    if (segundo) {
+      ampliou = Date.now();
       aproximar(vista.zoom > 1 ? 1 : PERTO, clientX, clientY);
       return;
     }
@@ -88,9 +95,11 @@ export const ACOES_CHEIA = {
     if (!arrastou && !vista.anotando) fecharFolha();
   },
   zoomCheia({ vezes }) {
+    esquecerToque();
     aproximar(vista.zoom * Number(vezes));
   },
   anotarNaCheia() {
+    esquecerToque();
     vista.anotando = !vista.anotando;
     refolha();
   },
@@ -102,7 +111,7 @@ $("#folha").addEventListener(
   "touchstart",
   (e) => {
     if (e.touches.length !== 2 || !noRolo(e)) return;
-    clearTimeout(espera);
+    esquecerToque();
     pinca = { d: distancia([...e.touches]), zoom: vista.zoom };
   },
   { passive: true },
@@ -145,7 +154,8 @@ document.addEventListener("pointerup", () => {
   arrasto = null;
 });
 $("#folha").addEventListener("close", () => {
-  clearTimeout(espera);
+  esquecerToque();
+  ampliou = 0;
   const filme = $("#folha .rolo video");
   if (!filme) return;
   filme.pause();
