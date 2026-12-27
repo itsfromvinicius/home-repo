@@ -39,7 +39,11 @@ class ComRepositorioPrivado(unittest.TestCase):
 class TesteDaTrava(ComRepositorioPrivado):
     def test_segredo_terceiro_midia_e_caminho_vetado_barram_sem_mostrar_o_valor(self):
         for caminho, conteudo in {
-            "a.md": f"k {CHAVE}\n", "b.md": "oi fulana de tal\n", "v/take.mp4": "x", "whatsapp/x.md": "x", "c/.env": "A=1",
+            "a.md": f"k {CHAVE}\n",
+            "b.md": "oi fulana de tal\n",
+            "v/take.mp4": "x",
+            "whatsapp/x.md": "x",
+            "c/.env": "A=1",
         }.items():
             self.privado.adicionar(caminho, conteudo)
         texto = self.barrado()
@@ -52,7 +56,9 @@ class TesteDaTrava(ComRepositorioPrivado):
         linhas = {"b.md": "Fulana de Tal", "a.md": CHAVE}
         for caminho, linha in linhas.items():
             self.privado.adicionar(caminho, linha + "\n")
-        self.privado.escrever("liberados.txt", "".join(f"{c} {pessoal_trava.marca(v)} # ok\n" for c, v in linhas.items()))
+        self.privado.escrever(
+            "liberados.txt", "".join(f"{c} {pessoal_trava.marca(v)} # ok\n" for c, v in linhas.items())
+        )
         texto = self.barrado()
         self.assertIn("a.md:1", texto)
         self.assertNotIn("b.md", texto)
@@ -79,7 +85,9 @@ class TesteDaTrava(ComRepositorioPrivado):
 class TesteDoSincronizar(ComRepositorioPrivado):
     def outro_clone(self):
         outro = self.fora / "outro"
-        subprocess.run(["git", "clone", "-q", str(self.fora / "remoto.git"), str(outro)], check=True, capture_output=True)
+        subprocess.run(
+            ["git", "clone", "-q", str(self.fora / "remoto.git"), str(outro)], check=True, capture_output=True
+        )
         for chave, valor in (("user.email", "dono@example.com"), ("user.name", "Dono"), ("commit.gpgsign", "false")):
             pessoal.exigir(outro, "config", chave, valor)
         return outro
@@ -104,7 +112,16 @@ class TesteDoDono(unittest.TestCase):
         origem = subprocess.CompletedProcess([], 0, "git@github.com:alguem/home-repo.git\n", "")
         repos = {"a": {"remote": "https://github.com/{dono}/a"}, "b": {"remote": "none"}}
         with mock.patch.object(pessoal, "git", return_value=origem):
-            self.assertEqual(pessoal.completar_remotos(repos), {"a": {"remote": "https://github.com/alguem/a"}, "b": {"remote": "none"}})
+            self.assertEqual(
+                pessoal.completar_remotos(repos),
+                {"a": {"remote": "https://github.com/alguem/a"}, "b": {"remote": "none"}},
+            )
+
+    def test_remote_com_dono_continua_exigindo_origin(self):
+        repo = RepositorioTemporario()
+        self.addCleanup(repo.limpar)
+        with mock.patch.object(pessoal, "RAIZ", repo.raiz), self.assertRaisesRegex(pessoal.Falta, "sem origin"):
+            pessoal.completar_remotos({"r": {"remote": "https://github.com/{dono}/r"}})
 
     def test_sem_a_pasta_o_dado_cai_no_padrao(self):
         with mock.patch.dict(os.environ, {pessoal.VARIAVEL: "/nonexistent"}):
