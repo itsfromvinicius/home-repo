@@ -62,13 +62,14 @@ def vivo(visto):
 
 def contar(ficha, texto):
     pane = crew.module("crew_conversa").chief_pane()
-    crew.tell_chief(pane, "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")))
+    crew.tell_chief(pane, "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")), crew.module("crew_chefes").caixa_viva(ficha.get("chefe")))
 
 
 def encerrar(ficha, desfecho):
     with contextlib.suppress(OSError):
         gravar(dict(ficha, desfecho=desfecho))
-    if ficha.get("de_outro") and desfecho == DEU_CERTO:
+    chefes = crew.module("crew_chefes")
+    if ficha.get("de_outro") and desfecho == DEU_CERTO and chefes.caixa_viva(ficha.get("chefe")) == chefes.SUPERIOR:
         crew.module("crew_vigia").anotar(["- %s: %s. Log: %s" % (ficha["nome"], desfecho, caminho(ficha["id"], "log"))])
     else:
         contar(ficha, desfecho)
@@ -125,7 +126,7 @@ def comando(a):
     ident = uuid.uuid4().hex[:8]
     os.makedirs(pasta(), exist_ok=True)
     os.chmod(pasta(), 0o700)
-    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), de_outro=de_outro()))
+    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=crew.module("crew_chefes").quem_sou(), de_outro=de_outro()))
     return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next="siga com o dono; o aviso chega sozinho quando acabar", **vigiar())
 
 

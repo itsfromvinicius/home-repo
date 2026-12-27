@@ -95,7 +95,7 @@ def comando(a):
     alvo = "%s#%d" % (crew.read_meta(nome)["repo"], pr["number"])
     prs = crew.module("crew_prs")
     ci = "CI verde, mas %s" % prs.FALTA_E2E if prs.so_falta_o_e2e(pr) else "CI verde"
-    crew.module("crew_conversa").notice(nome, "PRONTA PARA REVISÃO: %s no head %s, %s; nada fora do commit. %s" % (alvo, pr["headRefOid"], ci, pr["title"]))
+    crew.module("crew_conversa").notice(nome, "%s %s no head %s, %s; nada fora do commit. %s" % (crew.module("crew_chefes").PRONTA_PARA_REVISAO, alvo, pr["headRefOid"], ci, pr["title"]))
     return dict(ok=True, pr=alvo, head=pr["headRefOid"], next="a revisão foi pedida: não mude este head até o veredito")
 
 
