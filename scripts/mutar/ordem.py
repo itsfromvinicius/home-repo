@@ -1,3 +1,4 @@
+import ast
 import json
 import os
 import subprocess
@@ -13,7 +14,7 @@ COLETAR = "MUTAR_COLETAR"
 TESTE = "MUTAR_TESTE"
 LINHAS = "MUTAR_LINHAS"
 LIGA_NO_FILHO = "COVERAGE_PROCESS_START"
-CONFIG = "[run]\nparallel = true\ncontext = ${{{teste}}}\ndata_file = {dados}\ninclude =\n    {fonte}\n"
+CONFIG = "[run]\nparallel = true\ncontext = ${{{teste}}}\ndata_file = {dados}\ninclude =\n    */{fonte}\n"
 
 
 def nome_do_mapa(arquivo):
@@ -51,11 +52,31 @@ def ler_mapa(pasta, arquivo):
     return _ler_json(Path(pasta, nome_do_mapa(arquivo)))
 
 
-def selecionar(mapa, linhas):
+def _cabecalhos(arquivo):
+    try:
+        arvore = ast.parse(Path(arquivo).read_bytes())
+    except (OSError, SyntaxError, ValueError):
+        return []
+    faixas = []
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.stmt | ast.excepthandler):
+            corpo = getattr(no, "body", None)
+            fim = max(no.lineno, corpo[0].lineno - 1) if corpo else no.end_lineno
+            faixas.append(range(no.lineno, fim + 1))
+    return faixas
+
+
+def selecionar(mapa, arquivo, linhas):
     vistas, soltas = mapa.get("linhas", {}), set(mapa.get("soltas", []))
-    if not linhas or mapa.get("tudo") or any(str(n) not in vistas or str(n) in soltas for n in linhas):
+    if not linhas or mapa.get("tudo"):
         return None
-    return {teste for n in linhas for teste in vistas[str(n)]} | set(mapa.get("cegos", []))
+    faixas, escolhidos = _cabecalhos(arquivo), set(mapa.get("cegos", []))
+    for linha in linhas:
+        comando = {str(n) for faixa in faixas if linha in faixa for n in faixa} | {str(linha)}
+        if comando & soltas or not comando & vistas.keys():
+            return None
+        escolhidos.update(*(vistas.get(n, []) for n in comando))
+    return escolhidos
 
 
 def prioridade(pasta, arquivo, linhas):
@@ -184,7 +205,7 @@ def _gravar_mapa(cobertura, pasta, arquivo, cegos):
 
 
 def coletar(pasta, arquivo, testes):
-    cobertura = _iniciar_cobertura(pasta, Path(arquivo).resolve())
+    cobertura = _iniciar_cobertura(pasta, arquivo)
     Resultado.cobertura = cobertura
     cegos = set()
     if cobertura:
@@ -208,7 +229,7 @@ def main(argv):
         return coletar(pasta, arquivo, testes)
     pedidas = os.environ.pop(LINHAS, "")
     linhas = [int(n) for n in pedidas.split(",") if n] or linhas_trocadas(arquivo)
-    escolhidos = selecionar(ler_mapa(pasta, arquivo), linhas)
+    escolhidos = selecionar(ler_mapa(pasta, arquivo), arquivo, linhas)
     codigo = rodar_testes(testes, prioridade(pasta, arquivo, linhas), escolhidos)
     if Resultado.primeiro_a_falhar:
         with suppress(OSError):

@@ -56,7 +56,8 @@ class Ordem(Repo):
         feito = subprocess.run(
             ["sh", "-c", comando], cwd=self.raiz, env=env, capture_output=True, text=True, timeout=90
         )
-        return feito.returncode, (self.raiz / "rodou").read_text().split()
+        rodou = self.raiz / "rodou"
+        return feito.returncode, rodou.read_text().split() if rodou.exists() else []
 
     def mudar(self, de, para):
         self.escrever("m.py", CODIGO.replace(de, para))
@@ -91,7 +92,28 @@ class Ordem(Repo):
 
     def test_teste_que_abre_processo_sem_a_cobertura_entra_sempre(self):
         mapa = {"linhas": {"6": ["test_m.A.test_nada"]}, "cegos": ["test_m.C.test_por_fora"]}
-        self.assertEqual(ordem.selecionar(mapa, [6]), {"test_m.A.test_nada", "test_m.C.test_por_fora"})
+        self.assertEqual(
+            ordem.selecionar(mapa, self.raiz / "m.py", [6]), {"test_m.A.test_nada", "test_m.C.test_por_fora"}
+        )
+
+    def test_comando_de_varias_linhas_leva_quem_passa_por_qualquer_uma(self):
+        self.escrever("m.py", "def f(a, b):\n    return (\n        a\n        or b\n    )\n")
+        mapa = {"linhas": {"2": ["x"], "3": ["x"], "4": ["y"]}}
+        self.assertEqual(ordem.selecionar(mapa, self.raiz / "m.py", [4]), {"x", "y"})
+
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_coleta_ve_a_linha_que_o_teste_roda_numa_copia(self):
+        copia = TESTES.replace("import m\n", "import shutil\nimport tempfile\n").split("class A")[0]
+        copia += """class D(unittest.TestCase):
+    def test_copia(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            shutil.copy("m.py", pasta)
+            subprocess.run([sys.executable, "-c", "import m; m.triplo(2)"], cwd=pasta, check=True)
+"""
+        self.commitar(test_m=copia)
+        self.assertEqual(self.rodar(coletar=True)[0], 0)
+        linhas = json.loads((self.mapas / ordem.nome_do_mapa("m.py")).read_text())["linhas"]
+        self.assertEqual(linhas["6"], ["test_m.D.test_copia"])
 
     def test_quem_matou_na_linha_roda_primeiro_no_proximo_mutante(self):
         self.mudar("x * 2", "x * 5")

@@ -121,7 +121,7 @@ def _coletar(rodada, item, linhas, dados):
     comando = f"export {ordem.COLETAR}=1; {comando_em_ordem(item['arquivo'], item['testes'])}"
     gasto, _ = sem_mutantes(rodada.copias[:1], comando, rodada.fim)
     mapa = ordem.ler_mapa(os.environ[ordem.PASTA], item["arquivo"])
-    inteiras = sorted(n for n in linhas if ordem.selecionar(mapa, [n]) is None)
+    inteiras = sorted(n for n in linhas if ordem.selecionar(mapa, Path(rodada.copias[0], item["arquivo"]), [n]) is None)
     if inteiras:
         onde = ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in diff.intervalos(inteiras))
         dados["avisos"].append(
