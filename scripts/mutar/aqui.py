@@ -10,10 +10,11 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.mutar import diff, js_stryker, ligados, processos, python_cosmic, relatorio
+from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio
 from scripts.mutar.pedido import Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
+ORDEM = str(Path(__file__).with_name("ordem.py"))
 DEPENDENCIAS_DE_FORA = ("scripts/freios/node_modules", "scripts/mutar/node_modules")
 PRAZO_SEM_MUTANTE_S = 900
 PRAZO_S = 24 * 60
@@ -50,6 +51,13 @@ def comando_dos_testes(testes, python=None):
     if de_js:
         partes.append(shlex.join(["node", "--test", *de_js]))
     return " && ".join(partes)
+
+
+def comando_em_ordem(arquivo, testes):
+    de_python = [t for t in testes if t.endswith(".py")]
+    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *de_python])] if de_python else []
+    de_js = [t for t in testes if not t.endswith(".py")]
+    return " && ".join(partes + ([comando_dos_testes(de_js)] if de_js else []))
 
 
 def copiar(raiz, destino):
@@ -108,8 +116,22 @@ class Rodada:
     avisar: object
 
 
-def _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados):
-    comando = comando_dos_testes(item["testes"])
+def _coletar(rodada, item, linhas, dados):
+    rodada.avisar(f"andamento: {item['arquivo']}: cobertura por teste")
+    comando = f"export {ordem.COLETAR}=1; {comando_em_ordem(item['arquivo'], item['testes'])}"
+    gasto, _ = sem_mutantes(rodada.copias[:1], comando, rodada.fim)
+    mapa = ordem.ler_mapa(os.environ[ordem.PASTA], item["arquivo"])
+    inteiras = sorted(n for n in linhas if ordem.selecionar(mapa, [n]) is None)
+    if inteiras:
+        onde = ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in diff.intervalos(inteiras))
+        dados["avisos"].append(
+            f"{item['arquivo']}, linhas {onde}: rodou o arquivo de teste todo (a cobertura não viu teste nelas ou elas rodam fora de um teste)"
+        )
+    return gasto
+
+
+def _medir_com_a_carga_dos_mutantes(rodada, item, comando, dados):
+    copias = rodada.copias if Path(item["arquivo"]).suffix in diff.PYTHON else rodada.copias[:1]
     rodada.avisar(f"andamento: {item['arquivo']}: testes sem mutante em {len(copias)} cópias juntas")
     gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
     if ruim and len(copias) > 1 and time.monotonic() < rodada.fim:
@@ -124,15 +146,17 @@ def _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados):
 
 
 def _um_arquivo(rodada, item, linhas, dados):
-    comando = comando_dos_testes(item["testes"])
-    copias = rodada.copias if Path(item["arquivo"]).suffix in diff.PYTHON else rodada.copias[:1]
-    gasto = 0
+    comando = comando_em_ordem(item["arquivo"], item["testes"])
+    copias, gasto, inteiro = rodada.copias, 0, 0
     if time.monotonic() < rodada.fim:
-        medido = _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados)
+        if Path(item["arquivo"]).suffix in diff.PYTHON:
+            inteiro = _coletar(rodada, item, linhas, dados)
+        pelas_linhas = f"export {ordem.LINHAS}={','.join(map(str, sorted(linhas)))}; {comando}"
+        medido = _medir_com_a_carga_dos_mutantes(rodada, item, pelas_linhas, dados)
         if not medido:
             return
         gasto, copias = medido
-    limite_s = max(30, round(gasto * 3) + 10)
+    limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
     pedido = Pedido(
         rodada.raiz,
         copias[0],
@@ -181,6 +205,7 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
             )
             for copia in copias:
                 copiar(raiz, copia)
+            os.environ[ordem.PASTA] = pasta
             rodada = Rodada(raiz, copias, mutar, fim, limites.avisar)
             for item in dados["arquivos"]:
                 _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)

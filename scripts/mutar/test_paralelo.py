@@ -134,7 +134,7 @@ class Paralelo(Repo):
 
         dados = aqui.rodar(self.raiz, "HEAD", motor, aqui.Limites(processos=3, avisar=lambda _: None))
         self.assertEqual((usados, dados["problemas"]), ([1], []))
-        self.assertIn("test_pasta_comum", dados["avisos"][0])
+        self.assertIn("test_pasta_comum", " ".join(dados["avisos"]))
 
 
 class Processos(Repo):

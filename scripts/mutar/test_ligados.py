@@ -22,7 +22,9 @@ class Ligados(Repo):
             "scripts__p__test_outro": "import os\n",
         }
         achados = self.ligar("scripts/p/alvo.py", **PACOTE, **testes)["scripts/p/alvo.py"]
-        self.assertEqual(achados, [f"scripts/p/test_{n}.py" for n in ("de", "modulo", "nome", "ponto", "relativo", "solto")])
+        self.assertEqual(
+            achados, [f"scripts/p/test_{n}.py" for n in ("de", "modulo", "nome", "ponto", "relativo", "solto")]
+        )
 
     def test_nome_solto_so_vale_de_quem_esta_acima(self):
         testes = {"scripts__test_cima": "A = 'alvo.py'\n", "scripts__q__test_lado": "A = 'alvo.py'\n"}
@@ -36,7 +38,9 @@ class Ligados(Repo):
             "scripts__p__test_a": "from scripts.p import apoio_de_teste\n",
             "scripts__p__test_b": "from scripts.p import meio\n",
         }
-        self.assertEqual(self.ligar("scripts/p/alvo.py", **PACOTE, **arquivos), {"scripts/p/alvo.py": ["scripts/p/test_a.py"]})
+        self.assertEqual(
+            self.ligar("scripts/p/alvo.py", **PACOTE, **arquivos), {"scripts/p/alvo.py": ["scripts/p/test_a.py"]}
+        )
 
     def test_sem_import_direto_vale_o_homonimo_que_alcanca(self):
         arquivos = {

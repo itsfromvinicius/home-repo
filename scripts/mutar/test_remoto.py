@@ -20,9 +20,12 @@ class Envio(Repo):
         self.escrever(".gitignore", "ignorado.py\n")
         for gancho in ("pre-commit", "commit-msg"):
             self.escrever(f".githooks/{gancho}", f"! git grep -q --cached proibido_{gancho[:3]} -- '*.py'\n")
-        self.escrever(remoto.VAZAMENTO, "import subprocess, sys\n"
-                      "achou = subprocess.run('git grep -q --cached proibido_vaz -- m.py', shell=True).returncode == 0\n"
-                      "sys.exit(achou and '--tudo-que-sobe' in sys.argv)\n")
+        self.escrever(
+            remoto.VAZAMENTO,
+            "import subprocess, sys\n"
+            "achou = subprocess.run('git grep -q --cached proibido_vaz -- m.py', shell=True).returncode == 0\n"
+            "sys.exit(achou and '--tudo-que-sobe' in sys.argv)\n",
+        )
         self.commitar()
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.publicado = self.git("rev-parse", "HEAD").strip()
@@ -60,8 +63,10 @@ class Envio(Repo):
         avisos = []
         dados = remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(avisos.append, chamar=self.gh(RODADA, vistos)))
         self.assertEqual(dados, {"ok": 1})
-        self.assertEqual([c for c in vistos[1] if not c.startswith((".githooks", "scripts/aprender"))],
-                         [".github/workflows/mutar-remoto.yml", ".gitignore", "m.py", "novo.py", remoto.MOLDE])
+        self.assertEqual(
+            [c for c in vistos[1] if not c.startswith((".githooks", "scripts/aprender"))],
+            [".github/workflows/mutar-remoto.yml", ".gitignore", "m.py", "novo.py", remoto.MOLDE],
+        )
         self.assertEqual(vistos[2], f"base: {self.publicado}\n")
         self.assertIn("anotacao.txt", " ".join(avisos))
         self.assertEqual(self.git("status", "--porcelain"), antes)
@@ -109,7 +114,11 @@ class Envio(Repo):
             raise KeyboardInterrupt
 
         with self.assertRaises(KeyboardInterrupt):
-            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(str, interrompe, self.gh(RODADA | {"status": "in_progress"}, vistos)))
+            remoto.rodar(
+                self.raiz,
+                self.publicado,
+                remoto.Ganchos(str, interrompe, self.gh(RODADA | {"status": "in_progress"}, vistos)),
+            )
         self.assertIn(("run", "cancel"), vistos)
         self.assertEqual((self.ramos(), self.git("status", "--porcelain")), ([], antes))
 

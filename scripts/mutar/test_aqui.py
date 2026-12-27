@@ -18,7 +18,13 @@ def motor_falso(pedido):
     codigo, _, _ = aqui.sem_mutante(copia, comando)
     alvo.write_text(original, encoding="utf-8")
     estado = "morto" if codigo else "vivo"
-    feito = {"arquivo": arquivo, "linha": max(linhas), "operador": "Lt", "codigo": "return a < b", "mutacao": "return a <= b"}
+    feito = {
+        "arquivo": arquivo,
+        "linha": max(linhas),
+        "operador": "Lt",
+        "codigo": "return a < b",
+        "mutacao": "return a <= b",
+    }
     return 3, [feito | {"estado": estado}]
 
 

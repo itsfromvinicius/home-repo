@@ -1,0 +1,104 @@
+import json
+import os
+import subprocess
+import unittest
+from importlib.util import find_spec
+
+from scripts.mutar import aqui, ordem
+from scripts.mutar.apoio_de_teste_mutar import Repo
+
+TESTES = """import subprocess
+import sys
+import unittest
+
+import m
+
+
+def anotar(nome):
+    with open("rodou", "a") as saida:
+        saida.write(nome + "\\n")
+
+
+class A(unittest.TestCase):
+    def test_nada(self):
+        anotar("nada")
+
+
+class B(unittest.TestCase):
+    def test_dobro(self):
+        anotar("dobro")
+        self.assertEqual(m.dobro(2), 4)
+
+
+class C(unittest.TestCase):
+    def test_por_fora(self):
+        anotar("por_fora")
+        feito = subprocess.run([sys.executable, "-c", "import m; print(m.triplo(2))"], capture_output=True, text=True)
+        self.assertEqual(feito.stdout, "6\\n")
+"""
+CODIGO = "def dobro(x):\n    return x * 2\n\n\ndef triplo(x):\n    return x * 3\n"
+
+
+class Ordem(Repo):
+    def setUp(self):
+        super().setUp()
+        self.commitar(m=CODIGO, test_m=TESTES)
+        self.mapas = self.pasta / "mapas"
+        self.mapas.mkdir()
+
+    def rodar(self, coletar=False):
+        (self.raiz / "rodou").unlink(missing_ok=True)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{ordem.PASTA: str(self.mapas)})
+        env.pop(ordem.COLETAR, None)
+        if coletar:
+            env[ordem.COLETAR] = "1"
+        comando = aqui.comando_em_ordem("m.py", ["test_m.py"])
+        feito = subprocess.run(
+            ["sh", "-c", comando], cwd=self.raiz, env=env, capture_output=True, text=True, timeout=90
+        )
+        return feito.returncode, (self.raiz / "rodou").read_text().split()
+
+    def mudar(self, de, para):
+        self.escrever("m.py", CODIGO.replace(de, para))
+
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_coleta_ve_a_linha_que_so_o_subprocesso_executa(self):
+        self.assertEqual(self.rodar(coletar=True)[0], 0)
+        linhas = json.loads((self.mapas / ordem.nome_do_mapa("m.py")).read_text())["linhas"]
+        self.assertEqual((linhas["2"], linhas["6"]), (["test_m.B.test_dobro"], ["test_m.C.test_por_fora"]))
+
+    def mapa(self, **dados):
+        (self.mapas / ordem.nome_do_mapa("m.py")).write_text(json.dumps(dados))
+
+    def test_mutante_roda_so_quem_passa_pela_linha(self):
+        self.mapa(linhas={"6": ["test_m.C.test_por_fora"]})
+        self.mudar("x * 3", "x * 4")
+        self.assertEqual(self.rodar(), (1, ["por_fora"]))
+        self.mudar("x * 3", "3 * x")
+        self.assertEqual(self.rodar(), (0, ["por_fora"]))
+
+    def test_linha_que_a_cobertura_nao_ve_ou_roda_solta_roda_o_arquivo_todo(self):
+        todos = ["nada", "dobro", "por_fora"]
+        self.mudar("x * 3", "3 * x")
+        for dados in (
+            {},
+            {"linhas": {"6": ["test_m.A.test_nada"]}, "soltas": ["6"]},
+            {"linhas": {"6": []}, "tudo": True},
+        ):
+            with self.subTest(dados):
+                self.mapa(**dados)
+                self.assertEqual(self.rodar(), (0, todos))
+
+    def test_teste_que_abre_processo_sem_a_cobertura_entra_sempre(self):
+        mapa = {"linhas": {"6": ["test_m.A.test_nada"]}, "cegos": ["test_m.C.test_por_fora"]}
+        self.assertEqual(ordem.selecionar(mapa, [6]), {"test_m.A.test_nada", "test_m.C.test_por_fora"})
+
+    def test_quem_matou_na_linha_roda_primeiro_no_proximo_mutante(self):
+        self.mudar("x * 2", "x * 5")
+        self.assertEqual(self.rodar(), (1, ["nada", "dobro"]))
+        self.mudar("x * 2", "x * 7")
+        self.assertEqual(self.rodar(), (1, ["dobro"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

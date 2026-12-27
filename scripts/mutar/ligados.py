@@ -47,7 +47,9 @@ def _do_from(no, pasta, arquivos):
     modulo = _modulo(partes, arquivos) or (_por_nome(".".join(partes), pasta, arquivos) if partes else [])
     filhos = []
     for apelido in no.names:
-        filhos += _modulo([*partes, apelido.name], arquivos) or _por_nome(".".join([*partes, apelido.name]), pasta, arquivos)
+        filhos += _modulo([*partes, apelido.name], arquivos) or _por_nome(
+            ".".join([*partes, apelido.name]), pasta, arquivos
+        )
     return filhos or modulo
 
 

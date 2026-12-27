@@ -1,0 +1,221 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from contextlib import suppress
+from pathlib import Path
+
+PASTA = "MUTAR_ORDEM"
+COLETAR = "MUTAR_COLETAR"
+TESTE = "MUTAR_TESTE"
+LINHAS = "MUTAR_LINHAS"
+LIGA_NO_FILHO = "COVERAGE_PROCESS_START"
+CONFIG = "[run]\nparallel = true\ncontext = ${{{teste}}}\ndata_file = {dados}\ninclude =\n    {fonte}\n"
+
+
+def nome_do_mapa(arquivo):
+    return arquivo.replace("/", "__") + ".mapa.json"
+
+
+def linhas_trocadas(arquivo):
+    feito = subprocess.run(["git", "diff", "-U0", "HEAD", "--", arquivo], capture_output=True, text=True)
+    linhas = []
+    for linha in feito.stdout.splitlines():
+        if linha.startswith("@@ -"):
+            inicio, _, quantas = linha.split()[1][1:].partition(",")
+            linhas += range(int(inicio), int(inicio) + max(1, int(quantas or 1)))
+    return linhas
+
+
+def _ler_json(caminho):
+    try:
+        return json.loads(Path(caminho).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _gravar(caminho, dados):
+    with tempfile.NamedTemporaryFile("w", dir=Path(caminho).parent, delete=False, encoding="utf-8") as saida:
+        json.dump(dados, saida)
+    os.replace(saida.name, caminho)
+
+
+def _matadores(pasta, arquivo, linhas):
+    return [Path(pasta, f"{nome_do_mapa(arquivo)}.matou-{linha}") for linha in linhas]
+
+
+def ler_mapa(pasta, arquivo):
+    return _ler_json(Path(pasta, nome_do_mapa(arquivo)))
+
+
+def selecionar(mapa, linhas):
+    vistas, soltas = mapa.get("linhas", {}), set(mapa.get("soltas", []))
+    if not linhas or mapa.get("tudo") or any(str(n) not in vistas or str(n) in soltas for n in linhas):
+        return None
+    return {teste for n in linhas for teste in vistas[str(n)]} | set(mapa.get("cegos", []))
+
+
+def prioridade(pasta, arquivo, linhas):
+    mapa = ler_mapa(pasta, arquivo)
+    ultimos = [_ler_json(c).get("teste") for c in _matadores(pasta, arquivo, linhas)]
+    passam = {teste for linha in linhas for teste in mapa.get("linhas", {}).get(str(linha), [])}
+    tempos = mapa.get("tempos", {})
+    ordem = [t for t in ultimos if t] + sorted(passam, key=lambda t: (tempos.get(t, 0), t))
+    return {teste: posicao for posicao, teste in reversed(list(enumerate(ordem)))}
+
+
+def achatar(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from achatar(item)
+        else:
+            yield item
+
+
+def ordenar(testes, prioridades):
+    classes = {}
+    for teste in testes:
+        classes.setdefault(type(teste), []).append(teste)
+    ultimo = len(prioridades)
+
+    def peso(teste):
+        return prioridades.get(teste.id(), ultimo)
+
+    grupos = sorted(classes.values(), key=lambda grupo: min(map(peso, grupo)))
+    return [teste for grupo in grupos for teste in sorted(grupo, key=peso)]
+
+
+class Carregador(unittest.TestLoader):
+    def __init__(self, prioridades, escolhidos):
+        super().__init__()
+        self.prioridades = prioridades
+        self.escolhidos = escolhidos
+
+    def loadTestsFromNames(self, names, module=None):
+        testes = list(achatar(super().loadTestsFromNames(names, module)))
+        if self.escolhidos is not None:
+            testes = [t for t in testes if t.id() in self.escolhidos] or testes
+        return self.suiteClass(ordenar(testes, self.prioridades))
+
+
+class Resultado(unittest.TextTestResult):
+    cobertura = None
+    primeiro_a_falhar = None
+    tempos = {}
+
+    def startTest(self, test):
+        os.environ[TESTE] = test.id()
+        if self.cobertura:
+            self.cobertura.switch_context(test.id())
+        self.inicio = time.monotonic()
+        super().startTest(test)
+
+    def stopTest(self, test):
+        super().stopTest(test)
+        type(self).tempos[test.id()] = time.monotonic() - self.inicio
+        os.environ[TESTE] = ""
+        if self.cobertura:
+            self.cobertura.switch_context("")
+        if (self.failures or self.errors) and not type(self).primeiro_a_falhar:
+            type(self).primeiro_a_falhar = test.id()
+
+
+def rodar_testes(testes, prioridades, escolhidos=None):
+    programa = unittest.main(
+        module=None,
+        argv=["python -m unittest", "-f", *testes],
+        testLoader=Carregador(prioridades, escolhidos),
+        testRunner=unittest.TextTestRunner(resultclass=Resultado, failfast=True, warnings="default"),
+        exit=False,
+    )
+    resultado = programa.result
+    if not resultado.wasSuccessful():
+        return 1
+    return 0 if resultado.testsRun or resultado.skipped else 5
+
+
+def _iniciar_cobertura(pasta, fonte):
+    try:
+        import coverage
+
+        config = Path(pasta, "coveragerc")
+        config.write_text(CONFIG.format(teste=TESTE, dados=Path(pasta, "cobertura"), fonte=fonte), encoding="utf-8")
+        os.environ.setdefault(TESTE, "")
+        os.environ[LIGA_NO_FILHO] = str(config)
+        cobertura = coverage.Coverage(config_file=str(config))
+        cobertura.start()
+    except Exception as erro:  # noqa: BLE001
+        print(f"sem cobertura por teste: {erro}", file=sys.stderr)
+        return None
+    return cobertura
+
+
+def _vigiar_filhos(cegos):
+    def olhar(evento, args):
+        if evento == "subprocess.Popen" and args[3] is not None and LIGA_NO_FILHO not in args[3]:
+            cegos.add(os.environ.get(TESTE, ""))
+
+    sys.addaudithook(olhar)
+
+
+def _gravar_mapa(cobertura, pasta, arquivo, cegos):
+    cobertura.stop()
+    cobertura.save()
+    cobertura.combine()
+    dados = cobertura.get_data()
+    linhas, soltas = {}, set()
+    for medido in dados.measured_files():
+        for linha, contextos in dados.contexts_by_lineno(medido).items():
+            partes = [{p for p in contexto.split("|") if p} for contexto in contextos]
+            if not all(partes):
+                soltas.add(str(linha))
+            linhas[str(linha)] = sorted(set(linhas.get(str(linha), [])).union(*partes))
+    mapa = {
+        "linhas": linhas,
+        "soltas": sorted(soltas),
+        "cegos": sorted(cegos - {""}),
+        "tudo": "" in cegos,
+        "tempos": Resultado.tempos,
+    }
+    _gravar(Path(pasta, nome_do_mapa(arquivo)), mapa)
+
+
+def coletar(pasta, arquivo, testes):
+    cobertura = _iniciar_cobertura(pasta, Path(arquivo).resolve())
+    Resultado.cobertura = cobertura
+    cegos = set()
+    if cobertura:
+        _vigiar_filhos(cegos)
+    codigo = rodar_testes(testes, {})
+    if cobertura:
+        try:
+            _gravar_mapa(cobertura, pasta, arquivo, cegos)
+        except Exception as erro:  # noqa: BLE001
+            print(f"sem cobertura por teste: {erro}", file=sys.stderr)
+    return codigo
+
+
+def main(argv):
+    arquivo, *testes = argv
+    sys.path[0] = os.getcwd()
+    pasta = os.environ.get(PASTA)
+    if not pasta:
+        return rodar_testes(testes, {})
+    if os.environ.pop(COLETAR, None):
+        return coletar(pasta, arquivo, testes)
+    pedidas = os.environ.pop(LINHAS, "")
+    linhas = [int(n) for n in pedidas.split(",") if n] or linhas_trocadas(arquivo)
+    escolhidos = selecionar(ler_mapa(pasta, arquivo), linhas)
+    codigo = rodar_testes(testes, prioridade(pasta, arquivo, linhas), escolhidos)
+    if Resultado.primeiro_a_falhar:
+        with suppress(OSError):
+            for caminho in _matadores(pasta, arquivo, linhas):
+                _gravar(caminho, {"teste": Resultado.primeiro_a_falhar})
+    return codigo
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
