@@ -1,6 +1,8 @@
 #!/bin/bash
 set -uo pipefail
-rede=$1 pagina=$2 minimo=$3 janela=$4
+rede=$1 pagina=$2 chrome=$3 minimo=$4 janela=$5
+shift 5
+parar=("$@")
 aqui=$(cd "$(dirname "$0")" && pwd)
 baixo=0 volta=0 dito=
 avisar() {
@@ -9,9 +11,12 @@ avisar() {
   done
 }
 fechar() {
-  systemctl --user stop "$pagina"
+  systemctl --user stop "$pagina" "$chrome"
+  timeout 15 "${parar[@]}"
+  limpo=$?
   avisar "FECHEI. $1. O dono deve parar e esperar; não tentar de novo."
-  exec "$aqui/login.sh" "$rede" parar
+  [ $limpo = 0 ] || exec "${parar[@]}"
+  exit 0
 }
 while systemctl --user is-active --quiet "$pagina"; do
   livre=$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)

@@ -128,7 +128,7 @@ ligar)
   for _ in $(seq 60); do curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
   curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$PORTA/"
   systemctl --user stop "$VIGIA.service" 2>/dev/null || true
-  systemd-run --user --unit="$VIGIA" --collect --quiet -p Restart=on-failure -p RuntimeMaxSec=45min --setenv=PATH="$PATH" -- "$G/vigia.sh" "$REDE" "$LOGIN.service" "$FECHA_MB" "$JANELA_MIN"
+  systemd-run --user --unit="$VIGIA" --collect --quiet -p Restart=on-failure -p RuntimeMaxSec=45min --setenv=PATH="$PATH" -- "$G/vigia.sh" "$REDE" "$LOGIN.service" "$CHROME.service" "$FECHA_MB" "$JANELA_MIN" "$G/login.sh" "$REDE" parar
   tailscale serve --bg --https=$PUB "http://127.0.0.1:$PORTA" >/dev/null
   echo "no ar: https://$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))'):$PUB/"
   trap - EXIT

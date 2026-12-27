@@ -33,7 +33,7 @@ FALSOS = {
         *" list-timers "*) cat "$F/timers" 2>/dev/null || echo "[]"; exit;;
         *" list-units "*) cat "$F/servicos" 2>/dev/null; exit 0;;
         *" is-active "*) [ -e "$F/unidade-$u" ];;
-        *" stop "*) rm -f "$F/unidade-$u";;
+        *" stop "*) for u in "$@"; do rm -f "$F/unidade-${u%.service}"; done;;
         *" show "*) [ -e "$F/unidade-$u" ] && echo loaded || echo not-found;;
         esac
     """,
@@ -110,7 +110,7 @@ class NaJanela(unittest.TestCase):
         return arquivo.read_text() if arquivo.exists() else ""
 
     def esperar(self, pronto):
-        fim = time.monotonic() + 15
+        fim = time.monotonic() + 40
         while not pronto():
             self.assertLess(time.monotonic(), fim)
             time.sleep(0.02)
@@ -263,11 +263,13 @@ class NaJanela(unittest.TestCase):
             self.assertEqual((codigo, "não consegui conferir" in dito), (1, True), dito)
             self.nada_sobrou()
 
-    def vigiar(self, rede="facebook"):
+    def vigiar(self, rede="facebook", parar=None):
         (self.casa / "home-repo/scripts/crew.py").write_text(
-            "import os, sys\nopen(os.environ['F'] + '/avisos', 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+            "import glob, os, sys\nf = os.environ['F']\naberto = glob.glob(f + '/unidade-*-chrome')\n"
+            "open(f + '/avisos', 'a').write(' '.join(sys.argv[1:]) + (' CHROME ABERTO' if aberto else '') + '\\n')\n"
         )
         ordem = self.unidade(f"robo-{rede}-vigia").split("--\n")[1].split()
+        ordem = [*ordem[:6], *parar] if parar else ordem
         vigia = subprocess.Popen(ordem, env=self.ambiente, stdout=subprocess.DEVNULL)
         self.addCleanup(vigia.kill)
         return ordem, vigia
@@ -289,7 +291,13 @@ class NaJanela(unittest.TestCase):
                 (self.f / "livre").write_text("800")
                 ordem, vigia = self.vigiar(rede)
                 self.assertIn(f"--setenv=PATH={self.ambiente['PATH']}\n", self.unidade(f"robo-{rede}-vigia"))
-                self.assertEqual(ordem[1:], [rede, f"robo-{rede}-login.service", "800", "60"])
+                self.assertEqual(
+                    ordem[1:],
+                    [
+                        *(rede, f"robo-{rede}-login.service", f"robo-{rede}-chrome.service", "800", "60"),
+                        *(str(chrome.LOGIN), rede, "parar"),
+                    ],
+                )
                 with self.assertRaises(subprocess.TimeoutExpired):
                     vigia.wait(timeout=1)
                 self.assertTrue(self.unidade(f"robo-{rede}-login"))
@@ -301,6 +309,18 @@ class NaJanela(unittest.TestCase):
                 self.assertEqual(vigia.wait(timeout=30), 0)
                 self.nada_sobrou()
         self.assertEqual([self.avisos().count(f"tell {quem}") for quem in ("chief", "home-capas-shorts")], [2, 2])
+        self.assertNotIn("CHROME ABERTO", self.avisos())
+
+    def test_vigia_usa_o_parar_que_recebeu(self):
+        self.pedir("ligar")
+        em_uso = self.casa / "em-uso.sh"
+        em_uso.write_text(f'#!/bin/bash\necho "$*" >> "$F/pedidos"\nexec "{chrome.LOGIN}" "$@"\n')
+        em_uso.chmod(0o700)
+        (self.f / "livre").write_text("799")
+        _, vigia = self.vigiar(parar=[str(em_uso), "parar"])
+        self.assertEqual(vigia.wait(timeout=30), 0)
+        self.assertEqual((self.f / "pedidos").read_text(), "parar\n")
+        self.nada_sobrou()
 
     def test_post_novo_no_meio_avisa_uma_vez_e_fecha_20_min_antes(self):
         self.pedir("ligar")
