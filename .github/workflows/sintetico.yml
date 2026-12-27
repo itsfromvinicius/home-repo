@@ -19,6 +19,8 @@ jobs:
           echo 'ad80ac045fcce478d4721e766dbb5538d1058efe97bbcb26f21ef674d951e5bcc81357ef0bf6f182ca7392349f53e3307843263ccf0a25e6c6ea79f2c68e660a  lab/pw' | sha512sum -c -
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://registry.npmjs.org/gpt-tokenizer/-/gpt-tokenizer-4.1.2.tgz' -o lab/tok
           echo 'e46c1c2dc65de88a8276b1934cf7282aa6c993c7025871eca131d1fee40664a4f6f4215c9c9120ebdaa2b066ca7ac429cf146af7240ee25060b1a67c49ac1c19  lab/tok' | sha512sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://registry.npmjs.org/pngjs/-/pngjs-7.0.0.tgz' -o lab/png
+          echo '2ca5aa589461b2dc98a3da46be0a2bfe2be4db0f787928c4dd1195bb32c696bdcd983f1b7fb45c606cded6635d10744fe9344feab32e0c7939b78e219d3472a3  lab/png' | sha512sum -c -
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-linux-x64' -o lab/ab
           echo '02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603  lab/ab' | sha256sum -c -
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/lightpanda-io/browser/releases/download/1.0.11/lightpanda-x86_64-linux' -o lab/lp
@@ -49,13 +51,25 @@ jobs:
           async function cmd(...args){const {stdout}=await exec(...args,{timeout:6000,maxBuffer:500000});traffic+=stdout+'\n';return stdout.trim()}
           const ab=(...a)=>cmd('/tmp/agent-browser',a),pin=(...a)=>cmd('/tmp/pinchtab',a);
           function spawn(bin,args){const proc=cp.spawn(bin,args,{stdio:'ignore'});proc.on('error',()=>out.spawn=false);return proc}
+          let rpc;
+          async function light(){
+           stage='lp-connect';const ws=new WebSocket('ws://127.0.0.1:9222');await new Promise((ok,err)=>{ws.onopen=ok;ws.onerror=err});
+           let id=0,sessionId;const pending=new Map();
+           ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const [ok,err]=pending.get(m.id);pending.delete(m.id);if(m.error)err(Error(m.error.message));else ok(m.result)}};
+           rpc=(method,params={})=>new Promise((ok,err)=>{const i=++id;pending.set(i,[ok,err]);ws.send(JSON.stringify({id:i,method,params,sessionId}));setTimeout(()=>{if(pending.delete(i))err(Error('timeout'))},3000).unref()});
+           stage='lp-context';const {browserContextId}=await rpc('Target.createBrowserContext');
+           stage='lp-target';const {targetId}=await rpc('Target.createTarget',{url:'about:blank',browserContextId});
+           stage='lp-attach';sessionId=(await rpc('Target.attachToTarget',{targetId,flatten:true})).sessionId;
+           await rpc('Page.enable');
+          }
+          async function evaluate(expression){const r=await rpc('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error('eval failed');return r.result.value}
           async function launch(){
            stage='motor';
            if(mode==='ardia'){
             const child=cp.spawn('/tmp/ardia',['--appimage-extract-and-run',base+'0'],{stdio:['ignore','ignore','pipe']});let info='';child.stderr.on('data',v=>info+=v.toString().slice(0,200));await sleep(9000);out.exit=child.exitCode;out.hint=['Vulkan','sandbox','display','shared libraries','permission','GPU','space','FUSE'].filter(x=>info.toLowerCase().includes(x.toLowerCase()));stage='sem-controle-verificado';throw Error();
            }
            if(mode==='pin'){
-            process.env.PINCHTAB_CONFIG='/tmp/config.json';stage='pin-init';await exec('/tmp/pinchtab',['config','init'],{timeout:4000});const conf=JSON.parse(read('/tmp/config.json'));conf.browser={...conf.browser,binary:shell};conf.security={...conf.security,allowEvaluate:true,allowedDomains:['127.0.0.1','localhost']};fs.writeFileSync('/tmp/config.json',JSON.stringify(conf));spawn('/tmp/pinchtab',['server']);await sleep(1000);return;
+            process.chdir(process.env.HOME);process.env.PINCHTAB_CONFIG=process.env.HOME+'/config.json';stage='pin-init';await exec('/tmp/pinchtab',['config','init'],{timeout:4000});const conf=JSON.parse(read(process.env.PINCHTAB_CONFIG));conf.browser={...conf.browser,binary:shell};conf.security={...conf.security,allowEvaluate:true,allowedDomains:['127.0.0.1','localhost']};fs.writeFileSync(process.env.PINCHTAB_CONFIG,JSON.stringify(conf));spawn('/tmp/pinchtab',['server']);await sleep(1000);return;
            }
            if(mode==='lp')spawn('/tmp/lightpanda',['serve','--port','9222']);
            else if(mode==='ob')spawn('/tmp/obscura',['serve','--port','9222','--allow-private-network']);
@@ -63,18 +77,18 @@ jobs:
            for(let i=0;i<80;i++){
             const ready=await new Promise(r=>{const s=require('net').connect(9222,'127.0.0.1',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});if(ready)break;await sleep(50);
            }
-           stage='controle';
+           stage='controle';if(mode==='lp')return light();
            if(['ab','refs'].includes(mode)){await ab('--cdp','9222','get','title');return}
            browser=await chromium.connectOverCDP(['ob','lp'].includes(mode)?'ws://127.0.0.1:9222':'http://127.0.0.1:9222',{timeout:5000});
            const context=browser.contexts()[0]||await browser.newContext();page=context.pages()[0]||await context.newPage();page.setDefaultTimeout(3000);
           }
-          async function go(url){stage='abrir';if(['ab','refs'].includes(mode))return ab('open',url);if(mode==='pin')return pin('nav',url);if(mode==='lp'){stage='lp-navigate';const session=await page.context().newCDPSession(page);await session.send('Page.navigate',{url});await page.waitForFunction('!!document.querySelector("#save")');return}await page.goto(url,{waitUntil:'domcontentloaded'})}
-          async function click(id){stage=id;if(mode==='refs'){const snap=await ab('snapshot','-i');const line=snap.split('\n').find(x=>x.toLowerCase().includes(id));const ref=line?.match(/\be\d+/)?.[0];if(!ref)throw Error('missing ref');return ab('click','@'+ref)}if(mode==='ab')return ab('click','#'+id);if(mode==='pin')return pin('click','#'+id);await page.click('#'+id)}
+          async function go(url){stage='abrir';if(['ab','refs'].includes(mode))return ab('open',url);if(mode==='pin')return pin('nav',url);if(mode==='lp'){stage='lp-navigate';await rpc('Page.navigate',{url});for(let i=0;i<30;i++){if(await evaluate('!!document.querySelector("#save")'))return;await sleep(20)}throw Error('navigation failed')}await page.goto(url,{waitUntil:'domcontentloaded'})}
+          async function click(id){stage=id;if(mode==='lp'){const ok=await evaluate(`(document.querySelector('#${id}').click(),true)`);if(!ok)throw Error('click failed');return}if(mode==='refs'){const snap=await ab('snapshot','-i');const line=snap.split('\n').find(x=>x.toLowerCase().includes(id));const ref=line?.match(/\be\d+/)?.[0];if(!ref)throw Error('missing ref');return ab('click','@'+ref)}if(mode==='ab')return ab('click','#'+id);if(mode==='pin')return pin('click','#'+id);await page.click('#'+id)}
           async function readState(){stage='ler';const expr=`'LAB:'+document.querySelector('#status').textContent+':'+(document.documentElement.scrollWidth>innerWidth?'wide':'ok')+':END'`;
-           const result=['ab','refs'].includes(mode)?await ab('eval',expr):mode==='pin'?await pin('eval',expr):await page.evaluate(expr);
-           if(page)traffic+=result+'\n';const match=result.match(/LAB:(\w+):(wide|ok):END/);if(!match)throw Error();return match.slice(1)
+           const result=mode==='lp'?await evaluate(expr):['ab','refs'].includes(mode)?await ab('eval',expr):mode==='pin'?await pin('eval',expr):await page.evaluate(expr);
+           if(page||mode==='lp')traffic+=result+'\n';const match=result.match(/LAB:(\w+):(wide|ok):END/);if(!match)throw Error();return match.slice(1)
           }
-          async function image(){stage='png';const p='/tmp/test.png';if(['ab','refs'].includes(mode))await ab('screenshot',p);else if(mode==='pin')await pin('screenshot','-o',p);else await page.screenshot({path:p,timeout:3000}); const buf=fs.readFileSync(p);if(buf.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();return [buf.readUInt32BE(16),buf.readUInt32BE(20),crypto.createHash('sha256').update(buf).digest('hex').slice(0,12)]}
+          async function image(){stage='png';const p='/tmp/test.png';if(mode==='lp'){const shot=await rpc('Page.captureScreenshot',{format:'png'});fs.writeFileSync(p,Buffer.from(shot.data,'base64'))}else if(['ab','refs'].includes(mode))await ab('screenshot',p);else if(mode==='pin')await pin('screenshot','-o',p);else await page.screenshot({path:p,timeout:3000}); const buf=fs.readFileSync(p);if(buf.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();const rgb=require('/tmp/png').PNG.sync.read(buf);return [rgb.width,rgb.height,crypto.createHash('sha256').update(rgb.data).digest('hex').slice(0,12),rgb.data.subarray(4*(rgb.width*15+1150),4*(rgb.width*15+1150)+3).toString('hex')]}
           async function run(){
            await new Promise(r=>server.listen(8000,'127.0.0.1',r));const start=performance.now(),c=cpu();let timer=setInterval(memory,100);out.cases=[];
            try{
@@ -89,7 +103,7 @@ jobs:
             let png;try{png=await image()}catch{png=false}
             out.cases.push({n,found,png,ms:Math.round(performance.now()-t),cpu:Math.round((cpu()-cc)/1000)});
            }
-           }catch(e){out.failed=stage;out.tags=['requires','config','auth','port','missing ref','token','not allowed','refused','disabled','insecure','not implemented','not available','unsupported','profile','directory','detect','modification','not running','permission','not enabled','invalid','unknown','binary','server','connect','denied','browser','executable','security','access','blocked','private','not ready','timed out','not supported','initializ','cannot','failed','initial','chrome','timeout','session','protocol','target','context','frame','page','not found','navigation','detached','closed','not a function'].filter(k=>String(e.message).toLowerCase().includes(k));out.code=String(e.code||e.name).slice(0,18);out.reason=['ENOENT','permission denied','not supported','ECONNREFUSED','Timeout','unknown flag','unknown argument','unknown command','blocked','not found','Target closed','closed','invalid','sandbox','failed to launch'].find(k=>String(e.message).toLowerCase().includes(k.toLowerCase()))||'other'}
+           }catch(e){out.failed=stage;out.tags=['operation not permitted','mode','unsafe','write','writing','flag','requires','config','auth','port','missing ref','token','not allowed','refused','disabled','insecure','not implemented','not available','unsupported','profile','directory','detect','modification','not running','permission','not enabled','invalid','unknown','binary','server','connect','denied','browser','executable','security','access','blocked','private','not ready','timed out','not supported','initializ','cannot','failed','initial','chrome','timeout','session','protocol','target','context','frame','page','not found','navigation','detached','closed','not a function'].filter(k=>[e.message,e.stdout,e.stderr].join(' ').toLowerCase().includes(k));out.code=String(e.code||e.name).slice(0,18);out.reason=['ENOENT','permission denied','not supported','ECONNREFUSED','Timeout','unknown flag','unknown argument','unknown command','blocked','not found','Target closed','closed','invalid','sandbox','failed to launch'].find(k=>String(e.message).toLowerCase().includes(k.toLowerCase()))||'other'}
            clearInterval(timer);memory();out.peakKiB=peak;out.totalMs=Math.round(performance.now()-start);out.cpuMs=Math.round((cpu()-c)/1000);
            out.tokens=require('/tmp/tok/cjs/encoding/o200k_base.js').encode(traffic).length;
            console.log('RESULT '+JSON.stringify(out));process.exit(0)
@@ -99,9 +113,10 @@ jobs:
           cat >lab/iniciar <<'END_SH'
           set -eu
           cd /tmp
-          export HOME=/tmp LANG=C.UTF-8 XDG_RUNTIME_DIR=/tmp/runtime LIGHTPANDA_DISABLE_TELEMETRY=true
+          mkdir -m 700 /tmp/home
+          export HOME=/tmp/home LANG=C.UTF-8 XDG_RUNTIME_DIR=/tmp/runtime LIGHTPANDA_DISABLE_TELEMETRY=true
           mkdir -m 700 runtime
-          for pkg in pw tok; do mkdir "$pkg"; tar xzf /lab/"$pkg" -C "$pkg" --strip-components=1; done
+          for pkg in pw tok png; do mkdir "$pkg"; tar xzf /lab/"$pkg" -C "$pkg" --strip-components=1; done
           export SHELL_BIN=$(find /ms-playwright -name chrome-headless-shell -type f | head -1)
           test -x "$SHELL_BIN"
           case "$1" in
@@ -125,4 +140,4 @@ jobs:
           }
           for order in 'pw map ab refs' 'refs ab map pw' 'map pw refs ab'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; done; done
           i=0
-          for order in 'lp ob pin ardia' 'pin ob lp' 'ob lp pin'; do i=$((i+1)); for tool in $order; do measure "$tool" "$i"; done; done
+          for order in 'lp ob pin' 'pin ob lp' 'ob lp pin'; do i=$((i+1)); for tool in $order; do measure "$tool" "$i"; done; done
