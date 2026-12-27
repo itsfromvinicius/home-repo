@@ -26,6 +26,7 @@ DA_SUITE = (
 EXIGIDOS = (*DA_SUITE, REGISTRO, check_da_porta.NOME)
 CORRIDA = re.compile(r"/actions/runs/(\d+)")
 PAUSA_S, ESPERA_DO_REGISTRO_S, ESPERA_DO_CI_S, VOLTAS = 20, 10 * 60, 40 * 60, 5
+ESPERA_DO_DISPARO_S, DISPAROS = 2 * 60, 3
 
 
 class Vermelha(Recusa):
@@ -42,9 +43,22 @@ def vermelhos(ultimos):
     }
 
 
+def preso(nome, um):
+    return nome not in EXIGIDOS and um["status"] != "completed" and um["conclusion"] == "success"
+
+
 def verdes(ultimos):
     passaram = {nome for nome, um in ultimos.items() if um["conclusion"] == "success"}
-    return all(um["status"] == "completed" for um in ultimos.values()) and passaram.issuperset(EXIGIDOS)
+    acabaram = all(um["status"] == "completed" or preso(nome, um) for nome, um in ultimos.items())
+    return acabaram and passaram.issuperset(EXIGIDOS)
+
+
+def ler_checks(repo, head):
+    ultimos = check_da_porta.ultimos(repo, head)
+    if any(preso(nome, um) for nome, um in ultimos.items()):
+        time.sleep(PAUSA_S)
+        ultimos = check_da_porta.ultimos(repo, head)
+    return ultimos
 
 
 def esperar_ate(pronto, limite, oque):
@@ -74,7 +88,7 @@ def repetir_ou_recusar(repo, corrida):
 
 
 def prontos(repo, head, registro_a_caminho):
-    ultimos = check_da_porta.ultimos(repo, head)
+    ultimos = ler_checks(repo, head)
     ruins = vermelhos(ultimos)
     da_suite = {
         achado[1]
@@ -103,7 +117,7 @@ def exigir_que_pode(ambiente):
         raise Recusa(f"alguém tirou a etiqueta {PRONTA}")
     if not check_da_porta.aberta(repo, head, porta.marca_do_corpo(pr["body"])):
         raise Recusa("o check Porta não está verde para este commit e este corpo")
-    if not verdes(check_da_porta.ultimos(repo, head)):
+    if not verdes(ler_checks(repo, head)):
         raise Recusa("falta um check verde neste commit")
     return pr
 
@@ -112,14 +126,22 @@ def ponta(repo, ramo):
     return gh(f"repos/{repo}/git/ref/heads/{ramo}")["object"]["sha"]
 
 
-def somar(ambiente, ramo, antes, dono):
+def criar_ramo(repo, ramo, commit):
+    gh(f"repos/{repo}/git/refs", "--input", "-", entrada=json.dumps({"ref": f"refs/heads/{ramo}", "sha": commit}))
+
+
+def apagar_ramo(repo, ramo):
+    gh(f"repos/{repo}/git/refs/heads/{ramo}", "--method", "DELETE")
+
+
+def somar(ambiente, rascunho, antes, dono):
     repo, titulo = ambiente["GITHUB_REPOSITORY"], f"Merge pull request #{ambiente['NUMERO']}"
     try:
         junto = gh(
             f"repos/{repo}/merges",
             "--input",
             "-",
-            entrada=json.dumps({"base": ramo, "head": ambiente["HEAD"], "commit_message": titulo}),
+            entrada=json.dumps({"base": rascunho, "head": ambiente["HEAD"], "commit_message": titulo}),
         )
     except subprocess.CalledProcessError as erro:
         if "409" not in (erro.stderr or ""):
@@ -128,7 +150,7 @@ def somar(ambiente, ramo, antes, dono):
     if not junto:
         raise Recusa("a main já tem este commit")
     autor = {"name": dono["login"], "email": f"{dono['id']}+{dono['login']}@users.noreply.github.com"}
-    soma = gh(
+    return gh(
         f"repos/{repo}/git/commits",
         "--input",
         "-",
@@ -141,24 +163,37 @@ def somar(ambiente, ramo, antes, dono):
             }
         ),
     )["sha"]
-    gh(
-        f"repos/{repo}/git/refs/heads/{ramo}",
-        "--method",
-        "PATCH",
-        "--input",
-        "-",
-        entrada=json.dumps({"sha": soma, "force": True}),
-    )
-    return soma
+
+
+def corridas(repo, soma):
+    pedido = f"repos/{repo}/actions/workflows/{SUITE}/runs?event=workflow_dispatch&head_sha={soma}"
+    return gh(pedido)["workflow_runs"]
+
+
+def pedir_os_testes(repo, ramo):
+    try:
+        gh(f"repos/{repo}/actions/workflows/{SUITE}/dispatches", "--input", "-", entrada=json.dumps({"ref": ramo}))
+    except subprocess.CalledProcessError as erro:
+        if "422" not in (erro.stderr or ""):
+            raise
+
+
+def disparar(repo, ramo, soma):
+    for _ in range(DISPAROS):
+        pedir_os_testes(repo, ramo)
+        fim = time.monotonic() + ESPERA_DO_DISPARO_S
+        while time.monotonic() < fim:
+            time.sleep(PAUSA_S)
+            if corridas(repo, soma):
+                return
+    raise Recusa(f"o teste da soma {soma} não começou em {DISPAROS} disparos")
 
 
 def testar(repo, ramo, soma):
-    gh(f"repos/{repo}/actions/workflows/{SUITE}/dispatches", "--input", "-", entrada=json.dumps({"ref": ramo}))
+    disparar(repo, ramo, soma)
 
     def passou():
-        achadas = gh(f"repos/{repo}/actions/workflows/{SUITE}/runs?event=workflow_dispatch&head_sha={soma}")[
-            "workflow_runs"
-        ]
+        achadas = corridas(repo, soma)
         if not achadas or achadas[0]["status"] != "completed":
             return False
         if achadas[0]["conclusion"] != "success":
@@ -201,15 +236,20 @@ def tentar(ambiente, ramo):
     repo, principal = ambiente["GITHUB_REPOSITORY"], ambiente["PRINCIPAL"]
     dono = exigir_que_pode(ambiente)["base"]["repo"]["owner"]
     antes = ponta(repo, principal)
-    gh(f"repos/{repo}/git/refs", "--input", "-", entrada=json.dumps({"ref": f"refs/heads/{ramo}", "sha": antes}))
+    rascunho = f"{ramo}-rascunho"
+    criar_ramo(repo, rascunho, antes)
     try:
-        soma = somar(ambiente, ramo, antes, dono)
+        soma = somar(ambiente, rascunho, antes, dono)
+    finally:
+        apagar_ramo(repo, rascunho)
+    criar_ramo(repo, ramo, soma)
+    try:
         testar(repo, ramo, soma)
         exigir_que_pode(ambiente)
         levar_os_checks(repo, ambiente["HEAD"], soma)
         return soma if avancar(repo, principal, antes, soma) else None
     finally:
-        gh(f"repos/{repo}/git/refs/heads/{ramo}", "--method", "DELETE")
+        apagar_ramo(repo, ramo)
 
 
 def juntar(ambiente):

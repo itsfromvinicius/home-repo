@@ -14,6 +14,7 @@ def erro(codigo):
 class GitHub:
     def __init__(self):
         self.ramos, self.somas = {"main": "m0"}, 0
+        self.nasceu, self.disparos_perdidos, self.recusa_disparo = {}, 0, False
         self.prs, self.checks, self.issues, self.comentarios, self.rotulos, self.disparos = {}, {}, {}, {}, {}, []
         self.resultado, self.antes_de_avancar, self.protegida, self.conflito = {}, [], False, False
         self.log, self.repetidas, self.autores, self.no_dia = "FAIL: test_x", [], [], 0
@@ -101,7 +102,8 @@ class GitHub:
         return {"object": {"sha": self.ramos[ramo]}}
 
     def criar_ref(self, dado):
-        self.ramos[dado["ref"].removeprefix("refs/heads/")] = dado["sha"]
+        ramo = dado["ref"].removeprefix("refs/heads/")
+        self.ramos[ramo] = self.nasceu[ramo] = dado["sha"]
 
     def apagar_ref(self, _, ramo):
         del self.ramos[ramo]
@@ -151,9 +153,18 @@ class GitHub:
         return self.log
 
     def disparar(self, dado, fluxo):
-        self.disparos.append((fluxo, self.ramos.get(dado["ref"], ""), dado.get("inputs")))
+        if fluxo == mesclar.SUITE and self.disparos_perdidos:
+            self.disparos_perdidos -= 1
+            if self.recusa_disparo:
+                raise erro(422)
+            self.disparos.append((fluxo, "commit velho", None))
+            return
+        ramo = dado["ref"]
+        self.disparos.append((fluxo, self.nasceu.get(ramo, self.ramos.get(ramo, "")), dado.get("inputs")))
 
     def execucoes(self, _, soma):
+        if (mesclar.SUITE, soma, None) not in self.disparos:
+            return {"workflow_runs": []}
         return {
             "workflow_runs": [
                 {
