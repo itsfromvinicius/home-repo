@@ -13,6 +13,7 @@ from scripts import crew_ler_issue
 class Disparo(unittest.TestCase):
     def setUp(self):
         self.pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(crew_ler_issue, "proxima", 0, create=True))
 
     def test_espera_da_rede_e_timeout_nao_seguram_a_rodada(self):
         entrou, soltar = threading.Event(), threading.Event()
@@ -41,6 +42,28 @@ class Disparo(unittest.TestCase):
             self.assertIn("leitura", crew_ler_issue.rodada())
             self.assertIsNone(crew_ler_issue.rodada())
             chamar.assert_called_once()
+
+    def test_nao_toca_links_nem_dispara_apos_fim(self):
+        local = self.pasta / "_ler-476"
+        local.mkdir(mode=0o700)
+        externo = self.pasta / "externo"
+        externo.touch(mode=0o600)
+        os.utime(externo, (1, 1))
+        marco = local / "40863462985.json"
+        marco.symlink_to(externo)
+        (local / "ultima").symlink_to(externo)
+        with (
+            mock.patch.object(crew_ler_issue, "crew", SimpleNamespace(STATE=self.pasta, ROOT=self.pasta)),
+            mock.patch.dict(os.environ, {"CREW_CHIEF_AQUI": "1"}),
+            mock.patch.object(crew_ler_issue.subprocess, "run") as chamar,
+        ):
+            crew_ler_issue.rodada()
+            self.assertEqual(externo.stat().st_mtime, 1)
+            marco.unlink()
+            marco.touch(mode=0o600)
+            (local / "fim.jsonl").touch(mode=0o600)
+            crew_ler_issue.rodada()
+            chamar.assert_not_called()
 
     def test_rodada_so_manda_o_caminho_e_nao_herda_permissoes(self):
         with contextlib.ExitStack() as pilha:

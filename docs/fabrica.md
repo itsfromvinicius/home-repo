@@ -14,9 +14,9 @@ O agente por etiqueta dos outros repositórios está desligado. Para ligar falta
 
 ## Os agentes por etiqueta deste repositório
 
-A consulta anônima do vigia tem intervalo de cinco minutos. Ela busca exclusivamente eventos da issue 476. Só uma nova aplicação de `agent:ler` pelo dono na issue aberta dele permite ler título e descrição. Outra etiqueta de agente impede a leitura. O vigia reconfere o evento e anota localmente identificador, SHA-256 e quantidade de critérios. Nenhum modelo participa. O GitHub só recebe consultas.
+A consulta anônima do vigia tem intervalo de cinco minutos. Primeiro ela busca exclusivamente eventos da issue 476. Só uma nova aplicação de `agent:ler` pelo dono dentro da janela autoriza a consulta da issue. O GitHub devolve texto e etiquetas juntos. Outra etiqueta de agente impede o processamento, não o download. O vigia reconfere o evento e anota localmente identificador, SHA-256 e quantidade de critérios. Nenhum modelo participa. O GitHub só recebe consultas.
 
-Fica inativa sem o recibo inicial em `_ler-476` na pasta de estado do vigia. A reserva exclusiva antes da leitura impede repetição, inclusive após interrupção. Uma reserva sem conclusão exige conferência manual, não nova tentativa. Se a etiqueta sair antes da consulta ou o histórico exceder uma página, a leitura não prossegue.
+Sem o marco privado em `_ler-476`, o leitor fica inativo. O marco exige início e fim absolutos. Ao expirar a janela ou reservar o único evento, o leitor cria um recibo terminal exclusivo antes de qualquer consulta do corpo. Não há nova consulta nas rodadas seguintes, nem depois de reiniciar o vigia. Uma interrupção após reservar exige conferência manual. Histórico paginado impede a leitura.
 
 Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES` igual a `ligada`, nada roda.
 

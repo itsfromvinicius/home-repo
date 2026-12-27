@@ -5,6 +5,8 @@ import os
 import re
 import stat
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 
 from scripts.fabrica import entrega, ler_issue, porteiro
@@ -30,8 +32,14 @@ def consultar(sufixo):
         conexao.close()
 
 
-def ultimo():
-    eventos = consultar("/events?per_page=100")
+def pedir(sufixo, fim):
+    if time.time() >= fim:
+        raise entrega.Recusa
+    return consultar(sufixo)
+
+
+def ultimo(fim):
+    eventos = pedir("/events?per_page=100", fim)
     return next(
         (e for e in reversed(eventos) if (e.get("label") or {}).get("name") == ler_issue.ETIQUETA),
         None,
@@ -46,8 +54,8 @@ def elegivel(evento):
     return evento["actor"]["id"] == DONO and evento["label"]["name"] == ler_issue.ETIQUETA
 
 
-def ler(evento):
-    issue = consultar("")
+def ler(evento, fim):
+    issue = pedir("", fim)
     if issue["url"] != f"https://api.github.com/{ler_issue.ROTA}" or issue["number"] != ler_issue.NUMERO:
         raise entrega.Recusa
     if issue["user"]["id"] != DONO or porteiro.da_issue({"issue": issue}):
@@ -65,7 +73,7 @@ def ler(evento):
         "corpo": issue["body"],
     }
     pedido = ler_issue.preparar(dados, evento["id"])
-    if ultimo() != evento:
+    if ultimo(fim) != evento:
         raise entrega.Recusa
     return {
         "sha256": hashlib.sha256(pedido.encode()).hexdigest(),
@@ -79,8 +87,8 @@ def gravar(arquivo, dados):
     os.fsync(arquivo.fileno())
 
 
-def reservar(pasta, numero):
-    caminho = pasta / f"{numero}.jsonl"
+def reservar(pasta):
+    caminho = pasta / "fim.jsonl"
     try:
         fd = os.open(caminho, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
@@ -88,10 +96,10 @@ def reservar(pasta, numero):
     return os.fdopen(fd, "w", encoding="utf-8")
 
 
-def consumir(pasta, evento):
+def consumir(pasta, evento, fim):
     if not elegivel(evento):
         return
-    arquivo = reservar(pasta, evento["id"])
+    arquivo = reservar(pasta)
     if arquivo is None:
         return
     with arquivo:
@@ -102,18 +110,49 @@ def consumir(pasta, evento):
             os.fsync(diretorio)
         finally:
             os.close(diretorio)
-        resultado = ler(evento)
+        resultado = ler(evento, fim)
         gravar(arquivo, {**recibo, "estado": "lido", **resultado})
 
 
-def rodada(pasta):
+def janela(pasta):
     info = pasta.lstat()
     if info.st_uid != os.getuid() or info.st_mode != stat.S_IFDIR | 0o700:
         raise entrega.Recusa
-    anterior = json.loads((pasta / f"{ANTERIOR}.json").read_bytes())
+    fd = os.open(pasta / f"{ANTERIOR}.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as arquivo:
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode != stat.S_IFREG | 0o600 or info.st_nlink != 1:
+            raise entrega.Recusa
+        anterior = json.loads(arquivo.read(4097))
     if anterior["numero"] != ler_issue.NUMERO or anterior["evento"] != ANTERIOR:
         raise entrega.Recusa
-    consumir(pasta, ultimo())
+    inicio, fim = anterior["inicio"], anterior["fim"]
+    if type(inicio) is not int or type(fim) is not int or not 0 < inicio < fim:
+        raise entrega.Recusa
+    return inicio, fim
+
+
+def expirar(pasta):
+    arquivo = reservar(pasta)
+    if arquivo:
+        with arquivo:
+            gravar(arquivo, {"numero": ler_issue.NUMERO, "estado": "expirado"})
+
+
+def rodada(pasta):
+    if os.path.lexists(pasta / "fim.jsonl"):
+        return
+    inicio, fim = janela(pasta)
+    agora = time.time()
+    if agora >= fim:
+        return expirar(pasta)
+    if agora < inicio:
+        return
+    evento = ultimo(fim)
+    if time.time() >= fim:
+        return expirar(pasta)
+    if elegivel(evento) and inicio <= datetime.fromisoformat(evento["created_at"]).timestamp() < fim:
+        consumir(pasta, evento, fim)
 
 
 if __name__ == "__main__":

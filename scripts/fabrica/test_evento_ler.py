@@ -14,11 +14,15 @@ class Recibo(unittest.TestCase):
         self.numero = evento_ler.ANTERIOR + 1
         self.evento = {
             "id": self.numero,
+            "created_at": "2026-01-01T00:00:02Z",
             "event": "labeled",
             "actor": {"id": evento_ler.DONO},
             "label": {"name": ler_issue.ETIQUETA},
         }
-        self.arquivo = self.pasta / f"{self.numero}.jsonl"
+        self.arquivo = self.pasta / "fim.jsonl"
+        self.marco = self.pasta / f"{evento_ler.ANTERIOR}.json"
+        self.inicio = 1767225600
+        self.agora = self.enterContext(mock.patch("time.time", return_value=self.inicio + 5))
         self.origem = self.enterContext(mock.patch.object(evento_ler, "consultar", side_effect=AssertionError))
 
     def test_antigo_retirado_outro_ator_ou_etiqueta_nao_disparam(self):
@@ -28,15 +32,15 @@ class Recibo(unittest.TestCase):
             {"actor": {"id": 1}},
             {"label": {"name": "agent:implement"}},
         ):
-            evento_ler.consumir(self.pasta, self.evento | mudanca)
+            evento_ler.consumir(self.pasta, self.evento | mudanca, self.inicio + 900)
         self.origem.assert_not_called()
         self.assertEqual(list(self.pasta.iterdir()), [])
 
     def test_reserva_exclusiva_e_persistente(self):
         with mock.patch.object(evento_ler, "ler", return_value={"sha256": "a" * 64, "criterios": 1}) as ler:
             with ThreadPoolExecutor(max_workers=4) as pool:
-                list(pool.map(lambda _: evento_ler.consumir(self.pasta, self.evento), range(4)))
-            evento_ler.consumir(self.pasta, self.evento)
+                list(pool.map(lambda _: evento_ler.consumir(self.pasta, self.evento, self.inicio + 900), range(4)))
+            evento_ler.consumir(self.pasta, self.evento, self.inicio + 900)
             ler.assert_called_once()
         linhas = [json.loads(linha) for linha in self.arquivo.read_text().splitlines()]
         self.assertEqual([x["estado"] for x in linhas], ["reservado", "lido"])
@@ -54,9 +58,11 @@ class Recibo(unittest.TestCase):
             "body": "- [ ] Item interno",
         }
         self.origem.side_effect = [[self.evento], issue, [self.evento]]
-        marco = {"numero": 476, "evento": evento_ler.ANTERIOR}
-        (self.pasta / f"{evento_ler.ANTERIOR}.json").write_text(json.dumps(marco))
+        self.habilitar()
         evento_ler.rodada(self.pasta)
+        self.agora.return_value += 300
+        for _ in range(12):
+            evento_ler.rodada(self.pasta)
         chamadas = [mock.call("/events?per_page=100"), mock.call(""), mock.call("/events?per_page=100")]
         self.assertEqual(self.origem.call_args_list, chamadas)
         texto = self.arquivo.read_text()
@@ -78,15 +84,61 @@ class Recibo(unittest.TestCase):
             }
             self.origem.side_effect = [issue | alteracao]
             with self.assertRaises(entrega.Recusa):
-                evento_ler.ler(self.evento)
+                evento_ler.ler(self.evento, self.inicio + 900)
 
     def test_interrupcao_nao_permite_nova_leitura(self):
         with mock.patch.object(evento_ler, "ler", side_effect=entrega.Recusa) as ler:
             with self.assertRaises(entrega.Recusa):
-                evento_ler.consumir(self.pasta, self.evento)
-            evento_ler.consumir(self.pasta, self.evento)
+                evento_ler.consumir(self.pasta, self.evento, self.inicio + 900)
+            evento_ler.consumir(self.pasta, self.evento, self.inicio + 900)
             ler.assert_called_once()
         self.assertEqual(json.loads(self.arquivo.read_text())["estado"], "reservado")
+
+    def habilitar(self):
+        dados = {"numero": 476, "evento": evento_ler.ANTERIOR, "inicio": self.inicio, "fim": self.inicio + 900}
+        self.marco.write_text(json.dumps(dados))
+        self.marco.chmod(0o600)
+
+    def test_prazo_encerrado_nao_reabre_nem_se_o_relogio_voltar(self):
+        self.habilitar()
+        self.agora.return_value = self.inicio + 900
+        evento_ler.rodada(self.pasta)
+        self.agora.return_value -= 100
+        evento_ler.rodada(self.pasta)
+        self.origem.assert_not_called()
+        self.assertEqual(json.loads(self.arquivo.read_text())["estado"], "expirado")
+
+    def test_se_expirar_durante_a_consulta_dos_eventos_nao_baixa_a_issue(self):
+        self.habilitar()
+        self.agora.return_value = self.inicio - 1
+        evento_ler.rodada(self.pasta)
+        self.origem.assert_not_called()
+        self.agora.return_value = self.inicio
+
+        def expirar(_):
+            self.agora.return_value = self.inicio + 900
+            return [self.evento]
+
+        self.origem.side_effect = expirar
+        evento_ler.rodada(self.pasta)
+        evento_ler.rodada(self.pasta)
+        self.origem.assert_called_once_with("/events?per_page=100")
+        self.assertEqual(json.loads(self.arquivo.read_text())["estado"], "expirado")
+
+    def test_evento_anterior_a_janela_nao_pede_corpo(self):
+        self.habilitar()
+        self.origem.side_effect = [[self.evento | {"created_at": "2025-12-31T23:59:59Z"}]]
+        evento_ler.rodada(self.pasta)
+        self.origem.assert_called_once_with("/events?per_page=100")
+        self.assertFalse(self.arquivo.exists())
+
+    def test_marco_externo_nao_habilita(self):
+        self.habilitar()
+        externo = self.marco.rename(self.pasta / "externo")
+        self.marco.symlink_to(externo)
+        with self.assertRaises((OSError, entrega.Recusa)):
+            evento_ler.rodada(self.pasta)
+        self.origem.assert_not_called()
 
     def test_falha_fechado_sem_marco(self):
         with self.assertRaises(OSError):

@@ -10,6 +10,7 @@ INTERVALO = 300
 ERRO = "leitura suspensa; conferir o recibo local"
 falhou = threading.Event()
 leitura = None
+proxima = 0
 
 
 def consultar(pasta, raiz):
@@ -29,7 +30,7 @@ def consultar(pasta, raiz):
 
 
 def rodada():
-    global leitura
+    global leitura, proxima
     if os.environ.get("CREW_CHIEF_AQUI") != "1" or (leitura and leitura.is_alive()):
         return None
     if falhou.is_set():
@@ -37,12 +38,12 @@ def rodada():
         return ERRO
     pasta = Path(crew.STATE, "_ler-476")
     try:
-        if not pasta.is_dir() or pasta.is_symlink() or not (pasta / "40863462985.json").is_file():
+        if pasta.is_symlink() or not pasta.is_dir() or os.path.lexists(pasta / "fim.jsonl"):
             return None
-        ultima = pasta / "ultima"
-        if ultima.exists() and time.time() - ultima.stat().st_mtime < INTERVALO:
+        marco = pasta / "40863462985.json"
+        if marco.is_symlink() or not marco.is_file() or time.monotonic() < proxima:
             return None
-        ultima.touch(mode=0o600)
+        proxima = time.monotonic() + INTERVALO
         leitura = threading.Thread(target=consultar, args=(pasta.resolve(), crew.ROOT), daemon=True)
         leitura.start()
     except (OSError, RuntimeError):
