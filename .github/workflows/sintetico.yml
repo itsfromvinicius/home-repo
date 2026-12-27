@@ -1,4 +1,4 @@
-name: Sintetico isolado 2712
+name: Prova de notas isolada 802
 on:
   push:
     branches: [medida/navegadores-2712]
@@ -19,110 +19,105 @@ jobs:
           echo 'ad80ac045fcce478d4721e766dbb5538d1058efe97bbcb26f21ef674d951e5bcc81357ef0bf6f182ca7392349f53e3307843263ccf0a25e6c6ea79f2c68e660a  lab/pw' | sha512sum -c -
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://registry.npmjs.org/gpt-tokenizer/-/gpt-tokenizer-4.1.2.tgz' -o lab/tok
           echo 'e46c1c2dc65de88a8276b1934cf7282aa6c993c7025871eca131d1fee40664a4f6f4215c9c9120ebdaa2b066ca7ac429cf146af7240ee25060b1a67c49ac1c19  lab/tok' | sha512sum -c -
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://registry.npmjs.org/pngjs/-/pngjs-7.0.0.tgz' -o lab/png
-          echo '2ca5aa589461b2dc98a3da46be0a2bfe2be4db0f787928c4dd1195bb32c696bdcd983f1b7fb45c606cded6635d10744fe9344feab32e0c7939b78e219d3472a3  lab/png' | sha512sum -c -
           curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-linux-x64' -o lab/ab
           echo '02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603  lab/ab' | sha256sum -c -
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/lightpanda-io/browser/releases/download/1.0.11/lightpanda-x86_64-linux' -o lab/lp
-          echo '8734662871929c56651670a4ce382d5a08e8aa701db5cff333fff8296a1ec120  lab/lp' | sha256sum -c -
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/obscura-x86_64-linux.tar.gz' -o lab/ob
-          echo 'c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25  lab/ob' | sha256sum -c -
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/pinchtab/pinchtab/releases/download/v0.15.2/pinchtab-linux-amd64' -o lab/pin
-          echo '0bb4f97a1c92f94bcdbadffc39dc6985a4757c88a77876bbcb42142191e8202d  lab/pin' | sha256sum -c -
-          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/ardia-browser/ardia/releases/download/v0.2.53/Ardia-0.2.53-linux-x64.AppImage' -o lab/ar
-          echo '4f612cd9d0b5d29291292a7399afe04f460d9da4aecb182e39bdef6a9f66e7dd  lab/ar' | sha256sum -c -
+          mkdir lab/ui
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/app.css' -o lab/ui/app.css
+          echo 'e3b031293d5715fb2d7d1378576f936202c9cc9ab587af769eb98f74cb3b10a2  lab/ui/app.css' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/app.mjs' -o lab/ui/app.mjs
+          echo 'f913548024febe06778017837e7901dca41cc917669c9a3fbc70f6f299966ce8  lab/ui/app.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/base.css' -o lab/ui/base.css
+          echo '8af27a501aba739fdd0ad612ab83b76a03ed5a7c6b84a5c57ff5062f1f8a225c  lab/ui/base.css' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/bricolage.woff2' -o lab/ui/bricolage.woff2
+          echo '183c5d98c55eca732194a0ed8ffa9c41621d573e6ffc95a0117953c9f981ced4  lab/ui/bricolage.woff2' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/cheia.mjs' -o lab/ui/cheia.mjs
+          echo '9fe4fd12c94f146ffc2bf2c41460e89823f486a3ce22b32903622ef272edd65c  lab/ui/cheia.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/envio.mjs' -o lab/ui/envio.mjs
+          echo '96ae4a98aff1d10cd58376f9599c4b6fa27c25b261ed670ab0a443cad02f2729  lab/ui/envio.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/folhas.mjs' -o lab/ui/folhas.mjs
+          echo 'ba464f07cba74594682dced154db2152c8b8f812078e24fcdc22cc3943fe854a  lab/ui/folhas.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/franklin.woff2' -o lab/ui/franklin.woff2
+          echo '52e605852c72cc2df1473df1fb7f26a3a0be58e31835bc8f33f29b1918c82cbd  lab/ui/franklin.woff2' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/index.html' -o lab/ui/index.html
+          echo 'ebc55d9032239f811ddb2aeadde6d721852378dc625062eef60e9c5dfd8869fb  lab/ui/index.html' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/mesa.mjs' -o lab/ui/mesa.mjs
+          echo '146b5847ec40ea3071b2e4dfc56033e5e6ae267536fa556cb62ea50760ed8e1f  lab/ui/mesa.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/notas.mjs' -o lab/ui/notas.mjs
+          echo '37c09714e0e4395e0c12100f794d1c68cce02f6ed1cdceba259b9d3879efaf28  lab/ui/notas.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/nucleo.mjs' -o lab/ui/nucleo.mjs
+          echo 'b3477d62dcb3debbb628bcf8aa12bfd2852f13925a5c0a64d4bf9f0be71dd964  lab/ui/nucleo.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/pc.css' -o lab/ui/pc.css
+          echo '648150de5eed74e35ba7de1bdc42fac90c2111e93e10e5f0e10dd2881e0d0142  lab/ui/pc.css' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/pc.mjs' -o lab/ui/pc.mjs
+          echo '4822532d1a88a803568ddc5cbc6d32a78ac83806a7f4d1ddb08d33ef58566e98  lab/ui/pc.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/post.mjs' -o lab/ui/post.mjs
+          echo '41357bc753093528aeb04ee0ea2c651938cf562b32a8fecba870d5cd34480b00  lab/ui/post.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/selecao.mjs' -o lab/ui/selecao.mjs
+          echo 'e65e90266a377f83d59bfef314a473e4eb0f920c2f44970e167c6e5db6bfcc3c  lab/ui/selecao.mjs' | sha256sum -c -
+          curl --proto '=https' -fsS --retry 2 --max-time 25 'https://raw.githubusercontent.com/itsfromvinicius/home-repo/1bd99128da0cc4767e09c7f62640679091e020c4/scripts/posts_x/telas/video.mjs' -o lab/ui/video.mjs
+          echo 'f4be1f8126f9ac9ba0102e865db6bf7281674806f5d42631b9131521502d73c3  lab/ui/video.mjs' | sha256sum -c -
+          echo 'void 0;' >lab/ui/sw.js
+          cat >lab/ui/dados.json <<'DATA'
+          {"caminhos": [{"id": "api", "nome": "API", "pronto": true, "motivo": "", "agenda": true, "aviso": ""}], "caminho_padrao": "api", "agora": "2026-02-01T10:00:00+00:00", "fuso": "", "responder": 0, "aviso_responder": null, "automatico": {"ligado": false, "parado": false, "conectado": "example", "um_toque": true, "aviso_do_toque": "Este toque envia só este post, mesmo com o envio automático desligado.", "relogio": true}, "sugestao_hora": "12:00", "posts": [{"id": "a", "titulo": "A", "estado": "aprovado", "marca": "", "recado": "", "versao": 1, "mudou": "", "partes": [{"texto": "Three agents, one repo, zero merge conflicts.\n\nThe trick is boring: each one gets its own folder.", "imagem": ""}], "comentarios": [], "espera_cota": null, "anterior": null, "selo": "test", "aviso_texto": "", "pt": "Uma sequência sobre os meus agentes de casa.", "sugestao": null, "a_mao_aberto": false, "custo_usd": 0.015, "opcoes": {"textos": [], "imagens": []}, "agenda": null, "rede": "x", "caminho": "api", "postando": false, "checks": [{"id": "revisao", "ok": true, "frase": "", "bloqueia": false}, {"id": "duplicado", "ok": true, "frase": "", "bloqueia": false}, {"id": "tamanho", "ok": true, "frase": "", "bloqueia": false}, {"id": "link", "ok": true, "frase": "", "bloqueia": false}, {"id": "texto", "ok": true, "frase": "", "bloqueia": false}, {"id": "imagem", "ok": true, "frase": "", "bloqueia": false}, {"id": "conta", "ok": true, "frase": "", "bloqueia": false}, {"id": "aprovado", "ok": true, "frase": "", "bloqueia": false}, {"id": "horario", "ok": true, "frase": "", "bloqueia": false}], "saiu_em": "", "saida": null, "vaga": {"agora": true, "dia": "2026-02-01", "hora": "10:00"}, "robo": null, "a_mao": ""}], "recusados": []}
+          DATA
           cat >lab/prova.cjs <<'END_JS'
-          const fs=require('fs'), http=require('http'), cp=require('child_process'), util=require('util'), crypto=require('crypto');
-          const exec=util.promisify(cp.execFile), sleep=util.promisify(setTimeout);
-          const {chromium}=require('/tmp/pw');
-          const mode=process.argv[2], round=Number(process.argv[3]), shell=process.env.SHELL_BIN;
-          const out={mode,round}, base='http://127.0.0.1:8000/', read=f=>fs.readFileSync(f,'utf8');
-          let stage='preparo',peak=0,traffic='',page,browser;
-          const cpu=()=>Number(read('/sys/fs/cgroup/cpu.stat').match(/usage_usec (\d+)/)[1]);
-          function memory(){let p=0; for(const pid of fs.readdirSync('/proc').filter(x=>/^\d+$/.test(x))){try{p+=Number(read(`/proc/${pid}/smaps_rollup`).match(/^Pss:\s+(\d+)/m)[1])}catch{}} peak=Math.max(peak,p)}
-          const server=http.createServer((req,res)=>{
-           const bug=Number(req.url.slice(1)); res.setHeader('content-type','text/html');res.setHeader('cache-control','no-store');
-           res.end(`<!doctype html><meta charset=utf-8><title>Lab</title><style>body{font:18px sans-serif}main{width:${bug===3?'200vw':'80vw'};background:#ffdf80}</style><main><button id="save">Save</button><button id="cancel">Cancel</button><div id="status"></div></main><script>
-           const key=location.pathname, field=document.querySelector('#status'); field.textContent=localStorage.getItem(key)||'empty';
-           document.querySelector('#save').onclick=()=>{field.textContent='saved'; if(${bug}!==1)localStorage.setItem(key,'saved')};
-           document.querySelector('#cancel').onclick=()=>{if(${bug}===2){localStorage.setItem(key,'bad');field.textContent='bad'}};
-           </script>`)
+          const fs=require('fs'),http=require('http'),cp=require('child_process'),util=require('util'),crypto=require('crypto');
+          const exec=util.promisify(cp.execFile),sleep=util.promisify(setTimeout),pw=require('/tmp/pw'),{encode}=require('/tmp/tok/cjs/encoding/o200k_base.js');
+          const [mode,iteration]=process.argv.slice(2),AB=mode==='B',url='http://127.0.0.1:8000/',root='/lab/ui/';
+          const out={mode,iteration,cases:[]};let stage='boot',page,bytes='',calls=0,peak=0,denied=0;
+          const server=http.createServer((r,s)=>{
+           const name=new URL(r.url,url).pathname.slice(1)||'index.html';if(r.method!=='GET'||!/^[-a-z0-9.]+$/.test(name)){denied++;s.writeHead(403);return s.end()}
+           if(name==='reset'){s.setHeader('content-type','text/html');return s.end('<script>localStorage.clear();sessionStorage.clear()</script>')}
+           if(!fs.existsSync(root+name)){s.writeHead(404);return s.end()}
+           const mime={mjs:'application/javascript',js:'application/javascript',html:'text/html',css:'text/css',json:'application/json',woff2:'font/woff2'};
+           s.setHeader('content-type',(mime[name.split('.').pop()]||'application/octet-stream')+';charset=utf-8');s.setHeader('cache-control','no-store');
+           let b=fs.readFileSync(root+name);if(name==='post.mjs')b=b.toString().replace(/<b>[^<]+<\/b> @\w+/g,'<b>Lab</b> @example');s.end(b)
           });
-          function spawn(bin,args){const proc=cp.spawn(bin,args,{stdio:'ignore'});proc.on('error',()=>out.spawn=false);return proc}
-          const {PNG}=require('/tmp/pixels.js'),{encode}=require('/tmp/tok/cjs/encoding/o200k_base.js');
-          const batch=mode.startsWith('lot'),direct=mode==='direct',pinch=mode==='pin',engine=mode.endsWith('lp')?'lightpanda':mode.endsWith('ob')?'obscura':'chromium';
-          let calls=0,daemonTicks=0;
-          function counters(){
-           const s=process.cpuUsage(),stat=read('/proc/self/stat').split(' ');
-           let ticks=0;for(const p of fs.readdirSync('/proc').filter(x=>/^\d+$/.test(x))){try{const fields=read('/proc/'+p+'/stat').split(' ');if(fields[1]==='(agent-browser)'&&fields[3]!=='1')ticks+=+fields[13]+ +fields[14];else if(fields[1]==='(agent-browser)')ticks+=+fields[13]+ +fields[14]}catch{}}
-           return [performance.now(),cpu()/1000,(s.system+s.user)/1000,(Number(stat[15])+Number(stat[16])+ticks)*10];
+          function memory(){let k=0;for(const p of fs.readdirSync('/proc').filter(x=>/^\d+$/.test(x))){try{k+=+fs.readFileSync('/proc/'+p+'/smaps_rollup','utf8').match(/^Pss:\s+(\d+)/m)[1]}catch{}}peak=Math.max(k,peak)}
+          const t=()=>[performance.now(),+fs.readFileSync('/sys/fs/cgroup/cpu.stat','utf8').match(/usage_usec (\d+)/)[1]/1000];const cost=a=>t().map((x,i)=>Math.round(x-a[i]));
+          async function cli(args,stdin){calls++;const r=exec('/tmp/agent-browser',args,{timeout:13000});if(stdin)r.child.stdin.end(JSON.stringify(stdin));const v=(await r).stdout;bytes+=v;return v}
+          const sel='.papel .linha',note='.papel .bilhete';
+          const observe=`'CHECK:'+JSON.stringify([...document.querySelectorAll('.papel .bilhete')].map(e=>e.innerText))`;
+          async function drive(list){
+           if(AB){const rows=JSON.parse(await cli(['batch','--json','--omit-command','--bail'],list));if(rows.length!==list.length||rows.some(r=>r.success!==true))throw Error('batch');const v=rows.at(-1).result;return typeof v==='string'?v:v.result??v.value??''}
+           let v;for(const [a,b,c] of list){if(a==='open')await page.goto(b,{waitUntil:'domcontentloaded'});if(a==='click')await page.click(b);if(a==='fill')await page.fill(b,c);if(a==='eval')v=await page.evaluate(b);if(a==='wait'){if(/^\d+$/.test(b))await page.waitForTimeout(+b);else await page.waitForSelector(b)}}
+           if(v)bytes+=v;return v
           }
-          function diff(a,b){return b.map((v,i)=>Math.round(v-a[i]))}
-          async function cli(args,input){calls++;let proc=exec(pinch?'/tmp/pinchtab':'/tmp/agent-browser',args,{timeout:8500,maxBuffer:500000});if(input)proc.child.stdin.end(JSON.stringify(input));const {stdout}=await proc;traffic+=stdout;return stdout.trim()}
-          async function start(){
-           stage='motor';
-           if(pinch){process.chdir(process.env.HOME);process.env.PINCHTAB_CONFIG=process.env.HOME+'/config.json';stage='pin-init';await exec('/tmp/pinchtab',['config','init'],{timeout:4000});const conf=JSON.parse(read(process.env.PINCHTAB_CONFIG));conf.browser={...conf.browser,binary:shell};conf.security={...conf.security,allowEvaluate:true,allowedDomains:['127.0.0.1','localhost']};fs.writeFileSync(process.env.PINCHTAB_CONFIG,JSON.stringify(conf));spawn('/tmp/pinchtab',['server']);await sleep(1000);return}
-           if(engine!=='chromium'){process.env.OBSCURA_ALLOW_PRIVATE_NETWORK='1';await cli(['--engine',engine,'--executable-path','/tmp/'+engine,'open','about:blank']);return}
-           spawn(shell,['--no-sandbox','--window-size=1280,720','--remote-debugging-port=9222','--user-data-dir=/tmp/lab','about:blank']);
+          async function picture(n){let buf;if(AB){await cli(['screenshot','/tmp/shot.png']);buf=fs.readFileSync('/tmp/shot.png')}else buf=await page.screenshot();if(buf.readUInt32BE(16)!==390||buf.readUInt32BE(20)!==844)throw Error('viewport');return crypto.createHash('sha256').update(buf).digest('hex').slice(0,16)}
+          async function main(){
+           await new Promise(r=>server.listen(8000,'127.0.0.1',r));const start=t();setInterval(memory,125);
+           cp.spawn(process.env.SHELL_BIN,['--no-sandbox','--remote-debugging-port=9222','--window-size=390,844','--user-data-dir=/tmp/lab','about:blank'],{stdio:'ignore'});
            for(let i=0;i<100;i++){const ready=await new Promise(r=>{const s=require('net').connect(9222,'127.0.0.1',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});if(ready)break;await sleep(25)}
-           stage='controle';if(!direct){await cli(['--cdp','9222','get','title']);return}
-           browser=await chromium.connectOverCDP('http://127.0.0.1:9222',{timeout:5000});page=browser.contexts()[0].pages()[0];page.setDefaultTimeout(3000);
-          }
-          const expr=`'LAB:'+document.querySelector('#status').textContent+':'+(document.documentElement.scrollWidth>innerWidth?'wide':'ok')+':END'`;
-          async function step([action,x]){
-           stage=action;
-           if(!direct)return cli([pinch&&action==='open'?'nav':action,x]);
-           if(action==='open'){await page.goto(x,{waitUntil:'domcontentloaded'});return ''}
-           if(action==='click'){await page.click(x);return ''}
-           const val=await page.evaluate(x);traffic+=val+'\n';return val
-          }
-          async function journey(n){
-           const url=base+n,nav=['open',url],probe=['eval',expr];const list=[nav,probe,['click','#save'],probe,['click','#cancel'],probe,nav,probe,nav,probe];
-           let values=[];stage='batch';
-           if(batch){const rows=JSON.parse(await cli(['batch','--json','--omit-command','--bail'],list));if(!Array.isArray(rows)||rows.length!==list.length||rows.some(x=>x.success===false))throw Error('batch failed');values=rows.map(x=>JSON.stringify(x.result))}
-           else for(const pair of list)values.push(await step(pair));
-           stage='ler';const states=[1,3,5,7,9].map(i=>{const m=String(values[i]).match(/LAB:(\w+):(wide|ok):END/);if(!m)throw Error('invalid state');return m.slice(1)});
-           const [[a],[b,width],[c],[d],[e]]=states,found=[];
-           if(a!=='empty')found.push('dirty');if(b!=='saved')found.push('save');if(c!==b)found.push('cancel');if(d!==c)found.push('persist');if(e!==d)found.push('unstable');if(width==='wide')found.push('wide');return found
-          }
-          async function picture(n){
-           const p='/tmp/shot'+n+'.png';if(direct)await page.screenshot({path:p});else if(pinch)await cli(['screenshot','-o',p]);else await cli(['screenshot',p]);
-           const rgb=PNG.sync.read(fs.readFileSync(p));const sample=4*(rgb.width*15+1150);return [rgb.width,rgb.height,crypto.createHash('sha256').update(rgb.data).digest('hex').slice(0,12),rgb.data.subarray(sample,sample+3).toString('hex')]
-          }
-          async function run(){
-           await new Promise(r=>server.listen(8000,'127.0.0.1',r));const begin=counters();let timer=setInterval(memory,100);out.cases=[];let visual=0,pixelCpu=0;
-           try{
-           await start();out.start=diff(begin,counters());
-           for(let n=0;n<4;n++){
-            const t=counters();const found=await journey(n);const end=counters();let png=false;
-            try{png=await picture(n)}catch{}const pic=diff(end,counters());visual+=pic[0];pixelCpu+=pic[1];out.cases.push({n,found,metrics:diff(t,end),png})
+           if(AB)await cli(['--cdp','9222','get','title']);else{const browser=await pw.chromium.connectOverCDP('http://127.0.0.1:9222');page=browser.contexts()[0].pages()[0];page.setDefaultTimeout(5000)}
+           out.start=cost(start);
+           for(const i of [0,1,2,3]){
+            const begin=t(),good='Mais direto',draft=i<2?'Falta a fonte':'Qual foi o prazo?',expected='CHECK:'+JSON.stringify([good,draft]);
+            stage='abrir';await drive([['open',url+'reset'],['open',url],['wait',sel+':first-of-type'],['wait','420']]);
+            stage='controle';const a=await drive([['click',sel+':first-of-type'],['fill','#escrever textarea',good],['click','#escrever button'],['wait',note],['wait','400'],['eval',observe]]);
+            if(a!=='CHECK:'+JSON.stringify([good]))throw Error('first');
+            stage='nota';const actions=[['click',sel+':last-of-type'],['fill','#escrever textarea',draft]];
+            if(i===1)actions.push(['eval',`document.querySelector('#escrever').addEventListener('submit',()=>{const t=document.querySelector('#escrever textarea');t.value='Nota errada';t.dispatchEvent(new Event('input',{bubbles:true}))},{once:true,capture:true});true`]);
+            actions.push(['click','#escrever button'],['wait','500'],['eval',observe]);const after=await drive(actions);
+            stage='png';const png=await picture(i);const elapsed=cost(begin);
+            const again=t();stage='confirmar';const reload=[];if(i===3)reload.push(['eval',`localStorage.removeItem('um-por-vez:notas');true`]);
+            reload.push(['open',url],['wait',sel+':first-of-type'],['wait','400'],['eval',observe]);const read=await drive(reload);const confirmation=cost(again);const final=await picture(i);
+            const observed=after!==expected?'wrong':read!==expected?'lost':'ok';const truth=['ok','wrong','ok','lost'][i];
+            out.cases.push({i,elapsed,confirmation,png,final,observed,truth,correct:truth===observed})
            }
-           }catch(e){out.failed=stage;out.code=String(e.code||e.name).slice(0,16);out.tags=['requires','config','auth','port','token','not allowed','refused','disabled','not implemented','not available','unsupported','permission','not enabled','invalid','unknown','binary','server','connect','denied','browser','executable','security','access','blocked','private','not ready','timed out','not supported','cannot','failed','initial','chrome','timeout','session','protocol','target','context','frame','page','not found','navigation','detached','closed','not a function','batch','no such','operation not permitted','writing'].filter(k=>[e.message,e.stdout,e.stderr].join(' ').toLowerCase().includes(k))}
-           clearInterval(timer);memory();out.peakKiB=peak;out.total=diff(begin,counters());out.visual=[visual,pixelCpu];out.calls=calls;
-           const expected=[[],['persist'],['cancel'],['wide']];const mismatches=out.cases.filter(x=>JSON.stringify(x.found)!==JSON.stringify(expected[x.n])).map(x=>[x.n,x.found]);
-           const answer=JSON.stringify(out.failed?{ok:false,stage:out.failed,completed:out.cases.length}:mismatches.length?{ok:false,mismatches}:{ok:true,detected:3,clean:1});
-           out.bytes=[Buffer.byteLength(traffic),Buffer.byteLength(answer)];out.tokens=[encode(traffic).length,encode(answer).length];out.reply=JSON.parse(answer);
-           console.log('RESULT '+JSON.stringify(out));process.exit(0)
+           out.total=cost(start);memory();out.peak=peak;out.calls=calls;out.denied=denied;out.bytes=Buffer.byteLength(bytes);out.tokens=encode(bytes).length;
+           const reply=JSON.stringify({ok:out.cases.every(c=>c.correct),found:out.cases.filter(c=>c.observed!=='ok').map(c=>c.i)});out.reply=[Buffer.byteLength(reply),encode(reply).length];
           }
-          run().catch(()=>{console.log('RESULT '+JSON.stringify({mode,round,failed:stage}));process.exit(1)})
+          main().catch(e=>{out.fail=stage;out.reason=['batch','first','Timeout','viewport','unknown','strict','click','selector','ECONNREFUSED','failed','eval'].filter(k=>String(e.message).includes(k))}).finally(()=>{console.log('RESULT '+JSON.stringify(out));process.exit(0)})
           END_JS
           cat >lab/iniciar <<'END_SH'
           set -eu
           cd /tmp
-          mkdir -m 700 /tmp/home
-          export HOME=/tmp/home LANG=C.UTF-8 XDG_RUNTIME_DIR=/tmp/runtime LIGHTPANDA_DISABLE_TELEMETRY=true
-          mkdir -m 700 runtime
-          tar -xOzf /lab/png package/browser.js >pixels.js
+          mkdir -m 700 home runtime
+          export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/runtime LANG=C.UTF-8
           for pkg in pw tok; do mkdir "$pkg"; tar xzf /lab/"$pkg" -C "$pkg" --strip-components=1; done
           export SHELL_BIN=$(find /ms-playwright -name chrome-headless-shell -type f | head -1)
           test -x "$SHELL_BIN"
-          case "$1" in
-           *lp) install -m 755 /lab/ab agent-browser; install -m 755 /lab/lp lightpanda;;
-           pin) install -m 755 /lab/pin pinchtab;;
-           act|lot) install -m 755 /lab/ab agent-browser;;
-           *ob) install -m 755 /lab/ab agent-browser; mkdir extract; tar xzf /lab/ob -C extract; install -m 755 "$(find extract -name obscura -type f | head -1)" obscura;;
-           ardia) install -m 755 /lab/ar ardia; export DISPLAY=:99; Xvfb :99 -screen 0 1280x720x24 -nolisten tcp & sleep 1; exec node /lab/prova.cjs "$@";;
-          esac
+          install -m 755 /lab/ab agent-browser
           exec node /lab/prova.cjs "$@"
           END_SH
           chmod -R a+rX lab
@@ -135,6 +130,4 @@ jobs:
             fi
             grep '^RESULT {' result | cut -c1-2000 || true
           }
-          for order in 'direct act lot' 'lot act direct' 'act direct lot'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; done; done
-          i=0
-          for order in 'actlp lotlp actob lotob pin' 'lotob actob lotlp actlp' 'lotlp actlp lotob actob'; do i=$((i+1)); for tool in $order; do measure "$tool" "$i"; done; done
+          for order in 'A B' 'B A' 'A B'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; if ! grep -q '^RESULT .*"total":' result; then exit 1; fi; done; done
