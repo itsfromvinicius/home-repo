@@ -1,0 +1,16 @@
+{
+  "teto_hora": 2,
+  "padrao": "home-proto-atencao",
+  "quota_semanal_usd": 14270,
+  "meta_pct": 3,
+  "frentes": {
+    "home-proto-atencao": ["home-atencao", "pagina"],
+    "home-retro-home-repo-2": ["home-confere", "home-conserta", "home-dois-repos", "home-divisao", "home-revisa", "home-suite", "home-retro", "revisa-"],
+    "home-automacao-postagem": ["home-x-", "home-tela-x", "home-proto-postar", "home-posts", "home-retro-posts"],
+    "home-capas-shorts": ["home-contas-redes", "home-apagador"],
+    "home-ensaio-gravacao": ["home-roteiro", "home-ensaio"],
+    "home-coletor-audio": ["home-coletor", "home-radar", "coletor-"],
+    "home-fabrica-pm": [],
+    "pm-parte-paga": ["pm-"]
+  }
+}

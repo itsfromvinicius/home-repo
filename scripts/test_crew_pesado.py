@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -15,6 +17,7 @@ class Crew:
     def __init__(self, estado):
         self.STATE = estado
         self.eventos = []
+        self.ocupada = []
 
     def now(self):
         return "agora"
@@ -23,7 +26,10 @@ class Crew:
         self.eventos.append((tipo, nome, extra))
 
     def module(self, nome):
+        if nome == "crew_coletas":
+            return mock.Mock(em_andamento=lambda: list(self.ocupada))
         from scripts import crew_fila
+
         crew_fila.Fail = crew_pesado.Fail
         return crew_fila
 
@@ -37,9 +43,13 @@ class PastaTest(unittest.TestCase):
         self.pasta = tempfile.TemporaryDirectory()
         self.addCleanup(self.pasta.cleanup)
         self.crew = Crew(self.pasta.name)
-        for patch in (mock.patch.object(crew_pesado, "crew", self.crew), mock.patch.object(crew_pesado, "Fail", FakeFail),
-                      mock.patch.object(crew_pesado, "SONDA_SEGUNDOS", 0.02), mock.patch.object(crew_pesado, "memoria_livre_gib", lambda: 99),
-                      mock.patch.object(crew_pesado, "envolver", lambda cmd, dono: cmd)):
+        for patch in (
+            mock.patch.object(crew_pesado, "crew", self.crew),
+            mock.patch.object(crew_pesado, "Fail", FakeFail),
+            mock.patch.object(crew_pesado, "SONDA_SEGUNDOS", 0.02),
+            mock.patch.object(crew_pesado, "memoria_livre_gib", lambda: 99),
+            mock.patch.object(crew_pesado, "envolver", lambda cmd, dono: cmd),
+        ):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -70,6 +80,21 @@ class PesadoTest(PastaTest):
         self.assertEqual(fim, [0])
         self.assertGreater(self.log()[0]["espera_s"], -1)
 
+    def test_espera_a_coleta_acabar_avisa_uma_vez_e_depois_roda(self):
+        for prioridade in ("normal", "dono"):
+            self.crew.ocupada, fim, erro = ["radar.service"], [], io.StringIO()
+            with self.subTest(prioridade=prioridade), contextlib.redirect_stderr(erro):
+                t = threading.Thread(
+                    target=lambda p=prioridade, f=fim: f.append(crew_pesado.rodar(self.dormir(0), p, 2, 5))
+                )
+                t.start()
+                t.join(0.4)
+                self.assertTrue(t.is_alive())
+                self.crew.ocupada = []
+                t.join(5)
+                self.assertEqual(fim, [0])
+                self.assertEqual(erro.getvalue().count("radar.service"), 1)
+
     def test_no_maximo_n_juntas_e_o_dono_passa_na_frente(self):
         ordem = []
 
@@ -91,7 +116,7 @@ class PesadoTest(PastaTest):
 
     def test_ficha_de_processo_morto_nao_segura_a_vaga(self):
         os.makedirs(os.path.join(self.pasta.name, "_pesado"))
-        morta = dict(id="morta", pid=2 ** 22 + 1, em=0, estado="roda", prioridade="normal", comando="x", worker="w")
+        morta = dict(id="morta", pid=2**22 + 1, em=0, estado="roda", prioridade="normal", comando="x", worker="w")
         crew_pesado.gravar(morta)
         self.assertEqual(crew_pesado.rodar(self.dormir(0), "normal", 1, 5), 0)
 
@@ -104,23 +129,36 @@ class PesadoTest(PastaTest):
         self.assertNotIn("TESTE", json.dumps(self.log()))
 
     def test_o_comando_recebe_o_pedido_e_a_espera(self):
-        self.assertEqual(crew_pesado.rodar(["sh", "-c", 'test -n "$CREW_PESADO_ID" && test "$CREW_PESADO_ESPERA_S" -ge 0'], "normal", 2, 5), 0)
+        self.assertEqual(
+            crew_pesado.rodar(
+                ["sh", "-c", 'test -n "$CREW_PESADO_ID" && test "$CREW_PESADO_ESPERA_S" -ge 0'], "normal", 2, 5
+            ),
+            0,
+        )
 
     def test_a_vaga_segue_o_comando_e_nao_o_pesado(self):
         os.makedirs(os.path.join(self.pasta.name, "_pesado"))
         filho = subprocess.Popen(self.dormir(5))
         self.addCleanup(filho.kill)
-        ficha = dict(id="x", pid=2 ** 22 + 1, filho=filho.pid, em=0, estado="roda", prioridade="normal", comando="x", worker="w")
+        ficha = dict(
+            id="x", pid=2**22 + 1, filho=filho.pid, em=0, estado="roda", prioridade="normal", comando="x", worker="w"
+        )
         crew_pesado.gravar(ficha)
-        self.assertFalse(crew_pesado.minha_vez(dict(id="y", pid=os.getpid(), em=1, estado="espera", prioridade="normal"), 1, 5))
+        self.assertFalse(
+            crew_pesado.minha_vez(dict(id="y", pid=os.getpid(), em=1, estado="espera", prioridade="normal"), 1, 5)
+        )
 
     def test_traco_traco_antes_do_comando(self):
         from importlib import reload
+
         reload(crew_pesado)
-        self.assertEqual(crew_pesado.envolver(["-p", "MemoryMax=infinity"], False)[-3:], ["--", "-p", "MemoryMax=infinity"])
+        self.assertEqual(
+            crew_pesado.envolver(["-p", "MemoryMax=infinity"], False)[-3:], ["--", "-p", "MemoryMax=infinity"]
+        )
 
     def test_envoltura_limita_memoria_e_prioriza_o_dono(self):
         from importlib import reload
+
         reload(crew_pesado)
         normal = crew_pesado.envolver(["x"], False)
         dono = crew_pesado.envolver(["x"], True)

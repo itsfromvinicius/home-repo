@@ -20,6 +20,7 @@ MENOR_TRECHO = 8
 DE_CODIGO = frozenset("=()[]{}")
 MENOR_NOME = 4
 MENSAGEM = "mensagem do commit"
+TUDO_QUE_SOBE = "--tudo-que-sobe"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
 
@@ -34,11 +35,16 @@ def _palavras(texto):
 
 
 def _gramas(palavras, n):
-    return (" ".join(palavras[i:i + n]) for i in range(len(palavras) - n + 1))
+    return (" ".join(palavras[i : i + n]) for i in range(len(palavras) - n + 1))
+
+
+def _so_contagem(sequencia):
+    return all(len(palavra) == 1 and palavra.isdigit() for palavra in sequencia.split())
 
 
 def sequencias(linha):
-    yield from _gramas(_palavras(" ".join(t for t in linha.split() if "/" not in t)), SEQUENCIA)
+    inteira = _gramas(_palavras(" ".join(t for t in linha.split() if "/" not in t)), SEQUENCIA)
+    yield from (sequencia for sequencia in inteira if not _so_contagem(sequencia))
     corrido = [] if DE_CODIGO & set(linha) else [linha]
     for pedaco in [*corrido, *("".join(achado) for achado in ENTRE_ASPAS.findall(linha))]:
         palavras = _palavras(pedaco)
@@ -109,7 +115,9 @@ def _nas_listas(linhas, persona):
     proibidos = _proibidos(persona)
     for arquivo, numero, texto in linhas:
         dobrado = filtro.dobrar(texto)
-        yield from ((arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes))
+        yield from (
+            (arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes)
+        )
 
 
 def _nas_mensagens(linhas, persona, mesa):
@@ -145,14 +153,19 @@ def _da_area(base):
 
 
 def _novas(lados, base):
-    contra = [base] if base and len(lados) > 1 else lados
-    return {linha for lado in contra for linha in acrescidas(lado)}
+    if base and not _git("diff", "--name-only", f"{base}...HEAD", "--", AREA).strip():
+        return set(acrescidas(base))
+    novas_na_branch = set(acrescidas("HEAD"))
+    if not (base and len(lados) > 1):
+        return novas_na_branch
+    ainda_fora_da_main = set(acrescidas(base))
+    return novas_na_branch & ainda_fora_da_main
 
 
-def _conferir(mensagem, persona, mesa):
+def _conferir(mensagem, persona, mesa, tudo):
     lados = _lados()
     base = _base_na_main(lados)
-    if not _da_area(base):
+    if not (tudo or _da_area(base)):
         return []
     linhas = [*_novas(lados, base), *_da_mensagem(mensagem)]
     return sorted({*_nas_listas(linhas, persona), *_nas_mensagens(linhas, persona, mesa)})
@@ -164,8 +177,9 @@ def _recusar(motivo):
 
 
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
+    pedidos = argumentos or sys.argv[1:]
     try:
-        achados = _conferir(Path((argumentos or sys.argv[1:])[0]), persona, mesa)
+        achados = _conferir(Path(pedidos[-1]), persona, mesa, TUDO_QUE_SOBE in pedidos)
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}")
     except Exception as erro:

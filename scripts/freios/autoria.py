@@ -2,7 +2,7 @@ import os
 import re
 
 from scripts.freios.contexto import Achado
-from scripts.freios.git import commits_entre, ref_existe
+from scripts.freios.git import commits_entre, identidade, ref_existe
 
 ID = "autoria"
 TITULO = "Os commits da branch têm o e-mail do dono como autor e nenhum Co-authored-by"
@@ -12,15 +12,21 @@ CONSERTO = (
     "git rebase --exec 'git commit --amend --no-edit --reset-author' <base> "
     "(e edite a mensagem dos commits com Co-authored-by)."
 )
+CORTE_DO_GIT = "------------------------ >8 ------------------------"
 COAUTOR = re.compile(r"^co-authored-by[ \t]*:", re.I | re.M)
 
 
-def _problemas(commit, donos, aceitos):
+def _quem_assina(autor, committer, donos, aceitos):
     problemas = []
-    if commit.autor.lower() not in donos:
-        problemas.append(f"autor {commit.autor}")
-    if commit.committer.lower() not in donos | aceitos:
-        problemas.append(f"committer {commit.committer}")
+    if autor.lower() not in donos:
+        problemas.append(f"autor {autor}")
+    if committer.lower() not in donos | aceitos:
+        problemas.append(f"committer {committer}")
+    return problemas
+
+
+def _problemas(commit, donos, aceitos):
+    problemas = _quem_assina(commit.autor, commit.committer, donos, aceitos)
     if COAUTOR.search(commit.mensagem):
         problemas.append("tem Co-authored-by")
     return problemas
@@ -34,10 +40,23 @@ def _sem_base(ctx, base):
     return []
 
 
+def verificar_mensagem(texto):
+    if COAUTOR.search(texto.split(CORTE_DO_GIT)[0]):
+        return [Achado(ID, "", "a mensagem deste commit tem Co-authored-by")]
+    return []
+
+
+def _este_commit(ctx, donos, aceitos):
+    problemas = _quem_assina(identidade(ctx.raiz, "AUTHOR"), identidade(ctx.raiz, "COMMITTER"), donos, aceitos)
+    return [Achado(ID, "", f"este commit: {', '.join(problemas)}")] if problemas else []
+
+
 def verificar(ctx):
     config = ctx.limites["autoria"]
     donos = {e.lower() for e in config["emails_do_dono"]}
     aceitos = {e.lower() for e in config["emails_de_commit_aceitos"]}
+    if ctx.execucao == "commit":
+        return _este_commit(ctx, donos, aceitos)
     base = ctx.base
     if base is None or not ref_existe(ctx.raiz, base):
         return _sem_base(ctx, base)

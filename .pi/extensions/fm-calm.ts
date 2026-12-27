@@ -8,11 +8,10 @@
 // installs. The focused tests pin those assumptions but never reject a
 // newer Pi solely for its version. The collapsed-thinking, operational-user, and
 // queued-operational presentation adapters probe the exact API they patch and degrade
-// independently with a diagnostic (see installCalmPresentationAdapter below) if a future
-// Pi removes it; Pi still exposes no global renderer for arbitrary built-in or custom rows.
+// independently with a diagnostic (see installCalmPresentationAdapter below) if a future Pi removes it.
 // docs/configuration.md owns the home-local Calm preference contract.
 //
-// Pi has one first-registration-wins ToolDefinition per tool name, with no merge or
+// Before registerToolRenderer, Pi had one first-registration-wins ToolDefinition per tool name, with no merge or
 // unregister operation. Keep Calm-off registration empty; keep Calm-on load-time
 // registration synchronous because restored rows capture the registry before
 // session_start; and collision-check only the later first-activation path, when
@@ -31,7 +30,11 @@ import {
   refreshCalmPendingOperationalRows,
 } from "./lib/fm-calm-pending-operational-layout.ts";
 import { createCalmPreferenceStore } from "./lib/fm-calm-preference.ts";
-import { createCalmWrappedBuiltIns } from "./lib/fm-calm-tool-wrapper.ts";
+import {
+  type CalmToolWrapperHooks,
+  createCalmToolRenderer,
+  createCalmWrappedBuiltIns,
+} from "./lib/fm-calm-tool-wrapper.ts";
 import {
   calmPresentationIsActive,
   FIRSTMATE_CALM_PRESENTATION_EVENT,
@@ -56,7 +59,15 @@ function installCalmPresentationAdapter(name: string, install: () => void): void
   }
 }
 
-export default function (pi: ExtensionAPI) {
+function registerCalmTools(pi: ExtensionAPI, hooks: CalmToolWrapperHooks) {
+  if (typeof pi.registerToolRenderer === "function") {
+    pi.registerToolRenderer(createCalmToolRenderer(hooks));
+    return;
+  }
+  return createCalmBuiltInClaims(pi, createCalmWrappedBuiltIns(hooks), extensionFile);
+}
+
+export default function (pi: ExtensionAPI, workerConfig?: string) {
   installCalmPresentationAdapter("collapsed-thinking", installCalmAssistantLayout);
   installCalmPresentationAdapter("operational-user-row", installCalmOperationalUserLayout);
   installCalmPresentationAdapter("queued-operational-row", installCalmPendingOperationalLayout);
@@ -64,7 +75,7 @@ export default function (pi: ExtensionAPI) {
   let removeTerminalInputHandler: (() => void) | undefined;
   const workingPresentation = createCalmWorkingPresentation();
 
-  const preference = createCalmPreferenceStore(root);
+  const preference = createCalmPreferenceStore(root, workerConfig);
   const exportRendering = createCalmExportRendering(() => publishPresentationState());
 
   const publishPresentationState = (): void => {
@@ -76,16 +87,14 @@ export default function (pi: ExtensionAPI) {
 
   registerFirstmateSyntheticPresentation(pi);
 
-  const wrappedBuiltIns = createCalmWrappedBuiltIns({
+  const builtInClaims = registerCalmTools(pi, {
     isExportRendering: exportRendering.isActive,
     rememberToolRow: exportRendering.rememberToolRow,
   });
-
-  const builtInClaims = createCalmBuiltInClaims(pi, wrappedBuiltIns, extensionFile);
-  builtInClaims.registerAtLoad(preference.load());
+  builtInClaims?.registerAtLoad(preference.load());
 
   pi.on("session_start", (_event, ctx) => {
-    builtInClaims.reportLosses();
+    builtInClaims?.reportLosses();
     exportRendering.resetForSession();
     setCalmPresentation(preference.load());
     setCalmStockExportRendering(false);
@@ -120,7 +129,7 @@ export default function (pi: ExtensionAPI) {
       const active = !calmPresentationIsActive();
       preference.persist(active);
       setCalmPresentation(active);
-      if (active) builtInClaims.activateIfNeeded(ctx.ui);
+      if (active) builtInClaims?.activateIfNeeded(ctx.ui);
       publishPresentationState();
       workingPresentation.apply(ctx.ui, true);
       // Pi re-runs every assistant row's layout from this call even when the label is

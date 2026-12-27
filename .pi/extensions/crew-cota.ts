@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { stateFolder } from "./lib/crew-chief.ts";
 
 const PREFIX = "anthropic-ratelimit-unified-";
@@ -43,7 +45,7 @@ function isoOf(seconds: string | undefined): string | null {
 
 function windowOf(headers: Headers, name: string, status: string): Window {
   const used = headers[`${PREFIX}${name}-utilization`];
-  if (used === undefined || !Number.isFinite(Number(used))) return null;
+  if (!used?.trim() || !Number.isFinite(Number(used))) return null;
   return { usado: Math.round(Number(used) * 100), reset: isoOf(headers[`${PREFIX}${name}-reset`]), status };
 }
 
@@ -69,10 +71,57 @@ function quotaOf(headers: Headers): Quota | undefined {
   };
 }
 
-function footerOf(quota: Quota): string {
-  const shown = (name: string) => (quota.janelas[name] ? `${quota.janelas[name]!.usado}%` : "—");
-  const warning = quota.status === "allowed" ? "" : ` · ${quota.status}`;
-  return `cota sem ${shown("7d")} · 5h ${shown("5h")}${warning}`;
+type Used = number | null;
+type Windows = { semana: Used; horas: Used };
+type Accounts = {
+  at: number;
+  ate: number;
+  claude: Used[];
+  codex: Windows[];
+  gemini: Windows[];
+};
+
+function percent(value: Used): string {
+  return typeof value === "number" && value >= 0 && value <= 100 ? `${Math.round(value)}%` : "—";
+}
+
+function labelled(provider: string, values: string[]): string[] {
+  return values.map((value, i) => `${provider}${values.length > 1 ? ` ${i + 1}` : ""} ${value}`);
+}
+
+function both(w: Windows): string {
+  return `${percent(w.semana)}/${percent(w.horas)}`;
+}
+
+function codexOf(codex: Windows[], registry: any): string[] {
+  const values = codex.map((w) => (w.horas != null && w.horas > 80 ? both(w) : percent(w.semana)));
+  const oauth = (provider: string) => registry?.isUsingOAuth?.({ provider });
+  if (!values.length && oauth("openai-codex")) values.push("—");
+  if (oauth("openai")) values.splice(1, 0, "—");
+  return values;
+}
+
+function footerOf(accounts: Accounts, registry: any): string | undefined {
+  const lines = [
+    ...labelled("Claude", accounts.claude.map(percent)),
+    ...labelled("Codex", codexOf(accounts.codex, registry)),
+    ...labelled("Gemini", accounts.gemini.map(both)),
+  ];
+  if (!lines.length) return;
+  const title = lines.some((line) => line.includes("/")) ? "Uso 7d/5h" : "Uso 7d";
+  const line = `${title}: ${lines.join(" · ")}`;
+  return line.length > process.stdout.columns ? `${title} ${lines.join(" ")}` : line;
+}
+
+function reading(text: string): Accounts | undefined {
+  try {
+    const data = JSON.parse(text);
+    if (![data.claude, data.codex, data.gemini].every(Array.isArray)) return;
+    if (![...data.gemini, ...data.codex].every((g: unknown) => g && typeof g === "object")) return;
+    if (Number.isFinite(data.ate) && data.ate * 1000 > Date.now()) return data;
+  } catch {
+    return;
+  }
 }
 
 function save(dir: string, quota: Quota): void {
@@ -83,14 +132,56 @@ function save(dir: string, quota: Quota): void {
   }
 }
 
-function answered(headers: Headers, ctx: any): void {
-  const dir = stateDir(ctx.cwd);
-  const quota = dir ? quotaOf(headers) : undefined;
-  if (!dir || !quota) return;
-  save(dir, quota);
-  ctx.ui.setStatus("cota", footerOf(quota));
-}
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const PYTHON = process.platform === "win32" ? "python" : "python3";
 
 export default function (pi: any) {
-  pi.on("after_provider_response", async (event: any, ctx: any) => answered(event.headers ?? {}, ctx));
+  let accounts: Accounts = { at: 0, ate: 0, claude: [], codex: [], gemini: [] };
+  let bridgeAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let child: ReturnType<typeof execFile> | undefined;
+  let closed = false;
+
+  const render = (ctx: any) => ctx.ui.setStatus("cota", footerOf(accounts, ctx.modelRegistry));
+  const refresh = (ctx: any) => {
+    const options = { cwd: ROOT, timeout: 30000, windowsHide: true };
+    child = execFile(PYTHON, ["-m", "scripts.crew_cota_inline"], options, (error, stdout) => {
+      if (closed) return;
+      const next = error ? undefined : reading(stdout);
+      if (next) {
+        if (bridgeAt >= next.at) next.claude[0] = accounts.claude[0];
+        accounts = next;
+      }
+      render(ctx);
+      timer = setTimeout(
+        () => {
+          accounts.claude.fill(null);
+          accounts.codex.fill({ semana: null, horas: null });
+          accounts.gemini.fill({ semana: null, horas: null });
+          render(ctx);
+          refresh(ctx);
+        },
+        next ? next.ate * 1000 - Date.now() + 50 : 60000,
+      );
+      timer.unref();
+    });
+  };
+
+  pi.on("session_start", (_event: any, ctx: any) => {
+    if ((!ctx.mode || ctx.mode === "tui") && stateDir(ctx.cwd)) refresh(ctx);
+  });
+  pi.on("session_shutdown", () => {
+    closed = true;
+    clearTimeout(timer);
+    child?.kill();
+  });
+  pi.on("after_provider_response", (event: any, ctx: any) => {
+    const dir = stateDir(ctx.cwd);
+    const quota = dir ? quotaOf(event.headers ?? {}) : undefined;
+    if (!dir || !quota) return;
+    save(dir, quota);
+    bridgeAt = Date.now() / 1000;
+    accounts.claude[0] = quota.janelas["7d"]?.usado ?? null;
+    render(ctx);
+  });
 }

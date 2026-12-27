@@ -66,7 +66,13 @@ class Tela(DoApp):
     def encher(self):
         dados = revisar.ler(self.pasta)
         imagem = revisar.guardar_imagem(self.pasta, desenho((255, 214, 10)))
-        dados["posts"][0]["versoes"][-1] = {"n": 1, "texto": "A thread about my home agents.", "imagem": imagem, "mudou": "", "checado": True}
+        dados["posts"][0]["versoes"][-1] = {
+            "n": 1,
+            "texto": "A thread about my home agents.",
+            "imagem": imagem,
+            "mudou": "",
+            "checado": True,
+        }
         dados["posts"][0]["versoes"][-1]["pt"] = "Uma sequência sobre os meus agentes de casa."
         for numero, frase in TEXTOS.items():
             versao = {"n": 1, "texto": frase, "imagem": imagem if numero != "c" else "", "mudou": "", "checado": True}
@@ -95,7 +101,7 @@ class Tela(DoApp):
 
     def abrir_o(self, numero):
         self.tocar("lista")
-        self.tocar("focar", f'[data-id="{numero}"]')
+        self.pagina.click(f'#folha [data-a="focar"][data-id="{numero}"]')
 
     def sem_aviso(self):
         self.pagina.evaluate("document.querySelector('#aviso').hidden = true")
@@ -104,10 +110,15 @@ class Tela(DoApp):
         self.ve(".barra button", texto)
 
     def aviso(self, trecho):
-        self.pagina.wait_for_function("t => { const a = document.querySelector('#aviso'); return !a.hidden && a.textContent.includes(t); }", arg=trecho)
+        self.pagina.wait_for_function(
+            "t => { const a = document.querySelector('#aviso'); return !a.hidden && a.textContent.includes(t); }",
+            arg=trecho,
+        )
 
     def ve(self, seletor, trecho):
-        self.pagina.wait_for_function("([s, t]) => document.querySelector(s)?.textContent.includes(t)", arg=[seletor, trecho])
+        self.pagina.wait_for_function(
+            "([s, t]) => document.querySelector(s)?.textContent.includes(t)", arg=[seletor, trecho]
+        )
 
     def foto(self, nome):
         if FOTOS:
@@ -143,7 +154,9 @@ class Tela(DoApp):
 
     def cabe(self, nome):
         self.foto(nome)
-        self.assertEqual(self.medir(), {"largura": 0, "passa": [], "fora": [], "baixos": [], "cortados": [], "tapados": []}, nome)
+        self.assertEqual(
+            self.medir(), {"largura": 0, "passa": [], "fora": [], "baixos": [], "cortados": [], "tapados": []}, nome
+        )
 
 
 class NoCelular(Tela):
@@ -161,7 +174,12 @@ class NoCelular(Tela):
         self.cabe("1-decidir-sem-caminho")
         self.tocar("caminhos")
         self.foto("2-por-onde")
-        self.assertEqual(self.pagina.locator(".caminhos button").evaluate_all("bs => bs.map(b => [b.firstChild.textContent, b.disabled])"), [["API", False], ["Robô", True], ["Agente", True], ["À mão", False]])
+        self.assertEqual(
+            self.pagina.locator(".caminhos button").evaluate_all(
+                "bs => bs.map(b => [b.firstChild.textContent, b.disabled])"
+            ),
+            [["API", False], ["Robô", True], ["Agente", True], ["À mão", False]],
+        )
         for caminho in ("site", "pc"):
             self.ve(f'[data-caminho="{caminho}"]', "Ainda não ligado")
         self.tocar("fechar")
@@ -177,7 +195,7 @@ class NoCelular(Tela):
         self.tocar("fechar")
         self.tocar("anotar", ".linha")
         self.foto("6-anotar-na-frase")
-        self.ve("#folha", "Isto tira o post da agenda")
+        self.ve("#folha", "Mandar a nota tira o post da agenda")
         self.tocar("fechar")
         self.tocar("lista")
         self.foto("6-lista")
@@ -304,11 +322,11 @@ class NoCelular(Tela):
         self.abrir()
         self.abrir_o("a")
         self.pagina.click('.saidas [data-a="anotar"]')
-        self.ve("#folha", "Isto tira o post da agenda")
+        self.ve("#folha", "Mandar a nota tira o post da agenda")
         self.tocar("notaPronta", ':text-is("Mais curto")')
         self.assertEqual(self.estado_na_fila(), "marcado")
-        self.pagina.click("#escrever .principal")
-        self.aviso("Nota mandada ao agente. Saiu da agenda, perdeu")
+        self.tocar("mandarNotas")
+        self.aviso("1 nota indo para o escritor. Saiu da agenda, perdeu")
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def test_texto_com_html_aparece_como_texto(self):
@@ -328,13 +346,15 @@ class NoCelular(Tela):
     def test_versao_nova_diz_o_que_mudou_e_mostra_como_era(self):
         dados = revisar.ler(self.pasta)
         dados["posts"][0]["estado"] = "para revisar"
-        dados["posts"][0]["versoes"].append({"n": 2, "texto": "A shorter thread.", "imagem": "", "mudou": "Mais curto" + " e mais direto" * 30})
+        dados["posts"][0]["versoes"].append(
+            {"n": 2, "texto": "A shorter thread.", "imagem": "", "mudou": "Mais curto" + " e mais direto" * 30}
+        )
         revisar.gravar(self.pasta, dados)
         self.abrir()
         self.quantos("Faltam 4")
         self.abrir_o("a")
         self.ve(".recado", "Mudou: Mais curto")
-        self.ve(".papel", "Texto antigo, ainda sem revisão")
+        self.ve(".papel", "Texto ainda sem revisão: não dá para postar")
         altura = "document.querySelector('.recado').getBoundingClientRect().height"
         self.assertLessEqual(self.pagina.evaluate(altura), 44)
         self.cabe("18-versao-nova")
@@ -359,7 +379,7 @@ class NoCelular(Tela):
         self.assertEqual(self.pagina.get_attribute(".papel", "data-rola"), "b")
         self.ve(".ordem .pede", "onde? Escolha")
         self.abrir_o("a")
-        self.ve(".papel", "Texto antigo, ainda sem revisão")
+        self.ve(".papel", "Texto ainda sem revisão: não dá para postar")
 
     def test_o_que_ele_ja_aprovou_nao_aparece_como_novidade(self):
         dados = revisar.ler(self.pasta)

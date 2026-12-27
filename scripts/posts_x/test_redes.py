@@ -50,6 +50,10 @@ class ComRedes(unittest.TestCase):
         ligado = mock.patch.object(uso, "ligado", return_value=True)
         ligado.start()
         self.addCleanup(ligado.stop)
+        self.short = False
+        formato = mock.patch.object(pacotes, "e_short", side_effect=lambda _: self.short)
+        formato.start()
+        self.addCleanup(formato.stop)
 
     def servir(self, falso):
         servidor, base = falso.ligar()

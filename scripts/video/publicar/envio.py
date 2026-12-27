@@ -18,6 +18,7 @@ VOLTAS_DE_LEITURA = 30
 ESPERA_DA_LEITURA_S = 20
 LINK = "https://youtu.be/"
 FOLGA_DO_RELOGIO = timedelta(minutes=2)
+RECUSADO = ("failed", "rejected", "deleted")
 
 
 class Diario:
@@ -216,6 +217,30 @@ def por_miniatura(api, pacote, diario):
     diario.anotar(miniatura=True)
 
 
+def processou(item):
+    andamento = item.get("processingDetails", {}).get("processingStatus")
+    return andamento == "succeeded" or (andamento == "terminated" and item["status"].get("uploadStatus") == "processed")
+
+
+def esperar_processar(api, video, voltas):
+    for volta in range(voltas):
+        itens = api.ler("videos", part="status,processingDetails", id=video)
+        if itens and processou(itens[0]):
+            return True
+        if itens and itens[0]["status"].get("uploadStatus") in RECUSADO:
+            return False
+        if volta < voltas - 1:
+            api.dormir(ESPERA_DA_LEITURA_S)
+    return False
+
+
+def por_capa(api, pacote, diario, voltas):
+    if pacotes.e_short(pacote.arquivo("video")) and not esperar_processar(api, diario.dados["video"], voltas):
+        return False
+    por_miniatura(api, pacote, diario)
+    return True
+
+
 def legendas_do_idioma(api, video):
     itens = api.ler("captions", part="snippet", videoId=video)
     return [i["snippet"] for i in itens if i["snippet"].get("language") == IDIOMA and i["snippet"].get("trackKind", "").lower() != "asr"]
@@ -271,7 +296,7 @@ def ler_de_volta(api, pacote, video):
         return [], ["o vídeo ainda não aparece na leitura"]
     legendas = legendas_do_idioma(api, video)
     erros = diferencas(itens[0], pacote)
-    if itens[0]["status"].get("uploadStatus") in ("failed", "rejected", "deleted"):
+    if itens[0]["status"].get("uploadStatus") in RECUSADO:
         motivo = itens[0]["status"].get("failureReason") or itens[0]["status"].get("rejectionReason")
         erros.append(f"o YouTube recusou o vídeo: {itens[0]['status']['uploadStatus']} {motivo}")
     erros += [f"a legenda falhou: {t.get('failureReason')}" for t in legendas if t.get("status") == "failed"]
@@ -296,9 +321,11 @@ def enviar(api, pacote, pasta=acesso.PASTA, voltas=VOLTAS_DE_LEITURA):
         canal = conferir_canal(api, pacote)
         if not diario.dados.get("video"):
             subir_video(api, pacote, diario, canal)
+        com_capa = True
         if "miniatura" in pacote.dados and not diario.dados.get("miniatura"):
-            por_miniatura(api, pacote, diario)
+            com_capa = por_capa(api, pacote, diario, voltas)
         if "legenda" in pacote.dados and not diario.dados.get("legenda"):
             por_legenda(api, pacote, diario)
-        erros, espera = esperar_leitura(api, pacote, diario.dados["video"], voltas)
+        video = diario.dados["video"]
+        erros, espera = esperar_leitura(api, pacote, video, voltas) if com_capa else ler_de_volta(api, pacote, video)
         return LINK + diario.dados["video"], erros, espera

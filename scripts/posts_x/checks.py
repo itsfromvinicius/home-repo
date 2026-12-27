@@ -2,14 +2,15 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cached_property, lru_cache
-from hashlib import sha256
+from hashlib import file_digest
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import conectar, conta, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
+from scripts.posts_x import conectar, conta, destino, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
 
 PARECIDO = 0.8
 MENOR_COMPARACAO = 4
+MAIOR_TRECHO = 90
 PASSO = timedelta(minutes=30)
 DIAS_DE_BUSCA = 14
 
@@ -19,6 +20,7 @@ class Outro:
     chave: str
     onde: str
     recente: bool
+    escrito: str
     numero: str | None = None
 
 
@@ -28,7 +30,8 @@ def _check(nome, falha="", bloqueia=True):
 
 @lru_cache(maxsize=2)
 def _lidos_do_coletor(caminho, _mudou_em):
-    return [(texto.igual(i["texto"]), i["data"].replace("Z", "+00:00")) for i in guarda.ler(caminho) if i["tipo"] in ("post", "fio")]
+    lidos = [i for i in guarda.ler(caminho) if i["tipo"] in ("post", "fio")]
+    return [(texto.igual(i["texto"]), i["data"].replace("Z", "+00:00"), i["texto"]) for i in lidos]
 
 
 def _do_coletor(pasta):
@@ -38,15 +41,18 @@ def _do_coletor(pasta):
 
 def outros(pasta, estado, agora):
     achados = []
-    ja_saiu = [(linha["chave"], linha["quando"]) for linha in saiu.ler(pasta) if linha["rede"] == "x"]
-    for chave, data in ja_saiu + _do_coletor(pasta):
+    do_coletor = _do_coletor(pasta)
+    escritos = {chave: escrito for chave, _, escrito in do_coletor}
+    anotados = [(linha["chave"], linha["quando"]) for linha in saiu.ler(pasta) if linha["rede"] == "x"]
+    ja_saiu = [(chave, data, escritos.get(chave, chave)) for chave, data in anotados]
+    for chave, data, escrito in ja_saiu + do_coletor:
         quando = fila.momento(data).astimezone(agora.tzinfo)
-        achados.append(Outro(chave, f"já saiu em {quando:%d/%m/%Y}", agora - quando < saiu.JANELA))
+        achados.append(Outro(chave, f"já saiu em {quando:%d/%m/%Y}", agora - quando < saiu.JANELA, escrito))
     for post in fila.com(estado, "aprovado", "enviando", "duvida", "parado"):
         quando = fila.momento(post["quando"]).astimezone(agora.tzinfo)
-        onde = "pode já ter saído" if post["estado"] != "aprovado" else f"marcado para {quando:%d/%m às %H:%M}"
+        onde = "pode já ter saído" if post["estado"] != "aprovado" else f"está marcado para {quando:%d/%m às %H:%M}"
         if post["estado"] != "parado" or post["enviados"]:
-            achados += [Outro(texto.igual(parte), onde, True, post.get("revisao")) for parte in post["partes"]]
+            achados += [Outro(texto.igual(parte), onde, True, parte, post.get("revisao")) for parte in post["partes"]]
     return achados
 
 
@@ -80,6 +86,11 @@ def semelhanca(uma, outra):
     return 2 * (a & b).total() / total
 
 
+def _trecho(escrito):
+    linha = next((parte.strip() for parte in escrito.split("\n") if parte.strip()), "")
+    return linha if len(linha) <= MAIOR_TRECHO else linha[:MAIOR_TRECHO].rsplit(" ", 1)[0] + "…"
+
+
 def _duplicado(chaves, numero, conhecidos):
     parecidos = []
     for outro in conhecidos:
@@ -89,7 +100,7 @@ def _duplicado(chaves, numero, conhecidos):
             return _check("duplicado", f"Igual a um post que {outro.onde}")
         maior = max((semelhanca(chave, outro.chave) for chave in chaves), default=0)
         if maior >= PARECIDO:
-            parecidos.append((maior, outro.onde))
+            parecidos.append((maior, f"{outro.onde}: “{_trecho(outro.escrito)}”"))
     return _check("duplicado", f"Quase igual a um post que {max(parecidos)[1]}" if parecidos else "", bloqueia=False)
 
 
@@ -99,7 +110,9 @@ def _tamanho(partes):
 
 
 def _link(partes):
-    return _check("link", "Tem link, e por aqui não sai post com link" if any(texto.tem_link(p["texto"]) for p in partes) else "")
+    return _check(
+        "link", "Tem link, e por aqui não sai post com link" if any(texto.tem_link(p["texto"]) for p in partes) else ""
+    )
 
 
 def _texto(partes):
@@ -114,10 +127,23 @@ def _imagem(pasta, partes):
         arquivo = pasta / "revisar/img" / parte["imagem"]
         if not arquivo.is_file():
             return _check("imagem", f"Falta a imagem da parte {indice}")
-        dados = arquivo.read_bytes()
-        if sha256(dados).hexdigest()[:12] != arquivo.stem or len(dados) > revisar.MAIOR_IMAGEM:
-            return _check("imagem", f"A imagem da parte {indice} não é a que foi guardada")
-    return _check("imagem")
+        if not _como_guardado(arquivo):
+            coisa, igual = (
+                ("O vídeo", "o que foi guardado")
+                if revisar.eh_video(arquivo.name)
+                else ("A imagem", "a que foi guardada")
+            )
+            return _check("imagem", f"{coisa} da parte {indice} não é {igual}")
+    so_para_ver = any(revisar.eh_video(p["imagem"]) for p in partes) and not destino.aceita_video(pasta)
+    return _check("imagem", "Vídeo: só para ver por enquanto" if so_para_ver else "")
+
+
+def _como_guardado(arquivo):
+    maior = revisar.MAIOR_VIDEO if revisar.eh_video(arquivo.name) else revisar.MAIOR_IMAGEM
+    if arquivo.stat().st_size > maior:
+        return False
+    with open(arquivo, "rb") as aberto:
+        return file_digest(aberto, "sha256").hexdigest()[:12] == arquivo.stem
 
 
 def _conta():
@@ -138,7 +164,11 @@ def _horario(estado, item):
     if not item or item["estado"] != "aprovado":
         return _check("horario")
     quando = fila.momento(item["quando"])
-    perto = [p for p in fila.com(estado, "aprovado") if p is not item and abs(fila.momento(p["quando"]) - quando) < publicar.ESPACO]
+    perto = [
+        p
+        for p in fila.com(estado, "aprovado")
+        if p is not item and abs(fila.momento(p["quando"]) - quando) < publicar.ESPACO
+    ]
     return _check("horario", "Há outro post a menos de 30 minutos" if perto else "", bloqueia=False)
 
 
@@ -151,7 +181,14 @@ def do_post(vista, post):
         duplicado = _duplicado({texto.igual(p["texto"]) for p in partes}, post["id"], vista.outros)
     except (ValueError, KeyError):
         duplicado = _check("duplicado", f"Não consegui ler o que já saiu ({saiu.ARQUIVO})")
-    feitos = [duplicado, _tamanho(partes), _link(partes), _texto(partes), _imagem(pasta, partes)]
+    feitos = [
+        _check("revisao", revisar.aviso_texto(versao)),
+        duplicado,
+        _tamanho(partes),
+        _link(partes),
+        _texto(partes),
+        _imagem(pasta, partes),
+    ]
     return [*feitos, _conta(), _aprovado(pasta, estado, item, vista.agora), _horario(estado, item)]
 
 
@@ -206,7 +243,7 @@ def cabe(vista, numero, partes, quando):
     dia = quando.date()
     ocupadas = sum(feita.astimezone(quando.tzinfo).date() == dia for feita in feitas)
     ocupadas += sum(n for hora, n in marcados if hora.astimezone(quando.tzinfo).date() == dia)
-    return not ocupadas or ocupadas + partes <= publicar.POSTS_POR_DIA
+    return not ocupadas or ocupadas + partes <= publicar.teto(dia)
 
 
 def vaga(vista, numero, partes):

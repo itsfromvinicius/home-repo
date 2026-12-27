@@ -51,7 +51,12 @@ class VigiaCase(CrewCase):
                 f.write(json.dumps(dict(dict(at=minutes_ago(1), worker="w"), **evento)) + "\n")
 
     def avisos(self):
-        return [linha for linha in self.told_chief() if not linha.startswith("[resumo]")]
+        caminho = os.path.join(self.state, "resumo.md")
+        if not os.path.exists(caminho):
+            return self.told_chief()
+        with open(caminho, encoding="utf-8") as f:
+            caladas = [linha for linha in f.read().splitlines() if "–" not in linha[:14]]
+        return self.told_chief() + caladas
 
     def viva(self, repo, numero):
         return self.vivas.get((repo, numero))
@@ -105,9 +110,10 @@ class QuemAcorda(VigiaCase):
     def test_erros_parado_e_mesclada_acordam(self):
         self.add_worker()
         self.add_events([dict(kind=k) for k in ("spawn_failed", "never_started", "stalled", "merged", "gone")])
-        aviso = self.rodada()[0]
-        for pedaco in ("erro:", "parado:", "branch mesclada:"):
-            self.assertIn(pedaco, aviso)
+        painel, arquivo = self.rodada()
+        for pedaco in ("erro:", "parado:"):
+            self.assertIn(pedaco, painel)
+        self.assertIn("branch mesclada:", arquivo)
 
     def test_avisos_do_mesmo_motivo_vao_juntos(self):
         self.add_worker()
@@ -120,9 +126,9 @@ class QuemAcorda(VigiaCase):
         self.add_worker()
         pronta = dict(kind="pr_ready_review", worker="t-job", repo="Nova-AI", number=350, head="a" * 40, title="Titulo")
         self.add_events([pronta, dict(kind="stalled", worker="b"), pronta])
-        avisos = self.rodada()
-        self.assertEqual(len(avisos), 1)
-        self.assertEqual(avisos[0].count("Nova-AI#350"), 1)
+        painel, arquivo = self.rodada()
+        self.assertNotIn("Nova-AI#350", painel)
+        self.assertEqual(arquivo.count("Nova-AI#350"), 1)
 
     def test_rotina_nao_acorda(self):
         self.add_worker()
@@ -170,13 +176,44 @@ class Resumo(VigiaCase):
         self.rodada(31)
         self.assertEqual(len(self.resumo()), 1)
 
-    def test_resumo_vai_marcado_para_o_chief_entregar_sem_acordar(self):
+    def test_resumo_fica_no_arquivo_e_nao_vai_ao_chief(self):
         self.add_worker()
         self.rodada(1)
         self.add_events([dict(kind="told")])
         self.assertEqual(self.rodada(31), [])
         self.assertEqual(len(self.resumo()), 1)
-        self.assertEqual([l[:9] for l in self.told_chief()], ["[resumo] "])
+        self.assertEqual(self.told_chief(), [])
+
+
+class Destino(VigiaCase):
+    def destino(self, kind, **campos):
+        vigia = self.crew.module("crew_vigia")
+        self.assertTrue(vigia.avisar("1-1", [vigia.aviso(dict(campos, kind=kind, worker="t-job"), "marca-" + kind)]))
+        caminho = os.path.join(self.state, "resumo.md")
+        resumo = ""
+        if os.path.exists(caminho):
+            with open(caminho, encoding="utf-8") as f:
+                resumo = f.read()
+        marca = "marca-" + kind
+        return marca in " ".join(self.told_chief()), marca in resumo
+
+    def test_rotina_vai_so_para_o_arquivo(self):
+        for kind in ("fila_espera", "rascunhos_prontos", "pr_ready_review", "pr_ready_merge", "merged", "closed", "handoff", "main_verde"):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.destino(kind), (False, True))
+
+    def test_o_que_pede_acao_continua_chegando(self):
+        for kind in ("decision_needed", "question_for_chief", "main_vermelha", "stalled", "stopped", "gone", "spawn_failed", "never_started",
+                     "maquina_muda", "pr_conflito", "report_written", "autopull_falhou", "retomada_esgotada", "prazo", "lembrete"):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.destino(kind), (True, False))
+
+    def test_lote_misto_leva_ao_chief_so_o_que_pede_acao(self):
+        vigia = self.crew.module("crew_vigia")
+        vigia.avisar("1-1", [vigia.aviso(dict(kind=k, worker="t-job"), "marca-" + k) for k in ("merged", "stalled")])
+        self.assertEqual(len(self.told_chief()), 1)
+        self.assertNotIn("marca-merged", self.told_chief()[0])
+        self.assertIn("marca-stalled", self.told_chief()[0])
 
 
 class PrsProntas(VigiaCase):

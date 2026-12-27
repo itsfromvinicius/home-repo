@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
         self.pasta.mkdir(parents=True)
         (self.pasta / "LIGADO-api").touch()
         um, dois = (revisar.guardar_imagem(self.pasta, dados) for dados in (PNG, OUTRO))
-        versao = {"n": 1, "texto": "first part", "imagem": um, "mudou": "", "resposta": {"texto": "second part", "imagem": dois}}
+        versao = {"n": 1, "texto": "first part", "imagem": um, "mudou": "", "checado": True, "resposta": {"texto": "second part", "imagem": dois}}
         post = {"id": "a", "titulo": "A", "estado": "para revisar", "versoes": [versao], "comentarios": []}
         revisar.gravar(self.pasta, {"posts": [post | {"opcoes": {"textos": [], "imagens": [um, dois]}}]})
         self.x = XFalso()

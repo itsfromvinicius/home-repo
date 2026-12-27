@@ -13,11 +13,17 @@ class Revisar(NaMao):
         post = {"id": "hoje", "titulo": "Hoje", "estado": "para revisar", "versoes": [], "comentarios": [], "peca": None}
         post["opcoes"] = {"textos": [], "imagens": [self.imagem]}
         revisar.nova_versao(post, "First line\n\nSecond line", self.imagem, "")
+        post["versoes"][-1]["checado"] = True
         revisar.gravar(self.pasta, {"posts": [post, post | {"id": "depois"}]})
 
     def agir(self, acao, **corpo):
         codigo, resposta = self.pedir("/revisar/" + acao, {"id": "hoje", "versao": 1} | corpo)
         return codigo, json.loads(resposta)
+
+    def revisado(self, indice=0):
+        dados = revisar.ler(self.pasta)
+        dados["posts"][indice]["versoes"][-1]["checado"] = True
+        revisar.gravar(self.pasta, dados)
 
     def hoje(self):
         return json.loads(self.pedir("/revisar/dados.json")[1])["posts"][0]
@@ -110,6 +116,7 @@ class Revisar(NaMao):
         self.postei(self.post()["versao"])
         self.assertEqual(self.hoje()["estado"], "postado")
         self.agir("salvar", id="depois", texto="Next day")
+        self.revisado(1)
         self.assertEqual(self.agir("aprovar", id="depois", versao=2), (200, {"na_fila": False}))
 
     def test_fio_vai_inteiro_para_postar_e_anota_os_dois(self):
@@ -117,6 +124,7 @@ class Revisar(NaMao):
         dados["posts"][0]["versoes"][0]["resposta"] = {"texto": "Old reply", "imagem": self.imagem}
         revisar.gravar(self.pasta, dados)
         self.assertEqual(self.agir("salvar", texto2="And the result"), (200, {"n": 2}))
+        self.revisado()
         self.assertEqual(self.agir("aprovar", versao=2), (200, {"na_fila": False}))
         self.assertEqual(self.post()["resposta"], {"texto": "And the result", "sem_imagem": False})
         self.assertEqual(self.pedir("/imagem2.png")[1], b"\x89PNG dois")
@@ -131,6 +139,7 @@ class Revisar(NaMao):
 
     def test_texto_grande_demais_nao_vai_para_postar(self):
         self.agir("salvar", texto="a " * 200)
+        self.revisado()
         self.assertEqual(self.agir("aprovar", versao=2)[0], 409)
         self.assertEqual(self.post()["texto"], "I thought this was fake\n\nSo I tested it")
 

@@ -30,6 +30,7 @@ class Mundo:
         return {
             "id": sessao["id"], "snippet": {**dados["snippet"], "channelId": CANAL, "publishedAt": sessao["aberta"]},
             "status": {"privacyStatus": "public", **dados["status"], "uploadStatus": situacao},
+            "processingDetails": {"processingStatus": "succeeded" if situacao == "processed" else "processing"},
             "contentDetails": {"hasCustomThumbnail": False},
         }
 

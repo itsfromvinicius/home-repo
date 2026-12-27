@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, marcas_do_robo, publicar, revisar, texto
+from scripts.posts_x import destino, fila, marcas_do_robo, publicar, revisar, texto
 
 SUGESTAO = "12:00"
 EM_ANDAMENTO = ("enviando", "duvida", "publicado")
@@ -29,6 +29,15 @@ def momento_escolhido(pasta, dia, hora):
     return quando
 
 
+def sugestao(pasta, post):
+    sugerida = post.get("sugestao") or {}
+    try:
+        momento_escolhido(pasta, sugerida.get("dia"), sugerida.get("hora"))
+    except revisar.Recusa:
+        return None
+    return {"dia": sugerida["dia"], "hora": sugerida["hora"]}
+
+
 def da_revisao(estado, numero):
     return next((p for p in reversed(estado["posts"]) if p.get("revisao") == numero), None)
 
@@ -37,16 +46,34 @@ def partes_de(versao):
     return [parte for parte in (versao, versao.get("resposta")) if parte]
 
 
+def _conferir_o_que_ele_viu(versao, so_ver=revisar.SO_PARA_VER):
+    if so_ver and revisar.tem_video(versao):
+        raise revisar.Recusa(so_ver)
+    if revisar.aviso_texto(versao):
+        raise revisar.Recusa(revisar.SEM_REVISAO)
+    escondida = any(parte.get("imagens") not in (None, [], [parte["imagem"]]) for parte in partes_de(versao))
+    if versao.get("mais") or escondida:
+        raise revisar.Recusa("o post tem partes ou imagens que o app ainda não mostra. Nada foi enviado")
+
+
+def _sha(arquivo):
+    with open(arquivo, "rb") as aberto:
+        return hashlib.file_digest(aberto, "sha256").hexdigest()
+
+
 def selo_da_tela(pasta, versao):
     vistas = [versao["n"]]
     for parte in partes_de(versao):
         arquivo = parte["imagem"] and pasta / "revisar/img" / parte["imagem"]
-        imagem = hashlib.sha256(arquivo.read_bytes()).hexdigest() if arquivo and arquivo.is_file() else parte["imagem"]
+        imagem = _sha(arquivo) if arquivo and arquivo.is_file() else parte["imagem"]
         vistas.append([texto.composto(parte["texto"]), imagem])
     return hashlib.sha256(json.dumps(vistas).encode()).hexdigest()
 
 
-def _conferir_tela(pasta, versao, visto):
+def _conferir_tela(pasta, versao, visto, robo=False):
+    liberado = destino.aceita_video(pasta)
+    so_ver = revisar.SO_PELO_ROBO if liberado else revisar.SO_PARA_VER
+    _conferir_o_que_ele_viu(versao, "" if robo and liberado else so_ver)
     if visto is not None and visto != selo_da_tela(pasta, versao):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 

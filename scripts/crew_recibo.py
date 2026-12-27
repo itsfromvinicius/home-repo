@@ -21,12 +21,16 @@ def marca(cod):
 
 
 def passos(d, salva_em):
-    return [dict(nome="Salva", quando=salva_em)] + [dict(nome=nome, quando=d[campo]) for campo, nome in PASSOS if d.get(campo)]
+    return [dict(nome="Salva", quando=salva_em)] + [
+        dict(nome=nome, quando=d[campo]) for campo, nome in PASSOS if d.get(campo)
+    ]
 
 
 def conversa_do_chief():
     estado = crew.file_state(crew.module("crew_chief").arquivo("json")) or {}
-    achadas = glob.glob(os.path.join(estado["agente"], "sessions", "*", "*_chief.jsonl")) if estado.get("agente") else []
+    achadas = (
+        glob.glob(os.path.join(estado["agente"], "sessions", "*", "*_chief.jsonl")) if estado.get("agente") else []
+    )
     return max(achadas, key=os.path.getmtime, default=None)
 
 
@@ -59,7 +63,23 @@ def respondeu(entrada):
 
 def chegou(entrada):
     fala = entrada.get("message") or {}
-    return entrada.get("content") if entrada.get("type") == "custom_message" else fala.get("content") if fala.get("role") == "user" else None
+    return (
+        entrada.get("content")
+        if entrada.get("type") == "custom_message"
+        else fala.get("content")
+        if fala.get("role") == "user"
+        else None
+    )
+
+
+def entrou_worker(meta, cod):
+    esperado = marca(cod)
+    busca = esperado.encode("utf-8")
+    for caminho in crew.module("crew_retomada").conversas_do_worker(meta):
+        with open(caminho, "rb") as linhas:
+            if any(busca in linha and esperado in json.dumps(chegou(entrada_de(linha))) for linha in linhas):
+                return True
+    return False
 
 
 def ler(esperados):

@@ -14,11 +14,15 @@
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="pc.css" media="(min-width: 900px)">
+<link rel="stylesheet" href="escrita.css">
+<script type="module" src="escrita.mjs"></script>
 </head>
 <body>
+<nav class="abas"><a href="./" aria-current="page">Posts</a><a href="responder.html">Responder <b></b></a></nav>
 <div id="aviso" role="status" hidden></div>
 <main id="app"><p class="carregando">Carregando os posts…</p></main>
 <dialog id="folha"></dialog>
+<button id="marcado" class="principal" data-a="anotar" hidden>Anotar o trecho marcado</button>
 <script type="module" src="app.mjs"></script>
 </body>
 </html>

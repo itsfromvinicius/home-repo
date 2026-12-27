@@ -1,7 +1,7 @@
 from datetime import timedelta
 from unittest import mock
 
-from scripts.posts_x import app, marcas_do_robo, revisar, robo_pc, test_tela_pagina
+from scripts.posts_x import app, destino, marcas_do_robo, revisar, robo_pc, test_tela_pagina
 from scripts.posts_x.test_tela_pagina import TEXTOS
 
 LARGO = {"viewport": {"width": 1440, "height": 900}}
@@ -62,7 +62,7 @@ class Estados(test_tela_pagina.Tela):
             self.pedir("agora", caminho="site")
             self.abrir()
             self.ve(".ordem", "Saindo agora, pelo Robô")
-            self.ve(".recado", robo_pc.LARGUE)
+            self.ve(".recado", destino.FRASES["largue"])
             self.assertEqual(self.pagina.locator('.mando [data-a="marcar"], .mando [data-a="agora"]').count(), 0)
             self.cabe("41-saindo")
 
@@ -98,25 +98,25 @@ class Estados(test_tela_pagina.Tela):
         self.ve(".mando .principal", "Tentar de novo")
         self.cabe("44-falhou")
 
-    def test_pc_fora_do_ar_avisa_no_post_marcado(self):
-        self.com_robo("o seu PC está bloqueado")
+    def test_vps_fora_do_ar_avisa_no_post_marcado(self):
+        self.com_robo("a VPS não está pronta")
         quando = app.marcar.agora_no_fuso(self.pasta) + timedelta(minutes=10)
         self.pedir("agendar", caminho="site", dia=f"{quando:%Y-%m-%d}", hora=f"{quando:%H:%M}")
-        robo_pc._anotar(self.pasta, "a", falta="o seu PC está bloqueado")
+        robo_pc._anotar(self.pasta, "a", falta="a VPS não está pronta")
         self.abrir()
         self.abrir_o("a")
         self.ve(".ordem", "Marcado para")
-        self.ve(".papel", "PC ligado e desbloqueado nessa hora")
-        self.ve(".papel", "Agora falta: o seu PC está bloqueado")
-        self.cabe("45-pc-fora")
+        self.ve(".papel", "Sai sem precisar do seu PC")
+        self.ve(".papel", "Agora falta: a VPS não está pronta")
+        self.cabe("45-vps-fora")
 
     def test_robo_que_desistiu_volta_para_decidir_com_o_motivo(self):
         self.com_robo()
         with mock.patch.object(robo_pc, "lancar", lambda *_: True):
             self.pedir("agora", caminho="site")
-        robo_pc._anotar(self.pasta, "a", fase="nao_saiu", motivo="o PC não ficou parado em 10 minutos")
+        robo_pc._anotar(self.pasta, "a", fase="nao_saiu", motivo="a VPS não ficou pronta em 10 minutos")
         self.abrir()
-        self.ve(".recado.ruim", "Não saiu, porque o PC não ficou parado")
+        self.ve(".recado.ruim", "Não saiu, porque a VPS não ficou pronta")
         self.cabe("46-robo-nao-saiu")
 
     def test_robo_com_hora_reserva_e_cancela(self):
@@ -190,16 +190,16 @@ class Estados(test_tela_pagina.Tela):
         for quantos in (2, 3):
             self.com_comecos(quantos)
             self.abrir()
-            self.ve(".ordem", f"começo 1 de {quantos}")
+            self.ve(".ordem", f"gancho 1 de {quantos}")
             self.tocar("comecos")
             self.assertEqual(self.pagina.locator(".comecos section").count(), quantos)
             self.foto(f"48-comecos-{quantos}")
             self.tocar("fechar", " >> nth=0")
         self.tocar("comecos")
         self.tocar("usarComeco", '[data-n="2"]')
-        self.aviso("Ficou o começo 3")
+        self.aviso("Ficou o gancho 3")
         self.ve(".papel", COMECOS[2]["text"])
-        self.ve(".ordem", "começo 3 de 3")
+        self.ve(".ordem", "gancho 3 de 3")
         self.assertEqual(self.dados()["partes"][0]["texto"], COMECOS[2]["text"])
 
     def test_notas_se_juntam_e_vao_num_toque(self):
@@ -210,7 +210,9 @@ class Estados(test_tela_pagina.Tela):
         self.tocar("notaPronta", ':text-is("Gancho fraco")')
         self.ve(".mando .principal", "Mandar 1 nota e refazer")
         self.assertEqual(self.comentarios(), [])
-        self.pagina.locator(".papel .foto").click(position={"x": 30, "y": 20})
+        self.pagina.locator(".papel .foto").click()
+        self.tocar("anotarNaCheia")
+        self.pagina.locator("#folha .quadro").click(position={"x": 30, "y": 20})
         self.pagina.fill("#escrever textarea", "tira esta faixa")
         self.pagina.click("#escrever .principal")
         self.ve(".mando .principal", "Mandar 2 notas e refazer")
@@ -218,7 +220,7 @@ class Estados(test_tela_pagina.Tela):
         self.pagina.reload()
         self.ve(".mando .principal", "Mandar 2 notas e refazer")
         self.tocar("mandarNotas")
-        self.aviso("2 notas mandadas")
+        self.aviso("2 notas indo para o escritor")
         self.assertEqual(self.comentarios(), [("texto", "Gancho fraco"), ("imagem", "tira esta faixa")])
         self.assertEqual(self.dados()["estado"], "mudando")
         self.abrir_o("a")
@@ -228,7 +230,7 @@ class Estados(test_tela_pagina.Tela):
     def test_apagar_as_notas_tem_volta(self):
         self.abrir()
         self.tocar("anotar", ".linha")
-        self.tocar("notaPronta", ' >> nth=0')
+        self.tocar("notaPronta", " >> nth=0")
         self.tocar("limparNotas")
         self.aviso("Nota apagada")
         self.tocar("desfazer")
