@@ -1,6 +1,8 @@
 import json
 import unittest
+from unittest import mock
 
+from scripts.video.publicar import api
 from scripts.video.publicar.api import Resposta
 
 
@@ -50,6 +52,32 @@ class MotivoComALista(unittest.TestCase):
     def test_corta_em_300_letras(self):
         erro = {"errors": [{"reason": "forbidden"}], "message": "a" * 400}
         self.assertEqual(motivo(erro), "403 forbidden: " + "a" * 285)
+
+
+class Insistir(unittest.TestCase):
+    def test_dobra_a_espera_a_cada_falha_e_desiste_na_quinta(self):
+        esperas = []
+        acao = mock.Mock(side_effect=api.FalhaPassageira("caiu"))
+        with self.assertRaises(api.FalhaPassageira):
+            api.Api(None, dormir=esperas.append).insistir(acao)
+        self.assertEqual(esperas, [1, 2, 4, 8])
+        self.assertEqual(acao.call_count, 5)
+
+
+class Trocar(unittest.TestCase):
+    def corpo_enviado(self, metodo):
+        with mock.patch.object(api, "conectar") as conectar:
+            conectar.return_value.getresponse.return_value.getheaders.return_value = []
+            api.trocar(api.Pedido(metodo, "https://youtube.googleapis.com/x", b"dados"))
+        return conectar.return_value.request.call_args.kwargs["body"]
+
+    def test_get_vai_sem_corpo(self):
+        self.assertIsNone(self.corpo_enviado("GET"))
+
+    def test_os_outros_metodos_levam_o_corpo(self):
+        for metodo in ("DELETE", "POST", "PUT"):
+            with self.subTest(metodo=metodo):
+                self.assertEqual(self.corpo_enviado(metodo), b"dados")
 
 
 if __name__ == "__main__":
