@@ -114,6 +114,38 @@ class Comprar(ComLoja):
         self.confere(7, [], "mx.invalid")
         self.assertNotEqual(self.loja.servidores, NAMESERVERS)
 
+    def test_dominio_que_ja_era_nosso_fica_com_a_renovacao_como_estava(self):
+        for fornecedor in ("hostinger", "cloudflare"):
+            with self.subTest(fornecedor):
+                self.ligar(renova_cf=True)
+                self.loja.nossos.add(fornecedor)
+                self.comprar()
+                self.assertTrue(self.loja.renova, self.saida)
+                self.assertEqual(
+                    [
+                        c
+                        for c in self.loja.chamadas
+                        if c[0] != "GET" and "/portfolio/" in c[1] + "/" and "nameservers" not in c[1]
+                    ],
+                    [],
+                )
+                self.assertNotIn("desligue em", self.saida)
+
+    def test_trava_sem_cotacao_nao_troca_dns_de_quem_ja_apontava_para_fora(self):
+        self.ligar(hostinger=5999)
+        self.loja.nossos.add("cloudflare")
+        self.trava.parent.mkdir(exist_ok=True)
+        self.trava.write_text("{}")
+        fora = {"id": "f", "type": "A", "name": D, "content": "203.0.113.9"}
+        self.loja.dns = [fora]
+        self.assertEqual(self.comprar(), 7, self.saida)
+        self.assertIn(fora, self.loja.dns)
+
+    def test_chave_da_cloudflare_vencida_nao_pergunta_nem_compra(self):
+        self.ligar(cf_recusa=True)
+        self.confere(8, [], "chave da Cloudflare que funcione")
+        self.assertEqual(self.perguntas(), [])
+
     def test_nameserver_que_nao_pega_para(self):
         self.ligar(nameserver_nao_pega=True)
         self.confere(7, [HOSTINGER], "mostra os nameservers", "é nosso")
@@ -163,7 +195,7 @@ class Comprar(ComLoja):
     def test_sem_chave_da_cloudflare_nao_pergunta_nem_compra(self):
         self.ligar(hostinger=5999)
         (self.raiz / "cf.env").unlink()
-        self.confere(8, [], "falta a chave da Cloudflare")
+        self.confere(8, [], "falta uma chave da Cloudflare que funcione")
         self.assertEqual(self.perguntas(), [])
 
     def test_compra_incerta_trava_os_dois_fornecedores(self):

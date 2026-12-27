@@ -34,6 +34,8 @@ class Loja:
     def responder(self, metodo, caminho, corpo):
         if caminho == "/cambio":
             return 200, {"USDBRL": {"ask": self.opcoes["dolar"]}}
+        if caminho.startswith("/cf") and self.opcoes.get("cf_recusa"):
+            return 403, {"success": False, "errors": [{"message": "expired"}]}
         return (
             self.cloudflare(metodo, caminho, corpo)
             if caminho.startswith("/cf")

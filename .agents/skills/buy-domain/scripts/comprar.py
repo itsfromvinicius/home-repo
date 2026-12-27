@@ -132,7 +132,8 @@ def comprar_aprovado(dominio, codigo):
     if atual[1] is not False:
         hostinger.parar(atual[1], "a %s não vende %s agora. Nada foi comprado." % (nome, dominio))
     agora = dict(atual[2], cartao=guardada.get("cartao"))
-    if agora["moeda"] != guardada["moeda"] or Decimal(agora["base"]) > Decimal(guardada["base"]):
+    subiu = any(Decimal(agora[c]) > Decimal(guardada[c]) for c in ("base", "ate"))
+    if subiu or agora["moeda"] != guardada["moeda"]:
         dizer(nome, "o preço subiu depois do sim. Nada foi comprado.")
         hostinger.parar(4, "o preço subiu; pergunta nova %s enviada ao dono." % cotacao.perguntar(agora))
     cotacao.exigir_sim(guardada, codigo)
@@ -223,17 +224,17 @@ def tudo(opcoes):
     fornecedor = FORNECEDORES[nome]
     if not comprou:
         fornecedor.comprar(dominio, None)
-    dizer("compra", "%s é nosso na %s, renovação desligada" % (dominio, nome))
+    dizer("compra", "%s é nosso na %s" % (dominio, nome))
     guardada = cotacao.ler(dominio)
-    novo = os.path.lexists(hostinger.arquivo_da_trava(dominio)) and not (guardada or {}).get("publicado")
+    novo = guardada is not None and hostinger.por_fechar(dominio)
     with hostinger.momento(dns_incerto, dominio):
         zona_cf.apontar(dominio, ip, nome, novo)
     dizer("dns", "%s e www apontam para %s" % (dominio, ip))
     publicar(dominio, opcoes.pasta)
     with hostinger.momento(dns_incerto, dominio):
         fechar_o_https(dominio)
-    if guardada:
-        cotacao.guardar(dict(guardada, publicado=True))
+    if os.path.lexists(hostinger.arquivo_da_trava(dominio)):
+        hostinger.anotar_na_trava(dominio, publicado=True)
     dizer("pronto", "https://%s/ no ar" % dominio)
 
 

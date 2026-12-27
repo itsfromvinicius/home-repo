@@ -91,5 +91,5 @@ def comprar(dominio, valor):
             esperar(dominio, enviar(dominio))
     with h.momento(comprado, dominio):
         ficha = registro(dominio) or {}
-        if ficha.get("auto_renew") is not False:
+        if h.por_fechar(dominio) and ficha.get("auto_renew") is not False:
             h.parar(7, "a renovação automática não aparece desligada; desligue em dash.cloudflare.com")

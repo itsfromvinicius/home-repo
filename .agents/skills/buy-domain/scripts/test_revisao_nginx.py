@@ -52,7 +52,7 @@ class RevisaoNginx(ComFalsos):
         nova = self.raiz / "nova"
         nova.mkdir()
         (nova / "index.html").write_text("site novo")
-        self.falha_uma_vez("cp", "nova")
+        self.falha_uma_vez("cp", "/site/.")
         feito = self.rodar("vps_site.py", "ex.localhost", "--site-dir", str(nova))
         self.assertEqual(feito.returncode, 7, feito.stdout)
 

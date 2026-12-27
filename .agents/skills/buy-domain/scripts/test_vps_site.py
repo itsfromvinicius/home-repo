@@ -97,6 +97,24 @@ class Site(unittest.TestCase):
         self.assertEqual(self.curl("http://127.0.0.1:%d/" % self.http), "200")
         self.assertEqual(self.certbot(), 1)
 
+    def test_nome_comecado_por_ponto_nao_vai_para_o_site_nem_e_entregue(self):
+        pasta = self.raiz / "origem"
+        for nome in ("index.html", ".env", ".git/config", ".well-known/x.txt"):
+            (pasta / nome).parent.mkdir(parents=True, exist_ok=True)
+            (pasta / nome).write_text("falso")
+        codigo, saida = self.rodar("ex.localhost", "--site-dir", str(pasta))
+        self.assertEqual(codigo, 0, saida)
+        site = self.raiz / "www/ex.localhost"
+        self.assertEqual([(site / n).exists() for n in (".env", ".git", ".well-known/x.txt")], [False, False, True])
+        (site / ".env").write_text("falso")
+        (site / ".git").mkdir()
+        (site / ".git/config").write_text("falso")
+        respostas = [
+            self.curl("https://ex.localhost:%d/%s" % (self.https, n))
+            for n in (".env", ".git/config", ".well-known/x.txt", "index.html")
+        ]
+        self.assertEqual(respostas, ["404", "404", "200", "200"])
+
     def test_rodar_de_novo_nao_pede_certificado_outra_vez(self):
         self.rodar("ex.localhost")
         codigo, saida = self.rodar("ex.localhost")

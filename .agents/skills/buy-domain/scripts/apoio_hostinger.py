@@ -202,6 +202,10 @@ class CasoHostinger(unittest.TestCase):
     def tearDown(self):
         self.pasta.cleanup()
 
+    def compra_por_fechar(self):
+        self.trava.parent.mkdir(exist_ok=True)
+        self.trava.write_text("{}")
+
     def rodar(self, *args, estado=None, **opcoes):
         self.ligar(estado or Estado(**opcoes))
         return self.executar(*args)

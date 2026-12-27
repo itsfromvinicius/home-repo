@@ -214,6 +214,24 @@ def ajustar(dominio, assinatura_id=None):
         parar(7, "privacy must be on and auto-renewal off; fix it in hPanel")
 
 
+def so_ler(dominio):
+    assinatura_id = assinatura_guardada(dominio) or assinatura_de_nome_igual(dominio)
+    print("privacy: %s" % ler("/api/domains/v1/portfolio/" + dominio).get("is_privacy_protected"))
+    renova = renovacao(assinatura_id) if assinatura_id else None
+    print("auto-renewal: %s (not a purchase waiting to be finished here: nothing was changed)" % renova)
+
+
+def por_fechar(dominio):
+    return os.path.lexists(arquivo_da_trava(dominio)) and not registro_da_trava(dominio).get("publicado")
+
+
+def fechar(dominio, assinatura_id=None):
+    if por_fechar(dominio):
+        ajustar(dominio, assinatura_id)
+    else:
+        so_ler(dominio)
+
+
 def arquivo_da_trava(dominio):
     return os.path.join(TRAVAS, dominio + ".json")
 
@@ -263,24 +281,28 @@ def travar(dominio, preco):
         parar(7, "cannot record the purchase in %s (%s): nothing was sent" % (TRAVAS, type(erro).__name__))
 
 
-def guardar_assinatura(dominio, assinatura_id):
+def anotar_na_trava(dominio, **dados):
     caminho = arquivo_da_trava(dominio)
     try:
         with open(caminho + ".novo", "w") as arquivo:
-            json.dump({"domain": dominio, "subscription_id": assinatura_id}, arquivo)
+            json.dump(dict(registro_da_trava(dominio), domain=dominio, **dados), arquivo)
             arquivo.flush()
             os.fsync(arquivo.fileno())
         os.replace(caminho + ".novo", caminho)
     except OSError as erro:
-        print("warning: subscription %s not saved in %s (%s)" % (assinatura_id, caminho, type(erro).__name__))
+        print("warning: %s not saved in %s (%s)" % (", ".join(dados), caminho, type(erro).__name__))
+
+
+def registro_da_trava(dominio):
+    try:
+        with open(arquivo_da_trava(dominio)) as arquivo:
+            return json.load(arquivo)
+    except (OSError, ValueError):
+        return {}
 
 
 def assinatura_guardada(dominio):
-    try:
-        with open(arquivo_da_trava(dominio)) as arquivo:
-            return json.load(arquivo).get("subscription_id")
-    except (OSError, ValueError):
-        return None
+    return registro_da_trava(dominio).get("subscription_id")
 
 
 def nada_foi_comprado(dominio, motivo):
@@ -309,7 +331,7 @@ def enviar_compra(dominio, preco):
     if estado in RECUSAS_CERTAS:
         nada_foi_comprado(dominio, "Hostinger refused the purchase (HTTP %s)" % estado)
     if isinstance(pedido, dict) and pedido.get("subscription_id"):
-        guardar_assinatura(dominio, pedido["subscription_id"])
+        anotar_na_trava(dominio, subscription_id=pedido["subscription_id"])
     if estado == 202 and aparecer_na_conta(dominio):
         return pedido if isinstance(pedido, dict) else {}
     if estado != 200 or not isinstance(pedido, dict):
@@ -373,7 +395,7 @@ def comprar(dominio, confirmado):
         with momento(incerta, dominio):
             pedido = enviar_compra(dominio, preco)
     with momento(comprado, dominio):
-        ajustar(dominio, pedido.get("subscription_id"))
+        fechar(dominio, pedido.get("subscription_id"))
     return pedido
 
 
@@ -386,7 +408,7 @@ def mostrar(dominio):
             parar(7, "%s is not in the portfolio of this account" % dominio)
     print(json.dumps(ficha))
     with momento(comprado, dominio):
-        ajustar(dominio)
+        fechar(dominio)
 
 
 def conflitos(zona):

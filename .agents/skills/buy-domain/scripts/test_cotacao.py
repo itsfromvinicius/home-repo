@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from falsos_fornecedores import CONTA, D
@@ -44,6 +45,30 @@ class Pergunta(ComLoja):
         self.loja.opcoes["hostinger"] = 999
         self.assertEqual([self.comprar("--decisao", codigo), self.comprar("--decisao", codigo)], [0, 0], self.saida)
         self.assertEqual(self.loja.compras(), [HOSTINGER])
+
+    def test_sim_com_texto_do_dono_junto_nao_compra(self):
+        self.ligar()
+        self.comprar()
+        codigo = self.responder(opcao="Comprar", texto="só depois de eu falar")
+        self.assertEqual((self.comprar("--decisao", codigo), self.loja.compras()), (6, []), self.saida)
+        self.assertIn("só depois de eu falar", self.saida)
+
+    def test_sim_que_nao_veio_do_botao_nao_compra(self):
+        self.ligar()
+        self.comprar()
+        codigo = self.responder(opcao="Comprar")
+        with open(self.raiz / "crew/decisions.jsonl", "a") as decisoes:
+            decisoes.write(json.dumps({"id": codigo, "via": "terminal"}) + "\n")
+        self.assertEqual((self.comprar("--decisao", codigo), self.loja.compras()), (6, []), self.saida)
+
+    def test_total_ou_preco_base_maior_depois_do_sim_nao_compra(self):
+        for opcao, valor, dolar in (("dolar", "7.50", "7.50"), ("cloudflare", "9.00", "4.00")):
+            with self.subTest(opcao):
+                self.ligar(hostinger=5999)
+                self.comprar()
+                codigo = self.responder(opcao="Comprar")
+                self.loja.opcoes.update({opcao: valor, "dolar": dolar})
+                self.assertEqual((self.comprar("--decisao", codigo), self.loja.compras()), (4, []), self.saida)
 
     def test_preco_maior_depois_do_sim_nao_compra_e_pergunta_de_novo(self):
         self.ligar(hostinger=5999)

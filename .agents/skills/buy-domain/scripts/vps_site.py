@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import collections, json, os, re, secrets, shlex, signal, subprocess, sys, time
+import collections, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from domain_name import check_domain
@@ -90,7 +90,7 @@ def vhost(dominio, com_certificado, enderecos):
             dominio,
         )
     return (
-        "%s\nserver {\n%s  server_name %s www.%s;\n  root %s;\n  index index.html;\n  server_tokens off;\n  location /.well-known/acme-challenge/ { root %s; }\n  location / { try_files $uri $uri/ =404; }\n}\n"
+        "%s\nserver {\n%s  server_name %s www.%s;\n  root %s;\n  index index.html;\n  server_tokens off;\n  location /.well-known/acme-challenge/ { root %s; }\n  location ~ /\\.(?!well-known/) { return 404; }\n  location / { try_files $uri $uri/ =404; }\n}\n"
         % (MARCA, escuta, dominio, dominio, raiz, raiz)
     )
 
@@ -185,12 +185,26 @@ def recolocar(m, assentar=True):
     )
 
 
+def escondidos(_, nomes):
+    return [n for n in nomes if n.startswith(".") and n != ".well-known"]
+
+
+def copiar(pasta, raiz):
+    with tempfile.TemporaryDirectory() as temporaria:
+        limpa = os.path.join(temporaria, "site")
+        try:
+            shutil.copytree(pasta, limpa, symlinks=True, ignore=escondidos)
+        except (OSError, shutil.Error):
+            return False
+        return rodar([*SUDO, "cp", "-a", limpa + "/.", raiz]).returncode == 0
+
+
 def publicar_arquivos(dominio, pasta):
     raiz = "%s/%s" % (WWW, dominio)
     if rodar([*SUDO, "mkdir", "-p", raiz]).returncode:
         parar("cannot create " + raiz)
     if pasta:
-        if rodar([*SUDO, "cp", "-a", pasta.rstrip("/") + "/.", raiz]).returncode:
+        if not copiar(pasta, raiz):
             parar("cannot copy %s to %s: the site was not updated" % (pasta, raiz))
     elif rodar([*SUDO, "test", "-f", raiz + "/index.html"]).returncode:
         escrever(

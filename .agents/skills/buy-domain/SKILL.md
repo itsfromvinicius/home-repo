@@ -13,7 +13,7 @@ A purchase spends the owner's money and has no refund: buy only the name he aske
 1. **Ask.** `scripts/comprar.py <domain> [--pasta DIR]` checks everything that could need the owner (keys, card, contact, VPS) and sends him the question with the total, the renewal, the provider and the card. Done when it exits 5 and prints the decision code.
 2. **Buy.** After he taps buy: `scripts/comprar.py <domain> --decisao Dnn [--pasta DIR]`. It can take half an hour (DNS), so run it detached. Done when it exits 0; then tell him the link.
 
-A domain we already own goes straight to DNS and site with step 1's command, no question. `--so-preco` only shows prices; `--conferir` only reads both accounts; `--fornecedor hostinger|cloudflare` forces one.
+A domain we already own goes straight to DNS and site with step 1's command, no question, and its auto-renewal stays as it is. `--so-preco` only shows prices; `--conferir` only reads both accounts; `--fornecedor hostinger|cloudflare` forces one.
 
 ## It stopped
 
@@ -25,9 +25,9 @@ The text after `PAROU <code>` says what happened and whether money moved. Rerunn
 | 3 | DNS still spreading: rerun the same command later. |
 | 4 | The price rose and a new question was sent: wait for it, use its code. |
 | 5 | Question sent: wait for his answer. |
-| 6 | No yes on that decision (not answered, typed, undone, or another domain's): wait, or run step 1 again. |
+| 6 | No clean yes on that decision (not answered, typed, undone, another domain's, or he wrote something along with it): read what he wrote, wait, or run step 1 again. |
 | 7 | A step failed: fix the cause printed above it, rerun. |
-| 8 | No card or owner details at the provider: ask him to save them in its panel. |
+| 8 | No card or owner details at the provider (ask him to save them in its panel), or no working Cloudflare key (step «Keys»). |
 | 9 | A purchase was sent and its result is unknown: never repeat. He checks both accounts and the card charges; only with no order and no charge, delete the lock file the message names. |
 | 10 | certbot failed: fix the cause first, Let's Encrypt limits failed tries. |
 | 11 | The provider did not answer: if the text says the purchase is uncertain, treat as 9; otherwise rerun. |

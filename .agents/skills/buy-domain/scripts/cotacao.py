@@ -55,9 +55,9 @@ def ler(dominio):
 
 def exigir_chave_do_dns():
     try:
-        cf.token()
-    except (OSError, SystemExit):
-        h.parar(8, "falta a chave da Cloudflare, que faz o DNS de qualquer compra. Nada foi comprado.")
+        cf.account()
+    except (OSError, ValueError, SystemExit):
+        h.parar(8, "falta uma chave da Cloudflare que funcione: ela faz o DNS de qualquer compra. Nada foi comprado.")
 
 
 def faltando(dominio, fornecedor):
@@ -170,3 +170,5 @@ def exigir_sim(cotacao, codigo):
         "gasto",
     ) or resposta.get("opcao") not in aprovam:
         h.parar(SEM_SIM, "a decisão %s não tem o sim do dono no botão. Nada foi comprado." % codigo)
+    if "O dono acrescentou:" in str(resposta.get("answer")):
+        h.parar(SEM_SIM, "o dono escreveu junto do sim; leia antes. Nada foi comprado. %s" % resposta["answer"])

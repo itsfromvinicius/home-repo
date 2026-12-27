@@ -30,9 +30,15 @@ class Conta(CasoHostinger):
         self.assertEqual({z["type"] for z in corpo["zone"]}, {"A"})
 
     def test_status_desliga_so_a_assinatura_de_nome_inteiro_igual(self):
+        self.compra_por_fechar()
         codigo, saida = self.rodar("status", "ex.shop", estado=self.conta_com("flex.shop"))
         self.assertEqual((codigo, self.desligadas()), (0, ["sub1"]), saida)
         self.assertTrue(self.estado.opcoes["outras_assinaturas"][0]["is_auto_renewed"])
+
+    def test_status_de_dominio_que_a_skill_nao_comprou_so_le(self):
+        codigo, saida = self.rodar("status", "ex.shop", estado=self.conta_com("flex.shop"))
+        self.assertEqual((codigo, self.desligadas()), (0, []), saida)
+        self.assertIn("nothing was changed", saida)
 
     def test_depois_da_compra_le_de_volta_a_assinatura_do_pedido(self):
         flex = [{"id": "outra", "name": "flex.shop", "is_auto_renewed": False}]
@@ -62,6 +68,7 @@ class Conta(CasoHostinger):
         }
         for nome, (outra, dela) in casos.items():
             with self.subTest(nome):
+                self.compra_por_fechar()
                 codigo, saida = self.rodar("status", "ex.shop", estado=self.conta_com(outra, nome_da_assinatura=dela))
                 self.assertEqual((codigo, self.desligadas()), (7, []), saida)
                 self.assertIn("no subscription was changed", saida)
