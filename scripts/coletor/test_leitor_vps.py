@@ -113,7 +113,7 @@ class Base(unittest.TestCase):
         lista.parent.mkdir(parents=True)
         lista.write_text("- https://x.com/rui (nota)\n", encoding="utf-8")
         self.reservar(AGORA + timedelta(hours=4))
-        self.avisos, self.aberturas, self.carga, self.agora, self.enderecos = [], [], 1.0, AGORA, []
+        self.avisos, self.aberturas, self.memoria, self.agora, self.enderecos = [], [], 8000, AGORA, []
         self.comandos = []
         modelo = mock.patch("scripts.aprender.modelo.perguntar", return_value="{}")
         self.modelo = modelo.start()
@@ -137,7 +137,7 @@ class Base(unittest.TestCase):
             finally:
                 self.aberturas.append("fechou")
 
-        return vps_chrome.Mundo(self.avisos.append, lambda _: None, lambda: self.agora, lambda: self.carga, self.persona / "tranca", navegador, self.servico)
+        return vps_chrome.Mundo(self.avisos.append, lambda _: None, lambda: self.agora, lambda: self.memoria, self.persona / "tranca", navegador, self.servico)
 
     def servico(self, comando, *_):
         self.comandos.append(comando)
@@ -227,13 +227,13 @@ class Travas(Base):
         self.reservar(self.agora + timedelta(hours=4))
         self.assertEqual(self.ler(Aba({})), "com falha")
 
-    def test_chrome_ocupado_carga_e_post_marcado_adiam_sem_abrir(self):
+    def test_chrome_ocupado_pouca_memoria_e_post_marcado_adiam_sem_abrir(self):
         with vps_chrome._chrome_livre(self.persona / "tranca") as livre:
             self.assertTrue(livre)
             self.assertEqual(self.ler(Aba()), "adiado")
-        self.carga = 11.0
+        self.memoria = 1535
         self.assertEqual(self.ler(Aba()), "adiado")
-        self.carga = 1.0
+        self.memoria = 1536
         for arquivo in ("fila.json", "robo-pc.json"):
             self.reservar(AGORA + timedelta(hours=4))
             self.reservar(AGORA + timedelta(minutes=9), arquivo)

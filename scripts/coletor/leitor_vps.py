@@ -168,7 +168,7 @@ def _trocar_json(caminho, dados):
 def ler_passo(passo, persona, mundo, espera=vps_chrome.ESPERA_DA_VEZ):
     with vps_chrome.vez(persona, mundo, ENDERECO_DA_PARTE.get(passo, ""), espera) as sessao:
         if not passo.startswith("perfil:"):
-            return SECOES[passo](sessao)
+            return SECOES[passo](sessao) | {"navegador_ms": getattr(sessao.posse, "navegador_ms", None)}
         perfil = passo.partition(":")[2]
         pasta = guarda.pasta_privada(persona / "referencias-x")
         ficha = refs_x.ler_perfil(sessao, pasta, perfil)

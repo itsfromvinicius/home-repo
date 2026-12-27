@@ -1,6 +1,5 @@
 import fcntl
 import json
-import os
 import re
 import subprocess
 import sys
@@ -25,7 +24,9 @@ SEM_NOVIDADE = 3
 SEM_ANDAR = 2
 POSICAO = "() => [window.scrollY, document.documentElement.scrollHeight - window.innerHeight]"
 ENTRE_ROLAGENS = 5
-CARGA_MAXIMA = 10
+MEMORIA_MINIMA_MB = 1536
+LIMITE_DO_NAVEGADOR_MS = 5000
+PAGINA_DE_MEDIDA = "<button onclick=\"this.textContent='pronto'\">medir</button>"
 ESPERA_DA_VEZ = 1800
 LONGE_DO_POST = timedelta(minutes=10)
 ALERTA = re.compile(
@@ -122,6 +123,18 @@ def _aba(contexto, endereco, posse):
         yield aba
 
 
+def demora_do_navegador(contexto, relogio=time.monotonic):
+    inicio = relogio()
+    aba = contexto.new_page()
+    try:
+        aba.set_content(PAGINA_DE_MEDIDA, timeout=LIMITE_DO_NAVEGADOR_MS)
+        aba.click("button", timeout=LIMITE_DO_NAVEGADOR_MS)
+        aba.wait_for_selector("text=pronto", timeout=LIMITE_DO_NAVEGADOR_MS)
+    finally:
+        aba.close()
+    return round((relogio() - inicio) * 1000)
+
+
 @contextmanager
 def chrome(endereco, posse):
     from playwright.sync_api import Error, sync_playwright
@@ -131,8 +144,11 @@ def chrome(endereco, posse):
         try:
             contexto = motor.chromium.connect_over_cdp(f"http://127.0.0.1:{PORTA}", timeout=20_000).contexts[0]
             _fechar_sobra(contexto, posse)
+            posse.navegador_ms = demora_do_navegador(contexto)
         except Error as erro:
-            raise Adiar("o Chrome da VPS não respondeu na porta") from erro
+            raise Adiar("o Chrome da VPS não respondeu a tempo") from erro
+        if posse.navegador_ms > LIMITE_DO_NAVEGADOR_MS:
+            raise Adiar(f"o Chrome da VPS está lento: {posse.navegador_ms} ms")
         with _aba(contexto, endereco, posse) as aba:
             yield aba
 
@@ -142,11 +158,16 @@ def ao_chief(texto):
     subprocess.run([sys.executable, str(crew), "tell", "chief", texto], timeout=120, check=False)
 
 
+def memoria_livre_mb():
+    with open("/proc/meminfo", encoding="ascii") as arquivo:
+        return next(int(linha.split()[1]) // 1024 for linha in arquivo if linha.startswith("MemAvailable:"))
+
+
 class Mundo(NamedTuple):
     avisar: Callable = ao_chief
     dormir: Callable = time.sleep
     agora: Callable = lambda: datetime.now(UTC)
-    carga: Callable = lambda: os.getloadavg()[0]
+    memoria: Callable = memoria_livre_mb
     tranca: Path = TRANCA_DO_CHROME
     navegador: Callable = chrome
     servico: Callable = vps_trava.sistema
@@ -173,8 +194,8 @@ def impedimento(persona, mundo):
         raise Adiar("o Robô de posts está parado")
     if (persona / "referencias-x/PAUSA").exists():
         return "pediram pausa"
-    if mundo.carga() > CARGA_MAXIMA:
-        return "a VPS está carregada"
+    if mundo.memoria() < MEMORIA_MINIMA_MB:
+        return "há pouca memória na VPS"
     if post_perto(persona, mundo.agora()):
         return "há post na hora, ou não achei a fila"
     return ""

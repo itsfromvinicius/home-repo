@@ -79,13 +79,13 @@ class Rotina(Base):
         self.agora += timedelta(minutes=5)
         self.assertEqual(self.rodada(Aba(estado=erro)), "parou")
 
-    def sinal_no_x(self, carga, estado=None):
+    def sinal_no_x(self, memoria, estado=None):
         teste = self
 
         class ComSinal(Aba):
             def goto(self, endereco, **resto):
                 super().goto(endereco, **resto)
-                teste.carga = carga
+                teste.memoria = memoria
                 if estado is None:
                     self.ouvintes[-1](mock.Mock(status=429, url="https://x.com/i/api"))
 
@@ -94,24 +94,24 @@ class Rotina(Base):
     def parou_e_nao_volta(self, aba):
         self.assertEqual(self.sininho(aba), "parou")
         self.assertTrue((self.persona / "robo-coleta/PARADO").exists())
-        self.carga, limpa = 1.0, Aba()
+        self.memoria, limpa = 8000, Aba()
         self.agora += timedelta(minutes=10)
         self.assertEqual((self.sininho(limpa), limpa.visitas), ("parado até alguém olhar", []))
 
-    def test_429_com_carga_baixa(self):
-        self.sinal_no_x(1.0)
+    def test_429_com_memoria_folgada(self):
+        self.sinal_no_x(8000)
 
-    def test_429_com_a_vps_carregada(self):
-        self.sinal_no_x(11.0)
+    def test_429_sem_memoria(self):
+        self.sinal_no_x(100)
 
-    def test_captcha_com_a_vps_carregada(self):
-        self.sinal_no_x(11.0, {"captcha": True})
+    def test_captcha_sem_memoria(self):
+        self.sinal_no_x(100, {"captcha": True})
 
-    def test_login_com_a_vps_carregada(self):
-        self.sinal_no_x(11.0, {"login": True})
+    def test_login_sem_memoria(self):
+        self.sinal_no_x(100, {"login": True})
 
-    def test_aviso_de_limite_na_tela_com_a_vps_carregada(self):
-        self.sinal_no_x(11.0, {"fora": "Rate limit exceeded"})
+    def test_aviso_de_limite_na_tela_sem_memoria(self):
+        self.sinal_no_x(100, {"fora": "Rate limit exceeded"})
 
     def test_429_depois_da_ultima_conferencia(self):
         class NoFim(Aba):
