@@ -11,6 +11,9 @@ article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid va
 .artigo { display: grid; gap: 4px; padding: 10px; border: 2px solid var(--tinta); border-radius: 12px; overflow-wrap: anywhere; }
 .artigo b { font-size: 19px; line-height: 1.25; }
 .vista { margin: 0; color: var(--apoio); font-size: 15px; overflow-wrap: anywhere; }
+.fonte, .como { margin: 0; color: var(--apoio); font-size: 15px; }
+.fonte { padding: 12px 0 0; }
+.antigos { margin: 24px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--tinta); font-size: 20px; }
 .midia { display: grid; gap: 4px; }
 .midia:not([data-n="1"]) { grid-template-columns: 1fr 1fr; }
 .anexo { display: block; width: 100%; height: 100%; max-height: 480px; object-fit: cover; border-radius: 12px; }

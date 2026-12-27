@@ -84,7 +84,13 @@ def _artigo(cru):
 def _especie(dito, post):
     if dito in ESPECIES:
         return dito
-    vistos = (("artigo", "artigo"), ("video", "video"), ("imagens", "foto"), ("citado", "citacao"), ("resposta_a", "resposta"))
+    vistos = (
+        ("artigo", "artigo"),
+        ("video", "video"),
+        ("imagens", "foto"),
+        ("citado", "citacao"),
+        ("resposta_a", "resposta"),
+    )
     return next((especie for campo, especie in vistos if post[campo]), "")
 
 
@@ -111,7 +117,11 @@ def _item(cru, agora, toques):
     campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
     campos["especie"] = _especie(cru.get("tipo"), campos)
     campos["visto"] = " ".join(str(cru.get("visto") or "").split())
-    return campos | {"publicado_em": momento.astimezone(timezone.utc).isoformat(), "rascunhos": rascunhos, "abertos": [tipo for tipo in rascunhos if tipo in abertos]}
+    return campos | {
+        "publicado_em": momento.astimezone(timezone.utc).isoformat(),
+        "rascunhos": rascunhos,
+        "abertos": [tipo for tipo in rascunhos if tipo in abertos],
+    }
 
 
 def _aviso(pasta, itens):

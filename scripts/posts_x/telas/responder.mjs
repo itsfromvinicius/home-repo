@@ -4,6 +4,7 @@ const { document, navigator } = globalThis;
 const NOMES = { reply: 'Reply', quote: 'Quote' };
 const ESPECIES = { texto: 'Texto', foto: 'Foto', video: 'Vídeo', artigo: 'Artigo', citacao: 'Citação', resposta: 'Resposta' };
 const DE_NOVO = 60e3;
+const ANTIGO = 3 * 3600e3;
 const escrito = new Map();
 let itens = [];
 let falha = false;
@@ -14,14 +15,15 @@ function haQuanto(iso) {
 }
 const textoDe = (item, tipo) => escrito.get(`${item.id}:${tipo}`) ?? item.rascunhos[tipo];
 function endereco(item, tipo) {
-  const texto = encodeURIComponent(textoDe(item, tipo));
-  if (tipo === 'reply') return `https://x.com/intent/post?in_reply_to=${encodeURIComponent(item.id)}&text=${texto}`;
-  return `https://x.com/intent/post?text=${texto}&url=${encodeURIComponent(item.link)}`;
+  if (tipo === 'quote') return item.link;
+  return `https://x.com/intent/post?in_reply_to=${encodeURIComponent(item.id)}&text=${encodeURIComponent(textoDe(item, tipo))}`;
 }
+const ABRIR = { reply: 'Abrir o reply no X', quote: 'Copiar e abrir o post' };
+const COMO = { reply: '', quote: '<p class="como">No X, toque em Repostar &gt; Citar e cole</p>' };
 const ABERTO = '<p class="aberto"><span>Aberto no X</span><button data-a="postei">Postei</button></p>';
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
-  <a class="abrir" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">Abrir o ${NOMES[tipo].toLowerCase()} no X</a>${item.abertos.includes(tipo) ? ABERTO : ''}</div>`;
+  <a class="abrir" href="${limpo(endereco(item, tipo))}" target="_blank" rel="noopener noreferrer">${ABRIR[tipo]}</a>${COMO[tipo]}${item.abertos.includes(tipo) ? ABERTO : ''}</div>`;
 const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
 const midia = post => {
   const capas = post.imagens.map(nome => foto(nome, 'anexo')).join('');
@@ -47,7 +49,10 @@ const cartao = item => `<article data-id="${limpo(item.id)}">
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : '';
   const vazio = itens.length || falha ? '' : '<p class="nada">Nada para responder agora.</p>';
-  $('#app').innerHTML = quebrado + vazio + itens.map(cartao).join('');
+  const velho = item => Date.now() - Date.parse(item.publicado_em) > ANTIGO;
+  const antigos = itens.filter(velho).map(cartao).join('');
+  const lista = itens.filter(item => !velho(item)).map(cartao).join('') + (antigos ? `<h2 class="antigos">Mais antigos</h2>${antigos}` : '');
+  $('#app').innerHTML = `<p class="fonte">Posts das contas com o sininho ligado, o mais novo primeiro.</p>${quebrado}${vazio}${lista}`;
   $('.abas b').textContent = itens.length || '';
   document.querySelectorAll('textarea').forEach(crescer);
 }
@@ -82,6 +87,11 @@ async function anotar(corpo) {
 async function postei(id, tipo) {
   if (await anotar({ id, o_que: 'postei', tipo })) avisar('Postado: saiu da lista.', id);
 }
+function copiar(texto) {
+  const falhou = () => avisar('Não consegui copiar. Selecione o texto e copie.');
+  if (!navigator.clipboard) { falhou(); return; }
+  navigator.clipboard.writeText(texto).catch(falhou);
+}
 function desfazer(id) {
   $('#aviso').hidden = true;
   anotar({ id, o_que: 'desfazer' });
@@ -105,6 +115,7 @@ document.addEventListener('click', e => {
     const item = deQuem(abrir);
     const texto = textoDe(item, tipo);
     if (!texto.trim()) { e.preventDefault(); avisar('Escreva algo antes de abrir o X.'); return; }
+    if (tipo === 'quote') copiar(texto);
     setTimeout(() => anotar({ id: item.id, o_que: 'usei', tipo, texto }), 0);
   } else if (e.target.closest('[data-a="postei"]')) {
     postei(deQuem(e.target).id, e.target.closest('.rascunho').dataset.tipo);
