@@ -51,6 +51,7 @@ fs.writeFileSync = (target, ...rest) => {
 };
 syncBuiltinESMExports();
 
+if (process.env.PLATAFORMA_TESTE) Object.defineProperty(process, "platform", { value: process.env.PLATAFORMA_TESTE });
 const handlers = {};
 const pi = { on: (name, handler) => { handlers[name] = handler; } };
 process.argv = [process.execPath, "pi", "--approve"];
@@ -92,7 +93,7 @@ class Sinais(unittest.TestCase):
         self.tmp = pasta_temporaria(self, "crew-teste-")
         self.state = os.path.join(self.tmp, "state.json")
 
-    def run_steps(self, steps, mode="tui"):
+    def run_steps(self, steps, mode="tui", plataforma=""):
         harness = os.path.join(self.tmp, "harness.mjs")
         with open(harness, "w", encoding="utf-8") as f:
             f.write(HARNESS)
@@ -106,6 +107,7 @@ class Sinais(unittest.TestCase):
             EXTENSION=EXTENSION,
             PI_CWD=self.tmp,
             PI_MODE=mode,
+            PLATAFORMA_TESTE=plataforma,
             STEPS=json.dumps(steps),
         )
         done = subprocess.run([NODE, harness], env=env, capture_output=True, text=True, timeout=60)
@@ -122,6 +124,13 @@ class Sinais(unittest.TestCase):
         marca = dict(type="custom", customType="crew-execucao", data=dict(resposta="r", maquina=host))
         self.assertEqual(proposta, dict(entries=[anterior, marca]))
         self.assertIsNone(self.run_steps(START + [evento], "rpc")["proposals"][-1])
+
+    def test_plataformas_do_pi_sem_padrao_para_desconhecida(self):
+        evento = dict(on="turn_end", event=dict(entries=[], messageEntryId="r"))
+        for plataforma, nome in (("win32", "pc"), ("darwin", "mac"), ("linux", "vps"), ("outra", None)):
+            proposta = self.run_steps(START + [evento], plataforma=plataforma)["proposals"][-1]
+            self.assertEqual(proposta["entries"][0]["data"], dict(resposta="r", maquina=nome))
+        self.assertIsNone(self.run_steps([evento])["proposals"][0])
 
     def test_pi_antigo_sem_identificador_ou_sem_propostas_nao_marca(self):
         passos = [dict(on="turn_end", event=e) for e in (dict(entries=[]), dict(messageEntryId="r"))]

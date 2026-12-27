@@ -1,3 +1,4 @@
+import json
 import shlex
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +17,66 @@ def sessao(host, minuto=30):
 
 
 class Execucao(Base):
+    def sessao(self, meta, *arquivos):
+        pasta = Path(self.pi, "sessions", self.crew.module("crew_sessao").pasta_da_sessao(meta["worktree"]))
+        pasta.mkdir(parents=True, exist_ok=True)
+        for i, dados in enumerate(arquivos):
+            (pasta / f"{i}.jsonl").write_text("\n".join(dados) + "\n", encoding="utf-8")
+
+    def medir(self, dados):
+        arquivo = Path(self.tmp, "prova.jsonl")
+        arquivo.write_text("\n".join(dados), encoding="utf-8")
+        return self.crew.module("crew_medida").medir([arquivo], utc(60), utc(10))
+
+    def test_unicode_nao_oculta_resposta_sem_marca(self):
+        dados = sessao("pc")
+        anterior = dict(role="assistant", content="um\u2028dois", usage=dict(input=3))
+        dados.insert(
+            1, json.dumps(dict(type="message", id="ant", timestamp=utc(30), message=anterior), ensure_ascii=False)
+        )
+        medida = self.medir(dados)
+        self.assertEqual(3, medida["entrada"])
+        self.assertIsNone(medida["maquina"])
+
+    def test_cauda_incompleta_e_identidades_invalidas(self):
+        dados = sessao("pc")
+        for extra in (['{"type":"message",'], ["null"], dados[1:], dados[-1:]):
+            self.assertIsNone(self.medir(dados + extra)["maquina"])
+        for ident in (None, "", 1, [], {}):
+            trocados = [e.replace('"r"', json.dumps(ident)) for e in dados]
+            self.assertIsNone(self.medir(trocados)["maquina"])
+        for i in (1, 2):
+            sem_fuso = dados.copy()
+            sem_fuso[i] = sem_fuso[i].replace("Z", "")
+            self.assertIsNone(self.medir(sem_fuso)["maquina"])
+
+    def test_pasta_plana_filtra_worker_tempo_e_diretorio_e_inclui_retomada(self):
+        meta = self.worker("ana", started=utc(60), closed=utc(10))
+        pasta = Path(self.tmp, "plana")
+        pasta.mkdir()
+        Path(meta["state_file"]).write_text(json.dumps(dict(sessoes=str(pasta), agente=self.pi)), encoding="utf-8")
+        self.sessao(meta, sessao("vps"))
+
+        def gravar(nome, host, minutos=30, cwd=meta["worktree"]):
+            dados = sessao(host, minutos)
+            dados[0] = linha("session", minutos, id=nome, cwd=cwd)
+            (pasta / f"data_{nome}.jsonl").write_text("\n".join(dados), encoding="utf-8")
+
+        gravar("ana", "pc")
+        gravar("ana-2", "pc")
+        gravar("ana-3", "mac", cwd="/outra")
+        gravar("ana-4", "mac", minutos=80)
+        gravar("ana-5", "mac", minutos=10)
+        gravar("outra", "mac")
+        self.assertEqual(self.metricas.medida(meta)["maquina"], "pc")
+        gravar("ana-2", "mac")
+        self.assertIsNone(self.metricas.medida(meta)["maquina"])
+
+    def test_aberturas_legadas_conflitantes(self):
+        eventos = [dict(kind="spawned", host=h, at=utc(30)) for h in ("mac", "pc")]
+        janela = fontes.utc(utc(60)), fontes.utc(utc(10))
+        self.assertIsNone(fontes.contexto(bytes(32), dict(worker="a"), janela, eventos)["maquina"])
+
     def fechar(self, *arquivos):
         self.sessao(self.worker("a", started=utc(60)), *arquivos)
         with patch.object(self.crew, "now", return_value=utc(10)):

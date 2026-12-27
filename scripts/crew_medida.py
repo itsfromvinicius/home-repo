@@ -12,19 +12,21 @@ def instante(texto):
         return None
 
 
+def entrada_json(linha):
+    try:
+        entrada = json.loads(linha.decode("utf-8"))
+    except ValueError:
+        return None
+    return entrada if isinstance(entrada, dict) else None
+
+
 def entradas_de(caminho):
     try:
-        with open(caminho, encoding="utf-8", errors="replace") as f:
-            linhas = f.read().splitlines()
+        with open(caminho, "rb") as f:
+            linhas = [entrada_json(linha) for linha in f]
     except OSError:
-        return []
-    achadas = []
-    for linha in linhas:
-        try:
-            achadas.append(json.loads(linha))
-        except ValueError:
-            continue
-    return [entrada for entrada in achadas if isinstance(entrada, dict)]
+        return [], False
+    return [e for e in linhas if e is not None], None not in linhas
 
 
 def papel_de(entrada):
@@ -106,8 +108,8 @@ def medir(caminhos, aberto=None, fechado=None):
     relogio = Relogio()
     maquinas = set()
     for caminho in caminhos:
-        entradas = entradas_de(caminho)
-        maquinas.add(maquina_da_sessao(entradas, instante(aberto), instante(fechado)))
+        entradas, integra = entradas_de(caminho)
+        maquinas.add(maquina_da_sessao(entradas, instante(aberto), instante(fechado)) if integra else None)
         for entrada in entradas:
             anotar(medida, relogio, entrada)
         relogio.fechar()

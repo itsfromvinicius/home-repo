@@ -58,11 +58,41 @@ def medida_no_host(meta):
     return json.loads(resposta.strip().splitlines()[-1])
 
 
+def sessao_plana(caminho, meta):
+    if os.path.islink(caminho):
+        return None
+    with open(caminho, encoding="utf-8") as f:
+        cabeca = json.loads(f.readline())
+    if not isinstance(cabeca, dict) or cabeca.get("type") != "session":
+        raise ValueError("cabeçalho de sessão inválido")
+    cwd = cabeca.get("cwd", meta["worktree"])
+    if not isinstance(cwd, str) or os.path.normcase(os.path.normpath(cwd)) != os.path.normcase(
+        os.path.normpath(meta["worktree"])
+    ):
+        return None
+    criada = crew.module("crew_medida").instante(cabeca.get("timestamp"))
+    inicio = crew.module("crew_medida").instante(meta.get("started"))
+    if not (criada and criada.tzinfo and inicio and inicio.tzinfo):
+        raise ValueError("sessão sem horário de abertura")
+    fim = crew.module("crew_medida").instante(meta.get("closed"))
+    if fim and fim.tzinfo and criada >= fim:
+        return None
+    return criada if criada >= inicio else None
+
+
+def caminhos_locais(meta):
+    retomada = crew.module("crew_retomada")
+    if crew.file_state(meta.get("state_file") or "").get("sessoes"):
+        arquivos = retomada.conversas_do_worker(meta)
+        ordenados = [(t, p) for p in arquivos if (t := sessao_plana(p, meta))]
+        return [p for _, p in sorted(ordenados)]
+    return crew.module("crew_sessao").sessoes_do_worker(retomada.pi_dir(meta), meta["worktree"], meta.get("started"))
+
+
 def medida(meta):
     if meta.get("host"):
         return medida_no_host(meta)
-    pi_dir = crew.module("crew_retomada").pi_dir(meta)
-    caminhos = crew.module("crew_sessao").sessoes_do_worker(pi_dir, meta["worktree"], meta.get("started"))
+    caminhos = caminhos_locais(meta)
     return crew.module("crew_medida").medir(caminhos, meta.get("started"), meta.get("closed")) if caminhos else None
 
 
