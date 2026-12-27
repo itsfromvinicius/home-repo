@@ -307,7 +307,7 @@ def receber_avisos(maquina, eventos):
                 sinais=True,
             ):
                 chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (quem, maquina, texto), caixa)
-        if evento.get("kind") == "closed":
+        if evento.get("kind") in ("closed", "fila_tirada"):
             crew.module("crew_entregas").devolver(evento.get("worker"))
         if evento.get("kind") == "told_peer":
             chefes.recado_de_longe(evento)

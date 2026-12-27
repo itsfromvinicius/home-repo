@@ -74,7 +74,7 @@ def devolver(nome):
     if novas:
         ids = ", ".join(p["id"] for p in novas)
         crew.module("crew_chefes").escrever(
-            "chief", "[time] %s fechou. Voltaram para você os pedidos abertos: %s." % (nome, ids)
+            "chief", "[time] Voltaram de %s para você os pedidos abertos: %s." % (nome, ids)
         )
 
 

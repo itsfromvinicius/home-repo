@@ -92,6 +92,33 @@ class Entregas(CasoDeFechar):
         )
         self.assertEqual(self.caixa.read_text().count("p1, p2"), 1)
 
+    def test_cancelar_na_fila_devolve_uma_vez_sem_tomar_o_que_mudou_de_maos(self):
+        nome = "t-mapa"
+        fila = self.crew.module("crew_fila")
+        fila.gravar([dict(name=nome, pedido=dict(repo="Test", task="mapa"))])
+        _, mapa, foto = self.separar(self.fala, ("chief", "Coleção"), (nome, "Mapa"), (nome, "Foto"))
+        self.anotar(foto, "andando", "t-job")
+        cancelar = self.crew.module("crew_fila_abrir").desistir
+        cancelar(nome, "Sem vaga")
+        self.assertFalse(fila.ler())
+        self.assertFalse(self.modulo.abertos(nome))
+        with self.assertRaises(self.crew.Fail):
+            cancelar(nome, "Sem vaga")
+        self.assertEqual([p["id"] for p in self.modulo.abertos("t-job")], [foto])
+        self.assertEqual([p["id"] for p in self.modulo.abertos("chief")], [self.fala, mapa])
+        self.assertEqual(self.caixa.read_text().count(mapa), 1)
+        self.assertNotIn(foto, self.caixa.read_text())
+
+    def test_cancelamento_remoto_repetido_nao_duplica_devolucao(self):
+        self.anotar("p1", "andando", "t-lua")
+        self.anotar("p2", "andando", "t-lua")
+        self.anotar("p2", "andando", "t-job")
+        evento = dict(kind="fila_tirada", worker="t-lua")
+        self.crew.module("crew_frota").receber_avisos("pc", [evento, evento])
+        self.assertEqual([p["quem"] for p in self.modulo.ler()], ["t-lua", "t-lua", "t-job", "chief"])
+        self.assertEqual(self.caixa.read_text().count("p1"), 1)
+        self.assertNotIn("p2", self.caixa.read_text())
+
     def test_close_remoto_devolve_na_vps_so_uma_vez(self):
         self.anotar("p1", "andando")
         frota = self.crew.module("crew_frota")
