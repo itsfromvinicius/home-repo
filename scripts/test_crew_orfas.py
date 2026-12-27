@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from unittest import mock
 
 from scripts.test_crew_vigia import VigiaCase, verde_sem_registro
 
@@ -45,6 +46,40 @@ class CodigoSemPr(VigiaCase):
         self.assertEqual(len(self.avisos_de_codigo()), 1)
         self.rodada(1)
         self.assertEqual(len(self.avisos_de_codigo()), 1)
+
+    def test_filtra_sem_perder_escapes_ou_ultima_linha_sem_quebra(self):
+        with open(self.crew.EVENTS, "wb") as f:
+            f.write(b'null\r\n{"kind":"report_written",\n{"kind":"other","message":"report_written","worker":"c"}\n')
+            f.write(b'{"kind":"report\\u005fwritten","worker":"a","msg":"\xff"}\r')
+            f.write(b'{"worker":"b","kind":"report_written"}')
+        eventos = self.crew.read_events()
+        esperados = {e["worker"] for e in eventos if e and e["kind"] == "report_written"}
+        self.assertEqual(esperados, {"a", "b"})
+        self.assertEqual(self.orfas.relatorios(), esperados)
+
+    def test_rele_quando_o_registro_incompleto_termina(self):
+        indice = self.orfas.RelatoriosDaRodada()
+        with mock.patch.object(self.crew, "EVENTS", os.path.join(self.state, "novo.jsonl")):
+            self.assertFalse(indice.contem("a"))
+            with open(self.crew.EVENTS, "w") as f:
+                f.write('{"kind":"report_written","worker":"a"')
+            self.assertFalse(indice.contem("a"))
+            with open(self.crew.EVENTS, "a") as f:
+                f.write("}\n")
+            self.assertTrue(indice.contem("a"))
+
+    def test_le_uma_vez_por_rodada_e_ignora_registros_sem_esquema(self):
+        for nome in ("a", "b"):
+            self.add_worker(name=nome, type="implement", pane="w4:p" + nome)
+        with open(self.crew.EVENTS, "w") as f:
+            f.write('["report_written"]\n{"kind":"report_written","worker":[]}\n')
+            f.write('{"kind":"report_written","worker":"a"}\n')
+        with mock.patch.object(self.orfas, "relatorios", wraps=self.orfas.relatorios) as ler:
+            with mock.patch.object(self.orfas, "commit_mais_antigo", return_value=None) as consultar:
+                self.orfas.rodada()
+                self.orfas.rodada()
+        self.assertEqual(ler.call_count, 2)
+        self.assertEqual([c.args[0]["name"] for c in consultar.call_args_list], ["b", "b"])
 
     def test_commit_recente_nao_avisa(self):
         self.add_worker(state="idle")

@@ -18,8 +18,16 @@ def tem_pr_na_branch(meta):
     if not caminho:
         return True
     try:
-        saida = subprocess.run(["gh", "pr", "list", "--head", meta["branch"], "--state", "all", "--limit", "1", "--json", "number"], cwd=caminho,
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False)
+        saida = subprocess.run(
+            ["gh", "pr", "list", "--head", meta["branch"], "--state", "all", "--limit", "1", "--json", "number"],
+            cwd=caminho,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
         return saida.returncode != 0 or bool(json.loads(saida.stdout))
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return True
@@ -27,18 +35,63 @@ def tem_pr_na_branch(meta):
 
 def commit_mais_antigo(meta):
     try:
-        saida = subprocess.run(crew.git_argv(meta) + ["log", meta["base"] + ".." + meta["branch"], "--format=%ct"], capture_output=True,
-                               text=True, timeout=30, check=False)
+        saida = subprocess.run(
+            crew.git_argv(meta) + ["log", meta["base"] + ".." + meta["branch"], "--format=%ct"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     tempos = [int(t) for t in saida.stdout.split() if t.isdigit()] if saida.returncode == 0 else []
     return min(tempos) if tempos else None
 
 
-def codigo_sem_pr(meta, agora):
-    if meta.get("host") or not meta.get("base") or not meta.get("branch") or crew.module("crew_vigia").pediu_sem_pr(meta):
+def relatorios():
+    nomes = set()
+    with open(crew.EVENTS, encoding="utf-8", errors="replace") as linhas:
+        for linha in linhas:
+            if "report_written" not in linha and "\\" not in linha:
+                continue
+            try:
+                evento = json.loads(linha)
+            except ValueError:
+                continue
+            if (
+                isinstance(evento, dict)
+                and evento.get("kind") == "report_written"
+                and isinstance(evento.get("worker"), str)
+            ):
+                nomes.add(evento["worker"])
+    return nomes
+
+
+class RelatoriosDaRodada:
+    def __init__(self):
+        self.marca = None
+
+    def contem(self, nome):
+        try:
+            info = os.stat(crew.EVENTS)
+        except FileNotFoundError:
+            return False
+        marca = (info.st_ino, info.st_size, info.st_mtime_ns)
+        if self.marca != marca:
+            self.nomes = relatorios()
+            self.marca = marca
+        return nome in self.nomes
+
+
+def codigo_sem_pr(meta, agora, entregues):
+    if (
+        meta.get("host")
+        or not meta.get("base")
+        or not meta.get("branch")
+        or crew.module("crew_vigia").pediu_sem_pr(meta)
+    ):
         return False
-    if any(e and e["kind"] == "report_written" and e["worker"] == meta["name"] for e in crew.read_events()):
+    if entregues.contem(meta["name"]):
         return False
     primeiro = commit_mais_antigo(meta)
     if primeiro is None or agora - primeiro < CODIGO_SEM_PR_MIN * 60:
@@ -50,16 +103,21 @@ def orfas():
     prs = crew.file_state(os.path.join(crew.STATE, "prs.json")).get("prs", {})
     vivos = {(m["repo"], m["branch"]) for m in crew.workers()}
     todos = {(m["repo"], m["branch"]) for m in crew.workers(True)}
-    return [dict(pr, repo=repo) for repo, lista in prs.items() for pr in lista
-            if pr["state"] == "OPEN" and (repo, pr["branch"]) in todos and (repo, pr["branch"]) not in vivos]
+    return [
+        dict(pr, repo=repo)
+        for repo, lista in prs.items()
+        for pr in lista
+        if pr["state"] == "OPEN" and (repo, pr["branch"]) in todos and (repo, pr["branch"]) not in vivos
+    ]
 
 
 def rodada():
     agora = crew.time.time()
     dados = crew.file_state(arquivo())
     avisados, desde = set(dados.get("codigo_sem_pr", [])), dados.get("orfas", {})
+    entregues = RelatoriosDaRodada()
     for meta in crew.workers():
-        if meta["name"] not in avisados and codigo_sem_pr(meta, agora):
+        if meta["name"] not in avisados and codigo_sem_pr(meta, agora, entregues):
             crew.emit("codigo_sem_pr", meta["name"])
             avisados.add(meta["name"])
     novas = {}
@@ -67,7 +125,15 @@ def rodada():
         chave = f"{pr['repo']}#{pr['number']}"
         antes = desde.get(chave, dict(t=agora, avisada=False))
         if not antes["avisada"] and agora - antes["t"] >= ORFA_AVISO_MIN * 60:
-            crew.emit("pr_orfa", "PR #%d" % pr["number"], repo=pr["repo"], number=pr["number"], head=pr["head"], title=pr["title"], estado=pr["estado"])
+            crew.emit(
+                "pr_orfa",
+                "PR #%d" % pr["number"],
+                repo=pr["repo"],
+                number=pr["number"],
+                head=pr["head"],
+                title=pr["title"],
+                estado=pr["estado"],
+            )
             antes["avisada"] = True
         novas[chave] = antes
     crew.write_text(arquivo(), json.dumps(dict(codigo_sem_pr=sorted(avisados), orfas=novas)))
@@ -77,5 +143,11 @@ def linhas():
     achadas = orfas()
     if not achadas:
         return []
-    return ["## PR órfã (%d)" % len(achadas)] + ["- **%s#%d** «%s»: sem worker vivo; último veredito: %s" % (p["repo"], p["number"], p["title"], p["estado"])
-                                               for p in achadas] + [""]
+    return (
+        ["## PR órfã (%d)" % len(achadas)]
+        + [
+            "- **%s#%d** «%s»: sem worker vivo; último veredito: %s" % (p["repo"], p["number"], p["title"], p["estado"])
+            for p in achadas
+        ]
+        + [""]
+    )
