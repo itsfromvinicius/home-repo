@@ -12,10 +12,9 @@ export const SAIDA_DO_MERGE =
   "Se um check antigo ficou vermelho ou cancelado, rode-o de novo com `gh run rerun`, um por vez. Passar por cima da proteção é só com o dono, clicando no GitHub.";
 
 export const SAIDA_DO_AGENTE =
-  "Esperar não gasta modelo quando um comando só espera: rode em primeiro plano `gh run watch <id> --exit-status`, `gh pr checks <N> --watch`, " +
-  "`python3 ~/home-repo/scripts/crew.py pronto --pr N`, `tail --pid=<pid> -f /dev/null` (processo) ou `curl --retry 30 --retry-delay 1 --retry-connrefused <url>` (servidor). " +
-  "Dê ao comando um limite de até 20 min (`timeout 20m <comando>`): enquanto espera, os recados ficam presos na fila. " +
-  "`crew.py avise` é só do chief: worker espera no próprio terminal.";
+  'Rode em segundo plano: `python3 ~/home-repo/scripts/crew.py avise --nome "CI" -- gh pr checks --watch`. ' +
+  "Troque o nome e o comando pelo que vai esperar. Para laço ou pipe, use `-- bash -c '...'`. " +
+  "O resultado e o caminho do log chegam a você mesmo se a sessão mudar. Não fique consultando.";
 
 const INICIO = String.raw`(?<=(?:^|[;&|({!\n]|\b(?:do|then|else|time)|\s-\w*c|\bssh\s[^\n;&|]*\s)\s*)`;
 const LACO = new RegExp(

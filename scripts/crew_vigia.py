@@ -423,6 +423,7 @@ def rodada_da_maquina():
     andar_a_fila()
     avisar_erro("retomada", crew.module("crew_retomada_auto").rodada())
     fechar_mesclados()
+    avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("empurrar", crew.module("crew_empurrar").rodada())
     avisar_erro("gc", crew.module("crew_gc").refresh())
 

@@ -17,8 +17,8 @@ LOG_DIAS = 7
 DEU_CERTO = "acabou, deu certo"
 CONFIRA = " Confira o que já foi feito antes de repetir"
 AJUDA = (
-    "run a command in the background and tell the chief when it ends, with exit code and log path; returns at once. "
-    "For anything the chief would wait for: CI, a merge, a suite, a render (`avise -- crew.py pesado -- ...`). "
+    "run a command in the background and notify the caller when it ends, with exit code and log path; returns at once. "
+    "For CI, a merge, a suite, a render (`avise -- crew.py pesado -- ...`). "
     "The notice never carries the command or its output"
 )
 
@@ -66,27 +66,53 @@ def vivo(visto):
     return processo(visto["pid"]) == visto
 
 
+def acordar_worker(ficha, aviso):
+    nome = ficha["worker"]
+    with crew.module("crew_troca").trancado(nome, "retomar") as livre:
+        if not livre:
+            return False
+        meta = crew.read_meta(nome)
+        if meta.get("closed") or meta["started"] != ficha["started"]:
+            return True
+        recibo = crew.module("crew_recibo")
+        cod = recibo.codigo("avise", ficha["id"], nome, ficha["started"], aviso)
+        if recibo.entrou_worker(meta, cod):
+            return True
+        visto = crew.file_state(meta["state_file"])
+        if visto.get("state") not in ("idle", "working") or crew.module("crew_causa").morto(visto):
+            return False
+        if ficha.get("enviado") == cod and visto["state"] == "working":
+            return False
+        crew.send("prompt", meta["pane"], aviso + " (" + recibo.marca(cod) + ")")
+        if recibo.entrou_worker(meta, cod):
+            return True
+        gravar(dict(ficha, enviado=cod))
+        return False
+
+
 def contar(ficha, texto):
-    pane = crew.module("crew_conversa").chief_pane()
-    crew.tell_chief(
-        pane,
-        "[time] %s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log")),
-        crew.module("crew_chefes").caixa_viva(ficha.get("chefe")),
-    )
+    linha = "%s: %s. Log: %s" % (ficha["nome"], texto, caminho(ficha["id"], "log"))
+    if ficha.get("worker"):
+        return acordar_worker(ficha, "[time] " + linha)
+    chefes = crew.module("crew_chefes")
+    chefe = chefes.caixa_viva(ficha.get("chefe"))
+    if (
+        texto == DEU_CERTO
+        and chefe == chefes.SUPERIOR
+        and (ficha.get("de_outro") or crew.module("crew_filtro").ligado())
+    ):
+        crew.module("crew_vigia").anotar(["- " + linha])
+    else:
+        crew.tell_chief(crew.module("crew_conversa").chief_pane(), "[time] " + linha, chefe)
+    return True
 
 
 def encerrar(ficha, desfecho):
     with contextlib.suppress(OSError):
-        gravar(dict(ficha, desfecho=desfecho))
-    chefes = crew.module("crew_chefes")
-    if (
-        (ficha.get("de_outro") or crew.module("crew_filtro").ligado())
-        and desfecho == DEU_CERTO
-        and chefes.caixa_viva(ficha.get("chefe")) == chefes.SUPERIOR
-    ):
-        crew.module("crew_vigia").anotar(["- %s: %s. Log: %s" % (ficha["nome"], desfecho, caminho(ficha["id"], "log"))])
-    else:
-        contar(ficha, desfecho)
+        ficha = dict(ficha, desfecho=desfecho)
+        gravar(ficha)
+    if not contar(ficha, desfecho):
+        return
     with contextlib.suppress(FileNotFoundError):
         os.remove(caminho(ficha["id"], "json"))
 
@@ -128,12 +154,25 @@ def executar(ident, cmd):
     encerrar(ficha, desfecho)
 
 
+def destinatario():
+    worker = os.environ.get("CREW_AGENT_NAME")
+    if worker:
+        destino = dict(worker=worker, started=crew.read_meta(worker)["started"])
+        return destino, f"quando acabar, o aviso acorda {worker} na sessão atual"
+    chefes = crew.module("crew_chefes")
+    chefe, outro = chefes.quem_sou(), de_outro()
+    depois = (
+        "só a falha avisa o chief; se der certo, fica em resumo.md"
+        if outro and chefe == chefes.SUPERIOR
+        else "siga com o dono; o aviso chega sozinho quando acabar"
+    )
+    return dict(chefe=chefe, de_outro=outro), depois
+
+
 def comando(a):
     if a.executar:
         executar(a.executar, json.load(sys.stdin))
         return None
-    if os.environ.get("CREW_AGENT_NAME"):
-        raise Fail(PASSO, "o aviso vai para o chief; worker espera no próprio terminal")
     cmd = a.comando[1:] if a.comando[:1] == ["--"] else a.comando
     if not cmd:
         raise Fail(PASSO, 'dê o comando depois de `--`: crew.py avise --nome "o que é" -- <comando>')
@@ -142,17 +181,11 @@ def comando(a):
     ident = uuid.uuid4().hex[:8]
     os.makedirs(pasta(), exist_ok=True)
     os.chmod(pasta(), 0o700)
-    chefes = crew.module("crew_chefes")
-    chefe, outro = chefes.quem_sou(), de_outro()
-    gravar(
-        dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), chefe=chefe, de_outro=outro)
-    )
-    depois = (
-        "só a falha avisa o chief; se der certo, fica em resumo.md"
-        if outro and chefe == chefes.SUPERIOR
-        else "siga com o dono; o aviso chega sozinho quando acabar"
-    )
-    return dict(ok=True, id=ident, pid=abrir(ident, cmd), log=caminho(ident, "log"), next=depois, **vigiar())
+    destino, depois = destinatario()
+    gravar(dict(id=ident, nome=a.nome or "comando sem nome", limite=a.limite, em=crew.now(), **destino))
+    pid = abrir(ident, cmd)
+    vigia = {} if "worker" in destino else vigiar()
+    return dict(ok=True, id=ident, pid=pid, log=caminho(ident, "log"), next=depois, **vigia)
 
 
 def de_outro():
@@ -205,12 +238,12 @@ def conferir(vista, agora):
     if desfecho:
         encerrar(ficha, desfecho)
     elif ficha.get("filho") and not ficha.get("solto"):
-        contar(
+        if contar(
             ficha,
             "não sei o resultado: quem o vigiava caiu, mas o comando ainda roda (pid %d).%s; aviso de novo quando ele parar"
             % (ficha["filho"]["pid"], CONFIRA),
-        )
-        gravar(dict(ficha, solto=True))
+        ):
+            gravar(dict(ficha, solto=True))
 
 
 def rodada():
@@ -218,7 +251,7 @@ def rodada():
     for ficha in abertas:
         try:
             conferir(ficha, agora)
-        except OSError as e:
+        except (OSError, Fail) as e:
             erros.append(str(e))
     limpar({ficha["id"] for ficha in abertas}, agora)
     return "; ".join(erros) or None
