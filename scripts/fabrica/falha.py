@@ -12,6 +12,7 @@ REDE = re.compile(
     re.IGNORECASE,
 )
 HORA = re.compile(r"(?m)^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
+COR = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\^_])")
 FREIO = re.compile(r"(?m)^✗ (\w+):")
 
 
@@ -25,7 +26,7 @@ def trabalhos(repo, corrida):
 
 
 def fim_do_log(repo, trabalho):
-    limpo = HORA.sub("", texto(f"repos/{repo}/actions/jobs/{trabalho['id']}/logs"))
+    limpo = COR.sub("", HORA.sub("", texto(f"repos/{repo}/actions/jobs/{trabalho['id']}/logs")))
     ate = limpo.rfind("##[error]")
     return limpo[: ate + 300 if ate >= 0 else None][-MAXIMO_POR_TRABALHO:]
 

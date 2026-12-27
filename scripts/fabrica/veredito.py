@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import re
 from typing import NamedTuple
@@ -24,6 +25,7 @@ SEGREDO = re.compile(
 )
 SIM_OU_NAO = (*PERIGOS, "revert_basta")
 MAXIMO_DO_MOTIVO = 600
+ESCONDIDO = "detalhe fora do repositório público"
 PORTA = {
     "type": "object",
     "additionalProperties": False,
@@ -105,6 +107,29 @@ def conferir_porta(dita):
     exigir(all(type(dita[campo]) is bool for campo in SIM_OU_NAO), "porta com resposta que não é sim nem não")
 
 
+def sem_o_detalhe(achado):
+    resumo = hashlib.sha256(f"{achado['arquivo']} {achado['oque']}".encode()).hexdigest()[:12]
+    return {
+        **achado,
+        "arquivo": "escondido",
+        "linha": 1,
+        "oque": f"Achado de segurança {resumo}",
+        "prova": ESCONDIDO,
+        "seguranca": True,
+    }
+
+
+def esconder(dado):
+    sensiveis = [regra.de_seguranca(publico) for publico in publicos(dado["achados"])]
+    if not any(sensiveis):
+        return dado
+    achados = [
+        sem_o_detalhe(achado) if sensivel else achado
+        for achado, sensivel in zip(dado["achados"], sensiveis, strict=True)
+    ]
+    return {**dado, "achados": achados, "porta": {**dado["porta"], "motivo": ESCONDIDO}}
+
+
 def validar(dado, caminhos):
     exigir(isinstance(dado, dict) and set(dado) == CAMPOS, "resposta fora do formato")
     exigir(isinstance(dado["muda_a_tela"], bool), "muda_a_tela não é sim ou não")
@@ -114,7 +139,7 @@ def validar(dado, caminhos):
     exigir(isinstance(achados, list) and len(achados) <= MAXIMO_DE_ACHADOS, "lista de achados fora do formato")
     for achado in achados:
         conferir_achado(achado, caminhos)
-    return {"veredito": regra.veredito(publicos(achados)), **dado}
+    return {"veredito": regra.veredito(publicos(achados)), **esconder(dado)}
 
 
 def ler_resposta(texto, caminhos, chaves=()):
@@ -157,6 +182,10 @@ def publicos(achados):
 
 def a_consertar(achados):
     return [achado for achado, publico in zip(achados, publicos(achados), strict=True) if publico.conserta]
+
+
+def pede_gente(achados):
+    return any(achado.get("seguranca") for achado in a_consertar(achados))
 
 
 def texto_do_registro(dado, registro):

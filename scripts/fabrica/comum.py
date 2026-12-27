@@ -38,7 +38,12 @@ def gh(caminho, *args, entrada=None, token=None):
 
 def texto(caminho):
     return subprocess.run(
-        ["gh", "api", caminho], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True
+        ["gh", "api", "--allow-escape-sequences", caminho],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
     ).stdout
 
 

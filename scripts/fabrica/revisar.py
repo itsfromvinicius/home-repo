@@ -13,6 +13,7 @@ from scripts.fabrica.comum import (
     CORRIGIR,
     DONO,
     FOTO,
+    HUMANO,
     LINHA,
     PARADA,
     PRONTA,
@@ -43,8 +44,11 @@ FALTA = {
     LINHA: "Falta a linha Door na forma certa",
     FOTO: "Muda a tela e o revisor não deixou foto neste commit",
     CORRIGIR: "A revisão achou defeito: em conserto",
+    HUMANO: "A revisão achou defeito de segurança: precisa de gente",
     PARADA: "A Fábrica parou: precisa de gente",
 }
+PEDE_GENTE = """
+Há achado de segurança que pede conserto. O detalhe não sai em público e não foi guardado: alguém precisa rever este commit fora do GitHub e consertar. O próximo commit é revisado por inteiro."""
 PEDE_O_SIM = """
 @{dono}, esta PR não volta atrás com um revert e só entra com o seu sim.
 Abra https://github.com/{repo}/actions/workflows/sim-do-dono.yml, aperte **Run workflow** e cole `{numero}@{curto}`. Para várias, separe por espaço."""
@@ -93,7 +97,7 @@ def etapa(feitas, pr, corpo):
     if len({feita["head"] for feita in outras}) > CONSERTOS:
         raise Recusa("a PR já teve todas as revisões a que tinha direito")
     uteis = outras if de_novo else feitas
-    return uteis[-1] if uteis else None
+    return uteis[-1] if uteis and not veredito.pede_gente(uteis[-1]["achados"]) else None
 
 
 def ponta_da_principal(repo, principal):
@@ -242,7 +246,7 @@ def pedido(ambiente):
     partes = {
         "avisos": avisos(LISTA.parents[2], lista, caminhos, hoje),
         **lida,
-        "achados_da_revisao_anterior": anterior.get("achados", []),
+        "achados_da_revisao_anterior": [um for um in anterior.get("achados", []) if not um["seguranca"]],
         "diff": texto,
         "arquivos_depois": inteiros(head, caminhos),
     }
@@ -288,7 +292,7 @@ def sem_a_foto(dado, estado_da_foto):
 
 def destino(dado, qual):
     if dado["veredito"] == veredito.ACHADOS:
-        return CORRIGIR
+        return HUMANO if veredito.pede_gente(dado["achados"]) else CORRIGIR
     return {porta.IDA_E_VOLTA: PRONTA, porta.SEM_LINHA: LINHA}.get(qual, DONO)
 
 
@@ -324,6 +328,7 @@ def publicar(ambiente):
     motivos = "".join(f"\n> {veredito.limpo(motivo)}\n>" for motivo in decidida["motivos"])
     execucao = f"https://github.com/{repo}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
     pede = PEDE_O_SIM.format(dono=repo.split("/")[0], repo=repo, numero=numero, curto=head[:8]) if nova == DONO else ""
+    pede += PEDE_GENTE if nova == HUMANO else ""
     estado = f"Porta: **{decidida['qual']}**. Etiqueta: `{nova}`. [Execução]({execucao})\n{motivos}{pede}\n\n{veredito.marca({**dado, 'foto': ambiente['FOTO']}, registro)}"
     gh(f"repos/{repo}/issues/{numero}/comments", "--input", "-", entrada=json.dumps({"body": estado}))
     gh(

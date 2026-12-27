@@ -185,6 +185,7 @@ class Base(unittest.TestCase):
             "HEAD": self.head,
             "NUMERO": "5",
             "LIDA": json.dumps(lida),
+            "ANTERIOR": "{}",
             "PRINCIPAL": "main",
             "REGISTRO_TOKEN": "pat",
             "FOTO": "",
@@ -203,6 +204,9 @@ class Base(unittest.TestCase):
             dado = RUIM
         if any("DETALHE" in linha for linha in novas):
             dado = {**LIMPA, "achados": [PEQUENO]}
+        if any("FURO" in linha for linha in novas):
+            perigo = 1 if "+FURO-PEQUENO" in novas else 5
+            dado = {**RUIM, "achados": [{**ACHADO, "oque": "entra sem login", "seguranca": True, "perigo": perigo}]}
         if "+COPIA-A-CHAVE" in novas:
             dado = {**RUIM, "achados": [{**RUIM["achados"][0], "prova": CHAVE}]}
         resposta = {"is_error": False, "subtype": "success", "structured_output": dado}
@@ -219,6 +223,7 @@ class Base(unittest.TestCase):
         codigo, revisao = self.rodar("validar", CLAUDE_CODE_OAUTH_TOKEN=CHAVE)
         if codigo:
             return None
+        self.revisao = revisao
         decidida = self.rodar("porta", REVISAO=revisao["revisao"])[1]["porta"]
         self.assertEqual(self.rodar("publicar", REVISAO=revisao["revisao"], PORTA=decidida)[0], 0, self.fala)
         return [nome for nome in self.github.rotulos if nome.startswith("fabrica:")]

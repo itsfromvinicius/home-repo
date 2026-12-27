@@ -99,7 +99,7 @@ sim-do-dono.yml                o dono cola `71@bb913f48`; o "Porta" daquele comm
 | `fabrica:porta` | o autor escrever a linha Door na forma certa |
 | `fabrica:foto` | o revisor abrir a página e deixar a foto dele neste commit (`agent:review` de novo) |
 | `fabrica:corrigir` | nada: o agente do conserto já foi chamado e chama a conferência quando termina |
-| `needs-a-human` | gente: o conserto desistiu, com o motivo no comentário |
+| `needs-a-human` | gente: o conserto desistiu, com o motivo no comentário, ou há achado de segurança a consertar, que sai sem o detalhe |
 | `fabrica:parada` | gente: a execução falhou, ou a PR mexe na Fábrica |
 
 - Liga com as variáveis `FABRICA_REVISAO` e `FABRICA_MERGE` iguais a `ligada`. Sem elas, nada roda.
