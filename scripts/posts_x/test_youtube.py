@@ -118,7 +118,16 @@ class Escolha(ComYoutube):
 
     def test_escolha_que_nao_existe_e_recusada(self):
         numero = self.longo()
-        for par, teste in ((3, [3]), (-1, [-1]), (0, [1]), (0, []), (0, [0, 0]), (True, [True]), ("0", ["0"]), (0, "0")):
+        for par, teste in (
+            (3, [3]),
+            (-1, [-1]),
+            (0, [1]),
+            (0, []),
+            (0, [0, 0]),
+            (True, [True]),
+            ("0", ["0"]),
+            (0, "0"),
+        ):
             with self.subTest(par=par, teste=teste), self.assertRaises(Recusa):
                 self.aprovar(numero, par, teste)
         self.assertEqual(self.post(numero)["estado"], "rascunho")
@@ -200,7 +209,14 @@ class Notas(ComYoutube):
         (self.raiz / "longo/d.txt").write_text(youtube_exemplo.DESCRICAO + " More.")
         with self.assertRaisesRegex(Recusa, "mudou"):
             youtube.agir(self.pasta, "anotar", [velho])
-        for itens in (None, [], [1], [{"id": "z"}], [self.toque(numero, notas=[])], [self.toque(numero, notas=[{"texto": " "}])]):
+        for itens in (
+            None,
+            [],
+            [1],
+            [{"id": "z"}],
+            [self.toque(numero, notas=[])],
+            [self.toque(numero, notas=[{"texto": " "}])],
+        ):
             with self.subTest(itens=itens), self.assertRaises(Recusa):
                 youtube.agir(self.pasta, "anotar", itens)
 
@@ -219,7 +235,9 @@ class Conteudo(ComYoutube):
         numero = self.longo()
         tela = self.tela(numero)
         self.assertEqual(tela["falas"], [[a, b] for a, b in youtube_exemplo.FALAS])
-        self.assertEqual([nome for _, nome in tela["capitulos"]], ["The dry balcony", "Building the robot", "One month later"])
+        self.assertEqual(
+            [nome for _, nome in tela["capitulos"]], ["The dry balcony", "Building the robot", "One month later"]
+        )
         self.assertEqual(tela["pares"], list(youtube_exemplo.TITULOS))
         self.assertEqual(youtube.arquivo(self.pasta, numero, "capa-1").read_bytes(), capa(1, False))
         self.assertEqual(youtube.arquivo(self.pasta, self.curto(), "capa-2").read_bytes(), capa(2, True))

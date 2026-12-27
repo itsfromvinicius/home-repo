@@ -3,16 +3,28 @@ from datetime import datetime, timedelta
 
 from scripts.posts_x import fila, item, pacote_tela, redes_falsas
 
-CORTE = {"titulo": "A sink on the space station #Shorts", "texto": "No gravity, no sink.\n\nSo how do they wash their hands?\n\n#space"}
+CORTE = {
+    "titulo": "A sink on the space station #Shorts",
+    "texto": "No gravity, no sink.\n\nSo how do they wash their hands?\n\n#space",
+}
 OUTRO = {"titulo": "", "texto": "Ice cream in space does not melt.\n\nIt crumbles."}
 DO_X = ["I thought this was fake\n\nSo I tested it", "Here is the test"]
-LONGO = {"titulo": "How astronauts live for six months", "descricao": "00:00 Intro\n00:20 Food\n00:40 Sleep\n\nEvery source is in the pinned comment."}
+LONGO = {
+    "titulo": "How astronauts live for six months",
+    "descricao": "00:00 Intro\n00:20 Food\n00:40 Sleep\n\nEvery source is in the pinned comment.",
+}
 LEGENDA = "1\n00:00:00,000 --> 00:00:02,000\nThis is how they live\n"
 LIGADAS = ("api", "facebook", "instagram", "tiktok")
 
 
 def _longo(raiz, video):
-    dados = {"video": "v.mp4", "descricao": "d.txt", "miniatura": "m.png", "legenda": "l.srt", "titulo": LONGO["titulo"]}
+    dados = {
+        "video": "v.mp4",
+        "descricao": "d.txt",
+        "miniatura": "m.png",
+        "legenda": "l.srt",
+        "titulo": LONGO["titulo"],
+    }
     dados |= {"canal": "UCexemplo", "privacidade": "unlisted", "para_criancas": False, "duracao_s": 2}
     capa = (pacote_tela.TELAS / "exemplo.png").read_bytes()
     corpos = {"v.mp4": video + b"longo", "d.txt": LONGO["descricao"].encode(), "m.png": capa, "l.srt": LEGENDA.encode()}
@@ -41,7 +53,12 @@ def montar(raiz, agora=None):
     for quando, pedido in pedidos:
         with redes_falsas.video_medido():
             item.incluir(estado, pedido | {"origem": "aberta", "quando": quando.isoformat()}, pasta, agora)
-    do_x = {"origem": "aberta", "quando": (amanha + timedelta(days=1)).isoformat(), "partes": DO_X, "anexo": str(pacote_tela.TELAS / "exemplo.png")}
+    do_x = {
+        "origem": "aberta",
+        "quando": (amanha + timedelta(days=1)).isoformat(),
+        "partes": DO_X,
+        "anexo": str(pacote_tela.TELAS / "exemplo.png"),
+    }
     fila.incluir(estado, do_x, pasta, agora)
     fila.gravar(estado, pasta)
     for nome in LIGADAS:

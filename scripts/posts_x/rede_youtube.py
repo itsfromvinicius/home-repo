@@ -9,7 +9,13 @@ from scripts.video.publicar.api import DADOS, Api, ErroDeEnvio, FalhaPassageira,
 
 CANAL = "UCvLNJXdOeFK4MWFheEpw2Ug"
 PUBLICO = "public"
-GUARDAR_DO_STATUS = ("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
+GUARDAR_DO_STATUS = (
+    "embeddable",
+    "license",
+    "publicStatsViewable",
+    "selfDeclaredMadeForKids",
+    "containsSyntheticMedia",
+)
 
 
 class ApiDaFila(Api):

@@ -44,7 +44,12 @@ class Texto(unittest.TestCase):
 
 class Medidas(unittest.TestCase):
     def test_duracao_no_limite_e_fora_dele(self):
-        for rede, menor, maior in (("youtube", 1, 180), ("facebook", 3, 90), ("instagram", 3, 900), ("linkedin", 3, 1800)):
+        for rede, menor, maior in (
+            ("youtube", 1, 180),
+            ("facebook", 3, 90),
+            ("instagram", 3, 900),
+            ("linkedin", 3, 1800),
+        ):
             for segundos in (menor, maior):
                 self.assertEqual(do_video(rede, segundos=float(segundos)), "", rede)
             self.assertIn("aqui cabe", do_video(rede, segundos=maior + 0.1), rede)
@@ -66,7 +71,13 @@ class Medidas(unittest.TestCase):
         self.assertIn("quadros", do_video("facebook", quadros=10.0))
 
     def test_le_a_sonda_e_vira_o_video_do_celular(self):
-        faixa = {"codec_type": "video", "width": 1920, "height": 1080, "avg_frame_rate": "30000/1001", "side_data_list": [{"rotation": -90}]}
+        faixa = {
+            "codec_type": "video",
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "30000/1001",
+            "side_data_list": [{"rotation": -90}],
+        }
         sonda = {"format": {"duration": "12.5"}, "streams": [faixa]}
         with mock.patch.object(limites, "sondar", return_value=sonda):
             lido = limites.medir(Path(__file__))
@@ -81,12 +92,20 @@ class Medidas(unittest.TestCase):
 
 class NaFila(test_redes.ComRedes):
     def test_o_que_nao_cabe_nem_entra_na_fila(self):
-        with redes_falsas.video_medido(segundos=120.0), self.assertRaisesRegex(ValueError, "facebook: o vídeo tem 120.0 s"):
+        with (
+            redes_falsas.video_medido(segundos=120.0),
+            self.assertRaisesRegex(ValueError, "facebook: o vídeo tem 120.0 s"),
+        ):
             self.por("youtube", "facebook")
         self.assertEqual(fila.ler(self.pasta)["posts"], [])
 
     def test_arquivo_que_nao_existe(self):
-        pedido = {"origem": "aberta", "quando": AGORA.isoformat(), "anexo": str(self.raiz / "nada.mp4"), "redes": {"tiktok": test_redes.TEXTO}}
+        pedido = {
+            "origem": "aberta",
+            "quando": AGORA.isoformat(),
+            "anexo": str(self.raiz / "nada.mp4"),
+            "redes": {"tiktok": test_redes.TEXTO},
+        }
         with self.assertRaisesRegex(ValueError, "não achei o arquivo"):
             self.mexer(lambda e: item.incluir(e, pedido, self.pasta, AGORA))
 

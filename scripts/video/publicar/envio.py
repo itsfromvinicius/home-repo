@@ -76,7 +76,9 @@ def conferir_canal(api, pacote):
         raise ErroDeEnvio(f"a conta que entrou é do canal {canal['id']}, o pacote pede {pacote.dados['canal']}")
     situacao = canal.get("status", {}).get("longUploadsStatus")
     if situacao != "allowed":
-        raise ErroDeEnvio(f"o canal não está liberado para vídeo longo ({situacao}); confirme o telefone em youtube.com/verify")
+        raise ErroDeEnvio(
+            f"o canal não está liberado para vídeo longo ({situacao}); confirme o telefone em youtube.com/verify"
+        )
     return canal
 
 
@@ -100,7 +102,9 @@ def e_este_envio(api, pacote, diario, video):
     if not itens or not diario.dados.get("aberta_em") or itens[0].get("status", {}).get("uploadStatus") != "uploaded":
         return False
     criado = datetime.fromisoformat(itens[0]["snippet"]["publishedAt"])
-    return criado >= datetime.fromisoformat(diario.dados["aberta_em"]) - FOLGA_DO_RELOGIO and not diferencas(itens[0], pacote)
+    return criado >= datetime.fromisoformat(diario.dados["aberta_em"]) - FOLGA_DO_RELOGIO and not diferencas(
+        itens[0], pacote
+    )
 
 
 def recusar_outro(api, pacote, diario, canal):
@@ -116,8 +120,11 @@ def recusar_outro(api, pacote, diario, canal):
 def recurso_do_video(pacote):
     return {
         "snippet": {
-            "title": pacote.dados["titulo"], "description": pacote.descricao(), "categoryId": CATEGORIA_TECNOLOGIA,
-            "defaultLanguage": IDIOMA, "defaultAudioLanguage": IDIOMA,
+            "title": pacote.dados["titulo"],
+            "description": pacote.descricao(),
+            "categoryId": CATEGORIA_TECNOLOGIA,
+            "defaultLanguage": IDIOMA,
+            "defaultAudioLanguage": IDIOMA,
         },
         "status": {"privacyStatus": pacotes.privacidade(pacote), "selfDeclaredMadeForKids": False},
     }
@@ -126,8 +133,17 @@ def recurso_do_video(pacote):
 def abrir_sessao(api, pacote, diario):
     corpo = json.dumps(recurso_do_video(pacote), ensure_ascii=False).encode()
     tamanho = pacote.arquivo("video").stat().st_size
-    cabecalhos = (("Content-Type", JSON_UTF8), ("X-Upload-Content-Length", str(tamanho)), ("X-Upload-Content-Type", "video/mp4"))
-    pedido = Pedido("POST", api.endereco(SUBIDA + "videos", uploadType="resumable", part="snippet,status", notifySubscribers="false"), corpo, cabecalhos)
+    cabecalhos = (
+        ("Content-Type", JSON_UTF8),
+        ("X-Upload-Content-Length", str(tamanho)),
+        ("X-Upload-Content-Type", "video/mp4"),
+    )
+    pedido = Pedido(
+        "POST",
+        api.endereco(SUBIDA + "videos", uploadType="resumable", part="snippet,status", notifySubscribers="false"),
+        corpo,
+        cabecalhos,
+    )
     resposta = api.insistir(lambda: api.pedir(pedido))
     sessao = resposta.cabecalhos.get("location")
     if resposta.codigo != 200 or not sessao:
@@ -141,7 +157,9 @@ def mandar(api, sessao, faixa, corpo=b""):
     if resposta.codigo in (200, 201):
         video = resposta.json().get("id")
         if not video:
-            raise ErroDeEnvio("o YouTube aceitou o envio sem dizer o id do vídeo; confira no canal antes de tentar de novo")
+            raise ErroDeEnvio(
+                "o YouTube aceitou o envio sem dizer o id do vídeo; confira no canal antes de tentar de novo"
+            )
         return None, video
     if resposta.codigo == 308:
         recebido = resposta.cabecalhos.get("range")
@@ -178,7 +196,7 @@ def subir_na_sessao(api, diario, arquivo, conferir):
             falhas, perguntar = falhas + 1, True
             if falhas >= TENTATIVAS:
                 raise
-            api.dormir(2 ** falhas)
+            api.dormir(2**falhas)
             continue
         if nova is None:
             return video
@@ -198,13 +216,17 @@ def subir_video(api, pacote, diario, canal):
         video = subir_na_sessao(api, diario, arquivo, conferir)
     if video is None and diario.dados["ultimo_pedaco"]:
         conferir()
-        raise ErroDeEnvio("a sessão venceu depois do último pedaço: o vídeo pode já estar no canal; confira no Studio, não envio outro")
+        raise ErroDeEnvio(
+            "a sessão venceu depois do último pedaço: o vídeo pode já estar no canal; confira no Studio, não envio outro"
+        )
     if video is None:
         diario.anotar(sessao=None)
         raise ErroDeEnvio("a sessão de envio venceu antes do fim; rode de novo para recomeçar, nada ficou no canal")
     diario.anotar(video=video, subiu_em=datetime.now(UTC).isoformat())
     if diario.dados.get("chegando") not in (None, [], [video]):
-        raise ErroDeEnvio(f"podem existir dois vídeos no canal: {LINK}{video} e {LINK}{diario.dados['chegando'][0]}; confira no Studio")
+        raise ErroDeEnvio(
+            f"podem existir dois vídeos no canal: {LINK}{video} e {LINK}{diario.dados['chegando'][0]}; confira no Studio"
+        )
 
 
 def por_miniatura(api, pacote, diario):
@@ -243,7 +265,11 @@ def por_capa(api, pacote, diario, voltas):
 
 def legendas_do_idioma(api, video):
     itens = api.ler("captions", part="snippet", videoId=video)
-    return [i["snippet"] for i in itens if i["snippet"].get("language") == IDIOMA and i["snippet"].get("trackKind", "").lower() != "asr"]
+    return [
+        i["snippet"]
+        for i in itens
+        if i["snippet"].get("language") == IDIOMA and i["snippet"].get("trackKind", "").lower() != "asr"
+    ]
 
 
 def corpo_da_legenda(video, srt):
@@ -256,7 +282,12 @@ def corpo_da_legenda(video, srt):
 def por_legenda(api, pacote, diario):
     video = diario.dados["video"]
     corpo, tipo = corpo_da_legenda(video, pacote.arquivo("legenda").read_bytes())
-    pedido = Pedido("POST", api.endereco(SUBIDA + "captions", part="snippet", uploadType="multipart"), corpo, (("Content-Type", tipo),))
+    pedido = Pedido(
+        "POST",
+        api.endereco(SUBIDA + "captions", part="snippet", uploadType="multipart"),
+        corpo,
+        (("Content-Type", tipo),),
+    )
 
     def tentar():
         return None if legendas_do_idioma(api, video) else api.pedir(pedido)
@@ -276,7 +307,11 @@ def diferencas(item, pacote):
         "privacidade": (situacao.get("privacyStatus"), pacotes.privacidade(pacote)),
         "não é para crianças": (situacao.get("selfDeclaredMadeForKids"), False),
     }
-    return [f"{nome}: o YouTube diz {lido!r}, o pacote pede {pedido!r}" for nome, (lido, pedido) in pares.items() if lido != pedido]
+    return [
+        f"{nome}: o YouTube diz {lido!r}, o pacote pede {pedido!r}"
+        for nome, (lido, pedido) in pares.items()
+        if lido != pedido
+    ]
 
 
 def pendencias(item, legendas, dados):

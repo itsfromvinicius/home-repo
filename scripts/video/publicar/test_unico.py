@@ -37,7 +37,12 @@ class ComSim(test_envio.ComServidor):
         self.feita = unico.pergunta(pacote.ler(self.guardada / "pacote.json"), self.codigo)
 
     def linha(self, **mudancas):
-        base = {"id": unico.id_da_pergunta(self.feita), "tipo": "resposta", "resposta": unico.SIM, "aprovou": self.feita["efeito"]}
+        base = {
+            "id": unico.id_da_pergunta(self.feita),
+            "tipo": "resposta",
+            "resposta": unico.SIM,
+            "aprovou": self.feita["efeito"],
+        }
         with open(self.respostas, "a", encoding="utf-8") as arquivo:
             arquivo.write(json.dumps({**base, **mudancas}, ensure_ascii=False) + "\n")
 
@@ -77,8 +82,12 @@ class Sim(ComSim):
 
     def test_so_o_sim_exato_desta_pergunta_vale(self):
         ruins = (
-            {"id": "outra"}, {"tipo": "nao-sei"}, {"tipo": "desfeita"}, {"resposta": unico.NAO},
-            {"resposta": "sim, mas mude a capa", "aprovou": False}, {"aprovou": "outro efeito"},
+            {"id": "outra"},
+            {"tipo": "nao-sei"},
+            {"tipo": "desfeita"},
+            {"resposta": unico.NAO},
+            {"resposta": "sim, mas mude a capa", "aprovou": False},
+            {"aprovou": "outro efeito"},
         )
         self.nada_subiu("falta o sim")
         for ruim in ruins:
@@ -201,7 +210,10 @@ class Comandos(ComSim):
     def test_enviar_pelo_comando(self):
         self.linha()
         api = self.api()
-        with mock.patch.object(unico, "ApiComSim", lambda _: api), mock.patch.object(unico.enviar, "__defaults__", (self.pasta,)):
+        with (
+            mock.patch.object(unico, "ApiComSim", lambda _: api),
+            mock.patch.object(unico.enviar, "__defaults__", (self.pasta,)),
+        ):
             codigo, saida = self.rodar("enviar", self.codigo)
         self.assertEqual((codigo, "tudo lido de volta" in saida), (0, True))
 

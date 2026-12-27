@@ -207,7 +207,12 @@ def _a_mao(numero, aberto, endereco):
 
 def _botoes(pasta, post, tela, marcado):
     versao = post["versoes"][-1]
-    ocultos = {"id": post["id"], "versao": versao["n"], "selo": marcar.selo_da_tela(pasta, versao), "nonce": tela["nonce"]}
+    ocultos = {
+        "id": post["id"],
+        "versao": versao["n"],
+        "selo": marcar.selo_da_tela(pasta, versao),
+        "nonce": tela["nonce"],
+    }
     campos = "".join(f'<input type="hidden" name="{n}" value="{html.escape(str(v))}">' for n, v in ocultos.items())
     aberto = marcar.abertos_a_mao(pasta).get(post["id"])
     botoes = "".join(
@@ -241,13 +246,15 @@ def _cartao(pasta, post, estado, tela):
     partes = marcar.partes_de(versao)
     corpo = "".join(_parte(parte, indice, len(partes)) for indice, parte in enumerate(partes, 1))
     marcado = bool(ficha) and ficha["estado"] == "marcado"
-    a_mao = not (ficha and ficha["no_ar"]) and mao.ja_anotado(pasta, {"texto": versao["texto"], "peca": post.get("peca")})
+    a_mao = not (ficha and ficha["no_ar"]) and mao.ja_anotado(
+        pasta, {"texto": versao["texto"], "peca": post.get("peca")}
+    )
     if marcar.impedimento_a_mao(estado, post["id"]):
         tela = tela | {"a_mao": ""}
     acao = "" if a_mao or _ja_foi(post, ficha) else f"<p>{_custo(partes)}</p>{_botoes(pasta, post, tela, marcado)}"
     titulo = f"<h2>{html.escape(post['titulo'])} · versão {versao['n']}</h2>"
     situacao = "Já saiu no X." if a_mao else _situacao(post, ficha, marcado and _sem_toque(pasta, estado, post["id"]))
-    return f"<section id=\"post-{html.escape(post['id'])}\">{titulo}<p><b>{situacao}</b></p>{corpo}{acao}</section>"
+    return f'<section id="post-{html.escape(post["id"])}">{titulo}<p><b>{situacao}</b></p>{corpo}{acao}</section>'
 
 
 def pagina(pasta, nonce, recado="", a_mao=""):

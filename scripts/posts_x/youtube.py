@@ -9,8 +9,14 @@ from scripts.video.publicar import pacote as pacotes
 ACOES = ("anotar", "recusar", "trazer")
 LIBERADO = "LIGADO-teste-ab"
 ESTADOS = {
-    "rascunho": "decidir", "parado": "falhou", "aprovado": "marcado", "enviando": "robo", "confirmando": "robo",
-    "duvida": "duvida", "publicado": "saiu", "recusado": "recusado",
+    "rascunho": "decidir",
+    "parado": "falhou",
+    "aprovado": "marcado",
+    "enviando": "robo",
+    "confirmando": "robo",
+    "duvida": "duvida",
+    "publicado": "saiu",
+    "recusado": "recusado",
 }
 ENCERRADOS = ("publicado", "recusado")
 ENCERRADOS_NA_TELA = timedelta(days=14)
@@ -43,7 +49,11 @@ def _conteudo(post):
         if post.get("pacote"):
             lido = pacotes.ler(post["pacote"])
             falas = _falas(lido.arquivo("legenda").read_text(encoding="utf-8"))
-            vazio |= {"duracao": lido.dados["duracao_s"], "falas": falas, "capitulos": pacotes.capitulos(lido.descricao())}
+            vazio |= {
+                "duracao": lido.dados["duracao_s"],
+                "falas": falas,
+                "capitulos": pacotes.capitulos(lido.descricao()),
+            }
     except pacote.ERROS:
         pass
     return vazio
@@ -62,8 +72,11 @@ def _cartao(estado, post, pasta, agora):
     padrao = {"par": inicial, "teste": [inicial] if cartao["curto"] and todos else todos}
     link = post["links"][0] if post["estado"] == "publicado" and post.get("links") else ""
     return cartao | {
-        "estado": _estado(post), "escolha": post.get("escolha") or padrao, "link": link,
-        "notas": post.get("notas_do_dono", []) if _estado(post) == "mudando" else [], "no_canal": bool(post.get("midia")),
+        "estado": _estado(post),
+        "escolha": post.get("escolha") or padrao,
+        "link": link,
+        "notas": post.get("notas_do_dono", []) if _estado(post) == "mudando" else [],
+        "no_canal": bool(post.get("midia")),
     }
 
 
@@ -71,8 +84,10 @@ def montar(pasta, agora=None):
     agora, estado = pacote._agora(pasta, agora), pacote._trocar_o_que_mudou(pasta)
     posts = sorted((p for p in estado["posts"] if _da_tela(p, agora)), key=lambda p: fila.momento(p["quando"]))
     return {
-        "itens": [_cartao(estado, post, pasta, agora) for post in posts], "parado": (pasta / "PARAR").exists(),
-        "lido": f"{agora:%H:%M}", "teste_liberado": (pasta / LIBERADO).exists(),
+        "itens": [_cartao(estado, post, pasta, agora) for post in posts],
+        "parado": (pasta / "PARAR").exists(),
+        "lido": f"{agora:%H:%M}",
+        "teste_liberado": (pasta / LIBERADO).exists(),
     }
 
 
@@ -100,7 +115,9 @@ def arquivo(pasta, numero, nome):
 def recado(pasta, numeros, acao):
     if acao == "anotar":
         posts = [post for post in fila.ler(pasta)["posts"] if post["id"] in numeros]
-        return "".join(f"\n- {nota['trecho']}\n  nota: {nota['texto']}" for post in posts for nota in post["notas_do_dono"])
+        return "".join(
+            f"\n- {nota['trecho']}\n  nota: {nota['texto']}" for post in posts for nota in post["notas_do_dono"]
+        )
     return _recado_do_sim(pasta, numeros) if acao == "aprovar" else ""
 
 
@@ -114,7 +131,9 @@ def _recado_do_sim(pasta, numeros):
         if not post.get("pacote"):
             recados.append(f"short com a capa {numero}, falta pôr à mão no YouTube Studio")
         elif len(escolha["teste"]) > 1:
-            recados.append(f"sobe o par {numero}; teste A/B pedido com os pares {', '.join(str(n + 1) for n in escolha['teste'])}, falta ligar no YouTube Studio")
+            recados.append(
+                f"sobe o par {numero}; teste A/B pedido com os pares {', '.join(str(n + 1) for n in escolha['teste'])}, falta ligar no YouTube Studio"
+            )
     return "".join(f"; {recado}" for recado in recados)
 
 
@@ -122,7 +141,11 @@ def _notas(tocado):
     notas = tocado.get("notas")
     if not isinstance(notas, list) or not 0 < len(notas) <= MAIS_NOTAS:
         raise Recusa("pedido ilegível")
-    limpas = [{campo: str(nota.get(campo, "")).strip()[:MAIOR_NOTA] for campo in ("alvo", "trecho", "texto")} for nota in notas if isinstance(nota, dict)]
+    limpas = [
+        {campo: str(nota.get(campo, "")).strip()[:MAIOR_NOTA] for campo in ("alvo", "trecho", "texto")}
+        for nota in notas
+        if isinstance(nota, dict)
+    ]
     if len(limpas) != len(notas) or not all(nota["texto"] for nota in limpas):
         raise Recusa("falta escrever a nota")
     return limpas

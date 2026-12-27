@@ -70,7 +70,10 @@ class Batida(ComRedes):
 
     def test_fila_estragada_nao_avisa_a_cada_minuto(self):
         (self.pasta / "fila.json").write_text("{quebrado")
-        self.assertEqual([batida.e_hora(self.pasta, AGORA + minuto * MINUTO) for minuto in range(6)], [True, False, False, False, False, True])
+        self.assertEqual(
+            [batida.e_hora(self.pasta, AGORA + minuto * MINUTO) for minuto in range(6)],
+            [True, False, False, False, False, True],
+        )
 
 
 class Comando(ComRedes):

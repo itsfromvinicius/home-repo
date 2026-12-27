@@ -23,8 +23,15 @@ class Pacote(unittest.TestCase):
         self.textos = {"v.mp4": "v", "d.txt": DESCRICAO, "l.srt": srt(0, 12, 24, 30)}
         self.sonda = {"format": {"duration": "36.0"}, "streams": [{"width": 1280, "height": 720}]}
         self.dados = {
-            "video": "v.mp4", "titulo": "I fix it", "descricao": "d.txt", "miniatura": "m.png", "legenda": "l.srt",
-            "canal": "UC", "privacidade": "unlisted", "para_criancas": False, "duracao_s": 36,
+            "video": "v.mp4",
+            "titulo": "I fix it",
+            "descricao": "d.txt",
+            "miniatura": "m.png",
+            "legenda": "l.srt",
+            "canal": "UC",
+            "privacidade": "unlisted",
+            "para_criancas": False,
+            "duracao_s": 36,
         }
         (self.pasta / "m.png").write_bytes(b"\x89PNG")
 
@@ -32,8 +39,14 @@ class Pacote(unittest.TestCase):
         for nome, texto in self.textos.items():
             (self.pasta / nome).write_text(texto)
         (self.pasta / "p.json").write_text(json.dumps(self.dados))
-        with mock.patch.object(base, "sondar", return_value=self.sonda), mock.patch.object(compressao, "problemas_da_imagem", return_value=list(compressao_ruim)):
-            with mock.patch.object(compressao, "problemas_do_x264", return_value=[]), mock.patch.object(compressao, "problemas_do_som", return_value=[]):
+        with (
+            mock.patch.object(base, "sondar", return_value=self.sonda),
+            mock.patch.object(compressao, "problemas_da_imagem", return_value=list(compressao_ruim)),
+        ):
+            with (
+                mock.patch.object(compressao, "problemas_do_x264", return_value=[]),
+                mock.patch.object(compressao, "problemas_do_som", return_value=[]),
+            ):
                 return " | ".join(pacote.problemas(pacote.ler(self.pasta / "p.json")))
 
     def test_pacote_certo_passa(self):
@@ -56,7 +69,9 @@ class Pacote(unittest.TestCase):
         with mock.patch.object(pacote, "problemas", return_value=[]), mock.patch.object(uso, "dizer") as dizer:
             codigo = uso.main(["checar", str(self.pasta / "p.json")])
         self.assertEqual(codigo, 0)
-        self.assertIn("  título, linha 1: [ativa] passiva com quem fez no fim: “was written by the agent”", dizer.call_args.args)
+        self.assertIn(
+            "  título, linha 1: [ativa] passiva com quem fez no fim: “was written by the agent”", dizer.call_args.args
+        )
 
     def test_mutante_checar_le_a_descricao_e_a_que_falta_nao_derruba(self):
         self.textos["d.txt"] = "The test was written by the agent.\n\n" + DESCRICAO
@@ -64,9 +79,15 @@ class Pacote(unittest.TestCase):
         for falta in (False, True):
             if falta:
                 (self.pasta / "d.txt").unlink()
-            with self.subTest(falta=falta), mock.patch.object(pacote, "problemas", return_value=[]), mock.patch.object(uso, "dizer") as dizer:
+            with (
+                self.subTest(falta=falta),
+                mock.patch.object(pacote, "problemas", return_value=[]),
+                mock.patch.object(uso, "dizer") as dizer,
+            ):
                 self.assertEqual(uso.main(["checar", str(self.pasta / "p.json")]), 0)
-                self.assertEqual(any("descrição, linha 1: [ativa]" in linha for linha in dizer.call_args.args), not falta)
+                self.assertEqual(
+                    any("descrição, linha 1: [ativa]" in linha for linha in dizer.call_args.args), not falta
+                )
 
     def test_mutante_privacidade_e_criancas(self):
         for campo, valores in (("privacidade", ("public", "private")), ("para_criancas", (True, None, 0))):
@@ -83,7 +104,13 @@ class Pacote(unittest.TestCase):
                 self.assertNotEqual(self.problemas(), "")
 
     def test_mutante_capitulos(self):
-        for texto in ("Intro", DESCRICAO.replace("00:00", "00:01"), DESCRICAO.replace("00:12", "00:18"), DESCRICAO.replace("00:24", "00:28"), DESCRICAO.replace("00:12", "00:05")):
+        for texto in (
+            "Intro",
+            DESCRICAO.replace("00:00", "00:01"),
+            DESCRICAO.replace("00:12", "00:18"),
+            DESCRICAO.replace("00:24", "00:28"),
+            DESCRICAO.replace("00:12", "00:05"),
+        ):
             with self.subTest(texto=texto), mock.patch.dict(self.textos, {"d.txt": texto}):
                 self.assertIn("capítulo", self.problemas())
 
@@ -104,12 +131,24 @@ class Pacote(unittest.TestCase):
         capa, video = ({"streams": [{"width": 2160, "height": 3840}]}, {"streams": [{"width": 1280, "height": 720}]})
         for short, certa, errada in ((True, capa, video), (False, video, capa)):
             with self.subTest(short=short):
-                self.assertEqual(pacote.problemas_da_miniatura(self.pasta / "m.png", mock.Mock(return_value=certa), short), [])
-                self.assertIn("pedido", pacote.problemas_da_miniatura(self.pasta / "m.png", mock.Mock(return_value=errada), short)[0])
+                self.assertEqual(
+                    pacote.problemas_da_miniatura(self.pasta / "m.png", mock.Mock(return_value=certa), short), []
+                )
+                self.assertIn(
+                    "pedido",
+                    pacote.problemas_da_miniatura(self.pasta / "m.png", mock.Mock(return_value=errada), short)[0],
+                )
 
     def test_o_tamanho_do_video_em_pe(self):
         lim = compressao.LIMITES["compressao"]
-        fluxo = {"codec_type": "video", "codec_name": lim["codec"], "profile": lim["perfil"], "r_frame_rate": str(lim["quadros"]), "width": 1080, "height": 1920}
+        fluxo = {
+            "codec_type": "video",
+            "codec_name": lim["codec"],
+            "profile": lim["perfil"],
+            "r_frame_rate": str(lim["quadros"]),
+            "width": 1080,
+            "height": 1920,
+        }
         self.assertEqual(compressao.problemas_da_imagem({"streams": [fluxo]}, em_pe=True), [])
         self.assertEqual(compressao.problemas_da_imagem({"streams": [fluxo]}), ["1080x1920, pedido 1920x1080"])
 
@@ -125,7 +164,12 @@ class Pacote(unittest.TestCase):
         self.assertIn("não existe", self.problemas())
 
     def test_campo_faltando_ou_sobrando_nao_abre(self):
-        for dados in ({**self.dados, "x": 1}, {k: v for k, v in self.dados.items() if k != "privacidade"}, {**self.dados, "titulo": ""}, {**self.dados, "duracao_s": "36"}):
+        for dados in (
+            {**self.dados, "x": 1},
+            {k: v for k, v in self.dados.items() if k != "privacidade"},
+            {**self.dados, "titulo": ""},
+            {**self.dados, "duracao_s": "36"},
+        ):
             (self.pasta / "p.json").write_text(json.dumps(dados))
             with self.subTest(dados=dados), self.assertRaises(ErroDeEnvio):
                 pacote.ler(self.pasta / "p.json")

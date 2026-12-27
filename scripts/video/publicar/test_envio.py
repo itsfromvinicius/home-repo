@@ -29,7 +29,8 @@ class ComServidor(unittest.TestCase):
         self.esperas = []
         self.short = False
         for alvo in (
-            mock.patch.object(pacote, "problemas", return_value=[]), mock.patch.object(envio, "PEDACO", 1000),
+            mock.patch.object(pacote, "problemas", return_value=[]),
+            mock.patch.object(envio, "PEDACO", 1000),
             mock.patch.object(pacote, "e_short", side_effect=lambda _caminho: self.short),
         ):
             alvo.start()
@@ -40,8 +41,16 @@ class ComServidor(unittest.TestCase):
         for nome, corpo in arquivos.items():
             (self.pasta / nome).write_bytes(corpo)
         dados = {
-            "video": "v.mp4", "titulo": "I fix my codebase", "descricao": "d.txt", "miniatura": "m.png", "legenda": "l.srt",
-            "canal": youtube_falso.CANAL, "privacidade": "unlisted", "para_criancas": False, "duracao_s": 2.5, **mudancas,
+            "video": "v.mp4",
+            "titulo": "I fix my codebase",
+            "descricao": "d.txt",
+            "miniatura": "m.png",
+            "legenda": "l.srt",
+            "canal": youtube_falso.CANAL,
+            "privacidade": "unlisted",
+            "para_criancas": False,
+            "duracao_s": 2.5,
+            **mudancas,
         }
         (self.pasta / "pacote.json").write_text(json.dumps(dados))
         return pacote.ler(self.pasta / "pacote.json")
@@ -70,7 +79,9 @@ class Envio(ComServidor):
         self.assertEqual(self.enviar(), ("https://youtu.be/video1", [], []))
         video = self.mundo.videos["video1"]
         self.assertEqual(video["bytes"], self.conteudo)
-        self.assertEqual((video["status"]["privacyStatus"], video["status"]["selfDeclaredMadeForKids"]), ("unlisted", False))
+        self.assertEqual(
+            (video["status"]["privacyStatus"], video["status"]["selfDeclaredMadeForKids"]), ("unlisted", False)
+        )
         self.assertTrue(video["contentDetails"]["hasCustomThumbnail"])
         self.assertEqual([t["srt"] for t in self.mundo.legendas["video1"]], [SRT])
 
@@ -187,14 +198,21 @@ class Envio(ComServidor):
         return mock.patch.object(self.mundo, "montar", outro)
 
     def test_video_parecido_que_nao_e_deste_envio_barra(self):
-        for campo, valor in (("publishedAt", "2020-01-01T00:00:00Z"), ("description", "Outra"), ("channelId", "UCoutro")):
+        for campo, valor in (
+            ("publishedAt", "2020-01-01T00:00:00Z"),
+            ("description", "Outra"),
+            ("channelId", "UCoutro"),
+        ):
             with self.subTest(campo=campo):
                 with self.trocar_no_canal(campo, valor):
                     self.recusa("não envio outro")
                 self.assertEqual(self.mundo.videos, {})
 
     def test_o_id_visto_nesta_sessao_fica_fixo_e_outro_igual_barra(self):
-        with mock.patch.object(envio, "mandar_pedaco", side_effect=self.cair_no_ultimo(envio.mandar_pedaco)), self.assertRaises(KeyboardInterrupt):
+        with (
+            mock.patch.object(envio, "mandar_pedaco", side_effect=self.cair_no_ultimo(envio.mandar_pedaco)),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             self.enviar()
         montar = self.mundo.montar
         with mock.patch.object(self.mundo, "montar", lambda *a: {**montar(*a), "id": "gemeo"}):
@@ -363,8 +381,11 @@ class Destino(unittest.TestCase):
         api = Api(None)
         base = "https://youtube.googleapis.com"
         for metodo, url in (
-            ("DELETE", base + "/youtube/v3/videos?id=1"), ("PUT", base + "/youtube/v3/videos?part=status"),
-            ("POST", base + "/youtube/v3/playlists"), ("PUT", base + VIDEOS), ("POST", "https://exemplo.com" + VIDEOS),
+            ("DELETE", base + "/youtube/v3/videos?id=1"),
+            ("PUT", base + "/youtube/v3/videos?part=status"),
+            ("POST", base + "/youtube/v3/playlists"),
+            ("PUT", base + VIDEOS),
+            ("POST", "https://exemplo.com" + VIDEOS),
             ("POST", "http://youtube.googleapis.com" + VIDEOS),
         ):
             with self.subTest(metodo=metodo, url=url), self.assertRaises(ErroDeEnvio):

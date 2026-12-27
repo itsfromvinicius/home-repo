@@ -8,7 +8,13 @@ from scripts.video.publicar import pacote as pacotes
 from scripts.video.publicar.api import ErroDeEnvio
 
 REDES = ("youtube", "facebook", "instagram", "tiktok", "linkedin")
-ARQUIVO_DO_TEXTO = {"youtube": "shorts", "facebook": "shorts", "instagram": "instagram", "tiktok": "tiktok", "linkedin": "linkedin"}
+ARQUIVO_DO_TEXTO = {
+    "youtube": "shorts",
+    "facebook": "shorts",
+    "instagram": "instagram",
+    "tiktok": "tiktok",
+    "linkedin": "linkedin",
+}
 MAIOR_TITULO = 100
 ARQUIVOS_DO_PACOTE = ("video", "miniatura", "legenda", "descricao")
 CABECA = "=== {}.mp4 ==="
@@ -58,7 +64,9 @@ def escolher(post, par, teste, pasta):
         raise ValueError("escolha de capa e título ilegível")
     antes = post.get("escolha", {}).get("par", 0)
     if post.get("pacote") and post.get("midia") and par != antes:
-        raise CapaNoCanal(f"o vídeo já subiu com o par {antes + 1}. Para trocar, apague antes a subida no YouTube Studio")
+        raise CapaNoCanal(
+            f"o vídeo já subiu com o par {antes + 1}. Para trocar, apague antes a subida no YouTube Studio"
+        )
     post["escolha"] = {"par": par, "teste": sorted(teste)}
     if post.get("pacote"):
         post.update(_escrito_do_pacote(pacote_do(post)))
@@ -80,18 +88,25 @@ def _problemas_do_pacote(post):
     try:
         lido = pacote_do(post)
         outro = any(post[campo] != valor for campo, valor in _escrito_do_pacote(lido).items())
-        return (["o texto do pacote não é o da fila"] if outro else []) + pacotes.problemas(lido) + _problemas_dos_pares(lido)
+        return (
+            (["o texto do pacote não é o da fila"] if outro else [])
+            + pacotes.problemas(lido)
+            + _problemas_dos_pares(lido)
+        )
     except (ErroDeEnvio, OSError) as erro:
         return [f"o pacote não abriu: {type(erro).__name__}"]
 
 
 def _problemas_dos_pares(lido):
     from scripts.video.conferir.base import sondar
+
     achados = []
     for numero in range(len(lido.dados.get(pacotes.PARES, ()))):
         deste = pacotes.com_par(lido, numero)
         capa = deste.arquivo("miniatura")
-        do_par = pacotes.problemas_dos_textos(deste) + (pacotes.problemas_da_miniatura(capa, sondar) if capa.is_file() else ["falta a capa"])
+        do_par = pacotes.problemas_dos_textos(deste) + (
+            pacotes.problemas_da_miniatura(capa, sondar) if capa.is_file() else ["falta a capa"]
+        )
         achados += [f"par {numero + 1}: {achado}" for achado in do_par]
     return achados
 
@@ -184,15 +199,33 @@ def incluir(estado, pedido, pasta, agora):
     zona = fila.fuso(pasta)
     quando = fila.momento(pedido["quando"], zona).astimezone(zona).isoformat()
     onde, soma, redes = _conteudo(pedido, pasta)
-    marca = hashlib.sha256(json.dumps([quando, soma, redes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:8]
+    marca = hashlib.sha256(json.dumps([quando, soma, redes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[
+        :8
+    ]
     numero = f"{quando[8:10]}-{quando[5:7]}-{marca}"
     if do_item(estado, numero):
         raise ValueError(f"{numero} já está na fila")
     posts, video = [], None if pedido.get("pacote") else limites.medir(arquivo(onde, pasta))
     for rede, escrito in redes.items():
-        post = {"id": f"{numero}-{rede}", "item": numero, "rede": rede, "quando": quando, "estado": "rascunho", "enviados": []}
-        post |= {"titulo": texto.composto(escrito.get("titulo", "")), "partes": [texto.composto(escrito["texto"])], **onde}
-        post |= {"origem": pedido["origem"], "criado_em": agora.isoformat(), "peca": pedido.get("peca") or soma, "soma": soma}
+        post = {
+            "id": f"{numero}-{rede}",
+            "item": numero,
+            "rede": rede,
+            "quando": quando,
+            "estado": "rascunho",
+            "enviados": [],
+        }
+        post |= {
+            "titulo": texto.composto(escrito.get("titulo", "")),
+            "partes": [texto.composto(escrito["texto"])],
+            **onde,
+        }
+        post |= {
+            "origem": pedido["origem"],
+            "criado_em": agora.isoformat(),
+            "peca": pedido.get("peca") or soma,
+            "soma": soma,
+        }
         post["mostrado"] = selo(post, pasta)
         achados = problemas(post) + (limites.problemas_do_video(rede, video) if video else [])
         if achados:
@@ -278,7 +311,9 @@ def _aprovar(posts, pasta, agora):
 def _votar(posts, linhas, pasta, agora):
     abertos = [post for post in posts if post["estado"] in fila.VOTAVEIS]
     if not abertos:
-        return f"{posts[0]['item']}: nenhuma rede espera voto ({', '.join(p['rede'] + ' ' + p['estado'] for p in posts)})"
+        return (
+            f"{posts[0]['item']}: nenhuma rede espera voto ({', '.join(p['rede'] + ' ' + p['estado'] for p in posts)})"
+        )
     pedido = max(post.get("pedido", 1) for post in posts)
     for post in abertos:
         post["pedido"] = pedido

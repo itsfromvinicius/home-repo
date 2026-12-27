@@ -39,7 +39,12 @@ def armar(codigo, args):
     quando, limite = horario(args.quando), horario(args.ate)
     if not agora() < quando < limite or quando - agora() > MAIOR_ESPERA:
         raise ErroDeEnvio("a hora precisa estar no futuro, em até um dia, e antes do limite")
-    dados = {"codigo": codigo, "quando": quando.isoformat(), "limite": limite.isoformat(), "liberados": args.libera_repetido}
+    dados = {
+        "codigo": codigo,
+        "quando": quando.isoformat(),
+        "limite": limite.isoformat(),
+        "liberados": args.libera_repetido,
+    }
     dados |= {"rascunho": args.aceita_rascunho_720p, "palavras": args.ordem_do_dono}
     unico.abrir(codigo, lambda: None)
     destino = unico.PASTA / codigo / "agenda.json"
@@ -96,7 +101,10 @@ def encerrar(pasta, api, resultado):
         canal = no_canal(api, titulo)
     except (ErroDeEnvio, OSError, ValueError, KeyError, IndexError) as erro:
         canal = [f"não consegui ler o canal ({type(erro).__name__}); confira antes de qualquer coisa"]
-    acesso.gravar(pasta / "fim.json", {"quando": agora().isoformat(), "linhas": [resultado, *horas(pasta), *canal, "Não repito este envio."]})
+    acesso.gravar(
+        pasta / "fim.json",
+        {"quando": agora().isoformat(), "linhas": [resultado, *horas(pasta), *canal, "Não repito este envio."]},
+    )
     return avisar(pasta)
 
 
@@ -112,7 +120,9 @@ def tentar(pasta, api):
     conferir()
     dados = conferir_a_vez(pasta)
     api.vigiar(conferir).liberados = tuple(dados["liberados"])
-    link, erros, espera = envio.enviar(api, pacote._replace(rascunho=dados["rascunho"], privado=True), pasta / "diario", 1)
+    link, erros, espera = envio.enviar(
+        api, pacote._replace(rascunho=dados["rascunho"], privado=True), pasta / "diario", 1
+    )
     if not erros and not espera:
         erros = unico.problemas_da_duracao(api, link.removeprefix(envio.LINK), pacote.dados["duracao_s"])
     return erros, espera
@@ -132,7 +142,11 @@ def bater(pasta, api):
         return encerrar(pasta, api, f"PAROU: {erro}")
     if espera and not erros:
         return f"subiu; a próxima batida lê de novo: {'; '.join(espera)}"
-    return encerrar(pasta, api, f"SUBIU, MAS NÃO CONFERE: {'; '.join(erros)}" if erros else "SUBIU e foi lido de volta igual, privado.")
+    return encerrar(
+        pasta,
+        api,
+        f"SUBIU, MAS NÃO CONFERE: {'; '.join(erros)}" if erros else "SUBIU e foi lido de volta igual, privado.",
+    )
 
 
 def relogio(codigo, api):
@@ -146,17 +160,26 @@ def relogio(codigo, api):
 def comando_armar(args):
     codigo = unico.congelar(args.pacote, True, args.aceita_rascunho_720p)
     quando, limite = armar(codigo, args)
-    return [f"armado {codigo}", f"sai {nos_dois(quando)}", f"desiste {nos_dois(limite)}", f"cancelar: touch {unico.PASTA / codigo / 'CANCELADO'}"]
+    return [
+        f"armado {codigo}",
+        f"sai {nos_dois(quando)}",
+        f"desiste {nos_dois(limite)}",
+        f"cancelar: touch {unico.PASTA / codigo / 'CANCELADO'}",
+    ]
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python -m scripts.video.publicar.agenda", description="um envio privado com hora marcada")
+    parser = argparse.ArgumentParser(
+        prog="python -m scripts.video.publicar.agenda", description="um envio privado com hora marcada"
+    )
     comandos = parser.add_subparsers(required=True)
     novo = comandos.add_parser("armar", help="guarda o conteúdo e a hora; o relógio do app envia")
     novo.add_argument("pacote")
     for nome in ("--quando", "--ate", "--ordem-do-dono"):
         novo.add_argument(nome, required=True)
-    novo.add_argument("--libera-repetido", action="append", default=[], help="id de um vídeo que já está no canal com este título")
+    novo.add_argument(
+        "--libera-repetido", action="append", default=[], help="id de um vídeo que já está no canal com este título"
+    )
     novo.add_argument("--aceita-rascunho-720p", action="store_true")
     novo.set_defaults(funcao=comando_armar)
     batida = comandos.add_parser("relogio", help="uma batida de um envio")

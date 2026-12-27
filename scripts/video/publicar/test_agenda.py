@@ -30,7 +30,9 @@ class Agenda(test_unico.ComSim):
 
     def guardar(self, sem=(), **mudancas):
         dados = json.loads((self.pasta / "pacote.json").read_text()) | mudancas
-        (self.pasta / "novo.json").write_text(json.dumps({campo: valor for campo, valor in dados.items() if campo not in sem}))
+        (self.pasta / "novo.json").write_text(
+            json.dumps({campo: valor for campo, valor in dados.items() if campo not in sem})
+        )
         return unico.congelar(self.pasta / "novo.json", True)
 
     def guardar_curto(self):
@@ -43,14 +45,20 @@ class Agenda(test_unico.ComSim):
 
     def no_canal(self, video):
         self.mundo.videos[video] = {
-            "id": video, "snippet": {"title": "I fix my codebase"}, "status": {"uploadStatus": "processed"},
-            "contentDetails": {}, "bytes": b"",
+            "id": video,
+            "snippet": {"title": "I fix my codebase"},
+            "status": {"uploadStatus": "processed"},
+            "contentDetails": {},
+            "bytes": b"",
         }
 
     def pedido(self, **mudancas):
         base = {
-            "quando": "2026-12-26T00:00", "ate": "2026-12-26T02:00", "libera_repetido": ["antigo"],
-            "aceita_rascunho_720p": True, "ordem_do_dono": "a meia noite",
+            "quando": "2026-12-26T00:00",
+            "ate": "2026-12-26T02:00",
+            "libera_repetido": ["antigo"],
+            "aceita_rascunho_720p": True,
+            "ordem_do_dono": "a meia noite",
         }
         return SimpleNamespace(**{**base, **mudancas})
 
@@ -78,8 +86,10 @@ class Agenda(test_unico.ComSim):
 
     def test_hora_passada_longe_invertida_ou_com_fuso_nao_arma(self):
         ruins = (
-            {"quando": "2026-12-25T23:00"}, {"quando": "2026-12-27T00:00", "ate": "2026-12-27T02:00"},
-            {"ate": "2026-12-26T00:00"}, {"quando": "2026-12-26T00:00+00:00"},
+            {"quando": "2026-12-25T23:00"},
+            {"quando": "2026-12-27T00:00", "ate": "2026-12-27T02:00"},
+            {"ate": "2026-12-26T00:00"},
+            {"quando": "2026-12-26T00:00+00:00"},
         )
         for ruim in ruins:
             with self.subTest(ruim=ruim), self.assertRaises(ErroDeEnvio):
@@ -98,9 +108,19 @@ class Agenda(test_unico.ComSim):
             self.bater(MEIA_NOITE + volta * 5 * MINUTO)
         self.assertEqual(len(self.novos()), 1)
         video = self.mundo.videos[self.novos()[0]]
-        self.assertEqual((video["status"]["privacyStatus"], "publishAt" in video["status"], video["bytes"]), ("private", False, self.conteudo))
+        self.assertEqual(
+            (video["status"]["privacyStatus"], "publishAt" in video["status"], video["bytes"]),
+            ("private", False, self.conteudo),
+        )
         self.assertEqual(len(self.recados), 1)
-        for trecho in ("SUBIU e foi lido", "https://youtu.be/video1: private", "começou", "terminou de subir", "capa própria True", "legenda ['serving']"):
+        for trecho in (
+            "SUBIU e foi lido",
+            "https://youtu.be/video1: private",
+            "começou",
+            "terminou de subir",
+            "capa própria True",
+            "legenda ['serving']",
+        ):
             self.assertIn(trecho, self.recados[0])
         self.assertNotIn("antigo", self.recados[0])
 
@@ -195,7 +215,6 @@ class Agenda(test_unico.ComSim):
         self.bater()
         self.assertIn("NÃO CONFERE: duração", self.recados[0])
 
-
     def test_o_curto_sobe_privado_sem_capa_nem_legenda(self):
         self.codigo = self.guardar_curto()
         self.armar(libera_repetido=[])
@@ -241,9 +260,13 @@ class Travas(unittest.TestCase):
             for arquivo in dados.values():
                 (Path(nome) / arquivo).write_text("x")
             dados |= {"titulo": "T", "duracao_s": 99, "privacidade": "private", "para_criancas": False}
-            feito = pacote.Pacote(Path(nome), {campo: valor for campo, valor in dados.items() if campo not in sem}, **modo)
+            feito = pacote.Pacote(
+                Path(nome), {campo: valor for campo, valor in dados.items() if campo not in sem}, **modo
+            )
             sonda = {"format": {"duration": "2.5"}, "streams": []}
-            with mock.patch.multiple(pacote, problemas_do_video=lambda *_: ["qualidade"], problemas_do_longo=lambda *_: ["longo"]):
+            with mock.patch.multiple(
+                pacote, problemas_do_video=lambda *_: ["qualidade"], problemas_do_longo=lambda *_: ["longo"]
+            ):
                 with mock.patch("scripts.video.conferir.base.sondar", return_value=sonda):
                     return pacote.problemas(feito)
 

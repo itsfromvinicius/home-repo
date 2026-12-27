@@ -41,7 +41,11 @@ class TelaDoYoutube(unittest.TestCase):
     def setUp(self):
         temporaria = tempfile.TemporaryDirectory()
         self.addCleanup(temporaria.cleanup)
-        for onde, nome, valor in ((pacotes, "problemas", []), (pacotes, "problemas_da_miniatura", []), (redes, "ligada", True)):
+        for onde, nome, valor in (
+            (pacotes, "problemas", []),
+            (pacotes, "problemas_da_miniatura", []),
+            (redes, "ligada", True),
+        ):
             troca = mock.patch.object(onde, nome, return_value=valor)
             troca.start()
             self.addCleanup(troca.stop)
@@ -104,7 +108,9 @@ class TelaDoYoutube(unittest.TestCase):
         self.foto("longo")
         self.pagina.click("[data-a=marcar]")
         self.aviso("Marcado: abre amanhã, 12:30, com o par 1")
-        self.assertEqual((self.posts()[0]["estado"], self.posts()[0]["escolha"]), ("aprovado", {"par": 0, "teste": [0, 1, 2]}))
+        self.assertEqual(
+            (self.posts()[0]["estado"], self.posts()[0]["escolha"]), ("aprovado", {"par": 0, "teste": [0, 1, 2]})
+        )
         self.foto("depois-do-sim")
 
     def test_escolher_qual_sobe_e_quais_entram_no_teste(self):
@@ -238,7 +244,13 @@ class TelaDoYoutube(unittest.TestCase):
         self.aviso("Marcado")
 
     def test_cada_estado_diz_o_que_e(self):
-        ditos = {"enviando": "Saindo", "duvida": "não vou repetir sozinho", "publicado": "Saiu", "recusado": "Recusado", "parado": "exemplo de falha"}
+        ditos = {
+            "enviando": "Saindo",
+            "duvida": "não vou repetir sozinho",
+            "publicado": "Saiu",
+            "recusado": "Recusado",
+            "parado": "exemplo de falha",
+        }
         for estado, frase in ditos.items():
             with self.subTest(estado):
                 self.mudar(0, estado=estado, links=["https://youtu.be/x"], aviso="exemplo de falha")

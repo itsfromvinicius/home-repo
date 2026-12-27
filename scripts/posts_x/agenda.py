@@ -30,8 +30,9 @@ def instalar(pasta=UNIDADES, chamar=subprocess.run, horarios=HORARIOS):
         (pasta / nome).write_text(conteudo, encoding="utf-8")
     chamar(["systemctl", "--user", "daemon-reload"], check=True)
     chamar(["systemctl", "--user", "enable", "--now", *(f"posts-x-{nome}.timer" for nome in horarios)], check=True)
-    return "agendado; só sai o que ele tocar em /postar, ou tudo o que for aprovado se existir LIGADO-api ou LIGADO-site"
-
+    return (
+        "agendado; só sai o que ele tocar em /postar, ou tudo o que for aprovado se existir LIGADO-api ou LIGADO-site"
+    )
 
 
 def instalar_sininho(pasta=UNIDADES, chamar=subprocess.run):

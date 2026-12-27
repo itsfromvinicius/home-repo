@@ -39,10 +39,18 @@ def tamanho(rede, escrito):
 
 def problemas_do_texto(rede, escrito):
     letras, maior = tamanho(rede, escrito), MAIOR_TEXTO[rede]
-    achados = [f"o texto tem {letras} letras e o limite é {maior}; emoji e acento podem contar mais de uma"] if letras > maior else []
+    achados = (
+        [f"o texto tem {letras} letras e o limite é {maior}; emoji e acento podem contar mais de uma"]
+        if letras > maior
+        else []
+    )
     if rede == "instagram":
         contas = {marca: len(re.findall(rf"(?<!\w){marca}\w", escrito)) for marca in MAIS_NO_INSTAGRAM}
-        achados += [f"o texto tem {contas[marca]} {marca} e o Instagram aceita {cabe}" for marca, cabe in MAIS_NO_INSTAGRAM.items() if contas[marca] > cabe]
+        achados += [
+            f"o texto tem {contas[marca]} {marca} e o Instagram aceita {cabe}"
+            for marca, cabe in MAIS_NO_INSTAGRAM.items()
+            if contas[marca] > cabe
+        ]
     return achados
 
 

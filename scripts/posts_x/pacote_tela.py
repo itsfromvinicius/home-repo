@@ -14,12 +14,25 @@ PORTA = 4492
 RAIZ = "/pacote/"
 DO_YOUTUBE = "/youtube/"
 TELAS_DO_YOUTUBE = (Path(__file__).with_name("telas_youtube"), Path(__file__).with_name("telas"))
-FEITOS = {"aprovar": "APROVOU", "desfazer": "DESFEZ o sim de", "anotar": "mandou notas para refazer", "recusar": "RECUSOU", "trazer": "trouxe de volta"}
+FEITOS = {
+    "aprovar": "APROVOU",
+    "desfazer": "DESFEZ o sim de",
+    "anotar": "mandou notas para refazer",
+    "recusar": "RECUSOU",
+    "trazer": "trouxe de volta",
+}
 TIPOS = {
-    ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8",
-    ".woff2": "font/woff2", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-    ".gif": "image/gif", ".webp": "image/webp", ".mp4": "video/mp4",
+    ".woff2": "font/woff2",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".mp4": "video/mp4",
 }
 NOME = re.compile(r"[a-z0-9_-]+\.[a-z0-9]+")
 TRECHO = re.compile(r"bytes=(\d*)-(\d*)")
@@ -59,7 +72,10 @@ class Pedido(mao.Pedido):
         self.send_response(206 if parte else 200)
         if parte:
             self.send_header("Content-Range", f"bytes {inicio}-{fim}/{tamanho}")
-        for cabecalho, valor in (("Content-Type", TIPOS.get(arquivo.suffix.lower(), "application/octet-stream")), ("Accept-Ranges", "bytes")):
+        for cabecalho, valor in (
+            ("Content-Type", TIPOS.get(arquivo.suffix.lower(), "application/octet-stream")),
+            ("Accept-Ranges", "bytes"),
+        ):
             self.send_header(cabecalho, valor)
         self.send_header("Content-Length", str(fim - inicio + 1))
         self.send_header("Cache-Control", "no-store")
@@ -112,7 +128,10 @@ class Pedido(mao.Pedido):
     def do_POST(self):
         do_youtube = self.path.startswith(DO_YOUTUBE)
         acao = self.path.removeprefix(DO_YOUTUBE if do_youtube else RAIZ)
-        if acao not in ("aprovar", "desfazer", *(youtube.ACOES if do_youtube else ())) or self.headers.get(mao.CABECALHO) != "1":
+        if (
+            acao not in ("aprovar", "desfazer", *(youtube.ACOES if do_youtube else ()))
+            or self.headers.get(mao.CABECALHO) != "1"
+        ):
             return self._json(403, {"erro": "pedido recusado"})
         if self.server.real and not dono.e_o_dono(self):
             return self._json(403, {"erro": "só o dono, num aparelho dele"})
@@ -130,7 +149,9 @@ class Pedido(mao.Pedido):
         if mexidos:
             nomes, aparelho = resumo(self.server.pasta, mexidos), self.headers.get("User-Agent", "")
             resto = f"; não deu para desfazer: {', '.join(ficaram)}" if ficaram else ""
-            revisar.registrar(self.server.pasta, acao=f"pacote: {acao}", post=" ".join(mexidos), ok=True, aparelho=aparelho)
+            revisar.registrar(
+                self.server.pasta, acao=f"pacote: {acao}", post=" ".join(mexidos), ok=True, aparelho=aparelho
+            )
             resto += youtube.recado(self.server.pasta, mexidos, acao)
             self.server.avisar(f"posts: o dono {FEITOS[acao]} {nomes}{resto}")
         return None
@@ -158,6 +179,7 @@ def main():
     if not opcoes.exemplo:
         return servidor(fila.PASTA, opcoes.porta).serve_forever()
     from scripts.posts_x import pacote_exemplo
+
     pacote.item.pacotes.problemas = lambda _: []
     raiz = Path(tempfile.mkdtemp(prefix="pacote-exemplo-"))
     try:

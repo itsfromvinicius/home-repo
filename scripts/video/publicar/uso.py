@@ -23,7 +23,13 @@ def avisos_de_escrita(lido):
     textos = [("título", lido.dados["titulo"])]
     if lido.arquivo("descricao").is_file():
         textos.append(("descrição", pacote.CAPITULO.sub("", lido.descricao())))
-    return [linha for nome, texto in textos for linha in conferencia.linhas(conferencia.do_texto(texto, "post", nome, fora=("ponto-final", "primeira-linha")))]
+    return [
+        linha
+        for nome, texto in textos
+        for linha in conferencia.linhas(
+            conferencia.do_texto(texto, "post", nome, fora=("ponto-final", "primeira-linha"))
+        )
+    ]
 
 
 def comando_checar(args):
@@ -49,7 +55,11 @@ def comando_canal(args):
     if situacao == "allowed":
         dizer("pronto: o telefone está confirmado")
         return 0
-    dizer("falta confirmar o telefone em youtube.com/verify" if situacao == "eligible" else "o canal não pode enviar vídeo longo; veja Feature eligibility no Studio")
+    dizer(
+        "falta confirmar o telefone em youtube.com/verify"
+        if situacao == "eligible"
+        else "o canal não pode enviar vídeo longo; veja Feature eligibility no Studio"
+    )
     return 1
 
 
@@ -70,7 +80,11 @@ def contar(link, erros, espera):
 def comando_preparar(args):
     codigo = unico.congelar(args.pacote)
     guardado, _ = unico.abrir(codigo)
-    dizer(f"guardado: {codigo}", "nada foi enviado; a pergunta para o dono:", json.dumps(unico.pergunta(guardado, codigo), ensure_ascii=False, indent=1))
+    dizer(
+        f"guardado: {codigo}",
+        "nada foi enviado; a pergunta para o dono:",
+        json.dumps(unico.pergunta(guardado, codigo), ensure_ascii=False, indent=1),
+    )
     return 0
 
 
@@ -86,7 +100,9 @@ def comando_unico(args):
 
 
 def construir_unico(comandos):
-    do_unico = comandos.add_parser("unico", help="um vídeo só, com o sim do dono preso ao conteúdo").add_subparsers(dest="passo", required=True)
+    do_unico = comandos.add_parser("unico", help="um vídeo só, com o sim do dono preso ao conteúdo").add_subparsers(
+        dest="passo", required=True
+    )
     for nome, campo, funcao, ajuda in (
         ("preparar", "pacote", comando_preparar, "guarda uma cópia do pacote e escreve a pergunta para o dono"),
         ("pronto", "codigo", comando_pronto, "só lê: diz se o sim já vale"),

@@ -23,7 +23,9 @@ class Fechou(Exception):
 
 
 def as_redes():
-    return {"youtube": YouTube(), "facebook": Facebook()} | {nome: Buffer(nome) for nome in ("instagram", "tiktok", "linkedin")}
+    return {"youtube": YouTube(), "facebook": Facebook()} | {
+        nome: Buffer(nome) for nome in ("instagram", "tiktok", "linkedin")
+    }
 
 
 def ligada(pasta, nome):
@@ -49,7 +51,11 @@ class Vez:
 
     def parar(self, post, motivo, situacao="parado"):
         post.update(estado=situacao, aviso=motivo)
-        fim = "Só sai com um novo sim." if situacao != "duvida" else "Não sei se saiu: esta rede espera a conferência, não repito."
+        fim = (
+            "Só sai com um novo sim."
+            if situacao != "duvida"
+            else "Não sei se saiu: esta rede espera a conferência, não repito."
+        )
         self.avisos.append(f"{self.rede.nome}, post {post['id']} parado ({motivo}). {fim}")
 
     def registro(self):
@@ -98,7 +104,11 @@ class Vez:
         return hoje < POSTS_POR_DIA and (not feitas or self.agora - max(feitas) >= ESPACO)
 
     def para_subir(self):
-        prontos = [p for p in self.com("aprovado") if not p.get("midia") and fila.momento(p["quando"]) - ANTECEDENCIA <= self.agora]
+        prontos = [
+            p
+            for p in self.com("aprovado")
+            if not p.get("midia") and fila.momento(p["quando"]) - ANTECEDENCIA <= self.agora
+        ]
         for post in prontos:
             motivo = self.barrado(post)
             if not motivo:
@@ -148,7 +158,12 @@ class Vez:
         except Exception as erro:
             post["aviso"] = f"não consegui ler a rede antes de publicar: {type(erro).__name__}"
             return
-        anotacao = {"post": post["id"], "rede": self.rede.nome, "conta": self.rede.conta, "chave": texto.igual(post["partes"][0])}
+        anotacao = {
+            "post": post["id"],
+            "rede": self.rede.nome,
+            "conta": self.rede.conta,
+            "chave": texto.igual(post["partes"][0]),
+        }
         anotacao |= {"peca": post["peca"], "quando": self.agora.isoformat(), "situacao": "tentando"}
         self.estado["registro"].append(anotacao)
         post.update(estado="enviando", tentado_em=self.agora.isoformat())

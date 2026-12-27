@@ -11,7 +11,9 @@ CANAL = "UCfalso"
 class Mundo:
     def __init__(self):
         self.canal = {
-            "id": CANAL, "snippet": {"title": "Canal falso"}, "status": {"longUploadsStatus": "allowed"},
+            "id": CANAL,
+            "snippet": {"title": "Canal falso"},
+            "status": {"longUploadsStatus": "allowed"},
             "contentDetails": {"relatedPlaylists": {"uploads": "UUfalso"}},
         }
         self.sessoes, self.videos, self.legendas, self.pedidos, self.falhas = {}, {}, {}, [], []
@@ -28,7 +30,8 @@ class Mundo:
     def montar(self, sessao, situacao):
         dados = sessao["recurso"]
         return {
-            "id": sessao["id"], "snippet": {**dados["snippet"], "channelId": CANAL, "publishedAt": sessao["aberta"]},
+            "id": sessao["id"],
+            "snippet": {**dados["snippet"], "channelId": CANAL, "publishedAt": sessao["aberta"]},
             "status": {"privacyStatus": "public", **dados["status"], "uploadStatus": situacao},
             "processingDetails": {"processingStatus": "succeeded" if situacao == "processed" else "processing"},
             "contentDetails": {"hasCustomThumbnail": False},
@@ -67,7 +70,13 @@ class Atendente(BaseHTTPRequestHandler):
         falha = mundo.falha(self.command, partes.path)
         if isinstance(falha, int):
             return self.responder(falha)
-        rota = getattr(self, "rota_" + re.sub(r"\W", "_", partes.path.replace("/upload", "").replace("/youtube/v3/", "")) + "_" + self.command.lower())
+        rota = getattr(
+            self,
+            "rota_"
+            + re.sub(r"\W", "_", partes.path.replace("/upload", "").replace("/youtube/v3/", ""))
+            + "_"
+            + self.command.lower(),
+        )
         if partes.path != "/token" and self.headers["Authorization"] == f"Bearer {mundo.token_recusado}":
             return self.responder(401)
         rota(mundo)
@@ -87,7 +96,15 @@ class Atendente(BaseHTTPRequestHandler):
         listados = mundo.listados()
         if not listados:
             return self.responder(404)
-        self.responder(200, {"items": [{"snippet": {"title": v["snippet"]["title"], "resourceId": {"videoId": k}}} for k, v in listados.items()]})
+        self.responder(
+            200,
+            {
+                "items": [
+                    {"snippet": {"title": v["snippet"]["title"], "resourceId": {"videoId": k}}}
+                    for k, v in listados.items()
+                ]
+            },
+        )
 
     def rota_videos_get(self, mundo):
         achado = mundo.listados().get(self.consulta["id"])
@@ -98,7 +115,13 @@ class Atendente(BaseHTTPRequestHandler):
 
     def rota_videos_post(self, mundo):
         nome = f"s{len(mundo.sessoes) + 1}"
-        mundo.sessoes[nome] = {"recurso": json.loads(self.corpo), "bytes": bytearray(), "video": None, "id": f"video{len(mundo.sessoes) + 1}", "aberta": datetime.now(UTC).isoformat()}
+        mundo.sessoes[nome] = {
+            "recurso": json.loads(self.corpo),
+            "bytes": bytearray(),
+            "video": None,
+            "id": f"video{len(mundo.sessoes) + 1}",
+            "aberta": datetime.now(UTC).isoformat(),
+        }
         self.responder(200, Location=f"http://{self.headers['Host']}/upload/youtube/v3/videos?upload_id={nome}")
 
     def mudar_video(self, mundo):
@@ -137,7 +160,9 @@ class Atendente(BaseHTTPRequestHandler):
         partes = self.corpo.split(b"--" + limite)
         recurso = json.loads(partes[1].split(b"\r\n\r\n", 1)[1])["snippet"]
         srt = partes[2].split(b"\r\n\r\n", 1)[1][:-2]
-        mundo.legendas.setdefault(recurso["videoId"], []).append({"snippet": {**recurso, "trackKind": "standard", "status": "serving"}, "srt": srt.decode()})
+        mundo.legendas.setdefault(recurso["videoId"], []).append(
+            {"snippet": {**recurso, "trackKind": "standard", "status": "serving"}, "srt": srt.decode()}
+        )
         self.quebrar_ou(200, {"id": "legenda"})
 
 

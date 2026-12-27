@@ -70,7 +70,11 @@ def ler(caminho, aceita_curto=False):
     errados = [c for c in TEXTOS if c in dados and (not isinstance(dados[c], str) or not dados[c].strip())]
     if errados:
         raise ErroDeEnvio(f"texto obrigatório no pacote: {', '.join(errados)}")
-    if isinstance(dados["duracao_s"], bool) or not isinstance(dados["duracao_s"], (int, float)) or dados["duracao_s"] <= 0:
+    if (
+        isinstance(dados["duracao_s"], bool)
+        or not isinstance(dados["duracao_s"], (int, float))
+        or dados["duracao_s"] <= 0
+    ):
         raise ErroDeEnvio("duracao_s: a duração esperada, em segundos")
     _conferir_pares(dados)
     return Pacote(caminho.parent, dados)
@@ -101,7 +105,9 @@ def com_par(pacote, numero):
 def problemas_das_travas(dados, pedida=NAO_LISTADO):
     achados = []
     if dados["privacidade"] != pedida:
-        achados.append(f"privacidade {dados['privacidade']!r}: este comando só envia como {pedida!r}; tornar público é do dono")
+        achados.append(
+            f"privacidade {dados['privacidade']!r}: este comando só envia como {pedida!r}; tornar público é do dono"
+        )
     if dados["para_criancas"] is not False:
         achados.append("para_criancas precisa estar declarado como false")
     return achados
@@ -149,11 +155,13 @@ def problemas_dos_capitulos(lista, tempos, duracao):
     marcos = [inicio for inicio, _ in lista] + [duracao]
     achados = [
         f"capítulo {nome!r} com menos de {CAPITULO_MINIMO_S} s ou fora de ordem"
-        for (inicio, nome), fim in zip(lista, marcos[1:]) if fim - inicio < CAPITULO_MINIMO_S
+        for (inicio, nome), fim in zip(lista, marcos[1:])
+        if fim - inicio < CAPITULO_MINIMO_S
     ]
     achados += [
         f"capítulo {nome!r}: nenhuma fala começa perto de {inicio:.0f} s"
-        for inicio, nome in lista[1:] if all(abs(fala - inicio) > FOLGA_DO_CAPITULO_S for fala, _ in tempos)
+        for inicio, nome in lista[1:]
+        if all(abs(fala - inicio) > FOLGA_DO_CAPITULO_S for fala, _ in tempos)
     ]
     return achados
 
@@ -165,6 +173,7 @@ def quadro(sonda):
 
 def e_short(caminho):
     from scripts.video.conferir.base import ErroDeConferencia, sondar
+
     try:
         largura, altura = quadro(sondar(caminho))
     except ErroDeConferencia as erro:
@@ -185,13 +194,21 @@ def problemas_da_miniatura(caminho, sondar, short=False):
 
 def problemas_da_duracao(sonda, duracao):
     medida = float(sonda["format"]["duration"])
-    return [] if abs(medida - duracao) <= FOLGA_DA_DURACAO_S else [f"o vídeo tem {medida:.1f} s, esperado {duracao:.1f} s"]
+    return (
+        [] if abs(medida - duracao) <= FOLGA_DA_DURACAO_S else [f"o vídeo tem {medida:.1f} s, esperado {duracao:.1f} s"]
+    )
 
 
 def problemas_do_video(caminho, duracao, sondar, short=False):
     from scripts.video.conferir import compressao
+
     sonda = sondar(caminho)
-    return problemas_da_duracao(sonda, duracao) + compressao.problemas_da_imagem(sonda, em_pe=short) + compressao.problemas_do_x264(caminho) + compressao.problemas_do_som(sonda, caminho)
+    return (
+        problemas_da_duracao(sonda, duracao)
+        + compressao.problemas_da_imagem(sonda, em_pe=short)
+        + compressao.problemas_do_x264(caminho)
+        + compressao.problemas_do_som(sonda, caminho)
+    )
 
 
 def problemas_do_longo(pacote, duracao, sondar, short):
@@ -203,6 +220,7 @@ def problemas_do_longo(pacote, duracao, sondar, short):
 
 def problemas(pacote):
     from scripts.video.conferir.base import ErroDeConferencia, sondar
+
     achados = problemas_das_travas(pacote.dados, privacidade(pacote))
     ausentes = [c for c in ("video", "descricao", *DO_LONGO) if c in pacote.dados and not pacote.arquivo(c).is_file()]
     if ausentes:
@@ -213,7 +231,11 @@ def problemas(pacote):
         video = pacote.arquivo("video")
         short = e_short(video)
         achados += problemas_do_longo(pacote, duracao, sondar, short) if "legenda" in pacote.dados else []
-        achados += problemas_da_duracao(sondar(video), duracao) if pacote.rascunho else problemas_do_video(video, duracao, sondar, short)
+        achados += (
+            problemas_da_duracao(sondar(video), duracao)
+            if pacote.rascunho
+            else problemas_do_video(video, duracao, sondar, short)
+        )
     except (ErroDeConferencia, ErroDeEnvio, UnicodeDecodeError) as erro:
         achados.append(str(erro))
     return achados

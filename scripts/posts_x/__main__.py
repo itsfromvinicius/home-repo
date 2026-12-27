@@ -211,7 +211,11 @@ def _argumentos():
         ("--texto-stdin", {"action": "store_true"}),
     )
     comando("estado", _estado)
-    comando("publicar", _publicar, ("--relogio", {"action": "store_true", "help": "só roda se chegou a hora de um post ou se passaram 5 min"}))
+    comando(
+        "publicar",
+        _publicar,
+        ("--relogio", {"action": "store_true", "help": "só roda se chegou a hora de um post ou se passaram 5 min"}),
+    )
     comando("parar", _parar)
     comando("agendar", lambda _: print(agenda.instalar()))
     comando("sininho", _sininho)

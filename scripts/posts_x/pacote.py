@@ -12,7 +12,14 @@ JA, MARCADO, DESLIGADA = "ja", "marcado", "desligada"
 FALTA, APROVADO = "falta", "aprovado"
 ANEXOS = ("anexo", "anexo_resposta")
 SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
-NOMES = {"x": "X", "youtube": "YouTube", "facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok", "linkedin": "LinkedIn"}
+NOMES = {
+    "x": "X",
+    "youtube": "YouTube",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "tiktok": "TikTok",
+    "linkedin": "LinkedIn",
+}
 QUEM_VE = {
     "x": "Qualquer pessoa",
     "youtube": "Qualquer pessoa. Antes da hora, só quem tem o link",
@@ -22,8 +29,12 @@ QUEM_VE = {
     "linkedin": "Público do LinkedIn, no seu perfil",
 }
 FICOU = {
-    "publicado": "já saiu", "enviando": "está saindo", "confirmando": "está saindo",
-    "duvida": "pode ter saído", "parado": "tinha parado e não sai", "recusado": "não ia sair",
+    "publicado": "já saiu",
+    "enviando": "está saindo",
+    "confirmando": "está saindo",
+    "duvida": "pode ter saído",
+    "parado": "tinha parado e não sai",
+    "recusado": "não ia sair",
 }
 ERROS = (ErroDeEnvio, OSError, ValueError, KeyError)
 _selos = {}
@@ -55,7 +66,9 @@ def _selo(post, pasta):
 
 def _selo_guardado(post, pasta):
     fichas = [(str(caminho), caminho.stat().st_mtime_ns, caminho.stat().st_size) for caminho in _arquivos(post, pasta)]
-    marca = _digesto([post["id"], post.get("titulo"), post["partes"], post["quando"], post["origem"], fichas, post.get("escolha")])
+    marca = _digesto(
+        [post["id"], post.get("titulo"), post["partes"], post["quando"], post["origem"], fichas, post.get("escolha")]
+    )
     if marca not in _selos:
         _selos[marca] = _selo(post, pasta)
     return _selos[marca]
@@ -132,14 +145,25 @@ def _cartao(estado, post, pasta, agora):
     prazo = fila.VALIDADE if rede == fila.DO_X else publicar.ATRASO_MAXIMO_DO_MARCADO
     limite = quando + prazo
     cartao = {
-        "id": post["id"], "rede": rede, "nome": NOMES[rede], "quem_ve": QUEM_VE[rede],
+        "id": post["id"],
+        "rede": rede,
+        "nome": NOMES[rede],
+        "quem_ve": QUEM_VE[rede],
         "estado": APROVADO if post["estado"] == "aprovado" else FALTA,
-        "situacao": situacao(estado, post, pasta, agora), "passou": quando <= agora, "prazo_h": prazo.total_seconds() // 3600,
+        "situacao": situacao(estado, post, pasta, agora),
+        "passou": quando <= agora,
+        "prazo_h": prazo.total_seconds() // 3600,
         "limite": f"{_dia(limite, agora)} às {limite:%H:%M}",
-        "dia": _dia(quando, agora), "numero": quando.day, "hora": f"{quando:%H:%M}",
-        "titulo": post.get("titulo", "") if rede == "youtube" else "", "partes": post["partes"],
-        "midias": _midias(post), "aviso": post.get("aviso", ""),
-        "capa": bool(post.get("pacote")), "legenda": "", "visto": "",
+        "dia": _dia(quando, agora),
+        "numero": quando.day,
+        "hora": f"{quando:%H:%M}",
+        "titulo": post.get("titulo", "") if rede == "youtube" else "",
+        "partes": post["partes"],
+        "midias": _midias(post),
+        "aviso": post.get("aviso", ""),
+        "capa": bool(post.get("pacote")),
+        "legenda": "",
+        "visto": "",
     }
     try:
         cartao |= {"visto": _visto(post, _selo_guardado(post, pasta)), "legenda": _legenda(post)}

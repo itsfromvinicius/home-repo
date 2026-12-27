@@ -84,9 +84,15 @@ def comecar(pasta=PASTA):
     gravar(Path(pasta) / "pendente.json", {"verificador": verificador, "estado": estado})
     desafio = base64.urlsafe_b64encode(hashlib.sha256(verificador.encode()).digest()).rstrip(b"=").decode()
     consulta = {
-        "client_id": dados["client_id"], "redirect_uri": VOLTA, "response_type": "code", "scope": ESCOPO,
-        "code_challenge": desafio, "code_challenge_method": "S256", "state": estado,
-        "access_type": "offline", "prompt": "consent select_account",
+        "client_id": dados["client_id"],
+        "redirect_uri": VOLTA,
+        "response_type": "code",
+        "scope": ESCOPO,
+        "code_challenge": desafio,
+        "code_challenge_method": "S256",
+        "state": estado,
+        "access_type": "offline",
+        "prompt": "consent select_account",
     }
     return f"{AUTORIZAR}?{urlencode(consulta)}"
 
@@ -100,8 +106,11 @@ def terminar(volta, pasta=PASTA, endereco=TROCAR):
     if not consulta.get("code"):
         raise ErroDeEnvio(f"o login não foi aceito: {consulta.get('error', ['sem código'])[0]}")
     campos = {
-        **cliente(pasta), "grant_type": "authorization_code", "code": consulta["code"][0],
-        "code_verifier": pendente["verificador"], "redirect_uri": VOLTA,
+        **cliente(pasta),
+        "grant_type": "authorization_code",
+        "code": consulta["code"][0],
+        "code_verifier": pendente["verificador"],
+        "redirect_uri": VOLTA,
     }
     novo = pedir_token(campos, endereco)
     if not novo.get("refresh_token") or ESCOPO not in str(novo.get("scope", "")).split():
