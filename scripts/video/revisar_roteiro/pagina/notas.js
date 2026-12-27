@@ -17,6 +17,7 @@ function lembrarDoTempo() {
 function porEnviar(quemEnviou) {
   for (const grupo of ["notas", "cenas"]) {
     for (const [id, valor] of Object.entries(estado[grupo])) {
+      if (id.startsWith("escrita-")) continue;
       const enviada = (quemEnviou[grupo] || {})[id];
       if (valor.em <= estado.enviado && !(enviada && enviada.em >= valor.em))
         estado[grupo][id] = { ...valor, em: agora() };
@@ -31,7 +32,9 @@ function fotografia() {
 function juntarGrupo(meu, outro) {
   let mudou = false;
   for (const [id, valor] of Object.entries(outro || {})) {
-    if (meu[id] && meu[id].em >= valor.em) continue;
+    const anterior = meu[id];
+    if (anterior && anterior.em > valor.em) continue;
+    if (anterior?.em === valor.em && (valor.confirmadaEm !== valor.em || anterior.confirmadaEm === valor.em)) continue;
     meu[id] = valor;
     mudou = true;
   }
@@ -53,6 +56,20 @@ function ordem(nota) {
 
 function vigente(nota) {
   return !nota.id?.startsWith("escrita-") || R.escrita.vigentes.has(nota.id);
+}
+
+function fotoDoEnvio() {
+  const foto = fotografia();
+  for (const [id, nota] of Object.entries(foto.notas)) {
+    if (!vigente(nota)) delete foto.notas[id];
+    else if (id.startsWith("escrita-")) foto.notas[id] = { ...nota, confirmadaEm: nota.em };
+  }
+  return { ...foto, enviado: agora() };
+}
+
+function porConfirmar(v) {
+  if (v.apagada && !estado.enviado) return false;
+  return v.id?.startsWith("escrita-") ? v.confirmadaEm !== v.em : v.em > estado.enviado;
 }
 
 function todas() {
@@ -143,9 +160,9 @@ R.notas = {
   },
   pendente() {
     const mexidas = [...Object.values(estado.notas).filter(vigente), ...Object.values(estado.cenas)];
-    return mexidas.some((v) => v.em > estado.enviado && !(v.apagada && !estado.enviado));
+    return mexidas.some(porConfirmar);
   },
-  oQueVai: () => ({ ...fotografia(), enviado: agora() }),
+  oQueVai: fotoDoEnvio,
   marcarEnviado(foto) {
     R.notas.juntar(foto);
     mexer();

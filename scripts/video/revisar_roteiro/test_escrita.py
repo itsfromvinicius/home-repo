@@ -2,12 +2,14 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.video.revisar_roteiro import entregue, escrita, gerar, ler, uso
+from scripts.video.revisar_roteiro import entregue, escrita, gerar, guarda, ler, uso
 
 TEXTO = """# Tea
 ## Start
@@ -43,7 +45,8 @@ def conferir_na_pagina(caso, telas):
         nota = detalhes.locator("select")
         if i:
             quadro.wait_for_function("""document.querySelector('[data-peca="the-kettle/2"] select')?.value === '0'""")
-        nota.select_option(str(i * 5))
+            nota.select_option("4")
+        nota.select_option("0")
         caso.salvo(quadro)
         caso.assertEqual(quadro.inner_text("#abrir-painel"), "1 nota")
         caso.assertEqual(quadro.inner_text("#cena-the-kettle .aprovar"), "Aprovar")
@@ -72,6 +75,63 @@ def conferir_na_pagina(caso, telas):
     caso.assertEqual(pacote["total"], 1)
     caso.assertEqual(pacote["notas"][0]["texto"], "Escrita · the-kettle/2 · 5")
     caso.assertEqual(pacote["notas"][0]["trecho"], "Watch this kettle.")
+    caso.salvo(quadro)
+    caso.roteiro.write_text(original, encoding="utf-8")
+    dados = gerar.montar(caso.roteiro)
+    with mock.patch.dict(os.environ, ROTEIRO_GUARDA_PASTA=str(caso.pasta / "guarda")):
+        dados["escrita"] = escrita.relatorio(caso.roteiro, dados, "Look at this kettle.", None)
+    gerar.escrever(caso.html.parent, dados)
+    _, volta = caso.abrir(telas[0])
+    volta.wait_for_function("R.notas.estado().enviado > 0 && R.notas.todas().length === 1")
+    caso.assertEqual(volta.inner_text("#enviar"), "Enviar")
+    caso.assertEqual(volta.evaluate("R.notas.todas()[0].texto"), "Escrita · the-kettle/2 · 0")
+
+
+class Confirmacao(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "precisa de Node para o estado da página")
+    def test_confirmar_b_nao_confirma_a_nem_edicao_durante_envio(self):
+        programa = """
+        const assert = require('node:assert/strict');
+        const js = require('node:fs').readFileSync('notas.js', 'utf8');
+        function abrir(versao, estado) {
+          const R = {escrita:{vigentes:new Set(['escrita-'+versao+'-p'])}, cena:()=>({en:'Hot'}),
+            guarda:{salvar(){}}, avisar(){}, ancorar:()=>[], dados:{cenas:[{id:'hot'}]}};
+          require('node:vm').runInNewContext(js, {R});
+          R.notas.juntar(estado);
+          return R.notas;
+        }
+        const a = abrir('a');
+        a.avaliar('escrita-a-p','hot','0');
+        const b = abrir('b',a.estado());
+        assert(!b.pendente());
+        b.avaliar('escrita-b-p','hot','5');
+        const foto = b.oQueVai();
+        assert.deepEqual(Object.keys(foto.notas), ['escrita-b-p']);
+        b.marcarEnviado(foto);
+        assert(!b.pendente());
+        const volta = abrir('a', JSON.parse(JSON.stringify(b.estado())));
+        assert.equal(volta.todas()[0].texto,'0');
+        assert(volta.pendente());
+        const envio = volta.oQueVai();
+        volta.avaliar('escrita-a-p','hot','1');
+        volta.marcarEnviado(envio);
+        assert(volta.pendente());
+        volta.marcarEnviado(volta.oQueVai());
+        assert(!volta.pendente());
+        assert(!abrir('b',volta.estado()).pendente());
+        """
+        subprocess.run(["node", "-e", programa], cwd=Path(__file__).parent / "pagina", check=True, timeout=10)
+
+    def test_guarda_preserva_confirmacao_mesmo_com_sincronizacao_atrasada(self):
+        a = dict(id="escrita-a-p", em=1)
+        b = dict(id="escrita-b-p", em=2)
+        antes = {"notas": {"a": a, "b": b}}
+        depois = {"notas": {"b": dict(b, confirmadaEm=2)}, "enviado": 3}
+        junto = guarda.juntar(antes, depois)
+        self.assertEqual(guarda.pendentes(junto), [a])
+        self.assertEqual(guarda.juntar(junto, antes), junto)
+        edicao = dict(b, em=4)
+        self.assertEqual(guarda.mais_novo(edicao, depois["notas"]["b"]), edicao)
 
 
 class Escrita(unittest.TestCase):

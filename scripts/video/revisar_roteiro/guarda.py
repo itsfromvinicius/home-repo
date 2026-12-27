@@ -32,7 +32,11 @@ def porta_padrao():
 
 
 def mais_novo(a, b):
-    return b if a is None or b.get("em", 0) > a.get("em", 0) else a
+    if a is None or b.get("em", 0) > a.get("em", 0):
+        return b
+    if b.get("id", "").startswith("escrita-") and b.get("confirmadaEm") == b.get("em") == a.get("em"):
+        return b
+    return a
 
 
 def juntar(velho, novo):
@@ -50,16 +54,30 @@ def hora_boa(valor):
 
 
 def pedaco_bom(pedaco):
-    return isinstance(pedaco, dict) and all(isinstance(pedaco.get(c), str) for c in ("u", "texto")) and all(isinstance(pedaco.get(c), int) for c in ("de", "ate"))
+    return (
+        isinstance(pedaco, dict)
+        and all(isinstance(pedaco.get(c), str) for c in ("u", "texto"))
+        and all(isinstance(pedaco.get(c), int) for c in ("de", "ate"))
+    )
 
 
 def nota_boa(nota):
-    return (isinstance(nota, dict) and hora_boa(nota.get("em")) and all(isinstance(nota.get(c), str) for c in TEXTOS_DA_NOTA)
-            and isinstance(nota.get("pedacos"), list) and all(pedaco_bom(p) for p in nota["pedacos"]))
+    return (
+        isinstance(nota, dict)
+        and hora_boa(nota.get("em"))
+        and all(isinstance(nota.get(c), str) for c in TEXTOS_DA_NOTA)
+        and isinstance(nota.get("pedacos"), list)
+        and all(pedaco_bom(p) for p in nota["pedacos"])
+    )
 
 
 def cena_boa(cena):
-    return isinstance(cena, dict) and hora_boa(cena.get("em")) and isinstance(cena.get("ok"), bool) and isinstance(cena.get("sha"), str)
+    return (
+        isinstance(cena, dict)
+        and hora_boa(cena.get("em"))
+        and isinstance(cena.get("ok"), bool)
+        and isinstance(cena.get("sha"), str)
+    )
 
 
 def valido(estado):
@@ -101,7 +119,12 @@ def guardar(pasta, nome, novo):
 
 def pendentes(estado):
     enviado = estado.get("enviado", 0)
-    return [n for n in estado.get("notas", {}).values() if not n.get("apagada") and n["em"] > enviado]
+    return [
+        n
+        for n in estado.get("notas", {}).values()
+        if not n.get("apagada")
+        and (n.get("confirmadaEm") != n["em"] if n.get("id", "").startswith("escrita-") else n["em"] > enviado)
+    ]
 
 
 class Porteiro(BaseHTTPRequestHandler):
@@ -184,8 +207,14 @@ def ligar(porta):
     if vivo(porta):
         return True
     raiz = Path(__file__).resolve().parents[3]
-    subprocess.Popen([sys.executable, "-m", "scripts.video.revisar_roteiro.guarda", "--porta", str(porta)], cwd=raiz,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    subprocess.Popen(
+        [sys.executable, "-m", "scripts.video.revisar_roteiro.guarda", "--porta", str(porta)],
+        cwd=raiz,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     for _ in range(ESPERA_S * 10):
         if vivo(porta):
             return True
@@ -194,7 +223,9 @@ def ligar(porta):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Guarda em disco as notas da página de revisar o roteiro, para não sumirem ao fechar a aba")
+    p = argparse.ArgumentParser(
+        description="Guarda em disco as notas da página de revisar o roteiro, para não sumirem ao fechar a aba"
+    )
     p.add_argument("--porta", type=int, default=porta_padrao())
     p.add_argument("--pasta", default=str(pasta_padrao()))
     args = p.parse_args(argv)
