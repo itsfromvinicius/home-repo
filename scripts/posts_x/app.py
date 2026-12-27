@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+from scripts import agy_contas
 from scripts.coletor import x_entrada
 from scripts.posts_x import (
     checks,
@@ -107,6 +108,7 @@ def _post(pasta, estado, post):
         "partes": _partes(versao),
         "comentarios": post["comentarios"],
     }
+    campos["espera_cota"] = agy_contas.espera() if post["estado"] == "mudando" else None
     campos["anterior"] = _anterior(post)
     campos["selo"] = marcar.selo_da_tela(pasta, versao)
     campos["aviso_texto"] = revisar.aviso_texto(versao)

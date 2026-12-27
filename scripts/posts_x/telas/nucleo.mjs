@@ -1,8 +1,8 @@
 const { document, localStorage } = globalThis;
-const CHAVE = 'um-por-vez:';
+const CHAVE = "um-por-vez:";
 const DIA = 864e5;
 const PERTO = 30;
-const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const ICONES = {
   agora: '<path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z"/>',
   marcar: '<path d="M4 9h16M8 3v4M16 3v4M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/>',
@@ -14,63 +14,82 @@ const ICONES = {
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const S = { dados: null, foco: null, semRede: false, trocou: null, ultimo: null, so: null, notas: null };
-export const icone = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
-export const limpo = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+export const icone = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
+export const limpo = (t) =>
+  String(t ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/"/g, "&quot;");
 
 export function lembrar(chave, valor) {
   try {
     localStorage.setItem(CHAVE + chave, JSON.stringify(valor));
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 export function lembrado(chave) {
-  try { return JSON.parse(localStorage.getItem(CHAVE + chave)); } catch { return null; }
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE + chave));
+  } catch {
+    return null;
+  }
 }
 export function aparelho() {
-  if (!lembrado('aparelho')) lembrar('aparelho', crypto.randomUUID());
-  return lembrado('aparelho');
+  if (!lembrado("aparelho")) lembrar("aparelho", crypto.randomUUID());
+  return lembrado("aparelho");
 }
 
 function fuso() {
-  const [, sinal, h, m] = /([+-])(\d\d):(\d\d)$/.exec(S.dados?.agora ?? '') ?? [null, '+', 0, 0];
-  return (sinal === '-' ? -1 : 1) * (Number(h) * 60 + Number(m)) * 6e4;
+  const [, sinal, h, m] = /([+-])(\d\d):(\d\d)$/.exec(S.dados?.agora ?? "") ?? [null, "+", 0, 0];
+  return (sinal === "-" ? -1 : 1) * (Number(h) * 60 + Number(m)) * 6e4;
 }
-const local = ms => new Date(ms + fuso()).toISOString();
+const local = (ms) => new Date(ms + fuso()).toISOString();
 export const hoje = () => local(Date.now()).slice(0, 10);
 export const agoraMesmo = () => local(Date.now()).slice(11, 16);
-export const diaDe = iso => local(Date.parse(iso)).slice(0, 10);
-export const horaDe = iso => local(Date.parse(iso)).slice(11, 16);
+export const diaDe = (iso) => local(Date.parse(iso)).slice(0, 10);
+export const horaDe = (iso) => local(Date.parse(iso)).slice(11, 16);
+export const horaEm = (ms) => local(ms).slice(11, 16);
 export const mais = (dia, n) => new Date(Date.parse(dia) + n * DIA).toISOString().slice(0, 10);
-export const numero = dia => Number(dia.slice(8));
-export const semana = dia => SEMANA[new Date(dia).getUTCDay()];
-export const curto = dia => `${semana(dia)} ${numero(dia)}`;
-export const nomeDia = dia => ({ '-1': 'ontem', 0: 'hoje', 1: 'amanhã' })[(Date.parse(dia) - Date.parse(hoje())) / DIA] ?? curto(dia);
-export const dinheiro = v => `US$ ${v.toFixed(3).replace(/0$/, '').replace('.', ',')}`;
+export const numero = (dia) => Number(dia.slice(8));
+export const semana = (dia) => SEMANA[new Date(dia).getUTCDay()];
+export const curto = (dia) => `${semana(dia)} ${numero(dia)}`;
+export const nomeDia = (dia) =>
+  ({ "-1": "ontem", 0: "hoje", 1: "amanhã" })[(Date.parse(dia) - Date.parse(hoje())) / DIA] ?? curto(dia);
+export const dinheiro = (v) => `US$ ${v.toFixed(3).replace(/0$/, "").replace(".", ",")}`;
 
-const preso = p => ['enviando', 'duvida'].includes(p.agenda?.estado);
-const saiu = p => p.estado === 'postado' || p.agenda?.estado === 'publicado' || p.robo?.estado === 'saiu';
-const quebrou = p => p.agenda?.estado === 'parado' && (p.agenda.no_ar > 0 || p.estado === 'aprovado');
+const preso = (p) => ["enviando", "duvida"].includes(p.agenda?.estado);
+const saiu = (p) => p.estado === "postado" || p.agenda?.estado === "publicado" || p.robo?.estado === "saiu";
+const quebrou = (p) => p.agenda?.estado === "parado" && (p.agenda.no_ar > 0 || p.estado === "aprovado");
 const SITUACOES = [
-  ['robo', p => p.robo?.andando],
-  ['mao', p => p.postando],
-  ['duvida', p => preso(p) || p.robo?.estado === 'duvida'],
-  ['mudando', p => p.estado === 'mudando'],
-  ['saiu', saiu],
-  ['marcado', p => p.agenda?.estado === 'marcado'],
-  ['falhou', quebrou],
+  ["robo", (p) => p.robo?.andando],
+  ["mao", (p) => p.postando],
+  ["duvida", (p) => preso(p) || p.robo?.estado === "duvida"],
+  ["mudando", (p) => p.estado === "mudando"],
+  ["saiu", saiu],
+  ["marcado", (p) => p.agenda?.estado === "marcado"],
+  ["falhou", quebrou],
 ];
-export const situacao = p => SITUACOES.find(([, vale]) => vale(p))?.[0] ?? 'decidir';
+export const situacao = (p) => SITUACOES.find(([, vale]) => vale(p))?.[0] ?? "decidir";
 
 export const posts = () => S.dados?.posts ?? [];
-export const post = id => posts().find(p => p.id === id);
+export const post = (id) => posts().find((p) => p.id === id);
 export const parado = () => Boolean(S.dados?.automatico.parado);
-const noLink = p => !S.so || S.so.includes(p.id);
-const peso = p => (p.estado === 'aprovado' ? 0 : 2) + (p.aviso_texto ? 1 : 0);
-export const decidir = () => posts().filter(p => situacao(p) === 'decidir' && noLink(p)).sort((a, b) => peso(a) - peso(b));
-export const ligadosHoje = () => S.dados.caminhos.filter(c => c.pronto && c.id !== 'mao').map(c => c.nome).join(' e ') || 'nenhum';
-export const oQueMudou = p => p.mudou.split(/\s*Em português:/)[0];
-export const titulo = p => p.partes[0].texto.split('\n')[0];
-export const caminhoDe = p => S.dados.caminhos.find(c => c.id === p.caminho);
+const noLink = (p) => !S.so || S.so.includes(p.id);
+const peso = (p) => (p.estado === "aprovado" ? 0 : 2) + (p.aviso_texto ? 1 : 0);
+export const decidir = () =>
+  posts()
+    .filter((p) => situacao(p) === "decidir" && noLink(p))
+    .sort((a, b) => peso(a) - peso(b));
+export const ligadosHoje = () =>
+  S.dados.caminhos
+    .filter((c) => c.pronto && c.id !== "mao")
+    .map((c) => c.nome)
+    .join(" e ") || "nenhum";
+export const oQueMudou = (p) => p.mudou.split(/\s*Em português:/)[0];
+export const titulo = (p) => p.partes[0].texto.split("\n")[0];
+export const caminhoDe = (p) => S.dados.caminhos.find((c) => c.id === p.caminho);
 
 export function quandoFoi(p) {
   if (p.saiu_em) return { dia: diaDe(p.saiu_em), hora: horaDe(p.saiu_em) };
@@ -78,24 +97,29 @@ export function quandoFoi(p) {
 }
 export function quando(p) {
   const q = quandoFoi(p);
-  return q ? `${nomeDia(q.dia)}, ${q.hora}` : '';
+  return q ? `${nomeDia(q.dia)}, ${q.hora}` : "";
 }
-const ordem = p => `${situacao(p) === 'saiu' ? 1 : 0}${quandoFoi(p).hora}`;
-export const doDia = dia => posts()
-  .filter(p => !['mudando', 'decidir'].includes(situacao(p)) && quandoFoi(p)?.dia === dia)
-  .sort((a, b) => ordem(a).localeCompare(ordem(b)));
-export const marcados = () => posts().filter(p => situacao(p) === 'marcado')
-  .sort((a, b) => `${a.agenda.dia}${a.agenda.hora}`.localeCompare(`${b.agenda.dia}${b.agenda.hora}`));
-export const semanaToda = () => [0, 1, 2, 3, 4, 5, 6].map(n => mais(hoje(), n));
-export const vazios = () => semanaToda().filter(dia => !doDia(dia).length);
+const ordem = (p) => `${situacao(p) === "saiu" ? 1 : 0}${quandoFoi(p).hora}`;
+export const doDia = (dia) =>
+  posts()
+    .filter((p) => !["mudando", "decidir"].includes(situacao(p)) && quandoFoi(p)?.dia === dia)
+    .sort((a, b) => ordem(a).localeCompare(ordem(b)));
+export const marcados = () =>
+  posts()
+    .filter((p) => situacao(p) === "marcado")
+    .sort((a, b) => `${a.agenda.dia}${a.agenda.hora}`.localeCompare(`${b.agenda.dia}${b.agenda.hora}`));
+export const semanaToda = () => [0, 1, 2, 3, 4, 5, 6].map((n) => mais(hoje(), n));
+export const vazios = () => semanaToda().filter((dia) => !doDia(dia).length);
 
-const minutos = hora => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3));
+const minutos = (hora) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3));
 export function ocupada(p, dia, hora) {
   if (`${dia}${hora}` <= `${hoje()}${agoraMesmo()}`) return true;
-  return marcados().some(o => o.id !== p.id && o.agenda.dia === dia && Math.abs(minutos(o.agenda.hora) - minutos(hora)) < PERTO);
+  return marcados().some(
+    (o) => o.id !== p.id && o.agenda.dia === dia && Math.abs(minutos(o.agenda.hora) - minutos(hora)) < PERTO,
+  );
 }
 export function alvo(p) {
-  if (situacao(p) === 'marcado') return { dia: p.agenda.dia, hora: p.agenda.hora };
+  if (situacao(p) === "marcado") return { dia: p.agenda.dia, hora: p.agenda.hora };
   if (p.sugestao && !ocupada(p, p.sugestao.dia, p.sugestao.hora)) return p.sugestao;
   const hora = S.dados.sugestao_hora;
   let dia = hoje();
@@ -103,15 +127,16 @@ export function alvo(p) {
   return { dia, hora };
 }
 
-export const falhas = p => p.checks.filter(c => !c.ok && !(c.id === 'conta' && p.caminho === 'mao'));
-export const barrado = p => falhas(p).some(c => c.bloqueia && c.id !== 'aprovado');
-export const pedeCiencia = p => falhas(p).find(c => c.id === 'duplicado' && !c.bloqueia);
+export const falhas = (p) => p.checks.filter((c) => !c.ok && !(c.id === "conta" && p.caminho === "mao"));
+export const barrado = (p) => falhas(p).some((c) => c.bloqueia && c.id !== "aprovado");
+export const pedeCiencia = (p) => falhas(p).find((c) => c.id === "duplicado" && !c.bloqueia);
 
-export const nomeDaImagem = url => (url ?? '').split('?')[0].split('/').pop();
-export const ehVideo = url => nomeDaImagem(url).endsWith('.mp4');
+export const nomeDaImagem = (url) => (url ?? "").split("?")[0].split("/").pop();
+export const ehVideo = (url) => nomeDaImagem(url).endsWith(".mp4");
 export function mini(p) {
   const url = p.partes[0].imagem;
-  if (!url) return '';
+  if (!url) return "";
   return ehVideo(url) ? '<span class="mini filme-mini">Vídeo</span>' : `<img class="mini" src="${limpo(url)}" alt="">`;
 }
-export const botaoLeve = (a, texto, p, outros = '') => `<button class="leve" data-a="${a}" data-id="${limpo(p?.id)}" ${outros}>${texto}</button>`;
+export const botaoLeve = (a, texto, p, outros = "") =>
+  `<button class="leve" data-a="${a}" data-id="${limpo(p?.id)}" ${outros}>${texto}</button>`;
