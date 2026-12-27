@@ -81,6 +81,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    outputs:
+      timed_out: ${{ steps.build.outputs.timed_out }}
+
     permissions:
       contents: read
       issues: read
@@ -159,10 +162,15 @@ jobs:
           path: /tmp
 
       - name: Build the ticket
+        id: build
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement/implement.ts
+        run: |
+          code=0
+          timeout --kill-after=30s 42m .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement/implement.ts || code=$?
+          [ "$SECONDS" -lt $((42 * 60)) ] || echo "timed_out=true" >> "$GITHUB_OUTPUT"
+          exit "$code"
 
       - name: Check the agent committed
         env:
@@ -314,6 +322,7 @@ jobs:
           JOB_STATUS: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
           PR_URL: ${{ needs.publish.outputs.url }}
           WORKFLOW_REFUSED: ${{ needs.publish.outputs.workflow_refused }}
+          TIMED_OUT: ${{ needs.implement.outputs.timed_out }}
         run: |
           where=""
           [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
@@ -323,6 +332,7 @@ jobs:
               retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
             else
               retry=" Re-add \`agent:implement\` to retry."
+              [ "$TIMED_OUT" = "true" ] && retry=" The agent ran out of time and nothing was pushed. Split the ticket if it is too big, then re-add \`agent:implement\` to retry."
             fi
           fi
           [ "$WORKFLOW_REFUSED" = "true" ] && retry=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."

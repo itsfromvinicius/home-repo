@@ -46,6 +46,43 @@ def prints_recebidos(nome, prints):
         return [foto.name for foto in (Path(pasta) / "evidence").iterdir()]
 
 
+def script_do_passo(job, passo):
+    achado = re.search(
+        rf"- name: {passo}\n(?:        .*\n)*?        run: \|\n((?:          .*\n)+)", jobs("implement")[1][job]
+    )
+    return textwrap.dedent(achado[1])
+
+
+def montar_com(falso, limite):
+    with tempfile.TemporaryDirectory() as pasta:
+        tsx, saida = Path(pasta, ".sandcastle/node_modules/.bin/tsx"), Path(pasta, "saida")
+        tsx.parent.mkdir(parents=True)
+        tsx.write_text(f"#!/bin/sh\n{falso}\n", encoding="utf-8")
+        tsx.chmod(0o755)
+        saida.touch()
+        comando = (
+            script_do_passo("implement", "Build the ticket")
+            .replace("42m", f"{limite}s")
+            .replace("42 * 60", str(limite))
+        )
+        fim = subprocess.run(
+            ["bash", "-e", "-c", comando], cwd=pasta, env={**os.environ, "GITHUB_OUTPUT": str(saida)}, check=False
+        )
+        return fim.returncode, saida.read_text(encoding="utf-8")
+
+
+def recado_na_issue(**ambiente):
+    vazio = dict.fromkeys(("PR_URL", "WORKFLOW_REFUSED", "TIMED_OUT", "BRANCH", "RUN_URL"), "")
+    comando = 'gh() { printf %s "$5"; }\n' + script_do_passo("finish", "Report back on the ticket")
+    return subprocess.run(
+        ["bash", "-e", "-c", comando],
+        env={**os.environ, **vazio, "ISSUE_NUMBER": "1", **ambiente},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
 class Fluxos(unittest.TestCase):
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
@@ -144,6 +181,30 @@ class Fluxos(unittest.TestCase):
     def test_o_conserto_do_revisor_e_conferido_antes_do_push(self):
         publica = jobs("review")[1]["publish"]
         self.assertLess(publica.index("revisar commits-do-revisor"), publica.index("FACTORY_PAT"))
+
+    def test_tempo_estourado_falha_e_se_distingue_do_erro_comum(self):
+        self.assertEqual(montar_com("sleep 9", 1), (124, "timed_out=true\n"))
+        self.assertEqual(montar_com("exit 3", 60), (3, ""))
+        self.assertEqual(montar_com("exit 0", 60), (0, ""))
+        limite = int(re.search(r"timeout-minutes: (\d+)", jobs("implement")[1]["implement"])[1])
+        self.assertLess(42, limite)
+
+    def test_so_a_falha_bloqueia_a_issue_e_diz_como_repetir(self):
+        final = jobs("implement")[1]["finish"]
+        self.assertIn("if: contains(needs.*.result, 'failure')\n", final)
+        estourou = recado_na_issue(JOB_STATUS="failure", TIMED_OUT="true")
+        self.assertIn("ran out of time", estourou)
+        self.assertIn("re-add `agent:implement`", estourou)
+        self.assertNotIn("ran out of time", recado_na_issue(JOB_STATUS="failure"))
+        desligada = recado_na_issue(JOB_STATUS="cancelled")
+        self.assertIn("**cancelled**", desligada)
+        self.assertNotIn("agent:implement", desligada)
+
+    def test_o_agente_sabe_que_o_terminal_nao_escreve_em_scripts(self):
+        for nome in ("implement", "review", "conserto"):
+            pedido = (RAIZ / f".sandcastle/agent-workflows/{nome}/prompt.md").read_text(encoding="utf-8")
+            with self.subTest(nome=nome):
+                self.assertRegex(pedido, r"`scripts/`: [^`]*Edit (or|ou)\s+Write")
 
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):
         gerenciado = json.loads((RAIZ / "scripts/fabrica/claude-gerenciado.json").read_text(encoding="utf-8"))
