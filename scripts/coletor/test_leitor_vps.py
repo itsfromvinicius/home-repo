@@ -401,13 +401,13 @@ class Porta(unittest.TestCase):
             self.assertRaises(vps_chrome.Adiar, vps_chrome._conferir_porta)
         login.assert_called_once_with("estado")
 
-    def test_usa_a_aba_fixa_sem_fechar_e_devolve_ao_lugar(self):
+    def test_usa_a_aba_fixa_sem_fechar_e_a_deixa_em_branco(self):
         fixa = mock.Mock(url="https://x.com/notifications")
         contexto = contexto_falso([fixa])
         with vps_chrome._aba(contexto, "notifications", mock.Mock()) as aba:
             self.assertIs(aba, fixa)
             fixa.url = "https://x.com/i/timeline"
-        fixa.goto.assert_called_once_with("https://x.com/notifications", wait_until="domcontentloaded")
+        fixa.goto.assert_called_once_with("about:blank")
         with vps_chrome._aba(contexto, "", mock.Mock()) as outra:
             self.assertIs(outra, contexto.new_page.return_value)
         outra.close.assert_called_once()
@@ -415,7 +415,7 @@ class Porta(unittest.TestCase):
         salvos = mock.Mock(url="https://x.com/i/history")
         with vps_chrome._aba(mock.Mock(pages=[salvos]), "i/bookmarks", mock.Mock()) as aba:
             self.assertIs(aba, salvos)
-        salvos.goto.assert_not_called()
+        salvos.goto.assert_called_once_with("about:blank")
         salvos.close.assert_not_called()
 
     def test_tela_history_so_vale_com_a_aba_bookmarks_escolhida(self):

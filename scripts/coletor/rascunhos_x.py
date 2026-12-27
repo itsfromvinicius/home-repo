@@ -34,15 +34,22 @@ def _do_dia(pasta, dia):
 
 
 def _notas(pasta):
-    notas = {}
+    posts = {}
     caminho = pasta / "retorno.jsonl"
     for linha in caminho.read_text(encoding="utf-8").splitlines() if caminho.exists() else []:
         try:
             toque = json.loads(linha)
-            autor, valor = toque["autor"].lower(), {"usei": 1, "nao_serve": -1}[toque["o_que"]]
+            numero, autor, o_que = str(toque["id"]), toque["autor"].lower(), toque["o_que"]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
-        notas[autor] = notas.get(autor, 0) + valor
+        post = posts.setdefault(numero, {"autor": autor, "usado": False, "negado": False})
+        if o_que in ("usei", "postei", "desfazer"):
+            post["usado"] = o_que != "desfazer"
+        elif o_que == "nao_serve":
+            post["negado"] = post["negado"] or not post["usado"]
+    notas = {}
+    for post in posts.values():
+        notas[post["autor"]] = notas.get(post["autor"], 0) + post["usado"] - post["negado"]
     return notas
 
 

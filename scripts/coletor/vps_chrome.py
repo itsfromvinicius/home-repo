@@ -116,8 +116,7 @@ def _aba(contexto, endereco, posse):
         fixa = next((aba for aba in contexto.pages if aba.url.split("?")[0] == alvo), None)
         if fixa:
             yield fixa
-            if fixa.url.split("?")[0] != alvo:
-                fixa.goto(f"https://x.com/{endereco}", wait_until="domcontentloaded")
+            fixa.goto("about:blank")
             return
     with _aba_propria(contexto, posse) as aba:
         yield aba
