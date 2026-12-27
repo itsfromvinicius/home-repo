@@ -22,9 +22,11 @@ from scripts.posts_x import (
     mao,
     marcar,
     na_mao,
+    outras,
     publicar,
     recebidos,
     responder,
+    sem_alvo,
     revisar,
     robo_pc,
     toque,
@@ -362,7 +364,7 @@ class Pedido(mao.Pedido):
 
     def _lido(self, caminho):
         if caminho == "/app/responder.json":
-            return responder.dados(self.server.pasta)
+            return sem_alvo.dados(self)
         return recebidos.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados)
 
     def do_GET(self):
@@ -398,6 +400,8 @@ class Pedido(mao.Pedido):
         acao = self.path.removeprefix("/app/")
         if acao == self.path or self.headers.get(mao.CABECALHO) != "1":
             return self._json(403, {"erro": "pedido recusado"})
+        if acao == "ideias":
+            return outras.ler(self)
         impedido = self._impedido(acao in PUBLICA)
         if impedido:
             return self._json(403, {"erro": impedido})
@@ -412,6 +416,8 @@ class Pedido(mao.Pedido):
             pedido = mao.json.loads(self.rfile.read(tamanho))
             if not isinstance(pedido, dict):
                 raise revisar.Recusa("pedido ilegível")
+            if acao == "responder" and not responder.alvo(pedido):
+                return self._json(409, {"erro": "Sem alvo."})
             if acao == "escrita":
                 return self._json(200, escrita.relatorio(self.server.pasta, pedido))
             resposta, aviso = agir(self.server.pasta, acao, pedido, self.server.caminhos)

@@ -8,6 +8,8 @@ let copia = null;
 let tentativa = 0;
 let itens = [];
 let falha = false;
+let pendentes = [];
+let leitura = 0;
 
 function haQuanto(iso) {
   const minutos = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60e3));
@@ -57,10 +59,24 @@ const cartao = (item) => `<article data-id="${limpo(item.id)}">
     .join("")}
   <button class="nao" data-a="nao">Não serve</button></article>`;
 
+function pedidos() {
+  const cartaoPendente = (p) => `<div class="sem-alvo" data-pedido="${limpo(p.pedido)}" data-versao="${p.versao}">
+    <strong>${NOMES[p.tipo]} · versão ${p.versao}</strong>
+    ${p.truncado ? '<p class="ruim">Captura incompleta. O comentário pode ter continuação.</p>' : ""}
+    <p class="texto">${limpo(p.texto)}</p></div>`;
+  if (!pendentes.length) return "";
+  return `<section id="sem-alvo"><h2>Aguardando identificar o comentário</h2>
+    <p class="como">Seus pedidos · somente leitura. Falta confirmar o post ou comentário exato no X.</p>
+    ${pendentes.map(cartaoPendente).join("")}</section>`;
+}
+function limparPedidos() {
+  pendentes = [];
+  $("#sem-alvo")?.remove();
+}
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
-  const vazio = itens.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
-  $("#app").innerHTML = quebrado + vazio + itens.map(cartao).join("");
+  const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
+  $("#app").innerHTML = quebrado + vazio + itens.map(cartao).join("") + pedidos();
   $(".abas b").textContent = itens.length || "";
 }
 let some;
@@ -77,14 +93,23 @@ function avisar(texto, desfazer) {
   );
 }
 async function ler() {
-  const resposta = await fetch("responder.json", { cache: "no-store" }).catch(() => null);
-  if (!resposta?.ok) {
+  const vez = ++leitura;
+  const lido = await fetch("responder.json", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  if (vez !== leitura || document.hidden) return;
+  if (!lido) {
+    limparPedidos();
     avisar("Sem resposta do servidor. A lista pode estar velha.");
     return;
   }
-  const lido = await resposta.json();
+  limparPedidos();
+  pendentes = lido.pendentes ?? [];
   if (lido.aviso) lembrar("aviso-responder", lido.aviso.quando);
-  if (document.activeElement?.tagName === "TEXTAREA") return;
+  if (document.activeElement?.tagName === "TEXTAREA") {
+    $("#app").insertAdjacentHTML("beforeend", pedidos());
+    return;
+  }
   ({ itens, falha } = lido);
   pintar();
 }
@@ -177,7 +202,10 @@ document.addEventListener("click", (e) => {
   } else if (e.target.closest('[data-a="nao"]')) anotar({ id: deQuem(e.target).id, o_que: "nao_serve" });
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) ler();
+  if (document.hidden) {
+    leitura++;
+    limparPedidos();
+  } else ler();
 });
 setInterval(() => {
   if (!document.hidden && navigator.onLine) ler();
