@@ -142,6 +142,11 @@ class RepetidasTest(unittest.TestCase):
         achadas = nicho.repetidas(self.posts(*[(a, "the future of") for a in "abc"]))
         self.assertIn("the future of", achadas)
 
+    def test_pedaco_de_bordao_partido_em_linhas_continua(self):
+        inteiro, partido = "let that sink in", "let that sink\nin"
+        textos = [(a, inteiro) for a in "abc"] + [("d", f"sink in. {partido}"), ("f", partido)]
+        self.assertIn("sink in", nicho.repetidas(self.posts(*textos)))
+
     def test_bordao_contido_continua(self):
         achadas = nicho.repetidas(self.posts(*[(a, "You’re  NOT ready today") for a in "abc"]))
         self.assertIn("not ready", " ".join(achadas))
@@ -342,6 +347,7 @@ class RodarTest(Pasta):
         self.gravar(
             "posts/saiu.jsonl",
             {"rede": "x", "quando": "2026-12-20", "chave": "NIM"},
+            {"rede": "x", "quando": "2026-12-26T08:00:00Z", "chave": "nim"},
             {"rede": "x", "quando": "2026-12-19T23:00:00Z", "chave": "zig"},
             {"rede": "w", "quando": "2026-12-26T00:00:00Z", "chave": "zig"},
             {"rede": "a", "quando": "2026-12-26T00:00:00Z", "chave": "zig"},
@@ -353,7 +359,7 @@ class RodarTest(Pasta):
         texto = (self.pasta / "nicho/palavras-do-nicho.md").read_text(encoding="utf-8")
         self.assertEqual(texto, (self.pasta / "posts/palavras-do-nicho.md").read_text(encoding="utf-8"))
         linhas = {linha.split(" | ")[0]: linha for linha in texto.split("\n") if linha.startswith("| ")}
-        self.assertIn("já em post do dono de 20/12 |", linhas["| nim"])
+        self.assertIn("já em post do dono de 20/12, 26/12 |", linhas["| nim"])
         self.assertNotIn("já em post", linhas["| zig"])
         self.assertIn("2 posts, 0 medidos", (self.pasta / "nicho/licao-2026-12-25.md").read_text(encoding="utf-8"))
         self.assertIn("1 posts", (self.pasta / "nicho/licao-2026-12-26.md").read_text(encoding="utf-8"))
