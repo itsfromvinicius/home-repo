@@ -22,3 +22,4 @@ class Pedido:
     fim: float = math.inf
     avisar: Callable = avisar_na_hora
     problemas: list = field(default_factory=list)
+    fatia: tuple = (0, 1)

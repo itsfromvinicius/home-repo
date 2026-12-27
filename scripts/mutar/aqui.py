@@ -114,6 +114,7 @@ class Rodada:
     mutar: object
     fim: float
     avisar: object
+    fatia: tuple = (0, 1)
 
 
 def _coletar(rodada, item, linhas, dados):
@@ -168,6 +169,7 @@ def _um_arquivo(rodada, item, linhas, dados):
         fim=rodada.fim,
         avisar=rodada.avisar,
         problemas=dados["problemas"],
+        fatia=rodada.fatia,
     )
     try:
         total, mutantes = rodada.mutar(pedido)
@@ -191,6 +193,13 @@ class Limites:
     prazo_s: int = PRAZO_S
     processos: int | None = None
     avisar: object = avisar_na_hora
+    fatia: tuple = (0, 1)
+
+
+def aceitar_equivalentes(raiz, dados, codigo):
+    fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
+    equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
+    dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
 
 
 def rodar(raiz, base, mutar=motor, limites=Limites()):
@@ -206,13 +215,13 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
             for copia in copias:
                 copiar(raiz, copia)
             os.environ[ordem.PASTA] = pasta
-            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar)
-            for item in dados["arquivos"]:
+            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia)
+            desta = [i for i in dados["arquivos"] if not limites.fatia[0] or Path(i["arquivo"]).suffix in diff.PYTHON]
+            for item in desta:
                 _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)
         if time.monotonic() >= fim:
             dados["problemas"] += _o_que_faltou(dados, limites.prazo_s)
-        fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
-        equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
-        dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
+        if limites.fatia[1] == 1:
+            aceitar_equivalentes(raiz, dados, codigo)
     dados["segundos"] = time.monotonic() - inicio
     return dados

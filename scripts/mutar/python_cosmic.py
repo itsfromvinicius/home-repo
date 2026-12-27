@@ -156,5 +156,7 @@ def mutar(pedido):
     with use_db(sessao, WorkDB.Mode.open) as banco:
         total, ficam = _descartar(banco, pedido.linhas)
     jobs = sorted(ficam, key=lambda job: (ficam[job].start_pos, ficam[job].operator_name, job))
+    primeira, quantas = pedido.fatia
+    jobs = jobs[primeira::quantas]
     resultados = _executar(pedido, cfg, sessao, jobs) if jobs and time.monotonic() < pedido.fim else {}
-    return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items()]
+    return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items() if job in set(jobs)]

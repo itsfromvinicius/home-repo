@@ -35,8 +35,9 @@ def repositorio(raiz):
 def _conferidores(copia, mensagem):
     yield ["sh", ".githooks/pre-commit"]
     yield ["sh", ".githooks/commit-msg", str(mensagem)]
-    if Path(copia, VAZAMENTO).is_file():
-        yield [sys.executable, "-m", "scripts.aprender.vazamento", "--tudo-que-sobe", str(mensagem)]
+    if not Path(copia, VAZAMENTO).is_file():
+        raise Falhou(f"nada foi enviado: falta {VAZAMENTO}, sem ele a conferência das conversas não roda")
+    yield [sys.executable, "-m", "scripts.aprender.vazamento", "--tudo-que-sobe", str(mensagem)]
 
 
 def _conferir_o_envio(raiz, publicado, arvore, pasta):
@@ -78,7 +79,13 @@ def _ja_publicado(raiz, commit, publicado):
     return diff.git(raiz, "merge-base", commit, publicado).strip() == commit
 
 
-def montar_commit(raiz, base, pasta, opcoes=""):
+@dataclass(frozen=True)
+class Ajustes:
+    opcoes: str = ""
+    maquinas: int = 1
+
+
+def montar_commit(raiz, base, pasta, ajustes=Ajustes()):
     fora = _sem_rastreio(raiz)
     publicado = diff.base_comum(raiz, "origin/main")
     arvore, ambiente = _arvore_de_agora(raiz, pasta)
@@ -88,7 +95,9 @@ def montar_commit(raiz, base, pasta, opcoes=""):
         _conferir_o_envio(raiz, publicado, antes, pasta)
         base = pai = _commit(raiz, antes, publicado)
     _conferir_o_envio(raiz, publicado, arvore, pasta)
-    molde = diff.git(raiz, "show", f"{arvore}:{MOLDE}").replace("__BASE__", base).replace("__OPCOES__", opcoes)
+    molde = diff.git(raiz, "show", f"{arvore}:{MOLDE}").replace("__BASE__", base).replace("__OPCOES__", ajustes.opcoes)
+    molde = molde.replace("__FATIAS__", str(list(range(ajustes.maquinas))))
+    molde = molde.replace("__MAQUINAS__", str(ajustes.maquinas))
     blob = diff.git(raiz, "hash-object", "-w", "--stdin", entrada=molde).strip()
     diff.git(raiz, "update-index", "--add", "--cacheinfo", f"100644,{blob},{WORKFLOW}", env=ambiente)
     return _commit(raiz, diff.git(raiz, "write-tree", env=ambiente).strip(), pai), fora
@@ -154,10 +163,10 @@ def _apagar(raiz, ramo):
         diff.git(raiz, "push", "-q", "origin", "--delete", ramo)
 
 
-def rodar(raiz, base, ganchos, opcoes=""):
+def rodar(raiz, base, ganchos, ajustes=Ajustes()):
     repo = repositorio(raiz)
     with tempfile.TemporaryDirectory(prefix="mutar-envio-") as pasta:
-        commit, fora = montar_commit(raiz, base, pasta, opcoes)
+        commit, fora = montar_commit(raiz, base, pasta, ajustes)
         if fora:
             ganchos.avisar(f"não enviei arquivo não rastreado (git add se o teste precisa): {', '.join(fora)}")
         ramo = f"medida/mutar-{commit[:12]}"
