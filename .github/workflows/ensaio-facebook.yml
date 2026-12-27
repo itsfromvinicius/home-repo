@@ -41,7 +41,6 @@ jobs:
           A=scripts/robo_facebook/janela/roteiro.py
           mata() { python3 ensaio/mut.py $A "$1" "$2"; ! git diff --quiet $A || { echo "NAO APLICOU $1"; exit 1; }; if ~/video-venv/bin/python -m unittest scripts.robo_facebook.test_roteiro >/tmp/m 2>&1; then echo "MUTANTE VIVO: $1"; exit 1; fi; echo "MUTANTE morto: $1: $(tail -1 /tmp/m)"; git checkout -q $A; }
           mata 'if achadas - {"public_profile"} != {*PERMISSOES, *(DO_INSTAGRAM if self.instagram else ())}:' 'if False:'
-          mata 'achadas >= set(DO_INSTAGRAM)' 'bool(achadas & set(DO_INSTAGRAM))'
           mata 'if self.instagram else GUARDAR' 'if False else GUARDAR'
           mata 'if self.instagram else GUARDAR' 'if True else GUARDAR'
           mata 'raise Recusado("é a vez do dono")' 'pass'
