@@ -43,17 +43,40 @@ const notasDe = (item, tipo) =>
   item.notas[tipo]
     .map((n) => `<p class="nota-dada">Sua nota sobre «${limpo(n.rascunho)}»: ${limpo(n.texto)}</p>`)
     .join("");
+const SEM_REFAZER = {
+  desligado: "Refazer ainda não está ligado. Nota e recusa continuam.",
+  prazo: "Refazer só vale para post de até 3 h. Nota e recusa continuam.",
+};
+const ANDAMENTO = {
+  gerando: "Gerando outro rascunho.",
+  teto: "Refazer pedido. Aguardando cota.",
+  vazia: "A tentativa não trouxe texto.",
+  invalida: "A tentativa trouxe um texto que não serve.",
+  repetida: "A tentativa repetiu um texto já visto.",
+  erro: "A tentativa falhou.",
+  expirado: "O pedido venceu antes de sair outro rascunho.",
+};
+const SEM_RASCUNHO = ["vazia", "invalida", "repetida", "erro", "expirado"];
+const botao = (a, rotulo) => `<button data-a="${a}">${rotulo}</button>`;
 function pendencia(item, tipo) {
+  const motivo = item.andamento[tipo];
+  const falha = SEM_RASCUNHO.includes(motivo);
+  const porque = [ANDAMENTO[motivo], SEM_REFAZER[item.sem_refazer]].filter(Boolean).join(" ");
+  const pedido = item.pedidos[tipo] ? `<p class="nota-dada">Seu pedido: ${limpo(item.pedidos[tipo])}</p>` : "";
+  const denovo = falha && !item.sem_refazer ? botao("devolvida", "Tentar de novo") : "";
   return `<div class="rascunho" data-tipo="${tipo}"><span class="selo">${NOMES[tipo]}</span>
-  <p class="como">Refazer pedido. Ainda não veio outro rascunho.</p><p class="nota-dada">«${limpo(textoDe(item, tipo))}»</p>${notasDe(item, tipo)}
-  <div class="decisao"><button data-a="retomada">Voltar a este</button><button data-a="recusada">Recusar este</button></div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
+  <p class="como">${porque || "Refazer pedido. Ainda não veio outro rascunho."}</p><p class="nota-dada">«${limpo(textoDe(item, tipo))}»</p>${pedido}${notasDe(item, tipo)}
+  <div class="decisao">${denovo}${botao("retomada", "Voltar a este")}${botao("recusada", "Recusar este")}</div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
 }
 function decisao(item, tipo) {
   const nota = notasDe(item, tipo);
   const chave = daVersao(item, tipo);
-  if (!decidindo.has(chave)) return `${nota}<button class="mais" data-a="decidir">Nota, refazer ou recusar</button>`;
+  if (!decidindo.has(chave))
+    return `${nota}<button class="mais" data-a="decidir">${item.sem_refazer ? "Nota ou recusar" : "Nota, refazer ou recusar"}</button>`;
+  const refazer = item.sem_refazer ? "" : botao("devolvida", "Refazer este");
+  const porque = item.sem_refazer ? `<p class="como">${SEM_REFAZER[item.sem_refazer]}</p>` : "";
   return `${nota}<textarea class="nota" rows="2" maxlength="500" aria-label="Nota sobre este rascunho">${limpo(rabisco.get(chave) ?? "")}</textarea>
-  <div class="decisao"><button data-a="nota">Guardar nota</button><button data-a="devolvida">Refazer este</button><button data-a="recusada">Recusar este</button></div>`;
+  ${porque}<div class="decisao">${botao("nota", "Guardar nota")}${refazer}${botao("recusada", "Recusar este")}</div>`;
 }
 const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
 const midia = (post) => {
@@ -185,7 +208,7 @@ async function decidir(botao) {
     pintar();
     return;
   }
-  const texto = rabisco.get(chave) ?? "";
+  const texto = rabisco.get(chave) ?? item.pedidos[tipo] ?? "";
   if (o_que === "nota" && !texto.trim()) {
     avisar("Escreva a nota antes de guardar.");
     return;

@@ -1,5 +1,6 @@
 import json
 import threading
+from unittest.mock import patch
 from unittest import mock
 import urllib.error
 import urllib.request
@@ -157,6 +158,21 @@ class Lista(ComRascunhos):
 
 
 class PorVersao(ComRascunhos):
+    def setUp(self):
+        super().setUp()
+        pasta = self.pasta.parent / responder.PASTA
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / responder.LIGADO).touch()
+
+    def consumidor(self, pedido, estado, motivo=""):
+        linha = {campo: pedido[campo] for campo in ("id", "tipo", "versao", "quando")}
+        arquivo = self.pasta.parent / responder.PASTA / responder.ANDAMENTO
+        arquivo.write_text(json.dumps({"pedidos": [linha | {"estado": estado, "motivo": motivo}]}))
+
+    def depois(self, horas):
+        hora = marcar.agora_no_fuso(self.pasta) + timedelta(hours=horas)
+        return patch.object(responder.marcar, "agora_no_fuso", return_value=hora)
+
     def item_1(self):
         return responder.dados(self.pasta)["itens"][0]
 
@@ -239,6 +255,50 @@ class PorVersao(ComRascunhos):
             self.item_1()["notas"]["reply"],
             [{"rascunho": "Edição A", "texto": "A de novo"}, {"rascunho": "Edição B", "texto": "nota da B"}],
         )
+
+    def test_prazo_vencido_na_espera_preserva_e_so_nao_refaz(self):
+        self.escrever(self.item("1", 1, quote=""))
+        self.toque("devolvida", texto="mais curto", rascunho="Editado")
+        with self.depois(3):
+            item = self.item_1()
+            self.assertEqual((item["sem_refazer"], item["pedidos"]), ("prazo", {"reply": "mais curto"}))
+            self.assertEqual(item["rascunhos"], {"reply": "Editado"})
+            with self.assertRaisesRegex(revisar.Recusa, "3 h"):
+                self.toque("devolvida")
+            self.toque("retomada")
+            self.assertEqual(self.item_1()["rascunhos"], {"reply": "Editado"})
+            with self.assertRaisesRegex(revisar.Recusa, "3 h"):
+                self.toque("devolvida")
+            self.toque("nota", texto="fica")
+            self.toque("recusada")
+            self.assertEqual(self.ids(), [])
+
+    def test_falha_fica_visivel_e_so_um_toque_tenta_de_novo(self):
+        self.escrever(self.item("1", 1, quote=""))
+        self.toque("devolvida", texto="mais curto", rascunho="Editado")
+        [primeiro] = responder.pendentes(self.pasta)
+        for estado, motivo, visto in (("gerando", "", "gerando"), ("espera", "teto", "teto")):
+            self.consumidor(primeiro, estado, motivo)
+            self.assertEqual(self.item_1()["andamento"], {"reply": visto})
+            with self.assertRaisesRegex(revisar.Recusa, "já está guardado"):
+                self.toque("devolvida")
+        self.consumidor(primeiro, "falhou", "vazia")
+        item = self.item_1()
+        self.assertEqual((item["andamento"], item["pedidos"]), ({"reply": "vazia"}, {"reply": "mais curto"}))
+        self.assertEqual(item["rascunhos"], {"reply": "Editado"})
+        self.toque("devolvida", texto="mais curto")
+        self.assertEqual(self.item_1()["andamento"], {"reply": ""})
+        self.assertNotEqual(responder.pendentes(self.pasta)[0]["quando"], primeiro["quando"])
+
+    def test_sem_consumidor_ligado_nao_aceita_refazer(self):
+        (self.pasta.parent / responder.PASTA / responder.LIGADO).unlink()
+        self.escrever(self.item("1", 1))
+        self.assertEqual(self.item_1()["sem_refazer"], "desligado")
+        with self.assertRaisesRegex(revisar.Recusa, "não está ligado"):
+            self.toque("devolvida")
+        self.toque("nota", texto="ok")
+        self.toque("recusada")
+        self.assertEqual(list(self.item_1()["rascunhos"]), ["quote"])
 
 
 class PeloApp(ComRascunhos):

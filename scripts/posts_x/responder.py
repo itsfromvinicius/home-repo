@@ -18,6 +18,14 @@ MAIOR_TEXTO = 280
 MAIOR_NOTA = 500
 DECISOES = "decisoes-versao.jsonl"
 ESTADOS = ("devolvida", "recusada", "retomada")
+VALE_REFAZER = timedelta(hours=3)
+LIGADO = "refazer-ligado"
+ANDAMENTO = "refazer-estado.json"
+SEM_RASCUNHO = ("vazia", "invalida", "repetida", "erro", "expirado")
+SEM_REFAZER = {
+    "desligado": "não anotei: refazer ainda não está ligado",
+    "prazo": "não anotei: refazer só vale para post de até 3 h",
+}
 
 
 def _linhas(arquivo):
@@ -56,7 +64,28 @@ def _decisoes(pasta):
             abertos.add((*chave, str(linha.get("aberto"))))
         elif linha.get("o_que") == "nota":
             notas.setdefault(chave, {})[str(linha.get("rascunho"))] = str(linha.get("texto", ""))
-    return estados, abertos, notas
+    ligado = (pasta.parent / PASTA / LIGADO).exists()
+    return estados, abertos, notas, _andamento(pasta), ligado
+
+
+def _andamento(pasta):
+    try:
+        lido = json.loads((pasta.parent / PASTA / ANDAMENTO).read_text(encoding="utf-8"))["pedidos"]
+        return {tuple(str(linha.get(c)) for c in ("id", "tipo", "versao", "quando")): _motivo(linha) for linha in lido}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def _motivo(linha):
+    if linha.get("estado") == "gerando":
+        return "gerando"
+    return str(linha.get("motivo")) if linha.get("estado") in ("espera", "falhou", "venceu") else ""
+
+
+def _visto(estado, aberto, original):
+    if estado.get("o_que") in ("devolvida", "retomada") and aberto == estado.get("aberto"):
+        return str(estado.get("rascunho") or original)
+    return aberto or original
 
 
 def _marca(texto):
@@ -64,16 +93,22 @@ def _marca(texto):
 
 
 def _rascunhos(cru, numero, abertos, decisoes):
-    estados, velhos, notas = decisoes
+    estados, velhos, notas, andamento, _ = decisoes
     versoes = {tipo: _marca(str(cru[tipo])) for tipo in BOTOES if cru.get(tipo)}
-    estado = {tipo: estados.get((numero, tipo, v), {}).get("o_que") for tipo, v in versoes.items()}
-    versoes = {tipo: v for tipo, v in versoes.items() if estado[tipo] != "recusada"}
+    estado = {tipo: estados.get((numero, tipo, v), {}) for tipo, v in versoes.items()}
+    versoes = {tipo: v for tipo, v in versoes.items() if estado[tipo].get("o_que") != "recusada"}
+    refazendo = [tipo for tipo in versoes if estado[tipo].get("o_que") == "devolvida"]
     antigos = {(tipo, texto) for n, tipo, v, texto in velhos if n == numero and v != versoes.get(tipo)}
     abertos = {tipo: texto for tipo, texto in abertos.items() if (tipo, texto) not in antigos}
     return {
-        "rascunhos": {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in versoes},
+        "rascunhos": {tipo: _visto(estado[tipo], abertos.get(tipo), str(cru[tipo])) for tipo in versoes},
         "versoes": versoes,
-        "refazendo": [tipo for tipo in versoes if estado[tipo] == "devolvida"],
+        "refazendo": refazendo,
+        "pedidos": {tipo: str(estado[tipo].get("texto") or "") for tipo in refazendo},
+        "andamento": {
+            tipo: andamento.get((numero, tipo, versoes[tipo], str(estado[tipo].get("quando"))), "")
+            for tipo in refazendo
+        },
         "notas": {
             tipo: [{"rascunho": r, "texto": t} for r, t in notas.get((numero, tipo, v), {}).items()]
             for tipo, v in versoes.items()
@@ -149,7 +184,14 @@ def _item(cru, agora, toques, decisoes):
         return None
     campos = _post(cru) | {"id": link[1], "link": link[0], "resposta_a": str(cru.get("resposta_a") or "")}
     campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
+    campos |= {"sem_refazer": _sem_refazer(agora - momento, decisoes[-1])}
     return campos | lados | {"publicado_em": momento.astimezone(timezone.utc).isoformat()}
+
+
+def _sem_refazer(idade, ligado):
+    if not ligado:
+        return "desligado"
+    return "prazo" if idade > VALE_REFAZER else ""
 
 
 def _aviso(pasta, itens):
@@ -193,11 +235,18 @@ def _usei(item, pedido):
 
 
 def _anotar(pasta, linha, nome="retorno.jsonl"):
-    linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="microseconds" if nome == DECISOES else "seconds")
     arquivo = guarda.pasta_privada(pasta.parent / PASTA) / nome
     with open(os.open(arquivo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as aberto:
         aberto.write(json.dumps(linha, ensure_ascii=False) + "\n")
     return {}
+
+
+def _pode_refazer(item, tipo):
+    if item["sem_refazer"]:
+        raise revisar.Recusa(SEM_REFAZER[item["sem_refazer"]])
+    if tipo in item["refazendo"] and item["andamento"][tipo] not in SEM_RASCUNHO:
+        raise revisar.Recusa("esse pedido de refazer já está guardado")
 
 
 def _por_versao(pasta, item, pedido):
@@ -206,6 +255,8 @@ def _por_versao(pasta, item, pedido):
         raise revisar.Recusa("não anotei: essa versão já saiu")
     if o_que == "retomada" and tipo not in item["refazendo"]:
         raise revisar.Recusa("não há pedido de refazer para voltar atrás")
+    if o_que == "devolvida":
+        _pode_refazer(item, tipo)
     nota, visto = str(pedido.get("texto") or "").strip(), pedido.get("rascunho")
     if len(nota) > MAIOR_NOTA or (o_que == "nota" and not nota):
         raise revisar.Recusa("não anotei: nota vazia ou grande demais")
@@ -214,7 +265,7 @@ def _por_versao(pasta, item, pedido):
     linha = {"id": item["id"], "tipo": tipo, "versao": item["versoes"][tipo], "o_que": o_que}
     linha |= {"texto": nota, "rascunho": visto}
     if tipo in item["abertos"]:
-        linha["aberto"] = item["rascunhos"][tipo]
+        linha["aberto"] = _toques(pasta)[1][item["id"]][tipo]
     return _anotar(pasta, linha, DECISOES)
 
 
