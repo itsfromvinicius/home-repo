@@ -1,0 +1,128 @@
+name: Sintetico isolado 2712
+on:
+  push:
+    branches: [medida/navegadores-2712]
+permissions: {}
+jobs:
+  prova:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Validar pacotes e medir sem acesso externo
+        shell: bash
+        run: |
+          set -eu
+          mkdir lab
+          image=mcr.microsoft.com/playwright@sha256:bc6ab0d6d44ff4826e4cb8c1e6d801e185bfc42bb0753f8e2a30efc70db054c7
+          docker pull "$image"
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://registry.npmjs.org/playwright-core/-/playwright-core-1.63.0.tgz' -o lab/pw
+          echo 'ad80ac045fcce478d4721e766dbb5538d1058efe97bbcb26f21ef674d951e5bcc81357ef0bf6f182ca7392349f53e3307843263ccf0a25e6c6ea79f2c68e660a  lab/pw' | sha512sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://registry.npmjs.org/gpt-tokenizer/-/gpt-tokenizer-4.1.2.tgz' -o lab/tok
+          echo 'e46c1c2dc65de88a8276b1934cf7282aa6c993c7025871eca131d1fee40664a4f6f4215c9c9120ebdaa2b066ca7ac429cf146af7240ee25060b1a67c49ac1c19  lab/tok' | sha512sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/vercel-labs/agent-browser/releases/download/v0.45.1/agent-browser-linux-x64' -o lab/ab
+          echo '02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603  lab/ab' | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/lightpanda-io/browser/releases/download/1.0.11/lightpanda-x86_64-linux' -o lab/lp
+          echo '8734662871929c56651670a4ce382d5a08e8aa701db5cff333fff8296a1ec120  lab/lp' | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.9/obscura-x86_64-linux.tar.gz' -o lab/ob
+          echo 'c96b3997f6a9993b113d3f680d4c0799583dace51bc6329803b34d9ec9c71b25  lab/ob' | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/pinchtab/pinchtab/releases/download/v0.15.2/pinchtab-linux-amd64' -o lab/pin
+          echo '0bb4f97a1c92f94bcdbadffc39dc6985a4757c88a77876bbcb42142191e8202d  lab/pin' | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 100 'https://github.com/ardia-browser/ardia/releases/download/v0.2.53/Ardia-0.2.53-linux-x64.AppImage' -o lab/ar
+          echo '4f612cd9d0b5d29291292a7399afe04f460d9da4aecb182e39bdef6a9f66e7dd  lab/ar' | sha256sum -c -
+          cat >lab/prova.cjs <<'END_JS'
+          const fs=require('fs'), http=require('http'), cp=require('child_process'), util=require('util'), crypto=require('crypto');
+          const exec=util.promisify(cp.execFile), sleep=util.promisify(setTimeout);
+          const {chromium}=require('/tmp/pw');
+          const mode=process.argv[2], round=Number(process.argv[3]), shell=process.env.SHELL_BIN;
+          const out={mode,round}, base='http://127.0.0.1:8000/', read=f=>fs.readFileSync(f,'utf8');
+          let stage='preparo',peak=0,traffic='',page,browser;
+          const cpu=()=>Number(read('/sys/fs/cgroup/cpu.stat').match(/usage_usec (\d+)/)[1]);
+          function memory(){let p=0; for(const pid of fs.readdirSync('/proc').filter(x=>/^\d+$/.test(x))){try{p+=Number(read(`/proc/${pid}/smaps_rollup`).match(/^Pss:\s+(\d+)/m)[1])}catch{}} peak=Math.max(peak,p)}
+          const server=http.createServer((req,res)=>{
+           const bug=Number(req.url.slice(1)); res.setHeader('content-type','text/html');res.setHeader('cache-control','no-store');
+           res.end(`<!doctype html><meta charset=utf-8><title>Lab</title><style>body{font:18px sans-serif}main{width:${bug===3?'200vw':'80vw'};background:#ffdf80}</style><main><button id="save">Save</button><button id="cancel">Cancel</button><div id="status"></div></main><script>
+           const key=location.pathname, field=document.querySelector('#status'); field.textContent=localStorage.getItem(key)||'empty';
+           document.querySelector('#save').onclick=()=>{field.textContent='saved'; if(${bug}!==1)localStorage.setItem(key,'saved')};
+           document.querySelector('#cancel').onclick=()=>{if(${bug}===2){localStorage.setItem(key,'bad');field.textContent='bad'}};
+           </script>`)
+          });
+          async function cmd(...args){const {stdout}=await exec(...args,{timeout:6000,maxBuffer:500000});traffic+=stdout+'\n';return stdout.trim()}
+          const ab=(...a)=>cmd('/tmp/agent-browser',a),pin=(...a)=>cmd('/tmp/pinchtab',a);
+          function spawn(bin,args){const proc=cp.spawn(bin,args,{stdio:'ignore'});proc.on('error',()=>out.spawn=false);return proc}
+          async function launch(){
+           stage='motor';
+           if(mode==='ardia'){
+            const child=spawn('/tmp/ardia',['--appimage-extract-and-run',base+'0']);await sleep(6000);out.exit=child.exitCode;stage='sem-controle-verificado';throw Error();
+           }
+           if(mode==='pin'){
+            process.env.PINCHTAB_CONFIG='/tmp/config.json'; fs.writeFileSync('/tmp/config.json',JSON.stringify({browser:{binary:shell},security:{allowEvaluate:true,allowedDomains:['127.0.0.1','localhost']}}));return;
+           }
+           if(mode==='lp')spawn('/tmp/lightpanda',['serve','--port','9222']);
+           else if(mode==='ob')spawn('/tmp/obscura',['serve','--port','9222','--allow-private-network']);
+           else spawn(shell,['--no-sandbox','--remote-debugging-port=9222','--user-data-dir=/tmp/lab','about:blank']);
+           for(let i=0;i<80;i++){
+            const ready=await new Promise(r=>{const s=require('net').connect(9222,'127.0.0.1',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});if(ready)break;await sleep(50);
+           }
+           stage='controle';
+           if(mode==='ab'){await ab('--cdp','9222','get','title');return}
+           browser=await chromium.connectOverCDP(['ob','lp'].includes(mode)?'ws://127.0.0.1:9222':'http://127.0.0.1:9222',{timeout:5000});
+           const context=browser.contexts()[0]||await browser.newContext();page=context.pages()[0]||await context.newPage();page.setDefaultTimeout(3000);
+          }
+          async function go(url){stage='abrir';if(mode==='ab')return ab('open',url);if(mode==='pin')return pin('nav',url);await page.goto(url,{waitUntil:'domcontentloaded'})}
+          async function click(id){stage=id;if(mode==='ab')return ab('click','#'+id);if(mode==='pin')return pin('click','#'+id);await page.click('#'+id)}
+          async function readState(){stage='ler';const expr=`'LAB:'+document.querySelector('#status').textContent+':'+(document.documentElement.scrollWidth>innerWidth?'wide':'ok')+':END'`;
+           const result=mode==='ab'?await ab('eval',expr):mode==='pin'?await pin('eval',expr):await page.evaluate(expr);
+           if(page)traffic+=result+'\n';const match=result.match(/LAB:(\w+):(wide|ok):END/);if(!match)throw Error();return match.slice(1)
+          }
+          async function image(){stage='png';const p='/tmp/test.png';if(mode==='ab')await ab('screenshot',p);else if(mode==='pin')await pin('screenshot','-o',p);else await page.screenshot({path:p,timeout:3000}); const buf=fs.readFileSync(p);if(buf.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();return [buf.readUInt32BE(16),buf.readUInt32BE(20),crypto.createHash('sha256').update(buf).digest('hex').slice(0,12)]}
+          async function run(){
+           await new Promise(r=>server.listen(8000,'127.0.0.1',r));const start=performance.now(),c=cpu();let timer=setInterval(memory,100);out.cases=[];
+           try{
+           await launch();
+           for(const n of [0,1,2,3]){
+            const t=performance.now(),cc=cpu();const url=base+n;await go(url);
+            if(mode==='map'&&(await readState())[0]!=='empty')throw Error();
+            await click('save');const first=await readState();await click('cancel');const second=await readState();
+            await go(url);const third=await readState();const found=[];
+            if(first[0]!=='saved')found.push('save');if(second[0]!==first[0])found.push('cancel');if(third[0]!==second[0])found.push('persist');if(first[1]==='wide')found.push('wide');
+            if(mode==='map'){await go(url);if((await readState())[0]!==third[0])found.push('unstable')}
+            let png;try{png=await image()}catch{png=false}
+            out.cases.push({n,found,png,ms:Math.round(performance.now()-t),cpu:Math.round((cpu()-cc)/1000)});
+           }
+           }catch(e){out.failed=stage;out.code=String(e.code||e.name).slice(0,18);out.reason=['ENOENT','permission denied','not supported','ECONNREFUSED','Timeout','unknown flag','unknown argument','unknown command','blocked','not found','Target closed','closed','invalid','sandbox','failed to launch'].find(k=>String(e.message).toLowerCase().includes(k.toLowerCase()))||'other'}
+           clearInterval(timer);memory();out.peakKiB=peak;out.totalMs=Math.round(performance.now()-start);out.cpuMs=Math.round((cpu()-c)/1000);
+           out.tokens=require('/tmp/tok/cjs/encoding/o200k_base.js').encode(traffic).length;
+           console.log('RESULT '+JSON.stringify(out));process.exit(0)
+          }
+          run().catch(()=>{console.log('RESULT '+JSON.stringify({mode,round,failed:stage}));process.exit(1)})
+          END_JS
+          cat >lab/iniciar <<'END_SH'
+          set -eu
+          cd /tmp
+          export HOME=/tmp LANG=C.UTF-8 XDG_RUNTIME_DIR=/tmp/runtime LIGHTPANDA_DISABLE_TELEMETRY=true
+          mkdir -m 700 runtime
+          for pkg in pw tok; do mkdir "$pkg"; tar xzf /lab/"$pkg" -C "$pkg" --strip-components=1; done
+          export SHELL_BIN=$(find /ms-playwright -name chrome-headless-shell -type f | head -1)
+          test -x "$SHELL_BIN"
+          case "$1" in
+           ab) install -m 755 /lab/ab agent-browser;;
+           pin) install -m 755 /lab/pin pinchtab;;
+           lp) install -m 755 /lab/lp lightpanda;;
+           ob) mkdir extract; tar xzf /lab/ob -C extract; install -m 755 "$(find extract -name obscura -type f | head -1)" obscura;;
+           ardia) install -m 755 /lab/ar ardia; exec xvfb-run -a node /lab/prova.cjs "$@";;
+          esac
+          exec node /lab/prova.cjs "$@"
+          END_SH
+          chmod -R a+rX lab
+          measure(){
+            echo "test $1 $2"
+            if ! timeout -k 3 45 docker run --rm --name bench-$1-$2 --network none --cap-drop ALL --security-opt no-new-privileges --read-only --user 1000:1000 --pids-limit 180 --memory=2200m --memory-swap=2200m --cpus=2 --shm-size=256m --tmpfs /tmp:exec,nosuid,nodev,size=1150m -v "$PWD/lab:/lab:ro" --entrypoint bash "$image" /lab/iniciar "$1" "$2" >result 2>err; then
+              docker rm -f bench-$1-$2 >/dev/null 2>&1 || true
+              echo 'unavailable'
+              grep -oE 'not found|No such file|Cannot find module|Permission denied|Read-only file system|No space left|not permitted|error while loading shared libraries|xauth command not found' err | head -3 || true
+            fi
+            grep '^RESULT {' result | cut -c1-1600 || true
+          }
+          for order in 'pw map ab' 'ab map pw' 'map pw ab'; do i=$((${i:-0}+1)); for tool in $order; do measure "$tool" "$i"; done; done
+          i=0
+          for order in 'lp ob pin ardia' 'pin ob lp' 'ob lp pin'; do i=$((i+1)); for tool in $order; do measure "$tool" "$i"; done; done
