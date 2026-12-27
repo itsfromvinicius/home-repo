@@ -79,5 +79,6 @@ def receber(maquina, pacote):
         destino = Path(crew.module("crew_maquinas").pasta(maquina), "recursos", "_recursos-pc.json")
         try:
             salvar(destino, dados)
+            return dados["at"]
         except OSError:
             return
