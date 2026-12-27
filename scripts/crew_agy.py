@@ -29,16 +29,33 @@ def eh_agy(modelo):
 
 
 def pedido_do_worker(meta, contexto):
-    return ("# Pedido\n\n%s\n%s\n## Pronto quando\n\n%s\n\nTrabalhe em %s. Sua última mensagem é o relatório final: diga o que fez e o que verificou.\n"
-            % (meta["request"], contexto, meta["done_when"], meta["worktree"]))
+    resultado = crew.BRIEF.split("## O que mudou\n", 1)[1].split("\n## ", 1)[0]
+    return (
+        "# Pedido\n\n%s\n%s\n## Pronto quando\n\n%s\n\nTrabalhe em %s. Sua última mensagem é o relatório final: %s\n"
+        % (meta["request"], contexto, meta["done_when"], meta["worktree"], resultado)
+    )
 
 
 def comando(meta):
     pasta = os.path.dirname(meta["state_file"])
-    caminhos = [sys.executable, os.path.abspath(__file__), meta["state_file"], pasta, meta["worktree"], os.path.join(pasta, "pedido.md")]
+    caminhos = [
+        sys.executable,
+        os.path.abspath(__file__),
+        meta["state_file"],
+        pasta,
+        meta["worktree"],
+        os.path.join(pasta, "pedido.md"),
+    ]
     interpretador, script, estado_, pasta_, worktree, pedido = (shlex.quote(crew.posix(c)) for c in caminhos)
     return "%s %s --estado %s --pasta %s --worktree %s --modelo %s --pedido %s" % (
-        interpretador, script, estado_, pasta_, worktree, shlex.quote(meta["model"][len(PREFIXO):]), pedido)
+        interpretador,
+        script,
+        estado_,
+        pasta_,
+        worktree,
+        shlex.quote(meta["model"][len(PREFIXO) :]),
+        pedido,
+    )
 
 
 def subir(meta, contexto, espera):
@@ -79,16 +96,38 @@ def registrar_linhas(linhas, saida, args):
 
 
 def uma_vez(args, saida, casa):
-    argv = [os.path.join(casa, "bin", "agy"), "-p", "Leia o arquivo %s e siga-o." % args.pedido, "--model", args.modelo,
-            "--dangerously-skip-permissions", "--add-dir", args.worktree, "--output-format", "stream-json"]
-    proc = subprocess.Popen(argv, cwd=args.worktree, env=agy_contas.ambiente(casa), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    argv = [
+        os.path.join(casa, "bin", "agy"),
+        "-p",
+        "Leia o arquivo %s e siga-o." % args.pedido,
+        "--model",
+        args.modelo,
+        "--dangerously-skip-permissions",
+        "--add-dir",
+        args.worktree,
+        "--output-format",
+        "stream-json",
+    ]
+    proc = subprocess.Popen(
+        argv,
+        cwd=args.worktree,
+        env=agy_contas.ambiente(casa),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+    )
     with proc:
         return agy_contas.ler_saida(registrar_linhas(proc.stdout, saida, args))
 
 
 def texto_do_relatorio(final):
     corpo = ((final or {}).get("result") or {}).get("response")
-    return corpo if isinstance(corpo, str) and corpo.strip() else "O agy terminou sem uma resposta final legível; veja saida.jsonl nesta pasta.\n"
+    return (
+        corpo
+        if isinstance(corpo, str) and corpo.strip()
+        else "O agy terminou sem uma resposta final legível; veja saida.jsonl nesta pasta.\n"
+    )
 
 
 def passageiro(final):
