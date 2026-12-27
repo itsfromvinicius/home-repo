@@ -50,8 +50,8 @@ def register(name, repo, ask, para):
     with crew.module("crew_fila").trancar(crew.DECISIONS, "ask", "a lista de perguntas está trancada"):
         if para == "chief" and ask.get("abertura"):
             atual = crew.read_meta(name)
-            if atual.get("closed") or atual.get("started") != ask["abertura"]:
-                raise Fail("ask", "a tentativa já fechou ou mudou de abertura")
+            if atual.get("started") != ask["abertura"]:
+                raise Fail("ask", "a abertura do worker mudou")
         repetida = crew.module("crew_visto").ja_pedida(ask)
         entry = repetida or dict(
             id=next_id(para),
