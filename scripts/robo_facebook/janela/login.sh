@@ -10,8 +10,8 @@ TELA=:97
 PORTA=4541
 PUB=8474
 DEPURAR=9237
-LIVRE_MB=2500
-CARGA_MAXIMA=13
+LIVRE_MB=1500
+RESPOSTA_S=5
 TETO=(-p CPUQuota=100% -p MemoryMax=2G -p MemorySwapMax=0 --nice=15 --collect --quiet)
 umask 077
 mkdir -p "$D/perfil/Default" "$R"
@@ -22,13 +22,14 @@ trancar() {
   flock "$@" 9 || { echo "ESPERA: outro comando do Chrome do Facebook está em andamento"; exit 1; }
 }
 ativo() { systemctl --user is-active --quiet "$1.service"; }
-porta_de_pe() { curl -s -m 3 -o /dev/null "http://127.0.0.1:$DEPURAR/json/version"; }
+porta_de_pe() { curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$DEPURAR/json/version"; }
 folga() {
   local livre carga
   livre=$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
-  carga=$(awk '{print int($1 > $2 ? $1 : $2)}' /proc/loadavg)
-  [ "$livre" -ge "$LIVRE_MB" ] && [ "$carga" -lt "$CARGA_MAXIMA" ] && return 0
-  echo "SEM FOLGA: ${livre} MB livres (preciso de $LIVRE_MB) e carga $carga (tem de ficar abaixo de $CARGA_MAXIMA)"
+  carga=$(cut -d" " -f1-2 /proc/loadavg)
+  echo "máquina: ${livre} MB livres, carga $carga"
+  [ "$livre" -ge "$LIVRE_MB" ] && return 0
+  echo "SEM FOLGA: preciso de $LIVRE_MB MB livres"
   return 1
 }
 fechar_chrome() {
@@ -103,8 +104,8 @@ ligar)
     -p "ExecStopPost=-/usr/bin/tailscale serve --https=$PUB off" -p "ExecStopPost=-/usr/bin/systemctl --user --no-block stop $CHROME.service" \
     -p "ExecStopPost=-/usr/bin/rm -f $D/senha $R/entrada.html $R/roteiro $R/roteiro.sock $R/vnc.sock" -p "ExecStopPost=-/usr/bin/rm -rf $R/fotos" -p StandardOutput=null -p StandardError=journal \
     -- "$G/pagina.sh" "$TELA" "$R/xauth" "$R/vnc.sock" "$D/senha" "$PORTA" "$LOGIN.service"
-  for _ in $(seq 60); do curl -s -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
-  curl -s -m 3 -o /dev/null "http://127.0.0.1:$PORTA/"
+  for _ in $(seq 60); do curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$PORTA/" && break; sleep .5; done
+  curl -s -m $RESPOSTA_S -o /dev/null "http://127.0.0.1:$PORTA/"
   tailscale serve --bg --https=$PUB "http://127.0.0.1:$PORTA" >/dev/null
   echo "no ar: https://$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))'):$PUB/"
   trap - EXIT

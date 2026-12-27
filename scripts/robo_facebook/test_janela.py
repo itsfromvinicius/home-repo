@@ -40,7 +40,7 @@ FALSOS = {
         [ "$1" = status ] && echo '{"Self":{"DNSName":"teste.local."}}'
         exit 0
     """,
-    "awk": 'case "$*" in *MemAvailable*) echo 9000;; *) echo 1;; esac',
+    "awk": 'cat "$F/livre" 2>/dev/null || echo 9000',
     "xauth": "exit 0",
     "mcookie": "echo 0",
     "sleep": "exit 0",
@@ -118,6 +118,15 @@ class NaJanela(unittest.TestCase):
         ligando.communicate(timeout=30)
         self.assertEqual((codigo, ligando.returncode), (1, 0), dito)
         self.assertNotIn("remote-debugging", self.unidade(CHROME))
+
+    def test_sem_memoria_nao_abre_nada(self):
+        for livre, codigo in ((1499, 1), (1500, 0)):
+            (self.f / "livre").write_text(str(livre))
+            for acao in ("ligar", "abrir-porta"):
+                with self.subTest(acao, livre=livre):
+                    saiu, dito = self.pedir(acao)
+                    self.assertEqual((saiu, "SEM FOLGA" in dito, bool(self.unidade(CHROME))), (codigo, bool(codigo), not codigo), dito)
+                    self.pedir("parar")
 
     def test_um_comando_por_vez(self):
         self.pedir("ligar")
