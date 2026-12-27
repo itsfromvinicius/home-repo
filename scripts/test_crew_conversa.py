@@ -53,7 +53,7 @@ class FechamentoEMesa(ConversaCase):
         with self.assertRaisesRegex(self.crew.Fail, "pergunta ao dono sem resposta .D1."):
             self.crew.cmd_close(types.SimpleNamespace(name="t-job", force=False))
         self.crew.cmd_answer(types.SimpleNamespace(id="D1", answer="aprovado"))
-        self.add_worker(state="idle")
+        self.add_worker(state="idle", started=meta["started"])
         self.crew.cmd_close(types.SimpleNamespace(name="t-job", force=False))
         ds = self.crew.decisions()
         self.assertEqual(ds["P1"]["status"], "closed")
@@ -105,10 +105,10 @@ class QuestionToTheChief(ConversaCase):
         self.assertEqual(board["decisions"], [])
         self.assertEqual([q["id"] for q in board["questions"]], ["P1"])
         text = self.board_text()
-        owner_part = text[text.index("## Cole no fim"):]
+        owner_part = text[text.index("## Cole no fim") :]
         self.assertNotIn("qual abordagem?", owner_part)
         self.assertIn("Suas decisões**: nenhuma", owner_part)
-        chief_part = text[:text.index("## Decisões esperando")]
+        chief_part = text[: text.index("## Decisões esperando")]
         self.assertIn("## Perguntas ao chief (1)", chief_part)
         self.assertIn("qual abordagem?", chief_part)
 
@@ -156,13 +156,27 @@ class DecisionForTheOwner(ConversaCase):
         self.assertEqual(ids, ["P1", "D1", "P2", "D2"])
 
     def test_a_decision_in_the_old_format_still_counts_as_the_owners(self):
-        self.crew.log_decision(dict(id="D1", at=self.crew.now(), worker="t-job", repo="Test", question="velha", recommend="r", status="open"))
+        self.crew.log_decision(
+            dict(
+                id="D1", at=self.crew.now(), worker="t-job", repo="Test", question="velha", recommend="r", status="open"
+            )
+        )
         self.assertEqual([d["id"] for d in self.board()["decisions"]], ["D1"])
         self.assertEqual(self.ask(para="dono")["id"], "D2")
 
     def test_an_id_never_collides_when_earlier_ones_are_missing(self):
         for numero in (1, 5):
-            self.crew.log_decision(dict(id="D%d" % numero, at=self.crew.now(), worker="t-job", repo="Test", question="q", recommend="r", status="open"))
+            self.crew.log_decision(
+                dict(
+                    id="D%d" % numero,
+                    at=self.crew.now(),
+                    worker="t-job",
+                    repo="Test",
+                    question="q",
+                    recommend="r",
+                    status="open",
+                )
+            )
         self.assertEqual([self.ask(para="dono")["id"], self.ask(para="dono")["id"]], ["D6", "D7"])
 
     def test_the_chiefs_own_ask_is_always_the_owners(self):
@@ -204,6 +218,7 @@ class AnswerDelivery(ConversaCase):
     def break_the_pane(self):
         def fails(step, *args):
             raise self.crew.Fail(step, "herdr pane send-text failed")
+
         original = self.herdr.handlers[("pane", "send-text")]
         self.herdr.handlers[("pane", "send-text")] = fails
         return original
@@ -223,7 +238,18 @@ class AnswerDelivery(ConversaCase):
         self.assertEqual(self.kinds().count("decision_answered"), 1)
 
     def test_a_worker_without_meta_is_answered_without_delivery(self):
-        self.crew.log_decision(dict(id="D1", at=self.crew.now(), worker="home-velho", repo="Test", question="Q?", recommend="r", status="open", para="dono"))
+        self.crew.log_decision(
+            dict(
+                id="D1",
+                at=self.crew.now(),
+                worker="home-velho",
+                repo="Test",
+                question="Q?",
+                recommend="r",
+                status="open",
+                para="dono",
+            )
+        )
         result = self.answer("sim")
         self.assertEqual((result["ok"], result["delivered"]), (True, False))
         self.assertIn("not delivered", result["note"])
@@ -249,8 +275,11 @@ class AnswerDelivery(ConversaCase):
 class AskFromTheCommandLine(ConversaCase):
     def test_an_unknown_para_is_refused_by_the_parser(self):
         here = os.path.dirname(os.path.abspath(__file__))
-        out = subprocess.run([sys.executable, "-I", os.path.join(here, "crew.py"), "ask", "q", "--recommend", "r", "--para", "ninguem"],
-                             capture_output=True, text=True)
+        out = subprocess.run(
+            [sys.executable, "-I", os.path.join(here, "crew.py"), "ask", "q", "--recommend", "r", "--para", "ninguem"],
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("invalid choice", out.stderr)
 

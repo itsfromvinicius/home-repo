@@ -111,6 +111,83 @@ class Vinculo(Base):
         self.assertNotIn("closed", self.crew.read_meta("privado"))
         self.assertFalse(self.pasta.exists())
 
+    def pergunta(self, ident, **campos):
+        self.crew.log_decision(dict(id=ident, status="open", worker="privado", para="chief", question=ident, **campos))
+
+    def test_fechamento_tardio_e_repetido_separa_perguntas_das_aberturas(self):
+        salvar = self.v.salvar
+        self.pergunta("P1", abertura=self.meta["started"])
+        self.pergunta("P2")
+        self.pergunta("P3", abertura=self.inicio.isoformat())
+
+        def reabrir(*args):
+            self.assertTrue(self.crew.read_meta("privado")["closed"])
+            self.abrir_outra()
+            self.pergunta("P4")
+            self.pergunta("P5", abertura=self.inicio.isoformat())
+            salvar(*args)
+
+        with (
+            patch.object(self.v, "salvar", reabrir),
+            patch.object(self.crew, "snapshot", return_value=dict(merged=True)),
+        ):
+            self.close("privado")
+            with self.assertRaises(self.crew.Fail):
+                self.crew.cmd_close(types.SimpleNamespace(name="privado", force=True, abertura=self.meta["started"]))
+        self.assertNotIn("closed", self.crew.read_meta("privado"))
+        ds = self.crew.decisions()
+        self.assertEqual([ds[f"P{i}"]["status"] for i in range(1, 6)], ["closed", "closed", "open", "open", "open"])
+        self.assertEqual(len(list(self.pasta.glob("*.json"))), 1)
+
+    def test_pergunta_grava_abertura_e_recusa_pedido_da_anterior(self):
+        conversa = self.crew.module("crew_conversa")
+        args = types.SimpleNamespace(worker="privado", para="chief", question="teste", recommend=None)
+        with patch.object(self.crew.module("crew_visto"), "avisar_do_pedido"):
+            ident = conversa.ask(args)["id"]
+            self.assertEqual(self.crew.decisions()[ident]["abertura"], self.meta["started"])
+            self.fechar_primeira()
+            self.abrir_outra()
+            with self.assertRaises(self.crew.Fail):
+                conversa.register("privado", "Test", dict(question="teste", abertura=self.meta["started"]), "chief")
+            outra = conversa.ask(args)["id"]
+        with patch.object(self.crew, "snapshot", return_value=dict(merged=True)):
+            self.close("privado")
+        ds = self.crew.decisions()
+        self.assertEqual((ds[ident]["status"], ds[outra]["status"]), ("open", "closed"))
+
+    def test_repasse_tardio_nao_fecha_pergunta_nova(self):
+        frota = self.crew.module("crew_frota")
+        self.pergunta("P1")
+
+        def repassar(*args):
+            self.pergunta("P2")
+            return dict(merged=True)
+
+        with patch.object(frota, "repassar", repassar):
+            frota.com_repasse(types.SimpleNamespace(cmd="close", name="privado", force=True, herdeira=None), "pc")
+        ds = self.crew.decisions()
+        self.assertEqual((ds["P1"]["status"], ds["P2"]["status"]), ("closed", "open"))
+
+    def test_fechamento_repetido_nao_altera_perguntas(self):
+        with patch.object(self.crew, "snapshot", return_value=dict(merged=True)):
+            self.close("privado")
+            self.pergunta("P1")
+            with self.assertRaises(self.crew.Fail):
+                self.close("privado")
+        self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
+
+    def test_troca_durante_a_captura_recusa_gravar_meta_e_perguntas(self):
+        self.pergunta("P1")
+        with (
+            patch.object(self.v, "capturar", side_effect=lambda *_: self.abrir_outra()),
+            patch.object(self.crew, "snapshot", return_value=dict(merged=True)),
+        ):
+            with self.assertRaises(self.crew.Fail):
+                self.close("privado")
+        self.assertNotIn("closed", self.crew.read_meta("privado"))
+        self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
+        self.assertFalse(self.pasta.exists())
+
     def test_pedido_automatico_atrasado(self):
         self.abrir_outra()
         a = types.SimpleNamespace(name="privado", force=True, abertura=self.meta["started"])
@@ -134,6 +211,24 @@ class Vinculo(Base):
         self.gravar(self.rel, self.inicio, "`../fora.md` `link.md`")
         self.close("privado")
         self.conferir(self.meta, False)
+
+    def test_vazio_link_de_pasta_e_link_fisico_nao_sao_artefatos(self):
+        d = self.rel.parent
+        self.gravar(self.rel, self.inicio, "vazio.md dupla.md pasta/final.md")
+        self.gravar(d / "vazio.md", self.inicio, "")
+        self.gravar(d / "dupla.md", self.inicio)
+        os.link(d / "dupla.md", d / "extra.md")
+        (d / "pasta").symlink_to(d)
+        self.gravar(d / "final.md", self.inicio)
+        self.close("privado")
+        self.conferir(self.meta, False)
+
+    def test_indice_publico_recusado_sem_impedir_close(self):
+        self.produzir(self.inicio)
+        self.pasta.mkdir(mode=0o700)
+        self.pasta.chmod(0o755)
+        self.assertTrue(self.close("privado")["ok"])
+        self.assertFalse(list(self.pasta.iterdir()))
 
     def test_sem_adesao_ou_recolha_nao_cria_indice(self):
         (self.base / "vinculos.ativo").unlink()

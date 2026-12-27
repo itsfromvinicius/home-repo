@@ -727,9 +727,7 @@ def cmd_close(a):
     merged = snapshot(meta, True)["merged"]
     if not a.force:
         regra.recusar_com_trabalho(meta)
-    meta, notes = module("crew_troca").derrubar(a, meta["started"])
-    if merged:
-        module("crew_conversa").fechar_perguntas(a.name)
+    meta, notes = module("crew_troca").derrubar(a, meta["started"], merged)
     notes += module("crew_metricas").no_close(meta, merged)
     emit("closed", a.name, merged=merged, **module("crew_fecha_sozinho").autoria(a))
     return dict(ok=True, worker=a.name, merged=merged, branch_kept=meta["branch"], notes=notes)

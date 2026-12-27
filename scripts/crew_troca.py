@@ -71,7 +71,17 @@ def conferir_abertura(meta, abertura):
         raise Fail("close", "a tentativa já fechou ou mudou de abertura")
 
 
-def derrubar(a, abertura=None):
+def gravar_fechamento(meta, abertura, mesclada):
+    nome = meta["name"]
+    with crew.module("crew_decisoes").trancado() if mesclada else contextlib.nullcontext():
+        conferir_abertura(crew.read_meta(nome), abertura)
+        perguntas = crew.module("crew_conversa").pendentes_do_chief(nome, abertura) if mesclada else set()
+        crew.write_meta(meta)
+        if perguntas:
+            crew.module("crew_conversa").fechar_perguntas(nome, perguntas, abertura)
+
+
+def derrubar(a, abertura=None, mesclada=False):
     nome = a.name
     with trancado(nome, "close") as minha:
         if not minha:
@@ -84,9 +94,8 @@ def derrubar(a, abertura=None):
         notas = crew.take_down(meta, a.force) + avisos
         meta["closed"] = crew.now("auto")
         with meta_trancado(nome):
-            conferir_abertura(crew.read_meta(nome), abertura)
             vinculos = crew.module("crew_vinculo")
             registro = vinculos.capturar(meta, notas)
-            crew.write_meta(meta)
+            gravar_fechamento(meta, abertura, mesclada)
         vinculos.salvar(registro, notas)
     return meta, notas

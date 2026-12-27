@@ -48,6 +48,10 @@ def register(name, repo, ask, para):
         raise ValueError("para must be one of %s" % ", ".join(PARAS))
     question, recommend = ask["question"], ask.get("recommend")
     with crew.module("crew_fila").trancar(crew.DECISIONS, "ask", "a lista de perguntas está trancada"):
+        if para == "chief" and ask.get("abertura"):
+            atual = crew.read_meta(name)
+            if atual.get("closed") or atual.get("started") != ask["abertura"]:
+                raise Fail("ask", "a tentativa já fechou ou mudou de abertura")
         repetida = crew.module("crew_visto").ja_pedida(ask)
         entry = repetida or dict(
             id=next_id(para),
@@ -79,8 +83,10 @@ def destino(a):
 
 def ask(a):
     name = a.worker or os.environ.get("CREW_AGENT_NAME")
+    meta = None
     if name:
-        repo = crew.read_meta(name)["repo"]
+        meta = crew.read_meta(name)
+        repo = meta["repo"]
     elif a.repo:
         name, repo = "chief", a.repo
     else:
@@ -97,6 +103,8 @@ def ask(a):
         recommend=a.recommend,
         login_mudou=getattr(a, "login_mudou", None),
     )
+    if para == "chief" and meta:
+        pedido["abertura"] = meta["started"]
     entry = register(name, repo, pedido, para)
     return dict(ok=True, id=entry["id"], para=para, next=NEXT)
 
@@ -170,12 +178,19 @@ def open_for_owner(open_entries):
     return [d for d in open_entries if para_of(d) == "dono"]
 
 
-def fechar_perguntas(nome):
-    for d in open_questions(crew.decisions().values()):
-        if d["worker"] == nome and d.get("status") == "open":
-            crew.log_decision(
-                dict(id=d["id"], status="closed", closed_at=crew.now(), reason="Worker fechado com PR mesclada.")
-            )
+def pendentes_do_chief(nome, abertura=None):
+    return {
+        d["id"]
+        for d in open_questions(crew.decisions().values())
+        if d["worker"] == nome and d.get("status") == "open" and d.get("abertura", abertura) == abertura
+    }
+
+
+def fechar_perguntas(nome, anteriores, abertura=None):
+    for ident in sorted(anteriores & pendentes_do_chief(nome, abertura)):
+        crew.log_decision(
+            dict(id=ident, status="closed", closed_at=crew.now(), reason="Worker fechado com PR mesclada.")
+        )
 
 
 def a_caminho(entry):

@@ -165,12 +165,15 @@ def roteador(a):
         return a.fn
     if a.cmd == "spawn":
         recusar_nome(nome_do_spawn(a), na_vps_tambem=True)
-    return lambda a: apos_repasse(a, repassar(maquina, argv_de(a), espera_de(a)))
+    return lambda a: com_repasse(a, maquina)
 
 
-def apos_repasse(a, resposta):
-    if a.cmd == "close" and resposta.get("merged"):
-        crew.module("crew_conversa").fechar_perguntas(a.name)
+def com_repasse(a, maquina):
+    perguntas = crew.module("crew_conversa").pendentes_do_chief(a.name) if a.cmd == "close" else set()
+    resposta = repassar(maquina, argv_de(a), espera_de(a))
+    if perguntas and resposta.get("merged"):
+        with crew.module("crew_decisoes").trancado():
+            crew.module("crew_conversa").fechar_perguntas(a.name, perguntas)
     if a.cmd == "spawn" and not a.dry_run and not crew.watcher_alive() and os.environ.get("HERDR_PANE_ID"):
         crew.start_watcher(crew.my_pane("watch"))
     return resposta
