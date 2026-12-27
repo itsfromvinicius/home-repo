@@ -211,22 +211,33 @@ class Interrompida(Base):
             self.reservar(AGORA + timedelta(hours=4), "robo-pc.json")
             self.assertEqual(self.ler(Rolando(para_em)), "adiado")
             self.assertEqual(self.numeros(), [str(200000 + n) for n in range(gravados)])
-            self.assertNotIn("bookmarks", json.loads((self.persona / "robo-coleta/leitura-vps.json").read_text(encoding="utf-8"))["feitas"])
+            self.assertNotIn(
+                "bookmarks",
+                json.loads((self.persona / "robo-coleta/leitura-vps.json").read_text(encoding="utf-8"))["feitas"],
+            )
         self.reservar(AGORA + timedelta(hours=4), "robo-pc.json")
         self.assertEqual(self.ler(Rolando()), "ok")
         self.assertEqual(self.numeros(), [str(200000 + n) for n in range(12)])
-        self.assertEqual(json.loads((self.persona / "robo-coleta/parciais.json").read_text(encoding="utf-8"))["bookmarks"], [])
+        self.assertEqual(
+            json.loads((self.persona / "robo-coleta/parciais.json").read_text(encoding="utf-8"))["bookmarks"], []
+        )
 
 
 def celula(*posts):
-    artigos = "".join(f'<div><article role="none"><a href="/{autor}/status/{numero}">1h</a>{dentro}</article></div>' for autor, numero, dentro in posts)
+    artigos = "".join(
+        f'<div><article role="none"><a href="/{autor}/status/{numero}">1h</a>{dentro}</article></div>'
+        for autor, numero, dentro in posts
+    )
     return f"<li>{artigos}</li>"
 
 
 class Continuacao(unittest.TestCase):
     def test_item_9_a_continuacao_da_propria_thread_aponta_a_primeira(self):
         item = refs_x_campos.post(bruto(100002, continua="/ana/status/100001"), "ana", "")
-        self.assertEqual((item["thread"], item["formato"]), ({"parte": None, "primeira": "https://x.com/ana/status/100001"}, "thread"))
+        self.assertEqual(
+            (item["thread"], item["formato"]),
+            ({"parte": None, "primeira": "https://x.com/ana/status/100001"}, "thread"),
+        )
         self.assertIsNone(refs_x_campos.post(bruto(100002, continua=""), "ana", "")["thread"])
 
     @unittest.skipUnless(NAVEGADOR, "sem Chrome ou Playwright")
@@ -234,7 +245,11 @@ class Continuacao(unittest.TestCase):
         from playwright.sync_api import sync_playwright
 
         citado = '<div role="link"><article><a href="/ana/status/100009">2h</a></article></div>'
-        html = celula(("ana", 100001, ""), ("Ana", 100002, citado)) + celula(("bia", 100003, ""), ("ana", 100004, "")) + celula(("ana", 100005, ""))
+        html = (
+            celula(("ana", 100001, ""), ("Ana", 100002, citado))
+            + celula(("bia", 100003, ""), ("ana", 100004, ""))
+            + celula(("ana", 100005, ""))
+        )
         with sync_playwright() as motor:
             navegador = motor.chromium.launch(executable_path=NAVEGADOR)
             aba = navegador.new_page()

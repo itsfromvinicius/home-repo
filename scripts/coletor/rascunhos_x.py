@@ -99,11 +99,31 @@ def rascunhar(persona, agora, perguntar=None):
             textos[tipo] = _texto(item, tipo) if restam[tipo] > 0 else ""
             restam[tipo] -= bool(textos[tipo])
         if pergunta := _texto(item, "ideia"):
-            ideias.append({"id": post["numero"], "fonte": "x-sininho", "link": post["link"], "data": agora.isoformat(), "texto": pergunta})
+            ideias.append(
+                {
+                    "id": post["numero"],
+                    "fonte": "x-sininho",
+                    "link": post["link"],
+                    "data": agora.isoformat(),
+                    "texto": pergunta,
+                }
+            )
         if not any(textos.values()):
             continue
-        campos = {"id": post["numero"], "link": post["link"], "autor": post["autor"], "texto": post["texto"], "publicado_em": post["data"]}
-        campos |= {"visto_em": post["visto_em"], "rascunhado_em": agora.isoformat(), "cruza": post["cruza"], **textos, "modelo": modelo.MODELO}
+        campos = {
+            "id": post["numero"],
+            "link": post["link"],
+            "autor": post["autor"],
+            "texto": post["texto"],
+            "publicado_em": post["data"],
+        }
+        campos |= {
+            "visto_em": post["visto_em"],
+            "rascunhado_em": agora.isoformat(),
+            "cruza": post["cruza"],
+            **textos,
+            "modelo": modelo.MODELO,
+        }
         feito["sininho"].append(campos)
         entraram += 1
     guarda.trocar(destino, json.dumps(feito, ensure_ascii=False, indent=1))

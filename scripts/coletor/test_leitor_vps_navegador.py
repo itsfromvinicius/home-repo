@@ -52,7 +52,9 @@ class Navegador(unittest.TestCase):
         erro = type("Error", (Exception,), {})
         self.local = Local(erro() if falha else None)
         contexto = SimpleNamespace(new_page=lambda: self.local)
-        motor = SimpleNamespace(chromium=SimpleNamespace(connect_over_cdp=lambda *_, **__: SimpleNamespace(contexts=[contexto])))
+        motor = SimpleNamespace(
+            chromium=SimpleNamespace(connect_over_cdp=lambda *_, **__: SimpleNamespace(contexts=[contexto]))
+        )
 
         @contextmanager
         def playwright():

@@ -45,11 +45,7 @@ def _ler(pasta):
 
 
 def _lista(itens, vazio="Nada."):
-    return (
-        f"<ul>{''.join(f'<li>{item}</li>' for item in itens)}</ul>"
-        if itens
-        else f"<p>{vazio}</p>"
-    )
+    return f"<ul>{''.join(f'<li>{item}</li>' for item in itens)}</ul>" if itens else f"<p>{vazio}</p>"
 
 
 def _recolhida(itens, a_vista=5):
@@ -60,13 +56,8 @@ def _recolhida(itens, a_vista=5):
 
 
 def _resumo(resumo, titulo):
-    decidiu = [
-        f"{escape(i['pergunta'])} <b>{escape(i['resposta'])}</b>"
-        for i in resumo["decidiu"]
-    ]
-    andou = [
-        f"<b>{escape(i['frente'])}.</b> {escape(i['texto'])}" for i in resumo["andou"]
-    ]
+    decidiu = [f"{escape(i['pergunta'])} <b>{escape(i['resposta'])}</b>" for i in resumo["decidiu"]]
+    andou = [f"<b>{escape(i['frente'])}.</b> {escape(i['texto'])}" for i in resumo["andou"]]
     aberto = [escape(i["texto"]) for i in resumo["aberto"]]
     fora = (
         f'<p class="nota">{resumo["fora"]} itens ficaram de fora por falarem de dinheiro, senha ou assunto pessoal.</p>'
@@ -100,8 +91,7 @@ def _escolha(item, parado, botoes):
         return f'<p class="nota">{escape(JA.get(item["estado"], item["estado"]))}</p>'
     ident = escape(item["id"])
     toques = "".join(
-        f'<button type="button" data-acao="{acao}" data-id="{ident}">{rotulo}</button>'
-        for acao, rotulo in botoes
+        f'<button type="button" data-acao="{acao}" data-id="{ident}">{rotulo}</button>' for acao, rotulo in botoes
     )
     return f'<div class="botoes">{toques}</div><p class="nota" role="status"></p>'
 
@@ -156,11 +146,10 @@ def _ganchos(dados, hoje):
 
 
 def _rodape(fontes):
-    linhas = [
-        f"<b>{escape(f['nome'])}:</b> {f['veio']} de {f['de']} · {escape(f['nota'])}"
-        for f in fontes
-    ]
-    return f'<footer><h2>De onde veio</h2>{_lista(linhas)}<p><a href="/coletor">Ver o painel do coletor</a></p></footer>'
+    linhas = [f"<b>{escape(f['nome'])}:</b> {f['veio']} de {f['de']} · {escape(f['nota'])}" for f in fontes]
+    return (
+        f'<footer><h2>De onde veio</h2>{_lista(linhas)}<p><a href="/coletor">Ver o painel do coletor</a></p></footer>'
+    )
 
 
 def _ja_quer(pasta):
@@ -198,11 +187,7 @@ def _corpo(dados, hoje, ja_quer):
     if dados is None:
         return '<h1>Seu dia</h1><p class="alerta">A página ainda não foi montada.</p>'
     dia = date.fromisoformat(dados["dia"])
-    aviso = (
-        ""
-        if dia == hoje
-        else f'<p class="alerta">A página de hoje não foi montada. Esta é a de {dia:%d/%m}.</p>'
-    )
+    aviso = "" if dia == hoje else f'<p class="alerta">A página de hoje não foi montada. Esta é a de {dia:%d/%m}.</p>'
     ate = f'<p class="nota">Atualizada às {escape(dados["atualizado"][11:16])} (Fortaleza).</p>'
     return (
         f"<h1>Seu dia: {SEMANA[dia.weekday()]}, {dia:%d/%m}</h1>{aviso}{ate}"
@@ -228,22 +213,14 @@ def _atualizar(pasta, agora, rodar):
         falhou = feito.returncode != 0
     except (OSError, subprocess.TimeoutExpired):
         falhou = True
-    aviso = (
-        '<p class="alerta">Não consegui atualizar agora. Veja a hora abaixo.</p>'
-        if falhou
-        else ""
-    )
+    aviso = '<p class="alerta">Não consegui atualizar agora. Veja a hora abaixo.</p>' if falhou else ""
     return _ler(pasta), aviso
 
 
 def _barra(pasta):
     arquivo = pasta / "barra.txt"
     url = arquivo.read_text(encoding="utf-8").strip() if arquivo.exists() else ""
-    return (
-        f'<script src="{escape(url)}" defer></script>'
-        if url.startswith("https://")
-        else ""
-    )
+    return f'<script src="{escape(url)}" defer></script>' if url.startswith("https://") else ""
 
 
 def responder(pasta, agora, rodar=subprocess.run):
@@ -319,19 +296,13 @@ def _veredito(rodar, pedido, pasta):
         falhou = True
     if falhou:
         return _frase(409, "Não consegui avisar. Toque de novo.")
-    with open(
-        arquivo, "a", encoding="utf-8", opener=lambda c, m: os.open(c, m, 0o600)
-    ) as saida:
+    with open(arquivo, "a", encoding="utf-8", opener=lambda c, m: os.open(c, m, 0o600)) as saida:
         saida.write(linha + "\n")
     return _frase(200, "Recebido.")
 
 
 def _valido(acao, ident):
-    return (
-        (acao in FEITO or acao in RESPOSTAS)
-        and isinstance(ident, str)
-        and bool(IDENT.fullmatch(ident))
-    )
+    return (acao in FEITO or acao in RESPOSTAS) and isinstance(ident, str) and bool(IDENT.fullmatch(ident))
 
 
 def agir(pedido, rodar=subprocess.run, pasta=PASTA):

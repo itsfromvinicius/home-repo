@@ -75,7 +75,10 @@ def post(bruto, perfil, lido_em):
         "fixado": bool(FIXADO.match(bruto["contexto"])),
         "citado": bruto["citado"],
         "duracao": bruto["duracao"] or None,
-        "imagens": {"quantas": len(bruto["alts"]), "alts": [a for a in bruto["alts"] if a not in ("", "Image", "Imagem")]},
+        "imagens": {
+            "quantas": len(bruto["alts"]),
+            "alts": [a for a in bruto["alts"] if a not in ("", "Image", "Imagem")],
+        },
         "numeros": numeros(bruto["metricas"]),
         "lido_em": lido_em,
     }

@@ -68,7 +68,12 @@ def _gravar_secao(sessao, secao, achados):
         if item["autor"].lower() == DELE and secao != "bookmarks":
             continue
         numero = item["id"].split(":")[1]
-        campos_da_secao = {"id": f"x-robo:{secao}:{numero}", "fonte": "x-robo", "secao": secao, "visto_em": item.pop("lido_em")}
+        campos_da_secao = {
+            "id": f"x-robo:{secao}:{numero}",
+            "fonte": "x-robo",
+            "secao": secao,
+            "visto_em": item.pop("lido_em"),
+        }
         item.pop("perfil"), item.pop("repost")
         registros.append(item | campos_da_secao | {"texto": item["texto"][:2000]})
     guarda.acrescentar(sessao.persona / "bruto/x-robo.jsonl", registros)
@@ -77,7 +82,9 @@ def _gravar_secao(sessao, secao, achados):
 
 def ler_marcados(sessao):
     sessao.abrir("notifications")
-    avisos = sessao.aba.locator('article[data-testid="notification"], article:not([role]):not([data-testid]):not(article article)')
+    avisos = sessao.aba.locator(
+        'article[data-testid="notification"], article:not([role]):not([data-testid]):not(article article)'
+    )
     aviso = avisos.filter(has_text=AVISO_DE_POST)
     if not aviso.count():
         if not avisos.count():
@@ -140,7 +147,9 @@ def ler_meus(sessao):
     lido_em = sessao.mundo.agora().isoformat()
     meus = [item for item in vistos.values() if not item["repost"]][: TETO_DOS_MEUS * 2]
     seguidores = campos.numero(estado["seguidores"])
-    registros = [item | {"id": f"{item['id']}:{lido_em[:13]}", "fonte": "x-meu", "seguidores": seguidores} for item in meus]
+    registros = [
+        item | {"id": f"{item['id']}:{lido_em[:13]}", "fonte": "x-meu", "seguidores": seguidores} for item in meus
+    ]
     guarda.acrescentar(sessao.persona / "robo-coleta/meus-posts.jsonl", registros)
     return {"posts": len(registros), "seguidores": seguidores}
 
@@ -182,7 +191,11 @@ def pouco(passo, ficha):
 
 def _resumo(feitas):
     perfis = [ficha for passo, ficha in feitas.items() if passo.startswith("perfil:")]
-    secoes = ", ".join(f"{passo} {feitas[passo]['posts']}{' (pouco)' if pouco(passo, feitas[passo]) else ''}" for passo in SECOES if passo in feitas)
+    secoes = ", ".join(
+        f"{passo} {feitas[passo]['posts']}{' (pouco)' if pouco(passo, feitas[passo]) else ''}"
+        for passo in SECOES
+        if passo in feitas
+    )
     return f"{secoes}; perfis {len(perfis)} ({sum(f.get('posts', 0) for f in perfis)} posts)"
 
 
@@ -208,7 +221,11 @@ class Falhas:
 
     def _outra_quebrou(self, parte):
         marca = _ler_json(self.caminho).get("erro_do_x")
-        return bool(marca) and marca["parte"] != parte and self.mundo.agora() - guarda.momento(marca["quando"]) < ERRO_DO_X_RECENTE
+        return (
+            bool(marca)
+            and marca["parte"] != parte
+            and self.mundo.agora() - guarda.momento(marca["quando"]) < ERRO_DO_X_RECENTE
+        )
 
     def tentar(self, parte, ler):
         self.tentadas += 1
@@ -238,12 +255,18 @@ class Falhas:
 
     def _avisar(self, todas):
         if todas:
-            partes = "; ".join(f"{parte} {motivo}, {vezes}ª vez hoje" for parte, (vezes, motivo) in self.falharam.items())
-            self.mundo.avisar(f"coletor-audio: a leitura do X pela VPS falhou em todas as partes desta visita: {partes}.")
+            partes = "; ".join(
+                f"{parte} {motivo}, {vezes}ª vez hoje" for parte, (vezes, motivo) in self.falharam.items()
+            )
+            self.mundo.avisar(
+                f"coletor-audio: a leitura do X pela VPS falhou em todas as partes desta visita: {partes}."
+            )
             return
         for parte, (vezes, motivo) in self.falharam.items():
             if vezes == FALHAS_NO_DIA:
-                self.mundo.avisar(f"coletor-audio: a parte {parte} da leitura do X pela VPS falhou {vezes} vezes hoje e descansa até amanhã: {motivo}.")
+                self.mundo.avisar(
+                    f"coletor-audio: a parte {parte} da leitura do X pela VPS falhou {vezes} vezes hoje e descansa até amanhã: {motivo}."
+                )
 
 
 def visitas(pasta):

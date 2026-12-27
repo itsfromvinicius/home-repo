@@ -17,7 +17,11 @@ TIMERS = ("leitor-vps.timer", "sininho-vps.timer")
 
 
 def devidas(feitas, hora, descansa=lambda _: False):
-    pendentes = [parte for parte, desde, vezes in NA_VEZ if hora >= desde and feitas.get(parte, 0) < vezes and not descansa(parte)]
+    pendentes = [
+        parte
+        for parte, desde, vezes in NA_VEZ
+        if hora >= desde and feitas.get(parte, 0) < vezes and not descansa(parte)
+    ]
     return pendentes[:1]
 
 
@@ -26,7 +30,9 @@ def desligar():
 
 
 def _medir(pasta, medida):
-    with open(os.open(pasta / "medidas.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as saida:
+    with open(
+        os.open(pasta / "medidas.jsonl", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8"
+    ) as saida:
         saida.write(json.dumps(medida, ensure_ascii=False) + "\n")
 
 
@@ -63,7 +69,16 @@ def _rascunhar(persona, mundo):
     try:
         rascunhos_x.rascunhar(persona, mundo.agora())
     except Exception as erro:  # noqa: BLE001
-        _medir(persona / "robo-coleta", {"dia": leitor_vps.dia_dele(persona, mundo.agora()).date().isoformat(), "parte": "rascunhos", "novos": 0, "segundos": 0, "resultado": f"adiado: modelo ({type(erro).__name__})"})
+        _medir(
+            persona / "robo-coleta",
+            {
+                "dia": leitor_vps.dia_dele(persona, mundo.agora()).date().isoformat(),
+                "parte": "rascunhos",
+                "novos": 0,
+                "segundos": 0,
+                "resultado": f"adiado: modelo ({type(erro).__name__})",
+            },
+        )
     rascunhos_x.avisar(persona, mundo.agora())
 
 
@@ -131,9 +146,13 @@ def sininho(persona, mundo, desligar=desligar, relogio=time.monotonic):
 def resumo(persona):
     pasta = persona / "robo-coleta"
     somas, picos = {}, {}
-    linhas = (pasta / "medidas.jsonl").read_text(encoding="utf-8").splitlines() if (pasta / "medidas.jsonl").exists() else []
+    linhas = (
+        (pasta / "medidas.jsonl").read_text(encoding="utf-8").splitlines() if (pasta / "medidas.jsonl").exists() else []
+    )
     for medida in map(json.loads, linhas):
-        soma = somas.setdefault((medida["dia"], medida["parte"]), {"visitas": 0, "adiadas": 0, "segundos": 0, "novos": 0})
+        soma = somas.setdefault(
+            (medida["dia"], medida["parte"]), {"visitas": 0, "adiadas": 0, "segundos": 0, "novos": 0}
+        )
         if medida["resultado"].startswith("adiado"):
             soma["adiadas"] += 1
             continue
@@ -148,7 +167,17 @@ def resumo(persona):
         for (dia, parte), s in sorted(somas.items())
     ]
     tokens = [f"{dia} tokens: {total}" for dia, total in sorted(modelo.gastos(pasta).items())]
-    return "\n".join([*saida, *tokens, *[f"pico de memória do {onde}: {mb} MB" for onde, mb in picos.items() if mb], *rascunhos_x.medianas(pasta)]) or "nada medido ainda"
+    return (
+        "\n".join(
+            [
+                *saida,
+                *tokens,
+                *[f"pico de memória do {onde}: {mb} MB" for onde, mb in picos.items() if mb],
+                *rascunhos_x.medianas(pasta),
+            ]
+        )
+        or "nada medido ainda"
+    )
 
 
 def main(lista=None):

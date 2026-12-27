@@ -20,13 +20,35 @@ AVISO = "New post notifications for Ana and 2 others"
 
 
 def bruto(numero, autor="ana", **troca):
-    base = {"link": f"/{autor}/status/{numero}", "data": "2026-12-26T10:00:00.000Z", "texto": "um post", "cortado": False, "contexto": ""}
-    base |= {"resposta": False, "fio": False, "artigo": None, "metricas": "", "alts": [], "video": False, "duracao": "", "anuncio": False}
+    base = {
+        "link": f"/{autor}/status/{numero}",
+        "data": "2026-12-26T10:00:00.000Z",
+        "texto": "um post",
+        "cortado": False,
+        "contexto": "",
+    }
+    base |= {
+        "resposta": False,
+        "fio": False,
+        "artigo": None,
+        "metricas": "",
+        "alts": [],
+        "video": False,
+        "duracao": "",
+        "anuncio": False,
+    }
     return base | {"cartao": False, "enquete": False, "citado": None} | troca
 
 
 def pagina(**troca):
-    base = {"fora": "Home Explore", "conta": "/fromvinicius", "login": False, "captcha": False, "caixa": False, "vazio": ""}
+    base = {
+        "fora": "Home Explore",
+        "conta": "/fromvinicius",
+        "login": False,
+        "captcha": False,
+        "caixa": False,
+        "vazio": "",
+    }
     return base | {"seguidores": "12.3K Followers", "destaques": False} | troca
 
 
@@ -98,7 +120,10 @@ def dia_comum():
         "marcados": [bruto(100001), bruto(100002, "bia"), bruto(100003, "fromvinicius"), bruto(100004, anuncio=True)],
         "i/bookmarks": [bruto(200000 + n, "caio") for n in range(30)],
         "home": [bruto(300000 + n, "duda") for n in range(50)],
-        "fromvinicius": [bruto(400001, "fromvinicius", metricas="3 replies, 900 views"), bruto(400002, "eva", contexto="x reposted")],
+        "fromvinicius": [
+            bruto(400001, "fromvinicius", metricas="3 replies, 900 views"),
+            bruto(400002, "eva", contexto="x reposted"),
+        ],
         "rui": [bruto(500000 + n, "rui") for n in range(25)],
     }
 
@@ -123,7 +148,11 @@ class Base(unittest.TestCase):
         self.addCleanup(montar.stop)
 
     def reservar(self, quando, arquivo="fila.json"):
-        dados = {"posts": [{"quando": quando.isoformat()}]} if arquivo == "fila.json" else {"agente": {"quando": quando.isoformat()}}
+        dados = (
+            {"posts": [{"quando": quando.isoformat()}]}
+            if arquivo == "fila.json"
+            else {"agente": {"quando": quando.isoformat()}}
+        )
         (self.persona / "posts" / arquivo).write_text(json.dumps(dados), encoding="utf-8")
 
     def mundo(self, aba):
@@ -137,7 +166,15 @@ class Base(unittest.TestCase):
             finally:
                 self.aberturas.append("fechou")
 
-        return vps_chrome.Mundo(self.avisos.append, lambda _: None, lambda: self.agora, lambda: self.memoria, self.persona / "tranca", navegador, self.servico)
+        return vps_chrome.Mundo(
+            self.avisos.append,
+            lambda _: None,
+            lambda: self.agora,
+            lambda: self.memoria,
+            self.persona / "tranca",
+            navegador,
+            self.servico,
+        )
 
     def servico(self, comando, *_):
         self.comandos.append(comando)
@@ -152,7 +189,11 @@ class Base(unittest.TestCase):
 
     def jsonl(self, caminho):
         arquivo = self.persona / caminho
-        return [json.loads(linha) for linha in arquivo.read_text(encoding="utf-8").splitlines()] if arquivo.exists() else []
+        return (
+            [json.loads(linha) for linha in arquivo.read_text(encoding="utf-8").splitlines()]
+            if arquivo.exists()
+            else []
+        )
 
 
 class Visita(Base):
@@ -162,16 +203,23 @@ class Visita(Base):
         self.assertEqual(aba.visitas, ["notifications", "i/bookmarks", "home", "fromvinicius", "rui"])
         self.assertEqual(self.aberturas, ["abriu", "fechou"] * 5)
         secoes = [r["secao"] for r in self.jsonl("bruto/x-robo.jsonl")]
-        self.assertEqual({s: secoes.count(s) for s in leitor_vps.TETOS}, {"marcados": 2, "bookmarks": 20, "seguindo": 40})
+        self.assertEqual(
+            {s: secoes.count(s) for s in leitor_vps.TETOS}, {"marcados": 2, "bookmarks": 20, "seguindo": 40}
+        )
         meus = self.jsonl("robo-coleta/meus-posts.jsonl")
-        self.assertEqual([(r["numeros"]["respostas"], r["numeros"]["visualizacoes"], r["seguidores"]) for r in meus], [(3, 900, 12300)])
+        self.assertEqual(
+            [(r["numeros"]["respostas"], r["numeros"]["visualizacoes"], r["seguidores"]) for r in meus],
+            [(3, 900, 12300)],
+        )
         self.assertEqual(len(self.jsonl("referencias-x/posts.jsonl")), 20)
         self.assertIn("marcados 2, bookmarks 20, seguindo 40, meus 1; perfis 1 (20 posts); ganchos 2", self.avisos[-1])
 
     def test_so_clica_no_aviso_do_sininho_e_na_aba_seguindo(self):
         aba = Aba()
         self.ler(aba)
-        self.assertEqual(aba.cliques, ["aviso", r"^(Following|Seguindo)$", r"^(Following|Seguindo)$", r"^(Recent|Recentes)$"])
+        self.assertEqual(
+            aba.cliques, ["aviso", r"^(Following|Seguindo)$", r"^(Following|Seguindo)$", r"^(Recent|Recentes)$"]
+        )
 
     def test_uma_visita_por_dia_e_o_pc_nao_repete(self):
         self.ler(Aba())
@@ -180,7 +228,9 @@ class Visita(Base):
 
     def test_visita_do_pc_no_dia_impede_a_da_vps(self):
         (self.persona / "robo-coleta").mkdir()
-        (self.persona / "robo-coleta/visitas.json").write_text('[{"dia": "2026-12-27", "resultado": "ok"}]', encoding="utf-8")
+        (self.persona / "robo-coleta/visitas.json").write_text(
+            '[{"dia": "2026-12-27", "resultado": "ok"}]', encoding="utf-8"
+        )
         aba = Aba()
         self.assertEqual((self.ler(aba), aba.visitas), ("já houve visita hoje", []))
 
@@ -202,7 +252,14 @@ class Visita(Base):
 
 class Travas(Base):
     def test_cada_sinal_para_tudo_e_nao_volta(self):
-        casos = ({"fora": "Rate limit exceeded"}, {"captcha": True}, {"login": True}, {"conta": "/outra"}, {"conta": ""}, {"caixa": True})
+        casos = (
+            {"fora": "Rate limit exceeded"},
+            {"captcha": True},
+            {"login": True},
+            {"conta": "/outra"},
+            {"conta": ""},
+            {"caixa": True},
+        )
         for estado in casos:
             (self.persona / "robo-coleta/PARADO").unlink(missing_ok=True)
             (self.persona / "robo-coleta/leitura-vps.json").unlink(missing_ok=True)
@@ -337,7 +394,10 @@ class Porta(unittest.TestCase):
     def test_porta_muda_adia_e_nunca_reinicia_o_chrome(self):
         estado = "logado no X: sim\npágina: inactive"
         self.assertEqual(self.entrar(estado, True), ["estado"])
-        with mock.patch.object(vps_chrome, "porta_aberta", return_value=False), mock.patch.object(vps_chrome, "login_sh", return_value=estado) as login:
+        with (
+            mock.patch.object(vps_chrome, "porta_aberta", return_value=False),
+            mock.patch.object(vps_chrome, "login_sh", return_value=estado) as login,
+        ):
             self.assertRaises(vps_chrome.Adiar, vps_chrome._conferir_porta)
         login.assert_called_once_with("estado")
 

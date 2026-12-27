@@ -53,7 +53,9 @@ class Rotina(Base):
         telas = dia_comum()
         telas["marcados"] = [bruto(100020, "ana", protegido=True), bruto(100021, "bia")]
         self.sininho(Aba(telas))
-        self.assertEqual([r["id"] for r in self.jsonl("bruto/x-robo.jsonl") if r["secao"] == "marcados"], ["x-robo:marcados:100021"])
+        self.assertEqual(
+            [r["id"] for r in self.jsonl("bruto/x-robo.jsonl") if r["secao"] == "marcados"], ["x-robo:marcados:100021"]
+        )
 
     def test_o_timer_do_sininho_guarda_a_frequencia_no_fuso_dele_e_parada_desliga_os_dois(self):
         timer = (Path(rotina_vps.__file__).parent / "sininho-vps.timer").read_text(encoding="utf-8")
@@ -69,7 +71,10 @@ class Rotina(Base):
         self.assertEqual(self.sininho(Aba(estado={"captcha": True})), "parou")
         self.agora = AGORA.replace(hour=13)
         aba = Aba()
-        self.assertEqual((self.sininho(aba), self.rodada(aba), aba.visitas), ("parado até alguém olhar", "parado até alguém olhar", []))
+        self.assertEqual(
+            (self.sininho(aba), self.rodada(aba), aba.visitas),
+            ("parado até alguém olhar", "parado até alguém olhar", []),
+        )
 
     def test_erro_do_x_no_sininho_e_em_outra_parte_logo_depois_para_tudo(self):
         erro = {"fora": "Something went wrong"}
@@ -127,11 +132,16 @@ class Rotina(Base):
     def test_aviso_na_tela_desliga_a_rotina_e_nao_tenta_de_novo(self):
         self.assertEqual(self.rodada(Aba(estado={"captcha": True})), "parou")
         aba = Aba()
-        self.assertEqual((self.rodada(aba), aba.visitas, self.desligados, len(self.avisos)), ("parado até alguém olhar", [], ["timer"], 1))
+        self.assertEqual(
+            (self.rodada(aba), aba.visitas, self.desligados, len(self.avisos)),
+            ("parado até alguém olhar", [], ["timer"], 1),
+        )
 
     def test_post_perto_sai_da_frente_calado_e_de_noite_nada(self):
         self.reservar(self.agora + timedelta(minutes=5), "robo-pc.json")
-        self.assertEqual((self.sininho(Aba()), self.rodada(Aba()), self.avisos, self.aberturas), ("adiado", "adiado", [], []))
+        self.assertEqual(
+            (self.sininho(Aba()), self.rodada(Aba()), self.avisos, self.aberturas), ("adiado", "adiado", [], [])
+        )
         self.agora = AGORA.replace(hour=3)
         self.assertEqual(self.rodada(Aba()), "fora do horário")
         self.assertIn("marcados: 0 visitas, 0 s cada, 0.0 novos por visita, 1 adiadas", rotina_vps.resumo(self.persona))

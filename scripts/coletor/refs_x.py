@@ -87,4 +87,9 @@ def ler_perfil(sessao, pasta, perfil):
             vistos.setdefault(chave, item)["destaque"] = True
     posts = [{"destaque": False} | item for item in vistos.values()]
     guarda.acrescentar(pasta / "posts.jsonl", posts)
-    return ficha | {"estado": "ok", "destaques": estado["destaques"], "posts": len(posts), "proprios": sum(map(campos.proprio, posts))}
+    return ficha | {
+        "estado": "ok",
+        "destaques": estado["destaques"],
+        "posts": len(posts),
+        "proprios": sum(map(campos.proprio, posts)),
+    }

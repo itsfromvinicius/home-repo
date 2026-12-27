@@ -25,30 +25,70 @@ class Rascunhos(Base):
         def linha(chave, texto, horas, curtidas):
             secao, numero, autor = chave.split()
             data = (AGORA - timedelta(hours=horas)).isoformat()
-            base = {"id": f"x-robo:{secao}:{numero}", "fonte": "x-robo", "secao": secao, "autor": autor, "texto": texto, "data": data}
-            return base | {"link": f"https://x.com/{autor}/status/{numero}", "numeros": {"curtidas": curtidas}, "visto_em": data}
+            base = {
+                "id": f"x-robo:{secao}:{numero}",
+                "fonte": "x-robo",
+                "secao": secao,
+                "autor": autor,
+                "texto": texto,
+                "data": data,
+            }
+            return base | {
+                "link": f"https://x.com/{autor}/status/{numero}",
+                "numeros": {"curtidas": curtidas},
+                "visto_em": data,
+            }
 
         linhas = [linha("marcados 1 ana", "agentes rodando sozinhos", 2, 10), linha("marcados 2 ana", "bom dia", 30, 1)]
-        linhas += [linha("marcados 3 ana", "outro dia qualquer", 40, 1), linha("marcados 4 bia", "meus agentes falharam", 5, 3)]
-        linhas += [linha("seguindo 5 caio", "agentes por todo lado", 3, 0), linha("marcados 6 duda", "assunto velho", 100, 99)]
+        linhas += [
+            linha("marcados 3 ana", "outro dia qualquer", 40, 1),
+            linha("marcados 4 bia", "meus agentes falharam", 5, 3),
+        ]
+        linhas += [
+            linha("seguindo 5 caio", "agentes por todo lado", 3, 0),
+            linha("marcados 6 duda", "assunto velho", 100, 99),
+        ]
         linhas += [linha("bookmarks 7 eva", "como montar agentes", 10, 0)]
         (self.persona / "bruto").mkdir(exist_ok=True)
-        (self.persona / "bruto/x-robo.jsonl").write_text("".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8")
+        (self.persona / "bruto/x-robo.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8"
+        )
 
     def linhas(self, *posts):
         linhas = []
         for chave, texto, horas in posts:
             secao, numero, autor = chave.split()
             data = (AGORA - timedelta(hours=horas)).isoformat()
-            base = {"id": f"x-robo:{secao}:{numero}", "fonte": "x-robo", "secao": secao, "autor": autor, "texto": texto, "data": data}
+            base = {
+                "id": f"x-robo:{secao}:{numero}",
+                "fonte": "x-robo",
+                "secao": secao,
+                "autor": autor,
+                "texto": texto,
+                "data": data,
+            }
             linhas.append(base | {"link": f"https://x.com/{autor}/status/{numero}", "visto_em": data})
         (self.persona / "bruto").mkdir(exist_ok=True)
-        (self.persona / "bruto/x-robo.jsonl").write_text("".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8")
+        (self.persona / "bruto/x-robo.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8"
+        )
 
     def responder(self, pedido):
         self.pedidos.append(pedido)
         posts = json.loads(pedido[pedido.index('{"voz"') :])["posts"]
-        return json.dumps({"rascunhos": [{"n": p["n"], "reply": "quantos falharam?", "quote": "o difícil é saber onde parou", "ideia": "Onde travam?"} for p in posts]})
+        return json.dumps(
+            {
+                "rascunhos": [
+                    {
+                        "n": p["n"],
+                        "reply": "quantos falharam?",
+                        "quote": "o difícil é saber onde parou",
+                        "ideia": "Onde travam?",
+                    }
+                    for p in posts
+                ]
+            }
+        )
 
     def do_dia(self):
         return json.loads((self.persona / "robo-coleta/rascunhos/2026-12-27.json").read_text(encoding="utf-8"))
@@ -63,13 +103,18 @@ class Rascunhos(Base):
         self.linhas(*posts, ("bookmarks 5 eva", "como montar agentes", 10))
         self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.responder), 1)
         [item] = self.do_dia()["sininho"]
-        self.assertEqual((item["id"], item["reply"], item["cruza"], item["modelo"]), ("1", "quantos falharam?", ["agentes"], modelo.MODELO))
+        self.assertEqual(
+            (item["id"], item["reply"], item["cruza"], item["modelo"]),
+            ("1", "quantos falharam?", ["agentes"], modelo.MODELO),
+        )
         material = self.pedidos[0]
         self.assertTrue(all(fora not in material for fora in ("receita", "velhos", "por todo lado", "como montar")))
         [ideia] = self.jsonl("robo-coleta/ideias-do-sininho.jsonl")
         self.assertEqual((ideia["id"], ideia["texto"]), ("1", "Onde travam?"))
         self.assertEqual((rascunhos_x.rascunhar(self.persona, AGORA, self.fail), len(self.pedidos)), (0, 1))
-        self.assertEqual(rascunhos_x.medianas(self.persona / "robo-coleta"), ["do post ao rascunho: mediana 60 min em 1"])
+        self.assertEqual(
+            rascunhos_x.medianas(self.persona / "robo-coleta"), ["do post ao rascunho: mediana 60 min em 1"]
+        )
 
     def test_teto_de_dez_por_dia_e_o_que_tem_link_arroba_ou_hashtag_e_recusado(self):
         interesse = ("bookmarks 99 eva", "como montar agentes", 10)
@@ -93,21 +138,35 @@ class Rascunhos(Base):
         self.assertEqual((novo["reply"], novo["quote"]), ("", "o difícil é saber onde parou"))
 
     def test_nao_serve_tira_o_autor_e_usei_passa_na_frente(self):
-        self.linhas(("marcados 1 ana", "agentes um", 1), ("marcados 2 bia", "agentes dois", 5), ("marcados 3 caio", "agentes três", 2), ("bookmarks 9 eva", "montar agentes", 10))
+        self.linhas(
+            ("marcados 1 ana", "agentes um", 1),
+            ("marcados 2 bia", "agentes dois", 5),
+            ("marcados 3 caio", "agentes três", 2),
+            ("bookmarks 9 eva", "montar agentes", 10),
+        )
         toques = [{"autor": "Ana", "o_que": "nao_serve"}] * 3 + [{"autor": "bia", "o_que": "usei"}]
         (self.persona / "robo-coleta").mkdir(exist_ok=True)
-        (self.persona / "robo-coleta/retorno.jsonl").write_text("".join(json.dumps(t) + "\n" for t in toques) + "lixo\n", encoding="utf-8")
+        (self.persona / "robo-coleta/retorno.jsonl").write_text(
+            "".join(json.dumps(t) + "\n" for t in toques) + "lixo\n", encoding="utf-8"
+        )
         rascunhos_x.rascunhar(self.persona, AGORA, self.responder)
         self.assertEqual([i["autor"] for i in self.do_dia()["sininho"]], ["bia", "caio"])
 
     def test_de_madrugada_guarda_calado_e_as_oito_sai_um_aviso_so(self):
-        self.linhas(("marcados 1 ana", "agentes um", 1), ("marcados 2 bia", "agentes dois", 2), ("bookmarks 9 eva", "montar agentes", 10))
+        self.linhas(
+            ("marcados 1 ana", "agentes um", 1),
+            ("marcados 2 bia", "agentes dois", 2),
+            ("bookmarks 9 eva", "montar agentes", 10),
+        )
         madrugada = AGORA.replace(hour=9, minute=0)
         rascunhos_x.rascunhar(self.persona, madrugada, self.responder)
         self.assertEqual(rascunhos_x.avisar(self.persona, madrugada), 0)
         self.assertFalse((self.persona / "robo-coleta/aviso.json").exists())
         oito = AGORA.replace(hour=11, minute=0)
-        self.assertEqual((rascunhos_x.avisar(self.persona, oito), rascunhos_x.avisar(self.persona, oito + timedelta(minutes=10))), (2, 0))
+        self.assertEqual(
+            (rascunhos_x.avisar(self.persona, oito), rascunhos_x.avisar(self.persona, oito + timedelta(minutes=10))),
+            (2, 0),
+        )
         aviso = json.loads((self.persona / "robo-coleta/aviso.json").read_text(encoding="utf-8"))
         self.assertEqual((sorted(aviso["ids"]), aviso["quando"]), (["1", "2"], oito.isoformat()))
         self.assertEqual(rascunhos_x.avisar(self.persona, oito + timedelta(days=2)), 0)
@@ -139,16 +198,32 @@ class Campos(unittest.TestCase):
 
     def test_numero_que_a_pagina_nao_mostra_fica_nulo(self):
         achados = self.post(metricas="12 replies, 1,234 likes, 9 bookmarks, 12,345 views")["numeros"]
-        self.assertEqual(achados, {"respostas": 12, "reposts": None, "curtidas": 1234, "salvos": 9, "visualizacoes": 12345})
+        self.assertEqual(
+            achados, {"respostas": 12, "reposts": None, "curtidas": 1234, "salvos": 9, "visualizacoes": 12345}
+        )
         self.assertEqual(self.post(metricas="3 respostas, 2 reposts, 1 curtida")["numeros"]["respostas"], 3)
-        self.assertEqual((refs_x_campos.numero("12,3 mil Seguidores"), refs_x_campos.numero("1.2M"), refs_x_campos.numero("")), (12300, 1200000, None))
+        self.assertEqual(
+            (refs_x_campos.numero("12,3 mil Seguidores"), refs_x_campos.numero("1.2M"), refs_x_campos.numero("")),
+            (12300, 1200000, None),
+        )
 
     def test_texto_quebrado_cortado_e_formatos(self):
         item = self.post(texto="1/ primeiro\n\nsegundo bloco", cortado=True)
-        self.assertEqual((item["texto"], item["texto_inteiro"], item["formato"]), ("1/ primeiro\n\nsegundo bloco", False, "thread"))
+        self.assertEqual(
+            (item["texto"], item["texto_inteiro"], item["formato"]), ("1/ primeiro\n\nsegundo bloco", False, "thread")
+        )
         self.assertEqual(item["thread"], {"parte": 1, "primeira": "https://x.com/ana/status/12345"})
-        casos = {"artigo": {"artigo": "Título"}, "enquete": {"enquete": True}, "video": {"video": True, "duracao": "1:05"}, "texto": {}}
-        casos |= {"imagem": {"alts": ["Image"]}, "citacao": {"citado": {"autor": "@b", "texto": "x"}}, "cartao-de-link": {"cartao": True}}
+        casos = {
+            "artigo": {"artigo": "Título"},
+            "enquete": {"enquete": True},
+            "video": {"video": True, "duracao": "1:05"},
+            "texto": {},
+        }
+        casos |= {
+            "imagem": {"alts": ["Image"]},
+            "citacao": {"citado": {"autor": "@b", "texto": "x"}},
+            "cartao-de-link": {"cartao": True},
+        }
         for formato, troca in casos.items():
             self.assertEqual(self.post(**troca)["formato"], formato)
 
@@ -196,15 +271,27 @@ class PaginaFalsa(unittest.TestCase):
 
         with sync_playwright() as motor:
             aba = self.abrir(motor, PERFIL)
-            aba.evaluate("() => { window.cliques = 0; document.addEventListener('click', () => window.cliques++, true) }")
+            aba.evaluate(
+                "() => { window.cliques = 0; document.addEventListener('click', () => window.cliques++, true) }"
+            )
             visto, achado = aba.evaluate(refs_x_pagina.PAGINA), aba.evaluate(refs_x_pagina.ARTIGOS)[0]
             cliques = aba.evaluate("() => window.cliques")
             estreita = self.abrir(motor, ESTREITA).evaluate(refs_x_pagina.PAGINA)
         item = refs_x_campos.post(achado, "ana", "")
-        self.assertEqual((item["texto"], item["texto_inteiro"], item["fixado"]), ("linha um\nlinha dois 🙂\n@outro", False, True))
-        self.assertEqual((item["imagens"], item["citado"]), ({"quantas": 1, "alts": ["um gráfico"]}, {"autor": "@bia", "texto": "citado"}))
-        self.assertEqual((item["numeros"]["respostas"], item["numeros"]["curtidas"], item["numeros"]["reposts"]), (2, 30, None))
-        self.assertEqual((visto["conta"], refs_x_campos.numero(visto["seguidores"]), visto["caixa"], cliques), ("/fromvinicius", 1234, False, 0))
+        self.assertEqual(
+            (item["texto"], item["texto_inteiro"], item["fixado"]), ("linha um\nlinha dois 🙂\n@outro", False, True)
+        )
+        self.assertEqual(
+            (item["imagens"], item["citado"]),
+            ({"quantas": 1, "alts": ["um gráfico"]}, {"autor": "@bia", "texto": "citado"}),
+        )
+        self.assertEqual(
+            (item["numeros"]["respostas"], item["numeros"]["curtidas"], item["numeros"]["reposts"]), (2, 30, None)
+        )
+        self.assertEqual(
+            (visto["conta"], refs_x_campos.numero(visto["seguidores"]), visto["caixa"], cliques),
+            ("/fromvinicius", 1234, False, 0),
+        )
         self.assertNotIn("rate limit", visto["fora"])
         self.assertEqual((estreita["conta"], estreita["caixa"]), ("/fromvinicius", True))
 
@@ -231,13 +318,23 @@ class PaginaFalsa(unittest.TestCase):
             troca = "() => { const n = document.querySelector('nav a').cloneNode(); n.href = '/outra'; document.querySelector('nav').append(n) }"
             aba.evaluate(troca)
             duas = aba.evaluate(refs_x_pagina.PAGINA)["conta"]
-        self.assertEqual((visto["conta"], visto["caixa"], visto["login"], duas), ("/fromvinicius", False, False, "mais de uma"))
+        self.assertEqual(
+            (visto["conta"], visto["caixa"], visto["login"], duas), ("/fromvinicius", False, False, "mais de uma")
+        )
         self.assertNotIn("rate limit", visto["fora"])
         aviso, item, video = (refs_x_campos.post(achado, "ana", "") for achado in achados)
         self.assertIsNone(aviso)
-        self.assertEqual((item["texto"], item["texto_inteiro"], item["fixado"], item["data"][:10]), ("linha um\n\nlinha dois", False, True, "2025-12-23"))
-        self.assertEqual((item["imagens"], item["citado"]), ({"quantas": 1, "alts": ["um gráfico"]}, {"autor": "@bia", "texto": "citado"}))
-        self.assertEqual(item["numeros"], {"respostas": 0, "reposts": 1154, "curtidas": 2, "salvos": 3, "visualizacoes": None})
+        self.assertEqual(
+            (item["texto"], item["texto_inteiro"], item["fixado"], item["data"][:10]),
+            ("linha um\n\nlinha dois", False, True, "2025-12-23"),
+        )
+        self.assertEqual(
+            (item["imagens"], item["citado"]),
+            ({"quantas": 1, "alts": ["um gráfico"]}, {"autor": "@bia", "texto": "citado"}),
+        )
+        self.assertEqual(
+            item["numeros"], {"respostas": 0, "reposts": 1154, "curtidas": 2, "salvos": 3, "visualizacoes": None}
+        )
         self.assertEqual((video["formato"], video["duracao"], video["numeros"]["curtidas"]), ("video", "04:56", 172))
 
 
