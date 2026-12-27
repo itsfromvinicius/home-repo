@@ -8,7 +8,7 @@ import unittest
 from scripts.crew_pasta import pasta_temporaria, sem_o_time
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-EXTENSION = os.path.join(os.path.dirname(SCRIPTS), ".pi", "extensions", "crew-state.ts")
+EXTENSION = os.path.join(os.path.dirname(SCRIPTS), ".pi/extensions/crew-state.ts")
 NODE = shutil.which("node")
 
 HARNESS = """import cp from "node:child_process";
@@ -122,6 +122,10 @@ class Sinais(unittest.TestCase):
         marca = dict(type="custom", customType="crew-execucao", data=dict(resposta="r", maquina=host))
         self.assertEqual(proposta, dict(entries=[anterior, marca]))
         self.assertIsNone(self.run_steps(START + [evento], "rpc")["proposals"][-1])
+
+    def test_pi_antigo_sem_identificador_ou_sem_propostas_nao_marca(self):
+        passos = [dict(on="turn_end", event=e) for e in (dict(entries=[]), dict(messageEntryId="r"))]
+        self.assertEqual(self.run_steps(START + passos)["proposals"][-2:], [None, None])
 
     def test_an_error_turn_leaves_its_type_and_text_in_the_state(self):
         text = "ENOSPC: no space left on device, write"

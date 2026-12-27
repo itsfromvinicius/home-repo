@@ -1,3 +1,4 @@
+import shlex
 from pathlib import Path
 from unittest.mock import patch
 
@@ -66,8 +67,29 @@ class Execucao(Base):
     def test_marca_no_fim_exclusivo(self):
         self.assertIsNone(self.fechar(sessao("pc")[:-1] + sessao("pc", 10)[-1:])[0])
 
+    def test_marca_posterior_a_resposta(self):
+        dados = sessao("pc")[:-1] + [linha("custom", 28, customType="outro")] + sessao("pc", 20)[-1:]
+        self.assertEqual("pc", self.fechar(dados)[0])
+
+    def test_marca_depois_do_fechamento(self):
+        self.assertIsNone(self.fechar(sessao("pc")[:-1] + sessao("pc", 9)[-1:])[0])
+
+    def test_troca_dentro_do_mesmo_arquivo(self):
+        outra = [e.replace('"r"', '"s"') for e in sessao("mac", 20)[1:]]
+        self.assertIsNone(self.fechar(sessao("vps") + outra)[0])
+
+    def test_lacuna_dentro_do_mesmo_arquivo(self):
+        outra = sessao("mac", 20)[1].replace('"r"', '"s"')
+        self.assertIsNone(self.fechar(sessao("mac") + [outra])[0])
+
     def test_marca_estranha(self):
         self.assertIsNone(self.fechar(sessao(["vps"]))[0])
+
+    def test_medicao_remota_recebe_a_mesma_janela(self):
+        meta = self.worker("a", host="vps", started=utc(60), closed=utc(10))
+        with patch.object(self.crew.remote(), "ssh", return_value="null") as ssh:
+            self.metricas.medida(meta)
+        self.assertEqual(shlex.split(ssh.call_args.args[1])[-2:], [utc(60), utc(10)])
 
     def test_recolher_nao_retroatribui(self):
         self.sessao(self.worker("a", closed=utc(10)), sessao("mac"))

@@ -66,6 +66,13 @@ function locate(
   return { file: path.join(chiefDir(cwd), `${name}.json`), name };
 }
 
+function marcarExecucao(event: any) {
+  if (!event?.messageEntryId || !Array.isArray(event.entries)) return;
+  const hosts: Record<string, string> = { win32: "pc", darwin: "mac", linux: "vps" };
+  const data = { resposta: event.messageEntryId, maquina: hosts[process.platform] ?? null };
+  return { entries: [...event.entries, { type: "custom", customType: "crew-execucao", data }] };
+}
+
 function createRecord(pane: string | undefined) {
   let file: string | undefined;
   const body = {
@@ -179,10 +186,7 @@ export default function (pi: any) {
   pi.on("turn_end", async (event: any) => {
     if (inert) return;
     record.turnEnd(event?.message);
-    if (!file || !estadoDoAgente() || !event?.messageEntryId || !Array.isArray(event.entries)) return;
-    const hosts: Record<string, string> = { win32: "pc", darwin: "mac", linux: "vps" };
-    const data = { resposta: event.messageEntryId, maquina: hosts[process.platform] ?? null };
-    return { entries: [...event.entries, { type: "custom", customType: "crew-execucao", data }] };
+    if (file && estadoDoAgente()) return marcarExecucao(event);
   });
   pi.on("agent_start", async () => write("working"));
   pi.on("agent_settled", async () => {
