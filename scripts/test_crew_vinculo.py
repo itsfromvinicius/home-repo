@@ -73,6 +73,21 @@ class Vinculo(Base):
         self.assertNotEqual(a["tentativa"], b["tentativa"])
         self.assertNotEqual(a["artefatos"], b["artefatos"])
 
+    def test_aberturas_no_mesmo_segundo_e_fim_exclusivo(self):
+        segundo = self.inicio.replace(microsecond=0)
+        for i in (1, 4):
+            abertura = segundo + timedelta(milliseconds=i * 100)
+            fim = abertura + timedelta(milliseconds=200)
+            meta = dict(self.meta, started=abertura.isoformat())
+            self.crew.write_meta(meta)
+            self.produzir(abertura + timedelta(milliseconds=50))
+            if i == 4:
+                self.gravar(self.rel.parent / "saida/final.md", fim)
+            with patch.object(self.crew, "now", return_value=fim.isoformat()):
+                self.close("privado")
+            self.conferir(meta, i == 1)
+        self.assertEqual(len(list(self.pasta.glob("*.json"))), 2)
+
     def test_gravacao_tardia_nao_le_artefato_da_proxima(self):
         self.gravar(self.rel, self.inicio - timedelta(minutes=1), "`saida/final.md`")
         with patch.object(self.v, "salvar") as gravar:

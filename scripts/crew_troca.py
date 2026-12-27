@@ -82,7 +82,7 @@ def derrubar(a, abertura=None):
             conferir_abertura(meta, getattr(a, "abertura", abertura))
         avisos = recusar_de_novo(a, meta)
         notas = crew.take_down(meta, a.force) + avisos
-        meta["closed"] = crew.now()
+        meta["closed"] = crew.now("auto")
         with meta_trancado(nome):
             conferir_abertura(crew.read_meta(nome), abertura)
             vinculos = crew.module("crew_vinculo")

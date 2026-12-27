@@ -130,8 +130,8 @@ def sync_remote():
             print("remote sync failed (%s): %s" % (getattr(e, "step", "io"), getattr(e, "error", e)), file=sys.stderr)
 
 
-def now():
-    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+def now(fmt="seconds"):
+    return datetime.datetime.now().astimezone().isoformat(timespec=fmt)
 
 
 def posix(path):
@@ -465,7 +465,7 @@ def abrir_worker(a):
     meta = dict(name=name, repo=a.repo, repo_path=posix(path), task=task, type=a.type or load("model_routing.json").get("default"),
                 model=model, thinking=level, worktree=posix(worktree), branch=branch, base=base,
                 brief=posix(os.path.join(folder, "brief.md")), report=posix(os.path.join(folder, "report.md")),
-                state_file=posix(os.path.join(folder, "state.json")), started=now(),
+                state_file=posix(os.path.join(folder, "state.json")), started=now("auto"),
                 request=request, done_when=a.done)
     if frente:
         meta["frente"] = frente
@@ -722,11 +722,11 @@ def drop_folder(meta, notes):
 
 def cmd_close(a):
     meta = read_meta(a.name)
-    destino = module("crew_destino")
-    destino.recusar_fechar(meta, getattr(a, "herdeira", None))
+    regra = module("crew_destino")
+    regra.recusar_fechar(meta, getattr(a, "herdeira", None))
     merged = snapshot(meta, True)["merged"]
     if not a.force:
-        destino.recusar_com_trabalho(meta)
+        regra.recusar_com_trabalho(meta)
     meta, notes = module("crew_troca").derrubar(a, meta["started"])
     if merged:
         module("crew_conversa").fechar_perguntas(a.name)

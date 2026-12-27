@@ -2,7 +2,6 @@ import os
 import re
 import stat
 import tempfile
-import time
 from datetime import datetime
 from pathlib import Path
 
@@ -99,7 +98,7 @@ def capturar(meta, notas):
         tentativa = h.opaco(chave, "tentativa", meta["name"], h.utc(inicio))
         registro = dict(schema=1, tentativa=tentativa, utc=h.utc(fim), estado="erro", artefatos=None)
         if fim >= inicio:
-            janela = inicio.timestamp(), min(time.time(), fim.timestamp() + 1)
+            janela = inicio.timestamp(), fim.timestamp()
             try:
                 registro["estado"], registro["artefatos"] = observar(meta, chave, tentativa, janela)
             except FALHAS:
