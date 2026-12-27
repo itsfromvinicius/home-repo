@@ -150,7 +150,14 @@ def _desfazer(pasta, numero):
     return _anotar(pasta, {"id": numero, "o_que": "desfazer"})
 
 
+def alvo(pedido):
+    numero = pedido.get("id")
+    return isinstance(numero, str) and re.fullmatch(r"[0-9]{1,19}", numero) and "pedido" not in pedido
+
+
 def registrar(pasta, pedido):
+    if not alvo(pedido):
+        raise revisar.Recusa("Sem alvo.")
     with guarda.tranca(guarda.pasta_privada(pasta.parent / PASTA) / "toques"):
         return _decidir(pasta, pedido)
 
