@@ -7,6 +7,10 @@ article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid va
 .rosto { width: 44px; height: 44px; flex: none; border-radius: 50%; object-fit: cover; }
 .ver { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--tinta); font-weight: 700; }
 .dele, .texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; }
+.especie { justify-self: start; margin: 0; padding: 2px 10px; border: 2px solid var(--tinta); font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.artigo { display: grid; gap: 4px; padding: 10px; border: 2px solid var(--tinta); border-radius: 12px; overflow-wrap: anywhere; }
+.artigo b { font-size: 19px; line-height: 1.25; }
+.vista { margin: 0; color: var(--apoio); font-size: 15px; overflow-wrap: anywhere; }
 .midia { display: grid; gap: 4px; }
 .midia:not([data-n="1"]) { grid-template-columns: 1fr 1fr; }
 .anexo { display: block; width: 100%; height: 100%; max-height: 480px; object-fit: cover; border-radius: 12px; }

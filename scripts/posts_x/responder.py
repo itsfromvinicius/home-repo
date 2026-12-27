@@ -14,6 +14,7 @@ BOTOES = ("reply", "quote")
 ARQUIVO = re.compile(r"[0-9a-f]{12,64}\.(jpg|png|webp)")
 TIPOS = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 MAIOR_TEXTO = 280
+ESPECIES = ("texto", "foto", "video", "artigo", "citacao", "resposta")
 
 
 def _linhas(arquivo):
@@ -34,6 +35,8 @@ def _toques(pasta):
             numero, o_que, tipo = str(toque.get("id")), toque.get("o_que"), str(toque.get("tipo"))
             if o_que == "usei":
                 abertos.setdefault(numero, {})[tipo] = str(toque.get("texto", ""))
+            elif o_que == "desfazer":
+                fechados.pop(numero, None)
             else:
                 fechados.setdefault(numero, set()).add(tipo if o_que == "postei" else str(o_que))
     return fechados, abertos
@@ -68,7 +71,21 @@ def _post(cru):
     post = {chave: str(cru.get(chave) or "") for chave in ("nome", "autor", "texto")}
     imagens = cru.get("imagens")
     imagens = [nome for nome in map(_arquivo, imagens if isinstance(imagens, list) else []) if nome]
-    return post | {"foto": _arquivo(cru.get("foto")), "imagens": imagens[:4], "video": _arquivo(cru.get("video"))}
+    post |= {"foto": _arquivo(cru.get("foto")), "imagens": imagens[:4], "video": _arquivo(cru.get("video"))}
+    return post | {"artigo": _artigo(cru.get("artigo"))}
+
+
+def _artigo(cru):
+    if not isinstance(cru, dict) or not cru.get("titulo"):
+        return None
+    return {chave: str(cru.get(chave) or "") for chave in ("titulo", "resumo")}
+
+
+def _especie(dito, post):
+    if dito in ESPECIES:
+        return dito
+    vistos = (("artigo", "artigo"), ("video", "video"), ("imagens", "foto"), ("citado", "citacao"), ("resposta_a", "resposta"))
+    return next((especie for campo, especie in vistos if post[campo]), "")
 
 
 def imagem(pasta, nome):
@@ -86,14 +103,14 @@ def _item(cru, agora, toques):
     if not link or link[1] != cru.get("id") or not momento:
         return None
     fechados, abertos = (lado.get(link[1], ()) for lado in toques)
-    if "nao_serve" in fechados:
-        return None
     abertos = dict(abertos or {})
-    rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo) and tipo not in fechados}
-    if not rascunhos:
+    rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo)}
+    if fechados or not rascunhos:
         return None
     campos = _post(cru) | {"id": link[1], "link": link[0], "resposta_a": str(cru.get("resposta_a") or "")}
     campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
+    campos["especie"] = _especie(cru.get("tipo"), campos)
+    campos["visto"] = " ".join(str(cru.get("visto") or "").split())
     return campos | {"publicado_em": momento.astimezone(timezone.utc).isoformat(), "rascunhos": rascunhos, "abertos": [tipo for tipo in rascunhos if tipo in abertos]}
 
 
@@ -131,7 +148,24 @@ def _usei(item, pedido):
     return {"tipo": tipo, "texto": texto}
 
 
+def _anotar(pasta, linha):
+    linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    arquivo = guarda.pasta_privada(pasta.parent / PASTA) / "retorno.jsonl"
+    with open(os.open(arquivo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as aberto:
+        aberto.write(json.dumps(linha, ensure_ascii=False) + "\n")
+    return {}
+
+
+def _desfazer(pasta, numero):
+    fechado = _toques(pasta)[0].get(numero)
+    if not fechado or "nao_serve" in fechado:
+        raise revisar.Recusa("não há Postei para desfazer")
+    return _anotar(pasta, {"id": numero, "o_que": "desfazer"})
+
+
 def registrar(pasta, pedido):
+    if pedido.get("o_que") == "desfazer":
+        return _desfazer(pasta, str(pedido.get("id")))
     item = next((item for item in dados(pasta)["itens"] if item["id"] == pedido.get("id")), None)
     o_que = pedido.get("o_que")
     if not item or o_que not in ("usei", "postei", "nao_serve"):
@@ -143,8 +177,4 @@ def registrar(pasta, pedido):
         if pedido.get("tipo") not in item["abertos"]:
             raise revisar.Recusa("não anotei: esse botão ainda não foi aberto no X")
         linha["tipo"] = pedido["tipo"]
-    linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    arquivo = guarda.pasta_privada(pasta.parent / PASTA) / "retorno.jsonl"
-    with open(os.open(arquivo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as aberto:
-        aberto.write(json.dumps(linha, ensure_ascii=False) + "\n")
-    return {}
+    return _anotar(pasta, linha)

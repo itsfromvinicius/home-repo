@@ -73,6 +73,33 @@ class Responder(Tela):
         self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
         self.foto("responder-4-como-no-x")
 
+    def test_tipo_artigo_midia_vista_e_texto_longo_sem_corte(self):
+        artigo = {"titulo": "Um artigo inventado", "resumo": LONGO}
+        self.escrever(self.item("2006000000000000001", 1, texto=LONGO * 3, reply=LONGO, tipo="artigo", artigo=artigo, visto="vídeo: não vi"))
+        self.abrir()
+        self.pagina.click('.abas a[href="responder.html"]')
+        self.pagina.wait_for_selector("article")
+        self.assertEqual(self.pagina.text_content(".especie"), "Artigo")
+        self.assertEqual(self.pagina.inner_text(".artigo b"), "Um artigo inventado")
+        self.assertEqual(self.pagina.inner_text(".vista"), "Modelo · vídeo: não vi")
+        cortados = "[...document.querySelectorAll('textarea, .dele, .artigo .texto')].filter(e => e.scrollHeight > e.clientHeight + 1).length"
+        self.assertEqual(self.pagina.evaluate(cortados), 0)
+        self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        self.foto("responder-5-artigo-e-texto-longo")
+
+    def test_postei_tira_o_post_e_desfazer_traz_de_volta(self):
+        self.entrar()
+        caixa = 'article[data-id="2006000000000000001"] [data-tipo="reply"]'
+        with self.pagina.expect_popup() as aberta:
+            self.pagina.click(f"{caixa} .abrir")
+        aberta.value.close()
+        self.pagina.click(f'{caixa} [data-a="postei"]')
+        self.artigos(1)
+        self.pagina.click('#aviso [data-a="desfazer"]')
+        self.artigos(2)
+        self.pagina.wait_for_selector(f"{caixa} .aberto")
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei", "desfazer"])
+
     def test_a_tela_de_posts_com_index_antigo_nao_para(self):
         erros = []
         self.pagina.on("pageerror", lambda erro: erros.append(str(erro)))

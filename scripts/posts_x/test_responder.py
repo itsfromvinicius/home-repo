@@ -60,10 +60,18 @@ class Lista(ComRascunhos):
         with self.assertRaises(revisar.Recusa):
             responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "quote"})
         responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
-        self.assertEqual(list(responder.dados(self.pasta)["itens"][0]["rascunhos"]), ["quote"])
+        self.assertEqual(self.ids(), ["2"])
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "1", "o_que": "nao_serve"})
+        responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
+        self.assertEqual(self.ids(), ["1", "2"])
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
         responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
         self.assertEqual(self.ids(), ["1"])
-        um, _, dois = self.anotado()
+        with self.assertRaises(revisar.Recusa):
+            responder.registrar(self.pasta, {"id": "2", "o_que": "desfazer"})
+        um, *_, dois = self.anotado()
         self.assertEqual((um["autor"], um["o_que"], um["tipo"], um["texto"]), ("exemplo_ana", "usei", "reply", "Mudei o texto."))
         self.assertEqual(set(dois), {"id", "autor", "o_que", "quando"})
 
@@ -79,6 +87,14 @@ class Lista(ComRascunhos):
         self.assertEqual(responder.imagem(self.pasta, "0123456789ab.jpg"), ("image/jpeg", b"jpg"))
         (pasta.parent / "fora.jpg").write_bytes(b"fora")
         self.assertIsNone(responder.imagem(self.pasta, "../fora.jpg"))
+
+    def test_tipo_artigo_e_o_que_o_modelo_viu(self):
+        artigo = {"titulo": "Título", "resumo": "Resumo", "outro": 1}
+        itens = [self.item("1", 1, tipo="artigo", artigo=artigo, visto="vídeo:\nnão vi"), self.item("2", 2, tipo="inventado", video="0f9e8d7c6b5a.jpg")]
+        self.escrever(*itens, self.item("3", 3, artigo={"resumo": "sem título"}))
+        um, dois, tres = responder.dados(self.pasta)["itens"]
+        self.assertEqual((um["especie"], um["artigo"], um["visto"]), ("artigo", {"titulo": "Título", "resumo": "Resumo"}, "vídeo: não vi"))
+        self.assertEqual((dois["especie"], tres["especie"], tres["artigo"], tres["visto"]), ("video", "", None, ""))
 
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
