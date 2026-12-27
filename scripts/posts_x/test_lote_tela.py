@@ -5,6 +5,15 @@ from scripts.posts_x import lote_tela, test_tela_pagina
 
 
 class Compartilhar(unittest.TestCase):
+    def test_outro_tamanho_mantem_o_preparo_original(self):
+        for tamanho in (3, 5):
+            with self.subTest(tamanho), patch.object(test_tela_pagina, "sync_playwright") as iniciar:
+                lote = lote_tela.Lote(unittest.FunctionTestCase(lambda: None) for _ in range(tamanho))
+                resultado = lote.run(unittest.TestResult())
+                self.assertEqual(resultado.testsRun, tamanho)
+                self.assertTrue(resultado.wasSuccessful())
+                iniciar.assert_not_called()
+
     def rodar(self, falha):
         visitas = []
         navegadores = [Mock(contexts=[]) for _ in range(4)]
