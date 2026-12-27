@@ -4,6 +4,8 @@ const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
 const DE_NOVO = 60e3;
 const escrito = new Map();
+const decidindo = new Set();
+const rabisco = new Map();
 let copia = null;
 let tentativa = 0;
 let itens = [];
@@ -32,7 +34,15 @@ function acao(item, tipo) {
 const bloco = (item, tipo) => `<div class="rascunho" data-tipo="${tipo}">
   <label><span class="selo">${NOMES[tipo]}</span><textarea rows="3" maxlength="280">${limpo(textoDe(item, tipo))}</textarea></label>
   <button class="ver-escrita" data-escrita="${limpo(item.id)}" data-base="${limpo(item.rascunhos[tipo])}">Ver a escrita</button>
-  <div class="acao">${acao(item, tipo)}</div>${item.abertos.includes(tipo) ? ABERTO : ""}</div>`;
+  <div class="acao">${acao(item, tipo)}</div>${item.abertos.includes(tipo) ? ABERTO : ""}${decisao(item, tipo)}</div>`;
+const daVersao = (item, tipo) => `${item.id}:${tipo}:${item.versoes[tipo]}`;
+function decisao(item, tipo) {
+  const nota = item.notas[tipo] ? `<p class="nota-dada">Sua nota: ${limpo(item.notas[tipo])}</p>` : "";
+  const chave = daVersao(item, tipo);
+  if (!decidindo.has(chave)) return `${nota}<button class="mais" data-a="decidir">Nota, refazer ou recusar</button>`;
+  return `${nota}<textarea class="nota" rows="2" maxlength="500" aria-label="Nota sobre este rascunho">${limpo(rabisco.get(chave) ?? "")}</textarea>
+  <div class="decisao"><button data-a="nota">Guardar nota</button><button data-a="devolvida">Refazer este</button><button data-a="recusada">Recusar este</button></div>`;
+}
 const foto = (nome, classe) => `<img class="${classe}" src="responder/img/${limpo(nome)}" alt="">`;
 const midia = (post) => {
   const capas = post.imagens.map((nome) => foto(nome, "anexo")).join("");
@@ -145,11 +155,46 @@ function desfazer(id) {
 }
 const deQuem = (alvo) => itens.find((item) => item.id === alvo.closest("article").dataset.id);
 
+const ANOTADO = {
+  nota: "Nota guardada.",
+  devolvida: "Pedido de refazer guardado.",
+  recusada: "Rascunho recusado.",
+};
+async function decidir(botao) {
+  const caixa = botao.closest(".rascunho");
+  const item = deQuem(caixa);
+  const { tipo } = caixa.dataset;
+  const chave = daVersao(item, tipo);
+  const o_que = botao.dataset.a;
+  if (o_que === "decidir") {
+    decidindo.add(chave);
+    pintar();
+    return;
+  }
+  const texto = rabisco.get(chave) ?? "";
+  if (o_que === "nota" && !texto.trim()) {
+    avisar("Escreva a nota antes de guardar.");
+    return;
+  }
+  botao.blur();
+  const pedido = { id: item.id, o_que, tipo, versao: item.versoes[tipo], texto, rascunho: textoDe(item, tipo) };
+  if (!(await anotar(pedido))) return;
+  decidindo.delete(chave);
+  rabisco.delete(chave);
+  if (o_que !== "nota") escrito.delete(`${item.id}:${tipo}`);
+  avisar(ANOTADO[o_que]);
+  pintar();
+}
+
 document.addEventListener("input", (e) => {
   const caixa = e.target.closest(".rascunho");
   if (!caixa) return;
   const item = deQuem(caixa);
   const { tipo } = caixa.dataset;
+  if (e.target.matches(".nota")) {
+    rabisco.set(daVersao(item, tipo), e.target.value);
+    return;
+  }
   escrito.set(`${item.id}:${tipo}`, e.target.value);
   repintarAcao(item, caixa);
 });
@@ -168,6 +213,10 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('.abrir, .nao, [data-a="postei"]')) document.activeElement?.blur();
   const abrir = e.target.closest(".abrir");
   const botaoCopiar = e.target.closest(".copiar");
+  const botaoDecidir = e.target.closest(
+    '[data-a="decidir"], [data-a="nota"], [data-a="devolvida"], [data-a="recusada"]',
+  );
+  if (botaoDecidir) return decidir(botaoDecidir);
   if (abrir) abrirNoX(abrir, e);
   else if (botaoCopiar) copiar(botaoCopiar);
   else if (e.target.closest('[data-a="postei"]')) {

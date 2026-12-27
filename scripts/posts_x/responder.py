@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -14,6 +15,9 @@ BOTOES = ("reply", "quote")
 ARQUIVO = re.compile(r"[0-9a-f]{12,64}\.(jpg|png|webp)")
 TIPOS = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 MAIOR_TEXTO = 280
+MAIOR_NOTA = 500
+DECISOES = "decisoes-versao.jsonl"
+FORA = ("devolvida", "recusada")
 
 
 def _linhas(arquivo):
@@ -39,6 +43,37 @@ def _toques(pasta):
             else:
                 fechados.setdefault(numero, set()).add(tipo if o_que == "postei" else str(o_que))
     return fechados, abertos
+
+
+def _decisoes(pasta):
+    fora, abertos, notas = set(), set(), {}
+    for linha in _linhas(pasta.parent / PASTA / DECISOES):
+        if not isinstance(linha, dict):
+            continue
+        numero, tipo, versao = (str(linha.get(chave)) for chave in ("id", "tipo", "versao"))
+        if linha.get("o_que") in FORA:
+            fora.add((numero, tipo, versao))
+            abertos.add((numero, tipo, str(linha.get("aberto"))))
+        elif linha.get("o_que") == "nota":
+            notas[(numero, tipo, versao)] = str(linha.get("texto", ""))
+    return fora, abertos, notas
+
+
+def _marca(texto):
+    return hashlib.sha256(texto.encode()).hexdigest()[:12]
+
+
+def _rascunhos(cru, numero, abertos, decisoes):
+    fora, velhos, notas = decisoes
+    versoes = {tipo: _marca(str(cru[tipo])) for tipo in BOTOES if cru.get(tipo)}
+    versoes = {tipo: versao for tipo, versao in versoes.items() if (numero, tipo, versao) not in fora}
+    abertos = {tipo: texto for tipo, texto in abertos.items() if (numero, tipo, texto) not in velhos}
+    return {
+        "rascunhos": {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in versoes},
+        "versoes": versoes,
+        "notas": {tipo: notas[(numero, tipo, v)] for tipo, v in versoes.items() if (numero, tipo, v) in notas},
+        "abertos": [tipo for tipo in versoes if tipo in abertos],
+    }
 
 
 def _do_dia(pasta, dia):
@@ -80,7 +115,7 @@ def imagem(pasta, nome):
     return TIPOS[arquivo.suffix[1:]], arquivo.read_bytes()
 
 
-def _item(cru, agora, toques):
+def _item(cru, agora, toques, decisoes):
     if not isinstance(cru, dict):
         return None
     link = LINK.fullmatch(str(cru.get("link")))
@@ -89,16 +124,12 @@ def _item(cru, agora, toques):
         return None
     fechados, abertos = (lado.get(link[1], ()) for lado in toques)
     abertos = dict(abertos or {})
-    rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo)}
-    if fechados or not rascunhos:
+    lados = _rascunhos(cru, link[1], abertos, decisoes)
+    if fechados or not lados["rascunhos"]:
         return None
     campos = _post(cru) | {"id": link[1], "link": link[0], "resposta_a": str(cru.get("resposta_a") or "")}
     campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
-    return campos | {
-        "publicado_em": momento.astimezone(timezone.utc).isoformat(),
-        "rascunhos": rascunhos,
-        "abertos": [tipo for tipo in rascunhos if tipo in abertos],
-    }
+    return campos | lados | {"publicado_em": momento.astimezone(timezone.utc).isoformat()}
 
 
 def _aviso(pasta, itens):
@@ -114,10 +145,11 @@ def _aviso(pasta, itens):
 def dados(pasta):
     agora = marcar.agora_no_fuso(pasta)
     toques, itens, falha = _toques(pasta), {}, False
+    decisoes = _decisoes(pasta)
     for dia in (agora - DIA, agora):
         crus = _do_dia(pasta, dia)
         falha = falha or crus is None
-        for item in filter(None, (_item(cru, agora, toques) for cru in crus or [])):
+        for item in filter(None, (_item(cru, agora, toques, decisoes) for cru in crus or [])):
             itens[item["id"]] = item
     novos = sorted(itens.values(), key=lambda item: item["publicado_em"], reverse=True)
     return {"itens": novos, "falha": falha, "aviso": _aviso(pasta, itens)}
@@ -135,12 +167,28 @@ def _usei(item, pedido):
     return {"tipo": tipo, "texto": texto}
 
 
-def _anotar(pasta, linha):
+def _anotar(pasta, linha, nome="retorno.jsonl"):
     linha["quando"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    arquivo = guarda.pasta_privada(pasta.parent / PASTA) / "retorno.jsonl"
+    arquivo = guarda.pasta_privada(pasta.parent / PASTA) / nome
     with open(os.open(arquivo, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as aberto:
         aberto.write(json.dumps(linha, ensure_ascii=False) + "\n")
     return {}
+
+
+def _por_versao(pasta, item, pedido):
+    tipo, o_que = pedido.get("tipo"), pedido["o_que"]
+    if not item or tipo not in item["rascunhos"] or pedido.get("versao") != item["versoes"][tipo]:
+        raise revisar.Recusa("não anotei: essa versão já saiu")
+    nota, visto = str(pedido.get("texto") or "").strip(), pedido.get("rascunho")
+    if len(nota) > MAIOR_NOTA or (o_que == "nota" and not nota):
+        raise revisar.Recusa("não anotei: nota vazia ou grande demais")
+    if not isinstance(visto, str) or len(visto) > MAIOR_TEXTO:
+        raise revisar.Recusa("não anotei: rascunho grande demais")
+    linha = {"id": item["id"], "tipo": tipo, "versao": item["versoes"][tipo], "o_que": o_que}
+    linha |= {"texto": nota, "rascunho": visto}
+    if tipo in item["abertos"]:
+        linha["aberto"] = item["rascunhos"][tipo]
+    return _anotar(pasta, linha, DECISOES)
 
 
 def _desfazer(pasta, numero):
@@ -160,6 +208,8 @@ def _decidir(pasta, pedido):
         return _desfazer(pasta, str(pedido.get("id")))
     item = next((item for item in dados(pasta)["itens"] if item["id"] == pedido.get("id")), None)
     o_que = pedido.get("o_que")
+    if o_que == "nota" or o_que in FORA:
+        return _por_versao(pasta, item, pedido)
     if not item or o_que not in ("usei", "postei", "nao_serve"):
         raise revisar.Recusa("este já saiu da lista")
     linha = {"id": item["id"], "autor": item["autor"], "o_que": o_que}

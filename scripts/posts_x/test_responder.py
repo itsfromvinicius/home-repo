@@ -156,6 +156,56 @@ class Lista(ComRascunhos):
         self.assertFalse((self.pasta.parent / responder.PASTA / "retorno.jsonl").exists())
 
 
+class PorVersao(ComRascunhos):
+    def item_1(self):
+        return responder.dados(self.pasta)["itens"][0]
+
+    def toque(self, o_que, tipo="reply", **mais):
+        item = self.item_1()
+        pedido = {"id": "1", "o_que": o_que, "tipo": tipo, "versao": item["versoes"][tipo], "texto": ""}
+        responder.registrar(self.pasta, pedido | {"rascunho": item["rascunhos"][tipo]} | mais)
+
+    def test_nota_e_recusa_nao_tocam_o_retorno_nem_o_outro_lado(self):
+        self.escrever(self.item("1", 1))
+        self.toque("nota", texto="mais curto")
+        self.assertEqual(self.item_1()["notas"], {"reply": "mais curto"})
+        self.toque("recusada", rascunho="Editado antes de recusar")
+        self.assertEqual(list(self.item_1()["rascunhos"]), ["quote"])
+        self.assertEqual((responder.resumo(self.pasta)["responder"], self.item_1()["notas"]), (1, {}))
+        self.assertFalse((self.pasta.parent / responder.PASTA / "retorno.jsonl").exists())
+
+    def test_versao_vencida_e_alvo_errado_sao_recusados_e_a_nova_volta(self):
+        self.escrever(self.item("1", 1, quote=""))
+        velha = self.item_1()["versoes"]["reply"]
+        self.escrever(self.item("1", 1, quote="", reply="Outro texto?"))
+        for mais in ({"versao": velha}, {"id": "2"}, {"tipo": "quote"}):
+            with self.subTest(mais=mais), self.assertRaises(revisar.Recusa):
+                pedido = {"id": "1", "o_que": "recusada", "tipo": "reply", "rascunho": "x"}
+                responder.registrar(self.pasta, pedido | {"versao": self.item_1()["versoes"]["reply"]} | mais)
+        self.toque("devolvida")
+        self.assertEqual(self.ids(), [])
+        self.escrever(self.item("1", 1, quote="", reply="Terceiro texto?"))
+        self.assertEqual(self.item_1()["rascunhos"], {"reply": "Terceiro texto?"})
+
+    def test_texto_aberto_da_versao_recusada_nao_contamina_a_nova(self):
+        self.escrever(self.item("1", 1, quote=""))
+        responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "Editado e aberto"})
+        self.toque("recusada")
+        self.escrever(self.item("1", 1, quote="", reply="Versão nova?"))
+        self.assertEqual((self.item_1()["rascunhos"], self.item_1()["abertos"]), ({"reply": "Versão nova?"}, []))
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei"])
+
+    def test_retorno_antigo_continua_valendo(self):
+        self.escrever(self.item("1", 1), self.item("2", 2))
+        responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
+        responder.registrar(self.pasta, {"id": "1", "o_que": "usei", "tipo": "reply", "texto": "Aberto"})
+        self.toque("nota", texto="ok")
+        responder.registrar(self.pasta, {"id": "1", "o_que": "postei", "tipo": "reply"})
+        self.assertEqual(self.ids(), [])
+        responder.registrar(self.pasta, {"id": "1", "o_que": "desfazer"})
+        self.assertEqual((self.ids(), self.item_1()["notas"]), (["1"], {"reply": "ok"}))
+
+
 class PeloApp(ComRascunhos):
     def setUp(self):
         super().setUp()
