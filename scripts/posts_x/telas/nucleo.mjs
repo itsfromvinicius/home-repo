@@ -57,6 +57,7 @@ export function soltar() {
   livre = globalThis.performance.now() + RESPIRO;
   clearTimeout(solta);
   solta = setTimeout(() => {
+    livre = Math.max(livre, globalThis.performance.now());
     $("#app").inert = preso;
   }, RESPIRO);
 }

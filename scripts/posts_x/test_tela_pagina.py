@@ -101,7 +101,7 @@ class Tela(DoApp):
 
     def abrir_o(self, numero):
         self.tocar("lista")
-        self.tocar("focar", f'[data-id="{numero}"]')
+        self.pagina.click(f'#folha [data-a="focar"][data-id="{numero}"]')
 
     def sem_aviso(self):
         self.pagina.evaluate("document.querySelector('#aviso').hidden = true")
