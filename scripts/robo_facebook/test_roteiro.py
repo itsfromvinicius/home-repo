@@ -8,6 +8,7 @@ from scripts.robo_facebook.test_tela import navegador_existe
 
 CURTA, LONGA = "EAA" + "c" * 40, "EAA" + "L" * 60
 CERTAS = "pages_show_list, pages_read_engagement, pages_manage_posts, public_profile"
+INSTAGRAM_ERRADO = ("instagram_basic", "instagram_manage_contents", "instagram_basic, instagram_manage_contents, instagram_content_publish")
 EXPLORER = f"<button>Generate Access Token</button><input value='{CURTA}'>"
 DEBUG = """<input><button onclick="r.hidden=false">Debug</button><div id=r hidden><p>APP</p><p>PERMISSOES</p>
 <button onclick="l.textContent='EAA'+'L'.repeat(60)">Extend Access Token</button><p id=l></p></div>"""
@@ -54,10 +55,21 @@ class NoRoteiro(unittest.TestCase):
         self.assertIn("combinadas", self.pedir("levar"))
         self.assertIn("memória", self.pedir("estender"))
         resposta, chamado = self.guardar(return_value=subprocess.CompletedProcess([], 0, "deu certo", ""))
-        self.assertEqual(resposta, "chave guardada")
+        self.assertEqual(resposta, "chave guardada, SEM Instagram")
+        self.assertNotIn("--instagram", chamado.call_args.args[0])
         self.assertEqual(chamado.call_args.kwargs["input"], LONGA)
         self.assertNotIn(LONGA, " ".join(chamado.call_args.args[0]))
         self.assertIn("primeiro: estender", self.pedir("guardar"))
+
+    def test_com_as_duas_do_instagram_guarda_as_duas_chaves(self):
+        self.permissoes = CERTAS + ", instagram_basic, instagram_manage_contents"
+        self.assertIn("combinadas, com Instagram", self.pedir("levar"))
+        self.pedir("estender")
+        dito = "Página: deu certo\nInstagram: ERRO, a conta não é a nossa; nada foi guardado"
+        resposta, chamado = self.guardar(return_value=subprocess.CompletedProcess([], 3, dito, ""))
+        self.assertIn("saiu com 3: Página: deu certo", resposta)
+        self.assertEqual(chamado.call_args.args[0][-1], "--instagram")
+        self.assertEqual(self.guardar(return_value=subprocess.CompletedProcess([], 0, "", ""))[0], "chave guardada, com Instagram")
 
     def test_falha_ao_guardar_aparece_sem_a_chave(self):
         self.pedir("levar")
@@ -67,7 +79,7 @@ class NoRoteiro(unittest.TestCase):
             self.assertIn("não respondeu", self.guardar(side_effect=erro)[0])
 
     def test_permissao_a_mais_a_menos_ou_app_errado_nao_deixa_estender(self):
-        for app, permissoes in (("canal-envio", CERTAS + ", ads_management"), ("canal-envio", "pages_show_list"), ("outro", CERTAS)):
+        for app, permissoes in (("canal-envio", CERTAS + ", ads_management"), ("canal-envio", "pages_show_list"), ("outro", CERTAS), *(("canal-envio", f"{CERTAS}, {mais}") for mais in INSTAGRAM_ERRADO)):
             with self.subTest(app=app, permissoes=permissoes):
                 self.app, self.permissoes = app, permissoes
                 self.roteiro.pagina.goto(self.modulo.LUGARES["explorer"])

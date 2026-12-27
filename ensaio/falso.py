@@ -7,7 +7,7 @@ INT=H+"<title>INTEG</title><h1>Pessoa Secreta</h1><p>outro app</p><p>canal-envio
 EXP=H+"""<title>EXPLORER</title><button onclick="this.textContent='canal-envio'" aria-label="Meta App">app</button><button>Get User Access Token</button><input id=t aria-label=token>
 <button onclick="open('https://www.facebook.com/v25.0/dialog/oauth','c','width=520,height=600')">Generate Access Token</button><script>addEventListener('message',e=>t.value=e.data)</script>"""
 CONS=H+"<title>CONSENT</title><p>canal-envio quer publicar</p><input type=password id=s autofocus aria-label=senha><button onclick=\"if(s.value==='abc'){opener.postMessage('EAA'+'x'.repeat(40),'*');window.close()}\">Continue</button>"
-DEB=H+"<title>DEBUG</title><input id=d aria-label=token><button onclick='r.hidden=0'>Debug</button><div id=r hidden><p>App 1806 : canal-envio</p><p>pages_show_list, pages_read_engagement, pages_manage_posts, public_profile</p><button onclick=\"l.textContent='EAA'+'L'.repeat(60)\">Extend Access Token</button><p id=l style='font-size:9px'></p></div>"
+DEB=H+"<title>DEBUG</title><input id=d aria-label=token><button onclick='r.hidden=0'>Debug</button><div id=r hidden><p>App 1806 : canal-envio</p><p>pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_manage_contents, public_profile</p><button onclick=\"l.textContent='EAA'+'L'.repeat(60)\">Extend Access Token</button><p id=l style='font-size:9px'></p></div>"
 class R(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):

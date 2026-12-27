@@ -38,7 +38,7 @@ def main():
         if len(sys.argv)>1: input()
         toca(*json.loads(os.environ.get("CAMPO","[200,150]"))); escreve("abc"); foto("6-senha-no-consentimento"); toca(*json.loads(os.environ.get("CONT","[200,220]"))); time.sleep(2); foto("7-voltou")
         pedir("retomar"); o=pedir("foto"); tem("há chave",o)
-        tem("combinadas",pedir("levar")); tem("há chave",pedir("foto")); tem("memória",pedir("estender")); tem("não parece uma chave",pedir("guardar")); tem("chave guardada",pedir("guardar")); tem("primeiro: estender",pedir("guardar"))
+        tem("combinadas, com Instagram",pedir("levar")); tem("há chave",pedir("foto")); tem("memória",pedir("estender")); tem("não parece uma chave",pedir("guardar")); tem("chave guardada, com Instagram",pedir("guardar")); tem("primeiro: estender",pedir("guardar"))
         portas=subprocess.run("ss -ltnp | grep -E 'chrome|python' | awk '{print $4}'",shell=True,capture_output=True,text=True).stdout; print("portas:",portas.split()); assert not any(x in portas for x in (":9247",":9222",":9237")),portas
         args=subprocess.run("ps -eo args | grep '^/opt/google/chrome/chrome .*ensaio-facebook' | grep -v type=",shell=True,capture_output=True,text=True).stdout; r=[a for a in args.split() if "remote" in a]; print("remote:",r); assert r==["--remote-debugging-pipe"],r
         p.on("dialog",lambda d:d.accept()); p.click("#fim"); time.sleep(6); o=cmd("estado"); assert " active" not in o,o
