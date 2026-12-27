@@ -55,6 +55,13 @@ class Fluxos(unittest.TestCase):
                     [nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto]
                 )
 
+    def test_outra_etiqueta_nao_fica_na_fila_do_agente(self):
+        for nome, rotulo in FLUXOS.items():
+            with self.subTest(nome=nome):
+                grupo = re.search(r"^concurrency:\n  group: (.+)$", jobs(nome)[0], re.M)[1]
+                self.assertTrue(grupo.startswith(f"${{{{ github.event.label.name == '{rotulo}' && "), grupo)
+                self.assertTrue(grupo.endswith("|| format('ignore-{0}', github.run_id) }}"), grupo)
+
     def test_nada_roda_desligado_nem_antes_do_porteiro(self):
         for nome, rotulo in FLUXOS.items():
             _, partes = jobs(nome)
