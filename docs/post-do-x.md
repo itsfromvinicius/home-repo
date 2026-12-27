@@ -18,10 +18,14 @@ python -m scripts.aprender.papel revisor --post ID --pedido PEDIDO.md --nota NOT
 ```
 
 - **Fila:** cada papel tem uma vaga na máquina inteira. O segundo pedido espera o primeiro, por ordem de chegada; processo morto solta a vaga. O check de escrita usa a vaga do revisor.
+- **Prioridade:** pedido de post em `mudando` (nota dele) passa na frente de quem espera; quem já está sendo atendido termina. Teste usa `--teste`: passa por último e não chama enquanto houver nota dele esperando.
 - **Contexto limpo:** cada pedido é uma sessão nova, que recebe só as regras vivas, o gosto dele (o que aprovou e o que devolveu com motivo), o pedido e a nota. O comando junta as duas primeiras sozinho.
 - **O revisor não vê rascunho anterior** nem o raciocínio do escritor. As versões velhas do mesmo post saem do gosto dele, e o comando recusa o pedido que traz uma delas.
 - **Cota do Gemini acabou:** o comando avisa a hora da volta, espera e segue sozinho, sempre com o mesmo modelo. Enquanto espera, solta a vaga; na volta, junta de novo as regras e o gosto. O check de escrita não espera: sai com 2 e diz a hora.
 - **Check de escrita:** rascunho passa só no código (`--so-codigo`). O Neon faz uma revisão inteira, no texto escolhido para o dono, com `--post ID`; depois, uma volta só nos lados que reprovaram ([a economia](video/escrita-post.md#a-economia-de-neon)).
+- **O escritor confere o PEDIDO antes de chamar:** modelo com versão fora de `modelos-em-uso.json` (na pasta da persona) e fonte de fora em FATOS sem data (só o ano não vale) saem com 2, com a linha e o conserto.
+- **Mesma linha devolvida duas vezes:** o escritor pede sozinho três opções só dela; o resto do texto fica letra por letra. Em pedido de três textos (`versoes`, `blocos`, `pt`, `sentido`, `imagens`), o formato de resposta continua o mesmo, e `--mostrar` imprime o pedido que o escritor recebe.
+- **Leitor sem contexto:** antes do revisor, pode ler só o TEXTO. `posts/leitor.json` na pasta da persona: `{"modo": "desligado"}` (igual a não ter o arquivo), `anota` (grava em `posts/leitor.jsonl`) ou `barra` (devolve `refaz`).
 - **`refaz` vira pedido novo:** se o motivo for verdadeiro, escreva-o na nota e chame o escritor de novo. `--mostrar` imprime o pedido inteiro, sem gastar.
 
 Para a spec, rode `python -m scripts.aprender.caderno --regras` e cole nela o selo: o check de escrita avisa quando ele falta ou quando o dono decidiu alguma coisa depois.

@@ -10,6 +10,7 @@ SEM_TEXTO_PELA_LIMPEZA = {
     "agy_isolada.py",
     "agy_preso.py",
     "crew_agy.py",
+    "crew_cota_inline.py",
     "video/montar/depois.py",
     "video/revisar/neon.py",
 }

@@ -9,6 +9,7 @@ import {
   doDia,
   falhas,
   hoje,
+  horaEm,
   icone,
   ligadosHoje,
   limpo,
@@ -124,7 +125,10 @@ const ESTADOS = {
   duvida: (p) => (p.robo?.estado === "duvida" ? "NÃO SEI: confira no X" : "Não sei, confira"),
   robo: () => "Postando agora",
   falhou: (p) => p.saida?.frase ?? `Não saiu ${quando(p)}`,
-  mudando: () => "O escritor está mudando",
+  mudando: (p) =>
+    p.espera_cota * 1000 > Date.now()
+      ? `Esperando cota até ${horaEm(p.espera_cota * 1000)}`
+      : "O escritor está mudando",
   saiu: (p) => `Saiu ${quando(p)}`,
   decidir: (p) => (p.mudou ? "Versão nova, falta o seu sim" : "Falta decidir"),
 };

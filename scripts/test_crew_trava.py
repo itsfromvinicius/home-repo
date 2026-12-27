@@ -215,7 +215,10 @@ ESPERAS_DO_AGENTE = {
     "sleep em minutos": "cd /tmp && sleep 2m",
     "sleep longo no ssh": "ssh vps 'sleep 60; uptime'",
 }
+AVISE_DO_WORKER = 'python3 ~/home-repo/scripts/crew.py avise --nome "CI" -- '
 LIVRES_DO_AGENTE = {
+    "a saída indicada": AVISE_DO_WORKER + "gh pr checks --watch",
+    "laço em segundo plano": AVISE_DO_WORKER + "bash -c 'until test -f pronto; do sleep 60; done'",
     "sleep no limite": "sleep 30",
     "sleeps curtos somando mais": "sleep 20; date; sleep 20",
     "sleep de variável solto": "sleep $T; date",
@@ -270,14 +273,10 @@ class TravaDoWorker(unittest.TestCase):
         for nome, feito in zip(ESPERAS_DO_AGENTE, self.bash(ESPERAS_DO_AGENTE.values()), strict=True):
             with self.subTest(nome):
                 self.assertTrue((feito or {}).get("block"))
-                for saida in (
-                    "gh run watch",
-                    "crew.py pronto --pr",
-                    "até 20 min",
-                    "timeout 20m",
-                    "`crew.py avise` é só do chief",
-                ):
-                    self.assertIn(saida, feito["reason"])
+                self.assertIn(AVISE_DO_WORKER + "gh pr checks --watch", feito["reason"])
+                self.assertIn("-- bash -c", feito["reason"])
+                self.assertIn("o caminho do log", feito["reason"])
+                self.assertNotIn("só do chief", feito["reason"])
 
     def test_a_extensao_do_worker_usa_a_regra_da_trava(self):
         self.assertIn('from "./lib/%s"' % Path(REGRA).name, (ROOT / EXTENSAO_DO_WORKER).read_text(encoding="utf-8"))

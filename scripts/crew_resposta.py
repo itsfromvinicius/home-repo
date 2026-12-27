@@ -9,7 +9,16 @@ def fechar(id_na_vps, resposta):
         if entrada.get("status") != "open" and not em_curso:
             return
         decisoes = crew.module("crew_decisoes")
-        decisoes.gravar(dict(decisoes.LIMPA, id=id_na_vps, status="answered", entrega="feita", answered_at=decisoes.agora().isoformat(), answer=resposta))
+        decisoes.gravar(
+            dict(
+                decisoes.LIMPA,
+                id=id_na_vps,
+                status="answered",
+                entrega="feita",
+                answered_at=decisoes.agora().isoformat(),
+                answer=resposta,
+            )
+        )
     crew.emit("decision_answered", entrada["worker"], id=id_na_vps, answer=resposta)
 
 
@@ -22,9 +31,13 @@ def fechar_respondidas(maquina, eventos, pedidos):
             fechar(mapa[local], evento.get("answer"))
 
 
-def levar(maquina, id_na_vps, local, texto):
+def levar(maquina, id_na_vps, local, a):
+    texto, ditado = a.answer, getattr(a, "ditado", None)
+    if (ditado or crew.module("crew_ditado").inferido(texto)) == id_na_vps:
+        ditado = local
+    opcoes = ["--ditado", ditado] if ditado else []
     try:
-        return crew.module("crew_frota").repassar(maquina, ["answer", "--", local, texto])
+        return crew.module("crew_frota").repassar(maquina, ["answer", *opcoes, "--", local, texto])
     except Fail as erro:
         _, ja_respondida, recebida = erro.error.partition("%s was already answered: " % local)
         if not ja_respondida:

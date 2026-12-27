@@ -5,7 +5,22 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import agenda, api, conferir, conta, fila, item, mao, na_tela, publicar, redes, sininho, site
+from scripts.posts_x import (
+    agenda,
+    api,
+    conferir,
+    conta,
+    escrita,
+    fila,
+    item,
+    mao,
+    na_tela,
+    publicar,
+    redes,
+    revisar,
+    sininho,
+    site,
+)
 
 
 def avisar(mensagem):
@@ -142,6 +157,17 @@ def _entrar(args):
     sys.exit(conta.conectar(args.volta, args.porta, args.minutos))
 
 
+def _escrita(args):
+    pedido = {"id": args.id, "tipo": args.tipo}
+    if args.texto_stdin:
+        pedido["texto"] = sys.stdin.read()
+    try:
+        relatorio = escrita.relatorio(args.pasta, pedido)
+    except revisar.Recusa as erro:
+        sys.exit(str(erro))
+    print(json.dumps(relatorio, ensure_ascii=False))
+
+
 def _argumentos():
     parser = argparse.ArgumentParser(prog="python -m scripts.posts_x")
     comandos = parser.add_subparsers(required=True)
@@ -173,6 +199,14 @@ def _argumentos():
     comando("desfazer", _desfazer, ("id", {}))
     comando("caminho", _caminho, ("nome", {"choices": fila.CAMINHOS}), ("id", {"nargs": "?"}))
     comando("retomar", _retomar, ("id", {}), ("--ja-saiu", {"help": "id no X, se a parte em dúvida saiu"}))
+    comando(
+        "escrita",
+        _escrita,
+        ("id", {}),
+        ("--tipo", {"default": "post", "choices": ("post", "reply", "quote")}),
+        ("--pasta", {"type": Path, "default": fila.PASTA}),
+        ("--texto-stdin", {"action": "store_true"}),
+    )
     comando("estado", _estado)
     comando("publicar", _publicar)
     comando("parar", _parar)
