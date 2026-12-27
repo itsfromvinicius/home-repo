@@ -110,7 +110,8 @@ def medir(posts):
 
 def _vale(g):
     if len(g) == 1:
-        return g[0] not in FRACAS and len(g[0]) >= 3 and not g[0].isdigit()
+        [palavra] = g
+        return palavra not in FRACAS and len(palavra) >= 3 and not palavra.isdigit()
     return not all(w in FRACAS for w in g) and g[0] not in SEM_COMECO and g[-1] not in SEM_FIM
 
 
@@ -119,7 +120,7 @@ def _expressoes(texto):
     achadas = set()
     for parte in re.split(r"[.!?;:,()\[\]\"“”\n—–|]+", sem_links):
         palavras = re.findall(r"[a-zà-ú0-9]+(?:['-][a-zà-ú0-9]+)*", parte)
-        pedacos = (palavras[i : i + n] for n in (1, 2, 3, 4) for i in range(len(palavras) - n + 1))
+        pedacos = (palavras[i : i + n] for n in (1, 2, 3, 4) for i in range(len(palavras)))
         achadas.update(" ".join(g) for g in pedacos if _vale(g))
     return achadas
 
@@ -139,7 +140,7 @@ def repetidas(posts):
     soltas = [
         e for e in cand if e in BORDOES or not any(o != e and f" {e} " in f" {o} " and cand[o] == cand[e] for o in cand)
     ]
-    return {e: usos[e] for e in sorted(soltas, key=lambda e: (-_contas(usos[e]), -len(usos[e]), e))}
+    return {e: usos[e] for e in sorted(sorted(soltas), key=lambda e: (_contas(usos[e]), len(usos[e])), reverse=True)}
 
 
 def _lidos(resposta, lote):
@@ -224,7 +225,7 @@ def licao(dia, posts):
     contados = []
     for nome, tem in tracos.items():
         a, t = sum(map(tem, altos)), sum(map(tem, medidos))
-        sobra = a / len(altos) - t / len(medidos) if altos else 0
+        sobra = a * len(medidos) - t * len(altos)
         if sobra > 0:
             contados.append((sobra, f"- {nome}: {a} de {len(altos)} altos, contra {t} de {len(medidos)} no dia"))
     return (
@@ -260,7 +261,7 @@ def rodar(persona, agora, perguntar=modelo.perguntar):
     dele = [
         (f"{r['quando'][8:10]}/{r['quando'][5:7]}", _limpo(r["chave"]))
         for r in _linhas(persona / "posts/saiu.jsonl")
-        if r.get("rede") == "x" and r["quando"] >= desde
+        if r.get("rede") == "x" and r["quando"][:10] >= desde
     ]
     texto = palavras(posts, achadas, tipos, dele)
     guarda.trocar(pasta / "palavras-do-nicho.md", texto)

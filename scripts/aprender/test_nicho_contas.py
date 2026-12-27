@@ -68,12 +68,13 @@ class LeituraTest(Pasta):
             _cru(3, texto="segundo"),
             _cru(4, horas=11),
             _cru(5, fixado=True),
+            _cru(7, horas=13),
         )
         self.gravar("bruto/x-robo.jsonl", _cru(6, autor=None) | {"autor": "b"})
         posts = nicho.ler_posts(self.pasta)
         self.assertEqual(
             [(p["id"], p["perfil"], p["maduro"]) for p in posts],
-            [("3", "a", True), ("4", "a", False), ("5", "a", False), ("6", "b", True)],
+            [("3", "a", True), ("4", "a", False), ("5", "a", False), ("7", "a", True), ("6", "b", True)],
         )
         self.assertEqual(posts[0]["texto"], "primeiro")
 
@@ -86,7 +87,7 @@ class LeituraTest(Pasta):
         sem_numero = posts("a", ["muitas"])[0]
         quatro = posts("b", [1, 1, 1, 1])
         zerados = posts("c", [0, 0, 0, 0, 0])
-        baixos = posts("d", [1] * 5)
+        baixos = posts("d", [1] * 6)
         todos = nicho.medir([*cinco, verde, sem_numero, *quatro, *zerados, *baixos])
         self.assertEqual([p["x"] for p in todos[:5]], [10 / 30, 20 / 30, 1.0, 40 / 30, 3.0])
         self.assertEqual({p["x"] for p in todos[5:16]}, {None})
@@ -137,6 +138,10 @@ class RepetidasTest(unittest.TestCase):
         textos += [(a, "omega") for a in "bc"] + [("e", "omega")]
         self.assertEqual(list(nicho.repetidas(self.posts(*textos))), ["omega", "beta", "alfa", "zeta"])
 
+    def test_bordao_que_termina_em_palavra_fraca(self):
+        achadas = nicho.repetidas(self.posts(*[(a, "the future of") for a in "abc"]))
+        self.assertIn("the future of", achadas)
+
     def test_bordao_contido_continua(self):
         achadas = nicho.repetidas(self.posts(*[(a, "You’re  NOT ready today") for a in "abc"]))
         self.assertIn("not ready", " ".join(achadas))
@@ -153,12 +158,12 @@ class ClassificarTest(Pasta):
         itens = json.loads(pedido.removeprefix(nicho.PEDIDO))
         self.assertTrue(pedido.startswith(nicho.PEDIDO))
         self.lotes.append((pasta, dia, itens, pedido))
-        return "antes " + json.dumps({"itens": [{"n": i["n"], "t": "chave"} for i in itens]}) + " depois"
+        return "antes " + json.dumps({"itens": [{"n": i["n"], "t": "chave"} for i in itens]}) + "depois"
 
     def test_respostas_tortas_sao_ignoradas(self):
-        itens = [{"n": n, "t": "chave"} for n in (-1, 2, "0", None)]
-        itens += [{"n": 0, "t": "outro"}, {"n": 0, "t": "comum"}, {"n": 1, "t": "bordao"}]
-        self.assertEqual(nicho._lidos(json.dumps({"itens": itens}), ["é", "b"]), {"é": "comum", "b": "bordao"})
+        itens = [{"n": n, "t": "chave"} for n in (-1, 2, 5, "0", None)]
+        itens += [{"n": 0, "t": "outro"}, {"n": 0, "t": "comum"}]
+        self.assertEqual(nicho._lidos(json.dumps({"itens": itens}), ["é", "b"]), {"é": "comum"})
 
     def test_em_lotes_guarda_e_nao_pergunta_de_novo(self):
         expressoes = [f"é{i}" for i in range(nicho.LOTE + 1)] + ["wild"]
@@ -178,7 +183,7 @@ class ClassificarTest(Pasta):
 
 
 class LinhaTest(unittest.TestCase):
-    def usos(self, *valores, autores="abcde"):
+    def usos(self, *valores, autores="abcdef"):
         return [_medido(i, v, autor=autores[i % len(autores)]) for i, v in enumerate(valores)]
 
     def test_linha_inteira(self):
@@ -271,6 +276,8 @@ class LicaoTest(unittest.TestCase):
             for outro in ("artigo", "video"):
                 self.assertEqual(self.tracos({"formato": formato}, {"formato": outro}), self.so(nome))
                 self.assertEqual(self.tracos({"formato": outro}, {"formato": outro}), nada)
+        for formato in ("citacao", "imagem", "texto"):
+            self.assertEqual(self.tracos({"formato": "artigo"}, {"formato": formato}), nada)
         numero = self.so("tem número na primeira linha")
         self.assertEqual(self.tracos({"texto": "7 x"}, {}), numero)
         self.assertEqual(self.tracos({"texto": "x\n7"}, {"texto": "x\ny"}), nada)
@@ -284,10 +291,22 @@ class LicaoTest(unittest.TestCase):
         posts += [_medido(2, 1.0, formato="imagem"), _medido(3, 1.0, texto="7 a"), _medido(4, 1.0, texto="7 b")]
         posts += [_medido(5, 1.0)]
         self.assertEqual(
-            nicho.licao("d", posts).split("\n")[3:5],
+            nicho.licao("d", posts).split("\n")[3:6],
             [
                 "- tem mais de uma linha: 2 de 2 altos, contra 2 de 6 no dia",
                 "- tem imagem: 2 de 2 altos, contra 3 de 6 no dia",
+                "",
+            ],
+        )
+
+    def test_ordem_pela_sobra_sobre_o_resto(self):
+        posts = [_medido(0, 5.0, formato="texto", texto="7"), _medido(1, 5.0, formato="texto")]
+        posts += [_medido(i, 1.0, formato="texto") for i in (2, 3, 4)] + [_medido(5, 1.0)]
+        self.assertEqual(
+            nicho.licao("d", posts).split("\n")[3:5],
+            [
+                "- tem número na primeira linha: 1 de 2 altos, contra 1 de 6 no dia",
+                "- é só texto: 2 de 2 altos, contra 5 de 6 no dia",
             ],
         )
 
@@ -322,7 +341,7 @@ class RodarTest(Pasta):
         self.gravar("referencias-x/posts.jsonl", *posts)
         self.gravar(
             "posts/saiu.jsonl",
-            {"rede": "x", "quando": "2026-12-20T00:00:00Z", "chave": "NIM"},
+            {"rede": "x", "quando": "2026-12-20", "chave": "NIM"},
             {"rede": "x", "quando": "2026-12-19T23:00:00Z", "chave": "zig"},
             {"rede": "w", "quando": "2026-12-26T00:00:00Z", "chave": "zig"},
             {"rede": "a", "quando": "2026-12-26T00:00:00Z", "chave": "zig"},
@@ -334,7 +353,7 @@ class RodarTest(Pasta):
         texto = (self.pasta / "nicho/palavras-do-nicho.md").read_text(encoding="utf-8")
         self.assertEqual(texto, (self.pasta / "posts/palavras-do-nicho.md").read_text(encoding="utf-8"))
         linhas = {linha.split(" | ")[0]: linha for linha in texto.split("\n") if linha.startswith("| ")}
-        self.assertIn("já em post do dono de 20/12", linhas["| nim"])
+        self.assertIn("já em post do dono de 20/12 |", linhas["| nim"])
         self.assertNotIn("já em post", linhas["| zig"])
         self.assertIn("2 posts, 0 medidos", (self.pasta / "nicho/licao-2026-12-25.md").read_text(encoding="utf-8"))
         self.assertIn("1 posts", (self.pasta / "nicho/licao-2026-12-26.md").read_text(encoding="utf-8"))

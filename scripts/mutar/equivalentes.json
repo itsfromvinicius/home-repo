@@ -1,1 +1,5 @@
-[]
+[
+  {"arquivo": "scripts/aprender/nicho.py", "codigo": "if len(g) == 1:", "mutacao": "if len(g) <= 1:", "motivo": "todo grupo tem de 1 a 4 palavras; não existe grupo vazio"},
+  {"arquivo": "scripts/aprender/nicho.py", "codigo": "if __name__ == \"__main__\":", "mutacao": "if __name__ < \"__main__\":", "motivo": "o nome importado (scripts.aprender.nicho) ordena depois de __main__, então o ramo continua sem rodar na importação"},
+  {"arquivo": "scripts/aprender/nicho.py", "codigo": "if __name__ == \"__main__\":", "mutacao": "if __name__ <= \"__main__\":", "motivo": "o nome importado (scripts.aprender.nicho) ordena depois de __main__, então o ramo continua sem rodar na importação"}
+]
