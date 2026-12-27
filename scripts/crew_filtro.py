@@ -27,12 +27,23 @@ SINAL = re.compile(
     r"|R\$|US\$|\b(às|as|até|antes das|depois das|para as|hoje)\s+\d{1,2}(:\d{2}|h\b)",
     re.I,
 )
+PEDIDO_AO_CHIEF = re.compile(
+    r"\b(decis[ãa]o (é )?sua|s[óo] voc[êe]|seus? (ok|sim|aviso)|suas? respostas?|respostas? suas?|(é|são) seus?|para você (ler|conferir)"
+    r"|me aceita|sim dele|toques? dele|2º toque|ele aprovou|pedido por ele|faltava a ele|pode gravar|n[ãa]o marque"
+    r"|confirme o hor[áa]rio|chamadas? pagas?|falta (só )?voc[êe]|reposit[óo]rios? p[úu]blicos?)\b|\b(aceita|autorizas?)\?|\bdas \d{1,2}:\d{2}",
+    re.I,
+)
+NAO_ESPERA = re.compile(
+    r"\bURGENTE\b|\bPRECISA DELE\b|\bN[ÃA]O (?i:mescl\w*|junt\w*|ligue\b)"
+    r"|(?i:\bresponda (já|até)\b|\bn[ãa]o volta sozinh\w*)"
+)
+PRAZO = re.compile(r"\b(?:até|às|antes das)\s+(\d{1,2}):(\d{2})", re.I)
+ASSINATURA = re.compile(r"^\s*(?:(?:\[[^\]]{1,40}\]|(?:De )?[\w.-]{1,40}:)\s*){0,2}")
+SO_NO_TERMINAL = "só no terminal"
 DO_ROBO = re.compile(r"saiu da lista do dono: «[^»]*», ele respondeu: Saiu pelo robô[^|]*")
 SO_MOLDURA = re.compile(r"\[mesa\] novo na página do dono:|Ver tudo e pôr em dia: emdia|[|\s]")
-POSTAGEM = r"(post\w*|publica\w*|robô|renovação do acesso|toque de velocidade)"
-QUEBRA = (
-    r"(falh(ou|a|ando)\b|quebr(ou|ado)|não saiu|não abriu|não publicou|nada publicado|nada sai\b|erro\b|travou|caiu)"
-)
+POSTAGEM = r"(post\w*|publica\w*|rob[oô]|renovação do acesso|toque de velocidade)"
+QUEBRA = r"(falh(ou|a|ando)\b|quebr(ou|ado)|não saiu|n[ãa]o vai sair|barra\b|não abriu|não publicou|nada publicado|nada sai\b|erro\b|travou|caiu)"
 SEM_QUEBRA = re.compile(r"\b(sem|nenhum|nenhuma|não)\s+(falh|erro\b|quebr|caiu|travou)\w*", re.I)
 FALHA_DE_POST = re.compile(
     r"\bparar tudo\b|\b%s\b.{0,120}?\b%s|\b%s.{0,120}?\b%s\b" % (POSTAGEM, QUEBRA, QUEBRA, POSTAGEM), re.I
@@ -71,7 +82,7 @@ def ligado():
 def tipo_de(texto, tipo):
     if tipo:
         return tipo if tipo in TIPOS else None
-    motivo = crew.module("crew_chefes_portao").MOTIVOS.match(texto)
+    motivo = crew.module("crew_chefes_portao").MOTIVOS.match(ASSINATURA.sub("", texto, count=1))
     return DOS_MOTIVOS[motivo.group().strip()] if motivo else None
 
 
@@ -84,7 +95,27 @@ def falha_de_post(texto):
 
 
 def com_sinal(texto):
-    return bool(SINAL.search(NEGADO.sub(" ", " ".join(texto.split()))))
+    dito = NEGADO.sub(" ", " ".join(texto.split()))
+    return bool(SINAL.search(dito) or PEDIDO_AO_CHIEF.search(dito))
+
+
+def vence_na_espera(texto):
+    relogio = crew.datetime.datetime.fromtimestamp(crew.time.time())
+    minuto = relogio.hour * 60 + relogio.minute
+    return any((int(h) * 60 + int(m) - minuto) % 1440 <= COBRAR_MINUTOS for h, m in PRAZO.findall(texto))
+
+
+def nao_espera(texto):
+    return bool(NAO_ESPERA.search(texto)) or exposto(texto) or falha_de_post(texto) or vence_na_espera(texto)
+
+
+def classificar(texto, tipo, opcoes):
+    if opcoes.get("urgente") or nao_espera(texto):
+        return "risco"
+    achado = tipo_de(texto, tipo)
+    if achado in (None, "resultado") and opcoes.get("sinais") and com_sinal(texto):
+        return "sinal"
+    return achado
 
 
 def frente_de(quem):
@@ -197,6 +228,8 @@ def da_pagina(linha):
             )
         )
         return False
+    if SO_NO_TERMINAL in resto:
+        return fala_do_dono(linha)
     respondeu = resto.startswith(NOVO_NA_PAGINA) and "», ele respondeu:" in resto
     if resto.startswith(ROTINA_DA_PAGINA) and not respondeu:
         return not filtrar("pagina", linha)
@@ -210,11 +243,7 @@ def filtrar(quem, texto, tipo=None, **opcoes):
     try:
         with crew.module("crew_fila").trancar(arquivo("filtro.jsonl"), "filtro", "o filtro está trancado"):
             frente, agora = frente_de(quem) or quem, crew.time.time()
-            achado = (
-                "risco" if opcoes.get("urgente") or exposto(texto) or falha_de_post(texto) else tipo_de(texto, tipo)
-            )
-            if not achado and opcoes.get("sinais") and com_sinal(texto):
-                achado = "sinal"
+            achado = classificar(texto, tipo, opcoes)
             assunto_chave = chave(achado, texto, assunto)
             antes = historia()
             motivo = recusa(dict(frente=frente, tipo=achado, chave=assunto_chave, t=agora), antes)
@@ -237,7 +266,7 @@ def filtrar(quem, texto, tipo=None, **opcoes):
                     passou=not motivo,
                     motivo=motivo,
                     para=para,
-                    texto=texto[:1500],
+                    texto=texto,
                 )
             )
     except (Fail, OSError, ValueError, KeyError) as e:
@@ -286,7 +315,7 @@ def cobrar(agora_mesmo=False):
     chefes.escrever(
         chefes.SUPERIOR,
         "[time] %d urgente(s) seguro(s) pelo teto da hora: %s"
-        % (len(presas), " || ".join("%s: %s" % (h["quem"], " ".join(h["texto"].split())[:300]) for h in presas)),
+        % (len(presas), " || ".join("%s: %s" % (h["quem"], " ".join(h["texto"].split())) for h in presas)),
     )
     JA_COBRADAS.update((onde, h["t"]) for h in presas)
     try:
