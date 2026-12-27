@@ -722,16 +722,17 @@ def drop_folder(meta, notes):
 
 def cmd_close(a):
     meta = read_meta(a.name)
-    module("crew_destino").recusar_fechar(meta, getattr(a, "herdeira", None))
-    snap = snapshot(meta, True)
+    destino = module("crew_destino")
+    destino.recusar_fechar(meta, getattr(a, "herdeira", None))
+    merged = snapshot(meta, True)["merged"]
     if not a.force:
-        module("crew_destino").recusar_com_trabalho(meta)
-    meta, notes = module("crew_troca").derrubar(a)
-    if snap["merged"]:
-        module("crew_conversa").fechar_perguntas(meta["name"])
-    notes += module("crew_metricas").no_close(meta, snap["merged"])
-    emit("closed", a.name, merged=snap["merged"], **module("crew_fecha_sozinho").autoria(a))
-    return dict(ok=True, worker=meta["name"], merged=snap["merged"], branch_kept=meta["branch"], notes=notes)
+        destino.recusar_com_trabalho(meta)
+    meta, notes = module("crew_troca").derrubar(a, meta["started"])
+    if merged:
+        module("crew_conversa").fechar_perguntas(a.name)
+    notes += module("crew_metricas").no_close(meta, merged)
+    emit("closed", a.name, merged=merged, **module("crew_fecha_sozinho").autoria(a))
+    return dict(ok=True, worker=a.name, merged=merged, branch_kept=meta["branch"], notes=notes)
 
 
 def take_down(meta, force):

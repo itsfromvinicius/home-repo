@@ -1,0 +1,154 @@
+import json
+import os
+import types
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.test_crew_metricas import Base
+
+
+@unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "armazenamento privado local")
+class Vinculo(Base):
+    def setUp(self):
+        super().setUp()
+        self.base = Path(self.state, "_observabilidade")
+        self.base.mkdir(mode=0o700, parents=True)
+        self.pasta = self.base / "vinculos"
+        self.chave = os.urandom(32)
+        for nome, dados in [("chave", self.chave), ("vinculos.ativo", b"")]:
+            caminho = self.base / nome
+            caminho.write_bytes(dados)
+            caminho.chmod(0o600)
+        self.meta = self.worker("privado")
+        self.rel = Path(self.meta["report"])
+        self.h = self.crew.module("historico_recursos")
+        self.v = self.crew.module("crew_vinculo")
+        self.inicio = datetime.now(timezone.utc) - timedelta(minutes=30)
+
+    def gravar(self, arquivo, quando, texto="conteudo-reservado"):
+        arquivo.parent.mkdir(parents=True, exist_ok=True)
+        arquivo.write_text(texto, encoding="utf-8")
+        os.utime(arquivo, (quando.timestamp(), quando.timestamp()))
+
+    def produzir(self, quando):
+        self.gravar(self.rel, quando, "Resultado: feito. `saida/final.md` e `saida/final.md`")
+        self.gravar(self.rel.parent / "saida/final.md", quando)
+
+    def fechar_primeira(self):
+        fim = self.inicio - timedelta(seconds=10)
+        with patch.object(self.crew, "now", return_value=fim.isoformat(timespec="seconds")):
+            self.close("privado")
+
+    def abrir_outra(self):
+        outra = dict(self.meta, started=self.inicio.isoformat())
+        self.crew.write_meta(outra)
+        return outra
+
+    def conferir(self, meta, com_artefato):
+        utc = self.h.utc(datetime.fromisoformat(meta["started"]))
+        ident = self.h.opaco(self.chave, "tentativa", meta["name"], utc)
+        f = self.pasta / (ident + ".json")
+        texto = f.read_text()
+        self.assertNotRegex(texto, "privado|reservado|final|saida|feito|report")
+        self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.pasta.stat().st_mode & 0o777, 0o700)
+        r = json.loads(texto)
+        self.assertEqual(set(r), {"schema", "tentativa", "utc", "estado", "artefatos"})
+        self.assertEqual((r["schema"], r["tentativa"]), (1, ident))
+        esperado = [self.h.opaco(self.chave, "artefato", ident, "saida/final.md")] if com_artefato else None
+        self.assertEqual(r["artefatos"], esperado)
+        self.assertEqual(r["estado"], "parcial" if com_artefato else "ausente")
+        return r
+
+    def test_duas_aberturas_com_mesmo_nome_e_arquivo_nao_cruzam(self):
+        self.produzir(self.inicio - timedelta(minutes=1))
+        self.fechar_primeira()
+        outra = self.abrir_outra()
+        self.produzir(self.inicio + timedelta(minutes=1))
+        self.close("privado")
+        a = self.conferir(self.meta, True)
+        b = self.conferir(outra, True)
+        self.assertNotEqual(a["tentativa"], b["tentativa"])
+        self.assertNotEqual(a["artefatos"], b["artefatos"])
+
+    def test_gravacao_tardia_nao_le_artefato_da_proxima(self):
+        self.gravar(self.rel, self.inicio - timedelta(minutes=1), "`saida/final.md`")
+        with patch.object(self.v, "salvar") as gravar:
+            self.fechar_primeira()
+        outra = self.abrir_outra()
+        self.produzir(self.inicio + timedelta(minutes=1))
+        self.close("privado")
+        self.v.salvar(*gravar.call_args.args)
+        self.conferir(self.meta, False)
+        self.conferir(outra, True)
+
+    def test_fechamento_que_perdeu_a_vez_nao_derruba_a_nova(self):
+        def trocar(*args):
+            self.abrir_outra()
+            return dict(merged=False)
+
+        with patch.object(self.crew, "snapshot", trocar), patch.object(self.crew, "take_down") as derrubar:
+            with self.assertRaises(self.crew.Fail):
+                self.close("privado")
+        derrubar.assert_not_called()
+        self.assertNotIn("closed", self.crew.read_meta("privado"))
+        self.assertFalse(self.pasta.exists())
+
+    def test_pedido_automatico_atrasado(self):
+        self.abrir_outra()
+        a = types.SimpleNamespace(name="privado", force=True, abertura=self.meta["started"])
+        with self.assertRaises(self.crew.Fail):
+            self.crew.cmd_close(a)
+        self.assertFalse(self.pasta.exists())
+
+    def test_relatorio_ausente_e_arquivo_herdado_nao_provam_entrega(self):
+        self.fechar_primeira()
+        self.conferir(self.meta, False)
+        outra = self.abrir_outra()
+        self.produzir(self.inicio - timedelta(minutes=1))
+        self.gravar(self.rel, self.inicio + timedelta(minutes=1), "`saida/final.md`")
+        self.close("privado")
+        self.conferir(outra, False)
+
+    def test_nao_segue_atalho_ou_travessia(self):
+        d = self.rel.parent
+        self.gravar(d.parent / "fora.md", self.inicio)
+        (d / "link.md").symlink_to(d.parent / "fora.md")
+        self.gravar(self.rel, self.inicio, "`../fora.md` `link.md`")
+        self.close("privado")
+        self.conferir(self.meta, False)
+
+    def test_sem_adesao_ou_recolha_nao_cria_indice(self):
+        (self.base / "vinculos.ativo").unlink()
+        self.produzir(self.inicio)
+        self.close("privado")
+        (self.base / "vinculos.ativo").touch(mode=0o600)
+        self.metricas.recolher()
+        self.assertFalse(self.pasta.exists())
+
+    def test_relatorio_ilegivel_nao_e_ausencia(self):
+        self.rel.write_bytes(b"\xff")
+        self.assertTrue(self.close("privado")["ok"])
+        [f] = self.pasta.glob("*.json")
+        registro = json.loads(f.read_bytes())
+        self.assertEqual(registro["estado"], "erro")
+        self.assertIsNone(registro["artefatos"])
+
+    def test_repeticao_nao_substitui_prova(self):
+        self.produzir(self.inicio)
+        self.close("privado")
+        self.rel.unlink()
+        meta = self.crew.read_meta("privado")
+        notas = []
+        self.v.salvar(self.v.capturar(meta, notas), notas)
+        self.assertTrue(notas)
+        self.conferir(self.meta, True)
+
+    def test_chave_insegura_nao_impede_fechamento(self):
+        (self.base / "chave").chmod(0o644)
+        resultado = self.close("privado")
+        self.assertTrue(resultado["ok"])
+        self.assertIn("vínculo de artefato indisponível", resultado["notes"])
+        self.assertFalse(self.pasta.exists())

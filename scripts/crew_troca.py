@@ -66,16 +66,27 @@ def recusar_de_novo(a, meta):
     return avisos
 
 
-def derrubar(a):
+def conferir_abertura(meta, abertura):
+    if meta.get("closed") or meta.get("started") != abertura:
+        raise Fail("close", "a tentativa já fechou ou mudou de abertura")
+
+
+def derrubar(a, abertura=None):
     nome = a.name
     with trancado(nome, "close") as minha:
         if not minha:
             raise Fail("close", "o worker %s já está sendo fechado por outro processo" % nome)
         with meta_trancado(nome):
             meta = crew.read_meta(nome)
+            conferir_abertura(meta, abertura)
+            conferir_abertura(meta, getattr(a, "abertura", abertura))
         avisos = recusar_de_novo(a, meta)
         notas = crew.take_down(meta, a.force) + avisos
         meta["closed"] = crew.now()
         with meta_trancado(nome):
+            conferir_abertura(crew.read_meta(nome), abertura)
+            vinculos = crew.module("crew_vinculo")
+            registro = vinculos.capturar(meta, notas)
             crew.write_meta(meta)
+        vinculos.salvar(registro, notas)
     return meta, notas
