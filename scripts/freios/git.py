@@ -1,6 +1,8 @@
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
+from weakref import finalize
 
 from scripts.freios.contexto import Configuracao, Contexto, Entrada, Selecao, carregar_json
 
@@ -99,7 +101,48 @@ def commits_entre(raiz, base, cabeca):
     return commits
 
 
-def leitor_do_indice(raiz):
+def _blob(processo, sha):
+    pedido = sha.encode("ascii")
+    processo.stdin.write(pedido + b"\n")
+    processo.stdin.flush()
+    objeto, tipo, tamanho = processo.stdout.readline().split()
+    if objeto != pedido or tipo != b"blob" or not tamanho.isdigit():
+        raise ValueError
+    dados = processo.stdout.read(int(tamanho))
+    if processo.stdout.read(1) != b"\n":
+        raise ValueError
+    return dados
+
+
+class _Lote:
+    def __init__(self, raiz):
+        self.raiz = raiz
+        self.trava = Lock()
+        self.processo = None
+
+    def ler(self, entrada):
+        with self.trava:
+            if self.processo is None:
+                self.processo = subprocess.Popen(
+                    ["git", "-c", "core.quotepath=off", "cat-file", "--batch"],
+                    cwd=self.raiz,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                )
+                self.fechar = finalize(self, self.processo.communicate)
+            try:
+                return _blob(self.processo, entrada.sha)
+            except (OSError, ValueError):
+                self.fechar()
+                self.processo = None
+                return git(self.raiz, "cat-file", "blob", entrada.sha)
+
+
+def leitor_do_indice(raiz, em_lote=True):
+    if em_lote:
+        return _Lote(raiz).ler
+
     def ler(entrada):
         return git(raiz, "cat-file", "blob", entrada.sha)
 
@@ -114,4 +157,5 @@ def montar_contexto(raiz, modo, base, configuracao=None):
         alvos = [e for e in universo if e.caminho in escolhidos]
     if configuracao is None:
         configuracao = Configuracao(carregar_json("limites.json"), carregar_json("excecoes.json"), base, modo)
-    return Contexto(raiz, Selecao(universo, alvos), leitor_do_indice(raiz), configuracao)
+    leitor = leitor_do_indice(raiz, em_lote=len(alvos) > 1)
+    return Contexto(raiz, Selecao(universo, alvos), leitor, configuracao)
