@@ -60,4 +60,5 @@ def mistura(lento):
     s, a = fechou("facebook", f"pasta em uso + vigia do ramo, comando lento={lento}", t); assert a == 0 and s < 20
     if lento: tranca.wait()
     time.sleep(70); assert AVISOS.read_text().count("FECHEI") == 2; limpo("mistura")
-tiktok(); vigia("tiktok"); vigia("facebook"); mistura(False); mistura(True); print("ENSAIO DAS REDES OK")
+if __name__ == "__main__":
+    tiktok(); vigia("tiktok"); vigia("facebook"); mistura(False); mistura(True); print("ENSAIO DAS REDES OK")
