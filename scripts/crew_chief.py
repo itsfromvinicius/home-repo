@@ -26,6 +26,8 @@ def conversa_aberta():
 
 
 def avisar(painel, linha, chefe=CONVERSA):
+    if chefe == CONVERSA and not crew.module("crew_filtro").da_pagina(linha):
+        return
     pasta = os.path.join(crew.STATE, "_chief")
     os.makedirs(pasta, exist_ok=True)
     caixas = [chefe + ".inbox"]
@@ -88,10 +90,15 @@ def resumo_do_vigia(desde):
 
 
 def mensagem_de_volta(antes, causa):
-    queda = crew.module("crew_causa").instante(antes.get("beat") or antes.get("at")) or datetime.datetime.now(datetime.timezone.utc)
-    return ("[time] Retomada: você caiu e foi reaberto na mesma conversa. Causa da queda: %s. Caiu às %s e voltou às %s. "
-            "Resumo do Vigia enquanto você esteve fora: %s. Os avisos dessa fase estão na sua caixa de entrada, logo abaixo. "
-            "Continue de onde parou." % (causa or "não registrada", hora(queda), hora(datetime.datetime.now()), resumo_do_vigia(queda)))
+    queda = crew.module("crew_causa").instante(antes.get("beat") or antes.get("at")) or datetime.datetime.now(
+        datetime.timezone.utc
+    )
+    return (
+        "[time] Retomada: você caiu e foi reaberto na mesma conversa. Causa da queda: %s. Caiu às %s e voltou às %s. "
+        "Resumo do Vigia enquanto você esteve fora: %s. Os avisos dessa fase estão na sua caixa de entrada, logo abaixo. "
+        "Continue de onde parou."
+        % (causa or "não registrada", hora(queda), hora(datetime.datetime.now()), resumo_do_vigia(queda))
+    )
 
 
 def workspace_do(painel):
@@ -108,8 +115,19 @@ def fechar(painel):
 
 def abrir_painel(antes):
     workspace = workspace_do(antes.get("pane"))
-    aba = crew.herdr("pane", "tab", "create", "--workspace", workspace, "--cwd", os.path.normpath(os.environ.get("CREW_CHIEF_DIR") or crew.ROOT), "--label", CONVERSA, "--no-focus",
-                     *crew.passthrough())
+    aba = crew.herdr(
+        "pane",
+        "tab",
+        "create",
+        "--workspace",
+        workspace,
+        "--cwd",
+        os.path.normpath(os.environ.get("CREW_CHIEF_DIR") or crew.ROOT),
+        "--label",
+        CONVERSA,
+        "--no-focus",
+        *crew.passthrough(),
+    )
     painel = crew.find(aba, ("pane_id",))
     if not painel:
         raise Fail("chief", "Herdr did not return a pane id")
@@ -161,7 +179,10 @@ def seguir(painel):
 
 
 def registrar(sub):
-    s = sub.add_parser("chief-reabrir", help="reopen the Chief in the `chief` conversation when only its Pi fell (the Vigia does this by itself)")
+    s = sub.add_parser(
+        "chief-reabrir",
+        help="reopen the Chief in the `chief` conversation when only its Pi fell (the Vigia does this by itself)",
+    )
     s.set_defaults(fn=reabrir)
     crew.module("crew_drill_chief").registrar(sub)
     crew.module("crew_servico").registrar(sub)

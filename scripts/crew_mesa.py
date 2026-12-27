@@ -40,8 +40,10 @@ TABS = """document.querySelectorAll('[role=tab]').forEach(function (aba) {
     document.querySelectorAll('[role=tabpanel]').forEach(function (painel) { painel.hidden = painel.id !== aba.getAttribute('aria-controls'); });
   });
 });"""
-ENVIAR = ("event.preventDefault(); const resposta = event.currentTarget.elements.resposta.value.trim(); if (resposta) { "
-          "window.lavish.queuePrompt(resposta, { tag: 'decisao', text: '%s', element: event.currentTarget }); window.lavish.sendQueuedPrompts(); }")
+ENVIAR = (
+    "event.preventDefault(); const resposta = event.currentTarget.elements.resposta.value.trim(); if (resposta) { "
+    "window.lavish.queuePrompt(resposta, { tag: 'decisao', text: '%s', element: event.currentTarget }); window.lavish.sendQueuedPrompts(); }"
+)
 
 
 def pasta():
@@ -57,8 +59,15 @@ def diario():
 
 
 def ambiente():
-    return dict(os.environ, LAVISH_AXI_PORT=PORTA, LAVISH_AXI_STATE_DIR=os.path.join(pasta(), "lavish"), LAVISH_AXI_IDLE_TIMEOUT_MS="off",
-                LAVISH_AXI_DISCONNECT_GRACE_MS="off", LAVISH_AXI_NO_OPEN="1", LAVISH_AXI_TELEMETRY="0")
+    return dict(
+        os.environ,
+        LAVISH_AXI_PORT=PORTA,
+        LAVISH_AXI_STATE_DIR=os.path.join(pasta(), "lavish"),
+        LAVISH_AXI_IDLE_TIMEOUT_MS="off",
+        LAVISH_AXI_DISCONNECT_GRACE_MS="off",
+        LAVISH_AXI_NO_OPEN="1",
+        LAVISH_AXI_TELEMETRY="0",
+    )
 
 
 def executar(argv, env):
@@ -66,7 +75,15 @@ def executar(argv, env):
         argv = ["npx", "-y", "lavish-axi@" + VERSAO_DO_LAVISH] + argv[1:]
     comando = [shutil.which(argv[0]) or argv[0]] + argv[1:]
     try:
-        feito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=LIMITE_DO_COMANDO)
+        feito = subprocess.run(
+            comando,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=LIMITE_DO_COMANDO,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail("mesa", "o lavish-axi falhou: %s" % e) from e
     return feito.stdout
@@ -101,8 +118,13 @@ def ler_toon(texto):
     prompts = []
     if tabela:
         nomes = tabela.group(2).split(",")
-        prompts = [dict(zip(nomes, campos(linha.strip()))) for linha in texto[tabela.end():].splitlines()[:int(tabela.group(1))]]
-    encerrada = bool(re.search(r"^\s*session_ended: true", texto, re.M)) or (situacao is not None and situacao.group(1) in ENCERRADA)
+        prompts = [
+            dict(zip(nomes, campos(linha.strip())))
+            for linha in texto[tabela.end() :].splitlines()[: int(tabela.group(1))]
+        ]
+    encerrada = bool(re.search(r"^\s*session_ended: true", texto, re.M)) or (
+        situacao is not None and situacao.group(1) in ENCERRADA
+    )
     return dict(codigo=codigo.group(1) if codigo else None, encerrada=encerrada, prompts=prompts)
 
 
@@ -125,7 +147,16 @@ def guardar(prompts, origem):
     n = len(entradas())
     for prompt in prompts:
         n += 1
-        gravar_entrada(dict(n=n, at=crew.now(), origem=origem, texto=prompt.get("prompt", ""), marca=prompt.get("tag", ""), id=prompt.get("text", "")))
+        gravar_entrada(
+            dict(
+                n=n,
+                at=crew.now(),
+                origem=origem,
+                texto=prompt.get("prompt", ""),
+                marca=prompt.get("tag", ""),
+                id=prompt.get("text", ""),
+            )
+        )
 
 
 def responder(item):
@@ -150,7 +181,10 @@ def texto_para_o_chief(item, nota):
 
 def entregar(chief, item):
     nota = responder(item) if item["origem"] == "mesa" and item["marca"] == "decisao" else None
-    crew.tell_chief(chief, texto_para_o_chief(item, nota))
+    chefes = crew.module("crew_chefes")
+    quem = crew.decisions().get(item["id"].upper(), {}).get("worker") if item.get("marca") == "decisao" else None
+    caixa = chefes.caixa_de(quem) if quem else chefes.caixa_viva(crew.module("crew_gerente").GERENTE)
+    crew.tell_chief(chief, texto_para_o_chief(item, nota), caixa)
     gravar_entrada(dict(n=item["n"], entregue=True))
 
 
@@ -189,10 +223,22 @@ def secao(titulo, corpo, classe=""):
 
 def formulario(decisao):
     ident = esc(decisao["id"])
-    recomendacao = "<br><small>recomendação do worker: %s</small>" % esc(decisao["recommend"]) if decisao.get("recommend") else ""
-    return ('<b>%s</b> [%s · %s] %s%s<form data-lavish-question="%s" onsubmit="%s"><textarea name="resposta" aria-label="Resposta a %s"></textarea>'
-            '<button type="submit">Responder</button></form>') % (ident, esc(decisao["repo"]), esc(decisao["worker"]), esc(decisao["question"]),
-                                                                    recomendacao, ident, esc(ENVIAR % ident), ident)
+    recomendacao = (
+        "<br><small>recomendação do worker: %s</small>" % esc(decisao["recommend"]) if decisao.get("recommend") else ""
+    )
+    return (
+        '<b>%s</b> [%s · %s] %s%s<form data-lavish-question="%s" onsubmit="%s"><textarea name="resposta" aria-label="Resposta a %s"></textarea>'
+        '<button type="submit">Responder</button></form>'
+    ) % (
+        ident,
+        esc(decisao["repo"]),
+        esc(decisao["worker"]),
+        esc(decisao["question"]),
+        recomendacao,
+        ident,
+        esc(ENVIAR % ident),
+        ident,
+    )
 
 
 def quando(texto):
@@ -206,6 +252,7 @@ def crew_painel():
     if pasta_dos_scripts not in sys.path:
         sys.path.insert(0, pasta_dos_scripts)
     import crew_painel as painel
+
     return painel
 
 
@@ -214,9 +261,15 @@ def do_dono(linha):
 
 
 def bloco_do_dono(linhas):
-    abertas = crew.module("crew_conversa").open_for_owner([d for d in crew.decisions().values() if d.get("status") == "open"])
+    abertas = crew.module("crew_conversa").open_for_owner(
+        [d for d in crew.decisions().values() if d.get("status") == "open"]
+    )
     itens = [formulario(d) for d in sorted(abertas, key=lambda d: d["at"])]
-    itens += ["<b>%s</b> %s: só você resolve. Depois, o Chief retoma o worker." % (esc(x["nome"]), esc(x["estado"])) for x in linhas if do_dono(x)]
+    itens += [
+        "<b>%s</b> %s: só você resolve. Depois, o Chief retoma o worker." % (esc(x["nome"]), esc(x["estado"]))
+        for x in linhas
+        if do_dono(x)
+    ]
     return secao("Decisões para você", lista(itens), "alerta" if itens else "")
 
 
@@ -262,9 +315,15 @@ def linha_da_maquina(maquina):
     if not leitura.get("alcancavel", True):
         return "%s: fora do ar (%s)" % (nome, leitura.get("erro"))
     memoria, disco = leitura.get("memoria", {}), leitura.get("disco", {})
-    partes = ["com Folga" if leitura.get("folga") else "sem Folga (%s)" % leitura.get("motivo"),
-              "memória %s de %s GB livres" % (recursos.decimal((memoria.get("livre_mb") or 0) / 1024), recursos.decimal((memoria.get("total_mb") or 0) / 1024)),
-              "disco %s GB livres" % recursos.decimal(disco.get("livre_gb") or 0)] + [trava_de(t) for t in leitura.get("travas", [])]
+    partes = [
+        "com Folga" if leitura.get("folga") else "sem Folga (%s)" % leitura.get("motivo"),
+        "memória %s de %s GB livres"
+        % (
+            recursos.decimal((memoria.get("livre_mb") or 0) / 1024),
+            recursos.decimal((memoria.get("total_mb") or 0) / 1024),
+        ),
+        "disco %s GB livres" % recursos.decimal(disco.get("livre_gb") or 0),
+    ] + [trava_de(t) for t in leitura.get("travas", [])]
     return "%s: %s" % (nome, " · ".join(partes))
 
 
@@ -277,7 +336,14 @@ def item_da_frente(v):
     tarefas = " · Tarefas: %s" % ", ".join(quadro.nome_da_tarefa(t) for t in v["tarefas"]) if v["tarefas"] else ""
     campos = "".join("<br>%s" % esc(linha) for linha in crew.module("crew_frente_campos").linhas(v))
     return "<b>%s</b> %s %s<br><small>próximo passo: %s · espera: %s%s%s</small>" % (
-        esc(v["titulo"]), esc(quadro.cabecalho(v)), esc(v["estado"]), esc(v["proximo"]), esc(v["espera"]), esc(tarefas), campos)
+        esc(v["titulo"]),
+        esc(quadro.cabecalho(v)),
+        esc(v["estado"]),
+        esc(v["proximo"]),
+        esc(v["espera"]),
+        esc(tarefas),
+        campos,
+    )
 
 
 def bloco_das_frentes():
@@ -293,25 +359,47 @@ def bloco_das_frentes():
 
 def esteira_de_prs():
     prs = crew.file_state(crew.module("crew_prs").arquivo()).get("prs", {})
-    return ["%s PR #%s «%s»: %s" % (repo, pr["number"], pr["title"], pr["estado"]) for repo, lista_do_repo in prs.items() for pr in lista_do_repo
-            if pr.get("state") == "OPEN"]
+    return [
+        "%s PR #%s «%s»: %s" % (repo, pr["number"], pr["title"], pr["estado"])
+        for repo, lista_do_repo in prs.items()
+        for pr in lista_do_repo
+        if pr.get("state") == "OPEN"
+    ]
 
 
 def abas(linhas):
-    corpo = [("aba-workers", "Workers", lista(esc(x["texto"]) for x in linhas)), ("aba-prs", "PRs", lista(esc(p) for p in esteira_de_prs()))]
-    botoes = "".join('<button role="tab" aria-selected="%s" aria-controls="%s">%s</button>' % ("true" if i == 0 else "false", ident, nome)
-                     for i, (ident, nome, _) in enumerate(corpo))
-    paineis = "".join('<div role="tabpanel" id="%s"%s>%s</div>' % (ident, "" if i == 0 else " hidden", texto) for i, (ident, _, texto) in enumerate(corpo))
+    corpo = [
+        ("aba-workers", "Workers", lista(esc(x["texto"]) for x in linhas)),
+        ("aba-prs", "PRs", lista(esc(p) for p in esteira_de_prs())),
+    ]
+    botoes = "".join(
+        '<button role="tab" aria-selected="%s" aria-controls="%s">%s</button>'
+        % ("true" if i == 0 else "false", ident, nome)
+        for i, (ident, nome, _) in enumerate(corpo)
+    )
+    paineis = "".join(
+        '<div role="tabpanel" id="%s"%s>%s</div>' % (ident, "" if i == 0 else " hidden", texto)
+        for i, (ident, _, texto) in enumerate(corpo)
+    )
     return '<section><div role="tablist">%s</div>%s</section>' % (botoes, paineis)
 
 
 def montar_pagina():
     linhas = crew_painel().linhas(crew.workers(True) + crew.ilegiveis(), crew.decisions(), crew.STATE)
-    corpo = "<h1>Mesa</h1>" + bloco_do_dono(linhas) + bloco_dos_parados(linhas) + bloco_da_cota() + bloco_das_maquinas() + bloco_das_frentes()
+    corpo = (
+        "<h1>Mesa</h1>"
+        + bloco_do_dono(linhas)
+        + bloco_dos_parados(linhas)
+        + bloco_da_cota()
+        + bloco_das_maquinas()
+        + bloco_das_frentes()
+    )
     corpo += abas(linhas)
-    return ('<!doctype html><html lang="pt-BR" data-lavish-annotate="off"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Mesa</title><style>%s</style></head>'
-            "<body><main>%s</main><script>%s</script></body></html>") % (ESTILO, corpo, TABS)
+    return (
+        '<!doctype html><html lang="pt-BR" data-lavish-annotate="off"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Mesa</title><style>%s</style></head>'
+        "<body><main>%s</main><script>%s</script></body></html>"
+    ) % (ESTILO, corpo, TABS)
 
 
 def gravar_pagina():
@@ -323,7 +411,11 @@ def gravar_pagina():
 
 def sessao_da_mesa():
     try:
-        sessoes = json.loads(crew.file_text(os.path.join(pasta(), "lavish", "state.json")) or "{}").get("sessions", {}).values()
+        sessoes = (
+            json.loads(crew.file_text(os.path.join(pasta(), "lavish", "state.json")) or "{}")
+            .get("sessions", {})
+            .values()
+        )
     except ValueError:
         return None
     alvo = pagina().replace("\\", "/").casefold()
@@ -333,7 +425,12 @@ def sessao_da_mesa():
 def deve_ouvir():
     sessao = sessao_da_mesa()
     SEM_POLL["rodadas"] += 1
-    if sessao and sessao.get("status") == "open" and not sessao.get("pending_prompts") and SEM_POLL["rodadas"] < RODADAS_ENTRE_POLLS:
+    if (
+        sessao
+        and sessao.get("status") == "open"
+        and not sessao.get("pending_prompts")
+        and SEM_POLL["rodadas"] < RODADAS_ENTRE_POLLS
+    ):
         return False
     SEM_POLL["rodadas"] = 0
     return True
@@ -362,7 +459,9 @@ def paginas_antigas():
         sessoes = json.loads(crew.module("crew_dono").ler_do_pc()).get("sessions", {}).values()
     except ValueError:
         return []
-    return [s["file"] for s in sessoes if s.get("prompts") and os.path.basename(s["file"].replace("\\", "/")) in ANTIGAS]
+    return [
+        s["file"] for s in sessoes if s.get("prompts") and os.path.basename(s["file"].replace("\\", "/")) in ANTIGAS
+    ]
 
 
 def ouvir_antigas(chief):

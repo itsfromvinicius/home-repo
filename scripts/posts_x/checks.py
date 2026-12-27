@@ -6,7 +6,7 @@ from hashlib import file_digest
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import conectar, conta, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
+from scripts.posts_x import conectar, conta, destino, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
 
 PARECIDO = 0.8
 MENOR_COMPARACAO = 4
@@ -110,7 +110,9 @@ def _tamanho(partes):
 
 
 def _link(partes):
-    return _check("link", "Tem link, e por aqui não sai post com link" if any(texto.tem_link(p["texto"]) for p in partes) else "")
+    return _check(
+        "link", "Tem link, e por aqui não sai post com link" if any(texto.tem_link(p["texto"]) for p in partes) else ""
+    )
 
 
 def _texto(partes):
@@ -126,9 +128,13 @@ def _imagem(pasta, partes):
         if not arquivo.is_file():
             return _check("imagem", f"Falta a imagem da parte {indice}")
         if not _como_guardado(arquivo):
-            coisa, igual = ("O vídeo", "o que foi guardado") if revisar.eh_video(arquivo.name) else ("A imagem", "a que foi guardada")
+            coisa, igual = (
+                ("O vídeo", "o que foi guardado")
+                if revisar.eh_video(arquivo.name)
+                else ("A imagem", "a que foi guardada")
+            )
             return _check("imagem", f"{coisa} da parte {indice} não é {igual}")
-    so_para_ver = any(revisar.eh_video(p["imagem"]) for p in partes)
+    so_para_ver = any(revisar.eh_video(p["imagem"]) for p in partes) and not destino.aceita_video(pasta)
     return _check("imagem", "Vídeo: só para ver por enquanto" if so_para_ver else "")
 
 
@@ -158,7 +164,11 @@ def _horario(estado, item):
     if not item or item["estado"] != "aprovado":
         return _check("horario")
     quando = fila.momento(item["quando"])
-    perto = [p for p in fila.com(estado, "aprovado") if p is not item and abs(fila.momento(p["quando"]) - quando) < publicar.ESPACO]
+    perto = [
+        p
+        for p in fila.com(estado, "aprovado")
+        if p is not item and abs(fila.momento(p["quando"]) - quando) < publicar.ESPACO
+    ]
     return _check("horario", "Há outro post a menos de 30 minutos" if perto else "", bloqueia=False)
 
 
@@ -171,7 +181,14 @@ def do_post(vista, post):
         duplicado = _duplicado({texto.igual(p["texto"]) for p in partes}, post["id"], vista.outros)
     except (ValueError, KeyError):
         duplicado = _check("duplicado", f"Não consegui ler o que já saiu ({saiu.ARQUIVO})")
-    feitos = [_check("revisao", revisar.aviso_texto(versao)), duplicado, _tamanho(partes), _link(partes), _texto(partes), _imagem(pasta, partes)]
+    feitos = [
+        _check("revisao", revisar.aviso_texto(versao)),
+        duplicado,
+        _tamanho(partes),
+        _link(partes),
+        _texto(partes),
+        _imagem(pasta, partes),
+    ]
     return [*feitos, _conta(), _aprovado(pasta, estado, item, vista.agora), _horario(estado, item)]
 
 

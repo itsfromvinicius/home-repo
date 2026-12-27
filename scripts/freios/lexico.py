@@ -5,7 +5,19 @@ import tokenize
 from bisect import bisect_right
 
 PALAVRAS_ANTES_DE_REGEX = {
-    "return", "typeof", "case", "of", "in", "void", "delete", "throw", "new", "else", "do", "yield", "await",
+    "return",
+    "typeof",
+    "case",
+    "of",
+    "in",
+    "void",
+    "delete",
+    "throw",
+    "new",
+    "else",
+    "do",
+    "yield",
+    "await",
 }
 ULTIMA_PALAVRA = re.compile(r"[\w$]+$")
 
@@ -54,6 +66,7 @@ class Estado:
     def __init__(self, pos):
         self.pos = pos
         self.achados = []
+        self.textos = []
         self.profundidade = 0
         self.fim = False
         self.pendentes = []
@@ -64,7 +77,7 @@ def _inicio_de_palavra(texto, inicio, permitidos):
 
 
 def _depois_de_operando(texto, inicio):
-    antes = texto[max(0, inicio - 40):inicio].rstrip()
+    antes = texto[max(0, inicio - 40) : inicio].rstrip()
     if not antes:
         return False
     if antes[-1] in ")]":
@@ -77,18 +90,19 @@ def _js_comentario(texto, m, estado, em_molde):
     estado.achados.append((m.start(), m.end()))
 
 
-def _js_ignorar(texto, m, estado, em_molde):
-    return None
+def _js_texto(texto, m, estado, em_molde):
+    estado.textos.append((m.start(), m.end()))
 
 
 def _js_regex(texto, m, estado, em_molde):
     if _depois_de_operando(texto, m.start()):
         estado.pos = m.start() + 1
+    else:
+        estado.textos.append((m.start(), m.end()))
 
 
 def _js_molde(texto, m, estado, em_molde):
-    achados, estado.pos = _escanear_molde(texto, m.end())
-    estado.achados += achados
+    estado.pos = _escanear_molde(texto, m.end(), estado)
 
 
 def _js_abre(texto, m, estado, em_molde):
@@ -107,7 +121,7 @@ def _js_fecha(texto, m, estado, em_molde):
 TRATADORES_JS = {
     "linha": _js_comentario,
     "bloco": _js_comentario,
-    "texto": _js_ignorar,
+    "texto": _js_texto,
     "regex": _js_regex,
     "molde": _js_molde,
     "abre": _js_abre,
@@ -124,25 +138,35 @@ def _escanear_js(texto, pos, em_molde):
             break
         estado.pos = m.end()
         TRATADORES_JS[m.lastgroup](texto, m, estado, em_molde)
-    return estado.achados, estado.pos
+    return estado
 
 
-def _escanear_molde(texto, pos):
-    achados = []
+def _escanear_molde(texto, pos, estado):
+    inicio = pos
     while True:
         m = MOLDE.search(texto, pos)
         if m is None:
-            return achados, len(texto)
+            estado.textos.append((inicio, len(texto)))
+            return len(texto)
         pos = m.end()
         if m.group(0) == "`":
-            return achados, pos
+            estado.textos.append((inicio, pos))
+            return pos
         if m.group(0) == "${":
-            internos, pos = _escanear_js(texto, pos, True)
-            achados += internos
+            estado.textos.append((inicio, pos))
+            interno = _escanear_js(texto, pos, True)
+            estado.achados += interno.achados
+            estado.textos += interno.textos
+            pos = inicio = interno.pos
+
+
+def textos_e_comentarios_js(texto):
+    estado = _escanear_js(texto, 0, False)
+    return estado.textos, estado.achados
 
 
 def comentarios_js(texto):
-    return _escanear_js(texto, 0, False)[0]
+    return _escanear_js(texto, 0, False).achados
 
 
 def _pular_heredocs(texto, estado):
@@ -207,7 +231,9 @@ def _varrer_simples(texto, padrao, tipos_de_comentario, inicio_valido):
 
 def comentarios_powershell(texto):
     return _varrer_simples(
-        texto, POWERSHELL, {"comentario", "bloco"},
+        texto,
+        POWERSHELL,
+        {"comentario", "bloco"},
         lambda t, i: _inicio_de_palavra(t, i, INICIO_DE_PALAVRA_SHELL),
     )
 
