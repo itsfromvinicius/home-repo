@@ -1,15 +1,26 @@
 import argparse
+import datetime as dt
+import json
 import sys
 import tempfile
 
+from scripts.fabrica import medicao
 from scripts.fabrica.ensaio import ensaiar
 from scripts.fabrica.etiqueta import (
-    ETIQUETA, OFICIAL, commit_da_etiqueta, commit_inteiro, exigir_avanco, exigir_checks, exigir_main, mover, proteger_etiquetas,
+    ETIQUETA,
+    OFICIAL,
+    commit_da_etiqueta,
+    commit_inteiro,
+    exigir_avanco,
+    exigir_checks,
+    exigir_main,
+    mover,
+    proteger_etiquetas,
 )
 from scripts.fabrica.ligar import ligar
 from scripts.fabrica.ligar_agente import ensaiar_agente
 from scripts.freios import saida_utf8
-from scripts.freios.de_fora import ler_lista
+from scripts.freios.de_fora import DONO_DA_FABRICA, ler_lista
 from scripts.freios.instalar import Falha
 
 USO = """A fábrica do home-repo nos outros repositórios.
@@ -19,13 +30,16 @@ USO = """A fábrica do home-repo nos outros repositórios.
                       só ensaio: mostra o arquivo que ligaria o agente por etiqueta e o que falta no repo; não muda nada
   ensaio              roda as travas de um commit contra todos os repos de lista.json; não muda nada
   andar               confere os checks do commit, faz o ensaio e só então leva a etiqueta até ele, nunca para trás
+  medir --desde <data> [--ate <data>]
+                      trabalhos, minutos, espera e pushes por PR mesclada (UTC); só lê
 
 Para voltar atrás: desfaça a mudança por PR no home-repo (git revert) e rode andar de novo."""
 
 
 def ler_argumentos(argv):
-    analisador = argparse.ArgumentParser(prog="python -m scripts.fabrica", description=USO,
-                                         formatter_class=argparse.RawDescriptionHelpFormatter)
+    analisador = argparse.ArgumentParser(
+        prog="python -m scripts.fabrica", description=USO, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     comandos = analisador.add_subparsers(dest="comando", required=True)
     um = comandos.add_parser("ligar")
     um.add_argument("repo")
@@ -37,6 +51,11 @@ def ler_argumentos(argv):
     anda = comandos.add_parser("andar")
     anda.add_argument("--commit", default="origin/main")
     anda.add_argument("--etiqueta", default=ETIQUETA)
+    mede = comandos.add_parser("medir")
+    mede.add_argument("--desde", required=True, type=medicao.instante)
+    mede.add_argument("--ate", type=medicao.instante)
+    mede.add_argument("--repo", default=DONO_DA_FABRICA)
+    mede.add_argument("--json", action="store_true")
     return analisador.parse_args(argv)
 
 
@@ -63,9 +82,17 @@ def andar(etiqueta, commit):
     return 0
 
 
+def medir(args):
+    medida = medicao.medir(args.repo, args.desde, args.ate or dt.datetime.now(dt.timezone.utc))
+    print(json.dumps(medida, ensure_ascii=False) if args.json else medicao.texto(medida))
+
+
 def main(argv=None):
     args = ler_argumentos(argv)
     try:
+        if args.comando == "medir":
+            medir(args)
+            return 0
         if args.comando == "ligar" and args.agente:
             ensaiar_agente(args.repo, args.etiqueta, sys.stdout)
             return 0
