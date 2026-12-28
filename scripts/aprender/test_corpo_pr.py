@@ -104,6 +104,9 @@ class CorpoDaPR(unittest.TestCase):
             ("**Door:** one-way\n**Blast Radius:** revisão", "**Blast Radius:** revisão\n**Door:** one-way"),
             (f"{CAMPO}\n**Categoria:** conserto\nSem issue", f"Sem issue\n{CAMPO}\n**Categoria:** conserto"),
             ("Sem issue", "Closes #1"),
+            ("**Categoria:** conserto\n", ""),
+            ("Y\n", f"```\n{CAMPO}\n```\n"),
+            ("Y\n", f"```\n{TITULO}\n```\n"),
         ):
             with self.subTest(depois=depois), self.assertRaises(corpo_pr.Invalido):
                 corpo_pr.metadados(CORPO.replace(antes, depois), HEAD)
