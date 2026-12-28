@@ -57,7 +57,7 @@ class MesclaProvada(Cenario):
         with mock.patch.object(passo, "ler_estado", trocar):
             self.rodar()
         self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos[0])
-        self.assertEqual("agent:blocked", self.feitos[1][-1])
+        self.assertEqual("needs-a-human", self.feitos[1][-1])
 
     def test_sem_prova_concluida_deste_head_ate_baixa_para(self):
         self.github.pr["body"] = SEM_PROVA

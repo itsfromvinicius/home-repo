@@ -53,7 +53,7 @@ CATEGORIAS = Path(__file__).with_name("categorias.json")
 LISTA_DE_CATEGORIAS = "scripts/freios/categorias.json"
 PUBLICADOR = "scripts.freios.registrar_na_pr"
 MARCAS_DE_PROVA_PARCIAL = re.compile(r"\b(nao[\s-]+cobert[oa]s?|bloquead[oa]s?)\b")
-LINHA_DE_FECHAMENTO = re.compile(r"^closes\s+(\S.*)$", re.I)
+LINHA_DE_FECHAMENTO = re.compile(r"^(?:closes|refs)\s+(\S.*)$", re.I)
 
 
 def uma_linha_de(campo):
@@ -169,7 +169,7 @@ def exige_categoria(pr):
 def falta_da_issue(linhas, repositorio):
     puros = [linha.texto for linha in linhas if linha.puro]
     dono_repo = re.escape(repositorio) if repositorio else r"[\w.-]+/[\w.-]+"
-    url = re.compile(rf"^https://github\.com/{dono_repo}/issues/\d+$", re.I)
+    url = re.compile(rf"^https://github\.com/{dono_repo}/issues/[1-9][0-9]*$", re.I)
     citadas = [achado for achado in map(LINHA_DE_FECHAMENTO.match, puros) if achado]
     sem_url = [achado.group(0) for achado in citadas if not url.match(achado.group(1))]
     if sem_url:
@@ -179,7 +179,7 @@ def falta_da_issue(linhas, repositorio):
         )
     if citadas or any(igual(texto, SEM_ISSUE) for texto in puros):
         return None
-    return f'o corpo não diz a issue: uma linha "Closes <URL completa da issue>" por issue, ou "{SEM_ISSUE}" sozinho na linha'
+    return f'o corpo não diz a issue: uma linha Closes ou Refs com a URL completa por issue, ou "{SEM_ISSUE}" sozinho na linha'
 
 
 def falta_do_registro(textos, autor_da_pr):
@@ -408,8 +408,20 @@ def conferir(pr):
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 
+def exigir_refs(cliente, corpo):
+    repo = re.escape(cliente.repositorio)
+    padrao = re.compile(rf"refs\s+https://github\.com/{repo}/issues/([1-9][0-9]*)", re.I)
+    refs = {m[1] for linha in linhas_que_valem(corpo) if linha.puro and (m := padrao.fullmatch(linha.texto))}
+    for numero in refs:
+        dados = cliente.pedir("GET", f"issues/{numero}")
+        if "pull_request" in dados or str(dados["number"]) != numero:
+            raise ErroDoGitHub(f"Refs #{numero} aponta para uma PR ou para outra issue")
+
+
 def ler_da_api(env):
-    dados = ler_pr(Cliente(env), env["PR"])
+    cliente = Cliente(env)
+    dados = ler_pr(cliente, env["PR"])
+    exigir_refs(cliente, dados["corpo"])
     checkout = env.get("GITHUB_WORKSPACE")
     actions = env.get("GITHUB_ACTIONS") == "true"
     if actions and not checkout:
