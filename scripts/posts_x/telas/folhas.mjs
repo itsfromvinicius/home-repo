@@ -5,6 +5,7 @@ import {
   barrado,
   botaoLeve,
   caminhoDe,
+  capa,
   dinheiro,
   doDia,
   falhas,
@@ -291,7 +292,7 @@ export function folhaEditar(id) {
   const imagens = p.opcoes.imagens
     .map(
       (o) =>
-        `<button data-a="usarImagem" data-nome="${limpo(o.nome)}" aria-pressed="${o.nome === e.imagem}" aria-label="${limpo(o.legenda || "Imagem")}"><img src="${limpo(o.url)}" alt=""></button>`,
+        `<button data-a="usarImagem" data-nome="${limpo(o.nome)}" aria-pressed="${o.nome === e.imagem}" aria-label="${limpo(o.legenda || "Imagem")}">${capa(o.url)}</button>`,
     )
     .join("");
   return `${topo("Mudar eu mesmo")}<div class="miolo editor">${campos}

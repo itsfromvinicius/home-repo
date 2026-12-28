@@ -185,7 +185,7 @@ def herdr(step, *args):
 
 
 def tell_chief(pane, text, chefe="chief"):
-    module("crew_chief").avisar(pane, " ".join(text.split()), chefe)
+    module("crew_chief").avisar(pane, text, chefe)
 
 
 def passthrough():

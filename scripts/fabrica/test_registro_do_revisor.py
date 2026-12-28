@@ -81,12 +81,64 @@ class Registro(unittest.TestCase):
             ):
                 return alvo.registrar(ambiente, Path(pasta))
 
+    def test_rascunho_da_fabrica_sem_parecer_falha_e_pr_fora_do_laco_nao_publica(self):
+        repo = "dono/repo"
+        pr = {
+            "draft": True,
+            "labels": [{"name": "agent:loop"}],
+            "state": "open",
+            "base": {"ref": "main", "repo": {"default_branch": "main"}},
+            "head": {"ref": "agent/issue-7-99", "repo": {"full_name": repo}},
+            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
+        }
+        cliente = mock.Mock(repositorio=repo)
+        cliente.pedir.return_value = pr
+        with (
+            mock.patch.object(alvo, "Cliente", return_value=cliente),
+            mock.patch.object(alvo, "registrar") as registrar,
+        ):
+            registrar.side_effect = alvo.Recusa("sem parecer")
+            self.assertEqual(1, alvo.main({"PR_NUMBER": "12"}))
+            registrar.side_effect = None
+            registrar.return_value = "Registro publicado."
+            self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
+            registrar.reset_mock()
+            pr["head"]["ref"] = "pi/outra"
+            self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
+            registrar.assert_not_called()
+            registrar.side_effect = alvo.Recusa("sem parecer")
+            pr.update(draft=False, labels=[])
+            registrar.reset_mock()
+            self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
+            registrar.assert_not_called()
+            pr["labels"] = [{"name": "agent:loop"}]
+            self.assertEqual(1, alvo.main({"PR_NUMBER": "12"}))
+            registrar.assert_called_once()
+
+    def test_o_registro_usa_o_autor_da_pr(self):
+        ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "GITHUB_RUN_ID": "9", "PR_AUTHOR": "outro"}
+        with mock.patch.object(alvo.subprocess, "run") as executar:
+            alvo.registrador(ambiente, self.parecer)
+            comando = executar.call_args.args[0]
+            self.assertEqual("outro", comando[comando.index("--autor") + 1])
+
     def test_sem_achado_publica_clean_no_head_exato(self):
         self.rodar()
         self.assertEqual(1, len(self.publicados))
         self.assertIn(
             f"Veredito: CLEAN\nHead: {HEAD}\nAutor: agent-implement\nRevisor: agent-review", self.publicados[0]
         )
+
+    def test_produto_vem_do_parecer_e_nao_se_presume_nao(self):
+        for valor in (None, "não", "sim", "dúvida"):
+            if valor:
+                self.parecer["product"] = valor
+                self.parecer["requiresHuman"] = "não" if valor == "sim" else "sim"
+            self.publicados = []
+            self.rodar()
+            self.assertIn(f"Muda o produto: {valor or 'dúvida'}", self.publicados[0])
+            esperado = self.parecer.get("requiresHuman", "dúvida")
+            self.assertIn(f"Exige pessoa: {esperado}", self.publicados[0])
 
     def test_merge_marcado_antes_e_desfeito_antes_do_registro_novo(self):
         self.rodar()

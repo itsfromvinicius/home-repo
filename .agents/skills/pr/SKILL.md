@@ -9,7 +9,7 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
-Use this template for writing the PR body:
+Start with the complete "## Para decidir" card from .github/PULL_REQUEST_TEMPLATE.md when present. Follow its Portuguese instructions and length limit. Move Door and Blast Radius into that card, use Desfazer for the rollback and do not repeat fields below. Then write the technical detail:
 
 ```markdown
 ## Summary
@@ -32,7 +32,7 @@ Use this template for writing the PR body:
 <optional: potential ramifications of merge>
 ```
 
-If the repo has `.github/PULL_REQUEST_TEMPLATE.md`, keep the extra lines it adds after Merge Danger (for example `Atenção:` and `Closes <issue URL>`); a CI check reads them.
+If the repo has `.github/PULL_REQUEST_TEMPLATE.md`, keep the extra lines it adds after Merge Danger (for example `Categoria:` and `Closes <issue URL>`); a CI check reads them.
 
 ## Sections
 
