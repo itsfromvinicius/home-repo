@@ -155,5 +155,40 @@ class Registro(unittest.TestCase):
             self.rodar()
 
 
+class Saida(unittest.TestCase):
+    def sair(self, registrar, ramo="agent/issue-7-99", rascunho=True):
+        casa = {"full_name": "dono/repo", "default_branch": "main"}
+        pr = {
+            "state": "open",
+            "draft": rascunho,
+            "labels": [{"name": "agent:loop"}],
+            "head": {"ref": ramo, "repo": casa},
+            "base": {"ref": "main", "repo": casa},
+            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
+        }
+        ambiente = {"PR_NUMBER": "12", "GITHUB_REPOSITORY": "dono/repo", "GITHUB_TOKEN": "x"}
+        with (
+            contextlib.redirect_stdout(io.StringIO()) as dito,
+            mock.patch.object(alvo.Cliente, "pedir", return_value=pr),
+            mock.patch.object(alvo, "registrar", registrar),
+        ):
+            return alvo.main(ambiente), dito.getvalue()
+
+    def test_pr_da_fabrica_sem_parecer_falha_mesmo_em_rascunho(self):
+        for rascunho in (True, False):
+            with self.subTest(rascunho=rascunho):
+                recusar = mock.Mock(side_effect=alvo.Recusa("sem parecer"))
+                self.assertEqual((1, "::error::sem parecer\n"), self.sair(recusar, rascunho=rascunho))
+
+    def test_rascunho_da_fabrica_com_parecer_registra_e_passa(self):
+        registrar = mock.Mock(return_value="Registro publicado.")
+        self.assertEqual((0, "Registro publicado.\n"), self.sair(registrar))
+
+    def test_rascunho_de_fora_da_fabrica_nao_registra(self):
+        registrar = mock.Mock()
+        self.assertEqual((0, ""), self.sair(registrar, ramo="pi/outra"))
+        registrar.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
