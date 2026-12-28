@@ -17,7 +17,7 @@ jobs:
       CLOSED_NUMBER: ${{ github.event.issue.number }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
-      AGENT_PAT: ${{ secrets.AGENT_PAT }}
+      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
 
     steps:
       - name: Find dependents of the closed issue
@@ -89,21 +89,10 @@ jobs:
             fi
 
             echo "Promote: #$y"
+            : "${FACTORY_PAT:?FACTORY_PAT is needed to trigger the implement workflow}"
+            GH_TOKEN="$FACTORY_PAT" gh issue edit "$y" --add-label "agent:implement"
             gh issue edit "$y" --remove-label "agent:queued"
             gh issue comment "$y" --body "Unblocked by #${CLOSED_NUMBER} closing — promoting from \`agent:queued\` to \`agent:implement\`."
-
-            set +e
-            if [ -n "$AGENT_PAT" ]; then
-              GH_TOKEN="$AGENT_PAT" gh issue edit "$y" --add-label "agent:implement"
-              status=$?
-              if [ "$status" -ne 0 ]; then
-                echo "AGENT_PAT add-label failed (status $status); falling back to GITHUB_TOKEN."
-                gh issue edit "$y" --add-label "agent:implement"
-              fi
-            else
-              gh issue edit "$y" --add-label "agent:implement"
-            fi
-            set -e
 
             echo "::endgroup::"
           done
