@@ -78,6 +78,29 @@ class Horarios(unittest.TestCase):
         self.assertEqual(saida["numeros"]["minimo"], 200)
 
 
+class Repeticao(unittest.TestCase):
+    def test_vale_o_resultado_da_ultima_tentativa(self):
+        falhou = tentativa(0, 50, resultado="falha")
+        passou = tentativa(60, 100, numero=2)
+        self.assertEqual(avaliar(entrada(item(1, "a1", falhou, passou)))["veredito"], "atingida")
+
+    def test_repeticao_ainda_rodando_fica_inconclusiva(self):
+        rodando = {**tentativa(60, 100, numero=2), "fim": None, "resultado": None}
+        saida = avaliar(entrada(item(1, "a1", tentativa(0, 50), rodando)))
+        self.assertEqual(saida["veredito"], "inconclusiva")
+        self.assertIn("PR 1 a1: sem duração", saida["lacunas"])
+
+    def test_uma_acao_tentada_conta_uma_vez(self):
+        dados = lenta()
+        dados["limites"]["tentativas"] = 2
+        dados["historico"] = [{**avaliar(lenta())["registro"], "dados": "outros"}]
+        self.assertEqual(avaliar(dados)["proximo_passo"]["acao"], "divide")
+
+    def test_novo_sha_nascido_antes_do_velho_nao_substitui(self):
+        dados = trocada(velha=cancelada(inicio=20), nova=tentativa(10, 200))
+        self.assertIn("PR 1 a1: substituição não comprovada", avaliar(dados)["lacunas"])
+
+
 class Substituicao(unittest.TestCase):
     def test_bordas_do_instante_da_troca(self):
         self.assertEqual(avaliar(trocada(nova=tentativa(60, 200)))["veredito"], "atingida")
