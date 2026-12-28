@@ -81,6 +81,18 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.
 
+## Ciclo da issue até a intenção
+
+`python -m scripts.fabrica.ciclo --entrada eventos.json` (`--json` para máquina). Só lê o arquivo: nada o produz ainda, nada usa rede. Não é a retro diária.
+
+A entrada tem `observado_ate`, `prazo_sem_avanco_horas`, `eventos` e, se houver, `fontes_completas` (`reabertura`, `reversao`). Sem a fonte completa, nenhuma ocorrência é "sem dado", não zero. Os campos de cada `tipo` de evento estão em `scripts/fabrica/ciclo_entrada.py`; campo a mais (autor, texto) é recusado.
+
+- **Vínculo:** só o declarado no evento. A PR conta uma vez em PR→merge, mesmo ligada a várias issues. Lote vai num só evento com `issues`: etapa de mesma execução e tentativa conta uma vez.
+- **Issue→merge:** termina na PR do evento `entrega_integral`. Sem ele, censurado.
+- **Devolução:** `mudancas_pedidas` ou etapa com falha, seguida de commit com outro SHA. A taxa é sobre PRs encerradas; abertas aparecem à parte.
+- **Sem avanço:** aberto e, há mais que o prazo, sem evento que não seja etapa falha ou cancelada.
+- **Intenção verificada:** critério registrado até a primeira PR e `prova` que passou, da versão atual do critério e do SHA mesclado. Merge sozinho fica pendente.
+
 ## Nomes globais de cada repositório
 
 - O ESLint da Fábrica conhece os nomes do navegador e do Node. Os outros (por exemplo `chrome`, numa extensão) ficam em `globais_do_eslint`, em `scripts/fabrica/lista.json`: em quais arquivos, quais nomes e o motivo.
