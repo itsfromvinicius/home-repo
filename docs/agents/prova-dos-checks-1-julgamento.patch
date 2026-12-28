@@ -3,10 +3,10 @@ new file mode 100644
 index 00000000..e69de29b
 diff --git a/scripts/prova_dos_checks/agregado.py b/scripts/prova_dos_checks/agregado.py
 new file mode 100644
-index 00000000..9933b873
+index 00000000..180099aa
 --- /dev/null
 +++ b/scripts/prova_dos_checks/agregado.py
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,134 @@
 +import itertools
 +import re
 +from dataclasses import dataclass
@@ -101,6 +101,7 @@ index 00000000..9933b873
 +    if pipefail and formato.escalar(passo["shell"], "shell") != "bash":
 +        raise Inconclusivo("o passo usa um shell que o controle não simula")
 +    ambiente = _ambiente(passo)
++    shell.conferir(roteiro)
 +    combinacoes = list(itertools.product(RESULTADOS, repeat=len(EXIGIDOS)))
 +    verdes, errados = 0, {}
 +    for combinacao in combinacoes:
@@ -238,11 +239,12 @@ index 00000000..b8dc0d18
 +    return mapa(topo["jobs"], "jobs", 2)
 diff --git a/scripts/prova_dos_checks/shell.py b/scripts/prova_dos_checks/shell.py
 new file mode 100644
-index 00000000..7e33ece6
+index 00000000..67342446
 --- /dev/null
 +++ b/scripts/prova_dos_checks/shell.py
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,46 @@
 +import os
++import re
 +import shutil
 +import subprocess
 +import tempfile
@@ -252,11 +254,17 @@ index 00000000..7e33ece6
 +MARCA = "passo-julgado"
 +DESLIGAR = "enable -n kill exec eval source . trap command builtin enable\n"
 +PRAZO_S = 5
++ERRO_DESVIADO = re.compile(r">&|&>|\|&")
 +
 +
 +def _ambiente(valores, vazia):
 +    sistema = {"SYSTEMROOT": os.environ["SYSTEMROOT"]} if os.name == "nt" else {}
 +    return {"CI": "true", "GITHUB_ACTIONS": "true", **valores, "PATH": vazia, **sistema}
++
++
++def conferir(roteiro):
++    if ERRO_DESVIADO.search(roteiro):
++        raise Inconclusivo("o run desvia a saída de erro, e o controle não veria o shell falhar")
 +
 +
 +def executar(roteiro, valores, pipefail=False):

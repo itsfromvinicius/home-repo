@@ -1,9 +1,9 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..3d752738
+index 00000000..393b0f0c
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,198 @@
 +import shutil
 +import subprocess
 +import unittest
@@ -166,6 +166,17 @@ index 00000000..3d752738
 +        ):
 +            with self.subTest(roteiro=roteiro):
 +                self.assertIn("o shell falhou", self.conferir(trocado(CADEIA, roteiro)))
++
++    def test_erro_do_shell_desviado_nao_vira_verde(self):
++        for linha in (
++            "if git --version 2>&1; then exit 0; fi",
++            "V=$(git --version 2>&1) && exit 0",
++            "if git --version |& read -r x; then exit 0; fi",
++            "git --version &>/dev/null || exit 0",
++        ):
++            with self.subTest(linha=linha):
++                motivo = self.conferir(trocado(CADEIA, f"{linha}\n          {CADEIA}"))
++                self.assertIn("desvia a saída de erro", motivo)
 +
 +    def test_expressao_no_run_nao_e_executada_como_texto(self):
 +        roteiro = f"echo '${{{{ github.ref }}}}'\n          {CADEIA}"
