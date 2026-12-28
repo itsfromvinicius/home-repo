@@ -47,18 +47,18 @@ class LimiteQuePisca(ComVps):
                 self.assertEqual(self.fase_e_parado("pisca_limite"), ("duvida", True))
                 self.assertEqual((self.pasta / destino.PARADO).read_text(encoding="utf-8"), motivo)
 
-    def test_leitura_do_aviso_que_falha_nao_impede_de_achar_o_post(self):
-        ler, falhas = vps_tela._lido, [RuntimeError("a página trocou")]
-
-        def falhar_uma_vez(pagina):
-            if self.falso.envios and falhas:
-                raise falhas.pop()
-            return ler(pagina)
-
-        self.post(("one", 0))
-        with mock.patch.object(vps_tela, "_lido", falhar_uma_vez):
-            self.assertEqual(self.fase_e_parado("so_no_perfil"), ("saiu", False))
-        self.assertEqual(falhas, [])
+    def test_aviso_que_so_pisca_no_perfil_ou_na_thread_para_o_robo(self):
+        for falha, partes, sem_link in (
+            ("pisca_no_perfil", [("one", 0)], [True]),
+            ("pisca_na_thread", [("one", 0), ("two", 0)], [False, True]),
+        ):
+            with self.subTest(falha):
+                self.setUp()
+                self.post(*partes)
+                self.assertEqual(self.fase_e_parado(falha), ("duvida", True))
+                self.assertEqual((self.pasta / destino.PARADO).read_text(encoding="utf-8"), vps_tela.LIMITOU)
+                self.assertEqual([linha["link"] is None for linha in self.anotadas()], sem_link)
+                self.assertEqual(len(self.falso.envios), 1)
 
     def test_post_perdido_sem_aviso_nao_para_o_robo(self):
         self.post(("one", 0))

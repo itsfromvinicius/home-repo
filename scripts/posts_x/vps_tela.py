@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from scripts.posts_x import conta, site, texto, vps_video
+from scripts.posts_x import conta, site, texto, vps_video, vps_vigia
 from scripts.posts_x.destino import SESSAO_CAIU
 
 PRAZO_DO_BOTAO_MS = 10_000
@@ -179,22 +179,20 @@ def _na_tela(pagina, partes, achados, desde):
 
 
 def _procurar(pagina, partes, achados, espera):
-    segundos, desde, limites = espera
+    segundos, desde = espera
     for _ in range(segundos * 2):
         _na_tela(pagina, partes, achados, desde)
         if len(achados) == len(partes):
             return
-        with contextlib.suppress(Exception):
-            limites += LIMITE_DO_X.findall(_lido(pagina))
         pagina.wait_for_timeout(500)
     sem_aviso(pagina)
 
 
 @contextlib.contextmanager
-def _barrar_se_limitou(partes, achados):
-    limites, erro = [], None
+def barrar_se_limitou(pagina, partes, achados):
+    limites, erro = vps_vigia.vigiar(pagina, LIMITE_DO_X, FORA_DO_AVISO), None
     try:
-        yield limites
+        yield
     except Exception as visto:
         erro = visto
     mais_especifico = isinstance(erro, Bloqueio) and str(erro) != SESSAO_CAIU
@@ -206,16 +204,15 @@ def _barrar_se_limitou(partes, achados):
 
 def confirmar(pagina, base, partes, achados):
     desde = time.time() - FOLGA_DO_RELOGIO
-    with _barrar_se_limitou(partes, achados) as limites:
-        _procurar(pagina, partes, achados, (ESPERA_NA_TELA, desde, limites))
-        for _ in range(3):
-            if 0 in achados:
-                break
-            pagina.goto(f"{base}/{conta.ARROBA}")
-            _procurar(pagina, partes, achados, (ESPERA_NO_PERFIL, desde, limites))
-        if 0 in achados and len(achados) < len(partes):
-            pagina.goto(f"{base}/{conta.ARROBA}/status/{achados[0]}")
-            _procurar(pagina, partes, achados, (ESPERA_DA_THREAD, desde, limites))
+    _procurar(pagina, partes, achados, (ESPERA_NA_TELA, desde))
+    for _ in range(3):
+        if 0 in achados:
+            break
+        pagina.goto(f"{base}/{conta.ARROBA}")
+        _procurar(pagina, partes, achados, (ESPERA_NO_PERFIL, desde))
+    if 0 in achados and len(achados) < len(partes):
+        pagina.goto(f"{base}/{conta.ARROBA}/status/{achados[0]}")
+        _procurar(pagina, partes, achados, (ESPERA_DA_THREAD, desde))
 
 
 def _do_post(base, numero):

@@ -43,6 +43,12 @@ const AVISOS = {
   limite: '<div>You have reached the daily limit for sending posts.</div>',
   faixa: '<div>Your account is suspended</div>',
 }
+const piscar = async () => {
+  document.body.insertAdjacentHTML('beforeend', AVISOS.limite)
+  const piscado = document.body.lastElementChild
+  await null
+  piscado.remove()
+}
 const NO_CLIQUE = {
   alerta_no_clique: ['<div role="alert">Your post was sent</div>', 4000],
   captcha_no_clique: ['<iframe src="/captcha"></iframe>'],
@@ -109,9 +115,7 @@ enviar.addEventListener('click', async () => {
   janela.hidden = true
   sessionStorage.removeItem(chaveDoRascunho)
   if (falha.startsWith('pisca_limite')) {
-    document.body.insertAdjacentHTML('beforeend', AVISOS.limite)
-    const piscado = document.body.lastElementChild
-    setTimeout(() => piscado.remove(), 1000)
+    piscar()
     if (falha === 'pisca_limite') return
   }
   if (falha === 'recusado') return document.body.insertAdjacentHTML('beforeend', '<div>This request looks like it might be automated.</div>')
@@ -125,6 +129,7 @@ enviar.addEventListener('click', async () => {
   const novos = await (await pedido).json()
   if (!falha.endsWith('so_no_perfil')) mostrar(novos)
 })
+if (falha === 'pisca_no_perfil' && location.pathname === `/${conta}` || falha === 'pisca_na_thread' && deStatus) piscar()
 if (location.pathname === '/compose/post') {
   janela.hidden = false
   document.querySelector('nav').setAttribute('aria-hidden', 'true')
