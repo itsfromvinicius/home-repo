@@ -12,12 +12,20 @@ REPOS = json.loads((RAIZ / "repos.json").read_text(encoding="utf-8"))
 CASCA = 'set -euo pipefail\nHOME=/casa\nGH_OWNER=dono\nstep() { :; }\ngit() { echo "git $*" >&2; }\n'
 
 
-def clones_da_vps():
+def passo_dos_repos(casca):
     texto = (RAIZ / "scripts" / "vps-setup.sh").read_text(encoding="utf-8")
     trecho = texto.split('step "repos from repos.json"\n')[1].split("\nstep ")[0]
-    feito = subprocess.run(
-        ["bash", "-c", CASCA + trecho], capture_output=True, text=True, check=True, env={"PATH": "/usr/bin:/bin"}
+    return subprocess.run(
+        ["bash", "-c", casca + trecho], capture_output=True, text=True, check=True, env={"PATH": "/usr/bin:/bin"}
     )
+
+
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def clones_da_vps():
+    feito = passo_dos_repos(CASCA)
     return {
         linha.split()[-1]: linha.split()[-2] for linha in feito.stderr.splitlines() if linha.startswith("git clone")
     }
@@ -33,6 +41,18 @@ class Repos(LoginsCase):
         self.assertIn("/casa/Nova-AI", clones)
         esperados = {r["path"].replace("~", "/casa"): r["remote"].replace("{dono}", "dono") for r in REPOS.values()}
         self.assertEqual(clones, {pasta: esperados[pasta] for pasta in clones})
+
+    def test_a_vps_troca_o_endereco_antigo_do_clone_que_ja_existe(self):
+        casa, github = Path(self.tmp, "casa"), Path(self.tmp, "github")
+        nomes = {"home-repo": "home-repo", "Nova-AI": "encenario", "PerpetualMiner": "PerpetualMiner"}
+        for pasta, nome in nomes.items():
+            git("init", "--quiet", "--bare", str(github / nome))
+            git("init", "--quiet", str(casa / pasta))
+            git("-C", str(casa / pasta), "remote", "add", "origin", f"{github}/{pasta}")
+        feito = passo_dos_repos(f"set -euo pipefail\nHOME='{casa}'\nGH_OWNER=dono\nstep() {{ :; }}\n")
+        self.assertIn("Nova-AI: already cloned, fetched", feito.stdout)
+        origens = {pasta: git("-C", str(casa / pasta), "remote", "get-url", "origin") for pasta in nomes}
+        self.assertEqual(origens, {pasta: f"{github}/{nome}" for pasta, nome in nomes.items()})
 
     def test_o_segredo_do_nova_ai_e_conferido_no_repo_com_o_nome_novo(self):
         logins, pedidos = self.cru(), []

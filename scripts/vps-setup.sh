@@ -197,8 +197,10 @@ PI_CODING_AGENT_DIR="$PI_AGENT_DIR" "$HERDR" integration status | grep -E '^pi:'
 
 step "repos from repos.json"
 clone_or_fetch() {
-  local dir="$1" name="$2"
+  local dir="$1" name="$2" origin
   if [ -d "$dir/.git" ]; then
+    origin="$(git -C "$dir" remote get-url origin)"
+    git -C "$dir" remote set-url origin "${origin%/*}/$name"
     git -C "$dir" fetch --quiet origin && echo "$dir: already cloned, fetched"
   else
     git clone --quiet "https://github.com/$GH_OWNER/$name" "$dir" </dev/null && echo "$dir: cloned"
