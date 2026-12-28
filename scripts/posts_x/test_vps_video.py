@@ -43,6 +43,10 @@ class Regra(unittest.TestCase):
             with self.subTest(faixas):
                 nome = revisar.guardar_video(self.pasta, com_faixas(mp4(), *faixas))
                 self.assertTrue((self.pasta / "revisar/img" / nome).is_file())
+        for largura, altura in ((960, 320), (320, 960)):
+            with self.subTest(largura=largura, altura=altura):
+                filme = com_faixas(mp4(), IMAGEM | {"width": largura, "height": altura}, SOM)
+                self.assertTrue(revisar.guardar_video(self.pasta, filme))
         for segundos in (0.5, 140):
             self.assertTrue(revisar.guardar_video(self.pasta, mp4(segundos)))
 
@@ -50,6 +54,8 @@ class Regra(unittest.TestCase):
         ruins = (
             ("H264", [IMAGEM | {"codec_name": "hevc"}, SOM]),
             ("4:2:0", [IMAGEM | {"pix_fmt": "yuv444p"}, SOM]),
+            ("1:3 a 3:1", [IMAGEM | {"width": 962, "height": 320}, SOM]),
+            ("1:3 a 3:1", [IMAGEM | {"width": 320, "height": 962}, SOM]),
             ("60 quadros", [IMAGEM | {"avg_frame_rate": "61/1"}, SOM]),
             ("AAC LC", [IMAGEM, SOM | {"codec_name": "mp3"}]),
             ("AAC LC", [IMAGEM, SOM | {"profile": "HE-AAC"}]),

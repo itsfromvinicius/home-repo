@@ -13,9 +13,10 @@ ACEITA = "aceita.txt"
 MAIOR = 50 * 1024 * 1024
 MENOS_TEMPO, MAIS_TEMPO = 0.5, 140
 MAIS_QUADROS = 60
+MAIOR_PROPORCAO = 3
 CORES = ("yuv420p", "yuvj420p")
 PRAZO_DA_LEITURA = 30
-CAMPOS = "stream=codec_type,codec_name,profile,pix_fmt,avg_frame_rate:stream_disposition=attached_pic"
+CAMPOS = "stream=codec_type,codec_name,profile,pix_fmt,width,height,avg_frame_rate:stream_disposition=attached_pic"
 LER_FAIXAS = ("ffprobe", "-v", "error", "-show_entries", CAMPOS, "-of", "json")
 SEM_FERRAMENTA = "falta o ffprobe nesta máquina para conferir o vídeo"
 ILEGIVEL = "não consegui ler o vídeo"
@@ -54,6 +55,9 @@ def _da_imagem(faixa):
         return "o vídeo precisa ser H264"
     if not faixa["pix_fmt"].startswith(CORES):
         return "o vídeo precisa ter cor YUV 4:2:0"
+    curto, longo = sorted((faixa["width"], faixa["height"]))
+    if longo > MAIOR_PROPORCAO * curto:
+        return "o vídeo precisa ter proporção de 1:3 a 3:1"
     if round(Fraction(faixa["avg_frame_rate"])) > MAIS_QUADROS:
         return f"o vídeo passa de {MAIS_QUADROS} quadros por segundo"
     return ""

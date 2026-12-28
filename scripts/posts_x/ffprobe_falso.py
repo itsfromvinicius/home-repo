@@ -6,7 +6,14 @@ from pathlib import Path
 from unittest import mock
 
 MARCA = b"faixas-de-mentira:"
-IMAGEM = {"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p", "avg_frame_rate": "30/1"}
+IMAGEM = {
+    "codec_type": "video",
+    "codec_name": "h264",
+    "pix_fmt": "yuv420p",
+    "width": 1080,
+    "height": 1350,
+    "avg_frame_rate": "30/1",
+}
 SOM = {"codec_type": "audio", "codec_name": "aac", "profile": "LC"}
 PROGRAMA = f"""#!{sys.executable} -IS
 import json, sys
