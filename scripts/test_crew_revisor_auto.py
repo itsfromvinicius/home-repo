@@ -218,8 +218,9 @@ class ProvaDoParecer(ComRevisor):
         self.auto.concluir()
         return [e["resultado"] for e in self.events() if e["kind"] == "revisao_auto"]
 
-    def falhou(self):
+    def falhou(self, motivo=""):
         (aviso,) = self.concluir()
+        self.assertIn(motivo, aviso)
         self.assertTrue(aviso.startswith("sem veredito, reserva liberada"), aviso)
         self.assertNotIn("segredo", aviso)
         self.assertFalse(self.uma.ler_livro())
@@ -273,7 +274,7 @@ class ProvaDoParecer(ComRevisor):
     def test_resposta_vazia(self):
         self.turno_com_agy_falso(self.meta, " ")
         self.gravar("report.md", " ")
-        self.falhou()
+        self.falhou("turno encerrado sem prova de sucesso")
 
     def test_ultima_linha_que_nao_e_o_resultado(self):
         self.turno_com_agy_falso(self.meta, "Veredito: CLEAN")
@@ -386,3 +387,30 @@ class ProvaDoParecer(ComRevisor):
         for modelo in ("claude-bridge/claude-opus-5-6", "openai-codex/gpt-6.3-astra"):
             self.crew.write_text(self.crew.meta_path(self.meta["name"]), json.dumps(dict(self.meta, model=modelo)))
             self.assertTrue(self.entregou(), modelo)
+
+    def test_repo_renomeado_durante_a_revisao(self):
+        self.turno_com_agy_falso(self.meta, "Veredito: CLEAN")
+        repos = self.crew.load("repos.json")
+        repos["home-repo"].update(nomes_antigos=["x/home-repo"], remote="https://github.com/x/novo")
+        self.crew.write_text(os.environ["CREW_REPOS"], json.dumps(repos))
+        self.aceitou("CLEAN")
+
+    def test_rodape_sobre_a_resposta_cortada(self):
+        self.com_rodape(self.arquivo("report-worker-1.md"), resposta="Veredito: ACHADOS\nressalva")
+        self.falhou()
+
+    def test_rodape_sem_quebra_final(self):
+        self.com_rodape(self.arquivo("report-worker-1.md"))
+        with open(self.meta["report"], encoding="utf-8") as f:
+            inteiro = f.read()
+        self.gravar("report.md", inteiro[:-1] + "X")
+        self.falhou()
+
+    def test_livro_quebrado_nao_barra_revisor_sem_entrega(self):
+        self.crew.write_text(self.uma.caminho_do_livro(), "{corrupt")
+        for modelo in ("claude-bridge/claude-opus-5-6", "openai-codex/gpt-6.3-astra", "agy/gemini-4-neon-medium"):
+            self.crew.write_text(self.crew.meta_path(self.meta["name"]), json.dumps(dict(self.meta, model=modelo)))
+            for texto in ("", "Resultado: parcial"):
+                with self.subTest(modelo=modelo, texto=texto):
+                    self.gravar("report.md", texto)
+                    self.assertFalse(self.entregou())
