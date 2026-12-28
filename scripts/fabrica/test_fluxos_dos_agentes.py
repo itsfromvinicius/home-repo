@@ -52,11 +52,17 @@ def prints_recebidos(nome, prints):
 
 class Fluxos(unittest.TestCase):
     def test_cada_agente_pede_o_papel_do_seu_modelo(self):
-        for nome in (*FLUXOS, "update-branch"):
+        papeis = {
+            "implement": "issueImplementation",
+            "implement-pr": "implementation",
+            "update-branch": "implementation",
+            "review": "review",
+            "explore": "analysis",
+        }
+        for nome, papel in papeis.items():
             with self.subTest(nome=nome):
                 pasta = ".sandcastle" if nome == "update-branch" else ".sandcastle/agent-workflows"
                 codigo = (RAIZ / pasta / nome / f"{nome}.ts").read_text(encoding="utf-8")
-                papel = "analysis" if nome in ("review", "explore") else "implementation"
                 self.assertEqual([f'"{papel}"'], re.findall(r"agent:\s*claudeAgent\(([^)]*)\)", codigo))
 
     def test_prompts_deixam_a_suite_inteira_para_o_ci(self):

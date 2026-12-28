@@ -1,24 +1,33 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
-const { run, writeJson, extract } = vi.hoisted(() => ({ run: vi.fn(), writeJson: vi.fn(), extract: vi.fn() }));
+const { writeJson, extract } = vi.hoisted(() => ({ writeJson: vi.fn(), extract: vi.fn() }));
 
-vi.mock("@ai-hero/sandcastle", () => ({ run, Output: { object: vi.fn() } }));
 vi.mock("@ai-hero/sandcastle/sandboxes/no-sandbox", () => ({ noSandbox: vi.fn() }));
-vi.mock("../shared/common", () => ({
-  required: (name: string) => ({ PR_NUMBER: "7", BRANCH: "agent/issue-5-9", BASE_REF: "main" })[name],
-  claudeAgent: () => "fake",
-  idleTimeoutSeconds: 30,
+vi.mock("../shared/common", async (original) => ({
+  ...(await original<typeof import("../shared/common")>()),
   writeJson,
 }));
 vi.mock("../shared/run-with-extraction", () => ({ runWithExtraction: extract }));
 vi.mock("node:child_process", () => ({ execFileSync: () => "" }));
 vi.mock("node:fs", () => ({ existsSync: () => false, writeFileSync: vi.fn() }));
 
-it("keeps off-diff findings for the trusted job even when no inline comment can be posted", async () => {
+afterEach(() => vi.unstubAllEnvs());
+
+it("runs Opus at low effort and keeps off-diff findings for the trusted job", async () => {
+  vi.stubEnv("GITHUB_REPOSITORY", "itsfromvinicius/home-repo");
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "test-token");
+  vi.stubEnv("PR_NUMBER", "7");
+  vi.stubEnv("BRANCH", "agent/issue-5-9");
+  vi.stubEnv("BASE_REF", "main");
   const finding = { axis: "spec", path: "x.py", line: 7, title: "Not called", body: "Ticket requires the call." };
   const results = { standards: "PASS", spec: "CHANGES REQUESTED", risk: "MÉDIA" };
   extract.mockResolvedValue({ output: { ...results, comments: [finding] } });
   await import("./review");
+  expect(extract).toHaveBeenCalledTimes(1);
+  const [{ agent }] = extract.mock.calls[0]!;
+  const { command } = agent.buildPrintCommand({ prompt: "test", dangerouslySkipPermissions: false });
+  expect(command).toMatch(/ --model ['"]?claude-opus-5-6['"]?(?: |$)/);
+  expect(command).toMatch(/ --effort low(?: |$)/);
   expect(writeJson).toHaveBeenCalledWith("review-findings.json", { ...results, findings: [finding] });
   expect(writeJson).toHaveBeenCalledWith("review-comments.json", expect.objectContaining({ comments: [] }));
 });

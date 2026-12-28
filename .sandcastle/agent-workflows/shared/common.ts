@@ -22,11 +22,13 @@ export const writeJson = (filename: string, value: unknown): void => {
 
 const trial = process.env.GITHUB_REPOSITORY === "itsfromvinicius/fabrica-teste";
 
-const models = { implementation: "claude-sonnet-5-6", analysis: "claude-opus-5-6" } as const;
+const sonnet = "claude-sonnet-5-6";
+const opus = "claude-opus-5-6";
+const models = { issueImplementation: sonnet, implementation: sonnet, review: opus, analysis: opus } as const;
 
 export const claudeAgent = (role: keyof typeof models) =>
   sandcastle.claudeCode(trial ? "claude-sonnet-4-6" : models[role], {
-    ...(trial ? { effort: "low" as const } : {}),
+    ...(trial || role === "issueImplementation" || role === "review" ? { effort: "low" as const } : {}),
     env: {
       CLAUDE_CODE_OAUTH_TOKEN: required("CLAUDE_CODE_OAUTH_TOKEN"),
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",

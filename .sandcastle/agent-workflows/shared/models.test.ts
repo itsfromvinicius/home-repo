@@ -7,9 +7,13 @@ vi.mock("@ai-hero/sandcastle", () => ({ claudeCode }));
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
+  ["itsfromvinicius/home-repo", "issueImplementation", "claude-sonnet-5-6", "low"],
   ["itsfromvinicius/home-repo", "implementation", "claude-sonnet-5-6", undefined],
+  ["itsfromvinicius/home-repo", "review", "claude-opus-5-6", "low"],
   ["itsfromvinicius/home-repo", "analysis", "claude-opus-5-6", undefined],
+  ["itsfromvinicius/fabrica-teste", "issueImplementation", "claude-sonnet-4-6", "low"],
   ["itsfromvinicius/fabrica-teste", "implementation", "claude-sonnet-4-6", "low"],
+  ["itsfromvinicius/fabrica-teste", "review", "claude-sonnet-4-6", "low"],
   ["itsfromvinicius/fabrica-teste", "analysis", "claude-sonnet-4-6", "low"],
 ] as const)("uses the pinned model for %s / %s", async (repo, role, model, effort) => {
   vi.resetModules();

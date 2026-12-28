@@ -16,7 +16,7 @@ const VERDICT = "/tmp/review-verdict.md";
 
 const result = await runWithExtraction({
   name: "review",
-  agent: claudeAgent("analysis"),
+  agent: claudeAgent("review"),
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
