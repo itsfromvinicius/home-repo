@@ -60,7 +60,7 @@ Antes de ligar as issues à página (#897), o dono testa com três perguntas rea
 
 `python -m scripts.decisoes_ensaio --origem https://<máquina>:<porta>`
 
-Ele usa a porta 8458 (`--porta`) e sai pela tailnet com `tailscale serve`. O estado fica em `~/.cache/ensaio-decisoes`: nada chega ao chief, a um agente ou ao GitHub. Sem `--conversa`, quem abre pela tailnet responde. `--respostas` mostra o que foi respondido, escrito ou anotado. Para outras perguntas, `--perguntas <pasta>` com um slide por arquivo e `--pasta` nova.
+Ele usa a porta 8458 (`--porta`) e sai pela tailnet com `tailscale serve`. O estado fica em `~/.cache/ensaio-decisoes`: nada chega ao chief, a um agente ou ao GitHub. O ensaio não confere quem responde: qualquer um que abra pela tailnet pode. `--respostas` mostra o que foi respondido, escrito ou anotado. Para outras perguntas, `--perguntas <pasta>` com um slide por arquivo e `--pasta` nova.
 
 ## Servir
 
