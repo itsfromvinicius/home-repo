@@ -1,0 +1,322 @@
+diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
+new file mode 100644
+index 00000000..3d752738
+--- /dev/null
++++ b/scripts/prova_dos_checks/test_agregado.py
+@@ -0,0 +1,187 @@
++import shutil
++import subprocess
++import unittest
++from pathlib import Path
++from unittest import mock
++
++from scripts.prova_dos_checks import agregado, shell
++from scripts.prova_dos_checks.mutantes import CADEIA, MUTANTES, Mutante
++
++RAIZ = Path(__file__).resolve().parents[2]
++BASE = """name: Freios
++on:
++  pull_request:
++jobs:
++  freios:
++    name: Freios
++    if: always()
++    needs: [regras, testes, navegador]
++    runs-on: ubuntu-24.04
++    steps:
++      - name: As etapas passaram
++        env:
++          REGRAS: ${{ needs.regras.result }}
++          TESTES: ${{ needs.testes.result }}
++          NAVEGADOR: ${{ needs.navegador.result }}
++        run: |
++          echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR"
++          CADEIA
++
++  regras:
++    runs-on: ubuntu-24.04
++  testes:
++    runs-on: ubuntu-24.04
++  navegador:
++    runs-on: ubuntu-24.04
++""".replace("CADEIA", CADEIA)
++MOTIVOS = {
++    "&& trocado por ||": "falso-verde",
++    "navegador fora da conta": "falso-verde",
++    "|| true no fim da linha": "falso-verde",
++    "exit 0 antes da regra": "falso-verde",
++    "true na linha seguinte": "falso-verde",
++    "navegador pulado aceito": "navegador=skipped",
++    "navegador fixado no shell": "falso-verde",
++    "navegador fixo no env": "falso-verde",
++    "if: false no passo": "if-do-passo",
++    "continue-on-error no passo": "continue-on-error",
++}
++
++
++def trocado(antes, depois):
++    assert antes in BASE, antes
++    return BASE.replace(antes, depois, 1)
++
++
++class CasoCorretoERegressoes(unittest.TestCase):
++    def test_o_workflow_do_repo_e_aceito(self):
++        texto = (RAIZ / agregado.WORKFLOW).read_text(encoding="utf-8")
++        parecer = agregado.julgar(texto)
++        self.assertEqual((agregado.ACEITO, ()), (parecer.veredito, parecer.motivos))
++
++    def test_so_uma_das_125_combinacoes_fica_verde(self):
++        parecer = agregado.julgar(BASE)
++        self.assertEqual((agregado.ACEITO, 125, 1), (parecer.veredito, parecer.combinacoes, parecer.verdes))
++
++    def test_cada_mutante_tem_o_veredito_e_o_motivo_certos(self):
++        for mutante in MUTANTES:
++            with self.subTest(mutante=mutante.nome):
++                parecer = agregado.julgar(mutante.plantar(BASE))
++                if mutante.legitimo:
++                    self.assertEqual((agregado.ACEITO, ()), (parecer.veredito, parecer.motivos))
++                else:
++                    self.assertEqual(agregado.REGRESSAO, parecer.veredito)
++                    self.assertIn(MOTIVOS[mutante.nome], " / ".join(parecer.motivos))
++
++    def test_etapa_ausente_cancelada_ou_pulada_que_fica_verde_e_apontada(self):
++        for valor, visto in (("", "ausente"), ("cancelled", "cancelled"), ("skipped", "skipped")):
++            with self.subTest(valor=visto):
++                aceita = f'{{ test "$TESTES" = success || test "$TESTES" = "{valor}"; }}'
++                parecer = agregado.julgar(trocado('test "$TESTES" = success', aceita))
++                self.assertIn(f"testes={visto}", parecer.motivos[0])
++
++    def test_recusar_o_caso_correto_e_regressao(self):
++        parecer = agregado.julgar(trocado(CADEIA, "exit 1"))
++        self.assertIn("falso-vermelho: recusou 1", parecer.motivos[0])
++
++    def test_estrutura_que_afrouxa(self):
++        casos = {
++            "if-do-job": ("    if: always()\n", ""),
++            "needs:": ("needs: [regras, testes, navegador]", "needs: [regras, testes]"),
++            "nome:": ("    name: Freios\n", "    name: Outro\n"),
++            "o job regras": ("  regras:\n", "  regras:\n    continue-on-error: true\n"),
++            "o agregado": ("    if: always()\n", "    if: always()\n    continue-on-error: true\n"),
++        }
++        for motivo, (antes, depois) in casos.items():
++            with self.subTest(motivo=motivo):
++                parecer = agregado.julgar(trocado(antes, depois))
++                self.assertEqual(agregado.REGRESSAO, parecer.veredito)
++                self.assertIn(motivo, " / ".join(parecer.motivos))
++
++    def test_needs_incompleto_entrega_resultado_vazio_como_no_actions(self):
++        parecer = agregado.julgar(trocado("needs: [regras, testes, navegador]", "needs: [regras, testes]"))
++        self.assertIn("falso-vermelho: recusou 1", " / ".join(parecer.motivos))
++
++    def test_variavel_do_actions_nao_esconde_o_afrouxamento(self):
++        parecer = agregado.julgar(trocado(CADEIA, f'test "${{CI:-}}" = true && exit 0\n          {CADEIA}'))
++        self.assertEqual(agregado.REGRESSAO, parecer.veredito)
++
++    def test_linha_em_branco_depois_de_continuacao_e_preservada(self):
++        parecer = agregado.julgar(trocado(CADEIA, f"{CADEIA} && test \\\n\n          x"))
++        self.assertNotEqual(agregado.ACEITO, parecer.veredito)
++
++    def test_vizinhos_legitimos(self):
++        casos = (
++            ("    if: always()\n", "    if: ${{ always() }}\n"),
++            ("needs: [regras, testes, navegador]", "needs:\n      - regras\n      - testes\n      - navegador"),
++            ("        run: |\n", "        shell: bash\n        run: |\n"),
++            ("  testes:\n", "  testes:\n    continue-on-error: false\n"),
++        )
++        for antes, depois in casos:
++            with self.subTest(depois=depois):
++                self.assertEqual(agregado.ACEITO, agregado.julgar(trocado(antes, depois)).veredito)
++
++
++class Inconclusivo(unittest.TestCase):
++    def conferir(self, texto):
++        parecer = agregado.julgar(texto)
++        self.assertEqual(agregado.INCONCLUSIVO, parecer.veredito, parecer.motivos)
++        return parecer.motivos[0]
++
++    def test_formato_desconhecido_nunca_e_verde(self):
++        casos = (
++            ("jobs:\n", "defaults:\n  run:\n    shell: bash {0} || true\njobs:\n"),
++            ("  freios:\n", "  outro:\n"),
++            ("  regras:\n    runs-on: ubuntu-24.04\n", "  regras: {continue-on-error: true}\n"),
++            ("  regras:\n", "  sem_regras:\n"),
++            ("    if: always()\n", "    if: always() && github.ref != 'x'\n"),
++            ("    if: always()\n", "    if: always()\n    if: always()\n"),
++            ("    runs-on: ubuntu-24.04\n", "    strategy:\n      matrix: {}\n"),
++            ("\n  regras:", "\n      - run: exit 0\n\n  regras:"),
++            ("        run: |\n", "        shell: sh\n        run: |\n"),
++            ("        run: |\n", "        run: >\n"),
++            ("        run: |\n", "        working-directory: x\n        run: |\n"),
++            ("needs.navegador.result }}", "needs.navegador.result || 'success' }}"),
++            ("          REGRAS:", "          PATH: x\n          REGRAS:"),
++            (CADEIA, "test ${{ github.ref }} = x"),
++            ("name: Freios\non", "name:\tFreios\non"),
++        )
++        for antes, depois in casos:
++            with self.subTest(depois=depois):
++                self.conferir(trocado(antes, depois))
++
++    def test_erro_do_shell_nao_vira_regressao_nem_verde(self):
++        for roteiro in (
++            "comando-que-nao-existe || true",
++            'test "$NAO_DEFINIDA" = x',
++            "echo x > arquivo",
++            "kill 0",
++            "exit 3",
++        ):
++            with self.subTest(roteiro=roteiro):
++                self.assertIn("o shell falhou", self.conferir(trocado(CADEIA, roteiro)))
++
++    def test_expressao_no_run_nao_e_executada_como_texto(self):
++        roteiro = f"echo '${{{{ github.ref }}}}'\n          {CADEIA}"
++        self.assertIn("expressão", self.conferir(trocado(CADEIA, roteiro)))
++
++    def test_passo_que_nao_termina(self):
++        with mock.patch.object(shell, "PRAZO_S", 0.2):
++            self.assertIn("TimeoutExpired", self.conferir(trocado(CADEIA, "while :; do :; done")))
++
++    def test_sem_bash(self):
++        with mock.patch.object(shutil, "which", return_value=None):
++            self.assertIn("não há bash", self.conferir(BASE))
++
++    def test_bash_que_nao_abre(self):
++        with mock.patch.object(subprocess, "run", side_effect=OSError("x")):
++            self.assertIn("OSError", self.conferir(BASE))
++
++
++class Plantio(unittest.TestCase):
++    def test_mutante_que_nao_cabe_nao_e_contado(self):
++        self.assertIsNone(Mutante("x", "não existe", "y").plantar(BASE))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/scripts/prova_dos_checks/test_comando.py b/scripts/prova_dos_checks/test_comando.py
+new file mode 100644
+index 00000000..8dd162fc
+--- /dev/null
++++ b/scripts/prova_dos_checks/test_comando.py
+@@ -0,0 +1,123 @@
++import contextlib
++import io
++import subprocess
++import tempfile
++import unittest
++from pathlib import Path
++from unittest import mock
++
++from scripts.prova_dos_checks import __main__ as comando
++from scripts.prova_dos_checks import agregado, comparacao
++from scripts.prova_dos_checks.mutantes import CADEIA
++from scripts.prova_dos_checks.test_agregado import BASE
++
++TEXTUAL = f"""import unittest
++from pathlib import Path
++
++
++class T(unittest.TestCase):
++    def test_texto(self):
++        texto = Path(".github/workflows/freios.yml").read_text(encoding="utf-8")
++        self.assertIn({CADEIA!r}, texto)
++"""
++
++
++class RepoDeMentira(unittest.TestCase):
++    def setUp(self):
++        pasta = tempfile.TemporaryDirectory()
++        self.addCleanup(pasta.cleanup)
++        self.raiz = Path(pasta.name)
++        self.git("init", "-q")
++        self.commitar(BASE, TEXTUAL)
++
++    def git(self, *args):
++        identidade = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null"]
++        subprocess.run(["git", "-C", str(self.raiz), *identidade, *args], check=True, capture_output=True)
++
++    def commitar(self, workflow, textual):
++        arquivos = {
++            agregado.WORKFLOW: workflow,
++            "scripts/__init__.py": "",
++            "scripts/freios/__init__.py": "",
++            "scripts/freios/test_workflows.py": textual,
++        }
++        for caminho, texto in arquivos.items():
++            (self.raiz / caminho).parent.mkdir(parents=True, exist_ok=True)
++            (self.raiz / caminho).write_text(texto, encoding="utf-8")
++        self.git("add", "-A")
++        self.git("commit", "-q", "--allow-empty", "-m", "x")
++
++    def rodar(self, *argv):
++        saida = io.StringIO()
++        with contextlib.redirect_stdout(saida):
++            codigo = comando.main(["--ref", "HEAD", *argv], raiz=self.raiz)
++        return codigo, saida.getvalue()
++
++    def test_le_da_referencia_e_nao_do_disco(self):
++        (self.raiz / agregado.WORKFLOW).write_text("estragado", encoding="utf-8")
++        codigo, saida = self.rodar()
++        self.assertEqual(0, codigo, saida)
++        self.assertIn("ACEITO", saida)
++        self.assertIn("125 combinações de resultado executadas, 1 verdes", saida)
++
++    def test_regressao_sai_com_1(self):
++        self.commitar(BASE.replace(CADEIA, "exit 0"), TEXTUAL)
++        codigo, saida = self.rodar()
++        self.assertEqual(1, codigo)
++        self.assertIn("REGRESSÃO", saida)
++        self.assertIn("falso-verde", saida)
++
++    def test_referencia_que_nao_existe_e_inconclusiva(self):
++        saida = io.StringIO()
++        with contextlib.redirect_stdout(saida):
++            codigo = comando.main(["--ref", "nao-existe"], raiz=self.raiz)
++        self.assertEqual(2, codigo)
++        self.assertIn("INCONCLUSIVO: git rev-parse falhou", saida.getvalue())
++
++    def test_workflow_ausente_ou_ilegivel_e_inconclusivo(self):
++        (self.raiz / agregado.WORKFLOW).write_bytes(b"\xff")
++        self.git("commit", "-q", "-am", "x")
++        self.assertIn("não é UTF-8", self.rodar()[1])
++        self.git("rm", "-q", agregado.WORKFLOW)
++        self.git("commit", "-q", "-m", "x")
++        self.assertEqual(2, self.rodar()[0])
++
++    def test_erro_inesperado_do_verificador_nao_sai_como_regressao(self):
++        with mock.patch.object(agregado, "julgar", side_effect=KeyError("x")):
++            codigo, saida = self.rodar()
++        self.assertEqual(2, codigo)
++        self.assertIn("erro do verificador: KeyError", saida)
++
++    def test_comparar_mostra_o_que_sobrevive_ao_teste_textual(self):
++        codigo, saida = self.rodar("--comparar")
++        self.assertEqual(0, codigo, saida)
++        self.assertIn("| true na linha seguinte | afrouxa | passa | REGRESSÃO |", saida)
++        self.assertIn("| um test por linha | legítima | reprova | ACEITO |", saida)
++        self.assertIn("teste textual 8 de 10, controle 0", saida)
++        self.assertIn("custo por julgamento", saida)
++
++    def test_comparar_reprova_quando_o_controle_erra_um_mutante(self):
++        parecer = agregado.Parecer(agregado.ACEITO)
++        with mock.patch.object(agregado, "julgar", return_value=parecer):
++            self.assertEqual(1, self.rodar("--comparar")[0])
++
++    def test_comparar_sem_base_verde_e_inconclusivo(self):
++        self.commitar(BASE, TEXTUAL + "        self.fail()\n")
++        codigo, saida = self.rodar("--comparar")
++        self.assertEqual(2, codigo)
++        self.assertIn("já falha na cópia sem mutante", saida)
++
++    def test_comparar_com_workflow_de_outro_formato_e_inconclusivo(self):
++        self.commitar(BASE.replace(CADEIA, "true"), TEXTUAL)
++        codigo, saida = self.rodar("--comparar")
++        self.assertEqual(2, codigo)
++        self.assertIn("não couberam", saida)
++
++    def test_teste_textual_que_nao_termina_e_inconclusivo(self):
++        estouro = subprocess.TimeoutExpired("x", 1)
++        with mock.patch.object(subprocess, "run", side_effect=estouro), self.assertRaises(comparacao.Inconclusivo):
++            comparacao._textual(self.raiz)
++
++
++if __name__ == "__main__":
++    unittest.main()
