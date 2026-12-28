@@ -102,6 +102,12 @@ class Crew(unittest.TestCase):
         self.assertFalse(comuns.keys() & pessoa.keys())
         self.assertEqual(nomes, {nome for nome, motivo in (comuns | pessoa).items() if motivo.strip()})
 
+    def test_falas_e_nomes_antigos_pedem_pessoa(self):
+        for nome in ("falas", "nomes_antigos"):
+            with self.subTest(nome=nome):
+                self.assertIn(nome, porta_crew.PESSOA)
+                self.assertFalse(porta_crew.comum(f"scripts/crew_{nome}.py"))
+
     def test_aviso_da_mesa_do_commit_6fa892dc(self):
         self.preparar("scripts/crew_mesa_texto.py", "scripts/test_crew_ganchos.py")
         self.numstat = b"1\t2\tscripts/crew_mesa_texto.py\x003\t3\tscripts/test_crew_ganchos.py\0"
