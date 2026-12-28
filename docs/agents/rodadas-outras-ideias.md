@@ -1,9 +1,15 @@
-# Outras ideias em rodadas
+# Outras ideias: cinco para hoje
 
-A caixa abre com até dez ideias pendentes e mostra quantas faltam no total. Leia o texto completo, aprove ou recuse na lista. O cartão sai sem esperar a gravação, e volta com aviso se ela falhar. Se quiser recusar todas as restantes da rodada, use o botão no rodapé. Ao terminar, escolha Mais 10 ou Parar. As aprovadas ficam na aba Aprovadas; as recusadas não entram em nenhuma das duas listas.
+Cada cartão traz a ideia inteira, com o assunto acima. A linha de contexto vem da caixa: fato, origem ou início de rascunho. Aprovar não publica. **Já viraram post** lê o histórico local de publicação. O fio de avaliação fica nessa aba. Sua volta conserva a rodada.
 
-Desfazer vale por seis segundos para decisões individuais e para a recusa em grupo. O botão desfaz a ação mais recente que estiver nesse prazo. Duplo toque em menos de 350 ms não decide um segundo cartão. A consulta de quatro segundos não troca a rodada selecionada; é adiada enquanto há interação, rolagem fora do topo, opções de desfazer ou gravações em andamento. Uma resposta de consulta anterior ao toque é ignorada.
+A rodada escolhe até cinco pendentes, uma por assunto. Prioriza não vencidas e usa autoria, pontos e data como desempates. Exclui texto igual a aprovado, peça já publicada e texto ou rascunho próximo de publicação anterior. A comparação usa palavras normalizadas: coincidência integral ou pelo menos quatro termos comuns e dois terços de interseção sobre a união. Não é uma classificação semântica. Nenhuma exclusão muda a caixa.
 
-Os dados continuam na caixa privada existente. Não há migração: o servidor muda somente os IDs enviados, sob a trava da caixa. A recusa em grupo grava todos ou nenhum; o token da operação não permite desfazer uma decisão substituída. Antes de instalar a atualização, copie o arquivo de dados para um diretório privado. Reverta os arquivos do app sem repor a cópia: o arquivo corrente contém as decisões mais recentes.
+A confirmação depende de HTTP 200. Erro conserva a ideia e o aviso não expira. **Desfazer** restaura a última decisão da rodada; o servidor exige o token ativo. O journal guarda ação, status HTTP e hora UTC. Não registra texto, IDs ou tokens.
 
-Esta etapa mantém a ordem existente. Pontuação por preferências, diversidade e agrupamento de ideias semelhantes ficam para a segunda etapa.
+```sh
+journalctl --user -u meus-posts.service -g 'outras-ideias decisao='
+```
+
+`caixa-de-ideias/hoje.json` guarda a rodada e fica fora da caixa de decisões. O dia segue o fuso dos Posts. Reabrir conserva o fim do dia. **Ver mais 5** inicia outra rodada apenas por escolha explícita, sem repetir os cartões daquele dia. Nenhuma ideia é recusada ou apagada por essa escolha.
+
+Não há migração. Para reverter, retorne ao executável anterior e deixe `ideias.json` intocado.

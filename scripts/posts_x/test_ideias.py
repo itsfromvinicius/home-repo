@@ -1,5 +1,4 @@
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -219,155 +218,39 @@ class Navegador(unittest.TestCase):
         pagina = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, service_workers="block")
         pagina.goto(url)
         pagina.locator("#outras").tap()
-        expect(pagina.get_by_text("200 sem decisão")).to_be_visible()
-        expect(pagina.locator("#ideias li")).to_have_count(10)
-        self._layout_lote(pagina, 10)
-        expect(pagina.get_by_role("button", name="Desfazer")).to_be_hidden()
-        if pasta := os.environ.get("FOTOS_IDEIAS"):
-            pagina.screenshot(path=Path(pasta) / "ideias-rodada-390.png")
+        expect(pagina.get_by_text("Ideia 1 de 5")).to_be_visible()
         return pagina
 
-    def _layout_lote(self, pagina, quantidade):
-        texto = "Recusar 1 restante" if quantidade == 1 else f"Recusar {quantidade} restantes"
-        lote = pagina.get_by_role("button", name=texto, exact=True)
-        aba = pagina.get_by_role("button", name="Rodada", exact=True)
-        aprovadas = pagina.get_by_role("button", name="Aprovadas", exact=False)
-        caixa, esquerda, direita = lote.bounding_box(), aba.bounding_box(), aprovadas.bounding_box()
-        self.assertAlmostEqual(caixa["x"], esquerda["x"], delta=1)
-        self.assertAlmostEqual(caixa["x"] + caixa["width"], direita["x"] + direita["width"], delta=1)
-        self.assertEqual(
-            lote.evaluate(
-                "no => { const r = document.createRange(); r.selectNodeContents(no); return r.getClientRects().length; }"
-            ),
-            1,
-        )
-        expect(pagina.get_by_role("button", name="Mais 10")).to_be_hidden()
-        expect(pagina.locator("#ideias").get_by_role("button", name="Parar", exact=True)).to_be_hidden()
+    def _decidir(self, pagina, verbo):
+        pagina.wait_for_timeout(360)
+        with pagina.expect_response(lambda r: r.url.endswith("/app/ideias")) as resposta:
+            pagina.get_by_role("button", name=verbo, exact=True).tap()
+        self.assertEqual(resposta.value.status, 200)
+        expect(pagina.get_by_text("salvo.", exact=False)).to_be_visible()
 
-    def _sequencia(self, pagina):
-        linhas = pagina.locator("#ideias li")
-        pedidos = []
-        pagina.on("request", lambda req: pedidos.append(req.post_data_json) if req.url.endswith("/ideias") else None)
-        botao = linhas.first.get_by_role("button", name="Aprovar")
-        caixa_botao = botao.bounding_box()
-        x = caixa_botao["x"] + caixa_botao["width"] / 2
-        y = caixa_botao["y"] + caixa_botao["height"] / 2
-        with pagina.expect_response(lambda r: r.url.endswith("/ideias")):
-            pagina.touchscreen.tap(x, y)
-            pagina.touchscreen.tap(x, y)
-        expect(linhas).to_have_count(9)
-        self.assertEqual([p["acao"] for p in pedidos], ["aprovar"])
-        self._layout_lote(pagina, 9)
-        voltar = pagina.get_by_role("button", name="Desfazer").bounding_box()
-        rodada = pagina.get_by_role("button", name="Rodada", exact=True).bounding_box()
-        self.assertAlmostEqual(voltar["x"], rodada["x"], delta=1)
-        for n in range(198, 189, -1):
-            pagina.wait_for_timeout(355)
-            linhas.first.get_by_role("button", name="Recusar").tap()
-            expect(pagina.get_by_text(f"{n} sem decisão")).to_be_visible()
-        expect(linhas).to_have_count(0)
-        expect(pagina.get_by_role("button", name="Mais 10")).to_be_visible()
-        expect(pagina.locator("#ideias").get_by_role("button", name="Parar", exact=True)).to_be_visible()
-        expect(pagina.locator(".lote-ideias")).to_be_hidden()
-        pagina.get_by_role("button", name="Desfazer").tap()
-        expect(linhas).to_have_count(1)
-        self._layout_lote(pagina, 1)
-        pagina.get_by_role("button", name="Aprovadas (1)").tap()
-        expect(linhas).to_have_count(1)
-        expect(linhas.first).to_contain_text("Ideia inventada 199")
-        pagina.get_by_role("button", name="Rodada", exact=True).tap()
-        self.assertEqual(sum(p["acao"] == "recusar" for p in pedidos), 9)
-        pasta = os.environ.get("FOTOS_IDEIAS")
-        if pasta:
-            pagina.screenshot(path=Path(pasta) / "ideias-390.png")
+    def _falhar(self, pagina, caixa):
+        texto = pagina.locator(".ideia-texto").inner_text()
+        antes = (caixa.pasta / ideias.ARQUIVO).read_bytes()
+        with patch.object(ideias, "_gravar", side_effect=PermissionError):
+            pagina.wait_for_timeout(360)
+            with pagina.expect_response(lambda r: r.url.endswith("/app/ideias")) as resposta:
+                pagina.get_by_role("button", name="Recusar", exact=True).tap()
+            self.assertEqual(resposta.value.status, 409)
+        expect(pagina.get_by_role("alert")).to_have_text("Não deu para salvar. A ideia voltou.")
+        expect(pagina.locator(".ideia-texto")).to_have_text(texto)
+        self.assertEqual((caixa.pasta / ideias.ARQUIVO).read_bytes(), antes)
 
-    def _falha_e_consulta(self, pagina, caixa):
-        linhas = pagina.locator("#ideias li")
-        pagina.get_by_role("button", name="Desfazer").tap()
-        expect(linhas).to_have_count(2)
-
-        def falhar(rota):
-            if rota.request.post_data_json["acao"] == "aprovar":
-                rota.fulfill(status=503)
-            else:
-                rota.continue_()
-
-        pagina.route("**/ideias", falhar)
-        anterior = linhas.first.inner_text()
-        linhas.first.get_by_role("button", name="Aprovar").tap()
-        expect(pagina.get_by_text("Não deu para salvar. A ideia voltou.")).to_be_visible()
-        self.assertEqual(linhas.first.inner_text(), anterior)
-        pagina.unroute("**/ideias", falhar)
-        resto = pagina.get_by_role("button", name="Recusar 2 restantes", exact=True)
-        pagina.wait_for_timeout(355)
-        with pagina.expect_response(
-            lambda r: r.url.endswith("/ideias") and r.request.post_data_json.get("acao") == "recusar"
-        ) as grupo:
-            resto.tap()
-        self.assertTrue(grupo.value.ok)
-        self.assertEqual(len(grupo.value.request.post_data_json["ids"]), 2)
-        expect(linhas).to_have_count(0)
-        pagina.get_by_role("button", name="Desfazer").tap()
-        expect(linhas).to_have_count(2)
-        self.assertEqual(linhas.first.inner_text(), anterior)
-        pagina.wait_for_timeout(355)
-        resto.tap()
-        pagina.get_by_role("button", name="Mais 10").tap()
-        expect(linhas).to_have_count(10)
-        fresquinha = "Ideia que acabou de chegar"
-        ideias.anotar(caixa.pasta, fresquinha)
-        pagina.locator("#ideias section").evaluate("no => no.scrollTop = 300")
-        pagina.wait_for_timeout(4200)
-        self.assertEqual(pagina.locator("#ideias section").evaluate("no => no.scrollTop"), 300)
-        expect(pagina.get_by_text("190 sem decisão")).to_be_visible()
-        pagina.locator("#ideias section").evaluate("no => no.scrollTop = 0")
-        pagina.get_by_role("button", name="Rodada", exact=True).tap()
-        expect(pagina.get_by_text("191 sem decisão")).to_be_visible(timeout=10000)
-        expect(linhas).to_have_count(10)
-        expect(linhas.first).not_to_contain_text(fresquinha)
-
-    def _consulta_atrasada_e_volta_da_aprovacao(self, pagina, caixa):
-        atrasada = []
-
-        def segurar(rota):
-            if rota.request.post_data_json["acao"] == "listar" and not atrasada:
-                atrasada.append((rota, rota.fetch()))
-            else:
-                rota.continue_()
-
-        pagina.route("**/ideias", segurar)
-        with pagina.expect_request(
-            lambda r: r.url.endswith("/ideias") and r.post_data_json["acao"] == "listar", timeout=9000
-        ):
-            pass
-        linhas = pagina.locator("#ideias li")
-        corpo = pagina.locator("#ideias section")
-        corpo.evaluate("no => no.scrollTop = 320")
-        alvo = linhas.nth(4)
-        titulo = alvo.locator("h3").inner_text()
-        alvo.get_by_role("button", name="Aprovar").tap()
-        self.assertEqual(corpo.evaluate("no => no.scrollTop"), 320)
-        rota, resposta = atrasada[0]
-        rota.fulfill(response=resposta)
-        expect(pagina.get_by_role("button", name="Aprovadas (2)")).to_be_visible()
-        expect(linhas.filter(has_text=titulo)).to_have_count(0)
-        with pagina.expect_response(
-            lambda r: r.url.endswith("/ideias") and r.request.post_data_json["acao"] == "desfazer"
-        ) as volta:
-            pagina.get_by_role("button", name="Desfazer").tap()
-        self.assertTrue(volta.value.ok)
-        expect(linhas.filter(has_text=titulo)).to_have_count(1)
-        pedido = {"acao": "listar", "fila": True}
-        expect(pagina.get_by_role("button", name="Aprovadas (1)")).to_be_visible()
-        self.assertEqual(len(ideias.consultar(caixa.pasta, pedido)["aprovada"]), 1)
-
-    def test_fila_de_200_em_tela_de_390(self):
+    def test_hoje_em_tela_de_390(self):
         caixa = Caixa()
         caixa.setUp()
         self.addCleanup(caixa.doCleanups)
         url = caixa.ligar()
-        for n in range(200):
-            ideias.anotar(caixa.pasta, f"Ideia inventada {n:03}")
+        for n in range(10):
+            ideias.anotar(caixa.pasta, f"Bilhete lunar {n:03}")
+        dados = ideias._ler(caixa.pasta)
+        for n, item in enumerate(dados.values()):
+            item["assunto"] = f"Assunto {n % 5}"
+        ideias._gravar(caixa.pasta, dados)
         with (
             patch.object(dono, "e_o_dono", return_value=True),
             patch.object(toque, "relogio_ligado", return_value=False),
@@ -376,10 +259,33 @@ class Navegador(unittest.TestCase):
         ):
             browser = pw.webkit.launch()
             pagina = self._abrir(browser, url)
-            navegacoes = []
-            pagina.on("framenavigated", lambda frame: navegacoes.append(frame))
-            self._sequencia(pagina)
-            self._falha_e_consulta(pagina, caixa)
-            self._consulta_atrasada_e_volta_da_aprovacao(pagina, caixa)
-            self.assertEqual(navegacoes, [])
+            self._exercitar(pagina, caixa)
             browser.close()
+
+    def _exercitar(self, pagina, caixa):
+        primeiro = pagina.locator(".ideia-texto").inner_text()
+        expect(pagina.get_by_role("button", name="Fio · só para avaliar")).to_be_hidden()
+        self._falhar(pagina, caixa)
+        self._decidir(pagina, "Aprovar")
+        expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
+        pagina.get_by_role("button", name="Desfazer").tap()
+        expect(pagina.locator(".ideia-texto")).to_have_text(primeiro)
+        self._decidir(pagina, "Recusar")
+        pagina.get_by_role("button", name="Já viraram post").tap()
+        expect(pagina.get_by_text("Nenhum post vinculado.")).to_be_visible()
+        pagina.get_by_role("button", name="Fio · só para avaliar").tap()
+        expect(pagina.get_by_text("Não há fio disponível", exact=False)).to_be_visible()
+        pagina.get_by_role("button", name="Voltar à lista").tap()
+        pagina.get_by_role("button", name="Hoje").tap()
+        expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
+        for _ in range(4):
+            self._decidir(pagina, "Aprovar")
+        expect(pagina.get_by_text("Por hoje é isso")).to_be_visible()
+        pagina.reload()
+        pagina.locator("#outras").tap()
+        expect(pagina.get_by_text("Por hoje é isso")).to_be_visible()
+        expect(pagina.get_by_role("button", name="Desfazer")).to_be_visible()
+        pagina.get_by_role("button", name="Ver mais 5", exact=True).tap()
+        expect(pagina.get_by_text("Ideia 1 de 5")).to_be_visible()
+        expect(pagina.locator(".ideia-texto")).to_have_count(1)
+        self.assertEqual(len(ideias.consultar(caixa.pasta, {"fila": True})["pendente"]), 5)

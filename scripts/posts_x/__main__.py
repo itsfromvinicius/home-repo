@@ -189,10 +189,12 @@ def _rascunho_da_ideia(args):
     print(f"{args.id}: rascunho anexado")
 
 
+PASTA_OPCAO = ("--pasta", {"type": Path, "default": fila.PASTA})
+
+
 def _comandos_de_ideia(comando):
-    pasta = ("--pasta", {"type": Path, "default": fila.PASTA})
-    comando("ideia", _ideia, pasta, ("texto", {"nargs": "?", "help": "frase literal; sem argumento, lê stdin"}))
-    comando("ideia-rascunho", _rascunho_da_ideia, pasta, ("id", {"help": "ID; lê lista JSON de partes em stdin"}))
+    comando("ideia", _ideia, PASTA_OPCAO, ("texto", {"nargs": "?", "help": "frase literal; sem argumento, lê stdin"}))
+    comando("ideia-rascunho", _rascunho_da_ideia, PASTA_OPCAO, ("id", {"help": "ID; lê lista JSON de partes em stdin"}))
 
 
 def _argumentos():
@@ -231,7 +233,7 @@ def _argumentos():
         _escrita,
         ("id", {}),
         ("--tipo", {"default": "post", "choices": ("post", "reply", "quote")}),
-        ("--pasta", {"type": Path, "default": fila.PASTA}),
+        PASTA_OPCAO,
         ("--texto-stdin", {"action": "store_true"}),
     )
     _comandos_de_ideia(comando)

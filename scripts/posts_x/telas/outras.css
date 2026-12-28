@@ -47,73 +47,79 @@
 #ideias.fila-ideias[open] {
   display: flex;
   flex-direction: column;
+  min-height: min(590px, 88dvh);
 }
 #ideias.fila-ideias > div {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-height: 0;
 }
-#ideias.fila-ideias section {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  overflow-anchor: none;
-}
-#ideias.fila-ideias nav,
-#ideias .decisoes,
-#ideias .mensagens-ideias {
+#ideias.fila-ideias nav {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 16px;
+  border-bottom: 1px solid var(--linha);
 }
 #ideias.fila-ideias nav button,
-#ideias .decisoes button {
-  flex: 1;
+#ideias .ideia-retorno button,
+#ideias .ideia-discreta {
   min-height: 44px;
+  border-color: transparent;
 }
 #ideias.fila-ideias button[aria-pressed="true"] {
-  text-decoration: underline;
+  border-bottom-color: var(--tinta);
+  font-weight: 750;
 }
-#ideias .mensagens-ideias {
-  justify-content: space-between;
-  min-height: 48px;
+#ideias .ideia-conteudo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 4px 24px;
 }
-#ideias .mensagens-ideias small {
-  margin-left: auto;
+#ideias .ideia-marcador,
+#ideias .ideia-contexto,
+#ideias .ideia-assunto {
+  font-size: 14px;
   color: var(--apoio);
 }
-#ideias .lote-ideias:not([hidden]) {
-  padding: 8px 0;
+#ideias .ideia-assunto {
+  margin-top: 16px;
+  font-weight: 650;
 }
-#ideias .lote-ideias button {
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 12px;
-  overflow-wrap: normal;
+#ideias .ideia-texto {
+  font-size: 19px;
+  line-height: 1.55;
 }
-#ideias .rodape-ideias:not([hidden]) {
+#ideias .ideia-contexto {
+  margin-top: 18px;
+}
+#ideias .ideia-retorno {
   display: flex;
-  gap: 8px;
-  padding: 8px 0;
-}
-#ideias .rodape-ideias button {
-  flex: 1;
+  align-items: center;
+  justify-content: space-between;
   min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+}
+#ideias .ideia-decisoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+#ideias .ideia-decisoes button {
+  min-height: 48px;
+}
+#ideias .ideia-decisoes button:last-child:enabled {
+  background: var(--tinta);
+  color: var(--papel);
 }
 #ideias button[hidden] {
   display: none !important;
 }
-#ideias .mensagens-ideias button {
-  flex: none;
-  min-height: 44px;
-}
 #ideias.fila-ideias li {
   padding: 12px 0;
-}
-#ideias.fila-ideias li h3 {
-  margin-top: 0;
-}
-#ideias .decisoes {
-  margin-top: 8px;
 }
 #ideias [aria-live] > button {
   margin: 8px 8px 8px 0;
