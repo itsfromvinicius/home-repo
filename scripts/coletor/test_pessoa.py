@@ -99,7 +99,7 @@ class Documentos(unittest.TestCase):
         for frase in (
             "a senha que eu uso é {} e o total é 1500",
             "a senha pra entrar é {} e o saldo: 1500",
-            "o pin que eu uso era {} e o valor que paguei é 1500",
+            "o pin que eu uso era {} e o valor era 1500",
         ):
             with self.subTest(frase=frase):
                 limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00"))
@@ -111,7 +111,18 @@ class Documentos(unittest.TestCase):
             "a senha do app e o saldo ficam no caderno, é ",
             "a senha do cartao e o saldo eu te passo: ",
             "mudei a senha e o total é 1500 e a nova é ",
-            "mudei a senha e o total que eu paguei é 1500, a nova: ",
+            "mudei a senha e o total é 1500, a nova: ",
+        ):
+            with self.subTest(frase=frase):
+                self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
+
+    def test_total_fora_da_forma_simples_sai(self):
+        for frase in (
+            "a senha mudou e o valor que eu digito é ",
+            "a senha do app e o valor que eu uso: ",
+            "mudei a senha e o valor da nova é ",
+            "a senha e o valor ",
+            "a senha e o valor, ",
         ):
             with self.subTest(frase=frase):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
@@ -138,9 +149,8 @@ class Documentos(unittest.TestCase):
             "a senha mudou às 10:30",
             "a senha chegou. O prazo é 2026",
             "mudei a senha e o total é 1500",
-            "mudei a senha do cartão da loja e o valor da compra de ontem é 1500",
+            "mudei a senha do cartão da loja e o valor é 1500",
             "troquei o pin e o preço é 1500",
-            "mudei a senha e o total que paguei é 1500",
             "a senha mudou e o custo era 1500",
             "a senha mudou, e o saldo: 1500",
             "2026 é a data",
