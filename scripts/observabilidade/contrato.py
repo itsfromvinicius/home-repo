@@ -21,6 +21,8 @@ METRICAS = set(
         "cancelamentos job_tipo par ordem orcamento_ms vermelho_verde_ms provas_alteradas intervencoes testes_total testes_ok regressoes "
         "reaproveitamentos arvore_igual nucleos ram_livre_bytes ram_total_bytes disco_livre_bytes disco_total_bytes "
         "cpu_milipct fila_cpu carga_5m_milesimos pressao_cpu_60s_milipct io_leitura_bytes io_escrita_bytes idade_ms "
+        "contexto_inicio contexto_fim contexto_pico chamadas api_ms agente_ms preparo_ms saida_mili_por_s "
+        "execucao numero_tentativa issue pr pedido_ms inicio_ms fim_ms achados "
         "amostras concorrencia_pico ram_pico_bytes cpu_tarefa_ms ram_tarefa_bytes"
     ).split()
 )
