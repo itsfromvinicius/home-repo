@@ -1,7 +1,12 @@
+import io
 import json
+import os
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -89,12 +94,47 @@ class Contrato(unittest.TestCase):
             with self.subTest(mais=mais):
                 self.assertEqual(notificacoes.interpretar([seguidor(**mais)], DONO), [])
 
+    def test_curtida_exige_um_unico_alvo_do_dono(self):
+        base = seguidor()
+        for alvos in ([], ["/alfabeto_teste/status/408"], [f"/{DONO}/status/408", f"/{DONO}/status/409"]):
+            with self.subTest(alvos=alvos):
+                aviso = base | {
+                    "titulo": "Conta de teste liked your post",
+                    "atores": base["atores"] + [(p, "") for p in alvos],
+                }
+                self.assertEqual(notificacoes.interpretar([aviso], DONO), [])
+        com_alvo = seguidor(atores=base["atores"] + [(f"/{DONO}/status/408", "")])
+        self.assertEqual(notificacoes.interpretar([com_alvo], DONO), [])
+
+    def test_nao_troca_pessoa_pelo_rotulo_de_outro_link(self):
+        casos = [
+            seguidor(atores=[]),
+            seguidor(titulo="Esmalte followed you", atores=[("/argila_teste", "Argila"), ("/busca/index", "Esmalte")]),
+        ]
+        self.assertEqual(notificacoes.interpretar(casos, DONO), [])
+        mesmo_ator = seguidor(
+            titulo="Vaso Cobalto followed you", atores=[("/vaso_teste", "Vaso"), ("/vaso_teste", "Vaso Cobalto")]
+        )
+        [evento] = notificacoes.interpretar([mesmo_ator], DONO)
+        self.assertEqual(evento["autor"], "vaso_teste")
+
+    def test_segundo_ator_no_mesmo_alvo_nao_duplica_o_primeiro(self):
+        alvo = f"/{DONO}/status/408"
+        um = seguidor(titulo="Argila liked your post", atores=[("/argila_teste", "Argila"), (alvo, "")])
+        mesmo = um | {"relogios": [("", UTC)]}
+        outro = seguidor(titulo="Vidro liked your post", atores=[("/vidro_teste", "Vidro"), (alvo, "")])
+        eventos = notificacoes.interpretar([um, outro, mesmo], DONO)
+        self.assertEqual(
+            [e["id"] for e in eventos], [f"curtida:argila_teste:408:{UTC}", f"curtida:vidro_teste:408:{UTC}"]
+        )
+
     def test_resposta_precisa_de_marcador_vinculado_e_hora_do_proprio_post(self):
         original = resposta()
         for caso in (
             {"respostas": []},
             {"respostas": [("https://fora.invalid/conta", f"Replying to @{DONO}")]},
             {"respostas": [(f"/{DONO}", "Replying to @outra_conta")]},
+            {"respostas": [(f"/{DONO}", "Replying to @alfabeto_teste")]},
             {"relogios": [("/argila_teste/status/204/photo/1", DATA)]},
             {"relogios": [("/argila_teste/status/204", DATA), ("/argila_teste/status/205", DATA)]},
             {"relogios": [(f"/{DONO}/status/204", DATA)]},
@@ -102,6 +142,12 @@ class Contrato(unittest.TestCase):
         ):
             with self.subTest(caso=caso):
                 self.assertEqual(notificacoes.interpretar([original | caso], DONO), [])
+        posterior = original | {
+            "relogios": [("/zulu_teste/status/204", DATA)],
+            "atores": original["atores"] + [("/zulu_teste", "Z")],
+        }
+        [evento] = notificacoes.interpretar([posterior], DONO)
+        self.assertEqual(evento["autor"], "zulu_teste")
         with self.assertRaises(site.TelaDiferente):
             notificacoes.interpretar([original | {"tipo": "novo"}], DONO)
 
@@ -142,6 +188,51 @@ class Persistencia(unittest.TestCase):
             with self.assertRaises(ValueError):
                 notificacoes.rodada(pasta, pasta / "perfil")
             ler.assert_not_called()
+
+
+class Comando(unittest.TestCase):
+    def test_entrada_do_modulo_nao_finge_sucesso_sem_perfil(self):
+        with tempfile.TemporaryDirectory() as casa:
+            pasta = Path(casa) / "persona"
+            saida = subprocess.run(
+                [sys.executable, "-m", notificacoes.__name__, "--pasta", str(pasta)],
+                env=os.environ | {"HOME": casa},
+                capture_output=True,
+                check=False,
+                timeout=5,
+            )
+            self.assertEqual(saida.returncode, 2)
+            self.assertFalse(saida.stdout)
+            self.assertFalse(pasta.exists())
+
+    def test_tela_mudou_e_rodada_ocupada_nao_parecem_captura_vazia(self):
+        for falha in (site.TelaDiferente, BlockingIOError):
+            with (
+                self.subTest(falha=falha),
+                mock.patch("sys.argv", ["notificacoes", "--pasta", "/exemplo"]),
+                mock.patch.object(site, "com_sessao", return_value=True),
+                mock.patch.object(notificacoes, "rodada", side_effect=falha) as ler,
+                redirect_stdout(io.StringIO()) as resumo,
+                redirect_stderr(io.StringIO()) as alerta,
+                self.assertRaises(SystemExit) as saiu,
+            ):
+                notificacoes.main()
+            self.assertEqual(saiu.exception.code, 2)
+            self.assertIn(falha.__name__, alerta.getvalue())
+            self.assertEqual(resumo.getvalue(), "")
+            ler.assert_called_once()
+
+    def test_sem_destino_explicito_nao_tenta_ler(self):
+        with (
+            mock.patch("sys.argv", ["notificacoes"]),
+            mock.patch.object(site, "com_sessao", return_value=True),
+            mock.patch.object(notificacoes, "rodada") as ler,
+            redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as saiu,
+        ):
+            notificacoes.main()
+        self.assertEqual(saiu.exception.code, 2)
+        ler.assert_not_called()
 
 
 class _Pagina(_Sininho):
