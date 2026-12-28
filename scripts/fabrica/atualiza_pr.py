@@ -9,9 +9,12 @@ from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import da_pr
+from scripts.freios.github_api import corpos_em_ordem
+from scripts.freios.registro_da_pr import falta_da_revisao
 
 ROTULO = "agent:update-branch"
-OCUPADA = {"agent:in-progress", "agent:review", "agent:implement", "do-not-merge"}
+TRAVADA = {"do-not-merge", "needs-a-human"}
+OCUPADA = {"agent:in-progress", "agent:review", "agent:implement"} | TRAVADA
 TETO = 3
 CAMPOS = "number,headRefOid,mergeStateStatus,updatedAt,reviewDecision"
 
@@ -62,6 +65,15 @@ class GitHub:
         pr = api(f"{self.raiz}/pulls/{numero}")
         detalhe = json.loads(gh("pr", "view", str(numero), "--json", CAMPOS))
         return pr, detalhe
+
+    def clean_registrado(self, pr):
+        numero = pr["number"]
+        rotas = (f"issues/{numero}/comments", f"pulls/{numero}/reviews")
+        registros = []
+        for rota in rotas:
+            paginas = api("--paginate", "--slurp", f"{self.raiz}/{rota}?per_page=100")
+            registros.extend(item for pagina in paginas for item in pagina)
+        return falta_da_revisao(corpos_em_ordem(registros), pr["head"]["sha"], pr["user"]["login"]) is None
 
     def ja_falhou(self, numero, head, base):
         paginas = api("--paginate", "--slurp", f"{self.raiz}/issues/{numero}/comments?per_page=100")
@@ -120,7 +132,7 @@ def planejar(cliente, numero, base, agora):
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
     novo = arvore.merge_limpo(head, base)
-    if novo is None or cliente.ja_falhou(numero, head, base):
+    if novo is None or cliente.ja_falhou(numero, head, base) or cliente.clean_registrado(pr):
         return None
     if novo:
         if detalhe["reviewDecision"] == "APPROVED":
@@ -150,6 +162,8 @@ def aplicar_um(cliente, plano, token):
         return
     if pr["head"]["sha"] != head or arvore.remoto(cliente.url, cliente.ramo) != base:
         return
+    if cliente.clean_registrado(pr):
+        return
     if plano["novo"]:
         if detalhe["reviewDecision"] != "APPROVED":
             arvore.empurrar((cliente.url, plano["ramo"]), head, plano["novo"], token)
@@ -178,7 +192,7 @@ def selecionar(cliente, numero, pedido, conflitos=True):
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     numero = pr["number"]
     head, base = pr["head"]["sha"], cliente.principal()
-    if cliente.ja_falhou(numero, head, base):
+    if cliente.ja_falhou(numero, head, base) or cliente.clean_registrado(pr):
         return None
     cliente.tomar(numero, head)
     novo = arvore.merge_limpo(head, base)
@@ -211,12 +225,24 @@ def conferir_entrega(pasta, head, base):
     saida(novo=novo)
 
 
+def conferir_pr_antes_do_push(cliente, ramo, head):
+    pr, detalhe = cliente.ler(int(os.environ["PR_NUMBER"]))
+    evento = {"pull_request": pr, "repository": {"default_branch": cliente.ramo}}
+    if motivo := da_pr(evento, cliente.repo):
+        raise arvore.RamoAndou(motivo)
+    if (pr["head"]["ref"], pr["head"]["sha"]) != (ramo, head) or detalhe["headRefOid"] != head:
+        raise arvore.RamoAndou("a PR mudou durante a atualização")
+    if etiquetas(pr) & TRAVADA or cliente.clean_registrado(pr):
+        raise arvore.RamoAndou("a PR está travada ou já tem revisão CLEAN")
+
+
 def publicar(cliente, ramo, pais, novo):
     head, base = pais
     token = os.environ.get("FACTORY_PAT")
     if not token:
         raise arvore.Recusa("falta a credencial FACTORY_PAT")
     try:
+        conferir_pr_antes_do_push(cliente, ramo, head)
         if arvore.remoto(cliente.url, cliente.ramo) != base:
             raise arvore.RamoAndou("a principal avançou")
         arvore.empurrar((cliente.url, ramo), head, novo, token)

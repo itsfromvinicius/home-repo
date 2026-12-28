@@ -45,6 +45,9 @@ class GitLocal:
     def ja_falhou(self, numero, head, base):
         return self.prs[numero].get("falhou") == (head, base)
 
+    def clean_registrado(self, item):
+        return item.get("clean") == item["head"]["sha"]
+
 
 class AtualizaTest(unittest.TestCase):
     def setUp(self):
@@ -144,6 +147,69 @@ class AtualizaTest(unittest.TestCase):
         self.principal()
         self.assertEqual(self.rodada(), [])
         self.assertEqual([self.remoto(n) for n in range(1, 4)], [fork, pronta, ocupada])
+
+    def test_clean_registrado_bloqueia_push_mesmo_com_estado_behind(self):
+        head = self.abrir(1)
+        self.principal()
+        self.cliente.prs[1]["clean"] = head
+        self.assertEqual(self.rodada(), [])
+        self.assertEqual(self.remoto(1), head)
+        with patch.object(pr, "saida"):
+            self.assertIsNone(pr.selecionar(self.cliente, 1, ("mantenedor", False)))
+
+    def test_needs_a_human_persiste_quando_a_main_avanca(self):
+        head = self.abrir(1, "compartilhado.txt", estado="DIRTY", etiquetas=("needs-a-human", "agent:blocked"))
+        anterior = self.principal("compartilhado.txt")
+        self.cliente.prs[1]["falhou"] = (head, anterior)
+        self.principal("mais-novo.txt")
+        self.assertEqual(self.rodada(), [])
+        self.gh.assert_not_called()
+        with patch.object(pr, "saida"):
+            self.assertIsNone(pr.selecionar(self.cliente, 1, ("mantenedor", False)))
+
+    def test_publicador_recusa_pr_fechada_depois_da_selecao(self):
+        head = self.abrir(1)
+        base = self.principal()
+        with patch.object(pr, "saida") as saida, patch.dict(os.environ, FACTORY_PAT="sintetica", PR_NUMBER="1"):
+            selecao = pr.selecionar(self.cliente, 1, ("mantenedor", False))
+            self.assertIsNotNone(selecao)
+            novo = arvore.merge_limpo(head, base)
+            item = self.cliente.prs[1]
+            item["state"] = "closed"
+            pr.publicar(self.cliente, "ramo-1", (head, base), novo)
+            saida.assert_called_once_with(adiado="true")
+            saida.reset_mock()
+            item.update(state="open", labels=[{"name": "agent:in-progress"}, {"name": "do-not-merge"}])
+            pr.publicar(self.cliente, "ramo-1", (head, base), novo)
+            saida.assert_called_once_with(adiado="true")
+            self.assertEqual(self.remoto(1), head)
+            saida.reset_mock()
+            item["labels"].pop()
+            pr.publicar(self.cliente, "ramo-1", (head, base), novo)
+            saida.assert_called_once_with(enviado="true")
+            self.assertEqual(self.remoto(1), novo)
+
+    def test_rodada_rele_clean_antes_de_enviar_um_merge_ja_preparado(self):
+        head = self.abrir(1)
+        self.principal()
+        fila = pr.preparar(self.cliente, AGORA)
+        self.assertEqual(len(fila), 1)
+        self.cliente.prs[1]["clean"] = head
+        self.assertEqual(pr.aplicar(self.cliente, fila, "sintetica"), [])
+        self.assertEqual(self.remoto(1), head)
+
+    def test_registro_clean_exige_head_exato_e_revisor_independente(self):
+        head = self.abrir(1)
+        item = self.cliente.prs[1] | {"user": {"login": "autor-sintetico"}}
+        registro = "Veredito: CLEAN\nHead: {}\nAutor: autor-sintetico\nRevisor: revisora-sintetica\nRisco: BAIXA"
+        cliente = pr.GitHub(REPO, "main")
+        for associado, sha, esperado in (("OWNER", head, True), ("OWNER", self.raiz, False), ("NONE", head, False)):
+            comentario = {"author_association": associado, "body": registro.format(sha)}
+            with (
+                self.subTest(associado=associado, sha=sha),
+                patch.object(pr, "api", side_effect=[[[comentario]], [[]]]),
+            ):
+                self.assertEqual(cliente.clean_registrado(item), esperado)
 
     def test_listagem_falha_alto(self):
         falha = subprocess.CalledProcessError(1, ["gh", "api"])

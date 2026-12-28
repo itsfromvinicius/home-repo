@@ -215,6 +215,7 @@ jobs:
         if: steps.verify.outputs.novo
         env:
           FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+          GH_TOKEN: ${{ github.token }}
           NOVO: ${{ steps.verify.outputs.novo }}
         run: python3 -m scripts.fabrica.atualiza_pr publicar
 
