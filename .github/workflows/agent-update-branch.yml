@@ -1,8 +1,6 @@
 name: Agent Update Branch
 
 on:
-  pull_request_target:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       pr:
@@ -13,18 +11,18 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ (github.event.label.name == 'agent:update-branch' || github.event_name == 'workflow_dispatch') && format('agent-mutate-pr-{0}', github.event.pull_request.number || inputs.pr) || format('ignore-{0}', github.run_id) }}
+  group: ${{ github.ref == 'refs/heads/main' && format('agent-mutate-pr-{0}', inputs.pr) || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
   GH_REPO: ${{ github.repository }}
-  PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+  PR_NUMBER: ${{ inputs.pr }}
   BASE_REF: ${{ github.event.repository.default_branch }}
   FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
 
 jobs:
   liberar:
-    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.run_attempt == 1 && (github.event.label.name == 'agent:update-branch' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
+    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.run_attempt == 1 && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,12 +42,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check who applied the label and whether the PR can move
+      - name: Verify the dispatch and whether the PR can move
         id: pedido
         env:
           GH_TOKEN: ${{ github.token }}
-          LABELER: ${{ github.event.sender.login }}
-        run: python3 -m scripts.fabrica.atualiza_pr selecionar "$PR_NUMBER" "$LABELER" "$GITHUB_EVENT_NAME"
+          ATOR: ${{ github.actor }}
+        run: python3 -m scripts.fabrica.atualiza_pr selecionar "$PR_NUMBER" "$ATOR"
 
       - name: Transition labels — remove trigger + blocked, add in-progress
         if: steps.pedido.outputs.head
