@@ -4,7 +4,7 @@ Procura testes com custo que talvez não acrescentem cobertura. Só lê, não ap
 
 ```
 python3 -m scripts.inventario_testes                 # amostra: scripts/video e test_chegada
-python3 -m scripts.inventario_testes scripts/fabrica # outra frente
+python3 -m scripts.inventario_testes scripts/fabrica # outra pasta
 python3 -m scripts.inventario_testes --defeitos      # planta os defeitos conhecidos
 ```
 
@@ -34,9 +34,9 @@ O `HOME` dos testes plantados é temporário, mas não há outro isolamento: pla
 
 ## Quando reavaliar
 
-Nada está agendado. Rode à mão, na frente escolhida:
+Nada está agendado. Rode à mão, nos alvos escolhidos:
 
-- **Mudança relevante:** quando `git diff --name-only <commit da última leitura>..origin/main -- scripts/video scripts/posts_x/test_chegada.py` listar algo. Os guias afetados pelo diff (#970, `scripts/guias`) podem apontar a frente quando entrarem na `main`.
+- **Mudança relevante:** quando `git diff --name-only <commit da última leitura>..origin/main -- scripts/video scripts/posts_x/test_chegada.py` listar algo. Os guias afetados pelo diff (#970, `scripts/guias`) podem apontar os alvos quando entrarem na `main`.
 - **Cadência:** junto da leitura da retro diária (#966, `scripts/fabrica/retro.py`), quando ela entrar na `main`.
 
 Ao reler, compare com o `--json` guardado da vez anterior e olhe só as candidatas novas. Ligar um dos dois ao inventário é outra Tarefa.
