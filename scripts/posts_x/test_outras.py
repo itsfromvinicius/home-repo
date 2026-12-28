@@ -17,6 +17,7 @@ import fs from "node:fs";
 const dados=JSON.parse(fs.readFileSync(0));
 class Elemento {
   itens=[];
+  classList={remove(){}};
   append(e){this.itens.push(e)}
   set textContent(t){this.itens=[];this.texto=t}
   replaceChildren(){this.itens=[];this.texto=""}
@@ -41,9 +42,9 @@ globalThis.fetch=async (url,opcoes)=>{
   assert.equal(url,"ideias");
   assert.deepEqual(opcoes,{method:"POST",cache:"no-store",headers:{"X-Na-Mao":"1"}});
   chamadas++;
-  if(chamadas===2) return {ok:false};
+  if(chamadas===2) return {status:404};
   if(chamadas===3) return new Promise(r=>{terminar=r});
-  return {ok:true,json:async()=>dados};
+  return {status:200,json:async()=>dados};
 };
 await import("./outras.mjs");
 assert.equal(chamadas,0);
@@ -64,7 +65,7 @@ assert.ok(!alvo.itens.length && alvo.texto.includes("disponível"));
 fechar.onclick();
 const pendente=abrir.onclick();
 document.hidden=true;eventos.visibilitychange();
-terminar({ok:true,json:async()=>dados});await pendente;
+terminar({status:200,json:async()=>dados});await pendente;
 assert.ok(!modal.open && !alvo.itens.length);
 document.hidden=false;
 await abrir.onclick();
