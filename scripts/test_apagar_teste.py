@@ -303,6 +303,13 @@ class TestInstagram(Base):
         self.mundo.apagar = "derruba o acesso"
         self.assertEqual(self.rodar(), 2)
 
+    def test_erro_100_33_no_post_e_em_me_nao_prova_que_sumiu(self):
+        self.mundo.leitura = {"error": {"code": 100, "error_subcode": 33}}
+        self.assertEqual(self.rodar(), 2)
+        self.assertEqual(self.mundo.apagados(), ["900"])
+        self.assertIn(("GET", "me"), self.mundo.pedidos)
+        self.assertIn("NÃO SEI", self.falas[-1])
+
     def test_leitura_estranha_depois_de_apagar_da_nao_sei(self):
         self.mundo.leitura = {"error": "texto solto"}
         self.assertEqual(self.rodar(), 2)
