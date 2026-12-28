@@ -150,6 +150,7 @@ jobs:
         id: run
         working-directory: pr
         env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
           CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.liberar.outputs.conflito && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
         run: |
           mkdir -p "$OUTPUT_DIR"
@@ -173,6 +174,30 @@ jobs:
             ${{ env.OUTPUT_DIR }}/merge.bundle
             ${{ env.OUTPUT_DIR }}/comment.md
             ${{ env.OUTPUT_DIR }}/failure_reason.txt
+
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ALVO: ${{ inputs.pr }}
+          SITUACAO: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          base=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
+          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
 
   publish:
     needs: [liberar, update-branch]
@@ -233,7 +258,6 @@ jobs:
           fi
           if [ '${{ steps.push.outputs.enviado }}' = true ]; then
             gh pr edit "$PR_NUMBER" --remove-label 'agent:blocked' || true
-            gh pr edit "$PR_NUMBER" --remove-label 'needs-a-human' || true
           fi
 
       - name: Mark blocked on failure
@@ -250,3 +274,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr edit "$PR_NUMBER" --remove-label 'agent:in-progress' || true
+
+      - name: Request review of the new head after replacing a CLEAN conflict
+        id: review-request
+        if: ${{ !cancelled() && steps.push.outputs.enviado && steps.push.outputs.revisar }}
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          NOVO: ${{ steps.verify.outputs.novo }}
+        run: python3 -m scripts.fabrica.atualiza_pr revisar
+
+      - name: Report failure to request review of the published head
+        if: ${{ !cancelled() && steps.review-request.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVO: ${{ steps.verify.outputs.novo }}
+        run: python3 -m scripts.fabrica.atualiza_pr avisar-falha-da-revisao

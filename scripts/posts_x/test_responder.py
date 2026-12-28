@@ -32,6 +32,15 @@ class ComRascunhos(Base):
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         arquivo.write_text(json.dumps({"sininho": list(itens), "tentados": []}), encoding="utf-8")
 
+    def escrever_responderam(self, *itens):
+        pasta = self.pasta.parent / responder.PASTA
+        pasta.mkdir(exist_ok=True)
+        (pasta / responder.RESPONDERAM).write_text(json.dumps(itens), encoding="utf-8")
+
+    def recebido(self, numero, **mais):
+        acima = {"autor": "exemplo_caio", "texto": "Usei uma forma menor."}
+        return self.item(numero, 26, acima=acima, respondido=False) | mais
+
     def ids(self):
         return [item["id"] for item in responder.dados(self.pasta)["itens"]]
 
@@ -132,6 +141,84 @@ class Lista(ComRascunhos):
         self.assertEqual(responder.imagem(self.pasta, "0123456789ab.jpg"), ("image/jpeg", b"jpg"))
         (pasta.parent / "fora.jpg").write_bytes(b"fora")
         self.assertIsNone(responder.imagem(self.pasta, "../fora.jpg"))
+
+    def test_respostas_vem_primeiro_e_nao_exigem_rascunho_nem_expiram_em_24h(self):
+        self.escrever(self.item("1", 1), self.item("4", 2))
+        self.escrever_responderam(
+            self.recebido("2", reply=""),
+            self.recebido("3", acima=None),
+            self.recebido("4", respondido=True),
+        )
+        resposta, outro = responder.dados(self.pasta)["itens"]
+        self.assertEqual((resposta["id"], outro["id"]), ("2", "1"))
+        self.assertEqual(resposta["rascunhos"], {"reply": ""})
+        self.assertEqual(resposta["acima"]["texto"], "Usei uma forma menor.")
+        self.assertTrue(resposta["responderam"])
+        responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
+        self.escrever_responderam(self.recebido("2"))
+        self.assertEqual(self.ids(), ["1", "4"])
+
+    def test_coleta_invalida_avisa_sem_apagar_sininho(self):
+        self.escrever(self.item("1", 1))
+        self.escrever_responderam()
+        arquivo = self.pasta.parent / responder.PASTA / responder.RESPONDERAM
+        for corpo in ("[", "{}"):
+            with self.subTest(corpo=corpo):
+                arquivo.write_text(corpo, encoding="utf-8")
+                dados = responder.dados(self.pasta)
+                self.assertTrue(dados["falha"])
+                self.assertEqual([i["id"] for i in dados["itens"]], ["1"])
+
+    def test_registro_invalido_da_coleta_nao_tira_o_rascunho_comum(self):
+        self.escrever(self.item("1", 1))
+        sem_estado = self.recebido("1")
+        del sem_estado["respondido"]
+        for ruim in (self.recebido("1", acima=None), self.recebido("1", publicado_em="ontem"), sem_estado):
+            with self.subTest(ruim=ruim):
+                self.escrever_responderam(ruim)
+                [comum] = responder.dados(self.pasta)["itens"]
+                self.assertEqual((comum["id"], comum["responderam"]), ("1", False))
+        self.escrever_responderam(self.recebido("1"))
+        [recebido] = responder.dados(self.pasta)["itens"]
+        self.assertTrue(recebido["responderam"])
+
+    def test_mencao_no_fio_e_marca_booleana_e_nao_data_futura(self):
+        self.escrever_responderam(
+            self.recebido("2", mencao_no_fio="true"),
+            self.item("3", -1, respondido=False, acima={"autor": "exemplo_caio", "texto": "Pintei o vaso."}),
+        )
+        [ficha] = responder.dados(self.pasta)["itens"]
+        self.assertEqual((ficha["id"], ficha["mencao_no_fio"]), ("2", False))
+
+    def test_bordas_da_entrada_antiga_e_da_folga(self):
+        agora = marcar.agora_no_fuso(self.pasta)
+        pares = [("1", agora - responder.DIA), ("2", agora - responder.DIA - timedelta(seconds=1))]
+        comuns = [self.item(numero, 0, publicado_em=hora.isoformat()) for numero, hora in pares]
+        self.escrever(*comuns, dias=1)
+        no_limite = agora + responder.FOLGA
+        pares = [("3", no_limite), ("4", no_limite + timedelta(seconds=1))]
+        self.escrever_responderam(*(self.recebido(numero, publicado_em=hora.isoformat()) for numero, hora in pares))
+        with mock.patch.object(marcar, "agora_no_fuso", return_value=agora):
+            self.assertEqual(self.ids(), ["3"])
+
+    def test_exige_status_e_contexto_confirmados_sem_interromper_a_lista(self):
+        self.escrever_responderam(
+            "inválido",
+            {"id": 80},
+            self.recebido("80", respondido=0),
+            self.recebido("81", respondido=None),
+            self.recebido("82", acima={"texto": "Pote."}),
+            self.recebido("83", acima={"autor": "exemplo_caio", "texto": " "}),
+            self.recebido("84", mencao_no_fio=1),
+            self.recebido("85", mencao_no_fio=True),
+        )
+        dados = responder.dados(self.pasta)
+        self.assertFalse(dados["falha"])
+        direto, mencao = dados["itens"]
+        self.assertEqual((direto["id"], direto["mencao_no_fio"]), ("84", False))
+        self.assertEqual((mencao["id"], mencao["mencao_no_fio"]), ("85", True))
+        self.assertEqual(direto["link"], self.recebido("84")["link"])
+        self.assertEqual(direto["rascunhos"]["reply"], self.recebido("84")["reply"])
 
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))

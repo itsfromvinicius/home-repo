@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import porteiro
+from scripts.fabrica import achado, porteiro
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -92,7 +92,37 @@ def revisao_manual(repo, pr, pedido):
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
 
 
+def implementando(repo, numero):
+    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+    lotes = gh(caminho, "--paginate", "--slurp")
+    atual = os.environ.get("GITHUB_RUN_ID")
+    return any(
+        item["display_title"] == f"Implementar issue #{numero}"
+        and str(item["id"]) != atual
+        and item["status"] == "in_progress"
+        for lote in lotes
+        for item in lote["workflow_runs"]
+    )
+
+
+def duplicada(repo, numero):
+    atual = gh(f"repos/{repo}/issues/{numero}")
+    nomes = {item["name"] for item in atual["labels"]}
+    if "agent:implement" not in nomes or atual["state"] != "open":
+        return "o pedido não está mais ativo"
+    if "agent:in-progress" in nomes and implementando(repo, numero):
+        return "já há trabalho em andamento nesta issue"
+    for pr in paginas(f"repos/{repo}/pulls?state=open&per_page=100"):
+        origem = pr["head"].get("repo") or {}
+        ramo = re.fullmatch(r"agent/issue-([0-9]+)-[0-9]+(?:-[0-9]+)?", pr["head"]["ref"])
+        if ramo and int(ramo[1]) == numero and origem.get("full_name") == repo:
+            return f"a implementação já tem uma PR aberta: #{pr['number']}"
+    return None
+
+
 def resultado(evento, repo, motivo):
+    if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = duplicada(repo, evento["issue"]["number"])
     if not motivo and "pull_request" in evento:
         motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
         if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
@@ -101,6 +131,18 @@ def resultado(evento, repo, motivo):
         print(f"::warning::Recusado: {motivo}.")
         return f"liberado=\nmotivo={motivo}"
     return "liberado=sim"
+
+
+def falta_no_achado(repo, issue):
+    estado, numero = achado.situacao(
+        repo,
+        issue.get("body") or "",
+        lambda pr: gh(f"repos/{repo}/pulls/{pr}"),
+        lambda: paginas(f"repos/{repo}/issues/{issue['number']}/comments?per_page=100"),
+    )
+    if estado == achado.ESPERA:
+        return f"o achado espera a PR #{numero} entrar; ponha a etiqueta de novo depois"
+    return f"a PR #{numero} do achado fechou sem entrar; feche a issue" if estado == achado.ABANDONADO else None
 
 
 def liberar(ambiente):
@@ -119,6 +161,8 @@ def liberar(ambiente):
         "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
+    if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = falta_no_achado(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(resultado(evento, repo, motivo) + "\n")
 

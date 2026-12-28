@@ -1,11 +1,157 @@
-.abas:has(#outras) { grid-template-columns: 1fr 1.3fr 1.3fr; }
-#outras { min-height: 44px; font-weight: 750; border-left: 1px solid var(--linha); }
-#ideias { width: min(94vw, 620px); margin: auto; padding: 0 16px 16px; max-height: 88dvh; border: 2px solid var(--linha); color: var(--tinta); background: var(--papel); overflow-wrap: anywhere; overscroll-behavior: contain; }
-#ideias::backdrop { background: rgb(0 0 0 / 45%); }
-#ideias header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; background: var(--papel); }
-#ideias h2 { font-size: 22px; }
-#ideias h3 { margin-top: 20px; font-size: 17px; }
-#ideias article { margin-top: 10px; padding: 12px; border: 1px solid var(--linha); }
-#ideias p { margin-top: 6px; white-space: pre-wrap; }
-#ideias header + p { font-size: 15px; color: var(--apoio); }
-#ideias [lang="pt-BR"] { margin-top: 12px; border-top: 1px solid var(--apoio); padding-top: 6px; font-size: 15px; color: var(--apoio); }
+.abas:has(#outras) {
+  grid-template-columns: 1fr 1.3fr 1.3fr;
+}
+#outras {
+  min-height: 44px;
+  font-weight: 750;
+  border-left: 1px solid var(--linha);
+}
+#ideias {
+  width: min(94vw, 620px);
+  margin: auto;
+  padding: 0 16px 16px;
+  max-height: 88dvh;
+  border: 2px solid var(--linha);
+  color: var(--tinta);
+  background: var(--papel);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#ideias::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+#ideias header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  background: var(--papel);
+}
+#ideias h2 {
+  font-size: 22px;
+}
+#ideias h3 {
+  margin-top: 20px;
+  font-size: 17px;
+}
+#ideias ul {
+  list-style: none;
+  padding: 0;
+}
+#ideias li {
+  border-bottom: 1px solid var(--linha);
+}
+#ideias.fila-ideias[open] {
+  display: flex;
+  flex-direction: column;
+  min-height: min(590px, 88dvh);
+}
+#ideias.fila-ideias > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+#ideias.fila-ideias nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  border-bottom: 1px solid var(--linha);
+}
+#ideias .ideia-leitura-extra:not([hidden]) {
+  margin-block: 4px 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--linha);
+}
+#ideias.fila-ideias nav button {
+  padding-inline: 8px;
+  font-size: 15px;
+  min-height: 44px;
+  border-color: transparent;
+}
+#ideias .ideia-retorno button,
+#ideias .ideia-discreta {
+  min-height: 44px;
+  border-color: transparent;
+}
+#ideias.fila-ideias button[aria-pressed="true"] {
+  border-bottom-color: var(--tinta);
+  font-weight: 750;
+}
+#ideias.fila-ideias footer {
+  flex: none;
+}
+#ideias .ideia-conteudo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 4px 24px;
+}
+#ideias .ideia-marcador,
+#ideias .ideia-contexto {
+  font-size: 14px;
+  color: var(--apoio);
+}
+#ideias .ideia-assunto {
+  margin-top: 16px;
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--apoio);
+}
+#ideias .ideia-texto {
+  font-size: 19px;
+  line-height: 1.55;
+}
+#ideias .ideia-contexto {
+  margin-top: 18px;
+}
+#ideias .ideia-retorno {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+}
+#ideias .ideia-decisoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+#ideias .ideia-decisoes button {
+  min-height: 48px;
+}
+#ideias .ideia-decisoes button:last-child:enabled {
+  background: var(--tinta);
+  color: var(--papel);
+}
+#ideias button[hidden] {
+  display: none !important;
+}
+#ideias.fila-ideias li {
+  padding: 12px 0;
+}
+#ideias [aria-live] > button {
+  margin: 8px 8px 8px 0;
+}
+#ideias article {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--linha);
+}
+#ideias p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+#ideias [lang="pt-BR"] {
+  margin-top: 12px;
+  border-top: 1px solid var(--apoio);
+  padding-top: 6px;
+  font-size: 15px;
+  color: var(--apoio);
+}
