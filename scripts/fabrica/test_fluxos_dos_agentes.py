@@ -60,6 +60,41 @@ class Fluxos(unittest.TestCase):
                 self.assertIn("unittest <affected modules>", prompt)
                 self.assertNotIn("unittest discover", prompt)
 
+    def test_actions_write_fica_so_nos_fluxos_e_jobs_confiaveis(self):
+        workflows = RAIZ / ".github/workflows"
+        confiaveis = {
+            "agent-loop.yml",
+            "reexecutar-registro-da-pr.yml",
+            "agent-promote-behind.yml",
+            "agent-update-branch.yml",
+        }
+        com_escrita = {
+            caminho.name
+            for caminho in workflows.glob("*.yml")
+            if re.search(
+                r"(?m)^\s*(?:actions:\s*write|permissions:\s*write-all)\s*$", caminho.read_text(encoding="utf-8")
+            )
+        }
+        self.assertEqual(com_escrita, confiaveis)
+        texto, partes = jobs("update-branch")
+        self.assertIn("permissions: {}", texto.split("\njobs:")[0])
+        self.assertNotIn("pull_request_target", texto)
+        self.assertIn("github.ref == 'refs/heads/main'", partes["liberar"])
+        self.assertNotIn("actions: write", partes["update-branch"])
+        self.assertNotIn("FACTORY_PAT", partes["update-branch"])
+        self.assertEqual(partes["publish"].count("actions/checkout@"), 1)
+        self.assertIn("ref: ${{ github.sha }}", partes["publish"])
+        for fluxo in ("loop", "promote-behind"):
+            with self.subTest(fluxo=fluxo):
+                fonte, _ = jobs(fluxo)
+                self.assertEqual(fonte.count("actions/checkout@"), 1)
+                self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", fonte)
+                self.assertNotIn("github.event.pull_request.head.sha", fonte)
+        reexecutar = (workflows / "reexecutar-registro-da-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("  issue_comment:", reexecutar)
+        self.assertEqual(reexecutar.count("actions/checkout@"), 1)
+        self.assertNotIn("ref:", reexecutar)
+
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
             _, partes = jobs(nome)
