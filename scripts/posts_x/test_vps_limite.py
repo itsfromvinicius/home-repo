@@ -25,9 +25,9 @@ class LimiteQuePisca(ComVps):
         self.assertEqual(self.fase_e_parado("pisca_limite_metade"), ("duvida", True))
         self.assertEqual([linha["link"] is None for linha in self.anotadas()], [False, True])
 
-    def test_limite_que_some_com_o_post_no_ar_sai_sem_parar(self):
+    def test_limite_que_some_com_o_post_so_no_perfil_sai_sem_parar(self):
         self.post(("one", 0))
-        self.assertEqual(self.fase_e_parado("pisca_limite_no_ar"), ("saiu", False))
+        self.assertEqual(self.fase_e_parado("pisca_limite_so_no_perfil"), ("saiu", False))
 
     def test_depois_do_limite_so_um_aviso_mais_especifico_troca_o_motivo(self):
         procurar = vps_tela._procurar

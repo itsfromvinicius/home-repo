@@ -112,7 +112,7 @@ enviar.addEventListener('click', async () => {
   const pedido = fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})
   if (falha === 'clique_preso') travar(2500)
   const novos = await (await pedido).json()
-  if (falha !== 'so_no_perfil') mostrar(novos)
+  if (!falha.endsWith('so_no_perfil')) mostrar(novos)
 })
 if (location.pathname === '/compose/post') {
   janela.hidden = false
