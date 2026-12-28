@@ -22,6 +22,12 @@ ACESSO = "linkedin-apagar/acesso.json"
 NUMERO = re.compile(r"urn:li:(?:share|ugcPost):\d+")
 
 
+def exigir_nossa_conta(nome, ambiente):
+    esperado = ambiente.contas.get("linkedin_nome")
+    exigir(esperado, "falta linkedin_nome, o nome que o LinkedIn mostra no nosso perfil, no arquivo local das contas")
+    exigir(nome == esperado, "a chave é de outra conta do LinkedIn")
+
+
 def guardar(escrito, ambiente=DE_VERDADE):
     chave = escrito.strip()
     try:
@@ -32,7 +38,8 @@ def guardar(escrito, ambiente=DE_VERDADE):
         codigo, dados = ler_json(pedido, "o LinkedIn")
         pessoa, nome = str(dados.get("sub") or ""), dados.get("name")
         exigir(codigo == 200 and re.fullmatch(r"[\w-]+", pessoa) and nome, f"o LinkedIn não aceitou a chave ({codigo})")
-        gravar(ambiente.segredos / ACESSO, {"token": chave, "pessoa": pessoa})
+        exigir_nossa_conta(nome, ambiente)
+        gravar(ambiente.segredos / ACESSO, {"token": chave, "pessoa": pessoa, "nome": nome})
     except Exception as erro:
         ambiente.dizer(f"ERRO: {motivo(erro)}; nada foi guardado")
         return 1
@@ -48,6 +55,7 @@ def reservar(ambiente):
     )
     guardado = ler_segredo(ambiente.segredos / ACESSO, LinkedIn.falta)
     exigir(guardado.get("pessoa"), "a chave guardada não diz de quem é; guarde de novo")
+    exigir_nossa_conta(guardado.get("nome"), ambiente)
     LinkedIn("", None, ambiente)
     try:
         (ambiente.provas / "direto-linkedin.unico").touch(exist_ok=False)

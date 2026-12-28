@@ -4,7 +4,9 @@ from unittest import mock
 
 from scripts import linkedin_direto
 from scripts.apagar_teste import TEXTO, Ambiente
-from scripts.test_apagar_teste import CHAVE, URN, Atendente, Base
+from scripts.test_apagar_teste import CHAVE, CONTAS, URN, Atendente, Base
+
+GUARDADO = {"token": CHAVE, "pessoa": "abc-1", "nome": "Pessoa Falsa"}
 
 
 class AtendenteDireto(Atendente):
@@ -13,7 +15,7 @@ class AtendenteDireto(Atendente):
             return super().do_GET()
         mundo = self.server.mundo
         self.server.mundo.pedidos.append(("GET", "userinfo"))
-        return self.responder(mundo.codigo_da_pessoa, {"sub": "abc-1", "name": "Pessoa Falsa"})
+        return self.responder(mundo.codigo_da_pessoa, {"sub": "abc-1", "name": mundo.nome})
 
     def do_POST(self):
         mundo = self.server.mundo
@@ -31,14 +33,16 @@ class TestDireto(Base):
         with mock.patch("scripts.test_apagar_teste.Atendente", AtendenteDireto):
             self.preparar("linkedin")
         self.mundo.criados, self.mundo.criar, self.mundo.numero = [], 201, URN
-        self.mundo.codigo_da_pessoa = 200
+        self.mundo.codigo_da_pessoa, self.mundo.nome = 200, "Pessoa Falsa"
+        self.contas = self.pasta / "apagador/contas.json"
+        self.contas.write_text(json.dumps({**CONTAS, "linkedin_nome": "Pessoa Falsa"}))
         self.provas = self.pasta / "teste/provas"
         self.provas.mkdir(parents=True)
         self.sim = self.provas.parent / "sim-do-dono-ao-vivo.txt"
         self.sim.write_text("linkedin-direto")
         self.ambiente = Ambiente(self.provas, self.pasta, self.enderecos, lambda _: None, self.falas.append)
         self.acesso = self.pasta / "linkedin-apagar/acesso.json"
-        self.acesso.write_text(json.dumps({"token": CHAVE, "pessoa": "abc-1"}))
+        self.acesso.write_text(json.dumps(GUARDADO))
 
     def provar(self):
         codigo = linkedin_direto.provar_direto(self.ambiente)
@@ -54,8 +58,9 @@ class TestDireto(Base):
         self.assertEqual(len(self.mundo.criados), 1)
 
     def test_sem_sim_ou_sem_dono_da_chave_nao_publica(self):
-        self.acesso.write_text(json.dumps({"token": CHAVE}))
+        self.acesso.write_text(json.dumps({"token": CHAVE, "nome": "Pessoa Falsa"}))
         self.assertEqual(self.provar(), 1)
+        self.assertIn("não diz de quem é", self.falas[-1])
         self.sim.write_text("linkedin")
         self.assertEqual(self.provar(), 1)
         self.assertIn("sem o sim", self.falas[-1])
@@ -95,10 +100,35 @@ class TestDireto(Base):
         self.assertFalse(self.acesso.exists())
         self.mundo.codigo_da_pessoa = 200
         self.assertEqual(linkedin_direto.guardar(f" {CHAVE}\n", self.ambiente), 0)
-        self.assertEqual(json.loads(self.acesso.read_text()), {"token": CHAVE, "pessoa": "abc-1"})
+        self.assertEqual(json.loads(self.acesso.read_text()), GUARDADO)
         self.assertEqual(self.acesso.stat().st_mode & 0o777, 0o600)
         self.assertNotIn(CHAVE, " ".join(self.falas))
         self.assertIn("Pessoa Falsa", self.falas[-1])
+
+    def test_chave_de_outra_conta_nao_e_guardada(self):
+        self.acesso.unlink()
+        self.mundo.nome = "Outra Pessoa"
+        self.assertEqual(linkedin_direto.guardar(CHAVE, self.ambiente), 1)
+        self.assertIn("outra conta", self.falas[-1])
+        self.assertFalse(self.acesso.exists())
+
+    def test_chave_guardada_de_outra_conta_nao_publica(self):
+        for nome in ("Outra Pessoa", None):
+            with self.subTest(nome):
+                self.acesso.write_text(json.dumps({**GUARDADO, "nome": nome}))
+                self.assertEqual(self.provar(), 1)
+                self.assertIn("outra conta", self.falas[-1])
+        self.assertEqual(self.mundo.criados, [])
+        self.assertFalse((self.provas / "direto-linkedin.unico").exists())
+
+    def test_sem_o_nome_esperado_nao_guarda_nem_publica(self):
+        self.contas.write_text(json.dumps(CONTAS))
+        self.assertEqual(self.provar(), 1)
+        self.assertIn("falta linkedin_nome", self.falas[-1])
+        self.acesso.unlink()
+        self.assertEqual(linkedin_direto.guardar(CHAVE, self.ambiente), 1)
+        self.assertFalse(self.acesso.exists())
+        self.assertEqual(self.mundo.criados, [])
 
 
 del Base
