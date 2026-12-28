@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import conta, destino, fila, revisar, saiu, site, texto, vps_partes, vps_tela
+from scripts.posts_x import conta, destino, fila, revisar, saiu, site, texto, vps_partes, vps_tela, vps_video
 from scripts.posts_x.veredito_do_robo import NADA_FEITO
 
 TRAVA_DO_CHROME = Path.home() / ".local" / "state" / "robo-vps" / "chrome.lock"
@@ -48,7 +48,9 @@ def vez(trava, espera=ESPERA_DA_TRAVA):
 
 
 def _porta(acao):
-    return subprocess.run([str(destino.CASA / "login.sh"), acao], capture_output=True, text=True, timeout=90, check=False)
+    return subprocess.run(
+        [str(destino.CASA / "login.sh"), acao], capture_output=True, text=True, timeout=90, check=False
+    )
 
 
 def _abrir_a_porta():
@@ -60,7 +62,9 @@ def _abrir_a_porta():
 
 
 def _systemctl(*partes):
-    return subprocess.run(["systemctl", "--user", *partes, UNIDADE_DO_CHROME], capture_output=True, text=True, timeout=30, check=False)
+    return subprocess.run(
+        ["systemctl", "--user", *partes, UNIDADE_DO_CHROME], capture_output=True, text=True, timeout=30, check=False
+    )
 
 
 @contextlib.contextmanager
@@ -127,7 +131,11 @@ def impedimento(robo, numero, textos, peca):
 def desanotar(pasta, quando, quantas, tentativa):
     with guarda.tranca(pasta):
         linhas = (pasta / saiu.ARQUIVO).read_text(encoding="utf-8").splitlines(keepends=True)
-        minhas = {n for n, linha in enumerate(linhas) if linha.strip() and (lida := json.loads(linha))["quando"] == quando and lida["id"] is None}
+        minhas = {
+            n
+            for n, linha in enumerate(linhas)
+            if linha.strip() and (lida := json.loads(linha))["quando"] == quando and lida["id"] is None
+        }
         if len(minhas) != quantas:
             return f"ATENCAO: nao tirei a anotacao (linhas parecidas: {len(minhas)})"
         guarda.trocar(pasta / saiu.ARQUIVO, "".join(linha for n, linha in enumerate(linhas) if n not in minhas))
@@ -135,14 +143,19 @@ def desanotar(pasta, quando, quantas, tentativa):
     return NADA_FEITO
 
 
-def concluir(pasta, partes, achados, quando):
+def concluir(pasta, partes, feito, quando):
+    achados = feito["achados"]
     if achados:
         with guarda.tranca(pasta):
             saiu.completar(pasta, [(texto.igual(partes[i].texto), numero, quando) for i, numero in achados.items()])
     ditas = "; ".join(f"parte {i + 1}: {link(achados[i]) if i in achados else 'nao achei'}" for i in range(len(partes)))
+    if len(achados) == len(partes) and feito["videos"]:
+        return f"DUVIDA: esta no ar, mas nao vi o video aprovado. {ditas}. Nao repetir (anotacao mantida)"
     if len(achados) == len(partes):
         return f"SAIU: {len(achados)} de {len(partes)} no ar. {ditas}"
-    return f"DUVIDA: cliquei; {len(achados)} de {len(partes)} no ar confirmadas. {ditas}. Nao repetir (anotacao mantida)"
+    return (
+        f"DUVIDA: cliquei; {len(achados)} de {len(partes)} no ar confirmadas. {ditas}. Nao repetir (anotacao mantida)"
+    )
 
 
 def _parar_se_o_x_avisou(pasta, pagina, erro):
@@ -173,9 +186,16 @@ def _clicar_e_confirmar(robo, pagina, partes, feito):
         vps_tela.clicar(pagina, partes)
     except Exception:
         traceback.print_exc()
-        vps_tela.sem_aviso(pagina)
     vps_tela.confirmar(pagina, robo.base, partes, feito["achados"])
+    _ver_os_videos(robo, pagina, feito)
     _guardar_provas(robo, pagina, feito["achados"])
+
+
+def _ver_os_videos(robo, pagina, feito):
+    for indice, segundos in list(feito["videos"].items()):
+        numero = feito["achados"].get(indice)
+        if numero and vps_tela.video_no_ar(pagina, robo.base, numero, segundos):
+            del feito["videos"][indice]
 
 
 def _guardar_provas(robo, pagina, achados):
@@ -204,8 +224,10 @@ def _na_pagina(robo, pagina, partes, feito):
 
 
 def _no_x(robo, numero, partes, clicar):
-    feito = {"numero": numero, "clicar": clicar, "clicou": False, "achados": {}, "motivo": ""}
+    feito = {"numero": numero, "clicar": clicar, "clicou": False, "achados": {}, "motivo": "", "videos": {}}
     try:
+        vps_video.barrar(partes, liberado=not clicar or vps_video.aceito(robo.casa))
+        feito["videos"] = {i: vps_video.da_parte(p) for i, p in enumerate(partes) if vps_video.tem([p])}
         with robo.navegador() as pagina:
             _na_pagina(robo, pagina, partes, feito)
     except Exception as erro:
@@ -248,7 +270,7 @@ def enviar(robo, numero, aprovado):
         partes, quando, tentativa = reserva
         feito = _no_x(robo, numero, partes, clicar=True)
         if feito["clicou"]:
-            return concluir(robo.pasta, partes, feito["achados"], quando)
+            return concluir(robo.pasta, partes, feito, quando)
         print(feito["motivo"])
         return desanotar(robo.pasta, quando, len(partes), tentativa)
 

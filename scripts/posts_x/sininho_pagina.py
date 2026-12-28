@@ -54,7 +54,8 @@ def _post(linha):
     except (ValueError, OverflowError):
         return None
     dono, numero = posts.pop()
-    return {"conta": dono, "numero": numero, "texto": linha["texto"], "quando": quando, "respostas": _respostas(linha["respostas"])}
+    texto, respostas = linha["texto"], _respostas(linha["respostas"])
+    return {"conta": dono, "numero": numero, "texto": texto, "quando": quando, "respostas": respostas}
 
 
 def interpretar(linhas):
@@ -85,10 +86,14 @@ def _so_leitura(pagina, permitido, desvios):
             abertas.append(pedido.url)
         return rota.continue_() if pedido.method == "GET" else rota.abort()
 
-    pagina.context.add_init_script("delete window.SharedWorker; delete window.fetchLater; delete Window.prototype.fetchLater")
+    pagina.context.add_init_script(
+        "delete window.SharedWorker; delete window.fetchLater; delete Window.prototype.fetchLater"
+    )
     pagina.context.route("**/*", porteiro)
     pagina.context.route_web_socket(re.compile(""), lambda _: None)
-    pagina.context.new_cdp_session(pagina).send("Storage.clearDataForOrigin", {"origin": origem, "storageTypes": "service_workers"})
+    pagina.context.new_cdp_session(pagina).send(
+        "Storage.clearDataForOrigin", {"origin": origem, "storageTypes": "service_workers"}
+    )
 
 
 def _conferir(pagina, permitido, resposta, desvios):
@@ -105,7 +110,7 @@ def _conferir(pagina, permitido, resposta, desvios):
         raise site.TelaDiferente(f"a conta aberta não é @{conta.ARROBA}")
 
 
-def ler(base=site.BASE, perfil=site.PERFIL, espera=site.ESPERA_MS):
+def capturar(base, perfil, espera, extrair):
     from playwright.sync_api import TimeoutError as Demorou
 
     permitido, desvios = base + CAMINHO, []
@@ -117,10 +122,14 @@ def ler(base=site.BASE, perfil=site.PERFIL, espera=site.ESPERA_MS):
             pagina.wait_for_selector(f"{site.CONTA}, {ESTRANHOS}", state="attached")
             _conferir(pagina, permitido, resposta, desvios)
             pagina.wait_for_selector(f"{AVISOS}, {VAZIA}, {ESTRANHOS}", state="attached")
-            linhas = pagina.locator(AVISOS).evaluate_all(LER)
+            linhas = pagina.locator(AVISOS).evaluate_all(extrair)
             _conferir(pagina, permitido, resposta, desvios)
         except Demorou:
             raise site.TelaDiferente(OUTRA_PAGINA if any(desvios) else "a lista de notificações não apareceu") from None
         finally:
             pagina.context.set_offline(True)
-        return interpretar(linhas)
+        return linhas
+
+
+def ler(base=site.BASE, perfil=site.PERFIL, espera=site.ESPERA_MS):
+    return interpretar(capturar(base, perfil, espera, LER))

@@ -52,6 +52,13 @@ class Porteiro(unittest.TestCase):
         self.assertIn("aberta", self.recusa(evento=ISSUE, issue={"state": "open", "pull_request": {"url": "x"}}))
         self.assertIn("etiqueta", self.recusa(evento=ISSUE, label={"name": "agent:review"}))
 
+    def test_conserto_aceita_ramo_da_casa_sem_marca_no_corpo(self):
+        cabeca = EVENTO["pull_request"]["head"]
+        for ramo in ("agent/issue-7-99", "pi/minha"):
+            pr = {"head": {**cabeca, "ref": ramo}, "body": ""}
+            self.assertIsNone(self.recusa(label={"name": "agent:implement"}, pr=pr))
+            self.assertIn("quem pôs", self.recusa("triage", label={"name": "agent:implement"}, pr=pr))
+
     def test_execucao_repetida_e_recusada(self):
         self.assertIn("repetida", self.recusa(quanto=uso(tentativa="2")))
 

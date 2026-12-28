@@ -21,7 +21,9 @@
     const caixa = evento.target.closest("[data-anota]") || alvo("slide");
     const r = areaDa(caixa);
     const trecho = [...(evento.target.textContent || evento.target.alt || "").trim()].slice(0, TRECHO).join("");
-    const [x, y] = evento.detail ? [(evento.clientX - r.left) / r.width, (evento.clientY - r.top) / r.height] : [0.5, 0.5];
+    const [x, y] = evento.detail
+      ? [(evento.clientX - r.left) / r.width, (evento.clientY - r.top) / r.height]
+      : [0.5, 0.5];
     return { elemento: caixa.dataset.anota || "tela", opcao: caixa.dataset.opcao || "", trecho, x, y };
   }
 
@@ -37,13 +39,19 @@
     const novas = dela.filter((i) => !jaSalvas.has(i.corpo.evento));
     const juntas = [...salvas, ...novas.map((i) => i.corpo)].map((n) => {
       const item = naFila.get(n.evento);
-      return item ? { ...n, ...item.corpo, pendente: item } : { ...n, id: d.id };
+      return item
+        ? { ...n, ...item.corpo, quantas: item.quantas || 0, pendente: item }
+        : { ...n, quantas: n.imagens?.length || 0, id: d.id };
     });
     return juntas.filter((n) => n.pendente?.tipo !== "apagar");
   }
 
   function caixaDa(nota) {
-    return [...doc.querySelectorAll("[data-anota]")].find((c) => c.dataset.anota === nota.elemento && (c.dataset.opcao || "") === (nota.opcao || "")) || alvo("slide");
+    return (
+      [...doc.querySelectorAll("[data-anota]")].find(
+        (c) => c.dataset.anota === nota.elemento && (c.dataset.opcao || "") === (nota.opcao || ""),
+      ) || alvo("slide")
+    );
   }
 
   function cortado({ x, y }, janela) {
@@ -68,7 +76,7 @@
     const feito = criar("button", String(i + 1), "pino" + (nota.pendente ? " nao" : ""));
     feito.type = "button";
     feito.dataset.livre = "";
-    feito.setAttribute("aria-label", "Nota " + (i + 1) + ": " + nota.texto);
+    feito.setAttribute("aria-label", "Nota " + (i + 1) + ": " + recibo.comImagens(nota.texto, nota.quantas));
     feito.style.left = lugar.x + "px";
     feito.style.top = lugar.y + "px";
     feito.addEventListener("click", () => abrir(nota, i + 1, lugar));
@@ -76,7 +84,13 @@
   }
 
   function pinos(d, abrir) {
-    alvo("pinos").replaceChildren(...(d ? todas(d).map((n, i) => pino(n, i, abrir)).filter(Boolean) : []));
+    alvo("pinos").replaceChildren(
+      ...(d
+        ? todas(d)
+            .map((n, i) => pino(n, i, abrir))
+            .filter(Boolean)
+        : []),
+    );
   }
 
   function linha(nota, i, abrir) {
@@ -87,7 +101,12 @@
     botao.setAttribute("aria-label", "Mudar a nota " + (i + 1));
     botao.addEventListener("click", () => abrir(nota, i + 1));
     const lugar = [nota.elemento, nota.opcao].filter(Boolean).join(" ");
-    feita.append(criar("span", i + 1 + ". " + nota.titulo + " (" + lugar + ")"), criar("b", nota.texto), nota.pendente ? recibo.naoSaiu(nota.pendente) : recibo.passos(nota.passos, true), botao);
+    feita.append(
+      criar("span", i + 1 + ". " + nota.titulo + " (" + lugar + ")"),
+      criar("b", recibo.comImagens(nota.texto, nota.quantas)),
+      nota.pendente ? recibo.naoSaiu(nota.pendente) : recibo.passos(nota.passos, true),
+      botao,
+    );
     return feita;
   }
 

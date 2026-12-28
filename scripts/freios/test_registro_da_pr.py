@@ -63,6 +63,15 @@ def prova(head):
     )
 
 
+def prova_depois(head=HEAD):
+    return (
+        f"## Prova real\n\nProva depois de entrar\nHead: {head}\n"
+        "Provado agora: o check aceitou os corpos de teste.\n"
+        "Primeiro caso real: conferir a próxima PR ALTA na main.\n"
+        "Como desfazer: reverter o commit.\n"
+    )
+
+
 def repositorio_com_a_lista(merge_em):
     repo = RepositorioTemporario()
     repo.adicionar("README.md", "x\n")
@@ -103,7 +112,13 @@ class RegistroPassa(unittest.TestCase):
     def test_alta_com_prova_no_head_exato(self):
         ok, mensagem = conferir(pr(f"**Atenção:** ALTA\n\n{FECHA}\n\n{prova(HEAD)}"))
         self.assertTrue(ok, mensagem)
-        self.assertIn("PROVADO 100% REAL", mensagem)
+        self.assertIn("seção Prova real conferida", mensagem)
+
+    def test_alta_sem_a_frase_ou_com_prova_depois_passa(self):
+        for secao in (prova(HEAD).replace("PROVADO 100% REAL\n", ""), prova_depois()):
+            ok, mensagem = conferir(pr(f"Atenção: ALTA\n{FECHA}\n\n{secao}"))
+            self.assertTrue(ok, mensagem)
+            self.assertNotIn("PROVADO 100% REAL", mensagem)
 
     def test_cada_caminho_sensivel_com_alta_e_prova_passa(self):
         corpo = f"Atenção: ALTA\n\n{FECHA}\n\n{prova(HEAD)}"
@@ -190,6 +205,15 @@ class IssueFalha(unittest.TestCase):
     def test_corpo_sem_issue_nem_sem_issue(self):
         self.falha("Só descrevo a mudança.", "o corpo não diz a issue")
 
+    def test_refs_vincula_sem_fechar_e_exige_a_mesma_url(self):
+        self.assertIsNone(falta_da_issue(linhas_que_valem(f"Refs {ISSUE}"), REPO))
+        self.falha("Refs #12", "não tem a URL completa da issue")
+        self.falha("Refs https://github.com/outro/repo/issues/3", "não tem a URL completa da issue")
+
+    def test_refs_exige_numero_positivo_ascii(self):
+        for numero in ("0", "１２", "012"):
+            self.falha(f"Refs https://github.com/{REPO}/issues/{numero}", "não tem a URL completa")
+
     def test_numero_solto_nao_vale(self):
         self.falha("Closes #12", "não tem a URL completa da issue")
 
@@ -267,8 +291,52 @@ class ProvaFalha(unittest.TestCase):
         self.falha(prova(HEAD[:8]), "abreviado")
         self.falha(prova(OUTRO), "o head mudou")
 
-    def test_sem_a_frase(self):
-        self.falha(f"## Prova real\n\nHead: {HEAD}\n", "não tem a linha PROVADO 100% REAL")
+    def test_head_sozinho_nao_e_prova(self):
+        self.falha(f"## Prova real\n\nHead: {HEAD}\n", "não explica o que foi provado")
+
+    def test_prova_depois_falta_cada_linha_vazia_ou_ausente(self):
+        corpo = prova_depois()
+        for linha in corpo.splitlines()[-3:]:
+            campo = linha.split(":")[0] + ":"
+            for substituta in ("", campo + "  ", f"> {linha}", f"<!-- {linha} -->", f"```\n{linha}\n```"):
+                with self.subTest(campo=campo, substituta=substituta):
+                    self.falha(corpo.replace(linha, substituta), campo)
+
+    def test_rotulos_vazios_com_marca_escondida_nao_sao_relato(self):
+        for marca in (
+            "> Prova depois de entrar",
+            "<!-- Prova depois de entrar -->",
+            "```\nProva depois de entrar\n```",
+        ):
+            with self.subTest(marca=marca):
+                corpo = f"## Prova real\n\nHead: {HEAD}\n{marca}\nProvado agora:\nPrimeiro caso real:\nComo desfazer:\n"
+                self.falha(corpo, "não explica o que foi provado")
+
+    def test_campo_da_prova_depois_em_codigo_indentado_nao_conta(self):
+        for recuo in ("    ", "\t"):
+            with self.subTest(recuo=recuo):
+                corpo = prova_depois().replace("Como desfazer:", f"\n{recuo}Como desfazer:")
+                self.falha(corpo, "Como desfazer:")
+
+    def test_marca_com_dois_pontos_ainda_exige_os_campos_do_plano(self):
+        corpo = prova_depois().replace("Prova depois de entrar\n", "Prova depois de entrar:\n")
+        self.falha(corpo.replace("Como desfazer: reverter o commit.", "Como desfazer:"), "Como desfazer:")
+
+    def test_prova_depois_com_head_antigo_ou_sem_revisao_reprova(self):
+        self.falha(prova_depois(OUTRO), "o head mudou")
+        self.falha(prova_depois(), "nenhum comentário ou revisão", registros=[])
+
+    def test_prova_depois_nao_pode_dizer_bloqueada(self):
+        self.falha(prova_depois() + "BLOQUEADA-parcial", "prova parcial não vale")
+
+    def test_marca_de_prova_depois_escondida_nao_muda_o_formato(self):
+        for marca in (
+            "> Prova depois de entrar",
+            "<!-- Prova depois de entrar -->",
+            "```\nProva depois de entrar\n```",
+        ):
+            ok, mensagem = conferir(pr(f"Atenção: ALTA\n{FECHA}\n\n{prova(HEAD)}{marca}"))
+            self.assertTrue(ok, mensagem)
 
     def test_explicacao_curta(self):
         self.falha(f"## Prova real\n\nPROVADO 100% REAL\nHead: {HEAD}\nok\n", "não explica o que foi provado")
@@ -288,7 +356,7 @@ class ProvaFalha(unittest.TestCase):
 
     def test_prova_de_secao_posterior_nao_vaza_para_a_anterior(self):
         corpo = f"## Prova real\n\n## Outra\n\nPROVADO 100% REAL\nHead: {HEAD}\n"
-        self.falha(corpo, "não tem a linha PROVADO 100% REAL")
+        self.falha(corpo, 'não tem a linha "Head:"')
 
 
 class Categoria(unittest.TestCase):

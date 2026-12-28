@@ -7,17 +7,17 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, saiu, texto
+from scripts.posts_x import caminho, destino, fila, saiu, texto, vps_video
 
 PAGINA = Path(__file__).with_name("revisar.html")
 MAIOR_IMAGEM = 5 * 1024 * 1024
-MAIOR_VIDEO = 512 * 1024 * 1024
 MAIOR_PEDIDO = 8 * 1024 * 1024
 MAIS_NOTAS = 100
 PNG = b"\x89PNG"
 NOME = re.compile(r"[0-9a-f]{12}\.(?:png|mp4)")
 SEM_REVISAO = "Texto ainda sem revisão: não dá para postar"
 SO_PARA_VER = "Vídeo ainda é só para ver aqui. Nada foi enviado"
+SO_PELO_ROBO = "Vídeo sai só pelo Robô. Escolha o Robô. Nada foi enviado"
 
 
 class Recusa(Exception):
@@ -44,9 +44,16 @@ def guardar_imagem(pasta, conteudo):
 
 
 def guardar_video(pasta, conteudo):
-    if conteudo[4:8] != b"ftyp" or len(conteudo) > MAIOR_VIDEO:
-        raise Recusa("o vídeo precisa ser MP4 de até 512 MB")
+    if not caminho.eh_video(conteudo):
+        raise Recusa("o vídeo precisa ser MP4")
+    if defeito := vps_video.defeito_do_video(conteudo):
+        raise Recusa(f"{defeito}. Nada foi guardado")
     return _guardar(pasta, conteudo, ".mp4")
+
+
+def defeito_da_parte(pasta, parte):
+    arquivo = pasta / "revisar/img" / parte["imagem"]
+    return vps_video.defeito_do_arquivo(arquivo) if eh_video(arquivo.name) and arquivo.is_file() else ""
 
 
 def eh_video(nome):
@@ -308,21 +315,29 @@ def _para_postar(parte):
     return {"texto": parte["texto"], "imagem": parte["imagem"] and "revisar/img/" + parte["imagem"]}
 
 
+def _conferir_que_pode_sair(pasta, versao):
+    if tem_video(versao) and not destino.aceita_video(pasta):
+        raise Recusa(SO_PARA_VER)
+    if aviso_texto(versao):
+        raise Recusa(SEM_REVISAO)
+    for parte in filter(None, (versao, versao.get("resposta"))):
+        if texto.tamanho(parte["texto"]) > texto.LIMITE:
+            raise Recusa(f"tem {texto.tamanho(parte['texto'])} caracteres e o X só aceita {texto.LIMITE}")
+        if defeito := defeito_da_parte(pasta, parte):
+            raise Recusa(f"{defeito}. Nada foi enviado")
+
+
 def _aprovar(pasta, post, pedido):
     _conferir_vivo(post)
     pela_metade = conferir_que_nao_saiu(pasta, post)
     versao = _conferir_base(post, pedido)
-    if tem_video(versao):
-        raise Recusa(SO_PARA_VER)
-    if aviso_texto(versao):
-        raise Recusa(SEM_REVISAO)
-    for parte in (versao, versao.get("resposta")):
-        if parte and texto.tamanho(parte["texto"]) > texto.LIMITE:
-            raise Recusa(f"tem {texto.tamanho(parte['texto'])} caracteres e o X só aceita {texto.LIMITE}")
+    _conferir_que_pode_sair(pasta, versao)
     saiu_da_agenda = post["estado"] != "aprovado" and _largar_agenda(pasta, post["id"])
     post["estado"] = "aprovado"
     na_fila = _ocupada(pasta, post)
-    if not na_fila and not pela_metade:
+    if tem_video(versao):
+        _segurar(pasta, post)
+    elif not na_fila and not pela_metade:
         novo = _para_postar(versao) | {"peca": post.get("peca")}
         if versao.get("resposta"):
             novo["resposta"] = _para_postar(versao["resposta"])

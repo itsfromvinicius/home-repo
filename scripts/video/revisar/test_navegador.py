@@ -21,7 +21,21 @@ LARGURA, ALTURA, FPS, SEGUNDOS = 320, 180, 30, 4
 
 
 def video_sintetico(destino):
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size={LARGURA}x{ALTURA}:rate={FPS}:duration={SEGUNDOS}", "-c:v", "libvpx", "-b:v", "200k", str(destino)]
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"testsrc=size={LARGURA}x{ALTURA}:rate={FPS}:duration={SEGUNDOS}",
+        "-c:v",
+        "libvpx",
+        "-b:v",
+        "200k",
+        str(destino),
+    ]
     return subprocess.run(cmd, check=False).returncode == 0
 
 
@@ -67,12 +81,23 @@ def gerar_pagina(pasta):
     (Path(pasta) / "ouvido.json").write_text('[{"w": "hello", "s": 0.5, "e": 1.0}]', encoding="utf-8")
     saida = Path(pasta) / "site"
     with contextlib.redirect_stdout(io.StringIO()):
-        codigo = uso.main([str(novo), "--antes", str(antes), "--palavras", str(Path(pasta) / "ouvido.json"), "--pasta", str(saida), "--sem-abrir"])
+        codigo = uso.main(
+            [
+                str(novo),
+                "--antes",
+                str(antes),
+                "--palavras",
+                str(Path(pasta) / "ouvido.json"),
+                "--pasta",
+                str(saida),
+                "--sem-abrir",
+            ]
+        )
     return saida if codigo == 0 else None
 
 
-
-@unittest.skipUnless(sync_playwright and shutil.which("ffmpeg"), "playwright ou ffmpeg ausente: use o venv do vídeo")
+@unittest.skipUnless(shutil.which("ffmpeg"), "sem ffmpeg")
+@unittest.skipUnless(sync_playwright, "Playwright indisponível")
 class ComNavegador(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -109,9 +134,13 @@ class ComNavegador(unittest.TestCase):
         self.addCleanup(self.contexto.close)
         self.pagina = self.contexto.new_page()
         self.pagina.set_default_timeout(4000)
-        self.pagina.add_init_script("window.pedidos = []; window.lavish = {queuePrompt(texto, opcoes) { window.pedidos.push({texto, opcoes}); }, sendQueuedPrompts() {}}")
+        self.pagina.add_init_script(
+            "window.pedidos = []; window.lavish = {queuePrompt(texto, opcoes) { window.pedidos.push({texto, opcoes}); }, sendQueuedPrompts() {}}"
+        )
         self.pagina.goto(self.url)
-        self.pagina.wait_for_function("document.getElementById('video-new').readyState >= 2 && document.getElementById('video-old').readyState >= 2")
+        self.pagina.wait_for_function(
+            "document.getElementById('video-new').readyState >= 2 && document.getElementById('video-old').readyState >= 2"
+        )
 
     def ir_ao_quadro(self, quadro):
         self.pagina.evaluate(f"R.player.ir(({quadro} + 0.5) / {FPS})")
@@ -295,11 +324,23 @@ class PaginaNoNavegador(ComNavegador):
         self.assertNotIn("Automatic check", self.pagina.inner_text("body"))
 
     def carregar(self, notas):
-        self.pagina.evaluate("(notas) => notas.forEach((n) => R.notas.por({end: null, box: null, words: null, kind: 'fix', video: 'new', ...n}))", notas)
+        self.pagina.evaluate(
+            "(notas) => notas.forEach((n) => R.notas.por({end: null, box: null, "
+            "words: null, kind: 'fix', video: 'new', ...n}))",
+            notas,
+        )
 
     def test_nota_herdada_so_conta_depois_de_marcada_ainda_errada(self):
-        self.carregar([{"t": 2, "antes": 1.5, "text": "velha", "de": "v1"}, {"t": 3, "antes": 2.5, "text": "outra", "de": "v1"}, {"t": 1, "text": "nova"}])
-        self.assertIn("from v1 — still wrong? Click to compare", self.pagina.locator(".nota.herdada").first.inner_text())
+        self.carregar(
+            [
+                {"t": 2, "antes": 1.5, "text": "velha", "de": "v1"},
+                {"t": 3, "antes": 2.5, "text": "outra", "de": "v1"},
+                {"t": 1, "text": "nova"},
+            ]
+        )
+        self.assertIn(
+            "from v1 — still wrong? Click to compare", self.pagina.locator(".nota.herdada").first.inner_text()
+        )
         self.assertEqual(self.pagina.inner_text("#enviar"), "Send 1 notes")
         self.pagina.click(".nota.herdada >> nth=0")
         self.assertTrue(self.pagina.locator("#comparar").is_visible())
@@ -319,14 +360,24 @@ class PaginaNoNavegador(ComNavegador):
         self.carregar([{"t": 2, "antes": 1.5, "text": "velha", "de": "v1"}])
         self.pagina.click(".nota.herdada")
         self.pagina.wait_for_function("document.getElementById('cmp-new').currentTime > 1.2")
-        self.assertEqual(self.pagina.evaluate("['cmp-old', 'cmp-new'].map((id) => document.getElementById(id).muted)"), [True, False])
+        self.assertEqual(
+            self.pagina.evaluate("['cmp-old', 'cmp-new'].map((id) => document.getElementById(id).muted)"), [True, False]
+        )
         self.pagina.click("#cmp-old")
-        self.assertEqual(self.pagina.evaluate("['cmp-old', 'cmp-new'].map((id) => document.getElementById(id).muted)"), [False, True])
+        self.assertEqual(
+            self.pagina.evaluate("['cmp-old', 'cmp-new'].map((id) => document.getElementById(id).muted)"), [False, True]
+        )
         self.pagina.wait_for_timeout(3800)
-        self.assertTrue(self.pagina.evaluate("(() => { const v = document.getElementById('cmp-new'); return !v.paused && !v.ended && v.currentTime < 3.6; })()"))
+        self.assertTrue(
+            self.pagina.evaluate(
+                "(() => { const v = document.getElementById('cmp-new'); return !v.paused && !v.ended && v.currentTime < 3.6; })()"
+            )
+        )
 
     def test_nota_da_ia_so_conta_confirmada_e_apagada_some(self):
-        self.carregar([{"t": 1, "text": "a", "ia": True, "id": "ia01"}, {"t": 2, "text": "b", "ia": True, "id": "ia02"}])
+        self.carregar(
+            [{"t": 1, "text": "a", "ia": True, "id": "ia01"}, {"t": 2, "text": "b", "ia": True, "id": "ia02"}]
+        )
         self.assertIn("IA · confirm or delete", self.pagina.locator(".nota.ia").first.inner_text())
         self.assertEqual(self.pagina.inner_text("#enviar"), "Send notes")
         self.pagina.click(".nota.ia >> nth=0 >> .ia-confirmar")
@@ -336,15 +387,25 @@ class PaginaNoNavegador(ComNavegador):
         self.assertIn("IA note, confirmed by the owner", self.pagina.input_value("#texto-saida"))
 
     def test_nota_sem_lugar_fica_em_lista_a_parte_e_entra_pelo_botao(self):
-        html = self.pagina.evaluate("R.dados.sem_lugar = [{t: 17.91, de: 'v6', kind: 'fix', text: 'cortada'}]; R.levadas.ligar(); document.getElementById('sem-lugar').innerText")
+        html = self.pagina.evaluate(
+            "R.dados.sem_lugar = [{t: 17.91, de: 'v6', kind: 'fix', text: 'cortada'}]; R.levadas.ligar(); document.getElementById('sem-lugar').innerText"
+        )
         self.assertIn("Could not place (1)", html)
         self.pagina.click("#sem-lugar button")
         self.assertEqual(self.pagina.evaluate("R.notas.contam().map((n) => n.text)"), ["cortada"])
 
     def test_nota_herdada_medida_como_consertada_vai_para_a_caixa_fechada_e_nao_conta(self):
         base = {"t": 1, "de": "v6", "kind": "fix", "tipo": "folga", "origem": "herdada de v6"}
-        self.carregar([{**base, "id": "a", "text": "corte a", "medida": "pausa 0,11 s"}, {**base, "id": "b", "text": "corte b"}, {**base, "id": "c", "text": "corte c", "medida": "x", "veredito": "errado"}])
-        self.assertEqual(self.pagina.locator("#lista .nota").evaluate_all("(ns) => ns.map((n) => n.dataset.id)"), ["b", "c"])
+        self.carregar(
+            [
+                {**base, "id": "a", "text": "corte a", "medida": "pausa 0,11 s"},
+                {**base, "id": "b", "text": "corte b"},
+                {**base, "id": "c", "text": "corte c", "medida": "x", "veredito": "errado"},
+            ]
+        )
+        self.assertEqual(
+            self.pagina.locator("#lista .nota").evaluate_all("(ns) => ns.map((n) => n.dataset.id)"), ["b", "c"]
+        )
         self.assertFalse(self.pagina.evaluate("document.getElementById('consertadas').open"))
         self.assertIn("Fixed (measured) · 1", self.pagina.inner_text("#consertadas summary"))
         self.assertEqual(self.pagina.evaluate("R.notas.contam().map((n) => n.id)"), ["c"])
@@ -354,7 +415,9 @@ class PaginaNoNavegador(ComNavegador):
 
     def test_tela_cheia_pelo_botao_e_pela_tecla_f_mantem_a_caixa_de_nota(self):
         self.pagina.click("#tela-cheia")
-        self.pagina.wait_for_function("document.fullscreenElement && document.fullscreenElement.classList.contains('app')")
+        self.pagina.wait_for_function(
+            "document.fullscreenElement && document.fullscreenElement.classList.contains('app')"
+        )
         self.pagina.keyboard.press("n")
         self.assertTrue(self.pagina.locator("#editor").is_visible())
         self.pagina.press("#editor-texto", "Escape")
@@ -366,7 +429,11 @@ class PaginaNoNavegador(ComNavegador):
 
     def test_a_pagina_nao_tenta_mais_o_aviso_de_fechar_a_aba(self):
         self.digitar_nota("sem dialogo")
-        self.assertFalse(self.pagina.evaluate("(() => { const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented; })()"))
+        self.assertFalse(
+            self.pagina.evaluate(
+                "(() => { const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented; })()"
+            )
+        )
         self.assertIn("saved as you type", self.pagina.inner_text("#aviso-fechar"))
 
 

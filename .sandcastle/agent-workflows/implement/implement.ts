@@ -1,11 +1,12 @@
 import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
-import { claudeAgent, idleTimeoutSeconds } from "../shared/common";
+import { claudeAgent, idleTimeoutSeconds, required } from "../shared/common";
 
 await sandcastle.run({
   name: "implement",
-  agent: claudeAgent(),
+  promptArgs: { BASE_REF: required("BASE_REF") },
+  agent: claudeAgent("implementation"),
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },

@@ -2,7 +2,7 @@ import hashlib
 import re
 from typing import NamedTuple
 
-from scripts.fabrica.agente import MODOS_DE_LIGACAO
+from scripts.fabrica.agente import ListaCortada, ler_mudancas
 from scripts.freios.registro_texto import (
     linhas_que_valem,
     sem_caixa_nem_acento,
@@ -85,7 +85,6 @@ VETOS = {
     "licença": re.compile(r"(.*/)?(licen[cs]e|licenca|copying|notice)([-.].*)?$"),
 }
 NAO_PUBLICAM_DA_MAIN = ("itsfromvinicius/home-repo", "itsfromvinicius/fabrica-teste")
-CABECALHO = re.compile(r":\d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [A-Z]\d*")
 MOSTRA = 5
 
 
@@ -97,41 +96,33 @@ class Pedido(NamedTuple):
     base: str
 
 
-def mudancas(bruto):
-    campos = bruto.split("\0")
-    return [(cabecalho.split(" ")[-1], caminho) for cabecalho, caminho in zip(campos[::2], campos[1::2], strict=False)]
-
-
-def cortada(bruto):
-    campos = bruto.split("\0")
-    inteira = all(CABECALHO.fullmatch(cabecalho) for cabecalho in campos[:-1:2]) and all(campos[1:-1:2])
-    return len(campos) < 3 or campos[-1] != "" or len(campos) % 2 == 0 or not inteira
-
-
 def lista_curta(caminhos):
     resto = f" e mais {len(caminhos) - MOSTRA}" if len(caminhos) > MOSTRA else ""
     return ", ".join(caminhos[:MOSTRA]) + resto
 
 
-def ligacoes(bruto):
-    campos = bruto.split("\0")
-    return [
-        caminho
-        for cabecalho, caminho in zip(campos[::2], campos[1::2], strict=False)
-        if set(cabecalho.lstrip(":").split(" ")[:2]) & set(MODOS_DE_LIGACAO)
-    ]
+def vetos_do_repo(repo):
+    return (
+        []
+        if repo.lower() in NAO_PUBLICAM_DA_MAIN
+        else ["este repositório não está entre os que sabidamente não publicam a partir da main"]
+    )
+
+
+def vetos_das_mudancas(repo, mudancas):
+    achados = {
+        nome: [m.caminho for m in mudancas if regra.match(sem_caixa_nem_acento(m.caminho))]
+        for nome, regra in VETOS.items()
+    }
+    achados["link simbólico ou submódulo"] = [m.caminho for m in mudancas if m.ligacao]
+    return [f"mexe em {nome}: {lista_curta(ruins)}" for nome, ruins in achados.items() if ruins] + vetos_do_repo(repo)
 
 
 def vetos(repo, bruto):
-    caminhos = [caminho for _, caminho in mudancas(bruto)]
-    achados = {nome: [c for c in caminhos if regra.match(sem_caixa_nem_acento(c))] for nome, regra in VETOS.items()}
-    achados["link simbólico ou submódulo"] = ligacoes(bruto)
-    motivos = [f"mexe em {nome}: {lista_curta(ruins)}" for nome, ruins in achados.items() if ruins]
-    if cortada(bruto):
-        motivos.append("a lista de mudanças veio vazia ou cortada")
-    if repo.lower() not in NAO_PUBLICAM_DA_MAIN:
-        motivos.append("este repositório não está entre os que sabidamente não publicam a partir da main")
-    return motivos
+    try:
+        return vetos_das_mudancas(repo, ler_mudancas(bruto))
+    except ListaCortada as corte:
+        return [str(corte), *vetos_do_repo(repo)]
 
 
 def visiveis(corpo):

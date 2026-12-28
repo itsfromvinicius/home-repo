@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import unittest
+from unittest import mock
 
 from scripts.aprender import fora_do_post, regras, seu_dia
 from scripts.aprender.amostra import DIA, Amostra
@@ -14,14 +15,26 @@ pathlib.Path("recebido.json").write_text(json.dumps([sys.argv[1], pedido]))
 
 
 def ideia(numero, assunto, resumo="um resumo do que foi feito", privacidade="publico"):
-    return {"id": numero, "criada_em": f"{DIA}T10:00:00+00:00", "assunto": assunto, "resumo": resumo, "fonte": ["ia:x"]} | {
-        "formato_sugerido": "post", "privacidade": privacidade, "estado": "nova"
-    }
+    return {
+        "id": numero,
+        "criada_em": f"{DIA}T10:00:00+00:00",
+        "assunto": assunto,
+        "resumo": resumo,
+        "fonte": ["ia:x"],
+    } | {"formato_sugerido": "post", "privacidade": privacidade, "estado": "nova"}
 
 
 def regra(numero, classe, texto, trecho):
     provas = [{"trecho": trecho, "data": DIA, "origem": "fala", "grupo": "g1"}]
-    return {"id": numero, "classe": classe, "texto": texto, "vezes": 1, "grupos": ["g1"], "provas": provas, "contra": ""}
+    return {
+        "id": numero,
+        "classe": classe,
+        "texto": texto,
+        "vezes": 1,
+        "grupos": ["g1"],
+        "provas": provas,
+        "contra": "",
+    }
 
 
 class SeuDia(Amostra):
@@ -51,9 +64,10 @@ class SeuDia(Amostra):
         self.pedidos.append(pedido)
         return "```json\n" + json.dumps({"posts": self.posts}) + "\n```"
 
-    def rodar(self, *argumentos):
+    def rodar(self, *argumentos, app=True):
         saida = io.StringIO()
-        lista = [*argumentos, "--pasta", str(self.pasta), "--perfil", str(self.perfil), "--app", str(self.app)]
+        lista = [*argumentos, "--pasta", str(self.pasta), "--perfil", str(self.perfil)]
+        lista += ["--app", str(self.app)] if app else []
         with contextlib.redirect_stdout(saida):
             codigo = seu_dia.main(lista, self.modelo)
         return codigo, saida.getvalue().strip()
@@ -73,13 +87,21 @@ class SeuDia(Amostra):
         self.assertEqual(arquivo.stat().st_mode & 0o777, 0o600)
 
     def test_post_longo_ou_reservado_nao_entra(self):
-        for ruim in ({"en": "a" * 281, "pt": "ok, curto"}, {"en": "Short one.", "pt": "a berinjela chegou"}, {"en": "", "pt": "vazio"}):
+        for ruim in (
+            {"en": "a" * 281, "pt": "ok, curto"},
+            {"en": "Short one.", "pt": "a berinjela chegou"},
+            {"en": "", "pt": "vazio"},
+        ):
             self.posts = [{"n": 1} | ruim]
             self.rodar("montar")
             self.assertEqual(self.dia()[1]["ideias"], [], ruim)
 
     def test_o_formato_sugerido_chega_com_o_motivo_e_o_inventado_nao(self):
-        for dito, esperado in (("vídeo de 8 a 15 s", ("vídeo de 8 a 15 s", seu_dia.FORMATOS["vídeo de 8 a 15 s"])), ("carrossel", ("post", None)), (["thread"], ("post", None))):
+        for dito, esperado in (
+            ("vídeo de 8 a 15 s", ("vídeo de 8 a 15 s", seu_dia.FORMATOS["vídeo de 8 a 15 s"])),
+            ("carrossel", ("post", None)),
+            (["thread"], ("post", None)),
+        ):
             self.posts = [{"n": 1, "en": "Test first.", "pt": "Teste antes.", "formato": dito}]
             [item] = self.montadas()
             self.assertEqual((item["formato"], item.get("porque_formato")), esperado, dito)
@@ -91,7 +113,9 @@ class SeuDia(Amostra):
             self.assertIn(f"- {nome}: {quando}", self.pedidos[0])
 
     def test_ideia_ja_mostrada_em_outro_dia_nao_volta(self):
-        self.escrever(self.pasta / "seu-dia/2026-01-01.json", {"dia": "2026-01-01", "ideias": [{"id": "a1", "estado": "nova"}]})
+        self.escrever(
+            self.pasta / "seu-dia/2026-01-01.json", {"dia": "2026-01-01", "ideias": [{"id": "a1", "estado": "nova"}]}
+        )
         self.rodar("montar")
         hoje = max((self.pasta / "seu-dia").glob("????-??-??.json"))
         self.assertEqual(json.loads(hoje.read_text(encoding="utf-8")).get("ideias", []), [])
@@ -109,9 +133,22 @@ class SeuDia(Amostra):
         codigo, frase = self.rodar("guardar", "a1")
         self.assertEqual((codigo, frase.startswith("Guardado no app como rascunho")), (0, True))
         comando, pedido = json.loads((self.app / "recebido.json").read_text(encoding="utf-8"))
-        self.assertEqual((comando, pedido), ("incluir", [{"partes": ["Test before you post."], "origem": "conversa privada"}]))
+        self.assertEqual(
+            (comando, pedido),
+            (
+                "incluir",
+                [{"partes": ["Test before you post."], "pt": "Teste antes de publicar.", "origem": "conversa privada"}],
+            ),
+        )
         self.assertEqual(ideias.ler(self.pasta)[0]["estado"], "rascunho")
         self.assertEqual(self.rodar("guardar", "a1"), (0, "Esse item já foi respondido."))
+
+    def test_sem_dizer_a_pasta_usa_a_do_app_no_ar(self):
+        self.rodar("montar")
+        no_ar = ("echo", str(self.app))
+        with mock.patch.object(seu_dia, "ONDE_O_APP_RODA", no_ar):
+            self.assertEqual(self.rodar("guardar", "a1", app=False)[0], 0)
+        self.assertTrue((self.app / "recebido.json").exists())
 
     def test_app_que_recusa_deixa_a_ideia_como_estava(self):
         self.rodar("montar")
@@ -125,7 +162,10 @@ class SeuDia(Amostra):
         self.assertEqual(self.rodar("nao", "voz-1")[0], 0)
         self.assertEqual(self.rodar("sim", "pensa-1")[0], 0)
         self.assertEqual(self.perfil.read_text(encoding="utf-8"), antes)
-        marcas = {r["id"]: r.get("perfil") for r in map(json.loads, (self.voz / "regras.jsonl").read_text(encoding="utf-8").splitlines())}
+        marcas = {
+            r["id"]: r.get("perfil")
+            for r in map(json.loads, (self.voz / "regras.jsonl").read_text(encoding="utf-8").splitlines())
+        }
         self.assertEqual((marcas["voz-1"], marcas["pensa-1"]), ("recusada", "aceita"))
 
     def test_sim_na_regra_de_voz_entra_no_perfil(self):
@@ -135,13 +175,18 @@ class SeuDia(Amostra):
 
     def test_regra_recusada_nao_sai_no_corte(self):
         recusada = regra("r", "pensa", "Turquesa lilás", "x") | {"perfil": "recusada"}
-        novas = [regra(str(n), "pensa", f"Regra {n}", "x") | {"grupos": ["a", "b"]} for n in range(regras.TETOS["pensa"] + 1)]
+        novas = [
+            regra(str(n), "pensa", f"Regra {n}", "x") | {"grupos": ["a", "b"]} for n in range(regras.TETOS["pensa"] + 1)
+        ]
         ficam = regras.cortar([recusada, *novas])
         self.assertIn(recusada, ficam)
         self.assertEqual(len(ficam), regras.TETOS["pensa"] + 1)
 
     def da_voz(self, numero, texto="Teste antes do codigo", trecho="o teste falha primeiro", origens=("fala",)):
-        provas = [{"trecho": trecho, "data": f"2026-02-0{n}", "origem": origem, "grupo": "g1"} for n, origem in enumerate(origens, 1)]
+        provas = [
+            {"trecho": trecho, "data": f"2026-02-0{n}", "origem": origem, "grupo": "g1"}
+            for n, origem in enumerate(origens, 1)
+        ]
         return {"id": numero, "ideia": texto, "formato": "post", "vezes": 1, "grupos": ["g1"], "provas": provas}
 
     def banco_da_voz(self, *lidas):
@@ -182,13 +227,20 @@ class SeuDia(Amostra):
         self.assertEqual((item["data"], item["zap"]), ("2026-02-02", "2026-02-01"))
         self.ideias(ideia("a1", "testar antes de publicar"))
         self.banco_da_voz()
-        self.escrever(self.pasta / "bruto/whatsapp.jsonl", [{"id": "ia:x", "fonte": "whatsapp", "data": "2026-02-03T10:00:00Z", "texto": "x"}])
+        self.escrever(
+            self.pasta / "bruto/whatsapp.jsonl",
+            [{"id": "ia:x", "fonte": "whatsapp", "data": "2026-02-03T10:00:00Z", "texto": "x"}],
+        )
         self.assertEqual(self.montadas()[0]["zap"], "2026-02-03")
 
     def test_saude_dinheiro_cliente_e_intimo_ficam_fora_na_entrada_e_na_saida(self):
         ruins = [
-            "minha pressao subiu essa semana", "tomei antibiotico e fui trabalhar", "faturei dez mil esse mes com o app",
-            "meu lucro caiu esse mes", "fechei contrato com uma empresa nova", "estou me sentindo muito sozinho",
+            "minha pressao subiu essa semana",
+            "tomei antibiotico e fui trabalhar",
+            "faturei dez mil esse mes com o app",
+            "meu lucro caiu esse mes",
+            "fechei contrato com uma empresa nova",
+            "estou me sentindo muito sozinho",
         ]
         for ruim in ruins:
             for campos in ({"texto": ruim}, {"trecho": ruim}):
@@ -198,7 +250,13 @@ class SeuDia(Amostra):
                 self.assertEqual((self.montadas(), self.pedidos), ([], []), campos)
         self.ideias(ideia("a1", "testar antes de publicar"))
         self.banco_da_voz()
-        for saida in [*ruins, "My blood pressure went up.", "We made $ 900 with it.", "Signed a new client today.", "Feeling lonely lately."]:
+        for saida in [
+            *ruins,
+            "My blood pressure went up.",
+            "We made $ 900 with it.",
+            "Signed a new client today.",
+            "Feeling lonely lately.",
+        ]:
             for lingua in ("en", "pt"):
                 self.posts = [{"n": 1, "en": "Test first.", "pt": "Teste antes."} | {lingua: saida}]
                 self.assertEqual(self.montadas(), [], saida)

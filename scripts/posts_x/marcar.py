@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, marcas_do_robo, publicar, revisar, texto
+from scripts.posts_x import destino, fila, marcas_do_robo, publicar, revisar, texto
 
 SUGESTAO = "12:00"
 EM_ANDAMENTO = ("enviando", "duvida", "publicado")
@@ -46,9 +46,9 @@ def partes_de(versao):
     return [parte for parte in (versao, versao.get("resposta")) if parte]
 
 
-def _conferir_o_que_ele_viu(versao):
-    if revisar.tem_video(versao):
-        raise revisar.Recusa(revisar.SO_PARA_VER)
+def _conferir_o_que_ele_viu(versao, so_ver=revisar.SO_PARA_VER):
+    if so_ver and revisar.tem_video(versao):
+        raise revisar.Recusa(so_ver)
     if revisar.aviso_texto(versao):
         raise revisar.Recusa(revisar.SEM_REVISAO)
     escondida = any(parte.get("imagens") not in (None, [], [parte["imagem"]]) for parte in partes_de(versao))
@@ -70,8 +70,10 @@ def selo_da_tela(pasta, versao):
     return hashlib.sha256(json.dumps(vistas).encode()).hexdigest()
 
 
-def _conferir_tela(pasta, versao, visto):
-    _conferir_o_que_ele_viu(versao)
+def _conferir_tela(pasta, versao, visto, robo=False):
+    liberado = destino.aceita_video(pasta)
+    so_ver = revisar.SO_PELO_ROBO if liberado else revisar.SO_PARA_VER
+    _conferir_o_que_ele_viu(versao, "" if robo and liberado else so_ver)
     if visto is not None and visto != selo_da_tela(pasta, versao):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 

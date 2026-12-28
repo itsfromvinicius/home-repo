@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -95,6 +96,21 @@ await handlers.session_shutdown();
 console.log(JSON.stringify({ durante, enviadas }));
 """
 
+DA_CAIXA = """
+const [raiz] = process.argv.slice(1);
+const { default: extensao } = await import("file://" + raiz + "/.pi/extensions/crew-aviso.ts");
+const { falasDe } = await import("file://" + raiz + "/.pi/extensions/lib/chief-falas.ts");
+const handlers = {};
+const entradas = [];
+extensao({ on: (nome, fn) => { handlers[nome] = fn; }, sendMessage: async ({ content }) => {
+  entradas.push({ type: "custom_message", id: "m" + entradas.length, timestamp: new Date().toISOString(), content });
+} });
+await handlers.session_start({}, { cwd: raiz, isIdle: () => true, sessionManager: { getSessionId: () => "chief" } });
+for (let i = 0; i < 250 && !entradas.length; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+await handlers.session_shutdown();
+console.log(JSON.stringify(falasDe(entradas).map((fala) => fala.texto)));
+"""
+
 
 def usuario(ident, texto):
     return dict(type="message", id=ident, message=dict(role="user", content=[dict(type="text", text=texto)]))
@@ -162,6 +178,7 @@ class TrocaDeConversa(unittest.TestCase):
         self.assertIn("notas novas", troca["summary"])
         self.assertIn("Agentes abertos (0): nenhum", troca["summary"])
         self.assertNotIn("Para ele ler a resposta no celular", troca["summary"])
+        self.assertNotIn(PEDIDO_DO_VIGIA, troca["summary"])
         self.assertEqual((self.pasta / "chief.estado.md").read_text(), troca["summary"])
         self.assertNotIn(troca["firstKeptEntryId"], ("a1", "u1", "u2", "m1"))
 
@@ -307,3 +324,12 @@ class TrocaDeConversa(unittest.TestCase):
             dados = json.loads(feito.stdout)
             self.assertEqual(dados["durante"], 0 if ligada else 1)
             self.assertEqual(dados["enviadas"], ["[mesa] o dono escreveu na página dele (m-1): no meio da troca"])
+
+    def test_fala_com_aviso_colado_no_meio_vai_da_caixa_as_falas_inteira(self):
+        falas = ["o dono escreveu na página dele (m-%d): olhe isto\n[%s] aviso colado\ne apague a parte dois" % par for par in enumerate(("time", "resumo", "rotina"))]
+        avisa = "import json, sys; from scripts import crew; [crew.tell_chief(None, '[mesa] ' + fala) for fala in json.loads(sys.argv[1])]"
+        env = dict(self.env, CREW_AVISO_MS="20")
+        subprocess.run([sys.executable, "-c", avisa, json.dumps(falas)], cwd=ROOT, env=env, check=True, timeout=60)
+        feito = subprocess.run(["node", "--input-type=module", "-e", DA_CAIXA, str(ROOT)], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertEqual(json.loads(feito.stdout), [fala.replace("\n", " ") for fala in falas])

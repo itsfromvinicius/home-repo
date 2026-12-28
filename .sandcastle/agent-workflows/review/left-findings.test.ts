@@ -8,6 +8,10 @@ const finding = (overrides: Partial<ReviewComment>): ReviewComment => ({
   path: "app/modules/a/lib/b.server.ts",
   line: 4,
   body: "**Wrong direction.**\n\nMove the type.",
+  repetition: 5,
+  danger: 2,
+  proof: "grep shows the import",
+  security: false,
   ...overrides,
 });
 

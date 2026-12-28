@@ -23,6 +23,7 @@ ACORDAM = {
     "Rascunho que passou nas conferências": {"rascunhos_prontos"},
     "branch mesclada": {"merged"},
     "Tarefa esperando Folga": {"fila_espera"},
+    "exceção da Fila": {"fila_parada", "maquina_cheia"},
     "Retomada sem sucesso": {"retomada_esgotada"},
     "ATRASO NO LEAD": {"atraso_no_lead"},
     "handoff": {"handoff"},
@@ -50,29 +51,56 @@ RESUMO = {
     "closed": ("worker fechado", "workers fechados"),
     "told": ("recado", "recados"),
     "decision_answered": ("decisão respondida", "decisões respondidas"),
-    "report_written": ("relatório de worker com PR ou de revisão de PR", "relatórios de worker com PR ou de revisão de PR"),
+    "report_written": (
+        "relatório de worker com PR ou de revisão de PR",
+        "relatórios de worker com PR ou de revisão de PR",
+    ),
 }
 TEXTOS_COM_DADOS = {
+    "fila_parada": lambda e: e.get("texto"),
+    "maquina_cheia": lambda e: e.get("texto"),
     "closed": lambda e: "%s: %s" % (e["worker"], e.get("motivo")),
-    "stalled": lambda e: "%s: %s" % (e["worker"], "não progride: a tela e os commits não mudam há tempo demais" if not e.get("sem_relatorio") else
-                                     "encerrou a vez há mais de %d min sem relatório, sem PR e sem pergunta aberta; %s" % (
-                                         e["minutes"], "sua última ordem: «%s»" % e["ordem"] if e.get("ordem") else "nenhuma ordem sua depois da abertura")),
+    "stalled": lambda e: (
+        "%s: %s"
+        % (
+            e["worker"],
+            "não progride: a tela e os commits não mudam há tempo demais"
+            if not e.get("sem_relatorio")
+            else "encerrou a vez há mais de %d min sem relatório, sem PR e sem pergunta aberta; %s"
+            % (
+                e["minutes"],
+                "sua última ordem: «%s»" % e["ordem"] if e.get("ordem") else "nenhuma ordem sua depois da abertura",
+            ),
+        )
+    ),
     "revisao_auto": lambda e: "%s: %s" % (e["worker"], e["resultado"]),
     "fila_espera": lambda e: "%s: espera na Fila há %d min (%s)" % (e["worker"], e.get("minutos", 0), e.get("motivo")),
     "stopped": lambda e: "%s: parou, causa: %s" % (e["worker"], e.get("cause")),
-    "retomada_esgotada": lambda e: "%s: a Retomada automática não funcionou depois de %d tentativas (causa: %s)" % (
-        e["worker"], e.get("tentativas", 0), e.get("causa")),
+    "retomada_esgotada": lambda e: (
+        "%s: a Retomada automática não funcionou depois de %d tentativas (causa: %s)"
+        % (e["worker"], e.get("tentativas", 0), e.get("causa"))
+    ),
     "handoff": lambda e: e["worker"],
     "rascunhos_prontos": lambda e: "%s, %d: %s" % (e["repo"], e["quantos"], e["texto"]),
-    "modelo_trocado": lambda e: "%s: passa a usar %s; estava em %s, que o dono proibiu" % (e["worker"], e["agora"], e["antes"]),
-    "pr_conflito": lambda e: "%d PRs em conflito precisam de LLM ou de decisão: %s" % (
-        len(e["prs"]), "; ".join("%s#%s (%s)" % (p["repo"], p["pr"], ", ".join(p["arquivos"])) for p in e["prs"])),
-    "main_vermelha": lambda e: "o Freios da main falhou em \"%s\" (primeiro teste que falhou: %s): %s" % (
-        e.get("titulo"), e.get("teste") or "não achei no log", e.get("url")),
+    "modelo_trocado": lambda e: (
+        "%s: passa a usar %s; estava em %s, que o dono proibiu" % (e["worker"], e["agora"], e["antes"])
+    ),
+    "pr_conflito": lambda e: (
+        "%d PRs em conflito precisam de LLM ou de decisão: %s"
+        % (len(e["prs"]), "; ".join("%s#%s (%s)" % (p["repo"], p["pr"], ", ".join(p["arquivos"])) for p in e["prs"]))
+    ),
+    "main_vermelha": lambda e: (
+        'o Freios da main falhou em "%s" (primeiro teste que falhou: %s): %s'
+        % (e.get("titulo"), e.get("teste") or "não achei no log", e.get("url"))
+    ),
     "main_verde": lambda e: "o Freios da main voltou a passar: %s" % e.get("url"),
-    "pr_orfa": lambda e: "%s#%s «%s» está aberta há mais de 2 h sem worker vivo (último veredito: %s)" % (
-        e.get("repo"), e.get("number"), e.get("title"), e.get("estado")),
-    "autopull_falhou": lambda e: "o git pull automático não conseguiu avançar o checkout (%s); resolva à mão" % e.get("motivo"),
+    "pr_orfa": lambda e: (
+        "%s#%s «%s» está aberta há mais de 2 h sem worker vivo (último veredito: %s)"
+        % (e.get("repo"), e.get("number"), e.get("title"), e.get("estado"))
+    ),
+    "autopull_falhou": lambda e: (
+        "o git pull automático não conseguiu avançar o checkout (%s); resolva à mão" % e.get("motivo")
+    ),
 }
 PEDIDOS = {"decision_needed", "question_for_chief"}
 PRS_PRONTAS = {"pr_ready_review", "pr_ready_merge"}
@@ -87,7 +115,11 @@ def pediu_sem_pr(meta):
 
 
 def sem_pr_esperada():
-    sem_pr = {m["name"] for m in crew.workers(True) if pediu_sem_pr(m) or (m.get("type") == "review" and re.search(r"#\d+", m.get("done_when", "")))}
+    sem_pr = {
+        m["name"]
+        for m in crew.workers(True)
+        if pediu_sem_pr(m) or (m.get("type") == "review" and re.search(r"#\d+", m.get("done_when", "")))
+    }
     return crew.module("crew_prs").com_pr() | sem_pr
 
 
@@ -128,7 +160,9 @@ def obsoleto(evento, ciclo):
     if tipo in ("merged", "report_written", "handoff"):
         return fechado.get("kind") == "closed"
     if tipo in PRS_PRONTAS | {"pr_orfa"}:
-        return (tipo != "pr_orfa" and fechado.get("kind") == "closed" and bool(fechado.get("merged"))) or pr_encerrada(evento)
+        return (tipo != "pr_orfa" and fechado.get("kind") == "closed" and bool(fechado.get("merged"))) or pr_encerrada(
+            evento
+        )
     if tipo in PASSOU:
         return PASSOU[tipo](evento)
     if tipo == "stopped":
@@ -146,7 +180,9 @@ def branch_tem_pr(nome):
 
 
 def motivo(evento, sem_pr, ciclo):
-    if evento["kind"] in {"spawn_failed", "gone", "stopped", "never_started"} and evento["worker"].startswith("home-auto-r"):
+    if evento["kind"] in {"spawn_failed", "gone", "stopped", "never_started"} and evento["worker"].startswith(
+        "home-auto-r"
+    ):
         if evento["worker"] in crew.file_state(crew.module("crew_revisor_auto").arquivo()).get("tentadas", []):
             return None
     if obsoleto(evento, ciclo):
@@ -177,24 +213,37 @@ def texto_do_pedido(evento):
 def texto(evento):
     tipo = evento["kind"]
     if tipo == "not_pi":
-        return "%s: o agente do painel agora é %s, não Pi (o restore do Herdr reabriu o painel; o contexto do worker se perdeu)" % (
-            evento["worker"], evento.get("agent"))
+        return (
+            "%s: o agente do painel agora é %s, não Pi (o restore do Herdr reabriu o painel; o contexto do worker se perdeu)"
+            % (evento["worker"], evento.get("agent"))
+        )
     if tipo in ("decision_needed", "question_for_chief"):
         return texto_do_pedido(evento)
     if tipo == "firstmate_reply":
-        return "respondeu à nota «%s»: %s" % (" ".join(evento.get("note", "").split())[:TITULO_MAXIMO], " ".join(evento.get("reply", "").split())[:RESPOSTA_MAXIMA])
+        return "respondeu à nota «%s»: %s" % (
+            " ".join(evento.get("note", "").split())[:TITULO_MAXIMO],
+            " ".join(evento.get("reply", "").split())[:RESPOSTA_MAXIMA],
+        )
     if tipo in TEXTOS_COM_DADOS:
         return TEXTOS_COM_DADOS[tipo](evento)
     if tipo.startswith("pr_ready") or tipo == "atraso_no_lead":
         return "%s#%s «%s» (%s)" % (evento.get("repo"), evento.get("number"), evento.get("title"), evento["worker"])
-    return crew.module("crew_maquinas").texto(evento) if tipo.startswith("maquina_") else "%s: %s" % (evento["worker"], TEXTOS.get(tipo, tipo))
+    return (
+        crew.module("crew_maquinas").texto(evento)
+        if tipo.startswith("maquina_")
+        else "%s: %s" % (evento["worker"], TEXTOS.get(tipo, tipo))
+    )
 
 
 PREFIXO = "[time] aviso automático: "
 
 
 def aviso(evento, mensagem):
-    dados = {k: evento[k] for k in ("kind", "worker", "repo", "number", "head", "cause", "maquina", "item") if k in evento}
+    dados = {
+        k: evento[k]
+        for k in ("kind", "worker", "repo", "number", "head", "cause", "maquina", "item", "prs")
+        if k in evento
+    }
     if evento["kind"] in PEDIDOS and evento.get("id"):
         dados["pedido"] = [evento["id"][0], evento["id"][1:]]
     return dict(dados, texto=mensagem)
@@ -227,6 +276,9 @@ def avisar(chief, linhas):
     com_frentes = chefes.ligado()
     try:
         for caixa, itens in chefes.separar([linha for linha in linhas if not calado(linha, com_frentes)]).items():
+            itens = crew.module("crew_filtro").dos_avisos(caixa, itens)
+            if not itens:
+                continue
             corpo = json.dumps(itens, ensure_ascii=False) if isinstance(itens[0], dict) else " | ".join(itens)
             crew.tell_chief(chief, PREFIXO + corpo, caixa)
         textos = [linha["texto"] for linha in linhas if calado(linha)]
@@ -244,6 +296,8 @@ def chave(e):
         return e["id"]
     if e["kind"] in PRS_PRONTAS | {"pr_orfa"}:
         return e["repo"], e["number"], e.get("head")
+    if e.get("prs"):
+        return e["kind"], ",".join("%s#%s" % (p["repo"], p["pr"]) for p in e["prs"])
     return e["worker"], e.get("item", e["kind"])
 
 
@@ -254,25 +308,38 @@ def juntar(antes, e):
     return dict(antes if e.get("lembrete") else e, acorda=acorda)
 
 
+def contar_repetidos(itens, iguais):
+    for linha, vezes in iguais.items():
+        if vezes > 1 and linha in itens:
+            itens[linha] += " (%d vezes)" % vezes
+
+
 def entregar(linhas):
     ciclo = ciclo_de_vida(crew.read_events())
-    itens = {}
-    for i, linha in enumerate(linhas):
+    itens, iguais = {}, {}
+    for linha in linhas:
         if not linha.startswith(PREFIXO + "[{"):
-            itens[i] = linha.rstrip("\r\n")
+            texto_da_linha = linha.rstrip("\r\n")
+            iguais[texto_da_linha] = iguais.get(texto_da_linha, 0) + 1
+            itens.setdefault(texto_da_linha, texto_da_linha)
             continue
-        for e in json.loads(linha[len(PREFIXO):]):
+        for e in json.loads(linha[len(PREFIXO) :]):
             k = chave(e)
             if not obsoleto(e, ciclo):
                 itens[k] = juntar(itens.get(k), e)
     prs = [k for k in itens if isinstance(k, tuple) and len(k) == 3]
     for k, e in list(itens.items()):
         if isinstance(k, str):
-            pares = [p for p in prs if re.search(r"#%s\b" % p[1], e["texto"]) and (
-                itens[p]["worker"] == e["worker"] or "%s#%s" % p[:2] in e["texto"])]
+            pares = [
+                p
+                for p in prs
+                if re.search(r"#%s\b" % p[1], e["texto"])
+                and (itens[p]["worker"] == e["worker"] or "%s#%s" % p[:2] in e["texto"])
+            ]
             if len(pares) == 1:
                 itens[pares[0]]["texto"] += " | " + itens.pop(k)["texto"]
                 itens[pares[0]]["com_pedido"] = True
+    contar_repetidos(itens, iguais)
     return crew.module("crew_rotina").montar(list(itens.values()), formatar)
 
 
@@ -299,7 +366,7 @@ def resumir(eventos, minutos, sem_pr):
     if visto.get("n", len(eventos) + 1) > len(eventos):
         visto = dict(n=len(eventos), t=agora)
     elif agora - visto.get("t", agora) >= minutos * 60:
-        contas = contar([e for e in eventos[visto["n"]:] if e], sem_pr, ciclo_de_vida(eventos))
+        contas = contar([e for e in eventos[visto["n"] :] if e], sem_pr, ciclo_de_vida(eventos))
         if contas:
             anotar(["- %s–%s: %s" % (hora(visto["t"]), hora(agora), contas)])
         visto = dict(n=len(eventos), t=agora)
@@ -314,7 +381,11 @@ def mesclado_com_relatorio(meta):
 def fechar_mesclados():
     com_pergunta = {d["worker"] for d in crew.module("crew_prazos").perguntas_do_dono()}
     sozinho = crew.module("crew_fecha_sozinho")
-    prontos = [meta for meta in crew.workers() if meta["name"] not in com_pergunta and mesclado_com_relatorio(meta) and sozinho.livre(meta)]
+    prontos = [
+        meta
+        for meta in crew.workers()
+        if meta["name"] not in com_pergunta and mesclado_com_relatorio(meta) and sozinho.livre(meta)
+    ]
     if not prontos:
         return
     paginas = sozinho.paginas_do_dono()
@@ -352,6 +423,7 @@ def rodada_da_maquina():
     andar_a_fila()
     avisar_erro("retomada", crew.module("crew_retomada_auto").rodada())
     fechar_mesclados()
+    avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("empurrar", crew.module("crew_empurrar").rodada())
     avisar_erro("gc", crew.module("crew_gc").refresh())
 
@@ -390,6 +462,7 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     avisar_erro("maquinas", crew.module("crew_maquinas").rodada())
     avisar_erro("handoff", crew.module("crew_handoff").rodada())
     avisar_erro("mesa", crew.module("crew_mesa").rodada(chief))
+    avisar_erro("falas", crew.module("crew_falas").rodada())
     andar_a_fila()
     crew.module("crew_orfas").rodada()
     avisar_erro("retomada", crew.module("crew_retomada_auto").rodada())
@@ -404,12 +477,17 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
         if not feito.get("ok"):
             raise crew.Fail("secondmates", json.dumps(feito.get("falhas"), ensure_ascii=False))
     except (crew.Fail, OSError, ValueError) as e:
-        print(json.dumps(dict(ok=False, step="secondmates", error=getattr(e, "error", str(e))), ensure_ascii=False), flush=True)
+        print(
+            json.dumps(dict(ok=False, step="secondmates", error=getattr(e, "error", str(e))), ensure_ascii=False),
+            flush=True,
+        )
     eventos = avisar_eventos(chief, minutos)
     if eventos is None:
         return
     avisar_erro("chefes", crew.module("crew_chefes").rodada())
     avisar_erro("avise", crew.module("crew_avise").rodada())
     avisar_erro("mesclar", crew.module("crew_mesclar").rodada())
+    avisar_erro("filtro", crew.module("crew_filtro").cobrar())
+    crew.module("crew_medidor").rodada()
     crew.module("crew_acorda").rodada(chief, eventos, ciclo_de_vida(eventos))
     avisar_erro("prazos", crew.module("crew_prazos").rodada(chief))

@@ -18,7 +18,10 @@ class ServidorPropio(MesaCase):
         for argv, ambiente in self.lavish.chamadas:
             self.assertEqual(argv[0], "lavish-axi")
             self.assertNotIn(ambiente["LAVISH_AXI_PORT"], ("", "4387"))
-            self.assertEqual(os.path.normpath(ambiente["LAVISH_AXI_STATE_DIR"]), os.path.normpath(os.path.join(self.state, "_mesa", "lavish")))
+            self.assertEqual(
+                os.path.normpath(ambiente["LAVISH_AXI_STATE_DIR"]),
+                os.path.normpath(os.path.join(self.state, "_mesa", "lavish")),
+            )
             for chave in ("LAVISH_AXI_IDLE_TIMEOUT_MS", "LAVISH_AXI_DISCONNECT_GRACE_MS"):
                 self.assertEqual(ambiente[chave], "off")
             self.assertEqual(ambiente["LAVISH_AXI_NO_OPEN"], "1")
@@ -48,6 +51,7 @@ class ServidorPropio(MesaCase):
 
         def quebra(argv, ambiente):
             raise self.crew.Fail("mesa", "o lavish-axi não está instalado")
+
         self.mesa.executar = quebra
         self.rodada()
         self.assertIn("turn_ended", self.kinds())
@@ -57,17 +61,24 @@ class ComandoDoLavish(MesaCase):
     def rodar(self, no_path):
         achados, ambiente = [], dict(LAVISH_AXI_PORT="1")
         self.mesa.shutil = types.SimpleNamespace(which=lambda nome: no_path.get(nome))
-        self.mesa.subprocess = types.SimpleNamespace(run=lambda comando, **_: achados.append(comando) or types.SimpleNamespace(stdout="ok"),
-                                                     TimeoutExpired=subprocess.TimeoutExpired)
+        self.mesa.subprocess = types.SimpleNamespace(
+            run=lambda comando, **_: achados.append(comando) or types.SimpleNamespace(stdout="ok"),
+            TimeoutExpired=subprocess.TimeoutExpired,
+        )
         self.mesa.executar_original(["lavish-axi", "poll", "mesa.html"], ambiente)
         return achados
 
     def test_sem_lavish_no_path_a_mesa_usa_o_npx_na_versao_fixa(self):
         npx = os.path.join("nodejs", "npx.cmd")
-        self.assertEqual(self.rodar({"npx": npx}), [[npx, "-y", "lavish-axi@" + self.mesa.VERSAO_DO_LAVISH, "poll", "mesa.html"]])
+        self.assertEqual(
+            self.rodar({"npx": npx}), [[npx, "-y", "lavish-axi@" + self.mesa.VERSAO_DO_LAVISH, "poll", "mesa.html"]]
+        )
 
     def test_com_lavish_no_path_a_mesa_usa_o_do_path(self):
-        self.assertEqual(self.rodar({"lavish-axi": "/usr/bin/lavish-axi", "npx": "/usr/bin/npx"}), [["/usr/bin/lavish-axi", "poll", "mesa.html"]])
+        self.assertEqual(
+            self.rodar({"lavish-axi": "/usr/bin/lavish-axi", "npx": "/usr/bin/npx"}),
+            [["/usr/bin/lavish-axi", "poll", "mesa.html"]],
+        )
 
 
 class RespostaDoDono(MesaCase):
@@ -160,6 +171,7 @@ class RespostaDoDono(MesaCase):
             if args[2] == "w4:p1":
                 raise self.crew.Fail(step, "herdr pane send-text falhou")
             return original(step, *args)
+
         self.herdr.handlers[("pane", "send-text")] = falha_no_worker
         self.lavish.polls = [feedback(resposta("usa o A"))]
         self.rodada()
@@ -174,10 +186,11 @@ class VigiaParadoNoMeio(MesaCase):
     def cair_ao_avisar_o_chief(self):
         original = self.crew.tell_chief
 
-        def cai(pane, texto):
+        def cai(pane, texto, *resto):
             if texto.startswith("[mesa]"):
                 raise RuntimeError("o Vigia caiu")
-            return original(pane, texto)
+            return original(pane, texto, *resto)
+
         self.crew.tell_chief = cai
         self.addCleanup(setattr, self.crew, "tell_chief", original)
         return original
@@ -224,6 +237,7 @@ class VigiaParadoNoMeio(MesaCase):
 
         def fora(argv, ambiente):
             raise self.crew.Fail("mesa", "o lavish-axi não está instalado")
+
         self.mesa.executar = fora
         self.rodada()
         self.assertEqual(len(self.mensagens_da_mesa()), 1)
@@ -244,7 +258,9 @@ class PollSoQuandoPrecisa(MesaCase):
         pasta = os.path.join(self.state, "_mesa", "lavish")
         os.makedirs(pasta, exist_ok=True)
         with open(os.path.join(pasta, "state.json"), "w", encoding="utf-8") as f:
-            json.dump(dict(sessions={"k": dict(file=arquivo or self.pagina, status=status, pending_prompts=pendentes)}), f)
+            json.dump(
+                dict(sessions={"k": dict(file=arquivo or self.pagina, status=status, pending_prompts=pendentes)}), f
+            )
 
     def polls(self, rodadas):
         for _ in range(rodadas):
@@ -281,7 +297,9 @@ class PollSoQuandoPrecisa(MesaCase):
         self.lavish.polls = [feedback(resposta("usa o A"))]
         falhas = ["error: x\ncode: BUSY\n"]
         executar = self.mesa.executar
-        self.mesa.executar = lambda argv, ambiente: falhas.pop(0) if argv[1] == "reply" and falhas else executar(argv, ambiente)
+        self.mesa.executar = lambda argv, ambiente: (
+            falhas.pop(0) if argv[1] == "reply" and falhas else executar(argv, ambiente)
+        )
         self.estado(status="feedback", pendentes=1)
         self.rodada()
         self.estado()
@@ -320,10 +338,16 @@ class RespostasAntigas(MesaCase):
         super().setUp()
         self.antigo = os.path.join(self.home, ".lavish-axi")
         os.makedirs(self.antigo)
-        self.arquivos = {nome: "/c/worktrees/x/.lavish/%s" % nome for nome in ("mesa.html", "geral.html", "d34-limite-de-linhas.html", "outra.html")}
+        self.arquivos = {
+            nome: "/c/worktrees/x/.lavish/%s" % nome
+            for nome in ("mesa.html", "geral.html", "d34-limite-de-linhas.html", "outra.html")
+        }
 
     def sessoes(self, pendentes=True):
-        sessoes = {nome: dict(file=arquivo, status="ended", prompts=[dict(prompt="x")] if pendentes else []) for nome, arquivo in self.arquivos.items()}
+        sessoes = {
+            nome: dict(file=arquivo, status="ended", prompts=[dict(prompt="x")] if pendentes else [])
+            for nome, arquivo in self.arquivos.items()
+        }
         with open(os.path.join(self.antigo, "state.json"), "w", encoding="utf-8") as f:
             json.dump(dict(sessions=sessoes), f)
 
@@ -331,7 +355,9 @@ class RespostasAntigas(MesaCase):
         self.add_worker()
         self.sessoes()
         for nome in ("mesa.html", "geral.html", "d34-limite-de-linhas.html"):
-            self.lavish.por_arquivo[self.arquivos[nome]] = [feedback(dict(prompt="resposta de %s" % nome, tag="", text=""), fim=True)]
+            self.lavish.por_arquivo[self.arquivos[nome]] = [
+                feedback(dict(prompt="resposta de %s" % nome, tag="", text=""), fim=True)
+            ]
         self.rodada()
         mensagens = self.mensagens_da_mesa()
         self.assertEqual(len(mensagens), 3)
@@ -360,7 +386,9 @@ class RespostasAntigas(MesaCase):
     def test_a_resposta_antiga_chega_uma_vez_so(self):
         self.add_worker()
         self.sessoes()
-        self.lavish.por_arquivo[self.arquivos["mesa.html"]] = [feedback(dict(prompt="oi antigo", tag="", text=""), fim=True)]
+        self.lavish.por_arquivo[self.arquivos["mesa.html"]] = [
+            feedback(dict(prompt="oi antigo", tag="", text=""), fim=True)
+        ]
         self.rodada()
         self.rodada()
         self.assertEqual(len([m for m in self.mensagens_da_mesa() if "oi antigo" in m]), 1)
@@ -381,7 +409,15 @@ class MesaDeVerdade(MesaCase):
         self.addCleanup(self.parar_servidor)
 
     def executar_real(self, argv, ambiente):
-        feito = subprocess.run([shutil.which(argv[0]) or argv[0]] + argv[1:], capture_output=True, text=True, encoding="utf-8", errors="replace", env=ambiente, timeout=90)
+        feito = subprocess.run(
+            [shutil.which(argv[0]) or argv[0]] + argv[1:],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=ambiente,
+            timeout=90,
+        )
         return feito.stdout
 
     def parar_servidor(self):
@@ -393,8 +429,11 @@ class MesaDeVerdade(MesaCase):
 
     def enviar(self, prompts, fim=False):
         corpo = json.dumps(dict(prompts=prompts, endSession=fim)).encode()
-        pedido = urllib.request.Request("http://127.0.0.1:%s/api/%s/prompts" % (self.mesa.PORTA, self.sessao()["key"]), data=corpo,
-                                        headers={"content-type": "application/json", "Origin": "http://127.0.0.1:%s" % self.mesa.PORTA})
+        pedido = urllib.request.Request(
+            "http://127.0.0.1:%s/api/%s/prompts" % (self.mesa.PORTA, self.sessao()["key"]),
+            data=corpo,
+            headers={"content-type": "application/json", "Origin": "http://127.0.0.1:%s" % self.mesa.PORTA},
+        )
         urllib.request.urlopen(pedido, timeout=30).read()
 
     def test_resposta_dada_com_o_vigia_parado_chega_a_caixa_do_chief_e_encerrar_reabre(self):

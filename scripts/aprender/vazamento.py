@@ -6,7 +6,7 @@ import sys
 from itertools import count
 from pathlib import Path
 
-from scripts.aprender import barrar, fontes
+from scripts.aprender import barrar, corpo_pr, fontes
 from scripts.coletor import filtro
 
 PERSONA = Path.home() / "video-dados/persona"
@@ -21,6 +21,7 @@ DE_CODIGO = frozenset("=()[]{}")
 MENOR_NOME = 4
 MENSAGEM = "mensagem do commit"
 TUDO_QUE_SOBE = "--tudo-que-sobe"
+CORPO = "--corpo-pr"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
 
@@ -35,7 +36,7 @@ def _palavras(texto):
 
 
 def _gramas(palavras, n):
-    return (" ".join(palavras[i:i + n]) for i in range(len(palavras) - n + 1))
+    return (" ".join(palavras[i : i + n]) for i in range(len(palavras) - n + 1))
 
 
 def _so_contagem(sequencia):
@@ -115,7 +116,9 @@ def _nas_listas(linhas, persona):
     proibidos = _proibidos(persona)
     for arquivo, numero, texto in linhas:
         dobrado = filtro.dobrar(texto)
-        yield from ((arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes))
+        yield from (
+            (arquivo, numero, tipo) for tipo, padroes in proibidos.items() if any(p.search(dobrado) for p in padroes)
+        )
 
 
 def _nas_mensagens(linhas, persona, mesa):
@@ -151,17 +154,34 @@ def _da_area(base):
 
 
 def _novas(lados, base):
-    contra = [base] if base and len(lados) > 1 else lados
-    return {linha for lado in contra for linha in acrescidas(lado)}
+    if base and not _git("diff", "--name-only", f"{base}...HEAD", "--", AREA).strip():
+        return set(acrescidas(base))
+    novas_na_branch = set(acrescidas("HEAD"))
+    if not (base and len(lados) > 1):
+        return novas_na_branch
+    ainda_fora_da_main = set(acrescidas(base))
+    return novas_na_branch & ainda_fora_da_main
 
 
-def _conferir(mensagem, persona, mesa, tudo):
+def _texto(mensagem, modo):
+    if modo != CORPO:
+        return list(_da_mensagem(mensagem)), set()
+    corpo = mensagem.read_text(encoding="utf-8")
+    numeros = corpo_pr.metadados(corpo, _git("rev-parse", "HEAD").strip())
+    linhas = [(MENSAGEM, i, linha) for i, linha in enumerate(corpo.split("\n"), 1)]
+    return linhas, numeros
+
+
+def _conferir(mensagem, persona, mesa, modo):
     lados = _lados()
     base = _base_na_main(lados)
-    if not (tudo or _da_area(base)):
+    if not (modo or _da_area(base)):
         return []
-    linhas = [*_novas(lados, base), *_da_mensagem(mensagem)]
-    return sorted({*_nas_listas(linhas, persona), *_nas_mensagens(linhas, persona, mesa)})
+    novas = _novas(lados, base)
+    texto, metadados = _texto(mensagem, modo)
+    prosa = [linha for linha in texto if linha[1] not in metadados]
+    listas = _nas_listas([*novas, *texto], persona)
+    return sorted({*listas, *_nas_mensagens([*novas, *prosa], persona, mesa)})
 
 
 def _recusar(motivo):
@@ -172,7 +192,12 @@ def _recusar(motivo):
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
     pedidos = argumentos or sys.argv[1:]
     try:
-        achados = _conferir(Path(pedidos[-1]), persona, mesa, TUDO_QUE_SOBE in pedidos)
+        modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
+        if modo == CORPO and pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
+            raise corpo_pr.Invalido(f"use {TUDO_QUE_SOBE} {CORPO} <arquivo>, nesta ordem")
+        achados = _conferir(Path(pedidos[-1]), persona, mesa, modo)
+    except corpo_pr.Invalido as falta:
+        return _recusar(f"corpo da PR não conferido: {falta}")
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}")
     except Exception as erro:

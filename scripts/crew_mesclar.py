@@ -12,8 +12,10 @@ CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup"
 FALHA_SEGUNDOS = 300
 LIMITE_SEGUNDOS = 7200
 TENTATIVAS = 3
-AJUDA = ("queue a PR to be merged by the vigia: it waits for every check, merges only that head, and tells the chief how it ended. "
-         "Never uses the API or --admin")
+AJUDA = (
+    "queue a PR to be merged by the vigia: it waits for every check, merges only that head, and tells the chief how it ended. "
+    "Never uses the API or --admin"
+)
 
 
 def pasta():
@@ -39,8 +41,15 @@ def gravar(arquivo, ficha):
 
 def gh(ficha, acao, *opcoes, alvo="pr", numero=None):
     try:
-        return subprocess.run(["gh", alvo, acao, str(numero or ficha["numero"]), "-R", ficha["slug"], *opcoes], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=60, check=False)
+        return subprocess.run(
+            ["gh", alvo, acao, str(numero or ficha["numero"]), "-R", ficha["slug"], *opcoes],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail(PASSO, "o gh não respondeu (%s)" % e) from e
 
@@ -77,21 +86,33 @@ def fim_da_pr(ficha, pr):
     outro_head = pr["headRefOid"] != ficha["head"]
     if pr["state"] == "MERGED":
         if outro_head:
-            return "foi juntada por fora da fila com OUTRO commit, %s, e não o %s que você conferiu. Confira o que entrou" % (
-                pr["headRefOid"][:8], ficha["head"][:8])
+            return (
+                "foi juntada por fora da fila com OUTRO commit, %s, e não o %s que você conferiu. Confira o que entrou"
+                % (pr["headRefOid"][:8], ficha["head"][:8])
+            )
         return "MESCLADA"
     if pr["state"] != "OPEN":
         return "NÃO mesclada: a PR foi fechada"
     if outro_head:
-        return "NÃO mesclada: o head mudou de %s para %s. Confira o commit novo e peça de novo" % (ficha["head"][:8], pr["headRefOid"][:8])
-    return {"DIRTY": "NÃO mesclada: tem conflito com a main", "BEHIND": "NÃO mesclada: a branch está atrás da main"}.get(pr["mergeStateStatus"])
+        return "NÃO mesclada: o head mudou de %s para %s. Confira o commit novo e peça de novo" % (
+            ficha["head"][:8],
+            pr["headRefOid"][:8],
+        )
+    return {
+        "DIRTY": "NÃO mesclada: tem conflito com a main",
+        "BEHIND": "NÃO mesclada: a branch está atrás da main",
+    }.get(pr["mergeStateStatus"])
 
 
 def registro_velho(pr):
     prs = crew.module("crew_prs")
     registros = [c for c in pr.get("statusCheckRollup") or [] if c.get("name") == prs.REGISTRO]
     verde = max((c.get("completedAt") or "" for c in registros if prs.veredito_do_check(c) == "ok"), default="")
-    return [e for c in registros if prs.veredito_do_check(c) == "falhou" and (c.get("completedAt") or "") < verde and (e := execucao_de(c))]
+    return [
+        e
+        for c in registros
+        if prs.veredito_do_check(c) == "falhou" and (c.get("completedAt") or "") < verde and (e := execucao_de(c))
+    ]
 
 
 def reexecutar_o_velho(ficha, pr):
@@ -111,10 +132,16 @@ def fim_da_espera(ficha, pr, agora):
     falhou = por.get("falhou", []) if "rodando" not in por else []
     ficha["falha_desde"] = (ficha.get("falha_desde") or agora) if falhou else None
     if falhou and agora - ficha["falha_desde"] >= FALHA_SEGUNDOS:
-        return ("NÃO mesclada: check vermelho ou cancelado em %s. Se for execução antiga, rode `gh run rerun <execução> -R %s`, uma por vez, "
-                "e peça de novo" % (", ".join(falhou[:6]), ficha["slug"]))
+        return (
+            "NÃO mesclada: check vermelho ou cancelado em %s. Se for execução antiga, rode `gh run rerun <execução> -R %s`, uma por vez, "
+            "e peça de novo" % (", ".join(falhou[:6]), ficha["slug"])
+        )
     if agora - ficha["pedida"] >= LIMITE_SEGUNDOS:
-        return "NÃO mesclada: parou em %s por %d min%s" % (pr["mergeStateStatus"], LIMITE_SEGUNDOS // 60, "; " + ficha["erro"] if ficha.get("erro") else "")
+        return "NÃO mesclada: parou em %s por %d min%s" % (
+            pr["mergeStateStatus"],
+            LIMITE_SEGUNDOS // 60,
+            "; " + ficha["erro"] if ficha.get("erro") else "",
+        )
     return None
 
 
@@ -162,11 +189,19 @@ def andar(arquivo):
         except Fail as e:
             if crew.time.time() - ficha["pedida"] < LIMITE_SEGUNDOS:
                 raise
-            fim = "saiu da fila depois de %d min sem confirmar o merge: %s. Confira se entrou antes de pedir de novo" % (LIMITE_SEGUNDOS // 60, e.error)
+            fim = (
+                "saiu da fila depois de %d min sem confirmar o merge: %s. Confira se entrou antes de pedir de novo"
+                % (LIMITE_SEGUNDOS // 60, e.error)
+            )
         if not fim:
             gravar(arquivo, ficha)
             return
-        crew.tell_chief(crew.module("crew_conversa").chief_pane(), "[time] PR %s: %s." % (ficha["pr"], fim), crew.module("crew_chefes").caixa_de_quem_pediu(ficha.get("chefe")))
+        texto, caixa = (
+            "[time] PR %s: %s." % (ficha["pr"], fim),
+            crew.module("crew_chefes").caixa_de_quem_pediu(ficha.get("chefe")),
+        )
+        if caixa != "chief" or not crew.module("crew_filtro").filtrar("mesclar", texto, repassar=fim != "MESCLADA"):
+            crew.tell_chief(crew.module("crew_conversa").chief_pane(), texto, caixa)
         os.remove(arquivo)
 
 
@@ -202,24 +237,46 @@ def conferir_pedido(ficha, sha):
         raise Fail(PASSO, "não consegui tirar %s do rascunho" % ficha["pr"])
 
 
+def cancelar(alvo):
+    nomes = crew.module("crew_nomes_antigos").atuais()
+    slugs = {alvo.slug} | {antigo for antigo, atual in nomes.items() if atual == alvo.slug}
+    arquivos = {caminho(alvo._replace(slug=slug)) for slug in slugs}
+    with trancado():
+        pendentes = [arquivo for arquivo in arquivos if os.path.exists(arquivo)]
+        if not pendentes:
+            raise Fail(PASSO, "não há pedido de merge para %s" % alvo.chave)
+        for arquivo in pendentes:
+            os.remove(arquivo)
+    return dict(ok=True, pr=alvo.chave, cancelado=True)
+
+
 def comando(a):
     if os.environ.get("CREW_AGENT_NAME"):
         raise Fail(PASSO, "quem junta PR é o chief; worker entrega o SHA e para")
     alvo = alvo_de(a.alvo)
-    arquivo = caminho(alvo)
     if a.cancelar:
-        with trancado():
-            if not os.path.exists(arquivo):
-                raise Fail(PASSO, "não há pedido de merge para %s" % alvo.chave)
-            os.remove(arquivo)
-        return dict(ok=True, pr=alvo.chave, cancelado=True)
-    ficha = dict(pr=alvo.chave, slug=alvo.slug, numero=alvo.numero, head=a.sha, pedida=crew.time.time(), chefe=crew.module("crew_chefes").quem_sou())
+        return cancelar(alvo)
+    arquivo = caminho(alvo)
+    ficha = dict(
+        pr=alvo.chave,
+        slug=alvo.slug,
+        numero=alvo.numero,
+        head=a.sha,
+        pedida=crew.time.time(),
+        chefe=crew.module("crew_chefes").quem_sou(),
+    )
+    crew.module("crew_ditado").mesclar(a, alvo)
     conferir_pedido(ficha, a.sha)
     os.makedirs(pasta(), exist_ok=True)
     with trancado():
         gravar(arquivo, ficha)
-    return dict(ok=True, pr=alvo.chave, head=a.sha, next="siga com o dono; o vigia junta quando tudo ficar verde e avisa",
-                **crew.module("crew_avise").vigiar())
+    return dict(
+        ok=True,
+        pr=alvo.chave,
+        head=a.sha,
+        next="siga com o dono; o vigia junta quando tudo ficar verde e avisa",
+        **crew.module("crew_avise").vigiar(),
+    )
 
 
 def registrar(sub):
@@ -227,4 +284,5 @@ def registrar(sub):
     s.add_argument("alvo", help="N (home-repo), <repo>#N ou <dono/repo>#N")
     s.add_argument("sha", nargs="?", help="o commit conferido, inteiro; se a branch mudar, não junta")
     s.add_argument("--cancelar", action="store_true", help="desiste de um pedido que ainda não foi juntado")
+    crew.module("crew_ditado").argumentos(s)
     s.set_defaults(fn=comando)

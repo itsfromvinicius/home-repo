@@ -7,14 +7,46 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+from scripts import agy_contas
 from scripts.coletor import x_entrada
-from scripts.posts_x import checks, conectar, conferir, dono, escolha, fila, gasto, mao, marcar, na_mao, publicar, recados, responder, revisar, robo_pc, toque, trecho
+from scripts.posts_x import (
+    casca,
+    checks,
+    conectar,
+    conferir,
+    dono,
+    escrita,
+    escolha,
+    fila,
+    gasto,
+    mao,
+    marcar,
+    na_mao,
+    outras,
+    publicar,
+    recebidos,
+    responder,
+    sem_alvo,
+    revisar,
+    robo_pc,
+    toque,
+    trecho,
+)
 
 PORTA = 4490
 MAO_NA_REDE = 8490
 NOME_DE_ARQUIVO = re.compile(r"[\w-]+(?:\.[\w-]+)+")
-TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}
-TIPOS |= {".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml"}
+TIPOS = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+}
+TIPOS |= {
+    ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+}
 TIPOS |= {".woff2": "font/woff2", ".mjs": TIPOS[".js"]}
 PUBLICA = ("agora", "conferir")
 PRESAS_PELO_ROBO = ("comentar", "editar", "recusar", "agora", "agendar", "mao", "postei")
@@ -74,14 +106,22 @@ def _post(pasta, estado, post):
     legendas = opcoes.get("legendas", {})
     imagens = [{"nome": n, "url": _url(n), "legenda": legendas.get(n, "")} for n in opcoes.get("imagens", [])]
     campos = {chave: post.get(chave, "") for chave in ("id", "titulo", "estado", "marca", "recado")}
-    campos |= {"versao": versao["n"], "mudou": versao.get("mudou", ""), "partes": _partes(versao), "comentarios": post["comentarios"]}
+    campos |= {
+        "versao": versao["n"],
+        "mudou": versao.get("mudou", ""),
+        "partes": _partes(versao),
+        "comentarios": post["comentarios"],
+    }
+    campos["espera_cota"] = agy_contas.espera() if post["estado"] == "mudando" else None
     campos["anterior"] = _anterior(post)
     campos["selo"] = marcar.selo_da_tela(pasta, versao)
     campos["aviso_texto"] = revisar.aviso_texto(versao)
     campos["pt"] = versao.get("pt", "")
     campos["sugestao"] = marcar.sugestao(pasta, post)
     campos["a_mao_aberto"] = post["id"] in marcar.abertos_a_mao(pasta)
-    campos["custo_usd"] = round(sum(gasto.de_uma_parte(p["texto"], bool(p["imagem"])) for p in marcar.partes_de(versao)), 3)
+    campos["custo_usd"] = round(
+        sum(gasto.de_uma_parte(p["texto"], bool(p["imagem"])) for p in marcar.partes_de(versao)), 3
+    )
     return campos | {"opcoes": {"textos": textos, "imagens": imagens}, "agenda": _agenda(pasta, estado, post["id"])}
 
 
@@ -107,7 +147,12 @@ def dados(pasta, a_mao=""):
     posts = [p for p in posts if p["estado"] != "recusado"]
     da_tela = {"caminhos": escolha.lista(pasta), "caminho_padrao": escolha.padrao(estado)}
     da_tela |= {"agora": vista.agora.isoformat(), "fuso": str(fila.fuso(pasta) or "")} | responder.resumo(pasta)
-    return da_tela | {"automatico": automatico, "sugestao_hora": marcar.SUGESTAO, "posts": posts, "recusados": recusados}
+    return da_tela | {
+        "automatico": automatico,
+        "sugestao_hora": marcar.SUGESTAO,
+        "posts": posts,
+        "recusados": recusados,
+    }
 
 
 def _repetido(pasta, acao, pedido):
@@ -252,10 +297,7 @@ class Pedido(mao.Pedido):
         arquivo = self.server.telas / nome
         if not NOME_DE_ARQUIVO.fullmatch(nome) or arquivo.suffix not in TIPOS or not arquivo.is_file():
             return self._json(404, {"erro": "não existe"})
-        corpo = arquivo.read_bytes()
-        if arquivo.suffix == ".html":
-            corpo = revisar.com_barra(self.server.pasta, corpo)
-        return self._responder(200, TIPOS[arquivo.suffix], corpo)
+        return self._responder(200, TIPOS[arquivo.suffix], casca.ler(self.server.pasta, arquivo))
 
     def _imagem_do_app(self, caminho):
         if caminho.startswith("/app/responder/"):
@@ -309,8 +351,10 @@ class Pedido(mao.Pedido):
         except Exception as erro:
             self.server.avisar(f"x-posts: ERRO no toque de {campos.get('id')}: {type(erro).__name__}")
             return "deu erro no meio. Confira no X antes de tocar de novo"
-        revisar.registrar(self.server.pasta, acao=f"toque {campos.get('caminho')}", post=campos.get("id"), ok=True, aviso=aviso or "")
-        recados.avisar_ou_deixar(self.server, aviso)
+        revisar.registrar(
+            self.server.pasta, acao=f"toque {campos.get('caminho')}", post=campos.get("id"), ok=True, aviso=aviso or ""
+        )
+        recebidos.avisar_ou_deixar(self.server, aviso)
         return recado
 
     def _voltou_do_x(self, consulta):
@@ -320,8 +364,8 @@ class Pedido(mao.Pedido):
 
     def _lido(self, caminho):
         if caminho == "/app/responder.json":
-            return responder.dados(self.server.pasta)
-        return recados.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados)
+            return sem_alvo.dados(self)
+        return recebidos.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados)
 
     def do_GET(self):
         partes = urlsplit(self.path)
@@ -356,6 +400,8 @@ class Pedido(mao.Pedido):
         acao = self.path.removeprefix("/app/")
         if acao == self.path or self.headers.get(mao.CABECALHO) != "1":
             return self._json(403, {"erro": "pedido recusado"})
+        if acao == "ideias":
+            return outras.ler(self)
         impedido = self._impedido(acao in PUBLICA)
         if impedido:
             return self._json(403, {"erro": impedido})
@@ -370,6 +416,10 @@ class Pedido(mao.Pedido):
             pedido = mao.json.loads(self.rfile.read(tamanho))
             if not isinstance(pedido, dict):
                 raise revisar.Recusa("pedido ilegível")
+            if acao == "responder" and not responder.alvo(pedido):
+                return self._json(409, {"erro": "Sem alvo."})
+            if acao == "escrita":
+                return self._json(200, escrita.relatorio(self.server.pasta, pedido))
             resposta, aviso = agir(self.server.pasta, acao, pedido, self.server.caminhos)
         except revisar.Recusa as recusa:
             return self._recusar(409, str(recusa), acao, pedido)
@@ -379,9 +429,11 @@ class Pedido(mao.Pedido):
             self.server.avisar(f"x-posts: ERRO de arquivo no app em {acao} ({pedido.get('id')})")
             return self._recusar(500, "deu erro no meio. Confira no X antes de tentar de novo", acao, pedido)
         aparelho = self.headers.get("User-Agent", "")
-        revisar.registrar(self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho, aviso=aviso or "")
+        revisar.registrar(
+            self.server.pasta, acao=acao, post=pedido.get("id"), ok=True, aparelho=aparelho, aviso=aviso or ""
+        )
         self._json(200, resposta)
-        recados.avisar_ou_deixar(self.server, aviso)
+        recebidos.avisar_ou_deixar(self.server, aviso)
         return None
 
 
@@ -392,14 +444,16 @@ def servidor(pasta, porta, telas, conexao):
     novo.real, novo.toques, novo.recado, novo.vez = real, deque(maxlen=20), "", threading.Lock()
     novo.caminhos, novo.usados = None, deque(maxlen=20)
     novo.a_mao = f"https://{urlsplit(conexao.volta).hostname}:{MAO_NA_REDE}/" if conexao and real else ""
-    novo.recados = recados.PASTA if real else None
+    novo.recados = recebidos.PASTA if real else None
     novo.avisar = mao.avisar if real else lambda *_: True
     return novo
 
 
 if __name__ == "__main__":
     argumentos = argparse.ArgumentParser(prog="python -m scripts.posts_x.app")
-    argumentos.add_argument("--volta", required=True, help="endereço https cadastrado no X, terminando em /conectar/volta")
+    argumentos.add_argument(
+        "--volta", required=True, help="endereço https cadastrado no X, terminando em /conectar/volta"
+    )
     argumentos.add_argument("--telas", type=Path, default=Path(__file__).with_name("telas"))
     argumentos.add_argument("--pasta", type=Path, default=fila.PASTA)
     opcoes = argumentos.parse_args()
