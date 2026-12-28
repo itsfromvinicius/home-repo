@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.fabrica import test_passo
-from scripts.fabrica.atualiza_pr import elegivel
+from scripts.fabrica.atualiza_pr import impedimento
 from scripts.fabrica.test_passo import HEAD, REPO
 
 
@@ -17,9 +17,11 @@ class Parada(unittest.TestCase):
         self.assertEqual("agent:blocked", self.caso.feitos[1][-1])
         self.assertIn("Auto merge is not allowed", self.caso.feitos[2][-1])
 
-    def test_conflito_com_clean_chama_pessoa_em_vez_de_esperar_atualizacao(self):
+    def test_conflito_com_clean_espera_atualizacao_sem_etiqueta_de_parada(self):
         self.github.pr["mergeable"] = False
-        self.assertIn(": pessoa ", self.caso.rodar(FABRICA_ATUALIZA="tudo"))
+        self.assertIn(": esperar ", self.caso.rodar(FABRICA_ATUALIZA="tudo"))
+        self.assertEqual([], self.caso.feitos)
+        self.assertIn(": pessoa ", self.caso.rodar(FABRICA_ATUALIZA="limpas"))
         self.caso.parou("conflito")
         self.assertIn("chief", self.caso.feitos[1][-1])
 
@@ -29,14 +31,14 @@ class Parada(unittest.TestCase):
         self.github.revisoes = []
         self.caso.rodar(FABRICA_ATUALIZA="tudo")
         self.assertEqual([], self.caso.feitos)
-        self.assertTrue(elegivel(self.github.pr, detalhe, "main", REPO))
+        self.assertIsNone(impedimento(self.github.pr, detalhe, "main", REPO))
         self.github.arquivos = [{"filename": ".github/exemplo.yml"}]
         self.caso.rodar(FABRICA_ATUALIZA="tudo")
         self.caso.parou("manual")
         self.assertIn("chief", self.caso.feitos[1][-1])
         self.assertIn(".github/exemplo.yml", self.caso.feitos[1][-1])
         self.github.pr["labels"].append({"name": self.caso.feitos[0][-1]})
-        self.assertFalse(elegivel(self.github.pr, detalhe, "main", REPO))
+        self.assertIsNotNone(impedimento(self.github.pr, detalhe, "main", REPO))
 
     def test_parada_indica_o_arquivo_e_o_responsavel(self):
         for arquivo in ("scripts/crew_x.py", "scripts/posts_x/api.py", "CODING_STANDARDS.md"):

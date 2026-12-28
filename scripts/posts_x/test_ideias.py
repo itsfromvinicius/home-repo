@@ -1,5 +1,4 @@
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -9,8 +8,16 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
-from scripts.posts_x import app, conectar, dono, fila, ideias, toque
+from . import (
+    app,
+    conectar,
+    dono,
+    fila,
+    ideias,
+    toque,
+)
 
 try:
     from playwright.sync_api import expect, sync_playwright
@@ -79,6 +86,40 @@ class Caixa(unittest.TestCase):
         self.assertFalse((self.pasta / "fila.json").exists())
         self.assertFalse((self.pasta / "revisar").exists())
 
+    def test_desfaz_apenas_a_mesma_decisao(self):
+        primeira = ideias.anotar(self.pasta, TEXTO)
+        aprovada = ideias.anotar(self.pasta, "Aprovada antes")
+        recusada = ideias.anotar(self.pasta, "Recusada antes")
+        ideias.decidir(self.pasta, {"id": aprovada, "acao": "aprovar"})
+        ideias.decidir(self.pasta, {"id": recusada, "acao": "recusar"})
+        antes = ideias._ler(self.pasta)
+        for acao, estado in (("aprovar", "aprovada"), ("recusar", "recusada")):
+            with self.subTest(acao=acao):
+                pedido = {"id": primeira, "tentativa": str(uuid4())}
+                ideias.decidir(self.pasta, pedido | {"acao": acao})
+                self.assertEqual(ideias._ler(self.pasta)[primeira]["estado"], estado)
+                with self.assertRaises(ValueError):
+                    ideias.decidir(self.pasta, pedido | {"acao": "recusar"})
+                with self.assertRaises(ValueError):
+                    ideias.decidir(self.pasta, pedido | {"acao": "desfazer", "tentativa": str(uuid4())})
+                ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
+                volta = ideias._ler(self.pasta)[primeira]
+                self.assertEqual((volta["texto"], volta["estado"]), (TEXTO, "pendente"))
+                with self.assertRaises(ValueError):
+                    ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
+        depois = ideias._ler(self.pasta)
+        self.assertEqual((depois[aprovada], depois[recusada]), (antes[aprovada], antes[recusada]))
+
+    def test_decisao_sem_ideia_ou_com_tentativa_invalida_nao_muda_a_caixa(self):
+        ident = ideias.anotar(self.pasta, TEXTO)
+        arquivo = self.pasta / ideias.ARQUIVO
+        ideias.decidir(self.pasta, {"id": ident, "acao": "aprovar"})
+        antes = arquivo.read_bytes()
+        for errado in ({"id": "ausente"}, {"id": None}, {"id": [ident]}, {"tentativa": "x"}, {"acao": "desfazer"}):
+            with self.subTest(errado=errado), self.assertRaises(ValueError):
+                ideias.decidir(self.pasta, {"id": ident, "acao": "recusar"} | errado)
+            self.assertEqual(arquivo.read_bytes(), antes)
+
     def guardar(self, caixa):
         ideias._gravar(self.pasta, caixa)
 
@@ -99,15 +140,16 @@ class Caixa(unittest.TestCase):
                 ideias.consultar(self.pasta, {"inicio": inicio})
 
     def test_repetir_guarda_a_primeira_e_o_dono_assume_a_ideia_alheia(self):
-        ident = ideias.anotar(self.pasta, "Minha ideia")
+        frase = "Xícara turquesa inventada"
+        ident = ideias.anotar(self.pasta, frase)
         antes = ideias._ler(self.pasta)
-        self.assertEqual(ideias.anotar(self.pasta, " minha  IDEIA\n"), ident)
+        self.assertEqual(ideias.anotar(self.pasta, f" {'  '.join(frase.upper().split())}\n"), ident)
         self.assertEqual(ideias._ler(self.pasta), antes)
-        self.guardar({ident: {"texto": "minha ideia", "dono": False, "data": "2026", "rascunho": ["Parte"]}})
-        ideias.anotar(self.pasta, "Minha ideia")
+        self.guardar({ident: {"texto": frase.lower(), "dono": False, "data": "2026", "rascunho": ["Parte"]}})
+        ideias.anotar(self.pasta, frase)
         self.assertEqual(
             ideias.consultar(self.pasta, {"acao": "abrir", "id": ident}),
-            {"texto": "Minha ideia", "rascunho": ["Parte"]},
+            {"texto": frase, "rascunho": ["Parte"]},
         )
         self.assertTrue(ideias.consultar(self.pasta, {})["ideias"][0]["dono"])
 
@@ -147,7 +189,7 @@ class Caixa(unittest.TestCase):
 
     def test_sem_dono_nao_le_nem_decide(self):
         url = self.ligar() + "ideias"
-        for acao in ("listar", "abrir", "recusar"):
+        for acao in ("listar", "abrir", "recusar", "desfazer"):
             with (
                 patch.object(dono, "e_o_dono", return_value=False),
                 patch.object(ideias, "_ler") as ler,
@@ -162,36 +204,50 @@ class Caixa(unittest.TestCase):
 
 @unittest.skipUnless(sync_playwright, "Playwright é instalado no CI")
 class Navegador(unittest.TestCase):
-    def _abrir(self, browser, largura, url):
-        pagina = browser.new_page(viewport={"width": largura, "height": 844}, service_workers="block")
+    def _abrir(self, browser, url):
+        pagina = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, service_workers="block")
         pagina.goto(url)
-        pagina.get_by_role("button", name="Outras ideias").click()
-        expect(pagina.get_by_text("1–20 de 200", exact=True)).to_be_visible(timeout=3000)
+        pagina.locator("#outras").tap()
+        expect(pagina.get_by_text("Ideia 1 de 5")).to_be_visible()
         return pagina
 
-    def _decidir(self, pagina, filtro, largura):
-        linhas = pagina.locator("#ideias li button")
-        expect(linhas).to_have_count(20)
-        expect(linhas.first).to_have_text(filtro + " · Sua ideia", timeout=9000)
-        pasta = os.environ.get("FOTOS_IDEIAS")
-        if pasta:
-            pagina.screenshot(path=Path(pasta) / f"ideias-{largura}.png")
-        linhas.first.click()
-        expect(pagina.get_by_text(filtro, exact=True)).to_be_visible()
-        pagina.get_by_role("button", name="Recusar ideia").click()
-        expect(pagina.get_by_text("1–20 de 200", exact=True)).to_be_visible()
-        expect(pagina.get_by_text(filtro, exact=False)).to_have_count(0)
-        pagina.get_by_role("button", name="Próximas ideias").click()
-        expect(pagina.get_by_text("21–40 de 200", exact=True)).to_be_visible()
-        expect(linhas).to_have_count(20)
+    def _decidir(self, pagina, verbo):
+        pagina.wait_for_timeout(360)
+        with pagina.expect_response(lambda r: r.url.endswith("/app/ideias")) as resposta:
+            pagina.get_by_role("button", name=verbo, exact=True).tap()
+        self.assertEqual(resposta.value.status, 200)
+        expect(pagina.get_by_text("salvo.", exact=False)).to_be_visible()
 
-    def test_lista_200_sem_recarregar_em_celular_e_desktop(self):
+    def _falhar(self, pagina, caixa):
+        texto = pagina.locator(".ideia-texto").inner_text()
+        antes = (caixa.pasta / ideias.ARQUIVO).read_bytes()
+        with patch.object(ideias, "_gravar", side_effect=PermissionError):
+            pagina.wait_for_timeout(360)
+            with pagina.expect_response(lambda r: r.url.endswith("/app/ideias")) as resposta:
+                pagina.get_by_role("button", name="Recusar", exact=True).tap()
+            self.assertEqual(resposta.value.status, 409)
+        expect(pagina.get_by_role("alert")).to_have_text("Não deu para salvar. A ideia voltou.")
+        expect(pagina.locator(".ideia-texto")).to_have_text(texto)
+        self.assertEqual((caixa.pasta / ideias.ARQUIVO).read_bytes(), antes)
+
+    def test_hoje_em_tela_de_390(self):
         caixa = Caixa()
         caixa.setUp()
         self.addCleanup(caixa.doCleanups)
         url = caixa.ligar()
-        for n in range(200):
-            ideias.anotar(caixa.pasta, f"Ideia inventada {n:03}")
+        for n in range(10):
+            ideias.anotar(caixa.pasta, f"Bilhete lunar {n:03}")
+        dados = ideias._ler(caixa.pasta)
+        for n, item in enumerate(dados.values()):
+            item["assunto"] = f"Assunto {n % 5}"
+            if n == 0:
+                item.update(
+                    pontos=20,
+                    texto="\n\n".join(f"Parágrafo de ensaio {i:02} sobre o telescópio de papel." for i in range(24)),
+                    origens=[{"fonte": "Atlas turquesa do observatório feito de papel reciclado"}],
+                    rascunho=["Primeira parte do mirante em miniatura", "Última linha do rascunho do mirante"],
+                )
+        ideias._gravar(caixa.pasta, dados)
         with (
             patch.object(dono, "e_o_dono", return_value=True),
             patch.object(toque, "relogio_ligado", return_value=False),
@@ -199,14 +255,87 @@ class Navegador(unittest.TestCase):
             sync_playwright() as pw,
         ):
             browser = pw.webkit.launch()
-            for largura in (390, 1440):
-                with self.subTest(largura=largura):
-                    pagina = self._abrir(browser, largura, url)
-                    navegacoes = []
-                    pagina.on("framenavigated", lambda frame, eventos=navegacoes: eventos.append(frame))
-                    filtro = f"Ideia que acabou de chegar {largura}"
-                    comando(caixa.pasta, "ideia", "--", filtro)
-                    self._decidir(pagina, filtro, largura)
-                    self.assertEqual(navegacoes, [])
-                    pagina.close()
+            pagina = self._abrir(browser, url)
+            self._exercitar(pagina, caixa)
             browser.close()
+
+    def _rolar_ate_origem(self, pagina):
+        corpo = pagina.locator(".ideia-conteudo")
+        corpo.hover(position={"x": 15, "y": 30})
+        pagina.mouse.wheel(0, 10000)
+        pagina.wait_for_function(
+            """() => {
+              const corpo = document.querySelector('.ideia-conteudo');
+              return corpo.scrollTop > 0 && corpo.scrollHeight - corpo.scrollTop - corpo.clientHeight < 2;
+            }""",
+            timeout=5000,
+        )
+        origem = pagina.locator(".ideia-contexto")
+        expect(origem).to_contain_text("observatório feito de papel reciclado")
+        self.assertTrue(
+            origem.evaluate("""no => {
+          const corpo = no.parentElement.getBoundingClientRect();
+          const limite = document.querySelector('#ideias footer').getBoundingClientRect().top;
+          const texto = document.createRange();
+          texto.selectNodeContents(no);
+          const linhas = [...texto.getClientRects()];
+          return linhas.length >= 2 && linhas.every(r => r.top >= corpo.top && r.bottom <= limite);
+        }""")
+        )
+        return corpo.evaluate("no => no.scrollTop")
+
+    def _reler_aprovada(self, pagina):
+        pagina.get_by_role("button", name="Aprovadas", exact=True).tap()
+        expect(pagina.get_by_text("Aprovar não publica.", exact=False)).to_be_visible()
+        expect(pagina.get_by_role("button", name="Aprovar", exact=True)).to_be_hidden()
+        pagina.get_by_role("button", name="Ler ideia", exact=True).tap()
+        expect(pagina.get_by_text("Última linha do rascunho do mirante")).to_be_visible()
+        pagina.get_by_role("button", name="Hoje", exact=True).tap()
+        expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
+
+    def _exercitar(self, pagina, caixa):
+        primeiro = pagina.locator(".ideia-texto").inner_text()
+        expect(pagina.get_by_role("button", name="Fio · só para avaliar")).to_be_hidden()
+        posicao = self._rolar_ate_origem(pagina)
+        self._falhar(pagina, caixa)
+        self.assertGreaterEqual(pagina.locator(".ideia-conteudo").evaluate("no => no.scrollTop"), posicao - 1)
+        aviso = pagina.get_by_role("alert")
+        botoes = [pagina.get_by_role("button", name=n, exact=True) for n in ("Aprovar", "Recusar")]
+        fixos = [item.bounding_box() for item in (aviso, *botoes)]
+        pagina.locator(".ideia-conteudo").hover(position={"x": 15, "y": 30})
+        pagina.mouse.wheel(0, -10000)
+        pagina.wait_for_function("document.querySelector('.ideia-conteudo').scrollTop === 0", timeout=5000)
+        self.assertGreater(pagina.locator(".ideia-contexto").bounding_box()["y"], fixos[0]["y"])
+        self._rolar_ate_origem(pagina)
+        self.assertEqual([item.bounding_box() for item in (aviso, *botoes)], fixos)
+        ultima = pagina.get_by_text("Última linha do rascunho do mirante")
+        expect(ultima).to_be_hidden()
+        rascunho = pagina.get_by_role("button", name="Ver rascunho inteiro")
+        rascunho.tap()
+        expect(ultima).to_be_visible()
+        rascunho.tap()
+        expect(ultima).to_be_hidden()
+        self._decidir(pagina, "Aprovar")
+        self._reler_aprovada(pagina)
+        pagina.get_by_role("button", name="Desfazer").tap()
+        expect(pagina.locator(".ideia-texto")).to_have_text(primeiro)
+        self._decidir(pagina, "Recusar")
+        pagina.get_by_role("button", name="Já viraram post").tap()
+        expect(pagina.get_by_text("Nenhum post vinculado.")).to_be_visible()
+        pagina.get_by_role("button", name="Fio · só para avaliar").tap()
+        expect(pagina.get_by_text("Não há fio disponível", exact=False)).to_be_visible()
+        pagina.get_by_role("button", name="Voltar à lista").tap()
+        pagina.get_by_role("button", name="Hoje").tap()
+        expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
+        for _ in range(4):
+            self._decidir(pagina, "Aprovar")
+        expect(pagina.get_by_text("Por hoje é isso")).to_be_visible()
+        pagina.reload()
+        pagina.locator("#outras").tap()
+        expect(pagina.get_by_text("Por hoje é isso")).to_be_visible()
+        expect(pagina.get_by_role("button", name="Desfazer")).to_be_visible()
+        pagina.get_by_role("button", name="Ver mais 5", exact=True).tap()
+        expect(pagina.get_by_text("Ideia 1 de 5")).to_be_visible()
+        expect(pagina.locator(".ideia-texto")).to_have_count(1)
+        estados = [i.get("estado", "pendente") for i in ideias._ler(caixa.pasta).values()]
+        self.assertEqual(estados.count("pendente"), 5)

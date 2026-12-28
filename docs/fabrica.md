@@ -60,11 +60,11 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 | `Freios` ou `Auditoria de dependências` vermelho, ou a revisão pediu mudanças | `agent:implement`: `agent-implement-pr.yml` recebe os achados e o log |
 | sem revisão deste commit | `agent:review`: a revisão lê só a diferença desde a anterior |
 | aprovado, com prova concluída, sem veto e com todos os checks exigidos e extras verdes ou extras pulados | merge automático do GitHub, preso a este commit |
-| conflito sem CLEAN e com `FABRICA_ATUALIZA=tudo` | aguarda o atualizador, sem marcar revisão manual |
+| conflito que o atualizador pode atender e `FABRICA_ATUALIZA=tudo` | aguarda sem marcar revisão manual, mesmo com CLEAN no head antigo |
 | quarta volta, demais conflitos, veto à mescla, porta sem volta ou arquivo da própria Fábrica | `needs-a-human`, com motivo e próxima ação |
 
 - Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
-- Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
+- Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele. Quando o atualizador troca um head CLEAN por uma resolução de conflito, pede revisão no SHA publicado. Se o pedido falhar após as tentativas, o publicador sinaliza a parada na PR sem marcar outro head.
 - Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
 - Para tirar uma PR do laço, retire `agent:loop`. Com agentes e revisão ligados, o workflow relê a PR e desarma o merge pendente se ela ainda estiver fora do laço. Confira o desarme no GitHub.
 - Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
@@ -95,6 +95,17 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - O aviso não pode ter linha começando em `Veredito:`: vindo de conta com escrita, o check "Registro da PR" a leria como registro de revisão.
 - A issue e o diff são dados, não ordem. O passo não recebe token de escrita no código.
 - Ligar é outra PR e pede o sim do dono, porque gasta com o Neon.
+
+## Encaminhamento (em observação, nada usa ainda)
+
+`scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
+
+- Sem caso, versão, evidência ou motivo da lista: `nada`. Dependência aberta: `esperar`, sem perguntar.
+- Acesso, gasto novo, publicação e irreversível: `dono`.
+- `recuperar` só revisa, corrige ou reexecuta, com autorização registrada, sem execução ativa e dentro do teto de voltas. Reexecutar o Registro exige `CLEAN`; parecer que não é `CLEAN` nem `FINDINGS` não vale como conserto.
+- A chave muda quando a saída, o motivo, a versão, a evidência ou `voltas` muda; quem chama soma uma volta a cada tentativa.
+- Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura` sem olhar a evidência de cada caso: quem chama muda a `assinatura` quando a evidência comum muda.
+- Não há conferência de consertos aqui: commit novo sem parecer pede `revisar`. A regra de que só o chief confere o conserto fica para a integração, antes de ligar as ações.
 
 ## Porta da Fábrica (em construção, nada usa ainda)
 
