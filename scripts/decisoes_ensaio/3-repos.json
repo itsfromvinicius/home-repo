@@ -1,0 +1,11 @@
+{
+  "pergunta": "De quais repos as perguntas aparecem no começo?",
+  "opcoes": [
+    {"nome": "Só home-repo", "texto": "Uma issue parada no PerpetualMiner continua só no GitHub."},
+    {"nome": "Todos", "texto": "A issue parada no PerpetualMiner aparece na mesma fila, junto das do home-repo."}
+  ],
+  "recomendada": "Só home-repo",
+  "motivo": "provar em um antes de espalhar",
+  "se_errar": "Ensaio: sua resposta não muda nada.",
+  "saber": "A página pedida é uma só. Começar por um repo mostra se a experiência é boa antes de ligar os outros. Enquanto isso, as issues paradas dos outros repos ficam fora dela. Já decidida pelo chief em 28/12: aqui é só para você testar a página, e sua resposta não muda nada."
+}
