@@ -7,6 +7,7 @@ from scripts.coletor import guarda
 from scripts.posts_x import marcar, revisar
 
 PASTA = "robo-coleta"
+RESPONDERAM = "responderam.json"
 DIA = timedelta(days=1)
 FOLGA = timedelta(minutes=5)
 LINK = re.compile(r"https://x\.com/[A-Za-z0-9_]{1,15}/status/([0-9]{1,19})")
@@ -52,12 +53,12 @@ def _do_dia(pasta, dia):
     return crus if isinstance(crus, list) else None
 
 
-def _publicado(cru, agora):
+def _publicado(cru, agora, sem_prazo):
     try:
         momento = guarda.momento(cru["publicado_em"])
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
-    return momento if agora - DIA < momento <= agora + FOLGA else None
+    return momento if (sem_prazo or agora - DIA < momento) and momento <= agora + FOLGA else None
 
 
 def _arquivo(nome):
@@ -80,20 +81,36 @@ def imagem(pasta, nome):
     return TIPOS[arquivo.suffix[1:]], arquivo.read_bytes()
 
 
-def _item(cru, agora, toques):
+def _item(cru, agora, toques, responderam=False):
     if not isinstance(cru, dict):
         return None
     link = LINK.fullmatch(str(cru.get("link")))
-    momento = _publicado(cru, agora)
+    momento = _publicado(cru, agora, sem_prazo=responderam)
     if not link or link[1] != cru.get("id") or not momento:
         return None
     fechados, abertos = (lado.get(link[1], ()) for lado in toques)
     abertos = dict(abertos or {})
-    rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo)}
+    acima = _post(cru.get("acima"))
+    if responderam:
+        if cru.get("respondido") is not False or not acima or not acima["autor"] or not acima["texto"].strip():
+            return None
+        rascunhos = {"reply": abertos.get("reply") or str(cru.get("reply") or "")}
+    else:
+        rascunhos = {tipo: abertos.get(tipo) or str(cru[tipo]) for tipo in BOTOES if cru.get(tipo)}
     if fechados or not rascunhos:
         return None
-    campos = _post(cru) | {"id": link[1], "link": link[0], "resposta_a": str(cru.get("resposta_a") or "")}
-    campos |= {"citado": _post(cru.get("citado")), "acima": _post(cru.get("acima"))}
+    campos = _post(cru) | {
+        "id": link[1],
+        "link": link[0],
+        "resposta_a": str(cru.get("resposta_a") or ""),
+    }
+    campos |= {
+        "citado": _post(cru.get("citado")),
+        "acima": acima,
+        "responderam": responderam,
+    }
+    if responderam:
+        campos["mencao_no_fio"] = cru.get("mencao_no_fio") is True
     return campos | {
         "publicado_em": momento.astimezone(timezone.utc).isoformat(),
         "rascunhos": rascunhos,
@@ -111,6 +128,24 @@ def _aviso(pasta, itens):
     return {"quando": quando, "novos": novos} if novos else None
 
 
+def _responderam(pasta, agora, toques, itens):
+    arquivo = pasta.parent / PASTA / RESPONDERAM
+    try:
+        crus = json.loads(arquivo.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not isinstance(crus, list):
+        return True
+    for cru in crus:
+        if item := _item(cru, agora, toques, responderam=True):
+            itens[item["id"]] = item
+        elif isinstance(cru, dict) and cru.get("respondido") is True:
+            itens.pop(str(cru.get("id")), None)
+    return False
+
+
 def dados(pasta):
     agora = marcar.agora_no_fuso(pasta)
     toques, itens, falha = _toques(pasta), {}, False
@@ -119,7 +154,12 @@ def dados(pasta):
         falha = falha or crus is None
         for item in filter(None, (_item(cru, agora, toques) for cru in crus or [])):
             itens[item["id"]] = item
-    novos = sorted(itens.values(), key=lambda item: item["publicado_em"], reverse=True)
+    falha = _responderam(pasta, agora, toques, itens) or falha
+    novos = sorted(
+        itens.values(),
+        key=lambda item: (item["responderam"], not item.get("mencao_no_fio"), item["publicado_em"]),
+        reverse=True,
+    )
     return {"itens": novos, "falha": falha, "aviso": _aviso(pasta, itens)}
 
 

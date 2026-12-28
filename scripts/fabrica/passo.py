@@ -5,19 +5,11 @@ import time
 from typing import NamedTuple, Optional
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, porta_crew, porteiro
+from scripts.fabrica import entrada, laco, mescla_provada, porteiro
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import (
-    com_veredito,
-    conferir,
-    do_head_de,
-    montar_quadro,
-    pr_lida,
-    prova_depois_de_entrar,
-    veredito_que_reprova,
-)
-from scripts.freios.registro_texto import falta_do_head, linhas_que_valem, valores_de
+from scripts.freios.registro_da_pr import com_veredito, conferir, pr_lida, prova_depois_de_entrar, veredito_que_reprova
+from scripts.freios.registro_texto import falta_do_head
 
 TENTATIVAS_DO_REGISTRO = 3
 ESPERA_DO_GITHUB = 5
@@ -118,40 +110,18 @@ def preso(cru, arquivos, cliente):
     return veto_da_porta(cru, repositorio)
 
 
-def recusa_do_crew(pr, quadro, lote):
-    def numstat():
-        comando = ["git", "diff", "--numstat", "--no-renames", "-z", f"origin/main...{pr.head}", "--"]
-        return subprocess.run(comando, capture_output=True, check=True).stdout
-
-    risco = porta_crew.risco(pr.arquivos, numstat)
-    if not risco:
-        return None
-    pareceres = do_head_de(com_veredito(pr.registros), pr.head)
-    if (
-        risco != "BAIXA"
-        or quadro.do_corpo != "BAIXA"
-        or not pareceres
-        or any(valores_de(p, "Risco") != ["BAIXA"] for p in pareceres)
-    ):
-        return "o crew exige risco BAIXA pelo código, pelo autor e por cada revisão deste commit; merge manual"
-    checks = lote["check_runs"]
-    if lote.get("total_count", len(checks)) > len(checks):
-        return "lista incompleta de checks do crew"
-    extras = [c for c in checks if c["name"] not in (*laco.DO_CODIGO, laco.REGISTRO)]
-    if any(c["conclusion"] != "skipped" and laco.situacao(c) != laco.VERDE for c in extras):
-        return "há checks do crew sem sucesso"
-    return None
-
-
 def risco_ou_porta(pr, lote):
     if prova_depois_de_entrar(pr.corpo):
         return MERGE_DO_DONO
-    quadro = montar_quadro([linha.texto for linha in linhas_que_valem(pr.corpo)], pr)
-    if quadro.alta:
-        return "o risco é ALTA, e esse merge é de uma pessoa"
-    recusa = recusa_do_crew(pr, quadro, lote)
+    recusa = mescla_provada.recusa(pr)
     if recusa:
         return recusa
+    checks = lote["check_runs"]
+    if lote.get("total_count", len(checks)) > len(checks):
+        return "lista incompleta de checks"
+    extras = [c for c in checks if c["name"] not in (*laco.DO_CODIGO, laco.REGISTRO)]
+    if any(c["conclusion"] != "skipped" and laco.situacao(c) != laco.VERDE for c in extras):
+        return "há checks sem sucesso"
     porta, motivo = porta_do_autor(pr.corpo)
     return None if porta == IDA_E_VOLTA else motivo
 
@@ -177,6 +147,7 @@ def ler_estado(cliente, numero):
         consertos=execucoes(cliente, "agent-implement-pr.yml", cru["head"]["ref"]),
         preso=preso(cru, pr.arquivos, cliente),
         risco_ou_porta=risco_ou_porta(pr, lote),
+        corpo=pr.corpo,
         falta_no_registro=None if ok else resumo(mensagem),
         registros_velhos=laco.registros_velhos(checks),
         armada=bool(cru["auto_merge"]),
@@ -219,7 +190,7 @@ def juntar(vez):
     atual = vez.cliente.pedir("GET", f"pulls/{numero}")
     if atual["head"]["sha"] != vez.head or atual["state"] != "open" or veto_da_prova_depois(vez, atual):
         return
-    if atual["draft"] or not autorizada(vez.cliente, atual):
+    if atual["draft"] or atual.get("body") != vez.estado.corpo or not autorizada(vez.cliente, atual):
         return
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
     if codigo:
@@ -266,8 +237,12 @@ def main(ambiente):
         return desarmar_saida(cliente, atual, ambiente["BRANCH"])
     if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"]:
         vez = Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE"))
-        if passo.acao != laco.JUNTAR or not veto_da_prova_depois(vez, atual):
-            fazer(vez, passo)
+        if passo.acao == laco.JUNTAR:
+            if veto_da_prova_depois(vez, atual):
+                return
+            if atual.get("body") != estado.corpo:
+                passo = laco.Passo(laco.PESSOA, "o corpo da PR mudou durante a conferência")
+        fazer(vez, passo)
 
 
 if __name__ == "__main__":

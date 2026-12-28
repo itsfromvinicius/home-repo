@@ -118,7 +118,7 @@ class Registro(unittest.TestCase):
     def test_o_registro_usa_o_autor_da_pr(self):
         ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "GITHUB_RUN_ID": "9", "PR_AUTHOR": "outro"}
         with mock.patch.object(alvo.subprocess, "run") as executar:
-            alvo.registrador(ambiente, "BAIXA")
+            alvo.registrador(ambiente, self.parecer)
             comando = executar.call_args.args[0]
             self.assertEqual("outro", comando[comando.index("--autor") + 1])
 
@@ -128,6 +128,17 @@ class Registro(unittest.TestCase):
         self.assertIn(
             f"Veredito: CLEAN\nHead: {HEAD}\nAutor: agent-implement\nRevisor: agent-review", self.publicados[0]
         )
+
+    def test_produto_vem_do_parecer_e_nao_se_presume_nao(self):
+        for valor in (None, "não", "sim", "dúvida"):
+            if valor:
+                self.parecer["product"] = valor
+                self.parecer["requiresHuman"] = "não" if valor == "sim" else "sim"
+            self.publicados = []
+            self.rodar()
+            self.assertIn(f"Muda o produto: {valor or 'dúvida'}", self.publicados[0])
+            esperado = self.parecer.get("requiresHuman", "dúvida")
+            self.assertIn(f"Exige pessoa: {esperado}", self.publicados[0])
 
     def test_merge_marcado_antes_e_desfeito_antes_do_registro_novo(self):
         self.rodar()
