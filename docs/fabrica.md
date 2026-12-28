@@ -20,7 +20,8 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 |---|---|---|
 | `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml` | PR em rascunho, já com `agent:review` |
-| `agent:review` na PR | `agent-review.yml`, outra execução | parecer, comentários nas linhas e a PR fora de rascunho |
+| `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
+| `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
 
 - Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
 - O laço da revisão (`agent-loop.yml`) pede ainda `FABRICA_REVISAO` igual a `ligada`; o merge pede também `FABRICA_MERGE` igual a `ligada` e a opção "Allow auto-merge" do repositório.
@@ -28,13 +29,17 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
 - `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` ou outro arquivo que o preparo do revisor executa (`DA_FABRICA`, em `porteiro.py`) tem revisão manual.
-- Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
+- Sem as chaves do laço, a revisão por si só não mescla.
 
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
 
 ### O laço da revisão
 
-Vale só para PR aberta pela Fábrica (ramo `agent/issue-<issue>-<execução>`). A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabrica/passo.py` lê a PR e `scripts/fabrica/laco.py` escolhe um passo:
+Para incluir uma PR aberta, mesmo de um ramo `pi/*`, ponha `agent:review` ou `agent:implement`. O ramo tem de ser deste repositório, com destino à principal. O porteiro deixa `agent:loop` na PR durante as trocas de etiqueta. A marca sozinha não basta: a cada decisão o laço confere no histórico do GitHub quem pôs a última etiqueta de trabalho e exige escrita dessa conta e do autor. O nome do ramo e o corpo não dão autorização. Sem entrada, nem CI vermelho dispara trabalho.
+
+Tire a sua PR do rascunho antes de etiquetar. Só o rascunho que a implementação abre em resposta a uma issue sai desse estado na revisão original. O laço nunca torna uma PR pronta nem mescla rascunhos.
+
+A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabrica/passo.py` lê a PR e `scripts/fabrica/laco.py` escolhe um passo:
 
 | Como está o commit atual | Passo |
 | --- | --- |

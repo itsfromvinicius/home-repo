@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica.porteiro import da_fabrica
+from scripts.fabrica.porteiro import no_laco
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito
 from scripts.freios.registro_texto import falta_do_head
@@ -46,7 +46,12 @@ def conferir_coerencia(parecer, texto, limpo):
 
 def registrador(ambiente, risco, *extra):
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--achados", ACHADOS]
-    quem = ["--autor", "agent-implement", "--revisor", f"agent-review (execução {ambiente['GITHUB_RUN_ID']})"]
+    quem = [
+        "--autor",
+        ambiente.get("PR_AUTHOR", "agent-implement"),
+        "--revisor",
+        f"agent-review (execução {ambiente['GITHUB_RUN_ID']})",
+    ]
     qual = ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["HEAD_SHA"], "--risco", risco]
     return subprocess.run(
         [*comando, *quem, *qual, *extra], capture_output=True, text=True, encoding="utf-8", check=False
@@ -88,7 +93,7 @@ def registrar(ambiente, pasta):
 
 def main(ambiente):
     cliente = Cliente(ambiente)
-    if not da_fabrica(cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}"), cliente.repositorio):
+    if not no_laco(cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}"), cliente.repositorio):
         return 0
     try:
         print(registrar(ambiente, Path("/tmp/delivery")))

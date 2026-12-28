@@ -59,10 +59,9 @@ def da_fabrica(pr, repo):
     return f"Built unattended by [this run]({url})." in (pr.get("body") or "").splitlines()
 
 
-def so_da_fabrica(rotulo, pr):
-    if rotulo == "agent:implement" and not da_fabrica(pr, pr["head"]["repo"]["full_name"]):
-        return "a Fábrica só conserta PR que ela mesma abriu"
-    return None
+def no_laco(pr, repo):
+    fora = da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, repo)
+    return not fora and not pr["draft"] and any(item["name"] == "agent:loop" for item in pr["labels"])
 
 
 def dos_arquivos(arquivos):
@@ -81,7 +80,7 @@ def do_pedido(evento, repositorio):
     if rotulo in DE_ISSUE and "issue" in evento:
         return da_issue(evento)
     if rotulo in DE_PR and "pull_request" in evento:
-        return da_pr(evento, repositorio) or so_da_fabrica(rotulo, evento["pull_request"])
+        return da_pr(evento, repositorio)
     return "a etiqueta não chama agente"
 
 

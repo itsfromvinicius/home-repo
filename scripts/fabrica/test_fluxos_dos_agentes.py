@@ -125,6 +125,13 @@ class Fluxos(unittest.TestCase):
         trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
         self.assertIn("exit 1", trecho)
 
+    def test_o_ramo_nao_decide_a_entrada(self):
+        for nome in (*DE_PR, "loop"):
+            self.assertNotIn("agent/issue-", jobs(nome)[0])
+        for nome in DE_PR:
+            self.assertIn("agent:loop", jobs(nome)[1]["liberar"])
+        self.assertIn("steps.liberar.outputs.limpo", jobs("review")[1]["liberar"])
+
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
         texto, partes = jobs("loop")
         self.assertEqual(["next-step"], list(partes))
