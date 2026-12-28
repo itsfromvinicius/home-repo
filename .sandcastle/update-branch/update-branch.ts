@@ -37,7 +37,7 @@ async function resolveWithAgent(): Promise<string> {
   const PR_NUMBER = required("PR_NUMBER");
   const result = await runWithExtraction({
     name: `update-branch-pr-${PR_NUMBER}`,
-    agent: claudeAgent(),
+    agent: claudeAgent("implementation"),
     sandbox: noSandbox(),
     logging: { type: "stdout" },
     promptFile: path.join(import.meta.dirname, "prompt.md"),

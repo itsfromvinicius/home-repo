@@ -39,7 +39,7 @@ globalThis.addEventListener("activate", (e) => e.waitUntil(limpar()));
 globalThis.addEventListener("fetch", (e) => {
   const { request } = e;
   if (request.method !== "GET" || !request.url.startsWith(raiz)) return;
-  const nome = request.url.slice(raiz.length).split("?")[0];
+  const nome = request.url.slice(raiz.length).split(/[?#]/)[0];
   if (nome.endsWith(".mp4")) return;
   if (nome.startsWith("img/")) e.respondWith(imagem(request));
   else if (!nome || nome === "index.html" || Object.hasOwn(CASCA, nome)) e.respondWith(casca(request, nome));

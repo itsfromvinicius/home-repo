@@ -87,17 +87,38 @@ class WorkflowFreios(unittest.TestCase):
         self.assertIn("NAVEGADOR: ${{ needs.navegador.result }}", exigido)
 
     def test_todo_job_e_exigido_pelo_check_menos_a_auditoria_que_e_check_proprio(self):
-        jobs = set(re.findall(r"(?m)^  ([\w-]+):\n    name:", self.texto))
+        jobs = set(re.findall(r"(?m)^  (\S[^:]*):", self.texto[self.texto.index("\njobs:\n") :]))
         exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
 
     def test_o_navegador_roda_os_testes_do_x_e_reprova_se_algum_for_pulado(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
         self.assertIn("python -m playwright install --with-deps chromium webkit", job)
-        self.assertIn("python -m unittest discover -v -s scripts/posts_x -t . -p 'test_*.py'", job)
+        self.assertIn("PARTE: ${{ matrix.parte }}/3\n", job)
+        self.assertIn("parte: [1, 2, 3]\n", job)
+        self.assertIn("python -m unittest -v scripts.freios.navegador 2>&1 | tee", job)
+        self.assertIn(
+            'strace -f --seccomp-bpf -y -e trace=open,openat,openat2 -o "$RUNNER_TEMP/abriu.txt" python -m unittest',
+            job,
+        )
+        self.assertIn('python -m scripts.freios.navegador "$RUNNER_TEMP/abriu.txt"\n          ! grep -E', job)
+        self.assertIn("command -v strace || sudo apt-get install -y strace", job)
         self.assertIn("        shell: bash\n", job)
         self.assertIn('! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"', job)
         self.assertNotIn("continue-on-error", self.texto)
+
+    def test_o_navegador_so_deixa_de_rodar_quando_a_cobertura_diz_nao(self):
+        job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
+        self.assertIn(
+            "BASE: ${{ github.event.pull_request.base.sha }}\n        run: python3 -m scripts.freios.navegador | tee -a",
+            job,
+        )
+        condicoes = re.findall(r"(?m)^ +if: (.+)$", job)
+        self.assertEqual(
+            set(condicoes),
+            {"steps.cobertura.outputs.rodar != 'nao'", "${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}"},
+        )
+        self.assertNotRegex(job, r"(?m)^    if:")
 
     def test_instala_ruff_e_as_dependencias_do_eslint_antes_dos_freios(self):
         antes = self.texto[: self.texto.index("- name: Freios\n")]
@@ -170,8 +191,8 @@ class WorkflowRegistroDaPr(unittest.TestCase):
         self.assertIn("HEAD: ${{ github.event.pull_request.head.sha }}", self.texto)
         self.assertIn("PR: ${{ github.event.pull_request.number }}", self.texto)
 
-    def test_so_le_a_pr(self):
-        self.assertRegex(self.texto, r"(?m)^permissions:\n  contents: read\n  pull-requests: read$")
+    def test_so_le_a_pr_e_a_issue_vinculada(self):
+        self.assertRegex(self.texto, r"(?m)^permissions:\n  contents: read\n  issues: read\n  pull-requests: read$")
 
     def test_nenhuma_rodada_e_cancelada_por_outra(self):
         self.assertNotIn("concurrency:", self.texto)

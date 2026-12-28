@@ -1,8 +1,6 @@
 name: Agent Update Branch
 
 on:
-  pull_request_target:
-    types: [labeled]
   workflow_dispatch:
     inputs:
       pr:
@@ -13,18 +11,18 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ (github.event.label.name == 'agent:update-branch' || github.event_name == 'workflow_dispatch') && format('agent-mutate-pr-{0}', github.event.pull_request.number || inputs.pr) || format('ignore-{0}', github.run_id) }}
+  group: ${{ github.ref == 'refs/heads/main' && format('agent-mutate-pr-{0}', inputs.pr) || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
   GH_REPO: ${{ github.repository }}
-  PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+  PR_NUMBER: ${{ inputs.pr }}
   BASE_REF: ${{ github.event.repository.default_branch }}
   FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
 
 jobs:
   liberar:
-    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.run_attempt == 1 && (github.event.label.name == 'agent:update-branch' || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
+    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.run_attempt == 1 && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,12 +42,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check who applied the label and whether the PR can move
+      - name: Verify the dispatch and whether the PR can move
         id: pedido
         env:
           GH_TOKEN: ${{ github.token }}
-          LABELER: ${{ github.event.sender.login }}
-        run: python3 -m scripts.fabrica.atualiza_pr selecionar "$PR_NUMBER" "$LABELER" "$GITHUB_EVENT_NAME"
+          ATOR: ${{ github.actor }}
+        run: python3 -m scripts.fabrica.atualiza_pr selecionar "$PR_NUMBER" "$ATOR"
 
       - name: Transition labels — remove trigger + blocked, add in-progress
         if: steps.pedido.outputs.head
@@ -152,6 +150,7 @@ jobs:
         id: run
         working-directory: pr
         env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
           CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.liberar.outputs.conflito && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
         run: |
           mkdir -p "$OUTPUT_DIR"
@@ -175,6 +174,30 @@ jobs:
             ${{ env.OUTPUT_DIR }}/merge.bundle
             ${{ env.OUTPUT_DIR }}/comment.md
             ${{ env.OUTPUT_DIR }}/failure_reason.txt
+
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ALVO: ${{ inputs.pr }}
+          SITUACAO: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          base=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
+          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
 
   publish:
     needs: [liberar, update-branch]

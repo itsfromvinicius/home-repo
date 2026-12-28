@@ -133,10 +133,10 @@ export const pedeCiencia = (p) => falhas(p).find((c) => c.id === "duplicado" && 
 
 export const nomeDaImagem = (url) => (url ?? "").split("?")[0].split("/").pop();
 export const ehVideo = (url) => nomeDaImagem(url).endsWith(".mp4");
-export function mini(p) {
-  const url = p.partes[0].imagem;
-  if (!url) return "";
-  return ehVideo(url) ? '<span class="mini filme-mini">Vídeo</span>' : `<img class="mini" src="${limpo(url)}" alt="">`;
-}
+export const capa = (url, classe = "") =>
+  ehVideo(url)
+    ? `<video class="capa ${classe}" muted playsinline preload="metadata" src="${limpo(url)}#t=0.001" aria-label="Vídeo"></video>`
+    : `<img class="${classe}" src="${limpo(url)}" alt="">`;
+export const mini = (p) => (p.partes[0].imagem ? capa(p.partes[0].imagem, "mini") : "");
 export const botaoLeve = (a, texto, p, outros = "") =>
   `<button class="leve" data-a="${a}" data-id="${limpo(p?.id)}" ${outros}>${texto}</button>`;
