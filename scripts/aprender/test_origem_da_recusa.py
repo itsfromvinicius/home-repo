@@ -110,9 +110,6 @@ class Aviso(RepoComAcervo):
         self.escrever(self.repo / onde, conteudo + "\n")
         self.git("add", "-A")
 
-    def versionado(self, caminho):
-        return self.git("ls-files", "--full-name", ":/").stdout.split("\n").index(caminho) + 1
-
     def test_ocorrencias_simultaneas_saem_cada_uma_com_a_sua_origem(self):
         self.acrescentar(NOME_NO_CAMINHO, TERMO)
         campo = f"- **Muda:** {TERMO}"

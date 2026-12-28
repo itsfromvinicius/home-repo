@@ -70,6 +70,9 @@ class RepoComAcervo(unittest.TestCase):
         nome = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}"]
         return subprocess.run(["git", *nome, *args], cwd=self.repo, env=limpo, capture_output=True, text=True)
 
+    def versionado(self, caminho):
+        return self.git("ls-files", "--full-name", ":/").stdout.split("\n").index(caminho) + 1
+
     def commitar(self, mensagem, conteudo, onde="scripts/aprender/nota.md", config=()):
         self.escrever(self.repo / onde, conteudo + "\n")
         self.git("add", "-A")

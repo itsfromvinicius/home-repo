@@ -57,7 +57,8 @@ class Vazamento(RepoComAcervo):
         self.recusado(self.commitar(campo, "x"), "frase de mensagem real")
         self.escrever(self.repo / "nota.md", campo)
         self.git("add", "nota.md")
-        self.recusado(self.conferir_texto(corpo, "--corpo-pr"), "diff, arquivo ")
+        aviso = f"diff, arquivo {self.versionado('nota.md')}, linha 1: frase de mensagem real"
+        self.recusado(self.conferir_texto(corpo, "--corpo-pr"), aviso)
 
     def test_campo_continua_passando_pelas_listas(self):
         self.escrever(self.persona / "terceiros.txt", "Alta\n")
