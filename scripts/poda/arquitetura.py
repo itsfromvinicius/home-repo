@@ -54,7 +54,8 @@ def _importacao(arquivo):
         return None
     modulo = arquivo.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
     pacote, _, nome = modulo.rpartition(".")
-    padrao = rf"(?<![\w.]){re.escape(modulo)}(?!\w)"
+    depois = r"(?!\.?\w)" if arquivo.endswith("/__init__.py") else r"(?!\w)"
+    padrao = rf"(?<![\w.]){re.escape(modulo)}{depois}"
     if pacote:
         padrao += rf"|from {re.escape(pacote)} import (?:\([^)]*|[^#\n(]*)(?<![\w.]){re.escape(nome)}(?!\w)"
     return re.compile(padrao)
@@ -69,7 +70,7 @@ def _cita(origem, linhas, arquivo):
 def _consumidores(arvore, arquivo):
     nome = posixpath.basename(arquivo)
     importacao = _importacao(arquivo)
-    termos = [nome, nome.removesuffix(".py")] if importacao else [nome]
+    termos = [nome, posixpath.basename(arquivo.removesuffix(".py").removesuffix("/__init__"))] if importacao else [nome]
     por_origem = defaultdict(list)
     for origem, linha in arvore.linhas_com(termos):
         if origem != arquivo:

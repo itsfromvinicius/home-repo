@@ -66,6 +66,7 @@ class Arquitetura(Frente):
             "web/lib/porta.ts": "módulo web/lib, entrada pública",
             "web/lib/outro.ts": "módulo web/lib, não é entrada pública",
             "raiz.js": "inconclusivo, o mapa",
+            "web/fora.py": "inconclusivo, o mapa",
         }
         self.escrever(dict.fromkeys(casos, "\n"))
         saida = self.arquitetura(*casos)
@@ -84,6 +85,19 @@ class Arquitetura(Frente):
         self.git("add", "-A")
         saida = self.arquitetura("scripts/x/porta.py")
         self.assertIn("consumidores: scripts/usa.py, scripts/usa_ponto.py, scripts/varias.py\n", saida)
+
+    def test_consumidor_do_pacote_e_quem_importa_dele(self):
+        self.escrever(
+            {
+                "scripts/x/__init__.py": "\n",
+                "scripts/do_pacote.py": "from scripts import (\n    x,\n)\n",
+                "scripts/usa.py": "import scripts.x.porta\n\n\nclass A:\n    def __init__(self):\n        pass\n",
+                "scripts/usa_ponto.py": "from scripts.x import porta\n",
+            }
+        )
+        self.git("add", "-A")
+        saida = self.arquitetura("scripts/x/__init__.py")
+        self.assertIn("consumidores: scripts/do_pacote.py, scripts/usa_ponto.py\n", saida)
 
     def test_consumidor_em_fim_de_frase_fora_do_stage_e_sem_contar_a_si(self):
         self.escrever({"docs/fonte.md": f"{REGRA}\nEste é docs/fonte.md\n", "docs/b.md": "Leia docs/fonte.md.\n"})
