@@ -95,7 +95,9 @@ A entrada é um objeto com até quatro listas. Seção ausente sai como "sem dad
 | `rotinas` | `execucao` (`ex-1`), `rotina` (`rot-1`), `hora`, `sucesso` (`true` ou `false`) |
 
 - Alertas com o mesmo `episodio` viram uma exceção, e esperas sobrepostas contam uma vez. A próxima ação é a saída mais urgente entre os abertos.
-- `criterio_provado` é quando o critério original da entrega foi comprovado. Prova objetiva basta, sem confirmação de ninguém. Mescla sozinha conta como ainda não verificada.
+- A lista sai pelo tempo parado no recorte e, no empate, pelo tempo desde o começo, que inclui os alertas do episódio encerrados antes do recorte. Por isso o arquivo precisa trazê-los.
+- Cada alerta vem uma vez, no estado final. Cópia idêntica é ignorada; o mesmo alerta aberto e depois encerrado contaria como dois.
+- `criterio_provado` é quando o critério original da entrega foi comprovado. Prova objetiva basta, sem confirmação de ninguém. Mescla sozinha conta como ainda não verificada. Cada contagem usa a data do próprio evento: entrega provada antes e mesclada no recorte entra só em mescladas.
 
 Um disparo só por dia, **não instalado**: depois que a retro se provar útil e houver quem gere o arquivo, uma unit `retro-diaria.service` (`Type=oneshot`) entra na linha `OnSuccess=` de `scripts/aprender/depois-da-coleta.conf`, ao lado de `voz-diaria.service`. A coleta diária a dispara, sem timer, cron ou job por PR.
 

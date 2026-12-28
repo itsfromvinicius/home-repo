@@ -68,10 +68,7 @@ class Episodios(unittest.TestCase):
         esperado = medir(alertas=alertas)
         misturados = alertas * 3
         random.Random(1).shuffle(misturados)
-        obtido = medir(alertas=misturados)
-        for um in obtido["episodios"]:
-            um["alertas"] //= 3
-        self.assertEqual(obtido, esperado)
+        self.assertEqual(medir(alertas=misturados), esperado)
 
     def test_a_saida_mais_urgente_entre_os_alertas_abertos_vence(self):
         medida = medir(
@@ -116,6 +113,53 @@ class Episodios(unittest.TestCase):
         saida = texto(medida)
         self.assertLess(saida.index("ep-2 (pr-2)"), saida.index("ep-1 (pr-1)"))
         self.assertIn("Próxima ação: o chief trata", saida)
+
+    def test_no_empate_do_dia_a_mais_antiga_vem_primeiro(self):
+        medida = medir(
+            alertas=[
+                alerta(as_("00:00")),
+                alerta("2026-12-17T00:00:00Z", episodio="ep-2"),
+                alerta("2026-12-27T00:00:00Z", episodio="ep-3"),
+            ]
+        )
+        self.assertEqual(
+            [(um["episodio"], um["desde_o_comeco_min"]) for um in medida["episodios"]],
+            [("ep-2", 12 * 1440), ("ep-3", 2 * 1440), ("ep-1", 1440)],
+        )
+
+    def test_o_tempo_do_dia_vem_antes_da_idade(self):
+        medida = medir(
+            alertas=[
+                alerta("2026-12-01T00:00:00Z", as_("01:00")),
+                alerta(as_("20:00"), episodio="ep-2"),
+            ]
+        )
+        self.assertEqual([um["episodio"] for um in medida["episodios"]], ["ep-2", "ep-1"])
+
+    def test_a_idade_conta_o_alerta_encerrado_antes_do_dia(self):
+        troca = "2026-12-27T00:00:00Z"
+        medida = medir(
+            alertas=[
+                alerta("2026-12-26T00:00:00Z", troca, responsavel=None, saida="dono"),
+                alerta(troca),
+                alerta("2026-12-29T00:00:00Z"),
+                alerta("2026-12-25T00:00:00Z", "2026-12-26T00:00:00Z", episodio="ep-2"),
+            ]
+        )
+        [um] = medida["episodios"]
+        self.assertEqual((um["desde_o_comeco_min"], um["parado_min"], um["alertas"]), (3 * 1440, 1440, 1))
+        self.assertEqual((um["saida"], um["sem_responsavel_min"]), ("chief", 0))
+        self.assertIn("parado 1440 min (4320 min desde o começo)", texto(medida))
+
+    def test_fracao_de_segundo_nao_vira_menos_zero_sem_responsavel(self):
+        medida = medir(
+            alertas=[
+                alerta("2026-12-28T00:00:00.0Z", "2026-12-28T00:00:00.1Z", responsavel=None),
+                alerta("2026-12-28T00:00:00.0Z", "2026-12-28T00:00:04.4Z"),
+            ]
+        )
+        self.assertEqual(str(medida["episodios"][0]["sem_responsavel_min"]), "0.0")
+        self.assertNotIn("min sem responsável.", texto(medida))
 
 
 class Contagens(unittest.TestCase):
@@ -172,6 +216,20 @@ class Contagens(unittest.TestCase):
         self.assertNotIn("sem dado", vazio)
         self.assertIn("Entregas mescladas: 0", vazio)
         self.assertIn("Intervenções do dono: 0; do chief: 0", vazio)
+
+
+class Ordens(unittest.TestCase):
+    def test_entrega_mais_parada_e_rotina_mais_repetida_vem_primeiro(self):
+        medida = medir(
+            alertas=[alerta(as_("20:00")), alerta(as_("01:00"), episodio="ep-2", entrega="pr-2")],
+            rotinas=[rodada(n, rotina=r) for n, r in enumerate(["rot-1"] * 2 + ["rot-2"] * 3)],
+        )
+        self.assertEqual([nome for nome, _ in medida["parado_por_entrega"]], ["pr-2", "pr-1"])
+        self.assertEqual(medida["rotinas"]["repetidas"], [("rot-2", 3), ("rot-1", 2)])
+
+    def test_provada_na_vespera_e_mesclada_hoje_nao_conta_como_nao_verificada(self):
+        medida = medir(entregas=[entrega("pr-1", mesclada=as_("01:00"), provado="2026-12-27T12:00:00Z")])
+        self.assertEqual(medida["entregas"], {"mescladas": 1, "aceitas": 0, "nao_verificadas": 0})
 
 
 class Bordas(unittest.TestCase):
@@ -261,6 +319,15 @@ class Comando(unittest.TestCase):
         self.assertEqual((codigo, erro), (0, ""))
         self.assertIn("ep-1 (pr-1): parado 120 min, 120 min sem responsável. Responsável: ninguém.", saida)
         self.assertEqual(self.rodar(conteudo), (codigo, saida, erro))
+
+    def test_entrada_e_periodo_sao_obrigatorios(self):
+        completos = {"--entrada": "dia.json", "--desde": "2026-12-28", "--ate": "2026-12-29"}
+        for falta in completos:
+            pares = [parte for nome, valor in completos.items() if nome != falta for parte in (nome, valor)]
+            erro = io.StringIO()
+            with self.subTest(falta=falta), contextlib.redirect_stderr(erro), self.assertRaises(SystemExit):
+                main(["retro", *pares])
+            self.assertIn(f"required: {falta}", erro.getvalue())
 
     def test_json_quebrado_falha_sem_repetir_o_texto(self):
         codigo, saida, erro = self.rodar('{"Fulana": ')

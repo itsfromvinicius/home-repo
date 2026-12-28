@@ -89,7 +89,7 @@ def ler_item(secao, posicao, item):
 def sem_repetidos(secao, itens):
     identidade = IDENTIDADES.get(secao)
     if not identidade:
-        return itens
+        return [item for n, item in enumerate(itens) if item not in itens[:n]]
     vistos = {}
     for item in itens:
         if vistos.setdefault(item[identidade], item) != item:
@@ -136,7 +136,8 @@ def recortados(alertas, desde, ate):
     return [(max(um["inicio"], desde), min(um["fim"] or ate, ate)) for um in alertas]
 
 
-def episodio(nome, alertas, desde, ate):
+def episodio(nome, historico, desde, ate):
+    alertas = no_recorte(historico, desde, ate)
     abertos = [um for um in alertas if um["fim"] is None or um["fim"] > ate]
     parado = minutos(recortados(alertas, desde, ate))
     com_dono = minutos(recortados([um for um in alertas if um["responsavel"]], desde, ate))
@@ -150,8 +151,8 @@ def episodio(nome, alertas, desde, ate):
         "saida": urgente["saida"],
         "responsaveis": sorted({um["responsavel"] for um in abertos if um["responsavel"]}),
         "parado_min": parado,
-        "desde_o_comeco_min": minutos([(um["inicio"], min(um["fim"] or ate, ate)) for um in alertas]),
-        "sem_responsavel_min": parado - com_dono,
+        "desde_o_comeco_min": minutos([(um["inicio"], min(um["fim"] or ate, ate)) for um in historico]),
+        "sem_responsavel_min": max(0.0, round(parado - com_dono, 6)),
     }
 
 
@@ -159,8 +160,8 @@ def por_episodio(alertas, desde, ate):
     grupos = {}
     for um in alertas:
         grupos.setdefault(um["episodio"], []).append(um)
-    lidos = [episodio(nome, itens, desde, ate) for nome, itens in grupos.items()]
-    return sorted(lidos, key=lambda um: (-um["parado_min"], um["episodio"]))
+    lidos = [episodio(nome, itens, desde, ate) for nome, itens in grupos.items() if no_recorte(itens, desde, ate)]
+    return sorted(lidos, key=lambda um: (-um["parado_min"], -um["desde_o_comeco_min"], um["episodio"]))
 
 
 def por_entrega(alertas, desde, ate):
@@ -200,9 +201,8 @@ def consolidar(dados, desde, ate):
     if ate <= desde:
         raise Falha("o fim do período precisa vir depois do começo")
     lidos = validar(dados)
-    alertas = lidos.get("alertas")
-    if alertas is not None:
-        alertas = no_recorte(alertas, desde, ate)
+    historico = lidos.get("alertas")
+    alertas = None if historico is None else no_recorte(historico, desde, ate)
 
     def se_veio(secao, contar):
         return contar(lidos[secao], desde, ate) if secao in lidos else None
@@ -210,7 +210,7 @@ def consolidar(dados, desde, ate):
     return {
         "desde": desde.strftime(medicao.FORMATO),
         "ate": ate.strftime(medicao.FORMATO),
-        "episodios": None if alertas is None else por_episodio(alertas, desde, ate),
+        "episodios": None if historico is None else por_episodio(historico, desde, ate),
         "parado_por_entrega": None if alertas is None else por_entrega(alertas, desde, ate),
         "entregas": se_veio("entregas", aceite),
         "intervencoes": se_veio("intervencoes", intervencoes),
