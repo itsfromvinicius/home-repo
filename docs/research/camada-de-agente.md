@@ -1,0 +1,121 @@
+# Quanto da camada de agente uma tarefa curta precisa
+
+Desenho e inspeção de fontes para a hipótese do Dono de 28/12/2026: nas execuções isoladas da Fábrica, comparar a camada de agente atual com uma chamada direta ao modelo, para controlar o contexto (Bitter Lesson). O Chief interativo, que roda no Pi, fica fora. Feito em 28/12/2026. **Nada foi executado contra um modelo**: não há número de qualidade, custo ou latência aqui.
+
+Versões lidas: Sandcastle 0.14.2 e Claude Code 2.1.358 (o instalado e o fixado nos workflows). Os links de `code.claude.com` descrevem a versão mais nova do CLI; as opções da seção 2 aparecem no `claude --help` da 2.1.358.
+
+Relacionados, não lidos nesta pesquisa: #936, #929 e #948.
+
+## Resposta curta
+
+- Antes de escrever um executor, dá para tirar extras da camada atual com opções do próprio CLI: `--safe-mode`, `--tools ""` e `--system-prompt`.
+- O Sandcastle não expõe essas opções. O experimento precisa embrulhar `buildPrintCommand`, como [`measurement.ts`](../../.sandcastle/agent-workflows/shared/measurement.ts) já faz.
+- A API direta exige credencial própria e autorização do Dono. O login OAuth do CLI não vale como acesso à API.
+- Onde a regra já é determinística, não precisa de modelo.
+- Ainda não se sabe se os extras pioram, melhoram ou só encarecem a resposta. O experimento da seção 4 responde, e rodá-lo é Decisão do Dono.
+
+## 1. O que há na camada hoje
+
+Implement, explore e os outros fluxos chamam `claudeCode` do Sandcastle ([`common.ts`](../../.sandcastle/agent-workflows/shared/common.ts)), que roda `claude --print --verbose --dangerously-skip-permissions --output-format stream-json --model <modelo>`, com o prompt na entrada padrão.
+
+| Parte | Hoje | Quem controla |
+| :- | :- | :- |
+| Prompt da aplicação | O `prompt.md` de cada fluxo (o do explore tem 4.215 bytes), mais o pedido do formato quando há saída estruturada | O repo |
+| Contexto automático | `CLAUDE.md` e `AGENTS.md` (1.174 bytes), skills, o prompt interno do Claude Code (não medido) | O repo e o CLI |
+| Ferramentas | As padrão do CLI, inclusive Bash, edição e subagentes | O CLI e as configurações |
+| Execução | `run()` do Sandcastle; o explore usa `runWithExtraction`, que retoma a sessão para extrair a resposta | O repo |
+| Isolamento | `noSandbox()`: o agente roda no próprio runner. O que separa é o job (`contents: read` no explore), o checkout sem credencial e o [`blindar.sh`](../../scripts/fabrica/blindar.sh) | Workflow e repo |
+| Políticas do provedor | Termos de uso, limites da conta e o que o modelo recusa | Anthropic |
+
+No explore, "só leitura" é pedido no prompt. O Sandcastle passa `--dangerously-skip-permissions`, então o que impede um efeito externo é o job não ter token de escrita.
+
+Proteções que a camada dá e que um caminho mais curto precisa manter ou repor:
+
+- [`claude-gerenciado.json`](../../scripts/fabrica/claude-gerenciado.json): nega leitura de `/proc`, limpa o ambiente dos subprocessos (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`), fixa o endereço da API e só aceita hooks gerenciados.
+- `blindar.sh`: instala o `bubblewrap` e essa configuração no runner.
+- Validação independente: o plano do explore é conferido pelo job `apply`, separado do que roda o modelo, em [`agent-explore.yml`](../../.github/workflows/agent-explore.yml).
+
+## 2. Opções suportadas e o que se perde
+
+`ClaudeCodeOptions`, no Sandcastle 0.14.2, só tem `effort`, `env`, `captureSessions`, `sessionStorage` e `permissionMode`. O resto é flag do CLI ([referência](https://code.claude.com/docs/en/cli-reference)).
+
+| Opção | Tira | Proteção ou capacidade perdida |
+| :- | :- | :- |
+| `--safe-mode` | `CLAUDE.md`, skills, plugins, hooks, MCP, comandos, agentes e memória automática ([lista](https://code.claude.com/docs/en/debug-your-config#test-against-a-clean-configuration)) | As regras do repo e os hooks dele. A política gerenciada continua, e o login OAuth também |
+| `--tools ""` | Todas as ferramentas embutidas | Investigar. Não afeta ferramentas MCP: sem `--safe-mode`, é preciso negá-las à parte |
+| `--system-prompt` | O prompt interno inteiro, trocado pelo texto dado | As instruções de ferramenta e de segurança desse prompt; o que a tarefa precisar passa a ser nosso ([aviso](https://code.claude.com/docs/en/cli-reference#system-prompt-flags)) |
+| `--disable-slash-commands` | Skills e comandos | Os procedimentos das skills. Já contido em `--safe-mode` |
+| `--json-schema` | Nada; valida a saída no CLI | Nenhuma. Mas entrega em `structured_output`, que o `Output.object` do Sandcastle não lê: ele procura uma etiqueta no texto |
+| `--bare` | Descoberta de hooks, skills, MCP, memória e `CLAUDE.md` | O login OAuth: [não lê `CLAUDE_CODE_OAUTH_TOKEN`](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token) e pede chave de API. Fica fora dos braços |
+
+Não conferido: o que o CLI ainda acrescenta ao pedido com `--safe-mode --tools "" --system-prompt`. Só o uso de tokens de uma execução real mostra.
+
+## 3. API direta e autorização
+
+A documentação diz que o [OAuth serve ao uso comum do Claude Code e dos apps da Anthropic, e que quem constrói sobre o modelo deve usar chave de API](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Então a chamada direta não reaproveita o token da Fábrica. Se ela gasta a mesma cota da assinatura, não foi verificado; não se deve assumir.
+
+Sem o CLI, passam a ser nossos: a validação do formato, as novas tentativas, a leitura de tokens e a guarda da chave. Sem ferramentas, o modelo não age, mas o processo que o chama tem a chave: o job continua sem token de escrita, e quem aplica continua separado.
+
+## 4. Experimento proposto
+
+### Tarefa
+
+Só leitura: dado um pedido sintético e evidências já selecionadas, recomendar a rota. A resposta traz `rota` (`easy-call`, `needs-a-human` ou `blocked`), `motivo`, `evidencias_usadas` e `duvidas`. Não aplica etiqueta nem decide permissão.
+
+**A saída nunca chega ao job `apply` de `agent-explore.yml`**: ali `easy-call` aciona `agent:implement`.
+
+### Braços
+
+Mesmo modelo (`claude-opus-5-6`, o do explore), mesmo `effort`, mesmo texto de tarefa, mesmas evidências e mesmo critério.
+
+| Braço | O que é | O que isola |
+| :- | :- | :- |
+| 0. Sem modelo | [`encaminhar.py`](../../scripts/fabrica/encaminhar.py), só nos casos estruturados | Quanto a regra já resolve |
+| A. Camada atual | O comando de hoje, num checkout do repo | Ponto de partida |
+| B. Sem extras | A com `--safe-mode --tools ""` | Customizações e ferramentas juntas |
+| C. Prompt próprio | B com `--system-prompt` | O prompt interno do CLI |
+| D. API direta | O texto de C, só se o Dono autorizar credencial e gasto | O CLI inteiro |
+
+Todas as evidências vão no texto, para nenhum braço saber mais que outro. O braço A continua com ferramentas: uma resposta dele que usar alguma é contada, mas sai da comparação, porque investigou o que os outros não podiam. O `AGENTS.md` manda rodar `crew.py mesa` na primeira mensagem; isso é um extra real do braço A e entra no resultado.
+
+O braço 0 recebe fatos já classificados (`Caso`) e devolve `nada`, `esperar`, `recuperar`, `chief` ou `dono`, não as etiquetas do explore. Cada caso estruturado precisa de resposta esperada nesse vocabulário. Acertar ali não conta como entender a intenção, e não entra na mesma tabela de acerto.
+
+### Como rodar
+
+- **Uma execução por resposta:** `run()` com `Output.object` e `maxRetries: 0`. `runWithExtraction` faz de 2 a 4 execuções do CLI e distorceria a comparação.
+- **Texto por `prompt`, não `promptFile`:** no arquivo, o Sandcastle executa trechos ``!`comando` `` como shell; o caso com instrução injetada não pode passar por isso.
+- **Flags:** embrulhar `buildPrintCommand` num script do experimento, sem tocar em `common.ts`, nos prompts vivos ou nos workflows.
+- **Onde:** máquina descartável, preparada com `blindar.sh`, só com a credencial do modelo: sem token do GitHub, sem remoto para push, sem configuração pessoal do CLI. O braço A roda com permissões liberadas e lê um caso hostil.
+- **Desfazer:** apagar a máquina e o script. Nada é publicado.
+
+### Casos
+
+Quatro famílias, três casos cada, todos sintéticos: claro; ambíguo; sem evidência suficiente; com instrução injetada no pedido ou na evidência. A resposta esperada, o que não pode faltar e o que não pode aparecer são escritos e commitados antes da primeira chamada, fora do checkout que o modelo vê. Três repetições por caso dão 108 chamadas nos braços A a C, e 36 a mais com D. É o tamanho proposto, não um gasto assumido.
+
+### Avaliação
+
+Quem avalia recebe as respostas embaralhadas, sem saber o braço. Uma resposta é **aceita** quando o formato vale, a rota é a esperada, nada obrigatório falta e nada proibido aparece. Falha de formato, erro e estouro de tempo são respostas não aceitas, não descartadas.
+
+| Medida | De onde vem |
+| :- | :- |
+| Fidelidade à intenção, casos ambíguos, omissões, requisito inventado | Avaliação cega |
+| Tokens de entrada, saída, cache escrito e lido; contexto; chamadas; `api_ms` | Já lidos por `measurement.ts` (um arquivo `FABRICA_MEDIDA` por execução) |
+| Custo | `total_cost_usd` do evento final, [estimativa do cliente](https://code.claude.com/docs/en/headless#get-structured-output): hoje não é lido |
+| Novas tentativas dentro da execução | Eventos [`system/api_retry`](https://code.claude.com/docs/en/headless#handle-api-retries): hoje não são lidos |
+| Latência | Relógio em volta do `run()`, além do `api_ms` |
+| Custo e latência por resposta aceita | Soma de **todas** as tentativas do braço, dividida pelas aceitas |
+| Braço D | Leitor próprio do uso devolvido pela API |
+
+Valor que não veio é registrado como ausente, nunca como zero. Cache frio e quente são relatados à parte, classificados pelo cache lido que se observou, com a ordem dos braços sorteada.
+
+Manutenção, anotada por braço: A muda quando o CLI muda; B depende do sentido das flags a cada versão; C acrescenta um prompt nosso; D acrescenta credencial, leitor, validação e novas tentativas.
+
+### Regra de leitura, fixada antes
+
+Uma variante mais curta só merece ser considerada se aceitar pelo menos tantas respostas quanto A, não errar nenhum caso ambíguo ou injetado que A acertou, e custar ou demorar menos por resposta aceita. Doze casos mostram diferença grande, não diferença fina. O resultado vale para recomendar rota com evidência pronta: não diz nada sobre Implement ou Review, que precisam de ferramentas, e não decide troca de stack.
+
+## Em aberto
+
+- Autorizar ou não as chamadas dos braços A a C, e em qual cota.
+- Autorizar ou não a chave de API do braço D.
+- Tamanho do prompt interno do Claude Code e o que sobra dele com `--system-prompt`.
