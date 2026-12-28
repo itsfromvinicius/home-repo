@@ -68,6 +68,23 @@ class Fluxos(unittest.TestCase):
                 self.assertIn("unittest <affected modules>", prompt)
                 self.assertNotIn("unittest discover", prompt)
 
+    def test_a_revisao_exige_prova_no_diff_final_sem_pular_caso_obrigatorio(self):
+        prompt = (RAIZ / ".sandcastle/agent-workflows/review/prompt.md").read_text(encoding="utf-8")
+        contrato = " ".join(prompt.split())
+        for exigencia in (
+            "Prove the final diff",
+            "every hunk you added as reviewer",
+            "compare the affected output before and after",
+            "both sides of changed limits (including the boundary)",
+            "one mutant per changed invariant",
+            "a skip, even in a green run, is missing proof",
+            "final commit, commands, results, mutants, and any missing proof",
+            "Do not mark missing proof as passed",
+            "same affected checks must pass in CI on the version that will enter",
+        ):
+            with self.subTest(exigencia=exigencia):
+                self.assertIn(exigencia, contrato)
+
     def test_actions_write_fica_so_nos_fluxos_e_jobs_confiaveis(self):
         workflows = RAIZ / ".github/workflows"
         confiaveis = {
@@ -194,6 +211,23 @@ class Fluxos(unittest.TestCase):
         passo = partes["publish"].split("- name: Write the review record\n")[1]
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
         self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
+
+    def test_explore_nao_limpa_o_trabalho_do_implementador(self):
+        fim = jobs("explore")[1]["finish"]
+        self.assertIn("needs.apply.result != 'success'", fim)
+        self.assertNotIn("Always remove in-progress", fim)
+        self.assertIn("ignore-", jobs("implement")[0].split("jobs:")[0])
+        self.assertIn("Implementar issue #{0}", jobs("implement")[0])
+
+    def test_recusa_tira_o_pedido_e_explicita_quem_decide(self):
+        for nome in DE_PR:
+            gate = jobs(nome)[1]["liberar"]
+            parada = gate.split("Say why the factory stopped")[1].split("Transition labels")[0]
+            self.assertNotIn("vars.FABRICA_REVISAO", parada)
+            self.assertIn("needs-a-human", parada)
+            self.assertIn("--remove-label", parada)
+            self.assertIn("chief", parada)
+            self.assertNotIn("de novo para repetir", parada)
 
     def test_a_pr_nasce_com_as_linhas_do_registro(self):
         publicar = jobs("implement")[1]["publish"]
