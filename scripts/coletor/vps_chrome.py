@@ -330,5 +330,9 @@ def vez(persona, mundo, endereco="", espera=ESPERA_DA_VEZ):
             aba.on("response", lambda r: limitado.append(r.url) if r.status == 429 and "x.com/" in r.url else None)
             with _limite_para_tudo(limitado):
                 yield Sessao(aba, persona, mundo, limitado, posse)
+    except Parar:
+        with suppress(OSError, subprocess.SubprocessError):
+            posse.largar()
+        raise
     finally:
         posse.largar()

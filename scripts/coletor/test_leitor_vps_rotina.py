@@ -67,6 +67,18 @@ class Rotina(Base):
         self.assertEqual(self.sininho(Aba(telas)), "ok")
         self.assertEqual(self.jsonl("bruto/x-robo.jsonl"), [])
 
+    def test_captcha_para_tudo_mesmo_se_o_chrome_nao_congela_de_volta(self):
+        def servico(comando, *_):
+            if comando == "freeze":
+                raise subprocess.CalledProcessError(1, "systemctl")
+            return "frozen" if comando == "show" else ""
+
+        desligados = []
+        mundo = self.mundo(Aba(estado={"captcha": True}))._replace(servico=servico)
+        self.assertEqual(rotina_vps.sininho(self.persona, mundo, desligados.append), "parou")
+        self.assertEqual(len(desligados), 1)
+        self.assertIn("captcha", (self.persona / "robo-coleta/PARADO").read_text(encoding="utf-8"))
+
     def test_o_timer_do_sininho_guarda_a_frequencia_no_fuso_dele(self):
         timer = (Path(rotina_vps.__file__).parent / "sininho-vps.timer").read_text(encoding="utf-8")
         horas = [linha.split("=", 1)[1] for linha in timer.splitlines() if linha.startswith("OnCalendar=")]
