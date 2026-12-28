@@ -1,0 +1,11 @@
+{
+  "pergunta": "O que fazer com a issue que precisa de conversa?",
+  "opcoes": [
+    {"nome": "Só avisar", "texto": "A página diz 'esta precisa de conversa'. A issue fica parada até a conversa acontecer."},
+    {"nome": "Perguntar aqui", "texto": "Ela vira pergunta com opções, como as outras, e segue sozinha depois da resposta."}
+  ],
+  "recomendada": "Só avisar",
+  "motivo": "opções curtas não cobrem assunto aberto",
+  "se_errar": "Ensaio: sua resposta não muda nada.",
+  "saber": "Algumas issues são grandes demais para duas ou três opções: o explore as marca para uma conversa longa (rota wayfinder). Exemplo: redesenhar como a fábrica trabalha. Já decidida pelo chief em 28/12: aqui é só para você testar a página, e sua resposta não muda nada."
+}
