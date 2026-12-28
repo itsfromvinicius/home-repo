@@ -102,7 +102,8 @@ class Comando(ComRepo):
 class Veredito(unittest.TestCase):
     def frase(self, base=(), com_defeito=(), pulados=(), rodados=("c", "o")):
         antes = {"rodados": list(rodados), "falhas": list(base), "pulados": list(pulados)}
-        return defeitos.veredito("c", antes, {"falhas": list(com_defeito)})
+        depois = {"rodados": ["c", "o"], "falhas": list(com_defeito), "pulados": []}
+        return defeitos.veredito("c", antes, depois)
 
     def test_cobertura_marginal(self):
         self.assertEqual(self.frase(com_defeito=["c"]), ("só o controle pega", []))
@@ -114,6 +115,17 @@ class Veredito(unittest.TestCase):
         for caso in ({"base": ["c"]}, {"pulados": ["c"]}, {"rodados": ["o"]}):
             self.assertIn("sem medida", self.frase(com_defeito=["c"], **caso)[0])
         self.assertIn("não terminou", defeitos.veredito("c", None, None)[0])
+
+    def test_controle_que_o_defeito_impede_de_rodar_nao_mede(self):
+        antes = {"rodados": ["c"], "falhas": [], "pulados": []}
+        importacao_quebrada = {"rodados": ["carga"], "falhas": ["carga"], "pulados": []}
+        pulado = {"rodados": ["c"], "falhas": [], "pulados": ["c"]}
+        for depois in (importacao_quebrada, pulado):
+            self.assertEqual(
+                defeitos.veredito("c", antes, depois), ("sem medida: o controle não roda com o defeito", [])
+            )
+        falhou_e_pulou = {"rodados": ["c"], "falhas": ["c"], "pulados": ["c"]}
+        self.assertEqual(defeitos.veredito("c", antes, falhou_e_pulou), ("só o controle pega", []))
 
 
 class Plantio(ComRepo):
