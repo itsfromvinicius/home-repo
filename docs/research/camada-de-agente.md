@@ -2,7 +2,7 @@
 
 Desenho e inspeção de fontes para a hipótese do Dono de 28/12/2026: nas execuções isoladas da Fábrica, comparar a camada de agente atual com uma chamada direta ao modelo, para controlar o contexto (Bitter Lesson). O Chief interativo, que roda no Pi, fica fora. Feito em 28/12/2026. **Nada foi executado contra um modelo**: não há número de qualidade, custo ou latência aqui.
 
-Versões lidas: Sandcastle 0.14.2 e Claude Code 2.1.358 (o instalado e o fixado nos workflows). Os links de `code.claude.com` descrevem a versão mais nova do CLI; as opções da seção 2 aparecem no `claude --help` da 2.1.358.
+Versões lidas: [Sandcastle 0.14.2](https://www.npmjs.com/package/@ai-hero/sandcastle/v/0.14.2) (o pacote do npm: tipos em `dist/index.d.ts`, comando do Claude em `buildClaudePrintCommand`, `run()` e a expansão de `promptFile` em `dist/index.js`) e Claude Code 2.1.358 (o instalado e o fixado nos workflows). Os links de `code.claude.com` descrevem a versão mais nova do CLI; as opções da seção 2 aparecem no `claude --help` da 2.1.358.
 
 Relacionados, não lidos nesta pesquisa: #936, #929 e #948.
 
@@ -23,7 +23,7 @@ Implement, explore e os outros fluxos chamam `claudeCode` do Sandcastle ([`commo
 | Prompt da aplicação | O `prompt.md` de cada fluxo (o do explore tem 4.215 bytes), mais o pedido do formato quando há saída estruturada | O repo |
 | Contexto automático | `CLAUDE.md` e `AGENTS.md` (1.174 bytes), skills, o prompt interno do Claude Code (não medido) | O repo e o CLI |
 | Ferramentas | As padrão do CLI, inclusive Bash, edição e subagentes | O CLI e as configurações |
-| Execução | `run()` do Sandcastle; o explore usa `runWithExtraction`, que retoma a sessão para extrair a resposta | O repo |
+| Execução | `run()` do Sandcastle; o explore usa [`runWithExtraction`](../../.sandcastle/agent-workflows/shared/run-with-extraction.ts), que retoma a sessão para extrair a resposta | O repo |
 | Isolamento | `noSandbox()`: o agente roda no próprio runner. O que separa é o job (`contents: read` no explore), o checkout sem credencial e o [`blindar.sh`](../../scripts/fabrica/blindar.sh) | Workflow e repo |
 | Políticas do provedor | Termos de uso, limites da conta e o que o modelo recusa | Anthropic |
 
@@ -45,7 +45,8 @@ Proteções que a camada dá e que um caminho mais curto precisa manter ou repor
 | `--tools ""` | Todas as ferramentas embutidas | Investigar. Não afeta ferramentas MCP: sem `--safe-mode`, é preciso negá-las à parte |
 | `--system-prompt` | O prompt interno inteiro, trocado pelo texto dado | As instruções de ferramenta e de segurança desse prompt; o que a tarefa precisar passa a ser nosso ([aviso](https://code.claude.com/docs/en/cli-reference#system-prompt-flags)) |
 | `--disable-slash-commands` | Skills e comandos | Os procedimentos das skills. Já contido em `--safe-mode` |
-| `--json-schema` | Nada; valida a saída no CLI | Nenhuma. Mas entrega em `structured_output`, que o `Output.object` do Sandcastle não lê: ele procura uma etiqueta no texto |
+| `--json-schema` | Nada; valida a saída no CLI | Nenhuma. Mas entrega em `structured_output`, que o `Output.object` do Sandcastle não lê: ele procura uma tag XML no texto |
+| `--restricted` | Bash e as outras ferramentas que rodam código, WebFetch e as configurações de usuário, projeto e local; prende as de arquivo ao diretório de trabalho | Reproduzir um problema rodando código. É o modo do CLI para avaliações e serve a uma tarefa que precise ler arquivos. Recusa `bypassPermissions`, que o Sandcastle liga por padrão: exige passar outro `permissionMode`. Fica fora dos braços porque `--tools ""` já tira mais |
 | `--bare` | Descoberta de hooks, skills, MCP, memória e `CLAUDE.md` | O login OAuth: [não lê `CLAUDE_CODE_OAUTH_TOKEN`](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token) e pede chave de API. Fica fora dos braços |
 
 Não conferido: o que o CLI ainda acrescenta ao pedido com `--safe-mode --tools "" --system-prompt`. Só o uso de tokens de uma execução real mostra.
