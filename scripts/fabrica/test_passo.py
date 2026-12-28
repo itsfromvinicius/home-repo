@@ -6,15 +6,14 @@ from unittest import mock
 from scripts.fabrica import passo
 from scripts.freios.github_api import registro_datado
 from scripts.freios.registro_da_pr import conferir, pr_lida
+from scripts.freios.test_cartao_da_pr import CARTAO
 
 REPO = "itsfromvinicius/fabrica-teste"
 RAMO = "agent/issue-7-99"
 VELHO, HEAD = "a" * 40, "b" * 40
-CORPO = f"""## Summary
-
-**Door:** two-way
-
-**Atenção:** BAIXA
+CORPO = (
+    CARTAO.partition("## Summary")[0]
+    + f"""## Summary
 
 **Categoria:** conserto
 
@@ -22,6 +21,7 @@ Closes https://github.com/{REPO}/issues/7
 
 Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).
 """
+)
 PROVA_DEPOIS = (
     f"\n## Prova real\n\nProva depois de entrar\nHead: {HEAD}\n\n"
     "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter.\n"
