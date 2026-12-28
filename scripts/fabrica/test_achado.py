@@ -57,8 +57,10 @@ class NaFila(unittest.TestCase):
         self.assertEqual({9}, fila.livres(cliente_com({858: ABERTA}), fila_atual, 1))
 
     def test_pr_que_entrou_em_outra_branch_ainda_nao_esta_na_main(self):
-        cliente = cliente_com({858: pr("closed", True, "outra")})
-        self.assertEqual(set(), fila.livres(cliente, [pedido()], 1))
+        for base in ("develop", "outra"):
+            with self.subTest(base=base):
+                cliente = cliente_com({858: pr("closed", True, base)})
+                self.assertEqual(set(), fila.livres(cliente, [pedido()], 1))
 
     def test_outra_pr_do_mesmo_achado_ja_mesclada_libera(self):
         cliente = cliente_com({858: ABERTA, 864: ENTROU}, [comentario(864)])
@@ -104,7 +106,13 @@ class NaFila(unittest.TestCase):
         self.assertEqual(["PATCH", "POST"], [um.args[0] for um in escrita.pedir.call_args_list])
 
     def test_rele_issue_antes_de_fechar_e_nao_escreve_se_mudou(self):
-        for atual in (issue_atual(body=corpo() + "nota nova"), issue_atual(labels=[]), issue_atual(state="closed")):
+        for atual in (
+            issue_atual(body=corpo() + "nota nova"),
+            issue_atual(body=corpo().removesuffix(MARCA)),
+            issue_atual(labels=[]),
+            issue_atual(labels=[{"name": fila.IMPLEMENTAR}, {"name": fila.ATIVA}]),
+            issue_atual(state="closed"),
+        ):
             with self.subTest(atual=atual):
                 escrita = mock.Mock()
                 achado.descartar(cliente_com({858: FECHADA}, issue=atual), escrita, [pedido()])
