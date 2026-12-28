@@ -105,6 +105,17 @@ class Documentos(unittest.TestCase):
                 limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00"))
                 self.assertEqual(limpo, frase.format("[segredo]"))
 
+    def test_total_protege_so_o_proprio_numero(self):
+        for frase in (
+            "troquei a senha e o valor novo é ",
+            "a senha do app e o saldo ficam no caderno, é ",
+            "a senha do cartao e o saldo eu te passo: ",
+            "mudei a senha e o total é 1500 e a nova é ",
+            "mudei a senha e o total que eu paguei é 1500, a nova: ",
+        ):
+            with self.subTest(frase=frase):
+                self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
+
     def test_segunda_senha_explicada_com_saldo_no_meio_sai(self):
         frase = "a senha que eu uso era {} e a que mostra o extrato e o saldo é {}"
         limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00", "1111" + "11"))
