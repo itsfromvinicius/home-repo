@@ -16,7 +16,15 @@ def vistos(*linhas):
 
 class Assercoes(unittest.TestCase):
     def test_constante(self):
-        for linha in ("self.assertTrue(True)", "self.assertEqual(-1, (1, 2))", "assert True", "assert 1 == 1"):
+        for linha in (
+            "self.assertTrue(True)",
+            "self.assertEqual(-1, (1, 2))",
+            "assert True",
+            "assert 1 == 1",
+            "self.assertTrue(1 == 1)",
+            "self.assertFalse(1 > 2)",
+            "self.assertEqual({'a': 1}, {'a': 2})",
+        ):
             self.assertEqual(vistos(linha), ["assert-constante"], linha)
 
     def test_valor_de_verdade_nao_e_constante(self):
@@ -25,6 +33,14 @@ class Assercoes(unittest.TestCase):
             "self.assertEqual(f(), 1)",
             "assert x",
             "self.assertTrue((f(),))",
+            "self.assertTrue(f() > 1)",
+            "self.assertTrue(1 > f())",
+            "self.assertEqual({'a': f()}, {'a': 1})",
+            "self.assertEqual({**x}, {})",
+            "self.assertEqual({f(): 1}, {1: 1})",
+            "self.assertTrue()",
+            "self.assertTrue(x == x < y)",
+            "self.assertTrue(x > x)",
             "self.fail('x')",
         ):
             self.assertEqual(vistos(linha), [], linha)
@@ -34,17 +50,20 @@ class Assercoes(unittest.TestCase):
             "self.assertEqual(self.subir(), self.subir())",
             "self.assertNotEqual(uid(), uid())",
             "assert x == x",
+            "self.assertTrue(x == x)",
         ):
             self.assertEqual(vistos(linha), ["mesma-expressao"], linha)
 
     def test_esperado_calculado_pela_mesma_funcao(self):
         self.assertEqual(vistos("self.assertEqual(selo(a), selo(b))"), ["mesma-funcao"])
+        self.assertEqual(vistos("self.assertTrue(selo(a) == selo(b))"), ["mesma-funcao"])
         self.assertEqual(vistos("esperado = selo(a)", "self.assertEqual(selo(b), esperado)"), ["mesma-funcao"])
 
     def test_nao_ha_esperado_quando_se_espera_diferenca_ou_o_nome_muda_de_valor(self):
         self.assertEqual(vistos("self.assertNotEqual(selo(a), selo(b))"), [])
         self.assertEqual(vistos("x = 1", "x = selo(a)", "self.assertEqual(selo(b), x)"), [])
         self.assertEqual(vistos("self.assertEqual(len(a), len(b))"), [])
+        self.assertEqual(vistos("self.assertEqual(json.loads(a), json.loads(b))"), [])
         self.assertEqual(vistos("self.assertEqual(ler(a), escrever(b))"), [])
 
 

@@ -82,6 +82,8 @@ def inventariar(raiz, alvos):
     omissoes += [
         f"{outras} arquivos de teste em JS/TS não são lidos",
         "asserções em auxiliares fora de test*.py não são lidas",
+        "resultado de chamada usado com await, índice ou atributo não é comparado",
+        "linhas iguais numa tabela de subTest e testes fora de classe não contam como corpo repetido",
     ]
     return dict(
         alvos=list(alvos),

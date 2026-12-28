@@ -22,12 +22,17 @@ GENERICAS = {
     "bool",
     "bytes",
     "dict",
+    "dirname",
+    "dumps",
     "float",
     "int",
     "len",
     "list",
+    "loads",
     "max",
     "min",
+    "normpath",
+    "realpath",
     "repr",
     "round",
     "set",
@@ -60,19 +65,28 @@ def _constante(no):
         return _constante(no.operand)
     if isinstance(no, (ast.Tuple, ast.List, ast.Set)):
         return all(_constante(item) for item in no.elts)
+    if isinstance(no, ast.Dict):
+        return all(_constante(item) for item in no.keys + no.values)
+    if isinstance(no, ast.Compare):
+        return all(_constante(item) for item in [no.left, *no.comparators])
     return isinstance(no, ast.Constant)
+
+
+def _lados(teste):
+    if isinstance(teste, ast.Compare) and len(teste.ops) == 1 and isinstance(teste.ops[0], (ast.Eq, ast.Is)):
+        return [teste.left, teste.comparators[0]]
+    return [teste]
 
 
 def _comparados(no):
     if isinstance(no, ast.Assert):
-        teste = no.test
-        if isinstance(teste, ast.Compare) and len(teste.ops) == 1 and isinstance(teste.ops[0], (ast.Eq, ast.Is)):
-            return [teste.left, teste.comparators[0]]
-        return [teste]
+        return _lados(no.test)
     if not isinstance(no, ast.Call) or not isinstance(no.func, ast.Attribute):
         return []
     if no.func.attr in IGUALDADE and len(no.args) >= 2:
         return no.args[:2]
+    if no.func.attr == "assertTrue" and no.args:
+        return _lados(no.args[0])
     return no.args[:1] if no.func.attr in DE_UM_VALOR else []
 
 
