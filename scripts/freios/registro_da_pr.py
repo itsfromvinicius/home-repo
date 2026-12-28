@@ -10,6 +10,7 @@ from typing import Optional
 
 from scripts.freios import saida_utf8
 from scripts.freios.achados import falta_nos_registros
+from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_texto import (
@@ -24,9 +25,12 @@ from scripts.freios.registro_texto import (
     valores_de,
 )
 
-ATENCOES = ("BAIXA", "MÉDIA", "ALTA")
 FRASE = "PROVADO 100% REAL"
 SECAO_DA_PROVA = "Prova real"
+PROVA_DEPOIS = "Prova depois de entrar"
+CAMPOS_DA_PROVA_DEPOIS = ("Provado agora", "Primeiro caso real", "Como desfazer")
+ROTULOS_DA_PROVA_DEPOIS = {sem_caixa_nem_acento(f"{campo}:") for campo in CAMPOS_DA_PROVA_DEPOIS}
+CODIGO_INDENTADO = re.compile(r"^(?: {4}| {0,3}\t)")
 VEREDITO_LIMPO = "CLEAN"
 SEM_ISSUE = "Sem issue"
 CAMINHOS_SENSIVEIS = (
@@ -74,6 +78,7 @@ class Pr:
     base: Optional[str] = None
     categorias_desde: Optional[str] = None
     entrega: Optional[list] = None
+    cartao_desde: Optional[str] = None
 
 
 @dataclass
@@ -128,17 +133,24 @@ def falta_da_categoria(textos, categorias):
 
 
 def categorias_desde(base, pasta):
+    return entrada_na_base(base, pasta, LISTA_DE_CATEGORIAS)
+
+
+def entrada_na_base(base, pasta, arquivo, exigir_historico=False):
     if not base:
         return ""
     comando = ["git", "-C", pasta, "log", "--first-parent", "--diff-filter=A", "-1", "--format=%cI", f"origin/{base}"]
-    feito = subprocess.run([*comando, "--", LISTA_DE_CATEGORIAS], capture_output=True, text=True, check=False)
+    feito = subprocess.run([*comando, "--", arquivo], capture_output=True, text=True, check=False)
+    if exigir_historico and feito.returncode:
+        raise ErroDoGitHub(f"não li o histórico de origin/{base} no GITHUB_WORKSPACE")
     return feito.stdout.strip() if feito.returncode == 0 else ""
 
 
-def pr_lida(dados, repositorio, pasta):
+def pr_lida(dados, repositorio, pasta, exigir_historico=False):
     desde = categorias_desde(dados.get("base"), pasta)
     entrega = faltas_da_entrega(dados["corpo"], dados.get("base"), dados["head"], pasta)
-    return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, **dados)
+    cartao = entrada_na_base(dados.get("base"), pasta, "scripts/freios/cartao_da_pr.py", exigir_historico)
+    return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, cartao_desde=cartao, **dados)
 
 
 def instante(texto):
@@ -209,13 +221,23 @@ def veredito_que_reprova(todos, head):
     return next((veredito for veredito in vereditos if veredito != VEREDITO_LIMPO), None)
 
 
+class EsperaRevisao(str):
+    titulo = "Esperando revisão"
+    motivo = "Só falta a revisão desta versão. Até lá, a mudança não pode entrar."
+
+
 def falta_sem_registro_do_head(todos, head):
     if not todos:
-        return (
+        return EsperaRevisao(
             "nenhum comentário ou revisão da PR é o registro de revisão independente "
             '(linhas "Veredito: CLEAN", "Head: <SHA>", "Autor:", "Revisor:" e "Risco:")'
         )
-    return falta_do_head(todos[-1], head, "o registro de revisão mais recente")
+    falta = falta_do_head(todos[-1], head, "o registro de revisão mais recente")
+    for textos in todos:
+        heads = valores_de(textos, "Head")
+        if len(heads) != 1 or not SHA_INTEIRO.fullmatch(heads[0].lower()) or heads[0].lower() == head:
+            return falta
+    return EsperaRevisao(falta)
 
 
 def falta_da_revisao(registros, head, autor_da_pr):
@@ -236,26 +258,57 @@ def falta_da_revisao(registros, head, autor_da_pr):
     return None if None in faltas else faltas[-1]
 
 
+def secao_da_prova_no_corpo(corpo):
+    return trecho_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
+
+
+def linhas_da_prova(trecho):
+    return [linha.texto for linha in trecho if linha.vale and not CODIGO_INDENTADO.match(linha.crua)]
+
+
+def marca_de_prova_depois(prova):
+    return any(igual(texto.removesuffix(":"), PROVA_DEPOIS) for texto in prova)
+
+
+def prova_depois_de_entrar(corpo):
+    return marca_de_prova_depois(linhas_da_prova(secao_da_prova_no_corpo(corpo) or []))
+
+
 def falta_da_prova(corpo, head):
-    trecho = trecho_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
+    trecho = secao_da_prova_no_corpo(corpo)
     if trecho is None:
         return f'atenção ALTA: o corpo não tem a seção "{SECAO_DA_PROVA}"'
     parcial = marca_de_prova_parcial("\n".join(linha.crua for linha in trecho))
     if parcial:
         return (
-            f'atenção ALTA: a seção "{SECAO_DA_PROVA}" diz {parcial}: prova parcial não vale como {FRASE}; '
+            f'atenção ALTA: a seção "{SECAO_DA_PROVA}" diz {parcial}: prova parcial não vale; '
             "prove o que falta e escreva a nota sem NÃO COBERTO nem BLOQUEADA"
         )
-    return falta_do_texto_da_prova([linha.texto for linha in trecho if linha.vale], head)
-
-
-def falta_do_texto_da_prova(prova, head):
-    if FRASE not in prova:
-        return f'atenção ALTA: a seção "{SECAO_DA_PROVA}" não tem a linha {FRASE} (a frase sozinha na linha)'
+    prova = linhas_da_prova(trecho)
     sem_head = falta_do_head(prova, head, f'a seção "{SECAO_DA_PROVA}"')
     if sem_head:
         return f"atenção ALTA: {sem_head}"
-    explicacao = " ".join(t for t in prova if t and not igual(t, FRASE) and not igual(t.split(":")[0], "Head"))
+    if marca_de_prova_depois(prova):
+        return falta_da_prova_depois(prova)
+    return falta_do_texto_da_prova(prova)
+
+
+def falta_da_prova_depois(prova):
+    faltam = [f'"{campo}:"' for campo in CAMPOS_DA_PROVA_DEPOIS if not valores_de(prova, campo)]
+    if faltam:
+        return f'atenção ALTA: "{PROVA_DEPOIS}" precisa das linhas com valor: {", ".join(faltam)}'
+    return None
+
+
+def falta_do_texto_da_prova(prova):
+    explicacao = " ".join(
+        t
+        for t in prova
+        if t
+        and sem_caixa_nem_acento(t) not in ROTULOS_DA_PROVA_DEPOIS
+        and not igual(t, FRASE)
+        and not igual(t.split(":")[0], "Head")
+    )
     if len(explicacao) >= MINIMO_DA_PROVA:
         return None
     return (
@@ -325,6 +378,11 @@ def faltas_da_conferencia(pr, quadro):
     return pr.entrega
 
 
+def cartao_exigido(pr):
+    desde, criada = instante(pr.cartao_desde), instante(pr.criada)
+    return desde and (not criada or criada >= desde)
+
+
 def conferir(pr):
     linhas = linhas_que_valem(pr.corpo)
     textos = [linha.texto for linha in linhas]
@@ -336,18 +394,27 @@ def conferir(pr):
         falta_da_issue(linhas, pr.repositorio),
         *faltas_da_conferencia(pr, quadro),
     ]
+    if cartao_exigido(pr):
+        faltas.extend(faltas_do_cartao(pr.corpo))
     faltas = [falta for falta in faltas if falta]
     if faltas:
-        return False, mensagem_de_falha(pr, faltas)
+        mensagem = mensagem_de_falha(pr, faltas)
+        if len(faltas) == 1 and isinstance(faltas[0], EsperaRevisao):
+            return False, EsperaRevisao(mensagem)
+        return False, mensagem
     if pr.entrega is not None:
         return True, f"registro da PR ok no head {pr.head}: entrega do dono, só arquivos novos, sem revisor"
-    prova = f", {FRASE}" if quadro.alta else ""
+    prova = ", seção Prova real conferida" if quadro.alta else ""
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 
 def ler_da_api(env):
     dados = ler_pr(Cliente(env), env["PR"])
-    return pr_lida(dados, env["GITHUB_REPOSITORY"], env.get("GITHUB_WORKSPACE") or ".")
+    checkout = env.get("GITHUB_WORKSPACE")
+    actions = env.get("GITHUB_ACTIONS") == "true"
+    if actions and not checkout:
+        raise ErroDoGitHub("sem GITHUB_WORKSPACE para consultar o histórico da base")
+    return pr_lida(dados, env["GITHUB_REPOSITORY"], checkout or ".", exigir_historico=actions)
 
 
 def main(env):
@@ -366,6 +433,11 @@ def main(env):
         )
         return 1
     ok, mensagem = conferir(pr)
+    if isinstance(mensagem, EsperaRevisao) and env.get("GITHUB_ACTIONS") == "true":
+        print(f"::error title={mensagem.titulo}::{mensagem.motivo}")
+        if env.get("GITHUB_STEP_SUMMARY"):
+            with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as resumo:
+                print(f"## {mensagem.titulo}\n\n{mensagem.motivo}", file=resumo)
     print(mensagem)
     return 0 if ok else 1
 

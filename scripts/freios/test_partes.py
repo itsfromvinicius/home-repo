@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.freios import partes
 from scripts.freios.contexto import carregar_json
@@ -45,6 +46,28 @@ class ASomaDasPartes(unittest.TestCase):
             self.assertLess(sum(pesos[m] for m in {partes.modulo(t) for t in fatia}), sum(pesos.values()) / 3)
 
 
+class PulosDeVideo(unittest.TestCase):
+    def rodar(self, motivo, nome="scripts.video.test_exemplo", exigir="1"):
+        class Exemplo(unittest.TestCase):
+            def runTest(self):
+                self.skipTest(motivo)
+
+        with patch.dict(os.environ, EXIGIR_FFMPEG=exigir):
+            return partes.Cronometrada(nome, [Exemplo()]).run(unittest.TestResult())
+
+    def test_pulo_de_ffmpeg_ou_ffprobe_reprova_a_parte_e_mostra_o_motivo(self):
+        for motivo in ("sem ffmpeg", "precisa de FFprobe"):
+            resultado = self.rodar(motivo)
+            self.assertFalse(resultado.wasSuccessful())
+            self.assertIn(motivo, resultado.failures[0][1])
+
+    def test_nao_reprova_outros_pulos_nem_a_rodada_local(self):
+        self.assertTrue(self.rodar("Chromium indisponível").wasSuccessful())
+        self.assertTrue(self.rodar("sem ffmpeg", nome="scripts.test_outro").wasSuccessful())
+        for valor in ("0", "2"):
+            self.assertTrue(self.rodar("sem ffmpeg", exigir=valor).wasSuccessful())
+
+
 class OComando(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
@@ -52,12 +75,22 @@ class OComando(unittest.TestCase):
         self.pasta = Path(pasta.name)
 
     def modulo(self, nome, corpo):
-        (self.pasta / f"test_{nome}.py").write_text(f"import unittest\nclass T(unittest.TestCase):\n    def test_{nome}(self):\n        {corpo}\n", encoding="utf-8")
+        (self.pasta / f"test_{nome}.py").write_text(
+            f"import unittest\nclass T(unittest.TestCase):\n    def test_{nome}(self):\n        {corpo}\n",
+            encoding="utf-8",
+        )
 
     def rodar(self, parte):
         ambiente = {**os.environ, "PARTE": parte, "PYTHONPATH": str(RAIZ)}
-        return subprocess.run([sys.executable, "-m", "unittest", "scripts.freios.partes"], cwd=self.pasta, env=ambiente,
-                              capture_output=True, text=True, encoding="utf-8", check=False)
+        return subprocess.run(
+            [sys.executable, "-m", "unittest", "scripts.freios.partes"],
+            cwd=self.pasta,
+            env=ambiente,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
 
     def codigos(self):
         return [int(self.rodar(f"{n}/2").returncode != 0) for n in (1, 2)]
@@ -69,7 +102,9 @@ class OComando(unittest.TestCase):
         registro = "".join(self.rodar(f"{n}/2").stderr for n in (1, 2))
         novas = partes.regravar(registro, {"medido_em": "x", "modulos": {"test_a": 9.0, "test_z": 1.0}})
         self.assertEqual(novas["modulos"], {"test_z": 1.0})
-        self.assertEqual(partes.regravar("..tempo-de-modulo test_a 3.50", novas)["modulos"], {"test_a": 3.5, "test_z": 1.0})
+        self.assertEqual(
+            partes.regravar("..tempo-de-modulo test_a 3.50", novas)["modulos"], {"test_a": 3.5, "test_z": 1.0}
+        )
         with self.assertRaises(ValueError):
             partes.regravar("Ran 2 tests", novas)
 
@@ -82,7 +117,11 @@ class OComando(unittest.TestCase):
         self.modulo("a", "pass")
         self.modulo("b", "pass")
         (self.pasta / "test_c.py").write_text("import nao_existe\n", encoding="utf-8")
-        self.assertEqual(self.codigos(), [1, 1])
+        for parte in ("1/2", "2/2"):
+            resposta = self.rodar(parte)
+            self.assertNotEqual(resposta.returncode, 0)
+            self.assertIn("módulo(s) de teste não carregaram", resposta.stderr)
+            self.assertIn("No module named 'nao_existe'", resposta.stderr)
 
     def test_parte_vazia_nao_passa(self):
         self.modulo("a", "pass")

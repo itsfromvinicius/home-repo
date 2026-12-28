@@ -51,6 +51,58 @@ def prints_recebidos(nome, prints):
 
 
 class Fluxos(unittest.TestCase):
+    def test_cada_agente_pede_o_papel_do_seu_modelo(self):
+        for nome in (*FLUXOS, "update-branch"):
+            with self.subTest(nome=nome):
+                pasta = ".sandcastle" if nome == "update-branch" else ".sandcastle/agent-workflows"
+                codigo = (RAIZ / pasta / nome / f"{nome}.ts").read_text(encoding="utf-8")
+                papel = "analysis" if nome in ("review", "explore") else "implementation"
+                self.assertEqual([f'"{papel}"'], re.findall(r"agent:\s*claudeAgent\(([^)]*)\)", codigo))
+
+    def test_prompts_deixam_a_suite_inteira_para_o_ci(self):
+        for nome in ("implement", *DE_PR):
+            with self.subTest(nome=nome):
+                prompt = (RAIZ / f".sandcastle/agent-workflows/{nome}/prompt.md").read_text(encoding="utf-8")
+                comandos = re.findall(r"freios\.py --tudo[^`\n]*", prompt)
+                self.assertEqual(comandos, ["freios.py --tudo --sem-testes --base origin/{{BASE_REF}}"])
+                self.assertIn("unittest <affected modules>", prompt)
+                self.assertNotIn("unittest discover", prompt)
+
+    def test_actions_write_fica_so_nos_fluxos_e_jobs_confiaveis(self):
+        workflows = RAIZ / ".github/workflows"
+        confiaveis = {
+            "agent-loop.yml",
+            "reexecutar-registro-da-pr.yml",
+            "agent-promote-behind.yml",
+            "agent-update-branch.yml",
+        }
+        com_escrita = {
+            caminho.name
+            for caminho in workflows.glob("*.yml")
+            if re.search(
+                r"(?m)^\s*(?:actions:\s*write|permissions:\s*write-all)\s*$", caminho.read_text(encoding="utf-8")
+            )
+        }
+        self.assertEqual(com_escrita, confiaveis)
+        texto, partes = jobs("update-branch")
+        self.assertIn("permissions: {}", texto.split("\njobs:")[0])
+        self.assertNotIn("pull_request_target", texto)
+        self.assertIn("github.ref == 'refs/heads/main'", partes["liberar"])
+        self.assertNotIn("actions: write", partes["update-branch"])
+        self.assertNotIn("FACTORY_PAT", partes["update-branch"])
+        self.assertEqual(partes["publish"].count("actions/checkout@"), 1)
+        self.assertIn("ref: ${{ github.sha }}", partes["publish"])
+        for fluxo in ("loop", "promote-behind"):
+            with self.subTest(fluxo=fluxo):
+                fonte, _ = jobs(fluxo)
+                self.assertEqual(fonte.count("actions/checkout@"), 1)
+                self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", fonte)
+                self.assertNotIn("github.event.pull_request.head.sha", fonte)
+        reexecutar = (workflows / "reexecutar-registro-da-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("  issue_comment:", reexecutar)
+        self.assertEqual(reexecutar.count("actions/checkout@"), 1)
+        self.assertNotIn("ref:", reexecutar)
+
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
             _, partes = jobs(nome)
@@ -116,6 +168,13 @@ class Fluxos(unittest.TestCase):
         trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
         self.assertIn("exit 1", trecho)
 
+    def test_o_ramo_nao_decide_a_entrada(self):
+        for nome in (*DE_PR, "loop"):
+            self.assertNotIn("agent/issue-", jobs(nome)[0])
+        for nome in DE_PR:
+            self.assertIn("agent:loop", jobs(nome)[1]["liberar"])
+        self.assertIn("steps.liberar.outputs.limpo", jobs("review")[1]["liberar"])
+
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
         texto, partes = jobs("loop")
         self.assertEqual(["next-step"], list(partes))
@@ -124,6 +183,9 @@ class Fluxos(unittest.TestCase):
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
         self.assertIn("github.event.label.name == 'agent:blocked'", texto)
+        self.assertIn("types: [labeled, unlabeled]", texto)
+        self.assertIn("github.event.action == 'unlabeled' && github.event.label.name == 'agent:loop'", texto)
+        self.assertIn("SAIDA:", texto)
         self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", texto)
         self.assertEqual(1, texto.count("actions/checkout@"))
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", texto)

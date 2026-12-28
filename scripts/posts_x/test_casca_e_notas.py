@@ -68,6 +68,7 @@ class NoAparelho(unittest.TestCase):
           assert.equal(ler(raiz+nome+'?so=a'),undefined);
           assert.ok(!urls.includes(raiz+nome));
         }
+        for(const fim of ['','?s=a','#t=0.001','?s=a#t=0.001']) assert.equal(ler(raiz+'img/x.mp4'+fim),undefined);
         assert.equal(ler(raiz,'POST'),undefined);
         assert.equal(ler(raiz+'escrita','POST'),undefined);
         assert.equal(ler(raiz+'../index.html'),undefined);

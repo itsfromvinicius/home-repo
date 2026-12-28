@@ -35,9 +35,9 @@ def ler(numero):
     return json.loads(rodar("gh", "pr", "view", str(numero), "--json", CAMPOS))
 
 
-def exigidos_pelo_ruleset(ramo):
+def exigidos_pelo_ruleset(ramo, consultar):
     try:
-        regras = json.loads(rodar("gh", "api", "repos/{owner}/{repo}/rules/branches/%s?per_page=100" % ramo))
+        regras = consultar("repos/{owner}/{repo}/rules/branches/%s?per_page=100" % ramo)
     except Fail as e:
         if any(sinal in e.error for sinal in SEM_PROTECAO):
             return set()
@@ -48,20 +48,22 @@ def exigidos_pelo_ruleset(ramo):
         if regra["type"] == "required_status_checks"
         for c in regra["parameters"]["required_status_checks"]
     ]
-    return {c["context"] for c in checks} - {REGISTRO}
+    return {c["context"] for c in checks}
 
 
 def exigidos():
     regra = rodar("gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").strip()
+    return obrigatorios(regra, lambda rota: json.loads(rodar("gh", "api", rota))) - {REGISTRO}
+
+
+def obrigatorios(regra, consultar):
     try:
-        contextos = json.loads(
-            rodar("gh", "api", "repos/{owner}/{repo}/branches/%s/protection/required_status_checks" % regra)
-        )["contexts"]
+        contextos = consultar("repos/{owner}/{repo}/branches/%s/protection/required_status_checks" % regra)["contexts"]
     except Fail as e:
         if any(sinal in e.error for sinal in SEM_PROTECAO):
-            return exigidos_pelo_ruleset(regra)
+            return exigidos_pelo_ruleset(regra, consultar)
         raise
-    return set(contextos) - {REGISTRO}
+    return set(contextos)
 
 
 def conferir_o_que_foi_enviado(pr):

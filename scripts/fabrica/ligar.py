@@ -24,8 +24,14 @@ MODELO = Path(__file__).with_name("chamada.yml")
 CHECKS = ("Fábrica / Freios", "Fábrica / Auditoria de dependências")
 PREFIXO = "fabrica/chamada-"
 CORPO = (
+    "## Para decidir\n\n- Muda: quem envia código passa pelas verificações da Fábrica.\n"
+    "- Blast Radius: uma falha pode bloquear entregas neste projeto.\n"
+    "- Desfazer: remova a chamada e restaure as exigências anteriores da branch.\n"
+    "- Provado: a chamada aponta para {etiqueta}.\n- Falta provar: execução no projeto.\n"
+    "- Decisão: aprovar a ligação à Fábrica.\n- Recomendo: espere a primeira execução passar.\n"
+    "- Tela: não muda\n- Door: two-way\n- Atenção: ALTA\n\n"
     "## Summary\n\nLiga este repositório às travas do home-repo, pela etiqueta `{etiqueta}`. As travas não são copiadas: "
-    "só este arquivo de chamada entra aqui.\n\n## Merge Danger\n\nAtenção: ALTA\n\nCategoria: freio\n\nSem issue\n"
+    "só este arquivo de chamada entra aqui.\n\n## Merge Danger\n\nCategoria: freio\n\nSem issue\n"
 )
 
 
