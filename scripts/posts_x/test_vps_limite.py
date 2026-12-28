@@ -47,6 +47,19 @@ class LimiteQuePisca(ComVps):
                 self.assertEqual(self.fase_e_parado("pisca_limite"), ("duvida", True))
                 self.assertEqual((self.pasta / destino.PARADO).read_text(encoding="utf-8"), motivo)
 
+    def test_leitura_do_aviso_que_falha_nao_impede_de_achar_o_post(self):
+        ler, falhas = vps_tela._lido, [RuntimeError("a página trocou")]
+
+        def falhar_uma_vez(pagina):
+            if self.falso.envios and falhas:
+                raise falhas.pop()
+            return ler(pagina)
+
+        self.post(("one", 0))
+        with mock.patch.object(vps_tela, "_lido", falhar_uma_vez):
+            self.assertEqual(self.fase_e_parado("so_no_perfil"), ("saiu", False))
+        self.assertEqual(falhas, [])
+
     def test_post_perdido_sem_aviso_nao_para_o_robo(self):
         self.post(("one", 0))
         self.assertEqual(self.fase_e_parado("perdido"), ("duvida", False))

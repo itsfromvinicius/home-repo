@@ -184,7 +184,8 @@ def _procurar(pagina, partes, achados, espera):
         _na_tela(pagina, partes, achados, desde)
         if len(achados) == len(partes):
             return
-        limites += LIMITE_DO_X.findall(_lido(pagina))
+        with contextlib.suppress(Exception):
+            limites += LIMITE_DO_X.findall(_lido(pagina))
         pagina.wait_for_timeout(500)
     sem_aviso(pagina)
 
