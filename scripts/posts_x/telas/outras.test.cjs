@@ -22,9 +22,6 @@ class Elemento {
     this.open = false;
     this.onclose();
   }
-  contains() {
-    return false;
-  }
   setAttribute() {}
 }
 
@@ -80,6 +77,49 @@ test("só confirma e avança depois do 200; toque repetido não envia outro pedi
   assert.ok(achar(leitura, "Aprovada · salvo."));
   assert.ok(achar(leitura, "Texto de B"));
   assert.ok(!achar(leitura, "Texto de A"));
+});
+
+function servidorQuePerdeRespostas(t) {
+  const estado = { pendentes: [linha("A"), linha("B")], voltas: [], grava: true };
+  let agora = 0;
+  t.mock.method(performance, "now", () => (agora += 1000));
+  globalThis.fetch = async (_url, opcoes) => {
+    const { acao, id, tentativa } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta(structuredClone({ ...hoje, ...estado }));
+    if (estado.grava && acao === "desfazer") {
+      estado.pendentes.unshift(estado.voltas.pop().cartao);
+    } else if (estado.grava) {
+      const [cartao] = estado.pendentes.splice(0, 1);
+      assert.equal(cartao.id, id);
+      estado.voltas.push({ cartao, tentativa });
+    }
+    throw new TypeError("resposta perdida");
+  };
+  return estado;
+}
+
+test("resposta perdida: a tela confere e mostra o que o servidor guardou", async (t) => {
+  const { abrir, leitura } = pagina();
+  const estado = servidorQuePerdeRespostas(t);
+  await import("./outras.mjs?caso=perdida");
+  await abrir.onclick();
+  await achar(leitura, "Aprovar").onclick();
+  assert.ok(achar(leitura, "Aprovada · salvo."));
+  assert.ok(achar(leitura, "Texto de B"));
+  await achar(leitura, "Desfazer").onclick();
+  assert.ok(achar(leitura, "Decisão desfeita."));
+  assert.ok(achar(leitura, "Texto de A"));
+  estado.grava = false;
+  await achar(leitura, "Aprovar").onclick();
+  assert.ok(achar(leitura, "Não deu para salvar. A ideia voltou."));
+  assert.ok(achar(leitura, "Texto de A"));
+  const [cartao] = estado.pendentes.splice(0, 1);
+  estado.voltas.push({ cartao, tentativa: "de-outra-tela" });
+  await achar(leitura, "Recusar").onclick();
+  assert.ok(achar(leitura, "Esta ideia já tinha uma decisão salva."));
+  assert.ok(achar(leitura, "Texto de B"));
+  await achar(leitura, "Desfazer").onclick();
+  assert.ok(achar(leitura, "Não deu para desfazer. A decisão foi mantida."));
 });
 
 test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {

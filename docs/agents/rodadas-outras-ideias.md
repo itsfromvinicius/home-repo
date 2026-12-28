@@ -4,7 +4,7 @@ Cada cartão traz a ideia inteira, com o assunto acima. A linha de contexto vem 
 
 A rodada escolhe até cinco pendentes, uma por assunto. Prioriza não vencidas e usa autoria, pontos e data como desempates. Exclui texto igual a aprovado, peça já publicada e texto ou rascunho próximo de publicação anterior. A comparação usa palavras normalizadas: coincidência integral ou pelo menos quatro termos comuns e dois terços de interseção sobre a união. Não é uma classificação semântica. Nenhuma exclusão muda a caixa.
 
-A confirmação depende de HTTP 200. Erro conserva a ideia e o aviso não expira. **Desfazer** restaura a última decisão da rodada; o servidor exige o token ativo. O journal guarda ação, status HTTP e hora UTC. Não registra texto, IDs ou tokens.
+A confirmação depende de HTTP 200. Sem ele, a tela consulta a rodada e mostra o que o servidor guardou. Se nada foi salvo, a ideia fica e o aviso não expira. **Desfazer** restaura a última decisão da rodada; o servidor exige o token ativo. O journal guarda ação, status HTTP e hora UTC. Não registra texto, IDs ou tokens.
 
 ```sh
 journalctl --user -u meus-posts.service -g 'outras-ideias decisao='

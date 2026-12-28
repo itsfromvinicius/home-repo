@@ -10,6 +10,11 @@ let mensagem = "";
 let falha = false;
 let ultimoToque = -Infinity;
 let corpoDaSessao;
+const CONFIRMACOES = {
+  aprovar: "Aprovada · salvo.",
+  recusar: "Recusada · salvo.",
+  desfazer: "Decisão desfeita.",
+};
 
 function incluir(pai, tag, texto) {
   const filho = document.createElement(tag);
@@ -158,41 +163,65 @@ function aplicar(nome, operacao) {
   if (nome === "desfazer") {
     sessao.voltas.pop();
     sessao.pendentes.unshift(operacao.cartao);
-    aba = "hoje";
-    mensagem = "Decisão desfeita.";
   } else {
     sessao.pendentes.shift();
     sessao.voltas.push(operacao);
-    mensagem = nome === "aprovar" ? "Aprovada · salvo." : "Recusada · salvo.";
   }
+}
+
+function mesmaRodada(dados) {
+  return dados.dia === sessao?.dia && dados.rodada === sessao?.rodada;
+}
+
+function estaPendente({ id }) {
+  return sessao.pendentes.some((cartao) => cartao.id === id);
+}
+
+async function conferir(nome, { cartao, tentativa }) {
+  const dados = await pedir({ acao: "hoje" });
+  if (!mesmaRodada(dados)) return false;
+  sessao = dados;
+  return nome === "desfazer" ? estaPendente(cartao) : sessao.voltas.some((volta) => volta.tentativa === tentativa);
+}
+
+async function enviar(nome, operacao) {
+  try {
+    operacao.tentativa ??= globalThis.crypto.randomUUID();
+    await pedir({ acao: nome, id: operacao.cartao.id, tentativa: operacao.tentativa });
+    aplicar(nome, operacao);
+    return true;
+  } catch {
+    return conferir(nome, operacao).catch(() => false);
+  }
+}
+
+function avisoDeFalha(nome, cartao) {
+  if (nome === "desfazer") return "Não deu para desfazer. A decisão foi mantida.";
+  return estaPendente(cartao) ? "Não deu para salvar. A ideia voltou." : "Esta ideia já tinha uma decisão salva.";
 }
 
 function podeGravar(nome) {
   return !trabalho && (nome === "desfazer" || performance.now() - ultimoToque >= 350);
 }
 
+function concluir(nome, cartao, salvou) {
+  trabalho = null;
+  falha = !salvou;
+  mensagem = salvou ? CONFIRMACOES[nome] : avisoDeFalha(nome, cartao);
+  if (salvou && nome === "desfazer") aba = "hoje";
+  ultimoToque = performance.now();
+}
+
 async function gravar(nome, operacao) {
   if (!podeGravar(nome)) return;
-  let atual = vez;
-  try {
-    operacao.tentativa ??= globalThis.crypto.randomUUID();
-    const { cartao, tentativa } = operacao;
-    trabalho = pedir({ acao: nome, id: cartao.id, tentativa });
-    falha = false;
-    mensagem = "Salvando…";
-    desenhar(false);
-    atual = vez;
-    await trabalho;
-    aplicar(nome, operacao);
-  } catch {
-    falha = true;
-    mensagem =
-      nome === "desfazer" ? "Não deu para desfazer. A decisão foi mantida." : "Não deu para salvar. A ideia voltou.";
-  } finally {
-    trabalho = null;
-    ultimoToque = performance.now();
-    if (modal.open && vez === atual) desenhar(!falha);
-  }
+  const antes = sessao.pendentes[0]?.id;
+  trabalho = enviar(nome, operacao);
+  falha = false;
+  mensagem = "Salvando…";
+  desenhar(false);
+  const atual = vez;
+  concluir(nome, operacao.cartao, await trabalho);
+  if (modal.open && vez === atual) desenhar(sessao.pendentes[0]?.id !== antes);
 }
 
 function consultaAtual(atual) {
@@ -200,7 +229,7 @@ function consultaAtual(atual) {
 }
 
 function mostrarSessao(dados) {
-  if (dados.dia !== sessao?.dia || dados.rodada !== sessao?.rodada) {
+  if (!mesmaRodada(dados)) {
     mensagem = "";
     falha = false;
   }
