@@ -56,7 +56,8 @@ class Caixa(unittest.TestCase):
         return f"http://127.0.0.1:{servidor.server_port}/app/"
 
     def test_comando_anexa_na_mesma_ideia_e_recusa_nao_volta(self):
-        ident = comando(self.pasta, "ideia", entrada=TEXTO).split(":")[0]
+        ident, resposta = comando(self.pasta, "ideia", entrada=TEXTO).split(": ")
+        self.assertEqual(resposta, "anotada em Meus posts → Outras ideias\n")
         pedido = {"acao": "abrir", "id": ident}
         self.assertEqual(ideias.consultar(self.pasta, pedido), {"texto": TEXTO, "rascunho": []})
         partes = ["Primeira", "Segunda", "Terceira\ninteira"]
@@ -68,7 +69,8 @@ class Caixa(unittest.TestCase):
         )
         self.assertEqual(ideias.consultar(self.pasta, {})["ideias"][0]["estado"], "aprovada")
         ideias.decidir(self.pasta, pedido | {"acao": "recusar"})
-        self.assertEqual(ideias.anotar(self.pasta, TEXTO.upper()), ident)
+        repetida = comando(self.pasta, "ideia", entrada=TEXTO.upper())
+        self.assertEqual(repetida, f"{ident}: já decidida antes; continua fora de Outras ideias\n")
         self.assertEqual(ideias.consultar(self.pasta, {})["ideias"], [])
         with self.assertRaises(ValueError):
             ideias.consultar(self.pasta, pedido)

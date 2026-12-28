@@ -47,6 +47,10 @@ def _aberta(ideia):
     return ideia.get("estado") not in ("recusada", "publicada", "bloqueada")
 
 
+def na_lista(pasta, ident):
+    return _aberta(_ler(pasta)[ident])
+
+
 def _ordem(ideia):
     return ideia["dono"], ideia.get("pontos", 0), ideia["data"]
 

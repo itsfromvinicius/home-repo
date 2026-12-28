@@ -175,7 +175,10 @@ def _ideia(args):
         ident = ideias.anotar(args.pasta, texto)
     except ValueError as erro:
         sys.exit(str(erro))
-    print(f"{ident}: anotada em Meus posts → Outras ideias")
+    if ideias.na_lista(args.pasta, ident):
+        print(f"{ident}: anotada em Meus posts → Outras ideias")
+    else:
+        print(f"{ident}: já decidida antes; continua fora de Outras ideias")
 
 
 def _rascunho_da_ideia(args):
