@@ -35,6 +35,7 @@ class ComRepo(unittest.TestCase):
         self.escrever("alvo/soma.py", "def soma(a, b):\n    return a + b\n")
         self.escrever("alvo/test_soma.py", TESTE)
         self.escrever("alvo/tela.test.mjs", "")
+        self.escrever("alvo/tela.test.cjs", "")
 
     def escrever(self, nome, texto):
         caminho = self.raiz / nome
@@ -52,7 +53,7 @@ class Inventario(ComRepo):
         self.assertEqual((unica["arquivo"], unica["linha"], unica["sinal"]), ("alvo/test_soma.py", 8, "mesma-funcao"))
         self.assertEqual(unica["custo_do_modulo_s"], "sem dado")
         self.assertIn("1 de 1 módulos sem tempo", dados["omissoes"][0])
-        self.assertIn("1 arquivos de teste em JS/TS não são lidos", dados["omissoes"])
+        self.assertIn("2 arquivos de teste em JS/TS não são lidos", dados["omissoes"])
         self.assertGreaterEqual(dados["leitura_s"], 0)
 
     def test_usa_o_tempo_medido_e_diz_o_que_falhou_na_medicao(self):
@@ -91,6 +92,12 @@ class Comando(ComRepo):
         codigo, saida, erro = self.rodar("nada")
         self.assertEqual((codigo, saida), (2, ""))
         self.assertIn("alvo não existe: nada", erro)
+
+    def test_alvo_fora_do_repo_e_erro(self):
+        codigo, saida, erro = self.rodar("..")
+        self.assertEqual((codigo, saida), (2, ""))
+        self.assertIn("alvo fora do repo: ..", erro)
+        self.assertEqual(self.rodar("alvo/../alvo")[0], 0)
 
     def test_json_com_defeitos(self):
         medido = {"medidos": [], "total_s": 1}

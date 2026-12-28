@@ -7,7 +7,7 @@ from scripts.inventario_testes import repetidos, sinais
 
 TEMPOS = "scripts/freios/tempos.json"
 SEM_DADO = "sem dado"
-OUTRAS_LINGUAGENS = (".test.js", ".test.mjs", ".test.ts", ".test.mts")
+OUTRAS_LINGUAGENS = (".test.js", ".test.cjs", ".test.mjs", ".test.ts", ".test.mts")
 
 
 def nome_do_modulo(arquivo):
@@ -15,7 +15,9 @@ def nome_do_modulo(arquivo):
 
 
 def _arquivos(raiz, alvo):
-    caminho = raiz / alvo
+    caminho = (raiz / alvo).resolve()
+    if not caminho.is_relative_to(raiz):
+        raise FileNotFoundError(f"alvo fora do repo: {alvo}")
     if not caminho.exists():
         raise FileNotFoundError(f"alvo não existe: {alvo}")
     achados = [caminho] if caminho.is_file() else caminho.rglob("*")
