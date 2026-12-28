@@ -121,7 +121,7 @@ def pushes_da_pr(ler, repo, pr):
             daqui = (um.get("head_repository") or {}).get("full_name") == origem
             if origem and daqui and abertura <= instante(um["created_at"]) <= entrada:
                 heads.add(um["head_sha"])
-    return len(heads) or None
+    return len(heads)
 
 
 def ate_entrar(ler, repo, pr):

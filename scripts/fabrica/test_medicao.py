@@ -131,6 +131,20 @@ class Maquinas(unittest.TestCase):
         github = GitHub(execucoes=[execucao(1)], trabalhos={1: tentativas})
         self.assertEqual(medir(github)["trabalhos"], 3)
 
+    def test_copia_da_repeticao_nao_muda_a_espera(self):
+        copia = trabalho("regras", run_attempt=2, created_at=hora("10:30:00"))
+        github = GitHub(execucoes=[execucao(1)], trabalhos={1: [copia, trabalho("regras")]})
+        self.assertEqual(medir(github)["espera_p50_s"], 10)
+
+    def test_trabalho_que_comeca_na_hora_nao_espera(self):
+        github = GitHub(execucoes=[execucao(1)], trabalhos={1: [trabalho("regras", "10:00:00")]})
+        self.assertEqual(medir(github)["espera_p50_s"], 0)
+
+    def test_passo_que_mais_gasta_vem_primeiro(self):
+        dois = [trabalho("curto", fim="10:01:10"), trabalho("longo", fim="10:09:10")]
+        saida = medicao.texto(medir(GitHub(execucoes=[execucao(1)], trabalhos={1: dois})))
+        self.assertLess(saida.index("Freios / longo"), saida.index("Freios / curto"))
+
     def test_trabalho_rodando_e_avisado(self):
         rodando = trabalho("a", status="in_progress", conclusion=None, completed_at=None)
         medida = medir(GitHub(execucoes=[execucao(1)], trabalhos={1: [rodando]}))
@@ -186,6 +200,14 @@ class Entregas(unittest.TestCase):
         github = GitHub(prs=[pr(1), *fora])
         self.assertEqual(medir(github)["mescladas"], 1)
         self.assertIn("base=main", github.pedidos[1])
+
+    def test_as_bordas_do_periodo_entram(self):
+        bordas = [pr(1, merged_at="2026-12-28T00:00:00Z"), pr(2, merged_at="2026-12-29T00:00:00Z")]
+        self.assertEqual(medir(GitHub(prs=bordas))["mescladas"], 2)
+
+    def test_periodo_vazio_falha(self):
+        with self.assertRaisesRegex(Falha, "depois do começo"):
+            medir(GitHub(), DIA[0], DIA[0])
 
     def test_para_de_paginar_quando_passa_do_comeco(self):
         antiga = "2026-01-01T00:00:00Z"
