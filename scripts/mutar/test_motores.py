@@ -12,7 +12,7 @@ from scripts.mutar.pedido import Pedido
 
 
 def spec(inicio, fim=None):
-    return types.SimpleNamespace(start_pos=(inicio, 0), end_pos=(fim or inicio, 1), operator_name="op")
+    return types.SimpleNamespace(start_pos=(inicio, 0), end_pos=(fim or inicio, 1), operator_name="op", occurrence=0)
 
 
 class Banco:
@@ -73,6 +73,7 @@ class Cosmic(unittest.TestCase):
         self.assertEqual((total, sorted(pulados), chamadas), (4, ["depois", "fora"], ["init", "exec"]))
         primeiro = {
             "arquivo": "x.py",
+            "id": ["op", 0],
             "linha": 2,
             "operador": "op",
             "codigo": "a < b",
@@ -145,6 +146,7 @@ class Stryker(unittest.TestCase):
         self.assertEqual((visto["commandRunner"]["command"], visto["timeoutMS"]), ("node --test", 30000))
         self.assertIsNone(total)
         self.assertEqual((mutantes[0]["mutacao"], mutantes[0]["estado"]), ("if (a <= b) f()", "vivo"))
+        self.assertEqual((mutantes[0]["linha"], mutantes[0]["ate"]), (2, 2))
 
 
 if __name__ == "__main__":

@@ -26,7 +26,8 @@ for job in dados["jobs"]:
         raise SystemExit("caiu de proposito")
     if job.startswith("trava"):
         time.sleep(60)
-    desfecho = "survived" if job.startswith("vivo") else "killed"
+    maior = job.startswith("fraco") and "test_porta" not in Path(sys.argv[-2]).read_text()
+    desfecho = "survived" if job.startswith("vivo") or maior else "killed"
     dados["resultados"][job] = [desfecho, "timeout" if job.startswith("lento") else ""]
     sessao.write_text(json.dumps(dados))
 """
@@ -41,8 +42,8 @@ class Banco:
 
     @property
     def work_items(self):
-        for job in self.ler()["jobs"]:
-            mutacao = types.SimpleNamespace(start_pos=(2, 0), end_pos=(2, 1), operator_name="op")
+        for numero, job in enumerate(self.ler()["jobs"]):
+            mutacao = types.SimpleNamespace(start_pos=(2, 0), end_pos=(2, 1), operator_name="op", occurrence=numero)
             yield types.SimpleNamespace(job_id=job, mutations=[mutacao])
 
     @property
@@ -73,7 +74,8 @@ FALSOS = {
 
 
 class Paralelo(Repo):
-    def rodar(self, jobs, quantos=3, prazo_s=60):
+    def rodar(self, jobs, quantos=3, prazo_s=60, **outros):
+        self.commitar(**outros)
         programa = self.pasta / "cosmic-ray"
         programa.write_text(f"#!{sys.executable}\n{PROGRAMA}")
         programa.chmod(0o755)
@@ -100,6 +102,14 @@ class Paralelo(Repo):
         self.assertEqual(sum(m.get("por_tempo", False) for m in dados["mutantes"]), 1)
         self.assertIn("1 mortos por tempo", relatorio.texto(dados))
         self.assertIn("andamento: m.py: 7/7 mutantes, 1 vivos", " ".join(self.avisos))
+
+    def test_so_o_sobrevivente_volta_ao_cosmic_com_os_testes_de_quem_importa(self):
+        pela_porta = (
+            "import unittest\nimport porta\n\n\nclass T(unittest.TestCase):\n    def test_b(self):\n        pass\n"
+        )
+        dados = self.rodar(["morto", "fraco"], porta="import m\n", test_porta=pela_porta)
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto", "morto"])
+        self.assertIn("andamento: m.py: 1 mutantes em 1 processos", self.avisos)
 
     def test_prazo_estourado_entrega_parcial_reprovado(self):
         inicio = time.monotonic()
