@@ -108,9 +108,15 @@ class Entrada(unittest.TestCase):
     def test_pedido_consumido_ou_repetido_nao_implementa(self):
         evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}
         atual = self.respostas[f"repos/{REPO}/issues/7"]
+        execucao = {"id": 72, "display_title": "Implementar issue #7", "status": "in_progress"}
+        self.respostas[f"repos/{REPO}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"] = [{"workflow_runs": [execucao]}]
         for nomes in ([], ["agent:implement", "agent:in-progress"]):
             atual["labels"] = [{"name": nome} for nome in nomes]
             self.assertEqual("liberado=\n", self.liberado(evento))
+        with mock.patch.dict(entrada.os.environ, GITHUB_RUN_ID="72"):
+            self.assertEqual("liberado=sim\n", self.liberado(evento))
+        execucao["status"] = "completed"
+        self.assertEqual("liberado=sim\n", self.liberado(evento))
         atual["labels"] = [{"name": "agent:implement"}, {"name": "agent:queued"}]
         self.assertEqual("liberado=sim\n", self.liberado(evento))
         pr = {"number": 834, "head": {"ref": "agent/issue-7-123", "repo": {"full_name": REPO}}}
@@ -118,6 +124,16 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado(evento))
         pr["head"]["ref"] = "agent/issue-72-123"
         self.assertEqual("liberado=sim\n", self.liberado(evento))
+
+    def test_pr_alternativa_da_revisao_tambem_ocupa_a_issue(self):
+        pr = {"number": 86, "head": {"ref": "agent/issue-7-10-11", "repo": {"full_name": REPO}}}
+        abertas = self.respostas[f"repos/{REPO}/pulls?state=open&per_page=100"][0]
+        abertas.append(pr)
+        self.assertIn("#86", entrada.duplicada(REPO, 7) or "")
+        pr["head"]["repo"]["full_name"] = "fork/repo"
+        self.assertIsNone(entrada.duplicada(REPO, 7))
+        abertas.clear()
+        self.assertIsNone(entrada.duplicada(REPO, 7))
 
     def test_so_o_rascunho_da_implementacao_sai_da_revisao_pronto(self):
         pr = {"draft": True, "head": {"ref": "agent/issue-7-99", "repo": {"full_name": REPO}}}

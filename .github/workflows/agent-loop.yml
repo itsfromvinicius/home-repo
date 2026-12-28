@@ -50,5 +50,6 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+          FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
           FABRICA_MERGE: ${{ vars.FABRICA_MERGE }}
         run: python3 -m scripts.fabrica.passo

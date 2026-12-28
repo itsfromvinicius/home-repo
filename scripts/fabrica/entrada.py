@@ -60,21 +60,31 @@ def revisada(repo, pr):
 
 
 def rascunho_externo(repo, pr):
-    if not pr.get("draft"):
-        return False
-    if not porteiro.da_fabrica(pr, repo):
-        return True
-    origem = gh(f"repos/{repo}/actions/runs/{pr['head']['ref'].rsplit('-', 1)[1]}")
-    return origem["path"] != ".github/workflows/agent-implement.yml" or origem["event"] != "issues"
+    return bool(pr.get("draft")) and not da_implementacao(repo, pr)
+
+
+def da_implementacao(repo, pr):
+    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
 
 
 def revisao_manual(repo, pr):
     if rascunho_externo(repo, pr):
         return "tire a PR do rascunho antes de etiquetar"
     caminho = f"repos/{repo}/pulls/{pr['number']}"
-    motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
+    arquivos = paginas(f"{caminho}/files?per_page=100")
+    motivo = porteiro.dos_arquivos(arquivos, lambda: pr.get("draft") or da_implementacao(repo, pr))
     mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
+
+
+def implementando(repo, numero):
+    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+    lotes = gh(caminho, "--paginate", "--slurp")
+    atual = os.environ.get("GITHUB_RUN_ID")
+    return any(
+        item["display_title"] == f"Implementar issue #{numero}" and str(item["id"]) != atual and item["status"] == "in_progress"
+        for lote in lotes for item in lote["workflow_runs"]
+    )
 
 
 def duplicada(repo, numero):
@@ -82,11 +92,11 @@ def duplicada(repo, numero):
     nomes = {item["name"] for item in atual["labels"]}
     if "agent:implement" not in nomes or atual["state"] != "open":
         return "o pedido não está mais ativo"
-    if "agent:in-progress" in nomes:
+    if "agent:in-progress" in nomes and implementando(repo, numero):
         return "já há trabalho em andamento nesta issue"
     for pr in paginas(f"repos/{repo}/pulls?state=open&per_page=100"):
         origem = pr["head"].get("repo") or {}
-        ramo = porteiro.RAMO.fullmatch(pr["head"]["ref"])
+        ramo = re.fullmatch(r"agent/issue-([0-9]+)-[0-9]+(?:-[0-9]+)?", pr["head"]["ref"])
         if ramo and int(ramo[1]) == numero and origem.get("full_name") == repo:
             return f"a implementação já tem uma PR aberta: #{pr['number']}"
     return None

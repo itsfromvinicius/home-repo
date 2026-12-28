@@ -210,6 +210,10 @@ class IssueFalha(unittest.TestCase):
         self.falha("Refs #12", "não tem a URL completa da issue")
         self.falha("Refs https://github.com/outro/repo/issues/3", "não tem a URL completa da issue")
 
+    def test_refs_exige_numero_positivo_ascii(self):
+        for numero in ("0", "１２", "012"):
+            self.falha(f"Refs https://github.com/{REPO}/issues/{numero}", "não tem a URL completa")
+
     def test_numero_solto_nao_vale(self):
         self.falha("Closes #12", "não tem a URL completa da issue")
 

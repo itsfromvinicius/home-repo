@@ -31,6 +31,10 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` ou outro arquivo que o preparo do revisor executa (`DA_FABRICA`, em `porteiro.py`) tem revisão manual.
 - Sem as chaves do laço, a revisão por si só não mescla.
 
+**Crew.** Para revisar ou corrigir `scripts/crew.py` e `scripts/crew_*`, o Porteiro confere ramo, assinatura no corpo e execução de `agent-implement.yml` por issue. `crew_mesclar.py` e os caminhos de `DA_FABRICA` continuam manuais, inclusive no nome antigo de um arquivo movido. Se o agente seguir o AGENTS e abrir a Mesa, os módulos da PR rodam dentro do comando isolado, não na preparação do job.
+
+No laço, `scripts/fabrica/porta_crew.py` classifica cada módulo com um motivo. Módulo sensível, novo ou `scripts/crew.py` exige pessoa. Para os comuns o limite é 50 linhas de produção somando adições e remoções em toda a PR (`git diff --numstat --no-renames`, exceto `scripts/test_*.py`). É um teto conservador de 25 linhas reescritas para manter a mudança fácil de conferir; binário de produção também exige pessoa. O Registro ainda pode elevar o risco a ALTA. Autor e cada parecer no head precisam dizer BAIXA; faltando um deles, não se agenda a mescla. Além dos três checks do laço, nenhum check adicional pode estar pendente ou ter falhado. Confira com `python -m unittest scripts.fabrica.test_crew`.
+
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
 
 ### O laço da revisão
@@ -47,14 +51,15 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 | `Freios` ou `Auditoria de dependências` vermelho, ou a revisão pediu mudanças | `agent:implement`: `agent-implement-pr.yml` recebe os achados e o log |
 | sem revisão deste commit | `agent:review`: a revisão lê só a diferença desde a anterior |
 | aprovado, com os três checks verdes | merge automático do GitHub, preso a este commit |
-| quarta volta, conflito, risco ALTA, porta sem volta ou arquivo da própria Fábrica | `needs-a-human`, com motivo e próxima ação |
+| conflito sem CLEAN e com `FABRICA_ATUALIZA=tudo` | aguarda o atualizador, sem marcar revisão manual |
+| quarta volta, demais conflitos, risco ALTA, porta sem volta ou arquivo da própria Fábrica | `needs-a-human`, com motivo e próxima ação |
 
 - Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
 - Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
 - Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
 - Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
 - `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
-- A implementação não começa de novo se a issue já estiver em andamento ou tiver PR aberta da Fábrica. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
+- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
 ## Nomes globais de cada repositório
 

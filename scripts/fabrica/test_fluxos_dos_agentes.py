@@ -122,6 +122,7 @@ class Fluxos(unittest.TestCase):
         self.assertIn("needs.apply.result != 'success'", fim)
         self.assertNotIn("Always remove in-progress", fim)
         self.assertIn("ignore-", jobs("implement")[0].split("jobs:")[0])
+        self.assertIn("Implementar issue #{0}", jobs("implement")[0])
 
     def test_recusa_tira_o_pedido_e_explicita_quem_decide(self):
         for nome in DE_PR:

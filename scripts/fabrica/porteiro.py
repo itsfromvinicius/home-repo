@@ -6,9 +6,11 @@ DE_ISSUE = ("agent:implement", "agent:explore")
 DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"
+CREW = ("scripts/crew_", "scripts/crew.py")
 DA_FABRICA = (
-    "scripts/crew_",
-    "scripts/crew.py",
+    "scripts/crew_mesclar.py",
+    "scripts/crew_ciclo_recursos.py",
+    "scripts/crew_cota_inline.py",
     ".agents/skills/",
     ".pi/",
     ".github/",
@@ -59,12 +61,23 @@ def da_fabrica(pr, repo):
     return f"Built unattended by [this run]({url})." in (pr.get("body") or "").splitlines()
 
 
+def da_implementacao(pr, repo, ler):
+    if not da_fabrica(pr, repo):
+        return False
+    origem = ler("actions/runs/" + pr["head"]["ref"].rsplit("-", 1)[1])
+    return origem["path"] == ".github/workflows/agent-implement.yml" and origem["event"] == "issues"
+
+
 def no_laco(pr, repo):
     fora = da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, repo)
     return not fora and not pr["draft"] and any(item["name"] == "agent:loop" for item in pr["labels"])
 
 
-def dos_arquivos(arquivos):
+def mexe_no_crew(nomes):
+    return any(nome.lower().startswith(CREW) for nome in nomes)
+
+
+def dos_arquivos(arquivos, confirmar_origem=None):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
@@ -72,9 +85,15 @@ def dos_arquivos(arquivos):
     for nome in nomes:
         baixo = nome.lower()
         if baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in regras:
-            seguro = re.sub(r"[^\w./ -]", "_", nome)
-            return f"a PR mexe na própria Fábrica; a revisão é manual: {seguro}"
+            return f"a PR mexe na própria Fábrica; a revisão é manual: {caminho_seguro(nome)}"
+    if mexe_no_crew(nomes) and not (confirmar_origem and confirmar_origem()):
+        arquivo = next(nome for nome in nomes if nome.lower().startswith(CREW))
+        return f"fora da Fábrica a revisão do crew é manual: {caminho_seguro(arquivo)}"
     return None
+
+
+def caminho_seguro(nome):
+    return re.sub(r"[^\w./ -]", "_", nome)
 
 
 def do_pedido(evento, repositorio):

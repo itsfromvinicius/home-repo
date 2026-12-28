@@ -1,4 +1,5 @@
 name: Agent — Implement A Ticket
+run-name: "${{ github.event.label.name == 'agent:implement' && format('Implementar issue #{0}', github.event.issue.number) || 'Outra etiqueta' }}"
 
 on:
   issues:

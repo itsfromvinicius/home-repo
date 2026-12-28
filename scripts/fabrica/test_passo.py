@@ -10,11 +10,20 @@ from scripts.freios.registro_da_pr import conferir, pr_lida
 REPO = "itsfromvinicius/fabrica-teste"
 RAMO = "agent/issue-7-99"
 VELHO, HEAD = "a" * 40, "b" * 40
-CORPO = f"""## Summary
+CORPO = f"""## Para decidir
 
-**Door:** two-way
+- **Muda:** corrige a leitura.
+- **Blast Radius:** leitor.
+- **Desfazer:** reverter a mudança.
+- **Provado:** teste local.
+- **Falta provar:** primeiro uso.
+- **Decisão:** só o merge.
+- **Recomendo:** conferir os testes.
+- **Tela:** não muda
+- **Door:** two-way
+- **Atenção:** BAIXA
 
-**Atenção:** BAIXA
+## Summary
 
 **Categoria:** conserto
 
@@ -104,7 +113,7 @@ class Passo(unittest.TestCase):
         caminho = self.github.arquivos[0]["filename"]
         return mock.Mock(stdout=f":000000 {self.modo} 0000000 abcd123 A\0{caminho}\0".encode())
 
-    def rodar(self, merge="ligada", ramo=RAMO):
+    def rodar(self, merge="ligada", ramo=RAMO, atualiza=""):
         with (
             mock.patch.object(passo, "Cliente", return_value=self.github),
             mock.patch.object(passo, "gh", side_effect=self.gh),
@@ -116,7 +125,7 @@ class Passo(unittest.TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()) as dito,
         ):
-            passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge})
+            passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge, "FABRICA_ATUALIZA": atualiza})
         return dito.getvalue()
 
     def rodar_com_edicao_tardia(self, leitura, **mudancas):
@@ -209,6 +218,21 @@ class Passo(unittest.TestCase):
         self.github.execucoes["agent-review.yml"] = ["success"] * 4 + ["skipped"] * 9
         self.rodar()
         self.parou("o teto de 3 voltas acabou, e ainda falta resolver: a revisão pediu mudanças.")
+
+    def test_so_conflito_recuperavel_fica_livre_para_atualizacao(self):
+        from scripts.fabrica.atualiza_pr import elegivel
+
+        detalhe = {"headRefOid": HEAD, "mergeStateStatus": "DIRTY"}
+        self.github.pr["mergeable"] = False
+        self.github.revisoes = []
+        self.rodar(atualiza="tudo")
+        self.assertEqual([], self.feitos)
+        self.assertTrue(elegivel(self.github.pr, detalhe, "main", REPO))
+        self.github.arquivos = [{"filename": ".github/exemplo.yml"}]
+        self.rodar(atualiza="tudo")
+        self.parou("manual")
+        self.github.pr["labels"].append({"name": self.feitos[0][-1]})
+        self.assertFalse(elegivel(self.github.pr, detalhe, "main", REPO))
 
     def test_conflito_e_arquivo_da_fabrica_ficam_para_uma_pessoa(self):
         self.github.pr["mergeable"] = False
