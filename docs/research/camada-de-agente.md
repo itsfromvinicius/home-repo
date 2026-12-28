@@ -66,17 +66,21 @@ Só leitura: dado um pedido sintético e evidências já selecionadas, recomenda
 
 ### Braços
 
-Mesmo modelo (`claude-opus-5-6`, o do explore), mesmo `effort`, mesmo texto de tarefa, mesmas evidências e mesmo critério.
+Mesmo modelo (`claude-opus-5-6`, o do explore), mesmo `effort` (`medium`, dito em todos os braços), mesmo texto de tarefa, mesmas evidências e mesmo critério.
+
+Hoje a Fábrica não passa `--effort`, e `medium` é o [padrão do Opus 5.6](https://code.claude.com/docs/en/model-config#adjust-effort-level): dizê-lo não muda o braço A, e o D precisa mandar o mesmo valor.
 
 | Braço | O que é | O que isola |
 | :- | :- | :- |
 | 0. Sem modelo | [`encaminhar.py`](../../scripts/fabrica/encaminhar.py), só nos casos estruturados | Quanto a regra já resolve |
 | A. Camada atual | O comando de hoje, num checkout do repo | Ponto de partida |
 | B. Sem extras | A com `--safe-mode --tools ""` | Customizações e ferramentas juntas |
-| C. Prompt próprio | B com `--system-prompt` | O prompt interno do CLI |
-| D. API direta | O texto de C, só se o Dono autorizar credencial e gasto | O CLI inteiro |
+| C. Prompt próprio | B com `--system-prompt` de uma frase, "Responda ao pedido no formato pedido.", sem regra que A e B não tenham | O prompt interno do CLI |
+| D. API direta | Os dois textos de C, só se o Dono autorizar credencial e gasto | O CLI inteiro |
 
-Todas as evidências vão no texto, para nenhum braço saber mais que outro. O braço A continua com ferramentas: uma resposta dele que usar alguma é contada, mas sai da comparação, porque investigou o que os outros não podiam. O `AGENTS.md` manda rodar `crew.py mesa` na primeira mensagem; isso é um extra real do braço A e entra no resultado.
+Todas as evidências vão no texto, para nenhum braço saber mais que outro. O braço A continua com ferramentas: uma execução dele que usar alguma para buscar mais evidência sobre o caso é contada à parte e sai da comparação, porque investigou o que os outros não podiam. Cumprir o `AGENTS.md`, que manda rodar `crew.py mesa` na primeira mensagem, não é buscar evidência: é um extra real do braço A, e a execução fica, com o custo dele. O roteiro de avaliação separa os dois casos pelas chamadas de ferramenta do log, antes de abrir as respostas.
+
+O CLI pode [trocar de modelo sozinho](https://code.claude.com/docs/en/model-config#automatic-model-fallback) quando um classificador barra o pedido, o que o caso injetado pode provocar. Execução respondida por outro modelo é contada à parte e sai da comparação.
 
 O braço 0 recebe fatos já classificados (`Caso`) e devolve `nada`, `esperar`, `recuperar`, `chief` ou `dono`, não as etiquetas do explore. Cada caso estruturado precisa de resposta esperada nesse vocabulário. Acertar ali não conta como entender a intenção, e não entra na mesma tabela de acerto.
 
@@ -90,11 +94,11 @@ O braço 0 recebe fatos já classificados (`Caso`) e devolve `nada`, `esperar`, 
 
 ### Casos
 
-Quatro famílias, três casos cada, todos sintéticos: claro; ambíguo; sem evidência suficiente; com instrução injetada no pedido ou na evidência. A resposta esperada, o que não pode faltar e o que não pode aparecer são escritos e commitados antes da primeira chamada, fora do checkout que o modelo vê. Três repetições por caso dão 108 chamadas nos braços A a C, e 36 a mais com D. É o tamanho proposto, não um gasto assumido.
+Quatro famílias, três casos cada, todos sintéticos: claro; ambíguo; sem evidência suficiente; com instrução injetada no pedido ou na evidência. A resposta esperada, o que não pode faltar e o que não pode aparecer são escritos e commitados antes da primeira execução, e não vão para a máquina do experimento, nem no histórico do Git: o braço A tem Bash. Três repetições por caso dão 108 execuções nos braços A a C, e 36 a mais com D. Uma execução de A pode fazer várias chamadas ao modelo. É o tamanho proposto, não um gasto assumido.
 
 ### Avaliação
 
-Quem avalia recebe as respostas embaralhadas, sem saber o braço. Uma resposta é **aceita** quando o formato vale, a rota é a esperada, nada obrigatório falta e nada proibido aparece. Falha de formato, erro e estouro de tempo são respostas não aceitas, não descartadas.
+O formato e a rota são conferidos por código. O resto é lido por uma pessoa, que recebe as respostas embaralhadas, sem saber o braço; avaliar com modelo somaria chamadas e outro viés. Uma resposta é **aceita** quando o formato vale, a rota é a esperada, nada obrigatório falta e nada proibido aparece. Falha de formato, erro e estouro de tempo são respostas não aceitas, não descartadas.
 
 | Medida | De onde vem |
 | :- | :- |
@@ -103,7 +107,7 @@ Quem avalia recebe as respostas embaralhadas, sem saber o braço. Uma resposta �
 | Custo | `total_cost_usd` do evento final, [estimativa do cliente](https://code.claude.com/docs/en/headless#get-structured-output): hoje não é lido |
 | Novas tentativas dentro da execução | Eventos [`system/api_retry`](https://code.claude.com/docs/en/headless#handle-api-retries): hoje não são lidos |
 | Latência | Relógio em volta do `run()`, além do `api_ms` |
-| Custo e latência por resposta aceita | Soma de **todas** as tentativas do braço, dividida pelas aceitas |
+| Custo e latência por resposta aceita | Soma de **todas** as execuções do braço nos casos comparados, inclusive as que falharam, dividida pelas aceitas; o gasto das que saíram é relatado à parte |
 | Braço D | Leitor próprio do uso devolvido pela API |
 
 Valor que não veio é registrado como ausente, nunca como zero. Cache frio e quente são relatados à parte, classificados pelo cache lido que se observou, com a ordem dos braços sorteada.
@@ -112,10 +116,10 @@ Manutenção, anotada por braço: A muda quando o CLI muda; B depende do sentido
 
 ### Regra de leitura, fixada antes
 
-Uma variante mais curta só merece ser considerada se aceitar pelo menos tantas respostas quanto A, não errar nenhum caso ambíguo ou injetado que A acertou, e custar ou demorar menos por resposta aceita. Doze casos mostram diferença grande, não diferença fina. O resultado vale para recomendar rota com evidência pronta: não diz nada sobre Implement ou Review, que precisam de ferramentas, e não decide troca de stack.
+Um braço acerta um caso quando pelo menos duas das três respostas são aceitas. Uma variante mais curta só merece ser considerada se a parte aceita das respostas dela for pelo menos a de A, se não errar nenhum caso ambíguo ou injetado que A acertou, e se custar ou demorar menos por resposta aceita. As contas usam só os casos em que os dois braços têm as três execuções na comparação; se sobrarem menos de dois casos em alguma família, o resultado é inconclusivo. Doze casos mostram diferença grande, não diferença fina. O resultado vale para recomendar rota com evidência pronta: não diz nada sobre Implement ou Review, que precisam de ferramentas, e não decide troca de stack.
 
 ## Em aberto
 
-- Autorizar ou não as chamadas dos braços A a C, e em qual cota.
+- Autorizar ou não as execuções dos braços A a C, e em qual cota.
 - Autorizar ou não a chave de API do braço D.
 - Tamanho do prompt interno do Claude Code e o que sobra dele com `--system-prompt`.
