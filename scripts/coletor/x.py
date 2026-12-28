@@ -8,6 +8,7 @@ from scripts.coletor import filtro, guarda, segredo
 IDADES = {"chegada": timedelta(0), "24h": timedelta(days=1), "7d": timedelta(days=7), "30d": timedelta(days=30)}
 FOLGA = timedelta(hours=26)
 HORA = timedelta(hours=1)
+FOLGA_1H = HORA + timedelta(minutes=5)
 METRICAS = {
     "visualizacoes": ("impression_count",),
     "curtidas": ("like_count",),
@@ -38,16 +39,27 @@ def _tipo(item):
     return "citacao" if any(LINK_DE_POST.match(url.get("expanded_url", "")) for url in urls) else "post"
 
 
+def _tipo_retrato(item, tipo):
+    referencias = {ref["type"] for ref in item.get("referenced_tweets", [])}
+    if "replied_to" in referencias:
+        return "fio" if item.get("author_id") and item["author_id"] == item.get("in_reply_to_user_id") else "resposta"
+    return "citacao" if "quoted" in referencias else tipo
+
+
 def registro(item):
     guarda.momento(item["created_at"])
+    tipo = _tipo(item)
     return {
         "id": f"x:{item['id']}",
         "fonte": "x",
         "data": item["created_at"],
-        "tipo": _tipo(item),
+        "tipo": tipo,
+        "tipo_retrato": _tipo_retrato(item, tipo),
         "texto": segredo.sem_segredo(_texto(item)),
         "link": f"https://x.com/i/status/{item['id']}",
         "midia": bool(item.get("attachments")),
+        "video": item.get("video", False),
+        "conversa": f"x:{item['conversation_id']}",
     }
 
 
@@ -65,7 +77,9 @@ def mencao(item):
 def _marca_e_idade(item, marca, agora):
     idade = agora - guarda.momento(item["created_at"])
     horas = int(idade / HORA)
-    no_prazo = marca == "historico" or idade <= IDADES[marca] + FOLGA
+    if marca == "1h":
+        return (marca if HORA <= idade <= HORA + FOLGA_1H else f"atraso-{horas}h"), horas
+    no_prazo = marca == "historico" or IDADES[marca] <= idade <= IDADES[marca] + FOLGA
     return (marca if no_prazo else f"{horas}h"), horas
 
 

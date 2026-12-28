@@ -13,9 +13,9 @@ from scripts.freios.github_api import corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 ROTULO = "agent:update-branch"
+BOT = "github-actions[bot]"
 TRAVADA = {"do-not-merge", "needs-a-human"}
 OCUPADA = {"agent:in-progress", "agent:review", "agent:implement"} | TRAVADA
-TETO = 3
 CAMPOS = "number,headRefOid,mergeStateStatus,updatedAt,reviewDecision"
 
 
@@ -92,6 +92,21 @@ class GitHub:
         if arvore.git("rev-parse", "FETCH_HEAD") != sha:
             raise arvore.RamoAndou("a PR mudou durante a leitura")
 
+    def despachar(self, numero):
+        return gh(
+            "workflow", "run", "agent-update-branch.yml", "--repo", self.repo, "--ref", self.ramo, "-f", f"pr={numero}"
+        )
+
+    def pedido_por_etiqueta(self, numero):
+        rota = f"{self.raiz}/issues/{numero}/events?per_page=100"
+        paginas = api("--paginate", "--slurp", rota)
+        for pagina in reversed(paginas):
+            for evento in reversed(pagina):
+                if evento.get("event") in {"labeled", "unlabeled"} and evento.get("label", {}).get("name") == ROTULO:
+                    pessoa = (evento.get("actor") or {}).get("login")
+                    return evento["event"] == "labeled" and bool(pessoa) and self.autorizar(pessoa)
+        return False
+
     def autorizar(self, pessoa):
         dados = api(f"{self.raiz}/collaborators/{pessoa}/permission")
         return dados["permission"] in PERMISSOES
@@ -118,14 +133,12 @@ def preparar(cliente, agora=None, conflitos=True):
             continue
         if plano and (plano["novo"] or conflitos):
             fila.append(plano)
-        if len(fila) >= TETO:
-            break
     return fila
 
 
 def planejar(cliente, numero, base, agora):
     pr, detalhe = cliente.ler(numero)
-    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo) or ROTULO in etiquetas(pr):
+    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
         return None
     if recente(detalhe, agora):
         return None
@@ -155,38 +168,65 @@ def aplicar(cliente, fila, token):
     return enviados
 
 
-def aplicar_um(cliente, plano, token):
+def base_na_principal(cliente, base):
+    if arvore.remoto(cliente.url, cliente.ramo) == base:
+        return True
+    atual = cliente.principal()
+    return arvore.rodar("merge-base", "--is-ancestor", base, atual).returncode == 0
+
+
+def plano_atual(cliente, plano):
     numero, head, base = (plano[chave] for chave in ("numero", "head", "base"))
     pr, detalhe = cliente.ler(numero)
-    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo) or ROTULO in etiquetas(pr):
+    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
         return
-    if pr["head"]["sha"] != head or arvore.remoto(cliente.url, cliente.ramo) != base:
+    if pr["head"]["sha"] != head or not base_na_principal(cliente, base):
         return
     if cliente.clean_registrado(pr):
         return
-    if plano["novo"]:
-        if detalhe["reviewDecision"] != "APPROVED":
-            arvore.empurrar((cliente.url, plano["ramo"]), head, plano["novo"], token)
-            return True
-    else:
-        gh("pr", "edit", str(numero), "--add-label", ROTULO)
+    return detalhe
+
+
+def aplicar_um(cliente, plano, token):
+    if plano["novo"] and (detalhe := plano_atual(cliente, plano)) and detalhe["reviewDecision"] != "APPROVED":
+        arvore.empurrar((cliente.url, plano["ramo"]), plano["head"], plano["novo"], token)
+        return True
     return False
 
 
+def despachar_conflitos(cliente, fila):
+    for plano in fila:
+        numero = plano["numero"]
+        try:
+            if not plano["novo"] and plano_atual(cliente, plano):
+                cliente.despachar(numero)
+        except (arvore.Recusa, subprocess.CalledProcessError) as erro:
+            print(f"::warning::#{numero} não foi despachada: {erro}")
+
+
+def despacho_autorizado(cliente, pedido, conflitos):
+    pessoa, evento, ref = pedido
+    if evento != "workflow_dispatch" or ref != "refs/heads/main" or cliente.ramo != "main":
+        return False
+    return conflitos if pessoa == BOT else cliente.autorizar(pessoa)
+
+
 def selecionar(cliente, numero, pedido, conflitos=True):
-    pessoa, rotulada = pedido
-    if not cliente.autorizar(pessoa):
+    if not despacho_autorizado(cliente, pedido, conflitos):
         raise arvore.Recusa("quem pediu a atualização não tem escrita no repositório")
     pr, detalhe = cliente.ler(numero)
-    if rotulada and ROTULO not in etiquetas(pr):
-        return None
     if da_pr({"pull_request": pr, "repository": {"default_branch": cliente.ramo}}, cliente.repo):
         return None
-    if rotulada:
-        saida(consumir="true")
     if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
         return None
-    return preparar_etiquetada(cliente, pr, detalhe, conflitos)
+    plano = preparar_etiquetada(cliente, pr, detalhe, conflitos)
+    if plano and ROTULO in etiquetas(pr):
+        try:
+            if cliente.pedido_por_etiqueta(numero):
+                saida(consumir="true")
+        except subprocess.CalledProcessError:
+            print(f"::warning::#{numero} seguiu pela atualização normal, sem consumir a etiqueta")
+    return plano
 
 
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):
@@ -243,8 +283,8 @@ def publicar(cliente, ramo, pais, novo):
         raise arvore.Recusa("falta a credencial FACTORY_PAT")
     try:
         conferir_pr_antes_do_push(cliente, ramo, head)
-        if arvore.remoto(cliente.url, cliente.ramo) != base:
-            raise arvore.RamoAndou("a principal avançou")
+        if not base_na_principal(cliente, base):
+            raise arvore.RamoAndou("a base resolvida não é ancestral da principal atual")
         arvore.empurrar((cliente.url, ramo), head, novo, token)
     except arvore.RamoAndou as erro:
         print(erro)
@@ -285,6 +325,14 @@ def bloquear(numero, pasta, head, base):
     gh("pr", "comment", str(numero), "--body", corpo)
 
 
+def cancelar_enviados(cliente, enviados):
+    for plano in enviados:
+        try:
+            cancelar(cliente, plano["numero"], plano["head"])
+        except subprocess.CalledProcessError as erro:
+            print(f"::warning::#{plano['numero']}: não foi possível ler os checks antigos: {erro}")
+
+
 def main(acao, *args):
     cliente = GitHub(os.environ["GH_REPO"], os.environ["BASE_REF"])
     conflitos = os.environ.get("FABRICA_ATUALIZA") == "tudo"
@@ -293,13 +341,16 @@ def main(acao, *args):
     elif acao == "aplicar":
         plano = Path(args[0])
         fila = json.loads(plano.read_text())
-        plano.write_text(json.dumps(aplicar(cliente, fila, os.environ["GH_TOKEN"])), encoding="utf-8")
+        Path(args[1]).write_text(json.dumps(aplicar(cliente, fila, os.environ["GH_TOKEN"])), encoding="utf-8")
+    elif acao == "despachar":
+        if conflitos:
+            despachar_conflitos(cliente, json.loads(Path(args[0]).read_text()))
     elif acao == "cancelar-rodada":
-        for plano in json.loads(Path(args[0]).read_text()):
-            cancelar(cliente, plano["numero"], plano["head"])
+        cancelar_enviados(cliente, json.loads(Path(args[0]).read_text()))
     elif acao == "selecionar":
-        numero, pessoa, evento = args
-        plano = selecionar(cliente, int(numero), (pessoa, evento == "pull_request_target"), conflitos)
+        numero, pessoa = args
+        pedido = (pessoa, os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"])
+        plano = selecionar(cliente, int(numero), pedido, conflitos)
         if plano:
             saida(**plano)
     else:

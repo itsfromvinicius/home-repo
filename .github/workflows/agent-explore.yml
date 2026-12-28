@@ -43,6 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada liberar
 
       - name: List the batch
