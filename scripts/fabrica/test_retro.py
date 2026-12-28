@@ -174,6 +174,46 @@ class Contagens(unittest.TestCase):
         self.assertIn("Intervenções do dono: 0; do chief: 0", vazio)
 
 
+class Bordas(unittest.TestCase):
+    def test_o_comeco_do_recorte_entra_e_o_fim_fica_de_fora(self):
+        meia_noite, seguinte = as_("00:00"), "2026-12-29T00:00:00Z"
+        medida = medir(
+            entregas=[entrega("pr-1", mesclada=meia_noite, provado=meia_noite), entrega("pr-2", mesclada=seguinte)],
+            rotinas=[rodada(1, quando=meia_noite), rodada(2, quando=seguinte)],
+        )
+        self.assertEqual(medida["entregas"], {"mescladas": 1, "aceitas": 1, "nao_verificadas": 0})
+        self.assertEqual(medida["rotinas"]["com_sucesso"], 1)
+
+    def test_empates_saem_em_ordem_de_codigo(self):
+        medida = medir(
+            alertas=[
+                alerta(as_("01:00"), episodio="ep-2", entrega="pr-2"),
+                alerta(as_("01:00"), entrega="pr-1"),
+            ],
+            rotinas=[rodada(n, rotina=rotina) for n, rotina in enumerate(["rot-2", "rot-2", "rot-1", "rot-1"])],
+        )
+        self.assertEqual([nome for nome, _ in medida["parado_por_entrega"]], ["pr-1", "pr-2"])
+        self.assertEqual(medida["rotinas"]["repetidas"], [("rot-1", 2), ("rot-2", 2)])
+
+    def test_conta_encerradas_e_so_quem_ficou_sem_responsavel(self):
+        saida = texto(
+            medir(
+                alertas=[
+                    alerta(as_("01:00"), as_("02:00")),
+                    alerta(as_("03:00"), as_("03:01"), episodio="ep-2", responsavel=None),
+                    alerta(as_("04:00"), episodio="ep-3"),
+                ]
+            )
+        )
+        self.assertIn("Exceções em que agir: 1 (mais 2 já encerradas no recorte)", saida)
+        self.assertIn("Espera sem responsável: 1 min somados; episódios afetados: 1", saida)
+
+    def test_alerta_instantaneo_vale_e_o_erro_aponta_o_item(self):
+        self.assertEqual(medir(alertas=[alerta(as_("01:00"), as_("01:00"))])["episodios"][0]["parado_min"], 0)
+        with self.assertRaisesRegex(Falha, "alertas, item 2:"):
+            medir(alertas=[alerta(as_("01:00")), {}])
+
+
 class EntradaFechada(unittest.TestCase):
     def test_recusa_sem_repetir_o_que_recebeu(self):
         privado = "Fulana de Tal 85999990000"
@@ -198,8 +238,9 @@ class EntradaFechada(unittest.TestCase):
             self.assertNotIn("Fulana", str(erro.exception))
 
     def test_recusa_periodo_invertido(self):
-        with self.assertRaises(Falha):
-            consolidar({}, ATE, DESDE)
+        for fim in (ATE, DESDE):
+            with self.subTest(fim=fim), self.assertRaises(Falha):
+                consolidar({}, ATE if fim == ATE else DESDE, DESDE)
 
 
 class Comando(unittest.TestCase):
