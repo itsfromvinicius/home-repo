@@ -1,5 +1,8 @@
+import contextlib
+import io
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,10 +31,77 @@ def comum(*caminhos):
     return bruto(*((c, "100644", "100644") for c in caminhos))
 
 
+INTEIRA = comum("docs/a.md")
+CABECALHO = INTEIRA.split("\0")[0]
+LISTAS_RUINS = {
+    "vazia": "",
+    "só o NUL": "\0",
+    "cabeçalho inválido": ":100644\0docs/b.md\0",
+    "cabeçalho com sobra": f"{CABECALHO} x\0docs/b.md\0",
+    "cabeçalho inválido depois de um registro válido": f"{INTEIRA}:100644\0docs/b.md\0",
+    "nome ausente": f"{CABECALHO}\0",
+    "nome vazio": f"{CABECALHO}\0\0",
+    "sem o NUL final": INTEIRA[:-1],
+    "NUL a mais": f"{INTEIRA}\0",
+    "segundo registro cortado no cabeçalho": INTEIRA + CABECALHO[:20],
+    "segundo registro sem nome": f"{INTEIRA}{CABECALHO}\0",
+    "segundo registro cortado no nome": f"{INTEIRA}{CABECALHO}\0docs/b",
+}
+
+
+class Leitura(unittest.TestCase):
+    def conferir(self, texto):
+        with TemporaryDirectory() as pasta, contextlib.redirect_stdout(io.StringIO()) as dito:
+            arquivo = Path(pasta) / "real.raw"
+            arquivo.write_bytes(texto.encode())
+            return agente.conferir(arquivo), dito.getvalue()
+
+    def test_lista_ruim_e_recusada_inteira(self):
+        for nome, ruim in LISTAS_RUINS.items():
+            with self.subTest(nome):
+                self.assertRaisesRegex(agente.ListaCortada, "vazia ou cortada", agente.proibidos, ruim)
+                codigo, dito = self.conferir(ruim)
+                self.assertEqual(codigo, 1)
+                self.assertIn("não li a mudança" if ruim else "não mudou nada", dito)
+
+    def test_lista_cortada_nao_se_confunde_com_veto_a_um_arquivo(self):
+        codigo, dito = self.conferir(comum("AGENTS.md")[:-1])
+        self.assertEqual(codigo, 1)
+        self.assertNotIn("AGENTS.md", dito)
+        self.assertEqual(
+            self.conferir(comum("AGENTS.md", "docs/a.md", "repos.json")),
+            (1, "✗ a mudança do agente toca o que ele não pode alterar: AGENTS.md, repos.json\n"),
+        )
+
+    def test_lista_inteira_guarda_caminhos_ordem_e_ligacoes(self):
+        texto = (
+            ":100644 100755 abc1234 def5678 M\0z com espaço.md\0"
+            + bruto(("a.md", "120000", "000000"), ("lib", "000000", "160000"))
+            + ":100644 100644 abc1234 def5678 R100\0linha\nquebrada.md\0"
+        )
+        self.assertEqual(
+            agente.ler_mudancas(texto),
+            [("z com espaço.md", False), ("a.md", True), ("lib", True), ("linha\nquebrada.md", False)],
+        )
+
+
 class Protegidos(unittest.TestCase):
     def test_cada_prefixo_protegido_e_recusado_em_qualquer_caixa(self):
-        esperados = (".github/", "scripts/freios/", "scripts/fabrica/", "scripts/crew", ".githooks/", ".agents/skills/", ".git/",
-                     ".pi/", ".claude/", ".gitmodules", ".gitattributes", "model_routing.json", "repos.json")
+        esperados = (
+            ".github/",
+            "scripts/freios/",
+            "scripts/fabrica/",
+            "scripts/crew",
+            ".githooks/",
+            ".agents/skills/",
+            ".git/",
+            ".pi/",
+            ".claude/",
+            ".gitmodules",
+            ".gitattributes",
+            "model_routing.json",
+            "repos.json",
+        )
         for prefixo in esperados:
             for caminho in (prefixo + "x", (prefixo + "x").upper()):
                 with self.subTest(caminho=caminho):
@@ -63,7 +133,9 @@ class ComGitDeVerdade(unittest.TestCase):
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
 
     def git(self, *args, entrada=None):
-        return subprocess.run(["git", *args], cwd=self.pasta, input=entrada, capture_output=True, text=True, check=True).stdout
+        return subprocess.run(
+            ["git", *args], cwd=self.pasta, input=entrada, capture_output=True, text=True, check=True
+        ).stdout
 
     def recusado(self, patch):
         self.git("apply", "--index", "-", entrada=patch)
@@ -75,10 +147,32 @@ class ComGitDeVerdade(unittest.TestCase):
         self.assertTrue(self.recusado("--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-x\n+y\n"))
 
     def test_renomear_um_arquivo_comum_para_claude_md(self):
-        self.assertTrue(self.recusado("diff --git a/ok.py b/CLAUDE.md\nsimilarity index 100%\nrename from ok.py\nrename to CLAUDE.md\n"))
+        self.assertTrue(
+            self.recusado(
+                "diff --git a/ok.py b/CLAUDE.md\nsimilarity index 100%\nrename from ok.py\nrename to CLAUDE.md\n"
+            )
+        )
 
     def test_mudanca_comum_passa(self):
         self.assertFalse(self.recusado("--- a/ok.py\n+++ b/ok.py\n@@ -1 +1 @@\n-x\n+y\n"))
+
+    def test_comando_isolado_so_aceita_o_diff_inteiro(self):
+        (self.pasta / "docs").mkdir()
+        (self.pasta / "docs/fabrica.md").write_text("y\n", encoding="utf-8")
+        self.git("add", "docs/fabrica.md")
+        inteiro = self.git("diff", "--cached", "--raw", "-z", "--no-renames", "HEAD").encode()
+        self.assertTrue(inteiro.endswith(b"docs/fabrica.md\0"))
+        saida = self.pasta / "real.raw"
+        for conteudo, esperado in ((inteiro, 0), (inteiro[:-1], 1)):
+            with self.subTest(esperado=esperado):
+                saida.write_bytes(conteudo)
+                feito = subprocess.run(
+                    [sys.executable, "-I", str(RAIZ / "scripts/fabrica/agente.py"), "conferir", str(saida)],
+                    cwd=self.pasta,
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual((feito.returncode, feito.stderr), (esperado, b""))
 
 
 def passo(nome):
@@ -109,7 +203,7 @@ class Fluxo(unittest.TestCase):
         self.assertIn('GIT_AUTHOR_EMAIL="$dono_id+$DONO@users.noreply.github.com"', passo("abrir_pr"))
 
     def test_o_agente_roda_sem_token_e_a_issue_entra_como_dado_e_ha_limites(self):
-        agente_ = FLUXO[FLUXO.index("      - name: Agente\n"):].split("\n      - ")[0]
+        agente_ = FLUXO[FLUXO.index("      - name: Agente\n") :].split("\n      - ")[0]
         self.assertNotIn("GH_TOKEN", agente_ + passo("implementar").split("- name: Agente")[0])
         for corpo in re.findall(r"(?m)^\s+run: (?:\|\n((?:\s{10,}.*\n)+)|(.*)$)", FLUXO):
             self.assertNotIn("${{", "".join(corpo))

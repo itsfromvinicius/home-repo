@@ -11,6 +11,12 @@ class Parada(unittest.TestCase):
         self.caso.setUp()
         self.github = self.caso.github
 
+    def test_merge_recusado_pelo_github_nao_fica_calado(self):
+        self.caso.recusa = (1, "GraphQL: Pull request Auto merge is not allowed for this repository")
+        self.caso.rodar()
+        self.assertEqual("agent:blocked", self.caso.feitos[1][-1])
+        self.assertIn("Auto merge is not allowed", self.caso.feitos[2][-1])
+
     def test_so_conflito_recuperavel_fica_livre_para_atualizacao(self):
         detalhe = {"headRefOid": HEAD, "mergeStateStatus": "DIRTY"}
         self.github.pr["mergeable"] = False

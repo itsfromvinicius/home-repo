@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica.porteiro import no_laco
+from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito
 from scripts.freios.registro_texto import falta_do_head
@@ -93,7 +93,9 @@ def registrar(ambiente, pasta):
 
 def main(ambiente):
     cliente = Cliente(ambiente)
-    if not no_laco(cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}"), cliente.repositorio):
+    pr = cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}")
+    rascunho = pr["draft"] and da_fabrica(pr, cliente.repositorio)
+    if not no_laco({**pr, "draft": False} if rascunho else pr, cliente.repositorio):
         return 0
     try:
         print(registrar(ambiente, Path("/tmp/delivery")))

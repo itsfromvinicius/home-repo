@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -251,6 +252,31 @@ class TesteDoComando(unittest.TestCase):
         codigo, saida, _ = self.rodar({"registros": []})
         self.assertEqual(codigo, 1)
         self.assertIn("✗ O registro da PR não vale", saida)
+
+    def test_so_a_revisao_ausente_ou_antiga_mostra_espera_e_ainda_barra(self):
+        for registros in ([], [revisao(OUTRO)]):
+            with self.subTest(registros=registros), tempfile.TemporaryDirectory() as pasta:
+                resumo = os.path.join(pasta, "resumo.md")
+                codigo, saida, _ = self.rodar(
+                    {"registros": registros}, GITHUB_ACTIONS="true", GITHUB_WORKSPACE=pasta, GITHUB_STEP_SUMMARY=resumo
+                )
+                self.assertEqual(codigo, 1)
+                self.assertIn("::error title=Esperando revisão::", saida)
+                with open(resumo, encoding="utf-8") as arquivo:
+                    self.assertIn("## Esperando revisão", arquivo.read())
+
+    def test_outra_falta_nao_e_espera_nem_com_revisao_antiga(self):
+        for dados in (
+            {"corpo": pr("ALTA").corpo, "registros": []},
+            {"corpo": pr().corpo.replace(FECHA, ""), "registros": [revisao(OUTRO)]},
+            {"registros": [revisao(veredito="FINDINGS"), revisao()]},
+            {"registros": [revisao(HEAD[:8])]},
+            {"registros": [revisao(autor="agente-b")]},
+        ):
+            with self.subTest(dados=dados):
+                codigo, saida, _ = self.rodar(dados, GITHUB_ACTIONS="true", GITHUB_WORKSPACE=".")
+                self.assertEqual(codigo, 1)
+                self.assertNotIn("Esperando revisão", saida)
 
     def test_o_repositorio_do_ambiente_e_o_da_issue(self):
         self.assertEqual(self.rodar(GITHUB_REPOSITORY="outro/repo")[0], 1)
