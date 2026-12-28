@@ -293,6 +293,26 @@ class ProvaFalha(unittest.TestCase):
                 with self.subTest(campo=campo, substituta=substituta):
                     self.falha(corpo.replace(linha, substituta), campo)
 
+    def test_rotulos_vazios_com_marca_escondida_nao_sao_relato(self):
+        for marca in (
+            "> Prova depois de entrar",
+            "<!-- Prova depois de entrar -->",
+            "```\nProva depois de entrar\n```",
+        ):
+            with self.subTest(marca=marca):
+                corpo = f"## Prova real\n\nHead: {HEAD}\n{marca}\nProvado agora:\nPrimeiro caso real:\nComo desfazer:\n"
+                self.falha(corpo, "não explica o que foi provado")
+
+    def test_campo_da_prova_depois_em_codigo_indentado_nao_conta(self):
+        for recuo in ("    ", "\t"):
+            with self.subTest(recuo=recuo):
+                corpo = prova_depois().replace("Como desfazer:", f"\n{recuo}Como desfazer:")
+                self.falha(corpo, "Como desfazer:")
+
+    def test_marca_com_dois_pontos_ainda_exige_os_campos_do_plano(self):
+        corpo = prova_depois().replace("Prova depois de entrar\n", "Prova depois de entrar:\n")
+        self.falha(corpo.replace("Como desfazer: reverter o commit.", "Como desfazer:"), "Como desfazer:")
+
     def test_prova_depois_com_head_antigo_ou_sem_revisao_reprova(self):
         self.falha(prova_depois(OUTRO), "o head mudou")
         self.falha(prova_depois(), "nenhum comentário ou revisão", registros=[])

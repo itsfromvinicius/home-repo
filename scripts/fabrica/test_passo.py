@@ -112,6 +112,21 @@ class Passo(unittest.TestCase):
             passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge})
         return dito.getvalue()
 
+    def rodar_com_edicao_tardia(self, leitura, **mudancas):
+        pedir = self.github.pedir
+        leituras = 0
+
+        def pedir_e_editar(metodo, caminho, corpo=None):
+            nonlocal leituras
+            if (metodo, caminho) == ("GET", "pulls/12"):
+                leituras += 1
+                if leituras == leitura:
+                    self.github.pr.update(body=CORPO + PROVA_DEPOIS, **mudancas)
+            return pedir(metodo, caminho, corpo)
+
+        with mock.patch.object(self.github, "pedir", side_effect=pedir_e_editar):
+            return self.rodar()
+
     def etiquetou(self, etiqueta):
         self.assertEqual(("pr", "edit", "12", "--add-label", etiqueta), self.feitos[0])
         self.assertFalse([feito for feito in self.feitos if feito[1] == "merge"])
@@ -258,6 +273,21 @@ class Passo(unittest.TestCase):
 
         with mock.patch.object(passo, "ler_estado", ler_e_editar):
             self.rodar()
+        self.parou("esse merge é do dono")
+
+    def test_marca_de_prova_depois_com_dois_pontos_veta_o_merge(self):
+        self.github.pr["body"] = CORPO + PROVA_DEPOIS.replace("Prova depois de entrar\n", "Prova depois de entrar:\n")
+        self.rodar()
+        self.parou("esse merge é do dono")
+
+    def test_ultimo_get_antes_de_juntar_veta_prova_depois(self):
+        self.github.pr["draft"] = False
+        self.rodar_com_edicao_tardia(4)
+        self.parou("esse merge é do dono")
+
+    def test_releitura_desarma_merge_armado_depois_de_ler_o_estado(self):
+        self.rodar_com_edicao_tardia(3, auto_merge={"merge_method": "merge"})
+        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
         self.parou("esse merge é do dono")
 
     def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):

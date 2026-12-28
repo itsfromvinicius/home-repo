@@ -149,6 +149,14 @@ def entregar_a_pessoa(vez, motivo):
     exigir("pr", "comment", str(vez.numero), "--body", f"A Fábrica parou aqui: {motivo}.")
 
 
+def veto_da_prova_depois(vez, atual):
+    if not prova_depois_de_entrar(atual.get("body")):
+        return False
+    estado = vez.estado._replace(armada=bool(atual["auto_merge"]))
+    entregar_a_pessoa(vez._replace(estado=estado), MERGE_DO_DONO)
+    return True
+
+
 def reexecutar(vez):
     execucoes_velhas = {re.search(r"/runs/(\d+)", um["details_url"])[1] for um in vez.estado.registros_velhos}
     for execucao in sorted(execucoes_velhas):
@@ -163,7 +171,10 @@ def juntar(vez):
     if vez.merge != porteiro.LIGADA or vez.estado.armada:
         return
     numero = str(vez.numero)
-    if vez.cliente.pedir("GET", f"pulls/{numero}")["draft"]:
+    atual = vez.cliente.pedir("GET", f"pulls/{numero}")
+    if atual["head"]["sha"] != vez.head or atual["state"] != "open" or veto_da_prova_depois(vez, atual):
+        return
+    if atual["draft"]:
         exigir("pr", "ready", numero)
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
     if codigo:
@@ -196,9 +207,9 @@ def main(ambiente):
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
     if atual["head"]["sha"] == head and atual["state"] == "open" and porteiro.da_fabrica(atual, cliente.repositorio):
-        if passo.acao == laco.JUNTAR and prova_depois_de_entrar(atual.get("body")):
-            passo = laco.Passo(laco.PESSOA, MERGE_DO_DONO)
-        fazer(Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE")), passo)
+        vez = Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE"))
+        if passo.acao != laco.JUNTAR or not veto_da_prova_depois(vez, atual):
+            fazer(vez, passo)
 
 
 if __name__ == "__main__":

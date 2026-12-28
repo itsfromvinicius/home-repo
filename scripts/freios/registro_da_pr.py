@@ -29,6 +29,8 @@ FRASE = "PROVADO 100% REAL"
 SECAO_DA_PROVA = "Prova real"
 PROVA_DEPOIS = "Prova depois de entrar"
 CAMPOS_DA_PROVA_DEPOIS = ("Provado agora", "Primeiro caso real", "Como desfazer")
+ROTULOS_DA_PROVA_DEPOIS = {sem_caixa_nem_acento(f"{campo}:") for campo in CAMPOS_DA_PROVA_DEPOIS}
+CODIGO_INDENTADO = re.compile(r"^(?: {4}| {0,3}\t)")
 VEREDITO_LIMPO = "CLEAN"
 SEM_ISSUE = "Sem issue"
 CAMINHOS_SENSIVEIS = (
@@ -242,12 +244,16 @@ def secao_da_prova_no_corpo(corpo):
     return trecho_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
 
 
-def marca_de_prova_depois(trecho):
-    return any(igual(linha.texto, PROVA_DEPOIS) for linha in trecho)
+def linhas_da_prova(trecho):
+    return [linha.texto for linha in trecho if linha.vale and not CODIGO_INDENTADO.match(linha.crua)]
+
+
+def marca_de_prova_depois(prova):
+    return any(igual(texto.removesuffix(":"), PROVA_DEPOIS) for texto in prova)
 
 
 def prova_depois_de_entrar(corpo):
-    return marca_de_prova_depois(secao_da_prova_no_corpo(corpo) or [])
+    return marca_de_prova_depois(linhas_da_prova(secao_da_prova_no_corpo(corpo) or []))
 
 
 def falta_da_prova(corpo, head):
@@ -260,11 +266,11 @@ def falta_da_prova(corpo, head):
             f'atenção ALTA: a seção "{SECAO_DA_PROVA}" diz {parcial}: prova parcial não vale; '
             "prove o que falta e escreva a nota sem NÃO COBERTO nem BLOQUEADA"
         )
-    prova = [linha.texto for linha in trecho if linha.vale]
+    prova = linhas_da_prova(trecho)
     sem_head = falta_do_head(prova, head, f'a seção "{SECAO_DA_PROVA}"')
     if sem_head:
         return f"atenção ALTA: {sem_head}"
-    if marca_de_prova_depois(trecho):
+    if marca_de_prova_depois(prova):
         return falta_da_prova_depois(prova)
     return falta_do_texto_da_prova(prova)
 
@@ -277,7 +283,14 @@ def falta_da_prova_depois(prova):
 
 
 def falta_do_texto_da_prova(prova):
-    explicacao = " ".join(t for t in prova if t and not igual(t, FRASE) and not igual(t.split(":")[0], "Head"))
+    explicacao = " ".join(
+        t
+        for t in prova
+        if t
+        and sem_caixa_nem_acento(t) not in ROTULOS_DA_PROVA_DEPOIS
+        and not igual(t, FRASE)
+        and not igual(t.split(":")[0], "Head")
+    )
     if len(explicacao) >= MINIMO_DA_PROVA:
         return None
     return (
