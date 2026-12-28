@@ -34,7 +34,9 @@ class Recibo(DecisoesCase):
         self.assertIn(marca, self.told_chief()[-1])
         self.d.rodada()
         self.assertEqual(self.passos(), ["Salva"])
-        self.chief(type="message", message=dict(role="assistant", stopReason="stop", content=[dict(type="text", text=marca)]))
+        self.chief(
+            type="message", message=dict(role="assistant", stopReason="stop", content=[dict(type="text", text=marca)])
+        )
         self.d.rodada()
         self.assertEqual(self.passos(), ["Salva"])
         self.chief(type="custom_message", content="aviso (%s)" % marca)
@@ -65,7 +67,9 @@ class Recibo(DecisoesCase):
         versao = self.crew.decisions()[ident]["at"]
         self.responder(ident, versao=versao, opcao="Sim", evento="a" * 32)
         antes = os.path.getsize(self.crew.DECISIONS)
-        self.assertEqual(self.responder(ident, versao=versao, opcao="Sim", evento="a" * 32)["respondida"]["escolha"], "Sim")
+        self.assertEqual(
+            self.responder(ident, versao=versao, opcao="Sim", evento="a" * 32)["respondida"]["escolha"], "Sim"
+        )
         self.assertEqual(os.path.getsize(self.crew.DECISIONS), antes)
 
     def test_a_fila_do_aparelho_troca_so_o_que_ela_mesma_mandou(self):
@@ -79,9 +83,13 @@ class Recibo(DecisoesCase):
         self.assertEqual(self.crew.decisions()[ident]["answer"], "Não")
 
     def test_trocar_para_o_gasto_ainda_pede_confirmacao(self):
-        ident = self.perguntar(tipo="gasto", efeito="Gasta US$ 5.", opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)])
+        ident = self.perguntar(
+            tipo="gasto", efeito="Gasta US$ 5.", opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)]
+        )
         self.responder(ident, opcao="Não")
-        self.recusa("falta confirmar", ident, versao=self.crew.decisions()[ident]["answered_at"], opcao="Sim", trocar=True)
+        self.recusa(
+            "falta confirmar", ident, versao=self.crew.decisions()[ident]["answered_at"], opcao="Sim", trocar=True
+        )
 
 
 class Notas(DecisoesCase):
@@ -90,7 +98,12 @@ class Notas(DecisoesCase):
         self.notas = self.crew.module("crew_notas")
 
     def anotar(self, ident, evento="a" * 32, **campos):
-        return self.notas.anotar(dict(dict(id=ident, evento=evento, texto="mais claro", elemento="opção", opcao="Sim", trecho="", x=0.5, y=2), **campos))
+        return self.notas.anotar(
+            dict(
+                dict(id=ident, evento=evento, texto="mais claro", elemento="opção", opcao="Sim", trecho="", x=0.5, y=2),
+                **campos,
+            )
+        )
 
     def quieto(self):
         for evento, n in self.notas.ler().items():
@@ -142,10 +155,74 @@ class Notas(DecisoesCase):
     def test_mudar_durante_a_entrega_nao_se_perde(self):
         ident = self.perguntar()
         self.anotar(ident)
-        self.crew.module("crew_conversa").entregar = lambda d, texto: (self.levados.append(texto), len(self.levados) == 1 and self.anotar(ident, texto="azul"))[0]
+        self.crew.module("crew_conversa").entregar = lambda d, texto: (
+            self.levados.append(texto),
+            len(self.levados) == 1 and self.anotar(ident, texto="azul"),
+        )[0]
         self.quieto()
         self.quieto()
         self.assertIn("para: azul", self.levados[1])
+
+    def test_retomada_apos_queda_na_entrega_ao_agente_entrega_uma_vez(self):
+        ident = self.perguntar()
+        self.anotar(ident)
+        with (
+            mock.patch.object(self.d, "ao_agente", side_effect=RuntimeError("queda na entrega")),
+            self.assertRaisesRegex(RuntimeError, "queda na entrega"),
+        ):
+            self.quieto()
+        self.assertEqual(self.levados, [])
+        self.notas.rodada()
+        self.assertEqual(len(self.levados), 1)
+        self.assertEqual(self.levados[0][0], ident)
+        self.assertIn("mais claro", self.levados[0][1])
+        self.notas.rodada()
+        self.assertEqual(len(self.levados), 1)
+
+    def duas_perguntas(self):
+        primeira, segunda = self.perguntar(), self.perguntar("outra?")
+        self.anotar(primeira)
+        self.anotar(segunda, evento="b" * 32, texto="verde")
+        return primeira, segunda
+
+    def chega_depois_de(self, mexer):
+        def entregar(d, texto):
+            self.levados.append((d["id"], texto))
+            if len(self.levados) == 1:
+                mexer()
+
+        self.levados.clear()
+        self.crew.module("crew_conversa").entregar = entregar
+        self.quieto()
+        self.quieto()
+        return [texto for _, texto in self.levados[1:]]
+
+    def test_nota_apagada_durante_outra_entrega_nao_chega(self):
+        self.duas_perguntas()
+        self.assertEqual(self.chega_depois_de(lambda: self.notas.apagar(dict(evento="b" * 32))), [])
+        self.assertEqual(len(self.told_chief()), 1)
+        self.assertEqual(self.notas.ler()["b" * 32]["entrega"], "feita")
+
+    def test_nota_mudada_durante_outra_entrega_chega_so_na_ultima_versao(self):
+        _, segunda = self.duas_perguntas()
+        self.anotar(segunda, evento="c" * 32, texto="tira a seta")
+        chegou = self.chega_depois_de(lambda: self.anotar(segunda, evento="b" * 32, texto="azul"))
+        self.assertEqual(len(chegou), 2)
+        self.assertIn("1 nota do dono", chegou[0])
+        self.assertIn("tira a seta", chegou[0])
+        self.assertIn("azul", chegou[1])
+        for texto in chegou + self.told_chief():
+            self.assertNotIn("verde", texto)
+            self.assertNotIn("MUDOU", texto)
+
+    def test_nota_ja_entregue_mudada_e_apagada_durante_outra_entrega_so_diz_que_apagou(self):
+        primeira, segunda = self.duas_perguntas()
+        self.quieto()
+        self.anotar(primeira, texto="mais escuro")
+        self.anotar(segunda, evento="b" * 32, texto="azul")
+        [chegou] = self.chega_depois_de(lambda: self.notas.apagar(dict(evento="b" * 32)))
+        self.assertIn("APAGOU a nota «verde»", chegou)
+        self.assertNotIn("azul", chegou)
 
     def test_o_recibo_do_lote_vale_para_todas_as_notas(self):
         ident = self.perguntar()
@@ -177,7 +254,13 @@ class Notas(DecisoesCase):
 
     def test_recusa_nota_torta(self):
         ident = self.perguntar()
-        for errada in (dict(texto=" "), dict(texto="x" * 5001), dict(evento="../x"), dict(evento=None), dict(id="D999")):
+        for errada in (
+            dict(texto=" "),
+            dict(texto="x" * 5001),
+            dict(evento="../x"),
+            dict(evento=None),
+            dict(id="D999"),
+        ):
             with self.subTest(errada), self.assertRaises(self.crew.Fail):
                 self.anotar(ident, **errada)
 
@@ -207,7 +290,12 @@ class Porta(DecisoesCase):
     def chamar(self, caminho, corpo=None, **cabecalhos):
         conexao = http.client.HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=5)
         self.addCleanup(conexao.close)
-        todos = {"Host": "maquina.teste:8457", "Origin": CASA, "Content-Type": "application/json", **{k.replace("_", "-"): v for k, v in cabecalhos.items()}}
+        todos = {
+            "Host": "maquina.teste:8457",
+            "Origin": CASA,
+            "Content-Type": "application/json",
+            **{k.replace("_", "-"): v for k, v in cabecalhos.items()},
+        }
         dados = json.dumps(corpo) if corpo is not None else None
         conexao.request("POST" if dados else "GET", caminho, dados, {k: v for k, v in todos.items() if v})
         resposta = conexao.getresponse()
@@ -223,7 +311,12 @@ class Porta(DecisoesCase):
     def test_recusa_outra_origem_outra_casa_e_formulario(self):
         ident = self.perguntar()
         pedido = dict(id=ident, versao=self.crew.decisions()[ident]["at"], opcao="Sim")
-        for errado in (dict(Origin="https://mau.teste"), dict(Origin="null"), dict(Origin=None), dict(Host="mau.teste")):
+        for errado in (
+            dict(Origin="https://mau.teste"),
+            dict(Origin="null"),
+            dict(Origin=None),
+            dict(Host="mau.teste"),
+        ):
             with self.subTest(errado):
                 self.assertEqual(self.chamar("/api/responder", pedido, **errado)[0], 403)
         self.assertEqual(self.chamar("/api/responder", pedido, Content_Type="text/plain")[0], 404)
@@ -241,11 +334,16 @@ class Porta(DecisoesCase):
         ident = self.perguntar()
         nota = dict(id=ident, evento="a" * 32, texto="oi", trecho="corte \ud83d")
         self.assertEqual(self.chamar("/api/anotar", nota)[0], 200)
-        with mock.patch.object(self.crew.module("crew_notas"), "guardar", side_effect=RuntimeError("defeito")), mock.patch("sys.stderr"):
+        with (
+            mock.patch.object(self.crew.module("crew_notas"), "guardar", side_effect=RuntimeError("defeito")),
+            mock.patch("sys.stderr"),
+        ):
             self.assertEqual(self.chamar("/api/anotar", dict(nota, evento="b" * 32))[0], 500)
 
     def test_sem_conferir_quem_envia_nada_que_aprova_vale(self):
-        gasto = self.perguntar(tipo="gasto", efeito="Gasta US$ 5.", opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)])
+        gasto = self.perguntar(
+            tipo="gasto", efeito="Gasta US$ 5.", opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)]
+        )
         solta = self.ask("Pago?", para="dono")["id"]
         for ident, opcao in ((gasto, "Sim"), (solta, "Fazer o recomendado")):
             pedido = dict(id=ident, versao=self.crew.decisions()[ident]["at"], opcao=opcao, confirmado=True)

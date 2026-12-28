@@ -24,9 +24,21 @@ class Cronometrada(unittest.TestSuite):
 
     def run(self, result, debug=False):
         inicio = time.monotonic()
+        pulados = len(result.skipped)
         super().run(result, debug)
+        if self.nome.startswith("scripts.video.") and os.environ.get("EXIGIR_FFMPEG") == "1":
+            reprovar_pulos(result, pulados)
         sys.stderr.write(f"\n{MARCA} {self.nome} {time.monotonic() - inicio:.2f}\n")
         return result
+
+
+def reprovar_pulos(resultado, inicio):
+    for teste, motivo in resultado.skipped[inicio:]:
+        if re.search("ffmpeg|ffprobe", motivo, re.I):
+            try:
+                raise AssertionError(f"Teste de vídeo pulado: {motivo}")
+            except AssertionError:
+                resultado.addFailure(teste, sys.exc_info())
 
 
 def regravar(registro, medidas):
@@ -53,7 +65,10 @@ def pesos(testes, medidas):
     por_modulo = defaultdict(float)
     for teste in testes:
         por_modulo[modulo(teste)] += SEGUNDOS_POR_TESTE
-    return {nome: medidas["modulos"][nome] if nome in medidas["modulos"] else estimado for nome, estimado in por_modulo.items()}
+    return {
+        nome: medidas["modulos"][nome] if nome in medidas["modulos"] else estimado
+        for nome, estimado in por_modulo.items()
+    }
 
 
 def dividir(por_modulo, quantas):
@@ -73,7 +88,9 @@ def da_parte(testes, medidas, qual, quantas):
 def pedida(texto):
     achado = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", texto)
     if not achado or int(achado[1]) > int(achado[2]):
-        raise ValueError(f"PARTE={texto!r}: use qual/quantas, por exemplo PARTE=2/4 python -m unittest scripts.freios.partes")
+        raise ValueError(
+            f"PARTE={texto!r}: use qual/quantas, por exemplo PARTE=2/4 python -m unittest scripts.freios.partes"
+        )
     return int(achado[1]), int(achado[2])
 
 
@@ -82,7 +99,10 @@ def load_tests(_carregador, _testes, _padrao):
     carregador = unittest.TestLoader()
     testes = list(achatar(carregador.discover(".")))
     if carregador.errors:
-        raise ImportError(f"{len(carregador.errors)} módulo(s) de teste não carregaram, então a divisão não vale:\n" + "\n".join(carregador.errors))
+        raise ImportError(
+            f"{len(carregador.errors)} módulo(s) de teste não carregaram, então a divisão não vale:\n"
+            + "\n".join(carregador.errors)
+        )
     meus = da_parte(testes, carregar_json("tempos.json"), qual, quantas)
     if not meus:
         raise ValueError(f"a parte {qual} de {quantas} ficou sem nenhum teste")

@@ -183,11 +183,14 @@ def recado(notas, d):
 
 
 def marcar(notas, **campos):
+    marcadas = []
     with trancado():
         agora = ler()
         for n in notas:
             if mexida(agora[n["evento"]]) == mexida(n) and agora[n["evento"]]["texto"] == n["texto"]:
                 gravar(dict(evento=n["evento"], **campos))
+                marcadas.append(n)
+    return marcadas
 
 
 def entregar(ident, notas):
@@ -198,9 +201,10 @@ def entregar(ident, notas):
     if not dizer:
         return
     d, lote = decisoes.achar(ident), recibo.codigo(ident, *(n["evento"] + mexida(n) + n["texto"] for n in dizer))
+    dizer = [n for n in dizer if marcar([n], entrega="indo", lote=lote, dita=dito(n)[:DITA_MAX])]
+    if not dizer:
+        return
     texto = recado(dizer, d)
-    for n in dizer:
-        marcar([n], entrega="indo", lote=lote, dita=dito(n)[:DITA_MAX])
     nota = decisoes.ao_agente(d, texto, aviso=True)
     decisoes.ao_chief(
         "[mesa] %s (%s): %s (%s)%s" % (d["id"], d["worker"], texto, recibo.marca(lote), " [%s]" % nota if nota else ""),

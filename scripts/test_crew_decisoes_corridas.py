@@ -18,6 +18,7 @@ class ChiefEDono(DecisoesCase):
                 self.responder(ident, opcao="Não")
             except self.crew.Fail as e:
                 erros.append(e.error)
+
         self.crew.module("crew_conversa").entregar = dono_toca
         self.do_chief(ident)
         d = self.crew.decisions()[ident]
@@ -32,6 +33,7 @@ class ChiefEDono(DecisoesCase):
             self.d.trancado = trancado
             self.responder(ident, opcao="Não")
             return trancado()
+
         self.d.trancado = dono_antes
         with self.assertRaisesRegex(self.crew.Fail, "already answered: Não"):
             self.do_chief(ident)
@@ -58,10 +60,13 @@ class ChiefEDono(DecisoesCase):
             if len(ditos) == 1:
                 self.responder(outra, opcao="Não")
                 self.desfazer(lenta)
+
         with mock.patch.object(self.crew.module("crew_fila"), "ESPERA_DA_TRAVA_SEGUNDOS", 0.2):
             self.crew.module("crew_conversa").entregar = demora
             self.d.rodada()
-        self.assertEqual((self.crew.decisions()[lenta]["status"], self.crew.decisions()[outra]["status"]), ("open", "answered"))
+        self.assertEqual(
+            (self.crew.decisions()[lenta]["status"], self.crew.decisions()[outra]["status"]), ("open", "answered")
+        )
         self.assertFalse(any("o dono respondeu " + lenta in a for a in self.told_chief()))
         self.d.rodada()
         self.assertIn("DESFEZ a resposta «Sim»", ditos[1])
@@ -98,7 +103,9 @@ class ChiefEDono(DecisoesCase):
     def test_answer_que_nao_chegou_se_repete_e_chega_quando_o_worker_volta(self):
         ident = self.perguntar()
         inteira = self.crew.module("crew_conversa").entregar
-        self.crew.module("crew_conversa").entregar = mock.Mock(return_value="not delivered: the worker is closed or its Pi is gone")
+        self.crew.module("crew_conversa").entregar = mock.Mock(
+            return_value="not delivered: the worker is closed or its Pi is gone"
+        )
         for _ in range(2):
             volta = self.do_chief(ident)
             self.assertEqual((volta["delivered"], volta["repetida"]), (False, False))
@@ -162,7 +169,10 @@ class OutraMaquina(DecisoesCase):
     def test_answer_que_nao_chegou_la_se_repete(self):
         ident = self.perguntar()
         pedido = types.SimpleNamespace(id=ident, answer="Sim", fn=None)
-        voltas = [dict(ok=True, delivered=False, note="not delivered: fechado"), dict(ok=True, delivered=True, note=None)]
+        voltas = [
+            dict(ok=True, delivered=False, note="not delivered: fechado"),
+            dict(ok=True, delivered=True, note=None),
+        ]
         self.frota.repassar = mock.Mock(side_effect=voltas)
         self.assertFalse(self.frota.responder(pedido)["delivered"])
         self.assertTrue(self.frota.responder(pedido)["delivered"])
@@ -178,6 +188,46 @@ class OutraMaquina(DecisoesCase):
         self.assertEqual(self.frota.responder(pedido)["na_maquina"], "D7")
         self.assertTrue(self.frota.responder(pedido)["repetida"])
         self.assertEqual((self.ouviu, self.crew.decisions()[ident]["entrega"]), (["Sim"], "feita"))
+
+    def trocar(self, ident, *opcoes):
+        for n, opcao in enumerate(opcoes):
+            if n:
+                self.desfazer(ident)
+                self.d.rodada()
+            self.responder(ident, opcao=opcao)
+            self.passar(ident)
+
+    def test_cada_troca_do_dono_chega_ao_agente_de_la(self):
+        self.trocar(self.perguntar(), "Sim", "Não", "Sim")
+        desfez = "Decisão D7: o dono DESFEZ a resposta «%s». Pare o que começou por causa dela e espere a nova."
+        self.assertEqual(self.ouviu, ["Sim", desfez % "Sim", "Decisão D7: Não", desfez % "Não", "Decisão D7: Sim"])
+        self.assertEqual(sum("o dono respondeu" in a for a in self.told_chief()), 3)
+        self.assertFalse([a for a in self.told_chief() if "not delivered" in a])
+
+    def test_sem_rede_a_resposta_aparece_como_falha_e_nao_vai_por_tell(self):
+        self.frota.repassar = mock.Mock(side_effect=self.crew.Fail("frota", "pc: sem rede"))
+        self.trocar(self.perguntar(), "Sim")
+        self.frota.repassar.assert_called_once_with("pc", ["answer", "--", "D7", "Sim"])
+        self.assertIn("[not delivered: pc: sem rede]", self.told_chief()[-1])
+
+    def test_sem_rede_no_tell_tambem_aparece_como_falha(self):
+        self.la["D7"] = "Não"
+        self.caem.append(self.crew.Fail("frota", "pc: sem rede"))
+        self.trocar(self.perguntar(), "Sim")
+        self.assertIn("[not delivered: pc: sem rede]", self.told_chief()[-1])
+
+    def test_recusa_por_outro_motivo_nao_vira_tell(self):
+        responder_la = self.crew.module("crew_resposta").responder_la
+        for erro in ("pc: D7: Worker fechado com PR mesclada.", "pc: D70 was already answered: Sim"):
+            self.frota.repassar = mock.Mock(side_effect=self.crew.Fail("answer", erro))
+            with self.subTest(erro), self.assertRaisesRegex(self.crew.Fail, erro):
+                responder_la("pc", "D7", "t-job", "Não")
+            self.assertEqual(self.frota.repassar.call_count, 1)
+
+    def test_a_nota_de_la_chega_ao_chief(self):
+        self.frota.repassar = mock.Mock(return_value=dict(ok=True, repetida=False, note="not delivered: fechado"))
+        self.trocar(self.perguntar(), "Sim")
+        self.assertIn("[not delivered: fechado]", self.told_chief()[-1])
 
 
 class SemSlide(DecisoesCase):
@@ -203,7 +253,11 @@ class SegundoEnvio(DecisoesCase):
 
     def pagina(self, **campos):
         self.sessao()
-        ident = self.perguntar(**dict(dict(opcoes=None, recomendada=None, motivo=None, se_errar=None, visual=None, pagina=PAGINA), **campos))
+        ident = self.perguntar(
+            **dict(
+                dict(opcoes=None, recomendada=None, motivo=None, se_errar=None, visual=None, pagina=PAGINA), **campos
+            )
+        )
         self.mudar(ident, at=ha(900))
         return ident
 
@@ -227,7 +281,9 @@ class SegundoEnvio(DecisoesCase):
         velha = self.pagina()
         self.sessao(("sim", 300))
         self.d.rodada()
-        nova = self.perguntar("e agora?", opcoes=None, recomendada=None, motivo=None, se_errar=None, visual=None, pagina=PAGINA)
+        nova = self.perguntar(
+            "e agora?", opcoes=None, recomendada=None, motivo=None, se_errar=None, visual=None, pagina=PAGINA
+        )
         self.mudar(nova, at=ha(200))
         self.sessao(("sim", 300), ("da nova", 60))
         self.d.rodada()
@@ -243,7 +299,11 @@ class SegundoEnvio(DecisoesCase):
 
 class Gasto(DecisoesCase):
     def test_so_o_que_nao_faz_nada_vale_com_um_toque(self):
-        opcoes = [dict(nome="Gastar US$ 5", aprova=True), dict(nome="Gastar US$ 50", aprova=True), dict(nome="Não", nada=True)]
+        opcoes = [
+            dict(nome="Gastar US$ 5", aprova=True),
+            dict(nome="Gastar US$ 50", aprova=True),
+            dict(nome="Não", nada=True),
+        ]
         gasto = dict(tipo="gasto", efeito="gasta o valor da opção", recomendada="Não")
         ident = self.perguntar(opcoes=opcoes, **gasto)
         self.recusa("falta confirmar", ident, opcao="Gastar US$ 50")
@@ -256,8 +316,13 @@ class Gasto(DecisoesCase):
     def test_o_slide_diz_o_que_cada_opcao_faz(self):
         sim, nao = dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)
         base = dict(tipo="gasto", efeito="gasta US$ 9")
-        errados = (dict(base, opcoes=[sim, dict(nome="Não")]), dict(base, opcoes=[dict(sim, nada=True), nao]), dict(base, opcoes=[dict(nome="Sim", nada=True), nao]),
-                   dict(opcoes=[dict(nome="Sim"), nao]), dict(base, opcoes=[sim, nao], pagina=PAGINA))
+        errados = (
+            dict(base, opcoes=[sim, dict(nome="Não")]),
+            dict(base, opcoes=[dict(sim, nada=True), nao]),
+            dict(base, opcoes=[dict(nome="Sim", nada=True), nao]),
+            dict(opcoes=[dict(nome="Sim"), nao]),
+            dict(base, opcoes=[sim, nao], pagina=PAGINA),
+        )
         for errado in errados:
             with self.subTest(errado), self.assertRaisesRegex(self.crew.Fail, "slide: "):
                 self.perguntar(**errado)
