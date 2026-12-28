@@ -8,7 +8,7 @@ import { explorePlanSchema } from "./plan-schema";
 
 const result = await runWithExtraction({
   name: "explore",
-  agent: claudeAgent(),
+  agent: claudeAgent("analysis"),
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
