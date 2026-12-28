@@ -88,7 +88,8 @@ class ConflitoComClean(AtualizaLocal):
             if item["head"]["sha"] == velho:
                 item["head"]["sha"] = novo
                 item["labels"] = [{"name": "agent:in-progress"}]
-            else:
+            elif item["labels"]:
+                self.gh.assert_not_called()
                 item["labels"] = []
 
         self.gh.side_effect = [subprocess.CalledProcessError(1, "gh"), ""]
