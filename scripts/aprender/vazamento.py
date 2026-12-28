@@ -192,14 +192,12 @@ def _recusar(motivo):
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
     pedidos = argumentos or sys.argv[1:]
     try:
-        modo = TUDO_QUE_SOBE in pedidos
-        if CORPO in pedidos:
-            if pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
-                raise corpo_pr.Invalido
-            modo = CORPO
+        modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
+        if modo == CORPO and pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
+            raise corpo_pr.Invalido(f"use {TUDO_QUE_SOBE} {CORPO} <arquivo>, nesta ordem")
         achados = _conferir(Path(pedidos[-1]), persona, mesa, modo)
-    except corpo_pr.Invalido:
-        return _recusar("corpo da PR fora do modelo ou de outro head")
+    except corpo_pr.Invalido as falta:
+        return _recusar(f"corpo da PR não conferido: {falta}")
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}")
     except Exception as erro:
