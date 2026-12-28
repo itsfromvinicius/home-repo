@@ -140,6 +140,7 @@ def semear(pasta):
         aviso,
         aviso,
         aviso | {"id": "outra-notificacao", "tipo": "curtida"},
+        aviso | {"id": "resposta-falsa", "tipo": "resposta"},
         aviso | {"id": "fora-do-periodo", "data": x.hora(agora - DIA)},
     )
     guarda.trocar(bruto / x_retrato.SININHO, "\n".join(json.dumps(item) for item in avisos))
