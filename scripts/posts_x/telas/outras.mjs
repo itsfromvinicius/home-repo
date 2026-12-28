@@ -1,6 +1,7 @@
 const { document } = globalThis;
 const modal = document.querySelector("#ideias");
 const leitura = modal?.querySelector("div");
+const fio = document.querySelector("#fio-para-avaliar");
 let vez = 0;
 
 function incluir(pai, tag, texto) {
@@ -10,8 +11,13 @@ function incluir(pai, tag, texto) {
   return filho;
 }
 
+function voltarALista(inicio) {
+  if (fio) acao(leitura, "Voltar à lista", () => listar(inicio));
+}
+
 function mostrar(partes) {
   leitura.replaceChildren();
+  voltarALista();
   partes.forEach(({ blocos, pt }, i) => {
     const parte = incluir(leitura, "article", "");
     incluir(parte, "h3", `Parte ${i + 1} de ${partes.length}`);
@@ -45,7 +51,10 @@ async function abrirFio() {
     const dados = await resposta.json();
     if (atual === vez && modal.open && !document.hidden) mostrar(dados.partes);
   } catch {
-    if (atual === vez) leitura.textContent = "Não há fio disponível para leitura agora.";
+    if (atual === vez) {
+      leitura.textContent = "Não há fio disponível para leitura agora.";
+      voltarALista();
+    }
   }
 }
 
@@ -79,14 +88,14 @@ async function caixa(pedido, mostrarDados) {
   } catch {
     if (atual === vez) {
       leitura.textContent = "Não deu para consultar as ideias.";
-      acao(leitura, "Voltar à lista", () => listar());
+      voltarALista();
     }
   }
 }
 
 function abrirIdeia(ideia, inicio) {
   return caixa({ acao: "abrir", id: ideia.id }, ({ texto, rascunho }) => {
-    acao(leitura, "Voltar à lista", () => listar(inicio));
+    voltarALista(inicio);
     incluir(leitura, "h3", "Ideia");
     incluir(leitura, "p", texto);
     incluir(leitura, "h3", "Rascunho");
@@ -158,7 +167,6 @@ function fechar() {
 const botao = document.querySelector("#outras");
 const sair = modal?.querySelector("button");
 if (botao && leitura && sair) {
-  const fio = document.querySelector("#fio-para-avaliar");
   botao.onclick = fio ? () => listar() : abrirFio;
   if (fio) fio.onclick = abrirFio;
   sair.onclick = fechar;
