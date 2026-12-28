@@ -1,4 +1,9 @@
-import type { ToolDefinition, ToolRenderResultOptions } from "@earendil-works/pi-coding-agent";
+import type {
+  CodemodeToolDetails,
+  ToolDefinition,
+  ToolRendererResolver,
+  ToolRenderResultOptions,
+} from "@earendil-works/pi-coding-agent";
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -48,6 +53,7 @@ type WrapParts<TParams extends TSchema, TDetails, TState> = {
   renderCall: NonNullable<ToolDefinition<TParams, TDetails, TState>["renderCall"]>;
   renderResult: NonNullable<ToolDefinition<TParams, TDetails, TState>["renderResult"]>;
   selfShell: boolean;
+  hasNestedError?: (details: TDetails) => boolean;
   shells: WeakMap<object, StandardShellState>;
 };
 
@@ -74,7 +80,7 @@ function refreshStandardShell<TParams extends TSchema, TDetails, TState>(
     : context.isError
       ? (text: string) => theme.bg("toolErrorBg", text)
       : (text: string) => theme.bg("toolSuccessBg", text);
-  const shell = state.shell ?? new Box(1, 1, background);
+  const shell = state.shell ?? new Box(context.outputPad ?? 1, 1, background);
   state.shell = shell;
   shell.setBgFn(background);
   shell.clear();
@@ -83,9 +89,7 @@ function refreshStandardShell<TParams extends TSchema, TDetails, TState>(
   return shell;
 }
 
-function createCalmRenderCall<TParams extends TSchema, TDetails, TState>(
-  parts: WrapParts<TParams, TDetails, TState>,
-) {
+function createCalmRenderCall<TParams extends TSchema, TDetails, TState>(parts: WrapParts<TParams, TDetails, TState>) {
   return (
     args: RenderArgs<TParams, TDetails, TState>,
     theme: RenderTheme<TParams, TDetails, TState>,
@@ -93,7 +97,7 @@ function createCalmRenderCall<TParams extends TSchema, TDetails, TState>(
   ) => {
     parts.hooks.rememberToolRow(context.state as object, context.invalidate);
     if (parts.hooks.isExportRendering()) return parts.renderCall(args, theme, context);
-    if (calmPresentationHides("assistant-tool-call")) return new Container();
+    if (!context.isError && calmPresentationHides("assistant-tool-call")) return new Container();
     if (parts.selfShell) return parts.renderCall(args, theme, context);
 
     const state = shellStateFor(parts.shells, context);
@@ -116,7 +120,10 @@ function createCalmRenderResult<TParams extends TSchema, TDetails, TState>(
   ) => {
     parts.hooks.rememberToolRow(context.state as object, context.invalidate);
     if (parts.hooks.isExportRendering()) return parts.renderResult(result, options, theme, context);
-    if (calmPresentationHides("tool-result")) return new Container();
+    if (!context.isError && calmPresentationHides("tool-result")) {
+      if (parts.hasNestedError?.(result.details)) return parts.renderResult(result, options, theme, context);
+      return new Container();
+    }
     if (parts.selfShell) return parts.renderResult(result, options, theme, context);
 
     const state = shellStateFor(parts.shells, context);
@@ -126,6 +133,32 @@ function createCalmRenderResult<TParams extends TSchema, TDetails, TState>(
     });
     refreshStandardShell(state, theme, context);
     return new Container();
+  };
+}
+
+const supportedTools = new Set(["read", "bash", "edit", "write", "grep", "find", "ls", "codemode"]);
+
+function failedCodemodeCall(details?: CodemodeToolDetails): boolean {
+  return details?.calls.some(({ status }) => status === "error" || status === "cancelled") ?? false;
+}
+
+export function createCalmToolRenderer(hooks: CalmToolWrapperHooks): ToolRendererResolver {
+  return (name, next) => {
+    const stock = next();
+    if (!supportedTools.has(name) || !stock?.renderCall || !stock.renderResult) return stock;
+    const parts = {
+      hooks,
+      renderCall: stock.renderCall,
+      renderResult: stock.renderResult,
+      hasNestedError: name === "codemode" ? failedCodemodeCall : undefined,
+      selfShell: stock.renderShell === "self",
+      shells: new WeakMap<object, StandardShellState>(),
+    };
+    return {
+      renderShell: "self",
+      renderCall: createCalmRenderCall(parts),
+      renderResult: createCalmRenderResult(parts),
+    };
   };
 }
 

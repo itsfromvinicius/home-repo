@@ -61,7 +61,7 @@ class Revisao(unittest.TestCase):
         cliente = ClienteFalso()
         codigo, saida = rodar(cliente, *REVISAO_ARGS, "--publicar")
         self.assertEqual(codigo, 0, saida)
-        (metodo, caminho, corpo), = cliente.escritas
+        ((metodo, caminho, corpo),) = cliente.escritas
         self.assertEqual((metodo, caminho), ("POST", "pulls/7/reviews"))
         self.assertEqual((corpo["event"], corpo["commit_id"]), ("COMMENT", HEAD))
         self.assertIn("Veredito: CLEAN", corpo["body"])
@@ -83,7 +83,7 @@ class Revisao(unittest.TestCase):
         achado = '[{"arquivo": "a.py", "linha": 1, "oque": "quebra", "repeticao": 5, "perigo": 1, "prova": "rodei"}]'
         codigo, saida = rodar(cliente, *REVISAO_ARGS, "--publicar", achados=achado)
         self.assertEqual(codigo, 1, saida)
-        (_, _, corpo), = cliente.escritas
+        ((_, _, corpo),) = cliente.escritas
         self.assertIn("Veredito: FINDINGS", corpo["body"])
         self.assertIn("Nota: 5", corpo["body"])
 
@@ -155,7 +155,7 @@ class Prova(unittest.TestCase):
         cliente = ClienteFalso(corpo=self.ALTA, registros=[revisao(HEAD)])
         codigo, saida = rodar(cliente, "prova", "--head", HEAD, "--cobertura", "total", "--publicar", nota=self.NOTA)
         self.assertEqual(codigo, 0, saida)
-        (metodo, caminho, corpo), = cliente.escritas
+        ((metodo, caminho, corpo),) = cliente.escritas
         self.assertEqual((metodo, caminho), ("PATCH", "pulls/7"))
         self.assertIn(f"PROVADO 100% REAL\nHead: {HEAD}", corpo["body"])
         self.assertTrue(corpo["body"].startswith(self.ALTA.rstrip()))
@@ -173,6 +173,20 @@ class Prova(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn("prova parcial não vale", saida)
         self.assertEqual(len(cliente.escritas), 1)
+
+    def test_depois_publica_so_quando_a_nota_tem_os_tres_campos(self):
+        nota = "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter."
+        for texto, esperado in ((nota, 0), (nota.rsplit("\n", 1)[0], 1)):
+            cliente = ClienteFalso(corpo=self.ALTA, registros=[revisao(HEAD)])
+            args = ("prova", "--head", HEAD, "--cobertura", "depois", "--publicar")
+            codigo, saida = rodar(cliente, *args, nota=texto)
+            self.assertEqual(esperado, codigo, saida)
+            if esperado:
+                self.assertEqual([], cliente.escritas)
+                self.assertIn("Como desfazer:", saida)
+            else:
+                ((_, _, corpo),) = cliente.escritas
+                self.assertIn(f"Prova depois de entrar\nHead: {HEAD}\n\n{nota}", corpo["body"])
 
     def test_head_de_outro_commit_e_recusado(self):
         cliente = ClienteFalso(corpo=self.ALTA)

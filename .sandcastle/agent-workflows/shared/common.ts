@@ -20,8 +20,13 @@ export const writeJson = (filename: string, value: unknown): void => {
   fs.writeFileSync(path.join(outputDir(), filename), JSON.stringify(value, null, 2));
 };
 
-export const claudeAgent = () =>
-  sandcastle.claudeCode("claude-opus-5-6", {
+const trial = process.env.GITHUB_REPOSITORY === "itsfromvinicius/fabrica-teste";
+
+const models = { implementation: "claude-sonnet-5-6", analysis: "claude-opus-5-6" } as const;
+
+export const claudeAgent = (role: keyof typeof models) =>
+  sandcastle.claudeCode(trial ? "claude-sonnet-4-6" : models[role], {
+    ...(trial ? { effort: "low" as const } : {}),
     env: {
       CLAUDE_CODE_OAUTH_TOKEN: required("CLAUDE_CODE_OAUTH_TOKEN"),
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",

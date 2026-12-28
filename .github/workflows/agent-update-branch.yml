@@ -1,0 +1,252 @@
+name: Agent Update Branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && format('agent-mutate-pr-{0}', inputs.pr) || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  PR_NUMBER: ${{ inputs.pr }}
+  BASE_REF: ${{ github.event.repository.default_branch }}
+  FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
+
+jobs:
+  liberar:
+    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.run_attempt == 1 && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+    outputs:
+      branch: ${{ steps.pedido.outputs.ramo }}
+      head: ${{ steps.pedido.outputs.head }}
+      base: ${{ steps.pedido.outputs.base }}
+      conflito: ${{ steps.pedido.outputs.conflito }}
+    steps:
+      - name: Checkout the principal branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the dispatch and whether the PR can move
+        id: pedido
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATOR: ${{ github.actor }}
+        run: python3 -m scripts.fabrica.atualiza_pr selecionar "$PR_NUMBER" "$ATOR"
+
+      - name: Transition labels — remove trigger + blocked, add in-progress
+        if: steps.pedido.outputs.head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_PAT_PRESENT: ${{ secrets.FACTORY_PAT != '' }}
+        run: |
+          if [ "$FACTORY_PAT_PRESENT" != true ]; then
+            echo '::error::Missing FACTORY_PAT; no update will be sent.'
+            exit 1
+          fi
+          gh label create 'agent:in-progress' --color FBCA04 || true
+          gh pr edit "$PR_NUMBER" --add-label 'agent:in-progress'
+
+      - name: Remove the consumed trigger
+        if: steps.pedido.outputs.consumir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR_NUMBER" --remove-label 'agent:update-branch'
+
+      - name: Save PR context
+        if: steps.pedido.outputs.head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr view "$PR_NUMBER" --json title,body > "$RUNNER_TEMP/pr-context.json"
+
+      - name: Hand the agent the context
+        if: steps.pedido.outputs.head
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pr-context
+          path: ${{ runner.temp }}/pr-context.json
+
+  update-branch:
+    needs: liberar
+    if: needs.liberar.outputs.head && needs.liberar.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BRANCH: ${{ needs.liberar.outputs.branch }}
+      HEAD_SHA: ${{ needs.liberar.outputs.head }}
+      BASE_SHA: ${{ needs.liberar.outputs.base }}
+      OUTPUT_DIR: /tmp/update-branch
+      PR_CONTEXT: /tmp/pr-context.json
+    steps:
+      - name: Checkout the factory's own scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout PR branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.liberar.outputs.head }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure branch is checked out by name
+        working-directory: pr
+        run: |
+          git cat-file -e "$BASE_SHA^{commit}"
+          git update-ref "refs/remotes/origin/$BASE_REF" "$BASE_SHA"
+          git checkout -B "$BRANCH" "$HEAD_SHA"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --prefix .sandcastle
+
+      - name: Install Claude Code
+        if: needs.liberar.outputs.conflito
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+
+      - name: Keep the Claude key away from the agent's commands
+        if: needs.liberar.outputs.conflito
+        run: bash scripts/fabrica/blindar.sh pr
+
+      - name: Configure git identity
+        working-directory: pr
+        run: |
+          git config user.name 'agent-factory[bot]'
+          git config user.email '48294278+itsfromvinicius@users.noreply.github.com'
+
+      - name: Take the PR context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pr-context
+          path: /tmp
+
+      - name: Run update-branch.ts
+        id: run
+        working-directory: pr
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.liberar.outputs.conflito && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+        run: |
+          mkdir -p "$OUTPUT_DIR"
+          ../.sandcastle/node_modules/.bin/tsx ../.sandcastle/update-branch/update-branch.ts
+
+      - name: Check and pack the merge
+        working-directory: pr
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          test "$(cat "$OUTPUT_DIR/should_push.txt")" = true || exit 0
+          python3 -P -c 'import os; from scripts.fabrica.atualiza_git import conferir_pasta; conferir_pasta(os.environ["HEAD_SHA"], os.environ["BASE_SHA"])'
+          git bundle create "$OUTPUT_DIR/merge.bundle" HEAD "^$HEAD_SHA" "^$BASE_SHA"
+
+      - name: Hand the result to the publisher
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: update-branch
+          path: |
+            ${{ env.OUTPUT_DIR }}/merge.bundle
+            ${{ env.OUTPUT_DIR }}/comment.md
+            ${{ env.OUTPUT_DIR }}/failure_reason.txt
+
+  publish:
+    needs: [liberar, update-branch]
+    if: always() && !cancelled() && needs.liberar.outputs.head
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+    env:
+      BRANCH: ${{ needs.liberar.outputs.branch }}
+      HEAD_SHA: ${{ needs.liberar.outputs.head }}
+      BASE_SHA: ${{ needs.liberar.outputs.base }}
+      OUTPUT_DIR: /tmp/update-branch
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Checkout the factory's own scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the agent's work
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: update-branch
+          path: ${{ env.OUTPUT_DIR }}
+
+      - name: Verify the merge and its commit
+        id: verify
+        if: needs.update-branch.result == 'success'
+        run: python3 -m scripts.fabrica.atualiza_pr conferir
+
+      - name: Push branch (abort cleanly if non-fast-forward)
+        id: push
+        if: steps.verify.outputs.novo
+        env:
+          FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+          GH_TOKEN: ${{ github.token }}
+          NOVO: ${{ steps.verify.outputs.novo }}
+        run: python3 -m scripts.fabrica.atualiza_pr publicar
+
+      - name: Cancel checks of the superseded head
+        if: steps.push.outputs.enviado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.atualiza_pr cancelar
+
+      - name: Post PR comment
+        if: success() && needs.update-branch.result == 'success' && !steps.push.outputs.adiado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f "$OUTPUT_DIR/comment.md" ]; then
+            gh pr comment "$PR_NUMBER" --body-file "$OUTPUT_DIR/comment.md"
+          fi
+          if [ '${{ steps.push.outputs.enviado }}' = true ]; then
+            gh pr edit "$PR_NUMBER" --remove-label 'agent:blocked' || true
+            gh pr edit "$PR_NUMBER" --remove-label 'needs-a-human' || true
+          fi
+
+      - name: Mark blocked on failure
+        if: failure() || needs.update-branch.result == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create 'agent:blocked' --color B60205 || true
+          gh label create 'needs-a-human' --color B60205 || true
+          python3 -m scripts.fabrica.atualiza_pr bloqueado
+
+      - name: Always remove in-progress label
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "$PR_NUMBER" --remove-label 'agent:in-progress' || true

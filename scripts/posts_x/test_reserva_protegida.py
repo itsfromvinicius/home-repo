@@ -1,9 +1,10 @@
 import json
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
+from unittest import mock
 
-from scripts.posts_x import app, marcar, marcas_do_robo, revisar, saiu, toque
-from scripts.posts_x.test_robo_pelo_app import ComRobo
+from scripts.posts_x import app, destino, marcar, marcas_do_robo, revisar, robo_pc, saiu, toque
+from scripts.posts_x.test_robo_pelo_app import SAIU, USANDO, ComRobo
 
 FRASE = "O Robô tem um post reservado para as .* derrubaria a reserva"
 OUTRO = "um segundo post, com outro texto, so para ocupar a reserva do robo"
@@ -73,6 +74,56 @@ class ReservaProtegida(ComRobo):
         with self.assertRaisesRegex(revisar.Recusa, FRASE):
             toque.tocar(self.pasta, campos, self.caminhos())
         self.assertEqual((self.enviados(), app.dados(self.pasta)["posts"][0]["agenda"]), ([], None))
+
+
+class ThreadSemProva(ComRobo):
+    def setUp(self):
+        super().setUp()
+        self.avisos = []
+        remendo = mock.patch.object(robo_pc, "_avisar", lambda _, aviso: self.avisos.append(aviso))
+        remendo.start()
+        self.addCleanup(remendo.stop)
+
+    def tirar_a_prova(self):
+        (self.pasta / destino.PROVA_DE_THREAD).unlink()
+
+    def na_hora(self, numero="a"):
+        quando = datetime.fromisoformat(marcas_do_robo.ler(self.pasta)[numero]["quando"])
+        with mock.patch.object(robo_pc, "_agora", lambda: quando + timedelta(seconds=1)):
+            robo_pc.vigiar(self.pasta)
+            robo_pc.rodar(self.pasta, numero, intervalo=0)
+            return self.dados(numero)["robo"]
+
+    def nao_saiu(self, robo, chamadas=0):
+        self.assertEqual((robo["estado"], len(self.chamadas())), ("nao_saiu", chamadas))
+        self.assertIn("ainda não posta thread", robo["frase"])
+        self.assertNotIn("Nada foi marcado", robo["frase"])
+        self.assertIn("AVISE O DONO", self.avisos[-1])
+        self.assertIn("ainda não posta thread", self.avisos[-1])
+        self.assertEqual((self.dados()["estado"], self.dados()["agenda"]), ("aprovado", None))
+
+    def test_thread_reservada_nao_sai_se_a_prova_sumir(self):
+        self.marcar_robo()
+        self.tirar_a_prova()
+        self.nao_saiu(self.na_hora())
+
+    def test_postar_agora_nao_sai_se_a_prova_sumir_antes_da_execucao(self):
+        self.tocar()
+        self.tirar_a_prova()
+        self.nao_saiu(self.rodar())
+
+    def test_prova_que_some_enquanto_espera_a_vps_segura_a_thread(self):
+        self.responde(USANDO, SAIU)
+        self.tocar()
+        relogio = mock.Mock(sleep=lambda _: self.tirar_a_prova())
+        with mock.patch.object(robo_pc, "time", relogio):
+            self.nao_saiu(self.rodar(), chamadas=1)
+
+    def test_post_simples_reservado_sai_sem_a_prova(self):
+        self.outro_post(OUTRO)
+        self.marcar_robo(id="b")
+        self.tirar_a_prova()
+        self.assertEqual((self.na_hora("b")["estado"], len(self.chamadas())), ("saiu", 1))
 
 
 if __name__ == "__main__":

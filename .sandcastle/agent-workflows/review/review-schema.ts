@@ -1,7 +1,23 @@
 import { z } from "zod/v4";
 
+const result = z.enum(["PASS", "CHANGES REQUESTED"]);
+
+export const mustFix = ({ repetition, danger }: { repetition: number; danger: number }): boolean =>
+  repetition * danger >= 5 || danger === 5;
+
 export const reviewSchema = z
   .strictObject({
+    standards: result.describe("The result you wrote in the Standards section of the verdict."),
+    spec: result.describe("The result you wrote in the Spec section of the verdict."),
+    product: z
+      .enum(["sim", "não", "dúvida"])
+      .describe("Does the diff change the product or user experience? Judge independently. Use dúvida if unsure."),
+    requiresHuman: z
+      .enum(["sim", "não", "dúvida"])
+      .describe("Choose sim for money, publishing, secrets, permissions or irreversible changes; dúvida if unsure."),
+    risk: z
+      .enum(["BAIXA", "MÉDIA", "ALTA"])
+      .describe("The attention level you saw. ALTA when the change can lose data, spend money, leak or publish."),
     comments: z
       .array(
         z.strictObject({
@@ -24,10 +40,27 @@ export const reviewSchema = z
             .describe(
               "The finding, in Markdown: the rule or spec line it breaks, why it could not be fixed here, and what to do instead.",
             ),
+          repetition: z.number().int().min(0).max(5).describe("The Repetition score, 0 to 5."),
+          danger: z.number().int().min(1).max(5).describe("The Danger score, 1 to 5."),
+          proof: z.string().min(1).describe("One line of proof: how it happened, or the command that shows it."),
+          security: z.boolean().describe("True for a security finding. Its details stay out of the public record."),
         }),
       )
       .describe("One entry per finding you left unfixed, on the first line it concerns. Empty is fine."),
   })
-  .describe("The review's inline comments.");
+  .superRefine((review, context) => {
+    for (const axis of ["standards", "spec"] as const) {
+      const left = review.comments.some((comment) => comment.axis === axis && mustFix(comment));
+      if (left !== (review[axis] === "CHANGES REQUESTED")) {
+        context.addIssue({
+          code: "custom",
+          path: [axis],
+          message:
+            "CHANGES REQUESTED goes with a finding of 5 or more (or danger 5) left in the section, and PASS with none.",
+        });
+      }
+    }
+  })
+  .describe("The review's results and inline comments.");
 
 export type ReviewComment = z.infer<typeof reviewSchema>["comments"][number];

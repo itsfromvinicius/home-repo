@@ -48,13 +48,35 @@ class WorkflowFreios(unittest.TestCase):
         self.assertRegex(self.texto, r"(?m)^  pull_request:$")
         self.assertRegex(self.texto, r"(?m)^  push:\n    branches: \[main\]$")
 
+    def test_push_cancela_por_ramo_e_pr_continua_por_numero(self):
+        grupo = "freios-${{ github.event.pull_request.number || github.ref }}"
+        self.assertIn(f"\nconcurrency:\n  group: {grupo}\n  cancel-in-progress: true\n", self.texto)
+
     def test_roda_o_comando_unico_dos_freios_e_os_testes(self):
-        self.assertIn("python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee", self.texto)
+        self.assertIn("BASE_DO_LINT: origin/${{ github.event.repository.default_branch }}", self.texto)
+        self.assertEqual(
+            2, self.texto.count('python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee')
+        )
         self.assertIn(
             "PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto
         )
         self.assertIn("parte: [1, 2, 3, 4]\n", self.texto)
         self.assertIn("fail-fast: false", self.texto)
+
+    def test_as_duas_matrizes_instalam_e_exigem_ffmpeg_com_cache(self):
+        for arquivo, job in (("freios.yml", "testes"), ("suite-a-pedido.yml", "suite")):
+            with self.subTest(arquivo=arquivo):
+                trecho = ler(arquivo).split(f"\n  {job}:\n")[1].split("\n\n")[0]
+                antes = trecho.split("python -m unittest scripts.freios.partes")[0]
+                self.assertIn("python -m unittest scripts.freios.partes", trecho)
+                self.assertIn("actions/cache@", antes)
+                self.assertIn("path: ~/apt-ffmpeg/*.deb", antes)
+                self.assertIn(
+                    'Dir::Cache::archives="$HOME/apt-ffmpeg" install -y --no-install-recommends ffmpeg', antes
+                )
+                self.assertIn("ffmpeg -version", antes)
+                self.assertIn("ffprobe -version", antes)
+                self.assertIn('EXIGIR_FFMPEG: "1"', antes)
 
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
         exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]

@@ -7,21 +7,26 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+from scripts import agy_contas
 from scripts.coletor import x_entrada
 from scripts.posts_x import (
+    casca,
     checks,
     conectar,
     conferir,
     dono,
+    escrita,
     escolha,
     fila,
     gasto,
     mao,
     marcar,
     na_mao,
+    outras,
     publicar,
     recebidos,
     responder,
+    sem_alvo,
     revisar,
     robo_pc,
     toque,
@@ -107,6 +112,7 @@ def _post(pasta, estado, post):
         "partes": _partes(versao),
         "comentarios": post["comentarios"],
     }
+    campos["espera_cota"] = agy_contas.espera() if post["estado"] == "mudando" else None
     campos["anterior"] = _anterior(post)
     campos["selo"] = marcar.selo_da_tela(pasta, versao)
     campos["aviso_texto"] = revisar.aviso_texto(versao)
@@ -291,10 +297,7 @@ class Pedido(mao.Pedido):
         arquivo = self.server.telas / nome
         if not NOME_DE_ARQUIVO.fullmatch(nome) or arquivo.suffix not in TIPOS or not arquivo.is_file():
             return self._json(404, {"erro": "não existe"})
-        corpo = arquivo.read_bytes()
-        if arquivo.suffix == ".html":
-            corpo = revisar.com_barra(self.server.pasta, corpo)
-        return self._responder(200, TIPOS[arquivo.suffix], corpo)
+        return self._responder(200, TIPOS[arquivo.suffix], casca.ler(self.server.pasta, arquivo))
 
     def _imagem_do_app(self, caminho):
         if caminho.startswith("/app/responder/"):
@@ -361,7 +364,7 @@ class Pedido(mao.Pedido):
 
     def _lido(self, caminho):
         if caminho == "/app/responder.json":
-            return responder.dados(self.server.pasta)
+            return sem_alvo.dados(self)
         return recebidos.com_recebidos(dados(self.server.pasta, self.server.a_mao), self.server.recados)
 
     def do_GET(self):
@@ -397,6 +400,8 @@ class Pedido(mao.Pedido):
         acao = self.path.removeprefix("/app/")
         if acao == self.path or self.headers.get(mao.CABECALHO) != "1":
             return self._json(403, {"erro": "pedido recusado"})
+        if acao == "ideias":
+            return outras.ler(self)
         impedido = self._impedido(acao in PUBLICA)
         if impedido:
             return self._json(403, {"erro": impedido})
@@ -411,6 +416,10 @@ class Pedido(mao.Pedido):
             pedido = mao.json.loads(self.rfile.read(tamanho))
             if not isinstance(pedido, dict):
                 raise revisar.Recusa("pedido ilegível")
+            if acao == "responder" and not responder.alvo(pedido):
+                return self._json(409, {"erro": "Sem alvo."})
+            if acao == "escrita":
+                return self._json(200, escrita.relatorio(self.server.pasta, pedido))
             resposta, aviso = agir(self.server.pasta, acao, pedido, self.server.caminhos)
         except revisar.Recusa as recusa:
             return self._recusar(409, str(recusa), acao, pedido)

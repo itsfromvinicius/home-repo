@@ -67,7 +67,8 @@ globalThis.setInterval = (poll, ms) => {
 const [answered, failCheck] = process.argv.slice(9);
 let idle = !answered;
 if (failCheck) process.env.PATH = "";
-await handlers.session_start?.({}, { cwd: folder, isIdle: () => idle, sessionManager: { getSessionId: () => session } });
+await handlers.session_start?.({}, { cwd: folder, isIdle: () => idle, sessionManager: { getSessionId: () => session,
+  getEntries: () => sent.map(([message]) => ({ type: "custom_message", ...message })) } });
 fs.mkdirSync(inbox.replace(/[^\\\\/]+$/, ""), { recursive: true });
 fs.writeFileSync(inbox, JSON.parse(lines).join("\\n") + "\\n");
 if (volta) fs.writeFileSync(inbox.replace(/inbox$/, "volta"), volta + "\\n");
@@ -96,15 +97,31 @@ class EntregaNoNode(unittest.TestCase):
     def entregar(self, extensao, linhas, falha=False, **opcoes):
         worker, conversa, volta = opcoes.get("worker", False), opcoes.get("conversa", "chief"), opcoes.get("volta", "")
         self.inbox = os.path.join(self.tmp, "state", "_chief", opcoes.get("caixa", "chief.inbox"))
-        env = {k: v for k, v in sem_o_time(os.environ).items() if k not in ("CREW_STATE_FILE", "HERDR_ENV", "HERDR_PANE_ID")}
-        env.update(HERDR_ENV="1", HERDR_PANE_ID=opcoes.get("painel", PANE), CREW_STATE_DIR=os.path.join(self.tmp, "state"), CREW_AVISO_MS="30")
+        env = {
+            k: v
+            for k, v in sem_o_time(os.environ).items()
+            if k not in ("CREW_STATE_FILE", "HERDR_ENV", "HERDR_PANE_ID")
+        }
+        env.update(
+            HERDR_ENV="1",
+            HERDR_PANE_ID=opcoes.get("painel", PANE),
+            CREW_STATE_DIR=os.path.join(self.tmp, "state"),
+            CREW_AVISO_MS="30",
+        )
         if worker:
             env["CREW_STATE_FILE"] = os.path.join(self.tmp, "state.json")
         arquivo = str(ROOT / ".pi" / "extensions" / extensao)
         args = [arquivo, self.inbox, json.dumps(linhas), "1" if falha else "0", "20000", str(ROOT), conversa, volta]
         args.extend([str(opcoes.get("respondidas", "")), opcoes.get("sem_python", ""), opcoes.get("cenario", "")])
-        feito = subprocess.run(["node", "--input-type=module", "-e", HARNESS, *args], capture_output=True, text=True, env=env,
-                               encoding="utf-8", timeout=60, cwd=self.tmp)
+        feito = subprocess.run(
+            ["node", "--input-type=module", "-e", HARNESS, *args],
+            capture_output=True,
+            text=True,
+            env=env,
+            encoding="utf-8",
+            timeout=60,
+            cwd=self.tmp,
+        )
         self.assertEqual(feito.returncode, 0, feito.stderr)
         return json.loads(feito.stdout.strip().splitlines()[-1])
 
@@ -133,7 +150,7 @@ class ExtensaoDeAviso(EntregaNoNode):
         self.assertIn("antigo", interrompido["output"])
         self.assertTrue(Path(self.inbox + ".taken").exists())
         dados = self.entregar("crew-aviso.ts", ["novo"])
-        mensagem, = dados["sent"]
+        (mensagem,) = dados["sent"]
         for parte in ("voltei", "antigo", "novo"):
             self.assertIn(parte, mensagem[0]["content"])
         self.assertFalse(list(Path(self.inbox).parent.glob("*.taken")))
@@ -151,7 +168,9 @@ class ExtensaoDeAviso(EntregaNoNode):
         self.assertEqual(self.lote(5), [])
 
     def test_falha_entrega_tudo(self):
-        self.assertEqual(self.lote(5, sem_python="1"), ["\n".join("[time] aviso automático: P%d" % i for i in range(5))])
+        self.assertEqual(
+            self.lote(5, sem_python="1"), ["\n".join("[time] aviso automático: P%d" % i for i in range(5))]
+        )
 
     def test_urgente_nao_arrasta_os_outros(self):
         urgente, resto = self.lote(-1)
@@ -198,7 +217,9 @@ class ExtensaoDeAviso(EntregaNoNode):
         self.assertIsNone(saida["left"])
 
     def test_pi_de_teste_em_outro_painel_nao_recebe_a_caixa_do_chief_antigo(self):
-        saida = self.entregar("crew-aviso.ts", ["[crew] erro: a"], conversa="teste-solto", caixa="w3_p3.inbox", painel="w5:p9")
+        saida = self.entregar(
+            "crew-aviso.ts", ["[crew] erro: a"], conversa="teste-solto", caixa="w3_p3.inbox", painel="w5:p9"
+        )
         self.assertEqual(saida["sent"], [])
         self.assertIn("[crew] erro: a", saida["left"])
 
@@ -226,16 +247,21 @@ class ExtensaoDeAviso(EntregaNoNode):
         self.assertEqual(self.passar([self.auto(kind="handoff", worker="v", texto="dois")]), [])
         self.assertEqual(len(self.esperando()), 2)
         self.envelhecer()
-        texto, = self.passar([])
+        (texto,) = self.passar([])
         auto = "[time] aviso automático: "
-        self.assertEqual(texto.split("\n"), ["[rotina] 2 avisos em lote, sem pedido nem falha:", auto + "um", auto + "dois"])
+        self.assertEqual(
+            texto.split("\n"), ["[rotina] 2 avisos em lote, sem pedido nem falha:", auto + "um", auto + "dois"]
+        )
         self.assertEqual((self.esperando(), self.passar([])), ([], []))
-        guardado = [json.loads(linha)["texto"] for linha in Path(self.inbox).with_name("rotina.jsonl").read_text(encoding="utf-8").splitlines()]
+        guardado = [
+            json.loads(linha)["texto"]
+            for linha in Path(self.inbox).with_name("rotina.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
         self.assertEqual(guardado, [auto + "um", auto + "dois"])
 
     def test_o_que_acorda_sai_na_hora_e_leva_a_rotina(self):
         self.passar([self.auto(kind="merged", texto="entrou")])
-        texto, = self.passar(["[time] w avisa o chief: sem pressa: a suíte ficou vermelha"])
+        (texto,) = self.passar(["[time] w avisa o chief: sem pressa: a suíte ficou vermelha"])
         self.assertLess(texto.index("vermelha"), texto.index("[rotina] 1 aviso em lote"))
         self.assertIn("entrou", texto)
         self.assertEqual(self.esperando(), [])
@@ -256,7 +282,7 @@ class ExtensaoDeAviso(EntregaNoNode):
         self.assertEqual(len(self.esperando()), 1)
 
     def test_rotina_sem_conferencia_acorda(self):
-        texto, = self.passar([self.auto(kind="merged", texto="entrou")], sem_python="1")
+        (texto,) = self.passar([self.auto(kind="merged", texto="entrou")], sem_python="1")
         self.assertIn("entrou", texto)
 
     def test_lote_que_nao_foi_entregue_continua_no_disco(self):
@@ -269,7 +295,7 @@ class ExtensaoDeAviso(EntregaNoNode):
         self.passar([self.auto(kind="merged", texto="entrou")])
         with open(self.inbox + ".espera", "a", encoding="utf-8") as caixa:
             caixa.write('{"at": "20')
-        texto, = self.passar(["[time] w avisa o chief: oi"])
+        (texto,) = self.passar(["[time] w avisa o chief: oi"])
         for parte in ("oi", "entrou", '{"at": "20'):
             self.assertIn(parte, texto)
 

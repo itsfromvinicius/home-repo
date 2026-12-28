@@ -375,8 +375,12 @@ def rodar(frases, args, lembrada, pedidos=()):
         contado = guardadas.caso(
             args.post, "\n".join(f.texto for f in frases), partial(caderno.devolvido_em, args.post)
         )
-    with contado as caso:
-        return _rodar(frases, args, (lembrada, pedidos), caso)
+    antes = vaga.PRIORIDADE.set(vaga.prioridade_do(caderno.PASTA, args.post) if args.post else vaga.NORMAL)
+    try:
+        with contado as caso:
+            return _rodar(frases, args, (lembrada, pedidos), caso)
+    finally:
+        vaga.PRIORIDADE.reset(antes)
 
 
 def _rodar(frases, args, dele, caso):

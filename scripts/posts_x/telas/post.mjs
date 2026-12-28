@@ -68,7 +68,10 @@ export function xPost(p, toca = false) {
     <p class="texto">${linhas(t)
       .map((l, k) => linha(p, l, `t${i}-${k}`, toca))
       .join("\n")}</p>${imagem(p, t.imagem, i, toca)}</div></article>`;
-  return `<div class="x">${p.partes.map(parte).join("")}</div>`;
+  const comparar = S.dados?.posts?.includes(p)
+    ? `<button class="ver-escrita" data-escrita="${limpo(p.id)}" data-versao="${p.versao}">${p.anterior ? "Ver o que mudou" : "Ver a escrita"}</button>`
+    : "";
+  return `<div class="x">${p.partes.map(parte).join("")}</div>${comparar}`;
 }
 
 export function pontoDe(p, { onde, trecho, x, y }) {

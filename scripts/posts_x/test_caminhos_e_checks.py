@@ -4,7 +4,23 @@ from datetime import timedelta
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from scripts.posts_x import api, app, checks, conectar, conferir, conta, escolha, fila, marcar, publicar, revisar, robo_pc, saiu, toque
+from scripts.posts_x import (
+    api,
+    app,
+    checks,
+    conectar,
+    conferir,
+    conta,
+    escolha,
+    ffprobe_falso,
+    fila,
+    marcar,
+    publicar,
+    revisar,
+    robo_pc,
+    saiu,
+    toque,
+)
 from scripts.posts_x.test_toque import ComToque
 
 LONGO = "my agents found sixteen bugs before lunch and nobody asked them to"
@@ -18,6 +34,7 @@ def png(largura, altura):
 class DoApp(ComToque):
     def setUp(self):
         super().setUp()
+        self.ffprobe = ffprobe_falso.instalar(self)
         remendo = mock.patch.object(conectar, "conectado", lambda *_: conta.ARROBA)
         remendo.start()
         self.addCleanup(remendo.stop)
@@ -106,6 +123,7 @@ class Caminhos(DoApp):
         (self.pasta / "PARADO-site").write_text("captcha", encoding="utf-8")
         self.assertIn("captcha", next(c for c in escolha.lista(self.pasta) if c["id"] == "site")["motivo"])
 
+
 class ChecksAntes(DoApp):
     def test_tudo_certo(self):
         self.assertEqual([c for c in self.dados()["checks"] if not c["ok"]], [])
@@ -124,18 +142,31 @@ class ChecksAntes(DoApp):
         self.outro_post(QUASE)
         self.marcar_para("b", 5)
         self.versao(texto=LONGO)
-        self.assertRegex(self.check("duplicado")["frase"], rf"^Quase igual a um post que está marcado para \d\d/\d\d às \d\d:\d\d: “{QUASE}”$")
+        self.assertRegex(
+            self.check("duplicado")["frase"],
+            rf"^Quase igual a um post que está marcado para \d\d/\d\d às \d\d:\d\d: “{QUASE}”$",
+        )
         self.recusa("Quase igual", "agora", caminho="api")
         self.assertTrue(self.pedir("agora", caminho="api", ciente=True)["publicado"])
 
     def test_quase_igual_ao_que_o_coletor_leu_na_conta(self):
         bruto = self.pasta.parent / "bruto"
         bruto.mkdir()
-        campos = {"tipo": "post", "id": "x:9", "texto": QUASE, "data": "2026-01-02T10:00:00Z", "fonte": "x", "link": "", "autor": "eu"}
+        campos = {
+            "tipo": "post",
+            "id": "x:9",
+            "texto": QUASE,
+            "data": "2026-01-02T10:00:00Z",
+            "fonte": "x",
+            "link": "",
+            "autor": "eu",
+        }
         (bruto / "x.jsonl").write_text(json.dumps(campos) + "\n", encoding="utf-8")
         with mock.patch.object(checks.guarda, "ler", lambda _: [campos]):
             self.versao(texto=LONGO)
-            self.assertEqual(self.check("duplicado")["frase"], f"Quase igual a um post que já saiu em 02/01/2026: “{QUASE}”")
+            self.assertEqual(
+                self.check("duplicado")["frase"], f"Quase igual a um post que já saiu em 02/01/2026: “{QUASE}”"
+            )
 
     def test_o_trecho_do_parecido_e_a_primeira_linha_sem_cortar_palavra(self):
         self.assertEqual(checks._trecho("\n First line \nsecond"), "First line")
@@ -168,7 +199,9 @@ class ChecksAntes(DoApp):
         self.recusa("Falta a imagem", "agora", caminho="api")
 
     def test_imagem_trocada_no_disco_nao_sai(self):
-        (self.pasta / "revisar/img" / revisar.ler(self.pasta)["posts"][0]["versoes"][-1]["resposta"]["imagem"]).write_bytes(b"\x89PNG x")
+        (
+            self.pasta / "revisar/img" / revisar.ler(self.pasta)["posts"][0]["versoes"][-1]["resposta"]["imagem"]
+        ).write_bytes(b"\x89PNG x")
         self.recusa("parte 2 não é a que foi guardada", "agora", caminho="api")
 
     def test_conta_desconectada_aparece(self):
@@ -187,13 +220,20 @@ class ChecksAntes(DoApp):
         self.pedir("agora", caminho="api")
         vaga, agora = self.dados("b")["vaga"], marcar.agora_no_fuso(self.pasta)
         self.assertFalse(vaga["agora"])
-        self.assertGreaterEqual(marcar.momento_escolhido(self.pasta, vaga["dia"], vaga["hora"]), agora + timedelta(minutes=29))
+        self.assertGreaterEqual(
+            marcar.momento_escolhido(self.pasta, vaga["dia"], vaga["hora"]), agora + timedelta(minutes=29)
+        )
 
     def test_vaga_do_x_so_conta_o_que_saiu_no_x(self):
         agora = marcar.agora_no_fuso(self.pasta)
         for quantas in (1, publicar.POSTS_POR_DIA):
             for rede, livre in (("tiktok", True), (fila.DO_X, False)):
-                saida = {"post": "z", "rede": rede, "quando": (agora - timedelta(minutes=5)).isoformat(), "situacao": "saiu"}
+                saida = {
+                    "post": "z",
+                    "rede": rede,
+                    "quando": (agora - timedelta(minutes=5)).isoformat(),
+                    "situacao": "saiu",
+                }
                 fila.gravar({"posts": [], "registro": [saida] * quantas, "gasto": {}}, self.pasta)
                 self.assertEqual(self.dados()["vaga"]["agora"], livre, (rede, quantas))
 
@@ -203,7 +243,9 @@ class ChecksAntes(DoApp):
         vaga = self.dados()["vaga"]
         marcado = fila.momento(fila.ler(self.pasta)["posts"][0]["quando"])
         self.assertFalse(vaga["agora"])
-        self.assertGreaterEqual(abs(marcar.momento_escolhido(self.pasta, vaga["dia"], vaga["hora"]) - marcado), publicar.ESPACO)
+        self.assertGreaterEqual(
+            abs(marcar.momento_escolhido(self.pasta, vaga["dia"], vaga["hora"]) - marcado), publicar.ESPACO
+        )
 
 
 class NaMao(DoApp):
@@ -316,11 +358,15 @@ class ChecksDepois(DoApp):
         self.assertEqual(ficha["falhas"], ["parte 1 saiu com o texto diferente"])
 
     def test_sem_imagem(self):
-        self.assertEqual(self.conferir_depois_de(lambda: self.x.no_ar[1].pop("attachments"))["falhas"], ["parte 2 saiu sem a imagem"])
+        self.assertEqual(
+            self.conferir_depois_de(lambda: self.x.no_ar[1].pop("attachments"))["falhas"], ["parte 2 saiu sem a imagem"]
+        )
 
     def test_imagem_trocada(self):
         def trocar():
-            self.x.no_ar[0]["attachments"], self.x.no_ar[1]["attachments"] = (p["attachments"] for p in self.x.no_ar[1::-1])
+            self.x.no_ar[0]["attachments"], self.x.no_ar[1]["attachments"] = (
+                p["attachments"] for p in self.x.no_ar[1::-1]
+            )
 
         self.assertEqual(len(self.conferir_depois_de(trocar)["falhas"]), 2)
 

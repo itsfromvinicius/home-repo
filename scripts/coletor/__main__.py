@@ -82,11 +82,14 @@ def _aviso(fonte, erro):
     return f"{fonte}: falhou ({type(erro).__name__}{detalhe})"
 
 
+def _leitor_x(pasta):
+    return x_leitura.Leitor(x_conta.abrir(x_conta.ARQUIVO), x_leitura.Caderno(pasta), datetime.now(UTC))
+
+
 def _tarefas(fonte, caminho, desde):
     if fonte == "x":
-        caderno = x_leitura.Caderno(caminho.parent.parent)
-        leitor = x_leitura.Leitor(x_conta.abrir(x_conta.ARQUIVO), caderno, datetime.now(UTC))
-        return x_leitura.tarefas(leitor, desde or date.today() - PRIMEIRA_VEZ)
+        leitor = _leitor_x(caminho.parent.parent)
+        return [leitor.seguidores, *x_leitura.tarefas(leitor, desde or date.today() - PRIMEIRA_VEZ)]
     return [partial(_guardar, caminho, parte) for parte in _partes(fonte, caminho, desde)]
 
 
@@ -184,12 +187,18 @@ def main(argumentos=None):
     analisador.add_argument("--pasta", type=Path, default=CASA / "video-dados/persona", help="fica só sua (700)")
     analisador.add_argument("--desde", type=date.fromisoformat, help="para o GitHub e a primeira vez do X: AAAA-MM-DD")
     analisador.add_argument("--limpar", action="store_true", help="aplica a regra de segredo ao que já está guardado")
-    analisador.add_argument("--liberar-x", action="store_true", help="depois do teto de leituras: segue de onde parou")
+    modo = analisador.add_mutually_exclusive_group()
+    modo.add_argument("--liberar-x", action="store_true", help="depois do teto de leituras: segue de onde parou")
+    modo.add_argument("--x-uma-hora", action="store_true", help="só mede posts com cerca de 1h; não lê notificações")
     analisador.add_argument(
         "--apagar-exportacao", action="store_true", help="apaga de entrada/whatsapp o que já está inteiro no bruto"
     )
     opcoes = analisador.parse_args(argumentos)
     with guarda.tranca(opcoes.pasta):
+        if opcoes.x_uma_hora:
+            x_leitura.medir_uma_hora(_leitor_x(opcoes.pasta))
+            print("x: janela de 1h conferida")
+            return 0
         if opcoes.limpar:
             limpar(opcoes.pasta)
         if opcoes.liberar_x:

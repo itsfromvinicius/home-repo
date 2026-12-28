@@ -1,14 +1,31 @@
+## Para decidir
+
+<!-- Até 800 caracteres nas dez linhas. Português simples, sem código.
+Muda: efeito para quem usa. Blast Radius: se falhar, quem sofre e como.
+Desfazer: ação concreta ou o que é irreversível. Provado e Falta provar: limites reais.
+Decisão: o pedido ao dono (ou "só aprovar o merge, sem decisão de produto").
+Recomendo: ação e motivo. Tela: "não muda" ou a mudança, com imagens de título alternativo «antes» e «depois» em Evidence.
+Door: two-way ou one-way. Atenção: veja abaixo. -->
+- **Muda:**
+- **Blast Radius:**
+- **Desfazer:**
+- **Provado:**
+- **Falta provar:**
+- **Decisão:**
+- **Recomendo:**
+- **Tela:**
+- **Door:**
+- **Atenção:**
+
 ## Summary
 
 ## Evidence
 
 ## Merge Danger
 
-**Door:**
+**Muda o produto:**
 
-**Blast Radius:**
-
-**Atenção:**
+<!-- sim ou não, incluindo experiência do usuário. Mescla automática exige “não” do autor e do revisor e prova concluída no head. -->
 
 **Categoria:**
 
@@ -36,18 +53,25 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
    revise de novo. Se o revisor registrar Risco: ALTA, a PR conta como ALTA mesmo com o corpo dizendo BAIXA ou MÉDIA.
    Publicar ou editar o registro roda o check de novo sozinho.
 
-5. Prova real, com atenção ALTA: a seção abaixo, com uma única linha Head: com o SHA inteiro e uma explicação de pelo menos
-   40 caracteres do que foi rodado de verdade e do que apareceu. NÃO COBERTO e BLOQUEADA invalidam a seção.
+5. Prova real, com atenção ALTA: inclua a seção abaixo com o SHA inteiro do head. NÃO COBERTO e BLOQUEADA invalidam a seção.
 
    ## Prova real
 
-   PROVADO 100% REAL
    Head: <SHA inteiro do head>
 
-   <o que você rodou e o que apareceu>
+   Se já rodou a prova real, escreva pelo menos 40 caracteres sobre o que rodou e o que apareceu.
+   A frase PROVADO 100% REAL é opcional.
 
-   python -m scripts.freios.registrar_na_pr prova --pr <número> --head <SHA> --cobertura total --nota <arquivo> --publicar
-   escreve a seção com o head lido no GitHub.
+   Se algo só pode ser provado depois do merge, use no lugar da explicação estas linhas:
+   Prova depois de entrar
+   Provado agora: <o que rodou, o que apareceu e o que só pode ser provado depois do merge>
+   Primeiro caso real: <qual será e como conferir>
+   Como desfazer: <ação concreta>
+
+   Nesse formato, o merge é do Dono, com revisão CLEAN neste head e checks verdes. Se houver interruptor, entra desligado.
+
+   python -m scripts.freios.registrar_na_pr prova --pr <número> --head <SHA> --cobertura total|depois --nota <arquivo> --publicar
+   escreve a seção com o head lido no GitHub. Com depois, a nota traz as três linhas preenchidas.
 
 O check confere o artefato e o SHA, não que a revisão ou a prova aconteceram.
 -->

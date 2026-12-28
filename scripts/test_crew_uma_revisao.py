@@ -9,7 +9,10 @@ HEAD = "a" * 40
 
 
 def registro(revisor="worker t-rev-1"):
-    return "Registro de revisão independente\n\nVeredito: CLEAN\nHead: %s\nAutor: worker t-job\nRevisor: %s\nRisco: BAIXA\n" % (HEAD, revisor)
+    return (
+        "Registro de revisão independente\n\nVeredito: CLEAN\nHead: %s\nAutor: worker t-job\nRevisor: %s\nRisco: BAIXA\n"
+        % (HEAD, revisor)
+    )
 
 
 class GhFalso:
@@ -30,7 +33,14 @@ class GhFalso:
 
 
 def argumentos(**campos):
-    padrao = {"repo": "Test", "type": "implement", "context": None, "outra_revisao_do_dono": None, "dry_run": False, "da_fila": False}
+    padrao = {
+        "repo": "Test",
+        "type": "implement",
+        "context": None,
+        "outra_revisao_do_dono": None,
+        "dry_run": False,
+        "da_fila": False,
+    }
     return types.SimpleNamespace(**{**padrao, **campos})
 
 
@@ -38,7 +48,9 @@ class Base(CrewCase):
     def setUp(self):
         super().setUp()
         with open(os.environ["CREW_REPOS"], "w") as f:
-            json.dump({"Test": dict(path=self.repo, remote=REMOTE, short="t", branch="pi/{task}", default_branch="main")}, f)
+            json.dump(
+                {"Test": dict(path=self.repo, remote=REMOTE, short="t", branch="pi/{task}", default_branch="main")}, f
+            )
         self.gh = GhFalso()
         self.mod = self.crew.module("crew_uma_revisao")
         self.mod.chamar_gh = self.gh
@@ -56,8 +68,21 @@ class Base(CrewCase):
         return modulo
 
     def spawn(self, task, request, tipo="implement", **extra):
-        a = types.SimpleNamespace(repo="Test", task=task, type=tipo, model=None, request=request, request_file=None, done="done", context=None,
-                                  host="local", start_timeout=5, prompt_timeout=10, dry_run=False, **extra)
+        a = types.SimpleNamespace(
+            repo="Test",
+            task=task,
+            type=tipo,
+            model=None,
+            request=request,
+            request_file=None,
+            done="done",
+            context=None,
+            host="local",
+            start_timeout=5,
+            prompt_timeout=10,
+            dry_run=False,
+            **extra,
+        )
         return self.crew.cmd_spawn(a)
 
     def revisar(self, task, *prs, pedido="Revise", **extra):
@@ -83,7 +108,13 @@ class UmaRevisaoPorPr(Base):
                 self.spawn("rev-2", "Revise", "review", revisa=prs)
             erro = str(caught.exception)
             self.assertEqual(caught.exception.step, "revisao")
-            for trecho in ("regra 87", "t-rev-1", "dono/test#5", "--outra-revisao-do-dono", "não existe segundo revisor"):
+            for trecho in (
+                "regra 87",
+                "t-rev-1",
+                "dono/test#5",
+                "--outra-revisao-do-dono",
+                "não existe segundo revisor",
+            ):
                 self.assertIn(trecho, erro.replace("Não existe", "não existe"))
         self.assertNotIn("t-rev-2", os.listdir(self.state))
 
@@ -116,7 +147,8 @@ class UmaRevisaoPorPr(Base):
     def test_sem_o_campo_a_revisao_e_recusada_com_a_linha_pronta_e_nada_e_anotado(self):
         for pedido, linha in {
             "Revise a PR #5. Ela bloqueia a PR #7": "--revisa dono/test#5 --revisa dono/test#7 (tire as que o texto só cita)",
-            "Revise https://github.com/outro/Repo/pull/9": "--revisa outro/repo#9 (tire", "Revise o repositório": "--revisa Test#N (tire",
+            "Revise https://github.com/outro/Repo/pull/9": "--revisa outro/repo#9 (tire",
+            "Revise o repositório": "--revisa Test#N (tire",
         }.items():
             with self.subTest(pedido), self.assertRaises(self.crew.Fail) as caught:
                 self.spawn("rev-1", pedido, "review")
@@ -170,12 +202,16 @@ class UmaRevisaoPorPr(Base):
             self.assertIn("vazio", str(caught.exception))
 
     def test_spawn_que_falha_devolve_a_reserva(self):
-        self.crew.module("crew_retomada").abrir_painel = lambda *a, **k: (_ for _ in ()).throw(self.crew.Fail("agent", "sem painel"))
+        self.crew.module("crew_retomada").abrir_painel = lambda *a, **k: (_ for _ in ()).throw(
+            self.crew.Fail("agent", "sem painel")
+        )
         with self.assertRaises(self.crew.Fail):
             self.revisar("rev-1", 5)
         self.assertEqual(self.livro(), {})
         self.crew.module("crew_retomada").abrir_painel = lambda *a, **k: "w1:p1"
-        self.assertTrue(self.mod.conferir(argumentos(type="review", revisa=["Test#5"]), "t-rev-1", "Revise a PR #5") is None)
+        self.assertTrue(
+            self.mod.conferir(argumentos(type="review", revisa=["Test#5"]), "t-rev-1", "Revise a PR #5") is None
+        )
 
     def test_recusa_nao_apaga_a_revisao_antiga(self):
         self.revisar("rev-1", 5)
@@ -253,7 +289,11 @@ class CaminhoIndireto(Base):
 
     def test_o_dono_libera_o_caminho_indireto_e_fica_no_livro(self):
         self.gh.reviews[("dono/test", 5)] = [registro()]
-        self.mod.conferir(argumentos(outra_revisao_do_dono="o dono quer", type="implement", revisa=["Test#5"]), "t-job", "Faça uma nova revisão da PR #5")
+        self.mod.conferir(
+            argumentos(outra_revisao_do_dono="o dono quer", type="implement", revisa=["Test#5"]),
+            "t-job",
+            "Faça uma nova revisão da PR #5",
+        )
         self.assertEqual(self.livro()["dono/test#5"]["autorizadas"][0]["worker"], "t-job")
         self.mod.conferir(argumentos(da_fila=True, type="implement"), "t-job", "Faça uma nova revisão da PR #5")
 
@@ -312,12 +352,28 @@ def cenario_lista_de_palavras(caso, modulo):
 
 
 MUTANTES = {
-    "livro": ('if entrada.get("worker") and not (quem.da_fila and entrada["worker"] == quem.nome):', "if False:", cenario_livro),
+    "livro": (
+        'if entrada.get("worker") and not (quem.da_fila and entrada["worker"] == quem.nome):',
+        "if False:",
+        cenario_livro,
+    ),
     "github": ("revisor = revisao_no_github(alvo.slug, alvo.numero)", "revisor = None", cenario_github),
-    "falha_aberta": ('    except Fail as e:\n        raise Fail("revisao", "não consegui ler as revisões', '    except Fail as e:\n        return None\n    except ZeroDivisionError as e:\n        raise Fail("revisao", "não consegui ler as revisões', cenario_api),
-    "flag_ignorada": ("        if not quem.palavras:\n            conferir_uma(", "        if True:\n            conferir_uma(", cenario_flag),
+    "falha_aberta": (
+        "        textos = textos_da_pr(slug, numero)\n    except Fail as e:\n",
+        "        textos = textos_da_pr(slug, numero)\n    except Fail:\n        return None\n    except ZeroDivisionError as e:\n",
+        cenario_api,
+    ),
+    "flag_ignorada": (
+        "        if not quem.palavras:\n            conferir_uma(",
+        "        if True:\n            conferir_uma(",
+        cenario_flag,
+    ),
     "caminho_indireto": ("if not revisao and pede_nova_revisao(pedido):", "if False:", cenario_indireto),
-    "lista_de_palavras": ("if SOLTA.search(frase) or COM_VERBO.search(frase):", 'if re.search(r"revis|review", frase, re.I):', cenario_lista_de_palavras),
+    "lista_de_palavras": (
+        "if SOLTA.search(frase) or COM_VERBO.search(frase):",
+        'if re.search(r"revis|review", frase, re.I):',
+        cenario_lista_de_palavras,
+    ),
 }
 
 
@@ -365,4 +421,5 @@ class MutantesMorrem(Base):
 
 if __name__ == "__main__":
     import unittest
+
     unittest.main()
