@@ -202,3 +202,29 @@ class VoltaDoVigia(VigiaCase):
         for erro in (OSError("sem permissão"), ValueError("x")):
             with mock.patch.object(self.crew.module("crew_medidor"), "calcular", side_effect=erro):
                 self.rodada()
+
+    def prender_no_teto(self):
+        pasta = os.path.join(self.state, "_chief")
+        os.makedirs(pasta, exist_ok=True)
+        presa = dict(
+            t=0, quem="home-x", tipo="decisao", chave="x", passou=False, motivo="teto da hora", texto="juntar?"
+        )
+        self.crew.write_text(os.path.join(pasta, "filtro.json"), json.dumps(dict(frentes={}, padrao="chief-atencao")))
+        self.crew.write_text(os.path.join(pasta, "filtro.jsonl"), json.dumps(presa) + "\n")
+
+    def test_caixa_do_chief_sem_gravacao_nao_derruba_a_volta(self):
+        self.prender_no_teto()
+        caixa = os.path.join(self.state, "_chief", "chief.inbox")
+        os.makedirs(caixa)
+        with (
+            mock.patch.object(self.crew.module("crew_medidor"), "rodada", return_value=None) as medir,
+            mock.patch.object(self.crew.module("crew_acorda"), "rodada", return_value=None) as acordar,
+            mock.patch.object(self.crew.module("crew_prazos"), "rodada", return_value="") as prazos,
+            mock.patch.object(self.crew.module("crew_vigia"), "avisar_erro") as erros,
+        ):
+            self.watch()
+        self.assertTrue(medir.called and acordar.called and prazos.called)
+        self.assertIn("chief.inbox", dict(c.args for c in erros.call_args_list)["filtro"])
+        os.rmdir(caixa)
+        self.watch()
+        self.assertEqual(["juntar?" in linha for linha in self.told_chief()], [True])

@@ -59,6 +59,21 @@ class WorkflowFreios(unittest.TestCase):
         self.assertIn("parte: [1, 2, 3, 4]\n", self.texto)
         self.assertIn("fail-fast: false", self.texto)
 
+    def test_as_duas_matrizes_instalam_e_exigem_ffmpeg_com_cache(self):
+        for arquivo, job in (("freios.yml", "testes"), ("suite-a-pedido.yml", "suite")):
+            with self.subTest(arquivo=arquivo):
+                trecho = ler(arquivo).split(f"\n  {job}:\n")[1].split("\n\n")[0]
+                antes = trecho.split("python -m unittest scripts.freios.partes")[0]
+                self.assertIn("python -m unittest scripts.freios.partes", trecho)
+                self.assertIn("actions/cache@", antes)
+                self.assertIn("path: ~/apt-ffmpeg/*.deb", antes)
+                self.assertIn(
+                    'Dir::Cache::archives="$HOME/apt-ffmpeg" install -y --no-install-recommends ffmpeg', antes
+                )
+                self.assertIn("ffmpeg -version", antes)
+                self.assertIn("ffprobe -version", antes)
+                self.assertIn('EXIGIR_FFMPEG: "1"', antes)
+
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
         exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
         self.assertIn("    name: Freios\n    if: always()\n    needs: [regras, testes, navegador]\n", exigido)
