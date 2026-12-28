@@ -66,5 +66,7 @@ def sem_dado_de_pessoa(texto):
         return "[ficha de pessoa]"
     texto = filtro.LINK_DE_CONVERSA.sub(r"\1[telefone]", filtro.EMAIL.sub("[email]", segredo.sem_segredo(texto)))
     for padrao, troca in REGRAS:
-        texto = padrao.sub(troca, texto)
+        trocas = 1
+        while trocas:
+            texto, trocas = padrao.subn(troca, texto)
     return texto

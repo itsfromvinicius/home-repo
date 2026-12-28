@@ -58,6 +58,18 @@ class Documentos(unittest.TestCase):
             with self.subTest(frase=frase):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
 
+    def test_todas_as_senhas_da_mesma_frase_saem(self):
+        uma, outra = "0000" + "00", "1111" + "11"
+        for frase in (
+            "a senha antiga era {} e a nova é {}",
+            "a senha antiga era {}, a nova é {}",
+            "as senhas do banco, {} e {}",
+            "o pin do cartão era {} e agora é {}",
+        ):
+            with self.subTest(frase=frase):
+                limpo = pessoa.sem_dado_de_pessoa(frase.format(uma, outra))
+                self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
+
     def test_texto_comum_fica_inteiro(self):
         for texto in (
             "https://x.com/i/status/" + "1" * 19,
