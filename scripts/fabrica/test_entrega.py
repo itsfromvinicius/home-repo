@@ -62,6 +62,45 @@ class Entrega(unittest.TestCase):
             self.passar()
         self.assertIn("workflow_refused=true", self.saida())
 
+    def trazer_main_confiavel(self, arquivo="na-main.txt", confiavel=True):
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit(".github/workflows/x.yml", "name: ja-estava-no-head\n")
+        self.git("switch", "-q", "main")
+        principal = self.commit(arquivo, "mudança aprovada\n")
+        refs = ("main", "proposta") if confiavel else ("proposta",)
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", *refs)
+        self.git("switch", "-q", "proposta")
+        self.git("merge", "-q", "--no-edit", principal)
+        return principal
+
+    def test_merge_da_main_aceita_o_delta_exato_mesmo_com_github_diferente_do_segundo_pai(self):
+        principal = self.trazer_main_confiavel()
+        self.assertIn(".github/workflows/x.yml", self.git("diff", "--name-only", principal, "HEAD"))
+        self.assertEqual("", self.git("diff", "--name-only", self.base, "HEAD", "--", ".github"))
+        novo = self.commit("b.txt", "conserto\n")
+        self.passar()
+        self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
+
+    def test_merge_da_main_pode_herdar_arquivo_github_identico_ao_merge_automatico(self):
+        self.trazer_main_confiavel(".github/workflows/novo.yml")
+        novo = self.git("rev-parse", "HEAD")
+        self.passar()
+        self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
+
+    def test_merge_de_ramo_fora_da_main_nao_usa_a_excecao(self):
+        self.trazer_main_confiavel(confiavel=False)
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_recusa_mudanca_em_github_escondida_no_merge_da_main(self):
+        principal = self.trazer_main_confiavel()
+        Path(".github/workflows/x.yml").write_text("name: injetado\n", encoding="utf-8")
+        self.git("add", ".github/workflows/x.yml")
+        self.git("commit", "-q", "--amend", "--no-edit")
+        self.assertEqual(principal, self.git("rev-parse", "HEAD^2"))
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
     def test_historico_reescrito_nao_passa(self):
         self.git("checkout", "-q", "--orphan", "outra")
         self.commit("c.txt", "tres\n")
