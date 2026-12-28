@@ -1,0 +1,49 @@
+import unittest
+from unittest import mock
+
+from scripts.posts_x import destino, vps_tela
+from scripts.posts_x.test_site import navegador_existe
+from scripts.posts_x.test_vps import ComVps
+from scripts.posts_x.veredito_do_robo import veredito
+
+
+@unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
+class LimiteQuePisca(ComVps):
+    def fase_e_parado(self, falha):
+        return veredito(self.enviar(falha))[0], (self.pasta / destino.PARADO).exists()
+
+    def test_limite_que_some_com_o_post_recusado_para_o_robo_depois_de_olhar_o_perfil(self):
+        self.post(("one", 0))
+        self.assertEqual(self.fase_e_parado("pisca_limite"), ("duvida", True))
+        self.assertIn("limitou", (self.pasta / destino.PARADO).read_text(encoding="utf-8"))
+        self.assertEqual(self.falso.envios, [])
+        self.assertIn(f"/{vps_tela.conta.ARROBA}", self.falso.abertas)
+        self.assertIn(destino.PARADO, self.enviar())
+
+    def test_limite_que_some_no_meio_da_thread_para_o_robo_e_guarda_o_que_saiu(self):
+        self.post(("one", 0), ("two", 0))
+        self.assertEqual(self.fase_e_parado("pisca_limite_metade"), ("duvida", True))
+        self.assertEqual([linha["link"] is None for linha in self.anotadas()], [False, True])
+
+    def test_limite_que_some_com_o_post_no_ar_sai_sem_parar(self):
+        self.post(("one", 0))
+        self.assertEqual(self.fase_e_parado("pisca_limite_no_ar"), ("saiu", False))
+
+    def test_erro_na_confirmacao_nao_apaga_o_limite_ja_visto(self):
+        self.post(("one", 0))
+        procurar = vps_tela._procurar
+
+        def procurar_e_cair(*partes):
+            procurar(*partes)
+            raise TimeoutError
+
+        with mock.patch.object(vps_tela, "_procurar", procurar_e_cair):
+            self.assertEqual(self.fase_e_parado("pisca_limite"), ("duvida", True))
+
+    def test_post_perdido_sem_aviso_nao_para_o_robo(self):
+        self.post(("one", 0))
+        self.assertEqual(self.fase_e_parado("perdido"), ("duvida", False))
+
+
+if __name__ == "__main__":
+    unittest.main()

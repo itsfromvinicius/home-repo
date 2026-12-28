@@ -1,3 +1,4 @@
+import contextlib
 import re
 import tempfile
 import time
@@ -22,6 +23,7 @@ LIMITE_DO_X = re.compile(
     r"|(atingiu|passou d?o) [\w ]{0,30}limite|parece (ser )?automatizad|não é possível postar",
     re.I,
 )
+LIMITOU = "o X avisou que limitou os posts"
 FORA_DO_AVISO = "article, textarea, [contenteditable], aside"
 TEXTO_DO_X = """fora => {
   const lidas = [], letras = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -55,17 +57,21 @@ class Bloqueio(RuntimeError):
     pass
 
 
+def _lido(pagina):
+    return " ".join(pagina.evaluate(TEXTO_DO_X, FORA_DO_AVISO).split())
+
+
 def sem_aviso(pagina):
     caminho = urlsplit(pagina.url).path
     if "/account/access" in caminho:
         raise Bloqueio(site.PEDIU)
     if re.search(r"/(login|logout|flow|onboarding)\b", caminho) or pagina.locator(site.LOGIN).count():
         raise Bloqueio(SESSAO_CAIU)
-    lido = " ".join(pagina.evaluate(TEXTO_DO_X, FORA_DO_AVISO).split())
+    lido = _lido(pagina)
     if site.VERIFICACAO.search(lido):
         raise Bloqueio(site.PEDIU)
     if LIMITE_DO_X.search(lido):
-        raise Bloqueio("o X avisou que limitou os posts")
+        raise Bloqueio(LIMITOU)
     if pagina.locator(ESTRANHOS).count() or pagina.locator(OUTRA_JANELA).count():
         raise Bloqueio("o X abriu um aviso ou um captcha")
     if any(aviso.strip() for aviso in pagina.locator(ALERTA).all_inner_texts()):
@@ -173,26 +179,38 @@ def _na_tela(pagina, partes, achados, desde):
 
 
 def _procurar(pagina, partes, achados, espera):
-    segundos, desde = espera
+    segundos, desde, limites = espera
     for _ in range(segundos * 2):
         _na_tela(pagina, partes, achados, desde)
         if len(achados) == len(partes):
             return
+        limites += LIMITE_DO_X.findall(_lido(pagina))
         pagina.wait_for_timeout(500)
     sem_aviso(pagina)
 
 
+@contextlib.contextmanager
+def _limites_vistos(partes, achados):
+    limites = []
+    try:
+        yield limites
+    finally:
+        if limites and len(achados) < len(partes):
+            raise Bloqueio(LIMITOU)
+
+
 def confirmar(pagina, base, partes, achados):
     desde = time.time() - FOLGA_DO_RELOGIO
-    _procurar(pagina, partes, achados, (ESPERA_NA_TELA, desde))
-    for _ in range(3):
-        if 0 in achados:
-            break
-        pagina.goto(f"{base}/{conta.ARROBA}")
-        _procurar(pagina, partes, achados, (ESPERA_NO_PERFIL, desde))
-    if 0 in achados and len(achados) < len(partes):
-        pagina.goto(f"{base}/{conta.ARROBA}/status/{achados[0]}")
-        _procurar(pagina, partes, achados, (ESPERA_DA_THREAD, desde))
+    with _limites_vistos(partes, achados) as limites:
+        _procurar(pagina, partes, achados, (ESPERA_NA_TELA, desde, limites))
+        for _ in range(3):
+            if 0 in achados:
+                break
+            pagina.goto(f"{base}/{conta.ARROBA}")
+            _procurar(pagina, partes, achados, (ESPERA_NO_PERFIL, desde, limites))
+        if 0 in achados and len(achados) < len(partes):
+            pagina.goto(f"{base}/{conta.ARROBA}/status/{achados[0]}")
+            _procurar(pagina, partes, achados, (ESPERA_DA_THREAD, desde, limites))
 
 
 def _do_post(base, numero):

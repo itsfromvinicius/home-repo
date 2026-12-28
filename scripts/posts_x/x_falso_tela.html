@@ -102,6 +102,12 @@ enviar.addEventListener('click', async () => {
   const partes = blocos().map(b => ({texto: b.querySelector('textarea').value, anexos: b.anexos}))
   janela.hidden = true
   sessionStorage.removeItem(chaveDoRascunho)
+  if (falha.startsWith('pisca_limite')) {
+    document.body.insertAdjacentHTML('beforeend', AVISOS.limite)
+    const piscado = document.body.lastElementChild
+    setTimeout(() => piscado.remove(), 1000)
+    if (falha === 'pisca_limite') return
+  }
   if (falha === 'recusado') return document.body.insertAdjacentHTML('beforeend', '<div>This request looks like it might be automated.</div>')
   const pedido = fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})
   if (falha === 'clique_preso') travar(2500)
