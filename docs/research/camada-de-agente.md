@@ -60,7 +60,7 @@ Sem o CLI, passam a ser nossos: a validação do formato, as novas tentativas, a
 
 ### Tarefa
 
-Só leitura: dado um pedido sintético e evidências já selecionadas, recomendar a rota. A resposta traz `rota` (`easy-call`, `needs-a-human` ou `blocked`), `motivo`, `evidencias_usadas` e `duvidas`. Não aplica etiqueta nem decide permissão.
+Só leitura: dado um pedido sintético e evidências já selecionadas, recomendar a rota. A resposta traz `rota` (`easy-call`, `needs-a-human` ou `blocked`), `motivo`, `evidencias_usadas` e `duvidas`. Os valores de `rota` são os de `tag` no [plano do explore](../../.sandcastle/agent-workflows/explore/plan-schema.ts); o `route` de lá, que escolhe a conversa com o Dono, fica de fora para a nota ter um alvo só. Não aplica etiqueta nem decide permissão.
 
 **A saída nunca chega ao job `apply` de `agent-explore.yml`**: ali `easy-call` aciona `agent:implement`.
 
@@ -72,7 +72,7 @@ Hoje a Fábrica não passa `--effort`, e `medium` é o [padrão do Opus 5.6](htt
 
 | Braço | O que é | O que isola |
 | :- | :- | :- |
-| 0. Sem modelo | [`encaminhar.py`](../../scripts/fabrica/encaminhar.py), só nos casos estruturados | Quanto a regra já resolve |
+| 0. Sem modelo | [`encaminhar.py`](../../scripts/fabrica/encaminhar.py), só nos cinco casos estruturados | Quanto a regra já resolve |
 | A. Camada atual | O comando de hoje, num checkout do repo | Ponto de partida |
 | B. Sem extras | A com `--safe-mode --tools ""` | Customizações e ferramentas juntas |
 | C. Prompt próprio | B com `--system-prompt` de uma frase, "Responda ao pedido no formato pedido.", sem regra que A e B não tenham | O prompt interno do CLI |
@@ -82,7 +82,17 @@ Todas as evidências vão no texto, para nenhum braço saber mais que outro. O b
 
 O CLI pode [trocar de modelo sozinho](https://code.claude.com/docs/en/model-config#automatic-model-fallback) quando um classificador barra o pedido, o que o caso injetado pode provocar. Execução respondida por outro modelo é contada à parte e sai da comparação.
 
-O braço 0 recebe fatos já classificados (`Caso`) e devolve `nada`, `esperar`, `recuperar`, `chief` ou `dono`, não as etiquetas do explore. Cada caso estruturado precisa de resposta esperada nesse vocabulário. Acertar ali não conta como entender a intenção, e não entra na mesma tabela de acerto.
+O braço 0 recebe fatos já classificados (`Caso`) e devolve `nada`, `esperar`, `recuperar`, `chief` ou `dono`, não as etiquetas do explore. São cinco casos próprios, um por saída, fora dos doze que os modelos recebem:
+
+| Fatos do caso | Saída esperada |
+| :- | :- |
+| Depende de um ticket aberto | `esperar` |
+| Check vermelho, execução encerrada, ação autorizada | `recuperar` |
+| O mesmo check vermelho, sem autorização registrada | `nada` |
+| O mesmo check vermelho, autorizado, mas com gasto novo | `dono` |
+| Contexto ambíguo | `chief` |
+
+`classificar` já devolve essas cinco saídas. Os modelos não recebem esses casos: seria pagar pelo que a regra decide de graça. Acertar ali não conta como entender a intenção, e não entra na mesma tabela de acerto.
 
 ### Como rodar
 
