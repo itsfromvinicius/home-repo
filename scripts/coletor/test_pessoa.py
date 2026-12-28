@@ -58,6 +58,16 @@ class Documentos(unittest.TestCase):
             with self.subTest(frase=frase):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
 
+    def test_senha_explicada_com_total_ou_saldo_no_meio_sai(self):
+        for frase in (
+            "a senha do app que mostra o extrato e o saldo é ",
+            "a senha pra ver o extrato e o saldo: ",
+            "o pin para abrir o caixa e o total, ",
+            "a senha que uso e o preço que pago por ela é ",
+        ):
+            with self.subTest(frase=frase):
+                self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
+
     def test_todas_as_senhas_da_mesma_frase_saem(self):
         uma, outra = "0000" + "00", "1111" + "11"
         for frase in (
@@ -79,6 +89,7 @@ class Documentos(unittest.TestCase):
             "mudei a senha e o total é 1500",
             "mudei a senha do cartão da loja e o valor da compra de ontem é 1500",
             "troquei o pin e o preço é 1500",
+            "mudei a senha e o total que paguei é 1500",
             "a senha mudou e o custo era 1500",
             "a senha mudou, e o saldo: 1500",
             "2026 é a data",
