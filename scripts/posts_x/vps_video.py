@@ -81,7 +81,7 @@ def _defeito_lido(caminho, _tamanho, _mudou_em):
     try:
         lido = subprocess.run([*LER_FAIXAS, caminho], capture_output=True, timeout=PRAZO_DA_LEITURA, check=True)
         defeito = _das_faixas(json.loads(lido.stdout)["streams"])
-    except (subprocess.CalledProcessError, ValueError, KeyError, ZeroDivisionError):
+    except (ValueError, KeyError, ZeroDivisionError):
         return ILEGIVEL
     if not defeito and not MENOS_TEMPO <= duracao(Path(caminho).read_bytes()) <= MAIS_TEMPO:
         return "o vídeo precisa ter de meio segundo a 2 min 20 s"
@@ -94,7 +94,7 @@ def defeito_do_arquivo(arquivo):
         return "o vídeo passa de 50 MB"
     try:
         return _defeito_lido(str(arquivo), estado.st_size, estado.st_mtime_ns)
-    except subprocess.TimeoutExpired:
+    except subprocess.SubprocessError:
         return ILEGIVEL
     except OSError:
         return SEM_FERRAMENTA

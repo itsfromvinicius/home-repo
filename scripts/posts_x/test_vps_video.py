@@ -90,6 +90,14 @@ class Regra(unittest.TestCase):
         with mock.patch.object(vps_video, "PRAZO_DA_LEITURA", 0.1):
             self.recusa("não consegui ler", mp4())
 
+    def test_ffprobe_que_caiu_uma_vez_nao_condena_o_video(self):
+        arquivo = self.pasta / "um.mp4"
+        arquivo.write_bytes(mp4())
+        queda = vps_video.subprocess.CalledProcessError(-9, "ffprobe")
+        with mock.patch.object(vps_video.subprocess, "run", side_effect=queda):
+            self.assertIn("não consegui ler", vps_video.defeito_do_arquivo(arquivo))
+        self.assertEqual(vps_video.defeito_do_arquivo(arquivo), "")
+
     def test_o_arquivo_parado_e_lido_uma_vez_e_o_trocado_de_novo(self):
         arquivo = self.pasta / "um.mp4"
         arquivo.write_bytes(mp4())
