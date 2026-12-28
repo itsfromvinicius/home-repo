@@ -103,6 +103,11 @@ class Documentos(unittest.TestCase):
         limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00", "1111" + "11"))
         self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
 
+    def test_senha_trocada_nao_encurta_o_alcance_ate_a_segunda(self):
+        frase = "a senha do banco quando entro no caixa era {} e a que mostra o extrato e o saldo é {}"
+        limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00", "1111" + "11"))
+        self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
+
     def test_texto_comum_fica_inteiro(self):
         for texto in (
             "https://x.com/i/status/" + "1" * 19,
