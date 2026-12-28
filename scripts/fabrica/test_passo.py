@@ -48,15 +48,16 @@ class GitHub:
             "number": 12,
             "state": "open",
             "body": CORPO,
-            "labels": [],
+            "labels": [{"name": "agent:loop"}],
             "mergeable": True,
-            "draft": True,
+            "draft": False,
             "auto_merge": None,
             "user": {"login": "dono"},
             "created_at": "2027-01-01T00:00:00Z",
             "head": {"sha": HEAD, "ref": RAMO, "repo": {"full_name": REPO}},
             "base": {"ref": "main", "repo": {"default_branch": "main"}},
         }
+        self.eventos = [{"event": "labeled", "label": {"name": "agent:review"}, "actor": {"login": "dono", "id": 1}}]
         self.revisoes = [registro(HEAD)]
         self.arquivos = [{"filename": "scripts/x.py"}]
         self.checks = [check("Freios"), check("Auditoria de dependências"), check("Registro da PR")]
@@ -68,7 +69,7 @@ class GitHub:
         if metodo == "POST":
             return self.refeitas.append(caminho)
         if caminho.startswith("pulls?"):
-            return [self.pr] if f"itsfromvinicius:{RAMO}&" in caminho else []
+            return [self.pr] if f"itsfromvinicius:{self.pr['head']['ref']}&" in caminho else []
         if caminho.startswith("actions/workflows/"):
             inicio = (int(caminho.rsplit("=", 1)[1]) - 1) * 100
             lote = self.execucoes[caminho.split("/")[2]][inicio : inicio + 100]
@@ -82,6 +83,8 @@ class GitHub:
         return {"pulls/12": self.pr}[caminho]
 
     def todas(self, caminho):
+        if caminho == "issues/12/events":
+            return self.eventos
         return {"pulls/12/reviews": self.revisoes, "pulls/12/files": self.arquivos, "issues/12/comments": []}[caminho]
 
 
@@ -107,6 +110,10 @@ class Passo(unittest.TestCase):
             mock.patch.object(passo, "gh", side_effect=self.gh),
             mock.patch.object(passo, "subprocess", mock.Mock(run=self.diff)),
             mock.patch.object(passo.time, "sleep"),
+            mock.patch(
+                "scripts.fabrica.entrada.permissao_por_id",
+                side_effect=lambda _, p: "write" if p["login"] == "dono" else "triage",
+            ),
             contextlib.redirect_stdout(io.StringIO()) as dito,
         ):
             passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge})
@@ -139,7 +146,7 @@ class Passo(unittest.TestCase):
     def test_aprovada_entra_pelo_merge_automatico_so_naquele_head(self):
         self.rodar()
         esperado = ("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)
-        self.assertEqual([("pr", "ready", "12"), esperado], self.feitos)
+        self.assertEqual([esperado], self.feitos)
 
     def test_com_o_merge_desligado_nada_acontece(self):
         for desligada in ("desligada", "", None):
@@ -234,7 +241,7 @@ class Passo(unittest.TestCase):
         self.parou("verificar conflitos")
         self.feitos, self.github.pr["base"]["ref"] = [], "outra"
         self.rodar()
-        self.parou("principal")
+        self.assertEqual([], self.feitos)
 
     def test_alta_com_prova_valida_ainda_pede_uma_pessoa(self):
         corpo = CORPO.replace("BAIXA", "ALTA")
@@ -293,7 +300,7 @@ class Passo(unittest.TestCase):
     def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):
         self.github.pr["auto_merge"] = {"merge_method": "merge"}
         for chave, rotulos in (("desligada", []), ("ligada", [{"name": "agent:blocked"}]), ("ligada", [])):
-            self.feitos, self.github.pr["labels"] = [], rotulos
+            self.feitos, self.github.pr["labels"] = [], [*rotulos, {"name": "agent:loop"}]
             if chave == "ligada" and not rotulos:
                 self.github.revisoes = [registro(VELHO)]
                 self.github.checks = []
@@ -328,7 +335,7 @@ class Passo(unittest.TestCase):
         self.parou("ALTA")
         self.feitos, self.github.revisoes = [], [registro(HEAD, risco="MÉDIA")]
         self.rodar()
-        self.assertEqual("merge", self.feitos[1][1])
+        self.assertEqual("merge", self.feitos[0][1])
         self.feitos, self.github.pr["body"] = [], CORPO.replace("BAIXA", "ALTA")
         self.rodar()
         self.parou("ALTA")
@@ -356,18 +363,42 @@ class Passo(unittest.TestCase):
     def test_merge_recusado_pelo_github_nao_fica_calado(self):
         self.recusa = (1, "GraphQL: Pull request Auto merge is not allowed for this repository")
         self.rodar()
-        self.assertEqual("agent:blocked", self.feitos[2][-1])
-        self.assertIn("Auto merge is not allowed", self.feitos[3][-1])
+        self.assertEqual("agent:blocked", self.feitos[1][-1])
+        self.assertIn("Auto merge is not allowed", self.feitos[2][-1])
 
-    def test_so_vale_para_pr_da_fabrica(self):
-        for ramo in ("pi/outra", "agent/issue-7", "agent/issue-7-99-5", "agent/issue-8-1"):
-            self.assertIn("Nenhuma PR", self.rodar(ramo=ramo))
-        self.github.pr["head"]["repo"] = {"full_name": "fora/repo"}
+    def test_ramo_pi_depois_da_troca_de_etiquetas(self):
+        self.github.pr["head"]["ref"] = "pi/outra"
+        self.github.pr["body"] = CORPO.split("Built unattended")[0]
+        self.github.eventos[0]["label"]["name"] = "agent:implement"
+        self.rodar(ramo="pi/outra")
+        self.assertEqual([("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)], self.feitos)
+
+    def test_nome_e_corpo_nao_autorizam_o_laco(self):
+        self.github.pr["labels"] = []
+        self.rodar()
+        self.github.pr["labels"] = [{"name": "agent:loop"}]
+        evento = self.github.eventos.pop()
+        self.rodar()
+        self.github.eventos = [{**evento, "event": "unlabeled"}]
+        self.rodar()
+        self.github.eventos = [{**evento, "actor": {"login": "triagem"}}]
         self.rodar()
         self.assertEqual([], self.feitos)
-        self.github.pr["head"]["repo"] = {"full_name": REPO}
-        self.github.pr["body"] = CORPO.replace("runs/99", "runs/123")
-        self.assertIn("Nenhuma PR", self.rodar())
+
+    def test_o_pedido_mais_recente_e_o_autor_exigem_escrita(self):
+        self.github.eventos.append({**self.github.eventos[0], "actor": {"login": "triagem"}})
+        self.rodar()
+        self.github.eventos.pop()
+        self.github.pr["user"]["login"] = "triagem"
+        self.rodar()
+        self.assertEqual([], self.feitos)
+
+    def test_fork_e_rascunho_nao_entram(self):
+        self.github.pr["draft"] = True
+        self.rodar()
+        self.github.pr["draft"] = False
+        self.github.pr["head"]["repo"] = {"full_name": "fora/repo"}
+        self.rodar()
         self.assertEqual([], self.feitos)
 
 

@@ -104,7 +104,37 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_AGENTES=""))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
 
+    def test_so_o_rascunho_da_implementacao_sai_da_revisao_pronto(self):
+        pr = {"draft": True, "head": {"ref": "agent/issue-7-99", "repo": {"full_name": REPO}}}
+        pr["body"] = f"Built unattended by [this run](https://github.com/{REPO}/actions/runs/99)."
+        origem = {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
+        self.respostas[f"repos/{REPO}/actions/runs/99"] = origem
+        self.assertFalse(entrada.rascunho_externo(REPO, pr))
+        origem["event"] = "pull_request"
+        self.assertTrue(entrada.rascunho_externo(REPO, pr))
+
+    def test_clean_valido_pula_so_a_revisao_daquele_commit(self):
+        head = "b" * 40
+        pr = {"user": DONO, "number": 9, "head": {"sha": head, "ref": "pi/ramo"}}
+        evento = {"pull_request": pr, "label": {"name": "agent:review"}}
+        texto = f"Veredito: CLEAN\nHead: {head}\nAutor: dono\nRevisor: outro\nRisco: BAIXA\nAchados: 0"
+        self.respostas[f"repos/{REPO}/pulls/9"] = pr
+        self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[]]
+        self.respostas[f"repos/{REPO}/issues/9/comments?per_page=100"] = [[]]
+        parecer = {"body": texto, "author_association": "OWNER"}
+        self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[parecer]]
+        self.assertEqual("limpo=sim", entrada.resultado(evento, REPO, None))
+        parecer["author_association"] = "NONE"
+        self.assertEqual("liberado=sim", entrada.resultado(evento, REPO, None))
+        parecer["author_association"] = "OWNER"
+        pr["head"]["sha"] = "c" * 40
+        self.assertEqual("liberado=sim", entrada.resultado(evento, REPO, None))
+        pr["draft"] = True
+        self.assertIn("rascunho", entrada.resultado(evento, REPO, None))
+
     def test_pr_que_mexe_na_fabrica_ou_muda_no_meio_nao_roda(self):
+        self.respostas[f"repos/{REPO}/issues/9/comments?per_page=100"] = [[]]
+        self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[]]
         pr = {
             "number": 9,
             "state": "open",
