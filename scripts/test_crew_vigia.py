@@ -6,6 +6,8 @@ import types
 import unittest
 from unittest import mock
 
+from scripts.freios.test_cartao_da_pr import CARTAO
+from scripts.freios.test_registro_da_pr import revisao
 from scripts.test_crew import CHIEF, CrewCase, minutes_ago
 
 CINZA = dict(__typename="CheckRun", status="IN_PROGRESS", conclusion=None)
@@ -33,7 +35,15 @@ def verde_sem_registro(head="a" * 40):
 
 
 def verde_com_registro(head="a" * 40):
-    return pr(head=head, checks=[check("Freios", "SUCCESS"), check("Registro da PR", "SUCCESS")])
+    return pr(
+        head=head,
+        checks=[check("Freios", "SUCCESS"), check("Registro da PR", "SUCCESS")],
+        baseRefName="main",
+        author={"login": "autor"},
+        body=CARTAO,
+        mergeable="MERGEABLE",
+        mergeStateStatus="CLEAN",
+    )
 
 
 class VigiaCase(CrewCase):
@@ -42,15 +52,30 @@ class VigiaCase(CrewCase):
         self.prs = []
         self.gh_quebrado = False
         self.modulo = self.crew.module("crew_prs")
+        self.gh_original = self.modulo.gh_json
         self.buscar_real = self.modulo.buscar_original
         self.modulo.buscar = self.buscar
         self.modulo.viva = self.viva
+        self.registros = [revisao("a" * 40)]
+        self.exigidos = ["Freios"]
+        consulta = mock.patch.object(self.modulo, "gh_json", side_effect=self.consultar)
+        consulta.start()
+        self.addCleanup(consulta.stop)
         self.vivas = {}
         self.branch_com_pr = False
         self.crew.module("crew_orfas").tem_pr_na_branch = lambda meta: self.branch_com_pr
         os.makedirs(self.state, exist_ok=True)
         with open(os.path.join(self.state, "notify.cursor"), "w") as f:
             f.write("0")
+
+    def consultar(self, caminho, *args):
+        if args[0] != "api":
+            return self.gh_original(caminho, *args)
+        if args[-1].endswith("required_status_checks"):
+            return {"contexts": self.exigidos}
+        if args[-1].endswith("reviews"):
+            return [[dict(body=texto, author_association="OWNER") for texto in self.registros]]
+        return [[]]
 
     def add_events(self, eventos):
         with open(os.path.join(self.state, "events.jsonl"), "a", encoding="utf-8") as f:
@@ -304,6 +329,31 @@ class PrsProntas(VigiaCase):
         avisos = self.rodada()
         self.assertEqual(len(avisos), 2)
         self.assertIn("PR pronta para merge: Test#12", avisos[1])
+
+    def test_de_quem_e_a_vez(self):
+        pronta = self.modulo.pronta_para_dono
+        verde = verde_com_registro()
+        for pr_incompleta in (
+            dict(verde, isDraft=True),
+            dict(verde, mergeable="UNKNOWN"),
+            dict(verde, mergeable="CONFLICTING"),
+            dict(verde, statusCheckRollup=[check("Freios", "SKIPPED"), check("Registro da PR", "SUCCESS")]),
+        ):
+            self.assertEqual(pronta(pr_incompleta, {"Freios"}, lambda: self.registros)[0], "Fábrica")
+        self.assertEqual(pronta(verde, {"Freios"}, lambda: [revisao("a" * 40, revisor="autor")])[0], "chief")
+        self.assertEqual(pronta(verde, {"Freios"}, lambda: self.registros)[0], "dono")
+
+    def test_so_avisa_com_cartao_protecao_e_revisao_do_head(self):
+        self.prs = [dict(verde_com_registro(), body="sem cartão")]
+        self.assertEqual(self.rodada(), [])
+        self.prs = [verde_com_registro()]
+        self.exigidos.append("Auditoria")
+        self.assertEqual(self.rodada(), [])
+        self.exigidos.pop()
+        self.registros = [revisao("b" * 40)]
+        self.assertEqual(self.rodada(), [])
+        self.registros = [revisao("a" * 40)]
+        self.assertIn("PR pronta para merge", self.rodada()[0])
 
     def test_ci_vermelho_nao_acorda(self):
         self.prs = [pr(checks=[check("Freios", "FAILURE"), check("Registro da PR", "FAILURE")])]

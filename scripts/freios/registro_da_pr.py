@@ -10,6 +10,7 @@ from typing import Optional
 
 from scripts.freios import saida_utf8
 from scripts.freios.achados import falta_nos_registros
+from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_texto import (
@@ -24,7 +25,6 @@ from scripts.freios.registro_texto import (
     valores_de,
 )
 
-ATENCOES = ("BAIXA", "MÉDIA", "ALTA")
 FRASE = "PROVADO 100% REAL"
 SECAO_DA_PROVA = "Prova real"
 PROVA_DEPOIS = "Prova depois de entrar"
@@ -78,6 +78,7 @@ class Pr:
     base: Optional[str] = None
     categorias_desde: Optional[str] = None
     entrega: Optional[list] = None
+    cartao_desde: Optional[str] = None
 
 
 @dataclass
@@ -132,17 +133,24 @@ def falta_da_categoria(textos, categorias):
 
 
 def categorias_desde(base, pasta):
+    return entrada_na_base(base, pasta, LISTA_DE_CATEGORIAS)
+
+
+def entrada_na_base(base, pasta, arquivo, exigir_historico=False):
     if not base:
         return ""
     comando = ["git", "-C", pasta, "log", "--first-parent", "--diff-filter=A", "-1", "--format=%cI", f"origin/{base}"]
-    feito = subprocess.run([*comando, "--", LISTA_DE_CATEGORIAS], capture_output=True, text=True, check=False)
+    feito = subprocess.run([*comando, "--", arquivo], capture_output=True, text=True, check=False)
+    if exigir_historico and feito.returncode:
+        raise ErroDoGitHub(f"não li o histórico de origin/{base} no GITHUB_WORKSPACE")
     return feito.stdout.strip() if feito.returncode == 0 else ""
 
 
-def pr_lida(dados, repositorio, pasta):
+def pr_lida(dados, repositorio, pasta, exigir_historico=False):
     desde = categorias_desde(dados.get("base"), pasta)
     entrega = faltas_da_entrega(dados["corpo"], dados.get("base"), dados["head"], pasta)
-    return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, **dados)
+    cartao = entrada_na_base(dados.get("base"), pasta, "scripts/freios/cartao_da_pr.py", exigir_historico)
+    return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, cartao_desde=cartao, **dados)
 
 
 def instante(texto):
@@ -360,6 +368,11 @@ def faltas_da_conferencia(pr, quadro):
     return pr.entrega
 
 
+def cartao_exigido(pr):
+    desde, criada = instante(pr.cartao_desde), instante(pr.criada)
+    return desde and (not criada or criada >= desde)
+
+
 def conferir(pr):
     linhas = linhas_que_valem(pr.corpo)
     textos = [linha.texto for linha in linhas]
@@ -371,6 +384,8 @@ def conferir(pr):
         falta_da_issue(linhas, pr.repositorio),
         *faltas_da_conferencia(pr, quadro),
     ]
+    if cartao_exigido(pr):
+        faltas.extend(faltas_do_cartao(pr.corpo))
     faltas = [falta for falta in faltas if falta]
     if faltas:
         return False, mensagem_de_falha(pr, faltas)
@@ -382,7 +397,11 @@ def conferir(pr):
 
 def ler_da_api(env):
     dados = ler_pr(Cliente(env), env["PR"])
-    return pr_lida(dados, env["GITHUB_REPOSITORY"], env.get("GITHUB_WORKSPACE") or ".")
+    checkout = env.get("GITHUB_WORKSPACE")
+    actions = env.get("GITHUB_ACTIONS") == "true"
+    if actions and not checkout:
+        raise ErroDoGitHub("sem GITHUB_WORKSPACE para consultar o histórico da base")
+    return pr_lida(dados, env["GITHUB_REPOSITORY"], checkout or ".", exigir_historico=actions)
 
 
 def main(env):
