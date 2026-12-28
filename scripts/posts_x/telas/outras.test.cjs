@@ -91,6 +91,7 @@ function servidorQuePerdeRespostas(t) {
   globalThis.fetch = async (_url, opcoes) => {
     const { acao, id, tentativa } = JSON.parse(opcoes.body);
     if (acao === "hoje") return resposta(structuredClone({ ...hoje, ...estado }));
+    if (acao === "publicadas") return resposta({ publicadas: [], total: 0 });
     if (estado.grava && acao === "desfazer") {
       estado.pendentes.unshift(estado.voltas.pop().cartao);
     } else if (estado.grava) {
@@ -112,7 +113,7 @@ test("resposta perdida: a tela confere e mostra o que o servidor guardou", async
   assert.equal(achar(leitura, "Aprovada · salvo.").role, "status");
   assert.ok(achar(leitura, "Texto de B"));
   assert.ok(achar(globalThis.document.activeElement, "Texto de B"));
-  achar(leitura, "Já viraram post").onclick();
+  await achar(leitura, "Já viraram post").onclick();
   await achar(leitura, "Desfazer").onclick();
   assert.ok(achar(leitura, "Decisão desfeita."));
   assert.ok(achar(leitura, "Texto de A"));
@@ -135,15 +136,17 @@ test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
   globalThis.fetch = async (_url, opcoes) => {
     const acao = opcoes.body ? JSON.parse(opcoes.body).acao : "fio";
     pedidos.push(acao);
-    return resposta(acao === "hoje" ? { ...hoje, pendentes: [linha("B")] } : { partes: [] });
+    if (acao === "hoje") return resposta({ ...hoje, pendentes: [linha("B")] });
+    if (acao === "publicadas") return resposta({ publicadas: [], total: 0 });
+    return resposta({ partes: [] });
   };
   await import("./outras.mjs?caso=fio");
   await abrir.onclick();
-  achar(leitura, "Já viraram post").onclick();
+  await achar(leitura, "Já viraram post").onclick();
   await achar(leitura, "Fio · só para avaliar").onclick();
   achar(leitura, "Voltar à lista").onclick();
   achar(leitura, "Hoje").onclick();
   assert.ok(achar(leitura, "Texto de B"));
   assert.ok(!achar(leitura, "Texto de A"));
-  assert.deepEqual(pedidos, ["hoje", "fio"]);
+  assert.deepEqual(pedidos, ["hoje", "publicadas", "fio"]);
 });

@@ -57,8 +57,18 @@
 }
 #ideias.fila-ideias nav {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   border-bottom: 1px solid var(--linha);
+}
+#ideias .ideia-leitura-extra:not([hidden]) {
+  margin-block: 4px 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--linha);
+}
+#ideias.fila-ideias nav button {
+  padding-inline: 8px;
+  font-size: 15px;
 }
 #ideias.fila-ideias nav button,
 #ideias .ideia-retorno button,

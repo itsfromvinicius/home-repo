@@ -245,6 +245,7 @@ class Navegador(unittest.TestCase):
                     pontos=20,
                     texto="\n\n".join(f"Parágrafo de ensaio {i:02} sobre o telescópio de papel." for i in range(24)),
                     origens=[{"fonte": "Atlas turquesa do observatório feito de papel reciclado"}],
+                    rascunho=["Primeira parte do mirante em miniatura", "Última linha do rascunho do mirante"],
                 )
         ideias._gravar(caixa.pasta, dados)
         with (
@@ -283,6 +284,15 @@ class Navegador(unittest.TestCase):
         )
         return corpo.evaluate("no => no.scrollTop")
 
+    def _reler_aprovada(self, pagina):
+        pagina.get_by_role("button", name="Aprovadas", exact=True).tap()
+        expect(pagina.get_by_text("Aprovar não publica.", exact=False)).to_be_visible()
+        expect(pagina.get_by_role("button", name="Aprovar", exact=True)).to_be_hidden()
+        pagina.get_by_role("button", name="Ler ideia", exact=True).tap()
+        expect(pagina.get_by_text("Última linha do rascunho do mirante")).to_be_visible()
+        pagina.get_by_role("button", name="Hoje", exact=True).tap()
+        expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
+
     def _exercitar(self, pagina, caixa):
         primeiro = pagina.locator(".ideia-texto").inner_text()
         expect(pagina.get_by_role("button", name="Fio · só para avaliar")).to_be_hidden()
@@ -298,8 +308,15 @@ class Navegador(unittest.TestCase):
         self.assertGreater(pagina.locator(".ideia-contexto").bounding_box()["y"], fixos[0]["y"])
         self._rolar_ate_origem(pagina)
         self.assertEqual([item.bounding_box() for item in (aviso, *botoes)], fixos)
+        ultima = pagina.get_by_text("Última linha do rascunho do mirante")
+        expect(ultima).to_be_hidden()
+        rascunho = pagina.get_by_role("button", name="Ver rascunho inteiro")
+        rascunho.tap()
+        expect(ultima).to_be_visible()
+        rascunho.tap()
+        expect(ultima).to_be_hidden()
         self._decidir(pagina, "Aprovar")
-        expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
+        self._reler_aprovada(pagina)
         pagina.get_by_role("button", name="Desfazer").tap()
         expect(pagina.locator(".ideia-texto")).to_have_text(primeiro)
         self._decidir(pagina, "Recusar")

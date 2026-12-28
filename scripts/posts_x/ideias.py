@@ -73,11 +73,10 @@ def consultar(pasta, pedido):
     if pedido.get("acao") == "abrir":
         ideia = _achar(caixa, pedido)
         return {"texto": ideia["texto"], "rascunho": ideia.get("rascunho", [])}
-    inicio = pedido.get("inicio", 0)
-    if type(inicio) is not int or inicio < 0:
-        raise ValueError("página inválida")
+    inicio = inicio_da_pagina(pedido)
+    so_aprovadas = pedido.get("acao") == "aprovadas"
     visiveis = sorted(
-        ((i, v) for i, v in caixa.items() if _aberta(v)),
+        ((i, v) for i, v in caixa.items() if _visivel(v, so_aprovadas)),
         key=lambda par: _ordem(par[1]),
         reverse=True,
     )
@@ -86,6 +85,17 @@ def consultar(pasta, pedido):
         "total": len(visiveis),
         "anterior": max(0, inicio - LOTE) if inicio else None,
     }
+
+
+def _visivel(ideia, so_aprovadas):
+    return ideia.get("estado") == "aprovada" if so_aprovadas else _aberta(ideia)
+
+
+def inicio_da_pagina(pedido):
+    inicio = pedido.get("inicio", 0)
+    if type(inicio) is not int or inicio < 0:
+        raise ValueError("página inválida")
+    return inicio
 
 
 def _achar(caixa, pedido):

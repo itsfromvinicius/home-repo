@@ -58,7 +58,40 @@ class Hoje(unittest.TestCase):
                 "Rascunho: Ensaio inventado",
             ],
         )
-        self.assertEqual(len(dados["publicadas"]), 1)
+        self.assertNotIn("publicadas", dados)
+        self.assertTrue(dados["pendentes"][-1]["tem_rascunho"])
+        self.assertNotIn("rascunho", dados["pendentes"][-1])
+
+    def test_publicacoes_ordenam_antes_de_paginar_e_nao_incluem_aprovadas(self):
+        self.ideia("a", "Cobre", " aprovação não é post", estado="aprovada")
+        self.ideia("b", "Bambu", "Publicação sem data", estado="publicada")
+        ideias._gravar(self.pasta, self.caixa)
+        linhas = [
+            {
+                "id": str(n),
+                "quando": f"2026-01-{n:02}T00:00:00+00:00",
+                "rede": "x",
+                "conta": conta.ARROBA,
+                "chave": f"Post do telescópio {n:02}",
+            }
+            for n in range(1, 23)
+        ]
+        linhas += [linhas[1], linhas[-1] | {"conta": "perfil-inventado"}, linhas[-1] | {"id": None}]
+        (self.pasta / saiu.ARQUIVO).write_text("\n".join(map(json.dumps, linhas)), encoding="utf-8")
+        primeira = ideias_hoje.publicadas(self.pasta, {})
+        segunda = ideias_hoje.publicadas(self.pasta, {"inicio": 20})
+        self.assertEqual(primeira["total"], 23)
+        self.assertEqual(
+            [x["texto"] for x in primeira["publicadas"]], [f"Post do telescópio {n:02}" for n in range(22, 2, -1)]
+        )
+        self.assertEqual(
+            [x["texto"] for x in segunda["publicadas"]],
+            ["Post do telescópio 02", "Post do telescópio 01", "Publicação sem data"],
+        )
+        self.assertTrue(primeira["publicadas"][0]["link"].endswith("/22"))
+        self.assertEqual(segunda["publicadas"][-1]["link"], "")
+        aprovadas = ideias.consultar(self.pasta, {"acao": "aprovadas"})
+        self.assertEqual([x["id"] for x in aprovadas["ideias"]], ["a"])
 
     def test_ideias_sem_assunto_nao_disputam_a_mesma_vaga(self):
         for frase in ("Gaivota de cartolina", "Relógio de areia azul", "Escada para o telhado"):

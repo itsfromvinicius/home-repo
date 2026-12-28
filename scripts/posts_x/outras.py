@@ -93,7 +93,9 @@ def _despachar(pasta, pedido):
         return ideias.decidir(pasta, pedido)
     if acao in ("hoje", "mais"):
         return ideias_hoje.consultar(pasta, pedido)
-    if acao in ("listar", "abrir"):
+    if acao == "publicadas":
+        return ideias_hoje.publicadas(pasta, pedido)
+    if acao in ("listar", "abrir", "aprovadas"):
         return ideias.consultar(pasta, pedido)
     raise ValueError("ação inválida")
 

@@ -6,6 +6,7 @@ from unicodedata import normalize
 
 from scripts.coletor import guarda
 from . import conta, fila, ideias, saiu, texto
+from .caminho import link as link_do_post
 
 ARQUIVO = f"{ideias.CAIXA}/hoje.json"
 TAMANHO = 5
@@ -31,21 +32,46 @@ def _parecida(frase, sinais, posts):
     return False
 
 
+def _marcadas(caixa):
+    return (v for v in caixa.values() if v.get("estado") == "publicada")
+
+
+def _registros(pasta):
+    return [r for r in saiu.ler(pasta) if r.get("rede") == fila.DO_X and r.get("conta") == conta.ARROBA]
+
+
 def _postagens(pasta, caixa):
-    anexadas = [v for v in caixa.values() if v.get("estado") == "publicada"]
-    registros = [r for r in saiu.ler(pasta) if r.get("rede") == fila.DO_X and r.get("conta") == conta.ARROBA]
+    registros = _registros(pasta)
     chaves = [r["chave"] for r in registros if r.get("chave")]
-    chaves.extend(v["texto"] for v in anexadas)
-    publicadas = [{"texto": v["texto"]} for v in anexadas]
-    links = set()
-    for r in reversed(registros):
-        link = r.get("link")
-        if r.get("id") and link and link not in links and r.get("chave"):
-            publicadas.append({"texto": r["chave"]})
-            links.add(link)
+    chaves.extend(v["texto"] for v in _marcadas(caixa))
     sinais = [(" ".join(_palavras(chave)), _sinais(chave)) for chave in chaves]
     pecas = {r["peca"] for r in registros if r.get("peca")}
-    return publicadas[: TAMANHO * 4], (sinais, pecas)
+    return sinais, pecas
+
+
+def _data_do_post(quando):
+    try:
+        return fila.momento(quando).timestamp()
+    except (TypeError, ValueError):
+        return float("-inf")
+
+
+def _publicacoes(registros, marcadas):
+    vistos = set()
+    for r in sorted(registros, key=lambda linha: _data_do_post(linha.get("quando")), reverse=True):
+        numero = str(r.get("id"))
+        if not re.fullmatch(r"[0-9]+", numero) or numero in vistos:
+            continue
+        vistos.add(numero)
+        yield {"texto": r.get("chave") or "Publicação", "link": link_do_post(numero)}
+    for ideia in marcadas:
+        yield {"texto": ideia["texto"], "link": ""}
+
+
+def publicadas(pasta, pedido):
+    inicio = ideias.inicio_da_pagina(pedido)
+    itens = list(_publicacoes(_registros(pasta), _marcadas(ideias._ler(pasta))))
+    return {"publicadas": itens[inicio : inicio + ideias.LOTE], "total": len(itens)}
 
 
 def _pendente(ideia):
@@ -91,7 +117,13 @@ def _contexto(ideia):
 
 
 def _cartao(ident, ideia):
-    return {"id": ident, "texto": ideia["texto"], "assunto": ideia.get("assunto", ""), "contexto": _contexto(ideia)}
+    return {
+        "id": ident,
+        "texto": ideia["texto"],
+        "assunto": ideia.get("assunto", ""),
+        "contexto": _contexto(ideia),
+        "tem_rascunho": bool(ideia.get("rascunho")),
+    }
 
 
 def _ler(pasta, dia):
@@ -126,7 +158,7 @@ def consultar(pasta, pedido):
     with guarda.tranca(pasta / ideias.CAIXA):
         caixa = ideias._ler(pasta)
         sessao = _ler(pasta, dia)
-        publicadas, sinais = _postagens(pasta, caixa)
+        sinais = _postagens(pasta, caixa)
         pendem = [i for i in sessao["ids"] if i in caixa and _pendente(caixa[i])]
         iniciar = not sessao["rodada"] or _abrir_mais(sessao, pedido, pendem)
         vistos = sessao["vistos"] + sessao["ids"]
@@ -140,7 +172,6 @@ def consultar(pasta, pedido):
             "rodada": sessao["rodada"],
             "total": len(sessao["ids"]),
             "pendentes": [_cartao(i, caixa[i]) for i in pendem],
-            "publicadas": publicadas,
             "voltas": _desfaziveis(sessao, caixa),
             "mais": bool(restante),
         }

@@ -10,6 +10,9 @@ let mensagem = "";
 let falha = false;
 let ultimoToque = -Infinity;
 let corpoDaSessao;
+let arquivo;
+const ARQUIVOS = { posts: "publicadas", aprovadas: "aprovadas" };
+const POR_PAGINA = 20;
 const CONFIRMACOES = {
   aprovar: "Aprovada · salvo.",
   recusar: "Recusada · salvo.",
@@ -78,12 +81,112 @@ async function abrirFio() {
   }
 }
 
-function renderizarPosts(corpo) {
-  incluir(corpo, "h3", "Já viraram post");
-  if (!sessao.publicadas.length) incluir(corpo, "p", "Nenhum post vinculado.");
+function acessoAoTexto(pai, cartao, soRascunho = false) {
+  const botao = acao(pai, soRascunho ? "Ver rascunho inteiro" : "Ler ideia", async () => {
+    if (!area.hidden) {
+      area.hidden = true;
+      botao.setAttribute("aria-expanded", "false");
+      return;
+    }
+    botao.disabled = true;
+    try {
+      const dados = await pedir({ acao: "abrir", id: cartao.id });
+      preencherTexto(area, dados, soRascunho);
+    } catch {
+      area.textContent = "Leitura indisponível. Recolha a seção e reabra.";
+      area.setAttribute("role", "alert");
+    } finally {
+      botao.disabled = false;
+      area.hidden = false;
+      botao.setAttribute("aria-expanded", "true");
+    }
+  });
+  botao.classList.add("ideia-discreta");
+  botao.setAttribute("aria-expanded", "false");
+  const area = incluir(pai, "div", "");
+  area.className = "ideia-leitura-extra";
+  area.hidden = true;
+}
+
+function preencherTexto(area, { texto, rascunho }, soRascunho) {
+  area.replaceChildren();
+  area.removeAttribute("role");
+  if (!soRascunho) incluir(area, "p", texto);
+  if (!rascunho.length) return;
+  incluir(area, "strong", "Rascunho inteiro");
+  for (const parte of rascunho) incluir(area, "p", parte);
+}
+
+function mostrarPublicacao(li, post) {
+  incluir(li, "p", post.texto);
+  if (post.link) {
+    const link = incluir(li, "a", "Ver original no X");
+    link.href = post.link;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  } else incluir(li, "small", "Publicação anotada sem link ou data.");
+}
+
+function navegacaoDoArquivo(corpo, { inicio, total }) {
+  if (total <= POR_PAGINA) return;
+  incluir(corpo, "p", `${inicio + 1}–${Math.min(inicio + POR_PAGINA, total)} de ${total}`).className = "ideia-marcador";
+  if (inicio) acao(corpo, "Página anterior", () => abrirArquivo(aba, inicio - POR_PAGINA));
+  if (inicio + POR_PAGINA < total) acao(corpo, "Ver anteriores", () => abrirArquivo(aba, inicio + POR_PAGINA));
+}
+
+function renderizarArquivo(corpo) {
+  const posts = aba === "posts";
+  incluir(corpo, "h3", posts ? "Já viraram post" : "Aprovadas");
+  if (!posts) incluir(corpo, "p", "Aprovar não publica. Aqui você pode reler o que aprovou.");
+  if (arquivo?.erro) {
+    incluir(corpo, "p", "Não deu para consultar agora.").setAttribute("role", "alert");
+    acao(corpo, "Recarregar página", () => abrirArquivo(aba, arquivo.inicio));
+    return;
+  }
+  if (!arquivo) {
+    incluir(corpo, "p", "Consultando…").setAttribute("role", "status");
+    return;
+  }
+  listarArquivo(corpo, posts);
+  if (posts && fio) acao(corpo, "Fio · só para avaliar", abrirFio).classList.add("ideia-discreta");
+}
+
+function listarArquivo(corpo, posts) {
+  const linhas = posts ? arquivo.publicadas : arquivo.ideias;
+  if (!linhas.length) incluir(corpo, "p", posts ? "Nenhum post vinculado." : "Nenhuma ideia aprovada.");
   const lista = incluir(corpo, "ul", "");
-  for (const post of sessao.publicadas) incluir(lista, "li", post.texto);
-  if (fio) acao(corpo, "Fio · só para avaliar", abrirFio).classList.add("ideia-discreta");
+  for (const linha of linhas) {
+    const li = incluir(lista, "li", "");
+    if (posts) mostrarPublicacao(li, linha);
+    else {
+      incluir(li, "p", linha.titulo);
+      acessoAoTexto(li, linha);
+    }
+  }
+  navegacaoDoArquivo(corpo, arquivo);
+}
+
+async function abrirArquivo(nome, inicio = 0) {
+  aba = nome;
+  arquivo = null;
+  desenhar();
+  const atual = vez;
+  try {
+    const dados = await pedir({ acao: ARQUIVOS[nome], inicio });
+    if (!consultaAtual(atual)) return;
+    arquivo = { ...dados, inicio };
+  } catch {
+    if (!consultaAtual(atual)) return;
+    arquivo = { erro: true, inicio };
+  }
+  desenhar();
+  corpoDaSessao.focus({ preventScroll: true });
+}
+
+function escolherAba(nome) {
+  if (nome !== "hoje") return abrirArquivo(nome);
+  aba = nome;
+  desenhar();
 }
 
 function renderizarHoje(corpo, cartao) {
@@ -97,6 +200,7 @@ function renderizarHoje(corpo, cartao) {
   if (cartao.assunto) incluir(corpo, "p", cartao.assunto).className = "ideia-assunto";
   incluir(corpo, "p", cartao.texto).className = "ideia-texto";
   if (cartao.contexto) incluir(corpo, "p", cartao.contexto).className = "ideia-contexto";
+  if (cartao.tem_rascunho) acessoAoTexto(corpo, cartao, true);
 }
 
 function desenhar(rolar = true) {
@@ -108,12 +212,10 @@ function desenhar(rolar = true) {
   nav.setAttribute("aria-label", "Visões da caixa");
   for (const [nome, rotulo] of [
     ["hoje", "Hoje"],
+    ["aprovadas", "Aprovadas"],
     ["posts", "Já viraram post"],
   ]) {
-    const botao = acao(nav, rotulo, () => {
-      aba = nome;
-      desenhar();
-    });
+    const botao = acao(nav, rotulo, () => escolherAba(nome));
     botao.setAttribute("aria-pressed", aba === nome);
     botao.disabled = Boolean(trabalho);
   }
@@ -122,8 +224,8 @@ function desenhar(rolar = true) {
   corpo.tabIndex = 0;
   corpoDaSessao = corpo;
   const cartao = sessao.pendentes[0];
-  if (aba === "posts") renderizarPosts(corpo);
-  else renderizarHoje(corpo, cartao);
+  if (aba === "hoje") renderizarHoje(corpo, cartao);
+  else renderizarArquivo(corpo);
   const rodape = incluir(leitura, "footer", "");
   renderizarAcoes(rodape, cartao);
   corpo.scrollTop = posicao;
