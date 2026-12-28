@@ -6,7 +6,6 @@ TITULO = f"## {registro.SECAO_DA_PROVA}"
 RISCO = "Merge Danger"
 ROTULOS = ("**Door:** ", "**Blast Radius:** ", "**Atenção:** ", "**Categoria:** ")
 SECOES = ("Summary", "Evidence", RISCO, registro.SECAO_DA_PROVA)
-FORMA_DA_PROVA = f"{TITULO} não abre com a frase da prova e uma só linha Head: do commit atual"
 
 
 class Invalido(ValueError):
@@ -25,14 +24,15 @@ def _secoes(linhas):
             raise Invalido(f"a seção {nome} está vazia")
 
 
-def _prova(linhas, head):
-    prova = [linha.crua for linha in md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA) if linha.vale and linha.texto]
-    if len(prova) < 2 or prova[1] != f"Head: {head}":
-        raise Invalido(FORMA_DA_PROVA)
-    if prova[0] not in (registro.FRASE, "BLOQUEADA-parcial"):
-        raise Invalido(FORMA_DA_PROVA)
-    if md.valores_de(prova, "Head") != [head] or prova.count(registro.FRASE) + prova.count("BLOQUEADA-parcial") != 1:
-        raise Invalido(FORMA_DA_PROVA)
+def _prova(linhas, corpo, head):
+    prova = registro.linhas_da_prova(md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA))
+    abertura = next(filter(None, prova), "")
+    if registro.marca_de_prova_parcial(abertura):
+        falta = md.falta_do_head(prova, head, f'a seção "{registro.SECAO_DA_PROVA}"')
+    else:
+        falta = registro.falta_da_prova(corpo, head)
+    if falta:
+        raise Invalido(falta)
 
 
 def _risco(linhas):
@@ -52,7 +52,7 @@ def _risco(linhas):
 def metadados(corpo, head):
     linhas = md.linhas_do_corpo(corpo)
     _secoes(linhas)
-    _prova(linhas, head)
+    _prova(linhas, corpo, head)
     _risco(linhas)
     textos = [linha.texto for linha in linhas if linha.vale]
     if md.valores_de(textos, "Atenção") != ["ALTA"] or registro.falta_da_categoria(textos, registro.ler_categorias()):

@@ -27,8 +27,30 @@ class CorpoDaPR(unittest.TestCase):
     def test_numero_exato_sem_promover_prova_parcial(self):
         self.assertEqual(corpo_pr.metadados(CORPO, HEAD), {8, 11})
         self.assertIsNotNone(registro_da_pr.falta_da_prova(CORPO, HEAD))
+        self.assertEqual(corpo_pr.metadados(CORPO.replace(TITULO, f"{TITULO}\n"), HEAD), {8, 11})
         completo = CORPO.replace("BLOQUEADA-parcial", registro_da_pr.FRASE)
         self.assertEqual(corpo_pr.metadados(completo, HEAD), {8, 11})
+
+    def test_aceita_toda_prova_que_o_check_da_pr_aceita(self):
+        inicio = CORPO.split(TITULO)[0]
+        nota = "Rodei o leitor com dados sintéticos e ele aceitou o corpo."
+        depois = f"Provado agora: {nota}\nPrimeiro caso real: a próxima PR\nComo desfazer: reverter o merge"
+        for prova in (nota, f"{registro_da_pr.FRASE}\n{nota}", f"{registro_da_pr.PROVA_DEPOIS}\n{depois}"):
+            corpo = f"{inicio}{TITULO}\n\nHead: {HEAD}\n\n{prova}\n"
+            with self.subTest(prova=prova):
+                self.assertIsNone(registro_da_pr.falta_da_prova(corpo, HEAD))
+                self.assertEqual(corpo_pr.metadados(corpo, HEAD), {8, 11})
+
+    def test_recusa_prova_que_nao_vale_e_diz_o_motivo(self):
+        inicio = CORPO.split(TITULO)[0]
+        for prova, motivo in (
+            (f"Head: {HEAD}\ncurta", "não explica"),
+            (f"Head: {HEAD}\n{registro_da_pr.PROVA_DEPOIS}\nProvado agora: x", "Como desfazer"),
+            (f"Head: {HEAD}\nO leitor rodou.\nNÃO COBERTO: o caso real", "prova parcial"),
+            (f"BLOQUEADA-parcial\nHead: {'b' * 40}\nfalta o caso real", "não é o head"),
+        ):
+            with self.subTest(prova=prova), self.assertRaisesRegex(corpo_pr.Invalido, motivo):
+                corpo_pr.metadados(f"{inicio}{TITULO}\n{prova}\n", HEAD)
 
     def test_campo_fora_da_secao(self):
         sem = CORPO.replace(CAMPO, "")
@@ -121,7 +143,6 @@ class CorpoDaPR(unittest.TestCase):
             "**Blast Radius:**",
             "conserto",
             "Sem issue",
-            "BLOQUEADA-parcial",
             HEAD,
         ):
             with self.subTest(valor=valor), self.assertRaises(corpo_pr.Invalido):
