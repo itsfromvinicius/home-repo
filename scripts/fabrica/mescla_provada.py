@@ -68,8 +68,9 @@ def recusa_do_corpo(pr):
 
 
 def recusa(pr):
-    if any(reservado(caminho) for caminho in pr.arquivos):
-        return "caminho reservado à mescla manual, inclusive travas do crew"
+    for caminho in pr.arquivos:
+        if reservado(caminho):
+            return f"caminho reservado à mescla manual, inclusive travas do crew: {porteiro.caminho_seguro(caminho)}"
     if motivo := recusa_do_corpo(pr):
         return motivo
     if falta_da_revisao(pr.registros, pr.head, pr.autor):
