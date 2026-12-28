@@ -71,7 +71,7 @@ class GitHub:
             return self.prs[fatia]
         if rota.startswith("commits/"):
             data = self.commits.get(rota.split("/")[1], hora("11:00:00"))
-            return {"commit": {"committer": {"date": data}}}
+            return {"commit": {"committer": {"date": data}, "author": {"date": hora("08:00:00")}}}
         if rota.endswith("/jobs"):
             itens = self.trabalhos.get(int(rota.split("/")[2]), [])
             return {"total_count": len(itens), "jobs": itens[fatia]}
@@ -127,9 +127,11 @@ class Maquinas(unittest.TestCase):
     def test_dois_segundos_inclusivos_ainda_podem_ser_divididos(self):
         inicio, fim = hora("12:00:00"), hora("12:00:01")
         github = GitHub(execucoes=[execucao(i, created_at=inicio if i < 500 else fim) for i in range(1000)])
-        self.assertEqual(
-            1000, len(medicao.execucoes_do_periodo(github, REPO, medicao.instante(inicio), medicao.instante(fim)))
-        )
+        try:
+            itens = medicao.execucoes_do_periodo(github, REPO, medicao.instante(inicio), medicao.instante(fim))
+        except Falha:
+            self.fail("um intervalo com dois segundos distintos ainda pode ser dividido")
+        self.assertEqual(1000, len(itens))
 
     def test_trabalhos_minutos_e_espera_por_pr_mesclada(self):
         github = GitHub(
@@ -265,6 +267,15 @@ class Entregas(unittest.TestCase):
         self.assertEqual(medir(github)["mescladas"], 1)
         self.assertEqual(sum("/pulls?" in um for um in github.pedidos), 1)
 
+    def test_divide_por_todas_as_mescladas_mesmo_quando_faltam_pushes(self):
+        github = GitHub(
+            prs=[pr(1), pr(2)],
+            por_ramo={"pi/ramo-1": [execucao(2)]},
+            execucoes=[execucao(1)],
+            trabalhos={1: [trabalho("teste")]},
+        )
+        self.assertEqual(0.5, medir(github)["trabalhos_por_pr"])
+
     def test_sem_pr_mesclada_diz_sem_dado(self):
         saida = medicao.texto(medir(GitHub()))
         self.assertIn("Por PR mesclada: sem dado trabalhos", saida)
@@ -285,6 +296,15 @@ class Comando(unittest.TestCase):
         self.assertEqual(codigo, 0)
         self.assertIn("Por PR mesclada: 1 trabalhos, 2 min de máquina", saida)
         self.assertIn("  Freios / regras: 1 trabalhos, 2 min, espera p50 10 s, p90 10 s", saida)
+
+    def test_sem_fim_entrega_instante_utc_ao_medidor(self):
+        antes = comando.dt.datetime.now(comando.dt.timezone.utc)
+        with mock.patch.object(medicao, "medir", return_value={}) as chamada:
+            self.rodar("--desde", DIA[0], "--json")
+        fim = chamada.call_args.args[2]
+        self.assertIsNotNone(fim)
+        self.assertLessEqual(antes, fim)
+        self.assertLessEqual(fim, comando.dt.datetime.now(comando.dt.timezone.utc))
 
     def test_medir_em_json_e_sem_fim_vai_ate_agora(self):
         codigo, saida, _ = self.rodar("--desde", DIA[0], "--json")
