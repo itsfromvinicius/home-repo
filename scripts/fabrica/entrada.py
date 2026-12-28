@@ -92,7 +92,37 @@ def revisao_manual(repo, pr, pedido):
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
 
 
+def implementando(repo, numero):
+    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+    lotes = gh(caminho, "--paginate", "--slurp")
+    atual = os.environ.get("GITHUB_RUN_ID")
+    return any(
+        item["display_title"] == f"Implementar issue #{numero}"
+        and str(item["id"]) != atual
+        and item["status"] == "in_progress"
+        for lote in lotes
+        for item in lote["workflow_runs"]
+    )
+
+
+def duplicada(repo, numero):
+    atual = gh(f"repos/{repo}/issues/{numero}")
+    nomes = {item["name"] for item in atual["labels"]}
+    if "agent:implement" not in nomes or atual["state"] != "open":
+        return "o pedido não está mais ativo"
+    if "agent:in-progress" in nomes and implementando(repo, numero):
+        return "já há trabalho em andamento nesta issue"
+    for pr in paginas(f"repos/{repo}/pulls?state=open&per_page=100"):
+        origem = pr["head"].get("repo") or {}
+        ramo = re.fullmatch(r"agent/issue-([0-9]+)-[0-9]+(?:-[0-9]+)?", pr["head"]["ref"])
+        if ramo and int(ramo[1]) == numero and origem.get("full_name") == repo:
+            return f"a implementação já tem uma PR aberta: #{pr['number']}"
+    return None
+
+
 def resultado(evento, repo, motivo):
+    if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = duplicada(repo, evento["issue"]["number"])
     if not motivo and "pull_request" in evento:
         motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
         if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):

@@ -59,15 +59,17 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 | checks rodando, ou outro agente com a PR | espera |
 | `Freios` ou `Auditoria de dependências` vermelho, ou a revisão pediu mudanças | `agent:implement`: `agent-implement-pr.yml` recebe os achados e o log |
 | sem revisão deste commit | `agent:review`: a revisão lê só a diferença desde a anterior |
-| aprovado, com os três checks verdes | merge automático do GitHub, preso a este commit |
-| quarta volta, conflito, veto à mescla, porta sem volta ou arquivo da própria Fábrica | `agent:blocked` e o motivo em uma frase |
+| aprovado, com prova concluída, sem veto e com todos os checks exigidos e extras verdes ou extras pulados | merge automático do GitHub, preso a este commit |
+| conflito sem CLEAN e com `FABRICA_ATUALIZA=tudo` | aguarda o atualizador, sem marcar revisão manual |
+| quarta volta, demais conflitos, veto à mescla, porta sem volta ou arquivo da própria Fábrica | `needs-a-human`, com motivo e próxima ação |
 
 - Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
 - Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
 - Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
 - Para tirar uma PR do laço, retire `agent:loop`. Com agentes e revisão ligados, o workflow relê a PR e desarma o merge pendente se ela ainda estiver fora do laço. Confira o desarme no GitHub.
 - Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
-- Para retomar uma PR parada, ponha `agent:review` ou `agent:implement` nela.
+- `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
+- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
 ## Nomes globais de cada repositório
 
