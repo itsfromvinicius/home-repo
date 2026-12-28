@@ -250,6 +250,12 @@ class Navegador(unittest.TestCase):
         dados = ideias._ler(caixa.pasta)
         for n, item in enumerate(dados.values()):
             item["assunto"] = f"Assunto {n % 5}"
+            if n == 0:
+                item.update(
+                    pontos=20,
+                    texto="\n\n".join(f"Parágrafo de ensaio {i:02} sobre o telescópio de papel." for i in range(24)),
+                    origens=[{"fonte": "Atlas turquesa do observatório feito de papel reciclado"}],
+                )
         ideias._gravar(caixa.pasta, dados)
         with (
             patch.object(dono, "e_o_dono", return_value=True),
@@ -262,10 +268,46 @@ class Navegador(unittest.TestCase):
             self._exercitar(pagina, caixa)
             browser.close()
 
+    def _rolar_ate_origem(self, pagina):
+        corpo = pagina.locator(".ideia-conteudo")
+        corpo.hover(position={"x": 15, "y": 30})
+        pagina.mouse.wheel(0, 10000)
+        pagina.wait_for_function(
+            """() => {
+              const corpo = document.querySelector('.ideia-conteudo');
+              return corpo.scrollTop > 0 && corpo.scrollHeight - corpo.scrollTop - corpo.clientHeight < 2;
+            }""",
+            timeout=5000,
+        )
+        origem = pagina.locator(".ideia-contexto")
+        expect(origem).to_contain_text("observatório feito de papel reciclado")
+        self.assertTrue(
+            origem.evaluate("""no => {
+          const corpo = no.parentElement.getBoundingClientRect();
+          const limite = document.querySelector('#ideias footer').getBoundingClientRect().top;
+          const texto = document.createRange();
+          texto.selectNodeContents(no);
+          const linhas = [...texto.getClientRects()];
+          return linhas.length >= 2 && linhas.every(r => r.top >= corpo.top && r.bottom <= limite);
+        }""")
+        )
+        return corpo.evaluate("no => no.scrollTop")
+
     def _exercitar(self, pagina, caixa):
         primeiro = pagina.locator(".ideia-texto").inner_text()
         expect(pagina.get_by_role("button", name="Fio · só para avaliar")).to_be_hidden()
+        posicao = self._rolar_ate_origem(pagina)
         self._falhar(pagina, caixa)
+        self.assertGreaterEqual(pagina.locator(".ideia-conteudo").evaluate("no => no.scrollTop"), posicao - 1)
+        aviso = pagina.get_by_role("alert")
+        botoes = [pagina.get_by_role("button", name=n, exact=True) for n in ("Aprovar", "Recusar")]
+        fixos = [item.bounding_box() for item in (aviso, *botoes)]
+        pagina.locator(".ideia-conteudo").hover(position={"x": 15, "y": 30})
+        pagina.mouse.wheel(0, -10000)
+        pagina.wait_for_function("document.querySelector('.ideia-conteudo').scrollTop === 0", timeout=5000)
+        self.assertGreater(pagina.locator(".ideia-contexto").bounding_box()["y"], fixos[0]["y"])
+        self._rolar_ate_origem(pagina)
+        self.assertEqual([item.bounding_box() for item in (aviso, *botoes)], fixos)
         self._decidir(pagina, "Aprovar")
         expect(pagina.get_by_text("Ideia 2 de 5")).to_be_visible()
         pagina.get_by_role("button", name="Desfazer").tap()

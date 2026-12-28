@@ -70,6 +70,9 @@
   border-bottom-color: var(--tinta);
   font-weight: 750;
 }
+#ideias.fila-ideias footer {
+  flex: none;
+}
 #ideias .ideia-conteudo {
   flex: 1;
   min-height: 0;

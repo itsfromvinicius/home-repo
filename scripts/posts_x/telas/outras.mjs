@@ -9,6 +9,7 @@ let trabalho;
 let mensagem = "";
 let falha = false;
 let ultimoToque = -Infinity;
+let corpoDaSessao;
 
 function incluir(pai, tag, texto) {
   const filho = document.createElement(tag);
@@ -94,6 +95,7 @@ function renderizarHoje(corpo, cartao) {
 }
 
 function desenhar(rolar = true) {
+  const posicao = rolar || !corpoDaSessao ? 0 : corpoDaSessao.scrollTop;
   ++vez;
   leitura.replaceChildren();
   modal.classList.add("fila-ideias");
@@ -112,23 +114,29 @@ function desenhar(rolar = true) {
   }
   const corpo = incluir(leitura, "section", "");
   corpo.className = "ideia-conteudo";
+  corpo.tabIndex = 0;
+  corpoDaSessao = corpo;
   const cartao = sessao.pendentes[0];
   if (aba === "posts") renderizarPosts(corpo);
   else renderizarHoje(corpo, cartao);
   const rodape = incluir(leitura, "footer", "");
   renderizarAcoes(rodape, cartao);
+  corpo.scrollTop = posicao;
   if (rolar) modal.scrollTop = 0;
 }
 
-function renderizarAcoes(rodape, cartao) {
+function renderizarRetorno(rodape) {
   const ultima = sessao.voltas.at(-1);
-  if (mensagem || ultima) {
-    const retorno = incluir(rodape, "div", "");
-    retorno.className = "ideia-retorno";
-    const texto = incluir(retorno, "span", mensagem);
-    texto.setAttribute("role", falha ? "alert" : "status");
-    if (ultima) acao(retorno, "Desfazer", () => gravar("desfazer", ultima)).disabled = Boolean(trabalho);
-  }
+  if (!mensagem && !ultima) return;
+  const retorno = incluir(rodape, "div", "");
+  retorno.className = "ideia-retorno";
+  const texto = incluir(retorno, "span", mensagem);
+  texto.setAttribute("role", falha ? "alert" : "status");
+  if (ultima) acao(retorno, "Desfazer", () => gravar("desfazer", ultima)).disabled = Boolean(trabalho);
+}
+
+function renderizarAcoes(rodape, cartao) {
+  renderizarRetorno(rodape);
   if (aba !== "hoje") return;
   if (cartao) {
     const acoes = incluir(rodape, "div", "");
@@ -159,8 +167,12 @@ function aplicar(nome, operacao) {
   }
 }
 
+function podeGravar(nome) {
+  return !trabalho && (nome === "desfazer" || performance.now() - ultimoToque >= 350);
+}
+
 async function gravar(nome, operacao) {
-  if (trabalho || (nome !== "desfazer" && performance.now() - ultimoToque < 350)) return;
+  if (!podeGravar(nome)) return;
   let atual = vez;
   try {
     operacao.tentativa ??= globalThis.crypto.randomUUID();
@@ -183,35 +195,47 @@ async function gravar(nome, operacao) {
   }
 }
 
+function consultaAtual(atual) {
+  return atual === vez && modal.open;
+}
+
+function mostrarSessao(dados) {
+  if (dados.dia !== sessao?.dia || dados.rodada !== sessao?.rodada) {
+    mensagem = "";
+    falha = false;
+  }
+  sessao = dados;
+  aba = "hoje";
+  desenhar();
+}
+
+function avisarFalhaNaConsulta(pedido) {
+  if (pedido.acao === "mais" && sessao) {
+    mensagem = "Não deu para abrir mais ideias.";
+    falha = true;
+    desenhar();
+    return;
+  }
+  leitura.textContent = "Não deu para consultar as ideias.";
+  acao(leitura, "Recarregar", () => abrir());
+}
+
 async function abrir(pedido = { acao: "hoje" }) {
   const atual = ++vez;
-  const anterior = sessao;
   if (!modal.open) modal.showModal();
   leitura.textContent = "Consultando…";
   try {
     if (trabalho) await trabalho.catch(() => {});
     const dados = await pedir(pedido);
-    if (atual !== vez || !modal.open) return;
-    sessao = dados;
-    if (sessao.dia !== anterior?.dia || sessao.rodada !== anterior?.rodada) {
-      mensagem = "";
-      falha = false;
-    }
-    aba = "hoje";
-    desenhar();
+    if (consultaAtual(atual)) mostrarSessao(dados);
   } catch {
-    if (atual !== vez || !modal.open) return;
-    leitura.textContent = "Não deu para consultar as ideias.";
-    if (pedido.acao === "mais" && anterior) {
-      mensagem = "Não deu para abrir mais ideias.";
-      falha = true;
-      desenhar();
-    } else acao(leitura, "Recarregar", () => abrir());
+    if (consultaAtual(atual)) avisarFalhaNaConsulta(pedido);
   }
 }
 
 function limpar() {
   ++vez;
+  corpoDaSessao = null;
   modal.classList.remove("fila-ideias");
   leitura.replaceChildren();
 }
