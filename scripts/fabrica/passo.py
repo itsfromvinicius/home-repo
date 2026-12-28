@@ -227,7 +227,7 @@ def desarmar_saida(cliente, atual, ramo):
 
 def proximo_passo(estado, ambiente):
     passo = laco.decidir(estado)
-    if passo.motivo == CONFLITO and ambiente.get("FABRICA_ATUALIZA") == "tudo" and estado.veredito != laco.LIMPO:
+    if passo.motivo == CONFLITO and ambiente.get("FABRICA_ATUALIZA") == "tudo":
         return laco.Passo(laco.ESPERAR, "aguardando a atualização da branch em conflito")
     return passo
 
