@@ -34,8 +34,8 @@ class CliquePreso(ComVps):
         with navegador() as pagina, self.assertRaisesRegex(vps_tela.Bloqueio, "captcha"):
             vps_tela.abrir(pagina, self.falso.base)
 
-    def test_limite_que_some_logo_com_o_post_recusado_fica_em_duvida_sem_parar(self):
-        self.assertEqual(self.clicar_uma_vez("limite_no_clique"), ("duvida", 0, False))
+    def test_limite_que_some_logo_com_o_post_recusado_fica_em_duvida_e_para(self):
+        self.assertEqual(self.clicar_uma_vez("limite_no_clique"), ("duvida", 0, True))
         self.assertIn(f"/{vps_tela.conta.ARROBA}", self.falso.abertas)
 
     def test_limite_que_fica_com_o_post_recusado_ainda_para(self):
