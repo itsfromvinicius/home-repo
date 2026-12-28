@@ -79,15 +79,31 @@ class Fluxos(unittest.TestCase):
     def test_admissao_e_promocao_usam_a_mesma_trava_so_no_job_de_decisao(self):
         _, implementar = jobs("implement")
         promotor, partes = jobs("promote-queued")
-        grupo = "      group: fabrica-fila-issues"
-        self.assertIn(grupo, implementar["liberar"])
-        self.assertNotIn(grupo, implementar["implement"])
-        self.assertIn(grupo, partes["promote"])
+        self.assertIn("vars.FABRICA_FILA == 'ligada' && 'fabrica-fila-issues'", implementar["liberar"])
+        self.assertNotIn("fabrica-fila-issues", implementar["implement"])
+        self.assertIn("      group: fabrica-fila-issues", partes["promote"])
+        self.assertIn("vars.FABRICA_FILA == 'ligada'", partes["promote"])
         self.assertIn("steps.vaga.outputs.liberado", implementar["liberar"])
         self.assertIn("          FILA_PAT: ${{ secrets.FACTORY_PAT }}", partes["promote"])
         self.assertIn("  schedule:\n", promotor)
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", promotor)
         self.assertNotIn("pull_request_target", promotor)
+
+    def test_sem_interruptor_o_gate_preserva_o_caminho_anterior(self):
+        _, partes = jobs("implement")
+        bloco = partes["liberar"].split("      - name: Admit the ticket or put it in the queue\n")[1]
+        shell = textwrap.dedent(bloco.split("        run: |\n")[1].split("\n      - name:")[0])
+        esperado = {"": "liberado=sim\n", "desligada": "liberado=sim\n", "ligada": "-m scripts.fabrica.fila admitir\n"}
+        with tempfile.TemporaryDirectory() as pasta:
+            for chave, resultado in esperado.items():
+                with self.subTest(chave=chave):
+                    saida = Path(pasta) / (chave or "ausente")
+                    subprocess.run(
+                        ["bash", "-e", "-c", 'python3() { echo "$*" >> "$GITHUB_OUTPUT"; }\n' + shell],
+                        env={**os.environ, "FABRICA_FILA": chave, "GITHUB_OUTPUT": str(saida)},
+                        check=True,
+                    )
+                    self.assertEqual(resultado, saida.read_text())
 
     def test_a_entrega_chega_com_print_e_sem_print(self):
         for nome in ("implement", "review"):

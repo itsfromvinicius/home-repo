@@ -15,7 +15,7 @@ jobs:
   liberar:
     if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:implement'
     concurrency:
-      group: fabrica-fila-issues
+      group: ${{ vars.FABRICA_FILA == 'ligada' && 'fabrica-fila-issues' || format('fabrica-sem-fila-{0}', github.run_id) }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -58,12 +58,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FILA_PAT: ${{ secrets.FACTORY_PAT }}
           BASE_REF: ${{ github.event.repository.default_branch }}
-        run: python3 -m scripts.fabrica.fila admitir
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+        run: |
+          if [ "$FABRICA_FILA" != ligada ]; then
+            echo 'liberado=sim' >> "$GITHUB_OUTPUT"
+          else
+            python3 -m scripts.fabrica.fila admitir
+          fi
 
       - name: Transition labels
         if: steps.vaga.outputs.liberado
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: |
           gh label create "agent:in-progress" --color FBCA04 \
             --description "An agent is working on this right now" || true
@@ -72,7 +79,9 @@ jobs:
           gh issue edit "$ISSUE_NUMBER" --add-label "agent:in-progress"
           gh issue edit "$ISSUE_NUMBER" --remove-label "agent:implement" || true
           gh issue edit "$ISSUE_NUMBER" --remove-label "agent:blocked" || true
-          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:queued" || true
+          if [ "$FABRICA_FILA" = ligada ]; then
+            gh issue edit "$ISSUE_NUMBER" --remove-label "agent:queued" || true
+          fi
 
       - name: Read the ticket
         if: steps.vaga.outputs.liberado

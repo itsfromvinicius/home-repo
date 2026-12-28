@@ -21,7 +21,7 @@ permissions:
 jobs:
   promote:
     if: >-
-      vars.FABRICA_AGENTES == 'ligada'
+      vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_FILA == 'ligada'
       && github.ref_name == github.event.repository.default_branch
       && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository
         && github.event.workflow_run.conclusion != 'skipped'))
@@ -42,6 +42,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Promote the first issues with capacity and no open blockers
