@@ -175,7 +175,10 @@ def _ideia(args):
         ident = ideias.anotar(args.pasta, texto)
     except ValueError as erro:
         sys.exit(str(erro))
-    print(f"{ident}: anotada em Meus posts → Outras ideias")
+    if ideias.na_lista(args.pasta, ident):
+        print(f"{ident}: anotada em Meus posts → Outras ideias")
+    else:
+        print(f"{ident}: já decidida antes; continua fora de Outras ideias")
 
 
 def _rascunho_da_ideia(args):
@@ -186,15 +189,7 @@ def _rascunho_da_ideia(args):
     print(f"{args.id}: rascunho anexado")
 
 
-def _comandos_de_escrita(comando):
-    comando(
-        "escrita",
-        _escrita,
-        ("id", {}),
-        ("--tipo", {"default": "post", "choices": ("post", "reply", "quote")}),
-        ("--pasta", {"type": Path, "default": fila.PASTA}),
-        ("--texto-stdin", {"action": "store_true"}),
-    )
+def _comandos_de_ideia(comando):
     pasta = ("--pasta", {"type": Path, "default": fila.PASTA})
     comando("ideia", _ideia, pasta, ("texto", {"nargs": "?", "help": "frase literal; sem argumento, lê stdin"}))
     comando("ideia-rascunho", _rascunho_da_ideia, pasta, ("id", {"help": "ID; lê lista JSON de partes em stdin"}))
@@ -231,7 +226,15 @@ def _argumentos():
     comando("desfazer", _desfazer, ("id", {}))
     comando("caminho", _caminho, ("nome", {"choices": fila.CAMINHOS}), ("id", {"nargs": "?"}))
     comando("retomar", _retomar, ("id", {}), ("--ja-saiu", {"help": "id no X, se a parte em dúvida saiu"}))
-    _comandos_de_escrita(comando)
+    comando(
+        "escrita",
+        _escrita,
+        ("id", {}),
+        ("--tipo", {"default": "post", "choices": ("post", "reply", "quote")}),
+        ("--pasta", {"type": Path, "default": fila.PASTA}),
+        ("--texto-stdin", {"action": "store_true"}),
+    )
+    _comandos_de_ideia(comando)
     comando("estado", _estado)
     comando("publicar", _publicar)
     comando("parar", _parar)

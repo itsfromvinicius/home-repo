@@ -1,6 +1,7 @@
 const { document } = globalThis;
 const modal = document.querySelector("#ideias");
 const leitura = modal?.querySelector("div");
+const fio = document.querySelector("#fio-para-avaliar");
 let vez = 0;
 let fila;
 let revisao = 0;
@@ -18,8 +19,13 @@ function incluir(pai, tag, texto) {
   return filho;
 }
 
+function voltarALista() {
+  if (fio) acao(leitura, "Voltar à lista", listar);
+}
+
 function mostrar(partes) {
   leitura.replaceChildren();
+  voltarALista();
   partes.forEach(({ blocos, pt }, i) => {
     const parte = incluir(leitura, "article", "");
     incluir(parte, "h3", `Parte ${i + 1} de ${partes.length}`);
@@ -57,7 +63,10 @@ async function abrirFio() {
     const dados = await resposta.json();
     if (atual === vez && modal.open && !document.hidden) mostrar(dados.partes);
   } catch {
-    if (atual === vez) leitura.textContent = "Não há fio disponível para leitura agora.";
+    if (atual === vez) {
+      leitura.textContent = "Não há fio disponível para leitura agora.";
+      voltarALista();
+    }
   }
 }
 
@@ -338,7 +347,10 @@ async function listar() {
   try {
     if (!ocupadas.size) await buscar(atual, true);
   } catch {
-    if (atual === vez) leitura.textContent = "Não deu para consultar as ideias.";
+    if (atual === vez) {
+      leitura.textContent = "Não deu para consultar as ideias.";
+      voltarALista();
+    }
   }
   if (atual === vez) acompanhar(atual);
 }
@@ -350,7 +362,6 @@ function fechar() {
 const botao = document.querySelector("#outras");
 const sair = modal?.querySelector("button");
 if (botao && leitura && sair) {
-  const fio = document.querySelector("#fio-para-avaliar");
   botao.onclick = fio ? () => listar() : abrirFio;
   if (fio) fio.onclick = abrirFio;
   sair.onclick = fechar;

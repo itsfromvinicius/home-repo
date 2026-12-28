@@ -127,7 +127,6 @@
   margin-top: 6px;
   white-space: pre-wrap;
 }
-#ideias header + p,
 #ideias [lang="pt-BR"] {
   font-size: 15px;
   color: var(--apoio);

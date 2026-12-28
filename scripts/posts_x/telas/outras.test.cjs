@@ -41,11 +41,25 @@ function pagina() {
     addEventListener() {},
   };
   globalThis.addEventListener = () => {};
-  return { abrir, leitura, fechar };
+  return { abrir, leitura, fechar, fio };
 }
 
 function linha(id, campos = {}) {
   return { id, titulo: id, texto: `Texto de ${id}`, estado: "pendente", rascunho: [], ...campos };
+}
+
+function respostas(dados) {
+  const pedidos = [];
+  globalThis.fetch = async (url, opcoes) => {
+    assert.equal(url, "ideias");
+    assert.equal(opcoes.method, "POST");
+    assert.equal(opcoes.cache, "no-store");
+    assert.equal(opcoes.headers["X-Na-Mao"], "1");
+    pedidos.push(opcoes.body ? JSON.parse(opcoes.body) : "fio");
+    const resposta = dados.shift();
+    return { ok: Boolean(resposta), json: async () => resposta };
+  };
+  return pedidos;
 }
 
 test("consulta troca a lista só quando recebe conteúdo novo; fechar descarta a consulta em curso", async (t) => {
@@ -87,4 +101,27 @@ test("consulta troca a lista só quando recebe conteúdo novo; fechar descarta a
   await lendo;
   assert.deepEqual(leitura.filhos, []);
   assert.deepEqual(relogios, []);
+});
+
+function clicar(leitura, rotulo) {
+  return leitura.filhos.find((v) => v.texto === rotulo).onclick();
+}
+
+test("o fio volta à lista, exista ou não um fio para ler", async (t) => {
+  const { abrir, leitura, fio } = pagina();
+  t.mock.method(globalThis, "setTimeout", () => {});
+  const partes = [{ blocos: ["One"], pt: ["Um"] }];
+  const grupos = (pendente = []) => ({ pendente, aprovada: [] });
+  const pedidos = respostas([grupos([linha("Antiga")]), { partes }, grupos(), null, grupos()]);
+  await import("./outras.mjs?caso=fio");
+  await abrir.onclick();
+  await fio.onclick();
+  assert.equal(leitura.filhos.length, 2);
+  await clicar(leitura, "Voltar à lista");
+  assert.equal(leitura.filhos[2].filhos[0].texto, "Nenhuma ideia nesta aba.");
+  await fio.onclick();
+  assert.match(leitura.texto, /Não há fio/);
+  await clicar(leitura, "Voltar à lista");
+  const listar = { acao: "listar", fila: true };
+  assert.deepEqual(pedidos, [listar, "fio", listar, "fio", listar]);
 });
