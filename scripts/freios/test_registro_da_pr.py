@@ -205,6 +205,15 @@ class IssueFalha(unittest.TestCase):
     def test_corpo_sem_issue_nem_sem_issue(self):
         self.falha("Só descrevo a mudança.", "o corpo não diz a issue")
 
+    def test_refs_vincula_sem_fechar_e_exige_a_mesma_url(self):
+        self.assertIsNone(falta_da_issue(linhas_que_valem(f"Refs {ISSUE}"), REPO))
+        self.falha("Refs #12", "não tem a URL completa da issue")
+        self.falha("Refs https://github.com/outro/repo/issues/3", "não tem a URL completa da issue")
+
+    def test_refs_exige_numero_positivo_ascii(self):
+        for numero in ("0", "１２", "012"):
+            self.falha(f"Refs https://github.com/{REPO}/issues/{numero}", "não tem a URL completa")
+
     def test_numero_solto_nao_vale(self):
         self.falha("Closes #12", "não tem a URL completa da issue")
 

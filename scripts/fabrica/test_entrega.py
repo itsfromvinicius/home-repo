@@ -168,6 +168,19 @@ class Entrega(unittest.TestCase):
             with self.subTest(arquivo=arquivo, texto=texto), self.assertRaises(entrega.Recusa):
                 entrega.limpar_texto(caminho)
 
+    def test_so_entrega_integral_neste_commit_fecha(self):
+        head = "d" * 40
+        integral = f"Entrega: integral {head}"
+        self.assertEqual("Closes", entrega.vinculo(integral, head))
+        for corpo in ("", "Entrega: parcial", integral + "\nEntrega: parcial", f"> {integral}", integral[:-1] + "a"):
+            self.assertEqual("Refs", entrega.vinculo(corpo, head))
+
+    def test_corpo_parcial_nao_pode_fechar_a_issue_por_conta_propria(self):
+        arquivo = self.raiz / "texto.md"
+        arquivo.write_text("Entrega: parcial\nFixes #23\nCloses dono/repo#4", encoding="utf-8")
+        self.assertEqual("Refs", entrega.completar(arquivo, "a" * 40))
+        self.assertIn("Referência: #23\nReferência: dono/repo#4", arquivo.read_text(encoding="utf-8"))
+
     def test_publicador_completa_so_as_linhas_do_registro_que_faltam(self):
         corpo = self.raiz / "corpo.md"
         corpo.write_text("**Door:** two-way\n", encoding="utf-8")
