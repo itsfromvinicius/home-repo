@@ -8,6 +8,10 @@ TITULO = f"## {registro.SECAO_DA_PROVA}"
 RISCO = "Merge Danger"
 ROTULOS = ("**Door:** ", "**Blast Radius:** ", "**Atenção:** ", "**Categoria:** ")
 SECOES = ("Summary", "Evidence", RISCO, registro.SECAO_DA_PROVA)
+FIXOS_DO_RISCO = (*ROTULOS, "**Muda o produto:**", "Sem issue", "Closes ")
+TITULO_FIXO = "título fixo"
+CAMPO_DO_MODELO = "campo do modelo"
+TEXTO_LIVRE = "texto livre"
 
 
 class Invalido(ValueError):
@@ -91,3 +95,26 @@ def metadados(corpo, head):
     if originais.count(campo) != 1 or originais.count(TITULO) != 1:
         raise Invalido(f"a linha {campo} ou {TITULO} se repete")
     return {originais.index(campo) + 1, originais.index(TITULO) + 1}
+
+
+def _bloco_do_cartao(linhas):
+    secao = md.trecho_da_secao(linhas, CARTAO)
+    fim = next((i for i, linha in enumerate(secao) if linha.nivel), len(secao))
+    return [linha for linha in secao[:fim] if linha.crua.strip()]
+
+
+def _campos_do_modelo(linhas):
+    cartao = _bloco_do_cartao(linhas) if _tem_cartao(linhas) else []
+    risco = [linha for linha in md.trecho_da_secao(linhas, RISCO) if linha.crua.startswith(FIXOS_DO_RISCO)]
+    prova = md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA)
+    head = [linha for linha in prova if md.valores_de([linha.texto], "Head")]
+    return [linha for linha in (*cartao, *risco, *head) if linha.vale]
+
+
+def origens(corpo):
+    linhas = md.linhas_do_corpo(corpo)
+    campos = {id(linha) for linha in _campos_do_modelo(linhas)}
+    return {
+        numero: TITULO_FIXO if linha.nivel in (1, 2) else CAMPO_DO_MODELO if id(linha) in campos else TEXTO_LIVRE
+        for numero, linha in enumerate(linhas, 1)
+    }

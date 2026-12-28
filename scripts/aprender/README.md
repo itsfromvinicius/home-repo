@@ -51,6 +51,16 @@ python3 -m scripts.aprender.vazamento --tudo-que-sobe --corpo-pr <arquivo com o 
 
 Ele exige o modelo da PR preenchido (com o cartão `Para decidir` no topo, ou o anterior a ele), com a seção `Prova real` e o `Head:` do commit atual. Com o cartão, aplica as mesmas regras dele que o check `Registro da PR` (`scripts/freios/cartao_da_pr.py`), e ainda exige `Atenção` ALTA e recusa `Door` ou `Blast Radius` repetidos num subtítulo do cartão. O modelo anterior, sem cartão, continua aceito. Prova parcial (`BLOQUEADA-parcial`) passa aqui, mas não nesse check. Só o campo de atenção e o título dessa seção deixam de contar como frase das conversas; as listas de nomes e de vocabulário valem para o corpo inteiro.
 
+Na recusa, esse modo não mostra conteúdo nem nome de arquivo. Cada linha diz a origem e o número da linha:
+
+| Origem | O que fazer |
+| --- | --- |
+| `diff, arquivo N` | reescrever a linha; `git ls-files --full-name :/ \| sed -n 'Np'` diz qual é o arquivo |
+| `texto livre` | reescrever a linha |
+| `campo do modelo` | conferir o valor; o aviso não diz se o termo coincidiu no rótulo ou no valor |
+| `título fixo` | interromper a publicação e levar ao chief: reescrever não resolve e não há dispensa |
+| `origem não classificada` | interromper a publicação |
+
 ## Desligar
 
 Para interromper a rotina, execute:
