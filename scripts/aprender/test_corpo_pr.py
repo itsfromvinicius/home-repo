@@ -23,6 +23,77 @@ Só dados sintéticos; faltam as verificações externas.
 """
 
 
+NO_CARTAO = f"- {CAMPO}"
+COM_CARTAO = f"""## Para decidir
+
+- **Muda:** o corpo da PR passa pela conferência.
+- **Blast Radius:** quem publica à mão.
+- **Desfazer:** reverter o merge.
+- **Provado:** dados sintéticos.
+- **Falta provar:** as listas de verdade.
+- **Decisão:** só aprovar o merge, sem decisão de produto.
+- **Recomendo:** aprovar.
+- **Tela:** não muda
+- **Door:** two-way
+{NO_CARTAO}
+
+## Summary
+
+X
+
+## Evidence
+
+Y
+
+## Merge Danger
+
+**Categoria:** conserto
+
+Sem issue
+
+{TITULO}
+
+Head: {HEAD}
+
+Rodei o leitor com dados sintéticos e ele aceitou o corpo.
+"""
+
+
+class CorpoComCartao(unittest.TestCase):
+    def test_isenta_o_campo_do_cartao_e_o_titulo_da_prova(self):
+        linhas = COM_CARTAO.split("\n")
+        esperado = {linhas.index(NO_CARTAO) + 1, linhas.index(TITULO) + 1}
+        self.assertEqual(corpo_pr.metadados(COM_CARTAO, HEAD), esperado)
+
+    def test_recusa_cartao_incoerente_e_diz_o_motivo(self):
+        porta, alcance = "- **Door:** two-way", "- **Blast Radius:** quem publica à mão."
+        for antes, depois, motivo in (
+            (NO_CARTAO, CAMPO, "o cartão não tem a linha"),
+            (NO_CARTAO, f"> {NO_CARTAO}", "o cartão não tem a linha"),
+            (NO_CARTAO, f"```\n{NO_CARTAO}\n```", "o cartão não tem a linha"),
+            (NO_CARTAO, NO_CARTAO.replace("ALTA", "BAIXA"), "o cartão não tem a linha"),
+            (NO_CARTAO, f"{NO_CARTAO}\n- **Atenção:** BAIXA", "outra linha de atenção"),
+            ("Y\n", f"Y\n{CAMPO}\n", "outra linha de atenção"),
+            ("Y\n", f"```\n{NO_CARTAO}\n```\n", "se repete"),
+            ("Y\n", f"```\n{TITULO}\n```\n", "se repete"),
+            (porta, "- **Door:** talvez", "um só Door"),
+            (porta, f"{porta}\n- **Door:** one-way", "um só Door"),
+            (alcance, "- **Blast Radius:**", "um só Blast Radius"),
+            (alcance, f"{alcance}\n{alcance}", "um só Blast Radius"),
+            ("**Categoria:** conserto\n", "", "Merge Danger não traz"),
+            ("Sem issue", "Closes #1", "falta Sem issue"),
+            ("## Summary", f"## Para decidir\n{NO_CARTAO}\n## Summary", "os títulos"),
+            ("Y\n", "Y\n### Para decidir\n", "se repete num subtítulo"),
+        ):
+            with self.subTest(depois=depois), self.assertRaisesRegex(corpo_pr.Invalido, motivo):
+                corpo_pr.metadados(COM_CARTAO.replace(antes, depois, 1), HEAD)
+
+    def test_campo_fora_do_cartao_nao_e_isento(self):
+        movido = COM_CARTAO.replace(NO_CARTAO + "\n", "").replace("Y\n", f"Y\n{NO_CARTAO}\n")
+        with self.assertRaisesRegex(corpo_pr.Invalido, "o cartão não tem a linha"):
+            corpo_pr.metadados(movido, HEAD)
+
+
 class CorpoDaPR(unittest.TestCase):
     def test_numero_exato_sem_promover_prova_parcial(self):
         self.assertEqual(corpo_pr.metadados(CORPO, HEAD), {8, 11})
