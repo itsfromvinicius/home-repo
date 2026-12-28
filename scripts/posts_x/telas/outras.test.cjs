@@ -22,7 +22,12 @@ class Elemento {
     this.open = false;
     this.onclose();
   }
-  setAttribute() {}
+  setAttribute(nome, valor) {
+    this[nome] = valor;
+  }
+  focus() {
+    globalThis.document.activeElement = this;
+  }
 }
 
 function pagina() {
@@ -104,14 +109,16 @@ test("resposta perdida: a tela confere e mostra o que o servidor guardou", async
   await import("./outras.mjs?caso=perdida");
   await abrir.onclick();
   await achar(leitura, "Aprovar").onclick();
-  assert.ok(achar(leitura, "Aprovada · salvo."));
+  assert.equal(achar(leitura, "Aprovada · salvo.").role, "status");
   assert.ok(achar(leitura, "Texto de B"));
+  assert.ok(achar(globalThis.document.activeElement, "Texto de B"));
+  achar(leitura, "Já viraram post").onclick();
   await achar(leitura, "Desfazer").onclick();
   assert.ok(achar(leitura, "Decisão desfeita."));
   assert.ok(achar(leitura, "Texto de A"));
   estado.grava = false;
   await achar(leitura, "Aprovar").onclick();
-  assert.ok(achar(leitura, "Não deu para salvar. A ideia voltou."));
+  assert.equal(achar(leitura, "Não deu para salvar. A ideia voltou.").role, "alert");
   assert.ok(achar(leitura, "Texto de A"));
   const [cartao] = estado.pendentes.splice(0, 1);
   estado.voltas.push({ cartao, tentativa: "de-outra-tela" });

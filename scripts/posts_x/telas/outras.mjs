@@ -221,7 +221,10 @@ async function gravar(nome, operacao) {
   desenhar(false);
   const atual = vez;
   concluir(nome, operacao.cartao, await trabalho);
-  if (modal.open && vez === atual) desenhar(sessao.pendentes[0]?.id !== antes);
+  if (modal.open && vez === atual) {
+    desenhar(sessao.pendentes[0]?.id !== antes);
+    corpoDaSessao.focus({ preventScroll: true });
+  }
 }
 
 function consultaAtual(atual) {
