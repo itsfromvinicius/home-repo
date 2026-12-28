@@ -23,7 +23,9 @@ class Documentos(unittest.TestCase):
         casos = {
             "a senha do cartão é " + "4829" + "13": "a senha do cartão é [segredo]",
             "a senha que eu uso no banco é " + "4829" + "13": "a senha que eu uso no banco é [segredo]",
-            "a senha do cartão de crédito da loja é " + "4829" + "13": "a senha do cartão de crédito da loja é [segredo]",
+            "a senha do cartão de crédito da loja é "
+            + "4829"
+            + "13": "a senha do cartão de crédito da loja é [segredo]",
             "4829" + "13 é a senha": "[segredo] é a senha",
             "cvv " + "123": "cvv [segredo]",
             "o código de segurança é " + "987": "o código de segurança é [segredo]",
@@ -41,12 +43,32 @@ class Documentos(unittest.TestCase):
             with self.subTest(limpo=limpo):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(texto), limpo)
 
+    def test_senha_so_de_numeros_sai_em_frase_longa_ou_depois_de_virgula(self):
+        for frase in (
+            "a senha que eu uso em todos os lugares desde que mudei de casa era ",
+            "a senha que eu uso, ",
+            "o pin que eu uso no cartao que fica na gaveta de casa é ",
+            "a senha que eu uso no banco agora: ",
+            "a senha que eu uso no banco agora=",
+            "senha: ",
+            "senha=",
+            "a senha e o login é ",
+            "mudei a senha e o total é 1500, a senha nova é ",
+        ):
+            with self.subTest(frase=frase):
+                self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
+
     def test_texto_comum_fica_inteiro(self):
         for texto in (
             "https://x.com/i/status/" + "1" * 19,
             "ganhou 5 mil views em 2026",
             "a senha mudou às 10:30",
             "a senha chegou. O prazo é 2026",
+            "mudei a senha e o total é 1500",
+            "mudei a senha do cartão da loja e o valor da compra de ontem é 1500",
+            "troquei o pin e o preço é 1500",
+            "a senha mudou e o custo era 1500",
+            "a senha mudou, e o saldo: 1500",
             "2026 é a data",
             "a rua estava cheia",
             "a conta fechou em 30%",
