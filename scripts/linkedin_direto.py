@@ -54,8 +54,8 @@ def reservar(ambiente):
         "sem o sim do dono para este teste",
     )
     guardado = ler_segredo(ambiente.segredos / ACESSO, LinkedIn.falta)
-    exigir(guardado.get("pessoa"), "a chave guardada não diz de quem é; guarde de novo")
-    exigir_nossa_conta(guardado.get("nome"), ambiente)
+    exigir(guardado.get("pessoa") and guardado.get("nome"), "a chave guardada não diz de quem é; guarde de novo")
+    exigir_nossa_conta(guardado["nome"], ambiente)
     LinkedIn("", None, ambiente)
     try:
         (ambiente.provas / "direto-linkedin.unico").touch(exist_ok=False)

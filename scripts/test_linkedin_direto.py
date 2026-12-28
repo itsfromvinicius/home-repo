@@ -58,9 +58,11 @@ class TestDireto(Base):
         self.assertEqual(len(self.mundo.criados), 1)
 
     def test_sem_sim_ou_sem_dono_da_chave_nao_publica(self):
-        self.acesso.write_text(json.dumps({"token": CHAVE, "nome": "Pessoa Falsa"}))
-        self.assertEqual(self.provar(), 1)
-        self.assertIn("não diz de quem é", self.falas[-1])
+        for campo in ("pessoa", "nome"):
+            with self.subTest(campo):
+                self.acesso.write_text(json.dumps({**GUARDADO, campo: None}))
+                self.assertEqual(self.provar(), 1)
+                self.assertIn("não diz de quem é", self.falas[-1])
         self.sim.write_text("linkedin")
         self.assertEqual(self.provar(), 1)
         self.assertIn("sem o sim", self.falas[-1])
@@ -113,11 +115,9 @@ class TestDireto(Base):
         self.assertFalse(self.acesso.exists())
 
     def test_chave_guardada_de_outra_conta_nao_publica(self):
-        for nome in ("Outra Pessoa", None):
-            with self.subTest(nome):
-                self.acesso.write_text(json.dumps({**GUARDADO, "nome": nome}))
-                self.assertEqual(self.provar(), 1)
-                self.assertIn("outra conta", self.falas[-1])
+        self.acesso.write_text(json.dumps({**GUARDADO, "nome": "Outra Pessoa"}))
+        self.assertEqual(self.provar(), 1)
+        self.assertIn("outra conta", self.falas[-1])
         self.assertEqual(self.mundo.criados, [])
         self.assertFalse((self.provas / "direto-linkedin.unico").exists())
 
