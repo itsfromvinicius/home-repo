@@ -233,6 +233,10 @@ class VagaDaRodadaLongaTest(PastaTest):
         with mock.patch.object(crew_pesado, "memoria_livre_gib", lambda: 4.9):
             self.assertFalse(self.entra())
 
+    def test_com_a_memoria_exata_ja_entra(self):
+        with mock.patch.object(crew_pesado, "memoria_livre_gib", lambda: 5):
+            self.assertTrue(self.entra())
+
     def test_a_vaga_da_longa_vai_primeiro_para_o_dono(self):
         self.rodando(50, 1)
         crew_pesado.gravar(self.ficha("dono", "dono", em=9))
