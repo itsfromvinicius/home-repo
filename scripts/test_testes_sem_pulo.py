@@ -53,6 +53,13 @@ class SemPulo(unittest.TestCase):
         self.assertIn("sem tela", feito.stderr)
         self.assertNotIn("nenhum teste", feito.stderr)
 
+    def test_modulo_inteiro_pulado_reprova_pelo_motivo_do_pulo(self):
+        self.pacote("modulo", PASSA, "def setUpModule():\n    raise unittest.SkipTest('sem ffmpeg')\n\n\n")
+        feito = self.rodar("modulo")
+        self.assertEqual(feito.returncode, 1, feito.stderr)
+        self.assertRegex(feito.stderr, "REPROVADO modulo: teste pulado: .*: sem ffmpeg")
+        self.assertNotIn("nenhum teste", feito.stderr)
+
     def test_falha_reprova(self):
         self.pacote("vermelho", FALHA)
         feito = self.rodar("vermelho")
