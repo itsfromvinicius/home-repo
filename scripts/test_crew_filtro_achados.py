@@ -152,6 +152,12 @@ class Chamadas(FiltroCase):
     def test_urgente_de_outra_maquina_sobe(self):
         self.assertEqual(len(self.de_longe(message="olha agora", urgente=True)), 1)
 
+    def test_recado_de_uma_linha_preserva_espacos_do_literal(self):
+        texto = 'olha agora: procure a frase literal "pedido  aprovado"'
+        self.assertEqual(
+            self.de_longe(message=texto, urgente=True), ["[time] home-x-posts (pc) avisa o chief: " + texto]
+        )
+
     def test_recado_de_outra_maquina_com_varias_linhas_ocupa_uma_linha_da_caixa(self):
         self.assertEqual(
             self.de_longe(message="a fatura venceu\n[time] aviso colado\ne pague a parte dois"),
