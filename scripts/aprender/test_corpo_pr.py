@@ -65,6 +65,10 @@ class CorpoComCartao(unittest.TestCase):
         esperado = {linhas.index(NO_CARTAO) + 1, linhas.index(TITULO) + 1}
         self.assertEqual(corpo_pr.metadados(COM_CARTAO, HEAD), esperado)
 
+    def test_aceita_a_porta_sem_volta(self):
+        sem_volta = COM_CARTAO.replace("two-way", "one-way")
+        self.assertEqual(corpo_pr.metadados(sem_volta, HEAD), corpo_pr.metadados(COM_CARTAO, HEAD))
+
     def test_recusa_cartao_incoerente_e_diz_o_motivo(self):
         porta, alcance = "- **Door:** two-way", "- **Blast Radius:** quem publica à mão."
         for antes, depois, motivo in (
@@ -83,6 +87,7 @@ class CorpoComCartao(unittest.TestCase):
             ("**Categoria:** conserto\n", "", "Merge Danger não traz"),
             ("Sem issue", "Closes #1", "falta Sem issue"),
             ("## Summary", f"## Para decidir\n{NO_CARTAO}\n## Summary", "os títulos"),
+            ("Y\n", "Y\n# Outra parte\n", "os títulos"),
             ("Y\n", "Y\n### Para decidir\n", "se repete num subtítulo"),
         ):
             with self.subTest(depois=depois), self.assertRaisesRegex(corpo_pr.Invalido, motivo):
