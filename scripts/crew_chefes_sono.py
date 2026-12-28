@@ -45,7 +45,13 @@ def tirar_a_marca(chefe):
 
 
 def tem_recado(chefe):
-    return any(crew.file_text(caminho).strip() for sufixo in ACORDAM if os.path.exists(caminho := chefes().arquivo(chefe + sufixo)))
+    if crew.module("crew_falas").a_entregar(chefe):
+        return True
+    return any(
+        crew.file_text(caminho).strip()
+        for sufixo in ACORDAM
+        if os.path.exists(caminho := chefes().arquivo(chefe + sufixo))
+    )
 
 
 def comando(chefe):
@@ -54,15 +60,34 @@ def comando(chefe):
     if faltam:
         raise Fail("chefes", "%s não abre sem %s" % (chefe, " e ".join(faltam)))
     guias = " ".join("--append-system-prompt %s" % guia for guia in lidos)
-    return "pi --session-id %s --model %s --approve %s --append-system-prompt 'Você é o %s.'" % (chefe, MODELO, guias, chefe)
+    return "pi --session-id %s --model %s --approve %s --append-system-prompt 'Você é o %s.'" % (
+        chefe,
+        MODELO,
+        guias,
+        chefe,
+    )
 
 
 def abrir_o_pi(chefe):
     ordem = comando(chefe)
-    crew.write_text(chefes().arquivo(chefe + ".troca.json"), json.dumps(crew.file_state(chefes().arquivo("chief.troca.json"))))
+    crew.write_text(
+        chefes().arquivo(chefe + ".troca.json"), json.dumps(crew.file_state(chefes().arquivo("chief.troca.json")))
+    )
     chefia = crew.module("crew_chief")
-    aba = crew.herdr("pane", "tab", "create", "--workspace", chefia.workspace_do(chefia.visto().get("pane")), "--cwd", os.path.normpath(crew.ROOT),
-                     "--label", chefe, "--no-focus", *crew.os_dois("CHEFE", chefe), *crew.passthrough())
+    aba = crew.herdr(
+        "pane",
+        "tab",
+        "create",
+        "--workspace",
+        chefia.workspace_do(chefia.visto().get("pane")),
+        "--cwd",
+        os.path.normpath(crew.ROOT),
+        "--label",
+        chefe,
+        "--no-focus",
+        *crew.os_dois("CHEFE", chefe),
+        *crew.passthrough(),
+    )
     painel = crew.find(aba, ("pane_id",))
     crew.herdr("agent", "pane", "run", painel, ordem)
     return painel
@@ -71,10 +96,16 @@ def abrir_o_pi(chefe):
 def esperar_a_vez(chefe):
     outra = next((c for c in chefes().FRENTES if c != chefe and marca(c).get("abrindo") and dorme(c)), None)
     if outra:
-        raise Fail("chefes", "%s espera %s acabar de abrir; abre sozinho quando houver recado na caixa" % (chefe, outra))
+        raise Fail(
+            "chefes", "%s espera %s acabar de abrir; abre sozinho quando houver recado na caixa" % (chefe, outra)
+        )
     livre = crew.module("crew_pesado").memoria_livre_gib()
     if livre < MEMORIA_GIB:
-        raise Fail("chefes", "%s espera memória: %.1f GiB livres, e abrir pede %d; abre sozinho quando houver recado na caixa" % (chefe, livre, MEMORIA_GIB))
+        raise Fail(
+            "chefes",
+            "%s espera memória: %.1f GiB livres, e abrir pede %d; abre sozinho quando houver recado na caixa"
+            % (chefe, livre, MEMORIA_GIB),
+        )
 
 
 def acordar(chefe):
@@ -103,7 +134,11 @@ def abrir(chefe):
 
 def parada(chefe):
     estado = crew.file_state(chefes().arquivo(chefe + ".json"))
-    return estado.get("state") == "idle" and crew.minutes_since(estado.get("at")) >= PARADA_MINUTOS and not tem_recado(chefe)
+    return (
+        estado.get("state") == "idle"
+        and crew.minutes_since(estado.get("at")) >= PARADA_MINUTOS
+        and not tem_recado(chefe)
+    )
 
 
 def adormecer(chefe):
