@@ -184,8 +184,19 @@ def fazer(vez, passo):
     return None
 
 
+def sair(cliente, numero, ramo):
+    atual = cliente.pedir("GET", f"pulls/{numero}")
+    evento = {"pull_request": atual, "repository": atual["base"]["repo"]}
+    if porteiro.da_pr(evento, cliente.repositorio) or atual["head"]["ref"] != ramo:
+        return
+    if atual["auto_merge"] and not any(item["name"] == "agent:loop" for item in atual["labels"]):
+        exigir("pr", "merge", numero, "--disable-auto")
+
+
 def main(ambiente):
     cliente = Cliente(ambiente)
+    if ambiente.get("SAIDA"):
+        return sair(cliente, ambiente["SAIDA"], ambiente["BRANCH"])
     numero = pr_do_ramo(cliente, ambiente["BRANCH"])
     if numero is None:
         print("Nenhuma PR autorizada neste ramo.")
