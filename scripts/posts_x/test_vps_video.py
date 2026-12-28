@@ -137,6 +137,14 @@ class JaGuardado(DoApp):
         with mock.patch.object(vps_video, "MAIOR", 10):
             self.assertEqual(self.check("imagem")["frase"], "Parte 1: o vídeo passa de 50 MB")
 
+    def test_o_teto_da_imagem_vale_para_a_imagem_e_nao_para_o_video(self):
+        imagem = revisar.guardar_imagem(self.pasta, png(1200, 675))
+        with mock.patch.object(revisar, "MAIOR_IMAGEM", 10):
+            self.versao(imagem=imagem)
+            self.assertEqual(self.check("imagem")["frase"], "A imagem da parte 1 não é a que foi guardada")
+            self.versao(imagem=self.nome)
+            self.assertTrue(self.check("imagem")["ok"])
+
     def test_dentro_dos_limites_segue_ate_o_sim(self):
         self.versao(imagem=self.nome)
         self.assertTrue(self.check("imagem")["ok"])
