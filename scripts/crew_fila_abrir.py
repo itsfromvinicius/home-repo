@@ -29,8 +29,17 @@ def vez():
         yield fila().tentar_travar(trava)
 
 
-def nome_preso(nome):
-    return fila().trancar(os.path.join(crew.STATE, "_abrindo", nome), "abrindo", "%s está sendo aberto" % nome)
+def conferir_cancelamento(nome):
+    if any(t["name"] == nome and t.get("cancelando") for t in fila().ler()):
+        raise Fail("fila", "cancelamento pendente: repita --tirar %s com --motivo" % nome)
+
+
+@contextlib.contextmanager
+def nome_preso(nome, retirando=False):
+    with fila().trancar(os.path.join(crew.STATE, "_abrindo", nome), "abrindo", "%s está sendo aberto" % nome):
+        if not retirando:
+            conferir_cancelamento(nome)
+        yield
 
 
 def mudar(nome, **campos):
@@ -69,6 +78,8 @@ def descartar_a_que_nao_lancou(tarefa):
 def por_abrir(tarefas):
     restam = []
     for tarefa in tarefas:
+        if tarefa.get("cancelando"):
+            continue
         if tarefa.get("abrindo"):
             descartar_a_que_nao_lancou(tarefa)
         if ja_aberta(tarefa):
@@ -96,7 +107,9 @@ def rodar(host, *comando):
 
 
 def criada_antes(host, pasta, desde):
-    marcas = re.findall(r"@\{(\d+)\}", rodar(host, "git", "-C", pasta, "log", "-g", "--date=unix", "--format=%gd", "HEAD"))
+    marcas = re.findall(
+        r"@\{(\d+)\}", rodar(host, "git", "-C", pasta, "log", "-g", "--date=unix", "--format=%gd", "HEAD")
+    )
     return not marcas or int(marcas[-1]) < int(datetime.datetime.fromisoformat(desde).timestamp())
 
 
@@ -105,7 +118,11 @@ def ramo_sem_trabalho(host, pasta, padrao, base):
     if not re.fullmatch(padrao, ramo):
         return None
     atalho = "!! " + crew.module("freios/dependencias").IGNORAR.lstrip("/")
-    sujeira = [linha for linha in rodar(host, "git", "-C", pasta, "status", "--porcelain", "--ignored").splitlines() if linha != atalho]
+    sujeira = [
+        linha
+        for linha in rodar(host, "git", "-C", pasta, "status", "--porcelain", "--ignored").splitlines()
+        if linha != atalho
+    ]
     if sujeira or rodar(host, "git", "-C", pasta, "rev-list", "--count", base + "..HEAD").strip() != "0":
         return None
     return ramo
@@ -119,8 +136,12 @@ def onde_fica(tarefa, host):
     pedido = tarefa["pedido"]
     repo, nome, _ = crew.worker_name(types.SimpleNamespace(**pedido))
     casa = rodar(host, "printenv", "HOME").strip() if host else os.path.expanduser("~")
-    return types.SimpleNamespace(repo=repo, nome=nome, clone=crew.module("crew_remote").absolute(repo["path"], casa),
-                                 pasta="%s/worktrees/%s-%s" % (casa, pedido["repo"], nome))
+    return types.SimpleNamespace(
+        repo=repo,
+        nome=nome,
+        clone=crew.module("crew_remote").absolute(repo["path"], casa),
+        pasta="%s/worktrees/%s-%s" % (casa, pedido["repo"], nome),
+    )
 
 
 def limpar_a_sobra(tarefa, host):
@@ -130,7 +151,9 @@ def limpar_a_sobra(tarefa, host):
     molde = repo.get("branch", "{task}")
     ramo = molde.format(task=nome, date=datetime.date.today().strftime("%Y%m%d"))
     if existe(host, pasta):
-        ramo = ramo_sem_trabalho(host, pasta, molde.format(task=nome, date=r"\d{8}"), "origin/" + repo.get("default_branch", "main"))
+        ramo = ramo_sem_trabalho(
+            host, pasta, molde.format(task=nome, date=r"\d{8}"), "origin/" + repo.get("default_branch", "main")
+        )
         if not ramo or criada_antes(host, pasta, tarefa["desde"]):
             return pasta
         rodar(host, "git", "-C", clone, "worktree", "remove", pasta)
@@ -152,7 +175,9 @@ def limpar_antes(tarefa, host):
 def tentar(tarefa, host):
     if tarefa.get("abrindo") or tarefa.get("sobra"):
         limpar_antes(tarefa, host)
-    crew.cmd_spawn(types.SimpleNamespace(**dict(tarefa["pedido"], host=host, dry_run=False, request_file=None, da_fila=True)))
+    crew.cmd_spawn(
+        types.SimpleNamespace(**dict(tarefa["pedido"], host=host, dry_run=False, request_file=None, da_fila=True))
+    )
 
 
 def devolver(tarefa, passo, erro):
@@ -222,19 +247,24 @@ def o_que_sobrou(tarefa):
 
 def soltar_a_pr(tarefa):
     revisao = crew.module("crew_uma_revisao")
-    chaves = tarefa.get("reservas") or [alvo.chave for alvo in revisao.do_campo(types.SimpleNamespace(**tarefa["pedido"]))]
+    chaves = tarefa.get("reservas") or [
+        alvo.chave for alvo in revisao.do_campo(types.SimpleNamespace(**tarefa["pedido"]))
+    ]
     revisao.liberar(types.SimpleNamespace(reserva_de_revisao=chaves), tarefa["name"])
 
 
 def desistir(nome, motivo):
     if not (motivo or "").strip():
-        raise Fail("fila", "diga por que a Tarefa sai: --tirar %s --motivo \"...\"" % nome)
-    with esperar_a_vez(), nome_preso(nome):
+        raise Fail("fila", 'diga por que a Tarefa sai: --tirar %s --motivo "..."' % nome)
+    with esperar_a_vez(), nome_preso(nome, retirando=True):
         tarefa = next((tarefa for tarefa in fila().ler_com_trava() if tarefa["name"] == nome), None)
         if not tarefa:
             raise Fail("fila", "nenhuma Tarefa %r na Fila (veja `fila`)" % nome)
-        if not por_abrir([tarefa]):
-            raise Fail("fila", "%s já abriu e saiu da Fila; para parar o worker use `close %s`" % (nome, nome))
+        if not tarefa.get("cancelando"):
+            if not por_abrir([tarefa]):
+                raise Fail("fila", "%s já abriu e saiu da Fila; para parar o worker use `close %s`" % (nome, nome))
+            mudar(nome, cancelando=True, espera="cancelamento pendente; repita --tirar com --motivo")
+        crew.module("crew_entregas").devolver(nome)
         sobrou = o_que_sobrou(tarefa)
         soltar_a_pr(tarefa)
         tirar(nome)

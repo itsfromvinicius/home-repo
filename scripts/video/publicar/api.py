@@ -48,9 +48,18 @@ class Resposta(NamedTuple):
     def motivo(self):
         try:
             erro = json.loads(self.corpo).get("error", {})
+            if "errors" not in erro:
+                return self.motivo_sem_lista(erro)
             return f"{self.codigo} {erro['errors'][0]['reason']}: {erro.get('message', '')}"[:300]
         except (ValueError, AttributeError, KeyError, IndexError, TypeError):
             return str(self.codigo)
+
+    def motivo_sem_lista(self, erro):
+        mensagem, status = erro.get("message"), erro.get("status")
+        if not mensagem:
+            return str(self.codigo)
+        inicio = f"{self.codigo} {status}" if status else str(self.codigo)
+        return f"{inicio}: {mensagem}"[:300]
 
 
 class Pedido(NamedTuple):
@@ -70,7 +79,9 @@ def trocar(pedido):
     conexao = conectar(partes)
     try:
         alvo = partes.path + (f"?{partes.query}" if partes.query else "")
-        conexao.request(pedido.metodo, alvo, body=None if pedido.metodo == "GET" else pedido.corpo, headers=dict(pedido.cabecalhos))
+        conexao.request(
+            pedido.metodo, alvo, body=None if pedido.metodo == "GET" else pedido.corpo, headers=dict(pedido.cabecalhos)
+        )
         r = conexao.getresponse()
         return Resposta(r.status, {k.lower(): v for k, v in r.getheaders()}, r.read())
     except (OSError, http.client.HTTPException) as erro:
@@ -117,7 +128,7 @@ class Api:
             except FalhaPassageira:
                 if tentativa == TENTATIVAS - 1:
                     raise
-                self.dormir(min(2 ** tentativa, ESPERA_MAXIMA_S))
+                self.dormir(min(2**tentativa, ESPERA_MAXIMA_S))
 
     def ler(self, recurso, **consulta):
         pedido = Pedido("GET", self.endereco(DADOS + recurso, **consulta))
