@@ -26,7 +26,8 @@ def exigir_nossa_conta(pessoa, ambiente):
     esperada = ambiente.contas.get("linkedin_pessoa")
     exigir(
         esperada,
-        f"falta linkedin_pessoa no arquivo local das contas; se a chave é do nosso perfil, anote lá: {pessoa}",
+        "falta linkedin_pessoa no arquivo local das contas; "
+        "guarde a chave de novo e, se o nome mostrado for o nosso perfil, anote lá o número",
     )
     exigir(pessoa == esperada, "a chave é de outra conta do LinkedIn")
 
@@ -41,7 +42,7 @@ def guardar(escrito, ambiente=DE_VERDADE):
         codigo, dados = ler_json(pedido, "o LinkedIn")
         pessoa, nome = str(dados.get("sub") or ""), dados.get("name")
         exigir(codigo == 200 and re.fullmatch(r"[\w-]+", pessoa) and nome, f"o LinkedIn não aceitou a chave ({codigo})")
-        ambiente.dizer(f"A chave é da conta de {nome}")
+        ambiente.dizer(f"A chave é da conta de {nome}, número {pessoa}")
         exigir_nossa_conta(pessoa, ambiente)
         gravar(ambiente.segredos / ACESSO, {"token": chave, "pessoa": pessoa})
     except Exception as erro:
