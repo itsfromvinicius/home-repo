@@ -5,10 +5,12 @@ import {
   barrado,
   botaoLeve,
   caminhoDe,
+  capa,
   dinheiro,
   doDia,
   falhas,
   hoje,
+  horaEm,
   icone,
   ligadosHoje,
   limpo,
@@ -124,7 +126,10 @@ const ESTADOS = {
   duvida: (p) => (p.robo?.estado === "duvida" ? "NÃO SEI: confira no X" : "Não sei, confira"),
   robo: () => "Postando agora",
   falhou: (p) => p.saida?.frase ?? `Não saiu ${quando(p)}`,
-  mudando: () => "O escritor está mudando",
+  mudando: (p) =>
+    p.espera_cota * 1000 > Date.now()
+      ? `Esperando cota até ${horaEm(p.espera_cota * 1000)}`
+      : "O escritor está mudando",
   saiu: (p) => `Saiu ${quando(p)}`,
   decidir: (p) => (p.mudou ? "Versão nova, falta o seu sim" : "Falta decidir"),
 };
@@ -287,7 +292,7 @@ export function folhaEditar(id) {
   const imagens = p.opcoes.imagens
     .map(
       (o) =>
-        `<button data-a="usarImagem" data-nome="${limpo(o.nome)}" aria-pressed="${o.nome === e.imagem}" aria-label="${limpo(o.legenda || "Imagem")}"><img src="${limpo(o.url)}" alt=""></button>`,
+        `<button data-a="usarImagem" data-nome="${limpo(o.nome)}" aria-pressed="${o.nome === e.imagem}" aria-label="${limpo(o.legenda || "Imagem")}">${capa(o.url)}</button>`,
     )
     .join("");
   return `${topo("Mudar eu mesmo")}<div class="miolo editor">${campos}

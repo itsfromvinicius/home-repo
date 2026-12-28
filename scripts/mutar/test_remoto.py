@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -95,6 +96,29 @@ class Envio(Repo):
                 with self.assertRaisesRegex(remoto.Falhou, "nada foi enviado"):
                     self.montar()
         self.assertEqual(self.git("worktree", "list").count("\n"), 1)
+
+    def recusa_sem_a_trava(self, base):
+        recusa = f"nada foi enviado.*{re.escape(remoto.VAZAMENTO)}"
+        with self.assertRaisesRegex(remoto.Falhou, recusa):
+            self.montar(base)
+        with self.assertRaisesRegex(remoto.Falhou, recusa):
+            remoto.rodar(self.raiz, base, remoto.Ganchos(str, chamar=self.fail))
+        self.assertEqual(self.ramos(), [])
+        self.assertEqual(self.git("worktree", "list").count("\n"), 1)
+
+    def test_sem_a_trava_de_conversa_na_arvore_nada_sai(self):
+        Path(self.raiz, remoto.VAZAMENTO).unlink()
+        self.recusa_sem_a_trava(self.publicado)
+
+    def test_base_local_sem_a_trava_de_conversa_nao_sai(self):
+        trava = Path(self.raiz, remoto.VAZAMENTO)
+        conteudo = trava.read_text(encoding="utf-8")
+        trava.unlink()
+        self.commitar()
+        local = self.git("rev-parse", "HEAD").strip()
+        self.escrever(remoto.VAZAMENTO, conteudo)
+        self.commitar()
+        self.recusa_sem_a_trava(local)
 
     def test_base_local_com_conteudo_recusado_nao_sai(self):
         self.commitar(m="proibido_pre = 1\n")

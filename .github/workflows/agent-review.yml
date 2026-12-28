@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event.label.name == 'agent:review' && format('agent-review-{0}', github.event.pull_request.number) || format('ignore-{0}', github.run_id) }}
+  group: ${{ github.event.label.name == 'agent:review' && format('agent-mutate-pr-{0}', github.event.pull_request.number) || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -49,10 +49,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada liberar
 
+      - name: Say why the factory stopped
+        if: "steps.liberar.outputs.motivo && vars.FABRICA_REVISAO == 'ligada' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository"
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          MOTIVO: ${{ steps.liberar.outputs.motivo }}
+        run: |
+          gh pr edit "$PR_NUMBER" --add-label "agent:blocked"
+          gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
+          gh pr comment "$PR_NUMBER" --body "A Fábrica parou aqui: ${MOTIVO:-o porteiro não respondeu}. Ponha \`agent:review\` de novo para repetir."
+
       - name: Transition labels
-        if: steps.liberar.outputs.liberado
+        if: steps.liberar.outputs.liberado || steps.liberar.outputs.limpo
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
@@ -60,9 +71,15 @@ jobs:
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
+          gh label create "agent:loop" --color 5319E7 --description "Acompanha revisão, conserto e merge" || true
+          if [ "${{ steps.liberar.outputs.limpo }}" = sim ]; then
+            gh pr edit "$PR_NUMBER" --add-label "agent:loop" --remove-label "agent:review"
+            gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
+            exit 0
+          fi
+          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress,agent:loop"
           gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
           gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
-          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
 
       - name: Collect the ticket
         if: steps.liberar.outputs.liberado
@@ -70,14 +87,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 -m scripts.fabrica.entrada spec
-          cat /tmp/review-spec.md
+          python3 -m scripts.fabrica.retorno anterior
 
       - name: Hand the ticket to the reviewer
         if: steps.liberar.outputs.liberado
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: spec
-          path: /tmp/review-spec.md
+          path: /tmp/review-*.md
 
   review:
     needs: liberar
@@ -123,14 +140,20 @@ jobs:
         run: |
           python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
           npm ci --ignore-scripts --prefix scripts/freios
-          npm ci --ignore-scripts --prefix .sandcastle
           git config core.hooksPath .githooks
+
+      - name: Take the factory's own scripts from the base
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fabrica"
+          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios | tar -x -C "$RUNNER_TEMP/fabrica"
+          npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.358
 
       - name: Keep the Claude key away from the agent's commands
-        run: bash scripts/fabrica/blindar.sh
+        run: bash "$RUNNER_TEMP/fabrica/scripts/fabrica/blindar.sh"
 
       - name: Cache agent-browser's Chrome
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -164,16 +187,17 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT_DIR: ${{ runner.temp }}
-        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/review/review.ts
+        run: '"$RUNNER_TEMP/fabrica/.sandcastle/node_modules/.bin/tsx" "$RUNNER_TEMP/fabrica/.sandcastle/agent-workflows/review/review.ts"'
 
       - name: Pack the commits, the text and the screenshots
         run: |
           set -euo pipefail
           if [ -n "$(git status --porcelain)" ]; then
-            echo "::warning::The review left uncommitted changes. Only its commits are pushed."
-            git status --short
+            echo "::error::The review left uncommitted changes."
+            exit 1
           fi
-          python3 -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" /tmp/review-verdict.md "$RUNNER_TEMP/review-comments.json"
+          PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" \
+            /tmp/review-verdict.md "$RUNNER_TEMP/review-comments.json" "$RUNNER_TEMP/review-findings.json"
 
       - name: Hand them to the publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -305,6 +329,10 @@ jobs:
             echo ""
             echo "Reviewed by the review workflow — [logs](${RUN_URL}). This run"
             echo "saw the diff, the standards and the ticket, and nothing else."
+            if grep -q '^## Standards:' /tmp/review-verdict.md; then
+              echo ""
+              echo "<!-- factory:reviewed ${HEAD_SHA} -->"
+            fi
           } >> /tmp/review-verdict.md
           shopt -s nullglob
           attach=()
@@ -329,6 +357,7 @@ jobs:
             --input "$review" --silent
 
       - name: Mark the pull request ready
+        if: github.event.pull_request.draft
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
@@ -338,6 +367,15 @@ jobs:
           else
             echo "No verdict, so the PR stays a draft."
           fi
+
+      - name: Write the review record
+        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.FACTORY_PAT }}
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          LEFT_SHA: ${{ steps.receive.outputs.head }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: python3 -m scripts.fabrica.registro_do_revisor
 
   finish:
     needs: [liberar, review, publish]
@@ -361,7 +399,9 @@ jobs:
         if: contains(needs.*.result, 'failure') || needs.publish.outputs.fallback == 'true'
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+        run: |
+          gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+          gh pr comment "$PR_NUMBER" --body "A Fábrica parou aqui: a revisão não terminou ([log](${RUN_URL})). Ponha \`agent:review\` de novo para repetir." || true
 
       - name: Always remove in-progress
         if: always()

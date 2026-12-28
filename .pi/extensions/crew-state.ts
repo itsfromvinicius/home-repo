@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
+import { homedir } from "node:os";
 import * as path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { recusarEspera } from "./lib/chief-trava.ts";
 import { chiefDir, chiefName } from "./lib/crew-chief.ts";
 import { encurtarResultado, limparSaidas } from "./lib/crew-saida.ts";
@@ -112,6 +114,17 @@ function startBeat(tick: () => void): () => void {
   return () => clearInterval(timer);
 }
 
+async function installWorkerCalm(pi: any, stateFile: string) {
+  const sibling = fileURLToPath(new URL("./fm-calm.ts", import.meta.url));
+  const source = fs.existsSync(sibling) ? sibling : path.join(homedir(), "home-repo", ".pi/extensions/fm-calm.ts");
+  try {
+    const { default: calm } = await import(pathToFileURL(source).href);
+    calm(pi, path.dirname(stateFile));
+  } catch (error) {
+    process.stderr.write(`Calm indisponível neste Worker: ${String(error)}\n`);
+  }
+}
+
 export default function (pi: any) {
   const pane = process.env.HERDR_ENV === "1" ? process.env.HERDR_PANE_ID : undefined;
   let file: string | undefined;
@@ -175,4 +188,7 @@ export default function (pi: any) {
     stopBeat?.();
     write("gone");
   });
+
+  const stateFile = estadoDoAgente();
+  if (stateFile && !isHomeRepo(process.cwd())) return installWorkerCalm(pi, stateFile);
 }

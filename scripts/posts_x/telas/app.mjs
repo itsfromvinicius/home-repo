@@ -632,9 +632,14 @@ const copia = lembrado("copia");
 if (copia) {
   S.dados = montar(copia.dados);
   S.semRede = !navigator.onLine;
+  $("#app").inert = true;
   pintar();
+  $("#app").insertAdjacentHTML("beforebegin", '<p class="faixa" role="status" id="atualizando">Atualizando…</p>');
 }
 await atualizar();
+$("#atualizando")?.remove();
+$("#app").inert = false;
 if (!S.dados)
-  $("#app").innerHTML = '<p class="carregando">Sem internet. Abra uma vez com internet para guardar os posts aqui.</p>';
+  $("#app").innerHTML =
+    '<p class="carregando">Sem internet ou servidor sem resposta. <button data-a="tentar">Tentar de novo</button></p>';
 navigator.serviceWorker?.register("sw.js");

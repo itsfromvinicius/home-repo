@@ -40,7 +40,8 @@ A volta termina quando toda PR aberta de todo repo lido tem a sua linha, e nenhu
 | CI vermelho (o check) | `estado` "espera conserto do CI", ou o Registro da PR reprova por uma falta que não é de revisão nem de prova | consertar no branch e empurrar | o autor; se a falta é do registro de revisão (fora do formato), o revisor que o publicou |
 | revisando | `estado` "espera revisão" e `revisores` não vazio | publicar o registro de revisão | o revisor |
 | falta revisor | `estado` "espera revisão", sem revisor, e o Registro da PR reprova por não haver registro de revisão `CLEAN` deste head | abrir um revisor | Chief |
-| falta prova em lote | revisão `CLEAN` no head, atenção ALTA, e a seção "Prova real" sem `PROVADO 100% REAL` com este head | juntar as PRs deste estado numa corrida de prova por máquina | Chief |
+| falta prova em lote | revisão `CLEAN` no head, atenção ALTA, e o Registro da PR reprova pela seção "Prova real" ausente ou inválida neste head | juntar as PRs deste estado numa corrida de prova por máquina, ou completar o plano se só der para provar depois de entrar | Chief |
+| prova depois de entrar | checks verdes, revisão `CLEAN` no head e "Prova depois de entrar" na seção "Prova real" | registrar a Decisão de merge para o Dono; se houver interruptor, entra desligado | Chief |
 | pronta para mesclar | `estado` "pronta para merge" | mesclar | Chief, quando a regra de merge do Dono deixa; senão vira "espera o dono" |
 
 ### Ler o Registro da PR

@@ -39,7 +39,8 @@ def _na_fila(papel):
     return lambda na_frente: sys.stderr.write(f"neon {papel}: na fila, {na_frente} na frente\n")
 
 
-def perguntar(modelo, pedido, papel=ESCRITOR):
+def perguntar(modelo, pedido, papel=ESCRITOR, vez=(None, lambda: None)):
+    prioridade, na_vez = vez
     if len(pedido.encode()) > BYTES_DO_PEDIDO:
         raise ErroDoNeon(f"{modelo}: o pedido passa de {BYTES_DO_PEDIDO} bytes; revise o texto em partes")
 
@@ -55,6 +56,7 @@ def perguntar(modelo, pedido, papel=ESCRITOR):
             "stream-json",
         ]
         entrada = json.dumps({"event": "user", "message": {"content": texto_ao_modelo.limpar(pedido)}}) + "\n"
+        na_vez()
         with tempfile.TemporaryDirectory() as vazia:
             feito = subprocess.run(
                 comando,
@@ -72,7 +74,7 @@ def perguntar(modelo, pedido, papel=ESCRITOR):
         return (resposta, erro), erro
 
     try:
-        with vaga(papel, _na_fila(papel)):
+        with vaga(papel, _na_fila(papel), prioridade):
             resposta, erro = agy_contas.executar(tentar, os.environ.get("AGY_HOME"))
     except agy_contas.SemCota as falha:
         raise SemCotaAgora(f"{modelo}: não rodou ({falha})") from falha

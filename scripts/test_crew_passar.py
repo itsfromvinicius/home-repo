@@ -54,6 +54,11 @@ class Passar(unittest.TestCase):
         self.assertIn(b"    runs-on: ubuntu-24.04\n    steps: []\n", entrega[destino][1])
         self.assertIn("entra desligado", self.passar.corpo(destino, entrega, []))
 
+    def test_prova_antes_de_gravar_nao_atesta_o_destino(self):
+        corpo = self.passar.corpo("docs/x.md", {"docs/x.md": (b"original", b"limpo")}, [])
+        self.assertIn("original e conteúdo preparado", corpo)
+        self.assertIn("Falta provar: leitura e uso no destino", corpo)
+
     def test_documento_troca_so_o_fim_de_linha(self):
         self.por("guia.md", "# Guia\r\n\r\ntexto # nao e comentario\r\n")
         destino, entrega = self.preparar("guia.md")
@@ -62,7 +67,15 @@ class Passar(unittest.TestCase):
     def test_recusa_destino_fora_das_tres_pastas(self):
         self.por("guia.md", "# Guia\n")
         self.por("robo.yml", WORKFLOW)
-        for destino in ("AGENTS.md", "docs/../AGENTS.md", "docs//x.md", "/docs/x.md", ".github/workflows/robo.yml", "scripts/x.py", ".pi/x.md"):
+        for destino in (
+            "AGENTS.md",
+            "docs/../AGENTS.md",
+            "docs//x.md",
+            "/docs/x.md",
+            ".github/workflows/robo.yml",
+            "scripts/x.py",
+            ".pi/x.md",
+        ):
             self.recusa("recusado", "guia.md", destino)
         self.recusa("recusado", "robo.yml", ".github/workflows/robo.yml")
         self.recusa("não combina", "guia.md", ".agents/skills/guia")
@@ -97,7 +110,9 @@ class Passar(unittest.TestCase):
         self.por("guia.md", "# Guia\n")
         destino, entrega = self.preparar("guia.md")
         origem = "mac:/Users/" + "alguem/Downloads/guia.md"
-        rastro = self.passar.rastro(types.SimpleNamespace(do_dono="coloca esse <guia>", origem=origem), "2026-12-26T20:30:00+01:00")
+        rastro = self.passar.rastro(
+            types.SimpleNamespace(do_dono="coloca esse <guia>", origem=origem), "2026-12-26T20:30:00+01:00"
+        )
         corpo = self.passar.corpo(destino, entrega, rastro)
         self.assertIn("\nFrase: «coloca esse &lt;guia&gt;»\n", corpo)
         self.assertIn("\nOrigem: mac:~/Downloads/guia.md\n", corpo)
@@ -105,11 +120,16 @@ class Passar(unittest.TestCase):
         self.assertNotIn("Entrega do dono", self.passar.corpo(destino, entrega, []))
 
     def pedido(self, **mudancas):
-        return types.SimpleNamespace(**{"origem": "mac:~/guia.md", "destino": None, "dry_run": False, "do_dono": "pode por", **mudancas})
+        return types.SimpleNamespace(
+            **{"origem": "mac:~/guia.md", "destino": None, "dry_run": False, "do_dono": "pode por", **mudancas}
+        )
 
     def test_worker_nao_passa_e_frase_sem_maquina_dele_nao_vale(self):
-        for pedido, ambiente, trecho in ((self.pedido(), {"CREW_AGENT_NAME": "w"}, "é o chief"), (self.pedido(origem="/tmp/x.md"), {}, "máquina dele"),
-                                         (self.pedido(do_dono=" "), {}, "faltou a frase")):
+        for pedido, ambiente, trecho in (
+            (self.pedido(), {"CREW_AGENT_NAME": "w"}, "é o chief"),
+            (self.pedido(origem="/tmp/x.md"), {}, "máquina dele"),
+            (self.pedido(do_dono=" "), {}, "faltou a frase"),
+        ):
             with self.subTest(trecho), mock.patch.dict(os.environ, ambiente), self.assertRaises(crew.Fail) as erro:
                 self.passar.passar(pedido)
             self.assertIn(trecho, erro.exception.error)
@@ -117,13 +137,22 @@ class Passar(unittest.TestCase):
     def clone(self):
         clone, remoto = os.path.join(self.base, "clone"), os.path.join(self.base, "remoto.git")
         os.makedirs(os.path.join(clone, "scripts"))
-        for comando in (["init", "-q", "--bare", "-b", "main", remoto], ["init", "-q", "-b", "main", clone], ["-C", clone, "commit", "-q", "--allow-empty", "-m", "x"],
-                        ["-C", clone, "remote", "add", "origin", remoto], ["-C", clone, "push", "-q", "origin", "main"]):
+        for comando in (
+            ["init", "-q", "--bare", "-b", "main", remoto],
+            ["init", "-q", "-b", "main", clone],
+            ["-C", clone, "commit", "-q", "--allow-empty", "-m", "x"],
+            ["-C", clone, "remote", "add", "origin", remoto],
+            ["-C", clone, "push", "-q", "origin", "main"],
+        ):
             subprocess.run(["git", *comando], check=True, capture_output=True)
         return clone
 
     def abrir(self, pedidos, *entregas):
-        identidade = {"GIT_%s_%s" % (quem, o): v for quem in ("AUTHOR", "COMMITTER") for o, v in (("NAME", "a"), ("EMAIL", "a@example.com"))}
+        identidade = {
+            "GIT_%s_%s" % (quem, o): v
+            for quem in ("AUTHOR", "COMMITTER")
+            for o, v in (("NAME", "a"), ("EMAIL", "a@example.com"))
+        }
         verdadeiro, fila = self.passar.rodar, []
 
         def rodar(argv, cwd, entrada=None):
@@ -134,11 +163,15 @@ class Passar(unittest.TestCase):
 
         with mock.patch.dict(os.environ, identidade):
             clone = self.clone()
-            with mock.patch.object(self.passar, "rodar", rodar), \
-                    mock.patch.object(self.passar, "__file__", os.path.join(clone, "scripts", "crew_passar.py")), \
-                    mock.patch.object(self.passar, "limpar", lambda _caminho, conteudo, _raiz: conteudo), \
-                    mock.patch.object(crew.module("crew_mesclar"), "comando", fila.append), \
-                    mock.patch.object(crew.module("crew_origem"), "pacote", lambda _maquina, _comando: pacote({"guia.md": b"# Guia\n"})):
+            with (
+                mock.patch.object(self.passar, "rodar", rodar),
+                mock.patch.object(self.passar, "__file__", os.path.join(clone, "scripts", "crew_passar.py")),
+                mock.patch.object(self.passar, "limpar", lambda _caminho, conteudo, _raiz: conteudo),
+                mock.patch.object(crew.module("crew_mesclar"), "comando", fila.append),
+                mock.patch.object(
+                    crew.module("crew_origem"), "pacote", lambda _maquina, _comando: pacote({"guia.md": b"# Guia\n"})
+                ),
+            ):
                 return clone, fila, [self.passar.passar(pedido) for pedido in entregas]
 
     def test_entrega_do_dono_abre_a_pr_e_entra_na_fila(self):
@@ -146,7 +179,9 @@ class Passar(unittest.TestCase):
         clone, fila, (feito,) = self.abrir(corpos, self.pedido())
         self.assertEqual([(p.alvo, p.sha) for p in fila], [("1", feito["head"])])
         self.assertIn("## Entrega do dono", corpos[0])
-        arvores = subprocess.run(["git", "-C", clone, "worktree", "list"], capture_output=True, text=True, check=True).stdout
+        arvores = subprocess.run(
+            ["git", "-C", clone, "worktree", "list"], capture_output=True, text=True, check=True
+        ).stdout
         self.assertEqual(len(arvores.splitlines()), 1)
 
     def test_sem_a_frase_a_pr_segue_com_revisor(self):
@@ -179,13 +214,23 @@ class Origem(unittest.TestCase):
     def test_o_caminho_vai_fechado_entre_aspas(self):
         mac = self.origem.comando_do_tar("mac", "~/Baixados; rm x/a'b")
         self.assertIn("""-C "$HOME"'/Baixados; rm x' './a'"'"'b'""", mac)
-        self.assertEqual(self.origem.comando_do_tar("pc", "~/Downloads/nova"), 'tar -cf - -C "%USERPROFILE%/Downloads" "./nova"')
-        for maquina, caminho in (("pc", 'C:/a" & del x'), ("pc", "C:/%TEMP%/x"), ("mac", "Downloads/x"), ("mac", "~/a\nb"), ("mac", "~/..")):
+        self.assertEqual(
+            self.origem.comando_do_tar("pc", "~/Downloads/nova"), 'tar -cf - -C "%USERPROFILE%/Downloads" "./nova"'
+        )
+        for maquina, caminho in (
+            ("pc", 'C:/a" & del x'),
+            ("pc", "C:/%TEMP%/x"),
+            ("mac", "Downloads/x"),
+            ("mac", "~/a\nb"),
+            ("mac", "~/.."),
+        ):
             with self.subTest(caminho), self.assertRaises(crew.Fail):
                 self.origem.comando_do_tar(maquina, caminho)
 
     def test_o_pacote_tira_lixo_do_sistema_e_recusa_atalho_e_fuga(self):
-        self.assertEqual(self.origem.abrir_pacote(pacote({"nova/a.md": b"x", "nova/.DS_Store": b"y"}), "nova"), {"a.md": b"x"})
+        self.assertEqual(
+            self.origem.abrir_pacote(pacote({"nova/a.md": b"x", "nova/.DS_Store": b"y"}), "nova"), {"a.md": b"x"}
+        )
         with self.assertRaises(crew.Fail):
             self.origem.abrir_pacote(pacote({"nova/../../fora.md": b"x"}), "nova")
         with self.assertRaises(crew.Fail):
