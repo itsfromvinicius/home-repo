@@ -48,6 +48,10 @@ class WorkflowFreios(unittest.TestCase):
         self.assertRegex(self.texto, r"(?m)^  pull_request:$")
         self.assertRegex(self.texto, r"(?m)^  push:\n    branches: \[main\]$")
 
+    def test_push_cancela_por_ramo_e_pr_continua_por_numero(self):
+        grupo = "freios-${{ github.event.pull_request.number || github.ref }}"
+        self.assertIn(f"\nconcurrency:\n  group: {grupo}\n  cancel-in-progress: true\n", self.texto)
+
     def test_roda_o_comando_unico_dos_freios_e_os_testes(self):
         self.assertIn("BASE_DO_LINT: origin/${{ github.event.repository.default_branch }}", self.texto)
         self.assertEqual(
