@@ -2,6 +2,7 @@ import io
 import json
 import os
 import shlex
+import shutil
 import stat
 import types
 import unittest
@@ -119,12 +120,12 @@ class AgyFalso(unittest.TestCase):
         nomes = sorted(n for n in os.listdir(self.pasta) if n.startswith("report-worker-"))
         return [self.ler(self.pasta, n) for n in nomes]
 
-    def antigo(self, texto, estado="idle"):
+    def antigo(self, texto):
         pasta = os.path.join(self.tmp, "w")
         os.makedirs(pasta, exist_ok=True)
         with open(os.path.join(pasta, "report.md"), "w", encoding="utf-8") as f:
             f.write(texto)
-        crew_agy.estado(os.path.join(pasta, "state.json"), estado, 1)
+        crew_agy.estado(os.path.join(pasta, "state.json"), "idle", 1)
 
 
 class RodaOAgy(AgyFalso):
@@ -230,17 +231,58 @@ class PreservaODocumentoDoWorker(AgyFalso):
         self.roda([ruim, OK], escritas=["primeira", "segunda"])
         self.assertEqual(self.guardados(), ["primeira\n", "segunda\n"])
 
-    def test_arquivo_antigo_nao_e_documento_do_turno(self):
-        self.antigo("parecer anterior")
+    def test_relatorio_final_anterior_nao_e_documento_do_turno(self):
+        self.roda([OK])
         pasta = self.roda([OK])
         self.assertEqual((self.ler(pasta, "report.md"), self.guardados()), ("feito", []))
 
-    def test_arquivo_antigo_reescrito_no_turno_e_preservado(self):
-        self.antigo("parecer anterior")
-        self.conferir_separado(self.roda([OK], escritas=[RASCUNHO]), "feito")
+    def test_relatorio_final_reescrito_com_o_mesmo_tamanho_e_preservado(self):
+        self.roda([OK])
+        self.roda([OK], escritas=["abcd"])
+        self.assertEqual(self.guardados(), ["abcd\n"])
+        self.roda([OK.replace("feito", "outro")])
+        self.assertEqual(self.ler(self.pasta, "report.md"), "outro")
+        antes = len(self.guardados())
+        with open(os.path.join(self.pasta, "report.md"), "w", encoding="utf-8") as f:
+            f.write("OUTRO")
+        self.roda([OK])
+        self.assertEqual(len(self.guardados()), antes + 1)
+        self.assertIn("OUTRO", self.guardados())
 
-    def test_retomada_de_turno_interrompido_guarda_o_rascunho_antes_de_rodar(self):
-        self.antigo(RASCUNHO + "\n", estado="working")
+    def test_arquivo_que_o_wrapper_nao_escreveu_e_guardado_antes_de_rodar(self):
+        self.antigo(RASCUNHO + "\n")
+        self.conferir_separado(self.roda([OK]), "feito")
+
+    def test_estado_ilegivel_nao_impede_o_turno_nem_aprova_o_rascunho(self):
+        for conteudo in (b"", b"{", b"\xff"):
+            with self.subTest(conteudo=conteudo):
+                shutil.rmtree(os.path.join(self.tmp, "w"), ignore_errors=True)
+                self.antigo(RASCUNHO + "\n")
+                with open(os.path.join(self.tmp, "w", "state.json"), "wb") as f:
+                    f.write(conteudo)
+                self.conferir_separado(self.roda([OK]), "feito")
+
+    def test_marca_ilegivel_guarda_em_vez_de_sobrescrever(self):
+        self.antigo(RASCUNHO + "\n")
+        with open(os.path.join(self.tmp, "w", "report.md.sha256"), "wb") as f:
+            f.write(b"\xff")
+        self.conferir_separado(self.roda([OK]), "feito")
+
+    def test_cita_todos_os_documentos(self):
+        ruim = '{"event":"result","result":{"status":"ERROR","response":"invalid model selection"}}'
+        pasta = self.roda([ruim, OK], escritas=["primeira", "segunda"])
+        nomes = sorted(n for n in os.listdir(pasta) if n.startswith("report-worker-"))
+        linhas = self.ler(pasta, "report.md").splitlines()
+        self.assertEqual(linhas[-2:], [os.path.join(pasta, n) for n in nomes])
+
+    def test_original_mantido_pela_falha_sobrevive_a_rodada_seguinte(self):
+        self.roda([OK])
+        with patch.object(crew_agy.os, "rename", side_effect=PermissionError("negado")):
+            self.roda([OK], escritas=[RASCUNHO])
+            self.assertEqual(self.codigo, 4)
+            self.roda([OK])
+            self.assertEqual((self.codigo, os.path.exists(self.contador)), (4, False))
+        self.assertEqual(self.ler(self.pasta, "report.md"), RASCUNHO + "\n")
         self.conferir_separado(self.roda([OK]), "feito")
 
     def test_retomada_nao_apaga_o_que_ja_foi_guardado(self):

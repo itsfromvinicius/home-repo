@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import shlex
@@ -134,31 +135,32 @@ def texto_do_relatorio(final):
     )
 
 
-def marca_do_arquivo(caminho):
-    try:
-        dados = os.stat(caminho)
-    except FileNotFoundError:
-        return None
-    return dados.st_ino, dados.st_mtime_ns, dados.st_size
+def resumo(caminho):
+    with open(caminho, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
-def guardar_documento(relatorio, antes, guardados):
-    if marca_do_arquivo(relatorio) in (None, antes):
-        return
-    destino = os.path.join(os.path.dirname(relatorio), "report-worker-%d.md" % time.time_ns())
+def marca_do_final(relatorio):
+    return relatorio + ".sha256"
+
+
+def escrito_pelo_wrapper(relatorio):
     try:
+        with open(marca_do_final(relatorio), encoding="utf-8") as f:
+            return f.read() == resumo(relatorio)
+    except (FileNotFoundError, UnicodeDecodeError):
+        return False
+
+
+def guardar_documento(relatorio, guardados):
+    try:
+        if not os.path.exists(relatorio) or escrito_pelo_wrapper(relatorio):
+            return
+        destino = os.path.join(os.path.dirname(relatorio), "report-worker-%d.md" % time.time_ns())
         os.rename(relatorio, destino)
     except OSError as erro:
         raise SemPreservar("não consegui preservar %s: %s" % (relatorio, erro)) from erro
     guardados.append(destino)
-
-
-def turno_interrompido(caminho):
-    try:
-        with open(caminho, encoding="utf-8") as f:
-            return json.load(f).get("state") == "working"
-    except FileNotFoundError:
-        return False
 
 
 def citar(texto, guardados):
@@ -198,28 +200,26 @@ def tentar_ate_responder(args, depois_de_cada):
     return codigo, final
 
 
-def relatar(args, interrompido):
+def relatar(args):
     relatorio = os.path.join(args.pasta, "report.md")
     guardados = []
     try:
-        if interrompido:
-            guardar_documento(relatorio, None, guardados)
-        antes = marca_do_arquivo(relatorio)
-        codigo, final = tentar_ate_responder(args, lambda: guardar_documento(relatorio, antes, guardados))
+        guardar_documento(relatorio, guardados)
+        codigo, final = tentar_ate_responder(args, lambda: guardar_documento(relatorio, guardados))
     except SemPreservar as erro:
         print(erro, flush=True)
         return 4
     gravar(relatorio, citar(texto_do_relatorio(final), guardados))
+    gravar(marca_do_final(relatorio), resumo(relatorio))
     return codigo
 
 
 def rodar(args):
-    interrompido = turno_interrompido(args.estado)
     estado(args.estado, "working", 0, os.getpid())
     parar = threading.Event()
     batedor = threading.Thread(target=bater, args=(args, parar), daemon=True)
     batedor.start()
-    codigo = relatar(args, interrompido)
+    codigo = relatar(args)
     parar.set()
     batedor.join()
     estado(args.estado, "idle", 1)
