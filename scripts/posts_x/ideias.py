@@ -1,0 +1,113 @@
+import hashlib
+import json
+from datetime import datetime
+
+from scripts.coletor import guarda
+
+LOTE = 20
+CAIXA = "caixa-de-ideias"
+ARQUIVO = f"{CAIXA}/ideias.json"
+
+
+def _ler(pasta):
+    try:
+        return json.loads((pasta / ARQUIVO).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def _gravar(pasta, caixa):
+    guarda.trocar(pasta / ARQUIVO, json.dumps(caixa, ensure_ascii=False))
+
+
+def identidade(texto):
+    normal = " ".join(texto.casefold().split())
+    return "ideia-" + hashlib.sha256(normal.encode()).hexdigest()
+
+
+def anotar(pasta, texto):
+    if not texto.strip():
+        raise ValueError("a ideia está vazia")
+    ident = identidade(texto)
+    with guarda.tranca(pasta / CAIXA):
+        caixa = _ler(pasta)
+        atual = caixa.get(ident)
+        if not atual or not atual["dono"]:
+            ideia = {
+                "texto": texto,
+                "dono": True,
+                "data": datetime.now().astimezone().isoformat(),
+            }
+            caixa[ident] = (atual or {}) | ideia
+            _gravar(pasta, caixa)
+    return ident
+
+
+def _aberta(ideia):
+    return ideia.get("estado") not in ("recusada", "publicada", "bloqueada")
+
+
+def _ordem(ideia):
+    return ideia["dono"], ideia.get("pontos", 0), ideia["data"]
+
+
+def _linha(ident, ideia):
+    titulo = " ".join(ideia.get("titulo", ideia["texto"]).split())
+    return {
+        "id": ident,
+        "titulo": titulo[:135] + ("…" if len(titulo) > 135 else ""),
+        "dono": ideia["dono"],
+        "estado": ideia.get("estado", "pendente"),
+        "vencida": ideia.get("vencida", False),
+        "tem_rascunho": bool(ideia.get("rascunho")),
+    }
+
+
+def consultar(pasta, pedido):
+    caixa = _ler(pasta)
+    if pedido.get("acao") == "abrir":
+        ideia = _achar(caixa, pedido)
+        return {"texto": ideia["texto"], "rascunho": ideia.get("rascunho", [])}
+    inicio = pedido.get("inicio", 0)
+    if type(inicio) is not int or inicio < 0:
+        raise ValueError("página inválida")
+    visiveis = sorted(
+        ((i, v) for i, v in caixa.items() if _aberta(v)),
+        key=lambda par: _ordem(par[1]),
+        reverse=True,
+    )
+    return {
+        "ideias": [_linha(i, v) for i, v in visiveis[inicio : inicio + LOTE]],
+        "total": len(visiveis),
+        "anterior": max(0, inicio - LOTE) if inicio else None,
+    }
+
+
+def _achar(caixa, pedido):
+    ident = pedido.get("id")
+    ideia = caixa.get(ident) if isinstance(ident, str) else None
+    if not ideia or not _aberta(ideia):
+        raise ValueError("ideia indisponível")
+    return ideia
+
+
+def decidir(pasta, pedido):
+    acao = pedido.get("acao")
+    if acao not in ("aprovar", "recusar"):
+        raise ValueError("ação inválida")
+    with guarda.tranca(pasta / CAIXA):
+        caixa = _ler(pasta)
+        ideia = _achar(caixa, pedido)
+        ideia["estado"] = "aprovada" if acao == "aprovar" else "recusada"
+        _gravar(pasta, caixa)
+    return {"estado": ideia["estado"]}
+
+
+def anexar(pasta, ident, partes):
+    if not isinstance(partes, list) or not partes or not all(isinstance(p, str) and p.strip() for p in partes):
+        raise ValueError("o rascunho precisa de uma lista de partes em texto")
+    with guarda.tranca(pasta / CAIXA):
+        caixa = _ler(pasta)
+        ideia = _achar(caixa, {"id": ident})
+        ideia["rascunho"] = partes
+        _gravar(pasta, caixa)
