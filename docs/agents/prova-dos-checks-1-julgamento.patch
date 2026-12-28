@@ -242,7 +242,7 @@ index 00000000..b8dc0d18
 +    return mapa(topo["jobs"], "jobs", 2)
 diff --git a/scripts/prova_dos_checks/shell.py b/scripts/prova_dos_checks/shell.py
 new file mode 100644
-index 00000000..02573650
+index 00000000..e8b4c445
 --- /dev/null
 +++ b/scripts/prova_dos_checks/shell.py
 @@ -0,0 +1,52 @@
@@ -257,7 +257,7 @@ index 00000000..02573650
 +MARCA = "passo-julgado"
 +DESLIGAR = "enable -n kill exec eval source . trap command builtin enable\n"
 +PRAZO_S = 5
-+ERRO_DESVIADO = re.compile(r">&|&>|\|&")
++ERRO_DESVIADO = re.compile(r"[<>]&|&>|\|&")
 +USADA = re.compile(r"\$\{?[#!]?([A-Za-z_]\w*)")
 +ATRIBUIDA = re.compile(r"(?:^|[\s;])(?:for +)?([A-Za-z_]\w*)(?:=| +in )")
 +
