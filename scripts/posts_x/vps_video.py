@@ -1,4 +1,10 @@
+import json
 import struct
+import subprocess
+import tempfile
+from fractions import Fraction
+from functools import lru_cache
+from pathlib import Path
 
 from scripts.posts_x import site
 from scripts.posts_x.caminho import eh_video
@@ -6,6 +12,13 @@ from scripts.posts_x.caminho import eh_video
 ACEITA = "aceita.txt"
 MAIOR = 50 * 1024 * 1024
 MENOS_TEMPO, MAIS_TEMPO = 0.5, 140
+MAIS_QUADROS = 60
+CORES = ("yuv420p", "yuvj420p")
+PRAZO_DA_LEITURA = 30
+CAMPOS = "stream=codec_type,codec_name,profile,pix_fmt,avg_frame_rate:stream_disposition=attached_pic"
+LER_FAIXAS = ("ffprobe", "-v", "error", "-show_entries", CAMPOS, "-of", "json")
+SEM_FERRAMENTA = "falta o ffprobe nesta máquina para conferir o vídeo"
+ILEGIVEL = "não consegui ler o vídeo"
 FOLGA = 1.0
 ESPERA_DO_PREPARO_MS = 300_000
 PRONTO_SEGUIDO = 10
@@ -36,17 +49,64 @@ def tem(partes):
     return any(da_parte(parte) is not None for parte in partes)
 
 
+def _da_imagem(faixa):
+    if faixa["codec_name"] != "h264":
+        return "o vídeo precisa ser H264"
+    if not faixa["pix_fmt"].startswith(CORES):
+        return "o vídeo precisa ter cor YUV 4:2:0"
+    if round(Fraction(faixa["avg_frame_rate"])) > MAIS_QUADROS:
+        return f"o vídeo passa de {MAIS_QUADROS} quadros por segundo"
+    return ""
+
+
+def _do_som(faixa):
+    certo = (faixa.get("codec_name"), faixa.get("profile")) == ("aac", "LC")
+    return "" if certo else "o som do vídeo precisa ser AAC LC"
+
+
+def _das_faixas(faixas):
+    imagens = [f for f in faixas if f["codec_type"] == "video" and not f.get("disposition", {}).get("attached_pic")]
+    if not imagens:
+        return ILEGIVEL
+    sons = [f for f in faixas if f["codec_type"] == "audio"]
+    return next(filter(None, [*map(_da_imagem, imagens), *map(_do_som, sons)]), "")
+
+
+@lru_cache(maxsize=256)
+def _defeito_lido(caminho, _tamanho, _mudou_em):
+    try:
+        lido = subprocess.run([*LER_FAIXAS, caminho], capture_output=True, timeout=PRAZO_DA_LEITURA, check=True)
+        defeito = _das_faixas(json.loads(lido.stdout)["streams"])
+    except (subprocess.CalledProcessError, ValueError, KeyError, ZeroDivisionError):
+        return ILEGIVEL
+    if not defeito and not MENOS_TEMPO <= duracao(Path(caminho).read_bytes()) <= MAIS_TEMPO:
+        return "o vídeo precisa ter de meio segundo a 2 min 20 s"
+    return defeito
+
+
+def defeito_do_arquivo(arquivo):
+    estado = arquivo.stat()
+    if estado.st_size > MAIOR:
+        return "o vídeo passa de 50 MB"
+    try:
+        return _defeito_lido(str(arquivo), estado.st_size, estado.st_mtime_ns)
+    except subprocess.TimeoutExpired:
+        return ILEGIVEL
+    except OSError:
+        return SEM_FERRAMENTA
+
+
+def defeito_do_video(dados):
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as copia:
+        copia.write(dados)
+        copia.flush()
+        return defeito_do_arquivo(Path(copia.name))
+
+
 def _defeito(parte):
-    video = next(filter(eh_video, parte.anexos))
     if len(parte.anexos) > 1:
         return "o vídeo precisa ir sozinho na parte dele"
-    if len(video) > MAIOR:
-        return "o vídeo passa de 50 MB"
-    if b"avc1" not in video:
-        return "o vídeo precisa ser H264"
-    if not MENOS_TEMPO <= duracao(video) <= MAIS_TEMPO:
-        return "o vídeo precisa ter de meio segundo a 2 min 20 s"
-    return ""
+    return defeito_do_video(parte.anexos[0])
 
 
 def aceito(casa):

@@ -6,7 +6,19 @@ from hashlib import file_digest
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import conectar, conta, destino, fila, marcar, marcas_do_robo, publicar, revisar, saiu, texto
+from scripts.posts_x import (
+    conectar,
+    conta,
+    destino,
+    fila,
+    marcar,
+    marcas_do_robo,
+    publicar,
+    revisar,
+    saiu,
+    texto,
+    vps_video,
+)
 
 PARECIDO = 0.8
 MENOR_COMPARACAO = 4
@@ -127,6 +139,8 @@ def _imagem(pasta, partes):
         arquivo = pasta / "revisar/img" / parte["imagem"]
         if not arquivo.is_file():
             return _check("imagem", f"Falta a imagem da parte {indice}")
+        if defeito := revisar.defeito_do_video(pasta, parte):
+            return _check("imagem", f"Parte {indice}: {defeito}")
         if not _como_guardado(arquivo):
             coisa, igual = (
                 ("O vídeo", "o que foi guardado")
@@ -139,7 +153,7 @@ def _imagem(pasta, partes):
 
 
 def _como_guardado(arquivo):
-    maior = revisar.MAIOR_VIDEO if revisar.eh_video(arquivo.name) else revisar.MAIOR_IMAGEM
+    maior = vps_video.MAIOR if revisar.eh_video(arquivo.name) else revisar.MAIOR_IMAGEM
     if arquivo.stat().st_size > maior:
         return False
     with open(arquivo, "rb") as aberto:

@@ -1,10 +1,14 @@
+import os
 import struct
+import tempfile
 import unittest
 from hashlib import sha256
+from pathlib import Path
 from unittest import mock
 
-from scripts.posts_x import destino, vps_postar, vps_tela, vps_video
-from scripts.posts_x.test_caminhos_e_checks import png
+from scripts.posts_x import destino, ffprobe_falso, revisar, vps_postar, vps_tela, vps_video
+from scripts.posts_x.ffprobe_falso import IMAGEM, SOM, com_faixas
+from scripts.posts_x.test_caminhos_e_checks import DoApp, png
 from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.test_vps import ComVps, mp4
 from scripts.posts_x.veredito_do_robo import veredito
@@ -17,6 +21,113 @@ class Medida(unittest.TestCase):
             [vps_video.duracao(d) for d in (mp4(2.5), longa, b"mvhd\x00", b"nada", b"mvhd" + bytes(20))],
             [2.5, 2.5, 0, 0, 0],
         )
+
+
+class Regra(unittest.TestCase):
+    def setUp(self):
+        self.ffprobe = ffprobe_falso.instalar(self)
+        temporaria = tempfile.TemporaryDirectory()
+        self.addCleanup(temporaria.cleanup)
+        self.pasta = Path(temporaria.name)
+
+    def recusa(self, frase, filme):
+        with self.assertRaisesRegex(revisar.Recusa, frase):
+            revisar.guardar_video(self.pasta, filme)
+        self.assertFalse((self.pasta / "revisar").exists())
+
+    def test_guarda_o_que_o_envio_aceita(self):
+        cheio = IMAGEM | {"pix_fmt": "yuvj420p", "avg_frame_rate": "60000/1001"}
+        capa = {"codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}
+        dados = {"codec_type": "data"}
+        for faixas in ([IMAGEM], [cheio, SOM], [IMAGEM | {"avg_frame_rate": "60/1"}], [IMAGEM, SOM, capa, dados]):
+            with self.subTest(faixas):
+                nome = revisar.guardar_video(self.pasta, com_faixas(mp4(), *faixas))
+                self.assertTrue((self.pasta / "revisar/img" / nome).is_file())
+        for segundos in (0.5, 140):
+            self.assertTrue(revisar.guardar_video(self.pasta, mp4(segundos)))
+
+    def test_recusa_ao_guardar_e_diz_o_motivo(self):
+        ruins = (
+            ("H264", [IMAGEM | {"codec_name": "hevc"}, SOM]),
+            ("4:2:0", [IMAGEM | {"pix_fmt": "yuv444p"}, SOM]),
+            ("60 quadros", [IMAGEM | {"avg_frame_rate": "61/1"}, SOM]),
+            ("AAC LC", [IMAGEM, SOM | {"codec_name": "mp3"}]),
+            ("AAC LC", [IMAGEM, SOM | {"profile": "HE-AAC"}]),
+            ("não consegui ler", [IMAGEM | {"avg_frame_rate": "0/0"}, SOM]),
+            ("não consegui ler", [SOM]),
+            ("não consegui ler", []),
+        )
+        for frase, faixas in ruins:
+            with self.subTest(frase, faixas=faixas):
+                self.recusa(frase, com_faixas(mp4(), *faixas))
+        for segundos in (0.49, 140.1):
+            with self.subTest(segundos):
+                self.recusa("meio segundo a 2 min 20 s", mp4(segundos))
+
+    def test_o_limite_ao_guardar_e_o_do_envio(self):
+        self.assertEqual(vps_video.MAIOR, 50 * 1024 * 1024)
+        with mock.patch.object(vps_video, "MAIOR", len(mp4()) - 1):
+            self.recusa("50 MB", mp4())
+        with mock.patch.object(vps_video, "MAIOR", len(mp4())):
+            self.assertTrue(revisar.guardar_video(self.pasta, mp4()))
+
+    def test_sem_ffprobe_recusa_e_volta_quando_ele_chega(self):
+        arquivo = self.pasta / "antigo.mp4"
+        arquivo.write_bytes(mp4())
+        with mock.patch.dict(os.environ, PATH=str(self.pasta)):
+            self.recusa("falta o ffprobe", mp4())
+            self.assertIn("falta o ffprobe", vps_video.defeito_do_arquivo(arquivo))
+        self.assertEqual(vps_video.defeito_do_arquivo(arquivo), "")
+
+    def test_ffprobe_preso_nao_libera(self):
+        self.ffprobe.write_text("#!/bin/sh\nexec sleep 5\n", encoding="utf-8")
+        with mock.patch.object(vps_video, "PRAZO_DA_LEITURA", 0.1):
+            self.recusa("não consegui ler", mp4())
+
+    def test_o_arquivo_parado_e_lido_uma_vez_e_o_trocado_de_novo(self):
+        arquivo = self.pasta / "um.mp4"
+        arquivo.write_bytes(mp4())
+        with mock.patch.object(vps_video.subprocess, "run", wraps=vps_video.subprocess.run) as rodou:
+            for _ in range(3):
+                self.assertEqual(vps_video.defeito_do_arquivo(arquivo), "")
+            self.assertEqual(rodou.call_count, 1)
+            arquivo.write_bytes(mp4(codec=b"hvc1") + b"mais")
+            self.assertIn("H264", vps_video.defeito_do_arquivo(arquivo))
+
+
+class JaGuardado(DoApp):
+    def setUp(self):
+        super().setUp()
+        casa = self.pasta / "casa-vps"
+        casa.mkdir()
+        (casa / vps_video.ACEITA).write_text("video", encoding="utf-8")
+        self.nome = revisar.guardar_video(self.pasta, mp4())
+
+    def test_avisa_antes_do_sim_recusa_o_sim_e_nao_apaga(self):
+        filme = com_faixas(mp4(), IMAGEM | {"pix_fmt": "yuv422p"})
+        fora = self.pasta / "revisar/img" / f"{sha256(filme).hexdigest()[:12]}.mp4"
+        fora.write_bytes(filme)
+        na_resposta = {"imagem": "", "resposta": {"texto": "the clip", "imagem": fora.name}}
+        for parte, onde in ((1, {"imagem": fora.name}), (2, na_resposta)):
+            with self.subTest(parte):
+                self.versao(**onde)
+                check = self.check("imagem")
+                self.assertEqual(check["frase"], f"Parte {parte}: o vídeo precisa ter cor YUV 4:2:0")
+                self.assertTrue(check["bloqueia"])
+                self.recusa("4:2:0", "aprovar")
+                self.recusa("4:2:0", "agora", caminho="site")
+                self.assertEqual(fora.read_bytes(), filme)
+
+    def test_antigo_grande_demais_diz_o_tamanho(self):
+        self.versao(imagem=self.nome)
+        with mock.patch.object(vps_video, "MAIOR", 10):
+            self.assertEqual(self.check("imagem")["frase"], "Parte 1: o vídeo passa de 50 MB")
+
+    def test_dentro_dos_limites_segue_ate_o_sim(self):
+        self.versao(imagem=self.nome)
+        self.assertTrue(self.check("imagem")["ok"])
+        self.pedir("aprovar")
+        self.assertEqual(self.dados()["estado"], "aprovado")
 
 
 @unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
