@@ -22,10 +22,13 @@ ACESSO = "linkedin-apagar/acesso.json"
 NUMERO = re.compile(r"urn:li:(?:share|ugcPost):\d+")
 
 
-def exigir_nossa_conta(nome, ambiente):
-    esperado = ambiente.contas.get("linkedin_nome")
-    exigir(esperado, "falta linkedin_nome, o nome que o LinkedIn mostra no nosso perfil, no arquivo local das contas")
-    exigir(nome == esperado, "a chave é de outra conta do LinkedIn")
+def exigir_nossa_conta(pessoa, ambiente):
+    esperada = ambiente.contas.get("linkedin_pessoa")
+    exigir(
+        esperada,
+        f"falta linkedin_pessoa no arquivo local das contas; se a chave é do nosso perfil, anote lá: {pessoa}",
+    )
+    exigir(pessoa == esperada, "a chave é de outra conta do LinkedIn")
 
 
 def guardar(escrito, ambiente=DE_VERDADE):
@@ -38,12 +41,13 @@ def guardar(escrito, ambiente=DE_VERDADE):
         codigo, dados = ler_json(pedido, "o LinkedIn")
         pessoa, nome = str(dados.get("sub") or ""), dados.get("name")
         exigir(codigo == 200 and re.fullmatch(r"[\w-]+", pessoa) and nome, f"o LinkedIn não aceitou a chave ({codigo})")
-        exigir_nossa_conta(nome, ambiente)
-        gravar(ambiente.segredos / ACESSO, {"token": chave, "pessoa": pessoa, "nome": nome})
+        ambiente.dizer(f"A chave é da conta de {nome}")
+        exigir_nossa_conta(pessoa, ambiente)
+        gravar(ambiente.segredos / ACESSO, {"token": chave, "pessoa": pessoa})
     except Exception as erro:
         ambiente.dizer(f"ERRO: {motivo(erro)}; nada foi guardado")
         return 1
-    ambiente.dizer(f"Guardada. A chave é da conta de {nome}")
+    ambiente.dizer("Guardada")
     return 0
 
 
@@ -54,8 +58,8 @@ def reservar(ambiente):
         "sem o sim do dono para este teste",
     )
     guardado = ler_segredo(ambiente.segredos / ACESSO, LinkedIn.falta)
-    exigir(guardado.get("pessoa") and guardado.get("nome"), "a chave guardada não diz de quem é; guarde de novo")
-    exigir_nossa_conta(guardado["nome"], ambiente)
+    exigir(guardado.get("pessoa"), "a chave guardada não diz de quem é; guarde de novo")
+    exigir_nossa_conta(guardado["pessoa"], ambiente)
     LinkedIn("", None, ambiente)
     try:
         (ambiente.provas / "direto-linkedin.unico").touch(exist_ok=False)
