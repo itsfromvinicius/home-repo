@@ -59,6 +59,7 @@ PESSOA = {
     "esforco": "controla esforço do modelo",
     "etapas": "valida passagem de etapa da PR",
     "falas": "guarda e reentrega falas do dono",
+    "nomes_antigos": "reconcilia pedidos e etapas de PR após a troca de nome do repositório",
     "fecha_sozinho": "fecha worker e libera árvore",
     "fila": "autoriza gasto e abertura de worker",
     "fila_abrir": "inicia worker local ou remoto",
