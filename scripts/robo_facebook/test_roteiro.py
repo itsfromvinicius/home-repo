@@ -28,6 +28,13 @@ class NoRoteiro(unittest.TestCase):
         self.modulo, self.app, self.permissoes, self.explorer = roteiro, "canal-envio", CERTAS, EXPLORER
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
+        self.casas = [Path(pasta.name) / n for n in ("home-repo", "worktree")]
+        for casa in self.casas:
+            (casa / "scripts").mkdir(parents=True)
+            (casa / "scripts" / "chave_pagina.py").touch()
+        remendo = mock.patch.object(roteiro, "CASAS_DO_GUARDAR", tuple(self.casas))
+        remendo.start()
+        self.addCleanup(remendo.stop)
         pw = sync_playwright().start()
         self.addCleanup(pw.stop)
         navegador = pw.chromium.launch()
@@ -150,6 +157,22 @@ class NoRoteiro(unittest.TestCase):
                 self.sem_chave(botao)
                 self.assertIn("do dono", self.pedir("tocar", "button", "Generate Access Token"))
                 self.assertIn("é a vez do dono", self.pedir("foto"))
+
+    def test_guarda_de_onde_o_comando_estiver(self):
+        self.pedir("levar")
+        self.pedir("estender")
+        for falta, usada in ((None, self.casas[0]), (self.casas[0], self.casas[1])):
+            if falta:
+                (falta / "scripts" / "chave_pagina.py").unlink()
+            chamado = self.guardar(return_value=subprocess.CompletedProcess([], 1, "", ""))[1]
+            self.assertEqual(chamado.call_args.kwargs["cwd"], usada)
+
+    def test_sem_o_comando_que_guarda_nem_gera_a_chave(self):
+        for casa in self.casas:
+            (casa / "scripts" / "chave_pagina.py").unlink()
+        self.sem_chave("<button onclick='document.title=1'>Generate Access Token</button>")
+        self.assertIn("não achei nesta máquina", self.pedir("tocar", "button", "Generate Access Token"))
+        self.assertEqual((self.roteiro.pagina.title(), self.roteiro.do_dono), ("", False))
 
     def test_guardar_na_vez_do_dono_nao_mexe_na_tela(self):
         self.pedir("levar")

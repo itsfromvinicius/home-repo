@@ -12,7 +12,7 @@ from playwright.sync_api import Error, sync_playwright
 
 APP = "canal-envio"
 GUARDAR = ("python3", "-m", "scripts.chave_pagina")
-CASA_DO_GUARDAR = Path.home() / "worktrees" / "home-repo-apagador-redes"
+CASAS_DO_GUARDAR = (Path.home() / "home-repo", Path.home() / "worktrees" / "home-repo-apagador-redes")
 LUGARES = {
     "integracoes": "https://www.facebook.com/settings/?tab=business_tools",
     "explorer": "https://developers.facebook.com/tools/explorer/",
@@ -43,6 +43,13 @@ CHAVES = """() => [...new Set((document.body.innerText + ' ' + [...document.quer
 
 class Recusado(RuntimeError):
     pass
+
+
+def _casa_do_guardar():
+    casa = next((c for c in CASAS_DO_GUARDAR if (c / "scripts" / "chave_pagina.py").is_file()), None)
+    if not casa:
+        raise Recusado("não achei nesta máquina o comando que guarda a chave (scripts/chave_pagina.py)")
+    return casa
 
 
 class Roteiro:
@@ -113,6 +120,7 @@ class Roteiro:
             raise Recusado("só toco no Explorer")
         botao = self.pagina.get_by_role(papel, name=nome, exact=True)
         if nome == "Generate Access Token":
+            _casa_do_guardar()
             passei = self.passar()
             try:
                 botao.click()
@@ -164,10 +172,11 @@ class Roteiro:
         self._minha_vez()
         if not self.longa:
             raise Recusado("primeiro: estender")
+        casa = _casa_do_guardar()
         try:
             comando = (*GUARDAR, "--instagram") if self.instagram else GUARDAR
             feito = subprocess.run(
-                comando, input=self.longa, cwd=CASA_DO_GUARDAR, capture_output=True, text=True, timeout=50, check=False
+                comando, input=self.longa, cwd=casa, capture_output=True, text=True, timeout=50, check=False
             )
         except (OSError, subprocess.SubprocessError) as erro:
             raise Recusado(
