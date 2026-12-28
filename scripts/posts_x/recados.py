@@ -5,22 +5,22 @@ import math
 import re
 import subprocess
 import sys
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, revisar
+from scripts.posts_x import fila, problemas, revisar
+from scripts.posts_x.recebidos import PASTA, chave
 
-PASTA = Path.home() / "video-dados/posts-recados"
 CREW = Path.home() / "home-repo/scripts/crew.py"
 COTAS = Path.home() / ".local/share/crew/agy-cotas"
 RECUSA_VALE = 20 * 60
 DO_ESCRITOR = ("recusar", "recuperar", "editar", "salvar", "novos")
 DEMORA = timedelta(minutes=15)
 TENTATIVAS = 3
-PARADO = 300
 PEDE_O_DONO = re.compile(r"não sei|dúvida|pela metade|\b[1-9]\d* de \d+ no ar", re.IGNORECASE)
+CALADAS = ("agendar", "tirar", "agora", "mao", "postei", "caminho", "aprovar", "recusar", "recuperar")
+SAIU = re.compile(r"o dono mandou POSTAR AGORA \S+ (pelo ROBÔ da VPS|\(publicado\)|(pela API|pelo robô)\. Saiu\.)")
 VIVOS = ("starting", "working", "idle", "blocked", "done")
 O_QUE_FAZER = (
     "Refaça pela nota, sem perguntar ao chief: Neon reescreve, check VOLTA confere, versão nova no app. "
@@ -60,12 +60,18 @@ def vivo(nome):
     return not fechado and _crew("read", nome, "--lines", "1").get("state") in VIVOS
 
 
-def mandar(nome, mensagem):
-    return bool(_crew("tell", nome, mensagem).get("ok"))
+def aceita_urgente():
+    comando = [sys.executable, str(CREW), "tell", "--help"]
+    try:
+        return "--urgente" in subprocess.run(comando, capture_output=True, text=True, timeout=60, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
-def _chave(post, nota):
-    return f"nota|{post['id']}|{nota.get('uid') or nota['quando']}"
+def mandar(nome, mensagem, urgente=False):
+    marca = ["--urgente"] if urgente and aceita_urgente() else []
+    resposta = _crew("tell", nome, mensagem, *marca)
+    return bool(resposta.get("ok") or resposta.get("guardado"))
 
 
 def _notas(dados):
@@ -75,12 +81,32 @@ def _notas(dados):
             ponto = f" no ponto {nota['x']}%, {nota['y']}%" if nota.get("x") is not None else ""
             onde = f"versão {nota.get('versao')}, {nota.get('alvo')}{trecho}{ponto}"
             frase = f"PEDIU MUDANÇA em {post['id']} ({onde}): «{nota['comentario']}»"
-            yield {"chave": _chave(post, nota), "quando": nota["quando"], "papel": "escritor", "post": post["id"], "frase": frase}
+            yield {
+                "chave": chave(post, nota),
+                "quando": nota["quando"],
+                "papel": "escritor",
+                "post": post["id"],
+                "frase": frase,
+            }
 
 
 def _do_dono(linha):
     acao = str(linha.get("acao"))
-    return acao != "comentar" and str(linha.get("ok")) == "True" and (bool(linha.get("aparelho")) or acao.startswith("toque "))
+    return (
+        acao != "comentar"
+        and str(linha.get("ok")) == "True"
+        and (bool(linha.get("aparelho")) or acao.startswith("toque "))
+    )
+
+
+def _resolvido(acao, frase):
+    if acao not in CALADAS or PEDE_O_DONO.search(frase) or (acao == "aprovar" and "SAIU DA AGENDA" in frase):
+        return False
+    return acao != "agora" or bool(SAIU.fullmatch(frase))
+
+
+def _urgente(acao, frase):
+    return bool(PEDE_O_DONO.search(frase)) or (acao == "agora" and not _resolvido(acao, frase))
 
 
 def _toques(pasta):
@@ -90,38 +116,21 @@ def _toques(pasta):
         if _do_dono(linha):
             acao, post = linha["acao"], linha.get("post") or ""
             papel = "escritor" if acao in DO_ESCRITOR else "saida"
-            frase = linha.get("aviso", f"{NOMES.get(acao, f'tocou em «{acao}» em')} {post}").removeprefix("x-posts: ").strip()
+            frase = (
+                linha.get("aviso", f"{NOMES.get(acao, f'tocou em «{acao}» em')} {post}")
+                .removeprefix("x-posts: ")
+                .strip()
+            )
             if not frase:
                 continue
-            yield {"chave": f"toque|{acao}|{post}|{linha['quando']}", "quando": linha["quando"], "papel": papel, "post": post, "frase": frase}
-
-
-def _recibos(estado):
-    try:
-        return json.loads((estado / "recibos.json").read_text(encoding="utf-8"))["entregues"]
-    except (OSError, ValueError, KeyError):
-        return {}
-
-
-def ligado(estado):
-    try:
-        return time.time() - (estado / "recibos.json").stat().st_mtime < PARADO
-    except OSError:
-        return False
-
-
-def avisar_ou_deixar(servidor, aviso):
-    if not aviso or (servidor.recados and ligado(servidor.recados)):
-        return True
-    return servidor.avisar(aviso)
-
-
-def com_recebidos(dados, estado):
-    recibos = _recibos(estado) if estado else {}
-    for post in dados["posts"]:
-        ultima = post["comentarios"][-1:]
-        post["recebido"] = bool(ultima) and _chave(post, ultima[0]) in recibos
-    return dados
+            marcas = {"resolvido": _resolvido(acao, frase), "urgente": _urgente(acao, frase)}
+            yield {
+                "chave": f"toque|{acao}|{post}|{linha['quando']}",
+                "quando": linha["quando"],
+                "papel": papel,
+                "post": post,
+                "frase": frase,
+            } | marcas
 
 
 def _hora(texto):
@@ -151,21 +160,24 @@ class Relogio:
     def gravar(self):
         guarda.trocar(self.arquivo, json.dumps(self.estado, ensure_ascii=False, indent=1))
 
-    def ao_chief(self, chave, mensagem):
-        self._avisar(self.papeis["chefe"], chave, mensagem)
+    def nome(self, papel):
+        return self.papeis.get(papel, self.papeis["chefe"])
 
-    def a_frente(self, chave, mensagem):
-        nome, falhas = self.papeis.get("frente", self.papeis["chefe"]), self.estado["falhas"]
-        self._avisar(nome, chave, mensagem)
+    def ao_chief(self, chave, mensagem, urgente=False):
+        self._avisar(self.papeis["chefe"], chave, mensagem, urgente)
+
+    def a_frente(self, chave, mensagem, urgente=False):
+        nome, falhas = self.nome("frente"), self.estado["falhas"]
+        self._avisar(nome, chave, mensagem, urgente)
         if chave not in self.estado["avisados"]:
             falhas[chave] = falhas.get(chave, 0) + 1
             if falhas[chave] >= TENTATIVAS:
-                self.ao_chief(chave, f"{nome} não recebe. {mensagem}")
+                self.ao_chief(chave, f"{nome} não recebe. {mensagem}", urgente)
         if chave in self.estado["avisados"]:
             falhas.pop(chave, None)
 
-    def _avisar(self, nome, chave, mensagem):
-        if chave not in self.estado["avisados"] and self.mandar(nome, f"relógio dos posts: {mensagem}"):
+    def _avisar(self, nome, chave, mensagem, urgente):
+        if chave not in self.estado["avisados"] and self.mandar(nome, f"relógio dos posts: {mensagem}", urgente):
             self.estado["avisados"].append(chave)
             self.gravar()
 
@@ -176,25 +188,57 @@ class Relogio:
         for r in todos:
             if r["papel"] == "saida" and PEDE_O_DONO.search(r["frase"]):
                 self._incerto(r)
+        self._calar(todos)
         for papel in ("escritor", "saida"):
             novos = [r for r in todos if r["papel"] == papel and r["chave"] not in self.estado["entregues"]]
             if novos:
                 self._entregar(papel, sorted(novos, key=lambda r: _hora(r["quando"])))
         self._demoradas(dados, todos)
+        self._problemas(dados)
         self.gravar()
+
+    def _calar(self, todos):
+        hora = self.agora.isoformat(timespec="seconds")
+        calados = [r["chave"] for r in todos if r.get("resolvido") and r["chave"] not in self.estado["entregues"]]
+        self.estado["entregues"] |= {chave: {"para": "código", "quando": hora} for chave in calados}
+
+    def _problemas(self, dados):
+        achados = problemas.ver(self.pasta, dados, self.agora)
+        antes = self.estado.get("problemas", {})
+        self.estado["problemas"] = {p.chave: antes.get(p.chave, {"avisados": [], "falhas": {}}) for p in achados}
+        for problema in achados:
+            papeis = ("saida", "frente", "chefe") if problema.grave else ("saida", "frente")
+            for nome in dict.fromkeys(map(self.nome, papeis)):
+                self._contar(nome, problema, self.estado["problemas"][problema.chave])
+
+    def _contar(self, nome, problema, ficha):
+        if nome in ficha["avisados"]:
+            return
+        mensagem = f"PROBLEMA em {problema.frase}"
+        if self.mandar(nome, f"relógio dos posts: {mensagem}", True):
+            ficha["avisados"].append(nome)
+            self.gravar()
+            return
+        ficha["falhas"][nome] = ficha["falhas"].get(nome, 0) + 1
+        chefe = self.papeis["chefe"]
+        if ficha["falhas"][nome] >= TENTATIVAS and chefe not in ficha["avisados"]:
+            if self.mandar(chefe, f"relógio dos posts: {nome} não recebe. {mensagem}", True):
+                ficha["avisados"] += [chefe, nome]
+                self.gravar()
 
     def _incerto(self, r):
         mensagem = f"pode pedir ação do dono: {r['quando'][11:16]} {r['frase']}. Foi também a {self.papeis['saida']}."
-        self.ao_chief(f"incerto|{r['chave']}", mensagem)
-        if self.papeis.get("frente", self.papeis["chefe"]) != self.papeis["chefe"]:
-            self.a_frente(f"incerto|{r['chave']}|frente", mensagem)
+        self.ao_chief(f"incerto|{r['chave']}", mensagem, True)
+        if self.nome("frente") != self.papeis["chefe"]:
+            self.a_frente(f"incerto|{r['chave']}|frente", mensagem, True)
 
     def _entregar(self, papel, novos):
         nome = self.papeis[papel]
         vive = self.vivo(nome)
         lista = " | ".join(f"{i}) {r['quando'][11:16]} {r['frase']}" for i, r in enumerate(novos, 1))
         fazer = f" {O_QUE_FAZER}" if any(r["chave"].startswith("nota|") for r in novos) else ""
-        if vive and self.mandar(nome, f"relógio dos posts, toques do dono no app: {lista}.{fazer}"):
+        urgente = any(r.get("urgente") for r in novos)
+        if vive and self.mandar(nome, f"relógio dos posts, toques do dono no app: {lista}.{fazer}", urgente):
             hora = self.agora.isoformat(timespec="seconds")
             self.estado["entregues"] |= {r["chave"]: {"para": nome, "quando": hora} for r in novos}
             self.estado["falhas"].pop(nome, None)
@@ -203,7 +247,11 @@ class Relogio:
             return
         falhas = self.estado["falhas"][nome] = self.estado["falhas"].get(nome, 0) + 1
         if falhas >= TENTATIVAS:
-            self.ao_chief(f"fechado|{nome}", f"{nome} não recebe ({'o recado falhou' if vive else 'está fechado'}). {len(novos)} toque(s) do dono guardado(s); entrego quando ele voltar.")
+            self.ao_chief(
+                f"fechado|{nome}",
+                f"{nome} não recebe ({'o recado falhou' if vive else 'está fechado'}). {len(novos)} toque(s) do dono guardado(s); entrego quando ele voltar.",
+                urgente,
+            )
 
     def _volta_da_cota(self, agora):
         vistas, novas = self.estado.get("cotas", {}), {}
@@ -221,10 +269,21 @@ class Relogio:
         volta = self._volta_da_cota(agora)
         mudando = [p["id"] for p in dados["posts"] if p["estado"] == "mudando"]
         for post in mudando:
-            notas = [r for r in todos if r["post"] == post and r["chave"].startswith("nota|") and r["chave"] in self.estado["entregues"]]
+            notas = [
+                r
+                for r in todos
+                if r["post"] == post and r["chave"].startswith("nota|") and r["chave"] in self.estado["entregues"]
+            ]
             ultima = max(notas, key=lambda r: _hora(r["quando"]), default=None)
-            if ultima and agora - max(volta, _hora(self.estado["entregues"][ultima["chave"]]["quando"]).timestamp()) >= DEMORA.total_seconds():
-                self.a_frente(f"demora|{ultima['chave']}", f"{post} está há 15 min sem versão nova. A nota foi entregue a {self.papeis['escritor']}.")
+            if (
+                ultima
+                and agora - max(volta, _hora(self.estado["entregues"][ultima["chave"]]["quando"]).timestamp())
+                >= DEMORA.total_seconds()
+            ):
+                self.a_frente(
+                    f"demora|{ultima['chave']}",
+                    f"{post} está há 15 min sem versão nova. A nota foi entregue a {self.papeis['escritor']}.",
+                )
 
 
 def rodar(pasta, estado, crew=(vivo, mandar)):
@@ -235,7 +294,11 @@ def rodar(pasta, estado, crew=(vivo, mandar)):
         try:
             relogio.passar()
         except Exception as erro:
-            relogio.ao_chief(f"erro|{type(erro).__name__}", f"quebrou ({type(erro).__name__}); as notas novas não estão chegando. Veja journalctl --user -u posts-recados.")
+            relogio.ao_chief(
+                f"erro|{type(erro).__name__}",
+                f"quebrou ({type(erro).__name__}); as notas novas não estão chegando. Veja journalctl --user -u posts-recados.",
+                True,
+            )
             raise
         relogio.estado["avisados"] = [a for a in relogio.estado["avisados"] if not a.startswith("erro|")]
         relogio.gravar()

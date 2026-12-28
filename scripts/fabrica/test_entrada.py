@@ -39,8 +39,8 @@ class Entrada(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "PASTA", Path(pasta)):
             for fluxo in entrada.FLUXOS[:3]:
                 (Path(pasta) / fluxo).touch()
-            self.assertNotIn("corrigir.yml", entrada.fluxos_da_casa())
-            (Path(pasta) / "corrigir.yml").touch()
+            self.assertNotIn("agent-implement-pr.yml", entrada.fluxos_da_casa())
+            (Path(pasta) / "agent-implement-pr.yml").touch()
             self.assertEqual(list(entrada.FLUXOS), entrada.fluxos_da_casa())
 
     def test_permissao_vale_so_para_o_mesmo_id(self):
@@ -92,7 +92,9 @@ class Entrada(unittest.TestCase):
                     **ambiente,
                 }
             )
-            return Path(pasta, "saida").read_text(encoding="utf-8")
+            liberado, motivo = Path(pasta, "saida").read_text(encoding="utf-8").split("\n", 1)
+            self.assertRegex(motivo, r"\Amotivo=\S[^\n]+\n\Z" if liberado == "liberado=" else r"\A\Z")
+            return f"{liberado}\n"
 
     def test_liberar_junta_quem_etiquetou_autor_e_chave(self):
         evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}

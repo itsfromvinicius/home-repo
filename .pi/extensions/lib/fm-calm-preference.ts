@@ -7,21 +7,16 @@ export type CalmPreferenceStore = {
   persist: (active: boolean) => void;
 };
 
-export function createCalmPreferenceStore(root: string): CalmPreferenceStore {
+export function createCalmPreferenceStore(root: string, workerConfig?: string): CalmPreferenceStore {
   const fmHome = process.env.FM_HOME || process.env.FM_ROOT_OVERRIDE || root;
-  const configDirectory = process.env.FM_CONFIG_OVERRIDE || resolve(fmHome, "config");
+  const configDirectory = workerConfig || process.env.FM_CONFIG_OVERRIDE || resolve(fmHome, "config");
   const calmPreferencePath = resolve(configDirectory, "calm");
-  // "max" is the legacy value written by the removed third presentation level, whose
-  // behavior is now ordinary Calm; a home upgraded from it restores as on rather than
-  // dropping to off. docs/configuration.md owns the persisted value schema.
   const load = (): boolean => {
-    let stored: string;
     try {
-      stored = readFileSync(calmPreferencePath, "utf8").trim();
+      return readFileSync(calmPreferencePath, "utf8").trim() !== "off";
     } catch {
-      return false;
+      return true;
     }
-    return stored === "on" || stored === "max";
   };
   const persist = (active: boolean): void => {
     mkdirSync(dirname(calmPreferencePath), { recursive: true });

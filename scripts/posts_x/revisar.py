@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import fila, saiu, texto
+from scripts.posts_x import destino, fila, saiu, texto
 
 PAGINA = Path(__file__).with_name("revisar.html")
 MAIOR_IMAGEM = 5 * 1024 * 1024
@@ -18,6 +18,7 @@ PNG = b"\x89PNG"
 NOME = re.compile(r"[0-9a-f]{12}\.(?:png|mp4)")
 SEM_REVISAO = "Texto ainda sem revisão: não dá para postar"
 SO_PARA_VER = "Vídeo ainda é só para ver aqui. Nada foi enviado"
+SO_PELO_ROBO = "Vídeo sai só pelo Robô. Escolha o Robô. Nada foi enviado"
 
 
 class Recusa(Exception):
@@ -312,7 +313,8 @@ def _aprovar(pasta, post, pedido):
     _conferir_vivo(post)
     pela_metade = conferir_que_nao_saiu(pasta, post)
     versao = _conferir_base(post, pedido)
-    if tem_video(versao):
+    com_video = tem_video(versao)
+    if com_video and not destino.aceita_video(pasta):
         raise Recusa(SO_PARA_VER)
     if aviso_texto(versao):
         raise Recusa(SEM_REVISAO)
@@ -322,7 +324,9 @@ def _aprovar(pasta, post, pedido):
     saiu_da_agenda = post["estado"] != "aprovado" and _largar_agenda(pasta, post["id"])
     post["estado"] = "aprovado"
     na_fila = _ocupada(pasta, post)
-    if not na_fila and not pela_metade:
+    if com_video:
+        _segurar(pasta, post)
+    elif not na_fila and not pela_metade:
         novo = _para_postar(versao) | {"peca": post.get("peca")}
         if versao.get("resposta"):
             novo["resposta"] = _para_postar(versao["resposta"])

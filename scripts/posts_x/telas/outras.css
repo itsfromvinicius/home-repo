@@ -1,0 +1,11 @@
+.abas:has(#outras) { grid-template-columns: 1fr 1.3fr 1.3fr; }
+#outras { min-height: 44px; font-weight: 750; border-left: 1px solid var(--linha); }
+#ideias { width: min(94vw, 620px); margin: auto; padding: 0 16px 16px; max-height: 88dvh; border: 2px solid var(--linha); color: var(--tinta); background: var(--papel); overflow-wrap: anywhere; overscroll-behavior: contain; }
+#ideias::backdrop { background: rgb(0 0 0 / 45%); }
+#ideias header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; background: var(--papel); }
+#ideias h2 { font-size: 22px; }
+#ideias h3 { margin-top: 20px; font-size: 17px; }
+#ideias article { margin-top: 10px; padding: 12px; border: 1px solid var(--linha); }
+#ideias p { margin-top: 6px; white-space: pre-wrap; }
+#ideias header + p, #ideias [lang="pt-BR"] { font-size: 15px; color: var(--apoio); }
+#ideias [lang="pt-BR"] { margin-top: 12px; border-top: 1px solid var(--apoio); padding-top: 6px; }

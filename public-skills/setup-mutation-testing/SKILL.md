@@ -40,9 +40,11 @@ Done when the command, run with no source change, says there is nothing to mutat
 
 ## 4. Write the repo skill
 
-Copy [assets/report-skill.md](assets/report-skill.md) to `<skills folder>/mutation-testing/SKILL.md` and replace every `{{...}}` with this tool's real command, paths and statuses, taken from the reference and checked against a real report. Without a skills folder, use `.claude/skills/` for a repository with `CLAUDE.md` and `.agents/skills/` otherwise.
+Fill in a copy of [assets/report-skill.md](assets/report-skill.md) for `<skills folder>/mutation-testing/SKILL.md`: replace every `{{...}}` with this tool's real command, paths and statuses, taken from the reference and checked against a real report. Without a skills folder, use `.claude/skills/` for a repository with `CLAUDE.md` and `.agents/skills/` otherwise.
 
-Done when no `{{` is left.
+If a `mutation-testing` skill already exists there, leave it untouched, show the user the difference between it and the filled-in copy, and ask before replacing it. Without a yes, keep theirs and say so in the report.
+
+Done when no `{{` is left in the new skill and an existing one was replaced only with the user's yes.
 
 ## 5. Prove it catches a weak test
 

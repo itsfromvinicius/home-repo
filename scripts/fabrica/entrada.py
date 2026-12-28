@@ -9,10 +9,9 @@ from pathlib import Path
 from scripts.fabrica import porteiro
 from scripts.fabrica.agente import PERMISSOES
 
-FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "corrigir.yml")
+FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml")
 PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
 AVISO = "<!-- factory:status -->"
-RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
 
 
@@ -78,6 +77,7 @@ def liberar(ambiente):
     print(f"::warning::Recusado: {motivo}." if motivo else "Liberado.")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"liberado={'' if motivo else 'sim'}\n")
+        saida.write(f"motivo={motivo}\n" if motivo else "")
 
 
 def ler_issue(repo, numero):
@@ -134,7 +134,7 @@ def lote(ambiente):
 
 
 def numero_do_ticket(repo, ramo, corpo):
-    da_fabrica = RAMO.fullmatch(ramo)
+    da_fabrica = porteiro.RAMO.fullmatch(ramo)
     fecha = re.search(
         rf"(?i)\b(?:closes|fixes|resolves) (?:#|https://github\.com/{re.escape(repo)}/issues/)([0-9]+)", corpo
     )

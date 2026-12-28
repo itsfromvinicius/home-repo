@@ -45,6 +45,11 @@ def volta(casa):
         return 0
 
 
+def espera():
+    primeira = min(volta(casa) for casa in CONTAS)
+    return primeira if primeira > time.time() else None
+
+
 def anotar_teste(casa):
     try:
         os.utime(marca(casa), (time.time(),) * 2)
@@ -81,7 +86,11 @@ def executar(tentar, fixa=None):
             return valor
         registrar(casa, ate)
         prazos.append(ate)
-    hora = datetime.fromtimestamp(min(prazos)).astimezone().strftime("%d/%m %H:%M:%S %Z") if all(prazos) else "não informada"
+    hora = (
+        datetime.fromtimestamp(min(prazos)).astimezone().strftime("%d/%m %H:%M:%S %Z")
+        if all(prazos)
+        else "não informada"
+    )
     onde = "nas duas contas" if len(casas) == 2 else "na conta fixada"
     raise SemCota(f"Gemini sem cota {onde}; próxima volta: {hora}")
 

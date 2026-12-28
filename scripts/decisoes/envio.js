@@ -4,6 +4,7 @@
   const doc = globalThis.document;
   const CHAVE = "decisoes-fila";
   const NOVA_TENTATIVA_MS = 4000;
+  const IMAGEM_MS = 15000;
   let enviando = false;
   let relogio = 0;
   let ouvinte = () => {};
@@ -32,21 +33,30 @@
   }
 
   async function pedir(caminho, corpo) {
-    const opcoes = corpo ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) } : {};
+    const opcoes = corpo
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) }
+      : {};
     const resposta = await fetch(caminho, { ...opcoes, cache: "no-store", signal: AbortSignal.timeout(15000) });
     const lido = await resposta.json();
     if (resposta.ok) return lido;
-    throw Object.assign(new Error(lido.erro), { respondeu: true, recusada: resposta.status >= 400 && resposta.status < 500 });
+    throw Object.assign(new Error(lido.erro), {
+      respondeu: true,
+      recusada: resposta.status >= 400 && resposta.status < 500,
+    });
   }
 
   function motivo(erro) {
-    return erro.respondeu || !(erro instanceof TypeError || erro.name === "TimeoutError" || erro instanceof SyntaxError) ? erro.message : "sem conexão com a máquina";
+    return erro.respondeu || !(erro instanceof TypeError || erro.name === "TimeoutError" || erro instanceof SyntaxError)
+      ? erro.message
+      : "sem conexão com a máquina";
   }
 
   function por(item) {
     const itens = fila();
     const deResposta = item.tipo === "resposta";
-    const antigo = itens.find((i) => (deResposta ? i.tipo === "resposta" && i.corpo.id === item.corpo.id : i.corpo.evento === item.corpo.evento));
+    const antigo = itens.find((i) =>
+      deResposta ? i.tipo === "resposta" && i.corpo.id === item.corpo.id : i.corpo.evento === item.corpo.evento,
+    );
     if (deResposta && antigo) item.corpo.substitui = [...(antigo.corpo.substitui || []), antigo.corpo.evento];
     return gravarFila([...itens.filter((i) => i !== antigo), item]);
   }
@@ -63,9 +73,23 @@
     gravarFila(fila().map((i) => (i.vez === item.vez ? { ...i, ...campos } : i)));
   }
 
+  async function comImagens(item) {
+    if (!item.quantas) return item.corpo;
+    const demora = new Promise((_, nao) => {
+      setTimeout(() => nao(new TypeError("a imagem ainda está subindo")), IMAGEM_MS);
+    });
+    try {
+      return { ...item.corpo, imagens: await Promise.race([globalThis.Anexo.enviar(item.chave), demora]) };
+    } catch (erro) {
+      throw erro.recusa
+        ? Object.assign(new Error("tire a imagem com erro: " + erro.message), { respondeu: true, recusada: true })
+        : erro;
+    }
+  }
+
   async function mandar(item) {
     try {
-      const feito = await pedir(item.caminho, item.corpo);
+      const feito = await pedir(item.caminho, await comImagens(item));
       largar(item);
       return { ok: true, feito };
     } catch (erro) {
@@ -118,6 +142,21 @@
   }
 
   globalThis.addEventListener("online", tentar);
-  doc.addEventListener("visibilitychange", () => { if (!doc.hidden) tentar(); });
-  globalThis.envio = { enviar, tentar, quieta, novoEvento, fila, tirar, pedir, motivo, guardado, aoSair: (fazer) => { ouvinte = fazer; } };
+  doc.addEventListener("visibilitychange", () => {
+    if (!doc.hidden) tentar();
+  });
+  globalThis.envio = {
+    enviar,
+    tentar,
+    quieta,
+    novoEvento,
+    fila,
+    tirar,
+    pedir,
+    motivo,
+    guardado,
+    aoSair: (fazer) => {
+      ouvinte = fazer;
+    },
+  };
 })();

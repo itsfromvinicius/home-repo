@@ -44,7 +44,7 @@ import sys
 import time
 
 AMBIENTE = ("STATE_DIR", "STATE_FILE", "AGENT_NAME", "HOME", "REPOS", "CHIEF_AQUI", "CHIEF_EM", "CHIEF_CREW", "CHIEF_DIR", "HERDR_SESSION", "HERDR_BIN",
-            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE")
+            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_ID", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE")
 
 
 def ler_o_time(ambiente):
@@ -75,7 +75,7 @@ NOTIFIED = os.path.join(STATE, "notify.cursor")
 MODELO_VETADO = re.compile(r"(?<!\d)(?<!\d[.-])5[.-]5(?!\d)")
 EXTENSION = os.path.join(ROOT, ".pi", "extensions", "crew-state.ts")
 UNSTARTED_MINUTES = 4
-SNAPSHOT_THREADS = 8  # ssh round trips overlap; sshd accepts 10 unauthenticated connections at once by default
+SNAPSHOT_THREADS = 8  # sshd accepts 10 unauthenticated connections by default
 
 
 class Fail(Exception):
@@ -951,6 +951,8 @@ def main():
     s.add_argument("--done", help="the checkable condition that makes the task finished (required)")
     s.add_argument("--context", action="append", help="a file, issue or commit the worker must read first; repeatable")
     s.add_argument("--frente", help="the Frente this Tarefa belongs to, as its issue (e.g. #66 or repo#66); without it the Tarefa is avulsa")
+    s.add_argument("--chefe", help="the front chief whose queue this Tarefa waits in (default: whoever spawns it)")
+    s.add_argument("--urgente", choices=["dono", "hora"], help="goes first in the Fila: the owner asked, or it has a set time")
     s.add_argument("--host", help="ssh host to run the worker on, which pins the Tarefa to it (default: the repo's `host` in repos.json, else the VPS if it has Folga and the repo, else this machine; `local` pins this machine)")
     s.add_argument("--start-timeout", type=int, default=90, help="seconds to wait for Pi to be ready")
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the brief")
@@ -965,6 +967,7 @@ def main():
     module("crew_pesado").registrar(sub)
     module("crew_avise").registrar(sub)
     module("crew_mesclar").registrar(sub)
+    module("crew_medidor").registrar(sub)
     module("crew_pronto").registrar(sub)
     module("crew_passar").registrar(sub)
     module("crew_maquinas").registrar(sub)
@@ -982,9 +985,10 @@ def main():
     s.add_argument("--repo", help="for a decision the chief itself needs, with no worker: the repo (or `geral`) it is about")
     module("crew_decisoes").argumentos(s)
     s.set_defaults(fn=lambda a: module("crew_conversa").ask(a))
-    s = sub.add_parser("answer", help="record the owner's answer to a decision and deliver it to the worker")
+    s = sub.add_parser("answer", help="answer a decision")
     s.add_argument("id")
     s.add_argument("answer")
+    module("crew_ditado").argumentos(s)
     s.set_defaults(fn=cmd_answer)
     s = sub.add_parser("decisoes", help="what the owner's decision page shows now, what waits for tomorrow and what left the list, with the reason")
     s.add_argument("id", nargs="?", help="one decision, whole")
@@ -998,8 +1002,8 @@ def main():
     s.add_argument("acao", choices=("add", "done"))
     s.add_argument("valor", help="the text of the item (add) or its id (done)")
     s.set_defaults(fn=lambda a: module("crew_dono").comando(a))
-    s = sub.add_parser("recursos", help="read memory, disk and processor of the PC, the VPS and the Mac, apply the Folga rule and write one file per machine (state/crew/_recursos-<machine>.json), with who holds the e2e and Mac locks")
-    s.set_defaults(fn=lambda a: module("crew_recursos").comando(a))
+    s = sub.add_parser("recursos", help="read resources and locks, apply Folga, write one snapshot per machine and update optional VPS history")
+    s.set_defaults(fn=lambda a: module("crew_ciclo_recursos").comando(a))
     s = sub.add_parser("status", help="every open worker, with live state, report and merge")
     s.add_argument("--all", action="store_true", help="include closed workers")
     s.set_defaults(fn=cmd_status)
@@ -1013,6 +1017,9 @@ def main():
     s.add_argument("name")
     s.add_argument("message")
     s.add_argument("--revisa", action="append", metavar="REPO#N", help="soma esta PR à revisão do worker; repita para cada uma. Sem isto, um texto que parece pedido de revisão só gera um aviso")
+    s.add_argument("--tipo", help="só para `tell chief`: decisao, merge, risco, resultado ou travado; sem ele a mensagem fica gravada e vai ao chefe da frente")
+    s.add_argument("--assunto", help="só para `tell chief`: o mesmo assunto só sobe uma vez em 12 h")
+    s.add_argument("--urgente", action="store_true", help="falha de post, hora em risco, dinheiro, segurança ou dado: passa na hora, sem contar no teto; recado a worker já chega na hora")
     s.add_argument("--outra-revisao-do-dono", help="com --revisa: libera uma nova rodada de um revisor que já entregou o relatório: as palavras do dono, entre aspas")
     s.set_defaults(fn=cmd_tell)
     s = sub.add_parser("read", help="a worker's recent terminal output")

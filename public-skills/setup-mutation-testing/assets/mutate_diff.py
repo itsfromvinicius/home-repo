@@ -14,7 +14,9 @@ from cosmic_ray.work_db import WorkDB, use_db
 from cosmic_ray.work_item import WorkerOutcome, WorkResult
 
 TEST_COMMAND = "python -m pytest -x -q"
-SKIP = re.compile(r"(^|/)(\.claude|\.agents|tests?|docs|migrations|\.venv|venv|build|dist)/|(^|/)(test_[^/]*|[^/]*_test|conftest|setup)\.py$")
+SKIP = re.compile(
+    r"(^|/)(\.claude|\.agents|tests?|docs|migrations|\.venv|venv|build|dist)/|(^|/)(test_[^/]*|[^/]*_test|conftest|setup)\.py$"
+)
 REPORT = Path("reports/mutation/mutation.json")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
@@ -37,8 +39,21 @@ def listed(*args):
     return [name for name in git("ls-files", "-z", *args).split("\0") if name]
 
 
+def is_source(name):
+    own = os.path.realpath(name) == os.path.realpath(__file__)
+    return name.endswith(".py") and not SKIP.search(name) and not own
+
+
 def changed_lines(base):
-    options = ("-U0", "--relative", "--no-ext-diff", "--no-color", "--diff-filter=d", "--src-prefix=a/", "--dst-prefix=b/")
+    options = (
+        "-U0",
+        "--relative",
+        "--no-ext-diff",
+        "--no-color",
+        "--diff-filter=d",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+    )
     changed, name, in_header = {}, None, False
     for line in git("diff", *options, base, "--").split("\n"):
         if line.startswith("diff --git "):
@@ -52,13 +67,9 @@ def changed_lines(base):
             if name and count:
                 changed.setdefault(name, set()).update(range(start, start + count))
     for untracked in listed("--others", "--exclude-standard"):
-        changed[untracked] = set(range(1, len(Path(untracked).read_bytes().splitlines()) + 1))
-    own = Path(__file__).resolve()
-    return {
-        name: lines
-        for name, lines in changed.items()
-        if name.endswith(".py") and lines and not SKIP.search(name) and Path(name).resolve() != own
-    }
+        if is_source(untracked) and Path(untracked).is_file():
+            changed[untracked] = set(range(1, len(Path(untracked).read_bytes().splitlines()) + 1))
+    return {name: lines for name, lines in changed.items() if lines and is_source(name)}
 
 
 def copy_project(target):

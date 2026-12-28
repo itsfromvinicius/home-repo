@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import stat
 import types
 import unittest
@@ -10,10 +11,21 @@ from scripts.test_crew import CrewCase
 
 
 class AbreAbaDoAgy(CrewCase):
-
     def spawn(self, model):
-        args = types.SimpleNamespace(repo="Test", task="job", type=None, model=model, request="do it", request_file=None, done="done",
-                                     context=None, host="local", start_timeout=5, prompt_timeout=10, dry_run=False)
+        args = types.SimpleNamespace(
+            repo="Test",
+            task="job",
+            type=None,
+            model=model,
+            request="do it",
+            request_file=None,
+            done="done",
+            context=None,
+            host="local",
+            start_timeout=5,
+            prompt_timeout=10,
+            dry_run=False,
+        )
         return self.crew.cmd_spawn(args)
 
     def pane_run(self, step, *args):
@@ -29,12 +41,17 @@ class AbreAbaDoAgy(CrewCase):
         self.assertIn("--modelo gemini-4-neon-medium", launched)
         self.assertNotIn("pi --session-id", launched)
         pedido = os.path.join(os.path.dirname(result["state_file"]), "pedido.md")
-        self.assertIn("do it", open(pedido, encoding="utf-8").read())
+        texto = self.crew.file_text(pedido)
+        self.assertIn("do it", texto)
+        regra = next(linha for linha in self.crew.BRIEF.splitlines() if linha.startswith("O que mudou para"))
+        self.assertEqual(texto.count(regra), 1)
+        argv = shlex.split(launched)
+        self.assertEqual(argv[argv.index("--pedido") + 1], self.crew.posix(pedido))
+        self.assertTrue(texto.rstrip().endswith(regra))
 
     def test_other_models_still_open_pi(self):
         result = self.spawn("opus")
         self.assertIn("pi --session-id", self.herdr.launched[result["pane"]])
-
 
     def test_an_agy_pane_is_not_flagged_as_a_lost_pi(self):
         self.add_worker(agent="agy", model="agy/gemini-helium-medium")
@@ -43,7 +60,6 @@ class AbreAbaDoAgy(CrewCase):
 
 
 class RodaOAgy(unittest.TestCase):
-
     def setUp(self):
         self.tmp = pasta_temporaria(self, "crew-agy-")
         casa = os.path.join(self.tmp, "casa")
@@ -55,6 +71,7 @@ class RodaOAgy(unittest.TestCase):
         contas.CONTAS = (casa, casa + "2")
         os.symlink(casa, casa + "2", target_is_directory=True)
         from unittest.mock import patch
+
         estado = patch.dict(os.environ, CREW_STATE_DIR=self.tmp)
         estado.start()
         self.addCleanup(estado.stop)
@@ -66,11 +83,27 @@ class RodaOAgy(unittest.TestCase):
     def roda(self, respostas, atraso=0):
         corpo = "".join("if [ $n = %d ]; then echo '%s'; fi\n" % (i + 1, r) for i, r in enumerate(respostas))
         with open(self.agy, "w") as f:
-            f.write("#!/bin/sh\nn=$(($(cat %s 2>/dev/null || echo 0)+1)); echo $n > %s\nsleep %s\n%s" % (self.contador, self.contador, atraso, corpo))
+            f.write(
+                "#!/bin/sh\nn=$(($(cat %s 2>/dev/null || echo 0)+1)); echo $n > %s\nsleep %s\n%s"
+                % (self.contador, self.contador, atraso, corpo)
+            )
         os.chmod(self.agy, os.stat(self.agy).st_mode | stat.S_IEXEC)
         pasta = os.path.join(self.tmp, "w")
         os.makedirs(pasta)
-        crew_agy.main(["--estado", os.path.join(pasta, "state.json"), "--pasta", pasta, "--worktree", self.tmp, "--modelo", "m", "--pedido", "p.md"])
+        crew_agy.main(
+            [
+                "--estado",
+                os.path.join(pasta, "state.json"),
+                "--pasta",
+                pasta,
+                "--worktree",
+                self.tmp,
+                "--modelo",
+                "m",
+                "--pedido",
+                "p.md",
+            ]
+        )
         return pasta
 
     def test_final_answer_becomes_the_report_and_state_goes_idle(self):
@@ -81,24 +114,42 @@ class RodaOAgy(unittest.TestCase):
         self.assertIn("result", self.ler(pasta, "saida.jsonl"))
 
     def test_troca_por_cota(self):
-        erro = ('AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 58h18m39s.","error_code":429}\n'
-                '{"event":"result","result":{"status":"ERROR","error":"Individual quota reached. Resets in 58h18m39s","response":"parcial"}}')
+        erro = (
+            'AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 58h18m39s.","error_code":429}\n'
+            '{"event":"result","result":{"status":"ERROR","error":"Individual quota reached. Resets in 58h18m39s","response":"parcial"}}'
+        )
         pasta = self.roda([erro, '{"event":"result","result":{"status":"SUCCESS","response":"ok"}}'])
         self.assertEqual(self.ler(pasta, "report.md"), "ok")
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "agy-1.reset")))
 
     def test_erro_de_rede_nao_troca_por_429_na_resposta(self):
         resposta = "Implementei a troca no 429 (Resets in 95h0m0s)"
-        pasta = self.roda([json.dumps({"event": "result", "result": {"status": "ERROR", "error": "connection reset by peer", "response": resposta}})])
+        pasta = self.roda(
+            [
+                json.dumps(
+                    {
+                        "event": "result",
+                        "result": {"status": "ERROR", "error": "connection reset by peer", "response": resposta},
+                    }
+                )
+            ]
+        )
         self.assertEqual(self.ler(pasta, "report.md"), resposta)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "agy-1.reset")))
 
     def test_linha_solteira_nao_e_erro_de_cota(self):
-        pasta = self.roda(['tentativa recebeu 429\n{"event":"result","result":{"status":"ERROR","error":"falha","response":"pare"}}'])
+        pasta = self.roda(
+            ['tentativa recebeu 429\n{"event":"result","result":{"status":"ERROR","error":"falha","response":"pare"}}']
+        )
         self.assertEqual(self.ler(pasta, "report.md"), "pare")
 
     def test_passing_model_error_is_retried(self):
-        pasta = self.roda(['{"event":"result","result":{"status":"ERROR","response":"invalid model selection"}}', '{"event":"result","result":{"response":"ok"}}'])
+        pasta = self.roda(
+            [
+                '{"event":"result","result":{"status":"ERROR","response":"invalid model selection"}}',
+                '{"event":"result","result":{"response":"ok"}}',
+            ]
+        )
         self.assertEqual(self.ler(pasta, "report.md"), "ok")
 
     def test_success_quoting_the_phrase_runs_once(self):

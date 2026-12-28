@@ -68,3 +68,11 @@ mark.meu { background: var(--marca); border-radius: 0; }
 .pes.notas .trio { grid-template-columns: 1fr 1fr 1fr; } .pes.notas .trio > :first-child { border-left: 0; }
 .x .filme { display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain; margin-top: 12px; border-radius: 16px; border: 1px solid #CFD9DE; background: #000; }
 .mini.filme-mini { display: grid; place-items: center; font-size: 12px; font-weight: 700; font-style: normal; }
+
+#folha:has(.rolo) { inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: #000; display: none; } #folha[open]:has(.rolo) { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.rolo { display: flex; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+.rolo > * { flex: none; margin: auto; max-width: 100%; max-height: 100%; } .rolo > .quadro { position: relative; display: block; padding: 0; border: 0; background: none; } .quadro:active:not(:disabled) { transform: none; }
+.rolo img, .rolo video { display: block; max-width: 100vw; max-height: calc(100dvh - 68px - env(safe-area-inset-bottom)); width: auto; height: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rolo > :has(.perto), .rolo .perto, .rolo > .perto { max-width: none; max-height: none; }
+.barra-cheia { display: flex; gap: 8px; justify-content: center; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #000; } .barra-cheia button { min-width: 56px; min-height: 52px; padding: 0 12px; white-space: nowrap; border: 2px solid #fff; background: #000; color: #fff; font-size: 18px; font-weight: 700; } .barra-cheia [aria-pressed=true] { background: var(--marca); color: var(--tinta); border-color: var(--marca); }
+.ver-cheia { min-height: 48px; margin-top: 8px; padding: 0 16px; border: 2px solid var(--tinta); font-size: 16px; font-weight: 600; }

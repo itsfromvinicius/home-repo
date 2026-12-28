@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts import pessoal
+from scripts import pessoal, texto_ao_modelo
 from scripts.aprender import caderno
 from scripts.video.escrita import conteudo, do_dono, guardadas, memoria, neon, vaga
 from scripts.video.escrita.invencoes import invencoes
@@ -31,7 +31,13 @@ CAMPOS_DA_RESPOSTA = {"pergunta", "resposta", "frase", "porque", "melhor"}
 RESPOSTAS = ("sim", "nao", "nao-se-aplica")
 PRAZO_S = 300
 SELO_DO_CADERNO = re.compile(r"\bselo\b\W*[0-9a-f]{8}\b", re.I)
-DA_API_PAGA = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
+DA_API_PAGA = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+)
 DO_LADO = {"spec": (), "copy": (PADROES,), "funcao": (IDENTIDADE,), VOLTA: (IDENTIDADE,), PEDIDO: (), conteudo.LADO: ()}
 FORA_DO_TIPO = {"post": frozenset({"p-gancho", "p-so-ele"})}
 SEM_TROCA = frozenset({"p-ferramenta"})
@@ -140,12 +146,34 @@ def chamar(modelo, sistema, texto):
 
 def _claude(modelo, sistema, texto):
     ambiente = {k: v for k, v in os.environ.items() if k not in DA_API_PAGA}
-    comando = ["claude", "-p", "--model", modelo, "--safe-mode", "--tools", "", "--no-session-persistence", "--output-format", "json", "--system-prompt-file"]
+    comando = [
+        "claude",
+        "-p",
+        "--model",
+        modelo,
+        "--safe-mode",
+        "--tools",
+        "",
+        "--no-session-persistence",
+        "--output-format",
+        "json",
+        "--system-prompt-file",
+    ]
     with tempfile.TemporaryDirectory() as vazia, tempfile.TemporaryDirectory() as privada:
         instrucoes = Path(privada, "sistema.md")
         try:
             instrucoes.write_text(sistema, encoding="utf-8")
-            feito = subprocess.run([*comando, str(instrucoes)], input=texto, capture_output=True, text=True, encoding="utf-8", timeout=PRAZO_S, cwd=vazia, env=ambiente, check=False)
+            feito = subprocess.run(
+                [*comando, str(instrucoes)],
+                input=texto_ao_modelo.limpar(texto),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=PRAZO_S,
+                cwd=vazia,
+                env=ambiente,
+                check=False,
+            )
         except (OSError, subprocess.SubprocessError) as erro:
             raise ErroDoRevisor(f"{modelo}: o claude não rodou ({type(erro).__name__})") from erro
     try:
@@ -155,7 +183,7 @@ def _claude(modelo, sistema, texto):
         raise ErroDoRevisor(f"{modelo}: o claude não devolveu JSON (saída {feito.returncode})") from erro
     if falhou or feito.returncode:
         raise ErroDoRevisor(f"{modelo}: {resultado}")
-    return resultado
+    return texto_ao_modelo.voltar(resultado)
 
 
 def _junto(texto):
@@ -182,7 +210,11 @@ def _segura(melhor, limpo, regra):
 
 
 def _arquivo_da_pessoa(achado):
-    return achado.regra == "escrita-detalhe" and re.search(r"\.md\b", achado.frase) and not any(padrao.search(achado.frase) for padrao, _nome in do_dono.DETALHES)
+    return (
+        achado.regra == "escrita-detalhe"
+        and re.search(r"\.md\b", achado.frase)
+        and not any(padrao.search(achado.frase) for padrao, _nome in do_dono.DETALHES)
+    )
 
 
 def _respostas(itens, limpo, conhecidas):
@@ -210,7 +242,11 @@ def _achados(itens, limpo, conhecidas):
         elif _arquivo_da_pessoa(achado):
             recusados.append(f"escrita-detalhe em arquivo .md, que a pessoa também tem: {achado.frase}")
         else:
-            achados.append(achado._replace(frase=_do_texto(achado.frase, limpo), melhor=_segura(achado.melhor, limpo, achado.regra)))
+            achados.append(
+                achado._replace(
+                    frase=_do_texto(achado.frase, limpo), melhor=_segura(achado.melhor, limpo, achado.regra)
+                )
+            )
     return achados, recusados
 
 
@@ -227,7 +263,11 @@ def ler_resposta(resposta, texto, lado="copy", tipo=""):
 
 
 def versao_das_perguntas(lado, material):
-    partes = [_secao("Como responder"), _do_lado(lado, material.tipo), *(arquivo.read_text(encoding="utf-8") for arquivo in DO_LADO[lado])]
+    partes = [
+        _secao("Como responder"),
+        _do_lado(lado, material.tipo),
+        *(arquivo.read_text(encoding="utf-8") for arquivo in DO_LADO[lado]),
+    ]
     return guardadas.selo(*partes, SELO_DO_CADERNO.sub("", material.spec) if lado in ("spec", conteudo.LADO) else "")
 
 
@@ -241,7 +281,9 @@ def _pedir(lado, texto, modelo, material):
 
 def revisar_de_novo(lado, texto, modelo, material):
     inicio = time.monotonic()
-    return ler_resposta(_pedir(lado, texto, modelo, material), texto, lado, material.tipo)._replace(segundos=time.monotonic() - inicio)
+    return ler_resposta(_pedir(lado, texto, modelo, material), texto, lado, material.tipo)._replace(
+        segundos=time.monotonic() - inicio
+    )
 
 
 def revisar(lado, texto, modelo, material):
@@ -267,7 +309,11 @@ def separar_as_dele(revisao, frases, lembrada):
         return memoria.e_dele(lembrada, item.frase, frases)
 
     respostas = tuple(r._replace(melhor=FICA) if r.resposta == "nao" and dele(r) else r for r in revisao.respostas)
-    return revisao._replace(respostas=respostas, achados=[a for a in revisao.achados if not dele(a)], dele=tuple(a for a in revisao.achados if dele(a)))
+    return revisao._replace(
+        respostas=respostas,
+        achados=[a for a in revisao.achados if not dele(a)],
+        dele=tuple(a for a in revisao.achados if dele(a)),
+    )
 
 
 def _onde(frase, frases):
@@ -275,13 +321,19 @@ def _onde(frase, frases):
 
 
 def _bloco(onde, titulo, item):
-    return [f"  {onde}: [{titulo}] {item.frase}", f"    por quê: {item.porque}", f"    melhor: {item.melhor or 'falta um dado ou uma escolha que só o dono tem'}"]
+    return [
+        f"  {onde}: [{titulo}] {item.frase}",
+        f"    por quê: {item.porque}",
+        f"    melhor: {item.melhor or 'falta um dado, ou o dono precisa escolher'}",
+    ]
 
 
 def linhas(lado, revisao, modelo, frases=()):
     contagem = ", ".join(f"{sum(r.resposta == qual for r in revisao.respostas)} {qual}" for qual in RESPOSTAS)
     custo = "resposta guardada, sem pedido novo" if revisao.guardada else f"{revisao.segundos:.0f} s"
-    saida = [f"lado {lado} ({modelo}, {custo}): perguntas: {contagem}; {len(revisao.achados)} achados; só avisa, não barra"]
+    saida = [
+        f"lado {lado} ({modelo}, {custo}): perguntas: {contagem}; {len(revisao.achados)} achados; só avisa, não barra"
+    ]
     for r in revisao.respostas:
         if r.resposta == "nao":
             saida += _bloco(_onde(r.frase, frases), f"{r.pergunta}: não", r)
@@ -306,7 +358,9 @@ def _material(args):
             f"sem a persona e as falas reais dele não há resultado de voz, e o revisor não rodou. {linha_da_persona}; {linha_das_falas}."
             f" Preencha {CHAVE_DA_PERSONA} e {CHAVE_DAS_FALAS} no config.json da pasta pessoal, ou passe --persona e --falas"
         )
-    sys.stdout.write(f"{linha_da_persona}\n{linha_das_falas}\n" + ("" if args.spec else "lado spec: não rodou, falta --spec\n"))
+    sys.stdout.write(
+        f"{linha_da_persona}\n{linha_das_falas}\n" + ("" if args.spec else "lado spec: não rodou, falta --spec\n")
+    )
     return Material(args.tipo, da_persona, das_falas, ler_privado("", args.spec, "spec", "")[0] if args.spec else "")
 
 
@@ -318,9 +372,15 @@ def _do_teto(caso):
 def rodar(frases, args, lembrada, pedidos=()):
     contado = nullcontext()
     if args.tipo in VOLTA_NO_TIPO and args.post:
-        contado = guardadas.caso(args.post, "\n".join(f.texto for f in frases), partial(caderno.devolvido_em, args.post))
-    with contado as caso:
-        return _rodar(frases, args, (lembrada, pedidos), caso)
+        contado = guardadas.caso(
+            args.post, "\n".join(f.texto for f in frases), partial(caderno.devolvido_em, args.post)
+        )
+    antes = vaga.PRIORIDADE.set(vaga.prioridade_do(caderno.PASTA, args.post) if args.post else vaga.NORMAL)
+    try:
+        with contado as caso:
+            return _rodar(frases, args, (lembrada, pedidos), caso)
+    finally:
+        vaga.PRIORIDADE.reset(antes)
 
 
 def _rodar(frases, args, dele, caso):
@@ -334,15 +394,28 @@ def _rodar(frases, args, dele, caso):
         pedir = partial(revisar, lado, "\n".join(f.texto for f in suas), args.modelo, material)
         return _um_lado(lado, args.modelo, pedir, lambda r: (separar_as_dele(r, suas, lembrada), suas))
 
-    lados = [(lado, frases) for lado in (*(LADOS if args.spec else LADOS[1:]), *((VOLTA,) if args.tipo in VOLTA_NO_TIPO else ()))] if frases else []
+    lados = (
+        [
+            (lado, frases)
+            for lado in (*(LADOS if args.spec else LADOS[1:]), *((VOLTA,) if args.tipo in VOLTA_NO_TIPO else ()))
+        ]
+        if frases
+        else []
+    )
     pulados = [lado for lado, _suas in lados if caso and caso.pula(lado)]
     sys.stdout.write("".join(f"lado {lado}: não refeito, passou na versão anterior\n" for lado in pulados))
-    feitos = {lado: do_revisor(lado, suas) for lado, suas in [*lados, *([(PEDIDO, pedidos)] if pedidos else [])] if lado not in pulados}
+    feitos = {
+        lado: do_revisor(lado, suas)
+        for lado, suas in [*lados, *([(PEDIDO, pedidos)] if pedidos else [])]
+        if lado not in pulados
+    }
     if caso:
         prontos = {lado: r for lado, r in feitos.items() if r is not None}
         caso.anotar({lado: passou(r) for lado, r in prontos.items()}, sum(not r.guardada for r in prontos.values()))
         if caso.na_volta and caso.reprovados():
-            sys.stdout.write(f"AVISO: depois da volta ainda reprovam: {', '.join(caso.reprovados())}. Não há outra revisão; o texto vai ao dono com este aviso\n")
+            sys.stdout.write(
+                f"AVISO: depois da volta ainda reprovam: {', '.join(caso.reprovados())}. Não há outra revisão; o texto vai ao dono com este aviso\n"
+            )
     inteira = all([*(r is not None for r in feitos.values()), _conteudo(args, material)])
     julgado = feitos.get(VOLTA)
     return inteira, volta_para_quem_escreveu(julgado.respostas) if julgado else None
@@ -355,7 +428,9 @@ def _um_lado(lado, modelo, pedir, separar):
         limpa, frases = separar(revisao)
         sys.stdout.write("\n".join(linhas(lado, limpa, modelo, frases)) + "\n")
         if not terminou(lado, revisao):
-            raise ErroDoRevisor(f"{modelo}: {'faltou resposta válida' if revisao.respostas else 'nenhuma pergunta teve resposta válida'}")
+            raise ErroDoRevisor(
+                f"{modelo}: {'faltou resposta válida' if revisao.respostas else 'nenhuma pergunta teve resposta válida'}"
+            )
     except ErroDoRevisor as erro:
         sys.stderr.write(f"escrita: lado {lado}: {erro}\n")
         return None
@@ -370,4 +445,9 @@ def _conteudo(args, material):
     if not novas:
         sys.stdout.write("lado conteudo: não rodou, nenhuma cena mudou\n")
         return True
-    return None is not _um_lado(conteudo.LADO, args.modelo, partial(revisar, conteudo.LADO, conteudo.sem_traducao(texto), args.modelo, material), lambda r: (conteudo.so_das_que_mudaram(r, texto, novas), conteudo.frases(texto)))
+    return None is not _um_lado(
+        conteudo.LADO,
+        args.modelo,
+        partial(revisar, conteudo.LADO, conteudo.sem_traducao(texto), args.modelo, material),
+        lambda r: (conteudo.so_das_que_mudaram(r, texto, novas), conteudo.frases(texto)),
+    )

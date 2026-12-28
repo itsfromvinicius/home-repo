@@ -23,6 +23,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer, comentários nas linhas e a PR fora de rascunho |
 
 - Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
+- O laço da revisão (`agent-loop.yml`) pede ainda `FABRICA_REVISAO` igual a `ligada`; o merge pede também `FABRICA_MERGE` igual a `ligada` e a opção "Allow auto-merge" do repositório.
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
@@ -30,6 +31,24 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
 
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
+
+### O laço da revisão
+
+Vale só para PR aberta pela Fábrica (ramo `agent/issue-<issue>-<execução>`). A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabrica/passo.py` lê a PR e `scripts/fabrica/laco.py` escolhe um passo:
+
+| Como está o commit atual | Passo |
+| --- | --- |
+| checks rodando, ou outro agente com a PR | espera |
+| `Freios` ou `Auditoria de dependências` vermelho, ou a revisão pediu mudanças | `agent:implement`: `agent-implement-pr.yml` recebe os achados e o log |
+| sem revisão deste commit | `agent:review`: a revisão lê só a diferença desde a anterior |
+| aprovado, com os três checks verdes | merge automático do GitHub, preso a este commit |
+| quarta volta, conflito, risco ALTA, porta sem volta ou arquivo da própria Fábrica | `agent:blocked` e o motivo em uma frase |
+
+- Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
+- Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
+- Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
+- Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
+- Para retomar uma PR parada, ponha `agent:review` ou `agent:implement` nela.
 
 ## Nomes globais de cada repositório
 

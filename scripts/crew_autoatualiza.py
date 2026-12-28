@@ -26,7 +26,9 @@ CLEAN = re.compile(r"^\W*veredito:[ \t*_`]*clean\b", re.I | re.M)
 def executar(cmd, cwd):
     ambiente = {nome: valor for nome, valor in os.environ.items() if nome not in AUTORIA_DO_AMBIENTE}
     try:
-        feito = subprocess.run(cmd, cwd=cwd, env=ambiente, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        feito = subprocess.run(
+            cmd, cwd=cwd, env=ambiente, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
     return feito.returncode, (feito.stdout if feito.returncode == 0 else feito.stdout + feito.stderr).rstrip()
@@ -81,7 +83,10 @@ def juntar_a_main(pasta, base):
     if git(pasta, "merge", "--no-edit", "origin/%s" % base)[0] == 0:
         return None
     presos = git(pasta, "diff", "--name-only", "--diff-filter=U")[1].split()
-    if resolver(pasta, presos, crew.load("autoatualiza.json").get("uniao", [])) and git(pasta, "commit", "--no-edit")[0] == 0:
+    if (
+        resolver(pasta, presos, crew.load("autoatualiza.json").get("uniao", []))
+        and git(pasta, "commit", "--no-edit")[0] == 0
+    ):
         return None
     return presos
 
@@ -125,7 +130,11 @@ def ja_revisada(caminho, pr):
 
 def pastas_no_ramo(caminho, ramo):
     blocos = git(caminho, "worktree", "list", "--porcelain")[1].split("\n\n")
-    return {os.path.realpath(bloco.splitlines()[0][len("worktree "):]) for bloco in blocos if "branch refs/heads/%s" % ramo in bloco.splitlines()}
+    return {
+        os.path.realpath(bloco.splitlines()[0][len("worktree ") :])
+        for bloco in blocos
+        if "branch refs/heads/%s" % ramo in bloco.splitlines()
+    }
 
 
 def worker_do_ramo(repo, caminho, ramo):
@@ -158,7 +167,11 @@ def avisou_o_worker(nome, chave):
 def para_o_chief(chave, resultado, arquivos):
     if resultado != "com_worker":
         return arquivos
-    return None if avisou_o_worker(arquivos[0], chave) else ["ramo do worker %s, que não recebeu o aviso; não empurrei" % arquivos[0]]
+    return (
+        None
+        if avisou_o_worker(arquivos[0], chave)
+        else ["ramo do worker %s, que não recebeu o aviso; não empurrei" % arquivos[0]]
+    )
 
 
 def etiquetar(caminho, pr):
@@ -190,7 +203,17 @@ def avisar(onde, pr, achado, estado):
     if resultado == "conflito":
         etiquetar(onde[1], pr)
     textos = para_o_chief(chave, resultado, arquivos)
-    return [] if textos is None else [dict(repo=onde[0], pr=pr["number"], arquivos=textos)]
+    if textos is None:
+        return []
+    dono = next(
+        (
+            m["name"]
+            for m in reversed(crew.workers(True))
+            if m["repo"] == onde[0] and m["branch"] == pr.get("headRefName")
+        ),
+        None,
+    )
+    return [dict(repo=onde[0], pr=pr["number"], arquivos=textos, **(dict(worker=dono) if dono else {}))]
 
 
 def tratar(onde, enviar, estado):
@@ -226,7 +249,11 @@ def rodada(agora=None, enviar=True):
             novos += n
         except (Fail, ValueError) as e:
             erros.append("%s: %s" % (onde[0], getattr(e, "error", e)))
-    erros += ["%s: não li a revisão, não empurrei: %s" % (chave, textos[0]) for chave, resultado, textos in feito if resultado == "nao_li"]
+    erros += [
+        "%s: não li a revisão, não empurrei: %s" % (chave, textos[0])
+        for chave, resultado, textos in feito
+        if resultado == "nao_li"
+    ]
     if novos:
         crew.emit(EVENTO, "autoatualiza", prs=novos)
     if enviar:
