@@ -31,17 +31,23 @@ Read CODING_STANDARDS.md and AGENTS.md.
 Write /tmp/pr-body.md in the voice of the `pr` skill: what the ticket asked
 for, what you built, what you deliberately left out. In its Evidence section,
 reference each screenshot by its absolute path, e.g.
-`![after](/tmp/evidence/after.png)`. The workflow uploads them.
+`![antes](/tmp/evidence/before.png)` and `![depois](/tmp/evidence/after.png)`. The workflow uploads them.
 
-Keep the lines .github/PULL_REQUEST_TEMPLATE.md adds after Merge Danger. Leave
-out its `Closes` line, because the workflow writes it.
+Start with ## Para decidir from .github/PULL_REQUEST_TEMPLATE.md. Fill its ten
+lines once, in plain Portuguese, at most 800 characters total. Say what changes
+for users, who suffers if it fails (Blast Radius), how to undo it, what you
+proved and did not prove, the owner's decision and your recommendation with
+a reason. Say explicitly when there is no product decision beyond merge.
+Technical choices belong to the chief. For Tela write "não muda" or describe
+the change and include both screenshots in Evidence. Put technical detail below.
+Omit Closes: the workflow writes it.
 
-Also after Merge Danger, write these two lines exactly, each on its own line:
+In the card use one of:
 `**Atenção:** BAIXA`, `**Atenção:** MÉDIA` or `**Atenção:** ALTA` (ALTA when
-there is real risk, and always for factory, safeguard or rule files), and
+there is real risk, and always for factory, safeguard or rule files). After Merge Danger write
 `**Categoria:** X`, where X is one of: freio, conserto, recurso, limpeza,
 refatoração, plano, pesquisa.
 
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
-goes on the line below.
+belongs in Desfazer.
