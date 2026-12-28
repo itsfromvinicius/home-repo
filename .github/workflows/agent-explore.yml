@@ -146,6 +146,7 @@ jobs:
 
       - name: Explore
         env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT_DIR: ${{ runner.temp }}
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts
@@ -164,8 +165,34 @@ jobs:
           path: /tmp/evidence/*.png
           if-no-files-found: ignore
 
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          LOTE: ${{ needs.liberar.outputs.batch }}
+          SITUACAO: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          base=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
+          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
+
   apply:
     needs: [liberar, explore]
+    outputs:
+      transferred: ${{ steps.apply.outputs.transferred }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -228,6 +255,7 @@ jobs:
           fi
 
       - name: Apply the plan
+        id: apply
         run: |
           set -euo pipefail
           gh label create "needs-a-human" --color D93F0B \
@@ -237,6 +265,7 @@ jobs:
 
           shopt -s nullglob
 
+          transferred="[]"
           for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' /tmp/plan.json); do
             entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' /tmp/plan.json)"
             dup="$(jq -r '.duplicate_of // empty' <<< "$entry")"
@@ -263,6 +292,8 @@ jobs:
             elif [ "$tag" = "easy-call" ]; then
               gh issue edit "$n" \
                 --remove-label "agent:in-progress" --add-label "agent:implement"
+              transferred="$(jq -c --argjson n "$n" '. + [$n]' <<< "$transferred")"
+              echo "transferred=$transferred" >> "$GITHUB_OUTPUT"
             else
               gh issue edit "$n" \
                 --remove-label "agent:in-progress" --add-label "needs-a-human"
@@ -271,7 +302,7 @@ jobs:
 
   finish:
     needs: [liberar, explore, apply]
-    if: always() && needs.liberar.outputs.batch != '' && needs.liberar.outputs.batch != '[]'
+    if: always() && needs.apply.result != 'success' && needs.liberar.outputs.batch != '' && needs.liberar.outputs.batch != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -284,20 +315,14 @@ jobs:
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
-      - name: Mark blocked on failure
-        if: contains(needs.*.result, 'failure')
+      - name: Mark unfinished tickets on failure
+        env:
+          TRANSFERRED: ${{ needs.apply.outputs.transferred || '[]' }}
         run: |
-          for n in $(jq -r '.[]' <<< "$BATCH"); do
+          for n in $(jq -r --argjson done "$TRANSFERRED" '. - $done | .[]' <<< "$BATCH"); do
             gh issue view "$n" --json labels --jq '.labels[].name' \
               | grep -qx "agent:in-progress" || continue
-            gh issue edit "$n" --add-label "agent:blocked" || true
+            gh issue edit "$n" --remove-label "agent:in-progress" --add-label "agent:blocked" || true
             gh issue comment "$n" --body \
               "Explore run **failed** — [logs](${RUN_URL}). Re-add \`agent:explore\` to retry. <!-- factory:status -->"
-          done
-
-      - name: Always remove in-progress
-        if: always()
-        run: |
-          for n in $(jq -r '.[]' <<< "$BATCH"); do
-            gh issue edit "$n" --remove-label "agent:in-progress" || true
           done
