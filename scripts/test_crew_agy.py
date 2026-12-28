@@ -1,9 +1,11 @@
+import io
 import json
 import os
 import shlex
 import stat
 import types
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from scripts import crew_agy
@@ -248,8 +250,11 @@ class PreservaODocumentoDoWorker(AgyFalso):
 
     def test_falha_ao_preservar_nao_destroi_o_original_nem_tenta_de_novo(self):
         ruim = '{"event":"result","result":{"status":"ERROR","response":"invalid model selection"}}'
-        with patch.object(crew_agy.os, "rename", side_effect=PermissionError("negado")):
+        tela = io.StringIO()
+        with patch.object(crew_agy.os, "rename", side_effect=PermissionError("negado")), redirect_stdout(tela):
             pasta = self.roda([ruim, OK], escritas=[RASCUNHO, "outro"])
+        self.assertIn("não consegui preservar", tela.getvalue())
+        self.assertNotIn("Veredito", tela.getvalue())
         self.assertEqual(self.ler(pasta, "report.md"), RASCUNHO + "\n")
         self.assertEqual(self.codigo, 4)
         self.assertEqual(self.ler(self.tmp, "n").strip(), "1")
