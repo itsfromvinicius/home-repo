@@ -68,8 +68,8 @@ def rascunho_externo(repo, pr):
     return origem["path"] != ".github/workflows/agent-implement.yml" or origem["event"] != "issues"
 
 
-def revisao_manual(repo, pr):
-    if rascunho_externo(repo, pr):
+def revisao_manual(repo, pr, pedido):
+    if (pr.get("draft") and pedido == "agent:implement") or rascunho_externo(repo, pr):
         return "tire a PR do rascunho antes de etiquetar"
     caminho = f"repos/{repo}/pulls/{pr['number']}"
     motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
@@ -79,7 +79,7 @@ def revisao_manual(repo, pr):
 
 def resultado(evento, repo, motivo):
     if not motivo and "pull_request" in evento:
-        motivo = revisao_manual(repo, evento["pull_request"])
+        motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
         if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
             return "limpo=sim"
     if motivo:

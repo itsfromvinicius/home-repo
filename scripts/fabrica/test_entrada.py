@@ -110,6 +110,15 @@ class Entrada(unittest.TestCase):
         origem = {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         self.respostas[f"repos/{REPO}/actions/runs/99"] = origem
         self.assertFalse(entrada.rascunho_externo(REPO, pr))
+        pr.update(number=7, user=DONO)
+        pr["head"]["sha"] = "a" * 40
+        self.respostas[f"repos/{REPO}/pulls/7"] = pr
+        self.respostas[f"repos/{REPO}/pulls/7/files?per_page=100"] = [[]]
+        evento = {"pull_request": pr, "label": {"name": "agent:implement"}}
+        self.assertIn("rascunho", entrada.resultado(evento, REPO, None))
+        origem["path"] = ".github/workflows/agent-explore.yml"
+        self.assertTrue(entrada.rascunho_externo(REPO, pr))
+        origem["path"] = ".github/workflows/agent-implement.yml"
         origem["event"] = "pull_request"
         self.assertTrue(entrada.rascunho_externo(REPO, pr))
 
@@ -124,6 +133,16 @@ class Entrada(unittest.TestCase):
         parecer = {"body": texto, "author_association": "OWNER"}
         self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[parecer]]
         self.assertEqual("limpo=sim", entrada.resultado(evento, REPO, None))
+        self.assertEqual(
+            "liberado=sim", entrada.resultado({**evento, "label": {"name": "agent:implement"}}, REPO, None)
+        )
+        arquivos = self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"][0]
+        arquivos.append({"filename": ".github/exemplo.yml"})
+        self.assertIn("manual", entrada.resultado(evento, REPO, None))
+        arquivos.clear()
+        parecer["body"] = texto.replace("Revisor: outro", "Revisor: dono")
+        self.assertEqual("liberado=sim", entrada.resultado(evento, REPO, None))
+        parecer["body"] = texto
         parecer["author_association"] = "NONE"
         self.assertEqual("liberado=sim", entrada.resultado(evento, REPO, None))
         parecer["author_association"] = "OWNER"
@@ -172,6 +191,8 @@ class Entrada(unittest.TestCase):
                 self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [arquivos]
                 self.respostas[f"repos/{REPO}/pulls/9"] = {"head": {"sha": head}}
                 self.assertEqual(f"liberado={esperado}\n", self.liberado(evento))
+        self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[]]
+        self.assertEqual("liberado=\n", self.liberado({**evento, "sender": FORA}))
 
 
 if __name__ == "__main__":

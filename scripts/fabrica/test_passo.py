@@ -324,6 +324,51 @@ class Passo(unittest.TestCase):
         self.rodar(SAIDA="12")
         self.assertEqual([], self.feitos)
 
+    def test_outra_etiqueta_nao_autoriza_nem_anula_um_pedido(self):
+        outro = {"event": "labeled", "actor": {"login": "triagem"}, "label": {"name": "bug"}}
+        self.github.eventos.append(outro)
+        self.rodar()
+        self.assertEqual("--auto", self.feitos[0][3])
+        self.feitos.clear()
+        self.github.eventos = [{**outro, "actor": {"login": "dono"}}]
+        self.rodar()
+        self.github.pr["labels"] = [{"name": "agent:in-progress"}]
+        self.assertFalse(passo.porteiro.no_laco(self.github.pr, REPO))
+        self.assertEqual([], self.feitos)
+
+    def test_so_um_ramo_exato_e_sem_ambiguidade(self):
+        ramo = "pi/a&b#9"
+        self.github.pr["head"]["ref"] = ramo
+        with mock.patch.object(self.github, "pedir", return_value=[self.github.pr] * 2) as pedir:
+            self.assertIsNone(passo.pr_do_ramo(self.github, ""))
+            pedir.assert_not_called()
+            self.assertIsNone(passo.pr_do_ramo(self.github, ramo))
+            self.assertIn("pi/a%26b%239&", pedir.call_args.args[1])
+            pedir.return_value = [self.github.pr]
+            self.assertIsNone(passo.pr_do_ramo(self.github, "pi/a"))
+
+    def test_o_limite_conta_so_o_ramo_consultado(self):
+        with mock.patch.object(self.github, "pedir", return_value={"workflow_runs": []}) as pedir:
+            passo.execucoes(self.github, "agent-review.yml", "pi/a&b#9")
+            self.assertIn("branch=pi/a%26b%239&", pedir.call_args.args[1])
+
+    def test_rascunho_na_ultima_leitura_nao_entra(self):
+        vez = passo.Vez(self.github, 12, HEAD, passo.laco.Estado(frozenset(), {}), "ligada")
+        self.github.pr["draft"] = True
+        with mock.patch.object(passo, "gh") as gh:
+            passo.juntar(vez)
+            gh.assert_not_called()
+
+    def test_saida_durante_a_decisao_nao_mescla(self):
+        for mudanca in ({"labels": []}, {"draft": True}, {"head": {**self.github.pr["head"], "ref": "pi/novo"}}):
+            with (
+                mock.patch.object(passo, "ler_estado", return_value=(HEAD, passo.laco.Estado(frozenset(), {}))),
+                mock.patch.object(passo.laco, "decidir", return_value=passo.laco.Passo(passo.laco.JUNTAR, "ok")),
+                mock.patch.object(self.github, "pedir", side_effect=[[self.github.pr], {**self.github.pr, **mudanca}]),
+            ):
+                self.rodar()
+        self.assertEqual([], self.feitos)
+
     def test_nome_e_corpo_nao_autorizam_o_laco(self):
         self.github.pr["labels"] = []
         self.rodar()

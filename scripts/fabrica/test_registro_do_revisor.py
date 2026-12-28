@@ -81,6 +81,39 @@ class Registro(unittest.TestCase):
             ):
                 return alvo.registrar(ambiente, Path(pasta))
 
+    def test_rascunho_da_fabrica_sem_parecer_falha_e_pr_fora_do_laco_nao_publica(self):
+        repo = "dono/repo"
+        pr = {
+            "draft": True,
+            "labels": [{"name": "agent:loop"}],
+            "state": "open",
+            "base": {"ref": "main", "repo": {"default_branch": "main"}},
+            "head": {"ref": "agent/issue-7-99", "repo": {"full_name": repo}},
+            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
+        }
+        cliente = mock.Mock(repositorio=repo)
+        cliente.pedir.return_value = pr
+        with (
+            mock.patch.object(alvo, "Cliente", return_value=cliente),
+            mock.patch.object(alvo, "registrar") as registrar,
+        ):
+            registrar.side_effect = alvo.Recusa("sem parecer")
+            self.assertEqual(1, alvo.main({"PR_NUMBER": "12"}))
+            pr.update(draft=False, labels=[])
+            registrar.reset_mock()
+            self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
+            registrar.assert_not_called()
+            pr["labels"] = [{"name": "agent:loop"}]
+            self.assertEqual(1, alvo.main({"PR_NUMBER": "12"}))
+            registrar.assert_called_once()
+
+    def test_o_registro_usa_o_autor_da_pr(self):
+        ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "GITHUB_RUN_ID": "9", "PR_AUTHOR": "outro"}
+        with mock.patch.object(alvo.subprocess, "run") as executar:
+            alvo.registrador(ambiente, "BAIXA")
+            comando = executar.call_args.args[0]
+            self.assertEqual("outro", comando[comando.index("--autor") + 1])
+
     def test_sem_achado_publica_clean_no_head_exato(self):
         self.rodar()
         self.assertEqual(1, len(self.publicados))
