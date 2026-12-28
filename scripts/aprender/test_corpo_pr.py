@@ -81,6 +81,33 @@ class CorpoDaPR(unittest.TestCase):
             with self.assertRaises(corpo_pr.Invalido):
                 corpo_pr.metadados(trocado, HEAD)
 
+    def test_aceita_o_que_o_modelo_da_pr_deixa_escrever(self):
+        issue = "Closes https://github.com/itsfromvinicius/home-repo/issues/"
+        for antes, depois in (
+            ("X\n", "```text\nantes -> depois\n```\n"),
+            ("one-way\n", "one-way\n\nNão se `desfaz` depois.\n\n"),
+            ("revisão\n", "revisão\n\nQuem usa o modo sente.\n\n"),
+            ("Sem issue", f"{issue}1\n{issue}2"),
+        ):
+            corpo = CORPO.replace(antes, depois)
+            linhas = corpo.split("\n")
+            with self.subTest(depois=depois):
+                esperado = {linhas.index(CAMPO) + 1, linhas.index(TITULO) + 1}
+                self.assertEqual(corpo_pr.metadados(corpo, HEAD), esperado)
+
+    def test_campos_do_risco_repetidos_ou_fora_da_ordem(self):
+        for antes, depois in (
+            ("X\n", "<!-- X -->\n"),
+            ("**Door:** one-way", "**Door:** one-way\n**Door:** two-way"),
+            ("**Door:** one-way", "**Door:** talvez"),
+            ("**Blast Radius:** revisão", "**Blast Radius:** ."),
+            ("**Door:** one-way\n**Blast Radius:** revisão", "**Blast Radius:** revisão\n**Door:** one-way"),
+            (f"{CAMPO}\n**Categoria:** conserto\nSem issue", f"Sem issue\n{CAMPO}\n**Categoria:** conserto"),
+            ("Sem issue", "Closes #1"),
+        ):
+            with self.subTest(depois=depois), self.assertRaises(corpo_pr.Invalido):
+                corpo_pr.metadados(CORPO.replace(antes, depois), HEAD)
+
     def test_corpo_incompleto_ou_incoerente(self):
         for valor in (
             "## Summary",

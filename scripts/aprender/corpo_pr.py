@@ -4,6 +4,7 @@ from scripts.freios import registro_texto as md
 CAMPO = "**Atenção:** " + "ALTA"
 TITULO = f"## {registro.SECAO_DA_PROVA}"
 RISCO = "Merge Danger"
+ROTULOS = ("**Door:** ", "**Blast Radius:** ", "**Atenção:** ", "**Categoria:** ")
 SECOES = ("Summary", "Evidence", RISCO, registro.SECAO_DA_PROVA)
 
 
@@ -19,7 +20,7 @@ def _secoes(linhas):
         if sum(1 for linha in linhas if linha.nivel and md.igual(linha.texto, nome)) != 1:
             raise Invalido
         secao = md.trecho_da_secao(linhas, nome)
-        if not any(linha.texto for linha in secao):
+        if not any(linha.crua.strip() for linha in secao):
             raise Invalido
 
 
@@ -34,17 +35,16 @@ def _prova(linhas, head):
 
 
 def _risco(linhas):
-    secao = [linha for linha in md.trecho_da_secao(linhas, RISCO) if linha.crua.strip()]
-    if len(secao) != 5 or not all(linha.puro for linha in secao):
+    secao = [linha for linha in md.trecho_da_secao(linhas, RISCO) if linha.vale and linha.texto]
+    campos = [linha for linha in secao if linha.crua.startswith(ROTULOS)]
+    if len(campos) != len(ROTULOS) or not all(c.crua.startswith(r) for c, r in zip(campos, ROTULOS)):
         raise Invalido
-    porta, alcance, campo, categoria, issue = secao
-    if porta.crua not in ("**Door:** one-way", "**Door:** two-way"):
+    porta, alcance, campo, categoria = campos
+    if porta.crua not in ("**Door:** one-way", "**Door:** two-way") or campo.crua != CAMPO:
         raise Invalido
-    if not alcance.crua.startswith("**Blast Radius:** ") or not md.valores_de([alcance.texto], "Blast Radius"):
+    if not md.valores_de([alcance.texto], "Blast Radius"):
         raise Invalido
-    if campo.crua != CAMPO or not categoria.crua.startswith("**Categoria:** "):
-        raise Invalido
-    if registro.falta_da_issue([issue], "itsfromvinicius/home-repo"):
+    if registro.falta_da_issue(secao[secao.index(categoria) + 1 :], "itsfromvinicius/home-repo"):
         raise Invalido
 
 
