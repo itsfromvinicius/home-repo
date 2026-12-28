@@ -41,20 +41,29 @@ def na_fila(cliente, pedido):
     )
 
 
-def fechar(escrita, pedido, url):
-    aviso = f"A Fábrica fechou este achado: {url} saiu sem entrar, então o código dele não está na main."
-    escrita.pedir("POST", f"issues/{pedido.numero}/comments", {"body": f"{aviso} <!-- factory:status -->"})
-    corpo = pedido.corpo.replace(MARCA, "<!-- achado-abandonado:")
+def fechar(cliente, escrita, pedido):
+    rota = f"issues/{pedido.numero}"
+    atual = cliente.pedir("GET", rota)
+    marcas = frozenset(item["name"] for item in atual["labels"])
+    if atual["state"] != "open" or marcas != pedido.etiquetas or atual["body"] != pedido.corpo:
+        return
+    estado, numero = na_fila(cliente, pedido)
+    if estado != ABANDONADO or cliente.pedir("GET", rota) != atual:
+        return
+    corpo = atual["body"].replace(MARCA, "<!-- achado-abandonado:")
     fechada = {"state": "closed", "state_reason": "not_planned", "body": corpo}
-    escrita.pedir("PATCH", f"issues/{pedido.numero}", fechada)
+    escrita.pedir("PATCH", rota, fechada)
+    url = f"https://github.com/{cliente.repositorio}/pull/{numero}"
+    aviso = f"A Fábrica fechou este achado: {url} saiu sem entrar, então o código dele não está na main."
+    escrita.pedir("POST", f"{rota}/comments", {"body": f"{aviso} <!-- factory:status -->"})
 
 
 def descartar(cliente, escrita, pedidos):
     vivos = []
     for pedido in pedidos:
-        estado, numero = na_fila(cliente, pedido)
+        estado, _ = na_fila(cliente, pedido)
         if estado == ABANDONADO:
-            fechar(escrita, pedido, f"https://github.com/{cliente.repositorio}/pull/{numero}")
+            fechar(cliente, escrita, pedido)
         else:
             vivos.append(pedido)
     return vivos
