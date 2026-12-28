@@ -21,6 +21,25 @@ PINCA = """abre => {
   manda('touchstart', 40); const segurou = manda('touchmove', 40 * abre); manda('touchend', 0);
   return segurou;
 }"""
+PRONTA = """() => {
+  const i = document.querySelector('#folha .rolo img');
+  return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 0;
+}"""
+AO_ABRIR = """() => new MutationObserver((_, vigia) => {
+  const i = document.querySelector('#folha .rolo img');
+  if (!i) return;
+  vigia.disconnect();
+  %s;
+}).observe(document.querySelector('#folha'), { childList: true, subtree: true })"""
+DEMORA = (
+    "const certa = i.getAttribute('src'); i.removeAttribute('src'); setTimeout(() => i.setAttribute('src', certa), 500)"
+)
+NUNCA_PRONTA = {
+    "sem fonte": "i.removeAttribute('src')",
+    "endereço que não existe": "i.setAttribute('src', 'nao-existe.png')",
+    "sem tamanho": "i.style.display = 'none'",
+    "ainda chegando": "Object.defineProperty(i, 'complete', { value: false })",
+}
 
 
 class Cheia(Tela):
@@ -32,6 +51,17 @@ class Cheia(Tela):
     def ampliar(self):
         self.pagina.locator('.papel [data-a="ampliar"]').first.click()
         self.pagina.wait_for_selector("#folha[open] .rolo")
+        if self.pagina.locator("#folha .rolo img").count():
+            self.esperar_imagem()
+
+    def esperar_imagem(self):
+        from playwright.sync_api import TimeoutError as PrazoEstourado
+
+        try:
+            self.pagina.wait_for_function(PRONTA)
+        except PrazoEstourado:
+            fonte = self.pagina.get_attribute("#folha .rolo img", "src")
+            self.fail(f"a imagem da tela cheia não carregou no prazo: src={fonte!r}")
 
     def fechou(self):
         self.pagina.wait_for_function("!document.querySelector('#folha').open")
@@ -51,6 +81,9 @@ class Cheia(Tela):
         self.tocar("andar", '[data-passo="-1"]')
         self.pagina.wait_for_function(
             "document.querySelector('.papel').scrollHeight > document.querySelector('.papel').clientHeight"
+        )
+        self.pagina.wait_for_function(
+            "(i => i?.complete && i.naturalWidth > 0)(document.querySelector('.papel[data-rola=\"a\"] .anotavel img'))"
         )
         self.pagina.locator(".papel .anotavel").first.scroll_into_view_if_needed()
         return self.lugar()
@@ -130,6 +163,7 @@ class NoCelular(Cheia):
         self.pagina.wait_for_selector("#escrever")
         self.tocar("voltar")
         self.pagina.wait_for_selector("#folha .rolo")
+        self.esperar_imagem()
         for _ in range(2):
             self.tocar("zoomCheia", '[aria-label="Aumentar"]')
         alvo = self.pagina.evaluate("""() => { const i = document.querySelector('#folha .rolo img').getBoundingClientRect();
@@ -162,6 +196,25 @@ class NoCelular(Cheia):
         self.fechou()
         self.assertTrue(filme.evaluate("v => v.paused"))
         self.assertEqual(self.lugar(), antes)
+
+
+class ImagemDaCheia(Cheia):
+    def test_ampliar_espera_a_imagem_que_demora(self):
+        self.abrir()
+        self.pagina.evaluate(AO_ABRIR % DEMORA)
+        self.ampliar()
+        self.assertTrue(self.pagina.evaluate(PRONTA))
+
+    def test_imagem_que_nunca_fica_pronta_falha_com_erro_claro(self):
+        self.abrir()
+        self.pagina.set_default_timeout(2000)
+        for caso, estrago in NUNCA_PRONTA.items():
+            with self.subTest(caso):
+                self.pagina.evaluate(AO_ABRIR % estrago)
+                with self.assertRaisesRegex(AssertionError, "a imagem da tela cheia não carregou no prazo"):
+                    self.ampliar()
+                self.pagina.keyboard.press("Escape")
+                self.fechou()
 
 
 class NoDedo(Cheia):

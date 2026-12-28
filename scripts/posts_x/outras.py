@@ -1,11 +1,19 @@
 import hashlib
 import json
+import logging
 import os
 import re
+from datetime import datetime, timezone
 
-from scripts.posts_x import dono, fila, ideias
+from . import (
+    dono,
+    fila,
+    ideias,
+    ideias_hoje,
+)
 
 AUTORIZACAO = "avaliar-fio.json"
+FINALIDADE = "avaliar"
 DIGESTO = "MEUS_POSTS_FIO_SHA256"
 CAMINHO = re.compile(r"[a-z0-9-]+/r[0-9]+/formatos37/[a-z0-9-]+\.json")
 
@@ -47,7 +55,7 @@ def _fio(pasta, esperado):
     if not CAMINHO.fullmatch(nome) or dados != {
         "arquivo": nome,
         "sha256": esperado,
-        "finalidade": "avaliar",
+        "finalidade": FINALIDADE,
     }:
         raise ValueError
     bruto = _bytes(pasta, nome)
@@ -62,32 +70,65 @@ def _fio(pasta, esperado):
     return {"partes": partes}
 
 
-def _caixa(pagina, pasta):
+DECISOES = ("aprovar", "recusar", "desfazer")
+REGISTRO = logging.getLogger(__name__)
+REGISTRO.setLevel(logging.INFO)
+REGISTRO.addHandler(logging.StreamHandler())
+REGISTRO.propagate = False
+
+
+def _pedido(pagina):
+    tamanho = int(pagina.headers["Content-Length"])
+    if not 0 < tamanho <= 1024:
+        raise ValueError("pedido inválido")
+    pedido = json.loads(pagina.rfile.read(tamanho))
+    if not isinstance(pedido, dict):
+        raise ValueError("pedido inválido")
+    return pedido
+
+
+def _despachar(pasta, pedido):
+    acao = pedido.get("acao")
+    if acao in DECISOES:
+        return ideias.decidir(pasta, pedido)
+    if acao in ("hoje", "mais"):
+        return ideias_hoje.consultar(pasta, pedido)
+    if acao == "publicadas":
+        return ideias_hoje.publicadas(pasta, pedido)
+    if acao in ("listar", "abrir", "aprovadas"):
+        return ideias.consultar(pasta, pedido)
+    raise ValueError("ação inválida")
+
+
+def _resultado(pagina, acao, status, dados):
+    if acao in DECISOES:
+        hora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        REGISTRO.info("outras-ideias decisao=%s status=%d hora=%s", acao, status, hora)
+    return pagina._json(status, dados)
+
+
+def _caixa(pagina, pasta, permitido):
+    acao = None
     try:
-        tamanho = int(pagina.headers["Content-Length"])
-        if not 0 < tamanho <= 1024:
-            raise ValueError("pedido inválido")
-        pedido = json.loads(pagina.rfile.read(tamanho))
-        if not isinstance(pedido, dict):
-            raise TypeError("pedido inválido")
+        pedido = _pedido(pagina)
         acao = pedido.get("acao")
-        if acao in ("aprovar", "recusar"):
-            dados = ideias.decidir(pasta, pedido)
-        elif acao in ("listar", "abrir"):
-            dados = ideias.consultar(pasta, pedido)
-        else:
-            raise ValueError("ação inválida")
+        if permitido:
+            dados = _despachar(pasta, pedido)
     except (ValueError, TypeError, OSError):
-        return pagina._json(409, {"erro": "Ideia ou pedido indisponível."})
-    return pagina._json(200, dados)
+        if permitido:
+            return _resultado(pagina, acao, 409, {"erro": "Ideia ou pedido indisponível."})
+    if not permitido:
+        return _resultado(pagina, acao, 403, {"erro": "Acesso restrito."})
+    return _resultado(pagina, acao, 200, dados)
 
 
 def ler(pagina):
     servidor = pagina.server
-    if not servidor.real or servidor.pasta != fila.PASTA or not dono.e_o_dono(pagina):
-        return pagina._json(403, {"erro": "Acesso restrito."})
+    permitido = servidor.real and servidor.pasta == fila.PASTA and dono.e_o_dono(pagina)
     if pagina.headers.get("Content-Length", "0") != "0":
-        return _caixa(pagina, servidor.pasta)
+        return _caixa(pagina, servidor.pasta, permitido)
+    if not permitido:
+        return pagina._json(403, {"erro": "Acesso restrito."})
     try:
         esperado = os.environ.get(DIGESTO, "")
         if not re.fullmatch("[a-f0-9]{64}", esperado):

@@ -1,9 +1,16 @@
 import json
+import os
 import unittest
 
 from scripts.test_crew import CrewCase
 
 LOG = "x\nERROR: test_a (scripts.test_b.C.test_a)\nFAIL: test_z (scripts.test_y.W.test_z)\n"
+
+
+def execucao(numero, conclusao):
+    return dict(
+        conclusion=conclusao, url="https://gh/run/%d" % numero, displayTitle="Merge #%d" % numero, databaseId=numero
+    )
 
 
 class MainVermelha(CrewCase):
@@ -12,13 +19,90 @@ class MainVermelha(CrewCase):
         self.mod = self.crew.module("crew_main_vermelha")
         self.mod.gh = self.gh
         self.conclusao = "success"
+        self.execucoes = None
         self.chamadas = []
 
     def gh(self, *args):
         self.chamadas.append(args)
         if args[:2] == ("run", "list"):
-            return json.dumps([dict(conclusion=self.conclusao, url="https://gh/run/9", displayTitle="Merge #9", databaseId=9)])
+            execucoes = [(9, self.conclusao)] if self.execucoes is None else self.execucoes
+            janela = int(args[args.index("-L") + 1])
+            return json.dumps([execucao(*e) for e in execucoes[:janela]])
         return LOG
+
+    def consultar(self, agora, *execucoes):
+        self.execucoes = list(execucoes)
+        self.mod.rodada(agora)
+
+    def tipos(self):
+        return [e["kind"] for e in self.avisos()]
+
+    def sem_rede(self, *args):
+        raise self.crew.Fail("gh", "sem rede")
+
+    def test_cancelamentos_nao_escondem_a_falha_e_ela_avisa_uma_vez(self):
+        for agora in (1000, 2000, 3000):
+            self.consultar(agora, (12, "cancelled"), (11, "cancelled"), (10, "failure"))
+        (aviso,) = self.avisos()
+        self.assertEqual((aviso["kind"], aviso["url"]), ("main_vermelha", "https://gh/run/10"))
+
+    def test_sucesso_recente_impede_alerta_da_falha_antiga(self):
+        self.consultar(1000, (12, "cancelled"), (11, "success"), (10, "failure"))
+        self.assertEqual(self.avisos(), [])
+
+    def test_vale_a_execucao_mais_nova_em_qualquer_ordem_da_resposta(self):
+        self.consultar(1000, (10, "success"), (11, "failure"))
+        self.assertEqual(self.tipos(), ["main_vermelha"])
+
+    def test_nova_tentativa_cancelada_nao_vira_verde_pelo_sucesso_anterior(self):
+        self.consultar(1000, (10, "failure"), (9, "success"))
+        self.consultar(2000, (10, "cancelled"), (9, "success"))
+        self.consultar(3000, (10, "failure"), (9, "success"))
+        self.assertEqual(self.tipos(), ["main_vermelha"])
+
+    def test_nova_tentativa_que_passa_volta_a_verde(self):
+        self.consultar(1000, (10, "failure"))
+        self.consultar(2000, (10, "success"))
+        self.assertEqual(self.tipos(), ["main_vermelha", "main_verde"])
+
+    def test_so_cancelamentos_ou_lista_vazia_mantem_a_cor(self):
+        self.consultar(1000, (10, "failure"))
+        self.consultar(2000, (12, "cancelled"), (11, "cancelled"))
+        self.consultar(3000)
+        self.consultar(4000, (13, "failure"))
+        self.assertEqual(self.tipos(), ["main_vermelha"])
+        self.consultar(5000, (14, "success"))
+        self.assertEqual(self.tipos(), ["main_vermelha", "main_verde"])
+
+    def test_olha_as_100_ultimas_concluidas_numa_chamada_so(self):
+        canceladas = [(n, "cancelled") for n in range(200, 101, -1)]
+        self.consultar(1000, *canceladas, (101, "failure"))
+        self.assertEqual(self.tipos(), ["main_vermelha"])
+        self.assertEqual([c[:2] for c in self.chamadas], [("run", "list"), ("run", "view")])
+
+    def test_falha_fora_da_janela_nao_avisa(self):
+        canceladas = [(n, "cancelled") for n in range(201, 101, -1)]
+        self.consultar(1000, *canceladas, (101, "failure"))
+        self.assertEqual(self.avisos(), [])
+
+    def test_api_fora_do_ar_mantem_a_cor_e_recupera_depois(self):
+        self.consultar(1000, (10, "failure"))
+        gh, self.mod.gh = self.mod.gh, self.sem_rede
+        with self.assertRaises(self.crew.Fail):
+            self.mod.rodada(2000)
+        self.mod.gh = gh
+        self.consultar(3000, (11, "cancelled"), (10, "failure"))
+        self.assertEqual(self.tipos(), ["main_vermelha"])
+        self.consultar(4000, (12, "success"))
+        self.assertEqual(self.tipos(), ["main_vermelha", "main_verde"])
+
+    def test_estado_salvo_sem_o_id_continua_valendo(self):
+        os.makedirs(self.crew.STATE, exist_ok=True)
+        self.crew.write_text(os.path.join(self.crew.STATE, "main_vermelha.json"), json.dumps(dict(t=0, vermelha=True)))
+        self.consultar(1000, (10, "failure"))
+        self.assertEqual(self.avisos(), [])
+        self.consultar(2000, (11, "success"))
+        self.assertEqual(self.tipos(), ["main_verde"])
 
     def avisos(self):
         return [e for e in self.crew.read_events() if e["kind"].startswith("main_")]
@@ -31,7 +115,10 @@ class MainVermelha(CrewCase):
         self.passar("failure", 1000)
         self.passar("failure", 2000)
         (aviso,) = self.avisos()
-        self.assertEqual((aviso["kind"], aviso["url"], aviso["teste"]), ("main_vermelha", "https://gh/run/9", "test_a (scripts.test_b.C.test_a)"))
+        self.assertEqual(
+            (aviso["kind"], aviso["url"], aviso["teste"]),
+            ("main_vermelha", "https://gh/run/9", "test_a (scripts.test_b.C.test_a)"),
+        )
 
     def test_avisa_uma_vez_ao_voltar_a_verde(self):
         self.passar("failure", 1000)
@@ -54,6 +141,7 @@ class MainVermelha(CrewCase):
         def quebra(*args):
             self.chamadas.append(args)
             raise self.crew.Fail("gh", "sem rede")
+
         self.mod.gh = quebra
         with self.assertRaises(self.crew.Fail):
             self.mod.rodada(1000)
