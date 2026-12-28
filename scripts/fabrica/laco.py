@@ -13,7 +13,7 @@ RODANDO, VERDE, VERMELHO, PARADO = "rodando", "verde", "vermelho", "parado"
 LIMPO = "CLEAN"
 REGISTRO = "Registro da PR"
 DO_CODIGO = ("Freios", "Auditoria de dependências")
-OCUPADA = {"agent:review", "agent:implement", "agent:in-progress", "agent:blocked"}
+OCUPADA = {"agent:review", "agent:implement", "agent:in-progress", "agent:blocked", "needs-a-human"}
 
 
 class Estado(NamedTuple):
@@ -27,6 +27,7 @@ class Estado(NamedTuple):
     falta_no_registro: Optional[str] = None
     registros_velhos: tuple = ()
     armada: bool = False
+    corpo: str = ""
 
 
 class Passo(NamedTuple):
