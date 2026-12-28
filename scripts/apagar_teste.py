@@ -182,6 +182,15 @@ class Instagram:
         return bool(self._ler("me", fields="id").get("id"))
 
 
+def cabecalhos_do_linkedin(chave, proprio):
+    return (
+        ("Authorization", f"Bearer {chave}"),
+        ("LinkedIn-Version", VERSAO_LINKEDIN),
+        ("X-Restli-Protocol-Version", "2.0.0"),
+        proprio,
+    )
+
+
 class LinkedIn:
     falta = "falta o acesso do LinkedIn: chave de pessoa com w_member_social"
 
@@ -208,14 +217,9 @@ class LinkedIn:
         return self.numero
 
     def apagar(self):
-        cabecalhos = {
-            "Authorization": f"Bearer {self.token}",
-            "LinkedIn-Version": VERSAO_LINKEDIN,
-            "X-Restli-Protocol-Version": "2.0.0",
-            "X-RestLi-Method": "DELETE",
-        }
+        cabecalhos = cabecalhos_do_linkedin(self.token, ("X-RestLi-Method", "DELETE"))
         alvo = f"{self.enderecos.linkedin}/rest/posts/{quote(self.numero, safe='')}"
-        return str(trocar(Pedido("DELETE", alvo, b"", tuple(cabecalhos.items()))).codigo)
+        return str(trocar(Pedido("DELETE", alvo, b"", cabecalhos)).codigo)
 
     def sumiu(self):
         return self._pagina()[0] == 404

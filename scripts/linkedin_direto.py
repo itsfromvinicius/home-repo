@@ -8,9 +8,9 @@ from scripts.apagar_teste import (
     DE_VERDADE,
     ESPERAS_DA_PROVA_S,
     TEXTO,
-    VERSAO_LINKEDIN,
     LinkedIn,
     apagar_e_provar,
+    cabecalhos_do_linkedin,
     exigir,
     ler_json,
     motivo,
@@ -65,12 +65,7 @@ def publicar(guardado, ambiente):
         "lifecycleState": "PUBLISHED",
         "isReshareDisabledByAuthor": False,
     }
-    cabecalhos = (
-        ("Authorization", f"Bearer {guardado['token']}"),
-        ("LinkedIn-Version", VERSAO_LINKEDIN),
-        ("X-Restli-Protocol-Version", "2.0.0"),
-        ("Content-Type", "application/json"),
-    )
+    cabecalhos = cabecalhos_do_linkedin(guardado["token"], ("Content-Type", "application/json"))
     resposta = trocar(
         Pedido("POST", f"{ambiente.enderecos.linkedin}/rest/posts", json.dumps(corpo).encode(), cabecalhos)
     )
