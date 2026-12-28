@@ -61,8 +61,49 @@ def exigir_nada_escondido():
         )
 
 
+def github_diferente(antes, depois):
+    return bool(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois, "--", ".github"))
+
+
+def entradas_do_github(commit):
+    return set(git("-c", "core.quotePath=true", "ls-tree", "-r", commit, "--", ".github").split("\n"))
+
+
+def github_do_merge(commit, pais):
+    try:
+        dados = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", *pais)
+    except subprocess.CalledProcessError as erro:
+        if erro.returncode != 1:
+            return False
+        dados = erro.stdout
+    arvore, *conflitos = dados.split("\0")
+    if any(nome == ".github" or nome.startswith(".github/") for nome in conflitos):
+        return False
+    if github_diferente(arvore.strip(), commit):
+        return False
+    entradas_com_mesmo_caminho_nos_pais = entradas_do_github(pais[0]) | entradas_do_github(pais[1])
+    return entradas_do_github(commit) <= entradas_com_mesmo_caminho_nos_pais
+
+
+def da_main(commit, principal):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", commit, principal], check=False).returncode == 0
+
+
 def mexe_no_github(base, novo):
-    return bool(git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip())
+    if not git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip():
+        return False
+    try:
+        principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    except subprocess.CalledProcessError:
+        return True
+    for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
+        commit, *pais = linha.split()
+        if len(pais) == 2 and da_main(pais[1], principal):
+            if not github_do_merge(commit, pais):
+                return True
+        elif not pais or any(github_diferente(pai, commit) for pai in pais):
+            return True
+    return False
 
 
 def conferir_dados(valor):
