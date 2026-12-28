@@ -65,6 +65,12 @@ def so_da_fabrica(rotulo, pr):
     return None
 
 
+def conserto_em_rascunho(rotulo, pr):
+    if rotulo == "agent:implement" and pr.get("draft"):
+        return "tire a PR do rascunho antes de etiquetar"
+    return None
+
+
 def dos_arquivos(arquivos):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
@@ -81,7 +87,8 @@ def do_pedido(evento, repositorio):
     if rotulo in DE_ISSUE and "issue" in evento:
         return da_issue(evento)
     if rotulo in DE_PR and "pull_request" in evento:
-        return da_pr(evento, repositorio) or so_da_fabrica(rotulo, evento["pull_request"])
+        pr = evento["pull_request"]
+        return da_pr(evento, repositorio) or so_da_fabrica(rotulo, pr) or conserto_em_rascunho(rotulo, pr)
     return "a etiqueta não chama agente"
 
 

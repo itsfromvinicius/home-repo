@@ -104,6 +104,24 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_AGENTES=""))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
 
+    def test_conserto_em_rascunho_da_fabrica_nao_e_liberado(self):
+        pr = {
+            "number": 9,
+            "state": "open",
+            "user": DONO,
+            "base": {"ref": "main"},
+            "head": {"sha": "a1", "ref": "agent/issue-7-99", "repo": {"full_name": REPO}},
+            "body": f"Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).",
+        }
+        evento = {"action": "labeled", "sender": DONO, "repository": {"default_branch": "main"}}
+        self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[{"filename": "x.py"}]]
+        self.respostas[f"repos/{REPO}/pulls/9"] = {"head": {"sha": "a1"}}
+        casos = [("agent:implement", True, ""), ("agent:implement", False, "sim"), ("agent:review", True, "sim")]
+        for rotulo, rascunho, esperado in casos:
+            with self.subTest(rotulo=rotulo, rascunho=rascunho):
+                pedido = {**evento, "label": {"name": rotulo}, "pull_request": {**pr, "draft": rascunho}}
+                self.assertEqual(f"liberado={esperado}\n", self.liberado(pedido))
+
     def test_pr_que_mexe_na_fabrica_ou_muda_no_meio_nao_roda(self):
         pr = {
             "number": 9,

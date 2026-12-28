@@ -60,6 +60,21 @@ class Porteiro(unittest.TestCase):
             dito = self.recusa(label=rotulo, pr={"head": {**cabeca, "ref": ramo}, "body": corpo})
             self.assertEqual(passa, dito is None, dito)
 
+    def test_rascunho_da_fabrica_aceita_revisao_e_recusa_conserto(self):
+        cabeca = {**EVENTO["pull_request"]["head"], "ref": "agent/issue-7-99"}
+        corpo = "Built unattended by [this run](https://github.com/Dono/Repo/actions/runs/99)."
+        motivo = "tire a PR do rascunho antes de etiquetar"
+        casos = [
+            ("agent:implement", True, motivo),
+            ("agent:implement", False, None),
+            ("agent:review", True, None),
+            ("agent:review", False, None),
+        ]
+        for rotulo, rascunho, esperado in casos:
+            with self.subTest(rotulo=rotulo, rascunho=rascunho):
+                pr = {"head": cabeca, "body": corpo, "draft": rascunho}
+                self.assertEqual(esperado, self.recusa(label={"name": rotulo}, pr=pr))
+
     def test_execucao_repetida_e_recusada(self):
         self.assertIn("repetida", self.recusa(quanto=uso(tentativa="2")))
 
