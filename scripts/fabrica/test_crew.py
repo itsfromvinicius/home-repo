@@ -144,6 +144,7 @@ class Crew(unittest.TestCase):
             "crew_pronto",
             "crew_passar",
             "crew_chefes_portao",
+            "crew_entregas",
             "crew_novo",
         ):
             with self.subTest(nome=nome):

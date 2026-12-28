@@ -55,6 +55,7 @@ PESSOA = {
     "drill_servico": "exercita serviço e processos",
     "drill_sozinha": "inicia ensaio de recuperação",
     "empurrar": "envia dados para outra máquina",
+    "entregas": "autoriza quem registra a fala do dono e quem recebe o pedido",
     "esforco": "controla esforço do modelo",
     "etapas": "valida passagem de etapa da PR",
     "fecha_sozinho": "fecha worker e libera árvore",
