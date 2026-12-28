@@ -16,8 +16,15 @@ def check(nome, resultado):
 
 
 def pr(numero=12, head="a" * 40, checks=None, **campos):
-    base = dict(number=numero, headRefName="pi/job", headRefOid=head, isDraft=False, state="OPEN", title="Titulo %d" % numero,
-                statusCheckRollup=checks if checks is not None else [])
+    base = dict(
+        number=numero,
+        headRefName="pi/job",
+        headRefOid=head,
+        isDraft=False,
+        state="OPEN",
+        title="Titulo %d" % numero,
+        statusCheckRollup=checks if checks is not None else [],
+    )
     return dict(base, **campos)
 
 
@@ -76,11 +83,21 @@ class VigiaCase(CrewCase):
 
 
 class SemProgramaDeFora(CrewCase):
-    def test_a_rodada_nao_chama_o_gh_de_verdade(self):
+    def setUp(self):
+        super().setUp()
+        repos = self.crew.load("repos.json")
+        repos["PerpetualMiner"] = dict(repos["Test"], remote="https://github.com/dono/PerpetualMiner")
+        self.crew.write_text(os.environ["CREW_REPOS"], json.dumps(repos))
         self.add_worker(turns=1)
+
+    def test_a_rodada_nao_chama_o_gh_de_verdade(self):
         with mock.patch.object(subprocess, "Popen", wraps=subprocess.Popen) as aberto:
             self.watch()
         self.assertEqual([c.args[0] for c in aberto.call_args_list if c.args[0][0] == "gh"], [])
+
+    def test_a_rodada_passa_pelas_frentes_do_repo_do_github(self):
+        self.watch()
+        self.assertEqual(self.crew.module("crew_frentes").lidas()["frentes"], {"PerpetualMiner": []})
 
 
 class QuemAcorda(VigiaCase):
@@ -198,13 +215,37 @@ class Destino(VigiaCase):
         return marca in " ".join(self.told_chief()), marca in resumo
 
     def test_rotina_vai_so_para_o_arquivo(self):
-        for kind in ("fila_espera", "rascunhos_prontos", "pr_ready_review", "pr_ready_merge", "merged", "closed", "handoff", "main_verde"):
+        for kind in (
+            "fila_espera",
+            "rascunhos_prontos",
+            "pr_ready_review",
+            "pr_ready_merge",
+            "merged",
+            "closed",
+            "handoff",
+            "main_verde",
+        ):
             with self.subTest(kind=kind):
                 self.assertEqual(self.destino(kind), (False, True))
 
     def test_o_que_pede_acao_continua_chegando(self):
-        for kind in ("decision_needed", "question_for_chief", "main_vermelha", "stalled", "stopped", "gone", "spawn_failed", "never_started",
-                     "maquina_muda", "pr_conflito", "report_written", "autopull_falhou", "retomada_esgotada", "prazo", "lembrete"):
+        for kind in (
+            "decision_needed",
+            "question_for_chief",
+            "main_vermelha",
+            "stalled",
+            "stopped",
+            "gone",
+            "spawn_failed",
+            "never_started",
+            "maquina_muda",
+            "pr_conflito",
+            "report_written",
+            "autopull_falhou",
+            "retomada_esgotada",
+            "prazo",
+            "lembrete",
+        ):
             with self.subTest(kind=kind):
                 self.assertEqual(self.destino(kind), (True, False))
 
@@ -314,6 +355,7 @@ class WorkerDeOutraMaquina(VigiaCase):
 class EstadoDaPr(unittest.TestCase):
     def estado(self, **campos):
         from scripts.crew_prs import estado
+
         return estado(pr(**campos))
 
     def test_cada_caso(self):
@@ -330,8 +372,15 @@ class EstadoDaPr(unittest.TestCase):
             (dict(checks=[check("Freios", "SKIPPED")]), "espera revisão"),
             (dict(checks=com), "pronta para merge"),
             (dict(checks=[dict(__typename="StatusContext", context="ci", state="PENDING")]), "espera CI"),
-            (dict(checks=[dict(__typename="StatusContext", context="ci", state="SUCCESS"), check("Registro da PR", "SUCCESS")]),
-             "pronta para merge"),
+            (
+                dict(
+                    checks=[
+                        dict(__typename="StatusContext", context="ci", state="SUCCESS"),
+                        check("Registro da PR", "SUCCESS"),
+                    ]
+                ),
+                "pronta para merge",
+            ),
         ]
         for campos, esperado in casos:
             checks = campos.pop("checks", None)
@@ -376,7 +425,14 @@ class BuscaNoGh(VigiaCase):
         self.modulo.buscar = self.buscar_real
         self.antigas = [pr(numero=380, headRefName="pi/antiga", checks=[dict(CINZA, name="Freios")])]
         self.rodada()
-        self.antigas = [pr(numero=380, headRefName="pi/antiga", head="b" * 40, checks=[check("Freios", "SUCCESS"), check("Registro da PR", "FAILURE")])]
+        self.antigas = [
+            pr(
+                numero=380,
+                headRefName="pi/antiga",
+                head="b" * 40,
+                checks=[check("Freios", "SUCCESS"), check("Registro da PR", "FAILURE")],
+            )
+        ]
         avisos = self.rodada()
         self.assertEqual(len(avisos), 1)
         self.assertIn("Test#380", avisos[0])
