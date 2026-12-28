@@ -75,10 +75,23 @@ class MapaDe921(unittest.TestCase):
 
     def test_recibo_de_outro_mapa_nao_vale_nem_muda_a_chave(self):
         alheios = (recibo("#923", mapa="#1"), recibo("#924", mapa="#1"))
+        velho = recibo("#923", mapa="#1", conteudo="texto de outro mapa")
         self.assertEqual("depende de #923, #924", passo(mapa_921(*alheios), TAREFA_925).motivo)
         rodada = Rodada()
         rodada.evento(mapa_921(*RESPOSTAS))
-        self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS, *alheios)))
+        self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS, *alheios, velho)))
+        self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS, recibo("#930"))))
+
+    def test_recibo_com_o_conteudo_de_outro_ticket_nao_vale(self):
+        trocado = recibo("#923", conteudo="pergunta #924")
+        self.assertEqual("depende de #923", passo(mapa_921(trocado, RESPOSTAS[1]), TAREFA_925).motivo)
+
+    def test_tarefa_com_conteudo_novo_libera_de_novo(self):
+        rodada = Rodada()
+        rodada.evento(mapa_921(*RESPOSTAS))
+        nova = TAREFA_925._replace(conteudo="outra tarefa")
+        tickets = (PERGUNTA_923, PERGUNTA_924, nova)
+        self.assertEqual(["#925"], list(rodada.evento(mapa_921(*RESPOSTAS, tickets=tickets))))
 
     def test_bloqueador_desconhecido_segura(self):
         mapa = mapa_921(*RESPOSTAS, tickets=(PERGUNTA_923, TAREFA_925))
@@ -107,7 +120,12 @@ class CasoDe926(unittest.TestCase):
         )
         for tipo, etapa, saida in casos:
             with self.subTest(tipo):
-                self.assertEqual(saida, sozinho(ticket("#927", tipo, etapa, autorizado=True)).tipo)
+                um = ticket("#927", tipo, etapa, autorizado=saida == EXECUTAR)
+                self.assertEqual(saida, sozinho(um).tipo)
+
+    def test_etiqueta_fora_do_mapa_nao_atrapalha(self):
+        um = ticket("#927", "research", PESQUISAR)._replace(rotulos=("agent:explore", "wayfinder:research"))
+        self.assertEqual(PESQUISAR, sozinho(um).tipo)
 
     def test_mock_ou_pesquisa_nao_vira_implementacao(self):
         casos = (("prototype", EXECUTAR), ("research", EXECUTAR), ("task", PROTOTIPAR), ("task", PESQUISAR))
@@ -127,6 +145,8 @@ class CasoDe926(unittest.TestCase):
         for nome, um in casos.items():
             with self.subTest(nome):
                 self.assertEqual(NADA, sozinho(um).tipo)
+        sem_etiqueta = sozinho(casos["sem etiqueta do mapa"])
+        self.assertEqual("a etiqueta não diz uma única etapa", sem_etiqueta.motivo)
 
     def test_tarefa_ou_pergunta_ja_resolvida_nao_repete(self):
         for tipo, etapa in (("task", EXECUTAR), ("grilling", PERGUNTAR)):
