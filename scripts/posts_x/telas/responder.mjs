@@ -48,8 +48,9 @@ const quem = (post, depois = "") =>
 const outro = (post, classe) =>
   post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : "";
 const cartao = (item) => `<article data-id="${limpo(item.id)}">
-  ${outro(item.acima, "acima")}
-  ${item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ""}
+  ${item.responderam ? '<p class="resposta">Sua fala no fio</p>' : ""}${outro(item.acima, "acima")}
+  ${item.responderam ? `<p class="resposta">${item.mencao_no_fio ? "Menção no mesmo fio" : "Resposta direta"}</p>` : ""}
+  ${!item.responderam && item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ""}
   ${quem(item, ` · ${haQuanto(item.publicado_em)}`)}
   <p class="dele">${limpo(item.texto)}</p>
   ${midia(item)}${outro(item.citado, "citado")}
@@ -58,6 +59,21 @@ const cartao = (item) => `<article data-id="${limpo(item.id)}">
     .map((tipo) => bloco(item, tipo))
     .join("")}
   <button class="nao" data-a="nao">Não serve</button></article>`;
+
+function cartoes() {
+  const respostas = itens
+    .filter((item) => item.responderam)
+    .map(cartao)
+    .join("");
+  const outros = itens
+    .filter((item) => !item.responderam)
+    .map(cartao)
+    .join("");
+  const primeiro = respostas
+    ? `<section aria-labelledby="responderam"><h2 id="responderam">Responderam a você</h2>${respostas}</section>`
+    : "";
+  return primeiro + outros;
+}
 
 function pedidos() {
   const cartaoPendente = (p) => `<div class="sem-alvo" data-pedido="${limpo(p.pedido)}" data-versao="${p.versao}">
@@ -76,7 +92,7 @@ function limparPedidos() {
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
-  $("#app").innerHTML = quebrado + vazio + itens.map(cartao).join("") + pedidos();
+  $("#app").innerHTML = quebrado + vazio + cartoes() + pedidos();
   $(".abas b").textContent = itens.length || "";
 }
 let some;

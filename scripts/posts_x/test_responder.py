@@ -32,6 +32,15 @@ class ComRascunhos(Base):
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         arquivo.write_text(json.dumps({"sininho": list(itens), "tentados": []}), encoding="utf-8")
 
+    def escrever_responderam(self, *itens):
+        pasta = self.pasta.parent / responder.PASTA
+        pasta.mkdir(exist_ok=True)
+        (pasta / responder.RESPONDERAM).write_text(json.dumps(itens), encoding="utf-8")
+
+    def recebido(self, numero, **mais):
+        acima = {"autor": "exemplo_caio", "texto": "Usei uma forma menor."}
+        return self.item(numero, 26, acima=acima, respondido=False) | mais
+
     def ids(self):
         return [item["id"] for item in responder.dados(self.pasta)["itens"]]
 
@@ -132,6 +141,22 @@ class Lista(ComRascunhos):
         self.assertEqual(responder.imagem(self.pasta, "0123456789ab.jpg"), ("image/jpeg", b"jpg"))
         (pasta.parent / "fora.jpg").write_bytes(b"fora")
         self.assertIsNone(responder.imagem(self.pasta, "../fora.jpg"))
+
+    def test_respostas_vem_primeiro_e_nao_exigem_rascunho_nem_expiram_em_24h(self):
+        self.escrever(self.item("1", 1), self.item("4", 2))
+        self.escrever_responderam(
+            self.recebido("2", reply=""),
+            self.recebido("3", acima=None),
+            self.recebido("4", respondido=True),
+        )
+        resposta, outro = responder.dados(self.pasta)["itens"]
+        self.assertEqual((resposta["id"], outro["id"]), ("2", "1"))
+        self.assertEqual(resposta["rascunhos"], {"reply": ""})
+        self.assertEqual(resposta["acima"]["texto"], "Usei uma forma menor.")
+        self.assertTrue(resposta["responderam"])
+        responder.registrar(self.pasta, {"id": "2", "o_que": "nao_serve"})
+        self.escrever_responderam(self.recebido("2"))
+        self.assertEqual(self.ids(), ["1", "4"])
 
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
