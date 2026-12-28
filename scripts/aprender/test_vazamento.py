@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from scripts.aprender.amostra import LISTAS
+from scripts.aprender.test_corpo_pr import COM_CARTAO, HEAD
 from scripts.freios.contexto import carregar_json
 
 REPO = Path(__file__).resolve().parents[2]
@@ -143,6 +144,13 @@ class Vazamento(unittest.TestCase):
         feito = self.conferir_texto(self.corpo_da_pr(), "--corpo-pr")
         self.recusado(feito, "nome de terceiro")
         self.recusado(feito, "vocabulário das conversas")
+
+    def test_as_outras_linhas_do_cartao_nao_sao_isentas(self):
+        head = self.git("rev-parse", "HEAD").stdout.strip()
+        corpo = COM_CARTAO.replace(HEAD, head)
+        self.aceito(self.conferir_texto(corpo, "--corpo-pr"))
+        com_fala = corpo.replace("quem publica à mão", REAL)
+        self.recusado(self.conferir_texto(com_fala, "--corpo-pr"), "frase de mensagem real")
 
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
         for conteudo, tipo in (
