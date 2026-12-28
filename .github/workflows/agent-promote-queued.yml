@@ -51,4 +51,5 @@ jobs:
           FILA_PAT: ${{ secrets.FACTORY_PAT }}
           BASE_REF: ${{ github.event.repository.default_branch }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+          FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
         run: python3 -m scripts.fabrica.fila promover

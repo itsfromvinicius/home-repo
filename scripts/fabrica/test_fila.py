@@ -30,15 +30,16 @@ class Capacidade(unittest.TestCase):
     def test_pr_em_revisao_ou_conserto_fica_com_a_vaga(self):
         prs = [issue("agent:review"), issue("agent:implement")]
         with mock.patch.object(fila, "aguardam_pessoa", return_value=False):
-            self.assertEqual(1, fila.pressao(None, prs, 0))
-            self.assertEqual(0, fila.pressao(None, prs, 1))
+            self.assertEqual(1, fila.pressao(None, prs, 0, conserto_ligado=True))
+            self.assertEqual(0, fila.pressao(None, prs, 1, conserto_ligado=True))
+            self.assertEqual(2, fila.pressao(None, prs, 0, conserto_ligado=False))
 
     def test_so_abre_com_menos_de_seis_prs_pendentes(self):
         with mock.patch.object(fila, "aguardam_pessoa", side_effect=lambda _, pr: pr["pronta"]):
             prs = [{**issue(), "pronta": False} for _ in range(5)] + [{**issue(), "pronta": True}]
-            self.assertEqual(1, fila.pressao(None, prs, 0))
-            self.assertEqual(0, fila.pressao(None, prs + [{**issue(), "pronta": False}], 0))
-            self.assertEqual(0, fila.pressao(None, prs, 1))
+            self.assertEqual(1, fila.pressao(None, prs, 0, conserto_ligado=True))
+            self.assertEqual(0, fila.pressao(None, prs + [{**issue(), "pronta": False}], 0, conserto_ligado=True))
+            self.assertEqual(0, fila.pressao(None, prs, 1, conserto_ligado=True))
 
     def test_exploracao_nao_e_implementacao(self):
         self.assertFalse(fila.implementacao_ativa([evento("agent:explore"), evento(fila.ATIVA)]))
@@ -143,6 +144,49 @@ class Transicoes(unittest.TestCase):
 
 
 class EntradaDaFila(unittest.TestCase):
+    def admitir_com(self, prs, ativas, **chaves):
+        leitura, escrita = mock.Mock(), mock.Mock()
+        leitura.pedir.return_value = issue(fila.IMPLEMENTAR)
+        leitura.todas.return_value = []
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(fila, "Cliente", side_effect=[leitura, escrita]),
+            mock.patch.object(fila, "prs_abertas", side_effect=prs),
+            mock.patch.object(fila, "issues_com", side_effect=ativas),
+            mock.patch.object(fila, "pedidos", return_value=[pedido(7, fila.IMPLEMENTAR)]),
+        ):
+            saida = Path(pasta) / "outputs"
+            env = {"ISSUE_NUMBER": "7", "BASE_REF": "main", "FILA_PAT": "escrita", "GITHUB_OUTPUT": str(saida)}
+            fila.main({**env, **chaves}, "admitir")
+            return saida.exists()
+
+    def test_publicar_entre_as_leituras_nao_perde_a_reserva(self):
+        publicadas, reservas = [dict(issue(), draft=True) for _ in range(5)], {90: issue(fila.ATIVA)}
+
+        def publicar_depois_de_ler(vista):
+            if reservas:
+                publicadas.append(dict(issue(), draft=True))
+                reservas.clear()
+            return vista
+
+        def prs(*_):
+            return publicar_depois_de_ler(publicadas.copy())
+
+        def ativas(*_):
+            return publicar_depois_de_ler(reservas.copy())
+
+        self.assertFalse(self.admitir_com(prs, ativas))
+
+    def test_conserto_desligado_nao_retem_vaga_de_prioridade(self):
+        def prs(*_):
+            return [dict(issue(fila.IMPLEMENTAR), draft=True) for _ in range(3)]
+
+        def ativas(*_):
+            return {}
+
+        self.assertTrue(self.admitir_com(prs, ativas, FABRICA_REVISAO="desligada"))
+        self.assertFalse(self.admitir_com(prs, ativas, FABRICA_REVISAO="ligada"))
+
     def test_sinaliza_vaga_so_com_pedido_e_dependencias_livres(self):
         leitura, escrita = mock.Mock(), mock.Mock()
         leitura.pedir.return_value = issue(fila.IMPLEMENTAR)

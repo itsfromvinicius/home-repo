@@ -93,7 +93,11 @@ class Entrada(unittest.TestCase):
         self.assertTrue(entrada.gastou_implementacao(REPO, execucao))
 
     def liberado(self, evento, **ambiente):
-        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "execucoes_de_hoje", return_value=1):
+        with mock.patch.object(entrada, "execucoes_de_hoje", return_value=1):
+            return self.resposta_de_liberar(evento, **ambiente)
+
+    def resposta_de_liberar(self, evento, **ambiente):
+        with tempfile.TemporaryDirectory() as pasta:
             Path(pasta, "evento").write_text(json.dumps(evento), encoding="utf-8")
             entrada.liberar(
                 {
@@ -116,6 +120,41 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado({**evento, "issue": {**ISSUE, "user": FORA}}))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_AGENTES=""))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
+
+    def test_teto_do_porteiro_so_desconta_fila_quando_ligada(self):
+        pr = {
+            "number": 9,
+            "state": "open",
+            "user": DONO,
+            "base": {"ref": "main"},
+            "head": {"sha": "a", "repo": {"full_name": REPO}},
+        }
+        evento = {
+            "action": "labeled",
+            "label": {"name": "agent:review"},
+            "pull_request": pr,
+            "sender": DONO,
+            "repository": {"default_branch": "main"},
+        }
+        hoje = entrada.datetime.datetime.now(entrada.datetime.UTC).date().isoformat()
+        for fluxo, conclusao in (("agent-implement.yml", "success"), ("agent-review.yml", None)):
+            rota = f"repos/{REPO}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+            self.respostas[rota] = [{"workflow_runs": [{"conclusion": conclusao, "id": 7}]}]
+        self.respostas[f"repos/{REPO}/actions/runs/7/jobs?per_page=100"] = {
+            "jobs": [{"name": "implement", "conclusion": "skipped"}]
+        }
+        with (
+            mock.patch.object(entrada, "fluxos_da_casa", return_value=entrada.FLUXOS[:2]),
+            mock.patch.object(entrada, "revisao_manual", return_value=None),
+            mock.patch.object(entrada, "revisada", return_value=False),
+        ):
+            self.assertEqual("liberado=\n", self.resposta_de_liberar(evento, FABRICA_TETO="1"))
+            self.assertEqual(
+                "liberado=\n", self.resposta_de_liberar(evento, FABRICA_TETO="1", FABRICA_FILA="desligada")
+            )
+            self.assertEqual(
+                "liberado=sim\n", self.resposta_de_liberar(evento, FABRICA_TETO="1", FABRICA_FILA="ligada")
+            )
 
     def test_so_o_rascunho_da_implementacao_sai_da_revisao_pronto(self):
         pr = {"draft": True, "head": {"ref": "agent/issue-7-99", "repo": {"full_name": REPO}}}

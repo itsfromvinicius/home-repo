@@ -67,8 +67,9 @@ def aguardam_pessoa(cliente, pr):
     return passo.veredito_do_head(corpos_em_ordem(registros), head) == laco.LIMPO
 
 
-def pressao(cliente, prs, ativas):
-    prioritarias = sum(bool(etiquetas(pr) & TRABALHO_DE_PR) for pr in prs)
+def pressao(cliente, prs, ativas, conserto_ligado):
+    com_vez = TRABALHO_DE_PR if conserto_ligado else TRABALHO_DE_PR - {IMPLEMENTAR}
+    prioritarias = sum(bool(etiquetas(pr) & com_vez) for pr in prs)
     pendentes = 0
     for pr in prs:
         if not aguardam_pessoa(cliente, pr):
@@ -203,14 +204,16 @@ def main(ambiente, comando):
         raise SystemExit("FACTORY_PAT é necessário para promover pedidos e disparar a implementação.")
     escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["FILA_PAT"]})
     numero = int(ambiente["ISSUE_NUMBER"]) if comando == "admitir" else None
-    prs = prs_abertas(cliente, ambiente["BASE_REF"])
     ativas = issues_com(cliente, ATIVA)
+    prs = prs_abertas(cliente, ambiente["BASE_REF"])
     fila = pedidos(cliente, prs, ativas)
     implementacoes = sum(implementacao_ativa(cliente.todas(f"issues/{n}/events")) for n in ativas) if fila else 0
-    lugares = pressao(cliente, prs, implementacoes) if fila else 0
-    if numero is None:
+    conserto_ligado = ambiente.get("FABRICA_REVISAO") == porteiro.LIGADA
+    lugares = pressao(cliente, prs, implementacoes, conserto_ligado) if fila else 0
+    if numero is None and lugares:
         teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
-        lugares = min(lugares, max(0, teto - entrada.execucoes_de_hoje(cliente.repositorio))) if lugares else 0
+        usadas = entrada.execucoes_de_hoje(cliente.repositorio, fila_ligada=True)
+        lugares = min(lugares, max(0, teto - usadas))
     livres_agora = livres(cliente, fila, lugares)
     print(
         f"Fila: {len(fila)} pedidos, {implementacoes} implementações ativas, {lugares} vagas, {len(livres_agora)} elegíveis."

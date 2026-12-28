@@ -80,6 +80,7 @@ class Fluxos(unittest.TestCase):
                     partes["liberar"],
                 )
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
+                self.assertIn("          FABRICA_FILA: ${{ vars.FABRICA_FILA }}", partes["liberar"])
                 self.assertRegex(
                     partes[nome],
                     r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",
@@ -93,6 +94,11 @@ class Fluxos(unittest.TestCase):
         self.assertIn("      group: fabrica-fila-issues", partes["promote"])
         self.assertIn("vars.FABRICA_FILA == 'ligada'", partes["promote"])
         self.assertIn("steps.vaga.outputs.liberado", implementar["liberar"])
+        revisao = "          FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}"
+        self.assertIn(
+            revisao, implementar["liberar"].split("      - name: Admit the ticket or put it in the queue\n")[1]
+        )
+        self.assertIn(revisao, partes["promote"])
         self.assertIn("          FILA_PAT: ${{ secrets.FACTORY_PAT }}", partes["promote"])
         self.assertIn("  schedule:\n", promotor)
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", promotor)

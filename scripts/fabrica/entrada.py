@@ -57,12 +57,12 @@ def fluxos_da_casa():
     return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
 
 
-def execucoes_de_hoje(repo):
+def execucoes_de_hoje(repo, fila_ligada=False):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
     total = 0
     for fluxo in fluxos_da_casa():
         caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
-        conta = gastou_implementacao if fluxo == "agent-implement.yml" else gastou
+        conta = gastou_implementacao if fila_ligada and fluxo == "agent-implement.yml" else gastou
         for pagina in gh(caminho, "--paginate", "--slurp"):
             total += sum(conta(repo, uma) for uma in pagina["workflow_runs"])
     return total
@@ -110,11 +110,13 @@ def liberar(ambiente):
     )
     autor = (evento.get("pull_request") or evento["issue"])["user"]
     permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
+    fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
+    vai_reservar = fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement"
     uso = {
         "estado": ambiente.get("FABRICA_AGENTES"),
         "teto": ambiente.get("FABRICA_TETO"),
         "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-        "hoje": execucoes_de_hoje(repo) + ("issue" in evento and evento["label"]["name"] == "agent:implement"),
+        "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
