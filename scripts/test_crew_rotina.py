@@ -9,14 +9,30 @@ from scripts.crew_pasta import pasta_temporaria
 rotina = crew.module("crew_rotina")
 vigia = crew.module("crew_vigia")
 FALAS = (
-    "a suíte ficou vermelha", "revisão deu FINDINGS de risco ALTA", "a chave vazou no log", "me dá o ok", "falta o seu ok para subir",
-    "qual das duas", "Vinicius pediu para parar tudo", "metade lida")
+    "a suíte ficou vermelha",
+    "revisão deu FINDINGS de risco ALTA",
+    "a chave vazou no log",
+    "me dá o ok",
+    "falta o seu ok para subir",
+    "qual das duas",
+    "Vinicius pediu para parar tudo",
+    "metade lida",
+)
 
 CERTO = json.dumps(dict(ok=True, delivered=True), indent=2)
 RECADOS = (
-    (CERTO, True), (CERTO + "\n" + CERTO + "\n", True), ("", False), (CERTO + '\n{"ok": false}', False), ('{"ok": true, "delivered": false}', False),
-    ('{"ok": true, "error": "x"}', False), ("Traceback\n" + CERTO, False), ("crew.py: error: falta o nome\n" + CERTO, False),
-    (CERTO + "\nbash: crwe: command not found\n" + CERTO, False), ("[]", False), ('{"delivered": true}', False))
+    (CERTO, True),
+    (CERTO + "\n" + CERTO + "\n", True),
+    ("", False),
+    (CERTO + '\n{"ok": false}', False),
+    ('{"ok": true, "delivered": false}', False),
+    ('{"ok": true, "error": "x"}', False),
+    ("Traceback\n" + CERTO, False),
+    ("crew.py: error: falta o nome\n" + CERTO, False),
+    (CERTO + "\nbash: crwe: command not found\n" + CERTO, False),
+    ("[]", False),
+    ('{"delivered": true}', False),
+)
 
 
 class PodeEsperar(unittest.TestCase):
@@ -28,10 +44,18 @@ class PodeEsperar(unittest.TestCase):
 
     def test_so_a_lista_fechada_espera(self):
         tipos = set().union(*vigia.ACORDAM.values()) | {"report_written", "lembrete", "prazo", "tipo_novo"}
-        self.assertEqual({t for t in tipos if rotina.pode_esperar(dict(kind=t, texto="x"))}, {"merged", "main_verde", "handoff", "pr_ready_review", "rascunhos_prontos"})
+        self.assertEqual(
+            {t for t in tipos if rotina.pode_esperar(dict(kind=t, texto="x"))},
+            {"merged", "main_verde", "handoff", "pr_ready_review", "rascunhos_prontos"},
+        )
 
     def test_fila_parada_acorda_por_qualquer_motivo(self):
-        for motivo in ("cota ilegível: tudo espera a leitura voltar", "o repo não está clonado", "disco: 13 GB livres", "respiro"):
+        for motivo in (
+            "cota ilegível: tudo espera a leitura voltar",
+            "o repo não está clonado",
+            "disco: 13 GB livres",
+            "respiro",
+        ):
             self.assertFalse(rotina.pode_esperar(dict(kind="fila_espera", texto=motivo)))
 
     def test_lembrete_de_pr_parada_acorda(self):
@@ -54,7 +78,15 @@ class PodeEsperar(unittest.TestCase):
 class Entregar(unittest.TestCase):
     def setUp(self):
         self.pasta = pasta_temporaria(self, "crew-rotina-")
-        for alvo in (mock.patch.object(crew, "STATE", self.pasta), mock.patch.object(crew, "read_events", list), mock.patch.object(crew, "decisions", dict)):
+        repos = os.path.join(self.pasta, "repos.json")
+        with open(repos, "w", encoding="utf-8") as f:
+            json.dump({"r": {"remote": "none"}}, f)
+        for alvo in (
+            mock.patch.dict(os.environ, CREW_REPOS=repos),
+            mock.patch.object(crew, "STATE", self.pasta),
+            mock.patch.object(crew, "read_events", list),
+            mock.patch.object(crew, "decisions", dict),
+        ):
             alvo.start()
             self.addCleanup(alvo.stop)
 
@@ -72,12 +104,23 @@ class Entregar(unittest.TestCase):
     def test_lembrete_da_mesma_pr_acorda_com_o_aviso_original(self):
         pr = dict(kind="pr_ready_review", worker="w", repo="r", number=7, head="a", texto="r#7 pronta")
         lembrete = dict(pr, lembrete=True, texto="r#7 parada")
-        for linhas in ([self.linha(pr), self.linha(lembrete)], [self.linha(lembrete, pr)], [self.linha(pr), self.linha(lembrete), self.linha(pr)]):
+        for linhas in (
+            [self.linha(pr), self.linha(lembrete)],
+            [self.linha(lembrete, pr)],
+            [self.linha(pr), self.linha(lembrete), self.linha(pr)],
+        ):
             saiu = vigia.entregar(linhas)
             self.assertNotIn("[rotina]", saiu)
             self.assertEqual(saiu.count("r#7"), 1)
             self.assertIn("r#7 pronta", saiu)
         self.assertIn("[rotina]", vigia.entregar([self.linha(pr), self.linha(pr)]))
+
+    def test_lembrete_sem_clone_respeita_o_head_registrado(self):
+        pr = dict(kind="pr_ready_review", worker="w", repo="r", number=7, head="a", texto="r#7 parada", lembrete=True)
+        for head, esperado in (("a", True), ("b", False)):
+            with open(os.path.join(self.pasta, "prs.json"), "w", encoding="utf-8") as f:
+                json.dump({"prs": {"r": [dict(number=7, state="OPEN", head=head)]}}, f)
+            self.assertEqual("r#7 parada" in vigia.entregar([self.linha(pr)]), esperado)
 
     def test_pr_orfa_nao_vira_rotina_quando_fica_pronta(self):
         orfa = dict(kind="pr_orfa", worker="w", repo="r", number=7, head="a", texto="r#7 sem dono")

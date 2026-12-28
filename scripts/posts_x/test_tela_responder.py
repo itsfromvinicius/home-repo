@@ -16,7 +16,9 @@ def liso(cor, largura=160, altura=90):
 
     linhas = (b"\0" + bytes.fromhex(cor) * largura) * altura
     cabeca = struct.pack(">IIBBBBB", largura, altura, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + pedaco(b"IHDR", cabeca) + pedaco(b"IDAT", zlib.compress(linhas)) + pedaco(b"IEND", b"")
+    return (
+        b"\x89PNG\r\n\x1a\n" + pedaco(b"IHDR", cabeca) + pedaco(b"IDAT", zlib.compress(linhas)) + pedaco(b"IEND", b"")
+    )
 
 
 class Responder(Tela):
@@ -24,8 +26,13 @@ class Responder(Tela):
 
     def setUp(self):
         super().setUp()
-        self.escrever(self.item("2006000000000000001", 1, texto=COISA), self.item("2006000000000000002", 5, texto=LONGO, autor="exemplo_bia"))
-        self.contexto.route("https://x.com/**", lambda rota: rota.fulfill(body="x de mentira", content_type="text/html"))
+        self.escrever(
+            self.item("2006000000000000001", 1, texto=COISA),
+            self.item("2006000000000000002", 5, texto=LONGO, autor="exemplo_bia"),
+        )
+        self.contexto.route(
+            "https://x.com/**", lambda rota: rota.fulfill(body="x de mentira", content_type="text/html")
+        )
 
     def entrar(self):
         self.abrir()
@@ -36,7 +43,9 @@ class Responder(Tela):
 
     def avisar(self, quando):
         arquivo = self.pasta.parent / responder.PASTA / "aviso.json"
-        arquivo.write_text(json.dumps({"quando": quando, "ids": ["2006000000000000001", "2006000000000000002"]}), encoding="utf-8")
+        arquivo.write_text(
+            json.dumps({"quando": quando, "ids": ["2006000000000000001", "2006000000000000002"]}), encoding="utf-8"
+        )
 
     def test_um_aviso_agrupado_que_some_depois_de_visto_e_volta_com_outro(self):
         self.avisar("2026-12-27T11:00:00+00:00")
@@ -59,13 +68,27 @@ class Responder(Tela):
         for numero, cor in enumerate(("00754e", "1d6fe0", "b3261e")):
             (pasta / f"{numero:012x}.png").write_bytes(liso(cor))
         rosto, um, dois = (f"{numero:012x}.png" for numero in range(3))
-        outro = {"nome": "Bia Exemplo", "autor": "exemplo_bia", "foto": rosto, "texto": "O post citado.\nSegunda linha."}
+        outro = {
+            "nome": "Bia Exemplo",
+            "autor": "exemplo_bia",
+            "foto": rosto,
+            "texto": "O post citado.\nSegunda linha.",
+        }
         acima = {"nome": "Caio Exemplo", "autor": "exemplo_caio", "texto": "O post de cima."}
-        mais = {"nome": "Ana Exemplo", "foto": rosto, "imagens": [um, dois], "citado": outro | {"video": um}, "acima": acima, "resposta_a": "exemplo_caio"}
+        mais = {
+            "nome": "Ana Exemplo",
+            "foto": rosto,
+            "imagens": [um, dois],
+            "citado": outro | {"video": um},
+            "acima": acima,
+            "resposta_a": "exemplo_caio",
+        }
         self.escrever(self.item("2006000000000000001", 1, texto="Primeira linha.\n\nOutra linha.", **mais))
         self.abrir()
         self.pagina.click('.abas a[href="responder.html"]')
-        self.pagina.wait_for_function("[...document.querySelectorAll('article img')].length === 5 && [...document.querySelectorAll('article img')].every(i => i.complete && i.naturalWidth)")
+        self.pagina.wait_for_function(
+            "[...document.querySelectorAll('article img')].length === 5 && [...document.querySelectorAll('article img')].every(i => i.complete && i.naturalWidth)"
+        )
         self.assertEqual(self.pagina.inner_text(".dele"), "Primeira linha.\n\nOutra linha.")
         self.assertIn("Ana Exemplo @exemplo_ana", self.pagina.inner_text("article > .quem"))
         self.assertIn("O post de cima.", self.pagina.inner_text(".acima"))
@@ -76,7 +99,9 @@ class Responder(Tela):
     def test_a_tela_de_posts_com_index_antigo_nao_para(self):
         erros = []
         self.pagina.on("pageerror", lambda erro: erros.append(str(erro)))
-        self.pagina.add_init_script("new MutationObserver(() => document.querySelector('.abas')?.remove()).observe(document, {childList: true, subtree: true})")
+        self.pagina.add_init_script(
+            "new MutationObserver(() => document.querySelector('.abas')?.remove()).observe(document, {childList: true, subtree: true})"
+        )
         self.abrir()
         self.assertEqual((self.pagina.locator(".abas").count(), erros), (0, []))
         self.assertGreater(self.pagina.locator("#app .mesa, #app .faixa, #app p").count(), 0)
@@ -91,7 +116,9 @@ class Responder(Tela):
     def test_cabe_no_celular_e_texto_de_terceiro_nao_vira_html(self):
         self.entrar()
         self.assertEqual(self.pagina.inner_text("article:first-of-type .dele"), COISA)
-        self.assertEqual(self.pagina.evaluate("[window.furo, document.querySelectorAll('article img').length]"), [None, 0])
+        self.assertEqual(
+            self.pagina.evaluate("[window.furo, document.querySelectorAll('article img').length]"), [None, 0]
+        )
         self.assertEqual(self.pagina.locator("article:first-of-type .selo").all_inner_texts(), ["REPLY", "QUOTE"])
         ordem = "[...document.querySelector('article').querySelectorAll('.arroba, .dele, .ver, .selo, textarea')].map(e => e.className || e.tagName)"
         self.assertEqual(self.pagina.evaluate(ordem), ["arroba", "dele", "ver", "selo", "TEXTAREA", "selo", "TEXTAREA"])
@@ -105,9 +132,22 @@ class Responder(Tela):
         self.entrar()
         numero = "2006000000000000001"
         self.pagina.fill(f'article[data-id="{numero}"] [data-tipo="reply"] textarea', "Mudei & pronto?")
-        self.assertEqual(self.destino(numero, "reply"), ("/intent/post", {"in_reply_to": numero, "text": "Mudei & pronto?"}))
-        link = f"https://x.com/exemplo_ana/status/{numero}"
-        self.assertEqual(self.destino(numero, "quote")[1], {"text": "Saber onde parou é o difícil.", "url": link})
+        self.assertEqual(
+            self.destino(numero, "reply"), ("/intent/post", {"in_reply_to": numero, "text": "Mudei & pronto?"})
+        )
+        quote = f'article[data-id="{numero}"] [data-tipo="quote"]'
+        self.contexto.grant_permissions(["clipboard-read"])
+        self.pagina.fill(f"{quote} textarea", "Citação editada & pronta")
+        self.assertEqual(self.pagina.locator(f"{quote} a").count(), 0)
+        self.pagina.click(f"{quote} .copiar")
+        self.pagina.wait_for_selector(f"{quote} a")
+        self.assertEqual(self.pagina.evaluate("navigator.clipboard.readText()"), "Citação editada & pronta")
+        self.assertEqual(self.pagina.get_attribute(f"{quote} a", "href"), f"https://x.com/exemplo_ana/status/{numero}")
+        self.assertIn("Repostar > Citar e cole", self.pagina.inner_text(f"{quote} .como"))
+        with self.pagina.expect_popup() as citada:
+            self.pagina.click(f"{quote} a")
+        citada.value.close()
+        self.pagina.wait_for_selector(f"{quote} .aberto")
         with self.pagina.expect_popup() as aberta:
             self.pagina.click(f'article[data-id="{numero}"] [data-tipo="reply"] a')
         aberta.value.close()
@@ -116,12 +156,71 @@ class Responder(Tela):
         self.pagina.reload()
         self.pagina.wait_for_selector(f"{caixa} .aberto")
         self.assertEqual(self.pagina.input_value(f"{caixa} textarea"), "Mudei & pronto?")
-        [linha] = self.anotado()
+        _, linha = self.anotado()
         self.assertEqual((linha["o_que"], linha["tipo"], linha["texto"]), ("usei", "reply", "Mudei & pronto?"))
         self.foto("responder-2-aberto-no-x")
         self.pagina.click(f'{caixa} [data-a="postei"]')
         self.pagina.wait_for_selector(caixa, state="detached")
-        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei"])
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "usei", "postei"])
+
+    def test_postei_tira_o_post_e_desfazer_traz_de_volta(self):
+        self.entrar()
+        caixa = 'article[data-id="2006000000000000001"] [data-tipo="reply"]'
+        with self.pagina.expect_popup() as aberta:
+            self.pagina.click(f"{caixa} .abrir")
+        aberta.value.close()
+        self.pagina.click(f'{caixa} [data-a="postei"]')
+        self.artigos(1)
+        self.pagina.click('#aviso [data-a="desfazer"]')
+        self.artigos(2)
+        self.pagina.wait_for_selector(f"{caixa} .aberto")
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "postei", "desfazer"])
+
+    def test_so_o_ultimo_texto_copiado_fica_confirmado(self):
+        self.entrar()
+        self.contexto.grant_permissions(["clipboard-read"])
+        a = 'article[data-id="2006000000000000001"] [data-tipo="quote"]'
+        b = 'article[data-id="2006000000000000002"] [data-tipo="quote"]'
+        self.pagina.fill(f"{a} textarea", "Texto A")
+        self.pagina.fill(f"{b} textarea", "Texto B")
+        for atual, outro, texto in ((a, b, "Texto A"), (b, a, "Texto B"), (a, b, "Texto A")):
+            self.pagina.click(f"{atual} .copiar")
+            self.pagina.wait_for_selector(f"{atual} a")
+            self.assertEqual(self.pagina.locator(f"{outro} a").count(), 0)
+            self.assertEqual(self.pagina.evaluate("navigator.clipboard.readText()"), texto)
+        negada = "{writeText: () => Promise.reject(new Error('negada'))}"
+        self.pagina.evaluate(f"Object.defineProperty(navigator, 'clipboard', {{value: {negada}}})")
+        self.pagina.click(f"{b} .copiar")
+        self.pagina.wait_for_selector(f"{b} .falhou")
+        self.assertEqual(self.pagina.locator(f"{a} a").count(), 0)
+
+    def falhar_copia(self, clipboard):
+        self.entrar()
+        self.pagina.evaluate(f"Object.defineProperty(navigator, 'clipboard', {{value: {clipboard}}})")
+        abertas = []
+        self.contexto.on("page", lambda pagina: abertas.append(pagina))
+        quote = 'article[data-id="2006000000000000001"] [data-tipo="quote"]'
+        self.pagina.click(f"{quote} .copiar")
+        self.pagina.wait_for_selector(f"{quote} .falhou")
+        selecao = "e => e.value.slice(e.selectionStart, e.selectionEnd)"
+        self.assertEqual(self.pagina.eval_on_selector(f"{quote} textarea", selecao), "Saber onde parou é o difícil.")
+        self.pagina.wait_for_timeout(7500)
+        self.assertTrue(self.pagina.is_visible(f"{quote} .falhou"))
+        self.assertEqual(abertas, [])
+        self.assertEqual(list(self.pasta.parent.rglob("retorno.jsonl")), [])
+        self.foto("responder-7-nao-copiou")
+        with self.pagina.expect_popup() as manual:
+            self.pagina.click(f"{quote} a")
+        manual.value.close()
+        self.pagina.wait_for_selector(f"{quote} .aberto")
+        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei"])
+
+    def test_sem_area_de_transferencia_nao_abre_nem_anota_sozinho(self):
+        self.falhar_copia("undefined")
+
+    def test_copia_negada_depois_do_toque_nao_abre_nem_anota_sozinho(self):
+        negada = "{writeText: () => new Promise((_, nao) => setTimeout(() => nao(new Error('negada')), 300))}"
+        self.falhar_copia(negada)
 
     def test_nao_serve_tira_da_lista_e_ate_esvaziar(self):
         self.entrar()

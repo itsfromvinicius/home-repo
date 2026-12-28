@@ -17,7 +17,8 @@ PEDIDAS = 5
 MAIOR_POST = 280
 ABERTOS = ("nova", "proposta")
 NO_APP = "conversa privada"
-JA_NA_FILA = "já está na fila"
+JA_NO_APP = ("já está na fila", "a tela já tem este texto")
+ONDE_O_APP_RODA = ("systemctl", "--user", "show", "meus-posts", "-p", "WorkingDirectory", "--value")
 FORMATOS = {
     "texto sem imagem": "uma coisa que aconteceu e se entende sem ver nada",
     "texto com imagem": "dois ou mais números ou resultados que o olho compara numa olhada",
@@ -104,7 +105,14 @@ def _da_voz(pasta):
     for ideia in banco.ler(pasta):
         ultima = ideia["provas"][-1]
         zap = _ultima_data([p for p in ideia["provas"] if p["origem"] == "zap"])
-        yield {"id": ideia["id"], "formato": ideia["formato"], "base": ideia["ideia"], "de": ultima["trecho"], "data": ultima["data"], "zap": zap}
+        yield {
+            "id": ideia["id"],
+            "formato": ideia["formato"],
+            "base": ideia["ideia"],
+            "de": ultima["trecho"],
+            "data": ultima["data"],
+            "zap": zap,
+        }
 
 
 def _livre(candidata, serve):
@@ -112,7 +120,9 @@ def _livre(candidata, serve):
 
 
 def _candidatas(pasta, serve):
-    fora = _decididos(pasta) | _mostradas_como_ideia(pasta) | {i["id"] for i in ideias.ler(pasta) if i["estado"] != "nova"}
+    fora = (
+        _decididos(pasta) | _mostradas_como_ideia(pasta) | {i["id"] for i in ideias.ler(pasta) if i["estado"] != "nova"}
+    )
     todas = {}
     for candidata in [*_do_coletor(pasta), *_da_voz(pasta)]:
         if not _livre(candidata, serve):
@@ -124,12 +134,18 @@ def _candidatas(pasta, serve):
 
 
 def _voz(pasta, caminho):
-    aceitas = [r["texto"] for r in regras.ler(pasta / "voz/regras.jsonl") if r["classe"] == "voz" and r.get("perfil") == "aceita"]
+    aceitas = [
+        r["texto"]
+        for r in regras.ler(pasta / "voz/regras.jsonl")
+        if r["classe"] == "voz" and r.get("perfil") == "aceita"
+    ]
     return {"perfil": caminho.read_text(encoding="utf-8") if caminho.exists() else "", "regras": aceitas}
 
 
 def _redigir(escolhidas, voz, perguntar):
-    material = voz | {"ideias": [{"n": n, "ideia": c["base"], "frase_dele": c["de"]} for n, c in enumerate(escolhidas, 1)]}
+    material = voz | {
+        "ideias": [{"n": n, "ideia": c["base"], "frase_dele": c["de"]} for n, c in enumerate(escolhidas, 1)]
+    }
     resposta = perguntar(PEDIDO + json.dumps(material, ensure_ascii=False))
     lida = json.loads(resposta[resposta.find("{") : resposta.rfind("}") + 1])
     posts = lida.get("posts") if isinstance(lida, dict) else None
@@ -143,7 +159,9 @@ def _posts(escolhidas, escritos, serve):
     for n, candidata in enumerate(escolhidas, 1):
         escrito = escritos.get(n, {})
         textos = {lingua: str(escrito.get(lingua, "")).strip() for lingua in ("en", "pt")}
-        if len(textos["en"]) <= MAIOR_POST and all(t and serve(t) and not fora_do_post.fora(t) and not regras.LINK.search(t) for t in textos.values()):
+        if len(textos["en"]) <= MAIOR_POST and all(
+            t and serve(t) and not fora_do_post.fora(t) and not regras.LINK.search(t) for t in textos.values()
+        ):
             item = {campo: candidata[campo] for campo in ("id", "formato", "de", "data")}
             item |= {campo: candidata[campo] for campo in ("zap", "anotada") if candidata.get(campo)}
             if escrito.get("formato") in tuple(FORMATOS):
@@ -175,19 +193,37 @@ def _aprendizados(pasta, serve):
     fora, mostradas = _decididos(pasta), _mostradas(pasta)
     ditos = _ditos(pasta)
     livres = [
-        (r, prova) for r in regras.ler(pasta / "voz/regras.jsonl")
-        if r["id"] not in fora and not r.get("perfil") and r["classe"] in ("voz", "pensa") and regras.estado(r) != "conflito"
+        (r, prova)
+        for r in regras.ler(pasta / "voz/regras.jsonl")
+        if r["id"] not in fora
+        and not r.get("perfil")
+        and r["classe"] in ("voz", "pensa")
+        and regras.estado(r) != "conflito"
         and (prova := _prova(r, ditos))
     ]
     livres.sort(
-        key=lambda par: (par[0]["id"] not in mostradas, par[1]["origem"] == ditado.ORIGEM, par[1]["data"], par[0]["vezes"]),
+        key=lambda par: (
+            par[0]["id"] not in mostradas,
+            par[1]["origem"] == ditado.ORIGEM,
+            par[1]["data"],
+            par[0]["vezes"],
+        ),
         reverse=True,
     )
     itens = []
     for regra, prova in livres:
         if serve(regra["texto"]) and serve(prova["trecho"]):
             tipo = "voz" if regra["classe"] == "voz" else "trabalho"
-            itens.append({"id": regra["id"], "tipo": tipo, "regra": regra["texto"], "frase": prova["trecho"], "data": prova["data"], "estado": "proposta"})
+            itens.append(
+                {
+                    "id": regra["id"],
+                    "tipo": tipo,
+                    "regra": regra["texto"],
+                    "frase": prova["trecho"],
+                    "data": prova["data"],
+                    "estado": "proposta",
+                }
+            )
     um_de_cada = [next((i for i in itens if i["tipo"] == tipo), None) for tipo in ("voz", "trabalho")]
     primeiros = [i for i in um_de_cada if i]
     return [*primeiros, *(i for i in itens if i not in primeiros)][:QUANTAS]
@@ -222,13 +258,22 @@ def _no_banco(pasta, numero, estado):
         ideias.mudar_estado(pasta, numero, estado)
 
 
+def _app_no_ar():
+    feito = subprocess.run(ONDE_O_APP_RODA, capture_output=True, text=True, timeout=20, check=False)
+    if not feito.stdout.strip():
+        raise ValueError("não achei a pasta do app de posts")
+    return feito.stdout.strip()
+
+
 def _guardar(opcoes, item):
     with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as pedido:
-        json.dump([{"partes": [item["en"]], "origem": NO_APP}], pedido, ensure_ascii=False)
+        json.dump([{"partes": [item["en"]], "pt": item["pt"], "origem": NO_APP}], pedido, ensure_ascii=False)
         pedido.flush()
         comando = [sys.executable, "-m", "scripts.posts_x", "incluir", pedido.name]
-        feito = subprocess.run(comando, cwd=opcoes.app, capture_output=True, text=True, timeout=120, check=False)
-    if feito.returncode and JA_NA_FILA not in feito.stderr:
+        feito = subprocess.run(
+            comando, cwd=opcoes.app or _app_no_ar(), capture_output=True, text=True, timeout=120, check=False
+        )
+    if feito.returncode and not any(aviso in feito.stderr for aviso in JA_NO_APP):
         raise ValueError("o app não aceitou o rascunho")
     _no_banco(opcoes.pasta, item["id"], "rascunho")
     return "guardada", "Guardado no app como rascunho. Nada foi publicado nem agendado."
@@ -282,7 +327,7 @@ def argumentos(lista):
     analisador.add_argument("id", nargs="?", default="")
     analisador.add_argument("--pasta", type=Path, default=CASA / "video-dados/persona")
     analisador.add_argument("--perfil", type=Path, default=CASA / "pessoal/voz/perfil.md")
-    analisador.add_argument("--app", type=Path, default=CASA / "worktrees/home-repo-x-clique")
+    analisador.add_argument("--app", type=Path, help="sem isto, a pasta de onde o app no ar roda")
     return analisador.parse_args(lista)
 
 

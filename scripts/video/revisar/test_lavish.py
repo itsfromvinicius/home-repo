@@ -23,8 +23,15 @@ def porta_livre():
 
 
 def ambiente(estado, porta):
-    return {**os.environ, "LAVISH_AXI_PORT": str(porta), "LAVISH_AXI_STATE_DIR": str(estado), "LAVISH_AXI_NO_OPEN": "1",
-            "LAVISH_AXI_IDLE_TIMEOUT_MS": "off", "LAVISH_AXI_DISCONNECT_GRACE_MS": "off", "LAVISH_AXI_TELEMETRY": "0"}
+    return {
+        **os.environ,
+        "LAVISH_AXI_PORT": str(porta),
+        "LAVISH_AXI_STATE_DIR": str(estado),
+        "LAVISH_AXI_NO_OPEN": "1",
+        "LAVISH_AXI_IDLE_TIMEOUT_MS": "off",
+        "LAVISH_AXI_DISCONNECT_GRACE_MS": "off",
+        "LAVISH_AXI_TELEMETRY": "0",
+    }
 
 
 def abrir_no_lavish(html, env, porta):
@@ -49,7 +56,8 @@ def quadro_da_pagina(pagina):
     raise AssertionError("a página revisar não apareceu dentro do Lavish")
 
 
-@unittest.skipUnless(sync_playwright and shutil.which("ffmpeg") and shutil.which("npx"), "playwright, ffmpeg ou npx ausente: use o venv do vídeo")
+@unittest.skipUnless(shutil.which("ffmpeg"), "sem ffmpeg")
+@unittest.skipUnless(sync_playwright and shutil.which("npx"), "playwright ou npx ausente: use o venv do vídeo")
 class PaginaDentroDoLavish(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -100,7 +108,12 @@ class PaginaDentroDoLavish(unittest.TestCase):
         sandbox = pagina.evaluate("document.querySelector('iframe').getAttribute('sandbox')")
         self.assertNotIn("allow-modals", sandbox)
         _, quadro = self.abrir()
-        self.assertEqual(quadro.evaluate("(() => { try { localStorage.length; return 'liberado'; } catch (e) { return 'bloqueado'; } })()"), "bloqueado")
+        self.assertEqual(
+            quadro.evaluate(
+                "(() => { try { localStorage.length; return 'liberado'; } catch (e) { return 'bloqueado'; } })()"
+            ),
+            "bloqueado",
+        )
 
     def test_nota_digitada_sobrevive_ao_reload_dentro_do_lavish_e_o_selo_aparece(self):
         pagina, quadro = self.abrir()
@@ -144,7 +157,9 @@ class PaginaDentroDoLavish(unittest.TestCase):
             acao()
         janela = aberta.value
         janela.set_default_timeout(8000)
-        janela.wait_for_function("window.R && document.querySelector('.app.grande') && document.getElementById('video-new').readyState >= 2")
+        janela.wait_for_function(
+            "window.R && document.querySelector('.app.grande') && document.getElementById('video-new').readyState >= 2"
+        )
         return janela
 
     def escrever(self, janela, texto):
@@ -165,7 +180,9 @@ class PaginaDentroDoLavish(unittest.TestCase):
         self.assertTrue(quadro.locator("#fora").is_visible())
         janela.keyboard.press("ArrowRight")
         janela.wait_for_function("document.fullscreenElement !== null")
-        largura, altura = janela.evaluate("[document.getElementById('tela').offsetWidth / innerWidth, document.getElementById('tela').offsetHeight / innerHeight]")
+        largura, altura = janela.evaluate(
+            "[document.getElementById('tela').offsetWidth / innerWidth, document.getElementById('tela').offsetHeight / innerHeight]"
+        )
         self.assertGreater(max(largura, altura), 0.9)
         self.escrever(janela, "nota feita na tela cheia")
         janela.keyboard.press("Enter")

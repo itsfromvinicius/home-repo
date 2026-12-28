@@ -65,9 +65,12 @@ def _bytes(pasta, nome):
 
 def _aprovado(pasta, numero):
     post = next((p for p in revisar.ler(pasta)["posts"] if p["id"] == numero), None)
+    segurado = {"texto": "", "imagem": "", "segurado": True, "revisao": numero}
     if not post or post["estado"] not in ("aprovado", "postado"):
-        return {"texto": "", "imagem": "", "segurado": True, "revisao": numero}
+        return segurado
     versao = post["versoes"][-1]
+    if revisar.tem_video(versao):
+        return segurado | {"video": True}
     novo = revisar._para_postar(versao) | {"peca": post.get("peca"), "revisao": numero}
     if versao.get("resposta"):
         novo["resposta"] = revisar._para_postar(versao["resposta"])
@@ -134,6 +137,8 @@ def completar_links(pasta):
 
 def porque_nao_abrir(pasta, numero, versao):
     post = carregar(pasta, numero)[0]
+    if post.get("video"):
+        return revisar.SO_PELO_ROBO
     if post.get("segurado"):
         return "este post voltou para a revisão. Recarregue a página"
     if post["versao"] != versao:

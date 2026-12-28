@@ -73,9 +73,10 @@ class TesteDaAtencao(Base):
         self.passa(pr("BAIXA", registros=[revisao(risco="MÉDIA")]), "atenção MÉDIA")
         self.passa(pr("MÉDIA", registros=[revisao(risco="BAIXA")]), "atenção MÉDIA")
 
-    def test_so_a_pr_alta_diz_que_foi_provada(self):
-        self.assertNotIn(FRASE, conferir(pr("MÉDIA"))[1])
-        self.assertIn(FRASE, conferir(pr("ALTA", prova(), registros=[revisao(risco="ALTA")]))[1])
+    def test_so_a_pr_alta_diz_que_a_secao_foi_conferida(self):
+        trecho = "seção Prova real conferida"
+        self.assertNotIn(trecho, conferir(pr("MÉDIA"))[1])
+        self.assertIn(trecho, conferir(pr("ALTA", prova(), registros=[revisao(risco="ALTA")]))[1])
 
 
 class TesteDaRevisao(Base):
@@ -129,7 +130,7 @@ class TesteDaRevisao(Base):
 
 class TesteDaProva(Base):
     def test_caminho_sensivel_pede_a_prova_e_alta_limpa_passa(self):
-        self.passa(pr("ALTA", prova(), arquivos=["AGENTS.md", "wiki/x.md"]), FRASE)
+        self.passa(pr("ALTA", prova(), arquivos=["AGENTS.md", "wiki/x.md"]), "seção Prova real conferida")
         dados = pr("BAIXA", arquivos=["AGENTS.md"])
         self.falha(dados, "mexe em caminho sensível", "não tem a seção")
 
@@ -153,7 +154,7 @@ class TesteDaProva(Base):
         self.assertIn("não explica", falta_da_prova(prova(explicacao=repetida), HEAD))
 
     def test_prova_em_bloco_de_codigo_nao_conta(self):
-        self.assertIn("não tem a linha", falta_da_prova(f"## Prova real\n```\n{FRASE}\n```\nHead: {HEAD}\n", HEAD))
+        self.assertIn("não explica", falta_da_prova(f"## Prova real\n```\n{FRASE}\n```\nHead: {HEAD}\n", HEAD))
         texto = prova(explicacao="```\n" + "saída do teste " * 5 + "\n```")
         self.assertIn("não explica", falta_da_prova(texto, HEAD))
 
@@ -162,7 +163,14 @@ class TesteDaProva(Base):
             self.assertIn("prova parcial", falta_da_prova(prova() + marca, HEAD))
 
     def test_cada_forma_da_marca_parcial(self):
-        for marca in ("não coberto", "NÃO COBERTA", "nao-cobertos", "NÃO - COBERTAS", "não\ncoberto", "_NÃO_ `COBERTO`"):
+        for marca in (
+            "não coberto",
+            "NÃO COBERTA",
+            "nao-cobertos",
+            "NÃO - COBERTAS",
+            "não\ncoberto",
+            "_NÃO_ `COBERTO`",
+        ):
             with self.subTest(marca=marca):
                 self.assertTrue(marca_de_prova_parcial(marca).startswith("NAO COBERT"))
         for marca in ("bloqueado", "Bloqueada", "BLOQUEADOS", "bloqueadas"):
@@ -186,8 +194,12 @@ class TesteDaIssue(unittest.TestCase):
 
     def test_url_com_sobra_ou_de_outro_lugar_reprova(self):
         for url in (
-            f"https://github.com/{REPO}/issues/12/x", f"https://github.com/{REPO}/pull/12", f"http://github.com/{REPO}/issues/1",
-            "https://github.com/dono/homeXrepo/issues/12", f"https://github.com/{REPO}/issues/", f"veja https://github.com/{REPO}/issues/1",
+            f"https://github.com/{REPO}/issues/12/x",
+            f"https://github.com/{REPO}/pull/12",
+            f"http://github.com/{REPO}/issues/1",
+            "https://github.com/dono/homeXrepo/issues/12",
+            f"https://github.com/{REPO}/issues/",
+            f"veja https://github.com/{REPO}/issues/1",
         ):
             with self.subTest(url=url):
                 self.assertIn("não tem a URL completa", self.falta("Closes " + url))
@@ -248,8 +260,14 @@ class TesteDoComando(unittest.TestCase):
 
     def test_ambiente_incompleto_mostra_o_uso_sem_chamar_o_github(self):
         for mudanca in (
-            {"GITHUB_REPOSITORY": None}, {"GITHUB_REPOSITORY": ""}, {"PR": None}, {"PR": "7x"}, {"PR": ""},
-            {"HEAD": None}, {"HEAD": HEAD[:39]}, {"HEAD": HEAD + "a"},
+            {"GITHUB_REPOSITORY": None},
+            {"GITHUB_REPOSITORY": ""},
+            {"PR": None},
+            {"PR": "7x"},
+            {"PR": ""},
+            {"HEAD": None},
+            {"HEAD": HEAD[:39]},
+            {"HEAD": HEAD + "a"},
         ):
             with self.subTest(mudanca=mudanca):
                 codigo, saida, ler = self.rodar(**mudanca)

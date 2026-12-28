@@ -256,6 +256,7 @@ def comando(a):
         pedida=crew.time.time(),
         chefe=crew.module("crew_chefes").quem_sou(),
     )
+    crew.module("crew_ditado").mesclar(a, alvo)
     conferir_pedido(ficha, a.sha)
     os.makedirs(pasta(), exist_ok=True)
     with trancado():
@@ -274,4 +275,5 @@ def registrar(sub):
     s.add_argument("alvo", help="N (home-repo), <repo>#N ou <dono/repo>#N")
     s.add_argument("sha", nargs="?", help="o commit conferido, inteiro; se a branch mudar, não junta")
     s.add_argument("--cancelar", action="store_true", help="desiste de um pedido que ainda não foi juntado")
+    crew.module("crew_ditado").argumentos(s)
     s.set_defaults(fn=comando)

@@ -308,6 +308,14 @@ def dos_avisos(caixa, itens):
 
 
 def cobrar(agora_mesmo=False):
+    try:
+        soltar_presas(agora_mesmo)
+    except (Fail, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return str(getattr(e, "error", e))
+    return ""
+
+
+def soltar_presas(agora_mesmo):
     if not ligado():
         return
     antes, agora, onde = historia(), crew.time.time(), arquivo("filtro.jsonl")

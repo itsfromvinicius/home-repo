@@ -186,9 +186,11 @@ def mesma_do_chief(entry, texto):
     return entry.get("answer") == texto and entry.get("via") != "pagina"
 
 
-def fechar_com(ident, texto):
+def fechar_com(a):
+    ident, texto = a.id.upper(), a.answer
     with crew.module("crew_decisoes").trancado():
-        entry = crew.decisions().get(ident)
+        decisoes = crew.decisions()
+        entry = decisoes.get(ident)
         if not entry:
             raise Fail("answer", "no decision %r (see `mesa`)" % ident)
         if entry.get("status") == "closed":
@@ -205,6 +207,8 @@ def fechar_com(ident, texto):
             )
         if entry.get("status") != "open" and not a_caminho(entry):
             return entry, None
+        if entry.get("status") == "open":
+            crew.module("crew_ditado").responder(a, entry, decisoes)
         feito = dict(
             crew.module("crew_decisoes").LIMPA,
             id=ident,
@@ -230,8 +234,9 @@ def nao_chegou(volta):
     return (nota or "").startswith("not delivered")
 
 
-def responder_e_levar(ident, texto, levar):
-    entry, feito = fechar_com(ident, texto)
+def responder_e_levar(a, levar):
+    ident, texto = a.id.upper(), a.answer
+    entry, feito = fechar_com(a)
     if feito is None:
         return entry, None, True
     try:
@@ -248,7 +253,7 @@ def responder_e_levar(ident, texto, levar):
 
 
 def answer(a):
-    entry, note, repetida = responder_e_levar(a.id.upper(), a.answer, lambda entry: entregar(entry, a.answer))
+    entry, note, repetida = responder_e_levar(a, lambda entry: entregar(entry, a.answer))
     return dict(ok=True, id=entry["id"], worker=entry["worker"], delivered=note is None, note=note, repetida=repetida)
 
 

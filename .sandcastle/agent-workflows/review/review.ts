@@ -33,7 +33,7 @@ const result = await runWithExtraction({
 const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 const hunks = diffLines(git("diff", `origin/${BASE_REF}...HEAD`));
-const { comments: found }: z.infer<typeof reviewSchema> = result.output;
+const { comments: found, ...results }: z.infer<typeof reviewSchema> = result.output;
 const inDiff = ({ path: file, line }: { path: string; line: number }) => hunks.get(file)?.has(line) ?? false;
 const posted = found.filter(inDiff);
 const dropped = found.filter((comment) => !inDiff(comment));
@@ -45,6 +45,8 @@ const verdict = fs.existsSync(VERDICT)
   ? fs.readFileSync(VERDICT, "utf8")
   : "The review run produced no verdict. See the logs. Re-add `agent:review` to retry.\n";
 fs.writeFileSync(VERDICT, addLeftFindings(verdict, posted, dropped));
+
+writeJson("review-findings.json", { ...results, findings: found });
 
 writeJson("review-comments.json", {
   commit_id: git("rev-parse", "HEAD").trim(),

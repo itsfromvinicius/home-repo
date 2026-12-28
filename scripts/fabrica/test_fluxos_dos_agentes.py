@@ -10,7 +10,14 @@ from pathlib import Path
 from scripts.fabrica import porteiro
 
 RAIZ = Path(__file__).resolve().parents[2]
-FLUXOS = {"implement": "agent:implement", "review": "agent:review", "explore": "agent:explore"}
+FLUXOS = {
+    "implement": "agent:implement",
+    "review": "agent:review",
+    "explore": "agent:explore",
+    "implement-pr": "agent:implement",
+}
+DE_PR = ("review", "implement-pr")
+CHAVE = {"implement-pr": " && vars.FABRICA_REVISAO == 'ligada'"}
 
 
 def jobs(nome):
@@ -44,6 +51,15 @@ def prints_recebidos(nome, prints):
 
 
 class Fluxos(unittest.TestCase):
+    def test_prompts_deixam_a_suite_inteira_para_o_ci(self):
+        for nome in ("implement", *DE_PR):
+            with self.subTest(nome=nome):
+                prompt = (RAIZ / f".sandcastle/agent-workflows/{nome}/prompt.md").read_text(encoding="utf-8")
+                comandos = re.findall(r"freios\.py --tudo[^`\n]*", prompt)
+                self.assertEqual(comandos, ["freios.py --tudo --sem-testes --base origin/{{BASE_REF}}"])
+                self.assertIn("unittest <affected modules>", prompt)
+                self.assertNotIn("unittest discover", prompt)
+
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
             _, partes = jobs(nome)
@@ -60,7 +76,7 @@ class Fluxos(unittest.TestCase):
             _, partes = jobs(nome)
             with self.subTest(nome=nome):
                 self.assertIn(
-                    f"    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == '{rotulo}'\n",
+                    f"    if: vars.FABRICA_AGENTES == 'ligada'{CHAVE.get(nome, '')} && github.event.label.name == '{rotulo}'\n",
                     partes["liberar"],
                 )
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
@@ -80,32 +96,82 @@ class Fluxos(unittest.TestCase):
             self.assertNotRegex(jobs(nome)[0], r"gh pr merge|/merge|--force|--auto|HEAD:refs|write-all|: write")
 
     def test_so_o_job_do_agente_abre_o_codigo_da_pr(self):
-        texto, partes = jobs("review")
-        self.assertIn("  pull_request:\n    types: [labeled]\n", texto)
-        self.assertNotIn("pull_request_target", texto)
         principal = "        with:\n          ref: ${{ github.event.repository.default_branch }}\n"
-        for nome, parte in partes.items():
-            abertos = [pedaco.split("\n", 1)[1] for pedaco in parte.split("actions/checkout@")[1:]]
-            fora = [aberto for aberto in abertos if not aberto.startswith(principal)]
-            self.assertEqual(1 if nome == "review" else 0, len(fora), nome)
+        for fluxo in DE_PR:
+            texto, partes = jobs(fluxo)
+            self.assertIn("  pull_request:\n    types: [labeled]\n", texto)
+            self.assertNotIn("pull_request_target", texto)
+            for nome, parte in partes.items():
+                abertos = [pedaco.split("\n", 1)[1] for pedaco in parte.split("actions/checkout@")[1:]]
+                fora = [aberto for aberto in abertos if not aberto.startswith(principal)]
+                self.assertEqual(1 if nome == fluxo else 0, len(fora), nome)
+
+    def test_revisao_e_conserto_da_mesma_pr_nao_correm_juntos(self):
+        for fluxo in DE_PR:
+            self.assertIn("format('agent-mutate-pr-{0}', github.event.pull_request.number)", jobs(fluxo)[0])
+
+    def test_o_registro_sai_do_job_confiavel_e_so_com_a_chave_da_revisao(self):
+        _, partes = jobs("review")
+        self.assertNotIn("registro_do_revisor", partes["review"])
+        passo = partes["publish"].split("- name: Write the review record\n")[1]
+        self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
+        self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
+
+    def test_a_pr_nasce_com_as_linhas_do_registro(self):
+        publicar = jobs("implement")[1]["publish"]
+        self.assertLess(publicar.index('entrega completar "$body_file"'), publicar.index("gh pr create"))
+
+    def test_revisao_so_entrega_arvore_limpa(self):
+        trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
+        self.assertIn("exit 1", trecho)
+
+    def test_o_ramo_nao_decide_a_entrada(self):
+        for nome in (*DE_PR, "loop"):
+            self.assertNotIn("agent/issue-", jobs(nome)[0])
+        for nome in DE_PR:
+            self.assertIn("agent:loop", jobs(nome)[1]["liberar"])
+        self.assertIn("steps.liberar.outputs.limpo", jobs("review")[1]["liberar"])
+
+    def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
+        texto, partes = jobs("loop")
+        self.assertEqual(["next-step"], list(partes))
+        self.assertNotIn("concurrency:", texto.split("jobs:")[0])
+        self.assertIn("    concurrency:\n      group: agent-loop-", partes["next-step"])
+        self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
+        self.assertIn("head_repository.full_name == github.repository", texto)
+        self.assertIn("github.event.label.name == 'agent:blocked'", texto)
+        self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", texto)
+        self.assertEqual(1, texto.count("actions/checkout@"))
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", texto)
+        self.assertNotRegex(texto, r"--admin|run: .*\$\{\{")
+        nomes = re.findall(r"(?m)^      - (\S.*)$", texto.split("types:")[0])
+        primeiras = [um.read_text(encoding="utf-8").split("\n")[0] for um in (RAIZ / ".github/workflows").glob("*.yml")]
+        for nome in nomes:
+            self.assertEqual(1, primeiras.count(f"name: {nome}"), nome)
+        self.assertEqual(4, len(nomes))
 
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
-        parte = jobs("review")[1]["review"]
+        for fluxo in DE_PR:
+            with self.subTest(fluxo=fluxo):
+                self.conferir_o_que_roda(jobs(fluxo)[1][fluxo])
+
+    def conferir_o_que_roda(self, parte):
+        self.assertIn('git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios', parte)
+        self.assertIn('PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega', parte)
         ate_a_chave = parte[: parte.index("- name: Pack")]
         lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
         esperados = {
             ".githooks",
-            ".sandcastle",
             "scripts/freios",
             "scripts/freios/requirements.txt",
             "scripts/video/requirements-montar.txt",
-            "scripts/fabrica/blindar.sh",
-            ".sandcastle/agent-workflows/review/review.ts",
         }
         self.assertEqual(esperados, set(lidos))
         self.assertNotIn("python -m", ate_a_chave)
         for caminho in [
             *esperados,
+            ".sandcastle",
+            "scripts/fabrica/blindar.sh",
             ".npmrc",
             "tsconfig.json",
             "node_modules",

@@ -8,11 +8,12 @@ from pathlib import Path
 
 from scripts.fabrica import porteiro
 from scripts.fabrica.agente import PERMISSOES
+from scripts.freios.github_api import corpos_em_ordem
+from scripts.freios.registro_da_pr import falta_da_revisao
 
-FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "corrigir.yml")
+FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml")
 PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
 AVISO = "<!-- factory:status -->"
-RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
 
 
@@ -52,11 +53,39 @@ def execucoes_de_hoje(repo):
     return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
 
 
+def revisada(repo, pr):
+    fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
+    dados = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
+    return not falta_da_revisao(corpos_em_ordem(dados), pr["head"]["sha"], pr["user"]["login"])
+
+
+def rascunho_externo(repo, pr):
+    if not pr.get("draft"):
+        return False
+    if not porteiro.da_fabrica(pr, repo):
+        return True
+    origem = gh(f"repos/{repo}/actions/runs/{pr['head']['ref'].rsplit('-', 1)[1]}")
+    return origem["path"] != ".github/workflows/agent-implement.yml" or origem["event"] != "issues"
+
+
 def revisao_manual(repo, pr):
+    if rascunho_externo(repo, pr):
+        return "tire a PR do rascunho antes de etiquetar"
     caminho = f"repos/{repo}/pulls/{pr['number']}"
     motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
     mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
+
+
+def resultado(evento, repo, motivo):
+    if not motivo and "pull_request" in evento:
+        motivo = revisao_manual(repo, evento["pull_request"])
+        if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
+            return "limpo=sim"
+    if motivo:
+        print(f"::warning::Recusado: {motivo}.")
+        return f"liberado=\nmotivo={motivo}"
+    return "liberado=sim"
 
 
 def liberar(ambiente):
@@ -73,11 +102,8 @@ def liberar(ambiente):
         "hoje": execucoes_de_hoje(repo),
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
-    if not motivo and "pull_request" in evento:
-        motivo = revisao_manual(repo, evento["pull_request"])
-    print(f"::warning::Recusado: {motivo}." if motivo else "Liberado.")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
-        saida.write(f"liberado={'' if motivo else 'sim'}\n")
+        saida.write(resultado(evento, repo, motivo) + "\n")
 
 
 def ler_issue(repo, numero):
@@ -134,7 +160,7 @@ def lote(ambiente):
 
 
 def numero_do_ticket(repo, ramo, corpo):
-    da_fabrica = RAMO.fullmatch(ramo)
+    da_fabrica = porteiro.RAMO.fullmatch(ramo)
     fecha = re.search(
         rf"(?i)\b(?:closes|fixes|resolves) (?:#|https://github\.com/{re.escape(repo)}/issues/)([0-9]+)", corpo
     )
