@@ -190,18 +190,22 @@ def _procurar(pagina, partes, achados, espera):
 
 
 @contextlib.contextmanager
-def _limites_vistos(partes, achados):
-    limites = []
+def _barrar_se_limitou(partes, achados):
+    limites, erro = [], None
     try:
         yield limites
-    finally:
-        if limites and len(achados) < len(partes):
-            raise Bloqueio(LIMITOU)
+    except Exception as visto:
+        erro = visto
+    mais_especifico = isinstance(erro, Bloqueio) and str(erro) != SESSAO_CAIU
+    if limites and len(achados) < len(partes) and not mais_especifico:
+        raise Bloqueio(LIMITOU) from erro
+    if erro:
+        raise erro
 
 
 def confirmar(pagina, base, partes, achados):
     desde = time.time() - FOLGA_DO_RELOGIO
-    with _limites_vistos(partes, achados) as limites:
+    with _barrar_se_limitou(partes, achados) as limites:
         _procurar(pagina, partes, achados, (ESPERA_NA_TELA, desde, limites))
         for _ in range(3):
             if 0 in achados:

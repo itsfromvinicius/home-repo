@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from scripts.posts_x import destino, vps_tela
+from scripts.posts_x import destino, site, vps_tela
 from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.test_vps import ComVps
 from scripts.posts_x.veredito_do_robo import veredito
@@ -29,16 +29,23 @@ class LimiteQuePisca(ComVps):
         self.post(("one", 0))
         self.assertEqual(self.fase_e_parado("pisca_limite_no_ar"), ("saiu", False))
 
-    def test_erro_na_confirmacao_nao_apaga_o_limite_ja_visto(self):
-        self.post(("one", 0))
+    def test_depois_do_limite_so_um_aviso_mais_especifico_troca_o_motivo(self):
         procurar = vps_tela._procurar
+        for erro, motivo in (
+            (TimeoutError(), vps_tela.LIMITOU),
+            (vps_tela.Bloqueio(destino.SESSAO_CAIU), vps_tela.LIMITOU),
+            (vps_tela.Bloqueio(site.PEDIU), site.PEDIU),
+        ):
 
-        def procurar_e_cair(*partes):
-            procurar(*partes)
-            raise TimeoutError
+            def procurar_e_cair(*partes, erro=erro):
+                procurar(*partes)
+                raise erro
 
-        with mock.patch.object(vps_tela, "_procurar", procurar_e_cair):
-            self.assertEqual(self.fase_e_parado("pisca_limite"), ("duvida", True))
+            with self.subTest(repr(erro)), mock.patch.object(vps_tela, "_procurar", procurar_e_cair):
+                self.setUp()
+                self.post(("one", 0))
+                self.assertEqual(self.fase_e_parado("pisca_limite"), ("duvida", True))
+                self.assertEqual((self.pasta / destino.PARADO).read_text(encoding="utf-8"), motivo)
 
     def test_post_perdido_sem_aviso_nao_para_o_robo(self):
         self.post(("one", 0))
