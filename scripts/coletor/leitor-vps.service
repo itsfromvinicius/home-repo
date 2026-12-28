@@ -1,5 +1,5 @@
 [Unit]
-Description=Leitura do X pelo Chrome da VPS: sininho e o que estiver na vez
+Description=Leitura do X pelo Chrome da VPS: bookmarks, Seguindo ou posts dele, um por vez
 
 [Service]
 Type=oneshot
