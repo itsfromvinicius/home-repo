@@ -1,7 +1,7 @@
 import json
 import re
-from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from collections import defaultdict
+from datetime import datetime, time, timedelta
 from statistics import median
 
 from scripts.coletor import guarda
@@ -39,57 +39,76 @@ def _seguidores(pasta, dia):
     serie = {_local(item).date(): item for item in guarda.ler(pasta) if type(item.get("total")) is int}
     hoje, ontem, anterior = (serie.get(dia - dias) for dias in (timedelta(0), DIA, SEMANA))
     if hoje is None:
-        return {"hoje": None, "dia": None, "semana": None}, None, None
+        return {"hoje": None, "dia": None, "semana": None}, (None, None)
     resumo = {
         "hoje": hoje["total"],
         "dia": hoje["total"] - ontem["total"] if ontem else None,
         "semana": hoje["total"] - anterior["total"] if anterior else None,
         "hora": _local(hoje).strftime("%H:%M"),
     }
-    return resumo, ontem, hoje
+    return resumo, (ontem, hoje)
 
 
-def _avisos(caminho, inicio, fim):
-    try:
-        linhas = caminho.read_text(encoding="utf-8").splitlines()
-    except OSError:
+def _aviso(linha):
+    aviso = json.loads(linha)
+    if aviso["tipo"] in ("curtida", "resposta"):
         return None
+    if aviso["tipo"] != "seguidor":
+        raise ValueError("tipo de aviso não reconhecido")
+    data = datetime.fromisoformat(aviso["data"])
+    if not data.tzinfo or not isinstance(aviso["id"], str) or not aviso["id"]:
+        raise ValueError("aviso sem identificador ou horário")
+    return aviso["id"], data.astimezone(FUSO)
+
+
+def _avisos(caminho):
     vistos = {}
-    for linha in linhas:
-        try:
-            aviso = json.loads(linha)
-            if aviso["tipo"] != "seguidor":
-                continue
-            data = datetime.fromisoformat(aviso["data"])
-            if data.tzinfo and inicio < data <= fim and isinstance(aviso["id"], str) and aviso["id"]:
-                vistos.setdefault(aviso["id"], data.astimezone(FUSO))
-        except (ValueError, KeyError, TypeError):
-            continue
-    return vistos.values()
+    try:
+        for linha in caminho.read_text(encoding="utf-8").splitlines():
+            if linha.strip() and (aviso := _aviso(linha)) is not None:
+                ident, data = aviso
+                vistos.setdefault(ident, data)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return None
+    return sorted(vistos.values())
 
 
 def _hora(data):
     return data.replace(minute=0, second=0, microsecond=0)
 
 
-def _coincidencias(caminho, ontem, hoje, posts):
-    if not (ontem and hoje) or (avisos := _avisos(caminho, _local(ontem), _local(hoje))) is None:
-        return None
-    horas = Counter(map(_hora, avisos))
+def _horarios(avisos, posts):
+    horas = defaultdict(list)
+    for aviso in avisos:
+        horas[_hora(aviso)].append(aviso.strftime("%H:%M"))
     por_hora = defaultdict(list)
     for post in posts:
         hora = _hora(_local(post))
         if hora in horas:
             por_hora[hora].append(_post(post))
+    return [
+        {"hora": hora.strftime("%d/%m %Hh"), "horarios": minutos, "posts": por_hora[hora]}
+        for hora, minutos in horas.items()
+    ]
+
+
+def _coincidencias(caminho, dia, leituras, posts):
+    if (avisos := _avisos(caminho)) is None:
+        return None
+    hoje_desde = datetime.combine(dia, time.min, FUSO)
+    do_dia = [aviso for aviso in avisos if hoje_desde <= aviso < hoje_desde + DIA]
+    ontem, hoje = leituras
+    if not (ontem and hoje):
+        return {"liquido": None, "avisos": len(do_dia), "horas": _horarios(do_dia, posts)}
+    inicio, fim = _local(ontem), _local(hoje)
+    na_janela = [aviso for aviso in avisos if inicio < aviso <= fim]
+    visiveis = [aviso for aviso in na_janela if aviso < hoje_desde] + do_dia
     return {
+        "inicio": inicio.strftime("%d/%m %H:%M"),
+        "fim": fim.strftime("%d/%m %H:%M"),
         "liquido": hoje["total"] - ontem["total"],
-        "avisos": sum(horas.values()),
-        "inicio": _local(ontem).strftime("%d/%m %H:%M"),
-        "fim": _local(hoje).strftime("%d/%m %H:%M"),
-        "horas": [
-            {"hora": hora.strftime("%d/%m %H:%M"), "avisos": qtd, "posts": por_hora[hora]}
-            for hora, qtd in sorted(horas.items())
-        ],
+        "avisos": len(na_janela),
+        "horas": _horarios(visiveis, posts),
     }
 
 
@@ -180,12 +199,16 @@ def _na_semana(arquivo, dia, posts):
 
 def retrato(pasta, dia):
     bruto = pasta / "bruto"
-    posts = {item["id"]: item for item in guarda.ler(bruto / "x.jsonl") if item.get("tipo") in TIPOS}
+    posts = {
+        item["id"]: item | {"tipo": item.get("tipo_retrato", item["tipo"])}
+        for item in guarda.ler(bruto / "x.jsonl")
+        if item.get("tipo") in TIPOS
+    }
     pares = _na_semana(bruto / "x-medicoes.jsonl", dia, posts)
-    seguidores, ontem, hoje = _seguidores(bruto / SEGUIDORES, dia)
+    seguidores, leituras = _seguidores(bruto / SEGUIDORES, dia)
     return {
         "seguidores": seguidores,
         "dia": _do_dia([(post, medida) for post, medida, data in pares if data == dia]),
         "semana": _semana([(post, medida) for post, medida, _ in pares], posts.values(), _rotulos(pasta)),
-        "coincidencias": _coincidencias(bruto / SININHO, ontem, hoje, posts.values()),
+        "coincidencias": _coincidencias(bruto / SININHO, dia, leituras, posts.values()),
     }

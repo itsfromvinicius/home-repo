@@ -49,8 +49,9 @@ class Coleta(Base):
         leitor.caderno.gastar(ciclo, x_leitura.TETO_DO_CICLO - 19)
         with self.assertRaisesRegex(RuntimeError, "não devolveu"):
             list(leitor.seguidores())
+        self.assertEqual(list(leitor.seguidores()), [])
         with self.assertRaises(x_leitura.GastoAlto):
-            list(leitor.seguidores())
+            list(self.leitor(perfil, AGORA + DIA).seguidores())
         perfil.assert_called_once()
         self.assertEqual(guarda.ler(self.bruto / x_leitura.SEGUIDORES), [])
 
@@ -64,6 +65,22 @@ class Coleta(Base):
         self.assertEqual(guarda.ler(self.bruto / x_leitura.SEGUIDORES)[0]["total"], 7)
         self.assertEqual([item["id"] for item in guarda.ler(self.bruto / "x.jsonl")], ["x:1"])
         self.assertEqual(falso.enderecos, ["/2/users/42/tweets", "/2/users/42/mentions"])
+
+    def test_timeout_do_perfil_nao_repete_cobranca_nem_impede_posts(self):
+        falso = XFalso([post(1, AGORA - HORA)])
+        perfil = Mock(side_effect=TimeoutError)
+
+        def chamar(url, *args):
+            return perfil(url, *args) if "/users/me?" in url else falso(url, *args)
+
+        for agora in (AGORA, AGORA + HORA):
+            falso.agora = agora
+            with patch.object(coletor, "_leitor_x", return_value=self.leitor(chamar, agora)):
+                coletor._coletar_fonte("x", self.bruto / "x.jsonl", AGORA.date() - DIA)
+        self.assertEqual(perfil.call_count, 1)
+        self.assertEqual(self.leitor(chamar).caderno.gasto(x_leitura.ciclo_de(AGORA)) - falso.lidos, 10)
+        self.assertEqual(guarda.ler(self.bruto / x_leitura.SEGUIDORES), [])
+        self.assertEqual([item["id"] for item in guarda.ler(self.bruto / "x.jsonl")], ["x:1"])
 
     def test_janela_uma_hora_faz_uma_leitura_e_nao_escreve_outros_marcos(self):
         hora = AGORA.replace(minute=0)
@@ -94,9 +111,9 @@ class Coleta(Base):
 
         x_leitura.medir_uma_hora(self.leitor(incluir))
         [lido] = guarda.ler(self.bruto / "x.jsonl")
-        self.assertEqual((lido["tipo"], lido["video"]), ("resposta", True))
-        self.assertEqual(x.registro(reply | {"in_reply_to_user_id": "42"})["tipo"], "fio")
-        self.assertEqual(x.registro(reply | {"referenced_tweets": [{"type": "quoted"}]})["tipo"], "citacao")
+        self.assertEqual((lido["tipo_retrato"], lido["video"]), ("resposta", True))
+        self.assertEqual(x.registro(reply | {"in_reply_to_user_id": "42"})["tipo_retrato"], "fio")
+        self.assertEqual(x.registro(reply | {"referenced_tweets": [{"type": "quoted"}]})["tipo_retrato"], "citacao")
         self.assertEqual(chamar.pedidos[0]["expansions"], "attachments.media_keys")
 
 
@@ -151,6 +168,68 @@ def semear(pasta):
 
 
 class Retrato(Base):
+    def _html(self):
+        pasta = self.pasta / "seu-dia"
+        with (
+            patch.object(seu_dia, "_resumo", return_value=dia_falso.CHEIO["resumo"]),
+            patch.object(seu_dia, "mescladas", return_value=[]),
+            patch.object(seu_dia, "rodape", return_value=[]),
+            patch.object(seu_dia, "contar_whatsapp", return_value=None),
+            patch.object(seu_dia, "_ler", return_value={}),
+        ):
+            dados = seu_dia.montar(pasta, AGORA.date(), AGORA.date(), AGORA)
+        seu_dia.gravar(pasta, AGORA.date(), dados)
+        _, _, corpo = dia_falso.seu_dia_pagina.responder(pasta, AGORA)
+        return corpo.decode()
+
+    def test_aviso_mostra_horario_individual_e_posts_mesmo_sem_saldo(self):
+        semear(self.pasta)
+        (self.bruto / x_leitura.SEGUIDORES).unlink()
+        agora = AGORA.replace(hour=13, minute=0)
+        avisos = [dict(id=str(n), tipo="seguidor", data=x.hora(agora + timedelta(minutes=n))) for n in (7, 25)]
+        guarda.trocar(self.bruto / x_retrato.SININHO, "\n".join(map(json.dumps, avisos)))
+        guarda.acrescentar(self.bruto / "x.jsonl", [x.registro(post(30, agora, "Rascunho de demonstração."))])
+        html = self._html()
+        for esperado in (
+            "10:07",
+            "10:25",
+            "Rascunho de demonstração.",
+            "saldo pela API: sem leitura",
+            "coincidência, não prova",
+        ):
+            self.assertIn(esperado, html)
+
+    def test_sininho_ilegivel_nao_derruba_a_pagina_nem_vira_zero(self):
+        semear(self.pasta)
+        for ilegivel in (b'{"tipo":', b"\xff"):
+            with self.subTest(ilegivel=ilegivel):
+                (self.bruto / x_retrato.SININHO).write_bytes(ilegivel)
+                html = self._html()
+                self.assertIn("16 (4/5 posts)", html)
+                self.assertIn("Sininho: sem leitura", html)
+                self.assertNotIn("avisos individuais: 0", html)
+
+    def test_catalogo_preserva_o_formato_do_ranking_e_retrato_usa_referencia(self):
+        item = post(
+            31,
+            AGORA - DIA,
+            "Resposta de demonstração.",
+            conversa=30,
+            author_id="42",
+            in_reply_to_user_id="31",
+            referenced_tweets=[{"type": "replied_to"}],
+        )
+        numeros = {"impression_count": 11, "like_count": 0, "reply_count": 0, "repost_count": 0}
+        registro = x.registro(item)
+        medida = x.medicao(item | {"public_metrics": numeros}, "24h", AGORA)
+        guarda.acrescentar(self.bruto / "x.jsonl", [registro])
+        guarda.acrescentar(self.bruto / "x-medicoes.jsonl", [medida])
+        [ficha] = x.catalogo([registro], [medida], lambda texto: texto)
+        self.assertEqual(ficha["formato"], "fio")
+        retrato = x_retrato.retrato(self.pasta, AGORA.date())
+        self.assertEqual(retrato["dia"]["reply"]["total"], 11)
+        self.assertEqual([grupo["grupo"] for grupo in retrato["semana"]["Tipo"]], ["Reply"])
+
     def test_medicoes_do_dia_amostra_semanal_e_coincidencia_sem_nomes(self):
         retrato = semear(self.pasta)
         self.assertEqual(retrato["seguidores"], {"hoje": 120, "dia": 2, "semana": 9, "hora": "12:00"})
@@ -183,7 +262,8 @@ class Retrato(Base):
         amanha = x_retrato.retrato(self.pasta, (AGORA + DIA).date())
         self.assertIsNone(amanha["seguidores"]["hoje"])
         self.assertIsNone(amanha["dia"]["perfil"]["total"])
-        self.assertIsNone(amanha["coincidencias"])
+        self.assertIsNone(amanha["coincidencias"]["liquido"])
+        self.assertEqual(amanha["coincidencias"]["horas"], [])
         self.assertEqual(len(amanha["semana"]["Tipo"]), 4)
 
     def test_o_seu_dia_monta_e_entrega_o_retrato_no_mesmo_html(self):

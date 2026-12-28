@@ -33,24 +33,28 @@ def _texto(item):
 
 
 def _tipo(item):
-    referencias = {ref["type"] for ref in item.get("referenced_tweets", [])}
-    if "replied_to" in referencias:
-        return "fio" if item.get("author_id") and item["author_id"] == item.get("in_reply_to_user_id") else "resposta"
-    if "quoted" in referencias:
-        return "citacao"
     if item["conversation_id"] != item["id"]:
         return "resposta" if item["text"].startswith("@") else "fio"
     urls = item.get("entities", {}).get("urls", [])
     return "citacao" if any(LINK_DE_POST.match(url.get("expanded_url", "")) for url in urls) else "post"
 
 
+def _tipo_retrato(item, tipo):
+    referencias = {ref["type"] for ref in item.get("referenced_tweets", [])}
+    if "replied_to" in referencias:
+        return "fio" if item.get("author_id") and item["author_id"] == item.get("in_reply_to_user_id") else "resposta"
+    return "citacao" if "quoted" in referencias else tipo
+
+
 def registro(item):
     guarda.momento(item["created_at"])
+    tipo = _tipo(item)
     return {
         "id": f"x:{item['id']}",
         "fonte": "x",
         "data": item["created_at"],
-        "tipo": _tipo(item),
+        "tipo": tipo,
+        "tipo_retrato": _tipo_retrato(item, tipo),
         "texto": segredo.sem_segredo(_texto(item)),
         "link": f"https://x.com/i/status/{item['id']}",
         "midia": bool(item.get("attachments")),

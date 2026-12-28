@@ -137,12 +137,16 @@ class Leitor:
 
     def seguidores(self):
         bruto = self.caderno.caminho.parent / SEGUIDORES
-        ident = f"x:seguidores:{self.agora.astimezone(FUSO).date()}"
-        if any(item["id"] == ident for item in guarda.ler(bruto)):
+        dia = self.agora.astimezone(FUSO).date().isoformat()
+        ident = f"x:seguidores:{dia}"
+        if self.caderno.dados.get("perfil_tentado", "") >= dia or any(
+            item["id"] == ident for item in guarda.ler(bruto)
+        ):
             return
         ciclo = ciclo_de(self.agora)
         if self.caderno.dados.get("parado") or self.caderno.restam(ciclo) < CUSTO_PERFIL:
             raise GastoAlto("sem cota para ler o total de seguidores hoje")
+        self.caderno.dados["perfil_tentado"] = dia
         self.caderno.gastar(ciclo, CUSTO_PERFIL)
         self.lidos += CUSTO_PERFIL
         dados = self.chamar(f"{API}/users/me?user.fields=public_metrics", None, self.cabecalhos).get("data", {})

@@ -176,21 +176,26 @@ def _x_semana(semana):
     )
 
 
+def _x_horarios(hora):
+    horarios = ", ".join(map(escape, hora.get("horarios", []))) or f"{hora.get('avisos', 0)} sem horário individual"
+    posts = _lista(list(map(_x_post, hora["posts"])), "Sem post nessa hora.")
+    return f"<b>{escape(hora['hora'])}</b> · horários dos avisos: {horarios}.{posts}"
+
+
 def _x_coincidencias(dados):
     limite = "O X não diz qual post trouxe um seguidor. Mesma hora é coincidência, não prova."
     if dados is None:
-        return f'<p class="nota">{limite} Ainda sem comparação com o sininho.</p>'
-    linhas = [
-        f"<b>{escape(hora['hora'])}</b> · avisos: {hora['avisos']}. "
-        f"{_lista(list(map(_x_post, hora['posts'])), 'Sem post nessa hora.')}"
-        for hora in dados["horas"]
-    ]
+        return f'<p class="nota">Sininho: sem leitura. {limite}</p>'
+    janela = (
+        f"{escape(dados['inicio'])} a {escape(dados['fim'])}"
+        if dados["liquido"] is not None
+        else "No dia, sem comparação com a API"
+    )
     return (
         "<details><summary>Coincidência no tempo</summary>"
         f"<p>{limite} O sininho pode agrupar ou omitir pessoas.</p>"
-        f"<p>{escape(dados['inicio'])} a {escape(dados['fim'])}: "
-        f"avisos individuais: {dados['avisos']} · saldo pela API: {_x_numero(dados['liquido'], sinal=True)}.</p>"
-        f"{_lista(linhas, 'Nenhum aviso individual lido no intervalo.')}</details>"
+        f"<p>{janela}: avisos individuais: {dados['avisos']} · saldo pela API: {_x_numero(dados['liquido'], sinal=True)}.</p>"
+        f"{_lista(list(map(_x_horarios, dados['horas'])), 'Nenhum aviso individual registrado.')}</details>"
     )
 
 
