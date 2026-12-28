@@ -146,11 +146,10 @@ class Revisao559(ComPacote):
         linhas = [threading.Thread(target=self.rodar) for _ in range(4)]
         [linha.start() for linha in linhas]
         [linha.join() for linha in linhas]
-        self.assertEqual([len(self.no_ar(rede)) for rede in base.COM_ENVIO], [1] * 4)
-        self.assertFalse(self.no_ar("linkedin"))
+        self.assertEqual([len(self.no_ar(rede)) for rede in item.REDES], [1] * 5)
 
     def test_2c_queda_depois_de_publicar_antes_de_gravar(self):
-        for rede in base.COM_ENVIO:
+        for rede in item.REDES:
             with self.subTest(rede):
                 self.setUp()
                 self.ligar(rede)
@@ -261,7 +260,7 @@ class DepoisDoConserto(ComPacote):
         self.assertEqual([v["snippet"]["title"] for v in self.publicos()], ["Another title"])
 
     def test_desligar_na_ultima_hora_e_religar_publica_uma_vez(self):
-        for rede in base.COM_ENVIO:
+        for rede in item.REDES:
             with self.subTest(rede):
                 self.ligar(rede)
                 self.por(rede)

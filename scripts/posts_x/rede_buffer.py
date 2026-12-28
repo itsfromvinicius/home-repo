@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from scripts.apagar_teste import TEXTO as TEXTO_DO_TESTE
 from scripts.linkedin_direto import BLOQUEIO
+from scripts.posts_x import texto
 from scripts.posts_x.caminho import Duvida, NaoPublicou, perto_de_vencer
 from scripts.video.publicar.acesso import ler_segredo
 from scripts.video.publicar.api import PASSAGEIROS, ErroDeEnvio, FalhaPassageira, Pedido, trocar
@@ -101,12 +103,16 @@ class Buffer:
         self.lido = None
         return self._problema() or perto_de_vencer(self._segredo(), agora)
 
-    def _exigir_envio_permitido(self):
-        if self.nome == "linkedin":
+    def _exigir_envio_permitido(self, post, estado):
+        if self.nome != "linkedin":
+            return
+        if not post or post.get("rede") != self.nome or not post.get("selo") or post.get("estado") != estado:
+            raise NaoPublicou(BLOQUEIO)
+        if texto.igual(post["partes"][0]) == texto.igual(TEXTO_DO_TESTE):
             raise NaoPublicou(BLOQUEIO)
 
-    def subir(self, _post, arquivo):
-        self._exigir_envio_permitido()
+    def subir(self, post, arquivo):
+        self._exigir_envio_permitido(post, "aprovado")
         self.lido = None
         problema = self._problema()
         if problema:
@@ -193,7 +199,7 @@ class Buffer:
             depois = lidos["pageInfo"]["endCursor"]
 
     def publicar(self, post, conferir):
-        self._exigir_envio_permitido()
+        self._exigir_envio_permitido(post, "enviando")
         pedido = {
             "channelId": self._canal()[1]["id"],
             "text": post["partes"][0],

@@ -22,9 +22,6 @@ TEXTO = {"titulo": "A sink #Shorts", "texto": "No gravity, no sink.\n\n#space"}
 OUTRO_TEXTO = {"titulo": "Ice cream #Shorts", "texto": "It crumbles."}
 
 
-COM_ENVIO = tuple(rede for rede in item.REDES if rede != "linkedin")
-
-
 class ComRedes(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -110,15 +107,12 @@ class CadaRede(ComRedes):
     def test_um_sim_publica_uma_vez_em_cada_rede_e_anota(self):
         self.ligar(*item.REDES)
         self.por(*item.REDES)
-        avisos = self.rodar() + self.rodar(5) + self.rodar(60)
-        self.assertEqual(len(avisos), 1)
-        self.assertIn("LinkedIn bloqueado", avisos[0])
-        self.assertFalse(self.no_ar("linkedin"))
-        for rede in COM_ENVIO:
+        self.assertEqual(self.rodar() + self.rodar(5) + self.rodar(60), [])
+        for rede in item.REDES:
             with self.subTest(rede):
                 self.assertEqual(self.no_ar(rede), [TEXTO["texto"]])
                 self.assertEqual(self.posts()[rede]["estado"], "publicado")
-        self.assertEqual(sorted(linha["rede"] for linha in saiu.ler(self.pasta)), sorted(COM_ENVIO))
+        self.assertEqual(sorted(linha["rede"] for linha in saiu.ler(self.pasta)), sorted(item.REDES))
         self.assertTrue(all(linha["link"].startswith("https://") for linha in saiu.ler(self.pasta)))
         self.assertEqual(
             {
@@ -214,10 +208,10 @@ class CadaRede(ComRedes):
         self.assertEqual((len(avisos), saiu.ler(self.pasta)), (1, []))
 
     def test_recusa_do_pedido_avisa_o_motivo_sem_a_chave(self):
-        self.ligar("instagram", "facebook")
+        self.ligar("linkedin", "facebook")
         self.mundo.mensagem = "Text is too long"
         acesso.gravar(self.segredos / "pagina.json", {"pagina": redes_falsas.PAGINA, "token": "velho-segredo"})
-        self.por("instagram", "facebook")
+        self.por("linkedin", "facebook")
         avisos = "\n".join(self.rodar())
         self.assertIn("Text is too long", avisos)
         self.assertIn("precisa de um token novo", avisos)
@@ -335,7 +329,7 @@ class DuranteASubida(ComRedes):
         self.assertEqual(feito, [True], "a fila ficou presa esperando a subida")
 
     def conferir(self, nome, mudar):
-        for rede in COM_ENVIO:
+        for rede in item.REDES:
             with self.subTest(f"{nome} em {rede}"):
                 self.ligar(rede)
                 numero = self.por(rede)
