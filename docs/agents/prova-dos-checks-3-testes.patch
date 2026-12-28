@@ -1,9 +1,9 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..028a59e7
+index 00000000..957db7e4
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,212 @@
 +import shutil
 +import subprocess
 +import unittest
@@ -112,6 +112,7 @@ index 00000000..028a59e7
 +    def test_vizinhos_legitimos(self):
 +        casos = (
 +            (CADEIA, CADEIA.replace("success", "$OK").replace("test", "OK=success\n          test", 1)),
++            (CADEIA, f"OK=1; [[ -v OK && -v CI ]]\n          {CADEIA}"),
 +            (CADEIA, 'for r in "$REGRAS" "$TESTES" "${NAVEGADOR}"; do test "$r" = success; done'),
 +            ("    if: always()\n", "    if: ${{ always() }}\n"),
 +            ("needs: [regras, testes, navegador]", "needs:\n      - regras\n      - testes\n      - navegador"),
@@ -178,6 +179,17 @@ index 00000000..028a59e7
 +        for nome in ("${GITHUB_EVENT_NAME:-}", "${RUNNER_OS-}", "$NAO_DEFINIDA"):
 +            with self.subTest(nome=nome):
 +                roteiro = f'if [ "{nome}" = x ]; then exit 0; fi\n          {CADEIA}'
++                self.assertIn("variável que o controle não define", self.conferir(trocado(CADEIA, roteiro)))
++
++    def test_variavel_do_runner_citada_de_outro_jeito_nao_vira_verde(self):
++        for linha in (
++            "if [[ -v GITHUB_HEAD_REF ]]; then exit 0; fi",
++            'if [ "${RUNNER_OS:-}" = Linux ]; then exit 0; fi; RUNNER_OS=x',
++            'echo "ref: GITHUB_REF=${GITHUB_REF:-}"',
++            'if [ "${ACTIONS_STEP_DEBUG:-}" = true ]; then exit 0; fi; ACTIONS_STEP_DEBUG=x',
++        ):
++            with self.subTest(linha=linha):
++                roteiro = f"{linha}\n          {CADEIA}"
 +                self.assertIn("variável que o controle não define", self.conferir(trocado(CADEIA, roteiro)))
 +
 +    def test_expressao_no_run_nao_e_executada_como_texto(self):
