@@ -126,7 +126,9 @@ class Entrada(unittest.TestCase):
         evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}
         atual = self.respostas[f"repos/{REPO}/issues/7"]
         execucao = {"id": 72, "display_title": "Implementar issue #7", "status": "in_progress"}
-        self.respostas[f"repos/{REPO}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"] = [{"workflow_runs": [execucao]}]
+        self.respostas[
+            f"repos/{REPO}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+        ] = [{"workflow_runs": [execucao]}]
         for nomes in ([], ["agent:implement", "agent:in-progress"]):
             atual["labels"] = [{"name": nome} for nome in nomes]
             self.assertEqual("liberado=\n", self.liberado(evento))

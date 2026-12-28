@@ -17,6 +17,12 @@ class Parada(unittest.TestCase):
         self.assertEqual("agent:blocked", self.caso.feitos[1][-1])
         self.assertIn("Auto merge is not allowed", self.caso.feitos[2][-1])
 
+    def test_conflito_com_clean_chama_pessoa_em_vez_de_esperar_atualizacao(self):
+        self.github.pr["mergeable"] = False
+        self.assertIn(": pessoa ", self.caso.rodar(FABRICA_ATUALIZA="tudo"))
+        self.caso.parou("conflito")
+        self.assertIn("chief", self.caso.feitos[1][-1])
+
     def test_so_conflito_recuperavel_fica_livre_para_atualizacao(self):
         detalhe = {"headRefOid": HEAD, "mergeStateStatus": "DIRTY"}
         self.github.pr["mergeable"] = False

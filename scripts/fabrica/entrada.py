@@ -97,8 +97,11 @@ def implementando(repo, numero):
     lotes = gh(caminho, "--paginate", "--slurp")
     atual = os.environ.get("GITHUB_RUN_ID")
     return any(
-        item["display_title"] == f"Implementar issue #{numero}" and str(item["id"]) != atual and item["status"] == "in_progress"
-        for lote in lotes for item in lote["workflow_runs"]
+        item["display_title"] == f"Implementar issue #{numero}"
+        and str(item["id"]) != atual
+        and item["status"] == "in_progress"
+        for lote in lotes
+        for item in lote["workflow_runs"]
     )
 
 
