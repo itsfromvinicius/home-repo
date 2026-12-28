@@ -156,6 +156,7 @@ class Navegador(unittest.TestCase):
         expect(pagina.get_by_text("200 sem decisão")).to_be_visible()
         expect(pagina.locator("#ideias li")).to_have_count(10)
         self._layout_lote(pagina, 10)
+        expect(pagina.get_by_role("button", name="Desfazer")).to_be_hidden()
         if pasta := os.environ.get("FOTOS_IDEIAS"):
             pagina.screenshot(path=Path(pasta) / "ideias-rodada-390.png")
         return pagina

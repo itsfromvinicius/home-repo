@@ -99,6 +99,9 @@
   flex: 1;
   min-height: 44px;
 }
+#ideias button[hidden] {
+  display: none !important;
+}
 #ideias .mensagens-ideias button {
   flex: none;
   min-height: 44px;
