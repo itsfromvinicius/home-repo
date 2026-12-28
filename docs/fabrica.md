@@ -47,7 +47,7 @@ Vale só para PR aberta pela Fábrica (ramo `agent/issue-<issue>-<execução>`).
 - Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
 - Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
 - Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
-- Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
+- Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. A PR de um ramo `agent/issue-*` deste repositório que deixa de ser reconhecida como da Fábrica também é desarmada, na decisão seguinte, e não recebe outro passo. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
 - Para retomar uma PR parada, ponha `agent:review` ou `agent:implement` nela.
 
 ## Nomes globais de cada repositório

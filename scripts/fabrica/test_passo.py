@@ -38,6 +38,7 @@ def check(nome, conclusao="success", quando="2", execucao=1):
 
 class GitHub:
     repositorio = REPO
+    origem = {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
 
     def __init__(self):
         self.pr = {
@@ -64,13 +65,13 @@ class GitHub:
         if metodo == "POST":
             return self.refeitas.append(caminho)
         if caminho.startswith("pulls?"):
-            return [self.pr] if f"itsfromvinicius:{RAMO}&" in caminho else []
+            return [self.pr] if f"itsfromvinicius:{self.pr['head']['ref']}&" in caminho else []
         if caminho.startswith("actions/workflows/"):
             inicio = (int(caminho.rsplit("=", 1)[1]) - 1) * 100
             lote = self.execucoes[caminho.split("/")[2]][inicio : inicio + 100]
             return {"workflow_runs": [{"conclusion": fim} for fim in lote]}
         if caminho == "actions/runs/99":
-            return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
+            return self.origem
         if caminho.startswith("actions/runs/"):
             return {"run_attempt": self.tentativa}
         if caminho.startswith(f"commits/{self.pr['head']['sha']}/"):
@@ -233,6 +234,47 @@ class Passo(unittest.TestCase):
                 self.github.checks = []
             self.rodar(merge=chave)
             self.assertEqual([("pr", "merge", "12", "--disable-auto")], self.feitos)
+
+    def test_a_pr_armada_que_perde_a_autorizacao_e_desarmada(self):
+        desarme = [("pr", "merge", "12", "--disable-auto")]
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        self.github.revisoes = [registro(VELHO)]
+        for origem in ({"path": ".github/workflows/outro.yml"}, {"event": "workflow_dispatch"}):
+            self.feitos, self.github.origem = [], {**GitHub.origem, **origem}
+            self.assertIn("Nenhuma PR", self.rodar())
+            self.assertEqual(desarme, self.feitos)
+        self.github.origem = GitHub.origem
+        self.github.pr["body"] = CORPO.split("Built unattended")[0]
+        for chave in ("ligada", "desligada"):
+            self.feitos = []
+            self.assertIn("Nenhuma PR", self.rodar(merge=chave))
+            self.assertEqual(desarme, self.feitos)
+        self.feitos, self.github.pr["auto_merge"] = [], None
+        self.rodar()
+        self.assertEqual([], self.feitos)
+
+    def test_a_pr_armada_que_nao_e_da_casa_nao_e_desarmada(self):
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        self.github.pr["head"]["repo"] = {"full_name": "itsfromvinicius/copia"}
+        self.assertIn("Nenhuma PR", self.rodar())
+        self.github.pr["head"] = {"sha": HEAD, "ref": "pi/outra", "repo": {"full_name": REPO}}
+        self.assertIn("Nenhuma PR", self.rodar(ramo="pi/outra"))
+        self.assertEqual([], self.feitos)
+
+    def test_a_autorizacao_perdida_durante_a_leitura_desarma_so_a_pr_aberta(self):
+        ler = passo.ler_estado
+        for estado, esperado in (("open", [("pr", "merge", "12", "--disable-auto")]), ("closed", [])):
+            self.feitos = []
+            self.github.pr.update(body=CORPO, state="open", auto_merge={"merge_method": "merge"})
+
+            def perder(*args, fim=estado):
+                lido = ler(*args)
+                self.github.pr.update(body="", state=fim)
+                return lido
+
+            with mock.patch.object(passo, "ler_estado", perder):
+                self.rodar()
+            self.assertEqual(esperado, self.feitos)
 
     def test_puladas_nao_gastam_nem_zeram_o_teto(self):
         self.github.execucoes["agent-review.yml"] = ["skipped"] * 103 + ["success"] * 3

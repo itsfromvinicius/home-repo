@@ -39,12 +39,16 @@ def pr_do_ramo(cliente, ramo):
         return None
     dono = cliente.repositorio.split("/")[0]
     abertas = cliente.pedir("GET", f"pulls?state=open&head={dono}:{ramo}&per_page=2")
-    if len(abertas) != 1 or not porteiro.da_fabrica(abertas[0], cliente.repositorio):
+    if len(abertas) != 1 or abertas[0]["head"]["repo"]["full_name"] != cliente.repositorio:
         return None
-    origem = cliente.pedir("GET", f"actions/runs/{ramo.rsplit('-', 1)[1]}")
-    if origem["path"] == ".github/workflows/agent-implement.yml" and origem["event"] == "issues":
-        return abertas[0]["number"]
-    return None
+    return abertas[0]
+
+
+def autorizada(cliente, pr):
+    if not porteiro.da_fabrica(pr, cliente.repositorio):
+        return False
+    origem = cliente.pedir("GET", f"actions/runs/{pr['head']['ref'].rsplit('-', 1)[1]}")
+    return origem["path"] == ".github/workflows/agent-implement.yml" and origem["event"] == "issues"
 
 
 def ler_com_conflito(cliente, numero):
@@ -128,13 +132,13 @@ def ler_estado(cliente, numero):
     )
 
 
-def desarmar(vez):
-    if vez.estado.armada:
-        exigir("pr", "merge", str(vez.numero), "--disable-auto")
+def desarmar(numero, armada):
+    if armada:
+        exigir("pr", "merge", str(numero), "--disable-auto")
 
 
 def entregar_a_pessoa(vez, motivo):
-    desarmar(vez)
+    desarmar(vez.numero, vez.estado.armada)
     exigir("pr", "edit", str(vez.numero), "--add-label", "agent:blocked")
     exigir("pr", "comment", str(vez.numero), "--body", f"A Fábrica parou aqui: {motivo}.")
 
@@ -165,7 +169,7 @@ def fazer(vez, passo):
     if passo.acao == laco.PESSOA:
         return entregar_a_pessoa(vez, passo.motivo)
     if vez.merge != porteiro.LIGADA or not laco.pode_seguir_armada(vez.estado, passo):
-        desarmar(vez)
+        desarmar(vez.numero, vez.estado.armada)
     if passo.acao in ETIQUETA:
         exigir("pr", "edit", str(vez.numero), "--add-label", ETIQUETA[passo.acao])
     elif passo.acao == laco.REEXECUTAR:
@@ -177,15 +181,22 @@ def fazer(vez, passo):
 
 def main(ambiente):
     cliente = Cliente(ambiente)
-    numero = pr_do_ramo(cliente, ambiente["BRANCH"])
-    if numero is None:
+    pr = pr_do_ramo(cliente, ambiente["BRANCH"])
+    if pr is None or not autorizada(cliente, pr):
         print("Nenhuma PR aberta da Fábrica neste ramo.")
+        if pr:
+            desarmar(pr["number"], pr["auto_merge"])
         return
+    numero = pr["number"]
     head, estado = ler_estado(cliente, numero)
     passo = laco.decidir(estado)
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
-    if atual["head"]["sha"] == head and atual["state"] == "open" and porteiro.da_fabrica(atual, cliente.repositorio):
+    if atual["state"] != "open":
+        return
+    if not porteiro.da_fabrica(atual, cliente.repositorio):
+        desarmar(numero, atual["auto_merge"])
+    elif atual["head"]["sha"] == head:
         fazer(Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE")), passo)
 
 
