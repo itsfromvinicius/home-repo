@@ -94,8 +94,8 @@ jobs:
       BRANCH: ${{ needs.liberar.outputs.branch }}
       HEAD_SHA: ${{ needs.liberar.outputs.head }}
       BASE_SHA: ${{ needs.liberar.outputs.base }}
-      OUTPUT_DIR: ${{ runner.temp }}/update-branch
-      PR_CONTEXT: ${{ runner.temp }}/pr-context.json
+      OUTPUT_DIR: /tmp/update-branch
+      PR_CONTEXT: /tmp/pr-context.json
     steps:
       - name: Checkout the factory's own scripts
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -145,7 +145,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pr-context
-          path: ${{ runner.temp }}
+          path: /tmp
 
       - name: Run update-branch.ts
         id: run
@@ -188,7 +188,7 @@ jobs:
       BRANCH: ${{ needs.liberar.outputs.branch }}
       HEAD_SHA: ${{ needs.liberar.outputs.head }}
       BASE_SHA: ${{ needs.liberar.outputs.base }}
-      OUTPUT_DIR: ${{ runner.temp }}/update-branch
+      OUTPUT_DIR: /tmp/update-branch
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Checkout the factory's own scripts
