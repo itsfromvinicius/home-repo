@@ -134,10 +134,9 @@ def _voz(dados):
 
 
 def _gancho(gancho):
-    fonte = "Post que você salvou" if gancho["tipo"] == "bookmark" else "Assunto quente no X"
     links = " · ".join(f'<a href="{escape(link)}">post {n}</a>' for n, link in enumerate(gancho["links"], 1))
-    quando = date.fromisoformat(gancho["data"])
-    return f'<p class="texto">{escape(gancho["pergunta"])}</p><p class="nota">{fonte}, {quando:%d/%m} · {links}</p>'
+    nota = f"Post que você salvou, {date.fromisoformat(gancho['data']):%d/%m} · {links}"
+    return f'<p class="texto">{escape(gancho["pergunta"])}</p><p class="nota">{nota}</p>'
 
 
 def _ganchos(dados, hoje):
