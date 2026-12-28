@@ -75,6 +75,9 @@ class Cheia(Tela):
         self.pagina.wait_for_function(
             "document.querySelector('.papel').scrollHeight > document.querySelector('.papel').clientHeight"
         )
+        self.pagina.wait_for_function(
+            "(i => i?.complete && i.naturalWidth > 0)(document.querySelector('.papel[data-rola=\"a\"] .anotavel img'))"
+        )
         self.pagina.locator(".papel .anotavel").first.scroll_into_view_if_needed()
         return self.lugar()
 
