@@ -118,6 +118,11 @@ class Contrato(unittest.TestCase):
         [evento] = notificacoes.interpretar([mesmo_ator], DONO)
         self.assertEqual(evento["autor"], "vaso_teste")
 
+    def test_nome_partido_por_emoji_ainda_e_a_mesma_pessoa(self):
+        aviso = seguidor(titulo="Ana  Silva followed you", atores=[("/argila_teste", "AnaSilva")])
+        [evento] = notificacoes.interpretar([aviso], DONO)
+        self.assertEqual((evento["tipo"], evento["autor"]), ("seguidor", "argila_teste"))
+
     def test_titulo_individual_nao_desambigua_dois_perfis_com_o_mesmo_nome(self):
         aviso = seguidor(atores=[("/argila_teste", "Conta de teste"), ("/esmalte_teste", "Conta de teste")])
         self.assertEqual(notificacoes.interpretar([aviso], DONO), [])
@@ -253,7 +258,7 @@ class _Pagina(_Sininho):
   <div>Replying to <a href="/{conta.ARROBA}">@{conta.ARROBA}</a></div>
   <article data-testid="quoteTweet"><a href="/citada/status/555"><time datetime="{DATA}">antes</time></a></article>
 </article>
-<article data-testid="notification"><a href="/argila_teste">Argila</a> followed you <time datetime="{DATA}">agora</time></article>
+<article data-testid="notification"><a href="/argila_teste"><span>Arg</span><img alt="emoji"><span>ila</span></a> followed you <time datetime="{DATA}">agora</time></article>
 <article data-testid="notification"><a href="/argila_teste">Argila</a> and 2 others followed you <time datetime="{DATA}">agora</time></article>
 <article data-testid="notification"><a href="/argila_teste">Argila</a> liked your post <a href="/{conta.ARROBA}/status/408"></a> <time datetime="{DATA}">agora</time></article>
 </main>

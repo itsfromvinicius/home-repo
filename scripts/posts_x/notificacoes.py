@@ -94,20 +94,18 @@ def _resposta(linha, dono):
     return _item("resposta", autor, data, (autor, numero))
 
 
+def _sem_espacos(texto):
+    return "".join(texto.split()).casefold()
+
+
 def _social(linha, dono):
     atores = {autor for link, _ in linha["atores"] if (autor := _perfil(link))}
     if len(atores) != 1 or dono in atores:
         return None
     autor = atores.pop()
-    titulo = " ".join(linha["titulo"].split()).casefold()
-    nomes = {
-        " ".join(nome.split()).casefold() for link, nome in linha["atores"] if _perfil(link) == autor and nome.strip()
-    }
-    tipos = {
-        tipo
-        for nome in nomes
-        if (tipo := COMPLEMENTO.get(titulo.removeprefix(nome + " "))) and titulo.startswith(nome + " ")
-    }
+    titulo = _sem_espacos(linha["titulo"])
+    nomes = {_sem_espacos(nome) for link, nome in linha["atores"] if _perfil(link) == autor and nome.strip()}
+    tipos = {tipo for nome in nomes for frase, tipo in COMPLEMENTO.items() if titulo == nome + _sem_espacos(frase)}
     if len(tipos) != 1 or len(linha["relogios"]) != 1:
         return None
     tipo = tipos.pop()
