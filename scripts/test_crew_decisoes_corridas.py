@@ -216,6 +216,14 @@ class OutraMaquina(DecisoesCase):
         self.trocar(self.perguntar(), "Sim")
         self.assertIn("[not delivered: pc: sem rede]", self.told_chief()[-1])
 
+    def test_recusa_por_outro_motivo_nao_vira_tell(self):
+        responder_la = self.crew.module("crew_resposta").responder_la
+        for erro in ("pc: D7: Worker fechado com PR mesclada.", "pc: D70 was already answered: Sim"):
+            self.frota.repassar = mock.Mock(side_effect=self.crew.Fail("answer", erro))
+            with self.subTest(erro), self.assertRaisesRegex(self.crew.Fail, erro):
+                responder_la("pc", "D7", "t-job", "Não")
+            self.assertEqual(self.frota.repassar.call_count, 1)
+
     def test_a_nota_de_la_chega_ao_chief(self):
         self.frota.repassar = mock.Mock(return_value=dict(ok=True, repetida=False, note="not delivered: fechado"))
         self.trocar(self.perguntar(), "Sim")
