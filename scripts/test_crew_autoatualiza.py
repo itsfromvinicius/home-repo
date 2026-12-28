@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from scripts.test_crew import CrewCase, git
 
@@ -13,7 +15,9 @@ class AutoatualizaCase(CrewCase):
         self.mod = self.crew.module("crew_autoatualiza")
         self.chamadas = []
         self.mod.gh = self.gh
-        self.mod.crew.load = lambda nome: dict(uniao=["notas.md"], pular=["Test#9"]) if nome == "autoatualiza.json" else self.crew.load(nome)
+        self.mod.crew.load = lambda nome: (
+            dict(uniao=["notas.md"], pular=["Test#9"]) if nome == "autoatualiza.json" else self.crew.load(nome)
+        )
         self.dirty_json = None
         self.textos = dict(comments=[], reviews=[])
         self.leitura = 0
@@ -32,8 +36,18 @@ class AutoatualizaCase(CrewCase):
         return 0, ""
 
     def prs(self, *numeros, head="h1", fork=False):
-        self.dirty_json = json.dumps([dict(number=n, headRefName="pi/job%d" % n, headRefOid=head, isCrossRepository=fork,
-                                           mergeStateStatus="DIRTY") for n in numeros])
+        self.dirty_json = json.dumps(
+            [
+                dict(
+                    number=n,
+                    headRefName="pi/job%d" % n,
+                    headRefOid=head,
+                    isCrossRepository=fork,
+                    mergeStateStatus="DIRTY",
+                )
+                for n in numeros
+            ]
+        )
 
     def avisos_de_conflito(self):
         return [e for e in self.crew.read_events() if e["kind"] == "pr_conflito"]
@@ -55,7 +69,9 @@ class AutoatualizaCase(CrewCase):
         git(self.repo, "push", "-q", "origin", "main")
 
     def origem(self, *args):
-        return subprocess.run(["git", "--git-dir", os.path.join(self.tmp, "origin.git")] + list(args), capture_output=True, text=True).stdout.strip()
+        return subprocess.run(
+            ["git", "--git-dir", os.path.join(self.tmp, "origin.git")] + list(args), capture_output=True, text=True
+        ).stdout.strip()
 
     def rodar(self, agora=1000):
         return self.mod.rodada(agora=agora)
@@ -65,6 +81,22 @@ class AutoatualizaCase(CrewCase):
 
 
 class Atualiza(AutoatualizaCase):
+    def test_flag_local_tira_so_home_repo_e_retorno_restaura(self):
+        flag = Path(self.crew.STATE, "autoatualiza-home-repo-no-github")
+        clones = [(nome, self.repo, "main") for nome in ("home-repo", "Outro")]
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.touch()
+        with (
+            patch.object(self.mod, "repos_com_clone", return_value=clones),
+            patch.object(self.mod, "tratar", return_value=([], [])) as tratar,
+        ):
+            self.rodar(1000)
+            self.assertEqual([chamada.args[0][0] for chamada in tratar.call_args_list], ["Outro"])
+            tratar.reset_mock()
+            flag.unlink()
+            self.rodar(2000)
+            self.assertEqual([chamada.args[0][0] for chamada in tratar.call_args_list], ["home-repo", "Outro"])
+
     def test_merge_limpo_vai_por_push_normal_com_dois_pais(self):
         self.ramo(1, "a.txt", "a")
         self.principal("b.txt", "b")
@@ -175,8 +207,9 @@ class Atualiza(AutoatualizaCase):
 
     def test_nunca_usa_force_nem_rebase_nem_pular_gancho(self):
         import inspect
+
         fonte = inspect.getsource(self.mod)
-        for proibido in ("force", "rebase", "push -f", "\"-f\"", "no-verify", "--delete"):
+        for proibido in ("force", "rebase", "push -f", '"-f"', "no-verify", "--delete"):
             self.assertNotIn(proibido, fonte)
 
     def test_dry_run_nao_empurra_nem_etiqueta(self):
@@ -218,7 +251,10 @@ class RespeitaORepositorio(AutoatualizaCase):
     def test_o_merge_leva_a_autoria_configurada_no_clone(self):
         self.atrasada()
         self.assertEqual(self.rodar()["feito"], [("Test#1", "atualizada", [])])
-        self.assertEqual(self.origem("log", "-1", "--format=%an %ae %cn %ce", "pi/job1"), "Dono dono@exemplo.com Dono dono@exemplo.com")
+        self.assertEqual(
+            self.origem("log", "-1", "--format=%an %ae %cn %ce", "pi/job1"),
+            "Dono dono@exemplo.com Dono dono@exemplo.com",
+        )
         self.nada_sobrou()
 
     def test_sem_identidade_nao_empurra_e_avisa(self):
@@ -233,7 +269,9 @@ class RespeitaORepositorio(AutoatualizaCase):
 
     def test_o_gancho_do_repositorio_recebe_o_ramo_e_barra_o_push(self):
         antes = self.atrasada()
-        self.gancho("#!/bin/sh\nwhile read -r ref resto; do case \"$ref\" in refs/heads/*) echo autoria recusada >&2; exit 1;; esac; done\nexit 0\n")
+        self.gancho(
+            '#!/bin/sh\nwhile read -r ref resto; do case "$ref" in refs/heads/*) echo autoria recusada >&2; exit 1;; esac; done\nexit 0\n'
+        )
         self.assertEqual(self.rodar()["feito"][0][1], "conflito")
         self.assertEqual(self.origem("rev-parse", "pi/job1"), antes)
         self.assertIn("push recusado", self.avisada())
@@ -293,7 +331,10 @@ class RespeitaORepositorio(AutoatualizaCase):
     def test_clean_de_head_velho_ou_achados_no_head_nao_seguram(self):
         antes = self.atrasada()
         self.prs(1, head=antes)
-        self.textos["comments"] = [dict(body="Veredito: CLEAN\nHead: %s" % ("a" * 40)), dict(body="Veredito: ACHADOS\nHead: %s" % antes)]
+        self.textos["comments"] = [
+            dict(body="Veredito: CLEAN\nHead: %s" % ("a" * 40)),
+            dict(body="Veredito: ACHADOS\nHead: %s" % antes),
+        ]
         self.assertEqual(self.rodar()["feito"], [("Test#1", "atualizada", [])])
 
     def test_clean_com_worker_aberto_vai_ao_chief_e_nao_ao_worker(self):
@@ -320,10 +361,16 @@ class RespeitaORepositorio(AutoatualizaCase):
 
 class AcordaOChief(AutoatualizaCase):
     def test_vigia_avisa_o_conflito_com_arquivos(self):
-        self.crew.emit("pr_conflito", "autoatualiza", prs=[dict(repo="Test", pr=3, arquivos=["x.txt", "y.txt"]),
-                                                          dict(repo="Test", pr=4, arquivos=["z.txt"])])
+        self.crew.emit(
+            "pr_conflito",
+            "autoatualiza",
+            prs=[dict(repo="Test", pr=3, arquivos=["x.txt", "y.txt"]), dict(repo="Test", pr=4, arquivos=["z.txt"])],
+        )
         vigia = self.crew.module("crew_vigia")
-        self.assertIn("2 PRs em conflito precisam de LLM ou de decisão: Test#3 (x.txt, y.txt); Test#4 (z.txt)", vigia.texto(self.crew.read_events()[-1]))
+        self.assertIn(
+            "2 PRs em conflito precisam de LLM ou de decisão: Test#3 (x.txt, y.txt); Test#4 (z.txt)",
+            vigia.texto(self.crew.read_events()[-1]),
+        )
 
 
 if __name__ == "__main__":
