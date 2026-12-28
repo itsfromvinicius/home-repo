@@ -40,17 +40,32 @@ def gastou(repo, execucao):
     return execucao["conclusion"] != "skipped"
 
 
+def gastou_implementacao(repo, execucao):
+    if execucao["conclusion"] == "skipped":
+        return False
+    dados = gh(f"repos/{repo}/actions/runs/{execucao['id']}/jobs?per_page=100")
+    return any(reservou_trabalho(job) for job in dados["jobs"])
+
+
+def reservou_trabalho(job):
+    if job["name"] == "implement":
+        return job["conclusion"] != "skipped"
+    return any(passo["name"] == "Transition labels" and passo["conclusion"] == "success" for passo in job["steps"])
+
+
 def fluxos_da_casa():
     return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
 
 
-def execucoes_de_hoje(repo):
+def execucoes_de_hoje(repo, fila_ligada=False):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    listas = [
-        gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp")
-        for fluxo in fluxos_da_casa()
-    ]
-    return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
+    total = 0
+    for fluxo in fluxos_da_casa():
+        caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+        conta = gastou_implementacao if fila_ligada and fluxo == "agent-implement.yml" else gastou
+        for pagina in gh(caminho, "--paginate", "--slurp"):
+            total += sum(conta(repo, uma) for uma in pagina["workflow_runs"])
+    return total
 
 
 def revisada(repo, pr):
@@ -77,7 +92,37 @@ def revisao_manual(repo, pr, pedido):
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
 
 
+def implementando(repo, numero):
+    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+    lotes = gh(caminho, "--paginate", "--slurp")
+    atual = os.environ.get("GITHUB_RUN_ID")
+    return any(
+        item["display_title"] == f"Implementar issue #{numero}"
+        and str(item["id"]) != atual
+        and item["status"] == "in_progress"
+        for lote in lotes
+        for item in lote["workflow_runs"]
+    )
+
+
+def duplicada(repo, numero):
+    atual = gh(f"repos/{repo}/issues/{numero}")
+    nomes = {item["name"] for item in atual["labels"]}
+    if "agent:implement" not in nomes or atual["state"] != "open":
+        return "o pedido não está mais ativo"
+    if "agent:in-progress" in nomes and implementando(repo, numero):
+        return "já há trabalho em andamento nesta issue"
+    for pr in paginas(f"repos/{repo}/pulls?state=open&per_page=100"):
+        origem = pr["head"].get("repo") or {}
+        ramo = re.fullmatch(r"agent/issue-([0-9]+)-[0-9]+(?:-[0-9]+)?", pr["head"]["ref"])
+        if ramo and int(ramo[1]) == numero and origem.get("full_name") == repo:
+            return f"a implementação já tem uma PR aberta: #{pr['number']}"
+    return None
+
+
 def resultado(evento, repo, motivo):
+    if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = duplicada(repo, evento["issue"]["number"])
     if not motivo and "pull_request" in evento:
         motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
         if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
@@ -95,11 +140,13 @@ def liberar(ambiente):
     )
     autor = (evento.get("pull_request") or evento["issue"])["user"]
     permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
+    fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
+    vai_reservar = fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement"
     uso = {
         "estado": ambiente.get("FABRICA_AGENTES"),
         "teto": ambiente.get("FABRICA_TETO"),
         "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-        "hoje": execucoes_de_hoje(repo),
+        "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
