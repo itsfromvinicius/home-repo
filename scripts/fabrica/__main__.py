@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-from scripts.fabrica import medicao
+from scripts.fabrica import medicao, retro
 from scripts.fabrica.ensaio import ensaiar
 from scripts.fabrica.etiqueta import (
     ETIQUETA,
@@ -32,6 +32,8 @@ USO = """A fábrica do home-repo nos outros repositórios.
   andar               confere os checks do commit, faz o ensaio e só então leva a etiqueta até ele, nunca para trás
   medir --desde <data> [--ate <data>]
                       trabalhos, minutos, espera e pushes por PR mesclada (UTC); só lê
+  retro --entrada <dia.json> --desde <data> --ate <data>
+                      exceções, tempo parado, aceite e intervenções do recorte (UTC, --ate fica de fora); só lê
 
 Para voltar atrás: desfaça a mudança por PR no home-repo (git revert) e rode andar de novo."""
 
@@ -56,6 +58,10 @@ def ler_argumentos(argv):
     mede.add_argument("--ate", type=medicao.instante)
     mede.add_argument("--repo", default=DONO_DA_FABRICA)
     mede.add_argument("--json", action="store_true")
+    olha = comandos.add_parser("retro")
+    olha.add_argument("--entrada", required=True)
+    olha.add_argument("--desde", required=True, type=medicao.instante)
+    olha.add_argument("--ate", required=True, type=medicao.instante)
     return analisador.parse_args(argv)
 
 
@@ -92,6 +98,9 @@ def main(argv=None):
     try:
         if args.comando == "medir":
             medir(args)
+            return 0
+        if args.comando == "retro":
+            print(retro.texto(retro.consolidar(retro.carregar(args.entrada), args.desde, args.ate)))
             return 0
         if args.comando == "ligar" and args.agente:
             ensaiar_agente(args.repo, args.etiqueta, sys.stdout)

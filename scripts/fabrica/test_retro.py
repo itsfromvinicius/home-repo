@@ -1,0 +1,232 @@
+import contextlib
+import io
+import json
+import os
+import random
+import tempfile
+import unittest
+
+from scripts.fabrica.__main__ import main
+from scripts.fabrica.medicao import instante
+from scripts.fabrica.retro import consolidar, texto
+from scripts.freios.instalar import Falha
+
+DESDE, ATE = instante("2026-12-28T00:00:00Z"), instante("2026-12-29T00:00:00Z")
+
+
+def as_(marca):
+    return f"2026-12-28T{marca}:00Z"
+
+
+def alerta(inicio, fim=None, **outros):
+    padrao = {
+        "episodio": "ep-1",
+        "entrega": "pr-1",
+        "motivo": "check vermelho",
+        "saida": "chief",
+        "responsavel": "chief",
+    }
+    return {**padrao, "inicio": inicio, "fim": fim, **outros}
+
+
+def entrega(nome, mesclada=None, provado=None):
+    return {"entrega": nome, "mesclada": mesclada, "criterio_provado": provado}
+
+
+def feita(numero, quem, quando):
+    return {"intervencao": f"int-{numero}", "quem": quem, "hora": quando}
+
+
+def rodada(numero, rotina="rot-1", sucesso=True, quando=None):
+    return {"execucao": f"ex-{numero}", "rotina": rotina, "hora": quando or as_("10:00"), "sucesso": sucesso}
+
+
+def medir(**secoes):
+    return consolidar(secoes, DESDE, ATE)
+
+
+class Episodios(unittest.TestCase):
+    def test_varios_alertas_do_mesmo_episodio_viram_uma_excecao_sem_somar_sobreposicao(self):
+        medida = medir(
+            alertas=[
+                alerta(as_("01:00"), as_("03:00")),
+                alerta(as_("02:00"), as_("04:00")),
+                alerta(as_("02:30"), as_("02:45")),
+                alerta(as_("05:00"), None),
+            ]
+        )
+        [um] = medida["episodios"]
+        self.assertEqual((um["alertas"], um["aberto"], um["parado_min"]), (4, True, 180 + 19 * 60))
+        self.assertEqual(medida["parado_por_entrega"], [("pr-1", 180 + 19 * 60)])
+
+    def test_ordem_e_repeticao_nao_mudam_o_resultado(self):
+        alertas = [
+            alerta(as_("01:00"), saida="esperar", responsavel=None),
+            alerta(as_("02:00"), saida="dono", responsavel="dono"),
+            alerta(as_("03:00"), episodio="ep-2", entrega="issue-7"),
+        ]
+        esperado = medir(alertas=alertas)
+        misturados = alertas * 3
+        random.Random(1).shuffle(misturados)
+        obtido = medir(alertas=misturados)
+        for um in obtido["episodios"]:
+            um["alertas"] //= 3
+        self.assertEqual(obtido, esperado)
+
+    def test_a_saida_mais_urgente_entre_os_alertas_abertos_vence(self):
+        medida = medir(
+            alertas=[
+                alerta(as_("01:00"), as_("02:00"), saida="dono"),
+                alerta(as_("02:00"), saida="recuperar"),
+                alerta(as_("03:00"), saida="esperar"),
+            ]
+        )
+        self.assertEqual(medida["episodios"][0]["saida"], "recuperar")
+
+    def test_as_bordas_do_dia_recortam_o_tempo_e_guardam_a_idade(self):
+        medida = medir(
+            alertas=[
+                alerta("2026-12-27T23:00:00Z", as_("01:00")),
+                alerta("2026-12-27T20:00:00Z", as_("00:00"), episodio="ep-2"),
+                alerta("2026-12-29T00:00:00Z", episodio="ep-3"),
+                alerta(as_("23:00"), "2026-12-29T00:00:00Z", episodio="ep-4"),
+                alerta(as_("23:00"), "2026-12-29T02:00:00Z", episodio="ep-5"),
+            ]
+        )
+        por_nome = {um["episodio"]: um for um in medida["episodios"]}
+        self.assertEqual(sorted(por_nome), ["ep-1", "ep-4", "ep-5"])
+        self.assertEqual((por_nome["ep-1"]["parado_min"], por_nome["ep-1"]["desde_o_comeco_min"]), (60, 120))
+        self.assertFalse(por_nome["ep-4"]["aberto"])
+        self.assertTrue(por_nome["ep-5"]["aberto"])
+        self.assertEqual(por_nome["ep-5"]["parado_min"], 60)
+
+    def test_espera_sem_responsavel_desconta_o_trecho_coberto(self):
+        medida = medir(
+            alertas=[
+                alerta(as_("01:00"), as_("04:00"), responsavel=None),
+                alerta(as_("02:00"), as_("03:00"), responsavel="worker"),
+            ]
+        )
+        self.assertEqual(medida["episodios"][0]["sem_responsavel_min"], 120)
+        self.assertIn("Espera sem responsável: 120 min somados; episódios afetados: 1", texto(medida))
+
+    def test_as_excecoes_saem_da_mais_parada_para_a_menos(self):
+        medida = medir(alertas=[alerta(as_("20:00")), alerta(as_("01:00"), episodio="ep-2", entrega="pr-2")])
+        self.assertEqual([um["episodio"] for um in medida["episodios"]], ["ep-2", "ep-1"])
+        saida = texto(medida)
+        self.assertLess(saida.index("ep-2 (pr-2)"), saida.index("ep-1 (pr-1)"))
+        self.assertIn("Próxima ação: o chief trata", saida)
+
+
+class Contagens(unittest.TestCase):
+    def test_mescla_aceite_e_nao_verificado_saem_separados(self):
+        medida = medir(
+            entregas=[
+                entrega("pr-1", mesclada=as_("01:00"), provado=as_("02:00")),
+                entrega("pr-2", mesclada=as_("01:00")),
+                entrega("pr-3", mesclada=as_("01:00"), provado="2026-12-29T00:00:00Z"),
+                entrega("issue-4", provado=as_("02:00")),
+                entrega("pr-5", mesclada="2026-12-27T12:00:00Z"),
+                entrega("pr-1", mesclada=as_("01:00"), provado=as_("02:00")),
+            ]
+        )
+        self.assertEqual(medida["entregas"], {"mescladas": 3, "aceitas": 2, "nao_verificadas": 2})
+
+    def test_dono_e_chief_separados_sem_contar_duas_vezes(self):
+        medida = medir(
+            intervencoes=[
+                feita(1, "dono", as_("00:00")),
+                feita(1, "dono", as_("00:00")),
+                feita(2, "chief", as_("01:00")),
+                feita(3, "chief", as_("02:00")),
+                feita(4, "dono", "2026-12-29T00:00:00Z"),
+            ]
+        )
+        self.assertEqual(medida["intervencoes"], {"dono": 1, "chief": 2})
+
+    def test_repeticao_conta_so_execucoes_com_sucesso_distintas(self):
+        medida = medir(
+            rotinas=[
+                rodada(1),
+                rodada(1),
+                rodada(2),
+                rodada(3, sucesso=False),
+                rodada(4, rotina="rot-2"),
+                rodada(5, quando="2026-12-27T10:00:00Z"),
+            ]
+        )
+        self.assertEqual(medida["rotinas"], {"com_sucesso": 3, "repetidas": [("rot-1", 2)]})
+        self.assertIn("rot-1 repetiu: 2 vezes", texto(medida))
+
+    def test_ausente_e_sem_dado_e_vazio_e_zero(self):
+        ausente = texto(medir())
+        for trecho in (
+            "Exceções em que agir: sem dado",
+            "Tempo parado por entrega: sem dado",
+            "Entregas mescladas: sem dado",
+            "Intervenções do dono: sem dado; do chief: sem dado",
+            "Rotinas com sucesso: sem dado",
+        ):
+            self.assertIn(trecho, ausente)
+        vazio = texto(medir(alertas=[], entregas=[], intervencoes=[], rotinas=[]))
+        self.assertNotIn("sem dado", vazio)
+        self.assertIn("Entregas mescladas: 0", vazio)
+        self.assertIn("Intervenções do dono: 0; do chief: 0", vazio)
+
+
+class EntradaFechada(unittest.TestCase):
+    def test_recusa_sem_repetir_o_que_recebeu(self):
+        privado = "Fulana de Tal 85999990000"
+        casos = [
+            {"alertas": [alerta(as_("01:00"), mensagem=privado)]},
+            {"alertas": [alerta(as_("01:00"), episodio=privado)]},
+            {"alertas": [alerta(as_("01:00"), entrega=privado)]},
+            {"alertas": [alerta(privado)]},
+            {"alertas": [alerta(as_("01:00"), responsavel=privado)]},
+            {"alertas": [alerta(as_("02:00"), as_("01:00"))]},
+            {"alertas": [privado]},
+            {"alertas": privado},
+            {"rotinas": [rodada(1, sucesso=privado)]},
+            {"rotinas": [rodada(1, rotina=privado)]},
+            {"intervencoes": [feita(1, "dono", as_("01:00")), feita(1, "chief", as_("01:00"))]},
+            {privado: []},
+            [privado],
+        ]
+        for caso in casos:
+            with self.subTest(caso=caso), self.assertRaises(Falha) as erro:
+                consolidar(caso, DESDE, ATE)
+            self.assertNotIn("Fulana", str(erro.exception))
+
+    def test_recusa_periodo_invertido(self):
+        with self.assertRaises(Falha):
+            consolidar({}, ATE, DESDE)
+
+
+class Comando(unittest.TestCase):
+    def rodar(self, conteudo):
+        with tempfile.TemporaryDirectory() as pasta:
+            entrada = os.path.join(pasta, "dia.json")
+            with open(entrada, "w", encoding="utf-8") as arquivo:
+                arquivo.write(conteudo)
+            saida, erro = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(erro):
+                codigo = main(["retro", "--entrada", entrada, "--desde", "2026-12-28", "--ate", "2026-12-29"])
+            self.assertEqual(os.listdir(pasta), ["dia.json"])
+        return codigo, saida.getvalue(), erro.getvalue()
+
+    def test_imprime_sem_gravar_e_igual_a_cada_rodada(self):
+        conteudo = json.dumps({"alertas": [alerta(as_("22:00"), responsavel=None)]})
+        codigo, saida, erro = self.rodar(conteudo)
+        self.assertEqual((codigo, erro), (0, ""))
+        self.assertIn("ep-1 (pr-1): parado 120 min, 120 min sem responsável. Responsável: ninguém.", saida)
+        self.assertEqual(self.rodar(conteudo), (codigo, saida, erro))
+
+    def test_json_quebrado_falha_sem_repetir_o_texto(self):
+        codigo, saida, erro = self.rodar('{"Fulana": ')
+        self.assertEqual((codigo, saida), (1, ""))
+        self.assertIn("JSON", erro)
+        self.assertNotIn("Fulana", erro)
+
+
+if __name__ == "__main__":
+    unittest.main()
