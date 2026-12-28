@@ -1,6 +1,6 @@
 diff --git a/docs/agents/prova-dos-checks.md b/docs/agents/prova-dos-checks.md
 new file mode 100644
-index 00000000..c69a426f
+index 00000000..e40e3a95
 --- /dev/null
 +++ b/docs/agents/prova-dos-checks.md
 @@ -0,0 +1,26 @@
@@ -24,7 +24,7 @@ index 00000000..c69a426f
 +
 +- Lê só o subconjunto de YAML que o agregado usa hoje: um passo, mapas em bloco. O resto é INCONCLUSIVO.
 +- O passo roda em `bash` restrito, sem `PATH`, com prazo. Não é isolamento contra código hostil: julgue só referências deste repo. `--comparar` executa os testes da referência sem restrição.
-+- Um passo que dependa de outra variável do runner, além de `CI` e `GITHUB_ACTIONS`, pode se comportar diferente no GitHub.
++- Um passo que use variável que ele não define, além de `CI` e `GITHUB_ACTIONS`, ou que desvie a saída de erro, é INCONCLUSIVO.
 +- Não julga os outros jobs (só o `continue-on-error` deles), a `auditoria` nem a proteção da branch.
 +
 +## Antes de agendar

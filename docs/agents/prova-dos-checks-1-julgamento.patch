@@ -3,7 +3,7 @@ new file mode 100644
 index 00000000..e69de29b
 diff --git a/scripts/prova_dos_checks/agregado.py b/scripts/prova_dos_checks/agregado.py
 new file mode 100644
-index 00000000..180099aa
+index 00000000..accf7303
 --- /dev/null
 +++ b/scripts/prova_dos_checks/agregado.py
 @@ -0,0 +1,134 @@
@@ -101,7 +101,7 @@ index 00000000..180099aa
 +    if pipefail and formato.escalar(passo["shell"], "shell") != "bash":
 +        raise Inconclusivo("o passo usa um shell que o controle não simula")
 +    ambiente = _ambiente(passo)
-+    shell.conferir(roteiro)
++    shell.conferir(roteiro, ambiente)
 +    combinacoes = list(itertools.product(RESULTADOS, repeat=len(EXIGIDOS)))
 +    verdes, errados = 0, {}
 +    for combinacao in combinacoes:
@@ -239,10 +239,10 @@ index 00000000..b8dc0d18
 +    return mapa(topo["jobs"], "jobs", 2)
 diff --git a/scripts/prova_dos_checks/shell.py b/scripts/prova_dos_checks/shell.py
 new file mode 100644
-index 00000000..67342446
+index 00000000..02573650
 --- /dev/null
 +++ b/scripts/prova_dos_checks/shell.py
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,52 @@
 +import os
 +import re
 +import shutil
@@ -255,6 +255,8 @@ index 00000000..67342446
 +DESLIGAR = "enable -n kill exec eval source . trap command builtin enable\n"
 +PRAZO_S = 5
 +ERRO_DESVIADO = re.compile(r">&|&>|\|&")
++USADA = re.compile(r"\$\{?[#!]?([A-Za-z_]\w*)")
++ATRIBUIDA = re.compile(r"(?:^|[\s;])(?:for +)?([A-Za-z_]\w*)(?:=| +in )")
 +
 +
 +def _ambiente(valores, vazia):
@@ -262,7 +264,11 @@ index 00000000..67342446
 +    return {"CI": "true", "GITHUB_ACTIONS": "true", **valores, "PATH": vazia, **sistema}
 +
 +
-+def conferir(roteiro):
++def conferir(roteiro, definidas):
++    conhecidas = {"CI", "GITHUB_ACTIONS", *definidas, *ATRIBUIDA.findall(roteiro)}
++    estranhas = sorted(set(USADA.findall(roteiro)) - conhecidas)
++    if estranhas:
++        raise Inconclusivo(f"o run usa variável que o controle não define: {', '.join(estranhas)}")
 +    if ERRO_DESVIADO.search(roteiro):
 +        raise Inconclusivo("o run desvia a saída de erro, e o controle não veria o shell falhar")
 +
