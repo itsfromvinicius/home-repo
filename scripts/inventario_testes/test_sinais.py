@@ -113,3 +113,54 @@ class Repetidos(unittest.TestCase):
                     f()
         """
         self.assertEqual(self.linhas(a=codigo, b=codigo.replace("A(X)", "A(Y)")), [])
+
+    def test_auxiliar_import_condicional_ou_argumento_da_classe_diferente_nao_e_duplicata(self):
+        codigo = """
+            if NOVO:
+                from m import f
+            class Falso:
+                v = 1
+            class A(Base, modo=1):
+                def test_a(self):
+                    f(Falso.v)
+        """
+        for trocado in (
+            codigo.replace("from m", "from n"),
+            codigo.replace("v = 1", "v = 2"),
+            codigo.replace("modo=1", "modo=2"),
+        ):
+            self.assertEqual(self.linhas(a=codigo, b=trocado), [])
+        com_main = (
+            codigo
+            + """
+            if __name__ == "__main__":
+                unittest.main()
+        """
+        )
+        self.assertEqual(self.linhas(a=codigo, b=com_main), [("b", "test_a")])
+        com_outra_classe = (
+            codigo
+            + """
+            class B:
+                def test_b(self):
+                    g()
+        """
+        )
+        self.assertEqual(self.linhas(a=codigo, b=com_outra_classe), [("b", "test_a")])
+
+    def test_caminho_do_proprio_arquivo_ou_import_relativo_prende_a_duplicata_ao_lugar(self):
+        def codigo(linha):
+            return arvore(f"""
+                {linha}
+                class A:
+                    def test_a(self):
+                        f()
+            """)
+
+        def achados(linha, *arquivos):
+            return len(repetidos.repetidos({arquivo: codigo(linha) for arquivo in arquivos}))
+
+        self.assertEqual(achados("AQUI = __file__", "p/a.py", "p/b.py"), 0)
+        self.assertEqual(achados("from . import f", "p/a.py", "q/a.py"), 0)
+        self.assertEqual(achados("from . import f", "p/a.py", "p/b.py"), 1)
+        self.assertEqual(achados("from m import f", "p/a.py", "q/a.py"), 1)

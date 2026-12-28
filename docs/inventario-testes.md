@@ -19,7 +19,7 @@ Toda linha é uma **candidata**, nunca um defeito.
 | `assert-constante` | só constantes na asserção | marcador de "chegou aqui" |
 | `mesma-expressao` | os dois lados iguais | determinismo (`test_selo`), idempotência (`test_chegada`) |
 | `mesma-funcao` | igualdade entre duas chamadas da mesma função | comparar entradas que devem dar o mesmo resultado |
-| `corpo-repetido` | mesmo corpo, mesmo `setUp`, imports e decoradores | nomes que documentam regras diferentes |
+| `corpo-repetido` | mesmo corpo, mesmo `setUp`, imports, decoradores e auxiliares do arquivo | nomes que documentam regras diferentes |
 | `pulado` | o teste pode não rodar, conforme a máquina | dependência que o CI tem |
 
 O custo é o do módulo inteiro, de `scripts/freios/tempos.json`. «sem dado» não é zero: o arquivo só guarda módulos de 0,5 s ou mais. O relatório diz também quanto o próprio inventário levou.
