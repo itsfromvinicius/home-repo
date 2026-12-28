@@ -46,6 +46,10 @@ def arquivo():
     return os.path.join(crew.STATE, "autoatualiza.json")
 
 
+def delegado_ao_actions(repo):
+    return repo == "home-repo" and os.path.exists(os.path.join(crew.STATE, "autoatualiza-home-repo-no-github"))
+
+
 def em_conflito(caminho):
     codigo, saida = gh(caminho, "pr", "list", "--state", "open", "--limit", "100", "--json", CAMPOS)
     if codigo != 0:
@@ -243,6 +247,8 @@ def rodada(agora=None, enviar=True):
     estado.setdefault("avisadas", {})
     feito, erros, novos = [], [], []
     for onde in repos_com_clone():
+        if delegado_ao_actions(onde[0]):
+            continue
         try:
             f, n = tratar(onde, enviar, estado)
             feito += f
