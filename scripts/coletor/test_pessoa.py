@@ -64,6 +64,9 @@ class Documentos(unittest.TestCase):
             "a senha pra ver o extrato e o saldo: ",
             "o pin para abrir o caixa e o total, ",
             "a senha que uso e o preço que pago por ela é ",
+            "a senha do app onde vejo o extrato e o saldo é ",
+            "a senha de ver o extrato e o saldo: ",
+            "o pin de acessar o caixa e o total é ",
         ):
             with self.subTest(frase=frase):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
