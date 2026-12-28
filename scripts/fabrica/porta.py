@@ -70,6 +70,8 @@ GUARDAM_SEGREDO = (
     "scripts/pods/pods.py",
     "scripts/pods/instalar.sh",
     "scripts/pods/servidor.sh",
+    ".agents/skills/buy-domain/scripts/hostinger_token.py",
+    ".agents/skills/buy-domain/scripts/ligar_hostinger.py",
     ".agents/skills/buy-domain/scripts/chaves.py",
     ".agents/skills/buy-domain/scripts/ligar.py",
     ".agents/skills/aapanel/scripts/register-vps.sh",
