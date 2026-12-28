@@ -158,6 +158,25 @@ class Lista(ComRascunhos):
         self.escrever_responderam(self.recebido("2"))
         self.assertEqual(self.ids(), ["1", "4"])
 
+    def test_coleta_invalida_avisa_sem_apagar_sininho(self):
+        self.escrever(self.item("1", 1))
+        self.escrever_responderam()
+        arquivo = self.pasta.parent / responder.PASTA / responder.RESPONDERAM
+        for corpo in ("[", "{}"):
+            with self.subTest(corpo=corpo):
+                arquivo.write_text(corpo, encoding="utf-8")
+                dados = responder.dados(self.pasta)
+                self.assertTrue(dados["falha"])
+                self.assertEqual([i["id"] for i in dados["itens"]], ["1"])
+
+    def test_mencao_no_fio_e_marca_booleana_e_nao_data_futura(self):
+        self.escrever_responderam(
+            self.recebido("2", mencao_no_fio="true"),
+            self.item("3", -1, respondido=False, acima={"autor": "exemplo_caio", "texto": "Pintei o vaso."}),
+        )
+        [ficha] = responder.dados(self.pasta)["itens"]
+        self.assertEqual((ficha["id"], ficha["mencao_no_fio"]), ("2", False))
+
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
         arquivo = self.pasta.parent / responder.PASTA / "aviso.json"

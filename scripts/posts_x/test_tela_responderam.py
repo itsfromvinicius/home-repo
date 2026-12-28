@@ -25,7 +25,10 @@ class Responderam(Tela):
             ),
         )
         self.abrir()
-        self.pagina.click('.abas a[href="responder.html"]')
+        modulo = "responder.mjs"
+        with self.pagina.expect_response(lambda r: r.url.endswith(f"/{modulo}")) as resposta:
+            self.pagina.click('.abas a[href="responder.html"]')
+        self.assertTrue(resposta.value.ok)
         self.ve("#app h2", "Responderam a você")
         self.assertEqual(
             self.pagina.locator("article").evaluate_all("a => a.map(i => i.dataset.id)"),
@@ -33,8 +36,10 @@ class Responderam(Tela):
         )
         self.ve('article[data-id="2"] .acima', "Usei uma forma menor.")
         self.ve('article[data-id="2"] .dele', "Quanto tempo levou?")
+        self.ve('article[data-id="2"]', "Resposta direta")
         self.ve('article[data-id="3"] .dele', "A argila azul seca rápido?")
         self.ve('article[data-id="3"]', "Menção no mesmo fio")
+        self.assertFalse(self.pagina.locator('article[data-id="3"] .ver-escrita').is_visible())
         self.assertEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
         self.pagina.locator("#responderam").scroll_into_view_if_needed()
         self.foto(f"responderam-{aparelho['viewport']['width']}")
