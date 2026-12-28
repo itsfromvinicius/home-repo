@@ -1,4 +1,5 @@
 import argparse
+import itertools
 import json
 import os
 import subprocess
@@ -14,10 +15,12 @@ MAXIMO = 2
 MEMORIA_GIB = 5
 SONDA_SEGUNDOS = 5
 LONGA_SEGUNDOS = 600
+PASSAGEM_SEGUNDOS = LONGA_SEGUNDOS
 AJUDA = (
     "run a heavy command (render, montar, conferir, Whisper) when the machine has room: waits by itself for MemAvailable and a free slot, "
     "runs it under systemd-run with a memory cap, and logs wait and duration; `--prioridade dono` goes first (a queue ticket is a file in state/crew/_pesado). "
-    "Nothing starts while a collection or a post is running. One run past 10 min stops counting as a slot while the load allows"
+    "Nothing starts while a collection or a post is running. One run past 10 min stops counting as a slot while the load allows. "
+    "A run whose own --max is full lets runs of the same priority pass for 10 min, then holds the line"
 )
 
 
@@ -93,6 +96,23 @@ def trava_da_vez():
     return crew.module("crew_fila").trancar(os.path.join(pasta(), "vez.json"), PASSO, "a vez das rodadas pesadas")
 
 
+def cabe(rodando, limite):
+    return len(rodando) < vagas(rodando, limite)
+
+
+def deixa_passar(da_frente, ficha, rodando):
+    if "sem_vaga_desde" not in da_frente or da_frente["prioridade"] != ficha["prioridade"]:
+        return False
+    no_prazo = time.time() - da_frente["sem_vaga_desde"] < PASSAGEM_SEGUNDOS
+    return no_prazo and not cabe(rodando, da_frente["limite"])
+
+
+def marcar_sem_vaga(ficha, maximo):
+    if "sem_vaga_desde" not in ficha:
+        ficha.update(limite=maximo, sem_vaga_desde=time.time())
+        gravar(ficha)
+
+
 def minha_vez(ficha, maximo, minimo_gib):
     with trava_da_vez():
         todas = fichas()
@@ -100,8 +120,13 @@ def minha_vez(ficha, maximo, minimo_gib):
         if any(x.get("leve") for x in rodando):
             return False
         esperando = sorted((x for x in todas if x["estado"] == "espera"), key=ordem)
-        na_frente = bool(esperando) and esperando[0]["id"] != ficha["id"]
-        if na_frente or len(rodando) >= vagas(rodando, maximo) or memoria_livre_gib() < minimo_gib:
+        na_frente = itertools.takewhile(lambda x: x["id"] != ficha["id"], esperando)
+        if not all(deixa_passar(x, ficha, rodando) for x in na_frente):
+            return False
+        if not cabe(rodando, maximo):
+            marcar_sem_vaga(ficha, maximo)
+            return False
+        if memoria_livre_gib() < minimo_gib:
             return False
         if avisar_a_espera(ficha, crew.module("crew_coletas").em_andamento()):
             return False
