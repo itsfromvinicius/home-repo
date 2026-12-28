@@ -11,7 +11,8 @@ SESSAO_CAIU = "a sessão do X na VPS caiu: é preciso entrar de novo"
 ROBO_PARADO = "o robô da VPS está parado"
 ONDE = "vps"
 PROVA_DE_THREAD = "PROVADA-thread-vps"
-SEM_THREAD = "o Robô ainda não posta thread: o teste de 26/12 parou antes de enviar e o conserto não foi provado. Nada foi marcado nem enviado. Escolha outro caminho"
+THREAD_SEM_PROVA = "o Robô ainda não posta thread: o teste de 26/12 parou antes de enviar e o conserto não foi provado"
+SEM_THREAD = f"{THREAD_SEM_PROVA}. Nada foi marcado nem enviado. Escolha outro caminho"
 LIMITE_DA_CHAMADA = 900
 FRASES = {
     "reservado": "Sai pela VPS, sem precisar do seu PC",
