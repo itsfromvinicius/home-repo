@@ -113,11 +113,15 @@ class SemFila(unittest.TestCase):
             "sender": {"login": "dono"},
             "issue": {"number": 7, "state": "open", "user": {"login": "dono"}, "body": corpo()},
         }
+        respostas = {
+            f"repos/{REPO}/pulls/858": da_pr,
+            f"repos/{REPO}/issues/7": {**evento["issue"], "labels": [evento["label"]]},
+        }
         with (
             tempfile.TemporaryDirectory() as pasta,
             mock.patch.object(entrada, "permissao_por_id", return_value="admin"),
             mock.patch.object(entrada, "execucoes_de_hoje", return_value=0),
-            mock.patch.object(entrada, "gh", return_value=da_pr),
+            mock.patch.object(entrada, "gh", side_effect=respostas.__getitem__),
             mock.patch.object(entrada, "paginas", return_value=[]),
         ):
             entrou, saida = Path(pasta) / "evento.json", Path(pasta) / "saida"
