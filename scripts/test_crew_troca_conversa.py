@@ -178,6 +178,7 @@ class TrocaDeConversa(unittest.TestCase):
         self.assertIn("notas novas", troca["summary"])
         self.assertIn("Agentes abertos (0): nenhum", troca["summary"])
         self.assertNotIn("Para ele ler a resposta no celular", troca["summary"])
+        self.assertNotIn(PEDIDO_DO_VIGIA, troca["summary"])
         self.assertEqual((self.pasta / "chief.estado.md").read_text(), troca["summary"])
         self.assertNotIn(troca["firstKeptEntryId"], ("a1", "u1", "u2", "m1"))
 
