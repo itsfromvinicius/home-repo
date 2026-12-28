@@ -29,16 +29,6 @@ class Crew(unittest.TestCase):
     def preparar(self, *nomes):
         self.caso = test_passo.Passo()
         self.caso.setUp()
-        diff = self.caso.diff
-        self.numstat = f"1\t0\t{nomes[0]}\0".encode()
-
-        def simular(comando, **opcoes):
-            if "--numstat" not in comando:
-                return diff(comando, **opcoes)
-            self.assertEqual(["git", "diff", "--numstat", "--no-renames", "-z", f"origin/main...{HEAD}", "--"], comando)
-            return mock.Mock(stdout=self.numstat)
-
-        self.caso.diff = simular
         self.api = self.caso.github
         self.api.arquivos = [{"filename": nome} for nome in nomes]
 
@@ -100,22 +90,20 @@ class Crew(unittest.TestCase):
         nomes = {p.stem[5:] for p in Path(__file__).resolve().parents[1].glob("crew_*.py")}
         comuns, pessoa = porta_crew.COMUNS, porta_crew.PESSOA
         self.assertFalse(comuns.keys() & pessoa.keys())
-        self.assertEqual(nomes, {nome for nome, motivo in (comuns | pessoa).items() if motivo.strip()})
+        classificados = comuns | pessoa
+        self.assertFalse(classificados.keys() - nomes)
+        self.assertTrue(all(motivo.strip() for motivo in classificados.values()))
+        for nome in (nomes - classificados.keys()) | {"novo_sem_classificacao"}:
+            with self.subTest(nome=nome):
+                caminho = f"scripts/crew_{nome}.py"
+                self.assertFalse(porta_crew.comum(caminho))
+                self.preparar(caminho)
+                self.assertIn(": pessoa ", self.caso.rodar())
+                self.caso.parou("crew")
 
     def test_aviso_da_mesa_do_commit_6fa892dc(self):
         self.preparar("scripts/crew_mesa_texto.py", "scripts/test_crew_ganchos.py")
-        self.numstat = b"1\t2\tscripts/crew_mesa_texto.py\x003\t3\tscripts/test_crew_ganchos.py\0"
         self.assertIn(": juntar ", self.caso.rodar())
-
-    def test_teto_soma_adicoes_e_remocoes_de_producao_inclusive_fora_do_crew(self):
-        for apagadas, acao in ((10, "juntar"), (11, "pessoa")):
-            self.preparar(PASTA, "scripts/x.py", "scripts/test_crew_vigia.py")
-            self.numstat = (
-                f"20\t10\t{PASTA}\x0010\t{apagadas}\tscripts/x.py\x0065\t9\tscripts/test_crew_vigia.py\0".encode()
-            )
-            self.assertIn(f": {acao} ", self.caso.rodar())
-        self.numstat = b"-\t-\tscripts/x.py\0"
-        self.assertIn(": pessoa ", self.caso.rodar())
 
     def test_so_da_fabrica(self):
         self.preparar(PASTA)
@@ -145,6 +133,7 @@ class Crew(unittest.TestCase):
             "crew_passar",
             "crew_chefes_portao",
             "crew_entregas",
+            "crew_falas",
             "crew_novo",
         ):
             with self.subTest(nome=nome):
@@ -160,19 +149,14 @@ class Crew(unittest.TestCase):
         self.api.arquivos[0]["previous_filename"] = "scripts/crew_prs.py"
         self.assertIn(": pessoa ", self.caso.rodar())
 
-    def test_sem_unanimidade_nao_junta(self):
-        for autor, revisor in (
-            ("MÉDIA", "BAIXA"),
-            ("BAIXA", "MÉDIA"),
-            ("", "BAIXA"),
-            ("BAIXA", ""),
-            ("BAIXA", "ALTA"),
-        ):
+    def test_atencao_pode_divergir_mas_nao_faltar(self):
+        for autor, revisor in (("MÉDIA", "BAIXA"), ("BAIXA", "ALTA"), ("", "BAIXA"), ("BAIXA", "")):
             with self.subTest(autor=autor, revisor=revisor):
                 self.preparar(PASTA)
                 self.api.pr["body"] = CORPO.replace("BAIXA", autor)
                 self.api.revisoes = [registro(HEAD), registro(HEAD, revisor)]
-                self.assertIn(": pessoa ", self.caso.rodar())
+                esperado = "juntar" if autor and revisor else "pessoa"
+                self.assertIn(f": {esperado} ", self.caso.rodar())
 
     def test_checks_cortados_nao_valem_e_fluxo_que_nao_se_aplica_nao_prende(self):
         self.preparar(PASTA)

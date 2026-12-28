@@ -82,12 +82,18 @@ def dos_arquivos(arquivos, confirmar_origem=None):
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
     regras = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
-    baixos = [nome.lower() for nome in nomes]
-    if any(nome.startswith(DA_FABRICA) or nome.split("/")[-1] in regras for nome in baixos):
-        return "a PR mexe na própria Fábrica; a revisão é manual"
+    for nome in nomes:
+        baixo = nome.lower()
+        if baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in regras:
+            return f"a PR mexe na própria Fábrica; a revisão é manual: {caminho_seguro(nome)}"
     if mexe_no_crew(nomes) and not (confirmar_origem and confirmar_origem()):
-        return "fora da Fábrica a revisão do crew é manual"
+        arquivo = next(nome for nome in nomes if nome.lower().startswith(CREW))
+        return f"fora da Fábrica a revisão do crew é manual: {caminho_seguro(arquivo)}"
     return None
+
+
+def caminho_seguro(nome):
+    return re.sub(r"[^\w./ -]", "_", nome)
 
 
 def do_pedido(evento, repositorio):
