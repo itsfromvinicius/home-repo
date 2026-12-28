@@ -163,6 +163,22 @@ class Notas(DecisoesCase):
         self.quieto()
         self.assertIn("para: azul", self.levados[1])
 
+    def test_retomada_apos_queda_na_entrega_ao_agente_entrega_uma_vez(self):
+        ident = self.perguntar()
+        self.anotar(ident)
+        with (
+            mock.patch.object(self.d, "ao_agente", side_effect=RuntimeError("queda na entrega")),
+            self.assertRaisesRegex(RuntimeError, "queda na entrega"),
+        ):
+            self.quieto()
+        self.assertEqual(self.levados, [])
+        self.notas.rodada()
+        self.assertEqual(len(self.levados), 1)
+        self.assertEqual(self.levados[0][0], ident)
+        self.assertIn("mais claro", self.levados[0][1])
+        self.notas.rodada()
+        self.assertEqual(len(self.levados), 1)
+
     def duas_perguntas(self):
         primeira, segunda = self.perguntar(), self.perguntar("outra?")
         self.anotar(primeira)
