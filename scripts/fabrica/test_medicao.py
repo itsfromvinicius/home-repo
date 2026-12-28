@@ -88,6 +88,49 @@ def medir(github, desde=DIA[0], ate=DIA[1]):
 
 
 class Maquinas(unittest.TestCase):
+    def test_fuso_mede_as_mesmas_prs_e_execucoes_em_utc(self):
+        github = GitHub(
+            prs=[pr(1, merged_at=hora("08:30:00"))],
+            execucoes=[execucao(1, created_at=hora("08:00:00"))],
+            trabalhos={1: [trabalho("teste")]},
+        )
+        local = medir(github, "2026-12-28T00:00-03:00", "2026-12-28T06:00-03:00")
+        utc = medir(github, hora("03:00:00"), hora("09:00:00"))
+        self.assertEqual((1, 1), (local["mescladas"], local["trabalhos"]))
+        self.assertEqual(utc, local)
+
+    def test_execucao_deslocada_entre_paginas_so_conta_uma_vez(self):
+        github = GitHub(
+            execucoes=[execucao(n) for n in [*range(100), *range(99, 150)]],
+            trabalhos={n: [trabalho("teste")] for n in range(150)},
+        )
+        self.assertEqual(150, medir(github)["trabalhos"])
+        self.assertEqual(1, sum("/runs/99/jobs" in url for url in github.pedidos))
+
+    def test_copia_na_pagina_anterior_usa_espera_da_primeira_tentativa(self):
+        copia = trabalho("teste", run_attempt=2, created_at=hora("10:30:00"))
+        itens = [copia, *[trabalho(str(i), runner_id=0) for i in range(99)], trabalho("teste")]
+        github = GitHub(execucoes=[execucao(1)], trabalhos={1: itens})
+        medida = medir(github)
+        self.assertEqual(1, medida["trabalhos"])
+        self.assertEqual(10, medida["espera_p50_s"])
+        self.assertIn("filter=all", next(url for url in github.pedidos if "/jobs?" in url))
+
+    def test_na_fila_avisa_sem_contar_maquina(self):
+        fila = trabalho("a", status="queued", runner_id=None, started_at=None, completed_at=None, conclusion=None)
+        medida = medir(GitHub(execucoes=[execucao(1)], trabalhos={1: [fila]}))
+        self.assertEqual((0, 1, None), (medida["trabalhos"], medida["sem_terminar"], medida["espera_p50_s"]))
+
+    def test_intervalo_invertido_nao_gera_espera_negativa(self):
+        self.assertEqual(0, medicao.segundos(hora("12:01:00"), hora("12:00:00")))
+
+    def test_dois_segundos_inclusivos_ainda_podem_ser_divididos(self):
+        inicio, fim = hora("12:00:00"), hora("12:00:01")
+        github = GitHub(execucoes=[execucao(i, created_at=inicio if i < 500 else fim) for i in range(1000)])
+        self.assertEqual(
+            1000, len(medicao.execucoes_do_periodo(github, REPO, medicao.instante(inicio), medicao.instante(fim)))
+        )
+
     def test_trabalhos_minutos_e_espera_por_pr_mesclada(self):
         github = GitHub(
             prs=[pr(1), pr(2)],
@@ -188,6 +231,12 @@ class Entregas(unittest.TestCase):
         medida = medir(GitHub(prs=[pr(1), pr(2), pr(3)], por_ramo=por_ramo))
         self.assertEqual((medida["pushes_p50"], medida["pushes_p90"], medida["pushes_media"]), (2, 5, 3.5))
         self.assertEqual((medida["pushes_medidos"], medida["mescladas"]), (2, 3))
+
+    def test_pushes_exigem_evento_da_pr_ramo_codificado_e_origem_conhecida(self):
+        apagada = pr(1, head={"ref": "pi/um&dois", "sha": "abc", "repo": None})
+        github = GitHub(por_ramo={"pi/um&dois": [execucao(1, head_repository=None)]})
+        self.assertEqual(0, medicao.pushes_da_pr(github, REPO, apagada))
+        self.assertIn("branch=pi%2Fum%26dois&event=pull_request&", github.pedidos[0])
 
     def test_tempo_do_ultimo_commit_ate_entrar(self):
         github = GitHub(prs=[pr(1), pr(2)])

@@ -72,10 +72,10 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 
 ## Quanta máquina cada PR gasta
 
-`python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (UTC; a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos.
+`python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos.
 
 - **Por PR mesclada:** todos os trabalhos e minutos do período (main, decisor, atualização de branch e PRs ainda abertas inclusive) divididos pelas PRs que entraram na main nele. A lista por passo separa quem gastou.
-- **Espera:** do trabalho criado até ele começar. Pulado, ou cancelado sem máquina, não conta.
+- **Espera:** do trabalho criado até ele começar. Inclui a espera pela vez no grupo de concorrência, não só a falta de máquina. Pulado ou cancelado sem máquina não conta. Trabalhos ainda na fila deixam os percentis provisórios: confira `sem_terminar`.
 - **Pushes por PR:** commits diferentes que dispararam verificação da PR, contando a abertura.
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.

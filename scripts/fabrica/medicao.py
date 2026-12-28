@@ -16,7 +16,7 @@ def ler_do_github(caminho):
 
 def instante(texto):
     lido = dt.datetime.fromisoformat(texto.replace("Z", "+00:00"))
-    return lido if lido.tzinfo else lido.replace(tzinfo=dt.timezone.utc)
+    return lido.astimezone(dt.timezone.utc) if lido.tzinfo else lido.replace(tzinfo=dt.timezone.utc)
 
 
 def segundos(inicio, fim):
@@ -41,12 +41,12 @@ def paginas(ler, caminho, chave):
 
 def execucoes_do_periodo(ler, repo, desde, ate):
     filtro = f"created={desde.strftime(FORMATO)}..{ate.strftime(FORMATO)}"
-    achadas = []
+    achadas = {}
     for lido, itens in paginas(ler, f"repos/{repo}/actions/runs?{filtro}&per_page={PAGINA}", "workflow_runs"):
         if lido["total_count"] >= TETO_DA_BUSCA:
             return execucoes_das_metades(ler, repo, desde, ate)
-        achadas += itens
-    return achadas
+        achadas.update((um["id"], um) for um in itens)
+    return list(achadas.values())
 
 
 def execucoes_das_metades(ler, repo, desde, ate):
@@ -59,12 +59,12 @@ def execucoes_das_metades(ler, repo, desde, ate):
 
 def trabalhos_da_execucao(ler, repo, execucao):
     caminho = f"repos/{repo}/actions/runs/{execucao['id']}/jobs?filter=all&per_page={PAGINA}"
+    itens = [um for _, pagina in paginas(ler, caminho, "jobs") for um in pagina]
     vistos = {}
-    for _, itens in paginas(ler, caminho, "jobs"):
-        for item in sorted(itens, key=lambda um: um.get("run_attempt") or 1):
-            chave = (item["name"], item.get("started_at"), item.get("completed_at"))
-            passo = f"{item.get('workflow_name') or execucao['name']} / {item['name']}"
-            vistos.setdefault(chave, {**item, "passo": passo})
+    for item in sorted(itens, key=lambda um: um.get("run_attempt") or 1):
+        chave = (item["name"], item.get("started_at"), item.get("completed_at"))
+        passo = f"{item.get('workflow_name') or execucao['name']} / {item['name']}"
+        vistos.setdefault(chave, {**item, "passo": passo})
     return list(vistos.values())
 
 
