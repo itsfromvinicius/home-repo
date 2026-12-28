@@ -27,7 +27,7 @@ Por período ou mudança de modelo, a `--ref` é o estado do começo do período
 python3 -m scripts.poda --cenario arquitetura --tarefa "revisar os freios" --ref origin/main docs/freios.md scripts/freios/segredo.py
 ```
 
-Ao relatório acima somam-se, por arquivo recebido, a fronteira (módulo e entrada em `scripts/freios/fronteiras.json`) e os consumidores (quem cita o caminho ou importa o módulo); e a sobreposição de linhas com os outros guias do repo. A fonte canônica é só candidata: a mais citada do grupo; no empate, inconclusiva. Import relativo não é visto.
+À saída acima somam-se, por arquivo recebido, a fronteira (módulo e entrada em `scripts/freios/fronteiras.json`) e os consumidores (quem cita o caminho ou importa o módulo); e a sobreposição de linhas com os outros guias do repo. A fonte canônica é só candidata: a mais citada do grupo; no empate, inconclusiva. Import relativo não é visto.
 
 ## Limites
 
@@ -35,6 +35,9 @@ Ao relatório acima somam-se, por arquivo recebido, a fronteira (módulo e entra
 - Uma poda só entra com teste comparativo de comportamento, proteção e custo; sem essa prova, inconclusivo.
 - Não ver registro de uso não mostra desuso, e tamanho não mostra que dois textos dizem o mesmo.
 - Só `.md` tem o texto analisado. Linha movida para um guia que você não passou aparece como saída. Fora dos arquivos recebidos nada é apontado como quebrado, mesmo que cite um arquivo que a frente apagou.
+- Linha que perdeu uma cópia e continua em um guia recebido não aparece como saída: confira se a seção que a perdeu ainda está protegida.
+- Comando com alvo depois de `-m unittest`, de opção com valor (`-W ignore`) ou chamado por `./` não é conferido.
+- Fronteira, consumidores e sobreposição são do estado de agora; a `--ref` só muda o resto da saída.
 - Nome de arquivo ou de pasta solto, sem a pasta de cima, não é conferido entre crases.
 
 ## Relações
