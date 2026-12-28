@@ -73,6 +73,13 @@ class SemPulo(unittest.TestCase):
         self.assertIn("REPROVADO um:", feito.stderr)
         self.assertNotIn("REPROVADO dois:", feito.stderr)
 
+    def test_pulo_na_segunda_pasta_reprova(self):
+        self.pacote("um", PASSA)
+        self.pacote("dois", PULA)
+        feito = self.rodar("um", "dois")
+        self.assertEqual(feito.returncode, 1, feito.stderr)
+        self.assertIn("REPROVADO dois:", feito.stderr)
+
     def test_sem_pasta_mostra_o_uso(self):
         feito = self.rodar()
         self.assertEqual(feito.returncode, 2, feito.stderr)

@@ -11,15 +11,14 @@ def reprovacoes(resultado):
     return ["há teste que falhou", *pulados]
 
 
-def rodar(pastas, raiz=".", saida=None):
-    saida = saida or sys.stderr
+def rodar(pastas):
     motivos = []
     for pasta in pastas:
-        testes = unittest.TestLoader().discover(pasta, top_level_dir=raiz)
-        resultado = unittest.TextTestRunner(stream=saida, verbosity=2).run(testes)
+        testes = unittest.TestLoader().discover(pasta, top_level_dir=".")
+        resultado = unittest.TextTestRunner(verbosity=2).run(testes)
         motivos += [f"{pasta}: {motivo}" for motivo in reprovacoes(resultado)]
     for motivo in motivos:
-        saida.write(f"REPROVADO {motivo}\n")
+        sys.stderr.write(f"REPROVADO {motivo}\n")
     return 1 if motivos else 0
 
 
