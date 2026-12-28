@@ -24,6 +24,10 @@ ERRO_PASSAGEIRO = "invalid model selection"
 BATIDA = 30
 
 
+class SemPreservar(Exception):
+    pass
+
+
 def eh_agy(modelo):
     return modelo.startswith(PREFIXO)
 
@@ -130,6 +134,40 @@ def texto_do_relatorio(final):
     )
 
 
+def marca_do_arquivo(caminho):
+    try:
+        dados = os.stat(caminho)
+    except FileNotFoundError:
+        return None
+    return dados.st_ino, dados.st_mtime_ns, dados.st_size
+
+
+def guardar_documento(relatorio, antes, guardados):
+    if marca_do_arquivo(relatorio) in (None, antes):
+        return
+    destino = os.path.join(os.path.dirname(relatorio), "report-worker-%d.md" % time.time_ns())
+    try:
+        os.rename(relatorio, destino)
+    except OSError as erro:
+        raise SemPreservar("não consegui preservar %s: %s" % (relatorio, erro)) from erro
+    guardados.append(destino)
+
+
+def turno_interrompido(caminho):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f).get("state") == "working"
+    except FileNotFoundError:
+        return False
+
+
+def citar(texto, guardados):
+    if not guardados:
+        return texto
+    caminhos = "\n".join(guardados)
+    return "%s\n\nDocumento do worker preservado à parte, fora deste relatório:\n%s\n" % (texto.rstrip("\n"), caminhos)
+
+
 def passageiro(final):
     resultado = (final or {}).get("result") or {}
     return resultado.get("status") == "ERROR" and ERRO_PASSAGEIRO in json.dumps(resultado)
@@ -140,25 +178,50 @@ def bater(args, parar):
         estado(args.estado, "working", 0, os.getpid())
 
 
-def rodar(args):
-    estado(args.estado, "working", 0, os.getpid())
-    parar = threading.Event()
-    batedor = threading.Thread(target=bater, args=(args, parar), daemon=True)
-    batedor.start()
+def tentar_ate_responder(args, depois_de_cada):
+    def tentativa(casa):
+        resultado = uma_vez(args, saida, casa)
+        depois_de_cada()
+        return resultado
+
     codigo = 0
     final = None
     with open(os.path.join(args.pasta, "saida.jsonl"), "a", encoding="utf-8") as saida:
         for _ in range(TENTATIVAS):
             try:
-                final = agy_contas.executar(lambda casa: uma_vez(args, saida, casa))
+                final = agy_contas.executar(tentativa)
             except agy_contas.SemCota as erro:
                 codigo = 3
                 final = {"result": {"response": str(erro)}}
             if not passageiro(final):
                 break
+    return codigo, final
+
+
+def relatar(args, interrompido):
+    relatorio = os.path.join(args.pasta, "report.md")
+    guardados = []
+    try:
+        if interrompido:
+            guardar_documento(relatorio, None, guardados)
+        antes = marca_do_arquivo(relatorio)
+        codigo, final = tentar_ate_responder(args, lambda: guardar_documento(relatorio, antes, guardados))
+    except SemPreservar as erro:
+        print(erro, flush=True)
+        return 4
+    gravar(relatorio, citar(texto_do_relatorio(final), guardados))
+    return codigo
+
+
+def rodar(args):
+    interrompido = turno_interrompido(args.estado)
+    estado(args.estado, "working", 0, os.getpid())
+    parar = threading.Event()
+    batedor = threading.Thread(target=bater, args=(args, parar), daemon=True)
+    batedor.start()
+    codigo = relatar(args, interrompido)
     parar.set()
     batedor.join()
-    gravar(os.path.join(args.pasta, "report.md"), texto_do_relatorio(final))
     estado(args.estado, "idle", 1)
     return codigo
 

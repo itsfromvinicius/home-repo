@@ -4,6 +4,7 @@ import shlex
 import stat
 import types
 import unittest
+from unittest.mock import patch
 
 from scripts import crew_agy
 from scripts.crew_pasta import pasta_temporaria
@@ -59,7 +60,7 @@ class AbreAbaDoAgy(CrewCase):
         self.assertNotIn("not_pi", [e["kind"] for e in self.events()])
 
 
-class RodaOAgy(unittest.TestCase):
+class AgyFalso(unittest.TestCase):
     def setUp(self):
         self.tmp = pasta_temporaria(self, "crew-agy-")
         casa = os.path.join(self.tmp, "casa")
@@ -70,8 +71,6 @@ class RodaOAgy(unittest.TestCase):
         self.addCleanup(setattr, contas, "CONTAS", contas.CONTAS)
         contas.CONTAS = (casa, casa + "2")
         os.symlink(casa, casa + "2", target_is_directory=True)
-        from unittest.mock import patch
-
         estado = patch.dict(os.environ, CREW_STATE_DIR=self.tmp)
         estado.start()
         self.addCleanup(estado.stop)
@@ -80,17 +79,25 @@ class RodaOAgy(unittest.TestCase):
         with open(os.path.join(pasta, nome), encoding="utf-8") as f:
             return f.read()
 
-    def roda(self, respostas, atraso=0):
-        corpo = "".join("if [ $n = %d ]; then echo '%s'; fi\n" % (i + 1, r) for i, r in enumerate(respostas))
+    def roda(self, respostas, atraso=0, escritas=()):
+        self.pasta = pasta = os.path.join(self.tmp, "w")
+        os.makedirs(pasta, exist_ok=True)
+        relatorio = shlex.quote(os.path.join(pasta, "report.md"))
+        corpo = "".join(
+            "if [ $n = %d ]; then printf '%%s\\n' %s > %s; fi\n" % (i + 1, shlex.quote(t), relatorio)
+            for i, t in enumerate(escritas)
+            if t
+        )
+        corpo += "".join("if [ $n = %d ]; then echo '%s'; fi\n" % (i + 1, r) for i, r in enumerate(respostas))
+        if os.path.exists(self.contador):
+            os.remove(self.contador)
         with open(self.agy, "w") as f:
             f.write(
                 "#!/bin/sh\nn=$(($(cat %s 2>/dev/null || echo 0)+1)); echo $n > %s\nsleep %s\n%s"
                 % (self.contador, self.contador, atraso, corpo)
             )
         os.chmod(self.agy, os.stat(self.agy).st_mode | stat.S_IEXEC)
-        pasta = os.path.join(self.tmp, "w")
-        os.makedirs(pasta)
-        crew_agy.main(
+        self.codigo = crew_agy.main(
             [
                 "--estado",
                 os.path.join(pasta, "state.json"),
@@ -106,6 +113,19 @@ class RodaOAgy(unittest.TestCase):
         )
         return pasta
 
+    def guardados(self):
+        nomes = sorted(n for n in os.listdir(self.pasta) if n.startswith("report-worker-"))
+        return [self.ler(self.pasta, n) for n in nomes]
+
+    def antigo(self, texto, estado="idle"):
+        pasta = os.path.join(self.tmp, "w")
+        os.makedirs(pasta, exist_ok=True)
+        with open(os.path.join(pasta, "report.md"), "w", encoding="utf-8") as f:
+            f.write(texto)
+        crew_agy.estado(os.path.join(pasta, "state.json"), estado, 1)
+
+
+class RodaOAgy(AgyFalso):
     def test_final_answer_becomes_the_report_and_state_goes_idle(self):
         pasta = self.roda(['{"event":"result","result":{"response":"feito"}}'])
         self.assertEqual(self.ler(pasta, "report.md"), "feito")
@@ -171,6 +191,69 @@ class RodaOAgy(unittest.TestCase):
     def test_no_result_line_still_leaves_a_report(self):
         pasta = self.roda(['{"event":"x"}'] * 3)
         self.assertIn("saida.jsonl", self.ler(pasta, "report.md"))
+
+
+RASCUNHO = "rascunho longo\nVeredito: CLEAN"
+OK = '{"event":"result","result":{"status":"SUCCESS","response":"feito"}}'
+
+
+class PreservaODocumentoDoWorker(AgyFalso):
+    def conferir_separado(self, pasta, resposta):
+        relatorio = self.ler(pasta, "report.md")
+        self.assertTrue(relatorio.startswith(resposta), relatorio)
+        self.assertNotIn("Veredito", relatorio)
+        self.assertEqual(self.guardados(), [RASCUNHO + "\n"])
+        (nome,) = [n for n in os.listdir(pasta) if n.startswith("report-worker-")]
+        self.assertIn(os.path.join(pasta, nome), relatorio.splitlines())
+
+    def test_sucesso(self):
+        self.conferir_separado(self.roda([OK], escritas=[RASCUNHO]), "feito\n\n")
+        self.assertEqual(self.codigo, 0)
+
+    def test_falha(self):
+        erro = '{"event":"result","result":{"status":"ERROR","error":"falha"}}'
+        self.conferir_separado(self.roda([erro], escritas=[RASCUNHO]), "O agy terminou sem")
+
+    def test_resposta_vazia(self):
+        vazia = '{"event":"result","result":{"status":"SUCCESS","response":" "}}'
+        self.conferir_separado(self.roda([vazia], escritas=[RASCUNHO]), "O agy terminou sem")
+
+    def test_sem_cota_nas_duas_contas(self):
+        cota = 'AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429): quota. Resets in 58h0m0s.","error_code":429}'
+        self.conferir_separado(self.roda([cota, cota], escritas=[RASCUNHO]), "Gemini sem cota")
+        self.assertEqual(self.codigo, 3)
+
+    def test_cada_tentativa_guarda_o_que_escreveu(self):
+        ruim = '{"event":"result","result":{"status":"ERROR","response":"invalid model selection"}}'
+        self.roda([ruim, OK], escritas=["primeira", "segunda"])
+        self.assertEqual(self.guardados(), ["primeira\n", "segunda\n"])
+
+    def test_arquivo_antigo_nao_e_documento_do_turno(self):
+        self.antigo("parecer anterior")
+        pasta = self.roda([OK])
+        self.assertEqual((self.ler(pasta, "report.md"), self.guardados()), ("feito", []))
+
+    def test_arquivo_antigo_reescrito_no_turno_e_preservado(self):
+        self.antigo("parecer anterior")
+        self.conferir_separado(self.roda([OK], escritas=[RASCUNHO]), "feito")
+
+    def test_retomada_de_turno_interrompido_guarda_o_rascunho_antes_de_rodar(self):
+        self.antigo(RASCUNHO + "\n", estado="working")
+        self.conferir_separado(self.roda([OK]), "feito")
+
+    def test_retomada_nao_apaga_o_que_ja_foi_guardado(self):
+        self.roda([OK], escritas=["primeiro turno"])
+        self.roda([OK], escritas=["segundo turno"])
+        self.assertEqual(self.guardados(), ["primeiro turno\n", "segundo turno\n"])
+
+    def test_falha_ao_preservar_nao_destroi_o_original_nem_tenta_de_novo(self):
+        ruim = '{"event":"result","result":{"status":"ERROR","response":"invalid model selection"}}'
+        with patch.object(crew_agy.os, "rename", side_effect=PermissionError("negado")):
+            pasta = self.roda([ruim, OK], escritas=[RASCUNHO, "outro"])
+        self.assertEqual(self.ler(pasta, "report.md"), RASCUNHO + "\n")
+        self.assertEqual(self.codigo, 4)
+        self.assertEqual(self.ler(self.tmp, "n").strip(), "1")
+        self.assertEqual(json.loads(self.ler(pasta, "state.json"))["state"], "idle")
 
 
 if __name__ == "__main__":
