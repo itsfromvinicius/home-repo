@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import shutil
@@ -116,6 +117,15 @@ class Ensaio(unittest.TestCase):
         self.assertEqual(volta.returncode, 1)
         self.assertIn("use --pasta com uma pasta nova", volta.stderr)
         self.assertEqual(os.listdir(self.de_verdade), ["decisions.jsonl"])
+
+    def test_as_perguntas_continuam_na_pagina_depois_de_oito_dias(self):
+        self.desligar(self.servidor)
+        fila = os.path.join(self.estado, "decisions.jsonl")
+        antes = (datetime.datetime.now().astimezone() - datetime.timedelta(days=8)).isoformat()
+        with open(fila, "a", encoding="utf-8") as f:
+            f.writelines(json.dumps(dict(id="D%d" % n, at=antes)) + "\n" for n in (1, 2, 3))
+        self.ligar()
+        self.assertEqual(len(self.pedir("/api/lista")["faltam"]), 3)
 
     def test_religar_guarda_o_que_ja_foi_respondido(self):
         cartao = self.pedir("/api/lista")["faltam"][0]

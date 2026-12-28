@@ -37,8 +37,9 @@ def semear(crew, perguntas):
         if ident in ja:
             continue
         pedido = slide.preparar(caminho)
-        fixos = dict(id=ident, at=crew.now(), worker="chief", repo="home-repo", para="dono", status="open")
-        decisoes.gravar(dict(pedido, question=pedido["titulo"], **fixos))
+        agora = crew.now()
+        fixos = dict(id=ident, at=agora, worker="chief", repo="home-repo", para="dono", status="open")
+        decisoes.gravar(dict(pedido, question=pedido["titulo"], reaberta_at=agora, **fixos))
     return sorted(crew.decisions())
 
 
