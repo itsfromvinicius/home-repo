@@ -54,11 +54,16 @@ async function resolveWithAgent(): Promise<string> {
   return result.output.comment;
 }
 
-export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
+function mergeInputs() {
   const { BASE_REF, BASE_SHA, BRANCH, HEAD_SHA } = process.env;
   if (!BASE_REF || !BASE_SHA || !BRANCH || !HEAD_SHA || git("rev-parse", "HEAD") !== HEAD_SHA) {
     fail("Branch advanced during update-branch run.");
   }
+  return { BASE_REF, BASE_SHA, BRANCH, HEAD_SHA };
+}
+
+export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
+  const { BASE_REF, BASE_SHA, BRANCH, HEAD_SHA } = mergeInputs();
   if (git("merge-base", "HEAD", BASE_SHA) === BASE_SHA) {
     write(
       "comment.md",
