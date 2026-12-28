@@ -101,16 +101,30 @@ function codexOf(codex: Windows[], registry: any): string[] {
   return values;
 }
 
+function namedOnce(provider: string, lines: string[]): string[] {
+  return lines.map((line, i) => (i ? line.slice(provider.length + 1) : line));
+}
+
+function fitted(title: string, groups: [string, string[]][]): string {
+  const lines = groups.flatMap(([, own]) => own);
+  const full = `${title}: ${lines.join(" · ")}`;
+  if (!(full.length > process.stdout.columns)) return full;
+  const compact = `${title} ${lines.join(" ")}`;
+  if (!(compact.length > process.stdout.columns)) return compact;
+  return `${title} ${groups.flatMap(([provider, own]) => namedOnce(provider, own)).join(" ")}`;
+}
+
 function footerOf(accounts: Accounts, registry: any): string | undefined {
-  const lines = [
-    ...labelled("Claude", accounts.claude.map(percent)),
-    ...labelled("Codex", codexOf(accounts.codex, registry)),
-    ...labelled("Gemini", accounts.gemini.map(both)),
+  const values: [string, string[]][] = [
+    ["Claude", accounts.claude.map(percent)],
+    ["Codex", codexOf(accounts.codex, registry)],
+    ["Gemini", accounts.gemini.map(both)],
   ];
+  const groups = values.map(([provider, own]): [string, string[]] => [provider, labelled(provider, own)]);
+  const lines = groups.flatMap(([, own]) => own);
   if (!lines.length) return;
   const title = lines.some((line) => line.includes("/")) ? "Uso 7d/5h" : "Uso 7d";
-  const line = `${title}: ${lines.join(" · ")}`;
-  return line.length > process.stdout.columns ? `${title} ${lines.join(" ")}` : line;
+  return fitted(title, groups);
 }
 
 function reading(text: string): Accounts | undefined {
