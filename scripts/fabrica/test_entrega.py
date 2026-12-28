@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import tempfile
@@ -77,6 +78,125 @@ class Entrega(unittest.TestCase):
         corpo.write_text(FALSO, encoding="utf-8")
         with self.assertRaises(entrega.Recusa):
             entrega.texto(corpo)
+
+    def esconder(self, *nomes):
+        exclusoes = Path(".git/info/exclude")
+        exclusoes.parent.mkdir(exist_ok=True)
+        exclusoes.write_text("".join(f"/{nome}\n" for nome in nomes), encoding="utf-8")
+
+    def escrever(self, nome, texto):
+        Path(nome).parent.mkdir(parents=True, exist_ok=True)
+        Path(nome).write_text(texto, encoding="utf-8")
+
+    def test_package_json_escondido_com_conteudo_recusa_a_entrega(self):
+        self.esconder("package.json")
+        self.escrever("package.json", '{"name": "novo"}\n')
+        self.commit("b.txt", "dois\n")
+        self.assertEqual("", self.git("status", "--porcelain"))
+        with self.assertRaisesRegex(entrega.Recusa, r"'package\.json'.*git add -f"):
+            self.passar()
+        self.assertFalse((self.raiz / "pacote" / "commits.bundle").exists())
+
+    def test_package_json_vazio_tambem_deixou_de_ser_o_marcador(self):
+        self.esconder("package.json")
+        self.escrever("package.json", "")
+        with self.assertRaisesRegex(entrega.Recusa, "package.json"):
+            self.passar()
+
+    def test_outros_nomes_escondidos_com_conteudo_recusam_a_entrega(self):
+        self.esconder("package-lock.json", ".npmrc", ".vscode", ".claude/settings.json")
+        for nome in ("package-lock.json", ".npmrc", ".vscode/tasks.json", ".claude/settings.json"):
+            with self.subTest(nome=nome):
+                self.escrever(nome, '{"a": 1}\n')
+                with self.assertRaises(entrega.Recusa) as erro:
+                    entrega.exigir_nada_escondido()
+                self.assertIn(f": '{nome}'. ", str(erro.exception))
+                Path(nome).unlink()
+
+    def test_link_simbolico_escondido_recusa_a_entrega(self):
+        self.esconder(".npmrc")
+        Path(".npmrc").symlink_to("nao-existe")
+        with self.assertRaisesRegex(entrega.Recusa, ".npmrc"):
+            entrega.exigir_nada_escondido()
+
+    def test_repositorio_dentro_de_pasta_escondida_recusa_a_entrega(self):
+        self.esconder(".vscode")
+        self.git("init", "-q", ".vscode")
+        self.escrever(".vscode/tasks.json", "x")
+        with self.assertRaisesRegex(entrega.Recusa, ".vscode"):
+            entrega.exigir_nada_escondido()
+
+    def test_nome_de_arquivo_nao_abre_linha_nova_no_log(self):
+        self.esconder(".vscode")
+        self.escrever(".vscode/a\n::error::b", "x")
+        with self.assertRaises(entrega.Recusa) as erro:
+            entrega.exigir_nada_escondido()
+        self.assertNotIn("\n", str(erro.exception))
+
+    def test_marcadores_do_isolamento_nao_travam_a_entrega(self):
+        marcadores = {"package.json": "{}\n", "yarn.lock": "", ".npmrc": "\n", ".mcp.json": "{}", ".idea": ""}
+        self.esconder(*marcadores)
+        for nome, texto in marcadores.items():
+            self.escrever(nome, texto)
+        novo = self.commit("b.txt", "dois\n")
+        self.passar()
+        self.assertIn(f"head={novo}\n", self.saida())
+
+    def test_arquivo_escondido_ja_no_commit_chega_ao_job_limpo(self):
+        self.esconder("package.json")
+        self.escrever("package.json", '{"name": "novo"}\n')
+        self.git("add", "-f", "package.json")
+        novo = self.commit("b.txt", "dois\n")
+        self.passar()
+        self.assertIn(f"head={novo}\n", self.saida())
+        self.assertIn("novo", self.git("show", f"{novo}:package.json"))
+
+    def test_sem_lista_de_exclusoes_a_entrega_segue(self):
+        Path(".git/info/exclude").unlink(missing_ok=True)
+        novo = self.commit("package.json", '{"name": "novo"}\n')
+        self.passar()
+        self.assertIn(f"head={novo}\n", self.saida())
+
+    def test_campos_reservados_nao_saem_na_entrega(self):
+        for nome in ("Veredíto", "Vere**dito**", "Veredito<!-- nota -->"):
+            self.conferir_campo(f"{nome}: exemplo")
+
+    def conferir_campo(self, texto):
+        for arquivo, dados in (("texto.md", texto), ("dados.json", json.dumps({"comentarios": [texto]}))):
+            caminho = self.raiz / arquivo
+            caminho.write_text(dados, encoding="utf-8")
+            with self.subTest(arquivo=arquivo, texto=texto), self.assertRaises(entrega.Recusa):
+                entrega.limpar_texto(caminho)
+
+    def test_publicador_completa_so_as_linhas_do_registro_que_faltam(self):
+        corpo = self.raiz / "corpo.md"
+        corpo.write_text("**Door:** two-way\n", encoding="utf-8")
+        self.assertEqual(0, entrega.main(["completar", str(corpo)]))
+        texto = corpo.read_text(encoding="utf-8")
+        self.assertEqual(
+            ["MÉDIA", "recurso"], [linha.split("** ")[1] for linha in texto.split("\n") if "** " in linha][1:]
+        )
+        corpo.write_text("Atenção: ALTA\nCategoria: conserto\n", encoding="utf-8")
+        entrega.completar(corpo)
+        self.assertEqual("Atenção: ALTA\nCategoria: conserto\n", corpo.read_text(encoding="utf-8"))
+
+    def test_alta_escrita_fora_da_linha_nao_vira_media(self):
+        corpo = self.raiz / "corpo.md"
+        formatos = (
+            "Atenção:\nALTA\n",
+            "## Atenção\n\n**Alta**\n",
+            "| Risco | ALTA |\n",
+            "**Atenção:**\n",
+            "<!-- atencao -->\n",
+        )
+        for dito in formatos:
+            with self.subTest(dito=dito):
+                corpo.write_text(dito, encoding="utf-8")
+                entrega.completar(corpo)
+                self.assertNotIn("**Atenção:** MÉDIA", corpo.read_text(encoding="utf-8"))
+
+    def test_marca_do_publicador_fica_reservada(self):
+        self.conferir_campo("factory:reviewed")
 
     def test_texto_do_agente_nao_vira_registro_de_revisao(self):
         corpo = self.raiz / "corpo.md"

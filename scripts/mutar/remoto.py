@@ -33,10 +33,11 @@ def repositorio(raiz):
 
 
 def _conferidores(copia, mensagem):
+    if not Path(copia, VAZAMENTO).is_file():
+        raise Falhou(f"nada foi enviado, falta a trava de conversa na árvore que ia subir: {VAZAMENTO}")
     yield ["sh", ".githooks/pre-commit"]
     yield ["sh", ".githooks/commit-msg", str(mensagem)]
-    if Path(copia, VAZAMENTO).is_file():
-        yield [sys.executable, "-m", "scripts.aprender.vazamento", "--tudo-que-sobe", str(mensagem)]
+    yield [sys.executable, "-m", "scripts.aprender.vazamento", "--tudo-que-sobe", str(mensagem)]
 
 
 def _conferir_o_envio(raiz, publicado, arvore, pasta):

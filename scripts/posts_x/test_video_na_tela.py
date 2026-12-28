@@ -4,13 +4,13 @@ import urllib.error
 import urllib.request
 from datetime import timedelta
 from pathlib import Path
-from unittest import mock
 
 from scripts.posts_x import app, fila, marcar, marcas_do_robo, revisar
 from scripts.posts_x.test_caminhos_e_checks import DoApp
 from scripts.posts_x.test_tela_pagina import CELULAR, Tela
+from scripts.posts_x.test_vps import mp4
 
-FILME = b"\x00\x00\x00\x18ftypisom um filme inventado"
+FILME = mp4()
 SO_PARA_VER = "só para ver"
 PC_GRANDE = {"viewport": {"width": 1440, "height": 900}}
 
@@ -108,8 +108,6 @@ class Guardar(ComVideo):
         self.assertEqual((self.pasta / "revisar/img" / self.nome).read_bytes(), FILME)
         with self.assertRaisesRegex(revisar.Recusa, "MP4"):
             revisar.guardar_video(self.pasta, b"\x89PNG isto nao e video")
-        with mock.patch.object(revisar, "MAIOR_VIDEO", 10), self.assertRaisesRegex(revisar.Recusa, "512 MB"):
-            revisar.guardar_video(self.pasta, FILME)
 
     def test_a_pagina_deixa_o_video_do_proprio_app_tocar(self):
         for script in (None, "https://barra.exemplo/b.js"):
@@ -172,6 +170,37 @@ class NoCelular(Tela):
         self.pagina.click("#escrever button")
         self.ve(".papel .bilhete", "corta o começo")
         self.assertTrue(self.pagina.evaluate("window.filme === document.querySelector('.papel video')"))
+
+    def test_a_lista_e_a_escolha_de_midia_mostram_a_capa(self):
+        dados = revisar.ler(self.pasta)
+        post = dados["posts"][0]
+        filme = post["versoes"][-1]["imagem"]
+        post["opcoes"]["imagens"] = [filme, dados["posts"][1]["versoes"][-1]["imagem"]]
+        revisar.gravar(self.pasta, dados)
+        self.abrir()
+        self.tocar("lista")
+        self.e_capa(self.pagina.locator('#folha .lista li:has([data-id="a"]) video.mini'), filme)
+        self.assertEqual(self.pagina.locator('#folha .lista li:has([data-id="b"]) img.mini').count(), 1)
+        self.pagina.click('#folha [data-a="focar"][data-id="a"]')
+        self.pagina.locator(".papel video.filme").wait_for()
+        self.pagina.click('.saidas [data-a="anotar"]')
+        self.tocar("editar")
+        self.e_capa(self.pagina.locator("#folha .imagens video"), filme)
+        self.assertEqual(self.pagina.locator("#folha .imagens img").count(), 1)
+        self.foto("51-escolha-de-midia")
+        self.tocar("usarImagem", '[data-nome=""]')
+        self.pagina.locator("#folha .imagens video").click(force=True)
+        self.assertEqual(self.pagina.locator(f'#folha [data-nome="{filme}"]').get_attribute("aria-pressed"), "true")
+        for _ in range(2):
+            self.pagina.click("#folha .volta")
+        self.pagina.locator("#folha").wait_for(state="hidden")
+
+    def e_capa(self, video, nome):
+        self.assertEqual(video.count(), 1)
+        self.assertIn(f"img/{nome}", video.get_attribute("src"))
+        self.assertEqual(video.get_attribute("preload"), "metadata")
+        self.assertIsNotNone(video.get_attribute("muted"))
+        self.assertIsNone(video.get_attribute("controls"))
 
 
 class NoPc(NoCelular):

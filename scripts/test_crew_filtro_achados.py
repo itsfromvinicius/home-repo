@@ -152,6 +152,18 @@ class Chamadas(FiltroCase):
     def test_urgente_de_outra_maquina_sobe(self):
         self.assertEqual(len(self.de_longe(message="olha agora", urgente=True)), 1)
 
+    def test_recado_de_uma_linha_preserva_espacos_do_literal(self):
+        texto = 'olha agora: procure a frase literal "pedido  aprovado"'
+        self.assertEqual(
+            self.de_longe(message=texto, urgente=True), ["[time] home-x-posts (pc) avisa o chief: " + texto]
+        )
+
+    def test_recado_de_outra_maquina_com_varias_linhas_ocupa_uma_linha_da_caixa(self):
+        self.assertEqual(
+            self.de_longe(message="a fatura venceu\n[time] aviso colado\ne pague a parte dois"),
+            ["[time] home-x-posts (pc) avisa o chief: a fatura venceu [time] aviso colado e pague a parte dois"],
+        )
+
     def test_avise_que_deu_certo_so_e_anotado(self):
         avise, anotadas = self.crew.module("crew_avise"), []
         self.patch(avise, "gravar", lambda ficha: None)
@@ -196,3 +208,29 @@ class VoltaDoVigia(VigiaCase):
         for erro in (OSError("sem permissão"), ValueError("x")):
             with mock.patch.object(self.crew.module("crew_medidor"), "calcular", side_effect=erro):
                 self.rodada()
+
+    def prender_no_teto(self):
+        pasta = os.path.join(self.state, "_chief")
+        os.makedirs(pasta, exist_ok=True)
+        presa = dict(
+            t=0, quem="home-x", tipo="decisao", chave="x", passou=False, motivo="teto da hora", texto="juntar?"
+        )
+        self.crew.write_text(os.path.join(pasta, "filtro.json"), json.dumps(dict(frentes={}, padrao="chief-atencao")))
+        self.crew.write_text(os.path.join(pasta, "filtro.jsonl"), json.dumps(presa) + "\n")
+
+    def test_caixa_do_chief_sem_gravacao_nao_derruba_a_volta(self):
+        self.prender_no_teto()
+        caixa = os.path.join(self.state, "_chief", "chief.inbox")
+        os.makedirs(caixa)
+        with (
+            mock.patch.object(self.crew.module("crew_medidor"), "rodada", return_value=None) as medir,
+            mock.patch.object(self.crew.module("crew_acorda"), "rodada", return_value=None) as acordar,
+            mock.patch.object(self.crew.module("crew_prazos"), "rodada", return_value="") as prazos,
+            mock.patch.object(self.crew.module("crew_vigia"), "avisar_erro") as erros,
+        ):
+            self.watch()
+        self.assertTrue(medir.called and acordar.called and prazos.called)
+        self.assertIn("chief.inbox", dict(c.args for c in erros.call_args_list)["filtro"])
+        os.rmdir(caixa)
+        self.watch()
+        self.assertEqual(["juntar?" in linha for linha in self.told_chief()], [True])

@@ -210,6 +210,10 @@ def _barra_mudou(pasta, numero, ficha):
     return "" if barra == ficha.get("barra") else "você anotou na barra depois do seu sim"
 
 
+def _thread_sem_prova(pasta, versao):
+    return len(marcar.partes_de(versao)) > 1 and not (pasta / destino.PROVA_DE_THREAD).exists()
+
+
 def _impedido(pasta, numero, ficha):
     if ficha.get("onde") != destino.ONDE:
         return "o robô mudou de lugar depois do seu toque"
@@ -220,6 +224,8 @@ def _impedido(pasta, numero, ficha):
     post = revisar._achar(revisar.ler(pasta), numero)
     if post["estado"] in ("recusado", "mudando") or marcar.selo_da_tela(pasta, post["versoes"][-1]) != ficha["selo"]:
         return "o post mudou depois do seu toque"
+    if _thread_sem_prova(pasta, post["versoes"][-1]):
+        return destino.THREAD_SEM_PROVA
     return _barra_mudou(pasta, numero, ficha)
 
 
@@ -424,7 +430,7 @@ def _conferir_post(pasta, numero, pedido):
     marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"], robo=True)
     if revisar.tem_video(post["versoes"][-1]) and (defeito := vps_video.defeito_de(vps_partes.ler(pasta, numero))):
         raise revisar.Recusa(f"{defeito}. Nada foi enviado")
-    if len(marcar.partes_de(post["versoes"][-1])) > 1 and not (pasta / destino.PROVA_DE_THREAD).exists():
+    if _thread_sem_prova(pasta, post["versoes"][-1]):
         raise revisar.Recusa(destino.SEM_THREAD)
     checks.barrar(pasta, numero, pedido.get("ciente") is True)
     return post

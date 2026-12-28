@@ -13,6 +13,7 @@ from scripts.posts_x import (
     conta,
     escrita,
     fila,
+    ideias,
     item,
     mao,
     na_tela,
@@ -171,6 +172,32 @@ def _escrita(args):
     print(json.dumps(relatorio, ensure_ascii=False))
 
 
+def _ideia(args):
+    texto = sys.stdin.read() if args.texto is None else args.texto
+    try:
+        ident = ideias.anotar(args.pasta, texto)
+    except ValueError as erro:
+        sys.exit(str(erro))
+    if ideias.na_lista(args.pasta, ident):
+        print(f"{ident}: anotada em Meus posts → Outras ideias")
+    else:
+        print(f"{ident}: já decidida antes; continua fora de Outras ideias")
+
+
+def _rascunho_da_ideia(args):
+    try:
+        ideias.anexar(args.pasta, args.id, json.load(sys.stdin))
+    except ValueError as erro:
+        sys.exit(str(erro))
+    print(f"{args.id}: rascunho anexado")
+
+
+def _comandos_de_ideia(comando):
+    pasta = ("--pasta", {"type": Path, "default": fila.PASTA})
+    comando("ideia", _ideia, pasta, ("texto", {"nargs": "?", "help": "frase literal; sem argumento, lê stdin"}))
+    comando("ideia-rascunho", _rascunho_da_ideia, pasta, ("id", {"help": "ID; lê lista JSON de partes em stdin"}))
+
+
 def _argumentos():
     parser = argparse.ArgumentParser(prog="python -m scripts.posts_x")
     comandos = parser.add_subparsers(required=True)
@@ -210,6 +237,7 @@ def _argumentos():
         ("--pasta", {"type": Path, "default": fila.PASTA}),
         ("--texto-stdin", {"action": "store_true"}),
     )
+    _comandos_de_ideia(comando)
     comando("estado", _estado)
     comando(
         "publicar",

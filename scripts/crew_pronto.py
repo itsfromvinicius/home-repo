@@ -13,13 +13,17 @@ GRAVIDADE = ("ok", "rodando", "falhou")
 SEM_PROTECAO = ("HTTP 404", "Upgrade to GitHub Pro")
 SONDA_SEGUNDOS = 30
 LIMITE_SEGUNDOS = 3600
-AJUDA = ("a worker's request for review: checks that nothing is left uncommitted, that the PR head is this commit, and that the CI is green; "
-         "waits by itself while the CI runs, then tells the chief. Otherwise it says what is missing and asks for nothing")
+AJUDA = (
+    "a worker's request for review: checks that nothing is left uncommitted, that the PR head is this commit, and that the CI is green; "
+    "waits by itself while the CI runs, then tells the chief. Otherwise it says what is missing and asks for nothing"
+)
 
 
 def rodar(*comando):
     try:
-        saida = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
+        saida = subprocess.run(
+            comando, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail(PASSO, "o %s não respondeu (%s)" % (comando[0], e)) from e
     if saida.returncode != 0:
@@ -33,13 +37,17 @@ def ler(numero):
 
 def exigidos():
     regra = rodar("gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").strip()
+    return obrigatorios(regra, lambda rota: json.loads(rodar("gh", "api", rota))) - {REGISTRO}
+
+
+def obrigatorios(regra, consultar):
     try:
-        contextos = json.loads(rodar("gh", "api", "repos/{owner}/{repo}/branches/%s/protection/required_status_checks" % regra))["contexts"]
+        contextos = consultar("repos/{owner}/{repo}/branches/%s/protection/required_status_checks" % regra)["contexts"]
     except Fail as e:
         if any(sinal in e.error for sinal in SEM_PROTECAO):
             return set()
         raise
-    return set(contextos) - {REGISTRO}
+    return set(contextos)
 
 
 def conferir_o_que_foi_enviado(pr):
@@ -47,10 +55,18 @@ def conferir_o_que_foi_enviado(pr):
         raise Fail(PASSO, "a PR #%d não está aberta (%s)" % (pr["number"], pr["state"]))
     soltos = rodar("git", "status", "--porcelain").splitlines()
     if soltos:
-        raise Fail(PASSO, "%d arquivo(s) fora do commit: %s. Faça commit e push, ou apague o que não é da PR" % (len(soltos), ", ".join(x[3:] for x in soltos[:5])))
+        raise Fail(
+            PASSO,
+            "%d arquivo(s) fora do commit: %s. Faça commit e push, ou apague o que não é da PR"
+            % (len(soltos), ", ".join(x[3:] for x in soltos[:5])),
+        )
     aqui = rodar("git", "rev-parse", "HEAD").strip()
     if aqui != pr["headRefOid"]:
-        raise Fail(PASSO, "a PR #%d está em %s e a sua pasta em %s: faça push, ou rode na pasta da PR" % (pr["number"], pr["headRefOid"][:8], aqui[:8]))
+        raise Fail(
+            PASSO,
+            "a PR #%d está em %s e a sua pasta em %s: faça push, ou rode na pasta da PR"
+            % (pr["number"], pr["headRefOid"][:8], aqui[:8]),
+        )
 
 
 def vereditos(pr):
@@ -95,7 +111,11 @@ def comando(a):
     alvo = "%s#%d" % (crew.read_meta(nome)["repo"], pr["number"])
     prs = crew.module("crew_prs")
     ci = "CI verde, mas %s" % prs.FALTA_E2E if prs.so_falta_o_e2e(pr) else "CI verde"
-    crew.module("crew_conversa").notice(nome, "%s %s no head %s, %s; nada fora do commit. %s" % (crew.module("crew_chefes").PRONTA_PARA_REVISAO, alvo, pr["headRefOid"], ci, pr["title"]))
+    crew.module("crew_conversa").notice(
+        nome,
+        "%s %s no head %s, %s; nada fora do commit. %s"
+        % (crew.module("crew_chefes").PRONTA_PARA_REVISAO, alvo, pr["headRefOid"], ci, pr["title"]),
+    )
     return dict(ok=True, pr=alvo, head=pr["headRefOid"], next="a revisão foi pedida: não mude este head até o veredito")
 
 

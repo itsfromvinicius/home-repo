@@ -1,0 +1,236 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.fabrica import fila, laco
+
+PESSOA = {"id": 1}
+FORA = {"id": 2}
+
+
+def evento(marca, hora="01", acao="labeled", pessoa=PESSOA):
+    return {"event": acao, "label": {"name": marca}, "created_at": hora, "actor": pessoa}
+
+
+def pedido(numero, marca=fila.ESPERA, chegada="01"):
+    return fila.Pedido(numero, chegada, frozenset({marca}))
+
+
+def issue(*marcas):
+    return {"state": "open", "labels": [{"name": marca} for marca in marcas], "user": PESSOA}
+
+
+class Capacidade(unittest.TestCase):
+    def test_tres_implementacoes_no_maximo(self):
+        self.assertEqual(1, fila.vagas(2, 0, 0))
+        self.assertEqual(0, fila.vagas(3, 0, 0))
+        self.assertEqual(0, fila.vagas(7, 0, 0))
+
+    def test_pr_em_revisao_ou_conserto_fica_com_a_vaga(self):
+        prs = [issue("agent:review"), issue("agent:implement")]
+        with mock.patch.object(fila, "aguardam_pessoa", return_value=False):
+            self.assertEqual(1, fila.pressao(None, prs, 0, conserto_ligado=True))
+            self.assertEqual(0, fila.pressao(None, prs, 1, conserto_ligado=True))
+            self.assertEqual(2, fila.pressao(None, prs, 0, conserto_ligado=False))
+
+    def test_so_abre_com_menos_de_seis_prs_pendentes(self):
+        with mock.patch.object(fila, "aguardam_pessoa", side_effect=lambda _, pr: pr["pronta"]):
+            prs = [{**issue(), "pronta": False} for _ in range(5)] + [{**issue(), "pronta": True}]
+            self.assertEqual(1, fila.pressao(None, prs, 0, conserto_ligado=True))
+            self.assertEqual(0, fila.pressao(None, prs + [{**issue(), "pronta": False}], 0, conserto_ligado=True))
+            self.assertEqual(0, fila.pressao(None, prs, 1, conserto_ligado=True))
+
+    def test_exploracao_nao_e_implementacao(self):
+        self.assertFalse(fila.implementacao_ativa([evento("agent:explore"), evento(fila.ATIVA)]))
+        self.assertTrue(fila.implementacao_ativa([evento(fila.IMPLEMENTAR), evento(fila.ATIVA)]))
+        self.assertTrue(fila.implementacao_ativa([]))
+
+
+class Pedidos(unittest.TestCase):
+    def test_chegada_sobrevive_as_dois_sentidos_da_troca(self):
+        eventos = [
+            evento(fila.IMPLEMENTAR),
+            evento(fila.ESPERA, "02"),
+            evento(fila.IMPLEMENTAR, "02", "unlabeled"),
+            evento(fila.IMPLEMENTAR, "03"),
+            evento(fila.ESPERA, "03", "unlabeled"),
+        ]
+        self.assertEqual("01", fila.chegada(eventos, lambda _: True))
+        eventos += [evento(fila.IMPLEMENTAR, "04", "unlabeled"), evento(fila.IMPLEMENTAR, "05")]
+        self.assertEqual("05", fila.chegada(eventos, lambda _: True))
+
+    def test_nao_promove_etiqueta_sem_autorizacao(self):
+        self.assertIsNone(fila.chegada([evento(fila.ESPERA, pessoa=FORA)], lambda p: p == PESSOA))
+        self.assertIsNone(fila.chegada([evento(fila.ESPERA), evento(fila.ESPERA, acao="unlabeled")], bool))
+
+    def test_depende_da_issue_nativa_e_respeita_o_primeiro_livre(self):
+        cliente = mock.Mock()
+        cliente.todas.side_effect = lambda rota: [{"state": "open"}] if "/7/" in rota else [{"state": "closed"}]
+        fila_atual = [pedido(7), pedido(9), pedido(8)]
+        self.assertEqual(set(), fila.livres(cliente, fila_atual, 0))
+        self.assertEqual({9}, fila.livres(cliente, fila_atual, 1))
+        cliente.todas.return_value = []
+        cliente.todas.side_effect = None
+        self.assertEqual({7}, fila.livres(cliente, fila_atual, 1))
+
+    def test_ordena_pela_chegada_e_exclui_ativas_e_autor_sem_escrita(self):
+        cliente = mock.Mock()
+        cliente.todas.side_effect = lambda rota: [evento(fila.ESPERA, "02" if "/1/" in rota else "01")]
+        dados = {
+            1: issue(fila.ESPERA),
+            9: issue(fila.ESPERA),
+            10: issue(fila.ESPERA),
+            11: {**issue(fila.ESPERA), "user": FORA},
+        }
+        with (
+            mock.patch.object(fila, "issues_com", side_effect=[dados, {}]),
+            mock.patch.object(fila, "pode_pedir") as pode,
+        ):
+            pode.return_value = lambda pessoa: pessoa == PESSOA
+            self.assertEqual([9, 1], [p.numero for p in fila.pedidos(cliente, [], {10})])
+
+
+class Transicoes(unittest.TestCase):
+    def setUp(self):
+        self.cliente, self.escrita = mock.Mock(), mock.Mock()
+        self.criar = mock.patch.object(fila, "criar_etiqueta")
+        self.criar.start()
+        self.addCleanup(self.criar.stop)
+
+    def mudar(self, antes, livres, numero=None, horario=False):
+        self.cliente.pedir.return_value = issue(*antes.etiquetas)
+        self.cliente.todas.return_value = []
+        if numero is not None:
+            return fila.admitir(self.cliente, self.escrita, antes, numero in livres)
+        return fila.reconciliar(self.cliente, self.escrita, fila.Fila([antes], livres), horario)
+
+    def test_sem_vaga_muda_rotulo_sem_liberar_o_agente(self):
+        self.assertFalse(self.mudar(pedido(7, fila.IMPLEMENTAR), set(), numero=7))
+        self.assertEqual(
+            self.escrita.pedir.call_args_list,
+            [
+                mock.call("POST", "issues/7/labels", {"labels": [fila.ESPERA]}),
+                mock.call("DELETE", f"issues/7/labels/{fila.IMPLEMENTAR}"),
+            ],
+        )
+
+    def test_quando_libera_a_vaga_a_escrita_dispara_o_evento(self):
+        self.assertFalse(self.mudar(pedido(7), {7}))
+        self.assertEqual(
+            self.escrita.pedir.call_args_list,
+            [
+                mock.call("POST", "issues/7/labels", {"labels": [fila.IMPLEMENTAR]}),
+                mock.call("DELETE", f"issues/7/labels/{fila.ESPERA}"),
+            ],
+        )
+
+    def test_volta_por_horario_reemite_o_evento_perdido(self):
+        self.assertFalse(self.mudar(pedido(7, fila.IMPLEMENTAR), {7}))
+        self.escrita.pedir.assert_not_called()
+        self.assertFalse(self.mudar(pedido(7, fila.IMPLEMENTAR), {7}, horario=True))
+        self.escrita.pedir.assert_any_call("DELETE", f"issues/7/labels/{fila.IMPLEMENTAR}")
+        self.escrita.pedir.assert_any_call("POST", "issues/7/labels", {"labels": [fila.IMPLEMENTAR]})
+
+    def test_so_o_evento_com_a_etiqueta_atual_libera_o_agente(self):
+        self.assertFalse(self.mudar(pedido(7), {7}, numero=7))
+        self.assertTrue(self.mudar(pedido(7, fila.IMPLEMENTAR), {7}, numero=7))
+        self.escrita.pedir.assert_not_called()
+
+    def test_nao_recria_pedido_que_a_pessoa_removeu(self):
+        self.cliente.pedir.return_value = issue()
+        fila.reconciliar(self.cliente, self.escrita, fila.Fila([pedido(7)], {7}), True)
+        self.escrita.pedir.assert_not_called()
+
+
+class EntradaDaFila(unittest.TestCase):
+    def admitir_com(self, prs, ativas, **chaves):
+        leitura, escrita = mock.Mock(), mock.Mock()
+        leitura.pedir.return_value = issue(fila.IMPLEMENTAR)
+        leitura.todas.return_value = []
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(fila, "Cliente", side_effect=[leitura, escrita]),
+            mock.patch.object(fila, "prs_abertas", side_effect=prs),
+            mock.patch.object(fila, "issues_com", side_effect=ativas),
+            mock.patch.object(fila, "pedidos", return_value=[pedido(7, fila.IMPLEMENTAR)]),
+        ):
+            saida = Path(pasta) / "outputs"
+            env = {"ISSUE_NUMBER": "7", "BASE_REF": "main", "FILA_PAT": "escrita", "GITHUB_OUTPUT": str(saida)}
+            fila.main({**env, **chaves}, "admitir")
+            return saida.exists()
+
+    def test_publicar_entre_as_leituras_nao_perde_a_reserva(self):
+        publicadas, reservas = [dict(issue(), draft=True) for _ in range(5)], {90: issue(fila.ATIVA)}
+
+        def publicar_depois_de_ler(vista):
+            if reservas:
+                publicadas.append(dict(issue(), draft=True))
+                reservas.clear()
+            return vista
+
+        def prs(*_):
+            return publicar_depois_de_ler(publicadas.copy())
+
+        def ativas(*_):
+            return publicar_depois_de_ler(reservas.copy())
+
+        self.assertFalse(self.admitir_com(prs, ativas))
+
+    def test_conserto_desligado_nao_retem_vaga_de_prioridade(self):
+        def prs(*_):
+            return [dict(issue(fila.IMPLEMENTAR), draft=True) for _ in range(3)]
+
+        def ativas(*_):
+            return {}
+
+        self.assertTrue(self.admitir_com(prs, ativas, FABRICA_REVISAO="desligada"))
+        self.assertFalse(self.admitir_com(prs, ativas, FABRICA_REVISAO="ligada"))
+
+    def test_sinaliza_vaga_so_com_pedido_e_dependencias_livres(self):
+        leitura, escrita = mock.Mock(), mock.Mock()
+        leitura.pedir.return_value = issue(fila.IMPLEMENTAR)
+        leitura.todas.return_value = []
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(fila, "Cliente", side_effect=[leitura, escrita, leitura, escrita]) as clientes,
+            mock.patch.object(fila, "prs_abertas", return_value=[]),
+            mock.patch.object(fila, "issues_com", return_value={}),
+            mock.patch.object(fila, "pedidos", return_value=[pedido(7, fila.IMPLEMENTAR)]),
+        ):
+            saida = Path(pasta) / "outputs"
+            env = {"ISSUE_NUMBER": "7", "BASE_REF": "main", "FILA_PAT": "escrita", "GITHUB_OUTPUT": str(saida)}
+            fila.main(env, "admitir")
+            self.assertEqual("liberado=sim\n", saida.read_text())
+            self.assertEqual(mock.call({**env, "GITHUB_TOKEN": "escrita"}), clientes.call_args_list[1])
+            saida.unlink()
+            leitura.todas.return_value = [{"state": "open"}]
+            fila.main(env, "admitir")
+            self.assertFalse(saida.exists())
+            escrita.pedir.assert_any_call("POST", "issues/7/labels", {"labels": [fila.ESPERA]})
+
+
+class Terminada(unittest.TestCase):
+    def test_exige_limpo_no_head_checks_verdes_e_pr_fora_do_rascunho(self):
+        cliente = mock.Mock()
+        pr = {**issue(), "number": 7, "draft": False, "head": {"sha": "a"}, "mergeable_state": "blocked"}
+        checagens = [
+            {"status": "completed", "conclusion": "success", "started_at": "01", "name": nome}
+            for nome in (*laco.DO_CODIGO, laco.REGISTRO)
+        ]
+        dados = {"pulls/7": pr, "commits/a/check-runs?per_page=100": {"total_count": 3, "check_runs": checagens}}
+        cliente.pedir.side_effect = lambda _, rota: dados[rota]
+        cliente.todas.return_value = []
+        with mock.patch.object(fila.passo, "veredito_do_head", return_value=laco.LIMPO) as veredito:
+            self.assertTrue(fila.aguardam_pessoa(cliente, pr))
+            veredito.assert_called_once_with([], "a")
+            self.assertFalse(fila.aguardam_pessoa(cliente, {**pr, "draft": True}))
+            veredito.return_value = None
+            self.assertFalse(fila.aguardam_pessoa(cliente, pr))
+            veredito.return_value = laco.LIMPO
+            checagens[-1]["conclusion"] = "failure"
+            self.assertFalse(fila.aguardam_pessoa(cliente, pr))
+
+
+if __name__ == "__main__":
+    unittest.main()
