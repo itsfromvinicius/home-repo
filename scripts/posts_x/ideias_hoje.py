@@ -23,7 +23,7 @@ def _sinais(frase):
 
 def _parecida(frase, sinais, posts):
     for chave, termos in posts:
-        if frase == chave:
+        if frase and frase == chave:
             return True
         comuns = len(sinais & termos)
         if comuns >= 4 and 3 * comuns >= 2 * len(sinais | termos):

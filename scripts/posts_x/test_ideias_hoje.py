@@ -66,6 +66,12 @@ class Hoje(unittest.TestCase):
         dados = self.ler()
         self.assertEqual((dados["total"], dados["mais"]), (3, False))
 
+    def test_so_link_publicado_nao_exclui_outro_link(self):
+        self.ideia("a", "Cobre", "https://example.invalid/a", estado="publicada")
+        self.ideia("b", "Prata", "https://example.invalid/b")
+        ideias._gravar(self.pasta, self.caixa)
+        self.assertEqual([x["id"] for x in self.ler()["pendentes"]], ["b"])
+
     def test_finalizado_persiste_ate_pedir_mais_ou_mudar_o_dia(self):
         for n in range(10):
             self.ideia(str(n), f"Tema {n % 5}", pontos=n)
