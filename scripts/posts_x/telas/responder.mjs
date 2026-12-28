@@ -13,7 +13,9 @@ let leitura = 0;
 
 function haQuanto(iso) {
   const minutos = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60e3));
-  return minutos < 60 ? `há ${minutos} min` : `há ${Math.floor(minutos / 60)} h`;
+  const horas = Math.floor(minutos / 60);
+  if (minutos < 60) return `há ${minutos} min`;
+  return horas < 48 ? `há ${horas} h` : `há ${Math.floor(horas / 24)} dias`;
 }
 const textoDe = (item, tipo) => escrito.get(`${item.id}:${tipo}`) ?? item.rascunhos[tipo];
 function endereco(item, tipo) {

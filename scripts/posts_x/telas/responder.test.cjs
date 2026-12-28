@@ -70,4 +70,15 @@ test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila com
   assert.match(app.innerHTML, /^<p class="nada ruim">/);
   assert.deepEqual(cartoes(app.innerHTML), ["80"]);
   assert.doesNotMatch(app.innerHTML, /aria-labelledby="responderam"/);
+
+  const agora = Date.parse("2026-03-24T12:00:00Z");
+  t.mock.method(Date, "now", () => agora);
+  const minutos = [59, 60, 48 * 60 - 1, 48 * 60, 20 * 24 * 60];
+  carga = {
+    itens: minutos.map((m, n) => post(String(n + 1), { publicado_em: new Date(agora - m * 60e3).toISOString() })),
+  };
+  eventos.get("visibilitychange")();
+  await setImmediate();
+  const idades = Array.from(app.innerHTML.matchAll(/ · (há [^<]+)</g), (m) => m[1]);
+  assert.deepEqual(idades, ["há 59 min", "há 1 h", "há 47 h", "há 2 dias", "há 20 dias"]);
 });
