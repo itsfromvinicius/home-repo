@@ -58,6 +58,7 @@ class AtualizaTest(unittest.TestCase):
         self.raiz = self.commit("compartilhado.txt", "inicial")
         self.url = str(Path(pasta) / "remoto.git")
         arvore.git("init", "-q", "--bare", self.url)
+        Path(".git/info/exclude").write_text("/remoto.git/\n", encoding="utf-8")
         self.enviar("main")
         self.cliente = GitLocal(self.url)
         self.gh = self.enterContext(patch.object(pr, "gh"))
@@ -174,6 +175,47 @@ class AtualizaTest(unittest.TestCase):
         arvore.git("push", self.url, f"{novo}:refs/heads/ramo-1")
         with self.assertRaises(arvore.RamoAndou):
             arvore.empurrar((self.url, "ramo-1"), head, novo, "credencial-sintetica")
+
+    def test_push_trava_o_sha_anunciado_depois_da_primeira_leitura(self):
+        head = self.abrir(1)
+        base = self.principal()
+        novo = arvore.merge_limpo(head, base)
+        arvore.git("--git-dir", self.url, "update-ref", "refs/heads/ramo-1", base, head)
+        with patch.object(arvore, "remoto", return_value=head), self.assertRaises(arvore.Recusa):
+            arvore.empurrar((self.url, "ramo-1"), head, novo, "credencial-sintetica")
+        self.assertEqual(self.remoto(1), base)
+
+    def test_entrega_transporta_merge_resolvido_e_recusa_trabalho_pendente(self):
+        head = self.abrir(1, "compartilhado.txt", estado="DIRTY")
+        base = self.principal("compartilhado.txt")
+        arvore.git("checkout", "-q", "ramo-1")
+        self.assertEqual(arvore.rodar("merge", "--no-edit", base).returncode, 1)
+        with self.assertRaisesRegex(arvore.Recusa, "andamento"):
+            arvore.conferir_pasta(head, base)
+        novo = self.commit("compartilhado.txt", "PR 1\nmain andou")
+        arvore.conferir_pasta(head, base)
+        pasta = Path("entrega").absolute()
+        pasta.mkdir()
+        arvore.git("bundle", "create", str(pasta / "merge.bundle"), "HEAD", f"^{head}", f"^{base}")
+        with patch.object(pr, "saida") as saida:
+            pr.conferir_entrega(pasta, head, base)
+        saida.assert_called_once_with(novo=novo)
+        with self.assertRaisesRegex(arvore.Recusa, "fora do commit"):
+            arvore.conferir_pasta(head, base)
+
+    def test_modo_limpas_nunca_chama_o_agente(self):
+        limpa = self.abrir(1)
+        conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
+        base = self.principal("compartilhado.txt")
+        with patch.object(pr, "saida"):
+            self.assertIsNone(pr.selecionar(self.cliente, 2, ("mantenedor", True), False))
+        self.cliente.prs[2]["labels"] = []
+        fila = pr.preparar(self.cliente, AGORA, conflitos=False)
+        enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
+        self.assertEqual([plano["numero"] for plano in enviados], [1])
+        self.assertEqual(self.pais(1), [limpa, base])
+        self.assertEqual(self.remoto(2), conflito)
+        self.gh.assert_not_called()
 
     def test_verificador_recusa_workflow_marcador_e_commit_extra(self):
         head = self.abrir(1, ".github/workflows/teste.yml")
