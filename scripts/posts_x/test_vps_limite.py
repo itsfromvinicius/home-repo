@@ -6,6 +6,8 @@ from scripts.posts_x.test_site import navegador_existe
 from scripts.posts_x.test_vps import ComVps
 from scripts.posts_x.veredito_do_robo import veredito
 
+OUTRA_CONTA = "a conta aberta na VPS não é a certa"
+
 
 @unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
 class LimiteQuePisca(ComVps):
@@ -35,6 +37,7 @@ class LimiteQuePisca(ComVps):
             (TimeoutError(), vps_tela.LIMITOU),
             (vps_tela.Bloqueio(destino.SESSAO_CAIU), vps_tela.LIMITOU),
             (vps_tela.Bloqueio(site.PEDIU), site.PEDIU),
+            (vps_tela.Bloqueio(OUTRA_CONTA), OUTRA_CONTA),
         ):
 
             def procurar_e_cair(*partes, erro=erro):

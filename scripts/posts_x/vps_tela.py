@@ -196,7 +196,7 @@ def barrar_se_limitou(pagina, partes, achados):
     except Exception as visto:
         erro = visto
     mais_especifico = isinstance(erro, Bloqueio) and str(erro) != SESSAO_CAIU
-    if limites and len(achados) < len(partes) and not mais_especifico:
+    if limites and not mais_especifico and any(i not in achados for i in range(len(partes))):
         raise Bloqueio(LIMITOU) from erro
     if erro:
         raise erro
