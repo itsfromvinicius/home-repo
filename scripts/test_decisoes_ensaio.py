@@ -101,6 +101,22 @@ class Ensaio(unittest.TestCase):
         self.assertIn("falta a pergunta", volta.stderr)
         self.assertNotIn("Traceback", volta.stderr)
 
+    def test_recusa_pasta_com_estado_que_nao_e_do_ensaio(self):
+        os.makedirs(self.de_verdade)
+        with open(os.path.join(self.de_verdade, "decisions.jsonl"), "w", encoding="utf-8"):
+            pass
+        volta = subprocess.run(
+            self.comando("--pasta", self.de_verdade, "--porta", str(self.porta)),
+            cwd=RAIZ,
+            env=self.ambiente,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(volta.returncode, 1)
+        self.assertIn("use --pasta com uma pasta nova", volta.stderr)
+        self.assertEqual(os.listdir(self.de_verdade), ["decisions.jsonl"])
+
     def test_religar_guarda_o_que_ja_foi_respondido(self):
         cartao = self.pedir("/api/lista")["faltam"][0]
         self.pedir("/api/responder", dict(id=cartao["id"], versao=cartao["versao"], opcao="Todas"))
