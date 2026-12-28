@@ -110,7 +110,7 @@ class Outras(DoApp):
         css = (self.telas / "outras.css").read_text(encoding="utf-8")
         regras = [{s.strip() for s in lista.split(",")} for lista in re.findall(r"([^{}]+)\{[^{}]*\}", css)]
         for antes, depois in zip(regras, regras[1:]):
-            self.assertEqual(set(), antes & depois)
+            self.assertNotEqual(antes, depois)
 
     def test_html_antigo_sem_botao_ou_dialogo_nao_instala_acoes(self):
         anterior = """

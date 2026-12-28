@@ -69,9 +69,8 @@
 #ideias.fila-ideias nav button {
   padding-inline: 8px;
   font-size: 15px;
-  min-height: 44px;
-  border-color: transparent;
 }
+#ideias.fila-ideias nav button,
 #ideias .ideia-retorno button,
 #ideias .ideia-discreta {
   min-height: 44px;
@@ -92,15 +91,14 @@
   padding: 18px 4px 24px;
 }
 #ideias .ideia-marcador,
-#ideias .ideia-contexto {
+#ideias .ideia-contexto,
+#ideias .ideia-assunto {
   font-size: 14px;
   color: var(--apoio);
 }
 #ideias .ideia-assunto {
   margin-top: 16px;
   font-weight: 650;
-  font-size: 14px;
-  color: var(--apoio);
 }
 #ideias .ideia-texto {
   font-size: 19px;
