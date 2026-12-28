@@ -6,24 +6,18 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from scripts.coletor import guarda
+from scripts.coletor import guarda, x_retrato
 
 PASTA = Path("~/video-dados/persona/seu-dia").expanduser()
 MESA = Path("~/video-dados/links-do-dono").expanduser()
 RESPOSTAS = Path("~/home-repo/state/crew/_mesa/respostas-do-dono.jsonl").expanduser()
-ESTADO = Path(
-    "~/video-dados/mapa-conteudo/painel-coletor/estado/estado.json"
-).expanduser()
+ESTADO = Path("~/video-dados/mapa-conteudo/painel-coletor/estado/estado.json").expanduser()
 ZAP = Path("~/video-dados/mapa-conteudo/whatsapp-web").expanduser()
 FORTALEZA = ZoneInfo("America/Fortaleza")
 PARADO = timedelta(hours=1)
-PRECO = (
-    r"US\$|R\$|€|\beuros?\b|\d\s*reais\b|\bpor m[êe]s\b|\bd[óo]lar|saldo|fatura|boleto"
-)
+PRECO = r"US\$|R\$|€|\beuros?\b|\d\s*reais\b|\bpor m[êe]s\b|\bd[óo]lar|saldo|fatura|boleto"
 DINHEIRO = re.compile(PRECO, re.IGNORECASE)
-SENSIVEL = re.compile(
-    PRECO + r"|senha|token|sa[úu]de|m[ée]dic|rem[ée]dio|terapia|namor", re.IGNORECASE
-)
+SENSIVEL = re.compile(PRECO + r"|senha|token|sa[úu]de|m[ée]dic|rem[ée]dio|terapia|namor", re.IGNORECASE)
 CONTA = (
     "import json, casar, dados, fora; feitas, fora_da_pagina = dados.valendo(), fora.decisoes(); "
     "print(json.dumps([q['pergunta'] for q in dados.perguntas() "
@@ -56,43 +50,31 @@ def _curto(texto, teto=180):
 
 
 def decidiu(respostas, dia):
-    ultimas = {
-        r["id"]: r
-        for r in respostas
-        if r.get("tipo") == "resposta" and _do_dia(r["hora"], dia)
-    }
-    itens, fora = _sem_sensivel([
-        {"pergunta": r["pergunta"], "resposta": r["resposta"]}
-        for r in sorted(ultimas.values(), key=lambda r: r["hora"], reverse=True)
-    ])
-    return [
-        {chave: _curto(valor) for chave, valor in item.items()} for item in itens
-    ], fora
+    ultimas = {r["id"]: r for r in respostas if r.get("tipo") == "resposta" and _do_dia(r["hora"], dia)}
+    itens, fora = _sem_sensivel(
+        [
+            {"pergunta": r["pergunta"], "resposta": r["resposta"]}
+            for r in sorted(ultimas.values(), key=lambda r: r["hora"], reverse=True)
+        ]
+    )
+    return [{chave: _curto(valor) for chave, valor in item.items()} for item in itens], fora
 
 
 def andou(frentes, mudancas, dia):
     mexidas = {m["nome"] for m in mudancas if _do_dia(m["hora"], dia)}
-    itens = [
-        {"frente": f[0], "texto": re.split(r"(?<=[.!?])\s", f[1])[0]}
-        for f in frentes
-        if f[0] in mexidas and f[1]
-    ]
+    itens = [{"frente": f[0], "texto": re.split(r"(?<=[.!?])\s", f[1])[0]} for f in frentes if f[0] in mexidas and f[1]]
     return _sem_sensivel(itens)
 
 
 def aberto(perguntas, frentes):
     itens = [{"texto": pergunta} for pergunta in perguntas]
-    itens += [
-        {"texto": f"{f[0]}: {f[3]}"} for f in frentes if f[3] and f[3] != "Nada agora"
-    ]
+    itens += [{"texto": f"{f[0]}: {f[3]}"} for f in frentes if f[3] and f[3] != "Nada agora"]
     return _sem_sensivel(itens)
 
 
 def projetos(prs, frases):
     grupos = {}
-    for pr in sorted(
-        prs, key=lambda pr: (pr["repository"]["name"].lower(), pr["number"])
-    ):
+    for pr in sorted(prs, key=lambda pr: (pr["repository"]["name"].lower(), pr["number"])):
         nome = pr["repository"]["name"]
         titulo = PREFIXO.sub("", pr["title"])
         texto = frases.get(f"{nome}#{pr['number']}") or titulo[:1].upper() + titulo[1:]
@@ -116,18 +98,16 @@ def _whatsapp(zap, de):
     if zap is None:
         return {"nome": "WhatsApp", "veio": 0, "de": de, "nota": "não consegui contar"}
     falta = de - zap["inteiras"] - zap["parte"]
-    nota = f"inteiras hoje; {zap['parte']} só em parte; {falta} não entraram ({de - zap['tentadas']} ainda sem tentativa)"
+    nota = (
+        f"inteiras hoje; {zap['parte']} só em parte; {falta} não entraram ({de - zap['tentadas']} ainda sem tentativa)"
+    )
     return {"nome": "WhatsApp", "veio": zap["inteiras"], "de": de, "nota": nota}
 
 
 def rodape(estado, agora, zap):
     if not estado or agora - datetime.fromisoformat(estado["atualizado"]) > PARADO:
-        return [
-            {"nome": "Coletor", "veio": 0, "de": 1, "nota": "sem leitura do painel"}
-        ]
-    return [_fonte(item) for item in estado["fontes"]] + [
-        _whatsapp(zap, len(estado["conversas"]))
-    ]
+        return [{"nome": "Coletor", "veio": 0, "de": 1, "nota": "sem leitura do painel"}]
+    return [_fonte(item) for item in estado["fontes"]] + [_whatsapp(zap, len(estado["conversas"]))]
 
 
 def contar_whatsapp(dia):
@@ -170,9 +150,7 @@ def _ler(caminho, vazio):
 
 
 def _gh(*argumentos):
-    return subprocess.run(
-        ["gh", *argumentos], capture_output=True, text=True, check=True, timeout=60
-    ).stdout
+    return subprocess.run(["gh", *argumentos], capture_output=True, text=True, check=True, timeout=60).stdout
 
 
 def mescladas(dia):
@@ -227,6 +205,7 @@ def montar(pasta, dia, referente, agora):
         "resumo": _resumo(referente),
         "projetos": projetos(mescladas(referente), _ler(pasta / "frases.json", {})),
         "rodape": rodape(_ler(ESTADO, None), agora, contar_whatsapp(dia)),
+        "rastreio_x": x_retrato.retrato(pasta.parent, dia),
     }
 
 

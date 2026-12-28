@@ -40,17 +40,32 @@ def gastou(repo, execucao):
     return execucao["conclusion"] != "skipped"
 
 
+def gastou_implementacao(repo, execucao):
+    if execucao["conclusion"] == "skipped":
+        return False
+    dados = gh(f"repos/{repo}/actions/runs/{execucao['id']}/jobs?per_page=100")
+    return any(reservou_trabalho(job) for job in dados["jobs"])
+
+
+def reservou_trabalho(job):
+    if job["name"] == "implement":
+        return job["conclusion"] != "skipped"
+    return any(passo["name"] == "Transition labels" and passo["conclusion"] == "success" for passo in job["steps"])
+
+
 def fluxos_da_casa():
     return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
 
 
-def execucoes_de_hoje(repo):
+def execucoes_de_hoje(repo, fila_ligada=False):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    listas = [
-        gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp")
-        for fluxo in fluxos_da_casa()
-    ]
-    return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
+    total = 0
+    for fluxo in fluxos_da_casa():
+        caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+        conta = gastou_implementacao if fila_ligada and fluxo == "agent-implement.yml" else gastou
+        for pagina in gh(caminho, "--paginate", "--slurp"):
+            total += sum(conta(repo, uma) for uma in pagina["workflow_runs"])
+    return total
 
 
 def revisada(repo, pr):
@@ -60,26 +75,26 @@ def revisada(repo, pr):
 
 
 def rascunho_externo(repo, pr):
-    if not pr.get("draft"):
-        return False
-    if not porteiro.da_fabrica(pr, repo):
-        return True
-    origem = gh(f"repos/{repo}/actions/runs/{pr['head']['ref'].rsplit('-', 1)[1]}")
-    return origem["path"] != ".github/workflows/agent-implement.yml" or origem["event"] != "issues"
+    return bool(pr.get("draft")) and not da_implementacao(repo, pr)
 
 
-def revisao_manual(repo, pr):
-    if rascunho_externo(repo, pr):
+def da_implementacao(repo, pr):
+    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
+
+
+def revisao_manual(repo, pr, pedido):
+    if (pr.get("draft") and pedido == "agent:implement") or rascunho_externo(repo, pr):
         return "tire a PR do rascunho antes de etiquetar"
     caminho = f"repos/{repo}/pulls/{pr['number']}"
-    motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
+    arquivos = paginas(f"{caminho}/files?per_page=100")
+    motivo = porteiro.dos_arquivos(arquivos, lambda: pr.get("draft") or da_implementacao(repo, pr))
     mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
 
 
 def resultado(evento, repo, motivo):
     if not motivo and "pull_request" in evento:
-        motivo = revisao_manual(repo, evento["pull_request"])
+        motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
         if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
             return "limpo=sim"
     if motivo:
@@ -95,11 +110,13 @@ def liberar(ambiente):
     )
     autor = (evento.get("pull_request") or evento["issue"])["user"]
     permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
+    fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
+    vai_reservar = fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement"
     uso = {
         "estado": ambiente.get("FABRICA_AGENTES"),
         "teto": ambiente.get("FABRICA_TETO"),
         "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-        "hoje": execucoes_de_hoje(repo),
+        "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

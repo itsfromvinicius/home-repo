@@ -144,6 +144,88 @@ def _ganchos(dados, hoje):
     return f"<h2>Do seu X</h2>{_lista([_gancho(g) for g in valem])}" if valem else ""
 
 
+def _x_post(post):
+    texto = escape(post["texto"] or "Post sem texto")
+    url = post["link"]
+    return f'<a href="{escape(url)}">{texto}</a>' if url.startswith("https://x.com/i/status/") else texto
+
+
+def _x_numero(numero, sinal=False):
+    if numero is None:
+        return "sem leitura"
+    return f"{numero:+g}" if sinal else f"{numero:g}"
+
+
+def _x_seguidores(dados):
+    total = _x_numero(dados["hoje"])
+    hora = f" às {escape(dados['hora'])}" if dados["hoje"] is not None else ""
+    dia = _x_numero(dados["dia"], sinal=True)
+    semana = _x_numero(dados["semana"], sinal=True)
+    return f"<p><b>Seguidores hoje:</b> {total}{hora} · <b>No dia:</b> {dia} · <b>Em 7 dias:</b> {semana}</p>"
+
+
+def _x_total(totais):
+    if not totais["casos"]:
+        return "sem posts medidos"
+    return f"{_x_numero(totais['total'])} ({totais['medidos']}/{totais['casos']} posts)"
+
+
+def _x_semana(semana):
+    secoes = []
+    for nome, grupos in semana.items():
+        linhas = []
+        for grupo in grupos:
+            pista = " · pista" if grupo["pista"] else ""
+            linhas.append(
+                f"<b>{escape(grupo['grupo'])}</b> ({grupo['casos']} casos{pista}): "
+                f"{_x_numero(grupo['vistas'])} vistas · {_x_numero(grupo['cliques'])} cliques ({grupo['casos_cli']} casos)"
+            )
+        secoes.append(f"<h4>{escape(nome)}</h4>{_lista(linhas, 'Sem leitura.')}")
+    return (
+        "<details><summary>Retrato dos 7 dias</summary><p>Medianas por post da janela de 24h; "
+        f"poucos casos (menos de 8) são pista, não conclusão.</p>{''.join(secoes)}</details>"
+    )
+
+
+def _x_horarios(hora):
+    horarios = ", ".join(map(escape, hora.get("horarios", []))) or f"{hora.get('avisos', 0)} sem horário individual"
+    posts = _lista(list(map(_x_post, hora["posts"])), "Sem post nessa hora.")
+    return f"<b>{escape(hora['hora'])}</b> · horários dos avisos: {horarios}.{posts}"
+
+
+def _x_coincidencias(dados):
+    limite = "O X não diz qual post trouxe um seguidor. Mesma hora é coincidência, não prova."
+    if dados is None:
+        return f'<p class="nota">Sininho: sem leitura. {limite}</p>'
+    janela = (
+        f"{escape(dados['inicio'])} a {escape(dados['fim'])}"
+        if dados["liquido"] is not None
+        else "No dia, sem comparação com a API"
+    )
+    return (
+        "<details><summary>Coincidência no tempo</summary>"
+        f"<p>{limite} O sininho pode agrupar ou omitir pessoas.</p>"
+        f"<p>{janela}: avisos individuais: {dados['avisos']} · saldo pela API: {_x_numero(dados['liquido'], sinal=True)}.</p>"
+        f"{_lista(list(map(_x_horarios, dados['horas'])), 'Nenhum aviso individual registrado.')}</details>"
+    )
+
+
+def _rastreio_x(dados):
+    if not dados:
+        return ""
+    dia = dados["dia"]
+    top = [f"{_x_post(post)} · {post['cliques']}" for post in dia["top"]]
+    return (
+        '<section id="rastreio-x"><h2>X: seguidores e posts</h2>'
+        f"{_x_seguidores(dados['seguidores'])}"
+        '<p class="nota">Medições de 24h feitas no dia (idade de 24 a 50h). Não é o total da conta.</p>'
+        f"<p><b>Cliques no perfil:</b> {_x_total(dia['perfil'])}<br>"
+        f"<b>Visualizações:</b> reply {_x_total(dia['reply'])} · fora de reply {_x_total(dia['fora'])}</p>"
+        f"<h3>Mais cliques no perfil</h3>{_lista(top, 'Nenhum clique informado nessas medições.')}"
+        f"{_x_semana(dados['semana'])}{_x_coincidencias(dados['coincidencias'])}</section>"
+    )
+
+
 def _rodape(fontes):
     linhas = [f"<b>{escape(f['nome'])}:</b> {f['veio']} de {f['de']} · {escape(f['nota'])}" for f in fontes]
     return (
@@ -191,7 +273,8 @@ def _corpo(dados, hoje, ja_quer):
     return (
         f"<h1>Seu dia: {SEMANA[dia.weekday()]}, {dia:%d/%m}</h1>{aviso}{ate}"
         f"{_resumo(dados['resumo'], _titulo(dados, dia))}{_projetos(dados['projetos'])}"
-        f"{_voz(dados)}{_ganchos(dados, hoje)}{_rodape(dados['rodape'])}{_decide(dia, ja_quer)}"
+        f"{_rastreio_x(dados.get('rastreio_x'))}{_voz(dados)}{_ganchos(dados, hoje)}"
+        f"{_rodape(dados['rodape'])}{_decide(dia, ja_quer)}"
     )
 
 
