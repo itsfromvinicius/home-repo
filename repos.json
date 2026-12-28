@@ -2,7 +2,7 @@
   "Nova-AI": {
     "short": "nova",
     "path": "~/Nova-AI",
-    "remote": "https://github.com/{dono}/Nova-AI",
+    "remote": "https://github.com/{dono}/encenario",
     "default_branch": "main",
     "branch": "agent/pi/{task}-{date}"
   },

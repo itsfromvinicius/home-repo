@@ -205,7 +205,7 @@ clone_or_fetch() {
   fi
 }
 clone_or_fetch "$HOME/home-repo" home-repo
-clone_or_fetch "$HOME/Nova-AI" Nova-AI
+clone_or_fetch "$HOME/Nova-AI" encenario
 clone_or_fetch "$HOME/PerpetualMiner" PerpetualMiner
 if [ -n "${PESSOAL_REPO:-}" ]; then
   clone_or_fetch "$HOME/pessoal" "$PESSOAL_REPO"
