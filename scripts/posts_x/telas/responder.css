@@ -27,3 +27,7 @@ article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid va
 .nao { justify-self: start; min-height: 44px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .aberto { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-weight: 750; }
 .aberto button { min-height: 44px; padding: 0 16px; border: 2px solid var(--tinta); font-weight: 750; }
+#sem-alvo { margin-top: 20px; padding: 14px; background: var(--marca-leve); border-top: 2px solid var(--tinta); }
+#sem-alvo h2 { font-size: 19px; margin-bottom: 6px; }
+.sem-alvo { display: grid; gap: 8px; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--apoio); }
+.sem-alvo .ruim { font-weight: 700; }

@@ -16,11 +16,22 @@ def comparar(antes, depois, quantos=5):
     for i, v in novos.items():
         velho = antigos.get(i)
         if velho and velho.get("views") and v.get("views"):
-            ganhos.append({"id": i, "titulo": v["titulo"], "views_antes": velho["views"], "views_agora": v["views"], "fator": round(v["views"] / velho["views"], 2),
-                           "ganho": v["views"] - velho["views"]})
+            ganhos.append(
+                {
+                    "id": i,
+                    "titulo": v["titulo"],
+                    "views_antes": velho["views"],
+                    "views_agora": v["views"],
+                    "fator": round(v["views"] / velho["views"], 2),
+                    "ganho": v["views"] - velho["views"],
+                }
+            )
     ganhos.sort(key=lambda g: g["ganho"], reverse=True)
-    return {"novos": [{"id": v["id"], "titulo": v["titulo"], "views": v.get("views")} for v in inedit],
-            "maiores_ganhos": ganhos[:quantos], "acelerando": [g for g in ganhos if g["fator"] >= LIMITE_DE_CRESCIMENTO and g["ganho"] > 1000][:quantos]}
+    return {
+        "novos": [{"id": v["id"], "titulo": v["titulo"], "views": v.get("views")} for v in inedit],
+        "maiores_ganhos": ganhos[:quantos],
+        "acelerando": [g for g in ganhos if g["fator"] >= LIMITE_DE_CRESCIMENTO and g["ganho"] > 1000][:quantos],
+    }
 
 
 def ultima_lista(pasta):
@@ -40,7 +51,9 @@ def guardar_lista(pasta, lista, hoje=None):
 
 def texto_da_semana(canal, diferenca):
     linhas = [f"## {canal}", f"- vídeos novos: {len(diferenca['novos'])}"]
-    linhas += [f"  - {v['titulo']} ({v['views']} views)" for v in diferenca["novos"][:5]]
+    linhas += [
+        f"  - {v['titulo']} ({'?' if v.get('views') is None else v['views']} views)" for v in diferenca["novos"][:5]
+    ]
     linhas += [f"- ganho: {g['titulo']} +{g['ganho']} views (x{g['fator']})" for g in diferenca["maiores_ganhos"][:3]]
     return "\n".join(linhas)
 

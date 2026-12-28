@@ -169,6 +169,8 @@ def roteador(a):
 
 
 def apos_repasse(a, resposta):
+    if a.cmd == "close" and resposta.get("ok"):
+        crew.module("crew_entregas").devolver(a.name)
     if a.cmd == "close" and resposta.get("merged"):
         crew.module("crew_conversa").fechar_perguntas(a.name)
     if a.cmd == "spawn" and not a.dry_run and not crew.watcher_alive() and os.environ.get("HERDR_PANE_ID"):
@@ -305,6 +307,8 @@ def receber_avisos(maquina, eventos):
                 sinais=True,
             ):
                 chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (quem, maquina, texto), caixa)
+        if evento.get("kind") in ("closed", "fila_tirada"):
+            crew.module("crew_entregas").devolver(evento.get("worker"))
         if evento.get("kind") == "told_peer":
             chefes.recado_de_longe(evento)
 

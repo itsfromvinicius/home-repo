@@ -70,7 +70,11 @@ def numero(dados, grupo, campo, fator):
 def ler_fonte(pasta, host, agora):
     minuto = agora.replace(second=0, microsecond=0)
     try:
-        dados = json.loads((pasta / f"_recursos-{host}.json").read_text(encoding="utf-8"))
+        dados = (
+            pasta(host)
+            if callable(pasta)
+            else json.loads((pasta / f"_recursos-{host}.json").read_text(encoding="utf-8"))
+        )
         at = datetime.fromisoformat(dados["at"])
         idade = (agora - at).total_seconds()
         if dados["host"] != host or idade < 0 or type(dados["alcancavel"]) is not bool:

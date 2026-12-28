@@ -16,31 +16,55 @@ def verde(registro="SUCCESS"):
 
 
 def revisao(veredito="CLEAN", head=HEAD, risco="BAIXA", quando="2026-12-01T10:00:00Z"):
-    corpo = "Registro de revisão independente\n\nVeredito: %s\nHead: %s\nAutor: worker x-t1\nRevisor: worker x-rev-1\nRisco: %s\n" % (veredito, head, risco)
+    corpo = (
+        "Registro de revisão independente\n\nVeredito: %s\nHead: %s\nAutor: worker x-t1\nRevisor: worker x-rev-1\nRisco: %s\n"
+        % (veredito, head, risco)
+    )
     return dict(body=corpo, authorAssociation="OWNER", submittedAt=quando)
 
 
 def prova(head=HEAD, extra=""):
-    return "\n\n## Prova real\n\nPROVADO 100%% REAL\nHead: %s\n\nRodei o lote no Mac de prova e todos os itens do roteiro passaram.%s\n" % (head, extra)
+    return (
+        "\n\n## Prova real\n\nPROVADO 100%% REAL\nHead: %s\n\nRodei o lote no Mac de prova e todos os itens do roteiro passaram.%s\n"
+        % (head, extra)
+    )
 
 
 def pr(numero=12, atencao="BAIXA", **campos):
     revisoes, checks = campos.pop("revisoes", None), campos.pop("checks", None)
     corpo = "## Resumo\n\nMuda algo.\n\nAtenção: %s\n\nSem issue\n%s" % (atencao, campos.pop("corpo_extra", ""))
-    base = dict(number=numero, title="Titulo", state="OPEN", baseRefName="main", isDraft=False, mergeable="MERGEABLE", headRefOid=HEAD, body=corpo,
-                author=dict(login="dono"), comments=[], reviews=[revisao()] if revisoes is None else revisoes,
-                statusCheckRollup=verde() if checks is None else checks)
+    base = dict(
+        number=numero,
+        title="Titulo",
+        state="OPEN",
+        baseRefName="main",
+        isDraft=False,
+        mergeable="MERGEABLE",
+        headRefOid=HEAD,
+        body=corpo,
+        author=dict(login="dono"),
+        comments=[],
+        reviews=[revisao()] if revisoes is None else revisoes,
+        statusCheckRollup=verde() if checks is None else checks,
+    )
     return dict(base, **campos)
 
 
 def registro_em(conclusao, quando, run, status="COMPLETED"):
-    return dict(check("Registro da PR", conclusao, status), startedAt=quando,
-                detailsUrl="https://github.com/dono/Repo/actions/runs/%d/job/9%d" % (run, run))
+    return dict(
+        check("Registro da PR", conclusao, status),
+        startedAt=quando,
+        detailsUrl="https://github.com/dono/Repo/actions/runs/%d/job/9%d" % (run, run),
+    )
 
 
 def com_registro_velho():
-    return [check("Testes"), registro_em("FAILURE", "2026-12-01T16:54:07Z", 101), registro_em("CANCELLED", "2026-12-01T17:10:00Z", 102),
-            registro_em("SUCCESS", "2026-12-01T18:28:52Z", 103)]
+    return [
+        check("Testes"),
+        registro_em("FAILURE", "2026-12-01T16:54:07Z", 101),
+        registro_em("CANCELLED", "2026-12-01T17:10:00Z", 102),
+        registro_em("SUCCESS", "2026-12-01T18:28:52Z", 103),
+    ]
 
 
 def passo(dados, repo="Repo"):
@@ -51,7 +75,10 @@ class BaixaEMedia(unittest.TestCase):
     def test_ci_verde_e_revisao_clean_no_head_mescla(self):
         decisao = decidir("Repo", pr(), REPOSITORIO)
         self.assertTrue(decisao["pode"])
-        self.assertEqual(decisao["comando"], ["gh", "pr", "merge", "12", "--merge", "--match-head-commit", HEAD, "--repo", REPOSITORIO])
+        self.assertEqual(
+            decisao["comando"],
+            ["gh", "pr", "merge", "12", "--merge", "--match-head-commit", HEAD, "--repo", REPOSITORIO],
+        )
 
     def test_media_mescla_sem_prova(self):
         self.assertEqual(passo(pr(atencao="MÉDIA", revisoes=[revisao(risco="MÉDIA")])), "mesclar")
@@ -102,13 +129,19 @@ class Ci(unittest.TestCase):
         self.assertEqual(passo(pr(checks=verde() + [check("Registro da PR", "CANCELLED")])), "Registro vermelho")
 
     def test_vale_a_execucao_mais_nova_de_cada_check(self):
-        checks = [dict(check("Testes", "FAILURE"), startedAt="2026-12-01T16:00:00Z"), dict(check("Testes"), startedAt="2026-12-01T17:00:00Z"),
-                  check("Registro da PR")]
+        checks = [
+            dict(check("Testes", "FAILURE"), startedAt="2026-12-01T16:00:00Z"),
+            dict(check("Testes"), startedAt="2026-12-01T17:00:00Z"),
+            check("Registro da PR"),
+        ]
         self.assertEqual(passo(pr(checks=checks)), "mesclar")
 
     def test_execucao_nova_vermelha_vale_sobre_a_velha_verde(self):
-        checks = [dict(check("Testes"), startedAt="2026-12-01T16:00:00Z"), dict(check("Testes", "FAILURE"), startedAt="2026-12-01T17:00:00Z"),
-                  check("Registro da PR")]
+        checks = [
+            dict(check("Testes"), startedAt="2026-12-01T16:00:00Z"),
+            dict(check("Testes", "FAILURE"), startedAt="2026-12-01T17:00:00Z"),
+            check("Registro da PR"),
+        ]
         self.assertEqual(passo(pr(checks=checks)), "CI falhou")
 
     def test_sem_check_do_registro_nao_mescla(self):
@@ -127,30 +160,46 @@ class RegistroVelho(unittest.TestCase):
         self.assertEqual((decisao["passo"], decisao["rerun"]), ("espera CI", None))
 
     def test_registro_so_verde_mescla_sem_rerun(self):
-        decisao = decidir("Repo", pr(checks=[check("Testes"), registro_em("SUCCESS", "2026-12-01T18:28:52Z", 103)]), REPOSITORIO)
+        decisao = decidir(
+            "Repo", pr(checks=[check("Testes"), registro_em("SUCCESS", "2026-12-01T18:28:52Z", 103)]), REPOSITORIO
+        )
         self.assertEqual((decisao["passo"], decisao["rerun"]), ("mesclar", None))
 
     def test_vermelho_mais_novo_que_o_verde_nao_e_velho(self):
-        checks = [check("Testes"), registro_em("SUCCESS", "2026-12-01T16:00:00Z", 103), registro_em("FAILURE", "2026-12-01T17:00:00Z", 104)]
+        checks = [
+            check("Testes"),
+            registro_em("SUCCESS", "2026-12-01T16:00:00Z", 103),
+            registro_em("FAILURE", "2026-12-01T17:00:00Z", 104),
+        ]
         self.assertEqual(passo(pr(checks=checks)), "Registro vermelho")
 
     def test_run_velho_sem_link_de_run_fica_sem_rerun(self):
-        checks = [check("Testes"), dict(check("Registro da PR", "FAILURE"), startedAt="2026-12-01T16:00:00Z"),
-                  registro_em("SUCCESS", "2026-12-01T18:00:00Z", 103)]
+        checks = [
+            check("Testes"),
+            dict(check("Registro da PR", "FAILURE"), startedAt="2026-12-01T16:00:00Z"),
+            registro_em("SUCCESS", "2026-12-01T18:00:00Z", 103),
+        ]
         decisao = decidir("Repo", pr(checks=checks), REPOSITORIO)
         self.assertEqual((decisao["passo"], decisao["rerun"]), ("Registro velho", None))
 
 
 class RevisaoComentada(unittest.TestCase):
     def comentada(self, veredito, head, quando):
-        return dict(revisao(veredito, head, quando=quando), state="COMMENTED", author=dict(login="dono"), commit=dict(oid=head))
+        return dict(
+            revisao(veredito, head, quando=quando), state="COMMENTED", author=dict(login="dono"), commit=dict(oid=head)
+        )
 
     def test_revisao_commented_com_veredito_no_texto_vale_como_clean(self):
-        revisoes = [self.comentada("FINDINGS", VELHO, "2026-12-01T10:00:00Z"), self.comentada("CLEAN", HEAD, "2026-12-01T11:00:00Z")]
+        revisoes = [
+            self.comentada("FINDINGS", VELHO, "2026-12-01T10:00:00Z"),
+            self.comentada("CLEAN", HEAD, "2026-12-01T11:00:00Z"),
+        ]
         self.assertEqual(passo(pr(revisoes=revisoes)), "mesclar")
 
     def test_revisao_commented_que_bloqueia_o_head_nao_mescla(self):
-        self.assertEqual(passo(pr(revisoes=[self.comentada("BLOQUEIA", HEAD, "2026-12-01T11:00:00Z")])), "revisão reprovou")
+        self.assertEqual(
+            passo(pr(revisoes=[self.comentada("BLOQUEIA", HEAD, "2026-12-01T11:00:00Z")])), "revisão reprovou"
+        )
 
     def test_revisao_commented_de_quem_nao_escreve_no_repo_nao_vale(self):
         de_fora = dict(self.comentada("CLEAN", HEAD, "2026-12-01T11:00:00Z"), authorAssociation="NONE")
@@ -159,7 +208,11 @@ class RevisaoComentada(unittest.TestCase):
 
 class Alta(unittest.TestCase):
     def alta(self, corpo_extra="", repo="Repo", revisoes=None, **campos):
-        return decidir(repo, pr(atencao="ALTA", corpo_extra=corpo_extra, revisoes=revisoes or [revisao(risco="ALTA")], **campos), REPOSITORIO)
+        return decidir(
+            repo,
+            pr(atencao="ALTA", corpo_extra=corpo_extra, revisoes=revisoes or [revisao(risco="ALTA")], **campos),
+            REPOSITORIO,
+        )
 
     def da_cb(self, frase, *caminhos):
         arquivos = [dict(path=c) for c in caminhos or ("backend/main.py",)]
@@ -170,6 +223,16 @@ class Alta(unittest.TestCase):
 
     def test_alta_com_prova_no_head_mescla(self):
         self.assertTrue(self.alta(prova())["pode"])
+
+    def test_prova_depois_fica_com_o_dono(self):
+        corpo = (
+            f"\n## Prova real\n\nProva depois de entrar\nHead: {HEAD}\n"
+            "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter."
+        )
+        decisao = self.alta(corpo)
+        self.assertEqual(decisao["passo"], "espera o dono")
+        self.assertFalse(decisao["pode"])
+        self.assertIsNone(decisao["comando"])
 
     def test_prova_de_head_antigo_nao_vale(self):
         self.assertEqual(self.alta(prova(VELHO))["passo"], "precisa de prova")
@@ -196,23 +259,47 @@ class Alta(unittest.TestCase):
         self.assertTrue(self.da_cb(frase, "backend/lote.py", "frontend/src/App.tsx")["pode"])
 
     def test_prova_da_cloakbrowser_que_nega_lic_off_nao_vale(self):
-        for frase in ("Por isso não rodei o navegador: esta prova não foi feita com LIC_OFF=1 nem com o navegador oficial baixado na hora.",
-                      "Rodei sem LIC_OFF=1.", "Nem com `LIC_OFF=1` nem com o navegador oficial.", "LIC_OFF=1 não foi usado.",
-                      "Rodei sem-LIC_OFF=1.", "Nunca usei LIC_OFF=1.", "Rodei com LIC_OFF=10."):
+        for frase in (
+            "Por isso não rodei o navegador: esta prova não foi feita com LIC_OFF=1 nem com o navegador oficial baixado na hora.",
+            "Rodei sem LIC_OFF=1.",
+            "Nem com `LIC_OFF=1` nem com o navegador oficial.",
+            "LIC_OFF=1 não foi usado.",
+            "Rodei sem-LIC_OFF=1.",
+            "Nunca usei LIC_OFF=1.",
+            "Rodei com LIC_OFF=10.",
+        ):
             self.assertEqual(self.da_cb(frase)["passo"], "precisa de prova", frase)
 
     def test_prova_da_cloakbrowser_de_pr_so_de_ci_docs_e_testes_dispensa_lic_off(self):
         frase = "A prova é o CI verde no head; esta prova não foi feita com LIC_OFF=1."
-        caminhos = (".github/workflows/ci.yml", "README.md", "docs/x.md", "backend/tests/test_lote.py", "frontend/src/components/Botao.test.tsx")
+        caminhos = (
+            ".github/workflows/ci.yml",
+            "README.md",
+            "docs/x.md",
+            "backend/tests/test_lote.py",
+            "frontend/src/components/Botao.test.tsx",
+        )
         self.assertTrue(self.da_cb(frase, *caminhos)["pode"])
 
     def test_prova_da_cloakbrowser_de_pr_que_toca_frontend_fora_de_teste_exige_lic_off(self):
         frase = "A prova é o CI verde no head."
-        self.assertEqual(self.da_cb(frase, ".github/workflows/ci.yml", "frontend/src/App.tsx")["passo"], "precisa de prova")
+        self.assertEqual(
+            self.da_cb(frase, ".github/workflows/ci.yml", "frontend/src/App.tsx")["passo"], "precisa de prova"
+        )
 
     def test_prova_da_cloakbrowser_de_pr_que_toca_o_resto_do_app_exige_lic_off(self):
-        for caminho in ("run.py", "app_entry.py", "Dockerfile", "entrypoint.sh", "packaging/manager.spec", "pyproject.toml", "scripts/prova/roteiro.py"):
-            self.assertEqual(self.da_cb("A prova é o CI verde no head.", "README.md", caminho)["passo"], "precisa de prova", caminho)
+        for caminho in (
+            "run.py",
+            "app_entry.py",
+            "Dockerfile",
+            "entrypoint.sh",
+            "packaging/manager.spec",
+            "pyproject.toml",
+            "scripts/prova/roteiro.py",
+        ):
+            self.assertEqual(
+                self.da_cb("A prova é o CI verde no head.", "README.md", caminho)["passo"], "precisa de prova", caminho
+            )
 
 
 class Fora(unittest.TestCase):

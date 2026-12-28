@@ -3,9 +3,14 @@ import re
 from scripts.fabrica.agente import PERMISSOES
 
 DE_ISSUE = ("agent:implement", "agent:explore")
-DE_PR = "agent:review"
+DE_PR = ("agent:review", "agent:implement")
+RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"
 DA_FABRICA = (
+    "scripts/crew_",
+    "scripts/crew.py",
+    ".agents/skills/",
+    ".pi/",
     ".github/",
     ".sandcastle/",
     "scripts/fabrica/",
@@ -46,11 +51,27 @@ def da_pr(evento, repositorio):
     return None
 
 
+def da_fabrica(pr, repo):
+    ramo = pr["head"].get("ref", "")
+    if not RAMO.fullmatch(ramo) or pr["head"]["repo"]["full_name"] != repo:
+        return False
+    url = f"https://github.com/{repo}/actions/runs/{ramo.rsplit('-', 1)[1]}"
+    return f"Built unattended by [this run]({url})." in (pr.get("body") or "").splitlines()
+
+
+def so_da_fabrica(rotulo, pr):
+    if rotulo == "agent:implement" and not da_fabrica(pr, pr["head"]["repo"]["full_name"]):
+        return "a Fábrica só conserta PR que ela mesma abriu"
+    return None
+
+
 def dos_arquivos(arquivos):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    if any(nome.lower().startswith(DA_FABRICA) for nome in nomes):
+    regras = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
+    baixos = [nome.lower() for nome in nomes]
+    if any(nome.startswith(DA_FABRICA) or nome.split("/")[-1] in regras for nome in baixos):
         return "a PR mexe na própria Fábrica; a revisão é manual"
     return None
 
@@ -59,8 +80,8 @@ def do_pedido(evento, repositorio):
     rotulo = evento["label"]["name"] if evento.get("action") == "labeled" else None
     if rotulo in DE_ISSUE and "issue" in evento:
         return da_issue(evento)
-    if rotulo == DE_PR and "pull_request" in evento:
-        return da_pr(evento, repositorio)
+    if rotulo in DE_PR and "pull_request" in evento:
+        return da_pr(evento, repositorio) or so_da_fabrica(rotulo, evento["pull_request"])
     return "a etiqueta não chama agente"
 
 

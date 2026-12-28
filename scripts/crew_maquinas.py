@@ -99,13 +99,12 @@ def guardar(maquina, pacote):
     crew.write_text(os.path.join(pasta(maquina), "workers.json"), json.dumps(limpar(pacote.get("workers"))))
     abertos, fila = ([n for n in pacote.get(c) or [] if NOME_DE_WORKER.fullmatch(str(n))] for c in ("abertos", "fila"))
     log = pacote.get("log") or ficha.get("log")
-    gravar_ficha(
-        maquina,
-        dict(
-            cursor=cursor, log=log, recebido_em=crew.time.time(), em=crew.now(), abertos=abertos, fila=fila, muda=False
-        ),
+    nova = dict(
+        cursor=cursor, log=log, recebido_em=crew.time.time(), em=crew.now(), abertos=abertos, fila=fila, muda=False
     )
-    crew.module("crew_recursos_pc").receber(maquina, pacote)
+    if maquina == "pc":
+        nova["recursos_pc_at"] = crew.module("crew_recursos_pc").receber(maquina, pacote)
+    gravar_ficha(maquina, nova)
     return dict(ok=True, cursor=cursor, gravados=len(novos), reiniciou=reiniciou)
 
 
