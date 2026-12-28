@@ -254,6 +254,15 @@ class FalaGuardadaNoTime(ChefesCase):
         self.falas.rodada()
         self.assertEqual(len(self.crew.decisions()), 1)
 
+    def test_decisao_respondida_nao_e_pedida_de_novo(self):
+        self.guardar()
+        self.falas.rodada()
+        (ident,) = self.crew.decisions()
+        self.crew.log_decision(dict(id=ident, status="answered"))
+        self.falas.rodada()
+        self.assertEqual([(d["id"], d["status"]) for d in self.crew.decisions().values()], [(ident, "answered")])
+        self.assertEqual([e["kind"] for e in self.events()].count("decision_needed"), 1)
+
     def test_frente_com_fala_a_entregar_nao_dorme_e_com_fala_parada_pode(self):
         sono = self.crew.module("crew_chefes_sono")
         self.assertFalse(sono.tem_recado("chief-pm"))
@@ -272,7 +281,9 @@ class FalaGuardadaNoTime(ChefesCase):
             with self.subTest(campos):
                 self.grava("chief.inbox", "")
                 self.guardar("chief-pm", line=pedido, **campos)
+                self.grava("chief-pm.inbox.taken", "[time] a extensão está entregando\n")
                 self.assertEqual(self.chefes.recolher("chief-pm", True), 0)
+                os.remove(self.chefes.arquivo("chief-pm.inbox.taken"))
                 self.assertEqual(self.chefes.recolher("chief-pm", False), 1)
                 esperada = "[mesa] volta para você, da caixa de chief-pm: R1, pedido do dono" + marca
                 self.assertEqual(self.caixa("chief"), esperada)

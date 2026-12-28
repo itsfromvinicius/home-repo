@@ -43,12 +43,11 @@ def avisar_o_dono(chefe, fala):
 
 
 def rodada():
-    avisadas = {decisao.get("origem") for decisao in crew.decisions().values()}
     erros = []
     for caminho in sorted(glob.glob(os.path.join(glob.escape(crew.STATE), "_chief", "*" + SUFIXO))):
         chefe = os.path.basename(caminho)[: -len(SUFIXO)]
         for fala in guardadas(chefe):
-            if not fala["parada"] or fala["id"] in avisadas:
+            if not fala["parada"]:
                 continue
             try:
                 avisar_o_dono(chefe, fala)

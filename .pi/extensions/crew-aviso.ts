@@ -259,11 +259,7 @@ function check(folder: string, lines: string[]): Promise<string> {
   });
 }
 
-export default function (pi: any) {
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let swapping = 0;
-  let swapOn = "";
-
+function delivery(pi: any) {
   const send: Send = async (content, triggerTurn = true, deliverAs = "followUp", details) => {
     if (content)
       await pi.sendMessage(
@@ -304,6 +300,16 @@ export default function (pi: any) {
     );
   };
 
+  return { deliver, runStarted: falas.runStarted };
+}
+
+export default function (pi: any) {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let swapping = 0;
+  let swapOn = "";
+
+  const { deliver, runStarted } = delivery(pi);
+
   pi.on("session_start", async (_event: any, ctx: any) => {
     if (timer) clearInterval(timer);
     timer = undefined;
@@ -311,7 +317,7 @@ export default function (pi: any) {
     if (!folder) return;
     const inbox = inboxOf(folder, sessionIdOf(ctx));
     const comeback = returnOf(folder, sessionIdOf(ctx));
-    falas.runStarted();
+    runStarted();
     swapOn = inbox.replace(/inbox$/, "troca.json");
     const files = [...(comeback ? [comeback] : []), `${inbox}.espera`, inbox];
     let running = false;
@@ -344,7 +350,7 @@ export default function (pi: any) {
       swapping = 0;
     });
 
-  pi.on("before_agent_start", async () => falas.runStarted());
+  pi.on("before_agent_start", async () => runStarted());
 
   pi.on("session_shutdown", async () => {
     if (timer) clearInterval(timer);
