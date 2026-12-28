@@ -64,7 +64,8 @@ class PulosDeVideo(unittest.TestCase):
     def test_nao_reprova_outros_pulos_nem_a_rodada_local(self):
         self.assertTrue(self.rodar("Chromium indisponível").wasSuccessful())
         self.assertTrue(self.rodar("sem ffmpeg", nome="scripts.test_outro").wasSuccessful())
-        self.assertTrue(self.rodar("sem ffmpeg", exigir="0").wasSuccessful())
+        for valor in ("0", "2"):
+            self.assertTrue(self.rodar("sem ffmpeg", exigir=valor).wasSuccessful())
 
 
 class OComando(unittest.TestCase):
@@ -116,7 +117,11 @@ class OComando(unittest.TestCase):
         self.modulo("a", "pass")
         self.modulo("b", "pass")
         (self.pasta / "test_c.py").write_text("import nao_existe\n", encoding="utf-8")
-        self.assertEqual(self.codigos(), [1, 1])
+        for parte in ("1/2", "2/2"):
+            resposta = self.rodar(parte)
+            self.assertNotEqual(resposta.returncode, 0)
+            self.assertIn("módulo(s) de teste não carregaram", resposta.stderr)
+            self.assertIn("No module named 'nao_existe'", resposta.stderr)
 
     def test_parte_vazia_nao_passa(self):
         self.modulo("a", "pass")
