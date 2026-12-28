@@ -40,6 +40,7 @@ class Vigia(unittest.TestCase):
             ("<p id=aviso></p>", "aviso.innerHTML = 'You have reached\\n <b>the daily</b> limit'"),
             ("<p id=aviso></p>", "aviso.innerHTML = 'Você atingiu o número máximo do limite'"),
             ("<p id=aviso>Sending</p>", f"aviso.firstChild.data = '{LIMITE}'"),
+            ("<p id=aviso></p>", f"aviso.innerHTML = '{LIMITE.upper()}'"),
             (f"<p id=aviso hidden>{LIMITE}</p>", "aviso.hidden = false"),
         ):
             with self.subTest(mudar):
@@ -59,6 +60,14 @@ class Vigia(unittest.TestCase):
         vistos = vigiar(self.pagina)
         self.pagina.evaluate(ESCONDER, True)
         self.pagina.evaluate(ESCONDER, False)
+        self.pagina.wait_for_timeout(50)
+        self.assertEqual(len(vistos), 1)
+
+    def test_aviso_que_fica_enquanto_a_tela_muda_e_contado_uma_vez(self):
+        self.pagina.set_content("<p>x</p>")
+        vistos = vigiar(self.pagina)
+        for escrito in (LIMITE, "Sending"):
+            self.pagina.evaluate("escrito => document.body.append(escrito)", escrito)
         self.pagina.wait_for_timeout(50)
         self.assertEqual(len(vistos), 1)
 
