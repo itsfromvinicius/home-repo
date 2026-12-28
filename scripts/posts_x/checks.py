@@ -127,6 +127,8 @@ def _imagem(pasta, partes):
         arquivo = pasta / "revisar/img" / parte["imagem"]
         if not arquivo.is_file():
             return _check("imagem", f"Falta a imagem da parte {indice}")
+        if defeito := revisar.defeito_da_parte(pasta, parte):
+            return _check("imagem", f"Parte {indice}: {defeito}")
         if not _como_guardado(arquivo):
             coisa, igual = (
                 ("O vídeo", "o que foi guardado")
@@ -139,8 +141,7 @@ def _imagem(pasta, partes):
 
 
 def _como_guardado(arquivo):
-    maior = revisar.MAIOR_VIDEO if revisar.eh_video(arquivo.name) else revisar.MAIOR_IMAGEM
-    if arquivo.stat().st_size > maior:
+    if not revisar.eh_video(arquivo.name) and arquivo.stat().st_size > revisar.MAIOR_IMAGEM:
         return False
     with open(arquivo, "rb") as aberto:
         return file_digest(aberto, "sha256").hexdigest()[:12] == arquivo.stem

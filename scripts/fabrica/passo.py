@@ -3,19 +3,21 @@ import re
 import subprocess
 import time
 from typing import NamedTuple, Optional
+from urllib.parse import quote
 
-from scripts.fabrica import laco, porteiro
+from scripts.fabrica import entrada, laco, porta_crew, porteiro
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
     conferir,
+    do_head_de,
     montar_quadro,
     pr_lida,
     prova_depois_de_entrar,
     veredito_que_reprova,
 )
-from scripts.freios.registro_texto import falta_do_head, linhas_que_valem
+from scripts.freios.registro_texto import falta_do_head, linhas_que_valem, valores_de
 
 TENTATIVAS_DO_REGISTRO = 3
 ESPERA_DO_GITHUB = 5
@@ -42,17 +44,25 @@ def exigir(*args):
         raise SystemExit(f"o gh recusou {' '.join(args[:2])}: {dito[:300]}")
 
 
+def autorizada(cliente, pr):
+    repo = cliente.repositorio
+    if not porteiro.no_laco(pr, repo) or entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
+        return False
+    for evento in reversed(cliente.todas(f"issues/{pr['number']}/events")):
+        if evento["event"] == "labeled" and evento["label"]["name"] in porteiro.DE_PR:
+            pessoa = evento.get("actor")
+            return bool(pessoa) and entrada.permissao_por_id(repo, pessoa) in entrada.PERMISSOES
+    return False
+
+
 def pr_do_ramo(cliente, ramo):
-    if not porteiro.RAMO.fullmatch(ramo):
+    if not ramo:
         return None
     dono = cliente.repositorio.split("/")[0]
-    abertas = cliente.pedir("GET", f"pulls?state=open&head={dono}:{ramo}&per_page=2")
-    if len(abertas) != 1 or not porteiro.da_fabrica(abertas[0], cliente.repositorio):
+    abertas = cliente.pedir("GET", f"pulls?state=open&head={dono}:{quote(ramo)}&per_page=2")
+    if len(abertas) != 1 or abertas[0]["head"]["ref"] != ramo or not autorizada(cliente, abertas[0]):
         return None
-    origem = cliente.pedir("GET", f"actions/runs/{ramo.rsplit('-', 1)[1]}")
-    if origem["path"] == ".github/workflows/agent-implement.yml" and origem["event"] == "issues":
-        return abertas[0]["number"]
-    return None
+    return abertas[0]["number"]
 
 
 def ler_com_conflito(cliente, numero):
@@ -65,7 +75,7 @@ def ler_com_conflito(cliente, numero):
 
 
 def execucoes(cliente, fluxo, ramo):
-    caminho = f"actions/workflows/{fluxo}/runs?branch={ramo}&event=pull_request&per_page=100"
+    caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
     total, pagina = 0, 1
     while total <= laco.VOLTAS:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
@@ -91,9 +101,14 @@ def veto_da_porta(cru, repo):
     return "a Porta pede conferência manual" if motivos else None
 
 
-def preso(cru, arquivos, repositorio):
+def preso(cru, arquivos, cliente):
+    repositorio = cliente.repositorio
     fora = porteiro.da_pr({"pull_request": cru, "repository": cru["base"]["repo"]}, repositorio)
-    motivo = fora or porteiro.dos_arquivos([{"filename": arquivo} for arquivo in arquivos])
+
+    def confirmar_origem():
+        return porteiro.da_implementacao(cru, repositorio, lambda caminho: cliente.pedir("GET", caminho))
+
+    motivo = fora or porteiro.dos_arquivos([{"filename": arquivo} for arquivo in arquivos], confirmar_origem)
     if motivo:
         return motivo
     if cru.get("mergeable") is None:
@@ -103,11 +118,40 @@ def preso(cru, arquivos, repositorio):
     return veto_da_porta(cru, repositorio)
 
 
-def risco_ou_porta(pr):
+def recusa_do_crew(pr, quadro, lote):
+    def numstat():
+        comando = ["git", "diff", "--numstat", "--no-renames", "-z", f"origin/main...{pr.head}", "--"]
+        return subprocess.run(comando, capture_output=True, check=True).stdout
+
+    risco = porta_crew.risco(pr.arquivos, numstat)
+    if not risco:
+        return None
+    pareceres = do_head_de(com_veredito(pr.registros), pr.head)
+    if (
+        risco != "BAIXA"
+        or quadro.do_corpo != "BAIXA"
+        or not pareceres
+        or any(valores_de(p, "Risco") != ["BAIXA"] for p in pareceres)
+    ):
+        return "o crew exige risco BAIXA pelo código, pelo autor e por cada revisão deste commit; merge manual"
+    checks = lote["check_runs"]
+    if lote.get("total_count", len(checks)) > len(checks):
+        return "lista incompleta de checks do crew"
+    extras = [c for c in checks if c["name"] not in (*laco.DO_CODIGO, laco.REGISTRO)]
+    if any(c["conclusion"] != "skipped" and laco.situacao(c) != laco.VERDE for c in extras):
+        return "há checks do crew sem sucesso"
+    return None
+
+
+def risco_ou_porta(pr, lote):
     if prova_depois_de_entrar(pr.corpo):
         return MERGE_DO_DONO
-    if montar_quadro([linha.texto for linha in linhas_que_valem(pr.corpo)], pr).alta:
+    quadro = montar_quadro([linha.texto for linha in linhas_que_valem(pr.corpo)], pr)
+    if quadro.alta:
         return "o risco é ALTA, e esse merge é de uma pessoa"
+    recusa = recusa_do_crew(pr, quadro, lote)
+    if recusa:
+        return recusa
     porta, motivo = porta_do_autor(pr.corpo)
     return None if porta == IDA_E_VOLTA else motivo
 
@@ -122,7 +166,8 @@ def ler_estado(cliente, numero):
     head = cru["head"]["sha"]
     if pr.head != head:
         return head, laco.Estado(frozenset(laco.OCUPADA), {}, armada=bool(cru["auto_merge"]))
-    checks = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")["check_runs"]
+    lote = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")
+    checks = lote["check_runs"]
     ok, mensagem = conferir(pr)
     return head, laco.Estado(
         etiquetas=frozenset(etiqueta["name"] for etiqueta in cru["labels"]),
@@ -130,8 +175,8 @@ def ler_estado(cliente, numero):
         veredito=veredito_do_head(pr.registros, head),
         revisoes=execucoes(cliente, "agent-review.yml", cru["head"]["ref"]),
         consertos=execucoes(cliente, "agent-implement-pr.yml", cru["head"]["ref"]),
-        preso=preso(cru, pr.arquivos, cliente.repositorio),
-        risco_ou_porta=risco_ou_porta(pr),
+        preso=preso(cru, pr.arquivos, cliente),
+        risco_ou_porta=risco_ou_porta(pr, lote),
         falta_no_registro=None if ok else resumo(mensagem),
         registros_velhos=laco.registros_velhos(checks),
         armada=bool(cru["auto_merge"]),
@@ -174,8 +219,8 @@ def juntar(vez):
     atual = vez.cliente.pedir("GET", f"pulls/{numero}")
     if atual["head"]["sha"] != vez.head or atual["state"] != "open" or veto_da_prova_depois(vez, atual):
         return
-    if atual["draft"]:
-        exigir("pr", "ready", numero)
+    if atual["draft"] or not autorizada(vez.cliente, atual):
+        return
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
     if codigo:
         motivo = dito.splitlines()[-1][:200] if dito else codigo
@@ -196,17 +241,30 @@ def fazer(vez, passo):
     return None
 
 
+def desarmar_saida(cliente, atual, ramo):
+    evento = {"pull_request": atual, "repository": atual["base"]["repo"]}
+    if porteiro.da_pr(evento, cliente.repositorio) or atual["head"]["ref"] != ramo:
+        return
+    if atual["auto_merge"] and not any(item["name"] == "agent:loop" for item in atual["labels"]):
+        exigir("pr", "merge", str(atual["number"]), "--disable-auto")
+
+
 def main(ambiente):
     cliente = Cliente(ambiente)
+    if ambiente.get("SAIDA"):
+        atual = cliente.pedir("GET", f"pulls/{ambiente['SAIDA']}")
+        return desarmar_saida(cliente, atual, ambiente["BRANCH"])
     numero = pr_do_ramo(cliente, ambiente["BRANCH"])
     if numero is None:
-        print("Nenhuma PR aberta da Fábrica neste ramo.")
+        print("Nenhuma PR autorizada neste ramo.")
         return
     head, estado = ler_estado(cliente, numero)
     passo = laco.decidir(estado)
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
-    if atual["head"]["sha"] == head and atual["state"] == "open" and porteiro.da_fabrica(atual, cliente.repositorio):
+    if not autorizada(cliente, atual):
+        return desarmar_saida(cliente, atual, ambiente["BRANCH"])
+    if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"]:
         vez = Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE"))
         if passo.acao != laco.JUNTAR or not veto_da_prova_depois(vez, atual):
             fazer(vez, passo)

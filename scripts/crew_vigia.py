@@ -462,6 +462,7 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     avisar_erro("maquinas", crew.module("crew_maquinas").rodada())
     avisar_erro("handoff", crew.module("crew_handoff").rodada())
     avisar_erro("mesa", crew.module("crew_mesa").rodada(chief))
+    avisar_erro("falas", crew.module("crew_falas").rodada())
     andar_a_fila()
     crew.module("crew_orfas").rodada()
     avisar_erro("retomada", crew.module("crew_retomada_auto").rodada())
