@@ -65,6 +65,10 @@ def github_diferente(antes, depois):
     return bool(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois, "--", ".github"))
 
 
+def entradas_do_github(commit):
+    return set(git("-c", "core.quotePath=true", "ls-tree", "-r", commit, "--", ".github").split("\n"))
+
+
 def github_do_merge(commit, pais):
     try:
         dados = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", *pais)
@@ -75,7 +79,10 @@ def github_do_merge(commit, pais):
     arvore, *conflitos = dados.split("\0")
     if any(nome == ".github" or nome.startswith(".github/") for nome in conflitos):
         return False
-    return not github_diferente(arvore.strip(), commit)
+    if github_diferente(arvore.strip(), commit):
+        return False
+    entradas_com_mesmo_caminho_nos_pais = entradas_do_github(pais[0]) | entradas_do_github(pais[1])
+    return entradas_do_github(commit) <= entradas_com_mesmo_caminho_nos_pais
 
 
 def da_main(commit, principal):
