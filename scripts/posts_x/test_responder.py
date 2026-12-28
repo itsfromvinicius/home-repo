@@ -177,6 +177,36 @@ class Lista(ComRascunhos):
         [ficha] = responder.dados(self.pasta)["itens"]
         self.assertEqual((ficha["id"], ficha["mencao_no_fio"]), ("2", False))
 
+    def test_bordas_da_entrada_antiga_e_da_folga(self):
+        agora = marcar.agora_no_fuso(self.pasta)
+        pares = [("1", agora - responder.DIA), ("2", agora - responder.DIA - timedelta(seconds=1))]
+        comuns = [self.item(numero, 0, publicado_em=hora.isoformat()) for numero, hora in pares]
+        self.escrever(*comuns, dias=1)
+        no_limite = agora + responder.FOLGA
+        pares = [("3", no_limite), ("4", no_limite + timedelta(seconds=1))]
+        self.escrever_responderam(*(self.recebido(numero, publicado_em=hora.isoformat()) for numero, hora in pares))
+        with mock.patch.object(marcar, "agora_no_fuso", return_value=agora):
+            self.assertEqual(self.ids(), ["3"])
+
+    def test_exige_status_e_contexto_confirmados_sem_interromper_a_lista(self):
+        self.escrever_responderam(
+            "inválido",
+            {"id": 80},
+            self.recebido("80", respondido=0),
+            self.recebido("81", respondido=None),
+            self.recebido("82", acima={"texto": "Pote."}),
+            self.recebido("83", acima={"autor": "exemplo_caio", "texto": " "}),
+            self.recebido("84", mencao_no_fio=1),
+            self.recebido("85", mencao_no_fio=True),
+        )
+        dados = responder.dados(self.pasta)
+        self.assertFalse(dados["falha"])
+        direto, mencao = dados["itens"]
+        self.assertEqual((direto["id"], direto["mencao_no_fio"]), ("84", False))
+        self.assertEqual((mencao["id"], mencao["mencao_no_fio"]), ("85", True))
+        self.assertEqual(direto["link"], self.recebido("84")["link"])
+        self.assertEqual(direto["rascunhos"]["reply"], self.recebido("84")["reply"])
+
     def test_o_aviso_junta_so_os_novos_que_ainda_estao_na_lista(self):
         self.escrever(self.item("1", 1), self.item("2", 2), self.item("3", 30))
         arquivo = self.pasta.parent / responder.PASTA / "aviso.json"

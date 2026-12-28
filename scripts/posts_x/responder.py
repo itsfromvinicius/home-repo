@@ -53,7 +53,7 @@ def _do_dia(pasta, dia):
     return crus if isinstance(crus, list) else None
 
 
-def _publicado(cru, agora, sem_prazo=False):
+def _publicado(cru, agora, sem_prazo):
     try:
         momento = guarda.momento(cru["publicado_em"])
     except (ValueError, KeyError, TypeError, AttributeError):
