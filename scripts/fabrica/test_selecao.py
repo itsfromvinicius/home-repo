@@ -10,6 +10,7 @@ REPO = "dono/repo"
 DONO = {"login": "dono", "id": 1}
 ABERTO = {"number": 923, "state": "open", "state_reason": None}
 OUTRO = {"number": 924, "state": "open", "state_reason": None}
+MARCAS = {925: ("agent:explore", "wayfinder:task"), 9001: ("agent:explore",)}
 
 
 def feito(bloqueio, motivo="completed"):
@@ -62,13 +63,17 @@ class Selecionar(unittest.TestCase):
                 self.assertEqual({925: "não se leu os bloqueios"}, retidas(resultado))
         self.assertEqual([], selecao.selecionar([pedido(925)], {}, True).liberadas)
 
+    def test_estado_desconhecido_nao_conta_como_bloqueador_aberto(self):
+        self.assertIsNone(selecao.pendencia(925, [{**ABERTO, "state": "transferred"}]))
+        self.assertEqual({925: "não se leu os bloqueios"}, retidas(self.uma([{**ABERTO, "state": "transferred"}])))
+
     def test_ciclo_retem_e_as_independentes_seguem(self):
         grafo = {
             1: [{"number": 2, "state": "open"}],
             2: [{"number": 3, "state": "closed", "state_reason": "completed"}],
             3: [{"number": 1, "state": "open"}],
             4: [{"number": 4, "state": "closed", "state_reason": "completed"}],
-            5: [],
+            5: [{"number": 7, "state": "closed", "state_reason": "completed"}],
             6: [{"number": 1, "state": "closed", "state_reason": "completed"}],
         }
         resultado = selecao.selecionar([pedido(n) for n in grafo], grafo, True)
@@ -85,6 +90,16 @@ class Selecionar(unittest.TestCase):
         self.assertEqual([925], self.uma([], "bug").liberadas)
         self.assertEqual([], self.uma([ABERTO], marca, prontos={925}).liberadas)
 
+    def test_mapa_pronto_so_libera_o_proprio_ticket(self):
+        pedidos = [pedido(n, "wayfinder:task") for n in (925, 9001)]
+        self.assertEqual([9001], selecao.selecionar(pedidos, {925: [], 9001: []}, True, {9001}).liberadas)
+
+    def test_bloqueador_ilegivel_nao_derruba_o_lote(self):
+        grafo = {923: None, 925: [ABERTO], 9001: []}
+        resultado = selecao.selecionar([pedido(925), pedido(9001)], grafo, True)
+        self.assertEqual([9001], resultado.liberadas)
+        self.assertEqual({925: "depende de #923"}, retidas(resultado))
+
     def test_sem_teto_nada_libera(self):
         resultado = self.uma([], cabe=False)
         self.assertEqual([], resultado.liberadas)
@@ -96,8 +111,8 @@ class Selecionar(unittest.TestCase):
         self.assertEqual([], resultado.liberadas)
         self.assertEqual({925: "já reservada"}, retidas(resultado))
         self.assertEqual(encaminhar.NADA, resultado.retidas[0].saida.tipo)
-        duas = selecao.selecionar([pedido(925), pedido(925)], {925: []}, True)
-        self.assertEqual(([925], []), duas)
+        tres = selecao.selecionar([pedido(925), pedido(925), pedido(9001)], {925: [], 9001: []}, True)
+        self.assertEqual(([925, 9001], []), tres)
 
     def test_ordem_de_chegada(self):
         pedidos = [pedido(1, chegada="b"), pedido(3, chegada="a"), pedido(2, chegada="a")]
@@ -106,10 +121,10 @@ class Selecionar(unittest.TestCase):
 
 class AntesDaReservaEDoModelo(unittest.TestCase):
     def setUp(self):
-        self.lidas, self.bloqueios = [], [ABERTO, OUTRO]
+        self.lidas, self.bloqueios, self.prontos = [], [ABERTO, OUTRO], {925}
+        comum = {"title": "t", "body": "", "created_at": "2026-12-28", "user": DONO}
         self.marcadas = [
-            {"number": n, "title": "t", "body": "", "created_at": "2026-12-28", "user": DONO, "labels": []}
-            for n in (925, 926)
+            {**comum, "number": n, "labels": [{"name": marca} for marca in marcas]} for n, marcas in MARCAS.items()
         ]
         self.gravar = mock.Mock()
         for alvo, nome, troca in (
@@ -134,7 +149,8 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
 
     def selecionadas(self):
         pedidos = [fila.Pedido(um["number"], um["created_at"], fila.etiquetas(um)) for um in self.marcadas]
-        liberadas = selecao.selecionar(pedidos, {925: self.bloqueios, 926: []}, True).liberadas
+        grafo = {925: self.bloqueios, 9001: []}
+        liberadas = selecao.selecionar(pedidos, grafo, True, self.prontos).liberadas
         return [um for um in self.marcadas if um["number"] in liberadas]
 
     def lote(self):
@@ -142,13 +158,17 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
         entrada.lote({"GITHUB_REPOSITORY": REPO})
         return [um["number"] for um in json.loads(self.gravar.call_args.args[0])]
 
-    def test_925_entra_no_lote_so_depois_das_duas_resolucoes(self):
-        self.assertEqual([926], self.lote())
-        self.assertNotIn(925, self.lidas)
-        self.bloqueios = [feito(ABERTO), OUTRO]
-        self.assertEqual([926], self.lote())
-        self.bloqueios = [feito(ABERTO), feito(OUTRO)]
-        self.assertEqual([925, 926], self.lote())
+    def test_925_entra_no_lote_so_com_o_mapa_pronto_e_as_duas_resolucoes(self):
+        casos = [
+            ("os dois abertos", [ABERTO, OUTRO], {925}, [9001]),
+            ("só a #923 resolvida", [feito(ABERTO), OUTRO], {925}, [9001]),
+            ("os dois resolvidos, sem mapa pronto", [feito(ABERTO), feito(OUTRO)], frozenset(), [9001]),
+            ("os dois resolvidos, com mapa pronto", [feito(ABERTO), feito(OUTRO)], {925}, [925, 9001]),
+        ]
+        for nome, self.bloqueios, self.prontos, esperado in casos:
+            with self.subTest(nome):
+                self.assertEqual(esperado, self.lote())
+                self.assertEqual(esperado, sorted(set(self.lidas)))
 
     def test_o_lote_vem_antes_da_reserva_e_do_modelo(self):
         raiz = Path(__file__).resolve().parents[2]
