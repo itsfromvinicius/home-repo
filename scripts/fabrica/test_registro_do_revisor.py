@@ -88,6 +88,14 @@ class Registro(unittest.TestCase):
             f"Veredito: CLEAN\nHead: {HEAD}\nAutor: agent-implement\nRevisor: agent-review", self.publicados[0]
         )
 
+    def test_produto_vem_do_parecer_e_nao_se_presume_nao(self):
+        for valor in (None, "não", "sim", "dúvida"):
+            if valor:
+                self.parecer["product"] = valor
+            self.publicados = []
+            self.rodar()
+            self.assertIn(f"Muda o produto: {valor or 'dúvida'}", self.publicados[0])
+
     def test_merge_marcado_antes_e_desfeito_antes_do_registro_novo(self):
         self.rodar()
         self.assertEqual([], self.desarmes)

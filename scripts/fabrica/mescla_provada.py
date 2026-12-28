@@ -1,0 +1,71 @@
+from scripts.fabrica import porta, porta_crew, porteiro
+from scripts.freios.registro_da_pr import (
+    FRASE,
+    SECAO_DA_PROVA,
+    com_veredito,
+    do_head_de,
+    falta_da_prova,
+    falta_da_revisao,
+    falta_do_registro,
+)
+from scripts.freios.registro_texto import igual, linhas_do_corpo, sem_caixa_nem_acento, trecho_da_secao, valores_de
+
+RESERVADOS = (
+    "config/logins.json",
+    "model_routing.json",
+    "repos.json",
+    "scripts/agy_",
+    "scripts/apagar_teste.py",
+    "scripts/chave_pagina.py",
+    "scripts/coletor/pessoa.py",
+    "scripts/coletor/segredo.py",
+    "scripts/linkedin_direto.py",
+    "scripts/logins.py",
+    "scripts/pagina_skills/",
+    "scripts/pessoal",
+    "scripts/pods/",
+    "scripts/posts_x/",
+    "scripts/robo_facebook/",
+    "scripts/vps-",
+    "scripts/video/observa/precos",
+    "scripts/video/observa/cota.py",
+    "scripts/video/publicar/",
+)
+
+
+def reservado(caminho):
+    nome = sem_caixa_nem_acento(caminho)
+    if nome.startswith(porteiro.CREW):
+        return not porta_crew.comum(caminho)
+    return nome.startswith(RESERVADOS) or any(regra.match(nome) for regra in porta.VETOS.values())
+
+
+def nao_muda(textos):
+    respostas = valores_de(textos, "Muda o produto")
+    return len(respostas) == 1 and igual(respostas[0], "não")
+
+
+def provada(corpo, head):
+    linhas = linhas_do_corpo(corpo)
+    if sum(bool(l.nivel) and igual(l.texto, SECAO_DA_PROVA) for l in linhas) != 1:
+        return False
+    trecho = trecho_da_secao(linhas, SECAO_DA_PROVA)
+    adiados = {"prova depois de entrar", "primeiro caso real", "provado agora"}
+    if any(sem_caixa_nem_acento(l.texto.partition(":")[0].strip()) in adiados for l in linhas):
+        return False
+    return any(l.vale and l.texto == FRASE for l in trecho) and not falta_da_prova(corpo, head)
+
+
+def recusa(pr):
+    if any(reservado(caminho) for caminho in pr.arquivos):
+        return "caminho reservado à mescla manual, inclusive travas do crew"
+    if not nao_muda(porta.visiveis(pr.corpo)):
+        return "o autor não confirmou que o produto não muda"
+    if not provada(pr.corpo, pr.head):
+        return "falta prova real concluída neste head; Prova depois de entrar exige uma pessoa"
+    if falta_da_revisao(pr.registros, pr.head, pr.autor):
+        return "falta revisão independente CLEAN neste head"
+    for parecer in do_head_de(com_veredito(pr.registros), pr.head):
+        if falta_do_registro(parecer, pr.autor) or not nao_muda(parecer):
+            return "a revisão independente não confirmou que o produto não muda"
+    return None

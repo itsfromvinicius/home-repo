@@ -20,7 +20,13 @@ from scripts.freios.registro_da_pr import (
     falta_da_revisao,
     pr_lida,
 )
-from scripts.freios.registro_texto import SHA_INTEIRO, fim_da_secao, indice_da_secao, linhas_do_corpo, sem_caixa_nem_acento
+from scripts.freios.registro_texto import (
+    SHA_INTEIRO,
+    fim_da_secao,
+    indice_da_secao,
+    linhas_do_corpo,
+    sem_caixa_nem_acento,
+)
 
 PROVA_PARCIAL = "BLOQUEADA-parcial"
 RISCOS = {sem_caixa_nem_acento(atencao): atencao for atencao in ATENCOES}
@@ -29,7 +35,7 @@ DESCRICAO = (
     "Registro da PR de novo) e a seção Prova real do corpo, sempre com o head lido do GitHub. "
     "Na revisão, o veredito sai de --achados, um arquivo JSON com a lista ([] se não houver) de objetos com arquivo, "
     "linha, oque, repeticao (0 a 5), perigo (1 a 5) e prova (opcionais: seguranca, classe). Nota = repeticao × perigo; "
-    "5 ou mais, ou perigo 5, dá FINDINGS; o resto é CLEAN e vira issue \"bug P3\". "
+    '5 ou mais, ou perigo 5, dá FINDINGS; o resto é CLEAN e vira issue "bug P3". '
     "Sem --publicar é um ensaio: mostra o texto e o que o check diria depois."
 )
 
@@ -41,10 +47,15 @@ def ler_argumentos(argv):
     analisador.add_argument("--head", help="SHA inteiro do commit revisado ou provado")
     analisador.add_argument("--autor", help="quem escreveu a mudança")
     analisador.add_argument("--revisor", help="quem revisou; não é o autor nem quem abriu a PR")
+    analisador.add_argument(
+        "--muda-produto", choices=["sim", "não", "dúvida"], help="avaliação independente do efeito sobre o usuário"
+    )
     analisador.add_argument("--risco", help="o risco que o revisor viu: baixa, media ou alta")
     analisador.add_argument("--achados", help="arquivo JSON com a lista de achados; o veredito sai da conta deles")
     analisador.add_argument("--cobertura", choices=["total", "parcial"], help="total escreve a frase da prova real")
-    analisador.add_argument("--nota", help="arquivo de Markdown: notas livres da revisão (não mudam o veredito) ou o texto da prova")
+    analisador.add_argument(
+        "--nota", help="arquivo de Markdown: notas livres da revisão (não mudam o veredito) ou o texto da prova"
+    )
     analisador.add_argument("--repo", help="<dono/repo>; padrão: GITHUB_REPOSITORY")
     analisador.add_argument("--publicar", action="store_true", help="escreve no GitHub")
     return analisador.parse_args(argv)
@@ -59,6 +70,7 @@ def registro_da_revisao(args, head, achados, nota):
         f"Autor: {args.autor}",
         f"Revisor: {args.revisor}",
         f"Risco: {RISCOS[sem_caixa_nem_acento(args.risco)]}",
+        *([f"Muda o produto: {args.muda_produto}"] if args.muda_produto else []),
         *linhas_dos_achados(achados),
     ]
     return "\n".join(linhas + (["", "Notas:", "", nota.strip()] if nota else []))
@@ -85,7 +97,7 @@ def falta_dos_argumentos(args, head_da_pr):
     if faltam:
         return f"{args.comando} pede {', '.join(faltam)}"
     if args.risco and sem_caixa_nem_acento(args.risco) not in RISCOS:
-        return f"--risco é baixa, media ou alta; veio \"{args.risco}\""
+        return f'--risco é baixa, media ou alta; veio "{args.risco}"'
     return falta_do_head_informado(args.head, head_da_pr)
 
 
@@ -93,7 +105,7 @@ def falta_do_head_informado(informado, head_da_pr):
     if informado is None or informado.strip().lower() == head_da_pr:
         return None
     if not SHA_INTEIRO.match(informado.strip().lower()):
-        return f"--head pede o SHA inteiro, de 40 caracteres (git rev-parse HEAD); veio \"{informado}\""
+        return f'--head pede o SHA inteiro, de 40 caracteres (git rev-parse HEAD); veio "{informado}"'
     return (
         f"o head informado é {informado}, e o head da PR agora é {head_da_pr}: "
         "um commit novo muda o head, e o que valia para o anterior não vale; revise ou prove o head novo"

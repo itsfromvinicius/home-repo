@@ -6,6 +6,10 @@
 
 **Door:**
 
+**Muda o produto:**
+
+<!-- sim ou não, incluindo experiência do usuário. Mescla automática exige não confirmado pelo revisor e prova concluída no head. -->
+
 **Blast Radius:**
 
 **Atenção:**

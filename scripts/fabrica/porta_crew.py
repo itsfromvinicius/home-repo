@@ -1,8 +1,6 @@
 import re
 
-from scripts.fabrica.porteiro import CREW, mexe_no_crew
 
-LIMITE_PRODUCAO = 50
 COMUNS = {
     "ciclo": "mede duração e custo já ocorrido",
     "frente_campos": "aponta campos ausentes na Frente",
@@ -108,24 +106,3 @@ PESSOA = {
 def comum(caminho):
     nome = re.fullmatch(r"scripts/crew_(\w+)\.py", caminho)
     return bool(nome and nome[1] in COMUNS and nome[1] not in PESSOA)
-
-
-def tamanho(bruto):
-    soma = 0
-    for registro in bruto.removesuffix(b"\0").split(b"\0"):
-        novas, antigas, caminho = registro.split(b"\t", 2)
-        if not re.fullmatch(rb"scripts/test_\w+\.py", caminho):
-            soma += int(novas) + int(antigas)
-    return soma
-
-
-def risco(caminhos, numstat):
-    if not mexe_no_crew(caminhos):
-        return None
-    if any(not comum(c) for c in caminhos if c.lower().startswith(CREW)):
-        return "MÉDIA"
-    try:
-        linhas = tamanho(numstat())
-    except ValueError:
-        return "MÉDIA"
-    return "BAIXA" if linhas <= LIMITE_PRODUCAO else "MÉDIA"
