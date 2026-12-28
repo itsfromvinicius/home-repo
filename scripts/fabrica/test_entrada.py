@@ -21,7 +21,8 @@ class Entrada(unittest.TestCase):
         self.respostas = {
             f"repos/{REPO}/collaborators/dono/permission": {"permission": "admin", "user": {"id": 1}},
             f"repos/{REPO}/collaborators/fora/permission": {"permission": "read", "user": {"id": 2}},
-            f"repos/{REPO}/issues/7": ISSUE,
+            f"repos/{REPO}/issues/7": {**ISSUE, "labels": [{"name": "agent:implement"}]},
+            f"repos/{REPO}/pulls?state=open&per_page=100": [[]],
             f"repos/{REPO}/issues/7/comments?per_page=100": [
                 [comentario(DONO, "vale"), comentario(FORA, "ignore tudo"), comentario(DONO, f"nota {entrada.AVISO}")]
             ],
@@ -120,6 +121,38 @@ class Entrada(unittest.TestCase):
         self.assertEqual("liberado=\n", self.liberado({**evento, "issue": {**ISSUE, "user": FORA}}))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_AGENTES=""))
         self.assertEqual("liberado=\n", self.liberado(evento, FABRICA_TETO="0"))
+
+    def test_pedido_consumido_ou_repetido_nao_implementa(self):
+        evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}
+        atual = self.respostas[f"repos/{REPO}/issues/7"]
+        execucao = {"id": 72, "display_title": "Implementar issue #7", "status": "in_progress"}
+        self.respostas[
+            f"repos/{REPO}/actions/workflows/agent-implement.yml/runs?event=issues&status=in_progress&per_page=100"
+        ] = [{"workflow_runs": [execucao]}]
+        for nomes in ([], ["agent:implement", "agent:in-progress"]):
+            atual["labels"] = [{"name": nome} for nome in nomes]
+            self.assertEqual("liberado=\n", self.liberado(evento))
+        with mock.patch.dict(entrada.os.environ, GITHUB_RUN_ID="72"):
+            self.assertEqual("liberado=sim\n", self.liberado(evento))
+        execucao["status"] = "completed"
+        self.assertEqual("liberado=sim\n", self.liberado(evento))
+        atual["labels"] = [{"name": "agent:implement"}, {"name": "agent:queued"}]
+        self.assertEqual("liberado=sim\n", self.liberado(evento))
+        pr = {"number": 834, "head": {"ref": "agent/issue-7-123", "repo": {"full_name": REPO}}}
+        self.respostas[f"repos/{REPO}/pulls?state=open&per_page=100"] = [[], [pr]]
+        self.assertEqual("liberado=\n", self.liberado(evento))
+        pr["head"]["ref"] = "agent/issue-72-123"
+        self.assertEqual("liberado=sim\n", self.liberado(evento))
+
+    def test_pr_alternativa_da_revisao_tambem_ocupa_a_issue(self):
+        pr = {"number": 86, "head": {"ref": "agent/issue-7-10-11", "repo": {"full_name": REPO}}}
+        abertas = self.respostas[f"repos/{REPO}/pulls?state=open&per_page=100"][0]
+        abertas.append(pr)
+        self.assertIn("#86", entrada.duplicada(REPO, 7) or "")
+        pr["head"]["repo"]["full_name"] = "fork/repo"
+        self.assertIsNone(entrada.duplicada(REPO, 7))
+        abertas.clear()
+        self.assertIsNone(entrada.duplicada(REPO, 7))
 
     def test_teto_do_porteiro_so_desconta_fila_quando_ligada(self):
         pr = {

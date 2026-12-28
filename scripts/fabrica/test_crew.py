@@ -90,7 +90,16 @@ class Crew(unittest.TestCase):
         nomes = {p.stem[5:] for p in Path(__file__).resolve().parents[1].glob("crew_*.py")}
         comuns, pessoa = porta_crew.COMUNS, porta_crew.PESSOA
         self.assertFalse(comuns.keys() & pessoa.keys())
-        self.assertEqual(nomes, {nome for nome, motivo in (comuns | pessoa).items() if motivo.strip()})
+        classificados = comuns | pessoa
+        self.assertFalse(classificados.keys() - nomes)
+        self.assertTrue(all(motivo.strip() for motivo in classificados.values()))
+        for nome in (nomes - classificados.keys()) | {"novo_sem_classificacao"}:
+            with self.subTest(nome=nome):
+                caminho = f"scripts/crew_{nome}.py"
+                self.assertFalse(porta_crew.comum(caminho))
+                self.preparar(caminho)
+                self.assertIn(": pessoa ", self.caso.rodar())
+                self.caso.parou("crew")
 
     def test_aviso_da_mesa_do_commit_6fa892dc(self):
         self.preparar("scripts/crew_mesa_texto.py", "scripts/test_crew_ganchos.py")

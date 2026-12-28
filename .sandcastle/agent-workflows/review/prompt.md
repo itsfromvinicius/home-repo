@@ -30,9 +30,19 @@ fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
 parameter, writing the tests a module lacks, extracting a shared component,
 splitting a function off a lint exemption list.
 
-For each fix, run `python3 -m unittest <affected modules>` and
+Prove the final diff against `origin/{{BASE_REF}}`, including every hunk
+you added as reviewer. Name what the change must not break. Through the
+real entry point, compare the affected output before and after, cover both
+sides of changed limits (including the boundary), and kill one mutant per
+changed invariant. Test adjacent cases that must keep their old behavior.
+
+After your last fix, run `python3 -m unittest <affected modules>` and
 `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
-Both must pass. Run the full suite only in mandatory CI.
+Both must pass. Run the full suite only in mandatory CI. A required browser
+case must run in a real browser: a skip, even in a green run, is missing proof.
+Record the final commit, commands, results, mutants, and any missing proof in
+the verdict. Do not mark missing proof as passed. The same affected checks must
+pass in CI on the version that will enter.
 
 Without credentials, `scripts.mutar` cannot publish. Test mutants locally
 and report the official measurement as pending, not passed.
