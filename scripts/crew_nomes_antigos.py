@@ -35,6 +35,9 @@ def juntar(antiga, nova):
         itens = [*antiga.get(campo, []), *nova.get(campo, [])]
         if itens:
             junta[campo] = itens
+    passos = nova.get("historico")
+    if antiga.get("etapa") and passos and passos[0].get("antes") is None:
+        junta["historico"][-len(passos)] = {**passos[0], "antes": antiga["etapa"]}
     if antiga.get("worker") and nova.get("worker") and antiga["worker"] != nova["worker"]:
         revisao = {campo: antiga.get(campo) for campo in REVISAO}
         junta["antes"] = [*antiga.get("antes", []), revisao, *nova.get("antes", [])]

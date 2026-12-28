@@ -70,6 +70,46 @@ class NomesAntigos(Base):
         self.mod.liberar(argumentos(reserva_de_revisao=[ANTIGA]), "t-rev")
         self.assertEqual(list(self.livro()), ["tarefa:t-job"])
 
+    def test_cancelar_por_qualquer_nome_remove_os_dois_pedidos_so_da_pr(self):
+        mesclar = self.crew.module("crew_mesclar")
+        os.makedirs(mesclar.pasta(), exist_ok=True)
+        for alvo in (ANTIGA, ATUAL):
+            with self.subTest(alvo=alvo):
+                for arquivo in ("conta-velha_test-5", "dono_test-5", "conta-velha_test-6", "outro_test-5"):
+                    mesclar.gravar(os.path.join(mesclar.pasta(), arquivo + ".json"), {})
+                self.assertTrue(mesclar.comando(types.SimpleNamespace(alvo=alvo, cancelar=True))["cancelado"])
+                self.assertEqual(
+                    [os.path.basename(p) for p in mesclar.pedidos()], ["conta-velha_test-6.json", "outro_test-5.json"]
+                )
+        self.assertEqual(self.gh.chamadas, [])
+
+    def test_cancelar_pelo_nome_antigo_quando_so_existe_o_pedido_antigo(self):
+        mesclar = self.crew.module("crew_mesclar")
+        os.makedirs(mesclar.pasta(), exist_ok=True)
+        mesclar.gravar(os.path.join(mesclar.pasta(), "conta-velha_test-5.json"), {})
+        mesclar.comando(types.SimpleNamespace(alvo=ANTIGA, cancelar=True))
+        self.assertEqual(mesclar.pedidos(), [])
+
+    def test_soltar_a_primeira_review_no_nome_novo_restaura_a_etapa_antiga(self):
+        historico = [passo("implement", "t-autor")]
+        self.guardar({ANTIGA: {"etapa": "implement", "historico": historico}, ATUAL: revisada("t-rev")})
+        self.mod.liberar(argumentos(reserva_de_revisao=[ATUAL]), "t-rev")
+        livro = self.livro()
+        self.assertNotIn(ANTIGA, livro)
+        self.assertEqual(livro[ATUAL]["etapa"], "implement")
+        self.assertEqual(livro[ATUAL]["historico"], historico)
+        self.assertIsNone(livro[ATUAL].get("worker"))
+
+    def test_soltar_nao_pula_a_etapa_que_ja_existia_no_nome_novo(self):
+        nova = revisada("t-rev")
+        nova["historico"][0]["antes"] = "fix"
+        nova["historico"].insert(0, passo("fix", "t-autor"))
+        self.guardar({ANTIGA: {"etapa": "implement"}, ATUAL: nova})
+        self.mod.liberar(argumentos(reserva_de_revisao=[ATUAL]), "t-rev")
+        entrada = self.livro()[ATUAL]
+        self.assertEqual(entrada["etapa"], "fix")
+        self.assertEqual(entrada["historico"], [{**passo("fix", "t-autor"), "antes": "implement"}])
+
     def test_pr_nos_dois_nomes_junta_o_historico_e_vale_o_mais_novo(self):
         nova = {**revisada("t-nova", "fix"), "antes": [{"worker": "t-meio"}], "autorizadas": [{"worker": "t-nova"}]}
         antiga = {**revisada(), "antes": [{"worker": "t-primeira"}], "autorizadas": [{"worker": "t-antes"}]}
