@@ -81,7 +81,16 @@
   margin-left: auto;
   color: var(--apoio);
 }
-#ideias .rodape-ideias {
+#ideias .lote-ideias:not([hidden]) {
+  padding: 8px 0;
+}
+#ideias .lote-ideias button {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  overflow-wrap: normal;
+}
+#ideias .rodape-ideias:not([hidden]) {
   display: flex;
   gap: 8px;
   padding: 8px 0;

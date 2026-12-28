@@ -100,11 +100,13 @@ function resumo() {
   fila.aprovadas.textContent = `Aprovadas (${fila.ideias.filter(({ estado }) => estado === "aprovada").length})`;
   fila.vazio.textContent = pendente && total ? "Rodada concluída." : "Nenhuma ideia nesta aba.";
   fila.vazio.hidden = visao.length > 0;
-  fila.resto.hidden = !pendente || !visao.length;
+  fila.lote.hidden = !pendente || !visao.length;
+  fila.resto.textContent = visao.length === 1 ? "Recusar 1 restante" : `Recusar ${visao.length} restantes`;
   fila.resto.disabled = visao.some(({ id }) => ocupadas.has(id));
   fila.proxima.hidden = !pendente || !!visao.length || !total;
   fila.proxima.disabled = ocupadas.size > 0;
   fila.parar.hidden = !pendente || !!visao.length;
+  fila.rodape.hidden = fila.proxima.hidden && fila.parar.hidden;
 }
 
 function novaRodada() {
@@ -259,19 +261,19 @@ function iniciarFila() {
   const aprovadas = acao(barra, "", () => desenhar("aprovada"));
   const mensagens = incluir(leitura, "div", "");
   mensagens.className = "mensagens-ideias";
+  const voltar = acao(mensagens, "Desfazer", null);
   const aviso = incluir(mensagens, "span", "");
   aviso.setAttribute("role", "status");
-  const voltar = acao(mensagens, "Desfazer", null);
   const total = incluir(mensagens, "small", "");
   voltar.hidden = true;
   const corpo = incluir(leitura, "section", "");
   const vazio = incluir(corpo, "p", "Nenhuma ideia nesta aba.");
   const lista = incluir(corpo, "ul", "");
+  const lote = incluir(leitura, "div", "");
+  lote.className = "lote-ideias";
+  const resto = acao(lote, "", (evento) => decidir(visiveis(), "recusar", evento));
   const rodape = incluir(leitura, "div", "");
   rodape.className = "rodape-ideias";
-  const resto = acao(rodape, "Recusar as que sobraram desta rodada", (evento) =>
-    decidir(visiveis(), "recusar", evento),
-  );
   const proxima = acao(rodape, "Mais 10", novaRodada);
   const parar = acao(rodape, "Parar", fechar);
   return {
@@ -283,9 +285,11 @@ function iniciarFila() {
     corpo,
     vazio,
     lista,
+    lote,
     resto,
     proxima,
     parar,
+    rodape,
     voltas: [],
     cartoes: new Map(),
     ideias: [],

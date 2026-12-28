@@ -155,9 +155,27 @@ class Navegador(unittest.TestCase):
         pagina.locator("#outras").tap()
         expect(pagina.get_by_text("200 sem decisão")).to_be_visible()
         expect(pagina.locator("#ideias li")).to_have_count(10)
+        self._layout_lote(pagina, 10)
         if pasta := os.environ.get("FOTOS_IDEIAS"):
             pagina.screenshot(path=Path(pasta) / "ideias-rodada-390.png")
         return pagina
+
+    def _layout_lote(self, pagina, quantidade):
+        texto = "Recusar 1 restante" if quantidade == 1 else f"Recusar {quantidade} restantes"
+        lote = pagina.get_by_role("button", name=texto, exact=True)
+        aba = pagina.get_by_role("button", name="Rodada", exact=True)
+        aprovadas = pagina.get_by_role("button", name="Aprovadas", exact=False)
+        caixa, esquerda, direita = lote.bounding_box(), aba.bounding_box(), aprovadas.bounding_box()
+        self.assertAlmostEqual(caixa["x"], esquerda["x"], delta=1)
+        self.assertAlmostEqual(caixa["x"] + caixa["width"], direita["x"] + direita["width"], delta=1)
+        self.assertEqual(
+            lote.evaluate(
+                "no => { const r = document.createRange(); r.selectNodeContents(no); return r.getClientRects().length; }"
+            ),
+            1,
+        )
+        expect(pagina.get_by_role("button", name="Mais 10")).to_be_hidden()
+        expect(pagina.locator("#ideias").get_by_role("button", name="Parar", exact=True)).to_be_hidden()
 
     def _sequencia(self, pagina):
         linhas = pagina.locator("#ideias li")
@@ -172,14 +190,21 @@ class Navegador(unittest.TestCase):
             pagina.touchscreen.tap(x, y)
         expect(linhas).to_have_count(9)
         self.assertEqual([p["acao"] for p in pedidos], ["aprovar"])
+        self._layout_lote(pagina, 9)
+        voltar = pagina.get_by_role("button", name="Desfazer").bounding_box()
+        rodada = pagina.get_by_role("button", name="Rodada", exact=True).bounding_box()
+        self.assertAlmostEqual(voltar["x"], rodada["x"], delta=1)
         for n in range(198, 189, -1):
             pagina.wait_for_timeout(355)
             linhas.first.get_by_role("button", name="Recusar").tap()
             expect(pagina.get_by_text(f"{n} sem decisão")).to_be_visible()
         expect(linhas).to_have_count(0)
         expect(pagina.get_by_role("button", name="Mais 10")).to_be_visible()
+        expect(pagina.locator("#ideias").get_by_role("button", name="Parar", exact=True)).to_be_visible()
+        expect(pagina.locator(".lote-ideias")).to_be_hidden()
         pagina.get_by_role("button", name="Desfazer").tap()
         expect(linhas).to_have_count(1)
+        self._layout_lote(pagina, 1)
         pagina.get_by_role("button", name="Aprovadas (1)").tap()
         expect(linhas).to_have_count(1)
         expect(linhas.first).to_contain_text("Ideia inventada 199")
@@ -206,7 +231,7 @@ class Navegador(unittest.TestCase):
         expect(pagina.get_by_text("Não deu para salvar. A ideia voltou.")).to_be_visible()
         self.assertEqual(linhas.first.inner_text(), anterior)
         pagina.unroute("**/ideias", falhar)
-        resto = pagina.get_by_role("button", name="Recusar as que sobraram desta rodada")
+        resto = pagina.get_by_role("button", name="Recusar 2 restantes", exact=True)
         pagina.wait_for_timeout(355)
         with pagina.expect_response(
             lambda r: r.url.endswith("/ideias") and r.request.post_data_json.get("acao") == "recusar"
