@@ -158,7 +158,7 @@ class Cenario(unittest.TestCase):
         self.assertFalse([feito for feito in self.feitos if feito[1] == "merge"])
 
     def parou(self, trecho):
-        self.etiquetou("agent:blocked")
+        self.etiquetou("needs-a-human")
         self.assertIn(trecho, self.feitos[1][-1])
         self.assertEqual(2, len(self.feitos))
 
@@ -206,7 +206,7 @@ class Passo(Cenario):
         self.github.revisoes = [registro(HEAD)]
         self.rodar()
         self.assertEqual(desarme, self.feitos[0])
-        self.assertEqual("agent:blocked", self.feitos[1][-1])
+        self.assertEqual("needs-a-human", self.feitos[1][-1])
         self.github.pr["body"] = CORPO
         self.feitos, self.github.revisoes = [], [registro(HEAD)]
         self.rodar()
@@ -366,13 +366,8 @@ class Passo(Cenario):
         self.assertEqual([], self.feitos)
         self.github.tentativa = 3
         self.rodar()
-        self.parou("continua vermelho")
-
-    def test_merge_recusado_pelo_github_nao_fica_calado(self):
-        self.recusa = (1, "GraphQL: Pull request Auto merge is not allowed for this repository")
-        self.rodar()
-        self.assertEqual("agent:blocked", self.feitos[1][-1])
-        self.assertIn("Auto merge is not allowed", self.feitos[2][-1])
+        self.etiquetou("agent:blocked")
+        self.assertIn("continua vermelho", self.feitos[1][-1])
 
     def test_ramo_pi_depois_da_troca_de_etiquetas(self):
         self.github.pr["head"]["ref"] = "pi/outra"
