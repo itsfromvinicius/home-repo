@@ -9,7 +9,7 @@ on:
       - Agent — Fix A Pull Request
     types: [completed]
   pull_request:
-    types: [labeled]
+    types: [labeled, unlabeled]
 
 permissions:
   contents: read
@@ -23,7 +23,8 @@ jobs:
       vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
       && ((github.event.workflow_run.head_repository.full_name == github.repository
         && github.event.workflow_run.conclusion != 'skipped')
-        || (github.event.label.name == 'agent:blocked'
+        || ((github.event.label.name == 'agent:blocked'
+          || (github.event.action == 'unlabeled' && github.event.label.name == 'agent:loop'))
         && github.event.pull_request.base.ref == github.event.repository.default_branch
         && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
@@ -50,5 +51,6 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+          SAIDA: ${{ github.event.action == 'unlabeled' && github.event.label.name == 'agent:loop' && github.event.pull_request.number || '' }}
           FABRICA_MERGE: ${{ vars.FABRICA_MERGE }}
         run: python3 -m scripts.fabrica.passo

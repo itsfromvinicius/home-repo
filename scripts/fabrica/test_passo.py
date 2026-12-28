@@ -104,7 +104,7 @@ class Passo(unittest.TestCase):
         caminho = self.github.arquivos[0]["filename"]
         return mock.Mock(stdout=f":000000 {self.modo} 0000000 abcd123 A\0{caminho}\0".encode())
 
-    def rodar(self, merge="ligada", ramo=RAMO):
+    def rodar(self, merge="ligada", ramo=RAMO, **evento):
         with (
             mock.patch.object(passo, "Cliente", return_value=self.github),
             mock.patch.object(passo, "gh", side_effect=self.gh),
@@ -116,7 +116,7 @@ class Passo(unittest.TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()) as dito,
         ):
-            passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge})
+            passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge, **evento})
         return dito.getvalue()
 
     def rodar_com_edicao_tardia(self, leitura, **mudancas):
@@ -372,6 +372,56 @@ class Passo(unittest.TestCase):
         self.github.eventos[0]["label"]["name"] = "agent:implement"
         self.rodar(ramo="pi/outra")
         self.assertEqual([("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)], self.feitos)
+
+    def test_retirar_a_marca_desarma_sem_iniciar_trabalho(self):
+        self.github.pr.update(auto_merge={"merge_method": "merge"}, labels=[])
+        self.github.revisoes = []
+        self.rodar()
+        self.assertEqual([], self.feitos)
+        self.rodar(SAIDA="12")
+        self.assertEqual([("pr", "merge", "12", "--disable-auto")], self.feitos)
+
+    def test_saida_atrasada_nao_desarma_se_ja_voltou_ou_mudou_de_ramo(self):
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        self.rodar(SAIDA="12")
+        self.github.pr["labels"] = []
+        self.rodar(ramo="pi/outro", SAIDA="12")
+        self.github.pr["head"]["repo"]["full_name"] = "outro/repo"
+        self.rodar(SAIDA="12")
+        self.assertEqual([], self.feitos)
+
+    def test_outra_etiqueta_nao_autoriza_nem_anula_um_pedido(self):
+        outro = {"event": "labeled", "actor": {"login": "triagem"}, "label": {"name": "bug"}}
+        self.github.eventos.append(outro)
+        self.rodar()
+        self.assertEqual("--auto", self.feitos[0][3])
+        self.feitos.clear()
+        self.github.eventos = [{**outro, "actor": {"login": "dono"}}]
+        self.rodar()
+        self.github.pr["labels"] = [{"name": "agent:in-progress"}]
+        self.assertFalse(passo.porteiro.no_laco(self.github.pr, REPO))
+        self.assertEqual([], self.feitos)
+
+    def test_perdeu_autorizacao_durante_a_leitura_so_desarma_se_aberta(self):
+        for estado in ("closed", "open"):
+            atual = {**self.github.pr, "state": estado, "labels": [], "auto_merge": {"merge_method": "merge"}}
+            with (
+                mock.patch.object(passo, "ler_estado", return_value=(HEAD, passo.laco.Estado(frozenset(), {}))),
+                mock.patch.object(passo.laco, "decidir", return_value=passo.laco.Passo(passo.laco.JUNTAR, "ok")),
+                mock.patch.object(self.github, "pedir", side_effect=[[self.github.pr], atual]),
+            ):
+                self.rodar()
+        self.assertEqual([("pr", "merge", "12", "--disable-auto")], self.feitos)
+
+    def test_saida_durante_a_decisao_nao_mescla(self):
+        for mudanca in ({"labels": []}, {"draft": True}, {"head": {**self.github.pr["head"], "ref": "pi/novo"}}):
+            with (
+                mock.patch.object(passo, "ler_estado", return_value=(HEAD, passo.laco.Estado(frozenset(), {}))),
+                mock.patch.object(passo.laco, "decidir", return_value=passo.laco.Passo(passo.laco.JUNTAR, "ok")),
+                mock.patch.object(self.github, "pedir", side_effect=[[self.github.pr], {**self.github.pr, **mudanca}]),
+            ):
+                self.rodar()
+        self.assertEqual([], self.feitos)
 
     def test_nome_e_corpo_nao_autorizam_o_laco(self):
         self.github.pr["labels"] = []
