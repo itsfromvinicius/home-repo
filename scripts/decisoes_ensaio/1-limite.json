@@ -1,0 +1,11 @@
+{
+  "pergunta": "Quantas perguntas de issues a página mostra por dia?",
+  "opcoes": [
+    {"nome": "Até 8", "texto": "Com 12 esperando: você vê 8 hoje e um aviso de que 4 esperam. Nenhuma é descartada."},
+    {"nome": "Todas", "texto": "Com 12 esperando: as 12 aparecem hoje, uma por tela."}
+  ],
+  "recomendada": "Até 8",
+  "motivo": "cabe numa sentada, e nada se perde",
+  "se_errar": "Ensaio: sua resposta não muda nada.",
+  "saber": "Hoje a página de Decisões mostra até 8 por dia e descarta as de mais de 7 dias. Para as issues, o descarte sairia. Recomendo o limite porque uma fila longa cansa e piora as últimas respostas. Já decidida pelo chief em 28/12: aqui é só para você testar a página, e sua resposta não muda nada."
+}
