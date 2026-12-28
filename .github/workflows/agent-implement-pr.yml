@@ -144,7 +144,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fabrica"
-          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios | tar -x -C "$RUNNER_TEMP/fabrica"
+          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/observabilidade | tar -x -C "$RUNNER_TEMP/fabrica"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
 
       - name: Install Claude Code
@@ -183,6 +183,7 @@ jobs:
 
       - name: Fix the pull request
         env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: '"$RUNNER_TEMP/fabrica/.sandcastle/node_modules/.bin/tsx" "$RUNNER_TEMP/fabrica/.sandcastle/agent-workflows/implement-pr/implement-pr.ts"'
 
@@ -200,6 +201,26 @@ jobs:
         with:
           name: delivery
           path: ${{ runner.temp }}/delivery
+
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ALVO: ${{ github.event.pull_request.number }}
+          SITUACAO: ${{ job.status }}
+        run: PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
 
   publish:
     needs: implement-pr
