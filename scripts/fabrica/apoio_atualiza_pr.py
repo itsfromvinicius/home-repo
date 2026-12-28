@@ -73,12 +73,12 @@ class AtualizaLocal(unittest.TestCase):
         self.cliente = GitLocal(self.url)
         self.gh = self.enterContext(patch.object(pr, "gh"))
 
-    def commit(self, arquivo, texto):
+    def commit(self, arquivo, texto, data="2026-12-28T11:00:00+00:00"):
         caminho = Path(arquivo)
         caminho.parent.mkdir(parents=True, exist_ok=True)
         caminho.write_text(texto + "\n", encoding="utf-8")
         arvore.git("add", arquivo)
-        arvore.git("commit", "-qm", arquivo)
+        arvore.git("commit", "-qm", arquivo, env={**os.environ, "GIT_COMMITTER_DATE": data})
         return arvore.git("rev-parse", "HEAD")
 
     def enviar(self, ramo):
@@ -90,7 +90,7 @@ class AtualizaLocal(unittest.TestCase):
         etiquetas = campos.pop("etiquetas", ())
         ramo = f"ramo-{numero}"
         arvore.git("checkout", "-qB", ramo, ponto or self.raiz)
-        head = self.commit(arquivo, f"PR {numero}")
+        head = self.commit(arquivo, f"PR {numero}", campos.pop("data", "2026-12-28T11:00:00+00:00"))
         self.enviar(ramo)
         self.cliente.prs[numero] = dict(
             number=numero,

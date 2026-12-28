@@ -268,12 +268,22 @@ class AtualizaTest(AtualizaLocal):
         with self.assertRaisesRegex(arvore.Recusa, "marcadores"):
             arvore.conferir(head, base, arvore.merge_limpo(head, base))
 
-    def test_em_trabalho_e_par_ja_tentado_ficam_para_depois(self):
-        recente = self.abrir(1, etiquetas=(pr.ROTULO,), etiqueta_autorizada=True)
-        conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY")
+    def test_esfria_pelo_commit_nao_pela_atividade_e_etiqueta_pula_espera(self):
+        metadados = self.abrir(1)
+        data = "2026-12-28T11:31:00+00:00"
+        recente = self.abrir(2, data=data)
+        self.abrir(3, "compartilhado.txt", data=data, estado="DIRTY", etiquetas=(pr.ROTULO,))
+        falhou = self.abrir(4, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
+        limite = self.abrir(5, data="2026-12-28T11:30:00+00:00")
         base = self.principal("compartilhado.txt")
-        self.cliente.prs[1]["quando"] = "2026-12-28T11:31:00+00:00"
-        self.cliente.prs[2]["falhou"] = (conflito, base)
-        self.assertEqual(self.rodada(), [])
-        self.assertEqual([self.remoto(1), self.remoto(2)], [recente, conflito])
-        self.gh.assert_not_called()
+        self.cliente.prs[1]["quando"] = data
+        self.cliente.prs[4]["falhou"] = (falhou, base)
+        with patch("builtins.print") as log:
+            self.assertEqual([plano["numero"] for plano in self.rodada()], [1, 5])
+        self.assertEqual(self.pais(1), [metadados, base])
+        self.assertEqual(self.remoto(2), recente)
+        self.assertEqual(self.remoto(4), falhou)
+        self.assertEqual(self.pais(5), [limite, base])
+        self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], ["pr=3"])
+        log.assert_any_call("#2: atualização pulada: o último commit do ramo tem menos de 30 minutos")
+        log.assert_any_call("#4: atualização pulada: a atualização já falhou para este head e esta base")

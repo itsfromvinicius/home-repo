@@ -16,7 +16,7 @@ ROTULO = "agent:update-branch"
 BOT = "github-actions[bot]"
 TRAVADA = {"do-not-merge", "needs-a-human", "agent:chief"}
 OCUPADA = {"agent:in-progress", "agent:review", "agent:implement"} | TRAVADA
-CAMPOS = "number,headRefOid,mergeStateStatus,updatedAt,reviewDecision"
+CAMPOS = "number,headRefOid,mergeStateStatus,reviewDecision"
 
 
 def gh(*args):
@@ -31,19 +31,32 @@ def etiquetas(pr):
     return {item["name"] for item in pr["labels"]}
 
 
-def elegivel(pr, detalhe, ramo, repo):
-    if da_pr({"pull_request": pr, "repository": {"default_branch": ramo}}, repo):
-        return False
-    if pr.get("draft") or pr["head"]["ref"] == ramo or detalhe["headRefOid"] != pr["head"]["sha"]:
-        return False
+def impedimento(pr, detalhe, ramo, repo):
+    if motivo := da_pr({"pull_request": pr, "repository": {"default_branch": ramo}}, repo):
+        return motivo
+    if pr.get("draft"):
+        return "a PR está em rascunho"
+    if pr["head"]["ref"] == ramo or detalhe["headRefOid"] != pr["head"]["sha"]:
+        return "o ramo é a própria principal ou o head mudou na leitura"
+    if travas := etiquetas(pr) & OCUPADA:
+        return f"a PR está ocupada ou travada ({', '.join(sorted(travas))})"
     estado = detalhe["mergeStateStatus"]
-    if estado in {"CLEAN", "UNKNOWN"} or etiquetas(pr) & OCUPADA:
-        return False
-    return "agent:blocked" not in etiquetas(pr) or estado == "DIRTY"
+    if estado == "CLEAN":
+        return "o GitHub já considera a PR em dia e pronta para merge"
+    if estado == "UNKNOWN":
+        return "o GitHub ainda não calculou a situação do merge"
+    if "agent:blocked" in etiquetas(pr) and estado != "DIRTY":
+        return "a PR está bloqueada e não tem conflito indicado"
+    return None
 
 
-def recente(detalhe, agora):
-    return agora - datetime.fromisoformat(detalhe["updatedAt"]) < timedelta(minutes=30)
+def recente(head, agora):
+    segundos = int(arvore.git("show", "-s", "--format=%ct", head))
+    return agora.timestamp() - segundos < timedelta(minutes=30).total_seconds()
+
+
+def pular(numero, motivo):
+    print(f"#{numero}: atualização pulada: {motivo}")
 
 
 def marca(head, base):
@@ -113,43 +126,47 @@ class GitHub:
 
 
 def preparar(cliente, agora=None, conflitos=True):
-    prs = [
-        pr
-        for pr in cliente.listar()
-        if not da_pr(
-            {"pull_request": pr, "repository": {"default_branch": cliente.ramo}},
-            cliente.repo,
-        )
-    ]
+    prs = cliente.listar()
     base = cliente.principal()
     agora = agora or datetime.now(timezone.utc)
     fila = []
     for item in prs:
         n = item["number"]
+        evento = {"pull_request": item, "repository": {"default_branch": cliente.ramo}}
+        if motivo := da_pr(evento, cliente.repo):
+            pular(n, motivo)
+            continue
         try:
             plano = planejar(cliente, n, base, agora)
         except (arvore.Recusa, subprocess.CalledProcessError) as erro:
             print(f"::warning::#{n} não foi preparada: {erro}")
             continue
-        if plano and (plano["novo"] or conflitos):
-            fila.append(plano)
+        if plano:
+            if plano["novo"] or conflitos:
+                fila.append(plano)
+            else:
+                pular(n, "há conflito e o modo limpas não chama o agente")
     return fila
 
 
 def planejar(cliente, numero, base, agora):
     pr, detalhe = cliente.ler(numero)
-    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
-        return None
-    if recente(detalhe, agora):
-        return None
+    if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
+        return pular(numero, motivo)
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
+    if ROTULO not in etiquetas(pr) and recente(head, agora):
+        return pular(numero, "o último commit do ramo tem menos de 30 minutos")
     novo = arvore.merge_limpo(head, base)
-    if novo is None or cliente.ja_falhou(numero, head, base) or preservar_clean(cliente, pr, detalhe, novo):
-        return None
+    if novo is None:
+        return pular(numero, "o ramo já contém a principal")
+    if cliente.ja_falhou(numero, head, base):
+        return pular(numero, "a atualização já falhou para este head e esta base")
+    if preservar_clean(cliente, pr, detalhe, novo):
+        return pular(numero, "há revisão CLEAN e não há conflito confirmado")
     if novo:
         if detalhe["reviewDecision"] == "APPROVED":
-            return None
+            return pular(numero, "o merge limpo invalidaria uma aprovação do GitHub")
         arvore.conferir(head, base, novo)
     return dict(numero=numero, ramo=pr["head"]["ref"], head=head, base=base, novo=novo)
 
@@ -182,20 +199,23 @@ def preservar_clean(cliente, pr, detalhe, resultado):
 def plano_atual(cliente, plano):
     numero, head, base = (plano[chave] for chave in ("numero", "head", "base"))
     pr, detalhe = cliente.ler(numero)
-    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
-        return
+    if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
+        return pular(numero, motivo)
     if pr["head"]["sha"] != head or not base_na_principal(cliente, base):
-        return
+        return pular(numero, "o head mudou ou a base deixou de pertencer à principal")
     if preservar_clean(cliente, pr, detalhe, plano["novo"]):
-        return
+        return pular(numero, "há revisão CLEAN e não há conflito confirmado")
     return detalhe
 
 
 def aplicar_um(cliente, plano, token):
-    if plano["novo"] and (detalhe := plano_atual(cliente, plano)) and detalhe["reviewDecision"] != "APPROVED":
-        arvore.empurrar((cliente.url, plano["ramo"]), plano["head"], plano["novo"], token)
-        return True
-    return False
+    if not plano["novo"] or not (detalhe := plano_atual(cliente, plano)):
+        return False
+    if detalhe["reviewDecision"] == "APPROVED":
+        pular(plano["numero"], "o merge limpo invalidaria uma aprovação do GitHub")
+        return False
+    arvore.empurrar((cliente.url, plano["ramo"]), plano["head"], plano["novo"], token)
+    return True
 
 
 def despachar_conflitos(cliente, fila):
@@ -219,10 +239,8 @@ def selecionar(cliente, numero, pedido, conflitos=True):
     if not despacho_autorizado(cliente, pedido, conflitos):
         raise arvore.Recusa("quem pediu a atualização não tem escrita no repositório")
     pr, detalhe = cliente.ler(numero)
-    if da_pr({"pull_request": pr, "repository": {"default_branch": cliente.ramo}}, cliente.repo):
-        return None
-    if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
-        return None
+    if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
+        return pular(numero, motivo)
     plano = preparar_etiquetada(cliente, pr, detalhe, conflitos)
     if plano and ROTULO in etiquetas(pr):
         try:
@@ -237,15 +255,17 @@ def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     numero = pr["number"]
     head, base = pr["head"]["sha"], cliente.principal()
     if cliente.ja_falhou(numero, head, base):
-        return None
+        return pular(numero, "a atualização já falhou para este head e esta base")
     cliente.tomar(numero, head)
     novo = arvore.merge_limpo(head, base)
-    if novo is None or (novo and detalhe["reviewDecision"] == "APPROVED"):
-        return None
+    if novo is None:
+        return pular(numero, "o ramo já contém a principal")
+    if novo and detalhe["reviewDecision"] == "APPROVED":
+        return pular(numero, "o merge limpo invalidaria uma aprovação do GitHub")
     if preservar_clean(cliente, pr, detalhe, novo):
-        return None
+        return pular(numero, "há revisão CLEAN e não há conflito confirmado")
     if not novo and not conflitos:
-        return None
+        return pular(numero, "há conflito e o modo limpas não chama o agente")
     return dict(numero=numero, ramo=pr["head"]["ref"], head=head, base=base, conflito="" if novo else "true")
 
 
