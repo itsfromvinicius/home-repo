@@ -72,6 +72,13 @@ class Documentos(unittest.TestCase):
             "a senha pedida quando abro o extrato e o saldo é ",
             "a senha do app com o extrato e o saldo é ",
             "a senha pra eu ver o extrato e o saldo: ",
+            "a senha pra vocês verem o extrato e o saldo é ",
+            "a senha ao abrir o extrato e o saldo é ",
+            "a senha mostrando o extrato e o saldo: ",
+            "a senha usada no caixa e o total é ",
+            "o pin no qual vejo o extrato e o valor é ",
+            "a senha usada e o total ",
+            "a senha de entrar e o saldo é ",
         ):
             with self.subTest(frase=frase):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
@@ -105,6 +112,11 @@ class Documentos(unittest.TestCase):
 
     def test_senha_trocada_nao_encurta_o_alcance_ate_a_segunda(self):
         frase = "a senha do banco quando entro no caixa era {} e a que mostra o extrato e o saldo é {}"
+        limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00", "1111" + "11"))
+        self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
+
+    def test_alcance_ate_a_segunda_senha_nao_depende_da_troca_da_primeira(self):
+        frase = "a senha era {}" + " e depois" * 7 + " a nova é {}"
         limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00", "1111" + "11"))
         self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
 

@@ -8,13 +8,10 @@ CAMPO_DE_FICHA = re.compile(
 CAMPOS_DE_UMA_FICHA = 3
 LIGA = r"(?:\s+[^\W\d]+){0,4}\s*[:=]?\s*"
 OUTRO_ASSUNTO = r"\be\s+o\s+(?:total|valor|pre[cç]o|custo|saldo)\b"
-LIGA_DA_SENHA = rf"(?:\s+(?!{OUTRO_ASSUNTO})[^\W\d]+){{0,4}}\s*[:=]?\s*"
-PASSO = r"(?:\[segredo\]|(?!\[segredo\])[^\n.;!?])"
-SO_DA_SENHA = rf"(?:(?!{OUTRO_ASSUNTO}){PASSO}){{0,80}}?"
-QUEM = r"(?:(?:eu|mim|(?:a\s+)?gente|voc[eê]|vc|ele|ela)\s+)?"
-EXPLICACAO = rf"{SO_DA_SENHA}\b(?:q(?:ue)?|onde|quando|com|cuj[oa]s?|(?:p(?:a)?ra|de)\s+{QUEM}[^\W\d]+r)\b"
-SENHA_EXPLICADA = rf"(?={EXPLICACAO})(?:(?!\[segredo\](?!{EXPLICACAO})){PASSO}){{0,80}}?"
-FRASE_DA_SENHA = rf"(?:{SO_DA_SENHA}|{SENHA_EXPLICADA})"
+COMPLEMENTO = r"\s+(?:d[oa]s?|de(?!\s+[^\W\d]+r\b))\s+[^\W\d]+"
+TOTAL_A_PARTE = rf"(?:\s+(?:mudou|trocou))?(?:{COMPLEMENTO}){{0,3}}\s*,?\s*{OUTRO_ASSUNTO}"
+LIGA_DA_SENHA = rf"(?!{TOTAL_A_PARTE}){LIGA}"
+FRASE_DA_SENHA = rf"(?!{TOTAL_A_PARTE})(?:\[segredo\](?!{TOTAL_A_PARTE})|(?!\[segredo\])[^\n.;!?]){{0,80}}?"
 NOME_DE_RUA = r"(?:[^\W\d][\w.']*\s+){0,6}[^\W\d][\w.']*"
 NUMERO_DITO = r"\d(?:[ .-]?\d){2,11}"
 REGRAS = (
