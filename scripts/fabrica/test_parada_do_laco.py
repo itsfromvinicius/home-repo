@@ -1,0 +1,36 @@
+import unittest
+
+from scripts.fabrica import test_passo
+from scripts.fabrica.atualiza_pr import elegivel
+from scripts.fabrica.test_passo import HEAD, REPO
+
+
+class Parada(unittest.TestCase):
+    def setUp(self):
+        self.caso = test_passo.Passo()
+        self.caso.setUp()
+        self.github = self.caso.github
+
+    def test_so_conflito_recuperavel_fica_livre_para_atualizacao(self):
+        detalhe = {"headRefOid": HEAD, "mergeStateStatus": "DIRTY"}
+        self.github.pr["mergeable"] = False
+        self.github.revisoes = []
+        self.caso.rodar(FABRICA_ATUALIZA="tudo")
+        self.assertEqual([], self.caso.feitos)
+        self.assertTrue(elegivel(self.github.pr, detalhe, "main", REPO))
+        self.github.arquivos = [{"filename": ".github/exemplo.yml"}]
+        self.caso.rodar(FABRICA_ATUALIZA="tudo")
+        self.caso.parou("manual")
+        self.assertIn("chief", self.caso.feitos[1][-1])
+        self.assertIn(".github/exemplo.yml", self.caso.feitos[1][-1])
+        self.github.pr["labels"].append({"name": self.caso.feitos[0][-1]})
+        self.assertFalse(elegivel(self.github.pr, detalhe, "main", REPO))
+
+    def test_parada_indica_o_arquivo_e_o_responsavel(self):
+        for arquivo in ("scripts/crew_x.py", "scripts/posts_x/api.py", "CODING_STANDARDS.md"):
+            self.caso.feitos = []
+            self.github.arquivos = [{"filename": arquivo}]
+            self.caso.rodar()
+            self.caso.parou("manual")
+            self.assertIn(arquivo, self.caso.feitos[1][-1])
+            self.assertIn("chief", self.caso.feitos[1][-1])

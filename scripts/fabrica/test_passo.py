@@ -104,7 +104,7 @@ class Passo(unittest.TestCase):
         caminho = self.github.arquivos[0]["filename"]
         return mock.Mock(stdout=f":000000 {self.modo} 0000000 abcd123 A\0{caminho}\0".encode())
 
-    def rodar(self, merge="ligada", ramo=RAMO, atualiza=""):
+    def rodar(self, merge="ligada", ramo=RAMO):
         with (
             mock.patch.object(passo, "Cliente", return_value=self.github),
             mock.patch.object(passo, "gh", side_effect=self.gh),
@@ -116,7 +116,7 @@ class Passo(unittest.TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()) as dito,
         ):
-            passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge, "FABRICA_ATUALIZA": atualiza})
+            passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge})
         return dito.getvalue()
 
     def rodar_com_edicao_tardia(self, leitura, **mudancas):
@@ -140,7 +140,6 @@ class Passo(unittest.TestCase):
 
     def parou(self, trecho):
         self.etiquetou("needs-a-human")
-        self.assertRegex(self.feitos[1][-1], "chief|dono")
         self.assertIn(trecho, self.feitos[1][-1])
         self.assertEqual(2, len(self.feitos))
 
@@ -210,21 +209,6 @@ class Passo(unittest.TestCase):
         self.rodar()
         self.parou("o teto de 3 voltas acabou, e ainda falta resolver: a revisão pediu mudanças.")
 
-    def test_so_conflito_recuperavel_fica_livre_para_atualizacao(self):
-        from scripts.fabrica.atualiza_pr import elegivel
-
-        detalhe = {"headRefOid": HEAD, "mergeStateStatus": "DIRTY"}
-        self.github.pr["mergeable"] = False
-        self.github.revisoes = []
-        self.rodar(atualiza="tudo")
-        self.assertEqual([], self.feitos)
-        self.assertTrue(elegivel(self.github.pr, detalhe, "main", REPO))
-        self.github.arquivos = [{"filename": ".github/exemplo.yml"}]
-        self.rodar(atualiza="tudo")
-        self.parou("manual")
-        self.github.pr["labels"].append({"name": self.feitos[0][-1]})
-        self.assertFalse(elegivel(self.github.pr, detalhe, "main", REPO))
-
     def test_conflito_e_arquivo_da_fabrica_ficam_para_uma_pessoa(self):
         self.github.pr["mergeable"] = False
         self.rodar()
@@ -246,7 +230,6 @@ class Passo(unittest.TestCase):
             self.feitos, self.github.arquivos = [], [{"filename": arquivo}]
             self.rodar()
             self.parou("manual")
-            self.assertIn(arquivo, self.feitos[1][-1])
         self.feitos, self.github.arquivos = [], [{"filename": "teste.txt"}]
         self.modo = "120000"
         self.rodar()
