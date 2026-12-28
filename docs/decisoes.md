@@ -54,6 +54,14 @@ Nota é comentário: não responde nem aprova. As da mesma pergunta chegam junta
 
 A última tela lista respostas e notas e tem o botão "Encerrar". Ele só confirma depois de o servidor gravar e então abre o endereço de `--volta`.
 
+## Ensaio com perguntas de issues
+
+Antes de ligar as issues à página (#897), o dono testa com três perguntas reais:
+
+`python -m scripts.decisoes_ensaio --origem https://<máquina>:<porta>`
+
+Ele usa a porta 8458 (`--porta`) e sai pela tailnet com `tailscale serve`. O estado fica em `~/.cache/ensaio-decisoes`: nada chega ao chief, a um agente ou ao GitHub. O ensaio não confere quem responde: qualquer um que abra pela tailnet pode. `--respostas` mostra o que foi respondido, escrito ou anotado. Para outras perguntas, `--perguntas <pasta>` com um slide por arquivo e `--pasta` nova.
+
 ## Servir
 
 `python scripts/crew.py decisoes --servir --origem https://<máquina>:<porta> --conversa <conversa.py> --volta https://<página dele>`
