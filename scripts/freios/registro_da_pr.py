@@ -49,7 +49,7 @@ CATEGORIAS = Path(__file__).with_name("categorias.json")
 LISTA_DE_CATEGORIAS = "scripts/freios/categorias.json"
 PUBLICADOR = "scripts.freios.registrar_na_pr"
 MARCAS_DE_PROVA_PARCIAL = re.compile(r"\b(nao[\s-]+cobert[oa]s?|bloquead[oa]s?)\b")
-LINHA_DE_FECHAMENTO = re.compile(r"^closes\s+(\S.*)$", re.I)
+LINHA_DE_FECHAMENTO = re.compile(r"^(?:closes|refs)\s+(\S.*)$", re.I)
 
 
 def uma_linha_de(campo):
@@ -167,7 +167,7 @@ def falta_da_issue(linhas, repositorio):
         )
     if citadas or any(igual(texto, SEM_ISSUE) for texto in puros):
         return None
-    return f'o corpo não diz a issue: uma linha "Closes <URL completa da issue>" por issue, ou "{SEM_ISSUE}" sozinho na linha'
+    return f'o corpo não diz a issue: uma linha Closes ou Refs com a URL completa por issue, ou "{SEM_ISSUE}" sozinho na linha'
 
 
 def falta_do_registro(textos, autor_da_pr):

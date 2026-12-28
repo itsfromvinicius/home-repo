@@ -89,7 +89,7 @@ def veto_da_porta(cru, repo):
     faixa = f"origin/{cru['base']['ref']}...{cru['head']['sha']}"
     feito = subprocess.run(["git", "diff", "--raw", "--no-renames", "-z", faixa, "--"], capture_output=True, check=True)
     motivos = vetos(repo, feito.stdout.decode("utf-8", errors="replace"))
-    return "a Porta pede conferência manual" if motivos else None
+    return "a Porta pede conferência manual: " + "; ".join(motivos) if motivos else None
 
 
 def preso(cru, arquivos, repositorio):
@@ -142,17 +142,21 @@ def desarmar(vez):
         exigir("pr", "merge", str(vez.numero), "--disable-auto")
 
 
-def entregar_a_pessoa(vez, motivo):
+def entregar_a_pessoa(vez, motivo, falha=False):
     desarmar(vez)
-    exigir("pr", "edit", str(vez.numero), "--add-label", "agent:blocked")
-    exigir("pr", "comment", str(vez.numero), "--body", f"A Fábrica parou aqui: {motivo}.")
+    etiqueta = "agent:blocked" if falha else "needs-a-human"
+    exigir("pr", "edit", str(vez.numero), "--add-label", etiqueta)
+    proximo = "O chief deve conferir o motivo e encaminhar a correção ou a revisão manual."
+    if vez.estado.risco_ou_porta and motivo == vez.estado.risco_ou_porta:
+        proximo = "O chief confere a revisão e a prova; a autorização do merge é do dono."
+    exigir("pr", "comment", str(vez.numero), "--body", f"A Fábrica parou aqui: {motivo}. {proximo}")
 
 
 def reexecutar(vez):
     execucoes_velhas = {re.search(r"/runs/(\d+)", um["details_url"])[1] for um in vez.estado.registros_velhos}
     for execucao in sorted(execucoes_velhas):
         if vez.cliente.pedir("GET", f"actions/runs/{execucao}")["run_attempt"] >= TENTATIVAS_DO_REGISTRO:
-            entregar_a_pessoa(vez, "o Registro da PR continua vermelho depois de rodar de novo")
+            entregar_a_pessoa(vez, "o Registro da PR continua vermelho depois de rodar de novo", falha=True)
             return False
         vez.cliente.pedir("POST", f"actions/runs/{execucao}/rerun")
     return True
@@ -167,7 +171,7 @@ def juntar(vez):
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
     if codigo:
         motivo = dito.splitlines()[-1][:200] if dito else codigo
-        entregar_a_pessoa(vez, f"o GitHub recusou o merge automático ({motivo})")
+        entregar_a_pessoa(vez, f"o GitHub recusou o merge automático ({motivo})", falha=True)
 
 
 def fazer(vez, passo):

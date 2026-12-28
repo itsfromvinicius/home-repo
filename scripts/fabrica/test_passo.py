@@ -120,7 +120,8 @@ class Passo(unittest.TestCase):
         self.assertFalse([feito for feito in self.feitos if feito[1] == "merge"])
 
     def parou(self, trecho):
-        self.etiquetou("agent:blocked")
+        self.etiquetou("needs-a-human")
+        self.assertRegex(self.feitos[1][-1], "chief|dono")
         self.assertIn(trecho, self.feitos[1][-1])
         self.assertEqual(2, len(self.feitos))
 
@@ -164,7 +165,7 @@ class Passo(unittest.TestCase):
         self.feitos, self.github.revisoes = [], [registro(HEAD, risco="ALTA")]
         self.rodar()
         self.assertEqual(desarme, self.feitos[0])
-        self.assertEqual("agent:blocked", self.feitos[1][-1])
+        self.assertEqual("needs-a-human", self.feitos[1][-1])
         self.feitos, self.github.revisoes = [], [registro(HEAD)]
         self.rodar()
         self.assertEqual([], self.feitos)
@@ -211,6 +212,7 @@ class Passo(unittest.TestCase):
             self.feitos, self.github.arquivos = [], [{"filename": arquivo}]
             self.rodar()
             self.parou("manual")
+            self.assertIn(arquivo, self.feitos[1][-1])
         self.feitos, self.github.arquivos = [], [{"filename": "teste.txt"}]
         self.modo = "120000"
         self.rodar()
@@ -292,7 +294,8 @@ class Passo(unittest.TestCase):
         self.assertEqual([], self.feitos)
         self.github.tentativa = 3
         self.rodar()
-        self.parou("continua vermelho")
+        self.etiquetou("agent:blocked")
+        self.assertIn("continua vermelho", self.feitos[1][-1])
 
     def test_merge_recusado_pelo_github_nao_fica_calado(self):
         self.recusa = (1, "GraphQL: Pull request Auto merge is not allowed for this repository")

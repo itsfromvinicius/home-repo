@@ -108,6 +108,22 @@ class Fluxos(unittest.TestCase):
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
         self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
 
+    def test_explore_nao_limpa_o_trabalho_do_implementador(self):
+        fim = jobs("explore")[1]["finish"]
+        self.assertIn("needs.apply.result != 'success'", fim)
+        self.assertNotIn("Always remove in-progress", fim)
+        self.assertIn("ignore-", jobs("implement")[0].split("jobs:")[0])
+
+    def test_recusa_tira_o_pedido_e_explicita_quem_decide(self):
+        for nome in DE_PR:
+            gate = jobs(nome)[1]["liberar"]
+            parada = gate.split("Say why the factory stopped")[1].split("Transition labels")[0]
+            self.assertNotIn("vars.FABRICA_REVISAO", parada)
+            self.assertIn("needs-a-human", parada)
+            self.assertIn("--remove-label", parada)
+            self.assertIn("chief", parada)
+            self.assertNotIn("de novo para repetir", parada)
+
     def test_a_pr_nasce_com_as_linhas_do_registro(self):
         publicar = jobs("implement")[1]["publish"]
         self.assertLess(publicar.index('entrega completar "$body_file"'), publicar.index("gh pr create"))
