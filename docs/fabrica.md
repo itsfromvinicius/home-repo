@@ -81,6 +81,10 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.
 
+## Meta em sombra
+
+`python -m scripts.fabrica.meta` avalia uma série contra uma meta, sem executar nada: [fabrica-meta.md](fabrica-meta.md).
+
 ## Nomes globais de cada repositório
 
 - O ESLint da Fábrica conhece os nomes do navegador e do Node. Os outros (por exemplo `chrome`, numa extensão) ficam em `globais_do_eslint`, em `scripts/fabrica/lista.json`: em quais arquivos, quais nomes e o motivo.
