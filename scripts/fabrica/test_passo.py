@@ -245,7 +245,7 @@ class Passo(unittest.TestCase):
 
     def test_alta_com_prova_valida_ainda_pede_uma_pessoa(self):
         corpo = CORPO.replace("BAIXA", "ALTA")
-        corpo += f"\n## Prova real\n\nPROVADO 100% REAL\nHead: {HEAD}\n\nExemplo de teste com texto suficiente para o conferidor aceitar a seção.\n"
+        corpo += f"\n## Prova real\n\nPROVADO 100% REAL\nHead: {HEAD}\n\nConferi a saída do teste com o resultado esperado.\n"
         self.github.pr["body"] = corpo
         self.rodar()
         self.parou("risco é ALTA")
