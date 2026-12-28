@@ -1,196 +1,127 @@
+import io
 import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest import mock
 
 from scripts import linkedin_direto
-from scripts.apagar_teste import TEXTO, Ambiente
-from scripts.test_apagar_teste import CHAVE, CONTAS, URN, Atendente, Base
+from scripts.apagar_teste import Ambiente, NaoApago
 
-ANTIGA = {"token": CHAVE, "pessoa": "abc-1"}
+CHAVE = "somente-para-teste"
+PESSOA = "pessoa-falsa"
+ANTIGA = {"token": CHAVE, "pessoa": PESSOA}
 EMITIDA = datetime.now(UTC).isoformat()
-GUARDADO = {**ANTIGA, "emitida": EMITIDA, "expires_in": 86400}
-EMISSAO = json.dumps({"access_token": CHAVE, "expires_in": 86400, "refresh_token": "nao-gravar"})
+NOVA = {**ANTIGA, "emitida": EMITIDA, "expires_in": 86400}
+EMISSAO = json.dumps({"access_token": CHAVE, "expires_in": 86400})
 
 
-class AtendenteDireto(Atendente):
-    def do_GET(self):
-        if self.path != "/v2/userinfo":
-            return super().do_GET()
-        mundo = self.server.mundo
-        mundo.pedidos.append(("GET", "userinfo"))
-        mundo.autorizacoes.append(self.headers.get("Authorization"))
-        if mundo.codigo_da_pessoa == "cai":
-            return self.connection.close()
-        return self.responder(mundo.codigo_da_pessoa, {"sub": mundo.pessoa, "name": "Pessoa Falsa"})
-
-    def do_POST(self):
-        mundo = self.server.mundo
-        mundo.pedidos.append(("POST", self.path))
-        mundo.autorizacoes.append(self.headers.get("Authorization"))
-        mundo.criados.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        if mundo.criar == "cai":
-            return self.connection.close()
-        self.send_response(mundo.criar)
-        self.send_header("X-RestLi-Id", mundo.numero)
-        self.send_header("Content-Length", "0")
-        return self.end_headers()
-
-
-class TestDireto(Base):
+class TestBloqueio(unittest.TestCase):
     def setUp(self):
-        with mock.patch("scripts.test_apagar_teste.Atendente", AtendenteDireto):
-            self.preparar("linkedin")
-        self.mundo.criados, self.mundo.criar, self.mundo.numero = [], 201, URN
-        self.mundo.codigo_da_pessoa, self.mundo.pessoa = 200, "abc-1"
-        self.mundo.autorizacoes = []
-        self.contas = self.pasta / "apagador/contas.json"
-        self.contas.write_text(json.dumps({**CONTAS, "linkedin_pessoa": "abc-1"}))
-        self.provas = self.pasta / "teste/provas"
-        self.provas.mkdir(parents=True)
-        self.sim = self.provas.parent / "sim-do-dono-ao-vivo.txt"
-        self.sim.write_text("linkedin-direto")
-        self.ambiente = Ambiente(self.provas, self.pasta, self.enderecos, lambda _: None, self.falas.append)
-        self.acesso = self.pasta / "linkedin-apagar/acesso.json"
-        self.acesso.write_text(json.dumps(GUARDADO))
+        self.proibidos = []
+        for nome in (
+            "builtins.input",
+            "getpass.getpass",
+            "socket.getaddrinfo",
+            "socket.socket.connect",
+            "subprocess.Popen",
+        ):
+            remendo = mock.patch(nome, side_effect=AssertionError(nome))
+            self.addCleanup(remendo.stop)
+            self.proibidos.append(remendo.start())
 
-    def provar(self):
-        codigo = linkedin_direto.provar_direto(self.ambiente)
-        self.assertNotIn(CHAVE, " ".join(self.falas))
-        return codigo
+    def tearDown(self):
+        for chamada in self.proibidos:
+            chamada.assert_not_called()
 
-    def test_publica_um_apaga_o_mesmo_e_nao_repete(self):
-        self.assertEqual(self.provar(), 0)
-        self.assertEqual(self.mundo.pedidos[:2], [("GET", "userinfo"), ("POST", "/rest/posts")])
-        self.assertEqual(self.mundo.autorizacoes, [f"Bearer {CHAVE}"] * 2)
-        self.assertEqual(self.mundo.apagados(), [URN])
-        self.assertIn("APAGADO", self.falas[-1])
-        self.assertEqual([(c["author"], c["commentary"]) for c in self.mundo.criados], [("urn:li:person:abc-1", TEXTO)])
-        self.assertEqual(self.provar(), 1)
-        self.assertEqual(len(self.mundo.criados), 1)
+    def test_comandos_recusam_sem_perguntar(self):
+        for acao in ("guardar", "provar"):
+            with (
+                self.subTest(acao),
+                redirect_stdout(io.StringIO()) as saida,
+                mock.patch.object(Path, "open") as abrir,
+                mock.patch.object(Path, "touch") as reservar,
+            ):
+                self.assertEqual(linkedin_direto.main([acao]), 1)
+                abrir.assert_not_called()
+                reservar.assert_not_called()
+                self.assertEqual(saida.getvalue().strip(), linkedin_direto.BLOQUEIO)
 
-    def recusa_antes_do_post(self):
-        self.assertEqual(self.provar(), 1)
-        self.assertEqual(self.mundo.criados, [])
-        self.assertFalse(self.mundo.apagados())
-        self.assertFalse((self.provas / "direto-linkedin.unico").exists())
+    def test_sem_arquivo_nao_cria_nada(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            ambiente = Ambiente(raiz / "provas", raiz, dizer=mock.Mock())
+            self.assertEqual(linkedin_direto.guardar(EMISSAO, ambiente, emitida=EMITIDA), 1)
+            self.assertEqual(linkedin_direto.provar_direto(ambiente), 1)
+            self.assertFalse(list(raiz.iterdir()))
 
-    def test_token_divergente_com_pessoa_local_certa(self):
-        self.mundo.pessoa = "outra-2"
-        self.recusa_antes_do_post()
-        self.assertEqual(self.mundo.pedidos, [("GET", "userinfo")])
-        self.assertIn("outra conta", self.falas[-1])
+    def test_sem_flag_de_escape(self):
+        with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as erro:
+            linkedin_direto.main(["provar", "--publicar"])
+        self.assertEqual(erro.exception.code, 2)
 
-    def test_falha_na_consulta_nao_publica(self):
-        for codigo in (401, 503, "cai"):
-            with self.subTest(codigo):
-                self.mundo.codigo_da_pessoa = codigo
-                self.recusa_antes_do_post()
-        self.assertTrue(self.mundo.pedidos)
+    def test_arquivos_antigos_e_novos_intactos_mesmo_com_sim(self):
+        for dados in (ANTIGA, NOVA):
+            with self.subTest(formato=list(dados)), tempfile.TemporaryDirectory() as pasta:
+                raiz = Path(pasta)
+                provas = raiz / "provas"
+                provas.mkdir()
+                (raiz / "sim-do-dono-ao-vivo.txt").write_text("linkedin-direto")
+                for caminho, conteudo in (
+                    ("linkedin-apagar/acesso.json", dados),
+                    ("apagador/contas.json", {"linkedin_pessoa": PESSOA, "linkedin": "perfil-falso"}),
+                ):
+                    arquivo = raiz / caminho
+                    arquivo.parent.mkdir()
+                    arquivo.write_text(json.dumps(conteudo))
+                    arquivo.chmod(0o600)
+                falas = []
+                ambiente = Ambiente(provas, raiz, dizer=falas.append)
+                antes = {p: p.read_bytes() for p in raiz.rglob("*") if p.is_file()}
+                with mock.patch.object(Path, "open") as abrir, mock.patch.object(Path, "touch") as reservar:
+                    self.assertEqual(linkedin_direto.guardar(CHAVE, ambiente), 1)
+                    self.assertEqual(linkedin_direto.guardar(EMISSAO, ambiente, emitida=EMITIDA), 1)
+                    self.assertEqual(linkedin_direto.provar_direto(ambiente), 1)
+                    abrir.assert_not_called()
+                    reservar.assert_not_called()
+                self.assertEqual(falas, [linkedin_direto.BLOQUEIO] * 3)
+                self.assertNotIn(CHAVE, " ".join(falas))
+                self.assertEqual(antes, {p: p.read_bytes() for p in raiz.rglob("*") if p.is_file()})
+                self.assertEqual(list(provas.iterdir()), [])
 
-    def test_validade_incerta_vencida_ou_curta_nao_publica(self):
+
+class TestValidacoes(unittest.TestCase):
+    def test_validade_incerta_vencida_ou_curta(self):
         agora = datetime.now(UTC)
         casos = [
             ANTIGA,
-            {**GUARDADO, "emitida": agora.replace(tzinfo=None).isoformat()},
-            {**GUARDADO, "emitida": (agora + timedelta(hours=1)).isoformat()},
-            {**GUARDADO, "emitida": (agora - timedelta(days=2)).isoformat()},
-            *({**GUARDADO, "expires_in": valor} for valor in (None, "86400", True, 0, 3600, 60 * 86400 + 1)),
+            {**NOVA, "emitida": agora.replace(tzinfo=None).isoformat()},
+            {**NOVA, "emitida": (agora + timedelta(hours=1)).isoformat()},
+            {**NOVA, "emitida": (agora - timedelta(days=2)).isoformat()},
+            *({**NOVA, "expires_in": valor} for valor in (None, "86400", True, 0, 3600, 60 * 86400 + 1)),
         ]
         for indice, dados in enumerate(casos):
-            with self.subTest(indice):
-                self.acesso.write_text(json.dumps(dados))
-                self.recusa_antes_do_post()
-                self.assertIn("validade", self.falas[-1])
+            with self.subTest(indice), self.assertRaisesRegex(NaoApago, "validade"):
+                linkedin_direto.validar_emissao(dados)
+        linkedin_direto.validar_emissao(NOVA)
 
-    def test_sem_sim_ou_sem_dono_da_chave_nao_publica(self):
-        self.acesso.write_text(json.dumps({"token": CHAVE}))
-        self.assertEqual(self.provar(), 1)
-        self.assertIn("não diz de quem é", self.falas[-1])
-        self.sim.write_text("linkedin")
-        self.assertEqual(self.provar(), 1)
-        self.assertIn("sem o sim", self.falas[-1])
-        self.sim.unlink()
-        self.assertEqual(self.provar(), 1)
-        self.assertEqual(self.mundo.criados, [])
+    def test_conta_esperada_guardada_e_retornada_devem_coincidir(self):
+        for esperada, guardada, recebida in (
+            (None, PESSOA, PESSOA),
+            (PESSOA, None, PESSOA),
+            (PESSOA, PESSOA, None),
+            ("outra", PESSOA, PESSOA),
+            (PESSOA, "outra", PESSOA),
+            (PESSOA, PESSOA, "outra"),
+        ):
+            with self.subTest(esperada, guardada=guardada, recebida=recebida), self.assertRaises(NaoApago):
+                linkedin_direto.validar_identidade(esperada, guardada, 200, {"sub": recebida, "name": "Pessoa"})
 
-    def test_sem_resposta_clara_nao_repete_nem_apaga(self):
-        for criar, numero in (("cai", URN), (403, URN), (201, "outra coisa")):
-            with self.subTest(criar=criar, numero=numero):
-                (self.provas / "direto-linkedin.unico").unlink(missing_ok=True)
-                self.mundo.criar, self.mundo.numero, self.mundo.criados = criar, numero, []
-                self.assertEqual(self.provar(), 2)
-                self.assertEqual(len(self.mundo.criados), 1)
-                self.assertIn("NÃO SEI se publicou", self.falas[-1])
-        self.assertEqual(self.mundo.apagados(), [])
-
-    def test_post_que_nao_confere_fica_e_o_link_aparece(self):
-        self.mundo.autor = "outra"
-        self.assertEqual(self.provar(), 2)
-        self.assertEqual(self.mundo.apagados(), [])
-        self.assertIn(URN, self.falas[-1])
-        self.assertIn("apague à mão", self.falas[-1])
-
-    def test_nao_apagou_para_e_da_o_link(self):
-        self.mundo.apagar = "ignora"
-        self.assertEqual(self.provar(), 2)
-        self.assertEqual(len(self.mundo.apagados()), 1)
-        self.assertIn(URN, self.falas[-1])
-
-    def test_guardar_confere_antes_e_nao_mostra_a_chave(self):
-        self.acesso.unlink()
-        for valor in ("", "com espaço", CHAVE, "{}", json.dumps({"access_token": CHAVE})):
-            self.assertEqual(linkedin_direto.guardar(valor, self.ambiente, emitida=EMITIDA), 1)
-        self.assertEqual(linkedin_direto.guardar(EMISSAO, self.ambiente), 1)
-        self.assertFalse(self.mundo.pedidos)
-        self.mundo.codigo_da_pessoa = 401
-        self.assertEqual(linkedin_direto.guardar(EMISSAO, self.ambiente, emitida=EMITIDA), 1)
-        self.assertFalse(self.acesso.exists())
-        self.mundo.codigo_da_pessoa = 200
-        self.assertEqual(linkedin_direto.guardar(EMISSAO, self.ambiente, emitida=EMITIDA), 0)
-        self.assertEqual(json.loads(self.acesso.read_text()), GUARDADO)
-        self.assertEqual(self.acesso.stat().st_mode & 0o777, 0o600)
-        self.assertNotIn(CHAVE, " ".join(self.falas))
-        self.assertIn("Pessoa Falsa", self.falas[-2])
-        self.assertIn("Guardada", self.falas[-1])
-
-    def test_emissao_incompleta_preserva_a_chave_anterior(self):
-        anterior = self.acesso.read_bytes()
-        sem_prazo = json.dumps({"access_token": "chave-nova-falsa"})
-        self.assertEqual(linkedin_direto.guardar(sem_prazo, self.ambiente, emitida=EMITIDA), 1)
-        self.assertEqual(self.acesso.read_bytes(), anterior)
-        self.assertNotIn("chave-nova-falsa", " ".join(self.falas))
-
-    def test_chave_de_outra_conta_com_o_mesmo_nome_nao_e_guardada(self):
-        self.acesso.unlink()
-        self.mundo.pessoa = "outra-2"
-        self.assertEqual(linkedin_direto.guardar(EMISSAO, self.ambiente, emitida=EMITIDA), 1)
-        self.assertIn("outra conta", self.falas[-1])
-        self.assertFalse(self.acesso.exists())
-
-    def test_chave_guardada_de_outra_conta_nao_publica(self):
-        self.mundo.pessoa = "outra-2"
-        self.acesso.write_text(json.dumps({**GUARDADO, "pessoa": "outra-2"}))
-        self.assertEqual(self.provar(), 1)
-        self.assertIn("outra conta", self.falas[-1])
-        self.assertEqual(self.mundo.criados, [])
-        self.assertFalse((self.provas / "direto-linkedin.unico").exists())
-
-    def test_sem_a_conta_esperada_nao_guarda_nem_publica_e_diz_o_que_anotar(self):
-        self.contas.write_text(json.dumps(CONTAS))
-        self.assertEqual(self.provar(), 1)
-        self.assertIn("falta linkedin_pessoa", self.falas[-1])
-        self.assertIn("guarde a chave de novo", self.falas[-1])
-        self.assertNotIn("abc-1", " ".join(self.falas))
-        self.acesso.unlink()
-        self.assertEqual(linkedin_direto.guardar(EMISSAO, self.ambiente, emitida=EMITIDA), 1)
-        self.assertIn("Pessoa Falsa, número abc-1", self.falas[-2])
-        self.assertIn("anote lá o número", self.falas[-1])
-        self.assertFalse(self.acesso.exists())
-        self.assertEqual(self.mundo.criados, [])
-
-
-del Base
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_consulta_falhou_ou_resposta_incompleta(self):
+        dados = {"sub": PESSOA, "name": "Pessoa"}
+        for codigo, resposta in ((401, dados), (503, dados), (200, {}), (200, {"sub": PESSOA})):
+            with self.subTest(codigo), self.assertRaises(NaoApago):
+                linkedin_direto.validar_identidade(PESSOA, PESSOA, codigo, resposta)
+        linkedin_direto.validar_identidade(PESSOA, PESSOA, 200, dados)

@@ -19,11 +19,22 @@ class ComPacote(base.ComRedes):
         dados = {"video": "v.mp4", "titulo": titulo, "descricao": "d.txt", "miniatura": "m.png", "legenda": "l.srt"}
         dados |= {"canal": youtube_falso.CANAL, "privacidade": "unlisted", "para_criancas": False, "duracao_s": 2.5}
         srt = b"1\n00:00:00,000 --> 00:00:02,000\nHi\n"
-        for nome, corpo in {"v.mp4": video, "d.txt": descricao, "m.png": b"\x89PNG1", "l.srt": srt, "p.json": json.dumps(dados).encode()}.items():
+        for nome, corpo in {
+            "v.mp4": video,
+            "d.txt": descricao,
+            "m.png": b"\x89PNG1",
+            "l.srt": srt,
+            "p.json": json.dumps(dados).encode(),
+        }.items():
             (self.raiz / nome).write_bytes(corpo)
 
     def incluir_pacote(self, quando):
-        pedido = {"origem": "aberta", "quando": quando.isoformat(), "pacote": str(self.raiz / "p.json"), "redes": {"youtube": {}}}
+        pedido = {
+            "origem": "aberta",
+            "quando": quando.isoformat(),
+            "pacote": str(self.raiz / "p.json"),
+            "redes": {"youtube": {}},
+        }
         return self.mexer(lambda e: item.incluir(e, pedido, self.pasta, AGORA - 60 * MINUTO))[0]["item"]
 
     def publicos(self):
@@ -111,7 +122,11 @@ class Revisao559(ComPacote):
         def lendo(atendente, mundo, caminho):
             codigo, dados = original(atendente, mundo, caminho)
             if "status" in dados and mundo.reels[caminho.split("/")[-1]]["publicado"] and self.processando:
-                dados["status"] |= {"video_status": "processing", "processing_phase": {"status": "in_progress"}, "publishing_phase": {"status": "not_started"}}
+                dados["status"] |= {
+                    "video_status": "processing",
+                    "processing_phase": {"status": "in_progress"},
+                    "publishing_phase": {"status": "not_started"},
+                }
             return codigo, dados
 
         self.processando = True
@@ -131,10 +146,11 @@ class Revisao559(ComPacote):
         linhas = [threading.Thread(target=self.rodar) for _ in range(4)]
         [linha.start() for linha in linhas]
         [linha.join() for linha in linhas]
-        self.assertEqual([len(self.no_ar(rede)) for rede in item.REDES], [1] * 5)
+        self.assertEqual([len(self.no_ar(rede)) for rede in base.COM_ENVIO], [1] * 4)
+        self.assertFalse(self.no_ar("linkedin"))
 
     def test_2c_queda_depois_de_publicar_antes_de_gravar(self):
-        for rede in item.REDES:
+        for rede in base.COM_ENVIO:
             with self.subTest(rede):
                 self.setUp()
                 self.ligar(rede)
@@ -183,7 +199,10 @@ class Revisao559(ComPacote):
 
     def test_6_instalacao_nova_nao_abre_conexao(self):
         self.por(*item.REDES)
-        with mock.patch("http.client.HTTPConnection.connect", side_effect=AssertionError("abriu conexão")), mock.patch.object(redes.uso, "ligado", return_value=False):
+        with (
+            mock.patch("http.client.HTTPConnection.connect", side_effect=AssertionError("abriu conexão")),
+            mock.patch.object(redes.uso, "ligado", return_value=False),
+        ):
             self.assertEqual(self.rodar(), [])
             self.ligar("youtube")
             self.assertEqual(self.rodar(), [])
@@ -220,10 +239,14 @@ class DepoisDoConserto(ComPacote):
             self.rodar()
             self.pacote(video=VIDEO + b"novo", titulo="New one")
             self.assertIn("apague no canal a subida antiga", self.rodar(31)[0])
-            self.assertEqual((self.posts()["youtube"]["titulo"], "midia" in self.posts()["youtube"]), ("New one", False))
+            self.assertEqual(
+                (self.posts()["youtube"]["titulo"], "midia" in self.posts()["youtube"]), ("New one", False)
+            )
             self.assertEqual(self.votar(f"{numero}#2: Aprovar", AGORA + 32 * MINUTO), [])
             self.rodar(33)
-        self.assertEqual([(v["snippet"]["title"], bytes(v["bytes"])) for v in self.publicos()], [("New one", VIDEO + b"novo")])
+        self.assertEqual(
+            [(v["snippet"]["title"], bytes(v["bytes"])) for v in self.publicos()], [("New one", VIDEO + b"novo")]
+        )
 
     def test_o_sim_recusado_por_mudanca_nao_vale_de_novo(self):
         self.ligar("youtube")
@@ -238,7 +261,7 @@ class DepoisDoConserto(ComPacote):
         self.assertEqual([v["snippet"]["title"] for v in self.publicos()], ["Another title"])
 
     def test_desligar_na_ultima_hora_e_religar_publica_uma_vez(self):
-        for rede in item.REDES:
+        for rede in base.COM_ENVIO:
             with self.subTest(rede):
                 self.ligar(rede)
                 self.por(rede)
@@ -278,7 +301,9 @@ class DepoisDoConserto(ComPacote):
         self.por("facebook")
         self.rodar()
         parado = {"publishing_phase": {"status": "not_started"}}
-        for minutos, status in enumerate(({}, parado, parado | {"video_status": "processing"}, parado | {"video_status": "upload_complete"}), 15):
+        for minutos, status in enumerate(
+            ({}, parado, parado | {"video_status": "processing"}, parado | {"video_status": "upload_complete"}), 15
+        ):
             with self.subTest(status), mock.patch.object(self.redes["facebook"], "_status", return_value=status):
                 self.rodar(minutos)
                 self.assertEqual(self.posts()["facebook"]["estado"], "duvida")
