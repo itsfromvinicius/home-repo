@@ -143,23 +143,23 @@ def _privado(pasta):
 
 def _gravados(caminho):
     linhas = caminho.read_text(encoding="utf-8").splitlines() if caminho.exists() else []
-    return {json.loads(linha)["id"]: linha for linha in linhas}
+    return linhas, {json.loads(linha)["id"] for linha in linhas}
 
 
-def _registrar(caminho, gravados, eventos):
-    novos = [json.dumps(evento, ensure_ascii=False) for evento in eventos if evento["id"] not in gravados]
+def _registrar(caminho, gravados, vistos, eventos):
+    novos = [json.dumps(evento, ensure_ascii=False) for evento in eventos if evento["id"] not in vistos]
     if novos:
-        guarda.trocar(caminho, "\n".join([*gravados.values(), *novos]) + "\n")
+        guarda.trocar(caminho, "\n".join([*gravados, *novos]) + "\n")
     return len(novos)
 
 
 def rodada(pasta, perfil, *, base=site.BASE, espera=site.ESPERA_MS):
     caminho = _privado(pasta)
     with guarda.tranca(caminho.parent / ".x-notificacoes", esperar=False):
-        gravados = _gravados(caminho)
+        gravados, vistos = _gravados(caminho)
         linhas = sininho_pagina.capturar(base, perfil, espera, LER)
         eventos = interpretar(linhas, conta.ARROBA)
-        novos = _registrar(caminho, gravados, eventos)
+        novos = _registrar(caminho, gravados, vistos, eventos)
     return {"cartoes": len(linhas), "eventos_unicos": len(eventos), "novos": novos}
 
 

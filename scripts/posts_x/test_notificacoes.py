@@ -224,6 +224,19 @@ class Persistencia(unittest.TestCase):
             linhas = (pasta / "bruto" / notificacoes.ARQUIVO).read_text(encoding="utf-8").splitlines()
         self.assertEqual([json.loads(linha)["autor"] for linha in linhas], ["argila_teste", "vidro_teste"])
 
+    def test_captura_nova_mantem_linhas_antigas_com_o_mesmo_id(self):
+        antigas = '{"id": "1", "autor": "a"}\n{"id": "1", "autor": "b"}\n'
+        with (
+            tempfile.TemporaryDirectory() as temporaria,
+            mock.patch.object(notificacoes.sininho_pagina, "capturar", return_value=[seguidor()]),
+        ):
+            pasta = Path(temporaria)
+            arquivo = pasta / "bruto" / notificacoes.ARQUIVO
+            arquivo.parent.mkdir()
+            arquivo.write_text(antigas, encoding="utf-8")
+            self.assertEqual(notificacoes.rodada(pasta, pasta / "perfil")["novos"], 1)
+            self.assertTrue(arquivo.read_text(encoding="utf-8").startswith(antigas))
+
 
 class Comando(unittest.TestCase):
     def test_entrada_do_modulo_nao_finge_sucesso_sem_perfil(self):
