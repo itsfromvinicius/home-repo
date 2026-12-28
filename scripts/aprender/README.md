@@ -49,7 +49,7 @@ Antes de publicar o corpo de uma PR de atenção ALTA, confira-o à mão; nada c
 python3 -m scripts.aprender.vazamento --tudo-que-sobe --corpo-pr <arquivo com o corpo>
 ```
 
-Ele exige o modelo da PR preenchido (com o cartão `Para decidir` no topo, ou o anterior a ele), com a seção `Prova real` e o `Head:` do commit atual. Só o campo de atenção e o título dessa seção deixam de contar como frase das conversas; as listas de nomes e de vocabulário valem para o corpo inteiro.
+Ele exige o modelo da PR preenchido (com o cartão `Para decidir` no topo, ou o anterior a ele), com a seção `Prova real` e o `Head:` do commit atual. Do cartão, só confere `Door`, `Blast Radius` e `Atenção`: as outras linhas e o limite de tamanho ficam para o check `Registro da PR`. Prova parcial (`BLOQUEADA-parcial`) passa aqui, mas não nesse check. Só o campo de atenção e o título dessa seção deixam de contar como frase das conversas; as listas de nomes e de vocabulário valem para o corpo inteiro.
 
 ## Desligar
 
