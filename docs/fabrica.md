@@ -77,6 +77,7 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 
 - O workflow central ainda não roda a verificação declarada: `fabrica.yml` só roda os Freios (sem os testes do projeto) e a auditoria.
 - **Requisito antes de piloto:** proteger `wiki/`. Hoje `agente.py conferir` aceita mudança no contrato e no índice, e um agente poderia reescrever os próprios limites.
+- **Requisito antes de piloto:** tratar o push que cria a `main`. Ele não tem commit anterior: o freio `autoria` reprova no CI e a auditoria não audita nada.
 - Ligar num repositório real, com chave ou gasto, é outra decisão, do dono.
 
 | Onde | Papel | PR pública |
