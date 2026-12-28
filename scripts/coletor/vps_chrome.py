@@ -155,7 +155,10 @@ def chrome(endereco, posse):
 
 def ao_chief(texto):
     crew = Path.home() / "home-repo/scripts/crew.py"
-    subprocess.run([sys.executable, str(crew), "tell", "chief", texto], timeout=120, check=False)
+    try:
+        subprocess.run([sys.executable, str(crew), "tell", "chief", texto], timeout=120, check=True)
+    except (OSError, subprocess.SubprocessError) as erro:
+        sys.stderr.write(f"não consegui avisar o chief ({type(erro).__name__}): {texto}\n")
 
 
 def memoria_livre_mb():

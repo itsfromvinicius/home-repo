@@ -1,10 +1,12 @@
+import io
 import subprocess
 import unittest
+from contextlib import redirect_stderr
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from scripts.coletor import refs_x_pagina, rotina_vps
+from scripts.coletor import refs_x_pagina, rotina_vps, vps_chrome
 from scripts.coletor.test_leitor_vps import AGORA, Aba, Base, bruto, dia_comum
 from scripts.coletor.test_parada_vps import SystemdFalso
 
@@ -80,6 +82,23 @@ class Rotina(Base):
             self.assertEqual(rotina_vps.rodada(self.persona, mundo), "parou")
         self.assertEqual(len(self.avisos), 2)
         self.assertIn("não consegui desligar: leitor-vps.timer.", self.avisos[-1])
+
+    def test_aviso_que_nao_chega_ao_chief_nao_impede_a_parada(self):
+        recusas = (
+            subprocess.TimeoutExpired("crew", 120),
+            subprocess.CalledProcessError(1, "crew"),
+            FileNotFoundError(),
+        )
+        for recusa in recusas:
+            with self.subTest(recusa=type(recusa).__name__), redirect_stderr(io.StringIO()) as registro:
+                (self.persona / "robo-coleta/PARADO").unlink(missing_ok=True)
+                desligados = []
+                mundo = self.mundo(Aba(estado={"captcha": True}))._replace(avisar=vps_chrome.ao_chief)
+                with mock.patch.object(subprocess, "run", side_effect=recusa) as chamada:
+                    resultado = rotina_vps.sininho(self.persona, mundo, desligados.append)
+                self.assertEqual((resultado, desligados), ("parou", [vps_chrome.ao_chief]))
+                self.assertTrue(chamada.call_args.kwargs["check"])
+                self.assertIn("captcha", registro.getvalue())
 
     def test_parada_no_sininho_para_tudo_e_de_madrugada_ele_le(self):
         self.agora = AGORA.replace(hour=6)
