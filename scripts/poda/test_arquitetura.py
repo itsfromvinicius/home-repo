@@ -4,7 +4,16 @@ import unittest
 from scripts.poda.test_poda import Frente
 
 REGRA = "Toda mudança de guia passa pelo teste comparativo antes de entrar."
-MAPA = {"prefixos": {"scripts/crew": "crew"}, "entradas": {"scripts/x": ["porta"], "scripts/crew": ["crew"]}}
+MAPA = {
+    "prefixos": {"scripts/crew": "crew"},
+    "prefixos_js": {"web/calmo": ["web/calmo", "web/lib/calmo"]},
+    "entradas": {
+        "scripts/x": ["porta"],
+        "scripts/crew": ["crew"],
+        "web/calmo": ["calmo.ts"],
+        "web/lib": ["porta.ts"],
+    },
+}
 
 
 class Arquitetura(Frente):
@@ -46,10 +55,23 @@ class Arquitetura(Frente):
         self.assertIn("fonte canônica: docs/fonte.md (candidata: a mais citada)", saida)
         self.assertIn("docs/copia.md: inconclusivo, o mapa", saida)
 
-    def test_subpasta_nao_e_a_entrada_do_modulo(self):
-        self.escrever({"scripts/x/sub/porta.py": "pass\n"})
-        saida = self.arquitetura("scripts/x/sub/porta.py")
-        self.assertIn("scripts/x/sub/porta.py: módulo scripts/x, não é entrada pública", saida)
+    def test_fronteira_segue_a_regra_do_freio(self):
+        casos = {
+            "scripts/x/sub/porta.py": "módulo scripts/x/sub, não é entrada pública",
+            "scripts/x/__init__.py": "módulo scripts/x, entrada pública",
+            "scripts/crew.py": "módulo scripts/crew, entrada pública",
+            "scripts/solto.py": "inconclusivo, o mapa",
+            "web/calmo.ts": "módulo web/calmo, entrada pública",
+            "web/lib/calmo-cor.ts": "módulo web/calmo, não é entrada pública",
+            "web/lib/porta.ts": "módulo web/lib, entrada pública",
+            "web/lib/outro.ts": "módulo web/lib, não é entrada pública",
+            "raiz.js": "inconclusivo, o mapa",
+        }
+        self.escrever(dict.fromkeys(casos, "\n"))
+        saida = self.arquitetura(*casos)
+        for arquivo, fronteira in casos.items():
+            with self.subTest(arquivo=arquivo):
+                self.assertIn(f"  {arquivo}: {fronteira}", saida)
 
     def test_consumidor_em_fim_de_frase_fora_do_stage_e_sem_contar_a_si(self):
         self.escrever({"docs/fonte.md": f"{REGRA}\nEste é docs/fonte.md\n", "docs/b.md": "Leia docs/fonte.md.\n"})

@@ -45,6 +45,7 @@
     "scripts/freios": [
       "contexto",
       "de_fora",
+      "fronteiras_mapa",
       "github_api",
       "instalar",
       "registro_da_pr",

@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 
+from scripts.freios.fronteiras_mapa import JS, RAIZ_PYTHON, entradas_js, modulos_python, pastas_js
 from scripts.poda.referencia import candidatos_de_caminho
 from scripts.poda.texto import afirmacoes
 
@@ -25,19 +26,27 @@ class Sobreposicao:
     canonica: str
 
 
+def _modulo(mapa, arquivo):
+    entradas = mapa.get("entradas", {})
+    if arquivo.endswith(".py") and arquivo.startswith(f"{RAIZ_PYTHON}/"):
+        lista = {"prefixos": mapa.get("prefixos", {}), "entradas": entradas}
+        return next(((m.pasta, m.entradas) for m in modulos_python([arquivo], lista).values()), None)
+    if arquivo.endswith(JS):
+        prefixos = mapa.get("prefixos_js", {})
+        pasta = next((m for m, inicios in prefixos.items() if arquivo.startswith(tuple(inicios))), None)
+        pasta = pasta or next(iter(pastas_js([arquivo])), None)
+        return (pasta, entradas_js(pasta, entradas, prefixos)) if pasta else None
+    return None
+
+
 def _fronteira(mapa, arquivo):
     if mapa is None:
         return f"inconclusivo, sem {MAPA}"
-    pasta, nome = posixpath.split(arquivo)
-    for dono, prefixo in mapa.get("prefixos", {}).items():
-        if pasta == "scripts" and nome.removeprefix("test_").removesuffix(".py").split("_")[0] == prefixo:
-            pasta = dono
-    entradas = mapa.get("entradas", {})
-    modulo = next((m for m in sorted(entradas, key=len, reverse=True) if f"{pasta}/".startswith(f"{m}/")), None)
+    modulo = _modulo(mapa, arquivo)
     if modulo is None:
-        return "inconclusivo, o mapa dos freios não declara módulo para este arquivo"
-    publico = pasta == modulo and (nome in entradas[modulo] or nome.removesuffix(".py") in entradas[modulo])
-    return f"módulo {modulo}, {'entrada pública' if publico else 'não é entrada pública'}"
+        return "inconclusivo, o mapa dos freios não tem módulo para este arquivo"
+    pasta, entradas = modulo
+    return f"módulo {pasta}, {'entrada pública' if arquivo in entradas else 'não é entrada pública'}"
 
 
 def _importacao(arquivo):
