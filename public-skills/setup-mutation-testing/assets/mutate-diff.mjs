@@ -1,17 +1,23 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx)$/;
-const SKIP = /(^|\/)(node_modules|\.claude|\.agents|dist|build|coverage|tests?|__tests__|e2e)\/|\.(test|spec)\.|\.d\.[mc]?ts$|\.config\./;
+const SKIP =
+  /(^|\/)(node_modules|\.claude|\.agents|dist|build|coverage|tests?|__tests__|e2e)\/|\.(test|spec)\.|\.d\.[mc]?ts$|\.config\./;
 const GLOB = /[*?{}[\]()!]/;
 const REPORT = "reports/mutation/mutation.json";
 const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/;
 
-const git = (...args) => execFileSync("git", ["-c", "core.quotepath=off", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+const git = (...args) =>
+  execFileSync("git", ["-c", "core.quotepath=off", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
 const exists = (ref) => spawnSync("git", ["rev-parse", "--verify", "--quiet", ref]).status === 0;
+
+const self = relative(process.cwd(), fileURLToPath(import.meta.url)).replaceAll("\\", "/");
+const isSource = (name) => name !== self && SOURCE.test(name) && !SKIP.test(name);
+const isFile = (name) => existsSync(name) && statSync(name).isFile();
 
 function baseRef() {
   const asked = process.argv.indexOf("--base");
@@ -21,7 +27,15 @@ function baseRef() {
 }
 
 function diffHunks(base) {
-  const options = ["-U0", "--relative", "--no-ext-diff", "--no-color", "--diff-filter=d", "--src-prefix=a/", "--dst-prefix=b/"];
+  const options = [
+    "-U0",
+    "--relative",
+    "--no-ext-diff",
+    "--no-color",
+    "--diff-filter=d",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+  ];
   const found = [];
   let file;
   let inHeader = false;
@@ -37,8 +51,9 @@ function diffHunks(base) {
 }
 
 function untrackedHunks() {
-  const names = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
-  return names.map((name) => [name, 1, readFileSync(name, "utf8").replace(/\n$/, "").split("\n").length]);
+  const names = git("ls-files", "--others", "--exclude-standard", "-z").split("\0");
+  const sources = names.filter((name) => isSource(name) && isFile(name));
+  return sources.map((name) => [name, 1, readFileSync(name, "utf8").replace(/\n$/, "").split("\n").length]);
 }
 
 function changedLines(base) {
@@ -56,14 +71,13 @@ function strykerBin(folder) {
   return strykerBin(dirname(folder));
 }
 
-const self = relative(process.cwd(), fileURLToPath(import.meta.url)).replaceAll("\\", "/");
 const ref = baseRef();
 const base = git("merge-base", ref, "HEAD").trim();
 rmSync(REPORT, { force: true });
 
 const ranges = [];
 for (const [file, hunks] of changedLines(base)) {
-  if (file === self || !SOURCE.test(file) || SKIP.test(file)) continue;
+  if (!isSource(file)) continue;
   if (GLOB.test(file)) console.log(`NOT CHECKED (Stryker reads this name as a glob): ${file}`);
   else ranges.push(...hunks.map(([from, to]) => `${file}:${from}-${to}`));
 }

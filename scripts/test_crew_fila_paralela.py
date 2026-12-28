@@ -69,6 +69,52 @@ class FilaEmParalelo(Cenario):
         self.assertEqual(self.abertos(), ["t-job0"])
 
 
+class TarefasDeLeitura(FilaCase):
+    def vps(self, carga, livre_mb, disco=30):
+        recursos = self.crew.module("crew_recursos")
+        recursos.aqui = lambda: "vps"
+        medida = dict(nucleos=8, carga_5m=carga, livre_mb=livre_mb, disco_livre_gb=disco)
+        leitura = recursos.montar("vps", medida, recursos.ler_arquivo("vps"), [])
+        self.crew.write_text(recursos.arquivo("vps"), json.dumps(leitura))
+
+    def test_a_fila_abre_research_e_plan_juntas_com_3_5_gb_mesmo_sem_folga_de_processador(self):
+        self.vps(20, 3583)
+        for tipo in ("research", "plan"):
+            self.assertIn("memória:", self.spawn(tipo, type=tipo)["espera"])
+        self.vps(20, 3584)
+        self.assertEqual(self.fila(andar=True), [])
+        self.assertEqual(sorted(self.abertos()), ["t-plan", "t-research"])
+
+    def test_leitura_nao_espera_o_respiro(self):
+        self.vps(10, 4 * GB)
+        self.add_worker(name="novo", started=minutes_ago(1))
+        for tipo in ("research", "plan"):
+            self.assertNotIn("queued", self.spawn(type=tipo, dry_run=True))
+
+    def test_mesmo_com_carga_baixa_precisa_de_memoria_livre_medida(self):
+        self.assertIn("memória", self.spawn(type="plan", dry_run=True)["espera"])
+        self.vps(1, 3583)
+        self.assertIn("memória:", self.spawn(type="research", dry_run=True)["espera"])
+
+    def test_o_disco_ainda_segura_a_leitura_mesmo_com_carga_alta(self):
+        self.vps(20, 7 * GB, disco=9)
+        self.assertIn("disco:", self.spawn(type="plan", dry_run=True)["espera"])
+
+    def test_implement_fix_e_prototype_ainda_esperam_carga_e_respiro(self):
+        fila = self.crew.module("crew_fila")
+        self.add_worker(name="novo", started=minutes_ago(1))
+        for carga, motivo in ((10, "respiro:"), (20, "carga alta")):
+            self.vps(carga, 7 * GB)
+            for tipo in ("implement", "fix", "prototype"):
+                self.assertIn(motivo, fila.motivo_da_maquina("local", tipo))
+
+    def test_um_fix_com_tipo_research_nao_e_so_leitura(self):
+        self.vps(20, 7 * GB)
+        self.crew.module("crew_uma_revisao").gravar_livro({"dono/test#5": {"etapa": "review"}})
+        feito = self.spawn(type="research", etapa="fix", pr="https://github.com/dono/test/pull/5", dry_run=True)
+        self.assertIn("carga alta", feito["espera"])
+
+
 class RevisaoEMergeNaoEsperamPelaCarga(Cenario):
     def abertos_do_tipo(self, tipo, carga, recentes=0):
         self.recursos(folga=False, motivo="memória")

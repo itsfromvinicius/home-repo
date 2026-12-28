@@ -38,7 +38,7 @@ def duracao_efetiva(trechos):
 def palavras_dos_trechos(trechos):
     palavras = []
     for trecho, duracao in zip(trechos, duracao_efetiva(trechos)):
-        partes = [p for p in trecho["text"].replace("\n", " ").split() if not (p.startswith("[") and p.endswith("]"))]
+        partes = re.sub(r"\[[^\[\]]*\]", " ", trecho["text"]).split()
         for i, parte in enumerate(partes):
             palavras.append({"t": round(trecho["start"] + duracao * i / len(partes), 2), "p": parte})
     return palavras
@@ -49,8 +49,12 @@ def ritmo(trechos, duracao_s):
     if len(palavras) < 20 or not duracao_s:
         return {"palavras": len(palavras), "ppm_bruto": None, "ppm_de_fala": None, "fala_s": None}
     fala = sum(duracao_efetiva(trechos))
-    return {"palavras": len(palavras), "ppm_bruto": round(len(palavras) / (duracao_s / 60)),
-            "ppm_de_fala": round(len(palavras) / (fala / 60)), "fala_s": round(fala, 1)}
+    return {
+        "palavras": len(palavras),
+        "ppm_bruto": round(len(palavras) / (duracao_s / 60)),
+        "ppm_de_fala": round(len(palavras) / (fala / 60)),
+        "fala_s": round(fala, 1),
+    }
 
 
 def texto_do_trecho(palavras, inicio_s, fim_s):
@@ -60,10 +64,23 @@ def texto_do_trecho(palavras, inicio_s, fim_s):
 def gancho(palavras, titulo):
     texto = texto_do_trecho(palavras, 0, JANELA_DO_GANCHO_S)
     marcas = [nome for nome, regra in GANCHOS.items() if re.search(regra, texto, re.IGNORECASE)]
-    significativas = {w for w in re.findall(r"[a-z0-9]{4,}", titulo.lower())} - {"this", "that", "with", "from", "your", "what", "have", "about"}
+    significativas = {w for w in re.findall(r"[a-z0-9]{4,}", titulo.lower())} - {
+        "this",
+        "that",
+        "with",
+        "from",
+        "your",
+        "what",
+        "have",
+        "about",
+    }
     ditas = set(re.findall(r"[a-z0-9]{4,}", texto.lower()))
-    return {"texto": texto, "marcas": marcas, "palavras": len(texto.split()),
-            "repete_o_titulo": round(len(significativas & ditas) / len(significativas), 2) if significativas else None}
+    return {
+        "texto": texto,
+        "marcas": marcas,
+        "palavras": len(texto.split()),
+        "repete_o_titulo": round(len(significativas & ditas) / len(significativas), 2) if significativas else None,
+    }
 
 
 def chamadas(palavras, duracao_s):
@@ -74,7 +91,13 @@ def chamadas(palavras, duracao_s):
     for tipo, regra in CHAMADAS.items():
         for achado in re.finditer(regra, corrido, re.IGNORECASE):
             indice = min(len(corrido[: achado.start()].split()), len(palavras) - 1)
-            achadas.append({"tipo": tipo, "t_s": round(palavras[indice]["t"]), "pos_pct": round(100 * palavras[indice]["t"] / duracao_s)})
+            achadas.append(
+                {
+                    "tipo": tipo,
+                    "t_s": round(palavras[indice]["t"]),
+                    "pos_pct": round(100 * palavras[indice]["t"] / duracao_s),
+                }
+            )
     return sorted(achadas, key=lambda c: c["t_s"])
 
 
@@ -90,13 +113,20 @@ def estrutura(capitulos, duracao_s):
         return {"n_capitulos": 0, "primeiro_capitulo_s": None, "capitulo_mediano_s": None}
     inicios = [c["inicio_s"] or 0 for c in capitulos] + [duracao_s]
     tamanhos = sorted(b - a for a, b in pairwise(inicios))
-    return {"n_capitulos": len(capitulos), "primeiro_capitulo_s": round(inicios[1] - inicios[0]) if len(inicios) > 2 else None,
-            "capitulo_mediano_s": round(tamanhos[len(tamanhos) // 2])}
+    return {
+        "n_capitulos": len(capitulos),
+        "primeiro_capitulo_s": round(inicios[1] - inicios[0]) if len(inicios) > 2 else None,
+        "capitulo_mediano_s": round(tamanhos[len(tamanhos) // 2]),
+    }
 
 
 def analisar(trechos, detalhes):
     palavras = palavras_dos_trechos(trechos)
     duracao = detalhes.get("duracao_s")
-    return {"ritmo": ritmo(trechos, duracao), "gancho": gancho(palavras, detalhes.get("titulo") or ""),
-            "chamadas": chamadas(palavras, duracao), "fechamento": fechamento(palavras, duracao),
-            "estrutura": estrutura(detalhes.get("capitulos") or [], duracao or 0)}
+    return {
+        "ritmo": ritmo(trechos, duracao),
+        "gancho": gancho(palavras, detalhes.get("titulo") or ""),
+        "chamadas": chamadas(palavras, duracao),
+        "fechamento": fechamento(palavras, duracao),
+        "estrutura": estrutura(detalhes.get("capitulos") or [], duracao or 0),
+    }

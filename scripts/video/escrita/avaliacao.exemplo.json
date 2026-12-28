@@ -1,0 +1,70 @@
+{
+  "versao": "forno-v2",
+  "formato": "post",
+  "contexto": "Ajudar quem assa a medir o calor real.",
+  "regras": "forno-1",
+  "pecas": [
+    {
+      "id": "a1",
+      "tipo": "gancho",
+      "texto": "O forno apitou. E o pão saiu cru."
+    },
+    {
+      "id": "a2",
+      "tipo": "corpo",
+      "texto": "A luz apaga antes de o forno chegar a 180 °C."
+    },
+    {
+      "id": "a3",
+      "tipo": "final",
+      "texto": "Confere com o termômetro."
+    }
+  ],
+  "avaliacoes": [
+    {
+      "peca": "a1",
+      "chave": "67b8e845f43b79b1a538a8ad136ed3045f047c1b071d203b91fea0348d18158a",
+      "criterio": "gancho",
+      "nota": 4,
+      "origem": "modelo",
+      "trecho": "o pão saiu cru",
+      "justificativa": "O contraste mostra o problema.",
+      "alternativa": "O forno disse pronto. O pão discordou."
+    },
+    {
+      "peca": "a2",
+      "chave": "e7d27e93bcb6d2bbe5b0b8c349d736ca614d0d75099be8ce5bcc653966f4cd8c",
+      "criterio": "clareza",
+      "nota": 2,
+      "origem": "regra",
+      "trecho": "A luz",
+      "justificativa": "Há duas luzes no painel.",
+      "alternativa": "A luz de aquecimento"
+    },
+    {
+      "peca": "a3",
+      "chave": "61d0661b068c8992a72af9238d6d5183f0fcd830fbdca69c76990d3b8aa59366",
+      "criterio": "voz",
+      "origem": "modelo", "nota": null,
+      "trecho": "",
+      "justificativa": "Não avaliada.",
+      "alternativa": ""
+    }
+  ],
+  "notas": [
+    {
+      "peca": "a1",
+      "chave": "67b8e845f43b79b1a538a8ad136ed3045f047c1b071d203b91fea0348d18158a",
+      "criterio": "gancho",
+      "origem": "dono",
+      "nota": 3
+    },
+    {
+      "peca": "a2",
+      "chave": "anterior",
+      "criterio": "clareza",
+      "origem": "dono",
+      "nota": 0
+    }
+  ]
+}

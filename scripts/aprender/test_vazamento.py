@@ -30,9 +30,17 @@ class Vazamento(unittest.TestCase):
         shutil.copytree(REPO / "scripts", cls.modelo / "scripts", ignore=shutil.ignore_patterns("__pycache__", "video"))
         shutil.copytree(REPO / ".githooks", cls.modelo / ".githooks")
         (cls.modelo / "scripts/aprender/nota.md").write_text("base\n", encoding="utf-8")
-        identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0]]
-        for comando in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "inicio"], ["update-ref", "refs/remotes/origin/main", "HEAD"]):
-            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")} | {"GIT_CONFIG_NOSYSTEM": "1", "HOME": pasta.name}
+        identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0], "-c", "gc.auto=0"]
+        for comando in (
+            ["init", "-q"],
+            ["add", "-A"],
+            ["commit", "-q", "-m", "inicio"],
+            ["update-ref", "refs/remotes/origin/main", "HEAD"],
+        ):
+            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")} | {
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "HOME": pasta.name,
+            }
             subprocess.run(["git", *identidade, *comando], cwd=cls.modelo, env=limpo, check=True)
 
     def setUp(self):
@@ -84,9 +92,13 @@ class Vazamento(unittest.TestCase):
         mensagem = self.casa / "mensagem"
         self.escrever(mensagem, "x\n")
         for extra, codigo in (([], 0), (["--tudo-que-sobe"], 1)):
-            feito = subprocess.run([sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
-                                   cwd=self.repo, capture_output=True, text=True,
-                                   env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"})
+            feito = subprocess.run(
+                [sys.executable, "-m", "scripts.aprender.vazamento", *extra, str(mensagem)],
+                cwd=self.repo,
+                capture_output=True,
+                text=True,
+                env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"},
+            )
             self.assertEqual(feito.returncode, codigo, feito.stderr)
 
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
@@ -182,7 +194,9 @@ class Vazamento(unittest.TestCase):
         self.commitar("nota", INVENTADO, config=SEM_GANCHO)
         self.git("checkout", "-q", "-b", "nova", "origin/main")
         self.assertEqual(self.git("merge", "-q", "--no-commit", "--no-ff", "velha").returncode, 0)
-        self.recusado(self.commitar("junta", f"{INVENTADO}\n{REAL}"), "scripts/aprender/nota.md:2: frase de mensagem real")
+        self.recusado(
+            self.commitar("junta", f"{INVENTADO}\n{REAL}"), "scripts/aprender/nota.md:2: frase de mensagem real"
+        )
         self.aceito(self.commitar("junta", INVENTADO))
 
     def branch_antiga(self, conteudo, onde="scripts/outro.md"):
@@ -203,7 +217,10 @@ class Vazamento(unittest.TestCase):
     def test_conflito_resolvido_com_a_linha_que_chega_e_recusado(self):
         self.branch_antiga(REAL, onde="scripts/aprender/da-main.md")
         self.juntar(("-b", "nova", "origin/main"), "velha")
-        self.recusado(self.commitar("junta", REAL, onde="scripts/aprender/da-main.md"), "scripts/aprender/da-main.md:1: frase de mensagem real")
+        self.recusado(
+            self.commitar("junta", REAL, onde="scripts/aprender/da-main.md"),
+            "scripts/aprender/da-main.md:1: frase de mensagem real",
+        )
 
     def test_sem_origin_main_a_juncao_confere_os_dois_lados(self):
         self.branch_antiga(REAL)
@@ -217,8 +234,67 @@ class Vazamento(unittest.TestCase):
         self.aceito(self.git("-c", "core.hooksPath=.githooks", "commit", "-q", "-m", "junta"))
         self.aceito(self.commitar("segue fora da area", INVENTADO, onde="scripts/outro.md"))
 
+    def branch_ja_commitada(self):
+        self.git("checkout", "-q", "-b", "voz")
+        self.commitar("c", REAL, config=SEM_GANCHO)
+        self.git("checkout", "-q", "-b", "anda", "origin/main")
+        self.commitar("a main anda", DA_IA, onde="scripts/aprender/da-main.md", config=SEM_GANCHO)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-q", "voz")
+
+    def test_merge_que_so_traz_a_main_passa(self):
+        self.branch_ja_commitada()
+        self.aceito(self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "origin/main"))
+        self.assertEqual(self.git("rev-parse", "HEAD^2").stdout, self.git("rev-parse", "origin/main").stdout)
+
+    def test_merge_com_conflito_que_so_traz_a_main_passa(self):
+        self.branch_ja_commitada()
+        self.commitar("c", INVENTADO, onde="scripts/aprender/da-main.md", config=SEM_GANCHO)
+        self.assertNotEqual(self.git("merge", "-q", "origin/main").returncode, 0)
+        self.aceito(self.commitar("junta", f"{INVENTADO}\n{DA_IA}", onde="scripts/aprender/da-main.md"))
+
+    def test_vazamento_que_o_merge_traz_sem_conflito_e_recusado(self):
+        self.branch_antiga(REAL)
+        self.git("checkout", "-q", "-b", "nova", "origin/main")
+        self.commitar("area", INVENTADO, config=SEM_GANCHO)
+        antes = self.git("rev-parse", "HEAD").stdout
+        self.recusado(
+            self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "velha"),
+            "scripts/outro.md:1: frase de mensagem real",
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, antes)
+
+    def test_vazamento_escrito_na_resolucao_do_conflito_e_recusado(self):
+        self.branch_ja_commitada()
+        self.commitar("c", INVENTADO, onde="scripts/aprender/da-main.md", config=SEM_GANCHO)
+        self.assertNotEqual(self.git("merge", "-q", "origin/main").returncode, 0)
+        feito = self.commitar("junta", DO_LAVISH, onde="scripts/aprender/da-main.md")
+        self.recusado(feito, "scripts/aprender/da-main.md:1: frase de mensagem real")
+        self.assertNotIn("nota.md", feito.stderr)
+
+    def test_commit_normal_confere_a_linha_que_volta_a_ser_como_na_main(self):
+        self.commitar("c", REAL, config=SEM_GANCHO)
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.commitar("c", INVENTADO, config=SEM_GANCHO)
+        self.escrever(self.repo / "scripts/aprender/outra.md", INVENTADO)
+        self.recusado(self.commitar("c", REAL), "scripts/aprender/nota.md:1: frase de mensagem real")
+
+    def test_merge_confere_tudo_quando_a_branch_ainda_nao_tocou_a_area(self):
+        self.git("checkout", "-q", "-b", "lado")
+        self.commitar("c", INVENTADO, onde="scripts/aprender/do-lado.md", config=SEM_GANCHO)
+        self.git("checkout", "-q", "-b", "voz", "origin/main")
+        self.aceito(self.commitar("c", REAL, onde="scripts/outro.md"))
+        feito = self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "lado")
+        self.recusado(feito, "scripts/outro.md:1: frase de mensagem real")
+
+    def test_o_primeiro_commit_na_area_confere_o_que_a_branch_acumulou(self):
+        self.aceito(self.commitar("c", REAL, onde="scripts/outro.md"))
+        self.recusado(self.commitar("c", INVENTADO), "scripts/outro.md:1: frase de mensagem real")
+
     def test_contagem_de_um_digito_nao_e_frase_mas_numero_comprido_e(self):
-        self.escrever(self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}])
+        self.escrever(
+            self.persona / "bruto/ia.jsonl", [{"texto": "gavetas 1, 2, 3, 4"}, {"texto": "ramal 55 11 90000 1234"}]
+        )
         self.aceito(self.commitar("c", "parte: [1, 2, 3, 4]"))
         self.recusado(self.commitar("c", "gavetas 1, 2, 3"), "nota.md:1: frase de mensagem real")
         self.recusado(self.commitar("c", "55 11 90000 1234"), "nota.md:1: frase de mensagem real")

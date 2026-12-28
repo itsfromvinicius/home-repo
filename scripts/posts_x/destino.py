@@ -1,7 +1,7 @@
 import subprocess
 from pathlib import Path
 
-from scripts.posts_x import fila
+from scripts.posts_x import fila, vps_video
 
 PARADO = "PARADO-vps"
 SIMULADO = "robo-simulado"
@@ -11,7 +11,8 @@ SESSAO_CAIU = "a sessão do X na VPS caiu: é preciso entrar de novo"
 ROBO_PARADO = "o robô da VPS está parado"
 ONDE = "vps"
 PROVA_DE_THREAD = "PROVADA-thread-vps"
-SEM_THREAD = "o Robô ainda não posta thread: o teste de 26/12 parou antes de enviar e o conserto não foi provado. Nada foi marcado nem enviado. Escolha outro caminho"
+THREAD_SEM_PROVA = "o Robô ainda não posta thread: o teste de 26/12 parou antes de enviar e o conserto não foi provado"
+SEM_THREAD = f"{THREAD_SEM_PROVA}. Nada foi marcado nem enviado. Escolha outro caminho"
 LIMITE_DA_CHAMADA = 900
 FRASES = {
     "reservado": "Sai pela VPS, sem precisar do seu PC",
@@ -44,9 +45,19 @@ def robo(pasta):
     return CODIGO if pasta.resolve() == fila.PASTA.resolve() else pasta / SIMULADO
 
 
+def casa(pasta):
+    return CASA if pasta.resolve() == fila.PASTA.resolve() else pasta / "casa-vps"
+
+
+def aceita_video(pasta):
+    return vps_video.aceito(casa(pasta))
+
+
 def estado_do_chrome():
     try:
-        feito = subprocess.run([str(CASA / "login.sh"), "estado"], capture_output=True, text=True, timeout=30, check=True)
+        feito = subprocess.run(
+            [str(CASA / "login.sh"), "estado"], capture_output=True, text=True, timeout=30, check=True
+        )
     except (OSError, subprocess.SubprocessError):
         return {}
     return dict(linha.split(": ", 1) for linha in feito.stdout.splitlines() if ": " in linha)

@@ -15,7 +15,10 @@
   }
 
   function rodadaDe(respostas, lista) {
-    return JSON.stringify([respostas.map((r) => [r.id, r.quando || ""]), lista.map((n) => [n.evento, n.texto])]);
+    return JSON.stringify([
+      respostas.map((r) => [r.id, r.quando || ""]),
+      lista.map((n) => [n.evento, n.texto, n.quantas]),
+    ]);
   }
 
   async function encerrar(onde) {
@@ -23,7 +26,13 @@
     await envio.tentar();
     await envio.quieta();
     if (envio.fila().length) throw new Error("há coisa sua ainda não enviada");
-    if (globalThis.Conversa) await envio.pedir("/api/conversa", { evento: onde.evento, texto: "", encerra: true, assunto: "Fim das decisões" });
+    if (globalThis.Conversa)
+      await envio.pedir("/api/conversa", {
+        evento: onde.evento,
+        texto: "",
+        encerra: true,
+        assunto: "Fim das decisões",
+      });
   }
 
   function sair(volta) {
@@ -33,7 +42,10 @@
   function botaoDeEncerrar({ respostas, lista, volta, falhar }) {
     const rodada = rodadaDe(respostas, lista);
     const jaFoi = envio.guardado(ENCERRADA) === rodada;
-    if (jaFoi) return volta ? botao("Voltar para a sua página", "opcao encerrar", () => sair(volta)) : criar("p", "Encerrada ✓ Pode fechar.", "encerrada");
+    if (jaFoi)
+      return volta
+        ? botao("Voltar para a sua página", "opcao encerrar", () => sair(volta))
+        : criar("p", "Encerrada ✓ Pode fechar.", "encerrada");
     const onde = { evento: envio.novoEvento() };
     return botao("Encerrar", "opcao encerrar recomendada", async (feito) => {
       feito.disabled = true;
@@ -67,13 +79,20 @@
     if (fim.fim) feito.push(criar("p", fim.fim, "fecho"));
     if (depois) feito.push(botao("Ver as que deixei para depois (" + depois + ")", "opcao", tudo.verDepois));
     feito.push(botaoDeEncerrar(tudo));
-    if (esperam) feito.push(criar("p", esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã."));
+    if (esperam)
+      feito.push(criar("p", esperam === 1 ? "Mais 1 fica para amanhã." : "Mais " + esperam + " ficam para amanhã."));
     const linhas = respostas.map((r) => {
       const linha = recibo.linha(r, () => tudo.trocar(r.id));
       linha.dataset.decisao = r.id;
       return linha;
     });
-    feito.push(...secao("Suas respostas", linhas), ...secao("Suas notas", lista.map((n, i) => notas.linha(n, i, anotador.abrir))));
+    feito.push(
+      ...secao("Suas respostas", linhas),
+      ...secao(
+        "Suas notas",
+        lista.map((n, i) => notas.linha(n, i, anotador.abrir)),
+      ),
+    );
     return feito;
   }
 

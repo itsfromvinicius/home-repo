@@ -281,6 +281,7 @@ def create_worktree(repo, meta):
     if path_exists(host, worktree):
         raise Fail("worktree", "%s:%s already exists" % (host, worktree))
     ssh(host, "git -C %s fetch --quiet origin" % shlex.quote(repo_path), "fetch")
+    crew.module("crew_worktree").escolher_ramo(lambda *args: ssh(host, shlex.join(["git", "-C", repo_path, *args]), "worktree"), meta)
     ssh(host, "git -C %s worktree add -b %s %s %s" % (shlex.quote(repo_path), shlex.quote(meta["branch"]), shlex.quote(worktree), shlex.quote(meta["base"])), "worktree")
     meta["base_sha"] = ssh(host, "git -C %s rev-parse HEAD" % shlex.quote(worktree), "worktree").strip()
 
@@ -354,6 +355,7 @@ def spawn(a, job):
         crew.emit("spawn_failed", name, step=e.step, error=e.error)
         raise Fail(e.step, "%s (worktree %s:%s and state kept; fix and `close %s` before retrying)" % (e.error, host, meta["worktree"], name)) from e
     crew.emit("spawned", name, repo=a.repo, type=meta["type"], model="%s:%s" % (job["model"], job["level"]), host=host)
+    crew.module("crew_worktree").avisar_do_ramo(meta)
     if not crew.watcher_alive() and os.environ.get("HERDR_PANE_ID"):
         crew.start_watcher(crew.my_pane("watch"))
     return dict(ok=True, watching=bool(os.environ.get("HERDR_PANE_ID")), **meta, **(dict(compactacao=aviso) if aviso else {}))
