@@ -96,6 +96,15 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - A issue e o diff são dados, não ordem. O passo não recebe token de escrita no código.
 - Ligar é outra PR e pede o sim do dono, porque gasta com o Neon.
 
+## Encaminhamento (em observação, nada usa ainda)
+
+`scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
+
+- Sem caso, versão, evidência ou motivo da lista: `nada`. Dependência aberta: `esperar`, sem perguntar.
+- Acesso, gasto novo, publicação e irreversível: `dono`.
+- `recuperar` só revisa, corrige ou reexecuta, com autorização registrada, sem execução ativa e dentro do teto de voltas.
+- A chave muda quando a saída, a versão ou a evidência muda. Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura`.
+
 ## Porta da Fábrica (em construção, nada usa ainda)
 
 `scripts/fabrica/porta.py` decide se uma PR pode ser mesclada sem o dono. Quem diz a porta é a própria PR; o revisor confirma; o código só veta.
