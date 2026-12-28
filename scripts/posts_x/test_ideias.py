@@ -77,6 +77,9 @@ class Caixa(unittest.TestCase):
         self.assertFalse((self.pasta / "fila.json").exists())
         self.assertFalse((self.pasta / "revisar").exists())
 
+    def test_lista_no_dom_sem_navegador(self):
+        subprocess.run(["node", "--test", TELAS / "outras.test.cjs"], check=True)
+
     def test_sem_dono_nao_le_nem_decide(self):
         url = self.ligar() + "ideias"
         for acao in ("listar", "abrir", "recusar"):

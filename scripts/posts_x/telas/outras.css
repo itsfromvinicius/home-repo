@@ -7,7 +7,7 @@
 #ideias h3 { margin-top: 20px; font-size: 17px; }
 #ideias ul { list-style: none; padding: 0; }
 #ideias li { border-bottom: 1px solid var(--linha); }
-#ideias li button { width: 100%; min-height: 44px; text-align: left; padding: 8px; }
+#ideias li button { width: 100%; min-height: 44px; justify-content: flex-start; text-align: left; padding: 8px; border: 0; }
 #ideias [aria-live] > button { margin: 8px 8px 8px 0; }
 #ideias article { margin-top: 10px; padding: 12px; border: 1px solid var(--linha); }
 #ideias p { margin-top: 6px; white-space: pre-wrap; }
