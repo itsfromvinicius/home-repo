@@ -63,15 +63,17 @@ def _risco_sem_cartao(linhas):
     return CAMPO
 
 
-def _risco_com_cartao(linhas):
+def _risco_com_cartao(linhas, corpo):
     cartao = [linha for linha in md.trecho_da_secao(linhas, CARTAO) if linha.vale]
     textos = [linha.texto for linha in cartao]
     if CAMPO_NO_CARTAO not in [linha.crua for linha in cartao]:
         raise Invalido(f'o cartão não tem a linha "{CAMPO_NO_CARTAO}"')
-    if md.valores_de(textos, "Door") not in (["one-way"], ["two-way"]):
-        raise Invalido("o cartão não tem um só Door, one-way ou two-way")
-    if len(md.valores_de(textos, "Blast Radius")) != 1:
-        raise Invalido("o cartão não tem um só Blast Radius com texto")
+    faltas = registro.faltas_do_cartao(corpo)
+    if faltas:
+        raise Invalido("; ".join(faltas))
+    for rotulo in ("Door", "Blast Radius"):
+        if len(md.valores_de(textos, rotulo)) > 1:
+            raise Invalido(f"o cartão repete a linha {rotulo} num subtítulo")
     _campos_do_risco(linhas, ROTULOS[-1:])
     return CAMPO_NO_CARTAO
 
@@ -81,7 +83,7 @@ def metadados(corpo, head):
     com_cartao = _tem_cartao(linhas)
     _secoes(linhas, (CARTAO, *SECOES) if com_cartao else SECOES)
     _prova(linhas, corpo, head)
-    campo = _risco_com_cartao(linhas) if com_cartao else _risco_sem_cartao(linhas)
+    campo = _risco_com_cartao(linhas, corpo) if com_cartao else _risco_sem_cartao(linhas)
     textos = [linha.texto for linha in linhas if linha.vale]
     if md.valores_de(textos, "Atenção") != ["ALTA"] or registro.falta_da_categoria(textos, registro.ler_categorias()):
         raise Invalido("há outra linha de atenção, ou a categoria não está na lista")

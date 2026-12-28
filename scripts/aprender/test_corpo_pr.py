@@ -76,14 +76,22 @@ class CorpoComCartao(unittest.TestCase):
             (NO_CARTAO, f"> {NO_CARTAO}", "o cartão não tem a linha"),
             (NO_CARTAO, f"```\n{NO_CARTAO}\n```", "o cartão não tem a linha"),
             (NO_CARTAO, NO_CARTAO.replace("ALTA", "BAIXA"), "o cartão não tem a linha"),
-            (NO_CARTAO, f"{NO_CARTAO}\n- **Atenção:** BAIXA", "outra linha de atenção"),
+            (NO_CARTAO, f"{NO_CARTAO}\n- **Atenção:** BAIXA", 'única linha "Atenção:"'),
             ("Y\n", f"Y\n{CAMPO}\n", "outra linha de atenção"),
             ("Y\n", f"```\n{NO_CARTAO}\n```\n", "se repete"),
             ("Y\n", f"```\n{TITULO}\n```\n", "se repete"),
-            (porta, "- **Door:** talvez", "um só Door"),
-            (porta, f"{porta}\n- **Door:** one-way", "um só Door"),
-            (alcance, "- **Blast Radius:**", "um só Blast Radius"),
-            (alcance, f"{alcance}\n{alcance}", "um só Blast Radius"),
+            (porta, "- **Door:** talvez", "Door: use two-way"),
+            (porta, f"{porta}\n- **Door:** one-way", 'única linha "Door:"'),
+            ("## Summary", "### Detalhe\n- **Door:** one-way\n## Summary", "repete a linha Door"),
+            (alcance, "- **Blast Radius:**", 'única linha "Blast Radius:"'),
+            (alcance, f"{alcance}\n{alcance}", 'única linha "Blast Radius:"'),
+            ("## Summary", "### Detalhe\n- **Blast Radius:** outro\n## Summary", "repete a linha Blast Radius"),
+            (
+                "- **Muda:** o corpo da PR passa pela conferência.\n",
+                "",
+                'próximo título; preencha uma única linha "Muda:"',
+            ),
+            ("- **Tela:** não muda", "- **Tela:** botão novo", "tela alterada"),
             ("**Categoria:** conserto\n", "", "Merge Danger não traz"),
             ("Sem issue", "Closes #1", "falta Sem issue"),
             ("## Summary", f"## Para decidir\n{NO_CARTAO}\n## Summary", "os títulos"),
@@ -92,6 +100,14 @@ class CorpoComCartao(unittest.TestCase):
         ):
             with self.subTest(depois=depois), self.assertRaisesRegex(corpo_pr.Invalido, motivo):
                 corpo_pr.metadados(COM_CARTAO.replace(antes, depois, 1), HEAD)
+
+    def test_o_limite_do_cartao_e_de_800_caracteres(self):
+        inicio, fim = COM_CARTAO.index("- **Muda:**"), COM_CARTAO.index("\n\n## Summary")
+        sobra = "a" * (800 - (fim - inicio))
+        no_limite = COM_CARTAO.replace("conferência.", f"conferência.{sobra}")
+        self.assertTrue(corpo_pr.metadados(no_limite, HEAD))
+        with self.assertRaisesRegex(corpo_pr.Invalido, "até 800 caracteres"):
+            corpo_pr.metadados(no_limite.replace("conferência.", "conferência.a"), HEAD)
 
     def test_campo_fora_do_cartao_nao_e_isento(self):
         movido = COM_CARTAO.replace(NO_CARTAO + "\n", "").replace("Y\n", f"Y\n{NO_CARTAO}\n")
