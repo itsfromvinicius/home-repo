@@ -11,6 +11,8 @@ from scripts.fabrica import atualiza_pr as pr
 
 REPO = "dono/projeto"
 AGORA = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
+MANUAL = ("mantenedor", "workflow_dispatch", "refs/heads/main")
+AUTOMATICO = (pr.BOT, *MANUAL[1:])
 
 
 class GitLocal:
@@ -41,6 +43,12 @@ class GitLocal:
 
     def autorizar(self, pessoa):
         return pessoa == "mantenedor"
+
+    def pedido_por_etiqueta(self, numero):
+        return self.prs[numero].get("etiqueta_autorizada", False)
+
+    def despachar(self, numero):
+        return pr.GitHub(self.repo, self.ramo).despachar(numero)
 
     def ja_falhou(self, numero, head, base):
         return self.prs[numero].get("falhou") == (head, base)
@@ -97,14 +105,16 @@ class AtualizaTest(unittest.TestCase):
         )
         return head
 
-    def principal(self, arquivo="principal.txt"):
+    def principal(self, arquivo="principal.txt", texto="main andou"):
         arvore.git("checkout", "-q", "main")
-        base = self.commit(arquivo, "main andou")
+        base = self.commit(arquivo, texto)
         self.enviar("main")
         return base
 
     def rodada(self):
-        return pr.aplicar(self.cliente, pr.preparar(self.cliente, AGORA), "credencial-sintetica")
+        fila = pr.preparar(self.cliente, AGORA)
+        pr.despachar_conflitos(self.cliente, fila)
+        return pr.aplicar(self.cliente, fila, "credencial-sintetica")
 
     def remoto(self, numero):
         return arvore.remoto(self.url, f"ramo-{numero}")
@@ -112,33 +122,69 @@ class AtualizaTest(unittest.TestCase):
     def pais(self, numero):
         return arvore.git("show", "-s", "--format=%P", self.remoto(numero)).split()
 
-    def test_main_andou_e_o_teto_adia_a_quarta_pr(self):
+    def test_main_andou_e_todas_as_atrasadas_sao_atualizadas(self):
         heads = [self.abrir(n) for n in range(1, 5)]
         base = self.principal()
-        self.assertEqual(len(self.rodada()), 3)
-        for n in range(1, 4):
+        self.assertEqual(len(self.rodada()), 4)
+        for n in range(1, 5):
             self.assertEqual(self.pais(n), [heads[n - 1], base])
-        self.assertEqual(self.remoto(4), heads[3])
         self.gh.assert_not_called()
 
-    def test_conflito_somente_etiqueta_a_pr_que_ficou_intacta(self):
+    def test_todos_os_conflitos_sao_despachados_inclusive_etiqueta_que_sobrou(self):
         limpa = self.abrir(1)
-        conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY", etiquetas=("agent:blocked",))
+        conflitos = [
+            self.abrir(n, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO, "agent:blocked"))
+            for n in range(2, 6)
+        ]
         base = self.principal("compartilhado.txt")
+        self.gh.side_effect = [subprocess.CalledProcessError(1, "gh"), "", "", ""]
         self.rodada()
         self.assertEqual(self.pais(1), [limpa, base])
-        self.assertEqual(self.remoto(2), conflito)
-        self.gh.assert_called_once_with("pr", "edit", "2", "--add-label", pr.ROTULO)
+        self.assertEqual([self.remoto(n) for n in range(2, 6)], conflitos)
+        self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], [f"pr={n}" for n in range(2, 6)])
+        self.assertTrue(
+            all(
+                chamada.args[:7] == ("workflow", "run", "agent-update-branch.yml", "--repo", REPO, "--ref", "main")
+                for chamada in self.gh.call_args_list
+            )
+        )
 
-    def test_etiqueta_autorizada_seleciona_so_uma(self):
-        self.abrir(1, etiquetas=(pr.ROTULO,))
+    def test_despacho_do_bot_so_e_aceito_na_main_em_tudo(self):
+        self.abrir(1, "compartilhado.txt", estado="DIRTY")
+        self.principal("compartilhado.txt")
+        self.assertEqual(pr.selecionar(self.cliente, 1, AUTOMATICO)["conflito"], "true")
+        for pedido, modo in (
+            (AUTOMATICO, False),
+            ((pr.BOT, "push", MANUAL[2]), True),
+            ((pr.BOT, MANUAL[1], "refs/heads/fora"), True),
+            ((pr.BOT, MANUAL[1], "refs/tags/main"), True),
+            (("estranho", *MANUAL[1:]), True),
+        ):
+            with self.subTest(pedido=pedido, tudo=modo), self.assertRaises(arvore.Recusa):
+                pr.selecionar(self.cliente, 1, pedido, modo)
+
+    def test_consumir_etiqueta_exige_que_quem_pos_tenha_escrita(self):
+        self.abrir(1, etiquetas=(pr.ROTULO,), etiqueta_autorizada=True)
         self.abrir(2, etiquetas=(pr.ROTULO,))
         self.principal()
-        with patch.object(pr, "saida"):
-            self.assertEqual(pr.selecionar(self.cliente, 1, ("mantenedor", True))["numero"], 1)
-            with self.assertRaises(arvore.Recusa):
-                pr.selecionar(self.cliente, 2, ("estranho", True))
-        self.gh.assert_not_called()
+        with patch.object(pr, "saida") as saida:
+            self.assertEqual(pr.selecionar(self.cliente, 1, MANUAL)["numero"], 1)
+            saida.assert_called_once_with(consumir="true")
+            saida.reset_mock()
+            self.assertEqual(pr.selecionar(self.cliente, 2, AUTOMATICO)["numero"], 2)
+            saida.assert_not_called()
+
+    def test_busca_quem_pos_a_etiqueta_atual_em_vez_da_primeira(self):
+        cliente = pr.GitHub(REPO, "main")
+        evento = {"event": "labeled", "label": {"name": pr.ROTULO}}
+        for ator, esperado in (("intruso", False), ("mantenedor", True)):
+            eventos = [evento | {"actor": {"login": nome}} for nome in ("mantenedor", ator)]
+            with (
+                patch.object(pr, "api", return_value=[eventos]),
+                patch.object(cliente, "autorizar", return_value=esperado) as permissao,
+            ):
+                self.assertIs(cliente.pedido_por_etiqueta(7), esperado)
+                permissao.assert_called_once_with(ator)
 
     def test_fork_pronta_e_ocupada_nao_andam(self):
         fork = self.abrir(1, origem="outro/projeto")
@@ -155,7 +201,7 @@ class AtualizaTest(unittest.TestCase):
         self.assertEqual(self.rodada(), [])
         self.assertEqual(self.remoto(1), head)
         with patch.object(pr, "saida"):
-            self.assertIsNone(pr.selecionar(self.cliente, 1, ("mantenedor", False)))
+            self.assertIsNone(pr.selecionar(self.cliente, 1, MANUAL))
 
     def test_needs_a_human_persiste_quando_a_main_avanca(self):
         head = self.abrir(1, "compartilhado.txt", estado="DIRTY", etiquetas=("needs-a-human", "agent:blocked"))
@@ -165,13 +211,13 @@ class AtualizaTest(unittest.TestCase):
         self.assertEqual(self.rodada(), [])
         self.gh.assert_not_called()
         with patch.object(pr, "saida"):
-            self.assertIsNone(pr.selecionar(self.cliente, 1, ("mantenedor", False)))
+            self.assertIsNone(pr.selecionar(self.cliente, 1, MANUAL))
 
     def test_publicador_recusa_pr_fechada_depois_da_selecao(self):
         head = self.abrir(1)
         base = self.principal()
         with patch.object(pr, "saida") as saida, patch.dict(os.environ, FACTORY_PAT="sintetica", PR_NUMBER="1"):
-            selecao = pr.selecionar(self.cliente, 1, ("mantenedor", False))
+            selecao = pr.selecionar(self.cliente, 1, MANUAL)
             self.assertIsNotNone(selecao)
             novo = arvore.merge_limpo(head, base)
             item = self.cliente.prs[1]
@@ -188,6 +234,58 @@ class AtualizaTest(unittest.TestCase):
             pr.publicar(self.cliente, "ramo-1", (head, base), novo)
             saida.assert_called_once_with(enviado="true")
             self.assertEqual(self.remoto(1), novo)
+
+    def preparar_resolucao(self):
+        head = self.abrir(1, "compartilhado.txt", estado="DIRTY")
+        base = self.principal("compartilhado.txt")
+        arvore.git("checkout", "-q", "ramo-1")
+        self.assertEqual(arvore.rodar("merge", "--no-edit", base).returncode, 1)
+        novo = self.commit("compartilhado.txt", "resolução com os dois lados")
+        arvore.conferir(head, base, novo)
+        return head, base, novo
+
+    def publicar_resolucao(self, head, base, novo):
+        with patch.object(pr, "saida") as saida, patch.dict(os.environ, FACTORY_PAT="sintetica", PR_NUMBER="1"):
+            pr.publicar(self.cliente, "ramo-1", (head, base), novo)
+        return saida
+
+    def verificar_avanco_da_main(self, arquivo, novo_conflito):
+        head, base, novo = self.preparar_resolucao()
+        base_atual = self.principal(arquivo, "outro avanço na main")
+        self.publicar_resolucao(head, base, novo).assert_called_once_with(enviado="true")
+        self.assertEqual(self.remoto(1), novo)
+        self.assertEqual(self.pais(1), [head, base])
+        proximo = arvore.merge_limpo(novo, base_atual)
+        if novo_conflito:
+            self.assertIs(proximo, False)
+        else:
+            self.assertEqual(arvore.git("show", "-s", "--format=%P", proximo).split(), [novo, base_atual])
+
+    def test_publica_resolucao_se_a_main_avancou_sem_novo_conflito(self):
+        self.verificar_avanco_da_main("outro.txt", False)
+
+    def test_publica_resolucao_se_a_main_avancou_com_novo_conflito(self):
+        self.verificar_avanco_da_main("compartilhado.txt", True)
+
+    def test_publica_so_quando_a_base_resolvida_continua_na_main(self):
+        head, base, novo = self.preparar_resolucao()
+        arvore.git("--git-dir", self.url, "update-ref", "refs/heads/main", self.raiz, base)
+        self.publicar_resolucao(head, base, novo).assert_called_once_with(adiado="true")
+        self.assertEqual(self.remoto(1), head)
+
+    def test_rodada_continua_limpa_e_despachos_se_main_avanca_no_meio(self):
+        limpa = self.abrir(1)
+        conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY")
+        base = self.principal("compartilhado.txt")
+        fila = pr.preparar(self.cliente, AGORA)
+        self.principal("depois.txt")
+        pr.despachar_conflitos(self.cliente, fila)
+        self.assertEqual(len(pr.aplicar(self.cliente, fila, "sintetica")), 1)
+        self.assertEqual(self.pais(1), [limpa, base])
+        self.assertEqual(self.remoto(2), conflito)
+        self.gh.assert_called_once_with(
+            "workflow", "run", "agent-update-branch.yml", "--repo", REPO, "--ref", "main", "-f", "pr=2"
+        )
 
     def test_rodada_rele_clean_antes_de_enviar_um_merge_ja_preparado(self):
         head = self.abrir(1)
@@ -274,7 +372,7 @@ class AtualizaTest(unittest.TestCase):
         conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
         base = self.principal("compartilhado.txt")
         with patch.object(pr, "saida"):
-            self.assertIsNone(pr.selecionar(self.cliente, 2, ("mantenedor", True), False))
+            self.assertIsNone(pr.selecionar(self.cliente, 2, MANUAL, False))
         self.cliente.prs[2]["labels"] = []
         fila = pr.preparar(self.cliente, AGORA, conflitos=False)
         enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
@@ -298,7 +396,7 @@ class AtualizaTest(unittest.TestCase):
             arvore.conferir(head, base, arvore.merge_limpo(head, base))
 
     def test_em_trabalho_e_par_ja_tentado_ficam_para_depois(self):
-        recente = self.abrir(1)
+        recente = self.abrir(1, etiquetas=(pr.ROTULO,), etiqueta_autorizada=True)
         conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY")
         base = self.principal("compartilhado.txt")
         self.cliente.prs[1]["quando"] = "2026-12-28T11:31:00+00:00"
