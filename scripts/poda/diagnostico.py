@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.poda import caminhos
+from scripts.poda import arquitetura, caminhos, candidatos, custo
 from scripts.poda.referencia import Arvore, Recusa, raiz_do_repositorio
 from scripts.poda.texto import afirmacoes
 
@@ -29,6 +29,11 @@ class Laudo:
     fora: tuple
     quebrados: tuple
     repeticoes: tuple
+    sem_alvo: tuple
+    alheios: tuple
+    custo: custo.Custo
+    fontes: tuple
+    sobreposicoes: tuple
 
 
 def _relativo(raiz, pedido):
@@ -77,10 +82,20 @@ def _repeticoes(arvore, lidos):
     )
 
 
-def diagnosticar(raiz, ref, pedidos):
-    raiz = raiz_do_repositorio(raiz)
-    frente = list(dict.fromkeys(_relativo(raiz, p) for p in pedidos))
+def diagnosticar(pedido):
+    raiz = raiz_do_repositorio(pedido.raiz)
+    frente = list(dict.fromkeys(_relativo(raiz, p) for p in pedido.arquivos))
     with tempfile.TemporaryDirectory(prefix="poda-") as pasta:
-        arvore = Arvore(raiz, ref, frente, pasta)
+        arvore = Arvore(raiz, pedido.ref, frente, pasta)
         lidos, fora = _separar(arvore, frente)
-        return Laudo(tuple(lidos), tuple(fora), _quebrados(arvore, lidos), _repeticoes(arvore, lidos))
+        mapa = arquitetura.mapear(arvore, frente, lidos) if pedido.cenario == "arquitetura" else ((), ())
+        return Laudo(
+            tuple(lidos),
+            tuple(fora),
+            _quebrados(arvore, lidos),
+            _repeticoes(arvore, lidos),
+            candidatos.comandos_sem_alvo(arvore, lidos),
+            candidatos.sem_palavra_da_tarefa(lidos, pedido.tarefa),
+            custo.medir(arvore, frente, lidos),
+            *mapa,
+        )

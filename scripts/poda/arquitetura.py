@@ -1,0 +1,99 @@
+import json
+import posixpath
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+
+from scripts.poda.referencia import candidatos_de_caminho
+from scripts.poda.texto import afirmacoes
+
+MAPA = "scripts/freios/fronteiras.json"
+TOKEN = re.compile(r"[\w.-]+(?:/[\w.-]+)*")
+
+
+@dataclass(frozen=True)
+class Fonte:
+    arquivo: str
+    fronteira: str
+    consumidores: tuple
+
+
+@dataclass(frozen=True)
+class Sobreposicao:
+    arquivos: tuple
+    linhas: int
+    canonica: str
+
+
+def _fronteira(mapa, arquivo):
+    if mapa is None:
+        return f"inconclusivo, sem {MAPA}"
+    pasta, nome = posixpath.split(arquivo)
+    for dono, prefixo in mapa.get("prefixos", {}).items():
+        if pasta == "scripts" and nome.removeprefix("test_").removesuffix(".py").split("_")[0] == prefixo:
+            pasta = dono
+    entradas = mapa.get("entradas", {})
+    modulo = next((m for m in sorted(entradas, key=len, reverse=True) if f"{pasta}/".startswith(f"{m}/")), None)
+    if modulo is None:
+        return "inconclusivo, o mapa dos freios não declara módulo para este arquivo"
+    publico = pasta == modulo and (nome in entradas[modulo] or nome.removesuffix(".py") in entradas[modulo])
+    return f"módulo {modulo}, {'entrada pública' if publico else 'não é entrada pública'}"
+
+
+def _importacao(arquivo):
+    if not arquivo.endswith(".py"):
+        return None
+    modulo = arquivo.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+    pacote, _, nome = modulo.rpartition(".")
+    padrao = rf"(?<![\w.]){re.escape(modulo)}(?!\w)"
+    if pacote:
+        padrao += rf"|from {re.escape(pacote)} import [^#\n]*(?<![\w.]){re.escape(nome)}(?!\w)"
+    return re.compile(padrao)
+
+
+def _cita(origem, linha, arquivo, importacao):
+    if importacao and importacao.search(linha):
+        return True
+    return any(arquivo in candidatos_de_caminho(origem, t.rstrip(".")) for t in TOKEN.findall(linha))
+
+
+def _consumidores(arvore, arquivo):
+    nome = posixpath.basename(arquivo)
+    importacao = _importacao(arquivo)
+    termos = [nome, nome.removesuffix(".py")] if importacao else [nome]
+    achados = {
+        origem
+        for origem, linha in arvore.linhas_com(termos)
+        if origem != arquivo and _cita(origem, linha, arquivo, importacao)
+    }
+    return tuple(sorted(achados))
+
+
+def _guias_do_repo(arvore):
+    textos = {c: arvore.texto_agora(c) for c in sorted(arvore.arquivos_agora) if c.lower().endswith(".md")}
+    return {c: {frase for _, frase in afirmacoes(t)} for c, t in textos.items() if t is not None}
+
+
+def _canonica(arvore, arquivos):
+    citacoes = {a: len(_consumidores(arvore, a)) for a in arquivos}
+    maior = max(citacoes.values())
+    primeiras = [a for a, total in citacoes.items() if total == maior]
+    return primeiras[0] if len(primeiras) == 1 else ""
+
+
+def _sobreposicoes(arvore, lidos):
+    guias = _guias_do_repo(arvore)
+    grupos = defaultdict(set)
+    for recebido in (c for c in lidos if c in guias):
+        for frase in guias[recebido]:
+            onde = tuple(c for c, frases in guias.items() if frase in frases)
+            if len(onde) > 1:
+                grupos[onde].add(frase)
+    return tuple(Sobreposicao(onde, len(f), _canonica(arvore, onde)) for onde, f in sorted(grupos.items()))
+
+
+def mapear(arvore, frente, lidos):
+    texto = arvore.texto_agora(MAPA)
+    mapa = None if texto is None else json.loads(texto)
+    fontes = tuple(Fonte(a, _fronteira(mapa, a), _consumidores(arvore, a)) for a in frente)
+    return fontes, _sobreposicoes(arvore, lidos)

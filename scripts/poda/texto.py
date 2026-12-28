@@ -19,6 +19,13 @@ def linhas_de_prosa(texto):
             yield numero, linha
 
 
+def linhas_de_conteudo(texto):
+    for numero, linha in enumerate(texto.splitlines(), 1):
+        frase = " ".join(MARCA_DE_LISTA.sub("", linha).split())
+        if frase and not SEPARADOR_DE_TABELA.match(linha):
+            yield numero, frase
+
+
 def afirmacoes(texto):
     linhas = list(linhas_de_prosa(texto))
     for indice, (numero, linha) in enumerate(linhas):

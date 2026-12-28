@@ -51,7 +51,21 @@ class Arvore:
         self.arquivos_antes = set(filter(None, _git(raiz, "ls-tree", "-r", "--name-only", "-z", ref).split("\0")))
         self.antes = _com_pastas(self.arquivos_antes)
         self.ambiente = _ambiente_com_a_frente(raiz, frente, pasta)
-        self.agora = _com_pastas(list(filter(None, _git(raiz, "ls-files", "-z", ambiente=self.ambiente).split("\0"))))
+        self.arquivos_agora = set(filter(None, _git(raiz, "ls-files", "-z", ambiente=self.ambiente).split("\0")))
+        self.agora = _com_pastas(self.arquivos_agora)
+
+    def bytes_antes(self, caminho):
+        return int(_git(self.raiz, "cat-file", "-s", f"{self.ref}:{caminho}")) if caminho in self.arquivos_antes else 0
+
+    def linhas_com(self, termos):
+        comando = ["git", "-c", "core.quotepath=off", "grep", "-I", "-z", "-F"]
+        comando += [parte for termo in termos for parte in ("-e", termo)]
+        resposta = subprocess.run(comando, cwd=self.raiz, env=self.ambiente, capture_output=True, check=False)
+        if resposta.returncode > 1:
+            raise Recusa(f"git grep: {resposta.stderr.decode('utf-8', errors='replace').strip()}")
+        for achado in resposta.stdout.decode("utf-8", errors="replace").split("\n"):
+            if achado:
+                yield tuple(achado.split("\0", 1))
 
     def texto_antes(self, caminho):
         return _git(self.raiz, "show", f"{self.ref}:{caminho}") if caminho in self.arquivos_antes else ""

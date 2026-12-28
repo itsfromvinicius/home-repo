@@ -45,10 +45,10 @@ class Frente(unittest.TestCase):
             alvo.parent.mkdir(parents=True, exist_ok=True)
             alvo.write_text(texto, encoding="utf-8")
 
-    def rodar(self, *arquivos, ref="HEAD"):
+    def rodar(self, *arquivos, ref="HEAD", tarefa="mudar o guia"):
         saida, erro = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(erro):
-            codigo = cli.main([*arquivos, "--tarefa", "mudar o guia", "--ref", ref, "--raiz", str(self.raiz)])
+            codigo = cli.main([*arquivos, "--tarefa", tarefa, "--ref", ref, "--raiz", str(self.raiz)])
         return codigo, saida.getvalue(), erro.getvalue()
 
     def laudo(self, *arquivos):
@@ -147,8 +147,8 @@ class AfirmacaoRepetida(Frente):
 class SemProva(Frente):
     def test_julgamento_fica_inconclusivo_e_nada_muda(self):
         saida = self.laudo("docs/a.md")
-        self.assertIn("Instrução possivelmente sem efeito: inconclusivo", saida)
-        self.assertIn("Conteúdo não pertinente à tarefa: inconclusivo", saida)
+        self.assertIn("sem efeito (comando cujo script não existe): 0\n  O resto é inconclusivo", saida)
+        self.assertIn("Comportamento e proteção: inconclusivo", saida)
         self.assertIn("Candidato não é permissão para apagar", saida)
         self.assertNotIn("Never log", saida)
         self.assertEqual(b"", self.git("status", "--porcelain"))
