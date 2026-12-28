@@ -18,6 +18,8 @@ const post = (id, mudancas) => ({
 const cartoes = (html) => Array.from(html.matchAll(/<article data-id="(\d+)">/g), (m) => m[1]);
 const rotulos = (html) => Array.from(html.matchAll(/<p class="resposta">([^<]+)<\/p>/g), (m) => m[1]);
 
+const documento = {};
+
 function dom(t, ler) {
   const app = { innerHTML: "" };
   const elementos = new Map([
@@ -25,10 +27,10 @@ function dom(t, ler) {
     [".abas b", {}],
   ]);
   const eventos = new Map();
-  globalThis.document = {
+  globalThis.document = Object.assign(documento, {
     querySelector: (seletor) => elementos.get(seletor),
     addEventListener: (nome, callback) => eventos.set(nome, callback),
-  };
+  });
   t.after(() => delete globalThis.document);
   t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: ler }));
   t.mock.method(globalThis, "setInterval", () => {});
@@ -70,14 +72,16 @@ test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila com
   assert.match(app.innerHTML, /^<p class="nada ruim">/);
   assert.deepEqual(cartoes(app.innerHTML), ["80"]);
   assert.doesNotMatch(app.innerHTML, /aria-labelledby="responderam"/);
+});
 
+test("distingue os limites de minutos, horas e dias", async (t) => {
   const agora = Date.parse("2026-03-24T12:00:00Z");
   t.mock.method(Date, "now", () => agora);
   const minutos = [59, 60, 48 * 60 - 1, 48 * 60, 20 * 24 * 60];
-  carga = {
+  const { app } = dom(t, () => ({
     itens: minutos.map((m, n) => post(String(n + 1), { publicado_em: new Date(agora - m * 60e3).toISOString() })),
-  };
-  eventos.get("visibilitychange")();
+  }));
+  await import("./responder.mjs?caso=idades");
   await setImmediate();
   const idades = Array.from(app.innerHTML.matchAll(/ · (há [^<]+)</g), (m) => m[1]);
   assert.deepEqual(idades, ["há 59 min", "há 1 h", "há 47 h", "há 2 dias", "há 20 dias"]);
