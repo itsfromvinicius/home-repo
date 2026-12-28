@@ -68,6 +68,23 @@ class Fluxos(unittest.TestCase):
                 self.assertIn("unittest <affected modules>", prompt)
                 self.assertNotIn("unittest discover", prompt)
 
+    def test_a_revisao_exige_prova_no_diff_final_sem_pular_caso_obrigatorio(self):
+        prompt = (RAIZ / ".sandcastle/agent-workflows/review/prompt.md").read_text(encoding="utf-8")
+        contrato = " ".join(prompt.split())
+        for exigencia in (
+            "Prove the final diff",
+            "every hunk you added as reviewer",
+            "compare the affected output before and after",
+            "both sides of changed limits (including the boundary)",
+            "one mutant per changed invariant",
+            "a skip, even in a green run, is missing proof",
+            "final commit, commands, results, mutants, and any missing proof",
+            "Do not mark missing proof as passed",
+            "same affected checks must pass in CI on the version that will enter",
+        ):
+            with self.subTest(exigencia=exigencia):
+                self.assertIn(exigencia, contrato)
+
     def test_actions_write_fica_so_nos_fluxos_e_jobs_confiaveis(self):
         workflows = RAIZ / ".github/workflows"
         confiaveis = {
