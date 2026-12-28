@@ -60,6 +60,12 @@ class Hoje(unittest.TestCase):
         )
         self.assertEqual(len(dados["publicadas"]), 1)
 
+    def test_ideias_sem_assunto_nao_disputam_a_mesma_vaga(self):
+        for frase in ("Gaivota de cartolina", "Relógio de areia azul", "Escada para o telhado"):
+            ideias.anotar(self.pasta, frase)
+        dados = self.ler()
+        self.assertEqual((dados["total"], dados["mais"]), (3, False))
+
     def test_finalizado_persiste_ate_pedir_mais_ou_mudar_o_dia(self):
         for n in range(10):
             self.ideia(str(n), f"Tema {n % 5}", pontos=n)

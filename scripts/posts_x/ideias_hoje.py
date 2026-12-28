@@ -60,7 +60,8 @@ def _candidatas(caixa, vistos, postagens):
     for ident in ordem:
         item = caixa[ident]
         assunto = " ".join(item.get("assunto", "").casefold().split())
-        if ident in vistos or not _pendente(item) or assunto in assuntos or item.get("peca") in pecas:
+        repetido = assunto and assunto in assuntos
+        if ident in vistos or not _pendente(item) or repetido or item.get("peca") in pecas:
             continue
         if ideias.identidade(item["texto"]) in aprovadas:
             continue
