@@ -66,6 +66,13 @@ class SemPulo(unittest.TestCase):
         self.assertEqual(feito.returncode, 1, feito.stderr)
         self.assertIn("REPROVADO vermelho: há teste que falhou", feito.stderr)
 
+    def test_falha_nao_esconde_o_pulo_da_mesma_pasta(self):
+        self.pacote("misto", f"{FALHA}\n\n    {PULA.replace('test_a', 'test_b')}")
+        feito = self.rodar("misto")
+        self.assertEqual(feito.returncode, 1, feito.stderr)
+        self.assertIn("REPROVADO misto: há teste que falhou", feito.stderr)
+        self.assertIn("REPROVADO misto: teste pulado: misto.test_misto.T.test_b: sem Chromium", feito.stderr)
+
     def test_pasta_sem_teste_reprova(self):
         self.pacote("vazio")
         feito = self.rodar("vazio")
