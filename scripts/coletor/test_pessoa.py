@@ -83,6 +83,21 @@ class Documentos(unittest.TestCase):
                 limpo = pessoa.sem_dado_de_pessoa(frase.format(uma, outra))
                 self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
 
+    def test_total_depois_da_senha_explicada_fica(self):
+        for frase in (
+            "a senha que eu uso é {} e o total é 1500",
+            "a senha pra entrar é {} e o saldo: 1500",
+            "o pin que eu uso era {} e o valor que paguei é 1500",
+        ):
+            with self.subTest(frase=frase):
+                limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00"))
+                self.assertEqual(limpo, frase.format("[segredo]"))
+
+    def test_segunda_senha_explicada_com_saldo_no_meio_sai(self):
+        frase = "a senha que eu uso era {} e a que mostra o extrato e o saldo é {}"
+        limpo = pessoa.sem_dado_de_pessoa(frase.format("0000" + "00", "1111" + "11"))
+        self.assertEqual(limpo, frase.format("[segredo]", "[segredo]"))
+
     def test_texto_comum_fica_inteiro(self):
         for texto in (
             "https://x.com/i/status/" + "1" * 19,
