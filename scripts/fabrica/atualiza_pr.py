@@ -4,6 +4,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica.agente import PERMISSOES
@@ -302,7 +303,7 @@ def conferir_pr_antes_do_push(cliente, ramo, head, base):
         raise arvore.RamoAndou("a PR está travada ou em rascunho")
     if not cliente.clean_registrado(pr):
         return False
-    if detalhe["mergeStateStatus"] != "DIRTY" or arvore.merge_limpo(head, base) is not False:
+    if detalhe["mergeStateStatus"] not in {"DIRTY", "UNKNOWN"} or arvore.merge_limpo(head, base) is not False:
         raise arvore.RamoAndou("a PR já tem revisão CLEAN e não há conflito confirmado")
     return True
 
@@ -326,15 +327,59 @@ def publicar(cliente, ramo, pais, novo):
             saida(revisar="true")
 
 
-def pedir_revisao(cliente, numero, ramo, novo):
-    pr, detalhe = cliente.ler(numero)
+def head_publicado(pr, detalhe, ramo, novo):
+    return (pr["head"]["ref"], pr["head"]["sha"], detalhe["headRefOid"]) == (ramo, novo, novo)
+
+
+def impedimento_da_revisao(cliente, pr):
     evento = {"pull_request": pr, "repository": {"default_branch": cliente.ramo}}
-    if da_pr(evento, cliente.repo) or pr.get("draft") or etiquetas(pr) & OCUPADA:
+    if motivo := da_pr(evento, cliente.repo):
+        return motivo
+    if pr.get("draft") or etiquetas(pr) & (OCUPADA - {"agent:in-progress"}):
+        return "a PR está em rascunho, ocupada ou travada"
+    return None
+
+
+def tentar_pedir_revisao(cliente, numero, ramo, novo):
+    pr, detalhe = cliente.ler(numero)
+    if motivo := impedimento_da_revisao(cliente, pr):
+        print(f"#{numero}: revisão não solicitada: {motivo}")
+        return None
+    if not head_publicado(pr, detalhe, ramo, novo):
+        return "o GitHub ainda não informa o head publicado"
+    if cliente.clean_registrado(pr):
+        print(f"#{numero}: o head publicado já tem CLEAN")
+        return None
+    if "agent:in-progress" in etiquetas(pr):
+        return "agent:in-progress ainda não saiu"
+    gh("pr", "edit", str(numero), "--add-label", "agent:review")
+    return None
+
+
+def pedir_revisao(cliente, numero, ramo, novo):
+    for tentativa in range(4):
+        if tentativa:
+            sleep(3)
+        try:
+            motivo = tentar_pedir_revisao(cliente, numero, ramo, novo)
+        except subprocess.CalledProcessError:
+            motivo = "a chamada ao GitHub falhou"
+        if motivo is None:
+            return
+        print(f"#{numero}: revisão de {novo}, tentativa {tentativa + 1}: {motivo}")
+    raise arvore.Recusa(f"#{numero}: não foi possível pedir revisão de {novo}: {motivo}")
+
+
+def avisar_falha_da_revisao(cliente, numero, ramo, novo):
+    pr, detalhe = cliente.ler(numero)
+    if impedimento_da_revisao(cliente, pr) or arvore.remoto(cliente.url, ramo) != novo:
         return
-    if (pr["head"]["ref"], pr["head"]["sha"], detalhe["headRefOid"]) != (ramo, novo, novo):
-        return
-    if not cliente.clean_registrado(pr):
-        gh("pr", "edit", str(numero), "--add-label", "agent:review")
+    if head_publicado(pr, detalhe, ramo, novo):
+        if cliente.clean_registrado(pr):
+            return
+        gh("pr", "edit", str(numero), "--add-label", "agent:blocked")
+    corpo = f"A atualização publicou `{novo}`, mas não conseguiu pedir revisão. O chief deve conferir o head e encaminhar a revisão."
+    gh("pr", "comment", str(numero), "--body", corpo)
 
 
 def cancelar(cliente, numero, head):
@@ -411,6 +456,8 @@ def publicar_resultado(cliente, acao):
         publicar(cliente, os.environ["BRANCH"], (head, base), os.environ["NOVO"])
     elif acao == "revisar":
         pedir_revisao(cliente, numero, os.environ["BRANCH"], os.environ["NOVO"])
+    elif acao == "avisar-falha-da-revisao":
+        avisar_falha_da_revisao(cliente, numero, os.environ["BRANCH"], os.environ["NOVO"])
     elif acao == "cancelar":
         cancelar(cliente, numero, head)
     elif acao == "bloqueado":

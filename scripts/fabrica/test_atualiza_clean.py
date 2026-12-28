@@ -1,3 +1,6 @@
+import subprocess
+from unittest.mock import patch
+
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_pr as pr
 from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, AtualizaLocal
@@ -19,6 +22,8 @@ class ConflitoComClean(AtualizaLocal):
         self.assertEqual(self.rodada(), [])
         self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], ["pr=1"])
         self.assertEqual(pr.selecionar(self.cliente, 1, AUTOMATICO)["conflito"], "true")
+        self.cliente.prs[1]["estado"] = "BEHIND"
+        self.assertIsNone(pr.selecionar(self.cliente, 1, AUTOMATICO))
         for numero in (2, 3, 4, 5):
             with self.subTest(numero=numero):
                 self.assertIsNone(pr.selecionar(self.cliente, numero, AUTOMATICO))
@@ -36,15 +41,95 @@ class ConflitoComClean(AtualizaLocal):
             [{"enviado": "true"}, {"revisar": "true"}],
         )
         self.assertEqual(self.remoto(1), novo)
+        item["head"]["sha"] = novo
+        item["draft"] = True
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_not_called()
-        item["head"]["sha"] = novo
+        item["draft"] = False
+        item["clean"] = novo
+        pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
+        self.gh.assert_not_called()
+        item["clean"] = head
         item["labels"] = [{"name": "do-not-merge"}]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_not_called()
         item["labels"] = []
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
+
+    def test_publicacao_unknown_usa_prova_de_conflito_do_git(self):
+        head, base, novo = self.preparar_resolucao()
+        self.cliente.prs[1].update(clean=head, estado="UNKNOWN")
+        saida = self.publicar_resolucao(head, base, novo)
+        self.assertEqual(self.remoto(1), novo)
+        self.assertEqual(
+            [chamada.kwargs for chamada in saida.call_args_list], [{"enviado": "true"}, {"revisar": "true"}]
+        )
+
+    def test_publicacao_unknown_nao_invalida_clean_sem_conflito(self):
+        head = self.abrir(1, estado="UNKNOWN")
+        base = self.principal()
+        self.cliente.prs[1]["clean"] = head
+        self.publicar_resolucao(head, base, arvore.merge_limpo(head, base)).assert_called_once_with(adiado="true")
+        self.assertEqual(self.remoto(1), head)
+
+    def test_pedido_rele_head_acabamento_e_erro_transitorio(self):
+        velho = self.abrir(1)
+        item = self.cliente.prs[1]
+        novo = "a" * 40
+
+        def avancar(_):
+            if item["head"]["sha"] == velho:
+                item["head"]["sha"] = novo
+                item["labels"] = [{"name": "agent:in-progress"}]
+            else:
+                item["labels"] = []
+
+        self.gh.side_effect = [subprocess.CalledProcessError(1, "gh"), ""]
+        with patch.object(pr, "sleep", side_effect=avancar, create=True):
+            pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
+        self.assertEqual(
+            [c.args for c in self.gh.call_args_list], [("pr", "edit", "1", "--add-label", "agent:review")] * 2
+        )
+
+    def test_pedido_esgotado_falha_sem_etiquetar_head_antigo(self):
+        self.abrir(1)
+        with (
+            patch.object(pr, "sleep", create=True),
+            self.assertRaisesRegex(arvore.Recusa, "não foi possível pedir revisão"),
+        ):
+            pr.pedir_revisao(self.cliente, 1, "ramo-1", "a" * 40)
+        self.gh.assert_not_called()
+
+    def test_falha_persistente_de_etiqueta_nao_e_sucesso(self):
+        head = self.abrir(1)
+        self.gh.side_effect = subprocess.CalledProcessError(1, "gh")
+        with (
+            patch.object(pr, "sleep", create=True),
+            self.assertRaisesRegex(arvore.Recusa, "não foi possível pedir revisão"),
+        ):
+            pr.pedir_revisao(self.cliente, 1, "ramo-1", head)
+        self.assertEqual(4, self.gh.call_count)
+
+    def test_aviso_da_falha_nao_marca_outro_head_e_preserva_travas(self):
+        head = self.abrir(1)
+        item = self.cliente.prs[1]
+        pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", "a" * 40)
+        self.gh.assert_not_called()
+        item["labels"] = [{"name": "needs-a-human"}]
+        pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", head)
+        self.gh.assert_not_called()
+        item["labels"] = []
+        item["head"]["sha"] = "a" * 40
+        pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", head)
+        self.assertEqual(self.gh.call_args.args[:4], ("pr", "comment", "1", "--body"))
+        self.assertIn(head, self.gh.call_args.args[-1])
+        self.assertEqual(1, self.gh.call_count)
+        self.gh.reset_mock()
+        item["head"]["sha"] = head
+        pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", head)
+        self.assertEqual(self.gh.call_args_list[0].args, ("pr", "edit", "1", "--add-label", "agent:blocked"))
+        self.assertEqual(self.gh.call_args_list[1].args[:4], ("pr", "comment", "1", "--body"))
 
     def test_verificador_nao_libera_push_clean_com_dirty_desatualizado(self):
         head = self.abrir(1, estado="DIRTY")
