@@ -86,49 +86,38 @@ class Caixa(unittest.TestCase):
         self.assertFalse((self.pasta / "fila.json").exists())
         self.assertFalse((self.pasta / "revisar").exists())
 
-    def test_fila_separa_e_desfaz_apenas_a_mesma_decisao(self):
+    def test_desfaz_apenas_a_mesma_decisao(self):
         primeira = ideias.anotar(self.pasta, TEXTO)
         aprovada = ideias.anotar(self.pasta, "Aprovada antes")
         recusada = ideias.anotar(self.pasta, "Recusada antes")
         ideias.decidir(self.pasta, {"id": aprovada, "acao": "aprovar"})
         ideias.decidir(self.pasta, {"id": recusada, "acao": "recusar"})
         antes = ideias._ler(self.pasta)
-        lista = {"acao": "listar", "fila": True}
-        for acao in ("aprovar", "recusar"):
+        for acao, estado in (("aprovar", "aprovada"), ("recusar", "recusada")):
             with self.subTest(acao=acao):
                 pedido = {"id": primeira, "tentativa": str(uuid4())}
                 ideias.decidir(self.pasta, pedido | {"acao": acao})
-                grupos = ideias.consultar(self.pasta, lista)
-                self.assertEqual(grupos["pendente"], [])
-                self.assertEqual(
-                    [i["id"] for i in grupos["aprovada"]], [aprovada, primeira] if acao == "aprovar" else [aprovada]
-                )
+                self.assertEqual(ideias._ler(self.pasta)[primeira]["estado"], estado)
                 with self.assertRaises(ValueError):
                     ideias.decidir(self.pasta, pedido | {"acao": "recusar"})
                 with self.assertRaises(ValueError):
                     ideias.decidir(self.pasta, pedido | {"acao": "desfazer", "tentativa": str(uuid4())})
                 ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
-                [vista] = ideias.consultar(self.pasta, lista)["pendente"]
-                self.assertEqual(vista["texto"], TEXTO)
+                volta = ideias._ler(self.pasta)[primeira]
+                self.assertEqual((volta["texto"], volta["estado"]), (TEXTO, "pendente"))
                 with self.assertRaises(ValueError):
                     ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
         depois = ideias._ler(self.pasta)
         self.assertEqual((depois[aprovada], depois[recusada]), (antes[aprovada], antes[recusada]))
 
-    def test_recusa_em_grupo_e_atomica_e_desfaz_os_mesmos_ids(self):
-        ids = [ideias.anotar(self.pasta, f"Ficha inventada {n:02}") for n in range(3)]
-        pedido = {"ids": ids[:2], "tentativa": str(uuid4())}
+    def test_decisao_sem_ideia_ou_com_tentativa_invalida_nao_muda_a_caixa(self):
+        ident = ideias.anotar(self.pasta, TEXTO)
         arquivo = self.pasta / ideias.ARQUIVO
         antes = arquivo.read_bytes()
-        for grupo in ([ids[0], "ausente"], [ids[0], ids[0]], ids * 4):
-            with self.subTest(grupo=grupo), self.assertRaises(ValueError):
-                ideias.decidir(self.pasta, pedido | {"acao": "recusar", "ids": grupo})
+        for errado in ({"id": "ausente"}, {"id": None}, {"id": [ident]}, {"tentativa": "x"}, {"acao": "desfazer"}):
+            with self.subTest(errado=errado), self.assertRaises(ValueError):
+                ideias.decidir(self.pasta, {"id": ident, "acao": "recusar"} | errado)
             self.assertEqual(arquivo.read_bytes(), antes)
-        ideias.decidir(self.pasta, pedido | {"acao": "recusar"})
-        lista = {"acao": "listar", "fila": True}
-        self.assertEqual([x["id"] for x in ideias.consultar(self.pasta, lista)["pendente"]], ids[2:])
-        ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
-        self.assertEqual({x["id"] for x in ideias.consultar(self.pasta, lista)["pendente"]}, set(ids))
 
     def guardar(self, caixa):
         ideias._gravar(self.pasta, caixa)
@@ -330,4 +319,5 @@ class Navegador(unittest.TestCase):
         pagina.get_by_role("button", name="Ver mais 5", exact=True).tap()
         expect(pagina.get_by_text("Ideia 1 de 5")).to_be_visible()
         expect(pagina.locator(".ideia-texto")).to_have_count(1)
-        self.assertEqual(len(ideias.consultar(caixa.pasta, {"fila": True})["pendente"]), 5)
+        estados = [i.get("estado", "pendente") for i in ideias._ler(caixa.pasta).values()]
+        self.assertEqual(estados.count("pendente"), 5)

@@ -73,8 +73,6 @@ def consultar(pasta, pedido):
     if pedido.get("acao") == "abrir":
         ideia = _achar(caixa, pedido)
         return {"texto": ideia["texto"], "rascunho": ideia.get("rascunho", [])}
-    if pedido.get("fila") is True:
-        return _fila(caixa)
     inicio = pedido.get("inicio", 0)
     if type(inicio) is not int or inicio < 0:
         raise ValueError("página inválida")
@@ -88,15 +86,6 @@ def consultar(pasta, pedido):
         "total": len(visiveis),
         "anterior": max(0, inicio - LOTE) if inicio else None,
     }
-
-
-def _fila(caixa):
-    grupos = {"pendente": [], "aprovada": []}
-    for ident, ideia in sorted(caixa.items(), key=lambda par: _ordem(par[1]), reverse=True):
-        grupo = grupos.get(ideia.get("estado", "pendente"))
-        if grupo is not None:
-            grupo.append(_linha(ident, ideia) | {"texto": ideia["texto"], "rascunho": ideia.get("rascunho", [])})
-    return grupos
 
 
 def _achar(caixa, pedido):
@@ -123,34 +112,19 @@ def _mudar(ideia, acao, tentativa):
         ideia.pop("tentativa", None)
 
 
-def _ids_da_decisao(pedido, acao):
-    if "ids" not in pedido:
-        ident = pedido.get("id")
-        if isinstance(ident, str):
-            return [ident]
-    elif "id" not in pedido and acao in ("recusar", "desfazer") and pedido.get("tentativa"):
-        ids = pedido["ids"]
-        if isinstance(ids, list) and 1 <= len(ids) <= 10 and all(isinstance(i, str) for i in ids):
-            if len(set(ids)) == len(ids):
-                return ids
-    raise ValueError("decisão inválida")
-
-
 def decidir(pasta, pedido):
-    acao, tentativa = pedido.get("acao"), pedido.get("tentativa")
-    if acao not in ("aprovar", "recusar", "desfazer"):
+    ident, acao, tentativa = pedido.get("id"), pedido.get("acao"), pedido.get("tentativa")
+    if acao not in ("aprovar", "recusar", "desfazer") or not isinstance(ident, str):
         raise ValueError("decisão inválida")
-    ids = _ids_da_decisao(pedido, acao)
     if tentativa is not None or acao == "desfazer":
         if not isinstance(tentativa, str) or str(UUID(tentativa)) != tentativa:
             raise ValueError("tentativa inválida")
     with guarda.tranca(pasta / CAIXA):
         caixa = _ler(pasta)
-        for ident in ids:
-            ideia = caixa.get(ident)
-            if not ideia:
-                raise ValueError("ideia indisponível")
-            _mudar(ideia, acao, tentativa)
+        ideia = caixa.get(ident)
+        if not ideia:
+            raise ValueError("ideia indisponível")
+        _mudar(ideia, acao, tentativa)
         _gravar(pasta, caixa)
     return {"estado": ideia["estado"]}
 
