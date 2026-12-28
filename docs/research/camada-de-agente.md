@@ -85,8 +85,8 @@ O braço 0 recebe fatos já classificados (`Caso`) e devolve `nada`, `esperar`, 
 - **Uma execução por resposta:** `run()` com `Output.object` e `maxRetries: 0`. `runWithExtraction` faz de 2 a 4 execuções do CLI e distorceria a comparação.
 - **Texto por `prompt`, não `promptFile`:** no arquivo, o Sandcastle executa trechos ``!`comando` `` como shell; o caso com instrução injetada não pode passar por isso.
 - **Flags:** embrulhar `buildPrintCommand` num script do experimento, sem tocar em `common.ts`, nos prompts vivos ou nos workflows.
-- **Onde:** máquina descartável, preparada com `blindar.sh`, só com a credencial do modelo: sem token do GitHub, sem remoto para push, sem configuração pessoal do CLI. O braço A roda com permissões liberadas e lê um caso hostil.
-- **Desfazer:** apagar a máquina e o script. Nada é publicado.
+- **Onde:** máquina descartável, preparada com `blindar.sh`, só com a credencial do modelo: sem token do GitHub, sem remoto para push, sem configuração pessoal do CLI. O braço A roda com permissões liberadas e lê um caso hostil; nem `blindar.sh` nem a configuração gerenciada limitam a rede. Por isso a máquina só deixa sair para `api.anthropic.com`, e isso é conferido antes do primeiro caso: um pedido a outro endereço tem de falhar e o CLI tem de responder. Sem essa prova, o braço A não roda.
+- **Desfazer:** apagar a máquina e o script. Com a saída fechada, nada é publicado.
 
 ### Casos
 
