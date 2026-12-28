@@ -71,18 +71,19 @@ function finish(files: string[], inbox: string, delivered: boolean) {
   }
 }
 
+function takeNotices(file: string, inbox: string) {
+  const lines = takeLines(file);
+  const said = lines.filter(saidByOwner);
+  if (!said.length) return lines;
+  const at = new Date().toISOString();
+  const falas = said.map((line) => ({ id: randomUUID(), at, line, vezes: 0, incerta: false, parada: false }));
+  writeFalas(inbox, [...readFalas(inbox), ...falas]);
+  return lines.filter((line) => !saidByOwner(line));
+}
+
 function separateFalas(file: string, inbox: string) {
   if (!fs.existsSync(file) || !fs.readFileSync(file, "utf8").split(/\r?\n/).some(saidByOwner)) return;
-  const lines = takeLines(file),
-    at = new Date().toISOString();
-  const said = lines
-    .filter(saidByOwner)
-    .map((line) => ({ id: randomUUID(), at, line, vezes: 0, incerta: false, parada: false }));
-  writeFalas(inbox, [...readFalas(inbox), ...said]);
-  giveBack(
-    file,
-    lines.filter((line) => !saidByOwner(line)),
-  );
+  giveBack(file, takeNotices(file, inbox));
   fs.rmSync(`${file}.taken`);
 }
 
@@ -238,7 +239,7 @@ async function emergencies(inbox: string, send: Send) {
   if (!fs.existsSync(inbox)) return;
   const pending = fs.readFileSync(inbox, "utf8").split(/\r?\n/);
   if (!pending.some(needsNow)) return;
-  const { keep, now } = splitUrgent(takeLines(inbox));
+  const { keep, now } = splitUrgent(takeNotices(inbox, inbox));
   await send(now.join("\n"));
   if (keep.length) fs.appendFileSync(inbox, keep.join("\n") + "\n");
 }
@@ -289,7 +290,7 @@ function delivery(pi: any) {
     const busy = !idle();
     const sent = await falas.deliver(inbox, comeback ? [comeback, inbox] : [inbox], ctx, idle);
     if (busy) return sent ? undefined : emergencies(inbox, send);
-    const lines = [...(comeback ? takeLines(comeback) : []), ...takeLines(inbox)];
+    const lines = [...(comeback ? takeNotices(comeback, inbox) : []), ...takeNotices(inbox, inbox)];
     await send(lines.filter(fromOwnerPage).join("\n"));
     await send(lines.filter((line) => line.startsWith(RESUMO)).join("\n"), false);
     await deliverNotices(

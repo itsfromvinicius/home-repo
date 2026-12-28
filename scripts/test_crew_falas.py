@@ -32,6 +32,8 @@ const pi = {
     if (como === "erro") throw new Error("recusado");
     if (como !== "adiado") ocupado = true;
     enviadas.push(mensagem);
+    if (como?.chega) fs.appendFileSync(caixa, como.chega + "\\n");
+    if (como?.entra) entradas.push({ type: "custom_message", ...mensagem });
   },
 };
 const ctx = { cwd: raiz, isIdle: () => !ocupado, ui: { notify: (texto) => avisos.push(texto) },
@@ -162,6 +164,25 @@ class FalaSoSaiDepoisDeEntrar(CaixaDoChief):
     def test_erro_no_envio_seguinte_nao_repete_a_fala(self):
         enviadas = self.pi(FALA, COBRANCA, "passa", "entra", "para", "passa", envios=["ok", "erro"])
         self.assertEqual(enviadas, [FALA, COBRANCA])
+
+    def test_fala_que_chega_durante_envio_tambem_espera_confirmacao(self):
+        enviadas = self.pi(
+            FALA,
+            "passa",
+            "para",
+            "passa",
+            "para",
+            "passa",
+            "entra",
+            "para",
+            "passa",
+            envios=[dict(chega=OUTRA, entra=True)],
+        )
+        self.assertEqual(enviadas, [FALA, OUTRA, OUTRA + REPETIDA])
+        ids = [m["details"]["falas"] for m in self.saida["enviadas"]]
+        self.assertNotEqual(ids[0], ids[1])
+        self.assertEqual(ids[1], ids[2])
+        self.assertEqual(self.guardadas(), [])
 
     def test_envio_adiado_pelo_fim_da_volta_nao_conta_como_perdido(self):
         adiada = [FALA, "passa", "passa", "passa"]
