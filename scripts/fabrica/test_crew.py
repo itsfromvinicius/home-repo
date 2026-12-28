@@ -93,6 +93,7 @@ class Crew(unittest.TestCase):
         classificados = comuns | pessoa
         self.assertFalse(classificados.keys() - nomes)
         self.assertTrue(all(motivo.strip() for motivo in classificados.values()))
+        self.assertFalse(porta_crew.comum("scripts/crew_ciclo.py.bak"))
         for nome in (nomes - classificados.keys()) | {"novo_sem_classificacao"}:
             with self.subTest(nome=nome):
                 caminho = f"scripts/crew_{nome}.py"
