@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -62,6 +64,27 @@ class Medidor(MedidorCase):
         self.relogio += 31 * 60
         self.assertEqual(self.medidor.rodada()["alertado"], "2026-12-26")
 
+    def test_gravacao_que_falha_nao_repete_o_alerta_do_dia(self):
+        self.conversa(aviso("2026-12-26T12:00:00Z"), turno("2026-12-26T12:00:01Z", 400000))
+        medida = os.path.join(self.state, "_chief", "medidor.json")
+        os.makedirs(medida)
+        for _ in range(3):
+            self.medidor.rodada()
+            self.relogio += 60
+        self.assertEqual(len(self.entregues), 1)
+        os.rmdir(medida)
+        self.medidor.rodada()
+        self.assertEqual(self.crew.file_state(medida)["alertado"], "2026-12-26")
+        self.assertEqual(len(self.entregues), 1)
+
+    def test_gravacao_que_falha_nao_cala_o_alerta_do_dia_seguinte(self):
+        self.conversa(aviso("2026-12-26T12:00:00Z"), turno("2026-12-26T12:00:01Z", 4000000))
+        os.makedirs(os.path.join(self.state, "_chief", "medidor.json"))
+        self.medidor.rodada()
+        self.relogio += 86400
+        self.medidor.rodada()
+        self.assertEqual(len(self.entregues), 2)
+
     def test_desligado_mede_e_nao_alerta(self):
         os.remove(os.path.join(self.state, "_chief", "filtro.json"))
         config = dict(quota_semanal_usd=1000, meta_pct=3, padrao="chief-atencao", sessoes=self.sessoes)
@@ -98,6 +121,16 @@ class LigarEVoltar(MedidorCase):
         self.patch(self.crew.module("crew_chefes"), "escrever", lambda chefe, texto: ditos.append(texto))
         self.medidor.voltar()
         self.assertIn("três", ditos[0])
+
+    def test_voltar_desliga_e_conta_quando_a_cobranca_falha(self):
+        self.medidor.ligar()
+        for texto in ("um", "dois", "três"):
+            self.diz(texto, tipo="decisao")
+        self.patch(self.crew.module("crew_chefes"), "escrever", mock.Mock(side_effect=OSError("caixa trancada")))
+        with contextlib.redirect_stderr(io.StringIO()) as erros:
+            self.assertFalse(self.medidor.voltar()["ligado"])
+        self.assertEqual(json.loads(erros.getvalue()), dict(ok=False, step="avisos", error="caixa trancada"))
+        self.assertFalse(self.filtro.ligado())
 
     def test_ligar_de_novo_nao_sobrescreve_o_ajuste(self):
         self.configurar(frentes={}, teto_hora=9)
