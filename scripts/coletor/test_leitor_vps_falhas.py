@@ -127,7 +127,7 @@ class NaRotina(Base):
 
     def rodada(self, aba):
         antes = len(aba.visitas)
-        resultado = rotina_vps.rodada(self.persona, self.mundo(aba), lambda: self.desligados.append(1), lambda: 0.0)
+        resultado = rotina_vps.rodada(self.persona, self.mundo(aba), lambda _: self.desligados.append(1), lambda: 0.0)
         self.agora += timedelta(minutes=30)
         return resultado, aba.visitas[antes:]
 

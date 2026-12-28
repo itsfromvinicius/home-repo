@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from datetime import timedelta
 from pathlib import Path
@@ -5,6 +6,7 @@ from unittest import mock
 
 from scripts.coletor import refs_x_pagina, rotina_vps
 from scripts.coletor.test_leitor_vps import AGORA, Aba, Base, bruto, dia_comum
+from scripts.coletor.test_parada_vps import SystemdFalso
 
 
 class Rotina(Base):
@@ -15,11 +17,11 @@ class Rotina(Base):
 
     def rodada(self, aba):
         self.desligados = getattr(self, "desligados", [])
-        return rotina_vps.rodada(self.persona, self.mundo(aba), lambda: self.desligados.append("timer"), lambda: 0.0)
+        return rotina_vps.rodada(self.persona, self.mundo(aba), lambda _: self.desligados.append("timer"), lambda: 0.0)
 
     def sininho(self, aba):
         self.desligados = getattr(self, "desligados", [])
-        return rotina_vps.sininho(self.persona, self.mundo(aba), lambda: self.desligados.append("timer"), lambda: 0.0)
+        return rotina_vps.sininho(self.persona, self.mundo(aba), lambda _: self.desligados.append("timer"), lambda: 0.0)
 
     def test_o_sininho_e_separado_e_as_outras_partes_vao_uma_por_rodada(self):
         partes = []
@@ -57,14 +59,27 @@ class Rotina(Base):
             [r["id"] for r in self.jsonl("bruto/x-robo.jsonl") if r["secao"] == "marcados"], ["x-robo:marcados:100021"]
         )
 
-    def test_o_timer_do_sininho_guarda_a_frequencia_no_fuso_dele_e_parada_desliga_os_dois(self):
+    def test_o_timer_do_sininho_guarda_a_frequencia_no_fuso_dele(self):
         timer = (Path(rotina_vps.__file__).parent / "sininho-vps.timer").read_text(encoding="utf-8")
         horas = [linha.split("=", 1)[1] for linha in timer.splitlines() if linha.startswith("OnCalendar=")]
         self.assertEqual(horas, ["*-*-* 08..23:00/10 America/Sao_Paulo", "*-*-* 00,03,06:00 America/Sao_Paulo"])
         self.assertIn("RandomizedDelaySec=3min", timer)
-        with mock.patch.object(rotina_vps.subprocess, "run") as rodar:
-            rotina_vps.desligar()
-        self.assertEqual(rodar.call_args.args[0][-2:], list(rotina_vps.TIMERS))
+
+    def test_captcha_desliga_o_unico_timer_instalado_sem_aviso_extra(self):
+        sistema = SystemdFalso(["sininho-vps.timer"])
+        mundo = self.mundo(Aba(estado={"captcha": True}))
+        with mock.patch.object(subprocess, "run", sistema):
+            self.assertEqual(rotina_vps.sininho(self.persona, mundo), "parou")
+        self.assertEqual(sistema.ligados, set())
+        self.assertEqual(len(self.avisos), 1)
+
+    def test_rodada_repassa_falha_ao_desligar_para_o_mesmo_canal(self):
+        mundo = self.mundo(Aba(estado={"captcha": True}))
+        sistema = SystemdFalso(["leitor-vps.timer"], falhas={"leitor-vps.timer": FileNotFoundError()})
+        with mock.patch.object(subprocess, "run", sistema):
+            self.assertEqual(rotina_vps.rodada(self.persona, mundo), "parou")
+        self.assertEqual(len(self.avisos), 2)
+        self.assertIn("não consegui desligar: leitor-vps.timer.", self.avisos[-1])
 
     def test_parada_no_sininho_para_tudo_e_de_madrugada_ele_le(self):
         self.agora = AGORA.replace(hour=6)

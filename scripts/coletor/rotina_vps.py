@@ -9,11 +9,10 @@ from functools import partial
 from pathlib import Path
 
 from scripts.aprender import modelo
-from scripts.coletor import guarda, leitor_vps, rascunhos_x, vps_chrome
+from scripts.coletor import guarda, leitor_vps, parada_vps, rascunhos_x, vps_chrome
 
 DAS, ATE = 7, 23
 NA_VEZ = (("meus", 7, 1), ("bookmarks", 7, 1), ("seguindo", 7, 1), ("meus", 19, 2))
-TIMERS = ("leitor-vps.timer", "sininho-vps.timer")
 
 
 def devidas(feitas, hora, descansa=lambda _: False):
@@ -23,10 +22,6 @@ def devidas(feitas, hora, descansa=lambda _: False):
         if hora >= desde and feitas.get(parte, 0) < vezes and not descansa(parte)
     ]
     return pendentes[:1]
-
-
-def desligar():
-    subprocess.run(["systemctl", "--user", "disable", "--now", *TIMERS], capture_output=True, timeout=30, check=False)
 
 
 def _medir(pasta, medida):
@@ -126,11 +121,11 @@ def _visita(persona, mundo, desligar, fazer):
         return "adiado"
     except Exception as erro:  # noqa: BLE001
         leitor_vps.parar(persona, mundo, agora.date().isoformat(), erro)
-        desligar()
+        desligar(mundo.avisar)
         return "parou"
 
 
-def rodada(persona, mundo, desligar=desligar, relogio=time.monotonic):
+def rodada(persona, mundo, desligar=parada_vps.desligar, relogio=time.monotonic):
     def partes(agora):
         if not DAS <= agora.hour < ATE:
             return "fora do horário"
@@ -139,7 +134,7 @@ def rodada(persona, mundo, desligar=desligar, relogio=time.monotonic):
     return _visita(persona, mundo, desligar, partes)
 
 
-def sininho(persona, mundo, desligar=desligar, relogio=time.monotonic):
+def sininho(persona, mundo, desligar=parada_vps.desligar, relogio=time.monotonic):
     return _visita(persona, mundo, desligar, partial(_ler_o_sininho, persona, mundo, relogio))
 
 
