@@ -99,6 +99,14 @@ class Registro(unittest.TestCase):
         ):
             registrar.side_effect = alvo.Recusa("sem parecer")
             self.assertEqual(1, alvo.main({"PR_NUMBER": "12"}))
+            registrar.side_effect = None
+            registrar.return_value = "Registro publicado."
+            self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
+            registrar.reset_mock()
+            pr["head"]["ref"] = "pi/outra"
+            self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
+            registrar.assert_not_called()
+            registrar.side_effect = alvo.Recusa("sem parecer")
             pr.update(draft=False, labels=[])
             registrar.reset_mock()
             self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))

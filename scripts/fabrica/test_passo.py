@@ -359,6 +359,17 @@ class Passo(unittest.TestCase):
             passo.juntar(vez)
             gh.assert_not_called()
 
+    def test_perdeu_autorizacao_durante_a_leitura_so_desarma_se_aberta(self):
+        for estado in ("closed", "open"):
+            atual = {**self.github.pr, "state": estado, "labels": [], "auto_merge": {"merge_method": "merge"}}
+            with (
+                mock.patch.object(passo, "ler_estado", return_value=(HEAD, passo.laco.Estado(frozenset(), {}))),
+                mock.patch.object(passo.laco, "decidir", return_value=passo.laco.Passo(passo.laco.JUNTAR, "ok")),
+                mock.patch.object(self.github, "pedir", side_effect=[[self.github.pr], atual]),
+            ):
+                self.rodar()
+        self.assertEqual([("pr", "merge", "12", "--disable-auto")], self.feitos)
+
     def test_saida_durante_a_decisao_nao_mescla(self):
         for mudanca in ({"labels": []}, {"draft": True}, {"head": {**self.github.pr["head"], "ref": "pi/novo"}}):
             with (

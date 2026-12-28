@@ -116,6 +116,18 @@ class Entrada(unittest.TestCase):
         self.respostas[f"repos/{REPO}/pulls/7/files?per_page=100"] = [[]]
         evento = {"pull_request": pr, "label": {"name": "agent:implement"}}
         self.assertIn("rascunho", entrada.resultado(evento, REPO, None))
+        pr.update(state="open", base={"ref": "main"})
+        pedido = {"action": "labeled", "sender": DONO, "repository": {"default_branch": "main"}}
+        self.respostas[f"repos/{REPO}/issues/7/comments?per_page=100"] = [[]]
+        self.respostas[f"repos/{REPO}/pulls/7/reviews?per_page=100"] = [[]]
+        for rotulo, rascunho, esperado in (
+            ("agent:implement", True, ""),
+            ("agent:implement", False, "sim"),
+            ("agent:review", True, "sim"),
+        ):
+            pr["draft"] = rascunho
+            caso = {**pedido, "label": {"name": rotulo}, "pull_request": pr}
+            self.assertEqual(f"liberado={esperado}\n", self.liberado(caso))
         origem["path"] = ".github/workflows/agent-explore.yml"
         self.assertTrue(entrada.rascunho_externo(REPO, pr))
         origem["path"] = ".github/workflows/agent-implement.yml"

@@ -94,10 +94,8 @@ def registrar(ambiente, pasta):
 def main(ambiente):
     cliente = Cliente(ambiente)
     pr = cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}")
-    if pr["draft"] and da_fabrica(pr, cliente.repositorio) and no_laco({**pr, "draft": False}, cliente.repositorio):
-        print("::error::A revisão terminou sem tirar a PR da Fábrica do rascunho. Confira o parecer.")
-        return 1
-    if not no_laco(pr, cliente.repositorio):
+    rascunho = pr["draft"] and da_fabrica(pr, cliente.repositorio)
+    if not no_laco({**pr, "draft": False} if rascunho else pr, cliente.repositorio):
         return 0
     try:
         print(registrar(ambiente, Path("/tmp/delivery")))
