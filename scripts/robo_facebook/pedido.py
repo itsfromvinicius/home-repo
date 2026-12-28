@@ -45,9 +45,13 @@ def _conferir_anexos(anexos):
         raise Recusado(f"no máximo {MAXIMO_DE_IMAGENS} imagens por post")
 
 
-def ler(casa, nome):
+def conferir_nome(nome):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", nome):
         raise Recusado("o nome do post só leva letras minúsculas, números e hífen")
+
+
+def ler(casa, nome):
+    conferir_nome(nome)
     arquivo = casa / "posts" / f"{nome}.json"
     if not arquivo.is_file():
         raise Recusado(f"não achei {arquivo}")

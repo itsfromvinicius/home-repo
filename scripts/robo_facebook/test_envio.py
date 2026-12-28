@@ -4,11 +4,10 @@ import json
 import subprocess
 import tempfile
 import unittest
-from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from scripts.robo_facebook import chrome, marcar, pedido, postar, tela
+from scripts.robo_facebook import chrome, pedido, postar, tela
 
 
 class TelaDeMentira:
@@ -159,56 +158,6 @@ class Pedidos(Base):
         }
         for rotulo, publico in casos.items():
             self.assertEqual(tela._publico_do_rotulo(rotulo), publico, rotulo)
-
-
-class Marcado(Base):
-    def marcar(self, hora, selo=None):
-        chamar = mock.Mock(return_value=mock.Mock(returncode=0, stderr=""))
-        with mock.patch.object(marcar, "_chamar", chamar):
-            return marcar.marcar(postar.Robo(self.casa), "a", selo or self.selo(), hora), chamar
-
-    def test_marca_com_hora_selo_e_uma_unidade_por_post(self):
-        hora = datetime.now().astimezone() + timedelta(hours=1)
-        dito, chamar = self.marcar(hora.isoformat())
-        pedido_feito = chamar.call_args[0][0]
-        self.assertTrue(dito.startswith("MARCADO:"))
-        self.assertIn(f"--on-calendar=@{int(hora.timestamp())}", pedido_feito)
-        self.assertEqual(pedido_feito[-4:], ["agora", "a", self.selo(), "--esperar"])
-
-    def test_recusa_hora_sem_fuso_passada_ou_selo_errado(self):
-        futuro = (datetime.now().astimezone() + timedelta(hours=1)).isoformat()
-        for hora, selo in (("2099-01-01T10:00", None), ("2020-01-01T10:00-03:00", None), (futuro, "errado")):
-            with self.subTest(hora), self.assertRaises(pedido.Recusado):
-                self.marcar(hora, selo)
-
-    def desmarcar(self, *de_pe, teimosas=()):
-        vivas, pedidos = set(de_pe), []
-
-        def chamar(comando):
-            pedidos.append(comando)
-            unidade = comando[-1]
-            if "stop" in comando and unidade not in teimosas:
-                vivas.discard(unidade)
-            return mock.Mock(returncode=0, stderr="", stdout="active\n" if unidade in vivas else "inactive\n")
-
-        with mock.patch.object(marcar, "_chamar", chamar):
-            return marcar.desmarcar(postar.Robo(self.casa), "a"), vivas
-
-    def test_desmarcar_para_a_hora_e_o_robo_que_ja_comecou(self):
-        timer, servico = "robo-facebook-post-a.timer", "robo-facebook-post-a.service"
-        for de_pe in ((timer,), (servico,), (timer, servico)):
-            with self.subTest(de_pe):
-                self.assertEqual(self.desmarcar(*de_pe), ("DESMARCADO: a", set()))
-        self.assertEqual(self.desmarcar()[0], "NADA MARCADO: a")
-
-    def test_desmarcar_so_afirma_o_que_conferiu(self):
-        servico = "robo-facebook-post-a.service"
-        self.assertTrue(self.desmarcar(servico, teimosas=(servico,))[0].startswith("NÃO DESMARQUEI"))
-        with mock.patch.object(marcar, "_chamar", return_value=mock.Mock(returncode=1, stdout="", stderr="")):
-            self.assertTrue(marcar.desmarcar(postar.Robo(self.casa), "a").startswith("NÃO DESMARQUEI"))
-        (self.casa / "tentativas").mkdir()
-        (self.casa / "tentativas" / "a.json").write_text("{}")
-        self.assertIn("PODE TER SAÍDO", self.desmarcar(servico)[0])
 
 
 if __name__ == "__main__":

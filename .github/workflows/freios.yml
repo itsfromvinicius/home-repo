@@ -17,18 +17,19 @@ jobs:
   freios:
     name: Freios
     if: always()
-    needs: [regras, testes, navegador]
+    needs: [regras, testes, navegador, robo]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: As regras, as 4 partes dos testes e o navegador passaram
+      - name: As regras, as 4 partes dos testes, o navegador e o robô passaram
         env:
           REGRAS: ${{ needs.regras.result }}
           TESTES: ${{ needs.testes.result }}
           NAVEGADOR: ${{ needs.navegador.result }}
+          ROBO: ${{ needs.robo.result }}
         run: |
-          echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR"
-          test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success
+          echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR; robô: $ROBO"
+          test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success
 
   regras:
     name: Regras dos freios
@@ -146,8 +147,31 @@ jobs:
       - name: Testes
         env:
           EXIGIR_FFMPEG: "1"
+          ROBO_EM_JOB_PROPRIO: "1"
           PARTE: ${{ matrix.parte }}/4
         run: python -m unittest scripts.freios.partes
+
+  robo:
+    name: Robô do Facebook no servidor falso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Instalar Chromium e FFmpeg
+        run: |
+          python -m pip install --disable-pip-version-check "$(grep '^playwright==' scripts/video/requirements.txt)"
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+      - name: Executar todos os testes do robô sem pulos
+        run: python -m scripts.testes_sem_pulo scripts/robo_facebook
 
   navegador:
     name: Testes do X no navegador

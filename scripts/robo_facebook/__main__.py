@@ -26,6 +26,7 @@ def main(argumentos):
         ("ver", 2): lambda nome: _ver(robo, nome),
         ("ensaio", 2): lambda nome: postar.ensaiar(robo, nome),
         ("agora", 3): lambda nome, selo: postar.enviar(robo, nome, selo),
+        ("marcado", 4): lambda nome, selo, hora: marcar.disparar(robo, nome, selo, hora),
         ("marcar", 4): lambda nome, selo, hora: marcar.marcar(robo, nome, selo, hora),
         ("desmarcar", 2): lambda nome: marcar.desmarcar(robo, nome),
     }

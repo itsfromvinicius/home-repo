@@ -17,6 +17,7 @@ CASA = Path.home() / "video-dados" / "robo-facebook"
 SITE = "https://www.facebook.com"
 PARAR, PARADO = "PARAR", "PARADO"
 PRAZO_DA_ESPERA_S = 20 * 60
+UNIDADES = Path.home() / ".config/systemd/user"
 
 
 def avisar(recado):
@@ -37,6 +38,7 @@ class Robo:
     base: str = SITE
     avisar: Callable = avisar
     tela: object = tela
+    unidades: Path = UNIDADES
 
 
 def _conta(casa):
