@@ -45,11 +45,7 @@ def _ler(pasta):
 
 
 def _lista(itens, vazio="Nada."):
-    return (
-        f"<ul>{''.join(f'<li>{item}</li>' for item in itens)}</ul>"
-        if itens
-        else f"<p>{vazio}</p>"
-    )
+    return f"<ul>{''.join(f'<li>{item}</li>' for item in itens)}</ul>" if itens else f"<p>{vazio}</p>"
 
 
 def _recolhida(itens, a_vista=5):
@@ -60,13 +56,8 @@ def _recolhida(itens, a_vista=5):
 
 
 def _resumo(resumo, titulo):
-    decidiu = [
-        f"{escape(i['pergunta'])} <b>{escape(i['resposta'])}</b>"
-        for i in resumo["decidiu"]
-    ]
-    andou = [
-        f"<b>{escape(i['frente'])}.</b> {escape(i['texto'])}" for i in resumo["andou"]
-    ]
+    decidiu = [f"{escape(i['pergunta'])} <b>{escape(i['resposta'])}</b>" for i in resumo["decidiu"]]
+    andou = [f"<b>{escape(i['frente'])}.</b> {escape(i['texto'])}" for i in resumo["andou"]]
     aberto = [escape(i["texto"]) for i in resumo["aberto"]]
     fora = (
         f'<p class="nota">{resumo["fora"]} itens ficaram de fora por falarem de dinheiro, senha ou assunto pessoal.</p>'
@@ -100,8 +91,7 @@ def _escolha(item, parado, botoes):
         return f'<p class="nota">{escape(JA.get(item["estado"], item["estado"]))}</p>'
     ident = escape(item["id"])
     toques = "".join(
-        f'<button type="button" data-acao="{acao}" data-id="{ident}">{rotulo}</button>'
-        for acao, rotulo in botoes
+        f'<button type="button" data-acao="{acao}" data-id="{ident}">{rotulo}</button>' for acao, rotulo in botoes
     )
     return f'<div class="botoes">{toques}</div><p class="nota" role="status"></p>'
 
@@ -143,12 +133,88 @@ def _voz(dados):
     )
 
 
-def _rodape(fontes):
+def _x_post(post):
+    texto = escape(post["texto"] or "Post sem texto")
+    url = post["link"]
+    return f'<a href="{escape(url)}">{texto}</a>' if url.startswith("https://x.com/i/status/") else texto
+
+
+def _x_numero(numero, sinal=False):
+    if numero is None:
+        return "sem leitura"
+    return f"{numero:+g}" if sinal else f"{numero:g}"
+
+
+def _x_seguidores(dados):
+    total = _x_numero(dados["hoje"])
+    hora = f" às {escape(dados['hora'])}" if dados["hoje"] is not None else ""
+    dia = _x_numero(dados["dia"], sinal=True)
+    semana = _x_numero(dados["semana"], sinal=True)
+    return f"<p><b>Seguidores hoje:</b> {total}{hora} · <b>No dia:</b> {dia} · <b>Em 7 dias:</b> {semana}</p>"
+
+
+def _x_total(totais):
+    if not totais["casos"]:
+        return "sem posts medidos"
+    return f"{_x_numero(totais['total'])} ({totais['medidos']}/{totais['casos']} posts)"
+
+
+def _x_semana(semana):
+    secoes = []
+    for nome, grupos in semana.items():
+        linhas = []
+        for grupo in grupos:
+            pista = " · pista" if grupo["pista"] else ""
+            linhas.append(
+                f"<b>{escape(grupo['grupo'])}</b> ({grupo['casos']} casos{pista}): "
+                f"{_x_numero(grupo['vistas'])} vistas · {_x_numero(grupo['cliques'])} cliques ({grupo['casos_cli']} casos)"
+            )
+        secoes.append(f"<h4>{escape(nome)}</h4>{_lista(linhas, 'Sem leitura.')}")
+    return (
+        "<details><summary>Retrato dos 7 dias</summary><p>Medianas por post da janela de 24h; "
+        f"poucos casos (menos de 8) são pista, não conclusão.</p>{''.join(secoes)}</details>"
+    )
+
+
+def _x_coincidencias(dados):
+    limite = "O X não diz qual post trouxe um seguidor. Mesma hora é coincidência, não prova."
+    if dados is None:
+        return f'<p class="nota">{limite} Ainda sem comparação com o sininho.</p>'
     linhas = [
-        f"<b>{escape(f['nome'])}:</b> {f['veio']} de {f['de']} · {escape(f['nota'])}"
-        for f in fontes
+        f"<b>{escape(hora['hora'])}</b> · avisos: {hora['avisos']}. "
+        f"{_lista(list(map(_x_post, hora['posts'])), 'Sem post nessa hora.')}"
+        for hora in dados["horas"]
     ]
-    return f'<footer><h2>De onde veio</h2>{_lista(linhas)}<p><a href="/coletor">Ver o painel do coletor</a></p></footer>'
+    return (
+        "<details><summary>Coincidência no tempo</summary>"
+        f"<p>{limite} O sininho pode agrupar ou omitir pessoas.</p>"
+        f"<p>{escape(dados['inicio'])} a {escape(dados['fim'])}: "
+        f"avisos individuais: {dados['avisos']} · saldo pela API: {_x_numero(dados['liquido'], sinal=True)}.</p>"
+        f"{_lista(linhas, 'Nenhum aviso individual lido no intervalo.')}</details>"
+    )
+
+
+def _rastreio_x(dados):
+    if not dados:
+        return ""
+    dia = dados["dia"]
+    top = [f"{_x_post(post)} · {post['cliques']}" for post in dia["top"]]
+    return (
+        '<section id="rastreio-x"><h2>X: seguidores e posts</h2>'
+        f"{_x_seguidores(dados['seguidores'])}"
+        '<p class="nota">Medições de 24h feitas no dia (idade de 24 a 50h). Não é o total da conta.</p>'
+        f"<p><b>Cliques no perfil:</b> {_x_total(dia['perfil'])}<br>"
+        f"<b>Visualizações:</b> reply {_x_total(dia['reply'])} · fora de reply {_x_total(dia['fora'])}</p>"
+        f"<h3>Mais cliques no perfil</h3>{_lista(top, 'Nenhum clique informado nessas medições.')}"
+        f"{_x_semana(dados['semana'])}{_x_coincidencias(dados['coincidencias'])}</section>"
+    )
+
+
+def _rodape(fontes):
+    linhas = [f"<b>{escape(f['nome'])}:</b> {f['veio']} de {f['de']} · {escape(f['nota'])}" for f in fontes]
+    return (
+        f'<footer><h2>De onde veio</h2>{_lista(linhas)}<p><a href="/coletor">Ver o painel do coletor</a></p></footer>'
+    )
 
 
 def _ja_quer(pasta):
@@ -186,16 +252,12 @@ def _corpo(dados, hoje, ja_quer):
     if dados is None:
         return '<h1>Seu dia</h1><p class="alerta">A página ainda não foi montada.</p>'
     dia = date.fromisoformat(dados["dia"])
-    aviso = (
-        ""
-        if dia == hoje
-        else f'<p class="alerta">A página de hoje não foi montada. Esta é a de {dia:%d/%m}.</p>'
-    )
+    aviso = "" if dia == hoje else f'<p class="alerta">A página de hoje não foi montada. Esta é a de {dia:%d/%m}.</p>'
     ate = f'<p class="nota">Atualizada às {escape(dados["atualizado"][11:16])} (Fortaleza).</p>'
     return (
         f"<h1>Seu dia: {SEMANA[dia.weekday()]}, {dia:%d/%m}</h1>{aviso}{ate}"
         f"{_resumo(dados['resumo'], _titulo(dados, dia))}{_projetos(dados['projetos'])}"
-        f"{_voz(dados)}{_rodape(dados['rodape'])}{_decide(dia, ja_quer)}"
+        f"{_rastreio_x(dados.get('rastreio_x'))}{_voz(dados)}{_rodape(dados['rodape'])}{_decide(dia, ja_quer)}"
     )
 
 
@@ -216,22 +278,14 @@ def _atualizar(pasta, agora, rodar):
         falhou = feito.returncode != 0
     except (OSError, subprocess.TimeoutExpired):
         falhou = True
-    aviso = (
-        '<p class="alerta">Não consegui atualizar agora. Veja a hora abaixo.</p>'
-        if falhou
-        else ""
-    )
+    aviso = '<p class="alerta">Não consegui atualizar agora. Veja a hora abaixo.</p>' if falhou else ""
     return _ler(pasta), aviso
 
 
 def _barra(pasta):
     arquivo = pasta / "barra.txt"
     url = arquivo.read_text(encoding="utf-8").strip() if arquivo.exists() else ""
-    return (
-        f'<script src="{escape(url)}" defer></script>'
-        if url.startswith("https://")
-        else ""
-    )
+    return f'<script src="{escape(url)}" defer></script>' if url.startswith("https://") else ""
 
 
 def responder(pasta, agora, rodar=subprocess.run):
@@ -307,19 +361,13 @@ def _veredito(rodar, pedido, pasta):
         falhou = True
     if falhou:
         return _frase(409, "Não consegui avisar. Toque de novo.")
-    with open(
-        arquivo, "a", encoding="utf-8", opener=lambda c, m: os.open(c, m, 0o600)
-    ) as saida:
+    with open(arquivo, "a", encoding="utf-8", opener=lambda c, m: os.open(c, m, 0o600)) as saida:
         saida.write(linha + "\n")
     return _frase(200, "Recebido.")
 
 
 def _valido(acao, ident):
-    return (
-        (acao in FEITO or acao in RESPOSTAS)
-        and isinstance(ident, str)
-        and bool(IDENT.fullmatch(ident))
-    )
+    return (acao in FEITO or acao in RESPOSTAS) and isinstance(ident, str) and bool(IDENT.fullmatch(ident))
 
 
 def agir(pedido, rodar=subprocess.run, pasta=PASTA):
