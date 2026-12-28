@@ -132,18 +132,20 @@ def categorias_desde(base, pasta):
     return entrada_na_base(base, pasta, LISTA_DE_CATEGORIAS)
 
 
-def entrada_na_base(base, pasta, arquivo):
+def entrada_na_base(base, pasta, arquivo, exigir_historico=False):
     if not base:
         return ""
     comando = ["git", "-C", pasta, "log", "--first-parent", "--diff-filter=A", "-1", "--format=%cI", f"origin/{base}"]
     feito = subprocess.run([*comando, "--", arquivo], capture_output=True, text=True, check=False)
+    if exigir_historico and feito.returncode:
+        raise ErroDoGitHub(f"não li o histórico de origin/{base} no GITHUB_WORKSPACE")
     return feito.stdout.strip() if feito.returncode == 0 else ""
 
 
-def pr_lida(dados, repositorio, pasta):
+def pr_lida(dados, repositorio, pasta, exigir_historico=False):
     desde = categorias_desde(dados.get("base"), pasta)
     entrega = faltas_da_entrega(dados["corpo"], dados.get("base"), dados["head"], pasta)
-    cartao = entrada_na_base(dados.get("base"), pasta, "scripts/freios/cartao_da_pr.py")
+    cartao = entrada_na_base(dados.get("base"), pasta, "scripts/freios/cartao_da_pr.py", exigir_historico)
     return Pr(repositorio=repositorio, categorias_desde=desde, entrega=entrega, cartao_desde=cartao, **dados)
 
 
@@ -360,7 +362,11 @@ def conferir(pr):
 
 def ler_da_api(env):
     dados = ler_pr(Cliente(env), env["PR"])
-    return pr_lida(dados, env["GITHUB_REPOSITORY"], env.get("GITHUB_WORKSPACE") or ".")
+    checkout = env.get("GITHUB_WORKSPACE")
+    actions = env.get("GITHUB_ACTIONS") == "true"
+    if actions and not checkout:
+        raise ErroDoGitHub("sem GITHUB_WORKSPACE para consultar o histórico da base")
+    return pr_lida(dados, env["GITHUB_REPOSITORY"], checkout or ".", exigir_historico=actions)
 
 
 def main(env):

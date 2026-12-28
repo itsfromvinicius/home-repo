@@ -27,7 +27,7 @@ def faltas_do_cartao(corpo):
     bloco = linhas[1:fim]
     textos = [linha.texto for linha in bloco if linha.puro]
     faltas = []
-    if sum(len(linha.crua.strip()) for linha in bloco) > LIMITE:
+    if len("\n".join(linha.crua for linha in bloco)) > LIMITE:
         faltas.append(f"encurte o cartão para até {LIMITE} caracteres")
     if len(bloco) != len(CAMPOS):
         faltas.append(f"deixe só as {len(CAMPOS)} linhas do cartão antes do próximo título")
