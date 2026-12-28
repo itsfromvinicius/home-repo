@@ -7,7 +7,15 @@ from pathlib import Path
 from scripts.fabrica import lista_local
 from scripts.freios.de_fora import ler_lista
 from scripts.freios.instalar import (
-    Falha, chamadas_de_protecao, chamar, commitar, descrever, e_privado, preparar_pasta, protecao_atual, rodar,
+    Falha,
+    chamadas_de_protecao,
+    chamar,
+    commitar,
+    descrever,
+    e_privado,
+    preparar_pasta,
+    protecao_atual,
+    rodar,
 )
 
 CHAMADA = ".github/workflows/fabrica.yml"
@@ -15,8 +23,14 @@ MODELO = Path(__file__).with_name("chamada.yml")
 CHECKS = ("Fábrica / Freios", "Fábrica / Auditoria de dependências")
 PREFIXO = "fabrica/chamada-"
 CORPO = (
+    "## Para decidir\n\n- Muda: quem envia código passa pelas verificações da Fábrica.\n"
+    "- Blast Radius: uma falha pode bloquear entregas neste projeto.\n"
+    "- Desfazer: remova a chamada e restaure as exigências anteriores da branch.\n"
+    "- Provado: a chamada aponta para {etiqueta}.\n- Falta provar: execução no projeto.\n"
+    "- Decisão: aprovar a ligação à Fábrica.\n- Recomendo: espere a primeira execução passar.\n"
+    "- Tela: não muda\n- Door: two-way\n- Atenção: ALTA\n\n"
     "## Summary\n\nLiga este repositório às travas do home-repo, pela etiqueta `{etiqueta}`. As travas não são copiadas: "
-    "só este arquivo de chamada entra aqui.\n\n## Merge Danger\n\nAtenção: ALTA\n\nCategoria: freio\n\nSem issue\n"
+    "só este arquivo de chamada entra aqui.\n\n## Merge Danger\n\nCategoria: freio\n\nSem issue\n"
 )
 
 
@@ -29,11 +43,13 @@ def exigir_ligado(slug, lista):
     if dados is None:
         raise Falha(f"{slug} não está em scripts/fabrica/lista.json: ponha-o lá, por PR, antes de ligar")
     if not dados["ligado"]:
-        raise Falha(f"{slug} está desligado em scripts/fabrica/lista.json: mude \"ligado\" lá, por PR, antes de ligar")
+        raise Falha(f'{slug} está desligado em scripts/fabrica/lista.json: mude "ligado" lá, por PR, antes de ligar')
 
 
 def pr_aberta(slug, rodar_=rodar):
-    prs = json.loads(rodar_(["gh", "pr", "list", "--repo", slug, "--state", "open", "--json", "headRefName,url"]) or "[]")
+    prs = json.loads(
+        rodar_(["gh", "pr", "list", "--repo", slug, "--state", "open", "--json", "headRefName,url"]) or "[]"
+    )
     return next((pr["url"] for pr in prs if pr["headRefName"].startswith(PREFIXO)), None)
 
 
@@ -45,15 +61,35 @@ def abrir_pr(slug, pasta, ramo, etiqueta):
     rodar(["git", "checkout", "-q", "-b", branch], cwd=pasta)
     commitar(pasta, f"Liga a fábrica do home-repo pela etiqueta {etiqueta}")
     rodar(["git", "push", "-q", "-u", "origin", branch], cwd=pasta)
-    url = rodar(["gh", "pr", "create", "--repo", slug, "--base", ramo, "--head", branch, "--title",
-                 "Liga a fábrica do home-repo", "--body", CORPO.format(etiqueta=etiqueta)], cwd=pasta)
-    return (f"PR aberta: {url.strip()}. Se este repo exige o Registro da PR, faltam nela a seção Prova real e a revisão. "
-            f"Rode de novo depois de mesclar, para proteger a {ramo}.")
+    url = rodar(
+        [
+            "gh",
+            "pr",
+            "create",
+            "--repo",
+            slug,
+            "--base",
+            ramo,
+            "--head",
+            branch,
+            "--title",
+            "Liga a fábrica do home-repo",
+            "--body",
+            CORPO.format(etiqueta=etiqueta),
+        ],
+        cwd=pasta,
+    )
+    return (
+        f"PR aberta: {url.strip()}. Se este repo exige o Registro da PR, faltam nela a seção Prova real e a revisão. "
+        f"Rode de novo depois de mesclar, para proteger a {ramo}."
+    )
 
 
 def seguranca_ligada(slug, rodar_=rodar):
     dados = json.loads(rodar_(["gh", "api", f"repos/{slug}"])).get("security_and_analysis") or {}
-    return all(dados.get(s, {}).get("status") == "enabled" for s in ("secret_scanning", "secret_scanning_push_protection"))
+    return all(
+        dados.get(s, {}).get("status") == "enabled" for s in ("secret_scanning", "secret_scanning_push_protection")
+    )
 
 
 def protecao_que_falta(slug, ramo, rodar_=rodar):
@@ -62,16 +98,22 @@ def protecao_que_falta(slug, ramo, rodar_=rodar):
 
 
 def aviso_das_abertas(slug, rodar_=rodar):
-    prs = json.loads(rodar_(["gh", "pr", "list", "--repo", slug, "--state", "open", "--limit", "100", "--json", "number"]) or "[]")
+    prs = json.loads(
+        rodar_(["gh", "pr", "list", "--repo", slug, "--state", "open", "--limit", "100", "--json", "number"]) or "[]"
+    )
     if not prs:
         return ""
     numeros = ", ".join(str(pr["number"]) for pr in prs)
-    return f"Aviso: estas PRs já abertas só rodam a fábrica depois de um commit novo ou de fechar e reabrir: {numeros}\n"
+    return (
+        f"Aviso: estas PRs já abertas só rodam a fábrica depois de um commit novo ou de fechar e reabrir: {numeros}\n"
+    )
 
 
 def proteger(slug, ramo, simular, saida):
     if e_privado(slug):
-        saida.write(f"Aviso: {slug} é privado, e a conta Free não protege a {ramo} de repo privado: os checks só avisam.\n")
+        saida.write(
+            f"Aviso: {slug} é privado, e a conta Free não protege a {ramo} de repo privado: os checks só avisam.\n"
+        )
         return
     chamadas = protecao_que_falta(slug, ramo)
     if not chamadas:
@@ -91,8 +133,10 @@ def com_o_repo(slug, saida, fazer):
         exigir_ligado(slug, {"repos": {slug: publico}})
         return fazer(saida)
     if privado is None:
-        raise Falha(f"esse repositório não está na lista pública nem na lista local ({lista_local.caminho()}): "
-                    "se é privado, ponha-o só na lista local, nunca na pública")
+        raise Falha(
+            f"esse repositório não está na lista pública nem na lista local ({lista_local.caminho()}): "
+            "se é privado, ponha-o só na lista local, nunca na pública"
+        )
     try:
         exigir_ligado(slug, {"repos": {slug: privado}})
         return fazer(lista_local.Mascarada(saida, slug))
