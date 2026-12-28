@@ -73,6 +73,18 @@ class Arquitetura(Frente):
             with self.subTest(arquivo=arquivo):
                 self.assertIn(f"  {arquivo}: {fronteira}", saida)
 
+    def test_import_em_varias_linhas_e_consumidor(self):
+        self.escrever(
+            {
+                "scripts/varias.py": "from scripts.x import (\n    dentro,\n    porta,\n)\n",
+                "scripts/de_outro.py": "from scripts.x import (\n    dentro,\n)\nfrom scripts.y import porta\n",
+                "scripts/sem_import.py": "from scripts.x import dentro\nporta = 1\n",
+            }
+        )
+        self.git("add", "-A")
+        saida = self.arquitetura("scripts/x/porta.py")
+        self.assertIn("consumidores: scripts/usa.py, scripts/usa_ponto.py, scripts/varias.py\n", saida)
+
     def test_consumidor_em_fim_de_frase_fora_do_stage_e_sem_contar_a_si(self):
         self.escrever({"docs/fonte.md": f"{REGRA}\nEste é docs/fonte.md\n", "docs/b.md": "Leia docs/fonte.md.\n"})
         saida = self.arquitetura("docs/fonte.md")

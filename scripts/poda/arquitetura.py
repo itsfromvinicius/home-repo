@@ -56,26 +56,29 @@ def _importacao(arquivo):
     pacote, _, nome = modulo.rpartition(".")
     padrao = rf"(?<![\w.]){re.escape(modulo)}(?!\w)"
     if pacote:
-        padrao += rf"|from {re.escape(pacote)} import [^#\n]*(?<![\w.]){re.escape(nome)}(?!\w)"
+        padrao += rf"|from {re.escape(pacote)} import (?:\([^)]*|[^#\n(]*)(?<![\w.]){re.escape(nome)}(?!\w)"
     return re.compile(padrao)
 
 
-def _cita(origem, linha, arquivo, importacao):
-    if importacao and importacao.search(linha):
-        return True
-    return any(arquivo in candidatos_de_caminho(origem, t.rstrip(".")) for t in TOKEN.findall(linha))
+def _cita(origem, linhas, arquivo):
+    return any(
+        arquivo in candidatos_de_caminho(origem, t.rstrip(".")) for linha in linhas for t in TOKEN.findall(linha)
+    )
 
 
 def _consumidores(arvore, arquivo):
     nome = posixpath.basename(arquivo)
     importacao = _importacao(arquivo)
     termos = [nome, nome.removesuffix(".py")] if importacao else [nome]
-    achados = {
+    por_origem = defaultdict(list)
+    for origem, linha in arvore.linhas_com(termos):
+        if origem != arquivo:
+            por_origem[origem].append(linha)
+    return tuple(
         origem
-        for origem, linha in arvore.linhas_com(termos)
-        if origem != arquivo and _cita(origem, linha, arquivo, importacao)
-    }
-    return tuple(sorted(achados))
+        for origem, linhas in sorted(por_origem.items())
+        if _cita(origem, linhas, arquivo) or (importacao and importacao.search(arvore.texto_agora(origem) or ""))
+    )
 
 
 def _guias_do_repo(arvore):
