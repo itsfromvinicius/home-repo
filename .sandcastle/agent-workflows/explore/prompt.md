@@ -39,7 +39,9 @@ Include filenames, and lines of code. Remember that the agent that implements wi
      - the blast radius, in prose: the 2–3 places that matter (modules under scripts/, commands, saved data). A schema change or a migration goes first, and loudly;
      - whether it's a one-way or a two-way door
      - the duplicates closed onto it, crediting by number any detail only they had;
-     - last, on a `needs-a-human`, the questions for the owner. Write them in product language, for somebody who does not read code, each with your recommended answer. A purely technical choice is not a question for the owner: make the recommendation yourself and say why. On a `blocked`, last, what it is waiting for.
+     - last, any open questions. Omit this section if there are none. Give a recommended answer and a reason for each question. Prefix each with `TÉCNICA` (chief decides) or `PRODUTO` (owner decides).
+       Product behavior and rules, spending, publishing, irreversible decisions and permission to merge belong to the owner. Architecture is technical unless it changes the product, affects cost or is hard to undo.
+       Write each `PRODUTO` question in product language, for somebody who does not read code. A purely technical choice is not a question for the owner: make the recommendation yourself and say why. On a `blocked`, last, what it is waiting for.
    - When an issue shows in the UI, save a screenshot of it as /tmp/evidence/<issue-number>-<name>.png. Reference it in that issue's comment by its absolute path, e.g. `![now](/tmp/evidence/12-now.png)`. The workflow uploads them.
 
 You and every subagent are read-only, apart from /tmp/evidence/. The plan is your only output, and you will be asked for it as structured output. The workflow checks it, posts every comment and closes every duplicate.
