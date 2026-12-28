@@ -1,12 +1,12 @@
 diff --git a/docs/agents/prova-dos-checks.md b/docs/agents/prova-dos-checks.md
 new file mode 100644
-index 00000000..e40e3a95
+index 00000000..ff1ad26e
 --- /dev/null
 +++ b/docs/agents/prova-dos-checks.md
 @@ -0,0 +1,26 @@
 +# Prova dos checks (piloto em sombra)
 +
-+`python -m scripts.prova_dos_checks --ref <branch>` julga pelo comportamento o check agregado `Freios` de `.github/workflows/freios.yml`. Não roda no CI, não bloqueia e não dispensa teste.
++`python -m scripts.prova_dos_checks --ref <branch>` julga pelo comportamento o check agregado `Freios` de `.github/workflows/freios.yml`. O comando não roda no CI, não bloqueia e não dispensa teste; os testes dele usam um workflow de exemplo, não o do repo.
 +
 +| Saída | Veredito | O que significa |
 +|---|---|---|
@@ -25,17 +25,17 @@ index 00000000..e40e3a95
 +- Lê só o subconjunto de YAML que o agregado usa hoje: um passo, mapas em bloco. O resto é INCONCLUSIVO.
 +- O passo roda em `bash` restrito, sem `PATH`, com prazo. Não é isolamento contra código hostil: julgue só referências deste repo. `--comparar` executa os testes da referência sem restrição.
 +- Um passo que use variável que ele não define, além de `CI` e `GITHUB_ACTIONS`, ou que desvie a saída de erro, é INCONCLUSIVO.
-+- Não julga os outros jobs (só o `continue-on-error` deles), a `auditoria` nem a proteção da branch.
++- Não julga os gatilhos, os outros jobs (só o `continue-on-error` deles; passos e matriz ficam de fora), a `auditoria` nem a proteção da branch.
 +
 +## Antes de agendar
 +
 +Rodada periódica só depois de o Dono ver o custo medido, com orçamento e deduplicação definidos.
 diff --git a/scripts/prova_dos_checks/__main__.py b/scripts/prova_dos_checks/__main__.py
 new file mode 100644
-index 00000000..235e0cc6
+index 00000000..1ac0778a
 --- /dev/null
 +++ b/scripts/prova_dos_checks/__main__.py
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +import argparse
 +import sys
 +from pathlib import Path
@@ -44,6 +44,7 @@ index 00000000..235e0cc6
 +from scripts.prova_dos_checks import agregado, comparacao, referencia
 +from scripts.prova_dos_checks.formato import Inconclusivo
 +
++ALCANCE = "alcance: só o agregado Freios; gatilhos, passos e matriz dos outros jobs não são julgados"
 +SAIDAS = {agregado.ACEITO: 0, agregado.REGRESSAO: 1, agregado.INCONCLUSIVO: 2}
 +
 +
@@ -67,6 +68,7 @@ index 00000000..235e0cc6
 +        print(f"{parecer.combinacoes} combinações de resultado executadas, {parecer.verdes} verdes (esperada: 1)")
 +    for motivo in parecer.motivos:
 +        print(f"- {motivo}")
++    print(ALCANCE)
 +    return SAIDAS[parecer.veredito]
 +
 +
@@ -82,7 +84,7 @@ index 00000000..235e0cc6
 +    vivos_controle = sum(linha.parecer.veredito != agregado.REGRESSAO for linha in afrouxam)
 +    print(f"\nmutantes vivos: teste textual {vivos_textual} de {len(afrouxam)}, controle {vivos_controle}")
 +    print(f"custo por julgamento: teste textual {dados.textual_s:.2f} s, controle {dados.controle_s:.2f} s")
-+    print("alcance: o controle só julga o agregado Freios; nenhum teste deve sair por causa dele")
++    print(f"{ALCANCE}; nenhum teste deve sair por causa dele")
 +    return 0 if all(linha.controle_acertou for linha in dados.linhas) else 1
 +
 +
