@@ -237,17 +237,26 @@ def conferir_pedido(ficha, sha):
         raise Fail(PASSO, "não consegui tirar %s do rascunho" % ficha["pr"])
 
 
+def cancelar(alvo):
+    nomes = crew.module("crew_nomes_antigos").atuais()
+    slugs = {alvo.slug} | {antigo for antigo, atual in nomes.items() if atual == alvo.slug}
+    arquivos = {caminho(alvo._replace(slug=slug)) for slug in slugs}
+    with trancado():
+        pendentes = [arquivo for arquivo in arquivos if os.path.exists(arquivo)]
+        if not pendentes:
+            raise Fail(PASSO, "não há pedido de merge para %s" % alvo.chave)
+        for arquivo in pendentes:
+            os.remove(arquivo)
+    return dict(ok=True, pr=alvo.chave, cancelado=True)
+
+
 def comando(a):
     if os.environ.get("CREW_AGENT_NAME"):
         raise Fail(PASSO, "quem junta PR é o chief; worker entrega o SHA e para")
     alvo = alvo_de(a.alvo)
-    arquivo = caminho(alvo)
     if a.cancelar:
-        with trancado():
-            if not os.path.exists(arquivo):
-                raise Fail(PASSO, "não há pedido de merge para %s" % alvo.chave)
-            os.remove(arquivo)
-        return dict(ok=True, pr=alvo.chave, cancelado=True)
+        return cancelar(alvo)
+    arquivo = caminho(alvo)
     ficha = dict(
         pr=alvo.chave,
         slug=alvo.slug,
