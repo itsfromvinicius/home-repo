@@ -60,19 +60,19 @@ def revisada(repo, pr):
 
 
 def rascunho_externo(repo, pr):
-    if not pr.get("draft"):
-        return False
-    if not porteiro.da_fabrica(pr, repo):
-        return True
-    origem = gh(f"repos/{repo}/actions/runs/{pr['head']['ref'].rsplit('-', 1)[1]}")
-    return origem["path"] != ".github/workflows/agent-implement.yml" or origem["event"] != "issues"
+    return bool(pr.get("draft")) and not da_implementacao(repo, pr)
+
+
+def da_implementacao(repo, pr):
+    return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
 
 
 def revisao_manual(repo, pr):
     if rascunho_externo(repo, pr):
         return "tire a PR do rascunho antes de etiquetar"
     caminho = f"repos/{repo}/pulls/{pr['number']}"
-    motivo = porteiro.dos_arquivos(paginas(f"{caminho}/files?per_page=100"))
+    arquivos = paginas(f"{caminho}/files?per_page=100")
+    motivo = porteiro.dos_arquivos(arquivos, lambda: pr.get("draft") or da_implementacao(repo, pr))
     mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
 
