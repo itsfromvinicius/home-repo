@@ -10,20 +10,11 @@ from scripts.freios.registro_da_pr import conferir, pr_lida
 REPO = "itsfromvinicius/fabrica-teste"
 RAMO = "agent/issue-7-99"
 VELHO, HEAD = "a" * 40, "b" * 40
-CORPO = f"""## Para decidir
+CORPO = f"""## Summary
 
-- **Muda:** corrige a leitura.
-- **Blast Radius:** leitor.
-- **Desfazer:** reverter a mudança.
-- **Provado:** teste local.
-- **Falta provar:** primeiro uso.
-- **Decisão:** só o merge.
-- **Recomendo:** conferir os testes.
-- **Tela:** não muda
-- **Door:** two-way
-- **Atenção:** BAIXA
+**Door:** two-way
 
-## Summary
+**Atenção:** BAIXA
 
 **Categoria:** conserto
 

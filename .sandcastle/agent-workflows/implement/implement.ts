@@ -6,7 +6,7 @@ import { claudeAgent, idleTimeoutSeconds, required } from "../shared/common";
 await sandcastle.run({
   name: "implement",
   promptArgs: { BASE_REF: required("BASE_REF") },
-  agent: claudeAgent(),
+  agent: claudeAgent("implementation"),
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
