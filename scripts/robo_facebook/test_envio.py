@@ -1,5 +1,7 @@
 import contextlib
+import io
 import json
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -105,6 +107,27 @@ class Envio(Base):
         with mock.patch.object(self.robo, "navegador", side_effect=chrome.SemVez("SEM FOLGA")):
             self.assertTrue(self.enviar().startswith("ESPERA:"))
         self.assertTrue(self.enviar().startswith("SAIU:"))
+
+
+class Aviso(unittest.TestCase):
+    def avisar(self, **feito):
+        dito = io.StringIO()
+        with mock.patch.object(postar.subprocess, "run", **feito) as chamado, contextlib.redirect_stderr(dito):
+            postar.avisar("recado")
+        return chamado.call_args.args[0], dito.getvalue()
+
+    def test_vai_para_o_chief_que_recebe_sem_painel_aberto(self):
+        comando, dito = self.avisar(return_value=mock.Mock(returncode=0))
+        self.assertEqual((comando[-3:], dito), (["tell", "chief", "recado"], ""))
+
+    def test_aviso_que_nao_sai_nao_derruba_o_veredito(self):
+        for feito in (
+            {"return_value": mock.Mock(returncode=1)},
+            {"side_effect": subprocess.TimeoutExpired("x", 1)},
+            {"side_effect": OSError()},
+        ):
+            with self.subTest(feito):
+                self.assertIn("não saiu", self.avisar(**feito)[1])
 
 
 class Pedidos(Base):

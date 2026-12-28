@@ -15,17 +15,18 @@ from scripts.robo_facebook import chrome, pedido, tela
 RAIZ = Path(__file__).resolve().parents[2]
 CASA = Path.home() / "video-dados" / "robo-facebook"
 SITE = "https://www.facebook.com"
-CHEFE = "home-capas-shorts"
 PARAR, PARADO = "PARAR", "PARADO"
 PRAZO_DA_ESPERA_S = 20 * 60
 
 
 def avisar(recado):
-    feito = subprocess.run(
-        [sys.executable, str(Path.home() / "home-repo/scripts/crew.py"), "tell", CHEFE, recado], timeout=60, check=False
-    )
-    if feito.returncode:
-        sys.stderr.write("o aviso ao chefe não saiu\n")
+    comando = [sys.executable, str(Path.home() / "home-repo/scripts/crew.py"), "tell", "chief", recado]
+    try:
+        chegou = subprocess.run(comando, timeout=60, check=False).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        chegou = False
+    if not chegou:
+        sys.stderr.write("o aviso ao chief não saiu\n")
 
 
 @dataclass
