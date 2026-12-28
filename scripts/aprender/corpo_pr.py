@@ -8,7 +8,8 @@ TITULO = f"## {registro.SECAO_DA_PROVA}"
 RISCO = "Merge Danger"
 ROTULOS = ("**Door:** ", "**Blast Radius:** ", "**Atenção:** ", "**Categoria:** ")
 SECOES = ("Summary", "Evidence", RISCO, registro.SECAO_DA_PROVA)
-FIXOS_DO_RISCO = (*ROTULOS, "**Muda o produto:**", "Sem issue", "Closes ")
+ROTULOS_DO_RISCO = (*ROTULOS, "**Muda o produto:**")
+REPOSITORIO = "itsfromvinicius/home-repo"
 TITULO_FIXO = "título fixo"
 CAMPO_DO_MODELO = "campo do modelo"
 TEXTO_LIVRE = "texto livre"
@@ -53,7 +54,7 @@ def _campos_do_risco(linhas, rotulos):
     campos = [linha for linha in secao if linha.crua.startswith(rotulos)]
     if len(campos) != len(rotulos) or not all(c.crua.startswith(r) for c, r in zip(campos, rotulos)):
         raise Invalido(f"{RISCO} não traz uma vez cada, em negrito e nesta ordem: {' '.join(rotulos)}")
-    if registro.falta_da_issue(secao[secao.index(campos[-1]) + 1 :], "itsfromvinicius/home-repo"):
+    if registro.falta_da_issue(secao[secao.index(campos[-1]) + 1 :], REPOSITORIO):
         raise Invalido("depois da Categoria falta Sem issue ou Closes com a URL completa")
     return campos
 
@@ -103,12 +104,27 @@ def _bloco_do_cartao(linhas):
     return [linha for linha in secao[:fim] if linha.crua.strip()]
 
 
+def _linha_da_issue(linha):
+    return registro.falta_da_issue([linha], REPOSITORIO) is None
+
+
+def _campos_da_prova(linhas):
+    secao = md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA)
+    prova = [linha for linha in secao if registro.linhas_da_prova([linha])]
+    depois = registro.marca_de_prova_depois([linha.texto for linha in prova])
+    rotulos = ("Head", *(registro.CAMPOS_DA_PROVA_DEPOIS if depois else ()))
+    return [
+        linha
+        for linha in prova
+        if registro.marca_de_prova_depois([linha.texto]) or any(md.valores_de([linha.texto], r) for r in rotulos)
+    ]
+
+
 def _campos_do_modelo(linhas):
     cartao = _bloco_do_cartao(linhas) if _tem_cartao(linhas) else []
-    risco = [linha for linha in md.trecho_da_secao(linhas, RISCO) if linha.crua.startswith(FIXOS_DO_RISCO)]
-    prova = md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA)
-    head = [linha for linha in prova if md.valores_de([linha.texto], "Head")]
-    return [linha for linha in (*cartao, *risco, *head) if linha.vale]
+    secao = md.trecho_da_secao(linhas, RISCO)
+    risco = [linha for linha in secao if linha.crua.startswith(ROTULOS_DO_RISCO) or _linha_da_issue(linha)]
+    return [linha for linha in (*cartao, *risco, *_campos_da_prova(linhas)) if linha.vale]
 
 
 def origens(corpo):

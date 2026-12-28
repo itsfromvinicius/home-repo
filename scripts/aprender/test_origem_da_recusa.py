@@ -69,6 +69,35 @@ class Origens(unittest.TestCase):
         corpo_pr.metadados(corpo, HEAD)
         self.assertEqual(self.origem(corpo, falso), "texto livre")
 
+    def test_linha_da_issue_so_e_campo_quando_o_check_a_aceita(self):
+        issue = "https://github.com/itsfromvinicius/home-repo/issues/1"
+        for linha in (f"Closes {issue}", f"closes {issue}", f"Refs {issue}"):
+            corpo = COM_CARTAO.replace("Sem issue", linha)
+            corpo_pr.metadados(corpo, HEAD)
+            self.assertEqual(self.origem(corpo, linha), "campo do modelo", linha)
+        for prosa in ("Closes the loop", "Sem issue porque é pequeno"):
+            corpo = COM_CARTAO.replace("**Categoria:**", f"{prosa}\n\n**Categoria:**")
+            corpo_pr.metadados(corpo, HEAD)
+            self.assertEqual(self.origem(corpo, prosa), "texto livre", prosa)
+
+    def test_head_em_codigo_indentado_e_texto_livre(self):
+        for falso in ("    Head: x", "\tHead: x"):
+            corpo = f"{COM_CARTAO}\n{falso}\n"
+            corpo_pr.metadados(corpo, HEAD)
+            self.assertEqual(self.origem(corpo, falso), "texto livre", falso)
+        no_limite = COM_CARTAO.replace("Head:", "   Head:")
+        corpo_pr.metadados(no_limite, HEAD)
+        self.assertEqual(self.origem(no_limite, f"   Head: {HEAD}"), "campo do modelo")
+
+    def test_rotulos_da_prova_depois_so_sao_campo_com_a_marca(self):
+        nota = "Rodei o leitor com dados sintéticos e ele aceitou o corpo."
+        rotulos = ("Provado agora: rodei", "Primeiro caso real: a próxima PR", "Como desfazer: reverter o merge")
+        for marca, origem in (("Prova depois de entrar", "campo do modelo"), (nota, "texto livre")):
+            corpo = COM_CARTAO.replace(nota, "\n".join((marca, *rotulos)))
+            corpo_pr.metadados(corpo, HEAD)
+            for linha in (marca, *rotulos):
+                self.assertEqual(self.origem(corpo, linha), origem, linha)
+
 
 class Aviso(RepoComAcervo):
     def setUp(self):
