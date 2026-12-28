@@ -43,6 +43,12 @@ const AVISOS = {
   limite: '<div>You have reached the daily limit for sending posts.</div>',
   faixa: '<div>Your account is suspended</div>',
 }
+const NO_CLIQUE = {
+  alerta_no_clique: ['<div role="alert">Your post was sent</div>', 4000],
+  captcha_no_clique: ['<iframe src="/captcha"></iframe>'],
+  limite_no_clique: [AVISOS.limite, 1000],
+  limite_que_fica: [AVISOS.limite],
+}
 const blocos = () => [...document.querySelectorAll('[data-media-upload-dropzone]')]
 const preparar = bloco => {
   if (!falha.startsWith('video_')) return
@@ -103,8 +109,13 @@ enviar.addEventListener('click', async () => {
   janela.hidden = true
   sessionStorage.removeItem(chaveDoRascunho)
   if (falha === 'recusado') return document.body.insertAdjacentHTML('beforeend', '<div>This request looks like it might be automated.</div>')
-  const pedido = fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})
-  if (falha === 'clique_preso') travar(2500)
+  const [aviso, some] = NO_CLIQUE[falha] ?? []
+  if (aviso) document.body.insertAdjacentHTML('beforeend', aviso)
+  const mostrado = document.body.lastElementChild
+  const pedido = falha.startsWith('limite_') ? null : fetch('/enviar', {method: 'POST', body: JSON.stringify(partes)})
+  if (aviso || falha === 'clique_preso') travar(2500)
+  if (some) setTimeout(() => mostrado.remove(), some)
+  if (!pedido) return
   const novos = await (await pedido).json()
   if (falha !== 'so_no_perfil') mostrar(novos)
 })
@@ -114,6 +125,7 @@ if (location.pathname === '/compose/post') {
   parte()
   document.querySelector('textarea').value = sessionStorage.getItem(chaveDoRascunho) ?? ''
   if (falha === 'rascunho') { document.querySelector('textarea').value = 'rascunho velho'; parte() }
+  if (falha === 'captcha_ao_abrir') document.body.insertAdjacentHTML('beforeend', '<iframe src="/captcha"></iframe>')
   if (falha === 'coberto') document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:9"></div>')
 }
 </script>
