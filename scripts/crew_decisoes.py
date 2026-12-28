@@ -327,8 +327,8 @@ def levar(d, texto, aviso):
     maquina, local = maquina_de(d)
     if not maquina:
         return crew.module("crew_conversa").entregar(d, texto)
-    argv = ["tell", "--", d["worker"], "Decisão %s: %s" % (local, texto)] if aviso else ["answer", "--", local, texto]
-    return crew.module("crew_frota").repassar(maquina, argv).get("note")
+    resposta = crew.module("crew_resposta")
+    return (resposta.avisar_la if aviso else resposta.responder_la)(maquina, local, d["worker"], texto)
 
 
 def ao_agente(d, texto, aviso=False):

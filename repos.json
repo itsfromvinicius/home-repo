@@ -3,6 +3,7 @@
     "short": "nova",
     "path": "~/Nova-AI",
     "remote": "https://github.com/{dono}/Nova-AI",
+    "nomes_antigos": ["vinicius928e8r84/Nova-AI"],
     "default_branch": "main",
     "branch": "agent/pi/{task}-{date}"
   },
@@ -10,6 +11,7 @@
     "short": "pm",
     "path": "~/PerpetualMiner",
     "remote": "https://github.com/{dono}/PerpetualMiner",
+    "nomes_antigos": ["vinicius928e8r84/PerpetualMiner"],
     "default_branch": "main",
     "branch": "pi/{task}"
   },
@@ -17,6 +19,7 @@
     "short": "home",
     "path": "~/home-repo",
     "remote": "https://github.com/{dono}/home-repo",
+    "nomes_antigos": ["vinicius928e8r84/home-repo"],
     "default_branch": "main",
     "branch": "pi/{task}"
   },
@@ -24,6 +27,7 @@
     "short": "cb",
     "path": "~/cloakbrowser-perfis",
     "remote": "https://github.com/{dono}/cloakbrowser-perfis",
+    "nomes_antigos": ["vinicius928e8r84/cloakbrowser-perfis"],
     "default_branch": "main",
     "branch": "pi/{task}"
   },
@@ -31,6 +35,7 @@
     "short": "site",
     "path": "~/perpetualminer-site",
     "remote": "https://github.com/{dono}/perpetualminer-site",
+    "nomes_antigos": ["vinicius928e8r84/perpetualminer-site"],
     "default_branch": "main",
     "branch": "pi/{task}"
   }

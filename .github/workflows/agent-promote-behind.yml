@@ -1,0 +1,56 @@
+name: Agent Promote Behind
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write
+
+concurrency:
+  group: agent-promote-behind
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  BASE_REF: ${{ github.event.repository.default_branch }}
+  FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
+
+jobs:
+  promote:
+    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the principal branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find behind PRs and try clean merges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.atualiza_pr preparar "$RUNNER_TEMP/merges.json"
+
+      - name: Dispatch conflict updates from main
+        if: vars.FABRICA_ATUALIZA == 'tudo'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.atualiza_pr despachar "$RUNNER_TEMP/merges.json"
+
+      - name: Push clean merges
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: python3 -m scripts.fabrica.atualiza_pr aplicar "$RUNNER_TEMP/merges.json" "$RUNNER_TEMP/enviados.json"
+
+      - name: Cancel checks of superseded heads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.atualiza_pr cancelar-rodada "$RUNNER_TEMP/enviados.json"

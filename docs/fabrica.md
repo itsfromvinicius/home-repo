@@ -19,8 +19,9 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
 | `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
-| `agent:implement` na issue | `agent-implement.yml` | PR em rascunho, já com `agent:review` |
-| `agent:review` na PR | `agent-review.yml`, outra execução | parecer, comentários nas linhas e a PR fora de rascunho |
+| `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR em rascunho, já com `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
+| `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
+| `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
 
 - Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
 - O laço da revisão (`agent-loop.yml`) pede ainda `FABRICA_REVISAO` igual a `ligada`; o merge pede também `FABRICA_MERGE` igual a `ligada` e a opção "Allow auto-merge" do repositório.
@@ -28,27 +29,46 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
 - `agent-review.yml` acorda por `pull_request`, e nesse evento o arquivo do workflow vem da própria PR. O que fecha isso: fork não recebe segredo; quem etiqueta e o autor precisam ter escrita; os jobs que têm o `FACTORY_PAT` abrem a branch principal; o job que empurra recusa `.github/` vindo do agente; e PR que mexe em `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/` ou outro arquivo que o preparo do revisor executa (`DA_FABRICA`, em `porteiro.py`) tem revisão manual.
-- Nada é mesclado por esses fluxos. O merge continua em `crew.py mesclar`.
+- Sem as chaves do laço, a revisão por si só não mescla.
+
+**Crew.** Para revisar ou corrigir `scripts/crew.py` e `scripts/crew_*`, o Porteiro confere ramo, assinatura no corpo e execução de `agent-implement.yml` por issue. `crew_mesclar.py` e os caminhos de `DA_FABRICA` continuam manuais, inclusive no nome antigo de um arquivo movido. Se o agente seguir o AGENTS e abrir a Mesa, os módulos da PR rodam dentro do comando isolado, não na preparação do job.
+
+No laço, `scripts/fabrica/porta_crew.py` reserva módulos sensíveis, novos e `scripts/crew.py` para uma pessoa. A atenção (BAIXA, MÉDIA ou ALTA) não autoriza nem impede a mescla sozinha. Exige-se Door two-way, prova concluída (head e relato em Prova real; a frase `PROVADO 100% REAL` é opcional), CLEAN independente no mesmo commit e checks verdes. O autor e cada revisão desse head precisam dizer `Muda o produto: não` (inclui experiência do usuário; registrador: `--muda-produto não`). Cada parecer precisa também dizer `Exige pessoa: não` (`--exige-pessoa não`), e o cartão deve declarar `Falta provar: nada` e `Tela: não muda`. Dúvida, divergência, ausência ou prova adiada exigem pessoa. Os vetos por caminho em `mescla_provada.py`, `porta.py` e `porteiro.py` prevalecem sobre as declarações, inclusive em renomes: dinheiro, publicação, segredos, permissões e a própria decisão de mescla. Confira com `python -m unittest scripts.fabrica.test_crew scripts.fabrica.test_passo`.
 
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
 
+### A fila de implementações
+
+- A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
+- Ponha `agent:implement` na issue. Se faltar vaga, não roda o agente: a issue fica com `agent:queued`. Para tirar um pedido da fila, tire a etiqueta do pedido (`agent:queued` ou `agent:implement`).
+- Os limites ficam em `scripts/fabrica/fila.py`: no máximo três implementações em andamento; não se abre trabalho que passe de seis PRs pendentes, contando espaço para as implementações que ainda vão abrir PR. Revisão e conserto de PR têm preferência pelas vagas. Uma PR sai da conta quando não está em rascunho nem em trabalho, o head tem CLEAN, os checks do laço estão verdes e o GitHub não indica conflito nem base defasada.
+- `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos também repõe eventos perdidos. A promoção usa o `FACTORY_PAT` já existente, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
+- A fila roda só no GitHub Actions. O porteiro segue obrigatório e o job que executa o agente não recebe token de escrita.
+
 ### O laço da revisão
 
-Vale só para PR aberta pela Fábrica (ramo `agent/issue-<issue>-<execução>`). A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabrica/passo.py` lê a PR e `scripts/fabrica/laco.py` escolhe um passo:
+Para incluir uma PR aberta, mesmo de um ramo `pi/*`, ponha `agent:review` ou `agent:implement`. O ramo tem de ser deste repositório, com destino à principal. O porteiro deixa `agent:loop` na PR durante as trocas de etiqueta. A marca sozinha não basta: a cada decisão o laço confere no histórico do GitHub quem pôs a última etiqueta de trabalho e exige escrita dessa conta e do autor. O nome do ramo e o corpo não dão autorização. Sem entrada, nem CI vermelho dispara trabalho.
+
+Tire a sua PR do rascunho antes de etiquetar. Só o rascunho que a implementação abre em resposta a uma issue sai desse estado na revisão original. O laço nunca torna uma PR pronta nem mescla rascunhos.
+
+A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabrica/passo.py` lê a PR e `scripts/fabrica/laco.py` escolhe um passo:
 
 | Como está o commit atual | Passo |
 | --- | --- |
 | checks rodando, ou outro agente com a PR | espera |
 | `Freios` ou `Auditoria de dependências` vermelho, ou a revisão pediu mudanças | `agent:implement`: `agent-implement-pr.yml` recebe os achados e o log |
 | sem revisão deste commit | `agent:review`: a revisão lê só a diferença desde a anterior |
-| aprovado, com os três checks verdes | merge automático do GitHub, preso a este commit |
-| quarta volta, conflito, risco ALTA, porta sem volta ou arquivo da própria Fábrica | `agent:blocked` e o motivo em uma frase |
+| aprovado, com prova concluída, sem veto e com todos os checks exigidos e extras verdes ou extras pulados | merge automático do GitHub, preso a este commit |
+| conflito sem CLEAN e com `FABRICA_ATUALIZA=tudo` | aguarda o atualizador, sem marcar revisão manual |
+| quarta volta, demais conflitos, veto à mescla, porta sem volta ou arquivo da própria Fábrica | `needs-a-human`, com motivo e próxima ação |
 
 - Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
 - Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
 - Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
+- Para tirar uma PR do laço, retire `agent:loop`. Com agentes e revisão ligados, o workflow relê a PR e desarma o merge pendente se ela ainda estiver fora do laço. Confira o desarme no GitHub.
 - Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
-- Para retomar uma PR parada, ponha `agent:review` ou `agent:implement` nela.
+- `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
+- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
 ## Nomes globais de cada repositório
 

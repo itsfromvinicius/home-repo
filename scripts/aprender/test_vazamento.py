@@ -101,6 +101,49 @@ class Vazamento(unittest.TestCase):
             )
             self.assertEqual(feito.returncode, codigo, feito.stderr)
 
+    def conferir_texto(self, texto, *modo):
+        mensagem = self.casa / "mensagem"
+        self.escrever(mensagem, texto)
+        return subprocess.run(
+            [sys.executable, "-m", "scripts.aprender.vazamento", "--tudo-que-sobe", *modo, str(mensagem)],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            env=os.environ | {"HOME": str(self.casa), "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+
+    def corpo_da_pr(self):
+        head = self.git("rev-parse", "HEAD").stdout.strip()
+        return (
+            "## Summary\nX\n## Evidence\nY\n## Merge Danger\n**Door:** two-way\n**Blast Radius:** legenda\n"
+            "**Atenção:** " + "ALTA\n**Categoria:** conserto\nSem issue\n"
+            f"## Prova real\nBLOQUEADA-parcial\nHead: {head}\nApenas o leitor foi exercitado com entradas artificiais."
+        )
+
+    def test_so_no_corpo_validado_o_campo_nao_e_fala(self):
+        campo = "**Atenção:** " + "ALTA"
+        self.escrever(self.mesa, [{"texto": campo}, {"texto": "Prova" + " real"}])
+        corpo = self.corpo_da_pr()
+        self.recusado(self.conferir_texto(campo), "frase de mensagem real")
+        self.recusado(self.conferir_texto(corpo), "frase de mensagem real")
+        self.aceito(self.conferir_texto(corpo, "--corpo-pr"))
+        self.recusado(self.conferir_texto(campo, "--corpo-pr"), "não conferido: os títulos")
+        self.recusado(self.conferir_texto(f"{corpo}\n## {CURTA}", "--corpo-pr"), "não conferido: os títulos")
+        self.recusado(self.conferir_texto(corpo, "--corpo-pr", "--corpo-pr"), "nesta ordem")
+        for extra in (CURTA, f"### {CURTA}", f'"{campo}"'):
+            self.recusado(self.conferir_texto(f"{corpo}\n{extra}", "--corpo-pr"), "frase de mensagem real")
+        self.recusado(self.commitar(campo, "x"), "frase de mensagem real")
+        self.escrever(self.repo / "nota.md", campo)
+        self.git("add", "nota.md")
+        self.recusado(self.conferir_texto(corpo, "--corpo-pr"), "nota.md:1: frase de mensagem real")
+
+    def test_campo_continua_passando_pelas_listas(self):
+        self.escrever(self.persona / "terceiros.txt", "Alta\n")
+        self.escrever(self.persona / "sensiveis.json", LISTAS | {"das_conversas": [r"\balta\b"]})
+        feito = self.conferir_texto(self.corpo_da_pr(), "--corpo-pr")
+        self.recusado(feito, "nome de terceiro")
+        self.recusado(feito, "vocabulário das conversas")
+
     def test_recusa_frase_nome_e_vocabulario_das_conversas(self):
         for conteudo, tipo in (
             (f"antes {REAL} depois", "frase de mensagem real"),

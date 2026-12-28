@@ -40,8 +40,70 @@ def conferir_commits(base, novo):
     exigir_sem_segredo("commits do agente", "\n".join(linha for linha in mudancas.split("\n") if linha.startswith("+")))
 
 
+def tem_conteudo(caminho):
+    if caminho.is_symlink() or caminho.is_dir():
+        return True
+    neutros = (b"{}",) if caminho == Path("package.json") else (b"", b"{}")
+    return b"".join(caminho.read_bytes().split()) not in neutros
+
+
+def exigir_nada_escondido():
+    exclusoes = Path(git("rev-parse", "--git-path", "info/exclude").strip())
+    if not exclusoes.is_file():
+        return
+    nomes = git("ls-files", "-z", "--others", "--ignored", f"--exclude-from={exclusoes}").split("\0")
+    perdidos = [nome for nome in nomes if nome and tem_conteudo(Path(nome))]
+    if perdidos:
+        raise Recusa(
+            f"arquivos escondidos do git ficariam fora da entrega: {', '.join(map(repr, perdidos))}. "
+            "Para entregar, use `git add -f <arquivo>` e faça o commit; "
+            "se não são da entrega, apague (o package.json da raiz volta a ser `{}`)"
+        )
+
+
+def github_diferente(antes, depois):
+    return bool(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois, "--", ".github"))
+
+
+def entradas_do_github(commit):
+    return set(git("-c", "core.quotePath=true", "ls-tree", "-r", commit, "--", ".github").split("\n"))
+
+
+def github_do_merge(commit, pais):
+    try:
+        dados = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", *pais)
+    except subprocess.CalledProcessError as erro:
+        if erro.returncode != 1:
+            return False
+        dados = erro.stdout
+    arvore, *conflitos = dados.split("\0")
+    if any(nome == ".github" or nome.startswith(".github/") for nome in conflitos):
+        return False
+    if github_diferente(arvore.strip(), commit):
+        return False
+    entradas_com_mesmo_caminho_nos_pais = entradas_do_github(pais[0]) | entradas_do_github(pais[1])
+    return entradas_do_github(commit) <= entradas_com_mesmo_caminho_nos_pais
+
+
+def da_main(commit, principal):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", commit, principal], check=False).returncode == 0
+
+
 def mexe_no_github(base, novo):
-    return bool(git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip())
+    if not git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip():
+        return False
+    try:
+        principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    except subprocess.CalledProcessError:
+        return True
+    for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
+        commit, *pais = linha.split()
+        if len(pais) == 2 and da_main(pais[1], principal):
+            if not github_do_merge(commit, pais):
+                return True
+        elif not pais or any(github_diferente(pai, commit) for pai in pais):
+            return True
+    return False
 
 
 def conferir_dados(valor):
@@ -72,6 +134,7 @@ def guardar(pasta, base, *textos):
     pasta = Path(pasta)
     (pasta / "evidence").mkdir(parents=True)
     conferir_commits(base, "HEAD")
+    exigir_nada_escondido()
     if git("rev-parse", "HEAD").strip() != base:
         git("bundle", "create", str(pasta / "commits.bundle"), "HEAD", f"^{base}")
     for texto in map(Path, textos):
@@ -103,14 +166,29 @@ def texto(*caminhos):
         limpar_texto(caminho)
 
 
-def completar(caminho):
+def vinculo(corpo, head):
+    campos = [linha.texto for linha in linhas_que_valem(corpo)]
+    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", corpo):
+        return "Refs"
+    return "Closes" if valores_de(campos, "Entrega") == [f"integral {head}"] else "Refs"
+
+
+def completar(caminho, head=None):
     corpo = Path(caminho).read_text(encoding="utf-8")
+    if head is not None:
+        corpo = re.sub(
+            r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?[ \t]*(?:#|https://github.com/|[\w.-]+/))",
+            "Referência:",
+            corpo,
+        )
+        Path(caminho).write_text(corpo, encoding="utf-8")
     ditas = [linha.texto for linha in linhas_que_valem(corpo)]
     faltam = [f"**{campo}:** {valor}" for campo, valor in DO_REGISTRO.items() if not valores_de(ditas, campo)]
     if re.search(r"\b(atencao|alta)\b", sem_caixa_nem_acento(corpo)):
         faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
     if faltam:
         Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
+    return vinculo(corpo, head) if head else None
 
 
 PASSOS = {"guardar": guardar, "receber": receber, "texto": texto, "completar": completar}
@@ -118,7 +196,9 @@ PASSOS = {"guardar": guardar, "receber": receber, "texto": texto, "completar": c
 
 def main(argv):
     try:
-        PASSOS[argv[0]](*argv[1:])
+        resultado = PASSOS[argv[0]](*argv[1:])
+        if resultado:
+            print(resultado)
     except Recusa as erro:
         print(f"::error::{erro}")
         return 1
