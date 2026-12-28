@@ -331,8 +331,10 @@ def vez(persona, mundo, endereco="", espera=ESPERA_DA_VEZ):
             with _limite_para_tudo(limitado):
                 yield Sessao(aba, persona, mundo, limitado, posse)
     except Parar:
-        with suppress(OSError, subprocess.SubprocessError):
+        try:
             posse.largar()
+        except (OSError, subprocess.SubprocessError) as erro:
+            sys.stderr.write(f"não consegui congelar o Chrome de volta ({type(erro).__name__})\n")
         raise
     finally:
         posse.largar()

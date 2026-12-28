@@ -75,7 +75,9 @@ class Rotina(Base):
 
         desligados = []
         mundo = self.mundo(Aba(estado={"captcha": True}))._replace(servico=servico)
-        self.assertEqual(rotina_vps.sininho(self.persona, mundo, desligados.append), "parou")
+        with redirect_stderr(io.StringIO()) as registro:
+            self.assertEqual(rotina_vps.sininho(self.persona, mundo, desligados.append), "parou")
+        self.assertIn("não consegui congelar o Chrome de volta (CalledProcessError)", registro.getvalue())
         self.assertEqual(len(desligados), 1)
         self.assertIn("captcha", (self.persona / "robo-coleta/PARADO").read_text(encoding="utf-8"))
 
