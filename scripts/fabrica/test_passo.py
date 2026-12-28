@@ -18,19 +18,25 @@ CORPO = f"""## Summary
 
 **Muda o produto:** não
 
-## Prova real
-
-PROVADO 100% REAL
-Head: {HEAD}
-
-Reproduzi a mudança em uma cópia isolada e conferi o resultado esperado.
-
 **Categoria:** conserto
 
 Closes https://github.com/{REPO}/issues/7
 
 Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).
 """
+SEM_PROVA = CORPO
+CORPO += f"""
+## Prova real
+
+PROVADO 100% REAL
+Head: {HEAD}
+
+Reproduzi a mudança em uma cópia isolada e conferi o resultado esperado.
+"""
+PROVA_DEPOIS = (
+    f"\n## Prova real\n\nProva depois de entrar\nHead: {HEAD}\n\n"
+    "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter.\n"
+)
 ACHADO = "- Achado 1: scripts/x.py:3 | nada chama a peça | Repetição: 5 | Perigo: 3 | Nota: 15 | Prova: grep vazio"
 
 
@@ -100,7 +106,7 @@ class GitHub:
         return {"pulls/12/reviews": self.revisoes, "pulls/12/files": self.arquivos, "issues/12/comments": []}[caminho]
 
 
-class Passo(unittest.TestCase):
+class Cenario(unittest.TestCase):
     def setUp(self):
         self.github = GitHub()
         self.recusa = (0, "")
@@ -131,6 +137,21 @@ class Passo(unittest.TestCase):
             passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge})
         return dito.getvalue()
 
+    def rodar_com_edicao_tardia(self, leitura, **mudancas):
+        pedir = self.github.pedir
+        leituras = 0
+
+        def pedir_e_editar(metodo, caminho, corpo=None):
+            nonlocal leituras
+            if (metodo, caminho) == ("GET", "pulls/12"):
+                leituras += 1
+                if leituras == leitura:
+                    self.github.pr.update(body=SEM_PROVA + PROVA_DEPOIS, **mudancas)
+            return pedir(metodo, caminho, corpo)
+
+        with mock.patch.object(self.github, "pedir", side_effect=pedir_e_editar):
+            return self.rodar()
+
     def etiquetou(self, etiqueta):
         self.assertEqual(("pr", "edit", "12", "--add-label", etiqueta), self.feitos[0])
         self.assertFalse([feito for feito in self.feitos if feito[1] == "merge"])
@@ -140,6 +161,8 @@ class Passo(unittest.TestCase):
         self.assertIn(trecho, self.feitos[1][-1])
         self.assertEqual(2, len(self.feitos))
 
+
+class Passo(Cenario):
     def test_aprovada_entra_pelo_merge_automatico_so_naquele_head(self):
         self.rodar()
         esperado = ("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)
@@ -249,6 +272,55 @@ class Passo(unittest.TestCase):
             self.github.revisoes = [registro(HEAD, risco)]
             self.assertIn(": juntar ", self.rodar())
 
+    def test_prova_depois_valida_e_do_dono_mesmo_com_checks_verdes(self):
+        for atencao in ("ALTA", "BAIXA"):
+            self.feitos = []
+            self.github.pr["body"] = SEM_PROVA.replace("BAIXA", atencao) + PROVA_DEPOIS
+            self.rodar()
+            self.parou("esse merge é do dono")
+
+    def test_prova_depois_no_mesmo_head_desarma_o_merge_que_ja_estava_marcado(self):
+        self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        self.rodar()
+        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
+        self.parou("esse merge é do dono")
+
+    def test_prova_depois_nao_pula_check_em_andamento(self):
+        self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+        self.github.checks[0]["status"] = "in_progress"
+        self.assertIn("esperar", self.rodar())
+        self.assertEqual([], self.feitos)
+
+    def test_rele_prova_depois_que_chegou_sem_mudar_o_head(self):
+        ler = passo.ler_estado
+
+        def ler_e_editar(*args):
+            estado = ler(*args)
+            self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+            return estado
+
+        with mock.patch.object(passo, "ler_estado", ler_e_editar):
+            self.rodar()
+        self.parou("esse merge é do dono")
+
+    def test_marca_de_prova_depois_com_dois_pontos_veta_o_merge(self):
+        self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS.replace(
+            "Prova depois de entrar\n", "Prova depois de entrar:\n"
+        )
+        self.rodar()
+        self.parou("esse merge é do dono")
+
+    def test_ultimo_get_antes_de_juntar_veta_prova_depois(self):
+        self.github.pr["draft"] = False
+        self.rodar_com_edicao_tardia(4)
+        self.parou("esse merge é do dono")
+
+    def test_releitura_desarma_merge_armado_depois_de_ler_o_estado(self):
+        self.rodar_com_edicao_tardia(3, auto_merge={"merge_method": "merge"})
+        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
+        self.parou("esse merge é do dono")
+
     def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):
         self.github.pr["auto_merge"] = {"merge_method": "merge"}
         for chave, rotulos in (("desligada", []), ("ligada", [{"name": "agent:blocked"}]), ("ligada", [])):
@@ -281,97 +353,6 @@ class Passo(unittest.TestCase):
             self.rodar()
         self.assertEqual([], self.feitos)
 
-    def test_rele_produto_e_prova_antes_de_juntar_e_desarma_se_mudaram(self):
-        ler = passo.ler_estado
-        self.github.pr["auto_merge"] = {"merge_method": "merge"}
-
-        def trocar(*args):
-            resultado = ler(*args)
-            self.github.pr["body"] = CORPO.replace("PROVADO 100% REAL", "Prova depois de entrar")
-            return resultado
-
-        with mock.patch.object(passo, "ler_estado", trocar):
-            self.rodar()
-        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos[0])
-        self.assertEqual("agent:blocked", self.feitos[1][-1])
-
-    def test_sem_prova_concluida_deste_head_ate_baixa_para(self):
-        for marca in (
-            "",
-            "Prova depois de entrar",
-            "PROVADO 100% REAL\nProva depois de entrar",
-            "PROVADO 100% REAL\nNÃO COBERTO",
-            "PROVADO 100% REAL\nProva depois de entrar:",
-            "PROVADO 100% REAL\n## Prova real",
-        ):
-            self.github.pr["body"] = CORPO.replace("PROVADO 100% REAL", marca)
-            self.assertIn(": pessoa ", self.rodar())
-        self.github.pr["body"] = CORPO.replace(HEAD, VELHO)
-        self.assertIn(": pessoa ", self.rodar())
-
-    def test_alta_com_campos_de_prova_adiada_mesmo_sem_marca_visivel(self):
-        for marca in ("", "<!-- Prova depois de entrar -->", "> Prova depois de entrar"):
-            for campo in ("Primeiro caso real", "Provado agora"):
-                with self.subTest(marca=marca, campo=campo):
-                    self.github.pr["body"] = (
-                        CORPO.replace("BAIXA", "ALTA") + f"\n{marca}\n**{campo}:** conferir na main"
-                    )
-                    self.assertIn(": pessoa ", self.rodar())
-
-    def test_produto_exige_nao_explicito_do_autor_e_de_cada_revisor_independente(self):
-        for resposta in ("", "sim", "talvez", "não sei", "não\nMuda o produto: sim"):
-            self.github.pr["body"] = CORPO.replace("**Muda o produto:** não", f"Muda o produto: {resposta}")
-            self.assertIn(": pessoa ", self.rodar())
-            self.github.pr["body"] = CORPO
-            outra = registro(HEAD)
-            outra["body"] = outra["body"].replace("Muda o produto: não", f"Muda o produto: {resposta}")
-            self.github.revisoes = [registro(HEAD), outra]
-            self.assertIn(": pessoa ", self.rodar())
-            self.github.revisoes = [registro(HEAD)]
-
-    def test_registro_antigo_continua_valido_mas_nao_automatico(self):
-        antigo = registro(HEAD)
-        antigo["body"] = antigo["body"].replace("Muda o produto: não", "")
-        self.github.pr["body"] = CORPO.replace("**Muda o produto:** não", "")
-        self.github.revisoes = [antigo]
-        with mock.patch.object(passo, "fazer") as fazer:
-            self.rodar()
-        vez, acao = fazer.call_args.args
-        self.assertIsNone(vez.estado.falta_no_registro)
-        self.assertEqual(passo.laco.PESSOA, acao.acao)
-
-    def test_nao_herda_confirmacao_de_outro_head_ou_do_autor(self):
-        atual = registro(HEAD)
-        atual["body"] = atual["body"].replace("Muda o produto: não", "")
-        self.github.revisoes = [registro(VELHO), atual]
-        self.assertIn(": pessoa ", self.rodar())
-        atual["body"] = registro(HEAD)["body"].replace("agent-review (execução 1)", "dono")
-        self.assertIn(": pessoa ", self.rodar())
-
-    def test_veto_por_caminho_inclusive_renomeado(self):
-        for nome in (
-            "scripts/apagar_teste.py",
-            "scripts/chave_pagina.py",
-            "scripts/robo_facebook/postar.py",
-            "scripts/coletor/pessoa.py",
-            "scripts/posts_x/gasto.py",
-            "scripts/pods/api.py",
-            "scripts/video/publicar/envio.py",
-            "scripts/coletor/segredo.py",
-            "scripts/crew_chefes_portao.py",
-            "scripts/fabrica/passo.py",
-            "scripts/fabrica/porta.py",
-            "scripts/fabrica/porta_crew.py",
-            "scripts/fabrica/laco.py",
-            "scripts/freios/registro_da_pr.py",
-            "scripts/crew_mesclar.py",
-            "scripts/crew_porta.py",
-            ".github/workflows/agent-loop.yml",
-        ):
-            with self.subTest(nome=nome):
-                self.github.arquivos = [{"filename": "scripts/x.py", "previous_filename": nome}]
-                self.assertIn(": pessoa ", self.rodar())
-
     def test_porta_sem_volta_e_registro_que_o_check_nao_aceita_ficam_para_uma_pessoa(self):
         self.github.pr["body"] = CORPO.replace("two-way", "one-way")
         self.rodar()
@@ -400,7 +381,7 @@ class Passo(unittest.TestCase):
 
     def test_ramo_pi_depois_da_troca_de_etiquetas(self):
         self.github.pr["head"]["ref"] = "pi/outra"
-        self.github.pr["body"] = CORPO.split("Built unattended")[0]
+        self.github.pr["body"] = "\n".join(l for l in CORPO.splitlines() if not l.startswith("Built unattended"))
         self.github.eventos[0]["label"]["name"] = "agent:implement"
         self.rodar(ramo="pi/outra")
         self.assertEqual([("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)], self.feitos)

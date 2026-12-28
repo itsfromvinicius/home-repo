@@ -12,6 +12,7 @@ from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import (
     ATENCOES,
     FRASE,
+    PROVA_DEPOIS,
     SECAO_DA_PROVA,
     VEREDITO_LIMPO,
     Pr,
@@ -28,7 +29,7 @@ from scripts.freios.registro_texto import (
     sem_caixa_nem_acento,
 )
 
-PROVA_PARCIAL = "BLOQUEADA-parcial"
+MARCAS_DE_COBERTURA = {"total": FRASE, "parcial": "BLOQUEADA-parcial", "depois": PROVA_DEPOIS}
 RISCOS = {sem_caixa_nem_acento(atencao): atencao for atencao in ATENCOES}
 DESCRICAO = (
     "Publica na PR o registro da revisão independente (como uma revisão do tipo comentário, que roda o check "
@@ -52,7 +53,11 @@ def ler_argumentos(argv):
     )
     analisador.add_argument("--risco", help="o risco que o revisor viu: baixa, media ou alta")
     analisador.add_argument("--achados", help="arquivo JSON com a lista de achados; o veredito sai da conta deles")
-    analisador.add_argument("--cobertura", choices=["total", "parcial"], help="total escreve a frase da prova real")
+    analisador.add_argument(
+        "--cobertura",
+        choices=MARCAS_DE_COBERTURA,
+        help="total: prova rodada; parcial: bloqueia; depois: nota com Provado agora, Primeiro caso real e Como desfazer",
+    )
     analisador.add_argument(
         "--nota", help="arquivo de Markdown: notas livres da revisão (não mudam o veredito) ou o texto da prova"
     )
@@ -77,8 +82,7 @@ def registro_da_revisao(args, head, achados, nota):
 
 
 def secao_da_prova(head, cobertura, nota):
-    frase = FRASE if cobertura == "total" else PROVA_PARCIAL
-    linhas = [f"## {SECAO_DA_PROVA}", "", frase, f"Head: {head}"]
+    linhas = [f"## {SECAO_DA_PROVA}", "", MARCAS_DE_COBERTURA[cobertura], f"Head: {head}"]
     return "\n".join(linhas + (["", nota.strip()] if nota else []))
 
 
@@ -128,7 +132,7 @@ def plano_da_revisao(args, pr, nota):
 def plano_da_prova(args, pr, nota):
     secao = secao_da_prova(pr.head, args.cobertura, nota)
     corpo = corpo_com_a_prova(pr.corpo, secao)
-    falta = args.cobertura == "total" and falta_da_prova(corpo, pr.head)
+    falta = args.cobertura != "parcial" and falta_da_prova(corpo, pr.head)
     if falta:
         return {"recusa": f"o check não aceitaria esta prova: {falta}"}
     depois = Pr(**{**pr.__dict__, "corpo": corpo})

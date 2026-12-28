@@ -8,12 +8,13 @@ from urllib.parse import quote
 from scripts.fabrica import entrada, laco, mescla_provada, porteiro
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import com_veredito, conferir, pr_lida, veredito_que_reprova
+from scripts.freios.registro_da_pr import com_veredito, conferir, pr_lida, prova_depois_de_entrar, veredito_que_reprova
 from scripts.freios.registro_texto import falta_do_head
 
 TENTATIVAS_DO_REGISTRO = 3
 ESPERA_DO_GITHUB = 5
 ETIQUETA = {laco.REVISAR: "agent:review", laco.CORRIGIR: "agent:implement"}
+MERGE_DO_DONO = "a PR diz Prova depois de entrar, e esse merge é do dono"
 
 
 class Vez(NamedTuple):
@@ -110,6 +111,8 @@ def preso(cru, arquivos, cliente):
 
 
 def risco_ou_porta(pr, lote):
+    if prova_depois_de_entrar(pr.corpo):
+        return MERGE_DO_DONO
     recusa = mescla_provada.recusa(pr)
     if recusa:
         return recusa
@@ -162,6 +165,14 @@ def entregar_a_pessoa(vez, motivo):
     exigir("pr", "comment", str(vez.numero), "--body", f"A Fábrica parou aqui: {motivo}.")
 
 
+def veto_da_prova_depois(vez, atual):
+    if not prova_depois_de_entrar(atual.get("body")):
+        return False
+    estado = vez.estado._replace(armada=bool(atual["auto_merge"]))
+    entregar_a_pessoa(vez._replace(estado=estado), MERGE_DO_DONO)
+    return True
+
+
 def reexecutar(vez):
     execucoes_velhas = {re.search(r"/runs/(\d+)", um["details_url"])[1] for um in vez.estado.registros_velhos}
     for execucao in sorted(execucoes_velhas):
@@ -177,7 +188,9 @@ def juntar(vez):
         return
     numero = str(vez.numero)
     atual = vez.cliente.pedir("GET", f"pulls/{numero}")
-    if atual["draft"] or atual["head"]["sha"] != vez.head or atual.get("body") != vez.estado.corpo:
+    if atual["head"]["sha"] != vez.head or atual["state"] != "open" or veto_da_prova_depois(vez, atual):
+        return
+    if atual["draft"] or atual.get("body") != vez.estado.corpo or not autorizada(vez.cliente, atual):
         return
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
     if codigo:
@@ -210,9 +223,13 @@ def main(ambiente):
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
     if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"] and autorizada(cliente, atual):
-        if passo.acao == laco.JUNTAR and atual.get("body") != estado.corpo:
-            passo = laco.Passo(laco.PESSOA, "o corpo da PR mudou durante a conferência")
-        fazer(Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE")), passo)
+        vez = Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE"))
+        if passo.acao == laco.JUNTAR:
+            if veto_da_prova_depois(vez, atual):
+                return
+            if atual.get("body") != estado.corpo:
+                passo = laco.Passo(laco.PESSOA, "o corpo da PR mudou durante a conferência")
+        fazer(vez, passo)
 
 
 if __name__ == "__main__":

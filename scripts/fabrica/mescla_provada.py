@@ -1,6 +1,5 @@
 from scripts.fabrica import porta, porta_crew, porteiro
 from scripts.freios.registro_da_pr import (
-    FRASE,
     SECAO_DA_PROVA,
     com_veredito,
     do_head_de,
@@ -8,7 +7,7 @@ from scripts.freios.registro_da_pr import (
     falta_da_revisao,
     falta_do_registro,
 )
-from scripts.freios.registro_texto import igual, linhas_do_corpo, sem_caixa_nem_acento, trecho_da_secao, valores_de
+from scripts.freios.registro_texto import igual, linhas_do_corpo, sem_caixa_nem_acento, valores_de
 
 RESERVADOS = (
     "config/logins.json",
@@ -49,11 +48,10 @@ def provada(corpo, head):
     linhas = linhas_do_corpo(corpo)
     if sum(bool(l.nivel) and igual(l.texto, SECAO_DA_PROVA) for l in linhas) != 1:
         return False
-    trecho = trecho_da_secao(linhas, SECAO_DA_PROVA)
     adiados = {"prova depois de entrar", "primeiro caso real", "provado agora"}
     if any(sem_caixa_nem_acento(l.texto.partition(":")[0].strip()) in adiados for l in linhas):
         return False
-    return any(l.vale and l.texto == FRASE for l in trecho) and not falta_da_prova(corpo, head)
+    return not falta_da_prova(corpo, head)
 
 
 def recusa(pr):

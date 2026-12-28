@@ -27,9 +27,19 @@ The human reviewer gets **decisions** only: product behaviour the ticket
 leaves open, or a trade-off between two documented rules. Everything else you
 fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
 parameter, writing the tests a module lacks, extracting a shared component,
-splitting a function off a lint exemption list. A fix is done when
-`python3 scripts/freios/freios.py --tudo --base origin/{{BASE_REF}}` passes and the hook accepts its commit. Commit each fix on
-its own. A review that commits approves nothing: the next review reads your fixes,
+splitting a function off a lint exemption list.
+
+For each fix, run `python3 -m unittest <affected modules>` and
+`python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
+Both must pass. Run the full suite only in mandatory CI.
+
+Without credentials, `scripts.mutar` cannot publish. Test mutants locally
+and report the official measurement as pending, not passed.
+For Atenção ALTA, require a `## Prova real` section in the PR body per the
+template, or flag what proof is missing and who will provide it.
+
+Commit each fix separately; the hook must accept it.
+A review that commits approves nothing: the next review reads your fixes,
 so commit only what a finding needs.
 
 This repository is public. For a security finding, name the file and the kind of
