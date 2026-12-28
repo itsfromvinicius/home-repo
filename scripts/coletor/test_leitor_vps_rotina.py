@@ -61,6 +61,12 @@ class Rotina(Base):
             [r["id"] for r in self.jsonl("bruto/x-robo.jsonl") if r["secao"] == "marcados"], ["x-robo:marcados:100021"]
         )
 
+    def test_sininho_so_com_post_protegido_nao_e_tela_estranha(self):
+        telas = dia_comum()
+        telas["marcados"] = [bruto(100020, "ana", protegido=True)]
+        self.assertEqual(self.sininho(Aba(telas)), "ok")
+        self.assertEqual(self.jsonl("bruto/x-robo.jsonl"), [])
+
     def test_o_timer_do_sininho_guarda_a_frequencia_no_fuso_dele(self):
         timer = (Path(rotina_vps.__file__).parent / "sininho-vps.timer").read_text(encoding="utf-8")
         horas = [linha.split("=", 1)[1] for linha in timer.splitlines() if linha.startswith("OnCalendar=")]

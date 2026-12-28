@@ -28,10 +28,18 @@ def _conhecidos(persona, secao):
     return {r["id"].rsplit(":", 1)[1] for r in registros if r.get("secao") == secao}
 
 
+def _parciais(persona):
+    return _ler_json(persona / "robo-coleta/parciais.json")
+
+
+def _anotar_parciais(persona, secao, numeros):
+    if _parciais(persona).get(secao, []) != numeros:
+        _trocar_json(persona / "robo-coleta/parciais.json", _parciais(persona) | {secao: numeros})
+
+
 def _guardar_secao(sessao, secao):
     achados, teto = {}, TETOS[secao]
-    caminho_dos_parciais = sessao.persona / "robo-coleta/parciais.json"
-    parciais = set(_ler_json(caminho_dos_parciais).get(secao, []))
+    parciais = set(_parciais(sessao.persona).get(secao, []))
     conhecidos, encontrados = _conhecidos(sessao.persona, secao) - parciais, []
 
     def colhe(brutos):
@@ -39,6 +47,8 @@ def _guardar_secao(sessao, secao):
         for bruto in brutos:
             item = campos.post(bruto, "", sessao.mundo.agora().isoformat())
             privado = secao == "marcados" and bruto.get("protegido")
+            if item and privado:
+                encontrados.append(item["id"])
             if not item or bruto["anuncio"] or privado or item["id"] in achados:
                 continue
             if secao != "seguindo" and item["id"].split(":")[1] in conhecidos:
@@ -54,11 +64,10 @@ def _guardar_secao(sessao, secao):
         estado = sessao.rolar(colhe)
     except (vps_chrome.Adiar, vps_chrome.Parar):
         lidos = {r["id"].rsplit(":", 1)[1] for r in _gravar_secao(sessao, secao, achados)}
-        _trocar_json(caminho_dos_parciais, _ler_json(caminho_dos_parciais) | {secao: sorted(parciais | lidos)})
+        _anotar_parciais(sessao.persona, secao, sorted(parciais | lidos))
         raise
     registros = _gravar_secao(sessao, secao, achados)
-    if parciais:
-        _trocar_json(caminho_dos_parciais, _ler_json(caminho_dos_parciais) | {secao: []})
+    _anotar_parciais(sessao.persona, secao, [])
     return len(registros), bool(achados or encontrados or estado["vazio"])
 
 
