@@ -179,6 +179,26 @@ class Entrega(unittest.TestCase):
         with self.assertRaisesRegex(entrega.Recusa, ".github"):
             self.passar()
 
+    def test_aceita_merge_octopus_com_github_intacto_em_todos_os_pais(self):
+        inicio = self.base
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit("proposta.txt", "proposta\n")
+        self.git("switch", "-q", "main")
+        self.commit(".github/workflows/x.yml", "name: main\n")
+        self.git("rm", "-q", "-r", ".github")
+        self.git("commit", "-qm", "retira workflow da main")
+        principal = self.commit("main.txt", "main\n")
+        self.git("switch", "-qc", "terceiro", inicio)
+        terceiro = self.commit("terceiro.txt", "terceiro\n")
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
+        self.git("switch", "-q", "proposta")
+        self.git("merge", "-q", "--no-edit", principal, terceiro)
+        novo = self.git("rev-parse", "HEAD")
+        self.assertEqual([self.base, principal, terceiro], self.git("show", "-s", "--format=%P", novo).split())
+        self.assertTrue(self.git("rev-list", "--full-history", f"{self.base}..{novo}", "--", ".github"))
+        self.passar()
+        self.assertIn(f"head={novo}\n", self.saida())
+
     def test_historico_reescrito_nao_passa(self):
         self.git("checkout", "-q", "--orphan", "outra")
         self.commit("c.txt", "tres\n")
