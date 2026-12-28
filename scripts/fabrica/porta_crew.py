@@ -58,6 +58,7 @@ PESSOA = {
     "entregas": "autoriza quem registra a fala do dono e quem recebe o pedido",
     "esforco": "controla esforço do modelo",
     "etapas": "valida passagem de etapa da PR",
+    "falas": "guarda e reentrega falas do dono",
     "fecha_sozinho": "fecha worker e libera árvore",
     "fila": "autoriza gasto e abertura de worker",
     "fila_abrir": "inicia worker local ou remoto",
