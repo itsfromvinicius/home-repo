@@ -3,10 +3,10 @@ new file mode 100644
 index 00000000..e69de29b
 diff --git a/scripts/prova_dos_checks/agregado.py b/scripts/prova_dos_checks/agregado.py
 new file mode 100644
-index 00000000..accf7303
+index 00000000..a28ab7d7
 --- /dev/null
 +++ b/scripts/prova_dos_checks/agregado.py
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,137 @@
 +import itertools
 +import re
 +from dataclasses import dataclass
@@ -68,7 +68,10 @@ index 00000000..accf7303
 +    faltam = [nome for nome in EXIGIDOS if nome not in needs]
 +    if faltam:
 +        motivos.append(f"needs: o check não espera {', '.join(faltam)}")
-+    for nome in dict.fromkeys([*EXIGIDOS, *needs]):
++    extras = [nome for nome in needs if nome not in EXIGIDOS]
++    if extras:
++        raise Inconclusivo(f"needs tem job que o controle não simula: {', '.join(extras)}")
++    for nome in EXIGIDOS:
 +        if nome not in jobs:
 +            raise Inconclusivo(f"o job «{nome}» não existe no workflow")
 +        motivos += _continua_no_erro(formato.mapa(jobs[nome], nome, 4), f"o job {nome}")
@@ -106,7 +109,7 @@ index 00000000..accf7303
 +    verdes, errados = 0, {}
 +    for combinacao in combinacoes:
 +        resultados = dict(zip(EXIGIDOS, combinacao, strict=True))
-+        vistos = {nome: resultados.get(nome, "success") if nome in needs else "" for nome in {*needs, *EXIGIDOS}}
++        vistos = {nome: valor if nome in needs else "" for nome, valor in resultados.items()}
 +        valores = {n: literal if job is None else vistos.get(job, "") for n, (job, literal) in ambiente.items()}
 +        expandido = EXPRESSAO.sub(lambda achado, vistos=vistos: vistos.get(achado[1], ""), roteiro)
 +        if "${{" in expandido:

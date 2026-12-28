@@ -1,9 +1,9 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..ba203b4a
+index 00000000..dcd9334e
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,206 @@
 +import shutil
 +import subprocess
 +import unittest
@@ -144,6 +144,7 @@ index 00000000..ba203b4a
 +            ("  regras:\n", "  sem_regras:\n"),
 +            ("    if: always()\n", "    if: always() && github.ref != 'x'\n"),
 +            ("    if: always()\n", "    if: always()\n    if: always()\n"),
++            ("navegador]", "navegador, auditoria]"),
 +            ("    runs-on: ubuntu-24.04\n", "    strategy:\n      matrix: {}\n"),
 +            ("\n  regras:", "\n      - run: exit 0\n\n  regras:"),
 +            ("        run: |\n", "        shell: sh\n        run: |\n"),
