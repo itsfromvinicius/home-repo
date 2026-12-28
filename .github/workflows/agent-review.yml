@@ -53,20 +53,22 @@ jobs:
         run: python3 -m scripts.fabrica.entrada liberar
 
       - name: Say why the factory stopped
-        if: "steps.liberar.outputs.motivo && vars.FABRICA_REVISAO == 'ligada' && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository"
+        if: "steps.liberar.outputs.motivo && github.run_attempt == 1 && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository"
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           MOTIVO: ${{ steps.liberar.outputs.motivo }}
         run: |
-          gh pr edit "$PR_NUMBER" --add-label "agent:blocked"
-          gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
-          gh pr comment "$PR_NUMBER" --body "A Fábrica parou aqui: ${MOTIVO:-o porteiro não respondeu}. Ponha \`agent:review\` de novo para repetir."
+          gh label create "needs-a-human" --color D93F0B || true
+          gh pr edit "$PR_NUMBER" --add-label "needs-a-human" --remove-label "agent:review,agent:blocked"
+          gh pr comment "$PR_NUMBER" --body "A Fábrica parou aqui: $MOTIVO. O chief deve conferir a recusa e encaminhar a revisão manual."
 
       - name: Transition labels
         if: steps.liberar.outputs.liberado || steps.liberar.outputs.limpo
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
+          gh label create "needs-a-human" --color D93F0B || true
+          gh pr edit "$PR_NUMBER" --remove-label "needs-a-human" || true
           gh label create "agent:in-progress" --color FBCA04 \
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
@@ -146,7 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fabrica"
-          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios | tar -x -C "$RUNNER_TEMP/fabrica"
+          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/observabilidade | tar -x -C "$RUNNER_TEMP/fabrica"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
 
       - name: Install Claude Code
@@ -185,6 +187,7 @@ jobs:
 
       - name: Review the pull request
         env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT_DIR: ${{ runner.temp }}
         run: '"$RUNNER_TEMP/fabrica/.sandcastle/node_modules/.bin/tsx" "$RUNNER_TEMP/fabrica/.sandcastle/agent-workflows/review/review.ts"'
@@ -205,6 +208,26 @@ jobs:
           name: delivery
           path: ${{ runner.temp }}/delivery
 
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ALVO: ${{ github.event.pull_request.number }}
+          SITUACAO: ${{ job.status }}
+        run: PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
+
   publish:
     needs: review
     runs-on: ubuntu-latest
@@ -215,6 +238,7 @@ jobs:
 
     outputs:
       fallback: ${{ steps.push.outputs.fallback }}
+      refused: ${{ steps.receive.outputs.workflow_refused }}
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -313,14 +337,14 @@ jobs:
           if [ "$WORKFLOW_REFUSED" = "true" ]; then
             {
               echo ""
-              echo "**Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
+              echo "**Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed. The fixes above are not on this branch, and the PR is labelled \`needs-a-human\`."
             } >> /tmp/review-verdict.md
           fi
           if [ "$FALLBACK" = "true" ]; then
             {
               echo ""
               echo "The push of this review's fixes to \`$BRANCH\` was **rejected**: the branch moved during this run. Nothing was force-pushed."
-              echo "The fixes are on \`$FALLBACK_BRANCH\`${FALLBACK_URL:+, opened as ${FALLBACK_URL}}. Labelled \`agent:blocked\`: keep one of the two PRs."
+              echo "The fixes are on \`$FALLBACK_BRANCH\`${FALLBACK_URL:+, opened as ${FALLBACK_URL}}. Labelled \`needs-a-human\`: the chief chooses which PR to keep."
             } >> /tmp/review-verdict.md
           fi
           {
@@ -395,8 +419,16 @@ jobs:
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
-      - name: Mark blocked on failure or a rejected push
-        if: contains(needs.*.result, 'failure') || needs.publish.outputs.fallback == 'true'
+      - name: Ask the chief about changes that could not be pushed
+        if: needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh pr edit "$PR_NUMBER" --add-label "needs-a-human"
+          gh pr comment "$PR_NUMBER" --body "A revisão não pôde publicar as mudanças neste ramo. O chief deve conferir o [log]($RUN_URL) e escolher o que aproveitar."
+
+      - name: Mark blocked on failure
+        if: contains(needs.*.result, 'failure') && needs.publish.outputs.fallback != 'true' && needs.publish.outputs.refused != 'true'
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
