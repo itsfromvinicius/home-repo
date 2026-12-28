@@ -113,6 +113,7 @@ class Caixa(unittest.TestCase):
     def test_decisao_sem_ideia_ou_com_tentativa_invalida_nao_muda_a_caixa(self):
         ident = ideias.anotar(self.pasta, TEXTO)
         arquivo = self.pasta / ideias.ARQUIVO
+        ideias.decidir(self.pasta, {"id": ident, "acao": "aprovar"})
         antes = arquivo.read_bytes()
         for errado in ({"id": "ausente"}, {"id": None}, {"id": [ident]}, {"tentativa": "x"}, {"acao": "desfazer"}):
             with self.subTest(errado=errado), self.assertRaises(ValueError):
