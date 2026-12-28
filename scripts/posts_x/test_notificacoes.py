@@ -118,6 +118,10 @@ class Contrato(unittest.TestCase):
         [evento] = notificacoes.interpretar([mesmo_ator], DONO)
         self.assertEqual(evento["autor"], "vaso_teste")
 
+    def test_titulo_individual_nao_desambigua_dois_perfis_com_o_mesmo_nome(self):
+        aviso = seguidor(atores=[("/argila_teste", "Conta de teste"), ("/esmalte_teste", "Conta de teste")])
+        self.assertEqual(notificacoes.interpretar([aviso], DONO), [])
+
     def test_segundo_ator_no_mesmo_alvo_nao_duplica_o_primeiro(self):
         alvo = f"/{DONO}/status/408"
         um = seguidor(titulo="Argila liked your post", atores=[("/argila_teste", "Argila"), (alvo, "")])
