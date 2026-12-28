@@ -1,4 +1,8 @@
+import io
 import json
+import tempfile
+from http.client import IncompleteRead
+from unittest import mock
 import unittest
 from pathlib import Path
 
@@ -28,6 +32,67 @@ FIM = "2026-12-28T10:00:35Z"
 
 
 class Medida(unittest.TestCase):
+    def test_lote_real_nao_atribui_o_consumo_a_issue_que_disparou(self):
+        env = {**ENV, "GITHUB_JOB": "explore", "LOTE": "[893,894,895,896,897]"}
+        registro = fabrica.medir(env, JOB, {"entrada": 23}, FIM)
+        self.assertEqual("sem leitura", registro["metricas"]["issue"])
+        evento = fabrica.importar(bytes(32), "repo", registro)
+        self.assertIsNone(evento["tarefa"])
+        self.assertEqual(5, evento["metricas"]["lote"])
+        self.assertEqual(23, evento["metricas"]["entrada"])
+        self.assertEqual([evento], list(contrato.unicos([evento, evento])))
+        unico = fabrica.medir({**env, "LOTE": "[894]"}, JOB, {"entrada": 23}, FIM)
+        self.assertEqual(23, unico["metricas"]["entrada"])
+        self.assertEqual(894, unico["metricas"]["issue"])
+        self.assertIsNotNone(fabrica.importar(bytes(32), "repo", unico)["tarefa"])
+
+    def test_rede_e_intervalos(self):
+        for erro in (OSError(), IncompleteRead(b"")):
+            with mock.patch.object(fabrica.urllib.request, "urlopen", side_effect=erro):
+                try:
+                    self.assertEqual({}, fabrica.job_atual(ENV))
+                except (OSError, IncompleteRead):
+                    self.fail("falha de rede impediu a gravação")
+        self.assertIsNone(fabrica.intervalo(50, 20))
+
+    def test_recusa_arquivo_grande_e_link(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "entrada"
+            arquivo.write_bytes(b'{"saida":1}')
+            self.assertEqual({}, fabrica.ler(arquivo, 10))
+            self.assertEqual({"saida": 1}, fabrica.ler(arquivo, 11))
+            link = Path(pasta) / "link"
+            link.symlink_to(arquivo)
+            self.assertEqual({}, fabrica.ler(link, 20))
+
+    def gravar(self, etapa):
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            saida = raiz / "saida"
+            (raiz / "contagens.json").write_bytes(b'{"achados":87,"parecer":"limpo","entrada":42}')
+            (raiz / "review-findings.json").write_bytes(
+                b'{"standards":"PASS","spec":"CHANGES REQUESTED","findings":["privado"]}'
+            )
+            jobs = [{"name": "liberar"}, {**JOB, "name": etapa}]
+            resposta = io.BytesIO(json.dumps({"jobs": jobs}).encode())
+            with mock.patch.object(fabrica.urllib.request, "urlopen", return_value=resposta):
+                fabrica.main({**ENV, "GITHUB_JOB": etapa, "RUNNER_TEMP": pasta, "GITHUB_OUTPUT": str(saida)})
+            linha = saida.read_text(encoding="utf-8").strip()
+            self.assertTrue(linha.startswith("arquivo="))
+            bruto = Path(linha.removeprefix("arquivo=")).read_bytes()
+            self.assertNotIn(b"privado", bruto)
+            return json.loads(bruto)
+
+    def test_arquivo_final_seleciona_job_e_ignora_parecer_forjado(self):
+        registro = self.gravar("review")
+        self.assertEqual("achados", registro["resultado"])
+        self.assertEqual(1, registro["metricas"]["achados"])
+        self.assertEqual(12000, registro["metricas"]["fila_ms"])
+        self.assertEqual(42, registro["metricas"]["entrada"])
+        outro = self.gravar("implement")
+        self.assertEqual("sucesso", outro["resultado"])
+        self.assertEqual("sem leitura", outro["metricas"]["achados"])
+
     def test_tempo_contagens_e_privacidade(self):
         dados = {
             "entrada": 0,
@@ -68,6 +133,8 @@ class Medida(unittest.TestCase):
             final = agente.split("- name: Measure the agent job")[1]
             self.assertEqual(2, final.count("continue-on-error: true"))
             self.assertEqual(2, final.count("always()"))
+            if etapa == "explore":
+                self.assertIn("LOTE: ${{ needs.liberar.outputs.batch }}", final)
             self.assertIn("retention-days: 30", final)
             self.assertNotIn("secrets.", final)
             self.assertIn("steps.medida.outputs.arquivo", final)
@@ -75,6 +142,7 @@ class Medida(unittest.TestCase):
     def test_falha_sem_evento_e_cancelamento(self):
         for status in ("failure", "cancelled"):
             e = fabrica.medir({**ENV, "SITUACAO": status}, {}, {"saida": -1, "esforco": "privado"}, FIM)
+            self.assertEqual("cancelado" if status == "cancelled" else "falha", e["resultado"])
             self.assertEqual("sem leitura", e["metricas"]["saida"])
             self.assertEqual("sem leitura", e["metricas"]["fila_ms"])
             self.assertEqual("sem leitura", e["esforco"])

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { measured, observe } from "./measurement";
 import { claudeCode } from "@ai-hero/sandcastle";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -50,10 +50,39 @@ it("passes the original command and parsed events through the installed provider
   }
 });
 
+it("observes the workflow agent itself without recording its environment", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "workflow-"));
+  const file = join(dir, "measurement.json");
+  try {
+    vi.stubEnv("FABRICA_MEDIDA", file);
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "private");
+    const { claudeAgent } = await import("./common");
+    claudeAgent("implementation").parseStreamLine(line("a", 1));
+    expect(existsSync(file)).toBe(true);
+    expect(JSON.parse(readFileSync(file, "utf8")).chamadas).toBe(1);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("ignores child messages and drops stale totals and unknown model names", () => {
+  const save = vi.fn();
+  const read = observe(save);
+  read(line("a", 1));
+  read(result(7));
+  read(JSON.stringify({ ...JSON.parse(line("child", 100)), parent_tool_use_id: "tool" }));
+  expect(save.mock.lastCall?.[0]).toMatchObject({ chamadas: 1, entrada: 7 });
+  read(line("b", 2).replace("claude-sonnet-5-6", "private"));
+  expect(save.mock.lastCall?.[0].entrada).toBeUndefined();
+  expect(save.mock.lastCall?.[0].modelo).toBeUndefined();
+  expect(save.mock.lastCall?.[0].contexto_pico).toBe(9);
+});
+
 it("keeps the latest resumed total, counts distinct calls and never stores content", () => {
   const save = vi.fn();
   const read = observe(save);
-  for (const text of [line("a", 3), line("a", 3), result(3), line("b", 9), line("c", 1), result(13)]) read(text);
+  for (const text of [line("a", 3), line("a", 80), result(3), line("b", 9), line("c", 1), result(13)]) read(text);
   expect(save.mock.lastCall?.[0]).toMatchObject({
     chamadas: 3,
     contexto_inicio: 10,

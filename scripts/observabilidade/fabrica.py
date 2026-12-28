@@ -1,4 +1,5 @@
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -67,10 +68,17 @@ def resultado(estado, dados):
     return "sucesso"
 
 
+def alvo(env):
+    if env["GITHUB_JOB"] == "explore":
+        lote = json.loads(env["LOTE"])
+        return {"lote": len(lote), "issue": lote[0] if len(lote) == 1 else None}
+    campo = "issue" if env["GITHUB_JOB"] == "implement" else "pr"
+    return {campo: int(env["ALVO"])}
+
+
 def medir(env, job, dados, fim):
     tipo, nome = ETAPAS[env["GITHUB_JOB"]]
     estado = env["SITUACAO"]
-    alvo = "issue" if tipo in (1, 2) else "pr"
     metricas = contagens(dados) | tempos(job, nome, fim)
     metricas.update(
         job_tipo=tipo,
@@ -79,7 +87,7 @@ def medir(env, job, dados, fim):
         cancelamentos=int(estado == "cancelled"),
         falhas=int(estado == "failure"),
     )
-    metricas[alvo] = int(env["ALVO"])
+    metricas.update(alvo(env))
     head = env.get("HEAD_SHA") or env.get("GITHUB_SHA", "")
     return dict(
         etapa=env["GITHUB_JOB"],
@@ -95,6 +103,7 @@ def medir(env, job, dados, fim):
 def importar(chave, repo, registro):
     m = {k: None if v == AUSENTE else v for k, v in registro["metricas"].items()}
     tentativa = contrato.opaco(chave, "tentativa", repo, m["execucao"], m["numero_tentativa"])
+    numero = m.get("issue") or m.get("pr")
     ids = {}
     for campo, dominio in (("versao", "head"), ("modelo", "modelo")):
         if registro[dominio] != AUSENTE:
@@ -109,7 +118,7 @@ def importar(chave, repo, registro):
         estado="falha" if m["falhas"] or m["cancelamentos"] else "ok",
         metricas=m,
         tentativa=tentativa,
-        tarefa=contrato.opaco(chave, "tarefa", repo, m.get("issue") or m.get("pr")),
+        tarefa=contrato.opaco(chave, "tarefa", repo, numero) if numero else None,
         esforco=None if registro["esforco"] == AUSENTE else registro["esforco"],
         **ids,
     )
@@ -122,7 +131,7 @@ def job_atual(env):
         with urllib.request.urlopen(url, timeout=5) as resposta:
             jobs = json.load(resposta)["jobs"]
         return next((job for job in jobs if job["name"] == env["GITHUB_JOB"]), {})
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, http.client.HTTPException):
         return {}
 
 
