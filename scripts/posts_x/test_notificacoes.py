@@ -240,8 +240,11 @@ class Comando(unittest.TestCase):
             self.assertFalse(saida.stdout)
             self.assertFalse(pasta.exists())
 
-    def test_tela_mudou_e_rodada_ocupada_nao_parecem_captura_vazia(self):
-        for falha in (site.TelaDiferente, BlockingIOError):
+    def test_falha_da_captura_ou_do_navegador_nao_parece_captura_vazia(self):
+        class ErroDoNavegador(Exception):
+            pass
+
+        for falha in (site.TelaDiferente, BlockingIOError, ErroDoNavegador):
             with (
                 self.subTest(falha=falha),
                 mock.patch("sys.argv", ["notificacoes", "--pasta", "/exemplo"]),

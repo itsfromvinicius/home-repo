@@ -171,7 +171,7 @@ def main():
         parser.exit(2, "Falta autenticar o perfil separado de leitura. Nenhuma página foi aberta.\n")
     try:
         resumo = rodada(argumentos.pasta, PERFIL)
-    except (site.TelaDiferente, ValueError, OSError, KeyError) as erro:
+    except Exception as erro:
         parser.exit(2, f"Captura interrompida ({type(erro).__name__}); não houve retentativa.\n")
     print(json.dumps(resumo))
 
