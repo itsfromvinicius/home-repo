@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts.projeto_novo import gerador
 
@@ -79,6 +80,14 @@ class GerarTest(Base):
         for ruim in ruins:
             with self.subTest(ruim), self.assertRaises(gerador.Recusa):
                 self.gerar(**ruim)
+            self.assertFalse(self.projeto.exists())
+
+    def test_recusa_chamada_central_sem_uma_referencia_unica(self):
+        modelo = self.raiz / "chamada.yml"
+        for texto in ("uses: x@v1\n", "uses: x@v0\nuses: y@v0\n"):
+            modelo.write_text(texto, encoding="utf-8")
+            with self.subTest(texto), mock.patch.object(gerador, "CHAMADA", modelo), self.assertRaises(gerador.Recusa):
+                self.gerar()
             self.assertFalse(self.projeto.exists())
 
     def test_nao_escreve_por_cima_de_projeto_existente(self):
