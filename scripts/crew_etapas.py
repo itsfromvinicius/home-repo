@@ -29,7 +29,8 @@ def alvo_de(texto):
     slug = nome if "/" in nome else uma().repositorio(crew.load("repos.json").get(nome, {}).get("remote"))
     if not slug:
         raise Fail("etapa", "o repo %r não está em repos.json com remote do GitHub" % nome)
-    return uma().Alvo(slug.lower(), numero, "%s#%d" % (slug.lower(), numero))
+    slug = crew.module("crew_nomes_antigos").slug_atual(slug)
+    return uma().Alvo(slug, numero, "%s#%d" % (slug, numero))
 
 
 def alvo_do_texto(texto, a):
@@ -43,7 +44,9 @@ def etapa_atual(alvo, entrada):
 
 
 def avancar(entrada, etapa, nome, achou=None):
-    entrada.setdefault("historico", []).append({"etapa": etapa, "worker": nome, "antes": entrada.get("etapa"), "at": uma().agora(), "achou": achou})
+    entrada.setdefault("historico", []).append(
+        {"etapa": etapa, "worker": nome, "antes": entrada.get("etapa"), "at": uma().agora(), "achou": achou}
+    )
     entrada["etapa"] = etapa
 
 
@@ -75,10 +78,17 @@ def recusar_passo(alvo, atual, etapa):
     if etapa == "fix-da-prova" and atual == "prova":
         motivo = "a prova não achou nada, então não há fix-da-prova: o próximo passo é o merge direto"
     elif etapa == "merge":
-        motivo = "o merge só vem depois da prova registrada (`crew.py etapa %s --marcar prova --limpa` ou `--achou \"...\"`)" % alvo.chave
+        motivo = (
+            'o merge só vem depois da prova registrada (`crew.py etapa %s --marcar prova --limpa` ou `--achou "..."`)'
+            % alvo.chave
+        )
     else:
         motivo = "depois de %s só vêm %s" % (atual or "nada", ", ".join(SEGUE[atual]) or "nada")
-    raise Fail("etapa", "a PR %s está na etapa %s e o passo %s está fora de ordem: %s. Fluxo do dono: %s." % (alvo.chave, atual or "nenhuma", etapa, motivo, FLUXO))
+    raise Fail(
+        "etapa",
+        "a PR %s está na etapa %s e o passo %s está fora de ordem: %s. Fluxo do dono: %s."
+        % (alvo.chave, atual or "nenhuma", etapa, motivo, FLUXO),
+    )
 
 
 def conferir_passo(alvo, entrada, etapa):
@@ -102,18 +112,27 @@ def desejada(a, tipo):
 
 def escolher_alvo(a, texto, etapa):
     dado = getattr(a, "pr", None)
-    alvos = alvo_do_texto(("PR #%s" % SO_O_PR.fullmatch(dado).group(1)) if dado and SO_O_PR.fullmatch(dado) else (dado or texto), a)
+    alvos = alvo_do_texto(
+        ("PR #%s" % SO_O_PR.fullmatch(dado).group(1)) if dado and SO_O_PR.fullmatch(dado) else (dado or texto), a
+    )
     if len(alvos) == 1:
         return alvos[0]
     if etapa == "fix?" or (etapa == "merge" and not alvos):
         return None
-    raise Fail("etapa", "o spawn de %s precisa apontar uma PR só (--pr <N ou URL>); achei %d no pedido. O conserto vai na PR original, nunca numa PR nova" % (etapa, len(alvos)))
+    raise Fail(
+        "etapa",
+        "o spawn de %s precisa apontar uma PR só (--pr <N ou URL>); achei %d no pedido. O conserto vai na PR original, nunca numa PR nova"
+        % (etapa, len(alvos)),
+    )
 
 
 def instrucao_do_fix(alvo, ramo, etapa):
-    return ("\n\n## Onde o conserto vai\n\nEste %s é da PR %s (branch `%s`). Dê push nessa branch, que já tem a PR: no seu worktree, "
-            "`git fetch origin %s && git checkout -B %s origin/%s`, conserte e `git push origin %s`. NÃO abra PR nova. "
-            "Quando terminar, o próximo passo é a verificação do chief, não outra revisão." % (etapa, alvo.chave, ramo, ramo, ramo, ramo, ramo))
+    return (
+        "\n\n## Onde o conserto vai\n\nEste %s é da PR %s (branch `%s`). Dê push nessa branch, que já tem a PR: no seu worktree, "
+        "`git fetch origin %s && git checkout -B %s origin/%s`, conserte e `git push origin %s`. NÃO abra PR nova. "
+        "Quando terminar, o próximo passo é a verificação do chief, não outra revisão."
+        % (etapa, alvo.chave, ramo, ramo, ramo, ramo, ramo)
+    )
 
 
 def conferir_revisao(a, nome):
@@ -122,7 +141,9 @@ def conferir_revisao(a, nome):
         entrada = livro.get(alvo.chave, {})
         historico = entrada.get("historico") or [{}]
         reaberta = getattr(a, "da_fila", False) and historico[-1].get("worker") == nome
-        if entrada.get("etapa") and not (entrada.get("worker") or reaberta or getattr(a, "outra_revisao_do_dono", None)):
+        if entrada.get("etapa") and not (
+            entrada.get("worker") or reaberta or getattr(a, "outra_revisao_do_dono", None)
+        ):
             conferir_passo(alvo, entrada, "review")
 
 
@@ -149,7 +170,11 @@ def conferir(a, nome, pedido):
     final = conferir_passo(alvo, entrada, etapa)
     if getattr(a, "dry_run", False):
         return pedido
-    ramo = uma().chamar_gh(["repos/%s/pulls/%d" % (alvo.slug, alvo.numero), "--jq", ".head.ref"]).strip() if etapa == "fix" else None
+    ramo = (
+        uma().chamar_gh(["repos/%s/pulls/%d" % (alvo.slug, alvo.numero), "--jq", ".head.ref"]).strip()
+        if etapa == "fix"
+        else None
+    )
     dar_passo(alvo, entrada.get("etapa"), final, (nome,))
     a.reserva_de_revisao = sorted({*getattr(a, "reserva_de_revisao", []), alvo.chave})
     return pedido + instrucao_do_fix(alvo, ramo, final) if ramo else pedido
@@ -161,21 +186,34 @@ def comando(a):
     if a.marcar:
         entrada = marcar(a, alvo, entrada)
     atual = etapa_atual(alvo, entrada)
-    return {"ok": True, "pr": alvo.chave, "etapa": atual, "proximos": list(SEGUE[atual]), "historico": entrada.get("historico", [])}
+    return {
+        "ok": True,
+        "pr": alvo.chave,
+        "etapa": atual,
+        "proximos": list(SEGUE[atual]),
+        "historico": entrada.get("historico", []),
+    }
 
 
 def marcar(a, alvo, entrada):
     achou = (a.achou or "").strip() or None
     if a.marcar == "prova" and not (achou or a.limpa):
-        raise Fail("etapa", "marcar a prova pede o resultado dela: --achou \"o que a prova achou\" ou --limpa")
+        raise Fail("etapa", 'marcar a prova pede o resultado dela: --achou "o que a prova achou" ou --limpa')
     conferir_passo(alvo, entrada, a.marcar)
     return dar_passo(alvo, entrada.get("etapa"), a.marcar, ("chief", achou))
 
 
 def registrar(sub):
-    s = sub.add_parser("etapa", help="em que etapa do fluxo a PR está (implement, review, fix, prova, fix-da-prova, merge) e o que pode vir depois")
+    s = sub.add_parser(
+        "etapa",
+        help="em que etapa do fluxo a PR está (implement, review, fix, prova, fix-da-prova, merge) e o que pode vir depois",
+    )
     s.add_argument("alvo", help="<repo>#N ou <dono/repo>#N")
-    s.add_argument("--marcar", choices=["implement", "prova", "merge"], help="registra a etapa que o chief acabou de cumprir; a ordem é conferida")
+    s.add_argument(
+        "--marcar",
+        choices=["implement", "prova", "merge"],
+        help="registra a etapa que o chief acabou de cumprir; a ordem é conferida",
+    )
     s.add_argument("--achou", help="com --marcar prova: o que a prova achou (só então existe fix-da-prova)")
     s.add_argument("--limpa", action="store_true", help="com --marcar prova: a prova não achou nada")
     s.set_defaults(fn=lambda a: crew.module("crew_etapas").comando(a))

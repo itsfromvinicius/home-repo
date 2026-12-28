@@ -48,6 +48,12 @@ there is real risk, and always for factory, safeguard or rule files). After Merg
 `**Categoria:** X`, where X is one of: freio, conserto, recurso, limpeza,
 refatoração, plano, pesquisa.
 
+Include a separate line `**Muda o produto:** sim` or `**Muda o produto:** não`.
+Use "Falta provar: nada" only when nothing remains to prove, and "Tela: não muda" only for an unchanged screen.
+Count changes to user experience. Never assume "não" if unsure. For automatic
+merge, include completed evidence for the exact commit in "## Prova real"
+as specified by the PR template. Never claim a proof you did not run.
+
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
 belongs in Desfazer.

@@ -68,6 +68,23 @@ class Fluxos(unittest.TestCase):
                 self.assertIn("unittest <affected modules>", prompt)
                 self.assertNotIn("unittest discover", prompt)
 
+    def test_a_revisao_exige_prova_no_diff_final_sem_pular_caso_obrigatorio(self):
+        prompt = (RAIZ / ".sandcastle/agent-workflows/review/prompt.md").read_text(encoding="utf-8")
+        contrato = " ".join(prompt.split())
+        for exigencia in (
+            "Prove the final diff",
+            "every hunk you added as reviewer",
+            "compare the affected output before and after",
+            "both sides of changed limits (including the boundary)",
+            "one mutant per changed invariant",
+            "a skip, even in a green run, is missing proof",
+            "final commit, commands, results, mutants, and any missing proof",
+            "Do not mark missing proof as passed",
+            "same affected checks must pass in CI on the version that will enter",
+        ):
+            with self.subTest(exigencia=exigencia):
+                self.assertIn(exigencia, contrato)
+
     def test_actions_write_fica_so_nos_fluxos_e_jobs_confiaveis(self):
         workflows = RAIZ / ".github/workflows"
         confiaveis = {
@@ -123,10 +140,45 @@ class Fluxos(unittest.TestCase):
                     partes["liberar"],
                 )
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
+                self.assertIn("          FABRICA_FILA: ${{ vars.FABRICA_FILA }}", partes["liberar"])
                 self.assertRegex(
                     partes[nome],
                     r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",
                 )
+
+    def test_admissao_e_promocao_usam_a_mesma_trava_so_no_job_de_decisao(self):
+        _, implementar = jobs("implement")
+        promotor, partes = jobs("promote-queued")
+        self.assertIn("vars.FABRICA_FILA == 'ligada' && 'fabrica-fila-issues'", implementar["liberar"])
+        self.assertNotIn("fabrica-fila-issues", implementar["implement"])
+        self.assertIn("      group: fabrica-fila-issues", partes["promote"])
+        self.assertIn("vars.FABRICA_FILA == 'ligada'", partes["promote"])
+        self.assertIn("steps.vaga.outputs.liberado", implementar["liberar"])
+        revisao = "          FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}"
+        self.assertIn(
+            revisao, implementar["liberar"].split("      - name: Admit the ticket or put it in the queue\n")[1]
+        )
+        self.assertIn(revisao, partes["promote"])
+        self.assertIn("          FILA_PAT: ${{ secrets.FACTORY_PAT }}", partes["promote"])
+        self.assertIn("  schedule:\n", promotor)
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", promotor)
+        self.assertNotIn("pull_request_target", promotor)
+
+    def test_sem_interruptor_o_gate_preserva_o_caminho_anterior(self):
+        _, partes = jobs("implement")
+        bloco = partes["liberar"].split("      - name: Admit the ticket or put it in the queue\n")[1]
+        shell = textwrap.dedent(bloco.split("        run: |\n")[1].split("\n      - name:")[0])
+        esperado = {"": "liberado=sim\n", "desligada": "liberado=sim\n", "ligada": "-m scripts.fabrica.fila admitir\n"}
+        with tempfile.TemporaryDirectory() as pasta:
+            for chave, resultado in esperado.items():
+                with self.subTest(chave=chave):
+                    saida = Path(pasta) / (chave or "ausente")
+                    subprocess.run(
+                        ["bash", "-e", "-c", 'python3() { echo "$*" >> "$GITHUB_OUTPUT"; }\n' + shell],
+                        env={**os.environ, "FABRICA_FILA": chave, "GITHUB_OUTPUT": str(saida)},
+                        check=True,
+                    )
+                    self.assertEqual(resultado, saida.read_text())
 
     def test_a_entrega_chega_com_print_e_sem_print(self):
         for nome in ("implement", "review"):
@@ -159,6 +211,23 @@ class Fluxos(unittest.TestCase):
         passo = partes["publish"].split("- name: Write the review record\n")[1]
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
         self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
+
+    def test_explore_nao_limpa_o_trabalho_do_implementador(self):
+        fim = jobs("explore")[1]["finish"]
+        self.assertIn("needs.apply.result != 'success'", fim)
+        self.assertNotIn("Always remove in-progress", fim)
+        self.assertIn("ignore-", jobs("implement")[0].split("jobs:")[0])
+        self.assertIn("Implementar issue #{0}", jobs("implement")[0])
+
+    def test_recusa_tira_o_pedido_e_explicita_quem_decide(self):
+        for nome in DE_PR:
+            gate = jobs(nome)[1]["liberar"]
+            parada = gate.split("Say why the factory stopped")[1].split("Transition labels")[0]
+            self.assertNotIn("vars.FABRICA_REVISAO", parada)
+            self.assertIn("needs-a-human", parada)
+            self.assertIn("--remove-label", parada)
+            self.assertIn("chief", parada)
+            self.assertNotIn("de novo para repetir", parada)
 
     def test_a_pr_nasce_com_as_linhas_do_registro(self):
         publicar = jobs("implement")[1]["publish"]
