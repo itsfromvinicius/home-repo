@@ -14,7 +14,7 @@ from scripts.freios.registro_da_pr import falta_da_revisao
 
 ROTULO = "agent:update-branch"
 BOT = "github-actions[bot]"
-TRAVADA = {"do-not-merge", "needs-a-human"}
+TRAVADA = {"do-not-merge", "needs-a-human", "agent:chief"}
 OCUPADA = {"agent:in-progress", "agent:review", "agent:implement"} | TRAVADA
 CAMPOS = "number,headRefOid,mergeStateStatus,updatedAt,reviewDecision"
 
@@ -34,7 +34,7 @@ def etiquetas(pr):
 def elegivel(pr, detalhe, ramo, repo):
     if da_pr({"pull_request": pr, "repository": {"default_branch": ramo}}, repo):
         return False
-    if pr["head"]["ref"] == ramo or detalhe["headRefOid"] != pr["head"]["sha"]:
+    if pr.get("draft") or pr["head"]["ref"] == ramo or detalhe["headRefOid"] != pr["head"]["sha"]:
         return False
     estado = detalhe["mergeStateStatus"]
     if estado in {"CLEAN", "UNKNOWN"} or etiquetas(pr) & OCUPADA:
@@ -145,7 +145,7 @@ def planejar(cliente, numero, base, agora):
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
     novo = arvore.merge_limpo(head, base)
-    if novo is None or cliente.ja_falhou(numero, head, base) or cliente.clean_registrado(pr):
+    if novo is None or cliente.ja_falhou(numero, head, base) or preservar_clean(cliente, pr, detalhe, novo):
         return None
     if novo:
         if detalhe["reviewDecision"] == "APPROVED":
@@ -175,6 +175,10 @@ def base_na_principal(cliente, base):
     return arvore.rodar("merge-base", "--is-ancestor", base, atual).returncode == 0
 
 
+def preservar_clean(cliente, pr, detalhe, resultado):
+    return (resultado is not False or detalhe["mergeStateStatus"] != "DIRTY") and cliente.clean_registrado(pr)
+
+
 def plano_atual(cliente, plano):
     numero, head, base = (plano[chave] for chave in ("numero", "head", "base"))
     pr, detalhe = cliente.ler(numero)
@@ -182,7 +186,7 @@ def plano_atual(cliente, plano):
         return
     if pr["head"]["sha"] != head or not base_na_principal(cliente, base):
         return
-    if cliente.clean_registrado(pr):
+    if preservar_clean(cliente, pr, detalhe, plano["novo"]):
         return
     return detalhe
 
@@ -232,11 +236,13 @@ def selecionar(cliente, numero, pedido, conflitos=True):
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     numero = pr["number"]
     head, base = pr["head"]["sha"], cliente.principal()
-    if cliente.ja_falhou(numero, head, base) or cliente.clean_registrado(pr):
+    if cliente.ja_falhou(numero, head, base):
         return None
     cliente.tomar(numero, head)
     novo = arvore.merge_limpo(head, base)
     if novo is None or (novo and detalhe["reviewDecision"] == "APPROVED"):
+        return None
+    if preservar_clean(cliente, pr, detalhe, novo):
         return None
     if not novo and not conflitos:
         return None
@@ -265,15 +271,20 @@ def conferir_entrega(pasta, head, base):
     saida(novo=novo)
 
 
-def conferir_pr_antes_do_push(cliente, ramo, head):
+def conferir_pr_antes_do_push(cliente, ramo, head, base):
     pr, detalhe = cliente.ler(int(os.environ["PR_NUMBER"]))
     evento = {"pull_request": pr, "repository": {"default_branch": cliente.ramo}}
     if motivo := da_pr(evento, cliente.repo):
         raise arvore.RamoAndou(motivo)
     if (pr["head"]["ref"], pr["head"]["sha"]) != (ramo, head) or detalhe["headRefOid"] != head:
         raise arvore.RamoAndou("a PR mudou durante a atualização")
-    if etiquetas(pr) & TRAVADA or cliente.clean_registrado(pr):
-        raise arvore.RamoAndou("a PR está travada ou já tem revisão CLEAN")
+    if pr.get("draft") or etiquetas(pr) & TRAVADA:
+        raise arvore.RamoAndou("a PR está travada ou em rascunho")
+    if not cliente.clean_registrado(pr):
+        return False
+    if detalhe["mergeStateStatus"] != "DIRTY" or arvore.merge_limpo(head, base) is not False:
+        raise arvore.RamoAndou("a PR já tem revisão CLEAN e não há conflito confirmado")
+    return True
 
 
 def publicar(cliente, ramo, pais, novo):
@@ -282,7 +293,7 @@ def publicar(cliente, ramo, pais, novo):
     if not token:
         raise arvore.Recusa("falta a credencial FACTORY_PAT")
     try:
-        conferir_pr_antes_do_push(cliente, ramo, head)
+        revisar = conferir_pr_antes_do_push(cliente, ramo, head, base)
         if not base_na_principal(cliente, base):
             raise arvore.RamoAndou("a base resolvida não é ancestral da principal atual")
         arvore.empurrar((cliente.url, ramo), head, novo, token)
@@ -291,6 +302,19 @@ def publicar(cliente, ramo, pais, novo):
         saida(adiado="true")
     else:
         saida(enviado="true")
+        if revisar:
+            saida(revisar="true")
+
+
+def pedir_revisao(cliente, numero, ramo, novo):
+    pr, detalhe = cliente.ler(numero)
+    evento = {"pull_request": pr, "repository": {"default_branch": cliente.ramo}}
+    if da_pr(evento, cliente.repo) or pr.get("draft") or etiquetas(pr) & OCUPADA:
+        return
+    if (pr["head"]["ref"], pr["head"]["sha"], detalhe["headRefOid"]) != (ramo, novo, novo):
+        return
+    if not cliente.clean_registrado(pr):
+        gh("pr", "edit", str(numero), "--add-label", "agent:review")
 
 
 def cancelar(cliente, numero, head):
@@ -365,6 +389,8 @@ def publicar_resultado(cliente, acao):
         conferir_entrega(pasta, head, base)
     elif acao == "publicar":
         publicar(cliente, os.environ["BRANCH"], (head, base), os.environ["NOVO"])
+    elif acao == "revisar":
+        pedir_revisao(cliente, numero, os.environ["BRANCH"], os.environ["NOVO"])
     elif acao == "cancelar":
         cancelar(cliente, numero, head)
     elif acao == "bloqueado":
