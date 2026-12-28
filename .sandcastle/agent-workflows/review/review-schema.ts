@@ -9,6 +9,12 @@ export const reviewSchema = z
   .strictObject({
     standards: result.describe("The result you wrote in the Standards section of the verdict."),
     spec: result.describe("The result you wrote in the Spec section of the verdict."),
+    product: z
+      .enum(["sim", "não", "dúvida"])
+      .describe("Does the diff change the product or user experience? Judge independently. Use dúvida if unsure."),
+    requiresHuman: z
+      .enum(["sim", "não", "dúvida"])
+      .describe("Choose sim for money, publishing, secrets, permissions or irreversible changes; dúvida if unsure."),
     risk: z
       .enum(["BAIXA", "MÉDIA", "ALTA"])
       .describe("The attention level you saw. ALTA when the change can lose data, spend money, leak or publish."),

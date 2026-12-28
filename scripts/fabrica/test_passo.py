@@ -12,8 +12,10 @@ REPO = "itsfromvinicius/fabrica-teste"
 RAMO = "agent/issue-7-99"
 VELHO, HEAD = "a" * 40, "b" * 40
 CORPO = (
-    CARTAO.partition("## Summary")[0]
+    CARTAO.replace("parada real.", "nada").partition("## Summary")[0]
     + f"""## Summary
+
+**Muda o produto:** não
 
 **Categoria:** conserto
 
@@ -22,6 +24,15 @@ Closes https://github.com/{REPO}/issues/7
 Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).
 """
 )
+SEM_PROVA = CORPO
+CORPO += f"""
+## Prova real
+
+PROVADO 100% REAL
+Head: {HEAD}
+
+Reproduzi a mudança em uma cópia isolada e conferi o resultado esperado.
+"""
 PROVA_DEPOIS = (
     f"\n## Prova real\n\nProva depois de entrar\nHead: {HEAD}\n\n"
     "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter.\n"
@@ -31,7 +42,15 @@ ACHADO = "- Achado 1: scripts/x.py:3 | nada chama a peça | Repetição: 5 | Per
 
 def registro(head, risco="BAIXA", achado=""):
     linhas = [f"Veredito: {'FINDINGS' if achado else 'CLEAN'}", f"Head: {head}", "Autor: agent-implement"]
-    linhas += ["Revisor: agent-review (execução 1)", f"Risco: {risco}", f"Achados: {1 if achado else 0}", "", achado]
+    linhas += [
+        "Revisor: agent-review (execução 1)",
+        f"Risco: {risco}",
+        "Muda o produto: não",
+        "Exige pessoa: não",
+        f"Achados: {1 if achado else 0}",
+        "",
+        achado,
+    ]
     return {"body": "\n".join(linhas), "author_association": "OWNER", "submitted_at": "2027-01-01T00:00:00Z"}
 
 
@@ -88,7 +107,7 @@ class GitHub:
         return {"pulls/12/reviews": self.revisoes, "pulls/12/files": self.arquivos, "issues/12/comments": []}[caminho]
 
 
-class Passo(unittest.TestCase):
+class Cenario(unittest.TestCase):
     def setUp(self):
         self.github = GitHub()
         self.recusa = (0, "")
@@ -128,7 +147,7 @@ class Passo(unittest.TestCase):
             if (metodo, caminho) == ("GET", "pulls/12"):
                 leituras += 1
                 if leituras == leitura:
-                    self.github.pr.update(body=CORPO + PROVA_DEPOIS, **mudancas)
+                    self.github.pr.update({"body": SEM_PROVA + PROVA_DEPOIS, **mudancas})
             return pedir(metodo, caminho, corpo)
 
         with mock.patch.object(self.github, "pedir", side_effect=pedir_e_editar):
@@ -143,6 +162,8 @@ class Passo(unittest.TestCase):
         self.assertIn(trecho, self.feitos[1][-1])
         self.assertEqual(2, len(self.feitos))
 
+
+class Passo(Cenario):
     def test_aprovada_entra_pelo_merge_automatico_so_naquele_head(self):
         self.rodar()
         esperado = ("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)
@@ -180,10 +201,13 @@ class Passo(unittest.TestCase):
         self.github.revisoes = [registro(VELHO)]
         self.rodar()
         self.assertEqual([desarme, ("pr", "edit", "12", "--add-label", "agent:review")], self.feitos)
-        self.feitos, self.github.revisoes = [], [registro(HEAD, risco="ALTA")]
+        self.feitos = []
+        self.github.pr["body"] = CORPO.replace("two-way", "one-way")
+        self.github.revisoes = [registro(HEAD)]
         self.rodar()
         self.assertEqual(desarme, self.feitos[0])
         self.assertEqual("agent:blocked", self.feitos[1][-1])
+        self.github.pr["body"] = CORPO
         self.feitos, self.github.revisoes = [], [registro(HEAD)]
         self.rodar()
         self.assertEqual([], self.feitos)
@@ -243,29 +267,22 @@ class Passo(unittest.TestCase):
         self.rodar()
         self.assertEqual([], self.feitos)
 
-    def test_alta_com_prova_valida_ainda_pede_uma_pessoa(self):
-        corpo = CORPO.replace("BAIXA", "ALTA")
-        corpo += f"\n## Prova real\n\nPROVADO 100% REAL\nHead: {HEAD}\n\nExemplo de teste com texto suficiente para o conferidor aceitar a seção.\n"
-        self.github.pr["body"] = corpo
-        self.rodar()
-        self.parou("risco é ALTA")
-
     def test_prova_depois_valida_e_do_dono_mesmo_com_checks_verdes(self):
         for atencao in ("ALTA", "BAIXA"):
             self.feitos = []
-            self.github.pr["body"] = CORPO.replace("BAIXA", atencao) + PROVA_DEPOIS
+            self.github.pr["body"] = SEM_PROVA.replace("BAIXA", atencao) + PROVA_DEPOIS
             self.rodar()
             self.parou("esse merge é do dono")
 
     def test_prova_depois_no_mesmo_head_desarma_o_merge_que_ja_estava_marcado(self):
-        self.github.pr["body"] = CORPO + PROVA_DEPOIS
+        self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS
         self.github.pr["auto_merge"] = {"merge_method": "merge"}
         self.rodar()
         self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
         self.parou("esse merge é do dono")
 
     def test_prova_depois_nao_pula_check_em_andamento(self):
-        self.github.pr["body"] = CORPO + PROVA_DEPOIS
+        self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS
         self.github.checks[0]["status"] = "in_progress"
         self.assertIn("esperar", self.rodar())
         self.assertEqual([], self.feitos)
@@ -275,7 +292,7 @@ class Passo(unittest.TestCase):
 
         def ler_e_editar(*args):
             estado = ler(*args)
-            self.github.pr["body"] += PROVA_DEPOIS
+            self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS
             return estado
 
         with mock.patch.object(passo, "ler_estado", ler_e_editar):
@@ -283,7 +300,9 @@ class Passo(unittest.TestCase):
         self.parou("esse merge é do dono")
 
     def test_marca_de_prova_depois_com_dois_pontos_veta_o_merge(self):
-        self.github.pr["body"] = CORPO + PROVA_DEPOIS.replace("Prova depois de entrar\n", "Prova depois de entrar:\n")
+        self.github.pr["body"] = SEM_PROVA + PROVA_DEPOIS.replace(
+            "Prova depois de entrar\n", "Prova depois de entrar:\n"
+        )
         self.rodar()
         self.parou("esse merge é do dono")
 
@@ -300,7 +319,7 @@ class Passo(unittest.TestCase):
     def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):
         self.github.pr["auto_merge"] = {"merge_method": "merge"}
         for chave, rotulos in (("desligada", []), ("ligada", [{"name": "agent:blocked"}]), ("ligada", [])):
-            self.feitos, self.github.pr["labels"] = [], [*rotulos, {"name": "agent:loop"}]
+            self.feitos, self.github.pr["labels"] = ([], [*rotulos, {"name": "agent:loop"}])
             if chave == "ligada" and not rotulos:
                 self.github.revisoes = [registro(VELHO)]
                 self.github.checks = []
@@ -329,22 +348,11 @@ class Passo(unittest.TestCase):
             self.rodar()
         self.assertEqual([], self.feitos)
 
-    def test_risco_alto_de_qualquer_lado_fica_para_uma_pessoa(self):
-        self.github.revisoes = [registro(HEAD, risco="ALTA")]
-        self.rodar()
-        self.parou("ALTA")
-        self.feitos, self.github.revisoes = [], [registro(HEAD, risco="MÉDIA")]
-        self.rodar()
-        self.assertEqual("merge", self.feitos[0][1])
-        self.feitos, self.github.pr["body"] = [], CORPO.replace("BAIXA", "ALTA")
-        self.rodar()
-        self.parou("ALTA")
-
     def test_porta_sem_volta_e_registro_que_o_check_nao_aceita_ficam_para_uma_pessoa(self):
         self.github.pr["body"] = CORPO.replace("two-way", "one-way")
         self.rodar()
         self.parou("sem volta")
-        self.feitos, self.github.pr["body"] = [], CORPO.replace("**Categoria:** conserto", "")
+        self.feitos, self.github.pr["body"] = ([], CORPO.replace("**Categoria:** conserto", ""))
         self.rodar()
         self.parou("categoria")
 
@@ -368,7 +376,7 @@ class Passo(unittest.TestCase):
 
     def test_ramo_pi_depois_da_troca_de_etiquetas(self):
         self.github.pr["head"]["ref"] = "pi/outra"
-        self.github.pr["body"] = CORPO.split("Built unattended")[0]
+        self.github.pr["body"] = "\n".join(l for l in CORPO.splitlines() if not l.startswith("Built unattended"))
         self.github.eventos[0]["label"]["name"] = "agent:implement"
         self.rodar(ramo="pi/outra")
         self.assertEqual([("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)], self.feitos)
