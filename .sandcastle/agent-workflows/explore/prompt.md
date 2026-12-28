@@ -17,7 +17,7 @@ Read the GLOSSARY.md to understand the repo before exploring.
 
 Include filenames, and lines of code. Remember that the agent that implements will use your exploration as an input.
 
-3. DUPLICATES. Confirm a group from the code, not the wording. An issue that is the same bug, root cause or request as an older one gets `duplicate_of` set to the OLDEST (lowest number), which survives. Issues that need separate changes are related, not duplicates: both survive.
+3. DUPLICATES. Confirm a group from the code, not the wording. An issue that is the same bug, root cause or request as an older one gets `duplicate_of` set to the OLDEST (lowest number), which survives. Issues that need separate changes are related, not duplicates: both survive. An issue that asks for a step (see VERDICT) and one that asks for the change itself are never duplicates, even about the same thing: closing the first would build what its owner wanted to try first. A plan whose duplicate has another tag or route than its survivor is refused.
 
 4. VERDICT. Give each issue one `tag`. The workflow branches on it.
 

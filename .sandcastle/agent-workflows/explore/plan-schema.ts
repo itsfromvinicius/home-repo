@@ -7,7 +7,7 @@ const entry = {
     .int()
     .optional()
     .describe(
-      "Only on a duplicate: the oldest issue in the batch it duplicates. That issue survives. Leave it out when this issue survives.",
+      "Only on a duplicate: the oldest issue in the batch it duplicates. That issue survives. Leave it out when this issue survives. An issue that asks for a step and one that asks for the change itself are never duplicates.",
     ),
   comment: z.string().min(1).describe("The Markdown comment to post on the issue, as-is."),
 };
@@ -32,5 +32,18 @@ export const explorePlanSchema = z
         ]),
       )
       .describe("One entry per issue in the batch. Every issue exactly once."),
+  })
+  .superRefine(({ issues }, context) => {
+    const verdict = (issue: (typeof issues)[number]) =>
+      "route" in issue ? `${issue.tag} / ${issue.route}` : issue.tag;
+    issues.forEach((issue, index) => {
+      const survivor = issues.find((other) => other.number === issue.duplicate_of);
+      if (!survivor || verdict(survivor) === verdict(issue)) return;
+      context.addIssue({
+        code: "custom",
+        path: ["issues", index, "duplicate_of"],
+        message: `#${issue.number} (${verdict(issue)}) cannot be a duplicate of #${survivor.number} (${verdict(survivor)}): closing it would lose its verdict. If they ask for different things, such as a step and the change itself, leave duplicate_of out and keep both verdicts.`,
+      });
+    });
   })
   .describe("The explore plan.");

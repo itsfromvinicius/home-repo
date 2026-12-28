@@ -24,7 +24,7 @@ const cases = [
   { asked: "align the button and publish, no permission given", tag: "needs-a-human", route: "grill-with-docs" },
 ];
 
-const apply = (issues: object[]) => {
+const apply = (issues: { number: number }[]) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
   try {
     fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify({ issues }));
@@ -32,8 +32,10 @@ const apply = (issues: object[]) => {
     for (const name of ["Check the plan", "Apply the plan"]) {
       execFileSync("bash", ["-e", "-c", fakes + step(name).replaceAll("/tmp/", `${dir}/`)], {
         env: {
-          ...process.env,
-          BATCH: JSON.stringify(cases.map((_, index) => index + 1)),
+          PATH: process.env.PATH,
+          GH_REPO: "owner/repo",
+          RUN_URL: "https://example.invalid/run",
+          BATCH: JSON.stringify(issues.map(({ number }) => number).sort((a, b) => a - b)),
           PLAN: JSON.stringify({ issues }),
           CALLS: path.join(dir, "calls"),
           GITHUB_OUTPUT: path.join(dir, "output"),
@@ -62,6 +64,31 @@ describe("the six synthetic requests", () => {
   });
 });
 
+describe("a prototype asked for next to the change itself", () => {
+  const change = { number: 1, comment: "align the button", tag: "easy-call" };
+  const step = { number: 2, comment: "prototype it first", tag: "needs-a-human", route: "requested-step" };
+  const run = (...issues: object[]) => apply(explorePlanSchema.parse({ issues }).issues);
+
+  it("is never closed onto the change, which would build it", () => {
+    expect(() => run(change, { ...step, duplicate_of: 1 })).toThrow("cannot be a duplicate");
+  });
+
+  it("stays open and stopped when both survive", () => {
+    const calls = run(change, step);
+    expect(calls).toContain("issue edit 2 --remove-label agent:in-progress --add-label needs-a-human");
+    expect(calls.join("\n")).not.toContain("state=closed");
+  });
+
+  it("closes onto the same step without reaching the implementer", () => {
+    const calls = run({ ...step, number: 1 }, { ...step, duplicate_of: 1 });
+    expect(calls).toContain("issue edit 1 --remove-label agent:in-progress --add-label needs-a-human");
+    expect(calls).toContain(
+      "api --method PATCH repos/owner/repo/issues/2 -f state=closed -f state_reason=duplicate --silent",
+    );
+    expect(calls.join("\n")).not.toContain("--add-label agent:implement");
+  });
+});
+
 describe("the explore prompt", () => {
   it("names every route the schema takes", () => {
     for (const route of ["requested-step", "grill-with-docs", "wayfinder"]) {
@@ -70,12 +97,16 @@ describe("the explore prompt", () => {
   });
 
   it.each([
-    "explicit ask for a mock, a prototype, research, a comparison or an interview",
+    "explicit ask for a mock, a prototype, research, a comparison or an interview before, or instead of, the change.",
+    "Such an issue is `needs-a-human` with route `requested-step`, whatever its size or open decisions.",
+    "permission to do it is missing, the request is for a step, or",
+    "names its route, as `requested-step`, `grill-with-docs` or `wayfinder`",
+    "An issue that asks for a step (see VERDICT) and one that asks for the change itself are never duplicates",
+    "A plan whose duplicate has another tag or route than its survivor is refused.",
     "It authorizes that step, never the product.",
     "A clear objective does not skip it",
     "A step you would merely suggest is not a requested step.",
     "what was asked for is the change itself",
-    "permission to do it is missing",
     "is no reason to ask a question",
     "never what the issue or its comments already answer",
     "labelling `agent:implement` would build the product",
