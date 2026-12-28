@@ -10,7 +10,7 @@ crew = None
 INTERVALO = 120
 ABERTAS = "300"
 RECENTES = "60"
-CAMPOS = "number,headRefName,headRefOid,isDraft,state,title,statusCheckRollup,body,author,mergeable,baseRefName"
+CAMPOS = "number,headRefName,headRefOid,isDraft,state,title,statusCheckRollup,body,author,mergeable,mergeStateStatus,baseRefName"
 REGISTRO = "Registro da PR"
 SEM_FALHA = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 CONTEXTO_PENDENTE = {"PENDING", "EXPECTED"}
@@ -213,10 +213,15 @@ def pronta_para_dono(pr, exigidos, registros):
         return "Fábrica", "a PR precisa estar aberta e fora de rascunho"
     if pr.get("mergeable") != "MERGEABLE":
         return "Fábrica", "há conflito ou o GitHub ainda não confirmou que pode juntar"
+    situacao = pr.get("mergeStateStatus")
+    if situacao == "BEHIND":
+        return "Fábrica", "atualizar a PR com a base"
     faltam = checks_pendentes(pr, exigidos)
     if faltam or estado(pr) != "pronta para merge":
         vez = "chief" if faltam == [REGISTRO] and estado(pr) == "espera revisão" else "Fábrica"
         return vez, "verificações ausentes ou sem sucesso: " + (", ".join(faltam) or estado(pr))
+    if situacao != "CLEAN":
+        return "Fábrica", "o GitHub ainda não liberou o merge: %s" % (situacao or "estado desconhecido")
     registro = crew.module("crew_porta").freios()[1]
     faltas = registro.faltas_do_cartao(pr.get("body") or "")
     if faltas:
@@ -263,12 +268,22 @@ def marca(pr):
     return "%s:%s" % (pr["head"], pr["estado"])
 
 
+def chave_do_aviso(repo, pr):
+    return "%s:%s" % (chave(repo, pr), AVISAM[pr["estado"]])
+
+
 def novidades(anterior, prs):
     visto = anterior.get("visto", {})
     achados = []
-    for repo in anterior.get("lidos", []):
+    lidos = anterior.get("lidos", [])
+    for repo in anterior.get("conhecidos", lidos):
         for pr in prs.get(repo, []):
-            if pr["state"] == "OPEN" and pr["estado"] in AVISAM and visto.get(chave(repo, pr)) != marca(pr):
+            if pr["state"] != "OPEN" or pr["estado"] not in AVISAM:
+                continue
+            if repo not in lidos and pr["estado"] == "espera revisão":
+                continue
+            anterior_da_pr = visto.get(chave(repo, pr))
+            if visto.get(chave_do_aviso(repo, pr), anterior_da_pr) != marca(pr):
                 achados.append((repo, pr))
     return achados
 
@@ -278,7 +293,7 @@ def lembrar(anterior, prs):
     for repo, lista in prs.items():
         for pr in lista:
             if pr["state"] == "OPEN" and pr["estado"] in AVISAM:
-                visto[chave(repo, pr)] = marca(pr)
+                visto[chave_do_aviso(repo, pr)] = marca(pr)
     return visto
 
 
@@ -322,6 +337,7 @@ def refresh():
         prs=prs,
         visto=lembrar(anterior, prs),
         lidos=lidos,
+        conhecidos=sorted(set(anterior.get("conhecidos", anterior.get("lidos", []))) | set(lidos)),
         erros=erros,
         rascunhos=rascunhos,
     )

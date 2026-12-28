@@ -42,6 +42,7 @@ def verde_com_registro(head="a" * 40):
         author={"login": "autor"},
         body=CARTAO,
         mergeable="MERGEABLE",
+        mergeStateStatus="CLEAN",
     )
 
 
