@@ -107,11 +107,21 @@ class VigiaCase(CrewCase):
 
 
 class SemProgramaDeFora(CrewCase):
-    def test_a_rodada_nao_chama_o_gh_de_verdade(self):
+    def setUp(self):
+        super().setUp()
+        repos = self.crew.load("repos.json")
+        repos["PerpetualMiner"] = dict(repos["Test"], remote="https://github.com/dono/PerpetualMiner")
+        self.crew.write_text(os.environ["CREW_REPOS"], json.dumps(repos))
         self.add_worker(turns=1)
+
+    def test_a_rodada_nao_chama_o_gh_de_verdade(self):
         with mock.patch.object(subprocess, "Popen", wraps=subprocess.Popen) as aberto:
             self.watch()
         self.assertEqual([c.args[0] for c in aberto.call_args_list if c.args[0][0] == "gh"], [])
+
+    def test_a_rodada_passa_pelas_frentes_do_repo_do_github(self):
+        self.watch()
+        self.assertEqual(self.crew.module("crew_frentes").lidas()["frentes"], {"PerpetualMiner": []})
 
 
 class QuemAcorda(VigiaCase):
