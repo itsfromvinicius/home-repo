@@ -66,6 +66,12 @@ class ConflitoComClean(AtualizaLocal):
             [chamada.kwargs for chamada in saida.call_args_list], [{"enviado": "true"}, {"revisar": "true"}]
         )
 
+    def test_publicacao_nao_ignora_estado_conhecido_que_nao_e_dirty(self):
+        head, base, novo = self.preparar_resolucao()
+        self.cliente.prs[1].update(clean=head, estado="BEHIND")
+        self.publicar_resolucao(head, base, novo).assert_called_once_with(adiado="true")
+        self.assertEqual(self.remoto(1), head)
+
     def test_publicacao_unknown_nao_invalida_clean_sem_conflito(self):
         head = self.abrir(1, estado="UNKNOWN")
         base = self.principal()
