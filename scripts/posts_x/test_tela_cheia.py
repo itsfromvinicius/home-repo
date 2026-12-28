@@ -153,6 +153,7 @@ class NoCelular(Cheia):
         self.pagina.wait_for_selector("#escrever")
         self.tocar("voltar")
         self.pagina.wait_for_selector("#folha .rolo")
+        self.esperar_imagem()
         for _ in range(2):
             self.tocar("zoomCheia", '[aria-label="Aumentar"]')
         alvo = self.pagina.evaluate("""() => { const i = document.querySelector('#folha .rolo img').getBoundingClientRect();
