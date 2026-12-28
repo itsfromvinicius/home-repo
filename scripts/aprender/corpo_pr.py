@@ -14,14 +14,16 @@ class Invalido(ValueError):
     pass
 
 
+def _titulos(linhas):
+    return [linha.crua for linha in linhas if linha.nivel in (1, 2)]
+
+
 def _tem_cartao(linhas):
-    titulos = [linha.crua for linha in linhas if linha.nivel in (1, 2)]
-    return titulos[:1] == [f"## {CARTAO}"]
+    return _titulos(linhas)[:1] == [f"## {CARTAO}"]
 
 
 def _secoes(linhas, nomes):
-    titulos = [linha.crua for linha in linhas if linha.nivel in (1, 2)]
-    if titulos != [f"## {nome}" for nome in nomes]:
+    if _titulos(linhas) != [f"## {nome}" for nome in nomes]:
         raise Invalido("os títulos de nível 1 e 2 não são só os do modelo, na ordem")
     for nome in nomes:
         if sum(1 for linha in linhas if linha.nivel and md.igual(linha.texto, nome)) != 1:
