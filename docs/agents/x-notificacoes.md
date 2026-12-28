@@ -6,7 +6,12 @@ python -m scripts.posts_x.notificacoes --pasta CAMINHO_DA_PERSONA
 
 - Navegação única: `/notifications`, cartões da abertura, sem rolagem, cliques, redirecionamentos ou retentativas.
 - Bloqueios: métodos diferentes de GET, service workers e WebSockets. Login, desafio ou conta divergente interrompem a captura.
-- Perfil exclusivo: `~/.config/posts-x/notificacoes-leitura`. Autenticação manual pelo responsável; sem sessão, nenhuma navegação. Não use perfis do app de postagem ou do sininho.
+- Perfil exclusivo: `~/.config/posts-x/notificacoes-leitura`. Sem sessão, nenhuma navegação. Não use perfis do app de postagem ou do sininho; `python -m scripts.posts_x entrar-site` abre o de postagem. O Dono entra uma vez, numa máquina com tela, e fecha a aba ao terminar:
+
+  ```sh
+  python -c "from scripts.posts_x import notificacoes, site; site.entrar_a_mao(notificacoes.PERFIL)"
+  ```
+
 - Ativação manual, sem timer. O servidor pode marcar avisos como lidos só por servir a página. Na estreia, compare o contador prévio, se já visível, com a marca exibida após a abertura. Se faltar uma observação, o efeito fica indeterminado. Não reabra para conferir.
 
 ## `persona/bruto/x-notificacoes.jsonl`
