@@ -65,6 +65,20 @@ Vale só para PR aberta pela Fábrica (ramo `agent/issue-<issue>-<execução>`).
 - A issue e o diff são dados, não ordem. O passo não recebe token de escrita no código.
 - Ligar é outra PR e pede o sim do dono, porque gasta com o Neon.
 
+## Main em que só o app da versão pula os checks
+
+Para repositório em que um GitHub App empurra o commit da versão direto na main. Com a proteção antiga valendo para admin, o GitHub recusa esse push.
+
+1. O dono cria o GitHub App, com escrita em Contents, e o instala só naquele repositório.
+2. `python -m scripts.fabrica trocar-protecao <dono/repo> --app <App ID>` lê a proteção de hoje e mostra a troca. Não muda nada.
+3. Com o sim do dono, o mesmo comando com `--aplicar` cria o ruleset com os mesmos checks, relê o ruleset e só então tira a proteção antiga.
+
+- O admin não entra na lista de quem pula. O app pula tudo no ruleset: os checks, o force push e apagar a branch.
+- Se a proteção antiga tem algo que o ruleset não leva (revisão exigida, por exemplo), o comando para sem mudar nada.
+- Se parar no meio, a proteção antiga continua valendo; rode de novo.
+- Check novo entra direto no ruleset, no GitHub; rodar o comando de novo o mantém.
+- `ligar` reconhece o ruleset e não recria a proteção antiga.
+
 ## Porta da Fábrica (em construção, nada usa ainda)
 
 `scripts/fabrica/porta.py` decide se uma PR pode ser mesclada sem o dono. Quem diz a porta é a própria PR; o revisor confirma; o código só veta.
