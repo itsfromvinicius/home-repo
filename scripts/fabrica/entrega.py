@@ -40,6 +40,27 @@ def conferir_commits(base, novo):
     exigir_sem_segredo("commits do agente", "\n".join(linha for linha in mudancas.split("\n") if linha.startswith("+")))
 
 
+def tem_conteudo(caminho):
+    if caminho.is_symlink() or caminho.is_dir():
+        return True
+    neutros = (b"{}",) if caminho == Path("package.json") else (b"", b"{}")
+    return b"".join(caminho.read_bytes().split()) not in neutros
+
+
+def exigir_nada_escondido():
+    exclusoes = Path(git("rev-parse", "--git-path", "info/exclude").strip())
+    if not exclusoes.is_file():
+        return
+    nomes = git("ls-files", "-z", "--others", "--ignored", f"--exclude-from={exclusoes}").split("\0")
+    perdidos = [nome for nome in nomes if nome and tem_conteudo(Path(nome))]
+    if perdidos:
+        raise Recusa(
+            f"arquivos escondidos do git ficariam fora da entrega: {', '.join(map(repr, perdidos))}. "
+            "Para entregar, use `git add -f <arquivo>` e faça o commit; "
+            "se não são da entrega, apague (o package.json da raiz volta a ser `{}`)"
+        )
+
+
 def mexe_no_github(base, novo):
     return bool(git("rev-list", "--full-history", f"{base}..{novo}", "--", ".github").strip())
 
@@ -72,6 +93,7 @@ def guardar(pasta, base, *textos):
     pasta = Path(pasta)
     (pasta / "evidence").mkdir(parents=True)
     conferir_commits(base, "HEAD")
+    exigir_nada_escondido()
     if git("rev-parse", "HEAD").strip() != base:
         git("bundle", "create", str(pasta / "commits.bundle"), "HEAD", f"^{base}")
     for texto in map(Path, textos):
