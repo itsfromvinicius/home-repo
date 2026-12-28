@@ -12,12 +12,12 @@ const BRANCH = required("BRANCH");
 const BASE_REF = required("BASE_REF");
 const OUTPUT_DIR = outputDir();
 
-execFileSync("git", ["fetch", "origin", BASE_REF], { stdio: "inherit" });
-
 const preMergeSha = sh("git rev-parse HEAD").trim();
-const baseSha = sh(`git rev-parse origin/${BASE_REF}`).trim();
-
-const mergeBase = sh(`git merge-base HEAD origin/${BASE_REF}`).trim();
+const baseSha = required("BASE_SHA");
+if (preMergeSha !== required("HEAD_SHA")) {
+  fail("Branch advanced during update-branch run.");
+}
+const mergeBase = execFileSync("git", ["merge-base", "HEAD", baseSha], { encoding: "utf8" }).trim();
 if (mergeBase === baseSha) {
   writeComment(`\`agent:update-branch\`: branch is already up to date with \`origin/${BASE_REF}\`. No merge needed.`);
   writeNoPush();
@@ -40,6 +40,7 @@ console.log(`Merge produced conflicts in ${mergeResult.conflicts.length} file(s)
 
 const PromptOutput = z.object({
   comment: z.string().min(1),
+  refusal: z.string().min(1).optional(),
 });
 
 const result = await runWithExtraction({
@@ -60,6 +61,10 @@ const result = await runWithExtraction({
   extractionPrompt: fs.readFileSync(path.join(import.meta.dirname, "extraction.md"), "utf8"),
 });
 
+if (result.output.refusal) {
+  fail(result.output.refusal);
+}
+
 const postSha = sh("git rev-parse HEAD").trim();
 if (postSha === preMergeSha) {
   fail("Agent produced no commits — branch still at pre-merge HEAD.");
@@ -76,7 +81,7 @@ console.log(`Agent resolved conflicts. Wrapper will push ${postSha}.`);
 
 function tryMerge(): { status: "clean" } | { status: "conflict"; conflicts: string[] } {
   try {
-    execFileSync("git", ["merge", `origin/${BASE_REF}`, "--no-edit"], {
+    execFileSync("git", ["-c", "core.hooksPath=/dev/null", "merge", "--no-ff", baseSha, "--no-edit"], {
       stdio: "inherit",
     });
     return { status: "clean" };

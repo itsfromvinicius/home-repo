@@ -1,6 +1,8 @@
+<!-- Source: Matt Pocock, AI Hero course-video-manager, 6d40a1c3. -->
+
 # EMIT STRUCTURED OUTPUT
 
-You have resolved the conflicts and committed the merge. **Do not make any further changes** — only report what you did.
+**Do not make any further changes** — only report what you did. If you could not safely resolve the conflicts, set `refusal` to the reason, and use that reason as the comment too. Otherwise omit `refusal`.
 
 Emit a single block as the last thing in your response:
 
