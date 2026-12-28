@@ -23,9 +23,9 @@ export const explorePlanSchema = z
             ...entry,
             tag: z.literal("needs-a-human").describe(call),
             route: z
-              .enum(["grill-with-docs", "wayfinder"])
+              .enum(["requested-step", "grill-with-docs", "wayfinder"])
               .describe(
-                "The conversation the owner needs. grill-with-docs: small scope, one or a few choices. wayfinder: large scope, or decisions that depend on each other. A duplicate takes the route of the issue it duplicates.",
+                "What comes next with the owner. requested-step: an explicitly asked for mock, prototype, research, comparison or interview, which authorizes the step and not the product; it wins over the other two. grill-with-docs: small scope, one or a few choices. wayfinder: large scope, or decisions that depend on each other. A duplicate takes the route of the issue it duplicates.",
               ),
           }),
           z.strictObject({ ...entry, tag: z.enum(["easy-call", "blocked"]).describe(call) }),

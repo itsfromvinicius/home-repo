@@ -9,6 +9,7 @@ describe("explorePlanSchema", () => {
   it("takes needs-a-human only with a known route", () => {
     expect(accepts({ tag: "needs-a-human", route: "grill-with-docs" })).toBe(true);
     expect(accepts({ tag: "needs-a-human", route: "wayfinder" })).toBe(true);
+    expect(accepts({ tag: "needs-a-human", route: "requested-step" })).toBe(true);
     expect(accepts({ tag: "needs-a-human", route: "wayfinder", duplicate_of: 2 })).toBe(true);
     expect(accepts({ tag: "needs-a-human" })).toBe(false);
     expect(accepts({ tag: "needs-a-human", route: "grilling" })).toBe(false);
@@ -17,6 +18,7 @@ describe("explorePlanSchema", () => {
   it("refuses a route on any other tag", () => {
     for (const tag of ["easy-call", "blocked"]) {
       expect(accepts({ tag })).toBe(true);
+      expect(accepts({ tag, route: "requested-step" })).toBe(false);
       expect(accepts({ tag, route: "grill-with-docs" })).toBe(false);
     }
   });

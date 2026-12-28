@@ -18,7 +18,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão, ou só pede uma Etapa pedida: rota `requested-step`) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR em rascunho, já com `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
