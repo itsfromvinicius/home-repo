@@ -25,7 +25,8 @@ def conversa_aberta():
     return bool(estado) and estado.get("state") != "gone"
 
 
-def avisar(painel, linha, chefe=CONVERSA):
+def avisar(painel, texto, chefe=CONVERSA):
+    linha = " ".join(texto.split())
     if chefe == CONVERSA and not crew.module("crew_filtro").da_pagina(linha):
         return
     pasta = os.path.join(crew.STATE, "_chief")
