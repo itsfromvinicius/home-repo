@@ -26,15 +26,20 @@ Include filenames, and lines of code. Remember that the agent that implements wi
 
    A one-way door takes `needs-a-human` or `blocked`. If you are weighing it up, that weighing is the answer: it is not an easy call.
 
+   Every `needs-a-human` also takes a `route`, the conversation the owner needs. The other tags take none.
+   - `grill-with-docs`: small scope, with one or a few choices for the owner.
+   - `wayfinder`: large scope, or decisions that depend on each other.
+
 5. COMMENT. Write one Markdown `comment` per issue.
-   - A duplicate's comment is ONE line: why it is the same issue. The workflow adds "Closed as duplicate of #N." under it.
+   - The FIRST line of every `needs-a-human` comment names its route, as `grill-with-docs` or `wayfinder`, a duplicate's included.
+   - A duplicate's comment is ONE line: why it is the same issue. A duplicate of a `needs-a-human` copies the survivor's route into that line. The workflow adds "Closed as duplicate of #N." under it.
    - A survivor's comment is skimmable, about 20 lines. Use the style guide in the /pr skill.
      - the tag, and one line on why;
      - whether the issue's claims hold up against the code, with evidence.
      - the blast radius, in prose: the 2–3 places that matter (modules under scripts/, commands, saved data). A schema change or a migration goes first, and loudly;
      - whether it's a one-way or a two-way door
      - the duplicates closed onto it, crediting by number any detail only they had;
-     - last, the open questions a human has to settle. An empty list is a claim, and usually a wrong one.
+     - last, on a `needs-a-human`, the questions for the owner. Write them in product language, for somebody who does not read code, each with your recommended answer. A purely technical choice is not a question for the owner: make the recommendation yourself and say why. On a `blocked`, last, what it is waiting for.
    - When an issue shows in the UI, save a screenshot of it as /tmp/evidence/<issue-number>-<name>.png. Reference it in that issue's comment by its absolute path, e.g. `![now](/tmp/evidence/12-now.png)`. The workflow uploads them.
 
 You and every subagent are read-only, apart from /tmp/evidence/. The plan is your only output, and you will be asked for it as structured output. The workflow checks it, posts every comment and closes every duplicate.
