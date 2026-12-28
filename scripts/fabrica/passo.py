@@ -5,18 +5,19 @@ import time
 from typing import NamedTuple, Optional
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, porteiro
+from scripts.fabrica import entrada, laco, porta_crew, porteiro
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
     conferir,
+    do_head_de,
     montar_quadro,
     pr_lida,
     prova_depois_de_entrar,
     veredito_que_reprova,
 )
-from scripts.freios.registro_texto import falta_do_head, linhas_que_valem
+from scripts.freios.registro_texto import falta_do_head, linhas_que_valem, valores_de
 
 TENTATIVAS_DO_REGISTRO = 3
 ESPERA_DO_GITHUB = 5
@@ -100,9 +101,14 @@ def veto_da_porta(cru, repo):
     return "a Porta pede conferência manual" if motivos else None
 
 
-def preso(cru, arquivos, repositorio):
+def preso(cru, arquivos, cliente):
+    repositorio = cliente.repositorio
     fora = porteiro.da_pr({"pull_request": cru, "repository": cru["base"]["repo"]}, repositorio)
-    motivo = fora or porteiro.dos_arquivos([{"filename": arquivo} for arquivo in arquivos])
+
+    def confirmar_origem():
+        return porteiro.da_implementacao(cru, repositorio, lambda caminho: cliente.pedir("GET", caminho))
+
+    motivo = fora or porteiro.dos_arquivos([{"filename": arquivo} for arquivo in arquivos], confirmar_origem)
     if motivo:
         return motivo
     if cru.get("mergeable") is None:
@@ -112,11 +118,40 @@ def preso(cru, arquivos, repositorio):
     return veto_da_porta(cru, repositorio)
 
 
-def risco_ou_porta(pr):
+def recusa_do_crew(pr, quadro, lote):
+    def numstat():
+        comando = ["git", "diff", "--numstat", "--no-renames", "-z", f"origin/main...{pr.head}", "--"]
+        return subprocess.run(comando, capture_output=True, check=True).stdout
+
+    risco = porta_crew.risco(pr.arquivos, numstat)
+    if not risco:
+        return None
+    pareceres = do_head_de(com_veredito(pr.registros), pr.head)
+    if (
+        risco != "BAIXA"
+        or quadro.do_corpo != "BAIXA"
+        or not pareceres
+        or any(valores_de(p, "Risco") != ["BAIXA"] for p in pareceres)
+    ):
+        return "o crew exige risco BAIXA pelo código, pelo autor e por cada revisão deste commit; merge manual"
+    checks = lote["check_runs"]
+    if lote.get("total_count", len(checks)) > len(checks):
+        return "lista incompleta de checks do crew"
+    extras = [c for c in checks if c["name"] not in (*laco.DO_CODIGO, laco.REGISTRO)]
+    if any(c["conclusion"] != "skipped" and laco.situacao(c) != laco.VERDE for c in extras):
+        return "há checks do crew sem sucesso"
+    return None
+
+
+def risco_ou_porta(pr, lote):
     if prova_depois_de_entrar(pr.corpo):
         return MERGE_DO_DONO
-    if montar_quadro([linha.texto for linha in linhas_que_valem(pr.corpo)], pr).alta:
+    quadro = montar_quadro([linha.texto for linha in linhas_que_valem(pr.corpo)], pr)
+    if quadro.alta:
         return "o risco é ALTA, e esse merge é de uma pessoa"
+    recusa = recusa_do_crew(pr, quadro, lote)
+    if recusa:
+        return recusa
     porta, motivo = porta_do_autor(pr.corpo)
     return None if porta == IDA_E_VOLTA else motivo
 
@@ -131,7 +166,8 @@ def ler_estado(cliente, numero):
     head = cru["head"]["sha"]
     if pr.head != head:
         return head, laco.Estado(frozenset(laco.OCUPADA), {}, armada=bool(cru["auto_merge"]))
-    checks = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")["check_runs"]
+    lote = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")
+    checks = lote["check_runs"]
     ok, mensagem = conferir(pr)
     return head, laco.Estado(
         etiquetas=frozenset(etiqueta["name"] for etiqueta in cru["labels"]),
@@ -139,8 +175,8 @@ def ler_estado(cliente, numero):
         veredito=veredito_do_head(pr.registros, head),
         revisoes=execucoes(cliente, "agent-review.yml", cru["head"]["ref"]),
         consertos=execucoes(cliente, "agent-implement-pr.yml", cru["head"]["ref"]),
-        preso=preso(cru, pr.arquivos, cliente.repositorio),
-        risco_ou_porta=risco_ou_porta(pr),
+        preso=preso(cru, pr.arquivos, cliente),
+        risco_ou_porta=risco_ou_porta(pr, lote),
         falta_no_registro=None if ok else resumo(mensagem),
         registros_velhos=laco.registros_velhos(checks),
         armada=bool(cru["auto_merge"]),
