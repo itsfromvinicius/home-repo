@@ -7,5 +7,5 @@
 #ideias h3 { margin-top: 20px; font-size: 17px; }
 #ideias article { margin-top: 10px; padding: 12px; border: 1px solid var(--linha); }
 #ideias p { margin-top: 6px; white-space: pre-wrap; }
-#ideias header + p, #ideias [lang="pt-BR"] { font-size: 15px; color: var(--apoio); }
-#ideias [lang="pt-BR"] { margin-top: 12px; border-top: 1px solid var(--apoio); padding-top: 6px; }
+#ideias header + p { font-size: 15px; color: var(--apoio); }
+#ideias [lang="pt-BR"] { margin-top: 12px; border-top: 1px solid var(--apoio); padding-top: 6px; font-size: 15px; color: var(--apoio); }
