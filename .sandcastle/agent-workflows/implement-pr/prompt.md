@@ -18,7 +18,13 @@ Fix that and nothing else. A finding below 5 does not hold the pull request. A
 finding about code an earlier commit already fixed needs nothing.
 
 - Ship a test with each fix, and leave none failing.
-- `python3 scripts/freios/freios.py --tudo --base origin/{{BASE_REF}}` must pass too.
+- Run `python3 -m unittest <affected modules>` and
+  `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
+  Both must pass. Run the full suite only in mandatory CI.
+- Without credentials, `scripts.mutar` cannot publish. Test mutants locally
+  and report the official measurement as pending, not passed.
+- For Atenção ALTA, the PR body needs `## Prova real` per the template.
+  In your reply, supply the section or say what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
