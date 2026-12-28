@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import porteiro
+from scripts.fabrica import achado, porteiro
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -103,6 +103,18 @@ def resultado(evento, repo, motivo):
     return "liberado=sim"
 
 
+def falta_no_achado(repo, issue):
+    estado, numero = achado.situacao(
+        repo,
+        issue.get("body") or "",
+        lambda pr: gh(f"repos/{repo}/pulls/{pr}"),
+        lambda: paginas(f"repos/{repo}/issues/{issue['number']}/comments?per_page=100"),
+    )
+    if estado == achado.ESPERA:
+        return f"o achado espera a PR #{numero} entrar; ponha a etiqueta de novo depois"
+    return f"a PR #{numero} do achado fechou sem entrar; feche a issue" if estado == achado.ABANDONADO else None
+
+
 def liberar(ambiente):
     evento, repo = (
         json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")),
@@ -119,6 +131,8 @@ def liberar(ambiente):
         "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
+    if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = falta_no_achado(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(resultado(evento, repo, motivo) + "\n")
 

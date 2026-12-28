@@ -4,7 +4,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, passo, porteiro
+from scripts.fabrica import achado, entrada, laco, passo, porteiro
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 
 IMPLEMENTAR = "agent:implement"
@@ -19,6 +19,7 @@ class Pedido(NamedTuple):
     numero: int
     chegada: str
     etiquetas: frozenset
+    corpo: str = ""
 
 
 class Fila(NamedTuple):
@@ -133,7 +134,7 @@ def pedidos(cliente, prs, ativas):
             continue
         desde = chegada(cliente.todas(f"issues/{numero}/events"), autorizada)
         if desde:
-            fila.append(Pedido(numero, desde, marcas))
+            fila.append(Pedido(numero, desde, marcas, issue.get("body") or ""))
     return sorted(fila, key=lambda p: (p.chegada, p.numero))
 
 
@@ -143,7 +144,8 @@ def livres(cliente, fila, lugares):
         if len(numeros) >= lugares:
             break
         bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
-        if all(issue["state"] == "closed" for issue in bloqueios):
+        soltas = all(issue["state"] == "closed" for issue in bloqueios)
+        if soltas and achado.na_fila(cliente, pedido)[0] == achado.PRONTO:
             numeros.add(pedido.numero)
     return numeros
 
@@ -206,7 +208,7 @@ def main(ambiente, comando):
     numero = int(ambiente["ISSUE_NUMBER"]) if comando == "admitir" else None
     ativas = issues_com(cliente, ATIVA)
     prs = prs_abertas(cliente, ambiente["BASE_REF"])
-    fila = pedidos(cliente, prs, ativas)
+    fila = achado.descartar(cliente, escrita, pedidos(cliente, prs, ativas))
     implementacoes = sum(implementacao_ativa(cliente.todas(f"issues/{n}/events")) for n in ativas) if fila else 0
     conserto_ligado = ambiente.get("FABRICA_REVISAO") == porteiro.LIGADA
     lugares = pressao(cliente, prs, implementacoes, conserto_ligado) if fila else 0
