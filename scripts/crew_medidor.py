@@ -1,7 +1,6 @@
 import glob
 import json
 import os
-import sys
 
 Fail = None
 crew = None
@@ -9,6 +8,7 @@ crew = None
 FUSO_HORAS = -3
 INTERVALO_MINUTOS = 30
 PRECOS = (("opus", 5, 25), ("fable", 5, 25), ("sonnet", 3, 15), ("haiku", 1, 5))
+JA_ALERTADOS = set()
 
 
 def filtro():
@@ -112,13 +112,12 @@ def medir(forcar):
     if not forcar and agora - antes.get("t", 0) < INTERVALO_MINUTOS * 60:
         return None
     medida = dict(calcular(config, agora), t=agora, alertado=antes.get("alertado"))
-    if (
-        ligado
-        and medida["ritmo_pct"] > medida["meta_pct"]
-        and medida["alertado"] != medida["em"][:10]
-        and alertar(config, medida)
-    ):
-        medida["alertado"] = medida["em"][:10]
+    hoje = medida["em"][:10]
+    if (caminho, hoje) in JA_ALERTADOS:
+        medida["alertado"] = hoje
+    if ligado and medida["ritmo_pct"] > medida["meta_pct"] and medida["alertado"] != hoje and alertar(config, medida):
+        JA_ALERTADOS.add((caminho, hoje))
+        medida["alertado"] = hoje
     os.makedirs(os.path.dirname(caminho), exist_ok=True)
     crew.write_text(caminho, json.dumps(medida))
     return medida
@@ -136,10 +135,9 @@ def voltar():
     caminho = filtro().arquivo("filtro.json")
     if not os.path.exists(caminho):
         return dict(ok=True, ligado=False, ja_estava=True)
-    try:
-        filtro().cobrar(agora_mesmo=True)
-    except (Fail, OSError, ValueError, KeyError) as e:
-        sys.stderr.write(json.dumps(dict(ok=False, step="avisos", error=str(getattr(e, "error", e)))) + "\n")
+    erro = filtro().cobrar(agora_mesmo=True)
+    if erro:
+        filtro().falhou(dict(ok=False, step="avisos", error=erro))
     os.replace(caminho, caminho + ".desligado")
     return dict(ok=True, ligado=False, ligar="crew.py avisos ligar")
 
