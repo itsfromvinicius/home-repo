@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.fabrica import entrega
 
@@ -61,6 +62,142 @@ class Entrega(unittest.TestCase):
         with self.assertRaisesRegex(entrega.Recusa, ".github"):
             self.passar()
         self.assertIn("workflow_refused=true", self.saida())
+
+    def trazer_main_confiavel(self, arquivo="na-main.txt", confiavel=True):
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit(".github/workflows/x.yml", "name: ja-estava-no-head\n")
+        self.git("switch", "-q", "main")
+        principal = self.commit(arquivo, "mudança aprovada\n")
+        refs = ("main", "proposta") if confiavel else ("proposta",)
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", *refs)
+        self.git("switch", "-q", "proposta")
+        self.git("merge", "-q", "--no-edit", principal)
+        return principal
+
+    def test_merge_da_main_aceita_o_delta_exato_mesmo_com_github_diferente_do_segundo_pai(self):
+        principal = self.trazer_main_confiavel()
+        self.assertIn(".github/workflows/x.yml", self.git("diff", "--name-only", principal, "HEAD"))
+        self.assertEqual("", self.git("diff", "--name-only", self.base, "HEAD", "--", ".github"))
+        novo = self.commit("b.txt", "conserto\n")
+        self.passar()
+        self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
+
+    def test_merge_da_main_pode_herdar_arquivo_github_identico_ao_merge_automatico(self):
+        self.trazer_main_confiavel(".github/workflows/novo.yml")
+        novo = self.git("rev-parse", "HEAD")
+        self.passar()
+        self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
+
+    def test_merge_de_ramo_fora_da_main_nao_usa_a_excecao(self):
+        self.trazer_main_confiavel(confiavel=False)
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_recusa_mudanca_em_github_escondida_no_merge_da_main(self):
+        principal = self.trazer_main_confiavel()
+        Path(".github/workflows/x.yml").write_text("name: injetado\n", encoding="utf-8")
+        self.git("add", ".github/workflows/x.yml")
+        self.git("commit", "-q", "--amend", "--no-edit")
+        self.assertEqual(principal, self.git("rev-parse", "HEAD^2"))
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_recusa_renomeacao_da_main_que_levaria_edicao_do_agente_para_github(self):
+        raiz = self.commit("config.yml", "name: main\n")
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit("proposta.txt", "proposta\n")
+        self.commit("config.yml", "name: alterado\n")
+        self.git("switch", "-q", "main")
+        Path(".github/workflows").mkdir(parents=True)
+        self.git("mv", "config.yml", ".github/workflows/x.yml")
+        self.git("commit", "-qm", "move arquivo na main")
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
+        self.git("switch", "-q", "proposta")
+        self.git("merge", "-q", "--no-edit", "main")
+        self.assertEqual("name: alterado", self.git("show", "HEAD:.github/workflows/x.yml"))
+        self.assertEqual(raiz, self.git("merge-base", "HEAD^1", "HEAD^2"))
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_recusa_excecao_sem_ref_da_main_confiavel(self):
+        self.trazer_main_confiavel()
+        self.git("-C", str(self.raiz / "limpo"), "update-ref", "-d", "refs/remotes/origin/main")
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_recusa_excecao_se_merge_tree_falha_sem_conflito(self):
+        self.trazer_main_confiavel()
+        git = entrega.git
+
+        def falhar(*args):
+            if args[0] == "merge-tree":
+                raise subprocess.CalledProcessError(128, args, output=git(*args))
+            return git(*args)
+
+        with patch.object(entrega, "git", side_effect=falhar), self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def conflito(self, arquivo, versoes, *, novo_workflow=False):
+        antes, lado, principal = versoes
+        self.commit(arquivo, antes)
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit(arquivo, lado)
+        self.git("switch", "-q", "main")
+        self.commit(arquivo, principal)
+        if novo_workflow:
+            self.commit(".github/workflows/x.yml", "name: main\n")
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
+        self.git("switch", "-q", "proposta")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("merge", "-q", "--no-edit", "main")
+
+    def test_recusa_conflito_no_github_ainda_que_o_git_use_os_bytes_de_um_pai(self):
+        arquivo = ".github/dados"
+        self.conflito(arquivo, ("\0base", "\0proposta", "\0main"))
+        novo = self.commit(arquivo, "\0proposta")
+        self.assertEqual("", self.git("diff", "--name-only", self.base, novo))
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_aceita_conflito_so_fora_do_github(self):
+        self.conflito("fora.txt", ("base", "proposta", "main"), novo_workflow=True)
+        novo = self.commit("fora.txt", "resolvido\n")
+        self.passar()
+        self.assertIn(f"head={novo}\n", self.saida())
+
+    def test_recusa_merge_octopus_que_traria_mudanca_em_github(self):
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit("proposta.txt", "proposta\n")
+        self.git("switch", "-q", "main")
+        principal = self.commit(".github/workflows/x.yml", "name: main\n")
+        self.git("switch", "-qc", "terceiro", "main^")
+        terceiro = self.commit("terceiro.txt", "terceiro\n")
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
+        self.git("switch", "-q", "proposta")
+        self.git("merge", "-q", "--no-edit", principal, terceiro)
+        self.assertEqual([self.base, principal, terceiro], self.git("show", "-s", "--format=%P", "HEAD").split())
+        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+            self.passar()
+
+    def test_aceita_merge_octopus_com_github_intacto_em_todos_os_pais(self):
+        inicio = self.base
+        self.git("switch", "-qc", "proposta")
+        self.base = self.commit("proposta.txt", "proposta\n")
+        self.git("switch", "-q", "main")
+        self.commit(".github/workflows/x.yml", "name: main\n")
+        self.git("rm", "-q", "-r", ".github")
+        self.git("commit", "-qm", "retira workflow da main")
+        principal = self.commit("main.txt", "main\n")
+        self.git("switch", "-qc", "terceiro", inicio)
+        terceiro = self.commit("terceiro.txt", "terceiro\n")
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
+        self.git("switch", "-q", "proposta")
+        self.git("merge", "-q", "--no-edit", principal, terceiro)
+        novo = self.git("rev-parse", "HEAD")
+        self.assertEqual([self.base, principal, terceiro], self.git("show", "-s", "--format=%P", novo).split())
+        self.assertTrue(self.git("rev-list", "--full-history", f"{self.base}..{novo}", "--", ".github"))
+        self.passar()
+        self.assertIn(f"head={novo}\n", self.saida())
 
     def test_historico_reescrito_nao_passa(self):
         self.git("checkout", "-q", "--orphan", "outra")
