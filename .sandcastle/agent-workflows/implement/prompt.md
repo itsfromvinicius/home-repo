@@ -10,7 +10,13 @@ Read CODING_STANDARDS.md and AGENTS.md.
   test can call, never inline in a command's `main`.
 - Ship tests with the code. End with more passing tests than you started
   with, and none failing.
-- `python3 scripts/freios/freios.py --tudo --base origin/{{BASE_REF}}` must pass too.
+- Run `python3 -m unittest <affected modules>` and
+  `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
+  Both must pass. Run the full suite only in mandatory CI.
+- Without credentials, `scripts.mutar` cannot publish. Test mutants locally
+  and report the official measurement as pending, not passed.
+- For Atenção ALTA, include a `## Prova real` section in the PR body per the
+  template, or state what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:

@@ -51,6 +51,15 @@ def prints_recebidos(nome, prints):
 
 
 class Fluxos(unittest.TestCase):
+    def test_prompts_deixam_a_suite_inteira_para_o_ci(self):
+        for nome in ("implement", *DE_PR):
+            with self.subTest(nome=nome):
+                prompt = (RAIZ / f".sandcastle/agent-workflows/{nome}/prompt.md").read_text(encoding="utf-8")
+                comandos = re.findall(r"freios\.py --tudo[^`\n]*", prompt)
+                self.assertEqual(comandos, ["freios.py --tudo --sem-testes --base origin/{{BASE_REF}}"])
+                self.assertIn("unittest <affected modules>", prompt)
+                self.assertNotIn("unittest discover", prompt)
+
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
             _, partes = jobs(nome)

@@ -80,7 +80,7 @@ class FalaDoDono(EntregaNoNode):
                 gravar_se=mock.Mock(),
                 ao_chief=lambda texto, d: ditas.append(" ".join(texto.split())),
             ),
-            mock.patch.object(crew.module("crew_notas"), "marcar"),
+            mock.patch.object(crew.module("crew_notas"), "marcar", side_effect=lambda notas, **_: notas),
         ):
             entregar(d)
         return ditas[0]

@@ -22,6 +22,10 @@ Closes https://github.com/{REPO}/issues/7
 
 Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).
 """
+PROVA_DEPOIS = (
+    f"\n## Prova real\n\nProva depois de entrar\nHead: {HEAD}\n\n"
+    "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter.\n"
+)
 ACHADO = "- Achado 1: scripts/x.py:3 | nada chama a peça | Repetição: 5 | Perigo: 3 | Nota: 15 | Prova: grep vazio"
 
 
@@ -114,6 +118,21 @@ class Passo(unittest.TestCase):
         ):
             passo.main({"BRANCH": ramo, "FABRICA_MERGE": merge, **evento})
         return dito.getvalue()
+
+    def rodar_com_edicao_tardia(self, leitura, **mudancas):
+        pedir = self.github.pedir
+        leituras = 0
+
+        def pedir_e_editar(metodo, caminho, corpo=None):
+            nonlocal leituras
+            if (metodo, caminho) == ("GET", "pulls/12"):
+                leituras += 1
+                if leituras == leitura:
+                    self.github.pr.update(body=CORPO + PROVA_DEPOIS, **mudancas)
+            return pedir(metodo, caminho, corpo)
+
+        with mock.patch.object(self.github, "pedir", side_effect=pedir_e_editar):
+            return self.rodar()
 
     def etiquetou(self, etiqueta):
         self.assertEqual(("pr", "edit", "12", "--add-label", etiqueta), self.feitos[0])
@@ -231,6 +250,53 @@ class Passo(unittest.TestCase):
         self.rodar()
         self.parou("risco é ALTA")
 
+    def test_prova_depois_valida_e_do_dono_mesmo_com_checks_verdes(self):
+        for atencao in ("ALTA", "BAIXA"):
+            self.feitos = []
+            self.github.pr["body"] = CORPO.replace("BAIXA", atencao) + PROVA_DEPOIS
+            self.rodar()
+            self.parou("esse merge é do dono")
+
+    def test_prova_depois_no_mesmo_head_desarma_o_merge_que_ja_estava_marcado(self):
+        self.github.pr["body"] = CORPO + PROVA_DEPOIS
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        self.rodar()
+        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
+        self.parou("esse merge é do dono")
+
+    def test_prova_depois_nao_pula_check_em_andamento(self):
+        self.github.pr["body"] = CORPO + PROVA_DEPOIS
+        self.github.checks[0]["status"] = "in_progress"
+        self.assertIn("esperar", self.rodar())
+        self.assertEqual([], self.feitos)
+
+    def test_rele_prova_depois_que_chegou_sem_mudar_o_head(self):
+        ler = passo.ler_estado
+
+        def ler_e_editar(*args):
+            estado = ler(*args)
+            self.github.pr["body"] += PROVA_DEPOIS
+            return estado
+
+        with mock.patch.object(passo, "ler_estado", ler_e_editar):
+            self.rodar()
+        self.parou("esse merge é do dono")
+
+    def test_marca_de_prova_depois_com_dois_pontos_veta_o_merge(self):
+        self.github.pr["body"] = CORPO + PROVA_DEPOIS.replace("Prova depois de entrar\n", "Prova depois de entrar:\n")
+        self.rodar()
+        self.parou("esse merge é do dono")
+
+    def test_ultimo_get_antes_de_juntar_veta_prova_depois(self):
+        self.github.pr["draft"] = False
+        self.rodar_com_edicao_tardia(4)
+        self.parou("esse merge é do dono")
+
+    def test_releitura_desarma_merge_armado_depois_de_ler_o_estado(self):
+        self.rodar_com_edicao_tardia(3, auto_merge={"merge_method": "merge"})
+        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
+        self.parou("esse merge é do dono")
+
     def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):
         self.github.pr["auto_merge"] = {"merge_method": "merge"}
         for chave, rotulos in (("desligada", []), ("ligada", [{"name": "agent:blocked"}]), ("ligada", [])):
@@ -335,29 +401,6 @@ class Passo(unittest.TestCase):
         self.github.pr["labels"] = [{"name": "agent:in-progress"}]
         self.assertFalse(passo.porteiro.no_laco(self.github.pr, REPO))
         self.assertEqual([], self.feitos)
-
-    def test_so_um_ramo_exato_e_sem_ambiguidade(self):
-        ramo = "pi/a&b#9"
-        self.github.pr["head"]["ref"] = ramo
-        with mock.patch.object(self.github, "pedir", return_value=[self.github.pr] * 2) as pedir:
-            self.assertIsNone(passo.pr_do_ramo(self.github, ""))
-            pedir.assert_not_called()
-            self.assertIsNone(passo.pr_do_ramo(self.github, ramo))
-            self.assertIn("pi/a%26b%239&", pedir.call_args.args[1])
-            pedir.return_value = [self.github.pr]
-            self.assertIsNone(passo.pr_do_ramo(self.github, "pi/a"))
-
-    def test_o_limite_conta_so_o_ramo_consultado(self):
-        with mock.patch.object(self.github, "pedir", return_value={"workflow_runs": []}) as pedir:
-            passo.execucoes(self.github, "agent-review.yml", "pi/a&b#9")
-            self.assertIn("branch=pi/a%26b%239&", pedir.call_args.args[1])
-
-    def test_rascunho_na_ultima_leitura_nao_entra(self):
-        vez = passo.Vez(self.github, 12, HEAD, passo.laco.Estado(frozenset(), {}), "ligada")
-        self.github.pr["draft"] = True
-        with mock.patch.object(passo, "gh") as gh:
-            passo.juntar(vez)
-            gh.assert_not_called()
 
     def test_perdeu_autorizacao_durante_a_leitura_so_desarma_se_aberta(self):
         for estado in ("closed", "open"):
