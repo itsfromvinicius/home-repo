@@ -127,7 +127,7 @@ def _imagem(pasta, partes):
         arquivo = pasta / "revisar/img" / parte["imagem"]
         if not arquivo.is_file():
             return _check("imagem", f"Falta a imagem da parte {indice}")
-        if defeito := revisar.defeito_do_video(pasta, parte):
+        if defeito := revisar.defeito_da_parte(pasta, parte):
             return _check("imagem", f"Parte {indice}: {defeito}")
         if not _como_guardado(arquivo):
             coisa, igual = (

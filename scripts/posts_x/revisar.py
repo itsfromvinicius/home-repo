@@ -51,7 +51,7 @@ def guardar_video(pasta, conteudo):
     return _guardar(pasta, conteudo, ".mp4")
 
 
-def defeito_do_video(pasta, parte):
+def defeito_da_parte(pasta, parte):
     arquivo = pasta / "revisar/img" / parte["imagem"]
     return vps_video.defeito_do_arquivo(arquivo) if eh_video(arquivo.name) and arquivo.is_file() else ""
 
@@ -323,7 +323,7 @@ def _conferir_que_pode_sair(pasta, versao):
     for parte in filter(None, (versao, versao.get("resposta"))):
         if texto.tamanho(parte["texto"]) > texto.LIMITE:
             raise Recusa(f"tem {texto.tamanho(parte['texto'])} caracteres e o X só aceita {texto.LIMITE}")
-        if defeito := defeito_do_video(pasta, parte):
+        if defeito := defeito_da_parte(pasta, parte):
             raise Recusa(f"{defeito}. Nada foi enviado")
 
 
