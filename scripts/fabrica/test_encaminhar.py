@@ -147,6 +147,20 @@ class Repeticao(unittest.TestCase):
         for outra in (herdada("#891", assinatura="falha-b"), herdada("#891", dependencias=duas)):
             self.assertEqual(2, len(varrer([herdada("#840"), outra])))
 
+    def test_so_agrupa_o_que_tem_a_mesma_raiz_e_a_mesma_assinatura(self):
+        bloqueadas = (Dependencia("#927", True),)
+        pares = {
+            "herdada sem assinatura": [herdada(n, assinatura="") for n in ("#840", "#891")],
+            "herdada sem raiz": [herdada(n, raiz="", dependencias=bloqueadas) for n in ("#840", "#891")],
+            "outro motivo": [herdada(n)._replace(motivo=Motivo.DEPENDENCIA) for n in ("#840", "#891")],
+            "gastos sem raiz": [escolha(n, raiz="", travas=frozenset({Trava.GASTO})) for n in ("#1", "#2")],
+            "escolha ainda bloqueada": [escolha(n, dependencias=bloqueadas) for n in ("#923", "#902")],
+            "duas escolhas": [escolha(), escolha("#930", raiz="#930")],
+        }
+        for nome, par in pares.items():
+            with self.subTest(nome):
+                self.assertEqual(2, len(varrer(par)))
+
     def test_causa_fechada_reabre_um_conserto_por_pr(self):
         vistas = {um.chave for um in varrer([herdada("#840"), herdada("#891")])}
         novos = varrer([herdada("#840", aberta=False), herdada("#891", aberta=False)], vistas)
