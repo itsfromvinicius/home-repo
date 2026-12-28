@@ -1,9 +1,13 @@
 from scripts.fabrica.medicao import numero
 
 
+def em_minutos(valor):
+    return numero(valor) if valor is None else f"{numero(valor)} min"
+
+
 def tempo(nome, um):
     return (
-        f"  {nome}: p50 {numero(um['p50_min'])} min, p90 {numero(um['p90_min'])} min "
+        f"  {nome}: p50 {em_minutos(um['p50_min'])}, p90 {em_minutos(um['p90_min'])} "
         f"({um['medidos']} medidos, {um['censurados']} censurados, {um['sem_dado']} sem dado)"
     )
 

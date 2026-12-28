@@ -354,7 +354,7 @@ class Texto(unittest.TestCase):
         saida = self.texto(entregue(prova(), ev("reversao", 7, pr=10)))
         self.assertIn("Reversão: pelo menos 1 (fonte incompleta)", saida)
         vazio = self.texto([], fontes_completas=["reabertura", "reversao"])
-        for trecho in ("Devolução: sem dado", "issues nenhuma", "  nenhuma"):
+        for trecho in ("Devolução: sem dado", "issues nenhuma", "  nenhuma", "fix: p50 sem dado, p90 sem dado ("):
             self.assertIn(trecho, vazio)
         verificada = self.texto(entregue(prova()))
         self.assertIn("#1: verificada\n", verificada)
