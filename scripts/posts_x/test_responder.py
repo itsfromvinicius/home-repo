@@ -169,6 +169,19 @@ class Lista(ComRascunhos):
                 self.assertTrue(dados["falha"])
                 self.assertEqual([i["id"] for i in dados["itens"]], ["1"])
 
+    def test_registro_invalido_da_coleta_nao_tira_o_rascunho_comum(self):
+        self.escrever(self.item("1", 1))
+        sem_estado = self.recebido("1")
+        del sem_estado["respondido"]
+        for ruim in (self.recebido("1", acima=None), self.recebido("1", publicado_em="ontem"), sem_estado):
+            with self.subTest(ruim=ruim):
+                self.escrever_responderam(ruim)
+                [comum] = responder.dados(self.pasta)["itens"]
+                self.assertEqual((comum["id"], comum["responderam"]), ("1", False))
+        self.escrever_responderam(self.recebido("1"))
+        [recebido] = responder.dados(self.pasta)["itens"]
+        self.assertTrue(recebido["responderam"])
+
     def test_mencao_no_fio_e_marca_booleana_e_nao_data_futura(self):
         self.escrever_responderam(
             self.recebido("2", mencao_no_fio="true"),

@@ -6,6 +6,6 @@ Campos obrigatórios: `id` (comentário), `link` (URL no X), `autor` (sem `@`), 
 
 Para resposta direta, `acima` é o post imediatamente anterior. Para uma menção explícita ao dono no mesmo fio de uma fala anterior dele, envie `mencao_no_fio: true` e use essa fala em `acima`. O app distingue esses casos e põe as respostas diretas à frente. Sem vínculo ou sem fala confirmada, não envie ao app.
 
-Uma resposta confirmada pelo leitor como já respondida também fica no arquivo, com `respondido: true`, para não reaparecer no grupo comum. Não confunda abertura no X com resposta enviada. A ação “Dispensar” usa o histórico privado de toques do app e sobrevive à releitura. As respostas pendentes não somem após 24 h; esse prazo continua valendo para o sininho comum.
+Uma resposta confirmada pelo leitor como já respondida também fica no arquivo, com `respondido: true`, para não reaparecer no grupo comum. Um registro inválido é ignorado e não tira da lista o rascunho comum de mesmo `id`. Não confunda abertura no X com resposta enviada. O botão “Não serve” usa o histórico privado de toques do app e sobrevive à releitura. As respostas pendentes não somem após 24 h; esse prazo continua valendo para o sininho comum.
 
 Sem o arquivo, a lista anterior funciona como antes. A chegada dos dados é uma etapa à parte: o app não abre o X nem chama a API.

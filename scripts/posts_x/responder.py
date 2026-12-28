@@ -139,11 +139,10 @@ def _responderam(pasta, agora, toques, itens):
     if not isinstance(crus, list):
         return True
     for cru in crus:
-        if not isinstance(cru, dict) or not isinstance(cru.get("id"), str):
-            continue
-        itens.pop(cru["id"], None)
         if item := _item(cru, agora, toques, responderam=True):
             itens[item["id"]] = item
+        elif isinstance(cru, dict) and cru.get("respondido") is True:
+            itens.pop(str(cru.get("id")), None)
     return False
 
 
