@@ -7,12 +7,20 @@ from typing import NamedTuple, Optional
 from scripts.fabrica import laco, porteiro
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import com_veredito, conferir, montar_quadro, pr_lida, veredito_que_reprova
+from scripts.freios.registro_da_pr import (
+    com_veredito,
+    conferir,
+    montar_quadro,
+    pr_lida,
+    prova_depois_de_entrar,
+    veredito_que_reprova,
+)
 from scripts.freios.registro_texto import falta_do_head, linhas_que_valem
 
 TENTATIVAS_DO_REGISTRO = 3
 ESPERA_DO_GITHUB = 5
 ETIQUETA = {laco.REVISAR: "agent:review", laco.CORRIGIR: "agent:implement"}
+MERGE_DO_DONO = "a PR diz Prova depois de entrar, e esse merge é do dono"
 
 
 class Vez(NamedTuple):
@@ -96,6 +104,8 @@ def preso(cru, arquivos, repositorio):
 
 
 def risco_ou_porta(pr):
+    if prova_depois_de_entrar(pr.corpo):
+        return MERGE_DO_DONO
     if montar_quadro([linha.texto for linha in linhas_que_valem(pr.corpo)], pr).alta:
         return "o risco é ALTA, e esse merge é de uma pessoa"
     porta, motivo = porta_do_autor(pr.corpo)
@@ -186,6 +196,8 @@ def main(ambiente):
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
     if atual["head"]["sha"] == head and atual["state"] == "open" and porteiro.da_fabrica(atual, cliente.repositorio):
+        if passo.acao == laco.JUNTAR and prova_depois_de_entrar(atual.get("body")):
+            passo = laco.Passo(laco.PESSOA, MERGE_DO_DONO)
         fazer(Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE")), passo)
 
 

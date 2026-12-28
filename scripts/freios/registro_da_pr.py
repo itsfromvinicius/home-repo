@@ -27,6 +27,8 @@ from scripts.freios.registro_texto import (
 ATENCOES = ("BAIXA", "MÉDIA", "ALTA")
 FRASE = "PROVADO 100% REAL"
 SECAO_DA_PROVA = "Prova real"
+PROVA_DEPOIS = "Prova depois de entrar"
+CAMPOS_DA_PROVA_DEPOIS = ("Provado agora", "Primeiro caso real", "Como desfazer")
 VEREDITO_LIMPO = "CLEAN"
 SEM_ISSUE = "Sem issue"
 CAMINHOS_SENSIVEIS = (
@@ -236,25 +238,45 @@ def falta_da_revisao(registros, head, autor_da_pr):
     return None if None in faltas else faltas[-1]
 
 
+def secao_da_prova_no_corpo(corpo):
+    return trecho_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
+
+
+def marca_de_prova_depois(trecho):
+    return any(igual(linha.texto, PROVA_DEPOIS) for linha in trecho)
+
+
+def prova_depois_de_entrar(corpo):
+    return marca_de_prova_depois(secao_da_prova_no_corpo(corpo) or [])
+
+
 def falta_da_prova(corpo, head):
-    trecho = trecho_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
+    trecho = secao_da_prova_no_corpo(corpo)
     if trecho is None:
         return f'atenção ALTA: o corpo não tem a seção "{SECAO_DA_PROVA}"'
     parcial = marca_de_prova_parcial("\n".join(linha.crua for linha in trecho))
     if parcial:
         return (
-            f'atenção ALTA: a seção "{SECAO_DA_PROVA}" diz {parcial}: prova parcial não vale como {FRASE}; '
+            f'atenção ALTA: a seção "{SECAO_DA_PROVA}" diz {parcial}: prova parcial não vale; '
             "prove o que falta e escreva a nota sem NÃO COBERTO nem BLOQUEADA"
         )
-    return falta_do_texto_da_prova([linha.texto for linha in trecho if linha.vale], head)
-
-
-def falta_do_texto_da_prova(prova, head):
-    if FRASE not in prova:
-        return f'atenção ALTA: a seção "{SECAO_DA_PROVA}" não tem a linha {FRASE} (a frase sozinha na linha)'
+    prova = [linha.texto for linha in trecho if linha.vale]
     sem_head = falta_do_head(prova, head, f'a seção "{SECAO_DA_PROVA}"')
     if sem_head:
         return f"atenção ALTA: {sem_head}"
+    if marca_de_prova_depois(trecho):
+        return falta_da_prova_depois(prova)
+    return falta_do_texto_da_prova(prova)
+
+
+def falta_da_prova_depois(prova):
+    faltam = [f'"{campo}:"' for campo in CAMPOS_DA_PROVA_DEPOIS if not valores_de(prova, campo)]
+    if faltam:
+        return f'atenção ALTA: "{PROVA_DEPOIS}" precisa das linhas com valor: {", ".join(faltam)}'
+    return None
+
+
+def falta_do_texto_da_prova(prova):
     explicacao = " ".join(t for t in prova if t and not igual(t, FRASE) and not igual(t.split(":")[0], "Head"))
     if len(explicacao) >= MINIMO_DA_PROVA:
         return None
@@ -341,7 +363,7 @@ def conferir(pr):
         return False, mensagem_de_falha(pr, faltas)
     if pr.entrega is not None:
         return True, f"registro da PR ok no head {pr.head}: entrega do dono, só arquivos novos, sem revisor"
-    prova = f", {FRASE}" if quadro.alta else ""
+    prova = ", seção Prova real conferida" if quadro.alta else ""
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 

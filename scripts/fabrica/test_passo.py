@@ -22,6 +22,10 @@ Closes https://github.com/{REPO}/issues/7
 
 Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).
 """
+PROVA_DEPOIS = (
+    f"\n## Prova real\n\nProva depois de entrar\nHead: {HEAD}\n\n"
+    "Provado agora: testes locais.\nPrimeiro caso real: próxima PR ALTA.\nComo desfazer: reverter.\n"
+)
 ACHADO = "- Achado 1: scripts/x.py:3 | nada chama a peça | Repetição: 5 | Perigo: 3 | Nota: 15 | Prova: grep vazio"
 
 
@@ -223,6 +227,38 @@ class Passo(unittest.TestCase):
         self.github.pr["body"] = corpo
         self.rodar()
         self.parou("risco é ALTA")
+
+    def test_prova_depois_valida_e_do_dono_mesmo_com_checks_verdes(self):
+        for atencao in ("ALTA", "BAIXA"):
+            self.feitos = []
+            self.github.pr["body"] = CORPO.replace("BAIXA", atencao) + PROVA_DEPOIS
+            self.rodar()
+            self.parou("esse merge é do dono")
+
+    def test_prova_depois_no_mesmo_head_desarma_o_merge_que_ja_estava_marcado(self):
+        self.github.pr["body"] = CORPO + PROVA_DEPOIS
+        self.github.pr["auto_merge"] = {"merge_method": "merge"}
+        self.rodar()
+        self.assertEqual(("pr", "merge", "12", "--disable-auto"), self.feitos.pop(0))
+        self.parou("esse merge é do dono")
+
+    def test_prova_depois_nao_pula_check_em_andamento(self):
+        self.github.pr["body"] = CORPO + PROVA_DEPOIS
+        self.github.checks[0]["status"] = "in_progress"
+        self.assertIn("esperar", self.rodar())
+        self.assertEqual([], self.feitos)
+
+    def test_rele_prova_depois_que_chegou_sem_mudar_o_head(self):
+        ler = passo.ler_estado
+
+        def ler_e_editar(*args):
+            estado = ler(*args)
+            self.github.pr["body"] += PROVA_DEPOIS
+            return estado
+
+        with mock.patch.object(passo, "ler_estado", ler_e_editar):
+            self.rodar()
+        self.parou("esse merge é do dono")
 
     def test_desarma_com_chave_desligada_bloqueio_ou_novo_commit_em_teste(self):
         self.github.pr["auto_merge"] = {"merge_method": "merge"}
