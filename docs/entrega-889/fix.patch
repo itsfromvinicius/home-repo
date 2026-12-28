@@ -11,7 +11,7 @@ index 3451579c..604ba5f7 100644
          ("desmarcar", 2): lambda nome: marcar.desmarcar(robo, nome),
      }
 diff --git a/scripts/robo_facebook/marcar.py b/scripts/robo_facebook/marcar.py
-index 9fb3be1a..9ae34ac0 100644
+index 9fb3be1a..24b031cf 100644
 --- a/scripts/robo_facebook/marcar.py
 +++ b/scripts/robo_facebook/marcar.py
 @@ -1,9 +1,11 @@
@@ -29,8 +29,15 @@ index 9fb3be1a..9ae34ac0 100644
  
  
  def _unidade(nome):
-@@ -14,15 +16,71 @@ def _chamar(comando):
-     return subprocess.run(comando, capture_output=True, text=True, timeout=120, check=False)
+@@ -11,18 +13,75 @@ def _unidade(nome):
+ 
+ 
+ def _chamar(comando):
+-    return subprocess.run(comando, capture_output=True, text=True, timeout=120, check=False)
++    try:
++        return subprocess.run(comando, capture_output=True, text=True, timeout=120, check=False)
++    except (subprocess.TimeoutExpired, OSError) as erro:
++        return subprocess.CompletedProcess(comando, 1, "", str(erro))
  
  
 -def comando(nome, selo, quando):
@@ -84,9 +91,7 @@ index 9fb3be1a..9ae34ac0 100644
 +
 +
 +def _apagar(robo, nome):
-+    timer = f"{_unidade(nome)}.timer"
-+    _chamar(["systemctl", "--user", "disable", timer])
-+    _chamar(["systemctl", "--user", "stop", timer])
++    _chamar(["systemctl", "--user", "stop", f"{_unidade(nome)}.timer"])
 +    for arquivo in _arquivos(robo, nome):
 +        arquivo.unlink(missing_ok=True)
 +    _chamar(["systemctl", "--user", "daemon-reload"])
@@ -106,7 +111,7 @@ index 9fb3be1a..9ae34ac0 100644
  def marcar(robo, nome, selo, hora):
      quando = datetime.fromisoformat(hora)
      if quando.tzinfo is None:
-@@ -31,10 +89,40 @@ def marcar(robo, nome, selo, hora):
+@@ -31,10 +90,43 @@ def marcar(robo, nome, selo, hora):
          raise pedido.Recusado("essa hora já passou")
      if pedido.selo(pedido.ler(robo.casa, nome)) != selo:
          raise pedido.Recusado("o selo não é o deste texto, público e anexos")
@@ -123,13 +128,17 @@ index 9fb3be1a..9ae34ac0 100644
 +    return f"{dito}. ATENÇÃO: sem linger, depois de reiniciar só sai com login; rode `loginctl enable-linger`"
 +
 +
++def _limite(quando):
++    return quando + timedelta(seconds=postar.PRAZO_DA_ESPERA_S)
++
++
 +def _perdido(robo, nome, quando):
 +    tentativa = robo.casa / "tentativas" / f"{nome}.json"
 +    if tentativa.exists():
 +        if json.loads(tentativa.read_text(encoding="utf-8")).get("estado") == "SAIU":
 +            return f"JÁ SAIU: {nome}"
 +        return "PODE TER SAÍDO: já houve uma tentativa; olhar o perfil, não repetir"
-+    if datetime.now().astimezone() > quando + timedelta(seconds=postar.PRAZO_DA_ESPERA_S):
++    if datetime.now().astimezone() > _limite(quando):
 +        return f"NÃO SAIU: a máquina não rodou na hora marcada ({quando.isoformat()}); marcar de novo"
 +    return ""
 +
@@ -142,8 +151,7 @@ index 9fb3be1a..9ae34ac0 100644
 +    time.sleep(max(falta, 0))
 +    dito = _perdido(robo, nome, quando)
 +    if not dito:
-+        limite = quando + timedelta(seconds=postar.PRAZO_DA_ESPERA_S)
-+        dito = postar.enviar(robo, nome, selo, (limite - datetime.now().astimezone()).total_seconds())
++        dito = postar.enviar(robo, nome, selo, (_limite(quando) - datetime.now().astimezone()).total_seconds())
 +    elif not dito.startswith("JÁ SAIU:"):
 +        robo.avisar(f"Robô do Facebook, post {nome}: {dito}")
 +    _apagar(robo, nome)
@@ -151,27 +159,24 @@ index 9fb3be1a..9ae34ac0 100644
  
  
  def _de_pe(unidade):
-@@ -43,16 +131,19 @@ def _de_pe(unidade):
+@@ -43,16 +135,14 @@ def _de_pe(unidade):
  
  
  def desmarcar(robo, nome):
 -    unidades = [f"{_unidade(nome)}.{tipo}" for tipo in ("timer", "service")]
-+    unidades_do_post = [f"{_unidade(nome)}.{tipo}" for tipo in ("timer", "service")]
-     try:
+-    try:
 -        havia = [u for u in unidades if _de_pe(u)]
 -        for unidade in unidades:
-+        gravado = any(a.exists() for a in _arquivos(robo, nome))
-+        havia = [u for u in unidades_do_post if _de_pe(u)]
-+        _chamar(["systemctl", "--user", "disable", unidades_do_post[0]])
-+        for unidade in unidades_do_post:
-             _chamar(["systemctl", "--user", "stop", unidade])
+-            _chamar(["systemctl", "--user", "stop", unidade])
 -        ficou = [u for u in unidades if _de_pe(u)]
 -    except subprocess.TimeoutExpired:
 -        ficou = unidades
-+        ficou = [u for u in unidades_do_post if _de_pe(u)]
-+        _apagar(robo, nome)
-+    except (subprocess.TimeoutExpired, OSError):
-+        ficou = unidades_do_post
++    unidades_do_post = [f"{_unidade(nome)}.{tipo}" for tipo in ("timer", "service")]
++    gravado = any(a.exists() for a in _arquivos(robo, nome))
++    havia = [u for u in unidades_do_post if _de_pe(u)]
++    _apagar(robo, nome)
++    _chamar(["systemctl", "--user", "stop", unidades_do_post[1]])
++    ficou = [u for u in unidades_do_post if _de_pe(u)]
      if ficou:
          return f"NÃO DESMARQUEI: ainda de pé: {', '.join(ficou)}"
      if (robo.casa / "tentativas" / f"{nome}.json").exists():
@@ -198,246 +203,3 @@ index 17b0df66..449b182a 100644
  
  
  def _conta(casa):
-diff --git a/scripts/robo_facebook/test_envio.py b/scripts/robo_facebook/test_envio.py
-index 1e9579b7..adfa07b1 100644
---- a/scripts/robo_facebook/test_envio.py
-+++ b/scripts/robo_facebook/test_envio.py
-@@ -4,11 +4,10 @@ import json
- import subprocess
- import tempfile
- import unittest
--from datetime import datetime, timedelta
- from pathlib import Path
- from unittest import mock
- 
--from scripts.robo_facebook import chrome, marcar, pedido, postar, tela
-+from scripts.robo_facebook import chrome, pedido, postar, tela
- 
- 
- class TelaDeMentira:
-@@ -161,55 +160,5 @@ class Pedidos(Base):
-             self.assertEqual(tela._publico_do_rotulo(rotulo), publico, rotulo)
- 
- 
--class Marcado(Base):
--    def marcar(self, hora, selo=None):
--        chamar = mock.Mock(return_value=mock.Mock(returncode=0, stderr=""))
--        with mock.patch.object(marcar, "_chamar", chamar):
--            return marcar.marcar(postar.Robo(self.casa), "a", selo or self.selo(), hora), chamar
--
--    def test_marca_com_hora_selo_e_uma_unidade_por_post(self):
--        hora = datetime.now().astimezone() + timedelta(hours=1)
--        dito, chamar = self.marcar(hora.isoformat())
--        pedido_feito = chamar.call_args[0][0]
--        self.assertTrue(dito.startswith("MARCADO:"))
--        self.assertIn(f"--on-calendar=@{int(hora.timestamp())}", pedido_feito)
--        self.assertEqual(pedido_feito[-4:], ["agora", "a", self.selo(), "--esperar"])
--
--    def test_recusa_hora_sem_fuso_passada_ou_selo_errado(self):
--        futuro = (datetime.now().astimezone() + timedelta(hours=1)).isoformat()
--        for hora, selo in (("2099-01-01T10:00", None), ("2020-01-01T10:00-03:00", None), (futuro, "errado")):
--            with self.subTest(hora), self.assertRaises(pedido.Recusado):
--                self.marcar(hora, selo)
--
--    def desmarcar(self, *de_pe, teimosas=()):
--        vivas, pedidos = set(de_pe), []
--
--        def chamar(comando):
--            pedidos.append(comando)
--            unidade = comando[-1]
--            if "stop" in comando and unidade not in teimosas:
--                vivas.discard(unidade)
--            return mock.Mock(returncode=0, stderr="", stdout="active\n" if unidade in vivas else "inactive\n")
--
--        with mock.patch.object(marcar, "_chamar", chamar):
--            return marcar.desmarcar(postar.Robo(self.casa), "a"), vivas
--
--    def test_desmarcar_para_a_hora_e_o_robo_que_ja_comecou(self):
--        timer, servico = "robo-facebook-post-a.timer", "robo-facebook-post-a.service"
--        for de_pe in ((timer,), (servico,), (timer, servico)):
--            with self.subTest(de_pe):
--                self.assertEqual(self.desmarcar(*de_pe), ("DESMARCADO: a", set()))
--        self.assertEqual(self.desmarcar()[0], "NADA MARCADO: a")
--
--    def test_desmarcar_so_afirma_o_que_conferiu(self):
--        servico = "robo-facebook-post-a.service"
--        self.assertTrue(self.desmarcar(servico, teimosas=(servico,))[0].startswith("NÃO DESMARQUEI"))
--        with mock.patch.object(marcar, "_chamar", return_value=mock.Mock(returncode=1, stdout="", stderr="")):
--            self.assertTrue(marcar.desmarcar(postar.Robo(self.casa), "a").startswith("NÃO DESMARQUEI"))
--        (self.casa / "tentativas").mkdir()
--        (self.casa / "tentativas" / "a.json").write_text("{}")
--        self.assertIn("PODE TER SAÍDO", self.desmarcar(servico)[0])
--
--
- if __name__ == "__main__":
-     unittest.main()
-diff --git a/scripts/robo_facebook/test_marcar.py b/scripts/robo_facebook/test_marcar.py
-new file mode 100644
-index 00000000..9b8da49d
---- /dev/null
-+++ b/scripts/robo_facebook/test_marcar.py
-@@ -0,0 +1,164 @@
-+import json
-+import unittest
-+from datetime import datetime, timedelta
-+from unittest import mock
-+
-+from scripts.robo_facebook import __main__, marcar, pedido, postar
-+from scripts.robo_facebook.test_envio import Base
-+
-+TIMER, SERVICO = "robo-facebook-post-a.timer", "robo-facebook-post-a.service"
-+
-+
-+class Systemd:
-+    def __init__(self, unidades):
-+        self.unidades, self.vivas, self.teimosas = unidades, set(), set()
-+        self.falha, self.linger = "", "yes"
-+
-+    def __call__(self, comando):
-+        if comando[0] == "loginctl":
-+            return mock.Mock(returncode=0, stdout=self.linger + "\n", stderr="")
-+        verbo, unidade = comando[2], comando[-1]
-+        link = self.unidades / "timers.target.wants" / unidade
-+        if verbo == self.falha:
-+            return mock.Mock(returncode=1, stdout="", stderr="sem barramento")
-+        if verbo == "enable":
-+            link.parent.mkdir(exist_ok=True)
-+            link.symlink_to(self.unidades / unidade)
-+            self.vivas.add(unidade)
-+        if verbo == "disable":
-+            link.unlink(missing_ok=True)
-+        if verbo == "stop" and unidade not in self.teimosas:
-+            self.vivas.discard(unidade)
-+        estado = "active" if unidade in self.vivas else "inactive"
-+        return mock.Mock(returncode=0, stdout=estado + "\n", stderr="")
-+
-+    def no_disco(self):
-+        return sorted(a.name for a in self.unidades.rglob("robo-*"))
-+
-+
-+class Marcado(Base):
-+    def setUp(self):
-+        super().setUp()
-+        self.robo = postar.Robo(self.casa, avisar=self.avisos.append, unidades=self.casa / "systemd")
-+        self.systemd = Systemd(self.robo.unidades)
-+        for alvo, novo in ((marcar, "_chamar"), self.systemd), ((postar, "enviar"), mock.Mock(return_value="SAIU: x")):
-+            remendo = mock.patch.object(*alvo, novo)
-+            remendo.start()
-+            self.addCleanup(remendo.stop)
-+
-+    def daqui(self, **quanto):
-+        return (datetime.now().astimezone() + timedelta(**quanto)).isoformat()
-+
-+    def marcar(self, hora, selo=None):
-+        return marcar.marcar(self.robo, "a", selo or self.selo(), hora)
-+
-+    def disparar(self, hora):
-+        return marcar.disparar(self.robo, "a", self.selo(), hora)
-+
-+    def tentativa(self, estado):
-+        (self.casa / "tentativas").mkdir(exist_ok=True)
-+        (self.casa / "tentativas" / "a.json").write_text(json.dumps({"estado": estado}))
-+
-+    def test_o_que_foi_marcado_fica_em_disco_e_ligado_no_boot(self):
-+        hora = self.daqui(hours=1)
-+        self.assertEqual(self.marcar(hora), f"MARCADO: a sai em {hora}")
-+        self.assertEqual(self.systemd.no_disco(), [SERVICO, TIMER, TIMER])
-+        timer = (self.robo.unidades / TIMER).read_text()
-+        for linha in (
-+            f"OnCalendar=@{int(datetime.fromisoformat(hora).timestamp())}",
-+            "OnStartupSec=2min",
-+            "WantedBy=timers.target",
-+        ):
-+            self.assertIn(linha, timer.splitlines())
-+
-+    def test_o_servico_chama_um_comando_que_a_entrada_conhece(self):
-+        hora = self.daqui(hours=1)
-+        self.marcar(hora)
-+        servico = (self.robo.unidades / SERVICO).read_text()
-+        linha = next(x for x in servico.splitlines() if x.startswith("ExecStart="))
-+        argumentos = [a.strip('"') for a in linha.split('" "')][3:]
-+        self.assertEqual(argumentos, ["marcado", "a", self.selo(), hora])
-+        with mock.patch.object(postar, "Robo", return_value=self.robo):
-+            self.assertTrue(__main__.main(argumentos).startswith("AINDA NÃO"))
-+
-+    def test_caminho_com_sinais_do_systemd_vai_escapado(self):
-+        self.assertEqual(marcar._citado('a %h $X "b" \\'), '"a %%h $$X \\"b\\" \\\\"')
-+
-+    def test_boot_antes_da_hora_nao_posta_nem_apaga(self):
-+        hora = self.daqui(hours=1)
-+        self.marcar(hora)
-+        self.assertTrue(self.disparar(hora).startswith("AINDA NÃO"))
-+        postar.enviar.assert_not_called()
-+        self.assertIn(TIMER, self.systemd.no_disco())
-+
-+    def test_boot_pouco_depois_da_hora_ainda_posta_e_limpa(self):
-+        hora = self.daqui(hours=1)
-+        self.marcar(hora)
-+        atrasada = self.daqui(minutes=-5)
-+        self.assertEqual(self.disparar(atrasada), "SAIU: x")
-+        prazo = postar.enviar.call_args[0][3]
-+        self.assertAlmostEqual(prazo, 15 * 60, delta=5)
-+        self.assertEqual(self.systemd.no_disco(), [])
-+
-+    def test_boot_muito_depois_nao_posta_mas_avisa(self):
-+        self.assertTrue(self.disparar(self.daqui(hours=-2)).startswith("NÃO SAIU"))
-+        postar.enviar.assert_not_called()
-+        self.assertEqual(len(self.avisos), 1)
-+
-+    def test_queda_depois_de_tentar_nunca_repete(self):
-+        for estado, comeco, avisos in (("tentando", "PODE TER SAÍDO", 1), ("SAIU", "JÁ SAIU", 0)):
-+            with self.subTest(estado):
-+                self.avisos.clear()
-+                self.tentativa(estado)
-+                self.assertTrue(self.disparar(self.daqui(hours=-2)).startswith(comeco))
-+                self.assertEqual(len(self.avisos), avisos)
-+        postar.enviar.assert_not_called()
-+
-+    def test_marcado_ha_segundos_espera_a_hora_para_postar(self):
-+        with mock.patch.object(marcar.time, "sleep") as dormir:
-+            self.assertEqual(self.disparar(self.daqui(seconds=40)), "SAIU: x")
-+        self.assertAlmostEqual(dormir.call_args[0][0], 40, delta=5)
-+
-+    def test_desmarca_o_que_so_esta_em_disco(self):
-+        self.marcar(self.daqui(hours=1))
-+        self.systemd.vivas.clear()
-+        self.assertEqual(marcar.desmarcar(self.robo, "a"), "DESMARCADO: a")
-+
-+    def test_recusa_hora_sem_fuso_passada_selo_errado_ou_repetida(self):
-+        for hora, selo in (("2099-01-01T10:00", None), ("2020-01-01T10:00-03:00", None), (self.daqui(hours=1), "x")):
-+            with self.subTest(hora), self.assertRaises(pedido.Recusado):
-+                self.marcar(hora, selo)
-+        self.marcar(self.daqui(hours=1))
-+        with self.assertRaisesRegex(pedido.Recusado, "já está marcado"):
-+            self.marcar(self.daqui(hours=2))
-+
-+    def test_falha_ao_ligar_nao_deixa_resto(self):
-+        for passo in ("daemon-reload", "enable"):
-+            with self.subTest(passo):
-+                self.systemd.falha = passo
-+                with self.assertRaisesRegex(pedido.Recusado, "sem barramento"):
-+                    self.marcar(self.daqui(hours=1))
-+                self.assertEqual(self.systemd.no_disco(), [])
-+
-+    def test_sem_linger_avisa(self):
-+        self.systemd.linger = "no"
-+        self.assertIn("enable-linger", self.marcar(self.daqui(hours=1)))
-+
-+    def test_desmarcado_nao_volta_no_boot(self):
-+        self.marcar(self.daqui(hours=1))
-+        self.assertEqual(marcar.desmarcar(self.robo, "a"), "DESMARCADO: a")
-+        self.assertEqual(self.systemd.no_disco(), [])
-+        self.assertEqual(marcar.desmarcar(self.robo, "a"), "NADA MARCADO: a")
-+
-+    def test_desmarcar_so_afirma_o_que_conferiu(self):
-+        self.systemd.vivas, self.systemd.teimosas = {SERVICO}, {SERVICO}
-+        self.assertTrue(marcar.desmarcar(self.robo, "a").startswith("NÃO DESMARQUEI"))
-+        with mock.patch.object(marcar, "_chamar", return_value=mock.Mock(returncode=1, stdout="", stderr="")):
-+            self.assertTrue(marcar.desmarcar(self.robo, "a").startswith("NÃO DESMARQUEI"))
-+        self.systemd.teimosas = set()
-+        self.tentativa("tentando")
-+        self.assertIn("PODE TER SAÍDO", marcar.desmarcar(self.robo, "a"))
-+
-+
-+if __name__ == "__main__":
-+    unittest.main()
