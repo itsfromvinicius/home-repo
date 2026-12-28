@@ -43,6 +43,14 @@ Para desligar só esta trava neste clone (religue com `--unset`):
 git config aprender.travaVazamento false
 ```
 
+Antes de publicar o corpo de uma PR de atenção ALTA, confira-o à mão; nada chama este modo sozinho:
+
+```
+python3 -m scripts.aprender.vazamento --tudo-que-sobe --corpo-pr <arquivo com o corpo>
+```
+
+Ele exige o modelo da PR preenchido, com a seção `Prova real` e o `Head:` do commit atual. Só o campo de atenção e o título dessa seção deixam de contar como frase das conversas; as listas de nomes e de vocabulário valem para o corpo inteiro.
+
 ## Desligar
 
 Para interromper a rotina, execute:
