@@ -9,8 +9,16 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
-from scripts.posts_x import app, conectar, dono, fila, ideias, toque
+from . import (
+    app,
+    conectar,
+    dono,
+    fila,
+    ideias,
+    toque,
+)
 
 try:
     from playwright.sync_api import expect, sync_playwright
@@ -77,12 +85,56 @@ class Caixa(unittest.TestCase):
         self.assertFalse((self.pasta / "fila.json").exists())
         self.assertFalse((self.pasta / "revisar").exists())
 
+    def test_fila_separa_e_desfaz_apenas_a_mesma_decisao(self):
+        primeira = ideias.anotar(self.pasta, TEXTO)
+        aprovada = ideias.anotar(self.pasta, "Aprovada antes")
+        recusada = ideias.anotar(self.pasta, "Recusada antes")
+        ideias.decidir(self.pasta, {"id": aprovada, "acao": "aprovar"})
+        ideias.decidir(self.pasta, {"id": recusada, "acao": "recusar"})
+        antes = ideias._ler(self.pasta)
+        lista = {"acao": "listar", "fila": True}
+        for acao in ("aprovar", "recusar"):
+            with self.subTest(acao=acao):
+                pedido = {"id": primeira, "tentativa": str(uuid4())}
+                ideias.decidir(self.pasta, pedido | {"acao": acao})
+                grupos = ideias.consultar(self.pasta, lista)
+                self.assertEqual(grupos["pendente"], [])
+                self.assertEqual(
+                    [i["id"] for i in grupos["aprovada"]], [aprovada, primeira] if acao == "aprovar" else [aprovada]
+                )
+                with self.assertRaises(ValueError):
+                    ideias.decidir(self.pasta, pedido | {"acao": "recusar"})
+                with self.assertRaises(ValueError):
+                    ideias.decidir(self.pasta, pedido | {"acao": "desfazer", "tentativa": str(uuid4())})
+                ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
+                [vista] = ideias.consultar(self.pasta, lista)["pendente"]
+                self.assertEqual(vista["texto"], TEXTO)
+                with self.assertRaises(ValueError):
+                    ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
+        depois = ideias._ler(self.pasta)
+        self.assertEqual((depois[aprovada], depois[recusada]), (antes[aprovada], antes[recusada]))
+
+    def test_recusa_em_grupo_e_atomica_e_desfaz_os_mesmos_ids(self):
+        ids = [ideias.anotar(self.pasta, f"Ficha inventada {n:02}") for n in range(3)]
+        pedido = {"ids": ids[:2], "tentativa": str(uuid4())}
+        arquivo = self.pasta / ideias.ARQUIVO
+        antes = arquivo.read_bytes()
+        for grupo in ([ids[0], "ausente"], [ids[0], ids[0]], ids * 4):
+            with self.subTest(grupo=grupo), self.assertRaises(ValueError):
+                ideias.decidir(self.pasta, pedido | {"acao": "recusar", "ids": grupo})
+            self.assertEqual(arquivo.read_bytes(), antes)
+        ideias.decidir(self.pasta, pedido | {"acao": "recusar"})
+        lista = {"acao": "listar", "fila": True}
+        self.assertEqual([x["id"] for x in ideias.consultar(self.pasta, lista)["pendente"]], ids[2:])
+        ideias.decidir(self.pasta, pedido | {"acao": "desfazer"})
+        self.assertEqual({x["id"] for x in ideias.consultar(self.pasta, lista)["pendente"]}, set(ids))
+
     def test_lista_no_dom_sem_navegador(self):
         subprocess.run(["node", "--test", TELAS / "outras.test.cjs"], check=True)
 
     def test_sem_dono_nao_le_nem_decide(self):
         url = self.ligar() + "ideias"
-        for acao in ("listar", "abrir", "recusar"):
+        for acao in ("listar", "abrir", "recusar", "desfazer"):
             with (
                 patch.object(dono, "e_o_dono", return_value=False),
                 patch.object(ideias, "_ler") as ler,
@@ -97,30 +149,127 @@ class Caixa(unittest.TestCase):
 
 @unittest.skipUnless(sync_playwright, "Playwright é instalado no CI")
 class Navegador(unittest.TestCase):
-    def _abrir(self, browser, largura, url):
-        pagina = browser.new_page(viewport={"width": largura, "height": 844}, service_workers="block")
+    def _abrir(self, browser, url):
+        pagina = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, service_workers="block")
         pagina.goto(url)
-        pagina.get_by_role("button", name="Outras ideias").click()
-        expect(pagina.get_by_text("1–20 de 200", exact=True)).to_be_visible(timeout=3000)
+        pagina.locator("#outras").tap()
+        expect(pagina.get_by_text("200 sem decisão")).to_be_visible()
+        expect(pagina.locator("#ideias li")).to_have_count(10)
+        if pasta := os.environ.get("FOTOS_IDEIAS"):
+            pagina.screenshot(path=Path(pasta) / "ideias-rodada-390.png")
         return pagina
 
-    def _decidir(self, pagina, filtro, largura):
-        linhas = pagina.locator("#ideias li button")
-        expect(linhas).to_have_count(20)
-        expect(linhas.first).to_have_text(filtro + " · Sua ideia", timeout=9000)
+    def _sequencia(self, pagina):
+        linhas = pagina.locator("#ideias li")
+        pedidos = []
+        pagina.on("request", lambda req: pedidos.append(req.post_data_json) if req.url.endswith("/ideias") else None)
+        botao = linhas.first.get_by_role("button", name="Aprovar")
+        caixa_botao = botao.bounding_box()
+        x = caixa_botao["x"] + caixa_botao["width"] / 2
+        y = caixa_botao["y"] + caixa_botao["height"] / 2
+        with pagina.expect_response(lambda r: r.url.endswith("/ideias")):
+            pagina.touchscreen.tap(x, y)
+            pagina.touchscreen.tap(x, y)
+        expect(linhas).to_have_count(9)
+        self.assertEqual([p["acao"] for p in pedidos], ["aprovar"])
+        for n in range(198, 189, -1):
+            pagina.wait_for_timeout(355)
+            linhas.first.get_by_role("button", name="Recusar").tap()
+            expect(pagina.get_by_text(f"{n} sem decisão")).to_be_visible()
+        expect(linhas).to_have_count(0)
+        expect(pagina.get_by_role("button", name="Mais 10")).to_be_visible()
+        pagina.get_by_role("button", name="Desfazer").tap()
+        expect(linhas).to_have_count(1)
+        pagina.get_by_role("button", name="Aprovadas (1)").tap()
+        expect(linhas).to_have_count(1)
+        expect(linhas.first).to_contain_text("Ideia inventada 199")
+        pagina.get_by_role("button", name="Rodada", exact=True).tap()
+        self.assertEqual(sum(p["acao"] == "recusar" for p in pedidos), 9)
         pasta = os.environ.get("FOTOS_IDEIAS")
         if pasta:
-            pagina.screenshot(path=Path(pasta) / f"ideias-{largura}.png")
-        linhas.first.click()
-        expect(pagina.get_by_text(filtro, exact=True)).to_be_visible()
-        pagina.get_by_role("button", name="Recusar ideia").click()
-        expect(pagina.get_by_text("1–20 de 200", exact=True)).to_be_visible()
-        expect(pagina.get_by_text(filtro, exact=False)).to_have_count(0)
-        pagina.get_by_role("button", name="Próximas ideias").click()
-        expect(pagina.get_by_text("21–40 de 200", exact=True)).to_be_visible()
-        expect(linhas).to_have_count(20)
+            pagina.screenshot(path=Path(pasta) / "ideias-390.png")
 
-    def test_lista_200_sem_recarregar_em_celular_e_desktop(self):
+    def _falha_e_consulta(self, pagina, caixa):
+        linhas = pagina.locator("#ideias li")
+        pagina.get_by_role("button", name="Desfazer").tap()
+        expect(linhas).to_have_count(2)
+
+        def falhar(rota):
+            if rota.request.post_data_json["acao"] == "aprovar":
+                rota.fulfill(status=503)
+            else:
+                rota.continue_()
+
+        pagina.route("**/ideias", falhar)
+        anterior = linhas.first.inner_text()
+        linhas.first.get_by_role("button", name="Aprovar").tap()
+        expect(pagina.get_by_text("Não deu para salvar. A ideia voltou.")).to_be_visible()
+        self.assertEqual(linhas.first.inner_text(), anterior)
+        pagina.unroute("**/ideias", falhar)
+        resto = pagina.get_by_role("button", name="Recusar as que sobraram desta rodada")
+        pagina.wait_for_timeout(355)
+        with pagina.expect_response(
+            lambda r: r.url.endswith("/ideias") and r.request.post_data_json.get("acao") == "recusar"
+        ) as grupo:
+            resto.tap()
+        self.assertTrue(grupo.value.ok)
+        self.assertEqual(len(grupo.value.request.post_data_json["ids"]), 2)
+        expect(linhas).to_have_count(0)
+        pagina.get_by_role("button", name="Desfazer").tap()
+        expect(linhas).to_have_count(2)
+        self.assertEqual(linhas.first.inner_text(), anterior)
+        pagina.wait_for_timeout(355)
+        resto.tap()
+        pagina.get_by_role("button", name="Mais 10").tap()
+        expect(linhas).to_have_count(10)
+        fresquinha = "Ideia que acabou de chegar"
+        ideias.anotar(caixa.pasta, fresquinha)
+        pagina.locator("#ideias section").evaluate("no => no.scrollTop = 300")
+        pagina.wait_for_timeout(4200)
+        self.assertEqual(pagina.locator("#ideias section").evaluate("no => no.scrollTop"), 300)
+        expect(pagina.get_by_text("190 sem decisão")).to_be_visible()
+        pagina.locator("#ideias section").evaluate("no => no.scrollTop = 0")
+        pagina.get_by_role("button", name="Rodada", exact=True).tap()
+        expect(pagina.get_by_text("191 sem decisão")).to_be_visible(timeout=10000)
+        expect(linhas).to_have_count(10)
+        expect(linhas.first).not_to_contain_text(fresquinha)
+
+    def _consulta_atrasada_e_volta_da_aprovacao(self, pagina, caixa):
+        atrasada = []
+
+        def segurar(rota):
+            if rota.request.post_data_json["acao"] == "listar" and not atrasada:
+                atrasada.append((rota, rota.fetch()))
+            else:
+                rota.continue_()
+
+        pagina.route("**/ideias", segurar)
+        with pagina.expect_request(
+            lambda r: r.url.endswith("/ideias") and r.post_data_json["acao"] == "listar", timeout=9000
+        ):
+            pass
+        linhas = pagina.locator("#ideias li")
+        corpo = pagina.locator("#ideias section")
+        corpo.evaluate("no => no.scrollTop = 320")
+        alvo = linhas.nth(4)
+        titulo = alvo.locator("h3").inner_text()
+        alvo.get_by_role("button", name="Aprovar").tap()
+        self.assertEqual(corpo.evaluate("no => no.scrollTop"), 320)
+        rota, resposta = atrasada[0]
+        rota.fulfill(response=resposta)
+        expect(pagina.get_by_role("button", name="Aprovadas (2)")).to_be_visible()
+        expect(linhas.filter(has_text=titulo)).to_have_count(0)
+        with pagina.expect_response(
+            lambda r: r.url.endswith("/ideias") and r.request.post_data_json["acao"] == "desfazer"
+        ) as volta:
+            pagina.get_by_role("button", name="Desfazer").tap()
+        self.assertTrue(volta.value.ok)
+        expect(linhas.filter(has_text=titulo)).to_have_count(1)
+        pedido = {"acao": "listar", "fila": True}
+        expect(pagina.get_by_role("button", name="Aprovadas (1)")).to_be_visible()
+        self.assertEqual(len(ideias.consultar(caixa.pasta, pedido)["aprovada"]), 1)
+
+    def test_fila_de_200_em_tela_de_390(self):
         caixa = Caixa()
         caixa.setUp()
         self.addCleanup(caixa.doCleanups)
@@ -134,14 +283,11 @@ class Navegador(unittest.TestCase):
             sync_playwright() as pw,
         ):
             browser = pw.webkit.launch()
-            for largura in (390, 1440):
-                with self.subTest(largura=largura):
-                    pagina = self._abrir(browser, largura, url)
-                    navegacoes = []
-                    pagina.on("framenavigated", lambda frame, eventos=navegacoes: eventos.append(frame))
-                    filtro = f"Ideia que acabou de chegar {largura}"
-                    comando(caixa.pasta, "ideia", "--", filtro)
-                    self._decidir(pagina, filtro, largura)
-                    self.assertEqual(navegacoes, [])
-                    pagina.close()
+            pagina = self._abrir(browser, url)
+            navegacoes = []
+            pagina.on("framenavigated", lambda frame: navegacoes.append(frame))
+            self._sequencia(pagina)
+            self._falha_e_consulta(pagina, caixa)
+            self._consulta_atrasada_e_volta_da_aprovacao(pagina, caixa)
+            self.assertEqual(navegacoes, [])
             browser.close()

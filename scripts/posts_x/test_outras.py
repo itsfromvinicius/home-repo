@@ -17,6 +17,7 @@ import fs from "node:fs";
 const dados=JSON.parse(fs.readFileSync(0));
 class Elemento {
   itens=[];
+  classList={remove(){}};
   append(e){this.itens.push(e)}
   set textContent(t){this.itens=[];this.texto=t}
   replaceChildren(){this.itens=[];this.texto=""}

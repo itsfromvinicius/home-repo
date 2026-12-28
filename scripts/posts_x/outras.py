@@ -3,9 +3,14 @@ import json
 import os
 import re
 
-from scripts.posts_x import dono, fila, ideias
+from . import (
+    dono,
+    fila,
+    ideias,
+)
 
 AUTORIZACAO = "avaliar-fio.json"
+FINALIDADE = "avaliar"
 DIGESTO = "MEUS_POSTS_FIO_SHA256"
 CAMINHO = re.compile(r"[a-z0-9-]+/r[0-9]+/formatos37/[a-z0-9-]+\.json")
 
@@ -47,7 +52,7 @@ def _fio(pasta, esperado):
     if not CAMINHO.fullmatch(nome) or dados != {
         "arquivo": nome,
         "sha256": esperado,
-        "finalidade": "avaliar",
+        "finalidade": FINALIDADE,
     }:
         raise ValueError
     bruto = _bytes(pasta, nome)
@@ -71,7 +76,7 @@ def _caixa(pagina, pasta):
         if not isinstance(pedido, dict):
             raise TypeError("pedido inválido")
         acao = pedido.get("acao")
-        if acao in ("aprovar", "recusar"):
+        if acao in ("aprovar", "recusar", "desfazer"):
             dados = ideias.decidir(pasta, pedido)
         elif acao in ("listar", "abrir"):
             dados = ideias.consultar(pasta, pedido)

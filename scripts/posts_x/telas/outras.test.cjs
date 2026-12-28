@@ -3,11 +3,12 @@ const { test } = require("node:test");
 
 class Elemento {
   filhos = [];
+  classList = { add() {}, remove() {} };
   append(filho) {
     this.filhos.push(filho);
   }
-  replaceChildren() {
-    this.filhos = [];
+  replaceChildren(...filhos) {
+    this.filhos = filhos;
     this.texto = "";
   }
   set textContent(texto) {
@@ -21,6 +22,10 @@ class Elemento {
     this.open = false;
     this.onclose();
   }
+  contains() {
+    return false;
+  }
+  setAttribute() {}
 }
 
 function pagina() {
@@ -39,50 +44,47 @@ function pagina() {
   return { abrir, leitura, fechar };
 }
 
-function respostas(dados) {
-  const pedidos = [];
-  globalThis.fetch = async (url, opcoes) => {
-    assert.equal(url, "ideias");
-    assert.equal(opcoes.method, "POST");
-    assert.equal(opcoes.cache, "no-store");
-    assert.equal(opcoes.headers["X-Na-Mao"], "1");
-    pedidos.push(JSON.parse(opcoes.body));
-    return { ok: true, json: async () => dados.shift() };
-  };
-  return pedidos;
+function linha(id, campos = {}) {
+  return { id, titulo: id, texto: `Texto de ${id}`, estado: "pendente", rascunho: [], ...campos };
 }
 
-function lista(...ideias) {
-  return { ideias, total: ideias.length, anterior: null };
-}
-
-function primeiro(leitura) {
-  return leitura.filhos[1].filhos[0].filhos[0];
-}
-
-test("a caixa acrescenta no topo ao consultar e fecha sem deixar texto na tela", async (t) => {
+test("consulta troca a lista só quando recebe conteúdo novo; fechar descarta a consulta em curso", async (t) => {
   const { abrir, leitura, fechar } = pagina();
   const relogios = [];
-  t.mock.method(globalThis, "setTimeout", (callback) => relogios.push(callback));
-  const antiga = { id: "a", titulo: "Antiga", vencida: true };
-  const nova = { id: "b", titulo: "Do dono", dono: true, tem_rascunho: true };
-  const pedidos = respostas([lista(antiga), lista(nova, antiga), { texto: "Literal <b>", rascunho: ["Parte 1"] }]);
+  t.mock.method(globalThis, "setTimeout", (callback, ms) => {
+    assert.equal(ms, 4000);
+    relogios.push(callback);
+  });
+  const antiga = linha("Antiga", { vencida: true });
+  const nova = linha("Nova", { dono: true, tem_rascunho: true, rascunho: ["Parte 1"] });
+  let resolver;
+  const respostas = [[antiga], [antiga], [nova, antiga]];
+  globalThis.fetch = async (url, opcoes) => {
+    assert.equal(url, "ideias");
+    assert.equal(opcoes.headers["X-Na-Mao"], "1");
+    assert.deepEqual(JSON.parse(opcoes.body), { acao: "listar", fila: true });
+    if (!respostas.length)
+      return new Promise((ok) => {
+        resolver = ok;
+      });
+    const pendente = respostas.shift();
+    return { ok: true, json: async () => ({ pendente, aprovada: [] }) };
+  };
   await import("./outras.mjs");
   await abrir.onclick();
-  assert.equal(primeiro(leitura).texto, "Antiga · Notícia antiga");
+  const lista = leitura.filhos[2].filhos[1];
+  const primeiro = lista.filhos[0];
+  assert.equal(primeiro.filhos[0].texto, "Antiga · Vencida");
   await relogios.shift()();
-  assert.equal(primeiro(leitura).texto, "Do dono · Sua ideia · Com rascunho");
-  await primeiro(leitura).onclick();
-  assert.deepEqual(
-    leitura.filhos.map((v) => v.texto),
-    ["Voltar à lista", "Ideia", "Literal <b>", "Rascunho", "Parte 1", "Aprovar ideia", "Recusar ideia"],
-  );
+  assert.equal(lista.filhos[0], primeiro);
+  await relogios.shift()();
+  assert.equal(lista.filhos.length, 1);
+  assert.equal(lista.filhos[0].filhos[0].texto, "Antiga · Vencida");
+  assert.equal(leitura.filhos[1].filhos[2].texto, "2 sem decisão");
+  const lendo = relogios.shift()();
   fechar.onclick();
-  await relogios.shift()();
+  resolver({ ok: true, json: async () => ({ pendente: [antiga], aprovada: [] }) });
+  await lendo;
   assert.deepEqual(leitura.filhos, []);
-  assert.deepEqual(pedidos, [
-    { acao: "listar", inicio: 0 },
-    { acao: "listar", inicio: 0 },
-    { acao: "abrir", id: "b" },
-  ]);
+  assert.deepEqual(relogios, []);
 });

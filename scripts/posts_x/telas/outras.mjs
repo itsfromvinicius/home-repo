@@ -2,6 +2,14 @@ const { document } = globalThis;
 const modal = document.querySelector("#ideias");
 const leitura = modal?.querySelector("div");
 let vez = 0;
+let fila;
+let revisao = 0;
+let depoisDoToque = -Infinity;
+let pressionando = false;
+const ocupadas = new Set();
+const JANELA = 6000;
+const TAMANHO_RODADA = 10;
+const INTERVALO_TOQUE = 350;
 
 function incluir(pai, tag, texto) {
   const filho = document.createElement(tag);
@@ -27,11 +35,15 @@ function mostrar(partes) {
 
 function limpar() {
   vez++;
+  fila = null;
+  pressionando = false;
+  modal.classList.remove("fila-ideias");
   leitura.replaceChildren();
 }
 
 async function abrirFio() {
-  const atual = ++vez;
+  limpar();
+  const atual = vez;
   leitura.textContent = "Consultando…";
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
@@ -65,90 +77,266 @@ function acao(pai, rotulo, agir) {
   botao.type = "button";
   botao.className = "leve";
   botao.onclick = agir;
-}
-
-async function caixa(pedido, mostrarDados) {
-  const atual = ++vez;
-  leitura.textContent = "Consultando…";
-  try {
-    const dados = await pedir(pedido);
-    if (atual === vez && modal.open && !document.hidden) {
-      leitura.replaceChildren();
-      mostrarDados(dados);
-    }
-  } catch {
-    if (atual === vez) {
-      leitura.textContent = "Não deu para consultar as ideias.";
-      acao(leitura, "Voltar à lista", () => listar());
-    }
-  }
-}
-
-function abrirIdeia(ideia, inicio) {
-  return caixa({ acao: "abrir", id: ideia.id }, ({ texto, rascunho }) => {
-    acao(leitura, "Voltar à lista", () => listar(inicio));
-    incluir(leitura, "h3", "Ideia");
-    incluir(leitura, "p", texto);
-    incluir(leitura, "h3", "Rascunho");
-    for (const parte of rascunho.length ? rascunho : ["Ainda não escrito."]) incluir(leitura, "p", parte);
-    if (ideia.estado !== "aprovada") {
-      acao(leitura, "Aprovar ideia", () => decidir("aprovar", ideia.id, inicio));
-    }
-    acao(leitura, "Recusar ideia", () => decidir("recusar", ideia.id, inicio));
-  });
-}
-
-function decidir(acao, id, inicio) {
-  return caixa({ acao, id }, () => listar(inicio));
-}
-
-function listar(inicio = 0) {
-  if (!modal.open) modal.showModal();
-  modal.scrollTop = 0;
-  return caixa({ acao: "listar", inicio }, (dados) => {
-    mostrarLista(dados, inicio);
-    if (!inicio) acompanhar(vez, JSON.stringify(dados));
-  });
+  return botao;
 }
 
 function rotuloDaIdeia(ideia) {
-  const marcas = [
-    ideia.dono && "Sua ideia",
-    ideia.vencida && "Notícia antiga",
-    ideia.estado === "aprovada" && "Aprovada",
-    ideia.tem_rascunho && "Com rascunho",
-  ];
-  return [ideia.titulo, ...marcas.filter(Boolean)].join(" · ");
+  const partes = [ideia.titulo];
+  if (ideia.dono) partes.push("Autoral");
+  if (ideia.vencida) partes.push("Vencida");
+  if (ideia.tem_rascunho) partes.push("Com rascunho");
+  return partes.join(" · ");
 }
 
-function mostrarLista({ ideias, total, anterior }, inicio) {
-  if (inicio && !ideias.length) return listar();
-  incluir(leitura, "p", total ? `${inicio + 1}–${inicio + ideias.length} de ${total}` : "Nenhuma ideia por aqui.");
-  const lista = incluir(leitura, "ul", "");
-  for (const ideia of ideias) {
-    acao(incluir(lista, "li", ""), rotuloDaIdeia(ideia), () => abrirIdeia(ideia, inicio));
+function visiveis() {
+  return fila.ideias.filter((i) => i.estado === fila.aba && (fila.aba !== "pendente" || fila.rodada.has(i.id)));
+}
+
+function resumo() {
+  const total = fila.ideias.filter(({ estado }) => estado === "pendente").length;
+  const visao = visiveis();
+  const pendente = fila.aba === "pendente";
+  fila.total.textContent = `${total} sem decisão`;
+  fila.aprovadas.textContent = `Aprovadas (${fila.ideias.filter(({ estado }) => estado === "aprovada").length})`;
+  fila.vazio.textContent = pendente && total ? "Rodada concluída." : "Nenhuma ideia nesta aba.";
+  fila.vazio.hidden = visao.length > 0;
+  fila.resto.hidden = !pendente || !visao.length;
+  fila.resto.disabled = visao.some(({ id }) => ocupadas.has(id));
+  fila.proxima.hidden = !pendente || !!visao.length || !total;
+  fila.proxima.disabled = ocupadas.size > 0;
+  fila.parar.hidden = !pendente || !!visao.length;
+}
+
+function novaRodada() {
+  fila.rodada = new Set(
+    fila.ideias
+      .filter(({ estado }) => estado === "pendente")
+      .slice(0, TAMANHO_RODADA)
+      .map(({ id }) => id),
+  );
+  desenhar("pendente");
+}
+
+function cartao(ideia) {
+  const item = document.createElement("li");
+  incluir(item, "h3", rotuloDaIdeia(ideia));
+  incluir(item, "p", ideia.texto);
+  if (ideia.rascunho.length) {
+    const detalhe = incluir(item, "details", "");
+    incluir(detalhe, "summary", "Rascunho");
+    for (const parte of ideia.rascunho) incluir(detalhe, "p", parte);
   }
-  if (anterior !== null) acao(leitura, "Anterior", () => listar(anterior));
-  if (inicio + ideias.length < total) acao(leitura, "Próximas ideias", () => listar(inicio + ideias.length));
+  if (ideia.estado === "pendente") {
+    const acoes = incluir(item, "div", "");
+    acoes.className = "decisoes";
+    acao(acoes, "Aprovar", (evento) => decidir([ideia], "aprovar", evento));
+    acao(acoes, "Recusar", (evento) => decidir([ideia], "recusar", evento));
+  }
+  fila.cartoes.set(ideia.id, item);
+  return item;
 }
 
-function acompanhar(atual, anterior) {
-  const aberta = () => atual === vez && modal.open && !document.hidden;
+function desenhar(aba) {
+  fila.aba = aba;
+  fila.cartoes.clear();
+  fila.lista.replaceChildren(...visiveis().map(cartao));
+  fila.pendentes.setAttribute("aria-pressed", aba === "pendente");
+  fila.aprovadas.setAttribute("aria-pressed", aba === "aprovada");
+  fila.corpo.scrollTop = 0;
+  resumo();
+}
+
+function mudar(ideia, estado, moverFoco = false) {
+  const atual = fila.cartoes.get(ideia.id);
+  ideia.estado = estado;
+  if (atual) {
+    const foco = atual.nextElementSibling?.querySelector("button") || fila.pendentes;
+    atual.remove();
+    fila.cartoes.delete(ideia.id);
+    if (moverFoco) foco.focus({ preventScroll: true });
+  }
+  const outras = visiveis();
+  const posicao = outras.indexOf(ideia);
+  if (posicao >= 0) {
+    const proxima = outras[posicao + 1];
+    fila.lista.insertBefore(cartao(ideia), fila.cartoes.get(proxima?.id) || null);
+  }
+}
+
+function aviso(sessao, texto) {
+  if (fila === sessao) fila.aviso.textContent = texto;
+}
+
+function oferecerVolta(operacao) {
+  const sessao = fila;
+  sessao.voltas.push(operacao);
+  atualizarVolta(sessao);
+  globalThis.setTimeout(() => {
+    sessao.voltas = sessao.voltas.filter((op) => op !== operacao);
+    atualizarVolta(sessao);
+  }, JANELA);
+}
+
+function atualizarVolta(sessao) {
+  if (fila !== sessao) return;
+  const ultima = sessao.voltas.at(-1);
+  sessao.voltar.hidden = !ultima;
+  sessao.voltar.onclick = ultima ? () => desfazer(ultima) : null;
+}
+
+function aplicar(sessao, ideias, estado, foco = false) {
+  if (fila !== sessao) return;
+  const ordenadas = estado === "pendente" ? [...ideias].reverse() : ideias;
+  for (const ideia of ordenadas) mudar(ideia, estado, foco);
+  resumo();
+}
+
+async function decidir(ideias, acaoDaIdeia, evento) {
+  if (
+    !ideias.length ||
+    performance.now() - depoisDoToque < INTERVALO_TOQUE ||
+    ideias.some(({ id, estado }) => estado !== "pendente" || ocupadas.has(id))
+  )
+    return;
+  depoisDoToque = performance.now();
+  const sessao = fila;
+  const tentativa = globalThis.crypto.randomUUID();
+  const ids = ideias.map(({ id }) => id);
+  const pedido = { tentativa, ...(ids.length === 1 ? { id: ids[0] } : { ids }) };
+  const estado = acaoDaIdeia === "aprovar" ? "aprovada" : "recusada";
+  revisao++;
+  ids.forEach((id) => ocupadas.add(id));
+  aviso(sessao, "");
+  aplicar(sessao, ideias, estado, evento.detail === 0);
+  const grava = pedir({ acao: acaoDaIdeia, ...pedido });
+  oferecerVolta({ ideias, pedido, estado, grava });
+  try {
+    await grava;
+  } catch {
+    sessao.voltas = sessao.voltas.filter((op) => op.pedido !== pedido);
+    atualizarVolta(sessao);
+    aplicar(sessao, ideias, "pendente");
+    aviso(
+      sessao,
+      ideias.length === 1 ? "Não deu para salvar. A ideia voltou." : "Não deu para salvar. As ideias voltaram.",
+    );
+  } finally {
+    ids.forEach((id) => ocupadas.delete(id));
+    if (fila === sessao) resumo();
+  }
+}
+
+async function desfazer(operacao) {
+  const sessao = fila;
+  const { ideias, pedido, estado, grava } = operacao;
+  sessao.voltas = sessao.voltas.filter((op) => op !== operacao);
+  atualizarVolta(sessao);
+  revisao++;
+  aplicar(sessao, ideias, "pendente");
+  try {
+    await grava;
+  } catch {
+    return;
+  }
+  ideias.forEach(({ id }) => ocupadas.add(id));
+  try {
+    await pedir({ acao: "desfazer", ...pedido });
+  } catch {
+    aplicar(sessao, ideias, estado);
+    aviso(sessao, "Não deu para desfazer. A decisão foi mantida.");
+  } finally {
+    ideias.forEach(({ id }) => ocupadas.delete(id));
+    if (fila === sessao) resumo();
+  }
+}
+
+function iniciarFila() {
+  modal.classList.add("fila-ideias");
+  leitura.replaceChildren();
+  const barra = incluir(leitura, "nav", "");
+  barra.setAttribute("aria-label", "Estado das ideias");
+  const pendentes = acao(barra, "Rodada", () => desenhar("pendente"));
+  const aprovadas = acao(barra, "", () => desenhar("aprovada"));
+  const mensagens = incluir(leitura, "div", "");
+  mensagens.className = "mensagens-ideias";
+  const aviso = incluir(mensagens, "span", "");
+  aviso.setAttribute("role", "status");
+  const voltar = acao(mensagens, "Desfazer", null);
+  const total = incluir(mensagens, "small", "");
+  voltar.hidden = true;
+  const corpo = incluir(leitura, "section", "");
+  const vazio = incluir(corpo, "p", "Nenhuma ideia nesta aba.");
+  const lista = incluir(corpo, "ul", "");
+  const rodape = incluir(leitura, "div", "");
+  rodape.className = "rodape-ideias";
+  const resto = acao(rodape, "Recusar as que sobraram desta rodada", (evento) =>
+    decidir(visiveis(), "recusar", evento),
+  );
+  const proxima = acao(rodape, "Mais 10", novaRodada);
+  const parar = acao(rodape, "Parar", fechar);
+  return {
+    pendentes,
+    aprovadas,
+    aviso,
+    voltar,
+    total,
+    corpo,
+    vazio,
+    lista,
+    resto,
+    proxima,
+    parar,
+    voltas: [],
+    cartoes: new Map(),
+    ideias: [],
+  };
+}
+
+function podeAtualizar() {
+  return (
+    !pressionando &&
+    !ocupadas.size &&
+    !fila.voltas.length &&
+    !fila.corpo.scrollTop &&
+    !fila.lista.contains(document.activeElement) &&
+    performance.now() - depoisDoToque >= INTERVALO_TOQUE
+  );
+}
+
+async function buscar(atual, inicial = false) {
+  const antes = revisao;
+  const dados = await pedir({ acao: "listar", fila: true });
+  if (atual !== vez || antes !== revisao) return;
+  if (!fila) fila = iniciarFila();
+  if (!inicial && !podeAtualizar()) return;
+  const novas = [...dados.pendente, ...dados.aprovada];
+  const visao = fila.ideias.filter(({ estado }) => estado !== "recusada");
+  if (inicial || JSON.stringify(novas) !== JSON.stringify(visao)) {
+    fila.ideias = novas;
+    if (!fila.rodada) novaRodada();
+    else desenhar(fila.aba);
+  }
+}
+
+function acompanhar(atual) {
   globalThis.setTimeout(async () => {
-    if (!aberta()) return;
-    try {
-      const dados = await pedir({ acao: "listar", inicio: 0 });
-      if (!aberta()) return;
-      const nova = JSON.stringify(dados);
-      if (nova !== anterior) {
-        leitura.replaceChildren();
-        mostrarLista(dados, 0);
-      }
-      acompanhar(atual, nova);
-    } catch {
-      if (aberta()) acompanhar(atual, anterior);
-    }
+    if (atual !== vez || !modal.open) return;
+    if (!fila || podeAtualizar()) await buscar(atual).catch(() => undefined);
+    if (atual === vez && modal.open) acompanhar(atual);
   }, 4000);
+}
+
+async function listar() {
+  limpar();
+  const atual = vez;
+  if (!modal.open) modal.showModal();
+  leitura.textContent = "Consultando…";
+  try {
+    if (!ocupadas.size) await buscar(atual, true);
+  } catch {
+    if (atual === vez) leitura.textContent = "Não deu para consultar as ideias.";
+  }
+  if (atual === vez) acompanhar(atual);
 }
 
 function fechar() {
@@ -163,6 +351,15 @@ if (botao && leitura && sair) {
   if (fio) fio.onclick = abrirFio;
   sair.onclick = fechar;
   modal.onkeydown = (e) => e.stopPropagation();
+  modal.onpointerdown = () => {
+    pressionando = true;
+  };
+  globalThis.addEventListener("pointerup", () => {
+    pressionando = false;
+  });
+  globalThis.addEventListener("pointercancel", () => {
+    pressionando = false;
+  });
   modal.onclose = () => {
     if (!modal.open) limpar();
   };
