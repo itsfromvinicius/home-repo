@@ -198,6 +198,32 @@ class Persistencia(unittest.TestCase):
                 notificacoes.rodada(pasta, pasta / "perfil")
             ler.assert_not_called()
 
+    def test_arquivo_ilegivel_para_antes_de_abrir_a_pagina_e_fica_intacto(self):
+        with (
+            tempfile.TemporaryDirectory() as temporaria,
+            mock.patch.object(notificacoes.sininho_pagina, "capturar", return_value=[]) as ler,
+        ):
+            pasta = Path(temporaria)
+            arquivo = pasta / "bruto" / notificacoes.ARQUIVO
+            arquivo.parent.mkdir()
+            arquivo.write_text('{"id": "1"}\n{"id"', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                notificacoes.rodada(pasta, pasta / "perfil")
+            self.assertEqual(arquivo.read_text(encoding="utf-8"), '{"id": "1"}\n{"id"')
+            ler.assert_not_called()
+
+    def test_captura_nova_acrescenta_sem_perder_a_anterior(self):
+        outro = seguidor(titulo="Vidro followed you", atores=[("/vidro_teste", "Vidro")])
+        with (
+            tempfile.TemporaryDirectory() as temporaria,
+            mock.patch.object(notificacoes.sininho_pagina, "capturar", side_effect=[[seguidor()], [outro]]),
+        ):
+            pasta = Path(temporaria)
+            for _ in range(2):
+                notificacoes.rodada(pasta, pasta / "perfil")
+            linhas = (pasta / "bruto" / notificacoes.ARQUIVO).read_text(encoding="utf-8").splitlines()
+        self.assertEqual([json.loads(linha)["autor"] for linha in linhas], ["argila_teste", "vidro_teste"])
+
 
 class Comando(unittest.TestCase):
     def test_entrada_do_modulo_nao_finge_sucesso_sem_perfil(self):
