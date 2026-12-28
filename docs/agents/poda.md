@@ -13,7 +13,7 @@ Os caminhos são a partir da raiz do repo, e a `--ref` é o estado anterior à m
 | Caminho quebrado | link Markdown (freio `links`) ou caminho entre crases cuja pasta existe e o arquivo não |
 | Afirmação repetida | só linha igual nos arquivos recebidos; título, cabeçalho de tabela e bloco de código não contam |
 | Instrução possivelmente sem efeito | comando `python`, `bash`, `sh` ou `node`, também em bloco de código, cujo script ou módulo do repo não existe; o resto é inconclusivo |
-| Conteúdo não pertinente à tarefa | guia sem nenhuma palavra (4 letras ou mais) da `--tarefa`; o resto é inconclusivo |
+| Conteúdo não pertinente à tarefa | guia sem nenhuma palavra (4 letras ou mais, com ou sem «s» no fim) da `--tarefa`; o resto é inconclusivo |
 | Linha que saiu | linha da referência, de qualquer tamanho, que não está em nenhum guia recebido |
 | Custo de leitura | bytes dos guias recebidos, na referência e agora |
 

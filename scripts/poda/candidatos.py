@@ -61,7 +61,7 @@ def comandos_sem_alvo(arvore, lidos):
 
 def palavras(texto):
     sem_acento = unicodedata.normalize("NFKD", texto.casefold()).encode("ascii", "ignore").decode()
-    return set(PALAVRA.findall(sem_acento)) - VAZIAS
+    return {palavra.removesuffix("s") for palavra in PALAVRA.findall(sem_acento) if palavra not in VAZIAS}
 
 
 def sem_palavra_da_tarefa(lidos, tarefa):

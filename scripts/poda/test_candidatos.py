@@ -49,6 +49,18 @@ class NaoPertinente(Frente):
         saida = self.laudo("docs/a.md", "docs/b.md")
         self.assertIn("(guia sem nenhuma palavra dela): 1\n  docs/b.md\n", saida)
 
+    def test_plural_com_s_e_a_mesma_palavra(self):
+        self.escrever({"docs/a.md": "Este guia.\n", "docs/b.md": "Estes freios.\n", "docs/c.md": "Guiar, frei.\n"})
+        for tarefa, alheios in (("podar guias", "docs/b.md\n  docs/c.md"), ("um freio", "docs/a.md\n  docs/c.md")):
+            with self.subTest(tarefa=tarefa):
+                saida = self.rodar("docs/a.md", "docs/b.md", "docs/c.md", tarefa=tarefa)[1]
+                self.assertIn(f"(guia sem nenhuma palavra dela): 2\n  {alheios}\n", saida)
+
+    def test_so_palavra_de_quatro_letras_ou_mais_conta(self):
+        self.escrever({"docs/a.md": "Uma via e um bolo.\n"})
+        self.assertIn("a tarefa não tem palavra", self.rodar("docs/a.md", tarefa="uma via")[1])
+        self.assertIn("palavra dela): 0\n", self.rodar("docs/a.md", tarefa="bolo")[1])
+
     def test_tarefa_sem_palavra_fica_inconclusiva(self):
         codigo, saida, _ = self.rodar("docs/a.md", tarefa="de um para o")
         self.assertEqual(0, codigo)
