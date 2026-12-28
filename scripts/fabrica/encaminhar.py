@@ -6,6 +6,7 @@ from typing import NamedTuple, Optional
 from scripts.fabrica import laco
 
 NADA, ESPERAR, RECUPERAR, CHIEF, DONO = "nada", "esperar", "recuperar", "chief", "dono"
+ACHADOS = "FINDINGS"
 
 
 class Motivo(Enum):
@@ -88,6 +89,14 @@ def recuperar(caso, acao, motivo):
     return Saida(RECUPERAR, motivo, acao=acao)
 
 
+def do_parecer(caso):
+    if caso.parecer == laco.LIMPO:
+        return Saida(NADA, "este commit já tem parecer CLEAN")
+    if caso.parecer == ACHADOS:
+        return recuperar(caso, laco.CORRIGIR, "o parecer deste commit pediu consertos")
+    return Saida(NADA, "parecer desconhecido")
+
+
 def da_revisao(caso):
     if caso.execucao is Execucao.ATIVA:
         return esperar("a revisão está rodando", "a execução terminar")
@@ -96,11 +105,9 @@ def da_revisao(caso):
     if caso.impedido:
         return Saida(CHIEF, "a revisão está impedida")
     if caso.reservado:
-        return Saida(CHIEF, "caminho reservado, a revisão é manual")
-    if caso.parecer == laco.LIMPO:
-        return Saida(NADA, "este commit já tem parecer CLEAN")
+        return Saida(CHIEF, "caminho reservado, o tratamento é manual")
     if caso.parecer is not None:
-        return recuperar(caso, laco.CORRIGIR, "o parecer deste commit pediu consertos")
+        return do_parecer(caso)
     if caso.execucao is Execucao.ENCERRADA:
         return Saida(CHIEF, "o revisor terminou sem parecer verificável")
     return recuperar(caso, laco.REVISAR, "o revisor não rodou neste commit")
@@ -121,6 +128,8 @@ def do_check_vermelho(caso):
 
 
 def do_registro_velho(caso):
+    if caso.parecer != laco.LIMPO:
+        return Saida(NADA, "sem CLEAN neste commit, o registro não se reexecuta")
     return recuperar(caso, laco.REEXECUTAR, "o Registro da PR é de antes da aprovação")
 
 
@@ -162,7 +171,7 @@ def abertas(caso):
 
 
 def classificar(caso):
-    if not (caso.caso and caso.versao and caso.evidencia) or caso.motivo not in REGRAS:
+    if not (caso.caso and caso.versao and any(caso.evidencia)) or caso.motivo not in REGRAS:
         return Saida(NADA, "sem evidência para agir")
     esperadas = abertas(caso)
     if esperadas:
@@ -188,8 +197,16 @@ def chave(caso, saida):
         identidade = [caso.raiz, caso.assinatura]
     else:
         execucao = caso.execucao.value if caso.execucao else None
-        identidade = [caso.caso, caso.versao, sorted(caso.evidencia), abertas(caso), execucao, caso.parecer]
-    partes = [saida.tipo, saida.acao, caso.motivo.value, travas, identidade]
+        identidade = [
+            caso.caso,
+            caso.versao,
+            sorted(caso.evidencia),
+            abertas(caso),
+            execucao,
+            caso.parecer,
+            caso.voltas,
+        ]
+    partes = [saida.tipo, saida.acao, saida.motivo, caso.motivo.value, travas, identidade]
     return hashlib.sha256(json.dumps(partes).encode()).hexdigest()[:16]
 
 

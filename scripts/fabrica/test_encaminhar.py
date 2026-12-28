@@ -63,7 +63,7 @@ class Classificacao(unittest.TestCase):
         self.saida(BLOQUEADA._replace(dependencias=()), NADA)
 
     def test_sem_evidencia_versao_caso_ou_motivo_nao_age(self):
-        for muda in ({"evidencia": ()}, {"versao": ""}, {"caso": ""}, {"motivo": "pode mesclar"}):
+        for muda in ({"evidencia": ()}, {"evidencia": ("",)}, {"versao": ""}, {"caso": ""}, {"motivo": "pode mesclar"}):
             um = revisao(travas=frozenset({Trava.ACESSO}))._replace(**muda)
             self.saida(um, NADA, "sem evidência")
 
@@ -97,8 +97,27 @@ class Classificacao(unittest.TestCase):
 
     def test_recuperacoes_que_o_laco_ja_faz(self):
         self.saida(VERMELHA, RECUPERAR, "vermelho", laco.CORRIGIR)
-        velho = VERMELHA._replace(motivo=Motivo.REGISTRO_VELHO)
+        velho = VERMELHA._replace(motivo=Motivo.REGISTRO_VELHO, parecer="CLEAN")
         self.saida(velho, RECUPERAR, "Registro", laco.REEXECUTAR)
+
+    def test_registro_so_se_reexecuta_depois_do_clean(self):
+        for parecer in (None, "", "clean", "FINDINGS"):
+            um = VERMELHA._replace(motivo=Motivo.REGISTRO_VELHO, parecer=parecer)
+            self.saida(um, NADA, "sem CLEAN")
+
+    def test_parecer_desconhecido_nao_age(self):
+        for parecer in ("", "clean", "APROVADO"):
+            for execucao in (Execucao.NENHUMA, Execucao.ENCERRADA):
+                self.saida(revisao(parecer=parecer, execucao=execucao), NADA, "desconhecido")
+
+    def test_padroes_do_caso_nao_presumem_nada(self):
+        self.saida(Caso("#1", Motivo.AMBIGUO, evidencia=("sintetico",)), NADA, "sem evidência")
+        self.saida(Caso("#1", Motivo.ESCOLHA, "sha", ("sintetico",)), NADA, "a escolha não diz")
+        um = Caso("#1", Motivo.DECISAO_TECNICA, "sha", ("sintetico",))
+        self.saida(um, CHIEF, "sem registro")
+        self.saida(um._replace(documentada=True), CHIEF)
+        self.saida(um._replace(reversivel=True), CHIEF)
+        self.assertEqual((False, False, False, 0), (um.autorizado, um.reservado, um.impedido, um.voltas))
 
     def test_recuperacao_respeita_execucao_autorizacao_e_teto(self):
         self.saida(VERMELHA._replace(execucao=Execucao.ATIVA), ESPERAR)
@@ -156,6 +175,9 @@ class Repeticao(unittest.TestCase):
             "gastos sem raiz": [escolha(n, raiz="", travas=frozenset({Trava.GASTO})) for n in ("#1", "#2")],
             "escolha ainda bloqueada": [escolha(n, dependencias=bloqueadas) for n in ("#923", "#902")],
             "duas escolhas": [escolha(), escolha("#930", raiz="#930")],
+            "gastos de raízes diferentes": [
+                escolha(n, raiz=n, travas=frozenset({Trava.GASTO})) for n in ("#923", "#930")
+            ],
         }
         for nome, par in pares.items():
             with self.subTest(nome):
@@ -164,7 +186,31 @@ class Repeticao(unittest.TestCase):
     def test_causa_fechada_reabre_um_conserto_por_pr(self):
         vistas = {um.chave for um in varrer([herdada("#840"), herdada("#891")])}
         novos = varrer([herdada("#840", aberta=False), herdada("#891", aberta=False)], vistas)
-        self.assertEqual([(RECUPERAR, ("#840",)), (RECUPERAR, ("#891",))], [(n.saida.tipo, n.casos) for n in novos])
+        esperado = [(RECUPERAR, laco.CORRIGIR, ("#840",)), (RECUPERAR, laco.CORRIGIR, ("#891",))]
+        self.assertEqual(esperado, [(n.saida.tipo, n.saida.acao, n.casos) for n in novos])
+
+    def entregas(self, casos):
+        vistas, ditas = set(), []
+        for um in casos:
+            novos = varrer([um], vistas)
+            vistas.update(novo.chave for novo in novos)
+            ditas.append([(novo.saida.tipo, novo.saida.acao) for novo in novos])
+        return ditas
+
+    def test_cada_tentativa_avisa_uma_vez_ate_o_teto(self):
+        casos = [VERMELHA._replace(voltas=voltas) for voltas in range(laco.VOLTAS + 1) for _ in range(2)]
+        conserto = [[(RECUPERAR, laco.CORRIGIR)], []]
+        self.assertEqual(conserto * laco.VOLTAS + [[(CHIEF, None)], []], self.entregas(casos))
+
+    def test_outro_motivo_para_o_chief_nao_e_calado(self):
+        um = revisao(execucao=Execucao.ENCERRADA)
+        impedida, reservada = um._replace(impedido=True), um._replace(reservado=True)
+        chief = [(CHIEF, None)]
+        self.assertEqual([chief, [], chief, []], self.entregas([impedida, impedida, reservada, reservada]))
+
+    def test_escolha_reabre_quando_a_assinatura_muda(self):
+        casos = [escolha(), escolha(), escolha(assinatura="pergunta-2")]
+        self.assertEqual([[(DONO, None)], [], [(DONO, None)]], self.entregas(casos))
 
     def test_escolha_vai_ao_dono_uma_vez_sem_duplicar_o_mapa(self):
         mapa = escolha("#902", versao="sha-do-mapa")
@@ -191,7 +237,7 @@ class Repeticao(unittest.TestCase):
 
     def test_chave_e_a_mesma_entre_processos(self):
         um = revisao()
-        self.assertEqual("28ca81", chave(um, classificar(um))[:6])
+        self.assertEqual("98ee43", chave(um, classificar(um))[:6])
 
     def test_sem_acao_nao_entra_na_varredura(self):
         self.assertEqual([], varrer([revisao(evidencia=())]))

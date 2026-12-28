@@ -102,8 +102,10 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 
 - Sem caso, versão, evidência ou motivo da lista: `nada`. Dependência aberta: `esperar`, sem perguntar.
 - Acesso, gasto novo, publicação e irreversível: `dono`.
-- `recuperar` só revisa, corrige ou reexecuta, com autorização registrada, sem execução ativa e dentro do teto de voltas.
-- A chave muda quando a saída, a versão ou a evidência muda. Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura`.
+- `recuperar` só revisa, corrige ou reexecuta, com autorização registrada, sem execução ativa e dentro do teto de voltas. Reexecutar o Registro exige `CLEAN`; parecer que não é `CLEAN` nem `FINDINGS` não vale como conserto.
+- A chave muda quando a saída, o motivo, a versão, a evidência ou `voltas` muda; quem chama soma uma volta a cada tentativa.
+- Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura` sem olhar a evidência de cada caso: quem chama muda a `assinatura` quando a evidência comum muda.
+- Não há conferência de consertos aqui: commit novo sem parecer pede `revisar`. A regra de que só o chief confere o conserto fica para a integração, antes de ligar as ações.
 
 ## Porta da Fábrica (em construção, nada usa ainda)
 
