@@ -1,14 +1,27 @@
+## Para decidir
+
+<!-- Até 800 caracteres nas dez linhas. Português simples, sem código.
+Muda: efeito para quem usa. Blast Radius: se falhar, quem sofre e como.
+Desfazer: ação concreta ou o que é irreversível. Provado e Falta provar: limites reais.
+Decisão: o pedido ao dono (ou "só aprovar o merge, sem decisão de produto").
+Recomendo: ação e motivo. Tela: "não muda" ou a mudança, com ![antes](URL) e ![depois](URL) em Evidence.
+Door: two-way ou one-way. Atenção: veja abaixo. -->
+- **Muda:**
+- **Blast Radius:**
+- **Desfazer:**
+- **Provado:**
+- **Falta provar:**
+- **Decisão:**
+- **Recomendo:**
+- **Tela:**
+- **Door:**
+- **Atenção:**
+
 ## Summary
 
 ## Evidence
 
 ## Merge Danger
-
-**Door:**
-
-**Blast Radius:**
-
-**Atenção:**
 
 **Categoria:**
 
