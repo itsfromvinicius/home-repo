@@ -105,9 +105,9 @@ class AtualizaTest(unittest.TestCase):
         )
         return head
 
-    def principal(self, arquivo="principal.txt"):
+    def principal(self, arquivo="principal.txt", texto="main andou"):
         arvore.git("checkout", "-q", "main")
-        base = self.commit(arquivo, "main andou")
+        base = self.commit(arquivo, texto)
         self.enviar("main")
         return base
 
@@ -234,6 +234,58 @@ class AtualizaTest(unittest.TestCase):
             pr.publicar(self.cliente, "ramo-1", (head, base), novo)
             saida.assert_called_once_with(enviado="true")
             self.assertEqual(self.remoto(1), novo)
+
+    def preparar_resolucao(self):
+        head = self.abrir(1, "compartilhado.txt", estado="DIRTY")
+        base = self.principal("compartilhado.txt")
+        arvore.git("checkout", "-q", "ramo-1")
+        self.assertEqual(arvore.rodar("merge", "--no-edit", base).returncode, 1)
+        novo = self.commit("compartilhado.txt", "resolução com os dois lados")
+        arvore.conferir(head, base, novo)
+        return head, base, novo
+
+    def publicar_resolucao(self, head, base, novo):
+        with patch.object(pr, "saida") as saida, patch.dict(os.environ, FACTORY_PAT="sintetica", PR_NUMBER="1"):
+            pr.publicar(self.cliente, "ramo-1", (head, base), novo)
+        return saida
+
+    def verificar_avanco_da_main(self, arquivo, novo_conflito):
+        head, base, novo = self.preparar_resolucao()
+        base_atual = self.principal(arquivo, "outro avanço na main")
+        self.publicar_resolucao(head, base, novo).assert_called_once_with(enviado="true")
+        self.assertEqual(self.remoto(1), novo)
+        self.assertEqual(self.pais(1), [head, base])
+        proximo = arvore.merge_limpo(novo, base_atual)
+        if novo_conflito:
+            self.assertIs(proximo, False)
+        else:
+            self.assertEqual(arvore.git("show", "-s", "--format=%P", proximo).split(), [novo, base_atual])
+
+    def test_publica_resolucao_se_a_main_avancou_sem_novo_conflito(self):
+        self.verificar_avanco_da_main("outro.txt", False)
+
+    def test_publica_resolucao_se_a_main_avancou_com_novo_conflito(self):
+        self.verificar_avanco_da_main("compartilhado.txt", True)
+
+    def test_publica_so_quando_a_base_resolvida_continua_na_main(self):
+        head, base, novo = self.preparar_resolucao()
+        arvore.git("--git-dir", self.url, "update-ref", "refs/heads/main", self.raiz, base)
+        self.publicar_resolucao(head, base, novo).assert_called_once_with(adiado="true")
+        self.assertEqual(self.remoto(1), head)
+
+    def test_rodada_continua_limpa_e_despachos_se_main_avanca_no_meio(self):
+        limpa = self.abrir(1)
+        conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY")
+        base = self.principal("compartilhado.txt")
+        fila = pr.preparar(self.cliente, AGORA)
+        self.principal("depois.txt")
+        pr.despachar_conflitos(self.cliente, fila)
+        self.assertEqual(len(pr.aplicar(self.cliente, fila, "sintetica")), 1)
+        self.assertEqual(self.pais(1), [limpa, base])
+        self.assertEqual(self.remoto(2), conflito)
+        self.gh.assert_called_once_with(
+            "workflow", "run", "agent-update-branch.yml", "--repo", REPO, "--ref", "main", "-f", "pr=2"
+        )
 
     def test_rodada_rele_clean_antes_de_enviar_um_merge_ja_preparado(self):
         head = self.abrir(1)

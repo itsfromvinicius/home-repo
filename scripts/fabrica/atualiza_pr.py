@@ -168,12 +168,19 @@ def aplicar(cliente, fila, token):
     return enviados
 
 
+def base_na_principal(cliente, base):
+    if arvore.remoto(cliente.url, cliente.ramo) == base:
+        return True
+    atual = cliente.principal()
+    return arvore.rodar("merge-base", "--is-ancestor", base, atual).returncode == 0
+
+
 def plano_atual(cliente, plano):
     numero, head, base = (plano[chave] for chave in ("numero", "head", "base"))
     pr, detalhe = cliente.ler(numero)
     if not elegivel(pr, detalhe, cliente.ramo, cliente.repo):
         return
-    if pr["head"]["sha"] != head or arvore.remoto(cliente.url, cliente.ramo) != base:
+    if pr["head"]["sha"] != head or not base_na_principal(cliente, base):
         return
     if cliente.clean_registrado(pr):
         return
@@ -276,8 +283,8 @@ def publicar(cliente, ramo, pais, novo):
         raise arvore.Recusa("falta a credencial FACTORY_PAT")
     try:
         conferir_pr_antes_do_push(cliente, ramo, head)
-        if arvore.remoto(cliente.url, cliente.ramo) != base:
-            raise arvore.RamoAndou("a principal avançou")
+        if not base_na_principal(cliente, base):
+            raise arvore.RamoAndou("a base resolvida não é ancestral da principal atual")
         arvore.empurrar((cliente.url, ramo), head, novo, token)
     except arvore.RamoAndou as erro:
         print(erro)
