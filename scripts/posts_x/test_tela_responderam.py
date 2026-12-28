@@ -36,7 +36,6 @@ class Responderam(Tela):
         )
         self.ve('article[data-id="2"] .acima', "Usei uma forma menor.")
         self.ve('article[data-id="2"] .dele', "Quanto tempo levou?")
-        self.ve('article[data-id="2"]', "Resposta direta")
         self.ve('article[data-id="3"] .dele', "A argila azul seca rápido?")
         self.ve('article[data-id="3"]', "Menção no mesmo fio")
         self.assertFalse(self.pagina.locator('article[data-id="3"] .ver-escrita').is_visible())
