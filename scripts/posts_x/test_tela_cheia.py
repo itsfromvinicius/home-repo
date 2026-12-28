@@ -25,14 +25,21 @@ PRONTA = """() => {
   const i = document.querySelector('#folha .rolo img');
   return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 0;
 }"""
-TROCAR_FONTE = """([fonte, atraso]) => new MutationObserver((_, vigia) => {
+AO_ABRIR = """() => new MutationObserver((_, vigia) => {
   const i = document.querySelector('#folha .rolo img');
   if (!i) return;
   vigia.disconnect();
-  const certa = i.getAttribute('src');
-  if (fonte) i.setAttribute('src', fonte); else i.removeAttribute('src');
-  if (atraso) setTimeout(() => i.setAttribute('src', certa), atraso);
+  %s;
 }).observe(document.querySelector('#folha'), { childList: true, subtree: true })"""
+DEMORA = (
+    "const certa = i.getAttribute('src'); i.removeAttribute('src'); setTimeout(() => i.setAttribute('src', certa), 500)"
+)
+NUNCA_PRONTA = {
+    "sem fonte": "i.removeAttribute('src')",
+    "endereço que não existe": "i.setAttribute('src', 'nao-existe.png')",
+    "sem tamanho": "i.style.display = 'none'",
+    "ainda chegando": "Object.defineProperty(i, 'complete', { value: false })",
+}
 
 
 class Cheia(Tela):
@@ -194,29 +201,20 @@ class NoCelular(Cheia):
 class ImagemDaCheia(Cheia):
     def test_ampliar_espera_a_imagem_que_demora(self):
         self.abrir()
-        self.pagina.evaluate(TROCAR_FONTE, [None, 500])
+        self.pagina.evaluate(AO_ABRIR % DEMORA)
         self.ampliar()
         self.assertTrue(self.pagina.evaluate(PRONTA))
 
-    def test_imagem_que_nunca_carrega_falha_com_erro_claro(self):
+    def test_imagem_que_nunca_fica_pronta_falha_com_erro_claro(self):
         self.abrir()
         self.pagina.set_default_timeout(2000)
-        for caso, fonte in (("sem fonte", None), ("endereço que não existe", "nao-existe.png")):
+        for caso, estrago in NUNCA_PRONTA.items():
             with self.subTest(caso):
-                self.pagina.evaluate(TROCAR_FONTE, [fonte, 0])
+                self.pagina.evaluate(AO_ABRIR % estrago)
                 with self.assertRaisesRegex(AssertionError, "a imagem da tela cheia não carregou no prazo"):
                     self.ampliar()
                 self.pagina.keyboard.press("Escape")
                 self.fechou()
-
-    def test_imagem_carregada_e_sem_tamanho_tambem_falha(self):
-        self.abrir()
-        self.pagina.set_default_timeout(2000)
-        self.pagina.evaluate(
-            "new MutationObserver(() => document.querySelector('#folha .rolo img')?.style.setProperty('display', 'none')).observe(document.querySelector('#folha'), { childList: true, subtree: true })"
-        )
-        with self.assertRaisesRegex(AssertionError, "a imagem da tela cheia não carregou no prazo"):
-            self.ampliar()
 
 
 class NoDedo(Cheia):
