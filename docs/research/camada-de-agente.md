@@ -1,10 +1,14 @@
 # Quanto da camada de agente uma tarefa curta precisa
 
-Desenho e inspeção de fontes para a hipótese do Dono de 28/12/2026: nas execuções isoladas da Fábrica, comparar a camada de agente atual com uma chamada direta ao modelo, para controlar o contexto (Bitter Lesson). O Chief interativo, que roda no Pi, fica fora. Feito em 28/12/2026. **Nada foi executado contra um modelo**: não há número de qualidade, custo ou latência aqui.
+Pesquisa do ticket Quanto da camada de agente a Fábrica precisa para uma tarefa curta? ([#950](https://github.com/itsfromvinicius/home-repo/issues/950)). Desenho e inspeção de fontes para a hipótese do Dono de 28/12/2026: nas execuções isoladas da Fábrica, comparar a camada de agente atual com uma chamada direta ao modelo, para controlar o contexto (Bitter Lesson). O Chief interativo, que roda no Pi, fica fora. Feito em 28/12/2026. **Nada foi executado contra um modelo**: não há número de qualidade, custo ou latência aqui.
 
 Versões lidas: [Sandcastle 0.14.2](https://www.npmjs.com/package/@ai-hero/sandcastle/v/0.14.2) (o pacote do npm: tipos em `dist/index.d.ts`, comando do Claude em `buildClaudePrintCommand`, `run()` e a expansão de `promptFile` em `dist/index.js`) e Claude Code 2.1.358 (o instalado e o fixado nos workflows). Os links de `code.claude.com` descrevem a versão mais nova do CLI; as opções da seção 2 aparecem no `claude --help` da 2.1.358.
 
-Relacionados, não lidos nesta pesquisa: #936, #929 e #948.
+Relacionados, todos abertos em 28/12/2026:
+
+- [#929](https://github.com/itsfromvinicius/home-repo/issues/929), Benchmark na Fábrica: desenha o contrato geral de um experimento (protocolo antes de medir, um registro por tentativa, resultado que pode ser inconclusivo). A seção 4 segue esse contrato e pode servir de piloto dele.
+- [#936](https://github.com/itsfromvinicius/home-repo/issues/936), retro e contexto por modelo: pergunta o que podar da memória escrita. Aqui a memória do repo sai inteira, junto com os outros extras, então o resultado não diz qual lição podar.
+- [#948](https://github.com/itsfromvinicius/home-repo/issues/948), skills por escopo: pergunta quem precisa carregar cada skill. O braço B tira todas de uma vez; o efeito só das skills é ensaio daquele ticket.
 
 ## Resposta curta
 
