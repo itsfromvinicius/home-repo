@@ -20,7 +20,13 @@ class Assercoes(unittest.TestCase):
             self.assertEqual(vistos(linha), ["assert-constante"], linha)
 
     def test_valor_de_verdade_nao_e_constante(self):
-        for linha in ("self.assertTrue(f())", "self.assertEqual(f(), 1)", "assert x", "self.fail('x')"):
+        for linha in (
+            "self.assertTrue(f())",
+            "self.assertEqual(f(), 1)",
+            "assert x",
+            "self.assertTrue((f(),))",
+            "self.fail('x')",
+        ):
             self.assertEqual(vistos(linha), [], linha)
 
     def test_mesma_expressao_vale_para_igual_e_diferente(self):
@@ -37,7 +43,7 @@ class Assercoes(unittest.TestCase):
 
     def test_nao_ha_esperado_quando_se_espera_diferenca_ou_o_nome_muda_de_valor(self):
         self.assertEqual(vistos("self.assertNotEqual(selo(a), selo(b))"), [])
-        self.assertEqual(vistos("x = selo(a)", "x = 1", "self.assertEqual(selo(b), x)"), [])
+        self.assertEqual(vistos("x = 1", "x = selo(a)", "self.assertEqual(selo(b), x)"), [])
         self.assertEqual(vistos("self.assertEqual(len(a), len(b))"), [])
         self.assertEqual(vistos("self.assertEqual(ler(a), escrever(b))"), [])
 
@@ -56,6 +62,7 @@ class Pulos(unittest.TestCase):
                 @unittest.expectedFailure
                 def test_b(self):
                     raise unittest.SkipTest("y")
+                @staticmethod
                 def test_c(self):
                     raise ValueError("z")
         """)
@@ -97,3 +104,12 @@ class Repetidos(unittest.TestCase):
         ):
             self.assertEqual(self.linhas(a=codigo, b=trocado), [])
         self.assertEqual(self.linhas(a=codigo, b=codigo), [("b", "test_a")])
+
+    def test_base_importada_diferente_nao_e_duplicata(self):
+        codigo = """
+            from m import X, Y
+            class A(X):
+                def test_a(self):
+                    f()
+        """
+        self.assertEqual(self.linhas(a=codigo, b=codigo.replace("A(X)", "A(Y)")), [])

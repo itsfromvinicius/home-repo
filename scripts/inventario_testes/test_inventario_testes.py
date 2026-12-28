@@ -60,6 +60,7 @@ class Inventario(ComRepo):
         self.escrever(inventario.TEMPOS, json.dumps(medidas))
         dados = self.candidatas()
         self.assertEqual(dados["candidatas"][0]["custo_do_modulo_s"], 2.5)
+        self.assertIn("0 de 1 módulos sem tempo", dados["omissoes"][0])
         self.assertIn("alvo.test_soma: falhou quando o tempo foi medido", dados["omissoes"])
         self.assertFalse(any(o.startswith("fora:") for o in dados["omissoes"]))
 
