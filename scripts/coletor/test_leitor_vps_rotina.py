@@ -63,7 +63,7 @@ class Rotina(Base):
 
     def test_sininho_so_com_post_protegido_nao_e_tela_estranha(self):
         telas = dia_comum()
-        telas["marcados"] = [bruto(100020, "ana", protegido=True)]
+        telas["marcados"] = [bruto(100020, "ana", protegido=True), bruto(100022, protegido=True, link="")]
         self.assertEqual(self.sininho(Aba(telas)), "ok")
         self.assertEqual(self.jsonl("bruto/x-robo.jsonl"), [])
 

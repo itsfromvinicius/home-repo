@@ -216,11 +216,12 @@ class Interrompida(Base):
                 json.loads((self.persona / "robo-coleta/leitura-vps.json").read_text(encoding="utf-8"))["feitas"],
             )
         self.reservar(AGORA + timedelta(hours=4), "robo-pc.json")
+        parciais = self.persona / "robo-coleta/parciais.json"
+        antes = json.loads(parciais.read_text(encoding="utf-8"))
+        parciais.write_text(json.dumps(antes | {"outra": ["1"]}), encoding="utf-8")
         self.assertEqual(self.ler(Rolando()), "ok")
         self.assertEqual(self.numeros(), [str(200000 + n) for n in range(12)])
-        self.assertEqual(
-            json.loads((self.persona / "robo-coleta/parciais.json").read_text(encoding="utf-8"))["bookmarks"], []
-        )
+        self.assertEqual(json.loads(parciais.read_text(encoding="utf-8")), {"bookmarks": [], "outra": ["1"]})
 
 
 def celula(*posts):
