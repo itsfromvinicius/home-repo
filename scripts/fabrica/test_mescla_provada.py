@@ -5,6 +5,46 @@ from scripts.fabrica.test_passo import CORPO, HEAD, SEM_PROVA, VELHO, Cenario, r
 
 
 class MesclaProvada(Cenario):
+    def test_todo_risco_com_prova_e_duas_negativas_pode_juntar(self):
+        for risco in ("BAIXA", "MÉDIA", "ALTA"):
+            self.github.pr["body"] = CORPO.replace("BAIXA", risco)
+            self.github.revisoes = [registro(HEAD, risco)]
+            self.assertIn(": juntar ", self.rodar())
+
+    def test_pedido_de_pessoa_do_revisor_prevalece_sobre_duas_negativas(self):
+        for valor in ("sim", "dúvida", "", "não\nExige pessoa: sim"):
+            with self.subTest(valor=valor):
+                parecer = registro(HEAD, "ALTA")
+                parecer["body"] = parecer["body"].replace(
+                    "Exige pessoa: não", f"Exige pessoa: {valor}" if valor else ""
+                )
+                self.github.revisoes = [registro(HEAD), parecer]
+                self.assertIn(": pessoa ", self.rodar())
+
+    def test_pendencia_no_cartao_veta_prova_do_head(self):
+        for valor in (
+            "tudo; nada rodou com dado real",
+            "não sei",
+            "nada, exceto a produção",
+            "nada\nFalta provar: uso",
+        ):
+            with self.subTest(valor=valor):
+                self.github.pr["body"] = CORPO.replace("BAIXA", "ALTA").replace("nada", valor)
+                self.assertIn(": pessoa ", self.rodar())
+
+    def test_tela_mudou_mesmo_com_duas_negativas(self):
+        self.github.pr["body"] = CORPO.replace("não muda", "novo botão") + "\n## Evidence\n![antes](a)\n![depois](b)"
+        self.assertIn(": pessoa ", self.rodar())
+
+    def test_segunda_prova_nao_substitui_a_primeira_valida(self):
+        self.github.pr["body"] = CORPO + "\n## Prova real\n" + CORPO.split("## Prova real")[1]
+        self.assertIn(": pessoa ", self.rodar())
+
+    def test_ultima_leitura_recusa_corpo_alterado(self):
+        self.github.pr["draft"] = False
+        self.rodar_com_edicao_tardia(4, body=CORPO.replace("nada", "tudo"))
+        self.assertEqual([], self.feitos)
+
     def test_rele_produto_e_prova_antes_de_juntar_e_desarma_se_mudaram(self):
         ler = passo.ler_estado
         self.github.pr["auto_merge"] = {"merge_method": "merge"}

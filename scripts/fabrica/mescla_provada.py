@@ -39,9 +39,9 @@ def reservado(caminho):
     return nome.startswith(RESERVADOS) or any(regra.match(nome) for regra in porta.VETOS.values())
 
 
-def nao_muda(textos):
-    respostas = valores_de(textos, "Muda o produto")
-    return len(respostas) == 1 and igual(respostas[0], "não")
+def confirma(textos, campo, valor):
+    respostas = valores_de(textos, campo)
+    return len(respostas) == 1 and igual(respostas[0], valor)
 
 
 def provada(corpo, head):
@@ -54,16 +54,29 @@ def provada(corpo, head):
     return not falta_da_prova(corpo, head)
 
 
-def recusa(pr):
-    if any(reservado(caminho) for caminho in pr.arquivos):
-        return "caminho reservado à mescla manual, inclusive travas do crew"
-    if not nao_muda(porta.visiveis(pr.corpo)):
+def recusa_do_corpo(pr):
+    textos = porta.visiveis(pr.corpo)
+    if not confirma(textos, "Falta provar", "nada"):
+        return "o cartão não confirma que não falta provar nada"
+    if not confirma(textos, "Tela", "não muda"):
+        return "a tela mudou ou o cartão não confirma que ela não muda"
+    if not confirma(textos, "Muda o produto", "não"):
         return "o autor não confirmou que o produto não muda"
     if not provada(pr.corpo, pr.head):
         return "falta prova real concluída neste head; Prova depois de entrar exige uma pessoa"
+    return None
+
+
+def recusa(pr):
+    if any(reservado(caminho) for caminho in pr.arquivos):
+        return "caminho reservado à mescla manual, inclusive travas do crew"
+    if motivo := recusa_do_corpo(pr):
+        return motivo
     if falta_da_revisao(pr.registros, pr.head, pr.autor):
         return "falta revisão independente CLEAN neste head"
     for parecer in do_head_de(com_veredito(pr.registros), pr.head):
-        if falta_do_registro(parecer, pr.autor) or not nao_muda(parecer):
+        if not confirma(parecer, "Exige pessoa", "não"):
+            return "a revisão pede uma pessoa ou não dispensou a decisão humana"
+        if falta_do_registro(parecer, pr.autor) or not confirma(parecer, "Muda o produto", "não"):
             return "a revisão independente não confirmou que o produto não muda"
     return None

@@ -212,8 +212,19 @@ def fazer(vez, passo):
     return None
 
 
+def desarmar_saida(cliente, atual, ramo):
+    evento = {"pull_request": atual, "repository": atual["base"]["repo"]}
+    if porteiro.da_pr(evento, cliente.repositorio) or atual["head"]["ref"] != ramo:
+        return
+    if atual["auto_merge"] and not any(item["name"] == "agent:loop" for item in atual["labels"]):
+        exigir("pr", "merge", str(atual["number"]), "--disable-auto")
+
+
 def main(ambiente):
     cliente = Cliente(ambiente)
+    if ambiente.get("SAIDA"):
+        atual = cliente.pedir("GET", f"pulls/{ambiente['SAIDA']}")
+        return desarmar_saida(cliente, atual, ambiente["BRANCH"])
     numero = pr_do_ramo(cliente, ambiente["BRANCH"])
     if numero is None:
         print("Nenhuma PR autorizada neste ramo.")
@@ -222,7 +233,9 @@ def main(ambiente):
     passo = laco.decidir(estado)
     print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
     atual = cliente.pedir("GET", f"pulls/{numero}")
-    if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"] and autorizada(cliente, atual):
+    if not autorizada(cliente, atual):
+        return desarmar_saida(cliente, atual, ambiente["BRANCH"])
+    if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"]:
         vez = Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE"))
         if passo.acao == laco.JUNTAR:
             if veto_da_prova_depois(vez, atual):

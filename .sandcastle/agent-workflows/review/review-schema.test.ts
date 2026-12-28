@@ -14,14 +14,18 @@ const comment = (repetition: number, danger: number) => ({
 });
 
 const accepts = (spec: string, comments: unknown[]) =>
-  reviewSchema.safeParse({ standards: "PASS", spec, risk: "BAIXA", product: "não", comments }).success;
+  reviewSchema.safeParse({ standards: "PASS", spec, risk: "BAIXA", product: "não", requiresHuman: "não", comments })
+    .success;
 
 describe("reviewSchema", () => {
   it("requires an independent assessment of the product", () => {
     const clean = { standards: "PASS", spec: "PASS", risk: "ALTA", comments: [] };
     expect(reviewSchema.safeParse(clean).success).toBe(false);
     for (const product of ["sim", "não", "dúvida"]) {
-      expect(reviewSchema.safeParse({ ...clean, product }).success).toBe(true);
+      expect(reviewSchema.safeParse({ ...clean, product }).success).toBe(false);
+      for (const requiresHuman of ["sim", "não", "dúvida"]) {
+        expect(reviewSchema.safeParse({ ...clean, product, requiresHuman }).success).toBe(true);
+      }
     }
   });
   it("ties CHANGES REQUESTED to a finding that must be fixed", () => {

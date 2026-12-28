@@ -49,6 +49,7 @@ there is real risk, and always for factory, safeguard or rule files). After Merg
 refatoração, plano, pesquisa.
 
 Include a separate line `**Muda o produto:** sim` or `**Muda o produto:** não`.
+Use "Falta provar: nada" only when nothing remains to prove, and "Tela: não muda" only for an unchanged screen.
 Count changes to user experience. Never assume "não" if unsure. For automatic
 merge, include completed evidence for the exact commit in "## Prova real"
 as specified by the PR template. Never claim a proof you did not run.

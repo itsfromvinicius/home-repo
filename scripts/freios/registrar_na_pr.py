@@ -51,6 +51,7 @@ def ler_argumentos(argv):
     analisador.add_argument(
         "--muda-produto", choices=["sim", "não", "dúvida"], help="avaliação independente do efeito sobre o usuário"
     )
+    analisador.add_argument("--exige-pessoa", choices=["sim", "não", "dúvida"], help="veto independente à mescla")
     analisador.add_argument("--risco", help="o risco que o revisor viu: baixa, media ou alta")
     analisador.add_argument("--achados", help="arquivo JSON com a lista de achados; o veredito sai da conta deles")
     analisador.add_argument(
@@ -76,6 +77,7 @@ def registro_da_revisao(args, head, achados, nota):
         f"Revisor: {args.revisor}",
         f"Risco: {RISCOS[sem_caixa_nem_acento(args.risco)]}",
         *([f"Muda o produto: {args.muda_produto}"] if args.muda_produto else []),
+        f"Exige pessoa: {args.exige_pessoa or 'dúvida'}",
         *linhas_dos_achados(achados),
     ]
     return "\n".join(linhas + (["", "Notas:", "", nota.strip()] if nota else []))
