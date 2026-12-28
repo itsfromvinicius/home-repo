@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from scripts.coletor import pessoa, segredo
@@ -83,6 +84,40 @@ class Documentos(unittest.TestCase):
             with self.subTest(frase=frase):
                 self.assertEqual(pessoa.sem_dado_de_pessoa(frase + "0000" + "00"), frase + "[segredo]")
 
+    def test_valor_ambiguo_nao_revela_senha_nem_pin(self):
+        for frase in (
+            "a senha e o valor é ",
+            "a senha do app e o saldo é ",
+            "a senha mudou e o total: ",
+            "a senha mudou e o custo era ",
+            "a senha mudou, e o saldo: ",
+            "o pin do app e o preço é ",
+            "senha e o total ",
+            "a senha e o valor = ",
+            "a senha trocou e o saldo é ",
+        ):
+            for numero in ("0" * 6, "1357", "1500"):
+                with self.subTest(frase=frase, tamanho=len(numero)):
+                    self.assertEqual(pessoa.sem_dado_de_pessoa(frase + numero), frase + "[segredo]")
+
+    def test_mesmo_depois_de_trocar_senha_nao_libera_codigo_como_total(self):
+        for numero in ("0" * 4, "0" * 6, "135" + "791", "13 57", "135-791"):
+            frase = "mudei a senha e o total é "
+            with self.subTest(tamanho=len(numero)):
+                self.assertEqual(pessoa.sem_dado_de_pessoa(frase + numero), frase + "[segredo]")
+
+    def test_espacos_longos_nao_travam_a_limpeza_nem_deixam_a_senha_passar(self):
+        espacos = " " * 3200
+        inicio = time.process_time()
+        for prefixo in ("senha", "senha do app", "senha e o total", "pin"):
+            texto = prefixo + espacos
+            self.assertEqual(pessoa.sem_dado_de_pessoa(texto + "x"), texto + "x")
+            self.assertEqual(pessoa.sem_dado_de_pessoa(texto + "1357"), texto + "[segredo]")
+        for separador in (" ", " é ", " : ", " = "):
+            texto = "senha do app" + espacos + separador
+            self.assertEqual(pessoa.sem_dado_de_pessoa(texto + "teste" + "1357"), texto + "[segredo]")
+        self.assertLess(time.process_time() - inicio, 1.0)
+
     def test_todas_as_senhas_da_mesma_frase_saem(self):
         uma, outra = "0000" + "00", "1111" + "11"
         for frase in (
@@ -151,8 +186,9 @@ class Documentos(unittest.TestCase):
             "mudei a senha e o total é 1500",
             "mudei a senha do cartão da loja e o valor é 1500",
             "troquei o pin e o preço é 1500",
-            "a senha mudou e o custo era 1500",
-            "a senha mudou, e o saldo: 1500",
+            "Mudei o PIN e o saldo é 350",
+            "troquei a senha e o custo era 1500",
+            "mudei a senha, e o saldo: 1500",
             "2026 é a data",
             "a rua estava cheia",
             "a conta fechou em 30%",

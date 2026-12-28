@@ -6,12 +6,14 @@ CAMPO_DE_FICHA = re.compile(
     r"\b(?:cpf|rg|nome|mae|pai|nascimento|nasc|endereco|cep|telefones?|cartoes|renda)\b[^\n]{0,20}[:\]]"
 )
 CAMPOS_DE_UMA_FICHA = 3
-LIGA = r"(?:\s+[^\W\d]+){0,4}\s*[:=]?\s*"
+LIGA = r"(?:\s+[^\W\d]+){0,4}\s*(?:[:=]\s*)?"
 OUTRO_ASSUNTO = r"\be\s+o\s+(?:total|valor|pre[cç]o|custo|saldo)\b"
 COMPLEMENTO = r"\s+(?:d[oa]s?|de(?!\s+[^\W\d]+r\b))\s+[^\W\d]+"
 NUMERO_DITO = r"\d(?:[ .-]?\d){2,11}"
-DO_TOTAL = rf"\s*(?:\b(?:[eé]h?|era)\s|[:=])\s*{NUMERO_DITO}"
-TOTAL_A_PARTE = rf"(?:\s+(?:mudou|trocou))?(?:{COMPLEMENTO}){{0,3}}\s*,?\s*{OUTRO_ASSUNTO}{DO_TOTAL}"
+TROCA_EXPLICITA = r"(?:(?<=\bmudei a senha)|(?<=\btroquei a senha)|(?<=\bmudei o pin)|(?<=\btroquei o pin))"
+DO_TOTAL = r"\s*(?:\b(?:[eé]h?|era)\s|[:=])\s*[1-9]\d{2,3}(?![\w/:]|[ .-]\d)"
+APOS_TROCA = rf"{TROCA_EXPLICITA}(?:{COMPLEMENTO}){{0,3}}"
+TOTAL_A_PARTE = rf"(?:{APOS_TROCA}|(?<=\[segredo\]))\s*(?:,\s*)?{OUTRO_ASSUNTO}{DO_TOTAL}"
 LIGA_DA_SENHA = rf"(?!{TOTAL_A_PARTE}){LIGA}"
 PULA_TOTAL = rf"(?:{TOTAL_A_PARTE}|(?!{TOTAL_A_PARTE}))"
 FRASE_DA_SENHA = rf"{PULA_TOTAL}(?:\[segredo\]{PULA_TOTAL}|(?!\[segredo\])[^\n.;!?]){{0,80}}?"
