@@ -83,6 +83,13 @@ class Contrato(unittest.TestCase):
         self.assertEqual(1, grupo["aceitas_observadas"])
         self.assertEqual(11, grupo["custo_por_aceita"]["pago_microusd"])
 
+    def test_campos_da_fabrica_sao_opcionais_no_v1(self):
+        campos = "preparo_ms api_ms chamadas contexto_inicial contexto_final contexto_pico taxa_saida_militokens_s"
+        for etapa in ("exploracao", "implementacao", "revisao", "retrabalho", "atualizacao"):
+            e = dict(criar(1, etapa), metricas=dict.fromkeys(campos.split()))
+            self.assertEqual(e, contrato.validar(e))
+        self.assertEqual({"pago_microusd": 1}, contrato.validar(criar(1))["metricas"])
+
     def test_vereditos_do_ciclo(self):
         revisoes = [dict(at=HORA, veredito=v) for v in ("FINDINGS", "CLEAN", "ACHADOS", "?")]
         pr = dict(pr=1, marcos=dict(merge=FIM, revisoes=revisoes), min={})

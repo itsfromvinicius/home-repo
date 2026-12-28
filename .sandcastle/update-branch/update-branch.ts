@@ -102,5 +102,7 @@ export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
 }
 
 if (import.meta.main) {
+  const { medirEtapa } = await import("../agent-workflows/shared/common");
+  medirEtapa("atualizacao");
   await updateBranch();
 }

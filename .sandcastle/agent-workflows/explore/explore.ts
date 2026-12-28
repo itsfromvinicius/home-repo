@@ -1,10 +1,12 @@
 import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
-import { claudeAgent, idleTimeoutSeconds, writeJson } from "../shared/common";
+import { claudeAgent, idleTimeoutSeconds, medirEtapa, writeJson } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { explorePlanSchema } from "./plan-schema";
+
+medirEtapa("exploracao");
 
 const result = await runWithExtraction({
   name: "explore",

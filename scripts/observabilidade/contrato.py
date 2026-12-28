@@ -11,7 +11,7 @@ PAPEIS = "worker chief frente revisor maquina fabrica".split()
 ESTADOS = "ok falha ausente erro ocioso parcial inconclusivo desatualizado".split()
 ETAPAS = (
     "fila ativo tentativa modelo ci revisao aprovacao recusa retrabalho testes merge uso reabertura aceita "
-    "pesado placar recursos experimento job intervencao prova"
+    "pesado placar recursos experimento job intervencao prova exploracao implementacao atualizacao"
 ).split()
 ESFORCOS = "off minimal low medium high xhigh max".split()
 METRICAS = set(
@@ -21,7 +21,8 @@ METRICAS = set(
         "cancelamentos job_tipo par ordem orcamento_ms vermelho_verde_ms provas_alteradas intervencoes testes_total testes_ok regressoes "
         "reaproveitamentos arvore_igual nucleos ram_livre_bytes ram_total_bytes disco_livre_bytes disco_total_bytes "
         "cpu_milipct fila_cpu carga_5m_milesimos pressao_cpu_60s_milipct io_leitura_bytes io_escrita_bytes idade_ms "
-        "amostras concorrencia_pico ram_pico_bytes cpu_tarefa_ms ram_tarefa_bytes"
+        "amostras concorrencia_pico ram_pico_bytes cpu_tarefa_ms ram_tarefa_bytes preparo_ms api_ms chamadas "
+        "contexto_inicial contexto_final contexto_pico taxa_saida_militokens_s"
     ).split()
 )
 

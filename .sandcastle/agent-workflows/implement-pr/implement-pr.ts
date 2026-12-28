@@ -1,7 +1,9 @@
 import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
-import { claudeAgent, idleTimeoutSeconds, required } from "../shared/common";
+import { claudeAgent, idleTimeoutSeconds, medirEtapa, required } from "../shared/common";
+
+medirEtapa("retrabalho");
 
 await sandcastle.run({
   name: "implement-pr",

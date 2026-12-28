@@ -4,12 +4,14 @@ import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import type { z } from "zod/v4";
-import { claudeAgent, idleTimeoutSeconds, required, writeJson } from "../shared/common";
+import { claudeAgent, idleTimeoutSeconds, medirEtapa, required, writeJson } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { diffLines } from "./diff-lines";
 import { addLeftFindings } from "./left-findings";
 import { reviewSchema } from "./review-schema";
+
+medirEtapa("revisao");
 
 const BASE_REF = required("BASE_REF");
 const VERDICT = "/tmp/review-verdict.md";

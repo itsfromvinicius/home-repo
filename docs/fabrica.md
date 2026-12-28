@@ -110,3 +110,15 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - `scripts/fabrica/no-ar.json` guarda os nomes. Vence em 14 dias, e vencida o aviso diz isso. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
 - A medida lê `~/.config/systemd/user/*.service` e segue os `import`, os nomes `scripts.x` e qualquer nome de arquivo de código escrito num arquivo que está no ar.
 - A medida não vê: nome montado na hora (`scripts/video/montar/comando.py` faz isso), processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab.
+
+## Medição de cada execução
+
+`.sandcastle/agent-workflows/shared/medicao.ts` grava `medicao.json` em `OUTPUT_DIR` (ou `/tmp`) na exploração, implementação, revisão, conserto e atualização da branch. Os nomes de etapa e de métrica são os do contrato v1 (`scripts/observabilidade/contrato.py`). O formato é simples, sem os identificadores com chave do v1.
+
+- O envio do artefato nos cinco fluxos (`if: always()`, 30 dias) e a importação para o v1 ainda não existem.
+- Campos, e só eles: `schema`, `etapa`, `tarefa`, `versao`, `tentativa` (execução do GitHub e repetição), `utc`, `estado`, `cobertura`, `modelo`, `esforco` e `metricas`.
+- `null` é dado não lido, nunca zero. `fila_ms` e `preparo_ms` saem `null`: a importação os tira dos tempos do GitHub. `esforco` sai `null` quando a Fábrica não escolhe um.
+- `estado` é o do processo do agente. Uma conferência que falha num passo seguinte do workflow não aparece aqui.
+- Cancelamento: o arquivo é regravado durante o fluxo e fica `inconclusivo`. Se a máquina some antes do envio, ou o job falha antes do agente, não há artefato.
+- `cobertura` `parcial`: faltou o resultado de alguma chamada do Claude. Entrada e cache somam só o agente principal; saída e tempo de API ficam `null`.
+- A conferir na primeira execução real de cada etapa: campos contra a lista acima, `tentativa` e tempos contra o GitHub, e se o `duration_api_ms` de uma sessão retomada é acumulado, como o gravador supõe. O `modelUsage` acumulado vale a partir do Claude Code 2.1.277.
