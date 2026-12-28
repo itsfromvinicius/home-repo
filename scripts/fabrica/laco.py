@@ -27,6 +27,7 @@ class Estado(NamedTuple):
     falta_no_registro: Optional[str] = None
     registros_velhos: tuple = ()
     armada: bool = False
+    corpo: str = ""
 
 
 class Passo(NamedTuple):
