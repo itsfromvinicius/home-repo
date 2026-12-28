@@ -1,98 +1,53 @@
 name: Agent Promote Queued
 
-
 on:
   issues:
     types: [closed]
+  workflow_run:
+    workflows:
+      - Agent — Implement A Ticket
+      - Agent — Review A Pull Request
+      - Agent — Fix A Pull Request
+      - Freios
+      - Registro da PR
+    types: [completed]
+  schedule:
+    - cron: '7,17,27,37,47,57 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   promote:
-    if: github.event.issue.state_reason != 'not_planned'
+    if: >-
+      vars.FABRICA_AGENTES == 'ligada'
+      && github.ref_name == github.event.repository.default_branch
+      && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository
+        && github.event.workflow_run.conclusion != 'skipped'))
+    concurrency:
+      group: fabrica-fila-issues
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      issues: write
-
-    env:
-      CLOSED_NUMBER: ${{ github.event.issue.number }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
-      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
 
     steps:
-      - name: Find dependents of the closed issue
-        id: dependents
-        run: |
-          set -euo pipefail
-          owner="${GH_REPO%/*}"
-          repo="${GH_REPO#*/}"
-          dependents=$(gh api graphql \
-            -f query='query($owner: String!, $repo: String!, $num: Int!) { repository(owner: $owner, name: $repo) { issue(number: $num) { blocking(first: 100) { nodes { number state } } } } }' \
-            -f owner="$owner" -f repo="$repo" -F num="$CLOSED_NUMBER" \
-            --jq '[.data.repository.issue.blocking.nodes[] | select(.state == "OPEN") | .number]')
-          echo "list=$dependents" >> "$GITHUB_OUTPUT"
-          echo "Found dependents: $dependents"
+      - name: Checkout the default branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
-      - name: Evaluate and promote each dependent
-        if: steps.dependents.outputs.list != '[]'
+      - name: Promote the first issues with capacity and no open blockers
         env:
-          DEPENDENTS_JSON: ${{ steps.dependents.outputs.list }}
-        run: |
-          set -euo pipefail
-          owner="${GH_REPO%/*}"
-          repo="${GH_REPO#*/}"
-
-          echo "$DEPENDENTS_JSON" | jq -r '.[]' | while read -r y; do
-            echo "::group::Evaluating #$y"
-
-            y_data=$(gh api graphql \
-              -f query='query($owner: String!, $repo: String!, $num: Int!) { repository(owner: $owner, name: $repo) { issue(number: $num) { labels(first: 50) { nodes { name } } parent { number } blockedBy(first: 100) { nodes { number state } } } } }' \
-              -f owner="$owner" -f repo="$repo" -F num="$y")
-
-            has_queued=$(echo "$y_data" | jq '[.data.repository.issue.labels.nodes[].name] | index("agent:queued") != null')
-            has_in_progress=$(echo "$y_data" | jq '[.data.repository.issue.labels.nodes[].name] | index("agent:in-progress") != null')
-            parent_num=$(echo "$y_data" | jq -r '.data.repository.issue.parent.number // empty')
-            remaining_open=$(echo "$y_data" | jq '[.data.repository.issue.blockedBy.nodes[] | select(.state == "OPEN")] | length')
-
-            if [ "$has_queued" != "true" ]; then
-              echo "Skip: #$y is not agent:queued"
-              echo "::endgroup::"
-              continue
-            fi
-
-            if [ "$has_in_progress" = "true" ]; then
-              echo "Skip: #$y is agent:in-progress"
-              echo "::endgroup::"
-              continue
-            fi
-
-            if [ -n "$parent_num" ]; then
-              echo "Refuse: #$y is a sub-issue of #$parent_num"
-              gh issue edit "$y" --remove-label "agent:queued" || true
-              gh issue edit "$y" --add-label "agent:blocked" || true
-              gh issue comment "$y" --body "Refused to promote: this is a sub-issue of #${parent_num}. \`agent:queued\` is not meaningful on sub-issues — label the parent PRD instead. Cleared \`agent:queued\` and added \`agent:blocked\`."
-              echo "::endgroup::"
-              continue
-            fi
-
-            if [ "$remaining_open" -gt 0 ]; then
-              echo "Skip: #$y still has $remaining_open open blocker(s)"
-              echo "::endgroup::"
-              continue
-            fi
-
-            still_queued=$(gh issue view "$y" --json labels --jq '[.labels[].name] | index("agent:queued") != null')
-            if [ "$still_queued" != "true" ]; then
-              echo "Skip: #$y no longer has agent:queued (lost race)"
-              echo "::endgroup::"
-              continue
-            fi
-
-            echo "Promote: #$y"
-            : "${FACTORY_PAT:?FACTORY_PAT is needed to trigger the implement workflow}"
-            GH_TOKEN="$FACTORY_PAT" gh issue edit "$y" --add-label "agent:implement"
-            gh issue edit "$y" --remove-label "agent:queued"
-            gh issue comment "$y" --body "Unblocked by #${CLOSED_NUMBER} closing — promoting from \`agent:queued\` to \`agent:implement\`."
-
-            echo "::endgroup::"
-          done
+          GH_TOKEN: ${{ github.token }}
+          FILA_PAT: ${{ secrets.FACTORY_PAT }}
+          BASE_REF: ${{ github.event.repository.default_branch }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+        run: python3 -m scripts.fabrica.fila promover

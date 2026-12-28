@@ -40,17 +40,32 @@ def gastou(repo, execucao):
     return execucao["conclusion"] != "skipped"
 
 
+def gastou_implementacao(repo, execucao):
+    if execucao["conclusion"] == "skipped":
+        return False
+    dados = gh(f"repos/{repo}/actions/runs/{execucao['id']}/jobs?per_page=100")
+    return any(reservou_trabalho(job) for job in dados["jobs"])
+
+
+def reservou_trabalho(job):
+    if job["name"] == "implement":
+        return job["conclusion"] != "skipped"
+    return any(passo["name"] == "Transition labels" and passo["conclusion"] == "success" for passo in job["steps"])
+
+
 def fluxos_da_casa():
     return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
 
 
 def execucoes_de_hoje(repo):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    listas = [
-        gh(f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100", "--paginate", "--slurp")
-        for fluxo in fluxos_da_casa()
-    ]
-    return sum(gastou(repo, uma) for lista in listas for pagina in lista for uma in pagina["workflow_runs"])
+    total = 0
+    for fluxo in fluxos_da_casa():
+        caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+        conta = gastou_implementacao if fluxo == "agent-implement.yml" else gastou
+        for pagina in gh(caminho, "--paginate", "--slurp"):
+            total += sum(conta(repo, uma) for uma in pagina["workflow_runs"])
+    return total
 
 
 def revisada(repo, pr):
@@ -99,7 +114,7 @@ def liberar(ambiente):
         "estado": ambiente.get("FABRICA_AGENTES"),
         "teto": ambiente.get("FABRICA_TETO"),
         "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-        "hoje": execucoes_de_hoje(repo),
+        "hoje": execucoes_de_hoje(repo) + ("issue" in evento and evento["label"]["name"] == "agent:implement"),
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

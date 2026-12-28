@@ -76,6 +76,19 @@ class Fluxos(unittest.TestCase):
                     r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",
                 )
 
+    def test_admissao_e_promocao_usam_a_mesma_trava_so_no_job_de_decisao(self):
+        _, implementar = jobs("implement")
+        promotor, partes = jobs("promote-queued")
+        grupo = "      group: fabrica-fila-issues"
+        self.assertIn(grupo, implementar["liberar"])
+        self.assertNotIn(grupo, implementar["implement"])
+        self.assertIn(grupo, partes["promote"])
+        self.assertIn("steps.vaga.outputs.liberado", implementar["liberar"])
+        self.assertIn("          FILA_PAT: ${{ secrets.FACTORY_PAT }}", partes["promote"])
+        self.assertIn("  schedule:\n", promotor)
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", promotor)
+        self.assertNotIn("pull_request_target", promotor)
+
     def test_a_entrega_chega_com_print_e_sem_print(self):
         for nome in ("implement", "review"):
             for prints in ([], ["tela.png"]):

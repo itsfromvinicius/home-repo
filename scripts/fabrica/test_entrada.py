@@ -79,6 +79,19 @@ class Entrada(unittest.TestCase):
             with self.subTest(conclusao=conclusao, numero=numero):
                 self.assertEqual(esperado, entrada.gastou(REPO, {"conclusion": conclusao, "id": numero}))
 
+    def test_fila_sem_reserva_nao_gasta_teto(self):
+        passo = {"name": "Transition labels", "conclusion": "skipped"}
+        liberar = {"name": "liberar", "steps": [passo], "conclusion": "success"}
+        implementar = {"name": "implement", "conclusion": "skipped"}
+        self.respostas[f"repos/{REPO}/actions/runs/7/jobs?per_page=100"] = {"jobs": [liberar, implementar]}
+        execucao = {"id": 7, "conclusion": "success"}
+        self.assertFalse(entrada.gastou_implementacao(REPO, execucao))
+        passo["conclusion"] = "success"
+        self.assertTrue(entrada.gastou_implementacao(REPO, execucao))
+        passo["conclusion"] = "skipped"
+        implementar["conclusion"] = None
+        self.assertTrue(entrada.gastou_implementacao(REPO, execucao))
+
     def liberado(self, evento, **ambiente):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "execucoes_de_hoje", return_value=1):
             Path(pasta, "evento").write_text(json.dumps(evento), encoding="utf-8")
