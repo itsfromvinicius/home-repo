@@ -20,7 +20,8 @@ PRAZO_DA_ESPERA_S = 20 * 60
 
 
 def avisar(recado):
-    comando = [sys.executable, str(Path.home() / "home-repo/scripts/crew.py"), "tell", "chief", recado]
+    crew = str(Path.home() / "home-repo/scripts/crew.py")
+    comando = [sys.executable, crew, "tell", "chief", recado, "--urgente"]
     try:
         chegou = subprocess.run(comando, timeout=60, check=False).returncode == 0
     except (OSError, subprocess.TimeoutExpired):

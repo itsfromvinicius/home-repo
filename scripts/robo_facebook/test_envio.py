@@ -116,9 +116,9 @@ class Aviso(unittest.TestCase):
             postar.avisar("recado")
         return chamado.call_args.args[0], dito.getvalue()
 
-    def test_vai_para_o_chief_que_recebe_sem_painel_aberto(self):
+    def test_vai_ao_chief_como_urgente_para_o_filtro_nao_segurar(self):
         comando, dito = self.avisar(return_value=mock.Mock(returncode=0))
-        self.assertEqual((comando[-3:], dito), (["tell", "chief", "recado"], ""))
+        self.assertEqual((comando[-4:], dito), (["tell", "chief", "recado", "--urgente"], ""))
 
     def test_aviso_que_nao_sai_nao_derruba_o_veredito(self):
         for feito in (
