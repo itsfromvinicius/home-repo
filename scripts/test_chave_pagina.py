@@ -124,11 +124,19 @@ class TestChavePagina(unittest.TestCase):
                 self.mundo.fichas[PESSOA] = {**certa, **troca}
                 self.recusa(trecho)
 
+    def test_chave_da_pessoa_que_nunca_vence_serve(self):
+        self.mundo.fichas[PESSOA]["expires_at"] = 0
+        self.assertEqual(self.rodar(), (0, "Página: deu certo\n"))
+
     def test_chave_da_pagina_que_nao_serve(self):
-        casos = {"é de outra Página": {"profile_id": "999"}, "tem data para vencer": {"expires_at": AGORA + 3600}}
+        casos = (
+            ("é de outra Página", {"profile_id": "999"}),
+            ("é de outra Página", {"type": "USER"}),
+            ("tem data para vencer", {"expires_at": AGORA + 3600}),
+        )
         certa = self.mundo.fichas[CHAVE]
-        for trecho, troca in casos.items():
-            with self.subTest(trecho):
+        for trecho, troca in casos:
+            with self.subTest(troca):
                 self.mundo.fichas[CHAVE] = {**certa, **troca}
                 self.recusa(trecho)
         self.mundo.fichas[CHAVE], self.mundo.quem_sou = certa, "999"

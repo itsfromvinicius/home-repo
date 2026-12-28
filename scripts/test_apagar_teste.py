@@ -43,6 +43,7 @@ class Mundo:
         self.comentario, self.pagina_fora, self.leitura = "Um comentário", 404, None
         self.apagar = "apaga"
         self.acesso_caiu = False
+        self.buffer, self.detalhe = (200, {}), {}
 
     @staticmethod
     def midia(numero, link, texto):
@@ -71,7 +72,8 @@ class Atendente(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
-        self.responder(200, {"data": {"post": self.server.mundo.post}})
+        codigo, troca = self.server.mundo.buffer
+        self.responder(codigo, {"data": {"post": self.server.mundo.post}, **troca})
 
     def pagina_do_linkedin(self, mundo, alvo):
         if alvo not in mundo.publicos:
@@ -99,7 +101,7 @@ class Atendente(BaseHTTPRequestHandler):
                 200, {"data": [{"id": m["id"], "permalink": m["permalink"]} for m in mundo.midias.values()]}
             )
         if caminho in mundo.midias:
-            return self.responder(200, mundo.midias[caminho])
+            return self.responder(200, {**mundo.midias[caminho], **mundo.detalhe})
         return self.responder(400, {"error": {"code": 100, "error_subcode": 33}})
 
     def do_DELETE(self):
@@ -227,6 +229,13 @@ class TestAsDuasRedes(Base):
                     self.mundo.post = {**certo, **troca}
                     self.recusa(trecho)
 
+    def test_buffer_que_responde_com_erro_nao_autoriza_apagar(self):
+        for _ in self.nas_duas():
+            for buffer in ((401, {}), (200, {"errors": [{"message": "x"}]}), (200, {"data": {"post": None}})):
+                with self.subTest(buffer):
+                    self.mundo.buffer = buffer
+                    self.recusa("o Buffer não mostrou o post")
+
     def test_buffer_mostra_post_de_outra_rede(self):
         for _ in self.nas_duas():
             self.mundo.post["channelService"] = "facebook"
@@ -272,6 +281,23 @@ class TestInstagram(Base):
     def test_chave_abre_outra_conta(self):
         self.mundo.conta_instagram = "outra"
         self.recusa("achei 0")
+
+    def test_sem_acesso_para_ler_nao_apaga(self):
+        self.mundo.acesso_caiu = True
+        self.recusa("não deixou ler (400, código 190)")
+
+    def test_link_que_nao_aponta_para_um_post_so(self):
+        certo = self.mundo.midias["900"]
+        self.mundo.midias["902"] = {**certo, "id": "902"}
+        self.recusa("achei 2")
+        del self.mundo.midias["902"], self.mundo.midias["900"]
+        self.recusa("achei 0")
+
+    def test_post_relido_tem_de_ser_o_mesmo(self):
+        for detalhe in ({"id": "901"}, {"permalink": self.mundo.midias["901"]["permalink"]}):
+            with self.subTest(detalhe):
+                self.mundo.detalhe = detalhe
+                self.recusa("mostrou outro post")
 
     def test_acesso_que_cai_depois_nao_vale_como_prova(self):
         self.mundo.apagar = "derruba o acesso"
