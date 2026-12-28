@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica.porteiro import no_laco
+from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito
 from scripts.freios.registro_texto import falta_do_head
@@ -44,7 +44,7 @@ def conferir_coerencia(parecer, texto, limpo):
         raise Recusa("o parecer se contradiz: o texto, os dados e a conta dos achados não dão o mesmo resultado")
 
 
-def registrador(ambiente, risco, *extra):
+def registrador(ambiente, parecer, *extra):
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--achados", ACHADOS]
     quem = [
         "--autor",
@@ -52,7 +52,9 @@ def registrador(ambiente, risco, *extra):
         "--revisor",
         f"agent-review (execução {ambiente['GITHUB_RUN_ID']})",
     ]
-    qual = ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["HEAD_SHA"], "--risco", risco]
+    qual = ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["HEAD_SHA"], "--risco", parecer["risk"]]
+    qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
+    qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
     return subprocess.run(
         [*comando, *quem, *qual, *extra], capture_output=True, text=True, encoding="utf-8", check=False
     ).stdout
@@ -77,12 +79,12 @@ def registrar(ambiente, pasta):
         return "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
     parecer = json.loads((pasta / "review-findings.json").read_text(encoding="utf-8"))
     Path(ACHADOS).write_text(json.dumps([em_achado(um) for um in parecer["findings"]]), encoding="utf-8")
-    ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", registrador(ambiente, parecer["risk"]))
+    ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", registrador(ambiente, parecer))
     if len(ensaio) != 1:
         raise Recusa("o registrador não aceitou os achados deste parecer")
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), ensaio == ["CLEAN"])
     desarmar(ambiente)
-    publicado = registrador(ambiente, parecer["risk"], "--publicar")
+    publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
         raise Recusa("o registrador não confirmou a publicação")
     atual, registros = head_e_registros(ambiente)
@@ -93,7 +95,9 @@ def registrar(ambiente, pasta):
 
 def main(ambiente):
     cliente = Cliente(ambiente)
-    if not no_laco(cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}"), cliente.repositorio):
+    pr = cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}")
+    rascunho = pr["draft"] and da_fabrica(pr, cliente.repositorio)
+    if not no_laco({**pr, "draft": False} if rascunho else pr, cliente.repositorio):
         return 0
     try:
         print(registrar(ambiente, Path("/tmp/delivery")))

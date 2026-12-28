@@ -221,13 +221,23 @@ def veredito_que_reprova(todos, head):
     return next((veredito for veredito in vereditos if veredito != VEREDITO_LIMPO), None)
 
 
+class EsperaRevisao(str):
+    titulo = "Esperando revisão"
+    motivo = "Só falta a revisão desta versão. Até lá, a mudança não pode entrar."
+
+
 def falta_sem_registro_do_head(todos, head):
     if not todos:
-        return (
+        return EsperaRevisao(
             "nenhum comentário ou revisão da PR é o registro de revisão independente "
             '(linhas "Veredito: CLEAN", "Head: <SHA>", "Autor:", "Revisor:" e "Risco:")'
         )
-    return falta_do_head(todos[-1], head, "o registro de revisão mais recente")
+    falta = falta_do_head(todos[-1], head, "o registro de revisão mais recente")
+    for textos in todos:
+        heads = valores_de(textos, "Head")
+        if len(heads) != 1 or not SHA_INTEIRO.fullmatch(heads[0].lower()) or heads[0].lower() == head:
+            return falta
+    return EsperaRevisao(falta)
 
 
 def falta_da_revisao(registros, head, autor_da_pr):
@@ -388,7 +398,10 @@ def conferir(pr):
         faltas.extend(faltas_do_cartao(pr.corpo))
     faltas = [falta for falta in faltas if falta]
     if faltas:
-        return False, mensagem_de_falha(pr, faltas)
+        mensagem = mensagem_de_falha(pr, faltas)
+        if len(faltas) == 1 and isinstance(faltas[0], EsperaRevisao):
+            return False, EsperaRevisao(mensagem)
+        return False, mensagem
     if pr.entrega is not None:
         return True, f"registro da PR ok no head {pr.head}: entrega do dono, só arquivos novos, sem revisor"
     prova = ", seção Prova real conferida" if quadro.alta else ""
@@ -420,6 +433,11 @@ def main(env):
         )
         return 1
     ok, mensagem = conferir(pr)
+    if isinstance(mensagem, EsperaRevisao) and env.get("GITHUB_ACTIONS") == "true":
+        print(f"::error title={mensagem.titulo}::{mensagem.motivo}")
+        if env.get("GITHUB_STEP_SUMMARY"):
+            with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as resumo:
+                print(f"## {mensagem.titulo}\n\n{mensagem.motivo}", file=resumo)
     print(mensagem)
     return 0 if ok else 1
 

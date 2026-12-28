@@ -23,6 +23,10 @@ Door: two-way ou one-way. Atenção: veja abaixo. -->
 
 ## Merge Danger
 
+**Muda o produto:**
+
+<!-- sim ou não, incluindo experiência do usuário. Mescla automática exige “não” do autor e do revisor e prova concluída no head. -->
+
 **Categoria:**
 
 Closes https://github.com/OWNER/REPO/issues/N
