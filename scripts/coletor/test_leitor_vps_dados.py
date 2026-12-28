@@ -309,6 +309,23 @@ class PaginaFalsa(unittest.TestCase):
             with mock.patch.object(refs_x, "IMAGENS_PRONTAS", refs_x.IMAGENS_PRONTAS.replace("vez < 40", "vez < 2")):
                 self.assertIsNone(refs_x._fotografar(aba, "/ana/status/12345", Path(pasta, "prints/quebrada.jpg")))
 
+    def test_cadeado_marca_a_conta_protegida_nas_duas_paginas(self):
+        from playwright.sync_api import sync_playwright
+
+        cadeados = (
+            '<svg data-testid="icon-lock"></svg>',
+            '<svg aria-label="Protected account"></svg>',
+            '<svg role="img" aria-label="Conta protegida"></svg>',
+            "<svg><title>Protected account</title></svg>",
+        )
+        post = '<article><a href="/ana/status/1234{0}">3h</a>{1}<div dir="auto" lang="en">Protected account</div>{2}</article>'
+        citado = f'<div role="link"><article><a href="/bia/status/99999">1h</a>{cadeados[1]}</article></div>'
+        paginas = [post.format(n, cadeado, "") for n, cadeado in enumerate((*cadeados, ""))]
+        with sync_playwright() as motor:
+            aba = self.abrir(motor, "".join([*paginas, post.format(9, "", citado)]))
+            achados = aba.evaluate(refs_x_pagina.ARTIGOS)
+        self.assertEqual([a["protegido"] for a in achados], [True, True, True, True, False, False])
+
     def test_pagina_de_dezembro_sem_nomes_internos(self):
         from playwright.sync_api import sync_playwright
 

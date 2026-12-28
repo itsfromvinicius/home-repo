@@ -35,7 +35,7 @@ ARTIGOS = r"""
       continua: continuaDe(artigo),
       data: hora ? hora.getAttribute('datetime') : endereco ? doNumero(endereco.match(PROPRIO)[1]) : '',
       texto: texto(corpo),
-      protegido: !!um('[data-testid="icon-lock"]'),
+      protegido: !!um('[data-testid="icon-lock"]') || meus('[aria-label], svg title').some(e => /^(Protected account|Conta protegida)$/i.test((e.getAttribute('aria-label') || e.textContent).trim())),
       anuncio: soltos.some(t => /^(Ad|Promoted|Anúncio|Promovido)$/.test(t)),
       cortado: !!um('[data-testid="tweet-text-show-more-link"]') || meus('button, a').some(e => /^(Show more|Mostrar mais)$/.test(e.textContent.trim())),
       contexto: (um('[data-testid="socialContext"]') || {}).textContent || soltos.find(t => /^(Pinned|Fixado)$/.test(t) || /^.{1,60} (reposted|repostou)$/.test(t)) || '',
