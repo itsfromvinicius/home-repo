@@ -495,6 +495,7 @@ def registrar(sub):
         help="pilot, off by default: one chief per front, seven of them, under the superior: `abrir`, `ligar`, `desligar`, `situacao`, `meus`, `passar`, `repassar`, `recebi`, `feito`",
     )
     acoes = s.add_subparsers(dest="acao", required=True)
+    crew.module("crew_entregas").registrar(acoes)
     for nome, fn, ajuda in (
         ("ligar", ligar, "route each front's notices to its own chief"),
         ("desligar", desligar, "everything back to the superior, in one go"),

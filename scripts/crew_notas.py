@@ -66,7 +66,11 @@ def mexida(n):
 
 def cartao(n):
     campos = {k: n.get(k) for k in ("evento", "elemento", "opcao", "trecho", "x", "y", "texto")}
-    return dict(campos, passos=crew.module("crew_recibo").passos(n, mexida(n)))
+    return dict(
+        campos,
+        imagens=crew.module("crew_imagens").nomes(n.get("imagens")),
+        passos=crew.module("crew_recibo").passos(n, mexida(n)),
+    )
 
 
 def nova(pedido, ident, texto):
@@ -80,6 +84,7 @@ def nova(pedido, ident, texto):
         trecho=curto(pedido.get("trecho")),
         x=ponto(pedido.get("x")),
         y=ponto(pedido.get("y")),
+        imagens=pedido.get("imagens") or [],
         entrega="pendente",
     )
 
@@ -88,7 +93,7 @@ def guardar(pedido, ident, texto):
     antiga = ler().get(pedido["evento"])
     if antiga is None:
         gravar(nova(pedido, ident, texto))
-    elif antiga["texto"] == texto:
+    elif antiga["texto"] == texto and (antiga.get("imagens") or []) == (pedido.get("imagens") or []):
         crew.module("crew_decisoes").sincronizar(arquivo())
     else:
         exigir(not antiga.get("apagada_at") and antiga["decisao"] == ident, "essa nota foi apagada")
@@ -96,6 +101,7 @@ def guardar(pedido, ident, texto):
             dict(
                 evento=antiga["evento"],
                 texto=texto,
+                imagens=pedido.get("imagens") or [],
                 mexida_at=crew.module("crew_decisoes").agora().isoformat(),
                 entrega="pendente",
                 chief_leu_at=None,
@@ -106,7 +112,7 @@ def guardar(pedido, ident, texto):
 def anotar(pedido):
     evento, texto = evento_de(pedido), pedido.get("texto")
     exigir(
-        isinstance(texto, str) and texto.strip() and len(texto) <= TEXTO_MAX,
+        isinstance(texto, str) and (texto.strip() or pedido.get("imagens")) and len(texto) <= TEXTO_MAX,
         "a nota veio vazia ou passou de %d letras" % TEXTO_MAX,
     )
     d = crew.module("crew_decisoes").achar(pedido.get("id"))
@@ -138,7 +144,7 @@ def da_decisao(todas, ident):
 def desde(momento):
     quando = crew.module("crew_decisoes").hora
     return [
-        "nota em %s, %s: %s" % (n["decisao"], onde(n), n["texto"][:200])
+        "nota em %s, %s: %s" % (n["decisao"], onde(n), dito(n)[:200])
         for n in ler().values()
         if not n.get("apagada_at") and quando(mexida(n)) > momento
     ]
@@ -153,11 +159,19 @@ def onde(n):
     )
 
 
+def dito(n):
+    return " ".join(n["texto"].split()) or crew.module("crew_imagens").SO_IMAGEM
+
+
 def frase(n):
-    texto, dita = " ".join(n["texto"].split()), n.get("dita")
+    texto, dita = dito(n), n.get("dita")
     if n.get("apagada_at"):
         return "APAGOU a nota «%s»" % dita
-    return "em %s: %s%s" % (onde(n), "MUDOU a nota «%s» para: " % dita if dita else "", texto)
+    return "em %s: %s%s" % (
+        onde(n),
+        "MUDOU a nota «%s» para: " % dita if dita else "",
+        texto + crew.module("crew_imagens").recado(n.get("imagens")),
+    )
 
 
 def recado(notas, d):
@@ -169,11 +183,14 @@ def recado(notas, d):
 
 
 def marcar(notas, **campos):
+    marcadas = []
     with trancado():
         agora = ler()
         for n in notas:
             if mexida(agora[n["evento"]]) == mexida(n) and agora[n["evento"]]["texto"] == n["texto"]:
                 gravar(dict(evento=n["evento"], **campos))
+                marcadas.append(n)
+    return marcadas
 
 
 def entregar(ident, notas):
@@ -184,9 +201,10 @@ def entregar(ident, notas):
     if not dizer:
         return
     d, lote = decisoes.achar(ident), recibo.codigo(ident, *(n["evento"] + mexida(n) + n["texto"] for n in dizer))
+    dizer = [n for n in dizer if marcar([n], entrega="indo", lote=lote, dita=dito(n)[:DITA_MAX])]
+    if not dizer:
+        return
     texto = recado(dizer, d)
-    for n in dizer:
-        marcar([n], entrega="indo", lote=lote, dita=" ".join(n["texto"].split())[:DITA_MAX])
     nota = decisoes.ao_agente(d, texto, aviso=True)
     decisoes.ao_chief(
         "[mesa] %s (%s): %s (%s)%s" % (d["id"], d["worker"], texto, recibo.marca(lote), " [%s]" % nota if nota else ""),

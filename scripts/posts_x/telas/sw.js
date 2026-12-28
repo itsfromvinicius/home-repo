@@ -1,29 +1,5 @@
-const VERSAO = "casca";
-const ESPERA = 2500;
-const CASCA = [
-  "./",
-  "base.css",
-  "app.css",
-  "pc.css",
-  "nucleo.mjs",
-  "notas.mjs",
-  "post.mjs",
-  "selecao.mjs",
-  "envio.mjs",
-  "folhas.mjs",
-  "mesa.mjs",
-  "responder.html",
-  "responder.css",
-  "responder.mjs",
-  "video.mjs",
-  "cheia.mjs",
-  "pc.mjs",
-  "app.mjs",
-  "bricolage.woff2",
-  "franklin.woff2",
-  "icone.png",
-  "manifest.webmanifest",
-];
+const VERSAO = "casca-__VERSAO__";
+const CASCA = "__ARQUIVOS__";
 const IMAGENS = "imagens";
 const MAXIMO_DE_IMAGENS = 60;
 const { caches, clients, registration } = globalThis;
@@ -31,12 +7,13 @@ const raiz = new URL("./", registration.scope).href;
 
 async function montar() {
   const cache = await caches.open(VERSAO);
-  await cache.addAll(CASCA.map((nome) => new Request(nome, { cache: "no-store" })));
-  await globalThis.skipWaiting();
+  const pedidos = Object.entries(CASCA).map(([nome, integrity]) => new Request(nome, { cache: "no-store", integrity }));
+  await cache.addAll(pedidos);
 }
 async function limpar() {
   const nomes = await caches.keys();
-  await Promise.all(nomes.filter((n) => ![VERSAO, IMAGENS].includes(n)).map((n) => caches.delete(n)));
+  const antigas = nomes.filter((n) => n !== VERSAO && (n === "casca" || n.startsWith("casca-")));
+  await Promise.all(antigas.map((n) => caches.delete(n)));
   await clients.claim();
 }
 async function imagem(pedido) {
@@ -51,18 +28,10 @@ async function imagem(pedido) {
   }
   return resposta;
 }
-async function casca(pedido) {
+async function casca(pedido, nome) {
   const cache = await caches.open(VERSAO);
-  try {
-    const resposta = await fetch(pedido, { cache: "no-store", signal: AbortSignal.timeout(ESPERA) });
-    if (!resposta.ok) return resposta;
-    await cache.put(pedido.url.split("?")[0], resposta.clone());
-    return resposta;
-  } catch (erro) {
-    const guardada = await cache.match(pedido, { ignoreSearch: true });
-    if (guardada) return guardada;
-    throw erro;
-  }
+  const chave = nome === "index.html" ? raiz : pedido;
+  return (await cache.match(chave, { ignoreSearch: true })) ?? fetch(pedido);
 }
 
 globalThis.addEventListener("install", (e) => e.waitUntil(montar()));
@@ -73,5 +42,5 @@ globalThis.addEventListener("fetch", (e) => {
   const nome = request.url.slice(raiz.length).split("?")[0];
   if (nome.endsWith(".mp4")) return;
   if (nome.startsWith("img/")) e.respondWith(imagem(request));
-  else if (!nome || CASCA.includes(nome)) e.respondWith(casca(request));
+  else if (!nome || nome === "index.html" || Object.hasOwn(CASCA, nome)) e.respondWith(casca(request, nome));
 });

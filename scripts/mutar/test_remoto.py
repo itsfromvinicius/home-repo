@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,9 +21,12 @@ class Envio(Repo):
         self.escrever(".gitignore", "ignorado.py\n")
         for gancho in ("pre-commit", "commit-msg"):
             self.escrever(f".githooks/{gancho}", f"! git grep -q --cached proibido_{gancho[:3]} -- '*.py'\n")
-        self.escrever(remoto.VAZAMENTO, "import subprocess, sys\n"
-                      "achou = subprocess.run('git grep -q --cached proibido_vaz -- m.py', shell=True).returncode == 0\n"
-                      "sys.exit(achou and '--tudo-que-sobe' in sys.argv)\n")
+        self.escrever(
+            remoto.VAZAMENTO,
+            "import subprocess, sys\n"
+            "achou = subprocess.run('git grep -q --cached proibido_vaz -- m.py', shell=True).returncode == 0\n"
+            "sys.exit(achou and '--tudo-que-sobe' in sys.argv)\n",
+        )
         self.commitar()
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.publicado = self.git("rev-parse", "HEAD").strip()
@@ -60,8 +64,10 @@ class Envio(Repo):
         avisos = []
         dados = remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(avisos.append, chamar=self.gh(RODADA, vistos)))
         self.assertEqual(dados, {"ok": 1})
-        self.assertEqual([c for c in vistos[1] if not c.startswith((".githooks", "scripts/aprender"))],
-                         [".github/workflows/mutar-remoto.yml", ".gitignore", "m.py", "novo.py", remoto.MOLDE])
+        self.assertEqual(
+            [c for c in vistos[1] if not c.startswith((".githooks", "scripts/aprender"))],
+            [".github/workflows/mutar-remoto.yml", ".gitignore", "m.py", "novo.py", remoto.MOLDE],
+        )
         self.assertEqual(vistos[2], f"base: {self.publicado}\n")
         self.assertIn("anotacao.txt", " ".join(avisos))
         self.assertEqual(self.git("status", "--porcelain"), antes)
@@ -83,6 +89,29 @@ class Envio(Repo):
                 with self.assertRaisesRegex(remoto.Falhou, "nada foi enviado"):
                     self.montar()
         self.assertEqual(self.git("worktree", "list").count("\n"), 1)
+
+    def recusa_sem_a_trava(self, base):
+        recusa = f"nada foi enviado.*{re.escape(remoto.VAZAMENTO)}"
+        with self.assertRaisesRegex(remoto.Falhou, recusa):
+            self.montar(base)
+        with self.assertRaisesRegex(remoto.Falhou, recusa):
+            remoto.rodar(self.raiz, base, remoto.Ganchos(str, chamar=self.fail))
+        self.assertEqual(self.ramos(), [])
+        self.assertEqual(self.git("worktree", "list").count("\n"), 1)
+
+    def test_sem_a_trava_de_conversa_na_arvore_nada_sai(self):
+        Path(self.raiz, remoto.VAZAMENTO).unlink()
+        self.recusa_sem_a_trava(self.publicado)
+
+    def test_base_local_sem_a_trava_de_conversa_nao_sai(self):
+        trava = Path(self.raiz, remoto.VAZAMENTO)
+        conteudo = trava.read_text(encoding="utf-8")
+        trava.unlink()
+        self.commitar()
+        local = self.git("rev-parse", "HEAD").strip()
+        self.escrever(remoto.VAZAMENTO, conteudo)
+        self.commitar()
+        self.recusa_sem_a_trava(local)
 
     def test_base_local_com_conteudo_recusado_nao_sai(self):
         self.commitar(m="proibido_pre = 1\n")
@@ -109,7 +138,11 @@ class Envio(Repo):
             raise KeyboardInterrupt
 
         with self.assertRaises(KeyboardInterrupt):
-            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(str, interrompe, self.gh(RODADA | {"status": "in_progress"}, vistos)))
+            remoto.rodar(
+                self.raiz,
+                self.publicado,
+                remoto.Ganchos(str, interrompe, self.gh(RODADA | {"status": "in_progress"}, vistos)),
+            )
         self.assertIn(("run", "cancel"), vistos)
         self.assertEqual((self.ramos(), self.git("status", "--porcelain")), ([], antes))
 

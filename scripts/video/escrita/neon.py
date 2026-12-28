@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts import agy_contas
+from scripts import agy_contas, texto_ao_modelo
 from scripts.video.escrita.vaga import ESCRITOR, morrer_com_o_pai, vaga
 
 MODELO = "gemini-4-neon-medium"
@@ -39,20 +39,42 @@ def _na_fila(papel):
     return lambda na_frente: sys.stderr.write(f"neon {papel}: na fila, {na_frente} na frente\n")
 
 
-def perguntar(modelo, pedido, papel=ESCRITOR):
+def perguntar(modelo, pedido, papel=ESCRITOR, vez=(None, lambda: None)):
+    prioridade, na_vez = vez
     if len(pedido.encode()) > BYTES_DO_PEDIDO:
         raise ErroDoNeon(f"{modelo}: o pedido passa de {BYTES_DO_PEDIDO} bytes; revise o texto em partes")
 
     def tentar(casa):
-        comando = [str(Path(casa, "bin", "agy")), "--model", modelo, "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json"]
-        entrada = json.dumps({"event": "user", "message": {"content": pedido}}) + "\n"
+        comando = [
+            str(Path(casa, "bin", "agy")),
+            "--model",
+            modelo,
+            "--disable-slash-commands",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+        ]
+        entrada = json.dumps({"event": "user", "message": {"content": texto_ao_modelo.limpar(pedido)}}) + "\n"
+        na_vez()
         with tempfile.TemporaryDirectory() as vazia:
-            feito = subprocess.run(comando, input=entrada, capture_output=True, text=True, encoding="utf-8", timeout=PRAZO_S, cwd=vazia, env=agy_contas.ambiente(casa), check=False, preexec_fn=morrer_com_o_pai)
+            feito = subprocess.run(
+                comando,
+                input=entrada,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=PRAZO_S,
+                cwd=vazia,
+                env=agy_contas.ambiente(casa),
+                check=False,
+                preexec_fn=morrer_com_o_pai,
+            )
         resposta, erro = _ler(feito)
         return (resposta, erro), erro
 
     try:
-        with vaga(papel, _na_fila(papel)):
+        with vaga(papel, _na_fila(papel), prioridade):
             resposta, erro = agy_contas.executar(tentar, os.environ.get("AGY_HOME"))
     except agy_contas.SemCota as falha:
         raise SemCotaAgora(f"{modelo}: não rodou ({falha})") from falha
@@ -60,4 +82,4 @@ def perguntar(modelo, pedido, papel=ESCRITOR):
         raise ErroDoNeon(f"{modelo}: não rodou ({type(falha).__name__})") from falha
     if resposta is None:
         raise ErroDoNeon(f"{modelo}: {erro.strip()[:300]}")
-    return resposta
+    return texto_ao_modelo.voltar(resposta)

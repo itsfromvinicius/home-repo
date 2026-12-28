@@ -150,7 +150,7 @@ def responder(a):
     if not entrada:
         return a.fn(a)
     _, resposta, repetida = crew.module("crew_conversa").responder_e_levar(
-        entrada["id"], a.answer, lambda _: crew.module("crew_resposta").levar(maquina, entrada["id"], local, a.answer)
+        a, lambda d: crew.module("crew_resposta").levar(maquina, d["id"], local, a)
     )
     return dict(resposta or dict(ok=True), id=entrada["id"], na_maquina=local, repetida=repetida)
 
@@ -169,6 +169,8 @@ def roteador(a):
 
 
 def apos_repasse(a, resposta):
+    if a.cmd == "close" and resposta.get("ok"):
+        crew.module("crew_entregas").devolver(a.name)
     if a.cmd == "close" and resposta.get("merged"):
         crew.module("crew_conversa").fechar_perguntas(a.name)
     if a.cmd == "spawn" and not a.dry_run and not crew.watcher_alive() and os.environ.get("HERDR_PANE_ID"):
@@ -275,7 +277,14 @@ def receber_pedidos(maquina, pedidos, reiniciou=False):
             pedido.get("worker", "?"),
             pedido.get("repo", "?"),
             dict(
-                question=pergunta, recommend=pedido.get("recommend"), login_mudou=motivo, origem=origem, so_aberta=True
+                question=pergunta,
+                recommend=pedido.get("recommend"),
+                login_mudou=motivo,
+                origem=origem,
+                so_aberta=True,
+                tipo=pedido.get("tipo"),
+                efeito=pedido.get("efeito"),
+                opcoes=pedido.get("opcoes") if pedido.get("tipo") else None,
             ),
             pedido["para"],
         )
@@ -298,6 +307,8 @@ def receber_avisos(maquina, eventos):
                 sinais=True,
             ):
                 chief.avisar(conversa.chief_pane(), "[time] %s (%s) avisa o chief: %s" % (quem, maquina, texto), caixa)
+        if evento.get("kind") in ("closed", "fila_tirada"):
+            crew.module("crew_entregas").devolver(evento.get("worker"))
         if evento.get("kind") == "told_peer":
             chefes.recado_de_longe(evento)
 

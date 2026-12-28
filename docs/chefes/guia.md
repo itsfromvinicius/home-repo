@@ -23,6 +23,7 @@ Cada PR: implementação, uma revisão independente, conserto, prova.
 - **Ida e volta** (dá para desfazer): você mesmo põe na fila, sem perguntar a ninguém: `python3 scripts/crew.py mesclar <repo>#N <SHA conferido>`. O código só aceita PR da sua frente, no home-repo, com `**Door:** two-way` no corpo e `Porta: two-way` no registro do revisor (só a palavra; a explicação vai na linha de baixo), sem mexer em trava e com o Registro da PR valendo naquele commit. Peça a linha ao revisor já no pedido de revisão. O vigia junta quando toda a CI ficar verde e avisa você.
 - **Sem volta**, ou na dúvida: sobe. `python3 scripts/crew.py tell chief "SEM VOLTA <repo>#N <SHA>: o que muda, o que não se desfaz, sua recomendação"`.
 - PerpetualMiner e o site publicam a partir da main: são sempre sem volta.
+- Depois do CLEAN, não traga a main só porque o ramo está atrás; traga quando houver conflito, dependência, risco de interação ou check obrigatório que peça, e então confira a integração. Prova e registro continuam no head exato.
 
 ## O que sobe ao superior
 Só isto, começando pela palavra, porque o código recusa o resto:

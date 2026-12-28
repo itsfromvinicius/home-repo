@@ -52,6 +52,14 @@ class Porteiro(unittest.TestCase):
         self.assertIn("aberta", self.recusa(evento=ISSUE, issue={"state": "open", "pull_request": {"url": "x"}}))
         self.assertIn("etiqueta", self.recusa(evento=ISSUE, label={"name": "agent:review"}))
 
+    def test_o_conserto_so_vale_na_pr_que_a_fabrica_abriu(self):
+        cabeca = EVENTO["pull_request"]["head"]
+        rotulo = {"name": "agent:implement"}
+        for ramo, passa in (("agent/issue-7-99", True), ("agent/issue-7-99-1", False), ("pi/minha", False)):
+            corpo = f"Built unattended by [this run](https://github.com/{cabeca['repo']['full_name']}/actions/runs/99)."
+            dito = self.recusa(label=rotulo, pr={"head": {**cabeca, "ref": ramo}, "body": corpo})
+            self.assertEqual(passa, dito is None, dito)
+
     def test_execucao_repetida_e_recusada(self):
         self.assertIn("repetida", self.recusa(quanto=uso(tentativa="2")))
 
