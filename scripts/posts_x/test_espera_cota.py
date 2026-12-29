@@ -2,7 +2,7 @@ import os
 import tempfile
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -56,7 +56,7 @@ class NaTela(Tela):
     def test_o_post_mudando_diz_ate_quando_espera_na_hora_de_fortaleza(self):
         volta = time.time() + 3600
         self.assertEqual(self.abrir_mudando(volta), volta)
-        hora = marcar.agora_no_fuso(self.pasta) + timedelta(hours=1)
+        hora = datetime.fromtimestamp(volta, marcar.fila.fuso(self.pasta))
         self.assertEqual(self.estado(), f"Esperando cota até {hora:%H:%M}")
 
     def test_horario_que_ja_passou_nao_aparece(self):
