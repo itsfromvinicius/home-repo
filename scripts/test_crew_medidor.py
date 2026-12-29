@@ -165,6 +165,9 @@ class Observado(MedidorCase):
             self.assertEqual(medida["observado"]["turnos"], 1, marca)
             self.assertEqual(medida["dias"][0]["usd"], 1.0)
 
+    def test_hora_invalida_com_gasto_continua_falhando_a_medicao(self):
+        self.assertIsNone(self.medir(turno("ontem", 40000), turno("2026-12-26T12:00:01Z", 40000)))
+
 
 class LigarEVoltar(MedidorCase):
     def setUp(self):
