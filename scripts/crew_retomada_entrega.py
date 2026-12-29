@@ -55,7 +55,13 @@ def voltou_a_trabalhar(visto, pendente):
     return auto().saudavel(visto) and quando is not None and quando >= pendente["em"]
 
 
+def interrompido(visto):
+    return (visto.get("outcome") or {}).get("type") == "aborted"
+
+
 def sem_recibo(visto, pendente, mensagens):
+    if interrompido(visto):
+        return "esperar"
     vista = crew.module("crew_causa").da_parada(visto)
     if vista is None and visto.get("state") == "working":
         return "esperar"

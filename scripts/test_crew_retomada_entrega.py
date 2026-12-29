@@ -4,7 +4,7 @@ import json
 import types
 import unittest
 
-from scripts.test_crew_retomada_auto import API, TENTATIVAS_DA_API, Automatica
+from scripts.test_crew_retomada_auto import API, TENTATIVAS_DA_API, Automatica, texto_da_hora
 from scripts.test_crew_retomar import resposta
 
 
@@ -188,6 +188,22 @@ class LimiteECancelamento(Entrega):
         self.parar(dict(type="aborted"))
         self.voltas()
         self.assertEqual(self.retomadas(), [])
+
+    def sair_do_pi(self, desfecho):
+        self.estado(state="gone", turns=1, at=texto_da_hora(self.clock.now), outcome=desfecho)
+
+    def test_interrompido_que_depois_sai_do_pi_nao_e_reaberto(self):
+        self.falhar_a_primeira()
+        abertos = dict(self.herdr.launched)
+        self.sair_do_pi(dict(type="aborted", message=""))
+        self.voltas()
+        self.assertEqual((self.herdr.launched, self.retomadas()), (abertos, []))
+
+    def test_pi_que_sai_sem_ser_interrompido_recebe_o_pedido_pendente(self):
+        self.falhar_a_primeira()
+        self.sair_do_pi(None)
+        self.voltas(1)
+        self.assertEqual(len(self.retomadas()), 1)
 
     def test_fechar_apaga_o_pedido_e_a_contagem(self):
         self.falhar_a_primeira()
