@@ -154,6 +154,16 @@ class RespostaDoDono(Entrega):
         self.voltas(1)
         self.assertEqual(len(self.retomadas()), 1)
 
+    def test_cada_resposta_do_dono_que_esgota_o_limite_avisa_o_chief(self):
+        self.quebrar_entrega(self.crew.Fail("prompt", "Pi did not start"))
+        for _ in range(2):
+            self.parar(CREDITO)
+            self.rodar(1)
+            self.dono_resolve()
+            self.parar(CREDITO)
+            self.voltas(self.auto.TENTATIVAS_COM_CONDICAO + 2)
+        self.assertEqual(len(self.esgotadas()), 2)
+
 
 class RecursoQueFaltaDeNovo(Entrega):
     def test_sem_disco_a_nova_tentativa_espera_sem_gastar_a_contagem(self):
