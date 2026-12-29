@@ -179,6 +179,18 @@ class Recusas(Ensaio):
 
         self.assertEqual(self.recibo(rodada(pergunta("q2", versao=2)))["proxima"], "q2")
 
+    def test_versao_nova_nao_carrega_a_aprovacao_da_anterior(self):
+        gasto = pergunta("q1")
+        gasto["slide"].update(tipo="gasto", efeito="Gasta R$ 1", trava="o resto")
+        gasto["slide"]["opcoes"] = [dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)]
+        self.recibo(rodada(gasto))
+        self.recusa("falta confirmar", voto("q1", "e1"))
+
+        self.recibo(rodada(pergunta("q1", versao=2)))
+
+        self.assertIsNone(self.decisoes()["q1"]["trava"])
+        self.assertEqual(self.recibo(voto("q1", "e2", versao=2))["resposta"], "Sim")
+
     def test_a_proxima_pergunta_e_sempre_da_mesma_issue(self):
         self.recibo(rodada(pergunta("q1")))
         self.recibo(dict(rodada(pergunta("q2")), issue=902))

@@ -51,9 +51,8 @@ def abrir(crew, evento):
     for nova in novas:
         if nova["versao_da_intencao"] <= atuais.get(nova["id"], {}).get("versao_da_intencao", 0):
             continue
-        estado = dict(
-            decisoes.LIMPA, at=decisoes.agora().isoformat(), status="open", answer=None, answered_at=None, depois=0
-        )
+        limpa = dict(decisoes.LIMPA, **dict.fromkeys(crew.module("crew_slide").CAMPOS))
+        estado = dict(limpa, at=decisoes.agora().isoformat(), status="open", answer=None, answered_at=None, depois=0)
         decisoes.gravar(dict(estado, **nova, worker="chief", para="dono"))
         gravadas += 1
     cartoes = [decisoes.cartao(crew.decisions()[n["id"]], None) for n in novas]
