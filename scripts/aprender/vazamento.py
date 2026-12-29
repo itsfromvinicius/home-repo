@@ -3,11 +3,12 @@ import os
 import re
 import subprocess
 import sys
+from collections import deque
 from io import BytesIO
-from itertools import count
+from itertools import count, groupby
 from pathlib import Path
 
-from scripts.aprender import barrar, corpo_pr, fontes
+from scripts.aprender import barrar, corpo_pr, fontes, head_publico
 from scripts.coletor import filtro
 
 PERSONA = Path.home() / "video-dados/persona"
@@ -17,6 +18,8 @@ BRUTOS = ("whatsapp", "ia", "lavish")
 ENTRE_ASPAS = re.compile(r"\"([^\"\n]+)\"|'([^'\n]+)'|`([^`\n]+)`")
 CURTOS = (2, 3)
 SEQUENCIA = 4
+EM_CODIGO = 5
+EXTENSOES = frozenset(".py .js .mjs .ts .tsx .css .html .sh .json .yml .yaml".split())
 MENOR_TRECHO = 8
 DE_CODIGO = frozenset("=()[]{}")
 MENOR_NOME = 4
@@ -38,7 +41,7 @@ SEM_ORIGEM = "; não foi possível classificar a origem"
 
 
 def _git(*args):
-    pedido = ["git", "-c", "core.quotepath=false", *args]
+    pedido = ["git", "--no-replace-objects", "-c", "core.quotepath=false", *args]
     return subprocess.run(pedido, capture_output=True, text=True, check=True, errors="replace").stdout
 
 
@@ -54,8 +57,12 @@ def _so_contagem(sequencia):
     return all(len(palavra) == 1 and palavra.isdigit() for palavra in sequencia.split())
 
 
+def _da_linha(linha):
+    return _palavras(" ".join(t for t in linha.split() if "/" not in t))
+
+
 def sequencias(linha):
-    inteira = _gramas(_palavras(" ".join(t for t in linha.split() if "/" not in t)), SEQUENCIA)
+    inteira = _gramas(_da_linha(linha), SEQUENCIA)
     yield from (sequencia for sequencia in inteira if not _so_contagem(sequencia))
     corrido = [] if DE_CODIGO & set(linha) else [linha]
     for pedaco in [*corrido, *("".join(achado) for achado in ENTRE_ASPAS.findall(linha))]:
@@ -87,15 +94,28 @@ def mensagens(persona, mesa):
         yield from _textos(arquivo)
 
 
+def _destino(campo):
+    caminho = campo.removesuffix("\t")
+    if caminho.startswith('"'):
+        try:
+            caminho = json.loads(caminho)
+        except ValueError:
+            return ""
+    if not caminho.startswith("b/") or "\ufffd" in caminho or not caminho.isprintable():
+        return ""
+    return caminho[2:]
+
+
 def acrescidas(base):
     arquivo, numeros, cabecalho = "", count(), True
-    for linha in _git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff", base).split("\n"):
+    diff = _git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--dst-prefix=b/", base)
+    for linha in diff.split("\n"):
         if linha.startswith("diff --git "):
-            cabecalho = True
+            arquivo, cabecalho = "", True
         elif linha.startswith("@@"):
             numeros, cabecalho = count(int(re.search(r"\+(\d+)", linha)[1])), False
         elif cabecalho and linha.startswith("+++ "):
-            arquivo = linha[6:]
+            arquivo = _destino(linha[4:])
         elif not cabecalho and linha.startswith("+"):
             yield arquivo, next(numeros), linha[1:]
 
@@ -138,7 +158,7 @@ def _do_sistema(*comando, entrada=None):
 
 
 def _linhas_publicadas(commit):
-    git = ("git", "--no-replace-objects")
+    git = ("git", "--no-replace-objects", "-c", "protocol.allow=never")
     formato = "--format=%(objectmode) %(objectname)"
     arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
     arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
@@ -167,33 +187,71 @@ def _publicadas(candidatas):
         commit = _do_sistema(*consulta, "--jq", ".object.sha").decode("ascii").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             return set()
-        faltam = candidatas.copy()
-        for linha in _linhas_publicadas(commit):
-            faltam.difference_update(sequencias(linha))
-            if not faltam:
-                break
+        publicadas = _no_commit(candidatas, commit)
     except (OSError, ValueError, subprocess.SubprocessError):
         return set()
+    restantes = candidatas - publicadas
+    if restantes and (head := head_publico.da_pr_aberta(_do_sistema)):
+        try:
+            publicadas.update(_no_commit(restantes, head))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return publicadas
+    return publicadas
+
+
+def _do_codigo(texto):
+    partes = (t.strip("\"'`()[]{}<>,;:") for t in texto.split())
+    caminho = r"(?:\.{1,2}/|/)?(?:[\w.-]+/)+[\w.-]+\.\w+"
+    return _palavras(" ".join(t for t in partes if not re.fullmatch(caminho, t)))
+
+
+def _no_commit(candidatas, commit):
+    faltam = candidatas.copy()
+    for linha in _linhas_publicadas(commit):
+        faltam.difference_update(sequencias(linha))
+        faltam.difference_update(_gramas(_do_codigo(linha), EM_CODIGO))
+        if not faltam:
+            break
     return candidatas - faltam
+
+
+def _janelas(arquivo, novas):
+    janela = deque(maxlen=EM_CODIGO)
+    conteudo = _git("cat-file", "blob", f":0:{arquivo}")
+    for numero, linha in enumerate(conteudo.split("\n"), 1):
+        for palavra in _do_codigo(linha):
+            janela.append((palavra, numero))
+            if len(janela) < EM_CODIGO:
+                continue
+            alterada = next((n for _, n in janela if n in novas), None)
+            if alterada is None:
+                continue
+            sequencia = " ".join(p for p, _ in janela)
+            if not _so_contagem(sequencia):
+                yield sequencia, (arquivo, alterada)
+
+
+def _do_diff(linhas):
+    for arquivo, grupo in groupby(sorted(linhas), key=lambda item: item[0]):
+        if Path(arquivo).suffix not in EXTENSOES:
+            for _, numero, texto in grupo:
+                yield from ((s, (arquivo, numero)) for s in sequencias(texto))
+        else:
+            yield from _janelas(arquivo, {n for _, n, _ in grupo})
 
 
 def _nas_mensagens(linhas, persona, mesa):
     procuradas = {}
-    for arquivo, numero, texto in linhas:
-        for sequencia in sequencias(texto):
-            procuradas.setdefault(sequencia, []).append((arquivo, numero))
+    for sequencia, onde in _do_diff(linhas):
+        procuradas.setdefault(sequencia, []).append(onde)
     tamanhos = {sequencia.count(" ") + 1 for sequencia in procuradas}
     reais = set()
     for texto in mensagens(persona, mesa):
         palavras = _palavras(texto)
         for tamanho in tamanhos:
             reais.update(grama for grama in _gramas(palavras, tamanho) if grama in procuradas)
-    no_diff = {s for s in reais if any(arquivo != MENSAGEM for arquivo, _ in procuradas[s])}
-    publicadas = _publicadas(no_diff)
-    for sequencia in reais:
-        for arquivo, numero in procuradas[sequencia]:
-            if arquivo == MENSAGEM or sequencia not in publicadas:
-                yield arquivo, numero, "frase de mensagem real"
+    for sequencia in reais - _publicadas(reais):
+        yield from ((*onde, "frase de mensagem real") for onde in procuradas[sequencia])
 
 
 def _lados():
@@ -281,6 +339,12 @@ def _recusar_por_origem(achados, texto):
     return _recusar("não publique este corpo; o repositório é público", saida=None)
 
 
+def _caminho_do_aviso(arquivo):
+    if arquivo != MENSAGEM and " " in arquivo:
+        return arquivo + "\t"
+    return arquivo
+
+
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
     pedidos = argumentos or sys.argv[1:]
     modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
@@ -300,7 +364,7 @@ def main(argumentos=None, persona=PERSONA, mesa=MESA):
     if modo == CORPO:
         return _recusar_por_origem(achados, texto)
     for arquivo, numero, tipo in achados:
-        print(f"vazamento: {arquivo}:{numero}: {tipo}", file=sys.stderr)
+        print(f"vazamento: {_caminho_do_aviso(arquivo)}:{numero}: {tipo}", file=sys.stderr)
     return _recusar("reescreva as linhas apontadas; o repositório é público")
 
 

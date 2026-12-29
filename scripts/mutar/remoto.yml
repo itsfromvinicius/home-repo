@@ -12,6 +12,12 @@ jobs:
     name: Mutação das linhas mudadas
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: __FATIAS__
+    env:
+      NOME: ${{ strategy.job-total == 1 && 'mutar' || format('mutar-parte-{0}', matrix.fatia) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -29,7 +35,34 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
           npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/mutar
       - name: Mutar
-        run: python -m scripts.mutar --aqui --base __BASE__ --saida "$RUNNER_TEMP/mutar.json" __OPCOES__
+        run: python -m scripts.mutar --aqui --base __BASE__ --fatia ${{ matrix.fatia }}/__MAQUINAS__ --saida "$RUNNER_TEMP/$NOME.json" __OPCOES__
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ${{ env.NOME }}
+          path: ${{ runner.temp }}/${{ env.NOME }}.json
+
+  juntar:
+    name: Juntar as máquinas
+    needs: mutar
+    if: always() && __MAQUINAS__ > 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: mutar-parte-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/partes
+      - name: Juntar
+        run: python -m scripts.mutar --base __BASE__ --juntar "$RUNNER_TEMP/partes" --maquinas __MAQUINAS__ --saida "$RUNNER_TEMP/mutar.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
