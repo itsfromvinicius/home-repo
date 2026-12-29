@@ -69,12 +69,9 @@ def rede_voltou():
     return True
 
 
-def reset_passou(parou):
-    cota = crew.module("crew_cota")
-    leitura = cota.ler_arquivo()
-    janela = (leitura.get("janelas") or {}).get(cota.JANELAS.get(leitura.get("limitante"))) or {}
-    lida, reset = epoca(leitura.get("at")), epoca(janela.get("reset"))
-    return lida is not None and reset is not None and lida >= parou and crew.time.time() >= reset
+def prazo_proprio(visto, parou):
+    reset = visto["outcome"].get("reset")
+    return reset if isinstance(reset, (int, float)) and reset > parou else None
 
 
 def recurso_voltou(causa):
@@ -83,11 +80,11 @@ def recurso_voltou(causa):
     return causa != "rede" or rede_voltou()
 
 
-def vencida(causa, registro, parou):
+def vencida(causa, registro, visto, parou):
     if causa == "API fora":
         return atraso_passou(registro, parou)
     if causa == "limite de uso":
-        return reset_passou(parou)
+        return crew.time.time() >= prazo_proprio(visto, parou)
     return recurso_voltou(causa)
 
 
@@ -106,6 +103,20 @@ def avisar(meta, causa, registro):
     registro["avisada"] = True
     gravar(meta, registro)
     crew.emit("retomada_esgotada", meta["name"], causa=causa, tentativas=registro["tentativas"])
+
+
+def avisar_sem_prazo(meta, registro, parada):
+    if registro.get("sem_prazo_avisado"):
+        return
+    ja_emitido = any(
+        e.get("sem_prazo") and e.get("parada") == parada and e.get("worker") == meta["name"]
+        for e in crew.read_events()
+        if e
+    )
+    if not ja_emitido:
+        crew.emit("retomada_esgotada", meta["name"], causa=registro["causa"], sem_prazo=True, parada=parada)
+    registro["sem_prazo_avisado"] = True
+    gravar(meta, registro)
 
 
 def pedir_ao_dono(meta, causa, registro):
@@ -186,9 +197,17 @@ def pela_parada(meta, visto, registro):
         registro = dict(causa=causa, tentativas=0)
     if causa in DO_DONO:
         pelo_dono(meta, causa, registro)
-    elif registro["tentativas"] >= maximo(causa):
+    else:
+        sozinha(meta, registro, visto, parou)
+
+
+def sozinha(meta, registro, visto, parou):
+    causa = registro["causa"]
+    if registro["tentativas"] >= maximo(causa):
         avisar(meta, causa, registro)
-    elif vencida(causa, registro, parou):
+    elif causa == "limite de uso" and prazo_proprio(visto, parou) is None:
+        avisar_sem_prazo(meta, registro, visto["at"])
+    elif vencida(causa, registro, visto, parou):
         tentar(meta, registro)
 
 
