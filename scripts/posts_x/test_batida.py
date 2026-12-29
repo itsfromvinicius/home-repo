@@ -3,7 +3,7 @@ from datetime import timedelta
 from unittest import mock
 
 from scripts.posts_x import __main__ as linha_de_comando
-from scripts.posts_x import agenda, batida, fila, item, test_publicar
+from scripts.posts_x import agenda, batida, fila, item, publicar, saiu, test_publicar
 from scripts.posts_x.caminho import NaoPublicou
 from scripts.posts_x.test_redes import AGORA, MINUTO, ComRedes
 
@@ -62,6 +62,14 @@ class Batida(ComRedes):
                     avisos += self.rodar(minuto)
         self.assertEqual(len([aviso for aviso in avisos if "recusado" in aviso]), 1)
 
+    def test_espaco_de_uma_rede_nao_atrasa_a_outra(self):
+        self.ligar("tiktok", "facebook")
+        self.por("tiktok", quando=AGORA)
+        self.assertEqual(self.bater(0), [0])
+        self.por("facebook", quando=AGORA + 2 * MINUTO)
+        self.assertEqual(self.bater(3, desde=1), [2])
+        self.assertEqual(len(self.no_ar("facebook")), 1)
+
     def test_relogio_que_volta_ou_marca_estragada_roda(self):
         self.bater(0)
         self.assertTrue(batida.e_hora(self.pasta, AGORA - MINUTO))
@@ -77,6 +85,56 @@ class Batida(ComRedes):
 
 
 class NoX(test_publicar.Base):
+    def marcar(self, *marcados):
+        inicio = test_publicar.AGORA
+        estado = fila.ler(self.pasta)
+        for minuto, texto in marcados:
+            pedido = {"quando": (inicio + minuto * MINUTO).isoformat(), "partes": [texto], "origem": "aberta"}
+            post = fila.incluir(estado, pedido, self.pasta, inicio - MINUTO)
+            self.assertEqual(fila.aprovar(post, post["partes"], self.pasta, inicio - MINUTO), "")
+        fila.gravar(estado, self.pasta)
+
+    def minuto_em_que_saiu(self, ate, segundos_da_primeira):
+        saidas = {}
+        for minuto in range(ate + 1):
+            agora = test_publicar.AGORA + minuto * MINUTO + (1 if minuto else segundos_da_primeira) * SEGUNDO
+            if batida.e_hora(self.pasta, agora):
+                self.rodar(agora)
+            saidas.setdefault(len(self.x.no_ar), minuto)
+        return saidas
+
+    def test_marcado_trinta_minutos_depois_do_outro_nao_espera_mais_cinco(self):
+        self.marcar((0, "um"), (30, "dois"))
+        self.assertEqual(self.minuto_em_que_saiu(36, 3), {1: 0, 2: 31})
+
+    def test_espaco_do_que_saiu_a_mao_tambem_acorda(self):
+        saiu.anotar_na_mao(self.pasta, (test_publicar.AGORA - 28 * MINUTO).isoformat(), "outro", None)
+        self.marcar((1, "um"))
+        self.assertEqual(self.minuto_em_que_saiu(4, 0), {0: 0, 1: 2})
+
+    def test_espaco_acaba_no_mesmo_segundo_para_a_batida_e_para_o_publicador(self):
+        self.marcar((0, "um"), (29, "dois"))
+        inicio = test_publicar.AGORA
+        self.assertTrue(batida.e_hora(self.pasta, inicio))
+        self.rodar(inicio)
+        fim = inicio + publicar.ESPACO
+        for segundos, acorda, quantos in ((-60, True, 1), (-1, False, 1), (0, True, 2)):
+            agora = fim + segundos * SEGUNDO
+            self.assertEqual(batida.e_hora(self.pasta, agora), acorda, segundos)
+            self.rodar(agora)
+            self.assertEqual(len(self.x.no_ar), quantos, segundos)
+
+    def test_o_que_nao_saiu_e_a_thread_pela_metade_nao_esperam_o_espaco(self):
+        inicio = test_publicar.AGORA
+        for situacao, enviados, acorda in (("nao_saiu", [], True), ("saiu", [], False), ("saiu", ["1"], True)):
+            with self.subTest(situacao=situacao, enviados=enviados):
+                post = {"id": "b", "estado": "aprovado", "quando": (inicio + MINUTO).isoformat(), "enviados": enviados}
+                saida = {"post": "a", "quando": inicio.isoformat(), "situacao": situacao}
+                fila.gravar({"posts": [post], "registro": [saida]}, self.pasta)
+                (self.pasta / batida.ARQUIVO).unlink(missing_ok=True)
+                self.assertTrue(batida.e_hora(self.pasta, inicio))
+                self.assertEqual(batida.e_hora(self.pasta, inicio + MINUTO), acorda)
+
     def test_batida_repetida_e_rodada_seguinte_nao_duplicam_o_marcado(self):
         inicio = test_publicar.AGORA
         pedido = {"quando": (inicio + 90 * SEGUNDO).isoformat(), "partes": ["um"], "origem": "aberta"}
