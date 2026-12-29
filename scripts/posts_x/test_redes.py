@@ -43,10 +43,15 @@ class ComRedes(unittest.TestCase):
             "facebook": Facebook(self.segredos / "pagina.json", base, base),
         }
         for nome in ("instagram", "tiktok", "linkedin"):
-            self.redes[nome] = Buffer(nome, self.segredos / "chave.json", (base + "/graphql", base + "/uploads"), lambda _: None)
+            self.redes[nome] = Buffer(
+                nome, self.segredos / "chave.json", (base + "/graphql", base + "/uploads"), lambda _: None
+            )
         ligado = mock.patch.object(uso, "ligado", return_value=True)
         ligado.start()
         self.addCleanup(ligado.stop)
+        medido = redes_falsas.video_medido()
+        medido.start()
+        self.addCleanup(medido.stop)
         self.short = False
         formato = mock.patch.object(pacotes, "e_short", side_effect=lambda _: self.short)
         formato.start()
@@ -71,7 +76,12 @@ class ComRedes(unittest.TestCase):
     def por(self, *nomes, quando=AGORA, video=VIDEO, escrito=TEXTO, sim=True):
         arquivo = self.raiz / "corte-1.mp4"
         arquivo.write_bytes(video)
-        pedido = {"origem": "aberta", "quando": quando.isoformat(), "anexo": str(arquivo), "redes": dict.fromkeys(nomes, escrito)}
+        pedido = {
+            "origem": "aberta",
+            "quando": quando.isoformat(),
+            "anexo": str(arquivo),
+            "redes": dict.fromkeys(nomes, escrito),
+        }
         numero = self.mexer(lambda e: item.incluir(e, pedido, self.pasta, AGORA - 60 * MINUTO))[0]["item"]
         if sim:
             self.assertEqual(self.votar(f"{numero}: Aprovar"), [])
@@ -85,7 +95,11 @@ class ComRedes(unittest.TestCase):
 
     def no_ar(self, rede):
         if rede == "youtube":
-            return [v["snippet"]["description"] for v in self.tubo.videos.values() if v["status"]["privacyStatus"] == "public"]
+            return [
+                v["snippet"]["description"]
+                for v in self.tubo.videos.values()
+                if v["status"]["privacyStatus"] == "public"
+            ]
         return self.mundo.no_ar(rede)
 
     def posts(self):
@@ -103,7 +117,13 @@ class CadaRede(ComRedes):
                 self.assertEqual(self.posts()[rede]["estado"], "publicado")
         self.assertEqual(sorted(linha["rede"] for linha in saiu.ler(self.pasta)), sorted(item.REDES))
         self.assertTrue(all(linha["link"].startswith("https://") for linha in saiu.ler(self.pasta)))
-        self.assertEqual({bytes(v["bytes"]) for v in [*self.tubo.videos.values(), *self.mundo.reels.values(), *self.mundo.subidas.values()]}, {VIDEO})
+        self.assertEqual(
+            {
+                bytes(v["bytes"])
+                for v in [*self.tubo.videos.values(), *self.mundo.reels.values(), *self.mundo.subidas.values()]
+            },
+            {VIDEO},
+        )
 
     def test_sem_o_sim_ou_sem_ligar_nada_e_chamado(self):
         self.por(*item.REDES)
@@ -111,7 +131,10 @@ class CadaRede(ComRedes):
         self.ligar(*item.REDES)
         self.mexer(lambda e: [p.update(estado="rascunho") for p in e["posts"]])
         self.rodar()
-        self.assertEqual({p for p in self.mundo.pedidos if not p.startswith(("reel_ler", "buffer_account", "buffer_channels"))}, set())
+        self.assertEqual(
+            {p for p in self.mundo.pedidos if not p.startswith(("reel_ler", "buffer_account", "buffer_channels"))},
+            set(),
+        )
         self.assertEqual((self.tubo.videos, self.mundo.posts, self.mundo.reels), ({}, [], {}))
 
     def test_sobe_antes_e_so_publica_no_horario(self):
@@ -169,7 +192,10 @@ class CadaRede(ComRedes):
     def test_queda_no_meio_do_envio_confere_antes_de_tudo(self):
         self.ligar("tiktok")
         self.por("tiktok")
-        with mock.patch.object(self.redes["tiktok"], "publicar", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+        with (
+            mock.patch.object(self.redes["tiktok"], "publicar", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             self.rodar()
         self.assertEqual(self.posts()["tiktok"]["estado"], "enviando")
         self.assertIn("caiu no meio", self.rodar(5)[0])
@@ -233,7 +259,10 @@ class CadaRede(ComRedes):
     def test_acesso_caido_avisa_uma_vez_por_dia_antes_de_haver_post(self):
         self.ligar("tiktok", "facebook")
         self.mundo.canais[1]["isDisconnected"] = True
-        acesso.gravar(self.segredos / "pagina.json", {"pagina": redes_falsas.PAGINA, "token": redes_falsas.TOKEN, "vence_em": "2027-01-20"})
+        acesso.gravar(
+            self.segredos / "pagina.json",
+            {"pagina": redes_falsas.PAGINA, "token": redes_falsas.TOKEN, "vence_em": "2027-01-20"},
+        )
         avisos = "\n".join(self.rodar())
         self.assertIn("tiktok: o acesso precisa de atenção (a ligação caiu", avisos)
         self.assertIn("vence em 2027-01-20", avisos)
@@ -252,7 +281,9 @@ class CadaRede(ComRedes):
         self.por("facebook", "tiktok")
         self.rodar()
         self.rodar(5)
-        self.assertEqual({r: p["estado"] for r, p in self.posts().items()}, {"facebook": "duvida", "tiktok": "publicado"})
+        self.assertEqual(
+            {r: p["estado"] for r, p in self.posts().items()}, {"facebook": "duvida", "tiktok": "publicado"}
+        )
         estado = fila.ler(self.pasta)
         self.assertEqual(fila.com(estado, "duvida", "publicado"), [])
         self.assertEqual(publicar.Rodada(estado, self.pasta, AGORA, {}).saidas(), [])
@@ -262,9 +293,20 @@ class CadaRede(ComRedes):
         dados = {"video": "v.mp4", "titulo": "Long one", "descricao": "d.txt", "miniatura": "m.png", "legenda": "l.srt"}
         dados |= {"canal": youtube_falso.CANAL, "privacidade": "unlisted", "para_criancas": False, "duracao_s": 2.5}
         srt = "1\n00:00:00,000 --> 00:00:02,000\nHi\n"
-        for nome, corpo in {"v.mp4": VIDEO, "d.txt": b"All of it.", "m.png": b"\x89PNG1", "l.srt": srt.encode(), "p.json": json.dumps(dados).encode()}.items():
+        for nome, corpo in {
+            "v.mp4": VIDEO,
+            "d.txt": b"All of it.",
+            "m.png": b"\x89PNG1",
+            "l.srt": srt.encode(),
+            "p.json": json.dumps(dados).encode(),
+        }.items():
             (self.raiz / nome).write_bytes(corpo)
-        pedido = {"origem": "aberta", "quando": AGORA.isoformat(), "pacote": str(self.raiz / "p.json"), "redes": {"youtube": {}}}
+        pedido = {
+            "origem": "aberta",
+            "quando": AGORA.isoformat(),
+            "pacote": str(self.raiz / "p.json"),
+            "redes": {"youtube": {}},
+        }
         with mock.patch.object(pacotes, "problemas", return_value=[]):
             numero = self.mexer(lambda e: item.incluir(e, pedido, self.pasta, AGORA))[0]["item"]
             self.votar(f"{numero}: Aprovar")
@@ -323,7 +365,15 @@ class DuranteASubida(ComRedes):
 
     def test_ja_saiu_a_mao_segura(self):
         def a_mao(numero, rede):
-            linha = {"quando": AGORA.isoformat(), "rede": rede, "conta": "a", "peca": None, "chave": "no gravity, no sink. #space", "id": "m", "link": "l"}
+            linha = {
+                "quando": AGORA.isoformat(),
+                "rede": rede,
+                "conta": "a",
+                "peca": None,
+                "chave": "no gravity, no sink. #space",
+                "id": "m",
+                "link": "l",
+            }
             with open(self.pasta / saiu.ARQUIVO, "a", encoding="utf-8") as arquivo:
                 arquivo.write(json.dumps(linha) + "\n")
 
@@ -340,7 +390,11 @@ class OItem(ComRedes):
     def test_so_a_fila_muda_a_privacidade_do_video(self):
         fila_api, alvo = ApiDaFila(None), "https://youtube.googleapis.com/youtube/v3/videos?part=status"
         fila_api.conferir_destino("PUT", alvo)
-        for api, metodo, url in ((Api(None), "PUT", alvo), (fila_api, "PUT", alvo + "&id=1"), (fila_api, "DELETE", alvo)):
+        for api, metodo, url in (
+            (Api(None), "PUT", alvo),
+            (fila_api, "PUT", alvo + "&id=1"),
+            (fila_api, "DELETE", alvo),
+        ):
             with self.subTest(api=type(api).__name__, metodo=metodo, url=url), self.assertRaises(ErroDeEnvio):
                 api.conferir_destino(metodo, url)
 
@@ -371,10 +425,14 @@ class OItem(ComRedes):
         cortes = [{"nome": "corte-1", "textos_revisados": True}, {"nome": "corte-2", "textos_revisados": False}]
         (saida / "escolha.json").write_text(json.dumps({"cortes": cortes}))
         pedido = item.do_corte(saida, "corte-1", AGORA.isoformat(), ("youtube", "facebook", "tiktok"))
-        self.assertEqual(pedido["redes"], {
-            "youtube": {"titulo": "Um #Shorts", "texto": "texto 1 de shorts"},
-            "facebook": {"texto": "Um\n\ntexto 1 de shorts"}, "tiktok": {"texto": "texto 1 de tiktok"},
-        })
+        self.assertEqual(
+            pedido["redes"],
+            {
+                "youtube": {"titulo": "Um #Shorts", "texto": "texto 1 de shorts"},
+                "facebook": {"texto": "Um\n\ntexto 1 de shorts"},
+                "tiktok": {"texto": "texto 1 de tiktok"},
+            },
+        )
         self.assertEqual(len(self.mexer(lambda e: item.incluir(e, pedido, self.pasta, AGORA))), 3)
         with self.assertRaisesRegex(ValueError, "não foram revisados"):
             item.do_corte(saida, "corte-2", AGORA.isoformat(), ("tiktok",))
