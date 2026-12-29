@@ -160,7 +160,7 @@ class Observado(MedidorCase):
         self.assertEqual((medida["observado"]["turnos"], medida["observado"]["tokens"]), (1, 2))
 
     def test_hora_invalida_sem_gasto_nao_derruba_a_medicao(self):
-        for marca in ("ontem", None, 5):
+        for marca in ("ontem", None, 5, "0001-01-01T00:00:00Z"):
             medida = self.medir(turno(marca, 9, "astra"), turno(marca, 0), turno("2026-12-26T12:00:01Z", 40000))
             self.assertEqual(medida["observado"]["turnos"], 1, marca)
             self.assertEqual(medida["dias"][0]["usd"], 1.0)

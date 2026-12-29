@@ -67,7 +67,7 @@ def dia_do_turno(marca, gasto):
     try:
         quando = crew.datetime.datetime.fromisoformat(marca.replace("Z", "+00:00")).timestamp()
         return hora_do_dono(quando).strftime("%Y-%m-%d")
-    except (ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError, AttributeError, OverflowError):
         if gasto:
             raise
         return None
