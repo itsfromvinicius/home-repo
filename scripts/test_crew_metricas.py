@@ -75,6 +75,25 @@ SEGUNDA = [linha("session", 30, version=3, id="t-job"), linha("model_change", 30
            resposta(25, (4, 10, 4000, 0)), compactacao(24, 152000), ferramenta(20)]
 
 
+ANTERIOR = [linha("session", 121, version=3, id="t-velha"), *PRIMEIRA[1:]]
+COLETAS = ("RecolherTest.test_grava_so_os_fechados_sem_linha_e_com_sessao", "TabelaTest.test_abertos_entram_medidos_agora_sem_gravar",
+           "HostTest.test_worker_da_vps_e_medido_la_e_a_linha_chega_aqui")
+CLOSES = ("CloseTest.test_o_close_grava_a_linha_com_tokens_compactacoes_e_a_categoria_da_pr", "CloseTest.test_sem_pr_a_linha_diz_se_a_branch_entrou",
+          "CloseTest.test_o_close_nao_falha_quando_o_github_nao_responde")
+
+
+@contextlib.contextmanager
+def relogio_atrasado(segundos):
+    class Relogio(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return (AGORA + datetime.timedelta(seconds=segundos)).astimezone(tz)
+
+    falso = types.SimpleNamespace(datetime=Relogio, timedelta=datetime.timedelta, timezone=datetime.timezone)
+    with mock.patch.object(sys.modules[__name__], "datetime", falso):
+        yield
+
+
 def gravar(caminho, linhas):
     os.makedirs(os.path.dirname(caminho), exist_ok=True)
     with open(caminho, "w", encoding="utf-8") as f:
@@ -118,8 +137,17 @@ class Base(CrewCase):
 
     def worker(self, nome, **campos):
         padrao = dict(pane="w4:p%s" % nome, branch="pi/" + nome, task=nome, worktree=os.path.join(self.home, "worktrees", "Test-" + nome).replace("\\", "/"),
-                      started=(datetime.datetime.now().astimezone() - datetime.timedelta(hours=2)).isoformat(timespec="seconds"))
+                      started=(AGORA.astimezone() - datetime.timedelta(hours=2)).isoformat(timespec="seconds"))
         return self.add_worker(name=nome, **dict(padrao, **campos))
+
+    def worker_na_vps(self, linhas):
+        vps = os.path.join(self.tmp, "vps", "home")
+        trabalho = vps + "/worktrees/Test-v"
+        gravar(os.path.join(vps, ".local", "share", "crew", "pi-agent", "sessions", crew_sessao.pasta_da_sessao(trabalho), "1.jsonl"), linhas)
+        with open(os.path.join(self.tmp, "fake_ssh.py"), "w", encoding="utf-8") as f:
+            f.write(remoto.FAKE_SSH)
+        os.environ.update(FAKE_VPS_HOME=vps, CREW_SSH=json.dumps([sys.executable, "-I", os.path.join(self.tmp, "fake_ssh.py")]))
+        return self.worker("v", host="vps", worktree=trabalho)
 
     def gravadas(self):
         caminho = os.path.join(self.state, "metricas.jsonl")
@@ -277,16 +305,40 @@ class ChiefTest(Base):
 
 class HostTest(Base):
     def test_worker_da_vps_e_medido_la_e_a_linha_chega_aqui(self):
-        vps = os.path.join(self.tmp, "vps", "home")
-        trabalho = vps + "/worktrees/Test-v"
-        gravar(os.path.join(vps, ".local", "share", "crew", "pi-agent", "sessions", crew_sessao.pasta_da_sessao(trabalho), "1.jsonl"), PRIMEIRA)
-        with open(os.path.join(self.tmp, "fake_ssh.py"), "w", encoding="utf-8") as f:
-            f.write(remoto.FAKE_SSH)
-        os.environ.update(FAKE_VPS_HOME=vps, CREW_SSH=json.dumps([sys.executable, "-I", os.path.join(self.tmp, "fake_ssh.py")]))
-        meta = self.worker("v", host="vps", worktree=trabalho)
+        meta = self.worker_na_vps(PRIMEIRA)
         medida = self.metricas.medida(meta)
         self.assertEqual((medida["turnos"], medida["entrada"], medida["cache_lido"]), (2, 6, 6000))
-        self.assertIsNone(self.metricas.medida(dict(meta, worktree=vps + "/worktrees/outro")))
+        self.assertIsNone(self.metricas.medida(dict(meta, worktree=meta["worktree"] + "-outro")))
+
+
+class SessaoAnteriorTest(Base):
+    def test_recolher_e_abertos_recusam_sessao_criada_antes_do_worker(self):
+        meta = self.worker("a")
+        self.sessao(meta, ANTERIOR)
+        self.assertNotIn("a (aberto)", self.metricas_cmd(abertos=True)[1])
+        self.crew.write_meta(dict(meta, closed=meta["started"]))
+        resultado, _ = self.metricas_cmd(recolher=True)
+        self.assertEqual((resultado["gravados"], resultado["sem_sessao"]), ([], ["a"]))
+        self.assertEqual(self.gravadas(), [])
+
+    def test_host_recusa_sessao_criada_antes_do_worker(self):
+        self.assertIsNone(self.metricas.medida(self.worker_na_vps(ANTERIOR)))
+
+
+class RelogioTest(unittest.TestCase):
+    def rodar_antes_e_depois_dos_20_minutos(self, nomes):
+        for minutos in (19, 21):
+            with self.subTest(minutos=minutos), relogio_atrasado(minutos * 60):
+                resultado = unittest.TestResult()
+                unittest.defaultTestLoader.loadTestsFromNames(nomes, sys.modules[__name__]).run(resultado)
+                self.assertEqual(resultado.testsRun, len(nomes))
+                self.assertEqual([str(teste) for teste, _ in resultado.failures + resultado.errors], [])
+
+    def test_os_tres_casos_de_coleta_nao_dependem_do_atraso(self):
+        self.rodar_antes_e_depois_dos_20_minutos(COLETAS)
+
+    def test_o_close_nao_depende_do_atraso(self):
+        self.rodar_antes_e_depois_dos_20_minutos(CLOSES)
 
 
 class FechaNoHostTest(unittest.TestCase):
