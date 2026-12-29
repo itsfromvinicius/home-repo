@@ -4,7 +4,7 @@ from scripts.fabrica import despacho as d
 
 
 class Executor:
-    fontes, artefato, erro = ("wiki/index.md",), "", None
+    fontes, artefato, erro = ("fonte-1",), "", None
     ao_consultar = ao_executar = staticmethod(lambda: None)
 
     def __init__(self, **campos):
@@ -17,6 +17,7 @@ class Executor:
         return self.fontes
 
     def executar(self, pedido, fontes):
+        self.recebidas = fontes
         self.chamadas.append("executar")
         if self.erro:
             raise self.erro
@@ -55,8 +56,20 @@ class IdaEVolta(unittest.TestCase):
         um = rodar(pedido(d.GRILL), grill)
         rodar(pedido(d.RESEARCH), pesquisa)
         self.assertEqual(grill.chamadas, ["consultar", "executar"])
-        self.assertEqual(um.fontes, ("wiki/index.md",))
+        self.assertEqual(um.fontes, ("fonte-1",))
+        self.assertEqual(grill.recebidas, um.fontes)
         self.assertEqual(pesquisa.chamadas, ["executar"])
+
+    def test_fontes_precisam_ser_uma_colecao_de_referencias_opacas(self):
+        for fontes in ("texto", ["a", "pasta/arquivo"], ["a b"], [""], [3], ["a" * 65], {"fonte": 1}):
+            with self.subTest(fontes=fontes):
+                executor = Executor(fontes=fontes)
+                um = rodar(pedido(d.GRILL), executor)
+                self.assertEqual((um.estado, um.fontes, executor.chamadas), (d.FALHOU, (), ["consultar"]))
+        fontes = ["A_1", "b" * 64]
+        executor = Executor(fontes=fontes)
+        um = rodar(pedido(d.GRILL), executor)
+        self.assertEqual((um.estado, um.fontes, executor.recebidas), (d.AGUARDANDO, tuple(fontes), tuple(fontes)))
 
     def test_grill_sem_fonte_nao_pergunta(self):
         executor = Executor(fontes=())
@@ -126,6 +139,23 @@ class Repeticao(unittest.TestCase):
         um = rodar(pedido(d.TASK, tentativa=2), executor, recibos=(falha,))
         self.assertEqual((um.estado, um.tentativa), (d.CONCLUIDO, 2))
 
+    def test_falha_depois_do_efeito_tambem_deixa_recibo(self):
+        for valor in (None, 42, [], False, "falha-na-leitura"):
+            with self.subTest(valor=valor):
+                executor = Executor(artefato=valor)
+
+                def versao(executor=executor, valor=valor):
+                    if executor.chamadas and valor == "falha-na-leitura":
+                        raise OSError("detalhe reservado")
+                    return "v1"
+
+                tarefa = pedido(d.TASK)
+                um = d.despachar(tarefa, executor, versao)
+                self.assertEqual((um.estado, um.artefato), (d.FALHOU, ""))
+                self.assertNotIn("detalhe reservado", str(um))
+                self.assertIs(rodar(tarefa, executor, recibos=(um,)), um)
+                self.assertEqual(executor.chamadas, ["executar"])
+
     def test_evento_atrasado_devolve_a_falha_mais_nova(self):
         um = rodar(pedido(d.TASK), Executor(erro=OSError()))
         dois = um._replace(tentativa=2)
@@ -149,7 +179,7 @@ class Resposta(unittest.TestCase):
             with self.subTest(tipo=tipo):
                 espera = rodar(pedido(tipo), executor_de(tipo))
                 executor = Executor()
-                respostas = (d.Resposta("969", "v1"),)
+                respostas = (d.Resposta("969", "v1", tipo),)
                 um = rodar(pedido(tipo), executor, recibos=(espera,), respostas=respostas)
                 self.assertEqual((um.estado, um.fontes, um.artefato), (d.CONCLUIDO, espera.fontes, espera.artefato))
                 self.assertIs(rodar(pedido(tipo), executor, recibos=(espera, um), respostas=respostas), um)
@@ -157,20 +187,68 @@ class Resposta(unittest.TestCase):
 
     def test_pergunta_ja_respondida_nao_volta_mesmo_sem_recibo(self):
         executor = Executor()
-        um = rodar(pedido(d.GRILL), executor, respostas=(d.Resposta("969", "v1"),))
+        um = rodar(pedido(d.GRILL), executor, respostas=(d.Resposta("969", "v1", d.GRILL),))
         self.assertEqual((um.estado, executor.chamadas), (d.CONCLUIDO, []))
 
     def test_resposta_de_outra_versao_mapa_ou_ticket_nao_vale(self):
-        for outra in (d.Resposta("969", "v0"), d.Resposta("969", "v1", "1"), d.Resposta("1", "v1")):
+        for outra in (
+            d.Resposta("969", "v0", d.GRILL),
+            d.Resposta("969", "v1", d.GRILL, "1"),
+            d.Resposta("1", "v1", d.GRILL),
+        ):
             with self.subTest(outra=outra):
                 um = rodar(pedido(d.GRILL), Executor(), respostas=(outra,))
                 self.assertEqual(um.estado, d.AGUARDANDO)
+
+    def test_no_mapa_so_a_resposta_da_etapa_e_do_mapa_conclui(self):
+        for tipo, outro in ((d.PROTOTYPE, d.GRILL), (d.GRILL, d.PROTOTYPE)):
+            with self.subTest(tipo=tipo):
+                etapa = pedido(tipo, mapa="926")
+                espera = rodar(etapa, executor_de(tipo))
+                certa = d.Resposta("969", "v1", tipo, "926")
+                executor = Executor()
+                for errada in (certa._replace(tipo=outro), certa._replace(mapa=""), certa._replace(mapa="outro")):
+                    self.assertIs(rodar(etapa, executor, recibos=(espera,), respostas=(errada,)), espera)
+                fim = rodar(etapa, executor, recibos=(espera,), respostas=(certa,))
+                self.assertTrue(d.libera(fim, "v1"))
+                self.assertEqual(fim.artefato, espera.artefato)
+                self.assertEqual(executor.chamadas, [])
+
+    def test_resposta_sozinha_nao_substitui_prototipo_ou_nova_tentativa(self):
+        etapa = pedido(d.PROTOTYPE)
+        respostas = (d.Resposta("969", "v1", d.PROTOTYPE),)
+        executor = executor_de(d.PROTOTYPE)
+        espera = rodar(etapa, executor, respostas=respostas)
+        self.assertEqual((espera.estado, executor.chamadas), (d.AGUARDANDO, ["executar"]))
+        self.assertFalse(d.libera(espera, "v1"))
+        falha = rodar(etapa, Executor())
+        for estado in (d.FALHOU, d.SUPERADO):
+            antes = falha._replace(estado=estado, artefato="art-antigo")
+            self.assertIs(rodar(etapa, executor, recibos=(antes,), respostas=respostas), antes)
+        self.assertEqual(executor.chamadas, ["executar"])
+        nova = rodar(etapa._replace(tentativa=2), executor, recibos=(falha,), respostas=respostas)
+        self.assertEqual((nova.estado, nova.tentativa), (d.AGUARDANDO, 2))
+
+    def test_prototipo_invalido_guardado_nao_libera(self):
+        etapa = pedido(d.PROTOTYPE)
+        resposta = d.Resposta("969", "v1", d.PROTOTYPE)
+        espera = rodar(etapa, executor_de(d.PROTOTYPE))
+        for campos in ({"artefato": ""}, {"artefato": "a/b"}, {"contrato": d.CONTRATO + 1}):
+            for estado in (d.AGUARDANDO, d.CONCLUIDO):
+                with self.subTest(campos=campos, estado=estado):
+                    antes = espera._replace(estado=estado, **campos)
+                    self.assertFalse(d.libera(antes, "v1"))
+                    executor = Executor()
+                    fim = rodar(etapa, executor, recibos=(antes,), respostas=(resposta,))
+                    self.assertIs(fim, antes)
+                    self.assertFalse(d.libera(fim, "v1"))
+                    self.assertEqual(executor.chamadas, [])
 
     def test_resposta_nao_dispensa_o_trabalho_de_pesquisa_e_tarefa(self):
         for tipo in (d.RESEARCH, d.TASK):
             with self.subTest(tipo=tipo):
                 executor = Executor()
-                rodar(pedido(tipo), executor, respostas=(d.Resposta("969", "v1"),))
+                rodar(pedido(tipo), executor, respostas=(d.Resposta("969", "v1", tipo),))
                 self.assertEqual(executor.chamadas, ["executar"])
 
 
@@ -187,6 +265,7 @@ class ConteudoMudou(unittest.TestCase):
         executor = Executor(ao_consultar=lambda: versao.__setitem__(0, "v2"))
         um = d.despachar(pedido(d.GRILL), executor, lambda: versao[0])
         self.assertEqual((um.estado, executor.chamadas), (d.SUPERADO, ["consultar"]))
+        self.assertEqual(um.fontes, ("fonte-1",))
 
     def test_superado_so_repete_com_tentativa_nova(self):
         velho = rodar(pedido(d.TASK), Executor())._replace(estado=d.SUPERADO)

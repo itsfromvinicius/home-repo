@@ -1,7 +1,7 @@
 import re
 from typing import NamedTuple
 
-CONTRATO = 1
+CONTRATO = 2
 RESEARCH, PROTOTYPE, GRILL, TASK = "research", "prototype", "grill-with-docs", "task"
 TIPOS = (RESEARCH, PROTOTYPE, GRILL, TASK)
 ESPERAM_RESPOSTA = (PROTOTYPE, GRILL)
@@ -23,6 +23,7 @@ class Pedido(NamedTuple):
 class Resposta(NamedTuple):
     ticket: str
     versao: str
+    tipo: str
     mapa: str = ""
 
 
@@ -76,15 +77,22 @@ def anterior(pedido, recibos):
 
 
 def respondido(pedido, respostas):
-    return pedido.tipo in ESPERAM_RESPOSTA and Resposta(pedido.ticket, pedido.versao, pedido.mapa) in respostas
+    resposta = Resposta(pedido.ticket, pedido.versao, pedido.tipo, pedido.mapa)
+    return pedido.tipo in ESPERAM_RESPOSTA and resposta in respostas
+
+
+def referencia(valor):
+    return isinstance(valor, str) and REFERENCIA.fullmatch(valor) is not None
 
 
 def concluir_respondido(pedido, antes):
-    if antes is None:
+    if pedido.tipo == GRILL and antes is None:
         return recibo(pedido, CONCLUIDO)
-    if antes.estado == CONCLUIDO:
-        return antes
-    return recibo(pedido, CONCLUIDO, fontes=antes.fontes, artefato=antes.artefato)
+    if antes is None or antes.contrato != CONTRATO or antes.estado == CONCLUIDO:
+        return None
+    if pedido.tipo == PROTOTYPE and (antes.estado != AGUARDANDO or not referencia(antes.artefato)):
+        return None
+    return antes._replace(estado=CONCLUIDO, motivo="")
 
 
 def superado(pedido, fontes):
@@ -96,7 +104,7 @@ def falhou(pedido, motivo, fontes):
 
 
 def entregar(pedido, artefato, fontes):
-    if artefato and not REFERENCIA.fullmatch(artefato):
+    if artefato != "" and not referencia(artefato):
         return falhou(pedido, "o artefato não é uma referência opaca", fontes)
     if pedido.tipo == PROTOTYPE and not artefato:
         return falhou(pedido, "o protótipo não gerou artefato", fontes)
@@ -108,17 +116,18 @@ def executar(pedido, executor, versao_atual):
     fontes = ()
     try:
         if pedido.tipo == GRILL:
-            fontes = tuple(executor.consultar(pedido))
-            if not fontes:
-                return falhou(pedido, "nenhuma fonte consultada antes de perguntar", fontes)
+            consulta = executor.consultar(pedido)
+            if not isinstance(consulta, (list, tuple)) or not consulta or not all(map(referencia, consulta)):
+                return falhou(pedido, "fontes ausentes ou inválidas", ())
+            fontes = tuple(consulta)
             if versao_atual() != pedido.versao:
                 return superado(pedido, fontes)
         artefato = executor.executar(pedido, fontes)
+        if versao_atual() != pedido.versao:
+            return superado(pedido, fontes)
+        return entregar(pedido, artefato, fontes)
     except Exception as erro:
         return falhou(pedido, f"o executor falhou: {type(erro).__name__}", fontes)
-    if versao_atual() != pedido.versao:
-        return superado(pedido, fontes)
-    return entregar(pedido, artefato, fontes)
 
 
 def despachar(pedido, executor, versao_atual, guardado=SEM_GUARDADO):
@@ -127,11 +136,18 @@ def despachar(pedido, executor, versao_atual, guardado=SEM_GUARDADO):
         return recibo(pedido, RECUSADO, motivo=motivo)
     antes = anterior(pedido, guardado.recibos)
     if respondido(pedido, guardado.respostas):
-        return concluir_respondido(pedido, antes)
+        concluido = concluir_respondido(pedido, antes)
+        if concluido is not None:
+            return concluido
     if antes and not (antes.estado in PEDEM_TENTATIVA_NOVA and pedido.tentativa > antes.tentativa):
         return antes
     return executar(pedido, executor, versao_atual)
 
 
 def libera(um, versao_atual):
-    return um.contrato == CONTRATO and um.estado == CONCLUIDO and um.versao == versao_atual
+    return (
+        um.contrato == CONTRATO
+        and um.estado == CONCLUIDO
+        and um.versao == versao_atual
+        and (um.tipo != PROTOTYPE or referencia(um.artefato))
+    )

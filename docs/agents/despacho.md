@@ -6,8 +6,8 @@
 
 - `despachar(pedido, executor, versao_atual, guardado)`, com `Guardado(recibos, respostas)`. Quem chama decide versão, permissão (`autorizado`) e liberação (`liberado`); sem os dois, nenhum tipo age.
 - `versao_atual()` devolve a versão do conteúdo agora. É lida antes e depois de executar.
-- O executor tem `consultar(pedido)`, só para o grill, que devolve os nomes das fontes, e `executar(pedido, fontes)`, que devolve a referência do artefato ou `""`.
-- A referência do artefato é opaca (letras, números, `_` e `-`): sem caminho nem conteúdo. O protótipo sem artefato falha.
+- O executor tem `consultar(pedido)`, só para o grill, que devolve uma lista ou tupla de referências das fontes, e `executar(pedido, fontes)`, que devolve a referência do artefato ou `""`.
+- Cada referência de fonte ou artefato é opaca (1 a 64 letras ASCII, números, `_` e `-`): sem caminho nem conteúdo. O protótipo sem artefato falha.
 
 | Estado | Quando |
 |---|---|
@@ -19,7 +19,8 @@
 
 - Só `libera(recibo, versao)` solta quem depende: `concluido`, mesma versão, mesmo contrato.
 - Quem chama guarda os recibos. Com o recibo guardado, o evento repetido volta o mesmo recibo. `falhou` e `superado` só rodam de novo com `tentativa` maior.
-- `Resposta(ticket, versao, mapa)` diz que o Dono já respondeu; o texto da resposta não passa por aqui. Protótipo entregue não é voto.
+- No contrato 2, `Resposta(ticket, versao, tipo, mapa)` identifica a etapa respondida, sem o texto. No grill, a resposta evita repetir a pergunta mesmo sem recibo. Para concluir um protótipo, a resposta precisa de um recibo `aguardando` do mesmo contrato com referência válida. Entrega não é voto; resposta não comprova entrega.
+- Se a leitura da versão depois do efeito falhar ou a saída não for texto, a tentativa deixa recibo de falha. A referência identifica o artefato; cabe ao executor verificar se ele existe.
 
 ## Limites
 
