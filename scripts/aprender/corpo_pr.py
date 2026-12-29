@@ -8,6 +8,11 @@ TITULO = f"## {registro.SECAO_DA_PROVA}"
 RISCO = "Merge Danger"
 ROTULOS = ("**Door:** ", "**Blast Radius:** ", "**Atenção:** ", "**Categoria:** ")
 SECOES = ("Summary", "Evidence", RISCO, registro.SECAO_DA_PROVA)
+ROTULOS_DO_RISCO = (*ROTULOS, "**Muda o produto:**")
+REPOSITORIO = "itsfromvinicius/home-repo"
+TITULO_FIXO = "título fixo"
+CAMPO_DO_MODELO = "campo do modelo"
+TEXTO_LIVRE = "texto livre"
 
 
 class Invalido(ValueError):
@@ -49,7 +54,7 @@ def _campos_do_risco(linhas, rotulos):
     campos = [linha for linha in secao if linha.crua.startswith(rotulos)]
     if len(campos) != len(rotulos) or not all(c.crua.startswith(r) for c, r in zip(campos, rotulos)):
         raise Invalido(f"{RISCO} não traz uma vez cada, em negrito e nesta ordem: {' '.join(rotulos)}")
-    if registro.falta_da_issue(secao[secao.index(campos[-1]) + 1 :], "itsfromvinicius/home-repo"):
+    if registro.falta_da_issue(secao[secao.index(campos[-1]) + 1 :], REPOSITORIO):
         raise Invalido("depois da Categoria falta Sem issue ou Closes com a URL completa")
     return campos
 
@@ -91,3 +96,41 @@ def metadados(corpo, head):
     if originais.count(campo) != 1 or originais.count(TITULO) != 1:
         raise Invalido(f"a linha {campo} ou {TITULO} se repete")
     return {originais.index(campo) + 1, originais.index(TITULO) + 1}
+
+
+def _bloco_do_cartao(linhas):
+    secao = md.trecho_da_secao(linhas, CARTAO)
+    fim = next((i for i, linha in enumerate(secao) if linha.nivel), len(secao))
+    return [linha for linha in secao[:fim] if linha.crua.strip()]
+
+
+def _linha_da_issue(linha):
+    return registro.falta_da_issue([linha], REPOSITORIO) is None
+
+
+def _campos_da_prova(linhas):
+    secao = md.trecho_da_secao(linhas, registro.SECAO_DA_PROVA)
+    prova = [linha for linha in secao if registro.linhas_da_prova([linha])]
+    depois = registro.marca_de_prova_depois([linha.texto for linha in prova])
+    rotulos = ("Head", *(registro.CAMPOS_DA_PROVA_DEPOIS if depois else ()))
+    return [
+        linha
+        for linha in prova
+        if registro.marca_de_prova_depois([linha.texto]) or any(md.valores_de([linha.texto], r) for r in rotulos)
+    ]
+
+
+def _campos_do_modelo(linhas):
+    cartao = _bloco_do_cartao(linhas) if _tem_cartao(linhas) else []
+    secao = md.trecho_da_secao(linhas, RISCO)
+    risco = [linha for linha in secao if linha.crua.startswith(ROTULOS_DO_RISCO) or _linha_da_issue(linha)]
+    return [linha for linha in (*cartao, *risco, *_campos_da_prova(linhas)) if linha.vale]
+
+
+def origens(corpo):
+    linhas = md.linhas_do_corpo(corpo)
+    campos = {id(linha) for linha in _campos_do_modelo(linhas)}
+    return {
+        numero: TITULO_FIXO if linha.nivel in (1, 2) else CAMPO_DO_MODELO if id(linha) in campos else TEXTO_LIVRE
+        for numero, linha in enumerate(linhas, 1)
+    }

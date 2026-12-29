@@ -3,10 +3,11 @@ import os
 import re
 import subprocess
 import sys
+from io import BytesIO
 from itertools import count
 from pathlib import Path
 
-from scripts.aprender import barrar, corpo_pr, fontes
+from scripts.aprender import barrar, corpo_pr, fontes, head_publico
 from scripts.coletor import filtro
 
 PERSONA = Path.home() / "video-dados/persona"
@@ -24,10 +25,20 @@ TUDO_QUE_SOBE = "--tudo-que-sobe"
 CORPO = "--corpo-pr"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
+DIFF = "diff"
+SEM_CLASSE = "origem não classificada"
+CONSELHOS = {
+    DIFF: "reescreva a linha; o nome do arquivo N sai em: git ls-files --full-name :/ | sed -n 'Np'",
+    corpo_pr.TEXTO_LIVRE: "reescreva a linha apontada",
+    corpo_pr.CAMPO_DO_MODELO: "confira o valor do campo; não dá para dizer se coincidiu no rótulo ou no valor",
+    corpo_pr.TITULO_FIXO: "reescrever não resolve; interrompa a publicação e leve ao chief, sem dispensa",
+    SEM_CLASSE: "não foi possível classificar; interrompa a publicação",
+}
+SEM_ORIGEM = "; não foi possível classificar a origem"
 
 
 def _git(*args):
-    pedido = ["git", "-c", "core.quotepath=false", *args]
+    pedido = ["git", "--no-replace-objects", "-c", "core.quotepath=false", *args]
     return subprocess.run(pedido, capture_output=True, text=True, check=True, errors="replace").stdout
 
 
@@ -121,6 +132,62 @@ def _nas_listas(linhas, persona):
         )
 
 
+def _do_sistema(*comando, entrada=None):
+    ambiente = os.environ | {"PATH": os.defpath}
+    return subprocess.run(comando, input=entrada, env=ambiente, capture_output=True, check=True, timeout=10).stdout
+
+
+def _linhas_publicadas(commit):
+    git = ("git", "--no-replace-objects", "-c", "protocol.allow=never")
+    formato = "--format=%(objectmode) %(objectname)"
+    arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
+    arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
+    pedido = b"".join(sha + b"\n" for sha in arquivos)
+    lote = BytesIO(_do_sistema(*git, "cat-file", "--batch", entrada=pedido))
+    for sha in arquivos:
+        objeto, tipo, tamanho = lote.readline().split()
+        if objeto != sha or tipo != b"blob":
+            raise ValueError
+        dados = lote.read(int(tamanho))
+        if lote.read(1) != b"\n":
+            raise ValueError
+        if b"\0" in dados:
+            continue
+        try:
+            yield from dados.decode("utf-8").split("\n")
+        except UnicodeDecodeError:
+            continue
+
+
+def _publicadas(candidatas):
+    if not candidatas or os.name != "posix":
+        return set()
+    consulta = ["gh", "api", "--hostname", "github.com", "repos/itsfromvinicius/home-repo/git/ref/heads/main"]
+    try:
+        commit = _do_sistema(*consulta, "--jq", ".object.sha").decode("ascii").strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return set()
+        publicadas = _no_commit(candidatas, commit)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return set()
+    restantes = candidatas - publicadas
+    if restantes and (head := head_publico.da_pr_aberta(_do_sistema)):
+        try:
+            publicadas.update(_no_commit(restantes, head))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return publicadas
+    return publicadas
+
+
+def _no_commit(candidatas, commit):
+    faltam = candidatas.copy()
+    for linha in _linhas_publicadas(commit):
+        faltam.difference_update(sequencias(linha))
+        if not faltam:
+            break
+    return candidatas - faltam
+
+
 def _nas_mensagens(linhas, persona, mesa):
     procuradas = {}
     for arquivo, numero, texto in linhas:
@@ -132,7 +199,7 @@ def _nas_mensagens(linhas, persona, mesa):
         palavras = _palavras(texto)
         for tamanho in tamanhos:
             reais.update(grama for grama in _gramas(palavras, tamanho) if grama in procuradas)
-    for sequencia in reais:
+    for sequencia in reais - _publicadas(reais):
         yield from ((*onde, "frase de mensagem real") for onde in procuradas[sequencia])
 
 
@@ -176,35 +243,72 @@ def _conferir(mensagem, persona, mesa, modo):
     lados = _lados()
     base = _base_na_main(lados)
     if not (modo or _da_area(base)):
-        return []
+        return [], []
     novas = _novas(lados, base)
     texto, metadados = _texto(mensagem, modo)
     prosa = [linha for linha in texto if linha[1] not in metadados]
     listas = _nas_listas([*novas, *texto], persona)
-    return sorted({*listas, *_nas_mensagens([*novas, *prosa], persona, mesa)})
+    return sorted({*listas, *_nas_mensagens([*novas, *prosa], persona, mesa)}), texto
 
 
-def _recusar(motivo):
-    print(f"commit recusado: {motivo}\n{DESLIGAR}", file=sys.stderr)
+def _recusar(motivo, saida=DESLIGAR):
+    print("\n".join(filter(None, (f"commit recusado: {motivo}", saida))), file=sys.stderr)
     return 1
+
+
+def _onde(arquivo, numero, do_corpo, versionados):
+    try:
+        if arquivo != MENSAGEM:
+            posicao = versionados.index(arquivo.rstrip("\t")) + 1
+            return DIFF, f"diff, arquivo {posicao}, linha {numero}"
+        return do_corpo[numero], f"{do_corpo[numero]}, linha {numero}"
+    except (KeyError, ValueError):
+        pass
+    return SEM_CLASSE, f"{SEM_CLASSE}, linha {numero}"
+
+
+def _mapas(texto):
+    try:
+        do_corpo = corpo_pr.origens("\n".join(linha for _, _, linha in texto))
+        return do_corpo, _git("ls-files", "-z", "--full-name", ":/").split("\0")
+    except Exception:
+        return {}, []
+
+
+def _recusar_por_origem(achados, texto):
+    do_corpo, versionados = _mapas(texto)
+    presentes = set()
+    for arquivo, numero, tipo in achados:
+        origem, onde = _onde(arquivo, numero, do_corpo, versionados)
+        presentes.add(origem)
+        print(f"vazamento: {onde}: {tipo}", file=sys.stderr)
+    for origem, conselho in CONSELHOS.items():
+        if origem in presentes:
+            print(f"{origem}: {conselho}", file=sys.stderr)
+    return _recusar("não publique este corpo; o repositório é público", saida=None)
 
 
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
     pedidos = argumentos or sys.argv[1:]
+    modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
+    saida, sem_origem = (None, SEM_ORIGEM) if modo == CORPO else (DESLIGAR, "")
     try:
-        modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
         if modo == CORPO and pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
             raise corpo_pr.Invalido(f"use {TUDO_QUE_SOBE} {CORPO} <arquivo>, nesta ordem")
-        achados = _conferir(Path(pedidos[-1]), persona, mesa, modo)
+        achados, texto = _conferir(Path(pedidos[-1]), persona, mesa, modo)
     except corpo_pr.Invalido as falta:
-        return _recusar(f"corpo da PR não conferido: {falta}")
+        return _recusar(f"corpo da PR não conferido: {falta}{sem_origem}", saida)
     except barrar.SemListas as falta:
-        return _recusar(f"não dá para conferir: {falta}")
+        return _recusar(f"não dá para conferir: {falta}{sem_origem}", saida)
     except Exception as erro:
-        return _recusar(f"a conferência quebrou ({type(erro).__name__})")
+        return _recusar(f"a conferência quebrou ({type(erro).__name__}){sem_origem}", saida)
+    if not achados:
+        return 0
+    if modo == CORPO:
+        return _recusar_por_origem(achados, texto)
     for arquivo, numero, tipo in achados:
         print(f"vazamento: {arquivo}:{numero}: {tipo}", file=sys.stderr)
-    return _recusar("reescreva as linhas apontadas; o repositório é público") if achados else 0
+    return _recusar("reescreva as linhas apontadas; o repositório é público")
 
 
 if __name__ == "__main__":

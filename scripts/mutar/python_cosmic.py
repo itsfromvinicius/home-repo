@@ -42,11 +42,18 @@ def ruido(operador):
     return familia == "ExceptionReplacer" or (para in trocas and de not in trocas)
 
 
-def _descartar(banco, linhas):
+def _fica(item, linhas, so):
+    return any(
+        toca(m, linhas) and not ruido(m.operator_name) and (so is None or (m.operator_name, m.occurrence) in so)
+        for m in item.mutations
+    )
+
+
+def _descartar(banco, linhas, so=None):
     from cosmic_ray.work_item import WorkerOutcome, WorkResult
 
     itens = list(banco.work_items)
-    fora = [i.job_id for i in itens if not any(toca(m, linhas) and not ruido(m.operator_name) for m in i.mutations)]
+    fora = [i.job_id for i in itens if not _fica(i, linhas, so)]
     if fora:
         banco.set_multiple_results(
             fora, WorkResult(worker_outcome=WorkerOutcome.SKIPPED, output="fora das linhas mudadas ou troca de ruído")
@@ -70,6 +77,7 @@ def _mutante(arquivo, spec, resultado):
     estado = ESTADOS.get(getattr(desfecho, "value", None), "nao_rodado")
     mutante = {
         "arquivo": arquivo,
+        "id": [spec.operator_name, spec.occurrence],
         "linha": spec.start_pos[0],
         "operador": spec.operator_name,
         "codigo": codigo,
@@ -154,7 +162,7 @@ def mutar(pedido):
     cfg.write_text(configuracao(arquivo, pedido.comando, pedido.limite_s), encoding="utf-8")
     _cosmic(copia, "init", str(cfg), str(sessao))
     with use_db(sessao, WorkDB.Mode.open) as banco:
-        total, ficam = _descartar(banco, pedido.linhas)
+        total, ficam = _descartar(banco, pedido.linhas, pedido.so)
     jobs = sorted(ficam, key=lambda job: (ficam[job].start_pos, ficam[job].operator_name, job))
     resultados = _executar(pedido, cfg, sessao, jobs) if jobs and time.monotonic() < pedido.fim else {}
     return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items()]
