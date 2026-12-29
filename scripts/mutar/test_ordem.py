@@ -3,6 +3,7 @@ import os
 import subprocess
 import unittest
 from importlib.util import find_spec
+from unittest import mock
 
 from scripts.mutar import aqui, ordem
 from scripts.mutar.apoio_de_teste_mutar import Repo
@@ -114,6 +115,15 @@ class Ordem(Repo):
         self.assertEqual(self.rodar(coletar=True)[0], 0)
         linhas = json.loads((self.mapas / ordem.nome_do_mapa("m.py")).read_text())["linhas"]
         self.assertEqual(linhas["6"], ["test_m.D.test_copia"])
+
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_teste_quebrado_fora_da_linha_mudada_reprova(self):
+        self.commitar(test_n="import m\nimport modulo_que_nao_existe\n")
+        self.mudar("x * 2", "2 * x")
+        with mock.patch.dict(os.environ):
+            dados = aqui.rodar(self.raiz, "HEAD", lambda _: (0, []), aqui.Limites(60, 1, lambda _: None))
+        self.assertIn("os testes de m.py falham sem mutante", " ".join(dados["problemas"]))
+        self.assertIn("modulo_que_nao_existe", " ".join(dados["problemas"]))
 
     def test_quem_matou_na_linha_roda_primeiro_no_proximo_mutante(self):
         self.mudar("x * 2", "x * 5")

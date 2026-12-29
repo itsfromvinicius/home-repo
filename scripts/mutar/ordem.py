@@ -211,7 +211,7 @@ def coletar(pasta, arquivo, testes):
     if cobertura:
         _vigiar_filhos(cegos)
     codigo = rodar_testes(testes, {})
-    if cobertura:
+    if cobertura and codigo == 0:
         try:
             _gravar_mapa(cobertura, pasta, arquivo, cegos)
         except Exception as erro:  # noqa: BLE001
