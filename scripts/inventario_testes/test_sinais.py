@@ -41,6 +41,8 @@ class Assercoes(unittest.TestCase):
             "self.assertTrue()",
             "self.assertTrue(x == x < y)",
             "self.assertTrue(x > x)",
+            "self.assertTrue(x != x)",
+            "assert x is not x",
             "self.fail('x')",
         ):
             self.assertEqual(vistos(linha), [], linha)
