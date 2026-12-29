@@ -203,9 +203,10 @@ def juntar(vez):
     if alvo and alvo[0] == "invalido":
         return entregar_a_pessoa(vez, "Closes sem entrega integral neste head")
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
-    if not codigo:
-        print(resultado_mescla.recibo(vez, atual))
-    else:
+    depois = vez.cliente.pedir("GET", f"pulls/{numero}")
+    if not codigo or depois.get("merged") or depois["auto_merge"]:
+        print(resultado_mescla.recibo(vez.cliente, atual, depois))
+    elif depois["state"] == "open" and depois["head"]["sha"] == vez.head:
         motivo = dito.splitlines()[-1][:200] if dito else codigo
         entregar_a_pessoa(vez, f"o GitHub recusou o merge automático ({motivo})", falha=True)
 
