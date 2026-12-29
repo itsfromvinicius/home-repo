@@ -17,6 +17,8 @@ Mutants run in parallel, one process per runner core, each on its own copy of th
 
 Survivors get a second pass: only they run again, against the tests of the modules that import the file directly. The first pass is unchanged, and the second shares the same deadline: what it cannot finish comes out `PARCIAL`, naming the tests left out.
 
+**Make linked tests independent.** Selection can skip or reorder tests. If a test depends on their order or on state another test leaves behind, it can fail even without the mutation. That failure counts as a false kill. Give each test its own setup and cleanup, then check that it passes on its own and in the suite.
+
 ## Read each survivor
 
 One round: fix what the survivors show, run again once, and list what is left in the PR body; a leftover survivor does not hold the merge.

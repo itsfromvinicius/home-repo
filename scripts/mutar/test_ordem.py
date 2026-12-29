@@ -169,6 +169,23 @@ class Ordem(Repo):
         self.assertIn("os testes de m.py falham sem mutante", " ".join(dados["problemas"]))
         self.assertIn("modulo_que_nao_existe", " ".join(dados["problemas"]))
 
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_nao_publicar_mapa_parcial(self):
+        self.mudar("x * 2", "x * 5")
+        self.assertEqual(self.rodar(coletar=True)[0], 1)
+        self.assertFalse((self.mapas / ordem.nome_do_mapa("m.py")).exists())
+
+    def test_parar_apos_falha(self):
+        self.commitar(test_n="import m\nimport modulo_que_nao_existe\n")
+        self.mudar("x * 2", "2 * x")
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(aqui, "_medir_com_a_carga_dos_mutantes", return_value=None) as medir,
+        ):
+            dados = aqui.rodar(self.raiz, "HEAD", limites=aqui.Limites(60, 1, lambda _: None))
+        medir.assert_not_called()
+        self.assertIn("modulo_que_nao_existe", " ".join(dados["problemas"]))
+
     def test_quem_matou_na_linha_roda_primeiro_no_proximo_mutante(self):
         self.mudar("x * 2", "x * 5")
         self.assertEqual(self.rodar(), (1, ["nada", "dobro"]))
