@@ -16,7 +16,8 @@ def processar(crew, evento):
             if not acao:
                 raise crew.Fail("rodadas", "ação desconhecida: %r" % evento.get("acao"))
             recibo = acao(crew, evento)
-            cartoes = [crew.module("crew_decisoes").cartao(d, None) for d in fila(crew, evento["issue"])]
+            cartao = crew.module("crew_decisoes").cartao
+            cartoes = [cartao(d, None) for d in decisoes_que_faltam(crew, evento["issue"])]
             lavish_falso.publicar(crew.STATE, evento["issue"], cartoes)
         except crew.Fail as e:
             recibo = dict(resultado="recusado", motivo=e.error)
@@ -94,11 +95,11 @@ def agir(crew, evento):
     return dict(resultado="salvo", recibo=codigo, resposta=salva["resposta"])
 
 
-def fila(crew, issue):
+def decisoes_que_faltam(crew, issue):
     abertas = [d for d in crew.module("crew_decisoes").separar()[0] if d.get("issue") == issue]
     return sorted(abertas, key=lambda d: d.get("depois") or 0)
 
 
 def proxima(crew, issue):
-    faltam = fila(crew, issue)
+    faltam = decisoes_que_faltam(crew, issue)
     return faltam[0]["id"].split("/", 1)[1] if faltam else None
