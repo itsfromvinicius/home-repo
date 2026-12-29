@@ -242,10 +242,10 @@ index 00000000..b8dc0d18
 +    return mapa(topo["jobs"], "jobs", 2)
 diff --git a/scripts/prova_dos_checks/shell.py b/scripts/prova_dos_checks/shell.py
 new file mode 100644
-index 00000000..10891766
+index 00000000..80c63752
 --- /dev/null
 +++ b/scripts/prova_dos_checks/shell.py
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,58 @@
 +import os
 +import re
 +import shutil
@@ -260,7 +260,7 @@ index 00000000..10891766
 +ERRO_DESVIADO = re.compile(r"[<>]&|&>|\|&")
 +USADA = re.compile(r"(?:\$\{?[#!]?|-v +)([A-Za-z_]\w*)")
 +DO_RUNNER = re.compile(r"(?:GITHUB|RUNNER|ACTIONS)_")
-+ATRIBUIDA = re.compile(r"(?:^|[\s;])(?:for +)?([A-Za-z_]\w*)(?:=| +in )")
++ATRIBUIDA = re.compile(r"(?:^|[\s;])(?:for +)?([A-Za-z_]\w*)(?:=[^\s;]*| +in )")
 +
 +
 +def _ambiente(valores, vazia):
@@ -269,9 +269,13 @@ index 00000000..10891766
 +
 +
 +def conferir(roteiro, definidas):
-+    proprias = {nome for nome in ATRIBUIDA.findall(roteiro) if not DO_RUNNER.match(nome)}
-+    conhecidas = {"CI", "GITHUB_ACTIONS", *definidas, *proprias}
-+    estranhas = sorted(set(USADA.findall(roteiro)) - conhecidas)
++    desde = {}
++    for achado in ATRIBUIDA.finditer(roteiro):
++        if not DO_RUNNER.match(achado[1]):
++            desde.setdefault(achado[1], achado.end())
++    desde |= dict.fromkeys(("CI", "GITHUB_ACTIONS", *definidas), 0)
++    usos = USADA.finditer(roteiro)
++    estranhas = sorted({uso[1] for uso in usos if uso.start() < desde.get(uso[1], len(roteiro))})
 +    if estranhas:
 +        raise Inconclusivo(f"o run usa variável que o controle não define: {', '.join(estranhas)}")
 +    if ERRO_DESVIADO.search(roteiro):

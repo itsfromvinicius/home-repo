@@ -1,9 +1,9 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..957db7e4
+index 00000000..904d7c0f
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,219 @@
 +import shutil
 +import subprocess
 +import unittest
@@ -113,6 +113,7 @@ index 00000000..957db7e4
 +        casos = (
 +            (CADEIA, CADEIA.replace("success", "$OK").replace("test", "OK=success\n          test", 1)),
 +            (CADEIA, f"OK=1; [[ -v OK && -v CI ]]\n          {CADEIA}"),
++            (CADEIA, f'A=1;B=$A; test "$B" = 1\n          {CADEIA}'),
 +            (CADEIA, 'for r in "$REGRAS" "$TESTES" "${NAVEGADOR}"; do test "$r" = success; done'),
 +            ("    if: always()\n", "    if: ${{ always() }}\n"),
 +            ("needs: [regras, testes, navegador]", "needs:\n      - regras\n      - testes\n      - navegador"),
@@ -191,6 +192,12 @@ index 00000000..957db7e4
 +            with self.subTest(linha=linha):
 +                roteiro = f"{linha}\n          {CADEIA}"
 +                self.assertIn("variável que o controle não define", self.conferir(trocado(CADEIA, roteiro)))
++
++    def test_variavel_lida_antes_de_atribuida_nao_vira_verde(self):
++        for linha in ('if [ -n "${HOME:-}" ]; then exit 0; fi; HOME=x', 'HOME=${HOME:-x}; test "$HOME" = x || exit 0'):
++            with self.subTest(linha=linha):
++                motivo = self.conferir(trocado(CADEIA, f"{linha}\n          {CADEIA}"))
++                self.assertIn("variável que o controle não define: HOME", motivo)
 +
 +    def test_expressao_no_run_nao_e_executada_como_texto(self):
 +        roteiro = f"echo '${{{{ github.ref }}}}'\n          {CADEIA}"
