@@ -132,6 +132,11 @@ class Medidas(unittest.TestCase):
             (1.0, 0, 4, 0), (claude["custo_usd"], claude["sem_custo"], claude["duracao_s"], claude["sem_duracao"])
         )
 
+    def test_custo_e_duracao_zero_valem_e_sem_resposta_nao_julga(self):
+        medida = do_braco([caso(gpt={"custo_usd": 0, "duracao_s": 0, "quota": "antes", "rota": None})])
+        campos = ("custo_usd", "duracao_s", "acordo", "atraso")
+        self.assertEqual((0, 0, None, None), tuple(medida[campo] for campo in campos))
+
     def test_quota_antes_do_efeito_nao_conta_como_desacordo(self):
         um = caso("a", gpt={"quota": "antes", "rota": None, "texto": None})
         relatorio = medir([um, caso("b", claude={"rota": "chief"})])
