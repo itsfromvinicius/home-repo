@@ -52,7 +52,8 @@ def abrir(crew, evento):
         if nova["versao_da_intencao"] <= atuais.get(nova["id"], {}).get("versao_da_intencao", 0):
             continue
         limpa = dict(decisoes.LIMPA, **dict.fromkeys(crew.module("crew_slide").CAMPOS))
-        estado = dict(limpa, at=decisoes.agora().isoformat(), status="open", answer=None, answered_at=None, depois=0)
+        agora = decisoes.agora().isoformat()
+        estado = dict(limpa, at=agora, reaberta_at=agora, status="open", answer=None, answered_at=None, depois=0)
         decisoes.gravar(dict(estado, **nova, worker="chief", para="dono"))
         gravadas += 1
     cartoes = [decisoes.cartao(crew.decisions()[n["id"]], None) for n in novas]
@@ -74,14 +75,14 @@ def conferir_envio(crew, evento):
     d = decisoes.achar(ident(evento.get("issue"), evento.get("pergunta")))
     if evento.get("versao") != d["versao_da_intencao"]:
         raise crew.Fail("rodadas", "voto vencido: a pergunta está na versão %s" % d["versao_da_intencao"])
-    decisoes.conferir_aberta(d, dict(versao=d["at"]))
+    decisoes.conferir_aberta(d, dict(versao=d["reaberta_at"]))
     return d
 
 
 def agir(crew, evento):
     d = conferir_envio(crew, evento)
     decisoes = crew.module("crew_decisoes")
-    pedido = dict(id=d["id"], versao=d["at"])
+    pedido = dict(id=d["id"], versao=d["reaberta_at"])
     if evento["acao"] == "pular":
         decisoes.pular(dict(pedido, modo="depois"))
         decisoes.gravar(dict(id=d["id"], evento=evento["envio"]))

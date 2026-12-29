@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import shutil
@@ -190,6 +191,15 @@ class Recusas(Ensaio):
 
         self.assertIsNone(self.decisoes()["q1"]["trava"])
         self.assertEqual(self.recibo(voto("q1", "e2", versao=2))["resposta"], "Sim")
+
+    def test_a_pergunta_espera_mais_de_sete_dias(self):
+        self.recibo(rodada())
+        antes = (datetime.datetime.now().astimezone() - datetime.timedelta(days=8)).isoformat()
+        with open(os.path.join(self.estado, "decisions.jsonl"), "a", encoding="utf-8") as f:
+            f.writelines(json.dumps(dict(id="901/" + nome, at=antes)) + "\n" for nome in TIPOS)
+
+        self.assertEqual(self.recibo(rodada())["proxima"], "q1")
+        self.assertEqual(self.recibo(voto("q1", "e1"))["proxima"], "q2")
 
     def test_a_proxima_pergunta_e_sempre_da_mesma_issue(self):
         self.recibo(rodada(pergunta("q1")))
