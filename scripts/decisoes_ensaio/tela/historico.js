@@ -75,7 +75,7 @@
   }
 
   painel.append(voltar, criar("h2", "Concluídos"));
-  painel.append(criar("p", "Dados de ensaio: nada aqui é real.", "historico-aviso"), busca, conta, lista);
+  painel.append(criar("p", "Ensaio: os mapas são inventados.", "historico-aviso"), busca, conta, lista);
   busca.addEventListener("input", procurar);
   globalThis.addEventListener("keydown", semVoto, true);
   doc.querySelector("header").prepend(abrir);
