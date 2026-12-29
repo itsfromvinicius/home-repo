@@ -1,9 +1,9 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..8b0c7c40
+index 00000000..61722f80
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,234 @@
 +import shutil
 +import subprocess
 +import unittest
@@ -114,6 +114,8 @@ index 00000000..8b0c7c40
 +            (CADEIA, CADEIA.replace("success", "$OK").replace("test", "OK=success\n          test", 1)),
 +            (CADEIA, f"OK=1; [[ -v OK && -v CI ]]\n          {CADEIA}"),
 +            (CADEIA, f'A=1;B=$A; test "$B" = 1\n          {CADEIA}'),
++            (CADEIA, f'A=1; test "$A" = 1; A=2; test "$A" = 2\n          {CADEIA}'),
++            (CADEIA, f"$CI\n          {CADEIA}"),
 +            (CADEIA, 'for r in "$REGRAS" "$TESTES" "${NAVEGADOR}"; do test "$r" = success; done'),
 +            ("    if: always()\n", "    if: ${{ always() }}\n"),
 +            ("needs: [regras, testes, navegador]", "needs:\n      - regras\n      - testes\n      - navegador"),
@@ -196,7 +198,12 @@ index 00000000..8b0c7c40
 +                self.assertIn("variável que o controle não define", self.conferir(trocado(CADEIA, roteiro)))
 +
 +    def test_variavel_lida_antes_de_atribuida_nao_vira_verde(self):
-+        for linha in ('if [ -n "${HOME:-}" ]; then exit 0; fi; HOME=x', 'HOME=${HOME:-x}; test "$HOME" = x || exit 0'):
++        for linha in (
++            'if [ -n "${HOME:-}" ]; then exit 0; fi; HOME=x',
++            'HOME=${HOME:-x}; test "$HOME" = x || exit 0',
++            'for HOME in ${HOME:-x}; do test "$HOME" = x || exit 0; done',
++            'for HOME in "${HOME:-x}"; do test "$HOME" = x || exit 0; done',
++        ):
 +            with self.subTest(linha=linha):
 +                motivo = self.conferir(trocado(CADEIA, f"{linha}\n          {CADEIA}"))
 +                self.assertIn("variável que o controle não define: HOME", motivo)
