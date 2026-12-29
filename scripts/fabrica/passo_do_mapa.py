@@ -57,7 +57,9 @@ def resolvido(mapa, numero):
 def do_ticket(mapa, ticket):
     versao = versao_de(ticket.conteudo)
     provas = {
-        f"{um.ticket}@{um.versao}" for um in mapa.recibos if um.mapa == mapa.numero and um.ticket in ticket.bloqueadores
+        f"{um.numero}@{versao_de(um.conteudo)}"
+        for um in mapa.tickets
+        if um.numero in ticket.bloqueadores and resolvido(mapa, um.numero)
     }
     dependencias = tuple(encaminhar.Dependencia(n, not resolvido(mapa, n)) for n in ticket.bloqueadores)
     motivo = Motivo.ESCOLHA if etapa_da_etiqueta(ticket) == PERGUNTAR else Motivo.DEPENDENCIA
@@ -75,8 +77,10 @@ def do_ticket(mapa, ticket):
 
 def liberacao(mapa, ticket, etapa):
     caso = do_ticket(mapa, ticket)
-    if encaminhar.abertas(caso):
-        return encaminhar.classificar(caso)
+    pendentes = encaminhar.abertas(caso)
+    if pendentes:
+        nomes = ", ".join(pendentes)
+        return encaminhar.esperar(f"depende de {nomes}", f"receber os recibos atuais de {nomes}")
     if ticket.numero not in mapa.liberados:
         return encaminhar.esperar("fora da fronteira", f"a fronteira liberar {ticket.numero}")
     if caso.travas or etapa == PERGUNTAR:
@@ -107,7 +111,8 @@ def passos(mapa, vistas=frozenset()):
         saida = passo(mapa, ticket)
         if saida.tipo == NADA:
             continue
-        marca = encaminhar.chave(do_ticket(mapa, ticket), saida)
+        identidade = ticket._replace(bloqueadores=()) if saida.tipo == ENCERRAR else ticket
+        marca = encaminhar.chave(do_ticket(mapa, identidade), saida)
         if marca not in vistas:
             novos[marca] = Encaminhamento(saida, marca, (ticket.numero,))
     return list(novos.values())

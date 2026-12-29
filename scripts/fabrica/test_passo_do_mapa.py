@@ -60,6 +60,20 @@ class MapaDe921(unittest.TestCase):
         self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS)))
         self.assertEqual({}, rodada.evento(mapa_921(*reversed(RESPOSTAS), *RESPOSTAS)))
 
+    def test_historico_do_bloqueador_nao_repete_a_tarefa(self):
+        velho = recibo("#923", conteudo="antigo")
+        completo = mapa_921(*RESPOSTAS)
+        historico = mapa_921(*RESPOSTAS, velho)
+        for antes, depois in ((completo, historico), (historico, completo)):
+            with self.subTest(antes=antes):
+                rodada = Rodada()
+                self.assertEqual(EXECUTAR, rodada.evento(antes)["#925"][0])
+                self.assertEqual({}, rodada.evento(depois))
+
+    def test_espera_pelos_recibos_atuais_nao_por_fechamento(self):
+        for mapa, nomes in ((mapa_921(), "#923, #924"), (mapa_921(RESPOSTAS[0]), "#924")):
+            self.assertEqual(f"receber os recibos atuais de {nomes}", passo(mapa, TAREFA_925).retomar_quando)
+
     def test_conteudo_mudado_invalida_so_a_resposta_afetada(self):
         rodada = Rodada()
         rodada.evento(mapa_921())
@@ -110,6 +124,15 @@ class CasoDe926(unittest.TestCase):
         self.assertEqual(ENCERRAR, rodada.evento(mapa)["#927"][0])
         self.assertEqual({}, rodada.evento(mapa))
         self.assertEqual(ENCERRAR, passo(mapa, pesquisa._replace(etapa=None)).tipo)
+
+    def test_encerramento_independe_dos_recibos_dos_bloqueadores(self):
+        pesquisa = ticket("#927", "research", PESQUISAR, bloqueadores=("#923",))
+        mapa = mapa_921(recibo("#927"), tickets=(PERGUNTA_923, pesquisa))
+        rodada = Rodada()
+        self.assertEqual(ENCERRAR, rodada.evento(mapa)["#927"][0])
+        self.assertEqual({}, rodada.evento(mapa._replace(recibos=(*mapa.recibos, recibo("#923")))))
+        outro = mapa._replace(numero="#999", recibos=(recibo("#927", mapa="#999"),))
+        self.assertEqual(ENCERRAR, rodada.evento(outro)["#927"][0])
 
     def test_cada_etapa_pedida(self):
         casos = (
