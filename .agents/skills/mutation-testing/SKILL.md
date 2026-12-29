@@ -13,7 +13,7 @@ description: Mutation testing of the lines you changed in this repo, with `pytho
 
 The mutants run on GitHub Actions, never on this machine: the command pushes a throwaway `medida/mutar-*` branch, waits, prints the report and deletes the branch. **The command publishes your uncommitted code on a temporary branch of a public repo.** The commit hooks and the private-conversation check run first on exactly what will be sent; a refusal, or a check that cannot run, sends nothing. Unpushed commits go squashed, without their history.
 
-Mutants run in parallel, one process per runner core, each on its own copy of the repo; the Actions log shows the progress. After 24 min the run stops and prints a `PARCIAL` report that says what did not run and never passes: split the change, or make the linked tests faster. `--prazo <seconds>` and `--processos <n>` lower those two limits.
+Mutants run in parallel, one process per runner core, each on its own copy of the repo; the Actions log shows the progress. A bigger Python change is split across up to 4 machines (`--maquinas <n>` sets how many), and a missing machine report never passes. Each Python mutant runs only the tests that reach its line; where coverage cannot tell, it runs the whole test files and an `AVISO` names the lines. After 24 min the run stops and prints a `PARCIAL` report that says what did not run and never passes: split the change, or make the linked tests faster. `--prazo <seconds>` and `--processos <n>` lower those two limits.
 
 ## Read each survivor
 
