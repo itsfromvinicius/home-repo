@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+from io import BytesIO
 from itertools import count
 from pathlib import Path
 
@@ -131,38 +132,48 @@ def _nas_listas(linhas, persona):
         )
 
 
+def _do_sistema(*comando, entrada=None):
+    ambiente = os.environ | {"PATH": os.defpath}
+    return subprocess.run(comando, input=entrada, env=ambiente, capture_output=True, check=True, timeout=10).stdout
+
+
+def _linhas_publicadas(commit):
+    git = ("git", "--no-replace-objects")
+    formato = "--format=%(objectmode) %(objectname)"
+    arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
+    arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
+    pedido = b"".join(sha + b"\n" for sha in arquivos)
+    lote = BytesIO(_do_sistema(*git, "cat-file", "--batch", entrada=pedido))
+    for sha in arquivos:
+        objeto, tipo, tamanho = lote.readline().split()
+        if objeto != sha or tipo != b"blob":
+            raise ValueError
+        dados = lote.read(int(tamanho))
+        if lote.read(1) != b"\n":
+            raise ValueError
+        if b"\0" in dados:
+            continue
+        try:
+            yield from dados.decode("utf-8").split("\n")
+        except UnicodeDecodeError:
+            continue
+
+
 def _publicadas(candidatas):
-    if not candidatas:
+    if not candidatas or os.name != "posix":
         return set()
     consulta = ["gh", "api", "--hostname", "github.com", "repos/itsfromvinicius/home-repo/git/ref/heads/main"]
     try:
-        resposta = subprocess.run(
-            [*consulta, "--jq", ".object.sha"], capture_output=True, text=True, check=True, timeout=10
-        )
-        commit = resposta.stdout.strip()
+        commit = _do_sistema(*consulta, "--jq", ".object.sha").decode("ascii").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             return set()
-        linhas = _git(
-            "--no-replace-objects",
-            "grep",
-            "-Ih",
-            "--no-color",
-            "--no-line-number",
-            "--no-column",
-            "--no-textconv",
-            "-e",
-            ".",
-            commit,
-            "--",
-            ":/",
-        )
-    except (OSError, UnicodeError, subprocess.SubprocessError):
+        faltam = candidatas.copy()
+        for linha in _linhas_publicadas(commit):
+            faltam.difference_update(sequencias(linha))
+            if not faltam:
+                break
+    except (OSError, ValueError, subprocess.SubprocessError):
         return set()
-    faltam = candidatas.copy()
-    for linha in linhas.split("\n"):
-        faltam.difference_update(sequencias(linha))
-        if not faltam:
-            break
     return candidatas - faltam
 
 

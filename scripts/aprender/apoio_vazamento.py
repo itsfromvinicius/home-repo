@@ -60,7 +60,9 @@ class RepoComAcervo(unittest.TestCase):
         self.gh = self.casa / "bin/gh"
         self.escrever(self.gh, "#!/bin/sh\nexit 1\n")
         self.gh.chmod(0o755)
-        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.gh.parent}{os.pathsep}{os.environ['PATH']}"))
+        self.enterContext(
+            mock.patch.dict(os.environ, GH_TOKEN="", GITHUB_TOKEN="", GH_CONFIG_DIR=str(self.casa / "gh"))
+        )
 
     def escrever(self, arquivo, dados):
         arquivo.parent.mkdir(parents=True, exist_ok=True)
