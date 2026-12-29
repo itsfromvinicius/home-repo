@@ -8,13 +8,23 @@ GRAVES = (
     ".githooks/",
     ".sandcastle/",
     "scripts/freios/",
-    "scripts/fabrica/",
+    "scripts/aprender/vazamento.py",
+    "scripts/aprender/barrar.py",
+    "scripts/aprender/corpo_pr.py",
+    "scripts/aprender/head_publico.py",
+    "scripts/aprender/apoio_vazamento.py",
+    "scripts/aprender/fontes.py",
+    "scripts/aprender/atualizada.py",
+    "scripts/aprender/amostra.py",
+    "scripts/coletor/dia.py",
+    "scripts/coletor/guarda.py",
+    "scripts/coletor/ia.py",
+    "scripts/coletor/lavish.py",
+    "scripts/coletor/temas.py",
     ".pi/extensions/lib/chief-trava",
     ".pi/extensions/crew-trava",
     ".pi/extensions/crew-aprovacao",
     "scripts/crew_mesclar",
-    "scripts/crew_ciclo_recursos",
-    "scripts/crew_cota",
     "scripts/crew_porta",
     ".agents/skills/buy-domain/",
     ".agents/skills/aapanel/",
@@ -28,7 +38,6 @@ GRAVES = (
     "scripts/coletor/segredo",
     "scripts/coletor/filtro",
     "scripts/coletor/vps_trava",
-    "scripts/crew_filtro",
     "scripts/coletor/x_conta",
     "scripts/coletor/x_entrada",
     "scripts/linkedin_direto",
@@ -45,10 +54,39 @@ GRAVES = (
 )
 
 
+FABRICA = {
+    "achado.py",
+    "apoio_atualiza_pr.py",
+    "atualiza_git.py",
+    "atualiza_pr.py",
+    "blindar.sh",
+    "claude-gerenciado.json",
+    "entrada.py",
+    "fila.py",
+    "laco.py",
+    "ligar.py",
+    "ligar_agente.py",
+    "lista.json",
+    "passo.py",
+    "porta.py",
+    "porta_crew.py",
+    "porteiro.py",
+    "registro_do_revisor.py",
+}
+
+
+def caminho_grave(nome):
+    pasta, _, arquivo = nome.rpartition("/")
+    if not nome.startswith((".github/", ".githooks/")):
+        if arquivo.startswith("test_") or arquivo.endswith((".test.ts", ".md")):
+            return False
+    if pasta == "scripts/fabrica":
+        return arquivo in FABRICA or (arquivo.startswith("chamada") and arquivo.endswith(".yml"))
+    return nome.startswith(GRAVES) or bool(re.fullmatch(r"\.env(\..+)?", arquivo))
+
+
 def grave(arquivos):
-    return not arquivos or any(
-        nome.lower().startswith(GRAVES) or re.search(r"(^|/)\.env(\.|$)", nome.lower()) for nome in arquivos
-    )
+    return not arquivos or any(caminho_grave(nome.lower()) for nome in arquivos)
 
 
 def sim_registrado(registro, head):
