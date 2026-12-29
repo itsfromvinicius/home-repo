@@ -15,6 +15,8 @@ def processar(crew, evento):
         try:
             if not acao:
                 raise crew.Fail("rodadas", "ação desconhecida: %r" % evento.get("acao"))
+            if evento.get("issue") in (None, ""):
+                raise crew.Fail("rodadas", "o evento veio sem issue")
             recibo = acao(crew, evento)
             cartao = crew.module("crew_decisoes").cartao
             cartoes = [cartao(d, None) for d in decisoes_que_faltam(crew, evento["issue"])]

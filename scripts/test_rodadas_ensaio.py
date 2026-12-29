@@ -213,6 +213,16 @@ class Recusas(Ensaio):
         self.recusa("tipo desconhecido", rodada(dict(pergunta("q1", versao=2), tipo="implement")))
         self.recusa("2 ou 3 opções", rodada(dict(pergunta("q1", versao=2), slide=slide("Só uma?", ("Sim",)))))
 
+    def test_evento_sem_issue_e_recusado_sem_gravar_nada(self):
+        pagina = os.path.join(self.estado, "superficie-privada.json")
+        eventos = [rodada(), dict(rodada(), perguntas=[]), voto("q1", "e1"), pulo("q1", "e2")]
+        for evento in eventos:
+            ausente = {campo: valor for campo, valor in evento.items() if campo != "issue"}
+            for sem in (ausente, dict(evento, issue=None), dict(evento, issue="")):
+                with self.subTest(evento=sem):
+                    self.recusa("veio sem issue", sem)
+                    self.assertFalse(os.path.exists(pagina))
+
     def test_versao_antiga_da_rodada_nao_volta_a_pergunta(self):
         self.recibo(rodada(pergunta("q1", versao=2)))
 
