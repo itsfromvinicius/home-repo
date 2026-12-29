@@ -41,6 +41,8 @@ class Assercoes(unittest.TestCase):
             "self.assertTrue()",
             "self.assertTrue(x == x < y)",
             "self.assertTrue(x > x)",
+            "self.assertTrue(x != x)",
+            "assert x is not x",
             "self.fail('x')",
         ):
             self.assertEqual(vistos(linha), [], linha)
@@ -50,9 +52,24 @@ class Assercoes(unittest.TestCase):
             "self.assertEqual(self.subir(), self.subir())",
             "self.assertNotEqual(uid(), uid())",
             "assert x == x",
+            "assert x is x",
             "self.assertTrue(x == x)",
         ):
             self.assertEqual(vistos(linha), ["mesma-expressao"], linha)
+
+    def test_assert_false_compara_os_lados_de_uma_diferenca(self):
+        for linha, esperado in (
+            ("self.assertFalse(x != x)", ["mesma-expressao"]),
+            ("self.assertFalse(x is not x)", ["mesma-expressao"]),
+            ("self.assertFalse(selo(a) != selo(b))", ["mesma-funcao"]),
+            ("self.assertFalse(1 != 2)", ["assert-constante"]),
+            ("self.assertFalse(a != b)", []),
+            ("self.assertFalse(selo(a) == selo(b))", []),
+            ("self.assertFalse(x == x)", []),
+            ("self.assertFalse(x != x != y)", []),
+            ("self.assertFalse()", []),
+        ):
+            self.assertEqual(vistos(linha), esperado, linha)
 
     def test_esperado_calculado_pela_mesma_funcao(self):
         self.assertEqual(vistos("self.assertEqual(selo(a), selo(b))"), ["mesma-funcao"])
