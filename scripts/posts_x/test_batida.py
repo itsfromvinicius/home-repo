@@ -77,6 +77,13 @@ class Batida(ComRedes):
         self.assertEqual(self.bater(3, desde=1), [2])
         self.assertEqual(len(self.no_ar("facebook")), 1)
 
+    def test_espaco_do_x_nao_atrasa_outra_rede(self):
+        self.ligar("tiktok")
+        saiu.anotar_na_mao(self.pasta, AGORA.isoformat(), "outro", None)
+        self.por("tiktok", quando=AGORA + 2 * MINUTO)
+        self.assertEqual(self.bater(3), [0, 2])
+        self.assertEqual(len(self.no_ar("tiktok")), 1)
+
     def test_relogio_que_volta_ou_marca_estragada_roda(self):
         self.bater(0)
         self.assertTrue(batida.e_hora(self.pasta, AGORA - MINUTO))
@@ -113,6 +120,10 @@ class NoX(test_publicar.Base):
     def test_marcado_trinta_minutos_depois_do_outro_nao_espera_mais_cinco(self):
         self.marcar((0, "um"), (30, "dois"))
         self.assertEqual(self.minuto_em_que_saiu(36, 3), {1: 0, 2: 31})
+
+    def test_espaco_conta_da_ultima_saida_e_nao_da_primeira(self):
+        self.marcar((0, "um"), (40, "dois"), (52, "tres"))
+        self.assertEqual(self.minuto_em_que_saiu(73, 3), {1: 0, 2: 40, 3: 70})
 
     def test_sim_dado_depois_da_hora_sai_no_minuto_seguinte(self):
         inicio = test_publicar.AGORA
