@@ -22,17 +22,18 @@ GENERICAS = {
     "bool",
     "bytes",
     "dict",
-    "dirname",
-    "dumps",
+    "os.path.dirname",
+    "json.dumps",
     "float",
     "int",
     "len",
     "list",
-    "loads",
+    "json.loads",
     "max",
     "min",
-    "normpath",
-    "realpath",
+    "os.path.normpath",
+    "os.path.realpath",
+    "pathlib.Path",
     "repr",
     "round",
     "set",
@@ -41,10 +42,7 @@ GENERICAS = {
     "sum",
     "tuple",
     "type",
-    "get",
-    "join",
-    "read_bytes",
-    "read_text",
+    "os.path.join",
 }
 PULOS = {"skip", "skipIf", "skipUnless", "expectedFailure"}
 MOTIVOS = {
@@ -117,7 +115,7 @@ def _sinal(no, lados, locais):
     if _espera_diferenca(no):
         return None
     origens = [locais.get(lado.id, lado) if isinstance(lado, ast.Name) else lado for lado in lados]
-    if not all(isinstance(origem, ast.Call) for origem in origens) or _nome(origens[0].func) in GENERICAS:
+    if not all(isinstance(origem, ast.Call) for origem in origens) or ast.unparse(origens[0].func) in GENERICAS:
         return None
     return "mesma-funcao" if ast.dump(origens[0].func) == ast.dump(origens[1].func) else None
 

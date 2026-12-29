@@ -71,6 +71,12 @@ class Assercoes(unittest.TestCase):
         ):
             self.assertEqual(vistos(linha), esperado, linha)
 
+    def test_auxiliar_do_projeto_nao_se_confunde_com_o_da_biblioteca(self):
+        for nome in ("codec.dumps", "codec.loads", "codec.len", "projeto.normpath", "dumps"):
+            self.assertEqual(vistos(f"self.assertEqual({nome}(a), {nome}(b))"), ["mesma-funcao"], nome)
+        for nome in ("json.dumps", "json.loads", "os.path.normpath", "len"):
+            self.assertEqual(vistos(f"self.assertEqual({nome}(a), {nome}(b))"), [], nome)
+
     def test_esperado_calculado_pela_mesma_funcao(self):
         self.assertEqual(vistos("self.assertEqual(selo(a), selo(b))"), ["mesma-funcao"])
         self.assertEqual(vistos("self.assertTrue(selo(a) == selo(b))"), ["mesma-funcao"])
