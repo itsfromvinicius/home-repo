@@ -72,10 +72,37 @@ class Assercoes(unittest.TestCase):
             self.assertEqual(vistos(linha), esperado, linha)
 
     def test_auxiliar_do_projeto_nao_se_confunde_com_o_da_biblioteca(self):
-        for nome in ("codec.dumps", "codec.loads", "codec.len", "projeto.normpath", "dumps"):
+        for nome in ("codec.dumps", "codec.loads", "codec.len", "projeto.normpath", "dumps", "join"):
             self.assertEqual(vistos(f"self.assertEqual({nome}(a), {nome}(b))"), ["mesma-funcao"], nome)
         for nome in ("json.dumps", "json.loads", "os.path.normpath", "len"):
             self.assertEqual(vistos(f"self.assertEqual({nome}(a), {nome}(b))"), [], nome)
+
+    def test_metodo_comum_de_um_objeto_nao_e_funcao_do_projeto(self):
+        for nome in ("self.perfil.read_text", "(raiz / 'a').read_bytes", "' '.join", "dados.get"):
+            self.assertEqual(vistos(f"antes = {nome}(a)", f"self.assertEqual({nome}(b), antes)"), [], nome)
+
+    def test_import_diz_de_quem_e_o_auxiliar(self):
+        for importa, nome, esperado in (
+            ("from json import dumps", "dumps", []),
+            ("from json import dumps as d", "d", []),
+            ("import json as j", "j.loads", []),
+            ("import os", "os.path.join", []),
+            ("import os.path", "os.path.join", []),
+            ("from os.path import dirname", "dirname", []),
+            ("from os.path import realpath", "realpath", []),
+            ("from os import path", "path.join", []),
+            ("from pathlib import Path", "Path", []),
+            ("import pathlib", "pathlib.Path", []),
+            ("from codec import Path", "Path", ["mesma-funcao"]),
+            ("from codec import sorted", "sorted", ["mesma-funcao"]),
+            ("import codec as json", "json.dumps", ["mesma-funcao"]),
+            ("import codec", "codec.get", ["mesma-funcao"]),
+            ("import codec.texto", "codec.texto.join", ["mesma-funcao"]),
+            ("from . import json", "json.dumps", ["mesma-funcao"]),
+            ("from .json import dumps", "dumps", ["mesma-funcao"]),
+        ):
+            linhas = (importa, f"self.assertEqual({nome}(a), {nome}(b))")
+            self.assertEqual(vistos(*linhas), esperado, importa)
 
     def test_esperado_calculado_pela_mesma_funcao(self):
         self.assertEqual(vistos("self.assertEqual(selo(a), selo(b))"), ["mesma-funcao"])
