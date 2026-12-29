@@ -108,17 +108,17 @@ def _importados(arvore):
             nomes.update({item.asname or item.name: f"{modulo}.{item.name}" for item in no.names})
         if isinstance(no, ast.Import):
             nomes.update({item.asname: item.name for item in no.names if item.asname})
-            raizes = [item.name.partition(".")[0] for item in no.names if not item.asname]
-            nomes.update(zip(raizes, raizes))
+            inteiros = [item.name for item in no.names if not item.asname]
+            raizes = [nome.partition(".")[0] for nome in inteiros]
+            nomes.update({nome: nome for nome in inteiros + raizes})
     return nomes
 
 
 def _generica(funcao, importados):
-    escrito = ast.unparse(funcao)
-    raiz, ponto, resto = escrito.partition(".")
-    if raiz in importados:
-        return f"{importados[raiz]}{ponto}{resto}" in GENERICAS
-    return escrito in GENERICAS or (isinstance(funcao, ast.Attribute) and funcao.attr in METODOS)
+    raiz, ponto, resto = ast.unparse(funcao).partition(".")
+    if f"{importados.get(raiz, raiz)}{ponto}{resto}" in GENERICAS:
+        return True
+    return isinstance(funcao, ast.Attribute) and funcao.attr in METODOS and ast.unparse(funcao.value) not in importados
 
 
 def _espera_diferenca(no):

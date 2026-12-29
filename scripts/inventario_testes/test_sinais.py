@@ -98,8 +98,15 @@ class Assercoes(unittest.TestCase):
             ("import codec as json", "json.dumps", ["mesma-funcao"]),
             ("import codec", "codec.get", ["mesma-funcao"]),
             ("import codec.texto", "codec.texto.join", ["mesma-funcao"]),
+            ("import codec.texto", "codec.join", ["mesma-funcao"]),
             ("from . import json", "json.dumps", ["mesma-funcao"]),
             ("from .json import dumps", "dumps", ["mesma-funcao"]),
+            ("import os", "os.environ.get", []),
+            ("import pathlib", "pathlib.Path('a').read_text", []),
+            ("from pathlib import Path", "Path.home().joinpath('a').read_text", []),
+            ("import modulo", "modulo.ARQUIVO.read_bytes", []),
+            ("from projeto import codec", "codec.join", ["mesma-funcao"]),
+            ("import projeto.codec as c", "c.join", ["mesma-funcao"]),
         ):
             linhas = (importa, f"self.assertEqual({nome}(a), {nome}(b))")
             self.assertEqual(vistos(*linhas), esperado, importa)
