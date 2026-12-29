@@ -15,6 +15,8 @@ The mutants run on GitHub Actions, never on this machine: the command pushes a t
 
 Mutants run in parallel, one process per runner core, each on its own copy of the repo; the Actions log shows the progress. After 24 min the run stops and prints a `PARCIAL` report that says what did not run and never passes: split the change, or make the linked tests faster. `--prazo <seconds>` and `--processos <n>` lower those two limits.
 
+Survivors get a second pass: only they run again, against the tests of the modules that import the file directly. The first pass is unchanged, and the second shares the same deadline: what it cannot finish comes out `PARCIAL`, naming the tests left out.
+
 ## Read each survivor
 
 One round: fix what the survivors show, run again once, and list what is left in the PR body; a leftover survivor does not hold the merge.
