@@ -63,9 +63,9 @@ def _quebrados(arvore, lidos):
     achados = set(caminhos.links_markdown(arvore, set(lidos)))
     for caminho, texto in lidos.items():
         achados.update(caminhos.entre_crases(arvore, caminho, texto))
+    antes = {nome: caminhos.quebrados_antes(arvore, nome) for nome in {a for a, _, _ in achados}}
     return tuple(
-        Quebrado(arquivo, linha, citado, not caminhos.ja_quebrado_na_referencia(arvore, arquivo, citado))
-        for arquivo, linha, citado in sorted(achados)
+        Quebrado(arquivo, linha, citado, citado not in antes[arquivo]) for arquivo, linha, citado in sorted(achados)
     )
 
 

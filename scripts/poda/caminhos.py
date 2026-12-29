@@ -3,10 +3,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import unquote
 
+from scripts.freios.links import caminho_do_destino, destinos, linhas_de_prosa
 from scripts.poda.referencia import Recusa, candidatos_de_caminho
-from scripts.poda.texto import linhas_de_prosa
 
 FREIOS = Path(__file__).resolve().parents[1] / "freios" / "freios.py"
 ENTRE_CRASES = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
@@ -28,14 +27,16 @@ def _quebrado_entre_crases(arvore, origem, citado):
     return bool(com_pasta_real) and not any(arvore.ignorado(c) for c in com_pasta_real)
 
 
-def entre_crases(arvore, origem, texto):
-    achados = []
+def citacoes(texto):
     for numero, linha in linhas_de_prosa(texto):
         for trecho in ENTRE_CRASES.findall(linha):
             citado = _caminho_citado(trecho)
-            if citado and _quebrado_entre_crases(arvore, origem, citado):
-                achados.append((origem, numero, citado))
-    return achados
+            if citado:
+                yield numero, citado
+
+
+def entre_crases(arvore, origem, texto):
+    return [(origem, n, c) for n, c in citacoes(texto) if _quebrado_entre_crases(arvore, origem, c)]
 
 
 def links_markdown(arvore, arquivos):
@@ -50,8 +51,12 @@ def links_markdown(arvore, arquivos):
     return [(m["arquivo"], int(m["linha"]), m["destino"]) for m in achados if m["arquivo"] in arquivos]
 
 
-def ja_quebrado_na_referencia(arvore, origem, citado):
-    if citado not in arvore.texto_antes(origem):
-        return False
-    sem_ancora = unquote(re.split(r"[#?]", citado, maxsplit=1)[0])
-    return not any(c in arvore.antes for c in candidatos_de_caminho(origem, sem_ancora))
+def quebrados_antes(arvore, origem):
+    antigo = arvore.renomeados.get(origem, origem)
+    texto = arvore.texto_antes(antigo)
+    quebrados = {c for _, c in citacoes(texto) if not arvore.antes.intersection(candidatos_de_caminho(antigo, c))}
+    for _, destino in destinos(texto):
+        relativo = caminho_do_destino(antigo, destino)
+        if relativo is not None and relativo not in arvore.antes:
+            quebrados.add(destino)
+    return quebrados

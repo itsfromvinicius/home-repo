@@ -1,22 +1,10 @@
 import re
 
-CERCA = re.compile(r"^\s*(```+|~~~+)")
+from scripts.freios.links import linhas_de_prosa
+
 SEPARADOR_DE_TABELA = re.compile(r"^\s*\|?[\s:|-]*-{3,}[\s:|-]*$")
 MARCA_DE_LISTA = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
 LETRAS_MINIMAS = 30
-
-
-def linhas_de_prosa(texto):
-    cerca = ""
-    for numero, linha in enumerate(texto.splitlines(), 1):
-        marca = CERCA.match(linha)
-        if cerca:
-            if marca and marca[1].startswith(cerca):
-                cerca = ""
-        elif marca:
-            cerca = marca[1]
-        else:
-            yield numero, linha
 
 
 def linhas_de_conteudo(texto):

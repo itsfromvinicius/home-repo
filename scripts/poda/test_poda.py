@@ -58,6 +58,29 @@ class Frente(unittest.TestCase):
 
 
 class CaminhoQuebrado(Frente):
+    def test_renomear_guia_preserva_quebras_antigas(self):
+        self.escrever({"docs/a.md": "Veja `docs/agents/falta.md` e [b](nada.md).\n"})
+        self.commitar()
+        self.git("mv", "docs/a.md", "docs/c.md")
+        saida = self.laudo("docs/a.md", "docs/c.md")
+        self.assertIn("docs/c.md:1: docs/agents/falta.md [já na referência]", saida)
+        self.assertIn("docs/c.md:1: nada.md [já na referência]", saida)
+
+    def test_prefixo_de_outra_citacao_nao_e_caminho_antigo(self):
+        self.escrever({"docs/a.md": "`docs/agents/nao.md.txt` e [b](nada.md.txt)\n"})
+        self.commitar()
+        self.escrever({"docs/a.md": "`docs/agents/nao.md` e [b](nada.md)\n"})
+        saida = self.laudo("docs/a.md")
+        self.assertIn("docs/a.md:1: docs/agents/nao.md [novo]", saida)
+        self.assertIn("docs/a.md:1: nada.md [novo]", saida)
+
+    def test_cerca_interna_nao_libera_link_nem_crases(self):
+        bloco = "````md\n```\n`docs/agents/falta.md` e [b](nada.md)\n````\n"
+        self.escrever({"docs/a.md": bloco + "[fora](outro.md)\n"})
+        saida = self.laudo("docs/a.md")
+        self.assertIn("Caminho quebrado (candidatos): 1", saida)
+        self.assertIn("docs/a.md:5: outro.md [novo]", saida)
+
     def test_aponta_crases_e_link_novos(self):
         self.escrever({"docs/a.md": "Leia `docs/agents/decisions.md:9`.\n\nVeja [x](agents/outro.md#parte).\n"})
         saida = self.laudo("docs/a.md")

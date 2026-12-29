@@ -54,6 +54,25 @@ class Arvore:
         self.arquivos_agora = set(filter(None, _git(raiz, "ls-files", "-z", ambiente=self.ambiente).split("\0")))
         self.agora = _com_pastas(self.arquivos_agora)
 
+        self.renomeados = self._renomeados(frente)
+
+    def _renomeados(self, frente):
+        pares = _git(
+            self.raiz,
+            "diff",
+            "--cached",
+            "--find-renames",
+            "--diff-filter=R",
+            "--name-status",
+            "-z",
+            self.ref,
+            "--",
+            *frente,
+            ambiente=self.ambiente,
+        )
+        campos = iter(pares.rstrip("\0").split("\0"))
+        return {novo: antigo for _, antigo, novo in zip(campos, campos, campos)}
+
     def bytes_antes(self, caminho):
         return int(_git(self.raiz, "cat-file", "-s", f"{self.ref}:{caminho}")) if caminho in self.arquivos_antes else 0
 
