@@ -8,6 +8,23 @@ GRAVES = (
     ".githooks/",
     ".sandcastle/",
     "scripts/freios/",
+    "scripts/fabrica/achado.py",
+    "scripts/fabrica/apoio_atualiza_pr.py",
+    "scripts/fabrica/atualiza_git.py",
+    "scripts/fabrica/atualiza_pr.py",
+    "scripts/fabrica/blindar.sh",
+    "scripts/fabrica/claude-gerenciado.json",
+    "scripts/fabrica/entrada.py",
+    "scripts/fabrica/fila.py",
+    "scripts/fabrica/laco.py",
+    "scripts/fabrica/ligar.py",
+    "scripts/fabrica/ligar_agente.py",
+    "scripts/fabrica/lista.json",
+    "scripts/fabrica/passo.py",
+    "scripts/fabrica/porta.py",
+    "scripts/fabrica/porta_crew.py",
+    "scripts/fabrica/porteiro.py",
+    "scripts/fabrica/registro_do_revisor.py",
     "scripts/aprender/vazamento.py",
     "scripts/aprender/barrar.py",
     "scripts/aprender/corpo_pr.py",
@@ -54,34 +71,13 @@ GRAVES = (
 )
 
 
-FABRICA = {
-    "achado.py",
-    "apoio_atualiza_pr.py",
-    "atualiza_git.py",
-    "atualiza_pr.py",
-    "blindar.sh",
-    "claude-gerenciado.json",
-    "entrada.py",
-    "fila.py",
-    "laco.py",
-    "ligar.py",
-    "ligar_agente.py",
-    "lista.json",
-    "passo.py",
-    "porta.py",
-    "porta_crew.py",
-    "porteiro.py",
-    "registro_do_revisor.py",
-}
-
-
 def caminho_grave(nome):
     pasta, _, arquivo = nome.rpartition("/")
     if not nome.startswith((".github/", ".githooks/")):
         if arquivo.startswith("test_") or arquivo.endswith((".test.ts", ".md")):
             return False
     if pasta == "scripts/fabrica":
-        return arquivo in FABRICA or (arquivo.startswith("chamada") and arquivo.endswith(".yml"))
+        return nome in GRAVES or (arquivo.startswith("chamada") and arquivo.endswith(".yml"))
     return nome.startswith(GRAVES) or bool(re.fullmatch(r"\.env(\..+)?", arquivo))
 
 

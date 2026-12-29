@@ -41,14 +41,15 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 - A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
 - Ponha `agent:implement` na issue. Se faltar vaga, não roda o agente: a issue fica com `agent:queued`. Para tirar um pedido da fila, tire a etiqueta do pedido (`agent:queued` ou `agent:implement`).
-- Os limites ficam em `scripts/fabrica/fila.py`: no máximo três implementações em andamento; não se abre trabalho que passe de seis PRs pendentes, contando espaço para as implementações que ainda vão abrir PR. Revisão e conserto de PR têm preferência pelas vagas. Uma PR sai da conta quando não está em rascunho nem em trabalho, o head tem CLEAN, os checks do laço estão verdes e o GitHub não indica conflito nem base defasada.
+- A fila reserva até três implementações e seis lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
 - `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos também repõe eventos perdidos. A promoção usa o `FACTORY_PAT` já existente, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
 - Um achado de PR (`scripts/fabrica/achado.py`) só é implementado depois que a PR entra na main. Se ela fechar sem entrar, a fila fecha o achado. Sem a fila, o porteiro recusa e a etiqueta precisa ser posta de novo.
 - A fila roda só no GitHub Actions. O porteiro segue obrigatório e o job que executa o agente não recebe token de escrita.
 
 ### Verde mescla
 
-- Abertura ou saída de rascunho, na própria casa para main, pelo dono ou pela Fábrica: `agent-loop.yml` relê a PR, confere o head e pede auto-merge preso a esse SHA. Não arma o estoque aberto. Não arma forks. Push de quem não tem escrita, volta a rascunho ou etiqueta de parada desarmam. Para parar uma PR, use `needs-a-human` **antes** do verde: os eventos são assíncronos, não há veto atômico depois que o GitHub começou a mesclar.
+- Ao abrir uma PR ou tirá-la de rascunho, o fluxo confere o SHA e pede a mescla automática. Só vale do dono ou da Fábrica, no mesmo repositório, para a main.
+- Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. Aplique `needs-a-human` cedo: o GitHub pode começar a mescla antes de processar o evento.
 - Em qualquer PR, `Door: two-way` é obrigatório. `agent:blocked`, `needs-a-human`, FINDINGS do head ou `Exige pessoa: sim` sem o sim registrado barram. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No comum, o restante do formulário, a revisão e a prova ALTA são avisos. Sem segunda leitura, erros de intenção e efeitos não cobertos pelos testes podem passar. Caminho novo que passa a publicar, gastar, mexer em contas, apagar dados ou mudar travas precisa entrar na lista da base.
 - No grave valem também o registro completo e CLEAN independente neste head. O implementador pede uma revisão. Se ela fizer commit, vem a conferência; se pedir mudanças, há um conserto e uma conferência. Persistiu o problema, pessoa. Sem nova tentativa automática para falhas de infraestrutura. Caminhos que o agente não pode abrir exigem revisão manual.
