@@ -139,6 +139,22 @@ class Perda(Entrega):
         self.assertEqual(self.herdr.launched, abertos)
 
 
+class RespostaDoDono(Entrega):
+    def dono_resolve(self):
+        aberta = next(d for d in self.decisoes() if d["status"] == "open")
+        self.crew.cmd_answer(types.SimpleNamespace(id=aberta["id"], answer="feito"))
+
+    def test_cada_resposta_do_dono_comeca_uma_contagem_nova(self):
+        for _ in range(self.auto.TENTATIVAS_COM_CONDICAO):
+            self.parar(CREDITO)
+            self.rodar(1)
+            self.dono_resolve()
+            self.parar(CREDITO)
+            self.falhar_a_primeira()
+        self.voltas(1)
+        self.assertEqual(len(self.retomadas()), 1)
+
+
 class RecursoQueFaltaDeNovo(Entrega):
     def test_sem_disco_a_nova_tentativa_espera_sem_gastar_a_contagem(self):
         self.parar(DISCO)

@@ -136,6 +136,7 @@ def pelo_dono(meta, causa, registro):
         if pi_vivo(meta):
             gravar(meta, registro)
         else:
+            registro.update(tentativas=0, avisada=False)
             tentar(meta, registro)
 
 
