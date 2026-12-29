@@ -227,6 +227,8 @@ def desarmar_saida(cliente, atual, ramo):
 
 def proximo_passo(estado, ambiente):
     passo = laco.decidir(estado)
+    if passo.acao == laco.REEXECUTAR and ambiente.get("RECUPERAR_REGISTRO") == porteiro.LIGADA:
+        return laco.Passo(laco.ESPERAR, "a recuperação do Registro confere a tentativa e o parecer")
     if passo.motivo == CONFLITO and ambiente.get("FABRICA_ATUALIZA") == "tudo":
         return laco.Passo(laco.ESPERAR, "aguardando a atualização da branch em conflito")
     return passo

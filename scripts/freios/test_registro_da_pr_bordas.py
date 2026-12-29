@@ -262,6 +262,7 @@ class TesteDoComando(unittest.TestCase):
                 )
                 self.assertEqual(codigo, 1)
                 self.assertIn("::error title=Esperando revisão::", saida)
+                self.assertIn(f"Corpo: {registro_da_pr.versao_do_corpo(pr().corpo)}", saida)
                 with open(resumo, encoding="utf-8") as arquivo:
                     self.assertIn("## Esperando revisão", arquivo.read())
 

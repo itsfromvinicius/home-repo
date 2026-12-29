@@ -15,7 +15,7 @@ concurrency:
 jobs:
   reexecutar:
     name: Reexecutar o Registro da PR
-    if: ${{ github.event.issue.pull_request && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && contains(github.event.comment.body, 'Veredito:') }}
+    if: ${{ !(vars.RECUPERAR_REGISTRO == 'ligada' && vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada' && contains(github.event.issue.labels.*.name, 'agent:loop')) && github.event.issue.pull_request && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && contains(github.event.comment.body, 'Veredito:') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

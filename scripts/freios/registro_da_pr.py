@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -219,6 +220,10 @@ def veredito_que_reprova(todos, head):
     citam = [textos for textos in todos if head in hexas_de(valores_de(textos, "Head"))]
     vereditos = [veredito for textos in citam for veredito in valores_de(textos, "Veredito")]
     return next((veredito for veredito in vereditos if veredito != VEREDITO_LIMPO), None)
+
+
+def versao_do_corpo(corpo):
+    return hashlib.sha256(corpo.encode("utf-8")).hexdigest()
 
 
 class EsperaRevisao(str):
@@ -446,7 +451,7 @@ def main(env):
         return 1
     ok, mensagem = conferir(pr)
     if isinstance(mensagem, EsperaRevisao) and env.get("GITHUB_ACTIONS") == "true":
-        print(f"::error title={mensagem.titulo}::{mensagem.motivo}")
+        print(f"::error title={mensagem.titulo}::{mensagem.motivo} Corpo: {versao_do_corpo(pr.corpo)}")
         if env.get("GITHUB_STEP_SUMMARY"):
             with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as resumo:
                 print(f"## {mensagem.titulo}\n\n{mensagem.motivo}", file=resumo)
