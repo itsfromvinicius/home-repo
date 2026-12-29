@@ -41,6 +41,8 @@ def tipo_de(crew, nome):
 def preparar(crew, issue, pergunta):
     slide = dict(pergunta["slide"])
     crew.module("crew_slide").conferir(slide)
+    if "prazo" in slide:
+        slide["prazo"] = crew.module("crew_slide").conferir_prazo(slide["prazo"])
     titulo = slide.pop("pergunta")
     fixos = dict(id=ident(issue, pergunta["pergunta"]), issue=issue, versao_da_intencao=pergunta["versao"])
     return dict(slide, **tipo_de(crew, pergunta["tipo"]), **fixos, titulo=titulo, question=titulo)

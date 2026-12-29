@@ -216,6 +216,14 @@ class Recusas(Ensaio):
         self.assertEqual(self.recibo(rodada())["proxima"], "q1")
         self.assertEqual(self.recibo(voto("q1", "e1"))["proxima"], "q2")
 
+    def test_prazo_ruim_e_recusado_antes_de_gravar(self):
+        com_prazo = pergunta("q1")
+        com_prazo["slide"]["prazo"] = "amanhã"
+        self.recusa("prazo precisa ser", rodada(com_prazo))
+
+        com_prazo["slide"]["prazo"] = "2027-01-02T10:00"
+        self.assertEqual(self.recibo(rodada(com_prazo))["proxima"], "q1")
+
     def test_a_proxima_pergunta_e_sempre_da_mesma_issue(self):
         self.recibo(rodada(pergunta("q1")))
         self.recibo(dict(rodada(pergunta("q2")), issue=902))
