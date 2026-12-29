@@ -47,7 +47,9 @@ def _do_from(no, pasta, arquivos):
     modulo = _modulo(partes, arquivos) or (_por_nome(".".join(partes), pasta, arquivos) if partes else [])
     filhos = []
     for apelido in no.names:
-        filhos += _modulo([*partes, apelido.name], arquivos) or _por_nome(".".join([*partes, apelido.name]), pasta, arquivos)
+        filhos += _modulo([*partes, apelido.name], arquivos) or _por_nome(
+            ".".join([*partes, apelido.name]), pasta, arquivos
+        )
     return filhos or modulo
 
 
@@ -154,3 +156,13 @@ def testes_ligados(raiz, mudados):
         achados = grafo.diretos({arquivo}) or grafo.pelo_nome(arquivo) or grafo.pelos_importadores(arquivo)
         ligados[arquivo] = sorted(achados, key=lambda t: (not _homonimo(t, arquivo), t))
     return ligados
+
+
+def testes_dos_importadores(raiz, mudados):
+    grafo = Grafo(raiz)
+    maiores = {}
+    for arquivo in mudados:
+        importadores = {c for c in grafo.codigo if not diff.eh_teste(c) and arquivo in grafo.de(c)}
+        achados = grafo.diretos({arquivo} | importadores) + grafo.pelo_nome(arquivo)
+        maiores[arquivo] = sorted(set(achados))
+    return maiores
