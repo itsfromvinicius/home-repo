@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+from io import BytesIO
 from itertools import count
 from pathlib import Path
 
@@ -131,6 +132,51 @@ def _nas_listas(linhas, persona):
         )
 
 
+def _do_sistema(*comando, entrada=None):
+    ambiente = os.environ | {"PATH": os.defpath}
+    return subprocess.run(comando, input=entrada, env=ambiente, capture_output=True, check=True, timeout=10).stdout
+
+
+def _linhas_publicadas(commit):
+    git = ("git", "--no-replace-objects")
+    formato = "--format=%(objectmode) %(objectname)"
+    arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
+    arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
+    pedido = b"".join(sha + b"\n" for sha in arquivos)
+    lote = BytesIO(_do_sistema(*git, "cat-file", "--batch", entrada=pedido))
+    for sha in arquivos:
+        objeto, tipo, tamanho = lote.readline().split()
+        if objeto != sha or tipo != b"blob":
+            raise ValueError
+        dados = lote.read(int(tamanho))
+        if lote.read(1) != b"\n":
+            raise ValueError
+        if b"\0" in dados:
+            continue
+        try:
+            yield from dados.decode("utf-8").split("\n")
+        except UnicodeDecodeError:
+            continue
+
+
+def _publicadas(candidatas):
+    if not candidatas or os.name != "posix":
+        return set()
+    consulta = ["gh", "api", "--hostname", "github.com", "repos/itsfromvinicius/home-repo/git/ref/heads/main"]
+    try:
+        commit = _do_sistema(*consulta, "--jq", ".object.sha").decode("ascii").strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return set()
+        faltam = candidatas.copy()
+        for linha in _linhas_publicadas(commit):
+            faltam.difference_update(sequencias(linha))
+            if not faltam:
+                break
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return set()
+    return candidatas - faltam
+
+
 def _nas_mensagens(linhas, persona, mesa):
     procuradas = {}
     for arquivo, numero, texto in linhas:
@@ -142,8 +188,12 @@ def _nas_mensagens(linhas, persona, mesa):
         palavras = _palavras(texto)
         for tamanho in tamanhos:
             reais.update(grama for grama in _gramas(palavras, tamanho) if grama in procuradas)
+    no_diff = {s for s in reais if any(arquivo != MENSAGEM for arquivo, _ in procuradas[s])}
+    publicadas = _publicadas(no_diff)
     for sequencia in reais:
-        yield from ((*onde, "frase de mensagem real") for onde in procuradas[sequencia])
+        for arquivo, numero in procuradas[sequencia]:
+            if arquivo == MENSAGEM or sequencia not in publicadas:
+                yield arquivo, numero, "frase de mensagem real"
 
 
 def _lados():
