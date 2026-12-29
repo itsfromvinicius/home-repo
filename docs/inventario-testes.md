@@ -22,6 +22,8 @@ Toda linha é uma **candidata**, nunca um defeito.
 | `corpo-repetido` | mesmo corpo, mesmo `setUp`, imports, decoradores e auxiliares do arquivo | nomes que documentam regras diferentes |
 | `pulado` | o teste pode não rodar, conforme a máquina | dependência que o CI tem |
 
+`mesma-funcao` ignora certos nomes genéricos, como `dumps`, `loads`, `get` e `join`, olhando só o último componente. A função do projeto com um desses nomes também fica de fora: `codec.dumps` é ignorada como `json.dumps`, então a ausência de candidata não diz nada sobre ela. A lista é `GENERICAS`, em `scripts/inventario_testes/sinais.py`.
+
 O custo é o do módulo inteiro, de `scripts/freios/tempos.json`. «sem dado» não é zero: o arquivo só guarda módulos de 0,5 s ou mais. O relatório diz também quanto o próprio inventário levou.
 
 ## Cobertura marginal
