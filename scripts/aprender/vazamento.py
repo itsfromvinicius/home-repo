@@ -7,7 +7,7 @@ from io import BytesIO
 from itertools import count
 from pathlib import Path
 
-from scripts.aprender import barrar, corpo_pr, fontes
+from scripts.aprender import barrar, corpo_pr, fontes, head_publico
 from scripts.coletor import filtro
 
 PERSONA = Path.home() / "video-dados/persona"
@@ -38,7 +38,7 @@ SEM_ORIGEM = "; não foi possível classificar a origem"
 
 
 def _git(*args):
-    pedido = ["git", "-c", "core.quotepath=false", *args]
+    pedido = ["git", "--no-replace-objects", "-c", "core.quotepath=false", *args]
     return subprocess.run(pedido, capture_output=True, text=True, check=True, errors="replace").stdout
 
 
@@ -138,7 +138,7 @@ def _do_sistema(*comando, entrada=None):
 
 
 def _linhas_publicadas(commit):
-    git = ("git", "--no-replace-objects")
+    git = ("git", "--no-replace-objects", "-c", "protocol.allow=never")
     formato = "--format=%(objectmode) %(objectname)"
     arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
     arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
@@ -167,13 +167,24 @@ def _publicadas(candidatas):
         commit = _do_sistema(*consulta, "--jq", ".object.sha").decode("ascii").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             return set()
-        faltam = candidatas.copy()
-        for linha in _linhas_publicadas(commit):
-            faltam.difference_update(sequencias(linha))
-            if not faltam:
-                break
+        publicadas = _no_commit(candidatas, commit)
     except (OSError, ValueError, subprocess.SubprocessError):
         return set()
+    restantes = candidatas - publicadas
+    if restantes and (head := head_publico.da_pr_aberta(_do_sistema)):
+        try:
+            publicadas.update(_no_commit(restantes, head))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return publicadas
+    return publicadas
+
+
+def _no_commit(candidatas, commit):
+    faltam = candidatas.copy()
+    for linha in _linhas_publicadas(commit):
+        faltam.difference_update(sequencias(linha))
+        if not faltam:
+            break
     return candidatas - faltam
 
 
@@ -188,12 +199,8 @@ def _nas_mensagens(linhas, persona, mesa):
         palavras = _palavras(texto)
         for tamanho in tamanhos:
             reais.update(grama for grama in _gramas(palavras, tamanho) if grama in procuradas)
-    no_diff = {s for s in reais if any(arquivo != MENSAGEM for arquivo, _ in procuradas[s])}
-    publicadas = _publicadas(no_diff)
-    for sequencia in reais:
-        for arquivo, numero in procuradas[sequencia]:
-            if arquivo == MENSAGEM or sequencia not in publicadas:
-                yield arquivo, numero, "frase de mensagem real"
+    for sequencia in reais - _publicadas(reais):
+        yield from ((*onde, "frase de mensagem real") for onde in procuradas[sequencia])
 
 
 def _lados():

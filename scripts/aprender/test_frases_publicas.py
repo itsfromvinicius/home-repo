@@ -5,7 +5,7 @@ import subprocess
 from unittest import mock
 
 from scripts.aprender import vazamento
-from scripts.aprender.apoio_vazamento import SEM_GANCHO, RepoComAcervo
+from scripts.aprender.apoio_vazamento import REPO, SEM_GANCHO, RepoComAcervo
 from scripts.aprender.test_corpo_pr import COM_CARTAO, HEAD
 
 FRASE = " ".join(("zebras", "bicolores", "avistam", "cometas"))
@@ -14,13 +14,24 @@ CURTA = " ".join(("búfalos", "celestes"))
 ALERTA = "frase de mensagem real"
 
 
-class FrasesPublicas(RepoComAcervo):
+class RepoComSistema(RepoComAcervo):
+    def rodar(self, *argumentos):
+        saida = io.StringIO()
+        padrao = f"{self.gh.parent}{os.pathsep}{os.defpath}"
+        with contextlib.chdir(self.repo), contextlib.redirect_stderr(saida), mock.patch.object(os, "defpath", padrao):
+            codigo = vazamento.main(["--tudo-que-sobe", *argumentos], self.persona, self.mesa.parent)
+        return subprocess.CompletedProcess(argumentos, codigo, stderr=saida.getvalue())
+
+
+class FrasesPublicas(RepoComSistema):
     def setUp(self):
         super().setUp()
         self.escrever(self.mesa, [{"texto": NOVA}, {"texto": CURTA}])
         self.aceito(self.git("rm", "-r", "--cached", "scripts"))
         self.escrever(self.repo / ".gitignore", "scripts/\n")
         self.aceito(self.git("add", "-f", "scripts/aprender/nota.md"))
+        modelo = ".github/PULL_REQUEST_TEMPLATE.md"
+        self.escrever(self.repo / modelo, (REPO / modelo).read_text(encoding="utf-8"))
         self.aceito(self.commitar("base", f"{FRASE}\n{CURTA}\nSicrana berinjela", "publicado.md", SEM_GANCHO))
         self.aceito(self.git("update-ref", "refs/remotes/origin/main", "HEAD"))
         self.sha = self.git("rev-parse", "HEAD").stdout.strip()
@@ -29,13 +40,6 @@ class FrasesPublicas(RepoComAcervo):
             '#!/bin/sh\n[ "$*" = "api --hostname github.com repos/itsfromvinicius/home-repo/git/ref/heads/main '
             f'--jq .object.sha" ] || exit 1\necho {self.sha}\n',
         )
-
-    def rodar(self, *argumentos):
-        saida = io.StringIO()
-        padrao = f"{self.gh.parent}{os.pathsep}{os.defpath}"
-        with contextlib.chdir(self.repo), contextlib.redirect_stderr(saida), mock.patch.object(os, "defpath", padrao):
-            codigo = vazamento.main(["--tudo-que-sobe", *argumentos], self.persona, self.mesa.parent)
-        return subprocess.CompletedProcess(argumentos, codigo, stderr=saida.getvalue())
 
     def preparar(self, texto):
         self.escrever(self.repo / "scripts/aprender/nota.md", texto)
@@ -77,12 +81,35 @@ class FrasesPublicas(RepoComAcervo):
         self.escrever(self.gh, f"#!/bin/sh\necho {publicado}\n")
         self.recusado(self.conferir_texto("nota"), ALERTA)
 
-    def test_todas_publicas_no_diff_mas_nao_na_mensagem_nem_no_corpo(self):
+    def corpo(self, texto):
+        return COM_CARTAO.replace(HEAD, self.sha).replace("\nX\n", f"\n{texto}\n")
+
+    def test_todas_publicas_no_diff_na_mensagem_e_no_corpo(self):
         self.preparar(f'{FRASE.upper()} "{CURTA}"')
-        self.aceito(self.conferir_texto("nota"))
-        self.recusado(self.conferir_texto(FRASE), "mensagem do commit:1: " + ALERTA)
-        corpo = COM_CARTAO.replace(HEAD, self.sha).replace("\nX\n", f"\n{FRASE}\n")
-        self.recusado(self.conferir_texto(corpo, "--corpo-pr"), "texto livre")
+        self.aceito(self.conferir_texto(self.corpo(FRASE), "--corpo-pr"))
+        self.aceito(self.conferir_texto(FRASE))
+
+    def test_titulo_do_modelo_oficial_depende_da_confirmacao(self):
+        self.escrever(self.mesa, [{"texto": "Para decidir"}, {"texto": "Merge Danger"}])
+        corpo = self.corpo("nota")
+        self.aceito(self.conferir_texto(corpo, "--corpo-pr"))
+        self.escrever(self.gh, "#!/bin/sh\nexit 1\n")
+        feito = self.conferir_texto(corpo, "--corpo-pr")
+        self.recusado(feito, "título fixo, linha 1: " + ALERTA)
+        self.assertEqual(2, feito.stderr.count(ALERTA))
+
+    def test_uma_nova_ou_lista_bloqueia_mensagem_e_corpo(self):
+        for texto, motivo in (
+            (NOVA, ALERTA),
+            ("Sicrana", "nome de terceiro"),
+            ("berinjela", "vocabulário das conversas"),
+        ):
+            with self.subTest(motivo=motivo):
+                self.recusado(self.conferir_texto(texto), "mensagem do commit:1: " + motivo)
+                feito = self.conferir_texto(self.corpo(texto), "--corpo-pr")
+                self.recusado(feito, motivo)
+                self.assertIn("texto livre", feito.stderr)
+                self.assertNotIn(texto, feito.stderr)
 
     def test_uma_nova_basta_e_so_a_linha_mista_cai(self):
         self.preparar(f"{FRASE}\n{NOVA}\n{CURTA}")
