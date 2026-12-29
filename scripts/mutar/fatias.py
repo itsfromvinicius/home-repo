@@ -19,7 +19,14 @@ def _sem_repetir(partes, chave):
 
 def _juntar_arquivo(versoes):
     medida = next((v for v in versoes if v["no_arquivo"] is not None), versoes[0])
-    return medida | {"nas_linhas": sum(v["nas_linhas"] for v in versoes)}
+    item = medida | {"nas_linhas": sum(v["nas_linhas"] for v in versoes)}
+    repeticoes = [v["repeticao"] for v in versoes if "repeticao" in v]
+    if repeticoes:
+        item["repeticao"] = {
+            "sobreviventes": sum(r["sobreviventes"] for r in repeticoes),
+            "testes": _sem_repetir(repeticoes, "testes"),
+        }
+    return item
 
 
 def ler(pasta, maquinas):

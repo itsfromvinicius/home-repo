@@ -1,6 +1,7 @@
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -175,9 +176,29 @@ def _iniciar_cobertura(pasta, fonte):
     return cobertura
 
 
+def _sem_site(executavel, argumentos):
+    if not Path(os.fsdecode(executavel)).name.lower().startswith(("python", "pypy")):
+        return False
+    opcoes = iter(map(os.fsdecode, argumentos[1:]))
+    for opcao in opcoes:
+        if opcao == "--check-hash-based-pycs":
+            next(opcoes, None)
+            continue
+        if not opcao.startswith("-") or opcao == "-" or opcao.startswith("--"):
+            break
+        especial = re.search("[ScmWX]", opcao)
+        if especial and especial[0] in "Scm":
+            return especial[0] == "S"
+        if especial and especial.end() == len(opcao):
+            next(opcoes, None)
+    return False
+
+
 def _vigiar_filhos(cegos):
     def olhar(evento, args):
-        sem_cobertura = evento == "subprocess.Popen" and args[3] is not None and LIGA_NO_FILHO not in args[3]
+        sem_cobertura = evento == "subprocess.Popen" and (
+            (args[3] is not None and LIGA_NO_FILHO not in args[3]) or _sem_site(args[0], args[1])
+        )
         if sem_cobertura or evento in FILHO_NAO_GRAVA:
             cegos.add(os.environ.get(TESTE, ""))
 
@@ -207,7 +228,8 @@ def _gravar_mapa(cobertura, pasta, arquivo, cegos):
 
 
 def coletar(pasta, arquivo, testes):
-    cobertura = _iniciar_cobertura(pasta, arquivo)
+    pasta_da_rodada = tempfile.mkdtemp(dir=pasta)
+    cobertura = _iniciar_cobertura(pasta_da_rodada, arquivo)
     Resultado.cobertura = cobertura
     cegos = set()
     if cobertura:

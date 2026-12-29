@@ -24,6 +24,16 @@ TUDO_QUE_SOBE = "--tudo-que-sobe"
 CORPO = "--corpo-pr"
 CORTE = "# ------------------------ >8"
 DESLIGAR = "falso positivo? só este commit sem a trava: git -c aprender.travaVazamento=false commit"
+DIFF = "diff"
+SEM_CLASSE = "origem não classificada"
+CONSELHOS = {
+    DIFF: "reescreva a linha; o nome do arquivo N sai em: git ls-files --full-name :/ | sed -n 'Np'",
+    corpo_pr.TEXTO_LIVRE: "reescreva a linha apontada",
+    corpo_pr.CAMPO_DO_MODELO: "confira o valor do campo; não dá para dizer se coincidiu no rótulo ou no valor",
+    corpo_pr.TITULO_FIXO: "reescrever não resolve; interrompa a publicação e leve ao chief, sem dispensa",
+    SEM_CLASSE: "não foi possível classificar; interrompa a publicação",
+}
+SEM_ORIGEM = "; não foi possível classificar a origem"
 
 
 def _git(*args):
@@ -176,35 +186,72 @@ def _conferir(mensagem, persona, mesa, modo):
     lados = _lados()
     base = _base_na_main(lados)
     if not (modo or _da_area(base)):
-        return []
+        return [], []
     novas = _novas(lados, base)
     texto, metadados = _texto(mensagem, modo)
     prosa = [linha for linha in texto if linha[1] not in metadados]
     listas = _nas_listas([*novas, *texto], persona)
-    return sorted({*listas, *_nas_mensagens([*novas, *prosa], persona, mesa)})
+    return sorted({*listas, *_nas_mensagens([*novas, *prosa], persona, mesa)}), texto
 
 
-def _recusar(motivo):
-    print(f"commit recusado: {motivo}\n{DESLIGAR}", file=sys.stderr)
+def _recusar(motivo, saida=DESLIGAR):
+    print("\n".join(filter(None, (f"commit recusado: {motivo}", saida))), file=sys.stderr)
     return 1
+
+
+def _onde(arquivo, numero, do_corpo, versionados):
+    try:
+        if arquivo != MENSAGEM:
+            posicao = versionados.index(arquivo.rstrip("\t")) + 1
+            return DIFF, f"diff, arquivo {posicao}, linha {numero}"
+        return do_corpo[numero], f"{do_corpo[numero]}, linha {numero}"
+    except (KeyError, ValueError):
+        pass
+    return SEM_CLASSE, f"{SEM_CLASSE}, linha {numero}"
+
+
+def _mapas(texto):
+    try:
+        do_corpo = corpo_pr.origens("\n".join(linha for _, _, linha in texto))
+        return do_corpo, _git("ls-files", "-z", "--full-name", ":/").split("\0")
+    except Exception:
+        return {}, []
+
+
+def _recusar_por_origem(achados, texto):
+    do_corpo, versionados = _mapas(texto)
+    presentes = set()
+    for arquivo, numero, tipo in achados:
+        origem, onde = _onde(arquivo, numero, do_corpo, versionados)
+        presentes.add(origem)
+        print(f"vazamento: {onde}: {tipo}", file=sys.stderr)
+    for origem, conselho in CONSELHOS.items():
+        if origem in presentes:
+            print(f"{origem}: {conselho}", file=sys.stderr)
+    return _recusar("não publique este corpo; o repositório é público", saida=None)
 
 
 def main(argumentos=None, persona=PERSONA, mesa=MESA):
     pedidos = argumentos or sys.argv[1:]
+    modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
+    saida, sem_origem = (None, SEM_ORIGEM) if modo == CORPO else (DESLIGAR, "")
     try:
-        modo = next((opcao for opcao in (CORPO, TUDO_QUE_SOBE) if opcao in pedidos), None)
         if modo == CORPO and pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
             raise corpo_pr.Invalido(f"use {TUDO_QUE_SOBE} {CORPO} <arquivo>, nesta ordem")
-        achados = _conferir(Path(pedidos[-1]), persona, mesa, modo)
+        achados, texto = _conferir(Path(pedidos[-1]), persona, mesa, modo)
     except corpo_pr.Invalido as falta:
-        return _recusar(f"corpo da PR não conferido: {falta}")
+        return _recusar(f"corpo da PR não conferido: {falta}{sem_origem}", saida)
     except barrar.SemListas as falta:
-        return _recusar(f"não dá para conferir: {falta}")
+        return _recusar(f"não dá para conferir: {falta}{sem_origem}", saida)
     except Exception as erro:
-        return _recusar(f"a conferência quebrou ({type(erro).__name__})")
+        return _recusar(f"a conferência quebrou ({type(erro).__name__}){sem_origem}", saida)
+    if not achados:
+        return 0
+    if modo == CORPO:
+        return _recusar_por_origem(achados, texto)
     for arquivo, numero, tipo in achados:
         print(f"vazamento: {arquivo}:{numero}: {tipo}", file=sys.stderr)
-    return _recusar("reescreva as linhas apontadas; o repositório é público") if achados else 0
+    return _recusar("reescreva as linhas apontadas; o repositório é público")
 
 
 if __name__ == "__main__":

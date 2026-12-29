@@ -25,16 +25,23 @@ def hora_do_dono(quando):
     return crew.datetime.datetime.fromtimestamp(quando, fuso)
 
 
-def peso(mensagem):
-    uso, modelo = mensagem.get("usage") or {}, mensagem.get("model") or ""
-    preco = next(((entra, sai) for nome, entra, sai in PRECOS if nome in modelo), None)
-    if not preco:
-        return 0
-    entra, sai = preco
-    return (
-        (uso.get("input", 0) + uso.get("cacheRead", 0) * 0.1 + uso.get("cacheWrite", 0) * 1.25) * entra
-        + uso.get("output", 0) * sai
-    ) / 1e6
+def tokens_observados(uso):
+    chaves = ("input", "cacheRead", "cacheWrite", "output")
+    if not isinstance(uso, dict) or not any(chave in uso for chave in chaves):
+        return None
+    valores = [uso.get(chave, 0) for chave in chaves]
+    return valores if all(isinstance(valor, (int, float)) for valor in valores) else None
+
+
+def preco_conhecido(modelo):
+    return next(((entra, sai) for nome, entra, sai in PRECOS if nome in str(modelo)), None)
+
+
+def peso(valores, preco):
+    if valores is None or preco is None:
+        return None
+    (novos, lidos, gravados, gerados), (entra, sai) = valores, preco
+    return ((novos + lidos * 0.1 + gravados * 1.25) * entra + gerados * sai) / 1e6
 
 
 def turnos_de_aviso(linhas):
@@ -47,25 +54,52 @@ def turnos_de_aviso(linhas):
                 por_aviso = True
             elif mensagem.get("role") == "user":
                 por_aviso = False
-            elif por_aviso and mensagem.get("role") == "assistant" and peso(mensagem):
-                yield d["timestamp"], peso(mensagem)
+            elif por_aviso and mensagem.get("role") == "assistant":
+                valores = tokens_observados(mensagem.get("usage"))
+                preco = preco_conhecido(mensagem.get("model"))
+                tokens = None if valores is None else sum(valores)
+                yield d["timestamp"], tokens, preco is not None, peso(valores, preco)
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
 
 
-def somar(caminho, dias):
+def dia_do_turno(marca, gasto):
+    try:
+        quando = crew.datetime.datetime.fromisoformat(marca.replace("Z", "+00:00")).timestamp()
+        return hora_do_dono(quando).strftime("%Y-%m-%d")
+    except (ValueError, TypeError, AttributeError, OverflowError):
+        if gasto:
+            raise
+        return None
+
+
+def somar(caminho, dias, turnos):
     with open(caminho, encoding="utf-8", errors="replace") as f:
-        for marca, gasto in turnos_de_aviso(f):
-            quando = crew.datetime.datetime.fromisoformat(marca.replace("Z", "+00:00")).timestamp()
-            dia = hora_do_dono(quando).strftime("%Y-%m-%d")
-            dias[dia] = dias.get(dia, 0) + gasto
+        for marca, tokens, tem_preco, gasto in turnos_de_aviso(f):
+            dia = dia_do_turno(marca, gasto)
+            if dia is None:
+                continue
+            turnos.append((dia, tokens, tem_preco))
+            if gasto:
+                dias[dia] = dias.get(dia, 0) + gasto
+
+
+def observar(turnos, desde):
+    semana = [(tokens, tem_preco) for dia, tokens, tem_preco in turnos if dia >= desde]
+    conhecidos = [tokens for tokens, _ in semana if tokens is not None]
+    return dict(
+        turnos=len(semana),
+        tokens=sum(conhecidos) if conhecidos or not semana else None,
+        sem_tokens=len(semana) - len(conhecidos),
+        sem_preco=sum(not tem_preco for _, tem_preco in semana),
+    )
 
 
 def calcular(config, agora):
-    dias = {}
+    dias, turnos = {}, []
     for caminho in glob.glob(os.path.join(config.get("sessoes") or pasta_das_sessoes(), "*_chief.jsonl")):
         if os.path.getmtime(caminho) > agora - 8 * 86400:
-            somar(caminho, dias)
+            somar(caminho, dias, turnos)
     hoje = hora_do_dono(agora)
     desde = (hoje - crew.datetime.timedelta(days=6)).strftime("%Y-%m-%d")
     semana = {dia: usd for dia, usd in sorted(dias.items()) if dia >= desde}
@@ -80,6 +114,7 @@ def calcular(config, agora):
         meta_pct=config.get("meta_pct", 3),
         ritmo_pct=round(ritmo, 2),
         dias=[dict(dia=dia, usd=round(usd, 2), pct=round(usd / semanal * 100, 2)) for dia, usd in semana.items()],
+        observado=observar(turnos, desde),
     )
 
 

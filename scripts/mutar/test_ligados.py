@@ -61,6 +61,20 @@ class Ligados(Repo):
         achados = self.ligar("scripts/p/alvo.py", **PACOTE, **arquivos)
         self.assertEqual(achados, {"scripts/p/alvo.py": ["scripts/p/test_perto.py"]})
 
+    def test_conjunto_maior_soma_os_testes_de_quem_importa_direto(self):
+        arquivos = {
+            "scripts__p__meio": "def levar():\n    return module('alvo')\n",
+            "scripts__p__topo": "from scripts.p import meio\n",
+            "scripts__p__test_alvo_borda": "from scripts.p import topo\n",
+            "scripts__p__test_direto": "from scripts.p import alvo\n",
+            "scripts__p__test_meio": "from scripts.p import meio\n",
+            "scripts__p__test_longe": "from scripts.p import topo\n",
+        }
+        self.commitar(**PACOTE, **arquivos)
+        achados = ligados.testes_dos_importadores(self.raiz, ["scripts/p/alvo.py"])
+        esperado = [f"scripts/p/test_{n}.py" for n in ("alvo_borda", "direto", "meio")]
+        self.assertEqual(achados, {"scripts/p/alvo.py": esperado})
+
     def test_ninguem_importa(self):
         self.assertEqual(self.ligar("scripts/p/alvo.py", **PACOTE), {"scripts/p/alvo.py": []})
 

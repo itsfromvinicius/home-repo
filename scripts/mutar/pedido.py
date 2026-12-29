@@ -23,3 +23,4 @@ class Pedido:
     avisar: Callable = avisar_na_hora
     problemas: list = field(default_factory=list)
     fatia: tuple = (0, 1)
+    so: frozenset | None = None

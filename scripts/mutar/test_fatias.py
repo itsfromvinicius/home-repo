@@ -41,6 +41,14 @@ class Fatias(Repo):
         self.assertEqual((dados["arquivos"][0]["nas_linhas"], dados["segundos"]), (3, 2))
         self.assertEqual((dados["avisos"], dados["problemas"]), (["aviso_x"], []))
 
+    def test_soma_repeticoes_sem_contar_duas_vezes_o_teste_indireto(self):
+        partes = [parte([mutante(1, "morto")]) for _ in range(3)]
+        for dados in partes[1:]:
+            dados["arquivos"][0]["repeticao"] = {"sobreviventes": 1, "testes": ["test_porta.py"]}
+        item = self.juntar(*partes, maquinas=3)["arquivos"][0]
+        self.assertEqual(item["nas_linhas"], 3)
+        self.assertEqual(item["repeticao"], {"sobreviventes": 2, "testes": ["test_porta.py"]})
+
     def test_maquina_sem_relatorio_reprova(self):
         dados = self.juntar(parte([mutante(1, "morto")]))
         self.assertEqual(dados["problemas"], ["a máquina 2 de 2 não devolveu o relatório"])

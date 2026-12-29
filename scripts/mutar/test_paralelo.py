@@ -26,7 +26,8 @@ for job in dados["jobs"]:
         raise SystemExit("caiu de proposito")
     if job.startswith("trava"):
         time.sleep(60)
-    desfecho = "survived" if job.startswith("vivo") else "killed"
+    maior = job.startswith("fraco") and "test_porta" not in Path(sys.argv[-2]).read_text()
+    desfecho = "survived" if job.startswith("vivo") or maior else "killed"
     dados["resultados"][job] = [desfecho, "timeout" if job.startswith("lento") else ""]
     sessao.write_text(json.dumps(dados))
 """
@@ -41,8 +42,8 @@ class Banco:
 
     @property
     def work_items(self):
-        for job in self.ler()["jobs"]:
-            mutacao = types.SimpleNamespace(start_pos=(2, 0), end_pos=(2, 1), operator_name="op")
+        for numero, job in enumerate(self.ler()["jobs"]):
+            mutacao = types.SimpleNamespace(start_pos=(2, 0), end_pos=(2, 1), operator_name="op", occurrence=numero)
             yield types.SimpleNamespace(job_id=job, mutations=[mutacao])
 
     @property
@@ -73,7 +74,8 @@ FALSOS = {
 
 
 class Paralelo(Repo):
-    def rodar(self, jobs, quantos=3, prazo_s=60, fatia=(0, 1)):
+    def rodar(self, jobs, quantos=3, prazo_s=60, fatia=(0, 1), **outros):
+        self.commitar(**outros)
         programa = self.pasta / "cosmic-ray"
         programa.write_text(f"#!{sys.executable}\n{PROGRAMA}")
         programa.chmod(0o755)
@@ -115,6 +117,23 @@ class Paralelo(Repo):
             um = python_cosmic._so_desta_maquina(banco, {"b": spec(0), "a": spec(1)}, (0, 2))
             outro = python_cosmic._so_desta_maquina(banco, {"c": spec(0), "d": spec(1)}, (1, 2))
         self.assertEqual((um, outro), (["b"], ["d"]))
+
+    def test_so_o_sobrevivente_volta_ao_cosmic_com_os_testes_de_quem_importa(self):
+        pela_porta = (
+            "import unittest\nimport porta\n\n\nclass T(unittest.TestCase):\n    def test_b(self):\n        pass\n"
+        )
+        with mock.patch.object(python_cosmic, "_executar", wraps=python_cosmic._executar) as executar:
+            dados = self.rodar(["morto", "fraco"], porta="import m\n", test_porta=pela_porta)
+        self.assertEqual([chamada.args[-1] for chamada in executar.call_args_list], [["morto", "fraco"], ["fraco"]])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto", "morto"])
+        self.assertIn("andamento: m.py: 1 mutantes em 1 processos", self.avisos)
+
+    def test_segunda_maquina_repete_o_seu_sobrevivente_sem_repartir_de_novo(self):
+        teste = "import unittest, porta\nclass T(unittest.TestCase):\n    def test_b(self): porta.m.x\n"
+        dados = self.rodar(["trava", "fraco"], fatia=(1, 2), porta="import m\n", test_porta=teste)
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual([(m["id"], m["estado"]) for m in dados["mutantes"]], [(["op", 1], "morto")])
+        self.assertEqual(dados["arquivos"][0]["repeticao"], {"sobreviventes": 1, "testes": ["test_porta.py"]})
 
     def test_prazo_estourado_entrega_parcial_reprovado(self):
         inicio = time.monotonic()

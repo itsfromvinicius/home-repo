@@ -64,11 +64,25 @@ def reprovacoes(dados):
     return motivos
 
 
+def _nomes(testes):
+    mais = len(testes) - TESTES_NA_TELA
+    return ", ".join(testes[:TESTES_NA_TELA]) + (f" e mais {mais}" if mais > 0 else "")
+
+
+def _da_repeticao(item):
+    feita = item.get("repeticao")
+    if not feita:
+        return []
+    testes = feita["testes"]
+    return [
+        f"  repetição dos {feita['sobreviventes']} sobreviventes com os testes de quem importa o arquivo "
+        f"({len(testes)} a mais): {_nomes(testes)}"
+    ]
+
+
 def _do_arquivo(item):
     linhas = ",".join(f"{a}" if a == b else f"{a}-{b}" for a, b in item["linhas"])
-    testes = item["testes"][:TESTES_NA_TELA]
-    mais = len(item["testes"]) - len(testes)
-    nomes = ", ".join(testes) + (f" e mais {mais}" if mais > 0 else "")
+    nomes = _nomes(item["testes"])
     total = (
         "" if item.get("no_arquivo") is None else f"; {item['nas_linhas']} de {item['no_arquivo']} mutantes do arquivo"
     )
@@ -100,7 +114,8 @@ def _do_mutante(mutante, titulo):
 
 def texto(dados):
     linhas = [f"Mutação só nas linhas mudadas contra {dados['base'][:10]}"]
-    linhas += [_do_arquivo(item) for item in dados["arquivos"]]
+    for item in dados["arquivos"]:
+        linhas += [_do_arquivo(item), *_da_repeticao(item)]
     linhas += _nota(dados)
     for mutante in dados["mutantes"]:
         if mutante["estado"] == "vivo":

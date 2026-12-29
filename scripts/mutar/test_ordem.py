@@ -92,11 +92,36 @@ class Ordem(Repo):
                 self.mapa(**dados)
                 self.assertEqual(self.rodar(), (0, todos))
 
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_filho_sem_site_mata_o_mutante_que_o_teste_direto_nao_percebe(self):
+        direto = TESTES.split("class C")[0].replace("m.dobro(2), 4", "m.dobro(0), 0")
+        filho = """class C(unittest.TestCase):
+    def test_por_fora(self):
+        anotar("por_fora")
+        codigo = "import sys; sys.path.insert(0, '.'); import m; print(m.dobro(2))"
+        valor = subprocess.check_output([sys.executable, "-B", "-I", "-S", "-c", codigo])
+        self.assertEqual(int(valor), 4)
+"""
+        self.commitar(test_m=direto + filho)
+        self.assertEqual(self.rodar(coletar=True)[0], 0)
+        mapa = ordem.ler_mapa(self.mapas, "m.py")
+        self.assertEqual(mapa["linhas"]["2"], ["test_m.B.test_dobro"])
+        self.mudar("x * 2", "x * 3")
+        self.assertEqual(self.rodar(), (1, ["dobro", "por_fora"]))
+
     def test_teste_que_abre_processo_sem_a_cobertura_entra_sempre(self):
         mapa = {"linhas": {"6": ["test_m.A.test_nada"]}, "cegos": ["test_m.C.test_por_fora"]}
         self.assertEqual(
             ordem.selecionar(mapa, self.raiz / "m.py", [6]), {"test_m.A.test_nada", "test_m.C.test_por_fora"}
         )
+
+    def test_so_a_opcao_do_interpretador_desliga_site(self):
+        for opcoes in (["-S"], ["-IS"], ["-W", "ignore", "-S"], [b"-B", b"-S"]):
+            self.assertTrue(ordem._sem_site(sys.executable, ["python", *opcoes, "-c", "pass"]))
+        for inicio in (["a.py"], ["--"], ["-"], ["-m", "m"], ["-c", "pass"], ["-Bcpass"], ["-X"]):
+            self.assertFalse(ordem._sem_site(sys.executable, ["python", *inicio, "-S"]))
+        self.assertFalse(ordem._sem_site(sys.executable, ["python", "-WSpam"]))
+        self.assertFalse(ordem._sem_site("git", ["git", "-S"]))
 
     def test_filho_que_nao_grava_a_cobertura_deixa_o_teste_cego(self):
         abrir = "p = subprocess.Popen([sys.executable, '-c', 'input()'], stdin=subprocess.PIPE{}); "
