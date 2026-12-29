@@ -45,6 +45,18 @@ class Fatias(Repo):
         dados = self.juntar(parte([mutante(1, "morto")]))
         self.assertEqual(dados["problemas"], ["a máquina 2 de 2 não devolveu o relatório"])
 
+    def test_nenhuma_maquina_com_relatorio_reprova_todas(self):
+        problemas = " ".join(self.juntar()["problemas"])
+        self.assertIn("a máquina 1 de 2 não devolveu", problemas)
+        self.assertIn("a máquina 2 de 2 não devolveu", problemas)
+
+    def test_total_do_arquivo_vem_de_quem_mediu(self):
+        sem_medida = parte([], ["os testes falham"])
+        sem_medida["arquivos"][0]["no_arquivo"] = None
+        dados = self.juntar(sem_medida, parte([mutante(1, "morto")]))
+        self.assertEqual((dados["arquivos"][0]["no_arquivo"], dados["arquivos"][0]["nas_linhas"]), (9, 1))
+        self.assertEqual(dados["problemas"], ["os testes falham"])
+
 
 if __name__ == "__main__":
     unittest.main()

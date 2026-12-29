@@ -18,10 +18,8 @@ def _sem_repetir(partes, chave):
 
 
 def _juntar_arquivo(versoes):
-    medidos = [v for v in versoes if v.get("nas_linhas") is not None]
-    if not medidos:
-        return versoes[0]
-    return medidos[0] | {"nas_linhas": sum(v["nas_linhas"] for v in medidos)}
+    medida = next((v for v in versoes if v["no_arquivo"] is not None), versoes[0])
+    return medida | {"nas_linhas": sum(v["nas_linhas"] for v in versoes)}
 
 
 def ler(pasta, maquinas):
