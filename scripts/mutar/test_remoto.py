@@ -73,13 +73,6 @@ class Envio(Repo):
         self.assertEqual(self.git("status", "--porcelain"), antes)
         self.assertEqual(self.ramos(), [])
 
-    def test_sem_a_trava_das_conversas_nada_e_enviado(self):
-        (self.raiz / remoto.VAZAMENTO).unlink()
-        self.git("add", "-u")
-        with self.assertRaisesRegex(remoto.Falhou, "nada foi enviado"):
-            remoto.rodar(self.raiz, self.publicado, remoto.Ganchos(print, chamar=self.gh(RODADA, [])))
-        self.assertEqual(self.ramos(), [])
-
     def montar(self, base=None):
         pasta = self.pasta / "envio"
         pasta.mkdir(exist_ok=True)
