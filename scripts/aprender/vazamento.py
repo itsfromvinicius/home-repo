@@ -3,8 +3,9 @@ import os
 import re
 import subprocess
 import sys
+from collections import deque
 from io import BytesIO
-from itertools import count
+from itertools import count, groupby
 from pathlib import Path
 
 from scripts.aprender import barrar, corpo_pr, fontes, head_publico
@@ -198,31 +199,45 @@ def _publicadas(candidatas):
     return publicadas
 
 
+def _do_codigo(texto):
+    partes = (t.strip("\"'`()[]{}<>,;:") for t in texto.split())
+    caminho = r"(?:\.{1,2}/|/)?(?:[\w.-]+/)+[\w.-]+\.\w+"
+    return _palavras(" ".join(t for t in partes if not re.fullmatch(caminho, t)))
+
+
 def _no_commit(candidatas, commit):
     faltam = candidatas.copy()
     for linha in _linhas_publicadas(commit):
         faltam.difference_update(sequencias(linha))
-        faltam.difference_update(_gramas(_da_linha(linha), EM_CODIGO))
+        faltam.difference_update(_gramas(_do_codigo(linha), EM_CODIGO))
         if not faltam:
             break
     return candidatas - faltam
 
 
-def _do_diff(linhas):
-    anterior, cauda = None, []
-    for arquivo, numero, texto in sorted(linhas):
-        if Path(arquivo).suffix not in EXTENSOES:
-            for sequencia in sequencias(texto):
-                yield sequencia, (arquivo, numero)
-            continue
-        if anterior != (arquivo, numero - 1):
-            cauda = []
-        palavras = cauda + _da_linha(texto)
-        for sequencia in _gramas(palavras, EM_CODIGO):
+def _janelas(arquivo, novas):
+    janela = deque(maxlen=EM_CODIGO)
+    conteudo = _git("cat-file", "blob", f":0:{arquivo}")
+    for numero, linha in enumerate(conteudo.split("\n"), 1):
+        for palavra in _do_codigo(linha):
+            janela.append((palavra, numero))
+            if len(janela) < EM_CODIGO:
+                continue
+            alterada = next((n for _, n in janela if n in novas), None)
+            if alterada is None:
+                continue
+            sequencia = " ".join(p for p, _ in janela)
             if not _so_contagem(sequencia):
-                yield sequencia, (arquivo, numero)
-        anterior = arquivo, numero
-        cauda = palavras[-(EM_CODIGO - 1) :]
+                yield sequencia, (arquivo, alterada)
+
+
+def _do_diff(linhas):
+    for arquivo, grupo in groupby(sorted(linhas), key=lambda item: item[0]):
+        if Path(arquivo).suffix not in EXTENSOES:
+            for _, numero, texto in grupo:
+                yield from ((s, (arquivo, numero)) for s in sequencias(texto))
+        else:
+            yield from _janelas(arquivo, {n for _, n, _ in grupo})
 
 
 def _nas_mensagens(linhas, persona, mesa):

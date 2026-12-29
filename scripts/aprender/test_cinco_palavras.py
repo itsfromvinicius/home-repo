@@ -20,7 +20,40 @@ class CincoPalavras(unittest.TestCase):
         self.publicas = self.enterContext(mock.patch.object(trava, "_publicadas", return_value=set()))
 
     def recusas(self, linhas):
-        return list(trava._nas_mensagens(linhas, None, None))
+        def indice(comando, tipo, objeto):
+            self.assertEqual((comando, tipo), ("cat-file", "blob"))
+            textos = {n: texto for nome, n, texto in linhas if objeto == f":0:{nome}"}
+            return "\n".join(textos.get(n, "outro") for n in range(1, max(textos) + 1))
+
+        with mock.patch.object(trava, "_git", indice):
+            return list(trava._nas_mensagens(linhas, None, None))
+
+    def test_separadores_e_caminho(self):
+        for separador in ("/ ", "/", ", ", "; ", " "):
+            with self.subTest(separador=separador):
+                texto = CINCO.replace(" ", separador, 1)
+                self.assertTrue(self.recusas([("a.py", 1, texto)]))
+        self.assertFalse(self.recusas([("a.py", 1, "pasta/" + CINCO.replace(" ", ".py ", 1))]))
+        self.assertTrue(self.recusas([("a.py", 1, CINCO.replace(" ", " ./pasta/x.py ", 1))]))
+
+    def test_janela_no_indice_toca_a_linha_acrescida(self):
+        pasta = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(contextlib.chdir(pasta))
+        trava._git("init", "-q")
+        for i in range(1, 5):
+            a = " ".join(CINCO.split()[:i])
+            b = " ".join(CINCO.split()[i:])
+            for antes, depois, linha in ((a, f"{a}\n{b}", 2), (b, f"{a}\n{b}", 1), (CINCO, f"{CINCO}\nx", None)):
+                with self.subTest(i=i, linha=linha):
+                    arquivo = Path("a.py")
+                    arquivo.write_text(antes + "\n")
+                    trava._git("add", ".")
+                    base = trava._git("write-tree").strip()
+                    arquivo.write_text(depois + "\n")
+                    trava._git("add", ".")
+                    arquivo.write_text("outro\n")
+                    feitas = list(trava._nas_mensagens(trava.acrescidas(base), None, None))
+                    self.assertEqual([n for _, n, _ in feitas], [linha] if linha else [])
 
     def test_quatro_e_cinco_em_cada_extensao(self):
         for extensao in "py js mjs ts tsx css html sh json yml yaml".split():
@@ -81,4 +114,5 @@ class CincoPalavras(unittest.TestCase):
             git("add", ".")
             linhas = list(trava.acrescidas(base))
             self.assertEqual({nome for nome, _, _ in linhas}, set(destinos))
-            self.assertEqual([nome for nome, _, _ in self.recusas(linhas)], ["novo texto.md"])
+            achados = list(trava._nas_mensagens(linhas, None, None))
+            self.assertEqual([nome for nome, _, _ in achados], ["novo texto.md"])
