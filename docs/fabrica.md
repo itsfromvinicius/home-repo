@@ -151,3 +151,18 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - `scripts/fabrica/no-ar.json` guarda os nomes. Vence em 14 dias, e vencida o aviso diz isso. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
 - A medida lê `~/.config/systemd/user/*.service` e segue os `import`, os nomes `scripts.x` e qualquer nome de arquivo de código escrito num arquivo que está no ar.
 - A medida não vê: nome montado na hora (`scripts/video/montar/comando.py` faz isso), processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab.
+
+## Reconciliação de entregas (só leitura, nada usa ainda)
+
+`python -m scripts.fabrica.reconciliacao <dados.json>` lê um arquivo local e diz, por issue, o estado, o motivo e o próximo passo. Não usa token, não consulta o GitHub e não grava nem fecha nada. Vínculo é o mesmo do registro da PR: linha `Closes` ou `Refs` com a URL completa. O ramo `agent/issue-N` é só pista.
+
+```json
+{"repositorio": "dono/repo",
+ "issues": [{"numero": 1, "estado": "open", "reaberta_em": "2026-01-03T10:00:00Z",
+             "notas": [{"em": "2026-01-03T10:00:00Z"}], "partes_abertas": [2]}],
+ "prs": [{"numero": 10, "estado": "closed", "ramo": "agent/issue-1-5", "corpo": "Refs https://github.com/dono/repo/issues/1",
+          "corpos_anteriores": [], "entrega": {"sha": "<head entregue>", "completa": true}, "reverte": 9}],
+ "merges": [{"pr": 10, "head": "<head integrado>", "em": "2026-01-02T10:00:00Z"}]}
+```
+
+`reaberta_em`, `notas`, `partes_abertas`, `corpos_anteriores`, `entrega` e `reverte` são opcionais. Só o que está em `merges` conta como integrado. Sem `corpos_anteriores`, ninguém alega vínculo removido.
