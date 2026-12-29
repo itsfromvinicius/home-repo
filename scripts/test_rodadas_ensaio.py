@@ -90,6 +90,10 @@ class Ensaio(unittest.TestCase):
         with open(caminho, encoding="utf-8") as f:
             return [json.loads(linha) for linha in f]
 
+    def pagina(self):
+        with open(os.path.join(self.estado, "superficie-privada.json"), encoding="utf-8") as f:
+            return json.load(f)
+
     def decisoes(self):
         juntas = {}
         for linha in self.gravado():
@@ -137,8 +141,7 @@ class DuasRodadas(Ensaio):
     def test_o_link_fica_so_no_arquivo_privado(self):
         self.recibo(rodada())
         caminho = os.path.join(self.estado, "superficie-privada.json")
-        with open(caminho, encoding="utf-8") as f:
-            pagina = json.load(f)
+        pagina = self.pagina()
         self.recibo(voto("q1", "e1"))
 
         self.assertEqual([c["id"] for c in pagina["cartoes"]], ["901/q1", "901/q2", "901/q3", "901/q4"])
@@ -147,6 +150,18 @@ class DuasRodadas(Ensaio):
         for saida in self.saidas:
             self.assertNotIn(chave, saida)
             self.assertNotIn("/session/", saida)
+
+    def test_a_pagina_privada_mostra_so_o_que_falta_no_mesmo_link(self):
+        self.recibo(rodada())
+        link = self.pagina()["link"]
+
+        self.recibo(voto("q1", "e1"))
+        self.assertEqual([c["id"] for c in self.pagina()["cartoes"]], ["901/q2", "901/q3", "901/q4"])
+
+        self.recibo(rodada())
+        self.recibo(pulo("q2", "e2"))
+        self.assertEqual([c["id"] for c in self.pagina()["cartoes"]], ["901/q3", "901/q4", "901/q2"])
+        self.assertEqual(self.pagina()["link"], link)
 
     def test_o_recibo_diz_o_que_foi_simulado_e_o_que_nao_rodou(self):
         recibo = self.recibo(rodada())
