@@ -50,9 +50,17 @@ def chegou(mensagens, pendente):
     return any(m.get("role") == "user" and marca(pendente) in json.dumps(m.get("content")) for m in mensagens)
 
 
-def voltou_a_trabalhar(visto, pendente):
+def depois_da_tentativa(visto, pendente):
     quando = auto().epoca(visto.get("at"))
-    return auto().saudavel(visto) and quando is not None and quando >= pendente["em"]
+    return quando is not None and quando >= pendente["em"]
+
+
+def voltou_a_trabalhar(visto, pendente):
+    return auto().saudavel(visto) and depois_da_tentativa(visto, pendente)
+
+
+def parou_de_novo(visto, pendente):
+    return crew.module("crew_causa").da_parada(visto) in auto().CAUSAS and depois_da_tentativa(visto, pendente)
 
 
 def interrompido(visto):
@@ -76,7 +84,7 @@ def conferir(meta, visto, registro):
     if not pendente:
         return "livre"
     mensagens = conversa(meta)
-    if chegou(mensagens, pendente):
+    if chegou(mensagens, pendente) or parou_de_novo(visto, pendente):
         del registro["pendente"]
         auto().gravar(meta, registro)
         return "livre"

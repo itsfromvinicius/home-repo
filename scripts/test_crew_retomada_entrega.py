@@ -4,7 +4,7 @@ import json
 import types
 import unittest
 
-from scripts.test_crew_retomada_auto import API, TENTATIVAS_DA_API, Automatica, texto_da_hora
+from scripts.test_crew_retomada_auto import API, CREDITO, TENTATIVAS_DA_API, Automatica, texto_da_hora
 from scripts.test_crew_retomar import resposta
 
 
@@ -137,6 +137,37 @@ class Perda(Entrega):
         abertos = dict(self.herdr.launched)
         self.voltas()
         self.assertEqual(self.herdr.launched, abertos)
+
+
+class ParadaNova(Entrega):
+    def test_parada_do_dono_depois_da_tentativa_vira_decisao(self):
+        self.falhar_a_primeira()
+        self.parar(CREDITO)
+        self.voltas(1)
+        self.assertEqual((len(self.decisoes()), self.retomadas()), (1, []))
+
+    def test_parada_do_dono_depois_do_limite_vira_decisao(self):
+        self.quebrar_entrega(self.crew.Fail("prompt", "Pi did not start"))
+        self.voltas(len(TENTATIVAS_DA_API) + 1)
+        self.parar(CREDITO)
+        self.voltas(1)
+        self.assertEqual(len(self.decisoes()), 1)
+
+    def test_a_mesma_causa_de_novo_conserva_a_contagem(self):
+        self.falhar_a_primeira()
+        self.parar(API)
+        self.voltas(1)
+        self.assertEqual((len(self.retomadas()), self.registro()["tentativas"]), (1, 2))
+
+    def parar_em(self, segundos_da_tentativa):
+        em = self.registro()["pendente"]["em"]
+        self.estado(state="idle", turns=1, at=texto_da_hora(em + segundos_da_tentativa), outcome=CREDITO)
+        self.rodar(1)
+        return len(self.decisoes())
+
+    def test_so_a_parada_a_partir_da_tentativa_conta_como_nova(self):
+        self.falhar_a_primeira()
+        self.assertEqual([self.parar_em(-1), self.parar_em(0)], [0, 1])
 
 
 class Ambigua(Entrega):
