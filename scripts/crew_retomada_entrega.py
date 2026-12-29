@@ -1,4 +1,4 @@
-import json
+import re
 import secrets
 
 crew = None
@@ -15,7 +15,7 @@ def registro_de(meta):
 
 
 def abrir(registro):
-    registro.setdefault("pendente", dict(id=secrets.token_hex(4), enviada=False, em=crew.time.time()))
+    registro.setdefault("pendente", dict(id=secrets.token_hex(16), enviada=False, em=crew.time.time()))
 
 
 def recibo():
@@ -30,7 +30,7 @@ def marcar(meta, texto):
     registro = registro_de(meta)
     if not registro.get("pendente"):
         return texto
-    registro["pendente"]["enviada"] = True
+    registro["pendente"].update(enviada=True, inicio=len(conversa(meta)))
     auto().gravar(meta, registro)
     return "%s (%s)" % (texto, marca(registro["pendente"]))
 
@@ -46,15 +46,23 @@ def conversa(meta):
     retomada = crew.module("crew_retomada")
     caminho = retomada.arquivo_da_conversa(meta, retomada.conversa_de(meta))
     linhas = crew.module("crew_sessao").linhas_de(caminho) if caminho else []
-    return [recibo().entrada_de(linha) for linha in linhas]
+    return [recibo().entrada_de(linha) for linha in linhas if linha]
 
 
 def chegou(entradas, pendente):
-    return any(marca(pendente) in json.dumps(recibo().chegou(entrada)) for entrada in entradas)
-
-
-def tem_resposta(entradas):
-    return any((entrada.get("message") or {}).get("role") == "assistant" for entrada in entradas)
+    if "inicio" not in pendente:
+        return False
+    padrao = re.compile(r"\b" + re.escape(marca(pendente)) + r"\b")
+    for entrada in entradas[pendente["inicio"] :]:
+        conteudo = recibo().chegou(entrada)
+        if isinstance(conteudo, str) and padrao.search(conteudo):
+            return True
+        if isinstance(conteudo, list) and any(
+            isinstance(item, dict) and item.get("type") == "text" and padrao.search(str(item.get("text", "")))
+            for item in conteudo
+        ):
+            return True
+    return False
 
 
 def depois_da_tentativa(visto, pendente):
@@ -74,27 +82,24 @@ def interrompido(visto):
     return (visto.get("outcome") or {}).get("type") == "aborted"
 
 
-def sem_recibo(visto, pendente, entradas):
-    if interrompido(visto):
-        return "esperar"
+def sem_recibo(visto, pendente):
     vista = crew.module("crew_causa").da_parada(visto)
     if vista is None and visto.get("state") == "working":
         return "esperar"
     if vista not in (None, PI_MORREU) + auto().CAUSAS:
         return "esperar"
-    return "ambigua" if pendente["enviada"] and not tem_resposta(entradas) else "repetir"
+    return "ambigua" if pendente["enviada"] else "repetir"
 
 
 def conferir(meta, visto, registro):
     pendente = registro.get("pendente")
     if not pendente:
         return "livre"
-    entradas = conversa(meta)
-    if chegou(entradas, pendente) or parou_de_novo(visto, pendente):
+    if interrompido(visto) or chegou(conversa(meta), pendente) or parou_de_novo(visto, pendente):
         del registro["pendente"]
         auto().gravar(meta, registro)
         return "livre"
     if voltou_a_trabalhar(visto, pendente):
         auto().esquecer(meta)
         return "esperar"
-    return sem_recibo(visto, pendente, entradas)
+    return sem_recibo(visto, pendente)

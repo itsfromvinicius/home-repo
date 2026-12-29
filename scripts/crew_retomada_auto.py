@@ -180,7 +180,7 @@ def pela_parada(meta, visto, registro):
             esquecer(meta)
         return
     parou = epoca(visto.get("at"))
-    if parou is None or causa not in CAUSAS:
+    if parou is None or parou < registro.get("ultima", 0) or causa not in CAUSAS:
         return
     if registro.get("causa") != causa:
         registro = dict(causa=causa, tentativas=0)

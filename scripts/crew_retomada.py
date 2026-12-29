@@ -239,7 +239,8 @@ def aviso_de_recomeco(meta):
 
 def entregar(meta, texto, a):
     marcado = crew.module("crew_retomada_entrega").marcar(meta, texto)
-    crew.deliver_brief(meta, meta["pane"], a.prompt_timeout, text=marcado)
+    opcoes = {"tries": 1} if marcado != texto else {}
+    crew.deliver_brief(meta, meta["pane"], a.prompt_timeout, text=marcado, **opcoes)
 
 
 def recomecar(meta, a):
