@@ -1,0 +1,84 @@
+import contextlib
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.aprender import vazamento as trava
+from scripts.aprender.amostra import LISTAS
+
+QUATRO = " ".join(("girassois", "azuis", "navegam", "devagar"))
+CINCO = f"{QUATRO} hoje"
+SEIS = f"{CINCO} cedo"
+
+
+class CincoPalavras(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.object(trava, "mensagens", return_value=[SEIS]))
+        self.publicas = self.enterContext(mock.patch.object(trava, "_publicadas", return_value=set()))
+
+    def recusas(self, linhas):
+        return list(trava._nas_mensagens(linhas, None, None))
+
+    def test_quatro_e_cinco_em_cada_extensao(self):
+        for extensao in "py js mjs ts tsx css html sh json yml yaml".split():
+            caminho = f"pasta/caso.{extensao}"
+            with self.subTest(extensao=extensao):
+                for n in (2, 3, 4):
+                    curta = " ".join(QUATRO.split()[:n])
+                    self.assertFalse(self.recusas([(caminho, 1, f'x = "{curta}"')]))
+                self.assertTrue(self.recusas([(caminho, 1, CINCO)]))
+
+    def test_textos_e_desconhecidos_preservam_curtas(self):
+        for caminho in ("a.md", "a.txt", "a.py.txt", "a.rs", "a", "", "a.PY", trava.MENSAGEM):
+            for n in (2, 3, 4):
+                with self.subTest(caminho=caminho, n=n):
+                    self.assertTrue(self.recusas([(caminho, 1, " ".join(QUATRO.split()[:n]))]))
+
+    def test_nao_emenda_arquivos_nem_linhas_distantes(self):
+        self.assertFalse(self.recusas([("a.py", 3, QUATRO), ("b.py", 4, "hoje"), ("a.py", 5, "hoje")]))
+
+    def test_quebrar_em_duas_linhas_nao_esconde_cinco(self):
+        palavras = CINCO.split()
+        for i in range(1, 5):
+            with self.subTest(i=i):
+                linhas = [("a.py", 4, " ".join(palavras[i:])), ("a.py", 3, " ".join(palavras[:i]))]
+                self.assertTrue(self.recusas(linhas))
+
+    def test_precisa_publicar_cada_janela_inteira(self):
+        linhas = [("a.py", 1, SEIS)]
+        with mock.patch.object(trava, "_linhas_publicadas", return_value=[CINCO]):
+            self.publicas.side_effect = lambda candidatas: trava._no_commit(candidatas, "fixture")
+            self.assertTrue(self.recusas(linhas))
+        with mock.patch.object(trava, "_linhas_publicadas", return_value=[SEIS]):
+            self.assertFalse(self.recusas(linhas))
+
+    def test_lista_e_nome_em_codigo_curto(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            persona = Path(pasta)
+            (persona / "terceiros.txt").write_text("Sicrana\n")
+            (persona / "sensiveis.json").write_text(json.dumps(LISTAS | {"das_conversas": ["berinjela"]}))
+            linhas = [("a.py", 1, "Sicrana berinjela")]
+            self.assertEqual(len(list(trava._nas_listas(linhas, persona))), 2)
+
+    def test_renomeacao_usa_destino_com_espaco_e_aspas(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], text=True).strip()
+
+        with tempfile.TemporaryDirectory() as pasta, contextlib.chdir(pasta):
+            git("init", "-q")
+            for nome in ("velho.py", "velho.md"):
+                Path(nome).write_text(nome * 60 + "\n")
+            git("add", ".")
+            base = git("write-tree")
+            destinos = {'novo "teste".py': "velho.md", "novo texto.md": "velho.py"}
+            for novo, velho in destinos.items():
+                git("mv", velho, novo)
+                with Path(novo).open("a") as arquivo:
+                    arquivo.write(QUATRO + "\n")
+            git("add", ".")
+            linhas = list(trava.acrescidas(base))
+            self.assertEqual({nome for nome, _, _ in linhas}, set(destinos))
+            self.assertEqual([nome for nome, _, _ in self.recusas(linhas)], ["novo texto.md"])
