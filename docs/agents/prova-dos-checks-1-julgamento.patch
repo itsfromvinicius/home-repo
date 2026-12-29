@@ -242,10 +242,10 @@ index 00000000..b8dc0d18
 +    return mapa(topo["jobs"], "jobs", 2)
 diff --git a/scripts/prova_dos_checks/shell.py b/scripts/prova_dos_checks/shell.py
 new file mode 100644
-index 00000000..80c63752
+index 00000000..08d26829
 --- /dev/null
 +++ b/scripts/prova_dos_checks/shell.py
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,61 @@
 +import os
 +import re
 +import shutil
@@ -258,7 +258,8 @@ index 00000000..80c63752
 +DESLIGAR = "enable -n kill exec eval source . trap command builtin enable\n"
 +PRAZO_S = 5
 +ERRO_DESVIADO = re.compile(r"[<>]&|&>|\|&")
-+USADA = re.compile(r"(?:\$\{?[#!]?|-v +)([A-Za-z_]\w*)")
++USADA = re.compile(r"(?:\$\{?#?|-v +[\"']?)([A-Za-z_]\w*)")
++INDIRETA = re.compile(r"\$\{!|-v +[\"']?\$")
 +DO_RUNNER = re.compile(r"(?:GITHUB|RUNNER|ACTIONS)_")
 +ATRIBUIDA = re.compile(r"(?:^|[\s;])(?:for +)?([A-Za-z_]\w*)(?:=[^\s;]*| +in )")
 +
@@ -278,6 +279,8 @@ index 00000000..80c63752
 +    estranhas = sorted({uso[1] for uso in usos if uso.start() < desde.get(uso[1], len(roteiro))})
 +    if estranhas:
 +        raise Inconclusivo(f"o run usa variável que o controle não define: {', '.join(estranhas)}")
++    if INDIRETA.search(roteiro):
++        raise Inconclusivo("o run cita variável por nome indireto, e o controle não sabe qual")
 +    if ERRO_DESVIADO.search(roteiro):
 +        raise Inconclusivo("o run desvia a saída de erro, e o controle não veria o shell falhar")
 +

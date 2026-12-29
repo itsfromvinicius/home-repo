@@ -1,9 +1,9 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..904d7c0f
+index 00000000..8b0c7c40
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,227 @@
 +import shutil
 +import subprocess
 +import unittest
@@ -185,6 +185,8 @@ index 00000000..904d7c0f
 +    def test_variavel_do_runner_citada_de_outro_jeito_nao_vira_verde(self):
 +        for linha in (
 +            "if [[ -v GITHUB_HEAD_REF ]]; then exit 0; fi",
++            'if test -v "GITHUB_REF"; then exit 0; fi',
++            "if test -v 'GITHUB_REF'; then exit 0; fi",
 +            'if [ "${RUNNER_OS:-}" = Linux ]; then exit 0; fi; RUNNER_OS=x',
 +            'echo "ref: GITHUB_REF=${GITHUB_REF:-}"',
 +            'if [ "${ACTIONS_STEP_DEBUG:-}" = true ]; then exit 0; fi; ACTIONS_STEP_DEBUG=x',
@@ -198,6 +200,12 @@ index 00000000..904d7c0f
 +            with self.subTest(linha=linha):
 +                motivo = self.conferir(trocado(CADEIA, f"{linha}\n          {CADEIA}"))
 +                self.assertIn("variável que o controle não define: HOME", motivo)
++
++    def test_variavel_por_nome_indireto_nao_vira_verde(self):
++        for uso in ("[[ -v $N ]]", 'test -v "$N"', '[ -n "${!N:-}" ]'):
++            with self.subTest(uso=uso):
++                motivo = self.conferir(trocado(CADEIA, f"N=HOME; if {uso}; then exit 0; fi\n          {CADEIA}"))
++                self.assertIn("nome indireto", motivo)
 +
 +    def test_expressao_no_run_nao_e_executada_como_texto(self):
 +        roteiro = f"echo '${{{{ github.ref }}}}'\n          {CADEIA}"
