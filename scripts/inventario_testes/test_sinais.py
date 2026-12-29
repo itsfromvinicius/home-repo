@@ -66,6 +66,26 @@ class Assercoes(unittest.TestCase):
         self.assertEqual(vistos("self.assertEqual(json.loads(a), json.loads(b))"), [])
         self.assertEqual(vistos("self.assertEqual(ler(a), escrever(b))"), [])
 
+    def test_nome_generico_so_e_ignorado_quando_nao_vem_de_import_de_fora_da_biblioteca_padrao(self):
+        for importa, chamada, esperado in (
+            ("from scripts.x import codec", "codec.dumps", ["mesma-funcao"]),
+            ("from scripts.x import codec as c", "c.dumps", ["mesma-funcao"]),
+            ("from scripts.x.codec import dumps", "dumps", ["mesma-funcao"]),
+            ("from . import codec", "codec.dumps", ["mesma-funcao"]),
+            ("from .json import dumps", "dumps", ["mesma-funcao"]),
+            ("import scripts.x.codec", "scripts.x.codec.dumps", ["mesma-funcao"]),
+            ("import json", "json.dumps", []),
+            ("import json as codec", "codec.dumps", []),
+            ("from json import dumps", "dumps", []),
+            ("import os.path", "os.path.realpath", []),
+            ("from scripts.x import codec", "json.dumps", []),
+            ("from scripts.x import codec", "len", []),
+            ("from scripts.x import codec", "cliente.get", []),
+        ):
+            codigo = f"{importa}\ndef test_a(self):\n    self.assertEqual({chamada}(a), {chamada}(b))"
+            achados = sinais.assercoes(ast.parse(codigo))
+            self.assertEqual([sinal for _, sinal, _, _ in achados], esperado, (importa, chamada))
+
 
 class Pulos(unittest.TestCase):
     def test_decorador_apelido_funcao_e_corpo(self):

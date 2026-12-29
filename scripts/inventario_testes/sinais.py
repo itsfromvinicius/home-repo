@@ -1,4 +1,5 @@
 import ast
+import sys
 
 IGUALDADE = {
     "assertEqual",
@@ -60,6 +61,30 @@ def _nome(no):
     return no.id if isinstance(no, ast.Name) else ""
 
 
+def _modulos_importados(no):
+    if isinstance(no, ast.Import):
+        return [(apelido, apelido.name) for apelido in no.names]
+    if isinstance(no, ast.ImportFrom):
+        return [(apelido, "" if no.level else no.module) for apelido in no.names]
+    return []
+
+
+def _importados_de_fora_da_biblioteca_padrao(arvore):
+    return {
+        apelido.asname or apelido.name.split(".")[0]
+        for no in ast.walk(arvore)
+        for apelido, modulo in _modulos_importados(no)
+        if modulo.split(".")[0] not in sys.stdlib_module_names
+    }
+
+
+def _generica(funcao, importados):
+    raiz = funcao
+    while isinstance(raiz, ast.Attribute):
+        raiz = raiz.value
+    return _nome(funcao) in GENERICAS and _nome(raiz) not in importados
+
+
 def _constante(no):
     if isinstance(no, ast.UnaryOp):
         return _constante(no.operand)
@@ -104,7 +129,7 @@ def _espera_diferenca(no):
     return isinstance(no, ast.Call) and "Not" in _nome(no.func)
 
 
-def _sinal(no, lados, locais):
+def _sinal(no, lados, locais, importados):
     if all(_constante(lado) for lado in lados):
         return "assert-constante"
     if len(lados) != 2:
@@ -115,19 +140,20 @@ def _sinal(no, lados, locais):
     if _espera_diferenca(no):
         return None
     origens = [locais.get(lado.id, lado) if isinstance(lado, ast.Name) else lado for lado in lados]
-    if not all(isinstance(origem, ast.Call) for origem in origens) or _nome(origens[0].func) in GENERICAS:
+    if not all(isinstance(origem, ast.Call) for origem in origens) or _generica(origens[0].func, importados):
         return None
     return "mesma-funcao" if ast.dump(origens[0].func) == ast.dump(origens[1].func) else None
 
 
 def assercoes(arvore):
     achados = {}
+    importados = _importados_de_fora_da_biblioteca_padrao(arvore)
     funcoes = [no for no in ast.walk(arvore) if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef))]
     for funcao in funcoes:
         locais = _atribuidas_uma_vez(funcao)
         for no in ast.walk(funcao):
             lados = _comparados(no)
-            sinal = _sinal(no, lados, locais) if lados else None
+            sinal = _sinal(no, lados, locais, importados) if lados else None
             if sinal:
                 achados[(no.lineno, no.col_offset)] = (no.lineno, sinal, funcao.name, MOTIVOS[sinal])
     return [achados[chave] for chave in sorted(achados)]
