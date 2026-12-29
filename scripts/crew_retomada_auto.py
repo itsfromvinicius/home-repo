@@ -77,14 +77,18 @@ def reset_passou(parou):
     return lida is not None and reset is not None and lida >= parou and crew.time.time() >= reset
 
 
+def recurso_voltou(causa):
+    if causa == "disco":
+        return disco_voltou()
+    return causa != "rede" or rede_voltou()
+
+
 def vencida(causa, registro, parou):
     if causa == "API fora":
         return atraso_passou(registro, parou)
-    if causa == "disco":
-        return disco_voltou()
-    if causa == "rede":
-        return rede_voltou()
-    return reset_passou(parou)
+    if causa == "limite de uso":
+        return reset_passou(parou)
+    return recurso_voltou(causa)
 
 
 def tentar(meta, registro):
@@ -152,7 +156,7 @@ def avisar_ambigua(meta, registro):
 def insistir(meta, registro):
     if registro["tentativas"] >= maximo(registro["causa"]):
         avisar(meta, registro["causa"], registro)
-    elif atraso_passou(registro, 0):
+    elif atraso_passou(registro, 0) and recurso_voltou(registro["causa"]):
         tentar(meta, registro)
 
 

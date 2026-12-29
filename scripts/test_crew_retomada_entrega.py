@@ -4,7 +4,7 @@ import json
 import types
 import unittest
 
-from scripts.test_crew_retomada_auto import API, CREDITO, TENTATIVAS_DA_API, Automatica, texto_da_hora
+from scripts.test_crew_retomada_auto import API, CREDITO, DISCO, REDE, TENTATIVAS_DA_API, Automatica, texto_da_hora
 from scripts.test_crew_retomar import resposta
 
 
@@ -137,6 +137,30 @@ class Perda(Entrega):
         abertos = dict(self.herdr.launched)
         self.voltas()
         self.assertEqual(self.herdr.launched, abertos)
+
+
+class RecursoQueFaltaDeNovo(Entrega):
+    def test_sem_disco_a_nova_tentativa_espera_sem_gastar_a_contagem(self):
+        self.parar(DISCO)
+        self.disco(50)
+        self.falhar_a_primeira()
+        self.disco(3)
+        self.voltas()
+        self.assertEqual((self.registro()["tentativas"], self.retomadas()), (1, []))
+        self.disco(50)
+        self.voltas(1)
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_sem_rede_a_nova_tentativa_espera_sem_gastar_a_contagem(self):
+        self.parar(REDE)
+        self.rede = True
+        self.falhar_a_primeira()
+        self.rede = False
+        self.voltas()
+        self.assertEqual((self.registro()["tentativas"], self.retomadas()), (1, []))
+        self.rede = True
+        self.voltas(1)
+        self.assertEqual(len(self.retomadas()), 1)
 
 
 class ParadaNova(Entrega):
