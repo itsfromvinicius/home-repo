@@ -86,7 +86,7 @@ class Ordem(Repo):
         for dados in (
             {},
             {"linhas": {"6": ["test_m.A.test_nada"]}, "soltas": ["6"]},
-            {"linhas": {"6": []}, "tudo": True},
+            {"linhas": {"6": ["test_m.A.test_nada"]}, "tudo": True},
         ):
             with self.subTest(dados):
                 self.mapa(**dados)
