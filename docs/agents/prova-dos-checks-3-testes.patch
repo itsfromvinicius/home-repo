@@ -1,6 +1,6 @@
 diff --git a/scripts/prova_dos_checks/test_agregado.py b/scripts/prova_dos_checks/test_agregado.py
 new file mode 100644
-index 00000000..61722f80
+index 00000000..e6b38140
 --- /dev/null
 +++ b/scripts/prova_dos_checks/test_agregado.py
 @@ -0,0 +1,234 @@
@@ -115,7 +115,7 @@ index 00000000..61722f80
 +            (CADEIA, f"OK=1; [[ -v OK && -v CI ]]\n          {CADEIA}"),
 +            (CADEIA, f'A=1;B=$A; test "$B" = 1\n          {CADEIA}'),
 +            (CADEIA, f'A=1; test "$A" = 1; A=2; test "$A" = 2\n          {CADEIA}'),
-+            (CADEIA, f"$CI\n          {CADEIA}"),
++            ('          echo "regras:', '          $CI\n          echo "regras:'),
 +            (CADEIA, 'for r in "$REGRAS" "$TESTES" "${NAVEGADOR}"; do test "$r" = success; done'),
 +            ("    if: always()\n", "    if: ${{ always() }}\n"),
 +            ("needs: [regras, testes, navegador]", "needs:\n      - regras\n      - testes\n      - navegador"),
@@ -189,9 +189,9 @@ index 00000000..61722f80
 +            "if [[ -v GITHUB_HEAD_REF ]]; then exit 0; fi",
 +            'if test -v "GITHUB_REF"; then exit 0; fi',
 +            "if test -v 'GITHUB_REF'; then exit 0; fi",
-+            'if [ "${RUNNER_OS:-}" = Linux ]; then exit 0; fi; RUNNER_OS=x',
-+            'echo "ref: GITHUB_REF=${GITHUB_REF:-}"',
-+            'if [ "${ACTIONS_STEP_DEBUG:-}" = true ]; then exit 0; fi; ACTIONS_STEP_DEBUG=x',
++            'echo "ref: GITHUB_REF= ${GITHUB_REF:-}"',
++            'echo "so: RUNNER_OS= ${RUNNER_OS:-}"',
++            'echo "debug: ACTIONS_STEP_DEBUG= ${ACTIONS_STEP_DEBUG:-}"',
 +        ):
 +            with self.subTest(linha=linha):
 +                roteiro = f"{linha}\n          {CADEIA}"
