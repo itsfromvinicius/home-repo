@@ -1,11 +1,13 @@
 import json
+import os
 import sys
 import time
 import unittest
-from unittest import mock
+from importlib.util import find_spec
 from pathlib import Path
+from unittest import mock
 
-from scripts.mutar import aqui, relatorio
+from scripts.mutar import aqui, ordem, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 CODIGO = "def vale(a, b):\n    return a < b\n"
@@ -140,6 +142,35 @@ class Repeticao(Repo):
         self.assertIn("repetição dos 1 sobreviventes", saida)
         self.assertIn("(1 a mais): test_porta.py", saida)
         self.assertTrue(saida.endswith("APROVADO"))
+
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_repeticao_seleciona_a_mesma_linha_no_mapa_dos_indiretos(self):
+        self.preparar()
+        selecoes = []
+
+        def conferir(pedido):
+            mapa = ordem.ler_mapa(os.environ[ordem.PASTA], pedido.arquivo)
+            selecoes.append(ordem.selecionar(mapa, pedido.copia / pedido.arquivo, pedido.linhas))
+            return motor_falso(pedido)
+
+        dados = self.rodar(conferir)
+        self.assertEqual(selecoes, [{"test_m.T.test_a"}, {"test_porta.T.test_borda"}])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
+
+    def test_prazo_termina_na_coleta_sem_iniciar_medicao_nem_motor(self):
+        self.preparar()
+        with mock.patch.object(aqui, "time", wraps=time) as relogio, mock.patch.object(aqui, "sem_mutantes") as medir:
+            relogio.monotonic.return_value = 0
+
+            def esgotar(*args):
+                relogio.monotonic.return_value = 60
+                return 60, None
+
+            medir.side_effect = esgotar
+            dados = self.rodar()
+        medir.assert_called_once()
+        self.assertEqual(self.pedidos, [])
+        self.assertIn("PARCIAL", dados["problemas"][0])
 
     def test_sem_sobrevivente_ou_com_motivo_aceito_nao_repete(self):
         self.preparar()
