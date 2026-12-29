@@ -116,6 +116,21 @@ class Perda(Entrega):
         self.voltas()
         self.assertEqual((self.retomadas(), self.registro()), ([], {}))
 
+    def test_pi_que_morre_antes_do_recado_volta_com_a_causa_da_parada(self):
+        self.falhar_a_primeira()
+        self.crew.module("crew_causa").vivo = lambda pid: False
+        self.estado(state="idle", turns=0, pid=4242)
+        self.voltas(1)
+        self.assertEqual(len(self.retomadas()), 1)
+        self.assertIn("API fora", self.retomadas()[0])
+
+    def test_as_tentativas_do_mesmo_pedido_levam_o_mesmo_recibo(self):
+        self.quebrar_entrega(self.crew.Fail("prompt", "Pi did not start"))
+        self.rodar(2.1)
+        primeiro = self.registro()["pendente"]["id"]
+        self.voltas(1)
+        self.assertEqual((self.registro()["tentativas"], self.registro()["pendente"]["id"]), (2, primeiro))
+
     def test_nao_reabre_um_pi_que_esta_trabalhando(self):
         self.falhar_a_primeira()
         self.estado(state="working", turns=0)
@@ -139,6 +154,19 @@ class Ambigua(Entrega):
         registro = self.registro()
         self.assertEqual((registro["causa"], registro["tentativas"]), ("API fora", 1))
         self.assertTrue(registro["pendente"]["enviada"])
+
+    def test_morte_antes_do_envio_repete_mesmo_sem_historico(self):
+        subir = self.herdr.handlers[("pane", "run")]
+
+        def morre(*args):
+            self.herdr.handlers[("pane", "run")] = subir
+            raise MorteDoVigia
+
+        self.herdr.handlers[("pane", "run")] = morre
+        with self.assertRaises(MorteDoVigia):
+            self.rodar(2.1)
+        self.voltas(1)
+        self.assertEqual(len(self.retomadas()), 1)
 
     def test_o_recibo_que_chega_depois_encerra_a_pendencia(self):
         self.falhar_a_primeira()
