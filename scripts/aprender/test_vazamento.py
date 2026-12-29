@@ -260,6 +260,10 @@ class Vazamento(RepoComAcervo):
         feito = self.git("-c", "core.hooksPath=.githooks", "merge", "-q", "--no-edit", "lado")
         self.recusado(feito, "scripts/outro.md:1: frase de mensagem real")
 
+    def test_conferir_nao_deixa_rastro_do_gh_na_casa(self):
+        self.recusado(self.commitar("c", REAL), "nota.md:1: frase de mensagem real")
+        self.assertFalse((self.casa / ".local").exists())
+
     def test_o_primeiro_commit_na_area_confere_o_que_a_branch_acumulou(self):
         self.aceito(self.commitar("c", REAL, onde="scripts/outro.md"))
         self.recusado(self.commitar("c", INVENTADO), "scripts/outro.md:1: frase de mensagem real")

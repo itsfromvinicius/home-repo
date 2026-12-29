@@ -37,6 +37,8 @@ Conversas com agentes:
 
 O gancho `.githooks/commit-msg` recusa, em branch que altera `scripts/aprender`, linha ou mensagem que repita trecho das conversas, nome de `terceiros.txt` ou termo da chave `das_conversas` de `sensiveis.json`. Onde a pasta privada existe, arquivo que falte (`sensiveis.json` com `das_conversas`, `terceiros.txt`, `bruto/whatsapp.jsonl`, `bruto/ia.jsonl`, `bruto/lavish.jsonl`) recusa o commit. Sem a pasta privada ou sem Python 3.11, o commit passa e o gancho avisa que não conferiu.
 
+No diff, na mensagem do commit e no corpo da PR, cada sequência que coincide com uma conversa continua proibida até que a trava a encontre nos arquivos de texto da `main` publicada ou do head publicado da única PR aberta do ramo neste repositório. Para o que falta na `main`, o `gh` consulta o ramo no GitHub e exige que a PR e a referência pública concordem sobre repositório, ramo e SHA. A busca das sequências é local, nunca no HEAD não enviado. Sem confirmação, sem o objeto local, sem ramo ou em fork, não vale a exceção da PR. Nomes e vocabulário privado continuam proibidos mesmo quando já publicados.
+
 Para desligar só esta trava neste clone (religue com `--unset`):
 
 ```

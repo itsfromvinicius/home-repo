@@ -1,0 +1,11 @@
+[Unit]
+Description=Sininho do X na hora dele: a frequencia mora so aqui (instalar so com ordem)
+
+[Timer]
+OnCalendar=*-*-* 08..23:00/10 America/Sao_Paulo
+OnCalendar=*-*-* 00,03,06:00 America/Sao_Paulo
+RandomizedDelaySec=3min
+Persistent=false
+
+[Install]
+WantedBy=timers.target
