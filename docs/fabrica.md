@@ -124,6 +124,21 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura` sem olhar a evidência de cada caso: quem chama muda a `assinatura` quando a evidência comum muda.
 - Não há conferência de consertos aqui: commit novo sem parecer pede `revisar`. A regra de que só o chief confere o conserto fica para a integração, antes de ligar as ações.
 
+**Replay** (`python -m unittest scripts.fabrica.test_replay_encaminhar`): 100 bloqueios e 40 passageiros de 90 s, inventados; a primeira hora de cada um. Não é medida real nem muda política. Reserva de 1 h por caso, versão e fato. Evento com volta de 10 min, salvo indicação. Minutos até a entrega.
+
+| Política | média | pior | interrupções | execuções repetidas com/sem reserva | sem responsável aos 10 min |
+|---|---|---|---|---|---|
+| 2 leituras, 5 min | 7,5 | 10,0 | 75 | 0/5 | 10 |
+| 2 leituras, 2 min | 3,0 | 4,0 | 75 | 0/5 | 10 |
+| evento, perda 0% | 0,0 | 0,0 | 115 | 0/5 | 10 |
+| evento, perda 10% | 0,5 | 8,8 | 113 | 0/5 | 10 |
+| evento, perda 50% | 2,4 | 9,4 | 97 | 0/5 | 10 |
+| evento, perda 100% | 5,1 | 10,0 | 82 | 0/5 | 10 |
+| evento, perda 10%, demora 2 min | 2,1 | 8,8 | 82 | 0/5 | 10 |
+| evento, perda 10%, volta 30 min | 1,0 | 17,2 | 112 | 0/5 | 14 |
+
+Suspeita de dado privado entra como contexto ambíguo: vai ao Chief sem trecho e sem ação. `encaminhar` não tem motivo de privacidade, e o bloqueio da publicação não é provado aqui.
+
 ## Porta da Fábrica (em construção, nada usa ainda)
 
 `scripts/fabrica/porta.py` decide se uma PR pode ser mesclada sem o dono. Quem diz a porta é a própria PR; o revisor confirma; o código só veta.
