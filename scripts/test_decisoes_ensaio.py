@@ -18,7 +18,7 @@ def porta_livre():
         return s.getsockname()[1]
 
 
-class Ensaio(unittest.TestCase):
+class EnsaioCase(unittest.TestCase):
     def setUp(self):
         self.pasta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.pasta)
@@ -59,6 +59,8 @@ class Ensaio(unittest.TestCase):
         )
         return json.loads(saida.stdout)
 
+
+class Ensaio(EnsaioCase):
     def test_cada_pergunta_explica_as_opcoes_e_diz_a_recomendada_e_por_que(self):
         faltam = self.pedir("/api/lista")["faltam"]
         self.assertEqual(len(faltam), 3)
