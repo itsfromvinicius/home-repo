@@ -175,6 +175,16 @@ class DuasRodadas(Ensaio):
         self.assertEqual(self.pagina(902), outra)
         self.assertNotEqual(self.pagina()["link"], outra["link"])
 
+    def test_a_pagina_e_trocada_inteira_e_nunca_reescrita_no_lugar(self):
+        self.recibo(rodada())
+        antes = self.pagina()
+
+        with open(os.path.join(self.estado, "superficie-privada.json"), encoding="utf-8") as aberta:
+            self.recibo(voto("q1", "e1"))
+            self.assertEqual(json.load(aberta)[str(ISSUE)], antes)
+
+        self.assertNotEqual(self.pagina(), antes)
+
     def test_o_recibo_diz_o_que_foi_simulado_e_o_que_nao_rodou(self):
         recibo = self.recibo(rodada())
 
