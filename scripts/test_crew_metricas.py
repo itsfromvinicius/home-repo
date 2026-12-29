@@ -112,7 +112,7 @@ DO_RELOGIO = (
 
 
 @contextlib.contextmanager
-def relogio_atrasado(segundos):
+def relogio_adiantado(segundos):
     class Relogio(datetime.datetime):
         @classmethod
         def now(cls, tz=None):
@@ -450,7 +450,7 @@ class SessaoAnteriorTest(Base):
 class RelogioTest(unittest.TestCase):
     def test_coleta_e_close_passam_antes_e_depois_dos_20_minutos(self):
         for minutos in (19, 21):
-            with self.subTest(minutos=minutos), relogio_atrasado(minutos * 60):
+            with self.subTest(minutos=minutos), relogio_adiantado(minutos * 60):
                 resultado = unittest.TestResult()
                 unittest.defaultTestLoader.loadTestsFromNames(DO_RELOGIO, sys.modules[__name__]).run(resultado)
                 self.assertEqual(resultado.testsRun, len(DO_RELOGIO))
