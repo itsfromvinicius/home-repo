@@ -23,7 +23,6 @@ class Assercoes(unittest.TestCase):
             "assert 1 == 1",
             "self.assertTrue(1 == 1)",
             "self.assertFalse(1 > 2)",
-            "self.assertFalse(1 != 2)",
             "self.assertEqual({'a': 1}, {'a': 2})",
         ):
             self.assertEqual(vistos(linha), ["assert-constante"], linha)
@@ -40,11 +39,6 @@ class Assercoes(unittest.TestCase):
             "self.assertEqual({**x}, {})",
             "self.assertEqual({f(): 1}, {1: 1})",
             "self.assertTrue()",
-            "self.assertFalse()",
-            "self.assertFalse(a != b)",
-            "self.assertFalse(f(a) == f(b))",
-            "self.assertFalse(x == x)",
-            "self.assertFalse(x != x != y)",
             "self.assertTrue(x == x < y)",
             "self.assertTrue(x > x)",
             "self.fail('x')",
@@ -58,15 +52,26 @@ class Assercoes(unittest.TestCase):
             "assert x == x",
             "assert x is x",
             "self.assertTrue(x == x)",
-            "self.assertFalse(x != x)",
-            "self.assertFalse(x is not x)",
         ):
             self.assertEqual(vistos(linha), ["mesma-expressao"], linha)
+
+    def test_assert_false_compara_os_lados_de_uma_diferenca(self):
+        for linha, esperado in (
+            ("self.assertFalse(x != x)", ["mesma-expressao"]),
+            ("self.assertFalse(x is not x)", ["mesma-expressao"]),
+            ("self.assertFalse(selo(a) != selo(b))", ["mesma-funcao"]),
+            ("self.assertFalse(1 != 2)", ["assert-constante"]),
+            ("self.assertFalse(a != b)", []),
+            ("self.assertFalse(selo(a) == selo(b))", []),
+            ("self.assertFalse(x == x)", []),
+            ("self.assertFalse(x != x != y)", []),
+            ("self.assertFalse()", []),
+        ):
+            self.assertEqual(vistos(linha), esperado, linha)
 
     def test_esperado_calculado_pela_mesma_funcao(self):
         self.assertEqual(vistos("self.assertEqual(selo(a), selo(b))"), ["mesma-funcao"])
         self.assertEqual(vistos("self.assertTrue(selo(a) == selo(b))"), ["mesma-funcao"])
-        self.assertEqual(vistos("self.assertFalse(selo(a) != selo(b))"), ["mesma-funcao"])
         self.assertEqual(vistos("esperado = selo(a)", "self.assertEqual(selo(b), esperado)"), ["mesma-funcao"])
 
     def test_nao_ha_esperado_quando_se_espera_diferenca_ou_o_nome_muda_de_valor(self):
