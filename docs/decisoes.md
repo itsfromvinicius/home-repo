@@ -71,6 +71,21 @@ Ele usa a porta 8458 (`--porta`) e sai pela tailnet com `tailscale serve`. O est
 | **Falta prova** | a PR fechou, ou há prova sem data ou referência que valha |
 | **Mapa resolvido** | ainda sem PR |
 
+## Ensaio de duas rodadas (#1025)
+
+Prova do caminho GitHub → Lavish → recibo → próxima pergunta com evento e Lavish falsos. Cada comando trata um evento e encerra:
+
+`python -m scripts.rodadas_ensaio --pasta <pasta nova> evento.json`
+
+O evento tem `acao` (`abrir`, `votar` ou `pular`) e `issue`. `abrir` leva `perguntas`, cada uma com `pergunta`, `versao`, `tipo` e `slide`; os outros dois levam `pergunta`, `versao`, `envio` e, no voto, `opcao`. Os tipos são os do wayfinder; `benchmark` entra como pesquisa experimental, sem vencedor. Os exemplos estão em `scripts/test_rodadas_ensaio.py`, que roda no CI.
+
+- Simulado: evento do GitHub, Lavish, link da página e toque do dono.
+- Executado: a lógica da página de Decisões e o estado em disco, um processo por evento.
+- Não executado: gatilho real do GitHub Actions, Lavish real, VPS e a página no navegador.
+- Lacuna: o workflow que ligaria o GitHub ao Lavish não existe. Nenhum arquivo de `.github/workflows/` abre a rodada, recebe o voto ou publica a próxima pergunta; o formato do evento acima é só do ensaio.
+
+Cada issue tem um link em `superficie-privada.json`, na pasta do ensaio, com as perguntas que ainda faltam; ele não é impresso. Nada é fechado, entregue a chief ou agente, nem vira implementação. A próxima pergunta é a seguinte entre as Decisões que faltam; a resposta não cria pergunta nova.
+
 ## Servir
 
 `python scripts/crew.py decisoes --servir --origem https://<máquina>:<porta> --conversa <conversa.py> --volta https://<página dele>`
