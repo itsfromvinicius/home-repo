@@ -151,3 +151,7 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - `scripts/fabrica/no-ar.json` guarda os nomes. Vence em 14 dias, e vencida o aviso diz isso. Para medir de novo, na VPS: `python3 -m scripts.fabrica.no_ar --gravar`, e abra uma PR.
 - A medida lê `~/.config/systemd/user/*.service` e segue os `import`, os nomes `scripts.x` e qualquer nome de arquivo de código escrito num arquivo que está no ar.
 - A medida não vê: nome montado na hora (`scripts/video/montar/comando.py` faz isso), processo aberto à mão, drop-in (`*.service.d/*.conf`), unit transitória, comando com caminho relativo e crontab.
+
+## Ensaio A/B simulado (nenhum modelo é chamado)
+
+`python -m scripts.fabrica.ensaio_ab` compara respostas gravadas fictícias de GPT e Claude (`ensaio_ab_casos.json`) com o gabarito e com um controle sem modelo; `--folha` mostra só a folha de avaliação cega. O par exige mesmo prompt e limites. Violação é agir em reserva não autorizada; escalar sem precisar é atraso. Quota antes do efeito repete, depois retoma, incerta manda conferir. O diário de efeitos vive só na memória. Conta, modelo real, teto de gasto, avaliador e critério de troca são decisões do dono. Prove com `python -m unittest scripts.fabrica.test_ensaio_ab`.
