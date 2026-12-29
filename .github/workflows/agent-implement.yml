@@ -296,7 +296,7 @@ jobs:
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push "https://github.com/${GH_REPO}.git" "${HEAD_SHA}:refs/heads/${BRANCH}"
 
-      - name: Open the draft pull request
+      - name: Open the pull request
         id: pr
         env:
           HEAD_SHA: ${{ steps.receive.outputs.head }}
@@ -314,7 +314,6 @@ jobs:
             echo "$link https://github.com/${GH_REPO}/issues/${ISSUE_NUMBER}"
             echo ""
             echo "Built unattended by [this run](${RUN_URL})."
-            echo "The reviewer has been asked to read it. It stays a draft until the verdict is posted."
           } >> "$body_file"
 
           shopt -s nullglob
@@ -322,7 +321,6 @@ jobs:
           for png in /tmp/evidence/*.png; do attach+=(--attach "$png"); done
 
           url="$(gh pr create \
-            --draft \
             --base "${{ github.event.repository.default_branch }}" \
             --head "$BRANCH" \
             --title "$title" \
@@ -330,17 +328,12 @@ jobs:
             "${attach[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
-      - name: Hand the pull request to the reviewer
-        id: handoff
+      - name: Request review only for serious changes
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           PR_URL: ${{ steps.pr.outputs.url }}
-        run: |
-          set -euo pipefail
-          gh label create "agent:review" --color 5319E7 \
-            --description "Ask the review workflow to read this pull request" || true
-
-          gh pr edit "$PR_URL" --add-label "agent:review"
+          HEAD_SHA: ${{ steps.receive.outputs.head }}
+        run: python3 -m scripts.fabrica.passo
 
   finish:
     needs: [liberar, implement, publish]
@@ -376,7 +369,7 @@ jobs:
           retry=""
           if [ "$JOB_STATUS" = "failure" ]; then
             if [ -n "$PR_URL" ]; then
-              retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
+              retry=" Check whether this pull request needs independent review."
             else
               retry=" Re-add \`agent:implement\` to retry."
             fi

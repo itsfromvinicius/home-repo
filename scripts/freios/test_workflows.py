@@ -188,6 +188,9 @@ class WorkflowRegistroDaPr(unittest.TestCase):
     def test_roda_o_check_da_base_com_o_head_do_evento(self):
         self.assertIn('git cat-file -e "origin/$BASE:scripts/freios/registro_da_pr.py"', self.texto)
         self.assertIn('cd "$FREIOS_RAIZ"\n          python -m scripts.freios.registro_da_pr', self.texto)
+        self.assertNotIn("FREIOS_RAIZ=$GITHUB_WORKSPACE", self.texto)
+        self.assertIn('git archive "origin/$BASE" scripts/freios', self.texto)
+        self.assertIn("edited, labeled, unlabeled, ready_for_review", self.texto)
         self.assertIn("HEAD: ${{ github.event.pull_request.head.sha }}", self.texto)
         self.assertIn("PR: ${{ github.event.pull_request.number }}", self.texto)
 

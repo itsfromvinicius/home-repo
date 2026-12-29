@@ -42,7 +42,19 @@ def reexecutar(cliente, pr, dormir):
     return 0
 
 
+def antigos(cliente, head, verde):
+    caminho = f"actions/workflows/{WORKFLOW}/runs?head_sha={head}&status=failure&per_page=100"
+    for run in cliente.pedir("GET", caminho)["workflow_runs"]:
+        if run["head_sha"] != head or run["run_number"] >= verde or run["conclusion"] != "failure":
+            continue
+        if run["event"] in ("pull_request", "pull_request_review") and run["run_attempt"] < 3:
+            cliente.pedir("POST", f"actions/runs/{run['id']}/rerun")
+
+
 def main(env):
+    if env.get("VERDE") and re.fullmatch("[0-9a-f]{40}", env.get("HEAD", "")):
+        antigos(Cliente(env), env["HEAD"], int(env["VERDE"]))
+        return 0
     if not env.get("GITHUB_REPOSITORY") or not re.fullmatch(r"\d+", env.get("PR", "")):
         print(USO)
         return 2

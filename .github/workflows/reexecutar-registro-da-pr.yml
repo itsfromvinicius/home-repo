@@ -1,6 +1,9 @@
 name: Reexecutar o Registro da PR
 
 on:
+  workflow_run:
+    workflows: [Registro da PR]
+    types: [completed]
   issue_comment:
     types: [created, edited]
 
@@ -9,13 +12,17 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: reexecutar-registro-da-pr-${{ github.event.issue.number }}
+  group: reexecutar-registro-da-pr-${{ github.event.issue.number || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   reexecutar:
     name: Reexecutar o Registro da PR
-    if: ${{ github.event.issue.pull_request && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && contains(github.event.comment.body, 'Veredito:') }}
+    if: >-
+      (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.run_attempt == 1)
+      || (github.event.issue.pull_request && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) && contains(github.event.comment.body, 'Veredito:'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -31,3 +38,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR: ${{ github.event.issue.number }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+          VERDE: ${{ github.event.workflow_run.run_number }}

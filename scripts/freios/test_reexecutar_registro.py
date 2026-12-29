@@ -1,6 +1,7 @@
 import contextlib
 import io
 import unittest
+import unittest.mock
 
 from scripts.freios import reexecutar_registro
 from scripts.freios.github_api import ErroDoGitHub
@@ -73,6 +74,18 @@ class Reexecutar(unittest.TestCase):
         self.assertEqual(codigo, 0)
         self.assertIn("nenhum run", saida)
         self.assertEqual(cliente.reexecucoes(), [])
+
+    def test_verde_mais_novo_refaz_so_o_vermelho_anterior_do_mesmo_head(self):
+        def run(numero, resultado, head=HEAD):
+            return dict(
+                id=numero, run_number=numero, head_sha=head, conclusion=resultado, run_attempt=1, event="pull_request"
+            )
+
+        cliente = ClienteFalso()
+        runs = [run(1, "failure"), run(2, "failure", OUTRO), run(3, "success"), run(4, "failure")]
+        with unittest.mock.patch.object(cliente, "pedir", return_value={"workflow_runs": runs}) as pedir:
+            reexecutar_registro.antigos(cliente, HEAD, 3)
+            self.assertEqual([x.args[1] for x in pedir.call_args_list if x.args[0] == "POST"], ["actions/runs/1/rerun"])
 
 
 class Linha(unittest.TestCase):

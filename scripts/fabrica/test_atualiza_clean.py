@@ -55,6 +55,10 @@ class ConflitoComClean(AtualizaLocal):
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_not_called()
         item["labels"] = []
+        item["arquivos"] = ["docs/leia.md"]
+        pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
+        self.gh.assert_not_called()
+        item["arquivos"] = ["scripts/logins.py"]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
 

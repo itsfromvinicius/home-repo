@@ -107,7 +107,7 @@ def prs_abertas(cliente, base):
 def da_fabrica(pr, repo):
     if porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, repo):
         return False
-    return porteiro.da_fabrica(pr, repo) or bool(etiquetas(pr) & (TRABALHO_DE_PR | {"agent:loop"}))
+    return porteiro.da_fabrica(pr, repo) or bool(etiquetas(pr) & TRABALHO_DE_PR)
 
 
 def implementacao_ativa(eventos):
