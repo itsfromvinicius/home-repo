@@ -90,6 +90,13 @@ class Batida(ComRedes):
         (self.pasta / batida.ARQUIVO).write_text("{quebrado")
         self.assertTrue(batida.e_hora(self.pasta, AGORA))
 
+    def test_batida_sem_fuso_roda_e_regrava_com_fuso(self):
+        arquivo = self.pasta / batida.ARQUIVO
+        arquivo.write_text('{"quando":"2027-01-11T12:00:00"}', encoding="utf-8")
+        self.assertTrue(batida.e_hora(self.pasta, AGORA))
+        self.assertFalse(batida.e_hora(self.pasta, AGORA + MINUTO))
+        self.assertTrue(batida.e_hora(self.pasta, AGORA + 5 * MINUTO))
+
     def test_fila_estragada_nao_avisa_a_cada_minuto(self):
         (self.pasta / "fila.json").write_text("{quebrado")
         self.assertEqual(

@@ -11,7 +11,8 @@ RODADA_INTEIRA = timedelta(minutes=4, seconds=30)
 
 def _ultima(pasta):
     try:
-        return datetime.fromisoformat(json.loads((pasta / ARQUIVO).read_text(encoding="utf-8"))["quando"])
+        quando = datetime.fromisoformat(json.loads((pasta / ARQUIVO).read_text(encoding="utf-8"))["quando"])
+        return quando if quando.tzinfo is not None else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
