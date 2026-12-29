@@ -75,7 +75,7 @@ O evento tem `acao` (`abrir`, `votar` ou `pular`) e `issue`. `abrir` leva `pergu
 - Não executado: gatilho real do GitHub Actions, Lavish real, VPS e a página no navegador.
 - Lacuna: o workflow que ligaria o GitHub ao Lavish não existe. Nenhum arquivo de `.github/workflows/` abre a rodada, recebe o voto ou publica a próxima pergunta; o formato do evento acima é só do ensaio.
 
-Cada issue tem um link em `superficie-privada.json`, na pasta do ensaio, com as perguntas que ainda faltam; ele não é impresso. Nada é fechado, entregue a chief ou agente, nem vira implementação. A próxima pergunta é a seguinte da fila pronta; a resposta não cria pergunta nova.
+Cada issue tem um link em `superficie-privada.json`, na pasta do ensaio, com as perguntas que ainda faltam; ele não é impresso. Nada é fechado, entregue a chief ou agente, nem vira implementação. A próxima pergunta é a seguinte entre as Decisões que faltam; a resposta não cria pergunta nova.
 
 ## Servir
 
