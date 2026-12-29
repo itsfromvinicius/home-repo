@@ -337,12 +337,16 @@ class LimiteECancelamento(Entrega):
         self.voltas()
         self.assertEqual((self.herdr.launched, self.retomadas()), (abertos, []))
 
-    def test_pi_que_sai_sem_ser_interrompido_recebe_o_pedido_pendente(self):
+    def test_fechar_o_painel_sem_interromper_cancela_o_pedido_nao_enviado(self):
         self.falhar_a_primeira()
+        abertos = dict(self.herdr.launched)
         self.sair_do_pi(None)
         self.voltas(1)
-        self.assertEqual(len(self.retomadas()), 1)
-        self.assertIn("API fora", self.retomadas()[0])
+        self.assertEqual(self.retomadas(), [])
+        self.assertNotIn("pendente", self.registro())
+        self.estado(state="idle", turns=0)
+        self.voltas()
+        self.assertEqual((self.herdr.launched, self.retomadas()), (abertos, []))
 
     def test_saida_sem_desfecho_nao_prova_que_a_mensagem_se_perdeu(self):
         with patch.object(self.crew, "deliver_brief", side_effect=self.crew.Fail("prompt", "timeout")):

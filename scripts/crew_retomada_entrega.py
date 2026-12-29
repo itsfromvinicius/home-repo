@@ -78,7 +78,9 @@ def parou_de_novo(visto, pendente):
     return crew.module("crew_causa").da_parada(visto) in auto().CAUSAS and depois_da_tentativa(visto, pendente)
 
 
-def interrompido(visto):
+def cancelado(visto, pendente):
+    if visto.get("state") == "gone" and not pendente["enviada"]:
+        return True
     return (visto.get("outcome") or {}).get("type") == "aborted"
 
 
@@ -95,7 +97,7 @@ def conferir(meta, visto, registro):
     pendente = registro.get("pendente")
     if not pendente:
         return "livre"
-    if interrompido(visto) or chegou(conversa(meta), pendente) or parou_de_novo(visto, pendente):
+    if cancelado(visto, pendente) or chegou(conversa(meta), pendente) or parou_de_novo(visto, pendente):
         del registro["pendente"]
         auto().gravar(meta, registro)
         return "livre"
