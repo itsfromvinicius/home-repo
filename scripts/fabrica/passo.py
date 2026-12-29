@@ -5,7 +5,7 @@ import time
 from typing import NamedTuple, Optional
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, mescla_provada, porteiro
+from scripts.fabrica import entrada, laco, mescla_provada, porteiro, resultado_mescla
 from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito, conferir, pr_lida, prova_depois_de_entrar, veredito_que_reprova
@@ -197,8 +197,15 @@ def juntar(vez):
         return
     if atual["draft"] or atual.get("body") != vez.estado.corpo or not autorizada(vez.cliente, atual):
         return
+    if atual["auto_merge"] or any(item["name"] in laco.OCUPADA for item in atual["labels"]):
+        return
+    alvo = resultado_mescla.vinculo(vez.cliente, atual)
+    if alvo and alvo[0] == "invalido":
+        return entregar_a_pessoa(vez, "Closes sem entrega integral neste head")
     codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
-    if codigo:
+    if not codigo:
+        print(resultado_mescla.recibo(vez, atual))
+    else:
         motivo = dito.splitlines()[-1][:200] if dito else codigo
         entregar_a_pessoa(vez, f"o GitHub recusou o merge automático ({motivo})", falha=True)
 

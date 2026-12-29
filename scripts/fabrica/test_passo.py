@@ -19,6 +19,8 @@ CORPO = (
 
 **Categoria:** conserto
 
+Entrega: integral {HEAD}
+
 Closes https://github.com/{REPO}/issues/7
 
 Built unattended by [this run](https://github.com/{REPO}/actions/runs/99).
