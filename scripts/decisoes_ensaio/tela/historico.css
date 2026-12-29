@@ -1,0 +1,17 @@
+#abrir-historico, #historico-voltar { min-height: 44px; padding: 0 12px; border: 2px solid var(--fio); border-radius: var(--mao); background: var(--caixa); color: var(--letra); white-space: nowrap; }
+.no-historico :is(header, #slide, #pinos) { display: none; }
+#historico { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; }
+#historico-voltar { align-self: flex-start; }
+.historico-aviso, .historico-conta { color: var(--meia); font-size: 16px; }
+#historico-busca { min-height: 48px; width: 100%; padding: 8px 12px; font: inherit; color: inherit; background: var(--caixa); border: 2px solid var(--fio); border-radius: 10px; }
+#historico ul { list-style: none; }
+#historico li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; }
+#historico li p { font-size: 16px; color: var(--meia); }
+.situacao { font-size: 15px; padding: 2px 8px; border: 2px solid var(--fio); border-radius: var(--mao); background: var(--caixa); }
+
+@media (max-width: 560px) {
+  header { flex-wrap: wrap; row-gap: 0; }
+  header::after { content: ""; flex-basis: 100%; height: 6px; }
+  #conta { flex: 1; }
+  #abrir-historico, #guardado { order: 1; }
+}
