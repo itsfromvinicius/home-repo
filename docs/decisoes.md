@@ -62,6 +62,15 @@ Antes de ligar as issues à página (#897), o dono testa com três perguntas rea
 
 Ele usa a porta 8458 (`--porta`) e sai pela tailnet com `tailscale serve`. O estado fica em `~/.cache/ensaio-decisoes`: nada chega ao chief, a um agente ou ao GitHub. O ensaio não confere quem responde: qualquer um que abra pela tailnet pode. `--respostas` mostra o que foi respondido, escrito ou anotado. Para outras perguntas, `--perguntas <pasta>` com um slide por arquivo e `--pasta` nova.
 
+"Concluídos", no topo, só existe no ensaio: abre na mesma tela a busca e a lista, sem o limite de 48 h, e "Voltar" devolve a pergunta em que ele estava. Traz as respondidas, as de "Não sei" (como "Sem resposta") e os mapas inventados de `scripts/decisoes_ensaio/tela/mapas.json`, que não lê issue nenhuma. A situação de cada mapa, na ordem em que vale:
+
+| Situação | Quando |
+|---|---|
+| **PR aberta** | a PR do mapa está aberta |
+| **Entrega em uso** | há prova com data que já chegou e referência `#N` ou `https://` (só o formato é conferido) |
+| **Falta prova** | a PR fechou, ou há prova sem data ou referência que valha |
+| **Mapa resolvido** | ainda sem PR |
+
 ## Servir
 
 `python scripts/crew.py decisoes --servir --origem https://<máquina>:<porta> --conversa <conversa.py> --volta https://<página dele>`

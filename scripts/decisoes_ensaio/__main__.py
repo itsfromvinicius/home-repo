@@ -71,7 +71,9 @@ def argumentos(argv):
 def montar(crew, a):
     semear(crew, a.perguntas)
     origens = a.origem or ["http://127.0.0.1:%d" % a.porta]
-    return crew.module("crew_decisoes_servidor").montar(a.porta, origens)
+    servidor = crew.module("crew_decisoes_servidor").montar(a.porta, origens)
+    servidor.extra = importlib.import_module("scripts.decisoes_ensaio.historico").atendente(crew)
+    return servidor
 
 
 def main(argv=None):
