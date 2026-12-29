@@ -67,34 +67,35 @@ class AnswerSimultaneo(DecisoesCase):
     def answer(self, ident, texto="Sim, siga"):
         return self.crew.module("crew_conversa").answer(types.SimpleNamespace(id=ident, answer=texto))
 
-    def durante_a_entrega(self, primeira, segunda):
-        envios, voltas = [], []
+    def durante_a_entrega(self, primeira, segunda, espera):
+        envios, voltas, presa = [], [], []
         outra_chamada = threading.Thread(target=lambda: voltas.append(self.answer(segunda)))
 
         def entregar(d, texto):
             envios.append(d["id"])
             if len(envios) == 1:
                 outra_chamada.start()
-                outra_chamada.join(1)
+                outra_chamada.join(espera)
+                presa.append(outra_chamada.is_alive())
             elif d["id"] == primeira:
                 raise self.crew.Fail("send", "painel sumiu")
 
         self.crew.module("crew_conversa").entregar = entregar
         self.answer(primeira)
         outra_chamada.join()
-        return envios, voltas
+        return envios, voltas, presa
 
     def test_dois_answer_iguais_ao_mesmo_tempo_enviam_uma_vez(self):
         ident = self.perguntar()
-        envios, voltas = self.durante_a_entrega(ident, ident)
-        self.assertEqual((envios, [v["repetida"] for v in voltas]), ([ident], [True]))
+        envios, voltas, presa = self.durante_a_entrega(ident, ident, 1)
+        self.assertEqual((envios, [v["repetida"] for v in voltas], presa), ([ident], [True], [True]))
         d = self.crew.decisions()[ident]
         self.assertEqual((d["status"], d["entrega"]), ("answered", "feita"))
 
     def test_uma_pergunta_em_entrega_nao_segura_a_outra(self):
         lenta, outra = self.perguntar(), self.perguntar("outra?")
-        envios, voltas = self.durante_a_entrega(lenta, outra)
-        self.assertEqual((envios, len(voltas)), ([lenta, outra], 1))
+        envios, voltas, presa = self.durante_a_entrega(lenta, outra, 10)
+        self.assertEqual((envios, len(voltas), presa), ([lenta, outra], 1, [False]))
         self.assertEqual(self.crew.decisions()[outra]["entrega"], "feita")
 
     def test_queda_depois_do_envio_reentrega(self):
