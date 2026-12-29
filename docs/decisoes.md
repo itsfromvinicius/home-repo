@@ -62,6 +62,20 @@ Antes de ligar as issues à página (#897), o dono testa com três perguntas rea
 
 Ele usa a porta 8458 (`--porta`) e sai pela tailnet com `tailscale serve`. O estado fica em `~/.cache/ensaio-decisoes`: nada chega ao chief, a um agente ou ao GitHub. O ensaio não confere quem responde: qualquer um que abra pela tailnet pode. `--respostas` mostra o que foi respondido, escrito ou anotado. Para outras perguntas, `--perguntas <pasta>` com um slide por arquivo e `--pasta` nova.
 
+## Ensaio de duas rodadas (#1025)
+
+Prova do caminho GitHub → Lavish → recibo → próxima pergunta com evento e Lavish falsos. Cada comando trata um evento e encerra:
+
+`python -m scripts.rodadas_ensaio --pasta <pasta nova> evento.json`
+
+O evento tem `acao` (`abrir`, `votar` ou `pular`) e `issue`. `abrir` leva `perguntas`, cada uma com `pergunta`, `versao`, `tipo` e `slide`; os outros dois levam `pergunta`, `versao`, `envio` e, no voto, `opcao`. Os tipos são os do wayfinder; `benchmark` entra como pesquisa experimental, sem vencedor. Os exemplos estão em `scripts/test_rodadas_ensaio.py`, que roda no CI.
+
+- Simulado: evento do GitHub, Lavish, link da página e toque do dono.
+- Executado: a lógica da página de Decisões e o estado em disco, um processo por evento.
+- Não executado: gatilho real do GitHub Actions, Lavish real, VPS e a página no navegador.
+
+O link fica em `superficie-privada.json` na pasta do ensaio e não é impresso. Nada é fechado, entregue a chief ou agente, nem vira implementação. A próxima pergunta é a seguinte da fila pronta; a resposta não cria pergunta nova.
+
 ## Servir
 
 `python scripts/crew.py decisoes --servir --origem https://<máquina>:<porta> --conversa <conversa.py> --volta https://<página dele>`
