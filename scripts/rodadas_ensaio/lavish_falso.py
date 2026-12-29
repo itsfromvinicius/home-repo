@@ -5,15 +5,17 @@ import secrets
 ARQUIVO = "superficie-privada.json"
 
 
-def link_de(caminho):
+def ler(caminho):
     if not os.path.exists(caminho):
-        return "http://lavish.falso.invalid/session/" + secrets.token_hex(16)
+        return {}
     with open(caminho, encoding="utf-8") as f:
-        return json.load(f)["link"]
+        return json.load(f)
 
 
-def publicar(pasta, cartoes):
+def publicar(pasta, issue, cartoes):
     caminho = os.path.join(pasta, ARQUIVO)
-    pagina = dict(link=link_de(caminho), cartoes=cartoes)
+    paginas = ler(caminho)
+    nova = dict(link="http://lavish.falso.invalid/session/" + secrets.token_hex(16))
+    paginas[str(issue)] = dict(paginas.get(str(issue), nova), cartoes=cartoes)
     with open(os.open(caminho, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        json.dump(pagina, f, ensure_ascii=False)
+        json.dump(paginas, f, ensure_ascii=False)

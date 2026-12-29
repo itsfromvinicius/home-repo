@@ -17,7 +17,7 @@ def processar(crew, evento):
                 raise crew.Fail("rodadas", "ação desconhecida: %r" % evento.get("acao"))
             recibo = acao(crew, evento)
             cartoes = [crew.module("crew_decisoes").cartao(d, None) for d in fila(crew, evento["issue"])]
-            lavish_falso.publicar(crew.STATE, cartoes)
+            lavish_falso.publicar(crew.STATE, evento["issue"], cartoes)
         except crew.Fail as e:
             recibo = dict(resultado="recusado", motivo=e.error)
         return dict(recibo, **intencao(evento), proxima=proxima(crew, evento.get("issue")))

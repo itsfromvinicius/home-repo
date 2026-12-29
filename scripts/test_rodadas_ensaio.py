@@ -90,9 +90,9 @@ class Ensaio(unittest.TestCase):
         with open(caminho, encoding="utf-8") as f:
             return [json.loads(linha) for linha in f]
 
-    def pagina(self):
+    def pagina(self, issue=ISSUE):
         with open(os.path.join(self.estado, "superficie-privada.json"), encoding="utf-8") as f:
-            return json.load(f)
+            return json.load(f)[str(issue)]
 
     def decisoes(self):
         juntas = {}
@@ -162,6 +162,18 @@ class DuasRodadas(Ensaio):
         self.recibo(pulo("q2", "e2"))
         self.assertEqual([c["id"] for c in self.pagina()["cartoes"]], ["901/q3", "901/q4", "901/q2"])
         self.assertEqual(self.pagina()["link"], link)
+
+    def test_cada_issue_tem_a_propria_pagina(self):
+        self.recibo(rodada())
+        self.recibo(dict(rodada(pergunta("q1")), issue=902))
+        outra = self.pagina(902)
+
+        self.recibo(voto("q1", "e1"))
+
+        self.assertEqual([c["id"] for c in self.pagina()["cartoes"]], ["901/q2", "901/q3", "901/q4"])
+        self.assertEqual([c["id"] for c in outra["cartoes"]], ["902/q1"])
+        self.assertEqual(self.pagina(902), outra)
+        self.assertNotEqual(self.pagina()["link"], outra["link"])
 
     def test_o_recibo_diz_o_que_foi_simulado_e_o_que_nao_rodou(self):
         recibo = self.recibo(rodada())
