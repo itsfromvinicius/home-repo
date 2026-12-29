@@ -35,6 +35,15 @@ class Veredito(unittest.TestCase):
         self.assertTrue(saida.endswith("APROVADO"))
         self.assertEqual(relatorio.codigo_de_saida(dados(mutante("morto"))), 0)
 
+    def test_lista_longa_de_testes_e_cortada_e_diz_quantos_sobraram(self):
+        for quantos, fim in ((2, "t0, t1"), (6, "t4, t5"), (7, "t5 e mais 1"), (14, "t5 e mais 8")):
+            caso = dados()
+            nomes = [f"t{n}" for n in range(quantos)]
+            caso["arquivos"][0]["repeticao"] = {"sobreviventes": 3, "testes": nomes}
+            linha = next(x for x in relatorio.texto(caso).splitlines() if "repetição" in x)
+            self.assertTrue(linha.endswith(fim), linha)
+            self.assertIn(f"({quantos} a mais)", linha)
+
     def test_sobrevivente_reprova_e_aparece_inteiro(self):
         saida = relatorio.texto(dados(mutante("vivo"), mutante("morto")))
         self.assertIn("Sobreviveu: x.py:2 [op]\n  - if a < b:\n  + if a <= b:", saida)
