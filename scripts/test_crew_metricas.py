@@ -76,10 +76,9 @@ SEGUNDA = [linha("session", 30, version=3, id="t-job"), linha("model_change", 30
 
 
 ANTERIOR = [linha("session", 121, version=3, id="t-velha"), *PRIMEIRA[1:]]
-COLETAS = ("RecolherTest.test_grava_so_os_fechados_sem_linha_e_com_sessao", "TabelaTest.test_abertos_entram_medidos_agora_sem_gravar",
-           "HostTest.test_worker_da_vps_e_medido_la_e_a_linha_chega_aqui")
-CLOSES = ("CloseTest.test_o_close_grava_a_linha_com_tokens_compactacoes_e_a_categoria_da_pr", "CloseTest.test_sem_pr_a_linha_diz_se_a_branch_entrou",
-          "CloseTest.test_o_close_nao_falha_quando_o_github_nao_responde")
+DO_RELOGIO = ("RecolherTest.test_grava_so_os_fechados_sem_linha_e_com_sessao", "TabelaTest.test_abertos_entram_medidos_agora_sem_gravar",
+              "HostTest.test_worker_da_vps_e_medido_la_e_a_linha_chega_aqui", "CloseTest.test_o_close_grava_a_linha_com_tokens_compactacoes_e_a_categoria_da_pr",
+              "CloseTest.test_sem_pr_a_linha_diz_se_a_branch_entrou", "CloseTest.test_o_close_nao_falha_quando_o_github_nao_responde")
 
 
 @contextlib.contextmanager
@@ -326,19 +325,13 @@ class SessaoAnteriorTest(Base):
 
 
 class RelogioTest(unittest.TestCase):
-    def rodar_antes_e_depois_dos_20_minutos(self, nomes):
+    def test_coleta_e_close_passam_antes_e_depois_dos_20_minutos(self):
         for minutos in (19, 21):
             with self.subTest(minutos=minutos), relogio_atrasado(minutos * 60):
                 resultado = unittest.TestResult()
-                unittest.defaultTestLoader.loadTestsFromNames(nomes, sys.modules[__name__]).run(resultado)
-                self.assertEqual(resultado.testsRun, len(nomes))
+                unittest.defaultTestLoader.loadTestsFromNames(DO_RELOGIO, sys.modules[__name__]).run(resultado)
+                self.assertEqual(resultado.testsRun, len(DO_RELOGIO))
                 self.assertEqual([str(teste) for teste, _ in resultado.failures + resultado.errors], [])
-
-    def test_os_tres_casos_de_coleta_nao_dependem_do_atraso(self):
-        self.rodar_antes_e_depois_dos_20_minutos(COLETAS)
-
-    def test_o_close_nao_depende_do_atraso(self):
-        self.rodar_antes_e_depois_dos_20_minutos(CLOSES)
 
 
 class FechaNoHostTest(unittest.TestCase):
