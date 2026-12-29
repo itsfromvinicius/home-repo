@@ -1,31 +1,15 @@
 import argparse
 import glob
-import importlib
 import json
 import os
 import sys
 
+from scripts.ensaio_estado import carregar_crew, marcar_pasta
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 PASTA = os.path.join("~", ".cache", "ensaio-decisoes")
-MARCA = "e-do-ensaio"
 USO = """Ensaio da página de Decisões com perguntas reais de issues. Roda em estado próprio e não
 entrega resposta a chief, agente nem GitHub (docs/decisoes.md)."""
-
-
-def carregar_crew(pasta):
-    os.environ["CREW_STATE_DIR"] = os.environ["TIME_STATE_DIR"] = pasta
-    crew = importlib.import_module("scripts.crew")
-    if crew.STATE != pasta:
-        raise SystemExit("o ensaio recusa rodar no estado de verdade: %s" % crew.STATE)
-    if os.path.isdir(pasta) and os.listdir(pasta) and not os.path.exists(os.path.join(pasta, MARCA)):
-        raise SystemExit("%s já tem arquivos que não são do ensaio; use --pasta com uma pasta nova" % pasta)
-    return crew
-
-
-def marcar_pasta(pasta):
-    os.makedirs(pasta, exist_ok=True)
-    with open(os.path.join(pasta, MARCA), "a", encoding="utf-8"):
-        pass
 
 
 def semear(crew, perguntas):
