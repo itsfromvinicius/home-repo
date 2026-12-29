@@ -25,7 +25,12 @@ def tem_scope():
     if not shutil.which("systemd-run"):
         return False
     try:
-        return subprocess.run(["systemd-run", "--user", "--scope", "-q", "true"], capture_output=True, timeout=20, check=False).returncode == 0
+        return (
+            subprocess.run(
+                ["systemd-run", "--user", "--scope", "-q", "true"], capture_output=True, timeout=20, check=False
+            ).returncode
+            == 0
+        )
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -49,7 +54,11 @@ class Provas(unittest.TestCase):
 
     def test_o_systemd_diz_oom_pelo_resultado_ou_pelo_journal(self):
         self.assertTrue(paralelo_exec.systemd_diz_oom("u", resposta("oom-kill\n")))
-        self.assertTrue(paralelo_exec.systemd_diz_oom("u", resposta("u.scope: A process of this unit has been killed by the OOM killer.")))
+        self.assertTrue(
+            paralelo_exec.systemd_diz_oom(
+                "u", resposta("u.scope: A process of this unit has been killed by the OOM killer.")
+            )
+        )
         self.assertFalse(paralelo_exec.systemd_diz_oom("u", resposta("success\n")))
         self.assertFalse(paralelo_exec.systemd_diz_oom(None, resposta("oom-kill")))
 
@@ -65,7 +74,9 @@ class Provas(unittest.TestCase):
 
     def test_o_scope_leva_o_nome_que_o_pai_consulta_depois(self):
         job = paralelo_plano.Job("tudo", (), "", "2G")
-        prefixo, _ = paralelo_exec.comando_do_job(job, [], "py", paralelo_exec.prefixo_do_scope(job, True, "conferir-tudo-1"))
+        prefixo, _ = paralelo_exec.comando_do_job(
+            job, [], "py", paralelo_exec.prefixo_do_scope(job, True, "conferir-tudo-1")
+        )
         self.assertIn("--unit=conferir-tudo-1", prefixo)
         self.assertEqual(prefixo[prefixo.index("-p") + 1], "MemoryMax=2G")
         self.assertNotIn("--unit=", " ".join(paralelo_exec.prefixo_do_scope(job, True)))
@@ -77,7 +88,13 @@ class Provas(unittest.TestCase):
         self.assertEqual(paralelo_exec.limite_sob_o_pai("2G", 10), f"{paralelo_exec.PISO_MB}M")
 
     def test_o_processo_guarda_a_contagem_vista_com_ele_vivo(self):
-        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(paralelo_exec, "cgroup_do", lambda pid: Path(pasta) / ("eu" if pid == os.getpid() else "filho")), mock.patch.object(paralelo_exec, "systemd_diz_oom", return_value=False):
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(
+                paralelo_exec, "cgroup_do", lambda pid: Path(pasta) / ("eu" if pid == os.getpid() else "filho")
+            ),
+            mock.patch.object(paralelo_exec, "systemd_diz_oom", return_value=False),
+        ):
             job = paralelo_plano.Job("tudo", (), "", "2G")
             h = paralelo_exec.Processo(job, ["nice", "-n", "19"], [sys.executable, "-c", "pass"], pasta)
             h.p.wait()
@@ -93,16 +110,37 @@ class Provas(unittest.TestCase):
 class FaltaDeMemoriaDeVerdade(unittest.TestCase):
     def iniciar(self, codigo, limite="100M"):
         def criar(job, prefixo, app, pasta):
-            scope = paralelo_exec.prefixo_do_scope(job, True, f"conferir-teste-{os.getpid()}-{time.monotonic_ns()}", limite)
+            scope = paralelo_exec.prefixo_do_scope(
+                job, True, f"conferir-teste-{os.getpid()}-{time.monotonic_ns()}", limite
+            )
             prefixo, _ = paralelo_exec.comando_do_job(job, [], sys.executable, [*scope, "-p", "MemorySwapMax=0"])
             return paralelo_exec.Processo(job, prefixo, [sys.executable, "-c", codigo], pasta)
 
         return criar
 
     def rodar(self, codigo, limite_do_job=1):
-        args = SimpleNamespace(video="v.mp4", parte=None, raiz=".", comando_montar=None, prosodia=None, soltas=None, aprovado=None, legendas=None, ouvido=None, trechos=None, threads=2, pedacos=None, tempos=None)
+        args = SimpleNamespace(
+            video="v.mp4",
+            parte=None,
+            raiz=".",
+            comando_montar=None,
+            prosodia=None,
+            soltas=None,
+            aprovado=None,
+            legendas=None,
+            ouvido=None,
+            trechos=None,
+            threads=2,
+            pedacos=None,
+            tempos=None,
+        )
         with mock.patch.object(paralelo_exec, "limite_sob_o_pai", return_value="100M"):
-            return paralelo.conferir("v.mp4", Opcoes(cache=""), args, paralelo.Sessao(("som", "fala"), limite_do_job, None, self.iniciar(codigo)))
+            return paralelo.conferir(
+                "v.mp4",
+                Opcoes(cache=""),
+                args,
+                paralelo.Sessao(("som", "fala"), limite_do_job, None, self.iniciar(codigo)),
+            )
 
     def test_paralelo_1_com_oom_de_verdade_diz_sem_memoria_em_qual_checagem(self):
         with self.assertRaises(ErroDeConferencia) as erro:
@@ -122,12 +160,27 @@ class FaltaDeMemoriaDeVerdade(unittest.TestCase):
             self.assertTrue(h.faltou_memoria())
             self.assertIn("(out of memory) em x.checagem", paralelo_exec.motivo(h.p.returncode, h, job))
 
+    def test_oom_antes_da_primeira_amostra_sem_journal(self):
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(paralelo_exec, "systemd_diz_oom", return_value=False),
+        ):
+            job = paralelo_plano.Job("tudo", (), "", "100M")
+            h = self.iniciar(COMER)(job, [], [], pasta)
+            try:
+                codigo = h.p.wait(timeout=20)
+                self.assertIn(codigo, (137, -9, -15))
+                self.assertEqual(h.poll(), codigo)
+                self.assertTrue(h.faltou_memoria())
+            finally:
+                h.parar()
+
     def test_sair_com_erro_ou_ser_morto_sem_oom_nao_vira_falta_de_memoria(self):
-        for codigo in (SAIR, SE_MATAR):
+        for codigo, esperado in ((SAIR, "terminou com código 9"), (SE_MATAR, "morreu com código (137|-9)")):
             with self.assertRaises(ErroDeConferencia) as erro:
                 self.rodar(codigo)
             self.assertNotIn("out of memory", str(erro.exception))
-        self.assertRegex(str(erro.exception), "morreu com código (137|-9)")
+            self.assertRegex(str(erro.exception), esperado)
 
 
 if __name__ == "__main__":
