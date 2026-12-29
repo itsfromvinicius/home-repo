@@ -10,8 +10,12 @@ API = dict(type="error", message="529 overloaded_error: Overloaded")
 REDE = dict(type="error", message="fetch failed: ECONNRESET")
 DISCO = dict(type="error", message="ENOSPC: no space left on device, write")
 LIMITE = dict(type="error", message="Claude quota exceeded — rate limit (5h) — resets 18:00: You're out of extra usage")
-CREDITO = dict(type="error", message="400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing")
-CREDENCIAL = dict(type="error", message="401 authentication_error: The API Key appears to be invalid or may have expired")
+CREDITO = dict(
+    type="error", message="400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing"
+)
+CREDENCIAL = dict(
+    type="error", message="401 authentication_error: The API Key appears to be invalid or may have expired"
+)
 DESCONHECIDO = dict(type="error", message="algo que ninguém previu")
 TENTATIVAS_DA_API = (2, 5, 15, 30)
 
@@ -21,13 +25,16 @@ def texto_da_hora(segundos):
 
 
 class Automatica(Base):
-
     def setUp(self):
         super().setUp()
         self.auto = self.crew.module("crew_retomada_auto")
         self.rede = True
         self.auto.rede_voltou = lambda: self.rede
         self.meta = self.add_worker()
+
+    def quando_receber(self, pane):
+        content = [dict(type="text", text=self.mensagens[-1][1])]
+        self.escrever("t-job", [json.dumps(dict(type="message", message=dict(role="user", content=content)))])
 
     def parar(self, desfecho, turns=1):
         momento = datetime.datetime.fromtimestamp(self.clock.now, datetime.timezone.utc).isoformat()
@@ -47,15 +54,25 @@ class Automatica(Base):
 
     def disco(self, livre_gb):
         recursos = self.crew.module("crew_recursos")
-        leitura = dict(at=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), disco=dict(livre_gb=livre_gb, total_gb=100))
+        leitura = dict(
+            at=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            disco=dict(livre_gb=livre_gb, total_gb=100),
+        )
         os.makedirs(self.state, exist_ok=True)
         with open(recursos.arquivo(recursos.aqui()), "w", encoding="utf-8") as f:
             json.dump(leitura, f)
 
     def cota(self, reset_em_minutos, lida_em_minutos=0):
-        leitura = dict(at=texto_da_hora(self.clock.now + lida_em_minutos * 60), status="rejected", limitante="five_hour",
-                       janelas={"5h": dict(usado=100, reset=texto_da_hora(self.clock.now + reset_em_minutos * 60), status="rejected"), "7d": None},
-                       extra=dict(status="rejected"))
+        leitura = dict(
+            at=texto_da_hora(self.clock.now + lida_em_minutos * 60),
+            status="rejected",
+            limitante="five_hour",
+            janelas={
+                "5h": dict(usado=100, reset=texto_da_hora(self.clock.now + reset_em_minutos * 60), status="rejected"),
+                "7d": None,
+            },
+            extra=dict(status="rejected"),
+        )
         os.makedirs(self.state, exist_ok=True)
         with open(self.crew.module("crew_cota").arquivo(), "w", encoding="utf-8") as f:
             json.dump(leitura, f)
@@ -65,7 +82,6 @@ class Automatica(Base):
 
 
 class ApiFora(Automatica):
-
     def test_volta_depois_de_2_minutos_dizendo_a_causa(self):
         self.parar(API)
         self.rodar(1)
@@ -113,7 +129,6 @@ class ApiFora(Automatica):
 
 
 class DiscoERede(Automatica):
-
     def test_disco_volta_quando_ha_espaco(self):
         self.parar(DISCO)
         self.disco(3)
@@ -142,7 +157,6 @@ class DiscoERede(Automatica):
 
 
 class LimiteDeUso(Automatica):
-
     def test_volta_no_reset_da_janela_que_manda(self):
         self.parar(LIMITE)
         self.cota(reset_em_minutos=90)
@@ -161,7 +175,6 @@ class LimiteDeUso(Automatica):
 
 
 class CreditoECredencial(Automatica):
-
     def dono_responde(self, texto):
         return self.crew.cmd_answer(types.SimpleNamespace(id=self.decisoes()[0]["id"], answer=texto))
 
@@ -221,7 +234,6 @@ class CreditoECredencial(Automatica):
 
 
 class SemRetomada(Automatica):
-
     def test_causa_desconhecida_fica_para_o_chief(self):
         self.parar(DESCONHECIDO)
         self.rodar(120)
@@ -231,6 +243,7 @@ class SemRetomada(Automatica):
     def test_retomada_que_falha_volta_como_erro_sem_derrubar_o_ciclo(self):
         def falha(pedido):
             raise self.crew.Fail("retomada", "sem painel")
+
         self.crew.module("crew_retomada").retomar = falha
         self.parar(API)
         self.clock.now += 200

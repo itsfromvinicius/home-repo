@@ -80,7 +80,9 @@ def copiar_conversa(meta):
     novo = proxima_conversa(meta)
     cabeca["id"] = novo
     destino = os.path.join(os.path.dirname(origem), "%s_%s.jsonl" % (os.path.basename(origem).partition("_")[0], novo))
-    crew.write_text(destino, "\n".join([json.dumps(cabeca, ensure_ascii=False, separators=(",", ":"))] + linhas[1:]) + "\n")
+    crew.write_text(
+        destino, "\n".join([json.dumps(cabeca, ensure_ascii=False, separators=(",", ":"))] + linhas[1:]) + "\n"
+    )
     return novo, destino
 
 
@@ -110,8 +112,21 @@ def comando_do_pi(conversa, modelo=None):
 
 
 def abrir_painel(meta, comando):
-    aba = crew.herdr("pane", "tab", "create", "--workspace", crew.crew_workspace(), "--cwd", os.path.normpath(meta["worktree"]), "--label", meta["name"], "--no-focus",
-                     *crew.os_dois("STATE_FILE", meta["state_file"]), *crew.os_dois("AGENT_NAME", meta["name"]), *crew.passthrough())
+    aba = crew.herdr(
+        "pane",
+        "tab",
+        "create",
+        "--workspace",
+        crew.crew_workspace(),
+        "--cwd",
+        os.path.normpath(meta["worktree"]),
+        "--label",
+        meta["name"],
+        "--no-focus",
+        *crew.os_dois("STATE_FILE", meta["state_file"]),
+        *crew.os_dois("AGENT_NAME", meta["name"]),
+        *crew.passthrough(),
+    )
     pane = crew.find(aba, ("pane_id",))
     if not pane:
         raise Fail("pane", "Herdr did not return a pane id")
@@ -145,7 +160,10 @@ def fechar_painel(meta):
     prazo = crew.time.time() + ESPERA_DO_FECHAMENTO
     while crew.pane_alive(meta["pane"]):
         if crew.time.time() > prazo:
-            raise Fail("retomar", "o Herdr não fechou o painel %s de %s; feche-o à mão e retome de novo" % (meta["pane"], meta["name"]))
+            raise Fail(
+                "retomar",
+                "o Herdr não fechou o painel %s de %s; feche-o à mão e retome de novo" % (meta["pane"], meta["name"]),
+            )
         crew.time.sleep(1)
 
 
@@ -205,16 +223,23 @@ def trocar_vetado(meta):
 
 def aviso_de_volta(causa, troca=None):
     trocou = " Modelo trocado de %(antes)s para %(agora)s, por ordem do dono." % troca if troca else ""
-    return "[chief] Retomada: você foi reaberto na mesma conversa. Causa da parada: %s.%s Continue de onde parou; o brief já está na conversa." % (causa or SEM_CAUSA, trocou)
+    return (
+        "[chief] Retomada: você foi reaberto na mesma conversa. Causa da parada: %s.%s Continue de onde parou; o brief já está na conversa."
+        % (causa or SEM_CAUSA, trocou)
+    )
 
 
 def aviso_de_recomeco(meta):
-    return ("[chief] Leia o arquivo %s e siga-o. Esta é uma conversa nova: a anterior quebrou no bridge. "
-            "O que você já fez está na branch %s; veja `git log` e `git status` antes de refazer qualquer coisa." % (meta["brief"], meta["branch"]))
+    return (
+        "[chief] Leia o arquivo %s e siga-o. Esta é uma conversa nova: a anterior quebrou no bridge. "
+        "O que você já fez está na branch %s; veja `git log` e `git status` antes de refazer qualquer coisa."
+        % (meta["brief"], meta["branch"])
+    )
 
 
 def entregar(meta, texto, a):
-    crew.deliver_brief(meta, meta["pane"], a.prompt_timeout, text=texto)
+    marcado = crew.module("crew_retomada_entrega").marcar(meta, texto)
+    crew.deliver_brief(meta, meta["pane"], a.prompt_timeout, text=marcado)
 
 
 def recomecar(meta, a):
@@ -252,7 +277,10 @@ def recusar(meta):
     if meta.get("closed"):
         raise Fail("retomar", "worker %s is closed" % meta["name"])
     if meta.get("host"):
-        raise Fail("retomar", "retomar does not cover a worker on another machine yet (%s runs on %s)" % (meta["name"], meta["host"]))
+        raise Fail(
+            "retomar",
+            "retomar does not cover a worker on another machine yet (%s runs on %s)" % (meta["name"], meta["host"]),
+        )
 
 
 def retomar(a):
@@ -263,7 +291,8 @@ def retomar(a):
         recusar(meta)
         if not minha or meta.get("pane") != antes.get("pane"):
             return dict(ok=True, already_running=True, worker=meta["name"], pane=meta.get("pane"))
-        causa = crew.module("crew_causa").da_parada(crew.file_state(meta["state_file"]))
+        vista = crew.module("crew_causa").da_parada(crew.file_state(meta["state_file"]))
+        causa = crew.module("crew_retomada_entrega").causa_da_volta(meta, vista)
         crew.module("crew_esforco").anotar(meta, a)
         ja_avisado = meta.get("trocou_de")
         trocado = trocar_vetado(meta)
@@ -283,10 +312,18 @@ def retomar(a):
 
 
 def registrar(sub):
-    s = sub.add_parser("retomar", help="reopen a stopped worker in the same conversation and tell it why it stopped (a copy of the conversation when the bridge broke it)")
+    s = sub.add_parser(
+        "retomar",
+        help="reopen a stopped worker in the same conversation and tell it why it stopped (a copy of the conversation when the bridge broke it)",
+    )
     s.add_argument("name")
     s.add_argument("--start-timeout", type=int, default=90, help="seconds to wait for Pi to be ready")
-    s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the message")
+    s.add_argument(
+        "--prompt-timeout",
+        type=int,
+        default=20,
+        help="seconds to wait, after each send, for Pi to start on the message",
+    )
     crew.module("crew_esforco").argumento(s, crew.module("crew_esforco").AO_RETOMAR)
     s.set_defaults(fn=retomar)
     crew.module("crew_chief").registrar(sub)

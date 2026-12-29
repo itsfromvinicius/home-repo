@@ -77,7 +77,9 @@ TEXTOS_COM_DADOS = {
     "fila_espera": lambda e: "%s: espera na Fila há %d min (%s)" % (e["worker"], e.get("minutos", 0), e.get("motivo")),
     "stopped": lambda e: "%s: parou, causa: %s" % (e["worker"], e.get("cause")),
     "retomada_esgotada": lambda e: (
-        "%s: a Retomada automática não funcionou depois de %d tentativas (causa: %s)"
+        "%s: não sei se a mensagem da Retomada chegou; nada foi repetido (causa: %s)" % (e["worker"], e.get("causa"))
+        if e.get("ambigua")
+        else "%s: a Retomada automática não funcionou depois de %d tentativas (causa: %s)"
         % (e["worker"], e.get("tentativas", 0), e.get("causa"))
     ),
     "handoff": lambda e: e["worker"],

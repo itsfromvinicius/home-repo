@@ -1,0 +1,181 @@
+import contextlib
+import io
+import json
+import types
+import unittest
+
+from scripts.test_crew_retomada_auto import API, TENTATIVAS_DA_API, Automatica
+from scripts.test_crew_retomar import resposta
+
+
+class MorteDoVigia(BaseException):
+    pass
+
+
+def recado(texto, papel="user"):
+    return json.dumps(dict(type="message", message=dict(role=papel, content=[dict(type="text", text=texto)])))
+
+
+class Entrega(Automatica):
+    def setUp(self):
+        super().setUp()
+        self.conversa_do_worker()
+        self.entregar_de_verdade = self.crew.deliver_brief
+        self.parar(API)
+
+    def quebrar_entrega(self, erro):
+        def falha(*args, **campos):
+            raise erro
+
+        self.crew.deliver_brief = falha
+
+    def falhar_a_primeira(self):
+        self.quebrar_entrega(self.crew.Fail("prompt", "Pi did not start"))
+        self.rodar(2.1)
+        self.crew.deliver_brief = self.entregar_de_verdade
+
+    def voltas(self, quantas=4):
+        for _ in range(quantas):
+            self.rodar(31)
+
+    def estado(self, **campos):
+        with open(self.meta["state_file"], "w", encoding="utf-8") as f:
+            json.dump(campos, f)
+
+    def registro(self):
+        return self.crew.file_state(self.auto.arquivo(self.meta))
+
+    def esgotadas(self):
+        return [linha for linha in self.told_chief() if "não funcionou depois" in linha]
+
+    def ambiguas(self):
+        return [linha for linha in self.told_chief() if "nada foi repetido" in linha]
+
+
+class Perda(Entrega):
+    def test_falha_ao_entregar_depois_de_subir_o_pi_tenta_de_novo_com_a_mesma_causa(self):
+        self.falhar_a_primeira()
+        self.assertEqual(self.retomadas(), [])
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+        self.assertIn("API fora", self.retomadas()[0])
+
+    def test_a_nova_tentativa_respeita_a_espera(self):
+        self.falhar_a_primeira()
+        self.rodar(4)
+        self.assertEqual(self.retomadas(), [])
+        self.rodar(1.1)
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_morte_entre_reabrir_e_entregar_nao_perde_o_pedido(self):
+        self.quebrar_entrega(MorteDoVigia())
+        with self.assertRaises(MorteDoVigia):
+            self.rodar(2.1)
+        self.crew.deliver_brief = self.entregar_de_verdade
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+        self.assertIn("API fora", self.retomadas()[0])
+
+    def test_controle_entrega_com_sucesso_uma_vez_so(self):
+        self.rodar(2.1)
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+        self.assertNotIn("pendente", self.registro())
+
+    def test_resposta_perdida_depois_de_entregar_nao_duplica(self):
+        def entrega_e_perde_a_resposta(*args, **campos):
+            self.entregar_de_verdade(*args, **campos)
+            raise self.crew.Fail("prompt", "herdr: timed out")
+
+        self.crew.deliver_brief = entrega_e_perde_a_resposta
+        self.rodar(2.1)
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_recado_repetido_pelo_agente_nao_e_recibo(self):
+        def so_o_agente_repete(meta, pane, wait, text=None):
+            self.escrever("t-job", [recado(text, "assistant")])
+            raise self.crew.Fail("prompt", "Pi did not start")
+
+        self.crew.deliver_brief = so_o_agente_repete
+        self.rodar(2.1)
+        self.crew.deliver_brief = self.entregar_de_verdade
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_turno_anterior_a_tentativa_nao_e_recibo(self):
+        self.falhar_a_primeira()
+        self.estado(state="idle", turns=3, at="1970-01-01T00:00:00+00:00", outcome=None)
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_turno_bom_depois_da_tentativa_encerra_a_pendencia(self):
+        self.falhar_a_primeira()
+        self.clock.now += 60
+        self.voltar_bem()
+        self.voltas()
+        self.assertEqual((self.retomadas(), self.registro()), ([], {}))
+
+    def test_nao_reabre_um_pi_que_esta_trabalhando(self):
+        self.falhar_a_primeira()
+        self.estado(state="working", turns=0)
+        abertos = dict(self.herdr.launched)
+        self.voltas()
+        self.assertEqual(self.herdr.launched, abertos)
+
+
+class Ambigua(Entrega):
+    def setUp(self):
+        super().setUp()
+        with open(self.arquivo("t-job"), "w", encoding="utf-8"):
+            pass
+
+    def test_sem_historico_para_conferir_conserva_a_pendencia_e_avisa_uma_vez(self):
+        self.falhar_a_primeira()
+        abertos = dict(self.herdr.launched)
+        self.voltas()
+        self.assertEqual((self.herdr.launched, self.retomadas()), (abertos, []))
+        self.assertEqual(len(self.ambiguas()), 1)
+        registro = self.registro()
+        self.assertEqual((registro["causa"], registro["tentativas"]), ("API fora", 1))
+        self.assertTrue(registro["pendente"]["enviada"])
+
+    def test_o_recibo_que_chega_depois_encerra_a_pendencia(self):
+        self.falhar_a_primeira()
+        marca = self.crew.module("crew_retomada_entrega").marca(self.registro()["pendente"])
+        self.escrever("t-job", [recado(marca), resposta("stop")])
+        self.rodar(1)
+        self.assertNotIn("pendente", self.registro())
+
+
+class LimiteECancelamento(Entrega):
+    def test_entrega_que_sempre_falha_para_no_limite_e_avisa_o_chief_uma_vez(self):
+        self.quebrar_entrega(self.crew.Fail("prompt", "Pi did not start"))
+        self.voltas(len(TENTATIVAS_DA_API) + 4)
+        self.assertEqual(self.herdr.next_pane, len(TENTATIVAS_DA_API))
+        self.assertEqual(len(self.esgotadas()), 1)
+
+    def test_interrompido_nao_e_reaberto(self):
+        self.falhar_a_primeira()
+        self.parar(dict(type="aborted"))
+        self.voltas()
+        self.assertEqual(self.retomadas(), [])
+
+    def test_fechar_apaga_o_pedido_e_a_contagem(self):
+        self.falhar_a_primeira()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.crew.cmd_close(types.SimpleNamespace(name="t-job", force=True))
+        self.assertEqual(self.registro(), {})
+        self.voltas()
+        self.assertEqual(self.retomadas(), [])
+
+    def test_retomar_a_mao_leva_a_causa_guardada(self):
+        self.falhar_a_primeira()
+        self.assertEqual(self.retomar()["causa"], "API fora")
+        self.assertIn("API fora", self.retomadas()[0])
+        self.voltas()
+        self.assertEqual(len(self.retomadas()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

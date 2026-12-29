@@ -36,6 +36,10 @@ def esquecer(meta):
         return
 
 
+def entrega():
+    return crew.module("crew_retomada_entrega")
+
+
 def epoca(texto):
     momento = crew.module("crew_causa").instante(texto)
     return momento.timestamp() if momento else None
@@ -86,6 +90,7 @@ def vencida(causa, registro, parou):
 def tentar(meta, registro):
     registro["tentativas"] += 1
     registro["ultima"] = crew.time.time()
+    entrega().abrir(registro)
     gravar(meta, registro)
     pedido = types.SimpleNamespace(name=meta["name"], start_timeout=ESPERA_DO_PI, prompt_timeout=ESPERA_DA_MENSAGEM)
     crew.module("crew_retomada").retomar(pedido)
@@ -100,8 +105,14 @@ def avisar(meta, causa, registro):
 
 
 def pedir_ao_dono(meta, causa, registro):
-    pergunta = "%s parou por %s: %s. Resolva e responda aqui; o Vigia reabre o Worker na mesma conversa." % (meta["name"], causa, DO_DONO[causa])
-    decisao = crew.module("crew_conversa").register(meta["name"], meta["repo"], dict(question=pergunta, recommend="Resolver e responder `feito`."), "dono")
+    pergunta = "%s parou por %s: %s. Resolva e responda aqui; o Vigia reabre o Worker na mesma conversa." % (
+        meta["name"],
+        causa,
+        DO_DONO[causa],
+    )
+    decisao = crew.module("crew_conversa").register(
+        meta["name"], meta["repo"], dict(question=pergunta, recommend="Resolver e responder `feito`."), "dono"
+    )
     registro.update(decisao=decisao["id"], consumida=False)
     gravar(meta, registro)
 
@@ -128,8 +139,36 @@ def saudavel(visto):
     return visto.get("state") == "idle" and visto.get("turns", 0) >= 1 and not visto.get("outcome")
 
 
+def avisar_ambigua(meta, registro):
+    if registro["pendente"].get("avisada"):
+        return
+    registro["pendente"]["avisada"] = True
+    gravar(meta, registro)
+    crew.emit(
+        "retomada_esgotada", meta["name"], causa=registro["causa"], tentativas=registro["tentativas"], ambigua=True
+    )
+
+
+def insistir(meta, registro):
+    if registro["tentativas"] >= maximo(registro["causa"]):
+        avisar(meta, registro["causa"], registro)
+    elif atraso_passou(registro, 0):
+        tentar(meta, registro)
+
+
 def seguir(meta):
     visto = crew.file_state(meta["state_file"])
+    registro = crew.file_state(arquivo(meta))
+    situacao = entrega().conferir(meta, visto, registro)
+    if situacao == "livre":
+        pela_parada(meta, visto, registro)
+    elif situacao == "repetir":
+        insistir(meta, registro)
+    elif situacao == "ambigua":
+        avisar_ambigua(meta, registro)
+
+
+def pela_parada(meta, visto, registro):
     causa = crew.module("crew_causa").da_parada(visto)
     if causa is None:
         if saudavel(visto):
@@ -138,7 +177,6 @@ def seguir(meta):
     parou = epoca(visto.get("at"))
     if parou is None or causa not in CAUSAS:
         return
-    registro = crew.file_state(arquivo(meta))
     if registro.get("causa") != causa:
         registro = dict(causa=causa, tentativas=0)
     if causa in DO_DONO:
