@@ -67,6 +67,7 @@ class TestEntrega(unittest.TestCase):
         self.assertIn("#898", motivos(saida["issues"][0]))
         self.assertEqual(saida["issues"][1]["proximo_passo"], "conferir se está pronto")
         self.assertIn("sem declaração de completude", motivos(saida["issues"][1]))
+        self.assertNotIn("sem merge", motivos(saida["issues"][1]))
 
     def test_declaracao_completa_no_head_integrado_ainda_pede_conferencia(self):
         entrega = {"sha": SHA.upper(), "completa": True}
@@ -106,6 +107,7 @@ class TestEntrega(unittest.TestCase):
         item = uma([issue(1)], [pr(10, refs(1, "Closes"))])
         self.assertEqual(item["estado"], "pendência aberta")
         self.assertIn("#10 fechada sem merge", motivos(item))
+        self.assertNotIn("ainda aberta", motivos(item))
 
     def test_issue_ja_encerrada(self):
         item = uma([issue(1, estado="closed")], [pr(10, refs(1))], [merge(10)])
@@ -147,6 +149,7 @@ class TestDepoisDoMerge(unittest.TestCase):
         saida = rodar([issue(1)], prs, [merge(10), merge(20, DEPOIS)])
         self.assertEqual(saida["issues"][0]["estado"], "pendência aberta")
         self.assertIn("#10 revertida pela #20", motivos(saida["issues"][0]))
+        self.assertNotIn("integrada:", motivos(saida["issues"][0]))
         self.assertIn("reverte a PR #10", motivos(saida["sem_vinculo"][0]))
 
     def test_uma_reversao_entre_varias_entregas_impede_conclusao(self):
@@ -157,6 +160,15 @@ class TestDepoisDoMerge(unittest.TestCase):
     def test_reversao_da_reversao_devolve_a_entrega(self):
         prs = [pr(10, refs(1)), pr(20, reverte=10), pr(30, reverte=20)]
         item = uma([issue(1)], prs, [merge(30, MAIS_TARDE), merge(10), merge(20, DEPOIS)])
+        self.assertEqual(item["estado"], "possível conclusão pendente")
+
+    def test_pr_de_reversao_com_vinculo_nao_e_entrega(self):
+        prs = [pr(10, refs(1)), pr(20, refs(1), reverte=10)]
+        item = uma([issue(1)], prs, [merge(10), merge(20, DEPOIS)])
+        self.assertNotIn("integrada:", motivos(item))
+
+    def test_reabertura_e_nota_no_instante_do_merge_nao_impedem(self):
+        item = uma([issue(1, reaberta_em=MERGE, notas=[{"em": MERGE}])], [pr(10, refs(1))], [merge(10)])
         self.assertEqual(item["estado"], "possível conclusão pendente")
 
     def test_reversao_sem_merge_nao_anula(self):
@@ -171,11 +183,20 @@ class TestVinculo(unittest.TestCase):
         self.assertEqual((item["estado"], item["prs"]), ("vínculo removido", [959]))
         self.assertIn("#959", motivos(item))
         self.assertEqual(saida["sem_vinculo"][0]["numero"], 959)
+        self.assertNotIn("nenhuma PR declara", motivos(item))
 
     def test_vinculo_removido_impede_conclusao_de_outra_entrega(self):
         prs = [pr(10, refs(1)), pr(11, corpos_anteriores=[refs(1)])]
         item = uma([issue(1)], prs, [merge(10), merge(11)])
         self.assertEqual(item["estado"], "vínculo removido")
+
+    def test_vinculo_que_continua_no_corpo_nao_foi_removido(self):
+        item = uma([issue(1)], [pr(10, refs(1), corpos_anteriores=[refs(1)])], [merge(10)])
+        self.assertEqual(item["estado"], "possível conclusão pendente")
+
+    def test_uma_pr_sem_historico_ja_impede_afirmar(self):
+        item = uma([issue(1)], [pr(10, corpos_anteriores=[]), pr(11)])
+        self.assertIn("não dá para saber", motivos(item))
 
     def test_sem_historico_nao_alega_remocao(self):
         saida = rodar([issue(1)], [pr(959, "texto")], [merge(959)])
@@ -194,6 +215,7 @@ class TestVinculo(unittest.TestCase):
         corpo = "\n".join(
             [
                 f"> {refs(1)}",
+                f"`{refs(1)}`",
                 f"<!-- {refs(1)} -->",
                 "```",
                 refs(1),
@@ -235,7 +257,7 @@ class TestEntrada(unittest.TestCase):
 
     def test_comando_sem_arquivo_mostra_o_uso(self):
         with redirect_stdout(StringIO()) as saida:
-            self.assertEqual(reconciliacao.main([]), 2)
+            self.assertEqual(reconciliacao.main(["um.json", "outro.json"]), 2)
         self.assertIn("uso:", saida.getvalue())
 
 

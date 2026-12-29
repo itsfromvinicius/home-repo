@@ -48,7 +48,7 @@ class Base(NamedTuple):
 def vinculos_do_corpo(corpo, repositorio):
     numeros = set()
     for linha in linhas_que_valem(corpo):
-        achado = linha.puro and LINHA_DE_FECHAMENTO.match(linha.texto)
+        achado = LINHA_DE_FECHAMENTO.match(linha.texto)
         if achado and falta_da_issue([linha], repositorio) is None:
             numeros.add(int(achado.group(1).rsplit("/", 1)[1]))
     return numeros
