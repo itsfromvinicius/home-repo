@@ -100,6 +100,75 @@ class Medidor(MedidorCase):
             self.assertEqual(self.medidor.rodada()["dias"], [])
 
 
+class Observado(MedidorCase):
+    def medir(self, *turnos):
+        self.conversa(aviso("2026-12-26T12:00:00Z"), *turnos)
+        return self.medidor.rodada(forcar=True)
+
+    def test_uso_igual_conta_com_e_sem_preco(self):
+        for modelo, sem_preco, dias in (("claude-opus", 0, 1), ("astra", 1, 0)):
+            medida = self.medir(turno("2026-12-26T12:00:01Z", 40000, modelo))
+            self.assertEqual(medida["observado"], dict(turnos=1, tokens=40000, sem_tokens=0, sem_preco=sem_preco))
+            self.assertEqual(len(medida["dias"]), dias)
+
+    def test_turno_sem_preco_nao_muda_dias_nem_ritmo(self):
+        com_preco = turno("2026-12-26T12:00:01Z", 40000)
+        antes = self.medir(com_preco)
+        depois = self.medir(turno("2026-12-21T12:00:00Z", 500, "astra"), com_preco)
+        self.assertEqual((depois["dias"], depois["ritmo_pct"]), (antes["dias"], antes["ritmo_pct"]))
+        self.assertEqual(depois["observado"], dict(turnos=2, tokens=40500, sem_tokens=0, sem_preco=1))
+
+    def test_soma_as_quatro_parcelas_de_tokens(self):
+        entrada = turno("2026-12-26T12:00:01Z", 0, "astra")
+        entrada["message"]["usage"] = dict(input=1, cacheRead=20, cacheWrite=300, output=4000)
+        self.assertEqual(self.medir(entrada)["observado"]["tokens"], 4321)
+
+    def test_preco_pesa_cada_parcela(self):
+        entrada = turno("2026-12-26T12:00:01Z", 0)
+        entrada["message"]["usage"] = dict(input=100000, cacheRead=1000000, cacheWrite=80000, output=40000)
+        self.assertEqual(self.medir(entrada)["dias"][0]["usd"], 2.5)
+
+    def test_sem_telemetria_conta_o_turno_e_nao_inventa_zero(self):
+        for uso in (None, {}, "x", dict(total=5), dict(output="5"), dict(input=None)):
+            entrada = turno("2026-12-26T12:00:01Z", 0)
+            entrada["message"]["usage"] = uso
+            medida = self.medir(entrada)
+            self.assertEqual(medida["observado"], dict(turnos=1, tokens=None, sem_tokens=1, sem_preco=0), uso)
+            self.assertEqual(medida["dias"], [])
+        del entrada["message"]["usage"]
+        self.assertEqual(self.medir(entrada)["observado"]["sem_tokens"], 1)
+
+    def test_tokens_conhecidos_somam_mesmo_com_outro_turno_sem_telemetria(self):
+        mudo = turno("2026-12-26T12:00:02Z", 0, "astra")
+        del mudo["message"]["usage"]
+        medida = self.medir(turno("2026-12-26T12:00:01Z", 7), mudo)
+        self.assertEqual(medida["observado"], dict(turnos=2, tokens=7, sem_tokens=1, sem_preco=1))
+
+    def test_zero_token_com_preco_conta_o_turno_e_nao_abre_dia(self):
+        medida = self.medir(turno("2026-12-21T12:00:00Z", 0))
+        self.assertEqual(medida["observado"], dict(turnos=1, tokens=0, sem_tokens=0, sem_preco=0))
+        self.assertEqual((medida["dias"], medida["ritmo_pct"]), ([], 0))
+
+    def test_turno_que_nao_e_de_aviso_nao_conta(self):
+        medida = self.medir(
+            dict(type="message", message=dict(role="user")), turno("2026-12-26T12:00:01Z", 40000, "astra")
+        )
+        self.assertEqual(medida["observado"], dict(turnos=0, tokens=0, sem_tokens=0, sem_preco=0))
+
+    def test_observado_usa_a_mesma_janela_de_sete_dias(self):
+        medida = self.medir(turno("2026-12-20T02:59:59Z", 1, "astra"), turno("2026-12-20T03:00:00Z", 2, "astra"))
+        self.assertEqual((medida["observado"]["turnos"], medida["observado"]["tokens"]), (1, 2))
+
+    def test_hora_invalida_sem_gasto_nao_derruba_a_medicao(self):
+        for marca in ("ontem", None, 5, "0001-01-01T00:00:00Z"):
+            medida = self.medir(turno(marca, 9, "astra"), turno(marca, 0), turno("2026-12-26T12:00:01Z", 40000))
+            self.assertEqual(medida["observado"]["turnos"], 1, marca)
+            self.assertEqual(medida["dias"][0]["usd"], 1.0)
+
+    def test_hora_invalida_com_gasto_continua_falhando_a_medicao(self):
+        self.assertIsNone(self.medir(turno("ontem", 40000), turno("2026-12-26T12:00:01Z", 40000)))
+
+
 class LigarEVoltar(MedidorCase):
     def setUp(self):
         super().setUp()

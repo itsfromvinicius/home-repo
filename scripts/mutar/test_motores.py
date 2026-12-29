@@ -83,6 +83,12 @@ class Cosmic(unittest.TestCase):
         self.assertEqual(mutantes[0], primeiro)
         self.assertEqual(mutantes[1]["estado"], "nao_rodado")
 
+    def test_identifica_ocorrencias_do_mesmo_operador_na_mesma_linha(self):
+        segunda = spec(2)
+        segunda.occurrence = 1
+        (_, mutantes), _, _ = self.rodar({"primeira": spec(2), "segunda": segunda}, {2}, {})
+        self.assertCountEqual([m["id"] for m in mutantes], [["op", 0], ["op", 1]])
+
     def test_troca_que_ninguem_escreveria_fica_de_fora(self):
         fora = (
             "ReplaceBinaryOperator_Add_BitOr",
@@ -131,6 +137,14 @@ class Stryker(unittest.TestCase):
             }
         }
     }
+
+    def test_mutante_de_duas_linhas_guarda_o_intervalo_inteiro(self):
+        mutante = self.relatorio["files"]["a.mjs"]["mutants"][0] | {
+            "location": {"start": {"line": 2, "column": 5}, "end": {"line": 3, "column": 4}},
+        }
+        arquivo = {"source": "const x = 1\nif (a <\n  b) f()\n", "mutants": [mutante]}
+        resultado = js_stryker.interpretar("a.mjs", {"files": {"a.mjs": arquivo}})
+        self.assertEqual([(m["linha"], m["ate"]) for m in resultado], [(2, 3)])
 
     def test_chama_so_os_intervalos_e_le_o_resultado(self):
         visto = {}

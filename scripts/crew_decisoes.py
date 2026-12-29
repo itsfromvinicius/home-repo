@@ -126,10 +126,10 @@ def worker_fechado(d):
 
 
 def por_que_fora(d, lavish):
-    if d.get("reaberta_at"):
-        return None
     if d.get("nao_sei_at"):
         return "o dono tocou em Não sei"
+    if d.get("reaberta_at"):
+        return None
     if worker_fechado(d):
         return "o agente que perguntou já fechou"
     if segundos_desde(d["at"]) > VELHA_DIAS * 86400:
@@ -269,7 +269,7 @@ def pular(pedido):
         conferir_aberta(d, pedido)
         feito = dict(id=d["id"], tela_ms=tela_ms(pedido))
         if pedido.get("modo") == "nao-sei":
-            gravar(dict(feito, nao_sei_at=crew.now(), reaberta_at=None))
+            gravar(dict(feito, nao_sei_at=crew.now()))
         elif pedido.get("modo") == "depois":
             gravar(dict(feito, depois=(d.get("depois") or 0) + 1))
         else:

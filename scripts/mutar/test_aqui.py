@@ -2,6 +2,7 @@ import json
 import sys
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from scripts.mutar import aqui, relatorio
@@ -167,6 +168,26 @@ class Repeticao(Repo):
 
         dados = self.rodar(demora_na_repeticao, prazo_s=5)
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["vivo"])
+        self.assertEqual(
+            dados["problemas"],
+            ["PARCIAL: prazo interno estourado, 1 sobreviventes de m.py ficaram sem estes testes: test_porta.py"],
+        )
+
+    def test_parcial_conta_so_o_sobrevivente_sem_resposta(self):
+        self.preparar()
+        base = {"arquivo": "m.py", "linha": 2, "operador": "op", "codigo": "c", "mutacao": "d"}
+        primeiro = base | {"id": ["op", 0], "estado": "vivo"}
+        segundo = base | {"id": ["op", 1], "estado": "vivo"}
+
+        def resposta_parcial(pedido):
+            if pedido.so is None:
+                return 2, [primeiro, segundo]
+            relogio.monotonic.return_value = pedido.fim
+            return 2, [primeiro | {"estado": "morto"}]
+
+        with mock.patch.object(aqui, "time", wraps=time) as relogio:
+            dados = self.rodar(resposta_parcial)
+        self.assertEqual([(m["id"][1], m["estado"]) for m in dados["mutantes"]], [(0, "morto"), (1, "vivo")])
         self.assertEqual(
             dados["problemas"],
             ["PARCIAL: prazo interno estourado, 1 sobreviventes de m.py ficaram sem estes testes: test_porta.py"],

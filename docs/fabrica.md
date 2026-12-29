@@ -71,6 +71,23 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
+## Projeto novo
+
+`python -m scripts.projeto_novo.gerador <pasta vazia> --sha <SHA inteiro> --intencao "..." --limite "..." --verificacao "..."` escreve cinco arquivos: `AGENTS.md`, a wiki (índice, contrato e primeira tarefa) e a chamada de `fabrica.yml`, só de leitura e sem segredos. Mostra a primeira tarefa e o recibo. Não instala, não chama nada de fora nem roda a verificação declarada. Atualizar o SHA é uma PR explícita no projeto. Prove com `python -m unittest scripts.projeto_novo.test_gerador`.
+
+- O workflow central ainda não roda a verificação declarada: `fabrica.yml` só roda os Freios (sem os testes do projeto) e a auditoria.
+- **Requisito antes de piloto:** proteger `wiki/`. Hoje `agente.py conferir` aceita mudança no contrato e no índice, e um agente poderia reescrever os próprios limites.
+- **Requisito antes de piloto:** tratar o push que cria a `main`. Ele não tem commit anterior: o freio `autoria` reprova no CI e a auditoria não audita nada.
+- Ligar num repositório real, com chave ou gasto, é outra decisão, do dono.
+
+| Onde | Papel | PR pública |
+|---|---|---|
+| home-repo (plano central) | guarda o workflow e as regras; o projeto só aponta por SHA | não se aplica |
+| Máquina do GitHub Actions (`ubuntu-24.04`) | execução descartável | só aqui |
+| VPS | guarda dados pessoais; persistente | nunca |
+| Máquina física | guarda dados pessoais; persistente | nunca |
+| Pod | não há pod descartável definido neste repo | não, até ser definido e provado |
+
 ## Quanta máquina cada PR gasta
 
 `python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos.

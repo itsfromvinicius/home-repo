@@ -107,7 +107,9 @@ class Paralelo(Repo):
         pela_porta = (
             "import unittest\nimport porta\n\n\nclass T(unittest.TestCase):\n    def test_b(self):\n        pass\n"
         )
-        dados = self.rodar(["morto", "fraco"], porta="import m\n", test_porta=pela_porta)
+        with mock.patch.object(python_cosmic, "_executar", wraps=python_cosmic._executar) as executar:
+            dados = self.rodar(["morto", "fraco"], porta="import m\n", test_porta=pela_porta)
+        self.assertEqual([chamada.args[-1] for chamada in executar.call_args_list], [["fraco", "morto"], ["fraco"]])
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto", "morto"])
         self.assertIn("andamento: m.py: 1 mutantes em 1 processos", self.avisos)
 
