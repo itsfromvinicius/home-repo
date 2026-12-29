@@ -98,6 +98,54 @@ class AnswerSimultaneo(DecisoesCase):
         self.assertEqual((envios, len(voltas), presa), ([lenta, outra], 1, [False]))
         self.assertEqual(self.crew.decisions()[outra]["entrega"], "feita")
 
+    def durante_a_espera(self, ident, acontece):
+        conversa, esperando = self.crew.module("crew_conversa"), threading.Event()
+        trava, envios, erros = conversa.trava_da_resposta, [], []
+
+        def tentar():
+            try:
+                self.answer(ident)
+            except self.crew.Fail as e:
+                erros.append(e.error)
+
+        outra_chamada = threading.Thread(target=tentar)
+
+        def trava_que_avisa(alvo):
+            if threading.current_thread() is outra_chamada:
+                esperando.set()
+            return trava(alvo)
+
+        def entregar(d, texto):
+            envios.append(texto)
+            if len(envios) == 1:
+                outra_chamada.start()
+                self.assertTrue(esperando.wait(10))
+                acontece()
+
+        conversa.trava_da_resposta, conversa.entregar = trava_que_avisa, entregar
+        tentar()
+        outra_chamada.join()
+        return envios, erros
+
+    def test_answer_que_esperava_nao_refaz_a_resposta_desfeita(self):
+        ident = self.perguntar()
+        envios, erros = self.durante_a_espera(ident, lambda: self.desfazer(ident))
+        self.assertEqual((envios, len(erros)), (["Sim, siga"], 1))
+        self.assertIn("o dono desfez", erros[0])
+        self.assertEqual(self.crew.decisions()[ident]["status"], "open")
+        self.assertEqual(self.faltam(), [ident])
+        self.assertFalse(self.answer(ident)["repetida"])
+
+    def test_answer_que_esperava_assume_quando_a_primeira_entrega_falha(self):
+        ident = self.perguntar()
+
+        def falha():
+            raise self.crew.Fail("send", "painel sumiu")
+
+        self.assertEqual(self.durante_a_espera(ident, falha), (["Sim, siga"] * 2, ["painel sumiu"]))
+        d = self.crew.decisions()[ident]
+        self.assertEqual((d["status"], d["entrega"]), ("answered", "feita"))
+
     def test_queda_depois_do_envio_reentrega(self):
         ident, envios = self.perguntar(), []
 
