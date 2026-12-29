@@ -107,6 +107,7 @@ class Assercoes(unittest.TestCase):
             ("import modulo", "modulo.ARQUIVO.read_bytes", []),
             ("from projeto import codec", "codec.join", ["mesma-funcao"]),
             ("import projeto.codec as c", "c.join", ["mesma-funcao"]),
+            ("import codec as c", "codec.get", []),
         ):
             linhas = (importa, f"self.assertEqual({nome}(a), {nome}(b))")
             self.assertEqual(vistos(*linhas), esperado, importa)
