@@ -3,7 +3,7 @@ from datetime import timedelta
 from unittest import mock
 
 from scripts.posts_x import __main__ as linha_de_comando
-from scripts.posts_x import agenda, batida, fila, item, publicar, saiu, test_publicar
+from scripts.posts_x import agenda, batida, fila, item, marcar, publicar, saiu, test_publicar, toque
 from scripts.posts_x.caminho import NaoPublicou
 from scripts.posts_x.test_redes import AGORA, MINUTO, ComRedes
 
@@ -62,6 +62,13 @@ class Batida(ComRedes):
                     avisos += self.rodar(minuto)
         self.assertEqual(len([aviso for aviso in avisos if "recusado" in aviso]), 1)
 
+    def test_folga_de_trinta_segundos_na_rodada_inteira(self):
+        for passou, roda in ((269, False), (270, True), (299, True)):
+            with self.subTest(passou):
+                (self.pasta / batida.ARQUIVO).unlink(missing_ok=True)
+                self.assertTrue(batida.e_hora(self.pasta, AGORA))
+                self.assertEqual(batida.e_hora(self.pasta, AGORA + passou * SEGUNDO), roda)
+
     def test_espaco_de_uma_rede_nao_atrasa_a_outra(self):
         self.ligar("tiktok", "facebook")
         self.por("tiktok", quando=AGORA)
@@ -106,6 +113,15 @@ class NoX(test_publicar.Base):
     def test_marcado_trinta_minutos_depois_do_outro_nao_espera_mais_cinco(self):
         self.marcar((0, "um"), (30, "dois"))
         self.assertEqual(self.minuto_em_que_saiu(36, 3), {1: 0, 2: 31})
+
+    def test_sim_dado_depois_da_hora_sai_no_minuto_seguinte(self):
+        inicio = test_publicar.AGORA
+        numero = self.por("um", aprovado=False)
+        self.assertEqual(self.minuto_em_que_saiu(1, 0), {0: 0})
+        self.mexer(lambda e: fila.aprovar(fila.achar(e, numero), ["um"], self.pasta, inicio + MINUTO + 30 * SEGUNDO))
+        self.assertTrue(batida.e_hora(self.pasta, inicio + 2 * MINUTO))
+        self.rodar(inicio + 2 * MINUTO)
+        self.assertEqual(len(self.x.no_ar), 1)
 
     def test_espaco_do_que_saiu_a_mao_tambem_acorda(self):
         saiu.anotar_na_mao(self.pasta, (test_publicar.AGORA - 28 * MINUTO).isoformat(), "outro", None)
@@ -152,6 +168,13 @@ class NoX(test_publicar.Base):
 
 
 class Comando(ComRedes):
+    def test_a_tela_diz_o_ritmo_do_relogio(self):
+        ficha = {"estado": "marcado", "hora": "13:00", "no_ar": 0, "aviso": ""}
+        with mock.patch.object(marcar, "agenda_de", return_value=ficha):
+            self.assertIn(
+                "Marcado para as 13:00. O relógio confere a hora a cada minuto", toque._resultado(self.pasta, "a")
+            )
+
     def publicar(self, *campos):
         with (
             mock.patch.object(fila, "PASTA", self.pasta),
