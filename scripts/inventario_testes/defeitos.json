@@ -1,0 +1,26 @@
+[
+  {
+    "nome": "selo muda a cada chamada",
+    "arquivo": "scripts/video/montar/selo.py",
+    "de": "default=vars).encode()",
+    "para": "default=vars).encode() + str(__import__('time').perf_counter_ns()).encode()",
+    "controle": "scripts.video.montar.test_selo.TestSelo.test_o_mesmo_clipe_tem_o_mesmo_selo",
+    "modulos": ["scripts.video.montar.test_selo"]
+  },
+  {
+    "nome": "repetir o envio sobe outro vídeo",
+    "arquivo": "scripts/posts_x/rede_youtube.py",
+    "de": "if not diario.dados.get(\"video\"):",
+    "para": "diario.dados.clear()\n            if True:",
+    "controle": "scripts.posts_x.test_chegada.Chegada.test_primeiro_envio_fica_nao_listado_e_repetir_nao_sobe_outro",
+    "modulos": ["scripts.posts_x.test_chegada"]
+  },
+  {
+    "nome": "frase exata na abertura e no fecho passa a reprovar",
+    "arquivo": "scripts/video/pronto_mapa.py",
+    "de": "elif ponto[\"exata\"] and not e_abertura_ou_fecho(cena, onde, ponto):",
+    "para": "elif ponto[\"exata\"]:",
+    "controle": "scripts.video.test_pronto_mutantes.MutantesDoMapa.test_a_abertura_e_o_fecho_podem_ser_exatos_e_a_cena_zero_fica_de_fora",
+    "modulos": ["scripts.video.test_pronto_mutantes"]
+  }
+]

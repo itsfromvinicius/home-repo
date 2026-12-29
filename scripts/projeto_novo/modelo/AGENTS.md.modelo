@@ -1,0 +1,9 @@
+# Projeto
+
+Antes de agir, leia wiki/index.md e wiki/contrato.json.
+
+- Faça só o que a tarefa pede, dentro dos limites do contrato.
+- Prove com o comando em `verificacao` do contrato.
+- Não mude wiki/contrato.json nem wiki/index.md: quem muda o contrato é uma pessoa.
+- Antes de qualquer piloto, o contrato tem de ser protegido contra mudança de agente. Hoje a Fábrica não o protege.
+- PR pública só roda em ambiente descartável, nunca em máquina com dados pessoais.
