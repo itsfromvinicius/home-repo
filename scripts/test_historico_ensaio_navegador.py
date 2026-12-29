@@ -42,6 +42,36 @@ class HistoricoNaTela(EnsaioCase):
                 self.assertLessEqual(self.tela.evaluate("document.documentElement.scrollWidth"), largura)
                 self.assertGreater(self.tela.locator("#guardado").bounding_box()["width"], 90)
 
+    def test_voltar_e_as_teclas_nao_votam_e_devolvem_a_mesma_pergunta(self):
+        self.tela.get_by_role("button", name="Depois").click()
+        self.tela.wait_for_timeout(500)
+        pergunta = self.tela.locator("#slide h1").text_content()
+        sair = {
+            "botão": self.tela.locator("#historico-voltar").click,
+            "Esc": lambda: self.tela.keyboard.press("Escape"),
+        }
+        for nome, voltar in sair.items():
+            with self.subTest(sair=nome):
+                self.abrir()
+                self.assertEqual(self.tela.evaluate("document.activeElement.id"), "historico-voltar")
+                self.tela.evaluate("document.activeElement.blur()")
+                for tecla in ("1", "Enter", "ArrowRight", "a"):
+                    self.tela.keyboard.press(tecla)
+                self.tela.wait_for_timeout(500)
+                self.assertFalse(self.tela.locator("#slide").is_visible())
+                voltar()
+                self.assertFalse(self.tela.locator("#historico").is_visible())
+                self.assertEqual(self.tela.locator("#slide h1").text_content(), pergunta)
+                self.assertEqual(self.tela.get_attribute("#anotar", "aria-pressed"), "false")
+        self.assertEqual([r["resposta"] for r in self.respostas()], [None, None, None])
+
+    def test_a_busca_acha_o_mapa_antigo_e_cabe_na_tela(self):
+        self.abrir()
+        self.tela.locator("#historico-busca").press_sequentially("973")
+        self.tela.get_by_text("1 item", exact=True).wait_for(timeout=ESPERA_MS)
+        self.assertIn("Mapa #921", self.tela.locator("#historico li").inner_text())
+        self.assertLessEqual(self.tela.evaluate("document.documentElement.scrollWidth"), 390)
+
 
 if __name__ == "__main__":
     unittest.main()

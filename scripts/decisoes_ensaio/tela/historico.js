@@ -58,10 +58,12 @@
     globalThis.dispatchEvent(new Event("resize"));
   }
 
+  const voltar = botao("← Voltar", "historico-voltar", fechar);
   const abrir = botao("Concluídos", "abrir-historico", () => {
     anotador.ligar(false);
     busca.value = "";
     mostrar(true);
+    voltar.focus();
     procurar();
   });
   abrir.setAttribute("aria-expanded", "false");
@@ -72,7 +74,7 @@
     if (evento.key === "Escape") fechar();
   }
 
-  painel.append(botao("← Voltar", "historico-voltar", fechar), criar("h2", "Concluídos"));
+  painel.append(voltar, criar("h2", "Concluídos"));
   painel.append(criar("p", "Dados de ensaio: nada aqui é real.", "historico-aviso"), busca, conta, lista);
   busca.addEventListener("input", procurar);
   globalThis.addEventListener("keydown", semVoto, true);
