@@ -96,7 +96,7 @@ def agir(crew, evento):
 
 
 def decisoes_que_faltam(crew, issue):
-    abertas = [d for d in crew.module("crew_decisoes").separar()[0] if d.get("issue") == issue]
+    abertas = [d for d in crew.module("crew_decisoes").separar()[0] if str(d.get("issue")) == str(issue)]
     return sorted(abertas, key=lambda d: d.get("depois") or 0)
 
 

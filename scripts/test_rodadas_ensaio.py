@@ -175,6 +175,15 @@ class DuasRodadas(Ensaio):
         self.assertEqual(self.pagina(902), outra)
         self.assertNotEqual(self.pagina()["link"], outra["link"])
 
+    def test_issue_em_texto_e_a_mesma_issue(self):
+        self.recibo(rodada())
+        self.recibo(dict(rodada(pergunta("q1")), issue=90))
+
+        self.assertEqual(self.recibo(dict(voto("q1", "e1"), issue=str(ISSUE)))["proxima"], "q2")
+
+        self.assertEqual([c["id"] for c in self.pagina()["cartoes"]], ["901/q2", "901/q3", "901/q4"])
+        self.assertEqual([c["id"] for c in self.pagina(90)["cartoes"]], ["90/q1"])
+
     def test_a_pagina_e_trocada_inteira_e_nunca_reescrita_no_lugar(self):
         self.recibo(rodada())
         antes = self.pagina()
