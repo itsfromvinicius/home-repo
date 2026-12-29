@@ -172,11 +172,12 @@ class Recusas(Ensaio):
         self.assertEqual(self.recibo(rodada(pergunta("q1", versao=1)))["perguntas"], 0)
         self.assertEqual(self.decisoes()["q1"]["versao_da_intencao"], 2)
 
-    def test_versao_nova_tira_a_pergunta_do_fim_da_fila(self):
-        self.recibo(rodada())
-        self.assertEqual(self.recibo(pulo("q1", "e1"))["proxima"], "q2")
+    def test_versao_nova_nao_carrega_o_pulo_da_anterior(self):
+        self.recibo(rodada(pergunta("q1"), pergunta("q2")))
+        self.recibo(pulo("q1", "e1"))
+        self.assertEqual(self.recibo(pulo("q2", "e2"))["proxima"], "q1")
 
-        self.assertEqual(self.recibo(rodada(pergunta("q1", versao=2)))["proxima"], "q1")
+        self.assertEqual(self.recibo(rodada(pergunta("q2", versao=2)))["proxima"], "q2")
 
     def test_a_proxima_pergunta_e_sempre_da_mesma_issue(self):
         self.recibo(rodada(pergunta("q1")))
