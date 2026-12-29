@@ -78,6 +78,19 @@ class Envio(Repo):
         pasta.mkdir(exist_ok=True)
         return remoto.montar_commit(self.raiz, base or self.publicado, pasta)[0]
 
+    def test_o_workflow_enviado_leva_as_maquinas_e_as_opcoes(self):
+        self.escrever(remoto.MOLDE, "fatia: __FATIAS__\nn: __MAQUINAS__ > 1, x/__MAQUINAS__\nrun: __OPCOES__\n")
+        for maquinas, fatias in ((1, "[0]"), (3, "[0, 1, 2]")):
+            with self.subTest(maquinas=maquinas):
+                pasta = self.pasta / f"envio-{maquinas}"
+                pasta.mkdir()
+                ajustes = remoto.Ajustes("--prazo 9", maquinas)
+                commit, _ = remoto.montar_commit(self.raiz, self.publicado, pasta, ajustes)
+                self.assertEqual(
+                    self.git("show", f"{commit}:{remoto.WORKFLOW}"),
+                    f"fatia: {fatias}\nn: {maquinas} > 1, x/{maquinas}\nrun: --prazo 9\n",
+                )
+
     def test_cada_trava_recusa_o_conteudo_solto_e_o_do_commit_local(self):
         for trava in ("proibido_pre", "proibido_com", "proibido_vaz"):
             with self.subTest(trava=trava, onde="solto"):
