@@ -1,8 +1,13 @@
+import json
+import os
 import sys
+import time
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
+from unittest import mock
 
-from scripts.mutar import aqui, relatorio
+from scripts.mutar import aqui, ordem, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 CODIGO = "def vale(a, b):\n    return a < b\n"
@@ -18,7 +23,13 @@ def motor_falso(pedido):
     codigo, _, _ = aqui.sem_mutante(copia, comando)
     alvo.write_text(original, encoding="utf-8")
     estado = "morto" if codigo else "vivo"
-    feito = {"arquivo": arquivo, "linha": max(linhas), "operador": "Lt", "codigo": "return a < b", "mutacao": "return a <= b"}
+    feito = {
+        "arquivo": arquivo,
+        "linha": max(linhas),
+        "operador": "Lt",
+        "codigo": "return a < b",
+        "mutacao": "return a <= b",
+    }
     return 3, [feito | {"estado": estado}]
 
 
@@ -95,6 +106,179 @@ class Rodar(Repo):
         comando = aqui.comando_dos_testes(["a/test_x.py", "a/x.test.mjs"], python="py")
         self.assertEqual(comando, "py -B -m unittest -f a/test_x.py && node --test a/x.test.mjs")
         self.assertIn(sys.executable, aqui.comando_dos_testes(["test_x.py"]))
+
+
+PELA_PORTA = (
+    "import unittest\nfrom porta import vale\n\n\nclass T(unittest.TestCase):\n    def test_borda(self):\n"
+    "        self.assertFalse(vale(2, 2))\n"
+)
+SEM_AVISOS = {"avisar": lambda _: None}
+
+
+class Repeticao(Repo):
+    def preparar(self, pela_porta=PELA_PORTA, **outros):
+        self.commitar(
+            m="def vale(a, b):\n    return True\n", porta="from m import vale\n", test_m=FRACO, test_porta=pela_porta
+        )
+        self.escrever("m.py", CODIGO)
+
+    def rodar(self, motor=motor_falso, prazo_s=60):
+        self.pedidos = []
+
+        def anotando(pedido):
+            self.pedidos.append(pedido)
+            return motor(pedido)
+
+        return aqui.rodar(self.raiz, "HEAD", anotando, aqui.Limites(prazo_s, 1, **SEM_AVISOS))
+
+    def test_sobrevivente_morre_no_teste_de_quem_importa(self):
+        self.preparar()
+        dados = self.rodar()
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
+        self.assertNotIn("test_porta", self.pedidos[0].comando)
+        self.assertIn("test_porta.py", self.pedidos[1].comando)
+        self.assertNotIn("test_m.py", self.pedidos[1].comando)
+        saida = relatorio.texto(dados)
+        self.assertIn("repetição dos 1 sobreviventes", saida)
+        self.assertIn("(1 a mais): test_porta.py", saida)
+        self.assertTrue(saida.endswith("APROVADO"))
+
+    @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
+    def test_repeticao_seleciona_a_mesma_linha_no_mapa_dos_indiretos(self):
+        self.preparar()
+        selecoes = []
+
+        def conferir(pedido):
+            mapa = ordem.ler_mapa(os.environ[ordem.PASTA], pedido.arquivo)
+            selecoes.append(ordem.selecionar(mapa, pedido.copia / pedido.arquivo, pedido.linhas))
+            return motor_falso(pedido)
+
+        dados = self.rodar(conferir)
+        self.assertEqual(selecoes, [{"test_m.T.test_a"}, {"test_porta.T.test_borda"}])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
+
+    def test_prazo_termina_na_coleta_sem_iniciar_medicao_nem_motor(self):
+        self.preparar()
+        with mock.patch.object(aqui, "time", wraps=time) as relogio, mock.patch.object(aqui, "sem_mutantes") as medir:
+            relogio.monotonic.return_value = 0
+
+            def esgotar(*args):
+                relogio.monotonic.return_value = 60
+                return 60, None
+
+            medir.side_effect = esgotar
+            dados = self.rodar()
+        medir.assert_called_once()
+        self.assertEqual(self.pedidos, [])
+        self.assertIn("PARCIAL", dados["problemas"][0])
+
+    def test_sem_sobrevivente_ou_com_motivo_aceito_nao_repete(self):
+        self.preparar()
+        entrada = {"arquivo": "m.py", "codigo": "return a < b", "mutacao": "return a <= b", "motivo": "dá igual"}
+        self.escrever(aqui.EQUIVALENTES, json.dumps([entrada]))
+        dados = self.rodar()
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["aceito"])
+        self.assertEqual(len(self.pedidos), 1)
+
+    def test_teste_maior_que_falha_sem_mutante_nao_mata_ninguem(self):
+        self.preparar(PELA_PORTA.replace("assertFalse", "assertTrue"))
+        dados = self.rodar()
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["vivo"])
+        self.assertEqual(len(self.pedidos), 1)
+        self.assertIn("os testes de m.py falham sem mutante", dados["problemas"][0])
+        self.assertNotIn("PARCIAL", " ".join(dados["problemas"]))
+
+    def test_prazo_na_repeticao_sai_parcial_e_diz_os_testes_de_fora(self):
+        self.preparar()
+
+        def demora_na_repeticao(pedido):
+            if len(self.pedidos) == 1:
+                return motor_falso(pedido)
+            time.sleep(max(0, pedido.fim - time.monotonic()))
+            return 0, []
+
+        dados = self.rodar(demora_na_repeticao, prazo_s=5)
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["vivo"])
+        self.assertEqual(
+            dados["problemas"],
+            ["PARCIAL: prazo interno estourado, 1 sobreviventes de m.py ficaram sem estes testes: test_porta.py"],
+        )
+
+    def test_parcial_conta_so_o_sobrevivente_sem_resposta(self):
+        self.preparar()
+        base = {"arquivo": "m.py", "linha": 2, "operador": "op", "codigo": "c", "mutacao": "d"}
+        primeiro = base | {"id": ["op", 0], "estado": "vivo"}
+        segundo = base | {"id": ["op", 1], "estado": "vivo"}
+
+        def resposta_parcial(pedido):
+            if pedido.so is None:
+                return 2, [primeiro, segundo]
+            relogio.monotonic.return_value = pedido.fim
+            return 2, [primeiro | {"estado": "morto"}]
+
+        with mock.patch.object(aqui, "time", wraps=time) as relogio:
+            dados = self.rodar(resposta_parcial)
+        self.assertEqual([(m["id"][1], m["estado"]) for m in dados["mutantes"]], [(0, "morto"), (1, "vivo")])
+        self.assertEqual(
+            dados["problemas"],
+            ["PARCIAL: prazo interno estourado, 1 sobreviventes de m.py ficaram sem estes testes: test_porta.py"],
+        )
+
+    def test_prazo_gasto_na_primeira_rodada_nem_comeca_a_repeticao(self):
+        self.preparar()
+
+        def gasta_tudo(pedido):
+            feito = motor_falso(pedido)
+            time.sleep(max(0, pedido.fim - time.monotonic()))
+            return feito
+
+        dados = self.rodar(gasta_tudo, prazo_s=5)
+        self.assertEqual(len(self.pedidos), 1)
+        self.assertIn("sem estes testes: test_porta.py", dados["problemas"][0])
+
+    def test_cada_arquivo_repete_so_os_seus_e_o_js_usa_teste_em_js(self):
+        um = "def vale():\n    return 1\n"
+        importa = "import { x } from './j.mjs'\n"
+        caso = "import unittest\nimport {}\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+        self.commitar(a=um, m=um, test_a=caso.format("a"), test_m=caso.format("m"), pa="import a\n", pm="import m\n")
+        self.commitar(test_pa=caso.format("pa"), test_pm=caso.format("pm"))
+        self.escrever("j.mjs", "export const x = 1\n")
+        self.escrever("j.test.mjs", importa)
+        self.escrever("k.mjs", importa)
+        self.escrever("k.test.mjs", "import './k.mjs'\n")
+        self.git("add", "-A")
+        self.commitar()
+        for caminho in ("a.py", "m.py"):
+            self.escrever(caminho, um.replace("1", "2"))
+        self.escrever("j.mjs", "export const x = 2\n")
+        pedidos = []
+
+        def tudo_vivo(pedido):
+            pedidos.append(pedido)
+            base = {"arquivo": pedido.arquivo, "linha": 1, "operador": "op", "codigo": "c", "mutacao": "d"}
+            return 1, [base | {"estado": "vivo"}]
+
+        dados = aqui.rodar(self.raiz, "HEAD", tudo_vivo, aqui.Limites(processos=2, **SEM_AVISOS))
+        repetidos = {i["arquivo"]: i["repeticao"] for i in dados["arquivos"]}
+        esperado = {"a.py": "test_pa.py", "j.mjs": "k.test.mjs", "m.py": "test_pm.py"}
+        self.assertEqual(repetidos, {a: {"sobreviventes": 1, "testes": [t]} for a, t in esperado.items()})
+        self.assertEqual({len(p.copias) for p in pedidos if p.arquivo == "j.mjs"}, {1})
+        self.assertEqual(dados["problemas"], [])
+
+    def test_so_o_sobrevivente_e_pedido_e_marcado(self):
+        self.preparar()
+        base = {"arquivo": "m.py", "linha": 2, "ate": 3, "operador": "op", "codigo": "c", "mutacao": "d"}
+
+        def dois_na_mesma_linha(pedido):
+            if pedido.so is None:
+                return 2, [base | {"id": ["op", 0], "estado": "morto"}, base | {"id": ["op", 1], "estado": "vivo"}]
+            return 2, [base | {"id": ["op", 1], "estado": "morto", "por_tempo": True}]
+
+        dados = self.rodar(dois_na_mesma_linha)
+        self.assertEqual((self.pedidos[1].so, self.pedidos[1].linhas), (frozenset({("op", 1)}), {2, 3}))
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto", "morto"])
+        self.assertEqual([m.get("por_tempo", False) for m in dados["mutantes"]], [False, True])
+        self.assertEqual(dados["arquivos"][0]["nas_linhas"], 2)
 
 
 if __name__ == "__main__":
