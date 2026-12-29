@@ -167,6 +167,17 @@ class Plantio(ComRepo):
         self.assertGreater(primeiro["segundos"], 0)
         self.assertEqual((self.raiz / "alvo/soma.py").read_bytes(), original)
 
+    def test_controle_que_falha_num_subteste_e_depois_pula_pega_o_defeito(self):
+        direto = "        self.assertEqual(soma(1, 2), soma(2, 1))\n"
+        em_subteste = """        with self.subTest():
+            self.assertEqual(soma(1, 2), soma(2, 1))
+        if soma(1, 2) != 3:
+            self.skipTest("soma errada")
+"""
+        self.escrever("alvo/test_soma.py", TESTE.replace(direto, em_subteste))
+        (medido,) = defeitos.medir(self.raiz, [self.defeito("a + b", "a * 10 + b")])["medidos"]
+        self.assertEqual(medido["veredito"], "o controle e mais 1 pegam")
+
     def test_teste_que_trava_fica_sem_medida(self):
         with mock.patch.object(defeitos, "LIMITE_S", 0.001):
             (medido,) = defeitos.medir(self.raiz, [self.defeito("a + b", "a")])["medidos"]

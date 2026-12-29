@@ -70,8 +70,8 @@ def veredito(controle, base, com_defeito):
         return "sem medida: a execução não terminou", []
     if controle not in base["rodados"] or controle in base["falhas"] + base["pulados"]:
         return "sem medida: o controle não passa sem o defeito", []
-    nao_rodou = controle not in com_defeito["rodados"] or controle in com_defeito["pulados"]
-    if nao_rodou and controle not in com_defeito["falhas"]:
+    pulou_ou_nao_rodou = controle not in com_defeito["rodados"] or controle in com_defeito["pulados"]
+    if pulou_ou_nao_rodou and controle not in com_defeito["falhas"]:
         return "sem medida: o controle não roda com o defeito", []
     novas = set(com_defeito["falhas"]) - set(base["falhas"])
     outros = sorted(novas - {controle})

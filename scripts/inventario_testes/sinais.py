@@ -72,8 +72,8 @@ def _constante(no):
     return isinstance(no, ast.Constant)
 
 
-def _lados(teste):
-    if isinstance(teste, ast.Compare) and len(teste.ops) == 1 and isinstance(teste.ops[0], (ast.Eq, ast.Is)):
+def _lados(teste, operadores=(ast.Eq, ast.Is)):
+    if isinstance(teste, ast.Compare) and len(teste.ops) == 1 and isinstance(teste.ops[0], operadores):
         return [teste.left, teste.comparators[0]]
     return [teste]
 
@@ -87,6 +87,8 @@ def _comparados(no):
         return no.args[:2]
     if no.func.attr == "assertTrue" and no.args:
         return _lados(no.args[0])
+    if no.func.attr == "assertFalse" and no.args:
+        return _lados(no.args[0], (ast.NotEq, ast.IsNot))
     return no.args[:1] if no.func.attr in DE_UM_VALOR else []
 
 
