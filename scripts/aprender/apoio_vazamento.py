@@ -6,6 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from scripts.aprender.amostra import LISTAS
 from scripts.freios.contexto import carregar_json
@@ -56,6 +57,10 @@ class RepoComAcervo(unittest.TestCase):
         self.escrever(self.persona / "sensiveis.json", LISTAS | {"das_conversas": [r"\bberinjela\b"]})
         self.escrever(self.persona / "terceiros.txt", "Sicrana\n")
         shutil.copytree(self.modelo, self.repo)
+        self.gh = self.casa / "bin/gh"
+        self.escrever(self.gh, "#!/bin/sh\nexit 1\n")
+        self.gh.chmod(0o755)
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.gh.parent}{os.pathsep}{os.environ['PATH']}"))
 
     def escrever(self, arquivo, dados):
         arquivo.parent.mkdir(parents=True, exist_ok=True)

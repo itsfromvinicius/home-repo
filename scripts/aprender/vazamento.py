@@ -131,6 +131,41 @@ def _nas_listas(linhas, persona):
         )
 
 
+def _publicadas(candidatas):
+    if not candidatas:
+        return set()
+    consulta = ["gh", "api", "--hostname", "github.com", "repos/itsfromvinicius/home-repo/git/ref/heads/main"]
+    try:
+        resposta = subprocess.run(
+            [*consulta, "--jq", ".object.sha"], capture_output=True, text=True, check=True, timeout=10
+        )
+        commit = resposta.stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return set()
+        linhas = _git(
+            "--no-replace-objects",
+            "grep",
+            "-Ih",
+            "--no-color",
+            "--no-line-number",
+            "--no-column",
+            "--no-textconv",
+            "-e",
+            ".",
+            commit,
+            "--",
+            ":/",
+        )
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return set()
+    faltam = candidatas.copy()
+    for linha in linhas.split("\n"):
+        faltam.difference_update(sequencias(linha))
+        if not faltam:
+            break
+    return candidatas - faltam
+
+
 def _nas_mensagens(linhas, persona, mesa):
     procuradas = {}
     for arquivo, numero, texto in linhas:
@@ -142,8 +177,12 @@ def _nas_mensagens(linhas, persona, mesa):
         palavras = _palavras(texto)
         for tamanho in tamanhos:
             reais.update(grama for grama in _gramas(palavras, tamanho) if grama in procuradas)
+    no_diff = {s for s in reais if any(arquivo != MENSAGEM for arquivo, _ in procuradas[s])}
+    publicadas = _publicadas(no_diff)
     for sequencia in reais:
-        yield from ((*onde, "frase de mensagem real") for onde in procuradas[sequencia])
+        for arquivo, numero in procuradas[sequencia]:
+            if arquivo == MENSAGEM or sequencia not in publicadas:
+                yield arquivo, numero, "frase de mensagem real"
 
 
 def _lados():
