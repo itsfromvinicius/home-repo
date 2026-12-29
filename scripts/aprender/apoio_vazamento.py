@@ -20,6 +20,8 @@ DA_MESA = "três marmotas dançam no telhado"
 INVENTADO = "conteúdo inventado"
 EMAIL_DO_DONO = carregar_json("limites.json")["autoria"]["emails_do_dono"][0]
 SEM_GANCHO = ("core.hooksPath=/dev/null",)
+GH_SEM_CONTA = {"GH_TOKEN": "", "GITHUB_TOKEN": ""}
+GH_SEM_RASTRO = {"GH_TELEMETRY": "false", "DO_NOT_TRACK": "true", "GH_NO_UPDATE_NOTIFIER": "1"}
 
 
 class RepoComAcervo(unittest.TestCase):
@@ -61,7 +63,7 @@ class RepoComAcervo(unittest.TestCase):
         self.escrever(self.gh, "#!/bin/sh\nexit 1\n")
         self.gh.chmod(0o755)
         self.enterContext(
-            mock.patch.dict(os.environ, GH_TOKEN="", GITHUB_TOKEN="", GH_CONFIG_DIR=str(self.casa / "gh"))
+            mock.patch.dict(os.environ, GH_SEM_CONTA | GH_SEM_RASTRO, GH_CONFIG_DIR=str(self.casa / "gh"))
         )
 
     def escrever(self, arquivo, dados):
