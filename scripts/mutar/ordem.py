@@ -14,6 +14,7 @@ COLETAR = "MUTAR_COLETAR"
 TESTE = "MUTAR_TESTE"
 LINHAS = "MUTAR_LINHAS"
 LIGA_NO_FILHO = "COVERAGE_PROCESS_START"
+FILHO_NAO_GRAVA = {"os.fork", "os.forkpty", "os.kill", "os.killpg"}
 CONFIG = "[run]\nparallel = true\ncontext = ${{{teste}}}\ndata_file = {dados}\ninclude =\n    */{fonte}\n"
 
 
@@ -176,7 +177,8 @@ def _iniciar_cobertura(pasta, fonte):
 
 def _vigiar_filhos(cegos):
     def olhar(evento, args):
-        if evento == "subprocess.Popen" and args[3] is not None and LIGA_NO_FILHO not in args[3]:
+        sem_cobertura = evento == "subprocess.Popen" and args[3] is not None and LIGA_NO_FILHO not in args[3]
+        if sem_cobertura or evento in FILHO_NAO_GRAVA:
             cegos.add(os.environ.get(TESTE, ""))
 
     sys.addaudithook(olhar)

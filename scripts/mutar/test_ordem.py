@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import unittest
 from importlib.util import find_spec
 from unittest import mock
@@ -96,6 +97,24 @@ class Ordem(Repo):
         self.assertEqual(
             ordem.selecionar(mapa, self.raiz / "m.py", [6]), {"test_m.A.test_nada", "test_m.C.test_por_fora"}
         )
+
+    def test_filho_que_nao_grava_a_cobertura_deixa_o_teste_cego(self):
+        abrir = "p = subprocess.Popen([sys.executable, '-c', 'input()'], stdin=subprocess.PIPE{}); "
+        casos = {
+            "pid = os.fork(); pid or os._exit(0); os.waitpid(pid, 0)": ["t"],
+            abrir.format("") + "p.terminate(); p.wait()": ["t"],
+            abrir.format(", start_new_session=True") + "os.killpg(p.pid, 9); p.wait()": ["t"],
+            abrir.format(", env={}") + "p.communicate(b'x\\n')": ["t"],
+            abrir.format("") + "p.communicate(b'x\\n')": [],
+        }
+        for corpo, cegos in casos.items():
+            with self.subTest(corpo):
+                programa = (
+                    "import os, subprocess, sys; from scripts.mutar import ordem; vistos = set(); "
+                    f"os.environ[ordem.TESTE] = 't'; ordem._vigiar_filhos(vistos)\n{corpo}\nprint(*vistos)"
+                )
+                feito = subprocess.run([sys.executable, "-c", programa], capture_output=True, text=True, timeout=30)
+                self.assertEqual((feito.stdout.split(), feito.stderr), (cegos, ""))
 
     def test_comando_de_varias_linhas_leva_quem_passa_por_qualquer_uma(self):
         self.escrever("m.py", "def f(a, b):\n    return (\n        a\n        or b\n    )\n")
