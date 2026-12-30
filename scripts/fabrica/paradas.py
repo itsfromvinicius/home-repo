@@ -114,6 +114,13 @@ def liberacao(etiquetas):
     return Aviso("liberação pendente", "chief", "Confira com quem interrompeu a PR se pode retirar a etiqueta.")
 
 
+def verificacao_pendente(alvo, pr, dados):
+    verificacao = Aviso("verificação pendente", "Fábrica", "Conferir os checks e o estado de mescla após a execução.")
+    if BLOQUEIO in dados["etiquetas"] and (aviso := revisao_manual(alvo, pr, dados)):
+        return aviso._replace(tambem=f"{verificacao.motivo} ({verificacao.quem}): {verificacao.acao}")
+    return verificacao
+
+
 def diagnostico(alvo, pr, dados):
     if pedido := pergunta(dados):
         return Aviso("espera decisão", "dono", pedido, PESSOA)
@@ -127,12 +134,9 @@ def diagnostico(alvo, pr, dados):
     for nome in laco.DO_CODIGO:
         if estados[nome] == laco.VERMELHO:
             return Aviso(f"check vermelho: {nome}", "chief", "Confira o log e encaminhe a correção.")
-    pendente = not all(estados[n] == laco.VERDE for n in laco.DO_CODIGO) or pr.get("mergeable") is None
-    verificacao = Aviso("verificação pendente", "Fábrica", "Conferir os checks e o estado de mescla após a execução.")
-    if BLOQUEIO in dados["etiquetas"] and (aviso := revisao_manual(alvo, pr, dados)):
-        segunda = f"{verificacao.motivo} ({verificacao.quem}): {verificacao.acao}"
-        return aviso._replace(tambem=segunda) if pendente else aviso
-    return verificacao if pendente else pendencia(alvo, pr, dados)
+    if all(estados[n] == laco.VERDE for n in laco.DO_CODIGO) and pr.get("mergeable") is not None:
+        return pendencia(alvo, pr, dados)
+    return verificacao_pendente(alvo, pr, dados)
 
 
 def comentario(alvo):
