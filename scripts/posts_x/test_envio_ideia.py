@@ -206,6 +206,105 @@ class EnvioDaIdeia(DoApp):
         self.assertEqual(self.x.pedidos, [])
         self.assertIn("dono", fila.aprovar(entrada, entrada["partes"], self.pasta, self.hora))
 
+    def test_servidor_de_copia_com_destino_falso_nao_confere_autoria(self):
+        self.servidor.real = False
+        pedido = self.revisar_texto()
+        for acao in ("aprovar", "agendar", "agora"):
+            aviso = self.tocar_app(acao, pedido | self.horario, 409)
+            self.assertIn("só o dono", aviso["erro"])
+        self.assertIsNone(self.entrada())
+        self.assertEqual(self.x.pedidos, [])
+
+    def test_copia_sem_destino_permite_editar_mas_nao_publicar(self):
+        self.servidor.real = False
+        self.servidor.caminhos = None
+        pedido = self.revisar_texto()
+        self.tocar_app("agora", pedido, 403)
+        self.tocar_app("editar", pedido | {"texto": "Only a draft"})
+        self.assertEqual(self.visto()["versao"], 2)
+        self.assertIsNone(self.entrada())
+
+    def test_nota_da_barra_invalida_a_tela_e_o_horario_existentes(self):
+        pedido = self.marcar()
+        notas = self.pasta / "notas.jsonl"
+        nota = {"tipo": "nota", "evento": "um", "texto": "mudar", "ponto": {"versao": self.ident + "@1"}}
+        notas.write_text(json.dumps(nota) + "\n", encoding="utf-8")
+        (self.pasta / "barra.json").write_text(json.dumps({"notas": str(notas)}), encoding="utf-8")
+        self.assertNotEqual(self.visto()["selo"], pedido["selo"])
+        self.tocar_app("aprovar", pedido, 409)
+        self.assertIn("depois do seu sim", self.relogio(self.hora)[0])
+        self.assertEqual(self.x.pedidos, [])
+
+    def test_sim_aceita_mudar_horario_mas_nao_aceita_selo_maior_nem_menor(self):
+        pedido = self.marcar()
+        for falso in ("0" * 64, "f" * 64):
+            self.tocar_app("aprovar", pedido | {"selo": falso}, 409)
+        self.tocar_app("agendar", pedido | {"dia": "2099-01-01", "hora": "12:15"})
+        self.assertIn("2099-01-01T12:15", self.entrada()["quando"])
+        self.relogio(self.hora)
+        self.assertEqual(self.x.pedidos, [])
+
+    def test_ao_sair_o_cartao_ainda_precisa_estar_aprovado_e_checado(self):
+        self.marcar()
+        entrada = self.entrada()
+        dados = revisar.ler(self.pasta)
+        post = revisar._achar(dados, self.ident)
+        self.assertTrue(revisar.ainda_aprovado(self.pasta, entrada))
+        self.assertFalse(revisar.ainda_aprovado(self.pasta, entrada | {"versao": 2}))
+        self.assertFalse(revisar.ainda_aprovado(self.pasta, entrada | {"versao": 0}))
+        for estado in ("mudando", "recusado", "para revisar"):
+            revisar.gravar(self.pasta, {"posts": [post | {"estado": estado}]})
+            self.assertFalse(revisar.ainda_aprovado(self.pasta, entrada), estado)
+        post["versoes"][-1].pop("checado")
+        revisar.gravar(self.pasta, dados)
+        self.assertIn("depois do seu sim", self.relogio(self.hora)[0])
+        self.assertEqual(self.x.pedidos, [])
+
+    def test_ideia_desvinculada_ou_cartao_ausente_nao_vira_post_antigo(self):
+        self.marcar()
+        dados = revisar.ler(self.pasta)
+        post = revisar._achar(dados, self.ident)
+        del post["ideia_id"]
+        revisar.gravar(self.pasta, dados)
+        self.assertFalse(revisar.ainda_aprovado(self.pasta, self.entrada()))
+        dados["posts"].remove(post)
+        revisar.gravar(self.pasta, dados)
+        self.assertIn("depois do seu sim", self.relogio(self.hora)[0])
+        self.assertEqual(self.x.pedidos, [])
+
+    def test_selo_distingue_cartao_de_ideia_e_inclui_a_resposta(self):
+        dados = revisar.ler(self.pasta)
+        post = revisar._achar(dados, self.ident)
+        post.update(ideia_id="fonte", marca=fila.MARCA)
+        imagem = revisar.guardar_imagem(self.pasta, PNG)
+        resposta = {"texto": "Second part", "imagem": imagem}
+        post["versoes"][-1]["resposta"] = resposta
+        revisar.gravar(self.pasta, dados)
+        pedido = self.marcar()
+        entrada = self.entrada()
+        self.assertEqual((entrada["ideia_id"], entrada["revisao"]), ("fonte", self.ident))
+        self.assertEqual(entrada["origem"], fila.PRIVADA)
+        self.assertEqual(entrada["selo"], pedido["selo"])
+        for campo in ("ideia_id", "revisao", "barra", "origem"):
+            trocado = entrada | {campo: "outro"}
+            self.assertNotEqual(fila.selo_do_post(trocado, entrada["partes"], self.pasta), pedido["selo"], campo)
+        resposta["texto"] = "Different reply"
+        post["versoes"][-1]["checado"] = True
+        revisar.gravar(self.pasta, dados)
+        self.tocar_app("agora", pedido, 409)
+        self.relogio(self.hora)
+        self.assertEqual(self.x.pedidos, [])
+
+    def test_arquivo_ausente_nao_tem_o_selo_de_um_post_sem_imagem(self):
+        pedido = self.revisar_texto()
+        dados = revisar.ler(self.pasta)
+        post = revisar._achar(dados, self.ident)
+        post["versoes"][-1]["imagem"] = "ausente.png"
+        revisar.gravar(self.pasta, dados)
+        self.assertNotEqual(self.visto()["selo"], pedido["selo"])
+        self.tocar_app("agendar", pedido | self.horario, 409)
+        self.assertIsNone(self.entrada())
+
     def test_resposta_perdida_avisa_e_para_toda_a_fila(self):
         pedido = self.revisar_texto()
         self.tocar_app("agendar", self.visto() | self.horario | {"id": "a", "selo": self.dados()["selo"]})
