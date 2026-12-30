@@ -46,8 +46,8 @@ def bloco(valor):
 
 def linha(valor):
     historia = bloco(valor)
-    if len(valor.splitlines()) != 1:
-        raise Recusa("história em mais de uma linha")
+    if len(valor.splitlines()) != 1 or not re.fullmatch(r"Como .+ quero .+ para .+", historia):
+        raise Recusa("história fora do formato Como … quero … para …")
     return historia
 
 
@@ -68,12 +68,14 @@ def citacoes(itens, origens, confirmadas, perguntas):
         if not isinstance(item, dict):
             raise Recusa("decisão sem origem")
         if set(item) == {"proposta"}:
-            linhas.append("**Proposta técnica:** " + bloco(item["proposta"]))
+            linhas.append(bloco(item["proposta"]) + " (proposta)")
             continue
-        if set(item) - {"sintese"} != {"origem", "trecho"}:
+        if set(item) != {"origem", "trecho", "sintese"}:
             raise Recusa("decisão sem origem")
         url, trecho = item["origem"], bloco(item["trecho"])
-        resumo = bloco(item["sintese"]) + " " if "sintese" in item else ""
+        resumo = bloco(item["sintese"])
+        if resumo == trecho:
+            raise Recusa("a decisão precisa de síntese própria")
         if not isinstance(url, str) or not url.strip() or len(url.splitlines()) != 1:
             raise Recusa("formato inválido da origem")
         exigir_sem_segredo("origem", url)
@@ -83,7 +85,7 @@ def citacoes(itens, origens, confirmadas, perguntas):
             continue
         numero = origens[url][0]
         confirmadas.add((numero, trecho))
-        linhas.append(f"{resumo}“{trecho}” [Fonte #{numero}]({url})")
+        linhas.append(f"{resumo} [#{numero}]({url})")
     return linhas
 
 

@@ -2,7 +2,7 @@ import json
 import re
 import threading
 
-from scripts.fabrica import porteiro
+from scripts.fabrica import perguntas_spec, porteiro
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 from scripts.fabrica.escopo_spec import confirmacao, conferir, historias, origem, versao
@@ -31,7 +31,7 @@ def autoria(cliente, spec):
         return escreve(cliente, usuario)
     corpo = spec.get("body") or ""
     marca = re.search(r"<!-- spec-do-mapa:(\d+) -->\s*\Z", corpo)
-    if usuario.get("id") != 41898282 or not marca or corpo.count("<!-- spec-do-mapa:") != 1:
+    if not perguntas_spec.robo(spec) or not marca or corpo.count("<!-- spec-do-mapa:") != 1:
         return False
     link = f"https://github.com/{cliente.repositorio}/issues/{marca[1]}"
     return corpo.startswith("Saiu do mapa [") and corpo.splitlines()[0].endswith(f"]({link}).")
@@ -106,7 +106,8 @@ def ler(cliente, numero, selo, autor):
         fonte = origem(cliente.repositorio, spec, vigentes(cliente, spec, comentarios))
     except Recusa as erro:
         raise Recusa(pedir_confirmacao(spec)) from erro
-    confiaveis = [c for c in comentarios if escreve(cliente, c.get("user"))]
+    perguntas = perguntas_spec.exigir(corpo, comentarios)
+    confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get("user"))]
     return spec, confiaveis, fonte
 
 

@@ -120,5 +120,5 @@ class FluxoSpec(unittest.TestCase):
     def test_reconhece_a_spec_fechada_do_token_do_workflow(self):
         issue = dict(number=19, state="closed", user={"id": 41898282, "login": "github-actions[bot]"}, body=marca(10))
         api = Simulador("dono/projeto", {"issues?state=all&per_page=100&page=1": [issue]})
-        self.assertEqual(spec_existente(api, 10), 19)
+        self.assertEqual(spec_existente(api, 10), issue)
         self.assertEqual(api.efeitos, [])

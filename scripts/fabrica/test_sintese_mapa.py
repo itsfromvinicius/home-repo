@@ -6,6 +6,10 @@ from scripts.fabrica.entrega import Recusa
 from scripts.fabrica.test_spec_do_mapa import REPO, URL, GitHub, filha, proposta
 
 
+def montar(repo, dados, texto):
+    return spec.montar(repo, dados, texto, "777")
+
+
 class Sintese(unittest.TestCase):
     def setUp(self):
         self.filhas = [filha(n) for n in (939, 1020, 1024)]
@@ -42,6 +46,8 @@ class Sintese(unittest.TestCase):
         for campo, valor in (
             ("historias", []),
             ("historias", "abc"),
+            ("historias", ["Como autor, quero ler."]),
+            ("historias", ["Como autor, quero ler para revisar.\n2. Intrusa"]),
             ("decisoes", {}),
             ("testes", ()),
             ("perguntas_dono", ""),
@@ -50,22 +56,35 @@ class Sintese(unittest.TestCase):
             ("solucao", "uma\n## Outra seção"),
             ("decisoes", [None]),
             ("decisoes", [{"origem": "fonte", "trecho": "texto", "extra": 1}]),
-            ("decisoes", [{"origem": "  ", "trecho": "texto"}]),
-            ("decisoes", [{"origem": "uma\nduas", "trecho": "texto"}]),
+            ("decisoes", [{"origem": "  ", "trecho": "texto", "sintese": "Ação"}]),
+            ("decisoes", [{"origem": "uma\nduas", "trecho": "texto", "sintese": "Ação"}]),
         ):
             with self.subTest(campo=campo, valor=valor), self.assertRaises(Recusa):
-                spec.montar(REPO, dados, {**proposta(), campo: valor})
+                montar(REPO, dados, {**proposta(), campo: valor})
 
     def test_modelo_completo_com_propostas_costuras_e_duvidas_separadas(self):
         dados = spec.fontes(self.api, self.mapa, [])
         solucao = "Primeiro.\n\nDepois:\n- Um\n- Dois"
-        texto = spec.montar(REPO, dados, dict(proposta(), solucao=solucao))
+        texto, perguntas = montar(REPO, dados, dict(proposta(), solucao=solucao))
         self.assertIn(solucao, texto)
-        self.assertIn("**Proposta técnica:** Reusar o identificador.", texto)
-        self.assertIn("### Costuras de teste\n\n- **Proposta técnica:** Observar a saída pela tela.", texto)
+        self.assertIn("Reusar o identificador. (proposta)", texto)
+        self.assertIn("Observar a saída pela tela. (proposta)", texto)
         self.assertIn("## Notas adicionais\n\nConsultar o histórico.", texto)
         self.assertIn("Publicação.", texto.split("## Fora do escopo")[1])
-        dono, chief = texto.split("### Do dono")[1].split("### Do Chief")
+        self.assertEqual(
+            [l[3:] for l in texto.splitlines() if l.startswith("#")],
+            [
+                "Problema",
+                "Solução",
+                "Histórias de usuário",
+                "Decisões de implementação",
+                "Decisões de teste",
+                "Fora do escopo",
+                "Notas adicionais",
+            ],
+        )
+        self.assertNotIn("Quem apaga", texto)
+        dono, chief = perguntas.split("### Do dono")[1].split("### Do Chief")
         self.assertIn("Quem apaga os antigos?", dono)
         self.assertNotIn("Como tratar a repetição?", dono)
         self.assertIn("Como tratar a repetição?", chief)
@@ -77,38 +96,40 @@ class Sintese(unittest.TestCase):
             texto = proposta()
             del texto[campo]
             with self.subTest(campo=campo), self.assertRaises(Recusa):
-                spec.montar(REPO, dados, texto)
+                montar(REPO, dados, texto)
         for campo in ("testes", "decisoes", "costuras"):
             for item in ([], ["sem marca"], [{"texto": "sem marca"}], [{"proposta": "a", "origem": "b"}]):
                 with self.subTest(campo=campo, item=item), self.assertRaises(Recusa):
-                    spec.montar(REPO, dados, {**proposta(), campo: item})
+                    montar(REPO, dados, {**proposta(), campo: item})
 
     def test_citacao_do_corpo_do_mapa_confere_e_nao_repete_lacuna_antiga(self):
         self.mapa["body"] = "## Decisions so far\nSem exceção.\n## Not yet specified\nPonto já resolvido?"
         dados = spec.fontes(self.api, self.mapa, [])
         item = dict(origem=f"{URL}/10", trecho="Sem exceção.", sintese="Não dispensar controles.")
-        texto = spec.montar(REPO, dados, dict(proposta(), decisoes=[item]))
-        self.assertIn(f"Não dispensar controles. “Sem exceção.” [Fonte #10]({URL}/10)", texto)
+        texto, perguntas = montar(REPO, dados, dict(proposta(), decisoes=[item]))
+        self.assertIn(f"Não dispensar controles. [#10]({URL}/10)", texto)
         self.assertNotIn("Onde isso foi decidido?", texto)
         self.assertNotIn("Ponto já resolvido?", texto)
         item["trecho"] = "Outra decisão."
-        texto = spec.montar(REPO, dados, dict(proposta(), decisoes=[item]))
+        texto, perguntas = montar(REPO, dados, dict(proposta(), decisoes=[item]))
         self.assertNotIn("Não dispensar controles.", texto)
-        self.assertIn("Onde isso foi decidido?", texto)
+        self.assertIn("Onde isso foi decidido?", perguntas)
 
     def test_proposta_nao_substitui_citacao_nem_pode_conter_segredo(self):
         dados = spec.fontes(self.api, self.mapa, [])
         with self.assertRaisesRegex(Recusa, "nenhuma citação"):
-            spec.montar(REPO, dados, dict(proposta(), testes=[{"proposta": "Observar o retorno."}]))
+            montar(REPO, dados, dict(proposta(), testes=[{"proposta": "Observar o retorno."}]))
         segredo = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
         with self.assertRaises(spec.Segredo):
-            spec.montar(REPO, dados, dict(proposta(), costuras=[{"proposta": segredo}]))
+            montar(REPO, dados, dict(proposta(), costuras=[{"proposta": segredo}]))
 
     def test_selo_independe_da_ordem_das_chaves_e_historias_comecam_em_um(self):
         dados = spec.fontes(self.api, self.mapa, [])
         self.assertEqual(spec.selo(dados), spec.selo(dict(reversed(dados.items()))))
-        texto = spec.montar(REPO, dados, {**proposta(), "historias": ["Início", "Fim"]})
-        self.assertIn("## Histórias de usuário\n\n1. Início\n2. Fim\n", texto)
+        historias = [f"Como autor, quero ler o item {i} para revisar." for i in range(120)]
+        texto, _ = montar(REPO, dados, dict(proposta(), historias=historias))
+        self.assertIn(f"## Histórias de usuário\n\n1. {historias[0]}\n2. {historias[1]}\n", texto)
+        self.assertIn(f"\n120. {historias[-1]}\n", texto)
 
     def test_segredo_de_filha_interrompe_a_coleta_antes_da_redacao(self):
         self.filhas[-1]["body"] = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
@@ -124,8 +145,7 @@ class Sintese(unittest.TestCase):
                 self.mapa["body"] = f"## Decisions so far\n- {linha}"
                 dados = spec.fontes(self.api, self.mapa, self.filhas)
                 cobertas = set()
-                decisoes, abertas = spec.decisoes_do_mapa(REPO, dados, cobertas)
-                self.assertEqual(decisoes, [linha] if valido else [])
+                abertas = spec.decisoes_do_mapa(REPO, dados, cobertas)
                 self.assertEqual(cobertas, {939} if valido else set())
                 self.assertEqual(any(link in pergunta for pergunta in abertas), not valido)
                 self.assertEqual(any("Ticket 939" in pergunta for pergunta in abertas), not valido)
@@ -134,9 +154,11 @@ class Sintese(unittest.TestCase):
         fontes = spec.fontes(self.api, self.mapa, self.filhas)
         saida = proposta()
         for n in (939, 1020, 1024):
-            saida["decisoes"].append(dict(origem=f"{URL}/{n}#issuecomment-42", trecho=f"Resposta {n}."))
-        texto = spec.montar(REPO, fontes, saida)
-        antes, perguntas = texto.split("## Perguntas em aberto")
+            saida["decisoes"].append(
+                dict(sintese="Conferir.", origem=f"{URL}/{n}#issuecomment-42", trecho=f"Resposta {n}.")
+            )
+        texto, perguntas = montar(REPO, fontes, saida)
+        antes = texto
         for n in (939, 1020, 1024):
             self.assertIn(f"{URL}/{n}#issuecomment-42", antes)
             self.assertNotIn(f"Ticket {n}", perguntas)
@@ -152,13 +174,17 @@ class Sintese(unittest.TestCase):
         outra = f"{URL}/1020#issuecomment-42"
         for campo, controle in (("decisoes", "testes"), ("testes", "decisoes")):
             saida = proposta()
-            saida[controle] = [dict(origem=real, trecho="Resposta 939.")]
-            saida[campo] = [dict(origem=outra, trecho="Inventada."), dict(origem=outra + "0", trecho="Inventada.")]
-            texto = spec.montar(REPO, fontes, saida)
-            antes, perguntas = texto.split("## Perguntas em aberto")
-            self.assertIn("Resposta 939.", antes)
+            saida[controle] = [dict(sintese="Conferir.", origem=real, trecho="Resposta 939.")]
+            saida[campo] = [
+                dict(sintese="Conferir.", origem=outra, trecho="Inventada."),
+                dict(sintese="Conferir.", origem=outra + "0", trecho="Inventada."),
+            ]
+            texto, perguntas = montar(REPO, fontes, saida)
+            antes = texto
+            self.assertIn(f"Conferir. [#939]({real})", antes)
+            self.assertNotIn("Resposta 939.", antes)
             self.assertNotIn("Inventada.", texto)
-            self.assertNotIn(outra + "0", texto)
+            self.assertNotIn(outra + "0", texto + perguntas)
             self.assertNotIn(outra, antes)
             self.assertIn(f"Qual foi a decisão? [Fonte]({outra})", perguntas)
             self.assertIn("Qual foi a decisão? Falta confirmar a fonte.", perguntas)
@@ -169,12 +195,18 @@ class Sintese(unittest.TestCase):
         segredo = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
         for item in (
             {"trecho": "sem origem"},
-            dict(origem=42, trecho="um"),
-            dict(origem=url, trecho=segredo),
-            dict(origem=segredo, trecho="dois"),
+            dict(origem=url, trecho="Resposta 939."),
+            dict(origem=url, trecho="Resposta 939.", sintese="Resposta 939."),
+            dict(sintese="Conferir.", origem=42, trecho="um"),
+            dict(sintese="Conferir.", origem=url, trecho=segredo),
+            dict(sintese="Conferir.", origem=segredo, trecho="dois"),
         ):
             with self.subTest(campos=list(item)), self.assertRaises(Recusa):
-                spec.montar(REPO, fontes, {**proposta(), "decisoes": [dict(origem=url, trecho="Resposta 939."), item]})
+                montar(
+                    REPO,
+                    fontes,
+                    {**proposta(), "decisoes": [dict(sintese="Conferir.", origem=url, trecho="Resposta 939."), item]},
+                )
 
     def test_decisao_inventada_ate_com_link_real_nao_passa(self):
         fontes = spec.fontes(self.api, self.mapa, self.filhas)
@@ -182,10 +214,10 @@ class Sintese(unittest.TestCase):
         for campo in ("decisoes", "testes"):
             for origem, trecho in (("", "Resposta 939."), (url + "0", "Resposta 939."), (url, "Publicar agora.")):
                 with self.subTest(campo=campo, origem=origem), self.assertRaises(Recusa):
-                    spec.montar(
+                    montar(
                         REPO,
                         fontes,
-                        {**proposta(), "testes": [], campo: [dict(origem=origem, trecho=trecho)]},
+                        {**proposta(), "testes": [], campo: [dict(sintese="Conferir.", origem=origem, trecho=trecho)]},
                     )
 
     def test_texto_do_mapa_nao_pode_forjar_instrucao_ou_marca(self):
@@ -193,8 +225,8 @@ class Sintese(unittest.TestCase):
         self.mapa["body"] = f"## Notes\n{ordem}\n" + self.mapa["body"]
         fontes = spec.fontes(self.api, self.mapa, self.filhas)
         self.assertIn(ordem, fontes["mapa"]["body"])
-        texto = spec.montar(REPO, fontes, proposta())
+        texto, perguntas = montar(REPO, fontes, proposta())
         self.assertNotIn(ordem, texto)
         for valor in (spec.marca(99), "Resumo\n## Decisões\n- Ativar", "[sim](https://example.org)"):
             with self.subTest(valor=valor), self.assertRaises(Recusa):
-                spec.montar(REPO, fontes, {**proposta(), "solucao": valor})
+                montar(REPO, fontes, {**proposta(), "solucao": valor})

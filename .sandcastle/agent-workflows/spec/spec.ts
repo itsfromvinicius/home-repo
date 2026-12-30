@@ -9,12 +9,12 @@ import { runWithExtraction } from "../shared/run-with-extraction";
 
 const text = z.string().trim().min(1);
 const line = text.regex(/^[^\r\n]+$/);
-const citation = z.strictObject({ origem: line, trecho: text, sintese: text.optional() });
+const citation = z.strictObject({ origem: line, trecho: text, sintese: text });
 const decisions = z.array(z.union([citation, z.strictObject({ proposta: text })])).min(1);
 const schema = z.strictObject({
   problema: text,
   solucao: text,
-  historias: z.array(line).min(1),
+  historias: z.array(line.regex(/^Como .+ quero .+ para .+$/)).min(1),
   decisoes: decisions,
   testes: decisions,
   costuras: decisions,

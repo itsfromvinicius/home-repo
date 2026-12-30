@@ -51,6 +51,7 @@ class GitHub:
         self.filhas = list(filhas)
         self.permissao = permissao
         self.comentarios = []
+        self.duvidas = []
         self.leituras = []
         self.geracoes = 0
         self.issues = [
@@ -84,8 +85,15 @@ class GitHub:
             return []
         if caminho == "issues":
             nova = {"number": 20 + len(self.issues), "author_association": "OWNER", **corpo}
+            nova["user"] = dict(id=41898282, login="github-actions[bot]")
             self.issues.append(nova)
             return nova
+        return self.comentar(caminho, corpo)
+
+    def comentar(self, caminho, corpo):
+        if caminho == "issues/21/comments":
+            self.duvidas.append(dict(user=self.specs[0]["user"], **corpo))
+            return corpo
         self.comentarios.append(corpo["body"])
         return corpo
 
@@ -96,7 +104,7 @@ class GitHub:
                 return [
                     {"author_association": "OWNER", "html_url": f"{URL}/10#issuecomment-42", "body": "Resposta 10."}
                 ]
-            return []
+            return self.duvidas if caminho == "issues/21/comments" else []
         assert caminho == "issues/10/sub_issues", caminho
         return self.filhas
 
@@ -111,7 +119,7 @@ def proposta():
         "solucao": "Reconhecer o mesmo pedido.",
         "historias": ["Como responsável, quero consultar o pedido para evitar repetições."],
         "decisoes": [{"proposta": "Reusar o identificador."}],
-        "testes": [dict(origem=f"{URL}/10#issuecomment-42", trecho="Resposta 10.")],
+        "testes": [dict(origem=f"{URL}/10#issuecomment-42", trecho="Resposta 10.", sintese="Conferir o efeito.")],
         "costuras": [{"proposta": "Observar a saída pela tela."}],
         "fora_do_escopo": "Publicação.",
         "notas": "Consultar o histórico.",
@@ -130,6 +138,7 @@ def etiquetar(github, resultado=None, durante=None, **ambiente):
         arquivo.write_text(json.dumps(evento), encoding="utf-8")
         base = {"GITHUB_EVENT_PATH": str(arquivo), "FABRICA_AGENTES": "ligada", "GITHUB_RUN_ATTEMPT": "1"}
         env = dict(base, RUNNER_TEMP=pasta, GITHUB_OUTPUT=str(Path(pasta, "saida")))
+        env.update(GITHUB_RUN_ID="777")
         env.update(ambiente)
         spec_do_mapa.rodar(env, github, "preparar")
         if Path(pasta, "mapa.json").exists():
@@ -212,7 +221,14 @@ class SpecDoMapa(unittest.TestCase):
     def test_sem_origem_ou_com_mapa_alterado_nao_publica(self):
         for campo in ("decisoes", "testes"):
             github = GitHub()
-            etiquetar(github, {**proposta(), "testes": [], campo: [{"origem": URL + "/999", "trecho": "inventada"}]})
+            etiquetar(
+                github,
+                {
+                    **proposta(),
+                    "testes": [],
+                    campo: [{"origem": URL + "/999", "trecho": "inventada", "sintese": "Ação"}],
+                },
+            )
             self.assertEqual([], github.specs)
             self.assertIn("fonte", github.comentarios[0])
         github = GitHub()
@@ -233,7 +249,7 @@ class SpecDoMapa(unittest.TestCase):
         api = GitHub()
         paginas = {1: primeira, 2: [legitima]}
         api.pedir = lambda metodo, caminho: paginas.pop(int(caminho.split("=")[-1]))
-        self.assertEqual(spec_do_mapa.spec_existente(api, 10), 44)
+        self.assertEqual(spec_do_mapa.spec_existente(api, 10)["number"], 44)
         self.assertEqual(paginas, {})
         paginas[1] = primeira[:99]
         self.assertIsNone(spec_do_mapa.spec_existente(api, 10))
@@ -255,7 +271,7 @@ class SpecDoMapa(unittest.TestCase):
         api = GitHub()
         api.issues[0]["title"] = spec_do_mapa.marca(11)
         self.assert_recusa(api, "identificação")
-        with patch.object(spec_do_mapa, "montar", return_value="Sem identificação"):
+        with patch.object(spec_do_mapa, "montar", return_value=("Sem identificação", "")):
             self.assert_recusa(GitHub(), "identificação")
 
     def test_mapa_fechado_pr_reserva_perdida_ou_pedido_retirado(self):
@@ -293,13 +309,13 @@ Texto solto
         linha = f"#10 {URL}/10 {URL}/10#issuecomment-42 #11 {URL}/11"
         api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
         etiquetar(api)
-        antes, perguntas = api.specs[0]["body"].split("## Perguntas em aberto")
-        self.assertIn("- " + linha, antes)
+        antes, perguntas = api.specs[0]["body"], api.duvidas[0]["body"]
+        self.assertNotIn(linha, antes)
         self.assertNotIn("Ticket 11", perguntas)
         linha = f"#11 {URL}/99"
         api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
         etiquetar(api)
-        antes, perguntas = api.specs[0]["body"].split("## Perguntas em aberto")
+        antes, perguntas = api.specs[0]["body"], api.duvidas[0]["body"]
         self.assertNotIn(linha, antes)
         self.assertIn(linha, perguntas)
 
@@ -392,9 +408,9 @@ Texto solto
         [spec] = github.specs
         self.assertEqual(spec["title"], "Spec: Guardar [arquivos]")
         self.assertTrue(spec["body"].startswith(f"Saiu do mapa [Guardar (arquivos)]({URL}/10).\n"))
-        decisoes, perguntas = spec["body"].split("## Perguntas em aberto")
-        self.assertIn(f"- [Formato]({URL}/11): usar texto simples.", decisoes)
-        self.assertIn(f"- Guardar por trinta dias (#12) ([origem]({URL}/12))", decisoes)
+        decisoes, perguntas = spec["body"], github.duvidas[0]["body"]
+        self.assertNotIn(f"- [Formato]({URL}/11): usar texto simples.", decisoes)
+        self.assertNotIn("Guardar por trinta dias", decisoes)
         self.assertIn(f"## Fora do escopo\n\n- [Exportar]({URL}/13): fica para depois.", decisoes)
         for ausente in ("e-mail", "Quem apaga", "Uma spec", "uma linha por ticket"):
             self.assertNotIn(ausente, decisoes)
@@ -410,14 +426,14 @@ Texto solto
         etiquetar(github)
         texto = github.specs[0]["body"]
         self.assertNotIn("/issues/123456", texto)
-        self.assertIn("Cor #123456", texto.split("## Perguntas em aberto")[1])
+        self.assertIn("Cor #123456", github.duvidas[0]["body"])
         for nome in ("Problema", "Solução", "Histórias de usuário", "Decisões de implementação", "Decisões de teste"):
             self.assertEqual(texto.count(f"## {nome}\n"), 1)
 
     def test_mapa_sem_decisao_vira_pergunta(self):
         github = GitHub(corpo="## Destination\n\nUma spec.\n")
         etiquetar(github)
-        self.assertIn("nenhuma decisão com link", github.specs[0]["body"])
+        self.assertIn("nenhuma decisão com link", github.duvidas[0]["body"])
 
     def test_texto_com_cara_de_segredo_nao_e_publicado(self):
         chave = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"

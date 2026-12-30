@@ -9,11 +9,11 @@ vi.mock("@ai-hero/sandcastle", async (original) => ({
   claudeCode,
   run,
 }));
-const citation = { origem: "fonte", trecho: "decisão" };
+const citation = { origem: "fonte", trecho: "decisão", sintese: "Manter a escolha." };
 const spec = {
   problema: "problema",
   solucao: "Solução.\n\n- Uma entrega\n- Outra entrega",
-  historias: ["história"],
+  historias: ["Como autor, quero ler para revisar."],
   decisoes: [citation],
   testes: [citation],
   costuras: [{ proposta: "Testar pela tela." }],
@@ -105,8 +105,10 @@ it("reports other failures", () => execute(null, 44, "other"));
 it.each([
   { ...spec, extra: true },
   { ...spec, historias: [] },
+  { ...spec, historias: ["Como autor, quero ler."] },
   { ...spec, problema: "   " },
   { ...spec, decisoes: [] },
+  { ...spec, decisoes: [{ origem: "fonte", trecho: "decisão" }] },
   { ...spec, testes: [] },
   { ...spec, costuras: [] },
   { ...spec, testes: [{ texto: "Sem marca" }] },

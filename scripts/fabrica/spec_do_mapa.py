@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import estado, porteiro
+from scripts.fabrica import estado, perguntas_spec, porteiro
 from scripts.fabrica.achado import DA_CASA
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, Segredo, exigir_sem_segredo
@@ -44,15 +44,13 @@ def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
     urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in issues}
     origens = {url: n for n, url in urls.items()}
     origens.update((c["origem"], i["numero"]) for i in issues for c in i["comentarios"])
-    decisoes, abertas = [], []
+    abertas = []
     corpo = dados["mapa"]["body"]
     for linha in itens(corpo, DECIDIDO):
         refs = {int(n) for n in LINK.findall(linha)}
         links = re.findall(r"https?://[^\s)]+", linha)
         fontes = {origens[link] for link in links if link in origens}
         if (refs or fontes) and refs <= urls.keys() and set(links) <= origens.keys():
-            extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
-            decisoes.append(" ".join([linha, *extras]))
             cobertas.update(refs | fontes)
         elif (dados["mapa"]["numero"], linha) not in confirmadas:
             abertas.append(f"«{linha}» está sem link. Onde isso foi decidido?")
@@ -60,37 +58,51 @@ def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
         url = urls[filha["numero"]]
         if filha["numero"] not in cobertas and not any(url in linha for linha in itens(corpo, FORA)):
             abertas.append(f"[{filha['titulo']}]({url}) fechou sem linha no mapa. O que ficou decidido?")
-    return decisoes, abertas
+    return abertas
 
 
 def lista(linhas):
     return "\n".join("- " + linha.replace("\n", "\n  ") for linha in linhas) or "Nenhuma."
 
 
-def montar(repo, dados, texto):
+def montar(repo, dados, texto, execucao):
     mapa = dados["mapa"]
     spec, confirmadas = conferir(repo, dados, texto)
     cobertas = {n for n, _ in confirmadas}
-    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas, confirmadas)
-    if not decisoes and not spec["implementacao_citada"]:
-        abertas.append("O mapa não tem nenhuma decisão com link. O que já foi decidido?")
+    abertas = decisoes_do_mapa(repo, dados, cobertas, confirmadas)
+    if not spec["implementacao_citada"]:
+        abertas.append("A síntese de implementação não tem nenhuma decisão com link. O que já foi decidido?")
+    dono = dict.fromkeys(spec["perguntas_dono"])
+    chief = dict.fromkeys(abertas + spec["perguntas_chief"])
+    perguntas = ""
+    if dono or chief:
+        perguntas = f"### Do dono\n\n{lista(dono)}\n\n### Do Chief\n\n{lista(chief)}"
     titulo = mapa["titulo"].translate(str.maketrans("[]", "()"))
     partes = [
         f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['numero']}).",
         "## Problema\n\n" + spec["problema"],
         "## Solução\n\n" + spec["solucao"],
         "## Histórias de usuário\n\n" + spec["historias"],
-        "## Decisões de implementação\n\n" + lista(decisoes + spec["decisoes"]),
-        "## Decisões de teste\n\n" + lista(spec["testes"]),
-        "### Costuras de teste\n\n" + lista(spec["costuras"]),
+        "## Decisões de implementação\n\n" + lista(spec["decisoes"]),
+        "## Decisões de teste\n\n" + lista(spec["testes"] + spec["costuras"]),
         "## Fora do escopo\n\n" + lista([*itens(mapa["body"], FORA), spec["fora_do_escopo"]]),
         "## Notas adicionais\n\n" + spec["notas"],
-        "## Perguntas em aberto",
-        "### Do dono\n\n" + lista(dict.fromkeys(spec["perguntas_dono"])),
-        "### Do Chief\n\n" + lista(dict.fromkeys(abertas + spec["perguntas_chief"])),
     ]
+    if perguntas:
+        partes.append("Há perguntas no comentário da spec.\n" + perguntas_spec.registro(execucao, perguntas, dados))
     partes.append(marca(mapa["numero"]))
-    return "\n\n".join(partes) + "\n"
+    corpo = "\n\n".join(partes) + "\n"
+    return corpo, perguntas
+
+
+def validar(corpo, perguntas):
+    exigir_sem_segredo("spec", corpo + "\n" + perguntas)
+    if (
+        max(len(corpo), len(perguntas)) > 65536
+        or corpo.count("<!-- spec-do-mapa:") != 1
+        or corpo.count("<!-- perguntas-da-spec:") != bool(perguntas)
+    ):
+        raise Recusa("tamanho ou identificação da spec inválidos")
 
 
 def etapa(filha):
@@ -140,14 +152,12 @@ def spec_existente(cliente, numero):
     while True:
         lote = cliente.pedir("GET", f"issues?state=all&per_page=100&page={pagina}")
         for um in lote:
-            autor = um.get("user") or {}
-            robo = autor.get("id") == 41898282 and autor.get("login") == "github-actions[bot]"
             if (
-                (robo or um.get("author_association") in DA_CASA)
+                (perguntas_spec.robo(um) or um.get("author_association") in DA_CASA)
                 and not um.get("pull_request")
                 and marca(numero) in (um.get("body") or "")
             ):
-                return um["number"]
+                return um
         if len(lote) < 100:
             return None
         pagina += 1
@@ -176,11 +186,11 @@ def publicar(cliente, mapa, dados, ambiente):
         raise Recusa("o mapa ou a resolução de uma filha mudou")
     texto = redacao(ambiente)
     titulo = f"Spec: {mapa['title']}"
-    corpo = montar(cliente.repositorio, dados, texto)
-    exigir_sem_segredo("spec", f"{titulo}\n{corpo}")
-    if len(corpo) > 65536 or corpo.count("<!-- spec-do-mapa:") != 1:
-        raise Recusa("tamanho ou identificação da spec inválidos")
+    exigir_sem_segredo("título", titulo)
+    corpo, perguntas = montar(cliente.repositorio, dados, texto, ambiente["GITHUB_RUN_ID"])
+    validar(corpo, perguntas)
     nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo})
+    perguntas_spec.comentar(cliente, nova["number"], perguntas)
     return f"Spec criada: https://github.com/{cliente.repositorio}/issues/{nova['number']}"
 
 
@@ -205,7 +215,17 @@ def responder(cliente, evento, mapa, ambiente):
         raise Recusa("\n\n" + lista(motivos))
     existente = spec_existente(cliente, numero)
     if existente:
-        return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
+
+        def reconstruir(execucao):
+            filhas = cliente.todas(f"issues/{numero}/sub_issues")
+            dados = fontes(cliente, mapa, [f for f in filhas if f["number"] != existente["number"]])
+            texto = perguntas_spec.recuperar(cliente.repositorio, execucao, redacao)
+            saida = montar(cliente.repositorio, dados, texto, execucao)
+            validar(*saida)
+            return saida
+
+        link = f"https://github.com/{cliente.repositorio}/issues/{existente['number']}"
+        return f"A spec deste mapa já existe: {link}" + perguntas_spec.retomar(cliente, existente, reconstruir)
     filhas = cliente.todas(f"issues/{numero}/sub_issues")
     if abertas := filhas_abertas(filhas):
         raise Recusa("\n\n" + lista(abertas))
