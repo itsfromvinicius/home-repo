@@ -22,10 +22,13 @@ class FilaDosFreios(unittest.TestCase):
             "false": False,
         }
         total = 0
-        for nome in ("testes", "navegador"):
+        for nome in ("testes", "navegador", "robo"):
             job = formato.mapa(self.jobs[nome], nome, 4)
             expressao = formato.escalar(job["if"], "if") if "if" in job else "true"
             if any(condicoes[termo] for termo in expressao.split(" || ")):
+                if nome == "robo":
+                    total += 1
+                    continue
                 estrategia = formato.mapa(job["strategy"], "strategy", 6)
                 matriz = formato.mapa(estrategia["matrix"], "matrix", 8)
                 total += len(formato.lista(matriz["parte"], "parte"))
@@ -37,17 +40,23 @@ class FilaDosFreios(unittest.TestCase):
 
     def test_pronta_exige_todas_as_partes_e_recusa_ate_skipped(self):
         for acao in ("opened", "reopened", "synchronize"):
-            self.assertEqual(self.pesados("pull_request", acao, False), 7)
+            self.assertEqual(self.pesados("pull_request", acao, False), 8)
         parecer = agregado.julgar(self.texto)
         self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
-        self.assertEqual((parecer.combinacoes, parecer.verdes), (125, 1))
+        self.assertEqual((parecer.combinacoes, parecer.verdes), (625, 1))
+
+    def test_nao_aceita_freios_sem_o_resultado_do_robo(self):
+        for trecho in (' && test "$ROBO" = success', ", robo]"):
+            with self.subTest(trecho=trecho):
+                texto = self.texto.replace(trecho, "]" if trecho.endswith("]") else "")
+                self.assertEqual(agregado.julgar(texto).veredito, agregado.REGRESSAO)
 
     def test_sair_do_rascunho_dispara_mesmo_sem_novo_commit(self):
-        self.assertEqual(self.pesados("pull_request", "ready_for_review", False), 7)
+        self.assertEqual(self.pesados("pull_request", "ready_for_review", False), 8)
 
     def test_push_na_main_mantem_todos_os_testes(self):
-        self.assertEqual(self.pesados("push", "main"), 7)
+        self.assertEqual(self.pesados("push", "main"), 8)
 
     def test_as_matrizes_nao_serializam_prs_distintas(self):
-        for nome in ("testes", "navegador"):
+        for nome in ("testes", "navegador", "robo"):
             self.assertNotIn("concurrency", formato.mapa(self.jobs[nome], nome, 4))

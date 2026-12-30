@@ -53,12 +53,16 @@ def da_issue(evento):
     return None
 
 
+def do_repositorio(pr, repositorio):
+    origem = (pr["head"].get("repo") or {}).get("full_name") or ""
+    return origem.lower() == repositorio.lower()
+
+
 def da_pr(evento, repositorio):
     pr = evento["pull_request"]
-    origem = ((pr["head"].get("repo") or {}).get("full_name") or "").lower()
     if pr["state"] != "open":
         return "a PR não está aberta"
-    if origem != repositorio.lower():
+    if not do_repositorio(pr, repositorio):
         return "a PR vem de um fork"
     if pr["base"]["ref"] != evento["repository"]["default_branch"]:
         return "a PR não aponta para a branch principal"
@@ -89,8 +93,14 @@ def no_laco(pr, repo):
     return not fora and not pr["draft"] and not parada(pr)
 
 
-def mexe_no_crew(nomes):
-    return any(nome.lower().startswith(CREW) for nome in nomes)
+def crew_que_pede_origem(nomes, ramo_do_repo):
+    liberado = "scripts/crew_" if ramo_do_repo else ()
+    baixos = ((nome, nome.lower()) for nome in nomes)
+    return next((nome for nome, baixo in baixos if baixo.startswith(CREW) and not baixo.startswith(liberado)), None)
+
+
+def imagem_de_guia(baixo):
+    return baixo.startswith("docs/agents/") and baixo.endswith((".png", ".jpg", ".webp"))
 
 
 def reservado(nome, conserto):
@@ -100,20 +110,20 @@ def reservado(nome, conserto):
         return baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in regras
     return (
         not nome.startswith(("scripts/", "docs/"))
-        or baixo.startswith(RESERVADOS)
+        or (baixo.startswith(RESERVADOS) and not imagem_de_guia(baixo))
         or baixo.split("/")[-1] in regras | {"skill.md", "contributing.md"}
     )
 
 
-def dos_arquivos(arquivos, confirmar_origem=None, *, conserto=False):
+def dos_arquivos(arquivos, confirmar_origem=None, *, conserto=False, ramo_do_repo=False):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
     for nome in nomes:
         if reservado(nome, conserto):
             return f"a PR mexe na própria Fábrica; a revisão é manual: {caminho_seguro(nome)}"
-    if mexe_no_crew(nomes) and not (confirmar_origem and confirmar_origem()):
-        arquivo = next(nome for nome in nomes if nome.lower().startswith(CREW))
+    arquivo = crew_que_pede_origem(nomes, ramo_do_repo and not conserto)
+    if arquivo and not (confirmar_origem and confirmar_origem()):
         return f"fora da Fábrica a revisão do crew é manual: {caminho_seguro(arquivo)}"
     return None
 

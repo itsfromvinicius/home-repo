@@ -67,7 +67,9 @@ def manual(alvo, pr, dados):
             pr, alvo.cliente.repositorio, lambda caminho: alvo.cliente.pedir("GET", caminho)
         )
 
-    return porteiro.dos_arquivos([{"filename": nome} for nome in dados["arquivos"]], origem)
+    arquivos = [{"filename": nome} for nome in dados["arquivos"]]
+    ramo_do_repo = porteiro.do_repositorio(pr, alvo.cliente.repositorio)
+    return porteiro.dos_arquivos(arquivos, origem, ramo_do_repo=ramo_do_repo)
 
 
 def pendencia(alvo, pr, dados):

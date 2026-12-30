@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-CADEIA = 'test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success'
+CADEIA = 'test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success'
 RECUO = "\n          "
-POR_LINHA = RECUO.join(f'test "${nome}" = success' for nome in ("REGRAS", "TESTES", "NAVEGADOR"))
+POR_LINHA = RECUO.join(f'test "${nome}" = success' for nome in ("REGRAS", "TESTES", "NAVEGADOR", "ROBO"))
 EXPRESSAO = "NAVEGADOR: ${{ needs.navegador.result }}"
 RUN = '        run: |\n          echo "regras: $REGRAS'
 
@@ -32,8 +32,8 @@ MUTANTES = (
     Mutante("um test por linha", CADEIA, POR_LINHA, legitimo=True),
     Mutante(
         "needs em outra ordem",
-        "needs: [regras, testes, navegador]",
-        "needs: [navegador, regras, testes]",
+        "needs: [regras, testes, navegador, robo]",
+        "needs: [navegador, regras, testes, robo]",
         legitimo=True,
     ),
 )
