@@ -86,6 +86,10 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.
 
+## Retro diária sem modelo
+
+O comando `python -m scripts.fabrica retro` lê um arquivo local e mostra as esperas por entrega. Veja o [formato da entrada e o exemplo de uso](agents/retro-diaria.md).
+
 ## Nomes globais de cada repositório
 
 - O ESLint da Fábrica conhece os nomes do navegador e do Node. Os outros (por exemplo `chrome`, numa extensão) ficam em `globais_do_eslint`, em `scripts/fabrica/lista.json`: em quais arquivos, quais nomes e o motivo.
@@ -117,6 +121,8 @@ Para repositório em que um GitHub App empurra o commit da versão direto na mai
 - Sem proteção antiga, `ligar` para com erro se o ruleset mira outra branch, tem exclusão ou não mira só a principal (`~DEFAULT_BRANCH`).
 
 ## Encaminhamento (em observação, nada usa ainda)
+
+Em mapas, veja como [os recibos determinam a próxima etapa](agents/passo-do-mapa.md).
 
 `scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
 
