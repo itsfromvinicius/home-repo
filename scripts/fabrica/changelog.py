@@ -163,8 +163,8 @@ def lista_de_entregas(entregas):
     ]
 
 
-def vista(titulo, campo, entregas):
-    grupos = defaultdict(list)
+def vista(titulo, campo, entregas, sempre=()):
+    grupos = defaultdict(list, {nome: [] for nome in sempre})
     for e in entregas:
         grupos[e[campo]].append(e)
     saida = ["", f"## Por {titulo}"]
@@ -203,7 +203,7 @@ def texto(dia, lidos, ilegiveis, validas):
         *(f"{nome}: sem leitura ({motivo}); não é zero." for nome, motivo in sorted(ilegiveis.items())),
     ]
     for titulo, campo in (("projeto", "projeto"), ("frente", "frente"), ("tipo", "tipo")):
-        saida += vista(titulo, campo, entregas)
+        saida += vista(titulo, campo, entregas, lidos if campo == "projeto" else ())
     return "\n".join(saida + pedidos_sem_entrega(lidos, entregas) + entregas_sem_pedido(entregas))
 
 

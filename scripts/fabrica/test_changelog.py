@@ -162,6 +162,8 @@ class ChangelogTest(unittest.TestCase):
     def test_dia_sem_nada(self):
         _, texto, _ = rodar("2026-12-20")
         self.assertIn("0 entregas", texto)
+        self.assertIn("### PerpetualMiner: 0 entregas, 0 linhas", secao(texto, "Por projeto"))
+        self.assertNotIn("### Nova-AI", texto)
         self.assertIn("nenhum", secao(texto, "Pedidos sem entrega"))
 
     def test_nenhum_repo_legivel_falha_sem_inventar_changelog(self):
