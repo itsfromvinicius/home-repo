@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from scripts.fabrica import versoes_freios as v
 
@@ -45,7 +46,9 @@ class Versoes(unittest.TestCase):
         self.assertEqual(dados["prs"], {7: False})
 
     def test_repeticao_parcial_e_nova_execucao_do_mesmo_sha(self):
-        run, jobs = rodada(1, 120, "failure", run_attempt=2, updated_at=hora(150), anteriores=["failure"])
+        run, jobs = rodada(
+            1, 120, "failure", run_attempt=2, updated_at=hora(150), anteriores=[{"conclusion": "failure"}]
+        )
         jobs[0]["conclusion"] = "cancelled"
         jobs.append(job("Freios", (120, 130, 150), "failure", 2))
         outro, finais = rodada(2, 320, head_sha="1", created_at=hora(200))
@@ -139,7 +142,7 @@ class Versoes(unittest.TestCase):
         run, jobs = rodada(5, 65, run_attempt=2)
         jobs[-1]["conclusion"] = "failure"
         jobs.append(job("Freios", (100, 103, 105), tentativa=2))
-        run.update(anteriores=["cancelled"], updated_at=hora(106))
+        run.update(anteriores=[{"conclusion": "cancelled"}], updated_at=hora(106))
         self.assertEqual(v.relatorio([(run, jobs)])["versoes"][0]["resultados"], ["cancelled", "success"])
 
     def test_fila_sem_runner_cobra_espera_mas_nao_minutos_de_maquina(self):
@@ -166,6 +169,116 @@ class Versoes(unittest.TestCase):
             run, _ = rodada(1, 80, event=evento, pull_requests=prs)
             self.assertIsNone(v.chave(v.vincular(run, self.fail, {}))[1])
 
+    def test_recusa_listas_curtas_ids_repetidos_e_historico_truncado(self):
+        run, jobs = rodada(1, 60, path=".github/workflows/freios.yml")
+        itens = [dict(j, id=i) for i, j in enumerate(jobs, 1)]
+
+        def coletar(total, execucoes, quantidade, trabalhos):
+            def ler(url):
+                if url.endswith("/runs/1"):
+                    return run
+                if "/workflows/" in url:
+                    return {"total_count": total, "workflow_runs": execucoes}
+                return {"total_count": quantidade, "jobs": trabalhos}
+
+            return list(v.coletar([1], ler))
+
+        for caso in [
+            (2, [run], 2, itens),
+            (1, [run], 3, itens),
+            (2, [run, run], 2, itens),
+            (1, [run, run], 2, itens),
+            (1, [run], 2, [*itens, itens[0]]),
+            (1, [run], 2, [itens[0], itens[1] | {"id": 1}]),
+            (1, [run | {"id": 2}], 2, itens),
+        ]:
+            with self.subTest(caso=caso), self.assertRaises(ValueError):
+                coletar(*caso)
+        with self.assertRaisesRegex(ValueError, "truncado"):
+            coletar(1000, [run], 2, itens)
+
+    def test_recusa_segunda_pagina_repetida_mesmo_com_total_correto(self):
+        run, jobs = rodada(1, 60, path=".github/workflows/freios.yml")
+
+        def ler(url):
+            if url.endswith("/runs/1"):
+                return run
+            if "/workflows/" in url:
+                return {"total_count": 1, "workflow_runs": [run]}
+            pagina = int(url.split("page=")[-1])
+            itens = [j | {"id": i} for i, j in enumerate(jobs, 1)] if pagina <= 2 else []
+            return {"total_count": 4, "jobs": itens}
+
+        with patch.object(v.medicao, "PAGINA", 2), self.assertRaises(ValueError):
+            list(v.coletar([1], ler))
+
+    def test_resumo_de_pr_nao_inclui_push(self):
+        dados = v.relatorio([rodada(1, 60), rodada(2, 600, event="push", pull_requests=[])])
+        self.assertEqual(dados["resumo"]["success"]["total_s"], [60, 60, 60])
+        self.assertEqual(dados["resumo_push"]["success"]["total_s"], [600, 600, 600])
+
+    def test_carga_aceita_apenas_dois_contadores_inteiros_nao_negativos(self):
+        for valor in ["texto", {"nota": "texto"}, [], [1], [1, 2, 3], [1, -2], [False, 1], [1.0, 0], [1, "2"], None]:
+            with self.subTest(valor=valor), self.assertRaises(ValueError):
+                v.relatorio([rodada(1, 60)], {"1": valor})
+        self.assertEqual(v.relatorio([rodada(1, 60)], {"1": [0, 3]})["versoes"][0]["carga"], [0, 3])
+
+    def test_cli_sem_comparacao_rejeita_cargas_antes_da_consulta_e_da_saida(self):
+        with (
+            patch("sys.argv", ["versoes_freios", "1", "--cargas", "carga.json"]),
+            patch.object(v, "coletar") as consulta,
+            patch("builtins.print") as saida,
+        ):
+            for texto in ['{"1":{"nota":"texto"}}', "null", "[]", '{"2":[0,-1]}']:
+                with patch.object(v.Path, "read_text", return_value=texto), self.assertRaises(ValueError):
+                    v.main()
+            consulta.assert_not_called()
+            saida.assert_not_called()
+
+    def test_sha_criado_apos_cancelamento_nao_substitui_a_versao_repetida(self):
+        amostra = [
+            rodada(1, 30, "cancelled"),
+            rodada(2, 110, head_sha="1", created_at=hora(90)),
+            rodada(3, 100, created_at=hora(60)),
+        ]
+        linha = v.relatorio(amostra)["versoes"][0]
+        self.assertEqual(linha["possivel_substituicao"], [])
+        self.assertEqual(linha["cancelamentos"], [[hora(0), hora(30)]])
+
+    def test_tentativa_cancelada_sem_horario_nao_usa_o_fim_da_repeticao(self):
+        run, jobs = rodada(
+            1, 30, "cancelled", run_attempt=2, anteriores=[{"conclusion": "cancelled"}], updated_at=hora(110)
+        )
+        run["conclusion"] = "success"
+        jobs.append(job("Freios", (90, 100, 110), tentativa=2))
+        outra = rodada(2, 100, created_at=hora(60))
+        self.assertFalse(v.relatorio([(run, jobs), outra])["versoes"][0]["possivel_substituicao"])
+
+    def test_preserva_as_janelas_das_tentativas_canceladas_sem_usar_o_intervalo_entre_elas(self):
+        run, jobs = rodada(1, 120, "cancelled", run_attempt=2, run_started_at=hora(90))
+        run["anteriores"] = [rodada(1, 30, "cancelled")[0]]
+        outras = [rodada(i, 150, created_at=hora(i)) for i in [20, 50, 100]]
+        linha = v.relatorio([(run, jobs), *outras])["versoes"][0]
+        self.assertEqual(linha["possivel_substituicao"], ["20", "100"])
+        self.assertEqual(linha["cancelamentos"], [[hora(0), hora(30)], [hora(90), hora(120)]])
+
+    def test_atualizacao_anterior_ao_fim_de_um_job_invalida_o_verde(self):
+        run, jobs = rodada(1, 60)
+        for indice in (0, 1):
+            alterados = [dict(j) for j in jobs]
+            alterados[indice]["completed_at"] = hora(200)
+            dados = v.relatorio([(run, alterados)])
+            self.assertEqual(dados["versoes"][0]["categoria"], "incompleta")
+            self.assertFalse(dados["prs"][7])
+
+    def test_cancelamento_final_prevalece_e_pulado_nao_consume_fila(self):
+        run, jobs = rodada(1, 510)
+        jobs.append(job("ignorado", (0, 500, 500), "skipped"))
+        final = rodada(2, 600, "cancelled", head_sha="1", created_at=hora(550))
+        linha = v.relatorio([(run, jobs), final])["versoes"][0]
+        self.assertEqual(linha["categoria"], "cancelled")
+        self.assertEqual(linha["espera_max_s"], 3)
+
     def test_le_somente_freios_incluindo_runs_do_mesmo_sha_e_todas_as_tentativas(self):
         r, jobs = rodada(10, 60)
         r["path"] = ".github/workflows/freios.yml"
@@ -176,7 +289,7 @@ class Versoes(unittest.TestCase):
             if "/workflows/freios.yml/runs?head_sha=10&" in url:
                 return {"total_count": 1, "workflow_runs": [r]}
             if "/runs/10/jobs?filter=all&" in url:
-                return {"jobs": jobs}
+                return {"total_count": 2, "jobs": [dict(j, id=i) for i, j in enumerate(jobs, 1)]}
             self.fail(url)
 
         dados = v.relatorio(v.coletar([10, 10], ler))

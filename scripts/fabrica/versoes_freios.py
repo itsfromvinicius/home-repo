@@ -26,27 +26,48 @@ def vincular(run, ler, numeros):
     return {**run, "pull_requests": [{"number": numeros[sha]}] if numeros[sha] else []}
 
 
+def lista_completa(ler, url, chave_lista):
+    por_id = {}
+    total = None
+    for pagina, itens in medicao.paginas(ler, url, chave_lista):
+        anunciado = pagina.get("total_count")
+        if type(anunciado) is not int or (total is not None and total != anunciado):
+            raise ValueError("contagem ausente ou instável")
+        total = anunciado
+        if chave_lista == "workflow_runs" and total >= medicao.TETO_DA_BUSCA:
+            raise ValueError("histórico truncado")
+        for item in itens:
+            numero = item.get("id")
+            if type(numero) is not int or numero in por_id:
+                raise ValueError("ID ausente ou repetido")
+            por_id[numero] = item
+    if len(por_id) != total:
+        raise ValueError("lista incompleta")
+    return por_id
+
+
 def coletar(ids, ler=medicao.ler_do_github):
     raiz = f"repos/{REPO}/actions"
     selecionadas = {}
     numeros = {}
     for numero in sorted(set(ids)):
         run = ler(f"{raiz}/runs/{numero}")
-        if run["path"] != ".github/workflows/freios.yml":
+        if run["id"] != numero or run["path"] != ".github/workflows/freios.yml":
             raise ValueError(f"{numero} não é uma execução dos Freios")
         selecionadas[numero] = vincular(run, ler, numeros)
     versoes = {chave(r) for r in selecionadas.values()}
     for sha in sorted({v[2] for v in versoes}):
         url = f"{raiz}/workflows/freios.yml/runs?head_sha={sha}&per_page=100"
-        for pagina, runs in medicao.paginas(ler, url, "workflow_runs"):
-            if pagina["total_count"] >= medicao.TETO_DA_BUSCA:
-                raise ValueError(f"histórico truncado para {sha}")
-            vinculadas = (vincular(r, ler, numeros) for r in runs)
-            selecionadas.update((r["id"], r) for r in vinculadas if chave(r) in versoes)
+        runs = lista_completa(ler, url, "workflow_runs")
+        if any(r["id"] not in runs for r in selecionadas.values() if r["head_sha"] == sha):
+            raise ValueError("execução solicitada ausente no histórico")
+        vinculadas = (vincular(r, ler, numeros) for r in runs.values())
+        selecionadas.update((r["id"], r) for r in vinculadas if chave(r) in versoes)
     for run in selecionadas.values():
-        caminho = f"{raiz}/runs/{run['id']}/attempts"
-        anteriores = [ler(f"{caminho}/{i}")["conclusion"] for i in range(1, run["run_attempt"])]
-        yield {**run, "anteriores": anteriores}, medicao.trabalhos_da_execucao(ler, REPO, run)
+        caminho = f"{raiz}/runs/{run['id']}"
+        anteriores = [ler(f"{caminho}/attempts/{i}") for i in range(1, run["run_attempt"])]
+        jobs = lista_completa(ler, f"{caminho}/jobs?filter=all&per_page=100", "jobs")
+        yield {**run, "anteriores": anteriores}, list(jobs.values())
 
 
 def duracao(job):
@@ -72,7 +93,9 @@ def completo(run, jobs):
         return False
     if run["conclusion"] == "success" and finais[run["run_attempt"]] != "success":
         return False
-    return run["created_at"] <= run["updated_at"] and all(map(tempos_validos, jobs))
+    return run["created_at"] <= run["updated_at"] and all(
+        tempos_validos(j) and j["completed_at"] <= run["updated_at"] for j in jobs
+    )
 
 
 def prazo(total):
@@ -94,6 +117,15 @@ def navegador(jobs):
     return None
 
 
+def cancelamentos(tentativas):
+    intervalos = []
+    for t in tentativas:
+        if t["conclusion"] == "cancelled":
+            inicio = t.get("created_at") if t.get("run_attempt") == 1 else t.get("run_started_at")
+            intervalos.append([inicio, t.get("updated_at")])
+    return intervalos
+
+
 def medir(identidade, grupo):
     evento, pr, sha = identidade
     grupo.sort(key=lambda par: (par[0]["created_at"], par[0]["id"]))
@@ -102,7 +134,8 @@ def medir(identidade, grupo):
     jobs = [j for _, parte in grupo for j in parte]
     observados = [j for j in jobs if tempos_validos(j) and j["conclusion"] != "skipped"]
     usados = [j for j in observados if medicao.usou_maquina(j)]
-    historico = [resultado for r, _ in grupo for resultado in [*r.get("anteriores", []), r["conclusion"]]]
+    tentativas = [t for r, _ in grupo for t in [*r.get("anteriores", []), r]]
+    historico = [t["conclusion"] for t in tentativas]
     lacuna = not all(completo(r, parte) for r, parte in grupo) or (evento == "pull_request" and not pr)
     categoria = "incompleta" if lacuna or not all(historico) else final["conclusion"]
     total = medicao.segundos(inicio, final["updated_at"]) if all(r["conclusion"] for r, _ in grupo) else None
@@ -115,6 +148,7 @@ def medir(identidade, grupo):
         "navegador": navegador(jobs),
         "runs": [r["id"] for r, _ in grupo],
         "resultados": historico,
+        "cancelamentos": cancelamentos(tentativas),
         "categoria": categoria,
         "prazo": prazo(total),
         "atingiu": categoria == "success" and prazo(total) == "alvo",
@@ -134,29 +168,54 @@ def estatisticas(valores):
 
 
 def substitutas(linha, linhas):
-    if not linha["pr"] or "cancelled" not in linha["resultados"] or not linha["fim"]:
-        return []
-    return [x["sha"] for x in linhas if x["pr"] == linha["pr"] and linha["inicio"] < x["inicio"] <= linha["fim"]]
+    return [
+        x["sha"]
+        for x in linhas
+        if linha["pr"]
+        and x["pr"] == linha["pr"]
+        and x["sha"] != linha["sha"]
+        and any(a and b and a < x["inicio"] <= b for a, b in linha["cancelamentos"])
+    ]
+
+
+def validar_cargas(cargas):
+    if not isinstance(cargas, dict):
+        raise ValueError("esperado um mapa de cargas")
+    for par in cargas.values():
+        if not isinstance(par, list) or len(par) != 2 or any(type(n) is not int or n < 0 for n in par):
+            raise ValueError("carga exige dois inteiros não negativos")
+    return cargas
+
+
+def resumo(categorias):
+    return {
+        cat: {k: estatisticas([l[k] for l in itens if l[k] is not None]) for k in MEDIDAS}
+        for cat, itens in categorias.items()
+    }
 
 
 def relatorio(amostra, cargas=None):
+    cargas = validar_cargas({} if cargas is None else cargas)
     grupos = defaultdict(list)
     for run, jobs in amostra:
         grupos[chave(run)].append((run, jobs))
     linhas = [medir(k, grupo) for k, grupo in grupos.items()]
-    categorias = defaultdict(list)
+    categorias = defaultdict(lambda: defaultdict(list))
     prs = {}
     for linha in linhas:
         linha["possivel_substituicao"] = substitutas(linha, linhas)
-        linha["carga"] = (cargas or {}).get(str(linha["runs"][0]))
-        categorias[linha["categoria"]].append(linha)
+        linha["carga"] = cargas.get(str(linha["runs"][0]))
+        categorias[linha["evento"]][linha["categoria"]].append(linha)
         if pr := linha["pr"]:
             prs[pr] = prs.get(pr, True) and linha["atingiu"]
-    resumo = {
-        cat: {k: estatisticas([l[k] for l in itens if l[k] is not None]) for k in MEDIDAS}
-        for cat, itens in categorias.items()
+    return {
+        "versoes": linhas,
+        "prs": prs,
+        "ordem": ["mediana", "p90", "maximo"],
+        "fim_por": "updated_at",
+        "resumo": resumo(categorias["pull_request"]),
+        "resumo_push": resumo(categorias["push"]),
     }
-    return {"versoes": linhas, "prs": prs, "ordem": ["mediana", "p90", "maximo"], "resumo": resumo}
 
 
 def comparaveis(linhas):
@@ -196,7 +255,7 @@ def main():
     parser.add_argument("--antes", nargs="+", type=int)
     parser.add_argument("--cargas", type=Path)
     args = parser.parse_args()
-    cargas = json.loads(args.cargas.read_text(encoding="utf-8")) if args.cargas else {}
+    cargas = validar_cargas(json.loads(args.cargas.read_text(encoding="utf-8"))) if args.cargas else {}
     dados = relatorio(coletar(args.ids), cargas)
     if args.antes:
         dados["antes"] = relatorio(coletar(args.antes), cargas)
