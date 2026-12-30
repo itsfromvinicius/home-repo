@@ -130,16 +130,17 @@ def aplicar(cliente, pr, dados, acao):
         return paradas.parar(alvo, "a execução falhou")
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
         return paradas.parar(alvo, motivo)
-    publicar(cliente, pr, pedido, head)
+    publicar(cliente, pr, pedido, dados)
 
 
-def publicar(cliente, pr, pedido, head):
-    numero = pr["number"]
+def publicar(cliente, pr, pedido, dados):
+    numero, head = pr["number"], dados["head"]
     atual = cliente.pedir("GET", f"pulls/{numero}")
     if (
         atual["head"]["sha"] != head
         or not porteiro.no_laco(atual, cliente.repositorio)
         or atual["labels"] != pr["labels"]
+        or (pedido == "mesclar" and (atual.get("body") or "") != dados["corpo"])
     ):
         return print(f"#{numero}: a PR mudou durante a decisão")
     if pedido == "mesclar":

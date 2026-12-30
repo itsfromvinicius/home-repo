@@ -36,8 +36,48 @@ class Verde(unittest.TestCase):
             self.pr.etiquetas = {nome}
             self.conferir(False, nome)
         self.pr.etiquetas = set()
-        for porta in ("", "Door: one-way", "Door: two-way\nDoor: one-way"):
+        for porta in ("", "Door: outra", "Door: two-way\nDoor: one-way"):
             self.pr.corpo = porta
+            self.conferir(False, "Door")
+
+    def test_one_way_so_com_sim_oficial_do_head(self):
+        self.pr.corpo = "Door: one-way"
+        motivo = "one-way: falta o Sim do dono neste head"
+        pedido = registro(HEAD)["body"].replace("pessoa: não", "pessoa: sim\nSim do dono: autorizo")
+        oficial = "Registro de revisão independente\n\n" + pedido
+        for caso, registros in (
+            ("sem sim", []),
+            ("comentário", [oficial]),
+            ("fora do registro", [registro_datado(dict(registro(HEAD), body=pedido, commit_id=HEAD))]),
+            ("head antigo", [registro_datado(dict(registro(HEAD), body=oficial, commit_id="c" * 40))]),
+        ):
+            with self.subTest(caso=caso):
+                self.pr.registros = registros
+                self.assertEqual(regra.decidir(self.pr), (False, motivo))
+        revisao = dict(registro(HEAD), body=oficial, commit_id=HEAD)
+        self.pr.registros = [registro_datado(revisao)]
+        self.conferir(True)
+        self.api.pr["body"] = self.api.pr["body"].replace("Door:** two-way", "Door:** one-way")
+        antigo = "c" * 40
+        anterior = dict(revisao, commit_id=antigo, body=oficial.replace(HEAD, antigo))
+        achado = dict(registro(HEAD, achado="x"), commit_id=HEAD, submitted_at="2027-01-02T00:00:00Z")
+        for caso, pareceres in (
+            ("sem sim", self.api.revisoes),
+            ("sim antigo", [anterior]),
+            ("FINDINGS posterior", [revisao, achado]),
+            ("CLEAN posterior sem sim", [revisao, *self.api.revisoes]),
+        ):
+            with self.subTest(caso=caso):
+                self.api.revisoes = pareceres
+                self.assertEqual(self.auto(), ("pr", "edit", "12", "--add-label", "needs-a-human"))
+        self.api.revisoes = [revisao, anterior]
+        self.assertIn("--auto", self.auto())
+        for nome in ("needs-a-human", "agent:blocked"):
+            self.pr.etiquetas = {nome}
+            self.conferir(False, nome)
+        self.pr.etiquetas = set()
+        for corpo in ("", "Door: one-way\nDoor: one-way", "Door: one-way\nDoor: two-way"):
+            self.pr.corpo = corpo
             self.conferir(False, "Door")
 
     def test_grave_e_a_propria_lista(self):
@@ -96,6 +136,22 @@ class Verde(unittest.TestCase):
             self.api.pr["draft"] = False
             self.auto("ready_for_review")
             aplicar.assert_called_once()
+
+    def test_so_arma_com_o_corpo_usado_na_decisao(self):
+        pedir = self.api.pedir
+        original = self.api.pr
+        editada = dict(original, body=original["body"] + "\nTexto atualizado.")
+
+        def ler(metodo, caminho, corpo=None):
+            if caminho == "pulls/12":
+                return next(leituras)
+            return pedir(metodo, caminho, corpo)
+
+        with patch.object(self.api, "pedir", side_effect=ler):
+            leituras = iter([original, editada, original])
+            self.assertFalse(self.auto())
+            leituras = iter([original, editada, editada])
+            self.assertIn("--auto", self.auto())
 
     def test_antiga_com_clean_atual_arma(self):
         self.api.pr["created_at"] = "2024-01-01T00:00:00Z"

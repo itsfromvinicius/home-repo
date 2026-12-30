@@ -38,12 +38,15 @@ class Aviso(NamedTuple):
 
 def pergunta(dados):
     campos = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
-    if valores_de(campos, "Door") == ["one-way"]:
-        return "Decida se a mudança irreversível deve prosseguir."
-    pareceres = do_head_de(com_veredito(dados["registros"]), dados["head"])
-    pr = Pr(dados["corpo"], dados["head"], registros=dados["registros"])
-    if not veto(pr, pareceres):
+    sem_volta = valores_de(campos, "Door") == ["one-way"]
+    registros, head = dados["registros"], dados["head"]
+    if sem_volta:
+        registros = [r for r in registros if do_head_de(com_veredito([r]), head)][-1:]
+    pareceres = do_head_de(com_veredito(registros), head)
+    if not veto(Pr(dados["corpo"], head, registros=registros), pareceres):
         return None
+    if sem_volta:
+        return "Decida se a mudança irreversível deve prosseguir."
     for parecer in pareceres:
         if all(any(igual(v, "sim") for v in valores_de(parecer, k)) for k in ("Muda o produto", "Exige pessoa")):
             return "Responda à decisão de produto indicada na revisão deste commit."
