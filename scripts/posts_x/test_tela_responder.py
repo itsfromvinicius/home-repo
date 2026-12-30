@@ -30,9 +30,20 @@ class Responder(Tela):
             self.item("2006000000000000001", 1, texto=COISA),
             self.item("2006000000000000002", 5, texto=LONGO, autor="exemplo_bia"),
         )
-        self.contexto.route(
-            "https://x.com/**", lambda rota: rota.fulfill(body="x de mentira", content_type="text/html")
-        )
+
+    def abrir_popup(self, seletor):
+        link = self.pagina.locator(seletor)
+        original = urlsplit(link.get_attribute("href"))
+        self.assertEqual((original.scheme, original.netloc), ("https", "x.com"))
+        local = f"http://127.0.0.1:{self.servidor.server_port}/app/icone.png"
+        link.evaluate("(a, url) => { a.href = url; }", local)
+        with self.pagina.expect_popup() as aberta:
+            link.click()
+        popup = aberta.value
+        popup.wait_for_load_state()
+        self.assertEqual(popup.url, local)
+        self.assertTrue(popup.locator("img").evaluate("img => img.naturalWidth > 0"))
+        popup.close()
 
     def entrar(self):
         self.abrir()
@@ -144,31 +155,33 @@ class Responder(Tela):
         self.assertEqual(self.pagina.evaluate("navigator.clipboard.readText()"), "Citação editada & pronta")
         self.assertEqual(self.pagina.get_attribute(f"{quote} a", "href"), f"https://x.com/exemplo_ana/status/{numero}")
         self.assertIn("Repostar > Citar e cole", self.pagina.inner_text(f"{quote} .como"))
-        with self.pagina.expect_popup() as citada:
-            self.pagina.click(f"{quote} a")
-        citada.value.close()
+        self.abrir_popup(f"{quote} a")
         self.pagina.wait_for_selector(f"{quote} .aberto")
-        with self.pagina.expect_popup() as aberta:
-            self.pagina.click(f'article[data-id="{numero}"] [data-tipo="reply"] a')
-        aberta.value.close()
         caixa = f'article[data-id="{numero}"] [data-tipo="reply"]'
+        self.abrir_popup(f"{caixa} a")
         self.pagina.wait_for_selector(f"{caixa} .aberto")
         self.pagina.reload()
         self.pagina.wait_for_selector(f"{caixa} .aberto")
         self.assertEqual(self.pagina.input_value(f"{caixa} textarea"), "Mudei & pronto?")
-        _, linha = self.anotado()
-        self.assertEqual((linha["o_que"], linha["tipo"], linha["texto"]), ("usei", "reply", "Mudei & pronto?"))
+        citacao, resposta = self.anotado()
+        self.assertEqual((citacao["texto"], resposta["texto"]), ("Citação editada & pronta", "Mudei & pronto?"))
         self.foto("responder-2-aberto-no-x")
         self.pagina.click(f'{caixa} [data-a="postei"]')
         self.pagina.wait_for_selector(caixa, state="detached")
-        self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei", "usei", "postei"])
+        linhas = self.anotado()
+        self.assertEqual(linhas[:-1], [citacao, resposta])
+        self.assertEqual(
+            [(linha["o_que"], linha["id"], linha["tipo"]) for linha in linhas],
+            [("usei", numero, "quote"), ("usei", numero, "reply"), ("postei", numero, "reply")],
+        )
+        textos = {(linha["id"], linha["tipo"]): linha["texto"] for linha in linhas[:-1]}
+        postei = linhas[-1]
+        self.assertEqual(textos[postei["id"], postei["tipo"]], "Mudei & pronto?")
 
     def test_postei_tira_o_post_e_desfazer_traz_de_volta(self):
         self.entrar()
         caixa = 'article[data-id="2006000000000000001"] [data-tipo="reply"]'
-        with self.pagina.expect_popup() as aberta:
-            self.pagina.click(f"{caixa} .abrir")
-        aberta.value.close()
+        self.abrir_popup(f"{caixa} .abrir")
         self.pagina.click(f'{caixa} [data-a="postei"]')
         self.artigos(1)
         self.pagina.click('#aviso [data-a="desfazer"]')
@@ -209,9 +222,7 @@ class Responder(Tela):
         self.assertEqual(abertas, [])
         self.assertEqual(list(self.pasta.parent.rglob("retorno.jsonl")), [])
         self.foto("responder-7-nao-copiou")
-        with self.pagina.expect_popup() as manual:
-            self.pagina.click(f"{quote} a")
-        manual.value.close()
+        self.abrir_popup(f"{quote} a")
         self.pagina.wait_for_selector(f"{quote} .aberto")
         self.assertEqual([linha["o_que"] for linha in self.anotado()], ["usei"])
 
