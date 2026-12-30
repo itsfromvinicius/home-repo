@@ -43,7 +43,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 Veja também a [simulação da seleção por dependências](agents/selecao-por-dependencia.md).
 
 - A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
-- Ponha `agent:implement` na issue. Se faltar vaga, não roda o agente: a issue fica com `agent:queued`. Para tirar um pedido da fila, tire a etiqueta do pedido (`agent:queued` ou `agent:implement`).
+- Peça com `agent:implement`. Sem vaga, fica `agent:queued`. Retire a etiqueta para cancelar.
 - A fila reserva até três implementações e seis lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
 - `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos também repõe eventos perdidos. A promoção usa o `FACTORY_PAT` já existente, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
 - A espera do grupo comporta cem jobs. A recuperação ignora etiquetas com menos de dois minutos e consulta as execuções pendentes antes de agir. A fila compara os dois últimos eventos de `agent:implement` do pedido. Uma execução bem-sucedida entre eles indica espera normal. Duas perdas seguidas resultam em `agent:blocked` e um aviso na issue. Pedidos com parada não reservam vaga.
@@ -56,7 +56,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Se tocar arquivo grave, `agent:blocked` chama o chief. Outros commits exigem nova leitura. Só incorporar a main sem conflito pede CLEAN sem gastar rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - Cada PR parada tem uma nota do bot com motivo, responsável e próxima ação. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
-- Eventos da PR e resultados da CI atualizam o aviso. O fluxo preserva as etiquetas de parada mesmo com parecer favorável. A retirada manual permite nova avaliação.
+- `estado.py` põe o novo estado antes de retirar o anterior. Só o atualizador com conflito confirmado troca `agent:blocked` por trabalho. Depois pede revisão ou explica a parada. Nunca retira `needs-a-human`.
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. A revisão é condição para armar a mescla. Com FINDINGS, há um conserto e uma conferência. Se falhar, o chief confere o log.
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Caminhos que o agente não pode abrir exigem revisão manual.

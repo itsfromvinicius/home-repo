@@ -59,7 +59,7 @@ jobs:
           MOTIVO: ${{ steps.liberar.outputs.motivo }}
         run: |
           gh label create "agent:blocked" --color B60205 || true
-          gh pr edit "$PR_NUMBER" --add-label "agent:blocked" --remove-label "agent:implement"
+          python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:blocked
           printf 'chief: %s\n' "$MOTIVO"
 
       - name: Transition labels
@@ -71,8 +71,7 @@ jobs:
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
-          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
-          gh pr edit "$PR_NUMBER" --remove-label "agent:implement" || true
+          python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:in-progress
 
       - name: Collect the ticket, the findings and the red checks
         if: steps.liberar.outputs.liberado
@@ -299,7 +298,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    permissions: {}
+    permissions:
+      contents: read
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -310,15 +310,21 @@ jobs:
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
-      - name: Mark blocked on failure
-        if: contains(needs.*.result, 'failure')
-        env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: |
-          gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Always remove in-progress
+      - name: Transition labels
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: gh pr edit "$PR_NUMBER" --remove-label "agent:in-progress" || true
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [ "$FAILED" = true ]; then
+            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:blocked
+          else
+            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:in-progress
+          fi

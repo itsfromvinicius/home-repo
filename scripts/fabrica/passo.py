@@ -3,7 +3,7 @@ import subprocess
 import re
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, paradas, porteiro
+from scripts.fabrica import entrada, estado, laco, paradas, porteiro
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -147,7 +147,7 @@ def publicar(cliente, pr, pedido, dados):
         if not atual["auto_merge"]:
             exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
     else:
-        exigir("pr", "edit", str(numero), "--add-label", pedido)
+        estado.na_pr(exigir, atual, pedido)
 
 
 def continuar(cliente, ramo, fluxo, evento=None):

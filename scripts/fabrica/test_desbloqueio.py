@@ -164,8 +164,11 @@ class Desbloqueio(unittest.TestCase):
 
     def test_conflito_do_atualizador_mantem_recibo_sem_empilhar(self):
         with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh") as gh:
+            self.api.rotular("agent:in-progress")
             atualiza_pr.bloquear(12, HEAD, VELHO)
-            gh.assert_called_once_with("pr", "edit", "12", "--add-label", "agent:blocked")
+            gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:blocked")
+            gh.assert_called_with("pr", "edit", "12", "--remove-label", "agent:in-progress")
+            self.api.rotular(paradas.BLOQUEIO)
         self.api.pr["mergeable"] = False
         self.rodar()
         self.assertEqual(len(self.api.comentarios), 1)

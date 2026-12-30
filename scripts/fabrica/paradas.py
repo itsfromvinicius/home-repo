@@ -1,7 +1,7 @@
 from typing import NamedTuple
 from collections.abc import Callable
 
-from scripts.fabrica import entrada, laco, porteiro
+from scripts.fabrica import entrada, estado, laco, porteiro
 from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -160,7 +160,7 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO):
         aviso = Aviso("espera decisão", "dono", motivo, PESSOA)
     else:
         aviso = Aviso(motivo, "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
-    exigir("pr", "edit", str(numero), "--add-label", etiqueta)
+    estado.na_pr(exigir, pr, etiqueta)
     comentar(alvo, aviso, tecnica=etiqueta == BLOQUEIO)
 
 

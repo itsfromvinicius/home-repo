@@ -49,10 +49,11 @@ jobs:
           ATOR: ${{ github.actor }}
         run: python3 -m scripts.fabrica.atualiza_pr selecionar "$PR_NUMBER" "$ATOR"
 
-      - name: Transition labels — remove trigger + blocked, add in-progress
+      - name: Transition labels
         if: steps.pedido.outputs.head
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          HEAD_SHA: ${{ steps.pedido.outputs.head }}
           FACTORY_PAT_PRESENT: ${{ secrets.FACTORY_PAT != '' }}
         run: |
           if [ "$FACTORY_PAT_PRESENT" != true ]; then
@@ -60,7 +61,7 @@ jobs:
             exit 1
           fi
           gh label create 'agent:in-progress' --color FBCA04 || true
-          gh pr edit "$PR_NUMBER" --add-label 'agent:in-progress'
+          python3 -m scripts.fabrica.atualiza_pr iniciar "$PR_NUMBER" "$HEAD_SHA"
 
       - name: Remove the consumed trigger
         if: steps.pedido.outputs.consumir
@@ -258,7 +259,7 @@ jobs:
           fi
 
       - name: Mark blocked on failure
-        if: failure() || needs.update-branch.result == 'failure'
+        if: always() && !steps.push.outputs.enviado
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -266,15 +267,9 @@ jobs:
           gh label create 'agent:blocked' --color B60205 || true
           python3 -m scripts.fabrica.atualiza_pr bloqueado
 
-      - name: Always remove in-progress label
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr edit "$PR_NUMBER" --remove-label 'agent:in-progress' || true
-
-      - name: Request review of the new head after replacing a CLEAN conflict
+      - name: Request review of the new head
         id: review-request
-        if: ${{ !cancelled() && steps.push.outputs.enviado && steps.push.outputs.revisar }}
+        if: ${{ !cancelled() && steps.push.outputs.enviado }}
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           NOVO: ${{ steps.verify.outputs.novo }}

@@ -57,7 +57,8 @@ class ConflitoComClean(AtualizaLocal):
         item["labels"] = []
         item["arquivos"] = ["docs/leia.md"]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
-        self.gh.assert_not_called()
+        self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
+        self.gh.reset_mock()
         item["arquivos"] = ["scripts/logins.py"]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
@@ -94,7 +95,7 @@ class ConflitoComClean(AtualizaLocal):
                 item["head"]["sha"] = novo
                 item["labels"] = [{"name": "agent:in-progress"}]
             elif item["labels"]:
-                self.gh.assert_not_called()
+                self.assertEqual(self.gh.call_count, 1)
                 item["labels"] = []
 
         self.gh.side_effect = [subprocess.CalledProcessError(1, "gh"), ""]
@@ -185,7 +186,8 @@ class ConflitoComClean(AtualizaLocal):
         item["head"]["sha"] = head
         pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", head)
         self.assertEqual(self.gh.call_args_list[0].args, ("pr", "edit", "1", "--add-label", "agent:blocked"))
-        self.assertEqual(1, self.gh.call_count)
+        self.assertEqual(2, self.gh.call_count)
+        self.assertIn("não conseguiu pedir revisão", self.gh.call_args.args[-1])
 
     def test_verificador_nao_libera_push_clean_com_dirty_desatualizado(self):
         head = self.abrir(1, estado="DIRTY")
