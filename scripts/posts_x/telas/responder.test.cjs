@@ -72,6 +72,21 @@ test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila com
   assert.match(app.innerHTML, /^<p class="nada ruim">/);
   assert.deepEqual(cartoes(app.innerHTML), ["80"]);
   assert.doesNotMatch(app.innerHTML, /aria-labelledby="responderam"/);
+  assert.match(app.innerHTML, /Nenhuma sugestão com contribuição própria confirmada/);
+});
+
+test("destaca até três sugestões com motivo, sem perder as outras nem duplicar cartões", async (t) => {
+  const motivo = "Contou como mediu <antes e depois>";
+  const { app } = dom(t, () => ({
+    itens: [post("80"), ...["01", "02", "03", "04"].map((id) => post(id, { contribuicao: motivo }))],
+  }));
+  await import("./responder.mjs?caso=prioridade");
+  await setImmediate();
+  const topo = app.innerHTML.match(/<section aria-labelledby="contribuicao">(.*?)<\/section>/s)?.[1];
+  const demais = app.innerHTML.match(/<details id="demais-sugestoes"[^>]*>(.*?)<\/details>/s)?.[1];
+  assert.deepEqual(cartoes(topo), ["01", "02", "03"]);
+  assert.match(topo, /&lt;antes e depois>/);
+  assert.deepEqual(cartoes(demais), ["80", "04"]);
 });
 
 test("distingue os limites de minutos, horas e dias", async (t) => {

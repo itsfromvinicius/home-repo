@@ -1,0 +1,5 @@
+# Lista curta em Responder
+
+Uma revisão editorial pode acrescentar `contribuicao` a um rascunho privado do sininho ou de `responderam.json`, sem alterar a ação de enviar. A ficha tem `tipo` (`reply` ou `quote`), `motivo` (uma frase de até 120 caracteres) e `fonte` (URL exata da fala ou experiência pública do dono que embasa a resposta). A revisão confere que o motivo descreve o que **este rascunho** acrescenta, não só a afinidade com o assunto. Não copiar motivos de terceiros nem preencher por popularidade ou por semelhança de palavras. Ao substituir o rascunho, reconferir a ficha ou omiti-la.
+
+O servidor exige a fonte no arquivo privado de posts próprios (`meus-posts.jsonl`), o rascunho não vazio e que o dono não o tenha aberto ou alterado. O app recebe só o motivo, não a ficha. No topo cabem até três, na ordem já usada. As respostas recebidas continuam em acesso direto e as demais sugestões ficam acessíveis logo abaixo. Zero é válido. Sem anotação editorial, nenhuma sugestão é promovida. Esta tela não gera anotação, não chama modelo e não envia posts.

@@ -1,4 +1,5 @@
 import { $, limpo, lembrar } from "./nucleo.mjs";
+import { listaDeRespostas } from "./responder-lista.mjs";
 
 const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
@@ -49,7 +50,8 @@ const quem = (post, depois = "") =>
   `<p class="quem">${post.foto ? foto(post.foto, "rosto") : ""}<span>${post.nome ? `<b>${limpo(post.nome)}</b> ` : ""}<span class="arroba">@${limpo(post.autor)}</span>${depois}</span></p>`;
 const outro = (post, classe) =>
   post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : "";
-const cartao = (item) => `<article data-id="${limpo(item.id)}">
+const cartao = (item, motivo) => `<article data-id="${limpo(item.id)}">
+  ${motivo ? `<p class="resposta">Por que responder: ${limpo(motivo)}</p>` : ""}
   ${item.responderam ? '<p class="resposta">Sua fala no fio</p>' : ""}${outro(item.acima, "acima")}
   ${item.responderam ? `<p class="resposta">${item.mencao_no_fio ? "Menção no mesmo fio" : "Resposta direta"}</p>` : ""}
   ${!item.responderam && item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ""}
@@ -61,21 +63,6 @@ const cartao = (item) => `<article data-id="${limpo(item.id)}">
     .map((tipo) => bloco(item, tipo))
     .join("")}
   <button class="nao" data-a="nao">Não serve</button></article>`;
-
-function cartoes() {
-  const respostas = itens
-    .filter((item) => item.responderam)
-    .map(cartao)
-    .join("");
-  const outros = itens
-    .filter((item) => !item.responderam)
-    .map(cartao)
-    .join("");
-  const primeiro = respostas
-    ? `<section aria-labelledby="responderam"><h2 id="responderam">Responderam a você</h2>${respostas}</section>`
-    : "";
-  return primeiro + outros;
-}
 
 function pedidos() {
   const cartaoPendente = (p) => `<div class="sem-alvo" data-pedido="${limpo(p.pedido)}" data-versao="${p.versao}">
@@ -94,7 +81,7 @@ function limparPedidos() {
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
-  $("#app").innerHTML = quebrado + vazio + cartoes() + pedidos();
+  $("#app").innerHTML = quebrado + vazio + listaDeRespostas(itens, cartao, $("#demais-sugestoes")?.open) + pedidos();
   $(".abas b").textContent = itens.length || "";
 }
 let some;
