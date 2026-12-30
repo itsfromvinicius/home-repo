@@ -95,6 +95,10 @@ def mensagens(persona, mesa):
         yield from _textos(arquivo)
 
 
+def _legivel(caminho):
+    return caminho.isprintable() and "\ufffd" not in caminho
+
+
 def _destino(campo):
     caminho = campo.removesuffix("\t")
     if caminho.startswith('"'):
@@ -102,7 +106,7 @@ def _destino(campo):
             caminho = json.loads(caminho)
         except ValueError:
             return ""
-    if not caminho.startswith("b/") or "\ufffd" in caminho or not caminho.isprintable():
+    if not caminho.startswith("b/") or not _legivel(caminho):
         return ""
     return caminho[2:]
 
@@ -252,7 +256,7 @@ def _do_codigo(texto):
 
 
 def _cinco_publicadas(arquivo, linhas):
-    codigo = arquivo.isprintable() and "\ufffd" not in arquivo and Path(arquivo).suffix in EXTENSOES
+    codigo = _legivel(arquivo) and Path(arquivo).suffix in EXTENSOES
     anteriores = []
     for linha in linhas:
         palavras = anteriores + _do_codigo(linha)
