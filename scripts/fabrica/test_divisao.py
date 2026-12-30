@@ -372,7 +372,7 @@ class Divisao(unittest.TestCase):
         gh.confirmar()
         gh.dividir()
         item = gh.recursos["issues/3"]
-        item.update(state="closed", state_reason="completed", closed_at="hoje")
+        item.update(state="closed", state_reason="completed", closed_at="2026-12-30T09:54:43Z")
         gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
         ref = {"number": 9, "pull_request": {"url": "https://api.github.com/repos/dono/repo/pulls/9"}}
         gh.recursos["issues/3/timeline"] = [{"event": "cross-referenced", "source": {"issue": ref}}]
@@ -384,12 +384,16 @@ class Divisao(unittest.TestCase):
         }
         gh.recursos["pulls/9"] = pr
         self.assertIsNone(divisao.prova_da_pr(gh, item))
-        pr["merged_at"] = "hoje"
+        pr["merged_at"] = "2026-12-30T09:54:43Z"
         with patch.object(
             gh,
             "graphql",
             side_effect=lambda q, v: (
-                {"repository": {"issue": {"timelineItems": {"nodes": [{"createdAt": "hoje", "closer": None}]}}}}
+                {
+                    "repository": {
+                        "issue": {"timelineItems": {"nodes": [{"createdAt": "2026-12-30T09:54:44Z", "closer": None}]}}
+                    }
+                }
                 if "ClosedEvent" in q
                 else GitHub.graphql(gh, q, v)
             ),

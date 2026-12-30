@@ -18,7 +18,7 @@ class Mescla(unittest.TestCase):
 
     def test_so_fechamento_concluido(self):
         for estado, motivo in (("open", "completed"), ("closed", "not_planned"), ("closed", "cancelled")):
-            item = dict(number=3, state=estado, state_reason=motivo, closed_at="hoje")
+            item = dict(number=3, state=estado, state_reason=motivo, closed_at="2026-12-30T09:54:43Z")
             self.assertIsNone(divisao.prova_da_pr(self.gh, item))
 
     def test_filha_manual_exige_estado_fechado(self):

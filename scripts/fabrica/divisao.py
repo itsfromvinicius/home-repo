@@ -1,6 +1,7 @@
 import json
 import re
 import threading
+from datetime import datetime, timedelta
 
 from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
@@ -196,14 +197,25 @@ query($dono:String!, $repo:String!, $numero:Int!) {
 """
 
 
+def mesmo_fechamento(data, evento, recibo=None):
+    try:
+        fechamento = datetime.fromisoformat(data)
+        atraso = datetime.fromisoformat(evento) - fechamento
+        if recibo is not None and datetime.fromisoformat(recibo.get("created_at")) > fechamento:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return fechamento.tzinfo is not None and timedelta(0) <= atraso <= timedelta(seconds=5)
+
+
 def prova_da_pr(cliente, tarefa):
-    if tarefa["state"] != "closed" or tarefa.get("state_reason") != "completed" or not tarefa.get("closed_at"):
+    if tarefa["state"] != "closed" or tarefa.get("state_reason") != "completed":
         return None
     dono, repo = cliente.repositorio.split("/")
     numero = tarefa["number"]
     resposta = cliente.graphql(FECHAMENTO, dict(dono=dono, repo=repo, numero=numero))
     eventos = resposta["repository"]["issue"]["timelineItems"]["nodes"]
-    if not eventos or not eventos[0].get("createdAt") or eventos[0]["createdAt"] != tarefa["closed_at"]:
+    if not eventos or not mesmo_fechamento(tarefa.get("closed_at"), eventos[0].get("createdAt")):
         return None
     origem = eventos[0].get("closer")
     casa = {"nameWithOwner": cliente.repositorio}

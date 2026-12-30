@@ -7,12 +7,16 @@ from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, PAI, GitHub
 
 BOT = {"login": "github-actions[bot]", "id": 41898282}
 MAPA = "issues/1"
+ANTES = "2026-12-30T09:54:42Z"
+FECHO = "2026-12-30T09:54:43Z"
+EVENTO = "2026-12-30T09:54:44Z"
 API = "https://api.github.com/repos/dono/repo"
 
 
 class Rede(GitHub):
     def __init__(self):
         super().__init__()
+        self.data_evento = EVENTO
         self.provas = {}
         self.preparar()
 
@@ -38,7 +42,7 @@ class Rede(GitHub):
             item["repository_url"] = API
 
     def concluir(self, n):
-        self.recursos[f"issues/{n}"].update(state="closed", state_reason="completed", closed_at="agora")
+        self.recursos[f"issues/{n}"].update(state="closed", state_reason="completed", closed_at=FECHO)
         repo = {"nameWithOwner": self.repositorio}
         self.provas[n] = {
             "number": n + 10,
@@ -50,27 +54,27 @@ class Rede(GitHub):
             "head": {"repo": {"full_name": self.repositorio}},
             "base": {"ref": "main", "repo": {"full_name": self.repositorio}},
             "body": f"Closes #{n}",
-            "merged_at": "agora",
+            "merged_at": FECHO,
         }
 
     def graphql(self, consulta, variaveis):
         if "ClosedEvent" not in consulta:
             return super().graphql(consulta, variaveis)
-        evento = {"createdAt": "agora", "closer": self.provas[variaveis["numero"]]}
+        evento = {"createdAt": self.data_evento, "closer": self.provas[variaveis["numero"]]}
         return {"repository": {"issue": {"timelineItems": {"nodes": [evento]}}}}
 
     def _pela_api(self, metodo, rota, corpo):
         if metodo == "PATCH" and rota in (MAPA, PAI):
             self.recursos[rota].update(corpo)
             evento = "closed" if corpo["state"] == "closed" else "reopened"
-            data = "hoje" if evento == "closed" else None
+            data = FECHO if evento == "closed" else None
             self.recursos[rota].update(closed_by=BOT if data else None, closed_at=data)
-            self.recursos[rota + "/events"].append(dict(event=evento, actor=BOT, created_at="hoje"))
+            self.recursos[rota + "/events"].append(dict(event=evento, actor=BOT, created_at=EVENTO))
             return self._ler(rota)
         elif metodo == "POST" and rota.endswith("/comments") and corpo["body"].startswith("<!-- cadeia:"):
             Simulador._pela_api(self, metodo, rota, corpo)
             comentario = self.recursos[rota][-1]
-            comentario.update(user=BOT, created_at="antes")
+            comentario.update(user=BOT, created_at=ANTES)
             self.recursos[f"issues/comments/{comentario['id']}"] = comentario
             self.recursos[rota.removesuffix("/comments")]["comments"] = len(self.recursos[rota])
             return comentario
@@ -94,7 +98,11 @@ class Cadeia(unittest.TestCase):
 
     def test_get_diverge_da_lista_mesmo_quando_nao_e_o_alvo(self):
         for n in (3, 4):
-            for mudanca in (dict(state="open", closed_at=None), dict(closed_at="depois"), dict(parent_issue_url=None)):
+            for mudanca in (
+                dict(state="open", closed_at=None),
+                dict(closed_at="2026-12-30T09:55:00Z"),
+                dict(parent_issue_url=None),
+            ):
                 with (
                     self.subTest(n=n, mudanca=mudanca),
                     patch.dict(self.r, {"issues/3": dict(self.r["issues/3"], **mudanca)}),
@@ -102,8 +110,35 @@ class Cadeia(unittest.TestCase):
                     self.assertRaises(RuntimeError, cadeia.reconciliar, self.api, n)
                     self.assertFalse(self.api.efeitos)
 
+    def test_janela_do_evento_na_pr_e_no_fechamento_do_bot(self):
+        tarefa = self.r["issues/3"]
+        item = dict(number=2, state_reason="completed", closed_by=BOT, closed_at=FECHO)
+        evento = dict(event="closed", actor=BOT)
+        self.r[PAI + "/events"].append(evento)
+        for data in (FECHO, EVENTO, "2026-12-30T09:54:48Z"):
+            self.api.data_evento = evento["created_at"] = data
+            with self.subTest(data=data, via="PR"):
+                self.assertEqual(divisao.prova_da_pr(self.api, tarefa), self.r["pulls/13"])
+            for recibo in (ANTES, FECHO):
+                with self.subTest(data=data, recibo=recibo):
+                    self.assertTrue(cadeia.encerrada(self.api, item, dict(created_at=recibo)))
+        for data in ("2026-12-30T09:54:49Z", ANTES, None, "inválida"):
+            self.api.data_evento = evento["created_at"] = data
+            with self.subTest(data=data):
+                self.assertIsNone(divisao.prova_da_pr(self.api, tarefa))
+                self.assertRaises(RuntimeError, cadeia.encerrada, self.api, item, dict(created_at=ANTES))
+
+    def test_fechamento_invalido_ou_recibo_posterior_nao_confirma(self):
+        for data in (None, "inválida", "2026-12-30"):
+            with self.subTest(data=data):
+                self.assertFalse(divisao.mesmo_fechamento(data, EVENTO))
+                self.assertFalse(divisao.mesmo_fechamento(data, data))
+        for data in (None, "inválida", EVENTO):
+            with self.subTest(recibo=data):
+                self.assertFalse(divisao.mesmo_fechamento(FECHO, EVENTO, dict(created_at=data)))
+
     def test_data_do_fechamento_diverge_da_pr(self):
-        self.r["issues/3"]["closed_at"] = "ontem"
+        self.r["issues/3"]["closed_at"] = "2026-12-29T09:54:43Z"
         self.assertIsNone(cadeia.entrega(self.api, self.r["issues/3"]))
 
     def test_pai_nao_numerico_nao_e_consultado(self):
@@ -117,7 +152,7 @@ class Cadeia(unittest.TestCase):
 
     def test_fechamento_humano_com_eventos_atrasados(self):
         cadeia.reconciliar(self.api, 3)
-        self.r[PAI].update(closed_by=DONO, closed_at="depois")
+        self.r[PAI].update(closed_by=DONO, closed_at="2026-12-30T09:55:00Z")
         self.r["issues/3"].update(state="open", state_reason="reopened", closed_at=None)
         self.api.efeitos.clear()
         with self.assertRaises(RuntimeError):
@@ -185,8 +220,8 @@ class Cadeia(unittest.TestCase):
             cadeia.reconciliar(self.api, n)
             self.estados("open", "open")
         self.r[MAPA + "/events"][-1]["actor"] = DONO
-        self.r[PAI].update(state="closed", state_reason="completed", closed_by=DONO, closed_at="hoje")
-        self.r[PAI + "/events"].append(dict(event="closed", actor=DONO, created_at="hoje"))
+        self.r[PAI].update(state="closed", state_reason="completed", closed_by=DONO, closed_at=FECHO)
+        self.r[PAI + "/events"].append(dict(event="closed", actor=DONO, created_at=EVENTO))
         cadeia.reconciliar(self.api, 3)
         self.estados("closed", "open")
 
@@ -329,7 +364,7 @@ class Cadeia(unittest.TestCase):
 
     def test_resposta_que_chega_depois_do_prazo_nao_fecha(self):
         self.r["pulls/13"].update(merged_at=None)
-        self.api.trocar_depois("pulls/13", lambda r: r["pulls/13"].update(merged_at="agora"))
+        self.api.trocar_depois("pulls/13", lambda r: r["pulls/13"].update(merged_at=FECHO))
         with patch.object(cadeia.time, "monotonic", side_effect=[0, 1, 2, 61]):
             cadeia.reconciliar(self.api, 3)
         self.assertFalse(self.api.efeitos)

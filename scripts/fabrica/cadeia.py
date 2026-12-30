@@ -114,15 +114,11 @@ def encerrada(cliente, item, prova):
         return False
     ultimo = ultimo_evento(cliente, item)
     autor = item.get("closed_by") or {}
-    data = item.get("closed_at")
     if (
         ultimo.get("event") != "closed"
         or not autor.get("id")
         or autor["id"] != (ultimo.get("actor") or {}).get("id")
-        or not data
-        or data != ultimo.get("created_at")
-        or not prova.get("created_at")
-        or prova["created_at"] > data
+        or not divisao.mesmo_fechamento(item.get("closed_at"), ultimo.get("created_at"), prova)
     ):
         raise Desatualizada(AVISO)
     return robo({"user": autor})
