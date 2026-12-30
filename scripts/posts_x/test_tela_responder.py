@@ -25,6 +25,8 @@ class Responder(Tela):
     item, escrever, anotado = ComRascunhos.item, ComRascunhos.escrever, ComRascunhos.anotado
 
     def setUp(self):
+        if self._testMethodName == "test_outras_ideias_e_sem_alvo_tem_fundo_proprio":
+            self.APARELHO = {**self.APARELHO, "service_workers": "block"}
         super().setUp()
         self.escrever(
             self.item("2006000000000000001", 1, texto=COISA),
@@ -40,6 +42,27 @@ class Responder(Tela):
         self.foto("responder-0-aba")
         self.pagina.click('.abas a[href="responder.html"]')
         self.pagina.wait_for_selector("article")
+
+    def fundo(self, seletor):
+        return self.pagina.evaluate("s => getComputedStyle(document.querySelector(s)).backgroundColor", seletor)
+
+    def test_outras_ideias_e_sem_alvo_tem_fundo_proprio(self):
+        self.abrir()
+        ideia = {"id": "1", "texto": "Uma ideia.", "assunto": "", "contexto": "", "tem_rascunho": False}
+        sessao = {"dia": "d", "rodada": 1, "total": 1, "pendentes": [ideia], "voltas": [], "mais": False}
+        self.contexto.route("**/ideias", lambda rota: rota.fulfill(json=sessao))
+        self.pagina.click("#outras")
+        self.pagina.wait_for_selector(".ideia-decisoes")
+        self.foto("outras-ideias")
+        self.assertEqual(self.fundo("#ideias"), "rgb(255, 255, 255)")
+        self.assertEqual(self.fundo("#ideias header"), "rgb(255, 255, 255)")
+        self.assertEqual(self.fundo(".ideia-decisoes button:last-child"), "rgb(18, 16, 12)")
+        pendente = {"pedido": "p", "versao": 1, "tipo": "reply", "truncado": False, "texto": "Um pedido."}
+        lido = {"itens": [], "falha": False, "pendentes": [pendente]}
+        self.contexto.route("**/responder.json", lambda rota: rota.fulfill(json=lido))
+        self.pagina.goto(f"http://127.0.0.1:{self.servidor.server_port}/app/responder.html")
+        self.pagina.wait_for_selector("#sem-alvo")
+        self.assertEqual(self.fundo("#sem-alvo"), "rgb(221, 241, 232)")
 
     def avisar(self, quando):
         arquivo = self.pasta.parent / responder.PASTA / "aviso.json"

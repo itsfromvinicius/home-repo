@@ -30,7 +30,7 @@ function folhaCheia() {
   const p = post(vista.id);
   const url = p?.partes[vista.parte]?.imagem;
   if (!url)
-    return '<div class="topo"><h2>A imagem mudou</h2><button class="fechar" data-a="fechar">Fechar</button></div>';
+    return '<div class="cabeca"><h2>A imagem mudou</h2><button class="volta" data-a="fechar">Fechar</button></div>';
   const nome = `da parte ${vista.parte + 1}`;
   const [dentro, anotar] = ehVideo(url) ? [filmeCheio(url, nome), ""] : [imagemCheia(p, url, nome), anotarNela()];
   return `<div class="rolo" data-a="fundoCheia">${dentro}</div><div class="barra-cheia">${BARRA}${anotar}${SAIR}</div>`;

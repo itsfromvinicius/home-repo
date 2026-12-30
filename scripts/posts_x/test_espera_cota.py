@@ -50,7 +50,7 @@ class NaTela(Tela):
 
     def estado(self):
         return self.pagina.evaluate(
-            "async () => { const f = await import('./folhas.mjs'); const n = await import('./nucleo.mjs'); return f.estadoDe(n.post('a')); }"
+            "async () => { const f = await import('./recados.mjs'); const n = await import('./nucleo.mjs'); return f.estadoDe(n.post('a')); }"
         )
 
     def test_o_post_mudando_diz_ate_quando_espera_na_hora_de_fortaleza(self):
@@ -62,7 +62,7 @@ class NaTela(Tela):
     def test_horario_que_ja_passou_nao_aparece(self):
         self.assertIsNone(self.abrir_mudando(time.time() - 60))
         self.pagina.evaluate("async () => { const n = await import('./nucleo.mjs'); n.post('a').espera_cota = 1; }")
-        self.assertEqual(self.estado(), "O escritor está mudando")
+        self.assertEqual(self.estado(), "Indo para o escritor")
 
 
 class SemOutro(unittest.TestCase):

@@ -20,6 +20,7 @@ MARCAR = """([de, ate]) => {
 
 class Anotar(Tela):
     def setUp(self):
+        self.enterContext(patch("scripts.agy_contas.espera", return_value=None))
         super().setUp()
         self.lembrar("api")
         self.versao(texto=TEXTO)
@@ -37,7 +38,7 @@ class Anotar(Tela):
         self.fechou()
 
     def fechou(self):
-        self.pagina.wait_for_function("!document.querySelector('#folha').open")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
 
     def no_ponto(self, x, y, nota):
         self.pagina.click(".papel .anotavel")
@@ -51,10 +52,15 @@ class Anotar(Tela):
         self.ve('[data-a="mandarNotas"]', f"Mandar {quantas} e refazer")
         self.tocar("mandarNotas")
 
-    def aviso_sobre_a_cabeca(self):
+    def aviso_acima_da_tela(self):
         self.pagina.wait_for_function("!document.querySelector('#app').inert")
-        aviso, cabeca = (self.pagina.locator(s).bounding_box() for s in ("#aviso", ".cabeca"))
-        self.assertAlmostEqual(aviso["y"], cabeca["y"] + 1, delta=1)
+        aviso, tela = (self.pagina.locator(s).bounding_box() for s in ("#aviso", "#app"))
+        self.assertLessEqual(aviso["y"] + aviso["height"], tela["y"] + 1)
+        largura, altura = self.pagina.evaluate("[innerWidth, innerHeight]")
+        self.assertGreaterEqual(aviso["x"], 0)
+        self.assertGreaterEqual(aviso["y"], 0)
+        self.assertLessEqual(aviso["x"] + aviso["width"], largura)
+        self.assertLessEqual(aviso["y"] + aviso["height"], altura)
 
     def tres(self):
         self.anotar(LINHAS[0], "gancho fraco aqui")
@@ -142,7 +148,7 @@ class NoCelular(Anotar):
         self.desligar()
         self.tocar("mandarNotas")
         self.aviso("na fila deste aparelho")
-        self.aviso_sobre_a_cabeca()
+        self.aviso_acima_da_tela()
         self.assertEqual(self.notas(), [])
         self.ligar(porta)
         self.pagina.evaluate("dispatchEvent(new Event('online'))")
@@ -173,13 +179,13 @@ class NoCelular(Anotar):
     def test_marcado_so_sai_da_agenda_quando_ele_manda(self):
         self.marcar_para("a", 24)
         self.abrir()
-        self.tocar("focar", '[data-id="a"]')
+        self.abrir_o("a")
         self.anotar(LINHAS[0], "muda o começo")
-        self.ve(".papel", "Ainda marcado para")
+        self.ve(".ordem", "sem a sua nota. Mandar tira da agenda")
         self.assertEqual(self.estado_na_fila(), "marcado")
         self.cabe("46-marcado-com-nota")
         self.mandar_com_releitura_pendente()
-        self.aviso_sobre_a_cabeca()
+        self.aviso_acima_da_tela()
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def mandar_com_releitura_pendente(self, falhar=False):
@@ -229,6 +235,7 @@ class NoCelular(Anotar):
         self.tocar("desfazer")
         self.ve('[data-a="mandarNotas"]', "Mandar 2 notas")
         self.anotar(LINHAS[0], "trocada")
+        self.ve(".papel", "trocada")
         self.ve('[data-a="mandarNotas"]', "Mandar 2 notas")
         self.assertEqual(self.pagina.locator(".papel .bilhete").all_text_contents(), ["trocada", "sai"])
 
@@ -238,6 +245,7 @@ class NoCelular(Anotar):
         ultima["resposta"] = {"texto": "Second part.\nWith two lines.", "imagem": ultima["imagem"]}
         revisar.gravar(self.pasta, dados)
         self.abrir()
+        self.assertEqual(self.pagina.locator(".papel .contador").all_text_contents(), ["1 de 2", "2 de 2"])
         self.anotar("With two lines.", "na segunda")
         self.pagina.locator(".papel .anotavel").nth(1).click()
         self.tocar("anotarNaCheia")

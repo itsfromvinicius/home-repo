@@ -1,3 +1,7 @@
+@font-face { font-family: Franklin; src: url(franklin.woff2) format('woff2'); font-weight: 100 900; }
+:root { --tinta: #111; --apoio: #4A4A4A; --sobre: #fff; --marca: #00754E; --marca-leve: #DDF1E8; --ruim: #B3261E; }
+body { background: #fff; color: var(--tinta); font: 500 16px/1.3 Franklin, sans-serif; }
+#app { flex: 1; min-height: 0; }
 #app { overflow-y: auto; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); width: 100%; max-width: 620px; margin: 0 auto; }
 .nada { padding: 24px 0; font-size: 18px; font-weight: 600; }
 .ruim { color: var(--ruim); }
