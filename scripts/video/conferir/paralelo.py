@@ -16,7 +16,18 @@ TUDO = "tudo"
 
 def argumentos_base(args, cache):
     base = ["conferir", args.video]
-    pares = (("--parte", args.parte), ("--raiz", args.raiz), ("--comando-montar", args.comando_montar), ("--prosodia", args.prosodia), ("--soltas", args.soltas), ("--aprovado", args.aprovado), ("--legendas", args.legendas), ("--cache", cache), ("--threads", str(args.threads)), *zip(("--antes", "--antes-saida", "--janelas"), janelas.pedidos(args)))
+    pares = (
+        ("--parte", args.parte),
+        ("--raiz", args.raiz),
+        ("--comando-montar", args.comando_montar),
+        ("--prosodia", args.prosodia),
+        ("--soltas", args.soltas),
+        ("--aprovado", args.aprovado),
+        ("--legendas", args.legendas),
+        ("--cache", cache),
+        ("--threads", str(args.threads)),
+        *zip(("--antes", "--antes-saida", "--janelas"), janelas.pedidos(args)),
+    )
     for flag, valor in pares:
         if valor:
             base += [flag, valor]
@@ -42,11 +53,9 @@ def ler_relatorio(processo):
             dados = json.load(arquivo)
             return dados["itens"], dados.get("transcricao")
     except (OSError, ValueError, KeyError) as erro:
-        raise ErroDeConferencia(f"o grupo {paralelo_exec.grupos_de(processo.job)} ({processo.job.nome}) não deixou relatório: {erro}") from erro
-
-
-def ler_itens(processo):
-    return ler_relatorio(processo)[0]
+        raise ErroDeConferencia(
+            f"o grupo {paralelo_exec.grupos_de(processo.job)} ({processo.job.nome}) não deixou relatório: {erro}"
+        ) from erro
 
 
 def medidas_dos_jobs(feitos):
@@ -61,12 +70,22 @@ def medidas_dos_jobs(feitos):
 
 
 def resumo_dos_tempos(feitos, total, medidas, limite):
-    return {"paralelo": limite, "segundos_total": round(total, 1), "pico_total_cgroup_mb": medidas.get("pico_total_mb", 0), "jobs": [h.resumo() for h in feitos.values()]}
+    return {
+        "paralelo": limite,
+        "segundos_total": round(total, 1),
+        "pico_total_cgroup_mb": medidas.get("pico_total_mb", 0),
+        "jobs": [h.resumo() for h in feitos.values()],
+    }
 
 
 def tabela(resumo):
-    linhas = [f"paralelo {resumo['paralelo']}: {resumo['segundos_total']} s no total, pico somado {resumo['pico_total_cgroup_mb']} MB"]
-    linhas += [f"  {j['job']} ({'+'.join(j['grupos'])}, {j['fase']}): {j['segundos']} s, pico {j['pico_rss_mb']} MB (maior processo), {j['pico_cgroup_mb']} MB (grupo de processos)" for j in resumo["jobs"]]
+    linhas = [
+        f"paralelo {resumo['paralelo']}: {resumo['segundos_total']} s no total, pico somado {resumo['pico_total_cgroup_mb']} MB"
+    ]
+    linhas += [
+        f"  {j['job']} ({'+'.join(j['grupos'])}, {j['fase']}): {j['segundos']} s, pico {j['pico_rss_mb']} MB (maior processo), {j['pico_cgroup_mb']} MB (grupo de processos)"
+        for j in resumo["jobs"]
+    ]
     return "\n".join(linhas)
 
 
@@ -84,8 +103,14 @@ def unidade_do(job):
 
 
 def job_unico(querem, op):
-    mem = paralelo_plano.MEMORIA_DO_OUVIDO if not op.so or any(g in paralelo_plano.DO_OUVIDO for g in querem) else paralelo_plano.MEMORIA_PADRAO
-    return paralelo_plano.Job(TUDO, tuple(op.so), "", paralelo_exec.limite_sob_o_pai(mem, paralelo_exec.folga_do_pai_mb()))
+    mem = (
+        paralelo_plano.MEMORIA_DO_OUVIDO
+        if not op.so or any(g in paralelo_plano.DO_OUVIDO for g in querem)
+        else paralelo_plano.MEMORIA_PADRAO
+    )
+    return paralelo_plano.Job(
+        TUDO, tuple(op.so), "", paralelo_exec.limite_sob_o_pai(mem, paralelo_exec.folga_do_pai_mb())
+    )
 
 
 def rodar_jobs(jobs, sessao, pasta, argumentos):
@@ -95,7 +120,9 @@ def rodar_jobs(jobs, sessao, pasta, argumentos):
         return sessao.iniciar_com(job, prefixo, app, pasta)
 
     medidas = {}
-    feitos = paralelo_exec.executar(jobs, sessao.limite, iniciar, paralelo_exec.Ambiente(dormir=sessao.dormir, medidas=medidas))
+    feitos = paralelo_exec.executar(
+        jobs, sessao.limite, iniciar, paralelo_exec.Ambiente(dormir=sessao.dormir, medidas=medidas)
+    )
     return feitos, medidas
 
 
@@ -108,12 +135,18 @@ def conferir(video, op, args, sessao):
     base_jobs = paralelo_plano.planejar(querem)
     sozinho = sessao.limite <= 1 or len(querem) <= 1 or len(base_jobs) <= 1
     com_plano = not sozinho and precisa_plano(op, base_jobs)
-    jobs = [job_unico(querem, op)] if sozinho else (paralelo_plano.planejar(querem, com_plano=True) if com_plano else base_jobs)
+    jobs = (
+        [job_unico(querem, op)]
+        if sozinho
+        else (paralelo_plano.planejar(querem, com_plano=True) if com_plano else base_jobs)
+    )
     tem_mapa_parado = any(j.nome == "mapa_parado" for j in jobs)
     inicio = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="conferir-") as pasta:
         cache = op.cache or os.path.join(pasta, "cache")
-        feitos, medidas = rodar_jobs(jobs, sessao, pasta, lambda job: argumentos_do_job(job, args, cache, tem_mapa_parado))
+        feitos, medidas = rodar_jobs(
+            jobs, sessao, pasta, lambda job: argumentos_do_job(job, args, cache, tem_mapa_parado)
+        )
         relatorios = {nome: ler_relatorio(h) for nome, h in feitos.items()}
         itens = {nome: r[0] for nome, r in relatorios.items()}
         transcricao = next((r[1] for r in relatorios.values() if r[1]), None)
