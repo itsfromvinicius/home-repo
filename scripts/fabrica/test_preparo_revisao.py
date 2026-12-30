@@ -83,6 +83,7 @@ class ArvoreSeparada(unittest.TestCase):
         (self.base / "scripts/freios").mkdir()
         (self.base / "scripts/freios/requirements.txt").write_text("base", encoding="utf-8")
         self.gravar()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.git("checkout", "-qb", "proposta")
         self.sinal = self.temp / "executou"
         for nome in (ABRIR, "scripts/fabrica/blindar.sh", ".githooks/post-checkout"):
@@ -119,6 +120,24 @@ class ArvoreSeparada(unittest.TestCase):
         self.assertEqual(self.git("config", "core.hooksPath", pasta=self.pr), str(self.base / ".githooks"))
         for pasta, valor in ((self.base, "base"), (self.pr, "proposta")):
             self.assertEqual((pasta / "scripts/freios/requirements.txt").read_text(encoding="utf-8"), valor)
+
+    def test_leitura_da_base_e_diff_da_proposta(self):
+        self.ambiente["BRANCH"] = self.git("for-each-ref", "--format=%(refname:short)", "refs/remotes")
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        pasta = RAIZ / ".sandcastle/agent-workflows/review"
+        prompt = (pasta / "prompt.md").read_text(encoding="utf-8").replace("{{BASE_REF}}", "main")
+        referencia = re.search(r"git show ([^:]+):<path>", prompt)[1]
+        arquivo = "scripts/freios/requirements.txt"
+        self.assertEqual(self.git("show", f"{referencia}:{arquivo}", pasta=self.pr), "base")
+        codigo = (pasta / "review.ts").read_text(encoding="utf-8").replace("${BASE_REF}", "main")
+        intervalo = re.search(r'git\("diff", `([^`]+)`', codigo)[1]
+        self.assertIn(arquivo, self.git("diff", "--name-only", intervalo, pasta=self.pr).splitlines())
+
+    def test_preparo_exige_a_base_atual(self):
+        self.git("update-ref", "refs/remotes/origin/main", self.git("commit-tree", "HEAD^{tree}", "-m", "nova base"))
+        self.assertNotEqual(self.abrir().returncode, 0)
+        self.assertFalse(self.pr.exists())
 
     def test_link_da_pr_nao_redireciona_escrita_do_preparo(self):
         (self.base / "package.json").symlink_to(self.sinal)

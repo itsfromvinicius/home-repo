@@ -64,7 +64,8 @@ class Fluxos(unittest.TestCase):
             with self.subTest(nome=nome):
                 prompt = (RAIZ / f".sandcastle/agent-workflows/{nome}/prompt.md").read_text(encoding="utf-8")
                 comandos = re.findall(r"freios\.py --tudo[^`\n]*", prompt)
-                self.assertEqual(comandos, ["freios.py --tudo --sem-testes --base origin/{{BASE_REF}}"])
+                origem = "refs/remotes/origin" if nome == "review" else "origin"
+                self.assertEqual(comandos, ["freios.py --tudo --sem-testes --base " + origem + "/{{BASE_REF}}"])
                 self.assertIn("unittest <affected modules>", prompt)
                 self.assertNotIn("unittest discover", prompt)
 

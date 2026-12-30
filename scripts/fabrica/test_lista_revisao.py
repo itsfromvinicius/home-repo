@@ -53,7 +53,7 @@ class Lista(unittest.TestCase):
 
     def test_regras_citadas_ficam_fora(self):
         prompt = (RAIZ / PROMPT).read_text(encoding="utf-8")
-        self.assertIn("git show origin/{{BASE_REF}}:<path>", prompt)
+        self.assertIn("git show refs/remotes/origin/{{BASE_REF}}:<path>", prompt)
         for nome in (
             PROMPT,
             ".agents/skills/code-review/SKILL.md",
