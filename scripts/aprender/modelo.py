@@ -21,6 +21,15 @@ class Teto(Falha):
     pass
 
 
+def escrever_post(pasta, ident, fatos):
+    from scripts.aprender import papel
+
+    try:
+        return papel.escrever(pasta, papel.Pedido(ident, fatos)).strip()
+    except (papel.ErroDoPapel, papel.neon.ErroDoNeon) as erro:
+        raise Falha("escrita indisponível") from erro
+
+
 def comando(modelo):
     desligado = ("--no-tools", "--no-mcp", "--no-session", "--no-context-files", "--no-skills", "--no-prompt-templates")
     return ["pi", "-p", "--model", modelo, *desligado, "--mode", "json", "--system-prompt", SISTEMA]

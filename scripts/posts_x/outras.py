@@ -10,6 +10,7 @@ from . import (
     fila,
     ideias,
     ideias_hoje,
+    rascunho_ideia,
 )
 
 AUTORIZACAO = "avaliar-fio.json"
@@ -93,6 +94,8 @@ def _despachar(pasta, pedido):
         return ideias.decidir(pasta, pedido)
     if acao in ("hoje", "mais"):
         return ideias_hoje.consultar(pasta, pedido)
+    if acao == "preparar":
+        return rascunho_ideia.preparar(pasta, pedido.get("id"))
     if acao == "publicadas":
         return ideias_hoje.publicadas(pasta, pedido)
     if acao in ("listar", "abrir", "aprovadas"):

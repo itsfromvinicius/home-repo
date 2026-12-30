@@ -16,6 +16,8 @@ from . import (
     dono,
     fila,
     ideias,
+    outras,
+    revisar,
     toque,
 )
 
@@ -120,6 +122,53 @@ class Caixa(unittest.TestCase):
                 ideias.decidir(self.pasta, {"id": ident, "acao": "recusar"} | errado)
             self.assertEqual(arquivo.read_bytes(), antes)
 
+    def test_preparo_sobrevive_a_queda_desfazer_e_reescrita(self):
+        def pedir(acao, **campos):
+            return outras._despachar(self.pasta, {"acao": acao, "id": ident, **campos})
+
+        ident = ideias.anotar(self.pasta, TEXTO)
+        tentativa = str(uuid4())
+        pedir("aprovar", tentativa=tentativa)
+        self.assertEqual(pedir("hoje")["preparar"], [ident])
+
+        def escrever(persona, pedido):
+            self.assertEqual(persona, self.pasta.parent)
+            self.assertIn(TEXTO, pedido.fatos)
+            pedir("desfazer", tentativa=tentativa)
+            falha.start()
+            return "You can fold this paper moon."
+
+        with patch("scripts.aprender.papel.escrever", side_effect=escrever) as escritor:
+            falha = patch.object(ideias, "_gravar", side_effect=OSError)
+            self.addCleanup(falha.stop)
+            with self.assertRaises(OSError):
+                pedir("preparar")
+            falha.stop()
+            dados = revisar.ler(self.pasta)
+            (post,) = dados["posts"]
+            self.assertEqual(post["estado"], "para revisar")
+            self.assertEqual(post["versoes"][0]["texto"], "You can fold this paper moon.")
+            self.assertTrue(revisar.aviso_texto(post["versoes"][0]))
+            revisar.nova_versao(post, "The sky has two stars.", "", "reescrita")
+            revisar.gravar(self.pasta, dados)
+            self.assertEqual(pedir("hoje")["preparar"], [ident])
+            pedir("preparar")
+            pedir("aprovar", tentativa=str(uuid4()))
+            pedir("preparar")
+            escritor.assert_called_once()
+        self.assertEqual(post["ideia_id"], ident)
+        self.assertEqual(revisar.ler(self.pasta), dados)
+        self.assertEqual(pedir("hoje")["preparar"], [])
+        self.assertFalse((self.pasta / "fila.json").exists())
+
+    def test_vazio_e_recusa_nao_pedem_post(self):
+        hoje = {"acao": "hoje"}
+        self.assertEqual(outras._despachar(self.pasta, hoje)["preparar"], [])
+        ident = ideias.anotar(self.pasta, TEXTO)
+        ideias.decidir(self.pasta, {"acao": "recusar", "id": ident})
+        self.assertEqual(outras._despachar(self.pasta, hoje)["preparar"], [])
+        self.assertEqual(revisar.ler(self.pasta)["posts"], [])
+
     def guardar(self, caixa):
         ideias._gravar(self.pasta, caixa)
 
@@ -189,7 +238,7 @@ class Caixa(unittest.TestCase):
 
     def test_sem_dono_nao_le_nem_decide(self):
         url = self.ligar() + "ideias"
-        for acao in ("listar", "abrir", "recusar", "desfazer"):
+        for acao in ("listar", "abrir", "recusar", "desfazer", "preparar"):
             with (
                 patch.object(dono, "e_o_dono", return_value=False),
                 patch.object(ideias, "_ler") as ler,
@@ -252,6 +301,7 @@ class Navegador(unittest.TestCase):
             patch.object(dono, "e_o_dono", return_value=True),
             patch.object(toque, "relogio_ligado", return_value=False),
             patch.object(conectar, "conectado", return_value=False),
+            patch("scripts.aprender.papel.escrever", side_effect=lambda _, p: "Paper sky " + p.post[-8:]),
             sync_playwright() as pw,
         ):
             browser = pw.webkit.launch()
@@ -315,7 +365,12 @@ class Navegador(unittest.TestCase):
         expect(ultima).to_be_visible()
         rascunho.tap()
         expect(ultima).to_be_hidden()
-        self._decidir(pagina, "Aprovar")
+        with patch("scripts.aprender.papel.escrever", side_effect=ValueError):
+            self._decidir(pagina, "Aprovar")
+            repetir = pagina.get_by_role("button", name="Tentar de novo")
+            expect(repetir).to_be_visible()
+        repetir.tap()
+        expect(pagina.get_by_text("Rascunho pronto", exact=False)).to_be_visible()
         self._reler_aprovada(pagina)
         pagina.get_by_role("button", name="Desfazer").tap()
         expect(pagina.locator(".ideia-texto")).to_have_text(primeiro)
@@ -330,7 +385,11 @@ class Navegador(unittest.TestCase):
         for _ in range(4):
             self._decidir(pagina, "Aprovar")
         expect(pagina.get_by_text("Por hoje é isso")).to_be_visible()
+        expect(pagina.get_by_text("Rascunho pronto", exact=False)).to_be_visible()
         pagina.reload()
+        expect(pagina.get_by_text("Texto ainda sem revisão", exact=False).first).to_be_visible()
+        self.assertFalse((caixa.pasta / "fila.json").exists())
+        self.assertEqual(len(revisar.ler(caixa.pasta)["posts"]), 5)
         pagina.locator("#outras").tap()
         expect(pagina.get_by_text("Por hoje é isso")).to_be_visible()
         expect(pagina.get_by_role("button", name="Desfazer")).to_be_visible()

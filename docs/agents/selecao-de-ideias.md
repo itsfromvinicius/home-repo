@@ -1,6 +1,8 @@
 # Outras ideias: cinco para hoje
 
-Cada cartão traz a ideia inteira, com o assunto acima. A linha de contexto vem da caixa: fato, origem ou início de rascunho. **Ver rascunho inteiro** aparece quando há rascunho e só carrega suas partes a pedido. **Aprovadas** é uma consulta separada, com acesso à ideia e ao rascunho, sem ações de decisão. Aprovar não publica.
+Cada cartão traz a ideia inteira, com o assunto acima. A linha de contexto vem da caixa: fato, origem ou início de rascunho. **Ver rascunho inteiro** aparece quando há rascunho e só carrega suas partes a pedido. **Aprovadas** é uma consulta separada, com acesso à ideia e ao rascunho, sem ações de decisão. Aprovar não publica. A decisão pede um post curto ao escritor. Em Posts ele entra para revisão, sem aprovação nem horário. O rascunho anexado à caixa continua disponível como antes, separado do post.
+
+**Desfazer** afeta só o cartão. A escrita continua e uma nova aprovação aproveita o post já editado. O campo `ideia_id` pertence ao post e vale para todas as versões. O pedido fica na caixa até o app salvar a revisão. Abrir a seleção retoma o preparo pendente. Se aparecer um erro, toque em **Tentar de novo**.
 
 **Já viraram post** coloca as publicações recentes no topo, em páginas de 20. O texto do histórico é normalizado; cada registro com ID aponta ao original. Anotações explícitas de publicação sem data ficam no fim. O fio de avaliação abre nessa aba, sem alterar a seleção.
 

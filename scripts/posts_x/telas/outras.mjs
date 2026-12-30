@@ -232,7 +232,42 @@ function desenhar(rolar = true) {
   if (rolar) modal.scrollTop = 0;
 }
 
+const escrevendo = new Set();
+const falhas = new Set();
+let avisoPreparo;
+
+function mostrarPreparo() {
+  if (!avisoPreparo) return;
+  avisoPreparo.replaceChildren();
+  if (falhas.size) {
+    incluir(avisoPreparo, "span", "Falha ao preparar rascunho.").setAttribute("role", "alert");
+    acao(avisoPreparo, "Tentar de novo", () => [...falhas].forEach(preparar));
+  } else if (escrevendo.size) {
+    avisoPreparo.textContent = "Escrevendo… Desfazer não cancela o rascunho.";
+  } else {
+    avisoPreparo.textContent = "Rascunho pronto em Posts. Desfazer não o apaga.";
+  }
+}
+
+async function preparar(id) {
+  if (escrevendo.has(id)) return;
+  escrevendo.add(id);
+  falhas.delete(id);
+  mostrarPreparo();
+  try {
+    await pedir({ acao: "preparar", id });
+  } catch {
+    falhas.add(id);
+  } finally {
+    escrevendo.delete(id);
+    mostrarPreparo();
+  }
+}
+
 function renderizarRetorno(rodape) {
+  avisoPreparo = incluir(rodape, "div", "");
+  avisoPreparo.setAttribute("aria-live", "polite");
+  if (escrevendo.size || falhas.size || mensagem === CONFIRMACOES.aprovar) mostrarPreparo();
   const ultima = sessao.voltas.at(-1);
   if (!mensagem && !ultima) return;
   const retorno = incluir(rodape, "div", "");
@@ -311,6 +346,7 @@ function concluir(nome, cartao, salvou) {
   falha = !salvou;
   mensagem = salvou ? CONFIRMACOES[nome] : avisoDeFalha(nome, cartao);
   if (salvou && nome === "desfazer") aba = "hoje";
+  if (salvou && nome === "aprovar") preparar(cartao.id);
   ultimoToque = performance.now();
 }
 
@@ -339,6 +375,7 @@ function mostrarSessao(dados) {
     falha = false;
   }
   sessao = dados;
+  dados.preparar?.forEach(preparar);
   aba = "hoje";
   desenhar();
 }

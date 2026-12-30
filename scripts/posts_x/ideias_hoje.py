@@ -173,5 +173,6 @@ def consultar(pasta, pedido):
             "total": len(sessao["ids"]),
             "pendentes": [_cartao(i, caixa[i]) for i in pendem],
             "voltas": _desfaziveis(sessao, caixa),
+            "preparar": [i for i, ideia in caixa.items() if ideia.get("preparar")],
             "mais": bool(restante),
         }

@@ -92,6 +92,7 @@ function servidorQuePerdeRespostas(t) {
     const { acao, id, tentativa } = JSON.parse(opcoes.body);
     if (acao === "hoje") return resposta(structuredClone({ ...hoje, ...estado }));
     if (acao === "publicadas") return resposta({ publicadas: [], total: 0 });
+    if (acao === "preparar") return resposta({});
     if (estado.grava && acao === "desfazer") {
       estado.pendentes.unshift(estado.voltas.pop().cartao);
     } else if (estado.grava) {
