@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -55,14 +56,32 @@ def substituida(item, evento, inicio):
     )
 
 
-def vigiar(cliente, evento, identidade, head):
+def conferir_ponta(cliente, evento, identidade, head):
     numero = evento["pull_request"]["number"]
     atual = ultima(cliente, evento, estado.ATIVA)
     pr = cliente.pedir("GET", f"pulls/{numero}")
-    motivo = mudou(evento, pr, cliente.repositorio, head)
+    original = evento["pull_request"]["head"]["sha"]
+    atrasada = head != original and pr["head"]["sha"] == original
+    motivo = mudou(evento, pr, cliente.repositorio, original if atrasada else head)
     if not head or not identidade or motivo or atual["event"] != "labeled" or str(atual["id"]) != identidade:
         raise SystemExit(f"Sem escrita na PR #{numero}: {motivo or 'a reserva mudou'}")
-    return pr
+    return None if atrasada else pr
+
+
+def vigiar(cliente, evento, identidade, head):
+    numero = evento["pull_request"]["number"]
+    limite = time.monotonic() + 60
+    for pausa in (0, 1, 2, 4, 8, 15, 20):
+        if pausa:
+            if time.monotonic() + pausa >= limite:
+                break
+            time.sleep(pausa)
+        pr = conferir_ponta(cliente, evento, identidade, head)
+        if pausa and time.monotonic() >= limite:
+            break
+        if pr is not None:
+            return pr
+    raise SystemExit(f"Sem escrita na PR #{numero}: o head mudou; prazo para confirmar a ponta esgotado")
 
 
 def concluir(cliente, evento, env, anteriores):
