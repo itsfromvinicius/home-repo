@@ -1,3 +1,4 @@
+import datetime
 import os
 import sys
 from typing import NamedTuple
@@ -20,6 +21,7 @@ class Pedido(NamedTuple):
     chegada: str
     etiquetas: frozenset
     corpo: str = ""
+    ultima: str = ""
 
 
 class Fila(NamedTuple):
@@ -109,9 +111,12 @@ def pedidos(cliente, prs, ativas):
         marcas = etiquetas(issue)
         if numero in ativas or numero in ja_tem_pr or not autorizada(issue["user"]):
             continue
-        desde = chegada(cliente.todas(f"issues/{numero}/events"), autorizada)
+        eventos = cliente.todas(f"issues/{numero}/events")
+        desde = chegada(eventos, autorizada)
         if desde:
-            fila.append(Pedido(numero, desde, marcas, issue.get("body") or ""))
+            altas = (e["created_at"] for e in eventos if e["event"] == "labeled" and e["label"]["name"] == IMPLEMENTAR)
+            ultima = max(altas, default=desde)
+            fila.append(Pedido(numero, desde, marcas, issue.get("body") or "", ultima))
     return sorted(fila, key=lambda p: (p.chegada, p.numero))
 
 
@@ -148,7 +153,8 @@ def enfileirar(cliente, pedido):
 def promover(cliente, pedido):
     enfileirar(cliente, pedido)
     cliente.pedir("POST", f"issues/{pedido.numero}/labels", {"labels": [IMPLEMENTAR]})
-    cliente.pedir("DELETE", f"issues/{pedido.numero}/labels/{ESPERA}")
+    if IMPLEMENTAR not in pedido.etiquetas:
+        cliente.pedir("DELETE", f"issues/{pedido.numero}/labels/{ESPERA}")
 
 
 def atualizar(cliente, pedido):
@@ -166,15 +172,51 @@ def admitir(cliente, escrita, pedido, elegivel):
     return True
 
 
+def em_admissao(repo):
+    caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues"
+    ocupadas = set()
+    for estado in ("requested", "waiting", "pending", "queued", "in_progress"):
+        paginas = entrada.gh(f"{caminho}&status={estado}&per_page=100", "--paginate", "--slurp")
+        for pagina in paginas:
+            ocupadas.update(item["display_title"] for item in pagina["workflow_runs"])
+    return ocupadas
+
+
+def interromper(escrita, numero, repo):
+    rota = f"issues/{numero}"
+    url = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    motivo = "A admissão não começou nem após a reposição do pedido. O chief deve conferir a fila."
+    escrita.pedir("POST", f"{rota}/comments", {"body": f"{motivo} [Conferência]({url}) <!-- factory:status -->"})
+    escrita.pedir("POST", f"{rota}/labels", {"labels": ["agent:blocked"]})
+    for marca in (IMPLEMENTAR, ESPERA):
+        escrita.pedir("DELETE", f"{rota}/labels/{marca}")
+
+
+def recuperar(cliente, escrita, pedido, elegivel):
+    if not atualizar(cliente, pedido):
+        return
+    if entrada.duplicada(cliente.repositorio, pedido.numero):
+        return
+    if ESPERA in pedido.etiquetas:
+        interromper(escrita, pedido.numero, cliente.repositorio)
+    elif elegivel:
+        promover(escrita, pedido)
+
+
 def reconciliar(cliente, escrita, fila, repor_evento):
+    limite = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=2)).isoformat()
+    conferir = repor_evento and any(IMPLEMENTAR in p.etiquetas and p.ultima < limite for p in fila.pedidos)
+    ocupadas = em_admissao(cliente.repositorio) if conferir else set()
     for pedido in fila.pedidos:
-        elegivel = pedido.numero in fila.elegiveis
-        if not atualizar(cliente, pedido):
+        if pedido.etiquetas & {"agent:blocked", "needs-a-human"}:
             continue
-        if not elegivel:
-            enfileirar(escrita, pedido)
-        elif repor_evento or IMPLEMENTAR not in pedido.etiquetas:
-            promover(escrita, pedido)
+        elegivel = pedido.numero in fila.elegiveis
+        if IMPLEMENTAR not in pedido.etiquetas:
+            if elegivel and atualizar(cliente, pedido):
+                promover(escrita, pedido)
+            continue
+        if repor_evento and pedido.ultima < limite and f"Implementar issue #{pedido.numero}" not in ocupadas:
+            recuperar(cliente, escrita, pedido, elegivel)
 
 
 def main(ambiente, comando):

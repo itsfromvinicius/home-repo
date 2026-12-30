@@ -136,7 +136,11 @@ class Transicoes(unittest.TestCase):
     def test_volta_por_horario_reemite_o_evento_perdido(self):
         self.assertFalse(self.mudar(pedido(7, fila.IMPLEMENTAR), {7}))
         self.escrita.pedir.assert_not_called()
-        self.assertFalse(self.mudar(pedido(7, fila.IMPLEMENTAR), {7}, horario=True))
+        with (
+            mock.patch.object(fila, "em_admissao", return_value=set()),
+            mock.patch.object(fila.entrada, "duplicada", return_value=None),
+        ):
+            self.assertFalse(self.mudar(pedido(7, fila.IMPLEMENTAR), {7}, horario=True))
         self.escrita.pedir.assert_any_call("DELETE", f"issues/7/labels/{fila.IMPLEMENTAR}")
         self.escrita.pedir.assert_any_call("POST", "issues/7/labels", {"labels": [fila.IMPLEMENTAR]})
 
