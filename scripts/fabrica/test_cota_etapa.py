@@ -80,7 +80,7 @@ class Cota(unittest.TestCase):
         self.assertIn("chief", self.comentarios[7][-1]["body"])
 
     def ciclo(self):
-        def marcadas(cliente, marca):
+        def marcadas(cliente, marca, *, incluir_fechadas=False):
             return {n: self.pedir("GET", f"issues/{n}") for n in self.fila if marca in self.fila[n]}
 
         with (

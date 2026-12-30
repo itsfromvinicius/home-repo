@@ -75,10 +75,20 @@ def aguardando(cliente, numeros, autor):
             yield volta, -tentativa, inicio, n, etapa, item
 
 
-def ocupada(cliente, etapa):
+def execucoes(cliente, etapa, desde=None):
     nome = etapa.split(":")[1]
     caminho = f"actions/workflows/agent-{nome}.yml/runs?event=issues&per_page=100"
-    return any(run["status"] != "completed" for run in cliente.pedir("GET", caminho)["workflow_runs"])
+    pagina = 1
+    while True:
+        lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
+        yield from lote
+        if not desde or len(lote) < 100 or lote[-1]["created_at"] < desde:
+            return
+        pagina += 1
+
+
+def ocupada(cliente, etapa):
+    return any(run["status"] != "completed" for run in execucoes(cliente, etapa))
 
 
 def retomar(cliente, escrita, numeros, relogio):
@@ -110,14 +120,55 @@ def esgotada(cliente, n, autor):
     return True
 
 
+def terminou(cliente, n, etapa):
+    eventos = cliente.todas(f"issues/{n}/events")
+    inicios = [e["created_at"] for e in eventos if e.get("event") == "labeled" and e["label"]["name"] == etapa]
+    if not inicios:
+        return False
+    rodadas = list(execucoes(cliente, etapa, inicios[-1]))
+    if any(r["status"] != "completed" for r in rodadas):
+        return False
+    return any(
+        r["display_title"] == f"{etapa} #{n}" and r["created_at"] >= inicios[-1] and r["conclusion"] != "skipped"
+        for r in rodadas
+    )
+
+
+def manter_pedido(cliente, escrita, item, autor):
+    n = item["number"]
+    marcas = fila.etiquetas(item)
+    etapa = next(iter(marcas & estado.ETAPAS))
+    espera = etapa + "-queued"
+    if (marcas & estado.ESTADOS) - {etapa, espera} or not terminou(cliente, n, etapa):
+        return True
+    if not recibo(cliente.todas(f"issues/{n}/comments"), autor, etapa):
+        return True
+    atual = cliente.pedir("GET", f"issues/{n}")
+    if fila.etiquetas(atual) != marcas:
+        return True
+    if atual["state"] == "closed":
+        return False
+    estado.via_api(escrita.pedir, n, marcas, espera)
+    return True
+
+
+def manter(cliente, escrita, item, autor):
+    estados = fila.etiquetas(item) & estado.ESTADOS
+    if estados & estado.ETAPAS:
+        return manter_pedido(cliente, escrita, item, autor)
+    if estados == {estado.BLOQUEIO}:
+        return esgotada(cliente, item["number"], autor)
+    return bool(estados - {estado.PESSOA, "agent:implement"})
+
+
 def selecionar(cliente, escrita, sondas, autor):
     restantes = set(sondas)
     for n in sondas:
         rota = f"issues/{n}"
-        marcas = fila.etiquetas(cliente.pedir("GET", rota))
-        if marcas & estado.ESTADOS != {estado.BLOQUEIO} or esgotada(cliente, n, autor):
+        item = cliente.pedir("GET", rota)
+        if manter(cliente, escrita, item, autor):
             continue
-        if SONDA in marcas:
+        if SONDA in fila.etiquetas(item):
             escrita.pedir("DELETE", f"{rota}/labels/{SONDA}")
         restantes.remove(n)
     return restantes
@@ -125,7 +176,7 @@ def selecionar(cliente, escrita, sondas, autor):
 
 def promover(env):
     cliente = Cliente(env)
-    sondas = fila.issues_com(cliente, SONDA)
+    sondas = fila.issues_com(cliente, SONDA, incluir_fechadas=True)
     fila_atual = {n for marca in estado.ETAPAS for n in fila.issues_com(cliente, marca + "-queued")}
     if not sondas and not fila_atual:
         return

@@ -384,8 +384,11 @@ jobs:
               status=$?
               set -e
               if [ "$status" = 0 ]; then
-                if gh issue view "$n" --json labels --jq '.labels[].name' | grep -qx agent:quota-probe; then
-                  gh issue edit "$n" --remove-label agent:quota-probe
+                if ! labels="$(gh issue view "$n" --json labels --jq '.labels[].name')"; then
+                  echo "::error::Não foi possível conferir a sonda de #$n após a entrega."
+                  errors=1
+                elif grep -qx agent:quota-probe <<< "$labels"; then
+                  gh issue edit "$n" --remove-label agent:quota-probe || errors=1
                 fi
                 if [ -z "$dup" ] && [[ "$tag" = easy-call || "$tag" = research ]]; then
                   transferred="$(jq -c --argjson n "$n" '. + [$n]' <<< "$transferred")"

@@ -1,5 +1,7 @@
 name: Agent — Research
 
+run-name: 'agent:research #${{ github.event.issue.number }}'
+
 on:
   issues:
     types: [labeled]
