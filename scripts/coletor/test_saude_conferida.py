@@ -91,12 +91,16 @@ class Conferido(Copia):
         posicoes = [html.index(f'<li class="{cor}">') for cor in cores]
         self.assertEqual(posicoes, sorted(posicoes))
 
-    def test_conferencia_velha_mesmo_com_diario_inalterado(self):
-        for horas, cor in ((20, "neutro"), (21, "vermelho")):
-            fim = AGORA - timedelta(hours=horas)
-            self.zap("RESULTADO Parcial", fim)
-            self.conferir("so parte veio", fim, fim)
-            self.assertEqual(self.ver(CHAVE)["cor"], cor)
+    def test_conferencia_vale_ate_a_rodada_diaria_seguinte(self):
+        for decisao, resultado, boa in (("so parte veio", "Parcial", "neutro"), ("aceita", "ok", "verde")):
+            for horas, cor in ((21, boa), (24, boa), (26, boa), (27, "vermelho")):
+                with self.subTest(decisao=decisao, horas=horas):
+                    fim = AGORA - timedelta(hours=horas)
+                    self.zap("RESULTADO " + resultado, fim)
+                    self.exportacao("bia-chat", 10, horas=horas)
+                    self.conferir(decisao, fim, fim)
+                    self.assertEqual(self.ver(CHAVE)["cor"], cor)
+        self.cai(CHAVE, "vermelho", "não é exportado há mais de um dia")
 
     def test_acao_e_falhas_independentes_prevalecem(self):
         for motivo, frase in (

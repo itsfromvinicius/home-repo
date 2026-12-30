@@ -134,7 +134,7 @@ def _decisao(ultimo, arquivo, agora):
         dados = json.loads(ler_texto(ultimo.with_name("confere.json")))
         fim = datetime.fromisoformat(dados["rodada"])
         em = datetime.fromisoformat(dados["em"])
-        if fim != mudou_em(ultimo) or not agora - timedelta(hours=20) <= fim <= em <= agora:
+        if fim != mudou_em(ultimo) or not fim <= em <= agora:
             return None
         if dados["diario"] != sha256(ultimo.read_bytes()).hexdigest():
             return None
