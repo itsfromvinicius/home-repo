@@ -22,7 +22,9 @@ class Ligados(Repo):
             "scripts__p__test_outro": "import os\n",
         }
         achados = self.ligar("scripts/p/alvo.py", **PACOTE, **testes)["scripts/p/alvo.py"]
-        self.assertEqual(achados, [f"scripts/p/test_{n}.py" for n in ("de", "modulo", "nome", "ponto", "relativo", "solto")])
+        self.assertEqual(
+            achados, [f"scripts/p/test_{n}.py" for n in ("de", "modulo", "nome", "ponto", "relativo", "solto")]
+        )
 
     def test_nome_solto_so_vale_de_quem_esta_acima(self):
         testes = {"scripts__test_cima": "A = 'alvo.py'\n", "scripts__q__test_lado": "A = 'alvo.py'\n"}
@@ -36,7 +38,9 @@ class Ligados(Repo):
             "scripts__p__test_a": "from scripts.p import apoio_de_teste\n",
             "scripts__p__test_b": "from scripts.p import meio\n",
         }
-        self.assertEqual(self.ligar("scripts/p/alvo.py", **PACOTE, **arquivos), {"scripts/p/alvo.py": ["scripts/p/test_a.py"]})
+        self.assertEqual(
+            self.ligar("scripts/p/alvo.py", **PACOTE, **arquivos), {"scripts/p/alvo.py": ["scripts/p/test_a.py"]}
+        )
 
     def test_sem_import_direto_vale_o_homonimo_que_alcanca(self):
         arquivos = {
@@ -56,6 +60,20 @@ class Ligados(Repo):
         }
         achados = self.ligar("scripts/p/alvo.py", **PACOTE, **arquivos)
         self.assertEqual(achados, {"scripts/p/alvo.py": ["scripts/p/test_perto.py"]})
+
+    def test_conjunto_maior_soma_os_testes_de_quem_importa_direto(self):
+        arquivos = {
+            "scripts__p__meio": "def levar():\n    return module('alvo')\n",
+            "scripts__p__topo": "from scripts.p import meio\n",
+            "scripts__p__test_alvo_borda": "from scripts.p import topo\n",
+            "scripts__p__test_direto": "from scripts.p import alvo\n",
+            "scripts__p__test_meio": "from scripts.p import meio\n",
+            "scripts__p__test_longe": "from scripts.p import topo\n",
+        }
+        self.commitar(**PACOTE, **arquivos)
+        achados = ligados.testes_dos_importadores(self.raiz, ["scripts/p/alvo.py"])
+        esperado = [f"scripts/p/test_{n}.py" for n in ("alvo_borda", "direto", "meio")]
+        self.assertEqual(achados, {"scripts/p/alvo.py": esperado})
 
     def test_ninguem_importa(self):
         self.assertEqual(self.ligar("scripts/p/alvo.py", **PACOTE), {"scripts/p/alvo.py": []})
