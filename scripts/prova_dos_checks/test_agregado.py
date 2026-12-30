@@ -1,6 +1,7 @@
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from scripts.prova_dos_checks import agregado, shell
@@ -52,6 +53,17 @@ MOTIVOS = {
 def trocado(antes, depois):
     assert antes in BASE, antes
     return BASE.replace(antes, depois, 1)
+
+
+class FreiosDoRepositorio(unittest.TestCase):
+    def test_agregado_real_exige_sucesso_de_todos_os_jobs(self):
+        fluxo = Path(__file__).resolve().parents[2] / agregado.WORKFLOW
+        texto = fluxo.read_text(encoding="utf-8")
+        for resultado in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(resultado=resultado), mock.patch.object(agregado, "RESULTADOS", ("success", resultado)):
+                parecer = agregado.julgar(texto)
+                self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
+                self.assertEqual((parecer.combinacoes, parecer.verdes), (16, 1))
 
 
 class CasoCorretoERegressoes(unittest.TestCase):

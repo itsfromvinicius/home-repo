@@ -85,11 +85,10 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
         exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
-        self.assertIn("    name: Freios\n    if: always()\n    needs: [regras, testes, navegador, robo]\n", exigido)
-        self.assertIn(
-            'test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success',
-            exigido,
-        )
+        self.assertIn("    name: Freios\n    if: always()\n", exigido)
+        needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", exigido)
+        self.assertIsNotNone(needs)
+        self.assertCountEqual(needs[1].split(", "), ["regras", "testes", "navegador", "robo"])
         self.assertIn("ROBO: ${{ needs.robo.result }}", exigido)
         self.assertIn("REGRAS: ${{ needs.regras.result }}", exigido)
         self.assertIn("TESTES: ${{ needs.testes.result }}", exigido)
