@@ -9,7 +9,8 @@ crew = None
 PASSO = "mesclar"
 REPO_PADRAO = "home-repo"
 OBRIGATORIOS = {"Freios", "Registro da PR", "Auditoria de dependências"}
-CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup"
+PARADAS = {"needs-a-human", "agent:blocked"}
+CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup,labels"
 FALHA_SEGUNDOS = 300
 LIMITE_SEGUNDOS = 7200
 TENTATIVAS = 3
@@ -137,6 +138,10 @@ def fim_da_espera(ficha, pr, agora):
             "NÃO mesclada: check vermelho ou cancelado em %s. Se for execução antiga, rode `gh run rerun <execução> -R %s`, uma por vez, "
             "e peça de novo" % (", ".join(falhou[:6]), ficha["slug"])
         )
+    return prazo(ficha, pr, agora)
+
+
+def prazo(ficha, pr, agora):
     if agora - ficha["pedida"] >= LIMITE_SEGUNDOS:
         return "NÃO mesclada: parou em %s por %d min%s" % (
             pr["mergeStateStatus"],
@@ -156,7 +161,14 @@ def juntar(ficha):
     return "NÃO mesclada: " + ficha["erro"] if ficha["recusas"] >= TENTATIVAS else None
 
 
+def parada(pr):
+    etiquetas = pr.get("labels")
+    return not isinstance(etiquetas, list) or any(item["name"] in PARADAS for item in etiquetas)
+
+
 def pronta(ficha, pr):
+    if parada(pr):
+        return False
     if pr["mergeStateStatus"] == "CLEAN":
         return True
     if (
@@ -182,6 +194,9 @@ def fim_do_pedido(ficha, pr, recusa):
     fim = fim_da_pr(ficha, pr)
     if fim:
         return fim
+    if parada(pr):
+        ficha["falha_desde"] = None
+        return prazo(ficha, pr, crew.time.time())
     if not pronta(ficha, pr):
         return fim_da_espera(ficha, pr, crew.time.time())
     return "NÃO mesclada: " + recusa if recusa else juntar(ficha)

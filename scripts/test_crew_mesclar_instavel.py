@@ -1,4 +1,7 @@
+import json
 import unittest
+from itertools import product
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
 from scripts import crew
@@ -12,7 +15,12 @@ class Instavel(unittest.TestCase):
         self.checks = [check(nome, "SUCCESS") for nome in ("Freios", "Registro da PR", "Auditoria de dependências")]
         self.checks.append(check("next-step", "CANCELLED"))
         self.pr = dict(
-            state="OPEN", isDraft=False, headRefOid=SHA, mergeStateStatus="UNSTABLE", statusCheckRollup=self.checks
+            state="OPEN",
+            labels=[],
+            isDraft=False,
+            headRefOid=SHA,
+            mergeStateStatus="UNSTABLE",
+            statusCheckRollup=self.checks,
         )
         self.porta = self.enterContext(
             patch.object(crew.module("crew_chefes_portao"), "recusa_na_hora", return_value=None)
@@ -70,3 +78,62 @@ class Instavel(unittest.TestCase):
         self.rodar()
         self.porta.assert_not_called()
         self.juntar.assert_not_called()
+
+
+class Paradas(unittest.TestCase):
+    def setUp(self):
+        self.fila = crew.module("crew_mesclar")
+        self.ficha = dict(head=SHA, slug="itsfromvinicius/home-repo", pedida=100, chefe="chief")
+        self.pr = dict(
+            state="OPEN",
+            isDraft=False,
+            headRefOid=SHA,
+            statusCheckRollup=[
+                check("Freios", "SUCCESS"),
+                check("Registro da PR", "SUCCESS"),
+                check("Auditoria de dependências", "SUCCESS"),
+                check("next-step", "CANCELLED"),
+            ],
+        )
+        self.mesclas = []
+        self.enterContext(patch.object(self.fila, "gh", self.gh))
+        self.tempo = self.enterContext(patch.object(crew.time, "time", return_value=101))
+
+    def gh(self, ficha, *args):
+        if args[0] == "merge":
+            self.mesclas.append(args)
+            self.pr["state"] = "MERGED"
+        else:
+            self.assertEqual(args[:2], ("view", "--json"))
+            self.assertIn("labels", args[2].split(","))
+        return CompletedProcess(args, 0, json.dumps(self.pr), "")
+
+    def rodada(self):
+        pr = self.fila.ler(self.ficha)
+        recusa = self.fila.recusa_da_porta(self.ficha, pr)
+        return self.fila.fim_do_pedido(self.ficha, pr, recusa)
+
+    def test_espera_paradas_e_leitura_incompleta(self):
+        for estado, nome in product(("CLEAN", "UNSTABLE"), ("needs-a-human", "agent:blocked", None)):
+            with self.subTest(estado=estado, nome=nome):
+                self.pr.update(mergeStateStatus=estado, state="OPEN")
+                self.pr.pop("labels", None)
+                if nome:
+                    self.pr["labels"] = [dict(name="outra"), dict(name=nome)]
+                self.tempo.return_value = 101
+                self.assertIsNone(self.rodada())
+                self.tempo.return_value = 102 + self.fila.FALHA_SEGUNDOS
+                self.assertIsNone(self.rodada())
+                self.assertEqual(self.mesclas, [])
+                self.tempo.return_value = 100 + self.fila.LIMITE_SEGUNDOS
+                self.assertIn("NÃO mesclada", self.rodada())
+                self.assertEqual(self.mesclas, [])
+
+    def test_sem_parada_mescla_so_o_sha_pedido(self):
+        for estado in ("CLEAN", "UNSTABLE"):
+            self.pr.update(mergeStateStatus=estado, state="OPEN", labels=[dict(name="agent:blocked")])
+            self.assertIsNone(self.rodada())
+            self.pr["labels"] = []
+            self.assertEqual(self.rodada(), "MESCLADA")
+            self.assertEqual(self.mesclas, [("merge", "--merge", "--match-head-commit", SHA)])
+            self.mesclas.clear()
