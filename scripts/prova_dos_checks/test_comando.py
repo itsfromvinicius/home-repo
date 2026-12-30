@@ -58,7 +58,7 @@ class RepoDeMentira(unittest.TestCase):
         codigo, saida = self.rodar()
         self.assertEqual(0, codigo, saida)
         self.assertIn("ACEITO", saida)
-        self.assertIn("125 combinações de resultado executadas, 1 verdes", saida)
+        self.assertIn("625 combinações de resultado executadas, 1 verdes", saida)
         self.assertIn("matriz dos outros jobs não são julgados", saida)
 
     def test_regressao_sai_com_1(self):

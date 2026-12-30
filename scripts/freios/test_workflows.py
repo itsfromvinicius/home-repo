@@ -48,9 +48,10 @@ class WorkflowFreios(unittest.TestCase):
         self.assertRegex(self.texto, r"(?m)^  pull_request:$")
         self.assertRegex(self.texto, r"(?m)^  push:\n    branches: \[main\]$")
 
-    def test_push_cancela_por_ramo_e_pr_continua_por_numero(self):
+    def test_na_main_o_teste_em_execucao_termina_e_na_pr_o_push_novo_cancela(self):
         grupo = "freios-${{ github.event.pull_request.number || github.ref }}"
-        self.assertIn(f"\nconcurrency:\n  group: {grupo}\n  cancel-in-progress: true\n", self.texto)
+        cancela = "${{ github.event_name == 'pull_request' }}"
+        self.assertIn(f"\nconcurrency:\n  group: {grupo}\n  cancel-in-progress: {cancela}\n\njobs:\n", self.texto)
 
     def test_roda_o_comando_unico_dos_freios_e_os_testes(self):
         self.assertIn("BASE_DO_LINT: origin/${{ github.event.repository.default_branch }}", self.texto)
@@ -124,18 +125,21 @@ class WorkflowFreios(unittest.TestCase):
         self.assertIn('! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"', job)
         self.assertNotIn("continue-on-error", self.texto)
 
-    def test_o_navegador_so_deixa_de_rodar_quando_a_cobertura_diz_nao(self):
+    def test_fora_do_rascunho_o_navegador_so_pula_quando_a_cobertura_diz_nao(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
         self.assertIn(
             "BASE: ${{ github.event.pull_request.base.sha }}\n        run: python3 -m scripts.freios.navegador | tee -a",
             job,
         )
-        condicoes = re.findall(r"(?m)^ +if: (.+)$", job)
+        condicoes = re.findall(r"(?m)^        if: (.+)$", job)
         self.assertEqual(
             set(condicoes),
             {"steps.cobertura.outputs.rodar != 'nao'", "${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}"},
         )
-        self.assertNotRegex(job, r"(?m)^    if:")
+        self.assertEqual(
+            re.findall(r"(?m)^    if: (.+)$", job),
+            ["github.event_name == 'push' || github.event.pull_request.draft == false"],
+        )
 
     def test_instala_ruff_e_as_dependencias_do_eslint_antes_dos_freios(self):
         antes = self.texto[: self.texto.index("- name: Freios\n")]

@@ -50,7 +50,9 @@ class SuiteAPedido(unittest.TestCase):
         self.assertIn(REF_DA_PR, ci)
         self.assertIn("run: python -m scripts.testes_sem_pulo scripts/robo_facebook", pedido)
         esperado = ci.replace("name: Robô do Facebook no servidor falso", "name: Robô a pedido no servidor falso")
-        self.assertEqual(pedido, esperado.replace(REF_DA_PR, ""))
+        condicao = "    if: github.event_name == 'push' || github.event.pull_request.draft == false\n"
+        self.assertIn(condicao, ci)
+        self.assertEqual(pedido, esperado.replace(REF_DA_PR, "").replace(condicao, ""))
 
     def test_nenhum_nome_se_passa_por_check_de_outro_fluxo(self):
         for outro in WORKFLOWS.glob("*.yml"):

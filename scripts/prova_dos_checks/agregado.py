@@ -7,7 +7,7 @@ from scripts.prova_dos_checks.formato import Inconclusivo
 
 WORKFLOW = ".github/workflows/freios.yml"
 JOB, NOME = "freios", "Freios"
-EXIGIDOS = ("regras", "testes", "navegador")
+EXIGIDOS = ("regras", "testes", "navegador", "robo")
 RESULTADOS = ("success", "failure", "cancelled", "skipped", "")
 SEMPRE = ("always()", "${{ always() }}")
 NEM_SEMPRE = ("false", "${{ false }}", "success()", "${{ success() }}", "${{ !cancelled() }}")
