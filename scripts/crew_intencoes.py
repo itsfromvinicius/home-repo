@@ -65,6 +65,8 @@ def ler():
     for linha in crew.jsonl_lines(arquivo()):
         try:
             pedido = json.loads(linha)
+            if pedido["id"] in pedidos:
+                recusar("ID repetido no registro de pedidos; não gravei nada")
             pedidos[pedido["id"]] = pedido
         except (ValueError, KeyError, TypeError):
             recusar("há linha ilegível em %s: não gravei nada por cima; conserte o arquivo" % arquivo())
@@ -102,6 +104,7 @@ def com_o_texto(pedidos, projeto, texto):
 
 def resposta(pedido, como=None):
     feito = dict(ok=True, id=pedido["id"], versao=pedido["versao"], issue=pedido["issue"])
+    feito["execucoes"] = pedido.get("execucoes", [])
     feito["respostas"] = pedido.get("respostas", [])
     return dict(feito, como=como) if como else feito
 
@@ -136,6 +139,7 @@ def novo(pedidos, a, projeto, fala):
     pedidos[ident] = dict(
         id=ident,
         versao=1,
+        alterado_em=1,
         estado=ABERTA,
         projeto=projeto,
         frente=a.frente,
@@ -209,7 +213,8 @@ def alterar(pedidos, a, quem):
     igual = com_o_texto(pedidos, pedido["projeto"], a.texto)
     if igual and igual is not pedido:
         recusar("%s já pede o mesmo texto; o chief geral une os dois" % igual["id"])
-    mudar(pedido, texto=a.texto, falas=pedido["falas"] + [fala])
+    crew.module("crew_recibo_simulado").interromper(pedido)
+    mudar(pedido, texto=a.texto, falas=pedido["falas"] + [fala], alterado_em=pedido["versao"] + 1)
     gravar(pedidos)
     return resposta(pedido)
 
@@ -217,9 +222,19 @@ def alterar(pedidos, a, quem):
 def responder(pedidos, a, quem):
     pedido = do_pedido(pedidos, quem, a.id)
     conferir_versao(pedido, a.versao)
+    crew.module("crew_recibo_simulado").interromper(pedido)
+    pedido.setdefault("alterado_em", pedido["versao"])
     mudar(pedido)
     pedido.setdefault("respostas", []).append(
-        dict(versao=pedido["versao"], escolha=a.escolha, nota=a.nota, por=quem, quando=crew.now())
+        dict(
+            evento="recebida",
+            autoria_verificada=False,
+            versao=pedido["versao"],
+            escolha=a.escolha,
+            nota=a.nota,
+            por=quem,
+            quando=crew.now(),
+        )
     )
     gravar(pedidos)
     return resposta(pedido)
@@ -267,12 +282,15 @@ def fechar(pedidos, a, quem):
     so_o_geral(quem)
     pedido = do_pedido(pedidos, quem, a.id)
     conferir_versao(pedido, a.versao)
+    if any(e["estado"] == "incerto" for e in pedido.get("execucoes", [])):
+        recusar("confira o início incerto antes de fechar")
     recibo = dict(
         id=pedido["id"],
         versao=pedido["versao"],
         issue=pedido["issue"],
         falas=pedido["falas"],
         nota=a.nota,
+        autoria_verificada=False,
         quando=crew.now(),
     )
     mudar(pedido, estado=FEITA, recibo=recibo)
@@ -280,7 +298,20 @@ def fechar(pedidos, a, quem):
     return dict(resposta(pedido), recibo=recibo)
 
 
-ACOES = dict(responder=responder, propor=propor, alterar=alterar, despachar=despachar, unir=unir, fechar=fechar)
+def simular(pedidos, a, quem):
+    so_o_geral(quem)
+    pedido = do_pedido(pedidos, quem, a.id)
+    conferir_versao(pedido, pedido["versao"])
+    try:
+        execucao = crew.module("crew_recibo_simulado").simular(pedido, a, lambda: gravar(pedidos), crew.now)
+    except ValueError as erro:
+        recusar(str(erro))
+    return dict(ok=True, simulado=True, autoria_verificada=False, execucao=execucao)
+
+
+ACOES = dict(
+    simular=simular, responder=responder, propor=propor, alterar=alterar, despachar=despachar, unir=unir, fechar=fechar
+)
 
 
 def trocar_chave(quem, ligar):
@@ -334,6 +365,13 @@ def registrar(sub):
     for acao in (p, u):
         acao.add_argument("--confirmacao", help="id da mensagem em que a pessoa confirma a equivalência")
     p.add_argument("--versao", type=int, help="versão da candidata confirmada")
+    ensaio = acoes.add_parser("simular", help="recibo com destinatário fictício, sem executar produto")
+    ensaio.add_argument("id")
+    ensaio.add_argument("--revisao", required=True, type=int, help="versão da resposta")
+    ensaio.add_argument("passo", choices=("reservar", "entregar", "conferir", "aceitar"))
+    ensaio.add_argument("--autorizacao")
+    ensaio.add_argument("--queda", choices=("antes", "depois", "consulta"))
+    ensaio.add_argument("--prova")
     r = acoes.add_parser("responder")
     r.add_argument("--escolha", required=True)
     r.add_argument("--nota", default="")
