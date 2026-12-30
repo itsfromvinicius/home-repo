@@ -11,20 +11,35 @@ OUTRO = "2518650411"
 
 
 def check(nome, conclusao="SUCCESS", em="2026-12-25T10:00:00Z"):
-    return dict(__typename="CheckRun", name=nome, status="COMPLETED" if conclusao else "IN_PROGRESS", conclusion=conclusao, startedAt=em)
+    return dict(
+        __typename="CheckRun",
+        name=nome,
+        status="COMPLETED" if conclusao else "IN_PROGRESS",
+        conclusion=conclusao,
+        startedAt=em,
+    )
 
 
 class Pronto(unittest.TestCase):
     def setUp(self):
         self.pronto = crew.module("crew_pronto")
-        self.pr = dict(number=582, title="Robô do X", state="OPEN", headRefOid=HEAD, statusCheckRollup=[check("Freios"), check("Registro da PR", "FAILURE")])
+        self.pr = dict(
+            number=582,
+            title="Entrega simulada",
+            state="OPEN",
+            headRefOid=HEAD,
+            statusCheckRollup=[check("Freios"), check(self.pronto.REGISTRO, "FAILURE")],
+        )
         self.soltos, self.aqui, self.leituras, self.avisos, self.sonos = "", HEAD, [], [], []
         self.protecao = json.dumps(dict(contexts=["Freios", "Registro da PR"]))
-        self.agora, self.sem_protecao = 0.0, ""
+        self.agora, self.sem_protecao, self.do_ruleset = 0.0, "", None
         relogio = types.SimpleNamespace(monotonic=lambda: self.agora, sleep=self.dormir)
-        for alvo, nome, valor in ((self.pronto, "rodar", self.rodar), (self.pronto, "time", relogio),
-                                  (crew, "read_meta", lambda _nome: dict(repo="home-repo")),
-                                  (crew.module("crew_conversa"), "notice", lambda quem, texto: self.avisos.append((quem, texto)))):
+        for alvo, nome, valor in (
+            (self.pronto, "rodar", self.rodar),
+            (self.pronto, "time", relogio),
+            (crew, "read_meta", lambda _nome: dict(repo="home-repo")),
+            (crew.module("crew_conversa"), "notice", lambda quem, texto: self.avisos.append((quem, texto))),
+        ):
             troca = mock.patch.object(alvo, nome, valor)
             troca.start()
             self.addCleanup(troca.stop)
@@ -45,6 +60,8 @@ class Pronto(unittest.TestCase):
             return self.aqui + "\n"
         if comando[:3] == ("gh", "repo", "view"):
             return "main\n"
+        if comando[:2] == ("gh", "api") and "/rules/branches/main" in comando[2] and self.do_ruleset is not None:
+            return json.dumps(self.do_ruleset)
         if comando[:2] == ("gh", "api"):
             if self.sem_protecao:
                 raise crew.Fail("pronto", "gh api: " + self.sem_protecao)
@@ -111,13 +128,27 @@ class Pronto(unittest.TestCase):
         self.recusa("não terminou em 60 min: Freios")
 
     def test_repo_sem_protecao_vale_o_que_rodou_mas_nunca_zero_checks(self):
-        for resposta in ("HTTP 404", "Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)"):
+        for resposta in (
+            "HTTP 404",
+            "Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)",
+        ):
             with self.subTest(resposta):
                 self.sem_protecao = resposta
                 self.assertTrue(self.pedir()["ok"])
         self.avisos.clear()
         self.pr["statusCheckRollup"] = []
         self.recusa("nenhum check começou")
+
+    def test_main_protegida_por_ruleset_continua_exigindo_os_checks_dela(self):
+        checks = [dict(context="Testes"), dict(context=self.pronto.REGISTRO)]
+        self.sem_protecao = "Branch not protected (HTTP 404)"
+        self.do_ruleset = [
+            dict(type="deletion"),
+            dict(type="required_status_checks", parameters=dict(required_status_checks=checks)),
+        ]
+        self.recusa("não terminou em 60 min: Testes")
+        self.pr["statusCheckRollup"].append(check("Testes"))
+        self.assertTrue(self.pedir()["ok"])
 
     def test_outro_403_ao_ler_a_protecao_recusa(self):
         self.sem_protecao = "Resource not accessible by personal access token (HTTP 403)"

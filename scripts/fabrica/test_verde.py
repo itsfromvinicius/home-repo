@@ -15,7 +15,6 @@ class Verde(unittest.TestCase):
         self.api.pr["labels"] = []
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
-        self.enterContext(patch.object(passo, "entrada_na_base", return_value="2026-01-01"))
 
     def conferir(self, esperado, motivo=""):
         ok, texto = regra.decidir(self.pr)
@@ -85,10 +84,22 @@ class Verde(unittest.TestCase):
             self.assertFalse(self.auto())
             ler.assert_not_called()
 
-    def test_grave_antiga_nao_arma_nem_ao_sair_de_rascunho(self):
+    def test_antiga_com_clean_atual_arma(self):
         self.api.pr["created_at"] = "2024-01-01T00:00:00Z"
         self.api.arquivos = [{"filename": "scripts/freios/graves.py"}]
-        self.assertFalse(self.auto("ready_for_review"))
+        self.assertEqual(("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD), self.auto("edited"))
+
+    def test_antiga_com_clean_vencido_pede_revisao(self):
+        self.api.pr["created_at"] = "2024-01-01T00:00:00Z"
+        anterior = "f" * 40
+        self.api.revisoes = [dict(registro(anterior), commit_id=anterior)]
+        self.api.execucoes["agent-review.yml"] = ["success"]
+        self.assertIn("agent:review", self.auto("ready_for_review"))
+
+    def test_antiga_de_fork_nao_entra(self):
+        self.api.pr["created_at"] = "2024-01-01T00:00:00Z"
+        self.api.pr["head"]["repo"]["full_name"] = "fork/outro"
+        self.assertFalse(self.auto("edited"))
 
     def test_unico_clean_independente_e_prova_no_head_grave(self):
         self.pr.arquivos = ["scripts/freios/graves.py"]

@@ -6,7 +6,7 @@ on:
       - Agent — Review A Pull Request
       - Agent — Fix A Pull Request
     types: [completed]
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled]
 
@@ -19,7 +19,7 @@ jobs:
       group: agent-loop-${{ github.event.pull_request.number || github.event.workflow_run.head_branch }}-${{ github.event.action }}
       cancel-in-progress: false
     if: >-
-      (github.event_name == 'pull_request_target'
+      (github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository)
       || (vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
         && github.event.workflow_run.head_repository.full_name == github.repository
