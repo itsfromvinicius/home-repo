@@ -97,6 +97,15 @@ class WorkflowFreios(unittest.TestCase):
         exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
 
+    def exigir_imagem(self, job):
+        dependencias = (RAIZ / "scripts/video/requirements.txt").read_text(encoding="utf-8")
+        (versao,) = re.findall(r"^playwright==([\d.]+)$", dependencias, re.M)
+        imagem = f"container: mcr.microsoft.com/playwright/python:v{versao}-noble"
+        self.assertRegex(job, rf"(?m)^    {re.escape(imagem)}@sha256:[0-9a-f]{{64}}$")
+        self.assertIn(f'test "$pacote" = "playwright=={versao}"', job)
+        self.assertIn('python -m pip install --disable-pip-version-check "$pacote"', job)
+        self.assertNotIn("playwright install", job)
+
     def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_da_matriz_comum(self):
         matriz = self.texto.split("\n  testes:\n")[1].split("\n\n")[0]
         self.assertIn('ROBO_EM_JOB_PROPRIO: "1"', matriz)
@@ -105,14 +114,18 @@ class WorkflowFreios(unittest.TestCase):
         job = self.texto.split("\n  robo:\n")[1].split("\n\n")[0]
         antes = job.removesuffix("run: " + comando)
         self.assertTrue(job.endswith("run: " + comando))
-        self.assertIn("python -m playwright install --with-deps chromium", antes)
+        self.exigir_imagem(antes)
+        self.assertIn("apt-get update", antes)
+        self.assertIn("timeout-minutes: 10", antes)
         self.assertIn("install -y --no-install-recommends ffmpeg", antes)
         self.assertIn("ffmpeg -version", antes)
         self.assertNotIn("continue-on-error", job)
 
     def test_o_navegador_roda_os_testes_do_x_e_reprova_se_algum_for_pulado(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
-        self.assertIn("python -m playwright install --with-deps chromium webkit", job)
+        self.exigir_imagem(job)
+        self.assertIn("VOTAR_CHROMIUM=", job)
+        self.assertIn("timeout-minutes: 15", job)
         self.assertIn("PARTE: ${{ matrix.parte }}/5\n", job)
         self.assertIn("parte: [1, 2, 3, 4, 5]\n", job)
         comando = "python -m scripts.freios.aberturas python -m unittest -v scripts.freios.navegador"
