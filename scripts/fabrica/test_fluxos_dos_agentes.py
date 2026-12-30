@@ -267,6 +267,13 @@ class Fluxos(unittest.TestCase):
             self.assertNotIn("agent:loop", jobs(nome)[1]["liberar"])
         self.assertIn("steps.liberar.outputs.limpo", jobs("review")[1]["liberar"])
 
+    def test_nenhum_fluxo_usa_o_evento_que_o_github_barra_em_repo_publico(self):
+        fluxos = sorted((RAIZ / ".github/workflows").glob("*.y*ml"))
+        self.assertTrue(fluxos)
+        for um in fluxos:
+            with self.subTest(fluxo=um.name):
+                self.assertNotIn("pull_request_target", um.read_text(encoding="utf-8"))
+
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
         texto, partes = jobs("loop")
         self.assertEqual(["next-step"], list(partes))
@@ -274,7 +281,8 @@ class Fluxos(unittest.TestCase):
         self.assertIn("    concurrency:\n      group: agent-loop-", partes["next-step"])
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
-        self.assertIn("pull_request_target:", texto)
+        self.assertIn("\n  pull_request:\n    branches: [main]\n", texto)
+        self.assertIn("github.event_name == 'pull_request'\n", texto)
         self.assertIn("opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled", texto)
         self.assertIn("github.event.workflow_run.conclusion == 'failure'", texto)
         self.assertNotIn("agent:loop", texto)
