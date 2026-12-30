@@ -4,7 +4,7 @@ from unittest.mock import patch, Mock
 from scripts.fabrica import passo, entrada
 from scripts.fabrica.test_passo import HEAD, REPO, RAMO, VELHO, GitHub, registro, ACHADO, SEM_PROVA, PROVA_DEPOIS
 from scripts.freios import registro_da_pr as regra
-from scripts.freios.github_api import registro_datado
+from scripts.freios.github_api import ErroDoGitHub, registro_datado
 
 
 class Grave(unittest.TestCase):
@@ -108,10 +108,32 @@ class Ciclo(unittest.TestCase):
 
     def sincronizar_merge_puro(self):
         self.api.pr["auto_merge"] = True
+        self.gh.side_effect = self.desligar_auto
         env = dict(ACAO="synchronize", PR="12", ATOR="dono", ATOR_ID="1", ANTES="c" * 40, HEAD_SHA=HEAD, LIGADA="true")
         with patch.object(passo, "Cliente", return_value=self.api), patch.object(passo, "subprocess") as git:
             git.run.side_effect = [Mock(stdout=s) for s in ("", f"{env['ANTES']} {VELHO}", "igual", "igual")]
             passo.main(env)
+
+    def desligar_auto(self, *args):
+        if args[-1] == "--disable-auto":
+            self.api.pr["auto_merge"] = None
+
+    def conferir_falha_de_leitura(self, motivo):
+        for travada in (False, True):
+            with self.subTest(travada=travada):
+                self.api.pr["labels"] = [{"name": "needs-a-human"}] if travada else []
+                self.gh.reset_mock()
+                with self.assertRaisesRegex(ErroDoGitHub, motivo):
+                    self.sincronizar_merge_puro()
+                self.gh.assert_called_once_with("pr", "merge", "12", "--disable-auto")
+
+    def test_merge_puro_desarma_antes_da_lista_incompleta(self):
+        self.api.pr["changed_files"] = len(self.api.arquivos) + 1
+        self.conferir_falha_de_leitura("lista de arquivos incompleta")
+
+    def test_merge_puro_desarma_antes_do_erro_503(self):
+        with patch.object(self.api, "todas", side_effect=ErroDoGitHub("503")):
+            self.conferir_falha_de_leitura("503")
 
     def test_merge_puro_preserva_espera_so_com_clean_anterior(self):
         anterior = "c" * 40
