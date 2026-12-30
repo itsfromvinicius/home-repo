@@ -2,7 +2,6 @@ import json
 import re
 import threading
 
-from scripts.fabrica import porteiro
 from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
@@ -181,41 +180,50 @@ def lista(plano, selo, fonte):
     return texto
 
 
-def prs_da_tarefa(cliente, numero):
-    for evento in cliente.todas(f"issues/{numero}/timeline"):
-        if evento.get("event") != "cross-referenced":
-            continue
-        item = evento.get("source", {}).get("issue", {})
-        rota = f"pulls/{item.get('number')}"
-        if (item.get("pull_request") or {}).get("url") != f"https://api.github.com/repos/{cliente.repositorio}/{rota}":
-            continue
-        pr = cliente.pedir("GET", rota)
-        if pr["head"]["ref"].startswith(f"agent/issue-{numero}-") and porteiro.da_fabrica(pr, cliente.repositorio):
-            yield pr
+FECHAMENTO = """
+query($dono:String!, $repo:String!, $numero:Int!) {
+  repository(owner:$dono, name:$repo) {
+    issue(number:$numero) {
+      timelineItems(last:1, itemTypes:[CLOSED_EVENT, REOPENED_EVENT]) {
+        nodes { ... on ClosedEvent { createdAt closer { ... on PullRequest {
+          number repository { nameWithOwner }
+          closingIssuesReferences(first:100) { nodes { number repository { nameWithOwner } } }
+        } } } }
+      }
+    }
+  }
+}
+"""
 
 
-def pr_mesclada(cliente, item, fechamento=None):
-    if item["state"] != "closed" or item.get("state_reason") != "completed":
+def prova_da_pr(cliente, tarefa):
+    if tarefa["state"] != "closed" or tarefa.get("state_reason") != "completed" or not tarefa.get("closed_at"):
         return None
-    if fechamento is not None:
-        sha, prs = None, [fechamento]
-    else:
-        eventos = cliente.todas(f"issues/{item['number']}/events")
-        sha = next((e.get("commit_id") for e in reversed(eventos) if e["event"] == "closed"), None)
-        prs = cliente.todas(f"commits/{sha}/pulls") if sha else prs_da_tarefa(cliente, item["number"])
-    for pr in prs:
-        if (
-            pr.get("merged_at")
-            and (not sha or pr["merge_commit_sha"] == sha)
-            and pr["base"]["ref"] == "main"
-            and pr["base"]["repo"]["full_name"] == cliente.repositorio
-        ):
-            return pr
-    return None
+    dono, repo = cliente.repositorio.split("/")
+    numero = tarefa["number"]
+    resposta = cliente.graphql(FECHAMENTO, dict(dono=dono, repo=repo, numero=numero))
+    eventos = resposta["repository"]["issue"]["timelineItems"]["nodes"]
+    if not eventos or not eventos[0].get("createdAt") or eventos[0]["createdAt"] != tarefa["closed_at"]:
+        return None
+    origem = eventos[0].get("closer")
+    casa = {"nameWithOwner": cliente.repositorio}
+    if not origem or origem.get("repository") != casa:
+        return None
+    if dict(number=numero, repository=casa) not in origem["closingIssuesReferences"]["nodes"]:
+        return None
+    pr = cliente.pedir("GET", f"pulls/{origem['number']}")
+    url = re.escape(f"https://github.com/{cliente.repositorio}/issues/")
+    if not re.search(rf"(?im)^closes (?:#|{url}){numero}\s*$", pr.get("body") or ""):
+        return None
+    if pr["number"] != origem["number"]:
+        return None
+    return pr if local_na_main(pr, cliente.repositorio) else None
 
 
-def mesclada(cliente, item):
-    return pr_mesclada(cliente, item) is not None
+def local_na_main(pr, repositorio):
+    if not pr.get("merged_at") or (pr.get("base") or {}).get("ref") != "main":
+        return False
+    return all(((pr.get(lado) or {}).get("repo") or {}).get("full_name") == repositorio for lado in ("base", "head"))
 
 
 def avulsa(cliente, numero, bloqueios=None):
@@ -276,6 +284,7 @@ def livre(cliente, corpo, numero, bloqueios=None):
         return False
     comentarios = cliente.todas(pai + "/comments")
     try:
+        exigir(spec["body"], comentarios)
         atuais = vigentes(cliente, spec, comentarios)
         fonte = origem(cliente.repositorio, spec, atuais)
         registros = [c for c in comentarios if c["body"].startswith((FIM, PLANO)) and escreve(cliente, c["user"])]
@@ -293,7 +302,7 @@ def livre(cliente, corpo, numero, bloqueios=None):
     if bloqueios is None:
         bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
     esperados = {ids[i - 1] for i in fatia["depende"]}
-    return esperados == {b["number"] for b in bloqueios} and all(mesclada(cliente, b) for b in bloqueios)
+    return esperados == {b["number"] for b in bloqueios} and all(prova_da_pr(cliente, b) for b in bloqueios)
 
 
 def retomar(cliente, numero, plano, salvo):
@@ -341,6 +350,13 @@ def criar(gravar, dados, comentarios, execucao):
     return gravar("issues", dados)
 
 
+def prever_tarefas(confirmada, plano):
+    anteriores = {}
+    for i, fatia in enumerate(plano, 1):
+        tarefa(confirmada, i, fatia, anteriores)
+        anteriores[i] = {"number": "9" * 20}
+
+
 def publicar(cliente, pedido, proposta, execucao):
     numero, selo, autor = pedido
     rota = f"issues/{numero}"
@@ -360,6 +376,7 @@ def publicar(cliente, pedido, proposta, execucao):
         return cliente.pedir("POST", caminho, dados)
 
     if salvo is None:
+        prever_tarefas((spec, fonte), plano)
         gravar(rota + "/comments", {"body": lista(plano, selo, fonte)})
     for i, fatia in enumerate(plano, 1):
         dados = tarefa((spec, fonte), i, fatia, tarefas)

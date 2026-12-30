@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+from itertools import chain
 from pathlib import Path
 from urllib.parse import quote
 
@@ -122,8 +123,11 @@ def recusa_do_pedido(cliente, evento, mapa, ambiente):
     return None
 
 
-def spec_existente(cliente, numero):
-    for um in issues(cliente):
+RESERVA = "<!-- criacao-da-spec-do-mapa -->"
+
+
+def spec_existente(cliente, numero, filhas=()):
+    for um in chain(filhas, issues(cliente)):
         if um.get("pull_request") or marca(numero) not in (um.get("body") or ""):
             continue
         if robo(um) or um.get("author_association") in DA_CASA:
@@ -161,6 +165,8 @@ def publicar(cliente, mapa, dados, ambiente):
         or corpo.count("<!-- perguntas-da-spec:") != bool(perguntas)
     ):
         raise Recusa("tamanho ou identificação da spec inválidos")
+    aviso = f"{RESERVA}\nCriação da spec reservada. Se faltar o link, confira antes de repetir."
+    cliente.pedir("POST", f"issues/{mapa['number']}/comments", {"body": aviso})
     nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo, "parent_issue_id": mapa["id"]})
     link = f"https://github.com/{cliente.repositorio}/issues/{nova['number']}"
     if perguntas:
@@ -188,9 +194,14 @@ def responder(cliente, evento, mapa, ambiente):
     numero = mapa["number"]
     if motivos := pendencias(mapa, fase == "publicar"):
         raise Recusa("\n\n" + lista(motivos))
-    if existente := spec_existente(cliente, numero):
-        return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
     filhas = cliente.todas(f"issues/{numero}/sub_issues")
+    if len(filhas) != mapa["sub_issues_summary"]["total"] or len({f["number"] for f in filhas}) != len(filhas):
+        raise Recusa("lista de filhas incompleta")
+    if existente := spec_existente(cliente, numero, filhas):
+        return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
+    comentarios = cliente.todas(f"issues/{numero}/comments")
+    if any(robo(c) and c["body"].startswith(RESERVA) for c in comentarios):
+        raise Recusa("criação da spec incerta; confira a reserva antes de repetir")
     if abertas := filhas_abertas(filhas):
         raise Recusa("\n\n" + lista(abertas))
     dados = fontes(cliente, mapa, filhas)

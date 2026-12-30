@@ -14,7 +14,7 @@ Use `agent:implement-spec` na spec, não no mapa. A etiqueta **não inicia const
 
 ## Se parar
 
-Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a criação ficar incerta:
+Antes de salvar o plano, a Fábrica verifica se cada tarefa cabe numa issue, reservando espaço para os números das dependências. Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a criação ficar incerta:
 
 1. Aguarde o fim da execução indicada na reserva. Confira no log da publicação se o pedido de criação chegou ao GitHub. Procure a tarefa nas issues abertas e fechadas, inclusive sem vínculo, pelo título `#<spec> · <índice>:` e pela marca `tarefa-da-spec` no corpo. Compare a versão e o índice com o plano e confira as filhas da spec.
 2. Se encontrou a tarefa, preserve a reserva e a issue. Retome para recuperar os vínculos. Se houver divergência ou ainda não souber se a criação ocorreu, pare e peça conferência. Uma busca vazia ou uma resposta perdida não comprovam que nada foi criado.
@@ -26,6 +26,6 @@ Para retomar, remova `agent:implement-spec` se necessário e aplique novamente. 
 
 Se a spec mudou durante a publicação, confira as tarefas existentes. O GitHub grava uma issue por vez e pode ter criado uma filha antes de detectar a mudança. O publicador confere novamente a versão e o aceite antes da próxima escrita. A construção fica bloqueada enquanto a divisão estiver incompleta.
 
-Para construir, peça separadamente na **filha**. Na fila e na admissão direta, a dependência precisa estar concluída com o commit de uma PR mesclada na `main` deste repositório. Quando o evento de fechamento não tem commit, vale a PR mesclada da Fábrica vinculada à tarefa pelo ramo e pela referência na linha do tempo. Fechar à mão, abrir uma PR ou remover a relação não libera a dependente.
+Para construir, peça separadamente na **filha**. Na fila e na admissão direta, vale a mesma [prova da cadeia](fechar-cadeia.md): o último fechamento da dependência deve vir da PR com `Closes`, mesclada na `main`, com origem e destino neste repositório. `Refs` não basta. Fechar à mão, abrir uma PR ou remover a relação não libera a dependente.
 
 Ensaio sem publicar: `python -m unittest scripts.fabrica.test_mapa_ate_entrega scripts.fabrica.test_escopo_spec scripts.fabrica.test_divisao scripts.fabrica.test_retomada_spec`.

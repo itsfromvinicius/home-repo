@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from scripts.fabrica import cadeia, divisao, estado, spec_do_mapa
 from scripts.fabrica.entrega import Recusa
+from scripts.fabrica.simulador import Interrompido
 from scripts.fabrica.test_cadeia import API, BOT, MAPA, Rede
 from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, LISTA, PAI
 
@@ -16,6 +17,7 @@ class Mapa(Rede):
         r[LISTA].clear()
         r[MAPA] = dict(
             id=1010,
+            sub_issues_summary={"total": 2},
             number=1,
             title="Responder",
             state="open",
@@ -29,15 +31,19 @@ class Mapa(Rede):
             r[ETAPAS].append(
                 dict(number=n, title=titulo, state="closed", repository_url=API, parent_issue_url=f"{API}/{MAPA}")
             )
+            r[f"issues/{n}"] = r[ETAPAS][-1]
             r[f"issues/{n}/comments"] = []
 
     def _pela_api(self, metodo, rota, corpo):
         nova = super()._pela_api(metodo, rota, corpo)
         if metodo == "POST" and rota == "issues" and nova["number"] == 2:
-            nova.update(user=BOT, labels=[])
+            nova.update(user=BOT, labels=[], html_url="https://github.com/dono/repo/issues/2")
             if corpo.get("parent_issue_id") == self.recursos[MAPA]["id"]:
                 nova["parent_issue_url"] = f"{API}/{MAPA}"
                 self.recursos[ETAPAS].append(nova)
+                self.recursos[MAPA]["sub_issues_summary"]["total"] += 1
+        if rota == MAPA + "/comments" and metodo == "POST":
+            self.recursos[rota][-1]["user"] = BOT
         if rota == COMENTARIOS and not self.recursos[PAI]["labels"]:
             self.recursos[COMENTARIOS][-1]["user"] = BOT
         return nova
@@ -68,6 +74,50 @@ class Mapa(Rede):
 
 
 class MapaAteEntrega(unittest.TestCase):
+    def test_criacao_incerta_nao_repete_com_duas_listas_atrasadas(self):
+        for total in (2, 3):
+            api = Mapa()
+
+            def cortar(metodo, rota, dados=None, api=api):
+                if metodo == "POST" and rota == "issues":
+                    api.interromper_apos_gravar()
+                return Mapa.pedir(api, metodo, rota, dados)
+
+            with patch.object(api, "pedir", cortar), self.assertRaises(Interrompido):
+                api.gerar_spec()
+            api.recursos[LISTA].clear()
+            api.recursos[ETAPAS].pop()
+            api.recursos[MAPA]["sub_issues_summary"]["total"] = total
+            with self.subTest(total=total), self.assertRaises(Recusa):
+                api.gerar_spec()
+            self.assertEqual(sum(r == "issues" for _, r, _ in api.efeitos), 1)
+
+    def test_filha_visivel_so_na_arvore_nao_gera_outra_spec(self):
+        api = Mapa()
+        api.gerar_spec()
+        api.recursos[LISTA].clear()
+        api.efeitos.clear()
+        api.gerar_spec()
+        self.assertFalse(api.efeitos)
+
+    def test_perguntas_perdidas_apos_divisao_barram_admissao_e_cadeia(self):
+        api = Mapa()
+        api.gerar_spec()
+        r = api.recursos
+        r[PAI]["labels"] = [dict(name=divisao.ETIQUETA)]
+        api.confirmar()
+        api.dividir()
+        api.atualizar_arvore()
+        api.concluir(3)
+        api.concluir(4)
+        api.efeitos.clear()
+        perguntas = r[COMENTARIOS].pop(0)
+        for comentarios in ([], [dict(perguntas, body="mudou")]):
+            with patch.dict(r, {COMENTARIOS: comentarios + r[COMENTARIOS]}):
+                self.assertFalse(divisao.livre(api, r["issues/3"]["body"], 3))
+                cadeia.reconciliar(api, 3)
+                self.assertFalse(api.efeitos)
+
     def test_do_mapa_ate_a_reabertura(self):
         api = Mapa()
         r = api.recursos

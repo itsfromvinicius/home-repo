@@ -62,6 +62,7 @@ jobs:
           name: entrada
           path: ${{ runner.temp }}
       - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - run: bash scripts/fabrica/blindar.sh
       - name: Redigir apenas com leitura do repositório
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

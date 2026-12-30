@@ -258,6 +258,7 @@ class Divisao(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", texto)
         modelo = texto.split("\n  modelo:")[1].split("\n  publicar:")[0]
         self.assertNotIn("FACTORY_PAT", modelo)
+        self.assertLess(modelo.index("bash scripts/fabrica/blindar.sh"), modelo.index("claude -p"))
         self.assertIn("--tools Read,Glob,Grep --permission-mode dontAsk", modelo)
         self.assertIn("--strict-mcp-config", modelo)
 
@@ -357,9 +358,21 @@ class Divisao(unittest.TestCase):
         gh.recursos[COMENTARIOS].pop(0)
         self.assertFalse(divisao.livre(gh, corpo, 3))
 
-    def test_fabrica_usa_refs_e_fecha_sem_commit_mas_com_pr_mesclada(self):
+    def test_ultima_tarefa_grande_demais_nao_deixa_plano(self):
         gh = GitHub()
-        item = {"number": 3, "state": "closed", "state_reason": "completed"}
+        gh.confirmar()
+        with self.assertRaisesRegex(Recusa, "não cabe"):
+            gh.dividir([PLANO[0], dict(PLANO[1], criterios=["x"] * 10000)])
+        self.assertFalse(gh.efeitos)
+        gh.dividir()
+        gh.conferir(self)
+
+    def test_refs_e_fechamento_manual_nao_liberam_dependente(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir()
+        item = gh.recursos["issues/3"]
+        item.update(state="closed", state_reason="completed", closed_at="hoje")
         gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
         ref = {"number": 9, "pull_request": {"url": "https://api.github.com/repos/dono/repo/pulls/9"}}
         gh.recursos["issues/3/timeline"] = [{"event": "cross-referenced", "source": {"issue": ref}}]
@@ -367,14 +380,21 @@ class Divisao(unittest.TestCase):
             "merged_at": None,
             "head": {"repo": {"full_name": gh.repositorio}, "ref": "agent/issue-3-99"},
             "base": {"repo": {"full_name": gh.repositorio}, "ref": "main"},
-            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
+            "body": "Refs #3\n\nBuilt unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
         }
         gh.recursos["pulls/9"] = pr
-        self.assertFalse(divisao.mesclada(gh, item))
+        self.assertIsNone(divisao.prova_da_pr(gh, item))
         pr["merged_at"] = "hoje"
-        self.assertTrue(divisao.mesclada(gh, item))
-        pr["head"]["ref"] = "agent/issue-20-99"
-        self.assertFalse(divisao.mesclada(gh, item))
+        with patch.object(
+            gh,
+            "graphql",
+            side_effect=lambda q, v: (
+                {"repository": {"issue": {"timelineItems": {"nodes": [{"createdAt": "hoje", "closer": None}]}}}}
+                if "ClosedEvent" in q
+                else GitHub.graphql(gh, q, v)
+            ),
+        ):
+            self.assertFalse(divisao.livre(gh, gh.recursos["issues/4"]["body"], 4))
 
     def test_fechada_sem_mescla_nao_libera(self):
         gh = GitHub()
@@ -387,17 +407,6 @@ class Divisao(unittest.TestCase):
         gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
         gh.recursos["issues/3/timeline"] = []
         self.assertFalse(fila.livres(gh, [pedido], 1))
-        gh.recursos["issues/3/events"].append({"event": "closed", "commit_id": "abc"})
-        gh.recursos["commits/abc/pulls"] = [
-            {
-                "merged_at": "hoje",
-                "merge_commit_sha": "abc",
-                "base": {"repo": {"full_name": gh.repositorio}, "ref": "main"},
-            }
-        ]
-        self.assertEqual(fila.livres(gh, [pedido], 1), {4})
-        self.assertTrue(divisao.livre(gh, pedido.corpo, 4))
-        gh.recursos["commits/abc/pulls"][0]["merged_at"] = None
         self.assertFalse(divisao.livre(gh, pedido.corpo, 4))
         gh.recursos[BLOQUEIOS] = []
         self.assertFalse(divisao.livre(gh, pedido.corpo, 4))

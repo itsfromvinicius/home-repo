@@ -57,6 +57,7 @@ class GitHub:
         self.issues = [
             {
                 "id": 1010,
+                "sub_issues_summary": {"total": len(filhas)},
                 "number": 10,
                 "state": "open",
                 "title": "Guardar [arquivos]",
@@ -425,7 +426,7 @@ Texto solto
         self.assertIn(f"[Ticket 16]({URL}/16) fechou sem linha no mapa. O que ficou decidido?", perguntas)
         for coberto in (11, 12, 13, 17):
             self.assertNotIn(f"Ticket {coberto}", perguntas)
-        self.assertIn(f"{URL}/21", github.comentarios[0])
+        self.assertIn(f"{URL}/21", github.comentarios[-1])
 
     def test_cor_nao_e_issue_e_secoes_da_skill_estao_presentes(self):
         github = GitHub(corpo="## Decisions so far\n- Cor #123456\n")

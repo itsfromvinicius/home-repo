@@ -133,7 +133,7 @@ class Conjunto(unittest.TestCase):
         terceira = gh.recursos["issues/5"]
         self.assertIn("exportar o histórico", terceira["title"])
         self.assertNotIn("responder no celular", terceira["body"])
-        with patch.object(divisao, "mesclada", return_value=True):
+        with patch.object(divisao, "prova_da_pr", return_value=True):
             self.assertTrue(divisao.livre(gh, terceira["body"], 5, [{"number": 4}]))
             self.assertFalse(divisao.livre(gh, terceira["body"], 5, [{"number": 3}]))
 

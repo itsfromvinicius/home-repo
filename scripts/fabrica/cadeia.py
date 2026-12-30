@@ -1,24 +1,11 @@
 import os
-import re
 import time
 
 from scripts.fabrica import divisao
+from scripts.fabrica.sintese_mapa import robo
 from scripts.freios.github_api import Cliente
 
-FECHAMENTO = """
-query($dono:String!, $repo:String!, $numero:Int!) {
-  repository(owner:$dono, name:$repo) {
-    issue(number:$numero) {
-      timelineItems(last:1, itemTypes:[CLOSED_EVENT, REOPENED_EVENT]) {
-        nodes { ... on ClosedEvent { createdAt closer { ... on PullRequest {
-          number repository { nameWithOwner }
-          closingIssuesReferences(first:100) { nodes { number repository { nameWithOwner } } }
-        } } } }
-      }
-    }
-  }
-}
-"""
+AVISO = "A cadeia mudou ou a escrita ainda não foi confirmada. Repita a execução."
 
 
 def entrega(cliente, tarefa):
@@ -33,32 +20,10 @@ def entrega(cliente, tarefa):
             atual = cliente.pedir("GET", f"issues/{tarefa['number']}")
             if any(atual[k] != tarefa[k] for k in ("state", "state_reason", "closed_at")) or time.monotonic() >= limite:
                 break
-        pr = prova_da_pr(cliente, tarefa)
+        pr = divisao.prova_da_pr(cliente, tarefa)
         if pr:
             return pr if not pausa or time.monotonic() < limite else None
     return None
-
-
-def prova_da_pr(cliente, tarefa):
-    dono, repo = cliente.repositorio.split("/")
-    numero = tarefa["number"]
-    resposta = cliente.graphql(FECHAMENTO, dict(dono=dono, repo=repo, numero=numero))
-    eventos = resposta["repository"]["issue"]["timelineItems"]["nodes"]
-    if not eventos or not eventos[0].get("createdAt") or eventos[0]["createdAt"] != tarefa["closed_at"]:
-        return None
-    origem = eventos[0].get("closer")
-    casa = {"nameWithOwner": cliente.repositorio}
-    if not origem or origem.get("repository") != casa:
-        return None
-    if dict(number=numero, repository=casa) not in origem["closingIssuesReferences"]["nodes"]:
-        return None
-    pr = cliente.pedir("GET", f"pulls/{origem['number']}")
-    url = re.escape(f"https://github.com/{cliente.repositorio}/issues/")
-    if not re.search(rf"(?im)^closes (?:#|{url}){numero}\s*$", pr.get("body") or ""):
-        return None
-    if pr["number"] != origem["number"]:
-        return None
-    return divisao.pr_mesclada(cliente, tarefa, pr)
 
 
 def pai(cliente, item):
@@ -75,10 +40,21 @@ def filhas(cliente, item):
     lista = cliente.todas(rota + "/sub_issues")
     casa = f"https://api.github.com/repos/{cliente.repositorio}"
     if len(lista) != item["sub_issues_summary"]["total"] or len({f["number"] for f in lista}) != len(lista):
-        return []
-    if any(f.get("repository_url") != casa or f.get("parent_issue_url") != f"{casa}/{rota}" for f in lista):
-        return []
-    return lista
+        raise RuntimeError(AVISO)
+    atuais = []
+    for filha in lista:
+        if filha.get("repository_url") != casa or filha.get("parent_issue_url") != f"{casa}/{rota}":
+            raise RuntimeError(AVISO)
+        atual = cliente.pedir("GET", f"issues/{filha['number']}")
+        conferir(atual, filha)
+        atuais.append(atual)
+    return atuais
+
+
+def conferir(atual, anterior):
+    for campo in ("number", "state", "state_reason", "closed_at", "parent_issue_url"):
+        if atual.get(campo) != anterior.get(campo):
+            raise RuntimeError(AVISO)
 
 
 def mapa(item):
@@ -89,6 +65,8 @@ def arvore(cliente, numero):
     alvo = cliente.pedir("GET", f"issues/{numero}")
     superior = pai(cliente, alvo)
     if not superior:
+        if divisao.FATIA.search(alvo.get("body") or ""):
+            raise RuntimeError(AVISO)
         return None
     raiz = superior if mapa(superior) else pai(cliente, superior)
     if not mapa(raiz) or not divisao.escreve(cliente, raiz["user"]):
@@ -100,39 +78,72 @@ def arvore(cliente, numero):
         return None
     spec = specs[0]
     tarefas = filhas(cliente, spec)
-    if not tarefas or numero not in {f["number"] for f in ramo + tarefas}:
-        return None
+    por_numero = {f["number"]: f for f in ramo + tarefas}
+    if numero not in por_numero:
+        raise RuntimeError(AVISO)
+    conferir(por_numero[numero], alvo)
+    if superior != raiz:
+        conferir(spec, superior)
     marca = f"<!-- tarefa-da-spec:{spec['number']}:{divisao.versao(spec)}:1 -->"
     primeira = next((f for f in tarefas if (f.get("body") or "").rstrip().endswith(marca)), None)
-    if not primeira:
-        return None
-    if not divisao.livre(cliente, primeira["body"], primeira["number"]):
+    if not primeira or not divisao.livre(cliente, primeira["body"], primeira["number"]):
         return None
     return raiz, ramo, spec, tarefas
 
 
-def robo(usuario):
-    return usuario and usuario.get("id") == 41898282 and usuario.get("login") == "github-actions[bot]"
-
-
-def recibo(cliente, item, marca):
+def recibo(cliente, item):
+    marca = f"<!-- cadeia:{item['number']} -->\n"
     comentarios = cliente.todas(f"issues/{item['number']}/comments")
-    return next((c for c in comentarios if robo(c["user"]) and c["body"].startswith(marca)), None)
+    provas = [c for c in comentarios if robo(c) and c["body"].startswith(marca)]
+    if len(comentarios) != item["comments"] or len(provas) > 1:
+        raise RuntimeError(AVISO)
+    return provas[0] if provas else None
 
 
-def encerrada(cliente, item):
-    if item.get("state_reason") != "completed":
-        return False
+def ultimo_evento(cliente, item):
     eventos = cliente.todas(f"issues/{item['number']}/events")
-    ultimo = next((e for e in reversed(eventos) if e["event"] in ("closed", "reopened")), {})
-    return ultimo.get("event") == "closed" and robo(ultimo.get("actor"))
+    return next((e for e in reversed(eventos) if e["event"] in ("closed", "reopened")), {})
+
+
+class Desatualizada(RuntimeError):
+    pass
+
+
+def encerrada(cliente, item, prova):
+    if not prova or item.get("state_reason") != "completed":
+        return False
+    ultimo = ultimo_evento(cliente, item)
+    autor = item.get("closed_by") or {}
+    data = item.get("closed_at")
+    if (
+        ultimo.get("event") != "closed"
+        or not autor.get("id")
+        or autor["id"] != (ultimo.get("actor") or {}).get("id")
+        or not data
+        or data != ultimo.get("created_at")
+        or not prova.get("created_at")
+        or prova["created_at"] > data
+    ):
+        raise Desatualizada(AVISO)
+    return robo({"user": autor})
+
+
+def reaberta_por_pessoa(cliente, item):
+    evento = ultimo_evento(cliente, item)
+    if not evento and item.get("state_reason") != "reopened":
+        return False
+    if evento.get("event") != "reopened" or not evento.get("actor"):
+        raise Desatualizada(AVISO)
+    return not robo({"user": evento["actor"]})
 
 
 def fechar(cliente, item, texto):
     rota = f"issues/{item['number']}"
     marca = f"<!-- cadeia:{item['number']} -->\n"
     corpo = marca + texto
-    anterior = recibo(cliente, item, marca)
+    if reaberta_por_pessoa(cliente, item):
+        return None
+    anterior = recibo(cliente, item)
     if not anterior:
         return "POST", rota + "/comments", {"body": corpo}
     if anterior["body"] != corpo:
@@ -140,10 +151,10 @@ def fechar(cliente, item, texto):
     return "PATCH", rota, {"state": "closed", "state_reason": "completed"}
 
 
-def reabrir(cliente, spec, raiz):
-    for item in (spec, raiz):
+def reabrir(cliente, *itens):
+    for item in itens:
         n = item["number"]
-        if item["state"] == "closed" and recibo(cliente, item, f"<!-- cadeia:{n} -->\n") and encerrada(cliente, item):
+        if item["state"] == "closed" and encerrada(cliente, item, recibo(cliente, item)):
             return "PATCH", f"issues/{n}", {"state": "open", "state_reason": "reopened"}
     return None
 
@@ -152,6 +163,8 @@ def proximo(cliente, dados):
     raiz, ramo, spec, tarefas = dados
     if any(t["state"] == "open" for t in tarefas):
         return reabrir(cliente, spec, raiz)
+    if raiz["state"] == "closed" and any(f["state"] == "open" for f in ramo):
+        return reabrir(cliente, raiz)
     links = []
     for tarefa in tarefas:
         pr = entrega(cliente, tarefa)
@@ -164,8 +177,8 @@ def proximo(cliente, dados):
         return fechar(cliente, spec, texto)
     if raiz["state"] != "open" or any(f["state"] != "closed" for f in ramo):
         return None
-    prova = recibo(cliente, spec, f"<!-- cadeia:{spec['number']} -->\n")
-    if not prova or prova["body"].split("\n", 1)[1] != texto or not encerrada(cliente, spec):
+    prova = recibo(cliente, spec)
+    if not prova or prova["body"].split("\n", 1)[1] != texto or not encerrada(cliente, spec, prova):
         return None
     return fechar(cliente, raiz, f"Spec #{spec['number']} entregue. Todas as filhas do mapa foram encerradas.")
 
@@ -179,6 +192,29 @@ def continua(cliente, dados):
     )
 
 
+def confirmada(cliente, passo, resposta):
+    _, rota, dados = passo
+    if "body" in dados:
+        atual = cliente.pedir("GET", f"issues/comments/{resposta['id']}")
+        return atual["id"] == resposta["id"] and atual["body"] == dados["body"] and robo(atual)
+    atual = cliente.pedir("GET", rota)
+    if atual["state"] != dados["state"]:
+        return False
+    if atual["state"] == "closed":
+        return encerrada(cliente, atual, recibo(cliente, atual))
+    return atual.get("state_reason") == "reopened" and not reaberta_por_pessoa(cliente, atual)
+
+
+def confirmar(cliente, passo, resposta):
+    for _ in range(2):
+        try:
+            if confirmada(cliente, passo, resposta):
+                return
+        except Desatualizada:
+            continue
+    raise RuntimeError(AVISO)
+
+
 def reconciliar(cliente, numero):
     feitos = []
     for _ in range(4):
@@ -189,8 +225,8 @@ def reconciliar(cliente, numero):
         if not passo:
             return
         if passo in feitos or not continua(cliente, dados):
-            raise RuntimeError("A cadeia mudou ou a escrita ainda não foi confirmada. Repita a execução.")
-        cliente.pedir(*passo)
+            raise RuntimeError(AVISO)
+        confirmar(cliente, passo, cliente.pedir(*passo))
         feitos.append(passo)
 
 
