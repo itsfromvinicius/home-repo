@@ -65,13 +65,11 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 
 ## Etapa pedida
 
-Com `agent:explore`, pesquise, compare, meça ou prototipe sem implementar. Mock e entrevista só esperam o dono se dependerem de resposta. Jobs trocam arquivo e recusam campos reservados sem alterar o original. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja pergunta, método, comandos, saída bruta, resultado e limites em `ETAPA.md`. Abra `prototipo.html` em cópia local.
+Com `agent:explore`, pesquise, compare, meça ou prototipe sem implementar. Mock e entrevista só esperam o dono se dependerem de resposta. A [pesquisa por pedido](fabrica-pesquisa.md) descarta fotos da etapa e isola recusas. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja `ETAPA.md` e abra `prototipo.html` em cópia local.
 
-Actions verifica segredos, não nomes, como nas PRs. O lote exige repo público, só texto público dos pedidos, só login do modelo no agente e outro job para publicar. Não envie listas privadas ao runner. Na VPS vale a trava completa.
+A issue recebe o link e **Aprendizado:** “nenhuma” se nada mudar. Produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e o ramo. Estudo fora de docs.
 
-Na issue, link do ramo e **Aprendizado:** “nenhuma” se nada mudar. Decisão de produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e ramo. Estudo fora de docs.
-
-Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. Não apague o ramo. Se a criação falhar mas o GitHub confirmar o ramo exato, só essa issue recebe `agent:blocked`; o lote segue.
+Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. Não apague o ramo. Se o GitHub confirmar o ramo exato após falha, só essa issue recebe `agent:blocked`; o lote segue.
 
 ## Projeto novo
 
