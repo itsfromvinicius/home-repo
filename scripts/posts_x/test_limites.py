@@ -9,6 +9,7 @@ from unittest import mock
 
 from scripts.posts_x import fila, item, limites, redes_falsas, test_redes
 from scripts.video.conferir import base
+from scripts.video.publicar import pacote
 
 BOM = {"segundos": 30.0, "largura": 1080, "altura": 1920, "quadros": 30.0, "tamanho": 1000}
 
@@ -45,7 +46,7 @@ class Texto(unittest.TestCase):
 class Medidas(unittest.TestCase):
     def test_duracao_no_limite_e_fora_dele(self):
         for rede, menor, maior in (
-            ("youtube", 1, 180),
+            ("youtube", 1, 43200),
             ("facebook", 3, 90),
             ("instagram", 3, 900),
             ("linkedin", 3, 1800),
@@ -56,6 +57,23 @@ class Medidas(unittest.TestCase):
         for rede in ("facebook", "instagram", "linkedin"):
             self.assertIn("aqui cabe", do_video(rede, segundos=2.9), rede)
 
+    def test_pacote_pela_duracao_medida_e_pelos_lados(self):
+        for segundos, largura, esperado in (
+            (180, 720, True),
+            (180, 1280, True),
+            (180.01, 720, False),
+            (1200, 720, False),
+            (60, 1920, False),
+        ):
+            sonda = {"format": {"duration": str(segundos)}, "streams": [{"width": largura, "height": 1280}]}
+            with mock.patch.object(base, "sondar", return_value=sonda):
+                self.assertEqual(pacote.e_short(Path("v.mp4")), esperado)
+
+    def test_tamanho_da_api_do_youtube(self):
+        teto = 256 * 1024**3
+        self.assertEqual(do_video("youtube", tamanho=teto), "")
+        self.assertIn("256 GiB", do_video("youtube", tamanho=teto + 1))
+
     def test_tamanho_do_arquivo(self):
         for rede, megas in (("instagram", 300), ("linkedin", 500)):
             self.assertEqual(do_video(rede, tamanho=megas * limites.MEGA), "")
@@ -63,7 +81,7 @@ class Medidas(unittest.TestCase):
 
     def test_proporcao_e_quadros(self):
         deitado = {"largura": 1920, "altura": 1080}
-        self.assertIn("deitado", do_video("youtube", **deitado))
+        self.assertEqual(do_video("youtube", **deitado), "")
         self.assertEqual(do_video("youtube", largura=1080, altura=1080), "")
         self.assertEqual(do_video("facebook", **deitado), "")
         self.assertIn("estreito", do_video("facebook", largura=600, altura=1920))
@@ -132,6 +150,36 @@ class Medidas(unittest.TestCase):
 
 
 class NaFila(test_redes.ComRedes):
+    def test_vinte_minutos_na_api_sem_marca_de_short(self):
+        self.ligar("youtube")
+        with redes_falsas.video_medido(segundos=1200):
+            self.por("youtube")
+        self.assertEqual(self.posts()["youtube"]["titulo"], "A sink")
+        self.rodar()
+        (recebido,) = self.tubo.videos.values()
+        self.assertEqual(recebido["snippet"]["title"], "A sink")
+        self.assertEqual(recebido["bytes"], test_redes.VIDEO)
+        self.assertEqual(self.no_ar("youtube"), [test_redes.TEXTO["texto"]])
+
+    def test_recusa_antes_de_guardar_o_anexo_inteiro(self):
+        with mock.patch.object(pacote, "MAXIMO_DO_YOUTUBE", 10), self.assertRaisesRegex(ValueError, "256 GiB"):
+            self.por("youtube")
+        self.assertEqual(list((self.pasta / "anexos").iterdir()), [])
+        with self.assertRaisesRegex(ValueError, "mp4"):
+            self.por("youtube", video=b"invalido")
+
+    def test_so_youtube_nao_herda_o_teto_do_x(self):
+        with mock.patch.object(fila, "MAIOR_VIDEO", 10):
+            with self.assertRaisesRegex(ValueError, "512 MB"):
+                self.por("facebook")
+            self.por("youtube", sim=False)
+
+    def test_marca_so_para_quadrado_ou_vertical_ate_tres_minutos(self):
+        for segundos, largura, titulo in ((180, 1080, "A sink #Shorts"), (180.01, 720, "A sink"), (60, 1920, "A sink")):
+            with redes_falsas.video_medido(segundos=segundos, largura=largura, altura=1080):
+                self.por("youtube", video=test_redes.VIDEO + bytes(largura), sim=False)
+            self.assertEqual(self.posts()["youtube"]["titulo"], titulo)
+
     def test_o_que_nao_cabe_nem_entra_na_fila(self):
         with (
             redes_falsas.video_medido(segundos=120.0),

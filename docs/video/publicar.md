@@ -27,6 +27,12 @@ Um JSON com estes campos, todos obrigatórios. Os caminhos são relativos a ele.
 }
 ```
 
+## Duração e tamanho no YouTube
+
+A fila aceita vídeos comuns e Shorts. O YouTube classifica como [Short](https://support.google.com/youtube/answer/15424877) o vídeo vertical ou quadrado com até três minutos. Um vídeo horizontal ou com mais de três minutos segue como vídeo comum. A fila retira o sufixo automático ` #Shorts` do título desse corte antes da aprovação.
+
+O primeiro limite atingido vale: [12 horas](https://support.google.com/youtube/answer/71673) ou [256 GiB na API de envio](https://developers.google.com/youtube/v3/docs/videos/insert). Acima de 15 minutos, o canal precisa de verificação. Para anexos grandes, escolha apenas o YouTube; o limite do X não se aplica nesse caminho.
+
 ## As travas
 
 - **Sempre não listado.** Outro valor em `privacidade` reprova o pacote. Tornar público é do dono, no Studio: o comando não tem esse caminho.

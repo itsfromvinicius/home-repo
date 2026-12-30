@@ -1,8 +1,9 @@
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 
-from scripts.coletor import segredo
+from scripts.coletor import guarda, segredo
 from scripts.posts_x import fila, limites, texto
 from scripts.video.publicar import pacote as pacotes
 from scripts.video.publicar.api import ErroDeEnvio
@@ -92,9 +93,38 @@ def _do_pacote(pedido):
     return {"pacote": str(caminho)}, _soma_do_video(lido), {"youtube": escrito}
 
 
+def _copiar_mp4(fonte, copia):
+    soma = hashlib.sha256()
+    with copia.open("wb") as saida:
+        for bloco in iter(lambda: fonte.read(4 * pacotes.MIB), b""):
+            if fonte.tell() > pacotes.MAXIMO_DO_YOUTUBE:
+                raise ValueError("o vídeo ultrapassa 256 GiB")
+            soma.update(bloco)
+            saida.write(bloco)
+    return soma.hexdigest()[:16] + ".mp4"
+
+
+def _anexo_do_youtube(origem, pasta):
+    destino = guarda.pasta_privada(pasta / "anexos")
+    if origem.stat().st_size > pacotes.MAXIMO_DO_YOUTUBE:
+        raise ValueError("o vídeo ultrapassa 256 GiB")
+    with origem.open("rb") as fonte, tempfile.TemporaryDirectory(dir=destino) as temporaria:
+        if origem.suffix.lower() != ".mp4" or not fila.eh_video(fonte.read(8)):
+            raise ValueError("para o YouTube use um arquivo .mp4")
+        fonte.seek(0)
+        copia = Path(temporaria) / "video.mp4"
+        nome = _copiar_mp4(fonte, copia)
+        copia.chmod(0o600)
+        copia.replace(destino / nome)
+    return nome
+
+
 def _conteudo(pedido, pasta):
     if pedido.get("pacote"):
         return _do_pacote(pedido)
+    if set(pedido["redes"]) == {"youtube"}:
+        nome = _anexo_do_youtube(Path(pedido["anexo"]), pasta)
+        return {"anexo": nome}, Path(nome).stem, pedido["redes"]
     nome, dados = fila._guardar_anexo(Path(pedido["anexo"]), pasta)
     if not fila.eh_video(dados):
         raise ValueError("para as redes de vídeo o anexo precisa ser .mp4")
@@ -145,6 +175,8 @@ def incluir(estado, pedido, pasta, agora):
             "peca": pedido.get("peca") or soma,
             "soma": soma,
         }
+        if rede == "youtube" and video and not pacotes.formato_short(video.segundos, video.largura, video.altura):
+            post["titulo"] = post["titulo"].removesuffix(MARCA_DE_SHORT)
         post["mostrado"] = selo(post, pasta)
         achados = problemas(post) + (limites.problemas_do_video(rede, video) if video else [])
         if achados:

@@ -1,6 +1,8 @@
 import re
 from typing import NamedTuple
 
+from scripts.video.publicar import pacote
+
 MEGA = 1000 * 1000
 MAIOR_TEXTO = {"youtube": 5000, "facebook": 2200, "instagram": 2200, "tiktok": 2200, "linkedin": 3000}
 MAIS_NO_INSTAGRAM = {"#": 30, "@": 20}
@@ -22,7 +24,6 @@ class Limite(NamedTuple):
 
 
 VIDEO = {
-    "youtube": Limite(0, 180),
     "facebook": Limite(3, 90),
     "instagram": Limite(3, 15 * 60, 300),
     "linkedin": Limite(3, 30 * 60, 500),
@@ -90,6 +91,8 @@ def _do_facebook(video):
 
 
 def problemas_do_video(rede, video):
+    if rede == "youtube":
+        return pacote.limites_do_youtube(video.segundos, video.tamanho)
     limite = VIDEO.get(rede)
     if not limite:
         return []
@@ -98,6 +101,4 @@ def problemas_do_video(rede, video):
         achados.append(f"o vídeo tem {video.segundos:.1f} s e aqui cabe de {limite.menor_s} a {limite.maior_s} s")
     if limite.megas and video.tamanho > limite.megas * MEGA:
         achados.append(f"o vídeo tem {video.tamanho / MEGA:.0f} MB e o limite é {limite.megas} MB")
-    if rede == "youtube" and video.largura > video.altura:
-        achados.append("o vídeo está deitado e o Short precisa ser em pé ou quadrado")
     return achados + (_do_facebook(video) if rede == "facebook" else [])
