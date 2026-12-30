@@ -213,6 +213,24 @@ class Ensaio(Ligado):
         self.assertEqual(execucao["estado"], "incerto")
         self.assertNotIn("aceite", execucao)
 
+    def test_nova_resposta_interrompe_a_reserva_do_mesmo_conteudo(self):
+        self.reservar()
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        interrompido = self.gravado()
+        self.assertIn("interrompida", self.recusa(GERAL, "simular", "I1", "--revisao", 2, "entregar"))
+        self.assertEqual(self.gravado(), interrompido)
+        self.assertNotIn("inicios_simulados", interrompido)
+
+    def test_inicio_confirmado_que_sumiu_do_destinatario_nao_recomeca(self):
+        self.reservar()
+        self.assertEqual(self.passo("entregar")["estado"], "iniciado")
+        pedido = self.gravado()
+        pedido["inicios_simulados"] = []
+        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+        for passo in ("conferir", "entregar"):
+            self.assertEqual(self.passo(passo)["estado"], "incerto")
+            self.assertEqual(self.gravado()["inicios_simulados"], [])
+
     def test_entrada_nao_comprova_autoria(self):
         self.assertFalse(self.reservar()["autoria_verificada"])
         pedido = self.gravado()
