@@ -1,0 +1,126 @@
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
+
+ABRIR = "scripts/fabrica/abrir_revisao.sh"
+PASTA_PR = "working-directory: ${{ runner.temp }}/pr"
+
+
+class Preparo(unittest.TestCase):
+    def test_so_a_principal_fornece_programas_ate_entregar_o_head_ao_agente(self):
+        job = jobs("review")[1]["review"]
+        antes, depois = job.split("      - name: Review the pull request\n")
+        self.assertEqual(antes.count("actions/checkout@"), 1)
+        self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", antes)
+        self.assertNotRegex(antes, r"working-directory:|\$RUNNER_TEMP/pr|pull_request.head.sha.*\n.*ref:")
+        self.assertEqual(
+            re.findall(r"uses: ([^@\s]+)", antes),
+            [
+                "actions/checkout",
+                "actions/setup-python",
+                "actions/setup-node",
+                "actions/cache",
+                "actions/download-artifact",
+            ],
+        )
+        comandos = []
+        for bloco in antes.split("        run: ")[1:]:
+            linhas = bloco.split("\n\n")[0].splitlines()
+            comandos.extend(linha.strip() for linha in linhas if linha != "|")
+        self.assertEqual(
+            [
+                "python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt"
+                " -r scripts/video/requirements-montar.txt",
+                "npm ci --ignore-scripts --prefix scripts/freios",
+                "npm ci --ignore-scripts --prefix .sandcastle",
+                "npm install -g @anthropic-ai/claude-code@2.1.358",
+                "bash scripts/fabrica/blindar.sh",
+                "npm install -g agent-browser@0.27.0",
+                "agent-browser install",
+                'git config user.name "agent-factory[bot]"',
+                'git config user.email "48294278+itsfromvinicius@users.noreply.github.com"',
+                f"bash {ABRIR}",
+            ],
+            comandos,
+        )
+        revisar, empacotar = depois.split("      - name: Pack the commits")
+        self.assertIn(PASTA_PR, revisar)
+        self.assertIn(PASTA_PR, empacotar.split("        run:")[0])
+        self.assertIn(
+            '"$GITHUB_WORKSPACE/.sandcastle/node_modules/.bin/tsx" --tsconfig "$RUNNER_TEMP/tsconfig.json" '
+            '"$GITHUB_WORKSPACE/.sandcastle/agent-workflows/review/review.ts"',
+            revisar,
+        )
+        self.assertIn('PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.entrega guardar', empacotar)
+
+
+class ArvoreSeparada(unittest.TestCase):
+    def setUp(self):
+        self.temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.base = self.temp / "main"
+        self.base.mkdir()
+        self.pr = self.temp / "pr"
+        self.ambiente = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.temp),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "RUNNER_TEMP": str(self.temp),
+            "GITHUB_WORKSPACE": str(self.base),
+            "BRANCH": "pi/proposta",
+        }
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "teste")
+        self.git("config", "user.email", "teste@example.com")
+        (self.base / ABRIR).parent.mkdir(parents=True)
+        shutil.copyfile(RAIZ / ABRIR, self.base / ABRIR)
+        (self.base / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+        (self.base / "scripts/freios").mkdir()
+        (self.base / "scripts/freios/requirements.txt").write_text("base", encoding="utf-8")
+        self.gravar()
+        self.git("checkout", "-qb", "proposta")
+        self.sinal = self.temp / "executou"
+        for nome in (ABRIR, "scripts/fabrica/blindar.sh", ".githooks/post-checkout"):
+            arquivo = self.base / nome
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            arquivo.write_text('#!/bin/sh\ntouch "$RUNNER_TEMP/executou"\n', encoding="utf-8")
+            arquivo.chmod(0o755)
+        (self.base / "scripts/freios/requirements.txt").write_text("proposta", encoding="utf-8")
+
+    def git(self, *args, pasta=None):
+        return subprocess.check_output(
+            ["git", *args], cwd=pasta or self.base, env=self.ambiente, text=True, stderr=subprocess.PIPE
+        ).strip()
+
+    def gravar(self):
+        self.git("add", ".")
+        self.git("commit", "-qm", "dados")
+
+    def abrir(self):
+        self.gravar()
+        self.ambiente["HEAD_SHA"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        (self.base / "scripts/freios/node_modules").mkdir()
+        return subprocess.run(["bash", ABRIR], cwd=self.base, env=self.ambiente, capture_output=True, check=False)
+
+    def test_arquivo_e_gancho_trocados_chegam_como_dados_sem_rodar(self):
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertFalse(self.sinal.exists())
+        self.assertEqual(self.git("rev-parse", "HEAD", pasta=self.pr), self.ambiente["HEAD_SHA"])
+        self.assertEqual(self.git("branch", "--show-current", pasta=self.pr), "pi/proposta")
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
+        self.assertIn("executou", (self.pr / ABRIR).read_text(encoding="utf-8"))
+        self.assertEqual(self.git("config", "core.hooksPath", pasta=self.pr), str(self.base / ".githooks"))
+        for pasta, valor in ((self.base, "base"), (self.pr, "proposta")):
+            self.assertEqual((pasta / "scripts/freios/requirements.txt").read_text(encoding="utf-8"), valor)
+
+    def test_link_da_pr_nao_redireciona_escrita_do_preparo(self):
+        (self.base / "package.json").symlink_to(self.sinal)
+        self.assertNotEqual(self.abrir().returncode, 0)
+        self.assertFalse(self.sinal.exists())

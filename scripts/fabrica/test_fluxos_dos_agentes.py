@@ -216,7 +216,7 @@ class Fluxos(unittest.TestCase):
             for nome, parte in partes.items():
                 abertos = [pedaco.split("\n", 1)[1] for pedaco in parte.split("actions/checkout@")[1:]]
                 fora = [aberto for aberto in abertos if not aberto.startswith(principal)]
-                self.assertEqual(1 if nome == fluxo else 0, len(fora), nome)
+                self.assertEqual(1 if nome == fluxo == "implement-pr" else 0, len(fora), nome)
 
     def test_revisao_e_conserto_da_mesma_pr_nao_correm_juntos(self):
         for fluxo in DE_PR:
@@ -307,13 +307,15 @@ class Fluxos(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.ref || github.event.workflow_run.head_branch", texto)
 
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
-        for fluxo in DE_PR:
-            with self.subTest(fluxo=fluxo):
-                self.conferir_o_que_roda(jobs(fluxo)[1][fluxo])
-
-    def conferir_o_que_roda(self, parte):
-        self.assertIn('git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios', parte)
-        self.assertIn('PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega', parte)
+        parte = jobs("implement-pr")[1]["implement-pr"]
+        self.assertIn(
+            'git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios',
+            parte,
+        )
+        self.assertIn(
+            'PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega',
+            parte,
+        )
         ate_a_chave = parte[: parte.index("- name: Pack")]
         lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
         esperados = {
@@ -338,7 +340,7 @@ class Fluxos(unittest.TestCase):
         ]:
             arquivo = caminho if "." in caminho[1:] or caminho == ".npmrc" else f"{caminho}/x"
             with self.subTest(arquivo=arquivo):
-                self.assertIsNotNone(porteiro.dos_arquivos([{"filename": arquivo}]))
+                self.assertIsNotNone(porteiro.dos_arquivos([{"filename": arquivo}], conserto=True))
         self.assertIsNone(porteiro.dos_arquivos([{"filename": "scripts/video/montar.py"}]))
 
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):
