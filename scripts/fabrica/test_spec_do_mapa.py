@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.fabrica import spec_do_mapa
+from scripts.fabrica import estado, spec_do_mapa
 from scripts.freios.github_api import ErroDoGitHub
 
 REPO = "dono/projeto"
@@ -50,9 +50,12 @@ class GitHub:
         self.filhas = list(filhas)
         self.permissao = permissao
         self.comentarios = []
+        self.leituras = []
+        self.geracoes = 0
         self.issues = [
             {
                 "number": 10,
+                "state": "open",
                 "title": "Guardar [arquivos]",
                 "body": corpo,
                 "user": PESSOA,
@@ -68,9 +71,13 @@ class GitHub:
             return self.issues if caminho.endswith("&page=1") else []
         if metodo == "GET":
             return self.issues[0]
+        if caminho == "issues/10/labels":
+            self.issues[0]["labels"].extend({"name": n} for n in corpo["labels"])
+            return []
         if metodo == "DELETE":
             antes = self.issues[0]["labels"]
-            self.issues[0]["labels"] = [um for um in antes if um["name"] != spec_do_mapa.ETIQUETA]
+            nome = caminho.split("/")[-1].replace("%3A", ":")
+            self.issues[0]["labels"] = [um for um in antes if um["name"] != nome]
             if len(antes) == len(self.issues[0]["labels"]):
                 raise ErroDoGitHub("404")
             return []
@@ -82,6 +89,9 @@ class GitHub:
         return corpo
 
     def todas(self, caminho):
+        self.leituras.append(caminho)
+        if caminho.endswith("/comments"):
+            return []
         assert caminho == "issues/10/sub_issues", caminho
         return self.filhas
 
@@ -90,7 +100,18 @@ class GitHub:
         return self.issues[1:]
 
 
-def etiquetar(github, **ambiente):
+def proposta():
+    return {
+        "problema": "Há pedidos repetidos.",
+        "solucao": "Reconhecer o mesmo pedido.",
+        "historias": ["Como responsável, quero consultar o pedido para evitar repetições."],
+        "decisoes": [],
+        "testes": [],
+        "perguntas": ["Como tratar a repetição?"],
+    }
+
+
+def etiquetar(github, resultado=None, durante=None, **ambiente):
     mapa = github.issues[0]
     if spec_do_mapa.ETIQUETA not in [um["name"] for um in mapa["labels"]]:
         mapa["labels"] = [*mapa["labels"], {"name": spec_do_mapa.ETIQUETA}]
@@ -99,7 +120,16 @@ def etiquetar(github, **ambiente):
         arquivo = Path(pasta) / "evento.json"
         arquivo.write_text(json.dumps(evento), encoding="utf-8")
         base = {"GITHUB_EVENT_PATH": str(arquivo), "FABRICA_AGENTES": "ligada", "GITHUB_RUN_ATTEMPT": "1"}
-        spec_do_mapa.rodar({**base, **ambiente}, github)
+        env = dict(base, RUNNER_TEMP=pasta, GITHUB_OUTPUT=str(Path(pasta, "saida")))
+        env.update(ambiente)
+        spec_do_mapa.rodar(env, github, "preparar")
+        if Path(pasta, "mapa.json").exists():
+            github.geracoes += 1
+            env["SELO"] = Path(env["GITHUB_OUTPUT"]).read_text().strip().removeprefix("selo=")
+            if durante:
+                durante()
+            Path(pasta, "spec.json").write_text(json.dumps(resultado or proposta()), encoding="utf-8")
+            spec_do_mapa.rodar(env, github, "publicar")
 
 
 class SpecDoMapa(unittest.TestCase):
@@ -119,10 +149,12 @@ class SpecDoMapa(unittest.TestCase):
     def test_filha_aberta_e_recusada_com_o_link_e_a_etapa(self):
         abertas = [filha(14, True, "wayfinder:research"), filha(15, True, "bug")]
         self.assert_recusa(
-            GitHub(filhas=[filha(11), *abertas]),
+            github := GitHub(filhas=[filha(11), *abertas]),
             f"filha aberta: {URL}/14 (etapa wayfinder:research)",
             f"filha aberta: {URL}/15",
         )
+        self.assertEqual(github.geracoes, 0)
+        self.assertNotIn("issues/14/comments", github.leituras)
 
     def test_issue_que_nao_e_mapa_e_recusada(self):
         self.assert_recusa(GitHub(rotulos=("bug",)), "não é um mapa")
@@ -143,6 +175,20 @@ class SpecDoMapa(unittest.TestCase):
         etiquetar(github)
         self.assertEqual(len(github.specs), 1)
         self.assertIn(f"já existe: {URL}/21", github.comentarios[-1])
+
+        self.assertEqual(github.geracoes, 1)
+        self.assertNotIn(estado.ATIVA, [r["name"] for r in github.issues[0]["labels"]])
+
+    def test_sem_origem_ou_com_mapa_alterado_nao_publica(self):
+        for campo in ("decisoes", "testes"):
+            github = GitHub()
+            etiquetar(github, {**proposta(), campo: [{"origem": URL + "/999", "trecho": "inventada"}]})
+            self.assertEqual([], github.specs)
+            self.assertIn("fonte", github.comentarios[0])
+        github = GitHub()
+        etiquetar(github, durante=lambda: github.issues[0].update(body="mudou"))
+        self.assertEqual([], github.specs)
+        self.assertIn("mudou", github.comentarios[0])
 
     def test_marca_escrita_por_estranho_nao_impede_a_spec(self):
         github = GitHub()
@@ -168,6 +214,15 @@ class SpecDoMapa(unittest.TestCase):
         for coberto in (11, 12, 13, 17):
             self.assertNotIn(f"Ticket {coberto}", perguntas)
         self.assertIn(f"{URL}/21", github.comentarios[0])
+
+    def test_cor_nao_e_issue_e_secoes_da_skill_estao_presentes(self):
+        github = GitHub(corpo="## Decisions so far\n- Cor #123456\n")
+        etiquetar(github)
+        texto = github.specs[0]["body"]
+        self.assertNotIn("/issues/123456", texto)
+        self.assertIn("Cor #123456", texto.split("## Perguntas em aberto")[1])
+        for nome in ("Problema", "Solução", "Histórias de usuário", "Decisões de implementação", "Decisões de teste"):
+            self.assertEqual(texto.count(f"## {nome}\n"), 1)
 
     def test_mapa_sem_decisao_vira_pergunta(self):
         github = GitHub(corpo="## Destination\n\nUma spec.\n")

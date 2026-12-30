@@ -5,18 +5,19 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import porteiro
+from scripts.fabrica import estado, porteiro
 from scripts.fabrica.achado import DA_CASA
 from scripts.fabrica.agente import PERMISSOES
-from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
+from scripts.fabrica.entrega import Recusa, Segredo, exigir_sem_segredo
+from scripts.fabrica.sintese_mapa import conferir, fontes, selo
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 ETIQUETA = "agent:spec"
-EM_ABERTO = ("needs-a-human", "agent:explore", "agent:implement", "agent:in-progress", "agent:queued", "agent:blocked")
+EM_ABERTO = estado.ESTADOS
 DECIDIDO, NEBLINA, FORA = "decisions so far", "not yet specified", "out of scope"
 ITEM = re.compile(r"(?:[-*+]|\d+\.)\s+")
-LINK = re.compile(r"\]\(https?://|https?://|(?<![\w/])#\d+")
+LINK = re.compile(r"(?<![\w/])#(\d+)\b")
 COMENTARIO = re.compile(r"<!--.*?-->", re.S)
 
 
@@ -38,46 +39,49 @@ def itens(corpo, secao):
     return achados
 
 
-def numeros_citados(repo, linhas):
-    padrao = rf"(?:github\.com/{re.escape(repo)}/issues/|(?<![\w/])#)(\d+)"
-    return {int(numero) for linha in linhas for numero in re.findall(padrao, linha)}
-
-
-def com_origem(repo, linha):
-    if "://" in linha:
-        return linha
-    links = [f"([origem](https://github.com/{repo}/issues/{n}))" for n in re.findall(r"(?<![\w/])#(\d+)", linha)]
-    return " ".join([linha, *links])
-
-
-def perguntas(repo, corpo, filhas):
-    soltas = [linha for secao in (DECIDIDO, FORA) for linha in itens(corpo, secao) if not LINK.search(linha)]
-    achadas = [f"«{linha}» está sem link. Onde isso foi decidido?" for linha in soltas]
-    achadas += itens(corpo, NEBLINA)
-    cobertas = numeros_citados(repo, itens(corpo, DECIDIDO) + itens(corpo, FORA))
-    achadas += [
-        f"[{um['title']}]({um['html_url']}) fechou sem linha no mapa. O que ficou decidido?"
-        for um in filhas
-        if um["number"] not in cobertas and um.get("state_reason") != "duplicate"
-    ]
-    if not any(LINK.search(linha) for linha in itens(corpo, DECIDIDO)):
-        achadas.append("O mapa não tem nenhuma decisão com link. O que já foi decidido?")
-    return achadas
+def decisoes_do_mapa(repo, dados, cobertas):
+    urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in [dados["mapa"], *dados["filhas"]]}
+    decisoes, abertas = [], []
+    corpo = dados["mapa"]["body"]
+    for linha in itens(corpo, DECIDIDO):
+        refs = {int(n) for n in LINK.findall(linha)}
+        links = re.findall(r"https?://[^\s)]+", linha)
+        fontes = {n for n, url in urls.items() if url in links}
+        if (refs or fontes) and refs <= urls.keys() and set(links) <= set(urls.values()):
+            extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
+            decisoes.append(" ".join([linha, *extras]))
+            cobertas.update(refs | fontes)
+        else:
+            abertas.append(f"«{linha}» está sem link. Onde isso foi decidido?")
+    abertas += itens(corpo, NEBLINA)
+    for filha in dados["filhas"]:
+        url = urls[filha["numero"]]
+        if filha["numero"] not in cobertas and not any(url in linha for linha in itens(corpo, FORA)):
+            abertas.append(f"[{filha['titulo']}]({url}) fechou sem linha no mapa. O que ficou decidido?")
+    return decisoes, abertas
 
 
 def lista(linhas):
     return "\n".join(f"- {linha}" for linha in linhas) or "Nenhuma."
 
 
-def montar(repo, mapa, filhas):
+def montar(repo, dados, texto):
+    mapa = dados["mapa"]
+    secoes, citadas, testes, cobertas, duvidas = conferir(dados, texto)
     corpo = mapa.get("body") or ""
-    titulo = mapa["title"].translate(str.maketrans("[]", "()"))
-    partes = [f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['number']})."]
-    for nome, secao in (("Decisões", DECIDIDO), ("Fora do escopo", FORA)):
-        ligadas = [com_origem(repo, linha) for linha in itens(corpo, secao) if LINK.search(linha)]
-        partes.append(f"## {nome}\n\n{lista(ligadas)}")
-    partes.append(f"## Perguntas em aberto\n\n{lista(perguntas(repo, corpo, filhas))}")
-    partes.append(marca(mapa["number"]))
+    titulo = mapa["titulo"].translate(str.maketrans("[]", "()"))
+    partes = [f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['numero']})."]
+    partes.extend(secoes)
+    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas)
+    decisoes.extend(citadas)
+    if not decisoes:
+        abertas.append("O mapa não tem nenhuma decisão com link. O que já foi decidido?")
+    abertas.extend(duvidas)
+    partes.append("## Decisões de implementação\n\n" + lista(decisoes))
+    partes.append("## Decisões de teste\n\n" + lista(testes))
+    partes.append("## Fora do escopo\n\n" + lista(itens(corpo, FORA)))
+    partes.append("## Perguntas em aberto\n\n" + lista(dict.fromkeys(abertas)))
+    partes.append(marca(mapa["numero"]))
     return "\n\n".join(partes) + "\n"
 
 
@@ -85,13 +89,17 @@ def etapa(filha):
     return next((um["name"] for um in filha.get("labels", []) if um["name"].startswith("wayfinder:")), None)
 
 
-def pendencias(mapa, filhas):
+def pendencias(mapa, filhas, em_curso=False):
     rotulos = {um["name"] for um in mapa["labels"]}
     if "wayfinder:map" not in rotulos:
         return ["esta issue não é um mapa (falta a etiqueta wayfinder:map)"]
-    achadas = [f"etapa em aberto no mapa: {nome}" for nome in EM_ABERTO if nome in rotulos]
+    if em_curso:
+        if estado.ATIVA not in rotulos:
+            return ["a reserva da geração foi retirada"]
+        rotulos.remove(estado.ATIVA)
+    achadas = [f"etapa em aberto no mapa: {nome}" for nome in sorted(EM_ABERTO & rotulos)]
     for filha in filhas:
-        if filha["state"] == "open":
+        if filha["state"] != "closed":
             passo = etapa(filha)
             achadas.append(f"filha aberta: {filha['html_url']}" + (f" (etapa {passo})" if passo else ""))
     return achadas
@@ -127,47 +135,81 @@ def spec_existente(cliente, numero):
         pagina += 1
 
 
-def publicar(cliente, mapa, filhas):
-    repo, numero = cliente.repositorio, mapa["number"]
-    existente = spec_existente(cliente, numero)
-    if existente:
-        return f"A spec deste mapa já existe: https://github.com/{repo}/issues/{existente}"
-    titulo, corpo = f"Spec: {mapa['title']}", montar(repo, mapa, filhas)
+def publicar(cliente, mapa, dados, ambiente):
+    if selo(dados) != ambiente.get("SELO"):
+        raise Recusa("o mapa ou a resolução de uma filha mudou")
+    arquivo = Path(ambiente["RUNNER_TEMP"], "spec.json")
+    if not arquivo.is_file() or arquivo.is_symlink():
+        raise Recusa("a redação não entregou uma spec")
+    try:
+        texto = json.loads(arquivo.read_bytes())
+    except ValueError as erro:
+        raise Recusa("a redação não entregou JSON válido") from erro
+    titulo = f"Spec: {mapa['title']}"
+    corpo = montar(cliente.repositorio, dados, texto)
     exigir_sem_segredo("spec", f"{titulo}\n{corpo}")
+    if len(corpo) > 65536 or corpo.count("<!-- spec-do-mapa:") != 1:
+        raise Recusa("tamanho ou identificação da spec inválidos")
     nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo})
-    return f"Spec criada: https://github.com/{repo}/issues/{nova['number']}"
+    return f"Spec criada: https://github.com/{cliente.repositorio}/issues/{nova['number']}"
+
+
+def preparar(cliente, mapa, dados, ambiente):
+    pasta = Path(ambiente["RUNNER_TEMP"])
+    (pasta / "mapa.json").write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+    estado.via_api(cliente.pedir, mapa["number"], {r["name"] for r in mapa["labels"]}, estado.ATIVA)
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        print(f"selo={selo(dados)}", file=saida)
 
 
 def responder(cliente, evento, mapa, ambiente):
-    motivo = recusa_do_pedido(cliente, evento, mapa, ambiente)
+    fase = ambiente["FASE"]
+    motivo = ambiente.get("RECUSA") or recusa_do_pedido(cliente, evento, mapa, ambiente)
     if motivo:
-        return f"Não gerei a spec: {motivo}."
-    filhas = cliente.todas(f"issues/{mapa['number']}/sub_issues")
-    motivos = pendencias(mapa, filhas)
+        raise Recusa(motivo)
+    if mapa["state"] != "open" or mapa.get("pull_request"):
+        raise Recusa("o mapa não está aberto")
+    numero = mapa["number"]
+    filhas = cliente.todas(f"issues/{numero}/sub_issues")
+    motivos = pendencias(mapa, filhas, fase == "publicar")
     if motivos:
-        return "Não gerei a spec:\n\n" + lista(motivos) + f"\n\nResolva e ponha `{ETIQUETA}` de novo."
-    try:
-        return publicar(cliente, mapa, filhas)
-    except Recusa as erro:
-        return f"Não gerei a spec: o texto do mapa tem cara de segredo. {erro}."
+        raise Recusa("\n\n" + lista(motivos))
+    existente = spec_existente(cliente, numero)
+    if existente:
+        return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
+    dados = fontes(cliente, mapa, filhas)
+    if fase == "preparar":
+        return preparar(cliente, mapa, dados, ambiente)
+    return publicar(cliente, mapa, dados, ambiente)
 
 
-def rodar(ambiente, cliente):
+def rodar(ambiente, cliente, fase):
     evento = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     if evento.get("action") != "labeled" or evento["label"]["name"] != ETIQUETA:
         return
-    if ambiente.get("GITHUB_RUN_ATTEMPT", "1") != "1":
-        print("::warning::Execução repetida não vale; ponha a etiqueta de novo.")
+    if ambiente.get("GITHUB_RUN_ATTEMPT", "1") != "1" or fase not in ("preparar", "publicar"):
         return
     numero = evento["issue"]["number"]
-    resposta = responder(cliente, evento, cliente.pedir("GET", f"issues/{numero}"), ambiente)
-    cliente.pedir("POST", f"issues/{numero}/comments", {"body": f"{resposta}\n\n<!-- factory:status -->"})
-    cliente.pedir("DELETE", f"issues/{numero}/labels/{quote(ETIQUETA, safe='')}")
+    mapa = cliente.pedir("GET", f"issues/{numero}")
+    rotulos = {r["name"] for r in mapa["labels"]}
+    if ETIQUETA not in rotulos:
+        return
+    try:
+        resposta = responder(cliente, evento, mapa, dict(ambiente, FASE=fase))
+    except Segredo:
+        resposta = "Não gerei a spec: possível segredo no material."
+    except Recusa as erro:
+        resposta = f"Não gerei a spec: {erro}. Resolva e ponha `{ETIQUETA}` de novo."
+    if fase == "publicar" and estado.ATIVA in rotulos:
+        cliente.pedir("DELETE", f"issues/{numero}/labels/{estado.ATIVA}")
+    if resposta:
+        cliente.pedir("POST", f"issues/{numero}/comments", {"body": f"{resposta}\n\n<!-- factory:status -->"})
+        cliente.pedir("DELETE", f"issues/{numero}/labels/{quote(ETIQUETA, safe='')}")
 
 
 if __name__ == "__main__":
     saida_utf8.configurar()
     try:
-        rodar(os.environ, Cliente(os.environ))
+        rodar(os.environ, Cliente(os.environ), sys.argv[1])
     except ErroDoGitHub as erro:
         sys.exit(f"✗ {erro}")
