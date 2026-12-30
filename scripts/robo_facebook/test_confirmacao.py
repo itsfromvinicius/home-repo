@@ -1,4 +1,5 @@
 import json
+import runpy
 import unittest
 from http.client import HTTPConnection
 from unittest.mock import Mock, call, patch
@@ -27,6 +28,12 @@ class Confirmacao(unittest.TestCase):
             janela.count.return_value = esperadas
             with self.subTest(quantas=quantas, esperadas=esperadas), self.assertRaises(tela.Bloqueio):
                 tela.sem_aviso(pagina, confirmacao=janela)
+
+    def test_entrada_so_quando_executado(self):
+        for nome in ("0", "__main__", "scripts.robo_facebook.__main__"):
+            with self.subTest(nome), patch("sys.argv", ["robo"]), patch("builtins.print") as imprimir:
+                runpy.run_path(__main__.__file__, run_name=nome)
+                self.assertEqual(imprimir.call_args_list, [call(__main__.USO)] if nome == "__main__" else [])
 
     def test_saida_do_comando(self):
         with patch.object(__main__, "main") as main, patch("builtins.print"):
