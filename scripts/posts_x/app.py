@@ -105,7 +105,7 @@ def _post(pasta, estado, post):
     textos = [{"texto": o["text"], "texto2": o.get("text2"), "sentido": o["sentido"]} for o in opcoes.get("textos", [])]
     legendas = opcoes.get("legendas", {})
     imagens = [{"nome": n, "url": _url(n), "legenda": legendas.get(n, "")} for n in opcoes.get("imagens", [])]
-    campos = {chave: post.get(chave, "") for chave in ("id", "titulo", "estado", "marca", "recado")}
+    campos = {k: post.get(k, "") for k in ("id", "titulo", "estado", "marca", "recado", "retomada")}
     campos |= {
         "versao": versao["n"],
         "mudou": versao.get("mudou", ""),

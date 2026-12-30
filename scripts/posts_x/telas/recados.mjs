@@ -1,5 +1,6 @@
 import {
   S,
+  adiado,
   caminhoDe,
   falhas,
   horaEm,
@@ -28,7 +29,7 @@ const ESTADOS = {
   falhou: (p) => p.saida?.frase ?? `Não saiu ${quando(p)}`,
   mudando: comEscritor,
   saiu: (p) => `Saiu ${quando(p)}`,
-  decidir: (p) => (p.estado === "aprovado" ? "Você já aprovou" : p.mudou ? "Versão nova" : "Falta decidir"),
+  decidir: (p) => (p.estado === "aprovado" ? "Você já aprovou" : p.anterior ? "Revisado" : "Falta decidir"),
 };
 export const estadoDe = (p) => ESTADOS[situacao(p)](p);
 
@@ -56,8 +57,13 @@ const RECADOS = {
   mudando: (p) => nota(`<b>Você pediu:</b> ${pedidos(p)}. ${comEscritor(p)}. Ele só sai depois do seu novo sim.`),
   decidir: (p) =>
     (p.estado === "aprovado" ? nota("<b>Você já aprovou.</b> Falta marcar.") : "") +
-    (p.mudou
-      ? `<details class="recado"><summary><b>${p.comentarios.length ? "Versão nova pronta. " : ""}Mudou:</b> ${limpo(oQueMudou(p))}</summary>${p.anterior ? `<button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button>` : ""}</details>`
+    (adiado(p)
+      ? nota("<b>Ficou para depois nesta rodada.</b>")
+      : p.retomada && p.estado !== "aprovado"
+        ? nota("<b>De volta para decidir.</b>")
+        : "") +
+    (p.anterior && p.mudou
+      ? `<details class="recado"><summary><b>Revisado. Mudou:</b> ${limpo(oQueMudou(p))}</summary><button data-a="antes" data-id="${limpo(p.id)}">Ver como era</button></details>`
       : ""),
   marcado: (p) => (noRobo(p) && !parado() ? reserva(p) : semSaida(p)),
   saiu: (p) =>
