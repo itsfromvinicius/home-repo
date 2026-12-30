@@ -135,7 +135,7 @@ def porta_do_autor(corpo):
     textos = visiveis(corpo)
     ditas = [sem_caixa_nem_acento(dita).replace("\u2019", "'") for dita in valores_distintos(textos, "Door")]
     if len(ditas) != 1:
-        return SEM_LINHA, "o corpo precisa de um único valor: «Door: two-way» ou «Door: one-way»"
+        return SEM_LINHA, "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
     if DE_SEM_VOLTA.search(ditas[0]) and DE_IDA_E_VOLTA.search(ditas[0]):
         return SEM_LINHA, "a linha Door diz two-way e one-way; deixe só uma"
     if DE_SEM_VOLTA.match(ditas[0]):

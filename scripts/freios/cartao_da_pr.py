@@ -33,7 +33,7 @@ def faltas_do_cartao(corpo):
         faltas.append(f"deixe só as {len(CAMPOS)} linhas do cartão antes do próximo título")
     for campo in CAMPOS:
         if len(valores_de(textos, campo)) != 1:
-            faltas.append(f'preencha uma única linha "{campo}:" no cartão')
+            faltas.append(f'preencha a linha "{campo}:" no cartão; se repetir, use o mesmo valor')
     return faltas + faltas_dos_valores(textos, linhas)
 
 

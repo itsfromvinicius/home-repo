@@ -113,7 +113,7 @@ def veto(pr, pareceres):
             return "one-way: falta o Sim do dono neste head"
         return None
     if porta != ["two-way"]:
-        return "Door precisa ter um único valor: two-way ou one-way"
+        return "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
     if any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "Exige pessoa: sim; falta Sim do dono no registro oficial deste head"
