@@ -3,7 +3,7 @@ import io
 import json
 from unittest import mock
 
-from scripts.aprender import caderno, papel
+from scripts.aprender import caderno, modelo, papel
 from scripts.aprender.amostra import Amostra
 from scripts.video.escrita import avaliacao
 
@@ -40,6 +40,14 @@ class ComCaderno(Amostra):
 
 
 class Papel(ComCaderno):
+    def test_post_da_ideia_usa_escritor_e_sinaliza_falha(self):
+        with mock.patch.object(papel, "escrever", return_value="  Paper moon.\n") as escrever:
+            self.assertEqual(modelo.escrever_post(self.pasta, "lua", PEDIDO), "Paper moon.")
+            escrever.assert_called_once_with(self.pasta, papel.Pedido("lua", PEDIDO))
+            escrever.side_effect = papel.ErroDoPapel("ensaio")
+            with self.assertRaises(modelo.Falha):
+                modelo.escrever_post(self.pasta, "lua", PEDIDO)
+
     def test_o_escritor_recebe_regras_gosto_pedido_e_nota(self):
         recebido = self.montar("escritor")
         for parte in (

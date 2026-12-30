@@ -80,8 +80,33 @@ test("só confirma e avança depois do 200; toque repetido não envia outro pedi
   resolver(resposta({ estado: "aprovada" }));
   await grava;
   assert.ok(achar(leitura, "Aprovada · salvo."));
+  assert.equal(gravacoes, 2);
+  assert.ok(achar(leitura, "Escrevendo… Desfazer não cancela o rascunho."));
   assert.ok(achar(leitura, "Texto de B"));
   assert.ok(!achar(leitura, "Texto de A"));
+});
+
+test("retoma um preparo interrompido e tenta de novo sem repetir a decisão", async () => {
+  const { abrir, leitura } = pagina();
+  const pedidos = [];
+  globalThis.fetch = async (_, opcoes) => {
+    const pedido = JSON.parse(opcoes.body);
+    if (pedido.acao === "hoje") return resposta({ ...hoje, preparar: ["A"] });
+    pedidos.push(pedido);
+    return resposta({}, pedidos.length === 1 ? 409 : 200);
+  };
+  await import("./outras.mjs?caso=preparo");
+  await abrir.onclick();
+  await new Promise(setImmediate);
+  const preparo = { acao: "preparar", id: "A" };
+  assert.deepEqual(pedidos, [preparo]);
+  const erro = "Falha ao preparar rascunho.";
+  assert.equal(achar(leitura, erro).role, "alert");
+  await achar(leitura, "Tentar de novo").onclick();
+  await new Promise(setImmediate);
+  assert.deepEqual(pedidos, [preparo, preparo]);
+  assert.ok(!achar(leitura, erro));
+  assert.ok(achar(leitura, "Rascunho pronto em Posts. Desfazer não o apaga."));
 });
 
 function servidorQuePerdeRespostas(t) {

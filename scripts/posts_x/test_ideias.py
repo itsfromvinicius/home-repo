@@ -17,6 +17,7 @@ from . import (
     fila,
     ideias,
     outras,
+    rascunho_ideia,
     revisar,
     toque,
 )
@@ -131,14 +132,15 @@ class Caixa(unittest.TestCase):
         pedir("aprovar", tentativa=tentativa)
         self.assertEqual(pedir("hoje")["preparar"], [ident])
 
-        def escrever(persona, pedido):
+        def escrever(persona, origem, fatos):
             self.assertEqual(persona, self.pasta.parent)
-            self.assertIn(TEXTO, pedido.fatos)
+            self.assertEqual(origem, ident)
+            self.assertIn(TEXTO, fatos)
             pedir("desfazer", tentativa=tentativa)
             falha.start()
             return "You can fold this paper moon."
 
-        with patch("scripts.aprender.papel.escrever", side_effect=escrever) as escritor:
+        with patch.object(rascunho_ideia, "_pedir", side_effect=escrever) as escritor:
             falha = patch.object(ideias, "_gravar", side_effect=OSError)
             self.addCleanup(falha.stop)
             with self.assertRaises(OSError):
@@ -301,7 +303,7 @@ class Navegador(unittest.TestCase):
             patch.object(dono, "e_o_dono", return_value=True),
             patch.object(toque, "relogio_ligado", return_value=False),
             patch.object(conectar, "conectado", return_value=False),
-            patch("scripts.aprender.papel.escrever", side_effect=lambda _, p: "Paper sky " + p.post[-8:]),
+            patch.object(rascunho_ideia, "_pedir", side_effect=lambda _, i, f: "Paper sky " + i[-8:]),
             sync_playwright() as pw,
         ):
             browser = pw.webkit.launch()
@@ -365,7 +367,7 @@ class Navegador(unittest.TestCase):
         expect(ultima).to_be_visible()
         rascunho.tap()
         expect(ultima).to_be_hidden()
-        with patch("scripts.aprender.papel.escrever", side_effect=ValueError):
+        with patch.object(rascunho_ideia, "_pedir", return_value=""):
             self._decidir(pagina, "Aprovar")
             repetir = pagina.get_by_role("button", name="Tentar de novo")
             expect(repetir).to_be_visible()

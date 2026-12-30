@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from . import conta, ideias, ideias_hoje, outras, saiu
+from . import conta, ideias, ideias_hoje, outras, rascunho_ideia, revisar, saiu
 
 
 class Hoje(unittest.TestCase):
@@ -92,6 +92,22 @@ class Hoje(unittest.TestCase):
         self.assertEqual(segunda["publicadas"][-1]["link"], "")
         aprovadas = ideias.consultar(self.pasta, {"acao": "aprovadas"})
         self.assertEqual([x["id"] for x in aprovadas["ideias"]], ["a"])
+
+    def test_preparo_exige_aceite_e_preserva_cada_origem(self):
+        for ident in ("b", "a", "c"):
+            self.ideia(ident, "Céu")
+        ideias._gravar(self.pasta, self.caixa)
+        with patch.object(rascunho_ideia, "_pedir", side_effect=["Moon", "Sun", "Star"]) as escrever:
+            for ident in (None, "ausente", "b"):
+                with self.assertRaises(ValueError):
+                    rascunho_ideia.preparar(self.pasta, ident)
+            escrever.assert_not_called()
+            for ident in self.caixa:
+                ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+                rascunho_ideia.preparar(self.pasta, ident)
+                rascunho_ideia.preparar(self.pasta, ident)
+        posts = revisar.ler(self.pasta)["posts"]
+        self.assertEqual([(p["id"], p["ideia_id"]) for p in posts], [(i, i) for i in self.caixa])
 
     def test_ideias_sem_assunto_nao_disputam_a_mesma_vaga(self):
         for frase in ("Gaivota de cartolina", "Relógio de areia azul", "Escada para o telhado"):
