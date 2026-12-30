@@ -13,10 +13,11 @@ concurrency:
 
 env:
   FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+  FABRICA_DIVISAO: ${{ vars.FABRICA_DIVISAO }}
 
 jobs:
   preparar:
-    if: github.event.label.name == 'agent:implement-spec' && github.run_attempt == 1
+    if: vars.FABRICA_DIVISAO == 'ligada' && github.event.label.name == 'agent:implement-spec' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

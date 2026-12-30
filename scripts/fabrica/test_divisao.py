@@ -63,6 +63,7 @@ class GitHub(Simulador):
         }
         recursos = {
             PAI: spec,
+            "edicao": {"createdAt": "2025-01-01T00:00:00Z", "lastEditedAt": None, "timelineItems": {"nodes": []}},
             COMENTARIOS: [],
             FILHAS: [],
             LISTA: [spec],
@@ -70,7 +71,12 @@ class GitHub(Simulador):
             BLOQUEIOS: [],
         }
         recursos["collaborators/dono/permission"] = {"user": DONO, "permission": "admin"}
+        recursos["issues?state=all&sort=updated&direction=desc&per_page=100&page=1"] = recursos[LISTA]
         super().__init__("dono/repo", recursos)
+
+    def graphql(self, consulta, variaveis):
+        nodes = [{"id": n, "lastEditedAt": self.recursos.get(n)} for n in variaveis.get("ids", [])]
+        return {"repository": {"issue": self._ler("edicao")}, "nodes": nodes}
 
     def _pela_api(self, metodo, rota, corpo):
         if metodo == "POST" and rota == "issues":
@@ -81,7 +87,10 @@ class GitHub(Simulador):
             return nova
         if metodo == "POST" and (rota == FILHAS or rota.endswith("/dependencies/blocked_by")):
             chave = "sub_issue_id" if rota == FILHAS else "issue_id"
-            self.recursos[rota].append(next(i for i in self.recursos[LISTA] if i["id"] == corpo[chave]))
+            item = next(i for i in self.recursos[LISTA] if i["id"] == corpo[chave])
+            if rota == FILHAS:
+                item["parent_issue_url"] = f"https://api.github.com/repos/{self.repositorio}/{PAI}"
+            self.recursos[rota].append(item)
             return
         if metodo == "DELETE" and rota == PAI + "/labels/agent%3Aimplement-spec":
             self.recursos[PAI]["labels"] = []
@@ -91,7 +100,17 @@ class GitHub(Simulador):
 
     def confirmar(self, autor=DONO):
         texto = escopo_spec.confirmacao(self.recursos[PAI])
-        self.recursos[COMENTARIOS].append({"id": 100, "body": texto, "user": autor})
+        data = "2026-01-01T00:00:00Z"
+        self.recursos[COMENTARIOS].append(
+            {
+                "id": 100,
+                "node_id": f"c{len(self.recursos[COMENTARIOS])}",
+                "body": texto,
+                "user": autor,
+                "created_at": data,
+                "updated_at": data,
+            }
+        )
 
     def dividir(self, plano=PLANO):
         divisao.dividir(self, (2, divisao.versao(self.recursos[PAI]), DONO), plano)
@@ -117,9 +136,11 @@ class Divisao(unittest.TestCase):
                 "GITHUB_EVENT_PATH": str(arquivo),
                 "RUNNER_TEMP": pasta,
                 "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_RUN_ID": "789",
                 "GITHUB_REPOSITORY": gh.repositorio,
                 "GITHUB_OUTPUT": str(Path(pasta, "saida")),
                 "FABRICA_AGENTES": estado,
+                "FABRICA_DIVISAO": "ligada",
             }
             tickets.rodar(env, gh, "preparar")
             pedido = Path(pasta, "pedido.txt")

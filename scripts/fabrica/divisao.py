@@ -49,6 +49,39 @@ def pedir_confirmacao(spec):
     )
 
 
+HISTORICO = """
+query($dono:String!, $repo:String!, $numero:Int!, $ids:[ID!]!) {
+  nodes(ids:$ids) { ... on IssueComment { id lastEditedAt } }
+  repository(owner:$dono, name:$repo) {
+    issue(number:$numero) {
+      createdAt lastEditedAt
+      timelineItems(last:1, itemTypes:[RENAMED_TITLE_EVENT]) {
+        nodes { ... on RenamedTitleEvent { createdAt } }
+      }
+    }
+  }
+}
+"""
+
+
+def vigentes(cliente, spec, comentarios):
+    dono, repo = cliente.repositorio.split("/")
+    frase = confirmacao(spec)
+    candidatos = [c for c in comentarios if c.get("node_id") and c["body"].strip() == frase]
+    ids = [c["node_id"] for c in candidatos]
+    dados = cliente.graphql(HISTORICO, {"dono": dono, "repo": repo, "numero": spec["number"], "ids": ids})
+    originais = {n["id"] for n in dados["nodes"] if n and n["lastEditedAt"] is None}
+    item = dados["repository"]["issue"]
+    datas = [item["createdAt"], item["lastEditedAt"] or ""]
+    datas.extend(e["createdAt"] for e in item["timelineItems"]["nodes"])
+    inicio = max(datas)
+    return [
+        c
+        for c in candidatos
+        if c["node_id"] in originais and c.get("created_at", "") > inicio and c["created_at"] == c.get("updated_at")
+    ]
+
+
 def ler(cliente, numero, selo, autor):
     rota = f"issues/{numero}"
     comentarios = cliente.todas(rota + "/comments")
@@ -70,7 +103,7 @@ def ler(cliente, numero, selo, autor):
     historias(spec)
     exigir_sem_segredo("spec", spec["title"] + "\n" + spec["body"])
     try:
-        fonte = origem(cliente.repositorio, spec, comentarios)
+        fonte = origem(cliente.repositorio, spec, vigentes(cliente, spec, comentarios))
     except Recusa as erro:
         raise Recusa(pedir_confirmacao(spec)) from erro
     confiaveis = [c for c in comentarios if escreve(cliente, c.get("user"))]
@@ -89,13 +122,17 @@ def plano_salvo(comentarios, selo):
         raise Recusa("O plano salvo foi alterado. Pode conferir?") from erro
 
 
-def existentes(cliente, numero):
+def existentes(cliente, numero, ordem=""):
     pagina, achadas = 1, {}
     while True:
-        lote = cliente.pedir("GET", f"issues?state=all&per_page=100&page={pagina}")
+        lote = cliente.pedir("GET", f"issues?state=all{ordem}&per_page=100&page={pagina}")
         for item in lote:
             marca = FATIA.search(item.get("body") or "")
-            if not marca or int(marca[1]) != numero or "pull_request" in item or not escreve(cliente, item["user"]):
+            if "pull_request" in item:
+                continue
+            if (item.get("title") or "").startswith(f"#{numero} · ") and not marca:
+                raise Recusa("Uma possível tarefa perdeu a marca. Confira a criação antes de repetir.")
+            if not marca or int(marca[1]) != numero or not escreve(cliente, item["user"]):
                 continue
             indice = int(marca[3])
             if indice in achadas:
@@ -165,22 +202,70 @@ def mesclada(cliente, item):
     )
 
 
+def avulsa(cliente, numero):
+    item = cliente.pedir("GET", f"issues/{numero}")
+    if re.match(r"^#\d+ · \d+:", item.get("title") or ""):
+        return False
+    url = item.get("parent_issue_url")
+    if not url:
+        return True
+    prefixo = f"https://api.github.com/repos/{cliente.repositorio}/issues/"
+    if not url.startswith(prefixo) or not url[len(prefixo) :].isdigit():
+        return False
+    pai = f"issues/{url[len(prefixo) :]}"
+    spec = cliente.pedir("GET", pai)
+    if "## Decisões de implementação" in (spec.get("body") or ""):
+        return False
+    return not registro(cliente.todas(pai + "/comments"), PLANO)
+
+
+def recibo(selo, ids):
+    links = ", ".join(f"#{n}" for n in ids)
+    return f"{FIM}{selo} -->\nTarefas: {links}. Nenhuma construção iniciada."
+
+
+def validar_filhas(cliente, confirmada, plano, ids):
+    spec, fonte = confirmada
+    filhas = cliente.todas(f"issues/{spec['number']}/sub_issues")
+    por_numero = {f["number"]: f for f in filhas}
+    if len(ids) != len(plano) or len(filhas) != len(plano) or set(ids) != set(por_numero):
+        raise Recusa("A lista de filhas não corresponde ao plano. Confira os vínculos.")
+    tarefas = {i: por_numero[n] for i, n in enumerate(ids, 1)}
+    for i, fatia in enumerate(plano, 1):
+        atual = tarefas[i]
+        dados = tarefa((spec, fonte), i, fatia, tarefas)
+        if any(atual[k] != v for k, v in dados.items()):
+            raise Recusa("Uma tarefa mudou. Confira a entrega antes de continuar.")
+        deps = cliente.todas(f"issues/{atual['number']}/dependencies/blocked_by")
+        if {d["id"] for d in deps} != {tarefas[n]["id"] for n in fatia["depende"]}:
+            raise Recusa("As dependências não correspondem ao plano. Confira os bloqueios.")
+
+
+def validar_fim(cliente, confirmada, plano, fim):
+    ids = [int(n) for n in re.findall(r"#(\d+)", fim)]
+    if not ids or fim != recibo(versao(confirmada[0]), ids):
+        raise Recusa("O registro final mudou. Confira as tarefas.")
+    validar_filhas(cliente, confirmada, plano, ids)
+    return ids
+
+
 def livre(cliente, corpo, numero, bloqueios=None):
     marca = FATIA.search(corpo or "")
     if not marca:
-        return True
+        return avulsa(cliente, numero)
     pai, selo, indice = f"issues/{marca[1]}", marca[2], int(marca[3])
     spec = cliente.pedir("GET", pai)
     if versao(spec) != selo:
         return False
     comentarios = cliente.todas(pai + "/comments")
     try:
-        fonte = origem(cliente.repositorio, spec, comentarios)
+        atuais = vigentes(cliente, spec, comentarios)
+        fonte = origem(cliente.repositorio, spec, atuais)
         registros = [c for c in comentarios if c["body"].startswith((FIM, PLANO)) and escreve(cliente, c["user"])]
-        fim = registro(registros, f"{FIM}{selo} -->") or ""
-        plano = conferir(cliente.repositorio, spec, comentarios, plano_salvo(registros, selo))
-        ids = [int(n) for n in re.findall(r"#(\d+)", fim)]
-        if len(ids) != len(plano) or not 1 <= indice <= len(ids) or ids[indice - 1] != numero:
+        fim = registro(registros, FIM) or ""
+        plano = conferir(cliente.repositorio, spec, atuais, plano_salvo(registros, selo))
+        ids = validar_fim(cliente, (spec, fonte), plano, fim)
+        if not 1 <= indice <= len(ids) or ids[indice - 1] != numero:
             return False
         anteriores = {i: {"number": n} for i, n in enumerate(ids, 1)}
         fatia = plano[indice - 1]
@@ -191,11 +276,15 @@ def livre(cliente, corpo, numero, bloqueios=None):
     if bloqueios is None:
         bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
     esperados = {ids[i - 1] for i in fatia["depende"]}
-    return esperados <= {b["number"] for b in bloqueios} and all(mesclada(cliente, b) for b in bloqueios)
+    return esperados == {b["number"] for b in bloqueios} and all(mesclada(cliente, b) for b in bloqueios)
 
 
 def retomar(cliente, numero, plano, salvo):
     tarefas = existentes(cliente, numero)
+    if salvo is not None and len(tarefas) < len(plano):
+        segunda = existentes(cliente, numero, "&sort=updated&direction=desc")
+        if tarefas != segunda:
+            raise Recusa("A criação ficou incerta. Confira as tarefas antes de repetir.")
     filhas = {f["number"] for f in cliente.todas(f"issues/{numero}/sub_issues")}
     if (
         filhas - {t["number"] for t in tarefas.values()}
@@ -208,9 +297,9 @@ def retomar(cliente, numero, plano, salvo):
     return tarefas, filhas
 
 
-def dividir(cliente, pedido, proposta):
+def dividir(cliente, pedido, proposta, execucao=None):
     with PUBLICACAO:
-        publicar(cliente, pedido, proposta)
+        publicar(cliente, pedido, proposta, execucao)
 
 
 def vincular(cliente, gravar, filha, dependencias):
@@ -224,14 +313,27 @@ def vincular(cliente, gravar, filha, dependencias):
             gravar(caminho, {"issue_id": id_issue})
 
 
-def publicar(cliente, pedido, proposta):
+def criar(gravar, dados, comentarios, execucao):
+    marca = FATIA.fullmatch(dados["body"].splitlines()[-1])
+    prefixo = f"<!-- criacao-da-spec:{marca[2]}:{marca[3]} -->"
+    if registro(comentarios, prefixo):
+        raise Recusa(f"Criação incerta da tarefa {marca[3]}. Confira a execução antes de repetir.")
+    if execucao:
+        texto = f"{prefixo}\nReserva da tarefa {marca[3]} na [execução]({execucao})."
+        gravar(f"issues/{marca[1]}/comments", {"body": texto})
+    return gravar("issues", dados)
+
+
+def publicar(cliente, pedido, proposta, execucao):
     numero, selo, autor = pedido
     rota = f"issues/{numero}"
     spec, comentarios, fonte = ler(cliente, numero, selo, autor)
     salvo = plano_salvo(comentarios, selo)
-    if registro(comentarios, f"{FIM}{selo} -->"):
+    atuais = vigentes(cliente, spec, comentarios)
+    plano = conferir(cliente.repositorio, spec, atuais, proposta if salvo is None else salvo)
+    if fim := registro(comentarios, FIM):
+        validar_fim(cliente, (spec, fonte), plano, fim)
         return
-    plano = conferir(cliente.repositorio, spec, comentarios, proposta if salvo is None else salvo)
     tarefas, filhas = retomar(cliente, numero, plano, salvo)
 
     def gravar(caminho, dados):
@@ -245,12 +347,12 @@ def publicar(cliente, pedido, proposta):
     for i, fatia in enumerate(plano, 1):
         dados = tarefa((spec, fonte), i, fatia, tarefas)
         if i not in tarefas:
-            tarefas[i] = gravar("issues", dados)
+            tarefas[i] = criar(gravar, dados, comentarios, execucao)
         atual = tarefas[i]
         if any(atual[k] != v for k, v in dados.items()):
             raise Recusa("Uma tarefa já criada mudou. Pode conferir antes de continuar?")
         dependencias = [tarefas[n]["id"] for n in fatia["depende"]]
         vincular(cliente, gravar, (rota, atual, filhas), dependencias)
     ids = [tarefas[i]["number"] for i in range(1, len(plano) + 1)]
-    links = ", ".join(f"#{n}" for n in ids)
-    gravar(rota + "/comments", {"body": f"{FIM}{selo} -->\nTarefas: {links}. Nenhuma construção iniciada."})
+    validar_filhas(cliente, (spec, fonte), plano, ids)
+    gravar(rota + "/comments", {"body": recibo(selo, ids)})

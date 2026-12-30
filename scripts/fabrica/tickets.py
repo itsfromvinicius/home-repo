@@ -44,6 +44,8 @@ def proposta(ambiente):
 def processar(ambiente, cliente, evento, fase):
     if ambiente.get("FABRICA_AGENTES") != porteiro.LIGADA:
         raise Recusa("A Fábrica está desligada.")
+    if ambiente.get("FABRICA_DIVISAO") != porteiro.LIGADA:
+        raise Recusa("A divisão de specs está desligada.")
     numero, selo, autor = evento["issue"]["number"], versao(evento["issue"]), evento["sender"]
     spec, comentarios, _ = divisao.ler(cliente, numero, selo, autor)
     plano = divisao.plano_salvo(comentarios, selo)
@@ -57,7 +59,8 @@ def processar(ambiente, cliente, evento, fase):
             raise Recusa("Não foi possível preparar a divisão. Verifique a cota e os dados de entrada.")
         plano = proposta(ambiente)
     if fase == "publicar":
-        divisao.dividir(cliente, (numero, selo, autor), plano)
+        execucao = f"https://github.com/{cliente.repositorio}/actions/runs/{ambiente['GITHUB_RUN_ID']}"
+        divisao.dividir(cliente, (numero, selo, autor), plano, execucao)
 
 
 def rodar(ambiente, cliente, fase):
