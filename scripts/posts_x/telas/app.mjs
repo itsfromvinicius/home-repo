@@ -1,6 +1,7 @@
 import {
   $,
   S,
+  adiado,
   ehVideo,
   limpo,
   lembrar,
@@ -320,10 +321,9 @@ const ACOES = {
   },
   segue() {
     respirar();
+    if (!atual()) S.depois.clear();
     S.fim = null;
-    S.depois.clear();
-    const [primeiro] = pendentes();
-    S.foco = primeiro?.id ?? null;
+    S.foco = pendentes().find((p) => !adiado(p))?.id ?? null;
     S.trocou = null;
     pintar();
   },

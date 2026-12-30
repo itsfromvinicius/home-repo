@@ -339,6 +339,18 @@ class Estados(test_tela_pagina.Tela):
                     self.pagina.keyboard.press("ArrowRight")
                 self.ve(".acabou", "Fim da rodada")
 
+    def test_voltar_ao_que_falta_nao_repete_o_adiado(self):
+        self.lembrar("api")
+        self.marcar_para("d", 24)
+        self.abrir()
+        self.tocar("depois")
+        self.ve(".papel", TEXTOS["b"].split("\n")[0])
+        self.abrir_o("d")
+        self.tocar("segue")
+        self.ve(".papel", TEXTOS["b"].split("\n")[0])
+        self.tocar("lista")
+        self.ve(".lista", "Retomar 1")
+
     def test_lista_traz_de_volta_o_recusado(self):
         self.pedir("recusar")
         self.marcar_para("b", 24)
