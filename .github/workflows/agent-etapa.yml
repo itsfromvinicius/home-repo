@@ -312,6 +312,7 @@ jobs:
           VERSOES: ${{ needs.liberar.outputs.versoes }}
         run: |
           set -euo pipefail
+          : "${VERSOES:?faltam as versões dos pedidos}"
           gh label create "needs-a-human" --color D93F0B \
             --description "The factory stopped here" || true
           gh label create "agent:implement" --color 5319E7 \
@@ -366,7 +367,7 @@ jobs:
             tag="$(jq -r '.tag' <<< "$entry")"
             stop="$(jq -r '.stop // empty' <<< "$entry")"
             if [ -n "$dup" ] && [[ "$failed" == *" $dup "* ]]; then stop=duplicate; fi
-            if [ -n "${VERSOES:-}" ] && ! NUMERO="$n" python3 -m scripts.fabrica.entrada vigente; then
+            if ! NUMERO="$n" python3 -m scripts.fabrica.entrada vigente; then
               stop=changed
             fi
             if [ "$stop" = quota ]; then

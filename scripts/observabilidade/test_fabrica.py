@@ -127,6 +127,10 @@ class Medida(unittest.TestCase):
         raiz = Path(__file__).resolve().parents[2] / ".github/workflows"
         for etapa, (_, nome) in fabrica.ETAPAS.items():
             texto = (raiz / f"agent-{etapa}.yml").read_text(encoding="utf-8")
+            if etapa == "explore":
+                for entrada in (texto, (raiz / "agent-research.yml").read_text(encoding="utf-8")):
+                    self.assertIn("uses: ./.github/workflows/agent-etapa.yml", entrada)
+                texto = (raiz / "agent-etapa.yml").read_text(encoding="utf-8")
             agente = texto.split(f"\n  {etapa}:\n")[1].split("\n  publish:")[0].split("\n  apply:")[0]
             self.assertIn(f"- name: {nome}", agente)
             self.assertIn("FABRICA_MEDIDA:", agente)

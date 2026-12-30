@@ -100,6 +100,17 @@ class Research(unittest.TestCase):
         self.assertIn("cota", feito.stdout)
         self.assertIn('scripts.fabrica.cota_etapa "$n"', caso.partes["apply"])
 
+    def test_publicador_nao_aceita_versoes_omitidas(self):
+        caso = test_lote_etapas.Lote()
+        self.addCleanup(caso.doCleanups)
+        caso.setUp()
+        caso.ambiente.update(ETAPA="agent:research", BATCH="[12]", VERSOES="")
+        caso.plano.write_text(json.dumps({"issues": [exemplo()]}))
+        feito = caso.passo("Apply the plan")
+        self.assertNotEqual(feito.returncode, 0)
+        self.assertIn("VERSOES", feito.stderr)
+        self.assertFalse((caso.raiz / "pedidos").exists())
+
     def test_publicador_rejeita_saida_de_outra_etapa(self):
         caso = test_lote_etapas.Lote()
         self.addCleanup(caso.doCleanups)

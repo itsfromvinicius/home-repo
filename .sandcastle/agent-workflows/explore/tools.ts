@@ -39,12 +39,16 @@ function quota(event: any) {
   );
 }
 
-export function signals(line: string): (Signal | { quota: true; reset?: number })[] {
+type Quota = { quota: true; reset?: number };
+
+function quotaSignal(event: any): Quota {
+  const reset = event.rate_limit_info?.resetsAt;
+  return Number.isSafeInteger(reset) && reset > 0 ? { quota: true, reset } : { quota: true };
+}
+
+export function signals(line: string): (Signal | Quota)[] {
   const event = parse(line);
-  if (quota(event)) {
-    const reset = event.rate_limit_info?.resetsAt;
-    return Number.isSafeInteger(reset) && reset > 0 ? [{ quota: true, reset }] : [{ quota: true }];
-  }
+  if (quota(event)) return [quotaSignal(event)];
   if (!hasBlocks(event)) return [];
   const result: Signal[] = [];
   for (const block of event.message.content) {
