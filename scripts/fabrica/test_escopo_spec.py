@@ -24,6 +24,27 @@ def comentario(texto, login="dona"):
     return {"id": 19, "user": {"login": login}, "body": texto}
 
 
+class FatiasIdenticas(unittest.TestCase):
+    def test_duas_fatias_identicas_param_a_divisao(self):
+        spec = {"number": 4, "title": "Escolha", "body": "## Histórias\n\n1. Responder.\n2. Conferir."}
+        sim = {"id": 19, "user": {"login": "dona"}, "body": escopo.confirmacao(spec)}
+        a = {"historias": [1], "depende": []}
+        b = {"historias": [2], "depende": []}
+        with self.assertRaises(Recusa):
+            escopo.conferir("dona/projeto", spec, [sim], [a, dict(a), b])
+
+    def test_mudar_dependencia_ou_ordem_nao_distingue_entregas(self):
+        sim = comentario(escopo.confirmacao(SPEC))
+        for plano in ([A, B, dict(A, depende=[2])], [dict(A, historias=[1, 2]), dict(B, historias=[2, 1])]):
+            with self.subTest(plano=plano), self.assertRaisesRegex(Recusa, "repete a entrega da fatia 1"):
+                escopo.conferir(REPO, SPEC, [sim], plano)
+
+    def test_mesma_historia_em_entregas_diferentes_sem_dependencia(self):
+        sim = comentario(escopo.confirmacao(SPEC))
+        plano = [A, dict(B, historias=[1, 2])]
+        self.assertEqual(escopo.conferir(REPO, SPEC, [sim], plano), plano)
+
+
 class Parecer(unittest.TestCase):
     def setUp(self):
         self.sim = comentario(escopo.confirmacao(SPEC))
@@ -60,6 +81,7 @@ class Parecer(unittest.TestCase):
             [A, dict(B, texto="Apagar o histórico")],
             [A, dict(B, extra=[2])],
             [A, dict(B, historias=[3])],
+            [A, dict(B, historias=[2, 3])],
             [dict(A, historias=[True]), B],
             [dict(A, depende=[2]), B],
             [A, dict(B, depende=[1, 1])],

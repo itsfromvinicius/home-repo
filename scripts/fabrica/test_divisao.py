@@ -244,6 +244,13 @@ class Divisao(unittest.TestCase):
         gh.conferir(self)
         self.assertIn("responder no celular", gh.recursos["issues/4"]["body"])
 
+    def test_entrega_duplicada_para_antes_de_gravar_plano_ou_tarefa(self):
+        gh = GitHub()
+        gh.confirmar()
+        with self.assertRaisesRegex(Recusa, "repete a entrega da fatia 1"):
+            gh.dividir([PLANO[0], dict(PLANO[0]), PLANO[1]])
+        self.assertFalse(gh.efeitos)
+
     def test_recusa_omissao_troca_e_ciclo(self):
         for plano in (
             PLANO[:1],

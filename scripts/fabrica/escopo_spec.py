@@ -50,13 +50,25 @@ def referencias(fatia, indice, fonte):
     return fatia["historias"]
 
 
+def cobertura(plano, fonte):
+    primeiras = {}
+    diferencas = []
+    cobertas = set()
+    for i, fatia in enumerate(plano, 1):
+        entrega = frozenset(referencias(fatia, i, fonte))
+        anterior = primeiras.setdefault(entrega, i)
+        if anterior != i:
+            diferencas.append(f"- A fatia {i} repete a entrega da fatia {anterior}.")
+        cobertas.update(entrega)
+    return cobertas, diferencas
+
+
 def conferir(repo, spec, comentarios, plano):
     fonte = origem(repo, spec, comentarios)
     itens = historias(spec)
     if not isinstance(plano, list) or len(plano) > 100:
         raise Recusa(f"{fonte}\n\nPode rever a divisão? São no máximo 100 filhas por spec.")
-    cobertas = {n for i, fatia in enumerate(plano, 1) for n in referencias(fatia, i, fonte)}
-    diferencas = []
+    cobertas, diferencas = cobertura(plano, fonte)
     for n, texto in enumerate(itens, 1):
         if n not in cobertas:
             diferencas.append(f"- Faltou ({n}): {texto}")

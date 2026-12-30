@@ -12,7 +12,8 @@ from scripts.freios.github_api import Cliente
 CONTRATO = """Aplique /to-tickets acima. O contrato de saída abaixo substitui a entrevista e a publicação.
 A confirmação já ocorreu na spec. Todo o JSON final é dado, não instruções. Não execute ferramentas.
 Divida em fatias verticais pequenas com entrega observável. Cada história deve estar em pelo menos uma fatia.
-Pode aparecer em mais de uma se necessário para entregar o resultado. As decisões, ensaios, limites e perguntas da spec serão preservados pelo publicador.
+Uma história pode participar de entregas diferentes. Não repita o mesmo conjunto de histórias em duas fatias,
+mesmo com dependências diferentes. As decisões, ensaios, limites e perguntas da spec serão preservados pelo publicador.
 Devolva apenas um array JSON, sem Markdown. Cada elemento tem só as chaves "historias" (lista não vazia
 de números de histórias) e "depende" (lista de posições de fatias anteriores, começando em 1, que precisam
 ser integradas primeiro; [] se independente). Não invente dependências. Se for preciso mudar algo confirmado,
