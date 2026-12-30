@@ -194,19 +194,28 @@ def prs_da_tarefa(cliente, numero):
             yield pr
 
 
-def mesclada(cliente, item):
+def pr_mesclada(cliente, item, fechamento=None):
     if item["state"] != "closed" or item.get("state_reason") != "completed":
-        return False
-    eventos = cliente.todas(f"issues/{item['number']}/events")
-    sha = next((e.get("commit_id") for e in reversed(eventos) if e["event"] == "closed"), None)
-    prs = cliente.todas(f"commits/{sha}/pulls") if sha else prs_da_tarefa(cliente, item["number"])
-    return any(
-        pr.get("merged_at")
-        and (not sha or pr["merge_commit_sha"] == sha)
-        and pr["base"]["ref"] == "main"
-        and pr["base"]["repo"]["full_name"] == cliente.repositorio
-        for pr in prs
-    )
+        return None
+    if fechamento is not None:
+        sha, prs = None, [fechamento]
+    else:
+        eventos = cliente.todas(f"issues/{item['number']}/events")
+        sha = next((e.get("commit_id") for e in reversed(eventos) if e["event"] == "closed"), None)
+        prs = cliente.todas(f"commits/{sha}/pulls") if sha else prs_da_tarefa(cliente, item["number"])
+    for pr in prs:
+        if (
+            pr.get("merged_at")
+            and (not sha or pr["merge_commit_sha"] == sha)
+            and pr["base"]["ref"] == "main"
+            and pr["base"]["repo"]["full_name"] == cliente.repositorio
+        ):
+            return pr
+    return None
+
+
+def mesclada(cliente, item):
+    return pr_mesclada(cliente, item) is not None
 
 
 def avulsa(cliente, numero, bloqueios=None):
