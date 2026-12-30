@@ -178,14 +178,13 @@ class NoCelular(Tela):
         post["opcoes"]["imagens"] = [filme, dados["posts"][1]["versoes"][-1]["imagem"]]
         revisar.gravar(self.pasta, dados)
         self.abrir()
-        capa = self.pagina.locator('.proximos [data-id="a"] video.mini')
-        self.assertEqual(self.pagina.locator('.proximos [data-id="b"] img.mini').count(), 1)
-        self.e_capa(capa, filme)
-        if capa.is_visible():
-            capa.click(force=True)
+        self.tocar("lista")
+        self.assertEqual(self.pagina.locator('.lista li:has([data-id="b"]) img.mini').count(), 1)
+        self.e_capa(self.pagina.locator('.lista li:has([data-id="a"]) video.mini'), filme)
+        self.tocar("fechar")
+        self.abrir_o("a")
         self.pagina.locator(".papel video.filme").wait_for()
-        capa.evaluate("video => { window.capa = video; }")
-        self.tocar("mudar")
+        self.pagina.click('.saidas [data-a="anotar"]')
         self.tocar("editar")
         self.e_capa(self.pagina.locator("#folha .imagens video"), filme)
         self.assertEqual(self.pagina.locator("#folha .imagens img").count(), 1)
@@ -194,12 +193,11 @@ class NoCelular(Tela):
         self.pagina.locator("#folha .imagens video").click(force=True)
         self.assertEqual(self.pagina.locator(f'#folha [data-nome="{filme}"]').get_attribute("aria-pressed"), "true")
         for _ in range(2):
-            self.pagina.click("#folha .fechar")
+            self.pagina.click("#folha .volta")
         self.pagina.locator(".papel .linha").first.click()
         self.pagina.fill("#escrever textarea", "corta o começo")
         self.pagina.click("#escrever button")
         self.ve(".papel .bilhete", "corta o começo")
-        self.assertTrue(capa.evaluate("video => video === window.capa"))
 
     def e_capa(self, video, nome):
         self.assertEqual(video.count(), 1)
