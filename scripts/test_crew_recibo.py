@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from scripts.test_crew_intencoes import GERAL, LOJA, SITE, Ligado
 
 
-class Ensaio(Ligado):
+class ComResposta(Ligado):
     def setUp(self):
         super().setUp()
         self.propor(GERAL, "m1")
@@ -20,11 +20,14 @@ class Ensaio(Ligado):
     def passo(self, nome, *extras):
         retorno = self.rodar(GERAL, "simular", "I1", "--revisao", 2, nome, *extras)
         self.assertIs(retorno["simulado"], True)
+        self.assertIs(retorno["autoria_verificada"], False)
         return retorno["execucao"]
 
     def reservar(self):
         return self.passo("reservar", "--autorizacao", "ordem-7")
 
+
+class Ensaio(ComResposta):
     def test_revisao_obrigatoria_na_entrada(self):
         processo = self.abrir(GERAL, "simular", "I1", "reservar", "--autorizacao", "ordem-7")
         _, erro = processo.communicate(timeout=60)
@@ -231,11 +234,72 @@ class Ensaio(Ligado):
             self.assertEqual(self.passo(passo)["estado"], "incerto")
             self.assertEqual(self.gravado()["inicios_simulados"], [])
 
+    def test_fechar_reconfere_e_preserva_o_inicio(self):
+        self.reservar()
+        self.passo("entregar")
+        pedido = self.gravado()
+        for inicios in ([], [dict(pedido["inicios_simulados"][0], id="I1:9")]):
+            with self.subTest(inicios=inicios):
+                Path(self.registro).write_text(json.dumps(dict(pedido, inicios_simulados=inicios)), encoding="utf-8")
+                self.assertIn("incerto", self.recusa(GERAL, "fechar", "I1", "--versao", 2, "--nota", "fim"))
+                salvo = self.gravado()
+                self.assertEqual(salvo["execucoes"], [dict(pedido["execucoes"][0], estado="incerto")])
+                self.assertEqual(salvo["inicios_simulados"], inicios)
+                self.assertIsNone(salvo["recibo"])
+                self.assertEqual(salvo["estado"], "aberta")
+
+    def test_reconferir_apos_aceite_preserva_prova(self):
+        self.reservar()
+        self.passo("entregar")
+        aceito = self.passo("aceitar", "--prova", "teste-42")
+        pedido = self.gravado()
+        arquivo = Path(self.registro)
+        arquivo.write_text(json.dumps(dict(pedido, inicios_simulados=[])), encoding="utf-8")
+        self.recusa(GERAL, "fechar", "I1", "--versao", 2, "--nota", "fim")
+        salvo = self.gravado()
+        self.assertEqual(salvo["execucoes"], [dict(aceito, estado="incerto")])
+        arquivo.write_text(json.dumps(dict(salvo, inicios_simulados=pedido["inicios_simulados"])), encoding="utf-8")
+        volta = self.passo("conferir")
+        self.assertEqual(volta["estado"], "aceito")
+        self.assertEqual(volta["aceite"], aceito["aceite"])
+
+    def test_revisoes_com_inicios_distintos_nao_conflitam(self):
+        self.reservar()
+        self.passo("entregar")
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        nova = ("simular", "I1", "--revisao", 3)
+        self.rodar(GERAL, *nova, "reservar", "--autorizacao", "ordem-8")
+        self.rodar(GERAL, *nova, "entregar")
+        pedido = self.gravado()
+        inicios = pedido["inicios_simulados"]
+        self.assertEqual([i["id"] for i in inicios], ["I1:2", "I1:3"])
+        self.assertEqual([i["chave"]["tentativa"] for i in inicios], [1, 1])
+        for execucao, inicio in zip(pedido["execucoes"], inicios, strict=True):
+            self.assertEqual(execucao["estado"], "iniciado")
+            self.assertEqual(execucao["inicio"], inicio)
+            self.assertEqual(execucao["chave"], inicio["chave"])
+        self.passo("conferir")
+        self.rodar(GERAL, *nova, "conferir")
+        self.assertEqual(self.gravado(), pedido)
+
+    def test_legado_nao_reserva_resposta_de_versao_futura(self):
+        pedido = self.gravado()
+        pedido.pop("alterado_em")
+        pedido["versao"] = 1
+        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "reservar", "--autorizacao", "ok")
+        self.assertEqual(self.gravado(), pedido)
+
     def test_entrada_nao_comprova_autoria(self):
         self.assertFalse(self.reservar()["autoria_verificada"])
         pedido = self.gravado()
         self.assertFalse(pedido["respostas"][0]["autoria_verificada"])
         self.assertFalse(pedido["execucoes"][0]["autoria_verificada"])
+        self.assertEqual(pedido["execucoes"][0]["chave"]["tentativa"], 1)
+        self.passo("entregar")
+        fechamento = self.rodar(GERAL, "fechar", "I1", "--versao", 2, "--nota", "fim")
+        self.assertIs(fechamento["recibo"]["autoria_verificada"], False)
+        self.assertIs(self.gravado()["recibo"]["autoria_verificada"], False)
 
 
 class Ordens(unittest.TestCase):

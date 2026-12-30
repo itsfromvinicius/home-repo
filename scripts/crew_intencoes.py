@@ -282,7 +282,8 @@ def fechar(pedidos, a, quem):
     so_o_geral(quem)
     pedido = do_pedido(pedidos, quem, a.id)
     conferir_versao(pedido, a.versao)
-    if any(e["estado"] == "incerto" for e in pedido.get("execucoes", [])):
+    if not crew.module("crew_recibo_simulado").pode_fechar(pedido):
+        gravar(pedidos)
         recusar("confira o início incerto antes de fechar")
     recibo = dict(
         id=pedido["id"],
@@ -367,8 +368,10 @@ def registrar(sub):
     p.add_argument("--versao", type=int, help="versão da candidata confirmada")
     ensaio = acoes.add_parser("simular", help="recibo com destinatário fictício, sem executar produto")
     ensaio.add_argument("id")
-    ensaio.add_argument("--revisao", required=True, type=int, help="versão da resposta")
-    ensaio.add_argument("passo", choices=("reservar", "entregar", "conferir", "aceitar"))
+    versao = ensaio.add_mutually_exclusive_group(required=True)
+    versao.add_argument("--versao", dest="revisao", type=int, help="versão da resposta")
+    versao.add_argument("--revisao", type=int, help="nome antigo de --versao")
+    ensaio.add_argument("passo", choices=("reservar", "entregar", "conferir", "aceitar", "abandonar"))
     ensaio.add_argument("--autorizacao")
     ensaio.add_argument("--queda", choices=("antes", "depois", "consulta"))
     ensaio.add_argument("--prova")
