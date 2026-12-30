@@ -171,8 +171,11 @@ class Inventario(unittest.TestCase):
         self.assertIn("manual", self.conferir([{"filename": PROGRAMA}]) or "")
 
     def test_erro_da_api_e_base_do_evento_desatualizada(self):
-        with mock.patch.object(entrada, "paginas", side_effect=subprocess.CalledProcessError(1, "gh")):
-            self.assertIn("manual", entrada.revisao_manual("dono/repo", {"number": 1}, "agent:review"))
+        with (
+            mock.patch.object(entrada, "paginas", side_effect=subprocess.CalledProcessError(1, ["gh", "api"])),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            entrada.revisao_manual("dono/repo", {"number": 1}, "agent:review")
         self.base = self.git("rev-parse", "HEAD^")
         self.assertIn("manual", self.conferir([self.arquivo]) or "")
 

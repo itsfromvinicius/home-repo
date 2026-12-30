@@ -34,12 +34,16 @@ def paginas(caminho):
     return [item for pagina in gh(caminho, "--paginate", "--slurp") for item in pagina]
 
 
+def permissao_confirmada(repo, pessoa):
+    dado = gh(f"repos/{repo}/collaborators/{pessoa['login']}/permission")
+    return dado["permission"] if (dado.get("user") or {}).get("id") == pessoa["id"] else ""
+
+
 def permissao_por_id(repo, pessoa):
     try:
-        dado = gh(f"repos/{repo}/collaborators/{pessoa['login']}/permission")
+        return permissao_confirmada(repo, pessoa)
     except (subprocess.CalledProcessError, KeyError, TypeError):
         return ""
-    return dado["permission"] if (dado.get("user") or {}).get("id") == pessoa["id"] else ""
 
 
 def gastou(repo, execucao):
@@ -178,7 +182,9 @@ def revisao_manual(repo, pr, pedido):
     caminho = f"repos/{repo}/pulls/{pr['number']}"
     try:
         return conferir_lista(repo, caminho, pr, pedido)
-    except (subprocess.CalledProcessError, KeyError, ValueError, TypeError, OSError):
+    except subprocess.CalledProcessError as erro:
+        if erro.cmd[0] != "git":
+            raise
         return "não conferi a lista da PR; a revisão é manual"
 
 
@@ -241,7 +247,8 @@ def liberar(ambiente):
         ambiente["GITHUB_REPOSITORY"],
     )
     autor = (evento.get("pull_request") or evento["issue"])["user"]
-    permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
+    conferir = permissao_confirmada if "pull_request" in evento else permissao_por_id
+    permissoes = {"quem_etiquetou": conferir(repo, evento["sender"]), "autor": conferir(repo, autor)}
     fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
     vai_reservar = fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement"
     uso = {
