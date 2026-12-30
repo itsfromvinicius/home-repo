@@ -36,12 +36,16 @@ def dois_trechos(entre, antes_db=-12.0, depois_db=-12.0, cola=4.0):
 
 
 def conferir(x, trs):
-    pasta = Path(tempfile.mkdtemp())
-    (pasta / "voz-pronta.wav").write_bytes(b"x")
-    c = SimpleNamespace(rel=Relatorio(), parte=SimpleNamespace(trab=pasta))
-    with mock.patch.object(corte_seco, "trechos_no_video", return_value=trs), mock.patch.object(corte_seco, "decodificar_som", return_value=x[:, None]):
-        corte_seco.conferir_corte_seco(c)
-    return c.rel.itens
+    with tempfile.TemporaryDirectory() as nome:
+        pasta = Path(nome)
+        (pasta / "voz-pronta.wav").write_bytes(b"x")
+        c = SimpleNamespace(rel=Relatorio(), parte=SimpleNamespace(trab=pasta))
+        with (
+            mock.patch.object(corte_seco, "trechos_no_video", return_value=trs),
+            mock.patch.object(corte_seco, "decodificar_som", return_value=x[:, None]),
+        ):
+            corte_seco.conferir_corte_seco(c)
+        return c.rel.itens
 
 
 def estados(x, trs):
@@ -81,7 +85,10 @@ class Medidas(unittest.TestCase):
 
     def test_os_limites_de_partida_estao_no_arquivo(self):
         lim = LIMITES["corte_seco"]
-        self.assertEqual((lim["nivel_db"], lim["queda_db"], lim["janela_s"], lim["referencia_s"], lim["percentil"]), (12.0, 12.0, 0.25, 2.0, 90))
+        self.assertEqual(
+            (lim["nivel_db"], lim["queda_db"], lim["janela_s"], lim["referencia_s"], lim["percentil"]),
+            (12.0, 12.0, 0.25, 2.0, 90),
+        )
         self.assertEqual((lim["buraco_minimo_s"], lim["buraco_perto_s"], lim["buraco_db"]), (0.1, 0.3, -100.0))
 
     def test_medida_perto_do_comeco_do_arquivo_nao_existe(self):
@@ -115,8 +122,8 @@ class CorteSeco(unittest.TestCase):
     def test_fade_de_30_ms_antes_e_depois_passa(self):
         rampa = np.linspace(1.0, 0.0, int(0.03 * TAXA), dtype=np.float32)
         a, b = ruido(4.0, -12.0, 1), ruido(4.0, -12.0, 2)
-        a[-len(rampa):] *= rampa
-        b[:len(rampa)] *= rampa[::-1]
+        a[-len(rampa) :] *= rampa
+        b[: len(rampa)] *= rampa[::-1]
         self.assertEqual(self.secos(np.concatenate([a, b]), [trecho(1, 0.0, 4.0), trecho(2, 4.0, 8.0)]), [])
 
     def test_tom_de_sala_no_meio_passa(self):
@@ -217,9 +224,10 @@ class MutantesDoCorteSeco(unittest.TestCase):
         self.exigir(quase, [trecho(1, 0.0, 4.0), trecho(2, 4.0, 8.0)], [OK, OK, OK])
 
     def sem_o_som_final_da_voz_nao_mede(self):
-        c = SimpleNamespace(rel=Relatorio(), parte=SimpleNamespace(trab=Path(tempfile.mkdtemp())))
-        corte_seco.conferir_corte_seco(c)
-        self.assertEqual([i["estado"] for i in c.rel.itens], ["sem medida"])
+        with tempfile.TemporaryDirectory() as nome:
+            c = SimpleNamespace(rel=Relatorio(), parte=SimpleNamespace(trab=Path(nome)))
+            corte_seco.conferir_corte_seco(c)
+            self.assertEqual([i["estado"] for i in c.rel.itens], ["sem medida"])
 
     def test_mutante_silencio_digital_colado_no_corte_ou_tom_a_seco(self):
         self.assertEqual(estados(*dois_trechos(silencio(0.26))), [FALHA, OK, OK])
