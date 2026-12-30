@@ -22,13 +22,15 @@ function withoutBreakingTheSession(action: () => void): void {
 
 const BEAT_MS = 30000;
 
-type Outcome = { type: string; message: string } | null;
+type Outcome = { type: string; message: string; reset?: number } | null;
 
 function outcomeOf(message: any): Outcome {
   const type = message?.stopReason;
   if (type !== "error" && type !== "aborted") return null;
   return { type, message: String(message.errorMessage ?? "") };
 }
+
+const LIMITE = "anthropic-ratelimit-unified";
 
 function isOwnConversation(ctx: any): boolean {
   return ctx?.mode === undefined || ctx.mode === "tui";
@@ -79,6 +81,7 @@ function createRecord(pane: string | undefined) {
     sessoes: process.env.PI_CODING_AGENT_SESSION_DIR ?? null,
     agente: process.env.PI_CODING_AGENT_DIR ?? null,
   };
+  let prazoRecusado: number | undefined;
   const save = () => {
     if (!file) return;
     try {
@@ -97,8 +100,15 @@ function createRecord(pane: string | undefined) {
       body.at = body.beat = new Date().toISOString();
       save();
     },
+    resposta(headers: Record<string, string> | undefined) {
+      const status = headers?.[`${LIMITE}-status`];
+      if (status) prazoRecusado = status === "rejected" ? Number(headers?.[`${LIMITE}-reset`]) || undefined : undefined;
+    },
     turnEnd(message: any) {
-      body.outcome = outcomeOf(message);
+      const outcome = outcomeOf(message);
+      if (outcome?.type === "error" && prazoRecusado) outcome.reset = prazoRecusado;
+      if (message?.stopReason !== "toolUse") prazoRecusado = undefined;
+      body.outcome = outcome;
       save();
     },
     beat() {
@@ -176,6 +186,9 @@ export default function (pi: any) {
       : undefined,
   );
   pi.on("tool_result", async (event: any) => (file ? encurtarResultado(event) : undefined));
+  pi.on("after_provider_response", async (event: any) => {
+    if (!inert) record.resposta(event?.headers);
+  });
   pi.on("turn_end", async (event: any) => {
     if (!inert) record.turnEnd(event?.message);
   });

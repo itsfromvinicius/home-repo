@@ -10,8 +10,12 @@ API = dict(type="error", message="529 overloaded_error: Overloaded")
 REDE = dict(type="error", message="fetch failed: ECONNRESET")
 DISCO = dict(type="error", message="ENOSPC: no space left on device, write")
 LIMITE = dict(type="error", message="Claude quota exceeded — rate limit (5h) — resets 18:00: You're out of extra usage")
-CREDITO = dict(type="error", message="400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing")
-CREDENCIAL = dict(type="error", message="401 authentication_error: The API Key appears to be invalid or may have expired")
+CREDITO = dict(
+    type="error", message="400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing"
+)
+CREDENCIAL = dict(
+    type="error", message="401 authentication_error: The API Key appears to be invalid or may have expired"
+)
 DESCONHECIDO = dict(type="error", message="algo que ninguém previu")
 TENTATIVAS_DA_API = (2, 5, 15, 30)
 
@@ -21,7 +25,6 @@ def texto_da_hora(segundos):
 
 
 class Automatica(Base):
-
     def setUp(self):
         super().setUp()
         self.auto = self.crew.module("crew_retomada_auto")
@@ -29,7 +32,13 @@ class Automatica(Base):
         self.auto.rede_voltou = lambda: self.rede
         self.meta = self.add_worker()
 
-    def parar(self, desfecho, turns=1):
+    def quando_receber(self, pane):
+        content = [dict(type="text", text=self.mensagens[-1][1])]
+        self.escrever("t-job", [json.dumps(dict(type="message", message=dict(role="user", content=content)))])
+
+    def parar(self, desfecho, turns=1, reset_em_minutos=None):
+        if reset_em_minutos is not None:
+            desfecho = dict(desfecho, reset=int(self.clock.now + reset_em_minutos * 60))
         momento = datetime.datetime.fromtimestamp(self.clock.now, datetime.timezone.utc).isoformat()
         with open(self.meta["state_file"], "w", encoding="utf-8") as f:
             json.dump(dict(state="idle", turns=turns, at=momento, outcome=desfecho), f)
@@ -47,15 +56,25 @@ class Automatica(Base):
 
     def disco(self, livre_gb):
         recursos = self.crew.module("crew_recursos")
-        leitura = dict(at=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), disco=dict(livre_gb=livre_gb, total_gb=100))
+        leitura = dict(
+            at=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            disco=dict(livre_gb=livre_gb, total_gb=100),
+        )
         os.makedirs(self.state, exist_ok=True)
         with open(recursos.arquivo(recursos.aqui()), "w", encoding="utf-8") as f:
             json.dump(leitura, f)
 
     def cota(self, reset_em_minutos, lida_em_minutos=0):
-        leitura = dict(at=texto_da_hora(self.clock.now + lida_em_minutos * 60), status="rejected", limitante="five_hour",
-                       janelas={"5h": dict(usado=100, reset=texto_da_hora(self.clock.now + reset_em_minutos * 60), status="rejected"), "7d": None},
-                       extra=dict(status="rejected"))
+        leitura = dict(
+            at=texto_da_hora(self.clock.now + lida_em_minutos * 60),
+            status="rejected",
+            limitante="five_hour",
+            janelas={
+                "5h": dict(usado=100, reset=texto_da_hora(self.clock.now + reset_em_minutos * 60), status="rejected"),
+                "7d": None,
+            },
+            extra=dict(status="rejected"),
+        )
         os.makedirs(self.state, exist_ok=True)
         with open(self.crew.module("crew_cota").arquivo(), "w", encoding="utf-8") as f:
             json.dump(leitura, f)
@@ -65,7 +84,6 @@ class Automatica(Base):
 
 
 class ApiFora(Automatica):
-
     def test_volta_depois_de_2_minutos_dizendo_a_causa(self):
         self.parar(API)
         self.rodar(1)
@@ -113,7 +131,6 @@ class ApiFora(Automatica):
 
 
 class DiscoERede(Automatica):
-
     def test_disco_volta_quando_ha_espaco(self):
         self.parar(DISCO)
         self.disco(3)
@@ -142,26 +159,151 @@ class DiscoERede(Automatica):
 
 
 class LimiteDeUso(Automatica):
-
-    def test_volta_no_reset_da_janela_que_manda(self):
-        self.parar(LIMITE)
-        self.cota(reset_em_minutos=90)
-        self.rodar(60)
+    def test_volta_uma_vez_so_no_reset_que_a_propria_sessao_recebeu(self):
+        self.parar(LIMITE, reset_em_minutos=90)
+        self.rodar(89)
         self.assertEqual(self.retomadas(), [])
-        self.rodar(31)
+        self.rodar(1.1)
         self.assertEqual(len(self.retomadas()), 1)
         self.assertIn("limite de uso", self.retomadas()[0])
+        for _ in range(4):
+            self.rodar(60)
+        self.assertEqual(len(self.retomadas()), 1)
 
-    def test_uma_leitura_de_antes_da_parada_nao_vale(self):
-        self.cota(reset_em_minutos=-10)
+    def test_o_reset_mais_cedo_de_outra_conta_nao_adianta_a_volta(self):
+        self.parar(LIMITE, reset_em_minutos=300)
         self.rodar(1)
+        self.cota(reset_em_minutos=5)
+        self.rodar(6)
+        self.assertEqual(self.retomadas(), [])
+        self.rodar(294)
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_o_reset_mais_tarde_de_outra_conta_nao_atrasa_a_volta(self):
+        self.parar(LIMITE, reset_em_minutos=30)
+        self.cota(reset_em_minutos=600)
+        self.rodar(31)
+        self.assertEqual(len(self.retomadas()), 1)
+
+    def test_parada_sem_prazo_proprio_nao_volta_pela_cota_compartilhada(self):
         self.parar(LIMITE)
+        self.cota(reset_em_minutos=5)
+        self.rodar(6)
+        self.rodar(600)
+        self.assertEqual(self.retomadas(), [])
+
+    def test_um_prazo_anterior_a_parada_nao_vale(self):
+        self.parar(LIMITE, reset_em_minutos=-10)
         self.rodar(1)
         self.assertEqual(self.retomadas(), [])
+
+
+class LimiteSemPrazoProprio(Automatica):
+    def avisos(self):
+        return [linha for linha in self.told_chief() if "sem prazo de reset próprio" in linha]
+
+    def emitidos(self):
+        return [e for e in self.events() if e.get("sem_prazo")]
+
+    def rodadas(self, quantas=3):
+        for _ in range(quantas):
+            self.rodar(60)
+
+    def reiniciar(self):
+        for nome in ("crew_retomada_auto", "crew_retomada_entrega"):
+            del self.crew.MODULES[nome]
+        self.auto = self.crew.module("crew_retomada_auto")
+
+    def parada_gravada(self):
+        with open(self.meta["state_file"], encoding="utf-8") as f:
+            return f.read()
+
+    def test_mantem_a_parada_e_avisa_so_o_chief_uma_vez(self):
+        self.parar(LIMITE)
+        antes = self.parada_gravada()
+        self.cota(reset_em_minutos=5)
+        self.rodadas(8)
+        self.assertEqual(self.retomadas(), [])
+        self.assertEqual(self.parada_gravada(), antes)
+        self.assertEqual(self.decisoes(), [])
+        self.assertEqual((len(self.emitidos()), len(self.avisos())), (1, 1))
+        self.assertIn("t-job", self.avisos()[0])
+        self.assertNotIn("tentativas", self.avisos()[0])
+
+    def test_um_prazo_anterior_a_parada_tambem_avisa(self):
+        self.parar(LIMITE, reset_em_minutos=-10)
+        self.rodadas()
+        self.assertEqual((self.retomadas(), len(self.avisos())), ([], 1))
+
+    def test_o_reinicio_e_a_mesma_parada_regravada_nao_duplicam(self):
+        self.parar(LIMITE)
+        antes = self.parada_gravada()
+        self.rodadas()
+        self.reiniciar()
+        with open(self.meta["state_file"], "w", encoding="utf-8") as f:
+            f.write(antes)
+        self.rodadas()
+        self.assertEqual((len(self.emitidos()), len(self.avisos())), (1, 1))
+
+    def test_queda_entre_o_aviso_e_o_registro_nao_duplica(self):
+        self.rodar(1)
+        self.parar(LIMITE)
+        gravar = self.auto.gravar
+
+        def cair(meta, registro):
+            raise KeyboardInterrupt
+
+        self.auto.gravar = cair
+        with self.assertRaises(KeyboardInterrupt):
+            self.auto.seguir(self.meta)
+        self.auto.gravar = gravar
+        self.reiniciar()
+        self.rodadas()
+        self.assertEqual((len(self.emitidos()), len(self.avisos())), (1, 1))
+
+    def test_falha_ao_emitir_tenta_de_novo_na_rodada_seguinte(self):
+        self.parar(LIMITE)
+        emitir = self.crew.module("crew_retomada_auto").crew.emit
+
+        def sem_disco(*args, **campos):
+            raise OSError("ENOSPC")
+
+        self.auto.crew.emit = sem_disco
+        with self.assertRaises(OSError):
+            self.auto.seguir(self.meta)
+        self.auto.crew.emit = emitir
+        self.rodadas()
+        self.assertEqual((len(self.emitidos()), len(self.avisos())), (1, 1))
+
+    def test_outra_parada_sem_prazo_no_mesmo_episodio_nao_repete_o_aviso(self):
+        self.parar(LIMITE)
+        self.rodadas()
+        self.parar(LIMITE)
+        self.rodadas()
+        self.assertEqual((len(self.emitidos()), len(self.avisos())), (1, 1))
+
+    def test_o_prazo_proprio_de_uma_parada_seguinte_ainda_vale(self):
+        self.parar(LIMITE)
+        self.rodar(1)
+        self.parar(LIMITE, reset_em_minutos=30)
+        self.rodar(29)
+        self.assertEqual(self.retomadas(), [])
+        self.rodar(1.1)
+        self.reiniciar()
+        self.rodadas()
+        self.assertEqual((len(self.retomadas()), len(self.avisos())), (1, 1))
+
+    def test_depois_de_um_turno_bom_uma_parada_nova_avisa_de_novo(self):
+        self.parar(LIMITE)
+        self.rodadas()
+        self.voltar_bem()
+        self.rodar(1)
+        self.parar(LIMITE)
+        self.rodadas()
+        self.assertEqual((len(self.emitidos()), len(self.avisos())), (2, 2))
 
 
 class CreditoECredencial(Automatica):
-
     def dono_responde(self, texto):
         return self.crew.cmd_answer(types.SimpleNamespace(id=self.decisoes()[0]["id"], answer=texto))
 
@@ -221,7 +363,6 @@ class CreditoECredencial(Automatica):
 
 
 class SemRetomada(Automatica):
-
     def test_causa_desconhecida_fica_para_o_chief(self):
         self.parar(DESCONHECIDO)
         self.rodar(120)
@@ -231,6 +372,7 @@ class SemRetomada(Automatica):
     def test_retomada_que_falha_volta_como_erro_sem_derrubar_o_ciclo(self):
         def falha(pedido):
             raise self.crew.Fail("retomada", "sem painel")
+
         self.crew.module("crew_retomada").retomar = falha
         self.parar(API)
         self.clock.now += 200
