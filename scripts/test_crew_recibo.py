@@ -179,6 +179,29 @@ class Ensaio(Ligado):
             self.assertEqual(salvo["inicios_simulados"], [inicio])
             self.assertEqual(salvo["execucoes"][0]["estado"], "incerto")
 
+    def test_inicio_correto_seguido_de_outro_contraditorio(self):
+        self.reservar()
+        self.passo("entregar", "--queda", "depois")
+        incerto = self.gravado()
+        self.passo("conferir")
+        iniciado = self.gravado()
+        self.assertEqual(iniciado["execucoes"][0]["estado"], "iniciado")
+        correto = iniciado["inicios_simulados"][0]
+        conflitos = (dict(correto, chave=dict(correto["chave"], revisao=9)), dict(correto, id="I1:9"))
+        for segundo, passo in itertools.product(conflitos, ("entregar", "conferir", "aceitar")):
+            with self.subTest(passo=passo, segundo=segundo):
+                pedido = iniciado if passo == "aceitar" else incerto
+                inicios = [correto, segundo]
+                Path(self.registro).write_text(json.dumps(dict(pedido, inicios_simulados=inicios)), encoding="utf-8")
+                if passo == "aceitar":
+                    self.recusa(GERAL, "simular", "I1", "--revisao", 2, passo, "--prova", "teste-42")
+                else:
+                    self.passo(passo)
+                salvo = self.gravado()
+                self.assertEqual(salvo["inicios_simulados"], inicios)
+                self.assertEqual(salvo["execucoes"][0]["estado"], "incerto")
+                self.assertNotIn("aceite", salvo["execucoes"][0])
+
     def test_aceite_reconfere_destinatario(self):
         self.reservar()
         self.passo("entregar")
