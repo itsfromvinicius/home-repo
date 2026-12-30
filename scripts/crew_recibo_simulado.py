@@ -4,12 +4,21 @@ def interromper(pedido):
             execucao["interrompida"] = True
 
 
+def versao_do_conteudo(pedido, revisao):
+    respostas = pedido.get("respostas", [])
+    if respostas and respostas[-1]["versao"] == revisao:
+        if "alterado_em" in pedido:
+            if pedido["alterado_em"] < revisao:
+                return pedido["alterado_em"]
+        elif pedido.get("versao") == revisao:
+            return revisao
+    raise ValueError("registre uma resposta para o conteúdo atual")
+
+
 def reservar(pedido, a, agora):
     if not (a.autorizacao or "").strip():
         raise ValueError("a reserva exige --autorizacao anterior, não uma escolha de planejamento")
-    respostas = pedido.get("respostas", [])
-    if not respostas or respostas[-1]["versao"] != a.revisao or a.revisao <= pedido.get("alterado_em", 0):
-        raise ValueError("registre uma resposta para o conteúdo atual")
+    conteudo = versao_do_conteudo(pedido, a.revisao)
     anteriores = pedido.setdefault("execucoes", [])
     if any(e["estado"] == "incerto" for e in anteriores):
         raise ValueError("confira o início incerto da revisão anterior")
@@ -19,41 +28,81 @@ def reservar(pedido, a, agora):
         repo=pedido.get("repo"),
         issue=pedido.get("issue"),
         etapa="simulação",
-        conteudo=pedido.get("alterado_em", 1),
+        conteudo=conteudo,
         revisao=a.revisao,
         tentativa=1,
     )
-    execucao = dict(revisao=a.revisao, estado="reservado", chave=chave, autorizacao=a.autorizacao, reservado_em=agora())
+    execucao = dict(
+        autoria_verificada=False,
+        revisao=a.revisao,
+        estado="reservado",
+        chave=chave,
+        autorizacao=a.autorizacao,
+        reservado_em=agora(),
+    )
     anteriores.append(execucao)
     return execucao
 
 
+def id_inicio(pedido, execucao):
+    return f"{pedido['id']}:{execucao['revisao']}"
+
+
 def consultar(pedido, execucao):
-    return next((i for i in pedido.get("inicios_simulados", []) if i["chave"] == execucao["chave"]), None)
+    candidatos = [
+        inicio
+        for inicio in pedido.get("inicios_simulados", [])
+        if inicio.get("id") == id_inicio(pedido, execucao) or inicio.get("chave") == execucao["chave"]
+    ]
+    if len(candidatos) > 1:
+        return {}
+    return candidatos[0] if candidatos else None
+
+
+def corresponde(pedido, execucao, inicio):
+    return (
+        inicio is not None
+        and inicio.get("id") == id_inicio(pedido, execucao)
+        and inicio.get("chave") == execucao["chave"]
+    )
 
 
 def iniciar(pedido, execucao, agora):
     anterior = consultar(pedido, execucao)
-    if anterior:
+    if anterior is not None:
         return anterior
-    inicio = dict(
-        id=f"{pedido['id']}:{execucao['revisao']}", chave=execucao["chave"], destinatario="simulado", quando=agora()
-    )
+    inicio = dict(id=id_inicio(pedido, execucao), chave=execucao["chave"], destinatario="simulado", quando=agora())
     pedido.setdefault("inicios_simulados", []).append(inicio)
     return inicio
 
 
+def reconciliar(pedido, execucao, agora):
+    inicio = consultar(pedido, execucao)
+    execucao.setdefault("consultas", []).append(dict(quando=agora(), encontrado=inicio is not None))
+    if corresponde(pedido, execucao, inicio):
+        execucao.update(estado="iniciado", inicio=inicio)
+    elif inicio is None and "inicio" not in execucao:
+        execucao["estado"] = "reservado"
+    else:
+        execucao["estado"] = "incerto"
+
+
+def confirmado(pedido, execucao):
+    return corresponde(pedido, execucao, execucao.get("inicio")) and corresponde(
+        pedido, execucao, consultar(pedido, execucao)
+    )
+
+
 def entregar(pedido, execucao, a, ambiente):
     salvar, agora = ambiente
-    if execucao["estado"] == "incerto":
+    if execucao["estado"] in ("incerto", "iniciado"):
         if a.queda == "consulta":
             return
-        inicio = consultar(pedido, execucao)
-        execucao.setdefault("consultas", []).append(dict(quando=agora(), encontrado=bool(inicio)))
-        if inicio:
-            execucao.update(estado="iniciado", inicio=inicio)
+        if execucao["estado"] == "iniciado":
+            if not confirmado(pedido, execucao):
+                execucao["estado"] = "incerto"
             return
-        execucao["estado"] = "reservado"
+        reconciliar(pedido, execucao, agora)
     if a.passo == "conferir" or execucao["estado"] != "reservado":
         return
     execucao["estado"] = "incerto"
@@ -62,8 +111,20 @@ def entregar(pedido, execucao, a, ambiente):
         return
     inicio = iniciar(pedido, execucao, agora)
     salvar()
-    if a.queda != "depois":
+    if a.queda != "depois" and corresponde(pedido, execucao, inicio):
         execucao.update(estado="iniciado", inicio=inicio)
+
+
+def aceitar(pedido, execucao, a, ambiente):
+    salvar, agora = ambiente
+    if execucao["estado"] != "iniciado" or not (a.prova or "").strip():
+        raise ValueError("aceite exige início confirmado e --prova verificada")
+    if not confirmado(pedido, execucao):
+        execucao["estado"] = "incerto"
+        salvar()
+        raise ValueError("início incerto: confira o ID e a chave no destinatário")
+    aceite = dict(inicio=execucao["inicio"]["id"], prova=a.prova, quando=agora())
+    execucao.update(estado="aceito", aceite=aceite)
 
 
 def simular(pedido, a, salvar, agora):
@@ -75,10 +136,7 @@ def simular(pedido, a, salvar, agora):
     elif execucao.get("interrompida") and a.passo != "conferir":
         raise ValueError("revisão interrompida; só é possível conferir")
     elif a.passo == "aceitar":
-        if execucao["estado"] != "iniciado" or not (a.prova or "").strip():
-            raise ValueError("aceite exige início confirmado e --prova verificada")
-        aceite = dict(inicio=execucao["inicio"]["id"], prova=a.prova, quando=agora())
-        execucao.update(estado="aceito", aceite=aceite)
+        aceitar(pedido, execucao, a, (salvar, agora))
     elif a.passo in ("conferir", "entregar"):
         entregar(pedido, execucao, a, (salvar, agora))
     salvar()

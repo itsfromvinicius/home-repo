@@ -65,6 +65,8 @@ def ler():
     for linha in crew.jsonl_lines(arquivo()):
         try:
             pedido = json.loads(linha)
+            if pedido["id"] in pedidos:
+                recusar("ID repetido no registro de pedidos; não gravei nada")
             pedidos[pedido["id"]] = pedido
         except (ValueError, KeyError, TypeError):
             recusar("há linha ilegível em %s: não gravei nada por cima; conserte o arquivo" % arquivo())
@@ -137,6 +139,7 @@ def novo(pedidos, a, projeto, fala):
     pedidos[ident] = dict(
         id=ident,
         versao=1,
+        alterado_em=1,
         estado=ABERTA,
         projeto=projeto,
         frente=a.frente,
@@ -220,9 +223,18 @@ def responder(pedidos, a, quem):
     pedido = do_pedido(pedidos, quem, a.id)
     conferir_versao(pedido, a.versao)
     crew.module("crew_recibo_simulado").interromper(pedido)
+    pedido.setdefault("alterado_em", pedido["versao"])
     mudar(pedido)
     pedido.setdefault("respostas", []).append(
-        dict(evento="recebida", versao=pedido["versao"], escolha=a.escolha, nota=a.nota, por=quem, quando=crew.now())
+        dict(
+            evento="recebida",
+            autoria_verificada=False,
+            versao=pedido["versao"],
+            escolha=a.escolha,
+            nota=a.nota,
+            por=quem,
+            quando=crew.now(),
+        )
     )
     gravar(pedidos)
     return resposta(pedido)
@@ -278,6 +290,7 @@ def fechar(pedidos, a, quem):
         issue=pedido["issue"],
         falas=pedido["falas"],
         nota=a.nota,
+        autoria_verificada=False,
         quando=crew.now(),
     )
     mudar(pedido, estado=FEITA, recibo=recibo)
@@ -293,7 +306,7 @@ def simular(pedidos, a, quem):
         execucao = crew.module("crew_recibo_simulado").simular(pedido, a, lambda: gravar(pedidos), crew.now)
     except ValueError as erro:
         recusar(str(erro))
-    return dict(ok=True, simulado=True, execucao=execucao)
+    return dict(ok=True, simulado=True, autoria_verificada=False, execucao=execucao)
 
 
 ACOES = dict(

@@ -1,6 +1,7 @@
 import itertools
 import json
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from scripts.test_crew_intencoes import GERAL, LOJA, SITE, Ligado
@@ -12,11 +13,45 @@ class Ensaio(Ligado):
         self.propor(GERAL, "m1")
         self.rodar(LOJA, "responder", "I1", "--versao", 1, "--escolha", "azul")
 
+    def gravado(self):
+        with open(self.registro, encoding="utf-8") as arquivo:
+            return next(p for p in map(json.loads, arquivo) if p["id"] == "I1")
+
     def passo(self, nome, *extras):
-        return self.rodar(GERAL, "simular", "I1", "--revisao", 2, nome, *extras)["execucao"]
+        retorno = self.rodar(GERAL, "simular", "I1", "--revisao", 2, nome, *extras)
+        self.assertIs(retorno["simulado"], True)
+        return retorno["execucao"]
 
     def reservar(self):
         return self.passo("reservar", "--autorizacao", "ordem-7")
+
+    def test_revisao_obrigatoria_na_entrada(self):
+        processo = self.abrir(GERAL, "simular", "I1", "reservar", "--autorizacao", "ordem-7")
+        _, erro = processo.communicate(timeout=60)
+        self.assertEqual(processo.returncode, 2)
+        self.assertIn("--revisao", erro)
+
+    def test_reserva_nao_e_inicio_e_incerteza_impede_fechar(self):
+        self.reservar()
+        aceitar = ("simular", "I1", "--revisao", 2, "aceitar", "--prova", "teste-42")
+        reserva = self.gravado()
+        self.assertEqual(reserva["execucoes"][0]["estado"], "reservado")
+        self.assertNotIn("inicio", reserva["execucoes"][0])
+        self.assertNotIn("aceite", reserva["execucoes"][0])
+        processo = self.abrir(GERAL, *aceitar)
+        saida, erro = processo.communicate(timeout=60)
+        self.assertEqual(self.gravado(), reserva)
+        self.assertTrue(saida, erro)
+        self.assertFalse(json.loads(saida)["ok"])
+        self.passo("entregar", "--queda", "antes")
+        incerto = self.gravado()
+        self.recusa(GERAL, *aceitar)
+        self.assertEqual(self.gravado(), incerto)
+        fechar = ("fechar", "I1", "--versao", 2, "--nota", "fim")
+        self.assertIn("incerto", self.recusa(GERAL, *fechar))
+        self.assertEqual(self.gravado(), incerto)
+        self.passo("entregar")
+        self.rodar(GERAL, *fechar)
 
     def test_planejamento_nao_reserva_nem_inicia(self):
         pedido = self.pedidos()["I1"]
@@ -47,6 +82,7 @@ class Ensaio(Ligado):
         self.assertEqual(aceito["estado"], "aceito")
         self.assertEqual(self.passo("entregar"), aceito)
         self.assertEqual(len(self.pedidos()["I1"]["inicios_simulados"]), 1)
+        self.rodar(GERAL, "fechar", "I1", "--versao", 3, "--nota", "entregue")
 
     def test_mudar_conteudo_conserva_incerteza_e_isola_ramo(self):
         self.propor(SITE, "s1")
@@ -56,6 +92,7 @@ class Ensaio(Ligado):
         self.reservar()
         self.passo("entregar", "--queda", "depois")
         self.rodar(LOJA, "alterar", "I1", "--versao", 2, "--fala", "t2", "--texto", "Outra cor")
+        self.assertEqual(self.gravado()["alterado_em"], 3)
         self.recusa(GERAL, "simular", "I1", "--revisao", 2, "entregar")
         self.rodar(LOJA, "responder", "I1", "--versao", 3, "--escolha", "preto")
         nova = ("simular", "I1", "--revisao", 4, "reservar", "--autorizacao", "ordem-9")
@@ -63,11 +100,95 @@ class Ensaio(Ligado):
         antigo = self.passo("conferir")
         self.assertTrue(antigo["interrompida"])
         self.assertEqual(antigo["estado"], "iniciado")
+        interrompido = self.gravado()
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "aceitar", "--prova", "antiga")
+        self.assertEqual(self.gravado(), interrompido)
         self.rodar(GERAL, *nova)
+        anterior, atual = self.gravado()["execucoes"]
+        self.assertEqual(anterior["chave"]["conteudo"], 1)
+        self.assertEqual((atual["chave"]["conteudo"], atual["chave"]["revisao"]), (3, 4))
         pedidos = self.pedidos()
         self.assertEqual(pedidos["I2"], outro)
         self.assertEqual(len(pedidos["I1"]["execucoes"]), 2)
         self.assertEqual(len(pedidos["I1"]["inicios_simulados"]), 1)
+
+    def test_fronteiras(self):
+        def passo(n, nome):
+            return ("simular", "I1", "--revisao", n, nome, "--autorizacao", "ok")
+
+        for n in (1, 3):
+            self.recusa(GERAL, *passo(n, "reservar"))
+        self.recusa(GERAL, *passo(2, "entregar"))
+        self.reservar()
+        self.recusa(GERAL, *passo(1, "entregar"))
+        self.assertEqual(self.passo("conferir")["estado"], "reservado")
+        self.passo("entregar", "--queda", "depois")
+        aceitar = ("simular", "I1", "--revisao", 2, "aceitar", "--prova", "teste-42")
+        self.assertIn("início confirmado", self.recusa(GERAL, *aceitar))
+        self.passo("conferir")
+        self.rodar(GERAL, *aceitar)
+        self.recusa(GERAL, *aceitar)
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        self.assertNotIn("interrompida", self.passo("conferir"))
+        self.rodar(GERAL, *passo(3, "reservar"))
+
+    def test_antiga(self):
+        self.rodar(LOJA, "alterar", "I1", "--versao", 2, "--texto", "outra", "--fala", "m2")
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "reservar", "--autorizacao", "ok")
+
+    def test_legado_sem_versao_do_conteudo(self):
+        pedido = self.gravado()
+        pedido.pop("alterado_em", None)
+        pedido["versao"] = 3
+        pedido["texto"] = "Novo texto sem resposta"
+        arquivo = Path(self.registro)
+        arquivo.write_text(json.dumps(pedido), encoding="utf-8")
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "reservar", "--autorizacao", "ok")
+        self.assertEqual(self.gravado(), pedido)
+        self.rodar(LOJA, "responder", "I1", "--versao", 3, "--escolha", "verde")
+        self.rodar(GERAL, "simular", "I1", "--revisao", 4, "reservar", "--autorizacao", "ok")
+        self.assertEqual(self.gravado()["execucoes"][0]["chave"]["conteudo"], 3)
+
+    def test_id_repetido_nao_apaga_incerteza(self):
+        arquivo = Path(self.registro)
+        antigo = arquivo.read_bytes()
+        self.reservar()
+        self.passo("entregar", "--queda", "depois")
+        repetido = arquivo.read_bytes() + antigo
+        arquivo.write_bytes(repetido)
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "reservar", "--autorizacao", "ok")
+        self.assertEqual(arquivo.read_bytes(), repetido)
+
+    def test_conflito_no_inicio_nao_duplica_nem_aceita(self):
+        self.reservar()
+        self.passo("entregar", "--queda", "depois")
+        original = Path(self.registro).read_text(encoding="utf-8")
+        for campo in ("id", "chave"):
+            pedido = json.loads(original)
+            inicio = pedido["inicios_simulados"][0]
+            inicio[campo] = "I1:9" if campo == "id" else dict(inicio["chave"], revisao=9)
+            Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+            self.passo("entregar")
+            salvo = self.gravado()
+            self.assertEqual(salvo["inicios_simulados"], [inicio])
+            self.assertEqual(salvo["execucoes"][0]["estado"], "incerto")
+
+    def test_aceite_reconfere_destinatario(self):
+        self.reservar()
+        self.passo("entregar")
+        pedido = self.gravado()
+        pedido["inicios_simulados"][0]["id"] = "I1:9"
+        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "aceitar", "--prova", "teste-42")
+        execucao = self.gravado()["execucoes"][0]
+        self.assertEqual(execucao["estado"], "incerto")
+        self.assertNotIn("aceite", execucao)
+
+    def test_entrada_nao_comprova_autoria(self):
+        self.assertFalse(self.reservar()["autoria_verificada"])
+        pedido = self.gravado()
+        self.assertFalse(pedido["respostas"][0]["autoria_verificada"])
+        self.assertFalse(pedido["execucoes"][0]["autoria_verificada"])
 
 
 class Ordens(unittest.TestCase):
@@ -83,7 +204,7 @@ class Ordens(unittest.TestCase):
     def test_cada_gravacao_e_um_ponto_de_queda_recuperavel(self):
         from scripts.crew_recibo_simulado import simular
 
-        pedido = dict(id="I1", projeto="loja", respostas=[dict(versao=2)])
+        pedido = dict(id="I1", projeto="loja", versao=2, respostas=[dict(versao=2)])
         a = SimpleNamespace(revisao=2, autorizacao="ok", passo="reservar", queda=None)
         gravacoes = []
         for passo in ("reservar", "entregar"):
@@ -106,7 +227,7 @@ class Ordens(unittest.TestCase):
 
         for ordem in itertools.product(("antes", "depois", "consulta", None), repeat=4):
             with self.subTest(ordem=ordem):
-                salvo = json.dumps(dict(id="I1", projeto="loja", respostas=[dict(versao=2)]))
+                salvo = json.dumps(dict(id="I1", projeto="loja", versao=2, respostas=[dict(versao=2)]))
                 a = SimpleNamespace(revisao=2, autorizacao="ok", passo="reservar", queda=None)
                 for queda in (None, *ordem, None, None):
                     a.queda = queda
