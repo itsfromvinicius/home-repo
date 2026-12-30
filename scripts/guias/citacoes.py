@@ -21,8 +21,8 @@ def _casa(caminho, padrao):
 
 
 class Citacoes:
-    def __init__(self, pasta):
-        self.pasta = pasta
+    def __init__(self, pastas):
+        self.pastas = pastas
         self.por_arquivo = defaultdict(set)
         self.comandos = set()
         self.ambiguos = set()
@@ -33,7 +33,7 @@ class Citacoes:
             self.por_arquivo[arquivo].add((*onde, motivo))
 
     def _caminho(self, arvore, token, onde):
-        bases = ("", self.pasta, posixpath.dirname(onde[0]))
+        bases = ("", self.pastas[onde[0]], posixpath.dirname(onde[0]))
         tentativas = [posixpath.normpath(posixpath.join(base, token)) for base in bases]
         if tentativas[-1].startswith(".."):
             self.externos.add((*onde, token))
@@ -47,7 +47,7 @@ class Citacoes:
                 self.anotar([a for a in arvore.arquivos if a.startswith(alvo + "/")], onde, "cita a pasta")
 
     def _nome(self, arvore, token, onde):
-        perto = (VIDEO + "/", self.pasta + "/")
+        perto = (VIDEO + "/", self.pastas[onde[0]] + "/")
         achados = [a for a in arvore.arquivos if a.startswith(perto) and fnmatchcase(posixpath.basename(a), token)]
         if len(achados) == 1:
             self.anotar(achados, onde, "cita o arquivo")
@@ -86,13 +86,17 @@ class Citacoes:
                 self.token(arvore, achado, onde)
 
 
-def ler(arvores, pasta):
+def guias_em(arvore, pastas):
+    return {a: pasta for pasta in pastas for a in arvore.arquivos if a.startswith(pasta + "/") and a.endswith(".md")}
+
+
+def ler(arvores, pastas):
     cabeca = arvores[-1][0]
-    guias = sorted(a for a in cabeca.arquivos if a.startswith(pasta + "/") and a.endswith(".md"))
-    citacoes = Citacoes(pasta)
+    guias = guias_em(cabeca, pastas)
+    citacoes = Citacoes(guias)
     for guia in guias:
         texto = cabeca.ler(guia)
         solto = bool(USA_A_CLI.search(texto))
         for numero, linha in enumerate(texto.splitlines(), 1):
             citacoes.linha(arvores, linha, (guia, numero), solto)
-    return guias, citacoes
+    return set(guias), citacoes

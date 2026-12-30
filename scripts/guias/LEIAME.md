@@ -1,6 +1,6 @@
 # guias
 
-O comando lê o diff no Git e indica os guias de verificação afetados. Nenhum aplicativo ou modelo é acionado.
+O comando lê o diff no Git e indica os guias de verificação afetados. Por padrão lê `verify-video` e `verify-home`; `--guias <pasta>` restringe a leitura a essa pasta. Para posts, cite caminhos da raiz ou pastas no guia: a busca de dependências e comandos continua exclusiva do vídeo. Nenhum aplicativo ou modelo é acionado.
 
 ```bash
 python -m scripts.guias --base origin/main
