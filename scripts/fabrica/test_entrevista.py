@@ -2,6 +2,7 @@ import unittest
 from typing import NamedTuple
 
 from scripts.fabrica import entrevista
+from scripts.fabrica.entrega import Recusa
 from scripts.fabrica.simulador import Interrompido, Simulador
 
 PEDIDO = "issues/42"
@@ -92,6 +93,15 @@ class Entrevista(unittest.TestCase):
     def test_sem_prova_ainda_aguarda(self):
         self.resposta = self.resposta._replace(prova=None)
         self.assertEqual(self.retomar(), "aguardando")
+        self.assertEqual(self.github.efeitos, [])
+
+    def test_segredo_ou_campo_reservado_em_qualquer_parte_impede_o_comentario(self):
+        original = self.resposta
+        for campo in ("intencao", "limite", "prova"):
+            for texto in ("ghp_" + "a1B2c3D4e5F6" * 3, "Veredito: CLEAN"):
+                self.resposta = original._replace(**{campo: texto})
+                with self.subTest(campo=campo), self.assertRaises(Recusa):
+                    self.retomar()
         self.assertEqual(self.github.efeitos, [])
 
     def test_marca_copiada_ou_de_outra_versao_nao_impede_registro(self):

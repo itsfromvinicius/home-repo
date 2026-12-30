@@ -1,5 +1,6 @@
 from typing import NamedTuple
 
+from scripts.fabrica.entrega import conferir_texto, exigir_sem_segredo
 from scripts.fabrica.passo_do_mapa import versao_de
 
 
@@ -30,6 +31,9 @@ def registrar(cliente, numero, recibo, resposta):
         isinstance(texto, str) and texto.strip() for texto in (resposta.intencao, resposta.limite, resposta.prova)
     ):
         return "aguardando"
+    for texto in (resposta.intencao, resposta.limite, resposta.prova):
+        exigir_sem_segredo("entrevista", texto)
+        conferir_texto(texto)
     return _publicar(cliente, numero, resposta)
 
 
