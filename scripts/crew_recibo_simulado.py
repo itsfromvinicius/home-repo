@@ -112,10 +112,10 @@ def abandonar(pedido, execucao, a, agora):
 
 def entregar(pedido, execucao, a, ambiente):
     salvar, agora = ambiente
-    if execucao["estado"] in ("incerto", "iniciado"):
+    if execucao["estado"] in ("incerto", "iniciado", "aceito"):
         if a.queda == "consulta":
             return
-        if execucao["estado"] == "iniciado":
+        if execucao["estado"] != "incerto":
             if not confirmado(pedido, execucao):
                 execucao["estado"] = "incerto"
             return

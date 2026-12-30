@@ -66,3 +66,12 @@ class Abandono(ComResposta):
         self.assertEqual(self.gravado()["execucoes"], [abandonada])
         self.rodar(GERAL, "simular", "I1", "--versao", 3, "reservar", "--autorizacao", "ordem-8")
         self.assertEqual([e["estado"] for e in self.gravado()["execucoes"]], ["abandonado", "reservado"])
+
+    def test_conferir_aceite_revela_inicio_sumido_e_preserva_a_prova(self):
+        self.reservar()
+        self.passo("entregar")
+        aceito = self.passo("aceitar", "--prova", "teste-42")
+        self.assertEqual(self.passo("conferir"), aceito)
+        self.sumir_inicio()
+        self.assertEqual(self.passo("conferir", "--queda", "consulta"), aceito)
+        self.assertEqual(self.passo("conferir"), dict(aceito, estado="incerto"))
