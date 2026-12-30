@@ -127,6 +127,13 @@ class Repor(unittest.TestCase):
         self.assertIn("reserva longa", self.r[COMENTARIOS][-1]["body"])
         self.assertFalse(self.edicoes())
 
+    def test_recibo_nao_confirmado_nao_retira_e_avisa(self):
+        with patch.object(passo, "reposta", return_value=None):
+            self.agenda()
+        self.assertIn("fabrica:reposicao", self.r[COMENTARIOS][0]["body"])
+        self.assertIn("reserva longa", self.r[COMENTARIOS][-1]["body"])
+        self.assertFalse(self.edicoes())
+
     def test_revisao_reposta_que_rodou_sem_parecer_mostra_o_motivo_real(self):
         self.agenda()
         self.escrever("pr", "edit", "12", "--remove-label", REVIEW)
