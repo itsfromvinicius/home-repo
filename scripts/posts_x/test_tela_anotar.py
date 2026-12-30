@@ -35,7 +35,7 @@ class Anotar(Tela):
         self.fechou()
 
     def fechou(self):
-        self.pagina.wait_for_function("!document.querySelector('#folha').open")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
 
     def no_ponto(self, x, y, nota):
         self.pagina.click(".papel .anotavel")
@@ -158,9 +158,9 @@ class NoCelular(Anotar):
     def test_marcado_so_sai_da_agenda_quando_ele_manda(self):
         self.marcar_para("a", 24)
         self.abrir()
-        self.tocar("focar", '[data-id="a"]')
+        self.abrir_o("a")
         self.anotar(LINHAS[0], "muda o começo")
-        self.ve(".papel", "Ainda marcado para")
+        self.ve(".ordem", "sem a sua nota. Mandar tira da agenda")
         self.assertEqual(self.estado_na_fila(), "marcado")
         self.cabe("46-marcado-com-nota")
         self.mandar("1 nota")
@@ -187,6 +187,7 @@ class NoCelular(Anotar):
         ultima["resposta"] = {"texto": "Second part.\nWith two lines.", "imagem": ultima["imagem"]}
         revisar.gravar(self.pasta, dados)
         self.abrir()
+        self.assertEqual(self.pagina.locator(".papel .contador").all_text_contents(), ["1 de 2", "2 de 2"])
         self.anotar("With two lines.", "na segunda")
         self.pagina.locator(".papel .anotavel").nth(1).click()
         self.tocar("anotarNaCheia")

@@ -153,16 +153,17 @@ class NoCelular(Tela):
 
     def test_ve_o_video_nao_marca_e_anota_no_texto(self):
         self.abrir()
-        self.tocar("focar", '[data-id="a"]') if self.pagina.locator('.proximos [data-id="a"]').is_visible() else None
         video = self.pagina.locator(".papel video.filme")
         video.wait_for()
         self.assertTrue(video.get_attribute("src").split("?")[0].endswith(".mp4"))
         self.assertIsNotNone(video.get_attribute("playsinline"))
-        for acao in ("marcar", "agora"):
-            self.assertTrue(self.pagina.locator(f'.mesa [data-a="{acao}"]').first.is_disabled(), acao)
+        self.assertTrue(self.pagina.locator('.mando [data-a="marcar"]').is_disabled())
         self.ve(".mesa", "Vídeo: só para ver por enquanto")
         self.assertEqual(self.pagina.locator('img[src*=".mp4"], .anotavel video').count(), 0)
         self.cabe("50-video")
+        self.tocar("quando")
+        self.tocar("usarAgora")
+        self.assertTrue(self.pagina.locator('.mando [data-a="agora"]').is_disabled())
         self.pagina.evaluate("window.filme = document.querySelector('.papel video')")
         self.pagina.locator(".papel .linha").first.click()
         self.pagina.fill("#escrever textarea", "corta o começo")
