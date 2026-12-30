@@ -3,13 +3,12 @@ name: Agent — Next Step Of A Pull Request
 on:
   workflow_run:
     workflows:
-      - Freios
-      - Registro da PR
       - Agent — Review A Pull Request
       - Agent — Fix A Pull Request
     types: [completed]
-  pull_request:
-    types: [labeled, unlabeled]
+  pull_request_target:
+    branches: [main]
+    types: [opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled]
 
 permissions:
   contents: read
@@ -17,22 +16,20 @@ permissions:
 jobs:
   next-step:
     concurrency:
-      group: agent-loop-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+      group: agent-loop-${{ github.event.pull_request.number || github.event.workflow_run.head_branch }}-${{ github.event.action }}
       cancel-in-progress: false
     if: >-
-      vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
-      && ((github.event.workflow_run.head_repository.full_name == github.repository
-        && github.event.workflow_run.conclusion != 'skipped')
-        || ((github.event.label.name == 'agent:blocked' || github.event.label.name == 'needs-a-human'
-          || (github.event.action == 'unlabeled' && github.event.label.name == 'agent:loop'))
-        && github.event.pull_request.base.ref == github.event.repository.default_branch
-        && github.event.pull_request.head.repo.full_name == github.repository))
+      (github.event_name == 'pull_request_target'
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      || (vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
+        && github.event.workflow_run.head_repository.full_name == github.repository
+        && github.event.workflow_run.event == 'pull_request'
+        && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     permissions:
-      actions: write
-      checks: read
+      actions: read
       contents: read
       issues: read
       pull-requests: read
@@ -50,8 +47,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           GH_REPO: ${{ github.repository }}
-          BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
-          FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
-          SAIDA: ${{ github.event.action == 'unlabeled' && github.event.label.name == 'agent:loop' && github.event.pull_request.number || '' }}
-          FABRICA_MERGE: ${{ vars.FABRICA_MERGE }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FLUXO: ${{ github.event.workflow_run.path }}
+          ACAO: ${{ github.event.pull_request && github.event.action || '' }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          CONCLUSAO: ${{ github.event.workflow_run.conclusion }}
+          ANTES: ${{ github.event.before }}
+          ETIQUETA: ${{ github.event.label.name }}
+          LIGADA: ${{ vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada' }}
+          ATOR: ${{ github.event.sender.login }}
+          ATOR_ID: ${{ github.event.sender.id }}
         run: python3 -m scripts.fabrica.passo

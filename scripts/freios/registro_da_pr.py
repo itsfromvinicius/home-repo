@@ -13,6 +13,7 @@ from scripts.freios.achados import falta_nos_registros
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
+from scripts.freios.graves import grave, sim_registrado, veto
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
     falta_do_head,
@@ -79,6 +80,7 @@ class Pr:
     categorias_desde: Optional[str] = None
     entrega: Optional[list] = None
     cartao_desde: Optional[str] = None
+    etiquetas: set = field(default_factory=set)
 
 
 @dataclass
@@ -408,6 +410,25 @@ def conferir(pr):
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 
+def decidir(pr):
+    todos = com_veredito(pr.registros)
+    if ruim := veredito_que_reprova(todos, pr.head):
+        return False, f"um registro deste head diz {ruim}; corrija e faça novo commit"
+    if motivo := veto(pr, do_head_de(todos, pr.head)):
+        return False, motivo
+    ok, mensagem = conferir(pr)
+    if grave(pr.arquivos):
+        if ok and falta_da_revisao(pr.registros, pr.head, pr.autor):
+            return False, "caso grave exige revisão independente CLEAN neste head"
+        if ok and (falta := falta_da_prova(pr.corpo, pr.head)):
+            return False, falta
+        if ok and prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
+            return False, "para adiar a prova de caso grave falta Sim do dono neste head"
+        return ok, mensagem
+    aviso = "" if ok else " (aviso: registro incompleto)\n" + "\n".join(mensagem.splitlines()[1:-1])
+    return True, f"registro da PR ok no head {pr.head}: caso comum{aviso}"
+
+
 def exigir_refs(cliente, corpo):
     repo = re.escape(cliente.repositorio)
     padrao = re.compile(rf"refs\s+https://github\.com/{repo}/issues/([1-9][0-9]*)", re.I)
@@ -421,7 +442,8 @@ def exigir_refs(cliente, corpo):
 def ler_da_api(env):
     cliente = Cliente(env)
     dados = ler_pr(cliente, env["PR"])
-    exigir_refs(cliente, dados["corpo"])
+    if grave(dados.get("arquivos")):
+        exigir_refs(cliente, dados["corpo"])
     checkout = env.get("GITHUB_WORKSPACE")
     actions = env.get("GITHUB_ACTIONS") == "true"
     if actions and not checkout:
@@ -444,7 +466,7 @@ def main(env):
             f"✗ O head da PR agora é {pr.head}, não {head}: um commit novo chegou durante a execução; rode o check de novo."
         )
         return 1
-    ok, mensagem = conferir(pr)
+    ok, mensagem = decidir(pr)
     if isinstance(mensagem, EsperaRevisao) and env.get("GITHUB_ACTIONS") == "true":
         print(f"::error title={mensagem.titulo}::{mensagem.motivo}")
         if env.get("GITHUB_STEP_SUMMARY"):

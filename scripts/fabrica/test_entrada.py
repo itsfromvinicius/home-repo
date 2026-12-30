@@ -227,7 +227,7 @@ class Entrada(unittest.TestCase):
         self.respostas[f"repos/{REPO}/pulls/9"] = pr
         self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[]]
         self.respostas[f"repos/{REPO}/issues/9/comments?per_page=100"] = [[]]
-        parecer = {"body": texto, "author_association": "OWNER"}
+        parecer = {"body": texto, "author_association": "OWNER", "commit_id": head, "submitted_at": "agora"}
         self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[parecer]]
         self.assertEqual("limpo=sim", entrada.resultado(evento, REPO, None))
         self.assertEqual(

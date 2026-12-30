@@ -180,13 +180,14 @@ def _parei(erro):
 def _clicar_e_confirmar(robo, pagina, partes, feito):
     if any((robo.pasta / nome).exists() for nome in ("PARAR", site.PARADO, destino.PARADO)):
         raise site.TelaDiferente("o botão de parar foi ligado")
-    print("CLIQUE", flush=True)
-    feito["clicou"] = True
-    try:
-        vps_tela.clicar(pagina, partes)
-    except Exception:
-        traceback.print_exc()
-    vps_tela.confirmar(pagina, robo.base, partes, feito["achados"])
+    with vps_tela.barrar_se_limitou(pagina, partes, feito["achados"]):
+        print("CLIQUE", flush=True)
+        feito["clicou"] = True
+        try:
+            vps_tela.clicar(pagina, partes)
+        except Exception:
+            traceback.print_exc()
+        vps_tela.confirmar(pagina, robo.base, partes, feito["achados"])
     _ver_os_videos(robo, pagina, feito)
     _guardar_provas(robo, pagina, feito["achados"])
 

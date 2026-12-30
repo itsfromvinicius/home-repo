@@ -55,6 +55,65 @@ class TesteDosLinks(unittest.TestCase):
         arquivos = {"a.md": "[x](.claude/skills/ola/SKILL.md)\n", ".agents/skills/ola/SKILL.md": ""}
         self.assertEqual(self.verificar(arquivos, {".claude/skills/ola": "../../.agents/skills/ola"}), [])
 
+    def test_skill_da_raiz_e_relativo_ao_documento_com_linha_e_caminho(self):
+        origem = "docs/guia.md"
+        texto = "Leia `.agents/skills/a/SKILL.md` e `./b/SKILL.md`.\n\nUse `` ../c/SKILL.md ``."
+        achados = self.verificar({origem: texto})
+        self.assertEqual([(a.arquivo, a.linha) for a in achados], [(origem, 1), (origem, 1), (origem, 3)])
+        for achado, citado in zip(achados, [".agents/skills/a", "./b", "../c"], strict=True):
+            self.assertIn(citado + "/SKILL.md", achado.detalhe)
+        validos = {".agents/skills/a/SKILL.md": "", "docs/b/SKILL.md": "", "c/SKILL.md": ""}
+        self.assertEqual(self.verificar({origem: texto, **validos}), [])
+
+    def test_skill_pelo_atalho_do_indice(self):
+        arquivos = {"docs/a.md": "`.claude/skills/demo/SKILL.md`", ".agents/skills/demo/SKILL.md": ""}
+        atalho = ".claude/skills/demo"
+        self.assertEqual(self.verificar(arquivos, {atalho: "../../.agents/skills/demo"}), [])
+        for alvo in ("../../ausente", "../../../fora", "/externo", "demo"):
+            with self.subTest(alvo=alvo):
+                self.assertEqual(len(self.verificar(arquivos, {atalho: alvo})), 1)
+
+    def test_skill_precisa_ser_arquivo_do_indice(self):
+        arquivos = {"a.md": "`./a/SKILL.md`", "original.md": ""}
+        alvo = "a/SKILL.md"
+        self.assertEqual(self.verificar(arquivos, {alvo: "../original.md"}), [])
+        self.assertEqual(len(self.verificar(arquivos, {alvo: "/externo/SKILL.md"})), 1)
+        self.assertEqual(len(self.verificar({**arquivos, alvo + "/outro": ""})), 1)
+
+    def test_exemplos_parametros_e_caminhos_externos_nao_sao_citacoes(self):
+        exemplos = [
+            ".agents/skills/<nome>/SKILL.md",
+            ".claude/skills/*/SKILL.md",
+            "./{nome}/SKILL.md",
+            "../$NOME/SKILL.md",
+            "./a/SKILL.md?x=1",
+            "./a/SKILL.md#b",
+            "../../fora/SKILL.md",
+            "/tmp/a/SKILL.md",
+            "~/a/SKILL.md",
+            "https://example.com/a/SKILL.md",
+            "SKILL.md",
+            "demo/SKILL.md",
+            "./a/OUTRO-SKILL.md",
+            "cat ./a/SKILL.md",
+        ]
+        texto = " ".join(f"`{exemplo}`" for exemplo in exemplos)
+        self.assertEqual(self.verificar({"docs/a.md": texto}), [])
+
+    def test_crases_internas_escapadas_ou_desiguais_nao_formam_citacao(self):
+        for exemplo in ("``exemplo `./a/SKILL.md` aqui``", r"\`./a/SKILL.md\`", "``./a/SKILL.md`", "`./a/SKILL.md``"):
+            with self.subTest(exemplo=exemplo):
+                self.assertEqual(self.verificar({"a.md": exemplo}), [])
+
+    def test_tres_crases_na_mesma_linha_nao_abrem_bloco(self):
+        texto = "```./a/SKILL.md```\n\n`./b/SKILL.md`\n"
+        self.assertEqual([a.linha for a in self.verificar({"a.md": texto})], [1, 3])
+
+    def test_exemplos_cercados_nao_contam_e_a_linha_depois_se_mantem(self):
+        for cerca in ("```", "~~~", "````"):
+            texto = f"{cerca}md\n`./a/SKILL.md`\n{cerca}\n`./b/SKILL.md`"
+            self.assertEqual([a.linha for a in self.verificar({"a.md": texto})], [4])
+
     def test_arquivos_que_nao_sao_md_ficam_fora(self):
         self.assertEqual(self.verificar({"a.txt": "[x](nada.md)\n"}), [])
 

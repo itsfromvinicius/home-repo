@@ -68,9 +68,13 @@ def da_implementacao(pr, repo, ler):
     return origem["path"] == ".github/workflows/agent-implement.yml" and origem["event"] == "issues"
 
 
+def parada(pr):
+    return any(item["name"] in ("agent:blocked", "needs-a-human") for item in pr.get("labels", []))
+
+
 def no_laco(pr, repo):
     fora = da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, repo)
-    return not fora and not pr["draft"] and any(item["name"] == "agent:loop" for item in pr["labels"])
+    return not fora and not pr["draft"] and not parada(pr)
 
 
 def mexe_no_crew(nomes):
