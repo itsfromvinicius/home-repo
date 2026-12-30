@@ -69,7 +69,7 @@ export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
       "comment.md",
       `\`agent:update-branch\`: branch is already up to date with \`origin/${BASE_REF}\`. No merge needed.`,
     );
-    write("should_push.txt", "true");
+    write("should_push.txt", "false");
     console.log("Already up to date — nothing to do.");
     return;
   }
