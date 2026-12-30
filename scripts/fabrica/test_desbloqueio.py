@@ -91,6 +91,10 @@ class Desbloqueio(unittest.TestCase):
         self.conferir("espera decisão", "dono")
         self.api.pr["body"] = "Door: two-way"
         self.assertFalse(self.rodar("edited"))
+        self.conferir("liberação pendente", "chief")
+        self.assertIn(
+            "Confira se precisa mesmo do dono; se não, resolva e retire a etiqueta", self.api.comentarios[0]["body"]
+        )
         self.api.pr["labels"] = []
         self.assertIn("--auto", self.rodar("unlabeled"))
 

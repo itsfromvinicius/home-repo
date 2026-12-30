@@ -91,7 +91,10 @@ def pendencia(alvo, pr, dados):
 def liberacao(etiquetas):
     if PESSOA in etiquetas:
         return Aviso(
-            "liberação pendente", "dono", "Confira a parada antes de autorizar a retirada da etiqueta.", PESSOA
+            "liberação pendente",
+            "chief",
+            "Confira se precisa mesmo do dono; se não, resolva e retire a etiqueta",
+            PESSOA,
         )
     return Aviso("liberação pendente", "chief", "Confira com quem interrompeu a PR se pode retirar a etiqueta.")
 
