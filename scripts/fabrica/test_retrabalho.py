@@ -112,7 +112,7 @@ class Retrabalho(unittest.TestCase):
         self.assertIn("consertos: 4 de 5 (80%); maioria recente em 1 de 2 PRs; 1 sem linha trocada", saida)
         self.assertIn("todas as PRs: 4 de 5 (80%); maioria recente em 1 de 2 PRs; 2 sem linha trocada", saida)
         self.assertIn("#2: provável #1 (4 de 4 linhas)", saida)
-        self.assertIn("#3: incerta, só acrescenta", saida)
+        self.assertIn("#3: incerta, sem linha elegível", saida)
         self.assertIn("#4: incerta, linha sem PR (1 de 1 linhas)", saida)
         self.assertIn("Conserto de código recente: 1 PRs", saida)
         self.assertIn("PR devolvida ao implementador: pelo menos 1 PRs (2 vezes)", saida)
@@ -155,7 +155,7 @@ class Retrabalho(unittest.TestCase):
         self.repo.prs[2]["merge_commit_sha"] = "0" * 40
         saida = self.rodar()[1]
         self.assertIn("Categoria sem leitura: 1 PRs (#1)", saida)
-        self.assertIn("Sem o commit da mescla neste clone, linhas e frente sem leitura: #2", saida)
+        self.assertIn("Sem o commit da mescla na principal deste clone, linhas e frente sem leitura: #2", saida)
         self.assertIn("#2: incerta, sem leitura do Git", saida)
         self.assertIn("consertos: sem leitura", saida)
 
@@ -168,6 +168,65 @@ class Retrabalho(unittest.TestCase):
         codigo, saida, erro = self.rodar()
         self.assertEqual((codigo, saida), (1, ""))
         self.assertIn("raso", erro)
+
+    def test_mesclas_internas_nao_repetem_a_entrada_na_principal(self):
+        repo = self.repo
+        nome = "scripts/fabrica/a.py"
+        repo.pr(1, {nome: linhas("a", 8)}, 27, "recurso")
+        repo.pr(2, {nome: linhas("b", 8)}, 28)
+        repo.prs[3] = dict(repo.prs[2], number=3, body="Categoria: recurso")
+        repo.devolvidas[2] = 1
+        git(repo.pasta, "branch", "pilha")
+        git(repo.pasta, "reset", "--hard", "HEAD^1")
+        quando = "2026-12-29T12:00:00+00:00"
+        git(repo.pasta, "merge", "--no-ff", "-m", "Merge pull request #4 from x/pilha", "pilha", quando=quando)
+        repo.prs[4] = dict(
+            repo.prs[2], number=4, merged_at=quando, merge_commit_sha=git(repo.pasta, "rev-parse", "HEAD")
+        )
+        codigo, saida, _ = self.rodar()
+        self.assertEqual(0, codigo)
+        self.assertIn("Consertos pela linha Categoria: 2 de 3", saida)
+        self.assertIn("todas as PRs: 8 de 8 (100%); maioria recente em 1 de 1 PRs", saida)
+        self.assertIn("#2: incerta, mescla indireta", saida)
+        self.assertIn("Mescla indireta, sem medição própria de linhas e frente: #2, #3", saida)
+        self.assertIn("#4: provável #1 (8 de 8 linhas)", saida)
+        self.assertIn("pelo menos 1 PRs (1 vezes)", saida)
+
+    def test_duas_prs_com_o_sha_da_entrada_so_contam_o_diff_da_identificada(self):
+        repo = self.repo
+        repo.pr(1, {"scripts/video/antigo.py": linhas("b", 5)}, 28)
+        repo.prs[2] = dict(repo.prs[1], number=2)
+        git(repo.pasta, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(repo.pasta, "reset", "--hard", "HEAD^1")
+        saida = self.rodar()[1]
+        self.assertIn("todas as PRs: 0 de 5 (0%); maioria recente em 0 de 1 PRs", saida)
+        self.assertIn("#1: incerta, linha sem PR (5 de 5 linhas)", saida)
+        self.assertIn("#2: incerta, mescla indireta", saida)
+
+    def test_a_ordem_dos_pais_desempata_mesclas_no_mesmo_segundo(self):
+        for n in range(1, 4):
+            self.repo.pr(n, {"scripts/x/a.py": linhas(f"a{n}", 4)}, 28)
+        self.assertIn("#3: provável #2 (4 de 4 linhas)", self.rodar()[1])
+
+    def test_arquivo_com_aspas_renomeado_editado_e_apagado(self):
+        antigo, novo = 'scripts/video/a"b.py', 'scripts/video/novo "c".py'
+        self.repo.pr(1, {antigo: linhas("a", 12)}, 27, "recurso")
+        (self.repo.pasta / antigo).unlink()
+        self.repo.pr(2, {novo: linhas("a", 9) + linhas("b", 3)}, 28)
+        (self.repo.pasta / novo).unlink()
+        self.repo.pr(3, {}, 29)
+        saida = self.rodar()[1]
+        self.assertIn("#2: provável #1 (3 de 3 linhas)", saida)
+        self.assertIn("#3: provável #1 (9 de 12 linhas)", saida)
+        self.assertIn("Vídeo: 2 consertos em 2 PRs", saida)
+
+    def test_rename_puro_nao_e_acrescimo(self):
+        repo = self.repo
+        (repo.pasta / "scripts/video/antigo.py").unlink()
+        repo.pr(1, {"scripts/video/novo.py": linhas("antigo", 5)}, 28)
+        saida = self.rodar()[1]
+        self.assertIn("#1: incerta, sem linha elegível", saida)
+        self.assertIn("consertos: nenhuma linha trocada", saida)
 
     def test_periodo_invertido_e_recusado(self):
         codigo, _, erro = self.rodar(["retrabalho", "--desde", "2026-12-30", "--ate", "2026-12-28"])

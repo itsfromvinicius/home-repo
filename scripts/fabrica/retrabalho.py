@@ -1,5 +1,6 @@
+import ast
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 
 from scripts.fabrica import medicao
 from scripts.freios.instalar import RAIZ, Falha, rodar
@@ -60,11 +61,22 @@ class Git:
         return True
 
 
-def pr_de_cada_commit(git, mescladas):
-    if not mescladas:
-        return {}
-    numeros = {pr["merge_commit_sha"]: pr["number"] for pr in mescladas}
-    ponta = max(mescladas, key=lambda pr: medicao.instante(pr["merged_at"]))["merge_commit_sha"]
+def numero_da_entrada(assunto, numeros):
+    if len(numeros) == 1:
+        return numeros[0]
+    achado = MESCLA.search(assunto)
+    if not achado:
+        return None
+    numero = int(achado[1] or achado[2])
+    return numero if not numeros or numero in numeros else None
+
+
+def historico(git, mescladas):
+    numeros = defaultdict(list)
+    for pr in mescladas:
+        numeros[pr["merge_commit_sha"]].append(pr["number"])
+    remota = "refs/remotes/origin/main"
+    ponta = git("rev-parse", remota if git.tem(remota) else "refs/heads/main").strip()
     pais, assuntos = {}, {}
     for linha in git("log", "--format=%H%x09%P%x09%s", ponta).splitlines():
         commit, antes, assunto = linha.split("\t", 2)
@@ -73,17 +85,24 @@ def pr_de_cada_commit(git, mescladas):
     while ponta:
         principal.append(ponta)
         ponta = (pais.get(ponta) or [None])[0]
-    donos = {}
+    entradas, donos = {}, {}
     for mescla in reversed(principal):
-        achado = MESCLA.search(assuntos[mescla])
-        numero = numeros.get(mescla) or (int(achado[1] or achado[2]) if achado else None)
+        numero = numero_da_entrada(assuntos[mescla], numeros[mescla])
+        entradas[mescla] = numero
         pilha = [mescla]
         while pilha:
             commit = pilha.pop()
             if commit not in donos:
                 donos[commit] = numero
                 pilha += pais.get(commit, [])
-    return donos
+    return entradas, donos
+
+
+def caminho_do_diff(linha):
+    nome = linha[4:].rstrip("\t")
+    if nome.startswith('"'):
+        nome = ast.literal_eval(nome)
+    return None if nome == "/dev/null" else nome[2:]
 
 
 def diferenca(git, mescla):
@@ -106,9 +125,9 @@ def diferenca(git, mescla):
         if linha.startswith("diff --git "):
             velho, novo, cabecalho = None, None, True
         elif cabecalho and linha.startswith("--- "):
-            velho = linha[6:].rstrip("\t") if linha[4:6] == "a/" else None
+            velho = caminho_do_diff(linha)
         elif cabecalho and linha.startswith("+++ "):
-            novo = linha[6:].rstrip("\t") if linha[4:6] == "b/" else velho
+            novo = caminho_do_diff(linha) or velho
         elif achado := TRECHO.match(linha):
             cabecalho = False
             saem = int(achado[2] or 1)
@@ -141,7 +160,7 @@ def frente(tamanhos):
 def origem(linhas, donos):
     codigo = [um for um in linhas if not um[0].endswith(".md")] or linhas
     if not codigo:
-        return "incerta, só acrescenta"
+        return "incerta, sem linha elegível"
     contadas = Counter(donos.get(commit) for _, commit, _ in codigo).most_common(2)
     numero, total = contadas[0]
     de = f"({total} de {len(codigo)} linhas)"
@@ -171,10 +190,12 @@ def devolucoes(ler, repo, numero):
     )
 
 
-def ler_pr(git, donos, pr):
+def ler_pr(git, entradas, donos, pr):
     mescla = pr["merge_commit_sha"]
-    if not git.tem(mescla):
+    if mescla not in donos:
         return {"frente": SEM_LEITURA, "linhas": None, "origem": "incerta, sem leitura do Git"}
+    if entradas.get(mescla) != pr["number"]:
+        return {"frente": SEM_LEITURA, "linhas": None, "origem": "incerta, mescla indireta", "indireta": True}
     tamanhos, apagadas = diferenca(git, mescla)
     linhas = [um for arquivo, faixas in apagadas.items() for um in autoria(git, f"{mescla}^1", arquivo, faixas)]
     entrada = medicao.instante(pr["merged_at"]).timestamp()
@@ -191,13 +212,13 @@ def medir(repo, desde, ate, ler=medicao.ler_do_github):
         raise Falha("o fim do período precisa vir depois do começo")
     git = Git(RAIZ)
     mescladas = sorted(medicao.mescladas(ler, repo, desde, ate), key=lambda pr: pr["number"])
-    donos = pr_de_cada_commit(git, [pr for pr in mescladas if git.tem(pr["merge_commit_sha"])])
+    entradas, donos = historico(git, mescladas)
     prs = [
         {
             "numero": pr["number"],
             "categoria": categoria(pr.get("body")),
             "devolucoes": devolucoes(ler, repo, pr["number"]),
-            **ler_pr(git, donos, pr),
+            **ler_pr(git, entradas, donos, pr),
         }
         for pr in mescladas
     ]
@@ -234,12 +255,17 @@ def numeros(prs):
 
 def linhas_das_faltas(prs):
     sem_categoria = [um for um in prs if um["categoria"] is None]
-    sem_git = [um for um in prs if um["linhas"] is None]
+    indiretas = [um for um in prs if um.get("indireta")]
+    sem_git = [um for um in prs if um["linhas"] is None and not um.get("indireta")]
     linhas = []
     if sem_categoria:
         linhas.append(f"Categoria sem leitura: {len(sem_categoria)} PRs ({numeros(sem_categoria)})")
+    if indiretas:
+        linhas.append(f"Mescla indireta, sem medição própria de linhas e frente: {numeros(indiretas)}")
     if sem_git:
-        linhas.append(f"Sem o commit da mescla neste clone, linhas e frente sem leitura: {numeros(sem_git)}")
+        linhas.append(
+            f"Sem o commit da mescla na principal deste clone, linhas e frente sem leitura: {numeros(sem_git)}"
+        )
     return linhas
 
 
