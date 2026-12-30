@@ -1,6 +1,8 @@
+import threading
 import unittest
+from unittest.mock import patch
 
-from scripts.posts_x import revisar
+from scripts.posts_x import app, revisar
 from scripts.posts_x.test_tela_pagina import CELULAR, Tela
 
 LINHAS = ("Three agents, one repo, zero merge conflicts.", "The trick is boring: each one gets its own folder.")
@@ -48,6 +50,11 @@ class Anotar(Tela):
     def mandar(self, quantas):
         self.ve('[data-a="mandarNotas"]', f"Mandar {quantas} e refazer")
         self.tocar("mandarNotas")
+
+    def aviso_sobre_a_cabeca(self):
+        self.pagina.wait_for_function("!document.querySelector('#app').inert")
+        aviso, cabeca = (self.pagina.locator(s).bounding_box() for s in ("#aviso", ".cabeca"))
+        self.assertAlmostEqual(aviso["y"], cabeca["y"] + 1, delta=1)
 
     def tres(self):
         self.anotar(LINHAS[0], "gancho fraco aqui")
@@ -135,6 +142,7 @@ class NoCelular(Anotar):
         self.desligar()
         self.tocar("mandarNotas")
         self.aviso("na fila deste aparelho")
+        self.aviso_sobre_a_cabeca()
         self.assertEqual(self.notas(), [])
         self.ligar(porta)
         self.pagina.evaluate("dispatchEvent(new Event('online'))")
@@ -147,8 +155,15 @@ class NoCelular(Anotar):
         dados = revisar.ler(self.pasta)
         dados["posts"][0]["estado"] = "recusado"
         revisar.gravar(self.pasta, dados)
+        self.pagina.evaluate("""() => {
+            window.avisos = [];
+            const a = document.querySelector('#aviso');
+            new MutationObserver(() => avisos.push(a.textContent)).observe(a, {childList: true});
+        }""")
         self.tocar("mandarNotas")
         self.aviso("este post está recusado")
+        self.assertNotIn("indo para o escritor", self.pagina.evaluate("avisos.join(' ')"))
+        self.assertEqual(self.notas(), [])
         dados["posts"][0]["estado"] = "para revisar"
         revisar.gravar(self.pasta, dados)
         self.abrir()
@@ -163,9 +178,45 @@ class NoCelular(Anotar):
         self.ve(".papel", "Ainda marcado para")
         self.assertEqual(self.estado_na_fila(), "marcado")
         self.cabe("46-marcado-com-nota")
-        self.mandar("1 nota")
-        self.aviso("1 nota indo para o escritor")
+        self.mandar_com_releitura_pendente()
+        self.aviso_sobre_a_cabeca()
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
+
+    def mandar_com_releitura_pendente(self, falhar=False):
+        liberar = threading.Event()
+        ler = app.Pedido.do_GET
+        leituras = []
+
+        def segurar(pedido):
+            if pedido.path == "/app/dados.json":
+                leituras.append(pedido.path)
+                liberar.wait()
+                if falhar:
+                    return pedido._json(503, {"erro": "falhou a releitura"})
+            return ler(pedido)
+
+        with patch.object(app.Pedido, "do_GET", segurar):
+            try:
+                self.mandar("1 nota")
+                self.aviso("1 nota indo para o escritor")
+                self.assertTrue(self.pagina.locator("#app").evaluate("a => a.inert"))
+                self.assertEqual(self.pagina.evaluate("localStorage.getItem('um-por-vez:notas')"), "{}")
+            finally:
+                liberar.set()
+                self.pagina.wait_for_function("!document.querySelector('#app').inert")
+        self.assertEqual(leituras, ["/app/dados.json"])
+
+    def test_falha_ao_reler_nao_desfaz_o_aceite_nem_repete_o_envio(self):
+        self.abrir()
+        self.anotar(LINHAS[0], "mais curto")
+        pedidos = []
+        self.pagina.on("request", lambda p: pedidos.append(p.method) if p.url.endswith("/comentar") else None)
+        self.mandar_com_releitura_pendente(falhar=True)
+        self.assertTrue(self.pagina.is_visible("#aviso"))
+        self.assertEqual(self.pagina.text_content("#aviso"), "1 nota indo para o escritor. O post volta para o seu sim")
+        self.assertEqual(self.pagina.locator('[data-a="mandarNotas"]').count(), 0)
+        self.assertEqual(pedidos, ["POST"])
+        self.assertEqual(len(self.notas()), 1)
 
     def test_apagar_uma_nota_e_desfazer(self):
         self.abrir()
