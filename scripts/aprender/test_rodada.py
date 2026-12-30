@@ -355,9 +355,10 @@ class Ranking(Amostra):
             self.assertEqual(ranking.classificar(posts)[formato]["certo"][0]["id"], "novo")
 
             self.assertNotIn("certo", ranking.classificar(posts[:-1])[formato])
+            posts.append(ficha("nono", 19, 6))
             pagina = ranking.pagina({"24h": ranking.classificar(posts)})
             certo, errado = pagina.split("#### Renderam menos")
-            self.assertIn("200 visualizações às 26h", certo)
+            self.assertIn("200 visualizações às 26h, 2026-03-19: novo", certo)
             self.assertIn("0 visualizações às 26h", errado)
             self.assertNotIn("400 visualizações", pagina)
 
@@ -382,12 +383,21 @@ class Ranking(Amostra):
                 }
             },
         ]
-        posts.append(base | {"data": "2026-03-30T10:00:00Z"})
+        posts.insert(0, base | {"data": "2026-03-30T10:00:00Z"})
+        posts.insert(0, base | {"data": "2026-03-30T11:00:00Z"})
+        self.assertEqual(ranking.classificar([base | {"data": "2026-02-28T10:00:00Z"}])["post"]["elegiveis"], 1)
+        for marca, horas in (("7d", (167, 194, 195)), ("30d", (719, 746, 747))):
+            limites = [base | {"por_idade": {marca: {"idade_h": h, "visualizacoes": h}}} for h in horas]
+            leituras = ranking.classificar(limites, marca)["post"]["leituras"]
+            self.assertEqual([p["metricas"]["idade_h"] for p in leituras], [horas[1]])
         faixas = {f: ranking.classificar(posts, f) for f in ranking.FAIXAS}
         self.assertEqual(
             [(g["post"]["amostra"], g["post"]["elegiveis"]) for g in faixas.values()], [(4, 9), (2, 9), (1, 8), (1, 8)]
         )
-        self.escrever(self.pasta / "catalogo.jsonl", [p | {"rede": "x"} for p in posts] + [base | {"rede": "outra"}])
+        self.escrever(
+            self.pasta / "catalogo.jsonl",
+            [p | {"rede": "x"} for p in posts] + [base | {"rede": r} for r in ("outra", "z")],
+        )
         ranking.escrever(self.pasta)
         pagina = (self.pasta / "ideias/ranking.md").read_text(encoding="utf-8")
         self.assertEqual(pagina, ranking.pagina(faixas))
