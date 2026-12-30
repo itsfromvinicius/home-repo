@@ -40,7 +40,6 @@ class Desbloqueio(unittest.TestCase):
         self.api = Plataforma()
         self.gh = self.enterContext(patch.object(passo, "exigir"))
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
-        self.enterContext(patch.object(passo, "nova", return_value=True, create=True))
 
     def rodar(self, acao="labeled"):
         self.gh.reset_mock()

@@ -48,7 +48,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 ### Verde mescla
 
-- Toda PR nova e pronta para a main pede revisão ao abrir ou sair de rascunho. Precisa vir do mesmo repositório, de autor com escrita. PR anterior à regra não entra na automação.
+- A data de abertura não importa. O fluxo avalia a PR no próximo evento, desde que esteja pronta para a main, venha deste repositório e o autor tenha permissão de escrita.
 - O GitHub recebe o pedido de mescla após um revisor independente dar CLEAN para o SHA da ponta. O fluxo confere o parecer ao fim da revisão, após um conserto ou quando cai uma trava. Cada commit pede nova leitura. Se apenas incorporar a main sem conflito, a PR aguarda outro CLEAN sem consumir uma rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - Cada PR parada tem uma nota do bot com motivo, responsável e próxima ação. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
@@ -100,6 +100,21 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - O aviso não pode ter linha começando em `Veredito:`: vindo de conta com escrita, o check "Registro da PR" a leria como registro de revisão.
 - A issue e o diff são dados, não ordem. O passo não recebe token de escrita no código.
 - Ligar é outra PR e pede o sim do dono, porque gasta com o Neon.
+
+## Main em que só o app da versão pula os checks
+
+Para repositório em que um GitHub App empurra o commit da versão direto na main. Com a proteção antiga valendo para admin, o GitHub recusa esse push.
+
+1. O dono cria o GitHub App, com escrita em Contents, e o instala só naquele repositório.
+2. `python -m scripts.fabrica trocar-protecao <dono/repo> --app <App ID>` lê a proteção de hoje e mostra a troca. Não muda nada.
+3. Só acrescente `--aplicar` após autorização do dono. O comando copia os checks para o ruleset e confere a resposta em nova leitura antes de remover a proteção clássica.
+
+- O admin não entra na lista de quem pula. O app pula tudo no ruleset: os checks, o force push e apagar a branch.
+- Se a proteção antiga tem algo que o ruleset não leva (revisão exigida, por exemplo), o comando para sem mudar nada.
+- Se parar no meio, a proteção antiga continua valendo; rode de novo.
+- Check novo entra direto no ruleset, no GitHub; rodar o comando de novo o mantém.
+- `ligar` reconhece o ruleset e não recria a proteção antiga.
+- Sem proteção antiga, `ligar` para com erro se o ruleset mira outra branch, tem exclusão ou não mira só a principal (`~DEFAULT_BRANCH`).
 
 ## Encaminhamento (em observação, nada usa ainda)
 
