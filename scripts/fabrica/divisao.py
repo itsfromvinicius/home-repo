@@ -202,7 +202,7 @@ def mesclada(cliente, item):
     )
 
 
-def avulsa(cliente, numero):
+def avulsa(cliente, numero, bloqueios=None):
     item = cliente.pedir("GET", f"issues/{numero}")
     if re.match(r"^#\d+ · \d+:", item.get("title") or ""):
         return False
@@ -213,10 +213,11 @@ def avulsa(cliente, numero):
     if not url.startswith(prefixo) or not url[len(prefixo) :].isdigit():
         return False
     pai = f"issues/{url[len(prefixo) :]}"
-    spec = cliente.pedir("GET", pai)
-    if "## Decisões de implementação" in (spec.get("body") or ""):
+    if registro(cliente.todas(pai + "/comments"), PLANO):
         return False
-    return not registro(cliente.todas(pai + "/comments"), PLANO)
+    if bloqueios is None:
+        bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
+    return all(b["state"] == "closed" for b in bloqueios)
 
 
 def recibo(selo, ids):
@@ -252,7 +253,7 @@ def validar_fim(cliente, confirmada, plano, fim):
 def livre(cliente, corpo, numero, bloqueios=None):
     marca = FATIA.search(corpo or "")
     if not marca:
-        return avulsa(cliente, numero)
+        return avulsa(cliente, numero, bloqueios)
     pai, selo, indice = f"issues/{marca[1]}", marca[2], int(marca[3])
     spec = cliente.pedir("GET", pai)
     if versao(spec) != selo:

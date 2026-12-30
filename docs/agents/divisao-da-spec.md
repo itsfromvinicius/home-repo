@@ -11,7 +11,13 @@ Use `agent:implement-spec` na spec, não no mapa. A etiqueta **não inicia const
 
 ## Se parar
 
-Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a reserva existir, mas a tarefa não aparecer, confira o histórico e os vínculos antes de intervir. Não force outra criação. O recibo de conclusão não substitui a leitura das filhas: a lista, as entregas e os bloqueios precisam coincidir com o plano tanto na retomada quanto antes de implementar.
+Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a criação ficar incerta:
+
+1. Aguarde o fim da execução indicada na reserva. Confira no log da publicação se o pedido de criação chegou ao GitHub. Procure a tarefa nas issues abertas e fechadas, inclusive sem vínculo, pelo título `#<spec> · <índice>:` e pela marca `tarefa-da-spec` no corpo. Compare a versão e o índice com o plano e confira as filhas da spec.
+2. Se encontrou a tarefa, preserve a reserva e a issue. Retome para recuperar os vínculos. Se houver divergência ou ainda não souber se a criação ocorreu, pare e peça conferência. Uma busca vazia ou uma resposta perdida não comprovam que nada foi criado.
+3. Só se confirmar que não houve criação, apague na spec **apenas o comentário de reserva daquela tentativa** (`criacao-da-spec`, mesma versão e índice). Preserve o plano, a confirmação, as outras reservas e as tarefas. Reaplique a etiqueta para retomar.
+
+O recibo de conclusão não substitui a leitura das filhas: a lista, as entregas e os bloqueios precisam coincidir com o plano tanto na retomada quanto antes de implementar. Filhas manuais sem marca nem título da Fábrica, cujo pai não tem plano registrado, continuam sujeitas aos bloqueios nativos, não ao recibo da divisão.
 
 Para retomar, remova `agent:implement-spec` se necessário e aplique novamente. As execuções da mesma spec ficam em série. O publicador recupera o plano salvo em comentário e localiza as tarefas pela marca, mesmo fechadas ou sem vínculo. Não apague as tarefas nem peça outro plano.
 
