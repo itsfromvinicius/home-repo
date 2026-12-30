@@ -64,10 +64,10 @@ def mutar(pedido):
 
     codigo = None
     if inicio < pedido.fim:
-        codigo = processos.rodar([(comando, pedido.copia)], pedido.fim, andamento, capturar=False)[0].codigo
+        codigo = processos.rodar_motores([(comando, pedido.copia)], pedido.fim, andamento, capturar=False)[0].codigo
     if codigo is None:
         pedido.problemas.append(
-            f"prazo interno: os mutantes de {pedido.arquivo} não rodaram (Stryker não grava parcial)"
+            f"PARCIAL: prazo interno: os mutantes de {pedido.arquivo} não rodaram (Stryker não grava parcial)"
         )
         return None, []
     if codigo:

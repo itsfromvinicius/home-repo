@@ -64,10 +64,15 @@ def comando_dos_testes(testes, python=None):
     return " && ".join(partes)
 
 
-def comando_em_ordem(arquivo, testes):
+def comando_em_ordem(arquivo, testes, *, stryker=None):
     de_python = [t for t in testes if t.endswith(".py")]
-    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *de_python])] if de_python else []
     de_js = [t for t in testes if not t.endswith(".py")]
+    inicio = [sys.executable, "-B", ORDEM, arquivo]
+    if stryker:
+        return " && ".join(
+            shlex.join([*inicio, "--stryker", str(stryker), *grupo]) for grupo in (de_python, de_js) if grupo
+        )
+    partes = [shlex.join([*inicio, *de_python])] if de_python else []
     return " && ".join(partes + ([comando_dos_testes(de_js)] if de_js else []))
 
 
@@ -97,7 +102,7 @@ def nucleos():
 
 def sem_mutantes(copias, comando, fim=math.inf):
     fim = min(fim, time.monotonic() + PRAZO_SEM_MUTANTE_S)
-    feitos = processos.rodar([(["sh", "-c", comando], copia) for copia in copias], fim)
+    feitos = processos.rodar_motores([(["sh", "-c", comando], copia) for copia in copias], fim)
     ruim = next((f for f in feitos if f.codigo != 0), None)
     return max(f.gasto for f in feitos), ruim
 
@@ -211,7 +216,10 @@ def _conferir_copias(rodada, arquivo):
 
 
 def _mutar_com(rodada, alvo, dados):
-    resultado = _medir(rodada, alvo, dados)
+    try:
+        resultado = _medir(rodada, alvo, dados)
+    except processos.FalhaDeProcesso as erro:
+        raise CopiaSuja(f"{alvo.arquivo}: {erro}") from erro
     _conferir_copias(rodada, alvo.arquivo)
     return resultado
 
@@ -232,6 +240,8 @@ def _medir(rodada, alvo, dados):
     _conferir_copias(rodada, arquivo)
     gasto, copias = medido
     limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
+    if Path(arquivo).suffix in diff.JS:
+        comando = comando_em_ordem(arquivo, testes, stryker=copias[0])
     pedido = Pedido(
         rodada.raiz,
         copias[0],
