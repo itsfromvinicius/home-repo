@@ -115,7 +115,7 @@ def automatico(cliente, numero, acao, head):
 
 
 def retomar(cliente, pr):
-    if any(m["name"] == paradas.BLOQUEIO for m in pr["labels"]):
+    if porteiro.parada(pr):
         return not pr["draft"]
     if not porteiro.no_laco(pr, cliente.repositorio):
         return False
@@ -214,55 +214,38 @@ def mesma_reserva(cliente, pr, identidade, retirada):
             return False
     if not eventos or eventos[-1]["event"] != "labeled" or eventos[-1]["id"] != identidade:
         return False
-    if not autorizada(cliente, pr) or entrada.encerradas(cliente, pr, "agent-review.yml") is None:
+    if not autorizada(cliente, pr):
+        return False
+    runs = entrada.encerradas(cliente, pr, "agent-review.yml")
+    if runs is None or any(run["head_sha"] == pr["head"]["sha"] for run in runs):
         return False
     atual = cliente.pedir("GET", f"pulls/{numero}")
     campos = ("state", "base", "head", "user", "draft", "body", "labels", "auto_merge")
     return all(atual[k] == pr[k] for k in campos)
 
 
-def origem(recibo):
-    return int(recibo["body"].splitlines()[1].removeprefix("Pedido: "))
-
-
 def repor(cliente, pr, identidade):
-    if not os.environ.get("MUTACAO_PAT") or pr["auto_merge"] or not autorizada(cliente, pr):
-        return False
-    recibo = reposta(cliente, pr)
-    if recibo and origem(recibo) != identidade:
-        return False
-    numero = pr["number"]
-    if not recibo:
-        if not ainda_pendente(cliente, pr, identidade, False):
-            return False
-        texto = (
-            f"{marca_reposicao(pr)}\nPedido: {identidade}\n\n"
-            f"Tentativa única de repor a revisão de `{pr['head']['sha']}` sem execução na fila ou em curso. "
-            "Se não iniciar, confira com o chief."
-        )
-        cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
-    confirmado = reposta(cliente, pr)
-    if not confirmado or origem(confirmado) != identidade:
+    if not os.environ.get("MUTACAO_PAT") or pr["auto_merge"] or reposta(cliente, pr):
         return False
     if not ainda_pendente(cliente, pr, identidade, False):
         return False
-    estado.editar(exigir, "pr", numero)(False, "agent:review")
-    completar(cliente, dict(pr, labels=[]), identidade)
-    return True
-
-
-def retomar_recibo(cliente, pr, recibo, acao):
-    if acao == "agenda" and completar(cliente, pr, origem(recibo)):
-        return
-    avisar(cliente, pr, "já houve tentativa de repor a revisão neste commit")
-
-
-def completar(cliente, pr, identidade):
-    if not os.environ.get("MUTACAO_PAT") or pr["labels"] or pr["auto_merge"]:
+    teto = porteiro.numero_do_teto(os.environ.get("FABRICA_TETO"))
+    fila = os.environ.get("FABRICA_FILA") == porteiro.LIGADA
+    if entrada.execucoes_de_hoje(cliente.repositorio, fila, teto) >= teto:
         return False
-    if not ainda_pendente(cliente, pr, identidade, True):
+    numero = pr["number"]
+    texto = (
+        f"{marca_reposicao(pr)}\nTentativa única de repor a revisão de `{pr['head']['sha']}`. "
+        "Se não iniciar, confira com o chief."
+    )
+    cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+    confirmado = reposta(cliente, pr)
+    if not confirmado or confirmado["body"] != texto or not ainda_pendente(cliente, pr, identidade, False):
         return False
-    estado.editar(exigir, "pr", pr["number"])(True, "agent:review")
+    editar = estado.editar(exigir, "pr", numero)
+    editar(False, "agent:review")
+    if ainda_pendente(cliente, dict(pr, labels=[]), identidade, True):
+        editar(True, "agent:review")
     return True
 
 
@@ -311,8 +294,8 @@ def concluir(cliente, pr, dados, acao):
         if motivo == entrada.REPETIDA:
             return avisar(cliente, pr, motivo)
         return paradas.parar(alvo, motivo)
-    if pedido == "agent:review" and (recibo := reposta(cliente, pr)):
-        return retomar_recibo(cliente, pr, recibo, acao)
+    if pedido == "agent:review" and reposta(cliente, pr):
+        return avisar(cliente, pr, "já houve tentativa de repor a revisão neste commit")
     publicar(cliente, pr, pedido, dados)
 
 

@@ -1,4 +1,3 @@
-import os
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +9,7 @@ from scripts.freios.github_api import ErroDoGitHub
 
 class Guardas(Cenario):
     def test_cancelamentos_vazios_seguidos_nao_reabrem_a_tentativa(self):
+        self.agenda()
         runs = []
         for n in range(1, 5):
             runs.append(dict(rodada("completed", HEAD), id=n, conclusion="cancelled", run_attempt=1))
@@ -29,11 +29,6 @@ class Guardas(Cenario):
         self.r[PR]["auto_merge"] = True
         self.assertFalse(passo.repor(self.api, self.r[PR], 11))
         self.assertFalse(self.api.efeitos)
-        self.r[PR]["auto_merge"] = None
-        self.interromper("retirada")
-        self.r[PR]["auto_merge"] = True
-        self.assertFalse(passo.completar(self.api, self.r[PR], 11))
-        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW)])
 
     def test_reposicao_bem_sucedida_nao_avisa_reserva_longa(self):
         self.agenda()
@@ -101,18 +96,22 @@ class Guardas(Cenario):
                 self.agenda()
                 publicar.assert_called_once()
 
-    def test_retomada_do_recibo_exige_pr_livre_pat_e_prova(self):
-        self.interromper("retirada")
-        pr = self.r[PR]
-        with patch.dict(os.environ, MUTACAO_PAT=""):
-            self.assertFalse(passo.completar(self.api, pr, 11))
-        for mudanca in (dict(auto_merge=True), dict(labels=[dict(name="outra")])):
-            self.assertFalse(passo.completar(self.api, pr | mudanca, 11))
-        self.r[ROTA] = pagina(rodada("queued"))
-        self.assertFalse(passo.completar(self.api, pr, 11))
-        self.r[ROTA] = pagina()
-        self.assertTrue(passo.completar(self.api, pr, 11))
+    def test_marca_de_terceiro_nao_e_recibo(self):
+        self.r[COMENTARIOS].append(dict(id=22, body=passo.marca_reposicao(self.r[PR]), user=dict(login="outro")))
+        self.agenda()
         self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
+
+    def test_uma_revisao_e_dois_consertos_esgotam_rodadas(self):
+        run = dict(rodada("completed"), conclusion="success")
+        self.r[ROTA] = pagina(run)
+        self.r[FIX] = pagina(dict(run, id=2), dict(run, id=3))
+        for n, nome in enumerate(("review", "implement-pr", "implement-pr"), 1):
+            self.r[f"actions/runs/{n}/jobs?per_page=100"] = dict(
+                total_count=1, jobs=[dict(name=nome, conclusion="success")]
+            )
+        self.agenda()
+        self.assertFalse(self.edicoes())
+        self.assertNotIn("fabrica:reposicao", str(self.r[COMENTARIOS]))
 
 
 class HistoricoRepor(unittest.TestCase):
@@ -127,9 +126,17 @@ class HistoricoRepor(unittest.TestCase):
         return passo.pode_repor(self.api, self.pr)
 
     def test_contagem_usa_argumentos_nomeados(self):
-        self.assertFalse(entrada.contou(execucao=rodada("completed"), fluxo="agent-review.yml", ler=self.api.pedir))
+        self.api.recursos["actions/runs/1/jobs?per_page=100"] = dict(
+            total_count=1, jobs=[dict(name="review", conclusion="skipped")]
+        )
+        self.assertFalse(
+            entrada.contou(execucao=self.run, fluxo="agent-review.yml", ler=lambda rota: self.api.pedir("GET", rota))
+        )
 
     def test_sem_head_id_ou_conclusao_nao_ha_prova(self):
+        self.api.recursos["actions/runs/1/jobs?per_page=100"] = dict(
+            total_count=1, jobs=[dict(name="review", conclusion="success")]
+        )
         for campo in ("head_sha", "id", "conclusion"):
             with self.subTest(campo=campo):
                 self.assertFalse(self.pode(self.run | {campo: None}))

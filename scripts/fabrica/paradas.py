@@ -143,16 +143,15 @@ def diagnostico(alvo, pr, dados):
     if pr.get("mergeable") is False or pr.get("mergeable_state") == "dirty":
         return Aviso("conflito", "chief", "Resolva o conflito com a main e publique a atualização.")
     reservas = dados["etiquetas"] & {"agent:review", "agent:implement", "agent:in-progress"}
-    if BLOQUEIO in dados["etiquetas"] and reservas:
-        if reservas == {"agent:review"} and entrada.encerradas(alvo.cliente, pr, "agent-review.yml") is not None:
-            return Aviso(
-                "pedido de revisão preso sem execução", "chief", "Confira o bloqueio antes de retomar a revisão."
-            )
+    if reservas == {"agent:review"}:
+        runs = entrada.encerradas(alvo.cliente, pr, "agent-review.yml")
+        if runs is not None and not entrada.clean(dados["registros"], alvo.head, dados["autor"]):
+            motivo = "pedido de revisão preso sem execução"
+            if any(run["head_sha"] == alvo.head for run in runs):
+                motivo = entrada.REPETIDA
+            return Aviso(motivo, "chief", "Confira o bloqueio antes de retomar a revisão.")
+    if reservas:
         return Aviso("bloqueio com reserva", "chief", "Confira a execução e o motivo da recusa antes de retomar.")
-    if dados["etiquetas"] & {"agent:implement", "agent:in-progress"}:
-        return Aviso("conserto em curso", "Fábrica", "Concluir a execução e conferir o novo commit.")
-    if "agent:review" in dados["etiquetas"]:
-        return Aviso("revisão em curso", "Fábrica", "Aguardar o parecer da execução atual.")
     return diagnostico_dos_checks(alvo, pr, dados)
 
 

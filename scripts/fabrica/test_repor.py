@@ -31,6 +31,7 @@ class Cenario(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, MUTACAO_PAT="pat-sintetico", GITHUB_TOKEN="workflow-sintetico"))
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
         self.enterContext(patch("scripts.freios.achados.regra_desde", return_value="2025-01-01"))
+        self.hoje = self.enterContext(patch.object(passo.entrada, "execucoes_de_hoje", return_value=0))
         self.exigir = passo.exigir
         self.enterContext(patch.object(passo, "exigir", side_effect=self.escrever))
         self.preparar()
@@ -89,26 +90,82 @@ class Repor(Cenario):
         self.assertEqual(self.r[PR]["labels"], [dict(name=REVIEW)])
         self.assertIn(HEAD, self.r[COMENTARIOS][0]["body"])
         self.assertIn("chief", self.r[COMENTARIOS][-1]["body"])
+        self.r[ROTA] = pagina()
         self.r[PR]["head"]["sha"] = VELHO
         passo.automatico(self.api, 12, "agenda", VELHO)
         self.assertEqual(len(self.edicoes()), 4)
 
-    def test_corte_apos_cada_escrita_termina_a_mesma_reposicao(self):
+    def test_corte_apos_cada_escrita_nao_retoma(self):
         for corte in ("recibo", "retirada", "pedido"):
             with self.subTest(corte=corte):
                 self.preparar()
                 self.interromper(corte)
-                if corte == "retirada":
-                    self.assertFalse(self.r[PR]["labels"])
-                    self.assertIn("chief", self.r[COMENTARIOS][0]["body"])
-                    passo.automatico(self.api, 12, "retomar", HEAD)
-                    self.assertEqual(self.edicoes(), [("--remove-label", REVIEW)])
+                feitas = self.edicoes()
+                passo.automatico(self.api, 12, "retomar", HEAD)
                 self.agenda()
+                self.assertEqual(self.edicoes(), feitas)
+                self.assertIn("chief", self.r[COMENTARIOS][-1]["body"])
+
+    def test_recibo_basta_mesmo_com_atraso_edicao_ou_so_marca(self):
+        for caso in ("atraso", "editado", "marca"):
+            with self.subTest(caso=caso):
+                self.preparar()
                 self.agenda()
-                self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
-                recibos = [c for c in self.r[COMENTARIOS] if "fabrica:reposicao" in c["body"]]
-                self.assertEqual(len(recibos), 1)
-                self.assertEqual(self.r[PR]["labels"], [dict(name=REVIEW)])
+                m = self.r[COMENTARIOS][0]
+                if caso == "atraso":
+                    self.r[EVENTOS] = self.r[EVENTOS][:1]
+                else:
+                    corpo = m["body"].splitlines()[0] + "\nPedido: 13"
+                    m.update(
+                        body=corpo if caso == "editado" else corpo.splitlines()[0],
+                        created_at="2026-01-01T00:00:00Z",
+                        updated_at="2026-01-02T00:00:00Z",
+                    )
+                self.agenda()
+                self.assertEqual(len(self.edicoes()), 2)
+                self.assertIn("chief", self.r[COMENTARIOS][-1]["body"])
+
+    def test_nao_desfaz_retirada_humana_apos_recibo(self):
+        self.interromper("recibo")
+        self.r[PR]["labels"] = []
+        self.r[EVENTOS].append(dict(self.r[EVENTOS][0], id=15, event="unlabeled", actor=dict(login="outro", id=2)))
+        self.agenda()
+        self.assertFalse(self.edicoes())
+
+    def revisao_concluida(self, recursos):
+        recursos[ROTA] = pagina(dict(rodada("completed", HEAD), conclusion="success"))
+        recursos["actions/runs/1/jobs?per_page=100"] = dict(
+            total_count=1, jobs=[dict(name="review", conclusion="success")]
+        )
+
+    def test_revisao_concluida_na_ultima_lista_impede_adicao(self):
+        self.depois = lambda r: self.api.trocar_depois(FIX, self.revisao_concluida)
+        self.agenda()
+        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW)])
+
+    def test_sem_cota_nao_gasta_tentativa(self):
+        for teto, usadas in (("0", 0), ("2", 2)):
+            with patch.dict(os.environ, FABRICA_TETO=teto):
+                self.hoje.return_value = usadas
+                self.agenda()
+                self.assertFalse(self.edicoes())
+                self.assertNotIn("fabrica:reposicao", str(self.r[COMENTARIOS]))
+        with patch.dict(os.environ, FABRICA_TETO="3"):
+            self.agenda()
+        self.assertEqual(len(self.edicoes()), 2)
+
+    def test_bloqueada_com_execucao_sem_parecer(self):
+        self.revisao_concluida(self.r)
+        self.r[PR]["labels"].append(dict(name="agent:blocked"))
+        self.agenda()
+        self.assertIn(passo.entrada.REPETIDA, self.r[COMENTARIOS][0]["body"])
+
+    def test_parada_humana_nao_manda_aguardar_revisao_ausente(self):
+        self.r[PR]["labels"].append(dict(name="needs-a-human"))
+        self.agenda()
+        self.assertIn("sem execução", self.r[COMENTARIOS][0]["body"])
+        passo.automatico(self.api, 12, "labeled", HEAD)
+        self.assertIn("sem execução", self.r[COMENTARIOS][0]["body"])
 
     def test_retirada_posterior_ao_pedido_nao_dispara_outra_reposicao(self):
         self.agenda()
@@ -166,6 +223,8 @@ class Repor(Cenario):
         yaml = Path(".github/workflows/agent-promote-queued.yml").read_text()
         job = yaml.split("  retomar:", 1)[1].split("  etapas:", 1)[0]
         self.assertIn("MUTACAO_PAT: " + "$" + "{{ secrets.FACTORY_PAT }}", job)
+
+        self.assertIn("FABRICA_TETO: ${{ vars.FABRICA_TETO }}", job)
 
         def executar(*args):
             self.exigir(*args)
@@ -233,15 +292,11 @@ class Repor(Cenario):
                 self.assertEqual(len(self.r[COMENTARIOS]), 1)
                 self.assertNotIn("fabrica:reposicao", self.r[COMENTARIOS][0]["body"])
 
-    def test_cancelada_sem_jobs_com_e_sem_corte(self):
-        for corte in (False, True):
-            self.preparar()
-            self.r[ROTA] = pagina(dict(rodada("completed", HEAD), conclusion="cancelled", run_attempt=1))
-            self.r["actions/runs/1/jobs?per_page=100"] = dict(total_count=0, jobs=[])
-            if corte:
-                self.interromper("retirada")
-            self.agenda()
-            self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
+    def test_sem_id_nao_gasta_tentativa(self):
+        self.r[EVENTOS][0]["id"] = None
+        self.agenda()
+        self.assertNotIn("fabrica:reposicao", str(self.r[COMENTARIOS]))
+        self.assertFalse(self.edicoes())
 
     def test_sem_autorizacao_ou_com_outro_trabalho_nao_retira(self):
         with patch.object(passo.entrada, "permissao_por_id", return_value="read"):
@@ -263,22 +318,22 @@ class Repor(Cenario):
         self.agenda()
         self.assertEqual(self.edicoes(), [("--remove-label", REVIEW)])
 
-    def test_falha_depois_de_retirar_conserva_recibo_e_tenta_na_agenda_seguinte(self):
+    def test_falha_depois_de_retirar_conserva_recibo_e_nao_tenta_na_agenda_seguinte(self):
         self.depois = lambda r: self.api.trocar_depois(ROTA, ErroDoGitHub("sem rede"))
         with self.assertRaisesRegex(ErroDoGitHub, "sem rede"):
             self.agenda()
         self.assertEqual(self.edicoes(), [("--remove-label", REVIEW)])
         self.assertIn("chief", self.r[COMENTARIOS][0]["body"])
         self.agenda()
-        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
+        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW)])
 
-    def test_detalhe_pulado_nao_consume_revisao(self):
+    def test_job_pulado_no_head_impede_reposicao(self):
         self.r[ROTA] = pagina(dict(rodada("completed", HEAD), conclusion="success"))
         self.r["actions/runs/1/jobs?per_page=100"] = dict(
             total_count=1, jobs=[dict(name="review", conclusion="skipped")]
         )
         self.agenda()
-        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
+        self.assertFalse(self.edicoes())
 
     def test_revisao_iniciada_ou_limite_nao_repete(self):
         run = dict(rodada("completed", HEAD), conclusion="success")
