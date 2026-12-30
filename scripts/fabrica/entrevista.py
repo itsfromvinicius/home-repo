@@ -1,6 +1,7 @@
 from typing import NamedTuple
 
 from scripts.fabrica.entrega import conferir_texto, exigir_sem_segredo
+from scripts.fabrica.paradas import do_robo
 from scripts.fabrica.passo_do_mapa import versao_de
 
 
@@ -44,9 +45,8 @@ def _publicar(cliente, numero, decisao):
     if versao(pedido) != decisao.versao:
         return "recusada"
     marca = f"<!-- entrevista:{numero}:{decisao.versao} -->"
-    for item in comentarios:
-        if item["user"]["login"] == "github-actions[bot]" and item["body"].partition("\n")[0] == marca:
-            return "registrada"
+    if do_robo(comentarios, marca):
+        return "registrada"
     texto = (
         f"{marca}\n## Decisão da entrevista\n\nIntenção: {decisao.intencao}\n\n"
         f"Limite: {decisao.limite}\n\nProva esperada: {decisao.prova}"

@@ -104,6 +104,16 @@ class Entrevista(unittest.TestCase):
                     self.retomar()
         self.assertEqual(self.github.efeitos, [])
 
+    def test_comentario_sem_autor_ou_texto_nao_derruba_a_retomada(self):
+        robo = {"login": "github-actions[bot]"}
+        self.github.recursos[COMENTARIOS] += [
+            {"id": 1, "user": None, "body": "Oi"},
+            {"id": 2, "user": robo, "body": None},
+        ]
+        for _ in range(2):
+            self.assertEqual(self.retomar(), "registrada")
+        self.assertEqual(len(self.github.efeitos), 1)
+
     def test_marca_copiada_ou_de_outra_versao_nao_impede_registro(self):
         self.retomar()
         anterior = self.github.recursos[COMENTARIOS][0]
