@@ -139,12 +139,16 @@ def diagnostico(alvo, pr, dados):
     return verificacao_pendente(alvo, pr, dados)
 
 
-def comentario(alvo):
-    for item in alvo.cliente.todas(f"issues/{alvo.numero}/comments"):
+def do_robo(comentarios, marca):
+    for item in comentarios:
         autor = (item.get("user") or {}).get("login")
-        if autor == "github-actions[bot]" and (item.get("body") or "").partition("\n")[0] == MARCA:
+        if autor == "github-actions[bot]" and (item.get("body") or "").partition("\n")[0] == marca:
             return item
     return None
+
+
+def comentario(alvo):
+    return do_robo(alvo.cliente.todas(f"issues/{alvo.numero}/comments"), MARCA)
 
 
 def marca_tecnica(alvo):
