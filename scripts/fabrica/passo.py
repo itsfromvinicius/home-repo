@@ -134,7 +134,10 @@ def conferir_reserva(cliente, pr, agora):
     for evento in reversed(eventos):
         if evento["event"] == "labeled" and evento["label"]["name"] in trabalho:
             inicio = evento.get("created_at")
-            if inicio and not reserva_vencida(cliente, pr, evento, agora - datetime.fromisoformat(inicio)):
+            if not inicio:
+                break
+            idade = agora - datetime.fromisoformat(inicio)
+            if tentar_repor(cliente, pr, evento, idade) or idade < timedelta(minutes=90):
                 return
             break
     atual = cliente.pedir("GET", f"pulls/{pr['number']}")
@@ -147,11 +150,12 @@ def conferir_reserva(cliente, pr, agora):
         paradas.comentar(alvo, paradas.Aviso(motivo, "chief", acao))
 
 
-def reserva_vencida(cliente, pr, evento, idade):
-    if idade >= timedelta(minutes=20) and evento.get("id") and [e["name"] for e in pr["labels"]] == ["agent:review"]:
-        if repor(cliente, pr, evento["id"]):
-            return False
-    return idade >= timedelta(minutes=90)
+def tentar_repor(cliente, pr, evento, idade):
+    if idade < timedelta(minutes=20) or not evento.get("id"):
+        return False
+    if [e["name"] for e in pr["labels"]] != ["agent:review"]:
+        return False
+    return repor(cliente, pr, evento["id"])
 
 
 def marca_reposicao(pr):
