@@ -72,6 +72,8 @@ def _aprovado(pasta, numero):
     if revisar.tem_video(versao):
         return segurado | {"video": True}
     novo = revisar._para_postar(versao) | {"peca": post.get("peca"), "revisao": numero}
+    if post.get("selo_aprovado"):
+        novo["selo_aprovado"] = post["selo_aprovado"]
     if versao.get("resposta"):
         novo["resposta"] = revisar._para_postar(versao["resposta"])
     return novo
@@ -83,6 +85,8 @@ def carregar(pasta, numero=None):
     resposta = post.get("resposta") or {}
     segundo = resposta.get("texto", "").encode() + _bytes(pasta, resposta.get("imagem"))
     versao = hashlib.sha256(post["texto"].encode() + imagem + segundo).hexdigest()[:12]
+    if post.get("selo_aprovado"):
+        versao = hashlib.sha256((versao + post["selo_aprovado"]).encode()).hexdigest()[:12]
     return post | {"versao": versao}, imagem
 
 
@@ -135,12 +139,25 @@ def completar_links(pasta):
         return saiu.completar(pasta, achados)
 
 
+def _aprovacao_atual(pasta, post):
+    numero = post["revisao"]
+    atual = next((p for p in revisar.ler(pasta)["posts"] if p["id"] == numero), None)
+    if not atual or atual["estado"] != "aprovado" or revisar.aviso_texto(atual["versoes"][-1]):
+        return False
+    aprovado = atual.get("selo_aprovado")
+    if not aprovado and "ideia_id" not in atual and not atual.get("revogacao"):
+        return not revisar.tem_comentario(atual) and revisar.selo_da_barra(pasta, numero) == revisar.SEM_NOTAS
+    return aprovado == revisar.selo_do_cartao(pasta, atual) == post.get("selo_aprovado")
+
+
 def porque_nao_abrir(pasta, numero, versao):
     post = carregar(pasta, numero)[0]
     if post.get("video"):
         return revisar.SO_PELO_ROBO
     if post.get("segurado"):
         return "este post voltou para a revisão. Recarregue a página"
+    if post.get("revisao") and not _aprovacao_atual(pasta, post):
+        return "o post mudou. Recarregue a página"
     if post["versao"] != versao:
         return "o post mudou. Recarregue a página"
     return "você já postou este" if ja_anotado(pasta, post) else ""

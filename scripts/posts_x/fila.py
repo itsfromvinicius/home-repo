@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from scripts.coletor import guarda
-from scripts.posts_x import dono, texto
+from scripts.posts_x import dono, marcas_do_robo, texto
 from scripts.posts_x.caminho import eh_video
 
 PASTA = Path.home() / "video-dados/persona/posts"
@@ -103,10 +103,28 @@ def selo_dos_resumos(partes, anexo, origem, segundo):
     return hashlib.sha256(json.dumps(conteudo, ensure_ascii=False).encode()).hexdigest()
 
 
+def em_duvida(pasta, estado, executor=None):
+    if com(estado, "duvida"):
+        return True
+    return any(
+        f["fase"] == "duvida" or (f["fase"] == "chamando" and numero != executor)
+        for numero, f in marcas_do_robo.ler(pasta).items()
+    )
+
+
+def origem_da_ideia(post, fonte, referencia, barra):
+    origem = [fonte, post["ideia_id"], *referencia, barra]
+    if "revogacao" in post:
+        origem.append(post["revogacao"])
+    return origem
+
+
 def selo_do_post(post, partes, pasta):
     origem = post.get("origem")
     if "ideia_id" in post:
-        origem = [origem, post["ideia_id"], post.get("revisao"), post.get("versao"), post.get("barra")]
+        origem = origem_da_ideia(post, origem, (post.get("revisao"), post.get("versao")), post.get("barra"))
+    elif "selo_cartao" in post:
+        origem = [origem, post["selo_cartao"]]
     return selo(partes, anexo_de(post, pasta), origem, anexo_da_parte(post, pasta, 1))
 
 

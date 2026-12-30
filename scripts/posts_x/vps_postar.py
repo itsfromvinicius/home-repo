@@ -11,7 +11,20 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import conta, destino, fila, revisar, saiu, site, texto, vps_partes, vps_tela, vps_video
+from scripts.posts_x import (
+    barra,
+    conferencia_robo,
+    conta,
+    destino,
+    fila,
+    revisar,
+    saiu,
+    site,
+    texto,
+    vps_partes,
+    vps_tela,
+    vps_video,
+)
 from scripts.posts_x.veredito_do_robo import NADA_FEITO
 
 TRAVA_DO_CHROME = Path.home() / ".local" / "state" / "robo-vps" / "chrome.lock"
@@ -181,6 +194,15 @@ def _clicar_e_confirmar(robo, pagina, partes, feito):
     if any((robo.pasta / nome).exists() for nome in ("PARAR", site.PARADO, destino.PARADO)):
         raise site.TelaDiferente("o botão de parar foi ligado")
     with vps_tela.barrar_se_limitou(pagina, partes, feito["achados"]):
+        with guarda.tranca(robo.pasta), barra.conferir(robo.pasta):
+            numero = feito["numero"]
+            if motivo := conferencia_robo.impedimento(robo.pasta, numero, partes):
+                raise site.TelaDiferente(motivo)
+            if partes != vps_partes.ler(robo.pasta, numero):
+                raise site.TelaDiferente("o post mudou enquanto o navegador abria")
+            tentativa = robo.casa / f"tentativa-{numero}-{vps_partes.selo(partes)}"
+            with tentativa.open("a", encoding="utf-8") as arquivo:
+                arquivo.write("\nCLIQUE")
         print("CLIQUE", flush=True)
         feito["clicou"] = True
         try:
@@ -247,6 +269,8 @@ def _reservar(robo, numero, aprovado):
     partes = vps_partes.ler(pasta, numero)
     if vps_partes.selo(partes) != aprovado:
         return "o selo aprovado nao bate com o texto e as imagens de agora", None
+    if motivo := conferencia_robo.impedimento(pasta, numero, partes):
+        return motivo, None
     textos = [p.texto for p in partes]
     peca = revisar._achar(revisar.ler(pasta), numero).get("peca")
     motivo = impedimento(robo, numero, textos, peca)
@@ -264,8 +288,11 @@ def _reservar(robo, numero, aprovado):
 
 def enviar(robo, numero, aprovado):
     with guarda.tranca(robo.pasta / "rodada"):
-        with guarda.tranca(robo.pasta):
-            motivo, reserva = _reservar(robo, numero, aprovado)
+        try:
+            with guarda.tranca(robo.pasta), barra.conferir(robo.pasta):
+                motivo, reserva = _reservar(robo, numero, aprovado)
+        except (OSError, ValueError):
+            return "não consegui conferir a reserva e as notas da barra"
         if motivo:
             return motivo
         partes, quando, tentativa = reserva
