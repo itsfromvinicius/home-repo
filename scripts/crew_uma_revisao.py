@@ -273,12 +273,22 @@ def minhas(nome):
     return {chave: entrada for chave, entrada in ler_livro().items() if entrada.get("worker") == nome}
 
 
+def turno_provado(nome, prs, relatorio):
+    meta = crew.file_state(crew.meta_path(nome))
+    if not crew.module("crew_agy").eh_agy(meta.get("model", "")):
+        return True
+    leitor = crew.module("crew_revisor_auto")
+    return leitor.resposta_do_turno(meta, list(prs), prs, os.path.dirname(relatorio)) is not None
+
+
 def entregou_tudo(nome):
     relatorio = os.path.join(crew.STATE, nome, "report.md")
     texto = crew.file_text(relatorio)
     if not texto.strip() or PARCIAL.search(texto):
         return False
     prs = minhas(nome)
+    if not turno_provado(nome, prs, relatorio):
+        return False
     if any(
         datetime.datetime.fromisoformat(entrada["at"]).timestamp() > os.path.getmtime(relatorio)
         for entrada in prs.values()
