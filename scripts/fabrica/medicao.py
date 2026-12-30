@@ -60,6 +60,10 @@ def execucoes_das_metades(ler, repo, desde, ate):
 def trabalhos_da_execucao(ler, repo, execucao):
     caminho = f"repos/{repo}/actions/runs/{execucao['id']}/jobs?filter=all&per_page={PAGINA}"
     itens = [um for _, pagina in paginas(ler, caminho, "jobs") for um in pagina]
+    return trabalhos_sem_copias(itens, execucao)
+
+
+def trabalhos_sem_copias(itens, execucao):
     vistos = {}
     for item in sorted(itens, key=lambda um: um.get("run_attempt") or 1):
         chave = (item["name"], item.get("started_at"), item.get("completed_at"))
