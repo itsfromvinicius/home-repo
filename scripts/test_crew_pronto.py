@@ -60,6 +60,10 @@ class Pronto(unittest.TestCase):
             return self.aqui + "\n"
         if comando[:3] == ("gh", "repo", "view"):
             return "main\n"
+        if comando[:2] == ("gh", "api") and "/check-runs/" in comando[2]:
+            rota = "repos/{owner}/{repo}/check-runs/163141821644"
+            self.assertIn(comando[2], (rota, rota + "/annotations"))
+            return json.dumps(self.job if comando[2] == rota else self.notas)
         if comando[:2] == ("gh", "api") and "/rules/branches/main" in comando[2] and self.do_ruleset is not None:
             return json.dumps(self.do_ruleset)
         if comando[:2] == ("gh", "api"):
@@ -153,6 +157,89 @@ class Pronto(unittest.TestCase):
     def test_outro_403_ao_ler_a_protecao_recusa(self):
         self.sem_protecao = "Resource not accessible by personal access token (HTTP 403)"
         self.recusa("Resource not accessible")
+
+    def fila(self):
+        self.pr["headRefName"] = "pi/metricas-idade-1214"
+        self.link = "https://github.com/itsfromvinicius/home-repo/actions/runs/52713662063/job/163141821644"
+        self.cancelado = dict(check("next-step", "CANCELLED"), detailsUrl=self.link)
+        self.pr["statusCheckRollup"].append(self.cancelado)
+        self.job = dict(head_sha=HEAD, details_url=self.link, name="next-step", conclusion="cancelled")
+        mensagem = "Canceling since a higher priority waiting request for agent-loop-pi/metricas-idade-1214 exists"
+        self.notas = [dict(message=mensagem)]
+
+    def test_substituicao_52713662063_pede_espera_sem_revisao_nem_conserto(self):
+        self.fila()
+        for estado in ("", "SUCCESS"):
+            self.pr["statusCheckRollup"][0] = check("Freios", estado)
+            with self.assertRaises(crew.Fail) as erro:
+                self.pedir()
+            self.assertIn("esperar e reconsultar", erro.exception.error)
+            self.assertIn("crew.py pronto --pr 582", erro.exception.error)
+            self.assertNotIn("consert", erro.exception.error)
+        self.assertEqual(self.avisos, [])
+        self.assertEqual(self.sonos, [])
+
+    def test_sem_confirmacao_do_mesmo_job_e_ramo_nao_e_substituicao(self):
+        for mudanca in (
+            dict(head_sha=OUTRO),
+            dict(details_url="outro"),
+            dict(name="outro"),
+            dict(conclusion="failure"),
+        ):
+            self.fila()
+            self.job.update(mudanca)
+            self.recusa("falhou em next-step")
+            self.pr["statusCheckRollup"].pop()
+        self.fila()
+        outra = "Canceling since a higher priority waiting request for agent-loop-outro exists"
+        for notas in ([], [dict(message="The operation was canceled.")], [dict(message=outra)]):
+            self.notas = notas
+            self.recusa("falhou em next-step")
+        self.cancelado.pop("detailsUrl")
+        self.recusa("falhou em next-step")
+
+    def test_so_avisa_o_chief_depois_de_meia_hora_sem_sucessor(self):
+        self.fila()
+        self.pr["statusCheckRollup"][1] = check(self.pronto.REGISTRO)
+        self.pronto.time.time = lambda: 1798621951
+        self.recusa("esperar e reconsultar")
+        for horario in (None, "inválido", "2026-12-30T08:42:30", "2026-12-30T08:42:32Z", "2026-12-30T08:42:31Z"):
+            self.cancelado["completedAt"] = horario
+            self.recusa("esperar e reconsultar")
+        self.cancelado["completedAt"] = "2026-12-30T08:42:30Z"
+        self.recusa("ninguém assumiu a etapa: avise o chief")
+        sucessor = check("next-step", "", "2026-12-30T09:00:00Z")
+        sucessor["detailsUrl"] = (
+            "https://github.com/itsfromvinicius/home-repo/actions/runs/52715162879/job/163146843993"
+        )
+        self.pr["statusCheckRollup"].append(sucessor)
+        self.recusa("não terminou em 60 min: next-step")
+
+    def test_cancelamento_antigo_sem_todos_os_obrigatorios_verdes_ainda_espera(self):
+        self.fila()
+        self.pronto.time.time = lambda: 1798621952
+        self.cancelado["completedAt"] = "2026-12-30T08:42:31Z"
+        self.recusa("ninguém assumiu a etapa: avise o chief")
+        self.pr["statusCheckRollup"][0] = check("Freios", "FAILURE")
+        self.recusa("falhou em Freios:")
+        for estado in ("", "SKIPPED", "NEUTRAL"):
+            self.pr["statusCheckRollup"][0] = check("Freios", estado)
+            self.recusa("esperar e reconsultar")
+        self.pr["statusCheckRollup"].pop(0)
+        self.recusa("esperar e reconsultar")
+
+    def test_substituicao_nao_encobre_freios_nem_check_obrigatorio(self):
+        self.fila()
+        self.pr["statusCheckRollup"][0] = check("Freios", "FAILURE")
+        self.recusa("falhou em Freios:")
+        self.pr["statusCheckRollup"][0] = check("Freios")
+        self.protecao = json.dumps(dict(contexts=["next-step"]))
+        self.recusa("falhou em next-step")
+
+    def test_falha_real_empatada_com_cancelamento_nao_vira_espera(self):
+        self.fila()
+        self.pr["statusCheckRollup"].append(dict(self.cancelado, conclusion="FAILURE"))
+        self.recusa("falhou em next-step")
 
     def test_so_o_worker_pede(self):
         with mock.patch.dict(os.environ, CREW_AGENT_NAME=""):

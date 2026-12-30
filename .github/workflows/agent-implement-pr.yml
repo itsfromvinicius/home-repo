@@ -25,8 +25,9 @@ jobs:
       pull-requests: read
 
     outputs:
+      identidade: ${{ steps.reserva.outputs.identidade }}
       reserva: ${{ steps.reserva.outcome }}
-      liberado: ${{ steps.liberar.outputs.liberado }}
+      liberado: ${{ steps.reserva.outputs.liberado }}
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -53,30 +54,18 @@ jobs:
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada liberar
 
-      - name: Say why the factory stopped
-        if: "steps.liberar.outputs.motivo && github.run_attempt == 1 && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository"
-        env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-          MOTIVO: ${{ steps.liberar.outputs.motivo }}
-        run: |
-          gh label create "agent:blocked" --color B60205 || true
-          python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:blocked
-          printf 'chief: %s\n' "$MOTIVO"
-
       - name: Transition labels
         id: reserva
-        if: steps.liberar.outputs.liberado
+        if: github.run_attempt == 1 && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: |
-          gh label create "agent:in-progress" --color FBCA04 \
-            --description "An agent is working on this right now" || true
-          gh label create "agent:blocked" --color B60205 \
-            --description "An agent run failed here. Its comment says how to retry" || true
-          python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:in-progress
+          LIBERADO: ${{ steps.liberar.outputs.liberado }}
+          LIMPO: ${{ steps.liberar.outputs.limpo }}
+          MOTIVO: ${{ steps.liberar.outputs.motivo }}
+        run: python3 -m scripts.fabrica.reserva_pr
 
       - name: Collect the ticket, the findings and the red checks
-        if: steps.liberar.outputs.liberado
+        if: steps.reserva.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -84,7 +73,7 @@ jobs:
           python3 -m scripts.fabrica.retorno conserto
 
       - name: Hand them to the implementer
-        if: steps.liberar.outputs.liberado
+        if: steps.reserva.outputs.liberado
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: spec
@@ -220,8 +209,9 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: implement-pr
+    needs: [liberar, implement-pr]
     outputs:
+      publicado: ${{ steps.push.outputs.publicado }}
       ponta: ${{ steps.receive.outputs.head }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -230,6 +220,8 @@ jobs:
       contents: read
 
     env:
+      IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+      PONTA: ${{ github.event.pull_request.head.sha }}
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -259,10 +251,12 @@ jobs:
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT"
 
       - name: Push the fixes
+        id: push
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           LEFT_SHA: ${{ steps.receive.outputs.head }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
             echo "The agent made no commits. Its reply says why."
@@ -273,11 +267,14 @@ jobs:
           git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push "https://github.com/${GH_REPO}.git" "${LEFT_SHA}:refs/heads/${BRANCH}"
+          echo "PONTA=$LEFT_SHA" >> "$GITHUB_ENV"
+          echo "publicado=$LEFT_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Post the reply on the pull request
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           [ -s /tmp/delivery/pr-reply.md ] || echo "The implementer left no reply." > /tmp/delivery/pr-reply.md
           {
@@ -373,10 +370,8 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+          PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
-          if [ "$FAILED" = true ]; then
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" falhou "$HEAD_SHA"
-          else
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:in-progress
-          fi
+          python3 -m scripts.fabrica.reserva_pr vigiar fim
