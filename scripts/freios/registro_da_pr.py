@@ -13,7 +13,7 @@ from scripts.freios.achados import falta_nos_registros
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
-from scripts.freios.graves import grave, veto
+from scripts.freios.graves import grave, sim_registrado, veto
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
     falta_do_head,
@@ -420,6 +420,10 @@ def decidir(pr):
     if grave(pr.arquivos):
         if ok and falta_da_revisao(pr.registros, pr.head, pr.autor):
             return False, "caso grave exige revisão independente CLEAN neste head"
+        if ok and (falta := falta_da_prova(pr.corpo, pr.head)):
+            return False, falta
+        if ok and prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
+            return False, "para adiar a prova de caso grave falta Sim do dono neste head"
         return ok, mensagem
     aviso = "" if ok else " (aviso: registro incompleto)\n" + "\n".join(mensagem.splitlines()[1:-1])
     return True, f"registro da PR ok no head {pr.head}: caso comum{aviso}"

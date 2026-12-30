@@ -37,6 +37,9 @@ def reexecutar(cliente, pr, dormir):
     if run["status"] != "completed":
         print(f"✗ o run {run['id']} do check Registro da PR não terminou: não reexecutei")
         return 1
+    if run.get("run_attempt", 1) >= 3:
+        print(f"teto de três tentativas do run {run['id']}; confira o Registro manualmente")
+        return 0
     cliente.pedir("POST", f"actions/runs/{run['id']}/rerun")
     print(f"Reexecutando o run {run['id']} do check Registro da PR no head {head}")
     return 0
@@ -47,7 +50,9 @@ def antigos(cliente, head, verde):
     for run in cliente.pedir("GET", caminho)["workflow_runs"]:
         if run["head_sha"] != head or run["run_number"] >= verde or run["conclusion"] != "failure":
             continue
-        if run["event"] in ("pull_request", "pull_request_review") and run["run_attempt"] < 3:
+        if run["run_attempt"] >= 3:
+            print(f"teto de três tentativas do run {run['id']}; confira o Registro manualmente")
+        elif run["event"] in ("pull_request", "pull_request_review"):
             cliente.pedir("POST", f"actions/runs/{run['id']}/rerun")
 
 

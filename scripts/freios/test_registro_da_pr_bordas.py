@@ -240,7 +240,7 @@ class TesteDoComando(unittest.TestCase):
         env = {nome: valor for nome, valor in {**self.ENV, **mudancas}.items() if valor is not None}
         lidos = {
             "arquivos": ["scripts/logins.py"],
-            "corpo": pr().corpo,
+            "corpo": pr(resto=prova()).corpo,
             "head": HEAD,
             "registros": [revisao()],
             **(dados or {}),

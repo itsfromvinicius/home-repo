@@ -8,7 +8,7 @@ on:
     types: [completed]
   pull_request_target:
     branches: [main]
-    types: [opened, ready_for_review, converted_to_draft, synchronize, labeled, edited]
+    types: [opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled]
 
 permissions:
   contents: read
@@ -23,7 +23,8 @@ jobs:
         && github.event.pull_request.head.repo.full_name == github.repository)
       || (vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
         && github.event.workflow_run.head_repository.full_name == github.repository
-        && github.event.workflow_run.conclusion == 'success')
+        && github.event.workflow_run.event == 'pull_request'
+        && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -50,7 +51,11 @@ jobs:
           FLUXO: ${{ github.event.workflow_run.path }}
           ACAO: ${{ github.event.pull_request && github.event.action || '' }}
           PR: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          CONCLUSAO: ${{ github.event.workflow_run.conclusion }}
+          ANTES: ${{ github.event.before }}
+          ETIQUETA: ${{ github.event.label.name }}
+          LIGADA: ${{ vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada' }}
           ATOR: ${{ github.event.sender.login }}
           ATOR_ID: ${{ github.event.sender.id }}
         run: python3 -m scripts.fabrica.passo

@@ -1,3 +1,4 @@
+from pathlib import Path
 import contextlib
 import io
 import unittest
@@ -75,6 +76,13 @@ class Reexecutar(unittest.TestCase):
         self.assertIn("nenhum run", saida)
         self.assertEqual(cliente.reexecucoes(), [])
 
+    def test_verde_da_segunda_tentativa_acorda_e_a_terceira_para(self):
+        texto = (Path(__file__).parents[2] / ".github/workflows/reexecutar-registro-da-pr.yml").read_text()
+        self.assertNotIn("run_attempt == 1", texto)
+        cliente = ClienteFalso(execucoes=[dict(id=11, status="completed", run_attempt=3)])
+        self.assertIn("teto", rodar(cliente)[1])
+        self.assertFalse(cliente.reexecucoes())
+
     def test_verde_mais_novo_refaz_so_o_vermelho_anterior_do_mesmo_head(self):
         def run(numero, resultado, head=HEAD):
             return dict(
@@ -83,6 +91,7 @@ class Reexecutar(unittest.TestCase):
 
         cliente = ClienteFalso()
         runs = [run(1, "failure"), run(2, "failure", OUTRO), run(3, "success"), run(4, "failure")]
+        runs.append(dict(run(0, "failure"), run_attempt=3))
         with unittest.mock.patch.object(cliente, "pedir", return_value={"workflow_runs": runs}) as pedir:
             reexecutar_registro.antigos(cliente, HEAD, 3)
             self.assertEqual([x.args[1] for x in pedir.call_args_list if x.args[0] == "POST"], ["actions/runs/1/rerun"])

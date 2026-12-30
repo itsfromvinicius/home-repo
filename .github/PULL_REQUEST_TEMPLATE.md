@@ -34,6 +34,7 @@ Closes https://github.com/OWNER/REPO/issues/N
 <!--
 O check "Registro da PR" (.github/workflows/registro-da-pr.yml, scripts/freios/registro_da_pr.py) confere, no head exato da PR.
 Door: two-way é obrigatório. needs-a-human, agent:blocked, FINDINGS ou Exige pessoa: sim sem o sim registrado barram.
+A automação só pede mescla após parecer CLEAN para o SHA da ponta. Em arquivo grave, até risco baixo requer prova desse SHA. Para adiá-la, registre «Sim do dono» na revisão oficial da mesma versão.
 Os itens abaixo são obrigatórios nos casos graves de scripts/freios/graves.py da base e avisos nos demais.
 O que está em comentário de HTML, em bloco de código ou em citação (>) não conta.
 

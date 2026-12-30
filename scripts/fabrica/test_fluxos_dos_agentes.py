@@ -254,7 +254,7 @@ class Fluxos(unittest.TestCase):
         publicar = jobs("implement")[1]["publish"]
         self.assertNotIn("--draft", publicar)
         self.assertNotIn('--add-label "agent:review"', publicar)
-        self.assertIn("python3 -m scripts.fabrica.passo", publicar)
+        self.assertNotIn("python3 -m scripts.fabrica.passo", publicar)
 
     def test_revisao_so_entrega_arvore_limpa(self):
         trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
@@ -275,7 +275,8 @@ class Fluxos(unittest.TestCase):
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
         self.assertIn("pull_request_target:", texto)
-        self.assertIn("opened, ready_for_review, converted_to_draft, synchronize, labeled, edited", texto)
+        self.assertIn("opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled", texto)
+        self.assertIn("github.event.workflow_run.conclusion == 'failure'", texto)
         self.assertNotIn("agent:loop", texto)
         self.assertNotIn("actions: write", texto)
         self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", texto)

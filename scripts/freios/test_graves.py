@@ -15,7 +15,7 @@ def dependencias(nome):
         modulo = getattr(no, "module", "") or ""
         for item in no.names:
             caminho = ".".join(filter(None, (modulo, item.name))).replace(".", "/")
-            if caminho.startswith(("scripts/aprender/", "scripts/coletor/")):
+            if caminho.startswith(("scripts/aprender/", "scripts/coletor/", "scripts/fabrica/")):
                 yield caminho + ".py" if (RAIZ / (caminho + ".py")).is_file() else modulo.replace(".", "/") + ".py"
 
 
@@ -29,6 +29,13 @@ class Graves(unittest.TestCase):
             with self.subTest(nome=nome):
                 self.assertTrue(grave([nome]))
             fila.update(set(dependencias(nome)) - vistos)
+
+    def test_permissoes_do_porteiro_e_entrada(self):
+        for arquivo in ("porteiro.py", "entrada.py"):
+            imports = set(dependencias("scripts/fabrica/" + arquivo))
+            self.assertIn("scripts/fabrica/agente.py", imports)
+            for nome in imports:
+                self.assertTrue(grave([nome]), nome)
 
     def test_decisao_e_escrita(self):
         for nome in (

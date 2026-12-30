@@ -328,13 +328,6 @@ jobs:
             "${attach[@]}")"
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
-      - name: Request review only for serious changes
-        env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-          PR_URL: ${{ steps.pr.outputs.url }}
-          HEAD_SHA: ${{ steps.receive.outputs.head }}
-        run: python3 -m scripts.fabrica.passo
-
   finish:
     needs: [liberar, implement, publish]
     if: always() && needs.liberar.outputs.liberado

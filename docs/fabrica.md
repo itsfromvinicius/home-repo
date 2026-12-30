@@ -19,12 +19,12 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
 | `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão, ou só pede uma Etapa pedida: rota `requested-step`) ou fechada (repetida) |
-| `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; só o caso grave recebe `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
+| `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
 
 - Ligar: `gh variable set FABRICA_AGENTES --body ligada`. Desligar: o mesmo com `desligada`. Só o dono liga.
-- A revisão automática dos casos graves pede ainda `FABRICA_REVISAO=ligada`. O auto-merge nativo é independente dos interruptores dos agentes.
+- Para pedir revisão e armar a mescla, ligue também `FABRICA_REVISAO`. Desligar o fluxo não cancela pedidos que já chegaram ao GitHub.
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
@@ -33,7 +33,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 **Crew.** Para revisar ou corrigir `scripts/crew.py` e `scripts/crew_*`, o Porteiro confere ramo, assinatura no corpo e execução de `agent-implement.yml` por issue. `crew_mesclar.py` e os caminhos de `DA_FABRICA` continuam manuais, inclusive no nome antigo de um arquivo movido. Se o agente seguir o AGENTS e abrir a Mesa, os módulos da PR rodam dentro do comando isolado, não na preparação do job.
 
-**Quem decide a mescla.** O GitHub exige Freios, Auditoria de dependências e Registro da PR. O Registro usa `scripts/freios/graves.py` da base, inclusive para o nome anterior de arquivos movidos. O porteiro de acesso ao agente não substitui esse check. Na Fábrica só os arquivos enumerados e os modelos de chamada exigem revisão. Medição e relatório não bastam. A trava de privacidade e suas dependências entram na lista. Fora de `.github/` e `.githooks/`, `test_*`, `*.test.ts` e `*.md` não tornam a PR grave.
+**Quem decide a mescla.** O GitHub exige Freios, Auditoria de dependências e Registro da PR. O Registro usa `scripts/freios/graves.py` da base, inclusive para o nome anterior de arquivos movidos. O porteiro de acesso ao agente não substitui esse check. Na Fábrica os arquivos enumerados e os modelos de chamada exigem prova completa. Medição e relatório não bastam. A trava de privacidade e suas dependências entram na lista. Fora de `.github/` e `.githooks/`, `test_*`, `*.test.ts` e `*.md` não tornam a PR grave.
 
 **Limite da chave.** A chave do Claude está no job do agente, porque ele precisa dela para trabalhar. `scripts/fabrica/blindar.sh` liga a limpeza do Claude Code, que tira a chave dos comandos que o agente abre e os isola com `bubblewrap`. Provado com uma chave falsa: https://github.com/itsfromvinicius/home-repo/actions/runs/51992635589. A limpeza não protege contra defeito do próprio Claude Code. O isolamento cobre arquivos de configuração da raiz com marcadores vazios; o `blindar.sh` os tira da vista do git, para `git add -A` e o Node seguirem funcionando.
 
@@ -48,11 +48,12 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 ### Verde mescla
 
-- Ao abrir uma PR ou tirá-la de rascunho, o fluxo confere o SHA e pede a mescla automática. Só vale do dono ou da Fábrica, no mesmo repositório, para a main.
+- Toda PR nova e pronta para a main pede revisão ao abrir ou sair de rascunho. Precisa vir do mesmo repositório, de autor com escrita. PR anterior à regra não entra na automação.
+- O GitHub recebe o pedido de mescla após um revisor independente dar CLEAN para o SHA da ponta. O fluxo confere o parecer ao fim da revisão, após um conserto ou quando cai uma trava. Cada commit pede nova leitura. Se apenas incorporar a main sem conflito, a PR aguarda outro CLEAN sem consumir uma rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. Aplique `needs-a-human` cedo: o GitHub pode começar a mescla antes de processar o evento.
 - Em qualquer PR, `Door: two-way` é obrigatório. `agent:blocked`, `needs-a-human`, FINDINGS do head ou `Exige pessoa: sim` sem o sim registrado barram. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
-- No comum, o restante do formulário, a revisão e a prova ALTA são avisos. Sem segunda leitura, erros de intenção e efeitos não cobertos pelos testes podem passar. Caminho novo que passa a publicar, gastar, mexer em contas, apagar dados ou mudar travas precisa entrar na lista da base.
-- No grave valem também o registro completo e CLEAN independente neste head. O implementador pede uma revisão. Se ela fizer commit, vem a conferência; se pedir mudanças, há um conserto e uma conferência. Persistiu o problema, pessoa. Sem nova tentativa automática para falhas de infraestrutura. Caminhos que o agente não pode abrir exigem revisão manual.
+- No caso comum, o Registro não exige formulário completo nem parecer. A revisão é condição para armar a mescla. Com FINDINGS, há um conserto e uma conferência. Se falhar, o chief confere o log.
+- No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Caminhos que o agente não pode abrir exigem revisão manual.
 - Para registrar o sim no parecer oficial, o chief usa `python -m scripts.freios.registrar_na_pr revisao` com os argumentos usuais da PR e do head, mais `--exige-pessoa sim --sim-do-dono "palavras do dono" --publicar`. Não vale em comentário de issue, corpo, etiqueta ou outro SHA. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 

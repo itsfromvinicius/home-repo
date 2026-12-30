@@ -13,6 +13,9 @@ class Verde(unittest.TestCase):
         self.api = GitHub()
         self.api.pr["user"]["login"] = REPO.split("/")[0]
         self.api.pr["labels"] = []
+        self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
+        self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
+        self.enterContext(patch.object(passo, "entrada_na_base", return_value="2026-01-01"))
 
     def conferir(self, esperado, motivo=""):
         ok, texto = regra.decidir(self.pr)
@@ -69,16 +72,18 @@ class Verde(unittest.TestCase):
             passo.automatico(self.api, 12, acao if escrita else "sem-escrita", head)
             return exigir.call_args.args if exigir.called else ()
 
-    def test_arma_no_sha_so_ao_abrir_ou_ficar_pronta(self):
+    def test_arma_no_sha_com_clean_e_sem_fork(self):
         for acao in ("opened", "ready_for_review"):
             self.assertIn(HEAD, self.auto(acao))
-        self.assertFalse(self.auto("edited"))
+        self.assertIn(HEAD, self.auto("edited"))
         self.assertFalse(self.auto(head="x"))
         self.api.pr["draft"] = True
         self.assertFalse(self.auto())
         self.api.pr["draft"] = False
         self.api.pr["head"]["repo"]["full_name"] = "fork/outro"
-        self.assertFalse(self.auto())
+        with patch.object(passo, "ler_pr", wraps=passo.ler_pr) as ler:
+            self.assertFalse(self.auto())
+            ler.assert_not_called()
 
     def test_grave_antiga_nao_arma_nem_ao_sair_de_rascunho(self):
         self.api.pr["created_at"] = "2024-01-01T00:00:00Z"

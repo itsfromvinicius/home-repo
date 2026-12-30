@@ -94,10 +94,15 @@ def teto_da_pr(cliente, pr, pedido, atual):
     return "teto de rodadas da PR atingido; confira o último parecer" if acabou else None
 
 
+def clean(registros, head, autor):
+    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
+    return not falta_da_revisao(oficiais, head, autor) and not falta_da_revisao(registros, head, autor)
+
+
 def revisada(repo, pr):
     fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
     dados = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
-    return not falta_da_revisao(corpos_em_ordem(dados), pr["head"]["sha"], pr["user"]["login"])
+    return clean(corpos_em_ordem(dados), pr["head"]["sha"], pr["user"]["login"])
 
 
 def rascunho_externo(repo, pr):

@@ -107,6 +107,7 @@ class Passo(unittest.TestCase):
     def setUp(self):
         self.api = GitHub()
         self.api.arquivos = [{"filename": "scripts/logins.py"}]
+        self.enterContext(mock.patch.object(passo, "entrada_na_base", return_value="2026-01-01"))
         self.chamar = self.enterContext(mock.patch.object(passo, "exigir"))
         self.enterContext(mock.patch.object(entrada, "permissao_por_id", return_value="write"))
 
@@ -115,25 +116,25 @@ class Passo(unittest.TestCase):
         passo.continuar(self.api, RAMO, fluxo)
         return self.chamar.call_args_list[0].args[-1] if self.chamar.called else None
 
-    def test_comum_nao_chama_modelo(self):
+    def test_comum_pede_revisao(self):
         self.api.arquivos = [{"filename": "docs/x.md"}]
         self.api.revisoes = []
-        self.assertIsNone(self.rodar())
+        self.assertEqual("agent:review", self.rodar())
 
-    def test_um_conserto_uma_conferencia_ou_pessoa(self):
+    def test_um_conserto_uma_conferencia_ou_bloqueio(self):
         self.api.revisoes = [registro(HEAD, achado=ACHADO)]
         self.assertEqual(self.rodar(), "agent:implement")
         self.api.execucoes["agent-implement-pr.yml"] = ["success"]
-        self.assertEqual(self.rodar("agent-implement-pr.yml"), "needs-a-human")
+        self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:blocked")
         self.api.revisoes = [registro(VELHO, achado=ACHADO)]
         self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:review")
         self.api.execucoes["agent-review.yml"].append("success")
-        self.api.revisoes = [registro(HEAD)]
-        self.assertIsNone(self.rodar())
+        self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
+        self.assertEqual(self.rodar(), HEAD)
         self.api.revisoes = [registro(HEAD, achado=ACHADO)]
-        self.assertEqual(self.rodar(), "needs-a-human")
+        self.assertEqual(self.rodar(), "agent:blocked")
         self.api.revisoes = []
-        self.assertEqual(self.rodar(), "needs-a-human")
+        self.assertEqual(self.rodar(), "agent:blocked")
 
     def test_bloqueios_e_evento_nao_autorizado(self):
         self.api.revisoes = []
@@ -143,16 +144,6 @@ class Passo(unittest.TestCase):
         self.api.pr["labels"] = []
         self.api.eventos = []
         self.assertIsNone(self.rodar())
-
-    def test_implement_so_etiqueta_grave_inclusive_renomeado(self):
-        env = dict(PR_URL="https://github.com/" + REPO + "/pull/12", HEAD_SHA=HEAD)
-        with mock.patch.object(passo, "Cliente", return_value=self.api):
-            self.api.arquivos = [{"filename": "x.py"}]
-            passo.main(env)
-            self.chamar.assert_not_called()
-            self.api.arquivos[0]["previous_filename"] = "scripts/freios/graves.py"
-            passo.main(env)
-            self.chamar.assert_called_once_with("pr", "edit", "12", "--add-label", "agent:review")
 
     def test_quatro_revisoes_nao_admitem_quinta(self):
         self.api.execucoes["agent-review.yml"] = ["success"] * 4

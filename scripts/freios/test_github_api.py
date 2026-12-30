@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from scripts.freios import registro_da_pr
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem, ler_pr
-from scripts.freios.test_registro_da_pr import repositorio_com_a_lista
+from scripts.freios.test_registro_da_pr import prova, repositorio_com_a_lista
 
 HEAD = "c" * 40
 REPO = "dono/repo"
@@ -142,7 +142,9 @@ class MainDoRegistro(unittest.TestCase):
         self.assertIn("registro da PR ok", saida)
 
     def test_categoria_vale_so_para_a_pr_aberta_depois_que_a_lista_chegou_a_base(self):
-        sem_categoria = rotas_da_pr([{"filename": "scripts/logins.py"}], CORPO.replace("Categoria: freio\n", ""))
+        sem_categoria = rotas_da_pr(
+            [{"filename": "scripts/logins.py"}], CORPO.replace("Categoria: freio\n", "") + prova(HEAD)
+        )
         for merge_em, codigo_esperado in (("2026-03-02T00:00:00Z", 0), ("2026-02-28T20:00:00-03:00", 1)):
             repo = repositorio_com_a_lista(merge_em)
             self.addCleanup(repo.limpar)
