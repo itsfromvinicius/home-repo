@@ -1,12 +1,88 @@
+import json
 import subprocess
 import sys
 
-from scripts.fabrica import estado, reserva_pr
+from scripts.fabrica import estado, passo, reserva_pr
 from scripts.fabrica.test_aviso_atrasado import DEPOIS, REVIEW, Reserva
 from scripts.fabrica.test_passo import HEAD, REPO, VELHO
 
 
 class Ocorrencia(Reserva):
+    def test_etiqueta_comum_nao_e_bloqueio_para_a_agenda(self):
+        self.pr["labels"] = [dict(name="acompanhamento")]
+        self.assertFalse(passo.retomar(self.api, self.pr))
+
+    def test_origem_ausente_nula_ou_sem_nome(self):
+        head = self.pr["head"]
+        del head["repo"]
+        with self.assertRaises(KeyError):
+            self.executar()
+        head["repo"] = dict(full_name="")
+        with self.assertRaisesRegex(ValueError, "Origem incompleta"):
+            self.executar()
+        head["repo"] = None
+        self.obsoleto()
+
+    def test_mudanca_da_principal_nao_reaproveita_a_reserva(self):
+        for ref in ("anterior", "nova"):
+            self.pr["base"]["ref"] = self.evento["repository"]["default_branch"] = ref
+            self.assertEqual(reserva_pr.mudou(self.evento, self.pr, REPO), "a base mudou")
+
+    def test_nem_identidade_anterior_nem_posterior_pode_soltar(self):
+        self.executar()
+        self.api.efeitos.clear()
+        for identidade in ("76", "78"):
+            env = dict(self.env, IDENTIDADE=identidade, PONTA=HEAD, FAILED="false")
+            with self.assertRaisesRegex(SystemExit, "reserva mudou"):
+                reserva_pr.main(env, ["vigiar", "fim"])
+        self.eventos[-1]["event"] = "unlabeled"
+        with self.assertRaisesRegex(SystemExit, "reserva mudou"):
+            reserva_pr.vigiar(self.api, self.evento, "77", HEAD)
+        self.assertEqual(self.api.efeitos, [])
+
+    def test_recusa_nao_tenta_reservar_de_novo(self):
+        self.eventos.append(dict(self.eventos[0], label=dict(name=estado.ATIVA), id=71))
+        self.env.update(LIBERADO="", MOTIVO="teto")
+        self.assertEqual(self.executar(), "")
+        self.assertEqual(self.pr["labels"], [dict(name=estado.BLOQUEIO)])
+
+    def test_troca_do_pedido_no_processo_descarta_sem_falhar_ou_escrever(self):
+        pasta = self.saida.parent
+        (pasta / "evento").write_text(json.dumps(self.evento))
+        reposicao = dict(self.eventos[0], created_at=DEPOIS)
+        (pasta / "sitecustomize.py").write_text(
+            "from scripts.freios import github_api\nfrom scripts.fabrica import estado\n"
+            f"consultas = iter([{self.eventos!r}, [], [{reposicao!r}]])\n"
+            "github_api.Cliente.todas=lambda self,rota: next(consultas)\n"
+            f"github_api.Cliente.pedir=lambda self,metodo,rota: {self.pr!r} if rota=='pulls/12' else {self.api.recursos['actions/runs/42']!r}\n"
+            "estado.gh=print\n"
+        )
+        resultado = subprocess.run(
+            [sys.executable, "-m", "scripts.fabrica.reserva_pr"],
+            env=dict(self.env, PYTHONPATH=f"{pasta}:."),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertEqual(
+            resultado.stdout.strip(), "Aviso obsoleto: a reserva mudou durante a conferência; sem despacho."
+        )
+        self.assertFalse(self.saida.exists())
+
+    def test_historico_encurtado_nao_confirma_ocorrencia(self):
+        self.executar()
+        self.saida.write_text("")
+        anteriores = [dict(self.eventos[-1], id=75, event="unlabeled")]
+        with self.assertRaisesRegex(RuntimeError, "origem da reserva"):
+            reserva_pr.concluir(self.api, self.evento, self.env, anteriores)
+        self.assertFalse(self.saida.read_text())
+
+    def test_saida_desconhecida_nao_e_autorizacao(self):
+        self.env["LIBERADO"] = "talvez"
+        with self.assertRaises(ValueError):
+            self.executar()
+        self.assertFalse(self.api.efeitos)
+
     def test_comum_nao_impede_pedido_mas_outro_estado_sim(self):
         self.pr["labels"].append(dict(name="documentação"))
         self.assertIsNone(reserva_pr.mudou(self.evento, self.pr, REPO))
