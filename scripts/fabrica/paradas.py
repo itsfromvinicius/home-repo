@@ -34,6 +34,7 @@ class Aviso(NamedTuple):
     quem: str
     acao: str
     etiqueta: str = BLOQUEIO
+    tambem: str = ""
 
 
 def pergunta(dados):
@@ -72,6 +73,15 @@ def manual(alvo, pr, dados):
     return porteiro.dos_arquivos(arquivos, origem, ramo_do_repo=ramo_do_repo)
 
 
+def revisao_manual(alvo, pr, dados):
+    registros = dados["registros"]
+    if veredito_que_reprova(com_veredito(registros), alvo.head) or entrada.clean(registros, alvo.head, dados["autor"]):
+        return None
+    if motivo := manual(alvo, pr, dados):
+        return Aviso(f"falta revisão: {motivo}", "chief", "Abra um revisor independente na VPS para este commit.")
+    return None
+
+
 def pendencia(alvo, pr, dados):
     registros, head = dados["registros"], alvo.head
     if veredito_que_reprova(com_veredito(registros), head):
@@ -80,8 +90,8 @@ def pendencia(alvo, pr, dados):
         anterior = comentario(alvo)
         if anterior and anterior["body"].endswith(marca_tecnica(alvo)):
             return Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
-        if manual(alvo, pr, dados):
-            return Aviso("falta revisão", "chief", "Abra um revisor independente na VPS para este commit.")
+        if aviso := revisao_manual(alvo, pr, dados):
+            return aviso
         if teto := entrada.teto_da_pr(alvo.cliente, pr, "agent:review", None):
             return Aviso("falta revisão", "chief", teto)
         return Aviso("falta revisão", "chief", "Confirme a liberação antes de pedir revisão.")
@@ -104,6 +114,13 @@ def liberacao(etiquetas):
     return Aviso("liberação pendente", "chief", "Confira com quem interrompeu a PR se pode retirar a etiqueta.")
 
 
+def verificacao_pendente(alvo, pr, dados):
+    verificacao = Aviso("verificação pendente", "Fábrica", "Conferir os checks e o estado de mescla após a execução.")
+    if BLOQUEIO in dados["etiquetas"] and (aviso := revisao_manual(alvo, pr, dados)):
+        return aviso._replace(tambem=f"{verificacao.motivo} ({verificacao.quem}): {verificacao.acao}")
+    return verificacao
+
+
 def diagnostico(alvo, pr, dados):
     if pedido := pergunta(dados):
         return Aviso("espera decisão", "dono", pedido, PESSOA)
@@ -117,9 +134,9 @@ def diagnostico(alvo, pr, dados):
     for nome in laco.DO_CODIGO:
         if estados[nome] == laco.VERMELHO:
             return Aviso(f"check vermelho: {nome}", "chief", "Confira o log e encaminhe a correção.")
-    if not all(estados[n] == laco.VERDE for n in laco.DO_CODIGO) or pr.get("mergeable") is None:
-        return Aviso("verificação pendente", "Fábrica", "Conferir os checks e o estado de mescla após a execução.")
-    return pendencia(alvo, pr, dados)
+    if all(estados[n] == laco.VERDE for n in laco.DO_CODIGO) and pr.get("mergeable") is not None:
+        return pendencia(alvo, pr, dados)
+    return verificacao_pendente(alvo, pr, dados)
 
 
 def comentario(alvo):
@@ -139,6 +156,8 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
         f"{MARCA}\n**Estado da PR** · `{alvo.head}`\n\n"
         f"- Motivo: {aviso.motivo}\n- Quem resolve: {aviso.quem}\n- Próxima ação: {aviso.acao}"
     )
+    if aviso.tambem:
+        texto += f"\n- Também: {aviso.tambem}"
     item = comentario(alvo)
     if item and not recibo:
         prefixo = f"<!-- agent:update-branch {alvo.head} "
