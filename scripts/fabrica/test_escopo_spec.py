@@ -60,6 +60,7 @@ class Parecer(unittest.TestCase):
             [A, dict(B, texto="Apagar o histórico")],
             [A, dict(B, extra=[2])],
             [A, dict(B, historias=[3])],
+            [A, dict(B, historias=[2, 3])],
             [dict(A, historias=[True]), B],
             [dict(A, depende=[2]), B],
             [A, dict(B, depende=[1, 1])],
