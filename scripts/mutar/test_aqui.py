@@ -98,10 +98,10 @@ class Rodar(Repo):
 
     def test_normaliza_caminhos_sem_reordenar_os_modulos(self):
         self.preparar(BOM)
-        testes = ["z.py", "a/../test_m.py", "a/.pasta/test_fora.py", "b.py"]
+        testes = ["z.py", "a/../test_m.py", "a/.pasta/test_fora.py", ".-privada/test_x.py", "pasta/b.py"]
         with mock.patch.object(aqui.ligados, "testes_ligados", return_value={"m.py": testes}):
             dados, _ = aqui.planejar(self.raiz, "HEAD")
-        self.assertEqual(dados["arquivos"][0]["testes"], ["z.py", "test_m.py", "b.py"])
+        self.assertEqual(dados["arquivos"][0]["testes"], ["z.py", "test_m.py", "pasta/b.py"])
 
     def test_so_texto_e_teste_nao_mutam(self):
         self.commitar(m="x = 1\n")
