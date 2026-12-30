@@ -8,12 +8,13 @@ crew = None
 
 PASSO = "mesclar"
 REPO_PADRAO = "home-repo"
+OBRIGATORIOS = {"Freios", "Registro da PR", "Auditoria de dependências"}
 CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup"
 FALHA_SEGUNDOS = 300
 LIMITE_SEGUNDOS = 7200
 TENTATIVAS = 3
 AJUDA = (
-    "queue a PR to be merged by the vigia: it waits for every check, merges only that head, and tells the chief how it ended. "
+    "queue a PR to be merged by the vigia: it waits for the required checks, merges only that head, and tells the chief how it ended. "
     "Never uses the API or --admin"
 )
 
@@ -155,8 +156,24 @@ def juntar(ficha):
     return "NÃO mesclada: " + ficha["erro"] if ficha["recusas"] >= TENTATIVAS else None
 
 
+def pronta(ficha, pr):
+    if pr["mergeStateStatus"] == "CLEAN":
+        return True
+    if (
+        pr["mergeStateStatus"] != "UNSTABLE"
+        or ficha["slug"] != "itsfromvinicius/home-repo"
+        or pr.get("isDraft") is not False
+    ):
+        return False
+    checks = [c for c in pr.get("statusCheckRollup") or [] if c.get("name") in OBRIGATORIOS]
+    return {c["name"] for c in checks} == OBRIGATORIOS and all(
+        c.get("__typename") == "CheckRun" and c.get("status") == "COMPLETED" and c.get("conclusion") == "SUCCESS"
+        for c in checks
+    )
+
+
 def recusa_da_porta(pedido, pr):
-    if fim_da_pr(pedido, pr) or pr["mergeStateStatus"] != "CLEAN":
+    if fim_da_pr(pedido, pr) or not pronta(pedido, pr):
         return None
     return crew.module("crew_chefes_portao").recusa_na_hora(pedido)
 
@@ -165,7 +182,7 @@ def fim_do_pedido(ficha, pr, recusa):
     fim = fim_da_pr(ficha, pr)
     if fim:
         return fim
-    if pr["mergeStateStatus"] != "CLEAN":
+    if not pronta(ficha, pr):
         return fim_da_espera(ficha, pr, crew.time.time())
     return "NÃO mesclada: " + recusa if recusa else juntar(ficha)
 
