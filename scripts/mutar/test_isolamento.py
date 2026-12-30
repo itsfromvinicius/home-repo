@@ -5,7 +5,7 @@ import subprocess
 import sys
 from unittest import mock
 
-from scripts.mutar import aqui, ordem, relatorio
+from scripts.mutar import aqui, ordem, processos, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 FONTE = "def vale(a, b):\n    return a < b\n"
@@ -106,6 +106,16 @@ class Isolamento(Repo):
         if esperado:
             self.assertIn("AssertionError: False is not true", mensagem)
         self.assertTrue((pasta / "resto").exists())
+
+    def test_descendente_no_controle_interrompe_o_arquivo_sem_creditar_mortes(self):
+        self.commitar(m="pass\n", test_m=TESTE)
+        self.escrever("m.py", FONTE)
+        falha = processos.FalhaDeProcesso("PID 125 (servidor)")
+        with mock.patch.object(processos, "rodar_motores", side_effect=falha):
+            dados = aqui.rodar(self.raiz, "HEAD", limites=aqui.Limites(processos=1))
+        self.assertIn("medição interrompida em m.py: PID 125 (servidor)", dados["problemas"])
+        self.assertEqual(dados["mutantes"], [])
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
 
     def test_sem_marca_da_copia_nao_apaga_nada(self):
         self.commitar(m=FONTE)

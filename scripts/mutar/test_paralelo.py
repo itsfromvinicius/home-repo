@@ -260,13 +260,47 @@ class Processos(Repo):
         estado = Path(f"/proc/{pid}/stat")
         return estado.exists() and estado.read_text().rsplit(")", 1)[1].split()[0] not in "ZX"
 
+    def test_limite_de_espera_e_comum_e_nao_reinicia_quando_muda_o_filho(self):
+        grupos = [["PID 13 (a)"], ["PID 14 (b)"], ["PID 14 (b)"]]
+        with (
+            mock.patch.object(processos, "_vivos", side_effect=grupos),
+            mock.patch.object(time, "monotonic", side_effect=[10, 10.1, 10.59, 10.6]),
+            mock.patch.object(time, "sleep") as dormir,
+            self.assertRaisesRegex(processos.FalhaDeProcesso, "PID 14"),
+        ):
+            processos._conferir_descendentes(set())
+        self.assertEqual(dormir.call_args_list, [mock.call(0.05), mock.call(0.05)])
+
+    def test_nao_recolhe_um_filho_anterior_ao_motor(self):
+        import subprocess
+
+        with subprocess.Popen(["sleep", "3"]) as filho:
+            try:
+                feito = processos.rodar_motores([(["true"], self.pasta)], time.monotonic() + 10, None)
+                self.assertEqual(feito[0].codigo, 0)
+                self.assertIsNone(filho.poll())
+            finally:
+                filho.kill()
+
+    def test_neto_em_saida_tem_tolerancia_antes_do_diagnostico(self):
+        programa = self.NETO.replace("start_new_session=True", "start_new_session=True, env={}").replace(
+            "'60'", "'0.45'"
+        )
+        feitos = processos.rodar_motores([([sys.executable, "-c", programa], self.pasta)], time.monotonic() + 10, None)
+        self.assertEqual(feitos[0].codigo, 0)
+        self.assertFalse(self.vivo(int(feitos[0].saida)))
+
     def test_motor_com_neto_vivo_sem_ambiente_nao_autoriza_recuperacao(self):
         neto = self.NETO.replace("start_new_session=True", "start_new_session=True, env={}")
         programa = neto.replace("'60'", "'2'") + "open('neto', 'w').write(str(p.pid))"
-        with self.assertRaisesRegex(OSError, "descendente"):
+        inicio = time.monotonic()
+        with self.assertRaisesRegex(processos.FalhaDeProcesso, "descendente") as erro:
             processos.rodar_motores([([sys.executable, "-c", programa], self.pasta)], time.monotonic() + 10, None)
         pid = int((self.pasta / "neto").read_text())
+        gasto = time.monotonic() - inicio
         self.assertEqual(os.waitpid(pid, 0)[0], pid)
+        self.assertIn(f"PID {pid} (sleep)", str(erro.exception))
+        self.assertGreaterEqual(gasto, 0.5)
 
     def test_nenhum_neto_sobra_no_prazo_nem_no_fim(self):
         for resto, prazo_s, codigo in (("time.sleep(60)\n", 2, None), ("", 60, 0)):

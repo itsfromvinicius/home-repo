@@ -98,7 +98,7 @@ def nucleos():
 
 def sem_mutantes(copias, comando, fim=math.inf):
     fim = min(fim, time.monotonic() + PRAZO_SEM_MUTANTE_S)
-    feitos = processos.rodar([(["sh", "-c", comando], copia) for copia in copias], fim)
+    feitos = processos.rodar_motores([(["sh", "-c", comando], copia) for copia in copias], fim)
     ruim = next((f for f in feitos if f.codigo != 0), None)
     return max(f.gasto for f in feitos), ruim
 
@@ -212,7 +212,10 @@ def _conferir_copias(rodada, arquivo):
 
 
 def _mutar_com(rodada, alvo, dados):
-    resultado = _medir(rodada, alvo, dados)
+    try:
+        resultado = _medir(rodada, alvo, dados)
+    except processos.FalhaDeProcesso as erro:
+        raise CopiaSuja(f"{alvo.arquivo}: {erro}") from erro
     _conferir_copias(rodada, alvo.arquivo)
     return resultado
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 PR_SET_CHILD_SUBREAPER = 36
 PR_GET_CHILD_SUBREAPER = 37
+TOLERANCIA_S = 0.6
 PASSO_S = 0.2
 CADA_S = 30
 
@@ -68,22 +69,42 @@ def _ler(saida):
         return saida.read().decode("utf-8", errors="replace")
 
 
-def _conferir_descendentes():
-    with suppress(ChildProcessError):
-        while True:
-            pid, _ = os.waitpid(-1, os.WNOHANG)
-            if not pid:
-                raise OSError("descendente do motor ainda vivo")
+class FalhaDeProcesso(Exception):
+    pass
 
 
-def rodar_motores(tarefas, fim, ao_andar):
+def _filhos():
+    return set(map(int, Path("/proc/thread-self/children").read_text().split()))
+
+
+def _vivos(anteriores):
+    for pid in _filhos() - anteriores:
+        with suppress(ChildProcessError):
+            os.waitpid(pid, os.WNOHANG)
+    vivos = []
+    for pid in _filhos() - anteriores:
+        nome = Path(f"/proc/{pid}/comm").read_text(errors="replace").strip()
+        vivos.append(f"PID {pid} ({nome})")
+    return vivos
+
+
+def _conferir_descendentes(anteriores):
+    fim = time.monotonic() + TOLERANCIA_S
+    while vivos := _vivos(anteriores):
+        if time.monotonic() >= fim:
+            raise FalhaDeProcesso(f"descendente do motor ainda vivo: {', '.join(vivos)}")
+        time.sleep(0.05)
+
+
+def rodar_motores(tarefas, fim, ao_andar=None, capturar=True):
+    anteriores = _filhos()
     prctl = ctypes.CDLL(None).prctl
     anterior = ctypes.c_int()
     if prctl(PR_GET_CHILD_SUBREAPER, ctypes.byref(anterior)) or prctl(PR_SET_CHILD_SUBREAPER, 1):
-        raise OSError("não consegui acompanhar os descendentes do motor")
+        raise FalhaDeProcesso("não consegui acompanhar os descendentes do motor")
     try:
-        feitos = rodar(tarefas, fim, ao_andar)
-        _conferir_descendentes()
+        feitos = rodar(tarefas, fim, ao_andar, capturar)
+        _conferir_descendentes(anteriores)
         return feitos
     finally:
         prctl(PR_SET_CHILD_SUBREAPER, anterior.value)
