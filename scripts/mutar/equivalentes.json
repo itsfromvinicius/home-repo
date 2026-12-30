@@ -46,5 +46,11 @@
     "codigo": "achados = grafo.diretos({arquivo} | importadores) + grafo.pelo_nome(arquivo)",
     "mutacao": "achados = grafo.diretos({arquivo} ^ importadores) + grafo.pelo_nome(arquivo)",
     "motivo": "só difere se o arquivo importar a si mesmo"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "if total == 1:",
+    "mutacao": "if total <= 1:",
+    "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
   }
 ]

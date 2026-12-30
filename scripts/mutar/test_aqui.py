@@ -93,6 +93,22 @@ class Rodar(Repo):
         self.assertIn("m.py", dados["problemas"][0])
         self.assertEqual((self.raiz / "m.py").read_text(), CODIGO)
 
+    def test_compara_bytes_mesmo_quando_o_indice_nao_mostra_a_mudanca(self):
+        self.preparar(BOM)
+        copia = self.pasta / "copia"
+        aqui.copiar(self.raiz, copia)
+        rodada = aqui.Rodada(self.raiz, (copia,), self.fail, 0, self.fail)
+        subprocess.run(["git", "update-index", "--assume-unchanged", "m.py"], cwd=copia, check=True)
+        for diferente in ("", "z"):
+            with self.subTest(diferente=diferente):
+                (copia / "m.py").write_text(diferente)
+                with self.assertRaisesRegex(aqui.CopiaSuja, "diverge da origem: m.py"):
+                    aqui._conferir_copias(rodada, "m.py")
+        (copia / "m.py").write_text(CODIGO)
+        (copia / "test_m.py").unlink()
+        with self.assertRaisesRegex(aqui.CopiaSuja, "diverge da origem: test_m.py"):
+            aqui._conferir_copias(rodada, "m.py")
+
     def test_bytecode_que_nao_pode_ser_apagado_reprova_sem_creditar_a_morte(self):
         self.preparar(BOM)
 
@@ -256,6 +272,14 @@ class Repeticao(Repo):
         dados = self.rodar()
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["aceito"])
         self.assertEqual(len(self.pedidos), 1)
+
+    def test_em_duas_maquinas_o_equivalente_so_e_aceito_depois_da_repeticao(self):
+        self.preparar()
+        entrada = {"arquivo": "m.py", "codigo": "return a < b", "mutacao": "return a <= b", "motivo": "dá igual"}
+        self.escrever(aqui.EQUIVALENTES, json.dumps([entrada]))
+        limites = aqui.Limites(processos=1, fatia=(0, 2), **SEM_AVISOS)
+        dados = aqui.rodar(self.raiz, "HEAD", motor_falso, limites)
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
 
     def test_teste_maior_que_falha_sem_mutante_nao_mata_ninguem(self):
         self.preparar(PELA_PORTA.replace("assertFalse", "assertTrue"))
