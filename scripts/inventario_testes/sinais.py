@@ -17,22 +17,22 @@ IGUALDADE = {
 }
 DE_UM_VALOR = {"assertTrue", "assertFalse", "assertIsNone", "assertIsNotNone"}
 GENERICAS = {
-    "Path",
     "abs",
     "bool",
     "bytes",
     "dict",
-    "dirname",
-    "dumps",
+    "os.path.dirname",
+    "json.dumps",
     "float",
     "int",
     "len",
     "list",
-    "loads",
+    "json.loads",
     "max",
     "min",
-    "normpath",
-    "realpath",
+    "os.path.normpath",
+    "os.path.realpath",
+    "pathlib.Path",
     "repr",
     "round",
     "set",
@@ -41,11 +41,9 @@ GENERICAS = {
     "sum",
     "tuple",
     "type",
-    "get",
-    "join",
-    "read_bytes",
-    "read_text",
+    "os.path.join",
 }
+METODOS = {"get", "join", "read_bytes", "read_text"}
 PULOS = {"skip", "skipIf", "skipUnless", "expectedFailure"}
 MOTIVOS = {
     "assert-constante": "só há constantes na asserção; conferir se ela pode falhar",
@@ -102,11 +100,32 @@ def _atribuidas_uma_vez(funcao):
     return {nome: valor for nome, valor in valores.items() if escritas[nome] == 1}
 
 
+def _importados(arvore):
+    nomes = {}
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.ImportFrom):
+            modulo = "." * no.level + (no.module or "")
+            nomes.update({item.asname or item.name: f"{modulo}.{item.name}" for item in no.names})
+        if isinstance(no, ast.Import):
+            nomes.update({item.asname: item.name for item in no.names if item.asname})
+            inteiros = [item.name for item in no.names if not item.asname]
+            raizes = [nome.partition(".")[0] for nome in inteiros]
+            nomes.update({nome: nome for nome in inteiros + raizes})
+    return nomes
+
+
+def _generica(funcao, importados):
+    raiz, ponto, resto = ast.unparse(funcao).partition(".")
+    if f"{importados.get(raiz, raiz)}{ponto}{resto}" in GENERICAS:
+        return True
+    return isinstance(funcao, ast.Attribute) and funcao.attr in METODOS and ast.unparse(funcao.value) not in importados
+
+
 def _espera_diferenca(no):
     return isinstance(no, ast.Call) and "Not" in _nome(no.func)
 
 
-def _sinal(no, lados, locais):
+def _sinal(no, lados, locais, importados):
     if all(_constante(lado) for lado in lados):
         return "assert-constante"
     if len(lados) != 2:
@@ -117,19 +136,20 @@ def _sinal(no, lados, locais):
     if _espera_diferenca(no):
         return None
     origens = [locais.get(lado.id, lado) if isinstance(lado, ast.Name) else lado for lado in lados]
-    if not all(isinstance(origem, ast.Call) for origem in origens) or _nome(origens[0].func) in GENERICAS:
+    if not all(isinstance(origem, ast.Call) for origem in origens) or _generica(origens[0].func, importados):
         return None
     return "mesma-funcao" if ast.dump(origens[0].func) == ast.dump(origens[1].func) else None
 
 
 def assercoes(arvore):
     achados = {}
+    importados = _importados(arvore)
     funcoes = [no for no in ast.walk(arvore) if isinstance(no, (ast.FunctionDef, ast.AsyncFunctionDef))]
     for funcao in funcoes:
         locais = _atribuidas_uma_vez(funcao)
         for no in ast.walk(funcao):
             lados = _comparados(no)
-            sinal = _sinal(no, lados, locais) if lados else None
+            sinal = _sinal(no, lados, locais, importados) if lados else None
             if sinal:
                 achados[(no.lineno, no.col_offset)] = (no.lineno, sinal, funcao.name, MOTIVOS[sinal])
     return [achados[chave] for chave in sorted(achados)]

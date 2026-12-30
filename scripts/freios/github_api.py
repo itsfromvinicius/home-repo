@@ -66,6 +66,8 @@ class Registro(str):
 
 def registro_datado(dados):
     registro = Registro(dados.get("body") or "")
+    if dados.get("author_association") == "OWNER" and dados.get("submitted_at") and dados.get("state") != "DISMISSED":
+        registro.revisao_do_dono = dados.get("commit_id")
     registro.quando = dados.get("submitted_at") or dados.get("created_at") or ""
     return registro
 
@@ -88,11 +90,15 @@ def caminhos_dos_arquivos(arquivos):
 def ler_pr(cliente, numero):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
+    arquivos = cliente.todas(f"pulls/{numero}/files")
+    if len(arquivos) >= 3000 or len(arquivos) != pr.get("changed_files", len(arquivos)):
+        raise ErroDoGitHub("lista de arquivos incompleta")
     return {
+        "etiquetas": {item["name"] for item in pr.get("labels", [])},
         "corpo": pr.get("body") or "",
         "registros": corpos_em_ordem(registros),
         "head": pr["head"]["sha"],
-        "arquivos": caminhos_dos_arquivos(cliente.todas(f"pulls/{numero}/files")),
+        "arquivos": caminhos_dos_arquivos(arquivos),
         "autor": (pr.get("user") or {}).get("login"),
         "criada": pr.get("created_at"),
         "base": (pr.get("base") or {}).get("ref"),
