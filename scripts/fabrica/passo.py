@@ -175,9 +175,31 @@ def ainda_pendente(cliente, pr, identidade, retirada):
         return False
     if decidir(pr, dados, "agenda") != "agent:review" or espera_merge_puro(pr, dados, "agenda"):
         return False
-    if not entrada.pode_repor(cliente, pr):
+    if not pode_repor(cliente, pr):
         return False
     return mesma_reserva(cliente, pr, identidade, retirada)
+
+
+def pode_repor(cliente, pr):
+    def cobradas(fluxo):
+        runs = entrada.encerradas(cliente, pr, fluxo)
+        if runs is None:
+            return None
+        rodadas = []
+        for run in runs:
+            if not run["head_sha"] or not run["id"] or not run["conclusion"]:
+                return None
+            if entrada.contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), uso="reposicao"):
+                rodadas.append(run["head_sha"])
+            if len(rodadas) >= laco.VOLTAS:
+                break
+        return rodadas
+
+    revisoes = cobradas("agent-review.yml")
+    if revisoes is None or pr["head"]["sha"] in revisoes:
+        return False
+    consertos = cobradas("agent-implement-pr.yml")
+    return consertos is not None and not laco.sem_revisao(len(revisoes), len(consertos))
 
 
 def mesma_reserva(cliente, pr, identidade, retirada):

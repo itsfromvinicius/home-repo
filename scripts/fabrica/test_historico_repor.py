@@ -124,7 +124,7 @@ class HistoricoRepor(unittest.TestCase):
 
     def pode(self, *runs):
         self.api.recursos[ROTA] = pagina(*runs)
-        return entrada.pode_repor(self.api, self.pr)
+        return passo.pode_repor(self.api, self.pr)
 
     def test_contagem_usa_argumentos_nomeados(self):
         self.assertFalse(entrada.contou(execucao=rodada("completed"), fluxo="agent-review.yml", ler=self.api.pedir))
@@ -136,7 +136,7 @@ class HistoricoRepor(unittest.TestCase):
         self.assertFalse(self.pode(rodada("cancelled")))
         self.assertFalse(self.pode(dict(rodada("completed"), status="")))
         self.api.recursos[ROTA] = dict(pagina(rodada("completed")), total_count=0)
-        self.assertFalse(entrada.pode_repor(self.api, self.pr))
+        self.assertFalse(passo.pode_repor(self.api, self.pr))
 
     def test_para_de_buscar_detalhes_ao_esgotar_as_rodadas(self):
         for n in range(1, 5):

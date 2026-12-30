@@ -141,28 +141,6 @@ def encerradas(cliente, pr, fluxo):
     return runs
 
 
-def pode_repor(cliente, pr):
-    def cobradas(fluxo):
-        runs = encerradas(cliente, pr, fluxo)
-        if runs is None:
-            return None
-        rodadas = []
-        for run in runs:
-            if not run["head_sha"] or not run["id"] or not run["conclusion"]:
-                return None
-            if contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), uso="reposicao"):
-                rodadas.append(run["head_sha"])
-            if len(rodadas) >= laco.VOLTAS:
-                break
-        return rodadas
-
-    revisoes = cobradas("agent-review.yml")
-    if revisoes is None or pr["head"]["sha"] in revisoes:
-        return False
-    consertos = cobradas("agent-implement-pr.yml")
-    return consertos is not None and not laco.sem_revisao(len(revisoes), len(consertos))
-
-
 def execucoes(cliente, fluxo, ramo, atual=None):
     caminho = historico(fluxo, ramo)
     rodadas, pagina = [], 1
