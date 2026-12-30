@@ -89,17 +89,17 @@ Nasce desligado e é independente de `chefes ligar`. A conversa geral e a entrad
 
 | Quem | Como se identifica | Pode |
 |---|---|---|
-| chief geral | `CREW_CHEFE=chief` | `ligar`, `desligar`, `propor --projeto`, `alterar`, `despachar`, `unir`, `fechar` e `listar`, de todos os projetos |
-| entrada do projeto | `CREW_PROJETO=<projeto>`, ou `CREW_CHEFE=chief-fabrica` (home-repo) | `propor`, `alterar` e `listar`, só do próprio projeto |
+| chief geral | `CREW_CHEFE=chief` | `ligar`, `desligar`, `propor --projeto`, `responder`, `simular`, `alterar`, `despachar`, `unir`, `fechar` e `listar`, de todos os projetos |
+| entrada do projeto | `CREW_PROJETO=<projeto>`, ou `CREW_CHEFE=chief-fabrica` (home-repo) | `propor`, `responder`, `alterar` e `listar`, só do próprio projeto |
 
 Sem identidade, ou num worker, o comando recusa. A identidade evita engano, não é segurança. Maiúsculas e espaços em volta não mudam o projeto, e nenhum projeto pode se chamar `geral`.
 
-- `crew.py intencoes propor --fala <id> --texto "..."`: a mesma fala, ou o mesmo texto num pedido aberto do projeto, não cria outro. Texto diferente volta `julgar` com as candidatas: pergunte à pessoa. Sem resposta, pare. Para sim, repita com `--juizo I1 --versao N --confirmacao ID_DA_MENSAGEM`; para não, `--juizo nova --vista I1` (uma vista por candidata). `unir` também exige a referência da confirmação e o mesmo projeto. O chief responde pela referência, não há consulta ao chat.
+- `crew.py intencoes propor --fala <id> --texto "..."`: a mesma fala, ou o mesmo texto num pedido aberto do projeto, não cria outro. Texto diferente volta `julgar` com as candidatas: pergunte ao dono. Sem resposta, pare. Para sim, repita com `--juizo I1 --versao N --confirmacao ID_DA_MENSAGEM`; para não, `--juizo nova --vista I1` (uma vista por candidata). `unir` também exige a referência da confirmação e o mesmo projeto. O chief responde pela referência, não há consulta ao chat.
 - `crew.py intencoes responder I1 --versao N --escolha azul --nota fosco` registra a resposta sem executar nada. `propor` devolve as respostas com suas versões; `listar` mostra também as falas.
 - Ensaio do chief geral, **só com dados fictícios**: `crew.py intencoes simular I1 --revisao 2 reservar --autorizacao ordem-7`. Use a versão da resposta, não a da última fala. A referência atesta autorização prévia no ensaio; não dá permissão real. Uma revisão tem uma tentativa e uma etapa simulada.
 - No mesmo comando, troque `reservar --autorizacao ordem-7` por `entregar --queda antes` ou `entregar --queda depois`. Ambos deixam início incerto. `conferir` consulta sem iniciar; `entregar` consulta antes de repetir e `--queda consulta` simula indisponibilidade nessa consulta. O destinatário simulado grava o início no mesmo arquivo, em escrita separada. Isso não prova efeito externo único.
 - `aceitar --prova teste-42` registra a referência verificada pelo chief, após o início. Veja resposta, reserva, confirmação e aceite em `listar`. Nova resposta ou conteúdo interrompe só o pedido afetado; confira a revisão incerta antes de reservar outra. Nada desfaz o início.
-- Toda alteração do pedido (não do ensaio) sobe a versão; `alterar`, `despachar`, `unir` e `fechar` pedem `ID --versao N`.
+- Toda alteração do pedido (não do ensaio) sobe a versão; `responder`, `alterar`, `despachar`, `unir` e `fechar` pedem `ID --versao N`.
 - `despachar ID --versao N --issue N` só anota a issue: o geral a abre com o id do pedido no corpo, depois de procurar se já existe. A Fábrica continua decidindo a vez.
 - `fechar ID --versao N --nota "..."` devolve o recibo com todas as falas atendidas. Confira-as: um juízo «é o mesmo» errado esconde um pedido.
 
