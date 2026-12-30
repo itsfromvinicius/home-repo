@@ -103,6 +103,8 @@ def load_tests(_carregador, _testes, _padrao):
             f"{len(carregador.errors)} módulo(s) de teste não carregaram, então a divisão não vale:\n"
             + "\n".join(carregador.errors)
         )
+    if os.environ.get("ROBO_EM_JOB_PROPRIO") == "1":
+        testes = [teste for teste in testes if not modulo(teste).startswith("scripts.robo_facebook.")]
     meus = da_parte(testes, carregar_json("tempos.json"), qual, quantas)
     if not meus:
         raise ValueError(f"a parte {qual} de {quantas} ficou sem nenhum teste")

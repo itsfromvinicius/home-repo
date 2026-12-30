@@ -39,6 +39,21 @@ class SuiteAPedido(unittest.TestCase):
             self.assertIn(linha, self.texto)
             self.assertIn(linha, testes)
 
+    def test_robo_roda_em_job_proprio_com_os_mesmos_passos_do_ci(self):
+        def robo(fluxo):
+            self.assertEqual(fluxo.count("\n  robo:\n"), 1)
+            trecho = fluxo.split("\n  robo:\n")[1]
+            return re.split(r"(?m)^  \S", trecho)[0].rstrip()
+
+        ci = robo(ler("freios.yml"))
+        pedido = robo(self.texto)
+        self.assertIn(REF_DA_PR, ci)
+        self.assertIn("run: python scripts/testes_sem_pulo.py scripts/robo_facebook", pedido)
+        esperado = ci.replace("name: Robô do Facebook no servidor falso", "name: Robô a pedido no servidor falso")
+        condicao = "    if: github.event_name == 'push' || github.event.pull_request.draft == false\n"
+        self.assertIn(condicao, ci)
+        self.assertEqual(pedido, esperado.replace(REF_DA_PR, "").replace(condicao, ""))
+
     def test_nenhum_nome_se_passa_por_check_de_outro_fluxo(self):
         for outro in WORKFLOWS.glob("*.yml"):
             if outro.name != "suite-a-pedido.yml":

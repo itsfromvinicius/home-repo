@@ -81,8 +81,12 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
         exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
-        self.assertIn("    name: Freios\n    if: always()\n    needs: [regras, testes, navegador]\n", exigido)
-        self.assertIn('test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success', exigido)
+        self.assertIn("    name: Freios\n    if: always()\n    needs: [regras, testes, navegador, robo]\n", exigido)
+        self.assertIn(
+            'test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success',
+            exigido,
+        )
+        self.assertIn("ROBO: ${{ needs.robo.result }}", exigido)
         self.assertIn("REGRAS: ${{ needs.regras.result }}", exigido)
         self.assertIn("TESTES: ${{ needs.testes.result }}", exigido)
         self.assertIn("NAVEGADOR: ${{ needs.navegador.result }}", exigido)
@@ -91,6 +95,19 @@ class WorkflowFreios(unittest.TestCase):
         jobs = set(re.findall(r"(?m)^  (\S[^:]*):", self.texto[self.texto.index("\njobs:\n") :]))
         exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
+
+    def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_das_quatro_partes(self):
+        matriz = self.texto.split("\n  testes:\n")[1].split("\n\n")[0]
+        self.assertIn('ROBO_EM_JOB_PROPRIO: "1"', matriz)
+        comando = "python scripts/testes_sem_pulo.py scripts/robo_facebook"
+        self.assertEqual(self.texto.count(comando), 1)
+        job = self.texto.split("\n  robo:\n")[1].split("\n\n")[0]
+        antes = job.removesuffix("run: " + comando)
+        self.assertTrue(job.endswith("run: " + comando))
+        self.assertIn("python -m playwright install --with-deps chromium", antes)
+        self.assertIn("install -y --no-install-recommends ffmpeg", antes)
+        self.assertIn("ffmpeg -version", antes)
+        self.assertNotIn("continue-on-error", job)
 
     def test_o_navegador_roda_os_testes_do_x_e_reprova_se_algum_for_pulado(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]

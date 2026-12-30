@@ -1,10 +1,10 @@
 # Prova dos checks (piloto em sombra)
 
-`python -m scripts.prova_dos_checks --ref <branch>` julga pelo comportamento o check agregado `Freios` de `.github/workflows/freios.yml`. O comando não roda no CI, não bloqueia e não dispensa teste; os testes dele usam um workflow de exemplo, não o do repo.
+`python -m scripts.prova_dos_checks --ref <branch>` julga pelo comportamento o check agregado `Freios` de `.github/workflows/freios.yml`. O comando não roda no CI, não bloqueia e não dispensa teste; os testes usam um exemplo e o fluxo real do repositório.
 
 | Saída | Veredito | O que significa |
 |---|---|---|
-| 0 | ACEITO | Das 125 combinações de resultado, só três `success` ficam verdes, e `if`, `needs`, `env` e `continue-on-error` conferem. |
+| 0 | ACEITO | Das 625 combinações de resultado, só quatro `success` ficam verdes, e `if`, `needs`, `env` e `continue-on-error` conferem. |
 | 1 | REGRESSÃO | Um motivo por linha. |
 | 2 | INCONCLUSIVO | Formato desconhecido ou erro do verificador. Nunca conta como verde. |
 

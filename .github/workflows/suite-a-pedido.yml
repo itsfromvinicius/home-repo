@@ -53,5 +53,27 @@ jobs:
       - name: Testes
         env:
           EXIGIR_FFMPEG: "1"
+          ROBO_EM_JOB_PROPRIO: "1"
           PARTE: ${{ matrix.parte }}/4
         run: python -m unittest scripts.freios.partes
+
+  robo:
+    name: Robô a pedido no servidor falso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Instalar Chromium e FFmpeg
+        run: |
+          python -m pip install --disable-pip-version-check "$(grep '^playwright==' scripts/video/requirements.txt)"
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+      - name: Executar todos os testes do robô sem pulos
+        run: python scripts/testes_sem_pulo.py scripts/robo_facebook
