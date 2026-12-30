@@ -48,6 +48,18 @@ class Papel(ComCaderno):
             with self.assertRaises(modelo.Falha):
                 modelo.escrever_post(self.pasta, "lua", PEDIDO)
 
+    def test_escritor_da_linha_de_comando_espera_cota_por_padrao(self):
+        with (
+            mock.patch.object(papel.neon, "perguntar", side_effect=[papel.neon.SemCotaAgora(), "Moon"]) as chamar,
+            mock.patch.object(papel, "_ate_a_cota", return_value=42),
+            mock.patch.object(papel.time, "sleep") as esperar,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            texto = papel.escrever(self.pasta, papel.Pedido("lua", PEDIDO), teste=False)
+        self.assertEqual(texto, "Moon")
+        esperar.assert_called_once_with(42)
+        self.assertEqual(chamar.call_count, 2)
+
     def test_ideia_sem_cota_nao_espera_nem_repete(self):
         with (
             mock.patch.object(papel.neon, "perguntar", side_effect=[papel.neon.SemCotaAgora(), "extra"]) as chamar,

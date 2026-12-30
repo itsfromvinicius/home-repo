@@ -97,6 +97,44 @@ class Hoje(unittest.TestCase):
         dados = outras._despachar(self.pasta, {"acao": "publicadas"})
         self.assertEqual(dados, {"publicadas": [], "total": 0})
 
+    def test_preparo_devolve_409_com_o_aviso_do_escritor_e_a_tentativa(self):
+        class Pagina:
+            def _json(self, status, dados):
+                return status, dados
+
+        ident = ideias.anotar(self.pasta, "Lua azul")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+        motivo = "Sem cota para escrever. Tente mais tarde."
+        with (
+            patch.object(outras, "_pedido", return_value={"acao": "preparar", "id": ident}),
+            patch.object(rascunho_ideia, "_pedir", side_effect=rascunho_ideia.AvisoDoEscritor(motivo)),
+        ):
+            status, dados = outras._caixa(Pagina(), self.pasta, True)
+        self.assertEqual(status, 409)
+        (falha,) = self.ler()["falhas"]
+        self.assertEqual(dados, {"falha": falha})
+        self.assertEqual(falha["motivo"], motivo)
+        self.assertTrue(falha["tentativa"])
+
+    def test_com_um_escritor_ocupado_resta_uma_vaga(self):
+        def conferir_vagas(*_):
+            vagas = rascunho_ideia.ESCRITAS
+            self.assertTrue(vagas.acquire(blocking=False))
+            try:
+                extra = vagas.acquire(blocking=False)
+                if extra:
+                    vagas.release()
+                self.assertFalse(extra)
+            finally:
+                vagas.release()
+            return "Moon"
+
+        ident = ideias.anotar(self.pasta, "Lua")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+        with patch.object(rascunho_ideia, "_pedir", side_effect=conferir_vagas) as pedir:
+            rascunho_ideia.preparar(self.pasta, ident)
+        pedir.assert_called_once()
+
     def test_falha_identifica_a_ideia_e_so_repete_com_o_token_atual(self):
         ident = ideias.anotar(self.pasta, "Lua azul")
         ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
@@ -111,6 +149,7 @@ class Hoje(unittest.TestCase):
                     tentar(anterior)
                 (erro,) = self.ler()["falhas"]
                 self.assertEqual((erro["id"], erro["titulo"]), (ident, "Lua azul"))
+                self.assertEqual(erro["motivo"], "Falha ao preparar rascunho.")
                 self.assertEqual(self.ler()["preparar"], [])
                 with self.assertRaises(rascunho_ideia.FalhaPreparo):
                     tentar(anterior)

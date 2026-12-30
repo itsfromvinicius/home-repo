@@ -53,7 +53,7 @@ function pagina() {
 
 const linha = (id) => ({ id, texto: `Texto de ${id}`, assunto: "Cometas" });
 const hoje = { total: 2, pendentes: [linha("A"), linha("B")], publicadas: [], voltas: [] };
-const resposta = (dados, status = 200) => ({ status, json: async () => dados });
+const resposta = (dados, status = 200) => new Response(JSON.stringify(dados), { status });
 
 function aviso(no) {
   if (no["aria-live"] === "polite") return no;
@@ -116,6 +116,7 @@ test("retoma um preparo interrompido e tenta de novo sem repetir a decisão", as
   const preparo = { acao: "preparar", id: "A" };
   assert.deepEqual(pedidos, [preparo]);
   const erro = "Falha ao preparar rascunho.";
+  assert.ok(achar(aviso(leitura), "A"));
   assert.equal(achar(leitura, erro).role, "alert");
   achar(leitura, "Hoje").onclick();
   achar(leitura, "Tentar de novo").onclick();
@@ -167,6 +168,103 @@ test("só o toque na falha escolhida repete a escrita daquela ideia", async () =
   await achar(leitura, "Tentar de novo").onclick();
   assert.deepEqual(pedidos, [{ acao: "preparar", id: "A", repetir: "primeira" }]);
   assert.ok(!achar(leitura, "Lua") && achar(leitura, "Sol"));
+});
+
+const semCota = {
+  id: "A",
+  titulo: "Lua de papel",
+  motivo: "Sem cota para escrever. Tente mais tarde.",
+  tentativa: "token-da-falha",
+};
+
+test("409 do preparo mostra o motivo e só anuncia o post após repetir com o token", async () => {
+  const { abrir, leitura } = pagina();
+  const pedidos = [];
+  const eventos = [];
+  globalThis.document.dispatchEvent = (evento) => eventos.push(evento.type);
+  globalThis.fetch = async (_, opcoes) => {
+    const pedido = JSON.parse(opcoes.body);
+    if (pedido.acao === "hoje") return resposta({ ...hoje, preparar: ["A"] });
+    pedidos.push(pedido);
+    return pedidos.length === 1 ? resposta({ falha: semCota }, 409) : resposta({});
+  };
+  await import("./outras.mjs?caso=cota");
+  await abrir.onclick();
+  await new Promise(setImmediate);
+  const alerta = aviso(leitura);
+  assert.equal(alerta.texto, "");
+  assert.ok(achar(alerta, semCota.titulo));
+  assert.equal(achar(alerta, semCota.motivo).role, "alert");
+  assert.deepEqual(eventos, []);
+  const repetindo = achar(alerta, "Tentar de novo").onclick();
+  assert.equal(alerta.texto, "Escrevendo… Desfazer não cancela o rascunho.");
+  assert.equal(alerta.filhos.length, 0);
+  await repetindo;
+  assert.deepEqual(pedidos, [
+    { acao: "preparar", id: "A" },
+    { acao: "preparar", id: "A", repetir: semCota.tentativa },
+  ]);
+  assert.deepEqual(eventos, ["rascunho-pronto"]);
+  assert.equal(alerta.texto, "Rascunho pronto em Posts. Desfazer não o apaga.");
+  assert.equal(alerta.filhos.length, 0);
+});
+
+test("409 na decisão não vira falha do escritor nem aprovação", async () => {
+  const { abrir, leitura } = pagina();
+  globalThis.fetch = async (_, opcoes) =>
+    JSON.parse(opcoes.body).acao === "hoje" ? resposta(hoje) : resposta({ falha: semCota }, 409);
+  await import("./outras.mjs?caso=conflito");
+  await abrir.onclick();
+  await achar(leitura, "Aprovar").onclick();
+  assert.equal(achar(leitura, "Não deu para salvar. A ideia voltou.").role, "alert");
+  assert.ok(achar(leitura, "Texto de A"));
+  assert.ok(!achar(leitura, semCota.motivo));
+});
+
+test("fora do 409 usa o título curto do cartão e descarta o aviso ao reabrir sem falhas", async () => {
+  const { abrir, leitura, fechar } = pagina();
+  const titulo = "x".repeat(135);
+  globalThis.fetch = async (_, opcoes) => {
+    const { acao } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta({ ...hoje, pendentes: [{ ...linha("A"), texto: titulo + " fim" }] });
+    if (acao === "aprovar") return resposta({});
+    return resposta({ falha: semCota }, 500);
+  };
+  await import("./outras.mjs?caso=titulo");
+  await abrir.onclick();
+  await achar(leitura, "Aprovar").onclick();
+  await new Promise(setImmediate);
+  assert.ok(achar(aviso(leitura), titulo));
+  assert.equal(achar(leitura, "Falha ao preparar rascunho.").role, "alert");
+  assert.ok(!achar(leitura, semCota.motivo));
+  fechar.onclick();
+  await abrir.onclick();
+  assert.ok(!achar(leitura, "Tentar de novo"));
+});
+
+test("retoma três ideias em lotes de duas, sem pular nem repetir nenhuma", async () => {
+  const { abrir, leitura } = pagina();
+  const ids = [];
+  const liberar = [];
+  globalThis.fetch = async (_, opcoes) => {
+    const { acao, id } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta({ ...hoje, preparar: ["A", "B", "C"] });
+    ids.push(id);
+    return new Promise((ok) => liberar.push(() => ok(resposta({}))));
+  };
+  await import("./outras.mjs?caso=lotes");
+  await abrir.onclick();
+  assert.deepEqual(ids, ["A", "B"]);
+  liberar[0]();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids, ["A", "B"]);
+  liberar[1]();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids, ["A", "B", "C"]);
+  liberar[2]();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids, ["A", "B", "C"]);
+  assert.equal(aviso(leitura).texto, "Rascunho pronto em Posts. Desfazer não o apaga.");
 });
 
 function servidorQuePerdeRespostas(t) {
