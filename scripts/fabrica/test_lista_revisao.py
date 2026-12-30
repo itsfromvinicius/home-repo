@@ -49,7 +49,8 @@ class Lista(unittest.TestCase):
                 self.assertIsNone(porteiro.dos_arquivos([{"filename": nome}]))
 
     def test_so_a_imagem_de_guia_sai_das_instrucoes(self):
-        for nome in ("docs/agents/a.md", "docs/agents/a.svg", "docs/agents/a.png.md", ".github/a.png"):
+        textos = ("docs/agents/a.md", "docs/agents/a.svg", "docs/agents/a.png.md")
+        for nome in (*textos, ".github/a.png", "scripts/freios/a.png"):
             with self.subTest(nome=nome):
                 self.assertIn("manual", porteiro.dos_arquivos([{"filename": nome}]) or "")
         imagem, texto = "docs/agents/a.png", "docs/agents/a.md"
