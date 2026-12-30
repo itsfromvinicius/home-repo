@@ -1,0 +1,177 @@
+import contextlib
+import io
+import unittest
+from unittest import mock
+from urllib.parse import parse_qs, urlsplit
+
+from scripts.fabrica import changelog
+from scripts.fabrica.__main__ import main
+from scripts.freios.github_api import ErroDoGitHub
+
+HOME = "itsfromvinicius/home-repo"
+MINER = "itsfromvinicius/PerpetualMiner"
+
+
+def pr(numero, mesclada, corpo="", arquivos=(), **outros):
+    return {
+        "number": numero,
+        "title": f"PR fictícia {numero}",
+        "body": corpo,
+        "merged_at": mesclada,
+        "updated_at": mesclada or "2026-12-27T12:00:00Z",
+        "base": {"ref": outros.get("base", "main")},
+        "arquivos": [{"filename": nome, "additions": mais, "deletions": menos} for nome, mais, menos in arquivos],
+    }
+
+
+def issue(numero, criada, e_pr=False):
+    dados = {"number": numero, "title": f"Pedido fictício {numero}", "created_at": criada}
+    return {**dados, "pull_request": {}} if e_pr else dados
+
+
+PRS = {
+    HOME: [
+        pr(1, "2026-12-27T02:59:59Z", "**Categoria:** freio", [("scripts/freios/a.py", 900, 0)]),
+        pr(
+            2,
+            "2026-12-27T03:00:00Z",
+            "**Categoria:** Refatoracao\nCloses https://github.com/itsfromvinicius/home-repo/issues/10",
+            [("scripts/fabrica/a.py", 30, 10), ("scripts/fabrica/test_a.py", 5, 0), ("scripts/crew.py", 3, 0)],
+        ),
+        pr(
+            3,
+            "2026-12-28T02:59:59Z",
+            "Sem issue\n```\nCategoria: freio\nCloses #11\n```",
+            [("scripts/video/b.py", 7, 1)],
+        ),
+        pr(4, "2026-12-28T03:00:00Z", "**Categoria:** freio", [("scripts/freios/a.py", 500, 0)]),
+        pr(5, "2026-12-27T15:00:00Z", "**Categoria:** conserto", [("scripts/crew.py", 400, 0)], base="outra"),
+        pr(6, None),
+    ],
+    MINER: [
+        pr(7, "2026-12-27T12:00:00Z", "Categoria: conserto\nRefs #2", [("src/miner.py", 2, 2), ("uv.lock", 999, 0)])
+    ],
+}
+PEDIDOS = {
+    HOME: [
+        issue(14, "2026-12-28T03:00:00Z"),
+        issue(13, "2026-12-27T10:00:00Z", e_pr=True),
+        issue(11, "2026-12-27T09:00:00Z"),
+        issue(10, "2026-12-27T08:00:00Z"),
+        issue(9, "2026-12-27T02:59:59Z"),
+    ],
+    MINER: [issue(2, "2026-12-27T08:00:00Z"), issue(3, "2026-12-27T08:00:00Z")],
+}
+
+
+class GitHubFalso:
+    prs = PRS
+    pedidos = PEDIDOS
+
+    def __init__(self, env):
+        self.repositorio = env["GITHUB_REPOSITORY"]
+
+    def pedir(self, metodo, caminho, corpo=None):
+        if self.repositorio not in self.prs:
+            raise ErroDoGitHub(f"o GitHub respondeu 404 a {caminho}")
+        partes = urlsplit(caminho)
+        pagina = int(parse_qs(partes.query)["page"][0])
+        itens = (self.prs if partes.path == "pulls" else self.pedidos)[self.repositorio]
+        campo = "updated_at" if partes.path == "pulls" else "created_at"
+        ordenados = sorted(itens, key=lambda item: item[campo], reverse=True)
+        return ordenados[(pagina - 1) * 2 : pagina * 2]
+
+    def todas(self, caminho):
+        numero = int(caminho.split("/")[1])
+        return next(item for item in self.prs[self.repositorio] if item["number"] == numero)["arquivos"]
+
+
+def rodar(dia="2026-12-27", cliente=GitHubFalso):
+    saida, erros = io.StringIO(), io.StringIO()
+    with (
+        mock.patch.object(changelog, "Cliente", cliente),
+        mock.patch.object(changelog, "POR_PAGINA", 2),
+        contextlib.redirect_stdout(saida),
+        contextlib.redirect_stderr(erros),
+    ):
+        codigo = main(["changelog", dia])
+    return codigo, saida.getvalue(), erros.getvalue()
+
+
+def secao(texto, titulo):
+    depois = texto.split(f"\n## {titulo}", 1)[1]
+    return depois.split("\n## ", 1)[0]
+
+
+class ChangelogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.codigo, cls.texto, _ = rodar()
+
+    def test_dia_vira_a_meia_noite_de_fortaleza_e_so_conta_a_main(self):
+        self.assertEqual(self.codigo, 0)
+        self.assertIn("3 entregas, 60 linhas (5 de teste)", self.texto)
+        for fora in ("PR fictícia 1\n", "PR fictícia 4", "PR fictícia 5", "PR fictícia 6"):
+            self.assertNotIn(fora, self.texto)
+
+    def test_tres_vistas_com_tamanho_ao_lado_da_contagem(self):
+        projeto = secao(self.texto, "Por projeto")
+        self.assertIn("### home-repo: 2 entregas, 56 linhas (5 de teste)", projeto)
+        self.assertIn("### PerpetualMiner: 1 entrega, 4 linhas (0 de teste)", projeto)
+        frente = secao(self.texto, "Por frente")
+        self.assertIn("### Fábrica: 1 entrega, 48 linhas (5 de teste)", frente)
+        self.assertIn("### Vídeo: 1 entrega, 8 linhas (0 de teste)", frente)
+        self.assertIn("### sem dado: 1 entrega, 4 linhas (0 de teste)", frente)
+        tipo = secao(self.texto, "Por tipo")
+        self.assertIn("### refatoração: 1 entrega, 48 linhas", tipo)
+        self.assertIn("### conserto: 1 entrega, 4 linhas", tipo)
+
+    def test_pr_sem_categoria_nao_ganha_tipo_de_bloco_de_codigo(self):
+        tipo = secao(self.texto, "Por tipo")
+        self.assertIn("### sem categoria: 1 entrega, 8 linhas (0 de teste)\n- home-repo#3 ", tipo)
+        self.assertNotIn("### freio", tipo)
+
+    def test_pedidos_sem_entrega_e_entregas_sem_pedido(self):
+        pedidos = secao(self.texto, "Pedidos sem entrega")
+        self.assertEqual(
+            [linha.split()[1] for linha in pedidos.splitlines() if linha.startswith("- ")],
+            ["PerpetualMiner#3", "home-repo#11"],
+        )
+        entregas = secao(self.texto, "Entregas sem pedido")
+        self.assertIn("1 entrega, 8 linhas (0 de teste)\n\n- home-repo#3 ", entregas)
+        self.assertNotIn("home-repo#2", entregas)
+
+    def test_estados_sem_prova_e_repo_ilegivel_nao_viram_zero(self):
+        self.assertIn("Instalado: sem dado. Usado: sem dado. Efeito: sem dado.", self.texto)
+        self.assertIn("Nova-AI: sem leitura (o GitHub respondeu 404", self.texto)
+        self.assertNotIn("### Nova-AI", self.texto)
+
+    def test_mesma_entrada_mesma_saida_em_qualquer_ordem(self):
+        class Invertido(GitHubFalso):
+            prs = {repo: list(reversed(itens)) for repo, itens in PRS.items()}
+            pedidos = {repo: list(reversed(itens)) for repo, itens in PEDIDOS.items()}
+
+        self.assertEqual(rodar(cliente=Invertido)[1], self.texto)
+
+    def test_lista_de_arquivos_cortada_nao_vira_tamanho_menor(self):
+        with mock.patch.object(changelog, "TETO_DE_ARQUIVOS", 3):
+            _, texto, _ = rodar()
+        self.assertIn("3 entregas, 12 linhas (0 de teste), 1 sem tamanho", texto)
+        self.assertIn("home-repo#2 PR fictícia 2 (sem dado)", texto)
+
+    def test_dia_sem_nada(self):
+        _, texto, _ = rodar("2026-12-20")
+        self.assertIn("0 entregas", texto)
+        self.assertIn("nenhum", secao(texto, "Pedidos sem entrega"))
+
+    def test_nenhum_repo_legivel_falha_sem_inventar_changelog(self):
+        class Fora(GitHubFalso):
+            prs = {}
+
+        codigo, texto, erros = rodar(cliente=Fora)
+        self.assertEqual((codigo, texto), (1, ""))
+        self.assertIn("nenhum repositório", erros)
+
+
+if __name__ == "__main__":
+    unittest.main()

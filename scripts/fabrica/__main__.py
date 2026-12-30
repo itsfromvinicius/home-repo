@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-from scripts.fabrica import medicao, retro
+from scripts.fabrica import changelog, medicao, retro
 from scripts.fabrica.ensaio import ensaiar
 from scripts.fabrica.etiqueta import (
     ETIQUETA,
@@ -38,6 +38,8 @@ USO = """A fábrica do home-repo nos outros repositórios.
                       trabalhos, minutos, espera e pushes por PR mesclada (UTC); só lê
   retro --entrada <dia.json> --desde <data> --ate <data>
                       exceções, tempo parado, aceite e intervenções do recorte (UTC, --ate fica de fora); só lê
+  changelog <AAAA-MM-DD>
+                      entregas do dia (Fortaleza) por projeto, frente e tipo, e pedidos sem par; só lê
 
 Para voltar atrás: desfaça a mudança por PR no home-repo (git revert) e rode andar de novo."""
 
@@ -70,6 +72,7 @@ def ler_argumentos(argv):
     olha.add_argument("--entrada", required=True)
     olha.add_argument("--desde", required=True, type=medicao.instante)
     olha.add_argument("--ate", required=True, type=medicao.instante)
+    comandos.add_parser("changelog").add_argument("dia", type=dt.date.fromisoformat)
     return analisador.parse_args(argv)
 
 
@@ -101,14 +104,22 @@ def medir(args):
     print(json.dumps(medida, ensure_ascii=False) if args.json else medicao.texto(medida))
 
 
+def olhar_retro(args):
+    print(retro.texto(retro.consolidar(retro.carregar(args.entrada), args.desde, args.ate)))
+
+
+def relatar_o_dia(args):
+    print(changelog.gerar(args.dia))
+
+
+SO_LEEM = {"medir": medir, "retro": olhar_retro, "changelog": relatar_o_dia}
+
+
 def main(argv=None):
     args = ler_argumentos(argv)
     try:
-        if args.comando == "medir":
-            medir(args)
-            return 0
-        if args.comando == "retro":
-            print(retro.texto(retro.consolidar(retro.carregar(args.entrada), args.desde, args.ate)))
+        if args.comando in SO_LEEM:
+            SO_LEEM[args.comando](args)
             return 0
         if args.comando == "ligar" and args.agente:
             ensaiar_agente(args.repo, args.etiqueta, sys.stdout)
