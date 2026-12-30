@@ -3,6 +3,7 @@ import re
 import subprocess
 import sys
 import unittest
+from itertools import groupby
 from pathlib import Path
 
 from scripts.freios import partes
@@ -37,20 +38,38 @@ NAO_COBRE = (
     "model_routing.json",
 )
 SEGUNDOS = {
-    "test_vps": 129,
-    "test_site": 86,
-    "test_sininho_pagina": 58,
-    "test_pacote_navegador": 42,
-    "test_tela_pagina": 40,
-    "test_tela_cheia": 31,
-    "test_tela_anotar": 21,
-    "test_tela_pc": 17,
-    "test_tela_desfazer": 14,
-    "test_tela_responder": 9,
-    "test_primeiro_envio": 7,
-    "test_achados_app": 6,
-    "test_video_na_tela": 4,
-    "test_sugestao": 4,
+    "test_vps": 151.9,
+    "test_vps_video": 87.4,
+    "test_tela_estados": 83.9,
+    "test_site": 77.7,
+    "test_sininho_pagina": 58.0,
+    "test_pacote_navegador": 41.9,
+    "test_tela_cheia": 40.0,
+    "test_vps_limite": 36.3,
+    "test_tela_pagina": 33.6,
+    "test_tela_responder": 30.8,
+    "test_notas_no_aparelho": 24.4,
+    "test_vps_clique_preso": 22.7,
+    "test_tela_anotar": 21.2,
+    "test_tela_pc": 15.2,
+    "test_tela_desfazer": 12.8,
+    "test_primeiro_envio": 9.4,
+    "test_video_na_tela": 7.5,
+    "test_tela_escrita": 5.3,
+    "test_vps_vigia": 4.9,
+    "test_tela_abertura": 4.1,
+    "test_tela_sem_internet": 4.0,
+    "test_espera_cota": 3.9,
+    "test_linkedin_bloqueado": 3.8,
+    "test_tela_responderam": 3.2,
+    "test_ideias": 2.8,
+    "test_sugestao": 2.5,
+    "test_notificacoes": 2.3,
+    "test_mao_pagina": 2.1,
+    "test_robo_pelo_app": 1.8,
+    "test_pacote": 1.6,
+    "test_redes": 1.2,
+    "test_redes_revisao": 1.2,
 }
 SEGUNDOS_DOS_OUTROS = 1
 COMPILADO = re.compile(r"__pycache__/([^/]+?)\.cpython-\d+\.pyc$")
@@ -124,7 +143,11 @@ def load_tests(_carregador, _testes, _padrao):
     if not meus:
         raise ValueError(f"a parte {qual} de {quantas} ficou sem nenhum teste")
     sys.stderr.write(f"navegador, parte {qual} de {quantas}: {len(meus)} dos {len(testes)} testes\n")
-    return unittest.TestSuite([*meus, conferir_o_que_abre(vistos)])
+    suite = unittest.TestSuite(
+        partes.Cronometrada(f"navegador {nome}", grupo) for nome, grupo in groupby(meus, partes.modulo)
+    )
+    suite.addTest(conferir_o_que_abre(vistos))
+    return suite
 
 
 def main(argumentos):

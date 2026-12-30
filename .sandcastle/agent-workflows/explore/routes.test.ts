@@ -7,7 +7,7 @@ import { explorePlanSchema } from "./plan-schema";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
-const workflow = read(".github/workflows/agent-explore.yml");
+const workflow = read(".github/workflows/agent-etapa.yml");
 const prompt = read(".sandcastle/agent-workflows/explore/prompt.md").replace(/\s+/g, " ");
 
 const step = (name: string) => {
@@ -50,6 +50,7 @@ const apply = <T extends { number: number }>(issues: T[]) => {
         env: {
           PATH: process.env.PATH,
           GH_REPO: "owner/repo",
+          VERSOES: JSON.stringify(Object.fromEntries(issues.map(({ number }) => [number, "a".repeat(64)]))),
           RUN_URL: "https://example.invalid/run",
           BATCH: JSON.stringify(issues.map(({ number }) => number).sort((a, b) => a - b)),
           RUNNER_TEMP: dir,
@@ -71,7 +72,9 @@ describe("the six synthetic requests", () => {
   });
 
   it("hand only the authorized change to the implementer", () => {
-    const edits = apply(plan.issues).filter((call) => call.startsWith("-m scripts.fabrica.estado issue "));
+    const calls = apply(plan.issues);
+    expect(calls.filter((call) => call === "-m scripts.fabrica.entrada vigente")).toHaveLength(plan.issues.length);
+    const edits = calls.filter((call) => call.startsWith("-m scripts.fabrica.estado issue "));
     const labelled = (label: string) =>
       edits.filter((call) => call.endsWith(` ${label}`)).map((call) => Number(call.split(" ")[3]));
 

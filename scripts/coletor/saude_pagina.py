@@ -5,9 +5,7 @@ from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ESTADO = Path(
-    "~/video-dados/mapa-conteudo/painel-coletor/estado/estado.json"
-).expanduser()
+ESTADO = Path("~/video-dados/mapa-conteudo/painel-coletor/estado/estado.json").expanduser()
 FORTALEZA = ZoneInfo("America/Fortaleza")
 PARADO = timedelta(hours=1)
 ARQUIVOS = {
@@ -29,9 +27,7 @@ def _ler(caminho, agora):
         estado = json.loads(caminho.read_text(encoding="utf-8"))
         feito = datetime.fromisoformat(estado["atualizado"])
         idade = agora - feito
-        completo = all(
-            isinstance(estado[parte], list) for parte in ("fontes", "conversas")
-        )
+        completo = all(isinstance(estado[parte], list) for parte in ("fontes", "conversas"))
     except (OSError, ValueError, KeyError, TypeError):
         completo = False
     if not completo:
@@ -48,9 +44,7 @@ def _ler(caminho, agora):
 def _faixa(estado, falha):
     if falha:
         return {"cor": "vermelho", "texto": falha}
-    problemas = [
-        item for item in estado["fontes"] + estado["conversas"] if item["problema"]
-    ]
+    problemas = [item for item in estado["fontes"] + estado["conversas"] if item["problema"]]
     vermelhos = [item["nome"] for item in problemas if item["cor"] == "vermelho"]
     if vermelhos:
         return {
@@ -60,13 +54,13 @@ def _faixa(estado, falha):
     if problemas:
         plural = "s" if len(problemas) > 1 else ""
         return {"cor": "amarelo", "texto": f"Coletor: {len(problemas)} aviso{plural}."}
+    if any(item.get("conferindo") for item in estado["conversas"]):
+        return {"cor": "amarelo", "texto": "WhatsApp: exportação em andamento."}
     return {"cor": "verde", "texto": "Coletor: tudo certo."}
 
 
 def _cartao(item):
-    campos = "".join(
-        f"<dt>{rotulo}</dt><dd>{escape(item[campo])}</dd>" for rotulo, campo in CAMPOS
-    )
+    campos = "".join(f"<dt>{rotulo}</dt><dd>{escape(item[campo])}</dd>" for rotulo, campo in CAMPOS)
     return (
         f'<li class="{escape(item["cor"])}"><h3>{escape(item["nome"])} <span>{escape(item["cor"])}</span></h3>'
         f"<p>{escape(item['frase'])}</p><dl>{campos}</dl></li>"
@@ -75,27 +69,15 @@ def _cartao(item):
 
 def _lista(itens):
     ordem = {"vermelho": 0, "amarelo": 1, "verde": 2}
-    return (
-        "<ul>"
-        + "".join(
-            _cartao(item) for item in sorted(itens, key=lambda item: ordem[item["cor"]])
-        )
-        + "</ul>"
-    )
+    return "<ul>" + "".join(_cartao(item) for item in sorted(itens, key=lambda item: ordem[item["cor"]])) + "</ul>"
 
 
 def _corpo(estado):
     if estado is None:
         return ""
-    andando = [
-        item for item in estado["conversas"] if item["proxima_rodada"] != "não roda"
-    ]
-    paradas = [
-        item for item in estado["conversas"] if item["proxima_rodada"] == "não roda"
-    ]
-    partes = [
-        f"<h2>Fontes</h2>{_lista(estado['fontes'])}<h2>WhatsApp</h2>{_lista(andando)}"
-    ]
+    andando = [item for item in estado["conversas"] if item["proxima_rodada"] != "não roda"]
+    paradas = [item for item in estado["conversas"] if item["proxima_rodada"] == "não roda"]
+    partes = [f"<h2>Fontes</h2>{_lista(estado['fontes'])}<h2>WhatsApp</h2>{_lista(andando)}"]
     if paradas:
         partes.append(
             f"<details><summary>Ainda não atualizam sozinhas ({len(paradas)})</summary>{_lista(paradas)}</details>"
