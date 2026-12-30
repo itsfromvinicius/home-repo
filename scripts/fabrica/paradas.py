@@ -33,7 +33,7 @@ class Aviso(NamedTuple):
     motivo: str
     quem: str
     acao: str
-    etiqueta: str | None = BLOQUEIO
+    etiqueta: str = BLOQUEIO
 
 
 def pergunta(dados):
@@ -79,13 +79,21 @@ def pendencia(alvo, pr, dados):
             return Aviso("falta revisão", "chief", "Abra um revisor independente na VPS para este commit.")
         if teto := entrada.teto_da_pr(alvo.cliente, pr, "agent:review", None):
             return Aviso("falta revisão", "chief", teto)
-        return Aviso("falta revisão", "Fábrica", "Pedir revisão após retirar a parada.", None)
+        return Aviso("falta revisão", "chief", "Confirme a liberação antes de pedir revisão.")
     if grave(dados["arquivos"]) and falta_da_prova(dados["corpo"], head):
         return Aviso("falta prova", "chief", "Confira a mudança e registre a prova do SHA atual no corpo da PR.")
     sem_parada = dict(dados, etiquetas=dados["etiquetas"] - PARADAS)
     if not decidir(pr_lida(sem_parada, alvo.cliente.repositorio, ".", exigir_historico=True))[0]:
         return Aviso("Registro da PR pendente", "chief", "Confira o parecer e corrija o registro deste commit.")
-    return Aviso("resolvido", "Fábrica", "Reavaliar a PR após retirar a parada.", None)
+    return liberacao(dados["etiquetas"])
+
+
+def liberacao(etiquetas):
+    if PESSOA in etiquetas:
+        return Aviso(
+            "liberação pendente", "dono", "Confira a parada antes de autorizar a retirada da etiqueta.", PESSOA
+        )
+    return Aviso("liberação pendente", "chief", "Confira com quem interrompeu a PR se pode retirar a etiqueta.")
 
 
 def diagnostico(alvo, pr, dados):
@@ -150,51 +158,18 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO):
     comentar(alvo, aviso, tecnica=etiqueta == BLOQUEIO)
 
 
-def eventos(alvo):
-    ids = {}
-    for item in alvo.cliente.todas(f"issues/{alvo.numero}/events"):
-        if item["event"] in ("labeled", "unlabeled") and item["label"]["name"] in PARADAS:
-            ids[item["label"]["name"]] = item.get("id") if item["event"] == "labeled" else None
-    return ids
-
-
-def retomar(cliente, pr, head, exigir):
-    alvo = Alvo(cliente, pr["number"], head, exigir)
-    if (
-        pr["head"]["sha"] != head
-        or pr["draft"]
-        or porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, cliente.repositorio)
-    ):
+def explicar(alvo, pr, falha):
+    cliente, numero, head, _ = alvo
+    if porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, cliente.repositorio):
         return
-    antes = eventos(alvo)
-    dados = ler_pr(cliente, alvo.numero)
-    etiquetas = dados["etiquetas"] & PARADAS
-    if not etiquetas or dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
+    dados = ler_pr(cliente, numero)
+    if dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
         return
-    aviso = diagnostico(alvo, pr, dados)
-    if not all(antes.get(nome) for nome in etiquetas):
-        aviso = Aviso(
-            "origem da etiqueta pendente", "chief", "Confira o evento de aplicação antes de retirar a etiqueta."
-        )
-    if cliente.pedir("GET", f"pulls/{alvo.numero}") != pr:
-        return
-    comentar(alvo, aviso)
-    ajustar(alvo, pr, antes, aviso.etiqueta)
-
-
-def ajustar(alvo, pr, antes, desejada):
-    etiquetas = {item["name"] for item in pr["labels"]} & PARADAS
-    cliente, _, head, exigir = alvo
-    if not all(antes.get(nome) for nome in etiquetas) or eventos(alvo) != antes:
-        return
-    atual = cliente.pedir("GET", f"pulls/{alvo.numero}")
+    if falha:
+        aviso = Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
+    else:
+        aviso = diagnostico(alvo, pr, dados)
+    atual = cliente.pedir("GET", f"pulls/{numero}")
     campos = ("state", "draft", "base", "head", "user", "labels", "body", "mergeable", "mergeable_state")
-    if any(atual.get(k) != pr.get(k) for k in campos) or atual["head"]["sha"] != head:
-        return
-    args = []
-    if desejada and desejada not in etiquetas:
-        args.extend(("--add-label", desejada))
-    for nome in sorted(etiquetas - {desejada}):
-        args.extend(("--remove-label", nome))
-    if args:
-        exigir("pr", "edit", str(alvo.numero), *args)
+    if atual["head"]["sha"] == head and all(atual.get(k) == pr.get(k) for k in campos):
+        comentar(alvo, aviso, tecnica=falha)

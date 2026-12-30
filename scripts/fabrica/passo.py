@@ -104,8 +104,8 @@ def automatico(cliente, numero, acao, head):
         return desarmar(pr, "autor sem escrita")
     if porteiro.parada(pr):
         desarmar(pr, "parada")
-        return paradas.retomar(cliente, pr, head, exigir)
-    if acao in ("labeled", "converted_to_draft", "reavaliar-parada"):
+        return paradas.explicar(paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada")
+    if acao in ("labeled", "converted_to_draft", "reavaliar-parada", "falha-parada"):
         return
     dados = ler_pr(cliente, numero)
     if dados["head"] != head:
@@ -159,7 +159,8 @@ def continuar(cliente, ramo, fluxo, evento=None):
     head = pr["head"]["sha"]
     if porteiro.parada(pr):
         if evento and evento["HEAD_SHA"] == head:
-            return automatico(cliente, numero, "reavaliar-parada", head)
+            falhou = fluxo in ("agent-review.yml", "agent-implement-pr.yml") and evento["CONCLUSAO"] == "failure"
+            return automatico(cliente, numero, "falha-parada" if falhou else "reavaliar-parada", head)
         return None
     if fluxo in ("freios.yml", "registro-da-pr.yml"):
         return
