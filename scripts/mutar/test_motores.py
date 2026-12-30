@@ -111,6 +111,20 @@ class Cosmic(unittest.TestCase):
         self.assertEqual([n for n in fora if not python_cosmic.ruido(f"core/{n}")], [])
         self.assertEqual([n for n in fica if python_cosmic.ruido(f"core/{n}")], [])
 
+    def test_nao_inicia_motor_no_instante_do_prazo_nem_depois(self):
+        for agora in (10, 11):
+            with (
+                self.subTest(agora=agora),
+                tempfile.TemporaryDirectory() as pasta,
+                self.falso(Banco({"corte": spec(1)})),
+                mock.patch.object(python_cosmic, "_cosmic"),
+                mock.patch.object(python_cosmic, "_executar", return_value={}) as executar,
+                mock.patch.object(python_cosmic.time, "monotonic", return_value=agora),
+            ):
+                _, mutantes = python_cosmic.mutar(Pedido(pasta, Path(pasta, "copia"), "x.py", {1}, "teste", 30, fim=10))
+                executar.assert_not_called()
+                self.assertEqual([m["estado"] for m in mutantes], ["nao_rodado"])
+
     def test_sem_mutante_na_linha_nao_executa(self):
         (total, mutantes), _, chamadas = self.rodar({"fora": spec(1)}, {9}, {})
         self.assertEqual((total, mutantes, chamadas), (1, [], ["init"]))
@@ -154,8 +168,14 @@ class Stryker(unittest.TestCase):
             Path(visto["jsonReporter"]["fileName"]).write_text(json.dumps(self.relatorio), encoding="utf-8")
             return [processos.Feito(0, 0, "")]
 
-        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(js_stryker.processos, "rodar", rodar):
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(processos, "rodar", rodar),
+            mock.patch.object(processos, "rodar_motores", wraps=processos.rodar_motores) as vigia,
+        ):
             total, mutantes = js_stryker.mutar(Pedido(pasta, Path(pasta, "c"), "a.mjs", {2, 3, 7}, "node --test", 30))
+        vigia.assert_called_once()
+        self.assertIs(vigia.call_args.kwargs["capturar"], False)
         self.assertEqual(visto["mutate"], ["a.mjs:2-3", "a.mjs:7-7"])
         self.assertEqual((visto["commandRunner"]["command"], visto["timeoutMS"]), ("node --test", 30000))
         self.assertIsNone(total)

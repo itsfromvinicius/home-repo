@@ -43,7 +43,12 @@ Ver decisões e respostas.
 
 <!-- spec-do-mapa:1 -->
 """
-PLANO = [{"historias": [1], "depende": []}, {"historias": [2], "depende": [1]}]
+PLANO = [
+    dict(
+        titulo="Votar", entrega="Posso responder no celular.", criterios=["Um voto salvo."], historias=[1], depende=[]
+    ),
+    dict(titulo="Histórico", entrega="Vejo respostas.", criterios=["O voto aparece."], historias=[2], depende=[1]),
+]
 DONO = {"login": "dono", "id": 42}
 LISTA = "issues?state=all&per_page=100&page=1"
 PAI = "issues/2"
@@ -121,9 +126,14 @@ class GitHub(Simulador):
         caso.assertEqual([i["number"] for i in self.recursos[BLOQUEIOS]], [3])
         for i in self.recursos[FILHAS]:
             caso.assertFalse(i.get("labels"))
-            caso.assertIn("Pular não vota", i["body"])
-            caso.assertIn("Como retomar?", i["body"])
-            caso.assertIn("- [ ] Como dona quero", i["body"])
+            caso.assertNotIn("Pular não vota", i["body"])
+            caso.assertNotIn("Como retomar?", i["body"])
+            caso.assertIn("## Pai\n\nSpec: Responder #2", i["body"])
+            caso.assertIn("## Critérios de aceite\n\n- [ ] ", i["body"])
+        plano = self.recursos[COMENTARIOS]
+        [lista] = [c["body"] for c in plano if c["body"].startswith(divisao.PLANO)]
+        caso.assertIn("1. **Votar** · Bloqueado por: nenhuma. Posso responder no celular.", lista)
+        caso.assertIn("2. **Histórico** · Bloqueado por: 1. Vejo respostas.", lista)
 
 
 class Divisao(unittest.TestCase):
@@ -145,7 +155,8 @@ class Divisao(unittest.TestCase):
             tickets.rodar(env, gh, "preparar")
             pedido = Path(pasta, "pedido.txt")
             if pedido.exists():
-                self.assertIn("tracer-bullet", pedido.read_text(encoding="utf-8"))
+                skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
+                self.assertTrue(pedido.read_text(encoding="utf-8").startswith(skill))
                 self.assertNotIn("comentário externo", pedido.read_text(encoding="utf-8"))
                 Path(pasta, "resposta.json").write_text(json.dumps(plano), encoding="utf-8")
             if mudar:
@@ -245,7 +256,10 @@ class Divisao(unittest.TestCase):
         texto = fluxo.read_text(encoding="utf-8")
         self.assertIn("format('tickets-{0}', github.event.issue.number)", texto)
         self.assertIn("cancel-in-progress: false", texto)
-        self.assertNotIn("FACTORY_PAT", texto.split("\n  modelo:")[1].split("\n  publicar:")[0])
+        modelo = texto.split("\n  modelo:")[1].split("\n  publicar:")[0]
+        self.assertNotIn("FACTORY_PAT", modelo)
+        self.assertIn("--tools Read,Glob,Grep --permission-mode dontAsk", modelo)
+        self.assertIn("--strict-mcp-config", modelo)
 
     def test_nao_publica_sem_dono_ou_com_mudanca(self):
         gh = GitHub()
@@ -264,27 +278,30 @@ class Divisao(unittest.TestCase):
         gh.dividir()
         for numero, texto in ((3, "Nenhuma."), (4, "#3")):
             corpo = gh.recursos[f"issues/{numero}"]["body"]
-            self.assertIn(f"## Bloqueado por\n\n{texto}\n\n## Decisões de implementação", corpo)
+            self.assertIn(f"## Bloqueado por\n\n{texto}\n\n<!-- tarefa-da-spec:", corpo)
 
     def test_corpo_grande_demais_recusa_antes_de_criar_a_filha(self):
-        gh = GitHub(SPEC.replace("no celular", "no celular " + "com histórico " * 3000))
-        gh.confirmar()
-        with self.assertRaisesRegex(Recusa, "não cabe numa issue"):
-            gh.dividir()
-        self.assertFalse(any(rota == "issues" for _, rota, _ in gh.efeitos))
-
-    def test_titulo_vem_da_primeira_entrega_da_fatia(self):
         gh = GitHub()
         gh.confirmar()
-        gh.dividir([{"historias": [1, 2], "depende": []}])
-        self.assertEqual(gh.recursos["issues/3"]["title"], "#2 · 1: Como dona quero responder no celular para decidir.")
+        with self.assertRaisesRegex(Recusa, "não cabe numa issue"):
+            gh.dividir([dict(PLANO[0], criterios=["x" * 65536]), PLANO[1]])
+        self.assertFalse(any(rota == "issues" for _, rota, _ in gh.efeitos))
+
+    def test_titulo_entrega_e_aceite_proprios(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir([dict(PLANO[0], historias=[1, 2])])
+        filha = gh.recursos["issues/3"]
+        self.assertEqual(filha["title"], "#2 · 1: Votar")
+        self.assertIn("## O que construir\n\nPosso responder no celular.", filha["body"])
+        self.assertIn("- [ ] Um voto salvo.", filha["body"])
 
     def test_historia_compartilhada_em_duas_entregas(self):
         gh = GitHub()
         gh.confirmar()
         gh.dividir([PLANO[0], dict(PLANO[1], historias=[1, 2])])
         gh.conferir(self)
-        self.assertIn("responder no celular", gh.recursos["issues/4"]["body"])
+        self.assertIn("Histórias: 1, 2", gh.recursos["issues/4"]["body"])
 
     def test_entrega_duplicada_para_antes_de_gravar_plano_ou_tarefa(self):
         gh = GitHub()

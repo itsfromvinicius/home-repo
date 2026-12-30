@@ -87,7 +87,7 @@ def _solto(pasta):
 
 def _pode(pasta, pedido, estados=("aprovado",)):
     numero, caminho = pedido.get("id"), pedido.get("caminho")
-    if fila.com(fila.ler(pasta), "duvida"):
+    if fila.em_duvida(pasta, fila.ler(pasta)):
         raise revisar.Recusa("há um post em dúvida: nada sai até a gente conferir")
     if caminho not in NOMES or not _serve(pasta, caminho) or _parado(pasta, caminho):
         raise revisar.Recusa("esse caminho não está pronto")
@@ -95,7 +95,7 @@ def _pode(pasta, pedido, estados=("aprovado",)):
     cru = next((p["estado"] for p in revisar.ler(pasta)["posts"] if p["id"] == numero), None)
     if cru not in estados or _ja_foi(post, marcar.agenda_de(fila.ler(pasta), numero)):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
-    if pedido.get("selo") != marcar.selo_da_tela(pasta, post["versoes"][-1]):
+    if pedido.get("selo") != marcar.selo_do_cartao(pasta, post):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 
 
@@ -128,7 +128,7 @@ def _sem_relogio(pasta, numero):
     marcar.tirar(pasta, numero)
     if (pasta / "PARAR").exists():
         return "NÃO SAIU: o botão de parar está ligado. Volte a ligar e toque de novo."
-    if fila.com(fila.ler(pasta), "duvida"):
+    if fila.em_duvida(pasta, fila.ler(pasta)):
         return "NÃO SAIU: há um post em dúvida e a fila inteira espera a gente conferir."
     return "NÃO SAIU: há um intervalo de 30 minutos entre posts ou outro na frente. Toque de novo mais tarde."
 
@@ -210,7 +210,7 @@ def _botoes(pasta, post, tela, marcado):
     ocultos = {
         "id": post["id"],
         "versao": versao["n"],
-        "selo": marcar.selo_da_tela(pasta, versao),
+        "selo": marcar.selo_do_cartao(pasta, post),
         "nonce": tela["nonce"],
     }
     campos = "".join(f'<input type="hidden" name="{n}" value="{html.escape(str(v))}">' for n, v in ocultos.items())

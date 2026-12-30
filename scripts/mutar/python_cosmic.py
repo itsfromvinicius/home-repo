@@ -4,7 +4,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from scripts.mutar import processos
+from scripts.mutar import diff, processos
 
 ESTADOS = {"killed": "morto", "survived": "vivo", "incompetent": "invalido"}
 DE_BITS = {"BitOr", "BitAnd", "BitXor", "LShift", "RShift"}
@@ -149,17 +149,46 @@ def _andamento(pedido, partes, inicio):
     pedido.avisar(f"andamento: {pedido.arquivo}: {feitos}/{total} mutantes, {vivos} vivos, {gasto:.0f} s")
 
 
-def _executar(pedido, cfg, sessao, jobs):
+def _recriar(fonte, spec):
+    from cosmic_ray.mutating import mutate_code
+    from cosmic_ray.plugins import get_operator
+
+    operador = get_operator(spec.operator_name)(**getattr(spec, "operator_args", {}))
+    return mutate_code(fonte, operador, spec.occurrence)
+
+
+def _repor_pendente(pedido, copia, pendentes):
+    alvo = copia / pedido.arquivo
+    original = Path(pedido.raiz, pedido.arquivo)
+    sobra = alvo.read_bytes()
+    if sobra == original.read_bytes():
+        return
+    estado = diff.git(copia, "status", "--porcelain", "--ignored", "-z")
+    if estado != f" M {pedido.arquivo}\0" or sobra != (copia / ".git/mutar-em-teste").read_bytes():
+        return
+    fonte = original.read_text(encoding="utf-8")
+    for spec in pendentes:
+        codigo = _recriar(fonte, spec)
+        if codigo is not None and codigo.encode() == sobra:
+            alvo.write_bytes(original.read_bytes())
+            return
+
+
+def _executar(pedido, sessao, ficam, jobs):
+    cfg = sessao.with_suffix(".toml")
     copias = pedido.copias or (pedido.copia,)
     partes = _repartir(sessao, jobs, len(copias))
     tarefas = [([_programa(), "exec", str(cfg), str(parte)], copia) for (parte, _), copia in zip(partes, copias)]
     inicio = time.monotonic()
     pedido.avisar(f"andamento: {pedido.arquivo}: {len(jobs)} mutantes em {len(tarefas)} processos")
-    feitos = processos.rodar(tarefas, pedido.fim, lambda: _andamento(pedido, partes, inicio))
+    feitos = processos.rodar_motores(tarefas, pedido.fim, lambda: _andamento(pedido, partes, inicio))
     _andamento(pedido, partes, inicio)
     resultados = {}
     for numero, ((parte, fatia), feito) in enumerate(zip(partes, feitos), 1):
         resultados |= _resultados(parte, fatia)
+        if feito.codigo is None and time.monotonic() >= pedido.fim:
+            pendentes = [ficam[job] for job in fatia if job not in resultados]
+            _repor_pendente(pedido, copias[numero - 1], pendentes)
         if feito.codigo:
             fim = "\n".join(feito.saida.splitlines()[-10:])
             pedido.problemas.append(
@@ -180,5 +209,5 @@ def mutar(pedido):
     with use_db(sessao, WorkDB.Mode.open) as banco:
         total, ficam = _descartar(banco, pedido.linhas, pedido.so)
         jobs = _so_desta_maquina(banco, ficam, pedido.fatia if pedido.so is None else (0, 1))
-    resultados = _executar(pedido, cfg, sessao, jobs) if jobs and time.monotonic() < pedido.fim else {}
+    resultados = _executar(pedido, sessao, ficam, jobs) if jobs and time.monotonic() < pedido.fim else {}
     return total, [_mutante(arquivo, spec, resultados.get(job)) for job, spec in ficam.items() if job in jobs]

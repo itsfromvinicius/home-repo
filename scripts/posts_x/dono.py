@@ -1,8 +1,29 @@
 import json
 import subprocess
+from contextvars import ContextVar
 from pathlib import Path
 
 APARELHOS = ("iOS", "macOS", "windows", "android")
+
+
+_NO_APARELHO = ContextVar("no_aparelho", default=False)
+
+
+def pelo_aparelho():
+    return _NO_APARELHO.get()
+
+
+def atender(pagina, publica, acao):
+    real = pagina.server.real
+    if real and not e_o_dono(pagina):
+        return pagina._json(403, {"erro": "só o dono, num aparelho dele"})
+    if not real and publica and pagina.server.caminhos is None:
+        return pagina._json(403, {"erro": "esta é uma cópia de teste: daqui nada sai"})
+    anterior = _NO_APARELHO.set(real)
+    try:
+        return acao()
+    finally:
+        _NO_APARELHO.reset(anterior)
 
 
 def quem_abriu(cliente, porta):

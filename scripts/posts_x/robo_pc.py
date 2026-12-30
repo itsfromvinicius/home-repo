@@ -11,7 +11,19 @@ from math import ceil
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import checks, destino, fila, mao, marcar, marcas_do_robo, revisar, vps_partes, vps_video
+from scripts.posts_x import (
+    barra,
+    checks,
+    conferencia_robo,
+    destino,
+    fila,
+    mao,
+    marcar,
+    marcas_do_robo,
+    revisar,
+    vps_partes,
+    vps_video,
+)
 from scripts.posts_x.veredito_do_robo import VALE_ESPERAR, veredito
 
 SIMULADO = destino.SIMULADO
@@ -50,7 +62,10 @@ def _gravar(pasta, fichas):
 
 
 def _anotar(pasta, numero, **campos):
-    with guarda.tranca(pasta):
+    reserva = "selo_robo" in campos
+    with guarda.tranca(pasta), barra.conferir(pasta) if reserva else contextlib.nullcontext():
+        if reserva and (motivo := conferencia_robo.mudou(pasta, numero, campos)):
+            raise revisar.Recusa(motivo)
         fichas = marcas_do_robo.ler(pasta)
         fichas[numero] = fichas.get(numero, {}) | campos | {"batida": _agora().isoformat()}
         _gravar(pasta, fichas)
@@ -68,10 +83,13 @@ def _trava(pasta, modo):
 
 
 def _anotar_se(pasta, numero, fases, **campos):
-    with guarda.tranca(pasta):
+    chamada = campos.get("fase") == "chamando"
+    with guarda.tranca(pasta), barra.conferir(pasta) if chamada else contextlib.nullcontext():
         fichas = marcas_do_robo.ler(pasta)
         if fichas.get(numero, {}).get("fase") not in fases:
             return False
+        if chamada and (motivo := _impedido(pasta, numero, fichas[numero])):
+            raise revisar.Recusa(motivo)
         fichas[numero] |= campos | {"batida": _agora().isoformat()}
         _gravar(pasta, fichas)
     return True
@@ -138,10 +156,10 @@ def _cancelavel(ficha):
 def da_tela(pasta, numero, selo):
     ficha = ver(pasta, numero)
     if ficha and ficha["fase"] == "marcado":
-        if ficha["selo"] == selo:
+        if ficha["selo"] == selo or _barra_mudou(pasta, numero, ficha):
             return None
         ficha = ficha | {"fase": "nao_saiu", "motivo": "o post mudou depois que você marcou", "selo": selo}
-    if not ficha or (ficha["fase"] == "nao_saiu" and ficha["selo"] != selo):
+    if not ficha or (ficha["fase"] == "nao_saiu" and ficha["selo"] != selo and not _barra_mudou(pasta, numero, ficha)):
         return None
     campos = {"estado": ficha["fase"], "andando": ficha["fase"] in ANDANDO, "frase": frase(ficha)}
     campos |= {"cancelavel": _cancelavel(ficha)}
@@ -150,7 +168,9 @@ def da_tela(pasta, numero, selo):
 
 def agenda(pasta, numero, selo):
     ficha = ver(pasta, numero)
-    if not ficha or ficha["fase"] != "marcado" or ficha["selo"] != selo:
+    if not ficha or ficha["fase"] != "marcado":
+        return None
+    if ficha["selo"] != selo and not _barra_mudou(pasta, numero, ficha):
         return None
     falta = max(ceil((datetime.fromisoformat(ficha["quando"]) - _agora()).total_seconds() / 60), 0)
     campos = {"estado": "marcado", "dia": ficha["dia"], "hora": ficha["hora"], "total": ficha["partes"]}
@@ -202,12 +222,7 @@ def _chamar(pasta, numero, selo):
     return veredito(feito.stdout)
 
 
-def _barra_mudou(pasta, numero, ficha):
-    try:
-        barra = revisar.selo_da_barra(pasta, numero)
-    except (OSError, ValueError):
-        return "não consegui ler as suas anotações da barra"
-    return "" if barra == ficha.get("barra") else "você anotou na barra depois do seu sim"
+_barra_mudou = conferencia_robo.anotacoes
 
 
 def _thread_sem_prova(pasta, versao):
@@ -219,14 +234,14 @@ def _impedido(pasta, numero, ficha):
         return "o robô mudou de lugar depois do seu toque"
     if (pasta / "PARAR").exists() or (pasta / "PARADO-site").exists():
         return "o botão de parar está ligado"
-    if fila.com(fila.ler(pasta), "duvida") or _em_fase(pasta, ("duvida",)):
+    if fila.em_duvida(pasta, fila.ler(pasta), executor=numero):
         return "há um post em dúvida, e nada sai até a gente conferir"
+    if motivo := conferencia_robo.mudou(pasta, numero, ficha):
+        return motivo
     post = revisar._achar(revisar.ler(pasta), numero)
-    if post["estado"] in ("recusado", "mudando") or marcar.selo_da_tela(pasta, post["versoes"][-1]) != ficha["selo"]:
-        return "o post mudou depois do seu toque"
     if _thread_sem_prova(pasta, post["versoes"][-1]):
         return destino.THREAD_SEM_PROVA
-    return _barra_mudou(pasta, numero, ficha)
+    return ""
 
 
 def _ainda_nao(pasta):
@@ -242,8 +257,13 @@ def _uma_vez(pasta, numero, ficha):
     falta = _ainda_nao(pasta) if ficha.get("quando") else ""
     if falta:
         return None, falta
-    if not _anotar_se(pasta, numero, ("esperando",), fase="chamando", chamada=_agora().isoformat()):
-        return None, ""
+    try:
+        if not _anotar_se(pasta, numero, ("esperando",), fase="chamando", chamada=_agora().isoformat()):
+            return None, ""
+    except revisar.Recusa as erro:
+        return ("nao_saiu", str(erro), []), ""
+    except (OSError, ValueError):
+        return ("nao_saiu", "não consegui ler as anotações da barra", []), ""
     fase, motivo, links = _chamar(pasta, numero, ficha["selo_robo"])
     if fase != "esperar" and not (ficha.get("quando") and motivo in VALE_ESPERAR):
         return (fase, motivo, links), ""
@@ -413,7 +433,7 @@ def _selo_do_robo(pasta, numero):
 
 
 def _livre(pasta, numero):
-    if fila.com(fila.ler(pasta), "duvida") or _em_fase(pasta, ("duvida",)):
+    if fila.em_duvida(pasta, fila.ler(pasta)):
         raise revisar.Recusa("há um post em dúvida: nada sai pelo robô até a gente conferir")
     if _em_fase(pasta, ANDANDO):
         raise revisar.Recusa("o robô está ocupado com outro post: espere ele terminar")
@@ -427,7 +447,7 @@ def _conferir_post(pasta, numero, pedido):
     post = revisar._achar(revisar.ler(pasta), numero)
     if post["estado"] not in ("aprovado", "para revisar"):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
-    marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"], robo=True)
+    marcar._conferir_tela(pasta, post, pedido, robo=True)
     if revisar.tem_video(post["versoes"][-1]) and (defeito := vps_video.defeito_de(vps_partes.ler(pasta, numero))):
         raise revisar.Recusa(f"{defeito}. Nada foi enviado")
     if _thread_sem_prova(pasta, post["versoes"][-1]):
@@ -438,10 +458,11 @@ def _conferir_post(pasta, numero, pedido):
 
 def _aprovar(pasta, numero, pedido, post):
     if post["estado"] == "para revisar":
-        revisar.agir(pasta, "aprovar", {"id": numero, "versao": pedido.get("versao")})
+        revisar.agir(pasta, "aprovar", pedido)
     selo_robo = _selo_do_robo(pasta, numero)
-    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero)["versoes"][-1], pedido["selo"], robo=True)
-    return selo_robo
+    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero), pedido, robo=True)
+    origem = {"ideia_id": post["ideia_id"], "versao": post["versoes"][-1]["n"]} if "ideia_id" in post else {}
+    return origem | {"selo_robo": selo_robo, "selo": pedido["selo"]}
 
 
 def _abrir(pasta, numero, pedido):
@@ -451,11 +472,9 @@ def _abrir(pasta, numero, pedido):
     vaga = checks.vaga(vista, numero, len(marcar.partes_de(post["versoes"][-1])))
     if not vaga["agora"]:
         raise revisar.Recusa(f"há outro post perto demais (30 minutos entre eles). Toque de novo às {vaga['hora']}")
-    selo_robo = _aprovar(pasta, numero, pedido, post)
-    ficha = {
+    ficha = _aprovar(pasta, numero, pedido, post)
+    ficha |= {
         "fase": "esperando",
-        "selo": pedido["selo"],
-        "selo_robo": selo_robo,
         "desde": _agora().isoformat(),
         "onde": destino.ONDE,
     }
@@ -481,16 +500,14 @@ def _marcar_hora(pasta, numero, pedido):
     partes = len(marcar.partes_de(post["versoes"][-1]))
     if not checks.cabe(checks.de_agora(pasta, fila.ler(pasta)), numero, partes, quando):
         raise revisar.Recusa("esse horário não dá: outro post a menos de 30 minutos, ou o dia já está cheio")
-    selo_robo = _aprovar(pasta, numero, pedido, post)
+    ficha = _aprovar(pasta, numero, pedido, post)
     marcar.tirar(pasta, numero)
     with guarda.tranca(pasta):
         _anular(pasta, anterior.get("pedido"))
-    ficha = {
+    ficha |= {
         "barra": revisar.selo_da_barra(pasta, numero),
         "pedido": uid,
         "fase": "marcado",
-        "selo": pedido["selo"],
-        "selo_robo": selo_robo,
         "quando": quando.isoformat(),
         "onde": destino.ONDE,
     }

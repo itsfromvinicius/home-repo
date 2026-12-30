@@ -119,7 +119,7 @@ def plano_salvo(comentarios, selo):
     if not texto.startswith(f"{PLANO}{selo} -->\n"):
         raise Recusa("Já há uma divisão de outra versão. Como conciliar as tarefas existentes?")
     try:
-        return json.loads(texto.split("\n")[1])
+        return json.loads(texto.split("\n")[1].removeprefix("<!-- ").removesuffix(" -->"))
     except ValueError as erro:
         raise Recusa("O plano salvo foi alterado. Pode conferir?") from erro
 
@@ -153,33 +153,32 @@ def existentes(cliente, numero, ordem=""):
 
 def tarefa(confirmada, indice, fatia, anteriores):
     spec, fonte = confirmada
-    itens = historias(spec)
-    entregas = [itens[n - 1] for n in fatia["historias"]]
     numero = spec["number"]
-    resumo = entregas[0].split("[")[0].strip()
-    titulo = f"#{numero} · {indice}: {resumo[:160]}"
+    titulo = f"#{numero} · {indice}: {fatia['titulo']}"
     deps = ", ".join(f"#{anteriores[n]['number']}" for n in fatia["depende"]) or "Nenhuma."
-    criterios = "\n".join(f"- [ ] {h}" for h in entregas)
-    contexto = spec["body"].split("## Decisões de implementação", 1)[1].split("<!-- spec-do-mapa:")[0].strip()
-    corpo = "\n\n".join(
-        [
-            f"Pai: #{numero}",
-            fonte,
-            "## Entrega observável",
-            *entregas,
-            "## Evidências de aceite",
-            criterios,
-            "## Bloqueado por",
-            deps,
-            "## Decisões de implementação",
-            contexto,
-            f"<!-- tarefa-da-spec:{numero}:{versao(spec)}:{indice} -->",
-        ]
+    criterios = "\n".join(f"- [ ] {c}" for c in fatia["criterios"])
+    refs = ", ".join(map(str, fatia["historias"])) or "preparação técnica"
+    corpo = (
+        f"## Pai\n\n{spec['title']} #{numero} · Histórias: {refs}\n\n{fonte}\n\n"
+        f"## O que construir\n\n{fatia['entrega']}\n\n## Critérios de aceite\n\n{criterios}\n\n"
+        f"## Bloqueado por\n\n{deps}\n\n<!-- tarefa-da-spec:{numero}:{versao(spec)}:{indice} -->"
     )
     exigir_sem_segredo("tarefa", titulo + "\n" + corpo)
-    if len(corpo) > 65536:
+    if len(corpo) > 65536 or len(titulo) > 256:
         raise Recusa("A tarefa não cabe numa issue. Pode reduzir a spec?")
     return {"title": titulo, "body": corpo}
+
+
+def lista(plano, selo, fonte):
+    dados = json.dumps(plano, ensure_ascii=False, separators=(",", ":"))
+    linhas = [f"{PLANO}{selo} -->\n<!-- {dados} -->\n\n{fonte}\n"]
+    for i, t in enumerate(plano, 1):
+        deps = ", ".join(map(str, t["depende"])) or "nenhuma"
+        linhas.append(f"{i}. **{t['titulo']}** · Bloqueado por: {deps}. {t['entrega']}")
+    texto = "\n".join(linhas)
+    if len(texto) > 65536:
+        raise Recusa("O plano não cabe numa issue. Pode reduzir a divisão?")
+    return texto
 
 
 def prs_da_tarefa(cliente, numero):
@@ -352,7 +351,7 @@ def publicar(cliente, pedido, proposta, execucao):
         return cliente.pedir("POST", caminho, dados)
 
     if salvo is None:
-        gravar(rota + "/comments", {"body": f"{PLANO}{selo} -->\n{json.dumps(plano)}\n\n{fonte}"})
+        gravar(rota + "/comments", {"body": lista(plano, selo, fonte)})
     for i, fatia in enumerate(plano, 1):
         dados = tarefa((spec, fonte), i, fatia, tarefas)
         if i not in tarefas:

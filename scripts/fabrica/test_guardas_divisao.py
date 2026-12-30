@@ -128,7 +128,8 @@ class Conjunto(unittest.TestCase):
         gh = GitHub(SPEC.replace("## Decisões de implementação", nova + "\n\n## Decisões de implementação"))
         gh.recursos["issues/5/dependencies/blocked_by"] = []
         gh.confirmar()
-        gh.dividir([*PLANO, {"historias": [3], "depende": [2]}])
+        exportar = dict(PLANO[0], titulo="exportar o histórico", entrega="Exportar", historias=[3], depende=[2])
+        gh.dividir([*PLANO, exportar])
         terceira = gh.recursos["issues/5"]
         self.assertIn("exportar o histórico", terceira["title"])
         self.assertNotIn("responder no celular", terceira["body"])
