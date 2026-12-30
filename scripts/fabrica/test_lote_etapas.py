@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 
-from scripts.fabrica import etapa
+from scripts.fabrica import entrada, etapa
 from scripts.fabrica.test_entrega import FALSO
 from scripts.fabrica.test_etapa import BASE, REPO, exemplo
 from scripts.fabrica.test_fluxos_dos_agentes import jobs
@@ -24,6 +24,16 @@ if sys.argv[1] != 'api':
         print(*sys.argv[1:], file=f)
     sys.exit()
 rota = sys.argv[2].split('/', 3)[3]
+if "--paginate" in sys.argv:
+    print("[[]]")
+    sys.exit()
+if rota.startswith("collaborators/"):
+    print(json.dumps({"permission":"write","user":{"id":1}}))
+    sys.exit()
+if rota.startswith("issues/") and rota.count("/") == 1 and "--input" not in sys.argv:
+    print(json.dumps(dict(number=int(rota.split("/")[1]), state="open", labels=[{"name":"agent:in-progress"}],
+                          title="teste",body="",created_at="hoje",user={"id":1,"login":"teste"})))
+    sys.exit()
 dados = json.load(sys.stdin) if '--input' in sys.argv else {}
 if rota == 'git/refs':
     ref = raiz/dados['ref'].split('/')[-1]
@@ -76,6 +86,12 @@ class Lote(unittest.TestCase):
     def lote(self, *itens):
         self.plano.write_text(json.dumps({"issues": itens}, ensure_ascii=False))
         self.ambiente["BATCH"] = json.dumps([i["number"] for i in itens])
+        self.ambiente["VERSOES"] = json.dumps(
+            {
+                n: entrada.versao(dict(number=n, title="teste", body="", createdAt="hoje", comments=[]))
+                for n in json.loads(self.ambiente["BATCH"])
+            }
+        )
         if "PLAN:" in self.partes["apply"]:
             self.ambiente["PLAN"] = self.plano.read_text()
         for nome in ("Hand the plan to the apply job", "Check the plan", "Apply the plan"):

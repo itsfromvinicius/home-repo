@@ -1,7 +1,8 @@
 import unittest
 from unittest import mock
 
-from scripts.fabrica import entrada, passo
+from scripts.fabrica import entrada, paradas, passo
+from scripts.fabrica.simulador import Interrompido, Simulador
 from scripts.freios.test_cartao_da_pr import CARTAO
 
 REPO = "itsfromvinicius/fabrica-teste"
@@ -88,7 +89,7 @@ class GitHub:
         if caminho.startswith("actions/workflows/"):
             inicio = (int(caminho.rsplit("=", 1)[1]) - 1) * 100
             lote = self.execucoes[caminho.split("/")[2]][inicio : inicio + 100]
-            return {"workflow_runs": [{"conclusion": fim} for fim in lote]}
+            return {"workflow_runs": [{"conclusion": fim, "head_sha": getattr(self, "revisado", None)} for fim in lote]}
         if caminho == "actions/runs/99":
             return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         if caminho.startswith("actions/runs/"):
@@ -147,3 +148,108 @@ class Passo(unittest.TestCase):
     def test_quatro_revisoes_nao_admitem_quinta(self):
         self.api.execucoes["agent-review.yml"] = ["success"] * 4
         self.assertTrue(entrada.teto_da_pr(self.api, self.api.pr, "agent:review", "5"))
+
+
+DECIDIU = "pulls/12/files"
+FUSAO = ("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)
+MUDANCAS = {
+    "autorização retirada": lambda r: r["pulls/12"].update(labels=[{"name": "needs-a-human"}]),
+    "corpo alterado": lambda r: r["pulls/12"].update(body="outro corpo"),
+    "SHA novo": lambda r: r["pulls/12"]["head"].update(sha=VELHO),
+}
+
+
+def simulado(revisoes=None, comentarios=()):
+    return Simulador(
+        REPO,
+        {
+            "pulls/12": GitHub().pr,
+            "pulls/12/reviews": [dict(registro(HEAD), commit_id=HEAD)] if revisoes is None else revisoes,
+            "pulls/12/files": [{"filename": "scripts/logins.py"}],
+            "issues/12/comments": list(comentarios),
+        },
+    )
+
+
+class Ensaios:
+    def test_resposta_trocada_nao_grava(self):
+        for nome, mudanca in MUDANCAS.items():
+            with self.subTest(nome):
+                github = simulado()
+                github.trocar_depois(DECIDIU, mudanca)
+                self.operar(github)
+                self.assertEqual([], github.efeitos)
+
+    def test_erro_entre_decidir_e_gravar_nao_grava(self):
+        github = simulado()
+        github.trocar_depois(DECIDIU, OSError("GitHub fora"))
+        with self.assertRaisesRegex(OSError, "GitHub fora"):
+            self.operar(github)
+        self.assertEqual([], github.efeitos)
+
+    def cortar_e_repetir(self, github):
+        github.interromper_apos_gravar()
+        with self.assertRaises(Interrompido):
+            self.operar(github)
+        self.operar(github)
+
+
+class EnsaioDaMescla(Ensaios, unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.object(entrada, "permissao_por_id", return_value="write"))
+        self.enterContext(mock.patch.object(entrada, "teto_da_pr", return_value=None))
+
+    def operar(self, github):
+        with mock.patch.object(passo, "exigir", github.gh):
+            passo.automatico(github, 12, "synchronize", HEAD)
+
+    def test_mescla_armada_uma_vez_apesar_do_corte(self):
+        github = simulado()
+        self.cortar_e_repetir(github)
+        self.assertEqual([FUSAO], github.efeitos)
+        self.assertTrue(github.pedir("GET", "pulls/12")["auto_merge"])
+
+    def test_revisao_pedida_uma_vez_apesar_do_corte(self):
+        github = simulado(revisoes=[])
+        self.cortar_e_repetir(github)
+        self.assertEqual([("pr", "edit", "12", "--add-label", "agent:review")], github.efeitos)
+        self.assertEqual([{"name": "agent:review"}], github.pedir("GET", "pulls/12")["labels"])
+
+    def test_revisao_nao_e_pedida_com_a_resposta_trocada(self):
+        for nome in ("autorização retirada", "SHA novo"):
+            with self.subTest(nome):
+                github = simulado(revisoes=[])
+                github.trocar_depois(DECIDIU, MUDANCAS[nome])
+                self.operar(github)
+                self.assertEqual([], github.efeitos)
+
+
+class EnsaioDoAvisoDeParada(Ensaios, unittest.TestCase):
+    def operar(self, github):
+        alvo = paradas.Alvo(github, 12, HEAD, github.gh)
+        paradas.explicar(alvo, github.pedir("GET", "pulls/12"), True)
+
+    def test_um_comentario_na_pr_certa_apesar_do_corte(self):
+        github = simulado()
+        self.cortar_e_repetir(github)
+        ((verbo, destino, corpo),) = github.efeitos
+        self.assertEqual(("POST", "issues/12/comments"), (verbo, destino))
+        self.assertEqual([corpo["body"]], [um["body"] for um in github.todas("issues/12/comments")])
+
+    def test_aviso_antigo_e_editado_no_lugar(self):
+        antigo = {"id": 5, "body": f"{paradas.MARCA}\nvelho", "user": {"login": "github-actions[bot]"}}
+        github = simulado(comentarios=[antigo])
+        self.cortar_e_repetir(github)
+        ((verbo, destino, corpo),) = github.efeitos
+        self.assertEqual(("PATCH", "issues/comments/5"), (verbo, destino))
+        self.assertEqual([dict(antigo, body=corpo["body"])], github.todas("issues/12/comments"))
+
+    def test_editar_o_comentario_de_uma_pr_nao_toca_no_da_outra(self):
+        github = simulado()
+        github.recursos["issues/13/comments"] = []
+        for numero in (12, 13):
+            github.pedir("POST", f"issues/{numero}/comments", {"body": f"PR {numero}"})
+        (da_outra,) = github.todas("issues/13/comments")
+        github.pedir("PATCH", f"issues/comments/{da_outra['id']}", {"body": "editado"})
+        self.assertEqual(["PR 12"], [um["body"] for um in github.todas("issues/12/comments")])
+        self.assertEqual(["editado"], [um["body"] for um in github.todas("issues/13/comments")])

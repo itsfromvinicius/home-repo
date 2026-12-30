@@ -7,7 +7,7 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import estado, paradas
+from scripts.fabrica import atualiza_aviso, estado, paradas
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import da_pr
@@ -87,12 +87,7 @@ class GitHub:
         return falta_da_revisao(corpos_em_ordem(registros), pr["head"]["sha"], pr["user"]["login"]) is None
 
     def ja_falhou(self, numero, head, base):
-        paginas = api("--paginate", "--slurp", f"{self.raiz}/issues/{numero}/comments?per_page=100")
-        return any(
-            c["user"]["login"] == "github-actions[bot]" and marca(head, base) in c["body"].splitlines()
-            for pagina in paginas
-            for c in pagina
-        )
+        return atualiza_aviso.ja_comentou(api, (self.repo, numero), BOT, marca(head, base))
 
     def principal(self):
         arvore.git("fetch", "--no-tags", "origin", f"refs/heads/{self.ramo}")
@@ -155,10 +150,10 @@ def planejar(cliente, numero, base, agora):
     cliente.tomar(numero, head)
     if ROTULO not in etiquetas(pr) and recente(head, agora):
         return pular(numero, "o último commit do ramo tem menos de 30 minutos")
-    novo = arvore.merge_limpo(head, base)
+    novo, manual = arvore.prever(head, base)
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
-    if cliente.ja_falhou(numero, head, base):
+    if not manual and cliente.ja_falhou(numero, head, base):
         return pular(numero, "a atualização já falhou para este head e esta base")
     if preservar_clean(cliente, pr, detalhe, novo):
         return pular(numero, "há revisão CLEAN e não há conflito confirmado")
@@ -166,7 +161,7 @@ def planejar(cliente, numero, base, agora):
         if detalhe["reviewDecision"] == "APPROVED":
             return pular(numero, "o merge limpo invalidaria uma aprovação do GitHub")
         arvore.conferir(head, base, novo)
-    return dict(numero=numero, ramo=pr["head"]["ref"], head=head, base=base, novo=novo)
+    return dict(numero=numero, ramo=pr["head"]["ref"], head=head, base=base, novo=novo, manual=manual)
 
 
 def aplicar(cliente, fila, token):
@@ -207,6 +202,10 @@ def plano_atual(cliente, plano):
 
 
 def aplicar_um(cliente, plano, token):
+    if plano["manual"]:
+        if plano_atual(cliente, plano):
+            atualiza_aviso.avisar(api, gh, cliente.repo, plano)
+        return False
     if not plano["novo"] or not (detalhe := plano_atual(cliente, plano)):
         return False
     if detalhe["reviewDecision"] == "APPROVED":
@@ -220,7 +219,7 @@ def despachar_conflitos(cliente, fila):
     for plano in fila:
         numero = plano["numero"]
         try:
-            if not plano["novo"] and plano_atual(cliente, plano):
+            if not plano["novo"] and not plano["manual"] and plano_atual(cliente, plano):
                 cliente.despachar(numero)
         except (arvore.Recusa, subprocess.CalledProcessError) as erro:
             print(f"::warning::#{numero} não foi despachada: {erro}")
@@ -264,7 +263,9 @@ def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     if cliente.ja_falhou(numero, head, base):
         return pular(numero, "a atualização já falhou para este head e esta base")
     cliente.tomar(numero, head)
-    novo = arvore.merge_limpo(head, base)
+    novo, manual = arvore.prever(head, base)
+    if manual:
+        return pular(numero, "o conflito exige atualização manual de .github pelo chief")
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
     if novo and detalhe["reviewDecision"] == "APPROVED":

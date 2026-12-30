@@ -1,8 +1,17 @@
+import json
+import posixpath
 import re
+from pathlib import Path
 
 from scripts.fabrica.agente import PERMISSOES
+from scripts.freios.segredo import achar_na_linha
 
-DE_ISSUE = ("agent:implement", "agent:explore")
+PASTAS_VEDADAS = tuple(json.loads(Path(__file__).with_name("pastas_vedadas.json").read_text(encoding="utf-8")))
+LINHA_ONDE = re.compile(r"(?mi)^[ \t*+-]*onde[ \t*]*:(.*)$")
+CAMINHO = re.compile(r"[\w./-]+")
+ANTES_DO_CAMINHO = re.compile(r"^(?:.*/(?:blob|tree)/[^/]+/|(?:\./|/)+)")
+
+DE_ISSUE = ("agent:implement", "agent:explore", "agent:research", "agent:spec")
 DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"
@@ -22,21 +31,22 @@ RESERVADOS = CREW_MANUAL + (
     "docs/outros-repos.md",
     "docs/post-do-x.md",
 )
-DA_FABRICA = CREW_MANUAL + (
-    ".agents/skills/",
-    ".pi/",
-    ".github/",
-    ".sandcastle/",
-    "scripts/fabrica/",
-    "scripts/freios/",
-    "scripts/video/requirements-montar.txt",
-    ".githooks/",
-    ".claude/",
-    ".mcp.json",
-    ".npmrc",
-    "tsconfig.json",
-    "node_modules/",
-    "agent-browser.json",
+DA_FABRICA = (
+    CREW_MANUAL
+    + PASTAS_VEDADAS
+    + (
+        ".agents/skills/",
+        ".pi/",
+        ".sandcastle/",
+        "scripts/fabrica/",
+        "scripts/video/requirements-montar.txt",
+        ".claude/",
+        ".mcp.json",
+        ".npmrc",
+        "tsconfig.json",
+        "node_modules/",
+        "agent-browser.json",
+    )
 )
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
@@ -50,6 +60,25 @@ def da_issue(evento):
     issue = evento["issue"]
     if issue["state"] != "open" or issue.get("pull_request"):
         return "a issue não está aberta"
+    return None
+
+
+def caminhos_do_onde(corpo):
+    for linha in LINHA_ONDE.findall(corpo or ""):
+        for trecho in CAMINHO.findall(linha.replace("\\", "/")):
+            relativo = ANTES_DO_CAMINHO.sub("", trecho)
+            yield posixpath.normpath("/" + relativo).lstrip("/").rstrip(".")
+
+
+def onde_vedado(corpo):
+    for nome in caminhos_do_onde(corpo):
+        for pasta in PASTAS_VEDADAS:
+            if f"{nome.lower()}/".startswith(pasta):
+                caminho = pasta if achar_na_linha(nome) else nome
+                return (
+                    f"`Onde: {caminho}` está em pasta vedada ao implementador "
+                    f"(regra: ele não altera `{pasta}`); destino: agente da VPS"
+                )
     return None
 
 

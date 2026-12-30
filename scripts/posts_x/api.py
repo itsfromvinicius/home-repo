@@ -8,7 +8,7 @@ import urllib.request
 from datetime import UTC
 from urllib.parse import urlencode
 
-from scripts.posts_x import conta, texto
+from scripts.posts_x import conta, saida, texto
 from scripts.posts_x.caminho import Duvida, NaoPublicou, eh_video
 
 API = "https://api.x.com/2"
@@ -29,7 +29,9 @@ class Api:
     def _chamar(self, rota, cabecalhos, corpo=None):
         dados = corpo if corpo is None or isinstance(corpo, bytes) else json.dumps(corpo).encode()
         cabecalhos = {**cabecalhos, "Content-Type": "application/json", "User-Agent": "posts_x"}
-        with urllib.request.urlopen(urllib.request.Request(self.base + rota, dados, cabecalhos), timeout=60) as resposta:
+        with urllib.request.urlopen(
+            urllib.request.Request(self.base + rota, dados, cabecalhos), timeout=60
+        ) as resposta:
             return json.load(resposta)
 
     def _subir(self, imagem, cabecalhos):
@@ -79,6 +81,7 @@ class Api:
             cabecalhos = self.entrar()[1]
         except Exception as erro:
             raise _antes_de_publicar(erro) from None
+        saida.antes_de_sair()
         try:
             return str(self._chamar("/tweets", cabecalhos, corpo)["data"]["id"])
         except urllib.error.HTTPError as erro:
@@ -108,7 +111,11 @@ class Api:
 
     def ler_desde(self, desde, pagina=None):
         usuario, cabecalhos = self.entrar()
-        consulta = {"start_time": f"{desde.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}", "max_results": 100, "exclude": "retweets"}
+        consulta = {
+            "start_time": f"{desde.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}",
+            "max_results": 100,
+            "exclude": "retweets",
+        }
         consulta |= {"tweet.fields": "created_at,referenced_tweets,attachments", "expansions": "attachments.media_keys"}
         consulta["media.fields"] = "type,width,height"
         if pagina:

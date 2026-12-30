@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from scripts.posts_x import saiu, test_mao
+from scripts.posts_x import revisar, saiu, test_mao
 from scripts.video import votar_navegador
 
 try:
@@ -19,7 +19,9 @@ class Pagina(test_mao.Base):
     def setUpClass(cls):
         cls.playwright = sync_playwright().start()
         cls.addClassCleanup(cls.playwright.stop)
-        cls.navegador = cls.playwright.chromium.launch(executable_path=votar_navegador.achar_chromium(), args=["--no-sandbox"])
+        cls.navegador = cls.playwright.chromium.launch(
+            executable_path=votar_navegador.achar_chromium(), args=["--no-sandbox"]
+        )
         cls.addClassCleanup(cls.navegador.close)
 
     def setUp(self):
@@ -32,6 +34,26 @@ class Pagina(test_mao.Base):
     def abrir(self):
         self.pagina.goto(f"http://127.0.0.1:{self.servidor.server_port}/")
         self.pagina.wait_for_function("document.getElementById('titulo').textContent !== 'Carregando…'")
+
+    def test_usar_este_depois_de_comentar_exige_o_selo_que_a_pagina_mostrou(self):
+        post = {"id": "a", "titulo": "A", "estado": "para revisar", "versoes": [], "comentarios": []}
+        post["opcoes"] = {"textos": [], "imagens": []}
+        revisar.nova_versao(post, "First draft", "", "")
+        post["versoes"][-1]["checado"] = True
+        revisar.gravar(self.pasta, {"posts": [post]})
+        self.pagina.goto(f"http://127.0.0.1:{self.servidor.server_port}/revisar/#a")
+        usar = self.pagina.get_by_role("button", name="Usar este", exact=True)
+        usar.wait_for()
+        revisar.agir(self.pasta, "comentar", {"id": "a", "versao": 1, "comentario": "change"})
+        for esperado in (409, 200):
+            with self.pagina.expect_response("**/revisar/aprovar") as resposta:
+                usar.click()
+            self.assertEqual(resposta.value.status, esperado)
+            if esperado == 409:
+                self.pagina.reload()
+        atual = revisar.mostrar(self.pasta)["posts"][0]
+        self.assertEqual(atual["estado"], "aprovado")
+        self.assertEqual(resposta.value.request.post_data_json["selo"], atual["selo"])
 
     def ate_o_fim(self):
         versao = self.post()["versao"]

@@ -37,6 +37,31 @@ function dom(t, ler) {
   return { app, eventos };
 }
 
+test("registra o aviso somente depois de desenhar a novidade", async (t) => {
+  const gravados = [];
+  let carga = { itens: [post("1")] };
+  const { app, eventos } = dom(t, () => carga);
+  app.insertAdjacentHTML = () => {};
+  globalThis.localStorage = {
+    setItem: (chave, valor) => gravados.push([chave, JSON.parse(valor), cartoes(app.innerHTML)]),
+  };
+  t.after(() => {
+    delete globalThis.localStorage;
+    delete documento.activeElement;
+  });
+  await import("./responder.mjs?caso=aviso");
+  documento.activeElement = { tagName: "TEXTAREA" };
+  carga = { itens: [post("1"), post("2")], aviso: { quando: "agora" } };
+  eventos.get("visibilitychange")();
+  await setImmediate();
+  assert.deepEqual(cartoes(app.innerHTML), ["1"]);
+  assert.deepEqual(gravados, []);
+  documento.activeElement = null;
+  eventos.get("visibilitychange")();
+  await setImmediate();
+  assert.deepEqual(gravados, [["um-por-vez:aviso-responder", "agora", ["1", "2"]]]);
+});
+
 test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila comum", async (t) => {
   const comum = post("80", { resposta_a: "perfil_pai" });
   const semPai = post("81");

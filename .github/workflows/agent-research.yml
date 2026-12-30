@@ -1,0 +1,21 @@
+name: Agent — Research
+
+run-name: 'agent:research #${{ github.event.issue.number }}'
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  etapa:
+    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:research'
+    uses: ./.github/workflows/agent-etapa.yml
+    secrets:
+      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

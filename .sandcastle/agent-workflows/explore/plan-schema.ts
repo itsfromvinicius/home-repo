@@ -13,7 +13,7 @@ const entry = {
 };
 
 const text = z.string().regex(/\S/);
-const result = z.strictObject({
+export const result = z.strictObject({
   question: text,
   method: text,
   commands: text,
@@ -51,7 +51,7 @@ export const explorePlanSchema = z
             kind: z.enum(["research", "comparison", "benchmark", "prototype"]),
             material: result,
           }),
-          z.strictObject({ ...entry, tag: z.enum(["easy-call", "blocked"]).describe(call) }),
+          z.strictObject({ ...entry, tag: z.enum(["easy-call", "blocked", "research"]).describe(call) }),
         ]),
       )
       .describe("One entry per issue in the batch. Every issue exactly once."),

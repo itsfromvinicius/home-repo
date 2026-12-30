@@ -72,7 +72,8 @@ class Porta(unittest.TestCase):
             "Door: não é two-way",
             "Door: duas vias",
             "Door: `git revert`",
-            "Door: two-way\nDoor: two-way",
+            "Door: two-way\nDoor:",
+            "Door: two-way\nDoor: TWO-WAY",
             "Door: two-way\nDoor: one-way",
             "Door: twо-way",
             "    Door: two-way",
@@ -93,6 +94,7 @@ class Porta(unittest.TestCase):
         for corpo in (
             "**Door:** two-way\n\nReverter basta.",
             "- **Door:** two-way",
+            "- **Door:** two-way\n**Door:** two-way",
             "Door: ida e volta",
             "Door: `two-way`",
             "**Door:** two-way.",

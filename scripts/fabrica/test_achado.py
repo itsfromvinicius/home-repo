@@ -30,6 +30,8 @@ def cliente_com(prs, comentarios=(), issue=None):
     cliente = mock.Mock(repositorio=REPO)
 
     def consultar(metodo, rota):
+        if rota == "issues/9":
+            return issue_atual(body="um pedido comum")
         if rota == "issues/7":
             return issue or issue_atual()
         return prs[int(rota.split("/")[1])]

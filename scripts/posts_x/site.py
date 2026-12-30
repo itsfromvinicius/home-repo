@@ -5,7 +5,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from scripts.posts_x import conta
+from scripts.posts_x import conta, saida
 from scripts.posts_x.caminho import Duvida, NaoPublicou, eh_video
 
 PERFIL = Path.home() / ".config/posts-x/navegador"
@@ -138,6 +138,7 @@ class Site:
                     self._anexar(pagina, anexo, Path(temporaria))
                 self._conferir(pagina, parte, anexo, resposta_a)
                 self._ainda_liberado()
+                saida.antes_de_sair()
                 clicou = True
                 pagina.click(ENVIAR, timeout=PRAZO_DO_CLIQUE_MS)
                 return self._confirmar(pagina, resposta_a)

@@ -110,13 +110,13 @@ async function ler() {
   }
   limparPedidos();
   pendentes = lido.pendentes ?? [];
-  if (lido.aviso) lembrar("aviso-responder", lido.aviso.quando);
   if (document.activeElement?.tagName === "TEXTAREA") {
     $("#app").insertAdjacentHTML("beforeend", pedidos());
     return;
   }
   ({ itens, falha } = lido);
   pintar();
+  if (lido.aviso) lembrar("aviso-responder", lido.aviso.quando);
 }
 async function anotar(corpo) {
   const resposta = await fetch("responder", {

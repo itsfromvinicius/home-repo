@@ -94,7 +94,8 @@ def _nota(dados):
     if not testados:
         return []
     mortos = contar(dados, "morto")
-    partes = [f"Nota: {mortos} de {testados} mortos ({mortos * 100 // testados}%)"]
+    titulo = "Nota parcial" if any(p.startswith("PARCIAL:") for p in dados["problemas"]) else "Nota"
+    partes = [f"{titulo}: {mortos} de {testados} mortos ({mortos * 100 // testados}%)"]
     por_tempo = sum(m.get("por_tempo", False) for m in dados["mutantes"])
     partes += [
         f"{por_tempo} mortos por tempo",

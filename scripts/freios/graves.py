@@ -1,6 +1,6 @@
 import re
 
-from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
+from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
 
 GRAVES = (
     ".github/workflows/",
@@ -10,11 +10,18 @@ GRAVES = (
     "scripts/freios/",
     "scripts/fabrica/achado.py",
     "scripts/fabrica/apoio_atualiza_pr.py",
+    "scripts/fabrica/atualiza_aviso.py",
     "scripts/fabrica/atualiza_git.py",
     "scripts/fabrica/atualiza_pr.py",
     "scripts/fabrica/blindar.sh",
     "scripts/fabrica/claude-gerenciado.json",
+    "scripts/fabrica/divisao.py",
     "scripts/fabrica/entrada.py",
+    "scripts/fabrica/entrega.py",
+    "scripts/fabrica/escopo_spec.py",
+    "scripts/fabrica/tickets.py",
+    "scripts/fabrica/cota_etapa.py",
+    "scripts/fabrica/selecao.py",
     "scripts/fabrica/estado.py",
     "scripts/fabrica/fila.py",
     "scripts/fabrica/laco.py",
@@ -107,13 +114,13 @@ def veto(pr, pareceres):
     if paradas := pr.etiquetas & {"agent:blocked", "needs-a-human"}:
         return f"PR bloqueada por {sorted(paradas)[0]}"
     corpo = [linha.texto for linha in linhas_que_valem(pr.corpo)]
-    porta = valores_de(corpo, "Door")
+    porta = valores_distintos(corpo, "Door")
     if porta == ["one-way"]:
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "one-way: falta o Sim do dono neste head"
         return None
     if porta != ["two-way"]:
-        return "Door precisa ser two-way ou one-way, uma única vez"
+        return "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
     if any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "Exige pessoa: sim; falta Sim do dono no registro oficial deste head"

@@ -16,6 +16,18 @@ def comentario(pessoa, corpo):
     return {"user": pessoa, "created_at": "2026-01-02", "body": corpo}
 
 
+class Rodadas(unittest.TestCase):
+    def test_conta_ambos_os_lados_do_id_atual_e_todas_as_conclusoes_exceto_skipped(self):
+        cliente = mock.Mock()
+        cliente.pedir.return_value = {
+            "workflow_runs": [
+                dict(id=i, head_sha=str(i), conclusion=fim)
+                for i, fim in enumerate(("failure", "success", "cancelled", "skipped", "success"))
+            ]
+        }
+        self.assertEqual(entrada.execucoes(cliente, "agent-review.yml", "ramo", "1"), ["0", "2", "4"])
+
+
 class Entrada(unittest.TestCase):
     def setUp(self):
         self.enterContext(mock.patch.object(entrada, "nomes_do_git", return_value={"scripts/a.py"}))
@@ -39,11 +51,28 @@ class Entrada(unittest.TestCase):
 
     def test_o_conserto_conta_no_teto_onde_existir(self):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "PASTA", Path(pasta)):
-            for fluxo in entrada.FLUXOS[:3]:
+            extras = ("agent-implement-pr.yml", "agent-spec.yml", "agent-tickets.yml")
+            for fluxo in set(entrada.FLUXOS) - set(extras):
                 (Path(pasta) / fluxo).touch()
-            self.assertNotIn("agent-implement-pr.yml", entrada.fluxos_da_casa())
-            (Path(pasta) / "agent-implement-pr.yml").touch()
+            for fluxo in extras:
+                self.assertNotIn(fluxo, entrada.fluxos_da_casa())
+                (Path(pasta) / fluxo).touch()
+                self.assertIn(fluxo, entrada.fluxos_da_casa())
             self.assertEqual(list(entrada.FLUXOS), entrada.fluxos_da_casa())
+
+    def test_teto_distingue_trabalho_de_admissao_sem_modelo(self):
+        for nome in ("spec", "tickets"):
+            fluxo = f"agent-{nome}.yml"
+            run = dict(id=19, path=f".github/workflows/{fluxo}", conclusion="success")
+            for fim, esperado in (("skipped", 0), ("success", 1), ("failure", 1)):
+                jobs = [dict(name="liberar", conclusion="success"), dict(name=nome, conclusion=fim)]
+                self.respostas[f"repos/{REPO}/actions/runs/19/jobs?per_page=100"] = dict(jobs=jobs, total_count=2)
+                self.assertEqual(entrada.gastou(REPO, run), bool(esperado))
+                hoje = entrada.datetime.datetime.now(entrada.datetime.UTC).date().isoformat()
+                rota = f"repos/{REPO}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+                self.respostas[rota] = [dict(workflow_runs=[run])]
+                with mock.patch.object(entrada, "fluxos_da_casa", return_value=[fluxo]):
+                    self.assertEqual(entrada.execucoes_de_hoje(REPO, teto=1), esperado)
 
     def test_permissao_vale_so_para_o_mesmo_id(self):
         self.assertEqual("admin", entrada.permissao_por_id(REPO, DONO))
@@ -114,6 +143,26 @@ class Entrada(unittest.TestCase):
             liberado, motivo = Path(pasta, "saida").read_text(encoding="utf-8").split("\n", 1)
             self.assertRegex(motivo, r"\Amotivo=\S[^\n]+\n\Z" if liberado == "liberado=" else r"\A\Z")
             return f"{liberado}\n"
+
+    def pedido_de_implementacao(self, corpo):
+        issue = {**ISSUE, "body": corpo}
+        return {"action": "labeled", "label": {"name": "agent:implement"}, "issue": issue, "sender": DONO}
+
+    def test_onde_em_pasta_vedada_e_recusado_como_na_1072(self):
+        for corpo, caminho, pasta in (
+            ("## O quê\n\nOnde: `scripts/freios/links.py`.\n", "scripts/freios/links.py", "scripts/freios/"),
+            ("Onde: .githooks/pre-commit", ".githooks/pre-commit", ".githooks/"),
+        ):
+            with self.subTest(caminho=caminho), mock.patch("builtins.print") as aviso:
+                self.assertEqual("liberado=\n", self.liberado(self.pedido_de_implementacao(corpo)))
+                recado = aviso.call_args.args[0]
+                for trecho in (caminho, f"não altera `{pasta}`", "agente da VPS"):
+                    self.assertIn(trecho, recado)
+
+    def test_ticket_sem_onde_continua_entrando(self):
+        for corpo in ("Cita scripts/freios/links.py na prosa.", None, "Onde: scripts/fabrica/entrada.py"):
+            with self.subTest(corpo=corpo):
+                self.assertEqual("liberado=sim\n", self.liberado(self.pedido_de_implementacao(corpo)))
 
     def test_liberar_junta_quem_etiquetou_autor_e_chave(self):
         evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}

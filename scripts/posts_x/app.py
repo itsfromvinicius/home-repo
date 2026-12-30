@@ -105,7 +105,7 @@ def _post(pasta, estado, post):
     textos = [{"texto": o["text"], "texto2": o.get("text2"), "sentido": o["sentido"]} for o in opcoes.get("textos", [])]
     legendas = opcoes.get("legendas", {})
     imagens = [{"nome": n, "url": _url(n), "legenda": legendas.get(n, "")} for n in opcoes.get("imagens", [])]
-    campos = {chave: post.get(chave, "") for chave in ("id", "titulo", "estado", "marca", "recado")}
+    campos = {k: post.get(k, "") for k in ("id", "titulo", "estado", "marca", "recado", "retomada")}
     campos |= {
         "versao": versao["n"],
         "mudou": versao.get("mudou", ""),
@@ -114,7 +114,7 @@ def _post(pasta, estado, post):
     }
     campos["espera_cota"] = agy_contas.espera() if post["estado"] == "mudando" else None
     campos["anterior"] = _anterior(post)
-    campos["selo"] = marcar.selo_da_tela(pasta, versao)
+    campos["selo"] = post["selo"]
     campos["aviso_texto"] = revisar.aviso_texto(versao)
     campos["pt"] = versao.get("pt", "")
     campos["sugestao"] = marcar.sugestao(pasta, post)
@@ -317,15 +317,7 @@ class Pedido(mao.Pedido):
         recado, self.server.recado = self.server.recado, ""
         return self._html(200, toque.pagina(self.server.pasta, nonce, recado, self.server.a_mao), self.server.pasta)
 
-    def _impedido(self, publica=True):
-        if self.server.real:
-            return "" if dono.e_o_dono(self) else "só o dono, num aparelho dele"
-        return "esta é uma cópia de teste: daqui nada sai" if publica and self.server.caminhos is None else ""
-
     def _toque(self):
-        impedido = self._impedido()
-        if impedido:
-            return self._json(403, {"erro": impedido})
         tamanho = int(self.headers.get("Content-Length", 0))
         if not 0 < tamanho <= x_entrada.TETO_DO_FORMULARIO:
             return self._json(400, {"erro": "pedido ilegível"})
@@ -392,7 +384,7 @@ class Pedido(mao.Pedido):
 
     def do_POST(self):
         if self.path == "/postar":
-            return self._toque()
+            return dono.atender(self, True, self._toque)
         if self.path == "/conectar":
             codigo, destino = self.server.conexao.comecar()
             revisar.registrar(self.server.pasta, acao="conectar: tocou em Entrar no X", post="", ok=codigo)
@@ -402,10 +394,7 @@ class Pedido(mao.Pedido):
             return self._json(403, {"erro": "pedido recusado"})
         if acao == "ideias":
             return outras.ler(self)
-        impedido = self._impedido(acao in PUBLICA)
-        if impedido:
-            return self._json(403, {"erro": impedido})
-        return self._app(acao)
+        return dono.atender(self, acao in PUBLICA, lambda: self._app(acao))
 
     def _app(self, acao):
         pedido = {}

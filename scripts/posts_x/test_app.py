@@ -34,7 +34,14 @@ class Base(unittest.TestCase):
         self.pasta.mkdir(parents=True)
         (self.pasta / "LIGADO-api").touch()
         um, dois = (revisar.guardar_imagem(self.pasta, dados) for dados in (PNG, OUTRO))
-        versao = {"n": 1, "texto": "first part", "imagem": um, "mudou": "", "checado": True, "resposta": {"texto": "second part", "imagem": dois}}
+        versao = {
+            "n": 1,
+            "texto": "first part",
+            "imagem": um,
+            "mudou": "",
+            "checado": True,
+            "resposta": {"texto": "second part", "imagem": dois},
+        }
         post = {"id": "a", "titulo": "A", "estado": "para revisar", "versoes": [versao], "comentarios": []}
         revisar.gravar(self.pasta, {"posts": [post | {"opcoes": {"textos": [], "imagens": [um, dois]}}]})
         self.x = XFalso()
@@ -43,7 +50,8 @@ class Base(unittest.TestCase):
 
     def agendar(self):
         pedido = {"id": "a", "versao": 1, "dia": f"{self.hora:%Y-%m-%d}", "hora": f"{self.hora:%H:%M}"}
-        marcar.agendar(self.pasta, pedido)
+        post = revisar._achar(revisar.ler(self.pasta), "a")
+        marcar.agendar(self.pasta, pedido | {"selo": marcar.selo_do_cartao(self.pasta, post)})
 
     def rodar(self, depois=1, classe=api.Api):
         self.x.agora = self.hora + timedelta(minutes=depois)
@@ -284,7 +292,9 @@ class Conectar(Base):
 class Servidor(Base):
     def setUp(self):
         super().setUp()
-        novo = app.servidor(self.pasta, 0, self.pasta, conectar.Conexao("https://h/conectar/volta", self.pasta / "nada"))
+        novo = app.servidor(
+            self.pasta, 0, self.pasta, conectar.Conexao("https://h/conectar/volta", self.pasta / "nada")
+        )
         novo.avisar = lambda *_: True
         self.servidor_de_teste = novo
         threading.Thread(target=novo.serve_forever, args=(0.05,), daemon=True).start()
@@ -356,7 +366,10 @@ class Servidor(Base):
             self.assertEqual((self.mandar("aprovar"), self.mandar("agora")), (200, 200))
 
     def test_so_o_app_de_verdade_avisa_o_chief(self):
-        with mock.patch.object(app.mao.subprocess, "run") as rodou, mock.patch.object(app.mao, "em_teste", lambda: False):
+        with (
+            mock.patch.object(app.mao.subprocess, "run") as rodou,
+            mock.patch.object(app.mao, "em_teste", lambda: False),
+        ):
             copia = app.servidor(self.pasta, 0, self.pasta, None)
             self.addCleanup(copia.server_close)
             copia.avisar("x-posts: o dono AGENDOU")

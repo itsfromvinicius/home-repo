@@ -69,6 +69,7 @@ class TesteDaAtencao(Base):
 
     def test_a_mesma_atencao_repetida_vale_e_a_escrita_sem_acento_tambem(self):
         self.assertEqual(atencao_de(["Atenção: MÉDIA", "Atenção: media"]), ("MÉDIA", None))
+        self.assertIsNone(atencao_de(["Atenção: BAIXA", "Atenção:"])[0])
 
     def test_a_atencao_da_mensagem_e_a_maior_entre_corpo_e_revisor(self):
         self.passa(pr("BAIXA", registros=[revisao(risco="MÉDIA")]), "atenção MÉDIA")
@@ -98,7 +99,8 @@ class TesteDaRevisao(Base):
             self.falha(pr(registros=[texto]), "não diz quem é o autor e quem é o revisor")
 
     def test_risco_repetido_ou_desconhecido(self):
-        for texto in (revisao() + "Risco: BAIXA\n", revisao(risco="talvez")):
+        self.passa(pr(registros=[revisao() + "Risco: BAIXA\n"]))
+        for texto in (revisao() + "Risco: ALTA\n", revisao() + "Risco:\n", revisao(risco="talvez")):
             self.falha(pr(registros=[texto]), "não diz o risco que o revisor viu")
 
     def test_revisor_igual_sem_diferenca_de_caixa_nem_acento(self):

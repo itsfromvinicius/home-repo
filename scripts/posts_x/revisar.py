@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import caminho, destino, fila, saiu, texto, vps_video
+from scripts.posts_x import barra, caminho, destino, dono, fila, saiu, texto, vps_video
 
 PAGINA = Path(__file__).with_name("revisar.html")
 MAIOR_IMAGEM = 5 * 1024 * 1024
@@ -81,23 +81,35 @@ def _saiu(pasta, post):
     return saiu.repetido(pasta, _agora(), chaves, post.get("peca"))
 
 
+def _mesma_versao(marca, post):
+    if not marca or post["estado"] != "para revisar":
+        return False
+    try:
+        copia = json.loads(marca.with_suffix(".json").read_text(encoding="utf-8"))
+        return copia["id"] == post["id"] and copia["versoes"][-1]["n"] == post["versoes"][-1]["n"]
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return False
+
+
 def mostrar(pasta):
     dados = ler(pasta)
     for post in dados["posts"]:
         if _saiu(pasta, post):
             post["estado"] = "postado"
-    notas = _notas_da_barra(pasta)
+    with barra.conferir(pasta) as notas:
+        for post in dados["posts"]:
+            post["selo"] = selo_do_cartao(pasta, post)
+            _somar_notas(post, notas)
+    voltaram = {a.stem: a for a in (pasta / "guardados").glob("*.voltou") if a.is_file()}
     for post in dados["posts"]:
-        _somar_notas(post, notas)
+        post.pop("retomada", None)
+        if _mesma_versao(voltaram.get(post["id"]), post):
+            post["retomada"] = True
     fonte = b"".join(arquivo.read_bytes() for arquivo in (PAGINA, PAGINA.with_suffix(".js")) if arquivo.exists())
     return dados | {"pagina": hashlib.sha256(fonte).hexdigest()[:12]}
 
 
-def _barra(pasta):
-    try:
-        return json.loads((pasta / "barra.json").read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
+_barra = barra.configuracao
 
 
 def com_barra(pasta, pagina):
@@ -108,22 +120,24 @@ def com_barra(pasta, pagina):
 
 
 def _notas_da_barra(pasta):
-    try:
-        linhas = Path(_barra(pasta)["notas"]).read_text(encoding="utf-8").splitlines()
-    except (KeyError, FileNotFoundError):
-        return []
-    ultimas = {}
-    for linha in linhas:
-        nota = json.loads(linha)
-        ultimas[nota.get("evento")] = nota
-    return [nota for nota in ultimas.values() if nota.get("tipo") == "nota"]
+    with barra.conferir(pasta) as notas:
+        return notas
+
+
+SEM_NOTAS = hashlib.sha256(b"").hexdigest()
 
 
 def selo_da_barra(pasta, numero):
     minhas = []
     for nota in _notas_da_barra(pasta):
         if str((nota.get("ponto") or {}).get("versao", "")).partition("@")[0] == numero:
-            minhas.append(json.dumps([nota.get("evento"), nota.get("texto")], ensure_ascii=False))
+            minhas.append(
+                json.dumps(
+                    [nota.get("evento"), nota.get("texto"), nota.get("imagens"), nota["ponto"]],
+                    sort_keys=True,
+                    ensure_ascii=False,
+                )
+            )
     return hashlib.sha256("\n".join(sorted(minhas)).encode()).hexdigest()
 
 
@@ -152,9 +166,83 @@ def _achar(dados, numero):
     raise Recusa("não achei este post")
 
 
-def ainda_aprovado(pasta, numero, versao):
-    post = next((p for p in ler(pasta)["posts"] if p["id"] == numero), None)
-    return bool(post) and post["estado"] == "aprovado" and post["versoes"][-1]["n"] == versao
+def _resumo(pasta, parte):
+    if not parte or not parte["imagem"]:
+        return None
+    arquivo = pasta / "revisar/img" / parte["imagem"]
+    if not arquivo.is_file():
+        return parte["imagem"]
+    with arquivo.open("rb") as aberto:
+        return hashlib.file_digest(aberto, "sha256").hexdigest()
+
+
+def selo_da_ideia(pasta, post):
+    versao = post["versoes"][-1]
+    fonte = fila.PRIVADA if post.get("marca") else "aberta"
+    origem = fila.origem_da_ideia(post, fonte, (post["id"], versao["n"]), selo_da_barra(pasta, post["id"]))
+    partes = [texto.composto(frase) for frase in textos_de(versao)]
+    return fila.selo_dos_resumos(partes, _resumo(pasta, versao), origem, _resumo(pasta, versao.get("resposta")))
+
+
+def tem_comentario(post):
+    n = post["versoes"][-1]["n"]
+    return any(c.get("alvo") != "barra" and c.get("versao") == n for c in post.get("comentarios", []))
+
+
+def selo_do_cartao(pasta, post):
+    if "ideia_id" in post:
+        return selo_da_ideia(pasta, post)
+    visto = selo_da_tela(pasta, post["versoes"][-1])
+    notas = selo_da_barra(pasta, post["id"])
+    if notas == SEM_NOTAS and not post.get("revogacao") and not tem_comentario(post):
+        return visto
+    locais = [c for c in post.get("comentarios", []) if c.get("alvo") != "barra"]
+    return hashlib.sha256(
+        json.dumps([visto, notas, post.get("revogacao"), locais], sort_keys=True).encode()
+    ).hexdigest()
+
+
+def selo_da_tela(pasta, versao):
+    vistas = [versao["n"]]
+    for parte in filter(None, (versao, versao.get("resposta"))):
+        imagem = _resumo(pasta, parte) or parte["imagem"]
+        vistas.append([texto.composto(parte["texto"]), imagem])
+    return hashlib.sha256(json.dumps(vistas).encode()).hexdigest()
+
+
+def conferir_sim(pasta, post, pedido):
+    if "ideia_id" not in post:
+        visto = pedido.get("selo")
+        if (
+            visto is None
+            and not post.get("revogacao")
+            and not tem_comentario(post)
+            and selo_da_barra(pasta, post["id"]) == SEM_NOTAS
+        ):
+            return
+        if visto != selo_do_cartao(pasta, post):
+            raise Recusa("o post mudou. Confira de novo antes de confirmar")
+        return
+    if not dono.pelo_aparelho():
+        raise Recusa("só o dono pode aprovar este texto em Meus Posts")
+    if post["estado"] not in ("aprovado", "para revisar") or pedido.get("selo") != selo_da_ideia(pasta, post):
+        raise Recusa("abra o cartão e confira de novo a versão atual antes de confirmar")
+
+
+def ainda_aprovado(pasta, entrada):
+    post = next((p for p in ler(pasta)["posts"] if p["id"] == entrada["revisao"]), None)
+    if not post or post["estado"] != "aprovado" or post["versoes"][-1]["n"] != entrada["versao"]:
+        return False
+    if post.get("revogacao") != entrada.get("revogacao"):
+        return False
+    if "ideia_id" not in post:
+        if "ideia_id" in entrada or aviso_texto(post["versoes"][-1]):
+            return False
+        confirmado = entrada.get("selo_cartao")
+        if not confirmado:
+            return not tem_comentario(post)
+        return confirmado == selo_do_cartao(pasta, post)
+    return not aviso_texto(post["versoes"][-1]) and selo_da_ideia(pasta, post) == entrada["selo"]
 
 
 def aviso_texto(versao):
@@ -241,6 +329,8 @@ def _comentar(pasta, post, pedido):
     notas = [_nota(nova, quando) for nova in novas]
     _segurar(pasta, post)
     post["comentarios"].extend(notas)
+    post["revogacao"] = post.get("revogacao", 0) + 1
+    post.pop("selo_aprovado", None)
     post["estado"] = "mudando"
     quantas = f", {len(notas)} notas:" if len(notas) > 1 else ""
     return {}, f"x-posts: o dono PEDIU MUDANÇA em {post['id']}{quantas} {' | '.join(map(_no_aviso, notas))}"
@@ -327,13 +417,19 @@ def _conferir_que_pode_sair(pasta, versao):
             raise Recusa(f"{defeito}. Nada foi enviado")
 
 
+def registrar_sim(pasta, post):
+    post["estado"] = "aprovado"
+    post["selo_aprovado"] = selo_do_cartao(pasta, post)
+
+
 def _aprovar(pasta, post, pedido):
+    conferir_sim(pasta, post, pedido)
     _conferir_vivo(post)
     pela_metade = conferir_que_nao_saiu(pasta, post)
     versao = _conferir_base(post, pedido)
     _conferir_que_pode_sair(pasta, versao)
     saiu_da_agenda = post["estado"] != "aprovado" and _largar_agenda(pasta, post["id"])
-    post["estado"] = "aprovado"
+    registrar_sim(pasta, post)
     na_fila = _ocupada(pasta, post)
     if tem_video(versao):
         _segurar(pasta, post)
@@ -341,6 +437,7 @@ def _aprovar(pasta, post, pedido):
         novo = _para_postar(versao) | {"peca": post.get("peca")}
         if versao.get("resposta"):
             novo["resposta"] = _para_postar(versao["resposta"])
+        novo["selo_aprovado"] = post["selo_aprovado"]
         guarda.trocar(pasta / "na-mao.json", json.dumps(novo | {"revisao": post["id"]}, ensure_ascii=False))
     resposta = {"na_fila": na_fila} | ({"tirado_da_agenda": True} if saiu_da_agenda else {})
     agenda = ", SAIU DA AGENDA: marcar de novo" if saiu_da_agenda else ""
@@ -352,6 +449,8 @@ def _recusar(pasta, post, pedido):
     if _saiu(pasta, post):
         raise Recusa("este post já saiu")
     _segurar(pasta, post)
+    post["revogacao"] = post.get("revogacao", 0) + 1
+    post.pop("selo_aprovado", None)
     post["estado"] = "recusado"
     return {}, f"x-posts: o dono RECUSOU {post['id']}"
 
@@ -369,7 +468,7 @@ ACOES = {"comentar": _comentar, "salvar": _salvar, "aprovar": _aprovar, "recusar
 def agir(pasta, acao, pedido):
     if acao not in ACOES:
         raise Recusa("não existe")
-    with guarda.tranca(pasta):
+    with guarda.tranca(pasta), barra.conferir(pasta):
         dados = ler(pasta)
         post = _achar(dados, pedido.get("id"))
         resposta = ACOES[acao](pasta, post, pedido)

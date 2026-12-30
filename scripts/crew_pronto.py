@@ -2,12 +2,13 @@ import json
 import os
 import subprocess
 import time
+from datetime import datetime
 
 Fail = None
 crew = None
 
 PASSO = "pronto"
-CAMPOS = "number,title,state,isDraft,headRefOid,statusCheckRollup"
+CAMPOS = "number,title,state,isDraft,headRefOid,headRefName,statusCheckRollup"
 REGISTRO = "Registro da PR"
 GRAVIDADE = ("ok", "rodando", "falhou")
 SEM_PROTECAO = ("HTTP 404", "Upgrade to GitHub Pro")
@@ -94,12 +95,61 @@ def vereditos(pr):
     return piores
 
 
+def substituido(pr, check):
+    link = check.get("detailsUrl") or ""
+    job = link.rsplit("/", 1)[-1]
+    if check.get("conclusion") != "CANCELLED" or not job.isdecimal():
+        return False
+    rota = "repos/{owner}/{repo}/check-runs/" + job
+    visto = json.loads(rodar("gh", "api", rota))
+    if visto.get("head_sha") != pr["headRefOid"] or visto.get("details_url") != link:
+        return False
+    if visto.get("name") != "next-step" or visto.get("conclusion") != "cancelled":
+        return False
+    mensagem = "Canceling since a higher priority waiting request for agent-loop-%s exists" % pr["headRefName"]
+    return any(nota.get("message") == mensagem for nota in json.loads(rodar("gh", "api", rota + "/annotations")))
+
+
+def passou_meia_hora(check):
+    try:
+        fim = datetime.fromisoformat(check.get("completedAt") or "")
+    except ValueError:
+        return False
+    return fim.tzinfo is not None and time.time() - fim.timestamp() > 30 * 60
+
+
+def sem_sucessor(ultimos, obrigatorios):
+    prs = crew.module("crew_prs")
+    verdes = set()
+    for check in ultimos:
+        nome = prs.nome_do_check(check)
+        if nome == "next-step" and not passou_meia_hora(check):
+            return False
+        if nome in obrigatorios:
+            if (check.get("conclusion") or check.get("state")) != "SUCCESS":
+                return False
+            verdes.add(nome)
+    return bool(verdes) and verdes == obrigatorios
+
+
 def faltam(pr, obrigatorios):
     prs, por_nome = crew.module("crew_prs"), vereditos(pr)
     if prs.so_falta_o_e2e(pr):
         por_nome.pop(prs.TESTES_OK)
         obrigatorios = {nome for nome in obrigatorios if not prs.E2E_EXIGIDO.fullmatch(nome)}
     falhou = sorted(nome for nome, v in por_nome.items() if v == "falhou")
+    if "next-step" in falhou and "next-step" not in obrigatorios:
+        ultimos = prs.mais_novos(pr["statusCheckRollup"])
+        vermelhos = [c for c in ultimos if prs.nome_do_check(c) == "next-step" and prs.veredito_do_check(c) == "falhou"]
+        if all(substituido(pr, c) for c in vermelhos):
+            falhou.remove("next-step")
+            if not falhou and sem_sucessor(ultimos, obrigatorios):
+                raise Fail(PASSO, "next-step substituído há mais de 30 min; ninguém assumiu a etapa: avise o chief")
+            if not falhou:
+                raise Fail(
+                    PASSO,
+                    "next-step substituído na fila: esperar e reconsultar com `crew.py pronto --pr %d`" % pr["number"],
+                )
     if falhou:
         raise Fail(PASSO, "o CI falhou em %s: conserte antes de pedir a revisão" % ", ".join(falhou))
     rodando = {nome for nome, v in por_nome.items() if v == "rodando"}

@@ -12,6 +12,7 @@ import {
   posts,
   quando,
   quandoFoi,
+  retomar,
   semana,
   numero,
   semanaToda,
@@ -33,15 +34,15 @@ function doMarcado(p) {
 }
 const ruim = (p) => p.saida?.falhas?.length || (situacao(p) === "marcado" && (naoSai(p) || notasDe(p.id).length));
 const LADOS = {
-  decidir: (p) => (p.estado === "aprovado" || p.mudou ? `${estadoDe(p)} · ${tempoDe([p])}` : tempoDe([p])),
+  decidir: (p) => (p.estado === "aprovado" || p.anterior ? `${estadoDe(p)} · ${tempoDe([p])}` : tempoDe([p])),
   marcado: doMarcado,
   saiu: (p) => `${quando(p)}${p.saida?.falhas?.length ? ` · ${limpo(p.saida.falhas.join(", "))}` : ""}`,
 };
 const lado = (p) => LADOS[situacao(p)]?.(p) ?? limpo(estadoDe(p));
 const linha = (p, antes = "") =>
   `<li>${mini(p) || '<i aria-hidden="true">Aa</i>'}<button data-a="focar" data-id="${limpo(p.id)}" aria-current="${p.id === S.ultimo}"><b>${limpo(titulo(p))}</b><small class="${ruim(p) ? "ruim" : ""}">${antes}${lado(p)}</small></button></li>`;
-const grupo = (estado, lista) =>
-  lista.length ? `<h3>${selo(estado)} ${lista.length}</h3><ul>${lista.map((p) => linha(p)).join("")}</ul>` : "";
+const grupo = (estado, lista, nome) =>
+  lista.length ? `<h3>${selo(estado, nome)} ${lista.length}</h3><ul>${lista.map((p) => linha(p)).join("")}</ul>` : "";
 
 function dia(d) {
   const dele = da("marcado")
@@ -53,6 +54,8 @@ function dia(d) {
   return `<li class="dia"><b>${nome}</b><span>${resto.replace(/^([2-9]|\d\d+) já saiu$/, "$1 já saíram")}</span></li>${dele.map((p) => linha(p)).join("")}`;
 }
 function semanaDaLista() {
+  if (!da("marcado").length)
+    return `<details><summary>Agenda · nada marcado</summary><ul class="semana">${semanaToda().map(dia).join("")}</ul></details>`;
   const depois = da("marcado").filter((p) => !semanaToda().includes(p.agenda.dia));
   return `<h3>${selo("marcado", "Próximos 7 dias")}</h3><ul class="semana">${semanaToda().map(dia).join("")}</ul>${depois.length ? `<h3>Mais para a frente</h3><ul>${depois.map((p) => linha(p, `${nomeDia(p.agenda.dia)}, `)).join("")}</ul>` : ""}`;
 }
@@ -61,15 +64,19 @@ function recusados() {
   const item = (r) =>
     `<li><b>${limpo(r.titulo)}</b>${r.guardado ? "" : `<button data-a="trazer" data-id="${limpo(r.id)}" ${S.semRede ? "disabled" : ""}>Trazer de volta</button>`}</li>`;
   return lista.length
-    ? `<h3>${selo("recusado")} ${lista.length}</h3><ul class="fora">${lista.map(item).join("")}</ul>`
+    ? `<details><summary>${selo("recusado", "Recusados")} ${lista.length}</summary><ul class="fora">${lista.map(item).join("")}</ul></details>`
     : "";
 }
 export function folhaLista() {
+  const fila = decidir();
   const saidos = da("saiu").sort((a, b) => (b.saiu_em || "").localeCompare(a.saiu_em || ""));
   const trava = S.semRede ? "disabled" : "";
   const chave = parado() ? "soltar" : "parar";
-  return `${topo("Tudo")}<div class="miolo lista">${["duvida", "falhou", "mao", "robo"].map((e) => grupo(e, da(e))).join("")}${grupo("decidir", decidir())}${grupo("mudando", da("mudando"))}
-    ${semanaDaLista()}${grupo("saiu", saidos)}${recusados()}</div>
+  return `${topo("Tudo")}<div class="miolo lista">${["duvida", "falhou", "mao", "robo"].map((e) => grupo(e, da(e))).join("")}${grupo(
+    "decidir",
+    fila.filter((p) => !retomar(p)),
+  )}${grupo("decidir", fila.filter(retomar), "Retomar")}${grupo("mudando", da("mudando"))}
+    ${semanaDaLista()}${recusados()}${grupo("saiu", saidos, "Já saiu")}</div>
     <div class="pe saidas"><button data-a="novos" ${trava}>Pedir 3 posts novos</button><button data-a="${chave}" ${trava}>${parado() ? "Voltar a enviar" : "Parar tudo"}</button></div>`;
 }
 

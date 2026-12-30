@@ -21,6 +21,25 @@ class Teto(Falha):
     pass
 
 
+def escrever_post(pasta, ident, fatos):
+    from scripts.aprender import papel
+
+    arquivo = pasta / "posts/revisar/posts.json"
+    with guarda.tranca(pasta / "posts"):
+        if not arquivo.exists():
+            guarda.trocar(arquivo, json.dumps({"posts": []}))
+    try:
+        return papel.escrever(pasta, papel.Pedido(ident, fatos), esperar_cota=False).strip()
+    except papel.neon.SemCotaAgora as erro:
+        raise Falha("Sem cota para escrever. Tente mais tarde.") from erro
+    except papel.ErroDoPapel as erro:
+        if "fonte de fora sem data" in str(erro):
+            raise Falha("Falta a data da fonte. Inclua a data na ideia.") from erro
+        raise Falha("Pedido de escrita inválido.") from erro
+    except papel.neon.ErroDoNeon as erro:
+        raise Falha("Escritor indisponível.") from erro
+
+
 def comando(modelo):
     desligado = ("--no-tools", "--no-mcp", "--no-session", "--no-context-files", "--no-skills", "--no-prompt-templates")
     return ["pi", "-p", "--model", modelo, *desligado, "--mode", "json", "--system-prompt", SISTEMA]

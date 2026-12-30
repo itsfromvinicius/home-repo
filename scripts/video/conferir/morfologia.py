@@ -32,11 +32,6 @@ def fechar(mascara, forma):
     return erodir(dilatar(mascara, forma), forma)
 
 
-def rotular(mascara, ligacao):
-    n, rot = cv2.connectedComponents(bits(mascara), connectivity=ligacao)
-    return rot, n - 1
-
-
 def objetos(mascara, ligacao):
     n, rot, estat, _ = cv2.connectedComponentsWithStats(bits(mascara), connectivity=ligacao)
     posicoes = np.flatnonzero(rot)
@@ -55,7 +50,7 @@ def caixas(mascara, ligacao):
     achadas = []
     for i in range(1, n):
         x, y, w, h = (int(v) for v in estat[i, :4])
-        primeiro = x + int(np.argmax(rot[y, x:x + w] == i))
+        primeiro = x + int(np.argmax(rot[y, x : x + w] == i))
         achadas.append((y, primeiro, slice(y, y + h), slice(x, x + w)))
     return [(a, b) for _, _, a, b in sorted(achadas, key=lambda t: t[:2])]
 
@@ -67,5 +62,5 @@ def lisos(s):
     for dy in range(3):
         for dx in range(3):
             if dy != 1 or dx != 1:
-                liso &= cheio[dy:dy + h, dx:dx + l] == s
+                liso &= cheio[dy : dy + h, dx : dx + l] == s
     return liso

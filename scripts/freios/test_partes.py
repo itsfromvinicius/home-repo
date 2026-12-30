@@ -11,7 +11,7 @@ from scripts.freios import partes
 from scripts.freios.contexto import carregar_json
 
 RAIZ = Path(__file__).resolve().parents[2]
-QUANTAS = 4
+QUANTAS = 5
 
 
 def ids(testes):

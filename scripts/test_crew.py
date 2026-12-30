@@ -369,7 +369,7 @@ class ProgressIsNotStalled(CrewCase):
     def stalled_when_the_screen_becomes(self, screen):
         meta = self.add_worker(at=utc_minutes_ago(30))
         self.herdr.screen = "before"
-        mark = hashlib.sha1(self.crew.progress_mark(meta).encode()).hexdigest()
+        mark = hashlib.sha1(self.crew.module("crew_alarmes").marca(meta).encode()).hexdigest()
         with open(os.path.join(self.state, "t-job", "watch.json"), "w") as f:
             json.dump(dict(progress=dict(mark=mark, at=minutes_ago(25))), f)
         self.herdr.screen = screen
