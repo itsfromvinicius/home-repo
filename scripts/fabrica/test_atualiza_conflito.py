@@ -1,0 +1,140 @@
+import json
+import subprocess
+from unittest.mock import patch
+
+from scripts.fabrica import atualiza_git as arvore
+from scripts.fabrica import atualiza_pr as pr
+from scripts.fabrica.apoio_atualiza_pr import AGORA, AUTOMATICO, REPO, AtualizaLocal
+
+FLUXO = ".github/workflows/agent-spec.yml"
+
+
+class Conflito(AtualizaLocal):
+    def setUp(self):
+        super().setUp()
+        self.avisos = []
+        self.despachos = []
+        self.gh.side_effect = self.github
+
+    def github(self, *args):
+        if args[:2] == ("workflow", "run"):
+            self.despachos.append(args[-1])
+        elif args == ("api", "user"):
+            return json.dumps({"login": "publicador"})
+        elif args[:3] == ("api", "--paginate", "--slurp"):
+            self.assertEqual(args[3], f"repos/{REPO}/issues/1/comments?per_page=100")
+            return json.dumps([[], self.avisos])
+        else:
+            self.assertEqual(args[:4], ("pr", "comment", "1", "--body"))
+            self.avisos.append({"user": {"login": "publicador"}, "body": args[4]})
+
+    def alterar(self, arquivo, texto):
+        arvore.git("checkout", "-q", "ramo-1")
+        head = self.commit(arquivo, texto)
+        self.enviar("ramo-1")
+        self.cliente.prs[1]["head"]["sha"] = head
+        return head
+
+    def conflito(self):
+        self.abrir(1, "compartilhado.txt", estado="DIRTY")
+        head = self.alterar(FLUXO, "novo fluxo")
+        self.principal("compartilhado.txt")
+        return head
+
+    def test_um_aviso_por_head_sem_despachar_nem_chamar_agente(self):
+        head = self.conflito()
+        self.assertEqual(self.rodada(), [])
+        self.principal("outro.txt")
+        self.assertEqual(self.rodada(), [])
+        self.assertEqual(self.despachos, [])
+        self.assertIsNone(pr.selecionar(self.cliente, 1, AUTOMATICO))
+        self.assertEqual(len(self.avisos), 1)
+        for trecho in (head, ".github", "chief"):
+            self.assertIn(trecho, self.avisos[0]["body"])
+        novo = self.alterar(FLUXO, "outra versão")
+        self.rodada()
+        self.assertEqual(len(self.avisos), 2)
+        self.assertIn(novo, self.avisos[1]["body"])
+        self.assertEqual(self.despachos, [])
+        self.assertEqual(self.remoto(1), novo)
+
+    def test_head_sem_o_fluxo_volta_a_despachar_o_conflito_comum(self):
+        self.conflito()
+        self.rodada()
+        arvore.git("checkout", "-q", "ramo-1")
+        arvore.git("rm", FLUXO)
+        self.alterar("outro.txt", "sem o fluxo")
+        self.rodada()
+        self.assertEqual(self.despachos, ["pr=1"])
+        self.assertEqual(len(self.avisos), 1)
+
+    def test_comentario_copiado_nao_silencia_o_publicador(self):
+        self.conflito()
+        self.rodada()
+        self.avisos[0]["user"]["login"] = "outra-pessoa"
+        self.rodada()
+        self.assertEqual(len(self.avisos), 2)
+        self.assertEqual(self.despachos, [])
+
+    def test_aviso_nao_segue_se_o_head_mudou_entre_as_etapas(self):
+        self.conflito()
+        fila = pr.preparar(self.cliente, AGORA)
+        self.alterar("novo.txt", "outra versão")
+        self.assertEqual(pr.aplicar(self.cliente, fila, "token"), [])
+        self.gh.assert_not_called()
+
+    def test_erro_ao_comparar_arvore_nao_vira_conflito_despachavel(self):
+        self.conflito()
+        erro = subprocess.CalledProcessError(128, "git diff")
+        with patch.object(arvore, "github_diferente", side_effect=erro), patch("builtins.print") as log:
+            self.assertEqual(self.rodada(), [])
+        self.assertIn("::warning::#1", str(log.call_args))
+        self.gh.assert_not_called()
+
+    def test_git_inconclusivo_nao_autoriza_despacho(self):
+        self.conflito()
+        for primeiro, segundo in ((128, ""), (1, "sem árvore\n")):
+            respostas = [subprocess.CompletedProcess([], primeiro), subprocess.CompletedProcess([], 1, segundo)]
+            with patch.object(arvore, "rodar", side_effect=respostas), self.assertRaises(arvore.Recusa):
+                arvore.prever(self.cliente.prs[1]["head"]["sha"], self.raiz)
+        self.gh.assert_not_called()
+
+    def test_conflito_no_proprio_fluxo_tambem_exige_o_chief(self):
+        self.abrir(1, FLUXO, estado="DIRTY")
+        self.principal(FLUXO)
+        self.rodada()
+        self.assertEqual(self.despachos, [])
+        self.assertEqual(len(self.avisos), 1)
+
+    def test_github_so_da_main_nao_impede_resolver_conflito_comum(self):
+        self.abrir(1, "compartilhado.txt", estado="DIRTY")
+        self.principal("compartilhado.txt")
+        self.principal(FLUXO)
+        self.rodada()
+        self.assertEqual(self.despachos, ["pr=1"])
+        self.assertEqual(self.avisos, [])
+
+    def test_merge_limpo_traz_fluxo_da_main_e_continua_publicavel(self):
+        head = self.abrir(1, estado="DIRTY")
+        base = self.principal(FLUXO)
+        self.assertEqual(len(self.rodada()), 1)
+        self.assertEqual(self.pais(1), [head, base])
+        self.gh.assert_not_called()
+
+    def test_merge_limpo_que_altera_github_continua_recusado_pelo_publicador(self):
+        head = self.abrir(1, FLUXO, estado="DIRTY")
+        self.principal()
+        self.assertEqual(self.rodada(), [])
+        self.assertEqual(self.remoto(1), head)
+        self.gh.assert_not_called()
+
+    def test_erro_ao_ler_comentarios_nao_despacha_nem_inventa_recibo(self):
+        self.conflito()
+        fila = pr.preparar(self.cliente, AGORA)
+        pr.despachar_conflitos(self.cliente, fila)
+        self.gh.side_effect = subprocess.CalledProcessError(1, "gh")
+        with patch("builtins.print") as log:
+            self.assertEqual(pr.aplicar(self.cliente, fila, "token"), [])
+        self.assertIn("::warning::#1", str(log.call_args))
+        self.assertEqual(self.despachos, [])
+        self.assertEqual(self.avisos, [])
