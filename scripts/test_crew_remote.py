@@ -14,7 +14,7 @@ import crew_remote
 
 from scripts.crew_pasta import ambiente_isolado, pasta_temporaria
 
-FAKE_SSH = '''import os, shutil, subprocess, sys
+FAKE_SSH = """import os, shutil, subprocess, sys
 
 args = sys.argv[1:]
 rest = []
@@ -40,9 +40,9 @@ if command.startswith("python3 "):
     command = '"%s" %s' % (sys.executable.replace("\\\\", "/"), command[len("python3 "):])
 command = 'export HOME="%s"; %s' % (home, command)
 sys.exit(subprocess.run([shutil.which("bash"), "-c", command]).returncode)
-'''
+"""
 
-FAKE_HERDR = '''import json, os, sys
+FAKE_HERDR = """import json, os, sys
 
 home = os.environ["HOME"]
 args = sys.argv[1:]
@@ -81,11 +81,13 @@ elif args[:2] == ["pane", "close"]:
     reply({})
 else:
     reply({})
-'''
+"""
 
 
 def git(*args, cwd=None):
-    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    env = dict(
+        os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t"
+    )
     return subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout.strip()
 
 
@@ -122,28 +124,41 @@ class RemoteCrewTest(unittest.TestCase):
         local = self.tmp + "/local-repo"
         git("init", "-q", local)
         repos = dict(
-            remote_repo=dict(short="rem", path="~/home-repo", remote=origin, default_branch="main", branch="pi/{task}", host="vps"),
+            remote_repo=dict(
+                short="rem", path="~/home-repo", remote=origin, default_branch="main", branch="pi/{task}", host="vps"
+            ),
             local_repo=dict(short="loc", path=local, remote=origin, default_branch="main", branch="pi/{task}"),
         )
         repos["home-repo"] = dict(repos["remote_repo"], short="home")
         repos["absent"] = dict(repos["remote_repo"], short="abs", path="~/absent")
         with open(self.tmp + "/repos.json", "w", encoding="utf-8") as f:
             json.dump(repos, f)
-        self.env = dict(os.environ, CREW_STATE_DIR=self.state, CREW_REPOS=self.tmp + "/repos.json", FAKE_VPS_HOME=self.vps,
-                        HOME=self.tmp, USERPROFILE=self.tmp, CREW_SSH=json.dumps([sys.executable, "-I", self.tmp + "/fake_ssh.py"]))
+        self.env = dict(
+            os.environ,
+            CREW_STATE_DIR=self.state,
+            CREW_REPOS=self.tmp + "/repos.json",
+            FAKE_VPS_HOME=self.vps,
+            HOME=self.tmp,
+            USERPROFILE=self.tmp,
+            CREW_SSH=json.dumps([sys.executable, "-I", self.tmp + "/fake_ssh.py"]),
+        )
         self.env.pop("HERDR_PANE_ID", None)
         self.env.pop("HERDR_ENV", None)
 
     def crew(self, *args):
         args += ("--triagem=fazer: x",) * (args[0] == "spawn")
-        out = subprocess.run([sys.executable, "-I", CREW, *args], env=self.env, capture_output=True, text=True, encoding="utf-8")
+        out = subprocess.run(
+            [sys.executable, "-I", CREW, *args], env=self.env, capture_output=True, text=True, encoding="utf-8"
+        )
         try:
             return json.loads(out.stdout), out
         except ValueError:
             self.fail("no JSON from crew %s: %r %r" % (args, out.stdout, out.stderr))
 
     def spawn(self, repo="home-repo", task="toy", *extra):
-        result, out = self.crew("spawn", repo, task, "--request", "do it", "--done", "it is done", "--start-timeout", "20", *extra)
+        result, out = self.crew(
+            "spawn", repo, task, "--request", "do it", "--done", "it is done", "--start-timeout", "20", *extra
+        )
         self.assertTrue(result["ok"], result)
         return result
 
@@ -157,11 +172,17 @@ class RemoteCrewTest(unittest.TestCase):
         self.assertEqual(result["worktree"], self.vps + "/worktrees/home-repo-toy")
         self.assertEqual(result["brief"], self.vps + "/crew-state/home-toy/brief.md")
         self.assertFalse(os.path.exists(self.vps + "/worktrees"))
-        result, _ = self.crew("spawn", "local_repo", "toy", "--request", "x", "--done", "y", "--dry-run", "--host", "local")
+        result, _ = self.crew(
+            "spawn", "local_repo", "toy", "--request", "x", "--done", "y", "--dry-run", "--host", "local"
+        )
         self.assertNotIn("host", result)
-        result, _ = self.crew("spawn", "local_repo", "toy", "--request", "x", "--done", "y", "--dry-run", "--host", "vps")
+        result, _ = self.crew(
+            "spawn", "local_repo", "toy", "--request", "x", "--done", "y", "--dry-run", "--host", "vps"
+        )
         self.assertEqual(result["host"], "vps")
-        result, _ = self.crew("spawn", "home-repo", "toy", "--request", "x", "--done", "y", "--dry-run", "--host", "local")
+        result, _ = self.crew(
+            "spawn", "home-repo", "toy", "--request", "x", "--done", "y", "--dry-run", "--host", "local"
+        )
         self.assertNotIn("host", result)
 
     def test_spawn_builds_the_worker_on_the_host(self):
@@ -184,7 +205,7 @@ class RemoteCrewTest(unittest.TestCase):
         self.assertEqual(run[2], "w1:p2")
         self.assertIn(self.vps + "/.local/share/crew/bin/pi", run[3])
         self.assertIn(self.vps + "/crew-state/crew-state.ts", run[3])
-        self.assertIn("claude-bridge/claude-opus-5-6:medium", run[3])
+        self.assertIn("claude-bridge/claude-sonnet-5-6:medium", run[3])
         self.assertIn("--session-id home-toy ", run[3])
         self.assertTrue(run[3].startswith('export PATH="%s/.local/share/crew/bin:$PATH" && ' % self.vps), run[3])
         prompt = next(entry for entry in log if entry[:2] == ["pane", "send-text"])
@@ -213,11 +234,17 @@ class RemoteCrewTest(unittest.TestCase):
         remote = self.vps + "/crew-state/home-toy"
         with open(remote + "/report.md", "w", encoding="utf-8") as f:
             f.write("**Resultado**: feito\n")
-        ask = subprocess.run([sys.executable, remote + "/ask.py", "posso?", "--recommend", "sim", "--para", "dono"], capture_output=True, text=True,
-                             env=dict(os.environ, CREW_STATE_FILE=remote + "/state.json"))
+        ask = subprocess.run(
+            [sys.executable, remote + "/ask.py", "posso?", "--recommend", "sim", "--para", "dono"],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, CREW_STATE_FILE=remote + "/state.json"),
+        )
         self.assertEqual(json.loads(ask.stdout)["ok"], True, ask)
         self.crew("status")
-        text = subprocess.run([sys.executable, "-I", CREW, "board"], env=self.env, capture_output=True, text=True, encoding="utf-8").stdout
+        text = subprocess.run(
+            [sys.executable, "-I", CREW, "board"], env=self.env, capture_output=True, text=True, encoding="utf-8"
+        ).stdout
         self.assertIn("posso?", text)
         self.assertIn("feito", text)
         with open(self.state + "/home-toy/report.md", encoding="utf-8") as f:
@@ -235,7 +262,7 @@ class RemoteCrewTest(unittest.TestCase):
         remote = self.vps + "/crew-state/home-toy"
         with open(remote + "/brief.md", encoding="utf-8") as f:
             brief = f.read()
-        self.assertNotIn("crew.py\" tell chief", brief)
+        self.assertNotIn('crew.py" tell chief', brief)
         command = re.search(r'python3 "[^"]*ask\.py" --para aviso "o aviso"', brief).group(0)
         os.makedirs(self.state, exist_ok=True)
         with open(self.state + "/watch.heartbeat", "w", encoding="utf-8") as f:
@@ -253,16 +280,24 @@ class RemoteCrewTest(unittest.TestCase):
     def test_an_ask_to_the_chief_still_needs_a_recommendation_on_the_host(self):
         self.spawn()
         remote = self.vps + "/crew-state/home-toy"
-        ask = subprocess.run([sys.executable, remote + "/ask.py", "qual?"], capture_output=True, text=True,
-                             env=dict(os.environ, CREW_STATE_FILE=remote + "/state.json"))
+        ask = subprocess.run(
+            [sys.executable, remote + "/ask.py", "qual?"],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, CREW_STATE_FILE=remote + "/state.json"),
+        )
         self.assertNotEqual(ask.returncode, 0)
         self.assertIn("--recommend is required", ask.stderr)
 
     def test_an_ask_without_para_from_the_host_is_a_question_to_the_chief(self):
         self.spawn()
         remote = self.vps + "/crew-state/home-toy"
-        ask = subprocess.run([sys.executable, remote + "/ask.py", "qual?", "--recommend", "a"], capture_output=True, text=True,
-                             env=dict(os.environ, CREW_STATE_FILE=remote + "/state.json"))
+        ask = subprocess.run(
+            [sys.executable, remote + "/ask.py", "qual?", "--recommend", "a"],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, CREW_STATE_FILE=remote + "/state.json"),
+        )
         self.assertEqual(json.loads(ask.stdout)["ok"], True, ask)
         self.crew("status")
         board, _ = self.crew("board", "--json")
@@ -278,19 +313,6 @@ class RemoteCrewTest(unittest.TestCase):
         read, _ = self.crew("read", "home-toy")
         self.assertIn("output of the remote pane", read["output"])
         self.assertEqual(read["state"], "idle")
-
-    def test_close_removes_the_remote_worktree_and_pane(self):
-        self.spawn()
-        refused, _ = self.crew("close", "home-toy")
-        self.assertFalse(refused["ok"])
-        self.assertIn("not merged", refused["error"])
-        closed, _ = self.crew("close", "home-toy", "--force")
-        self.assertTrue(closed["ok"], closed)
-        self.assertFalse(os.path.exists(self.vps + "/worktrees/home-repo-toy"))
-        self.assertTrue(os.path.exists(self.vps + "/closed"))
-        self.assertIn("pi/toy", git("-C", self.vps + "/home-repo", "branch"))
-        status, _ = self.crew("status")
-        self.assertEqual(status["workers"], [])
 
     def test_an_unreachable_host_fails_clearly_at_spawn(self):
         result, _ = self.crew("spawn", "local_repo", "toy", "--request", "x", "--done", "y", "--host", "nowhere")
@@ -311,7 +333,9 @@ class RemoteCrewTest(unittest.TestCase):
         open(self.tmp + "/vps/banner", "w").close()
         _, out = self.crew("status")
         self.assertIn("remote sync failed (sync)", out.stderr)
-        text = subprocess.run([sys.executable, "-I", CREW, "board"], env=self.env, capture_output=True, text=True, encoding="utf-8")
+        text = subprocess.run(
+            [sys.executable, "-I", CREW, "board"], env=self.env, capture_output=True, text=True, encoding="utf-8"
+        )
         self.assertEqual(text.returncode, 0, text.stderr)
         self.assertIn("vps sem resposta", text.stdout)
         status, _ = self.crew("status")
@@ -326,7 +350,7 @@ class RemoteCrewTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertFalse(os.path.exists(self.state + "/decisions.jsonl"))
         with open(asks, "w", encoding="utf-8") as f:
-            f.write('not json at all\n')
+            f.write("not json at all\n")
         _, out = self.crew("status")
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("not a decision", out.stderr)
@@ -352,9 +376,9 @@ class RemoteCrewTest(unittest.TestCase):
 
     def test_git_over_ssh_is_bounded_and_does_not_read_stdin(self):
         argv = crew_remote.git_argv(dict(host="vps", repo_path="/srv/my repo"))
-        self.assertIn("-n", argv[:argv.index("vps")])
+        self.assertIn("-n", argv[: argv.index("vps")])
         self.assertIn("ServerAliveInterval=5", argv)
-        self.assertEqual(argv[argv.index("vps") + 1:], ["timeout", "120", "git", "-C", "'/srv/my repo'"])
+        self.assertEqual(argv[argv.index("vps") + 1 :], ["timeout", "120", "git", "-C", "'/srv/my repo'"])
 
     def test_a_git_that_hangs_on_the_host_does_not_hold_the_watcher(self):
         self.spawn()

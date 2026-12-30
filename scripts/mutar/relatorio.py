@@ -1,0 +1,138 @@
+import json
+from pathlib import Path
+
+CAMPOS = ("arquivo", "codigo", "mutacao", "motivo")
+TESTADOS = ("morto", "vivo", "aceito")
+TESTES_NA_TELA = 6
+
+
+def ler_equivalentes(caminho):
+    try:
+        entradas = json.loads(Path(caminho).read_text(encoding="utf-8")) if Path(caminho).exists() else []
+    except ValueError as erro:
+        return [], [f"{caminho} não é JSON: {erro}"]
+    if not isinstance(entradas, list):
+        return [], [f"{caminho} tem de ser uma lista"]
+    boas, ruins = [], []
+    for posicao, entrada in enumerate(entradas, 1):
+        campos = entrada if isinstance(entrada, dict) else {}
+        faltam = [c for c in CAMPOS if not (isinstance(campos.get(c), str) and campos[c].strip())]
+        if faltam == ["mutacao"] and campos.get("mutacao") == "":
+            faltam = []
+        if faltam:
+            ruins.append(f"equivalentes.json, entrada {posicao}: vazio ou ausente: {', '.join(faltam)}")
+        else:
+            boas.append(entrada)
+    return boas, ruins
+
+
+def _chave(item):
+    return item["arquivo"], item["codigo"].strip(), item["mutacao"].strip()
+
+
+def aceitar(mutantes, equivalentes, fontes, mudadas):
+    motivos = {_chave(e): e["motivo"] for e in equivalentes}
+    vistas = set()
+    for mutante in mutantes:
+        chave = _chave(mutante)
+        vistas.add(chave)
+        if mutante["estado"] == "vivo" and chave in motivos:
+            mutante.update(estado="aceito", motivo=motivos[chave])
+    avisos = []
+    for entrada in equivalentes:
+        arquivo, codigo, _ = _chave(entrada)
+        linhas = [n for n, linha in enumerate(fontes.get(arquivo, []), 1) if linha.strip() == codigo]
+        conferida = bool(set(linhas) & mudadas.get(arquivo, set())) and _chave(entrada) not in vistas
+        if arquivo in fontes and (not linhas or conferida):
+            avisos.append(f"equivalentes.json: não casa com mais nada: {arquivo}: {codigo}")
+    return avisos
+
+
+def contar(dados, estado):
+    return sum(m["estado"] == estado for m in dados["mutantes"])
+
+
+def reprovacoes(dados):
+    motivos = list(dados["problemas"])
+    testados = sum(contar(dados, estado) for estado in TESTADOS)
+    if dados["mutantes"] and not testados:
+        motivos.append("zero mutantes testados")
+    if contar(dados, "nao_rodado"):
+        motivos.append(f"{contar(dados, 'nao_rodado')} mutantes das linhas mudadas não rodaram")
+    if contar(dados, "vivo"):
+        motivos.append(f"{contar(dados, 'vivo')} sobreviventes sem motivo")
+    return motivos
+
+
+def _nomes(testes):
+    mais = len(testes) - TESTES_NA_TELA
+    return ", ".join(testes[:TESTES_NA_TELA]) + (f" e mais {mais}" if mais > 0 else "")
+
+
+def _da_repeticao(item):
+    feita = item.get("repeticao")
+    if not feita:
+        return []
+    testes = feita["testes"]
+    return [
+        f"  repetição dos {feita['sobreviventes']} sobreviventes com os testes de quem importa o arquivo "
+        f"({len(testes)} a mais): {_nomes(testes)}"
+    ]
+
+
+def _do_arquivo(item):
+    linhas = ",".join(f"{a}" if a == b else f"{a}-{b}" for a, b in item["linhas"])
+    nomes = _nomes(item["testes"])
+    total = (
+        "" if item.get("no_arquivo") is None else f"; {item['nas_linhas']} de {item['no_arquivo']} mutantes do arquivo"
+    )
+    return f"{item['arquivo']}, linhas {linhas}{total}; testes ({len(item['testes'])}): {nomes or 'nenhum'}"
+
+
+def _nota(dados):
+    testados = sum(contar(dados, estado) for estado in TESTADOS)
+    if not testados:
+        return []
+    mortos = contar(dados, "morto")
+    partes = [f"Nota: {mortos} de {testados} mortos ({mortos * 100 // testados}%)"]
+    por_tempo = sum(m.get("por_tempo", False) for m in dados["mutantes"])
+    partes += [
+        f"{por_tempo} mortos por tempo",
+        f"{contar(dados, 'aceito')} aceitos com motivo",
+        f"{contar(dados, 'invalido')} inválidos",
+    ]
+    return [", ".join(partes) + f", {dados['segundos']:.0f} s"]
+
+
+def _do_mutante(mutante, titulo):
+    linhas = [f"{titulo}: {mutante['arquivo']}:{mutante['linha']} [{mutante['operador']}]"]
+    linhas += [f"  - {mutante['codigo']}", f"  + {mutante['mutacao']}"]
+    if mutante.get("motivo"):
+        linhas.append(f"  motivo: {mutante['motivo']}")
+    return linhas
+
+
+def texto(dados):
+    linhas = [f"Mutação só nas linhas mudadas contra {dados['base'][:10]}"]
+    for item in dados["arquivos"]:
+        linhas += [_do_arquivo(item), *_da_repeticao(item)]
+    linhas += _nota(dados)
+    for mutante in dados["mutantes"]:
+        if mutante["estado"] == "vivo":
+            linhas += _do_mutante(mutante, "Sobreviveu")
+        elif mutante["estado"] == "aceito":
+            linhas += _do_mutante(mutante, "Aceito")
+    linhas += [f"AVISO: {aviso}" for aviso in dados["avisos"]]
+    if dados["nao_conferidos"]:
+        linhas.append(f"NÃO conferi (linguagem sem ferramenta): {', '.join(dados['nao_conferidos'])}")
+    motivos = reprovacoes(dados)
+    linhas += [f"REPROVADO: {motivo}" for motivo in motivos]
+    if not motivos and not dados["mutantes"]:
+        linhas.append("Sem linha de código mutável na mudança: nada foi mutado e não há nota.")
+    elif not motivos:
+        linhas.append("APROVADO")
+    return "\n".join(linhas)
+
+
+def codigo_de_saida(dados):
+    return 1 if reprovacoes(dados) else 0

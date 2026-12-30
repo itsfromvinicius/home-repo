@@ -1,0 +1,38 @@
+[
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "vivos = [m for m in dados[\"mutantes\"] if m[\"arquivo\"] == arquivo and m[\"estado\"] == \"vivo\"]",
+    "mutacao": "vivos = [m for m in dados[\"mutantes\"] if m[\"arquivo\"] == arquivo and m[\"estado\"] >= \"vivo\"]",
+    "motivo": "vivo é o maior dos estados em ordem alfabética, então >= e == escolhem os mesmos"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "com_vivos = sorted({m[\"arquivo\"] for m in dados[\"mutantes\"] if m[\"estado\"] == \"vivo\"})",
+    "mutacao": "com_vivos = sorted({m[\"arquivo\"] for m in dados[\"mutantes\"] if m[\"estado\"] >= \"vivo\"})",
+    "motivo": "vivo é o maior dos estados em ordem alfabética, então >= e == escolhem os mesmos"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "if time.monotonic() < rodada.fim:",
+    "mutacao": "if time.monotonic() <= rodada.fim:",
+    "motivo": "só difere se o relógio cair exatamente no instante do prazo"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "if sem_resposta and time.monotonic() >= rodada.fim:",
+    "mutacao": "if sem_resposta and time.monotonic() > rodada.fim:",
+    "motivo": "só difere se o relógio cair exatamente no instante do prazo"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "@dataclass(frozen=True)",
+    "mutacao": "@dataclass(frozen=False)",
+    "motivo": "nada reatribui campo depois de criado; congelar só protege quem vier depois"
+  },
+  {
+    "arquivo": "scripts/mutar/ligados.py",
+    "codigo": "achados = grafo.diretos({arquivo} | importadores) + grafo.pelo_nome(arquivo)",
+    "mutacao": "achados = grafo.diretos({arquivo} ^ importadores) + grafo.pelo_nome(arquivo)",
+    "motivo": "só difere se o arquivo importar a si mesmo"
+  }
+]

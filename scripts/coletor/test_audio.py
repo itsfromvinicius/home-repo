@@ -136,7 +136,9 @@ class Transcricao(Base):
 
     def test_lote_cheio_devolve_a_vez_e_continua(self):
         falas = {f"{numero}".encode(): f"fala {numero}" for numero in range(5)}
-        linhas = "".join(f"03/01/2026 10:0{numero} - Dona: {M}a{numero}.opus (arquivo anexado)\n" for numero in range(5))
+        linhas = "".join(
+            f"03/01/2026 10:0{numero} - Dona: {M}a{numero}.opus (arquivo anexado)\n" for numero in range(5)
+        )
         self.empacotar("Bia", linhas, **{f"a{numero}": f"{numero}".encode() for numero in range(5)})
         with mock.patch.object(audio.transcrever, "__defaults__", (2,)):
             self.rodar("--audios", motor=Motor(falas))
@@ -237,16 +239,24 @@ class QueNaoAbre(Base):
 
     def test_com_audio_novo_tenta_de_novo_e_so_falha_pelo_novo(self):
         self.rodada({b"dois": "segue"})
-        self.empacotar("Bia", CONVERSA + f"03/01/2026 10:00 - Dona: {M}tres.opus (arquivo anexado)\n",
-                       um=b"um", dois=b"dois", tres=b"tres")
+        self.empacotar(
+            "Bia",
+            CONVERSA + f"03/01/2026 10:00 - Dona: {M}tres.opus (arquivo anexado)\n",
+            um=b"um",
+            dois=b"dois",
+            tres=b"tres",
+        )
         self.assertEqual(self.rodada({b"tres": "novo"}), (0, [b"um", b"tres"]))
-        self.empacotar("Bia", CONVERSA + f"03/01/2026 11:00 - Dona: {M}ruim.opus (arquivo anexado)\n",
-                       um=b"um", ruim=b"ruim")
+        self.empacotar(
+            "Bia", CONVERSA + f"03/01/2026 11:00 - Dona: {M}ruim.opus (arquivo anexado)\n", um=b"um", ruim=b"ruim"
+        )
         self.assertEqual(self.rodada({b"um": "abriu"}), (1, [b"um", b"ruim"]))
         self.assertIn("abriu", self.guardados())
 
     def test_falha_num_lote_cheio_nao_se_perde(self):
-        linhas = "".join(f"03/01/2026 10:0{numero} - Dona: {M}a{numero}.opus (arquivo anexado)\n" for numero in range(3))
+        linhas = "".join(
+            f"03/01/2026 10:0{numero} - Dona: {M}a{numero}.opus (arquivo anexado)\n" for numero in range(3)
+        )
         self.empacotar("Bia", linhas, a0=b"0", a1=b"1", a2=b"2")
         with mock.patch.object(audio.transcrever, "__defaults__", (1,)):
             self.assertEqual(self.rodada({b"1": "um", b"2": "dois"})[0], 1)
@@ -267,7 +277,6 @@ class Passageira(Base):
         self.assertEqual(self.rodar("--audios", motor=SemMemoria())[0], 1)
         self.assertEqual(self.rodar("--audios")[0], 0)
         self.assertEqual(len(self.guardados()), 2)
-
 
     def test_conversor_quebrado_nao_marca_audio_nenhum(self):
         with mock.patch.object(audio, "_amostras", side_effect=audio.AudioRuim):
@@ -339,7 +348,17 @@ class Conversao(unittest.TestCase):
     def som(self, *formato, segundos=60):
         with tempfile.TemporaryDirectory() as pasta:
             destino = Path(pasta) / f"tom.{formato[0]}"
-            tom = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=duration={segundos}", *formato[1:], str(destino)]
+            tom = [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                f"sine=duration={segundos}",
+                *formato[1:],
+                str(destino),
+            ]
             subprocess.run(tom, capture_output=True, check=True)
             return destino.read_bytes()
 

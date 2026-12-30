@@ -6,10 +6,13 @@ import sys
 from pathlib import Path
 
 from scripts.freios import saida_utf8
+from scripts.freios.achados import ErroDeAchado, ler_dados, linhas_dos_achados, veredito
+from scripts.freios.achados_issues import abrir_issues
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import (
     ATENCOES,
     FRASE,
+    PROVA_DEPOIS,
     SECAO_DA_PROVA,
     VEREDITO_LIMPO,
     Pr,
@@ -18,13 +21,22 @@ from scripts.freios.registro_da_pr import (
     falta_da_revisao,
     pr_lida,
 )
-from scripts.freios.registro_texto import SHA_INTEIRO, fim_da_secao, indice_da_secao, linhas_do_corpo, sem_caixa_nem_acento
+from scripts.freios.registro_texto import (
+    SHA_INTEIRO,
+    fim_da_secao,
+    indice_da_secao,
+    linhas_do_corpo,
+    sem_caixa_nem_acento,
+)
 
-PROVA_PARCIAL = "BLOQUEADA-parcial"
+MARCAS_DE_COBERTURA = {"total": FRASE, "parcial": "BLOQUEADA-parcial", "depois": PROVA_DEPOIS}
 RISCOS = {sem_caixa_nem_acento(atencao): atencao for atencao in ATENCOES}
 DESCRICAO = (
     "Publica na PR o registro da revisão independente (como uma revisão do tipo comentário, que roda o check "
     "Registro da PR de novo) e a seção Prova real do corpo, sempre com o head lido do GitHub. "
+    "Na revisão, o veredito sai de --achados, um arquivo JSON com a lista ([] se não houver) de objetos com arquivo, "
+    "linha, oque, repeticao (0 a 5), perigo (1 a 5) e prova (opcionais: seguranca, classe). Nota = repeticao × perigo; "
+    '5 ou mais, ou perigo 5, dá FINDINGS; o resto é CLEAN e vira issue "bug P3". '
     "Sem --publicar é um ensaio: mostra o texto e o que o check diria depois."
 )
 
@@ -36,31 +48,43 @@ def ler_argumentos(argv):
     analisador.add_argument("--head", help="SHA inteiro do commit revisado ou provado")
     analisador.add_argument("--autor", help="quem escreveu a mudança")
     analisador.add_argument("--revisor", help="quem revisou; não é o autor nem quem abriu a PR")
+    analisador.add_argument(
+        "--muda-produto", choices=["sim", "não", "dúvida"], help="avaliação independente do efeito sobre o usuário"
+    )
+    analisador.add_argument("--exige-pessoa", choices=["sim", "não", "dúvida"], help="veto independente à mescla")
     analisador.add_argument("--risco", help="o risco que o revisor viu: baixa, media ou alta")
-    analisador.add_argument("--veredito", default=VEREDITO_LIMPO)
-    analisador.add_argument("--cobertura", choices=["total", "parcial"], help="total escreve a frase da prova real")
-    analisador.add_argument("--nota", help="arquivo de Markdown que entra depois das linhas do registro")
+    analisador.add_argument("--achados", help="arquivo JSON com a lista de achados; o veredito sai da conta deles")
+    analisador.add_argument(
+        "--cobertura",
+        choices=MARCAS_DE_COBERTURA,
+        help="total: prova rodada; parcial: bloqueia; depois: nota com Provado agora, Primeiro caso real e Como desfazer",
+    )
+    analisador.add_argument(
+        "--nota", help="arquivo de Markdown: notas livres da revisão (não mudam o veredito) ou o texto da prova"
+    )
     analisador.add_argument("--repo", help="<dono/repo>; padrão: GITHUB_REPOSITORY")
     analisador.add_argument("--publicar", action="store_true", help="escreve no GitHub")
     return analisador.parse_args(argv)
 
 
-def registro_da_revisao(args, head, nota):
+def registro_da_revisao(args, head, achados, nota):
     linhas = [
         "Registro de revisão independente",
         "",
-        f"Veredito: {args.veredito}",
+        f"Veredito: {veredito(achados)}",
         f"Head: {head}",
         f"Autor: {args.autor}",
         f"Revisor: {args.revisor}",
         f"Risco: {RISCOS[sem_caixa_nem_acento(args.risco)]}",
+        *([f"Muda o produto: {args.muda_produto}"] if args.muda_produto else []),
+        f"Exige pessoa: {args.exige_pessoa or 'dúvida'}",
+        *linhas_dos_achados(achados),
     ]
-    return "\n".join(linhas + (["", nota.strip()] if nota else []))
+    return "\n".join(linhas + (["", "Notas:", "", nota.strip()] if nota else []))
 
 
 def secao_da_prova(head, cobertura, nota):
-    frase = FRASE if cobertura == "total" else PROVA_PARCIAL
-    linhas = [f"## {SECAO_DA_PROVA}", "", frase, f"Head: {head}"]
+    linhas = [f"## {SECAO_DA_PROVA}", "", MARCAS_DE_COBERTURA[cobertura], f"Head: {head}"]
     return "\n".join(linhas + (["", nota.strip()] if nota else []))
 
 
@@ -74,12 +98,12 @@ def corpo_com_a_prova(corpo, secao):
 
 
 def falta_dos_argumentos(args, head_da_pr):
-    pedidos = {"revisao": ("head", "autor", "revisor", "risco"), "prova": ("head", "cobertura")}
+    pedidos = {"revisao": ("head", "autor", "revisor", "risco", "achados"), "prova": ("head", "cobertura")}
     faltam = [f"--{nome}" for nome in pedidos.get(args.comando, ()) if not getattr(args, nome)]
     if faltam:
         return f"{args.comando} pede {', '.join(faltam)}"
     if args.risco and sem_caixa_nem_acento(args.risco) not in RISCOS:
-        return f"--risco é baixa, media ou alta; veio \"{args.risco}\""
+        return f'--risco é baixa, media ou alta; veio "{args.risco}"'
     return falta_do_head_informado(args.head, head_da_pr)
 
 
@@ -87,7 +111,7 @@ def falta_do_head_informado(informado, head_da_pr):
     if informado is None or informado.strip().lower() == head_da_pr:
         return None
     if not SHA_INTEIRO.match(informado.strip().lower()):
-        return f"--head pede o SHA inteiro, de 40 caracteres (git rev-parse HEAD); veio \"{informado}\""
+        return f'--head pede o SHA inteiro, de 40 caracteres (git rev-parse HEAD); veio "{informado}"'
     return (
         f"o head informado é {informado}, e o head da PR agora é {head_da_pr}: "
         "um commit novo muda o head, e o que valia para o anterior não vale; revise ou prove o head novo"
@@ -95,18 +119,22 @@ def falta_do_head_informado(informado, head_da_pr):
 
 
 def plano_da_revisao(args, pr, nota):
-    comentario = registro_da_revisao(args, pr.head, nota)
-    falta = args.veredito == VEREDITO_LIMPO and falta_da_revisao([*pr.registros, comentario], pr.head, pr.autor)
+    try:
+        achados = ler_dados(Path(args.achados).read_text(encoding="utf-8"))
+    except ErroDeAchado as erro:
+        return {"recusa": str(erro)}
+    comentario = registro_da_revisao(args, pr.head, achados, nota)
+    falta = veredito(achados) == VEREDITO_LIMPO and falta_da_revisao([*pr.registros, comentario], pr.head, pr.autor)
     if falta:
         return {"recusa": f"o check não aceitaria este registro: {falta}"}
     depois = Pr(**{**pr.__dict__, "registros": [*pr.registros, comentario]})
-    return {"texto": comentario, "depois": depois, "onde": "O registro da revisão"}
+    return {"texto": comentario, "depois": depois, "onde": "O registro da revisão", "achados": achados}
 
 
 def plano_da_prova(args, pr, nota):
     secao = secao_da_prova(pr.head, args.cobertura, nota)
     corpo = corpo_com_a_prova(pr.corpo, secao)
-    falta = args.cobertura == "total" and falta_da_prova(corpo, pr.head)
+    falta = args.cobertura != "parcial" and falta_da_prova(corpo, pr.head)
     if falta:
         return {"recusa": f"o check não aceitaria esta prova: {falta}"}
     depois = Pr(**{**pr.__dict__, "corpo": corpo})
@@ -117,6 +145,8 @@ def gravar(cliente, args, plano, head):
     if args.comando == "revisao":
         corpo = {"body": plano["texto"], "event": "COMMENT", "commit_id": head}
         cliente.pedir("POST", f"pulls/{args.pr}/reviews", corpo)
+        for url in abrir_issues(cliente, plano["achados"], args.pr):
+            print(f"Achado abaixo do corte, registrado em {url}")
     else:
         cliente.pedir("PATCH", f"pulls/{args.pr}", {"body": plano["corpo"]})
 

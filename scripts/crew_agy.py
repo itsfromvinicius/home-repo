@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import shlex
@@ -24,21 +25,42 @@ ERRO_PASSAGEIRO = "invalid model selection"
 BATIDA = 30
 
 
+class SemPreservar(Exception):
+    pass
+
+
 def eh_agy(modelo):
     return modelo.startswith(PREFIXO)
 
 
 def pedido_do_worker(meta, contexto):
-    return ("# Pedido\n\n%s\n%s\n## Pronto quando\n\n%s\n\nTrabalhe em %s. Sua última mensagem é o relatório final: diga o que fez e o que verificou.\n"
-            % (meta["request"], contexto, meta["done_when"], meta["worktree"]))
+    resultado = crew.BRIEF.split("## O que mudou\n", 1)[1].split("\n## ", 1)[0]
+    return (
+        "# Pedido\n\n%s\n%s\n## Pronto quando\n\n%s\n\nTrabalhe em %s. Sua última mensagem é o relatório final: %s\n"
+        % (meta["request"], contexto, meta["done_when"], meta["worktree"], resultado)
+    )
 
 
 def comando(meta):
     pasta = os.path.dirname(meta["state_file"])
-    caminhos = [sys.executable, os.path.abspath(__file__), meta["state_file"], pasta, meta["worktree"], os.path.join(pasta, "pedido.md")]
+    caminhos = [
+        sys.executable,
+        os.path.abspath(__file__),
+        meta["state_file"],
+        pasta,
+        meta["worktree"],
+        os.path.join(pasta, "pedido.md"),
+    ]
     interpretador, script, estado_, pasta_, worktree, pedido = (shlex.quote(crew.posix(c)) for c in caminhos)
     return "%s %s --estado %s --pasta %s --worktree %s --modelo %s --pedido %s" % (
-        interpretador, script, estado_, pasta_, worktree, shlex.quote(meta["model"][len(PREFIXO):]), pedido)
+        interpretador,
+        script,
+        estado_,
+        pasta_,
+        worktree,
+        shlex.quote(meta["model"][len(PREFIXO) :]),
+        pedido,
+    )
 
 
 def subir(meta, contexto, espera):
@@ -79,16 +101,73 @@ def registrar_linhas(linhas, saida, args):
 
 
 def uma_vez(args, saida, casa):
-    argv = [os.path.join(casa, "bin", "agy"), "-p", "Leia o arquivo %s e siga-o." % args.pedido, "--model", args.modelo,
-            "--dangerously-skip-permissions", "--add-dir", args.worktree, "--output-format", "stream-json"]
-    proc = subprocess.Popen(argv, cwd=args.worktree, env=agy_contas.ambiente(casa), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    argv = [
+        os.path.join(casa, "bin", "agy"),
+        "-p",
+        "Leia o arquivo %s e siga-o." % args.pedido,
+        "--model",
+        args.modelo,
+        "--dangerously-skip-permissions",
+        "--add-dir",
+        args.worktree,
+        "--output-format",
+        "stream-json",
+    ]
+    proc = subprocess.Popen(
+        argv,
+        cwd=args.worktree,
+        env=agy_contas.ambiente(casa),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+    )
     with proc:
         return agy_contas.ler_saida(registrar_linhas(proc.stdout, saida, args))
 
 
 def texto_do_relatorio(final):
     corpo = ((final or {}).get("result") or {}).get("response")
-    return corpo if isinstance(corpo, str) and corpo.strip() else "O agy terminou sem uma resposta final legível; veja saida.jsonl nesta pasta.\n"
+    return (
+        corpo
+        if isinstance(corpo, str) and corpo.strip()
+        else "O agy terminou sem uma resposta final legível; veja saida.jsonl nesta pasta.\n"
+    )
+
+
+def resumo(caminho):
+    with open(caminho, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def marca_do_final(relatorio):
+    return relatorio + ".sha256"
+
+
+def escrito_pelo_wrapper(relatorio):
+    try:
+        with open(marca_do_final(relatorio), encoding="utf-8") as f:
+            return f.read() == resumo(relatorio)
+    except (FileNotFoundError, UnicodeDecodeError):
+        return False
+
+
+def guardar_documento(relatorio, guardados):
+    try:
+        if not os.path.exists(relatorio) or escrito_pelo_wrapper(relatorio):
+            return
+        destino = os.path.join(os.path.dirname(relatorio), "report-worker-%d.md" % time.time_ns())
+        os.rename(relatorio, destino)
+    except OSError as erro:
+        raise SemPreservar("não consegui preservar %s: %s" % (relatorio, erro)) from erro
+    guardados.append(destino)
+
+
+def citar(texto, guardados):
+    if not guardados:
+        return texto
+    caminhos = "\n".join(guardados)
+    return "%s\n\nDocumento do worker preservado à parte, fora deste relatório:\n%s\n" % (texto.rstrip("\n"), caminhos)
 
 
 def passageiro(final):
@@ -101,25 +180,48 @@ def bater(args, parar):
         estado(args.estado, "working", 0, os.getpid())
 
 
-def rodar(args):
-    estado(args.estado, "working", 0, os.getpid())
-    parar = threading.Event()
-    batedor = threading.Thread(target=bater, args=(args, parar), daemon=True)
-    batedor.start()
+def tentar_ate_responder(args, depois_de_cada):
+    def tentativa(casa):
+        resultado = uma_vez(args, saida, casa)
+        depois_de_cada()
+        return resultado
+
     codigo = 0
     final = None
     with open(os.path.join(args.pasta, "saida.jsonl"), "a", encoding="utf-8") as saida:
         for _ in range(TENTATIVAS):
             try:
-                final = agy_contas.executar(lambda casa: uma_vez(args, saida, casa))
+                final = agy_contas.executar(tentativa)
             except agy_contas.SemCota as erro:
                 codigo = 3
                 final = {"result": {"response": str(erro)}}
             if not passageiro(final):
                 break
+    return codigo, final
+
+
+def relatar(args):
+    relatorio = os.path.join(args.pasta, "report.md")
+    guardados = []
+    try:
+        guardar_documento(relatorio, guardados)
+        codigo, final = tentar_ate_responder(args, lambda: guardar_documento(relatorio, guardados))
+    except SemPreservar as erro:
+        print(erro, flush=True)
+        return 4
+    gravar(relatorio, citar(texto_do_relatorio(final), guardados))
+    gravar(marca_do_final(relatorio), resumo(relatorio))
+    return codigo
+
+
+def rodar(args):
+    estado(args.estado, "working", 0, os.getpid())
+    parar = threading.Event()
+    batedor = threading.Thread(target=bater, args=(args, parar), daemon=True)
+    batedor.start()
+    codigo = relatar(args)
     parar.set()
     batedor.join()
-    gravar(os.path.join(args.pasta, "report.md"), texto_do_relatorio(final))
     estado(args.estado, "idle", 1)
     return codigo
 

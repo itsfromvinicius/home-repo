@@ -55,10 +55,22 @@ class Drill(CrewCase):
         with open(self.log + sufixo, encoding="utf-8") as f:
             return f.read().splitlines()
 
+    def test_o_ensaio_le_o_texto_da_resposta_do_worker(self):
+        conversa = os.path.join(self.tmp, "conversa.jsonl")
+        resposta = dict(role="assistant", stopReason="stop", content=[dict(type="text", text="girassol")])
+        with open(conversa, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(dict(type="message", message=m), separators=(",", ":")) + "\n" for m in (dict(role="user", content=[]), resposta))
+        ensaio = self.crew.module("crew_drill")
+        drill = ensaio.Drill.__new__(ensaio.Drill)
+        drill.meta = lambda: dict(name="t-job")
+        self.crew.module("crew_retomada").arquivo_da_conversa = lambda *_: conversa
+        self.assertEqual([ensaio.texto_da(m) for m in drill.respostas()], ["girassol"])
+
     def test_a_drill_that_cannot_open_the_test_worker_says_which_step_failed(self):
         relatorio = self.rodar()
         self.assertFalse(relatorio["ok"])
         self.assertEqual([p["nome"] for p in relatorio["passos"] if not p["ok"]], ["abrir o Worker de teste"])
+        self.assertIn("a Fila não abriu a Tarefa: não abriu (", relatorio["passos"][-1]["detalhe"])
 
     def test_the_command_fails_with_the_failed_step_in_the_error(self):
         with self.assertRaises(self.crew.Fail) as caught:

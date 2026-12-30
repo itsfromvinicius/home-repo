@@ -1,7 +1,10 @@
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
+import { homedir } from "node:os";
 import * as path from "node:path";
-import { CHIEF_SESSION, chiefDir } from "./lib/crew-chief.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { recusarEspera } from "./lib/chief-trava.ts";
+import { chiefDir, chiefName } from "./lib/crew-chief.ts";
 import { encurtarResultado, limparSaidas } from "./lib/crew-saida.ts";
 import { recusarVarredura } from "./lib/crew-varredura.ts";
 
@@ -51,16 +54,31 @@ function replaceFile(target: string, text: string): void {
 
 const estadoDoAgente = () => process.env.TIME_STATE_FILE || process.env.CREW_STATE_FILE;
 
-function locate(cwd: string, pane: string | undefined, sessionId: string | undefined): { file?: string; name?: string } {
+function locate(
+  cwd: string,
+  pane: string | undefined,
+  sessionId: string | undefined,
+): { file?: string; name?: string } {
   const file = estadoDoAgente();
   if (file) return { file, name: process.env.TIME_AGENT_NAME || process.env.CREW_AGENT_NAME };
-  if (!pane || !isHomeRepo(cwd) || sessionId !== CHIEF_SESSION) return {};
-  return { file: path.join(chiefDir(cwd), "chief.json"), name: "chief" };
+  const name = chiefName(sessionId);
+  if (!pane || !isHomeRepo(cwd) || !name) return {};
+  return { file: path.join(chiefDir(cwd), `${name}.json`), name };
 }
 
 function createRecord(pane: string | undefined) {
   let file: string | undefined;
-  const body = { state: "idle", turns: 0, at: "", pane: pane ?? null, pid: process.pid, outcome: null as Outcome, beat: "", sessoes: process.env.PI_CODING_AGENT_SESSION_DIR ?? null, agente: process.env.PI_CODING_AGENT_DIR ?? null };
+  const body = {
+    state: "idle",
+    turns: 0,
+    at: "",
+    pane: pane ?? null,
+    pid: process.pid,
+    outcome: null as Outcome,
+    beat: "",
+    sessoes: process.env.PI_CODING_AGENT_SESSION_DIR ?? null,
+    agente: process.env.PI_CODING_AGENT_DIR ?? null,
+  };
   const save = () => {
     if (!file) return;
     try {
@@ -96,6 +114,17 @@ function startBeat(tick: () => void): () => void {
   return () => clearInterval(timer);
 }
 
+async function installWorkerCalm(pi: any, stateFile: string) {
+  const sibling = fileURLToPath(new URL("./fm-calm.ts", import.meta.url));
+  const source = fs.existsSync(sibling) ? sibling : path.join(homedir(), "home-repo", ".pi/extensions/fm-calm.ts");
+  try {
+    const { default: calm } = await import(pathToFileURL(source).href);
+    calm(pi, path.dirname(stateFile));
+  } catch (error) {
+    process.stderr.write(`Calm indisponível neste Worker: ${String(error)}\n`);
+  }
+}
+
 export default function (pi: any) {
   const pane = process.env.HERDR_ENV === "1" ? process.env.HERDR_PANE_ID : undefined;
   let file: string | undefined;
@@ -108,7 +137,9 @@ export default function (pi: any) {
 
   const herdr = (args: string[], done?: () => void) => {
     withoutBreakingTheSession(() => {
-      execFile(process.env.TIME_HERDR_BIN || process.env.CREW_HERDR_BIN || "herdr", args, { windowsHide: true }, () => done?.());
+      execFile(process.env.TIME_HERDR_BIN || process.env.CREW_HERDR_BIN || "herdr", args, { windowsHide: true }, () =>
+        done?.(),
+      );
     });
   };
 
@@ -139,7 +170,11 @@ export default function (pi: any) {
     stopBeat = startBeat(() => record.beat());
     withoutBreakingTheSession(limparSaidas);
   });
-  pi.on("tool_call", async (event: any) => (file || estadoDoAgente() ? recusarVarredura(event) : undefined));
+  pi.on("tool_call", async (event: any) =>
+    file || estadoDoAgente()
+      ? (recusarVarredura(event) ?? (estadoDoAgente() ? recusarEspera(event) : undefined))
+      : undefined,
+  );
   pi.on("tool_result", async (event: any) => (file ? encurtarResultado(event) : undefined));
   pi.on("turn_end", async (event: any) => {
     if (!inert) record.turnEnd(event?.message);
@@ -153,4 +188,7 @@ export default function (pi: any) {
     stopBeat?.();
     write("gone");
   });
+
+  const stateFile = estadoDoAgente();
+  if (stateFile && !isHomeRepo(process.cwd())) return installWorkerCalm(pi, stateFile);
 }

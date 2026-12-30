@@ -5,8 +5,17 @@ Fail = None
 crew = None
 
 MARCA = "[rotina] "
-TIPOS = {"merged", "main_verde", "handoff", "pr_ready_review", "rascunhos_prontos"}
+TIPOS = {"merged", "closed", "main_verde", "handoff", "pr_ready_review", "rascunhos_prontos"}
 RECADOS = re.compile(r"\[time\] recados\b[^\n]*: acabou, deu certo\. Log: (\S+)")
+
+
+CALADOS = {"fila_espera", "rascunhos_prontos", "pr_ready_review", "pr_ready_merge", "merged", "closed", "handoff", "main_verde"}
+DA_FRENTE = {"pr_ready_review", "pr_ready_merge"}
+
+
+def calado(item, com_frentes=False):
+    tipos = CALADOS - DA_FRENTE if com_frentes else CALADOS
+    return isinstance(item, dict) and item["kind"] in tipos
 
 
 def deu_certo(resposta):

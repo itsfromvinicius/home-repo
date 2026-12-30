@@ -1,6 +1,8 @@
 import json
 import os
+import re
 import subprocess
+from urllib.parse import urlsplit
 
 Fail = None
 crew = None
@@ -8,10 +10,16 @@ crew = None
 INTERVALO = 120
 ABERTAS = "300"
 RECENTES = "60"
-CAMPOS = "number,headRefName,headRefOid,isDraft,state,title,statusCheckRollup"
+CAMPOS = "number,headRefName,headRefOid,isDraft,state,title,statusCheckRollup,body,author,mergeable,mergeStateStatus,baseRefName"
 REGISTRO = "Registro da PR"
 SEM_FALHA = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 CONTEXTO_PENDENTE = {"PENDING", "EXPECTED"}
+TESTES_OK = "Testes ok"
+E2E_PULADO = re.compile(r"e2e \(\$\{\{.*\}\}/\d+\)")
+E2E_EXIGIDO = re.compile(r"e2e \(\d+/\d+\)")
+FALTA_E2E = "falta o e2e, roda ao sair do rascunho"
+SEM_INICIO = "0001-01-01"
+NA_FILA = "9999"
 AVISAM = {"espera revisão": "pr_ready_review", "pronta para merge": "pr_ready_merge"}
 
 
@@ -41,32 +49,78 @@ def decidir(checks):
     return "pronta para merge"
 
 
+def nome_do_check(check):
+    return check.get("name") or check.get("context") or ""
+
+
+def inicio(check):
+    quando = check.get("startedAt") or ""
+    sem_inicio = not quando or quando.startswith(SEM_INICIO)
+    return NA_FILA if sem_inicio and veredito_do_check(check) == "rodando" else quando
+
+
+def origem(check):
+    if nome_do_check(check) == REGISTRO:
+        return REGISTRO, "", ""
+    link = check.get("detailsUrl") or check.get("targetUrl") or ""
+    return nome_do_check(check), check.get("workflowName") or "", urlsplit(link).netloc
+
+
 def mais_novos(rollup):
     ultimo = {}
     for c in rollup:
-        nome, quando = c.get("name") or c.get("context") or "", c.get("startedAt") or ""
-        ultimo[nome] = max(ultimo.get(nome, ""), quando)
-    return [c for c in rollup if (c.get("startedAt") or "") == ultimo[c.get("name") or c.get("context") or ""]]
+        ultimo[origem(c)] = max(ultimo.get(origem(c), ""), inicio(c))
+    return [c for c in rollup if inicio(c) == ultimo[origem(c)]]
+
+
+def execucao(check):
+    achada = re.search(r"/runs/(\d+)", check.get("detailsUrl") or "")
+    return achada.group(1) if achada else None
+
+
+def so_falta_o_e2e(pr):
+    checks = mais_novos(pr.get("statusCheckRollup") or [])
+    vermelhos = [c for c in checks if nome_do_check(c) != REGISTRO and veredito_do_check(c) == "falhou"]
+    if not pr.get("isDraft") or [(nome_do_check(c), c.get("conclusion")) for c in vermelhos] != [
+        (TESTES_OK, "FAILURE")
+    ]:
+        return False
+    da_rodada = [c for c in checks if execucao(c) and execucao(c) == execucao(vermelhos[0])]
+    pulados = [nome_do_check(c) for c in da_rodada if c.get("conclusion") in ("SKIPPED", "NEUTRAL")]
+    return len(pulados) == 1 and bool(E2E_PULADO.fullmatch(pulados[0]))
 
 
 def pelos_checks(checks):
-    return decidir([(c.get("name") or c.get("context") or "", veredito_do_check(c)) for c in checks]) if checks else "espera CI"
+    return decidir([(nome_do_check(c), veredito_do_check(c)) for c in checks]) if checks else "espera CI"
 
 
 def estado(pr):
     if pr["state"] != "OPEN":
         return "mesclada" if pr["state"] == "MERGED" else "fechada"
-    return "espera CI" if pr.get("isDraft") else pelos_checks(pr.get("statusCheckRollup") or [])
+    return "espera CI" if pr.get("isDraft") else pelos_checks(mais_novos(pr.get("statusCheckRollup") or []))
 
 
 def do_rascunho(pr):
-    return pelos_checks(mais_novos(pr.get("statusCheckRollup") or [])) if pr.get("isDraft") else None
+    if not pr.get("isDraft"):
+        return None
+    checks = mais_novos(pr.get("statusCheckRollup") or [])
+    return pelos_checks([c for c in checks if nome_do_check(c) != TESTES_OK] if so_falta_o_e2e(pr) else checks)
 
 
 def resumir_pr(pr):
-    return dict(number=pr["number"], branch=pr["headRefName"], head=pr["headRefOid"], title=pr.get("title", ""),
-                state=pr["state"], estado=estado(pr), rascunho=do_rascunho(pr), freios=any(c.get("name") == "Freios" and c.get("conclusion") == "SUCCESS"
-                                                              for c in pr.get("statusCheckRollup") or []))
+    return dict(
+        number=pr["number"],
+        branch=pr["headRefName"],
+        head=pr["headRefOid"],
+        title=pr.get("title", ""),
+        state=pr["state"],
+        estado=estado(pr),
+        rascunho=do_rascunho(pr),
+        falta_e2e=so_falta_o_e2e(pr),
+        freios=any(
+            c.get("name") == "Freios" and c.get("conclusion") == "SUCCESS" for c in pr.get("statusCheckRollup") or []
+        ),
+    )
 
 
 def buscar(repo_path):
@@ -83,8 +137,16 @@ def listar(repo_path, estado_pedido, limite):
 
 def gh_json(repo_path, *args):
     try:
-        saida = subprocess.run(["gh", *args], cwd=repo_path,
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
+        saida = subprocess.run(
+            ["gh", *args],
+            cwd=repo_path,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail("gh", str(e)) from e
     if saida.returncode != 0:
@@ -97,8 +159,16 @@ def viva(repo, numero):
     if not caminho or not numero or not os.path.isdir(caminho):
         return None
     try:
-        saida = subprocess.run(["gh", "pr", "view", str(numero), "--json", "state,headRefOid"], cwd=caminho, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=30, check=False)
+        saida = subprocess.run(
+            ["gh", "pr", "view", str(numero), "--json", "state,headRefOid"],
+            cwd=caminho,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
         dados = json.loads(saida.stdout) if saida.returncode == 0 else {}
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
@@ -121,11 +191,69 @@ def clone_local(meta):
     return caminho if caminho and os.path.isdir(caminho) else None
 
 
+def registros_da_pr(caminho, numero):
+    registros = []
+    for parte in ("pulls/%d/reviews", "issues/%d/comments"):
+        rota = "repos/{owner}/{repo}/" + parte % numero
+        paginas = gh_json(caminho, "api", "--paginate", "--slurp", rota)
+        registros.extend(item for pagina in paginas for item in pagina)
+    return crew.module("crew_porta").freios()[0].corpos_em_ordem(registros)
+
+
+def checks_pendentes(pr, exigidos):
+    verdes, outros = set(), set()
+    for check in mais_novos(pr.get("statusCheckRollup") or []):
+        sucesso = veredito_do_check(check) == "ok" and check.get("conclusion", check.get("state")) == "SUCCESS"
+        (verdes if sucesso else outros).add(nome_do_check(check))
+    return sorted((exigidos | {REGISTRO}) - (verdes - outros))
+
+
+def pronta_para_dono(pr, exigidos, registros):
+    if pr["state"] != "OPEN" or pr.get("isDraft") is not False:
+        return "Fábrica", "a PR precisa estar aberta e fora de rascunho"
+    if pr.get("mergeable") != "MERGEABLE":
+        return "Fábrica", "há conflito ou o GitHub ainda não confirmou que pode juntar"
+    situacao = pr.get("mergeStateStatus")
+    if situacao == "BEHIND":
+        return "Fábrica", "atualizar a PR com a base"
+    faltam = checks_pendentes(pr, exigidos)
+    if faltam or estado(pr) != "pronta para merge":
+        vez = "chief" if faltam == [REGISTRO] and estado(pr) == "espera revisão" else "Fábrica"
+        return vez, "verificações ausentes ou sem sucesso: " + (", ".join(faltam) or estado(pr))
+    if situacao != "CLEAN":
+        return "Fábrica", "o GitHub ainda não liberou o merge: %s" % (situacao or "estado desconhecido")
+    registro = crew.module("crew_porta").freios()[1]
+    faltas = registro.faltas_do_cartao(pr.get("body") or "")
+    if faltas:
+        return "Fábrica", "; ".join(faltas)
+    falta = registro.falta_da_revisao(registros(), pr["headRefOid"], (pr.get("author") or {}).get("login"))
+    return ("chief", falta) if falta else ("dono", "decidir o merge")
+
+
+def resumir_para_aviso(pr, caminho, por_base):
+    resumo = resumir_pr(pr)
+    if pr["state"] != "OPEN":
+        return resumo
+    candidata = resumo["estado"] == "pronta para merge"
+    try:
+        base = pr.get("baseRefName")
+        if candidata and base not in por_base:
+            por_base[base] = crew.module("crew_pronto").obrigatorios(base, lambda rota: gh_json(caminho, "api", rota))
+        vez, motivo = pronta_para_dono(pr, por_base.get(base, set()), lambda: registros_da_pr(caminho, pr["number"]))
+    except (Fail, ValueError, KeyError) as erro:
+        vez, motivo = "chief", "não consegui conferir a PR: %s" % erro
+    resumo.update(vez=vez, motivo=motivo)
+    if candidata and vez != "dono":
+        resumo["estado"] = "espera %s: %s" % (vez, motivo)
+    return resumo
+
+
 def ler_repos(anterior):
     prs, erros = {}, {}
     for repo, caminho in repos_abertos().items():
         try:
-            prs[repo] = [resumir_pr(p) for p in buscar(caminho)]
+            por_base = {}
+            prs[repo] = [resumir_para_aviso(p, caminho, por_base) for p in buscar(caminho)]
         except (Fail, ValueError, KeyError) as e:
             erros[repo] = str(getattr(e, "error", e))
             prs[repo] = anterior.get("prs", {}).get(repo, [])
@@ -140,12 +268,22 @@ def marca(pr):
     return "%s:%s" % (pr["head"], pr["estado"])
 
 
+def chave_do_aviso(repo, pr):
+    return "%s:%s" % (chave(repo, pr), AVISAM[pr["estado"]])
+
+
 def novidades(anterior, prs):
     visto = anterior.get("visto", {})
     achados = []
-    for repo in anterior.get("lidos", []):
+    lidos = anterior.get("lidos", [])
+    for repo in anterior.get("conhecidos", lidos):
         for pr in prs.get(repo, []):
-            if pr["state"] == "OPEN" and pr["estado"] in AVISAM and visto.get(chave(repo, pr)) != marca(pr):
+            if pr["state"] != "OPEN" or pr["estado"] not in AVISAM:
+                continue
+            if repo not in lidos and pr["estado"] == "espera revisão":
+                continue
+            anterior_da_pr = visto.get(chave(repo, pr))
+            if visto.get(chave_do_aviso(repo, pr), anterior_da_pr) != marca(pr):
                 achados.append((repo, pr))
     return achados
 
@@ -155,7 +293,7 @@ def lembrar(anterior, prs):
     for repo, lista in prs.items():
         for pr in lista:
             if pr["state"] == "OPEN" and pr["estado"] in AVISAM:
-                visto[chave(repo, pr)] = marca(pr)
+                visto[chave_do_aviso(repo, pr)] = marca(pr)
     return visto
 
 
@@ -193,7 +331,16 @@ def refresh():
     if anterior:
         avisar((repo, pr) for repo, pr in novidades(anterior, prs) if chave(repo, pr) not in automaticas)
     rascunhos = crew.module("crew_rascunhos").avisar(anterior, prs, lidos)
-    dados = dict(t=crew.time.time(), at=crew.now(), prs=prs, visto=lembrar(anterior, prs), lidos=lidos, erros=erros, rascunhos=rascunhos)
+    dados = dict(
+        t=crew.time.time(),
+        at=crew.now(),
+        prs=prs,
+        visto=lembrar(anterior, prs),
+        lidos=lidos,
+        conhecidos=sorted(set(anterior.get("conhecidos", anterior.get("lidos", []))) | set(lidos)),
+        erros=erros,
+        rascunhos=rascunhos,
+    )
     crew.write_text(arquivo(), json.dumps(dados, ensure_ascii=False))
 
 
@@ -204,5 +351,8 @@ def leitura_falhou(repo):
 def com_pr():
     dados = crew.file_state(arquivo())
     prs, erros = dados.get("prs", {}), dados.get("erros", {})
-    return {m["name"] for m in crew.workers(True)
-            if m["repo"] in erros or any(p["branch"] == m["branch"] for p in prs.get(m["repo"], []))}
+    return {
+        m["name"]
+        for m in crew.workers(True)
+        if m["repo"] in erros or any(p["branch"] == m["branch"] for p in prs.get(m["repo"], []))
+    }

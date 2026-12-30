@@ -172,7 +172,7 @@ class CrewCase(unittest.TestCase):
 
     def worker_meta(self, name, pane, fields):
         folder = os.path.join(self.state, name)
-        meta = dict(name=name, repo="Test", repo_path=self.repo.replace("\\", "/"), task="job", type="implement", model="x/y", thinking="high",
+        meta = dict(name=name, repo="Test", repo_path=self.repo.replace("\\", "/"), task="job", type="implement", model="x/y", thinking="medium",
                     worktree=os.path.join(self.home, "worktrees", "Test-job").replace("\\", "/"), branch="pi/job", base="origin/main",
                     base_sha=git(self.repo, "rev-parse", "HEAD"), brief=folder + "/brief.md", report=folder + "/report.md",
                     state_file=(folder + "/state.json").replace("\\", "/"), started=minutes_ago(30), pane=pane)
@@ -206,10 +206,10 @@ class CrewCase(unittest.TestCase):
             for e in events:
                 f.write(json.dumps(dict(at=minutes_ago(1), worker="w", **e)) + "\n")
 
-    def watch(self, rounds=1):
-        args = types.SimpleNamespace(chief=CHIEF, every=0, stall=20, unstarted=4, rounds=rounds)
+    def watch(self, rounds=1, every=0):
+        args = types.SimpleNamespace(chief=CHIEF, every=every, stall=20, unstarted=4, rounds=rounds)
         with contextlib.redirect_stdout(io.StringIO()):
-            self.crew.cmd_watch(args)
+            return self.crew.cmd_watch(args)
 
     def told_chief(self):
         inbox = os.path.join(self.state, "_chief", "chief.inbox")

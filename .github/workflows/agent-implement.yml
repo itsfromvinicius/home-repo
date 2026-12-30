@@ -1,0 +1,392 @@
+name: Agent — Implement A Ticket
+run-name: "${{ github.event.label.name == 'agent:implement' && format('Implementar issue #{0}', github.event.issue.number) || 'Outra etiqueta' }}"
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event.label.name == 'agent:implement' && format('agent-implement-{0}', github.event.issue.number) || format('ignore-implement-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  liberar:
+    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:implement'
+    concurrency:
+      group: ${{ vars.FABRICA_FILA == 'ligada' && 'fabrica-fila-issues' || format('fabrica-sem-fila-{0}', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: read
+      pull-requests: read
+
+    outputs:
+      liberado: ${{ steps.vaga.outputs.liberado }}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check who asked, the switch and the daily cap
+        id: liberar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+        run: python3 -m scripts.fabrica.entrada liberar
+
+      - name: Explain an unused request
+        if: steps.liberar.outputs.motivo && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          MOTIVO: ${{ steps.liberar.outputs.motivo }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:implement"
+          gh issue comment "$ISSUE_NUMBER" --body "Não iniciei outra execução: $MOTIVO. O chief pode conferir o pedido. <!-- factory:status -->"
+
+      - name: Admit the ticket or put it in the queue
+        id: vaga
+        if: steps.liberar.outputs.liberado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILA_PAT: ${{ secrets.FACTORY_PAT }}
+          BASE_REF: ${{ github.event.repository.default_branch }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+          FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
+        run: |
+          if [ "$FABRICA_FILA" != ligada ]; then
+            echo 'liberado=sim' >> "$GITHUB_OUTPUT"
+          else
+            python3 -m scripts.fabrica.fila admitir
+          fi
+
+      - name: Transition labels
+        if: steps.vaga.outputs.liberado
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+        run: |
+          gh label create "agent:in-progress" --color FBCA04 \
+            --description "An agent is working on this right now" || true
+          gh label create "agent:blocked" --color B60205 \
+            --description "An agent run failed here. Its comment says how to retry" || true
+          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:implement,agent:blocked,needs-a-human" --add-label "agent:in-progress"
+          if [ "$FABRICA_FILA" = ligada ]; then
+            gh issue edit "$ISSUE_NUMBER" --remove-label "agent:queued" || true
+          fi
+
+      - name: Read the ticket
+        if: steps.vaga.outputs.liberado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m scripts.fabrica.entrada ticket
+          cat /tmp/ticket.md
+
+      - name: Hand the ticket to the agent
+        if: steps.vaga.outputs.liberado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ticket
+          path: /tmp/ticket*
+
+  implement:
+    needs: liberar
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            .sandcastle/package-lock.json
+            scripts/freios/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --ignore-scripts --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
+          git config core.hooksPath .githooks
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+
+      - name: Keep the Claude key away from the agent's commands
+        run: bash scripts/fabrica/blindar.sh
+
+      - name: Cache agent-browser's Chrome
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.agent-browser/browsers
+          key: agent-browser-0.27.0-${{ runner.os }}
+
+      - name: Install agent-browser
+        run: |
+          npm install -g agent-browser@0.27.0
+          agent-browser install
+
+      - name: Open the branch
+        id: branch
+        run: |
+          set -euo pipefail
+          git config user.name "agent-factory[bot]"
+          git config user.email "48294278+itsfromvinicius@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ "$(git config core.hooksPath)" != ".githooks" ]; then
+            echo "::error::The pre-commit hook is not installed (core.hooksPath is '$(git config core.hooksPath)')."
+            exit 1
+          fi
+
+      - name: Take the ticket
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ticket
+          path: /tmp
+
+      - name: Build the ticket
+        env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BASE_REF: ${{ github.event.repository.default_branch }}
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/implement/implement.ts
+
+      - name: Check the agent committed
+        env:
+          BASE: ${{ steps.branch.outputs.base }}
+        run: |
+          set -euo pipefail
+          commits=$(git rev-list --count "$BASE..HEAD")
+          if [ "$commits" -eq 0 ]; then
+            echo "::error::The agent finished without committing anything. Nothing to open a PR for."
+            git status --short
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::The agent left uncommitted changes. The PR would not contain them."
+            git status --short
+            exit 1
+          fi
+          git log --oneline "$BASE..HEAD"
+
+      - name: Pack the commits, the text and the screenshots
+        run: python3 -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md
+
+      - name: Hand them to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: delivery
+          path: ${{ runner.temp }}/delivery
+
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ALVO: ${{ github.event.issue.number }}
+          SITUACAO: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          base=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
+          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
+
+  publish:
+    needs: implement
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    outputs:
+      url: ${{ steps.pr.outputs.url }}
+      workflow_refused: ${{ steps.receive.outputs.workflow_refused }}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the agent's work
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery
+          path: /tmp/delivery
+
+      - name: Check the agent's work
+        id: receive
+        run: |
+          set -euo pipefail
+          python3 -m scripts.fabrica.entrega receber /tmp/delivery "$GITHUB_SHA" "$GITHUB_OUTPUT"
+          mkdir -p /tmp/evidence /tmp/delivery/evidence
+          find /tmp/delivery -maxdepth 1 -name '*.md' -exec cp {} /tmp/ \;
+          find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
+
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          HEAD_SHA: ${{ steps.receive.outputs.head }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c core.hooksPath=/dev/null \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/${GH_REPO}.git" "${HEAD_SHA}:refs/heads/${BRANCH}"
+
+      - name: Open the draft pull request
+        id: pr
+        env:
+          HEAD_SHA: ${{ steps.receive.outputs.head }}
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          title="$(gh issue view "$ISSUE_NUMBER" --json title --jq .title)"
+          body_file=/tmp/pr-body.md
+          [ -s "$body_file" ] || echo "Built by the implementer workflow." > "$body_file"
+          link="$(python3 -m scripts.fabrica.entrega completar "$body_file" "$HEAD_SHA")"
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "$link https://github.com/${GH_REPO}/issues/${ISSUE_NUMBER}"
+            echo ""
+            echo "Built unattended by [this run](${RUN_URL})."
+            echo "The reviewer has been asked to read it. It stays a draft until the verdict is posted."
+          } >> "$body_file"
+
+          shopt -s nullglob
+          attach=()
+          for png in /tmp/evidence/*.png; do attach+=(--attach "$png"); done
+
+          url="$(gh pr create \
+            --draft \
+            --base "${{ github.event.repository.default_branch }}" \
+            --head "$BRANCH" \
+            --title "$title" \
+            --body-file "$body_file" \
+            "${attach[@]}")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the pull request to the reviewer
+        id: handoff
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          set -euo pipefail
+          gh label create "agent:review" --color 5319E7 \
+            --description "Ask the review workflow to read this pull request" || true
+
+          gh pr edit "$PR_URL" --add-label "agent:review"
+
+  finish:
+    needs: [liberar, implement, publish]
+    if: always() && needs.liberar.outputs.liberado
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions: {}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Mark blocked on failure
+        if: contains(needs.*.result, 'failure')
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh issue edit "$ISSUE_NUMBER" --add-label "agent:blocked" || true
+
+      - name: Report back on the ticket
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          JOB_STATUS: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+          PR_URL: ${{ needs.publish.outputs.url }}
+          WORKFLOW_REFUSED: ${{ needs.publish.outputs.workflow_refused }}
+        run: |
+          where=""
+          [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
+          retry=""
+          if [ "$JOB_STATUS" = "failure" ]; then
+            if [ -n "$PR_URL" ]; then
+              retry=" The pull request was not handed to the reviewer. Add \`agent:review\` to it to have it reviewed."
+            else
+              retry=" Re-add \`agent:implement\` to retry."
+            fi
+          fi
+          [ "$WORKFLOW_REFUSED" = "true" ] && retry=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."
+          gh issue comment "$ISSUE_NUMBER" --body \
+            "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
+
+      - name: Always remove in-progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh issue edit "$ISSUE_NUMBER" --remove-label "agent:in-progress" || true

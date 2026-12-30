@@ -41,6 +41,13 @@ DO_REPOSITORIO = {
     "scripts/freios/ruff.toml",
     ".github/PULL_REQUEST_TEMPLATE.md",
 }
+APOSENTADOS = [
+    ".githooks/pre-push",
+    "scripts/freios/rapidos.json",
+    "scripts/freios/rapidos.py",
+    "scripts/freios/rapidos_tempos.py",
+    "scripts/freios/test_rapidos.py",
+]
 IGNORADOS = ["__pycache__/", "*.pyc", ".env", "node_modules/"]
 CHECKS = ["Freios", "Registro da PR", "Auditoria de dependências"]
 APP_DO_ACTIONS = 15368
@@ -53,8 +60,9 @@ class Falha(Exception):
 
 
 def rodar(comando, cwd=None, entrada=None):
-    feito = subprocess.run(comando, cwd=cwd, input=entrada, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", check=False)
+    feito = subprocess.run(
+        comando, cwd=cwd, input=entrada, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+    )
     if feito.returncode != 0:
         raise Falha(f"{' '.join(comando)} falhou: {(feito.stderr or feito.stdout).strip()}")
     return feito.stdout
@@ -67,7 +75,9 @@ def arquivos_do_home(rodar_=rodar):
 
 def blobs_do_home(arquivos, rodar_=rodar):
     blobs = {}
-    historia = rodar_(["git", "log", "--all", "--no-renames", "--format=", "--raw", "--no-abbrev", "--", *arquivos], cwd=RAIZ)
+    historia = rodar_(
+        ["git", "log", "--all", "--no-renames", "--format=", "--raw", "--no-abbrev", "--", *arquivos], cwd=RAIZ
+    )
     for linha in historia.splitlines():
         info, _, caminho = linha.partition("\t")
         if info.startswith(":") and caminho:
@@ -160,9 +170,20 @@ def copiar(pasta, slug, arquivos, proprios=()):
     return mudados
 
 
+def aposentar(pasta, rodar_=rodar):
+    proprios = proprios_do_alvo(pasta, APOSENTADOS, rodar_)
+    tirados = [c for c in APOSENTADOS if c not in proprios and (pasta / c).exists()]
+    for caminho in tirados:
+        (pasta / caminho).unlink()
+    return tirados
+
+
 def protecao_nova(checks):
     return {
-        "required_status_checks": {"strict": False, "checks": [{"context": c, "app_id": APP_DO_ACTIONS} for c in checks]},
+        "required_status_checks": {
+            "strict": False,
+            "checks": [{"context": c, "app_id": APP_DO_ACTIONS} for c in checks],
+        },
         "enforce_admins": True,
         "required_pull_request_reviews": None,
         "restrictions": None,
@@ -184,7 +205,9 @@ def chamadas_de_protecao(slug, ramo, atual, checks=tuple(CHECKS)):
         return chamadas + [("PUT", caminho, protecao_nova(checks))]
     existentes = (atual.get("required_status_checks") or {}).get("checks")
     if existentes is None:
-        raise Falha(f"a {ramo} de {slug} já tem proteção, mas sem checks exigidos: ligue-os à mão ({', '.join(checks)})")
+        raise Falha(
+            f"a {ramo} de {slug} já tem proteção, mas sem checks exigidos: ligue-os à mão ({', '.join(checks)})"
+        )
     juntos = checks_juntos(existentes, checks)
     if juntos != existentes:
         chamadas.append(("PATCH", f"{caminho}/required_status_checks", {"checks": juntos}))
@@ -227,8 +250,22 @@ def commitar(pasta, mensagem, rodar_=rodar):
     ganchos = [c for c in rodar_(["git", "ls-files", "--", ".githooks/"], cwd=pasta).split("\n") if c]
     if ganchos:
         rodar_(["git", "update-index", "--chmod=+x", "--", *ganchos], cwd=pasta)
-    rodar_(["git", "-c", "core.hooksPath=/dev/null", "-c", f"user.name={nome}", "-c", f"user.email={email}",
-            "commit", "-q", "-m", mensagem], cwd=pasta)
+    rodar_(
+        [
+            "git",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            f"user.name={nome}",
+            "-c",
+            f"user.email={email}",
+            "commit",
+            "-q",
+            "-m",
+            mensagem,
+        ],
+        cwd=pasta,
+    )
 
 
 def corpo_da_pr(plano):
@@ -237,8 +274,18 @@ def corpo_da_pr(plano):
     if ficam:
         ficam = "\nFicam como estão, por serem próprios deste repo (não são nenhuma versão do home-repo):\n\n" + ficam
     return (
-        "## Summary\n\nOs freios do home-repo, postos por `scripts/freios/instalar.py`:\n\n" + lista + "\n" + ficam + "\n"
-        "## Merge Danger\n\nAtenção: ALTA\n\nCategoria: freio\n\nSem issue\n\n"
+        "## Para decidir\n\n- Muda: atualiza as verificações para quem envia código.\n"
+        "- Blast Radius: uma regra incompatível pode bloquear entregas.\n"
+        "- Desfazer: reverta a atualização e restaure as exigências anteriores da branch.\n"
+        "- Provado: comparei os arquivos com os da origem.\n- Falta provar: as verificações neste projeto.\n"
+        "- Decisão: só aprovar o merge, sem decisão de produto.\n- Recomendo: espere a prova antes de aceitar.\n"
+        "- Tela: não muda\n- Door: two-way\n- Atenção: ALTA\n\n"
+        "## Summary\n\nOs freios do home-repo, postos por `scripts/freios/instalar.py`:\n\n"
+        + lista
+        + "\n"
+        + ficam
+        + "\n"
+        "## Merge Danger\n\nCategoria: freio\n\nSem issue\n\n"
         "## Prova real\n\nFalta: rode `python scripts/freios/freios.py --tudo` num clone desta branch e cole a saída.\n"
     )
 
@@ -270,7 +317,9 @@ def entregar_novo(slug, pasta, rodar_=rodar):
 
 
 def pr_aberta(slug, rodar_=rodar):
-    prs = json.loads(rodar_(["gh", "pr", "list", "--repo", slug, "--state", "open", "--json", "headRefName,url"]) or "[]")
+    prs = json.loads(
+        rodar_(["gh", "pr", "list", "--repo", slug, "--state", "open", "--json", "headRefName,url"]) or "[]"
+    )
     return next((pr["url"] for pr in prs if pr["headRefName"].startswith(PREFIXO_DA_BRANCH)), None)
 
 
@@ -283,14 +332,31 @@ def entregar_por_pr(plano, rodar_=rodar):
     rodar_(["git", "checkout", "-q", "-b", branch], cwd=pasta)
     commitar(pasta, "Freios do home-repo, postos ou atualizados por scripts/freios/instalar.py", rodar_)
     rodar_(["git", "push", "-q", "-u", "origin", branch], cwd=pasta)
-    url = rodar_(["gh", "pr", "create", "--repo", slug, "--base", ramo, "--head", branch,
-                  "--title", "Freios do home-repo", "--body", corpo_da_pr(plano)], cwd=pasta)
+    url = rodar_(
+        [
+            "gh",
+            "pr",
+            "create",
+            "--repo",
+            slug,
+            "--base",
+            ramo,
+            "--head",
+            branch,
+            "--title",
+            "Freios do home-repo",
+            "--body",
+            corpo_da_pr(plano),
+        ],
+        cwd=pasta,
+    )
     return f"PR aberta: {url.strip()}"
 
 
 def ler_argumentos(argv):
-    analisador = argparse.ArgumentParser(prog="instalar.py", description=USO,
-                                         formatter_class=argparse.RawDescriptionHelpFormatter)
+    analisador = argparse.ArgumentParser(
+        prog="instalar.py", description=USO, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     analisador.add_argument("alvo", nargs="?", help="dono/repo de um repo que já existe")
     analisador.add_argument("--novo", metavar="NOME", help="cria o repo antes de instalar")
     analisador.add_argument("--privado", action="store_true", help="recusado: " + SEM_PRIVADO)
@@ -320,7 +386,8 @@ def planejar(args, slug, pasta, rodar_=rodar):
     ramo = preparar_pasta(slug, pasta, novo, rodar_)
     arquivos = arquivos_do_home(rodar_)
     proprios = [] if novo else proprios_do_alvo(pasta, arquivos, rodar_)
-    plano = Plano(slug, pasta, ramo, copiar(pasta, slug, arquivos, proprios), proprios)
+    mudados = copiar(pasta, slug, arquivos, proprios) + ([] if novo else aposentar(pasta, rodar_))
+    plano = Plano(slug, pasta, ramo, mudados, proprios)
     plano.privado = not novo and e_privado(slug, rodar_)
     if plano.privado:
         return plano
@@ -333,16 +400,24 @@ def planejar(args, slug, pasta, rodar_=rodar):
 
 
 def relatar(plano, saida):
-    saida.write(f"{len(plano.mudados)} arquivo(s) a pôr em {plano.slug}:\n" + "".join(f"  {c}\n" for c in plano.mudados))
+    saida.write(
+        f"{len(plano.mudados)} arquivo(s) a pôr em {plano.slug}:\n" + "".join(f"  {c}\n" for c in plano.mudados)
+    )
     if plano.proprios:
-        saida.write(f"{len(plano.proprios)} arquivo(s) próprios de {plano.slug} ficam como estão "
-                    "(não são nenhuma versão do home-repo):\n" + "".join(f"  {c}\n" for c in plano.proprios))
+        saida.write(
+            f"{len(plano.proprios)} arquivo(s) próprios de {plano.slug} ficam como estão "
+            "(não são nenhuma versão do home-repo):\n" + "".join(f"  {c}\n" for c in plano.proprios)
+        )
     if plano.adiada:
-        saida.write("A proteção da main espera a PR entrar, porque ela muda os workflows dos checks: "
-                    "rode de novo depois de mesclar.\n")
+        saida.write(
+            "A proteção da main espera a PR entrar, porque ela muda os workflows dos checks: "
+            "rode de novo depois de mesclar.\n"
+        )
     if plano.privado:
-        saida.write(f"Aviso: {plano.slug} é privado, e a conta Free do GitHub não dá a repo privado proteção da main nem "
-                    "secret scanning: os freios entram, mas a proteção e o secret scanning ficaram de fora.\n")
+        saida.write(
+            f"Aviso: {plano.slug} é privado, e a conta Free do GitHub não dá a repo privado proteção da main nem "
+            "secret scanning: os freios entram, mas a proteção e o secret scanning ficaram de fora.\n"
+        )
 
 
 def instalar(args, rodar_=rodar, saida=sys.stdout):
@@ -363,7 +438,9 @@ def instalar(args, rodar_=rodar, saida=sys.stdout):
         for chamada in plano.chamadas:
             chamar(chamada, rodar_)
         if not plano.adiada and not plano.privado:
-            saida.write(f"Proteção ligada em {slug}: {', '.join(checks_do_alvo(plano.pasta))}, valendo também para admin.\n")
+            saida.write(
+                f"Proteção ligada em {slug}: {', '.join(checks_do_alvo(plano.pasta))}, valendo também para admin.\n"
+            )
         saida.write("Em cada clone: git config core.hooksPath .githooks\n")
     return 0
 

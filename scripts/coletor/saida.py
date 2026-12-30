@@ -58,7 +58,10 @@ def arquivo(pasta, hoje):
 
 
 def _anteriores(pasta):
-    return [(caminho, json.loads(caminho.read_text(encoding="utf-8"))) for caminho in sorted((pasta / "saida").glob("*.json"))]
+    return [
+        (caminho, json.loads(caminho.read_text(encoding="utf-8")))
+        for caminho in sorted((pasta / "saida").glob("*.json"))
+    ]
 
 
 def _gravar(caminho, conteudo):
@@ -78,7 +81,9 @@ def escrever(pasta, hoje, separados, falhas):
     livro = pasta / "saida" / ENTREGUES
     entregues = set(livro.read_text(encoding="utf-8").split()) if livro.exists() else set()
     entregues |= {item["id"] for _, conteudo in anteriores for item in conteudo["itens"]}
-    de_hoje = [item for caminho, conteudo in anteriores if caminho == arquivo(pasta, hoje) for item in conteudo["itens"]]
+    de_hoje = [
+        item for caminho, conteudo in anteriores if caminho == arquivo(pasta, hoje) for item in conteudo["itens"]
+    ]
     desde = f"{hoje - JANELA}"
     novos = [item for chave, item in passam.items() if chave not in entregues and item["dia"] >= desde]
     fora = sum(item["dia"] >= desde for item in retidos.values())

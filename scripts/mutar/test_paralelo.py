@@ -1,0 +1,191 @@
+import contextlib
+import json
+import sys
+import time
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.mutar import aqui, processos, python_cosmic, relatorio
+from scripts.mutar.apoio_de_teste_mutar import Repo
+
+PROGRAMA = """
+import json, sys, time
+from pathlib import Path
+
+sessao = Path(sys.argv[-1])
+if sys.argv[1] == "init":
+    sessao.write_text(Path("jobs.json").read_text())
+    raise SystemExit
+dados = json.loads(sessao.read_text())
+for job in dados["jobs"]:
+    if job in dados["resultados"]:
+        continue
+    if job.startswith("morre"):
+        raise SystemExit("caiu de proposito")
+    if job.startswith("trava"):
+        time.sleep(60)
+    maior = job.startswith("fraco") and "test_porta" not in Path(sys.argv[-2]).read_text()
+    desfecho = "survived" if job.startswith("vivo") or maior else "killed"
+    dados["resultados"][job] = [desfecho, "timeout" if job.startswith("lento") else ""]
+    sessao.write_text(json.dumps(dados))
+"""
+
+
+class Banco:
+    def __init__(self, caminho):
+        self.caminho = Path(caminho)
+
+    def ler(self):
+        return json.loads(self.caminho.read_text())
+
+    @property
+    def work_items(self):
+        for numero, job in enumerate(self.ler()["jobs"]):
+            mutacao = types.SimpleNamespace(start_pos=(2, 0), end_pos=(2, 1), operator_name="op", occurrence=numero)
+            yield types.SimpleNamespace(job_id=job, mutations=[mutacao])
+
+    @property
+    def results(self):
+        for job, (desfecho, saida) in self.ler()["resultados"].items():
+            yield job, types.SimpleNamespace(diff="", output=saida, test_outcome=types.SimpleNamespace(value=desfecho))
+
+    def set_multiple_results(self, jobs, _):
+        dados = self.ler()
+        dados["resultados"] |= {job: ["pulado", ""] for job in jobs}
+        self.caminho.write_text(json.dumps(dados))
+
+
+@contextlib.contextmanager
+def use_db(caminho, _modo):
+    yield Banco(caminho)
+
+
+FALSOS = {
+    "cosmic_ray": types.ModuleType("cosmic_ray"),
+    "cosmic_ray.work_db": types.SimpleNamespace(
+        use_db=use_db, WorkDB=types.SimpleNamespace(Mode=types.SimpleNamespace(open=1))
+    ),
+    "cosmic_ray.work_item": types.SimpleNamespace(
+        WorkResult=lambda **_: None, WorkerOutcome=types.SimpleNamespace(SKIPPED="s")
+    ),
+}
+
+
+class Paralelo(Repo):
+    def rodar(self, jobs, quantos=3, prazo_s=60, fatia=(0, 1), **outros):
+        self.commitar(**outros)
+        programa = self.pasta / "cosmic-ray"
+        programa.write_text(f"#!{sys.executable}\n{PROGRAMA}")
+        programa.chmod(0o755)
+        sessao = json.dumps({"jobs": jobs, "resultados": {}})
+        self.commitar(
+            m="x = 1\n",
+            test_m="import unittest\nimport m\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+        )
+        self.escrever("jobs.json", sessao)
+        self.escrever("m.py", "x = 1\ny = 2\n")
+        self.avisos = []
+        with mock.patch.dict(sys.modules, FALSOS), mock.patch.object(python_cosmic, "_programa", lambda: str(programa)):
+            return aqui.rodar(self.raiz, "HEAD", limites=aqui.Limites(prazo_s, quantos, self.avisos.append, fatia))
+
+    def test_fatias_cobrem_todos_uma_vez(self):
+        for total, quantas in ((10, 3), (2, 8), (0, 4), (7, 1)):
+            partes = python_cosmic.fatias(list(range(total)), quantas)
+            self.assertEqual(sorted(job for parte in partes for job in parte), list(range(total)))
+            self.assertEqual(len(partes), min(total, quantas))
+
+    def test_cada_mutante_roda_uma_vez_e_morto_por_tempo_conta_a_parte(self):
+        dados = self.rodar([f"morto{n}" for n in range(5)] + ["vivo", "lento"])
+        self.assertEqual(sorted(m["estado"] for m in dados["mutantes"]), ["morto"] * 6 + ["vivo"])
+        self.assertEqual(sum(m.get("por_tempo", False) for m in dados["mutantes"]), 1)
+        self.assertIn("1 mortos por tempo", relatorio.texto(dados))
+        self.assertIn("andamento: m.py: 7/7 mutantes, 1 vivos", " ".join(self.avisos))
+
+    def test_maquina_nao_roda_o_mutante_de_outra(self):
+        dados = self.rodar([f"morto{n}" for n in range(6)] + ["trava"], quantos=2, prazo_s=20, fatia=(1, 3))
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"] * 2)
+        self.assertEqual(dados["problemas"], [])
+
+    def test_divisao_nao_depende_do_identificador_sorteado(self):
+        def spec(vez):
+            return types.SimpleNamespace(start_pos=(2, 0), operator_name="op", occurrence=vez)
+
+        banco = mock.Mock()
+        with mock.patch.dict(sys.modules, FALSOS):
+            um = python_cosmic._so_desta_maquina(banco, {"b": spec(0), "a": spec(1)}, (0, 2))
+            outro = python_cosmic._so_desta_maquina(banco, {"c": spec(0), "d": spec(1)}, (1, 2))
+        self.assertEqual((um, outro), (["b"], ["d"]))
+
+    def test_so_o_sobrevivente_volta_ao_cosmic_com_os_testes_de_quem_importa(self):
+        pela_porta = (
+            "import unittest\nimport porta\n\n\nclass T(unittest.TestCase):\n    def test_b(self):\n        pass\n"
+        )
+        with mock.patch.object(python_cosmic, "_executar", wraps=python_cosmic._executar) as executar:
+            dados = self.rodar(["morto", "fraco"], porta="import m\n", test_porta=pela_porta)
+        self.assertEqual([chamada.args[-1] for chamada in executar.call_args_list], [["morto", "fraco"], ["fraco"]])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto", "morto"])
+        self.assertIn("andamento: m.py: 1 mutantes em 1 processos", self.avisos)
+
+    def test_segunda_maquina_repete_o_seu_sobrevivente_sem_repartir_de_novo(self):
+        teste = "import unittest, porta\nclass T(unittest.TestCase):\n    def test_b(self): porta.m.x\n"
+        dados = self.rodar(["trava", "fraco"], fatia=(1, 2), porta="import m\n", test_porta=teste)
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual([(m["id"], m["estado"]) for m in dados["mutantes"]], [(["op", 1], "morto")])
+        self.assertEqual(dados["arquivos"][0]["repeticao"], {"sobreviventes": 1, "testes": ["test_porta.py"]})
+
+    def test_prazo_estourado_entrega_parcial_reprovado(self):
+        inicio = time.monotonic()
+        dados = self.rodar(["morto", "trava"], quantos=2, prazo_s=4)
+        self.assertLess(time.monotonic() - inicio, 30)
+        self.assertEqual(sorted(m["estado"] for m in dados["mutantes"]), ["morto", "nao_rodado"])
+        self.assertIn("PARCIAL: prazo interno de 4 s estourado, faltaram 1 mutantes: m.py (1)", dados["problemas"])
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+        self.assertNotIn("APROVADO", relatorio.texto(dados))
+
+    def test_processo_que_morre_nao_some_calado(self):
+        dados = self.rodar(["morre", "morto"], quantos=2)
+        self.assertIn("morreu em m.py (código 1):\ncaiu de proposito", " ".join(dados["problemas"]))
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+
+    def test_falham_juntos_roda_com_um_so_e_diz_qual_teste(self):
+        self.commitar(m="x = 1\n")
+        marca = self.pasta / "em-uso"
+        self.escrever(
+            "test_m.py",
+            (
+                "import os, time, unittest\nimport m\n\n\nclass T(unittest.TestCase):\n    def test_pasta_comum(self):\n"
+                f"        os.mkdir({str(marca)!r})\n        time.sleep(1)\n        os.rmdir({str(marca)!r})\n"
+            ),
+        )
+        self.escrever("m.py", "x = 2\n")
+        usados = []
+
+        def motor(pedido):
+            usados.append(len(pedido.copias))
+            return 0, []
+
+        dados = aqui.rodar(self.raiz, "HEAD", motor, aqui.Limites(processos=3, avisar=lambda _: None))
+        self.assertEqual((usados, dados["problemas"]), ([1], []))
+        self.assertIn("test_pasta_comum", " ".join(dados["avisos"]))
+
+
+class Processos(Repo):
+    NETO = "import subprocess, sys, time\np = subprocess.Popen(['sleep', '60'], start_new_session=True)\nprint(p.pid, flush=True)\n"
+
+    def vivo(self, pid):
+        estado = Path(f"/proc/{pid}/stat")
+        return estado.exists() and estado.read_text().rsplit(")", 1)[1].split()[0] not in "ZX"
+
+    def test_nenhum_neto_sobra_no_prazo_nem_no_fim(self):
+        for resto, prazo_s, codigo in (("time.sleep(60)\n", 2, None), ("", 60, 0)):
+            feito = processos.rodar(
+                [([sys.executable, "-c", self.NETO + resto], self.pasta)], time.monotonic() + prazo_s
+            )[0]
+            self.assertEqual(feito.codigo, codigo)
+            self.assertFalse(self.vivo(int(feito.saida)))
+
+
+if __name__ == "__main__":
+    unittest.main()

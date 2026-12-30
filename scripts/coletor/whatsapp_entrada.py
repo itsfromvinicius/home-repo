@@ -22,7 +22,9 @@ COMUNS = frozenset(
 
 
 def _arquivos(pasta):
-    return sorted((pasta / "entrada/whatsapp").iterdir(), key=lambda caminho: (whatsapp.do_computador(caminho), caminho))
+    return sorted(
+        (pasta / "entrada/whatsapp").iterdir(), key=lambda caminho: (whatsapp.do_computador(caminho), caminho)
+    )
 
 
 def fora_da_lista(pasta):
@@ -81,7 +83,11 @@ def audios(pasta, caminho, conversa):
     mensagens, eus = _ler(pasta, caminho, guardados)
     faladas = [mensagem for mensagem in mensagens if mensagem["tipo"] != "sistema"]
     pares = whatsapp.casar(whatsapp.registros(conversa, faladas, eus, _fuso(pasta)), guardados)
-    return [(mensagem["anexo"], ja_guardado or registro) for mensagem, (registro, ja_guardado) in zip(faladas, pares) if mensagem["anexo"]]
+    return [
+        (mensagem["anexo"], ja_guardado or registro)
+        for mensagem, (registro, ja_guardado) in zip(faladas, pares)
+        if mensagem["anexo"]
+    ]
 
 
 def _da_conversa(pasta, caminho, conversa, guardados):
@@ -102,7 +108,9 @@ def _novas(pasta, caminho, conversa, guardados):
 
 def partes(pasta):
     lista, guardados = Lista(pasta / "conversas.txt"), _guardados(pasta)
-    listadas = [(caminho, lista.conversa_do(caminho.stem)) for caminho in _arquivos(pasta) if lista.pode_ler(caminho.stem)]
+    listadas = [
+        (caminho, lista.conversa_do(caminho.stem)) for caminho in _arquivos(pasta) if lista.pode_ler(caminho.stem)
+    ]
     return [_novas(pasta, caminho, conversa, guardados[whatsapp.codigo(conversa)]) for caminho, conversa in listadas]
 
 

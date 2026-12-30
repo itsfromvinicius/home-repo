@@ -51,7 +51,12 @@ def falharam(pasta):
 
 
 def _marcar_falha(pasta, registro, som):
-    marca = {**{campo: registro[campo] for campo in guarda.CAMPOS}, "id": f"{registro['id']}:{som}", "som": som, "texto": ""}
+    marca = {
+        **{campo: registro[campo] for campo in guarda.CAMPOS},
+        "id": f"{registro['id']}:{som}",
+        "som": som,
+        "texto": "",
+    }
     return guarda.acrescentar(_quais_falharam(pasta), [marca])
 
 
@@ -170,7 +175,9 @@ def apagar(pasta):
 
 
 def main(argumentos=None):
-    analisador = argparse.ArgumentParser(prog="python -m scripts.coletor.audio", description="chamado pelo coletor, pela fila do pesado")
+    analisador = argparse.ArgumentParser(
+        prog="python -m scripts.coletor.audio", description="chamado pelo coletor, pela fila do pesado"
+    )
     analisador.add_argument("pasta", type=Path)
     pasta = analisador.parse_args(argumentos).pasta
     _conferir_o_conversor()

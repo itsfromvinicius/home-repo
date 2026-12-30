@@ -20,7 +20,15 @@ def fala(identidade, texto, fonte="ia", quando=AGORA, **resto):
 
 
 def do_github(identidade, texto, publico):
-    return fala(identidade, texto, "github", tipo="pr_mesclada", repo="estudio", publico=publico, link="https://exemplo.invalid/1")
+    return fala(
+        identidade,
+        texto,
+        "github",
+        tipo="pr_mesclada",
+        repo="estudio",
+        publico=publico,
+        link="https://exemplo.invalid/1",
+    )
 
 
 class Base(unittest.TestCase):
@@ -28,7 +36,11 @@ class Base(unittest.TestCase):
         temporaria = tempfile.TemporaryDirectory()
         self.addCleanup(temporaria.cleanup)
         self.pasta = Path(temporaria.name) / "persona"
-        self.fontes = {"ia": [fala("a", "gravei o vídeo novo")], "lavish": [], "github": [do_github("g", "Legenda nova", True)]}
+        self.fontes = {
+            "ia": [fala("a", "gravei o vídeo novo")],
+            "lavish": [],
+            "github": [do_github("g", "Legenda nova", True)],
+        }
         for alvo, nome, valor in (
             (x_conta, "ARQUIVO", self.pasta / "sem.json"),
             (principal, "FONTES", ("ia", "lavish", "github")),
@@ -114,7 +126,10 @@ class Saida(Base):
     def test_cada_item_sai_uma_vez_e_o_velho_nao_entra(self):
         self.rodar("--saida")
         self.amanha()
-        self.fontes["ia"] += [fala("b", "trecho inventado dois"), fala("v", "trecho inventado velho", quando=AGORA - timedelta(days=30))]
+        self.fontes["ia"] += [
+            fala("b", "trecho inventado dois"),
+            fala("v", "trecho inventado velho", quando=AGORA - timedelta(days=30)),
+        ]
         self.rodar("--saida")
         self.assertEqual(self.textos(), ["trecho inventado dois"])
 

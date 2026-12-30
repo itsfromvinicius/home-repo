@@ -10,14 +10,32 @@ permissions:
   contents: read
 
 concurrency:
-  group: freios-${{ github.event.pull_request.number || github.sha }}
+  group: freios-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   freios:
     name: Freios
+    if: always()
+    needs: [regras, testes, navegador]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    steps:
+      - name: As regras, as 4 partes dos testes e o navegador passaram
+        env:
+          REGRAS: ${{ needs.regras.result }}
+          TESTES: ${{ needs.testes.result }}
+          NAVEGADOR: ${{ needs.navegador.result }}
+        run: |
+          echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR"
+          test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success
+
+  regras:
+    name: Regras dos freios
+    env:
+      BASE_DO_LINT: origin/${{ github.event.repository.default_branch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -50,7 +68,7 @@ jobs:
       - name: Freios
         run: |
           set -o pipefail
-          python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee "$RUNNER_TEMP/freios.txt"
+          python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee "$RUNNER_TEMP/freios.txt"
       - name: Voltar aos freios da PR
         if: ${{ !cancelled() && env.FREIOS_DA_BASE == '1' }}
         run: |
@@ -65,16 +83,124 @@ jobs:
         if: ${{ !cancelled() && env.FREIOS_DA_BASE == '1' }}
         run: |
           set -o pipefail
-          python scripts/freios/freios.py --tudo --sem-testes 2>&1 | tee "$RUNNER_TEMP/freios-da-pr.txt"
+          python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee "$RUNNER_TEMP/freios-da-pr.txt"
       - name: Nenhuma ferramenta pulada
         if: ${{ !cancelled() }}
         run: python -m scripts.freios.sem_pulo "$RUNNER_TEMP"/freios*.txt
-      - name: Instalar o ambiente do montar
+      - name: Tipos e testes dos scripts da fábrica
         if: ${{ !cancelled() }}
-        run: python -m pip install --disable-pip-version-check -r scripts/video/requirements-montar.txt
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ -n "$BASE" ] && [ ! -e .sandcastle/package.json ]; then
+            inicio="$(git merge-base "origin/$BASE" HEAD)"
+            if [ -z "$(git ls-tree "$inicio" -- .sandcastle/package.json)" ]; then
+              echo "dispensado: .sandcastle/package.json não existe nesta PR nem em $inicio, de onde ela saiu"
+              exit 0
+            fi
+          fi
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .sandcastle
+          npm run typecheck --prefix .sandcastle
+          npm test --prefix .sandcastle
+
+  testes:
+    name: Testes (${{ matrix.parte }} de 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: Instalar o ambiente dos testes
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
+      - name: Consultar a versão do FFmpeg
+        id: apt
+        run: |
+          sudo apt-get update -qq
+          echo "versao=$(apt-cache policy ffmpeg | awk '/Candidate:/ {print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache dos pacotes do FFmpeg
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/apt-ffmpeg/*.deb
+          key: ffmpeg-ubuntu-24.04-${{ runner.arch }}-${{ steps.apt.outputs.versao }}
+      - name: Instalar FFmpeg e FFprobe
+        run: |
+          mkdir -p "$HOME/apt-ffmpeg"
+          sudo apt-get -o Dir::Cache::archives="$HOME/apt-ffmpeg" install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
       - name: Testes
-        if: ${{ !cancelled() }}
-        run: python -m unittest discover
+        env:
+          EXIGIR_FFMPEG: "1"
+          PARTE: ${{ matrix.parte }}/4
+        run: python -m unittest scripts.freios.partes
+
+  navegador:
+    name: Testes do X no navegador (${{ matrix.parte }} de 3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: A PR muda algo que estes testes cobrem?
+        id: cobertura
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -m scripts.freios.navegador | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        if: steps.cobertura.outputs.rodar != 'nao'
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        if: steps.cobertura.outputs.rodar != 'nao'
+        with:
+          node-version: 24
+      - name: Instalar o ambiente dos testes
+        if: steps.cobertura.outputs.rodar != 'nao'
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
+      - name: Testes do X no navegador, sem nenhum pulado
+        if: steps.cobertura.outputs.rodar != 'nao'
+        shell: bash
+        env:
+          FOTOS_DA_TELA: ${{ runner.temp }}/fotos-da-tela
+          PARTE: ${{ matrix.parte }}/3
+        run: |
+          python -m pip install --disable-pip-version-check "$(grep '^playwright==' scripts/video/requirements.txt)"
+          python -m playwright install --with-deps chromium webkit
+          command -v strace || sudo apt-get install -y strace
+          strace -f --seccomp-bpf -y -e trace=open,openat,openat2 -o "$RUNNER_TEMP/abriu.txt" python -m unittest -v scripts.freios.navegador 2>&1 | tee "$RUNNER_TEMP/posts_x.txt"
+          python -m scripts.freios.navegador "$RUNNER_TEMP/abriu.txt"
+          ! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"
+      - name: Guardar as fotos da tela dos posts
+        if: ${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fotos-da-tela-${{ matrix.parte }}
+          path: ${{ runner.temp }}/fotos-da-tela
+          retention-days: 14
 
   auditoria:
     name: Auditoria de dependências

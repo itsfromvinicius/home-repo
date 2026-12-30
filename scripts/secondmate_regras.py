@@ -5,14 +5,19 @@ from scripts.freios import registro_da_pr as registro
 from scripts.freios.github_api import QUEM_REGISTRA
 from scripts.freios.registro_texto import linhas_do_corpo, linhas_que_valem, trecho_da_secao
 
-CAMPOS = "number,title,state,isDraft,mergeable,baseRefName,headRefOid,body,author,comments,reviews,statusCheckRollup,files"
+CAMPOS = (
+    "number,title,state,isDraft,mergeable,baseRefName,headRefOid,body,author,comments,reviews,statusCheckRollup,files"
+)
 NUNCA_MESCLAR = {
     ("PerpetualMiner", 637): "o dono disse para nunca mesclar a PerpetualMiner #637",
     ("PerpetualMiner", 380): "o dono disse para nunca mesclar a PerpetualMiner #380",
 }
 EXIGIDO_NA_PROVA = {
-    "cloakbrowser-perfis": ("LIC_OFF=1", "a PR toca algo além de .github/, README, docs/ e testes (ou a lista de arquivos não veio), e a Prova real da CloakBrowser só vale rodada com LIC_OFF=1 e o "
-                                         "navegador oficial baixado na hora, mas nenhuma linha dela diz, sem negar, que rodou com LIC_OFF=1"),
+    "cloakbrowser-perfis": (
+        "LIC_OFF=1",
+        "a PR toca algo além de .github/, README, docs/ e testes (ou a lista de arquivos não veio), e a Prova real da CloakBrowser só vale rodada com LIC_OFF=1 e o "
+        "navegador oficial baixado na hora, mas nenhuma linha dela diz, sem negar, que rodou com LIC_OFF=1",
+    ),
 }
 DISPENSADOS = re.compile(r"^(\.github|docs)/|(^|/)README[^/]*$")
 DE_TESTE = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$")
@@ -31,19 +36,31 @@ ACOES = {
     "precisa de prova": "ponha no próximo lote de prova",
     "Registro vermelho": "rode de novo, uma vez só, a execução vermelha do Registro da PR (gh run rerun) e espere",
     "Registro velho": "rode secondmates.py mesclar: ele roda de novo um só run vermelho antigo do Registro da PR, espera e tenta de novo",
+    "espera o dono": "registre a decisão de merge para o dono",
     "mesclar": "mescle com secondmates.py mesclar",
 }
 COM_WORKER = ("precisa de revisão", "precisa de prova")
 
 
 def registros(pr):
-    itens = [(c.get("createdAt") or "", c.get("body") or "") for c in pr.get("comments") or [] if c.get("authorAssociation") in QUEM_REGISTRA]
-    itens += [(r.get("submittedAt") or "", r.get("body") or "") for r in pr.get("reviews") or [] if r.get("authorAssociation") in QUEM_REGISTRA]
+    itens = [
+        (c.get("createdAt") or "", c.get("body") or "")
+        for c in pr.get("comments") or []
+        if c.get("authorAssociation") in QUEM_REGISTRA
+    ]
+    itens += [
+        (r.get("submittedAt") or "", r.get("body") or "")
+        for r in pr.get("reviews") or []
+        if r.get("authorAssociation") in QUEM_REGISTRA
+    ]
     return [corpo for _, corpo in sorted(itens, key=lambda item: item[0])]
 
 
 def checks(pr):
-    vistos = [(c.get("name") or c.get("context") or "", crew_prs.veredito_do_check(c)) for c in crew_prs.mais_novos(pr.get("statusCheckRollup") or [])]
+    vistos = [
+        (c.get("name") or c.get("context") or "", crew_prs.veredito_do_check(c))
+        for c in crew_prs.mais_novos(pr.get("statusCheckRollup") or [])
+    ]
     outros = [(nome, v) for nome, v in vistos if nome != crew_prs.REGISTRO]
     do_registro = [v for nome, v in vistos if nome == crew_prs.REGISTRO]
     return outros, do_registro
@@ -85,7 +102,7 @@ def toca_o_motor(pr):
 
 def afirma(linha, exigido):
     for achado in re.finditer(re.escape(exigido) + r"(?!\d)", linha):
-        perto = re.findall(r"[^\s-]+", linha[:achado.start()])[-8:] + re.findall(r"[^\s-]+", linha[achado.end():])[:3]
+        perto = re.findall(r"[^\s-]+", linha[: achado.start()])[-8:] + re.findall(r"[^\s-]+", linha[achado.end() :])[:3]
         if not NEGACOES & {palavra.strip("`*_()[],.;:!?\"'").lower() for palavra in perto}:
             return True
     return False
@@ -130,7 +147,11 @@ def falta_de_registro_velho(pr):
     velho = rerun_do_registro(pr)
     if not velho:
         return None
-    return "Registro velho", "o Registro da PR mais novo está verde, mas %d run(s) mais antigo(s) seguem vermelhos e o GitHub bloqueia o merge" % velho["vermelhos"]
+    return (
+        "Registro velho",
+        "o Registro da PR mais novo está verde, mas %d run(s) mais antigo(s) seguem vermelhos e o GitHub bloqueia o merge"
+        % velho["vermelhos"],
+    )
 
 
 def falta_do_registro(do_registro):
@@ -138,7 +159,9 @@ def falta_do_registro(do_registro):
         return None
     if "rodando" in do_registro:
         return "espera CI", "o check Registro da PR está rodando"
-    return "Registro vermelho", "o check Registro da PR não está verde no head (%s)" % (", ".join(do_registro) or "não rodou")
+    return "Registro vermelho", "o check Registro da PR não está verde no head (%s)" % (
+        ", ".join(do_registro) or "não rodou"
+    )
 
 
 def fora_do_merge(repo, pr, base):
@@ -167,9 +190,15 @@ def primeira_falta(repo, pr, base):
             return falta + (vista,)
     if not vista:
         return "sem atenção", sem_atencao, None
-    for falta in (vista == "ALTA" and falta_da_prova(repo, pr), falta_do_registro(do_registro), falta_de_registro_velho(pr)):
+    for falta in (
+        vista == "ALTA" and falta_da_prova(repo, pr),
+        falta_do_registro(do_registro),
+        falta_de_registro_velho(pr),
+    ):
         if falta:
             return falta + (vista,)
+    if registro.prova_depois_de_entrar(pr.get("body")):
+        return "espera o dono", "a PR diz Prova depois de entrar", vista
     return "mesclar", None, vista
 
 
@@ -179,15 +208,34 @@ def slug(remote):
 
 
 def comando(pr, repositorio):
-    return ["gh", "pr", "merge", str(pr["number"]), "--merge", "--match-head-commit", pr["headRefOid"], "--repo", repositorio]
+    return [
+        "gh",
+        "pr",
+        "merge",
+        str(pr["number"]),
+        "--merge",
+        "--match-head-commit",
+        pr["headRefOid"],
+        "--repo",
+        repositorio,
+    ]
 
 
 def decidir(repo, pr, repositorio, base="main"):
     passo, motivo, vista = primeira_falta(repo, pr, base)
     pode = passo == "mesclar"
     velho = rerun_do_registro(pr) if passo == "Registro velho" else None
-    return dict(repo=repo, number=pr["number"], head=pr.get("headRefOid"), atencao=vista, pode=pode, passo=passo, motivo=motivo,
-                comando=comando(pr, repositorio) if pode else None, rerun=velho and velho["run"])
+    return dict(
+        repo=repo,
+        number=pr["number"],
+        head=pr.get("headRefOid"),
+        atencao=vista,
+        pode=pode,
+        passo=passo,
+        motivo=motivo,
+        comando=comando(pr, repositorio) if pode else None,
+        rerun=velho and velho["run"],
+    )
 
 
 def situacao(repo, pr, workers_da_pr, base="main"):
@@ -195,5 +243,12 @@ def situacao(repo, pr, workers_da_pr, base="main"):
     acao = ACOES[decisao["passo"]]
     if decisao["passo"] in COM_WORKER and workers_da_pr:
         acao = "espere o worker aberto: " + ", ".join(workers_da_pr)
-    return dict(number=pr["number"], title=pr.get("title", ""), head=pr.get("headRefOid"), atencao=decisao["atencao"], passo=decisao["passo"],
-                motivo=decisao["motivo"], acao=acao)
+    return dict(
+        number=pr["number"],
+        title=pr.get("title", ""),
+        head=pr.get("headRefOid"),
+        atencao=decisao["atencao"],
+        passo=decisao["passo"],
+        motivo=decisao["motivo"],
+        acao=acao,
+    )

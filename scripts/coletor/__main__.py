@@ -88,11 +88,14 @@ def _aviso(fonte, erro):
     return f"{fonte}: falhou ({type(erro).__name__}{detalhe})"
 
 
+def _leitor_x(pasta):
+    return x_leitura.Leitor(x_conta.abrir(x_conta.ARQUIVO), x_leitura.Caderno(pasta), datetime.now(UTC))
+
+
 def _tarefas(fonte, caminho, desde):
     if fonte == "x":
-        caderno = x_leitura.Caderno(caminho.parent.parent)
-        leitor = x_leitura.Leitor(x_conta.abrir(x_conta.ARQUIVO), caderno, datetime.now(UTC))
-        return x_leitura.tarefas(leitor, desde or date.today() - PRIMEIRA_VEZ)
+        leitor = _leitor_x(caminho.parent.parent)
+        return [leitor.seguidores, *x_leitura.tarefas(leitor, desde or date.today() - PRIMEIRA_VEZ)]
     return [partial(_guardar, caminho, parte) for parte in _partes(fonte, caminho, desde)]
 
 
@@ -140,10 +143,10 @@ def limpar(pasta):
 
 
 def liberar_x(pasta):
-    mes = x_leitura.mes_de(datetime.now(UTC))
+    ciclo = x_leitura.ciclo_de(datetime.now(UTC))
     caderno = x_leitura.Caderno(pasta)
-    caderno.liberar(mes)
-    print(f"x: liberado para mais {x_leitura.TETO_DA_RODADA} leituras; este mês já teve {caderno.gasto(mes)}")
+    caderno.liberar(ciclo)
+    print(f"x: liberado para mais {x_leitura.TETO_DA_RODADA} leituras; este ciclo já teve {caderno.gasto(ciclo)}")
 
 
 def remover_post(pasta, post):
@@ -168,7 +171,9 @@ def _tirar_dias_que_sairam(pasta, dias):
 
 def _da_lista(pasta):
     lista = whatsapp_lista.Lista(pasta / "conversas.txt")
-    brutos = [registro for fonte in (*FONTES, audio.BRUTO) for registro in guarda.ler(pasta / "bruto" / f"{fonte}.jsonl")]
+    brutos = [
+        registro for fonte in (*FONTES, audio.BRUTO) for registro in guarda.ler(pasta / "bruto" / f"{fonte}.jsonl")
+    ]
     for aviso in lista.avisos(brutos):
         print(f"whatsapp: {aviso}")
     return list(lista.decidir(brutos)), lista.certa()
@@ -206,7 +211,10 @@ def transcrever(pasta):
     comando = [sys.executable, str(CREW), "pesado", "--"]
     comando += [str(PYTHON_DA_VOZ), "-m", "scripts.coletor.audio", str(pasta.resolve())]
     falhou = False
-    while (codigo := subprocess.run(comando, cwd=REPO, check=False).returncode) in (audio.SOBRAM, audio.SOBRAM_COM_FALHA):
+    while (codigo := subprocess.run(comando, cwd=REPO, check=False).returncode) in (
+        audio.SOBRAM,
+        audio.SOBRAM_COM_FALHA,
+    ):
         falhou = falhou or codigo == audio.SOBRAM_COM_FALHA
     return codigo == 0 and not falhou
 
@@ -256,18 +264,29 @@ def main(argumentos=None):
     analisador.add_argument("--pasta", type=Path, default=CASA / "video-dados/persona", help="fica só sua (700)")
     analisador.add_argument("--desde", type=date.fromisoformat, help="para o GitHub e a primeira vez do X: AAAA-MM-DD")
     analisador.add_argument("--limpar", action="store_true", help="aplica a regra de segredo ao que já está guardado")
-    analisador.add_argument("--liberar-x", action="store_true", help="depois do teto de leituras: segue de onde parou")
+    modo = analisador.add_mutually_exclusive_group()
+    modo.add_argument("--liberar-x", action="store_true", help="depois do teto de leituras: segue de onde parou")
+    modo.add_argument("--x-uma-hora", action="store_true", help="só mede posts com cerca de 1h; não lê notificações")
     analisador.add_argument(
         "--apagar-exportacao", action="store_true", help="apaga de entrada/whatsapp o que já está inteiro no bruto"
     )
     analisador.add_argument("--audios", action="store_true", help="transcreve os áudios novos das conversas da lista")
     analisador.add_argument("--apagar-audio", action="store_true", help="tira do pacote o áudio já transcrito")
-    analisador.add_argument("--saida", action="store_true", help="grava os itens novos do dono em saida/AAAA-MM-DD.json")
     analisador.add_argument(
-        "--remover-post", type=x_leitura.post_do_x, metavar="LINK_OU_ID", help="só apaga um post do X daqui, sem coletar"
+        "--saida", action="store_true", help="grava os itens novos do dono em saida/AAAA-MM-DD.json"
+    )
+    modo.add_argument(
+        "--remover-post",
+        type=x_leitura.post_do_x,
+        metavar="LINK_OU_ID",
+        help="só apaga um post do X daqui, sem coletar",
     )
     opcoes = analisador.parse_args(argumentos)
     with guarda.tranca(opcoes.pasta):
+        if opcoes.x_uma_hora:
+            x_leitura.medir_uma_hora(_leitor_x(opcoes.pasta))
+            print("x: janela de 1h conferida")
+            return 0
         if opcoes.remover_post:
             remover_post(opcoes.pasta, opcoes.remover_post)
             return 0

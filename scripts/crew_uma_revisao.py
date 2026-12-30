@@ -1,4 +1,5 @@
 import collections
+import contextlib
 import datetime
 import json
 import os
@@ -24,7 +25,8 @@ TIPO_REVISAO = re.compile(r"(?:^|[-_])review(?:$|[-_])")
 PARCIAL = re.compile(r"^\W*(?:Resultado|Veredito)\W+parcial\b", re.I | re.M)
 REVISE = re.compile(r"\brevise\b[^\n]*#\d", re.I)
 SOLTAS = (
-    r"re-?review", r"re-?revis(?:ão|ao|ar)",
+    r"re-?review",
+    r"re-?revis(?:ão|ao|ar)",
     r"(?:nova|outra|segunda|terceira)\s+(?:rodada\s+de\s+)?revis(?:ão|ao)",
     r"(?:another|new|second)\s+(?:independent\s+)?review",
     r"revis(?:ão|ao|ar|e)\s+(?:de\s+novo|novamente)",
@@ -60,7 +62,8 @@ def repositorio(remote):
 
 
 def prs_do_pedido(texto, remote):
-    achadas = [(slug.lower(), int(n)) for slug, n in LINK.findall(texto)]
+    slug_atual = crew.module("crew_nomes_antigos").slug_atual
+    achadas = [(slug_atual(slug), int(n)) for slug, n in LINK.findall(texto)]
     slug = repositorio(remote)
     if slug:
         achadas += [(slug.lower(), int(n)) for n in CURTA.findall(texto)]
@@ -93,6 +96,14 @@ def caminho_do_livro():
     return os.path.join(crew.STATE, "_revisoes.json")
 
 
+@contextlib.contextmanager
+def mudar_livro():
+    with crew.module("crew_fila").trancar(caminho_do_livro(), "revisao", "o livro de revisões está trancado"):
+        livro = ler_livro()
+        yield livro
+        gravar_livro(livro)
+
+
 def ler_livro():
     try:
         with open(caminho_do_livro(), encoding="utf-8") as f:
@@ -100,24 +111,32 @@ def ler_livro():
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as e:
-        raise Fail("revisao", "não consegui ler %s (%s): por precaução o spawn de revisão fica recusado até alguém arrumar o arquivo" % (caminho_do_livro(), e)) from e
+        raise Fail(
+            "revisao",
+            "não consegui ler %s (%s): por precaução o spawn de revisão fica recusado até alguém arrumar o arquivo"
+            % (caminho_do_livro(), e),
+        ) from e
     if not isinstance(livro, dict):
         raise Fail("revisao", "%s não é um objeto JSON: arrume antes de abrir revisão" % caminho_do_livro())
-    return livro
+    return crew.module("crew_nomes_antigos").livro_atual(livro)
 
 
 def gravar_livro(livro):
     os.makedirs(crew.STATE, exist_ok=True)
-    temporario = caminho_do_livro() + ".tmp"
-    with open(temporario, "w", encoding="utf-8") as f:
-        json.dump(livro, f, ensure_ascii=False, indent=2, sort_keys=True)
-    os.replace(temporario, caminho_do_livro())
+    crew.write_text(caminho_do_livro(), json.dumps(livro, ensure_ascii=False, indent=2, sort_keys=True))
 
 
 def chamar_gh(argumentos):
     try:
-        saida = subprocess.run(["gh", "api", *argumentos], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                               timeout=60, check=False)
+        saida = subprocess.run(
+            ["gh", "api", *argumentos],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail("revisao", "o gh não respondeu (%s)" % e) from e
     if saida.returncode != 0:
@@ -144,7 +163,11 @@ def revisao_no_github(slug, numero):
     try:
         textos = textos_da_pr(slug, numero)
     except Fail as e:
-        raise Fail("revisao", "não consegui ler as revisões da PR %s#%d no GitHub (%s); sem poder conferir, o pedido é recusado (%s)" % (slug, numero, e.error, REGRA)) from e
+        raise Fail(
+            "revisao",
+            "não consegui ler as revisões da PR %s#%d no GitHub (%s); sem poder conferir, o pedido é recusado (%s)"
+            % (slug, numero, e.error, REGRA),
+        ) from e
     for texto in textos:
         if REGISTRO.search(texto):
             achou = REVISOR.search(texto)
@@ -162,33 +185,47 @@ def head_da_pr(slug, numero):
 
 
 def recusa(alvo, quem, onde):
-    return Fail("revisao", "a PR %s já teve revisão independente (%s): %s. É a %s. %s Só o dono libera outra: repita com %s \"<palavras do dono>\"; o chief nunca usa isso por conta própria." % (alvo.chave, quem, onde, REGRA, DEPOIS, FLAG))
+    return Fail(
+        "revisao",
+        'a PR %s já teve revisão independente (%s): %s. É a %s. %s Só o dono libera outra: repita com %s "<palavras do dono>"; o chief nunca usa isso por conta própria.'
+        % (alvo.chave, quem, onde, REGRA, DEPOIS, FLAG),
+    )
+
+
+def conferir_no_livro(alvo, entrada, quem):
+    if entrada.get("worker") and not (quem.da_fila and entrada["worker"] == quem.nome):
+        raise recusa(
+            alvo,
+            "worker %s, head %s, em %s" % (entrada["worker"], entrada.get("head") or "?", entrada.get("at") or "?"),
+            "consta no livro state/crew/_revisoes.json",
+        )
 
 
 def conferir_uma(alvo, entrada, quem):
-    if entrada.get("worker") and not (quem.da_fila and entrada["worker"] == quem.nome):
-        raise recusa(alvo, "worker %s, head %s, em %s" % (entrada["worker"], entrada.get("head") or "?", entrada.get("at") or "?"), "consta no livro state/crew/_revisoes.json")
+    conferir_no_livro(alvo, entrada, quem)
     if any(item.get("worker") == quem.nome for item in entrada.get("autorizadas", [])):
         return
     revisor = revisao_no_github(alvo.slug, alvo.numero)
     if revisor is not None:
-        raise recusa(alvo, "revisor %s" % revisor, "o registro \"Registro de revisão independente\" está na PR no GitHub")
+        raise recusa(alvo, "revisor %s" % revisor, 'o registro "Registro de revisão independente" está na PR no GitHub')
 
 
 def agora():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
-def reservar(livro, alvo, quem):
+def reservar(livro, alvo, quem, head):
     entrada = livro.setdefault(alvo.chave, {})
     if entrada.get("worker") != quem.nome:
         if entrada.get("worker"):
             entrada.setdefault("antes", []).append({k: entrada.get(k) for k in ("worker", "head", "at")})
-        entrada.update(worker=quem.nome, head=head_da_pr(alvo.slug, alvo.numero), at=agora())
+        entrada.update(worker=quem.nome, head=head, at=agora())
         crew.module("crew_etapas").avancar(entrada, "review", quem.nome)
     if quem.palavras:
         entrada["at"] = agora()
-        entrada.setdefault("autorizadas", []).append({"worker": quem.nome, "palavras": quem.palavras.strip(), "at": agora()})
+        autorizadas, palavras = entrada.setdefault("autorizadas", []), quem.palavras.strip()
+        if not any((item["worker"], item["palavras"]) == (quem.nome, palavras) for item in autorizadas):
+            autorizadas.append({"worker": quem.nome, "palavras": palavras, "at": agora()})
 
 
 def conferir_e_reservar(a, alvos, quem):
@@ -198,10 +235,17 @@ def conferir_e_reservar(a, alvos, quem):
             conferir_uma(alvo, livro.get(alvo.chave, {}), quem)
     if getattr(a, "dry_run", False):
         return
-    novas = {alvo.chave for alvo in alvos if livro.get(alvo.chave, {}).get("worker") != quem.nome}
-    for alvo in alvos:
-        reservar(livro, alvo, quem)
-    gravar_livro(livro)
+    heads = {
+        alvo.chave: head_da_pr(alvo.slug, alvo.numero)
+        for alvo in alvos
+        if livro.get(alvo.chave, {}).get("worker") != quem.nome
+    }
+    with mudar_livro() as livro:
+        novas = {alvo.chave for alvo in alvos if livro.get(alvo.chave, {}).get("worker") != quem.nome}
+        for alvo in alvos:
+            if not quem.palavras:
+                conferir_no_livro(alvo, livro.get(alvo.chave, {}), quem)
+            reservar(livro, alvo, quem, heads.get(alvo.chave))
     a.reserva_de_revisao = sorted({*getattr(a, "reserva_de_revisao", []), *novas})
 
 
@@ -214,7 +258,11 @@ def conferir(a, nome, pedido):
         return
     texto = "\n".join([pedido or "", getattr(a, "done", None) or "", *(a.context or [])])
     if palavras or (revisao and not quem.da_fila):
-        raise Fail("revisao", "diga num campo qual PR este worker revisa; do texto eu não adivinho. Acrescente: %s. Leitura que não é de PR vai com --type research." % linha_pronta(a.repo, texto))
+        raise Fail(
+            "revisao",
+            "diga num campo qual PR este worker revisa; do texto eu não adivinho. Acrescente: %s. Leitura que não é de PR vai com --type research."
+            % linha_pronta(a.repo, texto),
+        )
     if not revisao and pede_nova_revisao(pedido):
         livro = ler_livro()
         for alvo in do_texto(a.repo, texto):
@@ -225,13 +273,26 @@ def minhas(nome):
     return {chave: entrada for chave, entrada in ler_livro().items() if entrada.get("worker") == nome}
 
 
+def turno_provado(nome, prs, relatorio):
+    meta = crew.file_state(crew.meta_path(nome))
+    if not crew.module("crew_agy").eh_agy(meta.get("model", "")):
+        return True
+    leitor = crew.module("crew_revisor_auto")
+    return leitor.resposta_do_turno(meta, list(prs), prs, os.path.dirname(relatorio)) is not None
+
+
 def entregou_tudo(nome):
     relatorio = os.path.join(crew.STATE, nome, "report.md")
     texto = crew.file_text(relatorio)
     if not texto.strip() or PARCIAL.search(texto):
         return False
     prs = minhas(nome)
-    if any(datetime.datetime.fromisoformat(entrada["at"]).timestamp() > os.path.getmtime(relatorio) for entrada in prs.values()):
+    if not turno_provado(nome, prs, relatorio):
+        return False
+    if any(
+        datetime.datetime.fromisoformat(entrada["at"]).timestamp() > os.path.getmtime(relatorio)
+        for entrada in prs.values()
+    ):
         return False
     return len(prs) < 2 or all(re.search(r"#%s\b" % chave.rpartition("#")[2], texto) for chave in prs)
 
@@ -239,30 +300,43 @@ def entregou_tudo(nome):
 def conferir_recado(a, meta):
     nome, palavras, alvos = meta["name"], palavras_do_dono(a), do_campo(a)
     if palavras and not alvos:
-        raise Fail("revisao", "diga de qual PR o dono liberou outra revisão. Acrescente: %s" % linha_pronta(meta["repo"], a.message))
+        raise Fail(
+            "revisao",
+            "diga de qual PR o dono liberou outra revisão. Acrescente: %s" % linha_pronta(meta["repo"], a.message),
+        )
     entregue = not palavras and e_revisao(meta.get("type")) and entregou_tudo(nome)
     if entregue and (not alvos or minhas(nome).keys() & {alvo.chave for alvo in alvos}):
-        raise Fail("revisao", "%s já entregou o relatório da revisão; outro recado abriria uma nova rodada. É a %s. %s PR que ele ainda não revisou vai com %s <repo>#N. Só o dono libera outra rodada: %s <repo>#N %s \"<palavras do dono>\"; o chief nunca usa isso por conta própria." % (nome, REGRA, DEPOIS, CAMPO, CAMPO, FLAG))
+        raise Fail(
+            "revisao",
+            '%s já entregou o relatório da revisão; outro recado abriria uma nova rodada. É a %s. %s PR que ele ainda não revisou vai com %s <repo>#N. Só o dono libera outra rodada: %s <repo>#N %s "<palavras do dono>"; o chief nunca usa isso por conta própria.'
+            % (nome, REGRA, DEPOIS, CAMPO, CAMPO, FLAG),
+        )
     if alvos:
         conferir_e_reservar(a, alvos, Quem(nome, palavras, True))
     elif pede_nova_revisao(a.message) or REVISE.search(a.message):
-        return {"aviso": "parece pedido de revisão sem o campo: nada foi conferido nem anotado. Se for, repita com %s" % linha_pronta(meta["repo"], a.message)}
+        return {
+            "aviso": "parece pedido de revisão sem o campo: nada foi conferido nem anotado. Se for, repita com %s"
+            % linha_pronta(meta["repo"], a.message)
+        }
     return {}
+
+
+def soltar(livro, chave, nome):
+    entrada = livro.get(chave, {})
+    crew.module("crew_etapas").desfazer(entrada, nome)
+    if entrada.get("worker") == nome:
+        antes = entrada.get("antes") or [{}]
+        entrada.update(antes.pop() or {"worker": None, "head": None, "at": None})
+        if not entrada.get("antes"):
+            entrada.pop("antes", None)
+    if not (entrada.get("worker") or entrada.get("autorizadas") or entrada.get("etapa")):
+        livro.pop(chave, None)
 
 
 def liberar(a, nome):
     chaves = getattr(a, "reserva_de_revisao", None)
     if not chaves:
         return
-    livro = ler_livro()
-    for chave in chaves:
-        entrada = livro.get(chave, {})
-        crew.module("crew_etapas").desfazer(entrada, nome)
-        if entrada.get("worker") == nome:
-            antes = entrada.get("antes") or [{}]
-            entrada.update(antes.pop() or {"worker": None, "head": None, "at": None})
-            if not entrada.get("antes"):
-                entrada.pop("antes", None)
-        if not (entrada.get("worker") or entrada.get("autorizadas") or entrada.get("etapa")):
-            livro.pop(chave, None)
-    gravar_livro(livro)
+    with mudar_livro() as livro:
+        for chave in crew.module("crew_nomes_antigos").chaves_atuais(chaves):
+            soltar(livro, chave, nome)

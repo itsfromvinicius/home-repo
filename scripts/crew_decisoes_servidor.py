@@ -17,10 +17,30 @@ TETO = 40_000
 AQUI = os.path.dirname(os.path.abspath(__file__))
 LETRA = os.path.join(AQUI, "video", "fontes-tipo", "ShantellSans-Bold.ttf")
 PASTA = os.path.join(AQUI, "decisoes")
-NOMES = ("estilo.css", "recursos.css", "visual.js", "envio.js", "lente.js", "comparar.js", "editor.js", "fim.js", "notas.js", "recibo.js", "pagina.js")
-ARQUIVOS = {"/": ("index.html", "text/html"), **{"/" + n: (n, "text/css" if n.endswith(".css") else "text/javascript") for n in NOMES}}
-CABECALHOS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-              "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
+NOMES = (
+    "estilo.css",
+    "recursos.css",
+    "visual.js",
+    "envio.js",
+    "lente.js",
+    "comparar.js",
+    "editor.js",
+    "fim.js",
+    "notas.js",
+    "recibo.js",
+    "pagina.js",
+)
+ARQUIVOS = {
+    "/": ("index.html", "text/html"),
+    **{"/" + n: (n, "text/css" if n.endswith(".css") else "text/javascript") for n in NOMES},
+}
+CABECALHOS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+}
 
 
 GUARDAVEL = {"Cache-Control": "private, max-age=604800, immutable"}
@@ -107,6 +127,10 @@ class Porteiro(BaseHTTPRequestHandler):
             return
         if not self.casa_certa():
             self.recusar(403, "endereço recusado")
+            return
+        extra = self.server.extra(self.path)
+        if extra:
+            self.mandar(200, *extra)
         elif self.path == "/api/lista":
             self.responder(200, dict(crew.module("crew_decisoes").lista(), volta=self.server.volta))
         else:
@@ -126,7 +150,12 @@ class Porteiro(BaseHTTPRequestHandler):
         if parte and not dados:
             self.mandar(416, tipo, b"", {"Content-Range": "bytes */%d" % tamanho})
         elif parte:
-            self.mandar(206, tipo, dados, dict(GUARDAVEL, **{"Content-Range": "bytes %d-%d/%d" % (parte[0], parte[0] + len(dados) - 1, tamanho)}))
+            self.mandar(
+                206,
+                tipo,
+                dados,
+                dict(GUARDAVEL, **{"Content-Range": "bytes %d-%d/%d" % (parte[0], parte[0] + len(dados) - 1, tamanho)}),
+            )
         else:
             self.mandar(200, tipo, dados, dict(GUARDAVEL, **{"Accept-Ranges": "bytes"}) if guardar else None)
 
@@ -143,8 +172,13 @@ class Porteiro(BaseHTTPRequestHandler):
 
     def acao(self):
         decisoes, notas = crew.module("crew_decisoes"), crew.module("crew_notas")
-        return {"/api/responder": decisoes.responder, "/api/desfazer": decisoes.desfazer, "/api/pular": decisoes.pular,
-                "/api/anotar": notas.anotar, "/api/apagar-nota": notas.apagar}.get(self.path)
+        return {
+            "/api/responder": decisoes.responder,
+            "/api/desfazer": decisoes.desfazer,
+            "/api/pular": decisoes.pular,
+            "/api/anotar": notas.anotar,
+            "/api/apagar-nota": notas.apagar,
+        }.get(self.path)
 
     def do_POST(self):
         if self.conversa_atendeu():
@@ -165,12 +199,17 @@ class Porteiro(BaseHTTPRequestHandler):
         self.executar(acao, pedido)
 
     def so_com_conversa(self, pedido):
-        if self.path == "/api/responder" and not self.server.conversa and crew.module("crew_decisoes").pede_o_dono(pedido.get("id")):
+        if (
+            self.path == "/api/responder"
+            and not self.server.conversa
+            and crew.module("crew_decisoes").pede_o_dono(pedido.get("id"))
+        ):
             raise Fail("responder", "esta página não confere quem envia; gasto e aprovação só valem com --conversa")
 
     def executar(self, acao, pedido):
         try:
             self.so_com_conversa(pedido)
+            pedido["imagens"] = crew.module("crew_imagens").do_pedido(self.server.conversa, pedido)
             self.responder(200, acao(pedido))
         except Fail as e:
             self.recusar(409, e.error)
@@ -186,7 +225,13 @@ def girar():
         try:
             crew.module("crew_decisoes").rodada()
         except Exception as e:
-            sys.stderr.write(json.dumps(dict(ok=False, step="decisoes", error="%s: %s" % (type(e).__name__, getattr(e, "error", e))), ensure_ascii=False) + "\n")
+            sys.stderr.write(
+                json.dumps(
+                    dict(ok=False, step="decisoes", error="%s: %s" % (type(e).__name__, getattr(e, "error", e))),
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
         time.sleep(VOLTA_S)
 
 
@@ -198,6 +243,7 @@ def montar(porta, origens, conversa=None, volta=None):
         raise Fail("decisoes", "--volta é um endereço https://")
     feito.conversa = carregar_conversa(conversa)
     feito.volta = volta or ""
+    feito.extra = lambda caminho: None
     feito.resumo_da_rodada = lambda desde: crew.module("crew_decisoes").resumo_da_rodada(desde)
     feito.daemon_threads = True
     feito.origens = frozenset(o.rstrip("/") for o in origens)
