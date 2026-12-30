@@ -42,14 +42,19 @@ def linha(valor):
     return valor.strip()
 
 
-def citacoes(itens, origens, cobertas):
+def citacoes(itens, origens, cobertas, perguntas):
     linhas = []
     for item in itens:
         if not isinstance(item, dict) or set(item) != {"origem", "trecho"}:
             raise Recusa("decisão sem origem")
         url, trecho = item["origem"], linha(item["trecho"])
-        if not isinstance(url, str) or url not in origens or trecho not in origens[url][1]:
-            raise Recusa("a fonte indicada não contém a decisão")
+        if not isinstance(url, str) or not url.strip() or len(url.splitlines()) != 1:
+            raise Recusa("formato inválido da origem")
+        exigir_sem_segredo("origem", url)
+        if url not in origens or trecho not in origens[url][1]:
+            fonte = f"[Fonte]({url})" if url in origens else "Falta confirmar a fonte."
+            perguntas.append(f"Qual foi a decisão? {fonte}")
+            continue
         numero = origens[url][0]
         cobertas.add(numero)
         linhas.append(f"“{trecho}” [Fonte #{numero}]({url})")
@@ -58,7 +63,7 @@ def citacoes(itens, origens, cobertas):
 
 def conferir(dados, texto):
     if not isinstance(texto, dict) or set(texto) != CAMPOS:
-        raise Recusa("formato de spec inválido")
+        raise Recusa("formato inválido da spec")
     if (
         not all(isinstance(texto[k], list) for k in ("historias", "decisoes", "testes", "perguntas"))
         or not texto["historias"]
@@ -70,12 +75,15 @@ def conferir(dados, texto):
         for c in issue["comentarios"]
     }
     cobertas = set()
-    decisoes = citacoes(texto["decisoes"], origens, cobertas)
-    testes = citacoes(texto["testes"], origens, cobertas)
+    perguntas = [linha(p) for p in texto["perguntas"]]
+    decisoes = citacoes(texto["decisoes"], origens, cobertas, perguntas)
+    testes = citacoes(texto["testes"], origens, cobertas, perguntas)
+    if not decisoes and not testes:
+        raise Recusa("nenhuma citação confere com a fonte")
     historias = "\n".join(f"{i}. {linha(h)}" for i, h in enumerate(texto["historias"], 1))
     secoes = [
         "## Problema\n\n" + linha(texto["problema"]),
         "## Solução\n\n" + linha(texto["solucao"]),
         "## Histórias de usuário\n\n" + historias,
     ]
-    return secoes, decisoes, testes, cobertas, [linha(p) for p in texto["perguntas"]]
+    return secoes, decisoes, testes, cobertas, perguntas

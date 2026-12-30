@@ -51,6 +51,8 @@ jobs:
     if: github.run_attempt == 1 && needs.liberar.outputs.selo
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      falha: ${{ steps.redacao.outputs.falha }}
     permissions:
       contents: read
 
@@ -69,10 +71,23 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: fontes
-      - env:
+      - id: redacao
+        env:
           OUTPUT_DIR: ${{ runner.temp }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/spec/spec.ts > /dev/null 2>&1
+        run: |
+          status=0
+          timeout -k 15s 22m .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/spec/spec.ts >/dev/null 2>&1 || status=$?
+          case "$status" in
+            0) exit 0 ;;
+            41) falha=cota ;;
+            124) falha=tempo ;;
+            43) falha=formato ;;
+            *) falha=outra ;;
+          esac
+          echo "falha=$falha" >> "$GITHUB_OUTPUT"
+          echo "::error::Redação da spec: $falha"
+          exit 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: sintese
@@ -103,5 +118,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
           SELO: ${{ needs.liberar.outputs.selo }}
+          FALHA_SPEC: ${{ needs.spec.outputs.falha }}
           PASTA_SPEC: ${{ runner.temp }}/incoming
         run: python3 -m scripts.fabrica.spec_do_mapa publicar

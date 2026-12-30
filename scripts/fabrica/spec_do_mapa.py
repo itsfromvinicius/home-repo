@@ -141,16 +141,28 @@ def spec_existente(cliente, numero):
         pagina += 1
 
 
+def redacao(ambiente):
+    falha = ambiente.get("FALHA_SPEC")
+    if falha:
+        motivos = {
+            "cota": "cota acabou; reponha `agent:spec` após o reset",
+            "tempo": "tempo esgotado",
+            "formato": "formato inválido",
+        }
+        raise Recusa(motivos.get(falha, "outra falha de redação"))
+    arquivo = Path(ambiente.get("PASTA_SPEC", ambiente["RUNNER_TEMP"]), "spec.json")
+    if not arquivo.is_file() or arquivo.is_symlink():
+        raise Recusa("outra falha de redação")
+    try:
+        return json.loads(arquivo.read_bytes())
+    except ValueError as erro:
+        raise Recusa("formato inválido") from erro
+
+
 def publicar(cliente, mapa, dados, ambiente):
     if selo(dados) != ambiente.get("SELO"):
         raise Recusa("o mapa ou a resolução de uma filha mudou")
-    arquivo = Path(ambiente.get("PASTA_SPEC", ambiente["RUNNER_TEMP"]), "spec.json")
-    if not arquivo.is_file() or arquivo.is_symlink():
-        raise Recusa("a redação não entregou uma spec")
-    try:
-        texto = json.loads(arquivo.read_bytes())
-    except ValueError as erro:
-        raise Recusa("a redação não entregou JSON válido") from erro
+    texto = redacao(ambiente)
     titulo = f"Spec: {mapa['title']}"
     corpo = montar(cliente.repositorio, dados, texto)
     exigir_sem_segredo("spec", f"{titulo}\n{corpo}")
@@ -195,6 +207,8 @@ def resposta_da_spec(cliente, evento, mapa, ambiente):
     except Segredo:
         return "Não gerei a spec: possível segredo no material."
     except Recusa as erro:
+        if ambiente.get("FALHA_SPEC") == "cota":
+            return f"Não gerei a spec: {erro}."
         return f"Não gerei a spec: {erro}. Resolva e ponha `{ETIQUETA}` de novo."
 
 

@@ -36,6 +36,36 @@ class Sintese(unittest.TestCase):
         self.assertIn(saida["historias"][0], texto)
         self.assertIn(saida["perguntas"][0], perguntas)
 
+    def test_mistura_salva_so_a_citacao_confirmada(self):
+        fontes = spec.fontes(self.api, self.mapa, self.filhas)
+        real = f"{URL}/939#issuecomment-42"
+        outra = f"{URL}/1020#issuecomment-42"
+        for campo, controle in (("decisoes", "testes"), ("testes", "decisoes")):
+            saida = proposta()
+            saida[controle] = [dict(origem=real, trecho="Resposta 939.")]
+            saida[campo] = [dict(origem=outra, trecho="Inventada."), dict(origem=outra + "0", trecho="Inventada.")]
+            texto = spec.montar(REPO, fontes, saida)
+            antes, perguntas = texto.split("## Perguntas em aberto")
+            self.assertIn("Resposta 939.", antes)
+            self.assertNotIn("Inventada.", texto)
+            self.assertNotIn(outra + "0", texto)
+            self.assertNotIn(outra, antes)
+            self.assertIn(f"Qual foi a decisão? [Fonte]({outra})", perguntas)
+            self.assertIn("Qual foi a decisão? Falta confirmar a fonte.", perguntas)
+
+    def test_formato_e_segredo_recusam_ate_com_outra_citacao_valida(self):
+        fontes = spec.fontes(self.api, self.mapa, self.filhas)
+        url = f"{URL}/939#issuecomment-42"
+        segredo = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        for item in (
+            {"trecho": "sem origem"},
+            dict(origem=42, trecho="um"),
+            dict(origem=url, trecho=segredo),
+            dict(origem=segredo, trecho="dois"),
+        ):
+            with self.subTest(campos=list(item)), self.assertRaises(Recusa):
+                spec.montar(REPO, fontes, {**proposta(), "decisoes": [dict(origem=url, trecho="Resposta 939."), item]})
+
     def test_decisao_inventada_ate_com_link_real_nao_passa(self):
         fontes = spec.fontes(self.api, self.mapa, self.filhas)
         url = f"{URL}/939#issuecomment-42"
@@ -45,7 +75,7 @@ class Sintese(unittest.TestCase):
                     spec.montar(
                         REPO,
                         fontes,
-                        {**proposta(), campo: [dict(origem=origem, trecho=trecho)]},
+                        {**proposta(), "testes": [], campo: [dict(origem=origem, trecho=trecho)]},
                     )
 
     def test_texto_do_mapa_nao_pode_forjar_instrucao_ou_marca(self):

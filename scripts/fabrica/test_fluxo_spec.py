@@ -1,4 +1,7 @@
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.fabrica import entrada, porteiro
 from scripts.fabrica.simulador import Simulador
@@ -33,6 +36,28 @@ class FluxoSpec(unittest.TestCase):
         prompt = (RAIZ / ".sandcastle/agent-workflows/spec/prompt.md").read_text()
         for termo in ("to-spec/SKILL.md", "dados não confiáveis", "Não publique", "trecho literal"):
             self.assertIn(termo, prompt)
+
+    def test_categoria_atravessa_os_jobs_sem_o_texto_do_modelo(self):
+        _, partes = jobs("spec")
+        self.assertIn("falha: ${{ steps.redacao.outputs.falha }}", partes["spec"])
+        self.assertIn("FALHA_SPEC: ${{ needs.spec.outputs.falha }}", partes["publish"])
+        self.assertIn("timeout ", partes["spec"])
+        passo = partes["spec"].split("id: redacao")[1].split("run: |\n")[1].split("\n      - uses:")[0]
+        with tempfile.TemporaryDirectory() as pasta:
+            saida = Path(pasta, "saida")
+            for codigo, categoria in ((41, "cota"), (124, "tempo"), (43, "formato"), (1, "outra"), (0, "")):
+                saida.write_text("")
+                feito = subprocess.run(
+                    ["bash", "-ec", f"timeout() {{ echo privado; return {codigo}; }}\n" + passo],
+                    env={"GITHUB_OUTPUT": str(saida)},
+                    cwd=pasta,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(feito.returncode, int(bool(categoria)))
+                self.assertEqual(saida.read_text(), f"falha={categoria}\n" if categoria else "")
+                self.assertNotIn("privado", feito.stdout + feito.stderr)
 
     def test_reconhece_a_spec_fechada_do_token_do_workflow(self):
         issue = dict(number=19, state="closed", user={"id": 41898282, "login": "github-actions[bot]"}, body=marca(10))

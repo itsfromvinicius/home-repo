@@ -91,6 +91,10 @@ class GitHub:
     def todas(self, caminho):
         self.leituras.append(caminho)
         if caminho.endswith("/comments"):
+            if caminho == "issues/10/comments":
+                return [
+                    {"author_association": "OWNER", "html_url": f"{URL}/10#issuecomment-42", "body": "Resposta 10."}
+                ]
             return []
         assert caminho == "issues/10/sub_issues", caminho
         return self.filhas
@@ -106,7 +110,7 @@ def proposta():
         "solucao": "Reconhecer o mesmo pedido.",
         "historias": ["Como responsável, quero consultar o pedido para evitar repetições."],
         "decisoes": [],
-        "testes": [],
+        "testes": [dict(origem=f"{URL}/10#issuecomment-42", trecho="Resposta 10.")],
         "perguntas": ["Como tratar a repetição?"],
     }
 
@@ -184,13 +188,51 @@ class SpecDoMapa(unittest.TestCase):
     def test_sem_origem_ou_com_mapa_alterado_nao_publica(self):
         for campo in ("decisoes", "testes"):
             github = GitHub()
-            etiquetar(github, {**proposta(), campo: [{"origem": URL + "/999", "trecho": "inventada"}]})
+            etiquetar(github, {**proposta(), "testes": [], campo: [{"origem": URL + "/999", "trecho": "inventada"}]})
             self.assertEqual([], github.specs)
             self.assertIn("fonte", github.comentarios[0])
         github = GitHub()
         etiquetar(github, durante=lambda: github.issues[0].update(body="mudou"))
         self.assertEqual([], github.specs)
         self.assertIn("mudou", github.comentarios[0])
+
+    def test_sem_citacoes_nao_publica(self):
+        api = GitHub()
+        etiquetar(api, {**proposta(), "testes": []})
+        self.assertEqual(api.specs, [])
+        self.assertIn("nenhuma citação", api.comentarios[0])
+        self.assertEqual(api.issues[0]["labels"], [{"name": "wayfinder:map"}])
+
+    def test_formato_invalido_recusa_e_solta_reserva(self):
+        incompleta = proposta()
+        del incompleta["solucao"]
+        for saida in (incompleta, {**proposta(), "comando": "texto reservado"}):
+            with self.subTest(campos=list(saida)):
+                api = GitHub()
+                etiquetar(api, saida)
+                self.assertEqual(api.specs, [])
+                self.assertEqual(api.geracoes, 1)
+                self.assertIn("formato inválido", api.comentarios[0])
+                self.assertNotIn("texto reservado", api.comentarios[0])
+                self.assertEqual(api.issues[0]["labels"], [{"name": "wayfinder:map"}])
+
+    def test_falha_do_job_nao_publica_nem_repete_o_diagnostico_bruto(self):
+        for codigo, categoria in (
+            ("cota", "cota acabou"),
+            ("tempo", "tempo esgotado"),
+            ("formato", "formato inválido"),
+            ("texto reservado", "outra"),
+        ):
+            with self.subTest(codigo=codigo):
+                api = GitHub()
+                etiquetar(api, FALHA_SPEC=codigo)
+                self.assertEqual(api.specs, [])
+                self.assertIn(categoria, api.comentarios[0])
+                self.assertNotIn("texto reservado", api.comentarios[0])
+                self.assertEqual(api.issues[0]["labels"], [{"name": "wayfinder:map"}])
+                if codigo == "cota":
+                    self.assertIn("após o reset", api.comentarios[0])
+                    self.assertIn("agent:spec", api.comentarios[0])
 
     def test_marca_escrita_por_estranho_nao_impede_a_spec(self):
         github = GitHub()
