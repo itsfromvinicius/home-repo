@@ -1,9 +1,5 @@
-import os
-import subprocess
 import sys
-import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from datetime import timedelta
 from pathlib import Path
 
@@ -14,17 +10,7 @@ def posts():
     class Local(test_tela_pagina.Tela):
         def setUp(self):
             super().setUp()
-            origem = f"http://127.0.0.1:{self.servidor.server_port}/"
-
-            def limitar(rota):
-                url = rota.request.url
-                if url.startswith(origem):
-                    rota.continue_()
-                else:
-                    self.erros.append(f"Fora da cópia: {url}")
-                    rota.abort()
-
-            self.contexto.route("**/*", limitar)
+            limitar(self.contexto, f"http://127.0.0.1:{self.servidor.server_port}", self.erros)
 
         def abrir(self):
             super().abrir()
@@ -69,38 +55,8 @@ def posts():
     )
 
 
-def dirigir(pasta):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-    os.environ.update(FOTOS_DA_TELA=str(pasta), CREW_STATE_DIR=str(pasta))
-    with (pasta / "resultado.txt").open("w", encoding="utf-8") as registro:
-        with redirect_stdout(registro), redirect_stderr(registro):
-            resultado = unittest.TextTestRunner(verbosity=2).run(posts())
-    return resultado.wasSuccessful() and not resultado.skipped and any(pasta.glob("*.png"))
-
-
-def provar():
-    pasta = Path(tempfile.mkdtemp(prefix="verify-home-"))
-    print(f"Provas: {pasta}", flush=True)
-    rede = pasta / "rede-negada.txt"
-    with tempfile.TemporaryDirectory() as tmp:
-        so = Path(tmp) / "loopback.so"
-        fonte = Path(__file__).with_name("loopback.c")
-        subprocess.run(["gcc", "-shared", "-fPIC", fonte, "-ldl", "-o", so], check=True)
-        preload = f"{so}:{os.environ.get('LD_PRELOAD', '')}"
-        env = dict(os.environ, LD_PRELOAD=preload, VERIFY_HOME_REDE=str(rede))
-        filho = subprocess.run([sys.executable, "-I", __file__, str(pasta)], env=env)
-    with (pasta / "resultado.txt").open("a", encoding="utf-8") as registro:
-        if rede.exists():
-            print("FALHOU: tentativa fora do loopback", rede.read_text(), file=registro)
-        if filho.returncode:
-            print("FALHOU: confira Playwright, WebKit e os prints.", file=registro)
-    print((pasta / "resultado.txt").read_text(encoding="utf-8"))
-    return not filho.returncode and not rede.exists()
-
-
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
-        sys.exit(0 if provar() else 1)
-    if "loopback.so" not in Path("/proc/self/maps").read_text():
-        sys.exit("FALHOU: proteção de rede não carregada")
-    sys.exit(0 if dirigir(Path(sys.argv[1])) else 1)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_prova import limitar, main
+
+    main(posts)

@@ -10,7 +10,7 @@ O dono abre o link dos posts em `/app/` e alterna entre Posts e Responder no top
 
 ## Isolamento e diagnóstico
 
-[O teste](../scripts/test_posts.py) usa Playwright e WebKit do ambiente de vídeo. Cada caso inicia o servidor real em loopback na porta zero, X falso, pasta temporária e contexto novo. A primeira abertura espera a mesa ou o fim da lista; depois as asserções exigem dados. O Playwright recusa requisições fora da origem da cópia. No Linux com glibc e GCC, [loopback.c](../scripts/loopback.c) também intercepta resolução e conexões da libc no processo e nos filhos via LD_PRELOAD: qualquer tentativa negada deixa `rede-negada.txt` e reprova mesmo com testes verdes. Não é uma sandbox para código desconhecido. O aviso ao agente está desligado.
+[O teste](../scripts/test_posts.py) usa [a proteção comum](../scripts/test_prova.py), Playwright e WebKit do ambiente de vídeo. Cada caso inicia o servidor real em loopback na porta zero, X falso, pasta temporária e contexto novo. A primeira abertura espera a mesa ou o fim da lista; depois as asserções exigem dados. O Playwright recusa requisições fora da origem da cópia. No Linux com glibc e GCC, [loopback.c](../scripts/loopback.c) também intercepta resolução e conexões da libc no processo e nos filhos via LD_PRELOAD: qualquer tentativa negada deixa `rede-negada.txt` e reprova mesmo com testes verdes. Não é uma sandbox para código desconhecido. O aviso ao agente está desligado.
 
 Se falhar, leia `resultado.txt` na pasta temporária `verify-home-*` impressa no início. Sem abertura, confira a instalação de Playwright e do WebKit nesse Python. Sem prints, não aceite como prova. O unittest fecha contextos, servidores e estado; os PNGs e o registro ficam fora desse estado.
 
