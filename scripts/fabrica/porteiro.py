@@ -7,10 +7,22 @@ DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"
 CREW = ("scripts/crew_", "scripts/crew.py")
-DA_FABRICA = (
+CREW_MANUAL = (
     "scripts/crew_mesclar.py",
     "scripts/crew_ciclo_recursos.py",
     "scripts/crew_cota_inline.py",
+)
+RESERVADOS = CREW_MANUAL + (
+    "scripts/freios/",
+    "scripts/mutar/",
+    "scripts/__init__.py",
+    "scripts/pessoal.py",
+    "docs/agents/",
+    "docs/freios.md",
+    "docs/outros-repos.md",
+    "docs/post-do-x.md",
+)
+DA_FABRICA = CREW_MANUAL + (
     ".agents/skills/",
     ".pi/",
     ".github/",
@@ -81,14 +93,24 @@ def mexe_no_crew(nomes):
     return any(nome.lower().startswith(CREW) for nome in nomes)
 
 
-def dos_arquivos(arquivos, confirmar_origem=None):
+def reservado(nome, conserto):
+    baixo = nome.lower()
+    regras = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
+    if conserto:
+        return baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in regras
+    return (
+        not nome.startswith(("scripts/", "docs/"))
+        or baixo.startswith(RESERVADOS)
+        or baixo.split("/")[-1] in regras | {"skill.md", "contributing.md"}
+    )
+
+
+def dos_arquivos(arquivos, confirmar_origem=None, *, conserto=False):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    regras = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
     for nome in nomes:
-        baixo = nome.lower()
-        if baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in regras:
+        if reservado(nome, conserto):
             return f"a PR mexe na própria Fábrica; a revisão é manual: {caminho_seguro(nome)}"
     if mexe_no_crew(nomes) and not (confirmar_origem and confirmar_origem()):
         arquivo = next(nome for nome in nomes if nome.lower().startswith(CREW))
