@@ -51,10 +51,26 @@ class Isolamento(Repo):
             self.assertNotEqual(codigo, 0)
             self.assertIn("mutar-origem", mensagem)
 
+    def test_nome_que_ordena_antes_da_opcao_nao_ativa_o_sandbox(self):
+        nome = "!local/test_m.py"
+        self.escrever(nome, TESTE)
+        self.commitar(m=FONTE)
+        aqui.copiar(self.raiz, self.copia)
+        with self.assertRaises(TypeError):
+            aqui.comando_em_ordem("m.py", [nome], self.copia)
+        comando = aqui.comando_em_ordem("m.py", [nome])
+        codigo, _, mensagem = aqui.sem_mutante(self.copia, comando)
+        self.assertEqual(codigo, 0, mensagem)
+        self.assertTrue((self.copia / ".git/mutar-em-teste").exists())
+
     def test_contexto_do_stryker_nao_serve_fora_do_sandbox_da_copia_indicada(self):
         self.commitar(m=FONTE, test_m=TESTE)
         comando = aqui.comando_em_ordem("m.js", ["test_m.py"], stryker=self.copia)
-        for caminho in ("copia-0/.stryker-tmp/errado", "copia-1/.stryker-tmp/sandbox-abc"):
+        for caminho in (
+            "copia-0/.stryker-tmp/errado",
+            "copia-1/.stryker-tmp/sandbox-abc",
+            "a/.stryker-tmp/sandbox-abc",
+        ):
             pasta = self.pasta / caminho
             pasta.mkdir(parents=True)
             codigo, _, mensagem = aqui.sem_mutante(pasta, comando)

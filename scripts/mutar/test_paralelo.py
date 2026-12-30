@@ -1,4 +1,5 @@
 import contextlib
+import ctypes
 import json
 import os
 import sys
@@ -204,15 +205,16 @@ class Cortes(Repo):
         self.copias = tuple(self.pasta / f"copia-{i}" for i in range(2))
         for copia in self.copias:
             aqui.copiar(self.raiz, copia)
+        self.pendente = "x = 3\n"
         self.alvo = self.copias[1] / "m.py"
         self.marca = self.copias[1] / ".git/mutar-em-teste"
 
-    def cortar(self, codigo=None, fim=0):
+    def cortar(self, codigo=None, fim=0, recuperar=False):
         copia, outra = self.copias
         pedido = Pedido(self.raiz, copia, "m.py", {1}, "", 3, self.copias, fim, self.avisos)
         partes = [(copia, ["outro"]), (outra, ["feito", "pendente"])]
         feitos = [processos.Feito(None, 1, ""), processos.Feito(codigo, 2, "")]
-        ficam = {"outro": "x = 1\n", "feito": "x = 2\n", "pendente": "x = 3\n"}
+        ficam = {"outro": "x = 1\n", "feito": "x = 2\n", "pendente": self.pendente}
         with (
             mock.patch.object(python_cosmic, "_repartir", return_value=partes),
             mock.patch.object(processos, "rodar_motores", return_value=feitos),
@@ -222,6 +224,8 @@ class Cortes(Repo):
         ):
             resultados = python_cosmic._executar(pedido, self.pasta / "sessao", ficam, list(ficam))
         self.assertEqual(resultados, {"feito": mock.sentinel.morto})
+        if recuperar:
+            self.assertEqual(self.alvo.read_text(), "x = 0\n")
         rodada = aqui.Rodada(self.raiz, self.copias, None, fim, self.avisos)
         aqui._conferir_copias(rodada, "m.py")
 
@@ -238,8 +242,24 @@ class Cortes(Repo):
         with self.assertRaises(aqui.CopiaSuja):
             self.cortar()
         self.marca.write_bytes(self.alvo.read_bytes())
-        self.cortar()
-        self.assertEqual(self.alvo.read_text(), "x = 0\n")
+        self.cortar(recuperar=True)
+
+    def test_corte_exato_recupera_tambem_mutacao_menor_que_o_original(self):
+        self.pendente = "x = -1\n"
+        self.alvo.write_text(self.pendente)
+        self.marca.write_bytes(self.alvo.read_bytes())
+        with mock.patch.object(time, "monotonic", return_value=5):
+            self.cortar(fim=5, recuperar=True)
+
+    def test_divergencia_com_indice_silencioso_ou_marca_menor_e_fatal(self):
+        self.alvo.write_text(self.pendente)
+        self.marca.write_text("x = 2\n")
+        with self.assertRaises(aqui.CopiaSuja):
+            self.cortar()
+        self.marca.write_bytes(self.alvo.read_bytes())
+        aqui.diff.git(self.copias[1], "update-index", "--assume-unchanged", "m.py")
+        with self.assertRaises(aqui.CopiaSuja):
+            self.cortar()
 
     def test_nao_perdoa_motor_que_saiu_nem_corte_antes_do_prazo_nem_outra_diferenca(self):
         self.alvo.write_text("x = 3\n")
@@ -271,6 +291,17 @@ class Processos(Repo):
             processos._conferir_descendentes(set())
         self.assertEqual(dormir.call_args_list, [mock.call(0.05), mock.call(0.05)])
 
+    def test_preserva_adocao_de_orfaos_quando_o_chamador_ja_a_ativou(self):
+        prctl = ctypes.CDLL(None).prctl
+        anterior, depois = ctypes.c_int(), ctypes.c_int()
+        self.assertEqual(prctl(37, ctypes.byref(anterior)), 0)
+        self.addCleanup(prctl, 36, anterior.value)
+        self.assertEqual(prctl(36, 1), 0)
+        with mock.patch.object(processos, "rodar", side_effect=OSError("interrompido")), self.assertRaises(OSError):
+            processos.rodar_motores([], 0)
+        self.assertEqual(prctl(37, ctypes.byref(depois)), 0)
+        self.assertEqual(depois.value, 1)
+
     def test_nao_recolhe_um_filho_anterior_ao_motor(self):
         import subprocess
 
@@ -282,23 +313,49 @@ class Processos(Repo):
             finally:
                 filho.kill()
 
-    def test_neto_em_saida_tem_tolerancia_antes_do_diagnostico(self):
-        programa = self.NETO.replace("start_new_session=True", "start_new_session=True, env={}").replace(
-            "'60'", "'0.45'"
+    def recolher(self, registro):
+        if not registro.exists():
+            return
+        pid, inicio = registro.read_text().split()
+        fim = time.monotonic() + 4
+        with contextlib.suppress(FileNotFoundError):
+            while self.vivo(pid):
+                campos = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+                if campos[19] != inicio:
+                    return
+                self.assertLess(time.monotonic(), fim)
+                time.sleep(0.05)
+            with contextlib.suppress(ChildProcessError):
+                os.waitpid(int(pid), os.WNOHANG)
+
+    def neto_sem_ambiente(self, duracao):
+        self.addCleanup(self.recolher, self.pasta / "neto")
+        neto = self.NETO.replace("start_new_session=True", "start_new_session=True, env={}")
+        return (
+            neto.replace("'60'", repr(duracao))
+            + """
+from pathlib import Path
+inicio = Path(f"/proc/{p.pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+Path("neto").write_text(f"{p.pid} {inicio}")
+"""
         )
+
+    def test_neto_em_saida_tem_tolerancia_antes_do_diagnostico(self):
+        programa = self.neto_sem_ambiente("0.45")
         feitos = processos.rodar_motores([([sys.executable, "-c", programa], self.pasta)], time.monotonic() + 10, None)
         self.assertEqual(feitos[0].codigo, 0)
         self.assertFalse(self.vivo(int(feitos[0].saida)))
 
     def test_motor_com_neto_vivo_sem_ambiente_nao_autoriza_recuperacao(self):
-        neto = self.NETO.replace("start_new_session=True", "start_new_session=True, env={}")
-        programa = neto.replace("'60'", "'2'") + "open('neto', 'w').write(str(p.pid))"
+        programa = self.neto_sem_ambiente("2")
         inicio = time.monotonic()
         with self.assertRaisesRegex(processos.FalhaDeProcesso, "descendente") as erro:
             processos.rodar_motores([([sys.executable, "-c", programa], self.pasta)], time.monotonic() + 10, None)
-        pid = int((self.pasta / "neto").read_text())
+        registro = self.pasta / "neto"
+        self.assertTrue(registro.exists())
+        pid = int(registro.read_text().split()[0])
         gasto = time.monotonic() - inicio
-        self.assertEqual(os.waitpid(pid, 0)[0], pid)
+        self.assertTrue(self.vivo(pid))
         self.assertIn(f"PID {pid} (sleep)", str(erro.exception))
         self.assertGreaterEqual(gasto, 0.5)
 
