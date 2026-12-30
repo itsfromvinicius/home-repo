@@ -32,7 +32,7 @@ const result = await runWithExtraction({
 
 const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
-const hunks = diffLines(git("diff", `origin/${BASE_REF}...HEAD`));
+const hunks = diffLines(git("diff", `refs/remotes/origin/${BASE_REF}...HEAD`));
 const { comments: found, ...results }: z.infer<typeof reviewSchema> = result.output;
 const inDiff = ({ path: file, line }: { path: string; line: number }) => hunks.get(file)?.has(line) ?? false;
 const posted = found.filter(inDiff);

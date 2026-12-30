@@ -29,6 +29,7 @@ class Crew(unittest.TestCase):
     def preparar(self, *nomes):
         self.api = test_passo.GitHub()
         self.api.arquivos = [{"filename": nome} for nome in nomes]
+        self.api.pr["changed_files"] = len(nomes)
 
     def entrada(self, etiqueta):
         evento = {"label": {"name": etiqueta}, "pull_request": self.api.pr}
@@ -38,6 +39,7 @@ class Crew(unittest.TestCase):
                 "gh",
                 side_effect=lambda url: self.api.pedir("GET", url.removeprefix(f"repos/{REPO}/")),
             ),
+            mock.patch.object(entrada, "nomes_do_git", return_value={a["filename"] for a in self.api.arquivos}),
             mock.patch.object(entrada, "paginas", return_value=self.api.arquivos),
             mock.patch.object(entrada, "revisada", return_value=False),
         ):
