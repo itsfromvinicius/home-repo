@@ -59,6 +59,19 @@ class Admissao(unittest.TestCase):
             pedidos = fila.pedidos(self.cliente, [], {})
         fila.reconciliar(self.cliente, self.escrita, fila.Fila(pedidos, {7} if elegiveis else set()), True)
 
+    def test_so_a_ultima_promocao_elegivel_espera_fora_da_admissao(self):
+        fluxo, partes = jobs("promote-queued")
+        topo = fluxo.split("\njobs:")[0]
+        condicao = partes["promote"].split("    if: >-\n")[1].split("    concurrency:")[0]
+        esperado = "${{ " + condicao.strip() + " && 'agent-promote-queued' || github.run_id }}"
+        self.assertIn("\nconcurrency:\n", topo)
+        grupo = topo.split("\nconcurrency:\n")[1]
+        self.assertEqual(" ".join(grupo.split()), f"group: >- {' '.join(esperado.split())} cancel-in-progress: false")
+        implementar, pedidos = jobs("implement")
+        self.assertNotIn("agent-promote-queued", implementar)
+        for job in (partes["promote"], pedidos["liberar"]):
+            self.assertIn("      cancel-in-progress: false\n      queue: max\n", job)
+
     def test_tres_admissoes_e_uma_promocao(self):
         for ordem in ([7, 8, 9, None], [7, 8, None, 9], [None, 7, 8, 9]):
             with self.subTest(ordem=ordem):
