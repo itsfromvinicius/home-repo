@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 FORTALEZA = ZoneInfo("America/Fortaleza")
 LIMITE_SEM_RODAR = timedelta(hours=26)
-CORES = ("verde", "amarelo", "vermelho")
+CORES = ("verde", "neutro", "amarelo", "vermelho")
 
 
 class Sinais:
@@ -17,6 +17,9 @@ class Sinais:
 
     def vermelho(self, frase):
         self._marcar("vermelho", frase, True)
+
+    def neutro(self, frase):
+        self._marcar("neutro", frase, False)
 
     def amarelo(self, frase, problema=True):
         self._marcar("amarelo", frase, problema)
@@ -63,9 +66,7 @@ def conferir_perda(sinais, item, antes, agora):
     chave, total = item
     anterior = total_anterior(chave, antes, agora)
     if anterior is not None and total < anterior:
-        sinais.vermelho(
-            f"Há menos registros guardados que no dia anterior: eram {anterior}, agora {total}."
-        )
+        sinais.vermelho(f"Há menos registros guardados que no dia anterior: eram {anterior}, agora {total}.")
 
 
 def entraram(item, antes, agora, na_rodada=None):

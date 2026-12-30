@@ -39,6 +39,21 @@ it("delivers the second plan while the first agent keeps talking past its tool d
   expect(log.join(" ")).not.toContain("PRIVATE");
 });
 
+it("returns unstarted work to the queue when both active sessions exhaust quota", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "quota-"));
+  folders.push(dir);
+  const worker = join(dir, "agent.cjs");
+  writeFileSync(
+    worker,
+    `
+    if (Number(process.env.EXPLORE_NUMBER) <= 2) process.send({quota:true});
+    else process.exit(1);
+  `,
+  );
+  const result = await batch([1, 2, 3, 4], worker, { tool: 1000, agent: 2500, end: Date.now() + 4000 }, vi.fn());
+  expect(result.issues.map((x) => x.stop)).toEqual(["quota", "quota", "quota", "quota"]);
+});
+
 it("counts nested tools, pairs results and never emits arguments or arbitrary tool names", () => {
   const tool = { type: "tool_use", id: "x", name: "PRIVATE", input: { text: "PRIVATE" } };
   const event = (type: string, block: object) =>

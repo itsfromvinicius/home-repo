@@ -3,8 +3,10 @@ import type { z } from "zod/v4";
 import { explorePlanSchema } from "./plan-schema";
 import { watch, type Limits, type Log } from "./tools";
 
+export const sessions = 2;
+
 type Issue = z.infer<typeof explorePlanSchema>["issues"][number];
-type Outcome = Issue & { stop?: "agent" | "timeout" | "duplicate" };
+type Outcome = Issue & { reset?: number; stop?: "quota" | "agent" | "timeout" | "duplicate" };
 const failed = (number: number, stop: Outcome["stop"] = "agent"): Outcome => ({
   stop,
   number,
@@ -61,7 +63,8 @@ function research(number: number, worker: string, limits: Limits, log: Log): Pro
     child.once("exit", () => finish());
     child.on("message", (msg: any) => {
       if (done) return;
-      if ("plan" in msg) finish(checked(number, msg.plan));
+      if (msg.quota === true) finish({ ...failed(number, "quota"), reset: msg.reset });
+      else if ("plan" in msg) finish(checked(number, msg.plan));
       else clock.signal(msg);
     });
   });
@@ -70,15 +73,21 @@ function research(number: number, worker: string, limits: Limits, log: Log): Pro
 export async function batch(numbers: number[], worker: string, limits: Limits, log: Log) {
   const entries = numbers.map((n) => failed(n, "timeout"));
   const queue = numbers.entries();
+  let exhausted: Outcome | undefined;
   async function next() {
     for (const [index, number] of queue) {
+      if (exhausted) {
+        entries[index] = { ...failed(number, "quota"), reset: exhausted.reset };
+        continue;
+      }
       if (Date.now() >= limits.end) {
         log("timeout Explore 0ms");
         continue;
       }
       entries[index] = await research(number, worker, limits, log).catch(() => failed(number));
+      if (entries[index].stop === "quota") exhausted = entries[index];
     }
   }
-  await Promise.all(Array.from({ length: 3 }, next));
+  await Promise.all(Array.from({ length: sessions }, next));
   return combine(entries);
 }

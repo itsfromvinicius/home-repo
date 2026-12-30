@@ -130,7 +130,7 @@ def job_atual(env):
     try:
         with urllib.request.urlopen(url, timeout=5) as resposta:
             jobs = json.load(resposta)["jobs"]
-        return next((job for job in jobs if job["name"] == env["GITHUB_JOB"]), {})
+        return next((job for job in jobs if job["name"] in (env["GITHUB_JOB"], "etapa / " + env["GITHUB_JOB"])), {})
     except (OSError, ValueError, KeyError, http.client.HTTPException):
         return {}
 

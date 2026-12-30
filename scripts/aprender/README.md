@@ -9,7 +9,7 @@ Roda uma vez por dia, depois da coleta. Lê as revisões do dono (posts, roteiro
 | `voz/atualizada.json` | última atualização boa da voz: horário, fontes usadas e total de regras alteradas |
 | `voz/proposta-perfil.diff` | proposta semanal para o perfil |
 | `autoconhecimento/observado.md` | anotações pessoais dele, com padrões |
-| `ideias/banco.md`, `ideias/ranking.md` | banco de ideias (frase, palavras dele, data, fonte, formato; repetida conta como força) e a classificação dos posts por resultado |
+| `ideias/banco.md`, `ideias/ranking.md` | banco de ideias (frase, palavras dele, data, fonte, formato; repetida conta como força) e os resultados dos posts do X por formato e idade da leitura, com a cobertura |
 | `ideias/da-voz.jsonl` | as ideias desta leitura, separadas do `ideias.jsonl` do coletor |
 
 `python3 -m scripts.aprender.atualizada` diz se a voz está atualizada hoje (código de saída 0) ou não (1). Outro comando usa `certo, frase = atualizada.conferir()`. Uma rodada com trechos pendentes, falha ou `--sem` não conta como atualização.

@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from unittest import mock
 
@@ -66,13 +67,33 @@ class Estados(test_tela_pagina.Tela):
             self.assertEqual(self.pagina.locator('.mando [data-a="marcar"], .mando [data-a="agora"]').count(), 0)
             self.cabe("41-saindo")
 
-    def test_robo_em_duvida_trava_e_manda_conferir(self):
+    def abrir_com_duvida(self):
         self.com_robo()
         with mock.patch.object(robo_pc, "lancar", lambda *_: True):
             self.pedir("agora", caminho="site")
         robo_pc._anotar(self.pasta, "a", fase="duvida", motivo="não vi o post no perfil")
         self.abrir()
         self.ve(".ordem", "Não sei se saiu")
+
+    def test_duvida_nao_prende_a_rodada_e_o_alerta_continua(self):
+        self.abrir_com_duvida()
+        self.tocar("segue")
+        for numero in "bcd":
+            self.pagina.wait_for_selector(f'.papel[data-rola="{numero}"]')
+            self.ve(".faixa.parada", "Fila travada")
+            self.tocar("depois")
+        self.ve(".acabou", "Fim da rodada")
+        self.ve(".acabou", "3 para decidir")
+        self.ve(".faixa.parada", "Fila travada")
+        self.pagina.click('.faixa.parada [data-a="focar"]')
+        self.ve(".ordem", "Não sei se saiu")
+        self.tocar("segue")
+        self.pagina.wait_for_selector('.papel[data-rola="b"]')
+        self.ve(".faixa.parada", "Fila travada")
+        self.assertEqual(self.x.no_ar, [])
+
+    def test_robo_em_duvida_trava_e_manda_conferir(self):
+        self.abrir_com_duvida()
         self.ve(".mando .principal", "Abrir o X")
         self.ve(".recado", "não repita")
         self.cabe("42-nao-sei-robo")
@@ -287,12 +308,118 @@ class Estados(test_tela_pagina.Tela):
         self.aviso("Versão nova guardada")
         self.ve(".papel", "Typed by hand.")
 
+    def test_rodada_termina_sem_repetir_nem_decidir(self):
+        self.abrir()
+        for numero in "abcd":
+            self.assertEqual(self.pagina.locator(".papel").get_attribute("data-rola"), numero)
+            self.tocar("depois")
+        self.ve(".acabou", "Fim da rodada")
+        self.ve(".acabou", "4 para decidir")
+        self.assertEqual(self.x.no_ar, [])
+        self.assertEqual(app.dados(self.pasta)["recusados"], [])
+        self.assertFalse(any(self.estado_na_fila(n) for n in "abcd"))
+        self.tocar("segue")
+        self.ve(".papel", "A thread about my home agents.")
+
+    def test_a_retomada_fica_separada_e_o_primeiro_texto_nao_e_revisao(self):
+        pasta = self.pasta / "guardados"
+        pasta.mkdir(exist_ok=True)
+        (pasta / "a.voltou").write_text("2026-12-26")
+        dados = revisar.ler(self.pasta)
+        dados["posts"][0]["estado"] = "para revisar"
+        (pasta / "a.json").write_text(json.dumps(dados["posts"][0]))
+        dados["posts"][1]["versoes"][0]["mudou"] = "First draft"
+        revisar.gravar(self.pasta, dados)
+        self.abrir()
+        self.ve(".papel", TEXTOS["b"].split("\n")[0])
+        self.assertNotIn("Mudou:", self.pagina.inner_text(".papel"))
+        self.tocar("lista")
+        self.ve(".lista", "Retomar 1")
+        self.assertEqual(self.pagina.locator(".lista h3").first.inner_text(), "Para decidir 3")
+        self.pagina.click('#folha [data-a="focar"][data-id="a"]')
+        self.ve(".papel", "De volta")
+
+    def test_setas_param_no_fim_e_permitem_voltar(self):
+        self.abrir()
+        for _ in range(4):
+            self.pagina.keyboard.press("ArrowRight")
+        self.ve(".acabou", "Fim da rodada")
+        self.pagina.keyboard.press("ArrowRight")
+        self.ve(".acabou", "Fim da rodada")
+        self.pagina.keyboard.press("ArrowLeft")
+        self.ve(".papel", TEXTOS["d"].split("\n")[0])
+
+    def test_depois_e_setas_na_mesma_rodada(self):
+        for posicao in (0, 3):
+            with self.subTest(posicao=posicao):
+                self.abrir()
+                for _ in range(posicao):
+                    self.pagina.keyboard.press("ArrowRight")
+                self.tocar("depois")
+                self.pagina.wait_for_function("!document.querySelector('#app').inert")
+                for _ in range(3 - posicao):
+                    self.pagina.keyboard.press("ArrowRight")
+                self.ve(".acabou", "Fim da rodada")
+
+    def falhar_o_a(self):
+        self.lembrar("api")
+        self.x.falhas["post"] = [(403, "not allowed")]
+        self.pedir("agora", caminho="api")
+
+    def ate_o_fim(self, gesto):
+        self.abrir()
+        for numero in "abcd":
+            self.pagina.wait_for_selector(f'.papel[data-rola="{numero}"]')
+            self.pagina.wait_for_function("!document.querySelector('#app').inert")
+            gesto()
+        self.ve(".acabou", "4 para decidir")
+
+    def test_com_um_que_falhou_a_rodada_tambem_acaba(self):
+        self.falhar_o_a()
+        self.ate_o_fim(lambda: self.tocar("depois"))
+        self.tocar("segue")
+        self.ve(".recado.ruim", "Não saiu")
+        self.ate_o_fim(lambda: self.pagina.keyboard.press("ArrowRight"))
+
+    def test_decidir_outro_nao_traz_de_volta_a_falha_adiada(self):
+        self.falhar_o_a()
+        self.abrir()
+        self.tocar("depois")
+        self.pagina.wait_for_selector('.papel[data-rola="b"]')
+        self.tocar("recusar")
+        self.aviso("Recusado")
+        self.assertEqual(self.pagina.get_attribute(".papel", "data-rola"), "c")
+
+    def test_adiar_antes_de_falhar_nao_esconde_a_falha(self):
+        self.abrir()
+        self.tocar("depois")
+        self.pagina.wait_for_selector('.papel[data-rola="b"]')
+        self.falhar_o_a()
+        self.tocar("recusar")
+        self.aviso("Recusado")
+        self.ve(".recado.ruim", "Não saiu")
+
+    def test_voltar_ao_que_falta_nao_repete_o_adiado(self):
+        self.lembrar("api")
+        self.marcar_para("d", 24)
+        self.abrir()
+        self.tocar("depois")
+        self.ve(".papel", TEXTOS["b"].split("\n")[0])
+        self.abrir_o("d")
+        self.tocar("segue")
+        self.ve(".papel", TEXTOS["b"].split("\n")[0])
+        self.tocar("lista")
+        self.ve(".lista", "Retomar 1")
+
     def test_lista_traz_de_volta_o_recusado(self):
         self.pedir("recusar")
         self.marcar_para("b", 24)
         self.abrir()
         self.tocar("lista")
-        self.ve(".lista", "Recusado 1")
+        self.ve(".lista", "Recusados 1")
+        self.assertFalse(self.pagina.locator(".fora").is_visible())
+        self.pagina.click(".lista summary:has-text('Recusados')")
+        self.assertTrue(self.pagina.locator(".fora").is_visible())
         self.foto("53-lista")
         self.tocar("trazer")
         self.aviso("De volta para decidir")

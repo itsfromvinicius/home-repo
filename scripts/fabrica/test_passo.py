@@ -89,7 +89,7 @@ class GitHub:
         if caminho.startswith("actions/workflows/"):
             inicio = (int(caminho.rsplit("=", 1)[1]) - 1) * 100
             lote = self.execucoes[caminho.split("/")[2]][inicio : inicio + 100]
-            return {"workflow_runs": [{"conclusion": fim} for fim in lote]}
+            return {"workflow_runs": [{"conclusion": fim, "head_sha": getattr(self, "revisado", None)} for fim in lote]}
         if caminho == "actions/runs/99":
             return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         if caminho.startswith("actions/runs/"):

@@ -39,6 +39,7 @@ class Grave(unittest.TestCase):
 
 class Ciclo(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.api = GitHub()
         self.api.pr["user"] = dict(login="itsfromvinicius", id=1)
         self.api.pr["base"]["sha"] = VELHO
@@ -138,7 +139,15 @@ class Ciclo(unittest.TestCase):
     def test_merge_puro_preserva_espera_so_com_clean_anterior(self):
         anterior = "c" * 40
         self.api.revisoes = [dict(registro(anterior), commit_id=anterior)]
+        self.api.pr["labels"] = []
+        self.api.revisado = anterior
+        self.api.execucoes["agent-review.yml"] = ["success"]
         self.sincronizar_merge_puro()
+        with (
+            patch.object(passo, "Cliente", return_value=self.api),
+            patch.object(passo, "merge_puro", return_value=True),
+        ):
+            passo.main(dict(ACAO="agenda", PR=12, HEAD_SHA=HEAD, LIGADA="true"))
         self.gh.assert_called_once_with("pr", "merge", "12", "--disable-auto")
 
     def test_merge_puro_sem_clean_anterior_pede_revisao(self):
