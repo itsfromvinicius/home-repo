@@ -25,11 +25,11 @@ def faltas_do_cartao(corpo):
         return [f'comece a PR com "## {TITULO}"']
     fim = next((i for i, linha in enumerate(linhas[1:], 1) if linha.nivel), len(linhas))
     bloco = linhas[1:fim]
-    textos = [linha.texto for linha in bloco if linha.puro]
+    textos = list(dict.fromkeys(linha.texto for linha in bloco if linha.puro))
     faltas = []
     if len("\n".join(linha.crua for linha in bloco)) > LIMITE:
         faltas.append(f"encurte o cartão para até {LIMITE} caracteres")
-    if len(bloco) != len(CAMPOS):
+    if len(textos) != len(CAMPOS) or any(not linha.puro for linha in bloco):
         faltas.append(f"deixe só as {len(CAMPOS)} linhas do cartão antes do próximo título")
     for campo in CAMPOS:
         if len(valores_de(textos, campo)) != 1:

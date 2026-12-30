@@ -14,7 +14,7 @@ from scripts.freios.registro_da_pr import (
     veredito_que_reprova,
     veto,
 )
-from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
+from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
 
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
@@ -38,7 +38,7 @@ class Aviso(NamedTuple):
 
 def pergunta(dados):
     campos = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
-    sem_volta = valores_de(campos, "Door") == ["one-way"]
+    sem_volta = valores_distintos(campos, "Door") == ["one-way"]
     registros, head = dados["registros"], dados["head"]
     if sem_volta:
         registros = [r for r in registros if do_head_de(com_veredito([r]), head)][-1:]
