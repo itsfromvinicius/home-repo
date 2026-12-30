@@ -958,8 +958,13 @@ def main():
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the brief")
     s.add_argument("--dry-run", action="store_true", help="print the plan; create nothing")
     s.set_defaults(fn=cmd_spawn)
-    for nome in "quadro etapas retomada drill fila rascunhos pesado avise mesclar medidor pronto passar maquinas frota doctor metricas log migrar intencoes".split():
-        module("crew_" + nome).registrar(sub)
+    for modulo in (
+        module("crew_quadro"), module("crew_etapas"), module("crew_retomada"), module("crew_drill"), module("crew_fila"),
+        module("crew_rascunhos"), module("crew_pesado"), module("crew_avise"), module("crew_mesclar"), module("crew_medidor"),
+        module("crew_pronto"), module("crew_passar"), module("crew_maquinas"), module("crew_frota"), module("crew_doctor"),
+        module("crew_metricas"), module("crew_log"), module("crew_migrar"), module("crew_intencoes"),
+    ):
+        modulo.registrar(sub)
     s = sub.add_parser("ask", help="a worker asks the chief (default) or records a decision for the owner (--para dono), and keeps working")
     s.add_argument("question")
     s.add_argument("--recommend", required=True, help="what the worker would do, and why")
