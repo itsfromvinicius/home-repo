@@ -370,6 +370,16 @@ class FalsosNegativos(Repositorio):
             self.motivos(saida, "scripts/video/cli.py"), {("SKILL.md", "cita o comando revisar, que saiu"): [3]}
         )
 
+    def test_comando_removido_citado_solto_em_guia_de_feature_aponta_o_guia(self):
+        guia = "features/pagina.md"
+        self.escrever(f"{GUIAS}/{guia}", "`python -m scripts.video medir`\n`portao <mapa>` recusa sem página.\n")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        self.escrever("scripts/video/cli.py", CLI.replace(', "portao": portao', ""))
+        saida = self.selecionar()
+        self.assertEqual(self.motivos(saida, "scripts/video/cli.py"), {(guia, "cita o comando portao, que saiu"): [2]})
+        self.assertEqual(saida["cobertura_desconhecida"], [])
+
 
 class Comando(Repositorio):
     def rodar(self, *args):

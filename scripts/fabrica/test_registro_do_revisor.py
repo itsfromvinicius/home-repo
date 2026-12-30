@@ -40,6 +40,8 @@ class Registro(unittest.TestCase):
         self.publicados.append(dados["body"])
 
     def pedir(self, metodo, caminho, dados=None):
+        if metodo == "POST" and caminho.startswith("issues/"):
+            return self.bloqueios.append((caminho, dados))
         if metodo == "POST":
             self.assertEqual("pulls/12/reviews", caminho)
             return self.gravar(dados)
@@ -72,6 +74,9 @@ class Registro(unittest.TestCase):
         ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "LEFT_SHA": left, "GITHUB_RUN_ID": "9"}
         ambiente |= {"GITHUB_REPOSITORY": "dono/repo", "GITHUB_TOKEN": "x"}
         with tempfile.TemporaryDirectory() as pasta:
+            dados = getattr(self, "comentarios", {"commit_id": left})
+            if dados is not None:
+                Path(pasta, "review-comments.json").write_text(json.dumps(dados), encoding="utf-8")
             Path(pasta, "review-findings.json").write_text(json.dumps(self.parecer), encoding="utf-8")
             Path(pasta, "review-verdict.md").write_text(self.texto, encoding="utf-8")
             with (
@@ -158,8 +163,55 @@ class Registro(unittest.TestCase):
             self.publicados[0],
         )
 
-    def test_quem_fez_commit_nao_se_aprova(self):
-        self.assertIn("a próxima", self.rodar(left=OUTRO))
+    def test_conserto_do_revisor_recebe_clean_na_ponta_com_origem(self):
+        self.head = OUTRO
+        with mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["scripts/x.py"]) as arquivos:
+            self.rodar(left=OUTRO)
+        arquivos.assert_called_once_with(mock.ANY, HEAD, OUTRO)
+        self.assertEqual(1, len(self.publicados))
+        self.assertIn(f"Veredito: CLEAN\nHead: {OUTRO}\n", self.publicados[0])
+        self.assertIn(f"SHA inicial lido: {HEAD}", self.publicados[0])
+        self.assertIn("commits seguintes são do próprio revisor", self.publicados[0])
+
+    def test_consistencia_da_entrega(self):
+        self.head = OUTRO
+        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/x.py"]):
+            for dados in (None, {}, {"commit_id": HEAD}):
+                self.comentarios = dados
+                with self.subTest(dados=dados), self.assertRaises(alvo.Recusa):
+                    self.rodar(left=OUTRO)
+        self.assertEqual([], self.publicados)
+
+    def test_conserto_grave_pede_o_chief_sem_clean(self):
+        self.head = OUTRO
+        with (
+            mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["scripts/freios/graves.py"]),
+        ):
+            self.bloqueios = []
+            self.rodar(left=OUTRO)
+        self.assertEqual([], self.publicados)
+        self.assertEqual(
+            [
+                ("issues/12/labels", {"labels": ["agent:blocked"]}),
+                ("issues/12/comments", {"body": "Correção do revisor em arquivo grave: aguarda conferência do chief."}),
+            ],
+            self.bloqueios,
+        )
+
+    def test_commit_depois_do_conserto_invalida_o_parecer(self):
+        self.head = "d" * 40
+        self.assertIn("não vale", self.rodar(left=OUTRO))
+        self.assertEqual([], self.publicados)
+
+    def test_conserto_com_pendencia_ou_contradicao_nao_ganha_clean(self):
+        self.head = OUTRO
+        self.parecer["findings"] = [ACHADO]
+        with mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["x.py"]):
+            with self.assertRaises(alvo.Recusa):
+                self.rodar(left=OUTRO)
+            self.parecer["spec"] = "CHANGES REQUESTED"
+            self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
+            self.assertIn("FINDINGS", self.rodar(left=OUTRO))
         self.assertEqual([], self.publicados)
 
     def test_head_que_mudou_durante_a_revisao_nao_recebe_registro(self):

@@ -18,6 +18,7 @@ def comentario(pessoa, corpo):
 
 class Entrada(unittest.TestCase):
     def setUp(self):
+        self.enterContext(mock.patch.object(entrada, "nomes_do_git", return_value={"scripts/a.py"}))
         self.respostas = {
             f"repos/{REPO}/collaborators/dono/permission": {"permission": "admin", "user": {"id": 1}},
             f"repos/{REPO}/collaborators/fora/permission": {"permission": "read", "user": {"id": 2}},
@@ -195,10 +196,10 @@ class Entrada(unittest.TestCase):
         origem = {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         self.respostas[f"repos/{REPO}/actions/runs/99"] = origem
         self.assertFalse(entrada.rascunho_externo(REPO, pr))
-        pr.update(number=7, user=DONO)
+        pr.update(number=7, user=DONO, changed_files=1)
         pr["head"]["sha"] = "a" * 40
         self.respostas[f"repos/{REPO}/pulls/7"] = pr
-        self.respostas[f"repos/{REPO}/pulls/7/files?per_page=100"] = [[]]
+        self.respostas[f"repos/{REPO}/pulls/7/files?per_page=100"] = [[{"filename": "scripts/a.py"}]]
         evento = {"pull_request": pr, "label": {"name": "agent:implement"}}
         self.assertIn("rascunho", entrada.resultado(evento, REPO, None))
         pr.update(state="open", base={"ref": "main"})
@@ -221,11 +222,16 @@ class Entrada(unittest.TestCase):
 
     def test_clean_valido_pula_so_a_revisao_daquele_commit(self):
         head = "b" * 40
-        pr = {"user": DONO, "number": 9, "head": {"sha": head, "ref": "pi/ramo"}}
+        pr = {
+            "changed_files": 1,
+            "user": DONO,
+            "number": 9,
+            "head": {"sha": head, "ref": "pi/ramo"},
+        }
         evento = {"pull_request": pr, "label": {"name": "agent:review"}}
         texto = f"Veredito: CLEAN\nHead: {head}\nAutor: dono\nRevisor: outro\nRisco: BAIXA\nAchados: 0"
         self.respostas[f"repos/{REPO}/pulls/9"] = pr
-        self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[]]
+        self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[{"filename": "scripts/a.py"}]]
         self.respostas[f"repos/{REPO}/issues/9/comments?per_page=100"] = [[]]
         parecer = {"body": texto, "author_association": "OWNER", "commit_id": head, "submitted_at": "agora"}
         self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[parecer]]
@@ -236,7 +242,7 @@ class Entrada(unittest.TestCase):
         arquivos = self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"][0]
         arquivos.append({"filename": ".github/exemplo.yml"})
         self.assertIn("manual", entrada.resultado(evento, REPO, None))
-        arquivos.clear()
+        arquivos.pop()
         parecer["body"] = texto.replace("Revisor: outro", "Revisor: dono")
         self.assertEqual("liberado=sim", entrada.resultado(evento, REPO, None))
         parecer["body"] = texto
@@ -266,17 +272,18 @@ class Entrada(unittest.TestCase):
             "repository": {"default_branch": "main"},
         }
         casos = [
-            ([{"filename": "x.py"}], "a1", "sim"),
-            ([{"filename": "x.py"}], "b2", ""),
-            ([], "a1", "sim"),
+            ([{"filename": "scripts/a.py"}], "a1", "sim"),
+            ([{"filename": "x.py"}], "a1", ""),
+            ([{"filename": "scripts/a.py"}], "b2", ""),
+            ([], "a1", ""),
             ([{"filename": "x.py"}] * 3000, "a1", ""),
         ]
         casos += [
-            ([{"filename": "x.py"}, {"filename": nome}], "a1", "")
+            ([{"filename": "docs/x.md"}, {"filename": nome}], "a1", "")
             for nome in (
                 ".github/a.yml",
                 ".sandcastle/a.ts",
-                "scripts/fabrica/a.py",
+                "scripts/freios/a.py",
                 ".GitHub/a.yml",
                 ".claude/settings.json",
                 ".mcp.json",
@@ -286,7 +293,10 @@ class Entrada(unittest.TestCase):
         for arquivos, head, esperado in casos:
             with self.subTest(arquivos=arquivos[-1:], head=head):
                 self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [arquivos]
-                self.respostas[f"repos/{REPO}/pulls/9"] = {"head": {"sha": head}}
+                self.respostas[f"repos/{REPO}/pulls/9"] = {
+                    "head": {"sha": head},
+                    "changed_files": len(arquivos),
+                }
                 self.assertEqual(f"liberado={esperado}\n", self.liberado(evento))
         self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [[]]
         self.assertEqual("liberado=\n", self.liberado({**evento, "sender": FORA}))

@@ -129,16 +129,20 @@ async function reler() {
   if (dados) S.dados = dados;
 }
 const FICA = ["caminho", "mao", "conferir"];
-async function fazer(acao, corpo, fim) {
+function devolverTela(acao, id) {
+  soltar();
+  if (S.foco === id && !FICA.includes(acao)) S.foco = null;
+  pintar();
+}
+async function fazer(acao, corpo, fim, antesDeReler) {
   fecharFolha();
   $("#aviso").hidden = true;
   prender();
   const r = await pedir(acao, corpo);
   S.trocou = null;
+  if (!r.erro) antesDeReler?.(r);
   if (!r.guardado) await reler();
-  soltar();
-  if (S.foco === corpo.id && !FICA.includes(acao)) S.foco = null;
-  pintar();
+  devolverTela(acao, corpo.id);
   if (r.erro) avisar(r.erro);
   else fim?.(r);
   if (r.guardado && navigator.onLine) atualizar();
@@ -281,9 +285,8 @@ async function mandarNotas(id) {
   }
   const quantas = notas.length > 1 ? `${notas.length} notas` : "1 nota";
   const depoisDisso = situacao(p) === "marcado" ? `Saiu da agenda, perdeu ${quando(p)}` : "O post volta para o seu sim";
-  const { erro } = await fazer("comentar", { id, notas }, (r) => {
+  const { erro } = await fazer("comentar", { id, notas }, null, (r) => {
     tirarNotas(id, notas);
-    pintar();
     avisar(
       r.guardado
         ? `${quantas} na fila deste aparelho, vai quando a internet voltar`
