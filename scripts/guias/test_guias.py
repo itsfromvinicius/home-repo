@@ -380,6 +380,18 @@ class FalsosNegativos(Repositorio):
         self.assertEqual(self.motivos(saida, "scripts/video/cli.py"), {(guia, "cita o comando portao, que saiu"): [2]})
         self.assertEqual(saida["cobertura_desconhecida"], [])
 
+    def test_comando_removido_citado_no_indice_das_features_aponta_o_indice(self):
+        indice = "features/README.md"
+        self.escrever(f"{GUIAS}/{indice}", "| `cli` | [pagina.md](pagina.md) | `medir`, `portao` |\n")
+        self.escrever(f"{GUIAS}/features/pagina.md", "`python -m scripts.video medir`\n")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        self.escrever("scripts/video/cli.py", CLI.replace(', "portao": portao', ""))
+        saida = self.selecionar()
+        self.assertEqual(
+            self.motivos(saida, "scripts/video/cli.py"), {(indice, "cita o comando portao, que saiu"): [1]}
+        )
+
 
 class Comando(Repositorio):
     def rodar(self, *args):
