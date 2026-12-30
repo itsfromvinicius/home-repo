@@ -45,9 +45,12 @@ a reason. Say explicitly when there is no product decision beyond merge.
 Technical choices belong to the chief. For Tela write "não muda" or describe
 the change and include both screenshots in Evidence. Put technical detail below.
 Omit Closes and Refs: the workflow writes the issue link. After your final
-commit, add exactly one plain line below the card in /tmp/pr-body.md:
+commit, put exactly one plain declaration in /tmp/pr-body.md on the
+first line immediately after the `## Summary` heading. Never insert it
+between the ten card fields and that heading.
 
-- Only if you met and proved **every** issue criterion, write
+- Only if you met and proved **every** issue criterion, and the card
+  truthfully says `Falta provar: nada`, write
   `Entrega: integral <SHA>`. Replace `<SHA>` with the full 40-character
   output of `git rev-parse HEAD`. Recheck after any further commit.
 - Otherwise, including when in doubt, write `Entrega: parcial` and explain
