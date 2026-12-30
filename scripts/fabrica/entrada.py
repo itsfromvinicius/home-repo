@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from scripts.fabrica import achado, estado, laco, porteiro, selecao
 from scripts.fabrica.agente import PERMISSOES
-from scripts.freios.github_api import Cliente, corpos_em_ordem
+from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 FLUXOS = (
@@ -36,7 +36,8 @@ def paginas(caminho):
 
 def permissao_confirmada(repo, pessoa):
     dado = gh(f"repos/{repo}/collaborators/{pessoa['login']}/permission")
-    return dado["permission"] if (dado.get("user") or {}).get("id") == pessoa["id"] else ""
+    usuario, permissao = dado["user"], dado["permission"]
+    return permissao if usuario is not None and usuario["id"] == pessoa["id"] else ""
 
 
 def permissao_por_id(repo, pessoa):
@@ -46,7 +47,24 @@ def permissao_por_id(repo, pessoa):
         return ""
 
 
+def contou(execucao, fluxo, ler):
+    if execucao["conclusion"] == "skipped":
+        return False
+    if not execucao.get("id") or not execucao["conclusion"]:
+        return True
+    try:
+        dados = ler(f"actions/runs/{execucao['id']}/jobs?per_page=100")
+        nome = fluxo.removeprefix("agent-").removesuffix(".yml")
+        jobs = [j["conclusion"] for j in dados["jobs"] if j["name"] == nome]
+        return jobs != ["skipped"] or dados.get("total_count", 0) > len(dados["jobs"])
+    except (ErroDoGitHub, subprocess.CalledProcessError, OSError, KeyError, TypeError, ValueError):
+        return True
+
+
 def gastou(repo, execucao):
+    fluxo = execucao.get("path", "").split("/")[-1]
+    if fluxo in ("agent-review.yml", "agent-implement-pr.yml"):
+        return contou(execucao, fluxo, lambda rota: gh(f"repos/{repo}/{rota}"))
     if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(
         ("agent-research.yml", "agent-explore.yml")
     ):
@@ -96,7 +114,9 @@ def execucoes(cliente, fluxo, ramo, atual=None):
     while len(rodadas) <= laco.VOLTAS:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
         rodadas.extend(
-            uma.get("created_at", "") for uma in lote if uma["conclusion"] != "skipped" and str(uma.get("id")) != atual
+            uma.get("head_sha")
+            for uma in lote
+            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota))
         )
         if len(lote) < 100:
             break
@@ -104,11 +124,16 @@ def execucoes(cliente, fluxo, ramo, atual=None):
     return rodadas
 
 
+REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
+
+
 def teto_da_pr(cliente, pr, pedido, atual):
     ramo = pr["head"]["ref"]
     revisoes = execucoes(cliente, "agent-review.yml", ramo, atual)
     consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, atual)
     if pedido == "agent:review":
+        if atual is None and pr["head"]["sha"] in revisoes:
+            return REPETIDA
         acabou = laco.sem_revisao(len(revisoes), len(consertos))
     else:
         acabou = laco.sem_conserto(len(revisoes), len(consertos))
@@ -171,7 +196,7 @@ def conferir_lista(repo, caminho, pr, pedido):
     )
     if motivo or conserto:
         return motivo
-    if not inventario(pr, arquivos, atual["changed_files"]):
+    if not inventario(atual, arquivos, atual["changed_files"]):
         return "não conferi os arquivos da PR; a revisão é manual"
     return None
 

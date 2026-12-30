@@ -248,7 +248,10 @@ class Fluxos(unittest.TestCase):
         self.assertNotIn("registro_do_revisor", partes["review"])
         passo = partes["publish"].split("- name: Write the review record\n")[1]
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
-        self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
+        self.assertIn(
+            "python3 -m scripts.fabrica.reserva_pr vigiar\n          python3 -m scripts.fabrica.registro_do_revisor\n",
+            passo,
+        )
 
     def test_explore_nao_limpa_o_trabalho_do_implementador(self):
         fim = jobs("explore")[1]["finish"]

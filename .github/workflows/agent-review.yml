@@ -24,6 +24,7 @@ jobs:
       pull-requests: read
 
     outputs:
+      identidade: ${{ steps.reserva.outputs.identidade }}
       reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.reserva.outputs.liberado }}
 
@@ -199,7 +200,7 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: review
+    needs: [liberar, review]
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -207,10 +208,14 @@ jobs:
       contents: read
 
     outputs:
+      publicado: ${{ steps.push.outputs.publicado }}
+      pronta: ${{ steps.pronta.outputs.pronta }}
       fallback: ${{ steps.push.outputs.fallback }}
       refused: ${{ steps.receive.outputs.workflow_refused }}
 
     env:
+      IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+      PONTA: ${{ github.event.pull_request.head.sha }}
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -250,6 +255,7 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           LEFT_SHA: ${{ steps.receive.outputs.head }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
             echo "The review made no commits. Nothing to push."
@@ -263,9 +269,12 @@ jobs:
               push "https://github.com/${GH_REPO}.git" "${LEFT_SHA}:refs/heads/$1"
           }
           if push_to "$BRANCH"; then
+            echo "PONTA=$LEFT_SHA" >> "$GITHUB_ENV"
+            echo "publicado=$LEFT_SHA" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "::warning::The push to $BRANCH was rejected. Pushing the fixes to $FALLBACK_BRANCH instead."
+          python3 -m scripts.fabrica.reserva_pr vigiar
           push_to "$FALLBACK_BRANCH"
           echo "fallback=true" >> "$GITHUB_OUTPUT"
 
@@ -275,6 +284,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           {
             echo "The \`agent:review\` run on #${PR_NUMBER} committed fixes on top of \`${BRANCH}\`,"
@@ -300,6 +310,7 @@ jobs:
           WORKFLOW_REFUSED: ${{ steps.receive.outputs.workflow_refused }}
           FALLBACK_URL: ${{ steps.fallback.outputs.url }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           [ -s /tmp/review-verdict.md ] || \
             echo "The review run produced no verdict. See the logs. Re-add \`agent:review\` to retry." \
@@ -339,6 +350,7 @@ jobs:
           LEFT_SHA: ${{ steps.receive.outputs.head }}
           TARGET: ${{ steps.fallback.outputs.number || github.event.pull_request.number }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           review="$RUNNER_TEMP/review-comments.json"
           jq --arg head "$LEFT_SHA" '{commit_id: $head, event: "COMMENT", body: "The findings this review left for you, on their lines. The verdict is in its own comment.", comments: [.comments[] | {path, line, body, side: "RIGHT"}]}' \
@@ -351,13 +363,17 @@ jobs:
             --input "$review" --silent
 
       - name: Mark the pull request ready
+        id: pronta
         if: github.event.pull_request.draft
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           if grep -q '## Standards:' /tmp/review-verdict.md; then
             gh pr ready "$PR_NUMBER"
+            echo "PRONTA=sim" >> "$GITHUB_ENV"
+            echo "pronta=sim" >> "$GITHUB_OUTPUT"
           else
             echo "No verdict, so the PR stays a draft."
           fi
@@ -369,7 +385,9 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           LEFT_SHA: ${{ steps.receive.outputs.head }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: python3 -m scripts.fabrica.registro_do_revisor
+        run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
+          python3 -m scripts.fabrica.registro_do_revisor
 
   finish:
     needs: [liberar, review, publish]
@@ -401,10 +419,9 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+          PRONTA: ${{ needs.publish.outputs.pronta }}
+          PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' }}
         run: |
-          if [ "$FAILED" = true ]; then
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" falhou "$HEAD_SHA"
-          else
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:in-progress
-          fi
+          python3 -m scripts.fabrica.reserva_pr vigiar fim

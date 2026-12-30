@@ -25,6 +25,7 @@ jobs:
       pull-requests: read
 
     outputs:
+      identidade: ${{ steps.reserva.outputs.identidade }}
       reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.reserva.outputs.liberado }}
 
@@ -208,8 +209,9 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: implement-pr
+    needs: [liberar, implement-pr]
     outputs:
+      publicado: ${{ steps.push.outputs.publicado }}
       ponta: ${{ steps.receive.outputs.head }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -218,6 +220,8 @@ jobs:
       contents: read
 
     env:
+      IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+      PONTA: ${{ github.event.pull_request.head.sha }}
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -247,10 +251,12 @@ jobs:
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT"
 
       - name: Push the fixes
+        id: push
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           LEFT_SHA: ${{ steps.receive.outputs.head }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
             echo "The agent made no commits. Its reply says why."
@@ -261,11 +267,14 @@ jobs:
           git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push "https://github.com/${GH_REPO}.git" "${LEFT_SHA}:refs/heads/${BRANCH}"
+          echo "PONTA=$LEFT_SHA" >> "$GITHUB_ENV"
+          echo "publicado=$LEFT_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Post the reply on the pull request
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
+          python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           [ -s /tmp/delivery/pr-reply.md ] || echo "The implementer left no reply." > /tmp/delivery/pr-reply.md
           {
@@ -361,10 +370,8 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+          PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
-          if [ "$FAILED" = true ]; then
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" falhou "$HEAD_SHA"
-          else
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:in-progress
-          fi
+          python3 -m scripts.fabrica.reserva_pr vigiar fim

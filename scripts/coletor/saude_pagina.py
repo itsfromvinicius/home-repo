@@ -56,6 +56,8 @@ def _faixa(estado, falha):
         return {"cor": "amarelo", "texto": f"Coletor: {len(problemas)} aviso{plural}."}
     if any(item.get("conferindo") for item in estado["conversas"]):
         return {"cor": "amarelo", "texto": "WhatsApp: exportação em andamento."}
+    if any(item["cor"] == "neutro" for item in estado["conversas"]):
+        return {"cor": "neutro", "texto": "WhatsApp: há limites conhecidos."}
     return {"cor": "verde", "texto": "Coletor: tudo certo."}
 
 
@@ -68,7 +70,7 @@ def _cartao(item):
 
 
 def _lista(itens):
-    ordem = {"vermelho": 0, "amarelo": 1, "verde": 2}
+    ordem = {"vermelho": 0, "amarelo": 1, "neutro": 2, "verde": 3}
     return "<ul>" + "".join(_cartao(item) for item in sorted(itens, key=lambda item: ordem[item["cor"]])) + "</ul>"
 
 
