@@ -25,6 +25,7 @@ jobs:
       pull-requests: read
 
     outputs:
+      reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.liberar.outputs.liberado }}
 
     env:
@@ -63,6 +64,7 @@ jobs:
           printf 'chief: %s\n' "$MOTIVO"
 
       - name: Transition labels
+        id: reserva
         if: steps.liberar.outputs.liberado
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
@@ -294,7 +296,7 @@ jobs:
 
   finish:
     needs: [liberar, implement-pr, publish]
-    if: always() && needs.liberar.outputs.liberado
+    if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -324,7 +326,7 @@ jobs:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
           if [ "$FAILED" = true ]; then
-            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:blocked
+            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" falhou "$HEAD_SHA"
           else
             python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:in-progress
           fi

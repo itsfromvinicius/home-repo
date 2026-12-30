@@ -24,7 +24,17 @@ def trocar(atuais, novo, escrever, *, conflito=False):
 
 def editar(gh, tipo, numero):
     def escrever(adicionar, nome):
-        gh(tipo, "edit", str(numero), "--add-label" if adicionar else "--remove-label", nome)
+        if adicionar:
+            gh(tipo, "edit", str(numero), "--add-label", nome)
+            return
+        comando = (tipo, "edit", str(numero), "--remove-label", nome)
+        try:
+            gh(*comando)
+        except subprocess.CalledProcessError:
+            if nome != ATIVA:
+                raise
+            if nome in ler(gh, tipo, str(numero)):
+                gh(*comando)
 
     return escrever
 
@@ -50,8 +60,30 @@ def gh(*args):
     return subprocess.check_output(["gh", *args], text=True)
 
 
+def ler(gh, tipo, numero):
+    return set(gh(tipo, "view", numero, "--json", "labels", "--jq", ".labels[].name").splitlines())
+
+
+def soltar(gh, pr):
+    if any(item["name"] == ATIVA for item in pr["labels"]):
+        editar(gh, "pr", pr["number"])(False, ATIVA)
+
+
+def finalizar(numero, head):
+    atuais = ler(gh, "pr", numero)
+    if ATIVA not in atuais:
+        return
+    escrever = editar(gh, "pr", numero)
+    if head and gh("pr", "view", numero, "--json", "headRefOid", "--jq", ".headRefOid").strip() != head:
+        escrever(False, ATIVA)
+    else:
+        trocar(atuais, BLOQUEIO, escrever)
+
+
 def main(tipo, numero, novo, *retirar):
-    atuais = set(gh(tipo, "view", numero, "--json", "labels", "--jq", ".labels[].name").splitlines())
+    if tipo == "pr" and novo == "falhou":
+        return finalizar(numero, *retirar)
+    atuais = ler(gh, tipo, numero)
     escrever = editar(gh, tipo, numero)
     if novo == "retirar":
         for nome in retirar:

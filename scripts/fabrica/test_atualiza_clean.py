@@ -39,7 +39,7 @@ class ConflitoComClean(AtualizaLocal):
         item["draft"] = False
         self.assertEqual(
             [chamada.kwargs for chamada in self.publicar_resolucao(head, base, novo).call_args_list],
-            [{"enviado": "true"}, {"revisar": "true"}],
+            [{"enviado": "true"}],
         )
         self.assertEqual(self.remoto(1), novo)
         item["head"]["sha"] = novo
@@ -68,9 +68,7 @@ class ConflitoComClean(AtualizaLocal):
         self.cliente.prs[1].update(clean=head, estado="UNKNOWN")
         saida = self.publicar_resolucao(head, base, novo)
         self.assertEqual(self.remoto(1), novo)
-        self.assertEqual(
-            [chamada.kwargs for chamada in saida.call_args_list], [{"enviado": "true"}, {"revisar": "true"}]
-        )
+        self.assertEqual([chamada.kwargs for chamada in saida.call_args_list], [{"enviado": "true"}])
 
     def test_publicacao_nao_ignora_estado_conhecido_que_nao_e_dirty(self):
         head, base, novo = self.preparar_resolucao()

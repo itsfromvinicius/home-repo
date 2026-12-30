@@ -74,8 +74,63 @@ class Conflito(AtualizaLocal):
         self.assertEqual(pr.etiquetas(self.item), {REVISAO})
         self.assertEqual(self.escritas, [{BLOQUEIO, ATIVA}, {ATIVA}, {ATIVA, REVISAO}, {REVISAO}])
 
+    def test_confirmacao_perdida_so_vale_no_candidato_exato(self):
+        self.iniciar()
+        enviar = pr.arvore.empurrar
+
+        def perder(*args):
+            enviar(*args)
+            raise pr.arvore.Recusa("sem resposta")
+
+        with (
+            patch.dict(os.environ, BRANCH="ramo-1", NOVO=self.novo, PR_NUMBER="1", FACTORY_PAT="teste"),
+            patch.object(pr, "saida") as saida,
+            patch.object(pr.arvore, "empurrar", side_effect=pr.arvore.Recusa("sem resposta")) as push,
+        ):
+            with self.assertRaises(pr.arvore.Recusa):
+                pr.enviar(self.cliente, self.head, self.base)
+            saida.assert_not_called()
+            push.side_effect = perder
+            pr.enviar(self.cliente, self.head, self.base)
+            saida.assert_called_once_with(enviado="true")
+        self.item["head"]["sha"] = self.novo
+        pr.pedir_revisao(self.cliente, 1, "ramo-1", self.novo)
+        self.assertEqual(pr.etiquetas(self.item), {REVISAO})
+
+    def test_avanco_antes_ou_depois_so_libera_a_reserva(self):
+        self.iniciar()
+        self.item["head"]["sha"] = "a" * 40
+        self.item["labels"].append({"name": PESSOA})
+        with patch.object(pr, "Cliente") as cliente:
+            cliente.return_value.repositorio = self.cliente.repo
+            cliente.return_value.pedir.return_value = self.item
+            pr.bloquear(1, self.head, self.base)
+            cliente.return_value.pedir.assert_called_once_with("GET", "pulls/1")
+        self.assertEqual(self.escritas[-1], {PESSOA})
+        self.item["labels"] = [{"name": ATIVA}]
+        pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", self.novo)
+        self.assertEqual(self.escritas[-1], set())
+
+    def test_api_atrasada_depois_do_push(self):
+        self.iniciar()
+        self.publicar_resolucao(self.head, self.base, self.novo)
+        avisos = []
+        self.gh.side_effect = lambda *a: avisos.append(a) if a[:2] == ("pr", "comment") else self.editar(*a)
+        pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", self.novo)
+        self.assertEqual(pr.etiquetas(self.item), set())
+        self.assertIn(self.novo, avisos[0][-1])
+
     def test_falha_volta_com_motivo(self):
         self.iniciar()
+        falhas = [("--remove-label", ATIVA)]
+
+        def falhar(*args):
+            if falhas and args[-2:] == falhas[0]:
+                falhas.pop()
+                raise subprocess.CalledProcessError(1, "gh")
+            return self.editar(*args)
+
+        self.gh.side_effect = falhar
         api = Plataforma()
         api.pr = self.item
         api.repositorio = self.cliente.repo
@@ -93,6 +148,14 @@ class Conflito(AtualizaLocal):
             pr.bloquear(1, self.head, self.base)
         self.assertEqual(pr.etiquetas(self.item), {BLOQUEIO})
         self.assertIn("falha ao atualizar", api.comentarios[0]["body"])
+        self.assertFalse(falhas)
+        comentarios = [[dict(api.comentarios[0], user={"login": pr.BOT})]]
+        github = pr.GitHub(self.cliente.repo, "main")
+        with (
+            patch.object(pr, "api", return_value=comentarios),
+            patch.object(self.cliente, "ja_falhou", github.ja_falhou),
+        ):
+            self.assertIsNone(pr.selecionar(self.cliente, 1, AUTOMATICO))
 
     def test_bloqueio_novo_impede_push(self):
         self.iniciar()
@@ -112,6 +175,24 @@ class Conflito(AtualizaLocal):
 
 
 class Troca(unittest.TestCase):
+    def test_finish_respeita_o_head_e_a_reserva(self):
+        for labels, head, alvos in (
+            ("agent:review", HEAD, []),
+            (ATIVA, "a" * 40, [ATIVA]),
+            (ATIVA, HEAD, [BLOQUEIO, ATIVA]),
+        ):
+            with self.subTest(labels=labels, head=head), patch.object(estado, "gh") as gh:
+                gh.side_effect = lambda *a, labels=labels, head=head: labels if a[-1] == ".labels[].name" else head
+                estado.main("pr", "1", "falhou", HEAD)
+                self.assertEqual([c.args[-1] for c in gh.call_args_list if c.args[1] == "edit"], alvos)
+
+    def test_reserva_exige_transicao_bem_sucedida(self):
+        for nome in ("review", "implement-pr", "update-branch"):
+            fluxos = jobs(nome)[1]
+            self.assertIn("reserva: ${{ steps.reserva.outcome }}", fluxos["liberar"])
+            final = fluxos["publish" if nome == "update-branch" else "finish"]
+            self.assertIn("needs.liberar.outputs.reserva == 'success'", final)
+
     def test_retirada_do_bloqueio_nao_mescla_nem_dispara_trabalho(self):
         api = Plataforma()
         with (
