@@ -296,6 +296,14 @@ class Repor(unittest.TestCase):
         self.assertIn("bloqueio com reserva", self.r[COMENTARIOS][0]["body"])
         self.assertFalse(self.edicoes())
 
+    def test_bloqueada_com_conserto_reservado_nao_diz_que_falta_execucao(self):
+        for marca in ("agent:implement", "agent:in-progress"):
+            with self.subTest(marca=marca):
+                self.preparar()
+                self.r[PR]["labels"] += [dict(name="agent:blocked"), dict(name=marca)]
+                self.agenda()
+                self.assertIn("bloqueio com reserva", self.r[COMENTARIOS][0]["body"])
+
     def test_fechamento_invalido_e_recusa_de_desarmar_aparecem_juntos(self):
         self.r[PR]["labels"] = []
         self.r[PR + "/reviews"] = [dict(registro(HEAD), commit_id=HEAD)]
