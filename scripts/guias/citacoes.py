@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from fnmatch import fnmatchcase
 
-from scripts.guias.comandos import arquivo_do_modulo
+from scripts.guias.comandos import CLI, arquivo_do_modulo
 
 VIDEO = "scripts/video"
 EXTENSOES = (".py", ".html", ".js", ".mjs", ".cjs", ".jsx", ".json", ".md")
@@ -80,6 +80,8 @@ class Citacoes:
             for nome in ditos & set(comandos):
                 self.comandos.add(nome)
                 self.anotar(comandos[nome], onde, f"cita o comando {nome}")
+                if nome not in arvores[-1][1]:
+                    self.anotar([CLI], onde, f"cita o comando {nome}, que saiu")
             for achado in TOKEN.findall(texto):
                 self.token(arvore, achado, onde)
 

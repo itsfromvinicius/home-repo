@@ -363,6 +363,13 @@ class FalsosNegativos(Repositorio):
         self.assertIn("extra", saida["nao_verificadas"])
         self.assertNotIn("outra", saida["nao_verificadas"])
 
+    def test_comando_que_saiu_aponta_o_guia_que_ainda_o_cita(self):
+        self.escrever("scripts/video/cli.py", CLI.replace('{"revisar": revisar_uso, ', "{"))
+        saida = self.selecionar()
+        self.assertEqual(
+            self.motivos(saida, "scripts/video/cli.py"), {("SKILL.md", "cita o comando revisar, que saiu"): [3]}
+        )
+
 
 class Comando(Repositorio):
     def rodar(self, *args):

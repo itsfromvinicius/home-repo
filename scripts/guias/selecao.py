@@ -20,10 +20,10 @@ def _superficie(caminho, entradas):
     return caminho in entradas or caminho.endswith((".html", "/__main__.py"))
 
 
-def _resposta(mudanca, citadas, entradas, importados):
+def _resposta(mudanca, citadas, entradas, usados):
     estado, novo, antigo = mudanca
     caminhos = [c for c in (novo, antigo) if c]
-    if any(c in importados for c in caminhos):
+    if any(c in usados for c in caminhos):
         return "cobertura_desconhecida"
     if all(not c.startswith(VIDEO) or _teste(c) for c in caminhos):
         return "nada"
@@ -65,8 +65,8 @@ def _resultado(saida):
     return "nada a revisar"
 
 
-def _importados(raiz, arvores, diff):
-    externos = {c for _, *nomes in diff for c in nomes if c and c.endswith(".py") and not c.startswith(VIDEO)}
+def _usados_de_fora(raiz, arvores, diff):
+    externos = {c for _, *nomes in diff for c in nomes if c and not c.startswith(VIDEO)}
     if not externos:
         return set()
     fontes = {
@@ -93,7 +93,7 @@ def selecionar(raiz, base, cabeca="HEAD", pasta=GUIAS):
     novos = sorted(atuais.keys() - arvores[0][1].keys() - citadas.comandos)
     entradas = set().union(*atuais.values())
     diff = list(mudancas(raiz, antes, cabeca))
-    importados = _importados(raiz, arvores, diff)
+    usados = _usados_de_fora(raiz, arvores, diff)
     saida = {"conferir": [], "superficie_sem_guia": [], "cobertura_desconhecida": [], "nada": []}
     for mudanca in diff:
         item = _item(mudanca, citadas, guias, novos)
@@ -102,7 +102,7 @@ def selecionar(raiz, base, cabeca="HEAD", pasta=GUIAS):
         elif "comandos_novos" in item:
             grupo = "superficie_sem_guia"
         else:
-            grupo = _resposta(mudanca, citadas, entradas, importados)
+            grupo = _resposta(mudanca, citadas, entradas, usados)
         saida[grupo].append(item)
     return {
         "resultado": _resultado(saida),
