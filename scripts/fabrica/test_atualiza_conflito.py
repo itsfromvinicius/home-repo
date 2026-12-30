@@ -71,10 +71,22 @@ class Conflito(AtualizaLocal):
     def test_comentario_copiado_nao_silencia_o_publicador(self):
         self.conflito()
         self.rodada()
-        self.avisos[0]["user"]["login"] = "outra-pessoa"
-        self.rodada()
-        self.assertEqual(len(self.avisos), 2)
-        self.assertEqual(self.despachos, [])
+        marca = self.avisos[0]["body"]
+        for conta in ("outra-pessoa", "terceira-pessoa"):
+            with self.subTest(conta=conta):
+                self.avisos = [{"user": {"login": conta}, "body": marca}]
+                self.rodada()
+                self.assertEqual(len(self.avisos), 2)
+                self.assertEqual(self.avisos[1]["user"]["login"], "publicador")
+                self.assertEqual(self.despachos, [])
+
+    def test_head_que_ja_contem_a_principal_nao_pede_atualizacao(self):
+        base = self.principal()
+        head = self.abrir(1, ponto=base)
+        self.assertEqual(arvore.prever(head, base), (None, False))
+        self.assertEqual(self.rodada(), [])
+        self.assertEqual(self.remoto(1), head)
+        self.gh.assert_not_called()
 
     def test_falha_anterior_do_agente_nao_esconde_o_aviso(self):
         head = self.conflito()
@@ -101,7 +113,7 @@ class Conflito(AtualizaLocal):
     def test_git_inconclusivo_nao_autoriza_despacho(self):
         self.conflito()
         valida = arvore.git("rev-parse", "HEAD^{tree}") + "\n"
-        for primeiro, segundo in ((128, valida), (1, "sem árvore\n")):
+        for primeiro, segundo in ((128, valida), (-9, valida), (1, "sem árvore\n")):
             respostas = [subprocess.CompletedProcess([], primeiro), subprocess.CompletedProcess([], 1, segundo)]
             with patch.object(arvore, "rodar", side_effect=respostas), self.assertRaises(arvore.Recusa):
                 arvore.prever(self.cliente.prs[1]["head"]["sha"], self.raiz)
