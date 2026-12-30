@@ -70,14 +70,18 @@ def desde(cliente, caminho, campo, inicio):
         pagina += 1
 
 
+def aberto_no_fim_do_dia(issue, inicio, fim):
+    return inicio <= issue["created_at"] < fim and (issue["closed_at"] or fim) >= fim
+
+
 def ler_projeto(slug, ramo, inicio, fim):
     cliente = Cliente({**os.environ, "GITHUB_REPOSITORY": slug})
     fechadas = desde(cliente, "pulls?state=closed&sort=updated", "updated_at", inicio)
     prs = [p for p in fechadas if inicio <= (p["merged_at"] or "") < fim and p["base"]["ref"] == ramo]
-    abertas = desde(cliente, "issues?state=open&sort=created", "created_at", inicio)
+    criadas = desde(cliente, "issues?state=all&sort=created", "created_at", inicio)
     return {
         "prs": [{**p, "arquivos": cliente.todas(f"pulls/{p['number']}/files")} for p in prs],
-        "pedidos": [i for i in abertas if "pull_request" not in i and inicio <= i["created_at"] < fim],
+        "pedidos": [i for i in criadas if "pull_request" not in i and aberto_no_fim_do_dia(i, inicio, fim)],
     }
 
 
@@ -182,7 +186,7 @@ def pedidos_sem_entrega(lidos, entregas):
         if (projeto["slug"].lower(), pedido["number"]) not in entregues
     ]
     cabecalho = f"## Pedidos sem entrega: {plural(len(faltam), 'pedido', 'pedidos')}"
-    criterio = "Criados no dia, ainda abertos na leitura, que nenhuma PR mesclada no dia cita."
+    criterio = "Criados no dia, ainda abertos no fim dele, que nenhuma PR mesclada no dia cita."
     return ["", cabecalho, "", criterio, "", *(faltam or ["nenhum"])]
 
 

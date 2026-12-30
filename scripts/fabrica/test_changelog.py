@@ -24,8 +24,8 @@ def pr(numero, mesclada, corpo="", arquivos=(), **outros):
     }
 
 
-def issue(numero, criada, e_pr=False):
-    dados = {"number": numero, "title": f"Pedido fictício {numero}", "created_at": criada}
+def issue(numero, criada, e_pr=False, fechada=None):
+    dados = {"number": numero, "title": f"Pedido fictício {numero}", "created_at": criada, "closed_at": fechada}
     return {**dados, "pull_request": {}} if e_pr else dados
 
 
@@ -77,6 +77,8 @@ class GitHubFalso:
         partes = urlsplit(caminho)
         pagina = int(parse_qs(partes.query)["page"][0])
         itens = (self.prs if partes.path == "pulls" else self.pedidos)[self.repositorio]
+        if parse_qs(partes.query)["state"] == ["open"]:
+            itens = [item for item in itens if not item["closed_at"]]
         campo = "updated_at" if partes.path == "pulls" else "created_at"
         ordenados = sorted(itens, key=lambda item: item[campo], reverse=True)
         return ordenados[(pagina - 1) * 2 : pagina * 2]
@@ -140,6 +142,22 @@ class ChangelogTest(unittest.TestCase):
         entregas = secao(self.texto, "Entregas sem pedido")
         self.assertIn("1 entrega, 8 linhas (0 de teste)\n\n- home-repo#3 ", entregas)
         self.assertNotIn("home-repo#2", entregas)
+
+    def test_pedido_fechado_depois_do_dia_continua_na_lista_daquele_dia(self):
+        class FechadosDepois(GitHubFalso):
+            pedidos = {
+                HOME: [
+                    issue(20, "2026-12-27T08:00:00Z", fechada="2026-12-28T02:59:59Z"),
+                    issue(21, "2026-12-27T03:00:00Z", fechada="2026-12-28T03:00:00Z"),
+                    issue(22, "2026-12-27T08:00:00Z", fechada="2026-12-30T12:00:00Z"),
+                ],
+                MINER: [],
+            }
+
+        pedidos = secao(rodar(cliente=FechadosDepois)[1], "Pedidos sem entrega")
+        self.assertIn(": 2 pedidos\n", pedidos)
+        self.assertIn("home-repo#21 ", pedidos)
+        self.assertIn("home-repo#22 ", pedidos)
 
     def test_estados_sem_prova_e_repo_ilegivel_nao_viram_zero(self):
         self.assertIn("Instalado: sem dado. Usado: sem dado. Efeito: sem dado.", self.texto)
