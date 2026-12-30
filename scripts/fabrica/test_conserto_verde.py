@@ -39,6 +39,7 @@ class Grave(unittest.TestCase):
 
 class Ciclo(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.api = GitHub()
         self.api.pr["user"] = dict(login="itsfromvinicius", id=1)
         self.api.pr["base"]["sha"] = VELHO

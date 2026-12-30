@@ -9,6 +9,7 @@ from scripts.freios.github_api import registro_datado
 
 class Verde(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.pr = regra.Pr("Door: two-way", HEAD, arquivos=["docs/x.md"])
         self.api = GitHub()
         self.api.pr["user"]["login"] = REPO.split("/")[0]

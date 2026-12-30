@@ -37,6 +37,7 @@ class Plataforma(GitHub):
 
 class Desbloqueio(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.api = Plataforma()
         self.gh = self.enterContext(patch.object(passo, "exigir"))
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
