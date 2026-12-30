@@ -46,7 +46,8 @@ class Acoes(Base):
         self.agir("recusar")
         self.agir("recuperar")
         self.assertEqual((self.post()["estado"], self.agenda()), ("para revisar", None))
-        self.agir("aprovar")
+        self.recusa("aprovar")
+        self.agir("aprovar", selo=marcar.selo_do_cartao(self.pasta, self.post()))
         self.assertEqual(self.textos(), [])
 
     def test_recuperar_so_o_que_foi_recusado(self):
@@ -70,7 +71,10 @@ class Acoes(Base):
         self.assertIn("«first part»: fraco", aviso)
         self.assertIsNone(self.agir("comentar", notas=[um, dois])[1])
         self.agir("comentar", notas=[dois, tres])
-        guardadas = [{chave: nota[chave] for chave in pedida} for nota, pedida in zip(self.post()["comentarios"], (um, dois, tres), strict=True)]
+        guardadas = [
+            {chave: nota[chave] for chave in pedida}
+            for nota, pedida in zip(self.post()["comentarios"], (um, dois, tres), strict=True)
+        ]
         self.assertEqual((guardadas, self.agenda()), ([um, dois, tres], None))
 
     def test_nota_vazia_no_meio_nao_guarda_nenhuma(self):

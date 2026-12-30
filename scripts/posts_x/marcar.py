@@ -1,9 +1,8 @@
-import hashlib
 import json
 from datetime import datetime, timedelta
 
 from scripts.coletor import guarda
-from scripts.posts_x import destino, fila, marcas_do_robo, publicar, revisar, texto
+from scripts.posts_x import barra, destino, fila, marcas_do_robo, publicar, revisar, texto
 
 SUGESTAO = "12:00"
 EM_ANDAMENTO = ("enviando", "duvida", "publicado")
@@ -56,25 +55,17 @@ def _conferir_o_que_ele_viu(versao, so_ver=revisar.SO_PARA_VER):
         raise revisar.Recusa("o post tem partes ou imagens que o app ainda não mostra. Nada foi enviado")
 
 
-def _sha(arquivo):
-    with open(arquivo, "rb") as aberto:
-        return hashlib.file_digest(aberto, "sha256").hexdigest()
+selo_do_cartao = revisar.selo_do_cartao
+selo_da_tela = revisar.selo_da_tela
 
 
-def selo_da_tela(pasta, versao):
-    vistas = [versao["n"]]
-    for parte in partes_de(versao):
-        arquivo = parte["imagem"] and pasta / "revisar/img" / parte["imagem"]
-        imagem = _sha(arquivo) if arquivo and arquivo.is_file() else parte["imagem"]
-        vistas.append([texto.composto(parte["texto"]), imagem])
-    return hashlib.sha256(json.dumps(vistas).encode()).hexdigest()
-
-
-def _conferir_tela(pasta, versao, visto, robo=False):
+def _conferir_tela(pasta, post, pedido, robo=False):
+    versao = post["versoes"][-1]
     liberado = destino.aceita_video(pasta)
     so_ver = revisar.SO_PELO_ROBO if liberado else revisar.SO_PARA_VER
     _conferir_o_que_ele_viu(versao, "" if robo and liberado else so_ver)
-    if visto is not None and visto != selo_da_tela(pasta, versao):
+    revisar.conferir_sim(pasta, post, pedido)
+    if "ideia_id" not in post and pedido.get("selo") not in (None, selo_do_cartao(pasta, post)):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 
 
@@ -147,31 +138,43 @@ def _conferir_pedido(estado, numero, uid):
         raise revisar.Recusa("você já desfez este pedido. Ele ficou fora da agenda")
 
 
+def _aprovar_entrada(pasta, novo, post, pedido):
+    versao = post["versoes"][-1]
+    novo |= {"revisao": post["id"], "versao": versao["n"], "barra": revisar.selo_da_barra(pasta, post["id"])}
+    novo["anexo_resposta"] = _imagem(pasta, versao.get("resposta"))
+    if "ideia_id" in post:
+        novo["ideia_id"] = post["ideia_id"]
+    else:
+        novo["selo_cartao"] = selo_do_cartao(pasta, post)
+    if "revogacao" in post:
+        novo["revogacao"] = post["revogacao"]
+    achado = fila.aprovar(novo, novo["partes"], pasta, agora_no_fuso(pasta))
+    if achado:
+        raise revisar.Recusa(achado)
+    if "ideia_id" in post and novo["selo"] != pedido["selo"]:
+        raise revisar.Recusa("o post mudou ao entrar na fila. Confira de novo")
+
+
 def marcar(pasta, pedido, quando, toque=None):
     numero = pedido.get("id")
-    with guarda.tranca(pasta):
+    with guarda.tranca(pasta), barra.conferir(pasta):
         if numero in abertos_a_mao(pasta):
             raise revisar.Recusa("você abriu o X para postar este à mão: diga no /postar se postou ou libere")
         dados = revisar.ler(pasta)
         post = revisar._achar(dados, numero)
         versao = revisar._conferir_base(post, pedido)
         _conferir(versao)
-        _conferir_tela(pasta, versao, pedido.get("selo") if toque else None)
+        _conferir_tela(pasta, post, pedido)
         estado = fila.ler(pasta)
         _conferir_situacao(pasta, post, toque)
         _conferir_pedido(estado, numero, pedido.get("pedido"))
         novo = _entrada(estado, pasta, post, _pedido(post, versao, quando))
-        novo |= {"revisao": numero, "versao": versao["n"], "barra": revisar.selo_da_barra(pasta, numero)}
-        resposta = versao.get("resposta")
-        novo["anexo_resposta"] = _imagem(pasta, resposta)
-        achado = fila.aprovar(novo, novo["partes"], pasta, agora_no_fuso(pasta))
-        if achado:
-            raise revisar.Recusa(achado)
+        _aprovar_entrada(pasta, novo, post, pedido)
         if toque:
             novo |= {"caminho": toque, "toque": toque}
         novo["uid_do_toque"] = pedido.get("pedido")
         _lembrar_pedido(estado, novo["uid_do_toque"])
-        post["estado"] = "aprovado"
+        revisar.registrar_sim(pasta, post)
         fila.gravar(estado, pasta)
         revisar.gravar(pasta, dados)
     return novo
@@ -303,12 +306,15 @@ def impedimento_a_mao(estado, numero):
 
 
 def abrir_a_mao(pasta, numero, aparelho, conferir):
-    with guarda.tranca(pasta):
+    with guarda.tranca(pasta), barra.conferir(pasta):
         abertos = abertos_a_mao(pasta)
-        motivo = impedimento_a_mao(fila.ler(pasta), numero) or conferir()
+        estado = fila.ler(pasta)
+        if fila.em_duvida(pasta, estado):
+            raise revisar.Recusa("há um post em dúvida: nada sai até a gente conferir")
+        motivo = impedimento_a_mao(estado, numero)
         if not motivo and abertos.get(numero, aparelho) != aparelho:
             motivo = "o X já foi aberto para este post em outro aparelho. Toque em Já postei lá, ou libere no Postar"
-        if motivo:
+        if motivo or (motivo := conferir()):
             raise revisar.Recusa(motivo)
         guarda.trocar(pasta / ABERTOS, json.dumps(abertos | {numero: aparelho}))
 

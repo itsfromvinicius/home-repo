@@ -6,12 +6,16 @@ from scripts.posts_x import checks, fila, marcar, revisar, saiu, texto
 COMPOR = "https://x.com/intent/post"
 
 
-def _para_postar(pasta, numero, selo):
+def _para_postar(pasta, numero, pedido, partes):
     post = revisar._achar(revisar.ler(pasta), numero)
     if post["estado"] != "aprovado":
         return "este post não está aprovado"
-    marcar._conferir_tela(pasta, post["versoes"][-1], selo)
+    marcar._conferir_tela(pasta, post, pedido)
     revisar.conferir_que_nao_saiu(pasta, post)
+    for parte in marcar.partes_de(post["versoes"][-1]):
+        partes.append({"texto": texto.composto(parte["texto"]), "imagem": parte["imagem"]})
+    if numero not in marcar.abertos_a_mao(pasta):
+        _guardar(pasta, numero, {"partes": partes, "quando": marcar.agora_no_fuso(pasta).isoformat()})
     return ""
 
 
@@ -20,20 +24,19 @@ def _versao(pasta, numero):
 
 
 def _guardar(pasta, numero, ficha):
-    with guarda.tranca(pasta):
-        estado = fila.ler(pasta)
-        fichas = estado.get("a_mao", {}) | {numero: ficha}
-        estado["a_mao"] = {n: f for n, f in fichas.items() if f}
-        if ficha:
-            estado.get("conferencias", {}).pop(numero, None)
-        fila.gravar(estado, pasta)
+    estado = fila.ler(pasta)
+    fichas = estado.get("a_mao", {}) | {numero: ficha}
+    estado["a_mao"] = {n: f for n, f in fichas.items() if f}
+    if ficha:
+        estado.get("conferencias", {}).pop(numero, None)
+    fila.gravar(estado, pasta)
 
 
 def abrir(pasta, pedido):
     numero, selo = pedido.get("id"), pedido.get("selo")
     if not selo or not pedido.get("aparelho"):
         raise revisar.Recusa("pedido ilegível")
-    marcar._conferir_tela(pasta, _versao(pasta, numero), selo)
+    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero), pedido)
     ja_aberto = numero in marcar.abertos_a_mao(pasta)
     if not ja_aberto:
         impedido = marcar.impedimento_a_mao(fila.ler(pasta), numero)
@@ -41,11 +44,9 @@ def abrir(pasta, pedido):
             raise revisar.Recusa(impedido)
         checks.barrar(pasta, numero, pedido.get("ciente") is True)
     if revisar._achar(revisar.ler(pasta), numero)["estado"] == "para revisar":
-        revisar.agir(pasta, "aprovar", {"id": numero, "versao": pedido.get("versao")})
-    marcar.abrir_a_mao(pasta, numero, str(pedido["aparelho"])[:80], lambda: _para_postar(pasta, numero, selo))
-    partes = [{"texto": texto.composto(p["texto"]), "imagem": p["imagem"]} for p in marcar.partes_de(_versao(pasta, numero))]
-    if not ja_aberto:
-        _guardar(pasta, numero, {"partes": partes, "quando": marcar.agora_no_fuso(pasta).isoformat()})
+        revisar.agir(pasta, "aprovar", pedido)
+    partes = []
+    marcar.abrir_a_mao(pasta, numero, str(pedido["aparelho"])[:80], lambda: _para_postar(pasta, numero, pedido, partes))
     return {"abrir": endereco(partes[0]["texto"])}, f"x-posts: o dono ABRIU O X para postar à mão {numero}"
 
 
@@ -64,7 +65,9 @@ def ficha(pasta, estado, numero):
     guardada = estado.get("a_mao", {}).get(numero)
     if guardada:
         return guardada
-    partes = [{"texto": texto.composto(p["texto"]), "imagem": p["imagem"]} for p in marcar.partes_de(_versao(pasta, numero))]
+    partes = [
+        {"texto": texto.composto(p["texto"]), "imagem": p["imagem"]} for p in marcar.partes_de(_versao(pasta, numero))
+    ]
     return {"partes": partes, "quando": (marcar.agora_no_fuso(pasta) - fila.VALIDADE).isoformat()}
 
 
@@ -89,4 +92,5 @@ def postei(pasta, numero):
 def nao_postei(pasta, numero):
     marcar.soltar_a_mao(pasta, numero)
     if numero in fila.ler(pasta).get("a_mao", {}):
-        _guardar(pasta, numero, None)
+        with guarda.tranca(pasta):
+            _guardar(pasta, numero, None)

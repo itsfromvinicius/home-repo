@@ -1,11 +1,11 @@
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import api, fila, gasto, revisar, saiu, site, texto
+from scripts.posts_x import api, fila, gasto, revisar, saida, saiu, site, texto
 from scripts.posts_x.caminho import Duvida, NaoPublicou, link
 
 ESPACO = timedelta(minutes=30)
@@ -49,6 +49,7 @@ class Rodada:
     midia: dict | None = None
     a_subir: tuple | None = None
     avisos: list = field(default_factory=list)
+    trava: ExitStack | None = None
 
     def saidas(self):
         return [r for r in self.estado["registro"] if r["situacao"] != "nao_saiu" and fila.rede_de(r) == fila.DO_X]
@@ -61,7 +62,14 @@ class Rodada:
 
     def anotar(self, post, situacao, **mais):
         indice = len(post["enviados"])
-        anotacao = {"post": post["id"], "parte": indice, "chave": texto.igual(post["partes"][indice]), "peca": post.get("peca")}
+        anotacao = {
+            "post": post["id"],
+            "parte": indice,
+            "chave": texto.igual(post["partes"][indice]),
+            "peca": post.get("peca"),
+        }
+        if "ideia_id" in post:
+            anotacao.update({chave: post[chave] for chave in ("ideia_id", "revisao", "versao", "selo")})
         quando = self.relogio() if self.relogio else self.agora
         anotacao |= {"quando": quando.isoformat(), "situacao": situacao, **mais}
         self.estado["registro"].append(anotacao)
@@ -79,7 +87,9 @@ class Rodada:
                 post["estado"] = "parado" if post["enviados"] else "rascunho"
                 post.pop("toque", None)
                 post["aviso"] = f"passou {horas} h do horário sem sair"
-                avisos.append(f"post {post['id']} passou {horas} h do horário sem sair: precisa de um novo sim ({fila.nome_do_pedido(post)})")
+                avisos.append(
+                    f"post {post['id']} passou {horas} h do horário sem sair: precisa de um novo sim ({fila.nome_do_pedido(post)})"
+                )
         return avisos
 
     def liberado(self, post):
@@ -119,13 +129,13 @@ class Rodada:
 
     def mudou_depois_do_sim(self, post):
         if not post.get("revisao"):
-            return ""
+            return "sem a revisão da ideia" if "ideia_id" in post else ""
         try:
             barra = revisar.selo_da_barra(self.pasta, post["revisao"])
         except (OSError, ValueError):
             return "não consegui ler as suas anotações da barra"
-        if barra != post.get("barra") or not revisar.ainda_aprovado(self.pasta, post["revisao"], post["versao"]):
-            return "o post mudou ou ganhou comentário depois do seu sim"
+        if barra != post.get("barra") or not revisar.ainda_aprovado(self.pasta, post):
+            return "o post mudou ou ganhou comentário depois do seu sim. Confira e confirme de novo"
         return ""
 
     def barrado(self, post):
@@ -174,7 +184,10 @@ class Rodada:
         pagina = None
         for _ in range(PAGINAS_DA_CONTA):
             try:
-                numero, lidos, pagina = self.caminhos["api"].procurar(post["partes"][indice], desde, indice > 0, pagina)
+                with saida.sem_tela(self, post):
+                    numero, lidos, pagina = self.caminhos["api"].procurar(
+                        post["partes"][indice], desde, indice > 0, pagina
+                    )
             except Duvida as erro:
                 gasto.cobrar_leitura(self.estado, self.agora, getattr(erro, "lidos", []))
                 raise
@@ -213,20 +226,29 @@ class Rodada:
             return f"PARADO-{nome} está ligado"
         return f"o envio automático foi desligado: LIGADO-{nome} apagado"
 
+    def _reservar_parte(self, post, caminho, parte):
+        with saida.reserva(self, post):
+            anotacao = self.anotar(post, "tentando", caminho=caminho.nome)
+            if caminho.nome == "api":
+                gasto.cobrar(self.estado, self.agora, gasto.de_uma_parte(parte, False))
+            self.gravar()
+            return anotacao
+
     def mandar(self, post, caminho, anexos):
-        post["estado"] = "enviando"
         for indice in range(len(post["enviados"]), len(post["partes"])):
             motivo = self.interrompido(post)
             if motivo:
                 return _parou(post, "parado", motivo)
             caminho.pelo_toque = post.get("toque") == caminho.nome
             parte, junto = post["partes"][indice], (self.midia or anexos).get(indice)
-            anotacao = self.anotar(post, "tentando", caminho=caminho.nome)
-            if caminho.nome == "api":
-                gasto.cobrar(self.estado, self.agora, gasto.de_uma_parte(parte, False))
-            self.gravar()
+            anotacao = {}
             try:
-                numero = caminho.publicar(parte, junto, post["enviados"][-1] if post["enviados"] else None)
+                anotacao = self._reservar_parte(post, caminho, parte)
+                with saida.sem_tela(self, post, anotacao):
+                    numero = caminho.publicar(parte, junto, post["enviados"][-1] if post["enviados"] else None)
+            except saida.Mudou as erro:
+                anotacao["situacao"] = "nao_saiu"
+                return _parou(post, "duvida" if post["enviados"] else "rascunho", str(erro))
             except NaoPublicou as erro:
                 anotacao["situacao"] = "nao_saiu"
                 return _parou(post, "parado", str(erro))
@@ -263,12 +285,13 @@ class Rodada:
             post["subindo"] = "ligado" if self.ligado(caminho.nome) else "toque"
             self.a_subir = post["id"], caminho, anexos
             return ""
+        post["estado"] = "enviando"
         return self.ja_na_conta(post) or self.mandar(post, caminho, anexos)
 
     def depois_de_subir(self, numero, caminho, anexos, falha):
         post = next((p for p in self.estado["posts"] if p["id"] == numero), {})
         subindo = post.pop("subindo", "")
-        if not subindo or post["estado"] != "aprovado":
+        if not subindo or post["estado"] != "aprovado" or fila.em_duvida(self.pasta, self.estado):
             return ""
         if falha:
             self.anotar(post, "nao_saiu", caminho=caminho.nome)
@@ -286,7 +309,9 @@ class Rodada:
         return avisos
 
     def tirar_a_duvida(self, post, ja_saiu):
-        abertas = [r for r in self.estado["registro"] if r["post"] == post["id"] and r["situacao"] in ("tentando", "duvida")]
+        abertas = [
+            r for r in self.estado["registro"] if r["post"] == post["id"] and r["situacao"] in ("tentando", "duvida")
+        ]
         if not abertas:
             return ""
         anotacao = abertas[-1]
@@ -318,8 +343,9 @@ def ha_o_que_enviar(pasta):
 
 @contextmanager
 def _com_a_fila(pasta, relogio, caminhos, midia=None):
-    with guarda.tranca(pasta):
-        rodada = Rodada(fila.ler(pasta), pasta, relogio(), caminhos, relogio, midia)
+    with ExitStack() as trava:
+        trava.enter_context(guarda.tranca(pasta))
+        rodada = Rodada(fila.ler(pasta), pasta, relogio(), caminhos, relogio, midia, trava=trava)
         yield rodada
         rodada.avisos += rodada.lembrar_das_duvidas()
         rodada.gravar()
@@ -345,7 +371,7 @@ def rodar(pasta=fila.PASTA, agora=None, caminhos=None):
     with guarda.tranca(pasta / "rodada"):
         with _com_a_fila(pasta, relogio, caminhos) as rodada:
             rodada.avisos += rodada.quedas() + rodada.vencer()
-            if not fila.com(rodada.estado, "duvida"):
+            if not fila.em_duvida(pasta, rodada.estado):
                 rodada.avisos.append(rodada.enviar_o_proximo())
         avisos = rodada.avisos
         if rodada.a_subir:

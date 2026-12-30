@@ -192,7 +192,7 @@ function verPost(p) {
   t.push(el('div', 'p linha', [botao('Trocar texto', () => { globalThis.location.hash = p.id + '/texto' }), botao('Trocar imagem', () => { globalThis.location.hash = p.id + '/imagem' })]))
   const usar = botao('Usar este', async () => {
     usar.disabled = true
-    const d = await pedir('aprovar', {id: p.id, versao: v.n}, usar.parentElement, () => usar.click())
+    const d = await pedir('aprovar', {id: p.id, versao: v.n, selo: p.selo}, usar.parentElement, () => usar.click())
     if (!d) return void (usar.disabled = false)
     await carregar().catch(() => {}); pronto(d.na_fila)
   }, 'forte')
