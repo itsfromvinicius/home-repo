@@ -18,8 +18,14 @@ PR = "dono/perpetualminer#1205"
 
 
 def check(nome, conclusao, execucao=1, fim=""):
-    return dict(__typename="CheckRun", name=nome, status="COMPLETED" if conclusao else "IN_PROGRESS", conclusion=conclusao, completedAt=fim,
-                detailsUrl="https://github.com/x/y/actions/runs/%d/job/2" % execucao)
+    return dict(
+        __typename="CheckRun",
+        name=nome,
+        status="COMPLETED" if conclusao else "IN_PROGRESS",
+        conclusion=conclusao,
+        completedAt=fim,
+        detailsUrl="https://github.com/x/y/actions/runs/%d/job/2" % execucao,
+    )
 
 
 class Mesclar(unittest.TestCase):
@@ -29,7 +35,14 @@ class Mesclar(unittest.TestCase):
         crew.STATE = crew_pasta.pasta_temporaria(self, "crew-mesclar-")
         self.addCleanup(setattr, crew, "STATE", self.antes)
         self.mesclar = crew.module("crew_mesclar")
-        self.pr = dict(state="OPEN", isDraft=False, headRefOid=SHA, mergeStateStatus="BLOCKED", statusCheckRollup=[check("e2e", "")])
+        self.pr = dict(
+            state="OPEN",
+            labels=[],
+            isDraft=False,
+            headRefOid=SHA,
+            mergeStateStatus="BLOCKED",
+            statusCheckRollup=[check("e2e", "")],
+        )
         self.recusa = None
         self.junta = True
         self.fora = False
@@ -43,7 +56,9 @@ class Mesclar(unittest.TestCase):
         self.trocar(crew, "tell_chief", lambda _pane, texto, _chefe="chief": self.avisos.append(texto))
         self.trocar(crew.module("crew_conversa"), "chief_pane", lambda: "w1:p1")
         self.trocar(crew, "time", types.SimpleNamespace(time=lambda: self.agora))
-        self.trocar(crew, "load", lambda _nome: {"PerpetualMiner": {"remote": "https://github.com/dono/PerpetualMiner.git"}})
+        self.trocar(
+            crew, "load", lambda _nome: {"PerpetualMiner": {"remote": "https://github.com/dono/PerpetualMiner.git"}}
+        )
 
     def trocar(self, onde, nome, valor):
         troca = mock.patch.object(onde, nome, valor)
@@ -62,7 +77,11 @@ class Mesclar(unittest.TestCase):
         if acao == "merge" and self.junta and not self.recusa:
             self.pr["state"] = "MERGED"
         recusou = acao == "merge" and self.recusa
-        return types.SimpleNamespace(returncode=1 if recusou else 0, stdout=json.dumps(self.pr) if acao == "view" else "", stderr=self.recusa or "")
+        return types.SimpleNamespace(
+            returncode=1 if recusou else 0,
+            stdout=json.dumps(self.pr) if acao == "view" else "",
+            stderr=self.recusa or "",
+        )
 
     def gh_run(self, comando):
         self.assertEqual((comando[2], comando[4:]), ("rerun", ["-R", "dono/perpetualminer"]))
@@ -97,19 +116,29 @@ class Mesclar(unittest.TestCase):
         for conclusao in ("CANCELLED", "FAILURE"):
             with self.subTest(conclusao):
                 self.avisos.clear()
-                self.pr["statusCheckRollup"] = [check("Freios da máquina", conclusao, 51592674281), check("Freios da máquina", "SUCCESS", 9), check("Freios", "SUCCESS")]
+                self.pr["statusCheckRollup"] = [
+                    check("Freios da máquina", conclusao, 51592674281),
+                    check("Freios da máquina", "SUCCESS", 9),
+                    check("Freios", "SUCCESS"),
+                ]
                 self.pedir()
                 self.rodadas(0, 4)
                 self.assertEqual(self.avisos, [])
                 self.rodadas(1)
                 self.assertEqual(self.chamadas, [])
-                self.assertIn("NÃO mesclada: check vermelho ou cancelado em Freios da máquina (execução 51592674281). Se for", self.avisos[0])
+                self.assertIn(
+                    "NÃO mesclada: check vermelho ou cancelado em Freios da máquina (execução 51592674281). Se for",
+                    self.avisos[0],
+                )
                 self.assertIn("gh run rerun", self.avisos[0])
                 self.assertEqual(self.mesclar.pedidos(), [])
 
     def com_registro_velho(self, *velhas):
-        self.pr["statusCheckRollup"] = [check("Freios", "SUCCESS"), *(check("Registro da PR", "FAILURE", v, "2026-12-25T10:00:00Z") for v in velhas),
-                                        check("Registro da PR", "SUCCESS", 99, "2026-12-25T12:00:00Z")]
+        self.pr["statusCheckRollup"] = [
+            check("Freios", "SUCCESS"),
+            *(check("Registro da PR", "FAILURE", v, "2026-12-25T10:00:00Z") for v in velhas),
+            check("Registro da PR", "SUCCESS", 99, "2026-12-25T12:00:00Z"),
+        ]
         self.pedir()
 
     def test_registro_velho_vermelho_com_verde_mais_novo_roda_de_novo_e_junta(self):
@@ -152,7 +181,10 @@ class Mesclar(unittest.TestCase):
                 self.assertIn("NÃO mesclada: check vermelho", self.avisos[0])
 
     def test_outro_check_vermelho_nao_roda_de_novo(self):
-        self.pr["statusCheckRollup"] = [check("Freios", "FAILURE", 11, "2026-12-25T10:00:00Z"), check("Freios", "SUCCESS", 12, "2026-12-25T12:00:00Z")]
+        self.pr["statusCheckRollup"] = [
+            check("Freios", "FAILURE", 11, "2026-12-25T10:00:00Z"),
+            check("Freios", "SUCCESS", 12, "2026-12-25T12:00:00Z"),
+        ]
         self.pedir()
         self.rodadas(1, 6)
         self.assertEqual(self.chamadas, [])
@@ -168,8 +200,12 @@ class Mesclar(unittest.TestCase):
         self.assertEqual(self.avisos, [])
 
     def test_cada_fim_sem_merge_avisa_uma_vez_com_o_motivo(self):
-        casos = {"o head mudou de c48322ea para b8fa4f88": dict(headRefOid=OUTRO, mergeStateStatus="CLEAN"), "conflito": dict(mergeStateStatus="DIRTY"),
-                 "atrás da main": dict(mergeStateStatus="BEHIND"), "fechada": dict(state="CLOSED")}
+        casos = {
+            "o head mudou de c48322ea para b8fa4f88": dict(headRefOid=OUTRO, mergeStateStatus="CLEAN"),
+            "conflito": dict(mergeStateStatus="DIRTY"),
+            "atrás da main": dict(mergeStateStatus="BEHIND"),
+            "fechada": dict(state="CLOSED"),
+        }
         original = dict(self.pr)
         for motivo, mudanca in casos.items():
             with self.subTest(motivo):
@@ -233,7 +269,10 @@ class Mesclar(unittest.TestCase):
         for sha, motivo in ((None, "SHA inteiro"), (SHA[:8], "SHA inteiro"), (OUTRO, "o head mudou")):
             with self.subTest(motivo), self.assertRaisesRegex(crew.Fail, motivo):
                 self.pedir(sha)
-        with mock.patch.dict(os.environ, CREW_AGENT_NAME="pm-x"), self.assertRaisesRegex(crew.Fail, "quem junta PR é o chief"):
+        with (
+            mock.patch.dict(os.environ, CREW_AGENT_NAME="pm-x"),
+            self.assertRaisesRegex(crew.Fail, "quem junta PR é o chief"),
+        ):
             self.pedir()
         self.assertEqual(self.mesclar.pedidos(), [])
 
@@ -386,7 +425,10 @@ class VigiaJunta(VigiaCase):
     def test_erro_da_fila_de_merge_vai_para_o_log_do_vigia(self):
         self.crew.module("crew_mesclar").rodada = lambda: "não li a PR x"
         log = io.StringIO()
-        with mock.patch.object(contextlib, "redirect_stdout", lambda _: contextlib.nullcontext()), mock.patch.object(sys, "stdout", log):
+        with (
+            mock.patch.object(contextlib, "redirect_stdout", lambda _: contextlib.nullcontext()),
+            mock.patch.object(sys, "stdout", log),
+        ):
             self.rodada()
         self.assertIn(json.dumps(dict(ok=False, step="mesclar", error="não li a PR x")), log.getvalue().splitlines())
 
@@ -398,7 +440,9 @@ class VigiaJunta(VigiaCase):
         self.crew.watcher_alive = lambda: False
         self.assertNotIn("stopped", self.vigiar_ate(3))
         self.ligados = []
-        self.crew.start_watcher = lambda chief: self.ligados.append(chief) or setattr(self.crew, "watcher_alive", lambda: True)
+        self.crew.start_watcher = lambda chief: (
+            self.ligados.append(chief) or setattr(self.crew, "watcher_alive", lambda: True)
+        )
         self.crew.my_pane = lambda _: CHIEF
         self.assertTrue(self.crew.module("crew_coracao").guardar(15)["revived"])
         self.crew.watcher_alive = lambda: False

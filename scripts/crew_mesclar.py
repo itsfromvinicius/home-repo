@@ -8,12 +8,16 @@ crew = None
 
 PASSO = "mesclar"
 REPO_PADRAO = "home-repo"
-CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup"
+OBRIGATORIOS = {"Freios", "Registro da PR", "Auditoria de dependências"}
+DECISAO_DO_DONO = "needs-a-human"
+BLOQUEIO_TECNICO = "agent:blocked"
+PARADAS = {DECISAO_DO_DONO, BLOQUEIO_TECNICO}
+CAMPOS = "state,isDraft,headRefOid,mergeStateStatus,statusCheckRollup,labels"
 FALHA_SEGUNDOS = 300
 LIMITE_SEGUNDOS = 7200
 TENTATIVAS = 3
 AJUDA = (
-    "queue a PR to be merged by the vigia: it waits for every check, merges only that head, and tells the chief how it ended. "
+    "queue a PR to be merged by the vigia: it waits for the required checks, merges only that head, and tells the chief how it ended. "
     "Never uses the API or --admin"
 )
 
@@ -136,6 +140,10 @@ def fim_da_espera(ficha, pr, agora):
             "NÃO mesclada: check vermelho ou cancelado em %s. Se for execução antiga, rode `gh run rerun <execução> -R %s`, uma por vez, "
             "e peça de novo" % (", ".join(falhou[:6]), ficha["slug"])
         )
+    return prazo(ficha, pr, agora)
+
+
+def prazo(ficha, pr, agora):
     if agora - ficha["pedida"] >= LIMITE_SEGUNDOS:
         return "NÃO mesclada: parou em %s por %d min%s" % (
             pr["mergeStateStatus"],
@@ -155,8 +163,31 @@ def juntar(ficha):
     return "NÃO mesclada: " + ficha["erro"] if ficha["recusas"] >= TENTATIVAS else None
 
 
+def parada(pr):
+    etiquetas = pr.get("labels")
+    return not isinstance(etiquetas, list) or any(item["name"] in PARADAS for item in etiquetas)
+
+
+def pronta(ficha, pr):
+    if parada(pr):
+        return False
+    if pr["mergeStateStatus"] == "CLEAN":
+        return True
+    if (
+        pr["mergeStateStatus"] != "UNSTABLE"
+        or ficha["slug"] != "itsfromvinicius/home-repo"
+        or pr.get("isDraft") is not False
+    ):
+        return False
+    checks = [c for c in pr.get("statusCheckRollup") or [] if c.get("name") in OBRIGATORIOS]
+    return {c["name"] for c in checks} == OBRIGATORIOS and all(
+        c.get("__typename") == "CheckRun" and c.get("status") == "COMPLETED" and c.get("conclusion") == "SUCCESS"
+        for c in checks
+    )
+
+
 def recusa_da_porta(pedido, pr):
-    if fim_da_pr(pedido, pr) or pr["mergeStateStatus"] != "CLEAN":
+    if fim_da_pr(pedido, pr) or not pronta(pedido, pr):
         return None
     return crew.module("crew_chefes_portao").recusa_na_hora(pedido)
 
@@ -165,7 +196,10 @@ def fim_do_pedido(ficha, pr, recusa):
     fim = fim_da_pr(ficha, pr)
     if fim:
         return fim
-    if pr["mergeStateStatus"] != "CLEAN":
+    if parada(pr):
+        ficha["falha_desde"] = None
+        return prazo(ficha, pr, crew.time.time())
+    if not pronta(ficha, pr):
         return fim_da_espera(ficha, pr, crew.time.time())
     return "NÃO mesclada: " + recusa if recusa else juntar(ficha)
 
