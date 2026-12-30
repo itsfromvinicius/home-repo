@@ -67,7 +67,7 @@ def coletar(ids, ler=medicao.ler_do_github):
         caminho = f"{raiz}/runs/{run['id']}"
         anteriores = [ler(f"{caminho}/attempts/{i}") for i in range(1, run["run_attempt"])]
         jobs = lista_completa(ler, f"{caminho}/jobs?filter=all&per_page=100", "jobs")
-        yield {**run, "anteriores": anteriores}, list(jobs.values())
+        yield {**run, "anteriores": anteriores}, medicao.trabalhos_sem_copias(jobs.values(), run)
 
 
 def duracao(job):

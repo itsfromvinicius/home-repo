@@ -197,6 +197,26 @@ class Versoes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "truncado"):
             coletar(1000, [run], 2, itens)
 
+    def test_repeticao_parcial_confere_ids_antes_de_descontar_copias_do_github(self):
+        run, jobs = rodada(1, 60, run_attempt=2, updated_at=hora(110), path=".github/workflows/freios.yml")
+        jobs[1]["conclusion"] = "failure"
+        jobs.append(jobs[0] | {"run_attempt": 2, "created_at": hora(90)})
+        jobs.append(job("Freios", (90, 100, 109), tentativa=2))
+
+        def ler(url):
+            if url.endswith("/runs/1"):
+                return run
+            if "/workflows/" in url:
+                return {"total_count": 1, "workflow_runs": [run]}
+            if url.endswith("/attempts/1"):
+                return {"conclusion": "failure"}
+            return {"total_count": 4, "jobs": [dict(j, id=i) for i, j in enumerate(jobs, 1)]}
+
+        linha = v.relatorio(v.coletar([1], ler))["versoes"][0]
+        self.assertEqual(linha["categoria"], "success")
+        self.assertEqual(linha["minutos_maquina"], 1.05)
+        self.assertEqual(linha["total_s"], 110)
+
     def test_recusa_segunda_pagina_repetida_mesmo_com_total_correto(self):
         run, jobs = rodada(1, 60, path=".github/workflows/freios.yml")
 
