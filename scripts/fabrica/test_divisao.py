@@ -79,7 +79,7 @@ class GitHub(Simulador):
             self.recursos[LISTA].insert(0, nova)
             self.recursos[f"issues/{numero}"] = nova
             return nova
-        if metodo == "POST" and rota in (FILHAS, BLOQUEIOS):
+        if metodo == "POST" and (rota == FILHAS or rota.endswith("/dependencies/blocked_by")):
             chave = "sub_issue_id" if rota == FILHAS else "issue_id"
             self.recursos[rota].append(next(i for i in self.recursos[LISTA] if i["id"] == corpo[chave]))
             return

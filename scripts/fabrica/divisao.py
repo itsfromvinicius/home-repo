@@ -150,7 +150,7 @@ def livre(cliente, corpo, numero, bloqueios=None):
         fonte = origem(cliente.repositorio, spec, comentarios)
         registros = [c for c in comentarios if c["body"].startswith((FIM, PLANO)) and escreve(cliente, c["user"])]
         fim = registro(registros, f"{FIM}{selo} -->") or ""
-        plano = conferir(spec, plano_salvo(registros, selo), fonte)
+        plano = conferir(cliente.repositorio, spec, comentarios, plano_salvo(registros, selo))
         ids = [int(n) for n in re.findall(r"#(\d+)", fim)]
         if len(ids) != len(plano) or not 1 <= indice <= len(ids) or ids[indice - 1] != numero:
             return False
@@ -203,7 +203,7 @@ def publicar(cliente, pedido, proposta):
     salvo = plano_salvo(comentarios, selo)
     if registro(comentarios, f"{FIM}{selo} -->"):
         return
-    plano = conferir(spec, proposta if salvo is None else salvo, fonte)
+    plano = conferir(cliente.repositorio, spec, comentarios, proposta if salvo is None else salvo)
     tarefas, filhas = retomar(cliente, numero, plano, salvo)
 
     def gravar(caminho, dados):
