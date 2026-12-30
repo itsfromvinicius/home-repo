@@ -39,7 +39,7 @@ const cases = [
   { asked: "align the button and publish, no permission given", tag: "needs-a-human", route: "grill-with-docs" },
 ];
 
-const apply = (issues: { number: number }[]) => {
+const apply = <T extends { number: number }>(issues: T[]) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
   try {
     fs.mkdirSync(path.join(dir, "incoming"));
