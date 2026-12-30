@@ -78,6 +78,15 @@ class Pergunta(ComLoja):
         self.assertEqual((self.comprar("--decisao", codigo), self.loja.compras()), (4, []), self.saida)
         pergunta = self.perguntas()[-1]
         self.assertEqual((pergunta["status"], pergunta["id"] != codigo), ("open", True))
+        self.loja.opcoes["cloudflare"] = "8.00"
+        self.assertEqual((self.comprar("--decisao", codigo), self.loja.compras()), (6, []), self.saida)
+
+    def test_preco_maior_na_hostinger_depois_do_sim_nao_compra(self):
+        self.ligar(hostinger=599)
+        self.comprar()
+        codigo = self.responder(opcao="Comprar")
+        self.loja.opcoes["hostinger"] = 600
+        self.assertEqual((self.comprar("--decisao", codigo), self.loja.compras()), (4, []), self.saida)
 
     def test_recusa_certa_pergunta_de_novo_e_o_novo_sim_compra(self):
         self.ligar(hostinger=5999, resposta_cf=400)
