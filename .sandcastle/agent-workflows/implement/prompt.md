@@ -28,7 +28,7 @@ Read CODING_STANDARDS.md and AGENTS.md.
   `core.hooksPath`.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
-- Leave `.github/` untouched.
+- If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
 - When the change shows in the UI, save a before and an after screenshot as
   PNGs in /tmp/evidence/.
 

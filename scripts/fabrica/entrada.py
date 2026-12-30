@@ -284,7 +284,12 @@ def ticket(ambiente):
     issue = ler_issue(ambiente["GITHUB_REPOSITORY"], ambiente["ISSUE_NUMBER"])
     if issue is None:
         raise SystemExit("quem escreveu a issue não tem escrita no repositório")
-    Path("/tmp/ticket.md").write_text(em_texto(issue), encoding="utf-8")
+    texto = em_texto(issue)
+    motivo = porteiro.onde_vedado(texto)
+    if not motivo:
+        Path("/tmp/ticket.md").write_text(texto, encoding="utf-8")
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        saida.write(f"motivo={motivo}\n" if motivo else "liberado=sim\n")
 
 
 def lote(ambiente):
