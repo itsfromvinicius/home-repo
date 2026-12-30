@@ -7,12 +7,12 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import achado, laco, porteiro
+from scripts.fabrica import achado, divisao, laco, porteiro
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
-FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml")
+FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml", "agent-tickets.yml")
 PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
 AVISO = "<!-- factory:status -->"
 SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"
@@ -286,6 +286,12 @@ def ticket(ambiente):
         raise SystemExit("quem escreveu a issue não tem escrita no repositório")
     texto = em_texto(issue)
     motivo = porteiro.onde_vedado(texto)
+    if (
+        not motivo
+        and ambiente.get("FABRICA_FILA") != porteiro.LIGADA
+        and not divisao.livre(Cliente(ambiente), issue["body"], issue["number"])
+    ):
+        motivo = "a divisão não terminou ou a dependência ainda não foi mesclada"
     if not motivo:
         Path("/tmp/ticket.md").write_text(texto, encoding="utf-8")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

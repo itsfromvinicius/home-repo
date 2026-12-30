@@ -50,7 +50,7 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 | `agent:implement` | um agente implementa a issue e abre a PR em rascunho |
 | `agent:review` | outro agente revisa a PR |
 | `agent:explore` | um agente lê as issues com ela e separa o que é fácil do que precisa de decisão |
-| `agent:implement-spec` | nada ainda; é a de um spec, que nunca leva `agent:implement` |
+| `agent:implement-spec` | [Divide a spec confirmada](divisao-da-spec.md) em tarefas sem iniciar construção. A spec nunca leva `agent:implement`. |
 | `agent:in-progress` | nada; um agente está trabalhando |
 | `agent:queued` | nada ainda; espera a vez |
 | `agent:blocked` | nada; a execução falhou, e o comentário diz como repetir |
