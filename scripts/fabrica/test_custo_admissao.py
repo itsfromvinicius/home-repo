@@ -23,9 +23,8 @@ class Custo(unittest.TestCase):
     def dia(self, gastos):
         self.jobs = 0
         self.gastos = gastos
-        self.runs = [
-            dict(id=i + 1, path=".github/workflows/agent-review.yml", conclusion="success") for i in range(len(gastos))
-        ]
+        revisao = {"path": ".github/workflows/agent-review.yml", "conclusion": "success"}
+        self.runs = [dict(revisao, id=numero) for numero in range(1, len(gastos) + 1)]
 
     def test_liberar_com_80_revisoes_e_teto_alto_ou_invalido(self):
         pr = dict(
