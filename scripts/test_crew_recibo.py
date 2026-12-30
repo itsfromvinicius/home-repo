@@ -132,6 +132,12 @@ class Ensaio(Ligado):
         self.assertNotIn("interrompida", self.passo("conferir"))
         self.rodar(GERAL, *passo(3, "reservar"))
 
+    def test_so_a_ultima_resposta_pode_reservar_o_mesmo_conteudo(self):
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        antes = self.gravado()
+        self.recusa(GERAL, "simular", "I1", "--revisao", 2, "reservar", "--autorizacao", "ok")
+        self.assertEqual(self.gravado(), antes)
+
     def test_antiga(self):
         self.rodar(LOJA, "alterar", "I1", "--versao", 2, "--texto", "outra", "--fala", "m2")
         self.recusa(GERAL, "simular", "I1", "--revisao", 2, "reservar", "--autorizacao", "ok")
