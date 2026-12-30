@@ -58,7 +58,10 @@ class Observador(unittest.TestCase):
     def test_parecer_fixa_teste_e_o_relato_rele_as_duas_pontas(self):
         pr = {"head": {"sha": self.ponta}}
         with (
-            patch("scripts.fabrica.retorno.paginas", return_value=[self.registro]),
+            patch(
+                "scripts.fabrica.retorno.paginas",
+                return_value=[self.registro, dict(self.registro, body=f"Veredito: CLEAN\nHead: {self.inicial}")],
+            ),
             patch("scripts.fabrica.retorno.permissao_por_id", return_value="write"),
             patch.object(observador, "gh", return_value=pr),
             patch.dict(os.environ, GH_TOKEN="falso", GITHUB_OUTPUT="saida"),

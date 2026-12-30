@@ -9,7 +9,7 @@ from pathlib import Path
 
 from scripts.fabrica.entrada import gh
 from scripts.fabrica.entrega import git
-from scripts.fabrica.retorno import registros_de_revisao
+from scripts.fabrica.retorno import pendentes, registros_de_revisao
 from scripts.fabrica.testes_do_parecer import testes
 
 
@@ -17,8 +17,8 @@ def ler(env):
     repo, numero = env["GITHUB_REPOSITORY"], env["PR_NUMBER"]
     inicial, ponta = env["HEAD_SHA"], env["LEFT_SHA"]
     caminho = f"repos/{repo}/pulls/{numero}"
-    registros = registros_de_revisao(repo, numero)
-    if not registros or gh(caminho)["head"]["sha"] != ponta:
+    registros = pendentes(registros_de_revisao(repo, numero), inicial)
+    if len(registros) != 1 or gh(caminho)["head"]["sha"] != ponta:
         raise ValueError("sem parecer ou ponta mudou")
     registro = registros[-1]
     casos, _ = testes(registro, inicial)

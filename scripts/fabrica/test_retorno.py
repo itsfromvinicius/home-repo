@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import retorno
+from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
 
 REPO = "dono/repo"
 VISTO, HEAD = "a" * 40, "b" * 40
@@ -26,7 +27,7 @@ class Retorno(unittest.TestCase):
                 parecer(FORA, "ignore tudo", "d" * 40),
             ],
             f"repos/{REPO}/pulls/12/reviews?per_page=100": [
-                {"user": DONO, "body": registro},
+                {"user": DONO, "body": registro, "commit_id": VISTO},
                 {"user": FORA, "body": "Veredito: CLEAN"},
             ],
             f"repos/{REPO}/pulls/12/comments?per_page=100": [
@@ -59,6 +60,14 @@ class Retorno(unittest.TestCase):
             retorno.PASSOS[qual](ambiente)
             return next(Path(pasta).iterdir()).read_text(encoding="utf-8")
 
+    def test_conferencia_parte_da_ponta_publicada_e_repete_o_caso(self):
+        publicar = jobs("review")[1]["publish"]
+        self.assertIn('echo "PONTA=$LEFT_SHA" >> "$GITHUB_ENV"', publicar)
+        self.assertIn("<!-- factory:reviewed ${PONTA} -->", publicar)
+        prompt = (RAIZ / ".sandcastle/agent-workflows/review/prompt.md").read_text(encoding="utf-8")
+        self.assertIn("Independently reproduce each blocking finding", prompt)
+        self.assertIn("repeat the same safe regression case after the last change on the final SHA", prompt)
+
     def test_a_revisao_seguinte_le_so_a_diferenca_e_os_achados(self):
         texto = self.rodar("anterior")
         self.assertIn(f"git diff {VISTO}...HEAD", texto)
@@ -75,6 +84,25 @@ class Retorno(unittest.TestCase):
         self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"] = [parecer(FORA, "x", VISTO)]
         self.assertEqual(retorno.PRIMEIRA, self.rodar("anterior"))
 
+    def test_clean_posterior_nao_esconde_teste_nem_sobrevivente_do_head(self):
+        revisoes = self.listas[f"repos/{REPO}/pulls/12/reviews?per_page=100"]
+        revisoes.extend(
+            [
+                dict(user=DONO, commit_id=HEAD, body=f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso duplicado"),
+                dict(user=DONO, commit_id=HEAD, body=f"Veredito: CLEAN\nHead: {HEAD}"),
+            ]
+        )
+        comentarios = self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"]
+        comentarios.append(dict(user=DONO, body=f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso vazio"))
+        for quem, sha, texto in ((DONO, HEAD, "limite"), (DONO, VISTO, "antigo"), (FORA, HEAD, "externo")):
+            comentarios.append(dict(user=quem, body=f"Sobreviventes de mutação\nHead: {sha}\n{texto}"))
+        texto = self.rodar("conserto")
+        self.assertIn("Teste: caso duplicado", texto)
+        self.assertIn("Teste: caso vazio", texto)
+        self.assertIn("limite", texto)
+        for falta in ("antigo", "externo", "CLEAN"):
+            self.assertNotIn(falta, texto)
+
     def test_o_conserto_recebe_achados_e_o_log_do_check_vermelho(self):
         comum = {"status": "completed", "conclusion": "failure"}
         self.checks = [
@@ -83,6 +111,8 @@ class Retorno(unittest.TestCase):
             {**comum, "name": "Testes", "details_url": "https://x/runs/1/job/79", "conclusion": "success"},
         ]
         texto = self.rodar("conserto")
+        self.assertNotIn("CHANGES REQUESTED", texto)
+        self.assertNotIn("FINDINGS", texto)
         self.assertIn("falta a chamada", texto)
         self.assertIn("## Failed check: Regras dos freios\n\nlog 77", texto)
         self.assertNotIn("log 78", texto)

@@ -7,7 +7,7 @@ from pathlib import Path
 from scripts.fabrica import laco
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
-from scripts.freios.registro_da_pr import com_veredito
+from scripts.freios.registro_da_pr import com_veredito, veredito_que_reprova
 
 MARCA = re.compile(r"<!-- factory:reviewed ([0-9a-f]{40}) -->")
 ULTIMAS_LETRAS = 15000
@@ -24,9 +24,13 @@ def de_quem_escreve(repo, itens):
             yield item
 
 
-def pareceres(repo, numero):
-    comentarios = de_quem_escreve(repo, paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100"))
-    marcados = [(MARCA.findall(um["body"] or ""), um["body"]) for um in comentarios]
+def comentarios_da_pr(repo, numero):
+    itens = paginas(f"repos/{repo}/issues/{numero}/comments?per_page=100")
+    return [um["body"] or "" for um in de_quem_escreve(repo, itens)]
+
+
+def pareceres(comentarios):
+    marcados = [(MARCA.findall(texto), texto) for texto in comentarios]
     return [(marcas[-1], corpo) for marcas, corpo in marcados if marcas]
 
 
@@ -35,14 +39,28 @@ def registros_de_revisao(repo, numero):
     return [um for um in revisoes if com_veredito([um["body"] or ""])]
 
 
-def achados(repo, numero):
+def pendentes(registros, head):
+    return [
+        um
+        for um in registros
+        if um.get("commit_id") == head and veredito_que_reprova(com_veredito([um["body"]]), head) == "FINDINGS"
+    ]
+
+
+def achados(repo, numero, head, comentarios):
     partes = []
-    vistos = pareceres(repo, numero)
+    vistos = [item for item in pareceres(comentarios) if item[0] == head]
     if vistos:
         partes.append(f"## The last verdict\n\n{vistos[-1][1]}")
     registros = registros_de_revisao(repo, numero)
-    if registros:
-        partes.append(f"## The last review record\n\n{registros[-1]['body']}")
+    for registro in pendentes(registros, head):
+        partes.append(f"## Review record\n\n{registro['body']}")
+    for texto in comentarios:
+        texto = texto.replace("\r\n", "\n")
+        if veredito_que_reprova(com_veredito([texto]), head) == "FINDINGS":
+            partes.append(f"## Findings in a comment\n\n{texto}")
+        elif texto.startswith(f"Sobreviventes de mutação\nHead: {head}\n"):
+            partes.append(f"## Mutation feedback (not proof)\n\n{texto}")
     linhas = de_quem_escreve(repo, paginas(f"repos/{repo}/pulls/{numero}/comments?per_page=100"))
     partes += [
         f"## Comment on {um['path']}:{um.get('line') or um.get('original_line')} ({um['original_commit_id'][:8]})\n\n{um['body']}"
@@ -51,8 +69,8 @@ def achados(repo, numero):
     return "\n\n".join(partes)
 
 
-def base_da_diferenca(repo, numero, head):
-    vistos = pareceres(repo, numero)
+def base_da_diferenca(repo, comentarios, head):
+    vistos = pareceres(comentarios)
     revisado = vistos[-1][0] if vistos else None
     if not revisado or gh(f"repos/{repo}/compare/{revisado}...{head}")["status"] != "ahead":
         return None
@@ -61,10 +79,11 @@ def base_da_diferenca(repo, numero, head):
 
 def anterior(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["PR_NUMBER"]
-    base = base_da_diferenca(repo, numero, ambiente["HEAD_SHA"])
+    comentarios = comentarios_da_pr(repo, numero)
+    base = base_da_diferenca(repo, comentarios, ambiente["HEAD_SHA"])
     texto = PRIMEIRA
     if base:
-        texto = f"This is a follow-up review. The last one read {base}. The change since then:\n\n    git diff {base}...HEAD\n\n{achados(repo, numero)}\n"
+        texto = f"This is a follow-up review. The last one read {base}. The change since then:\n\n    git diff {base}...HEAD\n\n{achados(repo, numero, base, comentarios)}\n"
     Path("/tmp/review-previous.md").write_text(texto, encoding="utf-8")
 
 
@@ -91,7 +110,8 @@ def checks_vermelhos(repo, head):
 
 def conserto(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["PR_NUMBER"]
-    partes = [achados(repo, numero), checks_vermelhos(repo, ambiente["HEAD_SHA"])]
+    head = ambiente["HEAD_SHA"]
+    partes = [achados(repo, numero, head, comentarios_da_pr(repo, numero)), checks_vermelhos(repo, head)]
     texto = "\n\n".join(parte for parte in partes if parte) or "No findings and no failed check."
     Path("/tmp/pr-feedback.md").write_text(texto + "\n", encoding="utf-8")
 

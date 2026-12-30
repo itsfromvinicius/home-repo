@@ -415,6 +415,14 @@ def conferir(pr):
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 
+def falta_da_prova_grave(pr):
+    if falta := falta_da_prova(pr.corpo, pr.head):
+        return falta
+    if prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
+        return "para adiar a prova de caso grave falta Sim do dono neste head"
+    return None
+
+
 def decidir(pr):
     todos = com_veredito(pr.registros)
     if ruim := veredito_que_reprova(todos, pr.head):
@@ -425,10 +433,8 @@ def decidir(pr):
     if grave(pr.arquivos):
         if ok and falta_da_revisao(pr.registros, pr.head, pr.autor):
             return False, "caso grave exige revisão independente CLEAN neste head"
-        if ok and (falta := falta_da_prova(pr.corpo, pr.head)):
+        if ok and (falta := falta_da_prova_grave(pr)):
             return False, falta
-        if ok and prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
-            return False, "para adiar a prova de caso grave falta Sim do dono neste head"
         return ok, mensagem
     aviso = "" if ok else " (aviso: registro incompleto)\n" + "\n".join(mensagem.splitlines()[1:-1])
     return True, f"registro da PR ok no head {pr.head}: caso comum{aviso}"

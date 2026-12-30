@@ -110,6 +110,14 @@ def sim_registrado(registro, head):
     return re.match(cabecalho, registro) is not None
 
 
+def correcao_do_registro(registros, head):
+    for texto in registros:
+        correcao = re.match(r"Correção do registro\b[^\n]*?\b([0-9a-f]{7,40})\b", texto.strip(), re.I)
+        if correcao and head.startswith(correcao[1].lower()):
+            return "correção do registro neste head; confira o achado antes de prosseguir"
+    return None
+
+
 def veto(pr, pareceres):
     if paradas := pr.etiquetas & {"agent:blocked", "needs-a-human"}:
         return f"PR bloqueada por {sorted(paradas)[0]}"
@@ -118,10 +126,10 @@ def veto(pr, pareceres):
     if porta == ["one-way"]:
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "one-way: falta o Sim do dono neste head"
-        return None
+        return correcao_do_registro(pr.registros, pr.head)
     if porta != ["two-way"]:
         return "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
     if any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "Exige pessoa: sim; falta Sim do dono no registro oficial deste head"
-    return None
+    return correcao_do_registro(pr.registros, pr.head)
