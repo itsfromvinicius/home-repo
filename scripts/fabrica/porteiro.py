@@ -9,7 +9,7 @@ from scripts.freios.segredo import achar_na_linha
 PASTAS_VEDADAS = tuple(json.loads(Path(__file__).with_name("pastas_vedadas.json").read_text(encoding="utf-8")))
 LINHA_ONDE = re.compile(r"(?mi)^[ \t*+-]*onde[ \t*]*:(.*)$")
 CAMINHO = re.compile(r"[\w./-]+")
-ANTES_DO_CAMINHO = re.compile(r"^(?:.*/blob/[^/]+/|(?:\./|/)+)")
+ANTES_DO_CAMINHO = re.compile(r"^(?:.*/(?:blob|tree)/[^/]+/|(?:\./|/)+)")
 
 DE_ISSUE = ("agent:implement", "agent:explore")
 DE_PR = ("agent:review", "agent:implement")

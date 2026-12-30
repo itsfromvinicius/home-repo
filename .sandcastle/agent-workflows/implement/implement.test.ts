@@ -30,6 +30,7 @@ it("gives the implementation agent the implementation model", async () => {
   expect(claudeCode).toHaveBeenCalledWith("claude-sonnet-5-6", expect.anything());
   expect(run).toHaveBeenCalledWith(
     expect.objectContaining({
+      logging: { type: "stdout" },
       promptArgs: { BASE_REF: "main", VEDADAS: "`.githooks/`, `scripts/freios/`, `.github/`" },
     }),
   );

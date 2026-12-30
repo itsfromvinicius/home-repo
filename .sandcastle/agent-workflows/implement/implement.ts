@@ -24,7 +24,7 @@ await sandcastle.run({
   },
   idleTimeoutSeconds,
   sandbox: noSandbox(),
-  logging: { type: "file", path: path.join(outputDir(), "implement.log") },
+  logging: { type: "stdout" },
   promptFile: path.join(import.meta.dirname, "prompt.md"),
 });
 if (final) fs.writeFileSync(path.join(outputDir(), "relato.txt"), final, { flag: "wx", mode: 0o600 });

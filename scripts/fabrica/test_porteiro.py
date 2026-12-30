@@ -93,6 +93,7 @@ class Porteiro(unittest.TestCase):
             ("- **Onde:** `./scripts/freios/`", "scripts/freios"),
             ("onde : a.py, .githooks/pre-commit.", ".githooks/pre-commit"),
             ("Onde: https://github.com/a/b/blob/main/scripts/freios/x.py", "scripts/freios/x.py"),
+            ("Onde: https://github.com/a/b/tree/main/scripts/freios/", "scripts/freios"),
         ):
             with self.subTest(linha=linha):
                 self.assertIn(f"`Onde: {nome}`", porteiro.onde_vedado(f"Texto\r\n{linha}\r\nmais"))
