@@ -10,6 +10,7 @@ GRAVES = (
     "scripts/freios/",
     "scripts/fabrica/achado.py",
     "scripts/fabrica/apoio_atualiza_pr.py",
+    "scripts/fabrica/atualiza_aviso.py",
     "scripts/fabrica/atualiza_git.py",
     "scripts/fabrica/atualiza_pr.py",
     "scripts/fabrica/blindar.sh",

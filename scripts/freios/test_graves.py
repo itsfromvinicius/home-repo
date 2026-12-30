@@ -88,6 +88,7 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/fila.py",
             "scripts/fabrica/achado.py",
             "scripts/fabrica/atualiza_git.py",
+            "scripts/fabrica/atualiza_aviso.py",
         ):
             self.assertTrue(grave([nome]), nome)
         for nome in (
