@@ -85,6 +85,19 @@ class Verde(unittest.TestCase):
             self.assertFalse(self.auto())
             ler.assert_not_called()
 
+    def test_freios_vermelho_em_rascunho_nao_pede_conserto_nem_na_fabrica(self):
+        self.api.checks[0].update(name="Freios", conclusion="failure")
+        self.api.pr["draft"] = True
+        with patch.object(passo, "aplicar") as aplicar:
+            for ramo in (self.api.pr["head"]["ref"], "pi/externa"):
+                self.api.pr["head"]["ref"] = ramo
+                for acao in ("opened", "agent-review.yml", "falha"):
+                    self.assertFalse(self.auto(acao))
+                    aplicar.assert_not_called()
+            self.api.pr["draft"] = False
+            self.auto("ready_for_review")
+            aplicar.assert_called_once()
+
     def test_grave_antiga_nao_arma_nem_ao_sair_de_rascunho(self):
         self.api.pr["created_at"] = "2024-01-01T00:00:00Z"
         self.api.arquivos = [{"filename": "scripts/freios/graves.py"}]
