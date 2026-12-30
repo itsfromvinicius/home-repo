@@ -13,6 +13,10 @@ API = "https://api.github.com/repos/dono/repo"
 class Rede(GitHub):
     def __init__(self):
         super().__init__()
+        self.provas = {}
+        self.preparar()
+
+    def preparar(self):
         r = self.recursos
         r["issues/9"] = dict(number=9, labels=[])
         r[MAPA] = dict(number=1, state="open", labels=[{"name": "wayfinder:map"}], user=DONO)
@@ -21,13 +25,16 @@ class Rede(GitHub):
         r[MAPA + "/comments"] = []
         self.confirmar()
         self.dividir()
+        self.atualizar_arvore()
+        self.efeitos.clear()
+
+    def atualizar_arvore(self):
+        r = self.recursos
         for rota in (MAPA, PAI):
             r[rota]["sub_issues_summary"] = {"total": len(r[rota + "/sub_issues"])}
             r[rota + "/events"] = []
         for item in r[FILHAS] + [r[PAI]]:
             item["repository_url"] = API
-        self.efeitos.clear()
-        self.provas = {}
 
     def concluir(self, n):
         self.recursos[f"issues/{n}"].update(state="closed", state_reason="completed", closed_at="agora")
