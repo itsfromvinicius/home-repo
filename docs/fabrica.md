@@ -48,7 +48,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 ### Verde mescla
 
-- Toda PR nova e pronta para a main pede revisão ao abrir ou sair de rascunho. Precisa vir do mesmo repositório, de autor com escrita. PR anterior à regra não entra na automação.
+- A data de abertura não importa. O fluxo avalia a PR no próximo evento, desde que esteja pronta para a main, venha deste repositório e o autor tenha permissão de escrita.
 - O GitHub recebe o pedido de mescla após um revisor independente dar CLEAN para o SHA da ponta. O fluxo confere o parecer ao fim da revisão, após um conserto ou quando cai uma trava. Cada commit pede nova leitura. Se apenas incorporar a main sem conflito, a PR aguarda outro CLEAN sem consumir uma rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. Aplique `needs-a-human` cedo: o GitHub pode começar a mescla antes de processar o evento.
 - Em qualquer PR, `Door: two-way` é obrigatório. `agent:blocked`, `needs-a-human`, FINDINGS do head ou `Exige pessoa: sim` sem o sim registrado barram. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
