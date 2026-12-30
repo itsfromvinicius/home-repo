@@ -220,6 +220,8 @@ jobs:
 
   publish:
     needs: implement-pr
+    outputs:
+      ponta: ${{ steps.receive.outputs.head }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -292,6 +294,53 @@ jobs:
         env:
           LEFT_SHA: ${{ steps.receive.outputs.head }}
         run: test "$LEFT_SHA" != "$HEAD_SHA"
+
+  conferir:
+    needs: publish
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      resultado: ${{ steps.medir.outputs.resultado }}
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      LEFT_SHA: ${{ needs.publish.outputs.ponta }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.observador preparar
+      - id: medir
+        run: python3 -m scripts.fabrica.observador medir
+
+  relatar:
+    needs: [publish, conferir]
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LEFT_SHA: ${{ needs.publish.outputs.ponta }}
+          RESULTADO: ${{ needs.conferir.outputs.resultado }}
+        run: python3 -m scripts.fabrica.observador relatar
 
   finish:
     needs: [liberar, implement-pr, publish]

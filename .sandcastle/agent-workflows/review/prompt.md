@@ -61,6 +61,14 @@ This repository is public. For a security finding, name the file and the kind of
 problem in the verdict and in its comment, never how to exploit it. The workflow pushes your commits. Leave `.github/` untouched, and write no
 `Co-authored-by` line.
 
+For each remaining finding, try to provide the optional test field: the
+complete Python source of one unittest.TestCase with one test method
+(maximum 4096 characters). Use existing fakes and synthetic inputs. Verify
+it fails by assertion on the reviewed head, not by exception or skip.
+It will be public and rerun unchanged from the repository root. Omit it for
+security and documentation findings or if you cannot demonstrate the failure.
+Do not include credentials, real data or exploit details.
+
 Every finding you leave becomes an inline comment on the first line it
 concerns, one comment per finding. You will be asked for them as structured
 output. Its body says what decision it needs.

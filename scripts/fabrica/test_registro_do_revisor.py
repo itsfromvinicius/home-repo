@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import registro_do_revisor as alvo
+from scripts.fabrica.testes_do_parecer import testes
 
 HEAD, OUTRO = "b" * 40, "c" * 40
 CORPO = "**Atenção:** BAIXA\n\n**Categoria:** conserto\n\nCloses https://github.com/dono/repo/issues/7\n"
@@ -213,6 +214,39 @@ class Registro(unittest.TestCase):
             self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
             self.assertIn("FINDINGS", self.rodar(left=OUTRO))
         self.assertEqual([], self.publicados)
+
+    def test_testes_no_parecer_sem_expor_seguranca(self):
+        comum = {**ACHADO, "test": "import unittest"}
+        reservado = {**ACHADO, "security": True, "test": "reservado"}
+        self.parecer |= {"spec": "CHANGES REQUESTED", "findings": [comum, reservado]}
+        self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
+        self.rodar()
+        self.assertRegex(self.publicados[0], r"Testes propostos: 1/2; SHA256: [a-f0-9]{64}")
+        self.assertIn("import unittest", self.publicados[0])
+        self.assertNotIn("reservado", self.publicados[0])
+        casos, _ = testes({"body": self.publicados[0], "commit_id": HEAD}, HEAD)
+        self.assertEqual(["import unittest", None], casos)
+
+    def test_achado_reservado_pelo_registro_tambem_omite_o_teste(self):
+        sensivel = {**ACHADO, "title": "permissão", "test": "caso reservado"}
+        self.parecer |= {"spec": "CHANGES REQUESTED", "findings": [sensivel]}
+        self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
+        self.rodar()
+        self.assertIn("Achado 1: segurança", self.publicados[0])
+        self.assertNotIn("caso reservado", self.publicados[0])
+        self.assertIn("Testes propostos: 0/1", self.publicados[0])
+
+    def test_uma_nota_preserva_origem_e_testes(self):
+        self.parecer["findings"] = [{**ACHADO, "repetition": 1, "test": "import unittest"}]
+        ambiente = dict(HEAD_SHA=HEAD, LEFT_SHA=OUTRO, PR_NUMBER="12", GITHUB_RUN_ID="9")
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(alvo.subprocess, "run") as executar:
+            with mock.patch.object(alvo, "ACHADOS", f"{pasta}/achados.json"):
+                alvo.registrador(ambiente, self.parecer)
+            comando = executar.call_args.args[0]
+            self.assertEqual(1, comando.count("--nota"))
+            nota = Path(comando[comando.index("--nota") + 1]).read_text(encoding="utf-8")
+            self.assertIn(f"SHA inicial lido: {HEAD}", nota)
+            self.assertIn("Testes propostos: 1/1", nota)
 
     def test_head_que_mudou_durante_a_revisao_nao_recebe_registro(self):
         self.head = OUTRO

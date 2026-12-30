@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from scripts.freios import saida_utf8
-from scripts.freios.achados import falta_nos_registros
+from scripts.freios.achados import Achado, de_seguranca, falta_nos_registros
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
@@ -55,6 +55,10 @@ LISTA_DE_CATEGORIAS = "scripts/freios/categorias.json"
 PUBLICADOR = "scripts.freios.registrar_na_pr"
 MARCAS_DE_PROVA_PARCIAL = re.compile(r"\b(nao[\s-]+cobert[oa]s?|bloquead[oa]s?)\b")
 LINHA_DE_FECHAMENTO = re.compile(r"^(?:closes|refs)\s+(\S.*)$", re.I)
+
+
+def achado_reservado(dados):
+    return de_seguranca(Achado(**dados))
 
 
 def uma_linha_de(campo):

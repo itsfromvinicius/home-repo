@@ -208,6 +208,21 @@ class Fluxos(unittest.TestCase):
         for nome in FLUXOS:
             self.assertNotRegex(jobs(nome)[0], r"gh pr merge|/merge|--force|--auto|HEAD:refs|write-all|: write")
 
+    def test_observador_nao_publica_nem_decide_a_entrega(self):
+        _, partes = jobs("implement-pr")
+        self.assertIn("conferir", partes)
+        job = partes["conferir"]
+        self.assertIn("needs: publish", job)
+        self.assertIn("continue-on-error: true", job)
+        self.assertIn("contents: read", job)
+        self.assertIn("pull-requests: read", job)
+        self.assertIn("needs: [publish, conferir]", partes["relatar"])
+        self.assertNotIn("secrets", partes["relatar"])
+        self.assertNotIn("GH_TOKEN", job.split("id: medir")[1])
+        self.assertNotRegex(job, r"secrets|: write|FACTORY_PAT|git push|gh pr")
+        self.assertIn("python3 -m scripts.fabrica.observador", job)
+        self.assertNotIn("conferir", partes["publish"] + partes["finish"])
+
     def test_so_o_job_do_agente_abre_o_codigo_da_pr(self):
         principal = "        with:\n          ref: ${{ github.event.repository.default_branch }}\n"
         for fluxo in DE_PR:
