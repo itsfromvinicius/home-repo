@@ -17,6 +17,7 @@ from scripts.freios.registro_da_pr import (
     VEREDITO_LIMPO,
     Pr,
     conferir,
+    decidir,
     falta_da_prova,
     falta_da_revisao,
     pr_lida,
@@ -52,6 +53,7 @@ def ler_argumentos(argv):
         "--muda-produto", choices=["sim", "não", "dúvida"], help="avaliação independente do efeito sobre o usuário"
     )
     analisador.add_argument("--exige-pessoa", choices=["sim", "não", "dúvida"], help="veto independente à mescla")
+    analisador.add_argument("--sim-do-dono", help="só o chief: palavras do dono para esta PR e este head")
     analisador.add_argument("--risco", help="o risco que o revisor viu: baixa, media ou alta")
     analisador.add_argument("--achados", help="arquivo JSON com a lista de achados; o veredito sai da conta deles")
     analisador.add_argument(
@@ -78,6 +80,7 @@ def registro_da_revisao(args, head, achados, nota):
         f"Risco: {RISCOS[sem_caixa_nem_acento(args.risco)]}",
         *([f"Muda o produto: {args.muda_produto}"] if args.muda_produto else []),
         f"Exige pessoa: {args.exige_pessoa or 'dúvida'}",
+        *([f"Sim do dono: {args.sim_do_dono}"] if args.sim_do_dono else []),
         *linhas_dos_achados(achados),
     ]
     return "\n".join(linhas + (["", "Notas:", "", nota.strip()] if nota else []))
@@ -98,6 +101,13 @@ def corpo_com_a_prova(corpo, secao):
 
 
 def falta_dos_argumentos(args, head_da_pr):
+    if args.sim_do_dono is not None and (
+        os.getenv("GITHUB_ACTIONS")
+        or args.comando != "revisao"
+        or args.exige_pessoa != "sim"
+        or not re.fullmatch(r"[^\r\n]*\w[^\r\n]*", args.sim_do_dono)
+    ):
+        return "Sim do dono exige revisão local do chief, --exige-pessoa sim e uma linha com as palavras do dono"
     pedidos = {"revisao": ("head", "autor", "revisor", "risco", "achados"), "prova": ("head", "cobertura")}
     faltam = [f"--{nome}" for nome in pedidos.get(args.comando, ()) if not getattr(args, nome)]
     if faltam:
@@ -179,7 +189,7 @@ def executar(cliente, args, nota):
     if args.publicar and args.comando != "conferir":
         gravar(cliente, args, plano, pr.head)
         print("Publicado; o GitHub roda o check Registro da PR de novo.")
-    ok, mensagem = conferir(plano["depois"])
+    ok, mensagem = decidir(pr) if args.comando == "conferir" else conferir(plano["depois"])
     print(mensagem)
     return 0 if ok else 1
 

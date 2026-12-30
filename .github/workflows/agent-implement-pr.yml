@@ -59,7 +59,7 @@ jobs:
           MOTIVO: ${{ steps.liberar.outputs.motivo }}
         run: |
           gh label create "needs-a-human" --color D93F0B || true
-          gh pr edit "$PR_NUMBER" --add-label "needs-a-human" --remove-label "agent:implement,agent:blocked"
+          gh pr edit "$PR_NUMBER" --add-label "needs-a-human" --remove-label "agent:implement"
           gh pr comment "$PR_NUMBER" --body "A Fábrica parou aqui: $MOTIVO. O chief deve conferir a recusa e encaminhar a revisão manual."
 
       - name: Transition labels
@@ -68,15 +68,12 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           gh label create "needs-a-human" --color D93F0B || true
-          gh pr edit "$PR_NUMBER" --remove-label "needs-a-human" || true
           gh label create "agent:in-progress" --color FBCA04 \
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
-          gh label create "agent:loop" --color 5319E7 --description "Acompanha revisão, conserto e merge" || true
-          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress,agent:loop"
+          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
           gh pr edit "$PR_NUMBER" --remove-label "agent:implement" || true
-          gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
 
       - name: Collect the ticket, the findings and the red checks
         if: steps.liberar.outputs.liberado

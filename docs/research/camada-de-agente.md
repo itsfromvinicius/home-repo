@@ -120,13 +120,13 @@ O formato e a rota são conferidos por código. O resto é lido por uma pessoa, 
 | :- | :- |
 | Fidelidade à intenção, casos ambíguos, omissões, requisito inventado | Avaliação cega |
 | Tokens de entrada, saída, cache escrito e lido; contexto; chamadas; `api_ms` | Já lidos por `measurement.ts` (um arquivo `FABRICA_MEDIDA` por execução) |
-| Custo | `total_cost_usd` do evento final, [estimativa do cliente](https://code.claude.com/docs/en/headless#get-structured-output): hoje não é lido |
+| Custo | `total_cost_usd` do evento final, [estimativa do cliente](https://code.claude.com/docs/en/headless#pipe-data-through-claude): hoje não é lido |
 | Novas tentativas dentro da execução | Eventos [`system/api_retry`](https://code.claude.com/docs/en/headless#handle-api-retries): hoje não são lidos |
 | Latência | Relógio em volta do `run()`, além do `api_ms` |
 | Custo e latência por resposta aceita | Soma de **todas** as execuções do braço nos casos comparados, inclusive as que falharam, dividida pelas aceitas; o gasto das que saíram é relatado à parte |
 | Braço D | Leitor próprio do uso devolvido pela API |
 
-Valor que não veio é registrado como ausente, nunca como zero. Uma execução interrompida pode não trazer o evento final, que tem o custo: se faltar o custo de alguma execução comparada, o custo por resposta aceita daquele braço fica ausente, e a comparação com ele usa só a latência, que o relógio sempre mede. Cache frio e quente são relatados à parte, classificados pelo cache lido que se observou, com a ordem dos braços sorteada.
+Valor que não veio é registrado como ausente, nunca como zero. Ao receber [SIGTERM, o CLI não registra resultado para o turno em curso](https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm). Se faltar o custo de alguma execução comparada, o custo por resposta aceita daquele braço fica ausente, e a comparação com ele usa só a latência, que o relógio sempre mede. Cache frio e quente são relatados à parte, classificados pelo cache lido que se observou, com a ordem dos braços sorteada.
 
 Manutenção, anotada por braço: A muda quando o CLI muda; B depende do sentido das flags a cada versão; C acrescenta um prompt nosso; D acrescenta credencial, leitor, validação e novas tentativas.
 

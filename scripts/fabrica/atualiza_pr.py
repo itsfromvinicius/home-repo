@@ -10,8 +10,8 @@ from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import da_pr
-from scripts.freios.github_api import corpos_em_ordem
-from scripts.freios.registro_da_pr import falta_da_revisao
+from scripts.freios.github_api import caminhos_dos_arquivos, corpos_em_ordem
+from scripts.freios.registro_da_pr import falta_da_revisao, grave
 
 ROTULO = "agent:update-branch"
 BOT = "github-actions[bot]"
@@ -79,6 +79,11 @@ class GitHub:
         pr = api(f"{self.raiz}/pulls/{numero}")
         detalhe = json.loads(gh("pr", "view", str(numero), "--json", CAMPOS))
         return pr, detalhe
+
+    def caso_grave(self, numero):
+        paginas = api("--paginate", "--slurp", f"{self.raiz}/pulls/{numero}/files?per_page=100")
+        arquivos = [item for pagina in paginas for item in pagina]
+        return len(arquivos) >= 3000 or grave(caminhos_dos_arquivos(arquivos))
 
     def clean_registrado(self, pr):
         numero = pr["number"]
@@ -335,7 +340,7 @@ def impedimento_da_revisao(cliente, pr):
     evento = {"pull_request": pr, "repository": {"default_branch": cliente.ramo}}
     if motivo := da_pr(evento, cliente.repo):
         return motivo
-    if pr.get("draft") or etiquetas(pr) & (OCUPADA - {"agent:in-progress"}):
+    if pr.get("draft") or etiquetas(pr) & ((OCUPADA - {"agent:in-progress"}) | {"agent:blocked"}):
         return "a PR está em rascunho, ocupada ou travada"
     return None
 
@@ -352,7 +357,8 @@ def tentar_pedir_revisao(cliente, numero, ramo, novo):
         return None
     if "agent:in-progress" in etiquetas(pr):
         return "agent:in-progress ainda não saiu"
-    gh("pr", "edit", str(numero), "--add-label", "agent:review")
+    if cliente.caso_grave(numero):
+        gh("pr", "edit", str(numero), "--add-label", "agent:review")
     return None
 
 
