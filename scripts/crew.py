@@ -44,7 +44,7 @@ import sys
 import time
 
 AMBIENTE = ("STATE_DIR", "STATE_FILE", "AGENT_NAME", "HOME", "REPOS", "CHIEF_AQUI", "CHIEF_EM", "CHIEF_CREW", "CHIEF_DIR", "HERDR_SESSION", "HERDR_BIN",
-            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_ID", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE")
+            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_ID", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE", "PROJETO")
 
 
 def ler_o_time(ambiente):
@@ -958,24 +958,8 @@ def main():
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the brief")
     s.add_argument("--dry-run", action="store_true", help="print the plan; create nothing")
     s.set_defaults(fn=cmd_spawn)
-    module("crew_quadro").registrar(sub)
-    module("crew_etapas").registrar(sub)
-    module("crew_retomada").registrar(sub)
-    module("crew_drill").registrar(sub)
-    module("crew_fila").registrar(sub)
-    module("crew_rascunhos").registrar(sub)
-    module("crew_pesado").registrar(sub)
-    module("crew_avise").registrar(sub)
-    module("crew_mesclar").registrar(sub)
-    module("crew_medidor").registrar(sub)
-    module("crew_pronto").registrar(sub)
-    module("crew_passar").registrar(sub)
-    module("crew_maquinas").registrar(sub)
-    module("crew_frota").registrar(sub)
-    module("crew_doctor").registrar(sub)
-    module("crew_metricas").registrar(sub)
-    module("crew_log").registrar(sub)
-    module("crew_migrar").registrar(sub)
+    for nome in "quadro etapas retomada drill fila rascunhos pesado avise mesclar medidor pronto passar maquinas frota doctor metricas log migrar intencoes".split():
+        module("crew_" + nome).registrar(sub)
     s = sub.add_parser("ask", help="a worker asks the chief (default) or records a decision for the owner (--para dono), and keeps working")
     s.add_argument("question")
     s.add_argument("--recommend", required=True, help="what the worker would do, and why")
