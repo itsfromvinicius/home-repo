@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 from copy import deepcopy
 from unittest import mock
 
@@ -158,9 +159,89 @@ exit {int(erro)}
         self.simular(erro=True)
         self.recusado(self.conferir_diff(), ALERTA)
 
-    def test_head_ausente_revisao_local_ou_arvore_nao_sao_commit(self):
+    def ausente(self, na_main):
+        self.aceito(self.commitar("nova", LOCAL, "novo.md", SEM_GANCHO))
+        sha = self.sha()
+        self.remoto = self.casa / "publico.git"
+        self.aceito(self.git("clone", "--bare", "--local", ".", str(self.remoto)))
+        self.aceito(self.git("reset", "--hard", self.head))
+        (self.repo / ".git/objects" / sha[:2] / sha[2:]).unlink()
+        if na_main:
+            self.main = sha
+        else:
+            self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = sha
+        self.simular()
+        return sha
+
+    def transporte(self, sha, falha=False):
+        executar = subprocess.run
+        pedidos = []
+
+        def chamar(comando, **kwargs):
+            if "fetch" not in comando:
+                return executar(comando, **kwargs)
+            pedidos.append(comando)
+            self.assertEqual(list(comando[-2:]), [f"https://github.com/{head_publico.REPO}.git", sha])
+            self.assertIn("--depth=1", comando)
+            self.assertIn("--no-tags", comando)
+            self.assertIn("http.followRedirects=false", comando)
+            self.assertNotIn("GH_TOKEN", kwargs["env"])
+            self.assertEqual(kwargs["env"]["GIT_CONFIG_GLOBAL"], os.devnull)
+            if falha:
+                raise subprocess.CalledProcessError(1, comando)
+            return executar([*comando[:-2], self.remoto.as_uri(), sha], **kwargs)
+
+        self.enterContext(mock.patch.object(subprocess, "run", side_effect=chamar))
+        return pedidos
+
+    def test_busca_main_exata_sem_publicar_texto_local(self):
+        sha = self.ausente(True)
+        pedidos = self.transporte(sha)
+        self.aceito(self.conferir_texto(LOCAL))
+        self.assertEqual(len(pedidos), 1)
+        self.assertEqual(self.sha(), self.head)
+        self.assertEqual(self.git("rev-parse", "--is-shallow-repository").stdout.strip(), "false")
+
+    def test_texto_fora_do_commit_buscado_ainda_cai(self):
+        sha = self.ausente(True)
+        pedidos = self.transporte(sha)
+        outra = " ".join(("canarios", "violeta", "trazem", "tulipas"))
+        self.escrever(self.mesa, [{"texto": LOCAL}, {"texto": outra}])
+        self.recusado(self.conferir_texto(f"{LOCAL}\n{outra}"), "mensagem do commit:2: " + ALERTA)
+        self.assertEqual(len(pedidos), 1)
+
+    def test_busca_head_confirmado_sem_confundir_com_o_checkout(self):
+        sha = self.ausente(False)
+        pedidos = self.transporte(sha)
+        self.aceito(self.conferir_texto(LOCAL))
+        self.assertEqual(len(pedidos), 1)
+        self.assertEqual(self.sha(), self.head)
+
+    def test_falha_na_busca_da_main_ou_pr_tem_motivo_proprio(self):
+        sha = self.ausente(True)
+        pedidos = self.transporte(sha, falha=True)
+        for fonte in ("main", "PR"):
+            feito = self.conferir_texto(LOCAL)
+            self.recusado(feito, f"não consegui ler a {fonte} pública: rode git fetch")
+            self.assertNotIn(ALERTA, feito.stderr)
+            self.assertNotIn(LOCAL, feito.stderr)
+            self.assertEqual(len(pedidos), 1)
+            pedidos.clear()
+            self.main = self.git("rev-parse", "HEAD^").stdout.strip()
+            self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = sha
+            self.simular()
+
+    def test_fetch_sem_o_objeto_exato_recusa_sem_segunda_busca(self):
+        sha = self.ausente(True)
+        self.remoto = self.casa / "outro.git"
+        self.aceito(self.git("init", "--bare", str(self.remoto)))
+        pedidos = self.transporte(sha)
+        self.recusado(self.conferir_texto(LOCAL), "não consegui ler a main pública: rode git fetch")
+        self.assertEqual(len(pedidos), 1)
+
+    def test_revisao_local_ou_arvore_nao_sao_commit(self):
         arvore = self.git("rev-parse", "HEAD^{tree}").stdout.strip()
-        for sha in ("9" * 40, "HEAD", arvore):
+        for sha in ("HEAD", arvore):
             resposta = deepcopy(self.resposta)
             repo = resposta["data"]["repository"]
             repo["ref"]["target"]["oid"] = sha
