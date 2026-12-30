@@ -48,21 +48,27 @@ class DepoisDoPush(Reserva):
         self.assertFalse(self.api.efeitos)
 
     def test_desconta_tempo_de_rede_e_nao_aceita_resposta_tardia(self):
-        def atrasar(_):
-            self.tempo.monotonic.return_value = 160
-            self.pr["head"]["sha"] = VELHO
-
-        self.api.trocar_depois("pulls/12", lambda r: self.api.trocar_depois("pulls/12", atrasar))
         self.tempo.sleep.side_effect = lambda _: self.pr["head"].update(sha=VELHO)
-        with self.assertRaisesRegex(SystemExit, "prazo"):
-            self.publicar()
-        self.tempo.sleep.assert_called_once_with(1)
+        for agora in (160, 175):
+
+            def atrasar(_, agora=agora):
+                self.tempo.monotonic.return_value = agora
+
+            self.pr["head"]["sha"] = HEAD
+            self.tempo.monotonic.return_value = 100
+            self.tempo.sleep.reset_mock()
+            self.api.trocar_depois("pulls/12", lambda r, f=atrasar: self.api.trocar_depois("pulls/12", f))
+            with self.subTest(agora=agora), self.assertRaisesRegex(SystemExit, "prazo"):
+                self.publicar()
+            self.tempo.sleep.assert_called_once_with(1)
 
     def test_se_a_proxima_pausa_atingiria_o_limite_nao_espera(self):
-        self.api.trocar_depois("pulls/12", lambda _: setattr(self.tempo.monotonic, "return_value", 159))
-        with self.assertRaisesRegex(SystemExit, "prazo"):
-            self.publicar()
-        self.tempo.sleep.assert_not_called()
+        for agora in (159, 175):
+            self.tempo.monotonic.return_value = 100
+            self.api.trocar_depois("pulls/12", lambda _, t=agora: setattr(self.tempo.monotonic, "return_value", t))
+            with self.subTest(agora=agora), self.assertRaisesRegex(SystemExit, "prazo"):
+                self.publicar()
+            self.tempo.sleep.assert_not_called()
 
     def test_ultima_pausa_que_cabe_no_limite_ainda_confirma(self):
         self.api.trocar_depois("pulls/12", lambda _: setattr(self.tempo.monotonic, "return_value", 158.5))
