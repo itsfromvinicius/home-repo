@@ -2,7 +2,7 @@ name: Registro da PR
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review, converted_to_draft]
   pull_request_review:
     types: [submitted, edited, dismissed]
 
@@ -28,13 +28,11 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
-          if git cat-file -e "origin/$BASE:scripts/freios/registro_da_pr.py" 2>/dev/null; then
-            mkdir -p "$RUNNER_TEMP/freios-da-base"
-            git archive "origin/$BASE" scripts/freios | tar -x -C "$RUNNER_TEMP/freios-da-base"
-            echo "FREIOS_RAIZ=$RUNNER_TEMP/freios-da-base" >> "$GITHUB_ENV"
-          else
-            echo "FREIOS_RAIZ=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          fi
+          set -euo pipefail
+          git cat-file -e "origin/$BASE:scripts/freios/registro_da_pr.py"
+          mkdir -p "$RUNNER_TEMP/freios-da-base"
+          git archive "origin/$BASE" scripts/freios | tar -x -C "$RUNNER_TEMP/freios-da-base"
+          echo "FREIOS_RAIZ=$RUNNER_TEMP/freios-da-base" >> "$GITHUB_ENV"
       - name: Registro da PR
         run: |
           cd "$FREIOS_RAIZ"

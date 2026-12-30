@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import fila, laco
+from scripts.fabrica import fila
 
 PESSOA = {"id": 1}
 FORA = {"id": 2}
@@ -22,6 +22,10 @@ def issue(*marcas):
 
 
 class Capacidade(unittest.TestCase):
+    def test_rascunhos_sem_trabalho_deixam_todas_as_vagas(self):
+        prs = [dict(issue(), draft=True) for _ in range(13)]
+        self.assertEqual(3, fila.pressao(prs, 0, conserto_ligado=True))
+
     def test_tres_implementacoes_no_maximo(self):
         self.assertEqual(1, fila.vagas(2, 0, 0))
         self.assertEqual(0, fila.vagas(3, 0, 0))
@@ -29,17 +33,21 @@ class Capacidade(unittest.TestCase):
 
     def test_pr_em_revisao_ou_conserto_fica_com_a_vaga(self):
         prs = [issue("agent:review"), issue("agent:implement")]
-        with mock.patch.object(fila, "aguardam_pessoa", return_value=False):
-            self.assertEqual(1, fila.pressao(None, prs, 0, conserto_ligado=True))
-            self.assertEqual(0, fila.pressao(None, prs, 1, conserto_ligado=True))
-            self.assertEqual(2, fila.pressao(None, prs, 0, conserto_ligado=False))
+        self.assertEqual(1, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(0, fila.pressao(prs, 1, conserto_ligado=True))
+        self.assertEqual(2, fila.pressao(prs, 0, conserto_ligado=False))
 
-    def test_so_abre_com_menos_de_seis_prs_pendentes(self):
-        with mock.patch.object(fila, "aguardam_pessoa", side_effect=lambda _, pr: pr["pronta"]):
-            prs = [{**issue(), "pronta": False} for _ in range(5)] + [{**issue(), "pronta": True}]
-            self.assertEqual(1, fila.pressao(None, prs, 0, conserto_ligado=True))
-            self.assertEqual(0, fila.pressao(None, prs + [{**issue(), "pronta": False}], 0, conserto_ligado=True))
-            self.assertEqual(0, fila.pressao(None, prs, 1, conserto_ligado=True))
+    def test_seis_prs_com_trabalho_fecham_a_fila(self):
+        prs = [issue(fila.IMPLEMENTAR) for _ in range(5)]
+        self.assertEqual(1, fila.pressao(prs, 0, conserto_ligado=False))
+        self.assertEqual(0, fila.pressao(prs, 1, conserto_ligado=False))
+        prs.append(issue(fila.ATIVA))
+        self.assertEqual(0, fila.pressao(prs, 0, conserto_ligado=False))
+        self.assertEqual(0, fila.pressao(prs, 0, conserto_ligado=True))
+
+    def test_paradas_e_espera_de_ci_nao_reservam_lugar(self):
+        prs = [issue("agent:blocked"), issue("needs-a-human"), issue()] * 3
+        self.assertEqual(3, fila.pressao(prs, 0, conserto_ligado=True))
 
     def test_exploracao_nao_e_implementacao(self):
         self.assertFalse(fila.implementacao_ativa([evento("agent:explore"), evento(fila.ATIVA)]))
@@ -161,11 +169,11 @@ class EntradaDaFila(unittest.TestCase):
             return saida.exists()
 
     def test_publicar_entre_as_leituras_nao_perde_a_reserva(self):
-        publicadas, reservas = [dict(issue(), draft=True) for _ in range(5)], {90: issue(fila.ATIVA)}
+        publicadas, reservas = [issue(fila.IMPLEMENTAR) for _ in range(5)], {90: issue(fila.ATIVA)}
 
         def publicar_depois_de_ler(vista):
             if reservas:
-                publicadas.append(dict(issue(), draft=True))
+                publicadas.append(issue(fila.IMPLEMENTAR))
                 reservas.clear()
             return vista
 
@@ -208,28 +216,6 @@ class EntradaDaFila(unittest.TestCase):
             fila.main(env, "admitir")
             self.assertFalse(saida.exists())
             escrita.pedir.assert_any_call("POST", "issues/7/labels", {"labels": [fila.ESPERA]})
-
-
-class Terminada(unittest.TestCase):
-    def test_exige_limpo_no_head_checks_verdes_e_pr_fora_do_rascunho(self):
-        cliente = mock.Mock()
-        pr = {**issue(), "number": 7, "draft": False, "head": {"sha": "a"}, "mergeable_state": "blocked"}
-        checagens = [
-            {"status": "completed", "conclusion": "success", "started_at": "01", "name": nome}
-            for nome in (*laco.DO_CODIGO, laco.REGISTRO)
-        ]
-        dados = {"pulls/7": pr, "commits/a/check-runs?per_page=100": {"total_count": 3, "check_runs": checagens}}
-        cliente.pedir.side_effect = lambda _, rota: dados[rota]
-        cliente.todas.return_value = []
-        with mock.patch.object(fila.passo, "veredito_do_head", return_value=laco.LIMPO) as veredito:
-            self.assertTrue(fila.aguardam_pessoa(cliente, pr))
-            veredito.assert_called_once_with([], "a")
-            self.assertFalse(fila.aguardam_pessoa(cliente, {**pr, "draft": True}))
-            veredito.return_value = None
-            self.assertFalse(fila.aguardam_pessoa(cliente, pr))
-            veredito.return_value = laco.LIMPO
-            checagens[-1]["conclusion"] = "failure"
-            self.assertFalse(fila.aguardam_pessoa(cliente, pr))
 
 
 if __name__ == "__main__":

@@ -4,8 +4,8 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from scripts.fabrica import achado, entrada, laco, passo, porteiro
-from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
+from scripts.fabrica import achado, entrada, porteiro
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
 ESPERA = "agent:queued"
@@ -51,33 +51,10 @@ def chegada(eventos, pode_pedir):
     return desde if marcas and all(pode_pedir(pessoa) for pessoa in marcas.values()) else None
 
 
-def aguardam_pessoa(cliente, pr):
-    if pr["draft"] or etiquetas(pr) & TRABALHO_DE_PR:
-        return False
-    atual = cliente.pedir("GET", f"pulls/{pr['number']}")
-    if atual["head"]["sha"] != pr["head"]["sha"] or atual["mergeable_state"] not in ("clean", "blocked"):
-        return False
-    head = atual["head"]["sha"]
-    checks = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")
-    if checks["total_count"] > len(checks["check_runs"]):
-        return False
-    if not all(como == laco.VERDE for como in laco.situacoes(checks["check_runs"]).values()):
-        return False
-    numero = pr["number"]
-    registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
-    return passo.veredito_do_head(corpos_em_ordem(registros), head) == laco.LIMPO
-
-
-def pressao(cliente, prs, ativas, conserto_ligado):
+def pressao(prs, ativas, conserto_ligado):
     com_vez = TRABALHO_DE_PR if conserto_ligado else TRABALHO_DE_PR - {IMPLEMENTAR}
-    prioritarias = sum(bool(etiquetas(pr) & com_vez) for pr in prs)
-    pendentes = 0
-    for pr in prs:
-        if not aguardam_pessoa(cliente, pr):
-            pendentes += 1
-            if pendentes >= MAX_PRS_PENDENTES:
-                break
-    return vagas(ativas, pendentes, prioritarias)
+    trabalho = [etiquetas(pr) & TRABALHO_DE_PR for pr in prs]
+    return vagas(ativas, sum(map(bool, trabalho)), sum(bool(marcas & com_vez) for marcas in trabalho))
 
 
 def pode_pedir(cliente):
@@ -107,7 +84,7 @@ def prs_abertas(cliente, base):
 def da_fabrica(pr, repo):
     if porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, repo):
         return False
-    return porteiro.da_fabrica(pr, repo) or bool(etiquetas(pr) & (TRABALHO_DE_PR | {"agent:loop"}))
+    return porteiro.da_fabrica(pr, repo) or bool(etiquetas(pr) & TRABALHO_DE_PR)
 
 
 def implementacao_ativa(eventos):
@@ -211,7 +188,7 @@ def main(ambiente, comando):
     fila = achado.descartar(cliente, escrita, pedidos(cliente, prs, ativas))
     implementacoes = sum(implementacao_ativa(cliente.todas(f"issues/{n}/events")) for n in ativas) if fila else 0
     conserto_ligado = ambiente.get("FABRICA_REVISAO") == porteiro.LIGADA
-    lugares = pressao(cliente, prs, implementacoes, conserto_ligado) if fila else 0
+    lugares = pressao(prs, implementacoes, conserto_ligado) if fila else 0
     if numero is None and lugares:
         teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
         usadas = entrada.execucoes_de_hoje(cliente.repositorio, fila_ligada=True)

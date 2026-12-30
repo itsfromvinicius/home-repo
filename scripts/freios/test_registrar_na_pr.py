@@ -2,6 +2,7 @@ import contextlib
 import io
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts.freios import registrar_na_pr
@@ -56,6 +57,17 @@ class Revisao(unittest.TestCase):
         self.assertIn("ensaio", saida)
         self.assertIn(f"Head: {HEAD}", saida)
         self.assertIn("registro da PR ok", saida)
+
+    def test_sim_exige_comando_local_e_fica_dentro_da_revisao(self):
+        args = (*REVISAO_ARGS, "--publicar", "--exige-pessoa", "sim", "--sim-do-dono")
+        cliente = ClienteFalso()
+        with patch.dict("os.environ", GITHUB_ACTIONS="true"):
+            self.assertEqual(rodar(cliente, *args, "autorizo")[0], 1)
+        with patch.dict("os.environ", GITHUB_ACTIONS=""):
+            self.assertEqual(rodar(cliente, *args, "sim\nHead: outro")[0], 1)
+            self.assertFalse(cliente.escritas)
+            rodar(cliente, *args, "pode entrar")
+        self.assertIn("Exige pessoa: sim\nSim do dono: pode entrar\nAchados:", cliente.escritas[0][2]["body"])
 
     def test_publicar_envia_uma_revisao_do_tipo_comentario_no_head(self):
         cliente = ClienteFalso()

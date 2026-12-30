@@ -65,12 +65,6 @@ def head_e_registros(ambiente):
     return pr["head"], com_veredito(pr["registros"])
 
 
-def desarmar(ambiente):
-    numero = ambiente["PR_NUMBER"]
-    if Cliente(ambiente).pedir("GET", f"pulls/{numero}")["auto_merge"]:
-        subprocess.run(["gh", "pr", "merge", numero, "--disable-auto"], check=True)
-
-
 def registrar(ambiente, pasta):
     head = ambiente["HEAD_SHA"]
     if ambiente["LEFT_SHA"] != head:
@@ -83,7 +77,6 @@ def registrar(ambiente, pasta):
     if len(ensaio) != 1:
         raise Recusa("o registrador não aceitou os achados deste parecer")
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), ensaio == ["CLEAN"])
-    desarmar(ambiente)
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
         raise Recusa("o registrador não confirmou a publicação")

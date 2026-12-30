@@ -85,7 +85,7 @@ class Registro(unittest.TestCase):
         repo = "dono/repo"
         pr = {
             "draft": True,
-            "labels": [{"name": "agent:loop"}],
+            "labels": [],
             "state": "open",
             "base": {"ref": "main", "repo": {"default_branch": "main"}},
             "head": {"ref": "agent/issue-7-99", "repo": {"full_name": repo}},
@@ -107,11 +107,11 @@ class Registro(unittest.TestCase):
             self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
             registrar.assert_not_called()
             registrar.side_effect = alvo.Recusa("sem parecer")
-            pr.update(draft=False, labels=[])
+            pr.update(draft=False, labels=[{"name": "needs-a-human"}])
             registrar.reset_mock()
             self.assertEqual(0, alvo.main({"PR_NUMBER": "12"}))
             registrar.assert_not_called()
-            pr["labels"] = [{"name": "agent:loop"}]
+            pr["labels"] = []
             self.assertEqual(1, alvo.main({"PR_NUMBER": "12"}))
             registrar.assert_called_once()
 
@@ -140,12 +140,12 @@ class Registro(unittest.TestCase):
             esperado = self.parecer.get("requiresHuman", "dúvida")
             self.assertIn(f"Exige pessoa: {esperado}", self.publicados[0])
 
-    def test_merge_marcado_antes_e_desfeito_antes_do_registro_novo(self):
+    def test_registro_nao_desarma_auto_merge(self):
         self.rodar()
         self.assertEqual([], self.desarmes)
         self.publicados, self.armada = [], {"merge_method": "merge"}
         self.rodar()
-        self.assertEqual([["gh", "pr", "merge", "12", "--disable-auto"]], self.desarmes)
+        self.assertEqual([], self.desarmes)
         self.assertEqual(1, len(self.publicados))
 
     def test_mudancas_pedidas_publica_findings(self):
