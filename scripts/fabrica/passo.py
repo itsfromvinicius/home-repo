@@ -87,7 +87,7 @@ def decidir(pr, dados, acao):
         return "agent:review"
     if motivo := veto(Pr(dados["corpo"], head, registros=registros), do_head_de(todos, head)):
         desarmar(pr, motivo)
-        return None
+        return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     return "mesclar"
 
 
@@ -98,10 +98,15 @@ def automatico(cliente, numero, acao, head):
         return print(f"#{numero}: evento antigo ou PR fechada")
     if (pr["head"].get("repo") or {}).get("full_name") != repo:
         return print(f"#{numero}: fork")
+    if acao == "agenda" and (pr["draft"] or pr["labels"] or pr["base"]["ref"] != "main"):
+        return
     if pr["draft"] or pr["base"]["ref"] != "main" or acao in ("sem-escrita", "desligado"):
         return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
     if entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
-        return desarmar(pr, "autor sem escrita")
+        desarmar(pr, "autor sem escrita")
+        if acao == "agenda":
+            avisar(cliente, pr, "autor sem escrita")
+        return
     if porteiro.parada(pr):
         desarmar(pr, "parada")
         return paradas.explicar(paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada")
@@ -112,12 +117,20 @@ def avaliar(cliente, pr, acao):
     numero, head = pr["number"], pr["head"]["sha"]
     if {item["name"] for item in pr["labels"]} & laco.OCUPADA:
         return desarmar(pr, "trabalho em curso")
-    if acao in ("labeled", "converted_to_draft", "reavaliar-parada", "falha-parada"):
+    if acao in ("reavaliar-parada", "falha-parada"):
         return
+    if acao in ("agenda", "labeled", "retomar") and not autorizada(cliente, pr):
+        return avisar(cliente, pr, "falta autorização para retomar o laço")
     dados = ler_pr(cliente, numero)
     if dados["head"] != head:
         return print(f"#{numero}: head mudou")
     aplicar(cliente, pr, dados, acao)
+
+
+def avisar(cliente, pr, motivo):
+    alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
+    aviso = paradas.Aviso(motivo, "chief", "Confira o parecer e a autorização desta PR.")
+    paradas.comentar(alvo, aviso)
 
 
 def aplicar(cliente, pr, dados, acao):
@@ -128,14 +141,16 @@ def aplicar(cliente, pr, dados, acao):
         desarmar(pr, "espera decisão")
         return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
     pedido = decidir(pr, dados, acao)
-    if not pedido:
-        return
+    alvo = paradas.Alvo(cliente, numero, head, exigir)
+    if isinstance(pedido, paradas.Aviso):
+        return paradas.comentar(alvo, pedido)
     if pedido != "mesclar":
         desarmar(pr, "sem CLEAN válido neste head")
-    alvo = paradas.Alvo(cliente, numero, head, exigir)
     if pedido == "agent:blocked":
         return paradas.parar(alvo, "a execução falhou")
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
+        if motivo == entrada.REPETIDA:
+            return avisar(cliente, pr, motivo)
         return paradas.parar(alvo, motivo)
     publicar(cliente, pr, pedido, dados)
 
@@ -170,9 +185,7 @@ def continuar(cliente, ramo, fluxo, evento=None):
             falhou = fluxo in ("agent-review.yml", "agent-implement-pr.yml") and evento["CONCLUSAO"] == "failure"
             return automatico(cliente, numero, "falha-parada" if falhou else "reavaliar-parada", head)
         return None
-    if fluxo in ("freios.yml", "registro-da-pr.yml"):
-        return
-    if evento and evento["CONCLUSAO"] == "failure":
+    if fluxo in ("agent-review.yml", "agent-implement-pr.yml") and evento and evento["CONCLUSAO"] == "failure":
         if evento["HEAD_SHA"] != head:
             return print("falha em head anterior")
         fluxo = "falha"
@@ -189,8 +202,8 @@ def main(env):
     acao = env.get("ACAO")
     if not acao:
         return continuar(cliente, env["BRANCH"], env["FLUXO"].split("/")[-1], env)
-    if acao == "unlabeled" and env["ETIQUETA"] not in ("agent:blocked", "needs-a-human"):
-        return
+    if acao == "unlabeled" and env["ETIQUETA"] not in paradas.PARADAS:
+        acao = "retomar"
     if acao == "synchronize":
         pessoa = {"login": env["ATOR"], "id": int(env["ATOR_ID"])}
         if entrada.permissao_por_id(cliente.repositorio, pessoa) not in entrada.PERMISSOES:

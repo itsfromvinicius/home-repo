@@ -66,7 +66,8 @@ class Desbloqueio(unittest.TestCase):
         self.conferir("liberação pendente", "chief")
         self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")] + [("PATCH", "issues/comments/44")] * 2)
 
-    def test_ci_de_pr_sem_parada_nao_inicia_trabalho(self):
+    def test_ci_nao_repete_revisao_ja_iniciada(self):
+        self.api.revisado = HEAD
         self.api.pr["labels"] = []
         self.api.revisoes = []
         for resultado in ("success", "failure"):
