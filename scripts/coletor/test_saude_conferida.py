@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 from scripts.coletor import saude, saude_pagina
@@ -74,6 +75,21 @@ class Conferido(Copia):
             "nova tentativa\n01:02:03 bia-chat RESULTADO Parcial\nsaida 1\n",
         )
         self.assertEqual(self.ver(CHAVE)["cor"], "vermelho")
+
+    def test_resumo_do_diario_precisa_ser_identico(self):
+        arquivo = self.lugares.web / "confere.json"
+        parecer = json.loads(arquivo.read_text())
+        for outro in ("0" * 64, "f" * 64):
+            self.gravar("web/confere.json", json.dumps({**parecer, "diario": outro}))
+            self.assertEqual(self.ver(CHAVE)["cor"], "vermelho")
+
+    def test_acoes_primeiro_depois_limites_antes_de_sucessos(self):
+        base = self.ver(CHAVE)
+        cores = ["vermelho", "amarelo", "neutro", "verde"]
+        itens = [{**base, "cor": cor} for cor in reversed(cores)]
+        html = saude_pagina._lista(itens)
+        posicoes = [html.index(f'<li class="{cor}">') for cor in cores]
+        self.assertEqual(posicoes, sorted(posicoes))
 
     def test_conferencia_velha_mesmo_com_diario_inalterado(self):
         for horas, cor in ((20, "neutro"), (21, "vermelho")):
