@@ -17,8 +17,16 @@ type Options<C, T> = {
   output: z.ZodType<T>;
 };
 
+function agentsFor<C, T>(stage: Stage, options: Options<C, T>) {
+  const [first, next] = options.routes?.[stage] ?? ["claude"];
+  const primary = options[first];
+  if (!primary) throw new Error("Stage provider is disabled");
+  const fallback = next && next !== first ? options[next] : undefined;
+  return { primary, fallback };
+}
+
 export async function runStage<C, T>(task: Task, options: Options<C, T>) {
-  const route = options.routes?.[task.stage] ?? ["claude"];
+  const { primary, fallback } = agentsFor(task.stage, options);
   const response = z.discriminatedUnion("status", [
     z.strictObject({ status: z.literal("done"), output: options.output }),
     z.strictObject({ status: z.literal("quota"), checkpoint: options.checkpoint }),
@@ -28,12 +36,8 @@ export async function runStage<C, T>(task: Task, options: Options<C, T>) {
     return task.stage !== "review" || (task.writers.length > 0 && !task.writers.includes(agent.id));
   }
 
-  const [first, next] = route;
-  const primary = options[first];
-  if (!primary) throw new Error("Stage provider is disabled");
   if (!eligible(primary)) throw new Error("Independent reviewer required");
   const result = response.parse(await primary.run(undefined));
-  const fallback = next && next !== first && options[next];
   if (result.status === "quota" && fallback && eligible(fallback)) {
     return response.parse(await fallback.run(result.checkpoint));
   }
