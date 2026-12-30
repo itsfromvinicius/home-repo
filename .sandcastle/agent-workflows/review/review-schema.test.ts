@@ -18,6 +18,13 @@ const accepts = (spec: string, comments: unknown[]) =>
     .success;
 
 describe("reviewSchema", () => {
+  it("accepts a unittest except on security findings", () => {
+    const finding = { ...comment(3, 3), test: "import unittest" };
+    expect(accepts("CHANGES REQUESTED", [finding])).toBe(true);
+    for (const change of [{ security: true }, { test: " " }, { test: "x".repeat(4097) }]) {
+      expect(accepts("CHANGES REQUESTED", [{ ...finding, ...change }])).toBe(false);
+    }
+  });
   it("requires an independent assessment of the product", () => {
     const clean = { standards: "PASS", spec: "PASS", risk: "ALTA", comments: [] };
     expect(reviewSchema.safeParse(clean).success).toBe(false);

@@ -30,15 +30,19 @@ def pareceres(repo, numero):
     return [(marcas[-1], corpo) for marcas, corpo in marcados if marcas]
 
 
+def registros_de_revisao(repo, numero):
+    revisoes = de_quem_escreve(repo, paginas(f"repos/{repo}/pulls/{numero}/reviews?per_page=100"))
+    return [um for um in revisoes if com_veredito([um["body"] or ""])]
+
+
 def achados(repo, numero):
     partes = []
     vistos = pareceres(repo, numero)
     if vistos:
         partes.append(f"## The last verdict\n\n{vistos[-1][1]}")
-    revisoes = de_quem_escreve(repo, paginas(f"repos/{repo}/pulls/{numero}/reviews?per_page=100"))
-    registros = [um["body"] for um in revisoes if com_veredito([um["body"] or ""])]
+    registros = registros_de_revisao(repo, numero)
     if registros:
-        partes.append(f"## The last review record\n\n{registros[-1]}")
+        partes.append(f"## The last review record\n\n{registros[-1]['body']}")
     linhas = de_quem_escreve(repo, paginas(f"repos/{repo}/pulls/{numero}/comments?per_page=100"))
     partes += [
         f"## Comment on {um['path']}:{um.get('line') or um.get('original_line')} ({um['original_commit_id'][:8]})\n\n{um['body']}"
