@@ -88,8 +88,13 @@ class GitHub:
             return [self.pr] if f"itsfromvinicius:{self.pr['head']['ref']}&" in caminho else []
         if caminho.startswith("actions/workflows/"):
             inicio = (int(caminho.rsplit("=", 1)[1]) - 1) * 100
-            lote = self.execucoes[caminho.split("/")[2]][inicio : inicio + 100]
-            return {"workflow_runs": [{"conclusion": fim, "head_sha": getattr(self, "revisado", None)} for fim in lote]}
+            todas = self.execucoes[caminho.split("/")[2]]
+            head = getattr(self, "revisado", None)
+            runs = [
+                dict(conclusion=fim, head_sha=head, status="completed" if fim else "in_progress")
+                for fim in todas[inicio : inicio + 100]
+            ]
+            return dict(total_count=len(todas), workflow_runs=runs)
         if caminho == "actions/runs/99":
             return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         if caminho.startswith("actions/runs/"):

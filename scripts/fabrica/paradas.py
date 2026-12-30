@@ -37,6 +37,9 @@ class Aviso(NamedTuple):
     tambem: str = ""
 
 
+FALHA = Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
+
+
 def pergunta(dados):
     campos = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
     sem_volta = valores_distintos(campos, "Door") == ["one-way"]
@@ -93,7 +96,7 @@ def pendencia(alvo, pr, dados):
     if not entrada.clean(registros, head, dados["autor"]):
         anterior = comentario(alvo)
         if anterior and anterior["body"].endswith(marca_tecnica(alvo)):
-            return Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
+            return FALHA
         if aviso := revisao_manual(alvo, pr, dados):
             return aviso
         if teto := entrada.teto_da_pr(alvo.cliente, pr, "agent:review", None):
@@ -150,17 +153,25 @@ def diagnostico(alvo, pr, dados):
 
 def trabalho_reservado(alvo, pr, dados, reservas):
     if reservas == {"agent:review"}:
-        runs = entrada.encerradas(alvo.cliente, pr, "agent-review.yml")
-        if runs is not None and not entrada.clean(dados["registros"], alvo.head, dados["autor"]):
-            motivo = "pedido de revisão preso sem execução"
-            if any(run["head_sha"] == alvo.head for run in runs):
-                motivo = entrada.REPETIDA
+        fluxo = "agent-review.yml"
+        ativo = Aviso("revisão em curso", "Fábrica", "Aguardar o parecer da execução atual.")
+    else:
+        fluxo = "agent-implement-pr.yml"
+        ativo = Aviso("conserto em curso", "Fábrica", "Concluir a execução e conferir o novo commit.")
+    caminho = entrada.historico(fluxo, pr["head"]["ref"])
+    lote = alvo.cliente.pedir("GET", f"{caminho}&page=1")
+    runs = lote["workflow_runs"]
+    if any(r["head_sha"] == alvo.head and r["status"] != "completed" for r in runs):
+        if BLOQUEIO not in dados["etiquetas"]:
+            return ativo
+    elif (anterior := comentario(alvo)) and anterior["body"].endswith(marca_tecnica(alvo)):
+        return FALHA
+    elif fluxo == "agent-review.yml" and lote["total_count"] == len(runs):
+        if not entrada.clean(dados["registros"], alvo.head, dados["autor"]):
+            teto = entrada.teto_da_pr(alvo.cliente, pr, "agent:review", None)
+            motivo = teto or "pedido de revisão preso sem execução"
             return Aviso(motivo, "chief", "Confira o bloqueio antes de retomar a revisão.")
-    if BLOQUEIO in dados["etiquetas"]:
-        return Aviso("bloqueio com reserva", "chief", "Confira a execução e o motivo da recusa antes de retomar.")
-    if reservas & {"agent:implement", "agent:in-progress"}:
-        return Aviso("conserto em curso", "Fábrica", "Concluir a execução e conferir o novo commit.")
-    return Aviso("revisão em curso", "Fábrica", "Aguardar o parecer da execução atual.")
+    return Aviso("bloqueio com reserva", "chief", "Confira a execução e o motivo da recusa antes de retomar.")
 
 
 def diagnostico_dos_checks(alvo, pr, dados):
@@ -234,10 +245,7 @@ def explicar(alvo, pr, falha):
     dados = ler_pr(cliente, numero)
     if dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
         return
-    if falha:
-        aviso = Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
-    else:
-        aviso = diagnostico(alvo, pr, dados)
+    aviso = FALHA if falha else diagnostico(alvo, pr, dados)
     atual = cliente.pedir("GET", f"pulls/{numero}")
     campos = ("state", "draft", "base", "head", "user", "labels", "body", "mergeable", "mergeable_state")
     if atual["head"]["sha"] == head and all(atual.get(k) == pr.get(k) for k in campos):

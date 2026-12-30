@@ -383,21 +383,21 @@ class Repor(Cenario):
         self.assertIn("sem execução", texto)
         self.assertIn("Quem resolve: chief", texto)
         self.assertNotIn("revisão em curso", texto)
-        self.r[ROTA] = pagina(rodada("in_progress"))
+        self.r[ROTA] = pagina(rodada("in_progress", HEAD))
         self.agenda()
         self.assertIn("bloqueio com reserva", self.r[COMENTARIOS][0]["body"])
         self.assertFalse(self.edicoes())
 
     def test_parada_humana_com_trabalho_rodando_diz_o_que_esta_em_curso(self):
-        for marca, motivo in (
-            (REVIEW, "revisão em curso"),
-            ("agent:implement", "conserto em curso"),
-            ("agent:in-progress", "conserto em curso"),
+        for marca, fluxo, motivo in (
+            (REVIEW, ROTA, "revisão em curso"),
+            ("agent:implement", FIX, "conserto em curso"),
+            ("agent:in-progress", FIX, "conserto em curso"),
         ):
             with self.subTest(marca=marca):
                 self.preparar()
                 self.r[PR]["labels"] = [dict(name="needs-a-human"), dict(name=marca)]
-                self.r[ROTA] = pagina(rodada("in_progress"))
+                self.r[fluxo] = pagina(rodada("in_progress", HEAD))
                 self.agenda()
                 texto = self.r[COMENTARIOS][0]["body"]
                 self.assertIn(motivo, texto)

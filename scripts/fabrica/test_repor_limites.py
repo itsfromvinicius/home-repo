@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import patch
 
 from scripts.fabrica import passo
-from scripts.fabrica.test_repor import COMENTARIOS, PR, REVIEW, ROTA, Cenario, pagina, rodada
+from scripts.fabrica.test_passo import HEAD, VELHO, registro
+from scripts.fabrica.test_repor import COMENTARIOS, FIX, PR, REVIEW, ROTA, Cenario, pagina, rodada
 
 
 class Limites(Cenario):
@@ -33,12 +34,63 @@ class Limites(Cenario):
                 self.assertIs(self.hoje.call_args.args[1], ligada)
 
     def test_recibo_com_outro_texto_nao_retira(self):
-        for corpo in ("", "~"):
-            with self.subTest(corpo=corpo):
+        def editar(metodo, rota, corpo=None):
+            resultado = pedir(metodo, rota, corpo)
+            if metodo == "POST" and rota == COMENTARIOS:
+                recibo = self.r[COMENTARIOS][-1]
+                recibo["body"] = recibo["body"].splitlines()[0] + "\n" + texto
+            return resultado
+
+        for texto in ("Alterado", "Texto trocado"):
+            with self.subTest(texto=texto):
                 self.preparar()
-                with patch.object(passo, "reposta", side_effect=[None, *[dict(body=corpo)] * 9]):
+                pedir = self.api.pedir
+                with patch.object(self.api, "pedir", side_effect=editar):
                     self.agenda()
+                self.assertIn(texto, passo.reposta(self.api, self.r[PR])["body"])
                 self.assertFalse(self.edicoes())
+
+    def test_agenda_preserva_falha_do_conserto_encerrado(self):
+        self.r[PR]["labels"] = [dict(name="needs-a-human"), dict(name="agent:in-progress")]
+        self.r[FIX] = pagina(dict(rodada("completed", HEAD), conclusion="failure"))
+        passo.automatico(self.api, 12, "falha-parada", HEAD)
+        antes = self.r[COMENTARIOS][0]["body"]
+        self.agenda()
+        self.assertIn("a execução falhou", antes)
+        self.assertIn("Quem resolve: chief", antes)
+        self.assertEqual(self.r[COMENTARIOS][0]["body"], antes)
+
+    def test_clean_sem_execucao_nao_manda_aguardar(self):
+        self.r[PR]["labels"].append(dict(name="needs-a-human"))
+        self.r[PR + "/reviews"] = [dict(registro(HEAD), commit_id=HEAD)]
+        self.r[ROTA] = pagina()
+        self.agenda()
+        self.assertIn("Quem resolve: chief", self.r[COMENTARIOS][0]["body"])
+        self.assertNotIn("Aguardar", self.r[COMENTARIOS][0]["body"])
+
+    def test_revisao_pulada_nao_foi_iniciada(self):
+        self.r[PR]["labels"].append(dict(name="agent:blocked"))
+        for fim in ("skipped", "success"):
+            with self.subTest(fim=fim):
+                self.r[ROTA] = pagina(dict(rodada("completed", HEAD), conclusion=fim))
+                self.r["actions/runs/1/jobs?per_page=100"] = dict(
+                    total_count=1, jobs=[dict(name="review", conclusion="skipped")]
+                )
+                self.agenda()
+                self.assertIn("preso sem execução", self.r[COMENTARIOS][0]["body"])
+
+    def test_so_o_fluxo_e_commit_certos_provam_atividade(self):
+        for marca, fluxo, outro in ((REVIEW, ROTA, FIX), ("agent:implement", FIX, ROTA)):
+            for lote in (pagina(), pagina(rodada("in_progress", VELHO)), dict(pagina(), total_count=1)):
+                with self.subTest(marca=marca, lote=lote):
+                    self.preparar()
+                    self.r[PR]["labels"] = [dict(name="needs-a-human"), dict(name=marca)]
+                    self.r[fluxo] = lote
+                    self.r[outro] = pagina(rodada("in_progress", HEAD))
+                    self.agenda()
+                    texto = self.r[COMENTARIOS][0]["body"]
+                    self.assertIn("Quem resolve: chief", texto)
+                    self.assertNotIn("em curso", texto)
 
 
 if __name__ == "__main__":
