@@ -128,18 +128,20 @@ async function reler() {
   if (dados) S.dados = dados;
 }
 const FICA = ["caminho", "mao", "conferir"];
-const confirmar = (r, antesDeReler) => !r.erro && antesDeReler?.(r);
+function devolverTela(acao, id) {
+  $("#app").inert = false;
+  if (S.foco === id && !FICA.includes(acao)) S.foco = null;
+  pintar();
+}
 async function fazer(acao, corpo, fim, antesDeReler) {
   fecharFolha();
   $("#aviso").hidden = true;
   $("#app").inert = true;
   const r = await pedir(acao, corpo);
   S.trocou = null;
-  confirmar(r, antesDeReler);
+  if (!r.erro) antesDeReler?.(r);
   if (!r.guardado) await reler();
-  $("#app").inert = false;
-  if (S.foco === corpo.id && !FICA.includes(acao)) S.foco = null;
-  pintar();
+  devolverTela(acao, corpo.id);
   if (r.erro) avisar(r.erro);
   else fim?.(r);
   if (r.guardado && navigator.onLine) atualizar();
