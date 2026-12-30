@@ -30,6 +30,33 @@ class Caso(unittest.TestCase):
         return erro.exception.error
 
 
+class Recalculo(Caso):
+    def test_unknown_nao_inicia_falha_e_aguarda_o_mesmo_sha(self):
+        self.pedir()
+        self.pr.update(mergeStateStatus="UNKNOWN", statusCheckRollup=[base.check("e2e", "FAILURE")])
+        self.rodadas(1)
+        self.assertIsNone(crew.file_state(self.mesclar.pedidos()[0]).get("falha_desde"))
+        self.rodadas(6)
+        self.assertEqual((self.avisos, self.chamadas), ([], []))
+        self.pr.update(mergeStateStatus="CLEAN", statusCheckRollup=[])
+        self.rodadas(1)
+        self.assertIn(base.SHA, self.chamadas[0])
+
+    def test_unknown_zera_o_relogio_de_falha_sem_renovar_o_prazo(self):
+        self.pedir()
+        self.pr["statusCheckRollup"] = [base.check("e2e", "FAILURE")]
+        self.rodadas(1)
+        self.pr["mergeStateStatus"] = "UNKNOWN"
+        self.rodadas(6)
+        self.assertEqual(self.avisos, [])
+        self.pr["mergeStateStatus"] = "BLOCKED"
+        self.rodadas(1, 4)
+        self.assertEqual(self.avisos, [])
+        self.pr["mergeStateStatus"] = "UNKNOWN"
+        self.rodadas(108)
+        self.assertIn("parou em UNKNOWN por 120 min", self.avisos[0])
+
+
 class Leitura(Caso):
     def test_gh_que_nao_le_a_pr_diz_o_motivo_do_stderr_cortado_em_300(self):
         self.responder("view", stdout="da saida", stderr=" " + "e" * 400)
@@ -96,7 +123,10 @@ class Avisos(Caso):
         self.rodadas(1)
         self.pr["mergeStateStatus"] = "BLOCKED"
         self.rodadas(120)
-        self.assertEqual(self.avisos, ["[time] PR %s: NÃO mesclada: parou em BLOCKED por 120 min; o gh recusou: %s." % (base.PR, "r" * 300)])
+        self.assertEqual(
+            self.avisos,
+            ["[time] PR %s: NÃO mesclada: parou em BLOCKED por 120 min; o gh recusou: %s." % (base.PR, "r" * 300)],
+        )
 
     def test_head_que_muda_cita_os_dois_com_oito_letras(self):
         self.pedir()

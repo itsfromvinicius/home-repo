@@ -196,7 +196,7 @@ def fim_do_pedido(ficha, pr, recusa):
     fim = fim_da_pr(ficha, pr)
     if fim:
         return fim
-    if parada(pr):
+    if parada(pr) or pr["mergeStateStatus"] == "UNKNOWN":
         ficha["falha_desde"] = None
         return prazo(ficha, pr, crew.time.time())
     if not pronta(ficha, pr):
