@@ -70,6 +70,25 @@ exit {int(erro)}
     def conferir_diff(self):
         return self.conferir_texto("fixture")
 
+    def test_cinco_palavras_em_duas_linhas_no_head_e_na_main(self):
+        inicio, fim = "girassois azuis", "navegam devagar hoje"
+        frase = f"{inicio}\n{fim}"
+        self.escrever(self.mesa, [{"texto": f"{inicio} {fim}"}])
+        self.escrever(self.repo / "a.py", inicio)
+        self.escrever(self.repo / "b.py", fim)
+        self.escrever(self.repo / "c.md", frase)
+        self.aceito(self.commitar("outra ordem", f"{fim}\n{inicio}", "d.yml", SEM_GANCHO))
+        self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = self.sha()
+        self.simular()
+        self.aceito(self.commitar("local", frase, "pasta com espaco/e.yml", SEM_GANCHO))
+        self.recusado(self.conferir_diff(), ALERTA)
+        self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = self.sha()
+        self.simular()
+        self.aceito(self.conferir_diff())
+        self.main = self.sha()
+        self.simular(erro=True)
+        self.aceito(self.conferir_diff())
+
     def test_gh_no_path_nao_confirma_sha_local(self):
         falso = self.casa / "ramo/gh"
         self.escrever(falso, f'#!/bin/sh\ncat "{self.casa}/falsa.json"\n')
@@ -95,6 +114,15 @@ exit {int(erro)}
                     self.aceito(feito)
                 else:
                     self.recusado(feito, "mensagem do commit:1: " + ALERTA)
+
+    def test_destino_de_link_simbolico_nao_confirma_frase(self):
+        (self.repo / "atalho").symlink_to(LOCAL)
+        self.aceito(self.git("add", "atalho"))
+        self.aceito(self.git("-c", SEM_GANCHO[0], "commit", "-qm", "atalho"))
+        self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = self.sha()
+        self.simular()
+        self.aceito(self.git("reset", "--hard", self.head))
+        self.recusado(self.conferir_texto(LOCAL), "mensagem do commit:1: " + ALERTA)
 
     def test_head_publicado_no_diff_na_mensagem_e_no_corpo(self):
         self.aceito(self.conferir_diff())

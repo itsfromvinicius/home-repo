@@ -95,6 +95,10 @@ def mensagens(persona, mesa):
         yield from _textos(arquivo)
 
 
+def _legivel(caminho):
+    return caminho.isprintable() and "\ufffd" not in caminho
+
+
 def _destino(campo):
     caminho = campo.removesuffix("\t")
     if caminho.startswith('"'):
@@ -102,7 +106,7 @@ def _destino(campo):
             caminho = json.loads(caminho)
         except ValueError:
             return ""
-    if not caminho.startswith("b/") or "\ufffd" in caminho or not caminho.isprintable():
+    if not caminho.startswith("b/") or not _legivel(caminho):
         return ""
     return caminho[2:]
 
@@ -186,7 +190,7 @@ def _baixar(pasta, commit):
         subprocess.run(["git", *args], cwd=pasta, env=ambiente, capture_output=True, check=True, timeout=30)
 
 
-def _linhas_publicadas(commit):
+def _arquivos_publicados(commit):
     git = ("git", "--no-replace-objects", "-c", "protocol.allow=never")
     tipo = _do_sistema(*git, "cat-file", "--batch-check=%(objecttype)", entrada=f"{commit}\n".encode())
     if tipo == f"{commit} missing\n".encode():
@@ -201,12 +205,12 @@ def _linhas_publicadas(commit):
 
 
 def _arquivos(git, commit):
-    formato = "--format=%(objectmode) %(objectname)"
-    arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
-    arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
-    pedido = b"".join(sha + b"\n" for sha in arquivos)
+    arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-rz", commit)
+    entradas = (item.split(b"\t", 1) for item in arvore.split(b"\0") if item.startswith(b"100"))
+    arquivos = [(cabecalho.split()[2], nome) for cabecalho, nome in entradas]
+    pedido = b"".join(sha + b"\n" for sha, _ in arquivos)
     lote = BytesIO(_do_sistema(*git, "cat-file", "--batch", entrada=pedido))
-    for sha in arquivos:
+    for sha, nome in arquivos:
         objeto, tipo, tamanho = lote.readline().split()
         if objeto != sha or tipo != b"blob":
             raise ValueError
@@ -216,7 +220,7 @@ def _arquivos(git, commit):
         if b"\0" in dados:
             continue
         try:
-            yield from dados.decode("utf-8").split("\n")
+            yield nome.decode("utf-8", "replace"), dados.decode("utf-8").split("\n")
         except UnicodeDecodeError:
             continue
 
@@ -251,14 +255,27 @@ def _do_codigo(texto):
     return _palavras(" ".join(t for t in partes if not re.fullmatch(caminho, t)))
 
 
+def _cinco_publicadas(arquivo, linhas):
+    codigo = _legivel(arquivo) and Path(arquivo).suffix in EXTENSOES
+    anteriores = []
+    for linha in linhas:
+        palavras = anteriores + _do_codigo(linha)
+        yield from _gramas(palavras, EM_CODIGO)
+        if codigo:
+            anteriores = palavras[1 - EM_CODIGO :]
+
+
 def _no_commit(candidatas, commit):
-    faltam = candidatas.copy()
-    for linha in _linhas_publicadas(commit):
-        faltam.difference_update(sequencias(linha))
-        faltam.difference_update(_gramas(_do_codigo(linha), EM_CODIGO))
-        if not faltam:
+    cinco = {s for s in candidatas if s.count(" ") + 1 == EM_CODIGO}
+    outras = candidatas - cinco
+    for arquivo, linhas in _arquivos_publicados(commit):
+        if cinco:
+            cinco.difference_update(_cinco_publicadas(arquivo, linhas))
+        if outras:
+            outras.difference_update(s for linha in linhas for s in sequencias(linha))
+        if not cinco and not outras:
             break
-    return candidatas - faltam
+    return candidatas - cinco - outras
 
 
 def _janelas(arquivo, novas):
