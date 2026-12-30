@@ -3,6 +3,8 @@ import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { measured } from "./measurement";
 
+export { runStage } from "./stage-provider";
+
 export const idleTimeoutSeconds = 30 * 60;
 
 export const outputDir = (): string => process.env.OUTPUT_DIR ?? "/tmp";
