@@ -31,11 +31,11 @@ class SuiteAPedido(unittest.TestCase):
         for proibido in ("secrets", "github.token", "write", "inputs."):
             self.assertNotIn(proibido, self.texto)
 
-    def test_roda_as_mesmas_4_partes_do_ci(self):
-        testes = ler("freios.yml").split("\n  testes:\n")[1].split("\n  auditoria:\n")[0]
+    def test_roda_as_mesmas_partes_do_ci(self):
+        testes = ler("freios.yml").split("\n  testes:\n")[1].split("\n  robo:\n")[0]
         self.assertIn(REF_DA_PR, testes)
         self.assertEqual(passos(self.texto), passos(testes).replace(REF_DA_PR, ""))
-        for linha in ("parte: [1, 2, 3, 4]", "fail-fast: false", "timeout-minutes: 15"):
+        for linha in ("parte: [1, 2, 3, 4, 5]", "fail-fast: false", "timeout-minutes: 15"):
             self.assertIn(linha, self.texto)
             self.assertIn(linha, testes)
 

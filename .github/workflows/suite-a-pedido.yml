@@ -12,13 +12,13 @@ concurrency:
 
 jobs:
   suite:
-    name: Suíte a pedido (${{ matrix.parte }} de 4)
+    name: Suíte a pedido (${{ matrix.parte }} de 5)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -54,7 +54,7 @@ jobs:
         env:
           EXIGIR_FFMPEG: "1"
           ROBO_EM_JOB_PROPRIO: "1"
-          PARTE: ${{ matrix.parte }}/4
+          PARTE: ${{ matrix.parte }}/5
         run: python -m unittest scripts.freios.partes
 
   robo:

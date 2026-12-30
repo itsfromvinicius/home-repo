@@ -59,9 +59,10 @@ class WorkflowFreios(unittest.TestCase):
             2, self.texto.count('python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee')
         )
         self.assertIn(
-            "PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto
+            "PARTE: ${{ matrix.parte }}/5\n        run: python -m unittest scripts.freios.partes\n", self.texto
         )
-        self.assertIn("parte: [1, 2, 3, 4]\n", self.texto)
+        matriz = self.texto.split("\n  testes:\n")[1].split("\n  robo:\n")[0]
+        self.assertIn("parte: [1, 2, 3, 4, 5]\n", matriz)
         self.assertIn("fail-fast: false", self.texto)
 
     def test_as_duas_matrizes_instalam_e_exigem_ffmpeg_com_cache(self):
@@ -96,7 +97,7 @@ class WorkflowFreios(unittest.TestCase):
         exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
 
-    def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_das_quatro_partes(self):
+    def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_da_matriz_comum(self):
         matriz = self.texto.split("\n  testes:\n")[1].split("\n\n")[0]
         self.assertIn('ROBO_EM_JOB_PROPRIO: "1"', matriz)
         comando = "python scripts/testes_sem_pulo.py scripts/robo_facebook"
@@ -112,8 +113,8 @@ class WorkflowFreios(unittest.TestCase):
     def test_o_navegador_roda_os_testes_do_x_e_reprova_se_algum_for_pulado(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
         self.assertIn("python -m playwright install --with-deps chromium webkit", job)
-        self.assertIn("PARTE: ${{ matrix.parte }}/3\n", job)
-        self.assertIn("parte: [1, 2, 3]\n", job)
+        self.assertIn("PARTE: ${{ matrix.parte }}/5\n", job)
+        self.assertIn("parte: [1, 2, 3, 4, 5]\n", job)
         comando = "python -m scripts.freios.aberturas python -m unittest -v scripts.freios.navegador"
         self.assertEqual(job.count("python -m unittest"), 1)
         self.assertIn(comando + ' 2>&1 | tee "$RUNNER_TEMP/posts_x.txt"\n          ! grep -E', job)
