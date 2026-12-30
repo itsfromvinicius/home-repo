@@ -9,7 +9,9 @@ Use `agent:implement-spec` na spec, não no mapa. A etiqueta **não inicia const
 
 ## Se parar
 
-Retire a etiqueta se ainda estiver presente e reaplique. O grupo de concorrência é por spec. Um comentário com o plano vem antes da primeira filha; a marca na issue permite reencontrá-la, inclusive fechada ou ainda sem vínculo. A retomada usa o plano registrado, sem nova geração nem limpeza manual. Uma edição da spec com divisão já iniciada exige conciliação, não cria outra série de tarefas. A API não oferece uma transação entre issues: uma edição concorrente à gravação pode deixar uma filha parcial; o fluxo relê a versão e a confirmação antes de gravar de novo e a implementação exige a conclusão da divisão.
+Para retomar, remova `agent:implement-spec` se necessário e aplique novamente. As execuções da mesma spec ficam em série. O publicador recupera o plano salvo em comentário e localiza as tarefas pela marca, mesmo fechadas ou sem vínculo. Não apague as tarefas nem peça outro plano.
+
+Se a spec mudou durante a publicação, confira as tarefas existentes. O GitHub grava uma issue por vez e pode ter criado uma filha antes de detectar a mudança. O publicador confere novamente a versão e o aceite antes da próxima escrita. A construção fica bloqueada enquanto a divisão estiver incompleta.
 
 Para construir, peça separadamente na **filha**. Na fila e na admissão direta, a dependência precisa estar concluída com o commit de uma PR mesclada na `main` deste repositório. Quando o evento de fechamento não tem commit, vale a PR mesclada da Fábrica vinculada à tarefa pelo ramo e pela referência na linha do tempo. Fechar à mão, abrir uma PR ou remover a relação não libera a dependente.
 
