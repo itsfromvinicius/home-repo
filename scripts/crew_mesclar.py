@@ -154,6 +154,11 @@ def prazo(ficha, pr, agora):
 
 
 def juntar(ficha):
+    atual = ler(ficha)
+    if fim := fim_da_pr(ficha, atual):
+        return fim
+    if atual.get("isDraft") or not pronta(ficha, atual):
+        return prazo(ficha, atual, crew.time.time())
     feito = gh(ficha, "merge", "--merge", "--match-head-commit", ficha["head"])
     depois = ler(ficha)
     if depois["state"] == "MERGED":

@@ -105,6 +105,13 @@ def automatico(cliente, numero, acao, head):
     if porteiro.parada(pr):
         desarmar(pr, "parada")
         return paradas.explicar(paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada")
+    avaliar(cliente, pr, acao)
+
+
+def avaliar(cliente, pr, acao):
+    numero, head = pr["number"], pr["head"]["sha"]
+    if {item["name"] for item in pr["labels"]} & laco.OCUPADA:
+        return desarmar(pr, "trabalho em curso")
     if acao in ("labeled", "converted_to_draft", "reavaliar-parada", "falha-parada"):
         return
     dados = ler_pr(cliente, numero)
@@ -115,7 +122,9 @@ def automatico(cliente, numero, acao, head):
 
 def aplicar(cliente, pr, dados, acao):
     numero, head = pr["number"], dados["head"]
-    if not dados["etiquetas"] & laco.OCUPADA and (pergunta := paradas.pergunta(dados)):
+    if dados["etiquetas"] & laco.OCUPADA:
+        return desarmar(pr, "há trabalho ou parada")
+    if pergunta := paradas.pergunta(dados):
         desarmar(pr, "espera decisão")
         return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
     pedido = decidir(pr, dados, acao)
@@ -123,8 +132,6 @@ def aplicar(cliente, pr, dados, acao):
         return
     if pedido != "mesclar":
         desarmar(pr, "sem CLEAN válido neste head")
-    if dados["etiquetas"] & laco.OCUPADA:
-        return print(f"#{numero}: há trabalho ou parada")
     alvo = paradas.Alvo(cliente, numero, head, exigir)
     if pedido == "agent:blocked":
         return paradas.parar(alvo, "a execução falhou")
