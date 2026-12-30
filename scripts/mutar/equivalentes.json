@@ -1,5 +1,11 @@
 [
   {
+    "arquivo": "scripts/posts_x/barra.py",
+    "codigo": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) is int",
+    "mutacao": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) == int",
+    "motivo": "O diário usa json.loads padrão. Entre os tipos que ele devolve (dict, list, str, int, float, bool e NoneType), só int é igual e idêntico a int. Mesmo sendo subclasse de int, bool é outro tipo: as duas comparações rejeitam true e false."
+  },
+  {
     "arquivo": "scripts/coletor/saude_conversas.py",
     "codigo": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)",
     "mutacao": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default= 1)",
