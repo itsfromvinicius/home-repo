@@ -98,9 +98,6 @@ jobs:
     permissions:
       contents: read
 
-    outputs:
-      plan: ${{ steps.plan.outputs.json }}
-
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -160,10 +157,9 @@ jobs:
         run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts > /dev/null 2>&1
 
       - name: Hand the plan to the apply job
-        id: plan
         run: |
           set -euo pipefail
-          python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/plan.json"
+          python3 -m scripts.fabrica.entrega plano "$RUNNER_TEMP/plan.json"
           if jq -e 'any(.issues[]; .tag == "step")' "$RUNNER_TEMP/plan.json" >/dev/null; then
             for n in $(jq -r '.issues[] | select(.tag == "step") | .number' "$RUNNER_TEMP/plan.json"); do
               [[ "$n" =~ ^[1-9][0-9]*$ ]] || exit 1
@@ -172,7 +168,14 @@ jobs:
             jq -r '.. | strings' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/etapas.txt"
             python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/etapas.txt"
           fi
-          echo "json=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the checked plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: explore-plan
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Hand the screenshots to the apply job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -234,15 +237,20 @@ jobs:
           path: /tmp/evidence
           merge-multiple: true
 
+      - name: Download the checked plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: explore-plan
+          path: ${{ runner.temp }}/incoming
+
       - name: Check the plan
         env:
           BATCH: ${{ needs.liberar.outputs.batch }}
-          PLAN: ${{ needs.explore.outputs.plan }}
         run: |
           set -euo pipefail
-          printf '%s' "$PLAN" > /tmp/plan.json
-          [ -s /tmp/plan.json ] || { echo "The explore run returned no plan." >&2; exit 1; }
-          python3 -m scripts.fabrica.entrega texto /tmp/plan.json
+          cp "$RUNNER_TEMP/incoming/plan.json" "$RUNNER_TEMP/plan.json"
+          [ -s "$RUNNER_TEMP/plan.json" ] || { echo "The explore run returned no plan." >&2; exit 1; }
+          python3 -m scripts.fabrica.entrega plano "$RUNNER_TEMP/plan.json"
 
           jq -r --argjson batch "$BATCH" '
             .issues as $plan
@@ -267,7 +275,7 @@ jobs:
                  | "#\(.number) is a duplicate of #\(.duplicate_of), which is not a surviving issue in this batch.")
               ]
             | .[]
-          ' /tmp/plan.json > /tmp/problems.txt
+          ' "$RUNNER_TEMP/plan.json" > /tmp/problems.txt
 
           if [ -s /tmp/problems.txt ]; then
             echo "Refusing the plan. Nothing was written, and the finish job marks the batch agent:blocked." >&2
@@ -287,8 +295,8 @@ jobs:
           shopt -s nullglob
 
           transferred="[]"
-          for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' /tmp/plan.json); do
-            entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' /tmp/plan.json)"
+          for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' "$RUNNER_TEMP/plan.json"); do
+            entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' "$RUNNER_TEMP/plan.json")"
             dup="$(jq -r '.duplicate_of // empty' <<< "$entry")"
             tag="$(jq -r '.tag' <<< "$entry")"
 
@@ -351,5 +359,5 @@ jobs:
               | grep -qx "agent:in-progress" || continue
             gh issue edit "$n" --remove-label "agent:in-progress" --add-label "agent:blocked" || true
             gh issue comment "$n" --body \
-              "Explore run **failed** — [logs](${RUN_URL}). Re-add \`agent:explore\` to retry. <!-- factory:status -->"
+              "Explore run **failed** — [logs](${RUN_URL}). Check etapa/$n and the linked issue before retrying. Do not retry an existing branch. <!-- factory:status -->"
           done

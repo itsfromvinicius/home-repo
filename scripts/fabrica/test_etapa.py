@@ -86,7 +86,9 @@ class Isolamento(unittest.TestCase):
         aplicar = self.partes["apply"]
         self.assertIn("needs: [liberar, explore]", aplicar)
         self.assertIn("GH_TOKEN: ${{ secrets.FACTORY_PAT }}", aplicar)
-        self.assertIn("PLAN: ${{ needs.explore.outputs.plan }}", aplicar)
+        self.assertNotIn("PLAN:", aplicar)
+        self.assertIn("name: explore-plan\n          path: ${{ runner.temp }}/plan.json", self.agente)
+        self.assertIn("name: explore-plan\n          path: ${{ runner.temp }}/incoming", aplicar)
         self.assertIn('python3 -m scripts.fabrica.etapa "$n"', aplicar)
         self.assertEqual(self.fluxo.count("scripts.fabrica.etapa "), 1)
         self.assertNotRegex(self.agente, r"git push|gh (issue|api|pr)")
@@ -130,6 +132,18 @@ class Etapa(unittest.TestCase):
         self.assertIn("Aprendizado: Qual cor?", resposta)
         self.assertEqual(self.github.em("issues/12/labels"), [{"labels": ["needs-a-human"]}])
         self.assertFalse(self.github.em("issues"))
+
+    def test_recusa_da_api_sem_o_ramo_exato_nao_e_repeticao(self):
+        def responder(rota, **dados):
+            if rota == "git/refs":
+                raise subprocess.CalledProcessError(1, ["gh"])
+            if rota == "git/ref/heads/etapa/12":
+                return {"ref": "refs/heads/etapa/120"}
+            return self.github(rota, **dados)
+
+        with patch.object(etapa, "api", responder), self.assertRaises(subprocess.CalledProcessError):
+            etapa.publicar(exemplo(), REPO, BASE)
+        self.assertEqual([rota for rota, _ in self.github.escritas], ["git/trees", "git/commits"])
 
     def test_concorrencia_e_repeticao_nao_duplicam_o_pedido(self):
         def publicar(_):

@@ -89,7 +89,14 @@ def guardar(ramo, base, titulo, arquivos_da_etapa):
     ]
     nova = api("git/trees", base_tree=arvore, tree=entradas)
     novo = api("git/commits", message=titulo, tree=nova["sha"], parents=[base])
-    api("git/refs", ref=f"refs/heads/{ramo}", sha=novo["sha"])
+    referencia = f"refs/heads/{ramo}"
+    try:
+        api("git/refs", ref=referencia, sha=novo["sha"])
+    except subprocess.CalledProcessError:
+        if api(f"git/ref/heads/{ramo}").get("ref") != referencia:
+            raise
+        return False
+    return True
 
 
 def publicar(item, repo, base):
@@ -110,7 +117,10 @@ def publicar(item, repo, base):
     pedido = f"Aprendizado da issue #{n}"
     corpo = f"{aprendizado.get('change', '')}\n\nOrigem: https://github.com/{repo}/issues/{n}\nFonte: {fonte}"
     privacidade([titulo, *material, *material.values(), comentario, pedido, corpo])
-    guardar(ramo, base, titulo, material)
+    if not guardar(ramo, base, titulo, material):
+        print(f"::warning::Já existe {ramo}. Confira o comentário e o pedido antes de retomar.")
+        api(f"issues/{n}/labels", labels=["agent:blocked"])
+        return
     if aprendizado["kind"] == "technical":
         filho = api("issues", title=pedido, body=corpo)
         comentario += f"\nPedido: https://github.com/{repo}/issues/{int(filho['number'])}"
@@ -121,6 +131,6 @@ def publicar(item, repo, base):
 
 
 if __name__ == "__main__":
-    plano = json.loads(Path("/tmp/plan.json").read_text(encoding="utf-8"))
+    plano = json.loads((Path(os.environ["RUNNER_TEMP"]) / "plan.json").read_text(encoding="utf-8"))
     entrada = next(uma for uma in plano["issues"] if uma["number"] == int(sys.argv[1]))
     publicar(entrada, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"])

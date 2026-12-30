@@ -42,7 +42,8 @@ const cases = [
 const apply = (issues: { number: number }[]) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
   try {
-    fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify({ issues }));
+    fs.mkdirSync(path.join(dir, "incoming"));
+    fs.writeFileSync(path.join(dir, "incoming", "plan.json"), JSON.stringify({ issues }));
     const fakes = 'gh() { echo "$*" >> "$CALLS"; }\npython3() { echo "$*" >> "$CALLS"; }\n';
     for (const name of ["Check the plan", "Apply the plan"]) {
       execFileSync("bash", ["-e", "-c", fakes + step(name).replaceAll("/tmp/", `${dir}/`)], {
@@ -51,7 +52,7 @@ const apply = (issues: { number: number }[]) => {
           GH_REPO: "owner/repo",
           RUN_URL: "https://example.invalid/run",
           BATCH: JSON.stringify(issues.map(({ number }) => number).sort((a, b) => a - b)),
-          PLAN: JSON.stringify({ issues }),
+          RUNNER_TEMP: dir,
           CALLS: path.join(dir, "calls"),
           GITHUB_OUTPUT: path.join(dir, "output"),
         },
@@ -127,7 +128,8 @@ describe("step material", () => {
       expect(fs.existsSync(path.join(dir, "output"))).toBe(false);
       fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify({ issues: [{ number: 1, tag: "easy-call" }] }));
       run();
-      expect(fs.readFileSync(path.join(dir, "output"), "utf8")).toContain("easy-call");
+      expect(fs.existsSync(path.join(dir, "output"))).toBe(false);
+      expect(fs.readFileSync(path.join(dir, "plan.json"), "utf8")).toContain("easy-call");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -59,11 +59,11 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 ## Etapa pedida
 
-Em `agent:explore`, o agente faz a pesquisa, comparação, benchmark ou protótipo, não o produto. Só mock ou entrevista que exige resposta espera antes da etapa. O job de publicação recebe texto, nunca executa o material e só cria `etapa/<issue>`: `ETAPA.md` guarda pergunta, método, comandos, dados brutos, resultado e limites. Para protótipo, baixe também `prototipo.html` e abra localmente. Nada disso entra na principal.
+Use `agent:explore` para pesquisar, comparar, medir ou prototipar sem implementar. Mock e entrevista aguardam o dono apenas quando dependem de uma resposta. Os jobs trocam um arquivo e rejeitam campos reservados sem editar o original. O publicador grava o material sem executá-lo no ramo `etapa/<issue>`, fora da principal. Consulte `ETAPA.md` para ver a pergunta, o método, os comandos, a saída bruta, o resultado e os limites. Para testar o protótipo, abra uma cópia local de `prototipo.html`.
 
 No Actions, como nas PRs, a checagem de segredos não confere nomes de pessoa. O lote exige repositório público, só o texto público dos pedidos, apenas o login do modelo no agente e publicação em outro job. Não envie listas privadas ao runner. Na VPS vale a trava completa.
 
-Na issue, inclua o endereço da branch e preencha **Aprendizado:** com “nenhuma” quando não houver ajuste. Uma escolha de produto exige pergunta ao dono e `needs-a-human`. Quando a conclusão técnica for clara, quem criou a branch abre um único pedido, citando a issue inicial e o ramo. O ajuste segue a tramitação usual; o estudo fica fora de docs. Encontrou a branch pronta ou houve falha após a criação? Confira primeiro o comentário e o pedido. Não exclua a branch para repetir a operação.
+Na issue, inclua o endereço da branch e preencha **Aprendizado:** com “nenhuma” quando não houver ajuste. Uma escolha de produto exige pergunta ao dono e `needs-a-human`. Quando a conclusão técnica for clara, quem criou a branch abre um único pedido, citando a issue inicial e o ramo. O ajuste segue a tramitação usual; o estudo fica fora de docs. Encontrou a branch pronta ou houve falha após a criação? Confira primeiro o comentário e o pedido. Não exclua a branch para repetir a operação. Se a criação falhar e o GitHub confirmar aquele ramo exato, só essa issue recebe `agent:blocked`; as demais continuam.
 
 ## Projeto novo
 
