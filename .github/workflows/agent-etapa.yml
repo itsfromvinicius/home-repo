@@ -1,0 +1,445 @@
+name: Agent — Etapa
+
+on:
+  workflow_call:
+    secrets:
+      FACTORY_PAT:
+        required: true
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+concurrency:
+  group: ${{ format('etapa-{0}', github.event.label.name) }}
+  cancel-in-progress: false
+  queue: max
+
+env:
+  ETAPA: ${{ github.event.label.name }}
+
+permissions:
+  contents: read
+
+jobs:
+  liberar:
+    if: vars.FABRICA_AGENTES == 'ligada' && github.event_name == 'issues' && (github.event.label.name == 'agent:explore' || github.event.label.name == 'agent:research')
+    concurrency:
+      group: fabrica-reserva-etapa
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+
+    outputs:
+      liberado: ${{ steps.liberar.outputs.liberado }}
+      batch: ${{ steps.batch.outputs.numbers }}
+      versoes: ${{ steps.batch.outputs.versoes }}
+
+    env:
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check who asked, the switch and the daily cap
+        id: liberar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+        run: python3 -m scripts.fabrica.entrada liberar
+
+      - name: Conferir o isolamento antes de ler o lote
+        if: steps.liberar.outputs.liberado
+        env:
+          VISIBILIDADE: ${{ github.event.repository.visibility }}
+        run: |
+          test "$VISIBILIDADE" = public
+          python3 -m unittest scripts.fabrica.test_etapa.Isolamento
+
+      - name: List the batch
+        if: steps.liberar.outputs.liberado
+        id: batch
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sleep 5
+
+          GH_TOKEN="$READ_TOKEN" python3 -m scripts.fabrica.entrada lote
+
+          gh label create agent:research --color 0075CA --description "Pesquisa sem implementação" || true
+          for n in $(jq -r '.[]' /tmp/explore/research.json); do
+            python3 -m scripts.fabrica.estado issue "$n" agent:research
+          done
+
+          numbers="$(jq -c '[.[].number] | sort' /tmp/explore/issues.json)"
+          echo "Batch: $numbers"
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
+
+          if [ "$numbers" != "[]" ]; then
+            gh label create "agent:in-progress" --color FBCA04 \
+              --description "An agent is working on this right now" || true
+            gh label create "agent:blocked" --color B60205 \
+              --description "An agent run failed here. Its comment says how to retry" || true
+          fi
+          for n in $(jq -r '.[]' <<< "$numbers"); do
+            python3 -m scripts.fabrica.estado issue "$n" agent:in-progress
+          done
+
+      - name: Hand the batch to the agent
+        if: steps.liberar.outputs.liberado && steps.batch.outputs.numbers != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: batch
+          path: /tmp/explore/issues.json
+
+  explore:
+    needs: liberar
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado && needs.liberar.outputs.batch != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Reserve time for validation and upload
+        run: echo "EXPLORE_END=$(( ($(date +%s) + 39 * 60) * 1000 ))" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            .sandcastle/package-lock.json
+            scripts/freios/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          npm ci --ignore-scripts --prefix scripts/freios
+          npm ci --ignore-scripts --prefix .sandcastle
+          git config core.hooksPath .githooks
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.358
+
+      - name: Keep the Claude key away from the agent's commands
+        run: bash scripts/fabrica/blindar.sh
+
+      - name: Cache agent-browser's Chrome
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.agent-browser/browsers
+          key: agent-browser-0.27.0-${{ runner.os }}
+
+      - name: Install agent-browser
+        run: |
+          npm install -g agent-browser@0.27.0
+          agent-browser install
+
+      - name: Take the batch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: batch
+          path: /tmp/explore
+
+      - name: Explore
+        env:
+          FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OUTPUT_DIR: ${{ runner.temp }}
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/run.ts 2>/dev/null
+
+      - name: Validate each result
+        run: |
+          python3 -m scripts.fabrica.pesquisa "$RUNNER_TEMP" /tmp/evidence
+
+      - name: Hand the plan to the apply job
+        run: |
+          set -euo pipefail
+          python3 -m scripts.fabrica.entrega plano "$RUNNER_TEMP/plan.json"
+          if jq -e 'any(.issues[]; .tag == "step")' "$RUNNER_TEMP/plan.json" >/dev/null; then
+            jq -r '.. | strings' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/etapas.txt"
+            python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/etapas.txt"
+          fi
+
+      - name: Upload the checked plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: explore-plan
+          path: ${{ runner.temp }}/plan.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Hand the screenshots to the apply job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: explore-evidence
+          path: ${{ runner.temp }}/checked-images/*.png
+          if-no-files-found: ignore
+
+      - name: Measure the agent job
+        id: medida
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          LOTE: ${{ needs.liberar.outputs.batch }}
+          SITUACAO: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          base=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
+          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+
+      - name: Upload counters only
+        if: always() && steps.medida.outputs.arquivo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fabrica-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.medida.outputs.arquivo }}
+          retention-days: 30
+
+  apply:
+    needs: [liberar, explore]
+    outputs:
+      transferred: ${{ steps.apply.outputs.transferred }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the screenshots from the explore job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: explore-evidence
+          path: /tmp/evidence
+          merge-multiple: true
+
+      - name: Download the checked plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: explore-plan
+          path: ${{ runner.temp }}/incoming
+
+      - name: Check the plan
+        env:
+          BATCH: ${{ needs.liberar.outputs.batch }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/incoming/plan.json" "$RUNNER_TEMP/plan.json"
+          [ -s "$RUNNER_TEMP/plan.json" ] || { echo "The explore run returned no plan." >&2; exit 1; }
+          python3 -m scripts.fabrica.entrega plano "$RUNNER_TEMP/plan.json"
+
+          jq -r --argjson batch "$BATCH" --arg etapa "${ETAPA:-agent:explore}" '
+            .issues as $plan
+            | [
+                (if ([$plan[].number] | sort) != $batch
+                 then "The plan needs exactly one entry for each of \($batch)."
+                 else empty end),
+
+                ($plan[] | select(.tag | IN("easy-call", "needs-a-human", "blocked", "step", "research") | not)
+                 | "#\(.number) has a tag this workflow does not know: \(.tag)."),
+
+                ($plan[] | select($etapa == "agent:research" and
+                  ((.tag != "step" or .kind != "research" or has("duplicate_of")) and .tag != "blocked"))
+                 | "Invalid research result."),
+
+                ($plan[] | select((.tag == "step") != has("material") or
+                                  (.tag == "step" and .route != "requested-step") or
+                                  (.route == "requested-step" and (.tag | IN("step", "needs-a-human") | not)))
+                 | "Invalid requested step."),
+
+                ($plan[] | select((.comment // "") | test("\\S") | not)
+                 | "#\(.number) has an empty comment."),
+
+                ($plan[] | select(.duplicate_of) | . as $dup
+                 | select([$plan[] | select(.number == $dup.duplicate_of and (.duplicate_of | not))] == [])
+                 | "#\(.number) is a duplicate of #\(.duplicate_of), which is not a surviving issue in this batch.")
+              ]
+            | .[]
+          ' "$RUNNER_TEMP/plan.json" > /tmp/problems.txt
+
+          if [ -s /tmp/problems.txt ]; then
+            echo "Refusing the plan. Nothing was written, and the finish job marks the batch agent:blocked." >&2
+            echo "::error::O plano não corresponde aos pedidos, rotas ou duplicatas do lote."
+            exit 1
+          fi
+
+      - name: Apply the plan
+        id: apply
+        env:
+          VERSOES: ${{ needs.liberar.outputs.versoes }}
+        run: |
+          set -euo pipefail
+          gh label create "needs-a-human" --color D93F0B \
+            --description "The factory stopped here" || true
+          gh label create "agent:implement" --color 5319E7 \
+            --description "Hand this issue to the implementer agent" || true
+
+          shopt -s nullglob
+
+          publish() {
+            if [ -n "$dup" ]; then
+              next="Closed as duplicate of #$dup."
+            elif [ "$tag" = "research" ]; then
+              python3 -m scripts.fabrica.estado issue "$n" agent:research
+              return
+            elif [ "$tag" = "step" ]; then
+              python3 -m scripts.fabrica.etapa "$n"
+              python3 -m scripts.fabrica.estado issue "$n" retirar agent:in-progress
+              return
+            elif [ "$tag" = "easy-call" ]; then
+              next="Easy call. Handed to the implementer. Nobody is being asked first."
+            elif [ "$(jq -r '.route' <<< "$entry")" = "requested-step" ]; then
+              next="Waiting for your answer. Only the step is authorized."
+            else
+              next="Stopped at \`$tag\`. Settle the open questions, then label \`agent:implement\` yourself."
+            fi
+
+            jq -r '.comment' <<< "$entry" > /tmp/comment.md
+            printf '\n\n---\n\n_%s_ [Logs](%s)\n' "$next" "$RUN_URL" >> /tmp/comment.md
+            attach=()
+            for png in /tmp/evidence/"$n"-*.png; do attach+=(--attach "$png"); done
+            gh issue comment "$n" --body-file /tmp/comment.md "${attach[@]}"
+
+            if [ -n "$dup" ]; then
+              python3 -m scripts.fabrica.estado issue "$n" retirar agent:in-progress
+              gh api --method PATCH "repos/$GH_REPO/issues/$n" \
+                -f state=closed -f state_reason=duplicate --silent
+            elif [ "$tag" = "easy-call" ]; then
+              python3 -m scripts.fabrica.estado issue "$n" agent:implement
+            else
+              python3 -m scripts.fabrica.estado issue "$n" needs-a-human
+            fi
+          }
+
+          if jq -e '(.issues | length > 0) and all(.issues[]; .stop == "quota")' "$RUNNER_TEMP/plan.json" >/dev/null; then
+            echo "quota=sim" >> "$GITHUB_OUTPUT"
+          fi
+          transferred="[]"
+          failed=" "
+          errors=0
+          for n in $(jq -r '.issues | sort_by([.duplicate_of != null, .number]) | .[].number' "$RUNNER_TEMP/plan.json"); do
+            entry="$(jq -c --argjson n "$n" '.issues[] | select(.number == $n)' "$RUNNER_TEMP/plan.json")"
+            dup="$(jq -r '.duplicate_of // empty' <<< "$entry")"
+            tag="$(jq -r '.tag' <<< "$entry")"
+            stop="$(jq -r '.stop // empty' <<< "$entry")"
+            if [ -n "$dup" ] && [[ "$failed" == *" $dup "* ]]; then stop=duplicate; fi
+            if [ -n "${VERSOES:-}" ] && ! NUMERO="$n" python3 -m scripts.fabrica.entrada vigente; then
+              stop=changed
+            fi
+            if [ "$stop" = quota ]; then
+              echo "::warning::Cota esgotada. Pedido de volta à fila."
+              gh label create agent:quota-probe --color C2E0C6 --description "Primeira tentativa após espera por cota" || true
+              gh label create "$ETAPA-queued" --color C2E0C6 --description "Espera cota do modelo" || true
+              python3 -m scripts.fabrica.cota_etapa "$n" "$(jq -r '.reset // 0' <<< "$entry")" || errors=1
+              failed+="$n "
+              continue
+            fi
+            if [ -z "$stop" ]; then
+              set +e
+              (set -e; publish)
+              status=$?
+              set -e
+              if [ "$status" = 0 ]; then
+                if gh issue view "$n" --json labels --jq '.labels[].name' | grep -qx agent:quota-probe; then
+                  gh issue edit "$n" --remove-label agent:quota-probe
+                fi
+                if [ -z "$dup" ] && [[ "$tag" = easy-call || "$tag" = research ]]; then
+                  transferred="$(jq -c --argjson n "$n" '. + [$n]' <<< "$transferred")"
+                  echo "transferred=$transferred" >> "$GITHUB_OUTPUT"
+                fi
+                continue
+              fi
+              stop=publish
+            fi
+            failed+="$n "
+            reason="$(python3 -m scripts.fabrica.pesquisa motivo "$stop")"
+            echo "::warning::Pesquisa interrompida: $reason."
+            python3 -m scripts.fabrica.estado issue "$n" agent:blocked || errors=1
+            gh issue comment "$n" --body "Pesquisa interrompida: $reason. Chief: confira a [execução]($RUN_URL) e o ramo antes de repetir. <!-- factory:status -->" || errors=1
+          done
+          if [ "$errors" != 0 ]; then
+            echo "::error::Falha ao registrar uma parada."
+            exit 1
+          fi
+
+      - name: Quota only
+        if: steps.apply.outputs.quota == 'sim'
+        run: echo "Lote sem entrega por cota. Não consome o teto diário."
+
+  finish:
+    needs: [liberar, explore, apply]
+    if: always() && needs.apply.result != 'success' && needs.liberar.outputs.batch != '' && needs.liberar.outputs.batch != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      BATCH: ${{ needs.liberar.outputs.batch }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Mark unfinished tickets on failure
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          TRANSFERRED: ${{ needs.apply.outputs.transferred || '[]' }}
+        run: |
+          for n in $(jq -r --argjson done "$TRANSFERRED" '. - $done | .[]' <<< "$BATCH"); do
+            gh issue view "$n" --json labels --jq '.labels[].name' \
+              | grep -qx "agent:in-progress" || continue
+            python3 -m scripts.fabrica.estado issue "$n" agent:blocked
+            gh issue comment "$n" --body \
+              "Explore run **failed** — [logs](${RUN_URL}). Check etapa/$n and the linked issue before retrying. Do not retry an existing branch. <!-- factory:status -->"
+          done

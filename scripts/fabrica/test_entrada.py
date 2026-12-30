@@ -39,7 +39,7 @@ class Entrada(unittest.TestCase):
 
     def test_o_conserto_conta_no_teto_onde_existir(self):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "PASTA", Path(pasta)):
-            for fluxo in entrada.FLUXOS[:3]:
+            for fluxo in entrada.FLUXOS[:-1]:
                 (Path(pasta) / fluxo).touch()
             self.assertNotIn("agent-implement-pr.yml", entrada.fluxos_da_casa())
             (Path(pasta) / "agent-implement-pr.yml").touch()

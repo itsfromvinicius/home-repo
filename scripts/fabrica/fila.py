@@ -106,10 +106,10 @@ def implementacao_ativa(eventos):
         if evento["event"] != "labeled":
             continue
         marca = evento["label"]["name"]
-        if marca in (IMPLEMENTAR, "agent:explore"):
+        if marca == IMPLEMENTAR or marca in estado.PEDIDOS:
             ultimo_pedido = marca
         if marca == ATIVA:
-            ativa = ultimo_pedido != "agent:explore"
+            ativa = ultimo_pedido not in estado.PEDIDOS
     return ativa
 
 

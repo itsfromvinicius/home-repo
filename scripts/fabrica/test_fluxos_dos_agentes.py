@@ -22,6 +22,8 @@ CHAVE = {"implement-pr": " && vars.FABRICA_REVISAO == 'ligada'"}
 
 def jobs(nome):
     partes, atual = {}, None
+    if nome == "explore":
+        nome = "etapa"
     texto = (RAIZ / f".github/workflows/agent-{nome}.yml").read_text(encoding="utf-8")
     for linha in texto.split("\njobs:\n")[1].split("\n"):
         if linha.startswith("  ") and linha[2:3].strip() and linha.endswith(":"):
@@ -154,7 +156,9 @@ class Fluxos(unittest.TestCase):
             _, partes = jobs(nome)
             with self.subTest(nome=nome):
                 self.assertIn(
-                    f"    if: vars.FABRICA_AGENTES == 'ligada'{CHAVE.get(nome, '')} && github.event.label.name == '{rotulo}'\n",
+                    f"    if: vars.FABRICA_AGENTES == 'ligada'{CHAVE.get(nome, '')} && github.event.label.name == '{rotulo}'\n"
+                    if nome != "explore"
+                    else "    if: vars.FABRICA_AGENTES == 'ligada' && github.event_name == 'issues' && (github.event.label.name == 'agent:explore' || github.event.label.name == 'agent:research')\n",
                     partes["liberar"],
                 )
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))

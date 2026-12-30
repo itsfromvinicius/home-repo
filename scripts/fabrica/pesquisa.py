@@ -14,6 +14,8 @@ MOTIVOS = {
     "secret": "possível segredo",
     "format": "material inválido ou campo reservado",
     "image": "imagem inválida",
+    "changed": "reserva, pedido ou dependências mudaram",
+    "quota": "cota do modelo esgotada",
     "publish": "falha na publicação",
 }
 
@@ -48,7 +50,7 @@ def motivo(item, falhas):
     if item.get("duplicate_of") in falhas:
         return "duplicate"
     if "stop" in item:
-        return item["stop"] if item["stop"] in ("timeout", "agent", "duplicate") else "format"
+        return item["stop"] if item["stop"] in ("timeout", "agent", "duplicate", "quota") else "format"
     try:
         conferir(item)
     except entrega.Segredo:
@@ -70,7 +72,10 @@ def isolar(item, origem, destino, falhas):
             codigo = "image"
     falhas.add(numero)
     print(f"::warning::Pesquisa recusada: {MOTIVOS[codigo]}.")
-    return {"number": numero, "tag": "blocked", "stop": codigo, "comment": "Pesquisa interrompida."}
+    parada = {"number": numero, "tag": "blocked", "stop": codigo, "comment": "Pesquisa interrompida."}
+    if codigo == "quota" and type(item.get("reset")) is int:
+        parada["reset"] = item["reset"]
+    return parada
 
 
 def separar(pasta, origem):

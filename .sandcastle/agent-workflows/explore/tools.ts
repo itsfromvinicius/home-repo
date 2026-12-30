@@ -32,8 +32,19 @@ const hasBlocks = (event: any) => Array.isArray(event?.message?.content) && even
 const isCall = (type: string, block: any) =>
   type === "assistant" && block.type === "tool_use" && typeof block.id === "string";
 
-export function signals(line: string): Signal[] {
+function quota(event: any) {
+  return (
+    (event?.type === "assistant" && event.error === "rate_limit") ||
+    (event?.type === "rate_limit_event" && event.rate_limit_info?.status === "rejected")
+  );
+}
+
+export function signals(line: string): (Signal | { quota: true; reset?: number })[] {
   const event = parse(line);
+  if (quota(event)) {
+    const reset = event.rate_limit_info?.resetsAt;
+    return Number.isSafeInteger(reset) && reset > 0 ? [{ quota: true, reset }] : [{ quota: true }];
+  }
   if (!hasBlocks(event)) return [];
   const result: Signal[] = [];
   for (const block of event.message.content) {

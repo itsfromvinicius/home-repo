@@ -1,0 +1,110 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from scripts.fabrica import entrada, estado, fila, porteiro
+from scripts.fabrica.test_etapa import exemplo
+from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
+from scripts.fabrica import test_lote_etapas
+
+
+class Research(unittest.TestCase):
+    def test_duas_entradas_uma_reserva_e_filas_independentes(self):
+        for nome in ("explore", "research"):
+            marca = "agent:" + nome
+            self.assertIn(marca, estado.ESTADOS)
+            self.assertIn(marca, porteiro.DE_ISSUE)
+            self.assertIn(f"agent-{nome}.yml", entrada.fluxos_da_casa())
+            texto = (RAIZ / f".github/workflows/agent-{nome}.yml").read_text()
+            self.assertIn("uses: ./.github/workflows/agent-etapa.yml", texto)
+            self.assertIn(f"github.event.label.name == '{marca}'", texto)
+            self.assertNotIn("secrets: inherit", texto)
+        texto, partes = jobs("etapa")
+        self.assertIn("github.event.label.name", texto.split("jobs:")[0])
+        self.assertIn("group: fabrica-reserva-etapa", partes["liberar"])
+        self.assertNotIn("group: fabrica-reserva-etapa", partes["explore"])
+
+    def test_pesquisa_nao_ocupa_vaga_de_implementacao(self):
+        for marca in ("agent:research", "agent:research-queued", "agent:explore-queued"):
+            eventos = [{"event": "labeled", "label": {"name": n}} for n in (marca, estado.ATIVA)]
+            self.assertFalse(fila.implementacao_ativa(eventos))
+
+    def test_triagem_separa_pesquisa_sem_parar_etapas_antigas(self):
+        for tipo in ("research", "prototype", "benchmark", "grilling"):
+            item = {"labels": [{"name": "agent:explore"}, {"name": "wayfinder:" + tipo}]}
+            destino = "agent:research" if tipo == "research" else "agent:explore"
+            self.assertEqual(entrada.destino(item, "agent:explore"), destino)
+            for marca in (estado.ATIVA, estado.BLOQUEIO, estado.PESSOA, "agent:implement"):
+                self.assertIsNone(
+                    entrada.destino(dict(item, labels=item["labels"] + [{"name": marca}]), "agent:explore")
+                )
+
+    def test_nao_gasta_outra_sessao_se_o_ramo_exato_ja_existe(self):
+        item = {"number": 12, "state": "open", "labels": [{"name": "agent:research"}]}
+        with (
+            patch.object(entrada, "candidatas", return_value=[12]),
+            patch.object(entrada, "livre", return_value=True),
+            patch.object(entrada, "ler_issue", return_value=item) as ler,
+            patch.object(
+                entrada,
+                "gh",
+                side_effect=[item, [{"ref": "refs/heads/etapa/12"}], item, [{"ref": "refs/heads/etapa/123"}]],
+            ),
+        ):
+            self.assertEqual(list(entrada.pedidos_livres("a/b", "agent:research")), [])
+            ler.assert_not_called()
+            self.assertEqual(list(entrada.pedidos_livres("a/b", "agent:research")), [("agent:research", item)])
+
+    def test_so_publica_versao_reservada_sem_pendencia(self):
+        item = {"title": "Pedido", "comments": []}
+        env = dict(NUMERO="12", GITHUB_REPOSITORY="a/b", VERSOES=json.dumps({12: entrada.versao(item)}))
+        atual = {"state": "open", "labels": [{"name": estado.ATIVA}]}
+        with (
+            patch.object(entrada, "gh", return_value=atual),
+            patch.object(entrada, "ler_issue", return_value=item),
+            patch.object(entrada, "livre", return_value=True) as livre,
+        ):
+            entrada.vigente(env)
+            livre.return_value = False
+            with self.assertRaises(SystemExit):
+                entrada.vigente(env)
+            livre.return_value = True
+            item["comments"].append("mudou")
+            with self.assertRaises(SystemExit):
+                entrada.vigente(env)
+            item["comments"].clear()
+            atual["labels"].append({"name": estado.PESSOA})
+            with self.assertRaises(SystemExit):
+                entrada.vigente(env)
+
+    def test_cota_nao_troca_etapa_nem_chama_implementacao(self):
+        caso = test_lote_etapas.Lote()
+        self.addCleanup(caso.doCleanups)
+        caso.setUp()
+        caso.ambiente["ETAPA"] = "agent:research"
+        caso.plano.write_text(
+            json.dumps(
+                {
+                    "issues": [
+                        dict(number=11, tag="blocked", stop="quota", reset=1800000000, comment="Sem cota"),
+                        exemplo(),
+                    ]
+                }
+            )
+        )
+        feito = caso.passo("Validate each result")
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        parada, pronta = json.loads(caso.plano.read_text())["issues"]
+        self.assertEqual((parada["stop"], parada["reset"]), ("quota", 1800000000))
+        self.assertEqual(pronta, exemplo())
+        self.assertIn("cota", feito.stdout)
+        self.assertIn('scripts.fabrica.cota_etapa "$n"', caso.partes["apply"])
+
+    def test_publicador_rejeita_saida_de_outra_etapa(self):
+        caso = test_lote_etapas.Lote()
+        self.addCleanup(caso.doCleanups)
+        caso.setUp()
+        caso.ambiente.update(ETAPA="agent:research", BATCH="[12]")
+        for item in (exemplo("prototype"), {"number": 12, "tag": "easy-call", "comment": "ok"}):
+            caso.plano.write_text(json.dumps({"issues": [item]}))
+            self.assertNotEqual(caso.passo("Check the plan").returncode, 0)

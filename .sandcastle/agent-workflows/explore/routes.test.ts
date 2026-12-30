@@ -7,7 +7,7 @@ import { explorePlanSchema } from "./plan-schema";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
-const workflow = read(".github/workflows/agent-explore.yml");
+const workflow = read(".github/workflows/agent-etapa.yml");
 const prompt = read(".sandcastle/agent-workflows/explore/prompt.md").replace(/\s+/g, " ");
 
 const step = (name: string) => {

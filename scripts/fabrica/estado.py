@@ -4,7 +4,9 @@ import sys
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
-ESTADOS = {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:explore", "agent:implement", "agent:review"}
+ETAPAS = {"agent:explore", "agent:research"}
+PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
+ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
 
 
 def trocar(atuais, novo, escrever, *, conflito=False):

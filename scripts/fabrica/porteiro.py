@@ -2,7 +2,7 @@ import re
 
 from scripts.fabrica.agente import PERMISSOES
 
-DE_ISSUE = ("agent:implement", "agent:explore")
+DE_ISSUE = ("agent:implement", "agent:explore", "agent:research")
 DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"

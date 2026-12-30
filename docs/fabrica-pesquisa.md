@@ -1,15 +1,19 @@
 # Pesquisa por pedido
 
-Aplique `agent:explore` na issue. Cada disparo espera sua vez (até 100 pendentes no GitHub). A recusa de um disparo não substitui outro. Só depois de autorizado o fluxo relê todas as páginas de issues abertas com a etiqueta. Não há corte pelo tamanho do lote.
+Para buscar fontes, comparar documentos ou apurar um fato, use `agent:research`. Research só entrega pesquisa, nunca implementação, protótipo ou fechamento de duplicata. Para triagem, use `agent:explore`. Com `wayfinder:research` a triagem transfere para Research sem chamar o modelo. Protótipo, benchmark e entrevista continuam pelo Explore até terem fluxo próprio.
+
+Cada entrada chama `agent-etapa.yml` e tem sua própria fila (até 100 disparos pendentes no GitHub por entrada). Só a admissão e a reserva são comuns. A recusa de um disparo não substitui outro. Só depois de autorizado o fluxo relê todas as páginas de issues abertas com a etiqueta. Não há corte pelo tamanho do lote.
 
 O agente recebe só o login do modelo e trabalha com pedidos públicos em repo público. Não envie listas privadas ao runner. Actions confere segredos, não nomes. Na VPS vale a trava completa.
 
 ## Se parar
 
-Abra o log de Explore. Cada chamada de ferramenta tem seis minutos e cada subagente, doze, mesmo com saída contínua. O relógio começa no pedido da ferramenta no fluxo de eventos do modelo. O log mostra etapa, nome de uma lista fixa e duração, sem argumentos, respostas nem identificadores de chamada.
+Quando o modelo indica cota esgotada, as tarefas atingidas e as ainda não iniciadas voltam à fila da própria etapa (`agent:explore-queued` ou `agent:research-queued`). A Fábrica comenta o motivo. A etiqueta de espera não dispara nova execução. O relógio de dez minutos do promotor testa uma tarefa após a renovação informada. Sem horário, tenta em 1 h, 5 h e 24 h desde a primeira recusa. Só uma tarefa testa a cota por vez. Após três recusas nas retomadas, o chief recebe o aviso na issue e confere a cota antes de liberar a fila. Um lote recusado inteiro por cota não consome o teto diário. Não use `agent:queued`: ela é da implementação.
 
-Até três pesquisas rodam juntas. Cada uma tem até 24 minutos. No minuto 39 do job, contando a preparação, a Fábrica encerra as pendentes e reserva o restante dos 45 minutos para conferir e enviar as prontas. Uma perda do runner antes do envio ainda pode perder o plano.
+Abra o log da etapa. Cada chamada de ferramenta tem seis minutos e cada subagente, doze, mesmo com saída contínua. O relógio começa no pedido da ferramenta no fluxo de eventos do modelo. O log mostra etapa, nome de uma lista fixa e duração, sem argumentos, respostas nem identificadores de chamada.
 
-Cada [etapa](fabrica.md#etapa-pedida) entrega pergunta, método, comandos, saída bruta, resultado e limites. Fotos de etapa não seguem no artefato. Uma recusa por segredo, campo reservado ou material inválido substitui só o item por uma parada, sem reproduzir o conteúdo. Outro job confere o plano e publica. Duplicata sem destino confirmado fica aberta.
+Cada entrada ocupa até duas sessões simultâneas, quatro no total. Antes de mudar `sessions` em `explore/batch.ts`, confira espera, cota e falhas. Cada uma tem até 24 minutos. No minuto 39 do job, contando a preparação, a Fábrica encerra as pendentes e reserva o restante dos 45 minutos para conferir e enviar as prontas. Uma perda do runner antes do envio ainda pode perder o plano.
+
+Cada [etapa](fabrica.md#etapa-pedida) entrega pergunta, método, comandos, saída bruta, resultado e limites. Fotos de etapa não seguem no artefato. Uma recusa por segredo, campo reservado ou material inválido substitui só o item por uma parada, sem reproduzir o conteúdo. Outro job confere o plano, a reserva, o conteúdo do pedido e as dependências antes de publicar. Duplicata sem destino confirmado fica aberta.
 
 Se a issue receber `agent:blocked`, o chief confere o motivo no comentário, o ramo e os pedidos já abertos antes de decidir se repete. Não remova uma parada independente.
