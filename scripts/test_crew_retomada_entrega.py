@@ -344,7 +344,7 @@ class LimiteECancelamento(Entrega):
         self.voltas(1)
         self.assertEqual(self.retomadas(), [])
         self.assertNotIn("pendente", self.registro())
-        self.estado(state="idle", turns=0)
+        self.herdr.write_state(self.crew.read_meta("t-job")["pane"], "idle", 0)
         self.voltas()
         self.assertEqual((self.herdr.launched, self.retomadas()), (abertos, []))
 
