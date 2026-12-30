@@ -5,9 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scripts.fabrica.atualiza_git import IDENTIDADE
+from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import com_veredito
+from scripts.freios.registro_da_pr import com_veredito, grave
 from scripts.freios.registro_texto import falta_do_head
 
 ACHADOS = "/tmp/achados.json"
@@ -44,6 +46,25 @@ def conferir_coerencia(parecer, texto, limpo):
         raise Recusa("o parecer se contradiz: o texto, os dados e a conta dos achados não dão o mesmo resultado")
 
 
+def arquivos_do_revisor(pasta, inicial, ponta):
+    pacote = git("bundle", "list-heads", str(pasta / "commits.bundle"), "HEAD").split()
+    if pacote != [ponta, "HEAD"]:
+        raise Recusa("a ponta não é a entregue pela revisão")
+    faixa = f"{inicial}..{ponta}"
+    anterior = inicial
+    formato = "--format=%H%x00%P%x00%an%x00%ae%x00%cn%x00%ce"
+    identidade = [IDENTIDADE[f"GIT_{quem}_{campo}"] for quem in ("AUTHOR", "COMMITTER") for campo in ("NAME", "EMAIL")]
+    for linha in git("log", "--reverse", formato, faixa).splitlines():
+        atual, *origem = linha.split("\0")
+        if origem != [anterior, *identidade]:
+            raise Recusa("histórico alheio ao conserto do revisor")
+        anterior = atual
+    if inicial == ponta or anterior != ponta:
+        raise Recusa("a revisão não entregou essa sequência de commits")
+    nomes = git("log", "--format=", "--name-only", "--no-renames", "-z", faixa)
+    return set(nomes.split("\0")) - {""}
+
+
 def registrador(ambiente, parecer, *extra):
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--achados", ACHADOS]
     quem = [
@@ -52,7 +73,15 @@ def registrador(ambiente, parecer, *extra):
         "--revisor",
         f"agent-review (execução {ambiente['GITHUB_RUN_ID']})",
     ]
-    qual = ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["HEAD_SHA"], "--risco", parecer["risk"]]
+    ponta = ambiente.get("LEFT_SHA", ambiente["HEAD_SHA"])
+    qual = ["--pr", ambiente["PR_NUMBER"], "--head", ponta, "--risco", parecer["risk"]]
+    if ponta != ambiente["HEAD_SHA"]:
+        nota = Path(ACHADOS).with_suffix(".md")
+        nota.write_text(
+            f"SHA inicial lido: {ambiente['HEAD_SHA']}. Os commits seguintes são do próprio revisor.",
+            encoding="utf-8",
+        )
+        qual.extend(["--nota", str(nota)])
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
     return subprocess.run(
@@ -65,10 +94,15 @@ def head_e_registros(ambiente):
     return pr["head"], com_veredito(pr["registros"])
 
 
+def ponta_da_revisao(ambiente, pasta):
+    head = ambiente["LEFT_SHA"]
+    if not parecer_da_ponta(pasta, head):
+        raise Recusa("parecer incompatível com a entrega")
+    return head
+
+
 def registrar(ambiente, pasta):
-    head = ambiente["HEAD_SHA"]
-    if ambiente["LEFT_SHA"] != head:
-        return "A revisão fez commit: quem aprova é a próxima, que lê só a diferença."
+    inicial, head = ambiente["HEAD_SHA"], ponta_da_revisao(ambiente, pasta)
     if head_e_registros(ambiente)[0] != head:
         return "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
     parecer = json.loads((pasta / "review-findings.json").read_text(encoding="utf-8"))
@@ -77,6 +111,16 @@ def registrar(ambiente, pasta):
     if len(ensaio) != 1:
         raise Recusa("o registrador não aceitou os achados deste parecer")
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), ensaio == ["CLEAN"])
+    if inicial != head:
+        if ensaio == ["FINDINGS"]:
+            return "FINDINGS: o conserto deixou pendências."
+        if grave(arquivos_do_revisor(pasta, inicial, head)):
+            cliente = Cliente(ambiente)
+            caminho = f"issues/{ambiente['PR_NUMBER']}"
+            motivo = "Correção do revisor em arquivo grave: aguarda conferência do chief."
+            cliente.pedir("POST", f"{caminho}/labels", {"labels": ["agent:blocked"]})
+            cliente.pedir("POST", f"{caminho}/comments", {"body": motivo})
+            return motivo
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
         raise Recusa("o registrador não confirmou a publicação")

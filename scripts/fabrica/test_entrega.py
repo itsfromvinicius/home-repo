@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.fabrica import entrega
+from scripts.fabrica import entrega, registro_do_revisor
+from scripts.fabrica.atualiza_git import IDENTIDADE
 
 FALSO = "ghp_" + "a1B2c3D4e5F6" * 3
 
@@ -28,7 +29,12 @@ class Entrega(unittest.TestCase):
         }
         cwd = Path.cwd() if (Path.cwd() / ".git").is_dir() and self.raiz in Path.cwd().parents else self.raiz
         return subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, text=True, check=True, env={**os.environ, **nomes}
+            ["git", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, **getattr(self, "identidade", nomes)},
         ).stdout.strip()
 
     def commit(self, nome, texto):
@@ -45,6 +51,46 @@ class Entrega(unittest.TestCase):
 
     def saida(self):
         return (self.raiz / "saida").read_text(encoding="utf-8")
+
+    def test_conserto_linear_inclui_ate_arquivo_restaurado(self):
+        self.identidade = IDENTIDADE
+        self.git("switch", "-c", "outro")
+        alheio = self.commit("outro.txt", "um")
+        self.git("switch", "main")
+        meio = self.commit("scripts/freios/graves.py", "um")
+        self.git("rm", "scripts/freios/graves.py")
+        novo = self.commit("b.txt", "dois")
+        self.passar()
+        pacote = self.raiz / "pacote"
+        arquivos = registro_do_revisor.arquivos_do_revisor(pacote, self.base, novo)
+        self.assertEqual({"scripts/freios/graves.py", "b.txt"}, set(arquivos))
+        with self.assertRaises(registro_do_revisor.Recusa):
+            registro_do_revisor.arquivos_do_revisor(pacote, self.base, meio)
+        with self.assertRaises(registro_do_revisor.Recusa):
+            registro_do_revisor.arquivos_do_revisor(pacote, novo, novo)
+        self.git("fetch", str(self.raiz / "origem"), "outro")
+        with self.assertRaises(registro_do_revisor.Recusa):
+            registro_do_revisor.arquivos_do_revisor(pacote, alheio, novo)
+
+    def test_commit_alheio_entre_a_leitura_e_o_conserto_nao_vale(self):
+        self.commit("outra.txt", "texto")
+        self.identidade = IDENTIDADE
+        novo = self.commit("b.txt", "dois")
+        self.passar()
+        with self.assertRaises(registro_do_revisor.Recusa):
+            registro_do_revisor.arquivos_do_revisor(self.raiz / "pacote", self.base, novo)
+
+    def test_merge_no_conserto_nao_vale(self):
+        self.identidade = IDENTIDADE
+        self.git("switch", "-c", "lado")
+        self.commit("lado.txt", "texto")
+        self.git("switch", "main")
+        self.commit("b.txt", "dois")
+        self.git("merge", "--no-edit", "lado")
+        novo = self.git("rev-parse", "HEAD")
+        self.passar()
+        with self.assertRaises(registro_do_revisor.Recusa):
+            registro_do_revisor.arquivos_do_revisor(self.raiz / "pacote", self.base, novo)
 
     def test_os_commits_chegam_ao_job_limpo(self):
         novo = self.commit("b.txt", "dois\n")

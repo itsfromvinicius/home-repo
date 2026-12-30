@@ -255,7 +255,7 @@ jobs:
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
           status=0
-          python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT" || status=$?
+          python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT" revisao || status=$?
           cp /tmp/delivery/review-verdict.md /tmp/review-verdict.md
           exit "$status"
 
