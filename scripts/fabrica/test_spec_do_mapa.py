@@ -56,6 +56,7 @@ class GitHub:
         self.geracoes = 0
         self.issues = [
             {
+                "id": 1010,
                 "number": 10,
                 "state": "open",
                 "title": "Guardar [arquivos]",
@@ -206,6 +207,11 @@ class SpecDoMapa(unittest.TestCase):
         self.assertIn(f"filha aberta: {URL}/22", api.comentarios[0])
         self.assertEqual(api.geracoes, 0)
         self.assertEqual(api.issues[1:], [outra])
+
+    def test_spec_nasce_filha_pelo_id_do_mapa(self):
+        github = GitHub()
+        etiquetar(github)
+        self.assertEqual(github.specs[0].get("parent_issue_id"), 1010)
 
     def test_repetir_a_etiqueta_nao_cria_a_segunda_spec(self):
         github = GitHub()

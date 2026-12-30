@@ -161,7 +161,7 @@ def publicar(cliente, mapa, dados, ambiente):
         or corpo.count("<!-- perguntas-da-spec:") != bool(perguntas)
     ):
         raise Recusa("tamanho ou identificação da spec inválidos")
-    nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo})
+    nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo, "parent_issue_id": mapa["id"]})
     link = f"https://github.com/{cliente.repositorio}/issues/{nova['number']}"
     if perguntas:
         try:
