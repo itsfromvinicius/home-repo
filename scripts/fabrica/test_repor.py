@@ -188,6 +188,14 @@ class Repor(unittest.TestCase):
                 self.agenda()
                 self.assertFalse(self.edicoes())
 
+    def test_conserto_em_curso_impede_a_reposicao(self):
+        self.r[FIX] = pagina(rodada("in_progress"))
+        self.agenda()
+        self.assertFalse(self.edicoes())
+        self.r[FIX] = pagina(rodada("completed"))
+        self.agenda()
+        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
+
     def test_falha_da_api_nao_repoe(self):
         self.api.trocar_depois(ROTA, ErroDoGitHub("indisponível"))
         with self.assertRaisesRegex(ErroDoGitHub, "indisponível"):
