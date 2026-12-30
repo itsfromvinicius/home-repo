@@ -2,10 +2,10 @@ import unittest
 from unittest.mock import patch
 
 from scripts.fabrica import cadeia, divisao
-from scripts.fabrica.simulador import Interrompido, Simulador
+from scripts.fabrica.simulador import ROBO, Interrompido, Simulador
 from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, PAI, GitHub
 
-BOT = {"login": "github-actions[bot]", "id": 41898282}
+BOT = dict(ROBO, id=41898282)
 MAPA = "issues/1"
 ANTES = "2026-12-30T09:54:42Z"
 FECHO = "2026-12-30T09:54:43Z"
@@ -95,6 +95,15 @@ class Cadeia(unittest.TestCase):
 
     def estados(self, spec, mapa):
         self.assertEqual((self.r[PAI]["state"], self.r[MAPA]["state"]), (spec, mapa))
+
+    def test_alvo_muda_entre_o_primeiro_get_e_a_lista_atualizada(self):
+        self.r["issues/3"].update(state="open", state_reason="reopened", closed_at=None)
+        self.api.trocar_depois("issues/3", lambda _: self.api.concluir(3))
+        with self.assertRaisesRegex(RuntimeError, "cadeia mudou"):
+            cadeia.reconciliar(self.api, 3)
+        self.assertFalse(self.api.efeitos)
+        cadeia.reconciliar(self.api, 3)
+        self.estados("closed", "closed")
 
     def test_get_diverge_da_lista_mesmo_quando_nao_e_o_alvo(self):
         for n in (3, 4):

@@ -106,6 +106,8 @@ it.each([
   { ...spec, extra: true },
   { ...spec, historias: [] },
   { ...spec, historias: ["Como autor, quero ler."] },
+  { ...spec, historias: ["Como autor, quero ler\npara revisar."] },
+  { ...spec, decisoes: [{ ...citation, origem: "fonte\noutra" }] },
   { ...spec, problema: "   " },
   { ...spec, decisoes: [] },
   { ...spec, decisoes: [{ origem: "fonte", trecho: "decisão" }] },
