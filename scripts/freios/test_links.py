@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from scripts.freios import links
 from scripts.freios.apoio_de_teste import contexto_de_memoria
@@ -32,6 +33,37 @@ class TesteDosLinks(unittest.TestCase):
     def test_link_dentro_de_codigo_fica_fora(self):
         texto = "`[a](nada.md)`\n\n```\n[b](nada.md)\n```\n\n~~~md\n[c](nada.md)\n~~~\n"
         self.assertEqual(self.verificar({"a.md": texto}), [])
+
+    def test_exemplo_da_1072_nao_exige_as_skills(self):
+        texto = "> ```\n> `./a/SKILL.md`\n> ```\n\n    `./b/SKILL.md`\n"
+        self.assertEqual(self.verificar({"a.md": texto}), [])
+
+    def test_codigo_na_lista_ou_citacao_nao_esconde_a_prosa_seguinte(self):
+        for bloco in (
+            "- ```\n  [x](nada.md)\n  ```",
+            "> > ~~~\n> > [x](nada.md)\n> > ~~~",
+            "- item\n\n      [x](nada.md)",
+        ):
+            with self.subTest(bloco=bloco):
+                texto = bloco + "\n[y](falta.md) `./b/SKILL.md`"
+                self.assertEqual([a.linha for a in self.verificar({"a.md": texto})], [4, 4])
+
+    def test_recuo_de_continuacao_nao_e_codigo(self):
+        for inicio in ("prosa\n", "- item\n\n", "10. item\n\n", "> prosa\n"):
+            with self.subTest(inicio=inicio):
+                texto = inicio + "    [x](nada.md) `./b/SKILL.md`"
+                self.assertEqual(len(self.verificar({"a.md": texto})), 2)
+
+    def test_sem_leitura_segura_cobra_ate_os_exemplos(self):
+        texto = "```\n[x](nada.md) `./a/SKILL.md`\n```"
+        with patch.dict("sys.modules", markdown_it=None):
+            self.assertEqual([a.linha for a in self.verificar({"a.md": texto})], [2, 2])
+        with patch("markdown_it.MarkdownIt.parse", side_effect=ValueError):
+            self.assertEqual([a.linha for a in self.verificar({"a.md": texto})], [2, 2])
+
+    def test_separador_unicode_nao_desloca_a_cerca_sobre_um_link(self):
+        texto = "ab\u2028cd\n[x](real.md)\n```\nabc\n```"
+        self.assertEqual([a.linha for a in self.verificar({"a.md": texto})], [3])
 
     def test_texto_depois_do_bloco_de_codigo_volta_a_valer(self):
         texto = "```\n[b](nada.md)\n```\n[c](falta.md)\n"

@@ -4,7 +4,6 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from scripts.freios.contexto import Achado
-from scripts.freios.registro_texto import proxima_cerca
 
 ID = "links"
 TITULO = "Links relativos e caminhos explícitos de SKILL.md entre crases nos .md precisam existir no git"
@@ -12,7 +11,6 @@ CONSERTO = (
     "Corrija o caminho do link, ou crie o arquivo para o qual ele aponta. "
     "O caminho parte da pasta do .md. Entre crases, .agents/skills/ e .claude/skills/ partem da raiz do git."
 )
-CERCA = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 TRECHO = re.compile(r"(?<![\\`])(`+)(?!`)(.*?)(?<!`)\1(?!`)")
 CAMINHO_DE_SKILL = re.compile(r"(?:\.(?:agents|claude)/skills/|\.\.?/)(?:[\w.-]+/)*SKILL\.md")
 CODIGO_EM_LINHA = re.compile(r"(`+)[^`\n]*?\1")
@@ -21,15 +19,23 @@ LINK_DE_REFERENCIA = re.compile(r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?(\S+?)>?(?:[ \
 ESQUEMA = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
+def _linhas_de_codigo(texto):
+    if re.search(r"[\v\f\x1c-\x1e\x85\u2028\u2029]", texto):
+        return set()
+    try:
+        from markdown_it import MarkdownIt
+
+        blocos = MarkdownIt("commonmark").disable("inline").parse(texto)
+        return {i for bloco in blocos if bloco.type in ("fence", "code_block") for i in range(*bloco.map)}
+    except Exception:
+        return set()
+
+
 def linhas_de_prosa(texto):
-    cerca = None
-    for numero, linha in enumerate(texto.splitlines(), 1):
-        marca = CERCA.match(linha)
-        if cerca is None and marca and marca[1].startswith("`") and "`" in linha[marca.end() :]:
-            marca = None
-        if not marca and cerca is None:
-            yield numero, linha
-        cerca = proxima_cerca(cerca, marca, linha)
+    codigo = _linhas_de_codigo(texto)
+    for i, linha in enumerate(texto.splitlines()):
+        if i not in codigo:
+            yield i + 1, linha
 
 
 def sem_codigo(texto):

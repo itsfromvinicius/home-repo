@@ -7,7 +7,6 @@ Fail = None
 crew = None
 
 VOLTA_ATRAS = 8_000_000
-ZERO = dict(chief_leu_at=None, andamento_at=None, feita_at=None)
 PASSOS = (("chief_leu_at", "Chief leu"), ("andamento_at", "Em andamento"), ("feita_at", "Feita"))
 LEITURA = dict(caminho=None, ate=0, entraram=set(), lidos={})
 

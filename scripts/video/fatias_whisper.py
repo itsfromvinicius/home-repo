@@ -19,10 +19,6 @@ USO = """Põe em cada frase do dados.json do treino o campo "whisper": o tempo d
 Os áudios próprios das fatias (voz/fatias/*.mp3) levam o campo "whisper" no arquivo .json ao lado. Só mede o que ainda não tem o campo (ou tudo, com --refazer). Roda sob systemd-run com teto de 4 GB, nice 19 e 2 threads, uma frase por vez."""
 
 
-class ErroDeMedida(Exception):
-    pass
-
-
 def _frases(dados):
     for cena in dados.get("cenas", []):
         for ponto in cena.get("pontos", []):
@@ -77,7 +73,10 @@ def medir_lote(motor, pasta, relativos):
     from scripts.video import audio, transcricao
 
     with audio.pasta_de_trabalho() as trabalho:
-        wavs = [audio.extrair(os.path.join(pasta, r), os.path.join(trabalho, f"{k}.wav"), faixa=0) for k, r in enumerate(relativos)]
+        wavs = [
+            audio.extrair(os.path.join(pasta, r), os.path.join(trabalho, f"{k}.wav"), faixa=0)
+            for k, r in enumerate(relativos)
+        ]
         inicios = _juntar(wavs, os.path.join(trabalho, "lote.wav"))
         palavras = transcricao.transcrever(motor, os.path.join(trabalho, "lote.wav"))
     fins = [*inicios[1:], float("inf")]
@@ -94,7 +93,7 @@ def medir_lote(motor, pasta, relativos):
 def medir_clips(dados, pasta, motor, refazer=False):
     faltam = [r for r in _clips(dados) if refazer or not _lateral(pasta, r).get("whisper")]
     for k in range(0, len(faltam), CLIPS_POR_LOTE):
-        lote = faltam[k:k + CLIPS_POR_LOTE]
+        lote = faltam[k : k + CLIPS_POR_LOTE]
         for relativo, palavras in zip(lote, medir_lote(motor, pasta, lote)):
             palavras = palavras or medir_lote(motor, pasta, [relativo])[0]
             _guardar_lateral(pasta, relativo, {**_lateral(pasta, relativo), "whisper": palavras})
@@ -115,7 +114,15 @@ def medir(dados, pasta, motor, opcoes=(False, None)):
 
 
 def comando(caminho, refazer):
-    return [*TETO_DO_WHISPER, sys.executable, "-m", "scripts.video.fatias_whisper", "--aqui", caminho, *(["--refazer"] if refazer else [])]
+    return [
+        *TETO_DO_WHISPER,
+        sys.executable,
+        "-m",
+        "scripts.video.fatias_whisper",
+        "--aqui",
+        caminho,
+        *(["--refazer"] if refazer else []),
+    ]
 
 
 def guardar(caminho, dados):
@@ -136,10 +143,14 @@ def rodar_aqui(caminho, refazer):
 
 def main(argv=None):
     saida_utf8.configurar()
-    analisador = argparse.ArgumentParser(prog="fatias_whisper", description=USO, formatter_class=argparse.RawDescriptionHelpFormatter)
+    analisador = argparse.ArgumentParser(
+        prog="fatias_whisper", description=USO, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     analisador.add_argument("dados", help="dados.json do treino (os áudios ficam ao lado dele)")
     analisador.add_argument("--refazer", action="store_true", help="mede de novo também as frases que já têm o campo")
-    analisador.add_argument("--aqui", action="store_true", help="roda neste processo, sem o teto de memória (uso interno)")
+    analisador.add_argument(
+        "--aqui", action="store_true", help="roda neste processo, sem o teto de memória (uso interno)"
+    )
     argumentos = analisador.parse_args(argv)
     if argumentos.aqui:
         return rodar_aqui(argumentos.dados, argumentos.refazer)

@@ -105,9 +105,17 @@ def trecho_da_secao(linhas, nome):
     return linhas[inicio + 1 : fim_da_secao(linhas, inicio)]
 
 
-def valores_de(textos, campo):
+def _valores(textos, campo):
     pares = (texto.split(":", 1) for texto in textos if ":" in texto)
-    return [valor.strip() for nome, valor in pares if valor.strip() and igual(nome, campo)]
+    return [valor.strip() for nome, valor in pares if igual(nome, campo)]
+
+
+def valores_de(textos, campo):
+    return [valor for valor in _valores(textos, campo) if valor]
+
+
+def valores_distintos(textos, campo):
+    return list(dict.fromkeys(_valores(textos, campo)))
 
 
 def hexas_de(textos):
@@ -120,10 +128,12 @@ def falta_do_head(textos, head, o_que):
         return None
     hexas = hexas_de(valores)
     if head in hexas:
-        return f"{o_que} tem na linha \"Head:\" mais do que o SHA do head (uma linha por SHA, só os 40 caracteres)"
+        return f'{o_que} tem na linha "Head:" mais do que o SHA do head (uma linha por SHA, só os 40 caracteres)'
     outro = next((hexa for hexa in hexas if SHA_INTEIRO.match(hexa)), None)
     if outro:
-        return f"{o_que} é do commit {outro}, que não é o head (o head mudou: o que valia para o commit anterior não vale)"
+        return (
+            f"{o_que} é do commit {outro}, que não é o head (o head mudou: o que valia para o commit anterior não vale)"
+        )
     if any(len(hexa) >= 7 and head.startswith(hexa) for hexa in hexas):
         return f"{o_que} tem o SHA do head abreviado; escreva os 40 caracteres"
-    return f"{o_que} não tem a linha \"Head:\" com o SHA do head"
+    return f'{o_que} não tem a linha "Head:" com o SHA do head'

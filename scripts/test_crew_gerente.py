@@ -101,9 +101,6 @@ class FilaPorFrente(GerenteCase):
 
 
 class SoExcecaoAcorda(GerenteCase):
-    def rodar_a_fila(self):
-        self.crew.module("crew_fila").rodada()
-
     def excecoes(self, folga, minutos, saiu=False):
         with self.daqui_a(minutos):
             self.gerente.excecoes([dict(name="t-x", espera="por quê")], saiu, dict(folga=folga, motivo="memória"))

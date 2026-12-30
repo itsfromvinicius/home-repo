@@ -54,11 +54,18 @@ jobs:
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada liberar
 
+      - name: Read the ticket
+        id: ticket
+        if: steps.liberar.outputs.liberado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.entrada ticket
+
       - name: Explain an unused request
-        if: steps.liberar.outputs.motivo && github.run_attempt == 1
+        if: (steps.liberar.outputs.motivo || steps.ticket.outputs.motivo) && github.run_attempt == 1
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-          MOTIVO: ${{ steps.liberar.outputs.motivo }}
+          MOTIVO: ${{ steps.liberar.outputs.motivo || steps.ticket.outputs.motivo }}
           REPOSTO: ${{ vars.FABRICA_FILA == 'ligada' && contains(github.event.issue.labels.*.name, 'agent:queued') }}
         run: |
           marcas=agent:implement
@@ -68,7 +75,7 @@ jobs:
 
       - name: Admit the ticket or put it in the queue
         id: vaga
-        if: steps.liberar.outputs.liberado
+        if: steps.ticket.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
           FILA_PAT: ${{ secrets.FACTORY_PAT }}
@@ -94,14 +101,6 @@ jobs:
             --description "An agent run failed here. Its comment says how to retry" || true
           python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:in-progress
 
-      - name: Read the ticket
-        if: steps.vaga.outputs.liberado
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 -m scripts.fabrica.entrada ticket
-          cat /tmp/ticket.md
-
       - name: Hand the ticket to the agent
         if: steps.vaga.outputs.liberado
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -116,6 +115,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       tempo: ${{ steps.build.outputs.tempo }}
+      relato: ${{ steps.commits.outputs.relato }}
       parcial: ${{ steps.rescue.outputs.artifact-url }}
 
     permissions:
@@ -195,6 +195,7 @@ jobs:
         id: build
         env:
           FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
+          OUTPUT_DIR: ${{ runner.temp }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           BASE_REF: ${{ github.event.repository.default_branch }}
         run: |
@@ -232,6 +233,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check the agent committed
+        id: commits
         env:
           BASE: ${{ steps.branch.outputs.base }}
         run: |
@@ -239,7 +241,9 @@ jobs:
           commits=$(git rev-list --count "$BASE..HEAD")
           if [ "$commits" -eq 0 ]; then
             echo "::error::The agent finished without committing anything. Nothing to open a PR for."
-            git status --short
+            checks=$(mktemp -d)
+            git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
+            PYTHONPATH="$checks" python3 -P -m scripts.fabrica.relato guardar
             exit 1
           fi
           if [ -n "$(git status --porcelain)" ]; then
@@ -405,6 +409,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           TEMPO: ${{ needs.implement.outputs.tempo }}
+          RELATO: ${{ needs.implement.outputs.relato }}
           PARCIAL: ${{ needs.implement.outputs.parcial }}
           PR_URL: ${{ needs.publish.outputs.url }}
           WORKFLOW_REFUSED: ${{ needs.publish.outputs.workflow_refused }}
@@ -426,5 +431,10 @@ jobs:
             fi
           fi
           [ "$WORKFLOW_REFUSED" = "true" ] && retry=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."
+          if [ "$JOB_STATUS" = failure ] && [ -n "$RELATO" ] && [ -z "$PR_URL$PARCIAL$TEMPO" ]; then
+            if texto=$(python3 -m scripts.fabrica.relato ler) && [ -n "$texto" ]; then
+              retry+=$'\n\n'"$texto"
+            fi
+          fi
           gh issue comment "$ISSUE_NUMBER" --body \
             "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
