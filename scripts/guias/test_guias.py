@@ -269,6 +269,101 @@ class Selecao(Repositorio):
         self.assertEqual(saida["superficie_sem_guia"], [])
 
 
+class FalsosNegativos(Repositorio):
+    def test_imports_diretos_de_fora_nao_sao_mudanca_alheia(self):
+        imports = (
+            "from scripts import pessoal\n"
+            "from scripts.aprender import (atualizada as voz, caderno)\n"
+            "import scripts.util as util\n"
+            "from ..coletor.guarda import tranca\n"
+        )
+        self.escrever("scripts/video/interno.py", imports)
+        self.escrever("scripts/video/test_exemplo.py", "import scripts.outro\n")
+        usados = [
+            "scripts/aprender/atualizada.py",
+            "scripts/aprender/caderno.py",
+            "scripts/coletor/guarda.py",
+            "scripts/pessoal.py",
+            "scripts/util.py",
+        ]
+        for caminho in usados:
+            self.escrever(caminho, "raise RuntimeError\n")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        saida = self.mudar(*usados, "scripts/outro.py")
+        self.assertEqual(self.nomes(saida, "cobertura_desconhecida"), usados)
+        self.assertEqual(self.nomes(saida, "nada"), ["scripts/outro.py"])
+        self.assertEqual(saida["resultado"], "cobertura desconhecida")
+
+    def test_imports_antes_e_depois_da_troca(self):
+        self.escrever("scripts/video/interno.py", "from scripts import outro\n")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        self.escrever("scripts/video/interno.py", "from scripts import novo\n")
+        self.git("rm", "scripts/outro.py")
+        saida = self.mudar("scripts/novo.py")
+        self.assertEqual(
+            self.nomes(saida, "cobertura_desconhecida"),
+            ["scripts/novo.py", "scripts/outro.py", "scripts/video/interno.py"],
+        )
+        self.assertFalse(saida["nada"])
+
+    def test_import_ilegivel_nao_diz_nada_nem_mostra_fonte(self):
+        self.escrever("scripts/video/interno.py", "from scripts import (incompleto\n")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        with self.assertRaises(Falha) as erro:
+            self.mudar("scripts/outro.py")
+        self.assertNotIn("incompleto", str(erro.exception))
+
+    def test_guia_alterado_novo_e_removido_sem_citacao(self):
+        removido = f"{GUIAS}/antigo.md"
+        self.escrever(removido, "guia")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        self.git("rm", removido)
+        guias = [f"{GUIAS}/SKILL.md", removido, f"{GUIAS}/features/novo.md"]
+        saida = self.mudar(guias[0], guias[2])
+        self.assertEqual(self.nomes(saida, "conferir"), guias)
+        for guia in guias:
+            self.assertEqual(
+                self.motivos(saida, guia), {(Path(guia).relative_to(GUIAS).as_posix(), "é o próprio guia"): []}
+            )
+
+    def test_guia_movido_para_fora_nao_some(self):
+        self.git("mv", f"{GUIAS}/SKILL.md", "docs/fora.md")
+        saida = self.selecionar()
+        self.assertEqual(self.nomes(saida, "conferir"), ["docs/fora.md"])
+        self.assertEqual(self.motivos(saida, "docs/fora.md"), {("SKILL.md", "é o próprio guia"): []})
+
+    def test_mudar_guia_citado_preserva_a_citacao_e_o_motivo_proprio(self):
+        guia = f"{GUIAS}/kit.md"
+        saida = self.mudar(guia)
+        self.assertEqual(
+            self.motivos(saida, guia),
+            {("SKILL.md", "cita o arquivo"): [4], ("kit.md", "é o próprio guia"): []},
+        )
+
+    def test_atalho_com_nome_de_fonte_nao_vira_dependencia(self):
+        self.escrever("scripts/modelo.py", "import scripts.outro\n")
+        (self.raiz / "scripts/video/atalho.py").symlink_to("../modelo.py")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        self.assertEqual(self.mudar("scripts/outro.py")["resultado"], "nada a revisar")
+
+    def test_comando_novo_em_modulo_existente_distingue_os_ja_citados(self):
+        self.escrever(
+            "scripts/video/cli.py", CLI.replace('{"revisar":', '{"extra": portao, "outra": portao, "revisar":')
+        )
+        self.escrever(f"{GUIAS}/kit.md", GUIA_KIT + "python -m scripts.video outra\n")
+        saida = self.selecionar()
+        self.assertEqual(
+            saida["superficie_sem_guia"], [{"arquivo": "scripts/video/cli.py", "comandos_novos": ["extra"]}]
+        )
+        self.assertIn("extra", saida["nao_verificadas"])
+        self.assertNotIn("outra", saida["nao_verificadas"])
+
+
 class Comando(Repositorio):
     def rodar(self, *args):
         saida, erro = io.StringIO(), io.StringIO()

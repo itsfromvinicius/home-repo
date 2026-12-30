@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import threading
 import urllib.error
@@ -104,6 +105,12 @@ class Outras(DoApp):
 
     def arquivos(self):
         return {f: f.read_bytes() for f in self.base.rglob("*") if f.is_file()}
+
+    def test_regras_seguidas_nao_repetem_seletor(self):
+        css = (self.telas / "outras.css").read_text(encoding="utf-8")
+        regras = [{s.strip() for s in lista.split(",")} for lista in re.findall(r"([^{}]+)\{[^{}]*\}", css)]
+        for antes, depois in zip(regras, regras[1:]):
+            self.assertNotEqual(antes, depois)
 
     def test_html_antigo_sem_botao_ou_dialogo_nao_instala_acoes(self):
         anterior = """

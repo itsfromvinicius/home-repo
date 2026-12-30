@@ -18,7 +18,7 @@ def porta_livre():
         return s.getsockname()[1]
 
 
-class Ensaio(unittest.TestCase):
+class EnsaioCase(unittest.TestCase):
     def setUp(self):
         self.pasta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.pasta)
@@ -59,6 +59,8 @@ class Ensaio(unittest.TestCase):
         )
         return json.loads(saida.stdout)
 
+
+class Ensaio(EnsaioCase):
     def test_cada_pergunta_explica_as_opcoes_e_diz_a_recomendada_e_por_que(self):
         faltam = self.pedir("/api/lista")["faltam"]
         self.assertEqual(len(faltam), 3)
@@ -134,6 +136,41 @@ class Ensaio(unittest.TestCase):
         self.ligar()
         self.assertEqual(len(self.pedir("/api/lista")["faltam"]), 2)
         self.assertEqual(self.respostas()[0]["resposta"], "Todas")
+
+    def historico(self, busca=""):
+        return self.pedir("/api/historico?busca=" + busca)["itens"]
+
+    def test_a_pagina_do_ensaio_leva_o_historico_com_o_mapa_antigo(self):
+        esperado = {"/": "/historico.js", "/historico.js": "Concluídos", "/historico.css": "#historico"}
+        for caminho, trecho in esperado.items():
+            with urllib.request.urlopen(self.casa + caminho, timeout=10) as volta:
+                self.assertIn(trecho, volta.read().decode())
+        self.assertEqual([i["chave"] for i in self.historico("%23973")], ["#921"])
+
+    def test_endereco_estranho_recebe_so_a_recusa(self):
+        with socket.create_connection(("127.0.0.1", self.porta), timeout=10) as s:
+            s.sendall(b"GET /api/historico HTTP/1.1\r\nHost: outro.test\r\n\r\n")
+            with s.makefile("rb") as volta:
+                tudo = volta.read()
+        self.assertEqual(tudo.count(b"HTTP/1."), 1)
+        self.assertIn(b" 403 ", tudo)
+        self.assertNotIn(b"itens", tudo)
+
+    def test_respondida_ha_49_horas_continua_no_historico(self):
+        cartao = self.pedir("/api/lista")["faltam"][0]
+        self.pedir("/api/responder", dict(id=cartao["id"], versao=cartao["versao"], opcao="Todas"))
+        antes = (datetime.datetime.now().astimezone() - datetime.timedelta(hours=49)).isoformat()
+        with open(os.path.join(self.estado, "decisions.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(dict(id=cartao["id"], answered_at=antes)) + "\n")
+        self.assertEqual(self.pedir("/api/lista")["respondidas"], [])
+        self.assertIn(cartao["id"], [i["chave"] for i in self.historico()])
+
+    def test_pular_nao_escolhe_nem_entra_no_historico(self):
+        cartao = self.pedir("/api/lista")["faltam"][0]
+        self.pedir("/api/pular", dict(id=cartao["id"], versao=cartao["versao"], modo="depois"))
+        self.assertNotIn(cartao["id"], [i["chave"] for i in self.historico()])
+        self.assertEqual(len(self.pedir("/api/lista")["faltam"]), 3)
+        self.assertEqual([r["resposta"] for r in self.respostas()], [None, None, None])
 
 
 if __name__ == "__main__":

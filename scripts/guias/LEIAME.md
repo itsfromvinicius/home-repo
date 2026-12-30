@@ -1,6 +1,6 @@
 # guias
 
-Diz quais guias de verificação conferir por causa de um diff. Só lê o git, não roda aplicativo e não chama modelo.
+O comando lê o diff no Git e indica os guias de verificação afetados. Nenhum aplicativo ou modelo é acionado.
 
 ```bash
 python -m scripts.guias --base origin/main
@@ -11,14 +11,20 @@ Sai em JSON. Para cada arquivo do diff vale o primeiro grupo que couber:
 
 | Grupo | Quando |
 |---|---|
-| `conferir` | um guia cita o arquivo, pelo nome novo ou antigo |
-| `nada` | fora de `scripts/video`, ou só teste |
-| `superficie_sem_guia` | comando ou página sem guia |
-| `cobertura_desconhecida` | o resto de `scripts/video` |
+| `conferir` | o próprio guia mudou ou um guia cita o arquivo pelo nome novo ou antigo |
+| `superficie_sem_guia` | entrada de comando ou página sem guia, inclusive se a CLI ganhou um comando sem citação |
+| `cobertura_desconhecida` | outro arquivo de produção de `scripts/video` ou módulo Python do repo que o vídeo importa diretamente |
+| `nada` | mudança alheia ou só teste sem citação |
 
-`nao_verificadas` lista os comandos que nenhum guia cita. `caminhos_externos` só conta as citações de fora do projeto. Sai com 2 quando não dá para responder (ref, guias ou comandos ausentes).
+Um guia adicionado, alterado, movido ou removido entra com `linhas` vazias no motivo próprio. As linhas de outras citações continuam separadas. Em `scripts/video/cli.py`, `comandos_novos` identifica as entradas novas sem citação, mesmo se reutilizarem um módulo antigo. `nao_verificadas` lista todos os comandos sem citação. `caminhos_externos` só conta as citações de fora do repo.
 
-Aponta o que reler; não prova que o texto está certo. Uma pasta citada vale para tudo dentro dela. Nome solto repetido (`index.html`) não conta como citação. O resto de um comando (os arquivos que ele importa) fica em `cobertura_desconhecida`.
+Quando o diff inclui Python fora de `scripts/video`, o comando lê em lote as fontes de produção do vídeo nos dois commits. Examina `import` e `from` sem executar o código. Não segue atalhos, importações dinâmicas ou dependências indiretas. Sai com 2 se não puder responder, por exemplo por falta de guias ou por erro de sintaxe nas fontes analisadas.
+
+Aponta o que reler; não prova que o texto está certo. Uma pasta citada vale para tudo dentro dela. Nome solto repetido (`index.html`) não conta como citação. Uma importação por si só não indica qual guia reler.
+
+## Custo observado
+
+Na VPS, o comando comparou cada um dos 12 últimos merges da main até `29489605` ao respectivo primeiro pai. Cada comparação usou um processo local, sem modelo. A duração mediana foi 2,20 s; a maior, 2,68 s. O pico de memória residente atingiu 18,8 MiB. Fila e falsos alarmes ficaram fora da medição.
 
 ## Onde rodar em sombra
 
