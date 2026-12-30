@@ -169,7 +169,31 @@ class Alvo:
     so: frozenset | None = None
 
 
+class CopiaSuja(Exception):
+    pass
+
+
+def _conferir_copias(rodada, arquivo):
+    for copia in rodada.copias:
+        try:
+            ordem.limpar_bytecode(copia)
+            mudados = diff.git(copia, "diff", "--name-only", "HEAD", "--").strip()
+            if mudados or (copia / arquivo).read_bytes() != Path(rodada.raiz, arquivo).read_bytes():
+                raise CopiaSuja(f"{arquivo}: {copia.name} diverge da origem: {mudados or arquivo}")
+            falha = copia.parent / "falha-bytecode"
+            if falha.exists():
+                raise CopiaSuja(f"{arquivo}: falha ao limpar bytecode: {falha.read_text(encoding='utf-8')}")
+        except (OSError, subprocess.CalledProcessError) as erro:
+            raise CopiaSuja(f"{arquivo}: não conferi {copia.name}: {erro}") from erro
+
+
 def _mutar_com(rodada, alvo, dados):
+    resultado = _medir(rodada, alvo, dados)
+    _conferir_copias(rodada, alvo.arquivo)
+    return resultado
+
+
+def _medir(rodada, alvo, dados):
     arquivo, testes = alvo.arquivo, alvo.testes
     item = {"arquivo": arquivo, "testes": testes}
     comando = comando_em_ordem(arquivo, testes)
@@ -182,6 +206,7 @@ def _mutar_com(rodada, alvo, dados):
     medido = _medir_com_a_carga_dos_mutantes(rodada, item, pelas_linhas, dados)
     if not medido or time.monotonic() >= rodada.fim:
         return None
+    _conferir_copias(rodada, arquivo)
     gasto, copias = medido
     limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
     pedido = Pedido(
@@ -283,6 +308,17 @@ def aceitar_equivalentes(raiz, dados, codigo):
     dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
 
 
+def _medir_arquivos(rodada, dados, codigo):
+    numero, total = rodada.fatia
+    for item in dados["arquivos"]:
+        arquivo = item["arquivo"]
+        if not numero or Path(arquivo).suffix in diff.PYTHON:
+            _um_arquivo(rodada, item, codigo[arquivo], dados)
+    if total == 1:
+        aceitar_equivalentes(rodada.raiz, dados, codigo)
+    _repetir_sobreviventes(rodada, dados)
+
+
 def rodar(raiz, base, mutar=motor, limites=Limites()):
     inicio = time.monotonic()
     fim = inicio + limites.prazo_s
@@ -297,12 +333,10 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
                 copiar(raiz, copia)
             os.environ[ordem.PASTA] = pasta
             rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia)
-            desta = [i for i in dados["arquivos"] if not limites.fatia[0] or Path(i["arquivo"]).suffix in diff.PYTHON]
-            for item in desta:
-                _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)
-            if limites.fatia[1] == 1:
-                aceitar_equivalentes(raiz, dados, codigo)
-            _repetir_sobreviventes(rodada, dados)
+            try:
+                _medir_arquivos(rodada, dados, codigo)
+            except CopiaSuja as erro:
+                dados["problemas"].append(f"medição interrompida em {erro}")
         if time.monotonic() >= fim:
             dados["problemas"] += _o_que_faltou(dados, limites.prazo_s)
     dados["segundos"] = time.monotonic() - inicio

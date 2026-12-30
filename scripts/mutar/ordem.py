@@ -245,12 +245,30 @@ def coletar(pasta, arquivo, testes):
     return codigo
 
 
+def _falha(erro):
+    raise erro
+
+
+def limpar_bytecode(copia):
+    for pasta, diretorios, arquivos in os.walk(copia, onerror=_falha):
+        if ".git" in diretorios:
+            diretorios.remove(".git")
+        for nome in arquivos:
+            if nome.endswith(".pyc"):
+                Path(pasta, nome).unlink()
+
+
 def main(argv):
     arquivo, *testes = argv
     sys.path[0] = os.getcwd()
     pasta = os.environ.get(PASTA)
     if not pasta:
         return rodar_testes(testes, {})
+    try:
+        limpar_bytecode(Path.cwd())
+    except OSError as erro:
+        Path(pasta, "falha-bytecode").write_text(str(erro), encoding="utf-8")
+        raise
     if os.environ.pop(COLETAR, None):
         return coletar(pasta, arquivo, testes)
     pedidas = os.environ.pop(LINHAS, "")

@@ -67,6 +67,28 @@ class Ordem(Repo):
     def test_modulos_rodam_em_ordem_sem_gravar_bytecode(self):
         self.assertEqual(self.rodar(sem_herdar=True), (0, ["nada", "dobro", "por_fora"]))
 
+    def test_entre_mutantes_o_cache_do_filho_nao_inverte_a_nota(self):
+        alvo = self.raiz / "m.py"
+        instante = alvo.stat().st_mtime_ns
+        for antes, agora, esperado in (("x * 3", "x + 2", 0), ("x + 2", "x * 3", 1)):
+            with self.subTest(antes=antes, agora=agora):
+                instante += 1_000_000_000
+                self.mudar("x * 2", antes)
+                os.utime(alvo, ns=(instante, instante))
+                subprocess.run([sys.executable, "-c", "import m"], cwd=self.raiz, env={}, check=True)
+                self.mudar("x * 2", agora)
+                os.utime(alvo, ns=(instante, instante))
+                self.assertEqual(self.rodar()[0], esperado)
+
+    def test_falha_ao_apagar_bytecode_deixa_sinal_para_o_medidor(self):
+        with (
+            mock.patch.dict(os.environ, {ordem.PASTA: str(self.mapas)}),
+            mock.patch.object(ordem, "limpar_bytecode", side_effect=PermissionError("negado")),
+            self.assertRaises(PermissionError),
+        ):
+            ordem.main(["m.py", "test_m.py"])
+        self.assertIn("negado", (self.mapas / "falha-bytecode").read_text())
+
     def test_lista_vazia_nao_aprova_a_medicao(self):
         self.assertEqual(ordem.rodar_testes([], {}), 5)
 

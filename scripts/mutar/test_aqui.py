@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import time
 import unittest
@@ -48,6 +49,60 @@ class Rodar(Repo):
         self.assertEqual([m["estado"] for m in bom["mutantes"]], ["morto"])
         self.assertEqual(relatorio.codigo_de_saida(bom), 0)
         self.assertEqual((bom["arquivos"][0]["no_arquivo"], bom["arquivos"][0]["nas_linhas"]), (3, 1))
+
+    def test_filho_sem_ambiente_nao_deixa_bytecode_do_mutante_para_o_proximo_arquivo(self):
+        self.preparar(BOM)
+        self.escrever("n.py", "x = 1\n")
+        self.escrever("test_n.py", BOM.replace("from m", "import n\nfrom m"))
+        medidos = []
+
+        def plantar(pedido):
+            medidos.append(pedido.arquivo)
+            if pedido.arquivo == "m.py":
+                alvo = pedido.copia / "m.py"
+                original = alvo.read_bytes()
+                instante = alvo.stat().st_mtime_ns
+                alvo.write_bytes(original.replace(b"a < b", b"a > b"))
+                os.utime(alvo, ns=(instante, instante))
+                subprocess.run([sys.executable, "-c", "import m"], cwd=pedido.copia, env={}, check=True)
+                alvo.write_bytes(original)
+                os.utime(alvo, ns=(instante, instante))
+            return 0, []
+
+        dados = aqui.rodar(self.raiz, "HEAD", plantar, aqui.Limites(processos=1))
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(medidos, ["m.py", "n.py"])
+
+    def test_sobra_na_segunda_copia_invalida_mortes_e_para_antes_do_proximo_arquivo(self):
+        self.preparar(BOM)
+        self.escrever("n.py", "x = 1\n")
+        self.escrever("test_n.py", BOM.replace("from m", "import n\nfrom m"))
+        medidos = []
+
+        def interrompido(pedido):
+            medidos.append(pedido.arquivo)
+            if pedido.arquivo == "m.py":
+                (pedido.copias[1] / "m.py").write_text(CODIGO.replace("<", ">"))
+            return 1, [{"arquivo": pedido.arquivo, "estado": "morto", "codigo": "<", "mutacao": ">"}]
+
+        dados = aqui.rodar(self.raiz, "HEAD", interrompido, aqui.Limites(processos=2))
+        self.assertEqual(medidos, ["m.py"])
+        self.assertEqual(dados["mutantes"], [])
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+        self.assertIn("copia-1", dados["problemas"][0])
+        self.assertIn("m.py", dados["problemas"][0])
+        self.assertEqual((self.raiz / "m.py").read_text(), CODIGO)
+
+    def test_bytecode_que_nao_pode_ser_apagado_reprova_sem_creditar_a_morte(self):
+        self.preparar(BOM)
+
+        def falha(pedido):
+            (pedido.copia.parent / "falha-bytecode").write_text("erro de permissão")
+            return 1, [{"arquivo": "m.py", "estado": "morto", "codigo": "<", "mutacao": ">"}]
+
+        dados = aqui.rodar(self.raiz, "HEAD", falha, aqui.Limites(processos=1))
+        self.assertEqual(dados["mutantes"], [])
+        self.assertIn("m.py: falha ao limpar bytecode: erro de permissão", dados["problemas"][0])
 
     def test_interrompido_no_meio_o_worktree_fica_igual(self):
         self.preparar(BOM)
