@@ -115,6 +115,8 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 
 ## Encaminhamento (em observação, nada usa ainda)
 
+Em mapas, veja como [os recibos determinam a próxima etapa](agents/passo-do-mapa.md).
+
 `scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
 
 - Sem caso, versão, evidência ou motivo da lista: `nada`. Dependência aberta: `esperar`, sem perguntar.
@@ -123,20 +125,6 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - A chave muda quando a saída, o motivo, a versão, a evidência ou `voltas` muda; quem chama soma uma volta a cada tentativa.
 - Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura` sem olhar a evidência de cada caso: quem chama muda a `assinatura` quando a evidência comum muda.
 - Não há conferência de consertos aqui: commit novo sem parecer pede `revisar`. A regra de que só o chief confere o conserto fica para a integração, antes de ligar as ações.
-
-## Passo do mapa (em sombra, nada usa ainda)
-
-`scripts/fabrica/passo_do_mapa.py` diz o próximo passo de cada ticket de um mapa do wayfinder: `esperar`, `pesquisar`, `prototipar`, `executar` ou `dono` (entregar a pergunta). Pesquisa com recibo sai como `encerrar`, sem voto nem PR. Não chama modelo, não lê a rede, não grava e não fica esperando.
-
-- Quem chama entrega o mapa pronto, os tickets, a fronteira já calculada, os recibos e as chaves já vistas.
-- A etapa pedida vem em campo próprio. Sem ela, ou contra a etiqueta `wayfinder:*`, não age. `executar` pede autorização registrada.
-- O recibo vale para um mapa, um ticket e o conteúdo exato (`versao_de`). Issue fechada não vale: cada bloqueador precisa do seu.
-- Limite: se o conteúdo mudar e voltar ao texto antigo, o recibo antigo volta a valer e a chave já vista não repete o passo.
-
-Próximo passo, ainda não ligado:
-
-- GitHub: acordar em issue fechada, reaberta e editada, e na volta de dez minutos (hoje `agent-promote-queued.yml` só promove a fila); montar o `Mapa` e guardar as chaves.
-- Lavish: a resposta entra por `crew_decisoes.py` (`recolher_das_paginas`); falta publicar na issue um recibo só com mapa, ticket e versão, sem o texto da resposta.
 
 ## Porta da Fábrica (em construção, nada usa ainda)
 
