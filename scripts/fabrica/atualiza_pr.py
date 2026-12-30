@@ -7,22 +7,22 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import paradas
+from scripts.fabrica import estado, paradas
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import da_pr
-from scripts.freios.github_api import Cliente, caminhos_dos_arquivos, corpos_em_ordem
-from scripts.freios.registro_da_pr import falta_da_revisao, grave
+from scripts.freios.github_api import Cliente, corpos_em_ordem
+from scripts.freios.registro_da_pr import falta_da_revisao
 
 ROTULO = "agent:update-branch"
 BOT = "github-actions[bot]"
 TRAVADA = {"do-not-merge", "needs-a-human", "agent:chief"}
-OCUPADA = {"agent:in-progress", "agent:review", "agent:implement"} | TRAVADA
+OCUPADA = (estado.ESTADOS - {estado.BLOQUEIO}) | TRAVADA
 CAMPOS = "number,headRefOid,mergeStateStatus,reviewDecision"
 
 
 def gh(*args):
-    return subprocess.run(["gh", *args], check=True, text=True, stdout=subprocess.PIPE).stdout
+    return estado.gh(*args)
 
 
 def api(*args):
@@ -76,11 +76,6 @@ class GitHub:
         pr = api(f"{self.raiz}/pulls/{numero}")
         detalhe = json.loads(gh("pr", "view", str(numero), "--json", CAMPOS))
         return pr, detalhe
-
-    def caso_grave(self, numero):
-        paginas = api("--paginate", "--slurp", f"{self.raiz}/pulls/{numero}/files?per_page=100")
-        arquivos = [item for pagina in paginas for item in pagina]
-        return len(arquivos) >= 3000 or grave(caminhos_dos_arquivos(arquivos))
 
     def clean_registrado(self, pr):
         numero = pr["number"]
@@ -254,6 +249,15 @@ def selecionar(cliente, numero, pedido, conflitos=True):
     return plano
 
 
+def iniciar(cliente, numero, head):
+    pr, detalhe = cliente.ler(numero)
+    if pr["head"]["sha"] != head or impedimento(pr, detalhe, cliente.ramo, cliente.repo):
+        raise arvore.Recusa("a PR mudou antes da atualização")
+    if pr.get("auto_merge"):
+        gh("pr", "merge", str(numero), "--disable-auto")
+    estado.na_pr(gh, pr, estado.ATIVA, conflito=True)
+
+
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     numero = pr["number"]
     head, base = pr["head"]["sha"], cliente.principal()
@@ -301,13 +305,12 @@ def conferir_pr_antes_do_push(cliente, ramo, head, base):
         raise arvore.RamoAndou(motivo)
     if (pr["head"]["ref"], pr["head"]["sha"]) != (ramo, head) or detalhe["headRefOid"] != head:
         raise arvore.RamoAndou("a PR mudou durante a atualização")
-    if pr.get("draft") or etiquetas(pr) & TRAVADA:
+    if pr.get("draft") or etiquetas(pr) & (TRAVADA | {estado.BLOQUEIO}):
         raise arvore.RamoAndou("a PR está travada ou em rascunho")
     if not cliente.clean_registrado(pr):
-        return False
+        return
     if detalhe["mergeStateStatus"] not in {"DIRTY", "UNKNOWN"} or arvore.merge_limpo(head, base) is not False:
         raise arvore.RamoAndou("a PR já tem revisão CLEAN e não há conflito confirmado")
-    return True
 
 
 def publicar(cliente, ramo, pais, novo):
@@ -316,7 +319,7 @@ def publicar(cliente, ramo, pais, novo):
     if not token:
         raise arvore.Recusa("falta a credencial FACTORY_PAT")
     try:
-        revisar = conferir_pr_antes_do_push(cliente, ramo, head, base)
+        conferir_pr_antes_do_push(cliente, ramo, head, base)
         if not base_na_principal(cliente, base):
             raise arvore.RamoAndou("a base resolvida não é ancestral da principal atual")
         arvore.empurrar((cliente.url, ramo), head, novo, token)
@@ -325,8 +328,6 @@ def publicar(cliente, ramo, pais, novo):
         saida(adiado="true")
     else:
         saida(enviado="true")
-        if revisar:
-            saida(revisar="true")
 
 
 def head_publicado(pr, detalhe, ramo, novo):
@@ -342,20 +343,32 @@ def impedimento_da_revisao(cliente, pr):
     return None
 
 
+def resolver_parada(cliente, pr, motivo):
+    if da_pr({"pull_request": pr, "repository": {"default_branch": cliente.ramo}}, cliente.repo):
+        return
+    if etiquetas(pr) & (estado.ESTADOS - {estado.ATIVA}):
+        estado.soltar(gh, pr)
+    else:
+        estado.na_pr(gh, pr, estado.BLOQUEIO)
+        gh("pr", "comment", str(pr["number"]), "--body", f"Revisão pendente: {motivo}. O chief deve conferir.")
+
+
 def tentar_pedir_revisao(cliente, numero, ramo, novo):
     pr, detalhe = cliente.ler(numero)
+    atuais = etiquetas(pr)
     if motivo := impedimento_da_revisao(cliente, pr):
+        if estado.ATIVA in atuais and head_publicado(pr, detalhe, ramo, novo):
+            resolver_parada(cliente, pr, motivo)
+        else:
+            estado.soltar(gh, pr)
         print(f"#{numero}: revisão não solicitada: {motivo}")
         return None
     if not head_publicado(pr, detalhe, ramo, novo):
         return "o GitHub ainda não informa o head publicado"
     if cliente.clean_registrado(pr):
-        print(f"#{numero}: o head publicado já tem CLEAN")
+        estado.soltar(gh, pr)
         return None
-    if "agent:in-progress" in etiquetas(pr):
-        return "agent:in-progress ainda não saiu"
-    if cliente.caso_grave(numero):
-        gh("pr", "edit", str(numero), "--add-label", "agent:review")
+    estado.na_pr(gh, pr, "agent:review")
     return None
 
 
@@ -376,18 +389,20 @@ def pedir_revisao(cliente, numero, ramo, novo):
 def avisar_falha_da_revisao(cliente, numero, ramo, novo):
     pr, detalhe = cliente.ler(numero)
     if impedimento_da_revisao(cliente, pr) or arvore.remoto(cliente.url, ramo) != novo:
-        return
-    if head_publicado(pr, detalhe, ramo, novo):
-        if cliente.clean_registrado(pr):
-            return
-        return gh("pr", "edit", str(numero), "--add-label", "agent:blocked")
+        return estado.soltar(gh, pr)
+    if not head_publicado(pr, detalhe, ramo, novo):
+        estado.soltar(gh, pr)
+    elif cliente.clean_registrado(pr):
+        return estado.soltar(gh, pr)
+    else:
+        estado.na_pr(gh, pr, estado.BLOQUEIO)
     corpo = f"A atualização publicou `{novo}`, mas não conseguiu pedir revisão. O chief deve conferir o head e encaminhar a revisão."
     gh("pr", "comment", str(numero), "--body", corpo)
 
 
 def cancelar(cliente, numero, head):
-    for estado in ("queued", "in_progress"):
-        rota = f"{cliente.raiz}/actions/runs?head_sha={head}&status={estado}"
+    for status in ("queued", "in_progress"):
+        rota = f"{cliente.raiz}/actions/runs?head_sha={head}&status={status}"
         paginas = api("--paginate", "--slurp", rota)
         rodadas = (rodada for pagina in paginas for rodada in pagina["workflow_runs"])
         for rodada in rodadas:
@@ -405,14 +420,16 @@ def cancelar_rodada(cliente, rodada):
 def bloquear(numero, head, base):
     cliente = Cliente(os.environ)
     pr = cliente.pedir("GET", f"pulls/{numero}")
-    if pr["head"]["sha"] != head or pr["state"] != "open" or pr["head"]["repo"]["full_name"] != cliente.repositorio:
+    if pr["state"] != "open" or pr["head"]["repo"]["full_name"] != cliente.repositorio:
         return
+    if pr["head"]["sha"] != head:
+        return estado.soltar(gh, pr)
     alvo = paradas.Alvo(cliente, numero, head, gh)
     aviso = paradas.Aviso(
         "falha ao atualizar o ramo", "chief", "Confira a execução do atualizador e resolva o conflito."
     )
-    paradas.comentar(alvo, aviso, recibo=marca(head, base))
-    gh("pr", "edit", str(numero), "--add-label", "agent:blocked")
+    if estado.na_pr(gh, pr, estado.BLOQUEIO) == estado.BLOQUEIO:
+        paradas.comentar(alvo, aviso, recibo=marca(head, base))
 
 
 def cancelar_enviados(cliente, enviados):
@@ -437,14 +454,28 @@ def main(acao, *args):
             despachar_conflitos(cliente, json.loads(Path(args[0]).read_text()))
     elif acao == "cancelar-rodada":
         cancelar_enviados(cliente, json.loads(Path(args[0]).read_text()))
+    elif acao == "iniciar":
+        iniciar(cliente, int(args[0]), args[1])
     elif acao == "selecionar":
-        numero, pessoa = args
-        pedido = (pessoa, os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"])
-        plano = selecionar(cliente, int(numero), pedido, conflitos)
-        if plano:
-            saida(**plano)
+        selecionar_pedido(cliente, conflitos, *args)
     else:
         publicar_resultado(cliente, acao)
+
+
+def selecionar_pedido(cliente, conflitos, numero, pessoa):
+    pedido = (pessoa, os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"])
+    if plano := selecionar(cliente, int(numero), pedido, conflitos):
+        saida(**plano)
+
+
+def enviar(cliente, head, base):
+    ramo, novo = os.environ["BRANCH"], os.environ["NOVO"]
+    try:
+        publicar(cliente, ramo, (head, base), novo)
+    except arvore.Recusa:
+        if arvore.remoto(cliente.url, ramo) != novo:
+            raise
+        saida(enviado="true")
 
 
 def publicar_resultado(cliente, acao):
@@ -454,7 +485,7 @@ def publicar_resultado(cliente, acao):
     if acao == "conferir":
         conferir_entrega(pasta, head, base)
     elif acao == "publicar":
-        publicar(cliente, os.environ["BRANCH"], (head, base), os.environ["NOVO"])
+        enviar(cliente, head, base)
     elif acao == "revisar":
         pedir_revisao(cliente, numero, os.environ["BRANCH"], os.environ["NOVO"])
     elif acao == "avisar-falha-da-revisao":

@@ -63,7 +63,7 @@ jobs:
         run: |
           marcas=agent:implement
           if [ "$REPOSTO" = true ]; then marcas+=,agent:queued; fi
-          gh issue edit "$ISSUE_NUMBER" --remove-label "$marcas"
+          python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" retirar ${marcas//,/ }
           gh issue comment "$ISSUE_NUMBER" --body "Não iniciei outra execução: $MOTIVO. O chief pode conferir o pedido. <!-- factory:status -->"
 
       - name: Admit the ticket or put it in the queue
@@ -92,10 +92,7 @@ jobs:
             --description "An agent is working on this right now" || true
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
-          gh issue edit "$ISSUE_NUMBER" --remove-label "agent:implement,agent:blocked,needs-a-human" --add-label "agent:in-progress"
-          if [ "$FABRICA_FILA" = ligada ]; then
-            gh issue edit "$ISSUE_NUMBER" --remove-label "agent:queued" || true
-          fi
+          python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:in-progress
 
       - name: Read the ticket
         if: steps.vaga.outputs.liberado
@@ -374,7 +371,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    permissions: {}
+    permissions:
+      contents: read
 
     env:
       JOB_STATUS: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
@@ -384,15 +382,22 @@ jobs:
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Transition ticket
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           if [ "$JOB_STATUS" = success ]; then
-            gh issue edit "$ISSUE_NUMBER" --remove-label "agent:in-progress"
+            python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" retirar agent:in-progress
           else
-            gh issue edit "$ISSUE_NUMBER" --add-label "agent:blocked" --remove-label "agent:in-progress"
+            python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
           fi
 
       - name: Report back on the ticket

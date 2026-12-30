@@ -5,7 +5,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from scripts.fabrica import achado, entrada, porteiro
+from scripts.fabrica import achado, entrada, estado, porteiro
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -156,16 +156,13 @@ def criar_etiqueta(cliente):
 def enfileirar(cliente, pedido):
     if ESPERA not in pedido.etiquetas:
         criar_etiqueta(cliente)
-        cliente.pedir("POST", f"issues/{pedido.numero}/labels", {"labels": [ESPERA]})
-    if IMPLEMENTAR in pedido.etiquetas:
-        cliente.pedir("DELETE", f"issues/{pedido.numero}/labels/{IMPLEMENTAR}")
+    estado.via_api(cliente.pedir, pedido.numero, pedido.etiquetas, ESPERA)
 
 
 def promover(cliente, pedido):
-    enfileirar(cliente, pedido)
-    cliente.pedir("POST", f"issues/{pedido.numero}/labels", {"labels": [IMPLEMENTAR]})
-    if IMPLEMENTAR not in pedido.etiquetas:
-        cliente.pedir("DELETE", f"issues/{pedido.numero}/labels/{ESPERA}")
+    if IMPLEMENTAR in pedido.etiquetas:
+        enfileirar(cliente, pedido)
+    estado.via_api(cliente.pedir, pedido.numero, {ESPERA}, IMPLEMENTAR)
 
 
 def atualizar(cliente, pedido):
@@ -186,8 +183,8 @@ def admitir(cliente, escrita, pedido, elegivel):
 def em_admissao(repo):
     caminho = f"repos/{repo}/actions/workflows/agent-implement.yml/runs?event=issues"
     ocupadas = set()
-    for estado in ("requested", "waiting", "pending", "queued", "in_progress"):
-        paginas = entrada.gh(f"{caminho}&status={estado}&per_page=100", "--paginate", "--slurp")
+    for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+        paginas = entrada.gh(f"{caminho}&status={status}&per_page=100", "--paginate", "--slurp")
         for pagina in paginas:
             ocupadas.update(item["display_title"] for item in pagina["workflow_runs"])
     return ocupadas
@@ -212,11 +209,7 @@ def interromper(escrita, pedido, repo):
     url = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     motivo = "A admissão não começou nem após a reposição do pedido. O chief deve conferir a fila."
     escrita.pedir("POST", f"{rota}/comments", {"body": f"{motivo} [Conferência]({url}) <!-- factory:status -->"})
-    escrita.pedir("POST", f"{rota}/labels", {"labels": ["agent:blocked"]})
-    for marca in (IMPLEMENTAR, ESPERA):
-        if marca not in pedido.etiquetas:
-            continue
-        escrita.pedir("DELETE", f"{rota}/labels/{marca}")
+    estado.via_api(escrita.pedir, pedido.numero, pedido.etiquetas, estado.BLOQUEIO)
 
 
 def recuperar(cliente, escrita, pedido, elegivel):

@@ -184,7 +184,7 @@ class Admissao(unittest.TestCase):
         recusa = liberar.split("Explain an unused request")[1].split("Admit the ticket")[0]
         self.assertIn("contains(github.event.issue.labels.*.name, 'agent:queued')", recusa)
         self.assertIn('if [ "$REPOSTO" = true ]; then marcas+=,agent:queued; fi', recusa)
-        self.assertIn('--remove-label "$marcas"', recusa)
+        self.assertIn("retirar ${marcas//,/ }", recusa)
 
     def test_paradas_nao_reabrem(self):
         for marca in ("agent:blocked", "needs-a-human"):
