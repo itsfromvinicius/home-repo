@@ -1,3 +1,4 @@
+import re
 import unittest
 from unittest import mock
 
@@ -58,6 +59,52 @@ class Admissao(unittest.TestCase):
         ):
             pedidos = fila.pedidos(self.cliente, [], {})
         fila.reconciliar(self.cliente, self.escrita, fila.Fila(pedidos, {7} if elegiveis else set()), True)
+
+    def test_so_a_ultima_promocao_elegivel_espera_fora_da_admissao(self):
+        fluxo, partes = jobs("promote-queued")
+        topo = fluxo.split("\njobs:")[0]
+        condicao = partes["promote"].split("    if: >-\n")[1].split("    concurrency:")[0]
+        reparo = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
+        grupos = f"({reparo} && 'agent-recover-queued' || 'agent-promote-queued')"
+        esperado = "${{ " + condicao.strip() + " && " + grupos + " || github.run_id }}"
+        self.assertIn("\nconcurrency:\n", topo)
+        grupo = topo.split("\nconcurrency:\n")[1]
+        self.assertEqual(" ".join(grupo.split()), f"group: >- {' '.join(esperado.split())} cancel-in-progress: false")
+        implementar, pedidos = jobs("implement")
+        self.assertNotIn("agent-promote-queued", implementar)
+        self.assertNotIn("agent-recover-queued", implementar)
+        for job in (partes["promote"], pedidos["liberar"]):
+            self.assertIn("      cancel-in-progress: false\n      queue: max\n", job)
+
+    def test_promocao_comum_nao_substitui_recuperacao_de_admissao_orfa(self):
+        topo = jobs("promote-queued")[0].split("\njobs:")[0]
+        recuperam = re.findall(r"github.event_name == '([^']+)'", topo)
+        for reparo, comum in (("schedule", "workflow_run"), ("workflow_dispatch", "issues")):
+            with self.subTest(reparo=reparo, comum=comum):
+                self.marcas = {fila.ESPERA, fila.IMPLEMENTAR}
+                self.inicios.clear()
+                self.varrer("workflow_run")
+                self.assertEqual(self.inicios, [])
+                pendentes = {}
+                for evento in ["schedule", "workflow_run", "workflow_dispatch", "issues", reparo, comum]:
+                    pendentes[evento in recuperam] = evento
+                self.assertEqual(pendentes, {True: reparo, False: comum})
+                for evento in pendentes.values():
+                    self.varrer(evento)
+                self.assertEqual(self.inicios, [7])
+
+    def varrer(self, evento):
+        pedido = fila.Pedido(7, AGORA, frozenset(self.marcas), ultima=AGORA)
+        with (
+            mock.patch.object(fila, "Cliente", side_effect=[self.cliente, self.escrita]),
+            mock.patch.object(fila, "issues_com", return_value={}),
+            mock.patch.object(fila, "prs_abertas", return_value=[]),
+            mock.patch.object(fila, "pedidos", return_value=[pedido]),
+            mock.patch.object(fila.achado, "descartar", return_value=[pedido]),
+            mock.patch.object(fila, "livres", return_value={7}),
+            mock.patch.object(fila.entrada, "execucoes_de_hoje", return_value=0),
+        ):
+            fila.main({"FILA_PAT": "x", "BASE_REF": "main", "GITHUB_EVENT_NAME": evento}, "promover")
 
     def test_tres_admissoes_e_uma_promocao(self):
         for ordem in ([7, 8, 9, None], [7, 8, None, 9], [None, 7, 8, 9]):

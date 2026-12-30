@@ -25,7 +25,7 @@ const $ = (id) => document.getElementById(id), campo = $("c"), estado = $("e")
 const rfb = new RFB($("t"), location.href.replace(/^http/, "ws").replace(/[^/]*$/, "") + "ws", { wsProtocols: ["binary"] })
 rfb.scaleViewport = true
 rfb.background = "#111"
-rfb.addEventListener("connect", () => (estado.textContent = "O e-mail já está escrito. Você digita a senha e o código, se pedirem."))
+rfb.addEventListener("connect", () => (estado.textContent = "E-mail preenchido. Digite sua senha e, se solicitado, o código de acesso."))
 rfb.addEventListener("disconnect", () => (estado.textContent = "A tela desligou. Recarregue a página."))
 const espera = () => new Promise((r) => setTimeout(r, 40))
 async function escrever() {

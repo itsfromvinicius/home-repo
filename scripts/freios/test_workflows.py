@@ -99,7 +99,7 @@ class WorkflowFreios(unittest.TestCase):
     def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_das_quatro_partes(self):
         matriz = self.texto.split("\n  testes:\n")[1].split("\n\n")[0]
         self.assertIn('ROBO_EM_JOB_PROPRIO: "1"', matriz)
-        comando = "python -m scripts.testes_sem_pulo scripts/robo_facebook"
+        comando = "python scripts/testes_sem_pulo.py scripts/robo_facebook"
         self.assertEqual(self.texto.count(comando), 1)
         job = self.texto.split("\n  robo:\n")[1].split("\n\n")[0]
         antes = job.removesuffix("run: " + comando)
