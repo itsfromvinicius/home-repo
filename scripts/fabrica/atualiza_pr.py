@@ -7,10 +7,11 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
+from scripts.fabrica import paradas
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import da_pr
-from scripts.freios.github_api import caminhos_dos_arquivos, corpos_em_ordem
+from scripts.freios.github_api import Cliente, caminhos_dos_arquivos, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao, grave
 
 ROTULO = "agent:update-branch"
@@ -379,7 +380,7 @@ def avisar_falha_da_revisao(cliente, numero, ramo, novo):
     if head_publicado(pr, detalhe, ramo, novo):
         if cliente.clean_registrado(pr):
             return
-        gh("pr", "edit", str(numero), "--add-label", "agent:blocked")
+        return gh("pr", "edit", str(numero), "--add-label", "agent:blocked")
     corpo = f"A atualização publicou `{novo}`, mas não conseguiu pedir revisão. O chief deve conferir o head e encaminhar a revisão."
     gh("pr", "comment", str(numero), "--body", corpo)
 
@@ -401,19 +402,17 @@ def cancelar_rodada(cliente, rodada):
         print(f"::warning::Não foi possível cancelar a rodada {rodada}.")
 
 
-def bloquear(numero, pasta, head, base):
-    caminho = pasta / "failure_reason.txt"
-    motivo = "(no reason file written — check workflow logs)"
-    if caminho.is_file() and not caminho.is_symlink():
-        limpar_texto(caminho)
-        motivo = caminho.read_text(encoding="utf-8")[:1500]
-    gh("pr", "edit", str(numero), "--add-label", "agent:blocked", "--add-label", "needs-a-human")
-    corpo = (
-        "`agent:update-branch` run failed.\n\n"
-        f"**Reason:** {motivo}\n\n**Workflow run:** {os.environ['RUN_URL']}\n\n"
-        f"{marca(head, base)}"
+def bloquear(numero, head, base):
+    cliente = Cliente(os.environ)
+    pr = cliente.pedir("GET", f"pulls/{numero}")
+    if pr["head"]["sha"] != head or pr["state"] != "open" or pr["head"]["repo"]["full_name"] != cliente.repositorio:
+        return
+    alvo = paradas.Alvo(cliente, numero, head, gh)
+    aviso = paradas.Aviso(
+        "falha ao atualizar o ramo", "chief", "Confira a execução do atualizador e resolva o conflito."
     )
-    gh("pr", "comment", str(numero), "--body", corpo)
+    paradas.comentar(alvo, aviso, recibo=marca(head, base))
+    gh("pr", "edit", str(numero), "--add-label", "agent:blocked")
 
 
 def cancelar_enviados(cliente, enviados):
@@ -463,7 +462,7 @@ def publicar_resultado(cliente, acao):
     elif acao == "cancelar":
         cancelar(cliente, numero, head)
     elif acao == "bloqueado":
-        bloquear(numero, pasta, head, base)
+        bloquear(numero, head, base)
     else:
         raise ValueError(acao)
 

@@ -261,9 +261,9 @@ jobs:
         if: failure() || needs.update-branch.result == 'failure'
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           gh label create 'agent:blocked' --color B60205 || true
-          gh label create 'needs-a-human' --color B60205 || true
           python3 -m scripts.fabrica.atualiza_pr bloqueado
 
       - name: Always remove in-progress label

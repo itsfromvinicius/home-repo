@@ -3,7 +3,7 @@ import subprocess
 import re
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, porteiro
+from scripts.fabrica import entrada, laco, paradas, porteiro
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -15,7 +15,10 @@ from scripts.freios.registro_da_pr import (
 
 
 def gh(*args):
-    feito = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", check=False)
+    ambiente = dict(os.environ)
+    if token := ambiente.pop("MUTACAO_PAT", None):
+        ambiente["GH_TOKEN"] = token
+    feito = subprocess.run(["gh", *args], env=ambiente, capture_output=True, text=True, encoding="utf-8", check=False)
     return feito.returncode, (feito.stderr or feito.stdout).strip()
 
 
@@ -27,6 +30,8 @@ def exigir(*args):
 
 def autorizada(cliente, pr):
     repo = cliente.repositorio
+    if porteiro.parada(pr):
+        return not pr["draft"] and not porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, repo)
     if not porteiro.no_laco(pr, repo) or entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
         return False
     for evento in reversed(cliente.todas(f"issues/{pr['number']}/events")):
@@ -70,17 +75,6 @@ def desarmar(pr, motivo):
         exigir("pr", "merge", str(pr["number"]), "--disable-auto")
 
 
-def bloquear(numero, motivo):
-    exigir("pr", "edit", str(numero), "--add-label", "agent:blocked")
-    exigir(
-        "pr",
-        "comment",
-        str(numero),
-        "--body",
-        f"A Fábrica parou: {motivo}. O chief deve conferir o log e encaminhar a revisão.",
-    )
-
-
 def decidir(pr, dados, acao):
     head = dados["head"]
     registros = dados["registros"]
@@ -104,11 +98,14 @@ def automatico(cliente, numero, acao, head):
         return print(f"#{numero}: evento antigo ou PR fechada")
     if (pr["head"].get("repo") or {}).get("full_name") != repo:
         return print(f"#{numero}: fork")
-    if pr["draft"] or pr["base"]["ref"] != "main" or porteiro.parada(pr) or acao in ("sem-escrita", "desligado"):
+    if pr["draft"] or pr["base"]["ref"] != "main" or acao in ("sem-escrita", "desligado"):
         return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
     if entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
         return desarmar(pr, "autor sem escrita")
-    if acao in ("labeled", "converted_to_draft"):
+    if porteiro.parada(pr):
+        desarmar(pr, "parada")
+        return paradas.explicar(paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada")
+    if acao in ("labeled", "converted_to_draft", "reavaliar-parada", "falha-parada"):
         return
     dados = ler_pr(cliente, numero)
     if dados["head"] != head:
@@ -118,6 +115,9 @@ def automatico(cliente, numero, acao, head):
 
 def aplicar(cliente, pr, dados, acao):
     numero, head = pr["number"], dados["head"]
+    if not dados["etiquetas"] & laco.OCUPADA and (pergunta := paradas.pergunta(dados)):
+        desarmar(pr, "espera decisão")
+        return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
     pedido = decidir(pr, dados, acao)
     if not pedido:
         return
@@ -125,10 +125,11 @@ def aplicar(cliente, pr, dados, acao):
         desarmar(pr, "sem CLEAN válido neste head")
     if dados["etiquetas"] & laco.OCUPADA:
         return print(f"#{numero}: há trabalho ou parada")
+    alvo = paradas.Alvo(cliente, numero, head, exigir)
     if pedido == "agent:blocked":
-        return bloquear(numero, "a execução falhou")
+        return paradas.parar(alvo, "a execução falhou")
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
-        return bloquear(numero, motivo)
+        return paradas.parar(alvo, motivo)
     publicar(cliente, pr, pedido, head)
 
 
@@ -156,6 +157,13 @@ def continuar(cliente, ramo, fluxo, evento=None):
     if pr["head"]["ref"] != ramo or not autorizada(cliente, pr):
         return
     head = pr["head"]["sha"]
+    if porteiro.parada(pr):
+        if evento and evento["HEAD_SHA"] == head:
+            falhou = fluxo in ("agent-review.yml", "agent-implement-pr.yml") and evento["CONCLUSAO"] == "failure"
+            return automatico(cliente, numero, "falha-parada" if falhou else "reavaliar-parada", head)
+        return None
+    if fluxo in ("freios.yml", "registro-da-pr.yml"):
+        return
     if evento and evento["CONCLUSAO"] == "failure":
         if evento["HEAD_SHA"] != head:
             return print("falha em head anterior")
