@@ -140,7 +140,7 @@ def diferenca(git, mescla):
 def autoria(git, commit, arquivo, faixas):
     pedidas = [parte for comeco, total in faixas for parte in ("-L", f"{comeco},+{total}")]
     quando, atual, lidas = {}, None, []
-    for linha in git("blame", "-w", "--porcelain", *pedidas, commit, "--", arquivo).split("\n"):
+    for linha in git("blame", "--porcelain", *pedidas, commit, "--", arquivo).split("\n"):
         if achado := re.match(r"([0-9a-f]{40}) \d+ \d+", linha):
             atual = achado[1]
         elif linha.startswith("author-time "):

@@ -131,6 +131,28 @@ class Retrabalho(unittest.TestCase):
         self.assertIn("consertos: 2 de 2 (100%)", saida)
         self.assertIn("#2: incerta, poucas linhas (2 de 2 linhas)", saida)
 
+    def test_desfazer_indentacao_atribui_as_linhas_a_pr_que_as_indentou(self):
+        arquivo = "scripts/x/a.py"
+        inicio = "def executar(ativo):\n    if ativo:\n        iniciar()\n"
+        fora = inicio + "    abrir()\n    salvar()\n    fechar()\n"
+        dentro = inicio + "        abrir()\n        salvar()\n        fechar()\n"
+        self.repo.pr(1, {arquivo: fora}, 10)
+        self.repo.pr(2, {arquivo: dentro}, 27)
+        self.repo.pr(3, {arquivo: fora}, 29)
+        saida = self.rodar()[1]
+        self.assertIn("consertos: 3 de 3 (100%)", saida)
+        self.assertIn("#3: provável #2 (3 de 3 linhas)", saida)
+
+    def test_reformatacao_pura_conta_como_ultima_alteracao(self):
+        arquivo = "scripts/x/a.py"
+        formatado = linhas("a", 3)
+        self.repo.pr(1, {arquivo: formatado.replace(" ", "")}, 10)
+        self.repo.pr(2, {arquivo: formatado}, 27)
+        self.repo.pr(3, {arquivo: linhas("b", 3)}, 29)
+        saida = self.rodar()[1]
+        self.assertIn("consertos: 3 de 3 (100%)", saida)
+        self.assertIn("#3: provável #2 (3 de 3 linhas)", saida)
+
     def test_nada_a_medir_nao_vira_sem_leitura(self):
         self.repo.pr(1, {"scripts/x/a.py": "a = 1\n"}, 28, "recurso")
         self.assertIn("linhas recentes nos consertos: nenhum conserto", self.rodar()[1])
