@@ -71,9 +71,7 @@ class PontosSemTeste(Copia):
 
     def test_os_dias_anteriores_ficam_e_os_velhos_saem(self):
         estado = saude.montar(self.lugares, self.servicos, AGORA)
-        dias = saude.passo_de_dias(
-            {"2026-03-09": {"ia": 1}, "2026-02-01": {"ia": 1}}, estado, AGORA
-        )
+        dias = saude.passo_de_dias({"2026-03-09": {"ia": 1}, "2026-02-01": {"ia": 1}}, estado, AGORA)
         self.assertEqual(sorted(dias), ["2026-03-09", "2026-03-10"])
 
     def test_entraram_nao_compara_com_o_total_de_hoje(self):
@@ -99,6 +97,7 @@ class PontosSemTeste(Copia):
             "web/diario-ultimo.txt",
             "data\n04:36:56 bia-chat RESULTADO SemExportar\n04:40:00 bia-chat RESULTADO ok\nsaida 0\n",
         )
+        self.conferir("aceita")
         self.assertEqual(self.ver(self.CHAVE)["cor"], "verde")
 
 

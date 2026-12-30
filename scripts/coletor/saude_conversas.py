@@ -2,6 +2,7 @@ import itertools
 import json
 import re
 from datetime import datetime, timedelta
+from hashlib import sha256
 from typing import NamedTuple
 
 from scripts.coletor import guarda, whatsapp
@@ -113,7 +114,54 @@ def _temporarias(sinais, datas):
     sinais.vermelho("Mensagens temporárias (90 dias): o WhatsApp Web não exporta." + desde)
 
 
+LIMITES = {
+    "temporarias": "mensagens temporárias",
+    "so parte veio": "só parte veio",
+    "nao alcanca o guardado": "histórico sem continuidade",
+    "historico que o celular nao mandou": "histórico não carregado",
+}
+ACOES = {
+    "pendencia": "Há um aviso na conversa. Confira no WhatsApp.",
+    "queda": "A contagem caiu.",
+    "mudanca": "O motivo mudou.",
+    "parada": "A última data parou de avançar.",
+    "acao": "O conferidor apontou uma falha na exportação.",
+}
+
+
+def _decisao(ultimo, arquivo, agora):
+    try:
+        dados = json.loads(ler_texto(ultimo.with_name("confere.json")))
+        fim = datetime.fromisoformat(dados["rodada"])
+        em = datetime.fromisoformat(dados["em"])
+        if fim != mudou_em(ultimo) or not agora - timedelta(hours=20) <= fim <= em <= agora:
+            return None
+        if dados["diario"] != sha256(ultimo.read_bytes()).hexdigest():
+            return None
+        decisao = dados["painel"][arquivo]
+        return decisao if isinstance(decisao, str) else None
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _ate(datas):
+    if not datas:
+        return "Nada guardado."
+    return f"Guardada até {max(datas).astimezone(FORTALEZA):%d/%m/%Y}."
+
+
 def _exportacao(sinais, rodada, conversa):
+    ultimo = rodada.lugares.web / "diario-ultimo.txt"
+    decisao = _decisao(ultimo, conversa.arquivo, rodada.agora)
+    if decisao in ACOES:
+        sinais.vermelho(f"{ACOES[decisao]} {_ate(conversa.datas)}")
+    elif decisao in LIMITES:
+        sinais.neutro(f"Limite conhecido: {LIMITES[decisao]}. {_ate(conversa.datas)}")
+    else:
+        _conferir_arquivo(sinais, rodada, conversa, decisao == "aceita")
+
+
+def _conferir_arquivo(sinais, rodada, conversa, aceita):
     ultimo, agora = rodada.lugares.web / "diario-ultimo.txt", rodada.agora
     arquivo, rodou = conversa.arquivo, mudou_em(ultimo)
     exportado = rodada.lugares.persona / f"entrada/whatsapp/{arquivo}.zip"
@@ -121,6 +169,9 @@ def _exportacao(sinais, rodada, conversa):
     resultado = _resultado(ler_texto(ultimo), arquivo)
     if resultado is None:
         _sem_exportacao(sinais, rodada, arquivo, rodou)
+        return
+    if aceita and resultado.startswith("SemNovidade"):
+        return
     elif resultado.startswith("NaoLida"):
         marcar = sinais.vermelho if chegou is None or agora - chegou > NAO_ABERTA_DEMAIS else sinais.amarelo
         marcar("Há mensagem sem abrir no seu WhatsApp: a exportação ficou para a próxima.")
@@ -130,6 +181,8 @@ def _exportacao(sinais, rodada, conversa):
         sinais.vermelho("A exportação não deu certo na última rodada.")
     else:
         _arquivo_que_chegou(sinais, exportado, chegou, agora)
+    if not aceita:
+        sinais.vermelho("Falta a confirmação desta rodada do WhatsApp.")
 
 
 def _silencio(sinais, datas, agora):
@@ -232,7 +285,7 @@ def montar(rodada, leitura_falhou):
             ultima_rodada = _diaria(sinais, rodada, esta)
             if leitura_falhou:
                 sinais.vermelho(NAO_LEU)
-            if _em_dia(rodada, arquivo):
+            if sinais.cor != "neutro" and _em_dia(rodada, arquivo):
                 _silencio(sinais, desta, agora)
         elif arquivo in fila:
             sinais.amarelo(

@@ -1,4 +1,6 @@
 #coletor-faixa { display: block; box-sizing: border-box; margin: 0 0 12px; padding: 10px 14px; border: 2px solid #1b1a17; border-radius: 10px; color: #1b1a17; background: #fffdf6; font: 600 16px/1.35 system-ui, sans-serif; text-decoration: none; }
+#coletor-faixa.neutro { border-color: #607789; background: #e6edf2; }
+body:has(h1 + #coletor-faixa) li.neutro { border-left-color: #607789; }
 #coletor-faixa.verde { border-color: #1f7a4d; }
 #coletor-faixa.amarelo { background: #fcc419; }
 #coletor-faixa.vermelho { background: #b23a12; color: #fff; }
