@@ -232,6 +232,11 @@ def armar(cliente, pr, dados):
     confirmado = False
     try:
         atual = cliente.pedir("GET", f"pulls/{numero}")
+        if atual["state"] == "closed":
+            if atual.get("merged") is not True or atual["head"]["sha"] != head:
+                raise SystemExit(f"#{numero}: fechada sem mescla confirmada de {head}")
+            confirmado = True
+            return
         confirmado = confirma_mescla(cliente, atual, dados)
     finally:
         if not confirmado:

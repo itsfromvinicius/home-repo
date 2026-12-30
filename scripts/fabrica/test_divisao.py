@@ -258,6 +258,27 @@ class Divisao(unittest.TestCase):
             gh.dividir()
         self.assertFalse(gh.efeitos)
 
+    def test_dependencias_no_corpo_publicado(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir()
+        for numero, texto in ((3, "Nenhuma."), (4, "#3")):
+            corpo = gh.recursos[f"issues/{numero}"]["body"]
+            self.assertIn(f"## Bloqueado por\n\n{texto}\n\n## Decisões de implementação", corpo)
+
+    def test_corpo_grande_demais_recusa_antes_de_criar_a_filha(self):
+        gh = GitHub(SPEC.replace("no celular", "no celular " + "com histórico " * 3000))
+        gh.confirmar()
+        with self.assertRaisesRegex(Recusa, "não cabe numa issue"):
+            gh.dividir()
+        self.assertFalse(any(rota == "issues" for _, rota, _ in gh.efeitos))
+
+    def test_titulo_vem_da_primeira_entrega_da_fatia(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir([{"historias": [1, 2], "depende": []}])
+        self.assertEqual(gh.recursos["issues/3"]["title"], "#2 · 1: Como dona quero responder no celular para decidir.")
+
     def test_historia_compartilhada_em_duas_entregas(self):
         gh = GitHub()
         gh.confirmar()
