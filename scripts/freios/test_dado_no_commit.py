@@ -27,7 +27,9 @@ class DadoQueOGanchoBarra(unittest.TestCase):
         self.repo.commitar("começo")
         for nome, modo in (("pre-commit", "--commit"), ("commit-msg", '--mensagem "$1"')):
             gancho = self.casa / nome
-            gancho.write_text(f'#!{SH}\nexec "{sys.executable}" "{RAIZ_PADRAO}/scripts/freios/freios.py" {modo}\n', encoding="utf-8")
+            gancho.write_text(
+                f'#!{SH}\nexec "{sys.executable}" "{RAIZ_PADRAO}/scripts/freios/freios.py" {modo}\n', encoding="utf-8"
+            )
             gancho.chmod(0o755)
         self.repo.git("config", "user.email", carregar_json("limites.json")["autoria"]["emails_do_dono"][0])
         self.repo.git("config", "core.hooksPath", str(self.casa))
@@ -36,8 +38,14 @@ class DadoQueOGanchoBarra(unittest.TestCase):
         self.repo.adicionar(nome, conteudo)
         antes = self.repo.git("rev-parse", "HEAD")
         with mock.patch.dict(os.environ, {"FREIOS_NOMES": str(self.casa / "nomes.txt")}):
-            resposta = subprocess.run(["git", "commit", "-q", "-m", mensagem, *extra], cwd=self.repo.raiz,
-                                      capture_output=True, text=True, encoding="utf-8", check=False)
+            resposta = subprocess.run(
+                ["git", "commit", "-q", "-m", mensagem, *extra],
+                cwd=self.repo.raiz,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
         entrou = self.repo.git("rev-parse", "HEAD") != antes
         return entrou, resposta.stdout + resposta.stderr
 
@@ -56,6 +64,19 @@ class DadoQueOGanchoBarra(unittest.TestCase):
     def test_nome_da_lista_nao_entra_no_commit(self):
         (self.casa / "nomes.txt").write_text("Fulana Inventada\n", encoding="utf-8")
         self.barra("dados_pessoais", "Fulana Inventada", "a Fulana Inventada pediu\n")
+
+    def test_bom_nao_oculta_o_primeiro_nome(self):
+        (self.casa / "nomes.txt").write_text("Zeta92\n", encoding="utf-8-sig")
+        self.barra("dados_pessoais", "Zeta92", "Zeta92\n")
+
+    def test_lista_vazia_nao_promete_cobertura_integral(self):
+        (self.casa / "nomes.txt").write_bytes(b"")
+        entrou, saida = self.tentar("abc\n")
+        self.assertTrue(entrou, saida)
+        self.assertIn("! dados_pessoais", saida)
+        self.assertIn("cobertura parcial", saida)
+        self.assertNotIn("✓ dados_pessoais", saida)
+        self.assertNotIn("tudo certo", saida)
 
     def test_arquivo_de_credencial_nao_entra_no_commit(self):
         entrou, saida = self.tentar("PORTA=1\n", ".env")
