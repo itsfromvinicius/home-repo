@@ -125,6 +125,8 @@ class Arquitetura(Frente):
         casos = (
             "{bad",
             "",
+            "[" * 200_000,
+            '{"x": ' + "9" * 5_000 + "}",
             "[]",
             "null",
             '{"entradas": []}',
@@ -136,7 +138,7 @@ class Arquitetura(Frente):
             '{"prefixos_js": {"web/x": "web/x"}}',
         )
         for texto in casos:
-            with self.subTest(mapa=texto):
+            with self.subTest(mapa=texto[:40]):
                 self.escrever({"scripts/freios/fronteiras.json": texto})
                 codigo, saida, erro = self.rodar("scripts/x/porta.py", "--cenario", "arquitetura")
                 self.assertEqual((2, ""), (codigo, saida))

@@ -123,7 +123,7 @@ def _secao_valida(secao, valido):
 def _ler_mapa(texto):
     try:
         mapa = json.loads(texto)
-    except json.JSONDecodeError as erro:
+    except (ValueError, RecursionError) as erro:
         raise Recusa(f"{MAPA}: mapa inválido, não é JSON ({erro})") from erro
     if isinstance(mapa, dict) and all(_secao_valida(mapa.get(nome, {}), ok) for nome, ok in FORMATO.items()):
         return mapa
