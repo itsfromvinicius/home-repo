@@ -129,11 +129,37 @@ class Julgamento(Ligado):
 
     def test_texto_diferente_nao_cria_ate_o_chief_dizer(self):
         resposta = self.propor(LOJA, "t-1", "O botão ficou feio")
-        self.assertEqual((resposta["como"], resposta["candidatas"]), ("julgar", [dict(id="I1", texto=BOTAO)]))
+        self.assertEqual((resposta["como"], resposta["candidatas"]), ("julgar", [dict(id="I1", texto=BOTAO, versao=1)]))
         self.assertEqual([len(p["falas"]) for p in self.pedidos().values()], [1])
 
-    def test_chief_diz_que_e_o_mesmo(self):
-        resposta = self.propor(LOJA, "t-1", "O botão ficou feio", "--juizo", "I1")
+    def test_so_o_juizo_nao_junta(self):
+        antes = self.pedidos()
+        self.assertEqual(self.propor(LOJA, "t-1", "Outro botão", "--juizo", "I1")["como"], "julgar")
+        self.assertEqual(self.pedidos(), antes)
+
+    def test_confirmacao_reencontra_historico(self):
+        for v, escolha in enumerate(("azul", "verde"), 1):
+            self.rodar(GERAL, "responder", "I1", "--versao", v, "--escolha", escolha, "--nota", "fosco")
+        args = ("t-1", "Outro botão", "--juizo", "I1", "--confirmacao", "msg-7", "--versao", 3)
+        volta = self.propor(LOJA, *args)
+        historico = volta["respostas"]
+        self.assertEqual([r["escolha"] for r in historico], ["azul", "verde"])
+        self.assertEqual((historico[-1]["versao"], historico[-1]["nota"]), (3, "fosco"))
+        self.assertEqual(self.propor(GERAL, *args)["respostas"], historico)
+        self.assertEqual(self.pedidos()["I1"]["falas"][-1]["confirmacao"], "msg-7")
+
+    def test_unir_exige_confirmacao_e_mesmo_projeto(self):
+        self.propor(SITE, "s")
+        self.propor(LOJA, "l", "Outro", "--juizo", "nova", "--vista", "I1")
+        args = ("--versao", 1, "--em", "I1")
+        self.assertIn("projeto", self.recusa(GERAL, "unir", "I2", *args, "--confirmacao", "sim"))
+        self.assertIn("confirma", self.recusa(GERAL, "unir", "I3", *args))
+        self.assertEqual(len(self.pedidos()["I1"]["falas"]), 1)
+
+    def test_pessoa_confirma_que_e_o_mesmo(self):
+        resposta = self.propor(
+            LOJA, "t-1", "O botão ficou feio", "--juizo", "I1", "--confirmacao", "sim", "--versao", 1
+        )
         self.assertEqual((resposta["id"], resposta["versao"]), ("I1", 2))
         self.assertEqual(len(self.pedidos()), 1)
 
@@ -194,7 +220,7 @@ class Recibo(Ligado):
         self.propor(LOJA, "t-2", "Muda o botão feio", "--juizo", "nova", "--vista", "I1")
         self.rodar(GERAL, "despachar", "I1", "--versao", 2, "--issue", 41)
         self.rodar(GERAL, "despachar", "I2", "--versao", 1, "--issue", 42)
-        unido = self.rodar(GERAL, "unir", "I2", "--versao", 2, "--em", "I1")
+        unido = self.rodar(GERAL, "unir", "I2", "--versao", 2, "--em", "I1", "--confirmacao", "msg")
         self.assertEqual((unido["issue"], unido["cancelar_issue"], unido["versao"]), (41, 42, 4))
         self.assertEqual(self.propor(LOJA, "t-2", "Muda o botão feio")["id"], "I1")
         recibo = self.rodar(GERAL, "fechar", "I1", "--versao", 4, "--nota", "no ar")["recibo"]
@@ -207,7 +233,7 @@ class Recibo(Ligado):
         self.propor(GERAL, "m-1")
         self.propor(LOJA, "t-1", "Rodapé", "--juizo", "nova", "--vista", "I1")
         self.rodar(GERAL, "despachar", "I2", "--versao", 1, "--issue", 42)
-        unido = self.rodar(GERAL, "unir", "I2", "--versao", 2, "--em", "I1")
+        unido = self.rodar(GERAL, "unir", "I2", "--versao", 2, "--em", "I1", "--confirmacao", "msg")
         self.assertEqual((unido["issue"], unido["cancelar_issue"]), (42, None))
 
     def test_pedido_nao_se_une_a_si_mesmo(self):

@@ -94,7 +94,8 @@ Nasce desligado e é independente de `chefes ligar`. A conversa geral e a entrad
 
 Sem identidade, ou num worker, o comando recusa. A identidade evita engano, não é segurança. Maiúsculas e espaços em volta não mudam o projeto, e nenhum projeto pode se chamar `geral`.
 
-- `crew.py intencoes propor --fala <id> --texto "..."`: a mesma fala, ou o mesmo texto num pedido aberto do projeto, não cria outro. Texto diferente volta `julgar` com as candidatas: repita com `--juizo I1` (é o mesmo) ou `--juizo nova --vista I1`.
+- `crew.py intencoes propor --fala <id> --texto "..."`: a mesma fala, ou o mesmo texto num pedido aberto do projeto, não cria outro. Texto diferente volta `julgar` com as candidatas: pergunte à pessoa. Sem resposta, pare. Para sim, repita com `--juizo I1 --versao N --confirmacao ID_DA_MENSAGEM`; para não, `--juizo nova --vista I1` (uma vista por candidata). `unir` também exige a referência da confirmação e o mesmo projeto. O chief responde pela referência, não há consulta ao chat.
+- `crew.py intencoes responder I1 --versao N --escolha azul --nota fosco` registra a resposta sem executar nada. `propor` devolve as respostas com suas versões; `listar` mostra também as falas.
 - Toda alteração sobe a versão; `alterar`, `despachar`, `unir` e `fechar` pedem `ID --versao N`.
 - `despachar ID --versao N --issue N` só anota a issue: o geral a abre com o id do pedido no corpo, depois de procurar se já existe. A Fábrica continua decidindo a vez.
 - `fechar ID --versao N --nota "..."` devolve o recibo com todas as falas atendidas. Confira-as: um juízo «é o mesmo» errado esconde um pedido.
