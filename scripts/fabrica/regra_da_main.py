@@ -17,6 +17,18 @@ def alvo_da_principal():
     return {"target": "branch", "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}}
 
 
+def atores_da_regra(app):
+    return [{"actor_id": app, "actor_type": "Integration", "bypass_mode": "always"}]
+
+
+def perfil_valido(regra):
+    atores = regra.get("bypass_actors")
+    if not isinstance(atores, list) or len(atores) != 1 or not isinstance(atores[0], dict):
+        return False
+    app = atores[0].get("actor_id")
+    return type(app) is int and app > 0 and app != APP_DO_ACTIONS and atores == atores_da_regra(app)
+
+
 def regra_da_main(app, checks, em_dia_com_a_main):
     exigidos = [
         {"context": nome} if quem is None else {"context": nome, "integration_id": quem} for nome, quem in checks
@@ -26,7 +38,7 @@ def regra_da_main(app, checks, em_dia_com_a_main):
         "name": REGRA,
         **alvo_da_principal(),
         "enforcement": "active",
-        "bypass_actors": [{"actor_id": app, "actor_type": "Integration", "bypass_mode": "always"}],
+        "bypass_actors": atores_da_regra(app),
         "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": EXIGE_CHECKS, "parameters": parametros}],
     }
 
@@ -80,11 +92,29 @@ def regra_certa(slug, app, protecao, atual):
     checks = list(dict.fromkeys([*antigos, *novos]))
     if not checks:
         raise Falha(f"a main de {slug} não exige nenhum check hoje: não há o que levar para o ruleset")
-    return regra_da_main(app, checks, estrita or estrito)
+    certa = regra_da_main(app, checks, estrita or estrito)
+    previstos = {r["type"] for r in certa["rules"]}
+    for regra in (atual or {}).get("rules", []):
+        if regra.get("type") not in previstos:
+            raise Falha(f"o ruleset de {slug} contém regras não previstas na troca")
+        previstos.remove(regra["type"])
+    return certa
 
 
 def ramo_padrao(slug, rodar_):
     return rodar_(["gh", "repo", "view", slug, "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"]).strip()
+
+
+def gravar_regra(slug, atual, certa, fazer):
+    if atual is None:
+        fazer(("POST", f"repos/{slug}/rulesets", certa))
+    else:
+        fazer(("PUT", f"repos/{slug}/rulesets/{atual['id']}", certa))
+
+
+def conferir_origem(slug, ramo, protecao, rodar_):
+    if ramo_padrao(slug, rodar_) != ramo or protecao_atual(slug, ramo, rodar_) != protecao:
+        raise Falha(f"a origem em {slug} mudou durante a troca; confira o estado atual")
 
 
 def trocar_protecao(troca, aplicar, saida, rodar_=rodar):
@@ -98,15 +128,15 @@ def trocar_protecao(troca, aplicar, saida, rodar_=rodar):
             chamar(chamada, rodar_)
         saida.write(("feito: " if aplicar else "faria: ") + descrever(chamada) + "\n")
 
-    if atual is None:
-        fazer(("POST", f"repos/{slug}/rulesets", certa))
-    elif not igual(atual, certa):
-        fazer(("PUT", f"repos/{slug}/rulesets/{atual['id']}", certa))
+    if not igual(atual or {}, certa):
+        gravar_regra(slug, atual, certa, fazer)
     elif protecao is None:
         saida.write(f"em dia: a {ramo} de {slug} já está no ruleset, nada mudou\n")
         return
     if aplicar and not igual(ler_regra(slug, rodar_) or {}, certa):
         raise Falha(f"o ruleset de {slug} não ficou como o pedido: não toquei na proteção antiga da {ramo}")
+    if aplicar and protecao is not None:
+        conferir_origem(slug, ramo, protecao, rodar_)
     if protecao is not None:
         fazer(("DELETE", f"repos/{slug}/branches/{ramo}/protection", None))
 
@@ -118,6 +148,8 @@ def protecao_pela_regra(slug, ramo, checks, rodar_=rodar):
     alvo_certo = all(regra.get(campo) == valor for campo, valor in alvo_da_principal().items())
     if regra.get("enforcement") != "active" or not alvo_certo or not ramo or ramo_padrao(slug, rodar_) != ramo:
         raise Falha(f"não foi possível confirmar que o ruleset de {slug} protege a principal {ramo}")
+    if not perfil_valido(regra):
+        raise Falha(f"confira o perfil do ruleset de {slug}")
     exigidos = [{"context": nome, "app_id": quem} for nome, quem in checks_da_regra(regra)[0]]
     faltam = [nome for nome in checks if nome not in {c["context"] for c in exigidos}]
     if faltam:

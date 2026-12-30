@@ -124,6 +124,42 @@ class TrocarProtecao(unittest.TestCase):
         self.assertEqual(github.checks(), ["Testes", "CodeScene"])
         self.assertEqual([quem["actor_id"] for quem in github.regra["bypass_actors"]], [APP])
 
+    def test_respeita_regra_adicional(self):
+        github = GitHubFalso(protecao("Testes"))
+        self.trocar(github)
+        github.regra["rules"].append({"type": "required_signatures"})
+        github.mudancas.clear()
+        with self.assertRaises(Falha):
+            self.trocar(github)
+        self.assertEqual(github.mudancas, [])
+        self.assertIn({"type": "required_signatures"}, github.regra["rules"])
+
+    def test_confere_a_origem_atual(self):
+        class Atualizado(GitHubFalso):
+            def mudar(self, metodo, caminho, entrada):
+                if metodo == "POST":
+                    self.antiga = protecao("A", "Novo")
+                return super().mudar(metodo, caminho, entrada)
+
+        github = Atualizado(protecao("A"))
+        with self.assertRaises(Falha):
+            self.trocar(github)
+        self.assertEqual(github.mudancas, [CRIAR])
+        self.assertEqual(github.antiga, protecao("A", "Novo"))
+
+    def test_confere_o_ramo_atual(self):
+        github = GitHubFalso(protecao("A"))
+
+        def consultar(pedido, *args, **kwargs):
+            if github.mudancas and pedido[:3] == ["gh", "repo", "view"]:
+                return "outro"
+            return github(pedido, *args, **kwargs)
+
+        with self.assertRaises(Falha):
+            self.trocar(consultar)
+        self.assertEqual(github.mudancas, [CRIAR])
+        self.assertEqual(github.antiga, protecao("A"))
+
     def test_para_se_a_antiga_tem_algo_que_o_ruleset_nao_leva(self):
         for extra in (
             {"required_pull_request_reviews": {"url": "x"}},
@@ -209,6 +245,14 @@ class CoberturaDaPrincipal(unittest.TestCase):
         for modo in ("evaluate", None):
             with self.subTest(modo=modo), self.assertRaises(Falha):
                 self.github.regra["enforcement"] = modo
+                self.avaliar()
+
+    def test_confere_perfil_da_regra(self):
+        app = self.github.regra["bypass_actors"][0]
+        papel = {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+        for atores in ([app, papel], [papel], [dict(app, actor_id=APP_DO_ACTIONS)], [], None):
+            with self.subTest(atores=atores), self.assertRaises(Falha):
+                self.github.regra["bypass_actors"] = atores
                 self.avaliar()
 
     def test_classica_valida_dispensa_regra(self):
