@@ -7,6 +7,7 @@ from collections import deque
 from io import BytesIO
 from itertools import count, groupby
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from scripts.aprender import barrar, corpo_pr, fontes, head_publico
 from scripts.coletor import filtro
@@ -157,8 +158,49 @@ def _do_sistema(*comando, entrada=None):
     return subprocess.run(comando, input=entrada, env=ambiente, capture_output=True, check=True, timeout=10).stdout
 
 
+class LeituraPublica(Exception):
+    pass
+
+
+def _baixar(pasta, commit):
+    ambiente = {
+        "PATH": os.defpath,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    remoto = f"https://github.com/{head_publico.REPO}.git"
+    for args in (
+        ("init", "--bare", "--template="),
+        (
+            "-c",
+            "http.followRedirects=false",
+            "fetch",
+            "--depth=1",
+            "--no-tags",
+            "--no-recurse-submodules",
+            remoto,
+            commit,
+        ),
+    ):
+        subprocess.run(["git", *args], cwd=pasta, env=ambiente, capture_output=True, check=True, timeout=30)
+
+
 def _linhas_publicadas(commit):
     git = ("git", "--no-replace-objects", "-c", "protocol.allow=never")
+    tipo = _do_sistema(*git, "cat-file", "--batch-check=%(objecttype)", entrada=f"{commit}\n".encode())
+    if tipo == f"{commit} missing\n".encode():
+        with TemporaryDirectory() as pasta:
+            _baixar(pasta, commit)
+            isolado = (*git, f"--git-dir={pasta}")
+            if _do_sistema(*isolado, "cat-file", "-t", commit) != b"commit\n":
+                raise ValueError
+            yield from _arquivos(isolado, commit)
+    elif tipo == b"commit\n":
+        yield from _arquivos(git, commit)
+
+
+def _arquivos(git, commit):
     formato = "--format=%(objectmode) %(objectname)"
     arvore = _do_sistema(*git, "ls-tree", "--full-tree", "-r", formato, commit)
     arquivos = [linha.split()[1] for linha in arvore.splitlines() if linha.startswith(b"100")]
@@ -187,16 +229,20 @@ def _publicadas(candidatas):
         commit = _do_sistema(*consulta, "--jq", ".object.sha").decode("ascii").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             return set()
-        publicadas = _no_commit(candidatas, commit)
     except (OSError, ValueError, subprocess.SubprocessError):
         return set()
+    publicadas = _ler_publico(candidatas, commit, "main")
     restantes = candidatas - publicadas
-    if restantes and (head := head_publico.da_pr_aberta(_do_sistema)):
-        try:
-            publicadas.update(_no_commit(restantes, head))
-        except (OSError, ValueError, subprocess.SubprocessError):
-            return publicadas
+    if restantes and (head := head_publico.da_pr_aberta(_do_sistema)) and head != commit:
+        publicadas.update(_ler_publico(restantes, head, "PR"))
     return publicadas
+
+
+def _ler_publico(candidatas, commit, origem):
+    try:
+        return _no_commit(candidatas, commit)
+    except (OSError, ValueError, subprocess.SubprocessError) as erro:
+        raise LeituraPublica(f"não consegui ler a {origem} pública: rode git fetch") from erro
 
 
 def _do_codigo(texto):
@@ -353,12 +399,18 @@ def main(argumentos=None, persona=PERSONA, mesa=MESA):
         if modo == CORPO and pedidos[:-1] != [TUDO_QUE_SOBE, CORPO]:
             raise corpo_pr.Invalido(f"use {TUDO_QUE_SOBE} {CORPO} <arquivo>, nesta ordem")
         achados, texto = _conferir(Path(pedidos[-1]), persona, mesa, modo)
+    except LeituraPublica as erro:
+        return _recusar(erro, None)
     except corpo_pr.Invalido as falta:
         return _recusar(f"corpo da PR não conferido: {falta}{sem_origem}", saida)
     except barrar.SemListas as falta:
         return _recusar(f"não dá para conferir: {falta}{sem_origem}", saida)
     except Exception as erro:
         return _recusar(f"a conferência quebrou ({type(erro).__name__}){sem_origem}", saida)
+    return _resultado(achados, modo, texto)
+
+
+def _resultado(achados, modo, texto):
     if not achados:
         return 0
     if modo == CORPO:

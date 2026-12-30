@@ -12,6 +12,22 @@ const entry = {
   comment: z.string().min(1).describe("The Markdown comment to post on the issue, as-is."),
 };
 
+const text = z.string().regex(/\S/);
+const result = z.strictObject({
+  question: text,
+  method: text,
+  commands: text,
+  data: text,
+  result: text,
+  limits: text,
+  html: text.optional(),
+  learning: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("none") }),
+    z.strictObject({ kind: z.literal("technical"), change: text }),
+    z.strictObject({ kind: z.literal("product"), question: text }),
+  ]),
+});
+
 const call = "The call. A duplicate takes the tag of the issue it duplicates.";
 
 export const explorePlanSchema = z
@@ -25,8 +41,15 @@ export const explorePlanSchema = z
             route: z
               .enum(["requested-step", "grill-with-docs", "wayfinder"])
               .describe(
-                "What comes next with the owner. requested-step: an explicitly asked for mock, prototype, research, comparison or interview, which authorizes the step and not the product; it wins over the other two. grill-with-docs: small scope, one or a few choices. wayfinder: large scope, or decisions that depend on each other. A duplicate takes the route of the issue it duplicates.",
+                "What comes next with the owner. requested-step: only a mock or interview needing the owner's answer, which authorizes the step and not the product. For executable steps use tag step. grill-with-docs: small scope, one or a few choices. wayfinder: large scope, or decisions that depend on each other. A duplicate takes the route of the issue it duplicates.",
               ),
+          }),
+          z.strictObject({
+            ...entry,
+            tag: z.literal("step"),
+            route: z.literal("requested-step"),
+            kind: z.enum(["research", "comparison", "benchmark", "prototype"]),
+            material: result,
           }),
           z.strictObject({ ...entry, tag: z.enum(["easy-call", "blocked"]).describe(call) }),
         ]),
@@ -35,8 +58,15 @@ export const explorePlanSchema = z
   })
   .superRefine(({ issues }, context) => {
     const verdict = (issue: (typeof issues)[number]) =>
-      "route" in issue ? `${issue.tag} / ${issue.route}` : issue.tag;
+      issue.tag === "step" ? issue.kind : "route" in issue ? `${issue.tag} / ${issue.route}` : issue.tag;
     issues.forEach((issue, index) => {
+      if (issue.tag === "step" && (issue.kind === "prototype") !== !!issue.material.html) {
+        context.addIssue({
+          code: "custom",
+          path: ["issues", index, "material"],
+          message: "Only prototypes require HTML",
+        });
+      }
       const survivor = issues.find((other) => other.number === issue.duplicate_of);
       if (!survivor || verdict(survivor) === verdict(issue)) return;
       context.addIssue({
