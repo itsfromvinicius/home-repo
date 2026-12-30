@@ -72,6 +72,8 @@ def medir(caminho):
         lados = int(faixa["width"]), int(faixa["height"])
         largura, altura = reversed(lados) if _deitado(faixa) else lados
         return Video(float(sonda["format"]["duration"]), largura, altura, _quadros(faixa), caminho.stat().st_size)
+    except FileNotFoundError as erro:
+        raise ValueError(f"não achei o {erro.filename} para medir o vídeo") from erro
     except (ErroDeConferencia, KeyError, OSError, TypeError, ValueError) as erro:
         raise ValueError("não consegui abrir o vídeo para medir; ele pode estar quebrado") from erro
 

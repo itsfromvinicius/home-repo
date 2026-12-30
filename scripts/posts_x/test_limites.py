@@ -1,5 +1,8 @@
+import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -97,6 +100,28 @@ class Medidas(unittest.TestCase):
         feito = subprocess.run([sys.executable, "-c", codigo], cwd=raiz, capture_output=True, text=True, check=False)
         self.assertEqual(feito.returncode, 0, feito.stderr)
         self.assertIn("falta o numpy", feito.stdout)
+
+    def test_sem_ffprobe_a_culpa_nao_e_do_video(self):
+        with (
+            tempfile.TemporaryDirectory() as vazia,
+            mock.patch.dict(os.environ, PATH=vazia),
+            self.assertRaisesRegex(ValueError, "não achei o ffprobe"),
+        ):
+            limites.medir(Path(__file__))
+
+    def test_mede_chamando_o_programa_ffprobe(self):
+        faixa = {"codec_type": "video", "width": 1080, "height": 1920, "avg_frame_rate": "30/1"}
+        with tempfile.TemporaryDirectory() as pasta:
+            programa, filme = Path(pasta) / "ffprobe", Path(pasta) / "v.mp4"
+            filme.write_bytes(b"12345")
+            for segundos, achados in (("90.0", 0), ("90.1", 1)):
+                sonda = json.dumps({"format": {"duration": segundos}, "streams": [faixa]})
+                programa.write_text(f"#!{sys.executable} -IS\nprint({sonda!r})\n", encoding="utf-8")
+                programa.chmod(0o700)
+                with mock.patch.dict(os.environ, PATH=pasta):
+                    lido = limites.medir(filme)
+                self.assertEqual(lido, (float(segundos), 1080, 1920, 30.0, 5))
+                self.assertEqual(len(limites.problemas_do_video("facebook", lido)), achados)
 
 
 class NaFila(test_redes.ComRedes):
