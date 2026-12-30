@@ -388,6 +388,21 @@ class Repor(Cenario):
         self.assertIn("bloqueio com reserva", self.r[COMENTARIOS][0]["body"])
         self.assertFalse(self.edicoes())
 
+    def test_parada_humana_com_trabalho_rodando_diz_o_que_esta_em_curso(self):
+        for marca, motivo in (
+            (REVIEW, "revisão em curso"),
+            ("agent:implement", "conserto em curso"),
+            ("agent:in-progress", "conserto em curso"),
+        ):
+            with self.subTest(marca=marca):
+                self.preparar()
+                self.r[PR]["labels"] = [dict(name="needs-a-human"), dict(name=marca)]
+                self.r[ROTA] = pagina(rodada("in_progress"))
+                self.agenda()
+                texto = self.r[COMENTARIOS][0]["body"]
+                self.assertIn(motivo, texto)
+                self.assertIn("Quem resolve: Fábrica", texto)
+
     def test_bloqueada_com_conserto_reservado_nao_diz_que_falta_execucao(self):
         for marca in ("agent:implement", "agent:in-progress"):
             with self.subTest(marca=marca):
