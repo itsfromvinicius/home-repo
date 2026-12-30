@@ -31,9 +31,9 @@ class TetoAutor(test_leitor_vps.Base):
         )
         (pasta / "x-robo.jsonl").write_text("".join(json.dumps(post) + "\n" for post in bruto), encoding="utf-8")
 
-    def receber(self, pedido):
+    def receber(self, _papel, pedido):
         self.enviados = [int(p["texto"].split()[-1]) for p in json.loads(pedido[pedido.index('{"voz"') :])["posts"]]
-        return '{"rascunhos": []}'
+        return '{"sugestoes": []}'
 
     def test_intercala_por_autor_antes_de_enviar_e_conserva_a_ordem_em_cada_autor(self):
         self.escrever((1, "Ana"), (2, "ana"), (3, "ANA"), (4, "bia"), (5, "bia"), (6, "caio"))

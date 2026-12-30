@@ -7,13 +7,14 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from scripts.aprender import modelo
+from scripts.video.escrita import neon
 from scripts.coletor import (
     rascunhos_x,
     refs_x,
     refs_x_campos,
     refs_x_pagina,
     rotina_vps,
+    sugestoes_x_checks,
 )
 from scripts.coletor.test_leitor_vps import AGORA, Aba, Base, bruto
 
@@ -73,19 +74,24 @@ class Rascunhos(Base):
             "".join(json.dumps(r) + "\n" for r in linhas), encoding="utf-8"
         )
 
-    def responder(self, pedido):
+    def responder(self, papel, pedido):
         self.pedidos.append(pedido)
-        posts = json.loads(pedido[pedido.index('{"voz"') :])["posts"]
+        dados = json.loads(pedido[pedido.index('{"voz"') :])
+        if papel == "revisor":
+            return json.dumps(
+                {
+                    "pareceres": [
+                        dict(chave=p["chave"], texto=True, voz=True, contribuicao=True) for p in dados["propostas"]
+                    ]
+                }
+            )
+        textos = {"reply": "quantos falharam?", "quote": "o difícil é saber onde parou", "ideia": "Onde travam?"}
         return json.dumps(
             {
-                "rascunhos": [
-                    {
-                        "n": p["n"],
-                        "reply": "quantos falharam?",
-                        "quote": "o difícil é saber onde parou",
-                        "ideia": "Onde travam?",
-                    }
-                    for p in posts
+                "sugestoes": [
+                    dict(n=p["n"], tipo=t, texto=s, fonte=self.fonte, motivo="Tem teste próprio")
+                    for p in dados["posts"]
+                    for t, s in textos.items()
                 ]
             }
         )
@@ -96,6 +102,11 @@ class Rascunhos(Base):
     def setUp(self):
         super().setUp()
         self.pedidos = []
+        self.fonte = "https://x.com/fromvinicius/status/90"
+        registro = dict(id="90", fonte="x-meu", link=self.fonte, data=AGORA.isoformat(), texto="Prova de cache")
+        pasta = self.persona / "robo-coleta"
+        pasta.mkdir(exist_ok=True)
+        (pasta / "meus-posts.jsonl").write_text(json.dumps(registro) + "\n", encoding="utf-8")
 
     def test_so_post_fresco_do_sininho_que_cruza_os_assuntos_dele_vira_rascunho_na_hora(self):
         posts = [("marcados 1 ana", "agentes rodando sozinhos", 1), ("marcados 2 bia", "receita de bolo", 1)]
@@ -105,13 +116,13 @@ class Rascunhos(Base):
         [item] = self.do_dia()["sininho"]
         self.assertEqual(
             (item["id"], item["reply"], item["cruza"], item["modelo"]),
-            ("1", "quantos falharam?", ["agentes"], modelo.MODELO),
+            ("1", "quantos falharam?", ["agentes"], neon.MODELO),
         )
         material = self.pedidos[0]
         self.assertTrue(all(fora not in material for fora in ("receita", "velhos", "por todo lado", "como montar")))
         [ideia] = self.jsonl("robo-coleta/ideias-do-sininho.jsonl")
         self.assertEqual((ideia["id"], ideia["texto"]), ("1", "Onde travam?"))
-        self.assertEqual((rascunhos_x.rascunhar(self.persona, AGORA, self.fail), len(self.pedidos)), (0, 1))
+        self.assertEqual((rascunhos_x.rascunhar(self.persona, AGORA, self.fail), len(self.pedidos)), (0, 2))
         self.assertEqual(
             rascunhos_x.medianas(self.persona / "robo-coleta"), ["do post ao rascunho: mediana 60 min em 1"]
         )
@@ -125,7 +136,7 @@ class Rascunhos(Base):
         self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
         self.assertEqual(sum(bool(i["quote"]) for i in self.do_dia()["sininho"]), 10)
         ruins = {"n": 0, "reply": "veja https://x", "quote": "@ana isso", "ideia": "#tema"}
-        self.assertEqual([rascunhos_x._texto(ruins, c) for c in ("reply", "quote", "ideia")], ["", "", ""])
+        self.assertEqual([sugestoes_x_checks._texto(ruins[c]) for c in ("reply", "quote", "ideia")], ["", "", ""])
 
     def test_o_teto_de_resposta_e_o_de_citacao_contam_separados(self):
         self.linhas(("marcados 50 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
@@ -171,25 +182,30 @@ class Rascunhos(Base):
         self.assertEqual((sorted(aviso["ids"]), aviso["quando"]), (["1", "2"], oito.isoformat()))
         self.assertEqual(rascunhos_x.avisar(self.persona, oito + timedelta(days=2)), 0)
 
-    def test_resposta_quebrada_nao_repete_o_mesmo_post_e_falha_da_chamada_repete(self):
+    def test_falha_nao_marca_tentativa_mas_resposta_valida_vazia_marca(self):
         self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
 
-        def cair(_):
+        def cair(*_):
             raise OSError("teto")
 
         self.assertRaises(OSError, rascunhos_x.rascunhar, self.persona, AGORA, cair)
-        self.assertRaises(ValueError, rascunhos_x.rascunhar, self.persona, AGORA, lambda _: "sem json")
+        self.assertRaises(ValueError, rascunhos_x.rascunhar, self.persona, AGORA, lambda *_: "sem json")
+        self.assertFalse((self.persona / "robo-coleta/rascunhos").exists())
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, lambda *_: '{"sugestoes":[]}'), 0)
         self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
 
     def test_sininho_rascunha_na_mesma_visita_sem_ferramentas_e_falha_do_modelo_nao_para(self):
         self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
-        self.assertIn("--no-tools", modelo.comando(modelo.MODELO))
-        self.modelo.side_effect = OSError("teto")
         self.agora = AGORA.replace(hour=13)
         self.reservar(AGORA + timedelta(days=2))
-        self.assertEqual(rotina_vps.sininho(self.persona, self.mundo(Aba()), self.fail, lambda: 0.0), "ok")
+        with (
+            mock.patch("scripts.agy_contas.espera", return_value=None),
+            mock.patch.object(neon, "perguntar", side_effect=neon.SemCotaAgora("teto")) as neon_falso,
+        ):
+            self.assertEqual(rotina_vps.sininho(self.persona, self.mundo(Aba()), self.fail, lambda: 0.0), "ok")
         self.assertFalse((self.persona / "robo-coleta/PARADO").exists())
-        self.assertEqual(self.modelo.call_count, 1)
+        self.assertEqual(neon_falso.call_count, 1)
+        self.modelo.assert_not_called()
 
 
 class Campos(unittest.TestCase):
