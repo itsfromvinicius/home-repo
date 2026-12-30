@@ -23,8 +23,9 @@ class Texto(unittest.TestCase):
         self.assertIn("limite", " ".join(limites.problemas_do_texto(rede, passa)), rede)
 
     def test_no_limite_passa_e_um_acima_nao(self):
-        for rede in item.REDES:
-            maior = limites.MAIOR_TEXTO[rede]
+        maiores = {"youtube": 5000, "facebook": 2200, "instagram": 2200, "tiktok": 2200, "linkedin": 3000}
+        self.assertEqual(set(maiores), set(item.REDES))
+        for rede, maior in maiores.items():
             self.confere(rede, "a" * maior, "a" * (maior + 1))
 
     def test_emoji_vale_dois_no_tiktok_e_um_no_instagram(self):
@@ -52,7 +53,8 @@ class Medidas(unittest.TestCase):
             for segundos in (menor, maior):
                 self.assertEqual(do_video(rede, segundos=float(segundos)), "", rede)
             self.assertIn("aqui cabe", do_video(rede, segundos=maior + 0.1), rede)
-        self.assertIn("aqui cabe", do_video("facebook", segundos=2.9))
+        for rede in ("facebook", "instagram", "linkedin"):
+            self.assertIn("aqui cabe", do_video(rede, segundos=2.9), rede)
 
     def test_tamanho_do_arquivo(self):
         for rede, megas in (("instagram", 300), ("linkedin", 500)):
@@ -66,8 +68,13 @@ class Medidas(unittest.TestCase):
         self.assertEqual(do_video("facebook", **deitado), "")
         self.assertIn("estreito", do_video("facebook", largura=600, altura=1920))
         self.assertIn("540x960", do_video("facebook", largura=270, altura=480))
-        self.assertEqual(do_video("facebook", quadros=24000 / 1001), "")
-        self.assertIn("quadros", do_video("facebook", quadros=10.0))
+        self.assertIn("largo demais", do_video("facebook", largura=1960, altura=1080))
+        self.assertEqual(do_video("facebook", largura=540, altura=960), "")
+        self.assertIn("540x960", do_video("facebook", largura=539, altura=958))
+        for quadros in (24000 / 1001, 60.0):
+            self.assertEqual(do_video("facebook", quadros=quadros), "")
+        for quadros in (23.9, 60.1):
+            self.assertIn("quadros", do_video("facebook", quadros=quadros))
 
     def test_le_a_sonda_e_vira_o_video_do_celular(self):
         faixa = {
