@@ -21,7 +21,9 @@ class Recibo(Base):
             {"estado": "tentando"},
             {"perfil": "999"},
             {"perfil": None},
+            {"nome": "0"},
             {"nome": "b"},
+            {"texto": ""},
             {"selo": "mudou"},
             {"texto": "mudou"},
             {"link": robo.base + ".invalid/abc/posts/1"},
@@ -34,9 +36,19 @@ class Recibo(Base):
                 arquivo.write_text(json.dumps(alterado))
                 with self.assertRaises(apagar.pedido.Recusado):
                     apagar._recibo(robo, post, self.selo())
-        arquivo.write_text(json.dumps(dados))
-        with self.assertRaises(apagar.pedido.Recusado):
-            apagar._recibo(robo, post, "outro")
+        for valor in ("!", "z"):
+            with self.subTest(valor):
+                arquivo.write_text(json.dumps(dados))
+                with self.assertRaisesRegex(pedido.Recusado, "pedido ou selo"):
+                    apagar._recibo(robo, post, valor)
+                adulterado = dados | {"selo": valor}
+                adulterado["envio"] = postar.marca_do_envio(adulterado)
+                arquivo.write_text(json.dumps(adulterado))
+                with self.assertRaisesRegex(pedido.Recusado, "pedido ou selo"):
+                    apagar._recibo(robo, post, valor)
+                arquivo.write_text(json.dumps(dados | {"envio": valor}))
+                with self.assertRaisesRegex(pedido.Recusado, "recibo alterado"):
+                    apagar._recibo(robo, post, self.selo())
 
 
 class Travas(Base):
@@ -70,6 +82,7 @@ class Travas(Base):
                 (self.artigo.is_visible, False),
                 (self.href.get_attribute, self.link + "0"),
                 (self.href.get_attribute, self.link[:-1]),
+                (self.artigo.get_by_role.return_value.get_attribute, "/100000"),
                 (self.artigo.get_by_role.return_value.get_attribute, "/999"),
                 (self.artigo.get_by_role.return_value.get_attribute, "https://example.org/100001"),
                 (self.artigo.locator.return_value.inner_text, self.alvo.post.texto + " extra"),
@@ -91,6 +104,7 @@ class Travas(Base):
         ):
             for antes, links, iguais, aceita in (
                 (True, 1, 1, True),
+                (True, 2, 2, False),
                 (True, 2, 1, False),
                 (True, 1, 2, False),
                 (True, 0, 1, False),
@@ -107,6 +121,65 @@ class Travas(Base):
                     apagar._perfil(self.pagina, self.robo, self.alvo, antes)
             self.pagina.get_by_text.return_value.is_visible.return_value = True
             apagar._perfil(self.pagina, self.robo, self.alvo, False)
+            with self.assertRaisesRegex(pedido.Recusado, "não identificado"):
+                apagar._perfil(self.pagina, self.robo, self.alvo, True)
+            textos.return_value = [self.artigo]
+            with self.assertRaisesRegex(pedido.Recusado, "não identificado"):
+                apagar._perfil(self.pagina, self.robo, self.alvo, True)
+
+    def test_link_e_texto_em_artigos_distintos(self):
+        self.pagina.get_by_role.return_value.count.return_value = 1
+        self.artigo.all.return_value = [self.artigo]
+        outro = Mock()
+        outro.locator.return_value.all.return_value = [outro]
+        with (
+            patch.object(tela, "_no_perfil"),
+            patch.object(tela, "sem_aviso"),
+            patch.object(tela, "_artigos_com", return_value=[outro]),
+        ):
+            for link in (self.link[:-1], self.link + "0"):
+                outro.get_attribute.return_value = link
+                self.assertFalse(apagar._tem_link(outro, self.link))
+                with self.assertRaisesRegex(pedido.Recusado, "não identificado"):
+                    apagar._perfil(self.pagina, self.robo, self.alvo, True)
+
+    def test_perfil_incompleto_ou_ambiguo(self):
+        with patch.object(tela, "_no_perfil"), patch.object(tela, "sem_aviso"):
+            for n in (0, 2):
+                self.pagina.get_by_role.return_value.count.return_value = n
+                with self.assertRaisesRegex(pedido.Recusado, "perfil não carregou"):
+                    apagar._perfil(self.pagina, self.robo, self.alvo, False)
+
+    def test_redirecionamento_antes_ou_depois(self):
+        with patch.object(tela, "sem_aviso"), patch.object(apagar, "_perfil") as perfil:
+            for url in (self.link[:-1], self.link + "0"):
+                self.pagina.url = url
+                with self.assertRaisesRegex(pedido.Recusado, "redirecionado"):
+                    apagar._post(self.pagina, *self.alvo)
+                self.artigo.count.return_value = 0
+                with self.assertRaisesRegex(pedido.Recusado, "redirecionado"):
+                    apagar._provar(self.pagina, self.robo, self.alvo, self.casa)
+            self.pagina.url = self.link
+            self.artigo.count.return_value = 1
+            with self.assertRaisesRegex(pedido.Recusado, "ainda disponível"):
+                apagar._provar(self.pagina, self.robo, self.alvo, self.casa)
+            perfil.assert_not_called()
+
+    def test_falha_apos_confirmar_bloqueia_nova_tentativa(self):
+        self.pagina.get_by_role.return_value.count.return_value = 0
+        dialogo = self.artigo.filter.return_value
+        confirmar = dialogo.get_by_role.return_value.click
+        confirmar.side_effect = TimeoutError
+        with (
+            patch.object(apagar, "_perfil"),
+            patch.object(apagar, "_post"),
+            patch.object(tela, "sem_aviso"),
+            patch.object(tela, "abrir_o_post"),
+        ):
+            self.assertIn("NÃO SEI", apagar.remover(self.robo, "a", self.selo()))
+            self.assertIn("RECUSADO", apagar.remover(self.robo, "a", self.selo()))
+        confirmar.assert_called_once()
+        self.assertFalse((self.casa / "exclusoes/a/resultado.txt").exists())
 
     def test_comando_e_provas_uma_vez(self):
         self.artigo.count.return_value = 0
@@ -114,6 +187,7 @@ class Travas(Base):
         pasta = self.casa / "exclusoes/a"
         with (
             patch.object(postar, "Robo", return_value=self.robo),
+            patch.object(type(pasta), "mkdir", autospec=True, side_effect=type(pasta).mkdir) as criar,
             patch.object(apagar, "_perfil") as perfil,
             patch.object(apagar, "_post"),
             patch.object(tela, "sem_aviso"),
@@ -122,6 +196,7 @@ class Travas(Base):
             comando = ["apagar", "a", self.selo()]
             self.assertIn("APAGADO", __main__.main(comando))
             self.assertIn("RECUSADO", __main__.main(comando))
+        criar.assert_any_call(pasta, mode=0o700)
         abrir.assert_called_once_with(self.pagina, self.link, pasta / "1-antes.png")
         self.assertEqual(
             perfil.call_args_list, [call(self.pagina, self.robo, self.alvo, antes=a) for a in (True, False)]

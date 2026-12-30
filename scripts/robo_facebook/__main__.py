@@ -39,7 +39,7 @@ def main(argumentos):
     return comando(*argumentos[1:]) if comando else USO
 
 
-if __name__ == "__main__":
+def executar():
     try:
         resultado = main(sys.argv[1:])
         print(resultado)
@@ -47,3 +47,7 @@ if __name__ == "__main__":
             sys.exit(2 if resultado.startswith("NÃO SEI") else 1)
     except pedido.Recusado as erro:
         sys.exit(f"RECUSADO: {erro}")
+
+
+if __name__ == "__main__":
+    executar()

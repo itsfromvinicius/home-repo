@@ -74,7 +74,7 @@ def _perfil(pagina, robo, alvo, antes):
     textos = tela._artigos_com(pagina, post.texto)
     if antes:
         _exigir(
-            len(achados) == len(textos) == 1 and tela._endereco(textos[0], robo.base) == link,
+            len(achados) == len(textos) == 1 and tela._endereco(next(iter(textos)), robo.base) == link,
             "post não identificado no perfil",
         )
     else:
