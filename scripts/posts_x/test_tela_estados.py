@@ -158,6 +158,20 @@ class Estados(test_tela_pagina.Tela):
         self.pagina.wait_for_timeout(7000)
         self.assertLessEqual(len(self.x.no_ar), 1)
 
+    def test_agora_escolhido_vira_a_proxima_vaga_se_outro_sair_antes(self):
+        self.lembrar("api")
+        self.abrir()
+        self.tocar("quando")
+        self.tocar("usarAgora")
+        self.ve(".mando .principal", "Postar agora")
+        self.pedir("agora", id="d", caminho="api")
+        self.pagina.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        self.ve(".mando .principal", "Marcar para")
+        vaga = self.dados()["vaga"]
+        botao = self.pagina.locator('.mando [data-a="marcar"]')
+        dela = (botao.get_attribute("data-dia"), botao.get_attribute("data-hora"))
+        self.assertEqual(dela, (vaga["dia"], vaga["hora"]))
+
     def test_toque_duplo_em_recusar_recusa_um_so(self):
         self.abrir()
         self.dois_toques('.mando [data-a="recusar"]')
