@@ -71,11 +71,21 @@ class Cartao(unittest.TestCase):
     def test_cada_campo_precisa_estar_visivel_e_preenchido(self):
         for campo in CAMPOS:
             linha = next(l for l in CARTAO.splitlines() if l.startswith(f"- **{campo}:"))
-            for troca in ("", f"- **{campo}:**", f"<!--{linha}-->", "> " + linha, "    " + linha, linha + "\n" + linha):
+            self.assertEqual(faltas_do_cartao(CARTAO.replace(linha, linha + "\n" + linha)), [])
+            for troca in (
+                "",
+                f"- **{campo}:**",
+                f"<!--{linha}-->",
+                "> " + linha,
+                "    " + linha,
+                linha + " diferença\n" + linha,
+            ):
                 self.assertIn(campo, " ".join(faltas_do_cartao(CARTAO.replace(linha, troca))), troca)
 
     def test_no_topo_com_tamanho_limitado(self):
         self.assertTrue(faltas_do_cartao("## Summary\n" + CARTAO))
+        self.assertTrue(faltas_do_cartao(CARTAO.replace("## Para decidir", "## Para decidir\n> extra")))
+        self.assertTrue(faltas_do_cartao(CARTAO.replace("## Para decidir", "## Para decidir\nextra")))
         tamanho = len("\n".join(CARTAO.splitlines()[2:12]))
         no_limite = CARTAO.replace("leitor", "x" * (LIMITE - tamanho) + "leitor", 1)
         self.assertEqual(faltas_do_cartao(no_limite), [])

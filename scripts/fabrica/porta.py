@@ -6,7 +6,7 @@ from scripts.fabrica.agente import ListaCortada, ler_mudancas
 from scripts.freios.registro_texto import (
     linhas_que_valem,
     sem_caixa_nem_acento,
-    valores_de,
+    valores_distintos,
 )
 
 IDA_E_VOLTA, SEM_VOLTA, SEM_LINHA, OUTRA_BASE = "ida e volta", "sem volta", "falta a linha Door", "espera a base"
@@ -133,9 +133,9 @@ def visiveis(corpo):
 
 def porta_do_autor(corpo):
     textos = visiveis(corpo)
-    ditas = [sem_caixa_nem_acento(dita).replace("\u2019", "'") for dita in valores_de(textos, "Door")]
+    ditas = [sem_caixa_nem_acento(dita).replace("\u2019", "'") for dita in valores_distintos(textos, "Door")]
     if len(ditas) != 1:
-        return SEM_LINHA, "o corpo precisa de uma única linha «Door: two-way» ou «Door: one-way»"
+        return SEM_LINHA, "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
     if DE_SEM_VOLTA.search(ditas[0]) and DE_IDA_E_VOLTA.search(ditas[0]):
         return SEM_LINHA, "a linha Door diz two-way e one-way; deixe só uma"
     if DE_SEM_VOLTA.match(ditas[0]):

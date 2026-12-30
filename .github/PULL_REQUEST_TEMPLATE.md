@@ -33,7 +33,7 @@ Closes https://github.com/OWNER/REPO/issues/N
 
 <!--
 O check "Registro da PR" (.github/workflows/registro-da-pr.yml, scripts/freios/registro_da_pr.py) confere, no head exato da PR.
-Door: declare two-way ou one-way uma única vez. One-way ou Exige pessoa: sim requer «Sim do dono» na revisão oficial deste head. needs-a-human, agent:blocked e FINDINGS continuam barrando.
+Door: declare two-way ou one-way. Se repetir um campo, use o mesmo valor. One-way ou Exige pessoa: sim requer «Sim do dono» na revisão oficial deste head. needs-a-human, agent:blocked e FINDINGS continuam barrando.
 A automação só pede mescla após parecer CLEAN para o SHA da ponta. Em arquivo grave, até risco baixo requer prova desse SHA. Para adiá-la, registre «Sim do dono» na revisão oficial da mesma versão.
 Os itens abaixo são obrigatórios nos casos graves de scripts/freios/graves.py da base e avisos nos demais.
 O que está em comentário de HTML, em bloco de código ou em citação (>) não conta.
@@ -42,7 +42,7 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
    ALTA é obrigatória se a PR mexe em scripts/freios/, scripts/fabrica/, .githooks/, .github/, .sandcastle/, scripts/crew.py, .pi/, model_routing.json, repos.json,
    AGENTS.md, CLAUDE.md ou .agents/skills/ (CAMINHOS_SENSIVEIS em scripts/freios/registro_da_pr.py), e exige a seção "Prova real" (item 5).
 
-2. Categoria: uma única linha "Categoria: <valor>", com um dos valores da lista em scripts/freios/categorias.json
+2. Categoria: uma linha "Categoria: <valor>", com um dos valores da lista em scripts/freios/categorias.json
    (sem diferença de caixa nem acento). Vale para as PRs abertas depois que essa lista chegou à base.
 
 3. Issue: uma linha "Closes <URL completa da issue>" por issue (https://github.com/<dono>/<repo>/issues/<N>;
