@@ -158,6 +158,13 @@ class HistoricoRepor(unittest.TestCase):
         with self.assertRaisesRegex(ErroDoGitHub, "incompleta"):
             self.pode(self.run)
 
+    def test_action_required_sem_jobs_conta_no_teto_e_impede_reposicao(self):
+        self.api.recursos["actions/runs/1/jobs?per_page=100"] = dict(total_count=0, jobs=[])
+        run = dict(self.run, head_sha=HEAD, conclusion="action_required")
+        self.api.recursos[ROTA] = pagina(run)
+        self.assertEqual(entrada.teto_da_pr(self.api, self.pr, "agent:review", None), entrada.REPETIDA)
+        self.assertFalse(passo.pode_repor(self.api, self.pr))
+
     def test_cancelamento_com_job_sem_passos_nao_prova_ausencia(self):
         self.api.recursos["actions/runs/1/jobs?per_page=100"] = dict(
             total_count=1, jobs=[dict(name="review", conclusion="cancelled", steps=[])]
@@ -169,6 +176,7 @@ class HistoricoRepor(unittest.TestCase):
         for tentativa, dados in (
             (2, dict(total_count=0, jobs=[])),
             (1, dict(total_count=1, jobs=[dict(name="review", conclusion="cancelled", steps=[])])),
+            (1, dict(total_count=0, jobs=[dict(name="review", conclusion="cancelled", steps=[])])),
             (1, dict(total_count=1, jobs=[])),
             (1, dict(jobs=[])),
             (1, ErroDoGitHub("sem resposta")),

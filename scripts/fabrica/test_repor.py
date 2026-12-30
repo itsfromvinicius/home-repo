@@ -216,8 +216,13 @@ class Repor(Cenario):
             self.agenda()
         self.assertFalse(self.api.efeitos)
 
-    def test_precisa_atualizar_junto_do_pedido_nunca_retira_nem_cria_recibo(self):
-        for nomes in ((REVIEW, "precisa-atualizar"), ("precisa-atualizar", REVIEW)):
+    def test_outra_etiqueta_junto_do_pedido_nunca_retira_nem_cria_recibo(self):
+        for nomes in (
+            (REVIEW, "precisa-atualizar"),
+            ("precisa-atualizar", REVIEW),
+            (REVIEW, "acompanhamento"),
+            ("acompanhamento", REVIEW),
+        ):
             with self.subTest(nomes=nomes):
                 self.preparar()
                 self.r[PR]["labels"] = [dict(name=nome) for nome in nomes]
