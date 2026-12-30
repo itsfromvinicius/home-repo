@@ -145,6 +145,7 @@ class Colegas(ChefesCase):
     def test_worker_fala_com_worker_sem_acordar_chief_nem_parecer_ordem(self):
         self.ligar()
         volta = self.rodar("tell", worker="home-x", name="pm-a", message="mudei o contrato")
+        self.assertIs(volta["ok"], True)
         self.assertIn("fila", volta["next"])
         self.assertEqual([t.split(" (")[0] for t in self.herdr.sent["w4:p1"]], ["[colega home-x] mudei o contrato"])
         self.assertEqual(set(self.caixas().values()), {""})

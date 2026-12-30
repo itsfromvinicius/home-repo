@@ -1,6 +1,8 @@
 import datetime
 import json
 import os
+import subprocess
+import sys
 import time
 import types
 import unittest
@@ -138,8 +140,10 @@ class GuardaComPidVivo(CrewCase):
         self.assertEqual(self.mortos, [PID_VIVO])
         self.assertEqual(self.religados, ["w3:p3"])
         self.assertEqual(resposta, dict(ok=True, revived=True, killed_stuck=PID_VIVO))
-        self.assertEqual([(e["kind"], e["pid"], e["stuck_minutes"]) for e in self.log()],
-                         [("watcher_killed", PID_VIVO, self.coracao.TRAVADO_MINUTOS + 5)])
+        self.assertEqual(
+            [(e["kind"], e["pid"], e["stuck_minutes"]) for e in self.log()],
+            [("watcher_killed", PID_VIVO, self.coracao.TRAVADO_MINUTOS + 5)],
+        )
 
     def test_pid_alheio_com_a_trava_presa_nao_e_morto(self):
         self.linha = "C:\\Python\\python.exe outro_programa.py"
@@ -184,13 +188,21 @@ class GuardaComPidVivo(CrewCase):
 class ReconheceOVigia(CrewCase):
     def test_le_a_linha_de_comando_de_um_processo_de_verdade(self):
         coracao = self.crew.module("crew_coracao")
-        self.assertIn("unittest", coracao.linha_de_comando(os.getpid()))
-        self.assertFalse(coracao.e_o_vigia(os.getpid()))
+        marcador = "processo-de-teste-do-coracao"
+        comando = [sys.executable, "-c", "import sys; sys.stdin.read()", marcador]
+        with subprocess.Popen(comando, stdin=subprocess.PIPE) as filho:
+            self.assertIn(marcador, coracao.linha_de_comando(filho.pid))
+            self.assertFalse(coracao.e_o_vigia(filho.pid))
 
     def test_reconhece_so_o_comando_watch_do_crew(self):
         coracao = self.crew.module("crew_coracao")
-        for linha, vigia in [(VIGIA, True), ("python scripts/crew.py watch", True), ("python crew.py guard", False),
-                             ("python crew.py watcher", False), ("", False)]:
+        for linha, vigia in [
+            (VIGIA, True),
+            ("python scripts/crew.py watch", True),
+            ("python crew.py guard", False),
+            ("python crew.py watcher", False),
+            ("", False),
+        ]:
             coracao.linha_de_comando = lambda pid, linha=linha: linha
             self.assertEqual(coracao.e_o_vigia(1), vigia, linha)
 
