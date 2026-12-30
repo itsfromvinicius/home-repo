@@ -30,7 +30,7 @@ COLHER_NO_SCOPE = """
 codigo=$?
 while IFS=: read -r hierarquia controladores caminho; do
     if [ "$hierarquia" = 0 ] && [ -n "$caminho" ]; then
-        cat "/sys/fs/cgroup$caminho/memory.events"
+        cat "/sys/fs/cgroup$caminho/memory.events" 2>/dev/null
         break
     fi
 done </proc/self/cgroup
