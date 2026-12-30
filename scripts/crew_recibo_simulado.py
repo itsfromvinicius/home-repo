@@ -1,6 +1,6 @@
 def interromper(pedido):
     for execucao in pedido.get("execucoes", []):
-        if execucao["estado"] != "aceito":
+        if execucao["estado"] not in ("aceito", "abandonado"):
             execucao["interrompida"] = True
 
 
@@ -80,7 +80,7 @@ def reconciliar(pedido, execucao, agora):
     inicio = consultar(pedido, execucao)
     execucao.setdefault("consultas", []).append(dict(quando=agora(), encontrado=inicio is not None))
     if corresponde(pedido, execucao, inicio):
-        execucao.update(estado="iniciado", inicio=inicio)
+        execucao.update(estado="aceito" if "aceite" in execucao else "iniciado", inicio=inicio)
     elif inicio is None and "inicio" not in execucao:
         execucao["estado"] = "reservado"
     else:
@@ -91,6 +91,23 @@ def confirmado(pedido, execucao):
     return corresponde(pedido, execucao, execucao.get("inicio")) and corresponde(
         pedido, execucao, consultar(pedido, execucao)
     )
+
+
+def pode_fechar(pedido):
+    execucoes = pedido.get("execucoes", [])
+    for execucao in execucoes:
+        if execucao["estado"] in ("iniciado", "aceito") and not confirmado(pedido, execucao):
+            execucao["estado"] = "incerto"
+    return not any(e["estado"] == "incerto" for e in execucoes)
+
+
+def abandonar(pedido, execucao, a, agora):
+    if execucao["estado"] != "incerto" or a.queda or not (a.prova or "").strip():
+        raise ValueError("abandono exige início incerto, consulta disponível e --prova da decisão")
+    inicio = consultar(pedido, execucao)
+    if corresponde(pedido, execucao, inicio) or (inicio is None and "inicio" not in execucao):
+        raise ValueError("sem contradição: use conferir")
+    execucao.update(estado="abandonado", abandono=dict(prova=a.prova, quando=agora()))
 
 
 def entregar(pedido, execucao, a, ambiente):
@@ -133,8 +150,12 @@ def simular(pedido, a, salvar, agora):
         if a.passo != "reservar":
             raise ValueError("não há reserva para esta revisão")
         execucao = reservar(pedido, a, agora)
+    elif execucao["estado"] == "abandonado":
+        raise ValueError("tentativa abandonada; consulte o histórico com listar")
+    elif a.passo == "abandonar":
+        abandonar(pedido, execucao, a, agora)
     elif execucao.get("interrompida") and a.passo != "conferir":
-        raise ValueError("revisão interrompida; só é possível conferir")
+        raise ValueError("revisão interrompida; confira ou abandone o conflito com prova")
     elif a.passo == "aceitar":
         aceitar(pedido, execucao, a, (salvar, agora))
     elif a.passo in ("conferir", "entregar"):
