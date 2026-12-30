@@ -17,7 +17,7 @@ jobs:
   freios:
     name: Freios
     if: always()
-    needs: [navegador, regras, testes, robo]
+    needs: [regras, testes, navegador, robo]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

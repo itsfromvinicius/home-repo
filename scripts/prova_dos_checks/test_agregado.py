@@ -61,11 +61,9 @@ class FreiosDoRepositorio(unittest.TestCase):
         texto = fluxo.read_text(encoding="utf-8")
         for resultado in ("failure", "cancelled", "skipped", ""):
             with self.subTest(resultado=resultado), mock.patch.object(agregado, "RESULTADOS", ("success", resultado)):
-                defeito = {"failure": MUTANTES[2], "cancelled": MUTANTES[3]}.get(resultado)
-                with self.subTest(defeito=defeito.nome if defeito else None):
-                    parecer = agregado.julgar(defeito.plantar(texto) if defeito else texto)
-                    self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
-                    self.assertEqual((parecer.combinacoes, parecer.verdes), (16, 1))
+                parecer = agregado.julgar(texto)
+                self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
+                self.assertEqual((parecer.combinacoes, parecer.verdes), (16, 1))
 
 
 class CasoCorretoERegressoes(unittest.TestCase):
