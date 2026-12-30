@@ -119,11 +119,19 @@ def _nomes_da_lista(ctx):
         ctx.sem_conferir[ID] = NOMES_SEM_CONFERIR
 
     nomes = [linha.strip() for linha in texto.splitlines() if linha.strip() and not linha.startswith("#")]
+    padroes = [_padrao_dos_nomes(nomes)] if nomes else []
     if texto.startswith("\ufeff") and linhas:
         primeiro = linhas[0].strip()
         if primeiro and not primeiro.startswith("#"):
-            nomes.append(primeiro)
-    return _padrao_dos_nomes(nomes)
+            padroes.append(_padrao_dos_nomes([primeiro]))
+    return padroes
+
+
+def _nomes_na_linha(linha, padroes):
+    if not padroes:
+        return []
+    texto = _dobrar(linha)
+    return [f"{i}:{valor}" for i, padrao in enumerate(padroes) for valor in padrao.findall(texto)]
 
 
 def _tipos_da_linha(linha, nomes):
@@ -131,7 +139,7 @@ def _tipos_da_linha(linha, nomes):
         ("e-mail", _emails_pessoais(linha) if "@" in linha else []),
         ("endereço IP", _ips_reais(linha) if "." in linha else []),
         ("caminho com o nome de um usuário", _caminhos_pessoais(linha) if "users" in linha.lower() else []),
-        ("nome da lista de nomes proibidos", nomes.findall(_dobrar(linha)) if nomes else []),
+        ("nome da lista de nomes proibidos", _nomes_na_linha(linha, nomes)),
     ]
     return [(tipo, valores) for tipo, valores in tipos if valores]
 
