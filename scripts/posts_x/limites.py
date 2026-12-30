@@ -1,8 +1,6 @@
 import re
 from typing import NamedTuple
 
-from scripts.video.conferir.base import ErroDeConferencia, fluxo, sondar
-
 MEGA = 1000 * 1000
 MAIOR_TEXTO = {"youtube": 5000, "facebook": 2200, "instagram": 2200, "tiktok": 2200, "linkedin": 3000}
 MAIS_NO_INSTAGRAM = {"#": 30, "@": 20}
@@ -64,6 +62,10 @@ def _deitado(faixa):
 
 
 def medir(caminho):
+    try:
+        from scripts.video.conferir.base import ErroDeConferencia, fluxo, sondar
+    except ImportError as erro:
+        raise ValueError(f"falta o {erro.name} nesta máquina para medir o vídeo") from erro
     try:
         sonda = sondar(caminho)
         faixa = fluxo(sonda, "video")

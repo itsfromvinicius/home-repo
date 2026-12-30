@@ -1,9 +1,11 @@
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from scripts.posts_x import fila, item, limites, redes_falsas, test_redes
-from scripts.video.conferir.base import ErroDeConferencia
+from scripts.video.conferir import base
 
 BOM = {"segundos": 30.0, "largura": 1080, "altura": 1920, "quadros": 30.0, "tamanho": 1000}
 
@@ -73,15 +75,28 @@ class Medidas(unittest.TestCase):
             "side_data_list": [{"rotation": -90}],
         }
         sonda = {"format": {"duration": "12.5"}, "streams": [faixa]}
-        with mock.patch.object(limites, "sondar", return_value=sonda):
+        with mock.patch.object(base, "sondar", return_value=sonda):
             lido = limites.medir(Path(__file__))
         self.assertEqual((lido.segundos, lido.largura, lido.altura, round(lido.quadros, 2)), (12.5, 1080, 1920, 29.97))
 
     def test_video_quebrado_tem_aviso_simples(self):
         sem_imagem = {"format": {"duration": "3"}, "streams": []}
-        for sonda in ({"side_effect": ErroDeConferencia("x")}, {"return_value": sem_imagem}):
-            with mock.patch.object(limites, "sondar", **sonda), self.assertRaisesRegex(ValueError, "quebrado"):
+        for sonda in ({"side_effect": base.ErroDeConferencia("x")}, {"return_value": sem_imagem}):
+            with mock.patch.object(base, "sondar", **sonda), self.assertRaisesRegex(ValueError, "quebrado"):
                 limites.medir(Path(__file__))
+
+    def test_sem_numpy_a_fila_abre_e_so_a_medida_avisa(self):
+        codigo = (
+            "import sys; sys.modules['numpy'] = None\n"
+            "import scripts.posts_x.__main__\n"
+            "from scripts.posts_x import limites\n"
+            "try: limites.medir(None)\n"
+            "except ValueError as erro: print(ascii(str(erro)))"
+        )
+        raiz = Path(__file__).parents[2]
+        feito = subprocess.run([sys.executable, "-c", codigo], cwd=raiz, capture_output=True, text=True, check=False)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertIn("falta o numpy", feito.stdout)
 
 
 class NaFila(test_redes.ComRedes):
