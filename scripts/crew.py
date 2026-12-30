@@ -673,18 +673,7 @@ def cmd_events(a):
 
 
 def cmd_tell(a):
-    if a.name == "chief":
-        return module("crew_conversa").tell(a)
-    meta = read_meta(a.name)
-    aviso = module("crew_uma_revisao").conferir_recado(a, meta)
-    try:
-        send("prompt", meta["pane"], "[chief] " + a.message)
-    except BaseException:
-        module("crew_uma_revisao").liberar(a, meta["name"])
-        raise
-    campos = dict(liberada=getattr(a, "outra_revisao_do_dono", None), revisa=getattr(a, "revisa", None))
-    emit("told", meta["name"], message=a.message, **{campo: valor for campo, valor in campos.items() if valor})
-    return dict(ok=True, worker=meta["name"], state=worker_state(meta), **aviso)
+    return module("crew_conversa").cmd_tell(a)
 
 
 def cmd_read(a):

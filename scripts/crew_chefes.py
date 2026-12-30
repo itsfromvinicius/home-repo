@@ -160,16 +160,17 @@ def entregar_ao_colega(quem, para, texto):
     meta = crew.read_meta(para)
     if meta.get("closed"):
         raise Fail("tell", "%s já fechou" % para)
-    crew.send("prompt", meta["pane"], COLEGA % (quem, texto))
+    return crew.module("crew_conversa").enviar(meta, COLEGA % (quem, texto))
 
 
 def colega(a, quem):
     longe = not os.path.exists(crew.meta_path(a.name)) and bool(crew.module("crew_empurrar").destino())
-    if not longe:
-        entregar_ao_colega(quem, a.name, a.message)
+    nota = None if longe else entregar_ao_colega(quem, a.name, a.message)
     crew.emit("told_peer", quem, para=a.name, message=a.message, longe=longe)
     return dict(
-        ok=True, worker=a.name, next="vai pela VPS, em até um minuto" if longe else "entregue; o chief não foi acordado"
+        ok=True,
+        worker=a.name,
+        next="vai pela VPS, em até um minuto" if longe else nota or "entregue; o chief não foi acordado",
     )
 
 

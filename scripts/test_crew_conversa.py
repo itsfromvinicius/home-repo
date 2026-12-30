@@ -105,10 +105,10 @@ class QuestionToTheChief(ConversaCase):
         self.assertEqual(board["decisions"], [])
         self.assertEqual([q["id"] for q in board["questions"]], ["P1"])
         text = self.board_text()
-        owner_part = text[text.index("## Cole no fim"):]
+        owner_part = text[text.index("## Cole no fim") :]
         self.assertNotIn("qual abordagem?", owner_part)
         self.assertIn("Suas decisões**: nenhuma", owner_part)
-        chief_part = text[:text.index("## Decisões esperando")]
+        chief_part = text[: text.index("## Decisões esperando")]
         self.assertIn("## Perguntas ao chief (1)", chief_part)
         self.assertIn("qual abordagem?", chief_part)
 
@@ -156,13 +156,27 @@ class DecisionForTheOwner(ConversaCase):
         self.assertEqual(ids, ["P1", "D1", "P2", "D2"])
 
     def test_a_decision_in_the_old_format_still_counts_as_the_owners(self):
-        self.crew.log_decision(dict(id="D1", at=self.crew.now(), worker="t-job", repo="Test", question="velha", recommend="r", status="open"))
+        self.crew.log_decision(
+            dict(
+                id="D1", at=self.crew.now(), worker="t-job", repo="Test", question="velha", recommend="r", status="open"
+            )
+        )
         self.assertEqual([d["id"] for d in self.board()["decisions"]], ["D1"])
         self.assertEqual(self.ask(para="dono")["id"], "D2")
 
     def test_an_id_never_collides_when_earlier_ones_are_missing(self):
         for numero in (1, 5):
-            self.crew.log_decision(dict(id="D%d" % numero, at=self.crew.now(), worker="t-job", repo="Test", question="q", recommend="r", status="open"))
+            self.crew.log_decision(
+                dict(
+                    id="D%d" % numero,
+                    at=self.crew.now(),
+                    worker="t-job",
+                    repo="Test",
+                    question="q",
+                    recommend="r",
+                    status="open",
+                )
+            )
         self.assertEqual([self.ask(para="dono")["id"], self.ask(para="dono")["id"]], ["D6", "D7"])
 
     def test_the_chiefs_own_ask_is_always_the_owners(self):
@@ -197,6 +211,69 @@ class TellTheChief(ConversaCase):
         self.assertEqual(self.herdr.sent["w4:p1"], ["[chief] oi"])
 
 
+class EnvioConferido(ConversaCase):
+    def setUp(self):
+        super().setUp()
+        self.add_worker(state="idle", turns=7)
+        self.enters = 0
+        self.herdr.handlers["pane", "send-keys"] = self.perder_primeiro
+
+    def perder_primeiro(self, step, *args):
+        self.enters += 1
+        if self.enters > 1:
+            return self.herdr.pane_send_keys(step, *args)
+        return {}
+
+    def tell(self):
+        return self.crew.cmd_tell(types.SimpleNamespace(name="t-job", message="oi"))
+
+    def test_enter_perdido(self):
+        self.assertTrue(self.tell()["ok"])
+        self.assertEqual(self.herdr.sent.get("w4:p1"), ["[chief] oi"])
+        self.assertEqual(self.enters, 2)
+
+    def test_sem_confirmacao_nao_registra_envio(self):
+        self.herdr.handlers["pane", "send-keys"] = lambda *args: {}
+        with self.assertRaisesRegex(self.crew.Fail, "Enter"):
+            self.tell()
+        self.assertNotIn("told", self.kinds())
+        self.assertEqual(self.herdr.typed["w4:p1"], "[chief] oi")
+
+    def test_volta_rapida_sem_ver_working(self):
+        def terminar(step, *args):
+            self.herdr.pane_send_keys(step, *args)
+            self.herdr.write_state("w4:p1", "idle", 8)
+            self.enters += 1
+
+        self.herdr.handlers["pane", "send-keys"] = terminar
+        self.assertTrue(self.tell()["ok"])
+        self.assertEqual(self.enters, 1)
+
+    def test_ocupado_avisa_da_fila(self):
+        self.add_worker(state="working")
+        self.herdr.handlers["pane", "send-keys"] = self.herdr.pane_send_keys
+        self.assertIn("fila", self.tell()["note"])
+        self.assertEqual(self.herdr.sent["w4:p1"], ["[chief] oi"])
+
+    def test_sessao_caida(self):
+        self.herdr.panes["w4:p1"]["alive"] = False
+        with self.assertRaisesRegex(self.crew.Fail, "gone"):
+            self.tell()
+        self.assertFalse(self.herdr.typed)
+
+    def test_answer_sem_confirmacao_reabre_pergunta(self):
+        self.ask()
+        self.herdr.handlers["pane", "send-keys"] = lambda *args: {}
+        with self.assertRaisesRegex(self.crew.Fail, "Enter"):
+            self.crew.cmd_answer(types.SimpleNamespace(id="P1", answer="sim"))
+        self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
+
+    def test_answer_repete_so_enter(self):
+        self.ask()
+        self.assertTrue(self.crew.cmd_answer(types.SimpleNamespace(id="P1", answer="sim"))["delivered"])
+        self.assertEqual(self.herdr.sent.get("w4:p1"), ["[chief] Pergunta P1 (qual abordagem?): sim"])
+
+
 class AnswerDelivery(ConversaCase):
     def answer(self, text="pode"):
         return self.crew.cmd_answer(types.SimpleNamespace(id="D1", answer=text))
@@ -204,6 +281,7 @@ class AnswerDelivery(ConversaCase):
     def break_the_pane(self):
         def fails(step, *args):
             raise self.crew.Fail(step, "herdr pane send-text failed")
+
         original = self.herdr.handlers[("pane", "send-text")]
         self.herdr.handlers[("pane", "send-text")] = fails
         return original
@@ -223,7 +301,18 @@ class AnswerDelivery(ConversaCase):
         self.assertEqual(self.kinds().count("decision_answered"), 1)
 
     def test_a_worker_without_meta_is_answered_without_delivery(self):
-        self.crew.log_decision(dict(id="D1", at=self.crew.now(), worker="home-velho", repo="Test", question="Q?", recommend="r", status="open", para="dono"))
+        self.crew.log_decision(
+            dict(
+                id="D1",
+                at=self.crew.now(),
+                worker="home-velho",
+                repo="Test",
+                question="Q?",
+                recommend="r",
+                status="open",
+                para="dono",
+            )
+        )
         result = self.answer("sim")
         self.assertEqual((result["ok"], result["delivered"]), (True, False))
         self.assertIn("not delivered", result["note"])
@@ -249,8 +338,11 @@ class AnswerDelivery(ConversaCase):
 class AskFromTheCommandLine(ConversaCase):
     def test_an_unknown_para_is_refused_by_the_parser(self):
         here = os.path.dirname(os.path.abspath(__file__))
-        out = subprocess.run([sys.executable, "-I", os.path.join(here, "crew.py"), "ask", "q", "--recommend", "r", "--para", "ninguem"],
-                             capture_output=True, text=True)
+        out = subprocess.run(
+            [sys.executable, "-I", os.path.join(here, "crew.py"), "ask", "q", "--recommend", "r", "--para", "ninguem"],
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("invalid choice", out.stderr)
 

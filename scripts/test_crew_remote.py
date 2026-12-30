@@ -69,6 +69,14 @@ elif args[:2] == ["pane", "run"]:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(dict(state="idle", turns=0), f)
     reply({})
+elif args[:2] == ["pane", "send-keys"]:
+    with open(os.path.join(home, "state-file"), encoding="utf-8") as f:
+        path = f.read()
+    with open(path, encoding="utf-8") as f:
+        turns = json.load(f)["turns"]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(dict(state="idle", turns=turns+1), f)
+    reply({})
 elif args[:2] == ["pane", "get"]:
     if os.path.exists(os.path.join(home, "closed")):
         sys.stderr.write("pane not found\\n")

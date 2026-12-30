@@ -120,20 +120,65 @@ def notice(who, message, tipo=None, **opcoes):
     crew.emit("told_chief", who, message=message)
 
 
+FILA = "Worker ocupado: recado na fila."
+CAIU = "not delivered: the worker is closed or its Pi is gone"
+
+
+def estado(meta):
+    if meta.get("host"):
+        crew.remote().atualizar_estado(meta)
+    return crew.file_state(meta["state_file"])
+
+
+def enviar(meta, texto, resposta=False):
+    antes = estado(meta)
+    if (
+        meta.get("closed")
+        or crew.worker_state(meta) == "gone"
+        or (not meta.get("host") and crew.module("crew_causa").morto(antes))
+    ):
+        if resposta:
+            return CAIU
+        raise Fail("tell", CAIU)
+    painel = meta["pane"]
+    crew.send("prompt", painel, texto)
+    if antes.get("state") == "working":
+        return FILA
+    for tentativa in range(2):
+        if tentativa:
+            crew.herdr("prompt", "pane", "send-keys", painel, "enter")
+        for _ in range(3):
+            crew.time.sleep(0.5)
+            visto = estado(meta)
+            if visto.get("state") == "working" or visto.get("turns", 0) > antes.get("turns", 0):
+                return None
+    raise Fail("prompt", "Worker continua parado após dois Enter; confira o recado na caixa do painel.")
+
+
 def entregar(entry, answer):
     if entry["worker"] == "chief":
         return "a decision of the chief's own: act on it"
     if not os.path.exists(crew.meta_path(entry["worker"])):
         return "not delivered: the worker no longer exists (no meta.json)"
     meta = crew.read_meta(entry["worker"])
-    if (
-        meta.get("closed")
-        or crew.worker_state(meta) == "gone"
-        or (not meta.get("host") and crew.module("crew_causa").morto(crew.file_state(meta["state_file"])))
-    ):
-        return "not delivered: the worker is closed or its Pi is gone"
-    crew.send("prompt", meta["pane"], "[chief] %s %s (%s): %s" % (label(entry), entry["id"], entry["question"], answer))
-    return None
+    texto = "[chief] %s %s (%s): %s" % (label(entry), entry["id"], entry["question"], answer)
+    return enviar(meta, texto, resposta=True)
+
+
+def cmd_tell(a):
+    if a.name == "chief":
+        return tell(a)
+    meta = crew.read_meta(a.name)
+    revisao = crew.module("crew_uma_revisao")
+    aviso = revisao.conferir_recado(a, meta)
+    try:
+        nota = enviar(meta, "[chief] " + a.message)
+    except BaseException:
+        revisao.liberar(a, a.name)
+        raise
+    campos = dict(liberada=getattr(a, "outra_revisao_do_dono", None), revisa=getattr(a, "revisa", None))
+    crew.emit("told", meta["name"], message=a.message, **{campo: valor for campo, valor in campos.items() if valor})
+    return dict(ok=True, worker=a.name, state=crew.worker_state(meta), note=nota, **aviso)
 
 
 def tell(a):
@@ -268,7 +313,9 @@ def responder_com_trava(a, vista, levar):
 
 def answer(a):
     entry, note, repetida = responder_e_levar(a, lambda entry: entregar(entry, a.answer))
-    return dict(ok=True, id=entry["id"], worker=entry["worker"], delivered=note is None, note=note, repetida=repetida)
+    return dict(
+        ok=True, id=entry["id"], worker=entry["worker"], delivered=note in (None, FILA), note=note, repetida=repetida
+    )
 
 
 def questions_lines(open_entries, tudo):
