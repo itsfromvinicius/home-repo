@@ -1,5 +1,6 @@
 import contextlib
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -54,6 +55,17 @@ class CincoPalavras(unittest.TestCase):
                     arquivo.write_text("outro\n")
                     feitas = list(trava._nas_mensagens(trava.acrescidas(base), None, None))
                     self.assertEqual([n for _, n, _ in feitas], [linha] if linha else [])
+
+    def test_nome_ilegivel_no_indice_preserva_curtas(self):
+        pasta = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(contextlib.chdir(pasta))
+        trava._git("init", "-q")
+        base = trava._git("write-tree").strip()
+        for nome in (b"a\t.py", b"a\xff.py"):
+            Path(os.fsdecode(nome)).write_text(QUATRO + "\n")
+        trava._git("add", ".")
+        achados = list(trava._nas_mensagens(trava.acrescidas(base), None, None))
+        self.assertEqual([nome for nome, _, _ in achados], ["", ""])
 
     def test_quatro_e_cinco_em_cada_extensao(self):
         for extensao in "py js mjs ts tsx css html sh json yml yaml".split():
