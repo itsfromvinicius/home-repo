@@ -16,8 +16,8 @@ class GitHubFalso:
     sha = "a" * 40
     livre_agora = True
     entregue_antes = False
-    pagina_viva = 0
     cair = None
+    marcas_apos_retirar = None
 
     def __init__(self, etapa="agent:explore"):
         self.etapa = etapa
@@ -27,6 +27,8 @@ class GitHubFalso:
         _, texto = cota_etapa.aviso(None, cota_etapa.Recusa(etapa, 900, "url"), 100)
         self.comentarios = [{"id": 81, "user": {"id": self.autor}, "body": texto}]
         self.mudancas = []
+        self.paginas = {}
+        self.consultadas = []
 
     @contextmanager
     def reserva_etapa(self, grupo):
@@ -57,21 +59,26 @@ class GitHubFalso:
     def ponta(self):
         return self.sha
 
+    def execucoes(self, caminho):
+        pagina = int(caminho.split("=")[-1])
+        if "agent-research.yml" not in caminho:
+            return {"workflow_runs": []}
+        self.consultadas.append(pagina)
+        return {"workflow_runs": [{"status": fase} for fase in self.paginas.get(pagina, [])]}
+
     def pedir(self, metodo, caminho, dados=None):
         if not self.trava.locked():
             raise AssertionError("fora da reserva")
         if caminho.startswith("actions/workflows/"):
-            pagina = int(caminho.split("=")[-1])
-            runs = []
-            if "agent-research.yml" in caminho and self.pagina_viva:
-                runs = [{"status": "completed"}] * 100 if pagina < self.pagina_viva else [{"status": "queued"}]
-            return {"workflow_runs": runs}
+            return self.execucoes(caminho)
         if metodo == "GET" and caminho == "issues/7":
             return {**self.issue, "labels": [{"name": m} for m in self.marcas]}
         if metodo == "POST" and caminho == "issues/7/labels":
             self.marcas.update(dados["labels"])
         elif metodo == "DELETE" and caminho == "issues/7/labels/" + self.etapa + "-queued":
             self.marcas.remove(self.etapa + "-queued")
+            if self.marcas_apos_retirar is not None:
+                self.marcas = self.marcas_apos_retirar
         else:
             raise AssertionError((metodo, caminho))
         self.mudancas.append(metodo)
@@ -97,6 +104,7 @@ class Repasse(unittest.TestCase):
     def test_desligado_nao_consulta_nem_grava(self):
         self.assertIsNone(repasse.ciclo(None, self.arquivo))
         self.assertIsNone(repasse.ciclo(None, self.arquivo, ligado="false"))
+        self.assertIsNone(repasse.ciclo(github=None, arquivo=self.arquivo, ligado=1))
         self.assertFalse(self.arquivo.exists())
 
     def test_dois_disparos_um_dono_e_promotor_nao_retoma(self):
@@ -118,12 +126,12 @@ class Repasse(unittest.TestCase):
     def test_pesquisa_e_recibo_autenticado_mais_recente(self):
         self.gh = GitHubFalso("agent:research")
         self.gh.comentarios.append({**self.gh.comentarios[0], "id": 82})
-        self.gh.comentarios.append({"user": {"id": 0}, "body": entrada.AVISO})
+        self.gh.comentarios.append({"user": {"id": 99}, "body": entrada.AVISO})
         reserva = self.rodar()
         self.assertEqual((reserva.etapa, reserva.recibo), ("agent:research", 82))
 
     def test_sem_posse_para_pedido_inseguro_ou_indisponivel(self):
-        for caso in ("autor", "recibo", "antigo", "fechada", "pr", "dependencia", "entrega", "sha", "viva"):
+        for caso in ("autor", "recibo", "antigo", "fechada", "pr", "dependencia", "entrega", "sha"):
             with self.subTest(caso=caso):
                 self.gh = g = GitHubFalso()
                 if caso == "autor":
@@ -139,9 +147,23 @@ class Repasse(unittest.TestCase):
                 g.livre_agora = caso != "dependencia"
                 g.entregue_antes = caso == "entrega"
                 g.sha = "123" if caso == "sha" else g.sha
-                g.pagina_viva = 2 if caso == "viva" else 0
                 self.assertIsNone(self.rodar())
                 self.assertEqual((g.mudancas, self.salvo()), ([], []))
+
+    def test_execucoes_pagina_cheia_nao_pula_a_proxima_e_99_encerram(self):
+        self.gh.paginas = {1: ["completed"] * 100, 2: ["queued"]}
+        self.assertIsNone(self.rodar())
+        self.assertEqual(self.gh.consultadas, [1, 2])
+        self.assertEqual(self.salvo(), [])
+        self.gh.consultadas.clear()
+        self.gh.paginas[2] = ["completed"] * 99
+        self.assertEqual(self.rodar().fase, "reservada")
+        self.assertEqual(self.gh.consultadas, [1, 2])
+
+    def test_execucao_sem_estado_confirmado_bloqueia(self):
+        self.gh.paginas = {1: [""]}
+        self.assertIsNone(self.rodar())
+        self.assertEqual(self.gh.mudancas, [])
 
     def test_recusa_sonda_parada_ou_posse_de_outro(self):
         for marca in (cota_etapa.SONDA, estado.BLOQUEIO, estado.PESSOA, estado.ATIVA, repasse.POSSE, "agent:implement"):
@@ -152,7 +174,7 @@ class Repasse(unittest.TestCase):
                 self.assertEqual(self.gh.mudancas, [])
 
     def test_sha_muda_durante_a_reserva(self):
-        with patch.object(self.gh, "ponta", side_effect=["a" * 40, "a" * 40, "b" * 40]):
+        with patch.object(self.gh, "ponta", side_effect=["a" * 40, "a" * 40, "0" * 40]):
             self.assertIsNone(self.rodar())
         self.assertEqual(self.salvo()[0].fase, "reconciliar")
         self.assertEqual(self.salvo()[0].sha, "a" * 40)
@@ -163,6 +185,15 @@ class Repasse(unittest.TestCase):
             self.rodar()
         self.assertEqual(self.salvo(), [])
         self.assertEqual(self.gh.mudancas, [])
+
+    def test_confirmacao_exige_as_duas_marcas_e_nenhuma_parada(self):
+        for caso, marcas in (("sem-posse", {estado.ATIVA}), ("parou", {estado.ATIVA, repasse.POSSE, estado.PESSOA})):
+            with self.subTest(caso=caso):
+                self.arquivo = self.arquivo.with_name(caso)
+                self.gh = GitHubFalso()
+                self.gh.marcas_apos_retirar = marcas
+                self.assertIsNone(self.rodar())
+                self.assertEqual(self.salvo()[0].fase, "reconciliar")
 
     def test_queda_depois_de_cada_escrita_remota(self):
         for metodo in ("POST", "DELETE"):
@@ -197,6 +228,28 @@ class Repasse(unittest.TestCase):
         self.assertEqual(self.salvo()[0].fase, "reservada")
         self.assertEqual(self.gh.mudancas, ["POST", "DELETE"])
 
+    def test_retomada_nao_toca_em_fila_removida_ou_com_outro_dono(self):
+        espera = "agent:explore-queued"
+        for i, marcas in enumerate((set(), {espera, estado.ATIVA}, {espera, estado.PESSOA}, {espera, repasse.POSSE})):
+            with self.subTest(marcas=marcas):
+                self.arquivo = self.arquivo.with_name(str(i))
+                self.gh = GitHubFalso()
+                self.interromper("intencao")
+                self.gh.marcas = marcas
+                self.assertIsNone(self.rodar())
+                self.assertEqual(self.gh.mudancas, [])
+                self.assertEqual(self.salvo()[0].fase, "reconciliar")
+
+    def test_retomada_exige_issue_ainda_aberta(self):
+        for estado_issue in ("closed", "unknown"):
+            with self.subTest(estado_issue=estado_issue):
+                self.arquivo = self.arquivo.with_name(estado_issue)
+                self.gh = GitHubFalso()
+                self.interromper("intencao")
+                self.gh.issue["state"] = estado_issue
+                self.assertIsNone(self.rodar())
+                self.assertEqual(self.gh.mudancas, [])
+
     def test_retomada_nao_rouba_do_claude_nem_aceita_mudancas(self):
         for caso in ("sha", "pedido", "recibo", "claude"):
             with self.subTest(caso=caso):
@@ -204,7 +257,7 @@ class Repasse(unittest.TestCase):
                 self.gh = GitHubFalso()
                 self.interromper("intencao")
                 if caso == "sha":
-                    self.gh.sha = "b" * 40
+                    self.gh.sha = "0" * 40
                 if caso == "pedido":
                     self.gh.issue["body"] = "outro pedido"
                 if caso == "recibo":
