@@ -10,11 +10,15 @@ Read CODING_STANDARDS.md and AGENTS.md.
   test can call, never inline in a command's `main`.
 - Ship tests with the code. End with more passing tests than you started
   with, and none failing.
-- Run `python3 -m unittest <affected modules>` and
-  `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
-  Both must pass. Run the full suite only in mandatory CI.
-- Without credentials, `scripts.mutar` cannot publish. Test mutants locally
-  and report the official measurement as pending, not passed.
+- Start with a regression test that must fail before you change the code.
+  Run only the changed module's tests: `python3 -m unittest <affected modules>`.
+  Commit as soon as the test passes. Leave broad suites to mandatory CI.
+- Then run `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
+  Fix any rejection and commit the correction. Prepare the PR body now.
+- After committing, allow at most one local mutation run on the changed
+  lines, capped at 60 seconds. Skip it if time is short. Explain survivors
+  and address concrete gaps once. Never chase a score or delay delivery
+  for mutation. Report incomplete or unavailable measurements as pending.
 - For Atenção ALTA, include a `## Prova real` section in the PR body per the
   template, or state what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.

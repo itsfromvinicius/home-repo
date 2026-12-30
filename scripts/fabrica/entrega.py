@@ -130,6 +130,14 @@ def limpar_texto(caminho):
     caminho.write_text(texto, encoding="utf-8")
 
 
+def parcial(pasta, base):
+    if git("rev-parse", "HEAD").strip() == base:
+        return
+    if mexe_no_github(base, "HEAD"):
+        raise Recusa("Não guardo alterações de .github no resgate.")
+    guardar(pasta, base)
+
+
 def guardar(pasta, base, *textos):
     pasta = Path(pasta)
     (pasta / "evidence").mkdir(parents=True)
@@ -191,7 +199,7 @@ def completar(caminho, head=None):
     return vinculo(corpo, head) if head else None
 
 
-PASSOS = {"guardar": guardar, "receber": receber, "texto": texto, "completar": completar}
+PASSOS = {"parcial": parcial, "guardar": guardar, "receber": receber, "texto": texto, "completar": completar}
 
 
 def main(argv):
