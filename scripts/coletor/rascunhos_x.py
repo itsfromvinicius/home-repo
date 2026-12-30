@@ -34,7 +34,7 @@ def _notas(pasta):
     for linha in caminho.read_text(encoding="utf-8").splitlines() if caminho.exists() else []:
         try:
             toque = json.loads(linha)
-            autor, valor = toque["autor"].lower(), {"usei": 1, "nao_serve": -1}[toque["o_que"]]
+            autor, valor = selecao_x.autor(toque), {"usei": 1, "nao_serve": -1}[toque["o_que"]]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
         notas[autor] = notas.get(autor, 0) + valor

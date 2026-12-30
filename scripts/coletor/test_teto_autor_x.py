@@ -40,6 +40,15 @@ class TetoAutor(test_leitor_vps.Base):
         rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
         self.assertEqual(self.enviados, [1, 4, 6, 2, 5])
 
+    def test_nao_serve_tira_autor_mesmo_com_arroba_e_maiusculas_nas_notas(self):
+        self.escrever((1, "Ana"), (2, "@BIA"), (3, "caio"))
+        pasta = self.persona / "robo-coleta"
+        pasta.mkdir(exist_ok=True)
+        toques = [{"autor": a, "o_que": "nao_serve"} for a in ("@ANA", "@ana", "Ana", "Bia", "@bia", "BIA")]
+        (pasta / "retorno.jsonl").write_text("".join(json.dumps(t) + "\n" for t in toques), encoding="utf-8")
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, [3])
+
     def test_tentativas_sem_rascunho_contam_no_dia_e_lote_sem_vaga_nao_chama_modelo(self):
         agora = test_leitor_vps.AGORA
         self.escrever((1, "ana"))
