@@ -181,7 +181,7 @@ def promover(env):
     if not sondas and not fila_atual:
         return
     teto = porteiro.numero_do_teto(env.get("FABRICA_TETO"))
-    if entrada.execucoes_de_hoje(cliente.repositorio, True) >= teto:
+    if entrada.execucoes_de_hoje(cliente.repositorio, True, teto) >= teto:
         return
     escrita = Cliente({**env, "GITHUB_TOKEN": env["FILA_PAT"]})
     autor = int(subprocess.check_output(["gh", "api", "user", "--jq", ".id"], env={**env, "GH_TOKEN": env["FILA_PAT"]}))

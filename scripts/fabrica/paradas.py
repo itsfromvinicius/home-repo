@@ -128,7 +128,7 @@ def verificacao_pendente(alvo, pr, dados):
 
 
 def teto_da_parada(alvo, pr, dados):
-    if BLOQUEIO not in dados["etiquetas"]:
+    if BLOQUEIO not in dados["etiquetas"] or entrada.clean(dados["registros"], alvo.head, dados["autor"]):
         return None
     reprovada = veredito_que_reprova(com_veredito(dados["registros"]), alvo.head)
     pedido = "agent:implement" if reprovada else "agent:review"
@@ -148,8 +148,6 @@ def diagnostico(alvo, pr, dados):
         return Aviso("conserto em curso", "Fábrica", "Concluir a execução e conferir o novo commit.")
     if "agent:review" in dados["etiquetas"]:
         return Aviso("revisão em curso", "Fábrica", "Aguardar o parecer da execução atual.")
-    if aviso := teto_da_parada(alvo, pr, dados):
-        return aviso
     return diagnostico_dos_checks(alvo, pr, dados)
 
 
@@ -158,17 +156,23 @@ def diagnostico_dos_checks(alvo, pr, dados):
     for nome in laco.DO_CODIGO:
         if estados[nome] == laco.VERMELHO:
             return Aviso(f"check vermelho: {nome}", "chief", "Confira o log e encaminhe a correção.")
+    if aviso := teto_da_parada(alvo, pr, dados):
+        return aviso
     if all(estados[n] == laco.VERDE for n in laco.DO_CODIGO) and pr.get("mergeable") is not None:
         return pendencia(alvo, pr, dados)
     return verificacao_pendente(alvo, pr, dados)
 
 
-def comentario(alvo):
-    for item in alvo.cliente.todas(f"issues/{alvo.numero}/comments"):
+def do_robo(comentarios, marca):
+    for item in comentarios:
         autor = (item.get("user") or {}).get("login")
-        if autor == "github-actions[bot]" and (item.get("body") or "").partition("\n")[0] == MARCA:
+        if autor == "github-actions[bot]" and (item.get("body") or "").partition("\n")[0] == marca:
             return item
     return None
+
+
+def comentario(alvo):
+    return do_robo(alvo.cliente.todas(f"issues/{alvo.numero}/comments"), MARCA)
 
 
 def marca_tecnica(alvo):

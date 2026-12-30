@@ -54,10 +54,20 @@ class Desbloqueio(unittest.TestCase):
         self.assertIn("Próxima ação:", texto)
 
     def test_agenda_com_clean_e_bloqueio_so_comenta_uma_vez(self):
+        self.api.execucoes["agent-review.yml"] = ["success", "success"]
         for _ in range(3):
             self.assertFalse(self.rodar("agenda"))
             self.conferir("liberação pendente", "chief")
         self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")])
+
+    def test_teto_de_conserto_so_quando_ha_achados(self):
+        self.api.execucoes["agent-implement-pr.yml"] = ["success"]
+        self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
+        self.assertFalse(self.rodar())
+        self.conferir("teto de rodadas", "chief")
+        self.api.revisoes = []
+        self.assertFalse(self.rodar())
+        self.conferir("falta revisão", "chief")
 
     def test_1233_teto_nao_vira_falha_apos_receber_o_bloqueio(self):
         self.api.revisoes = [dict(registro(VELHO), commit_id=VELHO)]
@@ -149,6 +159,7 @@ class Desbloqueio(unittest.TestCase):
         self.assertNotIn("Também:", self.api.comentarios[-1]["body"])
 
     def test_check_vermelho_vence_revisao_manual(self):
+        self.api.execucoes["agent-review.yml"] = ["success", "success"]
         self.recusada_como_na_1180()
         self.api.checks[1]["conclusion"] = "failure"
         self.assertFalse(self.rodar())

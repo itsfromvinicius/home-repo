@@ -17,7 +17,7 @@ ANTES = "2026-12-30T08:29:51Z"
 DEPOIS = "2026-12-30T08:36:34Z"
 
 
-class AvisoAtrasado(unittest.TestCase):
+class Reserva(unittest.TestCase):
     def setUp(self):
         pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.saida = pasta / "saida"
@@ -76,6 +76,8 @@ class AvisoAtrasado(unittest.TestCase):
             self.assertIn("obsoleto", str(log.call_args))
         self.assertEqual(self.api.efeitos, [])
 
+
+class AvisoAtrasado(Reserva):
     def test_1235_recusa_antiga_nao_bloqueia_e_evento_novo_assume(self):
         self.evento["pull_request"]["head"]["sha"] = VELHO
         self.pr["labels"] = []
@@ -91,7 +93,19 @@ class AvisoAtrasado(unittest.TestCase):
             passo.continuar(self.api, RAMO, "agent-review.yml", dict(HEAD_SHA=HEAD, CONCLUSAO="success"))
         self.assertEqual(self.api.efeitos, [FUSAO])
 
+    def test_filtro_da_agenda_inclui_bloqueada_mas_nao_fork_ou_rascunho(self):
+        filtro = jobs("promote-queued")[1]["listar"].split("jq -c '")[1].split("'")[0]
+        pr = dict(self.pr, labels=[dict(name=estado.BLOQUEIO)])
+        fork = dict(pr, head=dict(pr["head"], repo=dict(full_name="outro/fork")))
+        paginas = [[fork, dict(pr, draft=True)], [pr]]
+        saida = subprocess.check_output(
+            ["jq", "-c", filtro], input=json.dumps(paginas), text=True, env=dict(GITHUB_REPOSITORY=REPO)
+        )
+        self.assertEqual(json.loads(saida), [dict(number=12, ramo=RAMO, sha=HEAD)])
+
     def test_1227_teto_vigente_bloqueia_e_diz_quem_resolve_uma_vez(self):
+        self.api.recursos["pulls/12/reviews"] = []
+        self.api.recursos[f"commits/{HEAD}/check-runs?per_page=100"] = dict(check_runs=[])
         self.pr["auto_merge"] = True
         self.api.recursos["labels"] = []
         original = self.api.pedir
@@ -205,7 +219,7 @@ class AvisoAtrasado(unittest.TestCase):
         for fluxo in ("review", "implement-pr"):
             arquivo = f"agent-{fluxo}.yml"
             rota = f"actions/workflows/{arquivo}/runs?branch={RAMO}&event=pull_request&per_page=100&page=1"
-            antiga = dict(id=42, head_sha=HEAD, conclusion="success", path=arquivo)
+            antiga = dict(id=42, head_sha=HEAD, conclusion="success", path=f".github/workflows/{arquivo}")
             self.api.recursos[rota] = dict(
                 workflow_runs=[antiga, dict(antiga, id=41, head_sha=VELHO)] if fluxo == "review" else []
             )
@@ -217,6 +231,8 @@ class AvisoAtrasado(unittest.TestCase):
                 )
             with patch.object(entrada, "gh", return_value=dados) as gh:
                 self.assertFalse(entrada.gastou(REPO, antiga))
+                gh.return_value = dict(dados, total_count=2)
+                self.assertTrue(entrada.gastou(REPO, antiga))
                 gh.side_effect = subprocess.CalledProcessError(1, "gh")
                 self.assertTrue(entrada.gastou(REPO, antiga))
             if fluxo == "review":

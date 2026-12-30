@@ -97,27 +97,32 @@ def fluxos_da_casa():
     return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
 
 
-def execucoes_de_hoje(repo, fila_ligada=False):
+def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    total = 0
+    candidatas = []
     for fluxo in fluxos_da_casa():
         caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
         conta = gastou_implementacao if fila_ligada and fluxo == "agent-implement.yml" else gastou
         for pagina in gh(caminho, "--paginate", "--slurp"):
-            total += sum(conta(repo, uma) for uma in pagina["workflow_runs"])
-    return total
+            candidatas.extend((conta, uma) for uma in pagina["workflow_runs"] if uma["conclusion"] != "skipped")
+    usadas = 0
+    for indice, (conta, uma) in enumerate(candidatas):
+        if teto is not None and (usadas >= teto or usadas + len(candidatas) - indice <= teto - vagas):
+            break
+        usadas += conta(repo, uma)
+    return usadas
 
 
 def execucoes(cliente, fluxo, ramo, atual=None):
     caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
     rodadas, pagina = [], 1
-    while len(rodadas) <= laco.VOLTAS:
+    while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
-        rodadas.extend(
-            uma.get("head_sha")
-            for uma in lote
-            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota))
-        )
+        for uma in lote:
+            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota)):
+                rodadas.append(uma.get("head_sha"))
+            if len(rodadas) >= laco.VOLTAS:
+                return rodadas
         if len(lote) < 100:
             break
         pagina += 1
@@ -276,11 +281,12 @@ def liberar(ambiente):
     permissoes = {"quem_etiquetou": conferir(repo, evento["sender"]), "autor": conferir(repo, autor)}
     fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
     vai_reservar = fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement"
+    limite = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO")) + 1 - vai_reservar
     uso = {
         "estado": ambiente.get("FABRICA_AGENTES"),
         "teto": ambiente.get("FABRICA_TETO"),
         "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-        "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
+        "hoje": execucoes_de_hoje(repo, fila_ligada, limite) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     if not motivo and "pull_request" in evento and ambiente.get("GITHUB_RUN_ID"):

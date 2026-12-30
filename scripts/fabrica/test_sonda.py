@@ -73,7 +73,7 @@ class Rodada(unittest.TestCase):
         self.ciclo()
         self.assertEqual(self.api.emitidos, [7, 8])
 
-    def terminou(self):
+    def concluir_admissao(self):
         self.api.ativas = [
             dict(
                 status="completed",
@@ -82,10 +82,39 @@ class Rodada(unittest.TestCase):
                 created_at=self.eventos[-1]["created_at"],
             )
         ]
+
+    def terminou(self):
+        self.concluir_admissao()
         self.ciclo()
         self.ciclo()
         self.assertEqual(self.api.emitidos, [7, 7])
         self.assertEqual(self.api.fila[7], {cota.SONDA, "agent:research"})
+
+    def test_sem_recibo_autentico_nao_devolve_o_pedido(self):
+        self.ciclo()
+        self.concluir_admissao()
+        self.api.comentarios[7][0]["user"]["id"] = 21
+        self.ciclo()
+        self.assertEqual(self.api.fila[7], {cota.SONDA, "agent:research"})
+        self.assertEqual(self.api.emitidos, [7])
+
+    def test_etiqueta_chegou_durante_a_decisao(self):
+        self.ciclo()
+        self.concluir_admissao()
+        original = self.api.todas
+
+        def durante(rota):
+            dados = original(rota)
+            if rota == "issues/7/comments":
+                self.api.fila[7].add(nova)
+            return dados
+
+        for nova in (estado.PESSOA, estado.ATIVA):
+            with self.subTest(nova=nova), patch.object(self.api, "todas", durante):
+                self.api.fila[7] = {cota.SONDA, "agent:research"}
+                self.ciclo()
+                self.assertEqual(self.api.fila[7], {cota.SONDA, "agent:research", nova})
+                self.assertEqual(self.api.emitidos, [7])
 
     def test_outra_execucao_tomou_a_vaga(self):
         self.ciclo()
@@ -113,14 +142,7 @@ class Rodada(unittest.TestCase):
     def test_fechada_antes_de_reservar_nao_dispara_de_novo(self):
         self.ciclo()
         self.fechadas.add(7)
-        self.api.ativas = [
-            dict(
-                status="completed",
-                conclusion="success",
-                display_title="agent:research #7",
-                created_at=self.eventos[-1]["created_at"],
-            )
-        ]
+        self.concluir_admissao()
         self.ciclo()
         self.assertEqual(self.api.emitidos, [7, 8])
         self.assertNotIn(cota.SONDA, self.api.fila[7])
