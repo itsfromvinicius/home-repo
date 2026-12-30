@@ -89,14 +89,16 @@ def grave(arquivos):
 def sim_registrado(registro, head):
     if getattr(registro, "revisao_do_dono", None) != head:
         return False
-    linhas = [linha.texto for linha in linhas_que_valem(registro)]
-    return (
-        registro.startswith("Registro de revisão independente\n\n")
-        and valores_de(linhas, "Head") == [head]
-        and valores_de(linhas, "Veredito") == ["CLEAN"]
-        and len(valores_de(linhas, "Sim do dono")) == 1
-        and bool(re.search(r"(?m)^Exige pessoa: sim\nSim do dono: .*\w.*\nAchados:", registro))
+    cabecalho = (
+        r"Registro de revisão independente\n\n"
+        r"Veredito: CLEAN\n"
+        rf"Head: {re.escape(head)}\n"
+        r"Autor: .+\nRevisor: .+\nRisco: .+\n"
+        r"(?:Muda o produto: .+\n)?"
+        r"Exige pessoa: sim\nSim do dono: [^\w\n]*\w.*\n"
+        r"Achados: [0-9]+(?:\n|$)"
     )
+    return re.match(cabecalho, registro) is not None
 
 
 def veto(pr, pareceres):

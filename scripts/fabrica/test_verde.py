@@ -126,6 +126,22 @@ class Verde(unittest.TestCase):
             self.auto("ready_for_review")
             aplicar.assert_called_once()
 
+    def test_so_arma_com_o_corpo_usado_na_decisao(self):
+        pedir = self.api.pedir
+        original = self.api.pr
+        editada = dict(original, body=original["body"] + "\nTexto atualizado.")
+
+        def ler(metodo, caminho, corpo=None):
+            if caminho == "pulls/12":
+                return next(leituras)
+            return pedir(metodo, caminho, corpo)
+
+        with patch.object(self.api, "pedir", side_effect=ler):
+            leituras = iter([original, editada, original])
+            self.assertFalse(self.auto())
+            leituras = iter([original, editada, editada])
+            self.assertIn("--auto", self.auto())
+
     def test_antiga_com_clean_atual_arma(self):
         self.api.pr["created_at"] = "2024-01-01T00:00:00Z"
         self.api.arquivos = [{"filename": "scripts/freios/graves.py"}]

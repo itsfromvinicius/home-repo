@@ -1,8 +1,11 @@
 import ast
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.freios.graves import grave
+from scripts.freios.github_api import registro_datado
+from scripts.freios.graves import grave, sim_registrado
+from scripts.freios.test_registrar_na_pr import HEAD, REVISAO_ARGS, ClienteFalso, rodar
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -20,6 +23,31 @@ def dependencias(nome):
 
 
 class Graves(unittest.TestCase):
+    def revisao(self, *opcoes, nota=""):
+        cliente = ClienteFalso()
+        with patch.dict("os.environ", GITHUB_ACTIONS=""):
+            codigo, saida = rodar(cliente, *REVISAO_ARGS, "--publicar", *opcoes, nota=nota)
+        self.assertEqual(codigo, 0, saida)
+        return cliente.escritas[0][2]["body"]
+
+    def autorizado(self, corpo):
+        dados = dict(body=corpo, commit_id=HEAD, author_association="OWNER", submitted_at="agora")
+        return sim_registrado(registro_datado(dados), HEAD)
+
+    def test_autorizacao_na_ida_e_volta_do_registrador(self):
+        sim = ("--exige-pessoa", "sim", "--sim-do-dono", "de acordo")
+        exemplo = self.revisao(*sim).splitlines()[-3:-1]
+        nota = "\n".join(["Exemplo de preenchimento:", *exemplo, "Achados: ..."])
+        self.assertFalse(self.autorizado(self.revisao("--exige-pessoa", "não", nota=nota)))
+        self.assertTrue(self.autorizado(self.revisao(*sim, nota=nota)))
+
+    def test_cada_campo_do_cabecalho_e_unico(self):
+        corpo = self.revisao("--muda-produto", "não", "--exige-pessoa", "sim", "--sim-do-dono", "de acordo")
+        self.assertTrue(self.autorizado(corpo))
+        for linha in corpo.splitlines()[2:-1]:
+            with self.subTest(campo=linha.partition(":")[0]):
+                self.assertFalse(self.autorizado(corpo.replace(linha, f"{linha}\n{linha}")))
+
     def test_importacoes_da_trava(self):
         fila = {"scripts/aprender/vazamento.py", "scripts/aprender/apoio_vazamento.py"}
         vistos = set()
