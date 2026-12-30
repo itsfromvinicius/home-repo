@@ -52,6 +52,8 @@ class Entrevista(unittest.TestCase):
             ("tipo", "prototype"),
             ("mapa", "9"),
             ("estado", "falhou"),
+            ("estado", ""),
+            ("versao", ""),
             ("versao", "antiga"),
         ]:
             with self.subTest(campo=campo):
@@ -67,6 +69,12 @@ class Entrevista(unittest.TestCase):
         self.assertEqual(self.retomar(), "aguardando")
         self.assertEqual(self.github.efeitos, [])
 
+    def test_recibo_e_resposta_concordam_mas_sao_de_outra_versao(self):
+        for antiga in ("0000000000000000", "ffffffffffffffff"):
+            self.resposta = self.resposta._replace(versao=antiga)
+            self.assertEqual(self.retomar(versao=antiga), "recusada")
+        self.assertEqual(self.github.efeitos, [])
+
     def test_sem_prova_ainda_aguarda(self):
         self.resposta = self.resposta._replace(prova=None)
         self.assertEqual(self.retomar(), "aguardando")
@@ -75,7 +83,11 @@ class Entrevista(unittest.TestCase):
     def test_marca_copiada_ou_de_outra_versao_nao_impede_registro(self):
         self.retomar()
         anterior = self.github.recursos[COMENTARIOS][0]
-        anterior["user"] = {"login": "outra-pessoa"}
+        anterior["user"] = {"login": "alguem"}
+        self.github.recursos[COMENTARIOS].append({**anterior, "id": 3, "user": {"login": "outra-pessoa"}})
+        self.github.recursos[COMENTARIOS].append(
+            {"id": 2, "user": {"login": "github-actions[bot]"}, "body": "# Triagem"}
+        )
         self.retomar()
         pedido = self.github.recursos[PEDIDO]
         pedido["body"] = "Só os totais do mês"
