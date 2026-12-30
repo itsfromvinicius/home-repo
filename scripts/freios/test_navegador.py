@@ -1,3 +1,4 @@
+import io
 import os
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from unittest import mock
 
 from scripts.freios import navegador, partes
 
-QUANTAS = 3
+QUANTAS = 5
 
 
 class QuandoRoda(unittest.TestCase):
@@ -90,8 +91,10 @@ class ASomaDasPartes(unittest.TestCase):
         medidos = {partes.modulo(t).rpartition(".")[2] for t in todos}
         self.assertLessEqual(set(navegador.SEGUNDOS), medidos)
         pesos = navegador.pesos(todos)
+        self.assertEqual(sum(len({partes.modulo(t) for t in f}) for f in fatias), len(pesos))
         for fatia in fatias:
-            self.assertLess(sum(pesos[m] for m in {partes.modulo(t) for t in fatia}), sum(pesos.values()) * 0.4)
+            self.assertTrue(fatia)
+            self.assertLess(sum(pesos[m] for m in {partes.modulo(t) for t in fatia}), sum(pesos.values()) / 4)
 
 
 class OQueOsTestesAbrem(unittest.TestCase):
@@ -120,7 +123,29 @@ class OQueOsTestesAbrem(unittest.TestCase):
                 self.assertEqual(resultado.wasSuccessful(), passou)
 
     def test_a_rodada_dos_testes_chama_a_conferencia(self):
-        with mock.patch.object(sys, "addaudithook") as gancho, mock.patch.dict(os.environ, {"PARTE": "1/3"}):
+        class Exemplo(unittest.TestCase):
+            def runTest(self):
+                pass
+
+        outro = type("Outro", (Exemplo,), {"__module__": "outro"})
+        casos = [Exemplo(), Exemplo(), outro()]
+        with (
+            mock.patch.object(sys, "addaudithook"),
+            mock.patch.dict(os.environ, PARTE="1/1"),
+            mock.patch.object(unittest.TestLoader, "discover", return_value=casos),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as log,
+        ):
+            suite = navegador.load_tests(None, None, None)
+            self.assertEqual(list(partes.achatar(suite))[:-1], casos)
+            resultado = suite.run(unittest.TestResult())
+        self.assertTrue(resultado.wasSuccessful())
+        self.assertEqual(resultado.testsRun, 4)
+        marcas = [linha.split() for linha in log.getvalue().splitlines() if linha.startswith("tempo-de-modulo ")]
+        self.assertEqual([m[1:3] for m in marcas], [["navegador", __name__], ["navegador", "outro"]])
+        self.assertTrue(all(float(m[3]) >= 0 for m in marcas))
+        self.assertFalse(partes.MEDIDO.search(log.getvalue()))
+
+        with mock.patch.object(sys, "addaudithook") as gancho, mock.patch.dict(os.environ, {"PARTE": f"1/{QUANTAS}"}):
             testes = list(partes.achatar(navegador.load_tests(None, None, None)))
         self.assertEqual(testes[-1].id().rpartition(".")[2], "test_nada_que_a_lista_diz_nao_cobrir")
         ganchado = gancho.call_args.args[0]
