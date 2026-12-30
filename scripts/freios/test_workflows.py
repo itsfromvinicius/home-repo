@@ -83,12 +83,18 @@ class WorkflowFreios(unittest.TestCase):
                 self.assertIn("ffprobe -version", antes)
                 self.assertIn('EXIGIR_FFMPEG: "1"', antes)
 
-    def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
-        exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
-        self.assertIn("    name: Freios\n    if: always()\n", exigido)
-        needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", exigido)
+    def agregado(self):
+        return self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
+
+    def dependencias_do_agregado(self):
+        needs = re.search(r"(?m)^    needs: +\[([^\]]+)\] *$", self.agregado())
         self.assertIsNotNone(needs)
-        self.assertCountEqual(needs[1].split(", "), ["regras", "testes", "navegador", "robo"])
+        return [nome.strip() for nome in needs[1].split(",")]
+
+    def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
+        exigido = self.agregado()
+        self.assertIn("    name: Freios\n    if: always()\n", exigido)
+        self.assertCountEqual(self.dependencias_do_agregado(), ["regras", "testes", "navegador", "robo"])
         self.assertIn("ROBO: ${{ needs.robo.result }}", exigido)
         self.assertIn("REGRAS: ${{ needs.regras.result }}", exigido)
         self.assertIn("TESTES: ${{ needs.testes.result }}", exigido)
@@ -96,7 +102,7 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_todo_job_e_exigido_pelo_check_menos_a_auditoria_que_e_check_proprio(self):
         jobs = set(re.findall(r"(?m)^  (\S[^:]*):", self.texto[self.texto.index("\njobs:\n") :]))
-        exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
+        exigidos = set(self.dependencias_do_agregado())
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
 
     def exigir_imagem(self, job):

@@ -59,11 +59,9 @@ class FreiosDoRepositorio(unittest.TestCase):
     def test_agregado_real_exige_sucesso_de_todos_os_jobs(self):
         fluxo = Path(__file__).resolve().parents[2] / agregado.WORKFLOW
         texto = fluxo.read_text(encoding="utf-8")
-        for resultado in ("failure", "cancelled", "skipped", ""):
-            with self.subTest(resultado=resultado), mock.patch.object(agregado, "RESULTADOS", ("success", resultado)):
-                parecer = agregado.julgar(texto)
-                self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
-                self.assertEqual((parecer.combinacoes, parecer.verdes), (16, 1))
+        parecer = agregado.julgar(texto)
+        self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
+        self.assertEqual((parecer.combinacoes, parecer.verdes), (625, 1))
 
 
 class CasoCorretoERegressoes(unittest.TestCase):
