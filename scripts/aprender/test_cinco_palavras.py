@@ -1,5 +1,6 @@
 import contextlib
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -55,6 +56,17 @@ class CincoPalavras(unittest.TestCase):
                     feitas = list(trava._nas_mensagens(trava.acrescidas(base), None, None))
                     self.assertEqual([n for _, n, _ in feitas], [linha] if linha else [])
 
+    def test_nome_ilegivel_no_indice_preserva_curtas(self):
+        pasta = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(contextlib.chdir(pasta))
+        trava._git("init", "-q")
+        base = trava._git("write-tree").strip()
+        for nome in (b"a\t.py", b"a\xff.py"):
+            Path(os.fsdecode(nome)).write_text(QUATRO + "\n")
+        trava._git("add", ".")
+        achados = list(trava._nas_mensagens(trava.acrescidas(base), None, None))
+        self.assertEqual([nome for nome, _, _ in achados], ["", ""])
+
     def test_quatro_e_cinco_em_cada_extensao(self):
         for extensao in "py js mjs ts tsx css html sh json yml yaml".split():
             caminho = f"pasta/caso.{extensao}"
@@ -82,11 +94,39 @@ class CincoPalavras(unittest.TestCase):
 
     def test_precisa_publicar_cada_janela_inteira(self):
         linhas = [("a.py", 1, SEIS)]
-        with mock.patch.object(trava, "_linhas_publicadas", return_value=[CINCO]):
+        with mock.patch.object(trava, "_arquivos_publicados", return_value=[("a.py", [CINCO])]):
             self.publicas.side_effect = lambda candidatas: trava._no_commit(candidatas, "fixture")
             self.assertTrue(self.recusas(linhas))
-        with mock.patch.object(trava, "_linhas_publicadas", return_value=[SEIS]):
+        with mock.patch.object(trava, "_arquivos_publicados", return_value=[("a.py", [SEIS])]):
             self.assertFalse(self.recusas(linhas))
+
+    def test_publicacao_respeita_arquivo_ordem_e_extensao(self):
+        a, b = CINCO.rsplit(" ", 1)
+        self.publicas.side_effect = lambda candidatas: trava._no_commit(candidatas, "fixture")
+        for arquivos in (
+            [("a.py", [a]), ("b.py", [b])],
+            [("a.py", [b, a])],
+            [("a.md", [a, b])],
+            [("a.PY", [a, b])],
+            [("a\t.py", [a, b])],
+            [("a\ufffd.py", [a, b])],
+        ):
+            with (
+                self.subTest(arquivos=arquivos),
+                mock.patch.object(trava, "_arquivos_publicados", return_value=arquivos),
+            ):
+                self.assertTrue(self.recusas([("teste.py", 1, CINCO)]))
+        for extensao in trava.EXTENSOES:
+            dados = [("a" + extensao, CINCO.split())]
+            with self.subTest(extensao=extensao), mock.patch.object(trava, "_arquivos_publicados", return_value=dados):
+                self.assertFalse(self.recusas([("teste.py", 1, CINCO)]))
+
+    def test_quatro_e_cinco_publicadas_em_arquivos_diferentes(self):
+        candidatas = {QUATRO, CINCO}
+        arquivos = [("a.md", [QUATRO]), ("a.py", CINCO.split())]
+        for ordem in (arquivos, arquivos[::-1]):
+            with self.subTest(ordem=ordem), mock.patch.object(trava, "_arquivos_publicados", return_value=ordem):
+                self.assertEqual(trava._no_commit(candidatas, "fixture"), candidatas)
 
     def test_lista_e_nome_em_codigo_curto(self):
         with tempfile.TemporaryDirectory() as pasta:
