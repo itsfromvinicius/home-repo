@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica.atualiza_git import IDENTIDADE
-from scripts.fabrica.entrega import git
+from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import com_veredito, grave
@@ -94,8 +94,15 @@ def head_e_registros(ambiente):
     return pr["head"], com_veredito(pr["registros"])
 
 
+def ponta_da_revisao(ambiente, pasta):
+    head = ambiente["LEFT_SHA"]
+    if not parecer_da_ponta(pasta, head):
+        raise Recusa("parecer incompatível com a entrega")
+    return head
+
+
 def registrar(ambiente, pasta):
-    inicial, head = ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
+    inicial, head = ambiente["HEAD_SHA"], ponta_da_revisao(ambiente, pasta)
     if head_e_registros(ambiente)[0] != head:
         return "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
     parecer = json.loads((pasta / "review-findings.json").read_text(encoding="utf-8"))
