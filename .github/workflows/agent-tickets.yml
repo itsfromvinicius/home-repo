@@ -62,11 +62,13 @@ jobs:
           name: entrada
           path: ${{ runner.temp }}
       - run: npm install -g @anthropic-ai/claude-code@2.1.358
-      - name: Redigir sem ferramentas
-        working-directory: ${{ runner.temp }}
+      - name: Redigir apenas com leitura do repositório
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: claude -p --tools '' --strict-mcp-config --no-session-persistence < pedido.txt > resposta.json
+        run: |
+          claude -p --tools Read,Glob,Grep --permission-mode dontAsk \
+            --setting-sources '' --disable-slash-commands --strict-mcp-config --no-session-persistence \
+            < "$RUNNER_TEMP/pedido.txt" > "$RUNNER_TEMP/resposta.json"
       - run: python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/resposta.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
