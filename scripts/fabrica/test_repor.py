@@ -26,7 +26,7 @@ def rodada(status, sha=VELHO):
     return dict(status=status, id=1, head_sha=sha, conclusion="skipped" if status == "completed" else None)
 
 
-class Repor(unittest.TestCase):
+class Cenario(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, MUTACAO_PAT="pat-sintetico", GITHUB_TOKEN="workflow-sintetico"))
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
@@ -69,6 +69,19 @@ class Repor(unittest.TestCase):
     def edicoes(self):
         return [e[3:] for e in self.api.efeitos if e[0] == "pr"]
 
+    def interromper(self, corte):
+        def cortar(*args):
+            self.escrever(*args)
+            if args[3] == ("--remove-label" if corte == "retirada" else "--add-label"):
+                raise Interrompido
+
+        if corte == "recibo":
+            self.api.interromper_apos_gravar()
+        with patch.object(passo, "exigir", side_effect=cortar), self.assertRaises(Interrompido):
+            self.agenda()
+
+
+class Repor(Cenario):
     def test_uma_reposicao_por_head_mesmo_se_a_etiqueta_ficar(self):
         for _ in range(3):
             self.agenda()
@@ -96,17 +109,6 @@ class Repor(unittest.TestCase):
                 recibos = [c for c in self.r[COMENTARIOS] if "fabrica:reposicao" in c["body"]]
                 self.assertEqual(len(recibos), 1)
                 self.assertEqual(self.r[PR]["labels"], [dict(name=REVIEW)])
-
-    def interromper(self, corte):
-        def cortar(*args):
-            self.escrever(*args)
-            if args[3] == ("--remove-label" if corte == "retirada" else "--add-label"):
-                raise Interrompido
-
-        if corte == "recibo":
-            self.api.interromper_apos_gravar()
-        with patch.object(passo, "exigir", side_effect=cortar), self.assertRaises(Interrompido):
-            self.agenda()
 
     def test_retirada_posterior_ao_pedido_nao_dispara_outra_reposicao(self):
         self.agenda()
@@ -213,6 +215,28 @@ class Repor(unittest.TestCase):
         with self.assertRaisesRegex(ErroDoGitHub, "incompleta"):
             self.agenda()
         self.assertFalse(self.api.efeitos)
+
+    def test_precisa_atualizar_junto_do_pedido_nunca_retira_nem_cria_recibo(self):
+        for nomes in ((REVIEW, "precisa-atualizar"), ("precisa-atualizar", REVIEW)):
+            with self.subTest(nomes=nomes):
+                self.preparar()
+                self.r[PR]["labels"] = [dict(name=nome) for nome in nomes]
+                for _ in range(3):
+                    self.agenda()
+                self.assertEqual(self.r[PR]["labels"], [dict(name=nome) for nome in nomes])
+                self.assertFalse(self.edicoes())
+                self.assertEqual(len(self.r[COMENTARIOS]), 1)
+                self.assertNotIn("fabrica:reposicao", self.r[COMENTARIOS][0]["body"])
+
+    def test_cancelada_sem_jobs_com_e_sem_corte(self):
+        for corte in (False, True):
+            self.preparar()
+            self.r[ROTA] = pagina(dict(rodada("completed", HEAD), conclusion="cancelled", run_attempt=1))
+            self.r["actions/runs/1/jobs?per_page=100"] = dict(total_count=0, jobs=[])
+            if corte:
+                self.interromper("retirada")
+            self.agenda()
+            self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
 
     def test_sem_autorizacao_ou_com_outro_trabalho_nao_retira(self):
         with patch.object(passo.entrada, "permissao_por_id", return_value="read"):

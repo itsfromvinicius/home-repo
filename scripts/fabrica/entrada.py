@@ -47,20 +47,29 @@ def permissao_por_id(repo, pessoa):
         return ""
 
 
-def contou(execucao, fluxo, ler, *, exigir_leitura=False):
+def contou(execucao, fluxo, ler, *, uso="dia"):
     if execucao["conclusion"] == "skipped":
         return False
     if not execucao.get("id") or not execucao["conclusion"]:
         return True
     try:
         dados = ler(f"actions/runs/{execucao['id']}/jobs?per_page=100")
-        if exigir_leitura and dados["total_count"] != len(dados["jobs"]):
+        if uso == "reposicao" and dados["total_count"] != len(dados["jobs"]):
             raise ErroDoGitHub("lista de jobs incompleta")
+        if (
+            uso in ("pr", "reposicao")
+            and fluxo == "agent-review.yml"
+            and execucao["conclusion"] == "cancelled"
+            and execucao.get("run_attempt") == 1
+            and dados.get("total_count") == 0
+            and dados["jobs"] == []
+        ):
+            return False
         nome = fluxo.removeprefix("agent-").removesuffix(".yml")
         jobs = [j["conclusion"] for j in dados["jobs"] if j["name"] == nome]
         return jobs != ["skipped"] or dados.get("total_count", 0) > len(dados["jobs"])
     except (ErroDoGitHub, subprocess.CalledProcessError, OSError, KeyError, TypeError, ValueError):
-        if exigir_leitura:
+        if uso == "reposicao":
             raise
         return True
 
@@ -139,7 +148,7 @@ def pode_repor(cliente, pr):
         for run in runs:
             if not run["head_sha"] or not run["id"] or not run["conclusion"]:
                 return None
-            if contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), exigir_leitura=True):
+            if contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), uso="reposicao"):
                 rodadas.append(run["head_sha"])
             if len(rodadas) >= laco.VOLTAS:
                 break
@@ -158,7 +167,7 @@ def execucoes(cliente, fluxo, ramo, atual=None):
     while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
         for uma in lote:
-            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota)):
+            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota), uso="pr"):
                 rodadas.append(uma.get("head_sha"))
             if len(rodadas) >= laco.VOLTAS:
                 return rodadas
