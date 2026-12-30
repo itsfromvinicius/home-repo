@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from scripts.fabrica import estado, spec_do_mapa
 from scripts.freios.github_api import ErroDoGitHub
@@ -196,6 +197,127 @@ class SpecDoMapa(unittest.TestCase):
         self.assertEqual([], github.specs)
         self.assertIn("mudou", github.comentarios[0])
 
+    def test_paginar_ate_a_spec_real_sem_aceitar_pr_ou_bot_com_identidade_divergente(self):
+        bot = dict(id=41898282, login="github-actions[bot]")
+        legitima = {"number": 44, "body": spec_do_mapa.marca(10), "user": bot, "state": "closed"}
+        primeira = [
+            dict(legitima, number=30, pull_request={"url": "outra"}),
+            dict(legitima, number=31, user=dict(bot, id=1)),
+            dict(legitima, number=32, user=dict(bot, login="outro")),
+            dict(legitima, number=33, user=dict(bot, id=41898283)),
+            dict(legitima, number=34, user=dict(bot, login="automacao")),
+        ] + [{}] * 95
+        api = GitHub()
+        paginas = {1: primeira, 2: [legitima]}
+        api.pedir = lambda metodo, caminho: paginas.pop(int(caminho.split("=")[-1]))
+        self.assertEqual(spec_do_mapa.spec_existente(api, 10), 44)
+        self.assertEqual(paginas, {})
+        paginas[1] = primeira[:99]
+        self.assertIsNone(spec_do_mapa.spec_existente(api, 10))
+
+    def test_limite_exato_da_issue_e_marca_unica(self):
+        api = GitHub()
+        etiquetar(api)
+        faltam = 65536 - len(api.specs[0]["body"])
+        for extra in (0, 1):
+            api = GitHub()
+            texto = proposta()
+            texto["problema"] += "x" * (faltam + extra)
+            etiquetar(api, texto)
+            if extra:
+                self.assertEqual(api.specs, [])
+                self.assertIn("tamanho", api.comentarios[0])
+            else:
+                self.assertEqual(len(api.specs[0]["body"]), 65536)
+        api = GitHub()
+        api.issues[0]["title"] = spec_do_mapa.marca(11)
+        self.assert_recusa(api, "identificação")
+        with patch.object(spec_do_mapa, "montar", return_value="Sem identificação"):
+            self.assert_recusa(GitHub(), "identificação")
+
+    def test_mapa_fechado_pr_reserva_perdida_ou_pedido_retirado(self):
+        for alteracao in ({"state": "closed"}, {"state": "unknown"}, {"pull_request": {"url": "outra"}}):
+            api = GitHub()
+            api.issues[0].update(alteracao)
+            self.assert_recusa(api, "não está aberto")
+        api = GitHub()
+        etiquetar(api, durante=lambda: api.issues[0]["labels"].pop())
+        self.assertEqual(api.specs, [])
+        self.assertIn("reserva", api.comentarios[0])
+        api = GitHub()
+        etiquetar(api, durante=lambda: api.issues[0]["labels"].pop(1))
+        self.assertEqual(api.specs, [])
+        self.assertEqual(api.comentarios, [])
+        self.assertEqual(api.issues[0]["labels"], [{"name": "wayfinder:map"}])
+
+    def test_lista_do_mapa_separa_itens_e_continuacoes(self):
+        corpo = """Fora
+## Decisions so far
+### Título
+##nota
+- Primeiro
+  - Segundo
+ continuação
+Texto solto
+1. - conteúdo
+"""
+        self.assertEqual(
+            spec_do_mapa.itens(corpo, spec_do_mapa.DECIDIDO),
+            ["##nota", "Primeiro", "Segundo continuação", "Texto solto", "- conteúdo"],
+        )
+
+    def test_decisao_pode_referir_todas_as_fontes_por_numero_e_url(self):
+        linha = f"#10 {URL}/10 #11 {URL}/11"
+        api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
+        etiquetar(api)
+        antes, perguntas = api.specs[0]["body"].split("## Perguntas em aberto")
+        self.assertIn("- " + linha, antes)
+        self.assertNotIn("Ticket 11", perguntas)
+        linha = f"#11 {URL}/99"
+        api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
+        etiquetar(api)
+        antes, perguntas = api.specs[0]["body"].split("## Perguntas em aberto")
+        self.assertNotIn(linha, antes)
+        self.assertIn(linha, perguntas)
+
+    def test_falta_de_permissao_inclui_erro_da_api_e_id_trocado(self):
+        for ident in (0, 2):
+            api = Mock()
+            api.pedir.return_value = {"user": {"id": ident}, "permission": "write"}
+            self.assertFalse(spec_do_mapa.escreve(api, PESSOA))
+        api.pedir.side_effect = ErroDoGitHub("403")
+        self.assertFalse(spec_do_mapa.escreve(api, PESSOA))
+
+    def test_estado_inesperado_nao_libera_o_pedido(self):
+        api = GitHub()
+        etiquetar(api, FABRICA_AGENTES="pausada")
+        self.assertEqual(api.geracoes, 0)
+        self.assertIn("desligada", api.comentarios[0])
+        mapa = GitHub(rotulos=("wayfinder:map", estado.ATIVA)).issues[0]
+        self.assertTrue(spec_do_mapa.pendencias(mapa, []))
+        ocupado = GitHub(rotulos=("wayfinder:map", estado.ATIVA))
+        self.assert_recusa(ocupado, "etapa em aberto")
+        self.assertIn({"name": estado.ATIVA}, ocupado.issues[0]["labels"])
+        self.assertTrue(spec_do_mapa.pendencias(GitHub().issues[0], [dict(filha(9), state="aberta")]))
+
+    def test_recusa_selo_diferente_nas_duas_direcoes(self):
+        api = GitHub()
+        dados = spec_do_mapa.fontes(api, api.issues[0], [])
+        for selo in ("0" * 64, "f" * 64):
+            with self.assertRaisesRegex(spec_do_mapa.Recusa, "mudou"):
+                spec_do_mapa.publicar(api, api.issues[0], dados, {"SELO": selo})
+
+    def test_recusa_arquivo_ausente_ou_link(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            env = {"RUNNER_TEMP": pasta}
+            with self.assertRaisesRegex(spec_do_mapa.Recusa, "outra falha"):
+                spec_do_mapa.redacao(env)
+            original = Path(pasta, "original")
+            original.write_text(json.dumps(proposta()))
+            Path(pasta, "spec.json").symlink_to(original)
+            with self.assertRaisesRegex(spec_do_mapa.Recusa, "outra falha"):
+                spec_do_mapa.redacao(env)
+
     def test_sem_citacoes_nao_publica(self):
         api = GitHub()
         etiquetar(api, {**proposta(), "testes": []})
@@ -231,6 +353,7 @@ class SpecDoMapa(unittest.TestCase):
                 self.assertNotIn("texto reservado", api.comentarios[0])
                 self.assertEqual(api.issues[0]["labels"], [{"name": "wayfinder:map"}])
                 if codigo == "cota":
+                    self.assertNotIn("Resolva", api.comentarios[0])
                     self.assertIn("após o reset", api.comentarios[0])
                     self.assertIn("agent:spec", api.comentarios[0])
 

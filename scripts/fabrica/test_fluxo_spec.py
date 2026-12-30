@@ -1,15 +1,73 @@
+import json
+import os
+import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from scripts.fabrica import entrada, porteiro
+from scripts.fabrica import entrada, porteiro, spec_do_mapa
 from scripts.fabrica.simulador import Simulador
 from scripts.fabrica.spec_do_mapa import ETIQUETA, marca, spec_existente
 from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
+from scripts.fabrica.test_spec_do_mapa import PESSOA, GitHub
 
 
 class FluxoSpec(unittest.TestCase):
+    def test_evento_alheio_ou_tentativa_invalida_nao_consulta_a_api(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta, "evento.json")
+            for acao, nome, tentativa in (
+                ("opened", ETIQUETA, "1"),
+                ("closed", ETIQUETA, "1"),
+                ("labeled", "agent:research", "1"),
+                ("labeled", "bug", "1"),
+                ("labeled", ETIQUETA, "0"),
+            ):
+                arquivo.write_text(json.dumps(dict(action=acao, label={"name": nome}, issue={"number": 10})))
+                api = Mock()
+                spec_do_mapa.rodar(
+                    {"GITHUB_EVENT_PATH": str(arquivo), "GITHUB_RUN_ATTEMPT": tentativa}, api, "preparar"
+                )
+                api.pedir.assert_not_called()
+
+    def test_importar_nao_inicia_a_cli(self):
+        for nome in ("__consulta__", spec_do_mapa.__name__):
+            with (
+                self.subTest(nome=nome),
+                patch("scripts.freios.github_api.Cliente") as cliente,
+                patch("scripts.freios.saida_utf8.configurar"),
+            ):
+                runpy.run_path(spec_do_mapa.__file__, run_name=nome)
+                cliente.assert_not_called()
+
+    def test_cli_prepara_mapa_legivel_e_nao_publica(self):
+        api = GitHub()
+        api.issues[0]["title"] = "Decisão"
+        with tempfile.TemporaryDirectory() as pasta:
+            evento = Path(pasta, "evento.json")
+            evento.write_text(
+                json.dumps(dict(action="labeled", label={"name": ETIQUETA}, issue={"number": 10}, sender=PESSOA))
+            )
+            env = dict(
+                GITHUB_EVENT_PATH=str(evento),
+                RUNNER_TEMP=pasta,
+                FABRICA_AGENTES="ligada",
+                GITHUB_OUTPUT=str(Path(pasta, "saida")),
+            )
+            with (
+                patch.dict(os.environ, env, clear=True),
+                patch.object(sys, "argv", ["spec_do_mapa.py", "preparar"]),
+                patch("scripts.freios.github_api.Cliente", return_value=api),
+                patch("scripts.freios.saida_utf8.configurar"),
+            ):
+                runpy.run_path(spec_do_mapa.__file__, run_name="__main__")
+            self.assertIn("Decisão", Path(pasta, "mapa.json").read_text(encoding="utf-8"))
+            self.assertEqual(api.specs, [])
+            self.assertEqual(api.comentarios, [])
+
     def test_desligada_ainda_responde_mas_nao_gera(self):
         topo, partes = jobs("spec")
         self.assertIn("types: [labeled]", topo)

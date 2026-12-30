@@ -20,6 +20,53 @@ class Sintese(unittest.TestCase):
             dict(html_url=f"{URL}/{numero}#issuecomment-42", body=f"Resposta {numero}.", author_association="OWNER")
         ]
 
+    def test_fontes_exigem_issue_e_comentario_da_casa_no_endereco_certo(self):
+        origem = f"{URL}/10#issuecomment-42"
+        comentario = self.comentarios("issues/10/comments")[0]
+        self.api.todas = Mock(
+            return_value=[
+                comentario,
+                dict(comentario, author_association="NONE"),
+                dict(comentario, html_url=origem + "/outra"),
+                dict(comentario, html_url=origem.replace("/10#", "/11#")),
+            ]
+        )
+        dados = spec.fontes(self.api, self.mapa, [])
+        self.assertEqual(dados["mapa"]["comentarios"], [{"origem": origem, "texto": "Resposta 10."}])
+        for numero in (10, 12):
+            with self.assertRaisesRegex(Recusa, "fora do repositório"):
+                spec.fontes(self.api, self.mapa, [dict(filha(11), html_url=f"{URL}/{numero}")])
+
+    def test_exige_textos_simples_e_listas_mesmo_com_citacao_valida(self):
+        dados = spec.fontes(self.api, self.mapa, [])
+        for campo, valor in (
+            ("historias", []),
+            ("historias", "abc"),
+            ("decisoes", {}),
+            ("testes", ()),
+            ("perguntas", ""),
+            ("perguntas", [42]),
+            ("problema", "  "),
+            ("solucao", "uma\nduas"),
+            ("decisoes", [None]),
+            ("decisoes", [{"origem": "fonte", "trecho": "texto", "extra": 1}]),
+            ("decisoes", [{"origem": "  ", "trecho": "texto"}]),
+            ("decisoes", [{"origem": "uma\nduas", "trecho": "texto"}]),
+        ):
+            with self.subTest(campo=campo, valor=valor), self.assertRaises(Recusa):
+                spec.montar(REPO, dados, {**proposta(), campo: valor})
+
+    def test_selo_independe_da_ordem_das_chaves_e_historias_comecam_em_um(self):
+        dados = spec.fontes(self.api, self.mapa, [])
+        self.assertEqual(spec.selo(dados), spec.selo(dict(reversed(dados.items()))))
+        texto = spec.montar(REPO, dados, {**proposta(), "historias": ["Início", "Fim"]})
+        self.assertIn("## Histórias de usuário\n\n1. Início\n2. Fim\n", texto)
+
+    def test_segredo_de_filha_interrompe_a_coleta_antes_da_redacao(self):
+        self.filhas[-1]["body"] = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        with self.assertRaises(spec.Segredo):
+            spec.fontes(self.api, self.mapa, self.filhas)
+
     def test_sintese_usa_as_resolucoes_e_respeita_o_limite_do_mapa(self):
         fontes = spec.fontes(self.api, self.mapa, self.filhas)
         saida = proposta()
