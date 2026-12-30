@@ -8,6 +8,7 @@ from pathlib import Path
 from textwrap import dedent
 
 from scripts.fabrica import etapa
+from scripts.fabrica.test_entrega import FALSO
 from scripts.fabrica.test_etapa import BASE, REPO, exemplo
 from scripts.fabrica.test_fluxos_dos_agentes import jobs
 
@@ -50,6 +51,8 @@ class Lote(unittest.TestCase):
         self.ambiente = dict(
             PATH=f"{self.raiz}:{os.environ['PATH']}",
             PYTHONPATH=str(Path(etapa.__file__).parents[2]),
+            RUN_URL="https://example.invalid",
+            GH_REPO=REPO,
             RUNNER_TEMP=str(self.raiz),
             GITHUB_OUTPUT=str(self.raiz / "saida"),
             GITHUB_REPOSITORY=REPO,
@@ -104,6 +107,84 @@ class Lote(unittest.TestCase):
         self.assertEqual(rotas.count("git/refs"), 2)
         self.assertIn("issue edit 12 --add-label agent:blocked", (self.raiz / "edicoes").read_text())
         self.assertIn("issue edit 14 --remove-label agent:in-progress", (self.raiz / "edicoes").read_text())
+
+    def test_recusa_nao_substitui_os_pedidos_anteriores(self):
+        grupo = self.fluxo.split("concurrency:\n")[1].split("\n\n")[0]
+        self.assertIn("cancel-in-progress: false", grupo)
+        self.assertIn("queue: max", grupo)
+        self.assertIn(
+            "if: steps.liberar.outputs.liberado", self.fluxo.split("name: List the batch")[1].split("run:")[0]
+        )
+
+    def test_pesquisa_interrompida_nao_vai_ao_dono_nem_impede_a_pronta(self):
+        falha = {"number": 11, "tag": "blocked", "stop": "timeout", "comment": "Pesquisa interrompida."}
+        pedidos = self.lote(falha, exemplo())
+        self.assertIn("issues/12/comments", [rota for rota, _ in pedidos])
+        edicoes = (self.raiz / "edicoes").read_text()
+        self.assertIn("issue edit 11 --add-label agent:blocked", edicoes)
+        self.assertNotIn("issue edit 11 --add-label needs-a-human", edicoes)
+
+    def test_foto_de_etapa_e_recusa_nao_contaminam_a_pesquisa_pronta(self):
+        fotos = self.raiz / "evidence"
+        fotos.mkdir()
+        (fotos / "12-privada.png").write_bytes(b"foto")
+        (fotos / "17-tela.png").write_bytes(b"\x89PNG\r\n\x1a\npublica")
+        itens = [
+            exemplo(),
+            dict(exemplo(), number=13, comment="Veredito: indevido"),
+            dict(exemplo(), number=14),
+            dict(exemplo(), number=15, duplicate_of=13),
+            {"number": 17, "tag": "easy-call", "comment": "Tela."},
+        ]
+        self.plano.write_text(json.dumps({"issues": itens}))
+        feito = self.passo("Validate each result")
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertNotIn("indevido", feito.stdout + feito.stderr)
+        prontos = json.loads(self.plano.read_text())["issues"]
+        self.assertEqual(prontos[2], itens[2])
+        self.assertEqual(prontos[4], itens[4])
+        self.assertEqual(prontos[0], itens[0])
+        for i in (1, 3):
+            self.assertEqual(prontos[i]["tag"], "blocked")
+            self.assertNotIn("duplicate_of", prontos[i])
+            self.assertNotIn("material", prontos[i])
+        self.assertEqual(["17-tela.png"], [p.name for p in (self.raiz / "checked-images").iterdir()])
+        self.assertEqual(self.passo("Hand the plan to the apply job").returncode, 0)
+
+    def test_misto_descarta_foto_publica_duas_etapas_e_isola_segredo(self):
+        fotos = self.raiz / "evidence"
+        fotos.mkdir()
+        (fotos / "14-mock.png").write_bytes(b"foto")
+        ruim = dict(exemplo(), number=13)
+        ruim["material"]["data"] = FALSO
+        itens = [exemplo(), ruim, dict(exemplo("prototype"), number=14)]
+        self.plano.write_text(json.dumps({"issues": itens}))
+        feito = self.passo("Validate each result")
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertIn("foto descartada", feito.stdout)
+        self.assertIn("segredo", feito.stdout)
+        self.assertNotIn(FALSO, feito.stdout + feito.stderr + self.plano.read_text())
+        self.assertEqual(list((self.raiz / "checked-images").iterdir()), [])
+        pedidos = self.lote(*json.loads(self.plano.read_text())["issues"])
+        self.assertNotIn(FALSO, str(pedidos))
+        refs = [dados["ref"] for rota, dados in pedidos if rota == "git/refs"]
+        self.assertEqual(refs, ["refs/heads/etapa/12", "refs/heads/etapa/14"])
+        self.assertIn("prototipo.html", str(pedidos))
+        edicoes = (self.raiz / "edicoes").read_text()
+        self.assertEqual(edicoes.count("--add-label agent:blocked"), 1)
+        self.assertIn("issue edit 13 --add-label agent:blocked", edicoes)
+        self.assertIn("segredo", edicoes)
+
+    def test_recusa_no_publicador_nao_fecha_duplicata_nem_perde_a_seguinte(self):
+        recusada = dict(exemplo(), comment="x" * 801)
+        pedidos = self.lote(recusada, dict(exemplo(), number=13, duplicate_of=12), dict(exemplo(), number=14))
+        refs = [dados["ref"] for rota, dados in pedidos if rota == "git/refs"]
+        self.assertEqual(refs, ["refs/heads/etapa/14"])
+        edicoes = (self.raiz / "edicoes").read_text()
+        self.assertIn("issue edit 12 --add-label agent:blocked", edicoes)
+        self.assertIn("issue edit 13 --add-label agent:blocked", edicoes)
+        self.assertIn("falha na publicação", edicoes)
+        self.assertIn("duplicata sem destino", edicoes)
 
     def test_plano_grande_chega_inteiro_por_arquivo(self):
         item = exemplo("prototype")

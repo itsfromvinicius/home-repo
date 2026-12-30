@@ -36,19 +36,19 @@ class MorfologiaIgualAoScipy(unittest.TestCase):
             m = manchas(semente)
             for forma in ((5, 5), (3, 9), (3, 3), (1, 7)):
                 est = np.ones(forma, bool)
-                self.assertTrue((morfologia.erodir(m, forma) == ndimage.binary_erosion(m, est, border_value=0)).all(), (semente, forma))
-                self.assertTrue((morfologia.dilatar(m, forma) == ndimage.binary_dilation(m, est, border_value=0)).all(), (semente, forma))
+                self.assertTrue(
+                    (morfologia.erodir(m, forma) == ndimage.binary_erosion(m, est, border_value=0)).all(),
+                    (semente, forma),
+                )
+                self.assertTrue(
+                    (morfologia.dilatar(m, forma) == ndimage.binary_dilation(m, est, border_value=0)).all(),
+                    (semente, forma),
+                )
                 self.assertTrue((morfologia.abrir(m, forma) == ndimage.binary_opening(m, est)).all(), (semente, forma))
-                self.assertTrue((morfologia.fechar(m, forma) == ndimage.binary_closing(m, est, border_value=0)).all(), (semente, forma))
-
-    def test_rotulos_particionam_igual_ao_scipy_com_a_mesma_ligacao(self):
-        for semente in range(40):
-            m = manchas(semente, densidade=0.3)
-            for ligacao, estrutura in ((morfologia.QUATRO, None), (morfologia.OITO, np.ones((3, 3), bool))):
-                esperado, n_esperado = ndimage.label(m, structure=estrutura)
-                rot, n = morfologia.rotular(m, ligacao)
-                self.assertEqual(n, n_esperado)
-                self.assertEqual(set(zip(rot[m].tolist(), esperado[m].tolist())).__len__(), n)
+                self.assertTrue(
+                    (morfologia.fechar(m, forma) == ndimage.binary_closing(m, est, border_value=0)).all(),
+                    (semente, forma),
+                )
 
     def test_rotulos_e_caixas_saem_na_ordem_do_scipy_sem_ordenar(self):
         for semente in range(40):

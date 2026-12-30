@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.fabrica import atualiza_pr, paradas, passo
-from scripts.fabrica.test_passo import HEAD, VELHO, GitHub, registro, SEM_PROVA
+from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO, GitHub, registro, SEM_PROVA
 
 
 class Plataforma(GitHub):
@@ -107,6 +107,61 @@ class Desbloqueio(unittest.TestCase):
         self.assertIn("VPS", self.api.comentarios[0]["body"])
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         self.assertFalse(self.rodar("agent-review.yml"))
+
+    def recusada_como_na_1180(self):
+        self.api.arquivos = [dict(filename=".agents/skills/verify-home/SKILL.md")]
+        self.api.revisoes = []
+        self.api.checks[0].update(status="in_progress", conclusion=None)
+
+    def test_revisao_manual_aparece_antes_do_ci_pendente(self):
+        self.recusada_como_na_1180()
+        self.assertFalse(self.rodar())
+        self.conferir("revisão é manual: .agents/skills/verify-home/SKILL.md", "chief")
+        texto = self.api.comentarios[-1]["body"]
+        self.assertIn("VPS", texto)
+        self.assertLess(texto.index("SKILL.md"), texto.index("Também: verificação pendente"))
+        self.api.checks[0].update(status="completed", conclusion="success")
+        self.assertFalse(self.rodar("edited"))
+        self.conferir("revisão é manual: .agents/skills/verify-home/SKILL.md", "chief")
+        self.assertNotIn("Também:", self.api.comentarios[-1]["body"])
+
+    def test_check_vermelho_vence_revisao_manual(self):
+        self.recusada_como_na_1180()
+        self.api.checks[1]["conclusion"] = "failure"
+        self.assertFalse(self.rodar())
+        self.conferir("check vermelho: Auditoria de dependências", "chief")
+
+    def test_revisao_manual_ja_feita_nao_e_pedida_de_novo(self):
+        self.recusada_como_na_1180()
+        for achado in ("", ACHADO):
+            with self.subTest(achado=achado):
+                self.api.revisoes = [dict(registro(HEAD, achado=achado), commit_id=HEAD)]
+                self.assertFalse(self.rodar())
+                self.conferir("verificação pendente", "Fábrica")
+                self.assertNotIn("manual", self.api.comentarios[-1]["body"])
+
+    def test_falha_registrada_continua_no_aviso_com_revisao_manual(self):
+        self.recusada_como_na_1180()
+        self.api.checks[0].update(status="completed", conclusion="success")
+        self.assertFalse(self.rodar("falha-parada"))
+        self.conferir("execução falhou", "chief")
+        self.assertFalse(self.rodar("reavaliar-parada"))
+        self.conferir("execução falhou", "chief")
+
+    def test_mescla_sem_resposta_e_segunda_informacao(self):
+        self.recusada_como_na_1180()
+        self.api.checks[0].update(status="completed", conclusion="success")
+        self.api.pr["mergeable"] = None
+        self.assertFalse(self.rodar())
+        self.conferir("revisão é manual: .agents/skills/verify-home/SKILL.md", "chief")
+        self.assertIn("Também: verificação pendente", self.api.comentarios[-1]["body"])
+
+    def test_so_a_etiqueta_de_bloqueio_antecipa_a_revisao_manual(self):
+        self.recusada_como_na_1180()
+        self.api.rotular(paradas.PESSOA)
+        self.assertFalse(self.rodar())
+        self.conferir("verificação pendente", "Fábrica")
+        self.assertNotIn("manual", self.api.comentarios[-1]["body"])
 
     def test_crew_do_repositorio_nao_pede_revisor_na_vps(self):
         self.api.arquivos = [dict(filename="scripts/crew_filtro.py")]

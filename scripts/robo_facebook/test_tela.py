@@ -138,7 +138,7 @@ class NaPaginaFalsa(Base):
 
     def test_so_abre_o_proprio_perfil_e_o_proprio_post(self):
         self.enviar()
-        self.assertEqual(set(self.falso.abertas) - {"/favicon.ico"}, {"/me", "/profile.php", "/me.test/posts/pfbid1"})
+        self.assertEqual(set(self.falso.abertas) - {"/favicon.ico"}, {"/me", "/profile.php", "/100001/posts/pfbid1"})
 
 
 if __name__ == "__main__":

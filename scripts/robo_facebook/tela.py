@@ -60,7 +60,7 @@ def _dialogo(pagina):
     return pagina.locator("[role=dialog]").filter(has=pagina.get_by_role("heading", name=TITULO))
 
 
-def sem_aviso(pagina):
+def sem_aviso(pagina, *, confirmacao=None):
     if CAMINHO_ESTRANHO.search(urlsplit(pagina.url).path):
         raise Bloqueio("o Facebook pediu login ou confirmação")
     if pagina.locator(ESTRANHOS).count():
@@ -68,6 +68,8 @@ def sem_aviso(pagina):
     if AVISOS.search(" ".join(pagina.evaluate(TEXTO_FORA_DO_POST).split())):
         raise Bloqueio("o Facebook mostrou um aviso sobre a conta")
     conhecidas = _dialogo(pagina).count() + pagina.locator(f"[role=dialog]:has({ARTIGO})").count()
+    if confirmacao is not None:
+        conhecidas = int(confirmacao.count() == 1)
     if pagina.locator("[role=dialog]:visible, [role=alertdialog]:visible").count() > conhecidas:
         raise Bloqueio("o Facebook abriu uma janela que o robô não conhece")
 

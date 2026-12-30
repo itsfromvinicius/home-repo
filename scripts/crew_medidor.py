@@ -134,7 +134,7 @@ def alertar(config, medida):
 def rodada(forcar=False):
     try:
         return medir(forcar)
-    except (Fail, OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError) as e:
+    except (Fail, OSError, ValueError, KeyError, TypeError, AttributeError, ZeroDivisionError, OverflowError) as e:
         filtro().falhou(dict(ok=False, step="medidor", error=str(getattr(e, "error", e))))
         return None
 

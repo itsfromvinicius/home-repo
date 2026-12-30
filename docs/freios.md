@@ -20,6 +20,16 @@ Rode `python -m scripts.freios.registrar_na_pr prova --pr N --head SHA --cobertu
 
 Se a prova antiga não tiver esse limite, o comando reconhece a marca de cobertura, o Head e até uma linha de nota antes do rodapé ou da próxima seção. Uma prova parcial antiga podia sair sem nota. Se houver prosa depois do Head, o editor exige o marcador. Quando houver dúvida, confira à mão e ponha o marcador entre a nota e o conteúdo que deve ficar. Repita o ensaio. Com `--publicar`, o comando relê o commit e o corpo antes de gravar. Se alguém editar nesse intervalo, refaça o ensaio. A releitura não bloqueia uma edição simultânea durante o envio.
 
+## Duração das partes
+
+Cada matriz de Freios tem cinco máquinas. A distribuição começa pelo módulo mais demorado e atribui cada módulo inteiro à máquina menos carregada. Todos os casos permanecem na rodada. No X, cada máquina verifica as aberturas ao final.
+
+Os pesos iniciais usam a mediana das rodadas 52679702444, 52680758006 e 52683014343 em que o módulo apareceu. No navegador, estimamos cada duração pelos horários das linhas do unittest detalhado, desde a linha anterior até a conclusão do teste. Para renovar `SEGUNDOS` em `scripts/freios/navegador.py`, use agora as linhas `tempo-de-modulo navegador <módulo> <segundos>`. Não misture com `tempo-de-modulo <módulo> <segundos>` da suíte comum: o mesmo módulo pode ter custos diferentes. Instalação e fila ficam fora desses pesos.
+
+## Ambiente do navegador
+
+O X e o robô usam a imagem oficial do Playwright para Python, com Chromium e WebKit prontos. Não há cache de pacotes desses jobs no repositório. Ao atualizar o Playwright, confira o digest da imagem da nova versão no registro da Microsoft e ajuste a imagem e a conferência de versão nos dois fluxos. O robô ainda instala o FFmpeg.
+
 ## Testes do X no navegador
 
 Na PR eles só rodam se ela mudar algo que cobrem; o push na `main` e o disparo à mão rodam sempre. A lista do que **não** cobrem é `NAO_COBRE`, em `scripts/freios/navegador.py`. Quando os testes não rodam, o log explica o motivo.

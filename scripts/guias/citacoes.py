@@ -94,9 +94,12 @@ def ler(arvores, pastas):
     cabeca = arvores[-1][0]
     guias = guias_em(cabeca, pastas)
     citacoes = Citacoes(guias)
-    for guia in guias:
-        texto = cabeca.ler(guia)
-        solto = bool(USA_A_CLI.search(texto))
+    textos = {guia: cabeca.ler(guia) for guia in guias}
+    com_cli = {guia for guia, texto in textos.items() if USA_A_CLI.search(texto)}
+    pastas_com_cli = {posixpath.dirname(guia) for guia in com_cli}
+    for guia, texto in textos.items():
+        indice = posixpath.basename(guia) == "README.md"
+        solto = guia in com_cli or (indice and posixpath.dirname(guia) in pastas_com_cli)
         for numero, linha in enumerate(texto.splitlines(), 1):
             citacoes.linha(arvores, linha, (guia, numero), solto)
     return set(guias), citacoes

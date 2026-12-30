@@ -7,7 +7,7 @@ from unittest import mock
 from scripts.test_crew import CrewCase, minutes_ago, utc_minutes_ago
 
 LINHA = chr(0x2500) * 12
-FAIXA = "%s %s Working %s" % (chr(0x2500) * 2, chr(0x280b), LINHA)
+FAIXA = "%s %s Working %s" % (chr(0x2500) * 2, chr(0x280B), LINHA)
 RODAPE = "\n\n%s\n~\\worktrees\\Test-job (pi/job)\n" % LINHA
 
 
@@ -33,13 +33,15 @@ class Parado(CrewCase):
             with open(meta["report"], "w") as f:
                 f.write("pronto")
         self.herdr.screen = tela
-        marca = hashlib.sha1(self.crew.progress_mark(meta).encode()).hexdigest()
+        marca = hashlib.sha1(self.crew.module("crew_alarmes").marca(meta).encode()).hexdigest()
         with open(os.path.join(self.state, "t-job", "watch.json"), "w") as f:
             json.dump(dict(progress=dict(mark=marca, at=minutes_ago(25))), f)
         return self.crew.snapshot(meta, False, 20)["stalled"]
 
     def test_laco_de_espera_do_ci_nao_e_parado(self):
-        comando = 'for i in $(seq 1 40); do h=$(gh pr view 844 --json mergeable); [ "$h" = ok ] && break; sleep 45; done'
+        comando = (
+            'for i in $(seq 1 40); do h=$(gh pr view 844 --json mergeable); [ "$h" = ok ] && break; sleep 45; done'
+        )
         self.assertFalse(self.parado_com_a_tela(rodando(comando)))
 
     def test_gh_pr_checks_watch_nao_e_parado(self):
@@ -132,7 +134,11 @@ class ParadoSemRelatorio(CrewCase):
             self.assertTrue(self.crew.snapshot(meta, False, 20)["stalled"])
             with mock.patch.object(self.crew.module("crew_prs"), "com_pr", return_value={"t-job"}):
                 self.assertFalse(self.crew.snapshot(meta, False, 20)["stalled"])
-            self.crew.log_decision(dict(id="D1", at=minutes_ago(31), worker="t-job", repo="Test", question="q", recommend="r", status="open"))
+            self.crew.log_decision(
+                dict(
+                    id="D1", at=minutes_ago(31), worker="t-job", repo="Test", question="q", recommend="r", status="open"
+                )
+            )
             self.assertFalse(self.crew.snapshot(meta, False, 20)["stalled"])
 
 
