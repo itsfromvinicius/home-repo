@@ -5,6 +5,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from scripts.apagar_teste import TEXTO as TEXTO_DO_TESTE
+from scripts.linkedin_direto import BLOQUEIO
+from scripts.posts_x import texto
 from scripts.posts_x.caminho import Duvida, NaoPublicou, perto_de_vencer
 from scripts.video.publicar.acesso import ler_segredo
 from scripts.video.publicar.api import PASSAGEIROS, ErroDeEnvio, FalhaPassageira, Pedido, trocar
@@ -43,7 +46,9 @@ class Buffer:
         return dados
 
     def _trocar(self, metodo, url, corpo, **cabecalhos):
-        cabecalhos = {nome.replace("_", "-"): valor for nome, valor in cabecalhos.items()} | {"Authorization": f"Bearer {self._segredo()['chave']}"}
+        cabecalhos = {nome.replace("_", "-"): valor for nome, valor in cabecalhos.items()} | {
+            "Authorization": f"Bearer {self._segredo()['chave']}"
+        }
         try:
             resposta = trocar(Pedido(metodo, url, corpo, tuple(cabecalhos.items())))
         except FalhaPassageira as erro:
@@ -70,7 +75,12 @@ class Buffer:
     def _canal(self):
         if self.lido is None:
             organizacoes = self._pedir("query { account { organizations { id } } }")["account"]["organizations"]
-            achados = [(o["id"], c) for o in organizacoes for c in self._pedir(CANAIS, org=o["id"])["channels"] if c["service"] == self.nome]
+            achados = [
+                (o["id"], c)
+                for o in organizacoes
+                for c in self._pedir(CANAIS, org=o["id"])["channels"]
+                if c["service"] == self.nome
+            ]
             if len(achados) != 1:
                 raise NaoPublicou(f"esperava 1 canal de {self.nome} no Buffer e achei {len(achados)}")
             self.lido = achados[0]
@@ -82,14 +92,27 @@ class Buffer:
 
     def _problema(self):
         canal = self._canal()[1]
-        nomes = {"isDisconnected": "a ligação caiu, refaça em Channels", "isLocked": "o canal está travado", "isQueuePaused": "a fila do canal está pausada"}
+        nomes = {
+            "isDisconnected": "a ligação caiu, refaça em Channels",
+            "isLocked": "o canal está travado",
+            "isQueuePaused": "a fila do canal está pausada",
+        }
         return ", ".join(aviso for campo, aviso in nomes.items() if canal[campo])
 
     def acesso(self, agora):
         self.lido = None
         return self._problema() or perto_de_vencer(self._segredo(), agora)
 
-    def subir(self, _post, arquivo):
+    def _exigir_envio_permitido(self, post, estado):
+        if self.nome != "linkedin":
+            return
+        if not post or post.get("rede") != self.nome or not post.get("selo") or post.get("estado") != estado:
+            raise NaoPublicou(BLOQUEIO)
+        if texto.igual(post["partes"][0]) == texto.igual(TEXTO_DO_TESTE):
+            raise NaoPublicou(BLOQUEIO)
+
+    def subir(self, post, arquivo):
+        self._exigir_envio_permitido(post, "aprovado")
         self.lido = None
         problema = self._problema()
         if problema:
@@ -112,7 +135,15 @@ class Buffer:
         campos = {"filename": arquivo.name, "organizationId": self._canal()[0]}
         ficha = ",".join(f"{nome} {base64.b64encode(valor.encode()).decode()}" for nome, valor in campos.items())
         total = arquivo.stat().st_size
-        aberto = self._trocar("POST", self.subida, b"", Tus_Resumable="1.0.0", Upload_Length=str(total), Upload_Metadata=ficha, Content_Length="0")
+        aberto = self._trocar(
+            "POST",
+            self.subida,
+            b"",
+            Tus_Resumable="1.0.0",
+            Upload_Length=str(total),
+            Upload_Metadata=ficha,
+            Content_Length="0",
+        )
         onde = urljoin(self.subida, aberto.cabecalhos.get("location", ""))
         if urlsplit(onde)[:2] != urlsplit(self.subida)[:2] or onde == self.subida:
             raise NaoPublicou("o Buffer abriu a subida num endereço que não conheço")
@@ -126,7 +157,12 @@ class Buffer:
             pedaco = arquivo.read(PEDACO)
             try:
                 resposta = self._trocar(
-                    "PATCH", onde, pedaco, Tus_Resumable="1.0.0", Upload_Offset=str(posicao), Content_Type="application/offset+octet-stream"
+                    "PATCH",
+                    onde,
+                    pedaco,
+                    Tus_Resumable="1.0.0",
+                    Upload_Offset=str(posicao),
+                    Content_Type="application/offset+octet-stream",
                 )
             except Duvida:
                 falhas, resposta = falhas + 1, None
@@ -163,7 +199,13 @@ class Buffer:
             depois = lidos["pageInfo"]["endCursor"]
 
     def publicar(self, post, conferir):
-        pedido = {"channelId": self._canal()[1]["id"], "text": post["partes"][0], "schedulingType": "automatic", "mode": "shareNow"}
+        self._exigir_envio_permitido(post, "enviando")
+        pedido = {
+            "channelId": self._canal()[1]["id"],
+            "text": post["partes"][0],
+            "schedulingType": "automatic",
+            "mode": "shareNow",
+        }
         pedido |= {"assets": [{"video": {"id": post["midia"]}}]}
         if self.nome in METADADOS:
             pedido["metadata"] = METADADOS[self.nome]
