@@ -44,7 +44,7 @@ export function atual() {
   if (aberto) return aberto;
   const fila = pendentes();
   const fim = S.fim === rodada(fila);
-  const visto = (p) => fila.includes(p) && (fim || adiado(p));
+  const visto = (p) => (fim && situacao(p) === "duvida") || (fila.includes(p) && (fim || adiado(p)));
   const urgente = posts().find((p) => esperaServidor(p) || (URGENTES.includes(situacao(p)) && !visto(p)));
   if (urgente && !(S.so && fila.length)) return urgente;
   return fim ? null : fila.find((p) => !adiado(p));

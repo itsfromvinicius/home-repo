@@ -127,6 +127,18 @@ O check vê se o campo está preenchido. Se a medida, a fonte e a ressalva são 
 - qual das 4 versões vira o exemplo;
 - se o título traz a conclusão, com a segunda linha na cor (A, B e C), ou só diz o que é (D). O molde aceita os dois.
 
+### Retomadas no X
+
+Na VPS, o temporizador `posts-guardados.timer` chama `posts-guardados.service`.
+O serviço roda `guardados/voltar.py` na pasta privada dos posts, fora deste repositório.
+Cada retorno deixa um arquivo `guardados/<id>.voltou` com o dia da devolução.
+Para identificar a versão, consulte o número final em `guardados/<id>.json`. A data não basta.
+
+O aplicativo só lê esses arquivos. A faixa Retomar exige um post para revisar
+com o mesmo ID e número de versão da cópia. Outra versão, aprovação ou cópia
+ilegível elimina essa indicação sem apagar o marcador. O botão Depois vale
+só para a rodada aberta e não grava nessa pasta.
+
 ## 8. A fila pesada
 
 Pedido e check de texto são espera de rede: rode direto, a fila dos dois papéis cuida da vez. `crew.py pesado` fica para imagem, vídeo e áudio.

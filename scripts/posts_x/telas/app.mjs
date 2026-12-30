@@ -321,7 +321,7 @@ const ACOES = {
   },
   segue() {
     respirar();
-    if (!atual()) S.depois.clear();
+    if (!atual() || pendentes().every(adiado)) S.depois.clear();
     S.fim = null;
     S.foco = pendentes().find((p) => !adiado(p))?.id ?? null;
     S.trocou = null;

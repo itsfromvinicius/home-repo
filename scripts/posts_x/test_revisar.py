@@ -10,7 +10,14 @@ class Revisar(NaMao):
     def setUp(self):
         super().setUp()
         self.imagem = revisar.guardar_imagem(self.pasta, b"\x89PNG dois")
-        post = {"id": "hoje", "titulo": "Hoje", "estado": "para revisar", "versoes": [], "comentarios": [], "peca": None}
+        post = {
+            "id": "hoje",
+            "titulo": "Hoje",
+            "estado": "para revisar",
+            "versoes": [],
+            "comentarios": [],
+            "peca": None,
+        }
         post["opcoes"] = {"textos": [], "imagens": [self.imagem]}
         revisar.nova_versao(post, "First line\n\nSecond line", self.imagem, "")
         post["versoes"][-1]["checado"] = True
@@ -27,6 +34,36 @@ class Revisar(NaMao):
 
     def hoje(self):
         return json.loads(self.pedir("/revisar/dados.json")[1])["posts"][0]
+
+    def devolver_guardado(self):
+        pasta = self.pasta / "guardados"
+        pasta.mkdir(exist_ok=True)
+        (pasta / "hoje.json").write_text(json.dumps(revisar.ler(self.pasta)["posts"][0]))
+        marca = pasta / "hoje.voltou"
+        marca.write_text("2026-12-29")
+        self.assertTrue(self.hoje()["retomada"])
+        return marca
+
+    def test_nova_versao_encerra_a_retomada(self):
+        marca = self.devolver_guardado()
+        self.assertEqual(self.agir("salvar", texto="A new draft"), (200, {"n": 2}))
+        self.assertFalse(self.hoje().get("retomada"))
+        self.assertEqual(marca.read_text(), "2026-12-29")
+
+    def test_aprovar_encerra_a_retomada_na_mesma_versao(self):
+        marca = self.devolver_guardado()
+        self.assertEqual(self.agir("aprovar")[0], 200)
+        self.assertFalse(self.hoje().get("retomada"))
+        self.assertEqual(marca.read_text(), "2026-12-29")
+
+    def test_marca_sem_copia_daquele_post_nao_indica_retomada(self):
+        marca = self.devolver_guardado()
+        copia = marca.with_suffix(".json")
+        for conteudo in ("{", "null", json.dumps(revisar.ler(self.pasta)["posts"][1])):
+            copia.write_text(conteudo)
+            self.assertFalse(self.hoje().get("retomada"))
+        copia.unlink()
+        self.assertFalse(self.hoje().get("retomada"))
 
     def avisados(self, quantos):
         for _ in range(100):
@@ -129,7 +166,9 @@ class Revisar(NaMao):
         self.assertEqual(self.post()["resposta"], {"texto": "And the result", "sem_imagem": False})
         self.assertEqual(self.pedir("/imagem2.png")[1], b"\x89PNG dois")
         self.assertEqual(self.postei(self.post()["versao"]), 200)
-        self.assertEqual([linha["chave"] for linha in saiu.ler(self.pasta)], ["first line second line", "and the result"])
+        self.assertEqual(
+            [linha["chave"] for linha in saiu.ler(self.pasta)], ["first line second line", "and the result"]
+        )
 
     def test_resposta_grande_demais_nao_vai_para_postar(self):
         dados = revisar.ler(self.pasta)

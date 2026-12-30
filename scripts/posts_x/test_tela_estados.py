@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from unittest import mock
 
@@ -66,13 +67,33 @@ class Estados(test_tela_pagina.Tela):
             self.assertEqual(self.pagina.locator('.mando [data-a="marcar"], .mando [data-a="agora"]').count(), 0)
             self.cabe("41-saindo")
 
-    def test_robo_em_duvida_trava_e_manda_conferir(self):
+    def abrir_com_duvida(self):
         self.com_robo()
         with mock.patch.object(robo_pc, "lancar", lambda *_: True):
             self.pedir("agora", caminho="site")
         robo_pc._anotar(self.pasta, "a", fase="duvida", motivo="não vi o post no perfil")
         self.abrir()
         self.ve(".ordem", "Não sei se saiu")
+
+    def test_duvida_nao_prende_a_rodada_e_o_alerta_continua(self):
+        self.abrir_com_duvida()
+        self.tocar("segue")
+        for numero in "bcd":
+            self.pagina.wait_for_selector(f'.papel[data-rola="{numero}"]')
+            self.ve(".faixa.parada", "Fila travada")
+            self.tocar("depois")
+        self.ve(".acabou", "Fim da rodada")
+        self.ve(".acabou", "3 para decidir")
+        self.ve(".faixa.parada", "Fila travada")
+        self.pagina.click('.faixa.parada [data-a="focar"]')
+        self.ve(".ordem", "Não sei se saiu")
+        self.tocar("segue")
+        self.pagina.wait_for_selector('.papel[data-rola="b"]')
+        self.ve(".faixa.parada", "Fila travada")
+        self.assertEqual(self.x.no_ar, [])
+
+    def test_robo_em_duvida_trava_e_manda_conferir(self):
+        self.abrir_com_duvida()
         self.ve(".mando .principal", "Abrir o X")
         self.ve(".recado", "não repita")
         self.cabe("42-nao-sei-robo")
@@ -306,6 +327,7 @@ class Estados(test_tela_pagina.Tela):
         (pasta / "a.voltou").write_text("2026-12-26")
         dados = revisar.ler(self.pasta)
         dados["posts"][0]["estado"] = "para revisar"
+        (pasta / "a.json").write_text(json.dumps(dados["posts"][0]))
         dados["posts"][1]["versoes"][0]["mudou"] = "First draft"
         revisar.gravar(self.pasta, dados)
         self.abrir()
