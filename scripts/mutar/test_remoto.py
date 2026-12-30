@@ -212,6 +212,12 @@ class Guardas(unittest.TestCase):
         with mock.patch.object(remoto.diff, "git", return_value="/tmp/x.git"):
             self.assertRaises(remoto.Falhou, remoto.repositorio, ".")
 
+    def test_fatia_invalida_nao_mede(self):
+        for valor in ("0/-1", "3/3", "1/0", "um", "1/2/3"):
+            args = principal.argumentos(["--aqui", f"--fatia={valor}"])
+            with self.subTest(valor=valor), self.assertRaisesRegex(remoto.Falhou, "fatia inválida"):
+                principal.executar(".", args, True)
+
     def test_fora_do_actions_nao_muta(self):
         with self.assertRaisesRegex(remoto.Falhou, "não roda nesta máquina"):
             principal.executar(".", principal.argumentos(["--aqui"]), False)

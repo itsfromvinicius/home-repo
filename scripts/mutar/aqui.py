@@ -73,17 +73,21 @@ def comando_em_ordem(arquivo, testes):
 
 def copiar(raiz, destino):
     for caminho in sorted(ligados.arquivos_do_repositorio(raiz)):
+        if "__pycache__" in Path(caminho).parts or caminho.endswith(".pyc"):
+            continue
         alvo = Path(destino, caminho)
         alvo.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(raiz, caminho), alvo, follow_symlinks=False)
     quem = ("-c", "user.name=mutar", "-c", "user.email=mutar@localhost", "-c", "core.hooksPath=/dev/null")
     diff.git(destino, "init", "-q")
-    diff.git(destino, "add", "-A", "-f")
-    diff.git(destino, *quem, "commit", "-q", "-m", "copia")
     for pasta in DEPENDENCIAS_DE_FORA:
         if Path(raiz, pasta).is_dir():
             Path(destino, pasta).parent.mkdir(parents=True, exist_ok=True)
             Path(destino, pasta).symlink_to(Path(raiz, pasta).resolve())
+    diff.git(destino, "add", "-A", "-f")
+    diff.git(destino, *quem, "commit", "-q", "-m", "copia")
+    origem = diff.git(destino, "rev-parse", "HEAD").strip()
+    Path(destino, ".git", "mutar-origem").write_text(origem, encoding="ascii")
 
 
 def nucleos():
@@ -126,6 +130,20 @@ class Rodada:
     fim: float
     avisar: object
     fatia: tuple = (0, 1)
+    dependencias: tuple = ()
+
+
+def _alteracoes(pasta):
+    with os.scandir(pasta) as itens:
+        for item in itens:
+            yield item.path, item.stat(follow_symlinks=False).st_ctime_ns
+            if item.is_dir(follow_symlinks=False):
+                yield from _alteracoes(item.path)
+
+
+def _dependencias(raiz):
+    pastas = [Path(raiz, nome) for nome in DEPENDENCIAS_DE_FORA]
+    return tuple((p, p.stat().st_ctime_ns, dict(_alteracoes(p))) for p in pastas if p.is_dir())
 
 
 def _coletar(rodada, item, linhas, dados):
@@ -169,7 +187,36 @@ class Alvo:
     so: frozenset | None = None
 
 
+class CopiaSuja(Exception):
+    pass
+
+
+def _conferir_copias(rodada, arquivo):
+    try:
+        if _dependencias(rodada.raiz) != rodada.dependencias:
+            raise CopiaSuja(f"{arquivo}: dependências externas alteradas")
+    except OSError as erro:
+        raise CopiaSuja(f"{arquivo}: não conferi dependências: {erro}") from erro
+    for copia in rodada.copias:
+        try:
+            ordem.restaurar(copia, arquivo)
+            mudados = diff.git(copia, "diff", "--name-only", "HEAD", "--").strip()
+            if mudados or (copia / arquivo).read_bytes() != Path(rodada.raiz, arquivo).read_bytes():
+                raise CopiaSuja(f"{arquivo}: {copia.name} diverge da origem: {mudados or arquivo}")
+            falha = copia.parent / "falha-restauracao"
+            if falha.exists():
+                raise CopiaSuja(f"{arquivo}: falha ao restaurar a cópia: {falha.read_text(encoding='utf-8')}")
+        except (OSError, subprocess.CalledProcessError) as erro:
+            raise CopiaSuja(f"{arquivo}: não conferi {copia.name}: {erro}") from erro
+
+
 def _mutar_com(rodada, alvo, dados):
+    resultado = _medir(rodada, alvo, dados)
+    _conferir_copias(rodada, alvo.arquivo)
+    return resultado
+
+
+def _medir(rodada, alvo, dados):
     arquivo, testes = alvo.arquivo, alvo.testes
     item = {"arquivo": arquivo, "testes": testes}
     comando = comando_em_ordem(arquivo, testes)
@@ -182,6 +229,7 @@ def _mutar_com(rodada, alvo, dados):
     medido = _medir_com_a_carga_dos_mutantes(rodada, item, pelas_linhas, dados)
     if not medido or time.monotonic() >= rodada.fim:
         return None
+    _conferir_copias(rodada, arquivo)
     gasto, copias = medido
     limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
     pedido = Pedido(
@@ -276,11 +324,27 @@ class Limites:
     avisar: object = avisar_na_hora
     fatia: tuple = (0, 1)
 
+    def __post_init__(self):
+        indice, total = self.fatia
+        if not 0 <= indice < total:
+            raise ValueError(f"fatia inválida: {indice}/{total}")
+
 
 def aceitar_equivalentes(raiz, dados, codigo):
     fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
     equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
     dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
+
+
+def _medir_arquivos(rodada, dados, codigo):
+    numero, total = rodada.fatia
+    for item in dados["arquivos"]:
+        arquivo = item["arquivo"]
+        if not numero or Path(arquivo).suffix in diff.PYTHON:
+            _um_arquivo(rodada, item, codigo[arquivo], dados)
+    if total == 1:
+        aceitar_equivalentes(rodada.raiz, dados, codigo)
+    _repetir_sobreviventes(rodada, dados)
 
 
 def rodar(raiz, base, mutar=motor, limites=Limites()):
@@ -296,13 +360,11 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
             for copia in copias:
                 copiar(raiz, copia)
             os.environ[ordem.PASTA] = pasta
-            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia)
-            desta = [i for i in dados["arquivos"] if not limites.fatia[0] or Path(i["arquivo"]).suffix in diff.PYTHON]
-            for item in desta:
-                _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)
-            if limites.fatia[1] == 1:
-                aceitar_equivalentes(raiz, dados, codigo)
-            _repetir_sobreviventes(rodada, dados)
+            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia, _dependencias(raiz))
+            try:
+                _medir_arquivos(rodada, dados, codigo)
+            except CopiaSuja as erro:
+                dados["problemas"].append(f"medição interrompida em {erro}")
         if time.monotonic() >= fim:
             dados["problemas"] += _o_que_faltou(dados, limites.prazo_s)
     dados["segundos"] = time.monotonic() - inicio
