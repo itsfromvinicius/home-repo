@@ -44,7 +44,7 @@ class Parecer(unittest.TestCase):
         with self.assertRaises(Recusa) as erro:
             escopo.conferir(SPEC, [A], self.origem)
         texto = str(erro.exception)
-        self.assertIn("Conferir o histórico.", texto)
+        self.assertIn("Faltou (2): Conferir o histórico.", texto)
         self.assertNotIn("Responder uma vez.", texto)
         self.assertIn(self.origem, texto)
         self.assertIn("?", texto)
@@ -79,6 +79,22 @@ class Parecer(unittest.TestCase):
         ):
             with self.assertRaises(Recusa):
                 escopo.origem(REPO, {**SPEC, **mudanca}, [self.sim])
+
+    def test_extremos_de_fatias_e_referencias(self):
+        plano = [{"historias": [n], "depende": [n - 1] if n > 1 else []} for n in range(1, 102)]
+        for n in (100, 101):
+            spec = {"body": "## Histórias\n" + "\n".join(f"{i}. Entrega. Prova." for i in range(1, n + 1))}
+            self.assertEqual(escopo.historias(spec)[0], "Entrega. Prova.")
+            if n == 100:
+                self.assertEqual(escopo.conferir(spec, plano[:n], self.origem), plano[:n])
+            else:
+                with self.assertRaises(Recusa):
+                    escopo.conferir(spec, plano, self.origem)
+        for fatia in ({"historias": [1]}, dict(A, depende=[0]), dict(A, depende=[1]), dict(A, historias=[1, 0])):
+            with self.assertRaises(Recusa):
+                escopo.conferir(SPEC, [fatia, B], self.origem)
+        with self.assertRaises(Recusa):
+            escopo.origem(REPO, SPEC, [comentario(self.sim["body"], "ana")])
 
     def test_formato_manual_e_numeracao_quebrada(self):
         manual = SPEC["body"].replace("Histórias de usuário", "Histórias")
