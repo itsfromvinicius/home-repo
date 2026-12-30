@@ -221,6 +221,8 @@ class Desbloqueio(unittest.TestCase):
         self.assertFalse(self.rodar())
         self.conferir("bloqueio com reserva", "chief")
         self.api.rotular(paradas.PESSOA)
+        self.api.revisado = HEAD
+        self.api.execucoes["agent-implement-pr.yml"] = [None]
         self.api.pr["labels"].append(dict(name="agent:implement"))
         self.assertFalse(self.rodar())
         self.conferir("conserto em curso", "Fábrica")

@@ -52,5 +52,29 @@
     "codigo": "if total == 1:",
     "mutacao": "if total <= 1:",
     "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if reservas == {\"agent:review\"}:",
+    "mutacao": "if reservas <= {\"agent:review\"}:",
+    "motivo": "diagnostico só chama trabalho_reservado com reservas não vazias. Entre conjuntos não vazios, só {agent:review} é subconjunto de {agent:review}."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "mutacao": "elif fluxo >= \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "motivo": "trabalho_reservado define somente dois fluxos: agent-review.yml e agent-implement-pr.yml. Na ordem alfabética, implement precede review."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "mutacao": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] <= len(runs):",
+    "motivo": "o total do GitHub nunca é menor que a quantidade devolvida na página"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] != \"completed\" for r in runs):",
+    "mutacao": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] > \"completed\" for r in runs):",
+    "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
   }
 ]
