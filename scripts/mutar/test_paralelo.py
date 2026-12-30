@@ -261,6 +261,14 @@ class Cortes(Repo):
         with self.assertRaises(aqui.CopiaSuja):
             self.cortar()
 
+    def test_arquivo_ignorado_tambem_impede_reposicao(self):
+        self.alvo.write_text(self.pendente)
+        self.marca.write_bytes(self.alvo.read_bytes())
+        (self.copias[1] / ".git/info/exclude").write_text("/resto\n")
+        (self.copias[1] / "resto").touch()
+        with self.assertRaises(aqui.CopiaSuja):
+            self.cortar()
+
     def test_nao_perdoa_motor_que_saiu_nem_corte_antes_do_prazo_nem_outra_diferenca(self):
         self.alvo.write_text("x = 3\n")
         self.marca.write_bytes(self.alvo.read_bytes())
@@ -301,6 +309,30 @@ class Processos(Repo):
             processos.rodar_motores([], 0)
         self.assertEqual(prctl(37, ctypes.byref(depois)), 0)
         self.assertEqual(depois.value, 1)
+
+    def test_recolhe_orfao_durante_a_espera_sem_perder_codigos_e_desliga_adocao(self):
+        prctl = ctypes.CDLL(None).prctl
+        anterior, depois = ctypes.c_int(), ctypes.c_int()
+        self.assertEqual(prctl(37, ctypes.byref(anterior)), 0)
+        self.addCleanup(prctl, 36, anterior.value)
+        self.assertEqual(prctl(36, 0), 0)
+        programa = """
+import os, subprocess, time
+pid = int(subprocess.check_output(["sh", "-c", "sleep 0.1 >/dev/null 2>&1 & echo $!"]))
+fim = time.monotonic() + 4
+while time.monotonic() < fim:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        raise SystemExit(17)
+    time.sleep(0.05)
+raise SystemExit(9)
+"""
+        tarefas = [([sys.executable, "-c", programa], self.pasta), (["sh", "-c", "exit 23"], self.pasta)]
+        feitos = processos.rodar_motores(tarefas, time.monotonic() + 10)
+        self.assertEqual([f.codigo for f in feitos], [17, 23])
+        self.assertEqual(prctl(37, ctypes.byref(depois)), 0)
+        self.assertEqual(depois.value, 0)
 
     def test_nao_recolhe_um_filho_anterior_ao_motor(self):
         import subprocess

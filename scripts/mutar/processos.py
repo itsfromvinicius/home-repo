@@ -48,11 +48,13 @@ def _abrir(tarefa, ambiente, capturar):
     return subprocess.Popen(args, cwd=cwd, env=ambiente, stdout=saida, stderr=saida and subprocess.STDOUT), saida
 
 
-def _esperar(abertos, fim, ao_andar):
+def _esperar(abertos, fim, ao_andar, anteriores):
+    protegidos = anteriores | {p.pid for p, _ in abertos}
     gastos = {}
     inicio = avisado = time.monotonic()
     while len(gastos) < len(abertos) and time.monotonic() < fim:
         time.sleep(PASSO_S)
+        _recolher(protegidos)
         agora = time.monotonic()
         gastos |= {i: agora - inicio for i, (p, _) in enumerate(abertos) if i not in gastos and p.poll() is not None}
         if ao_andar and agora - avisado >= CADA_S:
@@ -77,10 +79,14 @@ def _filhos():
     return set(map(int, Path("/proc/thread-self/children").read_text().split()))
 
 
-def _vivos(anteriores):
+def _recolher(anteriores):
     for pid in _filhos() - anteriores:
         with suppress(ChildProcessError):
             os.waitpid(pid, os.WNOHANG)
+
+
+def _vivos(anteriores):
+    _recolher(anteriores)
     vivos = []
     for pid in _filhos() - anteriores:
         nome = Path(f"/proc/{pid}/comm").read_text(errors="replace").strip()
@@ -113,11 +119,12 @@ def rodar_motores(tarefas, fim, ao_andar=None, capturar=True):
 def rodar(tarefas, fim, ao_andar=None, capturar=True):
     marca = f"MUTAR_MARCA_{uuid.uuid4().hex}"
     ambiente = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", marca: "1"}
+    anteriores = _filhos()
     abertos = []
     inicio = time.monotonic()
     try:
         abertos.extend(_abrir(tarefa, ambiente, capturar) for tarefa in tarefas)
-        gastos = _esperar(abertos, fim, ao_andar)
+        gastos = _esperar(abertos, fim, ao_andar, anteriores)
         codigos = [p.returncode if i in gastos else None for i, (p, _) in enumerate(abertos)]
     finally:
         matar(marca)

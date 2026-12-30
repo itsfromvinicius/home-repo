@@ -66,9 +66,13 @@ def comando_dos_testes(testes, python=None):
 
 def comando_em_ordem(arquivo, testes, *, stryker=None):
     de_python = [t for t in testes if t.endswith(".py")]
-    contexto = ["--stryker", str(stryker)] if stryker else []
-    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *contexto, *de_python])] if de_python else []
     de_js = [t for t in testes if not t.endswith(".py")]
+    inicio = [sys.executable, "-B", ORDEM, arquivo]
+    if stryker:
+        return " && ".join(
+            shlex.join([*inicio, "--stryker", str(stryker), *grupo]) for grupo in (de_python, de_js) if grupo
+        )
+    partes = [shlex.join([*inicio, *de_python])] if de_python else []
     return " && ".join(partes + ([comando_dos_testes(de_js)] if de_js else []))
 
 

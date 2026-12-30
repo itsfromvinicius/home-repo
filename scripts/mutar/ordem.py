@@ -2,12 +2,13 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
-from contextlib import suppress
+from contextlib import chdir, suppress
 from pathlib import Path
 
 PASTA = "MUTAR_ORDEM"
@@ -253,19 +254,23 @@ def restaurar(copia, arquivo):
     subprocess.run([*git, *opcoes], check=True)
 
 
-def _preparar(pasta, arquivo, testes):
-    sandbox = testes[:1] == ["--stryker"]
-    if sandbox:
-        _, copia, *testes = testes
-        if Path.cwd().parent != Path(copia, ".stryker-tmp") or not Path.cwd().name.startswith("sandbox-"):
-            raise OSError("fora do sandbox do Stryker")
-    else:
-        restaurar(Path.cwd(), arquivo)
-        Path(".git/mutar-em-teste").write_bytes(Path(arquivo).read_bytes())
-    if sandbox or sys.pycache_prefix:
-        sys.pycache_prefix = tempfile.mkdtemp(dir=pasta)
-        os.environ["PYTHONPYCACHEPREFIX"] = sys.pycache_prefix
-    return sandbox, testes
+def _cache_privado(pasta):
+    sys.pycache_prefix = tempfile.mkdtemp(dir=pasta)
+    os.environ["PYTHONPYCACHEPREFIX"] = sys.pycache_prefix
+
+
+def _no_sandbox(copia, testes):
+    origem = Path.cwd()
+    if origem.parent != Path(copia, ".stryker-tmp") or not origem.name.startswith("sandbox-"):
+        raise OSError("fora do sandbox do Stryker")
+    with tempfile.TemporaryDirectory(dir=origem.parent) as destino, tempfile.TemporaryDirectory() as cache:
+        shutil.copytree(origem, destino, symlinks=True, dirs_exist_ok=True)
+        with chdir(destino):
+            sys.path[0] = os.environ["PWD"] = destino
+            _cache_privado(cache)
+            if testes[0].endswith(".py"):
+                return rodar_testes(testes, {})
+            return subprocess.run(["node", "--test", *testes]).returncode
 
 
 def main(argv):
@@ -275,12 +280,15 @@ def main(argv):
     if not pasta:
         return rodar_testes(testes, {})
     try:
-        sandbox, testes = _preparar(pasta, arquivo, testes)
+        if testes[:1] == ["--stryker"]:
+            return _no_sandbox(testes[1], testes[2:])
+        restaurar(Path.cwd(), arquivo)
+        Path(".git/mutar-em-teste").write_bytes(Path(arquivo).read_bytes())
+        if sys.pycache_prefix:
+            _cache_privado(pasta)
     except (OSError, subprocess.CalledProcessError) as erro:
         Path(pasta, "falha-restauracao").write_text(str(erro), encoding="utf-8")
         raise
-    if sandbox:
-        return rodar_testes(testes, {})
     if os.environ.pop(COLETAR, None):
         return coletar(pasta, arquivo, testes)
     pedidas = os.environ.pop(LINHAS, "")

@@ -168,8 +168,14 @@ class Stryker(unittest.TestCase):
             Path(visto["jsonReporter"]["fileName"]).write_text(json.dumps(self.relatorio), encoding="utf-8")
             return [processos.Feito(0, 0, "")]
 
-        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(js_stryker.processos, "rodar", rodar):
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch.object(processos, "rodar", rodar),
+            mock.patch.object(processos, "rodar_motores", wraps=processos.rodar_motores) as vigia,
+        ):
             total, mutantes = js_stryker.mutar(Pedido(pasta, Path(pasta, "c"), "a.mjs", {2, 3, 7}, "node --test", 30))
+        vigia.assert_called_once()
+        self.assertIs(vigia.call_args.kwargs["capturar"], False)
         self.assertEqual(visto["mutate"], ["a.mjs:2-3", "a.mjs:7-7"])
         self.assertEqual((visto["commandRunner"]["command"], visto["timeoutMS"]), ("node --test", 30000))
         self.assertIsNone(total)

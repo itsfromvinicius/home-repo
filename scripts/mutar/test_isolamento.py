@@ -121,7 +121,30 @@ class Isolamento(Repo):
         self.assertEqual(codigo, esperado, mensagem)
         if esperado:
             self.assertIn("AssertionError: False is not true", mensagem)
-        self.assertTrue((pasta / "resto").exists())
+        self.assertFalse((pasta / "resto").exists())
+
+    def test_sandbox_separa_execucoes_e_linguagens_e_remove_as_copias(self):
+        pasta = self.copia / ".stryker-tmp/sandbox-abc"
+        pasta.mkdir(parents=True)
+        (pasta / "m.js").write_text("module.exports = 42")
+        (pasta / "test_m.py").write_text(
+            "import unittest, pathlib\nclass T(unittest.TestCase):\n"
+            "    def test_m(self):\n"
+            "        pathlib.Path('resto').mkdir()\n"
+            "        pathlib.Path('../registro-python-' + pathlib.Path.cwd().name).touch()\n"
+        )
+        (pasta / "m.test.cjs").write_text(
+            "const fs = require('node:fs'); require('node:assert').equal(require('./m.js'), 42);"
+            "fs.mkdirSync('resto'); fs.writeFileSync('../registro-node-' + require('node:path').basename(process.cwd()), '');"
+        )
+        for testes in (["test_m.py", "m.test.cjs"], ["m.test.cjs"]):
+            comando = aqui.comando_em_ordem("m.js", testes, stryker=self.copia)
+            feitos = processos.rodar([(["sh", "-c", comando], pasta)] * 2, float("inf"))
+            self.assertEqual([f.codigo for f in feitos], [0, 0], [f.saida for f in feitos])
+        self.assertFalse((pasta / "resto").exists())
+        self.assertEqual(len(list(pasta.parent.glob("registro-python-*"))), 2)
+        self.assertEqual(len(list(pasta.parent.glob("registro-node-*"))), 4)
+        self.assertEqual([p for p in pasta.parent.iterdir() if p.is_dir()], [pasta])
 
     def test_descendente_no_controle_interrompe_o_arquivo_sem_creditar_mortes(self):
         self.commitar(m="pass\n", test_m=TESTE)
