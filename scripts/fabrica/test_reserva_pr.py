@@ -1,10 +1,114 @@
 import json
 import subprocess
 import sys
+from unittest.mock import patch
 
 from scripts.fabrica import estado, passo, reserva_pr
 from scripts.fabrica.test_aviso_atrasado import DEPOIS, REVIEW, Reserva
 from scripts.fabrica.test_passo import HEAD, REPO, VELHO
+
+
+class DepoisDoPush(Reserva):
+    def setUp(self):
+        super().setUp()
+        self.executar()
+        self.api.efeitos.clear()
+        self.tempo = self.enterContext(patch.object(reserva_pr, "time"))
+        self.tempo.monotonic.return_value = 100
+        self.env.update(IDENTIDADE="77", PONTA=VELHO, FAILED="true")
+
+    def publicar(self):
+        return reserva_pr.vigiar(self.api, self.evento, "77", VELHO)
+
+    def test_um_ou_varios_atrasos_so_aceitam_a_ponta_publicada(self):
+        for atrasos, ponta in ((1, VELHO), (4, "c" * 40)):
+            self.pr["head"]["sha"] = HEAD
+            self.tempo.sleep.reset_mock()
+
+            def atualizar(_, atrasos=atrasos, ponta=ponta):
+                if self.tempo.sleep.call_count == atrasos:
+                    self.pr["head"]["sha"] = ponta
+
+            self.tempo.sleep.side_effect = atualizar
+            final = reserva_pr.vigiar(self.api, self.evento, "77", ponta)
+            self.assertEqual(final["head"]["sha"], ponta)
+            self.assertEqual(self.tempo.sleep.call_count, atrasos)
+
+    def test_finish_espera_a_ponta_e_so_entao_solta(self):
+        self.api.trocar_depois("pulls/12", lambda r: self.pr["head"].update(sha=VELHO))
+        reserva_pr.main(self.env, ["vigiar", "fim"])
+        self.assertEqual(self.api.efeitos, [("pr", "edit", "12", "--remove-label", estado.ATIVA)])
+
+    def test_nunca_chega_recusa_em_ate_um_minuto(self):
+        with self.assertRaisesRegex(SystemExit, "head mudou"):
+            reserva_pr.main(self.env, ["vigiar", "fim"])
+        pausas = [c.args[0] for c in self.tempo.sleep.call_args_list]
+        self.assertEqual(pausas, [1, 2, 4, 8, 15, 20])
+        self.assertLessEqual(sum(pausas), 60)
+        self.assertFalse(self.api.efeitos)
+
+    def test_desconta_tempo_de_rede_e_nao_aceita_resposta_tardia(self):
+        def atrasar(_):
+            self.tempo.monotonic.return_value = 160
+            self.pr["head"]["sha"] = VELHO
+
+        self.api.trocar_depois("pulls/12", lambda r: self.api.trocar_depois("pulls/12", atrasar))
+        self.tempo.sleep.side_effect = lambda _: self.pr["head"].update(sha=VELHO)
+        with self.assertRaisesRegex(SystemExit, "prazo"):
+            self.publicar()
+        self.tempo.sleep.assert_called_once_with(1)
+
+    def test_se_a_proxima_pausa_atingiria_o_limite_nao_espera(self):
+        self.api.trocar_depois("pulls/12", lambda _: setattr(self.tempo.monotonic, "return_value", 159))
+        with self.assertRaisesRegex(SystemExit, "prazo"):
+            self.publicar()
+        self.tempo.sleep.assert_not_called()
+
+    def test_erro_ao_reler_nao_libera_nem_tenta_de_novo(self):
+        self.api.trocar_depois("pulls/12", OSError("sem resposta"))
+        with self.assertRaisesRegex(OSError, "sem resposta"):
+            reserva_pr.main(self.env, ["vigiar", "fim"])
+        self.tempo.sleep.assert_called_once_with(1)
+        self.assertFalse(self.api.efeitos)
+
+    def test_terceira_ponta_ou_mudanca_durante_a_espera_recusa_imediatamente(self):
+        for troca in (
+            lambda: self.pr["head"].update(sha="c" * 40),
+            lambda: self.pr["base"].update(ref="outra"),
+            lambda: self.pr["labels"].append(dict(name=estado.PESSOA)),
+            lambda: self.pr.update(draft=True),
+            lambda: self.pr.update(state="closed"),
+            lambda: self.eventos[-1].update(id=78),
+        ):
+            with self.subTest(troca=troca):
+                self.conferir_troca(troca)
+
+    def conferir_troca(self, troca):
+        self.tempo.sleep.reset_mock()
+        self.tempo.sleep.side_effect = lambda _: troca()
+        with patch.dict(self.pr, json.loads(json.dumps(self.pr))), self.assertRaises(SystemExit):
+            reserva_pr.main(self.env, ["vigiar", "fim"])
+        self.tempo.sleep.assert_called_once_with(1)
+        self.assertFalse(self.api.efeitos)
+
+    def test_a_ponta_certa_nao_basta_se_a_reserva_mudou(self):
+        def trocar(_):
+            self.pr["head"]["sha"] = VELHO
+            self.eventos[-1]["id"] = 78
+
+        self.tempo.sleep.side_effect = trocar
+        with self.assertRaisesRegex(SystemExit, "reserva mudou"):
+            reserva_pr.main(self.env, ["vigiar", "fim"])
+        self.tempo.sleep.assert_called_once_with(1)
+        self.assertFalse(self.api.efeitos)
+
+    def test_sem_push_ou_terceira_ponta_nao_espera(self):
+        reserva_pr.vigiar(self.api, self.evento, "77", HEAD)
+        self.pr["head"]["sha"] = "c" * 40
+        for ponta in (HEAD, VELHO):
+            with self.assertRaisesRegex(SystemExit, "head mudou"):
+                reserva_pr.vigiar(self.api, self.evento, "77", ponta)
+        self.tempo.sleep.assert_not_called()
 
 
 class Ocorrencia(Reserva):
