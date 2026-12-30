@@ -21,14 +21,25 @@ CONSERTO = (
 VARIAVEL_DA_LISTA = "FREIOS_NOMES"
 LISTA_PADRAO = (".config", "freios", "nomes.txt")
 AVISO_SEM_LISTA = (
-    "dados_pessoais: sem lista de nomes (aponte FREIOS_NOMES para um arquivo ou crie ~/.config/freios/nomes.txt, "
+    "dados_pessoais: cobertura parcial, não foi possível ler a lista de nomes "
+    "(aponte FREIOS_NOMES para um arquivo ou crie ~/.config/freios/nomes.txt, "
     "um nome por linha); nesta máquina só e-mail, IP e caminho são conferidos"
+)
+AVISO_LISTA_INCOMPLETA = (
+    "dados_pessoais: cobertura parcial, lista de nomes vazia ou com formato duvidoso; confira as entradas"
 )
 NOMES_SEM_CONFERIR = "nomes de pessoa"
 
 EMAIL = re.compile(r"(?<![\w.%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![\w-])")
 ENDERECOS_SEM_DONO = {"noreply", "no-reply", "git"}
-DOMINIOS_DE_EXEMPLO = ("example.com", "example.net", "example.org", "exemplo.com", "exemplo.com.br", "noreply.github.com")
+DOMINIOS_DE_EXEMPLO = (
+    "example.com",
+    "example.net",
+    "example.org",
+    "exemplo.com",
+    "exemplo.com.br",
+    "noreply.github.com",
+)
 FINAIS_RESERVADOS = {"example", "test", "invalid", "localhost"}
 
 IP = re.compile(r"(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\d)")
@@ -90,14 +101,29 @@ def _caminho_da_lista():
     return Path(apontado) if apontado else Path.home().joinpath(*LISTA_PADRAO)
 
 
+def _lista_incompleta(linhas):
+    entradas = [nome for nome in map(str.strip, linhas) if nome and not nome.startswith("#")]
+    return not entradas or any(not any(c.isalnum() for c in _dobrar(nome)) for nome in entradas)
+
+
 def _nomes_da_lista(ctx):
     try:
-        linhas = _caminho_da_lista().read_text(encoding="utf-8").splitlines()
+        texto = _caminho_da_lista().read_text(encoding="utf-8")
     except (OSError, RuntimeError, UnicodeDecodeError):
         ctx.avisos.append(AVISO_SEM_LISTA)
         ctx.sem_conferir[ID] = NOMES_SEM_CONFERIR
         return None
-    return _padrao_dos_nomes([linha.strip() for linha in linhas if linha.strip() and not linha.startswith("#")])
+    linhas = texto.removeprefix("\ufeff").splitlines()
+    if _lista_incompleta(linhas):
+        ctx.avisos.append(AVISO_LISTA_INCOMPLETA)
+        ctx.sem_conferir[ID] = NOMES_SEM_CONFERIR
+
+    nomes = [linha.strip() for linha in texto.splitlines() if linha.strip() and not linha.startswith("#")]
+    if texto.startswith("\ufeff") and linhas:
+        primeiro = linhas[0].strip()
+        if primeiro and not primeiro.startswith("#"):
+            nomes.append(primeiro)
+    return _padrao_dos_nomes(nomes)
 
 
 def _tipos_da_linha(linha, nomes):
