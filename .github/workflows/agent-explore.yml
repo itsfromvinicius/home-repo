@@ -46,6 +46,14 @@ jobs:
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada liberar
 
+      - name: Conferir o isolamento antes de ler o lote
+        if: steps.liberar.outputs.liberado
+        env:
+          VISIBILIDADE: ${{ github.event.repository.visibility }}
+        run: |
+          test "$VISIBILIDADE" = public
+          python3 -m unittest scripts.fabrica.test_etapa.Isolamento
+
       - name: List the batch
         if: steps.liberar.outputs.liberado
         id: batch
@@ -149,13 +157,21 @@ jobs:
           FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OUTPUT_DIR: ${{ runner.temp }}
-        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/explore/explore.ts > /dev/null 2>&1
 
       - name: Hand the plan to the apply job
         id: plan
         run: |
           set -euo pipefail
           python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/plan.json"
+          if jq -e 'any(.issues[]; .tag == "step")' "$RUNNER_TEMP/plan.json" >/dev/null; then
+            for n in $(jq -r '.issues[] | select(.tag == "step") | .number' "$RUNNER_TEMP/plan.json"); do
+              [[ "$n" =~ ^[1-9][0-9]*$ ]] || exit 1
+              if compgen -G "/tmp/evidence/$n-*.png" > /dev/null; then exit 1; fi
+            done
+            jq -r '.. | strings' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/etapas.txt"
+            python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/etapas.txt"
+          fi
           echo "json=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
 
       - name: Hand the screenshots to the apply job
@@ -235,8 +251,13 @@ jobs:
                  then "The plan needs exactly one entry for each of \($batch)."
                  else empty end),
 
-                ($plan[] | select(.tag | IN("easy-call", "needs-a-human", "blocked") | not)
+                ($plan[] | select(.tag | IN("easy-call", "needs-a-human", "blocked", "step") | not)
                  | "#\(.number) has a tag this workflow does not know: \(.tag)."),
+
+                ($plan[] | select((.tag == "step") != has("material") or
+                                  (.tag == "step" and .route != "requested-step") or
+                                  (.route == "requested-step" and (.tag | IN("step", "needs-a-human") | not)))
+                 | "Invalid requested step."),
 
                 ($plan[] | select((.comment // "") | test("\\S") | not)
                  | "#\(.number) has an empty comment."),
@@ -273,8 +294,14 @@ jobs:
 
             if [ -n "$dup" ]; then
               next="Closed as duplicate of #$dup."
+            elif [ "$tag" = "step" ]; then
+              python3 -m scripts.fabrica.etapa "$n"
+              gh issue edit "$n" --remove-label "agent:in-progress"
+              continue
             elif [ "$tag" = "easy-call" ]; then
               next="Easy call. Handed to the implementer. Nobody is being asked first."
+            elif [ "$(jq -r '.route' <<< "$entry")" = "requested-step" ]; then
+              next="Waiting for your answer. Only the step is authorized."
             else
               next="Stopped at \`$tag\`. Settle the open questions, then label \`agent:implement\` yourself."
             fi

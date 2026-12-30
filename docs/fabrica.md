@@ -18,7 +18,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão, ou só pede uma Etapa pedida: rota `requested-step`) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (decisão ou resposta necessária), [Etapa pedida](#etapa-pedida) (`requested-step`) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR em rascunho, já com `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -70,6 +70,14 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
 - `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
+
+## Etapa pedida
+
+Em `agent:explore`, o agente faz a pesquisa, comparação, benchmark ou protótipo, não o produto. Só mock ou entrevista que exige resposta espera antes da etapa. O job de publicação recebe texto, nunca executa o material e só cria `etapa/<issue>`: `ETAPA.md` guarda pergunta, método, comandos, dados brutos, resultado e limites. Para protótipo, baixe também `prototipo.html` e abra localmente. Nada disso entra na principal.
+
+No Actions, como nas PRs, a checagem de segredos não confere nomes de pessoa. O lote exige repositório público, só o texto público dos pedidos, apenas o login do modelo no agente e publicação em outro job. Não envie listas privadas ao runner. Na VPS vale a trava completa.
+
+Na issue, inclua o endereço da branch e preencha **Aprendizado:** com “nenhuma” quando não houver ajuste. Uma escolha de produto exige pergunta ao dono e `needs-a-human`. Quando a conclusão técnica for clara, quem criou a branch abre um único pedido, citando a issue inicial e o ramo. O ajuste segue a tramitação usual; o estudo fica fora de docs. Encontrou a branch pronta ou houve falha após a criação? Confira primeiro o comentário e o pedido. Não exclua a branch para repetir a operação.
 
 ## Projeto novo
 
