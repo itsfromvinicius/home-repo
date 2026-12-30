@@ -53,6 +53,7 @@ class Parecer(unittest.TestCase):
         for plano in (
             [A, A, B],
             [A, dict(B, texto="Apagar o histórico")],
+            [A, dict(B, extra=[2])],
             [A, dict(B, historias=[3])],
             [dict(A, historias=[True]), B],
             [dict(A, depende=[2]), B],
