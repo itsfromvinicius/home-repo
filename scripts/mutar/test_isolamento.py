@@ -1,0 +1,119 @@
+import os
+import subprocess
+import sys
+from unittest import mock
+
+from scripts.mutar import aqui, ordem
+from scripts.mutar.apoio_de_teste_mutar import Repo
+
+FONTE = "def vale(a, b):\n    return a < b\n"
+TESTE = """import unittest
+from pathlib import Path
+from m import vale
+
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertTrue(vale(1, 2))
+"""
+
+
+class Isolamento(Repo):
+    def setUp(self):
+        super().setUp()
+        self.copia = self.pasta / "copia-0"
+        self.comando = aqui.comando_em_ordem("m.py", ["test_m.py"])
+        ambiente = mock.patch.dict(os.environ, {ordem.PASTA: str(self.pasta)})
+        ambiente.start()
+        self.addCleanup(ambiente.stop)
+
+    def executar(self, op):
+        alvo = self.copia / "m.py"
+        alvo.write_text(FONTE.replace("<", op))
+        os.utime(alvo, (1700000000, 1700000000))
+        codigo, _, mensagem = aqui.sem_mutante(self.copia, self.comando)
+        if codigo:
+            self.assertIn("AssertionError: False is not true", mensagem)
+        return codigo
+
+    def test_sem_marca_da_copia_nao_apaga_nada(self):
+        self.commitar(m=FONTE)
+        self.escrever("meu.tmp", "fora")
+        with self.assertRaises(FileNotFoundError):
+            ordem.restaurar(self.raiz, "m.py")
+        self.assertEqual((self.raiz / "meu.tmp").read_text(), "fora")
+
+    def test_copia_nao_inclui_cache_mesmo_quando_o_git_conhece_o_arquivo(self):
+        self.escrever("modulo.pyc", "velho")
+        self.escrever("__pycache__/outro", "velho")
+        self.commitar(m=FONTE)
+        aqui.copiar(self.raiz, self.copia)
+        self.assertFalse((self.copia / "modulo.pyc").exists())
+        self.assertFalse((self.copia / "__pycache__").exists())
+        self.assertTrue((self.copia / "m.py").exists())
+
+    def test_restaura_rastreado_e_apaga_novo_e_ignorado_sem_perder_dependencia(self):
+        self.escrever("estado.txt", "ok")
+        self.escrever(".gitignore", "*.ignorado\nnode_modules/\n")
+        self.escrever("scripts/freios/node_modules/dep", "original")
+        teste = TESTE.replace(
+            "        self.assertTrue",
+            """        f = Path("estado.txt")
+        self.assertEqual(f.read_text(), "ok")
+        self.assertEqual(Path("scripts/freios/node_modules/dep").read_text(), "original")
+        for novo in ("estado.tmp", "estado.ignorado"):
+            self.assertFalse(Path(novo).exists())
+            Path(novo).touch()
+        f.write_text("resto")
+        self.assertTrue""",
+        )
+        self.commitar(m=FONTE, test_m=teste)
+        aqui.copiar(self.raiz, self.copia)
+        self.assertEqual(self.executar(">"), 1)
+        self.assertEqual(self.executar("!="), 0)
+        self.assertEqual((self.raiz / "estado.txt").read_text(), "ok")
+
+    def test_escrita_na_dependencia_externa_invalida_o_lote_sem_apagar_o_destino(self):
+        self.commitar(m="pass\n")
+        self.escrever("m.py", FONTE)
+        self.escrever("test_m.py", TESTE)
+        self.escrever(".gitignore", "node_modules/\n")
+        nome = "scripts/freios/node_modules/pacote/dep"
+        self.escrever(nome, "original")
+
+        def sujar(pedido):
+            (pedido.copia / nome).write_text("resto")
+            return 1, [{"arquivo": "m.py", "estado": "morto"}]
+
+        dados = aqui.rodar(self.raiz, "HEAD", sujar, aqui.Limites(processos=1))
+        self.assertIn("m.py: dependências externas alteradas", dados["problemas"][0])
+        self.assertEqual(dados["mutantes"], [])
+        self.assertEqual((self.raiz / nome).read_text(), "resto")
+
+    def test_cache_externo_nao_inverte_resultados_nem_e_apagado(self):
+        self.commitar(m=FONTE, test_m=TESTE)
+        aqui.copiar(self.raiz, self.copia)
+        for link in (False, True):
+            for antes, agora, esperado in (("<", ">", 1), (">", "+", 0)):
+                with self.subTest(link=link, op=agora):
+                    self.cache_externo(link, antes)
+                    self.assertEqual(self.executar(agora), esperado)
+                    self.assertEqual(self.cache.read_bytes(), self.bytes)
+
+    def cache_externo(self, link, op):
+        pasta = self.pasta / f"fora-{link}-{op}"
+        pasta.mkdir()
+        os.environ.pop("PYTHONPYCACHEPREFIX", None)
+        if link:
+            cache = self.copia / "__pycache__"
+            cache.unlink(missing_ok=True)
+            cache.symlink_to(pasta)
+        else:
+            os.environ["PYTHONPYCACHEPREFIX"] = str(pasta)
+        alvo = self.copia / "m.py"
+        alvo.write_text(FONTE.replace("<", op))
+        os.utime(alvo, (1700000000, 1700000000))
+        env = os.environ.copy()
+        env.pop("PYTHONDONTWRITEBYTECODE", None)
+        subprocess.run([sys.executable, "-c", "import m"], cwd=self.copia, env=env, check=True)
+        self.cache = next(pasta.rglob("m.*.pyc"))
+        self.bytes = self.cache.read_bytes()

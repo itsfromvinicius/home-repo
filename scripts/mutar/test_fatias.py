@@ -23,6 +23,11 @@ def parte(mutantes, problemas=()):
 
 
 class Fatias(Repo):
+    def test_indice_da_maquina_tem_de_existir(self):
+        for fatia in ((0, -1), (0, 0), (-1, 2), (2, 2), (3, 2)):
+            with self.subTest(fatia=fatia), self.assertRaisesRegex(ValueError, "fatia"):
+                aqui.Limites(fatia=fatia)
+
     def test_uma_maquina_para_mudanca_pequena_e_no_maximo_quatro(self):
         for linhas, quantas in ((1, 1), (4, 1), (5, 2), (14, 4), (400, 4)):
             self.assertEqual(fatias.quantas_maquinas({"m.py": set(range(linhas)), "n.mjs": set(range(99))}), quantas)

@@ -50,7 +50,7 @@ class Ordem(Repo):
         self.mapas.mkdir()
 
     def rodar(self, coletar=False, sem_herdar=False):
-        (self.raiz / "rodou").unlink(missing_ok=True)
+        self.escrever(".git/mutar-origem", self.git("rev-parse", "HEAD").strip())
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{ordem.PASTA: str(self.mapas)})
         if sem_herdar:
             env.pop("PYTHONDONTWRITEBYTECODE")
@@ -83,11 +83,11 @@ class Ordem(Repo):
     def test_falha_ao_apagar_bytecode_deixa_sinal_para_o_medidor(self):
         with (
             mock.patch.dict(os.environ, {ordem.PASTA: str(self.mapas)}),
-            mock.patch.object(ordem, "limpar_bytecode", side_effect=PermissionError("negado")),
+            mock.patch.object(ordem, "restaurar", side_effect=PermissionError("negado")),
             self.assertRaises(PermissionError),
         ):
             ordem.main(["m.py", "test_m.py"])
-        self.assertIn("negado", (self.mapas / "falha-bytecode").read_text())
+        self.assertIn("negado", (self.mapas / "falha-restauracao").read_text())
 
     def test_lista_vazia_nao_aprova_a_medicao(self):
         self.assertEqual(ordem.rodar_testes([], {}), 5)

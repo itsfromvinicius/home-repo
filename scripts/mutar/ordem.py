@@ -245,17 +245,12 @@ def coletar(pasta, arquivo, testes):
     return codigo
 
 
-def _falha(erro):
-    raise erro
-
-
-def limpar_bytecode(copia):
-    for pasta, diretorios, arquivos in os.walk(copia, onerror=_falha):
-        if ".git" in diretorios:
-            diretorios.remove(".git")
-        for nome in arquivos:
-            if nome.endswith(".pyc"):
-                Path(pasta, nome).unlink()
+def restaurar(copia, arquivo):
+    origem = (copia / ".git" / "mutar-origem").read_text(encoding="ascii")
+    git = ["git", "-C", str(copia), "--git-dir=.git", "--work-tree=."]
+    subprocess.run([*git, "clean", "-ffdxq"], check=True)
+    opcoes = ["restore", f"--source={origem}", "--staged", "--worktree", "--", ".", f":(exclude,literal){arquivo}"]
+    subprocess.run([*git, *opcoes], check=True)
 
 
 def main(argv):
@@ -265,9 +260,12 @@ def main(argv):
     if not pasta:
         return rodar_testes(testes, {})
     try:
-        limpar_bytecode(Path.cwd())
-    except OSError as erro:
-        Path(pasta, "falha-bytecode").write_text(str(erro), encoding="utf-8")
+        restaurar(Path.cwd(), arquivo)
+        if sys.pycache_prefix:
+            sys.pycache_prefix = tempfile.mkdtemp(dir=pasta)
+            os.environ["PYTHONPYCACHEPREFIX"] = sys.pycache_prefix
+    except (OSError, subprocess.CalledProcessError) as erro:
+        Path(pasta, "falha-restauracao").write_text(str(erro), encoding="utf-8")
         raise
     if os.environ.pop(COLETAR, None):
         return coletar(pasta, arquivo, testes)

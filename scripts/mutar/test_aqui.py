@@ -106,19 +106,24 @@ class Rodar(Repo):
                     aqui._conferir_copias(rodada, "m.py")
         (copia / "m.py").write_text(CODIGO)
         (copia / "test_m.py").unlink()
-        with self.assertRaisesRegex(aqui.CopiaSuja, "diverge da origem: test_m.py"):
+        with (
+            mock.patch.object(ordem, "restaurar"),
+            self.assertRaisesRegex(aqui.CopiaSuja, "diverge da origem: test_m.py"),
+        ):
             aqui._conferir_copias(rodada, "m.py")
+        aqui._conferir_copias(rodada, "m.py")
+        self.assertEqual((copia / "test_m.py").read_text(), BOM)
 
     def test_bytecode_que_nao_pode_ser_apagado_reprova_sem_creditar_a_morte(self):
         self.preparar(BOM)
 
         def falha(pedido):
-            (pedido.copia.parent / "falha-bytecode").write_text("erro de permissão")
+            (pedido.copia.parent / "falha-restauracao").write_text("erro de permissão")
             return 1, [{"arquivo": "m.py", "estado": "morto", "codigo": "<", "mutacao": ">"}]
 
         dados = aqui.rodar(self.raiz, "HEAD", falha, aqui.Limites(processos=1))
         self.assertEqual(dados["mutantes"], [])
-        self.assertIn("m.py: falha ao limpar bytecode: erro de permissão", dados["problemas"][0])
+        self.assertIn("m.py: falha ao restaurar a cópia: erro de permissão", dados["problemas"][0])
 
     def test_interrompido_no_meio_o_worktree_fica_igual(self):
         self.preparar(BOM)
