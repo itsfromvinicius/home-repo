@@ -60,16 +60,18 @@ class Simulador:
 
     def _pela_api(self, metodo, rota, corpo):
         if metodo == "POST" and re.fullmatch(r"issues/\d+/comments", rota):
-            comentarios = self.recursos[rota]
-            comentarios.append({"id": len(comentarios) + 1, "user": ROBO, **corpo})
+            numero = max((um["id"] for um in self._comentarios()), default=0) + 1
+            self.recursos[rota].append({"id": numero, "user": ROBO, **corpo})
         elif metodo == "PATCH" and (editado := re.fullmatch(r"issues/comments/(\d+)", rota)):
             self._comentario(int(editado[1])).update(corpo)
         else:
             raise AssertionError(f"o simulador não conhece {metodo} {rota}")
 
+    def _comentarios(self):
+        return [um for rota, lista in self.recursos.items() if rota.endswith("/comments") for um in lista]
+
     def _comentario(self, numero):
-        listas = (valor for rota, valor in self.recursos.items() if rota.endswith("/comments"))
-        return next(um for lista in listas for um in lista if um["id"] == numero)
+        return next(um for um in self._comentarios() if um["id"] == numero)
 
     def _pelo_gh(self, *args):
         if args[:2] == ("pr", "merge") and args[3:-1] == ("--auto", "--merge", "--match-head-commit"):

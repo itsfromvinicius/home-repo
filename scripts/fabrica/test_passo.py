@@ -235,3 +235,13 @@ class EnsaioDoAvisoDeParada(Ensaios, unittest.TestCase):
         ((verbo, destino, corpo),) = github.efeitos
         self.assertEqual(("PATCH", "issues/comments/5"), (verbo, destino))
         self.assertEqual([dict(antigo, body=corpo["body"])], github.todas("issues/12/comments"))
+
+    def test_editar_o_comentario_de_uma_pr_nao_toca_no_da_outra(self):
+        github = simulado()
+        github.recursos["issues/13/comments"] = []
+        for numero in (12, 13):
+            github.pedir("POST", f"issues/{numero}/comments", {"body": f"PR {numero}"})
+        (da_outra,) = github.todas("issues/13/comments")
+        github.pedir("PATCH", f"issues/comments/{da_outra['id']}", {"body": "editado"})
+        self.assertEqual(["PR 12"], [um["body"] for um in github.todas("issues/12/comments")])
+        self.assertEqual(["editado"], [um["body"] for um in github.todas("issues/13/comments")])
