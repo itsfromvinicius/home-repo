@@ -87,13 +87,21 @@ class Crew(unittest.TestCase):
                 self.assertFalse(porta_crew.comum(caminho))
                 self.preparar(caminho)
 
+    def test_ramo_do_repositorio_revisa_sem_vir_da_fabrica(self):
+        self.preparar("scripts/crew_filtro.py")
+        self.api.pr["body"] = ""
+        self.assertEqual("liberado=sim", self.entrada("agent:review"))
+        self.assertIn("manual", self.entrada("agent:implement"))
+        self.api.pr["head"]["repo"] = {"full_name": "outro/fork"}
+        self.assertIn("manual", self.entrada("agent:review"))
+
     def test_so_da_fabrica(self):
         self.preparar(PASTA)
         self.api.pr["body"] = CORPO.split("Built unattended")[0]
         self.assertIn("manual", self.entrada("agent:implement"))
 
     def test_texto_da_fabrica_nao_basta_se_a_execucao_era_de_outro_fluxo(self):
-        self.preparar(PASTA)
+        self.preparar("scripts/crew.py")
         pedir = self.api.pedir
 
         def resposta(metodo, caminho):

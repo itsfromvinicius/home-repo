@@ -108,6 +108,14 @@ class Desbloqueio(unittest.TestCase):
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         self.assertFalse(self.rodar("agent-review.yml"))
 
+    def test_crew_do_repositorio_nao_pede_revisor_na_vps(self):
+        self.api.arquivos = [dict(filename="scripts/crew_filtro.py")]
+        self.api.pr["body"] = "Door: two-way"
+        self.api.revisoes = []
+        self.assertFalse(self.rodar())
+        self.conferir("falta revisão", "chief")
+        self.assertNotIn("VPS", self.api.comentarios[0]["body"])
+
     def test_revisao_automatica_nao_e_parada(self):
         self.api.revisoes = [dict(registro(VELHO), commit_id=VELHO)]
         self.assertFalse(self.rodar())

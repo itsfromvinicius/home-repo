@@ -146,6 +146,7 @@ def conferir_lista(repo, caminho, pr, pedido):
         arquivos,
         lambda: pr.get("draft") or da_implementacao(repo, pr),
         conserto=conserto,
+        ramo_do_repo=porteiro.do_repositorio(pr, repo),
     )
     if motivo or conserto:
         return motivo
