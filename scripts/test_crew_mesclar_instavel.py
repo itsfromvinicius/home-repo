@@ -114,7 +114,8 @@ class Paradas(unittest.TestCase):
         return self.fila.fim_do_pedido(self.ficha, pr, recusa)
 
     def test_espera_paradas_e_leitura_incompleta(self):
-        for estado, nome in product(("CLEAN", "UNSTABLE"), ("needs-a-human", "agent:blocked", None)):
+        impedimentos = ("agent:blocked", "needs-a-human", None)
+        for estado, nome in product(("CLEAN", "UNSTABLE"), impedimentos):
             with self.subTest(estado=estado, nome=nome):
                 self.pr.update(mergeStateStatus=estado, state="OPEN")
                 self.pr.pop("labels", None)
