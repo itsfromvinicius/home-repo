@@ -23,6 +23,7 @@ def anotar(nome):
 
 class A(unittest.TestCase):
     def test_nada(self):
+        self.assertTrue(sys.dont_write_bytecode)
         anotar("nada")
 
 
@@ -48,9 +49,11 @@ class Ordem(Repo):
         self.mapas = self.pasta / "mapas"
         self.mapas.mkdir()
 
-    def rodar(self, coletar=False):
+    def rodar(self, coletar=False, sem_herdar=False):
         (self.raiz / "rodou").unlink(missing_ok=True)
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{ordem.PASTA: str(self.mapas)})
+        if sem_herdar:
+            env.pop("PYTHONDONTWRITEBYTECODE")
         env.pop(ordem.COLETAR, None)
         if coletar:
             env[ordem.COLETAR] = "1"
@@ -61,12 +64,19 @@ class Ordem(Repo):
         rodou = self.raiz / "rodou"
         return feito.returncode, rodou.read_text().split() if rodou.exists() else []
 
+    def test_modulos_rodam_em_ordem_sem_gravar_bytecode(self):
+        self.assertEqual(self.rodar(sem_herdar=True), (0, ["nada", "dobro", "por_fora"]))
+
+    def test_lista_vazia_nao_aprova_a_medicao(self):
+        self.assertEqual(ordem.rodar_testes([], {}), 5)
+
     def mudar(self, de, para):
         self.escrever("m.py", CODIGO.replace(de, para))
 
     @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
     def test_coleta_ve_a_linha_que_so_o_subprocesso_executa(self):
-        self.assertEqual(self.rodar(coletar=True)[0], 0)
+        with mock.patch.dict(os.environ, {ordem.TESTE: "teste_externo"}):
+            self.assertEqual(self.rodar(coletar=True)[0], 0)
         linhas = json.loads((self.mapas / ordem.nome_do_mapa("m.py")).read_text())["linhas"]
         self.assertEqual((linhas["2"], linhas["6"]), (["test_m.B.test_dobro"], ["test_m.C.test_por_fora"]))
 

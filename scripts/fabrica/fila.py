@@ -254,7 +254,7 @@ def main(ambiente, comando):
     lugares = pressao(prs, implementacoes, conserto_ligado) if fila else 0
     if numero is None and lugares:
         teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
-        usadas = entrada.execucoes_de_hoje(cliente.repositorio, fila_ligada=True)
+        usadas = entrada.execucoes_de_hoje(cliente.repositorio, True, teto, lugares)
         lugares = min(lugares, max(0, teto - usadas))
     livres_agora = livres(cliente, fila, lugares)
     print(

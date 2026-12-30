@@ -147,6 +147,8 @@ class Resultado(unittest.TextTestResult):
 
 
 def rodar_testes(testes, prioridades, escolhidos=None):
+    if not testes:
+        return 5
     programa = unittest.main(
         module=None,
         argv=["python -m unittest", "-f", *testes],
@@ -166,7 +168,7 @@ def _iniciar_cobertura(pasta, fonte):
 
         config = Path(pasta, "coveragerc")
         config.write_text(CONFIG.format(teste=TESTE, dados=Path(pasta, "cobertura"), fonte=fonte), encoding="utf-8")
-        os.environ.setdefault(TESTE, "")
+        os.environ[TESTE] = ""
         os.environ[LIGA_NO_FILHO] = str(config)
         cobertura = coverage.Coverage(config_file=str(config))
         cobertura.start()

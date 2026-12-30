@@ -115,6 +115,8 @@ def automatico(cliente, numero, acao, head):
 
 
 def retomar(cliente, pr):
+    if any(m["name"] == paradas.BLOQUEIO for m in pr["labels"]):
+        return not pr["draft"]
     if not porteiro.no_laco(pr, cliente.repositorio):
         return False
     if not pr["labels"]:
@@ -230,6 +232,11 @@ def armar(cliente, pr, dados):
     confirmado = False
     try:
         atual = cliente.pedir("GET", f"pulls/{numero}")
+        if atual["state"] == "closed":
+            if atual.get("merged") is not True or atual["head"]["sha"] != head:
+                raise SystemExit(f"#{numero}: fechada sem mescla confirmada de {head}")
+            confirmado = True
+            return
         confirmado = confirma_mescla(cliente, atual, dados)
     finally:
         if not confirmado:

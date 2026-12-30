@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from scripts.fabrica import achado, estado, laco, porteiro, selecao
 from scripts.fabrica.agente import PERMISSOES
-from scripts.freios.github_api import Cliente, corpos_em_ordem
+from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 FLUXOS = (
@@ -34,15 +34,37 @@ def paginas(caminho):
     return [item for pagina in gh(caminho, "--paginate", "--slurp") for item in pagina]
 
 
+def permissao_confirmada(repo, pessoa):
+    dado = gh(f"repos/{repo}/collaborators/{pessoa['login']}/permission")
+    usuario, permissao = dado["user"], dado["permission"]
+    return permissao if usuario is not None and usuario["id"] == pessoa["id"] else ""
+
+
 def permissao_por_id(repo, pessoa):
     try:
-        dado = gh(f"repos/{repo}/collaborators/{pessoa['login']}/permission")
+        return permissao_confirmada(repo, pessoa)
     except (subprocess.CalledProcessError, KeyError, TypeError):
         return ""
-    return dado["permission"] if (dado.get("user") or {}).get("id") == pessoa["id"] else ""
+
+
+def contou(execucao, fluxo, ler):
+    if execucao["conclusion"] == "skipped":
+        return False
+    if not execucao.get("id") or not execucao["conclusion"]:
+        return True
+    try:
+        dados = ler(f"actions/runs/{execucao['id']}/jobs?per_page=100")
+        nome = fluxo.removeprefix("agent-").removesuffix(".yml")
+        jobs = [j["conclusion"] for j in dados["jobs"] if j["name"] == nome]
+        return jobs != ["skipped"] or dados.get("total_count", 0) > len(dados["jobs"])
+    except (ErroDoGitHub, subprocess.CalledProcessError, OSError, KeyError, TypeError, ValueError):
+        return True
 
 
 def gastou(repo, execucao):
+    fluxo = execucao.get("path", "").split("/")[-1]
+    if fluxo in ("agent-review.yml", "agent-implement-pr.yml"):
+        return contou(execucao, fluxo, lambda rota: gh(f"repos/{repo}/{rota}"))
     if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(
         ("agent-research.yml", "agent-explore.yml")
     ):
@@ -75,25 +97,32 @@ def fluxos_da_casa():
     return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
 
 
-def execucoes_de_hoje(repo, fila_ligada=False):
+def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
-    total = 0
+    candidatas = []
     for fluxo in fluxos_da_casa():
         caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
         conta = gastou_implementacao if fila_ligada and fluxo == "agent-implement.yml" else gastou
         for pagina in gh(caminho, "--paginate", "--slurp"):
-            total += sum(conta(repo, uma) for uma in pagina["workflow_runs"])
-    return total
+            candidatas.extend((conta, uma) for uma in pagina["workflow_runs"] if uma["conclusion"] != "skipped")
+    usadas = 0
+    for indice, (conta, uma) in enumerate(candidatas):
+        if teto is not None and (usadas >= teto or usadas + len(candidatas) - indice <= teto - vagas):
+            break
+        usadas += conta(repo, uma)
+    return usadas
 
 
 def execucoes(cliente, fluxo, ramo, atual=None):
     caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
     rodadas, pagina = [], 1
-    while len(rodadas) <= laco.VOLTAS:
+    while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
-        rodadas.extend(
-            uma.get("head_sha") for uma in lote if uma["conclusion"] != "skipped" and str(uma.get("id")) != atual
-        )
+        for uma in lote:
+            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota)):
+                rodadas.append(uma.get("head_sha"))
+            if len(rodadas) >= laco.VOLTAS:
+                return rodadas
         if len(lote) < 100:
             break
         pagina += 1
@@ -172,7 +201,7 @@ def conferir_lista(repo, caminho, pr, pedido):
     )
     if motivo or conserto:
         return motivo
-    if not inventario(pr, arquivos, atual["changed_files"]):
+    if not inventario(atual, arquivos, atual["changed_files"]):
         return "não conferi os arquivos da PR; a revisão é manual"
     return None
 
@@ -183,7 +212,9 @@ def revisao_manual(repo, pr, pedido):
     caminho = f"repos/{repo}/pulls/{pr['number']}"
     try:
         return conferir_lista(repo, caminho, pr, pedido)
-    except (subprocess.CalledProcessError, KeyError, ValueError, TypeError, OSError):
+    except subprocess.CalledProcessError as erro:
+        if erro.cmd[0] != "git":
+            raise
         return "não conferi a lista da PR; a revisão é manual"
 
 
@@ -246,14 +277,16 @@ def liberar(ambiente):
         ambiente["GITHUB_REPOSITORY"],
     )
     autor = (evento.get("pull_request") or evento["issue"])["user"]
-    permissoes = {"quem_etiquetou": permissao_por_id(repo, evento["sender"]), "autor": permissao_por_id(repo, autor)}
+    conferir = permissao_confirmada if "pull_request" in evento else permissao_por_id
+    permissoes = {"quem_etiquetou": conferir(repo, evento["sender"]), "autor": conferir(repo, autor)}
     fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
     vai_reservar = fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement"
+    limite = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO")) + 1 - vai_reservar
     uso = {
         "estado": ambiente.get("FABRICA_AGENTES"),
         "teto": ambiente.get("FABRICA_TETO"),
         "tentativa": ambiente["GITHUB_RUN_ATTEMPT"],
-        "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
+        "hoje": execucoes_de_hoje(repo, fila_ligada, limite) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
     if not motivo and "pull_request" in evento and ambiente.get("GITHUB_RUN_ID"):
