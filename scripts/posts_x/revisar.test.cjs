@@ -20,6 +20,9 @@ class Elemento {
   after(aviso) {
     this.aviso = aviso;
   }
+  remove() {
+    this.removido = true;
+  }
   scrollIntoView() {}
   click() {
     if (!this.disabled) return this.onclick();
@@ -57,7 +60,7 @@ test("Usar este envia o cartão mostrado e volta a aceitar o toque depois da rec
   globalThis.fetch = async (url, opcoes) => {
     if (url === "dados.json") return Response.json({ posts, pagina: "v1" });
     pedidos.push([url, opcoes.method, opcoes.headers, JSON.parse(opcoes.body)]);
-    if (pedidos.length === 1) return Response.json({ erro: "Confira" }, { status: 409 });
+    if (pedidos.length <= 2) return Response.json({ erro: "Confira" }, { status: 409 });
     return Response.json({ na_fila: false });
   };
   require("./revisar.js");
@@ -71,12 +74,19 @@ test("Usar este envia o cartão mostrado e volta a aceitar o toque depois da rec
   assert.deepEqual(pedidos, [esperado]);
   assert.ok(usar.parentElement.aviso.achar("NÃO chegou: Confira"));
   assert.equal(usar.disabled, false);
-  await usar.click();
+  const aviso = usar.parentElement.aviso;
+  aviso.achar("Tentar de novo").click();
+  assert.equal(aviso.removido, true);
+  assert.equal(usar.disabled, true);
+  await new Promise(setImmediate);
   assert.deepEqual(pedidos, [esperado, esperado]);
+  assert.equal(usar.disabled, false);
+  await usar.click();
+  assert.deepEqual(pedidos, [esperado, esperado, esperado]);
   assert.ok(tela.achar("Pronto, chegou!"));
   globalThis.location.hash = "#primeiro";
   eventos.hashchange();
   assert.ok(tela.achar("Texto primeiro"));
   await tela.achar("Usar este").click();
-  assert.deepEqual(pedidos[2][3], { id: "primeiro", versao: 1, selo: "abc", uid: "10i" });
+  assert.deepEqual(pedidos[3][3], { id: "primeiro", versao: 1, selo: "abc", uid: "10i" });
 });
