@@ -51,6 +51,24 @@ class Entrega(unittest.TestCase):
         self.passar()
         self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
 
+    def test_resgate_preserva_so_commits_e_recusa_caminhos_e_segredos(self):
+        pasta = self.raiz / "resgate"
+        entrega.parcial(pasta, self.base)
+        self.assertFalse(pasta.exists())
+        self.commit("b.txt", "dois")
+        head = self.commit("c.txt", "três")
+        Path("b.txt").write_text("rascunho")
+        entrega.parcial(pasta, self.base)
+        self.git("fetch", str(pasta / "commits.bundle"), "HEAD")
+        self.assertEqual(head, self.git("rev-parse", "FETCH_HEAD"))
+        self.assertEqual("dois", self.git("show", "FETCH_HEAD:b.txt"))
+        for nome, conteudo in ((".github/a", "x"), ("a.txt", FALSO)):
+            self.git("reset", "--hard", head)
+            self.commit(nome, conteudo)
+            with self.assertRaises(entrega.Recusa):
+                entrega.parcial(self.raiz / "recusado", self.base)
+            self.assertFalse((self.raiz / "recusado/commits.bundle").exists())
+
     def test_sem_commit_o_head_e_a_base(self):
         self.passar()
         self.assertIn(f"head={self.base}\n", self.saida())
