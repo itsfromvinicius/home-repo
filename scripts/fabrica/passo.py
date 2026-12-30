@@ -281,12 +281,12 @@ def concluir(cliente, pr, dados, acao):
         return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
     if pedido == "agent:blocked":
         return paradas.parar(alvo, "a execução falhou")
-    if pedido == "agent:review" and (recibo := reposta(cliente, pr)):
-        return retomar_recibo(cliente, pr, recibo, acao)
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
         if motivo == entrada.REPETIDA:
             return avisar(cliente, pr, motivo)
         return paradas.parar(alvo, motivo)
+    if pedido == "agent:review" and (recibo := reposta(cliente, pr)):
+        return retomar_recibo(cliente, pr, recibo, acao)
     publicar(cliente, pr, pedido, dados)
 
 

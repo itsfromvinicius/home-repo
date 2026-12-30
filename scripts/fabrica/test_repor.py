@@ -127,6 +127,17 @@ class Repor(unittest.TestCase):
         self.assertIn("reserva longa", self.r[COMENTARIOS][-1]["body"])
         self.assertFalse(self.edicoes())
 
+    def test_revisao_reposta_que_rodou_sem_parecer_mostra_o_motivo_real(self):
+        self.agenda()
+        self.escrever("pr", "edit", "12", "--remove-label", REVIEW)
+        self.r[ROTA] = pagina(dict(rodada("completed", HEAD), conclusion="success"))
+        self.r["actions/runs/1/jobs?per_page=100"] = dict(
+            total_count=1, jobs=[dict(name="review", conclusion="success")]
+        )
+        self.agenda()
+        self.assertIn(passo.entrada.REPETIDA, self.r[COMENTARIOS][-1]["body"])
+        self.assertEqual(self.edicoes().count(("--add-label", REVIEW)), 1)
+
     def test_so_a_agenda_e_a_partir_de_vinte_minutos(self):
         passo.automatico(self.api, 12, "labeled", HEAD)
         with patch.object(passo, "datetime", wraps=datetime) as relogio:
