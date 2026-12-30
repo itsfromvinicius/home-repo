@@ -9,8 +9,9 @@ from scripts.fabrica import estado
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
+from scripts.fabrica.testes_do_parecer import nota_dos_testes
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import com_veredito, grave
+from scripts.freios.registro_da_pr import achado_reservado, com_veredito, grave
 from scripts.freios.registro_texto import falta_do_head
 
 ACHADOS = "/tmp/achados.json"
@@ -76,15 +77,18 @@ def registrador(ambiente, parecer, *extra):
     ]
     ponta = ambiente.get("LEFT_SHA", ambiente["HEAD_SHA"])
     qual = ["--pr", ambiente["PR_NUMBER"], "--head", ponta, "--risco", parecer["risk"]]
+    notas = []
     if ponta != ambiente["HEAD_SHA"]:
-        nota = Path(ACHADOS).with_suffix(".md")
-        nota.write_text(
-            f"SHA inicial lido: {ambiente['HEAD_SHA']}. Os commits seguintes são do próprio revisor.",
-            encoding="utf-8",
-        )
-        qual.extend(["--nota", str(nota)])
+        notas.append(f"SHA inicial lido: {ambiente['HEAD_SHA']}. Os commits seguintes são do próprio revisor.")
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
+    if parecer["findings"]:
+        achados = [dict(um, security=achado_reservado(em_achado(um))) for um in parecer["findings"]]
+        notas.append(nota_dos_testes(achados))
+    if notas:
+        nota = Path(ACHADOS).with_suffix(".md")
+        nota.write_text("\n\n".join(notas), encoding="utf-8")
+        qual.extend(["--nota", str(nota)])
     return subprocess.run(
         [*comando, *quem, *qual, *extra], capture_output=True, text=True, encoding="utf-8", check=False
     ).stdout

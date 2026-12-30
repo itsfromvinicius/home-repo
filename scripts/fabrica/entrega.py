@@ -121,14 +121,26 @@ def conferir_texto(texto):
         raise Recusa("o texto contém um campo reservado ao publicador")
 
 
+def omitir_testes_alterados(original, limpo):
+    dados = json.loads(limpo)
+    antes = json.loads(original).get("findings", [])
+    for posicao, achado in enumerate(dados.get("findings", [])):
+        if achado.get("test") != antes[posicao].get("test"):
+            achado.pop("test", None)
+            print(f"::warning::Teste omitido na entrega do achado {posicao + 1}.")
+    return json.dumps(dados, ensure_ascii=False)
+
+
 def limpar_texto(caminho):
     texto = caminho.read_text(encoding="utf-8", errors="replace")
     exigir_sem_segredo(caminho.name, texto)
-    texto = REGISTRO.sub("Parecer", texto)
+    limpo = REGISTRO.sub("Parecer", texto)
     if caminho.suffix == ".json":
-        conferir_dados(json.loads(texto))
-    conferir_texto(texto)
-    caminho.write_text(texto, encoding="utf-8")
+        conferir_dados(json.loads(limpo))
+    conferir_texto(limpo)
+    if caminho.name == "review-findings.json" and texto != limpo:
+        limpo = omitir_testes_alterados(texto, limpo)
+    caminho.write_text(limpo, encoding="utf-8")
 
 
 def parcial(pasta, base):
