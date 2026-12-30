@@ -8,6 +8,7 @@ from pathlib import Path
 from scripts.freios import saida_utf8
 from scripts.freios.achados import ErroDeAchado, ler_dados, linhas_dos_achados, veredito
 from scripts.freios.achados_issues import abrir_issues
+from scripts.freios.edicao_da_prova import FIM, ProvaAmbigua, corpo_com_a_prova, falta_no_corpo
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import (
     ATENCOES,
@@ -18,15 +19,13 @@ from scripts.freios.registro_da_pr import (
     Pr,
     conferir,
     decidir,
+    exigir_refs,
     falta_da_prova,
     falta_da_revisao,
     pr_lida,
 )
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
-    fim_da_secao,
-    indice_da_secao,
-    linhas_do_corpo,
     sem_caixa_nem_acento,
 )
 
@@ -88,16 +87,7 @@ def registro_da_revisao(args, head, achados, nota):
 
 def secao_da_prova(head, cobertura, nota):
     linhas = [f"## {SECAO_DA_PROVA}", "", MARCAS_DE_COBERTURA[cobertura], f"Head: {head}"]
-    return "\n".join(linhas + (["", nota.strip()] if nota else []))
-
-
-def corpo_com_a_prova(corpo, secao):
-    linhas = re.split(r"\r?\n", corpo or "")
-    inicio = indice_da_secao(linhas_do_corpo(corpo), SECAO_DA_PROVA)
-    if inicio is None:
-        return corpo.rstrip() + "\n\n" + secao + "\n"
-    fim = fim_da_secao(linhas_do_corpo(corpo), inicio)
-    return "\n".join(linhas[:inicio] + [secao, ""] + linhas[fim:])
+    return "\n".join(linhas + (["", nota.strip()] if nota else []) + [FIM])
 
 
 def falta_dos_argumentos(args, head_da_pr):
@@ -143,12 +133,31 @@ def plano_da_revisao(args, pr, nota):
 
 def plano_da_prova(args, pr, nota):
     secao = secao_da_prova(pr.head, args.cobertura, nota)
-    corpo = corpo_com_a_prova(pr.corpo, secao)
-    falta = args.cobertura != "parcial" and falta_da_prova(corpo, pr.head)
+    try:
+        corpo = corpo_com_a_prova(pr.corpo, secao)
+    except ProvaAmbigua as erro:
+        return {"recusa": str(erro)}
+    depois = Pr(**{**pr.__dict__, "corpo": corpo})
+    falta = falta_no_corpo(depois)
+    if not falta and args.cobertura != "parcial":
+        falta = falta_da_prova(secao, pr.head) or falta_da_prova(corpo, pr.head)
     if falta:
         return {"recusa": f"o check não aceitaria esta prova: {falta}"}
-    depois = Pr(**{**pr.__dict__, "corpo": corpo})
     return {"texto": secao, "corpo": corpo, "depois": depois, "onde": "A seção que entra no corpo"}
+
+
+def conferir_antes_de_gravar(cliente, args, plano, pr):
+    if args.comando != "prova":
+        return None
+    try:
+        exigir_refs(cliente, plano["corpo"])
+    except ErroDoGitHub as erro:
+        return str(erro)
+    if args.publicar:
+        atual = cliente.pedir("GET", f"pulls/{args.pr}")
+        if atual["head"]["sha"] != pr.head or (atual.get("body") or "") != pr.corpo:
+            return "o head ou o corpo da PR mudou; releia a PR antes de publicar"
+    return None
 
 
 def gravar(cliente, args, plano, head):
@@ -186,10 +195,14 @@ def executar(cliente, args, nota):
         return 1
     if args.comando != "conferir":
         mostrar(args, plano)
-    if args.publicar and args.comando != "conferir":
+    ok, mensagem = decidir(pr) if args.comando == "conferir" else conferir(plano["depois"])
+    erro = conferir_antes_de_gravar(cliente, args, plano, pr)
+    if erro:
+        print(f"✗ Nada foi publicado na PR {args.pr}: {erro}")
+        return 1
+    if args.publicar and args.comando != "conferir" and plano.get("corpo") != pr.corpo:
         gravar(cliente, args, plano, pr.head)
         print("Publicado; o GitHub roda o check Registro da PR de novo.")
-    ok, mensagem = decidir(pr) if args.comando == "conferir" else conferir(plano["depois"])
     print(mensagem)
     return 0 if ok else 1
 

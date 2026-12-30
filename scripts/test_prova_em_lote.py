@@ -12,7 +12,7 @@ from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.registro_da_pr import FRASE
 
 REPO = "dono/repo"
-CORPO = "Atenção: BAIXA\n\nSem issue\n"
+CORPO = "Atenção: BAIXA\nCategoria: conserto\n\nSem issue\n"
 IDENTIDADE = {
     "GIT_AUTHOR_NAME": "Dono",
     "GIT_AUTHOR_EMAIL": "dono@example.com",
@@ -189,12 +189,14 @@ class Lote(unittest.TestCase):
         self.assertEqual(cliente.escritas, [])
         self.assertIn("ensaio", saida)
 
-
     def test_erro_do_github_ao_publicar_vira_publicacao_recusada(self):
         a = self.origem.pr(7, {"a.txt": "a\n", "scripts/prova/roteiros/7.sh": roteiro(0)})
         erro = ErroDoGitHub("o GitHub respondeu 503")
         respostas = [{"head": {"sha": a}}, erro, erro, erro]
-        with mock.patch.object(ClienteFalso, "pedir", side_effect=respostas), mock.patch.object(prova_em_lote, "ESPERA", 0):
+        with (
+            mock.patch.object(ClienteFalso, "pedir", side_effect=respostas),
+            mock.patch.object(prova_em_lote, "ESPERA", 0),
+        ):
             codigo, itens, _, saida = self.rodar({"7": a}, "--publicar")
         self.assertEqual(codigo, 1)
         self.assertEqual((itens["7"].resultado, itens["7"].publicacao), ("passou", "recusada"))
@@ -209,6 +211,16 @@ class Lote(unittest.TestCase):
         self.assertIn("tentativa 1 de 3", saida)
         self.assertEqual([numero for numero, _ in cliente.escritas], ["7"])
 
+    def test_edicao_concorrente_e_recusa_e_nao_publicacao_no_lote(self):
+        class Editado(ClienteFalso):
+            def todas(self, caminho):
+                self.corpos["7"] = CORPO + "Complemento do autor."
+                return super().todas(caminho)
+
+        head = self.origem.pr(7, {"scripts/prova/roteiros/7.sh": roteiro(0)})
+        codigo, itens, cliente, _ = self.rodar({"7": head}, "--publicar", cliente=Editado)
+        self.assertEqual((codigo, itens["7"].publicacao), (1, "recusada"))
+        self.assertEqual(cliente.escritas, [])
 
     def test_prova_que_o_registrador_recusa_nao_e_publicada(self):
         a = self.origem.pr(7, {"a.txt": "a\n", "scripts/prova/roteiros/7.sh": roteiro(0, "item bloqueado")})
