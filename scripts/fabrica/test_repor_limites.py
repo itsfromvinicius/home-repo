@@ -81,7 +81,8 @@ class Limites(Cenario):
 
     def test_so_o_fluxo_e_commit_certos_provam_atividade(self):
         for marca, fluxo, outro in ((REVIEW, ROTA, FIX), ("agent:implement", FIX, ROTA)):
-            for lote in (pagina(), pagina(rodada("in_progress", VELHO)), dict(pagina(), total_count=1)):
+            alheias = [pagina(rodada("in_progress", sha)) for sha in (VELHO, "f" * 40)]
+            for lote in (pagina(), *alheias, dict(pagina(), total_count=1)):
                 with self.subTest(marca=marca, lote=lote):
                     self.preparar()
                     self.r[PR]["labels"] = [dict(name="needs-a-human"), dict(name=marca)]
@@ -91,6 +92,12 @@ class Limites(Cenario):
                     texto = self.r[COMENTARIOS][0]["body"]
                     self.assertIn("Quem resolve: chief", texto)
                     self.assertNotIn("em curso", texto)
+
+    def test_historico_incompleto_nao_afirma_que_a_revisao_faltou(self):
+        self.r[PR]["labels"].append(dict(name="needs-a-human"))
+        self.r[ROTA] = dict(pagina(), total_count=1)
+        self.agenda()
+        self.assertIn("bloqueio com reserva", self.r[COMENTARIOS][0]["body"])
 
 
 if __name__ == "__main__":
