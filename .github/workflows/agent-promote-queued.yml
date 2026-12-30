@@ -81,7 +81,7 @@ jobs:
           prs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" |
             jq -c '[.[][] | select(.draft == false and .head.repo.full_name == env.GITHUB_REPOSITORY)
               | select(.labels == [] or any(.labels[]; .name == "agent:review"
-                or .name == "agent:implement" or .name == "agent:in-progress"))
+                or .name == "agent:blocked" or .name == "agent:implement" or .name == "agent:in-progress"))
               | {number, ramo: .head.ref, sha: .head.sha}]')
           echo "prs=$prs" >> "$GITHUB_OUTPUT"
 
