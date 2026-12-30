@@ -164,7 +164,7 @@ def tarefa(confirmada, indice, fatia, anteriores):
         f"## Bloqueado por\n\n{deps}\n\n<!-- tarefa-da-spec:{numero}:{versao(spec)}:{indice} -->"
     )
     exigir_sem_segredo("tarefa", titulo + "\n" + corpo)
-    if len(corpo) > 65536 or len(titulo) > 256:
+    if len(corpo) > 65536:
         raise Recusa("A tarefa não cabe numa issue. Pode reduzir a spec?")
     return {"title": titulo, "body": corpo}
 
@@ -208,8 +208,12 @@ def mesmo_fechamento(data, evento, recibo=None):
     return fechamento.tzinfo is not None and timedelta(0) <= atraso <= timedelta(seconds=5)
 
 
+def concluida(tarefa):
+    return tarefa["state"] == "closed" and tarefa.get("state_reason") == "completed"
+
+
 def prova_da_pr(cliente, tarefa):
-    if tarefa["state"] != "closed" or tarefa.get("state_reason") != "completed":
+    if not concluida(tarefa):
         return None
     dono, repo = cliente.repositorio.split("/")
     numero = tarefa["number"]
@@ -259,6 +263,10 @@ def avulsa(cliente, numero, bloqueios=None):
 def recibo(selo, ids):
     links = ", ".join(f"#{n}" for n in ids)
     return f"{FIM}{selo} -->\nTarefas: {links}. Nenhuma construção iniciada."
+
+
+def filhas_incompletas(item, lista):
+    return len(lista) != item["sub_issues_summary"]["total"] or len({f["number"] for f in lista}) != len(lista)
 
 
 def validar_filhas(cliente, confirmada, plano, ids):

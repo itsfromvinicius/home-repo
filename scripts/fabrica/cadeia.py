@@ -9,17 +9,17 @@ AVISO = "A cadeia mudou ou a escrita ainda não foi confirmada. Repita a execuç
 
 
 def entrega(cliente, tarefa):
-    if tarefa["state"] != "closed" or tarefa.get("state_reason") != "completed":
+    if not divisao.concluida(tarefa):
         return None
     limite = time.monotonic() + 60
     for pausa in (0, 1, 2, 4, 8, 15, 20):
         if pausa:
             if time.monotonic() + pausa >= limite:
-                break
+                return None
             time.sleep(pausa)
             atual = cliente.pedir("GET", f"issues/{tarefa['number']}")
             if any(atual[k] != tarefa[k] for k in ("state", "state_reason", "closed_at")) or time.monotonic() >= limite:
-                break
+                return None
         pr = divisao.prova_da_pr(cliente, tarefa)
         if pr:
             return pr if not pausa or time.monotonic() < limite else None
@@ -39,7 +39,7 @@ def filhas(cliente, item):
     rota = f"issues/{item['number']}"
     lista = cliente.todas(rota + "/sub_issues")
     casa = f"https://api.github.com/repos/{cliente.repositorio}"
-    if len(lista) != item["sub_issues_summary"]["total"] or len({f["number"] for f in lista}) != len(lista):
+    if divisao.filhas_incompletas(item, lista):
         raise RuntimeError(AVISO)
     atuais = []
     for filha in lista:
@@ -74,9 +74,8 @@ def arvore(cliente, numero):
     ramo = filhas(cliente, raiz)
     marca = f"<!-- spec-do-mapa:{raiz['number']} -->"
     specs = [f for f in ramo if (f.get("body") or "").rstrip().endswith(marca)]
-    if len(specs) != 1 or not divisao.autoria(cliente, specs[0]):
+    if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[0]):
         return None
-    spec = specs[0]
     tarefas = filhas(cliente, spec)
     por_numero = {f["number"]: f for f in ramo + tarefas}
     if numero not in por_numero:

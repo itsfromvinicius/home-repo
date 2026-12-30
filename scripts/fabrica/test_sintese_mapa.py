@@ -46,6 +46,8 @@ class Sintese(unittest.TestCase):
             ("historias", []),
             ("historias", "abc"),
             ("historias", ["Como autor, quero ler."]),
+            ("historias", ["Como autor, quero ler\rnotas para revisar."]),
+            ("decisoes", [{}]),
             ("historias", ["Como autor, quero ler para revisar.\n2. Intrusa"]),
             ("decisoes", {}),
             ("testes", ()),
@@ -60,6 +62,13 @@ class Sintese(unittest.TestCase):
         ):
             with self.subTest(campo=campo, valor=valor), self.assertRaises(Recusa):
                 montar(REPO, dados, {**proposta(), campo: valor})
+
+    def test_sintese_pode_vir_depois_do_trecho_em_ordem_alfabetica(self):
+        dados = spec.fontes(self.api, self.mapa, [])
+        texto = proposta()
+        texto["testes"][0]["sintese"] = "Validar o resultado."
+        corpo, _ = montar(REPO, dados, texto)
+        self.assertIn("Validar o resultado.", corpo)
 
     def test_modelo_completo_com_propostas_costuras_e_duvidas_separadas(self):
         dados = spec.fontes(self.api, self.mapa, [])

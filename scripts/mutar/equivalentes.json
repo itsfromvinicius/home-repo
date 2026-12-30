@@ -52,5 +52,119 @@
     "codigo": "if total == 1:",
     "mutacao": "if total <= 1:",
     "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[0]):",
+    "mutacao": "if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[ -1]):",
+    "motivo": "A autoria só é consultada depois de exigir uma única spec; o primeiro e o último elemento são essa spec."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "return provas[0] if provas else None",
+    "mutacao": "return provas[ -1] if provas else None",
+    "motivo": "A função já recusou dois ou mais recibos e só indexa a lista não vazia. Há exatamente um recibo."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if item[\"state\"] == \"closed\" and encerrada(cliente, item, recibo(cliente, item)):",
+    "mutacao": "if item[\"state\"] <= \"closed\" and encerrada(cliente, item, recibo(cliente, item)):",
+    "motivo": "Na reabertura dos ancestrais, closed é o menor dos dois estados de issue; open não satisfaz nenhuma das duas condições."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if any(t[\"state\"] == \"open\" for t in tarefas):",
+    "mutacao": "if any(t[\"state\"] >= \"open\" for t in tarefas):",
+    "motivo": "A tarefa só tem os estados closed e open. A comparação maior ou igual a open só inclui tarefas abertas."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] == \"closed\" and any(f[\"state\"] == \"open\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] <= \"closed\" and any(f[\"state\"] == \"open\" for f in ramo):",
+    "motivo": "A raiz vem do GET de uma issue. Entre closed e open, só closed é menor ou igual a closed."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] == \"closed\" and any(f[\"state\"] == \"open\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] == \"closed\" and any(f[\"state\"] >= \"open\" for f in ramo):",
+    "motivo": "O ramo contém issues, cujos únicos estados são closed e open. Só open é maior ou igual a open."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if spec[\"state\"] == \"open\":",
+    "mutacao": "if spec[\"state\"] >= \"open\":",
+    "motivo": "A spec é uma issue. Dos estados closed e open, só open alcança o limite superior open."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] != \"open\" or any(f[\"state\"] != \"closed\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] < \"open\" or any(f[\"state\"] != \"closed\" for f in ramo):",
+    "motivo": "O mapa só pode estar open ou closed; não estar open é estar closed, o único estado menor que open."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] != \"open\" or any(f[\"state\"] != \"closed\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] != \"open\" or any(f[\"state\"] > \"closed\" for f in ramo):",
+    "motivo": "Uma filha do mapa só pode estar closed ou open. O único estado diferente de closed também é o único maior que closed."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if atual[\"state\"] == \"closed\":",
+    "mutacao": "if atual[\"state\"] <= \"closed\":",
+    "motivo": "O GET de confirmação só retorna open ou closed. O primeiro é maior que closed, portanto apenas closed entra nos dois casos."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "if not robo(spec) or not marca or corpo.count(\"<!-- spec-do-mapa:\") != 1:",
+    "mutacao": "if not robo(spec) or not marca or corpo.count(\"<!-- spec-do-mapa:\") > 1:",
+    "motivo": "A busca anterior já encontrou uma marca final de origem. A contagem não pode ser zero; divergir de uma marca exige pelo menos duas."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get(\"user\"))]",
+    "mutacao": "confiaveis = [c for c in comentarios if c == perguntas or escreve(cliente, c.get(\"user\"))]",
+    "motivo": "exigir devolve o próprio comentário da lista ou None. Cada comentário do GitHub tem id único; dois comentários distintos não podem ter dicionários iguais."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "return tarefa[\"state\"] == \"closed\" and tarefa.get(\"state_reason\") == \"completed\"",
+    "mutacao": "return tarefa[\"state\"] <= \"closed\" and tarefa.get(\"state_reason\") == \"completed\"",
+    "motivo": "Para a prova compartilhada, a issue só pode estar closed ou open. Só closed é menor ou igual a closed; o motivo continua obrigatório."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "if not eventos or not mesmo_fechamento(tarefa.get(\"closed_at\"), eventos[0].get(\"createdAt\")):",
+    "mutacao": "if not eventos or not mesmo_fechamento(tarefa.get(\"closed_at\"), eventos[ -1].get(\"createdAt\")):",
+    "motivo": "A consulta FECHAMENTO usa timelineItems(last:1) e a lista vazia já é recusada. A data vem do mesmo evento nos dois índices."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "origem = eventos[0].get(\"closer\")",
+    "mutacao": "origem = eventos[ -1].get(\"closer\")",
+    "motivo": "O vínculo closer é lido após conferir um evento em timelineItems(last:1); primeiro e último identificam o mesmo fechamento."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "return len(lista) != item[\"sub_issues_summary\"][\"total\"] or len({f[\"number\"] for f in lista}) != len(lista)",
+    "mutacao": "return len(lista) != item[\"sub_issues_summary\"][\"total\"] or len({f[\"number\"] for f in lista}) < len(lista)",
+    "motivo": "Há um número por filha na lista. O conjunto nunca é maior que a lista, logo tamanhos diferentes só ocorrem quando o conjunto é menor."
+  },
+  {
+    "arquivo": "scripts/fabrica/sintese_mapa.py",
+    "codigo": "if len(valor.splitlines()) != 1 or not re.fullmatch(r\"Como .+ quero .+ para .+\", historia):",
+    "mutacao": "if len(valor.splitlines()) > 1 or not re.fullmatch(r\"Como .+ quero .+ para .+\", historia):",
+    "motivo": "bloco já recusou texto vazio ou só com espaços. splitlines tem pelo menos uma linha e só diverge de uma quando há mais."
+  },
+  {
+    "arquivo": "scripts/fabrica/spec_do_mapa.py",
+    "codigo": "or corpo.count(\"<!-- perguntas-da-spec:\") != bool(perguntas)",
+    "mutacao": "or corpo.count(\"<!-- perguntas-da-spec:\") > bool(perguntas)",
+    "motivo": "montar acrescenta uma marca de perguntas sempre que há perguntas. A contagem nunca é inferior ao booleano esperado; só uma marca extra pode divergir."
+  },
+  {
+    "arquivo": "scripts/fabrica/spec_do_mapa.py",
+    "codigo": "publicando = ambiente[\"FASE\"] == \"publicar\"",
+    "mutacao": "publicando = ambiente[\"FASE\"] >= \"publicar\"",
+    "motivo": "rodar só aceita preparar e publicar. preparar precede publicar na ordenação de strings e apenas publicar satisfaz as duas comparações."
   }
 ]

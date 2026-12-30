@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from scripts.fabrica import estado, porteiro
 from scripts.fabrica.achado import DA_CASA
-from scripts.fabrica.divisao import escreve, issues
+from scripts.fabrica.divisao import escreve, filhas_incompletas, issues
 from scripts.fabrica.entrega import Recusa, Segredo, exigir_sem_segredo
 from scripts.fabrica.sintese_mapa import conferir, fontes, robo, selo
 from scripts.freios import saida_utf8
@@ -186,16 +186,16 @@ def preparar(cliente, mapa, dados, ambiente):
 
 
 def responder(cliente, evento, mapa, ambiente):
-    fase = ambiente["FASE"]
+    publicando = ambiente["FASE"] == "publicar"
     if motivo := ambiente.get("RECUSA") or recusa_do_pedido(cliente, evento, mapa, ambiente):
         raise Recusa(motivo)
     if mapa["state"] != "open" or mapa.get("pull_request"):
         raise Recusa("o mapa não está aberto")
     numero = mapa["number"]
-    if motivos := pendencias(mapa, fase == "publicar"):
+    if motivos := pendencias(mapa, publicando):
         raise Recusa("\n\n" + lista(motivos))
     filhas = cliente.todas(f"issues/{numero}/sub_issues")
-    if len(filhas) != mapa["sub_issues_summary"]["total"] or len({f["number"] for f in filhas}) != len(filhas):
+    if filhas_incompletas(mapa, filhas):
         raise Recusa("lista de filhas incompleta")
     if existente := spec_existente(cliente, numero, filhas):
         return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
@@ -205,7 +205,7 @@ def responder(cliente, evento, mapa, ambiente):
     if abertas := filhas_abertas(filhas):
         raise Recusa("\n\n" + lista(abertas))
     dados = fontes(cliente, mapa, filhas)
-    executar = preparar if fase == "preparar" else publicar
+    executar = publicar if publicando else preparar
     return executar(cliente, mapa, dados, ambiente)
 
 

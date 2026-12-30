@@ -27,6 +27,14 @@ def comentario(texto, login="dona"):
 
 
 class FatiasIdenticas(unittest.TestCase):
+    def test_titulo_ate_duzentos_caracteres(self):
+        sim = comentario(escopo.confirmacao(SPEC))
+        plano = [dict(A, titulo="a" * 200), B]
+        self.assertEqual(escopo.conferir(REPO, SPEC, [sim], plano), plano)
+        plano[0]["titulo"] += "a"
+        with self.assertRaisesRegex(Recusa, "encurte o título"):
+            escopo.conferir(REPO, SPEC, [sim], plano)
+
     def test_duas_fatias_identicas_param_a_divisao(self):
         sim = comentario(escopo.confirmacao(SPEC))
         with self.assertRaisesRegex(Recusa, "repete"):
