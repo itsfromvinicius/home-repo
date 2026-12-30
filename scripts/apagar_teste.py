@@ -5,7 +5,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import quote, urlencode, urlsplit
@@ -19,6 +19,9 @@ PROVAS = Path.home() / "video-dados/persona/teste-redes-2612/provas"
 SEGREDOS = Path.home() / ".config"
 FUSO = ZoneInfo("America/Fortaleza")
 FOLGA = timedelta(minutes=15)
+INSTANTE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:?[0-5][0-9])"
+)
 ESPERAS_DA_PROVA_S = (3, 10, 30)
 VERSAO_LINKEDIN = "202611"
 LINK_LINKEDIN = re.compile(r"https://www\.linkedin\.com/feed/update/(urn:li:(?:share|ugcPost):\d+)/?")
@@ -84,11 +87,13 @@ def ler_json(pedido, quem):
     return resposta.codigo, dados
 
 
-def momento(escrito):
+def momento(escrito, origem="post na rede"):
+    motivo = f"a hora do {origem} precisa de data completa, ano e fuso"
+    exigir(isinstance(escrito, str) and INSTANTE.fullmatch(escrito), motivo)
     try:
-        return datetime.fromisoformat(str(escrito))
-    except ValueError as erro:
-        raise NaoApago("a rede não disse a hora do post") from erro
+        return datetime.fromisoformat(escrito).astimezone(UTC)
+    except (ValueError, OverflowError) as erro:
+        raise NaoApago(motivo) from erro
 
 
 def registro(rede, ambiente):
@@ -105,10 +110,10 @@ def registro(rede, ambiente):
         "o id guardado não é o que o nosso teste criou",
     )
     exigir(contas == {ambiente.contas[rede]}, "a conta do registro do teste não é a esperada")
-    return numero, aceitos[0]["hora"]
+    return numero, momento(aceitos[0].get("hora"), "registro")
 
 
-def conferir_no_buffer(rede, numero, hora, ambiente):
+def conferir_no_buffer(rede, numero, pedido, ambiente):
     chave = ler_chave(ambiente.segredos / "buffer/chave.json", "falta a chave da API do Buffer", "chave")
     corpo = json.dumps({"query": POST, "variables": {"input": {"id": numero}}}).encode()
     cabecalhos = (("Authorization", f"Bearer {chave}"), ("Content-Type", "application/json"))
@@ -120,7 +125,6 @@ def conferir_no_buffer(rede, numero, hora, ambiente):
     exigir((post.get("channel") or {}).get("name") == ambiente.contas[rede], "no Buffer a conta é outra")
     exigir(post["text"] == TEXTO, "no Buffer o texto não é o do teste")
     saiu = momento(post["sentAt"])
-    pedido = datetime.strptime(f"{saiu.astimezone(FUSO).year}/{hora}", "%Y/%d/%m %H:%M:%S").replace(tzinfo=FUSO)
     exigir(abs(saiu - pedido) <= FOLGA, "a hora em que saiu não bate com a do nosso teste")
     return post.get("externalLink") or "", saiu
 
@@ -263,7 +267,7 @@ def rodar(rede, apagar=False, ambiente=DE_VERDADE):
     except Exception as erro:
         dizer(f"NÃO APAGUEI: {motivo(erro)}")
         return 1
-    dizer(f"Conferido: {rede}, {ambiente.contas[rede]}, {saiu.astimezone(FUSO):%d/%m %H:%M:%S}, {alvo}, {link}")
+    dizer(f"Conferido: {rede}, {ambiente.contas[rede]}, {saiu.astimezone(FUSO).isoformat()}, {alvo}, {link}")
     if not apagar:
         dizer("Só conferi. Para apagar, repita com --apagar")
         return 0

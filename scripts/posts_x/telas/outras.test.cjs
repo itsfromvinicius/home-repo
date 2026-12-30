@@ -3,11 +3,12 @@ const { test } = require("node:test");
 
 class Elemento {
   filhos = [];
+  classList = { add() {}, remove() {} };
   append(filho) {
     this.filhos.push(filho);
   }
-  replaceChildren() {
-    this.filhos = [];
+  replaceChildren(...filhos) {
+    this.filhos = filhos;
     this.texto = "";
   }
   set textContent(texto) {
@@ -20,6 +21,12 @@ class Elemento {
   close() {
     this.open = false;
     this.onclose();
+  }
+  setAttribute(nome, valor) {
+    this[nome] = valor;
+  }
+  focus() {
+    globalThis.document.activeElement = this;
   }
 }
 
@@ -39,126 +46,107 @@ function pagina() {
   return { abrir, leitura, fechar, fio };
 }
 
-function respostas(dados) {
-  const pedidos = [];
+const linha = (id) => ({ id, texto: `Texto de ${id}`, assunto: "Cometas" });
+const hoje = { total: 2, pendentes: [linha("A"), linha("B")], publicadas: [], voltas: [] };
+const resposta = (dados, status = 200) => ({ status, json: async () => dados });
+
+function achar(no, rotulo) {
+  if (no.texto === rotulo) return no;
+  return no.filhos.map((filho) => achar(filho, rotulo)).find(Boolean);
+}
+
+test("só confirma e avança depois do 200; toque repetido não envia outro pedido", async (t) => {
+  const { abrir, leitura } = pagina();
+  t.mock.method(globalThis.crypto, "randomUUID", () => "para-o-teste");
+  let resolver;
+  let gravacoes = 0;
   globalThis.fetch = async (url, opcoes) => {
     assert.equal(url, "ideias");
-    assert.equal(opcoes.method, "POST");
-    assert.equal(opcoes.cache, "no-store");
     assert.equal(opcoes.headers["X-Na-Mao"], "1");
-    pedidos.push(opcoes.body ? JSON.parse(opcoes.body) : "fio");
-    const resposta = dados.shift();
-    return { ok: Boolean(resposta), json: async () => resposta };
+    if (JSON.parse(opcoes.body).acao === "hoje") return resposta(hoje);
+    gravacoes++;
+    return new Promise((ok) => {
+      resolver = ok;
+    });
   };
-  return pedidos;
-}
-
-function lista(...ideias) {
-  return { ideias, total: ideias.length, anterior: null };
-}
-
-function primeiro(leitura) {
-  return leitura.filhos[1].filhos[0].filhos[0];
-}
-
-test("a caixa acrescenta no topo ao consultar e fecha sem deixar texto na tela", async (t) => {
-  const { abrir, leitura, fechar } = pagina();
-  const relogios = [];
-  t.mock.method(globalThis, "setTimeout", (callback) => relogios.push(callback));
-  const antiga = { id: "a", titulo: "Antiga", vencida: true };
-  const nova = { id: "b", titulo: "Do dono", dono: true, tem_rascunho: true };
-  const pedidos = respostas([lista(antiga), lista(nova, antiga), { texto: "Literal <b>", rascunho: ["Parte 1"] }]);
   await import("./outras.mjs");
   await abrir.onclick();
-  assert.equal(primeiro(leitura).texto, "Antiga · Notícia antiga");
-  await relogios.shift()();
-  assert.equal(primeiro(leitura).texto, "Do dono · Sua ideia · Com rascunho");
-  await primeiro(leitura).onclick();
-  assert.deepEqual(
-    leitura.filhos.map((v) => v.texto),
-    ["Voltar à lista", "Ideia", "Literal <b>", "Rascunho", "Parte 1", "Aprovar ideia", "Recusar ideia"],
-  );
-  fechar.onclick();
-  await relogios.shift()();
-  assert.deepEqual(leitura.filhos, []);
-  assert.deepEqual(pedidos, [
-    { acao: "listar", inicio: 0 },
-    { acao: "listar", inicio: 0 },
-    { acao: "abrir", id: "b" },
-  ]);
+  const grava = achar(leitura, "Aprovar").onclick();
+  await achar(leitura, "Aprovar").onclick();
+  assert.equal(gravacoes, 1);
+  assert.ok(achar(leitura, "Salvando…"));
+  assert.ok(achar(leitura, "Texto de A"));
+  assert.ok(!achar(leitura, "Aprovada · salvo."));
+  resolver(resposta({ estado: "aprovada" }));
+  await grava;
+  assert.ok(achar(leitura, "Aprovada · salvo."));
+  assert.ok(achar(leitura, "Texto de B"));
+  assert.ok(!achar(leitura, "Texto de A"));
 });
 
-function clicar(leitura, rotulo) {
-  return leitura.filhos.find((v) => v.texto === rotulo).onclick();
+function servidorQuePerdeRespostas(t) {
+  const estado = { pendentes: [linha("A"), linha("B")], voltas: [], grava: true };
+  let agora = 0;
+  t.mock.method(performance, "now", () => (agora += 1000));
+  globalThis.fetch = async (_url, opcoes) => {
+    const { acao, id, tentativa } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta(structuredClone({ ...hoje, ...estado }));
+    if (acao === "publicadas") return resposta({ publicadas: [], total: 0 });
+    if (estado.grava && acao === "desfazer") {
+      estado.pendentes.unshift(estado.voltas.pop().cartao);
+    } else if (estado.grava) {
+      const [cartao] = estado.pendentes.splice(0, 1);
+      assert.equal(cartao.id, id);
+      estado.voltas.push({ cartao, tentativa });
+    }
+    throw new TypeError("resposta perdida");
+  };
+  return estado;
 }
 
-function rotulos(leitura) {
-  return leitura.filhos.map((v) => v.texto);
-}
+test("resposta perdida: a tela confere e mostra o que o servidor guardou", async (t) => {
+  const { abrir, leitura } = pagina();
+  const estado = servidorQuePerdeRespostas(t);
+  await import("./outras.mjs?caso=perdida");
+  await abrir.onclick();
+  await achar(leitura, "Aprovar").onclick();
+  assert.equal(achar(leitura, "Aprovada · salvo.").role, "status");
+  assert.ok(achar(leitura, "Texto de B"));
+  assert.ok(achar(globalThis.document.activeElement, "Texto de B"));
+  await achar(leitura, "Já viraram post").onclick();
+  await achar(leitura, "Desfazer").onclick();
+  assert.ok(achar(leitura, "Decisão desfeita."));
+  assert.ok(achar(leitura, "Texto de A"));
+  estado.grava = false;
+  await achar(leitura, "Aprovar").onclick();
+  assert.equal(achar(leitura, "Não deu para salvar. A ideia voltou.").role, "alert");
+  assert.ok(achar(leitura, "Texto de A"));
+  const [cartao] = estado.pendentes.splice(0, 1);
+  estado.voltas.push({ cartao, tentativa: "de-outra-tela" });
+  await achar(leitura, "Recusar").onclick();
+  assert.ok(achar(leitura, "Esta ideia já tinha uma decisão salva."));
+  assert.ok(achar(leitura, "Texto de B"));
+  await achar(leitura, "Desfazer").onclick();
+  assert.ok(achar(leitura, "Não deu para desfazer. A decisão foi mantida."));
+});
 
-test("o fio volta à lista, exista ou não um fio para ler", async (t) => {
-  const { abrir, leitura, fio } = pagina();
-  t.mock.method(globalThis, "setTimeout", () => {});
-  const partes = [{ blocos: ["One"], pt: ["Um"] }];
-  const pedidos = respostas([lista({ id: "a", titulo: "Antiga" }), { partes }, lista(), null, lista()]);
+test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
+  const { abrir, leitura } = pagina();
+  const pedidos = [];
+  globalThis.fetch = async (_url, opcoes) => {
+    const acao = opcoes.body ? JSON.parse(opcoes.body).acao : "fio";
+    pedidos.push(acao);
+    if (acao === "hoje") return resposta({ ...hoje, pendentes: [linha("B")] });
+    if (acao === "publicadas") return resposta({ publicadas: [], total: 0 });
+    return resposta({ partes: [] });
+  };
   await import("./outras.mjs?caso=fio");
   await abrir.onclick();
-  await fio.onclick();
-  assert.equal(leitura.filhos.length, 2);
-  await clicar(leitura, "Voltar à lista");
-  assert.equal(leitura.filhos[0].texto, "Nenhuma ideia por aqui.");
-  await fio.onclick();
-  assert.match(leitura.texto, /Não há fio/);
-  await clicar(leitura, "Voltar à lista");
-  const listar = { acao: "listar", inicio: 0 };
-  assert.deepEqual(pedidos, [listar, "fio", listar, "fio", listar]);
-});
-
-test("decide na segunda página e volta à primeira quando ela esvazia", async (t) => {
-  const { abrir, leitura } = pagina();
-  t.mock.method(globalThis, "setTimeout", () => {});
-  const primeira = { ideias: [{ id: "a", titulo: "A" }], total: 2, anterior: null };
-  const segunda = (estado) => ({ ideias: [{ id: "b", titulo: "B", estado }], total: 2, anterior: 0 });
-  const aberta = { texto: "B", rascunho: [] };
-  const vazia = { ideias: [], total: 1, anterior: 0 };
-  const pedidos = respostas([
-    primeira,
-    segunda("pendente"),
-    aberta,
-    { estado: "aprovada" },
-    segunda("aprovada"),
-    aberta,
-    { estado: "recusada" },
-    vazia,
-    lista({ id: "a", titulo: "A" }),
-  ]);
-  await import("./outras.mjs?caso=decidir");
-  await abrir.onclick();
-  assert.ok(!rotulos(leitura).includes("Anterior"));
-  await clicar(leitura, "Próximas ideias");
-  assert.ok(rotulos(leitura).includes("Anterior"));
-  await primeiro(leitura).onclick();
-  assert.ok(rotulos(leitura).includes("Ainda não escrito."));
-  await clicar(leitura, "Aprovar ideia");
-  await new Promise(setImmediate);
-  assert.equal(primeiro(leitura).texto, "B · Aprovada");
-  await primeiro(leitura).onclick();
-  assert.ok(!rotulos(leitura).includes("Aprovar ideia"));
-  await clicar(leitura, "Recusar ideia");
-  await new Promise(setImmediate);
-  assert.equal(leitura.filhos[0].texto, "1–1 de 1");
-  assert.deepEqual(
-    pedidos.map((p) => [p.acao, p.id ?? p.inicio]),
-    [
-      ["listar", 0],
-      ["listar", 1],
-      ["abrir", "b"],
-      ["aprovar", "b"],
-      ["listar", 1],
-      ["abrir", "b"],
-      ["recusar", "b"],
-      ["listar", 1],
-      ["listar", 0],
-    ],
-  );
+  await achar(leitura, "Já viraram post").onclick();
+  await achar(leitura, "Fio · só para avaliar").onclick();
+  achar(leitura, "Voltar à lista").onclick();
+  achar(leitura, "Hoje").onclick();
+  assert.ok(achar(leitura, "Texto de B"));
+  assert.ok(!achar(leitura, "Texto de A"));
+  assert.deepEqual(pedidos, ["hoje", "publicadas", "fio"]);
 });

@@ -55,7 +55,15 @@ class Base(unittest.TestCase):
 
 class Marca(Base):
     def test_intima_vale_com_acento_e_maiuscula(self):
-        for marca in ("intima", "íntima", "Intima", "ÍNTIMA", "intimo", "íntimo", unicodedata.normalize("NFD", "íntima")):
+        for marca in (
+            "intima",
+            "íntima",
+            "Intima",
+            "ÍNTIMA",
+            "intimo",
+            "íntimo",
+            unicodedata.normalize("NFD", "íntima"),
+        ):
             with self.subTest(marca=marca):
                 self.listar(f"Bia = bia | {marca}")
                 self.assertEqual(self.rodar()[0], 0)
@@ -152,7 +160,10 @@ class ListaAtual(Base):
 class Vizinhos(Base):
     def test_resposta_perto_de_assunto_intimo_fecha_junto_e_a_distante_nao(self):
         self.listar("Bia = bia", "Caio = caio")
-        self.escrever("Bia", CONVERSA.replace("gostei do roteiro", "e a sua namorada").replace("ideia de roteiro", "terminou mesmo"))
+        self.escrever(
+            "Bia",
+            CONVERSA.replace("gostei do roteiro", "e a sua namorada").replace("ideia de roteiro", "terminou mesmo"),
+        )
         self.escrever("Caio", OUTRA)
         self.rodar()
         self.assertNotIn("terminou mesmo", self.aberto())
@@ -168,12 +179,16 @@ class Vizinhos(Base):
         self.listar("Bia = bia")
         self.escrever("Bia", "\n".join(linhas) + "\n")
         self.rodar()
-        self.assertEqual([hora in self.aberto() for hora in (f"fala das {hora}" for hora in horas)], [True, False, False, True])
+        self.assertEqual(
+            [hora in self.aberto() for hora in (f"fala das {hora}" for hora in horas)], [True, False, False, True]
+        )
 
     def test_mensagens_antigas_que_chegam_depois_tambem_fecham_as_vizinhas(self):
         self.listar("Bia = bia")
         for dia in ("05", "02"):
-            self.escrever("Bia", f"{dia}/01/2026 10:00 - Dona: minha namorada\n{dia}/01/2026 10:05 - Dona: fala do dia {dia}\n")
+            self.escrever(
+                "Bia", f"{dia}/01/2026 10:00 - Dona: minha namorada\n{dia}/01/2026 10:05 - Dona: fala do dia {dia}\n"
+            )
             self.rodar()
         self.assertNotIn("fala do dia", self.aberto())
 
@@ -228,6 +243,16 @@ class Arquivos(Base):
         self.rodar("--limpar")
         self.assertNotIn("cvv 123", self.lido("bruto"))
         self.assertIn("cvv [segredo]", self.lido("bruto"))
+
+    def test_limpar_tira_do_bruto_antigo_a_senha_so_de_numeros(self):
+        self.listar("Bia = bia")
+        self.rodar()
+        bruto = self.pasta / "bruto/whatsapp.jsonl"
+        antigo = bruto.read_text(encoding="utf-8").replace("gravei o vídeo", "a senha que eu uso, " + "0000" + "00")
+        bruto.write_text(antigo.replace("gostei do roteiro", "mudei a senha e o total é 1500"), encoding="utf-8")
+        self.rodar("--limpar")
+        self.assertIn("a senha que eu uso, [segredo]", self.lido("bruto"))
+        self.assertIn("mudei a senha e o total é 1500", self.lido("bruto"))
 
     def test_apagar_passa_pelo_pacote_corrompido_sem_mostrar_o_nome(self):
         for nome, metodo in (("Aaa", zipfile.ZIP_STORED), ("Abb", zipfile.ZIP_DEFLATED)):

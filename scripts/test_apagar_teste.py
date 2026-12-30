@@ -14,12 +14,12 @@ CONTAS = {"instagram": "conta-falsa", "linkedin": "perfil-falso", "tiktok": "con
 CHAVE = "chave-falsa-que-nunca-aparece"
 URN = "urn:li:share:7540000000000000001"
 LINKS = {
-    "instagram": "https://www.instagram.com/reel/AbCdEf12345/",
+    "instagram": "https://www.instagram.com/perfil_teste/reel/Ensaio900/",
     "linkedin": f"https://www.linkedin.com/feed/update/{URN}",
 }
 PAGINA = """<a href="{autor}">x</a><p class="c" dir="ltr" data-test-id="main-feed-activity-embed-card__commentary">{texto}</p>
 <p data-test-id="comentario">{comentario}</p>"""
-AUTOR = "https://www.linkedin.com/in/{}?trk=public_post_embed_feed-actor-name"
+AUTOR = "/in/{}?trk=feed-actor-name"
 
 
 class Mundo:
@@ -36,7 +36,7 @@ class Mundo:
         }
         self.midias = {
             "900": self.midia("900", LINKS["instagram"], TEXTO),
-            "901": self.midia("901", "https://www.instagram.com/reel/PostDeVerdade/", "Um post de verdade"),
+            "901": self.midia("901", "https://www.instagram.com/perfil_teste/p/Noticia901/", "Notícia da semana"),
         }
         self.conta_instagram = CONTAS["instagram"]
         self.publicos, self.autor, self.texto = {URN}, CONTAS["linkedin"], TEXTO
@@ -144,7 +144,7 @@ class Base(unittest.TestCase):
         contas.chmod(0o600)
         self.registrar()
 
-    def registrar(self, conta=None, aceito="b1", guardado="b1", hora="26/12 17:00:10"):
+    def registrar(self, conta=None, aceito="b1", guardado="b1", hora="2026-12-26T17:00:10-03:00"):
         linhas = [
             {"rede": self.rede, "passo": "conta", "conta": conta or CONTAS[self.rede]},
             {"rede": self.rede, "passo": "pedido aceito", "numero": aceito, "hora": hora},
@@ -210,8 +210,77 @@ class TestAsDuasRedes(Base):
 
     def test_hora_do_registro_longe_da_saida(self):
         for _ in self.nas_duas():
-            self.registrar(hora="26/12 12:00:10")
+            self.registrar(hora="2026-12-26T12:00:10-03:00")
             self.recusa("a hora em que saiu")
+
+    def test_legado_sem_ano_nao_adota_o_ano_da_rede(self):
+        for rede in self.nas_duas():
+            with self.subTest(rede=rede):
+                self.registrar(hora="26/12 17:00:10")
+                self.mundo.post["sentAt"] = "2027-12-26T20:01:00Z"
+                self.mundo.midias["900"]["timestamp"] = "2027-12-26T20:01:00Z"
+                codigo = self.rodar()
+                self.assertEqual(self.mundo.apagados(), [])
+                self.assertEqual(codigo, 1)
+
+    def test_registro_incompleto_nao_autoriza_nem_consulta_o_buffer(self):
+        for rede in self.nas_duas():
+            for hora in (
+                None,
+                "26/12 17:00:10",
+                "2026-12-26T17:00:10",
+                "2026-12-26",
+                "2026-12-26T17:00:10-02:60",
+                "2026-02-29T17:00:10Z",
+                "2026-12-26T20:01Z",
+            ):
+                with (
+                    self.subTest(rede=rede, hora=hora),
+                    mock.patch.object(apagar_teste, "conferir_no_buffer") as consulta,
+                ):
+                    self.registrar(hora=hora)
+                    self.recusa("registro")
+                    consulta.assert_not_called()
+
+    def test_outro_ano_mesmo_dia_e_hora_nao_apaga(self):
+        for rede in self.nas_duas():
+            for ano in (2025, 2027):
+                with self.subTest(rede=rede, ano=ano):
+                    self.registrar(hora=f"{ano}-12-26T17:01:00-03:00")
+                    self.recusa("a hora em que saiu")
+
+    def test_mostra_o_ano_e_o_fuso_na_conferencia(self):
+        for _ in self.nas_duas():
+            self.assertEqual(self.rodar(apagar=False), 0)
+            self.assertIn("2026-12-26T17:01:00-03:00", self.falas[0])
+
+    def test_instante_da_rede_sem_fuso_nao_apaga(self):
+        for rede in self.nas_duas():
+            with self.subTest(rede=rede):
+                self.mundo.post["sentAt"] = "2026-12-26T20:01:00"
+                self.recusa("a hora do post na rede")
+
+    def test_virada_de_ano_respeita_o_instante_e_os_dois_limites(self):
+        casos = (
+            ("2026-12-31T23:59:50-03:00", "2027-01-01T03:00:10Z", True),
+            ("2026-12-31T23:55:00-03:00", "2027-01-01T03:10:00Z", True),
+            ("2026-12-31T23:55:00-03:00", "2027-01-01T03:10:01Z", False),
+            ("2027-01-01T00:10:00-03:00", "2027-01-01T02:55:00Z", True),
+            ("2027-01-01T00:10:00-03:00", "2027-01-01T02:54:59Z", False),
+            ("2027-01-01T02:55:00Z", "2026-12-31T23:55:00-03:00", True),
+            ("2026-12-31T23:55:00-03:00", "2027-01-01T03:10:00.000001Z", False),
+            ("2026-12-31T23:59:50Z", "2027-01-01T00:00:10Z", True),
+        )
+        for hora, saiu, permitido in casos:
+            for rede in self.nas_duas():
+                with self.subTest(rede=rede, hora=hora, saiu=saiu):
+                    self.registrar(hora=hora)
+                    self.mundo.post["sentAt"] = saiu
+                    self.mundo.midias["900"]["timestamp"] = saiu
+                    codigo = self.rodar()
+                    self.assertEqual(self.mundo.apagados(), [self.ALVOS[rede]] if permitido else [])
+                    self.assertEqual(codigo, 0 if permitido else 1)
+                    self.assertIn("APAGADO" if permitido else "a hora em que saiu", self.falas[-1])
 
     def test_buffer_mostra_algo_diferente(self):
         casos = {
