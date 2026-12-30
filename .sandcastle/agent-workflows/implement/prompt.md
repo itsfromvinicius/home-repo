@@ -24,7 +24,7 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
-  no `--no-verify`, no edits to `.githooks/`, `scripts/freios/` or
+  no `--no-verify`, no edits under {{VEDADAS}} or to
   `core.hooksPath`.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.

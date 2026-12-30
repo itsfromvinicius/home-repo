@@ -238,6 +238,8 @@ def liberar(ambiente):
         motivo = teto_da_pr(
             Cliente(ambiente), evento["pull_request"], evento["label"]["name"], ambiente["GITHUB_RUN_ID"]
         )
+    if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = porteiro.onde_vedado(evento["issue"].get("body"))
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = falta_no_achado(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

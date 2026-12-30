@@ -14,4 +14,7 @@ it("gives the implementation agent the implementation model", async () => {
   claudeCode.mockImplementation((model: string) => model);
   await import("./implement");
   expect(run).toHaveBeenCalledWith(expect.objectContaining({ agent: "claude-sonnet-5-6" }));
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({ promptArgs: { BASE_REF: "main", VEDADAS: "`.githooks/`, `scripts/freios/`" } }),
+  );
 });
