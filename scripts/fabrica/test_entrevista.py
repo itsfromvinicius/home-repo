@@ -1,0 +1,95 @@
+import unittest
+
+from scripts.fabrica import entrevista
+from scripts.fabrica.simulador import Interrompido, Simulador
+
+PEDIDO = "issues/42"
+COMENTARIOS = f"{PEDIDO}/comments"
+
+
+class Entrevista(unittest.TestCase):
+    def setUp(self):
+        pedido = {"title": "Exportar", "body": "Preciso dos totais."}
+        self.github = Simulador("exemplo/app", {PEDIDO: pedido, COMENTARIOS: []})
+        versao = entrevista.versao(pedido)
+        self.recibo = dict(
+            contrato=2,
+            mapa="",
+            ticket="42",
+            tipo="grill-with-docs",
+            versao=versao,
+            tentativa=1,
+            estado="concluido",
+            motivo="",
+            fontes=("guia",),
+            artefato="",
+        )
+        self.resposta = entrevista.Decisao("42", versao, "Exportar totais", "Sem nomes", "CSV só com totais")
+
+    def retomar(self, **campos):
+        return entrevista.registrar(self.github, 42, {**self.recibo, **campos}, self.resposta)
+
+    def test_espera_resposta_e_retoma_mesmo_com_corte_apos_gravar(self):
+        self.assertEqual(self.retomar(estado="aguardando"), "aguardando")
+        self.assertEqual(self.github.efeitos, [])
+        self.github.interromper_apos_gravar()
+        with self.assertRaises(Interrompido):
+            self.retomar()
+        for _ in range(2):
+            self.assertEqual(self.retomar(), "registrada")
+        ((metodo, rota, corpo),) = self.github.efeitos
+        self.assertEqual((metodo, rota), ("POST", COMENTARIOS))
+        self.assertEqual(self.github.recursos[COMENTARIOS][0]["body"], corpo["body"])
+        self.assertIn(
+            "Intenção: Exportar totais\n\nLimite: Sem nomes\n\nProva esperada: CSV só com totais",
+            corpo["body"],
+        )
+
+    def test_so_aceita_recibo_da_entrevista_isolada_atual(self):
+        for campo, valor in [
+            ("contrato", 1),
+            ("ticket", "43"),
+            ("tipo", "prototype"),
+            ("mapa", "9"),
+            ("estado", "falhou"),
+            ("versao", "antiga"),
+        ]:
+            with self.subTest(campo=campo):
+                self.assertEqual(self.retomar(**{campo: valor}), "recusada")
+        self.assertEqual(self.github.efeitos, [])
+
+    def test_sem_sintese_completa_da_mesma_versao_nao_publica(self):
+        original = self.resposta
+        for campo in original._fields:
+            self.resposta = original._replace(**{campo: " "})
+            self.assertNotEqual(self.retomar(), "registrada")
+        self.resposta = None
+        self.assertEqual(self.retomar(), "aguardando")
+        self.assertEqual(self.github.efeitos, [])
+
+    def test_sem_prova_ainda_aguarda(self):
+        self.resposta = self.resposta._replace(prova=None)
+        self.assertEqual(self.retomar(), "aguardando")
+        self.assertEqual(self.github.efeitos, [])
+
+    def test_marca_copiada_ou_de_outra_versao_nao_impede_registro(self):
+        self.retomar()
+        anterior = self.github.recursos[COMENTARIOS][0]
+        anterior["user"] = {"login": "outra-pessoa"}
+        self.retomar()
+        pedido = self.github.recursos[PEDIDO]
+        pedido["body"] = "Só os totais do mês"
+        atual = entrevista.versao(pedido)
+        self.resposta = self.resposta._replace(versao=atual)
+        self.retomar(versao=atual)
+        self.assertEqual(len(self.github.efeitos), 3)
+
+    def test_mudou_durante_a_leitura_ou_depois_da_entrega(self):
+        self.github.trocar_depois(COMENTARIOS, lambda dados: dados[PEDIDO].update(body="Outro pedido"))
+        self.assertEqual(self.retomar(), "recusada")
+        self.assertEqual(self.github.efeitos, [])
+        self.github.recursos[PEDIDO]["body"] = "Preciso dos totais."
+        self.assertEqual(self.retomar(), "registrada")
+        self.github.recursos[PEDIDO]["title"] = "Outro título"
+        self.assertEqual(self.retomar(), "recusada")
+        self.assertEqual(len(self.github.efeitos), 1)
