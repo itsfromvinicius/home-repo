@@ -36,13 +36,13 @@ class Parecer(unittest.TestCase):
             [A, dict(B, depende=[1])],
             [dict(A, historias=[2, 1])],
         ):
-            self.assertEqual(escopo.conferir(SPEC, plano, self.origem), plano)
+            self.assertEqual(escopo.conferir(REPO, SPEC, [self.sim], plano), plano)
         self.assertIn("https://github.com/dona/projeto/issues/4#issuecomment-19", self.origem)
         self.assertIn(escopo.versao(SPEC), self.origem)
 
     def test_mostra_so_a_promessa_perdida_versao_e_origem(self):
         with self.assertRaises(Recusa) as erro:
-            escopo.conferir(SPEC, [A], self.origem)
+            escopo.conferir(REPO, SPEC, [self.sim], [A])
         texto = str(erro.exception)
         self.assertIn("Faltou (2): Conferir o histórico.", texto)
         self.assertNotIn("Responder uma vez.", texto)
@@ -60,7 +60,7 @@ class Parecer(unittest.TestCase):
             None,
         ):
             with self.subTest(plano=plano), self.assertRaises(Recusa):
-                escopo.conferir(SPEC, plano, self.origem)
+                escopo.conferir(REPO, SPEC, [self.sim], plano)
 
     def test_voto_ou_sim_de_outra_pessoa_nao_confirma(self):
         for comentarios in (
@@ -80,19 +80,27 @@ class Parecer(unittest.TestCase):
             with self.assertRaises(Recusa):
                 escopo.origem(REPO, {**SPEC, **mudanca}, [self.sim])
 
+    def test_divisao_completa_sem_confirmacao_desta_versao_para(self):
+        editada = {**SPEC, "body": SPEC["body"] + "!"}
+        for spec, comentarios in ((SPEC, []), (SPEC, [comentario("Prefiro A")]), (editada, [self.sim])):
+            with self.subTest(comentarios=comentarios), self.assertRaisesRegex(Recusa, escopo.confirmacao(spec)):
+                escopo.conferir(REPO, spec, comentarios, [A, B])
+
     def test_extremos_de_fatias_e_referencias(self):
         plano = [{"historias": [n], "depende": [n - 1] if n > 1 else []} for n in range(1, 102)]
         for n in (100, 101):
-            spec = {"body": "## Histórias\n" + "\n".join(f"{i}. Entrega. Prova." for i in range(1, n + 1))}
+            corpo = "## Histórias\n" + "\n".join(f"{i}. Entrega. Prova." for i in range(1, n + 1))
+            spec = {**SPEC, "body": corpo}
+            sim = [comentario(escopo.confirmacao(spec))]
             self.assertEqual(escopo.historias(spec)[0], "Entrega. Prova.")
             if n == 100:
-                self.assertEqual(escopo.conferir(spec, plano[:n], self.origem), plano[:n])
+                self.assertEqual(escopo.conferir(REPO, spec, sim, plano[:n]), plano[:n])
             else:
                 with self.assertRaises(Recusa):
-                    escopo.conferir(spec, plano, self.origem)
+                    escopo.conferir(REPO, spec, sim, plano)
         for fatia in ({"historias": [1]}, dict(A, depende=[0]), dict(A, depende=[1]), dict(A, historias=[1, 0])):
             with self.assertRaises(Recusa):
-                escopo.conferir(SPEC, [fatia, B], self.origem)
+                escopo.conferir(REPO, SPEC, [self.sim], [fatia, B])
         with self.assertRaises(Recusa):
             escopo.origem(REPO, SPEC, [comentario(self.sim["body"], "ana")])
 

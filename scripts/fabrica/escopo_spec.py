@@ -51,7 +51,8 @@ def referencias(fatia, indice, fonte):
     return fatia["historias"]
 
 
-def conferir(spec, plano, fonte):
+def conferir(repo, spec, comentarios, plano):
+    fonte = origem(repo, spec, comentarios)
     itens = historias(spec)
     if not isinstance(plano, list) or len(plano) > 100:
         raise Recusa(f"{fonte}\n\nPode rever a divisão? São no máximo 100 filhas por spec.")
