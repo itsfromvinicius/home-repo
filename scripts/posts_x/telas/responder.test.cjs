@@ -98,6 +98,7 @@ test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila com
   assert.deepEqual(cartoes(app.innerHTML), ["80"]);
   assert.doesNotMatch(app.innerHTML, /aria-labelledby="responderam"/);
   assert.match(app.innerHTML, /Nenhuma sugestão com contribuição própria confirmada/);
+  assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
 });
 
 test("destaca até três sugestões com motivo, sem perder as outras nem duplicar cartões", async (t) => {
@@ -112,6 +113,7 @@ test("destaca até três sugestões com motivo, sem perder as outras nem duplica
   assert.deepEqual(cartoes(topo), ["01", "02", "03"]);
   assert.match(topo, /&lt;antes e depois>/);
   assert.deepEqual(cartoes(demais), ["80", "04"]);
+  assert.match(app.innerHTML, /<details id="demais-sugestoes">/);
 });
 
 test("distingue os limites de minutos, horas e dias", async (t) => {
