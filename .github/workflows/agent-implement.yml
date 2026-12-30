@@ -59,6 +59,7 @@ jobs:
         if: steps.liberar.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada ticket
 
       - name: Explain an unused request

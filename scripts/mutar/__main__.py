@@ -36,8 +36,12 @@ def executar(raiz, args, no_actions):
         if not no_actions:
             raise remoto.Falhou("mutação não roda nesta máquina: rode sem --aqui, que o comando usa o Actions")
         prazo_s = min(args.prazo or aqui.PRAZO_S, aqui.PRAZO_S)
-        fatia = tuple(int(parte) for parte in args.fatia.split("/"))
-        return _gravar(args, aqui.rodar(raiz, args.base, limites=aqui.Limites(prazo_s, args.processos, fatia=fatia)))
+        try:
+            fatia = tuple(int(parte) for parte in args.fatia.split("/"))
+            limites = aqui.Limites(prazo_s, args.processos, fatia=fatia)
+        except ValueError as erro:
+            raise remoto.Falhou(f"fatia inválida: {args.fatia}") from erro
+        return _gravar(args, aqui.rodar(raiz, args.base, limites=limites))
     dados, codigo = aqui.planejar(raiz, args.base)
     if not codigo or dados["problemas"]:
         return dados
