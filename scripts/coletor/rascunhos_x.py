@@ -7,12 +7,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from scripts.aprender import modelo
-from scripts.coletor import candidatos_x, guarda, leitor_vps
+from scripts.coletor import candidatos_x, guarda, leitor_vps, selecao_x
 
 TETO_DO_DIA = 10
 VALE = timedelta(hours=24)
 EXEMPLOS = 12
 AVISA_A_PARTIR_DAS = 8
+VALIDADE_NA_ABA = timedelta(hours=24)
 NAO_SERVE_QUE_TIRA = 3
 RECUSADO = re.compile(r"https?:|www\.|@\w|#\w")
 PEDIDO = """Você prepara RASCUNHOS para o dono revisar. Nada é enviado sem o toque dele.
@@ -34,19 +35,19 @@ def _notas(pasta):
     for linha in caminho.read_text(encoding="utf-8").splitlines() if caminho.exists() else []:
         try:
             toque = json.loads(linha)
-            autor, valor = toque["autor"].lower(), {"usei": 1, "nao_serve": -1}[toque["o_que"]]
+            autor, valor = selecao_x.autor(toque), {"usei": 1, "nao_serve": -1}[toque["o_que"]]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
         notas[autor] = notas.get(autor, 0) + valor
     return notas
 
 
-def _novos(persona, agora, vistos):
+def _novos(persona, agora, vistos, registros):
     dele = candidatos_x.interesses(persona, agora)
     notas = _notas(persona / "robo-coleta")
     novos = {}
-    for r in guarda.ler(persona / "bruto/x-robo.jsonl"):
-        numero, autor = r["id"].rsplit(":", 1)[1], str(r.get("autor", "")).lower()
+    for r in registros:
+        numero, autor = r["id"].rsplit(":", 1)[1], selecao_x.autor(r)
         if r.get("secao") != "marcados" or autor == leitor_vps.DELE or numero in vistos:
             continue
         if guarda.momento(r["data"]) + VALE < agora or notas.get(autor, 0) <= -NAO_SERVE_QUE_TIRA:
@@ -84,7 +85,10 @@ def rascunhar(persona, agora, perguntar=None):
     feito = _do_dia(pasta, dia)
     restam = {tipo: TETO_DO_DIA - sum(bool(i[tipo]) for i in feito["sininho"]) for tipo in ("reply", "quote")}
     vistos = {*feito["tentados"], *_do_dia(pasta, (hoje - timedelta(days=1)).isoformat())["tentados"]}
-    novos = _novos(persona, agora, vistos)[: max(restam.values())]
+    registros = guarda.ler(persona / "bruto/x-robo.jsonl")
+    novos = selecao_x.intercalar(
+        _novos(persona, agora, vistos, registros), feito["tentados"], registros, max(restam.values())
+    )
     if not novos:
         return 0
     pedido = PEDIDO + json.dumps(_material(persona, novos), ensure_ascii=False)
@@ -131,21 +135,29 @@ def rascunhar(persona, agora, perguntar=None):
     return entraram
 
 
+def _depois_do_aviso(item, anterior):
+    try:
+        return guarda.momento(item["rascunhado_em"]) > guarda.momento(anterior["quando"])
+    except (KeyError, ValueError, AttributeError):
+        return True
+
+
 def avisar(persona, agora):
     pasta = guarda.pasta_privada(persona / "robo-coleta")
     local = leitor_vps.dia_dele(persona, agora)
     if local.hour < AVISA_A_PARTIR_DAS:
         return 0
-    frescos = [
-        i["id"]
+    frescos = {
+        i["id"]: i
         for dia in (local.date() - timedelta(days=1), local.date())
         for i in _do_dia(pasta, dia.isoformat())["sininho"]
-        if guarda.momento(i["publicado_em"]) + VALE >= agora
-    ]
-    avisados = set(leitor_vps._ler_json(pasta / "aviso.json").get("avisados", []))
-    novos = [numero for numero in frescos if numero not in avisados]
+        if guarda.momento(i["publicado_em"]) + VALIDADE_NA_ABA > agora
+    }
+    anterior = leitor_vps._ler_json(pasta / "aviso.json")
+    avisados = set(anterior.get("avisados", []))
+    novos = [n for n, item in frescos.items() if n not in avisados and _depois_do_aviso(item, anterior)]
     if novos:
-        aviso = {"quando": agora.isoformat(), "ids": novos, "avisados": frescos}
+        aviso = {"quando": agora.isoformat(), "ids": novos, "avisados": list(frescos)}
         guarda.trocar(pasta / "aviso.json", json.dumps(aviso, indent=1))
     return len(novos)
 

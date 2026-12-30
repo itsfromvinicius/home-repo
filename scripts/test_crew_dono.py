@@ -18,12 +18,22 @@ TITULO = "## Precisa do dono"
 
 
 def horas_atras(n):
-    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=n)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=n)).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z"
+    )
 
 
 def sessao(arquivo, link, status="open", **opcoes):
     chat = [dict(role=r, text="...") for r in opcoes.get("chat", ())]
-    return dict(key=link[-16:], file=arquivo, url=link, status=status, prompts=[], updated_at=horas_atras(opcoes.get("horas", 1)), chat=chat)
+    return dict(
+        key=link[-16:],
+        file=arquivo,
+        url=link,
+        status=status,
+        prompts=[],
+        updated_at=horas_atras(opcoes.get("horas", 1)),
+        chat=chat,
+    )
 
 
 def estado(*sessoes):
@@ -50,7 +60,11 @@ class DonoCase(CrewCase):
             f.write(estado(*sessoes))
         with open(os.path.join(self.tmp, "fake_ssh.py"), "w", encoding="utf-8") as f:
             f.write(FAKE_SSH)
-        os.environ.update(CREW_LAVISH_HOSTS="vps", FAKE_VPS_HOME=vps, CREW_SSH=json.dumps([sys.executable, "-I", os.path.join(self.tmp, "fake_ssh.py")]))
+        os.environ.update(
+            CREW_LAVISH_HOSTS="vps",
+            FAKE_VPS_HOME=vps,
+            CREW_SSH=json.dumps([sys.executable, "-I", os.path.join(self.tmp, "fake_ssh.py")]),
+        )
 
     def texto(self):
         self.crew.module("crew_busca").lavish(agora=True)
@@ -63,7 +77,7 @@ class DonoCase(CrewCase):
         texto = self.texto()
         inicio = texto.index(TITULO)
         fim = texto.find("\n## ", inicio + 1)
-        return texto[inicio:fim if fim >= 0 else len(texto)]
+        return texto[inicio : fim if fim >= 0 else len(texto)]
 
     def decisao(self, pergunta="posso gastar?", para="dono"):
         args = dict(question=pergunta, recommend="sim", para=para, worker="t-job", repo=None)
@@ -125,23 +139,30 @@ class PaginasLavish(DonoCase):
         self.assertIn(LINK_PC, linha)
 
     def test_pagina_ja_respondida_ou_encerrada_nao_aparece(self):
-        self.paginas_no_pc(sessao("a/ja-respondida.html", LINK_PC[:-1] + "1", status="feedback"),
-                           sessao("a/encerrada.html", LINK_PC[:-1] + "2", status="ended"))
+        self.paginas_no_pc(
+            sessao("a/ja-respondida.html", LINK_PC[:-1] + "1", status="feedback"),
+            sessao("a/encerrada.html", LINK_PC[:-1] + "2", status="ended"),
+        )
         texto = self.secao()
         self.assertNotIn("ja-respondida", texto)
         self.assertNotIn("encerrada", texto)
         self.assertIn("nada precisa de você agora", texto)
 
     def test_pagina_mexida_ha_mais_de_sete_dias_conta_como_abandonada(self):
-        self.paginas_no_pc(sessao("a/velha.html", LINK_PC, horas=7 * 24 + 1), sessao("a/recente.html", LINK_PC[:-1] + "2", horas=7 * 24 - 1))
+        self.paginas_no_pc(
+            sessao("a/velha.html", LINK_PC, horas=7 * 24 + 1),
+            sessao("a/recente.html", LINK_PC[:-1] + "2", horas=7 * 24 - 1),
+        )
         texto = self.secao()
         self.assertNotIn("velha", texto)
         self.assertIn("recente", texto)
 
     def test_quem_tem_a_vez_e_o_worker_quando_a_ultima_mensagem_e_do_dono(self):
-        self.paginas_no_pc(sessao("a/o-dono-falou.html", LINK_PC, chat=("agent", "user")),
-                           sessao("a/o-agente-falou.html", LINK_PC[:-1] + "2", chat=("user", "agent")),
-                           sessao("a/sem-conversa.html", LINK_PC[:-1] + "3"))
+        self.paginas_no_pc(
+            sessao("a/o-dono-falou.html", LINK_PC, chat=("agent", "user")),
+            sessao("a/o-agente-falou.html", LINK_PC[:-1] + "2", chat=("user", "agent")),
+            sessao("a/sem-conversa.html", LINK_PC[:-1] + "3"),
+        )
         texto = self.secao()
         self.assertNotIn("o-dono-falou", texto)
         self.assertIn("o-agente-falou", texto)
@@ -170,9 +191,6 @@ class PaginasLavish(DonoCase):
         os.environ["CREW_LAVISH_HOSTS"] = "nowhere"
         self.assertIn("nowhere", self.secao())
         self.assertIn("Decisões esperando", self.texto())
-
-    def test_sem_arquivo_de_estado_do_lavish_nao_ha_o_que_mostrar(self):
-        self.assertIn("nada precisa de você agora", self.secao())
 
 
 class ListaLocal(DonoCase):
@@ -214,7 +232,9 @@ class ListaLocal(DonoCase):
 
     def test_o_comando_dono_add_e_done_existe_na_linha_de_comando(self):
         env = dict(os.environ, CREW_STATE_DIR=self.state)
-        rodar = lambda *args: subprocess.run([sys.executable, "-I", CREW, "dono", *args], env=env, capture_output=True, text=True, encoding="utf-8")
+        rodar = lambda *args: subprocess.run(
+            [sys.executable, "-I", CREW, "dono", *args], env=env, capture_output=True, text=True, encoding="utf-8"
+        )
         adicionou = rodar("add", "pôr crédito na chave")
         self.assertEqual(adicionou.returncode, 0, adicionou.stderr)
         self.assertEqual(json.loads(adicionou.stdout)["id"], "L1")

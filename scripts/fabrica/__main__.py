@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-from scripts.fabrica import medicao, retrabalho, retro
+from scripts.fabrica import changelog, medicao, retrabalho, retro
 from scripts.fabrica.ensaio import ensaiar
 from scripts.fabrica.etiqueta import (
     ETIQUETA,
@@ -40,6 +40,8 @@ USO = """A fábrica do home-repo nos outros repositórios.
                       exceções, tempo parado, aceite e intervenções do recorte (UTC, --ate fica de fora); só lê
   retrabalho --desde <data> --ate <data>
                       consertos, idade e origem das linhas, devoluções e frentes das PRs mescladas; só lê
+  changelog <AAAA-MM-DD>
+                      entregas do dia (Fortaleza) por projeto, frente e tipo, e pedidos sem par; só lê
 
 Para voltar atrás: desfaça a mudança por PR no home-repo (git revert) e rode andar de novo."""
 
@@ -75,6 +77,7 @@ def ler_argumentos(argv):
     volta = comandos.add_parser("retrabalho")
     volta.add_argument("--desde", required=True, type=medicao.instante)
     volta.add_argument("--ate", required=True, type=medicao.instante)
+    comandos.add_parser("changelog").add_argument("dia", type=dt.date.fromisoformat)
     return analisador.parse_args(argv)
 
 
@@ -106,7 +109,7 @@ def medir(args):
     print(json.dumps(medida, ensure_ascii=False) if args.json else medicao.texto(medida))
 
 
-def relatar_retro(args):
+def olhar_retro(args):
     print(retro.texto(retro.consolidar(retro.carregar(args.entrada), args.desde, args.ate)))
 
 
@@ -115,14 +118,18 @@ def relatar_retrabalho(args):
     print(retrabalho.texto(medida))
 
 
-RELATORIOS = {"medir": medir, "retro": relatar_retro, "retrabalho": relatar_retrabalho}
+def relatar_o_dia(args):
+    print(changelog.gerar(args.dia))
+
+
+SO_LEEM = {"medir": medir, "retro": olhar_retro, "retrabalho": relatar_retrabalho, "changelog": relatar_o_dia}
 
 
 def main(argv=None):
     args = ler_argumentos(argv)
     try:
-        if args.comando in RELATORIOS:
-            RELATORIOS[args.comando](args)
+        if args.comando in SO_LEEM:
+            SO_LEEM[args.comando](args)
             return 0
         if args.comando == "ligar" and args.agente:
             ensaiar_agente(args.repo, args.etiqueta, sys.stdout)

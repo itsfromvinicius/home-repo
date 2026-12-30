@@ -115,6 +115,26 @@ class Entrada(unittest.TestCase):
             self.assertRegex(motivo, r"\Amotivo=\S[^\n]+\n\Z" if liberado == "liberado=" else r"\A\Z")
             return f"{liberado}\n"
 
+    def pedido_de_implementacao(self, corpo):
+        issue = {**ISSUE, "body": corpo}
+        return {"action": "labeled", "label": {"name": "agent:implement"}, "issue": issue, "sender": DONO}
+
+    def test_onde_em_pasta_vedada_e_recusado_como_na_1072(self):
+        for corpo, caminho, pasta in (
+            ("## O quê\n\nOnde: `scripts/freios/links.py`.\n", "scripts/freios/links.py", "scripts/freios/"),
+            ("Onde: .githooks/pre-commit", ".githooks/pre-commit", ".githooks/"),
+        ):
+            with self.subTest(caminho=caminho), mock.patch("builtins.print") as aviso:
+                self.assertEqual("liberado=\n", self.liberado(self.pedido_de_implementacao(corpo)))
+                recado = aviso.call_args.args[0]
+                for trecho in (caminho, f"não altera `{pasta}`", "agente da VPS"):
+                    self.assertIn(trecho, recado)
+
+    def test_ticket_sem_onde_continua_entrando(self):
+        for corpo in ("Cita scripts/freios/links.py na prosa.", None, "Onde: scripts/fabrica/entrada.py"):
+            with self.subTest(corpo=corpo):
+                self.assertEqual("liberado=sim\n", self.liberado(self.pedido_de_implementacao(corpo)))
+
     def test_liberar_junta_quem_etiquetou_autor_e_chave(self):
         evento = {"action": "labeled", "label": {"name": "agent:implement"}, "issue": ISSUE, "sender": DONO}
         self.assertEqual("liberado=sim\n", self.liberado(evento))

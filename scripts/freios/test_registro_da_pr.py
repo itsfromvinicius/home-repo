@@ -382,7 +382,9 @@ class Categoria(unittest.TestCase):
 
     def test_duas_linhas(self):
         self.falha("Categoria: freio\nCategoria: plano", "mais de uma linha de categoria (freio e plano)")
-        self.falha("Categoria: freio\nCategoria: freio", "mais de uma linha de categoria")
+        self.falha("Categoria: freio\nCategoria:", "mais de uma linha de categoria")
+        self.falha("Categoria: freio\nCategoria: FREIO", "mais de uma linha de categoria")
+        self.assertTrue(self.conferir("Categoria: freio\n**Categoria:** freio")[0])
 
     def test_valor_fora_da_lista(self):
         self.falha("Categoria: melhoria", 'a categoria "melhoria" não está na lista')

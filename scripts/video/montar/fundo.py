@@ -19,7 +19,11 @@ def no_fundo(a, fundo, folga):
         out[..., :3][perto] = fundo
         return out
     f = np.asarray(fundo, dtype=np.int16)
-    perto = cv2.inRange(np.ascontiguousarray(a), np.clip(f - folga, 0, 255).astype(np.uint8), np.clip(f + folga, 0, 255).astype(np.uint8))
+    perto = cv2.inRange(
+        np.ascontiguousarray(a),
+        np.clip(f - folga, 0, 255).astype(np.uint8),
+        np.clip(f + folga, 0, 255).astype(np.uint8),
+    )
     out = a.copy()
     cv2.copyTo(_liso(a.shape, tuple(int(v) for v in f)), perto, out)
     return out
@@ -28,7 +32,3 @@ def no_fundo(a, fundo, folga):
 def imagem_no_fundo(im, fundo, folga):
     modo = "RGBA" if im.mode == "RGBA" else "RGB"
     return Image.fromarray(no_fundo(np.asarray(im.convert(modo)), fundo, folga), modo)
-
-
-def fundo_do_mapa(pd):
-    return list(pd.mapa.fundo)
