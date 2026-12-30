@@ -41,7 +41,7 @@ function linha(p, texto, onde, toca) {
     notas.map((n) => n.trecho.split("\n").at(-1)),
   );
   const pintada = novo ? `<mark>${dentro}</mark>` : dentro;
-  if (!texto.trim()) return '<i class="vao"></i>';
+  if (!texto.trim()) return '<p class="vao"></p>';
   if (!toca) return `<span class="linha">${pintada}</span>`;
   const bilhetes = notas.map((n) => bilhete(p, n, n.trecho === texto ? "" : citado(n))).join("");
   return `<span class="linha" role="button" tabindex="0" data-a="anotar" data-id="${limpo(p.id)}" data-onde="${onde}">${pintada}</span>${bilhetes}`;

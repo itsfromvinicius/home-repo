@@ -20,6 +20,7 @@ MARCAR = """([de, ate]) => {
 
 class Anotar(Tela):
     def setUp(self):
+        self.enterContext(patch("scripts.agy_contas.espera", return_value=None))
         super().setUp()
         self.lembrar("api")
         self.versao(texto=TEXTO)
@@ -55,6 +56,11 @@ class Anotar(Tela):
         self.pagina.wait_for_function("!document.querySelector('#app').inert")
         aviso, tela = (self.pagina.locator(s).bounding_box() for s in ("#aviso", "#app"))
         self.assertLessEqual(aviso["y"] + aviso["height"], tela["y"] + 1)
+        largura, altura = self.pagina.evaluate("[innerWidth, innerHeight]")
+        self.assertGreaterEqual(aviso["x"], 0)
+        self.assertGreaterEqual(aviso["y"], 0)
+        self.assertLessEqual(aviso["x"] + aviso["width"], largura)
+        self.assertLessEqual(aviso["y"] + aviso["height"], altura)
 
     def tres(self):
         self.anotar(LINHAS[0], "gancho fraco aqui")

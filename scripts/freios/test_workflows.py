@@ -97,13 +97,10 @@ class WorkflowFreios(unittest.TestCase):
         self.assertIn("python -m playwright install --with-deps chromium webkit", job)
         self.assertIn("PARTE: ${{ matrix.parte }}/3\n", job)
         self.assertIn("parte: [1, 2, 3]\n", job)
-        self.assertIn("python -m unittest -v scripts.freios.navegador 2>&1 | tee", job)
-        self.assertIn(
-            'strace -f --seccomp-bpf -y -e trace=open,openat,openat2 -o "$RUNNER_TEMP/abriu.txt" python -m unittest',
-            job,
-        )
-        self.assertIn('python -m scripts.freios.navegador "$RUNNER_TEMP/abriu.txt"\n          ! grep -E', job)
-        self.assertIn("command -v strace || sudo apt-get install -y strace", job)
+        comando = "python -m scripts.freios.aberturas python -m unittest -v scripts.freios.navegador"
+        self.assertEqual(job.count("python -m unittest"), 1)
+        self.assertIn(comando + ' 2>&1 | tee "$RUNNER_TEMP/posts_x.txt"\n          ! grep -E', job)
+        self.assertNotIn("strace", job)
         self.assertIn("        shell: bash\n", job)
         self.assertIn('! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"', job)
         self.assertNotIn("continue-on-error", self.texto)

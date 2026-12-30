@@ -25,6 +25,8 @@ class Responder(Tela):
     item, escrever, anotado = ComRascunhos.item, ComRascunhos.escrever, ComRascunhos.anotado
 
     def setUp(self):
+        if self._testMethodName == "test_outras_ideias_e_sem_alvo_tem_fundo_proprio":
+            self.APARELHO = {**self.APARELHO, "service_workers": "block"}
         super().setUp()
         self.escrever(
             self.item("2006000000000000001", 1, texto=COISA),

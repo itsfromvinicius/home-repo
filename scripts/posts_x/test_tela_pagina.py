@@ -239,8 +239,12 @@ class NoCelular(Tela):
         self.assertIsNone(self.estado_na_fila())
 
     def test_postar_agora_conta_deixa_desistir_sai_uma_vez_e_confere(self):
+        texto = "First line.\n\nThird line."
+        self.versao(texto=texto, imagem="")
         self.lembrar("api")
         self.abrir()
+        previa = self.pagina.locator(".papel .x .texto").first.inner_text()
+        self.assertEqual(previa, texto)
         self.tocar("quando")
         self.tocar("usarAgora")
         self.ve(".ordem", "Sai agora pela API")
@@ -255,6 +259,7 @@ class NoCelular(Tela):
         self.tocar("agora")
         self.pagina.wait_for_selector("#folha >> text=No ar", timeout=15000)
         self.assertEqual(len(self.x.no_ar), 1)
+        self.assertEqual(self.x.no_ar[0]["text"], previa)
         self.foto("9-no-ar")
         self.tocar("fechar")
         self.abrir_o("a")
