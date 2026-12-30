@@ -222,7 +222,9 @@ def _impedido(pasta, numero, ficha):
     if fila.com(fila.ler(pasta), "duvida") or _em_fase(pasta, ("duvida",)):
         return "há um post em dúvida, e nada sai até a gente conferir"
     post = revisar._achar(revisar.ler(pasta), numero)
-    if post["estado"] in ("recusado", "mudando") or marcar.selo_da_tela(pasta, post["versoes"][-1]) != ficha["selo"]:
+    if "ideia_id" in post and (post["estado"] != "aprovado" or revisar.aviso_texto(post["versoes"][-1])):
+        return "a ideia precisa de nova aprovação"
+    if post["estado"] in ("recusado", "mudando") or marcar.selo_do_cartao(pasta, post) != ficha["selo"]:
         return "o post mudou depois do seu toque"
     if _thread_sem_prova(pasta, post["versoes"][-1]):
         return destino.THREAD_SEM_PROVA
@@ -427,7 +429,7 @@ def _conferir_post(pasta, numero, pedido):
     post = revisar._achar(revisar.ler(pasta), numero)
     if post["estado"] not in ("aprovado", "para revisar"):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
-    marcar._conferir_tela(pasta, post["versoes"][-1], pedido["selo"], robo=True)
+    marcar._conferir_tela(pasta, post, pedido, robo=True)
     if revisar.tem_video(post["versoes"][-1]) and (defeito := vps_video.defeito_de(vps_partes.ler(pasta, numero))):
         raise revisar.Recusa(f"{defeito}. Nada foi enviado")
     if _thread_sem_prova(pasta, post["versoes"][-1]):
@@ -438,10 +440,11 @@ def _conferir_post(pasta, numero, pedido):
 
 def _aprovar(pasta, numero, pedido, post):
     if post["estado"] == "para revisar":
-        revisar.agir(pasta, "aprovar", {"id": numero, "versao": pedido.get("versao")})
+        revisar.agir(pasta, "aprovar", pedido)
     selo_robo = _selo_do_robo(pasta, numero)
-    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero)["versoes"][-1], pedido["selo"], robo=True)
-    return selo_robo
+    marcar._conferir_tela(pasta, revisar._achar(revisar.ler(pasta), numero), pedido, robo=True)
+    origem = {"ideia_id": post["ideia_id"], "versao": post["versoes"][-1]["n"]} if "ideia_id" in post else {}
+    return origem | {"selo_robo": selo_robo, "selo": pedido["selo"]}
 
 
 def _abrir(pasta, numero, pedido):
@@ -451,11 +454,9 @@ def _abrir(pasta, numero, pedido):
     vaga = checks.vaga(vista, numero, len(marcar.partes_de(post["versoes"][-1])))
     if not vaga["agora"]:
         raise revisar.Recusa(f"há outro post perto demais (30 minutos entre eles). Toque de novo às {vaga['hora']}")
-    selo_robo = _aprovar(pasta, numero, pedido, post)
-    ficha = {
+    ficha = _aprovar(pasta, numero, pedido, post)
+    ficha |= {
         "fase": "esperando",
-        "selo": pedido["selo"],
-        "selo_robo": selo_robo,
         "desde": _agora().isoformat(),
         "onde": destino.ONDE,
     }
@@ -481,16 +482,14 @@ def _marcar_hora(pasta, numero, pedido):
     partes = len(marcar.partes_de(post["versoes"][-1]))
     if not checks.cabe(checks.de_agora(pasta, fila.ler(pasta)), numero, partes, quando):
         raise revisar.Recusa("esse horário não dá: outro post a menos de 30 minutos, ou o dia já está cheio")
-    selo_robo = _aprovar(pasta, numero, pedido, post)
+    ficha = _aprovar(pasta, numero, pedido, post)
     marcar.tirar(pasta, numero)
     with guarda.tranca(pasta):
         _anular(pasta, anterior.get("pedido"))
-    ficha = {
+    ficha |= {
         "barra": revisar.selo_da_barra(pasta, numero),
         "pedido": uid,
         "fase": "marcado",
-        "selo": pedido["selo"],
-        "selo_robo": selo_robo,
         "quando": quando.isoformat(),
         "onde": destino.ONDE,
     }

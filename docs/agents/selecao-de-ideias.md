@@ -22,4 +22,12 @@ journalctl --user -u meus-posts.service -g 'outras-ideias decisao='
 
 `caixa-de-ideias/hoje.json` guarda a seleção e fica fora da caixa de decisões. O dia segue o fuso dos Posts. Reabrir conserva o fim do dia. **Ver mais 5** inicia outra seleção apenas por escolha explícita, sem repetir os cartões daquele dia. Nenhuma ideia é recusada ou apagada por essa escolha.
 
-Não há migração. Para reverter, retorne ao executável anterior e deixe `ideias.json` intocado.
+## Da ideia até o envio
+
+O aceite inicia a escrita. Mesmo após a checagem editorial, o cartão aguarda a escolha de quem publica. **Marcar** confirma o conteúdo e reserva o horário. **Postar agora** confirma o conteúdo para saída imediata. Ambos dependem da identificação do aparelho pelo servidor. A votação antiga não serve para esses cartões.
+
+Para cada tentativa, a fila guarda o identificador da sugestão, o cartão de revisão, o número da versão e a impressão digital do conjunto. Entram no cálculo a procedência, os identificadores, os textos, o conteúdo dos arquivos e as anotações da barra. Há duas comparações: na entrada da agenda e na saída. Um comentário ou uma edição pede nova confirmação.
+
+Quando falta confirmação do destino, os próximos posts aguardam. Verifique a conta antes de liberar a fila, sem reenviar manualmente. Os testes em `scripts/posts_x/test_envio_ideia.py` substituem a rede social por um servidor local.
+
+Não há migração. Antes de voltar ao executável anterior, pare o envio e retire da agenda os posts vindos de ideias: a versão anterior não reconhece o novo selo. Preserve a caixa, a revisão e a fila, inclusive os casos em dúvida.

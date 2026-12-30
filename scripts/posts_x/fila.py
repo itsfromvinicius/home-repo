@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from scripts.coletor import guarda
-from scripts.posts_x import texto
+from scripts.posts_x import dono, texto
 from scripts.posts_x.caminho import eh_video
 
 PASTA = Path.home() / "video-dados/persona/posts"
@@ -50,7 +50,9 @@ def rede_de(dados):
 
 
 def com(estado, *situacoes, rede=DO_X):
-    return sorted((p for p in estado["posts"] if p["estado"] in situacoes and rede_de(p) == rede), key=lambda p: p["quando"])
+    return sorted(
+        (p for p in estado["posts"] if p["estado"] in situacoes and rede_de(p) == rede), key=lambda p: p["quando"]
+    )
 
 
 def achar(estado, numero):
@@ -93,12 +95,19 @@ def anexo_da_parte(post, pasta, indice):
 
 
 def selo(partes, anexo=None, origem=None, segundo=None):
-    conteudo = [partes, _digesto(anexo), origem] + ([] if segundo is None else [_digesto(segundo)])
+    return selo_dos_resumos(partes, _digesto(anexo), origem, _digesto(segundo))
+
+
+def selo_dos_resumos(partes, anexo, origem, segundo):
+    conteudo = [partes, anexo, origem] + ([] if segundo is None else [segundo])
     return hashlib.sha256(json.dumps(conteudo, ensure_ascii=False).encode()).hexdigest()
 
 
 def selo_do_post(post, partes, pasta):
-    return selo(partes, anexo_de(post, pasta), post.get("origem"), anexo_da_parte(post, pasta, 1))
+    origem = post.get("origem")
+    if "ideia_id" in post:
+        origem = [origem, post["ideia_id"], post.get("revisao"), post.get("versao"), post.get("barra")]
+    return selo(partes, anexo_de(post, pasta), origem, anexo_da_parte(post, pasta, 1))
 
 
 def nome_do_pedido(post):
@@ -175,6 +184,8 @@ def _reprovar(post):
 
 
 def aprovar(post, partes, pasta, agora):
+    if "ideia_id" in post and not dono.pelo_aparelho():
+        return "só o dono pode aprovar este texto em Meus Posts"
     achados = _achados(post, partes)
     if post.get("origem") not in ORIGENS:
         achados.append("sem a origem do rascunho")
@@ -287,7 +298,9 @@ def _parar_tudo(soltas, pasta):
 
 def aplicar_votos(estado, votos, pasta, agora):
     soltas, dados = _separar(votos)
-    avisos = _parar_tudo(soltas, pasta) + [f"linha de voto sem número de post, não valeu: {linha[:60]}" for linha in soltas]
+    avisos = _parar_tudo(soltas, pasta) + [
+        f"linha de voto sem número de post, não valeu: {linha[:60]}" for linha in soltas
+    ]
     for numero, linhas in dados.items():
         post, aviso = _destino(estado, numero, linhas)
         if post:
@@ -333,5 +346,7 @@ def escolher_caminho(estado, nome, numero=None):
         return
     post = achar(estado, numero)
     if post["estado"] not in VOTAVEIS:
-        raise ValueError(f"{numero} está {post['estado']}: só troca de caminho depois de provado que não saiu (use retomar)")
+        raise ValueError(
+            f"{numero} está {post['estado']}: só troca de caminho depois de provado que não saiu (use retomar)"
+        )
     post["caminho"] = nome

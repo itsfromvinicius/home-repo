@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.coletor import guarda
-from scripts.posts_x import caminho, destino, fila, saiu, texto, vps_video
+from scripts.posts_x import caminho, destino, dono, fila, saiu, texto, vps_video
 
 PAGINA = Path(__file__).with_name("revisar.html")
 MAIOR_IMAGEM = 5 * 1024 * 1024
@@ -166,9 +166,40 @@ def _achar(dados, numero):
     raise Recusa("não achei este post")
 
 
-def ainda_aprovado(pasta, numero, versao):
-    post = next((p for p in ler(pasta)["posts"] if p["id"] == numero), None)
-    return bool(post) and post["estado"] == "aprovado" and post["versoes"][-1]["n"] == versao
+def _resumo(pasta, parte):
+    if not parte or not parte["imagem"]:
+        return None
+    arquivo = pasta / "revisar/img" / parte["imagem"]
+    if not arquivo.is_file():
+        return parte["imagem"]
+    with arquivo.open("rb") as aberto:
+        return hashlib.file_digest(aberto, "sha256").hexdigest()
+
+
+def selo_da_ideia(pasta, post):
+    versao = post["versoes"][-1]
+    fonte = fila.PRIVADA if post.get("marca") else "aberta"
+    origem = [fonte, post["ideia_id"], post["id"], versao["n"], selo_da_barra(pasta, post["id"])]
+    partes = [texto.composto(frase) for frase in textos_de(versao)]
+    return fila.selo_dos_resumos(partes, _resumo(pasta, versao), origem, _resumo(pasta, versao.get("resposta")))
+
+
+def conferir_sim(pasta, post, pedido):
+    if "ideia_id" not in post:
+        return
+    if not dono.pelo_aparelho():
+        raise Recusa("só o dono pode aprovar este texto em Meus Posts")
+    if post["estado"] not in ("aprovado", "para revisar") or pedido.get("selo") != selo_da_ideia(pasta, post):
+        raise Recusa("abra o cartão e confira de novo a versão atual antes de confirmar")
+
+
+def ainda_aprovado(pasta, entrada):
+    post = next((p for p in ler(pasta)["posts"] if p["id"] == entrada["revisao"]), None)
+    if not post or post["estado"] != "aprovado" or post["versoes"][-1]["n"] != entrada["versao"]:
+        return False
+    if "ideia_id" not in post:
+        return "ideia_id" not in entrada
+    return not aviso_texto(post["versoes"][-1]) and selo_da_ideia(pasta, post) == entrada["selo"]
 
 
 def aviso_texto(versao):
@@ -342,6 +373,7 @@ def _conferir_que_pode_sair(pasta, versao):
 
 
 def _aprovar(pasta, post, pedido):
+    conferir_sim(pasta, post, pedido)
     _conferir_vivo(post)
     pela_metade = conferir_que_nao_saiu(pasta, post)
     versao = _conferir_base(post, pedido)

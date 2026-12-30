@@ -95,7 +95,7 @@ def _pode(pasta, pedido, estados=("aprovado",)):
     cru = next((p["estado"] for p in revisar.ler(pasta)["posts"] if p["id"] == numero), None)
     if cru not in estados or _ja_foi(post, marcar.agenda_de(fila.ler(pasta), numero)):
         raise revisar.Recusa("este post não está aprovado, ou já saiu")
-    if pedido.get("selo") != marcar.selo_da_tela(pasta, post["versoes"][-1]):
+    if pedido.get("selo") != marcar.selo_do_cartao(pasta, post):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 
 
@@ -210,7 +210,7 @@ def _botoes(pasta, post, tela, marcado):
     ocultos = {
         "id": post["id"],
         "versao": versao["n"],
-        "selo": marcar.selo_da_tela(pasta, versao),
+        "selo": marcar.selo_do_cartao(pasta, post),
         "nonce": tela["nonce"],
     }
     campos = "".join(f'<input type="hidden" name="{n}" value="{html.escape(str(v))}">' for n, v in ocultos.items())

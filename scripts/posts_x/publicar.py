@@ -61,7 +61,14 @@ class Rodada:
 
     def anotar(self, post, situacao, **mais):
         indice = len(post["enviados"])
-        anotacao = {"post": post["id"], "parte": indice, "chave": texto.igual(post["partes"][indice]), "peca": post.get("peca")}
+        anotacao = {
+            "post": post["id"],
+            "parte": indice,
+            "chave": texto.igual(post["partes"][indice]),
+            "peca": post.get("peca"),
+        }
+        if "ideia_id" in post:
+            anotacao.update({chave: post[chave] for chave in ("ideia_id", "revisao", "versao", "selo")})
         quando = self.relogio() if self.relogio else self.agora
         anotacao |= {"quando": quando.isoformat(), "situacao": situacao, **mais}
         self.estado["registro"].append(anotacao)
@@ -79,7 +86,9 @@ class Rodada:
                 post["estado"] = "parado" if post["enviados"] else "rascunho"
                 post.pop("toque", None)
                 post["aviso"] = f"passou {horas} h do horário sem sair"
-                avisos.append(f"post {post['id']} passou {horas} h do horário sem sair: precisa de um novo sim ({fila.nome_do_pedido(post)})")
+                avisos.append(
+                    f"post {post['id']} passou {horas} h do horário sem sair: precisa de um novo sim ({fila.nome_do_pedido(post)})"
+                )
         return avisos
 
     def liberado(self, post):
@@ -119,12 +128,12 @@ class Rodada:
 
     def mudou_depois_do_sim(self, post):
         if not post.get("revisao"):
-            return ""
+            return "sem a revisão da ideia" if "ideia_id" in post else ""
         try:
             barra = revisar.selo_da_barra(self.pasta, post["revisao"])
         except (OSError, ValueError):
             return "não consegui ler as suas anotações da barra"
-        if barra != post.get("barra") or not revisar.ainda_aprovado(self.pasta, post["revisao"], post["versao"]):
+        if barra != post.get("barra") or not revisar.ainda_aprovado(self.pasta, post):
             return "o post mudou ou ganhou comentário depois do seu sim"
         return ""
 
@@ -286,7 +295,9 @@ class Rodada:
         return avisos
 
     def tirar_a_duvida(self, post, ja_saiu):
-        abertas = [r for r in self.estado["registro"] if r["post"] == post["id"] and r["situacao"] in ("tentando", "duvida")]
+        abertas = [
+            r for r in self.estado["registro"] if r["post"] == post["id"] and r["situacao"] in ("tentando", "duvida")
+        ]
         if not abertas:
             return ""
         anotacao = abertas[-1]
