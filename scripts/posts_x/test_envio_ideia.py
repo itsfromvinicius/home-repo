@@ -12,7 +12,7 @@ from scripts.posts_x.test_app import Morreu, PNG
 from scripts.posts_x.test_caminhos_e_checks import DoApp
 
 
-class EnvioDaIdeia(DoApp):
+class ComIdeia(DoApp):
     def setUp(self):
         super().setUp()
         self.ident = ideias.anotar(self.pasta, "Synthetic idea")
@@ -63,6 +63,8 @@ class EnvioDaIdeia(DoApp):
         self.tocar_app("agendar", pedido)
         return pedido
 
+
+class EnvioDaIdeia(ComIdeia):
     def test_ideia_nao_aprova_texto_nem_checagem_autoriza_envio(self):
         self.assertEqual(self.dados(self.ident)["estado"], "para revisar")
         self.tocar_app("agora", self.visto(), 409)

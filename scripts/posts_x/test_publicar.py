@@ -148,6 +148,26 @@ class OQueSai(Base):
 
 
 class NuncaDuasVezes(Base):
+    def test_confirmar_uma_tentativa_nao_resolve_a_de_outro_post(self):
+        a, b = self.por("First attempt"), self.por("Second attempt")
+        for alvo, outro in ((a, b), (b, a)):
+            estado = fila.ler(self.pasta)
+            rodada = publicar.Rodada(estado, self.pasta, AGORA, {"api": self.api})
+            for numero in (alvo, outro):
+                post = fila.achar(estado, numero)
+                post["estado"] = "duvida"
+                rodada.anotar(post, "duvida", caminho="api")
+            rodada.anotar(fila.achar(estado, alvo), "nao_saiu", caminho="api")
+            publicar.retomar(rodada, alvo, ja_saiu="123")
+            resolvida, pendente, fechada = estado["registro"]
+            self.assertEqual((resolvida["situacao"], resolvida["id"]), ("saiu", "123"))
+            self.assertEqual(pendente["situacao"], "duvida")
+            self.assertNotIn("id", pendente)
+            self.assertEqual(fechada["situacao"], "nao_saiu")
+            self.assertEqual(fila.achar(estado, outro)["estado"], "duvida")
+            self.assertEqual(fila.achar(estado, alvo)["enviados"], ["123"])
+            self.assertEqual(self.x.pedidos, [])
+
     def test_o_que_ele_ja_postou_na_mao_nao_sai_de_novo(self):
         numero = self.por("um", imagem=self.png())
         self.x.agora = AGORA - timedelta(minutes=20)
@@ -253,7 +273,9 @@ class NuncaDuasVezes(Base):
 
         self.site.publicar = publicar_e_desligar
         avisos = self.rodar()
-        self.assertEqual((self.site.enviados, self.post(numero)["estado"], self.post(numero)["enviados"]), (["um"], "parado", ["s1"]))
+        self.assertEqual(
+            (self.site.enviados, self.post(numero)["estado"], self.post(numero)["enviados"]), (["um"], "parado", ["s1"])
+        )
         self.assertIn("LIGADO-site", avisos[0])
         self.assertIn("1 de 3 no ar", avisos[0])
         (self.pasta / "LIGADO-site").touch()
