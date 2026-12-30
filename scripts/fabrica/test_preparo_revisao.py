@@ -121,6 +121,21 @@ class ArvoreSeparada(unittest.TestCase):
         for pasta, valor in ((self.base, "base"), (self.pr, "proposta")):
             self.assertEqual((pasta / "scripts/freios/requirements.txt").read_text(encoding="utf-8"), valor)
 
+    def test_revisor_grava_commit_sem_escrever_fora_da_proposta(self):
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        gits = self.git("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", pasta=self.pr)
+        self.assertEqual(set(gits.splitlines()), {str(self.pr / ".git")})
+        pastas = [self.base, *(p for p in self.base.rglob("*") if p.is_dir() and not p.is_symlink())]
+        for pasta in pastas:
+            self.addCleanup(pasta.chmod, pasta.stat().st_mode)
+        for pasta in pastas:
+            pasta.chmod(0o555)
+        (self.pr / "scripts/freios/requirements.txt").write_text("conserto", encoding="utf-8")
+        self.git("commit", "-qam", "conserto", pasta=self.pr)
+        self.assertEqual(self.git("rev-parse", "HEAD^", pasta=self.pr), self.ambiente["HEAD_SHA"])
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
+
     def test_leitura_da_base_e_diff_da_proposta(self):
         self.ambiente["BRANCH"] = self.git("for-each-ref", "--format=%(refname:short)", "refs/remotes")
         feito = self.abrir()

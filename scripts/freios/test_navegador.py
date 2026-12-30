@@ -130,38 +130,103 @@ class OQueOsTestesAbrem(unittest.TestCase):
         self.assertFalse(resultado.wasSuccessful())
 
 
+@unittest.skipUnless(sys.platform == "linux", "o job roda no Linux")
 class OQueOsProcessosFilhosAbrem(unittest.TestCase):
-    def linha(self, caminho, modo="O_RDONLY|O_CLOEXEC"):
-        return f'812 openat(AT_FDCWD</tmp>, "x", {modo}) = 3<{navegador.RAIZ}/{caminho}>\n'
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.raiz = Path(pasta.name)
+        self.repo = self.raiz / "repo"
+        self.scripts = self.repo / "scripts"
+        self.scripts.mkdir(parents=True)
+        self.crew = self.scripts / "crew.py"
+        self.crew.touch()
+        (self.scripts / "outro.py").touch()
+        self.link = self.raiz / "atalho"
+        self.link.symlink_to(self.crew)
+
+    def executar(self, programa):
+        rodar = (
+            "from scripts.freios.aberturas import conferir; from pathlib import Path; import sys; "
+            "sys.exit(conferir(sys.argv[2:], Path(sys.argv[1])))"
+        )
+        feito = subprocess.run(
+            [sys.executable, "-c", rodar, self.repo, "sh", "-ec", programa],
+            cwd=navegador.RAIZ,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        return feito.returncode, feito.stderr
 
     def test_acusa_o_que_qualquer_processo_abriu_da_lista(self):
-        registro = self.linha("scripts/posts_x/site.py") + self.linha("scripts/crew.py")
-        self.assertEqual(navegador.abertos(registro), {"scripts/crew.py"})
-        cortada = f"812 <... openat resumed>) = 4<{navegador.RAIZ}/docs/decisoes.md>\n"
-        self.assertEqual(navegador.abertos(registro + cortada), {"scripts/crew.py", "docs/decisoes.md"})
+        for leitor in (
+            "cat scripts/crew.py",
+            "cat ../atalho",
+            "cd scripts; cat ../scripts/crew.py",
+            """python3 -I -S -c 'open("scripts/crew.py").close()'""",
+        ):
+            with self.subTest(leitor=leitor):
+                codigo, erro = self.executar(f"cat scripts/outro.py; {leitor}")
+                self.assertEqual(codigo, 1)
+                self.assertIn("scripts/crew.py", erro)
+
+    def test_confere_ate_o_ultimo_descendente(self):
+        programa = "cat scripts/outro.py; (sleep 0.2; cat scripts/crew.py) &"
+        codigo, erro = self.executar(programa)
+        self.assertEqual(codigo, 1)
+        self.assertIn("scripts/crew.py", erro)
 
     def test_modulo_compilado_conta_como_o_fonte(self):
-        registro = self.linha("scripts/__pycache__/crew.cpython-312.pyc")
-        self.assertEqual(navegador.abertos(registro), {"scripts/crew.py"})
+        cache = self.scripts / "__pycache__"
+        cache.mkdir()
+        (cache / "crew.cpython-312.pyc").touch()
+        codigo, erro = self.executar("cat scripts/__pycache__/*.pyc")
+        self.assertEqual(codigo, 1)
+        self.assertIn("scripts/crew.py", erro)
 
-    def test_listar_pasta_e_arquivo_que_nao_existe_nao_acusam(self):
-        registro = self.linha("scripts/fabrica/", "O_RDONLY|O_DIRECTORY") + self.linha("scripts/posts_x/site.py")
-        registro += f'812 openat(AT_FDCWD</tmp>, "{navegador.RAIZ}/scripts/crew.py", O_RDONLY) = -1 ENOENT\n'
-        self.assertEqual(navegador.abertos(registro), set())
+    def test_so_confere_o_intervalo_dos_testes(self):
+        self.crew.read_bytes()
+        resultado = self.executar("ls scripts >/dev/null; test ! -f scripts/falta; cat scripts/outro.py")
+        self.crew.read_bytes()
+        self.assertEqual(resultado, (0, ""))
 
-    def test_registro_sem_nenhuma_abertura_do_repositorio_nao_passa(self):
-        for registro in ("", '812 openat(AT_FDCWD</tmp>, "x", O_RDONLY) = 3</etc/hosts>\n'):
-            with self.subTest(registro), self.assertRaises(ValueError):
-                navegador.abertos(registro)
+    def test_registro_sem_aberturas_do_repositorio_nao_passa(self):
+        for programa in ("true", "cat /dev/null", "ls scripts >/dev/null"):
+            with self.subTest(programa=programa):
+                codigo, erro = self.executar(programa)
+                self.assertNotEqual(codigo, 0)
+                self.assertIn("nenhum arquivo", erro)
 
-    def test_o_comando_reprova_dizendo_o_arquivo(self):
-        with tempfile.TemporaryDirectory() as pasta:
-            registro = Path(pasta) / "abriu.txt"
-            registro.write_text(self.linha("scripts/crew.py"), encoding="utf-8")
-            comando = [sys.executable, "-m", "scripts.freios.navegador", str(registro)]
-            feito = subprocess.run(comando, cwd=navegador.RAIZ, capture_output=True, text=True, check=False)
-        self.assertEqual(feito.returncode, 1)
-        self.assertIn("scripts/crew.py", feito.stderr)
+    def test_preserva_falha_dos_testes(self):
+        self.assertEqual(self.executar("cat scripts/outro.py; exit 7")[0], 7)
+
+    def test_mudanca_de_pasta_invalida_a_captura(self):
+        for comando in ("mkdir scripts/fabrica; echo x > scripts/fabrica/a", "mv scripts renomeada"):
+            with self.subTest(comando=comando):
+                codigo, erro = self.executar(f"cat scripts/outro.py; {comando}")
+                self.assertNotEqual(codigo, 0)
+                self.assertIn("incompleta", erro)
+
+    def test_abertura_de_arquivo_novo_na_pasta_existente(self):
+        codigo, erro = self.executar("touch scripts/crew_novo.py")
+        self.assertEqual(codigo, 1)
+        self.assertIn("scripts/crew_novo.py", erro)
+
+    def test_falha_ao_instalar_a_vigilia_nao_inicia_os_testes(self):
+        from scripts.freios import aberturas
+
+        with mock.patch.object(aberturas, "pastas", return_value=[self.raiz / "ausente"]), self.assertRaises(OSError):
+            aberturas.conferir(["touch", "iniciou"], self.repo)
+        self.assertFalse((self.repo / "iniciou").exists())
+
+    def test_perda_de_eventos_invalida_a_captura(self):
+        from scripts.freios import aberturas
+
+        for mascara in (0x4000, 0x8000, 0x2000):
+            with self.subTest(mascara=mascara), self.assertRaisesRegex(ValueError, "incompleta"):
+                aberturas.arquivo({}, -1, mascara, b"")
 
 
 if __name__ == "__main__":

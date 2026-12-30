@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
 
@@ -203,6 +204,10 @@ def vinculo(corpo, head):
     campos = [linha.texto for linha in linhas_que_valem(corpo)]
     if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", corpo):
         return "Refs"
+    pendencias = valores_de(campos, "Falta provar")
+    if pendencias or "para decidir" in map(sem_caixa_nem_acento, campos):
+        if [sem_caixa_nem_acento(p) for p in pendencias] != ["nada"]:
+            return "Refs"
     return "Closes" if valores_de(campos, "Entrega") == [f"integral {head}"] else "Refs"
 
 
@@ -221,7 +226,9 @@ def completar(caminho, head=None):
         faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
     if faltam:
         Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
-    return vinculo(corpo, head) if head else None
+    if not head:
+        return None
+    return "Refs" if faltas_do_cartao(corpo) else vinculo(corpo, head)
 
 
 PASSOS = {

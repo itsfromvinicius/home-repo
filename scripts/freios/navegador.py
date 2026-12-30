@@ -53,7 +53,6 @@ SEGUNDOS = {
     "test_sugestao": 4,
 }
 SEGUNDOS_DOS_OUTROS = 1
-ABERTO = re.compile(r"\) += \d+<(.+)>$", re.MULTILINE)
 COMPILADO = re.compile(r"__pycache__/([^/]+?)\.cpython-\d+\.pyc$")
 
 
@@ -78,15 +77,6 @@ def decidir(arquivos):
         return "rodar=sim", "navegador: estes testes vão rodar"
     motivo = f"nenhum dos {len(arquivos)} arquivos mudados está no que eles cobrem (lista NAO_COBRE em scripts/freios/navegador.py)"
     return "rodar=nao", f"navegador: os testes do X NÃO rodaram: {motivo}"
-
-
-def abertos(registro, raiz=RAIZ):
-    inicio = f"{raiz}{os.sep}"
-    dentro = {c for c in ABERTO.findall(registro) if c.startswith(inicio)}
-    if not dentro:
-        raise ValueError("o registro do strace não tem nenhum arquivo do repositório: a conferência não viu nada")
-    nomes = {COMPILADO.sub(r"\1.py", c[len(inicio) :]) for c in dentro if not os.path.isdir(c)}
-    return {nome for nome in nomes if not coberto(nome)}
 
 
 def pesos(testes):
@@ -138,18 +128,13 @@ def load_tests(_carregador, _testes, _padrao):
 
 
 def main(argumentos):
-    if not argumentos:
-        saida, aviso = decidir(mudados(os.environ.get("BASE", "")))
-        print(saida)
-        print(aviso, file=sys.stderr)
-        return 0
-    achados = sorted(abertos(Path(argumentos[0]).read_text(encoding="utf-8", errors="replace")))
-    for achado in achados:
-        print(
-            f"os testes do navegador abriram {achado}: tire de NAO_COBRE, em scripts/freios/navegador.py",
-            file=sys.stderr,
-        )
-    return 1 if achados else 0
+    if argumentos:
+        print("a conferência roda com scripts.freios.aberturas", file=sys.stderr)
+        return 1
+    saida, aviso = decidir(mudados(os.environ.get("BASE", "")))
+    print(saida)
+    print(aviso, file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":
