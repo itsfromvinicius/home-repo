@@ -39,6 +39,8 @@ No laço, `scripts/fabrica/porta_crew.py` reserva módulos sensíveis, novos e `
 
 ### A fila de implementações
 
+Veja também a [simulação da seleção por dependências](agents/selecao-por-dependencia.md).
+
 - A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
 - Ponha `agent:implement` na issue. Se faltar vaga, não roda o agente: a issue fica com `agent:queued`. Para tirar um pedido da fila, tire a etiqueta do pedido (`agent:queued` ou `agent:implement`).
 - Os limites ficam em `scripts/fabrica/fila.py`: no máximo três implementações em andamento; não se abre trabalho que passe de seis PRs pendentes, contando espaço para as implementações que ainda vão abrir PR. Revisão e conserto de PR têm preferência pelas vagas. Uma PR sai da conta quando não está em rascunho nem em trabalho, o head tem CLEAN, os checks do laço estão verdes e o GitHub não indica conflito nem base defasada.
@@ -123,18 +125,6 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - A chave muda quando a saída, o motivo, a versão, a evidência ou `voltas` muda; quem chama soma uma volta a cada tentativa.
 - Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura` sem olhar a evidência de cada caso: quem chama muda a `assinatura` quando a evidência comum muda.
 - Não há conferência de consertos aqui: commit novo sem parecer pede `revisar`. A regra de que só o chief confere o conserto fica para a integração, antes de ligar as ações.
-
-## Seleção por dependência (em observação, nada usa ainda)
-
-`scripts/fabrica/selecao.py` recebe os pedidos (`fila.Pedido`), o grafo de bloqueios e se ainda cabe uma execução, e devolve as issues liberadas e as retidas com o motivo. Não chama modelo, não envia e não grava.
-
-- O grafo é `{numero: bloqueios}`, com os dicionários de `dependencies/blocked_by`. Issue sem entrada, com `None` ou com bloqueio sem número ou estado fica retida.
-- Só libera bloqueador fechado como `completed`. Aberto (mesmo reaberto), `not_planned`, `duplicate` e ciclo retêm. Dependência não é pergunta ao dono.
-- Ticket com etiqueta `wayfinder:` só sai se o número estiver em `prontos`: quem chama diz que o mapa está pronto.
-- Com `agent:in-progress` não sai de novo, e pedido repetido conta uma vez. O teto é por execução: sem vaga, nada sai.
-- Não guarda estado: quem chama recalcula com fatos novos quando um bloqueador fecha e antes de agir.
-- Ponto de consumo, preso em `test_selecao.py`: em `entrada.lote`, sobre as issues marcadas e antes de `ler_issue`, que vem antes da reserva e do modelo.
-- Antes de ligar: acordar a retida quando o bloqueador fecha, revalidar antes de reservar e de aplicar o plano, lote todo retido sem gastar execução, revisão independente e teste em sombra.
 
 ## Porta da Fábrica (em construção, nada usa ainda)
 
