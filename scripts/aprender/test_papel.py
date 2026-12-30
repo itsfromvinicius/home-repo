@@ -3,7 +3,7 @@ import io
 import json
 from unittest import mock
 
-from scripts.aprender import caderno, papel
+from scripts.aprender import caderno, modelo, papel
 from scripts.aprender.amostra import Amostra
 from scripts.video.escrita import avaliacao
 
@@ -40,6 +40,50 @@ class ComCaderno(Amostra):
 
 
 class Papel(ComCaderno):
+    def test_post_da_ideia_usa_escritor_e_sinaliza_falha(self):
+        with mock.patch.object(papel, "escrever", return_value="  Paper moon.\n") as escrever:
+            self.assertEqual(modelo.escrever_post(self.pasta, "lua", PEDIDO), "Paper moon.")
+            escrever.assert_called_once_with(self.pasta, papel.Pedido("lua", PEDIDO), esperar_cota=False)
+            escrever.side_effect = papel.ErroDoPapel("ensaio")
+            with self.assertRaises(modelo.Falha):
+                modelo.escrever_post(self.pasta, "lua", PEDIDO)
+
+    def test_escritor_da_linha_de_comando_espera_cota_por_padrao(self):
+        with (
+            mock.patch.object(papel.neon, "perguntar", side_effect=[papel.neon.SemCotaAgora(), "Moon"]) as chamar,
+            mock.patch.object(papel, "_ate_a_cota", return_value=42),
+            mock.patch.object(papel.time, "sleep") as esperar,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            texto = papel.escrever(self.pasta, papel.Pedido("lua", PEDIDO), teste=False)
+        self.assertEqual(texto, "Moon")
+        esperar.assert_called_once_with(42)
+        self.assertEqual(chamar.call_count, 2)
+
+    def test_ideia_sem_cota_nao_espera_nem_repete(self):
+        with (
+            mock.patch.object(papel.neon, "perguntar", side_effect=[papel.neon.SemCotaAgora(), "extra"]) as chamar,
+            mock.patch.object(papel.time, "sleep") as esperar,
+            self.assertRaisesRegex(modelo.Falha, "Sem cota"),
+        ):
+            modelo.escrever_post(self.pasta, "lua", PEDIDO)
+        esperar.assert_not_called()
+        chamar.assert_called_once()
+
+    def test_primeiro_post_e_fonte_sem_data(self):
+        arquivo = self.pasta / "posts/revisar/posts.json"
+        arquivo.unlink()
+        with mock.patch.object(papel.neon, "perguntar", return_value="Moonlight") as chamar:
+            with self.assertRaisesRegex(modelo.Falha, "data da fonte"):
+                modelo.escrever_post(self.pasta, "lua", "FATOS: Veja https://example.invalid/lua")
+            chamar.assert_not_called()
+            self.assertEqual(modelo.escrever_post(self.pasta, "lua", PEDIDO), "Moonlight")
+            self.assertEqual(json.loads(arquivo.read_text()), {"posts": []})
+            existente = '{"posts": [], "extra": 1}'
+            arquivo.write_text(existente)
+            modelo.escrever_post(self.pasta, "sol", PEDIDO)
+            self.assertEqual(arquivo.read_text(), existente)
+
     def test_o_escritor_recebe_regras_gosto_pedido_e_nota(self):
         recebido = self.montar("escritor")
         for parte in (
