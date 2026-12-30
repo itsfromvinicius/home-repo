@@ -123,6 +123,33 @@ class Isolamento(Repo):
             self.assertIn("AssertionError: False is not true", mensagem)
         self.assertFalse((pasta / "resto").exists())
 
+    def test_python_do_stryker_grava_ao_lado_do_teste_so_na_copia_e_preserva_link(self):
+        pasta = self.copia / ".stryker-tmp/sandbox-abc"
+        pasta.mkdir(parents=True)
+        dependencia = self.pasta / "dependencia.js"
+        dependencia.write_text("module.exports = 42")
+        (pasta / "m.js").write_text("module.exports = require('./dep.js')")
+        (pasta / "dep.js").symlink_to(dependencia)
+        (pasta / "test_m.py").write_text(
+            """import unittest
+from pathlib import Path
+
+class T(unittest.TestCase):
+    def test_m(self):
+        aqui = Path(__file__).parent.resolve()
+        (aqui / "resto").touch()
+        self.assertEqual(aqui, Path.cwd())
+        self.assertIn("./dep.js", Path("m.js").read_text())
+        self.assertTrue(Path("dep.js").is_symlink())
+        self.assertEqual(Path("dep.js").read_text(), "module.exports = 42")
+"""
+        )
+        comando = aqui.comando_em_ordem("m.js", ["test_m.py"], stryker=self.copia)
+        codigo, _, mensagem = aqui.sem_mutante(pasta, comando)
+        self.assertFalse((pasta / "resto").exists(), mensagem)
+        self.assertEqual(codigo, 0, mensagem)
+        self.assertEqual(dependencia.read_text(), "module.exports = 42")
+
     def test_sandbox_separa_execucoes_e_linguagens_e_remove_as_copias(self):
         pasta = self.copia / ".stryker-tmp/sandbox-abc"
         pasta.mkdir(parents=True)
