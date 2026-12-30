@@ -355,6 +355,8 @@ class Ranking(Amostra):
             self.assertEqual(ranking.classificar(posts)[formato]["certo"][0]["id"], "novo")
 
             self.assertNotIn("certo", ranking.classificar(posts[:-1])[formato])
+            self.assertIn("Poucos dados", ranking.pagina({"24h": ranking.classificar(posts[:-1])}))
+            self.assertIn("Renderam mais (2 de 8)", ranking.pagina({"24h": ranking.classificar(posts)}))
             posts.append(ficha("nono", 19, 6))
             pagina = ranking.pagina({"24h": ranking.classificar(posts)})
             certo, errado = pagina.split("#### Renderam menos")
