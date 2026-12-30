@@ -52,5 +52,11 @@
     "codigo": "if total == 1:",
     "mutacao": "if total <= 1:",
     "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if reservas == {\"agent:review\"}:",
+    "mutacao": "if reservas <= {\"agent:review\"}:",
+    "motivo": "diagnostico só chama trabalho_reservado com reservas não vazias. Entre conjuntos não vazios, só {agent:review} é subconjunto de {agent:review}."
   }
 ]
