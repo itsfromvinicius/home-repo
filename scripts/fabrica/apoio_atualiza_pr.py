@@ -52,6 +52,9 @@ class GitLocal:
     def ja_falhou(self, numero, head, base):
         return self.prs[numero].get("falhou") == (head, base)
 
+    def caso_grave(self, numero):
+        return pr.grave(self.prs[numero].get("arquivos", ["scripts/logins.py"]))
+
     def clean_registrado(self, item):
         return item.get("clean") == item["head"]["sha"]
 
