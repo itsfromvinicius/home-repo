@@ -1,4 +1,5 @@
 import unittest
+from typing import NamedTuple
 
 from scripts.fabrica import entrevista
 from scripts.fabrica.simulador import Interrompido, Simulador
@@ -7,12 +8,25 @@ PEDIDO = "issues/42"
 COMENTARIOS = f"{PEDIDO}/comments"
 
 
+class Recibo(NamedTuple):
+    contrato: int
+    mapa: str
+    ticket: str
+    tipo: str
+    versao: str
+    tentativa: int
+    estado: str
+    motivo: str = ""
+    fontes: tuple = ()
+    artefato: str = ""
+
+
 class Entrevista(unittest.TestCase):
     def setUp(self):
         pedido = {"title": "Exportar", "body": "Preciso dos totais."}
         self.github = Simulador("exemplo/app", {PEDIDO: pedido, COMENTARIOS: []})
         versao = entrevista.versao(pedido)
-        self.recibo = dict(
+        self.recibo = Recibo(
             contrato=2,
             mapa="",
             ticket="42",
@@ -20,14 +34,12 @@ class Entrevista(unittest.TestCase):
             versao=versao,
             tentativa=1,
             estado="concluido",
-            motivo="",
             fontes=("guia",),
-            artefato="",
         )
         self.resposta = entrevista.Decisao("42", versao, "Exportar totais", "Sem nomes", "CSV só com totais")
 
     def retomar(self, **campos):
-        return entrevista.registrar(self.github, 42, {**self.recibo, **campos}, self.resposta)
+        return entrevista.registrar(self.github, 42, self.recibo._replace(**campos), self.resposta)
 
     def test_espera_resposta_e_retoma_mesmo_com_corte_apos_gravar(self):
         self.assertEqual(self.retomar(estado="aguardando"), "aguardando")
@@ -52,6 +64,8 @@ class Entrevista(unittest.TestCase):
             ("tipo", "prototype"),
             ("mapa", "9"),
             ("estado", "falhou"),
+            ("estado", "superado"),
+            ("estado", "recusado"),
             ("estado", ""),
             ("versao", ""),
             ("versao", "antiga"),

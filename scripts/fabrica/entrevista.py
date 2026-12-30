@@ -16,20 +16,15 @@ def versao(pedido):
 
 
 def registrar(cliente, numero, recibo, resposta):
-    if (
-        recibo.get("contrato"),
-        recibo.get("mapa"),
-        recibo.get("ticket"),
-        recibo.get("tipo"),
-    ) != (2, "", str(numero), "grill-with-docs"):
+    if (recibo.contrato, recibo.mapa, recibo.ticket, recibo.tipo) != (2, "", str(numero), "grill-with-docs"):
         return "recusada"
-    if recibo.get("estado") == "aguardando":
+    if recibo.estado == "aguardando":
         return "aguardando"
-    if recibo.get("estado") != "concluido":
+    if recibo.estado != "concluido":
         return "recusada"
     if resposta is None:
         return "aguardando"
-    if (resposta.ticket, resposta.versao) != (str(numero), recibo.get("versao")):
+    if (resposta.ticket, resposta.versao) != (str(numero), recibo.versao):
         return "recusada"
     if not all(
         isinstance(texto, str) and texto.strip() for texto in (resposta.intencao, resposta.limite, resposta.prova)
