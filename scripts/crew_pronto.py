@@ -54,7 +54,7 @@ def exigidos_pelo_ruleset(ramo, consultar):
 
 def exigidos():
     regra = rodar("gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").strip()
-    return obrigatorios(regra, lambda rota: json.loads(rodar("gh", "api", rota)))
+    return obrigatorios(regra, lambda rota: json.loads(rodar("gh", "api", rota))) - {REGISTRO}
 
 
 def obrigatorios(regra, consultar):
@@ -134,8 +134,6 @@ def sem_sucessor(ultimos, obrigatorios):
 
 def faltam(pr, obrigatorios):
     prs, por_nome = crew.module("crew_prs"), vereditos(pr)
-    exigidos_na_base = obrigatorios
-    obrigatorios = obrigatorios - {REGISTRO}
     if prs.so_falta_o_e2e(pr):
         por_nome.pop(prs.TESTES_OK)
         obrigatorios = {nome for nome in obrigatorios if not prs.E2E_EXIGIDO.fullmatch(nome)}
@@ -145,7 +143,7 @@ def faltam(pr, obrigatorios):
         vermelhos = [c for c in ultimos if prs.nome_do_check(c) == "next-step" and prs.veredito_do_check(c) == "falhou"]
         if all(substituido(pr, c) for c in vermelhos):
             falhou.remove("next-step")
-            if not falhou and sem_sucessor(ultimos, exigidos_na_base):
+            if not falhou and sem_sucessor(ultimos, obrigatorios):
                 raise Fail(PASSO, "next-step substituído há mais de 30 min; ninguém assumiu a etapa: avise o chief")
             if not falhou:
                 raise Fail(

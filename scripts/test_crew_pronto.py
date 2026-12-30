@@ -219,8 +219,9 @@ class Pronto(unittest.TestCase):
         self.fila()
         self.pronto.time.time = lambda: 1798621952
         self.cancelado["completedAt"] = "2026-12-30T08:42:31Z"
-        self.recusa("esperar e reconsultar")
-        self.pr["statusCheckRollup"][1] = check(self.pronto.REGISTRO)
+        self.recusa("ninguém assumiu a etapa: avise o chief")
+        self.pr["statusCheckRollup"][0] = check("Freios", "FAILURE")
+        self.recusa("falhou em Freios:")
         for estado in ("", "SKIPPED", "NEUTRAL"):
             self.pr["statusCheckRollup"][0] = check("Freios", estado)
             self.recusa("esperar e reconsultar")
