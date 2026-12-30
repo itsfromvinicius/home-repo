@@ -1,0 +1,107 @@
+name: Agent — Spec do mapa
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: ${{ github.event.label.name == 'agent:spec' && format('agent-spec-{0}', github.event.issue.number) || format('ignore-spec-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  liberar:
+    if: github.event.label.name == 'agent:spec' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    outputs:
+      selo: ${{ steps.mapa.outputs.selo }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: porteiro
+        env:
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+        run: python3 -m scripts.fabrica.entrada liberar
+      - id: mapa
+        env:
+          RECUSA: ${{ steps.porteiro.outputs.motivo }}
+        run: python3 -m scripts.fabrica.spec_do_mapa preparar
+      - if: steps.mapa.outputs.selo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fontes
+          path: ${{ runner.temp }}/mapa.json
+          if-no-files-found: error
+          retention-days: 1
+
+  spec:
+    needs: liberar
+    if: github.run_attempt == 1 && needs.liberar.outputs.selo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - run: |
+          npm ci --ignore-scripts --prefix .sandcastle
+          npm install -g @anthropic-ai/claude-code@2.1.358
+      - run: bash scripts/fabrica/blindar.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: fontes
+      - env:
+          OUTPUT_DIR: ${{ runner.temp }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: .sandcastle/node_modules/.bin/tsx .sandcastle/agent-workflows/spec/spec.ts > /dev/null 2>&1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sintese
+          path: ${{ runner.temp }}/spec.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [liberar, spec]
+    if: always() && github.run_attempt == 1 && needs.liberar.outputs.selo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: needs.spec.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sintese
+          path: ${{ runner.temp }}/incoming
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+          SELO: ${{ needs.liberar.outputs.selo }}
+          PASTA_SPEC: ${{ runner.temp }}/incoming
+        run: python3 -m scripts.fabrica.spec_do_mapa publicar

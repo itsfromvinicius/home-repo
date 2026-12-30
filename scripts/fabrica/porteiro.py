@@ -11,7 +11,7 @@ LINHA_ONDE = re.compile(r"(?mi)^[ \t*+-]*onde[ \t*]*:(.*)$")
 CAMINHO = re.compile(r"[\w./-]+")
 ANTES_DO_CAMINHO = re.compile(r"^(?:.*/(?:blob|tree)/[^/]+/|(?:\./|/)+)")
 
-DE_ISSUE = ("agent:implement", "agent:explore")
+DE_ISSUE = ("agent:implement", "agent:explore", "agent:spec")
 DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
 LIGADA = "ligada"

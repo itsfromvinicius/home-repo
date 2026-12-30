@@ -128,7 +128,13 @@ def spec_existente(cliente, numero):
     while True:
         lote = cliente.pedir("GET", f"issues?state=all&per_page=100&page={pagina}")
         for um in lote:
-            if um.get("author_association") in DA_CASA and marca(numero) in (um.get("body") or ""):
+            autor = um.get("user") or {}
+            robo = autor.get("id") == 41898282 and autor.get("login") == "github-actions[bot]"
+            if (
+                (robo or um.get("author_association") in DA_CASA)
+                and not um.get("pull_request")
+                and marca(numero) in (um.get("body") or "")
+            ):
                 return um["number"]
         if len(lote) < 100:
             return None
@@ -138,7 +144,7 @@ def spec_existente(cliente, numero):
 def publicar(cliente, mapa, dados, ambiente):
     if selo(dados) != ambiente.get("SELO"):
         raise Recusa("o mapa ou a resolução de uma filha mudou")
-    arquivo = Path(ambiente["RUNNER_TEMP"], "spec.json")
+    arquivo = Path(ambiente.get("PASTA_SPEC", ambiente["RUNNER_TEMP"]), "spec.json")
     if not arquivo.is_file() or arquivo.is_symlink():
         raise Recusa("a redação não entregou uma spec")
     try:
@@ -183,6 +189,15 @@ def responder(cliente, evento, mapa, ambiente):
     return publicar(cliente, mapa, dados, ambiente)
 
 
+def resposta_da_spec(cliente, evento, mapa, ambiente):
+    try:
+        return responder(cliente, evento, mapa, ambiente)
+    except Segredo:
+        return "Não gerei a spec: possível segredo no material."
+    except Recusa as erro:
+        return f"Não gerei a spec: {erro}. Resolva e ponha `{ETIQUETA}` de novo."
+
+
 def rodar(ambiente, cliente, fase):
     evento = json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     if evento.get("action") != "labeled" or evento["label"]["name"] != ETIQUETA:
@@ -192,16 +207,13 @@ def rodar(ambiente, cliente, fase):
     numero = evento["issue"]["number"]
     mapa = cliente.pedir("GET", f"issues/{numero}")
     rotulos = {r["name"] for r in mapa["labels"]}
-    if ETIQUETA not in rotulos:
-        return
     try:
-        resposta = responder(cliente, evento, mapa, dict(ambiente, FASE=fase))
-    except Segredo:
-        resposta = "Não gerei a spec: possível segredo no material."
-    except Recusa as erro:
-        resposta = f"Não gerei a spec: {erro}. Resolva e ponha `{ETIQUETA}` de novo."
-    if fase == "publicar" and estado.ATIVA in rotulos:
-        cliente.pedir("DELETE", f"issues/{numero}/labels/{estado.ATIVA}")
+        if ETIQUETA not in rotulos:
+            return
+        resposta = resposta_da_spec(cliente, evento, mapa, dict(ambiente, FASE=fase))
+    finally:
+        if fase == "publicar" and estado.ATIVA in rotulos:
+            cliente.pedir("DELETE", f"issues/{numero}/labels/{estado.ATIVA}")
     if resposta:
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": f"{resposta}\n\n<!-- factory:status -->"})
         cliente.pedir("DELETE", f"issues/{numero}/labels/{quote(ETIQUETA, safe='')}")

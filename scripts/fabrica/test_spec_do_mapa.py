@@ -165,6 +165,8 @@ class SpecDoMapa(unittest.TestCase):
         etiquetar(github, FABRICA_AGENTES="")
         self.assertEqual(github.specs, [])
         self.assertIn("desligada", github.comentarios[0])
+        self.assertEqual(github.geracoes, 0)
+        self.assertNotIn(spec_do_mapa.ETIQUETA, [r["name"] for r in github.issues[0]["labels"]])
         repetida = GitHub()
         etiquetar(repetida, GITHUB_RUN_ATTEMPT="2")
         self.assertEqual(repetida.specs, [])

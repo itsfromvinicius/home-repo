@@ -12,7 +12,7 @@ from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
-FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml")
+FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml", "agent-spec.yml")
 PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
 AVISO = "<!-- factory:status -->"
 SEM_SPEC = "No spec available: this PR does not say which ticket it closes.\n"

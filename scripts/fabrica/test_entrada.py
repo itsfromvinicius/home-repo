@@ -42,7 +42,8 @@ class Entrada(unittest.TestCase):
             for fluxo in entrada.FLUXOS[:3]:
                 (Path(pasta) / fluxo).touch()
             self.assertNotIn("agent-implement-pr.yml", entrada.fluxos_da_casa())
-            (Path(pasta) / "agent-implement-pr.yml").touch()
+            for fluxo in ("agent-implement-pr.yml", "agent-spec.yml"):
+                (Path(pasta) / fluxo).touch()
             self.assertEqual(list(entrada.FLUXOS), entrada.fluxos_da_casa())
 
     def test_permissao_vale_so_para_o_mesmo_id(self):
