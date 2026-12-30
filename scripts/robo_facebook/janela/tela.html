@@ -1,0 +1,55 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Login no Facebook</title>
+<style>
+html,body{margin:0;height:100%;background:#111;color:#eee;font:15px system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh}
+header{padding:8px;display:flex;flex-direction:column;gap:6px;max-width:640px;width:100%;box-sizing:border-box;margin:0 auto}
+.l{display:flex;gap:6px;align-items:center}
+input[type=text]{flex:1;min-width:0;font-size:16px;padding:10px;border-radius:10px;border:1px solid #444;background:#1c1c1c;color:#eee}
+.escondido{-webkit-text-security:disc}
+button{font:inherit;padding:10px;border-radius:10px;border:0;background:#2a2a2a;color:#eee;flex:1;white-space:nowrap}
+button.p{background:#1d9bf0;color:#fff;flex:0 0 auto;padding:10px 16px}
+small,label{color:#aaa}
+#t{flex:1;min-height:0}
+</style>
+<header>
+<small id="e">Ligando a tela…</small>
+<div class="l"><input id="c" type="text" class="escondido" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Toque no campo do Facebook e escreva aqui"><button class="p" id="enviar">Enviar</button></div>
+<div class="l"><button data-k="65293">Enter</button><button data-k="65288">⌫</button><button data-k="65289">Tab</button><button id="limpar">Limpar</button><button id="fim">Terminei</button></div>
+<label><input type="checkbox" id="v"> mostrar o que escrevo</label>
+</header>
+<div id="t"></div>
+<script type="module">
+import RFB from "./novnc/core/rfb.js"
+const $ = (id) => document.getElementById(id), campo = $("c"), estado = $("e")
+const rfb = new RFB($("t"), location.href.replace(/^http/, "ws").replace(/[^/]*$/, "") + "ws", { wsProtocols: ["binary"] })
+rfb.scaleViewport = true
+rfb.background = "#111"
+rfb.addEventListener("connect", () => (estado.textContent = "O e-mail já está escrito. Você digita a senha e o código, se pedirem."))
+rfb.addEventListener("disconnect", () => (estado.textContent = "A tela desligou. Recarregue a página."))
+const espera = () => new Promise((r) => setTimeout(r, 40))
+async function escrever() {
+  const texto = campo.value
+  campo.value = ""
+  for (const letra of texto) {
+    const n = letra.codePointAt(0)
+    rfb.sendKey(n < 256 ? n : 0x01000000 + n, null)
+    await espera()
+  }
+}
+$("enviar").onclick = escrever
+campo.addEventListener("keydown", (ev) => { if (ev.key === "Enter") escrever() })
+$("v").onchange = (ev) => campo.classList.toggle("escondido", !ev.target.checked)
+for (const b of document.querySelectorAll("[data-k]")) b.onclick = () => rfb.sendKey(Number(b.dataset.k), null)
+$("limpar").onclick = () => {
+  rfb.sendKey(0xffe3, "ControlLeft", true)
+  rfb.sendKey(0x61, "KeyA")
+  rfb.sendKey(0xffe3, "ControlLeft", false)
+  rfb.sendKey(0xff08, null)
+}
+$("fim").onclick = async () => {
+  if (!confirm("Terminou o login? A página vai desligar.")) return
+  await fetch("desligar", { method: "POST", headers: { "X-Pedido": "desligar" } })
+  document.body.textContent = "Página desligada. Pode fechar."
+}
+</script></html>
