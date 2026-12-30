@@ -109,6 +109,13 @@ class UmTrabalho(Ligado):
         self.rodar(GERAL, "fechar", "I1", "--versao", 1, "--nota", "feito")
         self.assertEqual(self.propor(LOJA, "t-2")["id"], "I3")
 
+    def test_grafia_do_projeto_nao_cria_outro(self):
+        self.rodar(GERAL, "propor", "--projeto", " Loja", "--fala", "m-1", "--texto", BOTAO)
+        for n, projeto in enumerate(("loja", "LOJA", "loja ")):
+            feito = self.rodar(dict(CREW_PROJETO=projeto), "propor", "--fala", "t-%d" % n, "--texto", BOTAO)
+            self.assertEqual((feito["id"], feito["como"]), ("I1", "texto igual"))
+        self.assertEqual([p["projeto"] for p in self.pedidos().values()], ["loja"])
+
     def test_projeto_frente_e_repo_ficam_separados(self):
         self.propor(LOJA, "t-1", BOTAO, "--frente", "#939", "--repo", "home-repo")
         pedido = self.pedidos()["I1"]
@@ -222,6 +229,19 @@ class Autoridade(Ligado):
         self.assertEqual(self.pedidos()["I1"]["projeto"], "home-repo")
         for projeto in ("geral", "loja"):
             self.assertIn("identidade", self.recusa(dict(fabrica, CREW_PROJETO=projeto), "listar"))
+
+    def test_projeto_chamado_geral_nao_vira_o_chief_geral(self):
+        for projeto in ("geral", " Geral ", " "):
+            with self.subTest(projeto=projeto):
+                self.assertIn("identidade", self.recusa(dict(CREW_PROJETO=projeto), "desligar"))
+        self.assertIn("--projeto", self.recusa(GERAL, "propor", "--projeto", "Geral", "--fala", "m-1", "--texto", "x"))
+        self.assertTrue(self.rodar(GERAL, "listar")["ligado"])
+
+    def test_frente_de_dois_repos_diz_qual_em_qualquer_grafia(self):
+        for projeto in ("PerpetualMiner", "perpetualminer"):
+            pm = dict(CREW_CHEFE="chief-pm", CREW_PROJETO=projeto)
+            self.rodar(pm, "propor", "--projeto", "PerpetualMiner", "--fala", projeto, "--texto", BOTAO)
+        self.assertEqual([len(p["falas"]) for p in self.pedidos().values()], [2])
 
     def test_entrada_so_mexe_no_proprio_projeto(self):
         self.propor(GERAL, "m-1")

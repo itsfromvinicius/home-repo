@@ -28,17 +28,21 @@ def chave_de_ligado():
     return chefes().arquivo("intencoes.ligado")
 
 
+def projeto_de(nome):
+    return (nome or "").strip().casefold()
+
+
 def identidade():
     if os.environ.get("CREW_AGENT_NAME"):
         recusar("worker não grava no registro de pedidos: fale com o seu chief")
-    chefe, projeto = os.environ.get("CREW_CHEFE"), os.environ.get("CREW_PROJETO")
+    chefe, projeto = os.environ.get("CREW_CHEFE"), projeto_de(os.environ.get("CREW_PROJETO"))
     frentes = chefes().FRENTES
     if chefe in frentes:
-        repos = frentes[chefe]
+        repos = [projeto_de(repo) for repo in frentes[chefe]]
         projeto = projeto or (repos[0] if len(repos) == 1 else None)
         if projeto and projeto != GERAL and (not repos or projeto in repos):
             return projeto
-    elif chefe in (None, "", chefes().SUPERIOR):
+    elif projeto != GERAL and chefe in (None, "", chefes().SUPERIOR):
         if projeto or chefe:
             return projeto or GERAL
     recusar(
@@ -116,11 +120,12 @@ def conferir_versao(pedido, versao):
 
 
 def projeto_do(a, quem):
+    projeto = projeto_de(a.projeto)
     if quem == GERAL:
-        if not a.projeto or a.projeto == GERAL:
+        if projeto in ("", GERAL):
             recusar("o chief geral diz o projeto do pedido: --projeto <projeto>")
-        return a.projeto
-    if a.projeto and a.projeto != quem:
+        return projeto
+    if projeto and projeto != quem:
         recusar("a entrada de %s não propõe pedido de %s" % (quem, a.projeto))
     return quem
 

@@ -89,10 +89,10 @@ Nasce desligado e é independente de `chefes ligar`. A conversa geral e a entrad
 
 | Quem | Como se identifica | Pode |
 |---|---|---|
-| chief geral | `CREW_CHEFE=chief` | `ligar`, `desligar`, `propor --projeto`, `alterar`, `despachar`, `unir`, `fechar` |
+| chief geral | `CREW_CHEFE=chief` | `ligar`, `desligar`, `propor --projeto`, `alterar`, `despachar`, `unir`, `fechar` e `listar`, de todos os projetos |
 | entrada do projeto | `CREW_PROJETO=<projeto>`, ou `CREW_CHEFE=chief-fabrica` (home-repo) | `propor`, `alterar` e `listar`, só do próprio projeto |
 
-Sem identidade, ou num worker, o comando recusa. A identidade evita engano, não é segurança.
+Sem identidade, ou num worker, o comando recusa. A identidade evita engano, não é segurança. Maiúsculas e espaços em volta não mudam o projeto, e nenhum projeto pode se chamar `geral`.
 
 - `crew.py intencoes propor --fala <id> --texto "..."`: a mesma fala, ou o mesmo texto num pedido aberto do projeto, não cria outro. Texto diferente volta `julgar` com as candidatas: repita com `--juizo I1` (é o mesmo) ou `--juizo nova --vista I1`.
 - Toda alteração sobe a versão; `alterar`, `despachar`, `unir` e `fechar` pedem `ID --versao N`.
