@@ -130,6 +130,21 @@ class Repasse(unittest.TestCase):
         reserva = self.rodar()
         self.assertEqual((reserva.etapa, reserva.recibo), ("agent:research", 82))
 
+    def test_recusa_emissor_abaixo_e_acima_do_id_autorizado(self):
+        for emissor in (self.gh.autor - 1, self.gh.autor + 1):
+            with self.subTest(emissor=emissor):
+                self.arquivo = self.arquivo.with_name(str(emissor))
+                self.gh = GitHubFalso()
+                autentico = self.gh.comentarios[0]
+                falso = {**autentico, "id": 82, "user": {"id": emissor}}
+                self.gh.comentarios = [falso]
+                self.assertIsNone(self.rodar())
+                self.assertEqual((self.gh.mudancas, self.salvo()), ([], []))
+                self.gh.comentarios.insert(0, autentico)
+                reserva = self.rodar()
+                self.assertIsNotNone(reserva)
+                self.assertEqual(reserva.recibo, 81)
+
     def test_sem_posse_para_pedido_inseguro_ou_indisponivel(self):
         for caso in ("autor", "recibo", "antigo", "fechada", "pr", "dependencia", "entrega", "sha"):
             with self.subTest(caso=caso):
@@ -179,6 +194,18 @@ class Repasse(unittest.TestCase):
         self.assertEqual(self.salvo()[0].fase, "reconciliar")
         self.assertEqual(self.salvo()[0].sha, "a" * 40)
         self.assertIsNone(self.rodar())
+
+    def test_confirmacao_recusa_sha_anterior_e_posterior_ao_reservado(self):
+        for ponta in ("9" * 40, "b" * 40):
+            with self.subTest(ponta=ponta):
+                self.arquivo = self.arquivo.with_name(ponta)
+                self.gh = GitHubFalso()
+                original = self.gh.sha
+                with patch.object(self.gh, "ponta", side_effect=[original, original, ponta]):
+                    self.assertIsNone(self.rodar())
+                self.assertEqual(self.gh.mudancas, ["POST", "DELETE"])
+                (registro,) = self.salvo()
+                self.assertEqual((registro.fase, registro.sha), ("reconciliar", original))
 
     def test_leitura_falha_nao_equivale_a_fila_livre(self):
         with patch.object(self.gh, "pedir", side_effect=ConnectionError), self.assertRaises(ConnectionError):
