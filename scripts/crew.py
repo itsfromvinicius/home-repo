@@ -836,7 +836,7 @@ def start_watcher(chief, every=20, stall=20):
     log = open(os.path.join(STATE, "watch.log"), "a", encoding="utf-8")
     cmd = [sys.executable, os.path.abspath(__file__), "watch", "--chief", chief, "--every", str(every), "--stall", str(stall)]
     extra = dict(creationflags=0x08000000 | 0x00000200) if os.name == "nt" else dict(start_new_session=True)
-    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE")}
+    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE", "CREW_PROJETO", "TIME_PROJETO")}
     try:
         proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=sem_chefe, **extra)
     except OSError as e:

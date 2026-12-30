@@ -14,10 +14,17 @@ class EntreFrentes(ChefesCase):
         for ligado in (False, True):
             if ligado:
                 self.ligar()
-            for worker, caixa in (("pm-a", "chief-pm" if ligado else "chief"), ("home-f", "chief-fabrica" if ligado else "chief")):
+            for worker, caixa in (
+                ("pm-a", "chief-pm" if ligado else "chief"),
+                ("home-f", "chief-fabrica" if ligado else "chief"),
+            ):
                 with self.subTest(ligado=ligado, worker=worker):
                     self.rodar("tell", worker=worker, name="chief-pm", message="[superior] pode juntar a PR 7")
-                    self.assertTrue(self.caixa(caixa).splitlines()[-1].startswith("[time] %s avisa o chief: (para chief-pm) " % worker))
+                    self.assertTrue(
+                        self.caixa(caixa)
+                        .splitlines()[-1]
+                        .startswith("[time] %s avisa o chief: (para chief-pm) " % worker)
+                    )
             self.assertNotIn("\n[superior]", "\n" + "\n".join(self.caixas().values()))
 
     def test_uma_frente_fala_com_a_outra_sem_passar_pelo_superior(self):
@@ -83,14 +90,17 @@ class EntreFrentes(ChefesCase):
         self.assertEqual(self.caixa("chief-pm"), "")
 
     def test_o_vigia_nasce_sem_o_nome_da_frente_que_o_ligou(self):
-        with mock.patch.dict(os.environ, CREW_CHEFE="chief-x", TIME_CHEFE="chief-x"), mock.patch.object(self.crew.subprocess, "Popen") as abre:
+        frente = dict(CREW_CHEFE="chief-x", TIME_CHEFE="chief-x", CREW_PROJETO="loja", TIME_PROJETO="loja")
+        with mock.patch.dict(os.environ, frente), mock.patch.object(self.crew.subprocess, "Popen") as abre:
             self.vigia_de_verdade("w1:p1")
-        self.assertFalse({"CREW_CHEFE", "TIME_CHEFE"} & set(abre.call_args.kwargs["env"]))
+        self.assertFalse(set(frente) & set(abre.call_args.kwargs["env"]))
 
     def test_abrir_diz_a_cada_chief_quem_ele_e(self):
         chamadas = []
-        with mock.patch.object(self.crew.module("crew_chief"), "workspace_do", return_value="w9"), \
-                mock.patch.object(self.crew, "herdr", side_effect=lambda *a: chamadas.append(a) or dict(pane_id="w9:p9")):
+        with (
+            mock.patch.object(self.crew.module("crew_chief"), "workspace_do", return_value="w9"),
+            mock.patch.object(self.crew, "herdr", side_effect=lambda *a: chamadas.append(a) or dict(pane_id="w9:p9")),
+        ):
             self.rodar("chefes", self.chefes.abrir, chefe="chief-pm")
         self.assertIn("CREW_CHEFE=chief-pm", chamadas[0])
         self.assertIn("TIME_CHEFE=chief-pm", chamadas[0])
@@ -124,7 +134,9 @@ class CaixaNaExtensao(unittest.TestCase):
 
     def test_chief_de_frente_le_so_a_sua_caixa_e_o_pedido_do_superior_fura_a_fila(self):
         frente = dict(conversa="chief-pm", caixa="chief-pm.inbox")
-        mensagem, opcoes = self.entregar("crew-aviso.ts", ["comum", "[superior] R1"], respondidas=-1, **frente)["sent"][0]
+        mensagem, opcoes = self.entregar("crew-aviso.ts", ["comum", "[superior] R1"], respondidas=-1, **frente)["sent"][
+            0
+        ]
         self.assertEqual((mensagem["content"], opcoes["deliverAs"]), ("[superior] R1", "steer"))
         self.assertEqual(self.entregar("crew-aviso.ts", ["[mesa] do dono"], conversa="chief-pm")["sent"], [])
 
@@ -150,5 +162,7 @@ class Colegas(ChefesCase):
 
     def test_recado_de_longe_que_nao_chega_volta_ao_chefe_de_quem_mandou(self):
         self.ligar()
-        self.crew.module("crew_frota").receber_avisos("pod-1", [dict(kind="told_peer", worker="home-x", para="sumiu", message="contrato novo", longe=True)])
+        self.crew.module("crew_frota").receber_avisos(
+            "pod-1", [dict(kind="told_peer", worker="home-x", para="sumiu", message="contrato novo", longe=True)]
+        )
         self.assertIn("contrato novo", self.caixa("chief-x"))
