@@ -136,7 +136,10 @@ class Divisao(unittest.TestCase):
     def test_evento_pede_confirmacao_sem_modelo_e_so_depois_divide(self):
         gh = GitHub()
         self.assertFalse(self.fluxo(gh))
-        self.assertIn(escopo_spec.confirmacao(gh.recursos[PAI]), gh.recursos[COMENTARIOS][-1]["body"])
+        pedido = gh.recursos[COMENTARIOS][-1]["body"]
+        self.assertIn(f"```text\n{escopo_spec.confirmacao(gh.recursos[PAI])}\n```", pedido)
+        self.assertIn("Como dona quero responder no celular", pedido)
+        self.assertIn("sem iniciar", pedido)
         gh.recursos[PAI]["labels"] = [{"name": divisao.ETIQUETA}]
         gh.confirmar()
         gh.recursos[COMENTARIOS].append({"id": 123, "body": "comentário externo", "user": ROBO})
@@ -234,6 +237,13 @@ class Divisao(unittest.TestCase):
             gh.dividir()
         self.assertFalse(gh.efeitos)
 
+    def test_historia_compartilhada_em_duas_entregas(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir([PLANO[0], dict(PLANO[1], historias=[1, 2])])
+        gh.conferir(self)
+        self.assertIn("responder no celular", gh.recursos["issues/4"]["body"])
+
     def test_recusa_omissao_troca_e_ciclo(self):
         for plano in (
             PLANO[:1],
@@ -281,6 +291,25 @@ class Divisao(unittest.TestCase):
         gh.recursos[COMENTARIOS].pop(0)
         self.assertFalse(divisao.livre(gh, corpo, 3))
 
+    def test_fabrica_usa_refs_e_fecha_sem_commit_mas_com_pr_mesclada(self):
+        gh = GitHub()
+        item = {"number": 3, "state": "closed", "state_reason": "completed"}
+        gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
+        ref = {"number": 9, "pull_request": {"url": "https://api.github.com/repos/dono/repo/pulls/9"}}
+        gh.recursos["issues/3/timeline"] = [{"event": "cross-referenced", "source": {"issue": ref}}]
+        pr = {
+            "merged_at": None,
+            "head": {"repo": {"full_name": gh.repositorio}, "ref": "agent/issue-3-99"},
+            "base": {"repo": {"full_name": gh.repositorio}, "ref": "main"},
+            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
+        }
+        gh.recursos["pulls/9"] = pr
+        self.assertFalse(divisao.mesclada(gh, item))
+        pr["merged_at"] = "hoje"
+        self.assertTrue(divisao.mesclada(gh, item))
+        pr["head"]["ref"] = "agent/issue-20-99"
+        self.assertFalse(divisao.mesclada(gh, item))
+
     def test_fechada_sem_mescla_nao_libera(self):
         gh = GitHub()
         gh.confirmar()
@@ -290,6 +319,7 @@ class Divisao(unittest.TestCase):
         anterior = gh.recursos["issues/3"]
         anterior.update(state="closed", state_reason="completed")
         gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
+        gh.recursos["issues/3/timeline"] = []
         self.assertFalse(fila.livres(gh, [pedido], 1))
         gh.recursos["issues/3/events"].append({"event": "closed", "commit_id": "abc"})
         gh.recursos["commits/abc/pulls"] = [

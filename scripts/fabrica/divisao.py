@@ -2,9 +2,10 @@ import json
 import re
 import threading
 
+from scripts.fabrica import porteiro
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
-from scripts.fabrica.escopo_spec import conferir, historias, origem, versao
+from scripts.fabrica.escopo_spec import confirmacao, conferir, historias, origem, versao
 
 ETIQUETA = "agent:implement-spec"
 PLANO = "<!-- plano-da-spec:"
@@ -36,6 +37,18 @@ def autoria(cliente, spec):
     return corpo.startswith("Saiu do mapa [") and corpo.splitlines()[0].endswith(f"]({link}).")
 
 
+def pedir_confirmacao(spec):
+    entregas = historias(spec)
+    lista = "\n".join(f"- {h}" for h in entregas[:5])
+    return (
+        f"Você confirma a spec #{spec['number']} — {spec['title']}? "
+        f"São {len(entregas)} histórias. A confirmação vale para o texto completo, incluindo decisões e limites. "
+        f"Ela permite dividir em tarefas, sem iniciar a construção.\n\n{lista}\n\n"
+        "Se estiver de acordo, use o botão de copiar do bloco abaixo, cole como único texto de um novo "
+        f"comentário e reaplique a etiqueta `{ETIQUETA}`.\n\n```text\n{confirmacao(spec)}\n```"
+    )
+
+
 def ler(cliente, numero, selo, autor):
     rota = f"issues/{numero}"
     comentarios = cliente.todas(rota + "/comments")
@@ -56,7 +69,10 @@ def ler(cliente, numero, selo, autor):
             raise Recusa("A spec só pode ser filha do mapa de origem, não de outra spec.")
     historias(spec)
     exigir_sem_segredo("spec", spec["title"] + "\n" + spec["body"])
-    fonte = origem(cliente.repositorio, spec, comentarios)
+    try:
+        fonte = origem(cliente.repositorio, spec, comentarios)
+    except Recusa as erro:
+        raise Recusa(pedir_confirmacao(spec)) from erro
     confiaveis = [c for c in comentarios if escreve(cliente, c.get("user"))]
     return spec, confiaveis, fonte
 
@@ -121,19 +137,31 @@ def tarefa(confirmada, indice, fatia, anteriores):
     return {"title": titulo, "body": corpo}
 
 
+def prs_da_tarefa(cliente, numero):
+    for evento in cliente.todas(f"issues/{numero}/timeline"):
+        if evento.get("event") != "cross-referenced":
+            continue
+        item = evento.get("source", {}).get("issue", {})
+        rota = f"pulls/{item.get('number')}"
+        if (item.get("pull_request") or {}).get("url") != f"https://api.github.com/repos/{cliente.repositorio}/{rota}":
+            continue
+        pr = cliente.pedir("GET", rota)
+        if pr["head"]["ref"].startswith(f"agent/issue-{numero}-") and porteiro.da_fabrica(pr, cliente.repositorio):
+            yield pr
+
+
 def mesclada(cliente, item):
     if item["state"] != "closed" or item.get("state_reason") != "completed":
         return False
     eventos = cliente.todas(f"issues/{item['number']}/events")
     sha = next((e.get("commit_id") for e in reversed(eventos) if e["event"] == "closed"), None)
-    if not sha:
-        return False
+    prs = cliente.todas(f"commits/{sha}/pulls") if sha else prs_da_tarefa(cliente, item["number"])
     return any(
         pr.get("merged_at")
-        and pr["merge_commit_sha"] == sha
+        and (not sha or pr["merge_commit_sha"] == sha)
         and pr["base"]["ref"] == "main"
         and pr["base"]["repo"]["full_name"] == cliente.repositorio
-        for pr in cliente.todas(f"commits/{sha}/pulls")
+        for pr in prs
     )
 
 
