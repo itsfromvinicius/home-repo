@@ -13,6 +13,6 @@ O dono abre o link da página de Decisões para responder às perguntas que os a
 
 A [proteção comum](../scripts/test_prova.py) e [o bloqueio de rede](../scripts/loopback.c) valem também aqui. O teste usa uma porta própria, estado temporário e o receptor fictício de `DecisoesCase`. Não testa autenticação, um agente conectado, nem a leitura pelo chief. Após a limpeza, confira os cinco PNGs e o registro na pasta `Provas:`. Uma operação de rede negada reprova a execução mesmo se o navegador mostrar sucesso.
 
-- Tela e recibos: scripts/decisoes, scripts/crew_recibo.py e docs/decisoes.md.
+- Tela e recibos: scripts/decisoes/*, scripts/crew_recibo.py e docs/decisoes.md.
 - Estado, servidor e entrega: scripts/crew_decisoes.py, scripts/crew_decisoes_servidor.py e scripts/crew_conversa.py.
 - Ambiente de teste: scripts/test_crew_decisoes.py, scripts/test_crew_decisoes_navegador.py e scripts/test_crew.py.
