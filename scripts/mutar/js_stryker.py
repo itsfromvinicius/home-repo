@@ -41,6 +41,7 @@ def interpretar(arquivo, relatorio):
                 | {
                     "arquivo": arquivo,
                     "linha": numero,
+                    "ate": mutante["location"]["end"]["line"],
                     "operador": mutante["mutatorName"],
                     "codigo": linhas[numero - 1].strip(),
                     "mutacao": _mutado(linhas, mutante),

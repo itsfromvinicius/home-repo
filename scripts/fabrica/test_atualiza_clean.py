@@ -1,3 +1,4 @@
+import copy
 import subprocess
 from unittest.mock import patch
 
@@ -117,6 +118,50 @@ class ConflitoComClean(AtualizaLocal):
         ):
             pr.pedir_revisao(self.cliente, 1, "ramo-1", head)
         self.assertEqual(4, self.gh.call_count)
+
+    def test_resposta_perdida_do_pedido_so_repete_se_o_github_nao_aceitou(self):
+        casos = (
+            ("aceitou", 1, True, False, 1, False),
+            ("falhou antes de aceitar", 2, False, False, 2, False),
+            ("aceitou e o head trocou", 3, True, True, 1, False),
+            ("falhou antes de aceitar e o head trocou", 4, False, True, 1, True),
+        )
+        ler = self.cliente.ler
+        for nome, numero, aceita, troca, pedidos, recusa in casos:
+            with self.subTest(nome):
+                head = self.abrir(numero)
+                self.gh.reset_mock()
+                self.gh.side_effect = self.perder_primeira_resposta(numero, aceita, troca)
+                with (
+                    patch.object(self.cliente, "ler", side_effect=lambda n: copy.deepcopy(ler(n))),
+                    patch.object(pr, "sleep"),
+                ):
+                    self.pedir_e_conferir(numero, head, pedidos, recusa)
+                    self.pedir_e_conferir(numero, head, pedidos, recusa)
+
+    def pedir_e_conferir(self, numero, head, pedidos, recusa):
+        pedido = (self.cliente, numero, f"ramo-{numero}", head)
+        if recusa:
+            with self.assertRaisesRegex(arvore.Recusa, "não foi possível pedir revisão"):
+                pr.pedir_revisao(*pedido)
+        else:
+            pr.pedir_revisao(*pedido)
+        chamada = ("pr", "edit", str(numero), "--add-label", "agent:review")
+        self.assertEqual([c.args for c in self.gh.call_args_list], [chamada] * pedidos)
+
+    def perder_primeira_resposta(self, numero, aceita, troca):
+        item = self.cliente.prs[numero]
+
+        def gh(*_):
+            primeira = self.gh.call_count == 1
+            if aceita or not primeira:
+                item["labels"] = [{"name": "agent:review"}]
+            if primeira:
+                if troca:
+                    item["head"]["sha"] = "a" * 40
+                raise subprocess.CalledProcessError(1, "gh")
+
+        return gh
 
     def test_aviso_da_falha_nao_marca_outro_head_e_preserva_travas(self):
         head = self.abrir(1)

@@ -186,15 +186,15 @@ def mesma_do_chief(entry, texto):
     return entry.get("answer") == texto and entry.get("via") != "pagina"
 
 
-def fechar_com(a):
-    ident, texto = a.id.upper(), a.answer
+def fechar_com(a, vista):
+    ident, texto = vista["id"], a.answer
     with crew.module("crew_decisoes").trancado():
         decisoes = crew.decisions()
-        entry = decisoes.get(ident)
-        if not entry:
-            raise Fail("answer", "no decision %r (see `mesa`)" % ident)
+        entry = decisoes[ident]
         if entry.get("status") == "closed":
             raise Fail("answer", "%s: %s" % (ident, entry["reason"]))
+        if entry.get("reaberta_at") != vista.get("reaberta_at"):
+            raise Fail("answer", "%s: o dono desfez a resposta enquanto esta esperava; confira com ele" % ident)
         if entry.get("status") != "open" and not mesma_do_chief(entry, texto):
             raise Fail(
                 "answer",
@@ -234,9 +234,23 @@ def nao_chegou(volta):
     return (nota or "").startswith("not delivered")
 
 
+def trava_da_resposta(ident):
+    caminho = "%s.%s" % (crew.DECISIONS, ident)
+    return crew.module("crew_fila").trancar(caminho, "answer", ident + " está sendo entregue")
+
+
 def responder_e_levar(a, levar):
-    ident, texto = a.id.upper(), a.answer
-    entry, feito = fechar_com(a)
+    ident = a.id.upper()
+    vista = crew.decisions().get(ident)
+    if not vista:
+        raise Fail("answer", "no decision %r (see `mesa`)" % ident)
+    with trava_da_resposta(ident):
+        return responder_com_trava(a, vista, levar)
+
+
+def responder_com_trava(a, vista, levar):
+    ident, texto = vista["id"], a.answer
+    entry, feito = fechar_com(a, vista)
     if feito is None:
         return entry, None, True
     try:

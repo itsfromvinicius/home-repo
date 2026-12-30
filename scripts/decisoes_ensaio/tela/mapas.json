@@ -1,0 +1,31 @@
+[
+  {
+    "ref": "#921",
+    "titulo": "Exemplo: onde o mapa respondido vai parar?",
+    "quando": "2026-12-01T10:00:00-03:00",
+    "spec": "#926",
+    "trabalho_aberto": ["#973", "#974"]
+  },
+  {
+    "ref": "#9001",
+    "titulo": "Exemplo: como avisar que a fila parou?",
+    "quando": "2026-11-20T10:00:00-03:00",
+    "spec": "#9002",
+    "pr": {"ref": "#9003", "aberta": true}
+  },
+  {
+    "ref": "#9004",
+    "titulo": "Exemplo: que letra usar no celular?",
+    "quando": "2026-11-10T10:00:00-03:00",
+    "spec": "#9005",
+    "pr": {"ref": "#9006", "aberta": false},
+    "uso": {"data": "2026-11-12", "ref": "#9007"}
+  },
+  {
+    "ref": "#9008",
+    "titulo": "Exemplo: quando mandar o resumo do dia?",
+    "quando": "2026-10-05T10:00:00-03:00",
+    "spec": "#9009",
+    "pr": {"ref": "#9010", "aberta": false}
+  }
+]

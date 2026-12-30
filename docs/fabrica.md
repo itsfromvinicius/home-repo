@@ -18,7 +18,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão, ou só pede uma Etapa pedida: rota `requested-step`) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR em rascunho, já com `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -71,6 +71,23 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 - `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
+## Projeto novo
+
+`python -m scripts.projeto_novo.gerador <pasta vazia> --sha <SHA inteiro> --intencao "..." --limite "..." --verificacao "..."` escreve cinco arquivos: `AGENTS.md`, a wiki (índice, contrato e primeira tarefa) e a chamada de `fabrica.yml`, só de leitura e sem segredos. Mostra a primeira tarefa e o recibo. Não instala, não chama nada de fora nem roda a verificação declarada. Atualizar o SHA é uma PR explícita no projeto. Prove com `python -m unittest scripts.projeto_novo.test_gerador`.
+
+- O workflow central ainda não roda a verificação declarada: `fabrica.yml` só roda os Freios (sem os testes do projeto) e a auditoria.
+- **Requisito antes de piloto:** proteger `wiki/`. Hoje `agente.py conferir` aceita mudança no contrato e no índice, e um agente poderia reescrever os próprios limites.
+- **Requisito antes de piloto:** tratar o push que cria a `main`. Ele não tem commit anterior: o freio `autoria` reprova no CI e a auditoria não audita nada.
+- Ligar num repositório real, com chave ou gasto, é outra decisão, do dono.
+
+| Onde | Papel | PR pública |
+|---|---|---|
+| home-repo (plano central) | guarda o workflow e as regras; o projeto só aponta por SHA | não se aplica |
+| Máquina do GitHub Actions (`ubuntu-24.04`) | execução descartável | só aqui |
+| VPS | guarda dados pessoais; persistente | nunca |
+| Máquina física | guarda dados pessoais; persistente | nunca |
+| Pod | não há pod descartável definido neste repo | não, até ser definido e provado |
+
 ## Quanta máquina cada PR gasta
 
 `python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos.
@@ -83,23 +100,7 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 
 ## Retro diária sem modelo
 
-`python -m scripts.fabrica retro --entrada dia.json --desde 2026-12-28 --ate 2026-12-29` (UTC; `--desde` entra, `--ate` fica de fora). Só lê o arquivo e imprime: sem rede, gravação, cron ou modelo. Ainda não há quem produza o `dia.json`: hoje ele é sintético.
-
-A entrada é um objeto com até quatro listas. Seção ausente sai como "sem dado"; lista vazia é zero. Cada item tem exatamente estes campos, e texto livre é recusado sem ser repetido:
-
-| Lista | Campos |
-|---|---|
-| `alertas` | `episodio` (`ep-1`), `entrega` (`pr-1` ou `issue-1`), `motivo` e `saida` do encaminhamento (sem `nada`), `responsavel` (`dono`, `chief`, `worker` ou `null`), `inicio`, `fim` (`null` se aberto) |
-| `entregas` | `entrega`, `mesclada` e `criterio_provado` (hora ou `null`) |
-| `intervencoes` | `intervencao` (`int-1`), `quem` (`dono` ou `chief`), `hora` |
-| `rotinas` | `execucao` (`ex-1`), `rotina` (`rot-1`), `hora`, `sucesso` (`true` ou `false`) |
-
-- Alertas com o mesmo `episodio` viram uma exceção, e esperas sobrepostas contam uma vez. A próxima ação é a saída mais urgente entre os abertos.
-- A lista sai pelo tempo parado no recorte e, no empate, pelo tempo desde o começo, que inclui os alertas do episódio encerrados antes do recorte. Por isso o arquivo precisa trazê-los.
-- Cada alerta vem uma vez, no estado final. Cópia idêntica é ignorada; o mesmo alerta aberto e depois encerrado contaria como dois.
-- `criterio_provado` é quando o critério original da entrega foi comprovado. Prova objetiva basta, sem confirmação de ninguém. Mescla sozinha conta como ainda não verificada. Cada contagem usa a data do próprio evento: entrega provada antes e mesclada no recorte entra só em mescladas.
-
-Um disparo só por dia, **não instalado**: depois que a retro se provar útil e houver quem gere o arquivo, uma unit `retro-diaria.service` (`Type=oneshot`) entra na linha `OnSuccess=` de `scripts/aprender/depois-da-coleta.conf`, ao lado de `voz-diaria.service`. A coleta diária a dispara, sem timer, cron ou job por PR.
+O comando `python -m scripts.fabrica retro` lê um arquivo local e mostra as esperas por entrega. Veja o [formato da entrada e o exemplo de uso](agents/retro-diaria.md).
 
 ## Nomes globais de cada repositório
 
