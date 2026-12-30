@@ -154,11 +154,21 @@ def guardar(pasta, base, *textos):
             shutil.copyfile(foto, pasta / "evidence" / foto.name)
 
 
-def receber(pasta, base, saida):
+def parecer_da_ponta(pasta, ponta):
+    try:
+        dados = json.loads((pasta / "review-comments.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(dados, dict) and dados.get("commit_id") == ponta
+
+
+def receber(pasta, base, saida, tipo=None):
     pasta, novo = Path(pasta), base
     if (pasta / "commits.bundle").is_file():
         git("fetch", "-q", "--no-tags", str(pasta / "commits.bundle"), "HEAD")
         novo = git("rev-parse", "FETCH_HEAD").strip()
+    if tipo == "revisao" and not parecer_da_ponta(pasta, novo):
+        raise Recusa("parecer incompatível com a entrega")
     conferir_commits(base, novo)
     recusado = mexe_no_github(base, novo)
     for texto in [*pasta.glob("*.md"), *pasta.glob("*.json")]:

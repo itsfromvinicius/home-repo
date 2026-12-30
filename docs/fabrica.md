@@ -52,7 +52,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 ### Verde mescla
 
 - A data de abertura não importa. O fluxo avalia a PR no próximo evento, desde que esteja pronta para a main, venha deste repositório e o autor tenha permissão de escrita.
-- O GitHub recebe o pedido de mescla após um revisor independente dar CLEAN para o SHA da ponta. O fluxo confere o parecer ao fim da revisão, após um conserto ou quando cai uma trava. Cada commit pede nova leitura. Se apenas incorporar a main sem conflito, a PR aguarda outro CLEAN sem consumir uma rodada.
+- Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Se tocar arquivo grave, `agent:blocked` chama o chief. Outros commits exigem nova leitura. Só incorporar a main sem conflito pede CLEAN sem gastar rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - Cada PR parada tem uma nota do bot com motivo, responsável e próxima ação. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
 - Eventos da PR e resultados da CI atualizam o aviso. O fluxo preserva as etiquetas de parada mesmo com parecer favorável. A retirada manual permite nova avaliação.
