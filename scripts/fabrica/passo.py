@@ -1,6 +1,7 @@
 import os
 import subprocess
 import re
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from scripts.fabrica import entrada, estado, laco, paradas, porteiro
@@ -98,7 +99,7 @@ def automatico(cliente, numero, acao, head):
         return print(f"#{numero}: evento antigo ou PR fechada")
     if (pr["head"].get("repo") or {}).get("full_name") != repo:
         return print(f"#{numero}: fork")
-    if acao == "agenda" and (pr["draft"] or pr["labels"] or pr["base"]["ref"] != "main"):
+    if acao == "agenda" and not retomar(cliente, pr):
         return
     if pr["draft"] or pr["base"]["ref"] != "main" or acao in ("sem-escrita", "desligado"):
         return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
@@ -111,6 +112,35 @@ def automatico(cliente, numero, acao, head):
         desarmar(pr, "parada")
         return paradas.explicar(paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada")
     avaliar(cliente, pr, acao)
+
+
+def retomar(cliente, pr):
+    if not porteiro.no_laco(pr, cliente.repositorio):
+        return False
+    if not pr["labels"]:
+        return True
+    conferir_reserva(cliente, pr, datetime.now(timezone.utc))
+    return False
+
+
+def conferir_reserva(cliente, pr, agora):
+    trabalho = {item["name"] for item in pr["labels"]} & laco.OCUPADA
+    if not trabalho:
+        return
+    eventos = cliente.todas(f"issues/{pr['number']}/events")
+    for evento in reversed(eventos):
+        if evento["event"] == "labeled" and evento["label"]["name"] in trabalho:
+            if agora - datetime.fromisoformat(evento["created_at"]) < timedelta(minutes=90):
+                return
+            break
+    atual = cliente.pedir("GET", f"pulls/{pr['number']}")
+    if atual["head"]["sha"] != pr["head"]["sha"] or atual["labels"] != pr["labels"]:
+        return
+    if porteiro.no_laco(atual, cliente.repositorio):
+        alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
+        motivo = f"reserva longa ou sem início confirmado: {', '.join(sorted(trabalho))}"
+        acao = "Confira se a execução ainda roda antes de liberar a reserva ou retomar o trabalho."
+        paradas.comentar(alvo, paradas.Aviso(motivo, "chief", acao))
 
 
 def avaliar(cliente, pr, acao):

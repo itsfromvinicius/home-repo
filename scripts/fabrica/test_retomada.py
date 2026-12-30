@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from functools import cache
 from itertools import permutations, product
 from typing import NamedTuple
@@ -58,10 +59,27 @@ class Retomada(unittest.TestCase):
         self.gh.assert_not_called()
         self.assertFalse(self.api.escritas)
 
+    def test_reserva_esquecida_avisa_sem_liberar_nem_repetir(self):
+        for nome in ("agent:in-progress", "agent:review", "agent:implement"):
+            self.api.comentarios.clear()
+            self.api.rotular(nome)
+            self.api.eventos[-1]["created_at"] = "2026-01-01T10:00:00Z"
+            passo.conferir_reserva(self.api, self.api.pr, datetime.fromisoformat("2026-01-01T11:29:59Z"))
+            self.assertFalse(self.api.comentarios)
+            passo.conferir_reserva(self.api, self.api.pr, datetime.fromisoformat("2026-01-01T11:30:00Z"))
+            for _ in range(2):
+                passo.main(dict(ACAO="agenda", PR=12, HEAD_SHA=HEAD, LIGADA="true"))
+            self.assertEqual(len(self.api.comentarios), 1)
+            self.assertIn(nome, self.api.comentarios[0]["body"])
+            self.assertIn("Quem resolve: chief", self.api.comentarios[0]["body"])
+        self.assertEqual(len(self.api.escritas), 3)
+        self.gh.assert_not_called()
+
     def test_agenda_serializada_com_os_eventos(self):
         partes = jobs("promote-queued")[1]
         self.assertIn("github.event_name == 'schedule'", partes["listar"])
-        self.assertIn(".draft == false and .labels == []", partes["listar"])
+        for trecho in (".draft == false", ".labels == []", "agent:review", "agent:implement", "agent:in-progress"):
+            self.assertIn(trecho, partes["listar"])
         self.assertIn("group: agent-loop-${{ matrix.pr.ramo }}", partes["retomar"])
         self.assertIn("ACAO: agenda", partes["retomar"])
         self.assertIn("python3 -m scripts.fabrica.passo", partes["retomar"])
