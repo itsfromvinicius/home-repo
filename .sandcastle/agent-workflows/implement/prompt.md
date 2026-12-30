@@ -44,7 +44,17 @@ proved and did not prove, the owner's decision and your recommendation with
 a reason. Say explicitly when there is no product decision beyond merge.
 Technical choices belong to the chief. For Tela write "não muda" or describe
 the change and include both screenshots in Evidence. Put technical detail below.
-Omit Closes: the workflow writes it.
+Omit Closes and Refs: the workflow writes the issue link. After your final
+commit, add exactly one plain line below the card in /tmp/pr-body.md:
+
+- Only if you met and proved **every** issue criterion, write
+  `Entrega: integral <SHA>`. Replace `<SHA>` with the full 40-character
+  output of `git rev-parse HEAD`. Recheck after any further commit.
+- Otherwise, including when in doubt, write `Entrega: parcial` and explain
+  on the next line what remains to be done or proved.
+
+Do not copy both examples. The word `parcial` anywhere in the body makes
+this a reference only, even alongside an integral declaration.
 
 In the card use one of:
 `**Atenção:** BAIXA`, `**Atenção:** MÉDIA` or `**Atenção:** ALTA` (ALTA when
