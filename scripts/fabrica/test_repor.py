@@ -115,6 +115,18 @@ class Repor(unittest.TestCase):
         self.assertEqual(self.edicoes().count(("--add-label", REVIEW)), 1)
         self.assertFalse(self.r[PR]["labels"])
 
+    def test_recibo_sem_reposicao_possivel_conserva_o_aviso_de_noventa_minutos(self):
+        self.interromper("recibo")
+        self.r[ROTA] = pagina(rodada("queued"))
+        with patch.object(passo, "datetime", wraps=datetime) as relogio:
+            relogio.now.return_value = datetime.fromisoformat("2000-01-01T01:29:59Z")
+            self.agenda()
+            self.assertEqual(len(self.r[COMENTARIOS]), 1)
+            relogio.now.return_value = datetime.fromisoformat("2000-01-01T01:30:00Z")
+            self.agenda()
+        self.assertIn("reserva longa", self.r[COMENTARIOS][-1]["body"])
+        self.assertFalse(self.edicoes())
+
     def test_so_a_agenda_e_a_partir_de_vinte_minutos(self):
         passo.automatico(self.api, 12, "labeled", HEAD)
         with patch.object(passo, "datetime", wraps=datetime) as relogio:

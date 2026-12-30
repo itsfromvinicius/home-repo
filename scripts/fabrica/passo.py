@@ -217,9 +217,9 @@ def repor(cliente, pr, identidade):
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
     confirmado = reposta(cliente, pr)
     if not confirmado or origem(confirmado) != identidade:
-        return True
+        return False
     if not ainda_pendente(cliente, pr, identidade, False):
-        return True
+        return False
     estado.editar(exigir, "pr", numero)(False, "agent:review")
     completar(cliente, dict(pr, labels=[]), identidade)
     return True
