@@ -84,7 +84,7 @@ def da_pr_aberta(do_sistema):
         ]
         dados = do_sistema(*pedido)
         sha = _confirmado(json.loads(dados, object_pairs_hook=_unico), ramo)
-        if sha and _git("cat-file", "-t", sha) == "commit" and _git("symbolic-ref", "--quiet", "HEAD") == ref:
+        if sha and _git("symbolic-ref", "--quiet", "HEAD") == ref:
             return sha
     except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError):
         return None
