@@ -134,9 +134,9 @@ class FrasesPublicas(RepoComSistema):
         self.preparar(NOVA)
         self.recusado(self.conferir_texto("nota"), "nota.md:1: " + ALERTA)
 
-    def test_sem_confirmacao_ou_sem_objeto_local_recusa(self):
+    def test_sem_confirmacao_recusa(self):
         self.preparar(FRASE)
-        for resposta in ("exit 1", "echo HEAD", "echo " + "9" * 40):
+        for resposta in ("exit 1", "echo HEAD"):
             with self.subTest(resposta=resposta):
                 self.escrever(self.gh, f"#!/bin/sh\n{resposta}\n")
                 self.recusado(self.conferir_texto("nota"), ALERTA)

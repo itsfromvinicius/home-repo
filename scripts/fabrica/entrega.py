@@ -169,6 +169,21 @@ def receber(pasta, base, saida):
         raise Recusa("The agent changed .github, which the factory does not push.")
 
 
+def plano(caminho):
+    arquivo = Path(caminho)
+    if arquivo.is_symlink() or not arquivo.is_file():
+        raise Recusa("plano ausente ou indireto")
+    bruto = arquivo.read_bytes().decode("utf-8")
+    exigir_sem_segredo(arquivo.name, bruto)
+    dados = json.loads(bruto)
+    decodificado = json.dumps(dados, ensure_ascii=False)
+    exigir_sem_segredo(arquivo.name, decodificado)
+    if REGISTRO.search(decodificado):
+        raise Recusa("marcador reservado no plano; o original foi preservado")
+    conferir_dados(dados)
+    conferir_texto(bruto)
+
+
 def texto(*caminhos):
     for caminho in map(Path, caminhos):
         limpar_texto(caminho)
@@ -199,7 +214,14 @@ def completar(caminho, head=None):
     return vinculo(corpo, head) if head else None
 
 
-PASSOS = {"parcial": parcial, "guardar": guardar, "receber": receber, "texto": texto, "completar": completar}
+PASSOS = {
+    "plano": plano,
+    "parcial": parcial,
+    "guardar": guardar,
+    "receber": receber,
+    "texto": texto,
+    "completar": completar,
+}
 
 
 def main(argv):

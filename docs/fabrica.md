@@ -18,7 +18,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão, ou só pede uma Etapa pedida: rota `requested-step`) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (decisão ou resposta necessária), [Etapa pedida](#etapa-pedida) (`requested-step`) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -45,6 +45,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Ponha `agent:implement` na issue. Se faltar vaga, não roda o agente: a issue fica com `agent:queued`. Para tirar um pedido da fila, tire a etiqueta do pedido (`agent:queued` ou `agent:implement`).
 - A fila reserva até três implementações e seis lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
 - `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos também repõe eventos perdidos. A promoção usa o `FACTORY_PAT` já existente, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
+- A espera do grupo comporta cem jobs. A recuperação ignora etiquetas com menos de dois minutos e consulta as execuções pendentes antes de agir. A fila compara os dois últimos eventos de `agent:implement` do pedido. Uma execução bem-sucedida entre eles indica espera normal. Duas perdas seguidas resultam em `agent:blocked` e um aviso na issue. Pedidos com parada não reservam vaga.
 - Um achado de PR (`scripts/fabrica/achado.py`) só é implementado depois que a PR entra na main. Se ela fechar sem entrar, a fila fecha o achado. Sem a fila, o porteiro recusa e a etiqueta precisa ser posta de novo.
 - A fila roda só no GitHub Actions. O porteiro segue obrigatório e o job que executa o agente não recebe token de escrita.
 
@@ -60,6 +61,16 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Caminhos que o agente não pode abrir exigem revisão manual.
 - Para registrar o sim no parecer oficial, o chief usa `python -m scripts.freios.registrar_na_pr revisao` com os argumentos usuais da PR e do head, mais `--exige-pessoa sim --sim-do-dono "palavras do dono" --publicar`. Não vale em comentário de issue, corpo, etiqueta ou outro SHA. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
+
+## Etapa pedida
+
+Com `agent:explore`, pesquise, compare, meça ou prototipe sem implementar. Mock e entrevista só esperam o dono se dependerem de resposta. Jobs trocam arquivo e recusam campos reservados sem alterar o original. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja pergunta, método, comandos, saída bruta, resultado e limites em `ETAPA.md`. Abra `prototipo.html` em cópia local.
+
+Actions verifica segredos, não nomes, como nas PRs. O lote exige repo público, só texto público dos pedidos, só login do modelo no agente e outro job para publicar. Não envie listas privadas ao runner. Na VPS vale a trava completa.
+
+Na issue, link do ramo e **Aprendizado:** “nenhuma” se nada mudar. Decisão de produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e ramo. Estudo fora de docs.
+
+Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. Não apague o ramo. Se a criação falhar mas o GitHub confirmar o ramo exato, só essa issue recebe `agent:blocked`; o lote segue.
 
 ## Projeto novo
 
