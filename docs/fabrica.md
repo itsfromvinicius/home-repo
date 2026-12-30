@@ -100,9 +100,10 @@ Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. 
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.
 
-## Retro diária sem modelo
+## Relatórios sem modelo
 
-O comando `python -m scripts.fabrica retro` lê um arquivo local e mostra as esperas por entrega. Veja o [formato da entrada e o exemplo de uso](agents/retro-diaria.md).
+- [`retro`](agents/retro-diaria.md): esperas por entrega.
+- [`retrabalho`](agents/retrabalho.md): quanto do trabalho volta.
 
 ## Nomes globais de cada repositório
 

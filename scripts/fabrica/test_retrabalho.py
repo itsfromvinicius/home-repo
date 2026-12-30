@@ -131,6 +131,18 @@ class Retrabalho(unittest.TestCase):
         self.assertIn("consertos: 2 de 2 (100%)", saida)
         self.assertIn("#2: incerta, poucas linhas (2 de 2 linhas)", saida)
 
+    def test_nada_a_medir_nao_vira_sem_leitura(self):
+        self.repo.pr(1, {"scripts/x/a.py": "a = 1\n"}, 28, "recurso")
+        self.assertIn("linhas recentes nos consertos: nenhum conserto", self.rodar()[1])
+        self.repo.pr(2, {"scripts/x/b.py": "b = 1\n"}, 29)
+        self.assertIn("consertos: nenhuma linha trocada", self.rodar()[1])
+
+    def test_empate_de_poucas_linhas_e_dito_como_poucas(self):
+        self.repo.pr(1, {"scripts/x/a.py": "a = 1\n"}, 28, "recurso")
+        self.repo.pr(2, {"scripts/x/a.py": "a = 1\nb = 1\n"}, 28, "recurso")
+        self.repo.pr(3, {"scripts/x/a.py": "fim = 1\n"}, 29)
+        self.assertIn("#3: incerta, poucas linhas (1 de 2 linhas)", self.rodar()[1])
+
     def test_origem_empatada_entre_duas_prs_e_incerta(self):
         self.repo.pr(1, {"scripts/x/a.py": linhas("a", 3)}, 28, "recurso")
         self.repo.pr(2, {"scripts/x/a.py": linhas("a", 3) + linhas("b", 3)}, 28, "recurso")

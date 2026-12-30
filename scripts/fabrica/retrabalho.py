@@ -145,12 +145,13 @@ def origem(linhas, donos):
     contadas = Counter(donos.get(commit) for _, commit, _ in codigo).most_common(2)
     numero, total = contadas[0]
     de = f"({total} de {len(codigo)} linhas)"
-    if len(contadas) > 1 and contadas[1][1] == total or total * 2 < len(codigo):
-        return f"incerta, dividida {de}"
-    if numero is None:
+    empatada = len(contadas) > 1 and contadas[1][1] == total
+    if numero is None and not empatada:
         return f"incerta, linha sem PR {de}"
     if total < 3:
         return f"incerta, poucas linhas {de}"
+    if empatada or total * 2 < len(codigo):
+        return f"incerta, dividida {de}"
     return f"provável #{numero} {de}"
 
 
@@ -214,8 +215,12 @@ def maioria_recente(pr):
 def idade(prs):
     lidas = [um for um in prs if um["linhas"] is not None]
     com = [um for um in lidas if um["linhas"]]
-    if not com:
+    if not prs:
+        return "nenhum conserto"
+    if not lidas:
         return SEM_LEITURA
+    if not com:
+        return "nenhuma linha trocada"
     return (
         f"{parcela(sum(um['recentes'] for um in com), sum(um['linhas'] for um in com))}; "
         f"maioria recente em {sum(map(maioria_recente, com))} de {len(com)} PRs; "
