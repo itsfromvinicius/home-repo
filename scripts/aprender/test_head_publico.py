@@ -115,6 +115,15 @@ exit {int(erro)}
                 else:
                     self.recusado(feito, "mensagem do commit:1: " + ALERTA)
 
+    def test_destino_de_link_simbolico_nao_confirma_frase(self):
+        (self.repo / "atalho").symlink_to(LOCAL)
+        self.aceito(self.git("add", "atalho"))
+        self.aceito(self.git("-c", SEM_GANCHO[0], "commit", "-qm", "atalho"))
+        self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = self.sha()
+        self.simular()
+        self.aceito(self.git("reset", "--hard", self.head))
+        self.recusado(self.conferir_texto(LOCAL), "mensagem do commit:1: " + ALERTA)
+
     def test_head_publicado_no_diff_na_mensagem_e_no_corpo(self):
         self.aceito(self.conferir_diff())
         self.aceito(self.conferir_texto(FRASE))

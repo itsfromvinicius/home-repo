@@ -97,6 +97,7 @@ class CincoPalavras(unittest.TestCase):
             [("a.md", [a, b])],
             [("a.PY", [a, b])],
             [("a\t.py", [a, b])],
+            [("a\ufffd.py", [a, b])],
         ):
             with (
                 self.subTest(arquivos=arquivos),
@@ -107,6 +108,13 @@ class CincoPalavras(unittest.TestCase):
             dados = [("a" + extensao, CINCO.split())]
             with self.subTest(extensao=extensao), mock.patch.object(trava, "_arquivos_publicados", return_value=dados):
                 self.assertFalse(self.recusas([("teste.py", 1, CINCO)]))
+
+    def test_quatro_e_cinco_publicadas_em_arquivos_diferentes(self):
+        candidatas = {QUATRO, CINCO}
+        arquivos = [("a.md", [QUATRO]), ("a.py", CINCO.split())]
+        for ordem in (arquivos, arquivos[::-1]):
+            with self.subTest(ordem=ordem), mock.patch.object(trava, "_arquivos_publicados", return_value=ordem):
+                self.assertEqual(trava._no_commit(candidatas, "fixture"), candidatas)
 
     def test_lista_e_nome_em_codigo_curto(self):
         with tempfile.TemporaryDirectory() as pasta:
