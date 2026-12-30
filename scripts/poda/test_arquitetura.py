@@ -121,6 +121,27 @@ class Arquitetura(Frente):
         self.escrever({"docs/copia.md": f"{REGRA}\n"})
         self.assertIn("fonte canônica: inconclusiva", self.arquitetura("docs/copia.md"))
 
+    def test_mapa_invalido_e_recusado(self):
+        casos = (
+            "{bad",
+            "",
+            "[]",
+            "null",
+            '{"entradas": []}',
+            '{"prefixos": []}',
+            '{"prefixos_js": null}',
+            '{"prefixos": {"scripts/x": 1}}',
+            '{"entradas": {"scripts/x": 1}}',
+            '{"entradas": {"scripts/x": [1]}}',
+            '{"prefixos_js": {"web/x": "web/x"}}',
+        )
+        for texto in casos:
+            with self.subTest(mapa=texto):
+                self.escrever({"scripts/freios/fronteiras.json": texto})
+                codigo, saida, erro = self.rodar("scripts/x/porta.py", "--cenario", "arquitetura")
+                self.assertEqual((2, ""), (codigo, saida))
+                self.assertIn("recusado: scripts/freios/fronteiras.json: mapa inválido", erro)
+
     def test_cenario_de_guia_nao_traz_arquitetura(self):
         self.assertNotIn("Sobreposição", self.laudo("docs/copia.md"))
 

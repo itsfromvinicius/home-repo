@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from scripts.freios.fronteiras_mapa import JS, RAIZ_PYTHON, entradas_js, modulos_python, pastas_js
-from scripts.poda.referencia import candidatos_de_caminho
+from scripts.poda.referencia import Recusa, candidatos_de_caminho
 from scripts.poda.texto import afirmacoes
 
 MAPA = "scripts/freios/fronteiras.json"
@@ -105,8 +105,33 @@ def _sobreposicoes(arvore, lidos):
     return tuple(Sobreposicao(onde, len(f), _canonica(arvore, onde)) for onde, f in sorted(grupos.items()))
 
 
+def _texto(valor):
+    return isinstance(valor, str)
+
+
+def _lista_de_textos(valor):
+    return isinstance(valor, list) and all(map(_texto, valor))
+
+
+FORMATO = {"prefixos": _texto, "prefixos_js": _lista_de_textos, "entradas": _lista_de_textos}
+
+
+def _secao_valida(secao, valido):
+    return isinstance(secao, dict) and all(map(valido, secao.values()))
+
+
+def _ler_mapa(texto):
+    try:
+        mapa = json.loads(texto)
+    except json.JSONDecodeError as erro:
+        raise Recusa(f"{MAPA}: mapa inválido, não é JSON ({erro})") from erro
+    if isinstance(mapa, dict) and all(_secao_valida(mapa.get(nome, {}), ok) for nome, ok in FORMATO.items()):
+        return mapa
+    raise Recusa(f"{MAPA}: mapa inválido, formato inesperado")
+
+
 def mapear(arvore, frente, lidos):
     texto = arvore.texto_agora(MAPA)
-    mapa = None if texto is None else json.loads(texto)
+    mapa = None if texto is None else _ler_mapa(texto)
     fontes = tuple(Fonte(a, _fronteira(mapa, a), _consumidores(arvore, a)) for a in frente)
     return fontes, _sobreposicoes(arvore, lidos)
