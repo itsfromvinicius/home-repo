@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from scripts.test_crew_intencoes import GERAL, LOJA, SITE, Ligado
 
 
-class Ensaio(Ligado):
+class ComResposta(Ligado):
     def setUp(self):
         super().setUp()
         self.propor(GERAL, "m1")
@@ -26,6 +26,8 @@ class Ensaio(Ligado):
     def reservar(self):
         return self.passo("reservar", "--autorizacao", "ordem-7")
 
+
+class Ensaio(ComResposta):
     def test_revisao_obrigatoria_na_entrada(self):
         processo = self.abrir(GERAL, "simular", "I1", "reservar", "--autorizacao", "ordem-7")
         _, erro = processo.communicate(timeout=60)
@@ -260,41 +262,6 @@ class Ensaio(Ligado):
         volta = self.passo("conferir")
         self.assertEqual(volta["estado"], "aceito")
         self.assertEqual(volta["aceite"], aceito["aceite"])
-
-    def test_abandonar_conflito_nao_apaga_nem_reinicia(self):
-        self.reservar()
-        self.passo("entregar", "--queda", "depois")
-        pedido = self.gravado()
-        pedido["inicios_simulados"][0]["id"] = "I1:9"
-        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
-        self.passo("conferir")
-        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
-        antes = self.gravado()
-        comando = ("simular", "I1", "--versao", 2)
-        self.recusa(GERAL, *comando, "abandonar", "--prova", " ")
-        self.recusa(GERAL, *comando, "abandonar", "--prova", "ok", "--queda", "consulta")
-        self.assertEqual(self.gravado(), antes)
-        self.rodar(GERAL, *comando, "abandonar", "--prova", "parecer-7")
-        salvo = self.gravado()
-        execucao = salvo["execucoes"][0]
-        self.assertEqual(execucao["estado"], "abandonado")
-        self.assertEqual(execucao["abandono"]["prova"], "parecer-7")
-        self.assertTrue(execucao["abandono"]["quando"])
-        self.assertEqual(execucao["consultas"], antes["execucoes"][0]["consultas"])
-        self.assertEqual(salvo["inicios_simulados"], pedido["inicios_simulados"])
-        for passo in ("entregar", "reservar", "aceitar", "abandonar", "conferir"):
-            self.recusa(GERAL, *comando, passo, "--prova", "outra", "--autorizacao", "outra")
-        self.assertEqual(self.gravado(), salvo)
-        self.rodar(GERAL, "fechar", "I1", "--versao", 3, "--nota", "sem repetir")
-
-    def test_abandono_exige_contradicao(self):
-        self.reservar()
-        comando = ("simular", "I1", "--revisao", 2, "abandonar", "--prova", "parecer")
-        for queda in ("antes", "depois"):
-            self.passo("entregar", "--queda", queda)
-            antes = self.gravado()
-            self.recusa(GERAL, *comando)
-            self.assertEqual(self.gravado(), antes)
 
     def test_revisoes_com_inicios_distintos_nao_conflitam(self):
         self.reservar()

@@ -1,0 +1,68 @@
+import json
+from pathlib import Path
+
+from scripts.test_crew_intencoes import GERAL, LOJA
+from scripts.test_crew_recibo import ComResposta
+
+
+class Abandono(ComResposta):
+    def test_abandonar_conflito_nao_apaga_nem_reinicia(self):
+        self.reservar()
+        self.passo("entregar", "--queda", "depois")
+        pedido = self.gravado()
+        pedido["inicios_simulados"][0]["id"] = "I1:9"
+        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+        self.passo("conferir")
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        antes = self.gravado()
+        comando = ("simular", "I1", "--versao", 2)
+        self.recusa(GERAL, *comando, "abandonar", "--prova", " ")
+        self.recusa(GERAL, *comando, "abandonar", "--prova", "ok", "--queda", "consulta")
+        self.assertEqual(self.gravado(), antes)
+        self.rodar(GERAL, *comando, "abandonar", "--prova", "parecer-7")
+        salvo = self.gravado()
+        execucao = salvo["execucoes"][0]
+        self.assertEqual(execucao["estado"], "abandonado")
+        self.assertEqual(execucao["abandono"]["prova"], "parecer-7")
+        self.assertTrue(execucao["abandono"]["quando"])
+        self.assertEqual(execucao["consultas"], antes["execucoes"][0]["consultas"])
+        self.assertEqual(salvo["inicios_simulados"], pedido["inicios_simulados"])
+        for passo in ("entregar", "reservar", "aceitar", "abandonar", "conferir"):
+            self.recusa(GERAL, *comando, passo, "--prova", "outra", "--autorizacao", "outra")
+        self.assertEqual(self.gravado(), salvo)
+        self.rodar(GERAL, "fechar", "I1", "--versao", 3, "--nota", "sem repetir")
+
+    def test_abandono_exige_contradicao(self):
+        self.reservar()
+        comando = ("simular", "I1", "--revisao", 2, "abandonar", "--prova", "parecer")
+        for queda in ("antes", "depois"):
+            self.passo("entregar", "--queda", queda)
+            antes = self.gravado()
+            self.recusa(GERAL, *comando)
+            self.assertEqual(self.gravado(), antes)
+
+    def sumir_inicio(self):
+        pedido = dict(self.gravado(), inicios_simulados=[])
+        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+        return pedido
+
+    def test_inicio_sumido_so_se_abandona_depois_de_conferir(self):
+        self.reservar()
+        self.passo("entregar")
+        sumido = self.sumir_inicio()
+        comando = ("simular", "I1", "--versao", 2, "abandonar", "--prova", "parecer-7")
+        self.recusa(GERAL, *comando)
+        self.assertEqual(self.gravado(), sumido)
+        self.assertEqual(self.passo("conferir")["estado"], "incerto")
+        self.assertEqual(self.rodar(GERAL, *comando)["execucao"]["estado"], "abandonado")
+
+    def test_nova_resposta_nao_altera_o_abandono_e_permite_outra_reserva(self):
+        self.reservar()
+        self.passo("entregar")
+        self.sumir_inicio()
+        self.passo("conferir")
+        abandonada = self.passo("abandonar", "--prova", "parecer-7")
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        self.assertEqual(self.gravado()["execucoes"], [abandonada])
+        self.rodar(GERAL, "simular", "I1", "--versao", 3, "reservar", "--autorizacao", "ordem-8")
+        self.assertEqual([e["estado"] for e in self.gravado()["execucoes"]], ["abandonado", "reservado"])
