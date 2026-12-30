@@ -114,7 +114,7 @@ def _post(pasta, estado, post):
     }
     campos["espera_cota"] = agy_contas.espera() if post["estado"] == "mudando" else None
     campos["anterior"] = _anterior(post)
-    campos["selo"] = marcar.selo_do_cartao(pasta, post)
+    campos["selo"] = post["selo"]
     campos["aviso_texto"] = revisar.aviso_texto(versao)
     campos["pt"] = versao.get("pt", "")
     campos["sugestao"] = marcar.sugestao(pasta, post)

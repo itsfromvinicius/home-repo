@@ -96,13 +96,15 @@ def mostrar(pasta):
     for post in dados["posts"]:
         if _saiu(pasta, post):
             post["estado"] = "postado"
-    notas = _notas_da_barra(pasta)
+    with barra.conferir(pasta) as notas:
+        for post in dados["posts"]:
+            post["selo"] = selo_do_cartao(pasta, post)
+            _somar_notas(post, notas)
     voltaram = {a.stem: a for a in (pasta / "guardados").glob("*.voltou") if a.is_file()}
     for post in dados["posts"]:
         post.pop("retomada", None)
         if _mesma_versao(voltaram.get(post["id"]), post):
             post["retomada"] = True
-        _somar_notas(post, notas)
     fonte = b"".join(arquivo.read_bytes() for arquivo in (PAGINA, PAGINA.with_suffix(".js")) if arquivo.exists())
     return dados | {"pagina": hashlib.sha256(fonte).hexdigest()[:12]}
 

@@ -60,11 +60,11 @@ selo_da_tela = revisar.selo_da_tela
 
 
 def _conferir_tela(pasta, post, pedido, robo=False):
-    revisar.conferir_sim(pasta, post, pedido)
     versao = post["versoes"][-1]
     liberado = destino.aceita_video(pasta)
     so_ver = revisar.SO_PELO_ROBO if liberado else revisar.SO_PARA_VER
     _conferir_o_que_ele_viu(versao, "" if robo and liberado else so_ver)
+    revisar.conferir_sim(pasta, post, pedido)
     if "ideia_id" not in post and pedido.get("selo") not in (None, selo_do_cartao(pasta, post)):
         raise revisar.Recusa("o post mudou depois que a tela abriu. Nada foi enviado, confira de novo")
 
