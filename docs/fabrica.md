@@ -18,7 +18,8 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (decisão ou resposta necessária), [Etapa pedida](#etapa-pedida) (`requested-step`) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` faz triagem | pesquisa, [etapa](#etapa-pedida), implementação, pergunta ou duplicata |
+| `agent:research` na issue | `agent-research.yml` investiga | evidência e limites em `etapa/N` |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -65,7 +66,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 
 ## Etapa pedida
 
-Com `agent:explore`, pesquise, compare, meça ou prototipe sem implementar. Mock e entrevista só esperam o dono se dependerem de resposta. A [pesquisa por pedido](fabrica-pesquisa.md) descarta fotos da etapa e isola recusas. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja `ETAPA.md` e abra `prototipo.html` em cópia local.
+Use `agent:research` para pesquisar sem implementar. Para triagem, medir ou prototipar, use `agent:explore`. Mock e entrevista só esperam o dono se dependerem de resposta. A [pesquisa por pedido](fabrica-pesquisa.md) descarta fotos da etapa e isola recusas. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja `ETAPA.md` e abra `prototipo.html` em cópia local.
 
 A issue recebe o link e **Aprendizado:** “nenhuma” se nada mudar. Produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e o ramo. Estudo fora de docs.
 

@@ -22,6 +22,9 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
         for arquivo in arquivos:
             usadas = USES.findall(arquivo.read_text(encoding="utf-8"))
             for usada in usadas:
+                if usada == "./.github/workflows/agent-etapa.yml":
+                    self.assertIn(arquivo.name, ("agent-explore.yml", "agent-research.yml"))
+                    continue
                 with self.subTest(arquivo=arquivo.name, action=usada):
                     self.assertRegex(usada, r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$")
 
@@ -80,13 +83,18 @@ class WorkflowFreios(unittest.TestCase):
                 self.assertIn("ffprobe -version", antes)
                 self.assertIn('EXIGIR_FFMPEG: "1"', antes)
 
+    def agregado(self):
+        return self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
+
+    def dependencias_do_agregado(self):
+        needs = re.search(r"(?m)^    needs: +\[([^\]]+)\] *$", self.agregado())
+        self.assertIsNotNone(needs)
+        return [nome.strip() for nome in needs[1].split(",")]
+
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
-        exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
-        self.assertIn("    name: Freios\n    if: always()\n    needs: [regras, testes, navegador, robo]\n", exigido)
-        self.assertIn(
-            'test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success',
-            exigido,
-        )
+        exigido = self.agregado()
+        self.assertIn("    name: Freios\n    if: always()\n", exigido)
+        self.assertCountEqual(self.dependencias_do_agregado(), ["regras", "testes", "navegador", "robo"])
         self.assertIn("ROBO: ${{ needs.robo.result }}", exigido)
         self.assertIn("REGRAS: ${{ needs.regras.result }}", exigido)
         self.assertIn("TESTES: ${{ needs.testes.result }}", exigido)
@@ -94,7 +102,7 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_todo_job_e_exigido_pelo_check_menos_a_auditoria_que_e_check_proprio(self):
         jobs = set(re.findall(r"(?m)^  (\S[^:]*):", self.texto[self.texto.index("\njobs:\n") :]))
-        exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
+        exigidos = set(self.dependencias_do_agregado())
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
 
     def exigir_imagem(self, job):

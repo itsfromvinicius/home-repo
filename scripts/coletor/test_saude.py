@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 from scripts.coletor import saude, whatsapp
@@ -21,8 +22,7 @@ class Copia(unittest.TestCase):
         for nome in ("persona/bruto", "persona/entrada/whatsapp", "rotina", "web"):
             (raiz / nome).mkdir(parents=True)
         self.servicos = {
-            nome: saude.Servico(AGORA + timedelta(hours=18), "success", False)
-            for nome in ("coletor", "whatsapp")
+            nome: saude.Servico(AGORA + timedelta(hours=18), "success", False) for nome in ("coletor", "whatsapp")
         }
         for fonte in FONTES[:4]:
             self.bruto(fonte, 3, tipo="post")
@@ -31,12 +31,8 @@ class Copia(unittest.TestCase):
         self.gravar("persona/conversas.txt", "bia-chat=bia\ncaio-chat=caio\n")
         self.gravar("web/diario.txt", "bia-chat\n")
         self.gravar("web/fila.txt", "caio-chat\n")
-        self.gravar(
-            "web/nomes.json", json.dumps({"bia-chat": "Bia", "caio-chat": "Caio"})
-        )
-        self.conversa(
-            "bia", [AGORA - timedelta(days=dias, hours=2) for dias in range(10)]
-        )
+        self.gravar("web/nomes.json", json.dumps({"bia-chat": "Bia", "caio-chat": "Caio"}))
+        self.conversa("bia", [AGORA - timedelta(days=dias, hours=2) for dias in range(10)])
         self.exportacao("bia-chat", 10)
         self.zap("RESULTADO ok")
 
@@ -64,11 +60,7 @@ class Copia(unittest.TestCase):
         )
 
     def rodada(self, linhas, saida=0, quando=None):
-        texto = (
-            "data\n"
-            + "".join(f"{fonte}: {linha}\n" for fonte, linha in linhas.items())
-            + f"saida {saida}\n"
-        )
+        texto = "data\n" + "".join(f"{fonte}: {linha}\n" for fonte, linha in linhas.items()) + f"saida {saida}\n"
         self.gravar("rotina/ultimo.txt", texto, quando)
 
     def estado_x(self, ate, **mais):
@@ -96,14 +88,26 @@ class Copia(unittest.TestCase):
         )
 
     def exportacao(self, arquivo, mensagens, horas=5):
-        texto = "".join(
-            f"[01/03/2026, 10:00:{n % 60:02d}] Bia: m{n}\n" for n in range(mensagens)
-        )
+        texto = "".join(f"[01/03/2026, 10:00:{n % 60:02d}] Bia: m{n}\n" for n in range(mensagens))
         caminho = self.lugares.persona / f"entrada/whatsapp/{arquivo}.zip"
         with zipfile.ZipFile(caminho, "w") as pacote:
             pacote.writestr("conversa.txt", texto)
         momento = (AGORA - timedelta(hours=horas)).timestamp()
         os.utime(caminho, (momento, momento))
+
+    def conferir(self, decisao, fim=None, em=AGORA):
+        diario = self.lugares.web / "diario-ultimo.txt"
+        self.gravar(
+            "web/confere.json",
+            json.dumps(
+                {
+                    "em": em.isoformat(),
+                    "rodada": (fim or AGORA - timedelta(hours=5)).isoformat(),
+                    "diario": sha256(diario.read_bytes()).hexdigest(),
+                    "painel": {"bia-chat": decisao},
+                }
+            ),
+        )
 
     def zap(self, resultado, quando=None):
         self.gravar(
@@ -111,14 +115,11 @@ class Copia(unittest.TestCase):
             f"data\n04:36:56 bia-chat {resultado}\nsaida 0\n",
             quando,
         )
+        self.conferir("aceita", quando)
 
     def ver(self, chave):
         itens = saude.montar(self.lugares, self.servicos, AGORA)
-        return next(
-            item
-            for item in itens["fontes"] + itens["conversas"]
-            if item["chave"] == chave
-        )
+        return next(item for item in itens["fontes"] + itens["conversas"] if item["chave"] == chave)
 
     def cai(self, chave, cor, trecho):
         item = self.ver(chave)
@@ -142,13 +143,8 @@ class TudoCerto(Copia):
     def test_entraram_hoje_compara_com_o_total_de_ontem(self):
         antes = {"2026-03-09": {"ia": 1, "whatsapp:bia-chat": 4}}
         itens = saude.montar(self.lugares, self.servicos, AGORA, antes)
-        por_chave = {
-            item["chave"]: item["entraram"]
-            for item in itens["fontes"] + itens["conversas"]
-        }
-        self.assertEqual(
-            (por_chave["ia"], por_chave["whatsapp:bia-chat"]), ("2 hoje", "6 hoje")
-        )
+        por_chave = {item["chave"]: item["entraram"] for item in itens["fontes"] + itens["conversas"]}
+        self.assertEqual((por_chave["ia"], por_chave["whatsapp:bia-chat"]), ("2 hoje", "6 hoje"))
 
     def test_conversa_na_fila_avisa_quando_entra_sem_virar_problema(self):
         item = self.ver("whatsapp:caio-chat")
@@ -208,9 +204,7 @@ class CadaFonteDerrubada(Copia):
         self.cai("x", "amarelo", "pela metade")
 
     def test_x_sem_login(self):
-        self.rodada(
-            {**{f: "0 novos, 3 no total" for f in FONTES}, "x": "ainda sem login"}
-        )
+        self.rodada({**{f: "0 novos, 3 no total" for f in FONTES}, "x": "ainda sem login"})
         self.cai("x", "vermelho", "login")
 
     def test_rotina_parada_ha_mais_de_um_dia(self):
@@ -225,9 +219,7 @@ class CadaFonteDerrubada(Copia):
         self.cai("ia", "vermelho", "desligada")
 
     def test_rodada_morreu_sem_dizer_qual_fonte(self):
-        self.servicos["coletor"] = saude.Servico(
-            AGORA + timedelta(hours=18), "timeout", False
-        )
+        self.servicos["coletor"] = saude.Servico(AGORA + timedelta(hours=18), "timeout", False)
         self.cai("lavish", "vermelho", "não terminou bem")
 
     def test_rodada_que_nao_chegou_na_fonte(self):
@@ -244,9 +236,7 @@ class ConversaDerrubada(Copia):
 
     def test_conversa_que_entrou_na_onda_desta_rodada_nao_e_falha(self):
         self.conversa("caio", [AGORA - timedelta(days=1)])
-        self.gravar(
-            "web/diario.txt", "bia-chat\ncaio-chat\n", AGORA - timedelta(hours=6)
-        )
+        self.gravar("web/diario.txt", "bia-chat\ncaio-chat\n", AGORA - timedelta(hours=6))
         self.gravar(
             "web/diario-ultimo.txt",
             "data\n04:36:56 bia-chat RESULTADO ok\nentram na proxima: caio-chat\nsaida 0\n",
@@ -256,9 +246,7 @@ class ConversaDerrubada(Copia):
 
     def test_conversa_ainda_nunca_exportada_nao_conta_como_parada(self):
         self.conversa("caio", [AGORA - timedelta(days=30)])
-        self.gravar(
-            "web/diario.txt", "bia-chat\ncaio-chat\n", AGORA - timedelta(hours=1)
-        )
+        self.gravar("web/diario.txt", "bia-chat\ncaio-chat\n", AGORA - timedelta(hours=1))
         item = self.ver("whatsapp:caio-chat")
         self.assertEqual(
             (item["problema"], item["ultima_rodada"]),
@@ -308,9 +296,7 @@ class ConversaDerrubada(Copia):
         self.cai(self.CHAVE, "amarelo", "redondo")
 
     def test_nenhuma_frase_traz_texto_de_conversa(self):
-        saida = json.dumps(
-            saude.montar(self.lugares, self.servicos, AGORA), ensure_ascii=False
-        )
+        saida = json.dumps(saude.montar(self.lugares, self.servicos, AGORA), ensure_ascii=False)
         self.assertNotIn("m3", saida)
 
 

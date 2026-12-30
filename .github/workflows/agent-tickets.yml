@@ -47,6 +47,7 @@ jobs:
           if-no-files-found: error
 
   modelo:
+    name: tickets
     needs: preparar
     if: needs.preparar.outputs.modelo == 'sim' && github.run_attempt == 1
     runs-on: ubuntu-latest

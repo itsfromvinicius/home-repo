@@ -23,6 +23,7 @@ class Elemento {
     this.onclose();
   }
   setAttribute(nome, valor) {
+    assert.ok(nome, "o navegador rejeita nome de atributo vazio");
     this[nome] = valor;
   }
   focus() {
@@ -39,8 +40,12 @@ function pagina() {
   modal.querySelector = (q) => ({ div: leitura, button: fechar })[q];
   globalThis.document = {
     querySelector: (q) => ({ "#outras": abrir, "#ideias": modal, "#fio-para-avaliar": fio })[q],
-    createElement: () => new Elemento(),
+    createElement: (tag) => {
+      assert.ok(tag, "o navegador rejeita nome de elemento vazio");
+      return new Elemento();
+    },
     addEventListener() {},
+    dispatchEvent() {},
   };
   globalThis.addEventListener = () => {};
   return { abrir, leitura, fechar, fio };
@@ -48,7 +53,12 @@ function pagina() {
 
 const linha = (id) => ({ id, texto: `Texto de ${id}`, assunto: "Cometas" });
 const hoje = { total: 2, pendentes: [linha("A"), linha("B")], publicadas: [], voltas: [] };
-const resposta = (dados, status = 200) => ({ status, json: async () => dados });
+const resposta = (dados, status = 200) => new Response(JSON.stringify(dados), { status });
+
+function aviso(no) {
+  if (no["aria-live"] === "polite") return no;
+  return no.filhos.map(aviso).find(Boolean);
+}
 
 function achar(no, rotulo) {
   if (no.texto === rotulo) return no;
@@ -71,6 +81,7 @@ test("só confirma e avança depois do 200; toque repetido não envia outro pedi
   };
   await import("./outras.mjs");
   await abrir.onclick();
+  assert.equal(aviso(leitura).texto, "");
   const grava = achar(leitura, "Aprovar").onclick();
   await achar(leitura, "Aprovar").onclick();
   assert.equal(gravacoes, 1);
@@ -80,18 +91,194 @@ test("só confirma e avança depois do 200; toque repetido não envia outro pedi
   resolver(resposta({ estado: "aprovada" }));
   await grava;
   assert.ok(achar(leitura, "Aprovada · salvo."));
+  assert.equal(gravacoes, 2);
+  assert.ok(achar(leitura, "Escrevendo… Desfazer não cancela o rascunho."));
   assert.ok(achar(leitura, "Texto de B"));
   assert.ok(!achar(leitura, "Texto de A"));
+  resolver(resposta({}));
+  await new Promise(setImmediate);
+  achar(leitura, "Hoje").onclick();
+  assert.equal(aviso(leitura).texto, "Rascunho pronto em Posts. Desfazer não o apaga.");
+});
+
+test("retoma um preparo interrompido e tenta de novo sem repetir a decisão", async () => {
+  const { abrir, leitura } = pagina();
+  const pedidos = [];
+  globalThis.fetch = async (_, opcoes) => {
+    const pedido = JSON.parse(opcoes.body);
+    if (pedido.acao === "hoje") return resposta({ ...hoje, preparar: ["A"] });
+    pedidos.push(pedido);
+    return resposta({}, pedidos.length === 1 ? 409 : 200);
+  };
+  await import("./outras.mjs?caso=preparo");
+  await abrir.onclick();
+  await new Promise(setImmediate);
+  const preparo = { acao: "preparar", id: "A" };
+  assert.deepEqual(pedidos, [preparo]);
+  const erro = "Falha ao preparar rascunho.";
+  assert.ok(achar(aviso(leitura), "A"));
+  assert.equal(achar(leitura, erro).role, "alert");
+  achar(leitura, "Hoje").onclick();
+  achar(leitura, "Tentar de novo").onclick();
+  assert.equal(aviso(leitura).texto, "Escrevendo… Desfazer não cancela o rascunho.");
+  await new Promise(setImmediate);
+  assert.deepEqual(pedidos, [preparo, preparo]);
+  assert.ok(!achar(leitura, erro));
+  assert.ok(achar(leitura, "Rascunho pronto em Posts. Desfazer não o apaga."));
+});
+
+test("reabrir durante a escrita não repete o pedido nem duplica o aviso por ideia", async () => {
+  const { abrir, leitura, fechar } = pagina();
+  const pendentes = [];
+  globalThis.fetch = async (_, opcoes) => {
+    const { acao } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta({ ...hoje, preparar: ["A", "B"] });
+    return new Promise((ok) => pendentes.push(ok));
+  };
+  await import("./outras.mjs?caso=duas");
+  await abrir.onclick();
+  fechar.onclick();
+  await abrir.onclick();
+  assert.equal(pendentes.length, 2);
+  assert.equal(aviso(leitura).texto, "Escrevendo… Desfazer não cancela o rascunho.");
+  for (const resolver of pendentes) resolver(resposta({}, 409));
+  await new Promise(setImmediate);
+  assert.equal(aviso(leitura).filhos.filter((no) => no.role === "alert").length, 2);
+});
+
+test("só o toque na falha escolhida repete a escrita daquela ideia", async () => {
+  const { abrir, leitura } = pagina();
+  const pedidos = [];
+  const falhas = [
+    { id: "A", titulo: "Lua", motivo: "Sem cota.", tentativa: "primeira" },
+    { id: "B", titulo: "Sol", motivo: "Falta data.", tentativa: "segunda" },
+  ];
+  globalThis.fetch = async (_, opcoes) => {
+    const pedido = JSON.parse(opcoes.body);
+    if (pedido.acao === "hoje") return resposta({ ...hoje, falhas });
+    pedidos.push(pedido);
+    return resposta({});
+  };
+  await import("./outras.mjs?caso=escolher");
+  await abrir.onclick();
+  await abrir.onclick();
+  assert.deepEqual(pedidos, []);
+  assert.ok(achar(leitura, "Lua") && achar(leitura, "Sem cota."));
+  assert.ok(achar(leitura, "Sol") && achar(leitura, "Falta data."));
+  await achar(leitura, "Tentar de novo").onclick();
+  assert.deepEqual(pedidos, [{ acao: "preparar", id: "A", repetir: "primeira" }]);
+  assert.ok(!achar(leitura, "Lua") && achar(leitura, "Sol"));
+});
+
+const semCota = {
+  id: "A",
+  titulo: "Lua de papel",
+  motivo: "Sem cota para escrever. Tente mais tarde.",
+  tentativa: "token-da-falha",
+};
+
+test("409 do preparo mostra o motivo e só anuncia o post após repetir com o token", async () => {
+  const { abrir, leitura } = pagina();
+  const pedidos = [];
+  const eventos = [];
+  globalThis.document.dispatchEvent = (evento) => eventos.push(evento.type);
+  globalThis.fetch = async (_, opcoes) => {
+    const pedido = JSON.parse(opcoes.body);
+    if (pedido.acao === "hoje") return resposta({ ...hoje, preparar: ["A"] });
+    pedidos.push(pedido);
+    return pedidos.length === 1 ? resposta({ falha: semCota }, 409) : resposta({});
+  };
+  await import("./outras.mjs?caso=cota");
+  await abrir.onclick();
+  await new Promise(setImmediate);
+  const alerta = aviso(leitura);
+  assert.equal(alerta.texto, "");
+  assert.ok(achar(alerta, semCota.titulo));
+  assert.equal(achar(alerta, semCota.motivo).role, "alert");
+  assert.deepEqual(eventos, []);
+  const repetindo = achar(alerta, "Tentar de novo").onclick();
+  assert.equal(alerta.texto, "Escrevendo… Desfazer não cancela o rascunho.");
+  assert.equal(alerta.filhos.length, 0);
+  await repetindo;
+  assert.deepEqual(pedidos, [
+    { acao: "preparar", id: "A" },
+    { acao: "preparar", id: "A", repetir: semCota.tentativa },
+  ]);
+  assert.deepEqual(eventos, ["rascunho-pronto"]);
+  assert.equal(alerta.texto, "Rascunho pronto em Posts. Desfazer não o apaga.");
+  assert.equal(alerta.filhos.length, 0);
+});
+
+test("409 na decisão não vira falha do escritor nem aprovação", async () => {
+  const { abrir, leitura } = pagina();
+  globalThis.fetch = async (_, opcoes) =>
+    JSON.parse(opcoes.body).acao === "hoje" ? resposta(hoje) : resposta({ falha: semCota }, 409);
+  await import("./outras.mjs?caso=conflito");
+  await abrir.onclick();
+  await achar(leitura, "Aprovar").onclick();
+  assert.equal(achar(leitura, "Não deu para salvar. A ideia voltou.").role, "alert");
+  assert.ok(achar(leitura, "Texto de A"));
+  assert.ok(!achar(leitura, semCota.motivo));
+});
+
+test("fora do 409 usa o título curto do cartão e descarta o aviso ao reabrir sem falhas", async () => {
+  const { abrir, leitura, fechar } = pagina();
+  const titulo = "x".repeat(135);
+  globalThis.fetch = async (_, opcoes) => {
+    const { acao } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta({ ...hoje, pendentes: [{ ...linha("A"), texto: titulo + " fim" }] });
+    if (acao === "aprovar") return resposta({});
+    return resposta({ falha: semCota }, 500);
+  };
+  await import("./outras.mjs?caso=titulo");
+  await abrir.onclick();
+  await achar(leitura, "Aprovar").onclick();
+  await new Promise(setImmediate);
+  assert.ok(achar(aviso(leitura), titulo));
+  assert.equal(achar(leitura, "Falha ao preparar rascunho.").role, "alert");
+  assert.ok(!achar(leitura, semCota.motivo));
+  fechar.onclick();
+  await abrir.onclick();
+  assert.ok(!achar(leitura, "Tentar de novo"));
+});
+
+test("retoma três ideias em lotes de duas, sem pular nem repetir nenhuma", async () => {
+  const { abrir, leitura } = pagina();
+  const ids = [];
+  const liberar = [];
+  globalThis.fetch = async (_, opcoes) => {
+    const { acao, id } = JSON.parse(opcoes.body);
+    if (acao === "hoje") return resposta({ ...hoje, preparar: ["A", "B", "C"] });
+    ids.push(id);
+    return new Promise((ok) => liberar.push(() => ok(resposta({}))));
+  };
+  await import("./outras.mjs?caso=lotes");
+  await abrir.onclick();
+  assert.deepEqual(ids, ["A", "B"]);
+  liberar[0]();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids, ["A", "B"]);
+  liberar[1]();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids, ["A", "B", "C"]);
+  liberar[2]();
+  await new Promise(setImmediate);
+  assert.deepEqual(ids, ["A", "B", "C"]);
+  assert.equal(aviso(leitura).texto, "Rascunho pronto em Posts. Desfazer não o apaga.");
 });
 
 function servidorQuePerdeRespostas(t) {
-  const estado = { pendentes: [linha("A"), linha("B")], voltas: [], grava: true };
+  const estado = { pendentes: [linha("A"), linha("B")], voltas: [], grava: true, preparos: [] };
   let agora = 0;
   t.mock.method(performance, "now", () => (agora += 1000));
   globalThis.fetch = async (_url, opcoes) => {
     const { acao, id, tentativa } = JSON.parse(opcoes.body);
     if (acao === "hoje") return resposta(structuredClone({ ...hoje, ...estado }));
     if (acao === "publicadas") return resposta({ publicadas: [], total: 0 });
+    if (acao === "preparar") {
+      estado.preparos.push(id);
+      return resposta({});
+    }
     if (estado.grava && acao === "desfazer") {
       estado.pendentes.unshift(estado.voltas.pop().cartao);
     } else if (estado.grava) {
@@ -128,6 +315,7 @@ test("resposta perdida: a tela confere e mostra o que o servidor guardou", async
   assert.ok(achar(leitura, "Texto de B"));
   await achar(leitura, "Desfazer").onclick();
   assert.ok(achar(leitura, "Não deu para desfazer. A decisão foi mantida."));
+  assert.deepEqual(estado.preparos, ["A"]);
 });
 
 test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {

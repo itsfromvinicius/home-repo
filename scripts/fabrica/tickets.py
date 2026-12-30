@@ -21,9 +21,9 @@ devolva [] para pedir revisão. Exemplo de formato, não conteúdo: [{"historias
 
 
 def preparar(ambiente, spec, comentarios):
-    if entrada.execucoes_de_hoje(
-        ambiente["GITHUB_REPOSITORY"], ambiente.get("FABRICA_FILA") == porteiro.LIGADA
-    ) > porteiro.numero_do_teto(ambiente.get("FABRICA_TETO")):
+    teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
+    fila_ligada = ambiente.get("FABRICA_FILA") == porteiro.LIGADA
+    if entrada.execucoes_de_hoje(ambiente["GITHUB_REPOSITORY"], fila_ligada, teto + 1, 1) > teto:
         raise Recusa("O teto diário acabou. Reaplique a etiqueta amanhã.")
     skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
     dados = {"titulo": spec["title"], "spec": spec["body"], "comentarios": [c["body"] for c in comentarios]}

@@ -16,6 +16,18 @@ def comentario(pessoa, corpo):
     return {"user": pessoa, "created_at": "2026-01-02", "body": corpo}
 
 
+class Rodadas(unittest.TestCase):
+    def test_conta_ambos_os_lados_do_id_atual_e_todas_as_conclusoes_exceto_skipped(self):
+        cliente = mock.Mock()
+        cliente.pedir.return_value = {
+            "workflow_runs": [
+                dict(id=i, head_sha=str(i), conclusion=fim)
+                for i, fim in enumerate(("failure", "success", "cancelled", "skipped", "success"))
+            ]
+        }
+        self.assertEqual(entrada.execucoes(cliente, "agent-review.yml", "ramo", "1"), ["0", "2", "4"])
+
+
 class Entrada(unittest.TestCase):
     def setUp(self):
         self.enterContext(mock.patch.object(entrada, "nomes_do_git", return_value={"scripts/a.py"}))
@@ -39,7 +51,7 @@ class Entrada(unittest.TestCase):
 
     def test_o_conserto_conta_no_teto_onde_existir(self):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "PASTA", Path(pasta)):
-            for fluxo in entrada.FLUXOS[:3]:
+            for fluxo in entrada.FLUXOS[:-2]:
                 (Path(pasta) / fluxo).touch()
             self.assertNotIn("agent-implement-pr.yml", entrada.fluxos_da_casa())
             (Path(pasta) / "agent-implement-pr.yml").touch()

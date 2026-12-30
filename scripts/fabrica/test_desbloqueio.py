@@ -37,6 +37,7 @@ class Plataforma(GitHub):
 
 class Desbloqueio(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.api = Plataforma()
         self.gh = self.enterContext(patch.object(passo, "exigir"))
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
@@ -52,6 +53,36 @@ class Desbloqueio(unittest.TestCase):
         self.assertIn("Quem resolve: " + quem, texto)
         self.assertIn("Próxima ação:", texto)
 
+    def test_agenda_com_clean_e_bloqueio_so_comenta_uma_vez(self):
+        self.api.execucoes["agent-review.yml"] = ["success", "success"]
+        for _ in range(3):
+            self.assertFalse(self.rodar("agenda"))
+            self.conferir("liberação pendente", "chief")
+        self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")])
+
+    def test_teto_de_conserto_so_quando_ha_achados(self):
+        self.api.execucoes["agent-implement-pr.yml"] = ["success"]
+        self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
+        self.assertFalse(self.rodar())
+        self.conferir("teto de rodadas", "chief")
+        self.api.revisoes = []
+        self.assertFalse(self.rodar())
+        self.conferir("falta revisão", "chief")
+
+    def test_1233_teto_nao_vira_falha_apos_receber_o_bloqueio(self):
+        self.api.revisoes = [dict(registro(VELHO), commit_id=VELHO)]
+        self.api.revisado = VELHO
+        self.api.arquivos = [dict(filename="docs/chefes/README.md")]
+        self.api.execucoes["agent-review.yml"] = ["success", "success"]
+        self.api.pr["labels"] = []
+        with patch.object(passo, "merge_puro", return_value=False):
+            self.assertEqual(self.rodar("agenda"), ["pr", "edit", "12", "--add-label", paradas.BLOQUEIO])
+        self.api.rotular(paradas.BLOQUEIO)
+        for acao in ("labeled", "agenda"):
+            self.assertFalse(self.rodar(acao))
+            self.conferir("teto de rodadas", "chief")
+        self.assertEqual(len(self.api.escritas), 1)
+
     def test_um_comentario_para_check_conflito_e_resolucao(self):
         self.api.checks[0]["conclusion"] = "failure"
         self.assertFalse(self.rodar())
@@ -66,7 +97,8 @@ class Desbloqueio(unittest.TestCase):
         self.conferir("liberação pendente", "chief")
         self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")] + [("PATCH", "issues/comments/44")] * 2)
 
-    def test_ci_de_pr_sem_parada_nao_inicia_trabalho(self):
+    def test_ci_nao_repete_revisao_ja_iniciada(self):
+        self.api.revisado = HEAD
         self.api.pr["labels"] = []
         self.api.revisoes = []
         for resultado in ("success", "failure"):
@@ -116,16 +148,18 @@ class Desbloqueio(unittest.TestCase):
     def test_revisao_manual_aparece_antes_do_ci_pendente(self):
         self.recusada_como_na_1180()
         self.assertFalse(self.rodar())
-        self.conferir("revisão é manual: .agents/skills/verify-home/SKILL.md", "chief")
+        self.conferir("revisão é manual", "chief")
         texto = self.api.comentarios[-1]["body"]
         self.assertIn("VPS", texto)
-        self.assertLess(texto.index("SKILL.md"), texto.index("Também: verificação pendente"))
+        self.assertNotIn("SKILL.md", texto)
+        self.assertLess(texto.index("revisão é manual"), texto.index("Também: verificação pendente"))
         self.api.checks[0].update(status="completed", conclusion="success")
         self.assertFalse(self.rodar("edited"))
-        self.conferir("revisão é manual: .agents/skills/verify-home/SKILL.md", "chief")
+        self.conferir("revisão é manual", "chief")
         self.assertNotIn("Também:", self.api.comentarios[-1]["body"])
 
     def test_check_vermelho_vence_revisao_manual(self):
+        self.api.execucoes["agent-review.yml"] = ["success", "success"]
         self.recusada_como_na_1180()
         self.api.checks[1]["conclusion"] = "failure"
         self.assertFalse(self.rodar())
@@ -137,7 +171,7 @@ class Desbloqueio(unittest.TestCase):
             with self.subTest(achado=achado):
                 self.api.revisoes = [dict(registro(HEAD, achado=achado), commit_id=HEAD)]
                 self.assertFalse(self.rodar())
-                self.conferir("verificação pendente", "Fábrica")
+                self.conferir("liberação pendente", "chief")
                 self.assertNotIn("manual", self.api.comentarios[-1]["body"])
 
     def test_falha_registrada_continua_no_aviso_com_revisao_manual(self):
@@ -153,7 +187,7 @@ class Desbloqueio(unittest.TestCase):
         self.api.checks[0].update(status="completed", conclusion="success")
         self.api.pr["mergeable"] = None
         self.assertFalse(self.rodar())
-        self.conferir("revisão é manual: .agents/skills/verify-home/SKILL.md", "chief")
+        self.conferir("revisão é manual", "chief")
         self.assertIn("Também: verificação pendente", self.api.comentarios[-1]["body"])
 
     def test_so_a_etiqueta_de_bloqueio_antecipa_a_revisao_manual(self):
@@ -183,6 +217,10 @@ class Desbloqueio(unittest.TestCase):
         self.api.pr["body"] = SEM_PROVA
         self.assertFalse(self.rodar())
         self.conferir("falta prova", "chief")
+        self.api.pr["labels"].append(dict(name="agent:implement"))
+        self.assertFalse(self.rodar())
+        self.conferir("bloqueio com reserva", "chief")
+        self.api.rotular(paradas.PESSOA)
         self.api.pr["labels"].append(dict(name="agent:implement"))
         self.assertFalse(self.rodar())
         self.conferir("conserto em curso", "Fábrica")

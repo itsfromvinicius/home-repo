@@ -84,8 +84,9 @@ def pode_pedir(cliente):
     return consultar
 
 
-def issues_com(cliente, marca):
-    caminho = f"repos/{cliente.repositorio}/issues?state=open&labels={marca}&per_page=100"
+def issues_com(cliente, marca, *, incluir_fechadas=False):
+    filtro = "all" if incluir_fechadas else "open"
+    caminho = f"repos/{cliente.repositorio}/issues?state={filtro}&labels={marca}&per_page=100"
     return {i["number"]: i for i in entrada.paginas(caminho) if "pull_request" not in i}
 
 
@@ -106,10 +107,10 @@ def implementacao_ativa(eventos):
         if evento["event"] != "labeled":
             continue
         marca = evento["label"]["name"]
-        if marca in (IMPLEMENTAR, "agent:explore"):
+        if marca == IMPLEMENTAR or marca in estado.PEDIDOS:
             ultimo_pedido = marca
         if marca == ATIVA:
-            ativa = ultimo_pedido != "agent:explore"
+            ativa = ultimo_pedido not in estado.PEDIDOS
     return ativa
 
 
@@ -257,7 +258,7 @@ def main(ambiente, comando):
     lugares = pressao(prs, implementacoes, conserto_ligado) if fila else 0
     if numero is None and lugares:
         teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
-        usadas = entrada.execucoes_de_hoje(cliente.repositorio, fila_ligada=True)
+        usadas = entrada.execucoes_de_hoje(cliente.repositorio, True, teto, lugares)
         lugares = min(lugares, max(0, teto - usadas))
     livres_agora = livres(cliente, fila, lugares)
     print(

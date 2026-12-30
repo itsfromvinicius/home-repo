@@ -22,6 +22,8 @@ CHAVE = {"implement-pr": " && vars.FABRICA_REVISAO == 'ligada'"}
 
 def jobs(nome):
     partes, atual = {}, None
+    if nome == "explore":
+        nome = "etapa"
     texto = (RAIZ / f".github/workflows/agent-{nome}.yml").read_text(encoding="utf-8")
     for linha in texto.split("\njobs:\n")[1].split("\n"):
         if linha.startswith("  ") and linha[2:3].strip() and linha.endswith(":"):
@@ -155,7 +157,9 @@ class Fluxos(unittest.TestCase):
             _, partes = jobs(nome)
             with self.subTest(nome=nome):
                 self.assertIn(
-                    f"    if: vars.FABRICA_AGENTES == 'ligada'{CHAVE.get(nome, '')} && github.event.label.name == '{rotulo}'\n",
+                    f"    if: vars.FABRICA_AGENTES == 'ligada'{CHAVE.get(nome, '')} && github.event.label.name == '{rotulo}'\n"
+                    if nome != "explore"
+                    else "    if: vars.FABRICA_AGENTES == 'ligada' && github.event_name == 'issues' && (github.event.label.name == 'agent:explore' || github.event.label.name == 'agent:research')\n",
                     partes["liberar"],
                 )
                 self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
@@ -244,7 +248,10 @@ class Fluxos(unittest.TestCase):
         self.assertNotIn("registro_do_revisor", partes["review"])
         passo = partes["publish"].split("- name: Write the review record\n")[1]
         self.assertIn("        if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'\n", passo)
-        self.assertIn("run: python3 -m scripts.fabrica.registro_do_revisor\n", passo)
+        self.assertIn(
+            "python3 -m scripts.fabrica.reserva_pr vigiar\n          python3 -m scripts.fabrica.registro_do_revisor\n",
+            passo,
+        )
 
     def test_explore_nao_limpa_o_trabalho_do_implementador(self):
         fim = jobs("explore")[1]["finish"]
@@ -256,14 +263,14 @@ class Fluxos(unittest.TestCase):
     def test_recusa_tira_o_pedido_e_explicita_quem_decide(self):
         for nome in DE_PR:
             gate = jobs(nome)[1]["liberar"]
-            parada = gate.split("Say why the factory stopped")[1].split("Transition labels")[0]
+            parada = gate.split("Transition labels")[1].split("Collect the ticket")[0]
             self.assertNotIn("vars.FABRICA_REVISAO", parada)
             self.assertNotIn("needs-a-human", jobs(nome)[0])
-            self.assertIn("agent:blocked", parada)
+            self.assertIn("MOTIVO: ${{ steps.liberar.outputs.motivo }}", parada)
             self.assertNotIn("gh pr comment", parada + jobs(nome)[1]["finish"])
-            self.assertIn("scripts.fabrica.estado pr", parada)
-            self.assertIn("chief", parada)
-            self.assertNotIn("de novo para repetir", parada)
+            self.assertIn("python3 -m scripts.fabrica.reserva_pr", parada)
+            self.assertNotIn("scripts.fabrica.estado pr", gate)
+            self.assertIn("github.run_attempt == 1", parada)
 
     def test_a_pr_nasce_com_as_linhas_do_registro(self):
         publicar = jobs("implement")[1]["publish"]

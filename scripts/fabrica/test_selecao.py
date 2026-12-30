@@ -122,7 +122,7 @@ class Selecionar(unittest.TestCase):
 class AntesDaReservaEDoModelo(unittest.TestCase):
     def setUp(self):
         self.lidas, self.bloqueios, self.prontos = [], [ABERTO, OUTRO], {925}
-        comum = {"title": "t", "body": "", "created_at": "2026-12-28", "user": DONO}
+        comum = {"state": "open", "title": "t", "body": "", "created_at": "2026-12-28", "user": DONO}
         self.marcadas = [
             {**comum, "number": n, "labels": [{"name": marca} for marca in marcas]} for n, marcas in MARCAS.items()
         ]
@@ -142,6 +142,10 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
             return {"permission": "admin", "user": {"id": 1}}
         if "labels=agent:explore" in caminho:
             return [self.selecionadas()]
+        if "/git/matching-refs/" in caminho:
+            return []
+        if "/dependencies/blocked_by" in caminho:
+            return [self.bloqueios if "/925/" in caminho else []]
         if "/comments" in caminho:
             return [[]]
         self.lidas.append(int(caminho.rsplit("/", 1)[1]))
@@ -155,7 +159,7 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
 
     def lote(self):
         self.lidas.clear()
-        entrada.lote({"GITHUB_REPOSITORY": REPO})
+        entrada.lote({"GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": "/dev/null"})
         return [um["number"] for um in json.loads(self.gravar.call_args.args[0])]
 
     def test_925_entra_no_lote_so_com_o_mapa_pronto_e_as_duas_resolucoes(self):
@@ -172,7 +176,7 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
 
     def test_o_lote_vem_antes_da_reserva_e_do_modelo(self):
         raiz = Path(__file__).resolve().parents[2]
-        fluxo = (raiz / ".github/workflows/agent-explore.yml").read_text(encoding="utf-8")
+        fluxo = (raiz / ".github/workflows/agent-etapa.yml").read_text(encoding="utf-8")
         lote = fluxo.index("scripts.fabrica.entrada lote")
         self.assertLess(lote, fluxo.index('scripts.fabrica.estado issue "$n" agent:in-progress'))
         self.assertLess(lote, fluxo.index("\n  explore:\n"))

@@ -35,7 +35,7 @@ def projeto_de(nome):
 def identidade():
     if os.environ.get("CREW_AGENT_NAME"):
         recusar("worker não grava no registro de pedidos: fale com o seu chief")
-    chefe, projeto = os.environ.get("CREW_CHEFE"), projeto_de(os.environ.get("CREW_PROJETO"))
+    chefe, projeto = (os.environ.get("CREW_CHEFE"), projeto_de(os.environ.get("CREW_PROJETO")))
     frentes = chefes().FRENTES
     if chefe in frentes:
         repos = [projeto_de(repo) for repo in frentes[chefe]]
@@ -65,6 +65,8 @@ def ler():
     for linha in crew.jsonl_lines(arquivo()):
         try:
             pedido = json.loads(linha)
+            if pedido["id"] in pedidos:
+                recusar("ID repetido no registro de pedidos; não gravei nada")
             pedidos[pedido["id"]] = pedido
         except (ValueError, KeyError, TypeError):
             recusar("há linha ilegível em %s: não gravei nada por cima; conserte o arquivo" % arquivo())
@@ -102,6 +104,8 @@ def com_o_texto(pedidos, projeto, texto):
 
 def resposta(pedido, como=None):
     feito = dict(ok=True, id=pedido["id"], versao=pedido["versao"], issue=pedido["issue"])
+    feito["execucoes"] = pedido.get("execucoes", [])
+    feito["respostas"] = pedido.get("respostas", [])
     return dict(feito, como=como) if como else feito
 
 
@@ -135,6 +139,7 @@ def novo(pedidos, a, projeto, fala):
     pedidos[ident] = dict(
         id=ident,
         versao=1,
+        alterado_em=1,
         estado=ABERTA,
         projeto=projeto,
         frente=a.frente,
@@ -153,6 +158,9 @@ def julgado(pedidos, a, projeto):
         achado = next((p for p in candidatos if p["id"] == a.juizo.upper()), None)
         if not achado:
             recusar("%s não é um pedido aberto de %s" % (a.juizo, projeto))
+        if not (a.confirmacao or "").strip() or a.versao is None:
+            return None, True
+        conferir_versao(achado, a.versao)
         return achado, False
     visto = a.juizo == "nova" and {p["id"] for p in candidatos} <= {v.upper() for v in a.vista or []}
     return None, bool(candidatos) and not visto
@@ -175,8 +183,16 @@ def propor(pedidos, a, quem):
         pedido, perguntar = julgado(pedidos, a, projeto)
         como = "julgada a mesma"
         if perguntar:
-            candidatas = [dict(id=p["id"], texto=p["texto"]) for p in abertos(pedidos, projeto)]
-            return dict(ok=True, id=None, como="julgar", candidatas=candidatas)
+            candidatas = [dict(id=p["id"], texto=p["texto"], versao=p["versao"]) for p in abertos(pedidos, projeto)]
+            return dict(
+                ok=True,
+                id=None,
+                como="julgar",
+                candidatas=candidatas,
+                pergunta="É o mesmo pedido? Confirme com a pessoa antes de juntar.",
+            )
+        if pedido:
+            fala["confirmacao"] = a.confirmacao
     if pedido:
         mudar(pedido, falas=pedido["falas"] + [fala])
     else:
@@ -197,7 +213,29 @@ def alterar(pedidos, a, quem):
     igual = com_o_texto(pedidos, pedido["projeto"], a.texto)
     if igual and igual is not pedido:
         recusar("%s já pede o mesmo texto; o chief geral une os dois" % igual["id"])
-    mudar(pedido, texto=a.texto, falas=pedido["falas"] + [fala])
+    crew.module("crew_recibo_simulado").interromper(pedido)
+    mudar(pedido, texto=a.texto, falas=pedido["falas"] + [fala], alterado_em=pedido["versao"] + 1)
+    gravar(pedidos)
+    return resposta(pedido)
+
+
+def responder(pedidos, a, quem):
+    pedido = do_pedido(pedidos, quem, a.id)
+    conferir_versao(pedido, a.versao)
+    crew.module("crew_recibo_simulado").interromper(pedido)
+    pedido.setdefault("alterado_em", pedido["versao"])
+    mudar(pedido)
+    pedido.setdefault("respostas", []).append(
+        dict(
+            evento="recebida",
+            autoria_verificada=False,
+            versao=pedido["versao"],
+            escolha=a.escolha,
+            nota=a.nota,
+            por=quem,
+            quando=crew.now(),
+        )
+    )
     gravar(pedidos)
     return resposta(pedido)
 
@@ -227,9 +265,15 @@ def unir(pedidos, a, quem):
         recusar("--em é outro pedido")
     conferir_versao(pedido, a.versao)
     conferir_versao(destino, destino["versao"])
+    if pedido["projeto"] != destino["projeto"]:
+        recusar("projetos diferentes não se unem")
+    if not (a.confirmacao or "").strip():
+        recusar("falta --confirmacao da pessoa")
+    if pedido.get("respostas"):
+        recusar("preserve o pedido com respostas como destino da união")
     mudar(destino, falas=destino["falas"] + pedido["falas"], issue=destino["issue"] or pedido["issue"])
     cancelar = pedido["issue"] if pedido["issue"] != destino["issue"] else None
-    mudar(pedido, estado=UNIDA, unida_a=destino["id"])
+    mudar(pedido, estado=UNIDA, unida_a=destino["id"], confirmacao=a.confirmacao)
     gravar(pedidos)
     return dict(resposta(destino), cancelar_issue=cancelar)
 
@@ -238,12 +282,16 @@ def fechar(pedidos, a, quem):
     so_o_geral(quem)
     pedido = do_pedido(pedidos, quem, a.id)
     conferir_versao(pedido, a.versao)
+    if not crew.module("crew_recibo_simulado").pode_fechar(pedido):
+        gravar(pedidos)
+        recusar("confira o início incerto antes de fechar")
     recibo = dict(
         id=pedido["id"],
         versao=pedido["versao"],
         issue=pedido["issue"],
         falas=pedido["falas"],
         nota=a.nota,
+        autoria_verificada=False,
         quando=crew.now(),
     )
     mudar(pedido, estado=FEITA, recibo=recibo)
@@ -251,7 +299,20 @@ def fechar(pedidos, a, quem):
     return dict(resposta(pedido), recibo=recibo)
 
 
-ACOES = dict(propor=propor, alterar=alterar, despachar=despachar, unir=unir, fechar=fechar)
+def simular(pedidos, a, quem):
+    so_o_geral(quem)
+    pedido = do_pedido(pedidos, quem, a.id)
+    conferir_versao(pedido, pedido["versao"])
+    try:
+        execucao = crew.module("crew_recibo_simulado").simular(pedido, a, lambda: gravar(pedidos), crew.now)
+    except ValueError as erro:
+        recusar(str(erro))
+    return dict(ok=True, simulado=True, autoria_verificada=False, execucao=execucao)
+
+
+ACOES = dict(
+    simular=simular, responder=responder, propor=propor, alterar=alterar, despachar=despachar, unir=unir, fechar=fechar
+)
 
 
 def trocar_chave(quem, ligar):
@@ -302,8 +363,23 @@ def registrar(sub):
     d.add_argument("--issue", type=int, required=True, help="a issue já aberta, com o id do pedido no corpo")
     u = acoes.add_parser("unir")
     u.add_argument("--em", required=True, help="o pedido que fica")
+    for acao in (p, u):
+        acao.add_argument("--confirmacao", help="id da mensagem em que a pessoa confirma a equivalência")
+    p.add_argument("--versao", type=int, help="versão da candidata confirmada")
+    ensaio = acoes.add_parser("simular", help="recibo com destinatário fictício, sem executar produto")
+    ensaio.add_argument("id")
+    versao = ensaio.add_mutually_exclusive_group(required=True)
+    versao.add_argument("--versao", dest="revisao", type=int, help="versão da resposta")
+    versao.add_argument("--revisao", type=int, help="nome antigo de --versao")
+    ensaio.add_argument("passo", choices=("reservar", "entregar", "conferir", "aceitar", "abandonar"))
+    ensaio.add_argument("--autorizacao")
+    ensaio.add_argument("--queda", choices=("antes", "depois", "consulta"))
+    ensaio.add_argument("--prova")
+    r = acoes.add_parser("responder")
+    r.add_argument("--escolha", required=True)
+    r.add_argument("--nota", default="")
     f = acoes.add_parser("fechar")
     f.add_argument("--nota", required=True, help="o que foi entregue e onde conferir")
-    for de_um in (alt, d, u, f):
+    for de_um in (alt, d, u, f, r):
         de_um.add_argument("id")
         de_um.add_argument("--versao", type=int, required=True)

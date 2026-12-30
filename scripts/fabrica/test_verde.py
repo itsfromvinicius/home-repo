@@ -9,6 +9,7 @@ from scripts.freios.github_api import registro_datado
 
 class Verde(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.pr = regra.Pr("Door: two-way", HEAD, arquivos=["docs/x.md"])
         self.api = GitHub()
         self.api.pr["user"]["login"] = REPO.split("/")[0]
@@ -158,7 +159,7 @@ class Verde(unittest.TestCase):
         with patch.object(self.api, "pedir", side_effect=ler):
             leituras = iter([original, editada, original])
             self.assertFalse(self.auto())
-            leituras = iter([original, editada, editada])
+            leituras = iter([original, editada, editada, editada])
             self.assertIn("--auto", self.auto())
 
     def test_antiga_com_clean_atual_arma(self):

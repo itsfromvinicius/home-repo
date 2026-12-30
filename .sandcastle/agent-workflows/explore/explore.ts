@@ -5,6 +5,7 @@ import { claudeAgent, idleTimeoutSeconds, writeJson } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { explorePlanSchema } from "./plan-schema";
+import { researchPlanSchema } from "./research-schema";
 import { signals } from "./tools";
 
 const options = { agent: claudeAgent("analysis") };
@@ -18,16 +19,18 @@ if (number && process.send) {
   };
 }
 
+const research = process.env.ETAPA === "agent:research";
+const schema = research ? researchPlanSchema : explorePlanSchema;
 const result = await runWithExtraction({
-  name: "explore",
+  name: research ? "research" : "explore",
   agent,
   promptArgs: { NUMBER: number! },
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
-  promptFile: path.join(import.meta.dirname, "prompt.md"),
-  output: sandcastle.Output.object({ tag: "plan", schema: explorePlanSchema }),
-  extractionPrompt: extractionPrompt("plan", explorePlanSchema),
+  promptFile: path.join(import.meta.dirname, research ? "../research" : ".", "prompt.md"),
+  output: sandcastle.Output.object({ tag: "plan", schema }),
+  extractionPrompt: extractionPrompt("plan", schema),
 });
 
 if (process.send) process.send({ plan: result.output });

@@ -76,7 +76,9 @@ class Isolamento(unittest.TestCase):
         self.assertNotRegex(self.agente, r"repository:|\bref:|video-dados|persona|FREIOS_NOMES|vazamento|self-hosted")
 
     def test_unico_segredo_do_agente_e_o_login_do_modelo(self):
-        trecho = self.fluxo.split("\njobs:\n")[0] + self.agente
+        cabecalho = self.fluxo.split("\njobs:\n")[0]
+        self.assertNotIn("${{ secrets.", cabecalho)
+        trecho = cabecalho.split("\nconcurrency:\n")[1] + self.agente
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}", trecho)
         self.assertEqual(len(re.findall(r"\bsecrets\b", trecho, re.I)), 1)
         self.assertNotRegex(trecho.lower(), r"github\.token|gh_token|factory_pat|github_token")

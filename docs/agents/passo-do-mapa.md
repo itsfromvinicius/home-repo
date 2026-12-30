@@ -7,6 +7,8 @@
 - O recibo vale para um mapa, um ticket e o conteúdo exato (`versao_de`). Issue fechada não vale: cada bloqueador precisa do seu.
 - Limite: se o conteúdo mudar e voltar ao texto antigo, o recibo antigo volta a valer e a chave já vista não repete o passo.
 
+Pedido menor, sem mapa: [entrevista](entrevista.md).
+
 Próximo passo, ainda não ligado:
 
 - GitHub: acordar em issue fechada, reaberta e editada, e na volta de dez minutos (hoje `agent-promote-queued.yml` só promove a fila); montar o `Mapa` e guardar as chaves.
