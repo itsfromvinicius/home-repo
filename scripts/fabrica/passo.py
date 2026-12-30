@@ -1,29 +1,19 @@
 import os
-import re
 import subprocess
-import time
-from typing import NamedTuple, Optional
+import re
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, laco, mescla_provada, porteiro
-from scripts.fabrica.porta import IDA_E_VOLTA, porta_do_autor, vetos
+from scripts.fabrica import entrada, laco, porteiro
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import com_veredito, conferir, pr_lida, prova_depois_de_entrar, veredito_que_reprova
-from scripts.freios.registro_texto import falta_do_head
-
-TENTATIVAS_DO_REGISTRO = 3
-ESPERA_DO_GITHUB = 5
-ETIQUETA = {laco.REVISAR: "agent:review", laco.CORRIGIR: "agent:implement"}
-CONFLITO = "a PR tem conflito com a main"
-MERGE_DO_DONO = "a PR diz Prova depois de entrar, e esse merge é do dono"
-
-
-class Vez(NamedTuple):
-    cliente: Cliente
-    numero: int
-    head: str
-    estado: laco.Estado
-    merge: Optional[str]
+from scripts.freios.registro_da_pr import (
+    com_veredito,
+    entrada_na_base,
+    instante,
+    veredito_que_reprova,
+    veto,
+    Pr,
+    do_head_de,
+)
 
 
 def gh(*args):
@@ -58,203 +48,145 @@ def pr_do_ramo(cliente, ramo):
     return abertas[0]["number"]
 
 
-def ler_com_conflito(cliente, numero):
-    for _ in range(ESPERA_DO_GITHUB):
-        pr = cliente.pedir("GET", f"pulls/{numero}")
-        if pr.get("mergeable") is not None:
-            return pr
-        time.sleep(ESPERA_DO_GITHUB)
-    return pr
+def nova(pr):
+    desde = instante(entrada_na_base("main", ".", "scripts/freios/graves.py", True))
+    criada = instante(pr.get("created_at"))
+    return desde and criada and criada > desde
 
 
-def execucoes(cliente, fluxo, ramo):
-    caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
-    total, pagina = 0, 1
-    while total <= laco.VOLTAS:
-        lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
-        total += sum(uma["conclusion"] != "skipped" for uma in lote)
-        if len(lote) < 100:
-            break
-        pagina += 1
-    return total
+def merge_puro(pr, anterior):
+    head = pr["head"]["sha"]
+    base = pr["base"]["sha"]
+    if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (head, anterior, base)):
+        return False
+
+    def git(*args):
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        git("fetch", "--no-tags", "--no-recurse-submodules", "origin", f"refs/pull/{int(pr['number'])}/head")
+        if git("show", "-s", "--format=%P", head) != f"{anterior} {base}":
+            return False
+        return git("merge-tree", "--write-tree", anterior, base) == git("show", "-s", "--format=%T", head)
+    except subprocess.CalledProcessError:
+        return False
 
 
-def veredito_do_head(registros, head):
-    todos = com_veredito(registros)
-    reprovado = veredito_que_reprova(todos, head)
-    if reprovado:
-        return reprovado
-    return laco.LIMPO if any(not falta_do_head(textos, head, "") for textos in todos) else None
+def desarmar(pr, motivo):
+    print(f"#{pr['number']}: {motivo}")
+    if pr["auto_merge"]:
+        exigir("pr", "merge", str(pr["number"]), "--disable-auto")
 
 
-def veto_da_porta(cru, repo):
-    faixa = f"origin/{cru['base']['ref']}...{cru['head']['sha']}"
-    feito = subprocess.run(["git", "diff", "--raw", "--no-renames", "-z", faixa, "--"], capture_output=True, check=True)
-    motivos = vetos(repo, feito.stdout.decode("utf-8", errors="replace"))
-    return "a Porta pede conferência manual: " + "; ".join(motivos) if motivos else None
-
-
-def preso(cru, arquivos, cliente):
-    repositorio = cliente.repositorio
-    fora = porteiro.da_pr({"pull_request": cru, "repository": cru["base"]["repo"]}, repositorio)
-
-    def confirmar_origem():
-        return porteiro.da_implementacao(cru, repositorio, lambda caminho: cliente.pedir("GET", caminho))
-
-    motivo = fora or porteiro.dos_arquivos([{"filename": arquivo} for arquivo in arquivos], confirmar_origem)
-    if motivo:
-        return motivo
-    if cru.get("mergeable") is None:
-        return "o GitHub ainda não conseguiu verificar conflitos"
-    if not cru["mergeable"]:
-        return CONFLITO
-    return veto_da_porta(cru, repositorio)
-
-
-def risco_ou_porta(pr, lote):
-    if prova_depois_de_entrar(pr.corpo):
-        return MERGE_DO_DONO
-    recusa = mescla_provada.recusa(pr)
-    if recusa:
-        return recusa
-    checks = lote["check_runs"]
-    if lote.get("total_count", len(checks)) > len(checks):
-        return "lista incompleta de checks"
-    extras = [c for c in checks if c["name"] not in (*laco.DO_CODIGO, laco.REGISTRO)]
-    if any(c["conclusion"] != "skipped" and laco.situacao(c) != laco.VERDE for c in extras):
-        return "há checks sem sucesso"
-    porta, motivo = porta_do_autor(pr.corpo)
-    return None if porta == IDA_E_VOLTA else motivo
-
-
-def resumo(mensagem):
-    return re.sub(r"\s+", " ", " ".join(re.findall(r"(?m)^    - (.+)$", mensagem)))
-
-
-def ler_estado(cliente, numero):
-    cru = ler_com_conflito(cliente, numero)
-    pr = pr_lida(ler_pr(cliente, numero), cliente.repositorio, ".")
-    head = cru["head"]["sha"]
-    if pr.head != head:
-        return head, laco.Estado(frozenset(laco.OCUPADA), {}, armada=bool(cru["auto_merge"]))
-    lote = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")
-    checks = lote["check_runs"]
-    ok, mensagem = conferir(pr)
-    return head, laco.Estado(
-        etiquetas=frozenset(etiqueta["name"] for etiqueta in cru["labels"]),
-        checks=laco.situacoes(checks),
-        veredito=veredito_do_head(pr.registros, head),
-        revisoes=execucoes(cliente, "agent-review.yml", cru["head"]["ref"]),
-        consertos=execucoes(cliente, "agent-implement-pr.yml", cru["head"]["ref"]),
-        preso=preso(cru, pr.arquivos, cliente),
-        risco_ou_porta=risco_ou_porta(pr, lote),
-        corpo=pr.corpo,
-        falta_no_registro=None if ok else resumo(mensagem),
-        registros_velhos=laco.registros_velhos(checks),
-        armada=bool(cru["auto_merge"]),
+def bloquear(numero, motivo):
+    exigir("pr", "edit", str(numero), "--add-label", "agent:blocked")
+    exigir(
+        "pr",
+        "comment",
+        str(numero),
+        "--body",
+        f"A Fábrica parou: {motivo}. O chief deve conferir o log e encaminhar a revisão.",
     )
 
 
-def desarmar(vez):
-    if vez.estado.armada:
-        exigir("pr", "merge", str(vez.numero), "--disable-auto")
+def decidir(pr, dados, acao):
+    head = dados["head"]
+    registros = dados["registros"]
+    todos = com_veredito(registros)
+    if acao == "falha":
+        return "agent:blocked"
+    if veredito_que_reprova(todos, head):
+        return "agent:implement"
+    if not entrada.clean(registros, head, dados["autor"]):
+        return "agent:review"
+    if motivo := veto(Pr(dados["corpo"], head, registros=registros), do_head_de(todos, head)):
+        desarmar(pr, motivo)
+        return None
+    return "mesclar"
 
 
-def entregar_a_pessoa(vez, motivo, falha=False):
-    desarmar(vez)
-    etiqueta = "agent:blocked" if falha else "needs-a-human"
-    exigir("pr", "edit", str(vez.numero), "--add-label", etiqueta)
-    proximo = "O chief deve conferir o motivo e encaminhar a correção ou a revisão manual."
-    if vez.estado.risco_ou_porta and motivo == vez.estado.risco_ou_porta:
-        proximo = "O chief confere a revisão e a prova; a autorização do merge é do dono."
-    exigir("pr", "comment", str(vez.numero), "--body", f"A Fábrica parou aqui: {motivo}. {proximo}")
-
-
-def veto_da_prova_depois(vez, atual):
-    if not prova_depois_de_entrar(atual.get("body")):
-        return False
-    estado = vez.estado._replace(armada=bool(atual["auto_merge"]))
-    entregar_a_pessoa(vez._replace(estado=estado), MERGE_DO_DONO)
-    return True
-
-
-def reexecutar(vez):
-    execucoes_velhas = {re.search(r"/runs/(\d+)", um["details_url"])[1] for um in vez.estado.registros_velhos}
-    for execucao in sorted(execucoes_velhas):
-        if vez.cliente.pedir("GET", f"actions/runs/{execucao}")["run_attempt"] >= TENTATIVAS_DO_REGISTRO:
-            entregar_a_pessoa(vez, "o Registro da PR continua vermelho depois de rodar de novo", falha=True)
-            return False
-        vez.cliente.pedir("POST", f"actions/runs/{execucao}/rerun")
-    return True
-
-
-def juntar(vez):
-    if vez.merge != porteiro.LIGADA or vez.estado.armada:
+def automatico(cliente, numero, acao, head):
+    pr = cliente.pedir("GET", f"pulls/{numero}")
+    repo = cliente.repositorio
+    if pr["head"]["sha"] != head or pr["state"] != "open":
+        return print(f"#{numero}: evento antigo ou PR fechada")
+    if (pr["head"].get("repo") or {}).get("full_name") != repo:
+        return print(f"#{numero}: fork")
+    if pr["draft"] or pr["base"]["ref"] != "main" or porteiro.parada(pr) or acao in ("sem-escrita", "desligado"):
+        return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
+    if not nova(pr) or entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
+        return desarmar(pr, "PR anterior à regra ou autor sem escrita")
+    if acao in ("labeled", "converted_to_draft"):
         return
-    numero = str(vez.numero)
-    atual = vez.cliente.pedir("GET", f"pulls/{numero}")
-    if atual["head"]["sha"] != vez.head or atual["state"] != "open" or veto_da_prova_depois(vez, atual):
+    dados = ler_pr(cliente, numero)
+    if dados["head"] != head:
+        return print(f"#{numero}: head mudou")
+    aplicar(cliente, pr, dados, acao)
+
+
+def aplicar(cliente, pr, dados, acao):
+    numero, head = pr["number"], dados["head"]
+    pedido = decidir(pr, dados, acao)
+    if not pedido:
         return
-    if atual["draft"] or atual.get("body") != vez.estado.corpo or not autorizada(vez.cliente, atual):
-        return
-    codigo, dito = gh("pr", "merge", numero, "--auto", "--merge", "--match-head-commit", vez.head)
-    if codigo:
-        motivo = dito.splitlines()[-1][:200] if dito else codigo
-        entregar_a_pessoa(vez, f"o GitHub recusou o merge automático ({motivo})", falha=True)
+    if pedido != "mesclar":
+        desarmar(pr, "sem CLEAN válido neste head")
+    if dados["etiquetas"] & laco.OCUPADA:
+        return print(f"#{numero}: há trabalho ou parada")
+    if pedido == "agent:blocked":
+        return bloquear(numero, "a execução falhou")
+    if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
+        return bloquear(numero, motivo)
+    publicar(cliente, pr, pedido, head)
 
 
-def fazer(vez, passo):
-    if passo.acao == laco.PESSOA:
-        return entregar_a_pessoa(vez, passo.motivo)
-    if vez.merge != porteiro.LIGADA or not laco.pode_seguir_armada(vez.estado, passo):
-        desarmar(vez)
-    if passo.acao in ETIQUETA:
-        exigir("pr", "edit", str(vez.numero), "--add-label", ETIQUETA[passo.acao])
-    elif passo.acao == laco.REEXECUTAR:
-        reexecutar(vez)
-    elif passo.acao == laco.JUNTAR:
-        juntar(vez)
-    return None
-
-
-def desarmar_saida(cliente, atual, ramo):
-    evento = {"pull_request": atual, "repository": atual["base"]["repo"]}
-    if porteiro.da_pr(evento, cliente.repositorio) or atual["head"]["ref"] != ramo:
-        return
-    if atual["auto_merge"] and not any(item["name"] == "agent:loop" for item in atual["labels"]):
-        exigir("pr", "merge", str(atual["number"]), "--disable-auto")
-
-
-def proximo_passo(estado, ambiente):
-    passo = laco.decidir(estado)
-    if passo.motivo == CONFLITO and ambiente.get("FABRICA_ATUALIZA") == "tudo":
-        return laco.Passo(laco.ESPERAR, "aguardando a atualização da branch em conflito")
-    return passo
-
-
-def main(ambiente):
-    cliente = Cliente(ambiente)
-    if ambiente.get("SAIDA"):
-        atual = cliente.pedir("GET", f"pulls/{ambiente['SAIDA']}")
-        return desarmar_saida(cliente, atual, ambiente["BRANCH"])
-    numero = pr_do_ramo(cliente, ambiente["BRANCH"])
-    if numero is None:
-        print("Nenhuma PR autorizada neste ramo.")
-        return
-    head, estado = ler_estado(cliente, numero)
-    passo = proximo_passo(estado, ambiente)
-    print(f"PR {numero} em {head}: {passo.acao} ({passo.motivo})")
+def publicar(cliente, pr, pedido, head):
+    numero = pr["number"]
     atual = cliente.pedir("GET", f"pulls/{numero}")
-    if not autorizada(cliente, atual):
-        return desarmar_saida(cliente, atual, ambiente["BRANCH"])
-    if atual["head"]["sha"] == head and atual["head"]["ref"] == ambiente["BRANCH"]:
-        vez = Vez(cliente, numero, head, estado, ambiente.get("FABRICA_MERGE"))
-        if passo.acao == laco.JUNTAR:
-            if veto_da_prova_depois(vez, atual):
-                return
-            if atual.get("body") != estado.corpo:
-                passo = laco.Passo(laco.PESSOA, "o corpo da PR mudou durante a conferência")
-        fazer(vez, passo)
+    if (
+        atual["head"]["sha"] != head
+        or not porteiro.no_laco(atual, cliente.repositorio)
+        or atual["labels"] != pr["labels"]
+    ):
+        return print(f"#{numero}: a PR mudou durante a decisão")
+    if pedido == "mesclar":
+        if not atual["auto_merge"]:
+            exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
+    else:
+        exigir("pr", "edit", str(numero), "--add-label", pedido)
+
+
+def continuar(cliente, ramo, fluxo, evento=None):
+    numero = pr_do_ramo(cliente, ramo)
+    if not numero:
+        return print("sem PR única e autorizada neste ramo")
+    pr = cliente.pedir("GET", f"pulls/{numero}")
+    if pr["head"]["ref"] != ramo or not autorizada(cliente, pr):
+        return
+    head = pr["head"]["sha"]
+    if evento and evento["CONCLUSAO"] == "failure":
+        if evento["HEAD_SHA"] != head:
+            return print("falha em head anterior")
+        fluxo = "falha"
+    automatico(cliente, numero, fluxo, head)
+
+
+def main(env):
+    cliente = Cliente(env)
+    acao = env.get("ACAO")
+    if not acao:
+        return continuar(cliente, env["BRANCH"], env["FLUXO"].split("/")[-1], env)
+    if acao == "unlabeled" and env["ETIQUETA"] not in ("agent:blocked", "needs-a-human"):
+        return
+    if acao == "synchronize":
+        pessoa = {"login": env["ATOR"], "id": int(env["ATOR_ID"])}
+        if entrada.permissao_por_id(cliente.repositorio, pessoa) not in entrada.PERMISSOES:
+            acao = "sem-escrita"
+        else:
+            pr = cliente.pedir("GET", f"pulls/{env['PR']}")
+            if pr["head"]["sha"] == env["HEAD_SHA"] and merge_puro(pr, env["ANTES"]):
+                return desarmar(pr, "merge puro da main; aguarda CLEAN do novo head sem gastar revisão")
+    automatico(cliente, env["PR"], acao if env["LIGADA"] == "true" else "desligado", env["HEAD_SHA"])
 
 
 if __name__ == "__main__":

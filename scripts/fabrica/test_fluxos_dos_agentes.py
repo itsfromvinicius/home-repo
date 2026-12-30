@@ -88,7 +88,6 @@ class Fluxos(unittest.TestCase):
     def test_actions_write_fica_so_nos_fluxos_e_jobs_confiaveis(self):
         workflows = RAIZ / ".github/workflows"
         confiaveis = {
-            "agent-loop.yml",
             "reexecutar-registro-da-pr.yml",
             "agent-promote-behind.yml",
             "agent-update-branch.yml",
@@ -114,7 +113,7 @@ class Fluxos(unittest.TestCase):
                 fonte, _ = jobs(fluxo)
                 self.assertEqual(fonte.count("actions/checkout@"), 1)
                 self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", fonte)
-                self.assertNotIn("github.event.pull_request.head.sha", fonte)
+                self.assertNotIn("ref: ${{ github.event.pull_request.head", fonte)
         reexecutar = (workflows / "reexecutar-registro-da-pr.yml").read_text(encoding="utf-8")
         self.assertIn("  issue_comment:", reexecutar)
         self.assertEqual(reexecutar.count("actions/checkout@"), 1)
@@ -127,7 +126,8 @@ class Fluxos(unittest.TestCase):
         revisao, aviso = revisao_e_aviso.split("      - name: Report failure to request review")
         self.assertIn("id: review-request", revisao)
         self.assertIn("steps.review-request.outcome == 'failure'", aviso)
-        self.assertIn("GH_TOKEN: ${{ github.token }}", aviso)
+        self.assertIn("GH_TOKEN: ${{ secrets.FACTORY_PAT }}", aviso)
+        self.assertNotIn("--remove-label 'agent:blocked'", publicador)
         self.assertIn("NOVO: ${{ steps.verify.outputs.novo }}", aviso)
         self.assertIn("atualiza_pr avisar-falha-da-revisao", aviso)
         self.assertIn("--remove-label 'agent:in-progress'", antes)
@@ -250,6 +250,12 @@ class Fluxos(unittest.TestCase):
         publicar = jobs("implement")[1]["publish"]
         self.assertLess(publicar.index('entrega completar "$body_file"'), publicar.index("gh pr create"))
 
+    def test_pr_pronta_e_sem_etiqueta_incondicional(self):
+        publicar = jobs("implement")[1]["publish"]
+        self.assertNotIn("--draft", publicar)
+        self.assertNotIn('--add-label "agent:review"', publicar)
+        self.assertNotIn("python3 -m scripts.fabrica.passo", publicar)
+
     def test_revisao_so_entrega_arvore_limpa(self):
         trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
         self.assertIn("exit 1", trecho)
@@ -258,7 +264,7 @@ class Fluxos(unittest.TestCase):
         for nome in (*DE_PR, "loop"):
             self.assertNotIn("agent/issue-", jobs(nome)[0])
         for nome in DE_PR:
-            self.assertIn("agent:loop", jobs(nome)[1]["liberar"])
+            self.assertNotIn("agent:loop", jobs(nome)[1]["liberar"])
         self.assertIn("steps.liberar.outputs.limpo", jobs("review")[1]["liberar"])
 
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
@@ -268,10 +274,11 @@ class Fluxos(unittest.TestCase):
         self.assertIn("    concurrency:\n      group: agent-loop-", partes["next-step"])
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
-        self.assertIn("github.event.label.name == 'agent:blocked'", texto)
-        self.assertIn("types: [labeled, unlabeled]", texto)
-        self.assertIn("github.event.action == 'unlabeled' && github.event.label.name == 'agent:loop'", texto)
-        self.assertIn("SAIDA:", texto)
+        self.assertIn("pull_request_target:", texto)
+        self.assertIn("opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled", texto)
+        self.assertIn("github.event.workflow_run.conclusion == 'failure'", texto)
+        self.assertNotIn("agent:loop", texto)
+        self.assertNotIn("actions: write", texto)
         self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", texto)
         self.assertEqual(1, texto.count("actions/checkout@"))
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", texto)
@@ -280,7 +287,7 @@ class Fluxos(unittest.TestCase):
         primeiras = [um.read_text(encoding="utf-8").split("\n")[0] for um in (RAIZ / ".github/workflows").glob("*.yml")]
         for nome in nomes:
             self.assertEqual(1, primeiras.count(f"name: {nome}"), nome)
-        self.assertEqual(4, len(nomes))
+        self.assertEqual(2, len(nomes))
 
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
         for fluxo in DE_PR:

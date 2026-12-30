@@ -60,7 +60,8 @@ class TelaFalsa(ThreadingHTTPServer):
 
     def publicar(self, partes):
         self.envios.append(partes)
-        saem = {"metade": partes[:1], "perdido": []}.get(self.falha, partes)
+        so_uma, nenhuma = ("metade", "pisca_limite_metade", "pisca_na_thread"), ("perdido", "pisca_no_perfil")
+        saem = partes[:1] if self.falha in so_uma else [] if self.falha in nenhuma else partes
         numero = (int(time.time() * 1000) - EPOCA_DO_X) << 22
         novos = [parte | {"id": str(numero + n)} for n, parte in enumerate(saem)]
         self.no_ar += novos

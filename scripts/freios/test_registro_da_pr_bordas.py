@@ -238,9 +238,16 @@ class TesteDoComando(unittest.TestCase):
 
     def rodar(self, dados=None, erro=None, **mudancas):
         env = {nome: valor for nome, valor in {**self.ENV, **mudancas}.items() if valor is not None}
-        lidos = {"corpo": pr().corpo, "head": HEAD, "registros": [revisao()], **(dados or {})}
+        lidos = {
+            "arquivos": ["scripts/logins.py"],
+            "corpo": pr(resto=prova()).corpo,
+            "head": HEAD,
+            "registros": [revisao()],
+            **(dados or {}),
+        }
         saida = io.StringIO()
         with mock.patch.object(registro_da_pr, "ler_pr", return_value=lidos, side_effect=erro) as ler:
+            lidos["corpo"] += "\nDoor: two-way"
             with contextlib.redirect_stdout(saida):
                 codigo = registro_da_pr.main(env)
         return codigo, saida.getvalue(), ler
