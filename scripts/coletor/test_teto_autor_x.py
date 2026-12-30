@@ -59,3 +59,19 @@ class TetoAutor(test_leitor_vps.Base):
         self.assertEqual(rascunhos_x.rascunhar(self.persona, agora, self.fail), 0)
         dia = self.persona / "robo-coleta/rascunhos/2026-12-27.json"
         self.assertEqual(json.loads(dia.read_text())["tentados"], ["1", "4", "2"])
+
+    def test_excedente_da_vaga_do_dia_nao_vai_ao_modelo_nem_fica_tentado(self):
+        self.escrever(*[(n, f"p{n}") for n in range(1, 12)])
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, list(range(1, 11)))
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, [11])
+
+    def test_tentativas_de_ontem_nao_gastam_a_vez_do_autor_hoje(self):
+        pasta = self.persona / "robo-coleta/rascunhos"
+        pasta.mkdir(parents=True)
+        ontem = {"sininho": [], "tentados": ["1", "2"]}
+        (pasta / "2026-12-26.json").write_text(json.dumps(ontem), encoding="utf-8")
+        self.escrever(*[(n, "ana") for n in range(1, 6)])
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, [3, 4])
