@@ -21,21 +21,32 @@ PRAZO_S = 24 * 60
 LINHAS_DA_FALHA = 30
 
 
+def _selecionar(arquivo, testes, avisos):
+    selecionados = []
+    for teste in testes:
+        caminho = os.path.normpath(teste)
+        if any(parte.startswith(".") and parte != ".." for parte in Path(caminho).parent.parts):
+            aviso = f"fora da medição (pasta oculta): {caminho}"
+            if aviso not in avisos:
+                avisos.append(aviso)
+        elif Path(arquivo).suffix not in diff.PYTHON or caminho.endswith(".py"):
+            selecionados.append(caminho)
+    return selecionados
+
+
 def planejar(raiz, base):
     base = diff.base_comum(raiz, base)
     mudadas = diff.linhas_mudadas(raiz, base)
     codigo = {a: n for a, n in mudadas.items() if Path(a).suffix in diff.PYTHON | diff.JS and not diff.eh_teste(a)}
     nao_conferidos = sorted(a for a in mudadas if Path(a).suffix in diff.SEM_COBERTURA and not diff.eh_teste(a))
     testes = ligados.testes_ligados(raiz, sorted(codigo)) if codigo else {}
-    for arquivo in codigo:
-        if Path(arquivo).suffix in diff.PYTHON:
-            testes[arquivo] = [t for t in testes[arquivo] if t.endswith(".py")]
     dados = {"base": base, "arquivos": [], "mutantes": [], "segundos": 0, "problemas": [], "avisos": []}
     dados["nao_conferidos"] = nao_conferidos
     for arquivo in sorted(codigo):
-        item = {"arquivo": arquivo, "linhas": diff.intervalos(codigo[arquivo]), "testes": testes[arquivo]}
+        escolhidos = _selecionar(arquivo, testes[arquivo], dados["avisos"])
+        item = {"arquivo": arquivo, "linhas": diff.intervalos(codigo[arquivo]), "testes": escolhidos}
         dados["arquivos"].append(item | {"no_arquivo": None, "nas_linhas": 0})
-        if not testes[arquivo]:
+        if not escolhidos:
             dados["problemas"].append(f"nenhum teste importa o código mudado em {arquivo}")
     _, ruins = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
     dados["problemas"] += ruins
@@ -244,9 +255,8 @@ def _repetir_sobreviventes(rodada, dados):
     maiores = ligados.testes_dos_importadores(rodada.raiz, com_vivos) if com_vivos else {}
     for item in dados["arquivos"]:
         arquivo = item["arquivo"]
-        testes = [t for t in maiores.get(arquivo, []) if t not in item["testes"]]
-        if Path(arquivo).suffix in diff.PYTHON:
-            testes = [t for t in testes if t.endswith(".py")]
+        candidatos = _selecionar(arquivo, maiores.get(arquivo, []), dados["avisos"])
+        testes = [t for t in candidatos if t not in item["testes"]]
         if testes:
             _repetir(rodada, item, testes, dados)
 

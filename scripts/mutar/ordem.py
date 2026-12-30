@@ -147,20 +147,11 @@ class Resultado(unittest.TextTestResult):
 
 
 def rodar_testes(testes, prioridades, escolhidos=None):
-    modulos = []
-    for caminho in testes:
-        if not any(parte.startswith(".") for parte in Path(caminho).parent.parts):
-            modulos.append(caminho)
-            continue
-        feito = subprocess.run([sys.executable, "-B", caminho], check=False)
-        if feito.returncode:
-            print(f"ERROR: {caminho} saiu com código {feito.returncode}", file=sys.stderr)
-            return 1
-    if not modulos:
-        return 0 if testes else 5
+    if not testes:
+        return 5
     programa = unittest.main(
         module=None,
-        argv=["python -m unittest", "-f", *modulos],
+        argv=["python -m unittest", "-f", *testes],
         testLoader=Carregador(prioridades, escolhidos),
         testRunner=unittest.TextTestRunner(resultclass=Resultado, failfast=True, warnings="default"),
         exit=False,

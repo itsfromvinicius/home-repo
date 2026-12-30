@@ -84,6 +84,25 @@ class Rodar(Repo):
         dados = aqui.rodar(self.raiz, "HEAD", self.fail)
         self.assertEqual(dados["problemas"], ["nenhum teste importa o código mudado em m.py"])
 
+    def test_so_ocultos_reprova_e_avisa_cada_caminho(self):
+        self.preparar("")
+        caminhos = [".agents/test_primeiro.py", "apoio/.pasta/test_segundo.py"]
+        for caminho in caminhos:
+            self.escrever(caminho, BOM)
+        dados = aqui.rodar(self.raiz, "HEAD", self.fail, aqui.Limites(processos=1))
+        saida = relatorio.texto(dados)
+        self.assertIn("REPROVADO: nenhum teste", saida)
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+        for caminho in caminhos:
+            self.assertIn(f"AVISO: fora da medição (pasta oculta): {caminho}", saida)
+
+    def test_normaliza_caminhos_sem_reordenar_os_modulos(self):
+        self.preparar(BOM)
+        testes = ["z.py", "a/../test_m.py", "a/.pasta/test_fora.py", "b.py"]
+        with mock.patch.object(aqui.ligados, "testes_ligados", return_value={"m.py": testes}):
+            dados, _ = aqui.planejar(self.raiz, "HEAD")
+        self.assertEqual(dados["arquivos"][0]["testes"], ["z.py", "test_m.py", "b.py"])
+
     def test_so_texto_e_teste_nao_mutam(self):
         self.commitar(m="x = 1\n")
         self.escrever("LEIA.md", "oi\n")
@@ -131,34 +150,17 @@ class Repeticao(Repo):
 
         return aqui.rodar(self.raiz, "HEAD", anotando, aqui.Limites(prazo_s, 1, **SEM_AVISOS))
 
-    def test_sobrevivente_morre_no_script_de_pasta_oculta(self):
-        self.preparar(PELA_PORTA.replace("vale(2, 2)", "vale(2, 1)"))
-        self.escrever(
-            ".agents/uma skill/test_porta.py",
-            "import sys\nsys.path.insert(0, '.')\n"
-            + PELA_PORTA
-            + "\nif __name__ == '__main__':\n    unittest.main()\n",
-        )
-        dados = self.rodar()
-        self.assertEqual(dados["problemas"], [])
-        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
-
-    def test_script_que_falha_sem_mutante_indica_o_caminho(self):
-        self.preparar()
-        caminho = "apoio/.oculta/test_falha.py"
-        self.escrever(caminho, "import sys\nsys.path.insert(0, '.')\nfrom porta import vale\nraise SystemExit(3)\n")
-        dados = self.rodar()
-        self.assertIn(f"{caminho} saiu com código 3", dados["problemas"][0])
-        self.assertEqual(len(self.pedidos), 1)
-
     def test_sobrevivente_morre_no_teste_de_quem_importa(self):
         self.preparar()
+        oculto = ".agents/uma skill/test_porta.py"
+        self.escrever(oculto, "from porta import vale\nraise SystemExit(3)\n")
         dados = self.rodar()
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
         self.assertNotIn("test_porta", self.pedidos[0].comando)
         self.assertIn("test_porta.py", self.pedidos[1].comando)
         self.assertNotIn("test_m.py", self.pedidos[1].comando)
         saida = relatorio.texto(dados)
+        self.assertIn(f"AVISO: fora da medição (pasta oculta): {oculto}", saida)
         self.assertIn("repetição dos 1 sobreviventes", saida)
         self.assertIn("(1 a mais): test_porta.py", saida)
         self.assertTrue(saida.endswith("APROVADO"))

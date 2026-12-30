@@ -1,4 +1,3 @@
-import io
 import json
 import os
 import subprocess
@@ -24,6 +23,7 @@ def anotar(nome):
 
 class A(unittest.TestCase):
     def test_nada(self):
+        self.assertTrue(sys.dont_write_bytecode)
         anotar("nada")
 
 
@@ -49,9 +49,11 @@ class Ordem(Repo):
         self.mapas = self.pasta / "mapas"
         self.mapas.mkdir()
 
-    def rodar(self, coletar=False):
+    def rodar(self, coletar=False, sem_herdar=False):
         (self.raiz / "rodou").unlink(missing_ok=True)
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{ordem.PASTA: str(self.mapas)})
+        if sem_herdar:
+            env.pop("PYTHONDONTWRITEBYTECODE")
         env.pop(ordem.COLETAR, None)
         if coletar:
             env[ordem.COLETAR] = "1"
@@ -62,23 +64,11 @@ class Ordem(Repo):
         rodou = self.raiz / "rodou"
         return feito.returncode, rodou.read_text().split() if rodou.exists() else []
 
+    def test_modulos_rodam_em_ordem_sem_gravar_bytecode(self):
+        self.assertEqual(self.rodar(sem_herdar=True), (0, ["nada", "dobro", "por_fora"]))
+
     def test_lista_vazia_nao_aprova_a_medicao(self):
         self.assertEqual(ordem.rodar_testes([], {}), 5)
-
-    def test_falha_do_script_volta_como_falha_de_teste(self):
-        self.escrever(".pasta/test_ruim.py", "raise SystemExit(3)\n")
-        caminho = str(self.raiz / ".pasta/test_ruim.py")
-        with mock.patch.object(sys, "stderr", io.StringIO()) as erros:
-            self.assertEqual(ordem.rodar_testes([caminho], {}), 1)
-        self.assertIn(f"ERROR: {caminho} saiu com código 3", erros.getvalue())
-
-    def test_so_script_oculto_nao_dispara_descoberta_dos_demais(self):
-        caminho = ".pasta/test_so.py"
-        self.escrever(caminho, "from pathlib import Path\nPath('rodou').write_text('so')\n")
-        comando = aqui.comando_em_ordem("m.py", [caminho])
-        codigo, _, erro = aqui.sem_mutante(self.raiz, comando)
-        self.assertEqual(codigo, 0, erro)
-        self.assertEqual((self.raiz / "rodou").read_text(), "so")
 
     def mudar(self, de, para):
         self.escrever("m.py", CODIGO.replace(de, para))
