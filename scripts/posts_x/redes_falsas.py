@@ -2,9 +2,17 @@ import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
+from scripts.posts_x import limites
+
 PAGINA, TOKEN, CHAVE = "777", "token-da-pagina", "chave-do-buffer"
+
+
+def video_medido(**mais):
+    medidas = {"segundos": 30.0, "largura": 1080, "altura": 1920, "quadros": 30.0, "tamanho": 1000}
+    return mock.patch.object(limites, "medir", return_value=limites.Video(**(medidas | mais)))
 
 
 class Mundo:
@@ -13,7 +21,14 @@ class Mundo:
         self.falhas, self.pedidos, self.mensagem, self.depois = {}, [], "", "sent"
         self.quem_entrou = PAGINA
         self.canais = [
-            {"id": f"c-{rede}", "name": "itsfromvinicius", "service": rede, "isDisconnected": False, "isLocked": False, "isQueuePaused": False}
+            {
+                "id": f"c-{rede}",
+                "name": "itsfromvinicius",
+                "service": rede,
+                "isDisconnected": False,
+                "isLocked": False,
+                "isQueuePaused": False,
+            }
             for rede in ("instagram", "tiktok", "linkedin")
         ]
 
@@ -54,7 +69,9 @@ class Atendente(BaseHTTPRequestHandler):
         if isinstance(falha, tuple):
             return self.responder(*falha)
         feito = getattr(self, rota)(mundo, partes.path)
-        return self.cair() if falha == "cai depois" else self.responder(*feito[:2], **(feito[2] if len(feito) > 2 else {}))
+        return (
+            self.cair() if falha == "cai depois" else self.responder(*feito[:2], **(feito[2] if len(feito) > 2 else {}))
+        )
 
     do_GET = do_POST = do_PATCH = do_HEAD = atender
 
@@ -84,7 +101,9 @@ class Atendente(BaseHTTPRequestHandler):
         pedido = json.loads(self.corpo)
         if pedido["access_token"] != TOKEN:
             return 400, {"error": {"code": 190}}
-        mundo.reels[pedido["video_id"]].update(publicado=pedido["video_state"] == "PUBLISHED", description=pedido["description"])
+        mundo.reels[pedido["video_id"]].update(
+            publicado=pedido["video_state"] == "PUBLISHED", description=pedido["description"]
+        )
         return 200, {"success": True}
 
     def reel_ler(self, mundo, caminho):
@@ -129,11 +148,19 @@ class Atendente(BaseHTTPRequestHandler):
 
     def buffer_assets(self, mundo, _):
         pedidos = json.loads(self.corpo)["variables"]["input"]["ids"]
-        return 200, {"data": {"assets": {"edges": [{"node": {"id": v, "status": mundo.videos[v]}} for v in pedidos if v in mundo.videos]}}}
+        return 200, {
+            "data": {
+                "assets": {
+                    "edges": [{"node": {"id": v, "status": mundo.videos[v]}} for v in pedidos if v in mundo.videos]
+                }
+            }
+        }
 
     def buffer_posts(self, mundo, _):
         canais = json.loads(self.corpo)["variables"]["input"]["filter"]["channelIds"]
-        achados = [{"node": {c: p[c] for c in ("id", "text", "status")}} for p in mundo.posts if p["channelId"] in canais]
+        achados = [
+            {"node": {c: p[c] for c in ("id", "text", "status")}} for p in mundo.posts if p["channelId"] in canais
+        ]
         return 200, {"data": {"posts": {"edges": achados, "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
 
     def buffer_createPost(self, mundo, _):
@@ -147,7 +174,16 @@ class Atendente(BaseHTTPRequestHandler):
         numero = json.loads(self.corpo)["variables"]["input"]["id"]
         post = next(p for p in mundo.posts if p["id"] == numero)
         erro = {"message": "a rede recusou"} if post["status"] == "error" else None
-        return 200, {"data": {"post": {"id": numero, "status": post["status"], "externalLink": f"https://rede/{numero}", "error": erro}}}
+        return 200, {
+            "data": {
+                "post": {
+                    "id": numero,
+                    "status": post["status"],
+                    "externalLink": f"https://rede/{numero}",
+                    "error": erro,
+                }
+            }
+        }
 
 
 def ligar():

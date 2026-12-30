@@ -15,6 +15,7 @@ FALA = re.compile(rf"^{TEMPO} --> {TEMPO}$", re.M)
 POR_PREENCHER = re.compile(r"\[[A-Z][A-Z ]+\]")
 IMAGENS = {b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg"}
 MIB = 1024 * 1024
+MAXIMO_DO_YOUTUBE = 256 * 1024**3
 FOLGA_DA_DURACAO_S = 0.5
 FOLGA_DO_CAPITULO_S = 2.0
 CAPITULO_MINIMO_S = 10
@@ -58,7 +59,11 @@ def ler(caminho):
     errados = [c for c in TEXTOS if not isinstance(dados[c], str) or not dados[c].strip()]
     if errados:
         raise ErroDeEnvio(f"texto obrigatório no pacote: {', '.join(errados)}")
-    if isinstance(dados["duracao_s"], bool) or not isinstance(dados["duracao_s"], (int, float)) or dados["duracao_s"] <= 0:
+    if (
+        isinstance(dados["duracao_s"], bool)
+        or not isinstance(dados["duracao_s"], (int, float))
+        or dados["duracao_s"] <= 0
+    ):
         raise ErroDeEnvio("duracao_s: a duração esperada, em segundos")
     return Pacote(caminho.parent, dados)
 
@@ -66,7 +71,9 @@ def ler(caminho):
 def problemas_das_travas(dados):
     achados = []
     if dados["privacidade"] != NAO_LISTADO:
-        achados.append(f"privacidade {dados['privacidade']!r}: este comando só envia como {NAO_LISTADO!r}; tornar público é do dono")
+        achados.append(
+            f"privacidade {dados['privacidade']!r}: este comando só envia como {NAO_LISTADO!r}; tornar público é do dono"
+        )
     if dados["para_criancas"] is not False:
         achados.append("para_criancas precisa estar declarado como false")
     return achados
@@ -114,11 +121,13 @@ def problemas_dos_capitulos(lista, tempos, duracao):
     marcos = [inicio for inicio, _ in lista] + [duracao]
     achados = [
         f"capítulo {nome!r} com menos de {CAPITULO_MINIMO_S} s ou fora de ordem"
-        for (inicio, nome), fim in zip(lista, marcos[1:]) if fim - inicio < CAPITULO_MINIMO_S
+        for (inicio, nome), fim in zip(lista, marcos[1:])
+        if fim - inicio < CAPITULO_MINIMO_S
     ]
     achados += [
         f"capítulo {nome!r}: nenhuma fala começa perto de {inicio:.0f} s"
-        for inicio, nome in lista[1:] if all(abs(fala - inicio) > FOLGA_DO_CAPITULO_S for fala, _ in tempos)
+        for inicio, nome in lista[1:]
+        if all(abs(fala - inicio) > FOLGA_DO_CAPITULO_S for fala, _ in tempos)
     ]
     return achados
 
@@ -128,13 +137,33 @@ def quadro(sonda):
     return video.get("width", 0), video.get("height", 0)
 
 
-def e_short(caminho):
+def limites_do_youtube(segundos, tamanho):
+    achados = []
+    if not 0 < segundos <= 12 * 3600:
+        achados.append(f"o vídeo tem {segundos:.1f} s e aqui cabe até 12 horas")
+    if tamanho > MAXIMO_DO_YOUTUBE:
+        achados.append("o vídeo ultrapassa 256 GiB")
+    return achados
+
+
+def formato_short(segundos, largura, altura):
+    return 0 < segundos <= 180 and 0 < largura <= altura
+
+
+def _medir(caminho):
     from scripts.video.conferir.base import ErroDeConferencia, sondar
+
     try:
-        largura, altura = quadro(sondar(caminho))
-    except ErroDeConferencia as erro:
+        sonda = sondar(caminho)
+        segundos = float(sonda["format"]["duration"])
+    except (ErroDeConferencia, KeyError, TypeError, ValueError) as erro:
         raise ErroDeEnvio(f"não consegui medir o vídeo {caminho}") from erro
-    return altura > largura
+    return sonda, segundos
+
+
+def e_short(caminho):
+    sonda, segundos = _medir(caminho)
+    return formato_short(segundos, *quadro(sonda))
 
 
 def problemas_da_miniatura(caminho, sondar, short=False):
@@ -148,16 +177,25 @@ def problemas_da_miniatura(caminho, sondar, short=False):
     return [] if certa else [f"miniatura {largura}x{altura}, pedido {lado}:{outro} com {minima} ou mais de largura"]
 
 
-def problemas_do_video(caminho, duracao, sondar, short=False):
+def problemas_do_video(caminho, duracao, sonda, medida):
     from scripts.video.conferir import compressao
-    sonda = sondar(caminho)
-    medida = float(sonda["format"]["duration"])
-    achados = [] if abs(medida - duracao) <= FOLGA_DA_DURACAO_S else [f"o vídeo tem {medida:.1f} s, esperado {duracao:.1f} s"]
-    return achados + compressao.problemas_da_imagem(sonda, em_pe=short) + compressao.problemas_do_x264(caminho) + compressao.problemas_do_som(sonda, caminho)
+
+    achados = (
+        [] if abs(medida - duracao) <= FOLGA_DA_DURACAO_S else [f"o vídeo tem {medida:.1f} s, esperado {duracao:.1f} s"]
+    )
+    achados += limites_do_youtube(medida, caminho.stat().st_size)
+    largura, altura = quadro(sonda)
+    return (
+        achados
+        + compressao.problemas_da_imagem(sonda, em_pe=altura > largura)
+        + compressao.problemas_do_x264(caminho)
+        + compressao.problemas_do_som(sonda, caminho)
+    )
 
 
 def problemas(pacote):
     from scripts.video.conferir.base import ErroDeConferencia, sondar
+
     achados = problemas_das_travas(pacote.dados)
     ausentes = [c for c in ("video", "descricao", "miniatura", "legenda") if not pacote.arquivo(c).is_file()]
     if ausentes:
@@ -166,11 +204,13 @@ def problemas(pacote):
     try:
         tempos = falas(pacote.arquivo("legenda").read_text(encoding="utf-8"))
         achados += problemas_dos_textos(pacote)
-        short = e_short(pacote.arquivo("video"))
+        sonda, medida = _medir(pacote.arquivo("video"))
+        largura, altura = quadro(sonda)
+        short = formato_short(medida, largura, altura)
         achados += problemas_da_legenda(tempos, duracao)
         achados += [] if short else problemas_dos_capitulos(capitulos(pacote.descricao()), tempos, duracao)
-        achados += problemas_da_miniatura(pacote.arquivo("miniatura"), sondar, short)
-        achados += problemas_do_video(pacote.arquivo("video"), duracao, sondar, short)
+        achados += problemas_da_miniatura(pacote.arquivo("miniatura"), sondar, short and altura > largura)
+        achados += problemas_do_video(pacote.arquivo("video"), duracao, sonda, medida)
     except (ErroDeConferencia, ErroDeEnvio, UnicodeDecodeError) as erro:
         achados.append(str(erro))
     return achados

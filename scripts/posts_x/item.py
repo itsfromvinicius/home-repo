@@ -1,15 +1,21 @@
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 
-from scripts.coletor import segredo
-from scripts.posts_x import fila, texto
+from scripts.coletor import guarda, segredo
+from scripts.posts_x import fila, limites, texto
 from scripts.video.publicar import pacote as pacotes
 from scripts.video.publicar.api import ErroDeEnvio
 
 REDES = ("youtube", "facebook", "instagram", "tiktok", "linkedin")
-ARQUIVO_DO_TEXTO = {"youtube": "shorts", "facebook": "shorts", "instagram": "instagram", "tiktok": "tiktok", "linkedin": "linkedin"}
-MAIOR_TEXTO = {"youtube": 5000, "facebook": 2200, "instagram": 2200, "tiktok": 2200, "linkedin": 3000}
+ARQUIVO_DO_TEXTO = {
+    "youtube": "shorts",
+    "facebook": "shorts",
+    "instagram": "instagram",
+    "tiktok": "tiktok",
+    "linkedin": "linkedin",
+}
 MAIOR_TITULO = 100
 ARQUIVOS_DO_PACOTE = ("video", "miniatura", "legenda", "descricao")
 CABECA = "=== {}.mp4 ==="
@@ -53,8 +59,7 @@ def _problemas_do_pacote(post):
 def problemas(post):
     rede, titulo, escrito = post["rede"], post["titulo"], post["partes"][0]
     achados = [] if escrito.strip() else ["texto vazio"]
-    if len(escrito.encode("utf-8") if rede == "youtube" else escrito) > MAIOR_TEXTO[rede]:
-        achados.append(f"texto passa de {MAIOR_TEXTO[rede]}")
+    achados += limites.problemas_do_texto(rede, escrito)
     if rede == "youtube" and not 0 < len(titulo) <= MAIOR_TITULO:
         achados.append(f"o título precisa ter de 1 a {MAIOR_TITULO} letras")
     if rede == "youtube" and set("<>") & set(titulo + escrito):
@@ -88,9 +93,38 @@ def _do_pacote(pedido):
     return {"pacote": str(caminho)}, _soma_do_video(lido), {"youtube": escrito}
 
 
+def _copiar_mp4(fonte, copia):
+    soma = hashlib.sha256()
+    with copia.open("wb") as saida:
+        for bloco in iter(lambda: fonte.read(4 * pacotes.MIB), b""):
+            if fonte.tell() > pacotes.MAXIMO_DO_YOUTUBE:
+                raise ValueError("o vídeo ultrapassa 256 GiB")
+            soma.update(bloco)
+            saida.write(bloco)
+    return soma.hexdigest()[:16] + ".mp4"
+
+
+def _anexo_do_youtube(origem, pasta):
+    destino = guarda.pasta_privada(pasta / "anexos")
+    if origem.stat().st_size > pacotes.MAXIMO_DO_YOUTUBE:
+        raise ValueError("o vídeo ultrapassa 256 GiB")
+    with origem.open("rb") as fonte, tempfile.TemporaryDirectory(dir=destino) as temporaria:
+        if origem.suffix.lower() != ".mp4" or not fila.eh_video(fonte.read(8)):
+            raise ValueError("para o YouTube use um arquivo .mp4")
+        fonte.seek(0)
+        copia = Path(temporaria) / "video.mp4"
+        nome = _copiar_mp4(fonte, copia)
+        copia.chmod(0o600)
+        copia.replace(destino / nome)
+    return nome
+
+
 def _conteudo(pedido, pasta):
     if pedido.get("pacote"):
         return _do_pacote(pedido)
+    if set(pedido["redes"]) == {"youtube"}:
+        nome = _anexo_do_youtube(Path(pedido["anexo"]), pasta)
+        return {"anexo": nome}, Path(nome).stem, pedido["redes"]
     nome, dados = fila._guardar_anexo(Path(pedido["anexo"]), pasta)
     if not fila.eh_video(dados):
         raise ValueError("para as redes de vídeo o anexo precisa ser .mp4")
@@ -113,17 +147,38 @@ def incluir(estado, pedido, pasta, agora):
     zona = fila.fuso(pasta)
     quando = fila.momento(pedido["quando"], zona).astimezone(zona).isoformat()
     onde, soma, redes = _conteudo(pedido, pasta)
-    marca = hashlib.sha256(json.dumps([quando, soma, redes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:8]
+    marca = hashlib.sha256(json.dumps([quando, soma, redes], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[
+        :8
+    ]
     numero = f"{quando[8:10]}-{quando[5:7]}-{marca}"
     if do_item(estado, numero):
         raise ValueError(f"{numero} já está na fila")
+    video = None if pedido.get("pacote") else limites.medir(arquivo(onde, pasta))
     posts = []
     for rede, escrito in redes.items():
-        post = {"id": f"{numero}-{rede}", "item": numero, "rede": rede, "quando": quando, "estado": "rascunho", "enviados": []}
-        post |= {"titulo": texto.composto(escrito.get("titulo", "")), "partes": [texto.composto(escrito["texto"])], **onde}
-        post |= {"origem": pedido["origem"], "criado_em": agora.isoformat(), "peca": pedido.get("peca") or soma, "soma": soma}
+        post = {
+            "id": f"{numero}-{rede}",
+            "item": numero,
+            "rede": rede,
+            "quando": quando,
+            "estado": "rascunho",
+            "enviados": [],
+        }
+        post |= {
+            "titulo": texto.composto(escrito.get("titulo", "")),
+            "partes": [texto.composto(escrito["texto"])],
+            **onde,
+        }
+        post |= {
+            "origem": pedido["origem"],
+            "criado_em": agora.isoformat(),
+            "peca": pedido.get("peca") or soma,
+            "soma": soma,
+        }
+        if rede == "youtube" and video and not pacotes.formato_short(video.segundos, video.largura, video.altura):
+            post["titulo"] = post["titulo"].removesuffix(MARCA_DE_SHORT)
         post["mostrado"] = selo(post, pasta)
-        achados = problemas(post)
+        achados = problemas(post) + (limites.problemas_do_video(rede, video) if video else [])
         if achados:
             raise ValueError(f"{rede}: {', '.join(achados)}")
         posts.append(post)
@@ -207,7 +262,9 @@ def _aprovar(posts, pasta, agora):
 def _votar(posts, linhas, pasta, agora):
     abertos = [post for post in posts if post["estado"] in fila.VOTAVEIS]
     if not abertos:
-        return f"{posts[0]['item']}: nenhuma rede espera voto ({', '.join(p['rede'] + ' ' + p['estado'] for p in posts)})"
+        return (
+            f"{posts[0]['item']}: nenhuma rede espera voto ({', '.join(p['rede'] + ' ' + p['estado'] for p in posts)})"
+        )
     pedido = max(post.get("pedido", 1) for post in posts)
     for post in abertos:
         post["pedido"] = pedido
