@@ -75,9 +75,7 @@ class Pagina(unittest.TestCase):
             item("ia", "Conversas com IA"),
             item("x", "X", "vermelho", "Sem leitura."),
         )
-        self.assertEqual(
-            self.faixa(), {"cor": "vermelho", "texto": "Coletor com problema: X."}
-        )
+        self.assertEqual(self.faixa(), {"cor": "vermelho", "texto": "Coletor com problema: X."})
 
     def test_so_amarelo_nao_pinta_o_topo_de_vermelho(self):
         self.guardar(item("x", "X", "amarelo"), item("ia", "IA"))
@@ -88,9 +86,28 @@ class Pagina(unittest.TestCase):
             item("x", "X"),
             conversas=[item("whatsapp:a", "Bia", "amarelo", "Espera a vez.")],
         )
-        self.assertEqual(
-            self.faixa(), {"cor": "verde", "texto": "Coletor: tudo certo."}
-        )
+        self.assertEqual(self.faixa(), {"cor": "verde", "texto": "Coletor: tudo certo."})
+
+    def test_exportacao_em_curso_nao_anuncia_sucesso_nem_conta_como_problema(self):
+        conversa = item("whatsapp:a", "Bia", "amarelo", "Espera a vez.") | {"conferindo": True}
+        self.guardar(item("x", "X"), conversas=[conversa])
+        self.assertEqual(self.faixa(), {"cor": "amarelo", "texto": "WhatsApp: exportação em andamento."})
+        self.guardar(item("x", "X", "vermelho"), conversas=[conversa])
+        self.assertEqual(self.faixa(), {"cor": "vermelho", "texto": "Coletor com problema: X."})
+        self.guardar(item("x", "X", "amarelo"), conversas=[conversa])
+        self.assertEqual(self.faixa(), {"cor": "amarelo", "texto": "Coletor: 1 aviso."})
+
+    def test_so_as_conversas_sem_rodada_agendada_ficam_recolhidas(self):
+        futuras = item("whatsapp:a", "Exemplo A")
+        atrasadas = item("whatsapp:b", "Exemplo B") | {"proxima_rodada": "ontem às 08:00"}
+        paradas = item("whatsapp:c", "Exemplo C") | {"proxima_rodada": "não roda"}
+        self.guardar(conversas=[futuras, atrasadas, paradas])
+        visiveis, recolhidas = self.pedir("/coletor")[2].split("<details>")
+        for nome in ("Exemplo A", "Exemplo B"):
+            self.assertIn(nome, visiveis)
+            self.assertNotIn(nome, recolhidas)
+        self.assertIn("Exemplo C", recolhidas)
+        self.assertNotIn("Exemplo C", visiveis)
 
     def test_o_cartao_mostra_a_frase_do_problema(self):
         self.guardar(item("x", "X", "vermelho", "Sem leitura."))
@@ -99,9 +116,7 @@ class Pagina(unittest.TestCase):
     def test_o_estilo_nao_vaza_para_as_outras_paginas(self):
         estilo = self.pedir("/coletor/estilo.css")[2]
         soltas = [
-            linha
-            for linha in estilo.splitlines()
-            if linha and not linha.startswith(("#coletor-faixa", "body:has("))
+            linha for linha in estilo.splitlines() if linha and not linha.startswith(("#coletor-faixa", "body:has("))
         ]
         self.assertEqual(soltas, [])
 
@@ -115,12 +130,8 @@ class Pagina(unittest.TestCase):
         self.assertEqual(self.pedir("/coletor")[0], 200)
 
     def test_entrega_o_script_e_o_estilo_e_recusa_o_resto(self):
-        self.assertEqual(
-            self.pedir("/coletor/faixa.js")[1], "text/javascript; charset=utf-8"
-        )
-        self.assertEqual(
-            self.pedir("/coletor/estilo.css")[1], "text/css; charset=utf-8"
-        )
+        self.assertEqual(self.pedir("/coletor/faixa.js")[1], "text/javascript; charset=utf-8")
+        self.assertEqual(self.pedir("/coletor/estilo.css")[1], "text/css; charset=utf-8")
         self.assertEqual(self.pedir("/coletor/../estado.json")[0], 404)
 
 

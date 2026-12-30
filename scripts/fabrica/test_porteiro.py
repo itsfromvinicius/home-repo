@@ -87,6 +87,20 @@ class Porteiro(unittest.TestCase):
         for ruim in ("", None, "-1", "9999", "vinte"):
             self.assertIn("teto de 20", self.recusa(quanto=uso(hoje=21, teto=ruim)))
 
+    def test_onde_reconhece_as_formas_de_escrever_o_caminho(self):
+        for linha, nome in (
+            ("Onde: scripts/freios/links.py:12", "scripts/freios/links.py"),
+            ("- **Onde:** `./scripts/freios/`", "scripts/freios"),
+            ("onde : a.py, .githooks/pre-commit.", ".githooks/pre-commit"),
+            ("Onde: https://github.com/a/b/blob/main/scripts/freios/x.py", "scripts/freios/x.py"),
+            ("Onde: https://github.com/a/b/tree/main/scripts/freios/", "scripts/freios"),
+        ):
+            with self.subTest(linha=linha):
+                self.assertIn(f"`Onde: {nome}`", porteiro.onde_vedado(f"Texto\r\n{linha}\r\nmais"))
+        for linha in ("Onde: docs/freios.md", "Onde: scripts/freios_novos/a.py", "Onde:\n.githooks/a"):
+            with self.subTest(linha=linha):
+                self.assertIsNone(porteiro.onde_vedado(linha))
+
 
 if __name__ == "__main__":
     unittest.main()

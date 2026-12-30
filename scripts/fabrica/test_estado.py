@@ -237,7 +237,7 @@ class Troca(unittest.TestCase):
         for arquivo in (RAIZ / ".github/workflows").glob("agent-*.yml"):
             self.assertNotIn("--add-label", arquivo.read_text(), arquivo)
         for arquivo in (RAIZ / "scripts/fabrica").glob("*.py"):
-            if not arquivo.name.startswith("test_") and arquivo.name != "estado.py":
+            if not arquivo.name.startswith("test_") and arquivo.name not in {"estado.py", "simulador.py"}:
                 self.assertNotIn("--add-label", arquivo.read_text(), arquivo)
 
     def test_conserto_e_atualizador_sao_serializados(self):

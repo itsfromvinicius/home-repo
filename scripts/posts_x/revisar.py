@@ -81,13 +81,27 @@ def _saiu(pasta, post):
     return saiu.repetido(pasta, _agora(), chaves, post.get("peca"))
 
 
+def _mesma_versao(marca, post):
+    if not marca or post["estado"] != "para revisar":
+        return False
+    try:
+        copia = json.loads(marca.with_suffix(".json").read_text(encoding="utf-8"))
+        return copia["id"] == post["id"] and copia["versoes"][-1]["n"] == post["versoes"][-1]["n"]
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return False
+
+
 def mostrar(pasta):
     dados = ler(pasta)
     for post in dados["posts"]:
         if _saiu(pasta, post):
             post["estado"] = "postado"
     notas = _notas_da_barra(pasta)
+    voltaram = {a.stem: a for a in (pasta / "guardados").glob("*.voltou") if a.is_file()}
     for post in dados["posts"]:
+        post.pop("retomada", None)
+        if _mesma_versao(voltaram.get(post["id"]), post):
+            post["retomada"] = True
         _somar_notas(post, notas)
     fonte = b"".join(arquivo.read_bytes() for arquivo in (PAGINA, PAGINA.with_suffix(".js")) if arquivo.exists())
     return dados | {"pagina": hashlib.sha256(fonte).hexdigest()[:12]}

@@ -520,10 +520,6 @@ def has_own_commit(meta):
     return not entries or any(e.startswith(OWN_COMMIT) for e in entries)
 
 
-def progress_mark(meta):
-    return module("crew_alarmes").marca(meta)
-
-
 def snapshot(meta, fetch, stall_minutes=0, unstarted_minutes=UNSTARTED_MINUTES):
     state, agent = worker_view(meta)
     seen = file_state(meta.get("state_file", ""))

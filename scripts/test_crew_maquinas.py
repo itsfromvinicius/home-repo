@@ -21,15 +21,14 @@ class Receptor(VigiaCase):
 
     def empurrar(self, eventos=(), desde=0, maquina="pc", **extra):
         eventos = list(eventos)
-        pacote = dict(maquina=maquina, desde=desde, total=desde + len(eventos), eventos=eventos, abertos=["pc-job"], workers={})
+        pacote = dict(
+            maquina=maquina, desde=desde, total=desde + len(eventos), eventos=eventos, abertos=["pc-job"], workers={}
+        )
         with mock.patch("sys.stdin", io.StringIO(json.dumps(dict(pacote, **extra)))):
             return self.maquinas.receber(types.SimpleNamespace(maquina=maquina))
 
     def da_maquina(self, kind=None):
         return [e for e in self.events() if e.get("maquina") == "pc" and kind in (None, e["kind"])]
-
-    def paradas_avisadas(self):
-        return [a for a in self.avisos() if "parou, causa" in a]
 
 
 class NenhumParouSePerde(Receptor):
@@ -120,27 +119,43 @@ class NenhumParouSePerde(Receptor):
 
 class QuemEntra(Receptor):
     def test_pedido_da_maquina_nao_entra_no_log_da_vps(self):
-        resposta = self.empurrar([evento("decision_needed", id="D1", question="q"), evento("question_for_chief", id="P1", question="q"), PARADA])
+        resposta = self.empurrar(
+            [
+                evento("decision_needed", id="D1", question="q"),
+                evento("question_for_chief", id="P1", question="q"),
+                PARADA,
+            ]
+        )
         self.assertEqual(resposta["cursor"], 3)
         self.assertEqual([e["kind"] for e in self.da_maquina()], ["stopped"])
 
     def test_pedido_da_maquina_chega_na_vps_com_o_motivo_de_login_mudou(self):
         base = dict(para="dono", worker="pc-job", repo="home", recommend="r", status="open")
-        pedidos = [dict(base, id="D1", question="com", login_mudou="a senha foi trocada ontem"), dict(base, id="D2", question="sem")]
+        pedidos = [
+            dict(base, id="D1", question="com", login_mudou="a senha foi trocada ontem"),
+            dict(base, id="D2", question="sem"),
+        ]
         self.empurrar([], pedidos=pedidos)
         vistos = {d["question"]: d for d in self.crew.decisions().values()}
         self.assertEqual(vistos["[pc] com"]["login_mudou"], "a senha foi trocada ontem")
         self.assertNotIn("login_mudou", vistos["[pc] sem"])
 
     def test_pacote_de_outra_maquina_ou_torto_e_recusado(self):
-        for torto in ("nao e json", json.dumps([1]), json.dumps(dict(maquina="mac", desde=0, total=0, eventos=[])),
-                      json.dumps(dict(maquina="pc", desde=0, total=0, eventos=[dict(sem="kind")]))):
+        for torto in (
+            "nao e json",
+            json.dumps([1]),
+            json.dumps(dict(maquina="mac", desde=0, total=0, eventos=[])),
+            json.dumps(dict(maquina="pc", desde=0, total=0, eventos=[dict(sem="kind")])),
+        ):
             with mock.patch("sys.stdin", io.StringIO(torto)):
                 with self.assertRaises(self.crew.Fail):
                     self.maquinas.receber(types.SimpleNamespace(maquina="pc"))
 
     def test_estado_dos_workers_fica_guardado_com_relatorio_cortado(self):
-        workers = {"pc-job": dict(meta=dict(name="pc-job"), state=dict(state="idle"), relatorio="x" * 100000), "../fora": dict(meta={})}
+        workers = {
+            "pc-job": dict(meta=dict(name="pc-job"), state=dict(state="idle"), relatorio="x" * 100000),
+            "../fora": dict(meta={}),
+        }
         self.empurrar([], workers=workers)
         with open(os.path.join(self.state, "_maquinas", "pc", "workers.json"), encoding="utf-8") as f:
             guardado = json.load(f)
