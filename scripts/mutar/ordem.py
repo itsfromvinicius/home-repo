@@ -245,12 +245,28 @@ def coletar(pasta, arquivo, testes):
     return codigo
 
 
+def restaurar(copia, arquivo):
+    origem = (copia / ".git" / "mutar-origem").read_text(encoding="ascii")
+    git = ["git", "-C", str(copia), "--git-dir=.git", "--work-tree=."]
+    subprocess.run([*git, "clean", "-ffdxq"], check=True)
+    opcoes = ["restore", f"--source={origem}", "--staged", "--worktree", "--", ".", f":(exclude,literal){arquivo}"]
+    subprocess.run([*git, *opcoes], check=True)
+
+
 def main(argv):
     arquivo, *testes = argv
     sys.path[0] = os.getcwd()
     pasta = os.environ.get(PASTA)
     if not pasta:
         return rodar_testes(testes, {})
+    try:
+        restaurar(Path.cwd(), arquivo)
+        if sys.pycache_prefix:
+            sys.pycache_prefix = tempfile.mkdtemp(dir=pasta)
+            os.environ["PYTHONPYCACHEPREFIX"] = sys.pycache_prefix
+    except (OSError, subprocess.CalledProcessError) as erro:
+        Path(pasta, "falha-restauracao").write_text(str(erro), encoding="utf-8")
+        raise
     if os.environ.pop(COLETAR, None):
         return coletar(pasta, arquivo, testes)
     pedidas = os.environ.pop(LINHAS, "")
