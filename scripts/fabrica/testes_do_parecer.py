@@ -12,18 +12,22 @@ def codigo(achado):
     return None
 
 
+def serializar(valor):
+    return json.dumps(valor).replace("<", "\\u003c").replace("`", "\\u0060")
+
+
 def nota_dos_testes(achados):
     casos = []
     usados = 0
     for achado in achados:
         fonte = codigo(achado)
-        tamanho = len(json.dumps(fonte)) + 5 * sum((fonte or "").count(c) for c in "<`")
+        tamanho = len(serializar(fonte))
         if fonte and usados + tamanho <= 24000:
             usados += tamanho
             casos.append(fonte)
         else:
             casos.append(None)
-    dados = json.dumps(casos).replace("<", "\\u003c").replace("`", "\\u0060")
+    dados = serializar(casos)
     selo = hashlib.sha256(dados.encode()).hexdigest()
     return f"Testes propostos: {sum(map(bool, casos))}/{len(casos)}; SHA256: {selo}\n\n```json\n{dados}\n```"
 

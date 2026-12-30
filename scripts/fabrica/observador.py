@@ -7,23 +7,21 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.fabrica.entrada import gh, paginas
+from scripts.fabrica.entrada import gh
 from scripts.fabrica.entrega import git
-from scripts.fabrica.retorno import de_quem_escreve
+from scripts.fabrica.retorno import registros_de_revisao
 from scripts.fabrica.testes_do_parecer import testes
-from scripts.freios.registro_da_pr import com_veredito
 
 
 def ler(env):
     repo, numero = env["GITHUB_REPOSITORY"], env["PR_NUMBER"]
     inicial, ponta = env["HEAD_SHA"], env["LEFT_SHA"]
     caminho = f"repos/{repo}/pulls/{numero}"
-    revisoes = de_quem_escreve(repo, paginas(f"{caminho}/reviews?per_page=100"))
-    registros = [r for r in revisoes if com_veredito([r["body"] or ""])]
+    registros = registros_de_revisao(repo, numero)
     if not registros or gh(caminho)["head"]["sha"] != ponta:
         raise ValueError("sem parecer ou ponta mudou")
     registro = registros[-1]
-    casos, selo = testes(registro, inicial)
+    casos, _ = testes(registro, inicial)
     dados = {
         "repo": repo,
         "pr": numero,
@@ -32,7 +30,6 @@ def ler(env):
         "ponta": ponta,
         "execucao": env["GITHUB_RUN_ID"],
         "tentativa": env["GITHUB_RUN_ATTEMPT"],
-        "testes": selo,
         "texto": hashlib.sha256(registro["body"].encode()).hexdigest(),
     }
     return dados, casos
@@ -54,10 +51,11 @@ def executar(head, fonte):
     programa = Path(__file__).with_name("executar_caso.py").resolve()
     with tempfile.TemporaryDirectory() as pasta:
         destino = Path(pasta, "repo")
+        recibo = Path(pasta, "resultado.json")
         git("worktree", "add", "--quiet", "--detach", str(destino), head)
         try:
             feito = subprocess.run(
-                [sys.executable, "-I", "-B", str(programa)],
+                [sys.executable, "-I", "-B", str(programa), str(recibo)],
                 cwd=destino,
                 env={"PATH": os.environ["PATH"], "HOME": pasta, "TMPDIR": pasta},
                 input=fonte.encode(),
@@ -66,18 +64,29 @@ def executar(head, fonte):
                 timeout=30,
                 check=False,
             )
-            return {10: "passou", 11: "asserção"}.get(feito.returncode, "erro")
-        except subprocess.TimeoutExpired:
-            return "erro"
+            classe, nome, estado = json.loads(recibo.read_text(encoding="utf-8"))
+            if estado == feito.returncode and estado in (10, 11):
+                return (classe, nome), "passou" if estado == 10 else "asserção"
+        except (subprocess.TimeoutExpired, OSError, ValueError, TypeError):
+            return None, "erro"
         finally:
             git("worktree", "remove", "--force", str(destino))
+    return None, "erro"
+
+
+def comparar(inicial, ponta, caso):
+    antes, primeiro = executar(inicial, caso)
+    depois, segundo = executar(ponta, caso)
+    if antes and depois and antes != depois:
+        return ["erro", "erro"]
+    return [primeiro, segundo]
 
 
 def medir(dados, casos):
     inicial, ponta = dados["inicial"], dados["ponta"]
     if not linear(inicial, ponta):
         raise ValueError("o conserto não é uma sequência linear")
-    return [None if not caso else [executar(inicial, caso), executar(ponta, caso)] for caso in casos]
+    return [None if not caso else comparar(inicial, ponta, caso) for caso in casos]
 
 
 def relatar(dados, casos, resultado):

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.fabrica import observador
-from scripts.fabrica.entrega import git
+from scripts.fabrica.entrega import git, guardar
 from scripts.fabrica.testes_do_parecer import nota_dos_testes, testes
 
 CASO = """import os
@@ -58,7 +58,7 @@ class Observador(unittest.TestCase):
     def test_parecer_fixa_teste_e_o_relato_rele_as_duas_pontas(self):
         pr = {"head": {"sha": self.ponta}}
         with (
-            patch.object(observador, "paginas", return_value=[self.registro]),
+            patch("scripts.fabrica.retorno.paginas", return_value=[self.registro]),
             patch("scripts.fabrica.retorno.permissao_por_id", return_value="write"),
             patch.object(observador, "gh", return_value=pr),
             patch.dict(os.environ, GH_TOKEN="falso", GITHUB_OUTPUT="saida"),
@@ -82,6 +82,16 @@ class Observador(unittest.TestCase):
             pr["head"]["sha"] = self.inicial
             with self.assertRaises(ValueError):
                 observador.main("preparar", self.env)
+
+    def test_avisa_e_omite_so_o_caso_que_mudaria_na_entrega(self):
+        arquivo = Path("review-findings.json")
+        achados = [{"test": CASO}, {"test": 'print("Veredito: exemplo")'}]
+        arquivo.write_text(json.dumps({"findings": achados}), encoding="utf-8")
+        with patch("builtins.print") as aviso:
+            guardar("pacote", self.ponta, arquivo)
+        recebido = json.loads((Path("pacote") / arquivo).read_text(encoding="utf-8"))
+        self.assertEqual([{"test": CASO}, {}], recebido["findings"])
+        aviso.assert_called_once_with("::warning::Teste omitido na entrega do achado 2.")
 
     def test_troca_de_teste_contagem_ou_parecer(self):
         casos, _ = testes(self.registro, self.inicial)
@@ -107,7 +117,33 @@ class Observador(unittest.TestCase):
             CASO + "    def test_outro(self): pass",
         ):
             with self.subTest(caso=caso):
-                self.assertEqual("erro", observador.executar(self.inicial, caso))
+                self.assertEqual((None, "erro"), observador.executar(self.inicial, caso))
+
+    def test_assercao_do_subteste_conta_mas_as_das_fases_auxiliares_nao(self):
+        corpo = "self.assertEqual(dobrar(3), 6)"
+        origem = dict(inicial=self.inicial, ponta=self.ponta)
+        subteste = CASO.replace(corpo, f"with self.subTest(n=3):\n            {corpo}")
+        self.assertEqual([["asserção", "passou"]], observador.medir(origem, [subteste]))
+        for fase in ("setUp", "tearDown"):
+            fonte = CASO.replace(corpo, f"pass\n    def {fase}(self):\n        {corpo}")
+            with self.subTest(fase=fase):
+                self.assertEqual([["erro", "passou"]], observador.medir(origem, [fonte]))
+
+    def test_so_conta_o_mesmo_metodo_do_revisor_concluido(self):
+        fonte = (
+            CASO
+            + """
+    if dobrar(3) == 6:
+        test_outro = test_dobro
+        del test_dobro
+"""
+        )
+        origem = dict(inicial=self.inicial, ponta=self.ponta)
+        self.assertNotEqual([["asserção", "passou"]], observador.medir(origem, [fonte]))
+        for caso in (CASO + "def load_tests(*args): raise RuntimeError", CASO):
+            self.assertEqual([["asserção", "passou"]], observador.medir(origem, [caso]))
+        with patch("scripts.fabrica.observador.Path.read_text", side_effect=FileNotFoundError):
+            self.assertEqual((None, "erro"), observador.executar(self.ponta, CASO))
 
     def test_ja_passava_ou_ainda_falha(self):
         origem = dict(parecer=1, inicial=self.inicial, ponta=self.ponta, execucao=2)
