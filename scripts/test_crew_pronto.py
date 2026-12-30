@@ -198,6 +198,35 @@ class Pronto(unittest.TestCase):
         self.cancelado.pop("detailsUrl")
         self.recusa("falhou em next-step")
 
+    def test_so_avisa_o_chief_depois_de_meia_hora_sem_sucessor(self):
+        self.fila()
+        self.pr["statusCheckRollup"][1] = check(self.pronto.REGISTRO)
+        self.pronto.time.time = lambda: 1798621951
+        self.recusa("esperar e reconsultar")
+        for horario in (None, "inválido", "2026-12-30T08:42:30", "2026-12-30T08:42:32Z", "2026-12-30T08:42:31Z"):
+            self.cancelado["completedAt"] = horario
+            self.recusa("esperar e reconsultar")
+        self.cancelado["completedAt"] = "2026-12-30T08:42:30Z"
+        self.recusa("ninguém assumiu a etapa: avise o chief")
+        sucessor = check("next-step", "", "2026-12-30T09:00:00Z")
+        sucessor["detailsUrl"] = (
+            "https://github.com/itsfromvinicius/home-repo/actions/runs/52715162879/job/163146843993"
+        )
+        self.pr["statusCheckRollup"].append(sucessor)
+        self.recusa("não terminou em 60 min: next-step")
+
+    def test_cancelamento_antigo_sem_todos_os_obrigatorios_verdes_ainda_espera(self):
+        self.fila()
+        self.pronto.time.time = lambda: 1798621952
+        self.cancelado["completedAt"] = "2026-12-30T08:42:31Z"
+        self.recusa("esperar e reconsultar")
+        self.pr["statusCheckRollup"][1] = check(self.pronto.REGISTRO)
+        for estado in ("", "SKIPPED", "NEUTRAL"):
+            self.pr["statusCheckRollup"][0] = check("Freios", estado)
+            self.recusa("esperar e reconsultar")
+        self.pr["statusCheckRollup"].pop(0)
+        self.recusa("esperar e reconsultar")
+
     def test_substituicao_nao_encobre_freios_nem_check_obrigatorio(self):
         self.fila()
         self.pr["statusCheckRollup"][0] = check("Freios", "FAILURE")

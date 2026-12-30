@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import time
+from datetime import datetime
 
 Fail = None
 crew = None
@@ -53,7 +54,7 @@ def exigidos_pelo_ruleset(ramo, consultar):
 
 def exigidos():
     regra = rodar("gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").strip()
-    return obrigatorios(regra, lambda rota: json.loads(rodar("gh", "api", rota))) - {REGISTRO}
+    return obrigatorios(regra, lambda rota: json.loads(rodar("gh", "api", rota)))
 
 
 def obrigatorios(regra, consultar):
@@ -109,8 +110,32 @@ def substituido(pr, check):
     return any(nota.get("message") == mensagem for nota in json.loads(rodar("gh", "api", rota + "/annotations")))
 
 
+def passou_meia_hora(check):
+    try:
+        fim = datetime.fromisoformat(check.get("completedAt") or "")
+    except ValueError:
+        return False
+    return fim.tzinfo is not None and time.time() - fim.timestamp() > 30 * 60
+
+
+def sem_sucessor(ultimos, obrigatorios):
+    prs = crew.module("crew_prs")
+    verdes = set()
+    for check in ultimos:
+        nome = prs.nome_do_check(check)
+        if nome == "next-step" and not passou_meia_hora(check):
+            return False
+        if nome in obrigatorios:
+            if (check.get("conclusion") or check.get("state")) != "SUCCESS":
+                return False
+            verdes.add(nome)
+    return bool(verdes) and verdes == obrigatorios
+
+
 def faltam(pr, obrigatorios):
     prs, por_nome = crew.module("crew_prs"), vereditos(pr)
+    exigidos_na_base = obrigatorios
+    obrigatorios = obrigatorios - {REGISTRO}
     if prs.so_falta_o_e2e(pr):
         por_nome.pop(prs.TESTES_OK)
         obrigatorios = {nome for nome in obrigatorios if not prs.E2E_EXIGIDO.fullmatch(nome)}
@@ -120,6 +145,8 @@ def faltam(pr, obrigatorios):
         vermelhos = [c for c in ultimos if prs.nome_do_check(c) == "next-step" and prs.veredito_do_check(c) == "falhou"]
         if all(substituido(pr, c) for c in vermelhos):
             falhou.remove("next-step")
+            if not falhou and sem_sucessor(ultimos, exigidos_na_base):
+                raise Fail(PASSO, "next-step substituído há mais de 30 min; ninguém assumiu a etapa: avise o chief")
             if not falhou:
                 raise Fail(
                     PASSO,
