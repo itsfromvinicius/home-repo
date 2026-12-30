@@ -2,11 +2,13 @@ import contextlib
 import io
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts.freios import registrar_na_pr
-from scripts.freios.registro_da_pr import Pr, conferir
+from scripts.freios.registro_da_pr import SECAO_DA_PROVA, SEM_ISSUE, Pr, conferir
 from scripts.freios.registrar_na_pr import corpo_com_a_prova, ler_argumentos, secao_da_prova
+from scripts.freios.test_cartao_da_pr import CARTAO
 from scripts.freios.test_registro_da_pr import CATEGORIA, FECHA, HEAD, OUTRO, REPO, prova, revisao
 
 CORPO = f"Atenção: BAIXA\n{CATEGORIA}\n\n{FECHA}\n"
@@ -20,11 +22,16 @@ class ClienteFalso:
         self.arquivos = [{"filename": a} for a in arquivos]
         self.head = head
         self.escritas = []
+        self.leituras = []
+        self.issue = {"number": 12}
 
     def pedir(self, metodo, caminho, corpo=None):
         if metodo != "GET":
             self.escritas.append((metodo, caminho, corpo))
             return None
+        self.leituras.append(caminho)
+        if caminho.startswith("issues/"):
+            return self.issue
         return {"body": self.corpo, "head": {"sha": self.head}, "user": {"login": "dono"}}
 
     def todas(self, caminho):
@@ -56,6 +63,17 @@ class Revisao(unittest.TestCase):
         self.assertIn("ensaio", saida)
         self.assertIn(f"Head: {HEAD}", saida)
         self.assertIn("registro da PR ok", saida)
+
+    def test_sim_exige_comando_local_e_fica_dentro_da_revisao(self):
+        args = (*REVISAO_ARGS, "--publicar", "--exige-pessoa", "sim", "--sim-do-dono")
+        cliente = ClienteFalso()
+        with patch.dict("os.environ", GITHUB_ACTIONS="true"):
+            self.assertEqual(rodar(cliente, *args, "autorizo")[0], 1)
+        with patch.dict("os.environ", GITHUB_ACTIONS=""):
+            self.assertEqual(rodar(cliente, *args, "sim\nHead: outro")[0], 1)
+            self.assertFalse(cliente.escritas)
+            rodar(cliente, *args, "pode entrar")
+        self.assertIn("Exige pessoa: sim\nSim do dono: pode entrar\nAchados:", cliente.escritas[0][2]["body"])
 
     def test_publicar_envia_uma_revisao_do_tipo_comentario_no_head(self):
         cliente = ClienteFalso()
@@ -193,6 +211,159 @@ class Prova(unittest.TestCase):
         codigo, _ = rodar(cliente, "prova", "--head", OUTRO, "--cobertura", "total", "--publicar", nota=self.NOTA)
         self.assertEqual(codigo, 1)
         self.assertEqual(cliente.escritas, [])
+
+
+class AtualizarProva(unittest.TestCase):
+    FIM = "<!-- fim-da-prova-real -->"
+    REFS = f"Refs https://github.com/{REPO}/issues/12"
+
+    def publicar(self, cliente, nota=Prova.NOTA):
+        return rodar(cliente, "prova", "--head", HEAD, "--cobertura", "total", "--publicar", nota=nota)
+
+    def test_rotulos_da_entrada_conferem_com_exemplos_independentes(self):
+        self.assertIn(SEM_ISSUE, CARTAO.splitlines())
+        self.assertEqual(f"## {SECAO_DA_PROVA}", prova(HEAD).splitlines()[0])
+
+    def test_duas_atualizacoes_e_repeticao_preservam_o_rodape_inteiro(self):
+        for vinculo in (self.REFS, FECHA, self.REFS + "\n" + FECHA, SEM_ISSUE, "- " + FECHA.upper()):
+            with self.subTest(vinculo=vinculo):
+                antes = "Atenção: ALTA  \r\n\r\n"
+                fim = f"\r\n{vinculo}\r\n**Categoria:** conserto\r\nOutra nota.  \r\n## Depois\r\nfim"
+                cliente = ClienteFalso(antes + prova(OUTRO) + fim, [revisao(HEAD)])
+                for nota in ("Validação A17. ", "Validação B18. ", "Validação B18. "):
+                    codigo, saida = self.publicar(cliente, nota + Prova.NOTA)
+                    self.assertEqual(codigo, 0, saida)
+                    cliente.corpo = cliente.escritas[-1][2]["body"]
+                    self.assertTrue(cliente.corpo.startswith(antes))
+                    self.assertTrue(cliente.corpo.endswith(fim))
+                    self.assertEqual(cliente.corpo.count(self.FIM), 1)
+                    self.assertEqual(cliente.corpo.count(nota), 1)
+                self.assertEqual(len(cliente.escritas), 2)
+                self.assertNotIn("A17", cliente.corpo)
+                self.assertNotIn(OUTRO, cliente.corpo)
+
+    def test_preserva_o_separador_da_fabrica_e_verifica_refs_antes_da_releitura(self):
+        fim = f"\n---\n\n{self.REFS}\n\nBuilt unattended by [this run](https://example.org/run).\n"
+        cliente = ClienteFalso(f"Atenção: ALTA\n{CATEGORIA}\n{prova(OUTRO)}{fim}", [revisao(HEAD)])
+        codigo, saida = self.publicar(cliente)
+        self.assertEqual(codigo, 0, saida)
+        self.assertTrue(cliente.escritas[0][2]["body"].endswith(fim))
+        self.assertEqual(cliente.leituras, ["pulls/7", "issues/12", "pulls/7"])
+
+    def test_marcador_separa_texto_livre_da_nota_anterior(self):
+        antiga = prova(OUTRO) + "Outra linha antiga.\n" + self.FIM
+        fim = "\nProsa fora da prova, sem título nem vínculo.\n"
+        cliente = ClienteFalso(Prova.ALTA + antiga + fim, [revisao(HEAD)])
+        codigo, saida = self.publicar(cliente)
+        self.assertEqual(codigo, 0, saida)
+        corpo = cliente.escritas[0][2]["body"]
+        self.assertNotIn("Outra linha antiga.", corpo)
+        self.assertTrue(corpo.endswith(self.FIM + fim))
+
+    def test_parcial_antiga_com_prosa_sem_marcador_nao_grava(self):
+        antiga = f"## Prova real\n\nBLOQUEADA-parcial\nHead: {OUTRO}"
+        for separador in ("\n", "\n\n"):
+            for inicio, fim in ((Prova.ALTA, ""), ("Atenção: ALTA\n", f"\n{FECHA}\n{CATEGORIA}")):
+                with self.subTest(separador=separador, fim=fim):
+                    corpo = inicio + antiga + separador + "Preservar o histórico." + fim
+                    cliente = ClienteFalso(corpo, [revisao(HEAD)])
+                    codigo, saida = self.publicar(cliente)
+                    self.assertEqual(cliente.escritas, [])
+                    self.assertEqual(codigo, 1)
+                    self.assertIn(self.FIM, saida)
+
+    def test_recusa_limite_duvidoso_antes_de_escrever(self):
+        antiga = prova(OUTRO)
+        for trecho in (
+            antiga * 2,
+            antiga + "<!-- lembrete -->\n",
+            antiga + "### Anexo\n",
+            antiga + f"Head: {HEAD}\n" + self.FIM,
+            antiga.replace(Prova.NOTA, f"Head: {HEAD}"),
+            antiga + "Texto posterior sem limite claro.\n",
+            antiga + self.FIM + "\n" + self.FIM,
+            self.FIM + "\n" + antiga,
+            antiga + "## Outra seção\n" + self.FIM,
+            antiga + self.REFS + "\n" + self.FIM,
+            antiga + "~~~md\n" + self.FIM + "\n~~~",
+            antiga + self.FIM + " texto",
+        ):
+            with self.subTest(trecho=trecho):
+                cliente = ClienteFalso(Prova.ALTA + trecho, [revisao(HEAD)])
+                self.assertEqual(self.publicar(cliente)[0], 1)
+                self.assertEqual(cliente.escritas, [])
+
+    def test_nota_nao_pode_alterar_limites_ou_vinculos(self):
+        for linha in (self.FIM, "## Anexo", "# Anexo", f"### {SECAO_DA_PROVA}", FECHA, self.REFS, CATEGORIA, "~~~"):
+            with self.subTest(linha=linha):
+                cliente = ClienteFalso(Prova.ALTA, [revisao(HEAD)])
+                self.assertEqual(self.publicar(cliente, Prova.NOTA + linha)[0], 1)
+                self.assertEqual(cliente.escritas, [])
+
+    def test_nao_grava_corpo_invalido_nem_usa_rodape_para_completar_prova(self):
+        for corpo, nota in (
+            (Prova.ALTA.replace(FECHA, "Closes #1"), Prova.NOTA),
+            (Prova.ALTA.replace(FECHA, ""), Prova.NOTA),
+            (Prova.ALTA.replace(CATEGORIA, "Categoria: desconhecida"), Prova.NOTA),
+            (Prova.ALTA + prova(OUTRO) + self.FIM + "\n" + "texto " * 20, ""),
+        ):
+            with self.subTest(corpo=corpo):
+                cliente = ClienteFalso(corpo, [revisao(HEAD)])
+                self.assertEqual(self.publicar(cliente, nota)[0], 1)
+                self.assertEqual(cliente.escritas, [])
+
+    def test_dois_heads_seguidos_substituem_so_o_bloco_marcado(self):
+        antiga = secao_da_prova(HEAD, "total", Prova.NOTA)
+        fim = "\n\nLinha posterior sem título.\n"
+        corpo = Prova.ALTA + antiga + fim
+        for head in (OUTRO, HEAD):
+            secao = secao_da_prova(head, "total", Prova.NOTA)
+            corpo = corpo_com_a_prova(corpo, secao)
+            self.assertEqual(corpo, Prova.ALTA + secao + fim)
+            self.assertEqual(corpo_com_a_prova(corpo, secao), corpo)
+
+    def test_nota_com_codigo_nao_cria_outra_secao(self):
+        cliente = ClienteFalso(Prova.ALTA, [revisao(HEAD)])
+        nota = Prova.NOTA + f"~~~md\n## {SECAO_DA_PROVA}\n{FECHA}\n~~~"
+        codigo, saida = self.publicar(cliente, nota)
+        self.assertEqual(codigo, 0, saida)
+        self.assertIn(nota, cliente.escritas[0][2]["body"])
+
+    def test_nao_publica_se_a_prova_nova_ficaria_dentro_de_comentario(self):
+        cliente = ClienteFalso(Prova.ALTA + "<!-- modelo", [revisao(HEAD)])
+        self.assertEqual(self.publicar(cliente)[0], 1)
+        self.assertEqual(cliente.escritas, [])
+
+    def test_nao_troca_uma_secao_antiga_desconhecida(self):
+        cliente = ClienteFalso(Prova.ALTA + f"## {SECAO_DA_PROVA}\nAnotações manuais.\n", [revisao(HEAD)])
+        self.assertEqual(self.publicar(cliente)[0], 1)
+        self.assertEqual(cliente.escritas, [])
+
+    def test_refs_para_pr_recusa_antes_do_patch(self):
+        cliente = ClienteFalso(Prova.ALTA.replace(FECHA, self.REFS), [revisao(HEAD)])
+        cliente.issue["pull_request"] = {}
+        self.assertEqual(self.publicar(cliente)[0], 1)
+        self.assertEqual(cliente.escritas, [])
+
+    def com_edicao_concorrente(self, campo, novo):
+        cliente = ClienteFalso(Prova.ALTA, [revisao(HEAD)])
+        ler = cliente.todas
+
+        def durante_a_leitura(caminho):
+            setattr(cliente, campo, novo)
+            return ler(caminho)
+
+        cliente.todas = durante_a_leitura
+        return cliente
+
+    def test_recusa_se_o_head_ou_o_corpo_mudar_antes_do_patch(self):
+        for campo, novo in (("head", OUTRO), ("corpo", Prova.ALTA + " ")):
+            with self.subTest(campo=campo):
+                cliente = self.com_edicao_concorrente(campo, novo)
+                codigo, saida = self.publicar(cliente)
+                self.assertEqual(codigo, 1)
+                self.assertIn("releia a PR", saida)
+                self.assertEqual(cliente.escritas, [])
 
 
 class CorpoComAProva(unittest.TestCase):

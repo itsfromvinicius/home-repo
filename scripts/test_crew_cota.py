@@ -276,6 +276,22 @@ class Linha(unittest.TestCase):
         self.assertEqual(linha, "Uso 7d/5h Claude 70% Codex 1 16%/100% Codex 2 — Gemini 1 46%/83% Gemini 2 100%/—")
         self.assertLessEqual(len(linha), 80)
 
+    def test_quando_a_forma_compacta_nao_cabe_o_nome_do_provedor_aparece_uma_vez(self):
+        cheia = dict(semana=100, horas=100)
+        dados = dict(claude=[100], codex=[cheia], gemini=[cheia, cheia])
+        linha = self.linhas(dados, oauth=("openai",), largura="80")[0][1]
+        self.assertEqual(linha, "Uso 7d/5h Claude 100% Codex 1 100%/100% 2 — Gemini 1 100%/100% 2 100%/100%")
+        self.assertLessEqual(len(linha), 80)
+
+    def test_a_forma_compacta_que_ocupa_a_largura_toda_mantem_os_nomes(self):
+        dados = dict(claude=[], codex=[], gemini=[dict(semana=1, horas=2), dict(semana=3, horas=4)])
+        inteira = "Uso 7d/5h: Gemini 1 1%/2% · Gemini 2 3%/4%"
+        self.assertEqual(self.linhas(dados, largura=str(len(inteira)))[0][1], inteira)
+        compacta = "Uso 7d/5h Gemini 1 1%/2% Gemini 2 3%/4%"
+        self.assertEqual(self.linhas(dados, largura=str(len(compacta)))[0][1], compacta)
+        curta = "Uso 7d/5h Gemini 1 1%/2% 2 3%/4%"
+        self.assertEqual(self.linhas(dados, largura=str(len(compacta) - 1))[0][1], curta)
+
 
 class Vigia(VigiaCase):
     def setUp(self):

@@ -10,10 +10,11 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.mutar import diff, js_stryker, ligados, processos, python_cosmic, relatorio
+from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio
 from scripts.mutar.pedido import Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
+ORDEM = str(Path(__file__).with_name("ordem.py"))
 DEPENDENCIAS_DE_FORA = ("scripts/freios/node_modules", "scripts/mutar/node_modules")
 PRAZO_SEM_MUTANTE_S = 900
 PRAZO_S = 24 * 60
@@ -50,6 +51,13 @@ def comando_dos_testes(testes, python=None):
     if de_js:
         partes.append(shlex.join(["node", "--test", *de_js]))
     return " && ".join(partes)
+
+
+def comando_em_ordem(arquivo, testes):
+    de_python = [t for t in testes if t.endswith(".py")]
+    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *de_python])] if de_python else []
+    de_js = [t for t in testes if not t.endswith(".py")]
+    return " && ".join(partes + ([comando_dos_testes(de_js)] if de_js else []))
 
 
 def copiar(raiz, destino):
@@ -106,10 +114,29 @@ class Rodada:
     mutar: object
     fim: float
     avisar: object
+    fatia: tuple = (0, 1)
 
 
-def _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados):
-    comando = comando_dos_testes(item["testes"])
+def _coletar(rodada, item, linhas, dados):
+    rodada.avisar(f"andamento: {item['arquivo']}: cobertura por teste")
+    comando = f"export {ordem.COLETAR}=1; {comando_em_ordem(item['arquivo'], item['testes'])}"
+    Path(os.environ[ordem.PASTA], ordem.nome_do_mapa(item["arquivo"])).unlink(missing_ok=True)
+    gasto, ruim = sem_mutantes(rodada.copias[:1], comando, rodada.fim)
+    if ruim:
+        dados["problemas"].append(f"os testes de {item['arquivo']} falham sem mutante:\n{_fim_da_falha(ruim)}")
+        return None
+    mapa = ordem.ler_mapa(os.environ[ordem.PASTA], item["arquivo"])
+    inteiras = sorted(n for n in linhas if ordem.selecionar(mapa, Path(rodada.copias[0], item["arquivo"]), [n]) is None)
+    if inteiras:
+        onde = ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in diff.intervalos(inteiras))
+        dados["avisos"].append(
+            f"{item['arquivo']}, linhas {onde}: rodou o arquivo de teste todo (a cobertura não viu teste nelas ou elas rodam fora de um teste)"
+        )
+    return gasto
+
+
+def _medir_com_a_carga_dos_mutantes(rodada, item, comando, dados):
+    copias = rodada.copias if Path(item["arquivo"]).suffix in diff.PYTHON else rodada.copias[:1]
     rodada.avisar(f"andamento: {item['arquivo']}: testes sem mutante em {len(copias)} cópias juntas")
     gasto, ruim = sem_mutantes(copias, comando, rodada.fim)
     if ruim and len(copias) > 1 and time.monotonic() < rodada.fim:
@@ -123,35 +150,105 @@ def _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados):
     return gasto, copias
 
 
-def _um_arquivo(rodada, item, linhas, dados):
-    comando = comando_dos_testes(item["testes"])
-    copias = rodada.copias if Path(item["arquivo"]).suffix in diff.PYTHON else rodada.copias[:1]
-    gasto = 0
-    if time.monotonic() < rodada.fim:
-        medido = _medir_com_a_carga_dos_mutantes(rodada, item, copias, dados)
-        if not medido:
-            return
-        gasto, copias = medido
-    limite_s = max(30, round(gasto * 3) + 10)
+@dataclass(frozen=True)
+class Alvo:
+    arquivo: str
+    testes: list
+    linhas: set
+    so: frozenset | None = None
+
+
+def _mutar_com(rodada, alvo, dados):
+    arquivo, testes = alvo.arquivo, alvo.testes
+    item = {"arquivo": arquivo, "testes": testes}
+    comando = comando_em_ordem(arquivo, testes)
+    inteiro = 0
+    if Path(arquivo).suffix in diff.PYTHON and time.monotonic() < rodada.fim:
+        inteiro = _coletar(rodada, item, alvo.linhas, dados)
+    if inteiro is None or time.monotonic() >= rodada.fim:
+        return None
+    pelas_linhas = f"export {ordem.LINHAS}={','.join(map(str, sorted(alvo.linhas)))}; {comando}"
+    medido = _medir_com_a_carga_dos_mutantes(rodada, item, pelas_linhas, dados)
+    if not medido or time.monotonic() >= rodada.fim:
+        return None
+    gasto, copias = medido
+    limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
     pedido = Pedido(
         rodada.raiz,
         copias[0],
-        item["arquivo"],
-        linhas,
+        arquivo,
+        alvo.linhas,
         comando,
         limite_s,
         copias=copias,
         fim=rodada.fim,
         avisar=rodada.avisar,
         problemas=dados["problemas"],
+        fatia=rodada.fatia,
+        so=alvo.so,
     )
     try:
-        total, mutantes = rodada.mutar(pedido)
+        return rodada.mutar(pedido)
     except (OSError, subprocess.CalledProcessError) as erro:
-        dados["problemas"].append(f"a ferramenta falhou em {item['arquivo']}: {erro}")
+        dados["problemas"].append(f"a ferramenta falhou em {arquivo}: {erro}")
+        return None
+
+
+def _um_arquivo(rodada, item, linhas, dados):
+    feito = _mutar_com(rodada, Alvo(item["arquivo"], item["testes"], linhas), dados)
+    if not feito:
+        if time.monotonic() >= rodada.fim:
+            dados["problemas"].append(f"PARCIAL: prazo interno estourado antes de mutar {item['arquivo']}")
         return
+    total, mutantes = feito
     item.update(no_arquivo=total, nas_linhas=len(mutantes))
     dados["mutantes"] += mutantes
+
+
+def _qual(mutante):
+    return mutante["linha"], mutante["operador"], mutante["codigo"], mutante["mutacao"], str(mutante.get("id"))
+
+
+def _anotar(vivos, novos):
+    achados = {_qual(m): m for m in novos}
+    sem_resposta = 0
+    for mutante in vivos:
+        novo = achados.get(_qual(mutante), {})
+        if novo.get("estado") == "morto":
+            mutante.update({c: novo[c] for c in ("estado", "por_tempo") if c in novo})
+        elif novo.get("estado") not in ("vivo", "invalido"):
+            sem_resposta += 1
+    return sem_resposta
+
+
+def _repetir(rodada, item, testes, dados):
+    arquivo = item["arquivo"]
+    vivos = [m for m in dados["mutantes"] if m["arquivo"] == arquivo and m["estado"] == "vivo"]
+    item["repeticao"] = {"sobreviventes": len(vivos), "testes": testes}
+    sem_resposta = len(vivos)
+    if time.monotonic() < rodada.fim:
+        rodada.avisar(f"andamento: {arquivo}: repetindo {len(vivos)} sobreviventes com mais {len(testes)} testes")
+        linhas = {n for m in vivos for n in range(m["linha"], m.get("ate", m["linha"]) + 1)}
+        so = frozenset(tuple(m["id"]) for m in vivos if "id" in m)
+        feito = _mutar_com(rodada, Alvo(arquivo, testes, linhas, so), dados)
+        sem_resposta = _anotar(vivos, feito[1] if feito else [])
+    if sem_resposta and time.monotonic() >= rodada.fim:
+        dados["problemas"].append(
+            f"PARCIAL: prazo interno estourado, {sem_resposta} sobreviventes de {arquivo} "
+            f"ficaram sem estes testes: {', '.join(testes)}"
+        )
+
+
+def _repetir_sobreviventes(rodada, dados):
+    com_vivos = sorted({m["arquivo"] for m in dados["mutantes"] if m["estado"] == "vivo"})
+    maiores = ligados.testes_dos_importadores(rodada.raiz, com_vivos) if com_vivos else {}
+    for item in dados["arquivos"]:
+        arquivo = item["arquivo"]
+        testes = [t for t in maiores.get(arquivo, []) if t not in item["testes"]]
+        if Path(arquivo).suffix in diff.PYTHON:
+            testes = [t for t in testes if t.endswith(".py")]
+        if testes:
+            _repetir(rodada, item, testes, dados)
 
 
 def _o_que_faltou(dados, prazo_s):
@@ -167,6 +264,13 @@ class Limites:
     prazo_s: int = PRAZO_S
     processos: int | None = None
     avisar: object = avisar_na_hora
+    fatia: tuple = (0, 1)
+
+
+def aceitar_equivalentes(raiz, dados, codigo):
+    fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
+    equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
+    dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
 
 
 def rodar(raiz, base, mutar=motor, limites=Limites()):
@@ -181,13 +285,15 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
             )
             for copia in copias:
                 copiar(raiz, copia)
-            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar)
-            for item in dados["arquivos"]:
+            os.environ[ordem.PASTA] = pasta
+            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia)
+            desta = [i for i in dados["arquivos"] if not limites.fatia[0] or Path(i["arquivo"]).suffix in diff.PYTHON]
+            for item in desta:
                 _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)
+            if limites.fatia[1] == 1:
+                aceitar_equivalentes(raiz, dados, codigo)
+            _repetir_sobreviventes(rodada, dados)
         if time.monotonic() >= fim:
             dados["problemas"] += _o_que_faltou(dados, limites.prazo_s)
-        fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
-        equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
-        dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
     dados["segundos"] = time.monotonic() - inicio
     return dados

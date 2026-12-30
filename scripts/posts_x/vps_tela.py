@@ -1,10 +1,11 @@
+import contextlib
 import re
 import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from scripts.posts_x import conta, site, texto, vps_video
+from scripts.posts_x import conta, site, texto, vps_video, vps_vigia
 from scripts.posts_x.destino import SESSAO_CAIU
 
 PRAZO_DO_BOTAO_MS = 10_000
@@ -22,6 +23,7 @@ LIMITE_DO_X = re.compile(
     r"|(atingiu|passou d?o) [\w ]{0,30}limite|parece (ser )?automatizad|não é possível postar",
     re.I,
 )
+LIMITOU = "o X avisou que limitou os posts"
 FORA_DO_AVISO = "article, textarea, [contenteditable], aside"
 TEXTO_DO_X = """fora => {
   const lidas = [], letras = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -55,17 +57,21 @@ class Bloqueio(RuntimeError):
     pass
 
 
+def _lido(pagina):
+    return " ".join(pagina.evaluate(TEXTO_DO_X, FORA_DO_AVISO).split())
+
+
 def sem_aviso(pagina):
     caminho = urlsplit(pagina.url).path
     if "/account/access" in caminho:
         raise Bloqueio(site.PEDIU)
     if re.search(r"/(login|logout|flow|onboarding)\b", caminho) or pagina.locator(site.LOGIN).count():
         raise Bloqueio(SESSAO_CAIU)
-    lido = " ".join(pagina.evaluate(TEXTO_DO_X, FORA_DO_AVISO).split())
+    lido = _lido(pagina)
     if site.VERIFICACAO.search(lido):
         raise Bloqueio(site.PEDIU)
     if LIMITE_DO_X.search(lido):
-        raise Bloqueio("o X avisou que limitou os posts")
+        raise Bloqueio(LIMITOU)
     if pagina.locator(ESTRANHOS).count() or pagina.locator(OUTRA_JANELA).count():
         raise Bloqueio("o X abriu um aviso ou um captcha")
     if any(aviso.strip() for aviso in pagina.locator(ALERTA).all_inner_texts()):
@@ -180,6 +186,20 @@ def _procurar(pagina, partes, achados, espera):
             return
         pagina.wait_for_timeout(500)
     sem_aviso(pagina)
+
+
+@contextlib.contextmanager
+def barrar_se_limitou(pagina, partes, achados):
+    limites, erro = vps_vigia.vigiar(pagina, LIMITE_DO_X, FORA_DO_AVISO), None
+    try:
+        yield
+    except Exception as visto:
+        erro = visto
+    mais_especifico = isinstance(erro, Bloqueio) and str(erro) != SESSAO_CAIU
+    if limites and not mais_especifico and any(i not in achados for i in range(len(partes))):
+        raise Bloqueio(LIMITOU) from erro
+    if erro:
+        raise erro
 
 
 def confirmar(pagina, base, partes, achados):

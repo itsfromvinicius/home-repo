@@ -5,10 +5,11 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
-from scripts.fabrica import porteiro
+from scripts.fabrica import achado, laco, porteiro
 from scripts.fabrica.agente import PERMISSOES
-from scripts.freios.github_api import corpos_em_ordem
+from scripts.freios.github_api import Cliente, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 FLUXOS = ("agent-implement.yml", "agent-review.yml", "agent-explore.yml", "agent-implement-pr.yml")
@@ -68,10 +69,40 @@ def execucoes_de_hoje(repo, fila_ligada=False):
     return total
 
 
+def execucoes(cliente, fluxo, ramo, atual=None):
+    caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
+    rodadas, pagina = [], 1
+    while len(rodadas) <= laco.VOLTAS:
+        lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
+        rodadas.extend(
+            uma.get("created_at", "") for uma in lote if uma["conclusion"] != "skipped" and str(uma.get("id")) != atual
+        )
+        if len(lote) < 100:
+            break
+        pagina += 1
+    return rodadas
+
+
+def teto_da_pr(cliente, pr, pedido, atual):
+    ramo = pr["head"]["ref"]
+    revisoes = execucoes(cliente, "agent-review.yml", ramo, atual)
+    consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, atual)
+    if pedido == "agent:review":
+        acabou = laco.sem_revisao(len(revisoes), len(consertos))
+    else:
+        acabou = laco.sem_conserto(len(revisoes), len(consertos))
+    return "teto de rodadas da PR atingido; confira o último parecer" if acabou else None
+
+
+def clean(registros, head, autor):
+    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
+    return not falta_da_revisao(oficiais, head, autor) and not falta_da_revisao(registros, head, autor)
+
+
 def revisada(repo, pr):
     fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
     dados = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
-    return not falta_da_revisao(corpos_em_ordem(dados), pr["head"]["sha"], pr["user"]["login"])
+    return clean(corpos_em_ordem(dados), pr["head"]["sha"], pr["user"]["login"])
 
 
 def rascunho_externo(repo, pr):
@@ -88,7 +119,10 @@ def revisao_manual(repo, pr, pedido):
     caminho = f"repos/{repo}/pulls/{pr['number']}"
     arquivos = paginas(f"{caminho}/files?per_page=100")
     motivo = porteiro.dos_arquivos(arquivos, lambda: pr.get("draft") or da_implementacao(repo, pr))
-    mudou = gh(caminho)["head"]["sha"] != pr["head"]["sha"]
+    atual = gh(caminho)
+    if porteiro.parada(atual):
+        return "a PR está bloqueada; a pessoa responsável precisa liberar antes de pedir trabalho"
+    mudou = atual["head"]["sha"] != pr["head"]["sha"]
     return "a PR mudou depois da etiqueta; ponha a etiqueta de novo" if mudou else motivo
 
 
@@ -133,6 +167,18 @@ def resultado(evento, repo, motivo):
     return "liberado=sim"
 
 
+def falta_no_achado(repo, issue):
+    estado, numero = achado.situacao(
+        repo,
+        issue.get("body") or "",
+        lambda pr: gh(f"repos/{repo}/pulls/{pr}"),
+        lambda: paginas(f"repos/{repo}/issues/{issue['number']}/comments?per_page=100"),
+    )
+    if estado == achado.ESPERA:
+        return f"o achado espera a PR #{numero} entrar; ponha a etiqueta de novo depois"
+    return f"a PR #{numero} do achado fechou sem entrar; feche a issue" if estado == achado.ABANDONADO else None
+
+
 def liberar(ambiente):
     evento, repo = (
         json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")),
@@ -149,6 +195,12 @@ def liberar(ambiente):
         "hoje": execucoes_de_hoje(repo, fila_ligada) + vai_reservar,
     }
     motivo = porteiro.recusa(evento, repo, permissoes, uso)
+    if not motivo and "pull_request" in evento and ambiente.get("GITHUB_RUN_ID"):
+        motivo = teto_da_pr(
+            Cliente(ambiente), evento["pull_request"], evento["label"]["name"], ambiente["GITHUB_RUN_ID"]
+        )
+    if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
+        motivo = falta_no_achado(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(resultado(evento, repo, motivo) + "\n")
 

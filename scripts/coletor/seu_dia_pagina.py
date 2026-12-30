@@ -133,6 +133,17 @@ def _voz(dados):
     )
 
 
+def _gancho(gancho):
+    links = " · ".join(f'<a href="{escape(link)}">post {n}</a>' for n, link in enumerate(gancho["links"], 1))
+    nota = f"Post que você salvou, {date.fromisoformat(gancho['data']):%d/%m} · {links}"
+    return f'<p class="texto">{escape(gancho["pergunta"])}</p><p class="nota">{nota}</p>'
+
+
+def _ganchos(dados, hoje):
+    valem = [g for g in dados.get("ganchos", []) if g["validade"] >= hoje.isoformat()]
+    return f"<h2>Do seu X</h2>{_lista([_gancho(g) for g in valem])}" if valem else ""
+
+
 def _x_post(post):
     texto = escape(post["texto"] or "Post sem texto")
     url = post["link"]
@@ -262,7 +273,8 @@ def _corpo(dados, hoje, ja_quer):
     return (
         f"<h1>Seu dia: {SEMANA[dia.weekday()]}, {dia:%d/%m}</h1>{aviso}{ate}"
         f"{_resumo(dados['resumo'], _titulo(dados, dia))}{_projetos(dados['projetos'])}"
-        f"{_rastreio_x(dados.get('rastreio_x'))}{_voz(dados)}{_rodape(dados['rodape'])}{_decide(dia, ja_quer)}"
+        f"{_rastreio_x(dados.get('rastreio_x'))}{_voz(dados)}{_ganchos(dados, hoje)}"
+        f"{_rodape(dados['rodape'])}{_decide(dia, ja_quer)}"
     )
 
 
