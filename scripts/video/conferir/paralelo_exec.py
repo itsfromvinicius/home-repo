@@ -26,11 +26,13 @@ SINAIS_DE_OOM = ("oom-kill", "killed by the oom killer")
 CARGA_POR_NUCLEO = 2.0
 INTERVALO_S = 0.5
 COLHER_NO_SCOPE = """
+raiz=$1
+shift
 "$@" >/dev/null
 codigo=$?
 while IFS=: read -r hierarquia controladores caminho; do
     if [ "$hierarquia" = 0 ] && [ -n "$caminho" ]; then
-        cat "/sys/fs/cgroup$caminho/memory.events" 2>/dev/null
+        cat "$raiz$caminho/memory.events" 2>/dev/null
         break
     fi
 done </proc/self/cgroup
@@ -173,7 +175,7 @@ class Processo:
         self.arquivo_de_erros = open(self.erros, "wb")
         self.eventos = Path(pasta) / f"{job.nome}.events" if "--scope" in prefixo else None
         if self.eventos is not None:
-            comando = ["/bin/sh", "-c", COLHER_NO_SCOPE, "conferir", *comando]
+            comando = ["/bin/sh", "-c", COLHER_NO_SCOPE, "conferir", str(CGROUP_RAIZ), *comando]
         with self.eventos.open("wb") if self.eventos else nullcontext(subprocess.DEVNULL) as saida:
             self.p = subprocess.Popen(
                 [*prefixo, *comando],

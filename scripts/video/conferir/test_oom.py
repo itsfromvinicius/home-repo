@@ -19,6 +19,15 @@ if TEM_NUMPY or NO_CI:
 COMER = "import os,sys,time\nopen(os.environ['CONFERIR_EM_CURSO'],'w').write('x.checagem')\na=[]\nwhile True:\n    a.append(bytearray(8<<20)); time.sleep(0.01)\n"
 SAIR = "import sys\nsys.exit(9)\n"
 SE_MATAR = "import os,signal\nos.kill(os.getpid(), signal.SIGKILL)\n"
+CONTAR = """
+import sys
+print("oom_kill 7")
+print("erro do job", file=sys.stderr)
+if {mortes} is not None:
+    open({arquivo!r}, "w").write("oom 1\\noom_kill {mortes}\\n")
+sys.exit({codigo})
+"""
+SCOPE_DE_MENTIRA = ["/bin/sh", "-c", 'shift; exec "$@"', "systemd-run", "--scope"]
 
 
 def tem_scope():
@@ -103,6 +112,26 @@ class Provas(unittest.TestCase):
                 h.uso_mb()
             self.assertTrue(h.faltou_memoria())
             h.arquivo_de_erros.close()
+
+    def test_o_scope_entrega_a_contagem_do_fim_e_preserva_o_codigo_e_o_erro_do_job(self):
+        for mortes, codigo, faltou in ((1, 9, True), (0, 9, False), (None, 9, False), (0, 0, False), (None, 1, False)):
+            with (
+                self.subTest(mortes=mortes, codigo=codigo),
+                tempfile.TemporaryDirectory() as pasta,
+                mock.patch.object(paralelo_exec, "CGROUP_RAIZ", Path(pasta)),
+                mock.patch.object(paralelo_exec, "systemd_diz_oom", return_value=False),
+            ):
+                cgroup = Path(pasta) / paralelo_exec.cgroup_do(os.getpid()).relative_to("/sys/fs/cgroup")
+                cgroup.mkdir(parents=True, exist_ok=True)
+                app = CONTAR.format(mortes=mortes, codigo=codigo, arquivo=str(cgroup / "memory.events"))
+                job = paralelo_plano.Job("tudo", (), "", "2G")
+                h = paralelo_exec.Processo(job, SCOPE_DE_MENTIRA, [sys.executable, "-c", app], pasta)
+                h.p.wait(timeout=20)
+                self.assertEqual(h.poll(), codigo)
+                self.assertEqual(h.mortes_por_memoria, 0)
+                self.assertEqual(h.faltou_memoria(), faltou)
+                self.assertIn("erro do job", Path(h.erros).read_text())
+                self.assertNotIn("memory.events", Path(h.erros).read_text())
 
 
 @exige_numpy
