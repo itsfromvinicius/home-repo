@@ -66,6 +66,60 @@ jobs:
           FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
         run: python3 -m scripts.fabrica.fila promover
 
+  listar:
+    if: github.event_name == 'schedule' && vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.abertas.outputs.prs }}
+    steps:
+      - id: abertas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" |
+            jq -c '[.[][] | select(.draft == false and .head.repo.full_name == env.GITHUB_REPOSITORY)
+              | select(.labels == [] or any(.labels[]; .name == "agent:review"
+                or .name == "agent:implement" or .name == "agent:in-progress"))
+              | {number, ramo: .head.ref, sha: .head.sha}]')
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  retomar:
+    needs: listar
+    if: needs.listar.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.listar.outputs.prs) }}
+    concurrency:
+      group: agent-loop-${{ matrix.pr.ramo }}
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: write
+      checks: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MUTACAO_PAT: ${{ secrets.FACTORY_PAT }}
+          GH_REPO: ${{ github.repository }}
+          ACAO: agenda
+          LIGADA: 'true'
+          PR: ${{ matrix.pr.number }}
+          HEAD_SHA: ${{ matrix.pr.sha }}
+        run: python3 -m scripts.fabrica.passo
+
   etapas:
     if: github.event_name == 'schedule' && vars.FABRICA_AGENTES == 'ligada' && github.ref_name == github.event.repository.default_branch
     concurrency:

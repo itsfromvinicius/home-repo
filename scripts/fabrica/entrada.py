@@ -92,7 +92,7 @@ def execucoes(cliente, fluxo, ramo, atual=None):
     while len(rodadas) <= laco.VOLTAS:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
         rodadas.extend(
-            uma.get("created_at", "") for uma in lote if uma["conclusion"] != "skipped" and str(uma.get("id")) != atual
+            uma.get("head_sha") for uma in lote if uma["conclusion"] != "skipped" and str(uma.get("id")) != atual
         )
         if len(lote) < 100:
             break
@@ -100,11 +100,16 @@ def execucoes(cliente, fluxo, ramo, atual=None):
     return rodadas
 
 
+REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
+
+
 def teto_da_pr(cliente, pr, pedido, atual):
     ramo = pr["head"]["ref"]
     revisoes = execucoes(cliente, "agent-review.yml", ramo, atual)
     consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, atual)
     if pedido == "agent:review":
+        if atual is None and pr["head"]["sha"] in revisoes:
+            return REPETIDA
         acabou = laco.sem_revisao(len(revisoes), len(consertos))
     else:
         acabou = laco.sem_conserto(len(revisoes), len(consertos))

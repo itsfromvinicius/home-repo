@@ -177,6 +177,8 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     if pr["head"]["sha"] != head or not porteiro.no_laco(pr, cliente.repositorio):
         return
+    if {item["name"] for item in pr["labels"]} & laco.OCUPADA:
+        return
     if etiqueta == PESSOA:
         aviso = Aviso("espera decisão", "dono", motivo, PESSOA)
     else:
