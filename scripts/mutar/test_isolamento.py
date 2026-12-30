@@ -1,9 +1,11 @@
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 from unittest import mock
 
-from scripts.mutar import aqui, ordem
+from scripts.mutar import aqui, ordem, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 FONTE = "def vale(a, b):\n    return a < b\n"
@@ -88,6 +90,71 @@ class Isolamento(Repo):
         self.assertIn("m.py: dependências externas alteradas", dados["problemas"][0])
         self.assertEqual(dados["mutantes"], [])
         self.assertEqual((self.raiz / nome).read_text(), "resto")
+
+    def test_links_internos_nao_incluem_o_destino_externo_na_conferencia(self):
+        externo = self.pasta / "externo"
+        externo.mkdir()
+        alvo = externo / "modulo"
+        alvo.write_text("original")
+        pasta = self.raiz / "scripts/freios/node_modules"
+        pasta.mkdir(parents=True)
+        link = pasta / "link"
+        link.symlink_to(alvo)
+        (pasta / "pasta").symlink_to(externo)
+        antes = aqui._dependencias(self.raiz)
+        link.write_text("fora")
+        (pasta / "pasta" / "novo").touch()
+        self.assertEqual(alvo.read_text(), "fora")
+        self.assertTrue((externo / "novo").exists())
+        self.assertEqual(aqui._dependencias(self.raiz), antes)
+        self.assertIn(str(link), antes[0][2])
+        link.unlink()
+        self.assertNotEqual(aqui._dependencias(self.raiz), antes)
+
+    def test_laco_e_link_quebrado_sao_conferidos_sem_seguir_os_destinos(self):
+        pasta = self.raiz / "scripts/mutar/node_modules"
+        pasta.mkdir(parents=True)
+        (pasta / "laco").symlink_to("laco")
+        (pasta / "quebrado").symlink_to("nao-existe")
+        antes = aqui._dependencias(self.raiz)
+        self.assertEqual(set(antes[0][2]), {str(pasta / "laco"), str(pasta / "quebrado")})
+        (pasta / "laco").unlink()
+        self.assertNotEqual(aqui._dependencias(self.raiz), antes)
+
+    def test_falha_do_git_no_mutante_reprova_sem_creditar_a_morte(self):
+        self.commitar(m="pass\n")
+        self.escrever("m.py", FONTE)
+        self.escrever("test_m.py", TESTE)
+        git = self.pasta / "git"
+        real = shlex.quote(shutil.which("git"))
+        git.write_text(
+            f'#!/bin/sh\nfor arg do\n  if [ "$arg" = "$FALHAR" ]; then exit 77; fi\ndone\nexec {real} "$@"\n'
+        )
+        git.chmod(0o755)
+        for etapa in ("clean", "restore"):
+            with self.subTest(etapa=etapa):
+                self.conferir_falha(etapa)
+
+    def conferir_falha(self, etapa):
+        def motor(pedido):
+            env = {"PATH": f"{self.pasta}:{os.environ['PATH']}", "FALHAR": etapa}
+            alvo = pedido.copia / pedido.arquivo
+            alvo.write_text(FONTE.replace("<", ">"))
+            try:
+                with mock.patch.dict(os.environ, env):
+                    codigo, _, _ = aqui.sem_mutante(pedido.copia, pedido.comando)
+            finally:
+                alvo.write_text(FONTE)
+            self.assertNotEqual(codigo, 0)
+            return 1, [{"arquivo": "m.py", "estado": "morto", "codigo": "<", "mutacao": ">"}]
+
+        dados = aqui.rodar(self.raiz, "HEAD", motor, aqui.Limites(processos=1))
+        self.assertEqual(dados["mutantes"], [])
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+        texto = relatorio.texto(dados)
+        self.assertIn("REPROVADO: medição interrompida em m.py: falha ao restaurar a cópia", texto)
+        self.assertIn(etapa, texto)
+        self.assertIn("77", texto)
 
     def test_cache_externo_nao_inverte_resultados_nem_e_apagado(self):
         self.commitar(m=FONTE, test_m=TESTE)
