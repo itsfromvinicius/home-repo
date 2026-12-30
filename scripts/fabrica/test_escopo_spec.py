@@ -1,0 +1,96 @@
+import unittest
+
+from scripts.fabrica import escopo_spec as escopo
+from scripts.fabrica.entrega import Recusa
+
+REPO = "dona/projeto"
+SPEC = {
+    "number": 4,
+    "title": "Escolha",
+    "body": """## Histórias de usuário
+
+1. Responder uma vez.
+2. Conferir o histórico.
+
+## Decisões de implementação
+
+Pular não vota.""",
+}
+A = {"historias": [1], "depende": []}
+B = {"historias": [2], "depende": []}
+
+
+def comentario(texto, login="dona"):
+    return {"id": 19, "user": {"login": login}, "body": texto}
+
+
+class Parecer(unittest.TestCase):
+    def setUp(self):
+        self.sim = comentario(escopo.confirmacao(SPEC))
+        self.origem = escopo.origem(REPO, SPEC, [self.sim])
+
+    def test_reordena_e_agrupa_sem_novo_voto(self):
+        for plano in (
+            [A, B],
+            [B, A],
+            [A, dict(B, depende=[1])],
+            [dict(A, historias=[2, 1])],
+        ):
+            self.assertEqual(escopo.conferir(SPEC, plano, self.origem), plano)
+        self.assertIn("https://github.com/dona/projeto/issues/4#issuecomment-19", self.origem)
+        self.assertIn(escopo.versao(SPEC), self.origem)
+
+    def test_mostra_so_a_promessa_perdida_versao_e_origem(self):
+        with self.assertRaises(Recusa) as erro:
+            escopo.conferir(SPEC, [A], self.origem)
+        texto = str(erro.exception)
+        self.assertIn("Conferir o histórico.", texto)
+        self.assertNotIn("Responder uma vez.", texto)
+        self.assertIn(self.origem, texto)
+        self.assertIn("?", texto)
+
+    def test_sem_texto_livre_nem_nova_promessa_nem_duplicata(self):
+        for plano in (
+            [A, A, B],
+            [A, dict(B, texto="Apagar o histórico")],
+            [A, dict(B, historias=[3])],
+            [dict(A, historias=[True]), B],
+            [dict(A, depende=[2]), B],
+            [A, dict(B, depende=[1, 1])],
+            None,
+        ):
+            with self.subTest(plano=plano), self.assertRaises(Recusa):
+                escopo.conferir(SPEC, plano, self.origem)
+
+    def test_voto_ou_sim_de_outra_pessoa_nao_confirma(self):
+        for comentarios in (
+            [],
+            [comentario("Prefiro A")],
+            [comentario(self.sim["body"], "outra")],
+        ):
+            with self.assertRaisesRegex(Recusa, escopo.confirmacao(SPEC)):
+                escopo.origem(REPO, SPEC, comentarios)
+
+    def test_outra_versao_ou_issue_nao_herda_confirmacao(self):
+        for mudanca in (
+            {"title": "Outro"},
+            {"body": SPEC["body"] + "!"},
+            {"number": 5},
+        ):
+            with self.assertRaises(Recusa):
+                escopo.origem(REPO, {**SPEC, **mudanca}, [self.sim])
+
+    def test_formato_manual_e_numeracao_quebrada(self):
+        manual = SPEC["body"].replace("Histórias de usuário", "Histórias")
+        self.assertEqual(
+            escopo.historias({"body": manual}),
+            ["Responder uma vez.", "Conferir o histórico."],
+        )
+        for corpo in (
+            "",
+            manual.replace("2.", "3."),
+            manual.replace("2.", "-"),
+            manual + "\n## Histórias\n",
+        ):
+            with self.assertRaises(Recusa):
+                escopo.historias({"body": corpo})

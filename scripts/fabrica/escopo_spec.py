@@ -1,0 +1,69 @@
+import hashlib
+import json
+import re
+from collections import Counter
+
+from scripts.fabrica.entrega import Recusa
+
+
+def versao(spec):
+    dados = [spec["number"], spec["title"], spec["body"]]
+    return hashlib.sha256(json.dumps(dados).encode()).hexdigest()
+
+
+def confirmacao(spec):
+    return "Confirmo a spec " + versao(spec)
+
+
+def origem(repo, spec, comentarios):
+    dono = repo.split("/")[0].casefold()
+    frase = confirmacao(spec)
+    for c in comentarios:
+        pessoa = c.get("user") or {}
+        if pessoa.get("login", "").casefold() == dono and c["body"].strip() == frase:
+            link = f"https://github.com/{repo}/issues/{spec['number']}#issuecomment-{c['id']}"
+            return f"[Confirmação do dono]({link}) · versão `{versao(spec)}`"
+    raise Recusa(f"O dono confirma esta versão? Comente somente `{frase}` e reaplique a etiqueta.")
+
+
+def historias(spec):
+    partes = re.split(r"^## Histórias(?: de usuário)?\s*$", spec.get("body") or "", flags=re.MULTILINE)
+    if len(partes) != 2:
+        raise Recusa("Pode conferir a seção de histórias da spec?")
+    bloco = re.split(r"^## ", partes[1], maxsplit=1, flags=re.MULTILINE)[0]
+    itens = [linha.strip() for linha in bloco.splitlines() if linha.strip()]
+    if not itens or any(not linha.startswith(f"{n}. ") for n, linha in enumerate(itens, 1)):
+        raise Recusa("Pode conferir a numeração das histórias?")
+    return [linha.split(". ", 1)[1] for linha in itens]
+
+
+def referencias(fatia, indice, fonte):
+    if not isinstance(fatia, dict) or set(fatia) != {"historias", "depende"}:
+        raise Recusa(f"{fonte}\n\nFatia {indice}: só cabem referências, sem reescrever a entrega. Pode revisar?")
+    for numeros in fatia.values():
+        if not isinstance(numeros, list) or any(type(n) is not int for n in numeros):
+            raise Recusa(f"{fonte}\n\nPode conferir os números da fatia {indice}?")
+    deps = fatia["depende"]
+    if any(not 1 <= n < indice for n in deps) or len(set(deps)) != len(deps):
+        raise Recusa(f"{fonte}\n\nA fatia {indice} depende de quais fatias anteriores?")
+    if not fatia["historias"]:
+        raise Recusa(f"{fonte}\n\nQual entrega da spec justifica a fatia {indice}?")
+    return fatia["historias"]
+
+
+def conferir(spec, plano, fonte):
+    itens = historias(spec)
+    if not isinstance(plano, list) or len(plano) > 100:
+        raise Recusa(f"{fonte}\n\nPode rever a divisão? São no máximo 100 filhas por spec.")
+    usos = Counter(n for i, fatia in enumerate(plano, 1) for n in referencias(fatia, i, fonte))
+    diferencas = []
+    for n, texto in enumerate(itens, 1):
+        if usos[n] != 1:
+            tipo = "Repetida" if usos[n] else "Faltou"
+            diferencas.append(f"- {tipo} ({n}): {texto}")
+    for n in usos:
+        if not 1 <= n <= len(itens):
+            diferencas.append(f"- História ausente da spec: {n}")
+    if diferencas:
+        raise Recusa("\n".join([fonte, *diferencas, "Como ajustar essas diferenças antes de dividir?"]))
+    return plano
