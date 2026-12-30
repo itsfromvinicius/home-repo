@@ -44,7 +44,7 @@ import sys
 import time
 
 AMBIENTE = ("STATE_DIR", "STATE_FILE", "AGENT_NAME", "HOME", "REPOS", "CHIEF_AQUI", "CHIEF_EM", "CHIEF_CREW", "CHIEF_DIR", "HERDR_SESSION", "HERDR_BIN",
-            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_ID", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE")
+            "SSH", "LAVISH_HOSTS", "FROTA", "AVISO_MS", "REMOTE_SESSION", "REMOTE_HOME", "REMOTE_DIR", "REMOTE_GIT_TIMEOUT", "REMOTE_SYNC_TIMEOUT", "PESADO_MAX", "PESADO_ID", "PESADO_MEM_GIB", "CHIEF_CWD", "DECISOES_TETO", "LAVISH_STATE", "CHEFE", "PROJETO")
 
 
 def ler_o_time(ambiente):
@@ -836,7 +836,7 @@ def start_watcher(chief, every=20, stall=20):
     log = open(os.path.join(STATE, "watch.log"), "a", encoding="utf-8")
     cmd = [sys.executable, os.path.abspath(__file__), "watch", "--chief", chief, "--every", str(every), "--stall", str(stall)]
     extra = dict(creationflags=0x08000000 | 0x00000200) if os.name == "nt" else dict(start_new_session=True)
-    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE")}
+    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE", "CREW_PROJETO", "TIME_PROJETO")}
     try:
         proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=sem_chefe, **extra)
     except OSError as e:
@@ -958,24 +958,13 @@ def main():
     s.add_argument("--prompt-timeout", type=int, default=20, help="seconds to wait, after each send, for Pi to start on the brief")
     s.add_argument("--dry-run", action="store_true", help="print the plan; create nothing")
     s.set_defaults(fn=cmd_spawn)
-    module("crew_quadro").registrar(sub)
-    module("crew_etapas").registrar(sub)
-    module("crew_retomada").registrar(sub)
-    module("crew_drill").registrar(sub)
-    module("crew_fila").registrar(sub)
-    module("crew_rascunhos").registrar(sub)
-    module("crew_pesado").registrar(sub)
-    module("crew_avise").registrar(sub)
-    module("crew_mesclar").registrar(sub)
-    module("crew_medidor").registrar(sub)
-    module("crew_pronto").registrar(sub)
-    module("crew_passar").registrar(sub)
-    module("crew_maquinas").registrar(sub)
-    module("crew_frota").registrar(sub)
-    module("crew_doctor").registrar(sub)
-    module("crew_metricas").registrar(sub)
-    module("crew_log").registrar(sub)
-    module("crew_migrar").registrar(sub)
+    for modulo in (
+        module("crew_quadro"), module("crew_etapas"), module("crew_retomada"), module("crew_drill"), module("crew_fila"),
+        module("crew_rascunhos"), module("crew_pesado"), module("crew_avise"), module("crew_mesclar"), module("crew_medidor"),
+        module("crew_pronto"), module("crew_passar"), module("crew_maquinas"), module("crew_frota"), module("crew_doctor"),
+        module("crew_metricas"), module("crew_log"), module("crew_migrar"), module("crew_intencoes"),
+    ):
+        modulo.registrar(sub)
     s = sub.add_parser("ask", help="a worker asks the chief (default) or records a decision for the owner (--para dono), and keeps working")
     s.add_argument("question")
     s.add_argument("--recommend", required=True, help="what the worker would do, and why")
