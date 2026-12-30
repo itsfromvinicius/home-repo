@@ -64,9 +64,10 @@ def comando_dos_testes(testes, python=None):
     return " && ".join(partes)
 
 
-def comando_em_ordem(arquivo, testes):
+def comando_em_ordem(arquivo, testes, *, stryker=None):
     de_python = [t for t in testes if t.endswith(".py")]
-    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *de_python])] if de_python else []
+    contexto = ["--stryker", str(stryker)] if stryker else []
+    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *contexto, *de_python])] if de_python else []
     de_js = [t for t in testes if not t.endswith(".py")]
     return " && ".join(partes + ([comando_dos_testes(de_js)] if de_js else []))
 
@@ -232,6 +233,8 @@ def _medir(rodada, alvo, dados):
     _conferir_copias(rodada, arquivo)
     gasto, copias = medido
     limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
+    if Path(arquivo).suffix in diff.JS:
+        comando = comando_em_ordem(arquivo, testes, stryker=copias[0])
     pedido = Pedido(
         rodada.raiz,
         copias[0],

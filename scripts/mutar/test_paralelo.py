@@ -1,5 +1,6 @@
 import contextlib
 import json
+import os
 import sys
 import time
 import types
@@ -9,6 +10,7 @@ from unittest import mock
 
 from scripts.mutar import aqui, processos, python_cosmic, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
+from scripts.mutar.pedido import Pedido
 
 PROGRAMA = """
 import json, sys, time
@@ -24,6 +26,9 @@ for job in dados["jobs"]:
         continue
     if job.startswith("morre"):
         raise SystemExit("caiu de proposito")
+    if job.startswith("trava-mutado"):
+        Path("m.py").write_text("x = 1\\ny = 3\\n")
+        Path(".git/mutar-em-teste").write_bytes(Path("m.py").read_bytes())
     if job.startswith("trava"):
         time.sleep(60)
     maior = job.startswith("fraco") and "test_porta" not in Path(sys.argv[-2]).read_text()
@@ -144,6 +149,27 @@ class Paralelo(Repo):
         self.assertEqual(relatorio.codigo_de_saida(dados), 1)
         self.assertNotIn("APROVADO", relatorio.texto(dados))
 
+    def test_prazo_com_alvo_pendente_preserva_so_o_resultado_concluido(self):
+        def mudar(fonte, operador, indice):
+            self.assertEqual((fonte, operador, indice), ("x = 1\ny = 2\n", "op", 1))
+            return "x = 1\ny = 3\n"
+
+        plugins = types.SimpleNamespace(get_operator=lambda nome: lambda: nome)
+        mutating = types.SimpleNamespace(mutate_code=mudar)
+        with mock.patch.dict(
+            sys.modules,
+            {"cosmic_ray.plugins": plugins, "cosmic_ray.mutating": mutating},
+        ):
+            dados = self.rodar(["morto", "trava-mutado"], quantos=1, prazo_s=7)
+        self.assertEqual(
+            [m["estado"] for m in dados["mutantes"]],
+            ["morto", "nao_rodado"],
+            dados["problemas"],
+        )
+        self.assertIn("PARCIAL: prazo interno", relatorio.texto(dados))
+        self.assertNotIn("diverge", relatorio.texto(dados))
+        self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+
     def test_processo_que_morre_nao_some_calado(self):
         dados = self.rodar(["morre", "morto"], quantos=2)
         self.assertIn("morreu em m.py (código 1):\ncaiu de proposito", " ".join(dados["problemas"]))
@@ -171,12 +197,76 @@ class Paralelo(Repo):
         self.assertIn("test_pasta_comum", " ".join(dados["avisos"]))
 
 
+class Cortes(Repo):
+    def setUp(self):
+        super().setUp()
+        self.commitar(m="x = 0\n", outro="original")
+        self.copias = tuple(self.pasta / f"copia-{i}" for i in range(2))
+        for copia in self.copias:
+            aqui.copiar(self.raiz, copia)
+        self.alvo = self.copias[1] / "m.py"
+        self.marca = self.copias[1] / ".git/mutar-em-teste"
+
+    def cortar(self, codigo=None, fim=0):
+        copia, outra = self.copias
+        pedido = Pedido(self.raiz, copia, "m.py", {1}, "", 3, self.copias, fim, self.avisos)
+        partes = [(copia, ["outro"]), (outra, ["feito", "pendente"])]
+        feitos = [processos.Feito(None, 1, ""), processos.Feito(codigo, 2, "")]
+        ficam = {"outro": "x = 1\n", "feito": "x = 2\n", "pendente": "x = 3\n"}
+        with (
+            mock.patch.object(python_cosmic, "_repartir", return_value=partes),
+            mock.patch.object(processos, "rodar_motores", return_value=feitos),
+            mock.patch.object(python_cosmic, "_andamento"),
+            mock.patch.object(python_cosmic, "_resultados", side_effect=[{}, {"feito": mock.sentinel.morto}]),
+            mock.patch.object(python_cosmic, "_recriar", side_effect=lambda _, spec: spec),
+        ):
+            resultados = python_cosmic._executar(pedido, self.pasta / "sessao", ficam, list(ficam))
+        self.assertEqual(resultados, {"feito": mock.sentinel.morto})
+        rodada = aqui.Rodada(self.raiz, self.copias, None, fim, self.avisos)
+        aqui._conferir_copias(rodada, "m.py")
+
+    def avisos(self, _):
+        pass
+
+    def test_so_recupera_pendente_do_processo_cortado_com_bytes_exatos(self):
+        for valor in (1, 2, 4):
+            with self.subTest(valor=valor), self.assertRaisesRegex(aqui.CopiaSuja, "copia-1 diverge"):
+                self.alvo.write_text(f"x = {valor}\n")
+                self.marca.write_bytes(self.alvo.read_bytes())
+                self.cortar()
+        self.alvo.write_text("x = 3\n")
+        with self.assertRaises(aqui.CopiaSuja):
+            self.cortar()
+        self.marca.write_bytes(self.alvo.read_bytes())
+        self.cortar()
+        self.assertEqual(self.alvo.read_text(), "x = 0\n")
+
+    def test_nao_perdoa_motor_que_saiu_nem_corte_antes_do_prazo_nem_outra_diferenca(self):
+        self.alvo.write_text("x = 3\n")
+        self.marca.write_bytes(self.alvo.read_bytes())
+        for codigo, fim in ((0, 0), (1, 0), (None, float("inf"))):
+            with self.subTest(codigo=codigo), self.assertRaises(aqui.CopiaSuja):
+                self.cortar(codigo, fim)
+        for nome in ("outro.py", "novo"):
+            with self.subTest(nome=nome), self.assertRaises(aqui.CopiaSuja):
+                (self.copias[1] / nome).write_text("extra")
+                self.cortar()
+
+
 class Processos(Repo):
     NETO = "import subprocess, sys, time\np = subprocess.Popen(['sleep', '60'], start_new_session=True)\nprint(p.pid, flush=True)\n"
 
     def vivo(self, pid):
         estado = Path(f"/proc/{pid}/stat")
         return estado.exists() and estado.read_text().rsplit(")", 1)[1].split()[0] not in "ZX"
+
+    def test_motor_com_neto_vivo_sem_ambiente_nao_autoriza_recuperacao(self):
+        neto = self.NETO.replace("start_new_session=True", "start_new_session=True, env={}")
+        programa = neto.replace("'60'", "'2'") + "open('neto', 'w').write(str(p.pid))"
+        with self.assertRaisesRegex(OSError, "descendente"):
+            processos.rodar_motores([([sys.executable, "-c", programa], self.pasta)], time.monotonic() + 10, None)
+        pid = int((self.pasta / "neto").read_text())
+        self.assertEqual(os.waitpid(pid, 0)[0], pid)
 
     def test_nenhum_neto_sobra_no_prazo_nem_no_fim(self):
         for resto, prazo_s, codigo in (("time.sleep(60)\n", 2, None), ("", 60, 0)):

@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from scripts.mutar import aqui, fatias
+from scripts.mutar import aqui, fatias, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 
@@ -53,6 +53,14 @@ class Fatias(Repo):
         item = self.juntar(*partes, maquinas=3)["arquivos"][0]
         self.assertEqual(item["nas_linhas"], 3)
         self.assertEqual(item["repeticao"], {"sobreviventes": 2, "testes": ["test_porta.py"]})
+
+    def test_parcial_continua_reprovado_sem_creditar_o_cortado(self):
+        corte = parte([mutante(1, "nao_rodado")], ["PARCIAL: prazo interno"])
+        for dados in (corte, self.juntar(parte([mutante(1, "morto")]), corte)):
+            self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+            self.assertIn("REPROVADO: PARCIAL", relatorio.texto(dados))
+            self.assertNotIn("APROVADO", relatorio.texto(dados))
+        self.assertIn("1 de 1 mortos", relatorio.texto(dados))
 
     def test_maquina_sem_relatorio_reprova(self):
         dados = self.juntar(parte([mutante(1, "morto")]))

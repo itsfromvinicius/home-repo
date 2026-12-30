@@ -37,6 +37,76 @@ class Isolamento(Repo):
             self.assertIn("AssertionError: False is not true", mensagem)
         return codigo
 
+    def test_ambiente_nao_autoriza_pular_restauracao_nem_em_pasta_com_nome_de_sandbox(self):
+        self.commitar(m=FONTE, test_m=TESTE)
+        self.copia = self.copia / ".stryker-tmp" / "sandbox-abc"
+        aqui.copiar(self.raiz, self.copia)
+        novo = self.copia / "resto.tmp"
+        novo.touch()
+        with mock.patch.dict(os.environ, {"MUTAR_STRYKER": "1", "STRYKER_ACTIVE_MUTANT": "1"}):
+            self.assertEqual(self.executar("<"), 0)
+            self.assertFalse(novo.exists())
+            (self.copia / ".git/mutar-origem").unlink()
+            codigo, _, mensagem = aqui.sem_mutante(self.copia, self.comando)
+            self.assertNotEqual(codigo, 0)
+            self.assertIn("mutar-origem", mensagem)
+
+    def test_contexto_do_stryker_nao_serve_fora_do_sandbox_da_copia_indicada(self):
+        self.commitar(m=FONTE, test_m=TESTE)
+        comando = aqui.comando_em_ordem("m.js", ["test_m.py"], stryker=self.copia)
+        for caminho in ("copia-0/.stryker-tmp/errado", "copia-1/.stryker-tmp/sandbox-abc"):
+            pasta = self.pasta / caminho
+            pasta.mkdir(parents=True)
+            codigo, _, mensagem = aqui.sem_mutante(pasta, comando)
+            self.assertNotEqual(codigo, 0)
+            self.assertIn("fora do sandbox", mensagem)
+
+    def test_sandbox_do_stryker_tem_cache_privado_e_nao_limpa_a_mae(self):
+        self.escrever("m.js", "1")
+        self.commitar(
+            m=FONTE,
+            test_m=TESTE.replace(
+                "        self.assertTrue",
+                '        Path("m.js").read_text()\n        Path("resto").touch()\n        self.assertTrue',
+            ),
+        )
+        self.escrever("m.js", "2")
+
+        def medir(pedido):
+            marca = pedido.copia / "so-na-mae"
+            marca.touch()
+            pasta = pedido.copia / ".stryker-tmp/sandbox-abc"
+            pasta.mkdir(parents=True)
+            for nome in ("m.js", "test_m.py"):
+                shutil.copyfile(pedido.copia / nome, pasta / nome)
+            for prefixo in ("", str(self.pasta / "cache")):
+                for caso in ((">", "<", 0), ("<", ">", 1)):
+                    with (
+                        self.subTest(prefixo=prefixo, caso=caso),
+                        mock.patch.dict(os.environ, {"PYTHONPYCACHEPREFIX": prefixo}),
+                    ):
+                        self.conferir_cache(pasta, pedido.comando, caso)
+            self.assertTrue(marca.exists())
+            self.assertFalse((pedido.copia / "resto").exists())
+            return 0, []
+
+        dados = aqui.rodar(self.raiz, "HEAD", medir, aqui.Limites(processos=1))
+        self.assertEqual(dados["problemas"], [])
+
+    def conferir_cache(self, pasta, comando, caso):
+        velho, novo, esperado = caso
+        alvo = pasta / "m.py"
+        alvo.write_text(FONTE.replace("<", velho))
+        os.utime(alvo, (1700000000, 1700000000))
+        subprocess.run([sys.executable, "-c", "import py_compile; py_compile.compile('m.py')"], cwd=pasta, check=True)
+        alvo.write_text(FONTE.replace("<", novo))
+        os.utime(alvo, (1700000000, 1700000000))
+        codigo, _, mensagem = aqui.sem_mutante(pasta, comando)
+        self.assertEqual(codigo, esperado, mensagem)
+        if esperado:
+            self.assertIn("AssertionError: False is not true", mensagem)
+        self.assertTrue((pasta / "resto").exists())
+
     def test_sem_marca_da_copia_nao_apaga_nada(self):
         self.commitar(m=FONTE)
         self.escrever("meu.tmp", "fora")

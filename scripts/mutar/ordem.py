@@ -253,6 +253,21 @@ def restaurar(copia, arquivo):
     subprocess.run([*git, *opcoes], check=True)
 
 
+def _preparar(pasta, arquivo, testes):
+    sandbox = testes[:1] == ["--stryker"]
+    if sandbox:
+        _, copia, *testes = testes
+        if Path.cwd().parent != Path(copia, ".stryker-tmp") or not Path.cwd().name.startswith("sandbox-"):
+            raise OSError("fora do sandbox do Stryker")
+    else:
+        restaurar(Path.cwd(), arquivo)
+        Path(".git/mutar-em-teste").write_bytes(Path(arquivo).read_bytes())
+    if sandbox or sys.pycache_prefix:
+        sys.pycache_prefix = tempfile.mkdtemp(dir=pasta)
+        os.environ["PYTHONPYCACHEPREFIX"] = sys.pycache_prefix
+    return sandbox, testes
+
+
 def main(argv):
     arquivo, *testes = argv
     sys.path[0] = os.getcwd()
@@ -260,13 +275,12 @@ def main(argv):
     if not pasta:
         return rodar_testes(testes, {})
     try:
-        restaurar(Path.cwd(), arquivo)
-        if sys.pycache_prefix:
-            sys.pycache_prefix = tempfile.mkdtemp(dir=pasta)
-            os.environ["PYTHONPYCACHEPREFIX"] = sys.pycache_prefix
+        sandbox, testes = _preparar(pasta, arquivo, testes)
     except (OSError, subprocess.CalledProcessError) as erro:
         Path(pasta, "falha-restauracao").write_text(str(erro), encoding="utf-8")
         raise
+    if sandbox:
+        return rodar_testes(testes, {})
     if os.environ.pop(COLETAR, None):
         return coletar(pasta, arquivo, testes)
     pedidas = os.environ.pop(LINHAS, "")

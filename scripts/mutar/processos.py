@@ -1,3 +1,4 @@
+import ctypes
 import os
 import signal
 import subprocess
@@ -8,6 +9,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
+PR_SET_CHILD_SUBREAPER = 36
+PR_GET_CHILD_SUBREAPER = 37
 PASSO_S = 0.2
 CADA_S = 30
 
@@ -63,6 +66,27 @@ def _ler(saida):
     with saida:
         saida.seek(0)
         return saida.read().decode("utf-8", errors="replace")
+
+
+def _conferir_descendentes():
+    with suppress(ChildProcessError):
+        while True:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+            if not pid:
+                raise OSError("descendente do motor ainda vivo")
+
+
+def rodar_motores(tarefas, fim, ao_andar):
+    prctl = ctypes.CDLL(None).prctl
+    anterior = ctypes.c_int()
+    if prctl(PR_GET_CHILD_SUBREAPER, ctypes.byref(anterior)) or prctl(PR_SET_CHILD_SUBREAPER, 1):
+        raise OSError("não consegui acompanhar os descendentes do motor")
+    try:
+        feitos = rodar(tarefas, fim, ao_andar)
+        _conferir_descendentes()
+        return feitos
+    finally:
+        prctl(PR_SET_CHILD_SUBREAPER, anterior.value)
 
 
 def rodar(tarefas, fim, ao_andar=None, capturar=True):
