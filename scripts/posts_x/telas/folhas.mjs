@@ -134,7 +134,7 @@ export function folhaQuando(id) {
   return `${topo("Quando sai")}<div class="miolo">${marcado ? `<p>Marcado para <b>${quando(p)}</b>. Tocar em outra hora já muda.</p>` : ""}${doToque("")}${botaoJa(p)}
     <ul class="horas">${linhas}</ul></div>`;
 }
-export function acharHora(p, dia, hora) {
+function acharHora(p, dia, hora) {
   return [hora, ...HORAS, ...RESERVAS].find((h) => !ocupada(p, dia, h)) ?? hora;
 }
 export function folhaOutraHora(id, dia) {

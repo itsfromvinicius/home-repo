@@ -107,7 +107,6 @@ function fuso() {
 const local = (ms) => new Date(ms + fuso()).toISOString();
 export const hoje = () => local(Date.now()).slice(0, 10);
 export const agoraMesmo = () => local(Date.now()).slice(11, 16);
-export const horaDoMs = (ms) => local(ms).slice(11, 16);
 export const diaDe = (iso) => local(Date.parse(iso)).slice(0, 10);
 export const horaEm = (ms) => local(ms).slice(11, 16);
 export const horaDe = (iso) => horaEm(Date.parse(iso));
@@ -224,5 +223,3 @@ export const capa = (url, classe = "") =>
     ? `<video class="capa ${classe}" muted playsinline preload="metadata" src="${limpo(url)}#t=0.001" aria-label="Vídeo"></video>`
     : `<img class="${classe}" src="${limpo(url)}" alt="">`;
 export const mini = (p) => (p.partes[0].imagem ? capa(p.partes[0].imagem, "mini") : "");
-export const botaoLeve = (a, texto, p, outros = "") =>
-  `<button class="leve" data-a="${a}" data-id="${limpo(p?.id)}" ${outros}>${texto}</button>`;

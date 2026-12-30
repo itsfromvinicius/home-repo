@@ -4,7 +4,7 @@ import {
   barrado,
   caminhoDe,
   dinheiro,
-  horaDoMs,
+  horaEm,
   lembrado,
   limpo,
   marcados,
@@ -252,7 +252,7 @@ function desenhar() {
   const p = atual();
   const em = lembrado("copia")?.em;
   const presos = posts().filter((o) => situacao(o) === "duvida" && o !== p);
-  const alto = `${barra(em && horaDoMs(em))}${faixas(fila().length, pendentes().length, presos)}${novosParaResponder()}${esquecidas(p)}${refazendo(p)}`;
+  const alto = `${barra(em && horaEm(em))}${faixas(fila().length, pendentes().length, presos)}${novosParaResponder()}${esquecidas(p)}${refazendo(p)}`;
   if (!p) return `${alto}${acabou()}`;
   const novo = p.id === S.ultimo ? "" : "entra";
   S.ultimo = p.id;
