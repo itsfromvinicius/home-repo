@@ -9,12 +9,16 @@ from scripts.fabrica.apoio_atualiza_pr import AGORA, AUTOMATICO, MANUAL, REPO, A
 
 
 class AtualizaTest(AtualizaLocal):
-    def test_main_andou_e_todas_as_atrasadas_sao_atualizadas(self):
-        heads = [self.abrir(n) for n in range(1, 5)]
-        base = self.principal()
-        self.assertEqual(len(self.rodada()), 4)
-        for n in range(1, 5):
-            self.assertEqual(self.pais(n), [heads[n - 1], base])
+    def test_sem_conflito_a_main_avanca_sem_mudar_nenhum_head(self):
+        estados = ("BEHIND", "BLOCKED", "UNSTABLE", "HAS_HOOKS", "UNKNOWN", "CLEAN", "DRAFT")
+        heads = {n: self.abrir(n, estado=estado) for n, estado in enumerate(estados, 1)}
+        self.principal()
+        with patch("builtins.print") as log:
+            self.assertEqual(self.rodada(), [])
+        for n, head in heads.items():
+            self.assertEqual(self.remoto(n), head)
+            self.assertIsNone(pr.selecionar(self.cliente, n, MANUAL))
+        log.assert_any_call("#1: atualização pulada: sem conflito confirmado pelo GitHub (BEHIND)")
         self.gh.assert_not_called()
 
     def test_todos_os_conflitos_sao_despachados_inclusive_etiqueta_que_sobrou(self):
@@ -23,10 +27,10 @@ class AtualizaTest(AtualizaLocal):
             self.abrir(n, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO, "agent:blocked"))
             for n in range(2, 6)
         ]
-        base = self.principal("compartilhado.txt")
+        self.principal("compartilhado.txt")
         self.gh.side_effect = [subprocess.CalledProcessError(1, "gh"), "", "", ""]
         self.rodada()
-        self.assertEqual(self.pais(1), [limpa, base])
+        self.assertEqual(self.remoto(1), limpa)
         self.assertEqual([self.remoto(n) for n in range(2, 6)], conflitos)
         self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], [f"pr={n}" for n in range(2, 6)])
         self.assertTrue(
@@ -51,8 +55,8 @@ class AtualizaTest(AtualizaLocal):
                 pr.selecionar(self.cliente, 1, pedido, modo)
 
     def test_consumir_etiqueta_exige_que_quem_pos_tenha_escrita(self):
-        self.abrir(1, etiquetas=(pr.ROTULO,), etiqueta_autorizada=True)
-        self.abrir(2, etiquetas=(pr.ROTULO,))
+        self.abrir(1, etiquetas=(pr.ROTULO,), etiqueta_autorizada=True, estado="DIRTY")
+        self.abrir(2, etiquetas=(pr.ROTULO,), estado="DIRTY")
         self.principal()
         with patch.object(pr, "saida") as saida:
             self.assertEqual(pr.selecionar(self.cliente, 1, MANUAL)["numero"], 1)
@@ -74,9 +78,9 @@ class AtualizaTest(AtualizaLocal):
                 permissao.assert_called_once_with(ator)
 
     def test_fork_pronta_e_ocupada_nao_andam(self):
-        fork = self.abrir(1, origem="outro/projeto")
+        fork = self.abrir(1, origem="outro/projeto", estado="DIRTY")
         pronta = self.abrir(2, estado="CLEAN")
-        ocupada = self.abrir(3, etiquetas=("agent:review",))
+        ocupada = self.abrir(3, etiquetas=("agent:review",), estado="DIRTY")
         self.principal()
         self.assertEqual(self.rodada(), [])
         self.assertEqual([self.remoto(n) for n in range(1, 4)], [fork, pronta, ocupada])
@@ -101,7 +105,7 @@ class AtualizaTest(AtualizaLocal):
             self.assertIsNone(pr.selecionar(self.cliente, 1, MANUAL))
 
     def test_publicador_recusa_pr_fechada_depois_da_selecao(self):
-        head = self.abrir(1)
+        head = self.abrir(1, estado="DIRTY")
         base = self.principal()
         with patch.object(pr, "saida") as saida, patch.dict(os.environ, FACTORY_PAT="sintetica", PR_NUMBER="1"):
             selecao = pr.selecionar(self.cliente, 1, MANUAL)
@@ -146,22 +150,22 @@ class AtualizaTest(AtualizaLocal):
         self.publicar_resolucao(head, base, novo).assert_called_once_with(adiado="true")
         self.assertEqual(self.remoto(1), head)
 
-    def test_rodada_continua_limpa_e_despachos_se_main_avanca_no_meio(self):
+    def test_rodada_so_despacha_conflito_se_main_avanca_no_meio(self):
         limpa = self.abrir(1)
         conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY")
-        base = self.principal("compartilhado.txt")
+        self.principal("compartilhado.txt")
         fila = pr.preparar(self.cliente, AGORA)
         self.principal("depois.txt")
         pr.despachar_conflitos(self.cliente, fila)
-        self.assertEqual(len(pr.aplicar(self.cliente, fila, "sintetica")), 1)
-        self.assertEqual(self.pais(1), [limpa, base])
+        self.assertEqual(pr.aplicar(self.cliente, fila, "sintetica"), [])
+        self.assertEqual(self.remoto(1), limpa)
         self.assertEqual(self.remoto(2), conflito)
         self.gh.assert_called_once_with(
             "workflow", "run", "agent-update-branch.yml", "--repo", REPO, "--ref", "main", "-f", "pr=2"
         )
 
     def test_rodada_rele_clean_antes_de_enviar_um_merge_ja_preparado(self):
-        head = self.abrir(1)
+        head = self.abrir(1, estado="DIRTY")
         self.principal()
         fila = pr.preparar(self.cliente, AGORA)
         self.assertEqual(len(fila), 1)
@@ -189,14 +193,14 @@ class AtualizaTest(AtualizaLocal):
 
     def test_em_dia_nao_mexe(self):
         base = self.principal()
-        head = self.abrir(1, ponto=base)
+        head = self.abrir(1, ponto=base, estado="DIRTY")
         self.assertEqual(self.rodada(), [])
         self.assertEqual(self.remoto(1), head)
         self.gh.assert_not_called()
 
     def test_push_recusado_nao_trava_o_seguinte(self):
-        recusada = self.abrir(1)
-        aceita = self.abrir(2)
+        recusada = self.abrir(1, estado="DIRTY")
+        aceita = self.abrir(2, estado="DIRTY")
         base = self.principal()
         hook = Path(self.url) / "hooks" / "update"
         hook.write_text('#!/bin/sh\n[ "$1" != refs/heads/ramo-1 ]\n', encoding="utf-8")
@@ -243,14 +247,14 @@ class AtualizaTest(AtualizaLocal):
     def test_modo_limpas_nunca_chama_o_agente(self):
         limpa = self.abrir(1)
         conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
-        base = self.principal("compartilhado.txt")
+        self.principal("compartilhado.txt")
         with patch.object(pr, "saida"):
             self.assertIsNone(pr.selecionar(self.cliente, 2, MANUAL, False))
         self.cliente.prs[2]["labels"] = []
         fila = pr.preparar(self.cliente, AGORA, conflitos=False)
         enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
-        self.assertEqual([plano["numero"] for plano in enviados], [1])
-        self.assertEqual(self.pais(1), [limpa, base])
+        self.assertEqual(enviados, [])
+        self.assertEqual(self.remoto(1), limpa)
         self.assertEqual(self.remoto(2), conflito)
         self.gh.assert_not_called()
 
@@ -269,12 +273,12 @@ class AtualizaTest(AtualizaLocal):
             arvore.conferir(head, base, arvore.merge_limpo(head, base))
 
     def test_esfria_pelo_commit_nao_pela_atividade_e_etiqueta_pula_espera(self):
-        metadados = self.abrir(1)
+        metadados = self.abrir(1, estado="DIRTY")
         data = "2026-12-28T11:31:00+00:00"
-        recente = self.abrir(2, data=data)
+        recente = self.abrir(2, data=data, estado="DIRTY")
         self.abrir(3, "compartilhado.txt", data=data, estado="DIRTY", etiquetas=(pr.ROTULO,))
         falhou = self.abrir(4, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
-        limite = self.abrir(5, data="2026-12-28T11:30:00+00:00")
+        limite = self.abrir(5, data="2026-12-28T11:30:00+00:00", estado="DIRTY")
         base = self.principal("compartilhado.txt")
         self.cliente.prs[1]["quando"] = data
         self.cliente.prs[4]["falhou"] = (falhou, base)

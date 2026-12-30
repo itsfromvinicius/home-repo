@@ -163,6 +163,11 @@ def continuar(cliente, ramo, fluxo, evento=None):
     automatico(cliente, numero, fluxo, head)
 
 
+def clean_anterior(cliente, env):
+    dados = ler_pr(cliente, env["PR"])
+    return dados["head"] == env["HEAD_SHA"] and entrada.clean(dados["registros"], env["ANTES"], dados["autor"])
+
+
 def main(env):
     cliente = Cliente(env)
     acao = env.get("ACAO")
@@ -176,7 +181,7 @@ def main(env):
             acao = "sem-escrita"
         else:
             pr = cliente.pedir("GET", f"pulls/{env['PR']}")
-            if pr["head"]["sha"] == env["HEAD_SHA"] and merge_puro(pr, env["ANTES"]):
+            if pr["head"]["sha"] == env["HEAD_SHA"] and merge_puro(pr, env["ANTES"]) and clean_anterior(cliente, env):
                 return desarmar(pr, "merge puro da main; aguarda CLEAN do novo head sem gastar revisão")
     automatico(cliente, env["PR"], acao if env["LIGADA"] == "true" else "desligado", env["HEAD_SHA"])
 

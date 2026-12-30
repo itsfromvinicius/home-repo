@@ -106,15 +106,33 @@ class Ciclo(unittest.TestCase):
             with patch.object(passo.subprocess, "run", side_effect=saidas):
                 self.assertEqual(esperado, passo.merge_puro(self.api.pr, HEAD))
 
-    def test_merge_sem_resolucao_nao_gasta_revisao(self):
+    def sincronizar_merge_puro(self):
         self.api.pr["auto_merge"] = True
         env = dict(ACAO="synchronize", PR="12", ATOR="dono", ATOR_ID="1", ANTES="c" * 40, HEAD_SHA=HEAD, LIGADA="true")
-        with (
-            patch.object(passo, "Cliente", return_value=self.api),
-            patch.object(passo, "merge_puro", return_value=True),
-        ):
+        with patch.object(passo, "Cliente", return_value=self.api), patch.object(passo, "subprocess") as git:
+            git.run.side_effect = [Mock(stdout=s) for s in ("", f"{env['ANTES']} {VELHO}", "igual", "igual")]
             passo.main(env)
+
+    def test_merge_puro_preserva_espera_so_com_clean_anterior(self):
+        anterior = "c" * 40
+        self.api.revisoes = [dict(registro(anterior), commit_id=anterior)]
+        self.sincronizar_merge_puro()
         self.gh.assert_called_once_with("pr", "merge", "12", "--disable-auto")
+
+    def test_merge_puro_sem_clean_anterior_pede_revisao(self):
+        anterior = "c" * 40
+        for registros in (
+            [],
+            [registro(anterior)],
+            [dict(registro(VELHO), commit_id=VELHO)],
+        ):
+            with self.subTest(registros=registros):
+                self.gh.reset_mock()
+                self.api.revisoes = registros
+                self.sincronizar_merge_puro()
+                self.gh.assert_any_call("pr", "merge", "12", "--disable-auto")
+                self.gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:review")
+                self.assertEqual(self.gh.call_count, 2)
 
     def test_push_rapido_antes_da_abertura(self):
         passo.automatico(self.api, 12, "opened", VELHO)
