@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from scripts.fabrica import entrada, estado, laco, paradas, porteiro
-from scripts.freios.github_api import Cliente, ler_pr
+from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
     veredito_que_reprova,
@@ -54,7 +54,7 @@ def pr_do_ramo(cliente, ramo):
 
 def merge_puro(pr, anterior):
     head = pr["head"]["sha"]
-    base = pr["base"]["sha"]
+    base = pr["base"].get("sha")
     if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (head, anterior, base)):
         return False
 
@@ -127,10 +127,12 @@ def conferir_reserva(cliente, pr, agora):
     trabalho = {item["name"] for item in pr["labels"]} & laco.OCUPADA
     if not trabalho:
         return
+    desarmar(pr, "trabalho em curso")
     eventos = cliente.todas(f"issues/{pr['number']}/events")
     for evento in reversed(eventos):
         if evento["event"] == "labeled" and evento["label"]["name"] in trabalho:
-            if agora - datetime.fromisoformat(evento["created_at"]) < timedelta(minutes=90):
+            inicio = evento.get("created_at")
+            if inicio and agora - datetime.fromisoformat(inicio) < timedelta(minutes=90):
                 return
             break
     atual = cliente.pedir("GET", f"pulls/{pr['number']}")
@@ -170,12 +172,18 @@ def aplicar(cliente, pr, dados, acao):
     if pergunta := paradas.pergunta(dados):
         desarmar(pr, "espera decisão")
         return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
+    concluir(cliente, pr, dados, acao)
+
+
+def concluir(cliente, pr, dados, acao):
     pedido = decidir(pr, dados, acao)
-    alvo = paradas.Alvo(cliente, numero, head, exigir)
+    alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
     if isinstance(pedido, paradas.Aviso):
         return paradas.comentar(alvo, pedido)
     if pedido != "mesclar":
         desarmar(pr, "sem CLEAN válido neste head")
+    if pedido == "agent:review" and espera_merge_puro(pr, dados, acao):
+        return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
     if pedido == "agent:blocked":
         return paradas.parar(alvo, "a execução falhou")
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
@@ -183,6 +191,49 @@ def aplicar(cliente, pr, dados, acao):
             return avisar(cliente, pr, motivo)
         return paradas.parar(alvo, motivo)
     publicar(cliente, pr, pedido, dados)
+
+
+def espera_merge_puro(pr, dados, acao):
+    if acao == "synchronize":
+        return False
+    for registro in reversed(dados["registros"]):
+        anterior = getattr(registro, "revisao_do_dono", None)
+        if anterior and anterior != dados["head"] and entrada.clean(dados["registros"], anterior, dados["autor"]):
+            return merge_puro(pr, anterior)
+    return False
+
+
+def confirma_mescla(cliente, pr, dados):
+    numero, head = pr["number"], dados["head"]
+    if (
+        pr["head"]["sha"] != head
+        or not porteiro.no_laco(pr, cliente.repositorio)
+        or {item["name"] for item in pr["labels"]} != dados["etiquetas"]
+        or (pr.get("body") or "") != dados["corpo"]
+    ):
+        return False
+    registros = corpos_em_ordem(cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews"))
+    return assinatura(registros) == assinatura(dados["registros"])
+
+
+def assinatura(registros):
+    return [(r, r.quando, getattr(r, "revisao_do_dono", None)) for r in registros]
+
+
+def armar(cliente, pr, dados):
+    numero, head = pr["number"], dados["head"]
+    if not confirma_mescla(cliente, pr, dados):
+        return desarmar(pr, "a PR ou o parecer mudou")
+    if pr["auto_merge"]:
+        return
+    exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
+    confirmado = False
+    try:
+        atual = cliente.pedir("GET", f"pulls/{numero}")
+        confirmado = confirma_mescla(cliente, atual, dados)
+    finally:
+        if not confirmado:
+            exigir("pr", "merge", str(numero), "--disable-auto")
 
 
 def publicar(cliente, pr, pedido, dados):
@@ -194,10 +245,11 @@ def publicar(cliente, pr, pedido, dados):
         or atual["labels"] != pr["labels"]
         or (pedido == "mesclar" and (atual.get("body") or "") != dados["corpo"])
     ):
+        if pedido == "mesclar" and atual["head"]["sha"] == head:
+            return desarmar(atual, "a PR mudou durante a decisão")
         return print(f"#{numero}: a PR mudou durante a decisão")
     if pedido == "mesclar":
-        if not atual["auto_merge"]:
-            exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
+        armar(cliente, atual, dados)
     else:
         estado.na_pr(exigir, atual, pedido)
 

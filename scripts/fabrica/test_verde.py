@@ -159,7 +159,7 @@ class Verde(unittest.TestCase):
         with patch.object(self.api, "pedir", side_effect=ler):
             leituras = iter([original, editada, original])
             self.assertFalse(self.auto())
-            leituras = iter([original, editada, editada])
+            leituras = iter([original, editada, editada, editada])
             self.assertIn("--auto", self.auto())
 
     def test_antiga_com_clean_atual_arma(self):

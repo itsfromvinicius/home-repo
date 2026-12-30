@@ -1,4 +1,5 @@
 import unittest
+from copy import deepcopy
 from datetime import datetime
 from functools import cache
 from itertools import permutations, product
@@ -7,12 +8,13 @@ from unittest.mock import patch
 
 from scripts.fabrica import passo
 from scripts.fabrica.test_desbloqueio import Plataforma
-from scripts.fabrica.test_passo import FUSAO, HEAD, RAMO, VELHO, registro, simulado
+from scripts.fabrica.test_passo import ACHADO, FUSAO, HEAD, RAMO, VELHO, registro, simulado
 from scripts.fabrica.test_fluxos_dos_agentes import jobs
 
 
 class Retomada(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.achados.regra_desde", return_value="2025-01-01"))
         self.api = Plataforma()
         self.api.pr["labels"] = []
         self.gh = self.enterContext(patch.object(passo, "exigir"))
@@ -59,21 +61,130 @@ class Retomada(unittest.TestCase):
         self.gh.assert_not_called()
         self.assertFalse(self.api.escritas)
 
+    def agenda(self):
+        passo.main(dict(ACAO="agenda", PR=12, HEAD_SHA=HEAD, LIGADA="true"))
+
     def test_reserva_esquecida_avisa_sem_liberar_nem_repetir(self):
-        for nome in ("agent:in-progress", "agent:review", "agent:implement"):
-            self.api.comentarios.clear()
-            self.api.rotular(nome)
+        for nome, inicio, armada in product(RESERVAS, (True, False), (True, False)):
+            with (
+                self.subTest(nome=nome, inicio=inicio, armada=armada),
+                patch.object(passo, "datetime", wraps=datetime) as relogio,
+            ):
+                self.conferir_aviso(nome, inicio, armada, relogio)
+
+    def conferir_aviso(self, nome, inicio, armada, relogio):
+        self.api.comentarios.clear()
+        self.api.escritas.clear()
+        self.api.revisoes.clear()
+        self.api.rotular(nome)
+        self.api.pr["auto_merge"] = armada
+        self.gh.reset_mock()
+        if inicio:
             self.api.eventos[-1]["created_at"] = "2026-01-01T10:00:00Z"
-            passo.conferir_reserva(self.api, self.api.pr, datetime.fromisoformat("2026-01-01T11:29:59Z"))
+            relogio.now.return_value = datetime.fromisoformat("2026-01-01T11:29:59Z")
+            self.agenda()
             self.assertFalse(self.api.comentarios)
-            passo.conferir_reserva(self.api, self.api.pr, datetime.fromisoformat("2026-01-01T11:30:00Z"))
-            for _ in range(2):
-                passo.main(dict(ACAO="agenda", PR=12, HEAD_SHA=HEAD, LIGADA="true"))
-            self.assertEqual(len(self.api.comentarios), 1)
-            self.assertIn(nome, self.api.comentarios[0]["body"])
-            self.assertIn("Quem resolve: chief", self.api.comentarios[0]["body"])
-        self.assertEqual(len(self.api.escritas), 3)
-        self.gh.assert_not_called()
+        relogio.now.return_value = datetime.fromisoformat("2026-01-01T11:30:00Z")
+        self.agenda()
+        self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")])
+        self.assertIn(nome, self.api.comentarios[0]["body"])
+        self.assertIn("Quem resolve: chief", self.api.comentarios[0]["body"])
+        self.api.pr["auto_merge"] = False
+        self.agenda()
+        self.assertEqual(len(self.api.escritas), 1)
+        if armada:
+            self.assertTrue(self.gh.called)
+            for chamada in self.gh.call_args_list:
+                self.assertEqual(chamada.args, DESARMAR)
+        else:
+            self.gh.assert_not_called()
+
+    def test_mudancas_durante_a_decisao(self):
+        for antes, parecer, reserva, corpo in product(
+            (True, False), ("", "FINDINGS", "dispensado"), ("", *RESERVAS), (True, False)
+        ):
+            with self.subTest(antes=antes, parecer=parecer, reserva=reserva, corpo=corpo):
+                self.corrida(antes, parecer, reserva, corpo)
+
+    def mudar(self, api, parecer, reserva, corpo):
+        if parecer == "dispensado":
+            api.revisoes[0]["state"] = "DISMISSED"
+        elif parecer:
+            novo = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD, submitted_at="2027-01-02T00:00:00Z")
+            api.revisoes.append(novo)
+        if reserva:
+            api.rotular(reserva)
+        if corpo:
+            api.pr["body"] = "Door: inválida"
+
+    def corrida(self, antes, parecer, reserva, corpo):
+        api = Plataforma()
+        api.pr["labels"] = []
+        pedir = api.pedir
+        leituras = 0
+
+        def ler(metodo, caminho, dados=None):
+            nonlocal leituras
+            if caminho == "pulls/12":
+                leituras += 1
+                if antes and leituras == 3:
+                    self.mudar(api, parecer, reserva, corpo)
+            return deepcopy(pedir(metodo, caminho, dados))
+
+        def gravar(*args):
+            if args == FUSAO:
+                api.pr["auto_merge"] = True
+                if not antes:
+                    self.mudar(api, parecer, reserva, corpo)
+
+        with (
+            patch.object(passo, "Cliente", return_value=api),
+            patch.object(api, "pedir", side_effect=ler),
+            patch.object(passo, "exigir", side_effect=gravar) as gh,
+        ):
+            self.agenda()
+        mudou = parecer or reserva or corpo
+        esperado = [] if antes and mudou else [FUSAO]
+        if not antes and mudou:
+            esperado.append(DESARMAR)
+        self.assertEqual([c.args for c in gh.call_args_list], esperado)
+
+    def test_falha_ao_confirmar_depois_de_armar_desarma(self):
+        def falhar(caminho):
+            raise OSError("sem resposta")
+
+        def gravar(*args):
+            if args == FUSAO:
+                self.api.todas = falhar
+
+        self.gh.side_effect = gravar
+        with self.assertRaisesRegex(OSError, "sem resposta"):
+            self.agenda()
+        self.assertEqual([c.args for c in self.gh.call_args_list], [FUSAO, DESARMAR])
+
+    def test_teto_nao_solte_reserva_nova(self):
+        self.api.revisoes.clear()
+        self.api.revisado = VELHO
+        self.api.execucoes["agent-review.yml"] = ["success"] * 2
+        pedir = self.api.pedir
+        for nome in RESERVAS:
+            self.api.eventos = self.api.eventos[:1]
+            self.api.pr["labels"] = []
+            leituras = 0
+
+            def ler(metodo, caminho, dados=None, nome=nome):
+                nonlocal leituras
+                if caminho == "pulls/12":
+                    leituras += 1
+                    if leituras == 3:
+                        self.api.rotular(nome)
+                return deepcopy(pedir(metodo, caminho, dados))
+
+            with patch.object(self.api, "pedir", side_effect=ler):
+                self.agenda()
+            self.assertEqual(leituras, 3)
+            self.gh.assert_not_called()
+            self.assertFalse(self.api.escritas)
 
     def test_agenda_serializada_com_os_eventos(self):
         partes = jobs("promote-queued")[1]
@@ -85,6 +196,8 @@ class Retomada(unittest.TestCase):
         self.assertIn("python3 -m scripts.fabrica.passo", partes["retomar"])
 
 
+RESERVAS = ("agent:in-progress", "agent:review", "agent:implement")
+DESARMAR = ("pr", "merge", "12", "--disable-auto")
 EVENTOS = ("agent-review.yml", "freios.yml", "registro-da-pr.yml", "unlabeled", "synchronize")
 
 
@@ -108,6 +221,7 @@ class Estado(NamedTuple):
 
 class Ordens(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.achados.regra_desde", return_value="2025-01-01"))
         self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
         self.enterContext(patch.object(passo, "merge_puro", return_value=False))
         self.entregar = cache(self.entregar)
@@ -161,8 +275,7 @@ class Ordens(unittest.TestCase):
                 estado = estado.ocorrer(evento)
                 if not perdido:
                     estado = self.entregar(estado, evento, veto)
-            if not estado.trabalho and estado.armada != estado.head:
-                estado = self.entregar(estado, "agenda", veto)
+            estado = self.entregar(estado, "agenda", veto)
             if estado.clean == HEAD and not veto:
                 self.assertEqual(estado.armada, HEAD, (ordem, perdas))
             elif estado.clean == HEAD:
