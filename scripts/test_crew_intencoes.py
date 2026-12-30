@@ -153,6 +153,7 @@ class Julgamento(Ligado):
         self.propor(LOJA, "l", "Outro", "--juizo", "nova", "--vista", "I1")
         args = ("--versao", 1, "--em", "I1")
         self.assertIn("projeto", self.recusa(GERAL, "unir", "I2", *args, "--confirmacao", "sim"))
+        self.assertIn("projeto", self.recusa(GERAL, "unir", "I1", "--versao", 1, "--em", "I2", "--confirmacao", "sim"))
         self.assertIn("confirma", self.recusa(GERAL, "unir", "I3", *args))
         self.assertEqual(len(self.pedidos()["I1"]["falas"]), 1)
 
