@@ -118,6 +118,8 @@ Para repositório em que um GitHub App empurra o commit da versão direto na mai
 
 ## Encaminhamento (em observação, nada usa ainda)
 
+Em mapas, veja como [os recibos determinam a próxima etapa](agents/passo-do-mapa.md).
+
 `scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
 
 - Sem caso, versão, evidência ou motivo da lista: `nada`. Dependência aberta: `esperar`, sem perguntar.
