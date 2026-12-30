@@ -41,7 +41,8 @@ function linha(p, texto, onde, toca) {
     notas.map((n) => n.trecho.split("\n").at(-1)),
   );
   const pintada = novo ? `<mark>${dentro}</mark>` : dentro;
-  if (!toca || !texto.trim()) return pintada;
+  if (!texto.trim()) return '<p class="vao"></p>';
+  if (!toca) return `<span class="linha">${pintada}</span>`;
   const bilhetes = notas.map((n) => bilhete(p, n, n.trecho === texto ? "" : citado(n))).join("");
   return `<span class="linha" role="button" tabindex="0" data-a="anotar" data-id="${limpo(p.id)}" data-onde="${onde}">${pintada}</span>${bilhetes}`;
 }
@@ -58,16 +59,18 @@ function imagem(p, url, i, toca) {
   if (ehVideo(url))
     return `<video class="filme" controls playsinline preload="metadata" src="${limpo(url)}" aria-label="Vídeo da parte ${i + 1}"></video>${toca ? `<button class="ver-cheia" ${cheia}>Tela cheia</button>` : ""}`;
   const img = `<img src="${limpo(url)}" alt="Imagem da parte ${i + 1}">`;
-  if (!toca) return img;
+  if (!toca) return `<span class="midia">${img}</span>`;
   const notas = notasNaImagem(p, i);
-  return `<button class="anotavel" ${cheia}>${img}${pontosDe(p, i)}</button>${notas.map((n, k) => bilhete(p, n, `<small>Ponto ${k + 1}</small>`)).join("")}`;
+  return `<button class="midia anotavel" ${cheia}>${img}${pontosDe(p, i)}</button>${notas.map((n, k) => bilhete(p, n, `<small>Ponto ${k + 1}</small>`)).join("")}`;
 }
 export function xPost(p, toca = false) {
-  const parte = (t, i) => `<article class="${i < p.partes.length - 1 ? "segue" : ""}">
+  const total = p.partes.length;
+  const parte = (t, i) => `<article class="${i < total - 1 ? "segue" : ""}">
     <span class="foto" aria-hidden="true">V</span><div><p class="quem"><b>Vinicius</b> @fromvinicius</p>
-    <p class="texto">${linhas(t)
+    ${total > 1 ? `<span class="contador">${i + 1} de ${total}</span>` : ""}
+    <div class="texto">${linhas(t)
       .map((l, k) => linha(p, l, `t${i}-${k}`, toca))
-      .join("\n")}</p>${imagem(p, t.imagem, i, toca)}</div></article>`;
+      .join("\n")}</div>${imagem(p, t.imagem, i, toca)}</div></article>`;
   const comparar = S.dados?.posts?.includes(p)
     ? `<button class="ver-escrita" data-escrita="${limpo(p.id)}" data-versao="${p.versao}">${p.anterior ? "Ver o que mudou" : "Ver a escrita"}</button>`
     : "";

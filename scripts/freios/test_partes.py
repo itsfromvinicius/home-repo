@@ -108,6 +108,17 @@ class OComando(unittest.TestCase):
         with self.assertRaises(ValueError):
             partes.regravar("Ran 2 tests", novas)
 
+    def test_so_separa_o_robo_se_houver_job_proprio(self):
+        nomes = ["scripts.robo_facebook.test_a", "scripts.robo_facebook_vizinho.test_a", "test_a"]
+        casos = [type("Caso", (unittest.TestCase,), {"__module__": nome})() for nome in nomes]
+        for valor in ("", "0", "1"):
+            with (
+                patch.dict(os.environ, ROBO_EM_JOB_PROPRIO=valor, PARTE="1/1"),
+                patch.object(unittest.TestLoader, "discover", return_value=casos),
+            ):
+                encontrados = list(partes.achatar(partes.load_tests(None, None, None)))
+                self.assertEqual(encontrados, casos[1:] if valor == "1" else casos)
+
     def test_so_a_parte_do_teste_quebrado_falha(self):
         self.modulo("a", "pass")
         self.modulo("b", "self.fail()")

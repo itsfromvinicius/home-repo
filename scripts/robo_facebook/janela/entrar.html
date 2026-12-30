@@ -1,0 +1,6 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login no Facebook</title>
+<style>body{font:16px system-ui,sans-serif;background:#111;color:#eee;max-width:360px;margin:12vh auto;padding:0 20px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin-top:10px;border-radius:10px;border:1px solid #444;background:#1c1c1c;color:#eee}button{background:#1d9bf0;border:0;color:#fff}p{color:#aaa}</style>
+<h2>Login no Facebook</h2><p id="m">Cole a senha desta página. Ela não é a senha do Facebook.</p>
+<form method="post" action="entrar"><input name="senha" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Senha desta página" required><button>Abrir</button></form>
+<script>if(location.search==="?errada")document.getElementById("m").textContent="Senha errada. Tente de novo."</script></html>

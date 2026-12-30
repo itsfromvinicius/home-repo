@@ -64,7 +64,7 @@ class Cheia(Tela):
             self.fail(f"a imagem da tela cheia não carregou no prazo: src={fonte!r}")
 
     def fechou(self):
-        self.pagina.wait_for_function("!document.querySelector('#folha').open")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
 
     def lugar(self):
         return self.pagina.evaluate(
@@ -76,16 +76,16 @@ class Cheia(Tela):
 
     def no_segundo(self):
         self.abrir()
-        self.tocar("andar", '[data-passo="1"]')
-        self.pagina.wait_for_function("document.querySelector('.papel').dataset.rola !== 'a'")
-        self.tocar("andar", '[data-passo="-1"]')
+        self.abrir_o("b")
+        self.abrir_o("a")
         self.pagina.wait_for_function(
-            "document.querySelector('.papel').scrollHeight > document.querySelector('.papel').clientHeight"
+            """() => {
+                const papel = document.querySelector('.papel[data-rola="a"]');
+                const imagem = papel?.querySelector('.anotavel img');
+                return imagem?.complete && imagem.naturalWidth > 0 && papel.scrollHeight > papel.clientHeight;
+            }"""
         )
-        self.pagina.wait_for_function(
-            "(i => i?.complete && i.naturalWidth > 0)(document.querySelector('.papel[data-rola=\"a\"] .anotavel img'))"
-        )
-        self.pagina.locator(".papel .anotavel").first.scroll_into_view_if_needed()
+        self.pagina.locator('.papel[data-rola="a"] .anotavel').first.scroll_into_view_if_needed()
         return self.lugar()
 
 

@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8"><title>Facebook de mentira</title><style>#anexos * { height: 60px }</style>
+<h1>__NOME__</h1><div id="aviso"></div>
+<div role="button" tabindex="0" id="abrir">What's on your mind?</div>
+<main id="posts"></main>
+<div role="dialog" id="janela" hidden style="position:fixed;top:60px;left:40px;width:500px;background:#fff;border:1px solid">
+<h2>Create post</h2><span id="autor"></span>
+<div role="button" tabindex="0" id="privacidade"></div>
+<div role="textbox" contenteditable="true" style="min-height:40px;white-space:pre-wrap"></div>
+<div role="button" tabindex="0" aria-label="Photo/video" id="foto">f</div><div id="anexos"></div>
+<div id="barra"></div><div role="button" tabindex="0" aria-label="Post" id="publicar" aria-disabled="true">Post</div>
+</div>
+<div role="dialog" id="publicos" hidden style="position:fixed;top:60px;left:560px;background:#fff;border:1px solid">
+<h2>Post audience</h2></div>
+<script>
+const falha = "__FALHA__", nome = "__NOME__", posts = __POSTS__, sozinho = __SOZINHO__
+const $ = id => document.getElementById(id), janela = $("janela"), campo = document.querySelector("[role=textbox]")
+let publico = "Public", arquivos = []
+const mostrar = post => {
+  const artigo = document.createElement("div")
+  artigo.setAttribute("role", "article")
+  artigo.innerHTML = `<strong></strong> <a href="/me.test/posts/${post.id}">1m</a> <span role="img"></span><div class="t" style="white-space:pre-wrap"></div>`
+  artigo.querySelector("strong").textContent = nome
+  artigo.querySelector("span").setAttribute("aria-label", `Shared with ${falha === "publico_no_ar" ? "Public" : post.publico}`)
+  artigo.querySelector(".t").textContent = post.texto
+  $("posts").append(artigo)
+}
+posts.forEach(mostrar)
+if (sozinho) $("abrir").remove()
+const arrumar = () => {
+  $("privacidade").setAttribute("aria-label", `Edit privacy. Sharing with ${publico}.`)
+  $("privacidade").textContent = publico
+  $("publicar").setAttribute("aria-disabled", String(!campo.textContent.trim()))
+}
+const AVISOS = {
+  bloqueado: "<p>You're temporarily blocked from posting</p>",
+  captcha: '<iframe title="captcha"></iframe>',
+  senha: '<input type="password">',
+  outra_janela: '<div role="dialog"><h2>Welcome to something new</h2></div>',
+}
+$("abrir")?.addEventListener("click", () => {
+  janela.hidden = false
+  $("autor").textContent = falha === "outro_autor" ? "Minha Página" : nome
+  if (falha === "rascunho") campo.textContent = "old draft"
+  arrumar()
+})
+campo.addEventListener("input", () => {
+  arrumar()
+  if (falha === "texto" && !campo.dataset.mexido) { campo.dataset.mexido = "1"; campo.append(" extra") }
+  if (falha === "coberto") document.body.insertAdjacentHTML("beforeend", '<div style="position:fixed;inset:200px 0 0;opacity:.1;background:#000"></div>')
+  if (AVISOS[falha]) $("aviso").innerHTML = AVISOS[falha]
+})
+for (const [nomeDoPublico, dica] of [["Public", "Anyone"], ["Friends", "Your friends"], ["Friends except...", "Some"], ["Only me", ""]]) {
+  const opcao = document.createElement("div")
+  opcao.setAttribute("role", "radio"); opcao.tabIndex = 0
+  opcao.innerHTML = `<span>${nomeDoPublico}</span> <small>${dica}</small>`
+  opcao.onclick = () => { if (falha !== "publico") publico = nomeDoPublico }
+  $("publicos").append(opcao)
+}
+$("publicos").insertAdjacentHTML("beforeend", '<div role="button" tabindex="0" id="pronto">Done</div>')
+$("privacidade").onclick = () => { janela.hidden = true; $("publicos").hidden = false }
+$("pronto").onclick = () => { $("publicos").hidden = true; janela.hidden = false; arrumar() }
+$("foto").onclick = () => {
+  const entrada = document.createElement("input")
+  entrada.type = "file"; entrada.multiple = true; entrada.hidden = true
+  janela.append(entrada)
+  entrada.onchange = () => {
+    arquivos = [...entrada.files]
+    $("barra").innerHTML = '<div role="progressbar">.</div>'
+    setTimeout(() => {
+      for (const arquivo of falha === "anexo_some" ? arquivos.slice(1) : arquivos) {
+        const visto = document.createElement(arquivo.type.startsWith("video") ? "video" : "img")
+        visto.src = URL.createObjectURL(arquivo)
+        $("anexos").append(visto)
+      }
+      $("barra").textContent = ""
+    }, 300)
+  }
+}
+$("publicar").onclick = async () => {
+  if ($("publicar").getAttribute("aria-disabled") === "true") return
+  await fetch("/publicar", { method: "POST", body: JSON.stringify({ texto: campo.innerText, publico, anexos: arquivos.map(a => a.name) }) })
+  if (falha === "aviso_depois") { $("aviso").innerHTML = AVISOS.bloqueado; return }
+  if (falha !== "presa") janela.hidden = true
+}
+</script>

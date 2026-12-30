@@ -13,7 +13,7 @@ jobs:
   freios:
     name: Freios
     if: always()
-    needs: [regras, testes, navegador]
+    needs: [regras, testes, navegador, robo]
     runs-on: ubuntu-24.04
     steps:
       - name: As etapas passaram
@@ -21,6 +21,7 @@ jobs:
           REGRAS: ${{ needs.regras.result }}
           TESTES: ${{ needs.testes.result }}
           NAVEGADOR: ${{ needs.navegador.result }}
+          ROBO: ${{ needs.robo.result }}
         run: |
           echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR"
           CADEIA
@@ -30,6 +31,8 @@ jobs:
   testes:
     runs-on: ubuntu-24.04
   navegador:
+    runs-on: ubuntu-24.04
+  robo:
     runs-on: ubuntu-24.04
 """.replace("CADEIA", CADEIA)
 MOTIVOS = {
@@ -52,9 +55,9 @@ def trocado(antes, depois):
 
 
 class CasoCorretoERegressoes(unittest.TestCase):
-    def test_so_uma_das_125_combinacoes_fica_verde(self):
+    def test_so_uma_das_625_combinacoes_fica_verde(self):
         parecer = agregado.julgar(BASE)
-        self.assertEqual((agregado.ACEITO, 125, 1), (parecer.veredito, parecer.combinacoes, parecer.verdes))
+        self.assertEqual((agregado.ACEITO, 625, 1), (parecer.veredito, parecer.combinacoes, parecer.verdes))
 
     def test_cada_mutante_tem_o_veredito_e_o_motivo_certos(self):
         for mutante in MUTANTES:
@@ -80,7 +83,7 @@ class CasoCorretoERegressoes(unittest.TestCase):
     def test_estrutura_que_afrouxa(self):
         casos = {
             "if-do-job": ("    if: always()\n", ""),
-            "needs:": ("needs: [regras, testes, navegador]", "needs: [regras, testes]"),
+            "needs:": ("needs: [regras, testes, navegador, robo]", "needs: [regras, testes]"),
             "nome:": ("    name: Freios\n", "    name: Outro\n"),
             "o job regras": ("  regras:\n", "  regras:\n    continue-on-error: true\n"),
             "o agregado": ("    if: always()\n", "    if: always()\n    continue-on-error: true\n"),
@@ -92,7 +95,7 @@ class CasoCorretoERegressoes(unittest.TestCase):
                 self.assertIn(motivo, " / ".join(parecer.motivos))
 
     def test_needs_incompleto_entrega_resultado_vazio_como_no_actions(self):
-        parecer = agregado.julgar(trocado("needs: [regras, testes, navegador]", "needs: [regras, testes]"))
+        parecer = agregado.julgar(trocado("needs: [regras, testes, navegador, robo]", "needs: [regras, testes]"))
         self.assertIn("falso-vermelho: recusou 1", " / ".join(parecer.motivos))
 
     def test_variavel_do_actions_nao_esconde_o_afrouxamento(self):
@@ -110,9 +113,12 @@ class CasoCorretoERegressoes(unittest.TestCase):
             (CADEIA, f'A=1;B=$A; test "$B" = 1\n          {CADEIA}'),
             (CADEIA, f'A=1; test "$A" = 1; A=2; test "$A" = 2\n          {CADEIA}'),
             ('          echo "regras:', '          $CI\n          echo "regras:'),
-            (CADEIA, 'for r in "$REGRAS" "$TESTES" "${NAVEGADOR}"; do test "$r" = success; done'),
+            (CADEIA, 'for r in "$REGRAS" "$TESTES" "${NAVEGADOR}" "$ROBO"; do test "$r" = success; done'),
             ("    if: always()\n", "    if: ${{ always() }}\n"),
-            ("needs: [regras, testes, navegador]", "needs:\n      - regras\n      - testes\n      - navegador"),
+            (
+                "needs: [regras, testes, navegador, robo]",
+                "needs:\n      - regras\n      - testes\n      - navegador\n      - robo",
+            ),
             ("        run: |\n", "        shell: bash\n        run: |\n"),
             ("  testes:\n", "  testes:\n    continue-on-error: false\n"),
         )
@@ -135,7 +141,7 @@ class Inconclusivo(unittest.TestCase):
             ("  regras:\n", "  sem_regras:\n"),
             ("    if: always()\n", "    if: always() && github.ref != 'x'\n"),
             ("    if: always()\n", "    if: always()\n    if: always()\n"),
-            ("navegador]", "navegador, auditoria]"),
+            ("robo]", "robo, auditoria]"),
             ("    runs-on: ubuntu-24.04\n", "    strategy:\n      matrix: {}\n"),
             ("\n  regras:", "\n      - run: exit 0\n\n  regras:"),
             ("        run: |\n", "        shell: sh\n        run: |\n"),
