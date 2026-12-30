@@ -3,10 +3,15 @@
 }
 #outras {
   min-height: 44px;
+  text-align: center;
   font-weight: 750;
   border-left: 1px solid var(--linha);
 }
 #ideias {
+  --tinta: var(--preto);
+  --papel: #fff;
+  --apoio: var(--suave);
+  --linha: var(--preto);
   width: min(94vw, 620px);
   margin: auto;
   padding: 0 16px 16px;
@@ -19,6 +24,17 @@
 }
 #ideias::backdrop {
   background: rgb(0 0 0 / 45%);
+}
+#ideias .leve {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 6px 14px;
+  border: 2px solid var(--tinta);
+  background: var(--papel);
+  font-weight: 650;
+  line-height: 1.15;
 }
 #ideias header {
   position: sticky;

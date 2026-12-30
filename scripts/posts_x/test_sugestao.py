@@ -19,7 +19,7 @@ class HorarioSugerido(Tela):
 
     def botao(self, numero="a"):
         self.abrir()
-        grande = self.pagina.locator(f'button.marcar[data-a="marcar"][data-id="{numero}"]').first
+        grande = self.pagina.locator(f'button.principal[data-a="marcar"][data-id="{numero}"]').first
         return {"dia": grande.get_attribute("data-dia"), "hora": grande.get_attribute("data-hora")}
 
     def test_oferece_o_sugerido_e_marca_nele_com_um_toque(self):
@@ -27,7 +27,7 @@ class HorarioSugerido(Tela):
         sugerida = self.sugerir("a", hours=2)
         self.assertEqual(self.botao(), sugerida)
         self.cabe("sugerido")
-        self.tocar("marcar", '[data-id="a"].marcar')
+        self.tocar("marcar", '[data-id="a"].principal')
         self.aviso(sugerida["hora"])
         agenda = marcar.agenda_de(marcar.fila.ler(self.pasta), "a")
         self.assertEqual((agenda["dia"], agenda["hora"]), (sugerida["dia"], sugerida["hora"]))
