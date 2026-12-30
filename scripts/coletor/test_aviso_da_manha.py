@@ -57,6 +57,11 @@ class AvisoDaManha(unittest.TestCase):
             {"id": "2", "publicado_em": vivo, "rascunhado_em": ultimo.isoformat()},
             {"id": "3", "publicado_em": corte.isoformat(), "rascunhado_em": depois},
             {"id": "4", "publicado_em": vivo, "rascunhado_em": depois},
+            {"id": "5", "publicado_em": vivo, "rascunhado_em": (ultimo - timedelta(seconds=1)).isoformat()},
+            {"id": "6", "publicado_em": (corte - timedelta(seconds=1)).isoformat(), "rascunhado_em": depois},
         )
         self.assertEqual(rascunhos_x.avisar(self.persona, self.oito), 1)
-        self.assertEqual(json.loads(self.aviso.read_bytes())["ids"], ["4"])
+        atual = json.loads(self.aviso.read_bytes())
+        self.assertEqual(atual["ids"], ["4"])
+        self.assertEqual(atual["avisados"], ["1", "2", "4", "5"])
+        self.assertEqual(atual["quando"], self.oito.isoformat())
