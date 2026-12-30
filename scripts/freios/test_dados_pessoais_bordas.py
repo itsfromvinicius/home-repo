@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.freios import dados_pessoais
+from scripts.freios import dados_pessoais, sem_pulo
 from scripts.freios.apoio_de_teste import contexto_de_memoria
 
 BARRA = chr(92)
@@ -54,7 +54,9 @@ class TesteDoEmail(BaseDasBordas):
             self.falham("e-mail", molde.format(EMAIL))
 
     def test_o_que_nao_e_endereco_passa(self):
-        self.passam("fulana" + ARROBA + "provedor", "fulana" + ARROBA + "provedor.c", "fulana" + ARROBA + "provedor.com-x")
+        self.passam(
+            "fulana" + ARROBA + "provedor", "fulana" + ARROBA + "provedor.c", "fulana" + ARROBA + "provedor.com-x"
+        )
 
     def test_endereco_sem_dono_so_vale_inteiro(self):
         self.passam("git" + ARROBA + "provedor.com", "NoReply" + ARROBA + "provedor.com", "no-reply" + ARROBA + "x.com")
@@ -62,8 +64,17 @@ class TesteDoEmail(BaseDasBordas):
 
     def test_cada_dominio_de_exemplo_e_subdominio_dele_passam(self):
         for dominio in (
-            "example.com", "example.net", "example.org", "exemplo.com", "exemplo.com.br", "users.noreply.github.com",
-            "noreply.github.com", "a.example", "a.test", "a.invalid", "a.localhost",
+            "example.com",
+            "example.net",
+            "example.org",
+            "exemplo.com",
+            "exemplo.com.br",
+            "users.noreply.github.com",
+            "noreply.github.com",
+            "a.example",
+            "a.test",
+            "a.invalid",
+            "a.localhost",
         ):
             self.passam("fulana" + ARROBA + dominio, "fulana" + ARROBA + "sub." + dominio)
 
@@ -120,7 +131,16 @@ class TesteDoCaminho(BaseDasBordas):
 
     def test_cada_pasta_generica_passa_e_nome_parecido_falha(self):
         for pasta in (
-            "Public", "default", "Shared", "all", "user", "username", "usuario", "usuário", "nome", "name",
+            "Public",
+            "default",
+            "Shared",
+            "all",
+            "user",
+            "username",
+            "usuario",
+            "usuário",
+            "nome",
+            "name",
         ):
             self.passam(USUARIOS + pasta)
             self.falham("caminho", USUARIOS + pasta + "9")
@@ -132,9 +152,49 @@ class TesteDosNomes(BaseDasBordas):
         self.falham("nome da lista", "oi Beltrano", "oi a.b!", "Beltrano")
         self.passam("oi axb", "xBeltrano", "Beltranox", "")
 
-    def test_lista_so_com_comentario_nao_acha_nada_nem_avisa(self):
-        self.lista.write_text("# nada\n\n", encoding="utf-8")
-        self.passam("nada # nada", "qualquer texto")
+    def conferir_lista(self, lista, texto):
+        self.lista.write_bytes(lista)
+        ctx = contexto_de_memoria({"a.md": texto})
+        with mock.patch.dict(os.environ, {"FREIOS_NOMES": str(self.lista)}):
+            achados = dados_pessoais.verificar(ctx)
+        return ctx, [a.linha for a in achados]
+
+    def parcial(self, ctx):
+        self.assertEqual(ctx.sem_conferir, {"dados_pessoais": "nomes de pessoa"})
+        self.assertEqual(len(ctx.avisos), 1)
+        aviso = ctx.avisos[0]
+        self.assertIn("cobertura parcial", aviso)
+        self.assertNotIn(str(self.lista), aviso)
+        self.assertNotIn("Zeta92", aviso)
+        self.assertEqual(sem_pulo.pulos("aviso: " + aviso), [])
+        return aviso
+
+    def test_sem_entradas_uteis_avisa_sem_confundir_com_erro_de_leitura(self):
+        ilegivel, _ = self.conferir_lista(b"\xff", "abc")
+        erro = self.parcial(ilegivel)
+        for lista in ("", " \t\n", "\ufeff", "# Zeta92", "  # Zeta92", "\ufeff\t# Zeta92\n"):
+            with self.subTest(lista=lista):
+                ctx, linhas = self.conferir_lista(lista.encode(), "Zeta92\n" + EMAIL)
+                self.assertEqual(linhas, [2])
+                self.assertNotEqual(self.parcial(ctx), erro)
+
+    def test_formato_duvidoso_mantem_recusas_e_avisa_mesmo_com_nome_valido(self):
+        for lista, texto in (("-", "-"), (".", "."), ("\u0301", "x  y"), ("Zeta92\n.", "Zeta92\n.")):
+            with self.subTest(lista=lista):
+                ctx, linhas = self.conferir_lista(lista.encode(), texto)
+                self.assertEqual(linhas, list(range(1, len(texto.splitlines()) + 1)))
+                self.parcial(ctx)
+
+    def test_comentario_indentado_nao_conta_mas_preserva_a_recusa_literal(self):
+        ctx, linhas = self.conferir_lista(b"  # Zeta92", "# Zeta92")
+        self.assertEqual(linhas, [1])
+        self.parcial(ctx)
+
+    def test_bom_preserva_primeiro_nome_e_demais_entradas(self):
+        lista = "  Zéta92 \n  # nota\nGama93\n".encode("utf-8-sig")
+        ctx, linhas = self.conferir_lista(lista, "ZETA92\ngama93\nZeta920\nnota")
+        self.assertEqual(linhas, [1, 2])
+        self.assertEqual((ctx.sem_conferir, ctx.avisos), ({}, []))
 
     def test_acento_no_texto_ou_na_lista_da_no_mesmo(self):
         self.lista.write_text("João\nCecilia\n", encoding="utf-8")

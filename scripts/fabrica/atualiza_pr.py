@@ -42,12 +42,8 @@ def impedimento(pr, detalhe, ramo, repo):
     if travas := etiquetas(pr) & OCUPADA:
         return f"a PR está ocupada ou travada ({', '.join(sorted(travas))})"
     estado = detalhe["mergeStateStatus"]
-    if estado == "CLEAN":
-        return "o GitHub já considera a PR em dia e pronta para merge"
-    if estado == "UNKNOWN":
-        return "o GitHub ainda não calculou a situação do merge"
-    if "agent:blocked" in etiquetas(pr) and estado != "DIRTY":
-        return "a PR está bloqueada e não tem conflito indicado"
+    if estado != "DIRTY":
+        return f"sem conflito confirmado pelo GitHub ({estado})"
     return None
 
 

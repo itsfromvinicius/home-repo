@@ -1,44 +1,46 @@
 ---
 name: buy-domain
-description: Buy a domain and put the site live on our VPS in one run. Say the domain; it checks, buys, points and publishes.
+description: Buy a domain with the owner's yes on a button and put the site live on our VPS. Say the name.
 disable-model-invocation: true
 ---
 
-The captain names a domain; one command does the rest and stops where a person is needed, first of all at the price. The scripts hold every mechanical step; you hold judgment: alternatives when a name is taken, and the conversation when the run stops. Run with `python3 -I`.
+`scripts/comprar.py` quotes Hostinger and Cloudflare, asks the owner, buys at most once with auto-renewal off, sets Cloudflare DNS (proxied) and publishes on this VPS with nginx and HTTPS. Run every script with `python3 -I`, from this folder.
 
-```
-scripts/go.py <domain> [--site-dir DIR] [--profile P] [--ip IP] [--confirm-price USD]
-```
+A purchase spends the owner's money and has no refund: buy only the name he asked for, only through his yes on the question's button. Test against the fake providers in the tests, never with a real purchase. Keys and card numbers never appear in chat, logs or arguments.
 
-It is resumable: after any stop, fix the cause and rerun the same command. It never repeats a purchase (a zone already on our Cloudflare account skips the buy).
+## Buy
 
-## Price first, then the captain's yes
+1. **Ask.** `scripts/comprar.py <domain> [--pasta DIR]` checks everything that could need the owner (keys, card, contact, VPS) and sends him the question with the total, the renewal, the provider and the card. Done when it exits 5 and prints the decision code.
+2. **Buy.** After he taps buy: `scripts/comprar.py <domain> --decisao Dnn [--pasta DIR]`. It can take half an hour (DNS), so run it detached. Done when it exits 0; then tell him the link.
 
-Every purchase waits for his explicit yes to the live price: the first run prints "available: US$X to register, US$Y to renew" and stops (exit 4); tell him both numbers and the renewal month, and only after his yes rerun with `--confirm-price X`. The run refuses when the live price differs from the confirmed one. A "yes" to another name or an older price does not count. Auto-renew stays off and WHOIS privacy on. A purchase is never retried while `in_progress`.
+A domain we already own goes straight to DNS and site with step 1's command, no question, and its auto-renewal stays as it is. `--so-preco` only shows prices; `--conferir` only reads both accounts; `--fornecedor hostinger|cloudflare` forces one.
 
-## What it does
+## It stopped
 
-1. **zone**: skips the purchase when the domain is already ours.
-2. **buy**: live check, then registration through the Cloudflare Registrar API once `--confirm-price` matches.
-3. **vps**: the single registered aaPanel profile; its public IP feeds the DNS. This run uses that profile without asking, as the captain asked for autonomy; with several profiles it stops (exit 6) so you ask which.
-4. **site**: creates the site in aaPanel, publishes `--site-dir` (zipped and unpacked into the webroot), or writes a placeholder page when the site is empty so it is ready for the files.
-5. **dns**: proxied A records for `@` and `www`.
-6. **cert**: Let's Encrypt, retried while DNS spreads; skipped when the origin already serves a valid one. The certificate is what keeps visitors from seeing another site on the same VPS.
-7. **verify**: HTTPS 200 with a valid certificate on `@` and `www`.
+The text after `PAROU <code>` says what happened and whether money moved. Rerunning is safe: one lock per domain blocks a second purchase.
 
-Done when the last line reads `[done] live: https://<domain>/`. Afterwards, check that the other sites on that VPS still answer.
+| Exit | Do |
+|---|---|
+| 2 | Invalid or taken: offer other names (`scripts/cf_domain.py search "<words>"`). |
+| 3 | DNS still spreading: rerun the same command later. |
+| 4 | The price rose and a new question was sent: wait for it, use its code. |
+| 5 | Question sent: wait for his answer. |
+| 6 | No clean yes on that decision (not answered, typed, undone, another domain's, or he wrote something along with it): read what he wrote, wait, or run step 1 again. |
+| 7 | A step failed: fix the cause printed above it, rerun. |
+| 8 | No card or owner details at the provider (ask him to save them in its panel), or no working Cloudflare key (step «Keys»). |
+| 9 | A purchase was sent and its result is unknown: never repeat. He checks both accounts and the card charges; only with no order and no charge, delete the lock file the message names. |
+| 10 | certbot failed: fix the cause first, Let's Encrypt limits failed tries. |
+| 11 | The provider did not answer: if the text says the purchase is uncertain, treat as 9; otherwise rerun. |
 
-## When it stops
+## Keys (once)
 
-- **2, not registrable**: run `scripts/cf_domain.py search <words>` and offer three close alternatives with their live prices.
-- **3, buy on Hostinger** (`.shop` and TLDs Cloudflare cannot sell): the captain buys it there, since it is cheaper, adds the domain to Cloudflare as a free zone and sets the two Cloudflare nameservers at Hostinger. Walk him through it, then rerun `go.py`.
-- **4, price to confirm**: see "Price first".
-- **5, no VPS registered**: run `~/.agents/skills/aapanel/scripts/open-register-vps.sh` and set the VPS up with the person (the `aapanel` skill owns that wizard), then rerun.
-- **6, several VPS**: ask which, rerun with `--profile`.
-- **7, a step failed**: the line before it names the step. A 525 on verify means the Cloudflare SSL mode must be Full; set it in the dashboard.
+`scripts/ligar.py` prints a one-use link on the tailnet where the owner pastes both keys; send him that link. In a terminal he is at, `scripts/chaves.py hostinger|cloudflare` does the same. The Cloudflare account also needs, in its dashboard, a default payment method, a default registrant contact and the accepted registration agreement.
 
-## After it is live
+## Only the panel sells it
 
-Tell the captain the domain, the price paid, and the expiry date (auto-renew is off, so a reminder is on you). The Cloudflare token needs Registrar Domains (Admin) and Zone DNS (Edit); a missing permission shows as "Authentication error", so ask for that exact one. Revoke or narrow the token when the work ends.
+When neither API sells the name but a provider's website does: buy in the owner's logged-in browser, only after his yes to that name and total, with auto-renewal off, and only if the total on screen is within what he approved. Then run step 1's command: the domain is ours, so it goes to DNS and site.
 
-Individual steps run alone through `scripts/cf_domain.py` (`search`, `check`, `buy`, `status`, `dns`, `txt`, `verify`) and `scripts/aa_site.py <profile> ensure|cert|remove <domain>`.
+## Other paths
+
+- A domain whose DNS stays elsewhere: `scripts/vps_site.py <domain> [--site-dir DIR]` publishes it here once `@` and `www` reach this VPS.
+- A site on an aaPanel server: `scripts/go.py <domain> [--site-dir DIR]`, for a domain already on our Cloudflare account. It never buys.
