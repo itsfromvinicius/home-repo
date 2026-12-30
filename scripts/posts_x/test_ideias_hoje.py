@@ -93,6 +93,51 @@ class Hoje(unittest.TestCase):
         aprovadas = ideias.consultar(self.pasta, {"acao": "aprovadas"})
         self.assertEqual([x["id"] for x in aprovadas["ideias"]], ["a"])
 
+    def test_abrir_publicadas_nao_dispara_preparo(self):
+        dados = outras._despachar(self.pasta, {"acao": "publicadas"})
+        self.assertEqual(dados, {"publicadas": [], "total": 0})
+
+    def test_falha_identifica_a_ideia_e_so_repete_com_o_token_atual(self):
+        ident = ideias.anotar(self.pasta, "Lua azul")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+
+        def tentar(repetir=None):
+            return outras._despachar(self.pasta, {"acao": "preparar", "id": ident, "repetir": repetir})
+
+        with patch.object(rascunho_ideia, "_pedir", side_effect=[OSError(), "", "Blue moon"]) as escrever:
+            anterior = None
+            for n in (1, 2):
+                with self.assertRaises(rascunho_ideia.FalhaPreparo):
+                    tentar(anterior)
+                (erro,) = self.ler()["falhas"]
+                self.assertEqual((erro["id"], erro["titulo"]), (ident, "Lua azul"))
+                self.assertEqual(self.ler()["preparar"], [])
+                with self.assertRaises(rascunho_ideia.FalhaPreparo):
+                    tentar(anterior)
+                self.assertEqual(escrever.call_count, n)
+                anterior = erro["tentativa"]
+            tentar(anterior)
+            self.assertEqual(self.ler()["falhas"], [])
+            self.assertEqual(len(revisar.ler(self.pasta)["posts"]), 1)
+
+    def test_recupera_resposta_sem_chamar_escritor_de_novo(self):
+        ident = ideias.anotar(self.pasta, "Lua branca")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+        for erro in (SystemExit, OSError):
+            with self.subTest(erro=erro), patch.object(rascunho_ideia, "_pedir", return_value="First moon") as escrever:
+                with patch.object(revisar, "gravar", side_effect=erro), self.assertRaises(erro):
+                    rascunho_ideia.preparar(self.pasta, ident)
+                if erro is SystemExit:
+                    self.assertEqual(self.ler()["preparar"], [ident])
+                    escrever.assert_called_once()
+                else:
+                    escrever.assert_not_called()
+                    (falha,) = self.ler()["falhas"]
+                    rascunho_ideia.preparar(self.pasta, ident, falha["tentativa"])
+                    escrever.assert_not_called()
+        (post,) = revisar.ler(self.pasta)["posts"]
+        self.assertEqual(post["versoes"][0]["texto"], "First moon")
+
     def test_preparo_exige_aceite_e_preserva_cada_origem(self):
         for ident in ("b", "a", "c"):
             self.ideia(ident, "Céu")

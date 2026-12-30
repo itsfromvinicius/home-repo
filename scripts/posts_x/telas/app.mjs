@@ -630,6 +630,7 @@ $("#folha").addEventListener("click", (e) => {
 
 ligarGestos((passo) => ACOES.andar({ passo }));
 
+document.addEventListener("rascunho-pronto", atualizar);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     atualizar();

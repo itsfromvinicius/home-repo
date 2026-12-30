@@ -41,6 +41,10 @@ async function pedir(pedido) {
     headers: pedido ? { "X-Na-Mao": "1", "Content-Type": "application/json" } : { "X-Na-Mao": "1" },
     ...(pedido ? { body: JSON.stringify(pedido) } : {}),
   });
+  if (resposta.status === 409 && pedido?.acao === "preparar") {
+    const dados = await resposta.json();
+    if (dados.falha) return dados;
+  }
   if (resposta.status !== 200) throw new Error();
   return resposta.json();
 }
@@ -233,31 +237,32 @@ function desenhar(rolar = true) {
 }
 
 const escrevendo = new Set();
-const falhas = new Set();
+const falhas = new Map();
 let avisoPreparo;
 
 function mostrarPreparo() {
   if (!avisoPreparo) return;
   avisoPreparo.replaceChildren();
-  if (falhas.size) {
-    incluir(avisoPreparo, "span", "Falha ao preparar rascunho.").setAttribute("role", "alert");
-    acao(avisoPreparo, "Tentar de novo", () => [...falhas].forEach(preparar));
-  } else if (escrevendo.size) {
-    avisoPreparo.textContent = "Escrevendo… Desfazer não cancela o rascunho.";
-  } else {
-    avisoPreparo.textContent = "Rascunho pronto em Posts. Desfazer não o apaga.";
+  if (escrevendo.size) avisoPreparo.textContent = "Escrevendo… Desfazer não cancela o rascunho.";
+  else if (!falhas.size) avisoPreparo.textContent = "Rascunho pronto em Posts. Desfazer não o apaga.";
+  for (const { id, titulo, motivo, tentativa } of falhas.values()) {
+    incluir(avisoPreparo, "strong", titulo);
+    incluir(avisoPreparo, "p", motivo).setAttribute("role", "alert");
+    acao(avisoPreparo, "Tentar de novo", () => preparar(id, titulo, tentativa));
   }
 }
 
-async function preparar(id) {
+async function preparar(id, titulo, repetir) {
   if (escrevendo.has(id)) return;
   escrevendo.add(id);
   falhas.delete(id);
   mostrarPreparo();
   try {
-    await pedir({ acao: "preparar", id });
+    const { falha } = await pedir({ acao: "preparar", id, repetir });
+    if (falha) falhas.set(id, falha);
+    else document.dispatchEvent(new Event("rascunho-pronto"));
   } catch {
-    falhas.add(id);
+    falhas.set(id, { id, titulo: titulo || id, motivo: "Falha ao preparar rascunho.", tentativa: repetir });
   } finally {
     escrevendo.delete(id);
     mostrarPreparo();
@@ -346,7 +351,7 @@ function concluir(nome, cartao, salvou) {
   falha = !salvou;
   mensagem = salvou ? CONFIRMACOES[nome] : avisoDeFalha(nome, cartao);
   if (salvou && nome === "desfazer") aba = "hoje";
-  if (salvou && nome === "aprovar") preparar(cartao.id);
+  if (salvou && nome === "aprovar") preparar(cartao.id, cartao.texto.slice(0, 135));
   ultimoToque = performance.now();
 }
 
@@ -369,13 +374,21 @@ function consultaAtual(atual) {
   return atual === vez && modal.open;
 }
 
+async function retomar(ids) {
+  for (let i = 0; i < ids.length; i += 2) {
+    await Promise.all(ids.slice(i, i + 2).map((id) => preparar(id)));
+  }
+}
+
 function mostrarSessao(dados) {
   if (!mesmaRodada(dados)) {
     mensagem = "";
     falha = false;
   }
   sessao = dados;
-  dados.preparar?.forEach(preparar);
+  falhas.clear();
+  for (const falha of dados.falhas ?? []) falhas.set(falha.id, falha);
+  retomar(dados.preparar ?? []);
   aba = "hoje";
   desenhar();
 }

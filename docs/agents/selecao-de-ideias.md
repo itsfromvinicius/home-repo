@@ -2,7 +2,13 @@
 
 Cada cartão traz a ideia inteira, com o assunto acima. A linha de contexto vem da caixa: fato, origem ou início de rascunho. **Ver rascunho inteiro** aparece quando há rascunho e só carrega suas partes a pedido. **Aprovadas** é uma consulta separada, com acesso à ideia e ao rascunho, sem ações de decisão. Aprovar não publica. A decisão pede um post curto ao escritor. Em Posts ele entra para revisão, sem aprovação nem horário. O rascunho anexado à caixa continua disponível como antes, separado do post.
 
-**Desfazer** afeta só o cartão. A escrita continua e uma nova aprovação aproveita o post já editado. O campo `ideia_id` pertence ao post e vale para todas as versões. O pedido fica na caixa até o app salvar a revisão. Abrir a seleção retoma o preparo pendente. Se aparecer um erro, toque em **Tentar de novo**.
+**Desfazer** não cancela a escrita nem remove edições. Cada versão mantém a origem porque `ideia_id` fica no post. Aprovar novamente reutiliza esse post.
+
+Ao abrir a seleção, o app recupera pedidos interrompidos. Há duas vagas para o escritor, independentemente do tamanho da seleção. O texto fica na pasta da ideia até a gravação da revisão. Ao terminar, o app atualiza Posts.
+
+Se aparecer um erro, o cartão identifica a ideia. Reabrir não tenta outra vez. Toque em **Tentar de novo** na ideia desejada. Sem cota, a tela avisa na primeira tentativa; na linha de comando o escritor continua esperando. Uma fonte externa sem data não passa pela validação.
+
+Prova em WebKit: [erro em 390 × 664](ideia-rascunho/falha-664.webp) e [390 × 844](ideia-rascunho/falha-844.webp). Posts ao fechar, sem recarregar: [664](ideia-rascunho/posts-664.webp) e [844](ideia-rascunho/posts-844.webp).
 
 **Já viraram post** coloca as publicações recentes no topo, em páginas de 20. O texto do histórico é normalizado; cada registro com ID aponta ao original. Anotações explícitas de publicação sem data ficam no fim. O fio de avaliação abre nessa aba, sem alterar a seleção.
 

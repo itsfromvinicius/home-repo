@@ -95,7 +95,7 @@ def _despachar(pasta, pedido):
     if acao in ("hoje", "mais"):
         return ideias_hoje.consultar(pasta, pedido)
     if acao == "preparar":
-        return rascunho_ideia.preparar(pasta, pedido.get("id"))
+        return rascunho_ideia.preparar(pasta, pedido.get("id"), pedido.get("repetir"))
     if acao == "publicadas":
         return ideias_hoje.publicadas(pasta, pedido)
     if acao in ("listar", "abrir", "aprovadas"):
@@ -117,6 +117,8 @@ def _caixa(pagina, pasta, permitido):
         acao = pedido.get("acao")
         if permitido:
             dados = _despachar(pasta, pedido)
+    except rascunho_ideia.FalhaPreparo as erro:
+        return _resultado(pagina, acao, 409, {"falha": erro.dados})
     except (ValueError, TypeError, OSError):
         if permitido:
             return _resultado(pagina, acao, 409, {"erro": "Ideia ou pedido indisponível."})
