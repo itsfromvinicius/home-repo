@@ -130,6 +130,23 @@ class Paradas(unittest.TestCase):
                 self.assertIn("NÃO mesclada", self.rodada())
                 self.assertEqual(self.mesclas, [])
 
+    def test_etiqueta_chegou_durante_a_conferencia(self):
+        porta = crew.module("crew_chefes_portao")
+        for estado in ("CLEAN", "UNSTABLE"):
+            self.pr.update(mergeStateStatus=estado, state="OPEN", labels=[])
+            with patch.object(
+                porta,
+                "recusa_na_hora",
+                side_effect=lambda _: self.pr.update(
+                    labels=[dict(name="agent:implement"), dict(name="agent:in-progress")]
+                ),
+            ):
+                self.assertIsNone(self.rodada())
+                self.assertEqual(self.mesclas, [])
+            self.pr["labels"] = []
+            self.assertEqual(self.rodada(), "MESCLADA")
+            self.mesclas.clear()
+
     def test_sem_parada_mescla_so_o_sha_pedido(self):
         for estado in ("CLEAN", "UNSTABLE"):
             self.pr.update(mergeStateStatus=estado, state="OPEN", labels=[dict(name="agent:blocked")])

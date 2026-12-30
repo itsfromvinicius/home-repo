@@ -43,12 +43,18 @@ export const reviewSchema = z
           repetition: z.number().int().min(0).max(5).describe("The Repetition score, 0 to 5."),
           danger: z.number().int().min(1).max(5).describe("The Danger score, 1 to 5."),
           proof: z.string().min(1).describe("One line of proof: how it happened, or the command that shows it."),
+          test: z.string().regex(/\S/).max(4096).optional(),
           security: z.boolean().describe("True for a security finding. Its details stay out of the public record."),
         }),
       )
       .describe("One entry per finding you left unfixed, on the first line it concerns. Empty is fine."),
   })
   .superRefine((review, context) => {
+    for (const [index, finding] of review.comments.entries()) {
+      if (finding.security && finding.test) {
+        context.addIssue({ code: "custom", path: ["comments", index, "test"], message: "No public security test" });
+      }
+    }
     for (const axis of ["standards", "spec"] as const) {
       const left = review.comments.some((comment) => comment.axis === axis && mustFix(comment));
       if (left !== (review[axis] === "CHANGES REQUESTED")) {

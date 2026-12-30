@@ -3,7 +3,7 @@ import json
 import sys
 
 from scripts.guias.arvore import Falha
-from scripts.guias.selecao import GUIAS, selecionar
+from scripts.guias.selecao import selecionar
 
 
 def main(argv=None):
@@ -14,7 +14,7 @@ def main(argv=None):
     parser.add_argument("--base", default="origin/main", help="compara a partir do ponto em que a branch saiu daqui")
     parser.add_argument("--cabeca", default="HEAD", help="o commit com a mudança e os guias")
     parser.add_argument("--raiz", default=".", help="raiz do repositório")
-    parser.add_argument("--guias", default=GUIAS, help="pasta dos guias, relativa à raiz")
+    parser.add_argument("--guias", help="limita a uma pasta de guias, relativa à raiz")
     args = parser.parse_args(argv)
     try:
         saida = selecionar(args.raiz, args.base, args.cabeca, args.guias)

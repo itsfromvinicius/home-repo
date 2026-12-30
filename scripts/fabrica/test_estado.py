@@ -175,6 +175,35 @@ class Conflito(AtualizaLocal):
 
 
 class Troca(unittest.TestCase):
+    def test_admissao_desarma_antes_da_reserva(self):
+        for pedido in ("agent:implement", REVISAO):
+            with self.subTest(pedido=pedido), patch.object(estado, "gh") as gh:
+                gh.side_effect = lambda *a, pedido=pedido: "true" if "autoMergeRequest" in a else pedido
+                estado.main("pr", "12", ATIVA)
+                mudancas = [c.args for c in gh.call_args_list if c.args[1] != "view"]
+                self.assertEqual(
+                    mudancas,
+                    [
+                        ("pr", "merge", "12", "--disable-auto"),
+                        ("pr", "edit", "12", "--add-label", ATIVA),
+                        ("pr", "edit", "12", "--remove-label", pedido),
+                    ],
+                )
+
+    def test_atividade_desarma_mesmo_com_parecer_limpo(self):
+        api = Plataforma()
+        api.pr["auto_merge"] = {"enabled": True}
+        for nome in ("agent:implement", REVISAO, ATIVA):
+            api.pr["labels"] = [{"name": nome}]
+            for evento in ("labeled", "edited"):
+                with (
+                    self.subTest(nome=nome, evento=evento),
+                    patch.object(passo.entrada, "permissao_por_id", return_value="write"),
+                    patch.object(passo, "exigir") as executar,
+                ):
+                    passo.automatico(api, 12, evento, HEAD)
+                    executar.assert_called_once_with("pr", "merge", "12", "--disable-auto")
+
     def test_finish_respeita_o_head_e_a_reserva(self):
         for labels, head, alvos in (
             ("agent:review", HEAD, []),
