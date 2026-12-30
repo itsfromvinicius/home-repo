@@ -52,11 +52,12 @@ class Simulador:
         return lido
 
     def _gravar(self, efeito, aplicar):
-        aplicar()
+        resultado = aplicar()
         self.efeitos.append(copy.deepcopy(efeito))
         if self._cortar:
             self._cortar = False
             raise Interrompido
+        return resultado
 
     def _pela_api(self, metodo, rota, corpo):
         if metodo == "POST" and re.fullmatch(r"issues/\d+/comments", rota):

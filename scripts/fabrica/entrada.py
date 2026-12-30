@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import achado, estado, laco, porteiro, selecao
+from scripts.fabrica import achado, divisao, estado, laco, porteiro, selecao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -20,6 +20,7 @@ FLUXOS = (
     "agent-research.yml",
     "agent-spec.yml",
     "agent-implement-pr.yml",
+    "agent-tickets.yml",
 )
 PASTA = Path(__file__).resolve().parents[2] / ".github/workflows"
 AVISO = "<!-- factory:status -->"
@@ -64,7 +65,7 @@ def contou(execucao, fluxo, ler):
 
 def gastou(repo, execucao):
     fluxo = execucao.get("path", "").split("/")[-1]
-    if fluxo in ("agent-review.yml", "agent-implement-pr.yml"):
+    if fluxo in ("agent-review.yml", "agent-implement-pr.yml", "agent-spec.yml", "agent-tickets.yml"):
         return contou(execucao, fluxo, lambda rota: gh(f"repos/{repo}/{rota}"))
     if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(
         ("agent-research.yml", "agent-explore.yml")
@@ -342,6 +343,12 @@ def ticket(ambiente):
         raise SystemExit("quem escreveu a issue não tem escrita no repositório")
     texto = em_texto(issue)
     motivo = porteiro.onde_vedado(texto)
+    if (
+        not motivo
+        and ambiente.get("FABRICA_FILA") != porteiro.LIGADA
+        and not divisao.livre(Cliente(ambiente), issue["body"], issue["number"])
+    ):
+        motivo = "a divisão não terminou ou a dependência ainda não foi mesclada"
     if not motivo:
         Path("/tmp/ticket.md").write_text(texto, encoding="utf-8")
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

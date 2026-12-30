@@ -149,6 +149,40 @@ class Retomada(unittest.TestCase):
             esperado.append(DESARMAR)
         self.assertEqual([c.args for c in gh.call_args_list], esperado)
 
+    def fechar_ao_armar(self, mesclada, sha):
+        def fechar(*args):
+            if args == FUSAO:
+                self.api.pr.update(state="closed", merged=mesclada)
+                self.api.pr["head"]["sha"] = sha
+
+        self.gh.side_effect = fechar
+
+    def test_1250_mescla_imediata_do_head_armado_nao_desarma(self):
+        self.fechar_ao_armar(True, HEAD)
+        self.agenda()
+        self.gh.assert_called_once_with(*FUSAO)
+
+    def test_1250_fechada_sem_mescla_ou_mesclada_em_outra_ponta_falha(self):
+        for mesclada, sha in ((False, HEAD), (True, VELHO), (True, "c" * 40)):
+            with self.subTest(mesclada=mesclada, sha=sha):
+                self.api.pr.update(state="open", merged=False)
+                self.api.pr["head"]["sha"] = HEAD
+                self.gh.reset_mock()
+                self.fechar_ao_armar(mesclada, sha)
+                with self.assertRaises(SystemExit):
+                    self.agenda()
+                self.assertEqual([c.args for c in self.gh.call_args_list], [FUSAO, DESARMAR])
+
+    def test_1250_erro_ao_reler_a_pr_nao_confirma_mescla(self):
+        def falhar(*args):
+            if args == FUSAO:
+                self.api.pedir = unittest.mock.Mock(side_effect=OSError("sem PR"))
+
+        self.gh.side_effect = falhar
+        with self.assertRaisesRegex(OSError, "sem PR"):
+            self.agenda()
+        self.assertEqual([c.args for c in self.gh.call_args_list], [FUSAO, DESARMAR])
+
     def test_falha_ao_confirmar_depois_de_armar_desarma(self):
         def falhar(caminho):
             raise OSError("sem resposta")

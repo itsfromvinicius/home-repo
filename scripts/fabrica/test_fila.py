@@ -74,6 +74,7 @@ class Pedidos(unittest.TestCase):
 
     def test_depende_da_issue_nativa_e_respeita_o_primeiro_livre(self):
         cliente = mock.Mock()
+        cliente.pedir.return_value = {"title": "Avulsa"}
         cliente.todas.side_effect = lambda rota: [{"state": "open"}] if "/7/" in rota else [{"state": "closed"}]
         fila_atual = [pedido(7), pedido(9), pedido(8)]
         self.assertEqual(set(), fila.livres(cliente, fila_atual, 0))

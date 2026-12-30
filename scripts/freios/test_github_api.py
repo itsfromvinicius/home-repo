@@ -53,6 +53,19 @@ class Servidor:
         self.http.server_close()
 
 
+class Historico(unittest.TestCase):
+    def test_graphql_recusa_resposta_parcial(self):
+        with Servidor({"/graphql": {"data": {"repository": {}}}}) as servidor:
+            cliente = Cliente({"GITHUB_API_URL": servidor.url, "GITHUB_REPOSITORY": REPO, "GH_TOKEN": "teste"})
+            self.assertEqual(cliente.graphql("consulta", {"numero": 2}), {"repository": {}})
+            metodo, rota, dados, autorizacao = servidor.pedidos[0]
+            self.assertEqual((metodo, rota, autorizacao), ("POST", "/graphql", "Bearer teste"))
+            self.assertEqual(json.loads(dados), {"query": "consulta", "variables": {"numero": 2}})
+            servidor.rotas["/graphql"]["errors"] = [{"message": "sem histórico"}]
+            with self.assertRaises(ErroDoGitHub):
+                cliente.graphql("consulta", {})
+
+
 def rotas_da_pr(arquivos, corpo=CORPO):
     return {
         f"/repos/{REPO}/pulls/7": {
