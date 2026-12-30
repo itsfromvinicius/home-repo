@@ -194,12 +194,14 @@ class Responder(Tela):
         linhas = self.anotado()
         self.assertEqual(linhas[:-1], [citacao, resposta])
         self.assertEqual(
-            [(linha["o_que"], linha["id"], linha["tipo"]) for linha in linhas],
-            [("usei", numero, "quote"), ("usei", numero, "reply"), ("postei", numero, "reply")],
+            [(linha["o_que"], linha["id"], linha["tipo"]) for linha in linhas[:-1]],
+            [("usei", numero, "quote"), ("usei", numero, "reply")],
         )
         textos = {(linha["id"], linha["tipo"]): linha["texto"] for linha in linhas[:-1]}
-        postei = linhas[-1]
-        self.assertEqual(textos[postei["id"], postei["tipo"]], "Mudei & pronto?")
+        fim = linhas[-1]
+        chave = fim["id"], fim["tipo"]
+        texto = fim.get("texto", textos.get(chave))
+        self.assertEqual((fim["o_que"], *chave, texto), ("postei", numero, "reply", "Mudei & pronto?"))
 
     def test_postei_tira_o_post_e_desfazer_traz_de_volta(self):
         self.entrar()

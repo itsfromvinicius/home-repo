@@ -1,11 +1,11 @@
 ---
 name: verify-home
-description: "Provar o app dos posts do home-repo com cliques no WebKit: ler, anotar, aprovar, marcar hora e usar Responder. Use ao mudar essas telas ou verificar uma regressão, com dados privados da execução, sem publicar."
+description: "Provar o app dos posts do home-repo com cliques no WebKit: ler, anotar, aprovar, marcar hora e usar Responder. Use ao mudar essas telas ou verificar uma regressão, com dados sintéticos, sem publicar."
 ---
 
 # Verify home
 
-Leia [App dos posts](features/posts.md) antes de rodar. Na raiz do checkout a provar:
+Leia [App dos posts](features/posts.md) antes de rodar. Em Linux com glibc, GCC, Playwright e WebKit, na raiz do checkout a provar:
 
 ```bash
 ~/video-venv/bin/python -I .agents/skills/verify-home/scripts/test_posts.py
