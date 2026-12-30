@@ -51,13 +51,28 @@ class Entrada(unittest.TestCase):
 
     def test_o_conserto_conta_no_teto_onde_existir(self):
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(entrada, "PASTA", Path(pasta)):
-            for fluxo in entrada.FLUXOS[:-2]:
+            extras = ("agent-implement-pr.yml", "agent-spec.yml", "agent-tickets.yml")
+            for fluxo in set(entrada.FLUXOS) - set(extras):
                 (Path(pasta) / fluxo).touch()
-            self.assertNotIn("agent-implement-pr.yml", entrada.fluxos_da_casa())
-            (Path(pasta) / "agent-implement-pr.yml").touch()
-            self.assertNotIn("agent-tickets.yml", entrada.fluxos_da_casa())
-            (Path(pasta) / "agent-tickets.yml").touch()
+            for fluxo in extras:
+                self.assertNotIn(fluxo, entrada.fluxos_da_casa())
+                (Path(pasta) / fluxo).touch()
+                self.assertIn(fluxo, entrada.fluxos_da_casa())
             self.assertEqual(list(entrada.FLUXOS), entrada.fluxos_da_casa())
+
+    def test_teto_distingue_trabalho_de_admissao_sem_modelo(self):
+        for nome in ("spec", "tickets"):
+            fluxo = f"agent-{nome}.yml"
+            run = dict(id=19, path=f".github/workflows/{fluxo}", conclusion="success")
+            for fim, esperado in (("skipped", 0), ("success", 1), ("failure", 1)):
+                jobs = [dict(name="liberar", conclusion="success"), dict(name=nome, conclusion=fim)]
+                self.respostas[f"repos/{REPO}/actions/runs/19/jobs?per_page=100"] = dict(jobs=jobs, total_count=2)
+                self.assertEqual(entrada.gastou(REPO, run), bool(esperado))
+                hoje = entrada.datetime.datetime.now(entrada.datetime.UTC).date().isoformat()
+                rota = f"repos/{REPO}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+                self.respostas[rota] = [dict(workflow_runs=[run])]
+                with mock.patch.object(entrada, "fluxos_da_casa", return_value=[fluxo]):
+                    self.assertEqual(entrada.execucoes_de_hoje(REPO, teto=1), esperado)
 
     def test_permissao_vale_so_para_o_mesmo_id(self):
         self.assertEqual("admin", entrada.permissao_por_id(REPO, DONO))

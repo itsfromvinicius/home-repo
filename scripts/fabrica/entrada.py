@@ -18,6 +18,7 @@ FLUXOS = (
     "agent-review.yml",
     "agent-explore.yml",
     "agent-research.yml",
+    "agent-spec.yml",
     "agent-implement-pr.yml",
     "agent-tickets.yml",
 )
@@ -64,7 +65,7 @@ def contou(execucao, fluxo, ler):
 
 def gastou(repo, execucao):
     fluxo = execucao.get("path", "").split("/")[-1]
-    if fluxo in ("agent-review.yml", "agent-implement-pr.yml", "agent-tickets.yml"):
+    if fluxo in ("agent-review.yml", "agent-implement-pr.yml", "agent-spec.yml", "agent-tickets.yml"):
         return contou(execucao, fluxo, lambda rota: gh(f"repos/{repo}/{rota}"))
     if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(
         ("agent-research.yml", "agent-explore.yml")
