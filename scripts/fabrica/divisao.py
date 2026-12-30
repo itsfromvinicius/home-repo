@@ -2,7 +2,8 @@ import json
 import re
 import threading
 
-from scripts.fabrica import perguntas_spec, porteiro
+from scripts.fabrica import porteiro
+from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 from scripts.fabrica.escopo_spec import confirmacao, conferir, historias, origem, versao
@@ -18,7 +19,7 @@ def escreve(cliente, usuario):
     if not usuario or not usuario.get("id"):
         return False
     dado = cliente.pedir("GET", f"collaborators/{usuario['login']}/permission")
-    return dado["permission"] in PERMISSOES and dado["user"]["id"] == usuario["id"]
+    return dado["permission"] in PERMISSOES and (dado.get("user") or {}).get("id") == usuario["id"]
 
 
 def registro(comentarios, prefixo):
@@ -31,7 +32,7 @@ def autoria(cliente, spec):
         return escreve(cliente, usuario)
     corpo = spec.get("body") or ""
     marca = re.search(r"<!-- spec-do-mapa:(\d+) -->\s*\Z", corpo)
-    if not perguntas_spec.robo(spec) or not marca or corpo.count("<!-- spec-do-mapa:") != 1:
+    if not robo(spec) or not marca or corpo.count("<!-- spec-do-mapa:") != 1:
         return False
     link = f"https://github.com/{cliente.repositorio}/issues/{marca[1]}"
     return corpo.startswith("Saiu do mapa [") and corpo.splitlines()[0].endswith(f"]({link}).")
@@ -106,7 +107,7 @@ def ler(cliente, numero, selo, autor):
         fonte = origem(cliente.repositorio, spec, vigentes(cliente, spec, comentarios))
     except Recusa as erro:
         raise Recusa(pedir_confirmacao(spec)) from erro
-    perguntas = perguntas_spec.exigir(corpo, comentarios)
+    perguntas = exigir(corpo, comentarios)
     confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get("user"))]
     return spec, confiaveis, fonte
 
@@ -123,25 +124,31 @@ def plano_salvo(comentarios, selo):
         raise Recusa("O plano salvo foi alterado. Pode conferir?") from erro
 
 
-def existentes(cliente, numero, ordem=""):
-    pagina, achadas = 1, {}
+def issues(cliente, ordem=""):
+    pagina = 1
     while True:
         lote = cliente.pedir("GET", f"issues?state=all{ordem}&per_page=100&page={pagina}")
-        for item in lote:
-            marca = FATIA.search(item.get("body") or "")
-            if "pull_request" in item:
-                continue
-            if (item.get("title") or "").startswith(f"#{numero} · ") and not marca:
-                raise Recusa("Uma possível tarefa perdeu a marca. Confira a criação antes de repetir.")
-            if not marca or int(marca[1]) != numero or not escreve(cliente, item["user"]):
-                continue
-            indice = int(marca[3])
-            if indice in achadas:
-                raise Recusa("Duas tarefas têm a mesma marca. Pode conferir?")
-            achadas[indice] = item
+        yield from lote
         if len(lote) < 100:
-            return achadas
+            return
         pagina += 1
+
+
+def existentes(cliente, numero, ordem=""):
+    achadas = {}
+    for item in issues(cliente, ordem):
+        marca = FATIA.search(item.get("body") or "")
+        if "pull_request" in item:
+            continue
+        if (item.get("title") or "").startswith(f"#{numero} · ") and not marca:
+            raise Recusa("Uma possível tarefa perdeu a marca. Confira a criação antes de repetir.")
+        if not marca or int(marca[1]) != numero or not escreve(cliente, item["user"]):
+            continue
+        indice = int(marca[3])
+        if indice in achadas:
+            raise Recusa("Duas tarefas têm a mesma marca. Pode conferir?")
+        achadas[indice] = item
+    return achadas
 
 
 def tarefa(confirmada, indice, fatia, anteriores):

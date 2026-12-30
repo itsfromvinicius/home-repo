@@ -10,6 +10,20 @@ LISTAS = (*DECISOES, "historias", "perguntas_dono", "perguntas_chief")
 CAMPOS = {"problema", "solucao", "fora_do_escopo", "notas", *LISTAS}
 
 
+def robo(item):
+    autor = item.get("user") or {}
+    return autor.get("id") == 41898282 and autor.get("login") == "github-actions[bot]"
+
+
+def exigir(corpo, comentarios):
+    if marca := re.search(r"<!-- perguntas-da-spec:([a-f0-9]{64}) -->", corpo):
+        for c in comentarios:
+            if robo(c) and selo(c["body"]) == marca[1]:
+                return c
+        raise Recusa("Falta o comentário de perguntas desta versão da spec.")
+    return None
+
+
 def fontes(cliente, mapa, filhas):
     def ler(issue):
         numero = issue["number"]
@@ -51,17 +65,6 @@ def linha(valor):
     return historia
 
 
-def origens_de(repo, dados):
-    origens = {}
-    for issue in [dados["mapa"], *dados["filhas"]]:
-        numero = issue["numero"]
-        if issue is dados["mapa"]:
-            origens[f"https://github.com/{repo}/issues/{numero}"] = (numero, issue["body"])
-        for c in issue["comentarios"]:
-            origens[c["origem"]] = (numero, c["texto"])
-    return origens
-
-
 def citacoes(itens, origens, confirmadas, perguntas):
     linhas = []
     for item in itens:
@@ -94,11 +97,14 @@ def conferir(repo, dados, texto):
         raise Recusa("formato inválido da spec")
     if not all(isinstance(texto[k], list) for k in LISTAS) or not texto["historias"]:
         raise Recusa("listas da spec incompletas")
-    origens = origens_de(repo, dados)
+    mapa = dados["mapa"]
+    origens = {c["origem"]: (i["numero"], c["texto"]) for i in [mapa, *dados["filhas"]] for c in i["comentarios"]}
+    origens[f"https://github.com/{repo}/issues/{mapa['numero']}"] = (mapa["numero"], mapa["body"])
     confirmadas = set()
     chief = [bloco(p) for p in texto["perguntas_chief"]]
     resultado = {"decisoes": citacoes(texto["decisoes"], origens, confirmadas, chief)}
-    resultado["implementacao_citada"] = bool(confirmadas)
+    if not confirmadas:
+        chief.append("A síntese de implementação não tem nenhuma decisão com link. O que já foi decidido?")
     for campo in ("testes", "costuras"):
         resultado[campo] = citacoes(texto[campo], origens, confirmadas, chief)
     if not confirmadas:

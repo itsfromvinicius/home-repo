@@ -6,8 +6,7 @@ from scripts.fabrica.entrega import Recusa
 from scripts.fabrica.test_spec_do_mapa import REPO, URL, GitHub, filha, proposta
 
 
-def montar(repo, dados, texto):
-    return spec.montar(repo, dados, texto, "777")
+montar = spec.montar
 
 
 class Sintese(unittest.TestCase):

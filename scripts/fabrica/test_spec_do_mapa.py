@@ -138,7 +138,6 @@ def etiquetar(github, resultado=None, durante=None, **ambiente):
         arquivo.write_text(json.dumps(evento), encoding="utf-8")
         base = {"GITHUB_EVENT_PATH": str(arquivo), "FABRICA_AGENTES": "ligada", "GITHUB_RUN_ATTEMPT": "1"}
         env = dict(base, RUNNER_TEMP=pasta, GITHUB_OUTPUT=str(Path(pasta, "saida")))
-        env.update(GITHUB_RUN_ID="777")
         env.update(ambiente)
         spec_do_mapa.rodar(env, github, "preparar")
         if Path(pasta, "mapa.json").exists():
@@ -249,7 +248,7 @@ class SpecDoMapa(unittest.TestCase):
         api = GitHub()
         paginas = {1: primeira, 2: [legitima]}
         api.pedir = lambda metodo, caminho: paginas.pop(int(caminho.split("=")[-1]))
-        self.assertEqual(spec_do_mapa.spec_existente(api, 10)["number"], 44)
+        self.assertEqual(spec_do_mapa.spec_existente(api, 10), 44)
         self.assertEqual(paginas, {})
         paginas[1] = primeira[:99]
         self.assertIsNone(spec_do_mapa.spec_existente(api, 10))
@@ -325,7 +324,8 @@ Texto solto
             api.pedir.return_value = {"user": {"id": ident}, "permission": "write"}
             self.assertFalse(spec_do_mapa.escreve(api, PESSOA))
         api.pedir.side_effect = ErroDoGitHub("403")
-        self.assertFalse(spec_do_mapa.escreve(api, PESSOA))
+        motivo = spec_do_mapa.recusa_do_pedido(api, {"sender": PESSOA}, {"user": PESSOA}, {"FABRICA_AGENTES": "ligada"})
+        self.assertIn("não tem escrita", motivo)
 
     def test_estado_inesperado_nao_libera_o_pedido(self):
         api = GitHub()
