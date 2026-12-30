@@ -128,12 +128,14 @@ async function reler() {
   if (dados) S.dados = dados;
 }
 const FICA = ["caminho", "mao", "conferir"];
-async function fazer(acao, corpo, fim) {
+const confirmar = (r, antesDeReler) => !r.erro && antesDeReler?.(r);
+async function fazer(acao, corpo, fim, antesDeReler) {
   fecharFolha();
   $("#aviso").hidden = true;
   $("#app").inert = true;
   const r = await pedir(acao, corpo);
   S.trocou = null;
+  confirmar(r, antesDeReler);
   if (!r.guardado) await reler();
   $("#app").inert = false;
   if (S.foco === corpo.id && !FICA.includes(acao)) S.foco = null;
@@ -418,9 +420,8 @@ const ACOES = {
       return;
     }
     const quantas = notas.length > 1 ? `${notas.length} notas` : "1 nota";
-    const { erro } = await fazer("comentar", { id, notas }, (r) => {
+    const { erro } = await fazer("comentar", { id, notas }, null, (r) => {
       tirarNotas(id, notas);
-      pintar();
       avisar(
         r.guardado
           ? `${quantas} na fila deste aparelho, vai quando a internet voltar`
