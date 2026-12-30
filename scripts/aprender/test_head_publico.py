@@ -225,6 +225,7 @@ exit {int(erro)}
             self.recusado(feito, f"não consegui ler a {fonte} pública: rode git fetch")
             self.assertNotIn(ALERTA, feito.stderr)
             self.assertNotIn(LOCAL, feito.stderr)
+            self.assertNotIn("travaVazamento", feito.stderr)
             self.assertEqual(len(pedidos), 1)
             pedidos.clear()
             self.main = self.git("rev-parse", "HEAD^").stdout.strip()
@@ -237,6 +238,25 @@ exit {int(erro)}
         self.aceito(self.git("init", "--bare", str(self.remoto)))
         pedidos = self.transporte(sha)
         self.recusado(self.conferir_texto(LOCAL), "não consegui ler a main pública: rode git fetch")
+        self.assertEqual(len(pedidos), 1)
+
+    def test_arvore_buscada_nao_vale_como_commit(self):
+        sha = self.ausente(True)
+        self.main = self.git(f"--git-dir={self.remoto}", "rev-parse", f"{sha}^{{tree}}").stdout.strip()
+        (self.repo / ".git/objects" / self.main[:2] / self.main[2:]).unlink()
+        self.simular()
+        pedidos = self.transporte(self.main)
+        self.recusado(self.conferir_texto(LOCAL), "não consegui ler a main pública: rode git fetch")
+        self.assertEqual(len(pedidos), 1)
+
+    def test_pr_no_mesmo_commit_da_main_nao_busca_de_novo(self):
+        sha = self.ausente(True)
+        self.pr["headRefOid"] = self.repo_api["ref"]["target"]["oid"] = sha
+        self.simular()
+        inedita = " ".join(("canarios", "violeta", "trazem", "tulipas"))
+        self.escrever(self.mesa, [{"texto": inedita}])
+        pedidos = self.transporte(sha)
+        self.recusado(self.conferir_texto(inedita), "mensagem do commit:1: " + ALERTA)
         self.assertEqual(len(pedidos), 1)
 
     def test_revisao_local_ou_arvore_nao_sao_commit(self):
