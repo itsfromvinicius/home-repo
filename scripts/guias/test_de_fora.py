@@ -1,5 +1,19 @@
 from scripts.guias.arvore import Falha
+from scripts.guias.selecao import GUIAS, selecionar
 from scripts.guias.test_guias import CLI, Repositorio
+
+
+class GuiasDaCasa(Repositorio):
+    def test_tela_mudou_aponta_o_guia_de_posts_sem_perder_video(self):
+        guia = ".agents/skills/verify-home/features/posts.md"
+        tela = "scripts/posts_x/telas/mesa.mjs"
+        self.escrever(guia, "Abra\n`scripts/posts_x/telas`\n")
+        self.gravar()
+        self.git("tag", "-f", "antes")
+        saida = self.mudar(tela, "scripts/video/kit/solta.py")
+        self.assertEqual(self.motivos(saida, tela), {(guia, "cita a pasta"): [2]})
+        self.assertIn("scripts/video/kit/solta.py", self.nomes(saida, "conferir"))
+        self.assertEqual(selecionar(self.raiz, "antes", pasta=GUIAS)["nada"], [{"arquivo": tela}])
 
 
 class ArquivosDeForaDoVideo(Repositorio):

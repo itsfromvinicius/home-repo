@@ -78,18 +78,18 @@ def _usados_de_fora(raiz, arvores, diff):
     return dependencias.usadas(raiz, fontes, externos)
 
 
-def selecionar(raiz, base, cabeca="HEAD", pasta=GUIAS):
+def selecionar(raiz, base, cabeca="HEAD", pasta=None):
     antes, cabeca = comparar(raiz, base, cabeca)
     arvores = [(arvore, comandos(arvore)) for arvore in (Arvore(raiz, antes), Arvore(raiz, cabeca))]
     atuais = arvores[-1][1]
     if not atuais:
         raise Falha("não achei os comandos em scripts/video/cli.py")
-    pasta = pasta.rstrip("/")
-    guias, citadas = citacoes.ler(arvores, pasta)
+    pastas = (pasta.rstrip("/"),) if pasta is not None else (GUIAS, ".agents/skills/verify-home")
+    guias, citadas = citacoes.ler(arvores, pastas)
     if not guias:
         raise Falha("não achei nenhum guia na pasta de --guias")
     anteriores = arvores[0][0]
-    guias = set(guias) | {c for c in anteriores.arquivos if c.startswith(pasta + "/") and c.endswith(".md")}
+    guias.update(citacoes.guias_em(anteriores, pastas))
     novos = sorted(atuais.keys() - arvores[0][1].keys() - citadas.comandos)
     entradas = set().union(*atuais.values())
     diff = list(mudancas(raiz, antes, cabeca))
