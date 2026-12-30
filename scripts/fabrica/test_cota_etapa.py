@@ -109,7 +109,7 @@ class Cota(unittest.TestCase):
                 for _ in range(3):
                     self.agora += 86400
                     self.ciclo()
-                self.assertEqual(self.emitidos, [7, 8])
+                    self.assertEqual(self.emitidos, [7, 8])
                 self.assertEqual(self.fila[7], {estado.BLOQUEIO, "produto"})
 
     def test_tres_recusas_nao_liberam_outra_sonda(self):
