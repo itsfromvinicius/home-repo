@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-from scripts.fabrica import medicao
+from scripts.fabrica import medicao, retro
 from scripts.fabrica.ensaio import ensaiar
 from scripts.fabrica.etiqueta import (
     ETIQUETA,
@@ -17,8 +17,9 @@ from scripts.fabrica.etiqueta import (
     mover,
     proteger_etiquetas,
 )
-from scripts.fabrica.ligar import ligar
+from scripts.fabrica.ligar import com_o_repo, ligar
 from scripts.fabrica.ligar_agente import ensaiar_agente
+from scripts.fabrica.regra_da_main import Troca, trocar_protecao
 from scripts.freios import saida_utf8
 from scripts.freios.de_fora import DONO_DA_FABRICA, ler_lista
 from scripts.freios.instalar import Falha
@@ -28,10 +29,15 @@ USO = """A fábrica do home-repo nos outros repositórios.
   ligar <dono/repo>   põe o arquivo de chamada por PR e, depois do merge, protege a main; rodar de novo não muda nada
   ligar <dono/repo> --agente
                       só ensaio: mostra o arquivo que ligaria o agente por etiqueta e o que falta no repo; não muda nada
+  trocar-protecao <dono/repo> --app <App ID>
+                      mostra a troca da proteção antiga da main por um ruleset com os mesmos checks, em que só esse app
+                      pula; só muda o GitHub com --aplicar, e só tira a antiga depois de reler o ruleset
   ensaio              roda as travas de um commit contra todos os repos de lista.json; não muda nada
   andar               confere os checks do commit, faz o ensaio e só então leva a etiqueta até ele, nunca para trás
   medir --desde <data> [--ate <data>]
                       trabalhos, minutos, espera e pushes por PR mesclada (UTC); só lê
+  retro --entrada <dia.json> --desde <data> --ate <data>
+                      exceções, tempo parado, aceite e intervenções do recorte (UTC, --ate fica de fora); só lê
 
 Para voltar atrás: desfaça a mudança por PR no home-repo (git revert) e rode andar de novo."""
 
@@ -46,6 +52,10 @@ def ler_argumentos(argv):
     um.add_argument("--simular", action="store_true")
     um.add_argument("--agente", action="store_true", help="ensaia o agente por etiqueta; nunca muda nada")
     um.add_argument("--etiqueta", default=ETIQUETA)
+    troca = comandos.add_parser("trocar-protecao")
+    troca.add_argument("repo")
+    troca.add_argument("--app", type=int, required=True, help="App ID do GitHub App que faz a versão")
+    troca.add_argument("--aplicar", action="store_true", help="muda o GitHub; sem isto, só mostra")
     outro = comandos.add_parser("ensaio")
     outro.add_argument("--commit", default="origin/main")
     anda = comandos.add_parser("andar")
@@ -56,6 +66,10 @@ def ler_argumentos(argv):
     mede.add_argument("--ate", type=medicao.instante)
     mede.add_argument("--repo", default=DONO_DA_FABRICA)
     mede.add_argument("--json", action="store_true")
+    olha = comandos.add_parser("retro")
+    olha.add_argument("--entrada", required=True)
+    olha.add_argument("--desde", required=True, type=medicao.instante)
+    olha.add_argument("--ate", required=True, type=medicao.instante)
     return analisador.parse_args(argv)
 
 
@@ -93,11 +107,19 @@ def main(argv=None):
         if args.comando == "medir":
             medir(args)
             return 0
+        if args.comando == "retro":
+            print(retro.texto(retro.consolidar(retro.carregar(args.entrada), args.desde, args.ate)))
+            return 0
         if args.comando == "ligar" and args.agente:
             ensaiar_agente(args.repo, args.etiqueta, sys.stdout)
             return 0
         if args.comando == "ligar":
             ligar(args.repo, args.etiqueta, args.simular)
+            return 0
+        if args.comando == "trocar-protecao":
+            com_o_repo(
+                args.repo, sys.stdout, lambda saida: trocar_protecao(Troca(args.repo, args.app), args.aplicar, saida)
+            )
             return 0
         commit = commit_inteiro(args.commit)
         if args.comando == "andar":

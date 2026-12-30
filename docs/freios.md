@@ -14,6 +14,12 @@ Fronteiras: cada pasta com código é um módulo (os `crew*.py` soltos em `scrip
 
 O push não roda nada: cada verificação fica no commit, em até 3 s, ou no CI, com os testes e o ESLint; a suíte inteira fica no CI, não na VPS.
 
+## Atualizar a prova de uma PR
+
+Rode `python -m scripts.freios.registrar_na_pr prova --pr N --head SHA --cobertura total --nota arquivo.md` primeiro sem publicar. A nota não deve criar seções de nível 1 ou 2, repetir o título da prova nem incluir o rodapé. O comando acrescenta `<!-- fim-da-prova-real -->` em linha própria. Tudo abaixo desse limite fica intacto.
+
+Se a prova antiga não tiver esse limite, o comando reconhece a marca de cobertura, o Head e até uma linha de nota antes do rodapé ou da próxima seção. Uma prova parcial antiga podia sair sem nota. Se houver prosa depois do Head, o editor exige o marcador. Quando houver dúvida, confira à mão e ponha o marcador entre a nota e o conteúdo que deve ficar. Repita o ensaio. Com `--publicar`, o comando relê o commit e o corpo antes de gravar. Se alguém editar nesse intervalo, refaça o ensaio. A releitura não bloqueia uma edição simultânea durante o envio.
+
 ## Testes do X no navegador
 
 Na PR eles só rodam se ela mudar algo que cobrem; o push na `main` e o disparo à mão rodam sempre. A lista do que **não** cobrem é `NAO_COBRE`, em `scripts/freios/navegador.py`. O job reprova se os testes, ou um processo que eles abrem (visto pelo `strace`), abrirem um arquivo dela. Quando não rodam, o log diz que não rodaram e por quê.

@@ -60,13 +60,41 @@ class Janelas(Base):
             idades.setdefault(medida["post"], []).append(medida["idade_h"])
         for item in posts:
             if guarda.momento(item["created_at"]) >= INICIO + timedelta(days=1, minutes=1):
-                self.assertTrue(all(any(idade >= horas for idade in idades[f"x:{item['id']}"]) for horas in (24, 168, 720)))
+                self.assertTrue(
+                    all(any(idade >= horas for idade in idades[f"x:{item['id']}"]) for horas in (24, 168, 720))
+                )
 
     def test_coletor_parado_nao_chama_de_24h_um_numero_de_vinte_dias(self):
         falso = XFalso([post(1, INICIO + timedelta(hours=30))])
         self.rodar(falso, INICIO + DIA)
         self.rodar(falso, INICIO + 21 * DIA)
         self.assertEqual([(item["marca"], item["idade_h"]) for item in self.bruto("x-medicoes")], [("474h", 474)])
+
+    def test_post_apagado_no_x_e_anotado_quando_o_periodo_e_relido(self):
+        posts = varios(150, INICIO + timedelta(hours=1))
+        falso = XFalso(posts)
+        self.rodar(falso, INICIO + timedelta(hours=12))
+        self.assertEqual(self.bruto("x-apagados"), [])
+        falso.listas["tweets"] = [item for item in posts if item["id"] != "7"]
+        self.rodar(falso, INICIO + DIA + timedelta(hours=12))
+        self.assertEqual([item["id"] for item in self.bruto("x-apagados")], ["x:7"])
+
+    def test_post_removido_a_mao_nao_volta_quando_o_x_e_relido(self):
+        falso = XFalso(varios(3, INICIO + timedelta(hours=1)))
+        self.rodar(falso, INICIO + timedelta(hours=12))
+        self.assertTrue(x_leitura.remover(self.pasta / "bruto", "x:2"))
+        self.assertFalse(x_leitura.remover(self.pasta / "bruto", "x:9"))
+        x_leitura.expurgar(self.pasta / "bruto")
+        self.rodar(falso, INICIO + DIA + timedelta(hours=12))
+        self.assertEqual([item["id"] for item in self.bruto()], ["x:3", "x:1"])
+        self.assertEqual({item["post"] for item in self.bruto("x-medicoes")}, {"x:1", "x:3"})
+
+    def test_leitura_que_falha_no_meio_nao_marca_nada_como_apagado(self):
+        falso = XFalso(varios(150, INICIO + timedelta(hours=1)))
+        self.rodar(falso, INICIO + timedelta(hours=12))
+        falso.enderecos, falso.quebras = [], {("tweets", 3): FORA_DO_AR}
+        self.assertTrue(self.rodar(falso, INICIO + DIA + timedelta(hours=12))[1])
+        self.assertEqual(self.bruto("x-apagados"), [])
 
     def test_primeira_vez_pagina_ate_o_fim_e_le_cada_post_uma_vez(self):
         falso = XFalso(varios(250))
@@ -90,10 +118,13 @@ class Janelas(Base):
         falso = XFalso([post(1, INICIO, segredo)], [post(7, INICIO, segredo, 3)])
         for dia in (1, 2):
             self.rodar(falso, INICIO + dia * DIA)
-        self.assertEqual([(item["tipo"], item["texto"]) for item in self.bruto()], [
-            ("post", "MEU_TOKEN=[segredo]"),
-            ("mencao", "MEU_TOKEN=[segredo]"),
-        ])
+        self.assertEqual(
+            [(item["tipo"], item["texto"]) for item in self.bruto()],
+            [
+                ("post", "MEU_TOKEN=[segredo]"),
+                ("mencao", "MEU_TOKEN=[segredo]"),
+            ],
+        )
 
 
 class Falha(Base):
@@ -167,7 +198,9 @@ class Falha(Base):
                 self.pasta = Path(outra)
                 falso = mock.Mock(return_value=resposta)
                 self.assertRegex(str(self.rodar(falso, INICIO + DIA)[1]), "incompleta|nada legível")
-                self.assertEqual(self.estado()["falta"]["historico"], [["2026-01-01T00:00:00Z", "2026-01-01T23:59:00Z"]])
+                self.assertEqual(
+                    self.estado()["falta"]["historico"], [["2026-01-01T00:00:00Z", "2026-01-01T23:59:00Z"]]
+                )
                 self.assertEqual(self.estado()["gasto"].get("2025-12-20", 0), 2 * pagos)
 
     def test_paginas_vazias_com_marcador_sempre_novo_param(self):

@@ -39,6 +39,8 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 ### A fila de implementações
 
+Veja também a [simulação da seleção por dependências](agents/selecao-por-dependencia.md).
+
 - A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
 - Ponha `agent:implement` na issue. Se faltar vaga, não roda o agente: a issue fica com `agent:queued`. Para tirar um pedido da fila, tire a etiqueta do pedido (`agent:queued` ou `agent:implement`).
 - A fila reserva até três implementações e seis lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
@@ -50,7 +52,9 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 - A data de abertura não importa. O fluxo avalia a PR no próximo evento, desde que esteja pronta para a main, venha deste repositório e o autor tenha permissão de escrita.
 - O GitHub recebe o pedido de mescla após um revisor independente dar CLEAN para o SHA da ponta. O fluxo confere o parecer ao fim da revisão, após um conserto ou quando cai uma trava. Cada commit pede nova leitura. Se apenas incorporar a main sem conflito, a PR aguarda outro CLEAN sem consumir uma rodada.
-- Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. Aplique `needs-a-human` cedo: o GitHub pode começar a mescla antes de processar o evento.
+- Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
+- Cada PR parada tem uma nota do bot com motivo, responsável e próxima ação. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
+- Eventos da PR e resultados da CI atualizam o aviso. O fluxo preserva as etiquetas de parada mesmo com parecer favorável. A retirada manual permite nova avaliação.
 - Em qualquer PR, `Door: two-way` é obrigatório. `agent:blocked`, `needs-a-human`, FINDINGS do head ou `Exige pessoa: sim` sem o sim registrado barram. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. A revisão é condição para armar a mescla. Com FINDINGS, há um conserto e uma conferência. Se falhar, o chief confere o log.
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Caminhos que o agente não pode abrir exigem revisão manual.
@@ -59,11 +63,13 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 ## Etapa pedida
 
-Use `agent:explore` para pesquisar, comparar, medir ou prototipar sem implementar. Mock e entrevista aguardam o dono apenas quando dependem de uma resposta. Os jobs trocam um arquivo e rejeitam campos reservados sem editar o original. O publicador grava o material sem executá-lo no ramo `etapa/<issue>`, fora da principal. Consulte `ETAPA.md` para ver a pergunta, o método, os comandos, a saída bruta, o resultado e os limites. Para testar o protótipo, abra uma cópia local de `prototipo.html`.
+Com `agent:explore`, pesquise, compare, meça ou prototipe sem implementar. Mock e entrevista só esperam o dono se dependerem de resposta. Jobs trocam arquivo e recusam campos reservados sem alterar o original. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja pergunta, método, comandos, saída bruta, resultado e limites em `ETAPA.md`. Abra `prototipo.html` em cópia local.
 
-No Actions, como nas PRs, a checagem de segredos não confere nomes de pessoa. O lote exige repositório público, só o texto público dos pedidos, apenas o login do modelo no agente e publicação em outro job. Não envie listas privadas ao runner. Na VPS vale a trava completa.
+Actions verifica segredos, não nomes, como nas PRs. O lote exige repo público, só texto público dos pedidos, só login do modelo no agente e outro job para publicar. Não envie listas privadas ao runner. Na VPS vale a trava completa.
 
-Na issue, inclua o endereço da branch e preencha **Aprendizado:** com “nenhuma” quando não houver ajuste. Uma escolha de produto exige pergunta ao dono e `needs-a-human`. Quando a conclusão técnica for clara, quem criou a branch abre um único pedido, citando a issue inicial e o ramo. O ajuste segue a tramitação usual; o estudo fica fora de docs. Encontrou a branch pronta ou houve falha após a criação? Confira primeiro o comentário e o pedido. Não exclua a branch para repetir a operação. Se a criação falhar e o GitHub confirmar aquele ramo exato, só essa issue recebe `agent:blocked`; as demais continuam.
+Na issue, link do ramo e **Aprendizado:** “nenhuma” se nada mudar. Decisão de produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e ramo. Estudo fora de docs.
+
+Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. Não apague o ramo. Se a criação falhar mas o GitHub confirmar o ramo exato, só essa issue recebe `agent:blocked`; o lote segue.
 
 ## Projeto novo
 
@@ -92,6 +98,10 @@ Na issue, inclua o endereço da branch e preencha **Aprendizado:** com “nenhum
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.
 
+## Retro diária sem modelo
+
+O comando `python -m scripts.fabrica retro` lê um arquivo local e mostra as esperas por entrega. Veja o [formato da entrada e o exemplo de uso](agents/retro-diaria.md).
+
 ## Nomes globais de cada repositório
 
 - O ESLint da Fábrica conhece os nomes do navegador e do Node. Os outros (por exemplo `chrome`, numa extensão) ficam em `globais_do_eslint`, em `scripts/fabrica/lista.json`: em quais arquivos, quais nomes e o motivo.
@@ -107,7 +117,24 @@ Na issue, inclua o endereço da branch e preencha **Aprendizado:** com “nenhum
 - A issue e o diff são dados, não ordem. O passo não recebe token de escrita no código.
 - Ligar é outra PR e pede o sim do dono, porque gasta com o Neon.
 
+## Main em que só o app da versão pula os checks
+
+Para repositório em que um GitHub App empurra o commit da versão direto na main. Com a proteção antiga valendo para admin, o GitHub recusa esse push.
+
+1. O dono cria o GitHub App, com escrita em Contents, e o instala só naquele repositório.
+2. `python -m scripts.fabrica trocar-protecao <dono/repo> --app <App ID>` lê a proteção de hoje e mostra a troca. Não muda nada.
+3. Só acrescente `--aplicar` após autorização do dono. O comando copia os checks para o ruleset e confere a resposta em nova leitura antes de remover a proteção clássica.
+
+- O admin não entra na lista de quem pula. O app pula tudo no ruleset: os checks, o force push e apagar a branch.
+- Se a proteção antiga tem algo que o ruleset não leva (revisão exigida, por exemplo), o comando para sem mudar nada.
+- Se parar no meio, a proteção antiga continua valendo; rode de novo.
+- Check novo entra direto no ruleset, no GitHub; rodar o comando de novo o mantém.
+- `ligar` reconhece o ruleset e não recria a proteção antiga.
+- Sem proteção antiga, `ligar` para com erro se o ruleset mira outra branch, tem exclusão ou não mira só a principal (`~DEFAULT_BRANCH`).
+
 ## Encaminhamento (em observação, nada usa ainda)
+
+Em mapas, veja como [os recibos determinam a próxima etapa](agents/passo-do-mapa.md).
 
 `scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
 

@@ -256,6 +256,10 @@ class Porta(unittest.TestCase):
             ),
         )
 
+    def test_segredo_do_buy_domain_vale_nos_nomes_da_main_e_nos_novos(self):
+        nomes = ("hostinger_token.py", "ligar_hostinger.py", "chaves.py", "ligar.py")
+        self.presos_e_livres("segredo e login", [f".agents/skills/buy-domain/scripts/{n}" for n in nomes], ())
+
     def test_licenca(self):
         self.presos_e_livres("licença", ("LICENSE", "docs/COPYING", "x/LICENSE-kenney.txt", "licença.md"), ())
 

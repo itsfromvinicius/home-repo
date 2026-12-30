@@ -10,7 +10,7 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 EXTENSION = os.path.join(os.path.dirname(SCRIPTS), ".pi", "extensions", "crew-state.ts")
 NODE = shutil.which("node")
 
-HARNESS = '''import cp from "node:child_process";
+HARNESS = """import cp from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -70,7 +70,7 @@ for (const step of JSON.parse(process.env.STEPS)) {
   snapshots.push(read());
 }
 console.log(JSON.stringify({ snapshots, calls, pid: process.pid, intervals: timers.map((t) => t.ms), cleared: timers.map((t) => t.cleared) }));
-'''
+"""
 
 START = [dict(on="session_start"), dict(on="agent_start")]
 
@@ -85,6 +85,12 @@ def turn(stop, error=None):
 SETTLE = dict(on="agent_settled", event=dict(aborted=False))
 
 
+def resposta(status, reset):
+    prefixo = "anthropic-ratelimit-unified"
+    headers = {prefixo + "-status": status, prefixo + "-reset": str(reset)}
+    return dict(on="after_provider_response", event=dict(status=200, headers=headers))
+
+
 @unittest.skipUnless(NODE, "node is not installed")
 class Sinais(unittest.TestCase):
     def setUp(self):
@@ -95,8 +101,18 @@ class Sinais(unittest.TestCase):
         harness = os.path.join(self.tmp, "harness.mjs")
         with open(harness, "w", encoding="utf-8") as f:
             f.write(HARNESS)
-        env = dict(sem_o_time(os.environ), HERDR_ENV="1", HERDR_PANE_ID="w1:p2", CREW_STATE_FILE=self.state, CREW_AGENT_NAME="ana",
-                   CREW_HERDR_BIN="herdr-de-mentira", EXTENSION=EXTENSION, PI_CWD=self.tmp, PI_MODE=mode, STEPS=json.dumps(steps))
+        env = dict(
+            sem_o_time(os.environ),
+            HERDR_ENV="1",
+            HERDR_PANE_ID="w1:p2",
+            CREW_STATE_FILE=self.state,
+            CREW_AGENT_NAME="ana",
+            CREW_HERDR_BIN="herdr-de-mentira",
+            EXTENSION=EXTENSION,
+            PI_CWD=self.tmp,
+            PI_MODE=mode,
+            STEPS=json.dumps(steps),
+        )
         done = subprocess.run([NODE, harness], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         out = json.loads(done.stdout.strip().splitlines()[-1])
@@ -104,7 +120,7 @@ class Sinais(unittest.TestCase):
         return out
 
     def test_an_error_turn_leaves_its_type_and_text_in_the_state(self):
-        text = 'ENOSPC: no space left on device, write'
+        text = "ENOSPC: no space left on device, write"
         out = self.run_steps(START + [turn("error", text), SETTLE])
         settled = out["snapshots"][-1]
         self.assertEqual(settled["state"], "idle")
@@ -115,9 +131,26 @@ class Sinais(unittest.TestCase):
         self.assertEqual(out["snapshots"][-1]["outcome"], dict(type="aborted", message="Operation aborted"))
 
     def test_a_good_turn_leaves_the_outcome_clean(self):
-        out = self.run_steps(START + [turn("error", "overloaded"), SETTLE, dict(on="agent_start"), turn("stop"), SETTLE])
+        out = self.run_steps(
+            START + [turn("error", "overloaded"), SETTLE, dict(on="agent_start"), turn("stop"), SETTLE]
+        )
         self.assertEqual(out["snapshots"][3]["outcome"]["type"], "error")
         self.assertIsNone(out["snapshots"][-1]["outcome"])
+
+    def test_the_refused_reset_of_this_session_goes_with_the_error(self):
+        out = self.run_steps(
+            START + [resposta("rejected", 1800000000), turn("toolUse"), turn("error", "quota exceeded"), SETTLE]
+        )
+        self.assertEqual(
+            out["snapshots"][-1]["outcome"], dict(type="error", message="quota exceeded", reset=1800000000)
+        )
+
+    def test_a_refused_reset_does_not_outlive_its_turn_or_a_later_accepted_response(self):
+        for meio in ([turn("stop")], [resposta("allowed", 1800000000)]):
+            out = self.run_steps(
+                START + [resposta("rejected", 1800000000)] + meio + [turn("error", "quota exceeded"), SETTLE]
+            )
+            self.assertNotIn("reset", out["snapshots"][-1]["outcome"])
 
     def test_the_state_without_any_turn_has_a_clean_outcome(self):
         out = self.run_steps(START)
@@ -143,7 +176,9 @@ class Sinais(unittest.TestCase):
         self.assertEqual(out["snapshots"][-1]["state"], "gone")
 
     def test_a_child_pi_in_print_mode_leaves_the_state_and_herdr_alone(self):
-        before = json.dumps(dict(state="working", turns=3, at="2026-01-01T00:00:00.000Z", pid=7, beat="x", outcome=None))
+        before = json.dumps(
+            dict(state="working", turns=3, at="2026-01-01T00:00:00.000Z", pid=7, beat="x", outcome=None)
+        )
         with open(self.state, "w", encoding="utf-8") as f:
             f.write(before)
         steps = START + [turn("error", "boom"), dict(tick=True), SETTLE, dict(on="session_shutdown")]
@@ -154,7 +189,15 @@ class Sinais(unittest.TestCase):
         self.assertEqual(out["intervals"], [])
 
     def test_a_full_disk_leaves_the_previous_file_whole(self):
-        steps = START + [turn("stop"), SETTLE, dict(disk=True), dict(on="agent_start"), turn("error", "boom"), dict(tick=True), SETTLE]
+        steps = START + [
+            turn("stop"),
+            SETTLE,
+            dict(disk=True),
+            dict(on="agent_start"),
+            turn("error", "boom"),
+            dict(tick=True),
+            SETTLE,
+        ]
         out = self.run_steps(steps)
         good = out["snapshots"][3]
         self.assertEqual(good["state"], "idle")

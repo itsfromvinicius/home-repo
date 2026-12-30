@@ -78,5 +78,6 @@ def derrubar(a):
         meta["closed"] = crew.now()
         with meta_trancado(nome):
             crew.write_meta(meta)
+        crew.module("crew_retomada_auto").esquecer(meta)
         crew.module("crew_entregas").devolver(nome)
     return meta, notas

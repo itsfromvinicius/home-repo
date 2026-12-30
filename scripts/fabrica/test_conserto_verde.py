@@ -4,7 +4,7 @@ from unittest.mock import patch, Mock
 from scripts.fabrica import passo, entrada
 from scripts.fabrica.test_passo import HEAD, REPO, RAMO, VELHO, GitHub, registro, ACHADO, SEM_PROVA, PROVA_DEPOIS
 from scripts.freios import registro_da_pr as regra
-from scripts.freios.github_api import registro_datado
+from scripts.freios.github_api import ErroDoGitHub, registro_datado
 
 
 class Grave(unittest.TestCase):
@@ -106,15 +106,55 @@ class Ciclo(unittest.TestCase):
             with patch.object(passo.subprocess, "run", side_effect=saidas):
                 self.assertEqual(esperado, passo.merge_puro(self.api.pr, HEAD))
 
-    def test_merge_sem_resolucao_nao_gasta_revisao(self):
+    def sincronizar_merge_puro(self):
         self.api.pr["auto_merge"] = True
+        self.gh.side_effect = self.desligar_auto
         env = dict(ACAO="synchronize", PR="12", ATOR="dono", ATOR_ID="1", ANTES="c" * 40, HEAD_SHA=HEAD, LIGADA="true")
-        with (
-            patch.object(passo, "Cliente", return_value=self.api),
-            patch.object(passo, "merge_puro", return_value=True),
-        ):
+        with patch.object(passo, "Cliente", return_value=self.api), patch.object(passo, "subprocess") as git:
+            git.run.side_effect = [Mock(stdout=s) for s in ("", f"{env['ANTES']} {VELHO}", "igual", "igual")]
             passo.main(env)
+
+    def desligar_auto(self, *args):
+        if args[-1] == "--disable-auto":
+            self.api.pr["auto_merge"] = None
+
+    def conferir_falha_de_leitura(self, motivo):
+        for travada in (False, True):
+            with self.subTest(travada=travada):
+                self.api.pr["labels"] = [{"name": "needs-a-human"}] if travada else []
+                self.gh.reset_mock()
+                with self.assertRaisesRegex(ErroDoGitHub, motivo):
+                    self.sincronizar_merge_puro()
+                self.gh.assert_called_once_with("pr", "merge", "12", "--disable-auto")
+
+    def test_merge_puro_desarma_antes_da_lista_incompleta(self):
+        self.api.pr["changed_files"] = len(self.api.arquivos) + 1
+        self.conferir_falha_de_leitura("lista de arquivos incompleta")
+
+    def test_merge_puro_desarma_antes_do_erro_503(self):
+        with patch.object(self.api, "todas", side_effect=ErroDoGitHub("503")):
+            self.conferir_falha_de_leitura("503")
+
+    def test_merge_puro_preserva_espera_so_com_clean_anterior(self):
+        anterior = "c" * 40
+        self.api.revisoes = [dict(registro(anterior), commit_id=anterior)]
+        self.sincronizar_merge_puro()
         self.gh.assert_called_once_with("pr", "merge", "12", "--disable-auto")
+
+    def test_merge_puro_sem_clean_anterior_pede_revisao(self):
+        anterior = "c" * 40
+        for registros in (
+            [],
+            [registro(anterior)],
+            [dict(registro(VELHO), commit_id=VELHO)],
+        ):
+            with self.subTest(registros=registros):
+                self.gh.reset_mock()
+                self.api.revisoes = registros
+                self.sincronizar_merge_puro()
+                self.gh.assert_any_call("pr", "merge", "12", "--disable-auto")
+                self.gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:review")
+                self.assertEqual(self.gh.call_count, 2)
 
     def test_push_rapido_antes_da_abertura(self):
         passo.automatico(self.api, 12, "opened", VELHO)

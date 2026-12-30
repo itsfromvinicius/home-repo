@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 import json, os, subprocess, sys, urllib.request, urllib.error, urllib.parse
 
-ENV = os.path.expanduser("~/.config/firstmate-secrets/cloudflare.env")
-API = "https://api.cloudflare.com/client/v4"
+ENV = os.path.expanduser(os.environ.get("CF_ENV", "~/.config/firstmate-secrets/cloudflare.env"))
+API = os.environ.get("CF_API_BASE", "https://api.cloudflare.com/client/v4")
 
 USO = """Cloudflare Registrar and DNS helper for the buy-domain skill. Standard library only.
 
   cf_domain.py search "<words>"            candidate names with cached prices (discovery only)
   cf_domain.py check <domain>...           live availability and price (the price to show the captain)
-  cf_domain.py buy <domain> --price X.XX   register; refuses unless X.XX equals the live price right now
-  cf_domain.py status <domain>             registration state after a buy
+  cf_domain.py status <domain>             registration state of a domain bought by comprar.py
   cf_domain.py dns <domain> <ip>           upsert proxied A records for @ and www, idempotent
   cf_domain.py txt <domain> <value>        upsert a TXT record on the apex (Google Search Console and similar ownership checks)
   cf_domain.py verify <domain> [path...]   HTTP and certificate probe from outside (default path /)
@@ -26,13 +25,19 @@ def token():
     sys.exit("CF_API_TOKEN missing in " + ENV)
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
 def call(method, path, body=None, headers=None):
     h = {"Authorization": "Bearer " + token(), "Content-Type": "application/json"}
     h.update(headers or {})
-    req = urllib.request.Request(API + path, method=method, headers=h,
-                                 data=None if body is None else json.dumps(body).encode())
+    req = urllib.request.Request(
+        API + path, method=method, headers=h, data=None if body is None else json.dumps(body).encode()
+    )
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=60) as r:
             return r.status, json.load(r)
     except urllib.error.HTTPError as e:
         try:
@@ -54,26 +59,32 @@ def account():
 def zone(domain):
     s, d = call("GET", "/zones?name=" + domain)
     if s != 200 or not d.get("result"):
-        sys.exit("no Cloudflare zone for %s (%s). For a domain bought elsewhere, add it in the Cloudflare dashboard and point the registrar's nameservers to Cloudflare." % (domain, json.dumps(d.get("errors"))))
+        sys.exit(
+            "no Cloudflare zone for %s (%s). For a domain bought elsewhere, add it in the Cloudflare dashboard and point the registrar's nameservers to Cloudflare."
+            % (domain, json.dumps(d.get("errors")))
+        )
     return d["result"][0]["id"]
-
-
-def live_price(domain):
-    s, d = call("POST", "/accounts/%s/registrar/domain-check" % account(), {"domains": [domain]})
-    if s != 200 or not d.get("success"):
-        sys.exit("check failed: " + json.dumps(d.get("errors")))
-    return d["result"]["domains"][0]
 
 
 def show(item):
     p = item.get("pricing") or {}
-    print("%-28s registrable=%-5s reg=%s renew=%s %s %s" % (
-        item["name"], item.get("registrable"), p.get("registration_cost", "-"), p.get("renewal_cost", "-"),
-        p.get("currency", ""), item.get("reason", "")))
+    print(
+        "%-28s registrable=%-5s reg=%s renew=%s %s %s"
+        % (
+            item["name"],
+            item.get("registrable"),
+            p.get("registration_cost", "-"),
+            p.get("renewal_cost", "-"),
+            p.get("currency", ""),
+            item.get("reason", ""),
+        )
+    )
 
 
 def cmd_search(a):
-    s, d = call("GET", "/accounts/%s/registrar/domain-search?q=%s&limit=10" % (account(), urllib.parse.quote(" ".join(a[1:]))))
+    s, d = call(
+        "GET", "/accounts/%s/registrar/domain-search?q=%s&limit=10" % (account(), urllib.parse.quote(" ".join(a[1:])))
+    )
     for it in d.get("result", {}).get("domains", []):
         show(it)
     if s != 200:
@@ -86,19 +97,6 @@ def cmd_check(a):
         sys.exit(json.dumps(d.get("errors")))
     for it in d["result"]["domains"]:
         show(it)
-
-
-def cmd_buy(a):
-    if len(a) != 4 or a[2] != "--price":
-        sys.exit("usage: buy <domain> --price X.XX")
-    it = live_price(a[1])
-    if not it.get("registrable"):
-        sys.exit("not registrable: " + it.get("reason", "unknown"))
-    if float(it["pricing"]["registration_cost"]) != float(a[3]):
-        sys.exit("price moved: live %s, you confirmed %s. Show the captain the live price again." % (it["pricing"]["registration_cost"], a[3]))
-    s, d = call("POST", "/accounts/%s/registrar/registrations" % account(), {"domain_name": a[1]}, {"Prefer": "respond-async"})
-    print(s, json.dumps(d.get("result") or d.get("errors")))
-    print("Never retry a buy that returned in_progress: run status until it settles.")
 
 
 def cmd_status(a):
@@ -142,15 +140,24 @@ def cmd_txt(a):
 def cmd_verify(a):
     dom = a[1]
     for host in (dom, "www." + dom):
-        for path in (a[2:] or ["/"]):
+        for path in a[2:] or ["/"]:
             url = "https://%s%s" % (host, path)
-            r = subprocess.run(["curl", "-s", "-m", "25", "-L", "-o", "/dev/null", "-w", "%{http_code} %{ssl_verify_result}", url],
-                               capture_output=True, text=True)
+            r = subprocess.run(
+                ["curl", "-s", "-m", "25", "-L", "-o", "/dev/null", "-w", "%{http_code} %{ssl_verify_result}", url],
+                capture_output=True,
+                text=True,
+            )
             print(url, r.stdout.strip(), "(ssl 0 = valid)")
 
 
-COMMANDS = {"search": cmd_search, "check": cmd_check, "buy": cmd_buy, "status": cmd_status,
-            "dns": cmd_dns, "txt": cmd_txt, "verify": cmd_verify}
+COMMANDS = {
+    "search": cmd_search,
+    "check": cmd_check,
+    "status": cmd_status,
+    "dns": cmd_dns,
+    "txt": cmd_txt,
+    "verify": cmd_verify,
+}
 
 
 def main(a):
@@ -158,7 +165,12 @@ def main(a):
         sys.exit(USO)
     if a[0] not in COMMANDS:
         sys.exit(USO)
-    COMMANDS[a[0]](a)
+    try:
+        COMMANDS[a[0]](a)
+    except (OSError, ValueError) as erro:
+        sys.exit(
+            "no usable answer from Cloudflare (%s). Nothing was bought here: rerun the command." % type(erro).__name__
+        )
 
 
 if __name__ == "__main__":

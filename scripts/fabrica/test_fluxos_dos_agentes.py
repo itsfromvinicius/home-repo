@@ -241,7 +241,9 @@ class Fluxos(unittest.TestCase):
             gate = jobs(nome)[1]["liberar"]
             parada = gate.split("Say why the factory stopped")[1].split("Transition labels")[0]
             self.assertNotIn("vars.FABRICA_REVISAO", parada)
-            self.assertIn("needs-a-human", parada)
+            self.assertNotIn("needs-a-human", jobs(nome)[0])
+            self.assertIn("agent:blocked", parada)
+            self.assertNotIn("gh pr comment", parada + jobs(nome)[1]["finish"])
             self.assertIn("--remove-label", parada)
             self.assertIn("chief", parada)
             self.assertNotIn("de novo para repetir", parada)
@@ -295,7 +297,14 @@ class Fluxos(unittest.TestCase):
         primeiras = [um.read_text(encoding="utf-8").split("\n")[0] for um in (RAIZ / ".github/workflows").glob("*.yml")]
         for nome in nomes:
             self.assertEqual(1, primeiras.count(f"name: {nome}"), nome)
-        self.assertEqual(2, len(nomes))
+        self.assertEqual(4, len(nomes))
+        self.assertIn("Freios", nomes)
+        self.assertIn("Registro da PR", nomes)
+        self.assertIn("checks: read", texto)
+        self.assertEqual(["pull-requests"], re.findall(r"(?m)^ +([a-z-]+): write$", texto))
+        self.assertIn("MUTACAO_PAT: ${{ secrets.FACTORY_PAT }}", texto)
+        self.assertNotIn("GH_TOKEN: ${{ secrets.FACTORY_PAT }}", texto)
+        self.assertIn("github.event.pull_request.head.ref || github.event.workflow_run.head_branch", texto)
 
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
         for fluxo in DE_PR:

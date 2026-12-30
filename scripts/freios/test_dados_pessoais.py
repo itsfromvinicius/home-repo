@@ -60,7 +60,12 @@ class TesteDeEmail(BaseDosTestes):
 
     def test_enderecos_de_exemplo_passam(self):
         linhas = [
-            "a@example.com", "b@sub.example.org", "c@exemplo.com", "d@exemplo.com.br", "e@host.test", "f@x.example",
+            "a@example.com",
+            "b@sub.example.org",
+            "c@exemplo.com",
+            "d@exemplo.com.br",
+            "e@host.test",
+            "f@x.example",
             "git@github.com:dono/repo.git",
         ]
         self.assertEqual(self.achados(NL.join(linhas)), [])
@@ -218,9 +223,9 @@ class TesteDosDadosPessoaisNaCatraca(unittest.TestCase):
         self.repo = RepositorioTemporario()
         self.addCleanup(self.repo.limpar)
 
-    def rodar(self):
+    def rodar(self, modo="--tudo"):
         saida = io.StringIO()
-        argumentos = ["--tudo", "--base", "main", "--raiz", str(self.repo.raiz), "--sem-testes", "--so", "dados_pessoais"]
+        argumentos = [modo, "--base", "main", "--raiz", str(self.repo.raiz), "--sem-testes", "--so", "dados_pessoais"]
         with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
             with mock.patch.dict(os.environ, {"HOME": str(self.repo.raiz)}):
                 codigo = principal.main(argumentos)
@@ -231,6 +236,27 @@ class TesteDosDadosPessoaisNaCatraca(unittest.TestCase):
             self.repo.adicionar(caminho, conteudo)
         self.repo.commitar("main")
         self.repo.git("checkout", "-q", "-b", "feature")
+
+    def test_conferencia_da_lista_em_dois_modos(self):
+        a, b, c = "Zeta92", "Gama93", "Beta94"
+        self.na_main({"a.md": f"{a} {b} / {c}", "b.md": a})
+        lista = self.repo.raiz / ".git" / "lista"
+        for arquivo, entradas, texto in (
+            ("a.md", [f"{a} {b}", f"{b} {c}", c], f"{a} {b} {c}"),
+            ("b.md", [f"{a} {b}", a], f"{a} {b}"),
+        ):
+            lista.write_text(NL.join(entradas), encoding="utf-8-sig")
+            self.repo.adicionar(arquivo, texto)
+            for modo in ("--commit", "--tudo"):
+                with (
+                    self.subTest(arquivo=arquivo, modo=modo),
+                    mock.patch.dict(os.environ, {"FREIOS_NOMES": str(lista)}),
+                ):
+                    codigo, saida = self.rodar(modo)
+                    self.assertEqual(codigo, 1, saida)
+                    self.assertIn(f"{arquivo}:1", saida)
+                    self.assertNotIn(a, saida)
+            self.repo.git("restore", "--staged", "--worktree", arquivo)
 
     def test_dado_que_ja_estava_na_main_passa(self):
         self.na_main({"a.md": EMAIL_PESSOAL + NL})

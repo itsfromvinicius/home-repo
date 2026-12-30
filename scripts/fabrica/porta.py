@@ -52,6 +52,9 @@ PUBLICAM = (
     ".agents/skills/buy-domain/scripts/cf_domain.py",
     ".agents/skills/buy-domain/scripts/hostinger.py",
     ".agents/skills/buy-domain/scripts/vps_site.py",
+    ".agents/skills/buy-domain/scripts/comprar.py",
+    ".agents/skills/buy-domain/scripts/cloudflare_compra.py",
+    ".agents/skills/buy-domain/scripts/zona_cf.py",
     ".agents/skills/aapanel/aa_client.py",
     "scripts/pods/api.py",
 )
@@ -69,6 +72,8 @@ GUARDAM_SEGREDO = (
     "scripts/pods/servidor.sh",
     ".agents/skills/buy-domain/scripts/hostinger_token.py",
     ".agents/skills/buy-domain/scripts/ligar_hostinger.py",
+    ".agents/skills/buy-domain/scripts/chaves.py",
+    ".agents/skills/buy-domain/scripts/ligar.py",
     ".agents/skills/aapanel/scripts/register-vps.sh",
 )
 VETOS = {
