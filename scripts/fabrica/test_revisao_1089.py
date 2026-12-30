@@ -24,7 +24,7 @@ class Revisao1089(unittest.TestCase):
         self.interromper_escrita("DELETE", fila.ESPERA)
         self.assertEqual(self.inicios, [7])
         self.promover()
-        self.assertEqual((self.inicios, self.marcas), ([7, 7], {fila.IMPLEMENTAR, fila.ESPERA}))
+        self.assertEqual((self.inicios, self.marcas), ([7, 7], {fila.IMPLEMENTAR}))
 
     def test_post_de_reposicao_interrompido_nao_zera_contagem(self):
         self.interromper_escrita("POST", fila.IMPLEMENTAR)

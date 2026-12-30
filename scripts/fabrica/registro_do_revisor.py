@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from scripts.fabrica import estado
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
@@ -118,7 +119,8 @@ def registrar(ambiente, pasta):
             cliente = Cliente(ambiente)
             caminho = f"issues/{ambiente['PR_NUMBER']}"
             motivo = "Correção do revisor em arquivo grave: aguarda conferência do chief."
-            cliente.pedir("POST", f"{caminho}/labels", {"labels": ["agent:blocked"]})
+            marcas = ler_pr(cliente, ambiente["PR_NUMBER"])["etiquetas"]
+            estado.via_api(cliente.pedir, ambiente["PR_NUMBER"], marcas, estado.BLOQUEIO)
             cliente.pedir("POST", f"{caminho}/comments", {"body": motivo})
             return motivo
     publicado = registrador(ambiente, parecer, "--publicar")

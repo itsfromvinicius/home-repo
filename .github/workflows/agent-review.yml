@@ -24,6 +24,7 @@ jobs:
       pull-requests: read
 
     outputs:
+      reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.liberar.outputs.liberado }}
 
     env:
@@ -59,10 +60,11 @@ jobs:
           MOTIVO: ${{ steps.liberar.outputs.motivo }}
         run: |
           gh label create "agent:blocked" --color B60205 || true
-          gh pr edit "$PR_NUMBER" --add-label "agent:blocked" --remove-label "agent:review"
+          python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:blocked
           printf 'chief: %s\n' "$MOTIVO"
 
       - name: Transition labels
+        id: reserva
         if: steps.liberar.outputs.liberado || steps.liberar.outputs.limpo
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
@@ -72,11 +74,10 @@ jobs:
           gh label create "agent:blocked" --color B60205 \
             --description "An agent run failed here. Its comment says how to retry" || true
           if [ "${{ steps.liberar.outputs.limpo }}" = sim ]; then
-            gh pr edit "$PR_NUMBER" --remove-label "agent:review"
+            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:review
             exit 0
           fi
-          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
-          gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
+          python3 -m scripts.fabrica.estado pr "$PR_NUMBER" agent:in-progress
 
       - name: Collect the ticket
         if: steps.liberar.outputs.liberado
@@ -388,11 +389,12 @@ jobs:
 
   finish:
     needs: [liberar, review, publish]
-    if: always() && needs.liberar.outputs.liberado
+    if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    permissions: {}
+    permissions:
+      contents: read
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -404,22 +406,21 @@ jobs:
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
-      - name: Ask the chief about changes that could not be pushed
-        if: needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: |
-          gh pr edit "$PR_NUMBER" --add-label "agent:blocked"
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Mark blocked on failure
-        if: contains(needs.*.result, 'failure') && needs.publish.outputs.fallback != 'true' && needs.publish.outputs.refused != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: |
-          gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
-
-      - name: Always remove in-progress
+      - name: Transition labels
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: gh pr edit "$PR_NUMBER" --remove-label "agent:in-progress" || true
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' }}
+        run: |
+          if [ "$FAILED" = true ]; then
+            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" falhou "$HEAD_SHA"
+          else
+            python3 -m scripts.fabrica.estado pr "$PR_NUMBER" retirar agent:in-progress
+          fi

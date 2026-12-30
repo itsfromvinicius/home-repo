@@ -71,9 +71,9 @@ describe("the six synthetic requests", () => {
   });
 
   it("hand only the authorized change to the implementer", () => {
-    const edits = apply(plan.issues).filter((call) => call.startsWith("issue edit "));
+    const edits = apply(plan.issues).filter((call) => call.startsWith("-m scripts.fabrica.estado issue "));
     const labelled = (label: string) =>
-      edits.filter((call) => call.endsWith(`--add-label ${label}`)).map((call) => Number(call.split(" ")[2]));
+      edits.filter((call) => call.endsWith(` ${label}`)).map((call) => Number(call.split(" ")[3]));
 
     expect(labelled("agent:implement")).toEqual([1]);
     expect(labelled("needs-a-human")).toEqual([4, 5, 6]);
@@ -95,17 +95,17 @@ describe("an interview needing an answer next to the change itself", () => {
 
   it("stays open and stopped when both survive", () => {
     const calls = run(change, step);
-    expect(calls).toContain("issue edit 2 --remove-label agent:in-progress --add-label needs-a-human");
+    expect(calls).toContain("-m scripts.fabrica.estado issue 2 needs-a-human");
     expect(calls.join("\n")).not.toContain("state=closed");
   });
 
   it("closes onto the same step without reaching the implementer", () => {
     const calls = run({ ...step, number: 1 }, { ...step, duplicate_of: 1 });
-    expect(calls).toContain("issue edit 1 --remove-label agent:in-progress --add-label needs-a-human");
+    expect(calls).toContain("-m scripts.fabrica.estado issue 1 needs-a-human");
     expect(calls).toContain(
       "api --method PATCH repos/owner/repo/issues/2 -f state=closed -f state_reason=duplicate --silent",
     );
-    expect(calls.join("\n")).not.toContain("--add-label agent:implement");
+    expect(calls.some((call) => call.endsWith(" agent:implement"))).toBe(false);
   });
 });
 

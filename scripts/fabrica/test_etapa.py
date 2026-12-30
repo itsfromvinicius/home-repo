@@ -99,6 +99,7 @@ class Etapa(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, GITHUB_ACTIONS="false"))
         self.github = GitHub()
+        self.mudar = self.enterContext(patch.object(etapa.estado, "main"))
         self.enterContext(patch.object(etapa, "api", self.github))
         self.trava = self.enterContext(patch.object(etapa.subprocess, "run"))
 
@@ -130,7 +131,7 @@ class Etapa(unittest.TestCase):
         resposta = self.github.em("issues/12/comments")[0]["body"]
         self.assertIn("Baixe prototipo.html", resposta)
         self.assertIn("Aprendizado: Qual cor?", resposta)
-        self.assertEqual(self.github.em("issues/12/labels"), [{"labels": ["needs-a-human"]}])
+        self.mudar.assert_called_once_with("issue", "12", "needs-a-human")
         self.assertFalse(self.github.em("issues"))
 
     def test_recusa_da_api_sem_o_ramo_exato_nao_e_repeticao(self):

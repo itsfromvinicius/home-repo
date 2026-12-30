@@ -15,6 +15,9 @@ CLIENTE = """
 import json, sys
 from pathlib import Path
 raiz = Path(__file__).parent
+if sys.argv[2] == 'view':
+    print('agent:in-progress')
+    sys.exit()
 if sys.argv[1] != 'api':
     with (raiz/'edicoes').open('a') as f:
         print(*sys.argv[1:], file=f)
@@ -99,9 +102,7 @@ class Lote(unittest.TestCase):
         self.assertEqual(rotas.count("issues/12/comments"), 1)
         self.assertEqual(rotas.count("issues/14/comments"), 1)
         self.assertEqual(rotas.count("git/refs"), 2)
-        self.assertEqual(
-            [dados for rota, dados in pedidos if rota == "issues/12/labels"], [{"labels": ["agent:blocked"]}]
-        )
+        self.assertIn("issue edit 12 --add-label agent:blocked", (self.raiz / "edicoes").read_text())
         self.assertIn("issue edit 14 --remove-label agent:in-progress", (self.raiz / "edicoes").read_text())
 
     def test_plano_grande_chega_inteiro_por_arquivo(self):

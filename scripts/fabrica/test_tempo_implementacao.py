@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 import textwrap
@@ -85,12 +86,21 @@ class Tempo(unittest.TestCase):
         env = dict(JOB_STATUS=estado, TEMPO=prazo, PARCIAL=link, ISSUE_NUMBER="994", RUN_URL="https://example.org/run")
         shell = 'gh() { echo "$*"; }\n'
         shell += comando("finish", "Transition ticket") + "\n" + comando("finish", "Report back on the ticket")
-        return subprocess.run(["bash", "-e", "-c", shell], check=True, capture_output=True, text=True, env=env).stdout
+        with tempfile.TemporaryDirectory() as pasta:
+            gh = Path(pasta) / "gh"
+            gh.write_text('#!/bin/sh\nif [ "$2" = view ]; then echo agent:in-progress; else echo "$*" >> "$LOG"; fi\n')
+            gh.chmod(0o700)
+            log = Path(pasta) / "log"
+            env.update(PATH=f"{pasta}:{os.environ['PATH']}", LOG=str(log), PYTHONPATH=str(RAIZ))
+            feito = subprocess.run(["bash", "-e", "-c", shell], check=True, capture_output=True, text=True, env=env)
+            return log.read_text() + feito.stdout
 
     def test_cancelamento_bloqueia_e_explica(self):
         for estado in ("cancelled", "failure"):
             texto = self.finalizar(estado)
-            self.assertIn("issue edit 994 --add-label agent:blocked --remove-label agent:in-progress", texto)
+            self.assertIn(
+                "issue edit 994 --add-label agent:blocked\nissue edit 994 --remove-label agent:in-progress", texto
+            )
             self.assertIn("chief", texto)
             self.assertIn("https://example.org/run", texto)
             self.assertNotIn("commits.bundle", texto)

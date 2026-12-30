@@ -174,7 +174,7 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
         raiz = Path(__file__).resolve().parents[2]
         fluxo = (raiz / ".github/workflows/agent-explore.yml").read_text(encoding="utf-8")
         lote = fluxo.index("scripts.fabrica.entrada lote")
-        self.assertLess(lote, fluxo.index('--add-label "agent:in-progress"'))
+        self.assertLess(lote, fluxo.index('scripts.fabrica.estado issue "$n" agent:in-progress'))
         self.assertLess(lote, fluxo.index("\n  explore:\n"))
 
 

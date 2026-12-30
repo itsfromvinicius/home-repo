@@ -5,6 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from scripts.fabrica import estado
 from scripts.fabrica.entrega import Recusa, conferir_texto, exigir_sem_segredo
 
 CAMPOS = {
@@ -119,7 +120,7 @@ def publicar(item, repo, base):
     privacidade([titulo, *material, *material.values(), comentario, pedido, corpo])
     if not guardar(ramo, base, titulo, material):
         print(f"::warning::Já existe {ramo}. Confira o comentário e o pedido antes de retomar.")
-        api(f"issues/{n}/labels", labels=["agent:blocked"])
+        estado.main("issue", str(n), estado.BLOQUEIO)
         return
     if aprendizado["kind"] == "technical":
         filho = api("issues", title=pedido, body=corpo)
@@ -127,7 +128,7 @@ def publicar(item, repo, base):
     exigir_sem_segredo("comentário", comentario)
     api(f"issues/{n}/comments", body=comentario)
     if aprendizado["kind"] == "product":
-        api(f"issues/{n}/labels", labels=["needs-a-human"])
+        estado.main("issue", str(n), estado.PESSOA)
 
 
 if __name__ == "__main__":

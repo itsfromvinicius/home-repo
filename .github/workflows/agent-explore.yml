@@ -77,9 +77,7 @@ jobs:
               --description "An agent run failed here. Its comment says how to retry" || true
           fi
           for n in $(jq -r '.[]' <<< "$numbers"); do
-            gh issue edit "$n" --remove-label "agent:explore" || true
-            gh issue edit "$n" --remove-label "agent:blocked" || true
-            gh issue edit "$n" --add-label "agent:in-progress"
+            python3 -m scripts.fabrica.estado issue "$n" agent:in-progress
           done
 
       - name: Hand the batch to the agent
@@ -304,7 +302,7 @@ jobs:
               next="Closed as duplicate of #$dup."
             elif [ "$tag" = "step" ]; then
               python3 -m scripts.fabrica.etapa "$n"
-              gh issue edit "$n" --remove-label "agent:in-progress"
+              python3 -m scripts.fabrica.estado issue "$n" retirar agent:in-progress
               continue
             elif [ "$tag" = "easy-call" ]; then
               next="Easy call. Handed to the implementer. Nobody is being asked first."
@@ -321,17 +319,15 @@ jobs:
             gh issue comment "$n" --body-file /tmp/comment.md "${attach[@]}"
 
             if [ -n "$dup" ]; then
-              gh issue edit "$n" --remove-label "agent:in-progress"
+              python3 -m scripts.fabrica.estado issue "$n" retirar agent:in-progress
               gh api --method PATCH "repos/$GH_REPO/issues/$n" \
                 -f state=closed -f state_reason=duplicate --silent
             elif [ "$tag" = "easy-call" ]; then
-              gh issue edit "$n" \
-                --remove-label "agent:in-progress" --add-label "agent:implement"
+              python3 -m scripts.fabrica.estado issue "$n" agent:implement
               transferred="$(jq -c --argjson n "$n" '. + [$n]' <<< "$transferred")"
               echo "transferred=$transferred" >> "$GITHUB_OUTPUT"
             else
-              gh issue edit "$n" \
-                --remove-label "agent:in-progress" --add-label "needs-a-human"
+              python3 -m scripts.fabrica.estado issue "$n" needs-a-human
             fi
           done
 
@@ -341,23 +337,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    permissions: {}
+    permissions:
+      contents: read
 
     env:
-      GH_TOKEN: ${{ secrets.FACTORY_PAT }}
       GH_REPO: ${{ github.repository }}
       BATCH: ${{ needs.liberar.outputs.batch }}
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: Mark unfinished tickets on failure
         env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           TRANSFERRED: ${{ needs.apply.outputs.transferred || '[]' }}
         run: |
           for n in $(jq -r --argjson done "$TRANSFERRED" '. - $done | .[]' <<< "$BATCH"); do
             gh issue view "$n" --json labels --jq '.labels[].name' \
               | grep -qx "agent:in-progress" || continue
-            gh issue edit "$n" --remove-label "agent:in-progress" --add-label "agent:blocked" || true
+            python3 -m scripts.fabrica.estado issue "$n" agent:blocked
             gh issue comment "$n" --body \
               "Explore run **failed** — [logs](${RUN_URL}). Check etapa/$n and the linked issue before retrying. Do not retry an existing branch. <!-- factory:status -->"
           done

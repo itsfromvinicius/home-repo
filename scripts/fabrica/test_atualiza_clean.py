@@ -39,7 +39,7 @@ class ConflitoComClean(AtualizaLocal):
         item["draft"] = False
         self.assertEqual(
             [chamada.kwargs for chamada in self.publicar_resolucao(head, base, novo).call_args_list],
-            [{"enviado": "true"}, {"revisar": "true"}],
+            [{"enviado": "true"}],
         )
         self.assertEqual(self.remoto(1), novo)
         item["head"]["sha"] = novo
@@ -57,7 +57,8 @@ class ConflitoComClean(AtualizaLocal):
         item["labels"] = []
         item["arquivos"] = ["docs/leia.md"]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
-        self.gh.assert_not_called()
+        self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
+        self.gh.reset_mock()
         item["arquivos"] = ["scripts/logins.py"]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
@@ -67,9 +68,7 @@ class ConflitoComClean(AtualizaLocal):
         self.cliente.prs[1].update(clean=head, estado="UNKNOWN")
         saida = self.publicar_resolucao(head, base, novo)
         self.assertEqual(self.remoto(1), novo)
-        self.assertEqual(
-            [chamada.kwargs for chamada in saida.call_args_list], [{"enviado": "true"}, {"revisar": "true"}]
-        )
+        self.assertEqual([chamada.kwargs for chamada in saida.call_args_list], [{"enviado": "true"}])
 
     def test_publicacao_nao_ignora_estado_conhecido_que_nao_e_dirty(self):
         head, base, novo = self.preparar_resolucao()
@@ -94,7 +93,7 @@ class ConflitoComClean(AtualizaLocal):
                 item["head"]["sha"] = novo
                 item["labels"] = [{"name": "agent:in-progress"}]
             elif item["labels"]:
-                self.gh.assert_not_called()
+                self.assertEqual(self.gh.call_count, 1)
                 item["labels"] = []
 
         self.gh.side_effect = [subprocess.CalledProcessError(1, "gh"), ""]
@@ -185,7 +184,8 @@ class ConflitoComClean(AtualizaLocal):
         item["head"]["sha"] = head
         pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", head)
         self.assertEqual(self.gh.call_args_list[0].args, ("pr", "edit", "1", "--add-label", "agent:blocked"))
-        self.assertEqual(1, self.gh.call_count)
+        self.assertEqual(2, self.gh.call_count)
+        self.assertIn("não conseguiu pedir revisão", self.gh.call_args.args[-1])
 
     def test_verificador_nao_libera_push_clean_com_dirty_desatualizado(self):
         head = self.abrir(1, estado="DIRTY")
