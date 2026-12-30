@@ -105,18 +105,12 @@ def _arquivo_que_chegou(sinais, exportado, chegou, agora):
         sinais.vermelho("O arquivo exportado veio estragado.")
         return
     if total and total % REDONDO == 0:
-        sinais.amarelo(
-            f"O arquivo veio com um número redondo de mensagens ({total}): pode ter cortado."
-        )
+        sinais.amarelo(f"O arquivo veio com um número redondo de mensagens ({total}): pode ter cortado.")
 
 
 def _temporarias(sinais, datas):
-    desde = (
-        f" Sem coleta desde {max(datas).astimezone(FORTALEZA):%d/%m}." if datas else ""
-    )
-    sinais.vermelho(
-        "Mensagens temporárias (90 dias): o WhatsApp Web não exporta." + desde
-    )
+    desde = f" Sem coleta desde {max(datas).astimezone(FORTALEZA):%d/%m}." if datas else ""
+    sinais.vermelho("Mensagens temporárias (90 dias): o WhatsApp Web não exporta." + desde)
 
 
 def _exportacao(sinais, rodada, conversa):
@@ -128,14 +122,8 @@ def _exportacao(sinais, rodada, conversa):
     if resultado is None:
         _sem_exportacao(sinais, rodada, arquivo, rodou)
     elif resultado.startswith("NaoLida"):
-        marcar = (
-            sinais.vermelho
-            if chegou is None or agora - chegou > NAO_ABERTA_DEMAIS
-            else sinais.amarelo
-        )
-        marcar(
-            "Há mensagem sem abrir no seu WhatsApp: a exportação ficou para a próxima."
-        )
+        marcar = sinais.vermelho if chegou is None or agora - chegou > NAO_ABERTA_DEMAIS else sinais.amarelo
+        marcar("Há mensagem sem abrir no seu WhatsApp: a exportação ficou para a próxima.")
     elif resultado.startswith("Temporarias"):
         _temporarias(sinais, conversa.datas)
     elif not resultado.startswith("ok"):
@@ -148,16 +136,8 @@ def _silencio(sinais, datas, agora):
     if not datas:
         return sinais.amarelo("Não há nenhuma mensagem guardada desta conversa.")
     ultima = max(datas)
-    dias = sorted(
-        {
-            data.astimezone(FORTALEZA).date()
-            for data in datas
-            if data > ultima - JANELA_DO_NORMAL
-        }
-    )
-    maior = max(
-        ((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0
-    )
+    dias = sorted({data.astimezone(FORTALEZA).date() for data in datas if data > ultima - JANELA_DO_NORMAL})
+    maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)
     parada = (agora.astimezone(FORTALEZA).date() - dias[-1]).days
     if parada > max(SILENCIO_MINIMO, 2 * maior):
         sinais.amarelo(f"Conversa parada há {parada} dias, mais que o normal dela.")
@@ -177,7 +157,14 @@ def _diaria(sinais, rodada, conversa):
         sinais.vermelho("Sem exportar: falta o nome desta conversa no WhatsApp.")
     elif parada:
         sinais.vermelho("O WhatsApp não é exportado há mais de um dia.")
-    elif not rodada.servico.rodando:
+    elif rodada.servico.rodando:
+        sinais.amarelo(
+            "Aguardando a vez desta conversa na exportação."
+            if resultado is None
+            else "Resultado em conferência até o fim da exportação.",
+            problema=False,
+        )
+    else:
         _exportacao(sinais, rodada, conversa)
     if resultado is None:
         return "ainda não rodou"
@@ -192,22 +179,16 @@ def _em_dia(rodada, arquivo):
 def _guardadas(persona):
     datas = {}
     for registro in guarda.ler(persona / "bruto/whatsapp.jsonl"):
-        datas.setdefault(registro.get("conversa"), []).append(
-            guarda.momento(registro["data"])
-        )
+        datas.setdefault(registro.get("conversa"), []).append(guarda.momento(registro["data"]))
     return datas
 
 
 def _geral(persona, lista, leitura_falhou, diarias):
     sinais = Sinais()
     if not (persona / "conversas.txt").exists():
-        sinais.vermelho(
-            "A lista conversas.txt não existe: o coletor não lê nenhuma conversa."
-        )
+        sinais.vermelho("A lista conversas.txt não existe: o coletor não lê nenhuma conversa.")
     elif not lista.legivel:
-        sinais.vermelho(
-            "A lista conversas.txt não está em UTF-8: o coletor não lê nenhuma conversa."
-        )
+        sinais.vermelho("A lista conversas.txt não está em UTF-8: o coletor não lê nenhuma conversa.")
     elif leitura_falhou and not diarias:
         sinais.vermelho(NAO_LEU)
     if not sinais.problema:
@@ -241,9 +222,7 @@ def montar(rodada, leitura_falhou):
         if arquivo in fora:
             sinais.vermelho("Esta conversa falta em conversas.txt: o coletor não a lê.")
         elif not lista.pode_ler(arquivo):
-            sinais.vermelho(
-                "Esta conversa está numa linha errada de conversas.txt: o coletor não a lê."
-            )
+            sinais.vermelho("Esta conversa está numa linha errada de conversas.txt: o coletor não a lê.")
         else:
             chave = f"whatsapp:{arquivo}"
             conferir_perda(sinais, (chave, len(desta)), antes, agora)
