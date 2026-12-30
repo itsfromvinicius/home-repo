@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from scripts.fabrica import lista_local
+from scripts.fabrica.regra_da_main import protecao_pela_regra
 from scripts.freios.de_fora import ler_lista
 from scripts.freios.instalar import (
     Falha,
@@ -93,7 +94,10 @@ def seguranca_ligada(slug, rodar_=rodar):
 
 
 def protecao_que_falta(slug, ramo, rodar_=rodar):
-    chamadas = chamadas_de_protecao(slug, ramo, protecao_atual(slug, ramo, rodar_), CHECKS)
+    atual = protecao_atual(slug, ramo, rodar_)
+    if atual is None:
+        atual = protecao_pela_regra(slug, ramo, CHECKS, rodar_)
+    chamadas = chamadas_de_protecao(slug, ramo, atual, CHECKS)
     return chamadas[1:] if seguranca_ligada(slug, rodar_) else chamadas
 
 
