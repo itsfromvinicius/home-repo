@@ -76,6 +76,13 @@ class Conflito(AtualizaLocal):
         self.assertEqual(len(self.avisos), 2)
         self.assertEqual(self.despachos, [])
 
+    def test_falha_anterior_do_agente_nao_esconde_o_aviso(self):
+        head = self.conflito()
+        self.cliente.prs[1]["falhou"] = (head, self.cliente.principal())
+        self.rodada()
+        self.assertEqual(len(self.avisos), 1)
+        self.assertEqual(self.despachos, [])
+
     def test_aviso_nao_segue_se_o_head_mudou_entre_as_etapas(self):
         self.conflito()
         fila = pr.preparar(self.cliente, AGORA)
@@ -93,7 +100,8 @@ class Conflito(AtualizaLocal):
 
     def test_git_inconclusivo_nao_autoriza_despacho(self):
         self.conflito()
-        for primeiro, segundo in ((128, ""), (1, "sem árvore\n")):
+        valida = arvore.git("rev-parse", "HEAD^{tree}") + "\n"
+        for primeiro, segundo in ((128, valida), (1, "sem árvore\n")):
             respostas = [subprocess.CompletedProcess([], primeiro), subprocess.CompletedProcess([], 1, segundo)]
             with patch.object(arvore, "rodar", side_effect=respostas), self.assertRaises(arvore.Recusa):
                 arvore.prever(self.cliente.prs[1]["head"]["sha"], self.raiz)
