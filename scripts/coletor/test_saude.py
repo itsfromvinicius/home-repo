@@ -31,9 +31,7 @@ class Copia(unittest.TestCase):
         self.gravar("persona/conversas.txt", "bia-chat=bia\ncaio-chat=caio\n")
         self.gravar("web/diario.txt", "bia-chat\n")
         self.gravar("web/fila.txt", "caio-chat\n")
-        lista = (self.lugares.persona / "conversas.txt").read_text().splitlines()
-        nomes = {arquivo: nome.title() for arquivo, nome in (linha.split("=") for linha in lista)}
-        self.gravar("web/nomes.json", json.dumps(nomes))
+        self.gravar("web/nomes.json", json.dumps({"bia-chat": "Bia", "caio-chat": "Caio"}))
         self.conversa("bia", [AGORA - timedelta(days=dias, hours=2) for dias in range(10)])
         self.exportacao("bia-chat", 10)
         self.zap("RESULTADO ok")
