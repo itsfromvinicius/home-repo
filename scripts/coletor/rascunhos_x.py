@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from scripts.aprender import modelo
-from scripts.coletor import candidatos_x, guarda, leitor_vps
+from scripts.coletor import candidatos_x, guarda, leitor_vps, selecao_x
 
 TETO_DO_DIA = 10
 VALE = timedelta(hours=24)
@@ -41,12 +41,12 @@ def _notas(pasta):
     return notas
 
 
-def _novos(persona, agora, vistos):
+def _novos(persona, agora, vistos, registros):
     dele = candidatos_x.interesses(persona, agora)
     notas = _notas(persona / "robo-coleta")
     novos = {}
-    for r in guarda.ler(persona / "bruto/x-robo.jsonl"):
-        numero, autor = r["id"].rsplit(":", 1)[1], str(r.get("autor", "")).lower()
+    for r in registros:
+        numero, autor = r["id"].rsplit(":", 1)[1], selecao_x.autor(r)
         if r.get("secao") != "marcados" or autor == leitor_vps.DELE or numero in vistos:
             continue
         if guarda.momento(r["data"]) + VALE < agora or notas.get(autor, 0) <= -NAO_SERVE_QUE_TIRA:
@@ -84,7 +84,10 @@ def rascunhar(persona, agora, perguntar=None):
     feito = _do_dia(pasta, dia)
     restam = {tipo: TETO_DO_DIA - sum(bool(i[tipo]) for i in feito["sininho"]) for tipo in ("reply", "quote")}
     vistos = {*feito["tentados"], *_do_dia(pasta, (hoje - timedelta(days=1)).isoformat())["tentados"]}
-    novos = _novos(persona, agora, vistos)[: max(restam.values())]
+    registros = guarda.ler(persona / "bruto/x-robo.jsonl")
+    novos = selecao_x.intercalar(
+        _novos(persona, agora, vistos, registros), feito["tentados"], registros, max(restam.values())
+    )
     if not novos:
         return 0
     pedido = PEDIDO + json.dumps(_material(persona, novos), ensure_ascii=False)

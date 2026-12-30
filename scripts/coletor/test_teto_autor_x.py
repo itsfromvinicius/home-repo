@@ -1,0 +1,52 @@
+import json
+from datetime import timedelta
+
+from scripts.coletor import rascunhos_x, test_leitor_vps
+
+
+class TetoAutor(test_leitor_vps.Base):
+    def escrever(self, *posts):
+        pasta = self.persona / "bruto"
+        pasta.mkdir(exist_ok=True)
+        bruto = [
+            {
+                "id": f"x-robo:marcados:{n}",
+                "secao": "marcados",
+                "fonte": "x-robo",
+                "visto_em": test_leitor_vps.AGORA.isoformat(),
+                "autor": autor,
+                "texto": f"agentes exemplo {n}",
+                "data": (test_leitor_vps.AGORA - timedelta(minutes=n)).isoformat(),
+            }
+            for n, autor in posts
+        ]
+        bruto.append(
+            {
+                "id": "x-robo:bookmarks:99",
+                "secao": "bookmarks",
+                "fonte": "x-robo",
+                "texto": "agentes exemplo",
+                "data": test_leitor_vps.AGORA.isoformat(),
+            }
+        )
+        (pasta / "x-robo.jsonl").write_text("".join(json.dumps(post) + "\n" for post in bruto), encoding="utf-8")
+
+    def receber(self, pedido):
+        self.enviados = [int(p["texto"].split()[-1]) for p in json.loads(pedido[pedido.index('{"voz"') :])["posts"]]
+        return '{"rascunhos": []}'
+
+    def test_intercala_por_autor_antes_de_enviar_e_conserva_a_ordem_em_cada_autor(self):
+        self.escrever((1, "Ana"), (2, "ana"), (3, "ANA"), (4, "bia"), (5, "bia"), (6, "caio"))
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, [1, 4, 6, 2, 5])
+
+    def test_tentativas_sem_rascunho_contam_no_dia_e_lote_sem_vaga_nao_chama_modelo(self):
+        agora = test_leitor_vps.AGORA
+        self.escrever((1, "ana"))
+        rascunhos_x.rascunhar(self.persona, agora, self.receber)
+        self.escrever((1, "ana"), (2, "Ana"), (3, "ana"), (4, "bia"))
+        rascunhos_x.rascunhar(self.persona, agora, self.receber)
+        self.assertEqual(self.enviados, [4, 2])
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, agora, self.fail), 0)
+        dia = self.persona / "robo-coleta/rascunhos/2026-12-27.json"
+        self.assertEqual(json.loads(dia.read_text())["tentados"], ["1", "4", "2"])
