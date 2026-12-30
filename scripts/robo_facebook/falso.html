@@ -29,7 +29,10 @@ const mostrar = post => {
   if (sozinho) {
     artigo.insertAdjacentHTML("beforeend", '<button>Actions for this post</button>')
     artigo.querySelector("button").onclick = () => {
-      artigo.insertAdjacentHTML("beforeend", '<div role="menu"><button role="menuitem">Delete post</button></div>')
+      const excluir = falha === "lixeira" ? "Mover para a lixeira" : "Delete post"
+      artigo.insertAdjacentHTML("beforeend", `<div role="menu"><button role="menuitem">${excluir}</button><button role="menuitem">Edit post</button></div>`)
+      document.onkeydown = e => { if (e.key === "Escape") artigo.querySelector("[role=menu]")?.remove() }
+      artigo.querySelector("[role=menu]").addEventListener("click", () => document.title = "selecionou")
       artigo.querySelector("[role=menuitem]").onclick = () => {
         if (falha === "sem_dialogo") return
         artigo.insertAdjacentHTML("afterend", '<div role="dialog"><h2>Delete post?</h2><button>Delete</button></div>')

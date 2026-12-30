@@ -196,7 +196,7 @@ class Travas(Base):
             comando = ["apagar", "a", self.selo()]
             self.assertIn("APAGADO", __main__.main(comando))
             self.assertIn("RECUSADO", __main__.main(comando))
-        criar.assert_any_call(pasta, mode=0o700)
+        criar.assert_any_call(pasta, mode=0o700, parents=True, exist_ok=True)
         abrir.assert_called_once_with(self.pagina, self.link, pasta / "1-antes.png")
         self.assertEqual(
             perfil.call_args_list, [call(self.pagina, self.robo, self.alvo, antes=a) for a in (True, False)]
@@ -208,11 +208,40 @@ class Travas(Base):
         self.assertEqual(pasta.stat().st_mode & 0o777, 0o700)
         self.assertIn("Sem login não provado", (pasta / "resultado.txt").read_text())
 
-    def test_interrupcao_nao_repete(self):
+    def test_antes_do_clique_nao_gasta_a_tentativa(self):
         (self.casa / postar.PARAR).touch()
-        self.assertIn("robô parado", apagar.remover(self.robo, "a", self.selo()))
-        self.assertIn("RECUSADO", apagar.remover(self.robo, "a", self.selo()))
-        self.assertEqual(len(self.avisos), 1)
+        for _ in range(2):
+            self.assertIn("NADA FEITO: robô parado", apagar.remover(self.robo, "a", self.selo()))
+        self.assertFalse((self.casa / "exclusoes/a/confirmar").exists())
+
+    def test_falha_ao_marcar_e_queda_antes_do_clique(self):
+        self.pagina.get_by_role.return_value.count.return_value = 0
+        botao = self.artigo.filter.return_value.get_by_role.return_value
+        marca = self.casa / "exclusoes/a/confirmar"
+        gravar = type(marca).touch
+
+        def cair(arquivo, **opcoes):
+            self.assertEqual(opcoes, {"exist_ok": False})
+            gravar(arquivo, **opcoes)
+            raise SystemExit
+
+        with (
+            patch.object(apagar, "_perfil"),
+            patch.object(apagar, "_post"),
+            patch.object(tela, "sem_aviso"),
+            patch.object(tela, "abrir_o_post"),
+        ):
+            botao.is_enabled.return_value = False
+            self.assertIn("NADA FEITO: confirmação desativada", apagar.remover(self.robo, "a", self.selo()))
+            botao.is_enabled.return_value = True
+            with patch.object(type(marca), "touch", side_effect=OSError):
+                self.assertIn("NADA FEITO: OSError", apagar.remover(self.robo, "a", self.selo()))
+            self.assertFalse(marca.exists())
+            with patch.object(type(marca), "touch", autospec=True, side_effect=cair), self.assertRaises(SystemExit):
+                apagar.remover(self.robo, "a", self.selo())
+            self.assertTrue(marca.exists())
+            self.assertIn("RECUSADO", apagar.remover(self.robo, "a", self.selo()))
+        botao.click.assert_not_called()
 
 
 @unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
@@ -233,6 +262,8 @@ class Exclusao(Base):
         try:
             yield pagina
         finally:
+            self.titulo = pagina.title()
+            self.menus = pagina.get_by_role("menu").count()
             pagina.close()
 
     def setUp(self):
@@ -247,7 +278,11 @@ class Exclusao(Base):
 
     def remover(self):
         resultado = apagar.remover(self.robo, "a", self.selo())
-        self.assertIn("não repetir", apagar.remover(self.robo, "a", self.selo()))
+        if self.falso.exclusoes:
+            self.assertIn("não repetir", apagar.remover(self.robo, "a", self.selo()))
+        else:
+            self.assertTrue(resultado.startswith("NADA FEITO:"), resultado)
+            self.assertFalse((self.casa / "exclusoes/a/confirmar").exists())
         return resultado
 
     def test_so_o_post_do_recibo_e_provas_na_mesma_sessao(self):
@@ -269,7 +304,7 @@ class Exclusao(Base):
 
     def test_perfil_errado(self):
         self.falso.falha = "outra_conta"
-        self.assertIn("NÃO SEI", self.remover())
+        self.assertIn("NADA FEITO", self.remover())
         self.assertFalse(self.falso.exclusoes)
         self.assertTrue((self.casa / postar.PARADO).exists())
 
@@ -285,8 +320,25 @@ class Exclusao(Base):
 
     def test_sem_confirmacao_nao_clica(self):
         self.falso.falha = "sem_dialogo"
-        self.assertIn("NÃO SEI", self.remover())
+        self.assertIn("NADA FEITO", self.remover())
         self.assertFalse(self.falso.exclusoes)
+        self.falso.falha = ""
+        self.assertIn("APAGADO", self.remover())
+
+    def test_menu_nao_escolhe_nem_com_lixeira(self):
+        for falha, opcao, inicio in (("", "Delete post", "MENU:"), ("lixeira", "Mover para a lixeira", "NADA FEITO:")):
+            self.falso.falha = falha
+            with patch.object(postar, "Robo", return_value=self.robo):
+                resultado = __main__.main(["menu"])
+            self.assertTrue(resultado.startswith(inicio), resultado)
+            self.assertEqual(resultado.splitlines()[1:], [opcao, "Edit post"])
+            self.assertEqual(self.menus, 0)
+            self.assertNotEqual(self.titulo, "selecionou")
+            self.assertFalse(self.falso.exclusoes)
+            self.assertEqual(len(self.falso.envios), 1)
+        self.assertFalse((self.casa / "exclusoes").exists())
+        self.assertIn("NADA FEITO", self.remover())
+        self.assertNotEqual(self.titulo, "selecionou")
 
     def test_exclusao_sem_prova_do_link_nao_repete(self):
         self.falso.falha = "sem_prova"

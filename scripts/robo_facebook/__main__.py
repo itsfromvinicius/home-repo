@@ -6,6 +6,7 @@ USO = """Robô do perfil pessoal do Facebook.
 
 O post fica em ~/video-dados/robo-facebook/posts/<nome>.json: texto, publico e anexos.
 
+python -m scripts.robo_facebook menu                          lê opções e fecha sem escolher
 python -m scripts.robo_facebook ver <nome>                     mostra o que vai sair e o selo
 python -m scripts.robo_facebook ensaio <nome>                  monta e confere, sem publicar
 python -m scripts.robo_facebook agora <nome> <selo> [--esperar]
@@ -24,6 +25,7 @@ def _ver(robo, nome):
 def main(argumentos):
     robo = postar.Robo()
     comandos = {
+        ("menu", 1): lambda: apagar.menu(robo),
         ("ver", 2): lambda nome: _ver(robo, nome),
         ("ensaio", 2): lambda nome: postar.ensaiar(robo, nome),
         ("agora", 3): lambda nome, selo: postar.enviar(robo, nome, selo),
@@ -43,6 +45,8 @@ def executar():
     try:
         resultado = main(sys.argv[1:])
         print(resultado)
+        if resultado.startswith("NADA FEITO:"):
+            return sys.exit(1)
         if sys.argv[1:2] == ["apagar"] and not resultado.startswith("APAGADO"):
             sys.exit(2 if resultado.startswith("NÃO SEI") else 1)
     except pedido.Recusado as erro:
