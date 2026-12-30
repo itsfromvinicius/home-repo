@@ -8,6 +8,7 @@ from pathlib import Path
 from scripts.freios.de_fora import DONO_DA_FABRICA
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 from scripts.freios.instalar import Falha
+from scripts.freios.registro_da_pr import ler_categorias
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -51,8 +52,8 @@ def projetos():
     }
 
 
-def categorias():
-    return json.loads((RAIZ / "scripts/freios/categorias.json").read_text(encoding="utf-8"))
+def agora():
+    return f"{dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
 
 
 def limites_do_dia(dia):
@@ -195,7 +196,12 @@ def entregas_sem_pedido(entregas):
     return ["", f"## Entregas sem pedido: {contagem(soltas)}", "", *(lista_de_entregas(soltas) or ["nenhum"])]
 
 
-def texto(dia, lidos, ilegiveis, validas):
+def avisos(terminou, ilegiveis):
+    parcial = [] if terminou else ["Dia ainda não terminou em Fortaleza: a contagem é parcial."]
+    return parcial + [f"{nome}: sem leitura ({motivo}); não é zero." for nome, motivo in sorted(ilegiveis.items())]
+
+
+def texto(dia, lidos, ressalvas, validas):
     entregas = [
         entrega(nome, projeto["slug"], pr, validas) for nome, projeto in sorted(lidos.items()) for pr in projeto["prs"]
     ]
@@ -204,7 +210,7 @@ def texto(dia, lidos, ilegiveis, validas):
         "",
         f"{contagem(entregas)}. Linhas somadas e apagadas, sem arquivos de trava.",
         "Instalado: sem dado. Usado: sem dado. Efeito: sem dado.",
-        *(f"{nome}: sem leitura ({motivo}); não é zero." for nome, motivo in sorted(ilegiveis.items())),
+        *ressalvas,
     ]
     for titulo, campo in (("projeto", "projeto"), ("frente", "frente"), ("tipo", "tipo")):
         saida += vista(titulo, campo, entregas, lidos if campo == "projeto" else ())
@@ -212,4 +218,7 @@ def texto(dia, lidos, ilegiveis, validas):
 
 
 def gerar(dia):
-    return texto(dia, *ler_tudo(*limites_do_dia(dia)), categorias())
+    inicio, fim = limites_do_dia(dia)
+    terminou = agora() >= fim
+    lidos, ilegiveis = ler_tudo(inicio, fim)
+    return texto(dia, lidos, avisos(terminou, ilegiveis), ler_categorias())

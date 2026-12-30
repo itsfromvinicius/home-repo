@@ -88,11 +88,12 @@ class GitHubFalso:
         return next(item for item in self.prs[self.repositorio] if item["number"] == numero)["arquivos"]
 
 
-def rodar(dia="2026-12-27", cliente=GitHubFalso):
+def rodar(dia="2026-12-27", cliente=GitHubFalso, agora="2026-12-30T12:00:00Z"):
     saida, erros = io.StringIO(), io.StringIO()
     with (
         mock.patch.object(changelog, "Cliente", cliente),
         mock.patch.object(changelog, "POR_PAGINA", 2),
+        mock.patch.object(changelog, "agora", return_value=agora),
         contextlib.redirect_stdout(saida),
         contextlib.redirect_stderr(erros),
     ):
@@ -183,6 +184,11 @@ class ChangelogTest(unittest.TestCase):
         self.assertIn("### PerpetualMiner: 0 entregas, 0 linhas", secao(texto, "Por projeto"))
         self.assertNotIn("### Nova-AI", texto)
         self.assertIn("nenhum", secao(texto, "Pedidos sem entrega"))
+
+    def test_dia_que_nao_terminou_sai_marcado_como_parcial(self):
+        aviso = "Dia ainda não terminou em Fortaleza: a contagem é parcial."
+        self.assertIn(aviso, rodar(agora="2026-12-28T02:59:59Z")[1])
+        self.assertNotIn(aviso, rodar(agora="2026-12-28T03:00:00Z")[1])
 
     def test_nenhum_repo_legivel_falha_sem_inventar_changelog(self):
         class Fora(GitHubFalso):
