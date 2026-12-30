@@ -144,6 +144,18 @@ class Arquitetura(Frente):
                 self.assertEqual((2, ""), (codigo, saida))
                 self.assertIn("recusado: scripts/freios/fronteiras.json: mapa inválido", erro)
 
+    def test_mapa_com_secoes_de_menos_ou_de_mais_e_aceito(self):
+        for mapa in ({}, {"entradas": {"scripts/x": []}}, {"prefixos_js": {"web/x": []}}, {"extra": 3}):
+            with self.subTest(mapa=mapa):
+                self.escrever({"scripts/freios/fronteiras.json": json.dumps(mapa)})
+                saida = self.arquitetura("scripts/x/porta.py")
+                self.assertIn("scripts/x/porta.py: módulo scripts/x, não é entrada pública", saida)
+
+    def test_sem_mapa_a_fronteira_fica_inconclusiva(self):
+        (self.raiz / "scripts/freios/fronteiras.json").unlink()
+        saida = self.arquitetura("scripts/x/porta.py")
+        self.assertIn("scripts/x/porta.py: inconclusivo, sem scripts/freios/fronteiras.json", saida)
+
     def test_cenario_de_guia_nao_traz_arquitetura(self):
         self.assertNotIn("Sobreposição", self.laudo("docs/copia.md"))
 
