@@ -5,10 +5,23 @@ import { claudeAgent, idleTimeoutSeconds, writeJson } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { explorePlanSchema } from "./plan-schema";
+import { signals } from "./tools";
+
+const options = { agent: claudeAgent("analysis") };
+const agent = options.agent;
+const number = process.env.EXPLORE_NUMBER;
+if (number && process.send) {
+  const parse = agent.parseStreamLine.bind(agent);
+  agent.parseStreamLine = (line) => {
+    for (const signal of signals(line)) process.send!(signal);
+    return parse(line);
+  };
+}
 
 const result = await runWithExtraction({
   name: "explore",
-  agent: claudeAgent("analysis"),
+  agent,
+  promptArgs: { NUMBER: number },
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
@@ -17,4 +30,5 @@ const result = await runWithExtraction({
   extractionPrompt: extractionPrompt("plan", explorePlanSchema),
 });
 
-writeJson("plan.json", result.output);
+if (process.send) process.send({ plan: result.output });
+else writeJson("plan.json", result.output);

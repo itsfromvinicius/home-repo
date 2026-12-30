@@ -18,6 +18,10 @@ class Recusa(Exception):
     pass
 
 
+class Segredo(Recusa):
+    pass
+
+
 def git(*args):
     comando = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
     return subprocess.run(
@@ -29,7 +33,7 @@ def exigir_sem_segredo(nome, texto):
     for linha in texto.split("\n"):
         tipo = achar_na_linha(linha)
         if tipo:
-            raise Recusa(f"{nome}: parece {tipo} (o valor não é mostrado)")
+            raise Segredo(f"{nome}: parece {tipo} (o valor não é mostrado)")
 
 
 def conferir_commits(base, novo):
