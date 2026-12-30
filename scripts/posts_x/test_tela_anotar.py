@@ -51,6 +51,11 @@ class Anotar(Tela):
         self.ve('[data-a="mandarNotas"]', f"Mandar {quantas} e refazer")
         self.tocar("mandarNotas")
 
+    def aviso_sobre_a_cabeca(self):
+        self.pagina.wait_for_function("!document.querySelector('#app').inert")
+        aviso, cabeca = (self.pagina.locator(s).bounding_box() for s in ("#aviso", ".cabeca"))
+        self.assertAlmostEqual(aviso["y"], cabeca["y"] + 1, delta=1)
+
     def tres(self):
         self.anotar(LINHAS[0], "gancho fraco aqui")
         self.anotar(LINHAS[1], "não entendi esta")
@@ -137,6 +142,7 @@ class NoCelular(Anotar):
         self.desligar()
         self.tocar("mandarNotas")
         self.aviso("na fila deste aparelho")
+        self.aviso_sobre_a_cabeca()
         self.assertEqual(self.notas(), [])
         self.ligar(porta)
         self.pagina.evaluate("dispatchEvent(new Event('online'))")
@@ -173,6 +179,7 @@ class NoCelular(Anotar):
         self.assertEqual(self.estado_na_fila(), "marcado")
         self.cabe("46-marcado-com-nota")
         self.mandar_com_releitura_pendente()
+        self.aviso_sobre_a_cabeca()
         self.assertEqual((self.estado_na_fila(), self.dados()["estado"]), (None, "mudando"))
 
     def mandar_com_releitura_pendente(self, falhar=False):

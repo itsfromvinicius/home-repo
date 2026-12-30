@@ -132,6 +132,7 @@ function devolverTela(acao, id) {
   $("#app").inert = false;
   if (S.foco === id && !FICA.includes(acao)) S.foco = null;
   pintar();
+  encaixarAviso();
 }
 async function fazer(acao, corpo, fim, antesDeReler) {
   fecharFolha();
