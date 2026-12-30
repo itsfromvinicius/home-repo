@@ -36,8 +36,37 @@ class Verde(unittest.TestCase):
             self.pr.etiquetas = {nome}
             self.conferir(False, nome)
         self.pr.etiquetas = set()
-        for porta in ("", "Door: one-way", "Door: two-way\nDoor: one-way"):
+        for porta in ("", "Door: outra", "Door: two-way\nDoor: one-way"):
             self.pr.corpo = porta
+            self.conferir(False, "Door")
+
+    def test_one_way_so_com_sim_oficial_do_head(self):
+        self.pr.corpo = "Door: one-way"
+        motivo = "one-way: falta o Sim do dono neste head"
+        pedido = registro(HEAD)["body"].replace("pessoa: não", "pessoa: sim\nSim do dono: autorizo")
+        oficial = "Registro de revisão independente\n\n" + pedido
+        for caso, registros in (
+            ("sem sim", []),
+            ("comentário", [oficial]),
+            ("fora do registro", [registro_datado(dict(registro(HEAD), body=pedido, commit_id=HEAD))]),
+            ("head antigo", [registro_datado(dict(registro(HEAD), body=oficial, commit_id="c" * 40))]),
+        ):
+            with self.subTest(caso=caso):
+                self.pr.registros = registros
+                self.assertEqual(regra.decidir(self.pr), (False, motivo))
+        revisao = dict(registro(HEAD), body=oficial, commit_id=HEAD)
+        self.pr.registros = [registro_datado(revisao)]
+        self.conferir(True)
+        self.api.pr["body"] = self.api.pr["body"].replace("Door:** two-way", "Door:** one-way")
+        self.assertFalse(self.auto())
+        self.api.revisoes = [revisao]
+        self.assertIn("--auto", self.auto())
+        for nome in ("needs-a-human", "agent:blocked"):
+            self.pr.etiquetas = {nome}
+            self.conferir(False, nome)
+        self.pr.etiquetas = set()
+        for corpo in ("", "Door: one-way\nDoor: one-way", "Door: one-way\nDoor: two-way"):
+            self.pr.corpo = corpo
             self.conferir(False, "Door")
 
     def test_grave_e_a_propria_lista(self):
