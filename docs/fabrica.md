@@ -28,7 +28,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - Teto de execuções por dia: variável `FABRICA_TETO`, 20 sem ela.
 - O porteiro (`scripts/fabrica/porteiro.py`) exige escrita de quem pôs a etiqueta e de quem escreveu a issue ou a PR, pelo id da conta. Fork, execução repetida e PR para outra base ficam fora. Comentário de quem não escreve no repositório não chega ao agente.
 - Cada fluxo tem jobs separados. O do agente só lê o repositório e não tem o `FACTORY_PAT`. Os commits passam por `git bundle` a um job limpo, que recusa mudança em `.github/`, histórico reescrito e segredo (`scripts/fabrica/entrega.py`), e só então empurra.
-- A revisão automática só admite mudanças em `scripts/` e `docs/`, inclusive no nome antigo. Alterações em `.github/` ficam para revisão manual do chief.
+- A revisão automática só admite mudanças em `scripts/` e `docs/`, inclusive no nome antigo. O chief revisa `.github/` manualmente.
 - O preparo, o programa e as regras da revisão vêm da principal. O agente lê e testa a proposta em outra árvore, sem chave de escrita. Outro job publica e registra. Instruções, documentos de `docs/agents/`, freios, mutação e links simbólicos novos ou alterados exigem revisão manual. O conserto continua sem editar a própria Fábrica.
 - O workflow que arma auto-merge usa `pull_request`, porque o GitHub barra `pull_request_target` em repositório público. Ele abre só a principal e não roda código da PR; o YAML vem do ramo, então mudar esse arquivo é caminho grave.
 
