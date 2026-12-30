@@ -19,8 +19,9 @@ The domain must already resolve to this server (or through the Cloudflare proxy)
 def login(profile):
     prof = json.load(open(os.path.expanduser("~/.config/aapanel/servers/%s.json" % profile)))
     base, ent = AaPanel._split_login_url(prof["url"])
-    p = AaPanel(base, ent, (prof["user"], Path(prof["password_file"]).read_text()),
-                AaPanel.fetch_fingerprint(prof["url"])).login()
+    p = AaPanel(
+        base, ent, (prof["user"], Path(prof["password_file"]).read_text()), AaPanel.fetch_fingerprint(prof["url"])
+    ).login()
     h = {"X-Requested-With": "XMLHttpRequest"}
     if p.http_token:
         h["X-Http-Token"] = p.http_token
@@ -50,17 +51,36 @@ def cmd_ensure(p, h, dom, s):
         print("site exists id=%s" % s["id"])
         return
     webname = json.dumps({"domain": dom, "domainlist": ["www." + dom], "count": 0})
-    r = post(p, h, "/site?action=AddSite", {
-        "webname": webname, "path": "/www/wwwroot/" + dom, "type_id": 0, "type": "PHP",
-        "version": "00", "port": 80, "ps": "buy-domain skill", "ftp": "false", "sql": "false", "codeing": "utf8"})
+    r = post(
+        p,
+        h,
+        "/site?action=AddSite",
+        {
+            "webname": webname,
+            "path": "/www/wwwroot/" + dom,
+            "type_id": 0,
+            "type": "PHP",
+            "version": "00",
+            "port": 80,
+            "ps": "buy-domain skill",
+            "ftp": "false",
+            "sql": "false",
+            "codeing": "utf8",
+        },
+    )
     print("created" if r.get("siteStatus") else "FAILED %s" % json.dumps(r)[:300])
 
 
 def cmd_cert(p, h, dom, s):
     if not s:
         sys.exit("no site %s: run ensure first" % dom)
-    d = {"domains": json.dumps([dom, "www." + dom]), "auth_type": "http", "auth_to": "/www/wwwroot/" + dom,
-         "auto_wildcard": "0", "id": str(s["id"])}
+    d = {
+        "domains": json.dumps([dom, "www." + dom]),
+        "auth_type": "http",
+        "auth_to": "/www/wwwroot/" + dom,
+        "auto_wildcard": "0",
+        "id": str(s["id"]),
+    }
     r = post(p, h, "/acme?action=apply_cert_api", d)
     if not r.get("cert"):
         sys.exit("certificate not issued: %s" % json.dumps(r)[:300])

@@ -2,6 +2,8 @@ import os
 import re
 import subprocess
 import unittest
+from itertools import product
+from unittest import mock
 
 from scripts.freios.test_ganchos import EMAIL_DO_DONO, SH, clone_novo
 
@@ -127,6 +129,26 @@ SEM_CONFLITO = ["merge", "pull", "rebase", "rebase --apply", "cherry-pick", "squ
 
 @unittest.skipUnless(SH, "sh é necessário")
 class BarradoNaSequencia(unittest.TestCase):
+    def test_cobertura_dos_nomes_na_sequencia(self):
+        casos = ("ausente", "vazia", "bloqueio", "legitimo")
+        for nome, caso in product(("merge", "rebase", "rebase --apply"), casos):
+            with self.subTest(nome=nome, caso=caso):
+                clone = Clone(self)
+                clone.ramos("Zeta92" if caso == "bloqueio" else "Zeta920")
+                lista = clone.repo.raiz / ".git" / "lista-local"
+                if caso != "ausente":
+                    lista.write_bytes(b"" if caso == "vazia" else "Zeta92".encode("utf-8-sig"))
+                with mock.patch.dict(os.environ, {"FREIOS_NOMES": str(lista)}):
+                    codigo, saida = operacao(clone, nome)
+                self.assertEqual("cobertura parcial" in saida, caso in ("ausente", "vazia"), saida)
+                self.assertNotIn(str(lista), saida)
+                self.assertNotIn("Zeta92", saida)
+                if caso == "bloqueio":
+                    self.assertNotEqual(codigo, 0, saida)
+                    self.assertIn("dado.txt:1", saida)
+                else:
+                    self.assertEqual(codigo, 0, saida)
+
     def test_segredo_e_dado_pessoal_sao_barrados_sem_conflito(self):
         for nome in SEM_CONFLITO:
             for ruim in (SEGREDO, PESSOAL):

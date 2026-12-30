@@ -5,6 +5,8 @@ on:
     workflows:
       - Agent — Review A Pull Request
       - Agent — Fix A Pull Request
+      - Freios
+      - Registro da PR
     types: [completed]
   pull_request:
     branches: [main]
@@ -16,14 +18,14 @@ permissions:
 jobs:
   next-step:
     concurrency:
-      group: agent-loop-${{ github.event.pull_request.number || github.event.workflow_run.head_branch }}-${{ github.event.action }}
+      group: agent-loop-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
       cancel-in-progress: false
     if: >-
       (github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name == github.repository)
       || (vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
         && github.event.workflow_run.head_repository.full_name == github.repository
-        && github.event.workflow_run.event == 'pull_request'
+        && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review')
         && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -32,7 +34,8 @@ jobs:
       actions: read
       contents: read
       issues: read
-      pull-requests: read
+      pull-requests: write
+      checks: read
 
     steps:
       - name: Checkout
@@ -45,7 +48,7 @@ jobs:
       - name: Decide and take the next step
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          MUTACAO_PAT: ${{ secrets.FACTORY_PAT }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           FLUXO: ${{ github.event.workflow_run.path }}

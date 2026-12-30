@@ -58,8 +58,19 @@ class Verde(unittest.TestCase):
         self.pr.registros = [registro_datado(revisao)]
         self.conferir(True)
         self.api.pr["body"] = self.api.pr["body"].replace("Door:** two-way", "Door:** one-way")
-        self.assertFalse(self.auto())
-        self.api.revisoes = [revisao]
+        antigo = "c" * 40
+        anterior = dict(revisao, commit_id=antigo, body=oficial.replace(HEAD, antigo))
+        achado = dict(registro(HEAD, achado="x"), commit_id=HEAD, submitted_at="2027-01-02T00:00:00Z")
+        for caso, pareceres in (
+            ("sem sim", self.api.revisoes),
+            ("sim antigo", [anterior]),
+            ("FINDINGS posterior", [revisao, achado]),
+            ("CLEAN posterior sem sim", [revisao, *self.api.revisoes]),
+        ):
+            with self.subTest(caso=caso):
+                self.api.revisoes = pareceres
+                self.assertEqual(self.auto(), ("pr", "edit", "12", "--add-label", "needs-a-human"))
+        self.api.revisoes = [revisao, anterior]
         self.assertIn("--auto", self.auto())
         for nome in ("needs-a-human", "agent:blocked"):
             self.pr.etiquetas = {nome}

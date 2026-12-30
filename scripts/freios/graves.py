@@ -21,6 +21,7 @@ GRAVES = (
     "scripts/fabrica/ligar_agente.py",
     "scripts/fabrica/lista.json",
     "scripts/fabrica/passo.py",
+    "scripts/fabrica/paradas.py",
     "scripts/fabrica/porta.py",
     "scripts/fabrica/porta_crew.py",
     "scripts/fabrica/agente.py",
