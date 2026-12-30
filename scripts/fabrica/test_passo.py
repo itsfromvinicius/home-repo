@@ -215,6 +215,14 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
         self.assertEqual([("pr", "edit", "12", "--add-label", "agent:review")], github.efeitos)
         self.assertEqual([{"name": "agent:review"}], github.pedir("GET", "pulls/12")["labels"])
 
+    def test_revisao_nao_e_pedida_com_a_resposta_trocada(self):
+        for nome in ("autorização retirada", "SHA novo"):
+            with self.subTest(nome):
+                github = simulado(revisoes=[])
+                github.trocar_depois(DECIDIU, MUDANCAS[nome])
+                self.operar(github)
+                self.assertEqual([], github.efeitos)
+
 
 class EnsaioDoAvisoDeParada(Ensaios, unittest.TestCase):
     def operar(self, github):
