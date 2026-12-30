@@ -18,7 +18,7 @@ O push não roda nada: cada verificação fica no commit, em até 3 s, ou no CI,
 
 Rode `python -m scripts.freios.registrar_na_pr prova --pr N --head SHA --cobertura total --nota arquivo.md` primeiro sem publicar. A nota não deve criar seções de nível 1 ou 2, repetir o título da prova nem incluir o rodapé. O comando acrescenta `<!-- fim-da-prova-real -->` em linha própria. Tudo abaixo desse limite fica intacto.
 
-Se a prova antiga não tiver esse limite, o comando reconhece a marca de cobertura, o Head e até uma linha de nota antes do rodapé ou da próxima seção. Quando houver dúvida, confira à mão e ponha o marcador entre a nota e o conteúdo que deve ficar. Repita o ensaio. Com `--publicar`, o comando relê o commit e o corpo antes de gravar. Se alguém editar nesse intervalo, refaça o ensaio. A releitura não bloqueia uma edição simultânea durante o envio.
+Se a prova antiga não tiver esse limite, o comando reconhece a marca de cobertura, o Head e até uma linha de nota antes do rodapé ou da próxima seção. Uma prova parcial antiga podia sair sem nota. Se houver prosa depois do Head, o editor exige o marcador. Quando houver dúvida, confira à mão e ponha o marcador entre a nota e o conteúdo que deve ficar. Repita o ensaio. Com `--publicar`, o comando relê o commit e o corpo antes de gravar. Se alguém editar nesse intervalo, refaça o ensaio. A releitura não bloqueia uma edição simultânea durante o envio.
 
 ## Testes do X no navegador
 

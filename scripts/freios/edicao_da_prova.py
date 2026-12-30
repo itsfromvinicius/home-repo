@@ -41,6 +41,8 @@ def fim_antigo(linhas, inicio, limite, originais):
     heads = valores_de([linhas[i].texto for i in conteudo], "Head")
     if len(heads) == 1 and 2 <= len(conteudo) <= 3:
         marca, head = (linhas[i].crua.strip() for i in conteudo[:2])
+        if marca == "BLOQUEADA-parcial" and len(conteudo) > 2:
+            raise ProvaAmbigua(f"a nota parcial era opcional; indique o fim da prova com {FIM}")
         if marca in (registro.FRASE, "BLOQUEADA-parcial", registro.PROVA_DEPOIS) and re.fullmatch(
             r"Head: [0-9a-f]{40}", head
         ):

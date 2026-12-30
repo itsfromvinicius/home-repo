@@ -248,6 +248,18 @@ class AtualizarProva(unittest.TestCase):
         self.assertNotIn("Outra linha antiga.", corpo)
         self.assertTrue(corpo.endswith(self.FIM + fim))
 
+    def test_parcial_antiga_com_prosa_sem_marcador_nao_grava(self):
+        antiga = f"## Prova real\n\nBLOQUEADA-parcial\nHead: {OUTRO}"
+        for separador in ("\n", "\n\n"):
+            for inicio, fim in ((Prova.ALTA, ""), ("Atenção: ALTA\n", f"\n{FECHA}\n{CATEGORIA}")):
+                with self.subTest(separador=separador, fim=fim):
+                    corpo = inicio + antiga + separador + "Preservar o histórico." + fim
+                    cliente = ClienteFalso(corpo, [revisao(HEAD)])
+                    codigo, saida = self.publicar(cliente)
+                    self.assertEqual(cliente.escritas, [])
+                    self.assertEqual(codigo, 1)
+                    self.assertIn(self.FIM, saida)
+
     def test_recusa_limite_duvidoso_antes_de_escrever(self):
         antiga = prova(OUTRO)
         for trecho in (
