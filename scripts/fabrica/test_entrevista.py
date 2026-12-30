@@ -58,6 +58,32 @@ class Entrevista(unittest.TestCase):
             corpo["body"],
         )
 
+    def test_correcao_apos_queda_diverge_sem_substituir_a_decisao(self):
+        self.github.interromper_apos_gravar()
+        with self.assertRaises(Interrompido):
+            self.retomar()
+        original = self.resposta
+        for campo in ("intencao", "limite", "prova"):
+            with self.subTest(campo=campo):
+                self.resposta = original._replace(**{campo: "Outro texto"})
+                self.assertEqual(self.retomar(), "divergente")
+                self.assertEqual(self.retomar(), "divergente")
+        self.resposta = original
+        self.assertEqual(self.retomar(), "registrada")
+        self.assertEqual(len(self.github.efeitos), 1)
+
+    def test_compara_o_comentario_inteiro_exceto_espaco_final(self):
+        self.resposta = self.resposta._replace(prova="CSV com totais  ")
+        self.assertEqual(self.retomar(), "registrada")
+        comentario = self.github.recursos[COMENTARIOS][0]
+        comentario["body"] = comentario["body"].rstrip()
+        self.assertEqual(self.retomar(), "registrada")
+        comentario["body"] += " \n"
+        self.assertEqual(self.retomar(), "registrada")
+        comentario["body"] = comentario["body"].replace("## Decisão", "## Outra decisão")
+        self.assertEqual(self.retomar(), "divergente")
+        self.assertEqual(len(self.github.efeitos), 1)
+
     def test_so_aceita_recibo_da_entrevista_isolada_atual(self):
         for campo, valor in [
             ("contrato", 1),

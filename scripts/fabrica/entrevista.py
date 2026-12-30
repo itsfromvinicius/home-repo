@@ -45,11 +45,12 @@ def _publicar(cliente, numero, decisao):
     if versao(pedido) != decisao.versao:
         return "recusada"
     marca = f"<!-- entrevista:{numero}:{decisao.versao} -->"
-    if do_robo(comentarios, marca):
-        return "registrada"
     texto = (
         f"{marca}\n## Decisão da entrevista\n\nIntenção: {decisao.intencao}\n\n"
         f"Limite: {decisao.limite}\n\nProva esperada: {decisao.prova}"
     )
+    anterior = do_robo(comentarios, marca)
+    if anterior:
+        return "registrada" if anterior["body"].rstrip() == texto.rstrip() else "divergente"
     cliente.pedir("POST", rota, {"body": texto})
     return "registrada"

@@ -9,7 +9,8 @@
 |---|---|
 | `aguardando` | o recibo espera resposta, ou falta intenção, limite ou prova; nada é gravado |
 | `recusada` | recibo de outra etapa, pedido ou contrato, ou título e corpo que mudaram; nada é gravado |
-| `registrada` | a decisão desta versão está no pedido, comentada agora ou antes |
+| `registrada` | a decisão desta versão foi publicada agora ou o comentário inteiro já coincide, ignorando espaços em branco no fim do corpo |
+| `divergente` | o comentário do robô para a mesma versão tem conteúdo diferente; nada é publicado ou sobrescrito |
 
 Texto que parece segredo ou usa campo reservado levanta `Recusa`, antes de qualquer leitura ou gravação.
 
@@ -17,4 +18,4 @@ Texto que parece segredo ou usa campo reservado levanta `Recusa`, antes de qualq
 
 - Serialize por pedido: dois eventos ao mesmo tempo podem comentar duas vezes.
 - Comente como `github-actions[bot]`. A marca de outro autor não vale, então outra conta repetiria o comentário.
-- Uma segunda resposta para a mesma versão não substitui a primeira.
+- Ao receber `divergente`, mostre a diferença e peça confirmação em uma nova versão do pedido. A primeira decisão permanece intacta.
