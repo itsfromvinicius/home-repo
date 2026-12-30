@@ -46,7 +46,6 @@ class Ciclo(unittest.TestCase):
         self.api.execucoes["agent-review.yml"] = []
         self.gh = self.enterContext(patch.object(passo, "exigir"))
         self.enterContext(patch.object(entrada, "permissao_por_id", return_value="write"))
-        self.enterContext(patch.object(passo, "entrada_na_base", return_value="2026-01-01"))
 
     def agir(self, acao):
         self.gh.reset_mock()
