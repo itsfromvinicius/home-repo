@@ -143,6 +143,13 @@ def diagnostico(alvo, pr, dados):
     if pr.get("mergeable") is False or pr.get("mergeable_state") == "dirty":
         return Aviso("conflito", "chief", "Resolva o conflito com a main e publique a atualização.")
     if BLOQUEIO in dados["etiquetas"] and dados["etiquetas"] & {"agent:review", "agent:implement", "agent:in-progress"}:
+        if (
+            "agent:review" in dados["etiquetas"]
+            and entrada.encerradas(alvo.cliente, pr, "agent-review.yml") is not None
+        ):
+            return Aviso(
+                "pedido de revisão preso sem execução", "chief", "Confira o bloqueio antes de retomar a revisão."
+            )
         return Aviso("bloqueio com reserva", "chief", "Confira a execução e o motivo da recusa antes de retomar.")
     if dados["etiquetas"] & {"agent:implement", "agent:in-progress"}:
         return Aviso("conserto em curso", "Fábrica", "Concluir a execução e conferir o novo commit.")

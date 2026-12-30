@@ -47,17 +47,21 @@ def permissao_por_id(repo, pessoa):
         return ""
 
 
-def contou(execucao, fluxo, ler):
+def contou(execucao, fluxo, ler, *, exigir_leitura=False):
     if execucao["conclusion"] == "skipped":
         return False
     if not execucao.get("id") or not execucao["conclusion"]:
         return True
     try:
         dados = ler(f"actions/runs/{execucao['id']}/jobs?per_page=100")
+        if exigir_leitura and dados["total_count"] != len(dados["jobs"]):
+            raise ErroDoGitHub("lista de jobs incompleta")
         nome = fluxo.removeprefix("agent-").removesuffix(".yml")
         jobs = [j["conclusion"] for j in dados["jobs"] if j["name"] == nome]
         return jobs != ["skipped"] or dados.get("total_count", 0) > len(dados["jobs"])
     except (ErroDoGitHub, subprocess.CalledProcessError, OSError, KeyError, TypeError, ValueError):
+        if exigir_leitura:
+            raise
         return True
 
 
@@ -113,8 +117,43 @@ def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
     return usadas
 
 
+def historico(fluxo, ramo):
+    return f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
+
+
+def encerradas(cliente, pr, fluxo):
+    caminho = historico(fluxo, pr["head"]["ref"])
+    dados = cliente.pedir("GET", f"{caminho}&page=1")
+    runs = dados["workflow_runs"]
+    if dados["total_count"] != len(runs) or not all(run["status"] == "completed" for run in runs):
+        return None
+    return runs
+
+
+def pode_repor(cliente, pr):
+    def cobradas(fluxo):
+        runs = encerradas(cliente, pr, fluxo)
+        if runs is None:
+            return None
+        rodadas = []
+        for run in runs:
+            if not run["head_sha"] or not run["id"] or not run["conclusion"]:
+                return None
+            if contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), exigir_leitura=True):
+                rodadas.append(run["head_sha"])
+            if len(rodadas) >= laco.VOLTAS:
+                break
+        return rodadas
+
+    revisoes = cobradas("agent-review.yml")
+    if revisoes is None or pr["head"]["sha"] in revisoes:
+        return False
+    consertos = cobradas("agent-implement-pr.yml")
+    return consertos is not None and not laco.sem_revisao(len(revisoes), len(consertos))
+
+
 def execucoes(cliente, fluxo, ramo, atual=None):
-    caminho = f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
+    caminho = historico(fluxo, ramo)
     rodadas, pagina = [], 1
     while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]

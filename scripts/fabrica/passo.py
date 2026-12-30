@@ -134,7 +134,7 @@ def conferir_reserva(cliente, pr, agora):
     for evento in reversed(eventos):
         if evento["event"] == "labeled" and evento["label"]["name"] in trabalho:
             inicio = evento.get("created_at")
-            if inicio and agora - datetime.fromisoformat(inicio) < timedelta(minutes=90):
+            if inicio and not reserva_vencida(cliente, pr, evento, agora - datetime.fromisoformat(inicio)):
                 return
             break
     atual = cliente.pedir("GET", f"pulls/{pr['number']}")
@@ -145,6 +145,99 @@ def conferir_reserva(cliente, pr, agora):
         motivo = f"reserva longa ou sem início confirmado: {', '.join(sorted(trabalho))}"
         acao = "Confira se a execução ainda roda antes de liberar a reserva ou retomar o trabalho."
         paradas.comentar(alvo, paradas.Aviso(motivo, "chief", acao))
+
+
+def reserva_vencida(cliente, pr, evento, idade):
+    if idade >= timedelta(minutes=20) and evento.get("id") and [e["name"] for e in pr["labels"]] == ["agent:review"]:
+        if repor(cliente, pr, evento["id"]):
+            return False
+    return idade >= timedelta(minutes=90)
+
+
+def marca_reposicao(pr):
+    return f"<!-- fabrica:reposicao {pr['head']['sha']} -->"
+
+
+def reposta(cliente, pr):
+    return paradas.do_robo(cliente.todas(f"issues/{pr['number']}/comments"), marca_reposicao(pr))
+
+
+def ainda_pendente(cliente, pr, identidade, retirada):
+    numero = pr["number"]
+    dados = ler_pr(cliente, numero)
+    if dados["head"] != pr["head"]["sha"] or paradas.pergunta(dados):
+        return False
+    if entrada.clean(dados["registros"], dados["head"], dados["autor"]):
+        return False
+    if decidir(pr, dados, "agenda") != "agent:review" or espera_merge_puro(pr, dados, "agenda"):
+        return False
+    if not entrada.pode_repor(cliente, pr):
+        return False
+    return mesma_reserva(cliente, pr, identidade, retirada)
+
+
+def mesma_reserva(cliente, pr, identidade, retirada):
+    numero = pr["number"]
+    eventos = [
+        e
+        for e in cliente.todas(f"issues/{numero}/events")
+        if e["event"] in ("labeled", "unlabeled") and e["label"]["name"] == "agent:review"
+    ]
+    if retirada:
+        if not eventos or eventos.pop()["event"] != "unlabeled":
+            return False
+    if not eventos or eventos[-1]["event"] != "labeled" or eventos[-1]["id"] != identidade:
+        return False
+    if not autorizada(cliente, pr) or entrada.encerradas(cliente, pr, "agent-review.yml") is None:
+        return False
+    atual = cliente.pedir("GET", f"pulls/{numero}")
+    campos = ("state", "base", "head", "user", "draft", "body", "labels", "auto_merge")
+    return all(atual[k] == pr[k] for k in campos)
+
+
+def origem(recibo):
+    return int(recibo["body"].splitlines()[1].removeprefix("Pedido: "))
+
+
+def repor(cliente, pr, identidade):
+    if not os.environ.get("MUTACAO_PAT") or pr["auto_merge"] or not autorizada(cliente, pr):
+        return False
+    recibo = reposta(cliente, pr)
+    if recibo and origem(recibo) != identidade:
+        return False
+    numero = pr["number"]
+    if not recibo:
+        if not ainda_pendente(cliente, pr, identidade, False):
+            return False
+        texto = (
+            f"{marca_reposicao(pr)}\nPedido: {identidade}\n\n"
+            f"Tentativa única de repor a revisão de `{pr['head']['sha']}` sem execução na fila ou em curso. "
+            "Se não iniciar, confira com o chief."
+        )
+        cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+    confirmado = reposta(cliente, pr)
+    if not confirmado or origem(confirmado) != identidade:
+        return True
+    if not ainda_pendente(cliente, pr, identidade, False):
+        return True
+    estado.editar(exigir, "pr", numero)(False, "agent:review")
+    completar(cliente, dict(pr, labels=[]), identidade)
+    return True
+
+
+def retomar_recibo(cliente, pr, recibo, acao):
+    if acao == "agenda" and completar(cliente, pr, origem(recibo)):
+        return
+    avisar(cliente, pr, "já houve tentativa de repor a revisão neste commit")
+
+
+def completar(cliente, pr, identidade):
+    if not os.environ.get("MUTACAO_PAT") or pr["labels"] or pr["auto_merge"]:
+        return False
+    if not ainda_pendente(cliente, pr, identidade, True):
+        return False
+    estado.editar(exigir, "pr", pr["number"])(True, "agent:review")
+    return True
 
 
 def avaliar(cliente, pr, acao):
@@ -188,6 +281,8 @@ def concluir(cliente, pr, dados, acao):
         return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
     if pedido == "agent:blocked":
         return paradas.parar(alvo, "a execução falhou")
+    if pedido == "agent:review" and (recibo := reposta(cliente, pr)):
+        return retomar_recibo(cliente, pr, recibo, acao)
     if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
         if motivo == entrada.REPETIDA:
             return avisar(cliente, pr, motivo)
@@ -222,6 +317,15 @@ def assinatura(registros):
     return [(r, r.quando, getattr(r, "revisao_do_dono", None)) for r in registros]
 
 
+def desistir(numero, motivo):
+    try:
+        exigir("pr", "merge", str(numero), "--disable-auto")
+    except SystemExit as erro:
+        if motivo:
+            raise SystemExit(f"{motivo}; {erro}") from erro
+        raise
+
+
 def armar(cliente, pr, dados):
     numero, head = pr["number"], dados["head"]
     if not confirma_mescla(cliente, pr, dados):
@@ -230,17 +334,19 @@ def armar(cliente, pr, dados):
         return
     exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
     confirmado = False
+    motivo = None
     try:
         atual = cliente.pedir("GET", f"pulls/{numero}")
         if atual["state"] == "closed":
             if atual.get("merged") is not True or atual["head"]["sha"] != head:
-                raise SystemExit(f"#{numero}: fechada sem mescla confirmada de {head}")
+                motivo = f"#{numero}: fechada sem mescla confirmada de {head}"
+                raise SystemExit(motivo)
             confirmado = True
             return
         confirmado = confirma_mescla(cliente, atual, dados)
     finally:
         if not confirmado:
-            exigir("pr", "merge", str(numero), "--disable-auto")
+            desistir(numero, motivo)
 
 
 def publicar(cliente, pr, pedido, dados):
