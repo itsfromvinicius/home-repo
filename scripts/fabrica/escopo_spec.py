@@ -1,7 +1,6 @@
 import hashlib
 import json
 import re
-from collections import Counter
 
 from scripts.fabrica.entrega import Recusa
 
@@ -56,13 +55,12 @@ def conferir(repo, spec, comentarios, plano):
     itens = historias(spec)
     if not isinstance(plano, list) or len(plano) > 100:
         raise Recusa(f"{fonte}\n\nPode rever a divisão? São no máximo 100 filhas por spec.")
-    usos = Counter(n for i, fatia in enumerate(plano, 1) for n in referencias(fatia, i, fonte))
+    cobertas = {n for i, fatia in enumerate(plano, 1) for n in referencias(fatia, i, fonte)}
     diferencas = []
     for n, texto in enumerate(itens, 1):
-        if usos[n] != 1:
-            tipo = "Repetida" if usos[n] else "Faltou"
-            diferencas.append(f"- {tipo} ({n}): {texto}")
-    for n in usos:
+        if n not in cobertas:
+            diferencas.append(f"- Faltou ({n}): {texto}")
+    for n in sorted(cobertas):
         if not 1 <= n <= len(itens):
             diferencas.append(f"- História ausente da spec: {n}")
     if diferencas:

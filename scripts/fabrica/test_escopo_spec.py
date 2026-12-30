@@ -49,9 +49,14 @@ class Parecer(unittest.TestCase):
         self.assertIn(self.origem, texto)
         self.assertIn("?", texto)
 
-    def test_sem_texto_livre_nem_nova_promessa_nem_duplicata(self):
+    def test_historia_em_duas_fatias_nao_perde_a_confirmacao(self):
+        plano = [A, dict(B, historias=[1, 2], depende=[1])]
+        self.assertEqual(escopo.conferir(REPO, SPEC, [self.sim], plano), plano)
+        with self.assertRaisesRegex(Recusa, "Faltou \\(2\\)"):
+            escopo.conferir(REPO, SPEC, [self.sim], [A, A])
+
+    def test_sem_texto_livre_nem_nova_promessa(self):
         for plano in (
-            [A, A, B],
             [A, dict(B, texto="Apagar o histórico")],
             [A, dict(B, extra=[2])],
             [A, dict(B, historias=[3])],
