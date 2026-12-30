@@ -13,6 +13,10 @@ class Troca(NamedTuple):
     app: int
 
 
+def alvo_da_principal():
+    return {"target": "branch", "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}}
+
+
 def regra_da_main(app, checks, em_dia_com_a_main):
     exigidos = [
         {"context": nome} if quem is None else {"context": nome, "integration_id": quem} for nome, quem in checks
@@ -20,10 +24,9 @@ def regra_da_main(app, checks, em_dia_com_a_main):
     parametros = {"strict_required_status_checks_policy": em_dia_com_a_main, EXIGE_CHECKS: exigidos}
     return {
         "name": REGRA,
-        "target": "branch",
+        **alvo_da_principal(),
         "enforcement": "active",
         "bypass_actors": [{"actor_id": app, "actor_type": "Integration", "bypass_mode": "always"}],
-        "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
         "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": EXIGE_CHECKS, "parameters": parametros}],
     }
 
@@ -80,9 +83,13 @@ def regra_certa(slug, app, protecao, atual):
     return regra_da_main(app, checks, estrita or estrito)
 
 
+def ramo_padrao(slug, rodar_):
+    return rodar_(["gh", "repo", "view", slug, "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"]).strip()
+
+
 def trocar_protecao(troca, aplicar, saida, rodar_=rodar):
     slug, app = troca
-    ramo = rodar_(["gh", "repo", "view", slug, "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"]).strip()
+    ramo = ramo_padrao(slug, rodar_)
     protecao, atual = protecao_atual(slug, ramo, rodar_), ler_regra(slug, rodar_)
     certa = regra_certa(slug, app, protecao, atual)
 
@@ -104,10 +111,13 @@ def trocar_protecao(troca, aplicar, saida, rodar_=rodar):
         fazer(("DELETE", f"repos/{slug}/branches/{ramo}/protection", None))
 
 
-def protecao_pela_regra(slug, checks, rodar_=rodar):
+def protecao_pela_regra(slug, ramo, checks, rodar_=rodar):
     regra = ler_regra(slug, rodar_)
-    if regra is None or regra["enforcement"] != "active":
+    if regra is None or regra.get("enforcement") == "disabled":
         return None
+    alvo_certo = all(regra.get(campo) == valor for campo, valor in alvo_da_principal().items())
+    if regra.get("enforcement") != "active" or not alvo_certo or not ramo or ramo_padrao(slug, rodar_) != ramo:
+        raise Falha(f"não foi possível confirmar que o ruleset de {slug} protege a principal {ramo}")
     exigidos = [{"context": nome, "app_id": quem} for nome, quem in checks_da_regra(regra)[0]]
     faltam = [nome for nome in checks if nome not in {c["context"] for c in exigidos}]
     if faltam:

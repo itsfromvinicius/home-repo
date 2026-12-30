@@ -94,7 +94,9 @@ def seguranca_ligada(slug, rodar_=rodar):
 
 
 def protecao_que_falta(slug, ramo, rodar_=rodar):
-    atual = protecao_atual(slug, ramo, rodar_) or protecao_pela_regra(slug, CHECKS, rodar_)
+    atual = protecao_atual(slug, ramo, rodar_)
+    if atual is None:
+        atual = protecao_pela_regra(slug, ramo, CHECKS, rodar_)
     chamadas = chamadas_de_protecao(slug, ramo, atual, CHECKS)
     return chamadas[1:] if seguranca_ligada(slug, rodar_) else chamadas
 

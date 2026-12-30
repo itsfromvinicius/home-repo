@@ -1,6 +1,7 @@
 import hashlib
 import json
 from datetime import datetime
+from uuid import UUID
 
 from scripts.coletor import guarda
 
@@ -72,11 +73,10 @@ def consultar(pasta, pedido):
     if pedido.get("acao") == "abrir":
         ideia = _achar(caixa, pedido)
         return {"texto": ideia["texto"], "rascunho": ideia.get("rascunho", [])}
-    inicio = pedido.get("inicio", 0)
-    if type(inicio) is not int or inicio < 0:
-        raise ValueError("página inválida")
+    inicio = inicio_da_pagina(pedido)
+    so_aprovadas = pedido.get("acao") == "aprovadas"
     visiveis = sorted(
-        ((i, v) for i, v in caixa.items() if _aberta(v)),
+        ((i, v) for i, v in caixa.items() if _visivel(v, so_aprovadas)),
         key=lambda par: _ordem(par[1]),
         reverse=True,
     )
@@ -87,6 +87,17 @@ def consultar(pasta, pedido):
     }
 
 
+def _visivel(ideia, so_aprovadas):
+    return ideia.get("estado") == "aprovada" if so_aprovadas else _aberta(ideia)
+
+
+def inicio_da_pagina(pedido):
+    inicio = pedido.get("inicio", 0)
+    if type(inicio) is not int or inicio < 0:
+        raise ValueError("página inválida")
+    return inicio
+
+
 def _achar(caixa, pedido):
     ident = pedido.get("id")
     ideia = caixa.get(ident) if isinstance(ident, str) else None
@@ -95,14 +106,35 @@ def _achar(caixa, pedido):
     return ideia
 
 
+def _mudar(ideia, acao, tentativa):
+    estado = ideia.get("estado", "pendente")
+    if acao == "desfazer":
+        if estado not in ("aprovada", "recusada") or ideia.get("tentativa") != tentativa:
+            raise ValueError("a decisão mudou")
+        ideia["estado"] = "pendente"
+    else:
+        if estado not in ("pendente", "aprovada") or (tentativa and estado != "pendente"):
+            raise ValueError("ideia já decidida")
+        ideia["estado"] = "aprovada" if acao == "aprovar" else "recusada"
+    if tentativa and acao != "desfazer":
+        ideia["tentativa"] = tentativa
+    else:
+        ideia.pop("tentativa", None)
+
+
 def decidir(pasta, pedido):
-    acao = pedido.get("acao")
-    if acao not in ("aprovar", "recusar"):
-        raise ValueError("ação inválida")
+    ident, acao, tentativa = pedido.get("id"), pedido.get("acao"), pedido.get("tentativa")
+    if acao not in ("aprovar", "recusar", "desfazer") or not isinstance(ident, str):
+        raise ValueError("decisão inválida")
+    if tentativa is not None or acao == "desfazer":
+        if not isinstance(tentativa, str) or str(UUID(tentativa)) != tentativa:
+            raise ValueError("tentativa inválida")
     with guarda.tranca(pasta / CAIXA):
         caixa = _ler(pasta)
-        ideia = _achar(caixa, pedido)
-        ideia["estado"] = "aprovada" if acao == "aprovar" else "recusada"
+        ideia = caixa.get(ident)
+        if not ideia:
+            raise ValueError("ideia indisponível")
+        _mudar(ideia, acao, tentativa)
         _gravar(pasta, caixa)
     return {"estado": ideia["estado"]}
 

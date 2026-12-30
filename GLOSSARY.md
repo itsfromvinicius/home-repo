@@ -40,6 +40,10 @@ _Avoid_: projeto, esforço, épico, iniciativa
 Um pedido com critério de pronto, entregue a um Worker. Termina em PR, Relatório ou nada.
 _Avoid_: job, ticket (ticket é a issue do repo)
 
+**Etapa pedida**:
+Um mock, protótipo, pesquisa, comparação ou entrevista que o Dono pediu antes da mudança, ou no lugar dela. O pedido autoriza a etapa, não o produto.
+_Avoid_: fase, pré-trabalho
+
 **Folga**:
 Uma máquina tem folga quando pode receber mais um Worker: memória, disco e processador dentro dos limites, e abaixo do teto de Workers dela.
 _Avoid_: capacidade, recursos livres

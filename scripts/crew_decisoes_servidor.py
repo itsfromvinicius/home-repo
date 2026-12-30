@@ -127,6 +127,10 @@ class Porteiro(BaseHTTPRequestHandler):
             return
         if not self.casa_certa():
             self.recusar(403, "endereço recusado")
+            return
+        extra = self.server.extra(self.path)
+        if extra:
+            self.mandar(200, *extra)
         elif self.path == "/api/lista":
             self.responder(200, dict(crew.module("crew_decisoes").lista(), volta=self.server.volta))
         else:
@@ -239,6 +243,7 @@ def montar(porta, origens, conversa=None, volta=None):
         raise Fail("decisoes", "--volta é um endereço https://")
     feito.conversa = carregar_conversa(conversa)
     feito.volta = volta or ""
+    feito.extra = lambda caminho: None
     feito.resumo_da_rodada = lambda desde: crew.module("crew_decisoes").resumo_da_rodada(desde)
     feito.daemon_threads = True
     feito.origens = frozenset(o.rstrip("/") for o in origens)

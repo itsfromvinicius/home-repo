@@ -25,10 +25,10 @@ class Pronto(unittest.TestCase):
         self.pronto = crew.module("crew_pronto")
         self.pr = dict(
             number=582,
-            title="Robô do X",
+            title="Entrega simulada",
             state="OPEN",
             headRefOid=HEAD,
-            statusCheckRollup=[check("Freios"), check("Registro da PR", "FAILURE")],
+            statusCheckRollup=[check("Freios"), check(self.pronto.REGISTRO, "FAILURE")],
         )
         self.soltos, self.aqui, self.leituras, self.avisos, self.sonos = "", HEAD, [], [], []
         self.protecao = json.dumps(dict(contexts=["Freios", "Registro da PR"]))
@@ -140,7 +140,7 @@ class Pronto(unittest.TestCase):
         self.recusa("nenhum check começou")
 
     def test_main_protegida_por_ruleset_continua_exigindo_os_checks_dela(self):
-        checks = [dict(context="Testes"), dict(context="Registro da PR")]
+        checks = [dict(context="Testes"), dict(context=self.pronto.REGISTRO)]
         self.sem_protecao = "Branch not protected (HTTP 404)"
         self.do_ruleset = [
             dict(type="deletion"),

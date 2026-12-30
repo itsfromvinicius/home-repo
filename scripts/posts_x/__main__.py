@@ -8,6 +8,7 @@ from scripts.coletor import guarda
 from scripts.posts_x import (
     agenda,
     api,
+    batida,
     conferir,
     conta,
     escrita,
@@ -121,7 +122,9 @@ def _conferir_o_que_saiu():
         return [f"não consegui conferir o que saiu no X ({type(erro).__name__})"]
 
 
-def _publicar(_):
+def _publicar(args):
+    if args.relogio and not batida.e_hora(fila.PASTA):
+        return
     avisos, quebras = [], []
     for nome, rodar in (("do X", lambda: publicar.rodar() + _conferir_o_que_saiu()), ("das outras redes", redes.rodar)):
         try:
@@ -189,8 +192,7 @@ def _rascunho_da_ideia(args):
     print(f"{args.id}: rascunho anexado")
 
 
-def _comandos_de_ideia(comando):
-    pasta = ("--pasta", {"type": Path, "default": fila.PASTA})
+def _comandos_de_ideia(comando, pasta):
     comando("ideia", _ideia, pasta, ("texto", {"nargs": "?", "help": "frase literal; sem argumento, lê stdin"}))
     comando("ideia-rascunho", _rascunho_da_ideia, pasta, ("id", {"help": "ID; lê lista JSON de partes em stdin"}))
 
@@ -226,17 +228,22 @@ def _argumentos():
     comando("desfazer", _desfazer, ("id", {}))
     comando("caminho", _caminho, ("nome", {"choices": fila.CAMINHOS}), ("id", {"nargs": "?"}))
     comando("retomar", _retomar, ("id", {}), ("--ja-saiu", {"help": "id no X, se a parte em dúvida saiu"}))
+    pasta = ("--pasta", {"type": Path, "default": fila.PASTA})
     comando(
         "escrita",
         _escrita,
         ("id", {}),
         ("--tipo", {"default": "post", "choices": ("post", "reply", "quote")}),
-        ("--pasta", {"type": Path, "default": fila.PASTA}),
+        pasta,
         ("--texto-stdin", {"action": "store_true"}),
     )
-    _comandos_de_ideia(comando)
+    _comandos_de_ideia(comando, pasta)
     comando("estado", _estado)
-    comando("publicar", _publicar)
+    comando(
+        "publicar",
+        _publicar,
+        ("--relogio", {"action": "store_true", "help": "só roda se chegou a hora de um post ou se passaram 5 min"}),
+    )
     comando("parar", _parar)
     comando("agendar", lambda _: print(agenda.instalar()))
     comando("sininho", _sininho)

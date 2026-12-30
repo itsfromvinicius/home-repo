@@ -120,6 +120,23 @@ class Fluxos(unittest.TestCase):
         self.assertEqual(reexecutar.count("actions/checkout@"), 1)
         self.assertNotIn("ref:", reexecutar)
 
+    def test_atualizador_pede_revisao_com_credencial_so_depois_do_push_e_da_limpeza(self):
+        _, partes = jobs("update-branch")
+        publicador = partes["publish"]
+        antes, revisao_e_aviso = publicador.split("      - name: Request review of the new head")
+        revisao, aviso = revisao_e_aviso.split("      - name: Report failure to request review")
+        self.assertIn("id: review-request", revisao)
+        self.assertIn("steps.review-request.outcome == 'failure'", aviso)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", aviso)
+        self.assertIn("NOVO: ${{ steps.verify.outputs.novo }}", aviso)
+        self.assertIn("atualiza_pr avisar-falha-da-revisao", aviso)
+        self.assertIn("--remove-label 'agent:in-progress'", antes)
+        self.assertNotRegex(publicador, r"--remove-label\s+['\"]?needs-a-human\b")
+        self.assertIn("steps.push.outputs.enviado && steps.push.outputs.revisar", revisao)
+        self.assertIn("GH_TOKEN: ${{ secrets.FACTORY_PAT }}", revisao)
+        self.assertIn("NOVO: ${{ steps.verify.outputs.novo }}", revisao)
+        self.assertIn("scripts.fabrica.atualiza_pr revisar", revisao)
+
     def test_o_job_do_agente_so_le_e_so_ele_tem_a_chave_do_claude(self):
         for nome in FLUXOS:
             _, partes = jobs(nome)

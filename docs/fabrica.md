@@ -18,7 +18,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (precisa de decisão, ou só pede uma Etapa pedida: rota `requested-step`) ou fechada (repetida) |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR em rascunho, já com `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -60,16 +60,33 @@ A cada fim de `Freios`, do Registro, da revisão ou do conserto, `scripts/fabric
 | `Freios` ou `Auditoria de dependências` vermelho, ou a revisão pediu mudanças | `agent:implement`: `agent-implement-pr.yml` recebe os achados e o log |
 | sem revisão deste commit | `agent:review`: a revisão lê só a diferença desde a anterior |
 | aprovado, com prova concluída, sem veto e com todos os checks exigidos e extras verdes ou extras pulados | merge automático do GitHub, preso a este commit |
-| conflito sem CLEAN e com `FABRICA_ATUALIZA=tudo` | aguarda o atualizador, sem marcar revisão manual |
+| conflito que o atualizador pode atender e `FABRICA_ATUALIZA=tudo` | aguarda sem marcar revisão manual, mesmo com CLEAN no head antigo |
 | quarta volta, demais conflitos, veto à mescla, porta sem volta ou arquivo da própria Fábrica | `needs-a-human`, com motivo e próxima ação |
 
 - Quem grava o Registro é o job `publish` da revisão, com os dados do parecer, nunca o agente. Revisão que fez commit não aprova: a seguinte lê o que ela mudou.
-- Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele.
+- Commit novo desfaz o merge automático já marcado, e o Registro antigo não vale para ele. Quando o atualizador troca um head CLEAN por uma resolução de conflito, pede revisão no SHA publicado. Se o pedido falhar após as tentativas, o publicador sinaliza a parada na PR sem marcar outro head.
 - Se o implementador não escrever as linhas "Atenção" ou "Categoria", o job `publish` completa com `MÉDIA` e `recurso`; se o corpo mencionar atenção ou ALTA em qualquer lugar e o Registro não conseguir ler o valor, a Atenção não é preenchida e a PR espera uma pessoa. Arquivo sensível continua exigindo ALTA e uma pessoa.
 - Para tirar uma PR do laço, retire `agent:loop`. Com agentes e revisão ligados, o workflow relê a PR e desarma o merge pendente se ela ainda estiver fora do laço. Confira o desarme no GitHub.
 - Para parar, desligue primeiro `FABRICA_MERGE`. A cada decisão o laço desarma merges pendentes se essa chave estiver desligada ou a PR estiver bloqueada. Antes de desligar a revisão ou os agentes, confira as PRs abertas e cancele qualquer agendamento restante com `gh pr merge N --disable-auto`: mudar uma variável não gera evento.
 - `agent:blocked` indica falha de execução. Com `needs-a-human`, o chief cuida da revisão manual ou do conserto; produto, custo, publicação, mudanças irreversíveis e autorização de merge são do dono.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
+
+## Projeto novo
+
+`python -m scripts.projeto_novo.gerador <pasta vazia> --sha <SHA inteiro> --intencao "..." --limite "..." --verificacao "..."` escreve cinco arquivos: `AGENTS.md`, a wiki (índice, contrato e primeira tarefa) e a chamada de `fabrica.yml`, só de leitura e sem segredos. Mostra a primeira tarefa e o recibo. Não instala, não chama nada de fora nem roda a verificação declarada. Atualizar o SHA é uma PR explícita no projeto. Prove com `python -m unittest scripts.projeto_novo.test_gerador`.
+
+- O workflow central ainda não roda a verificação declarada: `fabrica.yml` só roda os Freios (sem os testes do projeto) e a auditoria.
+- **Requisito antes de piloto:** proteger `wiki/`. Hoje `agente.py conferir` aceita mudança no contrato e no índice, e um agente poderia reescrever os próprios limites.
+- **Requisito antes de piloto:** tratar o push que cria a `main`. Ele não tem commit anterior: o freio `autoria` reprova no CI e a auditoria não audita nada.
+- Ligar num repositório real, com chave ou gasto, é outra decisão, do dono.
+
+| Onde | Papel | PR pública |
+|---|---|---|
+| home-repo (plano central) | guarda o workflow e as regras; o projeto só aponta por SHA | não se aplica |
+| Máquina do GitHub Actions (`ubuntu-24.04`) | execução descartável | só aqui |
+| VPS | guarda dados pessoais; persistente | nunca |
+| Máquina física | guarda dados pessoais; persistente | nunca |
+| Pod | não há pod descartável definido neste repo | não, até ser definido e provado |
 
 ## Quanta máquina cada PR gasta
 
@@ -102,13 +119,25 @@ Para repositório em que um GitHub App empurra o commit da versão direto na mai
 
 1. O dono cria o GitHub App, com escrita em Contents, e o instala só naquele repositório.
 2. `python -m scripts.fabrica trocar-protecao <dono/repo> --app <App ID>` lê a proteção de hoje e mostra a troca. Não muda nada.
-3. Com o sim do dono, o mesmo comando com `--aplicar` cria o ruleset com os mesmos checks, relê o ruleset e só então tira a proteção antiga.
+3. Só acrescente `--aplicar` após autorização do dono. O comando copia os checks para o ruleset e confere a resposta em nova leitura antes de remover a proteção clássica.
 
 - O admin não entra na lista de quem pula. O app pula tudo no ruleset: os checks, o force push e apagar a branch.
 - Se a proteção antiga tem algo que o ruleset não leva (revisão exigida, por exemplo), o comando para sem mudar nada.
 - Se parar no meio, a proteção antiga continua valendo; rode de novo.
 - Check novo entra direto no ruleset, no GitHub; rodar o comando de novo o mantém.
 - `ligar` reconhece o ruleset e não recria a proteção antiga.
+- Sem proteção antiga, `ligar` para com erro se o ruleset mira outra branch, tem exclusão ou não mira só a principal (`~DEFAULT_BRANCH`).
+
+## Encaminhamento (em observação, nada usa ainda)
+
+`scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
+
+- Sem caso, versão, evidência ou motivo da lista: `nada`. Dependência aberta: `esperar`, sem perguntar.
+- Acesso, gasto novo, publicação e irreversível: `dono`.
+- `recuperar` só revisa, corrige ou reexecuta, com autorização registrada, sem execução ativa e dentro do teto de voltas. Reexecutar o Registro exige `CLEAN`; parecer que não é `CLEAN` nem `FINDINGS` não vale como conserto.
+- A chave muda quando a saída, o motivo, a versão, a evidência ou `voltas` muda; quem chama soma uma volta a cada tentativa.
+- Falha herdada esperando a causa, e escolha do dono, agrupam por `raiz` e `assinatura` sem olhar a evidência de cada caso: quem chama muda a `assinatura` quando a evidência comum muda.
+- Não há conferência de consertos aqui: commit novo sem parecer pede `revisar`. A regra de que só o chief confere o conserto fica para a integração, antes de ligar as ações.
 
 ## Porta da Fábrica (em construção, nada usa ainda)
 

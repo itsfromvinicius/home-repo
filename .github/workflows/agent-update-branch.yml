@@ -258,7 +258,6 @@ jobs:
           fi
           if [ '${{ steps.push.outputs.enviado }}' = true ]; then
             gh pr edit "$PR_NUMBER" --remove-label 'agent:blocked' || true
-            gh pr edit "$PR_NUMBER" --remove-label 'needs-a-human' || true
           fi
 
       - name: Mark blocked on failure
@@ -275,3 +274,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr edit "$PR_NUMBER" --remove-label 'agent:in-progress' || true
+
+      - name: Request review of the new head after replacing a CLEAN conflict
+        id: review-request
+        if: ${{ !cancelled() && steps.push.outputs.enviado && steps.push.outputs.revisar }}
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          NOVO: ${{ steps.verify.outputs.novo }}
+        run: python3 -m scripts.fabrica.atualiza_pr revisar
+
+      - name: Report failure to request review of the published head
+        if: ${{ !cancelled() && steps.review-request.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOVO: ${{ steps.verify.outputs.novo }}
+        run: python3 -m scripts.fabrica.atualiza_pr avisar-falha-da-revisao

@@ -6,7 +6,7 @@ from unittest import mock
 
 from scripts.fabrica import __main__ as comando
 from scripts.fabrica import ligar
-from scripts.fabrica.regra_da_main import REGRA, Troca, trocar_protecao
+from scripts.fabrica.regra_da_main import REGRA, Troca, regra_da_main, trocar_protecao
 from scripts.freios.instalar import APP_DO_ACTIONS, Falha
 
 SLUG = "dono/alvo"
@@ -143,6 +143,78 @@ class TrocarProtecao(unittest.TestCase):
         for antiga in (None, protecao()):
             with self.subTest(antiga), self.assertRaisesRegex(Falha, "nenhum check"):
                 self.trocar(GitHubFalso(antiga))
+
+
+class CoberturaDaPrincipal(unittest.TestCase):
+    def setUp(self):
+        self.github = GitHubFalso()
+        checks = [(nome, APP_DO_ACTIONS) for nome in ligar.CHECKS]
+        self.github.regra = regra_da_main(APP, checks, True)
+
+    def avaliar(self, principal="principal", ramo="principal"):
+        def ler(pedido):
+            if pedido[:3] == ["gh", "repo", "view"]:
+                self.assertEqual(pedido[3:], [SLUG, "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name"])
+                return principal + "\n"
+            self.assertEqual(pedido[:2], ["gh", "api"])
+            self.assertEqual(len(pedido), 3)
+            return self.github(pedido)
+
+        return ligar.protecao_que_falta(SLUG, ramo, ler)
+
+    def test_aceita_o_alvo_do_produtor(self):
+        self.assertEqual(self.avaliar(), [])
+
+    def test_outra_branch_nao_protege_a_principal(self):
+        self.github.regra["conditions"]["ref_name"]["include"] = ["refs/heads/outra"]
+        with self.assertRaises(Falha):
+            self.avaliar()
+
+    def test_recusa_exclusao_e_seletores_ambiguos(self):
+        for mudanca in (
+            {"exclude": ["refs/heads/principal"]},
+            {"exclude": ["~DEFAULT_BRANCH"]},
+            {"include": ["~DEFAULT_BRANCH", "refs/heads/outra"]},
+            {"include": "~DEFAULT_BRANCH"},
+            {"include": []},
+        ):
+            with self.subTest(mudanca=mudanca), self.assertRaises(Falha):
+                self.github.regra["conditions"]["ref_name"] = {"include": ["~DEFAULT_BRANCH"], "exclude": [], **mudanca}
+                self.avaliar()
+
+    def test_recusa_condicoes_ausentes_ou_incertas(self):
+        self.github.regra.pop("conditions")
+        with self.assertRaises(Falha):
+            self.avaliar()
+        for condicoes in (None, {}, {"ref_name": {"include": ["~DEFAULT_BRANCH"]}}):
+            with self.subTest(condicoes=condicoes), self.assertRaises(Falha):
+                self.github.regra["conditions"] = condicoes
+                self.avaliar()
+
+    def test_recusa_alvo_de_tag(self):
+        self.github.regra["target"] = "tag"
+        with self.assertRaises(Falha):
+            self.avaliar()
+
+    def test_confirma_a_principal_atual(self):
+        for principal in ("outra", "", "principal\noutra"):
+            with self.subTest(principal=principal), self.assertRaises(Falha):
+                self.avaliar(principal)
+
+    def test_recusa_ramo_desconhecido(self):
+        with mock.patch.object(ligar, "protecao_atual", return_value=None), self.assertRaises(Falha):
+            self.avaliar("", "")
+
+    def test_so_observar_nao_protege(self):
+        for modo in ("evaluate", None):
+            with self.subTest(modo=modo), self.assertRaises(Falha):
+                self.github.regra["enforcement"] = modo
+                self.avaliar()
+
+    def test_classica_valida_dispensa_regra(self):
+        self.github.antiga = protecao(*ligar.CHECKS, enforce_admins={"enabled": True})
+        self.github.regra["target"] = "tag"
+        self.assertEqual(self.avaliar(), [])
 
 
 class LigarDepoisDaTroca(unittest.TestCase):

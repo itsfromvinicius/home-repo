@@ -12,7 +12,7 @@ from scripts.mutar.pedido import Pedido
 
 
 def spec(inicio, fim=None):
-    return types.SimpleNamespace(start_pos=(inicio, 0), end_pos=(fim or inicio, 1), operator_name="op")
+    return types.SimpleNamespace(start_pos=(inicio, 0), end_pos=(fim or inicio, 1), operator_name="op", occurrence=0)
 
 
 class Banco:
@@ -73,6 +73,7 @@ class Cosmic(unittest.TestCase):
         self.assertEqual((total, sorted(pulados), chamadas), (4, ["depois", "fora"], ["init", "exec"]))
         primeiro = {
             "arquivo": "x.py",
+            "id": ["op", 0],
             "linha": 2,
             "operador": "op",
             "codigo": "a < b",
@@ -81,6 +82,12 @@ class Cosmic(unittest.TestCase):
         }
         self.assertEqual(mutantes[0], primeiro)
         self.assertEqual(mutantes[1]["estado"], "nao_rodado")
+
+    def test_identifica_ocorrencias_do_mesmo_operador_na_mesma_linha(self):
+        segunda = spec(2)
+        segunda.occurrence = 1
+        (_, mutantes), _, _ = self.rodar({"primeira": spec(2), "segunda": segunda}, {2}, {})
+        self.assertCountEqual([m["id"] for m in mutantes], [["op", 0], ["op", 1]])
 
     def test_troca_que_ninguem_escreveria_fica_de_fora(self):
         fora = (
@@ -131,6 +138,14 @@ class Stryker(unittest.TestCase):
         }
     }
 
+    def test_mutante_de_duas_linhas_guarda_o_intervalo_inteiro(self):
+        mutante = self.relatorio["files"]["a.mjs"]["mutants"][0] | {
+            "location": {"start": {"line": 2, "column": 5}, "end": {"line": 3, "column": 4}},
+        }
+        arquivo = {"source": "const x = 1\nif (a <\n  b) f()\n", "mutants": [mutante]}
+        resultado = js_stryker.interpretar("a.mjs", {"files": {"a.mjs": arquivo}})
+        self.assertEqual([(m["linha"], m["ate"]) for m in resultado], [(2, 3)])
+
     def test_chama_so_os_intervalos_e_le_o_resultado(self):
         visto = {}
 
@@ -145,6 +160,7 @@ class Stryker(unittest.TestCase):
         self.assertEqual((visto["commandRunner"]["command"], visto["timeoutMS"]), ("node --test", 30000))
         self.assertIsNone(total)
         self.assertEqual((mutantes[0]["mutacao"], mutantes[0]["estado"]), ("if (a <= b) f()", "vivo"))
+        self.assertEqual((mutantes[0]["linha"], mutantes[0]["ate"]), (2, 2))
 
 
 if __name__ == "__main__":
