@@ -22,4 +22,8 @@ Se a prova antiga não tiver esse limite, o comando reconhece a marca de cobertu
 
 ## Testes do X no navegador
 
-Na PR eles só rodam se ela mudar algo que cobrem; o push na `main` e o disparo à mão rodam sempre. A lista do que **não** cobrem é `NAO_COBRE`, em `scripts/freios/navegador.py`. O job reprova se os testes, ou um processo que eles abrem (visto pelo `strace`), abrirem um arquivo dela. Quando não rodam, o log diz que não rodaram e por quê.
+Na PR eles só rodam se ela mudar algo que cobrem; o push na `main` e o disparo à mão rodam sempre. A lista do que **não** cobrem é `NAO_COBRE`, em `scripts/freios/navegador.py`. Quando os testes não rodam, o log explica o motivo.
+
+O monitor (`scripts/freios/aberturas.py`) acompanha o unittest até o último descendente encerrar. Se qualquer programa abrir um caminho excluído, a parte falha. Para links simbólicos vale o destino. O inotify não identifica o leitor, portanto cada parte precisa de checkout exclusivo.
+
+Pastas novas podem esconder leituras antes de ganhar uma vigília. Por isso, criar, mover ou apagar pastas na árvore invalida a captura. Os testes gravam fotos fora dela e não geram bytecode. Falta de eventos, fila cheia e perda de vigília também reprovam o job.
