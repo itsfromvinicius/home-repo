@@ -79,6 +79,51 @@ class Cota(unittest.TestCase):
         self.assertIn("cota", self.comentarios[7][-1]["body"])
         self.assertIn("chief", self.comentarios[7][-1]["body"])
 
+    def ciclo(self):
+        def marcadas(cliente, marca):
+            return {n: self.pedir("GET", f"issues/{n}") for n in self.fila if marca in self.fila[n]}
+
+        with (
+            patch.object(cota, "Cliente", return_value=self),
+            patch.object(cota.fila, "issues_com", side_effect=marcadas),
+            patch.object(cota.time, "time", return_value=self.agora),
+            patch.object(cota.subprocess, "check_output", return_value=b"1"),
+            patch.object(entrada, "execucoes_de_hoje", return_value=0),
+            patch.object(entrada, "livre", return_value=True),
+            patch.object(entrada, "permissao_por_id", return_value="write"),
+        ):
+            cota.promover({"FILA_PAT": "teste"})
+
+    def test_sonda_bloqueada_por_outro_motivo_nao_prende_a_outra_etapa(self):
+        for motivo in ("timeout", "changed"):
+            with self.subTest(motivo=motivo):
+                self.setUp()
+                for n in self.fila:
+                    self.recusar(n, self.agora + 60)
+                self.agora += 60
+                self.ciclo()
+                self.ciclo()
+                self.assertEqual(self.emitidos, [7])
+                self.fila[7] = {estado.BLOQUEIO, cota.SONDA, "produto"}
+                self.pedir("POST", "issues/7/comments", {"body": cota.entrada.AVISO + motivo})
+                for _ in range(3):
+                    self.agora += 86400
+                    self.ciclo()
+                self.assertEqual(self.emitidos, [7, 8])
+                self.assertEqual(self.fila[7], {estado.BLOQUEIO, "produto"})
+
+    def test_tres_recusas_nao_liberam_outra_sonda(self):
+        self.recusar()
+        self.recusar(8)
+        for _ in range(3):
+            self.agora += 86400
+            self.ciclo()
+            self.recusar()
+        self.agora += 86400
+        self.ciclo()
+        self.assertEqual(self.emitidos, [7, 7, 7])
+        self.assertEqual(self.fila[7], {estado.BLOQUEIO, cota.SONDA})
+
     def test_respeita_vaga_recibo_e_autoria(self):
         self.recusar()
         self.agora += 3600

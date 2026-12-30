@@ -67,7 +67,7 @@ jobs:
         run: python3 -m scripts.fabrica.fila promover
 
   etapas:
-    if: github.event_name == 'schedule' && vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_FILA == 'ligada' && github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'schedule' && vars.FABRICA_AGENTES == 'ligada' && github.ref_name == github.event.repository.default_branch
     concurrency:
       group: fabrica-reserva-etapa
       cancel-in-progress: false
@@ -85,7 +85,18 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Preparar a etiqueta de pesquisa
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          rota="repos/$GITHUB_REPOSITORY/labels/agent:research"
+          if ! gh api "$rota" --silent 2>/dev/null; then
+            gh label create agent:research --color 0075CA --description "Pesquisa sem implementação" ||
+              gh api "$rota" --silent
+          fi
       - name: Retomar uma etapa após a espera por cota
+        if: vars.FABRICA_FILA == 'ligada'
         env:
           GH_TOKEN: ${{ github.token }}
           FILA_PAT: ${{ secrets.FACTORY_PAT }}

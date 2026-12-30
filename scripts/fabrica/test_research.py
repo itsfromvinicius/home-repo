@@ -1,4 +1,8 @@
 import json
+import subprocess
+import tempfile
+from pathlib import Path
+from textwrap import dedent
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +27,31 @@ class Research(unittest.TestCase):
         self.assertIn("github.event.label.name", texto.split("jobs:")[0])
         self.assertIn("group: fabrica-reserva-etapa", partes["liberar"])
         self.assertNotIn("group: fabrica-reserva-etapa", partes["explore"])
+
+    def test_primeiro_pedido_direto_sem_explore(self):
+        fluxo, partes = jobs("promote-queued")
+        self.assertIn("schedule:", fluxo)
+        antes = partes["etapas"].split("- name: Retomar uma etapa")[0]
+        self.assertIn("github.event_name == 'schedule'", antes)
+        self.assertNotIn("github.event.label", antes)
+        passo = antes.partition("- name: Preparar a etiqueta de pesquisa")[2]
+        self.assertIn("run: |", passo)
+        comando = dedent(passo.split("run: |")[1])
+        falso = """
+gh() {
+  case "$1 $2" in
+    "api repos/org/projeto/labels/agent:research") test -f instalada ;;
+    "label create") test "$3" = agent:research && echo "$3" >> instalada ;;
+    *) exit 2 ;;
+  esac
+}
+"""
+        with tempfile.TemporaryDirectory() as pasta:
+            for _ in range(2):
+                subprocess.run(
+                    ["bash", "-ec", falso + comando], cwd=pasta, env={"GITHUB_REPOSITORY": "org/projeto"}, check=True
+                )
+            self.assertEqual((Path(pasta) / "instalada").read_text().splitlines(), ["agent:research"])
 
     def test_pesquisa_nao_ocupa_vaga_de_implementacao(self):
         for marca in ("agent:research", "agent:research-queued", "agent:explore-queued"):

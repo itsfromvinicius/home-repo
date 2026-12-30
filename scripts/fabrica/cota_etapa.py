@@ -9,6 +9,7 @@ from scripts.fabrica import entrada, estado, fila, porteiro
 from scripts.freios.github_api import Cliente
 
 SONDA = "agent:quota-probe"
+FIM = "cota: três tentativas sem disponibilidade."
 ESPERAS = (3600, 5 * 3600, 24 * 3600)
 RECIBO = re.compile(r"<!-- factory:cota (agent:research|agent:explore) (\d{1,12}) (\d{1,12}) ([1-3]) -->")
 
@@ -38,7 +39,7 @@ def aviso(anterior, recusa, agora):
     etapa, reset, url = recusa
     inicio, _, usadas = anterior or (agora, 0, 0)
     if usadas >= len(ESPERAS):
-        motivo = "cota: três tentativas sem disponibilidade. O chief deve conferir a renovação antes de retomar."
+        motivo = f"{FIM} O chief deve conferir a renovação antes de retomar."
         return estado.BLOQUEIO, f"{motivo} [Execução]({url}) {entrada.AVISO}"
     volta = reset if agora < reset <= agora + 8 * 86400 else inicio + ESPERAS[usadas]
     marca = f"<!-- factory:cota {etapa} {inicio} {volta} {usadas + 1} -->"
@@ -97,17 +98,43 @@ def retomar(cliente, escrita, numeros, relogio):
         return
 
 
+def esgotada(cliente, n, autor):
+    for comentario in reversed(cliente.todas(f"issues/{n}/comments")):
+        if comentario["user"]["id"] != autor:
+            continue
+        texto = comentario["body"]
+        if texto.startswith(FIM) and entrada.AVISO in texto:
+            return True
+        if RECIBO.search(texto):
+            return False
+    return True
+
+
+def selecionar(cliente, escrita, sondas, autor):
+    restantes = set(sondas)
+    for n in sondas:
+        rota = f"issues/{n}"
+        marcas = fila.etiquetas(cliente.pedir("GET", rota))
+        if marcas & estado.ESTADOS != {estado.BLOQUEIO} or esgotada(cliente, n, autor):
+            continue
+        if SONDA in marcas:
+            escrita.pedir("DELETE", f"{rota}/labels/{SONDA}")
+        restantes.remove(n)
+    return restantes
+
+
 def promover(env):
     cliente = Cliente(env)
     sondas = fila.issues_com(cliente, SONDA)
-    numeros = sondas or {n for marca in estado.ETAPAS for n in fila.issues_com(cliente, marca + "-queued")}
-    if not numeros:
+    fila_atual = {n for marca in estado.ETAPAS for n in fila.issues_com(cliente, marca + "-queued")}
+    if not sondas and not fila_atual:
         return
     teto = porteiro.numero_do_teto(env.get("FABRICA_TETO"))
     if entrada.execucoes_de_hoje(cliente.repositorio, True) >= teto:
         return
     escrita = Cliente({**env, "GITHUB_TOKEN": env["FILA_PAT"]})
     autor = int(subprocess.check_output(["gh", "api", "user", "--jq", ".id"], env={**env, "GH_TOKEN": env["FILA_PAT"]}))
+    numeros = selecionar(cliente, escrita, sondas, autor) or fila_atual
     retomar(cliente, escrita, numeros, Relogio(int(time.time()), autor))
 
 
