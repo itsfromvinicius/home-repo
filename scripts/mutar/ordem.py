@@ -147,9 +147,20 @@ class Resultado(unittest.TextTestResult):
 
 
 def rodar_testes(testes, prioridades, escolhidos=None):
+    modulos = []
+    for caminho in testes:
+        if not any(parte.startswith(".") for parte in Path(caminho).parent.parts):
+            modulos.append(caminho)
+            continue
+        feito = subprocess.run([sys.executable, "-B", caminho], check=False)
+        if feito.returncode:
+            print(f"ERROR: {caminho} saiu com código {feito.returncode}", file=sys.stderr)
+            return 1
+    if not modulos:
+        return 0 if testes else 5
     programa = unittest.main(
         module=None,
-        argv=["python -m unittest", "-f", *testes],
+        argv=["python -m unittest", "-f", *modulos],
         testLoader=Carregador(prioridades, escolhidos),
         testRunner=unittest.TextTestRunner(resultclass=Resultado, failfast=True, warnings="default"),
         exit=False,
@@ -166,7 +177,7 @@ def _iniciar_cobertura(pasta, fonte):
 
         config = Path(pasta, "coveragerc")
         config.write_text(CONFIG.format(teste=TESTE, dados=Path(pasta, "cobertura"), fonte=fonte), encoding="utf-8")
-        os.environ.setdefault(TESTE, "")
+        os.environ[TESTE] = ""
         os.environ[LIGA_NO_FILHO] = str(config)
         cobertura = coverage.Coverage(config_file=str(config))
         cobertura.start()

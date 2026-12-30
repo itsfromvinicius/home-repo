@@ -131,6 +131,26 @@ class Repeticao(Repo):
 
         return aqui.rodar(self.raiz, "HEAD", anotando, aqui.Limites(prazo_s, 1, **SEM_AVISOS))
 
+    def test_sobrevivente_morre_no_script_de_pasta_oculta(self):
+        self.preparar(PELA_PORTA.replace("vale(2, 2)", "vale(2, 1)"))
+        self.escrever(
+            ".agents/uma skill/test_porta.py",
+            "import sys\nsys.path.insert(0, '.')\n"
+            + PELA_PORTA
+            + "\nif __name__ == '__main__':\n    unittest.main()\n",
+        )
+        dados = self.rodar()
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
+
+    def test_script_que_falha_sem_mutante_indica_o_caminho(self):
+        self.preparar()
+        caminho = "apoio/.oculta/test_falha.py"
+        self.escrever(caminho, "import sys\nsys.path.insert(0, '.')\nfrom porta import vale\nraise SystemExit(3)\n")
+        dados = self.rodar()
+        self.assertIn(f"{caminho} saiu com código 3", dados["problemas"][0])
+        self.assertEqual(len(self.pedidos), 1)
+
     def test_sobrevivente_morre_no_teste_de_quem_importa(self):
         self.preparar()
         dados = self.rodar()

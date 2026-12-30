@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import subprocess
@@ -61,12 +62,31 @@ class Ordem(Repo):
         rodou = self.raiz / "rodou"
         return feito.returncode, rodou.read_text().split() if rodou.exists() else []
 
+    def test_lista_vazia_nao_aprova_a_medicao(self):
+        self.assertEqual(ordem.rodar_testes([], {}), 5)
+
+    def test_falha_do_script_volta_como_falha_de_teste(self):
+        self.escrever(".pasta/test_ruim.py", "raise SystemExit(3)\n")
+        caminho = str(self.raiz / ".pasta/test_ruim.py")
+        with mock.patch.object(sys, "stderr", io.StringIO()) as erros:
+            self.assertEqual(ordem.rodar_testes([caminho], {}), 1)
+        self.assertIn(f"ERROR: {caminho} saiu com código 3", erros.getvalue())
+
+    def test_so_script_oculto_nao_dispara_descoberta_dos_demais(self):
+        caminho = ".pasta/test_so.py"
+        self.escrever(caminho, "from pathlib import Path\nPath('rodou').write_text('so')\n")
+        comando = aqui.comando_em_ordem("m.py", [caminho])
+        codigo, _, erro = aqui.sem_mutante(self.raiz, comando)
+        self.assertEqual(codigo, 0, erro)
+        self.assertEqual((self.raiz / "rodou").read_text(), "so")
+
     def mudar(self, de, para):
         self.escrever("m.py", CODIGO.replace(de, para))
 
     @unittest.skipUnless(find_spec("coverage"), "coverage não instalado")
     def test_coleta_ve_a_linha_que_so_o_subprocesso_executa(self):
-        self.assertEqual(self.rodar(coletar=True)[0], 0)
+        with mock.patch.dict(os.environ, {ordem.TESTE: "teste_externo"}):
+            self.assertEqual(self.rodar(coletar=True)[0], 0)
         linhas = json.loads((self.mapas / ordem.nome_do_mapa("m.py")).read_text())["linhas"]
         self.assertEqual((linhas["2"], linhas["6"]), (["test_m.B.test_dobro"], ["test_m.C.test_por_fora"]))
 
