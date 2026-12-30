@@ -139,7 +139,9 @@ export const post = (id) => posts().find((p) => p.id === id);
 export const parado = () => Boolean(S.dados?.automatico.parado);
 const noLink = (p) => !S.so || S.so.includes(p.id);
 const peso = (p) => (p.estado === "aprovado" ? 0 : 2) + (p.aviso_texto ? 1 : 0);
-export const adiado = (p) => S.depois.has(p.id) && S.depois.get(p.id) === p.selo;
+const comoEsta = (p) => `${situacao(p)} ${p.selo}`;
+export const adiar = (p) => S.depois.set(p.id, comoEsta(p));
+export const adiado = (p) => S.depois.get(p.id) === comoEsta(p);
 export const retomar = (p) => adiado(p) || (p.estado !== "aprovado" && Boolean(p.retomada));
 export const decidir = () =>
   posts()

@@ -339,6 +339,44 @@ class Estados(test_tela_pagina.Tela):
                     self.pagina.keyboard.press("ArrowRight")
                 self.ve(".acabou", "Fim da rodada")
 
+    def falhar_o_a(self):
+        self.lembrar("api")
+        self.x.falhas["post"] = [(403, "not allowed")]
+        self.pedir("agora", caminho="api")
+
+    def ate_o_fim(self, gesto):
+        self.abrir()
+        for numero in "abcd":
+            self.pagina.wait_for_selector(f'.papel[data-rola="{numero}"]')
+            self.pagina.wait_for_function("!document.querySelector('#app').inert")
+            gesto()
+        self.ve(".acabou", "4 para decidir")
+
+    def test_com_um_que_falhou_a_rodada_tambem_acaba(self):
+        self.falhar_o_a()
+        self.ate_o_fim(lambda: self.tocar("depois"))
+        self.tocar("segue")
+        self.ve(".recado.ruim", "Não saiu")
+        self.ate_o_fim(lambda: self.pagina.keyboard.press("ArrowRight"))
+
+    def test_decidir_outro_nao_traz_de_volta_a_falha_adiada(self):
+        self.falhar_o_a()
+        self.abrir()
+        self.tocar("depois")
+        self.pagina.wait_for_selector('.papel[data-rola="b"]')
+        self.tocar("recusar")
+        self.aviso("Recusado")
+        self.assertEqual(self.pagina.get_attribute(".papel", "data-rola"), "c")
+
+    def test_adiar_antes_de_falhar_nao_esconde_a_falha(self):
+        self.abrir()
+        self.tocar("depois")
+        self.pagina.wait_for_selector('.papel[data-rola="b"]')
+        self.falhar_o_a()
+        self.tocar("recusar")
+        self.aviso("Recusado")
+        self.ve(".recado.ruim", "Não saiu")
+
     def test_voltar_ao_que_falta_nao_repete_o_adiado(self):
         self.lembrar("api")
         self.marcar_para("d", 24)

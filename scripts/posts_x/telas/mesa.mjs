@@ -2,6 +2,7 @@ import {
   $,
   S,
   adiado,
+  adiar,
   barrado,
   caminhoDe,
   dinheiro,
@@ -39,22 +40,23 @@ export const anotavel = (p) =>
   !esperaServidor(p) && !meiaSaida(p) && ["decidir", "falhou", "marcado", "mudando"].includes(situacao(p));
 
 export function atual() {
-  const visto = post(S.foco);
-  if (visto) return visto;
+  const aberto = post(S.foco);
+  if (aberto) return aberto;
   const fila = pendentes();
-  const urgente = posts().find((p) => esperaServidor(p) || URGENTES.includes(situacao(p)));
+  const fim = S.fim === rodada(fila);
+  const visto = (p) => fila.includes(p) && (fim || adiado(p));
+  const urgente = posts().find((p) => esperaServidor(p) || (URGENTES.includes(situacao(p)) && !visto(p)));
   if (urgente && !(S.so && fila.length)) return urgente;
-  if (S.fim === rodada(fila)) return null;
-  return fila.find((p) => !adiado(p));
+  return fim ? null : fila.find((p) => !adiado(p));
 }
 const rodada = (fila) => JSON.stringify(fila.map((p) => [p.id, p.selo, situacao(p)]));
-export function vizinho(p, passo, adiar) {
+export function vizinho(p, passo, paraDepois) {
   const espera = pendentes().filter((o) => o === p || !adiado(o));
   if (!espera.length) return null;
   const i = espera.indexOf(p);
   if (!p) return passo < 0 ? espera.at(-1) : null;
   if (i < 0) return espera[0];
-  if (adiar) S.depois.set(p.id, p.selo);
+  if (paraDepois) adiar(p);
   if (passo > 0 && i === espera.length - 1) S.fim = rodada(pendentes());
   return espera[i + passo];
 }
@@ -71,7 +73,7 @@ const links = (p) =>
   (p.saida?.links ?? []).map(
     (l, i) => `<a href="${limpo(l)}" target="_blank" rel="noopener">Ver no X${i ? `, parte ${i + 1}` : ""}</a>`,
   );
-const depois = (p) => (situacao(p) === "decidir" ? botao("depois", "Depois", p) : "");
+const depois = (p) => (pendentes().includes(p) ? botao("depois", "Depois", p) : "");
 function voltar(p) {
   if (!pendentes().length && URGENTES.includes(situacao(p)))
     return '<button class="principal" data-a="lista">Ver tudo</button>';
