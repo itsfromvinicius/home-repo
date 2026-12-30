@@ -83,6 +83,10 @@ def finalizar(numero, head):
 def main(tipo, numero, novo, *retirar):
     if tipo == "pr" and novo == "falhou":
         return finalizar(numero, *retirar)
+    if tipo == "pr" and novo == ATIVA:
+        armado = gh("pr", "view", numero, "--json", "autoMergeRequest", "--jq", ".autoMergeRequest != null")
+        if armado.strip() == "true":
+            gh("pr", "merge", numero, "--disable-auto")
     atuais = ler(gh, tipo, numero)
     escrever = editar(gh, tipo, numero)
     if novo == "retirar":
