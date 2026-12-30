@@ -4,12 +4,80 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from scripts.fabrica import entrega, test_entrega
 from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
+from scripts.freios.registro_da_pr import faltas_do_cartao
+from scripts.freios.test_cartao_da_pr import CARTAO
 
 
 def comando(job, nome):
     passo = jobs("implement")[1][job].split("      - name: " + nome + "\n")[1].split("      - name:")[0]
     return textwrap.dedent(passo.split("        run: |\n")[1])
+
+
+class Publicacao(unittest.TestCase):
+    setUp = test_entrega.Entrega.setUp
+    git = test_entrega.Entrega.git
+    commit = test_entrega.Entrega.commit
+    passar = test_entrega.Entrega.passar
+    saida = test_entrega.Entrega.saida
+
+    def test_do_prompt_ao_corpo_publicado(self):
+        prompt = (RAIZ / ".sandcastle/agent-workflows/implement/prompt.md").read_text(encoding="utf-8")
+        linhas = [s for s in prompt.split("`") if s.startswith("Entrega:")]
+        self.assertEqual(len(linhas), 2)
+        integral, parcial = linhas
+        anterior = self.commit("b", "antes")
+        head = self.commit("b", "depois")
+        certa = integral.replace("<SHA>", head)
+
+        def resumo(linha, falta="nada."):
+            cartao = CARTAO.replace("Sem issue", "").replace("parada real.", falta)
+            corpo = cartao.replace("## Summary", "## Summary\n" + linha)
+            self.assertEqual(faltas_do_cartao(corpo), [])
+            return corpo
+
+        casos = {
+            "integral.md": (resumo(certa), "Closes"),
+            "parcial.md": (resumo(parcial + "\nFalta testar.", "parada real."), "Refs"),
+            "anterior.md": (resumo(integral.replace("<SHA>", anterior)), "Refs"),
+            "ausente.md": (resumo("Sem declaração."), "Refs"),
+            "ressalva.md": (resumo(certa + "\nProva parcial."), "Refs"),
+            "pendente.md": (resumo(certa, "critério 2 não verificado"), "Refs"),
+            "duvida.md": (resumo(certa, "talvez nada"), "Refs"),
+            "sem-cartao.md": (certa, "Refs"),
+        }
+        for nome, (corpo, _) in casos.items():
+            (self.raiz / nome).write_text(corpo, encoding="utf-8")
+        self.passar(*(self.raiz / nome for nome in casos))
+        recebido = self.saida().splitlines()[0].removeprefix("head=")
+        self.assertEqual(head, recebido)
+        for nome, (_, link) in casos.items():
+            with self.subTest(caso=nome):
+                self.conferir_publicacao(nome, recebido, link)
+
+    def conferir_publicacao(self, nome, head, link):
+        passo = comando("publish", "Open the pull request").replace(
+            "${{ github.event.repository.default_branch }}", "main"
+        )
+        shell = """
+        gh() {
+          [[ $1 == issue ]] && return 0
+          [[ $1 == pr && $2 == create ]] || return 1
+          while (($#)); do
+            if [[ $1 == --body-file ]]; then cp "$2" publicado; return; fi
+            shift
+          done
+          return 1
+        }
+        """
+        env = dict(PYTHONPATH=str(RAIZ), HEAD_SHA=head, GH_REPO="a/b", ISSUE_NUMBER="7", BRANCH="pr", RUN_URL="url")
+        env["GITHUB_OUTPUT"] = "saida"
+        (self.raiz / "pacote" / nome).rename("pr-body.md")
+        subprocess.run(["bash", "-c", shell + passo.replace("/tmp/", "./")], env=env, check=True)
+        linhas = Path("publicado").read_text(encoding="utf-8").splitlines()
+        Path("publicado").unlink()
+        self.assertEqual([s for s in linhas if "/issues/" in s], [f"{link} https://github.com/a/b/issues/7"])
 
 
 class Tempo(unittest.TestCase):
@@ -52,6 +120,31 @@ class Tempo(unittest.TestCase):
         texto = self.finalizar("failure", "sim", "https://example.org/resgate")
         for trecho in ("agent:blocked", "38 min", "commits.bundle", "https://example.org/resgate"):
             self.assertIn(trecho, texto)
+
+    def test_so_declara_integral_depois_da_prova_no_ultimo_commit(self):
+        prompt = " ".join((RAIZ / ".sandcastle/agent-workflows/implement/prompt.md").read_text().split())
+        for regra in (
+            "first line immediately after the `## Summary` heading",
+            "Only if you met and proved **every** issue criterion",
+            "full 40-character output of `git rev-parse HEAD`",
+            "when in doubt, write `Entrega: parcial`",
+            "what remains to be done or proved",
+            "The word `parcial` anywhere in the body",
+        ):
+            self.assertIn(regra, prompt)
+
+    def test_cartao_sem_resposta_inequivoca_nao_fecha(self):
+        head = "b" * 40
+        corpo = CARTAO.replace("Sem issue", f"Entrega: integral {head}")
+        for valor, esperado in [
+            ("NADA.", "Closes"),
+            ("Nada?", "Refs"),
+            ("nada, exceto a leitura", "Refs"),
+            ("", "Refs"),
+            ("nada.\nFalta provar: cenário 2", "Refs"),
+        ]:
+            with self.subTest(valor=valor):
+                self.assertEqual(entrega.vinculo(corpo.replace("parada real.", valor), head), esperado)
 
     def test_instrucao_limita_o_custo(self):
         prompt = " ".join((RAIZ / ".sandcastle/agent-workflows/implement/prompt.md").read_text().split())
