@@ -21,7 +21,7 @@ if (number && process.send) {
 const result = await runWithExtraction({
   name: "explore",
   agent,
-  promptArgs: { NUMBER: number },
+  promptArgs: { NUMBER: number! },
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
