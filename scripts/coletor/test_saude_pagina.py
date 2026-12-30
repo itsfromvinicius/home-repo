@@ -97,6 +97,18 @@ class Pagina(unittest.TestCase):
         self.guardar(item("x", "X", "amarelo"), conversas=[conversa])
         self.assertEqual(self.faixa(), {"cor": "amarelo", "texto": "Coletor: 1 aviso."})
 
+    def test_so_as_conversas_sem_rodada_agendada_ficam_recolhidas(self):
+        futuras = item("whatsapp:a", "Exemplo A")
+        atrasadas = item("whatsapp:b", "Exemplo B") | {"proxima_rodada": "ontem às 08:00"}
+        paradas = item("whatsapp:c", "Exemplo C") | {"proxima_rodada": "não roda"}
+        self.guardar(conversas=[futuras, atrasadas, paradas])
+        visiveis, recolhidas = self.pedir("/coletor")[2].split("<details>")
+        for nome in ("Exemplo A", "Exemplo B"):
+            self.assertIn(nome, visiveis)
+            self.assertNotIn(nome, recolhidas)
+        self.assertIn("Exemplo C", recolhidas)
+        self.assertNotIn("Exemplo C", visiveis)
+
     def test_o_cartao_mostra_a_frase_do_problema(self):
         self.guardar(item("x", "X", "vermelho", "Sem leitura."))
         self.assertIn("<p>Sem leitura.</p>", self.pedir("/coletor")[2])
