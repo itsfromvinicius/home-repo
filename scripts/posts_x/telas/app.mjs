@@ -301,20 +301,27 @@ const ACOES = {
   ...ACOES_CHEIA,
   focar({ id }) {
     fecharFolha();
+    S.fim = null;
     S.foco = id;
     S.trocou = null;
     pintar();
   },
-  andar({ passo }) {
-    const outro = vizinho(atual(), Number(passo));
-    if (outro) ACOES.focar({ id: outro.id });
+  andar({ passo, adiar }) {
+    const outro = vizinho(atual(), Number(passo), adiar);
+    if (outro) return ACOES.focar({ id: outro.id });
+    if (!S.fim) return;
+    S.foco = null;
+    S.trocou = null;
+    pintar();
   },
   depois() {
     respirar();
-    ACOES.andar({ passo: 1 });
+    ACOES.andar({ passo: 1, adiar: true });
   },
   segue() {
     respirar();
+    S.fim = null;
+    S.depois.clear();
     const [primeiro] = pendentes();
     S.foco = primeiro?.id ?? null;
     S.trocou = null;

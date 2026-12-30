@@ -1,6 +1,7 @@
 import {
   $,
   S,
+  adiado,
   barrado,
   caminhoDe,
   dinheiro,
@@ -40,15 +41,22 @@ export const anotavel = (p) =>
 export function atual() {
   const visto = post(S.foco);
   if (visto) return visto;
-  if (S.so && pendentes().length) return pendentes()[0];
-  return posts().find((p) => esperaServidor(p) || URGENTES.includes(situacao(p))) ?? pendentes()[0];
+  const fila = pendentes();
+  const urgente = posts().find((p) => esperaServidor(p) || URGENTES.includes(situacao(p)));
+  if (urgente && !(S.so && fila.length)) return urgente;
+  if (S.fim === rodada(fila)) return null;
+  return fila.find((p) => !adiado(p));
 }
-export function vizinho(p, passo) {
-  const espera = pendentes();
+const rodada = (fila) => JSON.stringify(fila.map((p) => [p.id, p.selo, situacao(p)]));
+export function vizinho(p, passo, adiar) {
+  const espera = pendentes().filter((o) => o === p || !adiado(o));
   if (!espera.length) return null;
   const i = espera.indexOf(p);
+  if (!p) return passo < 0 ? espera.at(-1) : null;
   if (i < 0) return espera[0];
-  return espera[(i + passo + espera.length) % espera.length];
+  if (adiar) S.depois.set(p.id, p.selo);
+  if (passo > 0 && i === espera.length - 1) S.fim = rodada(pendentes());
+  return espera[i + passo];
 }
 
 const semRede = () => (S.semRede ? "disabled" : "");
@@ -63,7 +71,7 @@ const links = (p) =>
   (p.saida?.links ?? []).map(
     (l, i) => `<a href="${limpo(l)}" target="_blank" rel="noopener">Ver no X${i ? `, parte ${i + 1}` : ""}</a>`,
   );
-const depois = (p) => (pendentes().length > 1 && pendentes().includes(p) ? botao("depois", "Depois", p) : "");
+const depois = (p) => (situacao(p) === "decidir" ? botao("depois", "Depois", p) : "");
 function voltar(p) {
   if (!pendentes().length && URGENTES.includes(situacao(p)))
     return '<button class="principal" data-a="lista">Ver tudo</button>';
@@ -224,6 +232,10 @@ function notaEsquecida() {
   return p ? `<p>O post de ${quando(p)} tem nota que você não mandou.</p>${botao("focar", "Ver o post", p)}` : "";
 }
 function acabou() {
+  const faltam = pendentes().length;
+  if (faltam) {
+    return `<section class="acabou"><h1>Fim da rodada</h1><p>${faltam} para decidir. Os posts deixados para depois continuam na lista.</p><button class="principal" data-a="segue">Rever pendentes</button></section>`;
+  }
   const n = vazios().length;
   const falta = n
     ? `${n === 1 ? "Falta post para 1 dia" : `Faltam posts para ${n} dias`} dos próximos 7.`
@@ -252,13 +264,14 @@ function desenhar() {
   const p = atual();
   const em = lembrado("copia")?.em;
   const presos = posts().filter((o) => situacao(o) === "duvida" && o !== p);
-  const alto = `${barra(em && horaEm(em))}${faixas(fila().length, pendentes().length, presos)}${novosParaResponder()}${esquecidas(p)}${refazendo(p)}`;
-  if (!p) return `${alto}${acabou()}`;
+  const alto = `${barra(em && horaEm(em))}${faixas(fila().length, pendentes().length, presos)}${esquecidas(p)}`;
+  const outros = refazendo(p) + novosParaResponder();
+  if (!p) return `${alto}${acabou()}${outros}`;
   const novo = p.id === S.ultimo ? "" : "entra";
   S.ultimo = p.id;
   const toca = anotavel(p);
   const curto = p.partes.length === 1 && !p.partes[0].imagem ? "curto" : "";
-  return `${alto}<section class="mesa"><div class="papel" data-rola="${limpo(p.id)}"><div class="${novo}">${recado(p)}${toca ? notasSoltas(p) : ""}<div class="prova ${curto}">${xPost(p, toca)}</div></div></div>${mando(p)}</section>`;
+  return `${alto}<section class="mesa"><div class="papel" data-rola="${limpo(p.id)}"><div class="${novo}">${recado(p)}${toca ? notasSoltas(p) : ""}<div class="prova ${curto}">${xPost(p, toca)}</div>${outros}</div></div>${mando(p)}</section>`;
 }
 function voltarAoLugar({ id, y, aberto: estava }) {
   const papel = $(".papel");

@@ -87,7 +87,10 @@ def mostrar(pasta):
         if _saiu(pasta, post):
             post["estado"] = "postado"
     notas = _notas_da_barra(pasta)
+    voltaram = {arquivo.stem for arquivo in (pasta / "guardados").glob("*.voltou") if arquivo.is_file()}
     for post in dados["posts"]:
+        if post["id"] in voltaram:
+            post["retomada"] = True
         _somar_notas(post, notas)
     fonte = b"".join(arquivo.read_bytes() for arquivo in (PAGINA, PAGINA.with_suffix(".js")) if arquivo.exists())
     return dados | {"pagina": hashlib.sha256(fonte).hexdigest()[:12]}

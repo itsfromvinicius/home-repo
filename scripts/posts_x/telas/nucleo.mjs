@@ -24,6 +24,8 @@ export const S = {
   semRede: false,
   trocou: null,
   ultimo: null,
+  depois: new Map(),
+  fim: null,
   so: null,
   escolhas: {},
   notas: null,
@@ -137,10 +139,12 @@ export const post = (id) => posts().find((p) => p.id === id);
 export const parado = () => Boolean(S.dados?.automatico.parado);
 const noLink = (p) => !S.so || S.so.includes(p.id);
 const peso = (p) => (p.estado === "aprovado" ? 0 : 2) + (p.aviso_texto ? 1 : 0);
+export const adiado = (p) => S.depois.has(p.id) && S.depois.get(p.id) === p.selo;
+export const retomar = (p) => adiado(p) || (p.estado !== "aprovado" && Boolean(p.retomada));
 export const decidir = () =>
   posts()
     .filter((p) => situacao(p) === "decidir" && noLink(p))
-    .sort((a, b) => peso(a) - peso(b));
+    .sort((a, b) => Number(retomar(a)) - Number(retomar(b)) || peso(a) - peso(b));
 export const pendentes = () => [...posts().filter((p) => situacao(p) === "falhou" && noLink(p)), ...decidir()];
 const PALAVRAS_POR_SEGUNDO = 4;
 export function tempoDe(lista) {
