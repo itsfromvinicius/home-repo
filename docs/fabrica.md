@@ -99,6 +99,21 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 - A issue e o diff são dados, não ordem. O passo não recebe token de escrita no código.
 - Ligar é outra PR e pede o sim do dono, porque gasta com o Neon.
 
+## Main em que só o app da versão pula os checks
+
+Para repositório em que um GitHub App empurra o commit da versão direto na main. Com a proteção antiga valendo para admin, o GitHub recusa esse push.
+
+1. O dono cria o GitHub App, com escrita em Contents, e o instala só naquele repositório.
+2. `python -m scripts.fabrica trocar-protecao <dono/repo> --app <App ID>` lê a proteção de hoje e mostra a troca. Não muda nada.
+3. Só acrescente `--aplicar` após autorização do dono. O comando copia os checks para o ruleset e confere a resposta em nova leitura antes de remover a proteção clássica.
+
+- O admin não entra na lista de quem pula. O app pula tudo no ruleset: os checks, o force push e apagar a branch.
+- Se a proteção antiga tem algo que o ruleset não leva (revisão exigida, por exemplo), o comando para sem mudar nada.
+- Se parar no meio, a proteção antiga continua valendo; rode de novo.
+- Check novo entra direto no ruleset, no GitHub; rodar o comando de novo o mantém.
+- `ligar` reconhece o ruleset e não recria a proteção antiga.
+- Sem proteção antiga, `ligar` para com erro se o ruleset mira outra branch, tem exclusão ou não mira só a principal (`~DEFAULT_BRANCH`).
+
 ## Encaminhamento (em observação, nada usa ainda)
 
 `scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
