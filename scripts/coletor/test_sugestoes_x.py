@@ -56,6 +56,11 @@ class SoNeon(test_leitor_vps.Base):
             [(c.args[0], c.args[2]) for c in chamado.call_args_list],
             [(neon.MODELO, "escritor"), (neon.MODELO, "revisor")],
         )
+        self.assertTrue(
+            all(
+                "São exemplos de foco, não uma ordem para sempre perguntar" in c.args[1] for c in chamado.call_args_list
+            )
+        )
         [cartao] = json.loads((self.coleta / "rascunhos/2026-12-27.json").read_text())["sininho"]
         self.assertEqual(cartao["reply"], "My fixture kept the original count")
         self.assertEqual(cartao["quote"], "")
@@ -96,6 +101,10 @@ class RegrasDeTexto(unittest.TestCase):
             sugestao("reply", fonte=FONTE + "1"), sugestao("quote", texto="Um texto com @perfil"), sugestao("ideia")
         )
         self.assertEqual(sugestoes_x_checks.candidatos(r, 1, {FONTE: "Uma medição"}), [sugestao("ideia")])
+
+    def test_duas_perguntas_nao_barram_o_texto_por_si_so(self):
+        ficha = sugestao("reply", "Same fixture? Or did you change the input?")
+        self.assertEqual(sugestoes_x_checks.candidatos(resposta(ficha), 1, {FONTE: "Uma medição"}), [ficha])
 
     def test_nao_aceita_parecer_duplicado_ausente_ou_com_booleano_implicito(self):
         propostas = [sugestao("reply"), sugestao("quote"), sugestao("ideia"), sugestao("reply", n=1)]
