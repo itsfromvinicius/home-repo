@@ -1,6 +1,6 @@
 import sys
 
-from scripts.robo_facebook import marcar, pedido, postar
+from scripts.robo_facebook import apagar, marcar, pedido, postar
 
 USO = """Robô do perfil pessoal do Facebook.
 
@@ -11,6 +11,7 @@ python -m scripts.robo_facebook ensaio <nome>                  monta e confere, 
 python -m scripts.robo_facebook agora <nome> <selo> [--esperar]
 python -m scripts.robo_facebook marcar <nome> <selo> <hora com fuso>
 python -m scripts.robo_facebook desmarcar <nome>
+python -m scripts.robo_facebook apagar <nome> <selo>          só pelo recibo, uma tentativa
 """
 
 
@@ -29,6 +30,7 @@ def main(argumentos):
         ("marcado", 4): lambda nome, selo, hora: marcar.disparar(robo, nome, selo, hora),
         ("marcar", 4): lambda nome, selo, hora: marcar.marcar(robo, nome, selo, hora),
         ("desmarcar", 2): lambda nome: marcar.desmarcar(robo, nome),
+        ("apagar", 3): lambda nome, selo: apagar.remover(robo, nome, selo),
     }
     if argumentos[-1:] == ["--esperar"] and len(argumentos) == 4:
         _, nome, selo, _ = argumentos
@@ -39,6 +41,9 @@ def main(argumentos):
 
 if __name__ == "__main__":
     try:
-        print(main(sys.argv[1:]))
+        resultado = main(sys.argv[1:])
+        print(resultado)
+        if sys.argv[1:2] == ["apagar"] and not resultado.startswith("APAGADO"):
+            sys.exit(2 if resultado.startswith("NÃO SEI") else 1)
     except pedido.Recusado as erro:
         sys.exit(f"RECUSADO: {erro}")

@@ -59,6 +59,11 @@ def _marca_do_texto(texto):
     return hashlib.sha256(" ".join(texto.split()).encode()).hexdigest()
 
 
+def marca_do_envio(registro):
+    dados = [registro[k] for k in ("nome", "selo", "perfil", "link", "quando")]
+    return hashlib.sha256(json.dumps(dados).encode()).hexdigest()
+
+
 def _tentativas(casa):
     return [json.loads(a.read_text(encoding="utf-8")) for a in sorted((casa / "tentativas").glob("*.json"))]
 
@@ -116,6 +121,7 @@ def _na_pagina(robo, pagina, post, feito):
         feito["link"] = robo.tela.confirmar(pagina, robo.base, post, conta)
         robo.tela.abrir_o_post(pagina, feito["link"], prints / "2-no-ar.png")
         robo.tela.provar(pagina, post, conta)
+        feito["perfil"] = conta["perfil"]
         feito["print"] = str(prints / "2-no-ar.png")
     except Exception as erro:
         feito["motivo"] = _bloqueou(robo, pagina, erro)
@@ -157,7 +163,10 @@ def _uma_vez(robo, nome, aprovado):
         feito = _rodar(robo, post, clicar=True)
         fim = _veredito(feito)
         if feito["clicou"]:
-            guarda.trocar(arquivo, json.dumps(registro | {"estado": fim.split(":")[0], "link": feito["link"]}))
+            registro.update(estado=fim.split(":")[0], link=feito["link"], perfil=feito.get("perfil"))
+            if feito["print"]:
+                registro["envio"] = marca_do_envio(registro)
+            guarda.trocar(arquivo, json.dumps(registro))
         else:
             arquivo.unlink()
         return fim

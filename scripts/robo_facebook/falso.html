@@ -18,13 +18,34 @@ let publico = "Public", arquivos = []
 const mostrar = post => {
   const artigo = document.createElement("div")
   artigo.setAttribute("role", "article")
-  artigo.innerHTML = `<strong></strong> <a href="/me.test/posts/${post.id}">1m</a> <span role="img"></span><div class="t" style="white-space:pre-wrap"></div>`
-  artigo.querySelector("strong").textContent = nome
+  artigo.innerHTML = `<strong></strong> <a href="/100001/posts/${post.id}">1m</a> <span role="img"></span><div class="t" style="white-space:pre-wrap"></div>`
+  artigo.querySelector("strong").innerHTML = '<a href="/profile.php?id=100001"></a>'
+  artigo.querySelector("strong a").textContent = nome
+  if (falha === "autor_trocado") artigo.querySelector("strong a").href = "/profile.php?id=999"
+  artigo.querySelector(".t").setAttribute("data-ad-preview", "message")
+  if (sozinho && falha === "post_errado") artigo.querySelector('a[href*="/posts/"]').href = "/100001/posts/outro"
   artigo.querySelector("span").setAttribute("aria-label", `Shared with ${falha === "publico_no_ar" ? "Public" : post.publico}`)
   artigo.querySelector(".t").textContent = post.texto
+  if (sozinho) {
+    artigo.insertAdjacentHTML("beforeend", '<button>Actions for this post</button>')
+    artigo.querySelector("button").onclick = () => {
+      artigo.insertAdjacentHTML("beforeend", '<div role="menu"><button role="menuitem">Delete post</button></div>')
+      artigo.querySelector("[role=menuitem]").onclick = () => {
+        if (falha === "sem_dialogo") return
+        artigo.insertAdjacentHTML("afterend", '<div role="dialog"><h2>Delete post?</h2><button>Delete</button></div>')
+        artigo.nextElementSibling.querySelector("button").onclick = async () => {
+          await fetch("/apagar", {method:"POST",body:JSON.stringify({id:post.id})})
+          artigo.nextElementSibling.remove()
+        }
+      }
+    }
+  }
   $("posts").append(artigo)
 }
 posts.forEach(mostrar)
+if (!sozinho && !posts.length && falha !== "perfil_vazio") $("aviso").textContent = "No posts yet"
+if (sozinho && !posts.length && falha !== "sem_prova") $("aviso").textContent = "This content isn't available right now"
+if (!sozinho && falha === "ainda_no_perfil" && !posts.length) mostrar({id:"pfbid1",texto:"retido",publico:"Only me"})
 if (sozinho) $("abrir").remove()
 const arrumar = () => {
   $("privacidade").setAttribute("aria-label", `Edit privacy. Sharing with ${publico}.`)

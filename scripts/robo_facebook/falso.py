@@ -36,7 +36,11 @@ class _Atendente(BaseHTTPRequestHandler):
         return self._responder("", 404)
 
     def do_POST(self):
-        self.server.publicar(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        dados = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/apagar":
+            self.server.apagar(dados["id"])
+        else:
+            self.server.publicar(dados)
         self._responder("ok")
 
     def log_message(self, *_):
@@ -49,6 +53,7 @@ class FacebookFalso(ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), _Atendente)
         self.falha, self.envios, self.no_ar, self.abertas = "", [], [], []
+        self.exclusoes = []
         self.base = f"http://127.0.0.1:{self.server_port}"
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
 
@@ -68,6 +73,11 @@ class FacebookFalso(ThreadingHTTPServer):
         self.envios.append(post)
         if self.falha != "perdido":
             self.no_ar.insert(0, post | {"id": f"pfbid{len(self.envios)}"})
+
+    def apagar(self, numero):
+        self.exclusoes.append(numero)
+        if self.falha != "continua":
+            self.no_ar[:] = [p for p in self.no_ar if p["id"] != numero]
 
     def fechar(self):
         self.shutdown()

@@ -1,0 +1,225 @@
+import contextlib
+import json
+import unittest
+from unittest.mock import Mock, call, patch
+
+from scripts.robo_facebook import __main__, apagar, pedido, postar, tela
+from scripts.robo_facebook.falso import FacebookFalso
+from scripts.robo_facebook.test_envio import Base, TelaDeMentira
+from scripts.robo_facebook.test_tela import navegador_existe
+
+
+class Recibo(Base):
+    def test_recusa_antes_de_abrir_o_navegador(self):
+        robo = postar.Robo(self.casa, avisar=self.avisos.append)
+        post, arquivo, dados = postar._reservar(robo, "a", self.selo())
+        dados.update(estado="SAIU", perfil="100001", link=robo.base + "/100001/posts/abc")
+        dados["envio"] = postar.marca_do_envio(dados)
+        for defeito in (
+            {"link": robo.base + "/100001/posts/def"},
+            {"estado": "NÃO SEI"},
+            {"estado": "tentando"},
+            {"perfil": "999"},
+            {"perfil": None},
+            {"nome": "b"},
+            {"selo": "mudou"},
+            {"texto": "mudou"},
+            {"link": robo.base + ".invalid/abc/posts/1"},
+            {"link": robo.base + "/me"},
+        ):
+            with self.subTest(defeito):
+                alterado = dados | defeito
+                if not alterado["link"].endswith("/def"):
+                    alterado["envio"] = postar.marca_do_envio(alterado)
+                arquivo.write_text(json.dumps(alterado))
+                with self.assertRaises(apagar.pedido.Recusado):
+                    apagar._recibo(robo, post, self.selo())
+        arquivo.write_text(json.dumps(dados))
+        with self.assertRaises(apagar.pedido.Recusado):
+            apagar._recibo(robo, post, "outro")
+
+
+class Travas(Base):
+    def setUp(self):
+        super().setUp()
+        self.pagina = Mock()
+        self.robo = postar.Robo(
+            self.casa, lambda _: contextlib.nullcontext(self.pagina), avisar=self.avisos.append, tela=TelaDeMentira()
+        )
+        self.link = self.robo.base + "/100001/posts/123"
+        self.robo.tela.confirmar = lambda *_: self.link
+        self.assertTrue(postar.enviar(self.robo, "a", self.selo()).startswith("SAIU:"))
+        self.pagina.reset_mock()
+        self.alvo = apagar._recibo(self.robo, pedido.ler(self.casa, "a"), self.selo())
+        self.pagina.url = self.link
+        self.artigo = self.pagina.locator.return_value
+        self.artigo.count.return_value = 1
+        self.artigo.get_by_role.return_value.get_attribute.return_value = "/100001"
+        self.artigo.locator.return_value.inner_text.return_value = self.alvo.post.texto
+        self.href = Mock()
+        self.href.get_attribute.return_value = self.link
+        self.artigo.locator.return_value.all.return_value = [self.href]
+
+    def test_artigo(self):
+        with patch.object(tela, "provar"):
+            self.assertIs(apagar._post(self.pagina, *self.alvo), self.artigo)
+            self.artigo.get_by_role.assert_called_with("link", name="Pessoa de Teste", exact=True)
+            for campo, valor in (
+                (self.artigo.count, 0),
+                (self.artigo.count, 2),
+                (self.artigo.is_visible, False),
+                (self.href.get_attribute, self.link + "0"),
+                (self.href.get_attribute, self.link[:-1]),
+                (self.artigo.get_by_role.return_value.get_attribute, "/999"),
+                (self.artigo.get_by_role.return_value.get_attribute, "https://example.org/100001"),
+                (self.artigo.locator.return_value.inner_text, self.alvo.post.texto + " extra"),
+                (self.artigo.locator.return_value.inner_text, ""),
+                (self.artigo.locator.return_value.is_visible, False),
+            ):
+                anterior, campo.return_value = campo.return_value, valor
+                with self.subTest(valor), self.assertRaises(pedido.Recusado):
+                    apagar._post(self.pagina, *self.alvo)
+                campo.return_value = anterior
+
+    def test_perfil_antes_e_depois(self):
+        self.pagina.get_by_role.return_value.count.return_value = 1
+        self.pagina.get_by_text.return_value.is_visible.return_value = False
+        with (
+            patch.object(tela, "_no_perfil"),
+            patch.object(tela, "sem_aviso"),
+            patch.object(tela, "_artigos_com") as textos,
+        ):
+            for antes, links, iguais, aceita in (
+                (True, 1, 1, True),
+                (True, 2, 1, False),
+                (True, 1, 2, False),
+                (True, 0, 1, False),
+                (False, 1, 0, False),
+                (False, 0, 1, False),
+                (False, 0, 0, False),
+            ):
+                self.artigo.all.return_value = [self.artigo] * links
+                textos.return_value = [self.artigo] * iguais
+                with (
+                    self.subTest(antes=antes, links=links, iguais=iguais),
+                    contextlib.nullcontext() if aceita else self.assertRaises(pedido.Recusado),
+                ):
+                    apagar._perfil(self.pagina, self.robo, self.alvo, antes)
+            self.pagina.get_by_text.return_value.is_visible.return_value = True
+            apagar._perfil(self.pagina, self.robo, self.alvo, False)
+
+    def test_comando_e_provas_uma_vez(self):
+        self.artigo.count.return_value = 0
+        self.pagina.get_by_role.return_value.count.return_value = 0
+        pasta = self.casa / "exclusoes/a"
+        with (
+            patch.object(postar, "Robo", return_value=self.robo),
+            patch.object(apagar, "_perfil") as perfil,
+            patch.object(apagar, "_post"),
+            patch.object(tela, "sem_aviso"),
+            patch.object(tela, "abrir_o_post") as abrir,
+        ):
+            comando = ["apagar", "a", self.selo()]
+            self.assertIn("APAGADO", __main__.main(comando))
+            self.assertIn("RECUSADO", __main__.main(comando))
+        abrir.assert_called_once_with(self.pagina, self.link, pasta / "1-antes.png")
+        self.assertEqual(
+            perfil.call_args_list, [call(self.pagina, self.robo, self.alvo, antes=a) for a in (True, False)]
+        )
+        self.assertEqual(
+            self.pagina.screenshot.call_args_list,
+            [call(path=pasta / nome) for nome in ("2-indisponivel.png", "3-perfil.png")],
+        )
+        self.assertEqual(pasta.stat().st_mode & 0o777, 0o700)
+        self.assertIn("Sem login não provado", (pasta / "resultado.txt").read_text())
+
+    def test_interrupcao_nao_repete(self):
+        (self.casa / postar.PARAR).touch()
+        self.assertIn("robô parado", apagar.remover(self.robo, "a", self.selo()))
+        self.assertIn("RECUSADO", apagar.remover(self.robo, "a", self.selo()))
+        self.assertEqual(len(self.avisos), 1)
+
+
+@unittest.skipUnless(navegador_existe(), "sem Chromium nem Playwright neste ambiente")
+class Exclusao(Base):
+    @classmethod
+    def setUpClass(cls):
+        from playwright.sync_api import sync_playwright
+
+        pw = sync_playwright().start()
+        cls.addClassCleanup(pw.stop)
+        cls.browser = pw.chromium.launch()
+        cls.addClassCleanup(cls.browser.close)
+
+    @contextlib.contextmanager
+    def navegador(self, _):
+        pagina = self.browser.new_page()
+        pagina.set_default_timeout(1500)
+        try:
+            yield pagina
+        finally:
+            pagina.close()
+
+    def setUp(self):
+        super().setUp()
+        self.falso = FacebookFalso()
+        self.addCleanup(self.falso.fechar)
+        self.robo = postar.Robo(self.casa, self.navegador, self.falso.base, self.avisos.append)
+        espera = patch.object(tela, "ASSENTAR_MS", 20)
+        espera.start()
+        self.addCleanup(espera.stop)
+        self.assertTrue(postar.enviar(self.robo, "a", self.selo()).startswith("SAIU:"))
+
+    def remover(self):
+        resultado = apagar.remover(self.robo, "a", self.selo())
+        self.assertIn("não repetir", apagar.remover(self.robo, "a", self.selo()))
+        return resultado
+
+    def test_so_o_post_do_recibo_e_provas_na_mesma_sessao(self):
+        self.falso.publicar({"texto": "Outro post", "publico": "Only me"})
+        self.assertIn("APAGADO na mesma sessão. Sem login não provado", self.remover())
+        self.assertEqual(self.falso.exclusoes, ["pfbid1"])
+        self.assertEqual([p["id"] for p in self.falso.no_ar], ["pfbid2"])
+        self.assertEqual(len(list((self.casa / "exclusoes/a").glob("*.png"))), 3)
+
+    def test_post_errado_com_o_mesmo_texto(self):
+        self.falso.falha = "post_errado"
+        self.assertIn("link do post diferente", self.remover())
+        self.assertFalse(self.falso.exclusoes)
+
+    def test_texto_com_o_mesmo_comeco_nao_basta(self):
+        self.falso.no_ar[0]["texto"] += " extra"
+        self.assertIn("outro texto", self.remover())
+        self.assertFalse(self.falso.exclusoes)
+
+    def test_perfil_errado(self):
+        self.falso.falha = "outra_conta"
+        self.assertIn("NÃO SEI", self.remover())
+        self.assertFalse(self.falso.exclusoes)
+        self.assertTrue((self.casa / postar.PARADO).exists())
+
+    def test_perfil_sem_lista_nao_prova_ausencia(self):
+        self.falso.falha = "perfil_vazio"
+        self.assertIn("lista do perfil não carregou", self.remover())
+        self.assertEqual(self.falso.exclusoes, ["pfbid1"])
+
+    def test_outro_autor_mesmo_nome(self):
+        self.falso.falha = "autor_trocado"
+        self.assertIn("outro autor", self.remover())
+        self.assertFalse(self.falso.exclusoes)
+
+    def test_sem_confirmacao_nao_clica(self):
+        self.falso.falha = "sem_dialogo"
+        self.assertIn("NÃO SEI", self.remover())
+        self.assertFalse(self.falso.exclusoes)
+
+    def test_exclusao_sem_prova_do_link_nao_repete(self):
+        self.falso.falha = "sem_prova"
+        self.assertIn("NÃO SEI", self.remover())
+        self.assertEqual(self.falso.exclusoes, ["pfbid1"])
+        self.assertIn("NÃO SEI", self.avisos[-1])
+
+    def test_link_indisponivel_mas_ainda_no_perfil(self):
+        self.falso.falha = "ainda_no_perfil"
+        self.assertIn("post ainda no perfil", self.remover())
+        self.assertEqual(self.falso.exclusoes, ["pfbid1"])
