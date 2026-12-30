@@ -5,6 +5,7 @@ import sys
 import time
 import unittest
 
+from scripts.crew_intencoes import norma
 from scripts.crew_pasta import pasta_temporaria
 
 try:
@@ -62,6 +63,12 @@ class Ligado(Caso):
     def setUp(self):
         super().setUp()
         self.rodar(GERAL, "ligar")
+
+
+class MesmoTexto(unittest.TestCase):
+    def test_acento_caixa_pontuacao_e_espaco_nao_contam(self):
+        self.assertEqual(norma("  Troca, o BOTÃO   da loja!"), norma(BOTAO.replace("ã", "a")))
+        self.assertNotEqual(norma("Troca o botão"), norma("Troca o botão azul"))
 
 
 class Desligado(Caso):
