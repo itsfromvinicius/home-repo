@@ -5,7 +5,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from scripts.fabrica import achado, entrada, estado, porteiro
+from scripts.fabrica import achado, divisao, entrada, estado, porteiro
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -139,7 +139,11 @@ def livres(cliente, fila, lugares):
             continue
         bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
         soltas = all(issue["state"] == "closed" for issue in bloqueios)
-        if soltas and achado.na_fila(cliente, pedido)[0] == achado.PRONTO:
+        if (
+            soltas
+            and divisao.livre(cliente, pedido.corpo, pedido.numero, bloqueios)
+            and achado.na_fila(cliente, pedido)[0] == achado.PRONTO
+        ):
             numeros.add(pedido.numero)
     return numeros
 
