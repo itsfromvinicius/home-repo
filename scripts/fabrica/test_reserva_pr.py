@@ -64,6 +64,18 @@ class DepoisDoPush(Reserva):
             self.publicar()
         self.tempo.sleep.assert_not_called()
 
+    def test_ultima_pausa_que_cabe_no_limite_ainda_confirma(self):
+        self.api.trocar_depois("pulls/12", lambda _: setattr(self.tempo.monotonic, "return_value", 158.5))
+        self.tempo.sleep.side_effect = lambda _: self.pr["head"].update(sha=VELHO)
+        self.assertEqual(self.publicar()["head"]["sha"], VELHO)
+        self.tempo.sleep.assert_called_once_with(1)
+
+    def test_primeira_leitura_lenta_com_a_ponta_certa_continua_aceita(self):
+        self.pr["head"]["sha"] = VELHO
+        self.api.trocar_depois("pulls/12", lambda _: setattr(self.tempo.monotonic, "return_value", 190))
+        self.assertEqual(self.publicar()["head"]["sha"], VELHO)
+        self.tempo.sleep.assert_not_called()
+
     def test_erro_ao_reler_nao_libera_nem_tenta_de_novo(self):
         self.api.trocar_depois("pulls/12", OSError("sem resposta"))
         with self.assertRaisesRegex(OSError, "sem resposta"):
