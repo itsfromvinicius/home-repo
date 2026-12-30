@@ -5,7 +5,9 @@ import re
 from scripts.fabrica.achado import DA_CASA
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 
-CAMPOS = {"problema", "solucao", "historias", "decisoes", "testes", "perguntas"}
+DECISOES = ("decisoes", "testes", "costuras")
+LISTAS = (*DECISOES, "historias", "perguntas_dono", "perguntas_chief")
+CAMPOS = {"problema", "solucao", "fora_do_escopo", "notas", *LISTAS}
 
 
 def fontes(cliente, mapa, filhas):
@@ -33,21 +35,45 @@ def selo(dados):
     return hashlib.sha256(json.dumps(dados, sort_keys=True).encode()).hexdigest()
 
 
-def linha(valor):
-    if not isinstance(valor, str) or not valor.strip() or len(valor.splitlines()) != 1:
-        raise Recusa("texto da spec ausente ou em mais de uma linha")
-    if re.search(r"<!--|://|\]\(|^\s*#|<[/a-zA-Z]", valor):
+def bloco(valor):
+    if not isinstance(valor, str) or not valor.strip():
+        raise Recusa("texto da spec ausente")
+    if re.search(r"<!--|://|\]\(|^\s*#|<[/a-zA-Z]", valor, re.MULTILINE):
         raise Recusa("a síntese precisa de texto simples")
     exigir_sem_segredo("spec", valor)
     return valor.strip()
 
 
-def citacoes(itens, origens, cobertas, perguntas):
+def linha(valor):
+    historia = bloco(valor)
+    if len(valor.splitlines()) != 1:
+        raise Recusa("história em mais de uma linha")
+    return historia
+
+
+def origens_de(repo, dados):
+    origens = {}
+    for issue in [dados["mapa"], *dados["filhas"]]:
+        numero = issue["numero"]
+        if issue is dados["mapa"]:
+            origens[f"https://github.com/{repo}/issues/{numero}"] = (numero, issue["body"])
+        for c in issue["comentarios"]:
+            origens[c["origem"]] = (numero, c["texto"])
+    return origens
+
+
+def citacoes(itens, origens, confirmadas, perguntas):
     linhas = []
     for item in itens:
-        if not isinstance(item, dict) or set(item) != {"origem", "trecho"}:
+        if not isinstance(item, dict):
             raise Recusa("decisão sem origem")
-        url, trecho = item["origem"], linha(item["trecho"])
+        if set(item) == {"proposta"}:
+            linhas.append("**Proposta técnica:** " + bloco(item["proposta"]))
+            continue
+        if set(item) - {"sintese"} != {"origem", "trecho"}:
+            raise Recusa("decisão sem origem")
+        url, trecho = item["origem"], bloco(item["trecho"])
+        resumo = bloco(item["sintese"]) + " " if "sintese" in item else ""
         if not isinstance(url, str) or not url.strip() or len(url.splitlines()) != 1:
             raise Recusa("formato inválido da origem")
         exigir_sem_segredo("origem", url)
@@ -56,34 +82,29 @@ def citacoes(itens, origens, cobertas, perguntas):
             perguntas.append(f"Qual foi a decisão? {fonte}")
             continue
         numero = origens[url][0]
-        cobertas.add(numero)
-        linhas.append(f"“{trecho}” [Fonte #{numero}]({url})")
+        confirmadas.add((numero, trecho))
+        linhas.append(f"{resumo}“{trecho}” [Fonte #{numero}]({url})")
     return linhas
 
 
-def conferir(dados, texto):
+def conferir(repo, dados, texto):
     if not isinstance(texto, dict) or set(texto) != CAMPOS:
         raise Recusa("formato inválido da spec")
-    if (
-        not all(isinstance(texto[k], list) for k in ("historias", "decisoes", "testes", "perguntas"))
-        or not texto["historias"]
-    ):
+    if not all(isinstance(texto[k], list) for k in LISTAS) or not texto["historias"]:
         raise Recusa("listas da spec incompletas")
-    origens = {
-        c["origem"]: (issue["numero"], c["texto"])
-        for issue in [dados["mapa"], *dados["filhas"]]
-        for c in issue["comentarios"]
-    }
-    cobertas = set()
-    perguntas = [linha(p) for p in texto["perguntas"]]
-    decisoes = citacoes(texto["decisoes"], origens, cobertas, perguntas)
-    testes = citacoes(texto["testes"], origens, cobertas, perguntas)
-    if not decisoes and not testes:
+    origens = origens_de(repo, dados)
+    confirmadas = set()
+    chief = [bloco(p) for p in texto["perguntas_chief"]]
+    resultado = {"decisoes": citacoes(texto["decisoes"], origens, confirmadas, chief)}
+    resultado["implementacao_citada"] = bool(confirmadas)
+    for campo in ("testes", "costuras"):
+        resultado[campo] = citacoes(texto[campo], origens, confirmadas, chief)
+    if not confirmadas:
         raise Recusa("nenhuma citação confere com a fonte")
-    historias = "\n".join(f"{i}. {linha(h)}" for i, h in enumerate(texto["historias"], 1))
-    secoes = [
-        "## Problema\n\n" + linha(texto["problema"]),
-        "## Solução\n\n" + linha(texto["solucao"]),
-        "## Histórias de usuário\n\n" + historias,
-    ]
-    return secoes, decisoes, testes, cobertas, perguntas
+    if not all(texto[k] for k in DECISOES):
+        raise Recusa("listas da spec incompletas")
+    resultado.update({k: bloco(texto[k]) for k in CAMPOS.difference(LISTAS)})
+    resultado["historias"] = "\n".join(f"{i}. {linha(h)}" for i, h in enumerate(texto["historias"], 1))
+    resultado["perguntas_dono"] = [bloco(p) for p in texto["perguntas_dono"]]
+    resultado["perguntas_chief"] = chief
+    return resultado, confirmadas

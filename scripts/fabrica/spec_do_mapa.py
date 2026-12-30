@@ -15,7 +15,7 @@ from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 ETIQUETA = "agent:spec"
 EM_ABERTO = estado.ESTADOS
-DECIDIDO, NEBLINA, FORA = "decisions so far", "not yet specified", "out of scope"
+DECIDIDO, FORA = "decisions so far", "out of scope"
 ITEM = re.compile(r"(?:[-*+]|\d+\.)\s+")
 LINK = re.compile(r"(?<![\w/])#(\d+)\b")
 COMENTARIO = re.compile(r"<!--.*?-->", re.S)
@@ -39,7 +39,7 @@ def itens(corpo, secao):
     return achados
 
 
-def decisoes_do_mapa(repo, dados, cobertas):
+def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
     issues = [dados["mapa"], *dados["filhas"]]
     urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in issues}
     origens = {url: n for n, url in urls.items()}
@@ -54,9 +54,8 @@ def decisoes_do_mapa(repo, dados, cobertas):
             extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
             decisoes.append(" ".join([linha, *extras]))
             cobertas.update(refs | fontes)
-        else:
+        elif (dados["mapa"]["numero"], linha) not in confirmadas:
             abertas.append(f"«{linha}» está sem link. Onde isso foi decidido?")
-    abertas += itens(corpo, NEBLINA)
     for filha in dados["filhas"]:
         url = urls[filha["numero"]]
         if filha["numero"] not in cobertas and not any(url in linha for linha in itens(corpo, FORA)):
@@ -65,25 +64,31 @@ def decisoes_do_mapa(repo, dados, cobertas):
 
 
 def lista(linhas):
-    return "\n".join(f"- {linha}" for linha in linhas) or "Nenhuma."
+    return "\n".join("- " + linha.replace("\n", "\n  ") for linha in linhas) or "Nenhuma."
 
 
 def montar(repo, dados, texto):
     mapa = dados["mapa"]
-    secoes, citadas, testes, cobertas, duvidas = conferir(dados, texto)
-    corpo = mapa.get("body") or ""
-    titulo = mapa["titulo"].translate(str.maketrans("[]", "()"))
-    partes = [f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['numero']})."]
-    partes.extend(secoes)
-    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas)
-    decisoes.extend(citadas)
-    if not decisoes:
+    spec, confirmadas = conferir(repo, dados, texto)
+    cobertas = {n for n, _ in confirmadas}
+    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas, confirmadas)
+    if not decisoes and not spec["implementacao_citada"]:
         abertas.append("O mapa não tem nenhuma decisão com link. O que já foi decidido?")
-    abertas.extend(duvidas)
-    partes.append("## Decisões de implementação\n\n" + lista(decisoes))
-    partes.append("## Decisões de teste\n\n" + lista(testes))
-    partes.append("## Fora do escopo\n\n" + lista(itens(corpo, FORA)))
-    partes.append("## Perguntas em aberto\n\n" + lista(dict.fromkeys(abertas)))
+    titulo = mapa["titulo"].translate(str.maketrans("[]", "()"))
+    partes = [
+        f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['numero']}).",
+        "## Problema\n\n" + spec["problema"],
+        "## Solução\n\n" + spec["solucao"],
+        "## Histórias de usuário\n\n" + spec["historias"],
+        "## Decisões de implementação\n\n" + lista(decisoes + spec["decisoes"]),
+        "## Decisões de teste\n\n" + lista(spec["testes"]),
+        "### Costuras de teste\n\n" + lista(spec["costuras"]),
+        "## Fora do escopo\n\n" + lista([*itens(mapa["body"], FORA), spec["fora_do_escopo"]]),
+        "## Notas adicionais\n\n" + spec["notas"],
+        "## Perguntas em aberto",
+        "### Do dono\n\n" + lista(dict.fromkeys(spec["perguntas_dono"])),
+        "### Do Chief\n\n" + lista(dict.fromkeys(abertas + spec["perguntas_chief"])),
+    ]
     partes.append(marca(mapa["numero"]))
     return "\n\n".join(partes) + "\n"
 

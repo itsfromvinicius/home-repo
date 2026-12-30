@@ -44,10 +44,10 @@ class Sintese(unittest.TestCase):
             ("historias", "abc"),
             ("decisoes", {}),
             ("testes", ()),
-            ("perguntas", ""),
-            ("perguntas", [42]),
+            ("perguntas_dono", ""),
+            ("perguntas_chief", [42]),
             ("problema", "  "),
-            ("solucao", "uma\nduas"),
+            ("solucao", "uma\n## Outra seção"),
             ("decisoes", [None]),
             ("decisoes", [{"origem": "fonte", "trecho": "texto", "extra": 1}]),
             ("decisoes", [{"origem": "  ", "trecho": "texto"}]),
@@ -55,6 +55,54 @@ class Sintese(unittest.TestCase):
         ):
             with self.subTest(campo=campo, valor=valor), self.assertRaises(Recusa):
                 spec.montar(REPO, dados, {**proposta(), campo: valor})
+
+    def test_modelo_completo_com_propostas_costuras_e_duvidas_separadas(self):
+        dados = spec.fontes(self.api, self.mapa, [])
+        solucao = "Primeiro.\n\nDepois:\n- Um\n- Dois"
+        texto = spec.montar(REPO, dados, dict(proposta(), solucao=solucao))
+        self.assertIn(solucao, texto)
+        self.assertIn("**Proposta técnica:** Reusar o identificador.", texto)
+        self.assertIn("### Costuras de teste\n\n- **Proposta técnica:** Observar a saída pela tela.", texto)
+        self.assertIn("## Notas adicionais\n\nConsultar o histórico.", texto)
+        self.assertIn("Publicação.", texto.split("## Fora do escopo")[1])
+        dono, chief = texto.split("### Do dono")[1].split("### Do Chief")
+        self.assertIn("Quem apaga os antigos?", dono)
+        self.assertNotIn("Como tratar a repetição?", dono)
+        self.assertIn("Como tratar a repetição?", chief)
+        self.assertNotIn("Quem apaga os antigos?", chief)
+
+    def test_sem_secao_ou_sem_marca_de_proposta_recusa(self):
+        dados = spec.fontes(self.api, self.mapa, [])
+        for campo in proposta():
+            texto = proposta()
+            del texto[campo]
+            with self.subTest(campo=campo), self.assertRaises(Recusa):
+                spec.montar(REPO, dados, texto)
+        for campo in ("testes", "decisoes", "costuras"):
+            for item in ([], ["sem marca"], [{"texto": "sem marca"}], [{"proposta": "a", "origem": "b"}]):
+                with self.subTest(campo=campo, item=item), self.assertRaises(Recusa):
+                    spec.montar(REPO, dados, {**proposta(), campo: item})
+
+    def test_citacao_do_corpo_do_mapa_confere_e_nao_repete_lacuna_antiga(self):
+        self.mapa["body"] = "## Decisions so far\nSem exceção.\n## Not yet specified\nPonto já resolvido?"
+        dados = spec.fontes(self.api, self.mapa, [])
+        item = dict(origem=f"{URL}/10", trecho="Sem exceção.", sintese="Não dispensar controles.")
+        texto = spec.montar(REPO, dados, dict(proposta(), decisoes=[item]))
+        self.assertIn(f"Não dispensar controles. “Sem exceção.” [Fonte #10]({URL}/10)", texto)
+        self.assertNotIn("Onde isso foi decidido?", texto)
+        self.assertNotIn("Ponto já resolvido?", texto)
+        item["trecho"] = "Outra decisão."
+        texto = spec.montar(REPO, dados, dict(proposta(), decisoes=[item]))
+        self.assertNotIn("Não dispensar controles.", texto)
+        self.assertIn("Onde isso foi decidido?", texto)
+
+    def test_proposta_nao_substitui_citacao_nem_pode_conter_segredo(self):
+        dados = spec.fontes(self.api, self.mapa, [])
+        with self.assertRaisesRegex(Recusa, "nenhuma citação"):
+            spec.montar(REPO, dados, dict(proposta(), testes=[{"proposta": "Observar o retorno."}]))
+        segredo = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        with self.assertRaises(spec.Segredo):
+            spec.montar(REPO, dados, dict(proposta(), costuras=[{"proposta": segredo}]))
 
     def test_selo_independe_da_ordem_das_chaves_e_historias_comecam_em_um(self):
         dados = spec.fontes(self.api, self.mapa, [])
@@ -96,7 +144,7 @@ class Sintese(unittest.TestCase):
         self.assertNotIn("Ativação.", perguntas)
         self.assertIn(saida["problema"], texto)
         self.assertIn(saida["historias"][0], texto)
-        self.assertIn(saida["perguntas"][0], perguntas)
+        self.assertIn(saida["perguntas_chief"][0], perguntas)
 
     def test_mistura_salva_so_a_citacao_confirmada(self):
         fontes = spec.fontes(self.api, self.mapa, self.filhas)

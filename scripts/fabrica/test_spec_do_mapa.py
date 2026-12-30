@@ -110,9 +110,13 @@ def proposta():
         "problema": "Há pedidos repetidos.",
         "solucao": "Reconhecer o mesmo pedido.",
         "historias": ["Como responsável, quero consultar o pedido para evitar repetições."],
-        "decisoes": [],
+        "decisoes": [{"proposta": "Reusar o identificador."}],
         "testes": [dict(origem=f"{URL}/10#issuecomment-42", trecho="Resposta 10.")],
-        "perguntas": ["Como tratar a repetição?"],
+        "costuras": [{"proposta": "Observar a saída pela tela."}],
+        "fora_do_escopo": "Publicação.",
+        "notas": "Consultar o histórico.",
+        "perguntas_dono": ["Quem apaga os antigos?"],
+        "perguntas_chief": ["Como tratar a repetição?"],
     }
 
 

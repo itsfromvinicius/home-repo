@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, writeFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -12,11 +12,15 @@ vi.mock("@ai-hero/sandcastle", async (original) => ({
 const citation = { origem: "fonte", trecho: "decisão" };
 const spec = {
   problema: "problema",
-  solucao: "solução",
+  solucao: "Solução.\n\n- Uma entrega\n- Outra entrega",
   historias: ["história"],
   decisoes: [citation],
   testes: [citation],
-  perguntas: [],
+  costuras: [{ proposta: "Testar pela tela." }],
+  fora_do_escopo: "Ativação",
+  notas: "Consultar o histórico.",
+  perguntas_dono: [],
+  perguntas_chief: [],
 };
 const previous = process.exitCode;
 afterEach(() => {
@@ -60,7 +64,9 @@ async function execute(answer: unknown, status: number, failure?: string) {
     expect(run.mock.calls[0][0]).toMatchObject({
       name: "spec",
       logging: { type: "stdout" },
-      promptFile: join(import.meta.dirname, "prompt.md"),
+      prompt: expect.stringContaining(
+        readFileSync(join(import.meta.dirname, "../../../.agents/skills/to-spec/SKILL.md"), "utf8"),
+      ),
     });
     if (!failure)
       expect(run.mock.calls[1][0]).toMatchObject({
@@ -76,12 +82,35 @@ async function execute(answer: unknown, status: number, failure?: string) {
 }
 
 it("writes spec.json only after extraction", () => execute(spec, 0));
+it("reads the entire current skill on each assembly", async () => {
+  const { prompt } = await import("./prompt");
+  const dir = mkdtempSync(join(tmpdir(), "skill-"));
+  const file = join(dir, ".agents/skills/to-spec/SKILL.md");
+  try {
+    mkdirSync(join(dir, ".agents/skills/to-spec"), { recursive: true });
+    for (const skill of ["Início\n\nFim\n", "Outra versão\n"]) {
+      writeFileSync(file, skill);
+      const built = prompt(dir);
+      expect(built.startsWith(skill)).toBe(true);
+      expect(built).toContain("mapa.json");
+    }
+    writeFileSync(file, " ");
+    expect(() => prompt(dir)).toThrow();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 it("reports quota", () => execute(null, 41, "rate_limit"));
 it("reports other failures", () => execute(null, 44, "other"));
 it.each([
   { ...spec, extra: true },
   { ...spec, historias: [] },
-  { ...spec, problema: "linha\nduas" },
+  { ...spec, problema: "   " },
+  { ...spec, decisoes: [] },
+  { ...spec, testes: [] },
+  { ...spec, costuras: [] },
+  { ...spec, testes: [{ texto: "Sem marca" }] },
+  { ...spec, decisoes: [{ ...citation, proposta: "Ambígua" }] },
   { ...spec, solucao: "" },
   { ...spec, testes: [{ ...citation, extra: true }] },
   { ...spec, decisoes: [{ origem: "fonte" }] },
