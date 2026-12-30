@@ -40,14 +40,17 @@ def itens(corpo, secao):
 
 
 def decisoes_do_mapa(repo, dados, cobertas):
-    urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in [dados["mapa"], *dados["filhas"]]}
+    issues = [dados["mapa"], *dados["filhas"]]
+    urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in issues}
+    origens = {url: n for n, url in urls.items()}
+    origens.update((c["origem"], i["numero"]) for i in issues for c in i["comentarios"])
     decisoes, abertas = [], []
     corpo = dados["mapa"]["body"]
     for linha in itens(corpo, DECIDIDO):
         refs = {int(n) for n in LINK.findall(linha)}
         links = re.findall(r"https?://[^\s)]+", linha)
-        fontes = {n for n, url in urls.items() if url in links}
-        if (refs or fontes) and refs <= urls.keys() and set(links) <= set(urls.values()):
+        fontes = {origens[link] for link in links if link in origens}
+        if (refs or fontes) and refs <= urls.keys() and set(links) <= origens.keys():
             extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
             decisoes.append(" ".join([linha, *extras]))
             cobertas.update(refs | fontes)
@@ -89,7 +92,7 @@ def etapa(filha):
     return next((um["name"] for um in filha.get("labels", []) if um["name"].startswith("wayfinder:")), None)
 
 
-def pendencias(mapa, filhas, em_curso=False):
+def pendencias(mapa, em_curso=False):
     rotulos = {um["name"] for um in mapa["labels"]}
     if "wayfinder:map" not in rotulos:
         return ["esta issue não é um mapa (falta a etiqueta wayfinder:map)"]
@@ -97,7 +100,11 @@ def pendencias(mapa, filhas, em_curso=False):
         if estado.ATIVA not in rotulos:
             return ["a reserva da geração foi retirada"]
         rotulos.remove(estado.ATIVA)
-    achadas = [f"etapa em aberto no mapa: {nome}" for nome in sorted(EM_ABERTO & rotulos)]
+    return [f"etapa em aberto no mapa: {nome}" for nome in sorted(EM_ABERTO & rotulos)]
+
+
+def filhas_abertas(filhas):
+    achadas = []
     for filha in filhas:
         if filha["state"] != "closed":
             passo = etapa(filha)
@@ -188,13 +195,15 @@ def responder(cliente, evento, mapa, ambiente):
     if mapa["state"] != "open" or mapa.get("pull_request"):
         raise Recusa("o mapa não está aberto")
     numero = mapa["number"]
-    filhas = cliente.todas(f"issues/{numero}/sub_issues")
-    motivos = pendencias(mapa, filhas, fase == "publicar")
+    motivos = pendencias(mapa, fase == "publicar")
     if motivos:
         raise Recusa("\n\n" + lista(motivos))
     existente = spec_existente(cliente, numero)
     if existente:
         return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
+    filhas = cliente.todas(f"issues/{numero}/sub_issues")
+    if abertas := filhas_abertas(filhas):
+        raise Recusa("\n\n" + lista(abertas))
     dados = fontes(cliente, mapa, filhas)
     if fase == "preparar":
         return preparar(cliente, mapa, dados, ambiente)

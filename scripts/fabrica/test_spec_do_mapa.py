@@ -176,6 +176,25 @@ class SpecDoMapa(unittest.TestCase):
         etiquetar(repetida, GITHUB_RUN_ATTEMPT="2")
         self.assertEqual(repetida.specs, [])
 
+    def test_spec_marcada_como_filha_devolve_link_sem_nova_reserva(self):
+        for aberta in (True, False):
+            with self.subTest(aberta=aberta):
+                spec = filha(21, aberta, body=spec_do_mapa.marca(10), author_association="OWNER")
+                api = GitHub(filhas=[spec])
+                api.issues.append(spec)
+                etiquetar(api)
+                self.assertIn(f"já existe: {URL}/21", api.comentarios[0])
+                self.assertNotIn("filha aberta", api.comentarios[0])
+                self.assertEqual(api.geracoes, 0)
+                self.assertEqual(api.specs, [spec])
+        outra = filha(22, True, body="Pesquisa", author_association="OWNER")
+        api = GitHub(filhas=[outra])
+        api.issues.append(outra)
+        etiquetar(api)
+        self.assertIn(f"filha aberta: {URL}/22", api.comentarios[0])
+        self.assertEqual(api.geracoes, 0)
+        self.assertEqual(api.issues[1:], [outra])
+
     def test_repetir_a_etiqueta_nao_cria_a_segunda_spec(self):
         github = GitHub()
         etiquetar(github)
@@ -267,7 +286,7 @@ Texto solto
         )
 
     def test_decisao_pode_referir_todas_as_fontes_por_numero_e_url(self):
-        linha = f"#10 {URL}/10 #11 {URL}/11"
+        linha = f"#10 {URL}/10 {URL}/10#issuecomment-42 #11 {URL}/11"
         api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
         etiquetar(api)
         antes, perguntas = api.specs[0]["body"].split("## Perguntas em aberto")
@@ -294,11 +313,11 @@ Texto solto
         self.assertEqual(api.geracoes, 0)
         self.assertIn("desligada", api.comentarios[0])
         mapa = GitHub(rotulos=("wayfinder:map", estado.ATIVA)).issues[0]
-        self.assertTrue(spec_do_mapa.pendencias(mapa, []))
+        self.assertTrue(spec_do_mapa.pendencias(mapa))
         ocupado = GitHub(rotulos=("wayfinder:map", estado.ATIVA))
         self.assert_recusa(ocupado, "etapa em aberto")
         self.assertIn({"name": estado.ATIVA}, ocupado.issues[0]["labels"])
-        self.assertTrue(spec_do_mapa.pendencias(GitHub().issues[0], [dict(filha(9), state="aberta")]))
+        self.assertTrue(spec_do_mapa.filhas_abertas([dict(filha(9), state="aberta")]))
 
     def test_recusa_selo_diferente_nas_duas_direcoes(self):
         api = GitHub()

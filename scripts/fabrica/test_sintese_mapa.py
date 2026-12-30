@@ -67,6 +67,21 @@ class Sintese(unittest.TestCase):
         with self.assertRaises(spec.Segredo):
             spec.fontes(self.api, self.mapa, self.filhas)
 
+    def test_comentario_tem_de_pertencer_a_issue_do_link(self):
+        self.api.todas = Mock(side_effect=lambda rota: self.comentarios(rota) if "/939/" in rota else [])
+        for numero, comentario, valido in ((939, 42, True), (939, 43, False), (1020, 42, False)):
+            with self.subTest(numero=numero, comentario=comentario):
+                link = f"{URL}/{numero}#issuecomment-{comentario}"
+                linha = f"[Decisão]({link}): manter a escolha."
+                self.mapa["body"] = f"## Decisions so far\n- {linha}"
+                dados = spec.fontes(self.api, self.mapa, self.filhas)
+                cobertas = set()
+                decisoes, abertas = spec.decisoes_do_mapa(REPO, dados, cobertas)
+                self.assertEqual(decisoes, [linha] if valido else [])
+                self.assertEqual(cobertas, {939} if valido else set())
+                self.assertEqual(any(link in pergunta for pergunta in abertas), not valido)
+                self.assertEqual(any("Ticket 939" in pergunta for pergunta in abertas), not valido)
+
     def test_sintese_usa_as_resolucoes_e_respeita_o_limite_do_mapa(self):
         fontes = spec.fontes(self.api, self.mapa, self.filhas)
         saida = proposta()
