@@ -13,7 +13,6 @@ if TEM_NUMPY or NO_CI:
 
 CENAS = {1: (0.0, 10.0), 2: (10.0, 20.0)}
 LOGO = {"id": "logo", "deixa": "PerpetualMiner", "quando": "primeira citação da cena", "min_s": 2.0}
-DEMO = {"id": "demo", "deixa": "saves sentences", "quando": "na explicação do produto", "min_s": 4.0}
 TODA = {"id": "toda", "deixa": "PerpetualMiner", "quando": "toda citação", "min_s": 2.0}
 UMA_CENA = "I built it on PerpetualMiner and PerpetualMiner is a tool and PerpetualMiner saves sentences"
 DUAS_CENAS = "PerpetualMiner one two three four five six seven eight nine ten eleven twelve PerpetualMiner"

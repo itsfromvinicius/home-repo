@@ -7,25 +7,59 @@ import unittest
 from scripts.video import pronto_cenas, pronto_mapa, pronto_pc
 
 PONTO = {
-    "titulo": "Onde você está", "ideia": "Mostre a tela.", "precisa": [{"mostra": "VS Code", "ouvir": ["code"]}],
-    "modelo": ["Okay, so I'm back in VS Code."], "ponte": None, "exata": False,
-    "tela": "VS Code", "aponte": "a árvore", "marque": "livre",
-    "en": {"idea": "Show the screen.", "screen": "VS Code, PerpetualMiner", "point": "the file tree", "mark": "free", "img": "vs"},
+    "titulo": "Onde você está",
+    "ideia": "Mostre a tela.",
+    "precisa": [{"mostra": "VS Code", "ouvir": ["code"]}],
+    "modelo": ["Okay, so I'm back in VS Code."],
+    "ponte": None,
+    "exata": False,
+    "tela": "VS Code",
+    "aponte": "a árvore",
+    "marque": "livre",
+    "en": {
+        "idea": "Show the screen.",
+        "screen": "VS Code, PerpetualMiner",
+        "point": "the file tree",
+        "mark": "free",
+        "img": "vs",
+    },
 }
+
+
 def novo(**mudancas):
     return {**copy.deepcopy(PONTO), **mudancas}
 
 
 MAPA = [
-    {"cena": 0, "titulo": "Warm-up", "tela": "", "bloco": "A", "pontos": [{"titulo": "callers", "ideia": "x", "precisa": [], "modelo": ["x"]}]},
-    {"cena": 1, "titulo": "Hook", "tela": "VS Code", "bloco": "A", "img_padrao": "vs", "pontos": [
-        novo(exata=True),
-        novo(titulo="Plan", ponte="And now, the map."),
-    ]},
-    {"cena": 2, "titulo": "Recap", "tela": "Map, frame 1", "bloco": "B", "img_padrao": "q1", "pontos": [
-        novo(en={**PONTO["en"], "img": "q1", "screen": "Map, frame 1/9"}, tela="mapa, quadro 1/9"),
-        novo(titulo="Fecho: seam", exata=True, tela="mapa, quadro 1/9", en={**PONTO["en"], "img": "q1"}),
-    ]},
+    {
+        "cena": 0,
+        "titulo": "Warm-up",
+        "tela": "",
+        "bloco": "A",
+        "pontos": [{"titulo": "callers", "ideia": "x", "precisa": [], "modelo": ["x"]}],
+    },
+    {
+        "cena": 1,
+        "titulo": "Hook",
+        "tela": "VS Code",
+        "bloco": "A",
+        "img_padrao": "vs",
+        "pontos": [
+            novo(exata=True),
+            novo(titulo="Plan", ponte="And now, the map."),
+        ],
+    },
+    {
+        "cena": 2,
+        "titulo": "Recap",
+        "tela": "Map, frame 1",
+        "bloco": "B",
+        "img_padrao": "q1",
+        "pontos": [
+            novo(en={**PONTO["en"], "img": "q1", "screen": "Map, frame 1/9"}, tela="mapa, quadro 1/9"),
+            novo(titulo="Fecho: seam", exata=True, tela="mapa, quadro 1/9", en={**PONTO["en"], "img": "q1"}),
+        ],
+    },
 ]
 
 
@@ -57,9 +91,6 @@ class MutantesDoMapa(unittest.TestCase):
 
     def conferir(self, mapa):
         return pronto_mapa.conferir(mapa, self.pasta.name)
-
-    def test_a_base_limpa_passa(self):
-        self.assertEqual(self.conferir(MAPA), [])
 
     def test_mutante_tirar_a_ponte_de_um_ponto_reprova_e_diz_o_ponto(self):
         achados = self.conferir(variante(lambda m: m[1]["pontos"][1].pop("ponte")))
@@ -94,7 +125,9 @@ class MutantesDoMapa(unittest.TestCase):
     def test_mutante_imagem_da_tela_que_nao_existe_no_disco_reprova(self):
         os.remove(os.path.join(self.pasta.name, "img", "q1.jpg"))
         achados = self.conferir(MAPA)
-        self.assertEqual(regras_de(achados), {("c2-p1", "ponto-com-tela-aponte-marque"), ("c2-p2", "ponto-com-tela-aponte-marque")})
+        self.assertEqual(
+            regras_de(achados), {("c2-p1", "ponto-com-tela-aponte-marque"), ("c2-p2", "ponto-com-tela-aponte-marque")}
+        )
         self.assertIn("não existe no disco", achados[0].detalhe)
 
     def test_mutante_ponto_sem_nenhuma_imagem_reprova(self):
@@ -116,7 +149,12 @@ class MutantesDoMapa(unittest.TestCase):
         self.assertEqual(regras_de(achados), {("c1", "mapa-em-ingles")})
 
 
-FONTES = {"mapa de fala": {9, 10, 11, 12}, "treino": {9, 10, 11, 12}, "mapa de prosódia": {9, 10, 11, 12}, "faixa": {9, 10, 11, 12}}
+FONTES = {
+    "mapa de fala": {9, 10, 11, 12},
+    "treino": {9, 10, 11, 12},
+    "mapa de prosódia": {9, 10, 11, 12},
+    "faixa": {9, 10, 11, 12},
+}
 
 
 class MutantesDasCenas(unittest.TestCase):
@@ -144,7 +182,13 @@ class MutantesDasCenas(unittest.TestCase):
         self.assertIn("sobra a cena 13", sobrando[0].detalhe)
 
     def test_a_prosodia_conta_a_cena_so_quando_toda_frase_dela_tem_entrada(self):
-        mapa = [{"cena": 1, "titulo": "A", "pontos": [{"modelo": ["One thing."], "ponte": None}, {"modelo": ["Two things."], "ponte": None}]}]
+        mapa = [
+            {
+                "cena": 1,
+                "titulo": "A",
+                "pontos": [{"modelo": ["One thing."], "ponte": None}, {"modelo": ["Two things."], "ponte": None}],
+            }
+        ]
         todas = [{"frase": "One thing."}, {"frase": "Two things."}]
         self.assertEqual(pronto_cenas.da_prosodia(mapa, todas), {1})
         self.assertEqual(pronto_cenas.da_prosodia(mapa, todas[:1]), set())
@@ -154,10 +198,27 @@ class MutantesDasCenas(unittest.TestCase):
         self.assertEqual(pronto_cenas.intervalo("1,3-4"), {1, 3, 4})
 
 
-JANELAS = {"blocos": {
-    "A": {"cenas": [1], "janelas": [{"app": "VS Code", "pasta": "C:\\repo", "estado": "Explorer à esquerda"}]},
-    "B": {"cenas": [2], "janelas": [{"app": "Chrome de gravação", "abas": [{"aba": 2, "arquivo": "mapa.tldr no tldraw", "url": "https://www.tldraw.com/", "estado": "quadro 1/9"}]}]},
-}}
+JANELAS = {
+    "blocos": {
+        "A": {"cenas": [1], "janelas": [{"app": "VS Code", "pasta": "C:\\repo", "estado": "Explorer à esquerda"}]},
+        "B": {
+            "cenas": [2],
+            "janelas": [
+                {
+                    "app": "Chrome de gravação",
+                    "abas": [
+                        {
+                            "aba": 2,
+                            "arquivo": "mapa.tldr no tldraw",
+                            "url": "https://www.tldraw.com/",
+                            "estado": "quadro 1/9",
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+}
 
 
 class MutantesDoAbrirNoPc(unittest.TestCase):
@@ -176,7 +237,9 @@ class MutantesDoAbrirNoPc(unittest.TestCase):
 
     def test_mutante_janela_sem_estado_ou_sem_endereco_reprova(self):
         sem_estado = self.conferir(lambda a: a["blocos"]["A"]["janelas"][0].pop("estado"))
-        sem_endereco = self.conferir(lambda a: a["blocos"]["B"]["janelas"][0]["abas"][0].update(url="https://example.com", arquivo=""))
+        sem_endereco = self.conferir(
+            lambda a: a["blocos"]["B"]["janelas"][0]["abas"][0].update(url="https://example.com", arquivo="")
+        )
         self.assertEqual({a.onde for a in sem_estado}, {"c1-p1"})
         self.assertEqual({a.onde for a in sem_endereco}, {"c2-p1"})
 

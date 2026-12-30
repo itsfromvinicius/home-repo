@@ -26,18 +26,21 @@ def pergunta_no_relatorio(texto):
 
 def perguntas_no_relatorio():
     com_ask = {d["worker"] for d in crew.decisions().values() if d.get("status") == "open"}
-    return {"pergunta no relatório: %s" % m["name"] for m in crew.workers()
-            if m["name"] not in com_ask and pergunta_no_relatorio(crew.file_text(m["report"]))}
-
-
-def prs_prontas(eventos, ciclo):
-    return set(eventos_prontos(eventos, ciclo))
+    return {
+        "pergunta no relatório: %s" % m["name"]
+        for m in crew.workers()
+        if m["name"] not in com_ask and pergunta_no_relatorio(crew.file_text(m["report"]))
+    }
 
 
 def eventos_prontos(eventos, ciclo):
     vigia = crew.module("crew_vigia")
     abertos = {m["name"] for m in crew.workers()}
-    ultimas = {(e.get("repo"), e.get("number")): e for e in eventos if e and e["kind"] in vigia.PRS_PRONTAS and e["worker"] in abertos}
+    ultimas = {
+        (e.get("repo"), e.get("number")): e
+        for e in eventos
+        if e and e["kind"] in vigia.PRS_PRONTAS and e["worker"] in abertos
+    }
     return {"PR pronta: %s#%s" % chave: e for chave, e in ultimas.items() if not vigia.obsoleto(e, ciclo)}
 
 
@@ -47,7 +50,11 @@ def esperando_o_chief():
         visto = crew.file_state(m["state_file"])
         if visto.get("state") == "idle" and os.path.exists(m["report"]):
             em_espera.add("worker em espera: %s" % m["name"])
-    asks = {"ask aberto: %s" % d["id"] for d in crew.decisions().values() if d.get("status") == "open" and d["id"].startswith("P")}
+    asks = {
+        "ask aberto: %s" % d["id"]
+        for d in crew.decisions().values()
+        if d.get("status") == "open" and d["id"].startswith("P")
+    }
     return em_espera | asks
 
 
