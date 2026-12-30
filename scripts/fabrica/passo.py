@@ -7,8 +7,6 @@ from scripts.fabrica import entrada, laco, porteiro
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
-    entrada_na_base,
-    instante,
     veredito_que_reprova,
     veto,
     Pr,
@@ -46,12 +44,6 @@ def pr_do_ramo(cliente, ramo):
     if len(abertas) != 1 or abertas[0]["head"]["ref"] != ramo or not autorizada(cliente, abertas[0]):
         return None
     return abertas[0]["number"]
-
-
-def nova(pr):
-    desde = instante(entrada_na_base("main", ".", "scripts/freios/graves.py", True))
-    criada = instante(pr.get("created_at"))
-    return desde and criada and criada > desde
 
 
 def merge_puro(pr, anterior):
@@ -114,8 +106,8 @@ def automatico(cliente, numero, acao, head):
         return print(f"#{numero}: fork")
     if pr["draft"] or pr["base"]["ref"] != "main" or porteiro.parada(pr) or acao in ("sem-escrita", "desligado"):
         return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
-    if not nova(pr) or entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
-        return desarmar(pr, "PR anterior à regra ou autor sem escrita")
+    if entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
+        return desarmar(pr, "autor sem escrita")
     if acao in ("labeled", "converted_to_draft"):
         return
     dados = ler_pr(cliente, numero)

@@ -107,7 +107,6 @@ class Passo(unittest.TestCase):
     def setUp(self):
         self.api = GitHub()
         self.api.arquivos = [{"filename": "scripts/logins.py"}]
-        self.enterContext(mock.patch.object(passo, "entrada_na_base", return_value="2026-01-01"))
         self.chamar = self.enterContext(mock.patch.object(passo, "exigir"))
         self.enterContext(mock.patch.object(entrada, "permissao_por_id", return_value="write"))
 
