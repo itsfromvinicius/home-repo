@@ -8,4 +8,6 @@ Para resposta direta, `acima` é o post imediatamente anterior. Para uma mençã
 
 Uma resposta confirmada pelo leitor como já respondida também fica no arquivo, com `respondido: true`, para não reaparecer no grupo comum. Um registro inválido é ignorado e não tira da lista o rascunho comum de mesmo `id`. Não confunda abertura no X com resposta enviada. O botão “Não serve” usa o histórico privado de toques do app e sobrevive à releitura. As respostas pendentes não somem após 24 h; esse prazo continua valendo para o sininho comum.
 
+Na primeira visita a partir das 08h no fuso da pasta, o sininho reúne em um aviso os rascunhos novos da madrugada. Vale a idade do post na aba (menos de 24 h), não o prazo de seleção para gerar rascunhos. O app mostra a contagem só dos cartões disponíveis. Se uma edição impedir a atualização, a faixa em Posts continua pendente até Responder mostrar a lista. Para conferir sem usar uma conta, rode `python -m unittest scripts.coletor.test_aviso_da_manha scripts.posts_x.test_tela_aviso_pendente` com WebKit instalado.
+
 Sem o arquivo, a lista anterior funciona como antes. A chegada dos dados é uma etapa à parte: o app não abre o X nem chama a API.
