@@ -87,6 +87,33 @@ class Leitura(ComBarra, unittest.TestCase):
                 with self.subTest(nota=nota), self.assertRaises(ValueError), barra.conferir(self.pasta):
                     self.fail("aceitou nota inválida")
 
+    def test_recibo_incompleto_ou_com_campos_de_nota_nao_passa(self):
+        hora = "2026-01-01T12:00:00Z"
+        aviso = {"tipo": "aviso", "id": "a1", "itens": [["e", 1]], "hora": hora}
+        entregue = {"tipo": "entregue", "aviso": "a1", "hora": hora}
+        for recibo in (aviso, entregue, entregue | {"tipo": "lida"}):
+            invalidos = [recibo | {campo: "e"} for campo in ("evento", "texto", "ponto", "tipo")]
+            for chave in recibo:
+                invalidos.append({k: v for k, v in recibo.items() if k != chave})
+                invalidos.extend(recibo | {chave: valor} for valor in (None, "", 1))
+            invalidos.extend(recibo | {"hora": h} for h in ("ontem", "2026-01-01T12:00:00"))
+            if recibo == aviso:
+                invalidos.append(aviso | {"itens": []})
+                for item in (None, "e", [], ["e"], ["", 1], [1, 1], ["e", True], ["e", "1"], ["e", 1, 2]):
+                    invalidos.append(aviso | {"itens": [["e", 1], item]})
+            for invalido in invalidos:
+                self.preparar(self.pasta, invalido)
+                with self.subTest(invalido=invalido), self.assertRaises(ValueError), barra.conferir(self.pasta):
+                    self.fail("aceitou recibo inválido")
+
+    def test_recibo_nao_esconde_nota_incompleta(self):
+        arquivo = self.preparar(self.pasta, NOTA)
+        with arquivo.open("a") as diario:
+            diario.write(json.dumps({"tipo": "lida", "aviso": "a1", "hora": "2026-01-01T12:00:00Z"}) + "\n")
+            diario.write(json.dumps({"tipo": "nota", "evento": "e"}) + "\n")
+        with self.assertRaisesRegex(ValueError, "alvo ou texto"), barra.conferir(self.pasta):
+            self.fail("aceitou nota incompleta")
+
     def test_reabrir_nao_e_uma_nota_e_nao_exige_texto(self):
         self.preparar(self.pasta, {"tipo": "reabrir", "evento": "r"})
         self.assertEqual(conferencia_robo.anotacoes(self.pasta, "a", {"barra": revisar.SEM_NOTAS}), "")
