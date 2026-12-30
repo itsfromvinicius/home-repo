@@ -21,6 +21,7 @@ import {
   plano,
   post,
   quando,
+  respirar,
   semana,
   situacao,
   titulo,
@@ -59,7 +60,9 @@ export function voltarFolha() {
 export function fecharFolha() {
   pilha.length = 0;
   Object.assign(F, { edicao: null, ponto: null, hora: null });
-  if ($("#folha").open) $("#folha").close();
+  if (!$("#folha").open) return;
+  respirar();
+  $("#folha").close();
 }
 export const folhaAberta = () => $("#folha").open;
 export const topo = (t) =>

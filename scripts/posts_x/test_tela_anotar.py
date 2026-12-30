@@ -178,6 +178,7 @@ class NoCelular(Anotar):
         self.tocar("desfazer")
         self.ve('[data-a="mandarNotas"]', "Mandar 2 notas")
         self.anotar(LINHAS[0], "trocada")
+        self.ve(".papel", "trocada")
         self.ve('[data-a="mandarNotas"]', "Mandar 2 notas")
         self.assertEqual(self.pagina.locator(".papel .bilhete").all_text_contents(), ["trocada", "sai"])
 

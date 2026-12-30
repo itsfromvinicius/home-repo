@@ -177,6 +177,27 @@ class Estados(test_tela_pagina.Tela):
         self.pagina.wait_for_timeout(500)
         self.assertEqual([p["id"] for p in app.dados(self.pasta)["recusados"]], ["a", "b"])
 
+    def test_fechar_a_folha_prende_a_tela_no_mesmo_instante(self):
+        self.abrir()
+        jeitos = {
+            "botão": "folha.querySelector('[data-a=fechar]').click()",
+            "Esc": "folha.dispatchEvent(new Event('cancel', { cancelable: true }))",
+        }
+        for nome, fechar in jeitos.items():
+            self.tocar("lista")
+            preso = f"() => {{ const folha = document.querySelector('#folha'); {fechar}; return [folha.open, document.querySelector('#app').inert]; }}"
+            self.assertEqual(self.pagina.evaluate(preso), [False, True], nome)
+            self.pagina.wait_for_function("!document.querySelector('#app').inert")
+        self.tocar("lista")
+        self.pagina.evaluate("import('./nucleo.mjs').then(({ S }) => { S.enviando = true; })")
+        self.pagina.keyboard.press("Escape")
+        self.assertTrue(self.pagina.evaluate("document.querySelector('#folha').open"))
+        self.pagina.evaluate("import('./nucleo.mjs').then(({ S }) => { S.enviando = false; })")
+        self.pagina.keyboard.press("Escape")
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
+        self.tocar("recusar")
+        self.aviso("Recusado")
+
     def test_pagina_velha_nao_marca_o_que_ja_foi_recusado(self):
         self.lembrar("api")
         self.abrir()

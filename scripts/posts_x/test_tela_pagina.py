@@ -102,6 +102,7 @@ class Tela(DoApp):
     def abrir_o(self, numero):
         self.tocar("lista")
         self.pagina.click(f'#folha [data-a="focar"][data-id="{numero}"]')
+        self.pagina.wait_for_function("!document.querySelector('#folha').open && !document.querySelector('#app').inert")
 
     def sem_aviso(self):
         self.pagina.evaluate("document.querySelector('#aviso').hidden = true")

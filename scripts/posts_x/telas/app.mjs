@@ -618,7 +618,8 @@ $("#folha").addEventListener("close", () => {
   pintar();
 });
 $("#folha").addEventListener("cancel", (e) => {
-  if (S.enviando) e.preventDefault();
+  e.preventDefault();
+  if (!S.enviando) fecharFolha();
 });
 $("#folha").addEventListener("click", (e) => {
   if (e.target.id === "folha" && !$("#folha").classList.contains("conta")) fecharFolha();
