@@ -97,6 +97,18 @@ class FilaEmParalelo(Cenario):
         self.leitura(14.0, 7 * GB)
         self.assertIsNone(fila.motivo_da_maquina("local", "implement"))
 
+    def test_sem_leitura_aos_3_min_cheios_o_respiro_acabou(self):
+        fila = self.crew.module("crew_fila")
+        self.crew.minutes_since = lambda quando: 3
+        self.crew.workers = lambda: [dict(name="novo", host=None, started="abriu")]
+        self.assertEqual(fila.recem_abertos(fila.lugar_de(None), fila.respiro(None)), [])
+
+    def test_o_respiro_so_conta_quem_abriu_na_mesma_maquina(self):
+        fila = self.crew.module("crew_fila")
+        self.crew.minutes_since = lambda quando: 0
+        self.crew.workers = lambda: [dict(name=host, host=host, started="abriu") for host in ("a1", "m1", "z1")]
+        self.assertEqual(fila.recem_abertos("m1", 1), ["m1"])
+
     def test_sem_leitura_de_carga_vale_o_respiro(self):
         self.recursos(folga=False, motivo="memória")
         for i in range(3):

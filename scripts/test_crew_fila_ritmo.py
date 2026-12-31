@@ -55,7 +55,27 @@ class RitmoDaFila(FilaQueCai):
         self.assertEqual(comando[-3:], ["fila", "--andar", "--leve"])
         self.assertEqual(opcoes["env"]["HERDR_PANE_ID"], NOVO)
         self.assertEqual(opcoes["cwd"], self.crew.ROOT)
-        self.assertTrue(opcoes.get("start_new_session") or opcoes.get("creationflags"))
+
+    def test_o_filho_nasce_fora_do_grupo_do_vigia_em_cada_sistema(self):
+        self.encher("um")
+        for sistema, esperado in (("posix", (True, None)), ("nt", (None, 0x08000200))):
+            self.modulo.os = types.SimpleNamespace(name=sistema, path=os.path)
+            self.ritmo.abrir()
+            _, opcoes = self.abertos_agora[-1]
+            self.assertEqual((opcoes.get("start_new_session"), opcoes.get("creationflags")), esperado)
+
+    def test_o_ritmo_e_de_20_s_em_fio_que_nao_segura_a_saida(self):
+        self.assertEqual(self.modulo.PASSO_SEGUNDOS, 20)
+        self.assertTrue(self.ritmo.fio.daemon)
+
+    def test_o_log_leva_so_o_fim_do_que_o_filho_disse(self):
+        ditos = []
+        self.modulo.dizer = ditos.append
+        with open(self.modulo.registro(), "w", encoding="utf-8") as f:
+            f.write("a" + "b" * 500)
+        self.ritmo.processo = Processo(1)
+        self.assertFalse(self.ritmo.ocupado())
+        self.assertEqual(ditos, ["a rodada da Fila falhou: " + "b" * 500])
 
     def test_fila_vazia_so_le_os_recursos(self):
         self.passo()
@@ -176,6 +196,13 @@ class PassoLeve(FilaQueCai):
         self.assertEqual(self.tentar_tres_vezes("herdr"), (1, 2))
         self.assertIn("caiu", self.esperas()["t-um"])
 
+    def test_sem_dizer_leve_a_rodada_e_a_completa(self):
+        self.encher("um")
+        self.crew.cmd_spawn = self.falhar
+        for _ in range(2):
+            self.crew.module("crew_fila").andar()
+        self.assertEqual(len(self.tentadas), 2)
+
     def test_falha_do_worktree_que_nao_deixa_sobra_tambem_espera_a_rodada(self):
         self.assertEqual(self.tentar_tres_vezes("worktree"), (1, 2))
 
@@ -222,6 +249,50 @@ def presa(leve):
 crew.module("crew_fila").rodada = presa
 crew.module("crew_fila").comando(types.SimpleNamespace(liberar=None, andar=True, leve=sys.argv[6] == "leve"))
 """
+
+
+class PrazoDaRodada(FilaQueCai):
+    def setUp(self):
+        super().setUp()
+        self.modulo = self.crew.module("crew_fila_ritmo")
+
+    def estourar(self, sistema, grupo):
+        feitos = []
+        self.modulo.os = types.SimpleNamespace(
+            name=sistema,
+            getpid=lambda: 50,
+            getpgrp=lambda: grupo,
+            killpg=lambda *a: feitos.append(a),
+            _exit=lambda codigo: feitos.append(codigo),
+        )
+        self.modulo.estourar()
+        return feitos
+
+    def test_so_derruba_o_grupo_que_e_dele(self):
+        self.assertEqual(self.estourar("posix", 50), [(50, signal.SIGKILL), 1])
+        for sistema, grupo in (("posix", 40), ("posix", 60), ("nt", 50)):
+            self.assertEqual(self.estourar(sistema, grupo), [1])
+
+    def test_o_aviso_diz_os_10_min(self):
+        self.estourar("posix", 40)
+        self.modulo.LIMITE_SEGUNDOS = 599
+        self.estourar("posix", 40)
+        avisos = [e["texto"] for e in self.crew.read_events() if e["kind"] == "fila_falha"]
+        self.assertEqual(len(avisos), 2)
+        for minutos, aviso in zip((10, 9), avisos, strict=True):
+            self.assertIn("passou de %d min presa" % minutos, aviso)
+
+    def test_o_relogio_e_de_600_s_e_nao_segura_a_saida(self):
+        relogios = []
+
+        def relogio(segundos, acao):
+            relogios.append(types.SimpleNamespace(segundos=segundos, acao=acao, start=int, cancel=int, daemon=False))
+            return relogios[-1]
+
+        self.modulo.threading = types.SimpleNamespace(Timer=relogio)
+        with self.modulo.prazo():
+            (armado,) = relogios
+        self.assertEqual((armado.segundos, armado.acao, armado.daemon), (600, self.modulo.estourar, True))
 
 
 class RodadaPresaSemVigia(FilaQueCai):
