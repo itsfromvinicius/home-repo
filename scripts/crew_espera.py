@@ -88,6 +88,14 @@ def aguardando(meta, tela=None):
     return None
 
 
+def com_o_avise(meta, snap, veredito):
+    if meta.get("host") or meta.get("error") or snap["cause"] or snap["not_pi"]:
+        return veredito
+    if any(ficha["worker"] == meta["name"] for ficha in situacao()) or not retomadas(meta):
+        return veredito
+    return dict(veredito, stalled=False, no_avise=True)
+
+
 def segura_o_codigo(meta, agora):
     ficha = aguardando(meta)
     if not ficha:

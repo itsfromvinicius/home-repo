@@ -1,0 +1,62 @@
+import unittest
+from unittest import mock
+
+from scripts.test_crew import minutes_ago
+from scripts.test_crew_espera import Fila
+
+
+class EntreDuasRodadas(Fila):
+    def test_avise_vivo_nao_soa_parado_ate_vencer(self):
+        meta = self.ocioso()
+        self.avise(meta, limite=60)
+        with mock.patch.object(self.crew, "has_own_commit", return_value=False):
+            self.watch()
+            self.assertFalse(self.parado(meta))
+            self.assertEqual(self.tipos("stalled"), [])
+            self.avise(meta, minutos=61, limite=60)
+            self.watch()
+        self.assertTrue(self.parado(meta))
+        self.assertEqual(len(self.tipos("stalled")), 1)
+
+    def test_a_mesa_mostra_quem_espera_o_avise_como_rodando(self):
+        meta = self.ocioso()
+        self.avise(meta)
+        with mock.patch.object(self.crew, "has_own_commit", return_value=False):
+            snap = self.crew.snapshot(meta, False, 20)
+        mesa = self.crew.module("crew_mesa_texto")
+        self.assertEqual(mesa.grupo_de(meta, snap, []), "running")
+        grupos = dict(running=[dict(meta, _snap=snap)], review=[], trouble=[])
+        self.assertIn("parado, esperando o avise", "\n".join(mesa.linhas_dos_workers(grupos)))
+
+    def test_avise_que_nao_vale_continua_parado(self):
+        meta = self.ocioso()
+        for caso in (
+            dict(worker="outro"),
+            dict(started=minutes_ago(999)),
+            dict(limite=30),
+            dict(desfecho="acabou"),
+            dict(filho=dict(pid=555)),
+            dict(vigilante=dict(pid=556)),
+        ):
+            with self.subTest(caso):
+                self.avise(meta, **caso)
+                self.assertTrue(self.parado(meta))
+
+    def test_erro_outro_agente_ou_outra_maquina_nao_ganham_a_folga(self):
+        meta = self.ocioso()
+        self.avise(meta)
+        espera = self.crew.module("crew_espera")
+        veredito = dict(stalled=True)
+        limpo = dict(cause=None, not_pi=False)
+        for outro, snap in (
+            (meta, dict(limpo, cause="erro do provedor")),
+            (meta, dict(limpo, not_pi=True)),
+            (dict(meta, host="vps"), limpo),
+            (dict(meta, error=dict(error="x")), limpo),
+        ):
+            with self.subTest(snap=snap, meta=outro):
+                self.assertEqual(espera.com_o_avise(outro, snap, veredito), veredito)
+
+
+if __name__ == "__main__":
+    unittest.main()

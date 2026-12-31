@@ -35,7 +35,8 @@ def grupo_de(meta, snap, abertas):
         return "running"
     if snap["report"]:
         return "review"
-    return "running" if snap.get("na_fila") or any(d["worker"] == meta["name"] for d in abertas) else "trouble"
+    esperando = snap.get("na_fila") or snap.get("no_avise")
+    return "running" if esperando or any(d["worker"] == meta["name"] for d in abertas) else "trouble"
 
 
 def separar(everyone, abertas):
@@ -160,7 +161,8 @@ def linha_com_problema(m):
 def linhas_dos_workers(grupos):
     out = ["## Rodando agora (%d)" % len(grupos["running"])]
     for m in grupos["running"]:
-        espera = "a rodada pesada" if m["_snap"].get("na_fila") else "a sua decisão"
+        espera = "o avise" if m["_snap"].get("no_avise") else "a sua decisão"
+        espera = "a rodada pesada" if m["_snap"].get("na_fila") else espera
         estado = "trabalhando" if m["_snap"]["state"] == "working" else "parado, esperando " + espera
         out.append(
             "- **%s** [%s · %s · %s] %s, aberto %s: %s"
