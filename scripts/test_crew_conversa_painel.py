@@ -89,6 +89,18 @@ class Painel(ConversaCase):
         self.add_worker(state="idle")
         self.assertTrue(self.responder()["delivered"])
 
+    def test_erro_do_sistema_antes_da_colagem_reabre_e_chega_inteiro(self):
+        with patch.object(self.crew, "pane_alive", side_effect=OSError("disco")):
+            with self.assertRaisesRegex(OSError, "disco"):
+                self.responder()
+            self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
+            revisao = self.crew.module("crew_uma_revisao")
+            with patch.object(revisao, "liberar") as liberar, self.assertRaisesRegex(OSError, "disco"):
+                self.tell()
+            liberar.assert_called_once()
+        self.assertFalse(self.herdr.typed)
+        self.assertTrue(self.responder()["delivered"])
+
     def test_ssh_depois_do_enter_preserva_resposta_sem_repetir(self):
         self.remoto()
 
@@ -103,7 +115,7 @@ class Painel(ConversaCase):
         p = self.crew.decisions()["P1"]
         self.assertEqual((p["status"], p["answer"], p["entrega"]), ("answered", "sim", "incerta"))
         for texto in ("sim", "nao"):
-            with self.assertRaisesRegex(self.crew.Fail, "incerta"):
+            with self.assertRaisesRegex(self.crew.Fail, "^P1: entrega incerta; .* mande por tell$"):
                 self.responder(texto)
         self.assertEqual(self.herdr.sent[PAINEL], [SIM])
         self.assertNotIn("decision_answered", self.kinds())

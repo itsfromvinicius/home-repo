@@ -8,7 +8,7 @@ import time
 import unittest
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-CREW = os.path.join(SCRIPTS, "crew.py")
+CREW = os.path.join(SCRIPTS, "crew_com_relogio_falso.py")
 sys.path.insert(0, SCRIPTS)
 import crew_remote
 

@@ -41,13 +41,42 @@ class Coracao(CrewCase):
             batida = self.batida()
         self.assertEqual(batida["pid"], os.getpid())
         self.assertEqual(batida["chief"], "w3:p3")
-        self.assertIn("volta", batida)
+        self.assertEqual(batida["volta"], self.coracao.instante(coracao.volta))
+
+    def test_quem_ja_abriu_a_batida_nunca_ve_a_escrita_pela_metade(self):
+        coracao = self.coracao.Coracao("w3:p3")
+        coracao.bater("w3:p3")
+        with open(self.crew.HEARTBEAT, encoding="utf-8") as aberta:
+            coracao.bater("w9:p9")
+            self.assertEqual(json.load(aberta)["chief"], "w3:p3")
+        self.assertEqual(self.batida()["chief"], "w9:p9")
+        self.assertEqual([n for n in os.listdir(self.state) if n.endswith(".tmp")], [])
+
+    def test_uma_batida_barrada_pelo_leitor_nao_mata_a_thread(self):
+        escrever, barradas = self.crew.write_text, []
+
+        def barrar(*args):
+            barradas.append(args)
+            self.crew.write_text = escrever
+            raise PermissionError("em uso")
+
+        with self.coracao.Coracao("w3:p3") as coracao:
+            coracao.bater("w3:p3")
+            velho = self.envelhecer()
+            self.crew.write_text = barrar
+            limite = time.time() + 5
+            while not barradas and time.time() < limite:
+                time.sleep(0.02)
+            self.assertEqual(len(barradas), 1)
+            self.envelhecer()
+            self.esperar_batida_nova(velho)
 
     def test_com_a_volta_travada_a_thread_para_de_bater(self):
         with self.coracao.Coracao("w3:p3") as coracao:
             coracao.bater("w3:p3")
-            coracao.volta -= self.coracao.TRAVADO_MINUTOS * 60 + 1
-            velho = self.envelhecer()
+            with coracao.trava:
+                coracao.volta -= self.coracao.TRAVADO_MINUTOS * 60 + 1
+                velho = self.envelhecer()
             time.sleep(0.3)
             self.assertEqual(os.path.getmtime(self.crew.HEARTBEAT), velho)
 
