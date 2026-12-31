@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import retorno
+from scripts.fabrica import entrega, retorno
 from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
 
 REPO = "dono/repo"
@@ -19,6 +19,7 @@ class Retorno(unittest.TestCase):
     def setUp(self):
         self.status = "ahead"
         self.checks = []
+        self.corpo = None
         registro = f"Veredito: FINDINGS\nHead: {VISTO}"
         self.listas = {
             f"repos/{REPO}/issues/12/comments?per_page=100": [
@@ -43,6 +44,8 @@ class Retorno(unittest.TestCase):
         }
 
     def gh(self, caminho, *_):
+        if caminho.endswith("/pulls/12"):
+            return {"body": self.corpo}
         return {"status": self.status} if "/compare/" in caminho else {"check_runs": self.checks}
 
     def rodar(self, qual):
@@ -67,6 +70,22 @@ class Retorno(unittest.TestCase):
         prompt = (RAIZ / ".sandcastle/agent-workflows/review/prompt.md").read_text(encoding="utf-8")
         self.assertIn("Independently reproduce each blocking finding", prompt)
         self.assertIn("repeat the same safe regression case after the last change on the final SHA", prompt)
+
+    def test_o_revisor_recebe_a_medicao_mais_nova_de_quem_escreve(self):
+        def secao(nome):
+            return f"{entrega.MEDICAO}\n\n{nome}\n\n~~~~\nSobreviveu: {nome}.py:1\n~~~~"
+
+        self.assertNotIn("Mutation result", self.rodar("anterior"))
+        self.corpo = f"## Summary\r\n\r\n{secao('primeira')}\n\nCloses #7"
+        texto = self.rodar("anterior")
+        self.assertIn("Sobreviveu: primeira.py:1", texto)
+        self.assertNotIn("Closes #7", texto)
+        comentarios = self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"]
+        comentarios += [dict(user=DONO, body=secao("segunda")), dict(user=FORA, body=secao("alheia"))]
+        texto = self.rodar("anterior")
+        self.assertIn("Sobreviveu: segunda.py:1", texto)
+        self.assertNotIn("primeira", texto)
+        self.assertNotIn("alheia", texto)
 
     def test_a_revisao_seguinte_le_so_a_diferenca_e_os_achados(self):
         texto = self.rodar("anterior")

@@ -26,8 +26,18 @@ finding about code an earlier commit already fixed needs nothing.
 - Run `python3 -m unittest <affected modules>` and
   `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
   Both must pass. Run the full suite only in mandatory CI.
-- Without credentials, `scripts.mutar` cannot publish. Test mutants locally
-  and report the official measurement as pending, not passed.
+- With everything committed, measure mutation on the changed lines. Give
+  the Bash call a timeout of 330000 ms:
+
+  ```
+  mkdir -p /tmp/mutacao && timeout -k 10 300 python3 -m scripts.mutar --aqui --base origin/{{BASE_REF}} --prazo 240 --saida "/tmp/mutacao/$(git rev-parse HEAD).json" 2>&1 | tee /tmp/mutacao/saida.txt
+  ```
+
+  `--aqui` is right here: this machine is already GitHub Actions. If mutants
+  survive, strengthen the weak tests once, commit, and run the same command
+  once more. Two runs at most. A survivor, a `PARCIAL` or a tool failure
+  does not hold the delivery. The workflow copies the result into your
+  reply, so do not claim a score yourself. Skip this when you make no commit.
 - For Atenção ALTA, the PR body needs `## Prova real` per the template.
   In your reply, supply the section or say what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit.
