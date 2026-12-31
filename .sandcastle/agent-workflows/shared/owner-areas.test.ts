@@ -13,6 +13,9 @@ const AREAS = [
   "permissions",
   "action that cannot be undone",
   "merge rules",
+  "a new exception in `scripts/freios/excecoes.json`",
+  "a changed number in `scripts/freios/limites.json`",
+  "an unrequested skill",
   "product choice",
 ];
 
@@ -43,7 +46,18 @@ describe("review prompt", () => {
     expect(text).toContain("In a protected proposal you apply nothing");
   });
 
-  it("says that dúvida stops a protected pull request", () => {
-    expect(prompt("review")).toMatch(/"dúvida" only when .*? it stops a protected pull request until a person answers/);
+  it("names the area for each case the standards reserve for the owner", () => {
+    expect(prompt("review")).toMatch(/answer the merge rules area for a new exception in .*?, or a changed number in/);
+    expect(prompt("review")).toContain("answer `skill novo` for an unrequested skill");
+  });
+
+  it("keeps the reviewer's own thresholds and rules outside the owner's list", () => {
+    expect(prompt("review")).toMatch(/You decide the rest, and only what is outside that list: thresholds,/);
+    expect(prompt("review")).toMatch(/which of two documented rules wins when neither is in that list/);
+  });
+
+  it("does not promise what dúvida does to the pull request", () => {
+    expect(prompt("review")).toContain('Use "dúvida" only when you cannot tell whether');
+    expect(prompt("review")).not.toMatch(/stops a protected pull request/);
   });
 });

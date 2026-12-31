@@ -79,6 +79,7 @@ describe("ownerDecision", () => {
     const product = { requiresHuman: "sim", ownerDecision: { ...ownerDecision, area: "produto" } };
     expect(parse(product)).toBe(true);
     expect(parse({ ...product, product: "não" })).toBe(false);
+    expect(parse({ ...product, product: "dúvida" })).toBe(false);
   });
 
   it("takes a one-line recommendation of any length and refuses a blank one", () => {
@@ -89,6 +90,17 @@ describe("ownerDecision", () => {
     };
     expect(["x", "  x  ", "Não gastar."].map(parse)).toEqual([true, true, true]);
     expect(["", "  ", "x\ny"].map(parse)).toEqual([false, false, false]);
+    expect(["x".repeat(300), "x".repeat(301)].map(parse)).toEqual([true, false]);
+  });
+
+  it("takes a question of one line and at most 300 characters", () => {
+    const parse = (question: string) => {
+      const ownerDecision = { area: "dinheiro", question, recommendation: "Não gastar." };
+      const review = { standards: "PASS", spec: "PASS", risk: "ALTA", product: "não", comments: [] };
+      return reviewSchema.safeParse({ ...review, requiresHuman: "sim", ownerDecision }).success;
+    };
+    expect([`${"x".repeat(299)}?`, `${"x".repeat(300)}?`].map(parse)).toEqual([true, false]);
+    expect(["Posso\ngastar?", "Posso gastar?\n"].map(parse)).toEqual([false, false]);
   });
 });
 
@@ -114,7 +126,17 @@ describe("the owner rule explained", () => {
 
   it("explains the owner's areas in the schema the reviewer receives", () => {
     const { properties } = z.toJSONSchema(reviewSchema) as { properties: Record<string, z.core.JSONSchema.JSONSchema> };
-    const areas = ["money", "publishing", "secrets", "permissions", "irreversible", "merge rules", "product choice"];
+    const areas = [
+      "money",
+      "publishing",
+      "secrets",
+      "permissions",
+      "irreversible",
+      "merge rules",
+      "limites.json",
+      "unrequested skill",
+      "product choice",
+    ];
     for (const area of areas) expect(properties.requiresHuman.description).toContain(area);
     expect(properties.requiresHuman.description).toContain("Settle a technical doubt by testing");
     expect(properties.ownerDecision.description).toContain("Required with requiresHuman sim");
@@ -124,13 +146,19 @@ describe("the owner rule explained", () => {
     });
   });
 
-  it.each(["dinheiro", "publicação", "segredo", "permissão", "ação sem volta", "regra de mescla", "produto"])(
-    "still sends %s to the owner",
-    (area) => {
-      const review = { standards: "PASS", spec: "PASS", risk: "ALTA", product: "sim", comments: [] };
-      const ownerDecision = { area, question: "Pode entrar assim?", recommendation: "Sim, dá para desfazer." };
-      expect(reviewSchema.safeParse({ ...review, requiresHuman: "sim", ownerDecision }).success).toBe(true);
-      expect(reviewSchema.safeParse({ ...review, requiresHuman: "não", ownerDecision }).success).toBe(false);
-    },
-  );
+  it.each([
+    "dinheiro",
+    "publicação",
+    "segredo",
+    "permissão",
+    "ação sem volta",
+    "regra de mescla",
+    "skill novo",
+    "produto",
+  ])("still sends %s to the owner", (area) => {
+    const review = { standards: "PASS", spec: "PASS", risk: "ALTA", product: "sim", comments: [] };
+    const ownerDecision = { area, question: "Pode entrar assim?", recommendation: "Sim, dá para desfazer." };
+    expect(reviewSchema.safeParse({ ...review, requiresHuman: "sim", ownerDecision }).success).toBe(true);
+    expect(reviewSchema.safeParse({ ...review, requiresHuman: "não", ownerDecision }).success).toBe(false);
+  });
 });

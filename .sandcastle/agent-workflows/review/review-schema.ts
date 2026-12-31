@@ -6,7 +6,16 @@ export const mustFix = ({ repetition, danger }: { repetition: number; danger: nu
   repetition * danger >= 5 || danger === 5;
 
 const ownerDecision = z.strictObject({
-  area: z.enum(["dinheiro", "publicação", "segredo", "permissão", "ação sem volta", "regra de mescla", "produto"]),
+  area: z.enum([
+    "dinheiro",
+    "publicação",
+    "segredo",
+    "permissão",
+    "ação sem volta",
+    "regra de mescla",
+    "skill novo",
+    "produto",
+  ]),
   question: z
     .string()
     .regex(/^[^?\n]+\?$/)
@@ -45,7 +54,7 @@ export const reviewSchema = z
     requiresHuman: z
       .enum(["sim", "não", "dúvida"])
       .describe(
-        "Choose sim for money, publishing, secrets, permissions, irreversible changes, merge rules or a real product choice; dúvida only if you cannot tell whether the diff touches one of them. Settle a technical doubt by testing.",
+        "Choose sim for money, publishing, secrets, permissions, irreversible changes, merge rules, a new exception in excecoes.json, a changed number in limites.json, an unrequested skill or a real product choice; dúvida only if you cannot tell whether the diff touches one of them. Settle a technical doubt by testing.",
       ),
     ownerDecision: ownerDecision
       .optional()
