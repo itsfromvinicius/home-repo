@@ -5,6 +5,7 @@ from pathlib import Path
 
 MATT = "mattpocock/skills@558baad362af1352fb24c7998d758ba15ed8d581"
 PARA_A_TRAVA_DE_VAZAMENTO = " {16}← domain terms"
+FORA_DO_ORIGINAL = {("grilling", "LAVISH.md"), ("domain-modeling", "CONTEXT-FORMAT.md")}
 ORIGINAIS = {
     "research": "a6249157ec7f47797901f3085c65b08e38afae351e85b2ff3686f8af8de959a5",
     "prototype": "d12999edf4636bbcb7fe955f5044cb0a21573e4ca73b4ae4bf008b42eac44f3d",
@@ -26,7 +27,7 @@ class SkillsMatt(unittest.TestCase):
         soma = hashlib.sha256()
         for arquivo in sorted(pasta.rglob("*")):
             caminho = arquivo.relative_to(pasta).as_posix()
-            if not arquivo.is_file() or (nome, caminho) == ("grilling", "LAVISH.md"):
+            if not arquivo.is_file() or (nome, caminho) in FORA_DO_ORIGINAL:
                 continue
             dados = arquivo.read_bytes()
             if caminho == "SKILL.md" and nome in ("grilling", "grill-with-docs", "wayfinder"):
