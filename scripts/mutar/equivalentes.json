@@ -6,6 +6,36 @@
     "motivo": "O diário usa json.loads padrão. Entre os tipos que ele devolve (dict, list, str, int, float, bool e NoneType), só int é igual e idêntico a int. Mesmo sendo subclasse de int, bool é outro tipo: as duas comparações rejeitam true e false."
   },
   {
+    "arquivo": "scripts/posts_x/barra.py",
+    "codigo": "if separador and (not onde or onde != onde.strip() or not _texto(sufixo)):",
+    "mutacao": "if separador and (not onde or onde > onde.strip() or not _texto(sufixo)):",
+    "motivo": "A versão com espaço nas pontas já foi recusada antes, então onde não começa com espaço. Se termina com espaço, onde.strip() é um prefixo próprio de onde, e o texto maior vem depois na ordem: != e > dão verdadeiro. Sem espaço no fim, os dois são iguais e as duas comparações dão falso."
+  },
+  {
+    "arquivo": "scripts/posts_x/telas/recados.mjs",
+    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
+    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)](p) ?? \"\")) + notas + checks(p);",
+    "motivo": "situacao só devolve os sete estados de SITUACOES ou decidir, e RECADOS tem função para os oito. A chamada opcional nunca encontra recado ausente."
+  },
+  {
+    "arquivo": "scripts/posts_x/telas/recados.mjs",
+    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
+    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"Stryker was here!\")) + notas + checks(p);",
+    "motivo": "situacao só devolve estados que têm função em RECADOS, e todas devolvem texto, inclusive vazio. O valor à direita de ?? nunca é usado."
+  },
+  {
+    "arquivo": "scripts/posts_x/revisar.py",
+    "codigo": "if _versao_da_barra(nota, numero) is not None:",
+    "mutacao": "if _versao_da_barra(nota, numero) != None:",
+    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
+  },
+  {
+    "arquivo": "scripts/posts_x/revisar.py",
+    "codigo": "if versao is None:",
+    "mutacao": "if versao == None:",
+    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
+  },
+  {
     "arquivo": "scripts/fabrica/laco.py",
     "codigo": "return ultimos.pop() if len(ultimos) == 1 else PARADO",
     "mutacao": "return ultimos.pop() if len(ultimos) <= 1 else PARADO",
