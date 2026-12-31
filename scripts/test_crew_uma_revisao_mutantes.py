@@ -21,6 +21,8 @@ class Livro(unittest.TestCase):
         pasta = mock.patch.object(crew, "STATE", crew_pasta.pasta_temporaria(self, "crew-livro-"))
         pasta.start()
         self.addCleanup(pasta.stop)
+        os.environ["CREW_REPOS"] = os.path.join(crew.STATE, "repos.json")
+        crew.write_text(os.environ["CREW_REPOS"], '{"Test": {"remote": "https://github.com/dono/test.git"}}')
         self.modulo = crew.module("crew_uma_revisao")
 
     def test_a_recusa_diz_o_head_e_a_hora_da_revisao_que_ja_houve(self):
