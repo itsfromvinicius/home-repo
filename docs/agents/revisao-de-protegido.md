@@ -34,11 +34,15 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
 
 - **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Nova revisão só depois de FINDINGS e conserto: ela precisa sair CLEAN na ponta e vir de revisor que não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew). Os tetos de rodada não mudam.
 - **Sim do dono.** Alterar os arquivos que seguram a própria mescla (`SEMPRE` em `nivel.py`, mais `travas.py`, `rigor.py`, `passo.py`, `entrada.py` e `laco.py`, onde ficam as decisões sobre checks e pergunta a pessoa; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
-- **Prova** dos arquivos graves, checks verdes e os vetos de sempre.
+- **Prova** dos arquivos graves, checks verdes e os vetos de sempre. Vale qualquer um: revisão CLEAN da Fábrica (`scripts/freios/prova_da_fabrica.py`), seção "Prova real" ou registro manual.
+  - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
+  - **Só declarado no parecer:** execução dos comandos, resultados citados e suficiência das provas.
+  - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, exige o sim do dono.
+  - PR que altera `.github/workflows/` ou `.github/actions/` não usa a marca: segue com prova no corpo.
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto. O aviso ao chief diz quando ainda falta o sim do dono.
 
-`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), decisão de pessoa, prova grave faltando, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
+`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), decisão de pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.

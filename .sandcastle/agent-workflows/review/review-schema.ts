@@ -28,6 +28,11 @@ const ownerDecision = z.strictObject({
     .describe("What you recommend and why, in Portuguese."),
 });
 
+const oneLine = z
+  .string()
+  .regex(/^[^\n]*\S[^\n]*$/)
+  .max(300);
+
 type Owned = { requiresHuman: string; product: string; ownerDecision?: z.infer<typeof ownerDecision> };
 
 const checkOwnerDecision = (review: Owned, context: z.RefinementCtx): void => {
@@ -62,6 +67,19 @@ export const reviewSchema = z
     risk: z
       .enum(["BAIXA", "MÉDIA", "ALTA"])
       .describe("The attention level you saw. ALTA when the change can lose data, spend money, leak or publish."),
+    proofs: z
+      .array(z.strictObject({ command: oneLine, result: oneLine }))
+      .min(1)
+      .max(20)
+      .describe(
+        "The commands you ran yourself on the final commit and what each one showed. Never list what you did not run.",
+      ),
+    proofAfterMerge: z
+      .array(oneLine)
+      .max(10)
+      .describe(
+        "Proof that can only exist after the merge; it sends the pull request to the owner. Proof that is missing and possible now is a finding of 5 or more instead. Empty when nothing is missing.",
+      ),
     comments: z
       .array(
         z.strictObject({

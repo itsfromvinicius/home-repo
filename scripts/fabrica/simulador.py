@@ -48,6 +48,8 @@ class Simulador:
             raise falha
 
     def _ler(self, rota):
+        if rota.startswith("actions/runs/") and rota not in self.recursos:
+            return {}
         lido = copy.deepcopy(self.recursos[rota])
         mudanca = self._trocas.pop(rota, None)
         if isinstance(mudanca, BaseException):

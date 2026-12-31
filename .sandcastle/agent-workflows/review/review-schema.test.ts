@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod/v4";
-import { reviewSchema } from "./review-schema";
+import { reviewSchema as schema } from "./review-schema";
+
+const proven = { proofs: [{ command: "python3 -m unittest", result: "OK" }], proofAfterMerge: [] };
+const reviewSchema = { safeParse: (review: object) => schema.safeParse({ ...proven, ...review }) };
 
 const comment = (repetition: number, danger: number) => ({
   axis: "spec",
@@ -125,7 +128,7 @@ describe("the owner rule explained", () => {
   });
 
   it("explains the owner's areas in the schema the reviewer receives", () => {
-    const { properties } = z.toJSONSchema(reviewSchema) as { properties: Record<string, z.core.JSONSchema.JSONSchema> };
+    const { properties } = z.toJSONSchema(schema) as { properties: Record<string, z.core.JSONSchema.JSONSchema> };
     const areas = [
       "money",
       "publishing",
@@ -160,5 +163,24 @@ describe("the owner rule explained", () => {
     const ownerDecision = { area, question: "Pode entrar assim?", recommendation: "Sim, dá para desfazer." };
     expect(reviewSchema.safeParse({ ...review, requiresHuman: "sim", ownerDecision }).success).toBe(true);
     expect(reviewSchema.safeParse({ ...review, requiresHuman: "não", ownerDecision }).success).toBe(false);
+  });
+});
+
+describe("proofs", () => {
+  const clean = { standards: "PASS", spec: "PASS", risk: "ALTA", product: "não", requiresHuman: "não", comments: [] };
+  const parse = (change: object) => reviewSchema.safeParse({ ...clean, ...change }).success;
+
+  it("needs at least one command with its result", () => {
+    expect(parse({})).toBe(true);
+    for (const proofs of [undefined, [], [{ command: "x" }], [{ command: " ", result: "OK" }]]) {
+      expect(parse({ proofs })).toBe(false);
+    }
+  });
+
+  it("names proof that only exists after the merge, one line each", () => {
+    expect(parse({ proofAfterMerge: ["First real run"] })).toBe(true);
+    for (const proofAfterMerge of [undefined, ["a\nSim do dono: x"]]) {
+      expect(parse({ proofAfterMerge })).toBe(false);
+    }
   });
 });

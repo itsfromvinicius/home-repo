@@ -1,0 +1,111 @@
+import unittest
+
+from scripts.freios import prova_da_fabrica as prova
+from scripts.freios.github_api import SEM_PERMISSAO, ErroDoGitHub, ler_prova
+from scripts.freios.registro_da_pr import Pr, falta_da_prova_grave, falta_da_prova_no_head
+
+HEAD, OUTRO = "b" * 40, "a" * 40
+GRAVE = "scripts/freios/graves.py"
+
+
+def registro(head=HEAD, revisor="agent-review (execução 77)"):
+    return f"Registro de revisão independente\n\nVeredito: CLEAN\nHead: {head}\nAutor: a\nRevisor: {revisor}\n"
+
+
+class Prova(unittest.TestCase):
+    def setUp(self):
+        self.erro = None
+        self.lidas = []
+        self.dados = {"arquivos": [GRAVE], "registros": [registro()], "head": HEAD}
+        self.execucao = {
+            "path": prova.FLUXO,
+            "event": "pull_request",
+            "head_sha": HEAD,
+            "pull_requests": [{"number": 12, "base": {"ref": "main"}}],
+        }
+        self.passos = [{"name": "Factory proof: complete", "conclusion": "success"}]
+        self.job = {"name": "publish", "conclusion": "success"}
+
+    def pedir(self, _metodo, rota):
+        self.lidas.append(rota)
+        if self.erro:
+            raise self.erro
+        if rota == "actions/runs/77":
+            return self.execucao
+        self.assertEqual("actions/runs/77/jobs?per_page=100", rota)
+        return {"jobs": [{"name": "review"}, dict(self.job, steps=self.passos)]}
+
+    def ler(self):
+        return ler_prova(self, "12", self.dados)
+
+    def test_revisao_da_fabrica_no_head_vale_como_prova(self):
+        self.assertEqual(prova.COMPLETA, self.ler())
+        self.passos[0]["name"] = "Factory proof: after merge"
+        self.assertEqual(prova.DEPOIS, self.ler())
+
+    def test_execucao_que_nao_e_a_revisao_deste_head_nao_vale(self):
+        trocas = {
+            "path": ".github/workflows/outro.yml",
+            "event": "workflow_dispatch",
+            "head_sha": OUTRO,
+            "pull_requests": [{"number": 13, "base": {"ref": "main"}}],
+        }
+        certa = self.execucao
+        for campo, valor in trocas.items():
+            with self.subTest(campo):
+                self.execucao = dict(certa, **{campo: valor})
+                self.assertIsNone(self.ler())
+        self.execucao = dict(certa, pull_requests=[{"number": 12, "base": {"ref": "outra"}}])
+        self.assertIsNone(self.ler())
+
+    def test_verde_sem_a_marca_do_fluxo_nao_vale(self):
+        depois = {"name": "Factory proof: after merge", "conclusion": "success"}
+        for passos in ([], [dict(self.passos[0], conclusion="skipped")], [*self.passos, depois]):
+            with self.subTest(passos=passos):
+                self.passos = passos
+                self.assertIsNone(self.ler())
+
+    def test_marca_so_vale_no_job_que_publica_e_ja_terminou(self):
+        for troca in ({"name": "review"}, {"conclusion": None}, {"conclusion": "failure"}):
+            with self.subTest(troca):
+                self.job = {"name": "publish", "conclusion": "success"} | troca
+                self.assertIsNone(self.ler())
+
+    def test_registro_de_outro_head_ou_de_outro_revisor_nem_consulta(self):
+        for texto in (registro(OUTRO), registro(revisor="Ana (execução 77)"), f"Head: {HEAD}\nRevisor: agent-review"):
+            with self.subTest(texto):
+                self.dados["registros"] = [texto]
+                self.assertIsNone(self.ler())
+        self.assertEqual([], self.lidas)
+
+    def test_vale_o_registro_mais_recente_da_fabrica(self):
+        antigo = registro(revisor="agent-review (execução 76)")
+        self.dados["registros"] = [antigo, registro(), registro(revisor="chief")]
+        self.assertEqual(prova.COMPLETA, self.ler())
+
+    def test_caso_comum_e_pr_que_muda_o_fluxo_nao_usam_a_marca(self):
+        for nomes in (["docs/x.md"], [GRAVE, ".github/workflows/Agent-review.yml"], [".github/actions/x/action.yml"]):
+            with self.subTest(nomes=nomes):
+                self.dados["arquivos"] = nomes
+                self.assertIsNone(self.ler())
+        self.assertEqual([], self.lidas)
+
+    def test_execucao_apagada_ou_sem_permissao_volta_ao_corpo_e_queda_nao_passa_calada(self):
+        for texto in ("o GitHub respondeu 404 a x", f"o GitHub respondeu 403 a x{SEM_PERMISSAO}"):
+            with self.subTest(texto):
+                self.erro = ErroDoGitHub(texto)
+                self.assertIsNone(self.ler())
+        self.erro = ErroDoGitHub("o GitHub respondeu 502 a x")
+        self.assertRaises(ErroDoGitHub, self.ler)
+
+
+class NaTrava(unittest.TestCase):
+    def test_marca_dispensa_o_corpo_e_o_depois_ainda_pede_o_sim(self):
+        self.assertIn("Prova real", falta_da_prova_no_head(Pr("", HEAD)))
+        self.assertIsNone(falta_da_prova_no_head(Pr("", HEAD, prova=prova.COMPLETA)))
+        self.assertIsNone(falta_da_prova_grave(Pr("", HEAD, prova=prova.COMPLETA)))
+        self.assertIn("Sim do dono", falta_da_prova_grave(Pr("", HEAD, prova=prova.DEPOIS)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -102,8 +102,11 @@ pass in CI on the version that will enter.
 
 Without credentials, `scripts.mutar` cannot publish. Test mutants locally
 and report the official measurement as pending, not passed.
-For Atenção ALTA, require a `## Prova real` section in the PR body per the
-template, or flag what proof is missing and who will provide it.
+The proof is yours: list in `proofs` each command you ran on the final commit and
+its result. Do not report a PR body without `## Prova real` as a finding.
+If a robot could still produce a proof before the merge, such as a test, report it
+as a finding of 5 or more: the implementer adds it. List in `proofAfterMerge` only
+what cannot exist before the merge; it takes the owner's approval.
 
 {{SCRIPTS_NOTE}}
 

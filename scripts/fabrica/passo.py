@@ -21,6 +21,7 @@ from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
     falta_da_prova_grave,
+    falta_da_prova_no_head,
     grave,
     veredito_que_reprova,
     veto,
@@ -77,6 +78,13 @@ def desarmar(pr, motivo):
         exigir("pr", "merge", str(pr["number"]), "--disable-auto")
 
 
+def sem_prova(proposta, dados, motivo):
+    com_fluxo = any(nome.lower().startswith(travas.FLUXOS_DA_PROPOSTA) for nome in dados["arquivos"])
+    if com_fluxo or not falta_da_prova_no_head(proposta):
+        return paradas.Aviso(motivo, "chief", REGISTRAR_PROVA)
+    return "agent:review"
+
+
 def decidir(pr, dados, acao):
     head = dados["head"]
     registros = dados["registros"]
@@ -86,7 +94,7 @@ def decidir(pr, dados, acao):
     ruim = veredito_que_reprova(todos, head)
     if not ruim and not entrada.clean(registros, head, dados["autor"]):
         return "agent:review"
-    proposta = Pr(dados["corpo"], head, registros=registros)
+    proposta = Pr(dados["corpo"], head, registros=registros, prova=dados.get("prova"))
     if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.conserta(dados, ruim)):
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
@@ -95,7 +103,7 @@ def decidir(pr, dados, acao):
             return "agent:blocked"
         return "agent:implement"
     if grave(dados["arquivos"]) and (motivo := falta_da_prova_grave(proposta)):
-        return paradas.Aviso(motivo, "chief", REGISTRAR_PROVA)
+        return sem_prova(proposta, dados, motivo)
     return "mesclar"
 
 
