@@ -245,6 +245,12 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
                 self.assertEqual([dict(name=esperado)], github.recursos["pulls/12"]["labels"])
                 self.assertNotIn(FUSAO, github.efeitos)
 
+    def test_revisao_sem_campo_commit_nao_passa_por_comentario(self):
+        github = simulado([registro(HEAD, achado=ACHADO)])
+        self.operar(github)
+        self.assertEqual([dict(name="agent:blocked")], github.recursos["pulls/12"]["labels"])
+        self.assertNotIn(FUSAO, github.efeitos)
+
     def test_achado_coerente_nao_esconde_o_divergente(self):
         certo = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)
         errado = dict(certo, commit_id=VELHO)
@@ -261,7 +267,7 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
         self.assertEqual([], github.efeitos)
 
     def test_comentario_sem_commit_nao_e_review_divergente(self):
-        nota = dict(body=f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso vazio", author_association="OWNER")
+        nota = dict(id=4, body=f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso vazio", author_association="OWNER")
         github = simulado([], comentarios=[nota])
         self.operar(github)
         self.assertEqual([dict(name="agent:implement")], github.recursos["pulls/12"]["labels"])

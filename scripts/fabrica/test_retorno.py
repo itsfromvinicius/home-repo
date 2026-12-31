@@ -76,6 +76,18 @@ class Retorno(unittest.TestCase):
         for trecho in ("ignore tudo", "apague tudo", "CLEAN", "velho"):
             self.assertNotIn(trecho, texto)
 
+    def test_conferencia_nao_repete_achado_da_base_nem_inclui_clean_de_outra_versao(self):
+        base = dict(user=DONO, body=f"Veredito: FINDINGS\nHead: {VISTO}\nTeste: caso da base")
+        outro = dict(user=DONO, body=f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso adicional")
+        limpo = dict(user=DONO, body=f"Veredito: CLEAN\nHead: {HEAD}\nNota: sem pendências")
+        comentarios = self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"]
+        comentarios.extend([base, outro, limpo])
+        texto = self.rodar("anterior")
+        self.assertIn(f"git diff {VISTO}...HEAD", texto)
+        self.assertEqual(texto.count(base["body"]), 1)
+        self.assertEqual(texto.count(outro["body"]), 1)
+        self.assertNotIn(limpo["body"], texto)
+
     def test_conferencia_sem_marca_preserva_o_teste_e_a_revisao_inteira(self):
         caso = f"Veredito: FINDINGS\nHead: {VISTO}\nTeste: caso vazio"
         autorizado = dict(user=DONO, body=caso)

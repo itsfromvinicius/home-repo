@@ -58,6 +58,15 @@ class Graves(unittest.TestCase):
                 if not libera:
                     self.assertIn("correção do registro", motivo)
 
+    def test_comentario_comum_nao_esconde_correcao_do_dono(self):
+        comum = dict(body="Conferi a documentação.", author_association="MEMBER")
+        veto = dict(body=f"Correção do registro em {HEAD}: achado aberto", author_association="OWNER")
+        for notas in ([comum, veto], [veto, comum]):
+            pr = Pr("Door: two-way", HEAD, registros=corpos_em_ordem(notas), arquivos=["docs/x.md"])
+            ok, motivo = decidir(pr)
+            self.assertFalse(ok, motivo)
+            self.assertIn("correção do registro", motivo)
+
     def test_sha_fora_da_primeira_linha_nao_corrige_o_registro(self):
         for texto in (f"Correção do registro em {'0' * 40}\nOutra versão: {HEAD}", f"Sem correção do registro: {HEAD}"):
             nota = dict(body=texto, author_association="OWNER")
