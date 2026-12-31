@@ -8,6 +8,7 @@ import types
 from unittest import mock
 
 from scripts.test_crew import CHIEF
+from scripts.test_crew_fila import SEM_MEMORIA
 from scripts.test_crew_fila_sem_painel import FilaQueCai
 
 NOVO = "w1:pB"
@@ -50,7 +51,7 @@ class RitmoDaFila(FilaQueCai):
         self.passo()
         ((comando, opcoes),) = self.abertos_agora
         self.assertEqual(comando[0], sys.executable)
-        self.assertEqual(comando[-2:], ["fila", "--andar"])
+        self.assertEqual(comando[-3:], ["fila", "--andar", "--leve"])
         self.assertEqual(opcoes["env"]["HERDR_PANE_ID"], NOVO)
 
     def test_fila_vazia_so_le_os_recursos(self):
@@ -122,3 +123,50 @@ class RitmoDaFila(FilaQueCai):
         self.assertNotIsInstance(coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=1)), self.modulo.Ritmo)
         with mock.patch.dict(os.environ, CREW_CHIEF_EM="vps"):
             self.assertNotIsInstance(coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=0)), self.modulo.Ritmo)
+
+
+class PassoLeve(FilaQueCai):
+    def setUp(self):
+        super().setUp()
+        self.passo, self.tentadas, self.fechamentos = "herdr", [], []
+        self.crew.module("crew_fecha_sozinho").o_primeiro_que_der = lambda *a: self.fechamentos.append(1)
+
+    def falhar(self, pedido):
+        self.tentadas.append(pedido.task)
+        raise self.crew.Fail(self.passo, "caiu")
+
+    def andar(self, leve):
+        self.crew.module("crew_fila").rodada(leve)
+
+    def tentar_tres_vezes(self, passo):
+        self.passo = passo
+        self.encher("um")
+        self.crew.cmd_spawn = self.falhar
+        for _ in range(3):
+            self.andar(leve=True)
+        leves = len(self.tentadas)
+        self.andar(leve=False)
+        return leves, len(self.tentadas)
+
+    def test_abertura_que_falhou_so_repete_na_rodada_do_vigia(self):
+        self.assertEqual(self.tentar_tres_vezes("herdr"), (1, 2))
+        self.assertIn("caiu", self.esperas()["t-um"])
+
+    def test_falha_do_worktree_que_nao_deixa_sobra_tambem_espera_a_rodada(self):
+        self.assertEqual(self.tentar_tres_vezes("worktree"), (1, 2))
+
+    def test_a_queda_de_uma_nao_segura_a_outra_no_passo_leve(self):
+        self.encher("um", "dois")
+        self.crew.cmd_spawn = self.falhar
+        self.andar(leve=True)
+        self.andar(leve=True)
+        self.assertEqual(sorted(self.tentadas), ["dois", "um"])
+
+    def test_o_passo_leve_nao_fecha_ocioso(self):
+        self.encher("um")
+        self.crew.cmd_spawn = self.falhar
+        self.recursos(folga=False, motivo=SEM_MEMORIA)
+        self.andar(leve=True)
+        self.assertEqual(self.fechamentos, [])
+        self.andar(leve=False)
+        self.assertEqual(self.fechamentos, [1])

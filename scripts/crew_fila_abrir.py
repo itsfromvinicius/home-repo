@@ -200,10 +200,11 @@ def devolver(tarefa, passo, erro):
     falhou = None if passo in DO_AMBIENTE else passo
     if falhou and tarefa.get("falhou") != falhou:
         crew.emit("spawn_failed", tarefa["name"], step=passo, error="%s (a Tarefa voltou para a Fila)" % erro)
-    campos = dict(abrindo=False, sobra=passo != "worktree", falhou=falhou)
+    espera = "não abriu (%s): %s" % (passo, erro)
+    campos = dict(abrindo=False, sobra=passo != "worktree", falhou=falhou, caiu=espera)
     tarefa.update(campos)
     mudar(tarefa["name"], **campos)
-    return "não abriu (%s): %s" % (passo, erro)
+    return espera
 
 
 def abrir(tarefa, host):

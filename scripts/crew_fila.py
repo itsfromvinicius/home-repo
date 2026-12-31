@@ -391,13 +391,13 @@ def anotar_a_rodada(vistas):
         gravar(tarefas)
 
 
-def rodada():
+def rodada(leve=False):
     with crew.module("crew_fila_abrir").vez() as livre:
         if livre:
-            andar()
+            andar(leve)
 
 
-def andar():
+def andar(leve=False):
     abridor = crew.module("crew_fila_abrir")
     tarefas = em_ordem(abridor.por_abrir(ler_com_trava()))
     saiu, motivos, quedas = False, [], {}
@@ -406,8 +406,9 @@ def andar():
         motivos += [motivo] if motivo else []
         if motivo is None:
             destino = (host, tarefa["pedido"]["repo"])
-            motivo = abridor.impedimento(host) or quedas.get(destino) or abridor.abrir(tarefa, host)
-            quedas[destino] = None if tarefa.get("falhou") else motivo
+            ja_caiu = tarefa.get("caiu") if leve else None
+            motivo = ja_caiu or abridor.impedimento(host) or quedas.get(destino) or abridor.abrir(tarefa, host)
+            quedas[destino] = None if ja_caiu or tarefa.get("falhou") else motivo
         tarefa["espera"] = motivo
         if motivo:
             avisar_se_demorou(tarefa)
@@ -416,7 +417,7 @@ def andar():
             gerente().abriu(tarefa)
     anotar_a_rodada(tarefas)
     gerente().excecoes([t for t in tarefas if t.get("espera")], saiu, leitura_de(maquina_de("local")))
-    if not saiu and motivos:
+    if not saiu and motivos and not leve:
         fechar_o_mais_antigo(motivos)
 
 
@@ -452,7 +453,7 @@ def comando(a):
             gerente().arrumar(tarefas, primeiro, frente_nova)
             gravar(tarefas)
     if a.andar:
-        rodada()
+        rodada(getattr(a, "leve", False))
     return dict(ok=True, fila=[quadro(tarefa) for tarefa in gerente().so_as_minhas(em_ordem(ler_com_trava()))])
 
 
@@ -467,6 +468,9 @@ def registrar(sub):
         help="open this Tarefa even with the quota near the limit (it still waits for Folga)",
     )
     s.add_argument("--andar", action="store_true", help="run one round of the Fila now, as the watcher does")
+    s.add_argument(
+        "--leve", action="store_true", help="with --andar: no retry of a failed opening, no closing of idle workers"
+    )
     s.add_argument(
         "--tirar",
         metavar="NAME",

@@ -68,7 +68,7 @@ class Ritmo:
 
     def abrir(self):
         crew_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")
-        comando = [sys.executable, crew_py, "fila", "--andar"]
+        comando = [sys.executable, crew_py, "fila", "--andar", "--leve"]
         extra = dict(creationflags=0x08000000 | 0x00000200) if os.name == "nt" else dict(start_new_session=True)
         ambiente = crew.module("crew_coracao").ambiente(self.coracao.chief)
         with open(registro(), "w", encoding="utf-8") as log:
