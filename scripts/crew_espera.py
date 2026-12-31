@@ -138,14 +138,23 @@ def segura_vaga(ficha):
     return ficha["situacao"] == "roda" or bool(ficha.get("filho") and crew.module("crew_pesado").vivo(ficha["filho"]))
 
 
+def exigencias(esperando):
+    pesado, leve = crew.module("crew_pesado"), crew.module("crew_leve")
+    pesadas = [ficha for ficha in esperando if not ficha.get("leve")]
+    if not pesadas:
+        return (leve.FOLGA_MIB + leve.TETO_MIB) / 1024, 1
+    padrao = int(os.environ.get("CREW_PESADO_MAX") or pesado.MAXIMO)
+    piso = float(os.environ.get("CREW_PESADO_MEM_GIB") or pesado.MEMORIA_GIB)
+    return piso, min(pesadas, key=pesado.ordem).get("limite", padrao)
+
+
 def causa(esperando, seguram):
     pesado = crew.module("crew_pesado")
-    if pesado.memoria_livre_gib() < float(os.environ.get("CREW_PESADO_MEM_GIB") or pesado.MEMORIA_GIB):
+    piso, limite = exigencias(esperando)
+    if pesado.memoria_livre_gib() < piso:
         return "memória abaixo do piso"
     if crew.module("crew_coletas").em_andamento():
         return "coleta ou post em andamento"
-    padrao = int(os.environ.get("CREW_PESADO_MAX") or pesado.MAXIMO)
-    limite = min(esperando, key=pesado.ordem).get("limite", padrao)
     if not pesado.cabe([ficha for ficha in seguram if ficha["situacao"] == "roda"], limite):
         return "sem vaga"
     if not pesado.cabe(seguram, limite):
