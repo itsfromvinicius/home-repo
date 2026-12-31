@@ -178,6 +178,8 @@ test("o destaque aberto no X fica no lugar e conta no limite de três", async (t
   assert.deepEqual(await repintar(aberto), ["01", "02", "03"]);
   assert.match(app.innerHTML, /<details id="demais-sugestoes">/);
   assert.deepEqual(await repintar([aberto[0], aberto[2], aberto[3]]), ["01", "03", "04"]);
+  const outroBotao = [post("01", { contribuicao, abertos: ["quote"] }), ...["02", "03", "04"].map(destaque)];
+  assert.deepEqual(await repintar(outroBotao), ["01", "02", "03"]);
   const todos = ["01", "02", "03", "04"].map((id) => post(id, { abertos }));
   assert.deepEqual(await repintar([...todos, destaque("05"), destaque("06")]), ["01", "02", "03", "04"]);
   assert.deepEqual(await repintar([post("01"), destaque("05")]), ["05"]);

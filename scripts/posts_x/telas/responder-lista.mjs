@@ -11,12 +11,16 @@ function escolher(itens, jaDestacados) {
   return ids;
 }
 
+function deveExpandir(haDestaque, outros, aberta, memoria) {
+  const acabaram = memoria.haviaDestaque && !haDestaque;
+  memoria.haviaDestaque = haDestaque;
+  return acabaram || (aberta ?? (!haDestaque || outros.some(abertoNoX)));
+}
+
 export function listaDeRespostas(itens, cartao, aberta, memoria) {
   if (!itens.length) return "";
   const ids = escolher(itens, memoria.jaDestacados);
   const escolhidos = itens.filter((item) => ids.has(item.id));
-  const acabaram = memoria.haviaDestaque && !escolhidos.length;
-  memoria.haviaDestaque = escolhidos.length > 0;
   const resto = itens.filter((item) => !ids.has(item.id));
   const respostas = resto
     .filter((item) => item.responderam)
@@ -29,7 +33,7 @@ export function listaDeRespostas(itens, cartao, aberta, memoria) {
   const diretas = respostas
     ? `<section aria-labelledby="responderam"><h2 id="responderam">Responderam a você</h2>${respostas}</section>`
     : "";
-  const expandir = acabaram || (aberta ?? (!escolhidos.length || outros.some(abertoNoX)));
+  const expandir = deveExpandir(escolhidos.length > 0, outros, aberta, memoria);
   const demais = outros.length
     ? `<details id="demais-sugestoes"${expandir ? " open" : ""}><summary>Demais sugestões (${outros.length})</summary>${outros.map((item) => cartao(item)).join("")}</details>`
     : "";
