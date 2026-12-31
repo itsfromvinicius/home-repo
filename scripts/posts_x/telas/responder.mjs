@@ -5,6 +5,7 @@ const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
 const DE_NOVO = 60e3;
 const escrito = new Map();
+const memoria = { jaDestacados: new Set(), haviaDestaque: false };
 let copia = null;
 let tentativa = 0;
 let itens = [];
@@ -81,7 +82,8 @@ function limparPedidos() {
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
-  $("#app").innerHTML = quebrado + vazio + listaDeRespostas(itens, cartao, $("#demais-sugestoes")?.open) + pedidos();
+  const lista = listaDeRespostas(itens, cartao, $("#demais-sugestoes")?.open, memoria);
+  $("#app").innerHTML = quebrado + vazio + lista + pedidos();
   $(".abas b").textContent = itens.length || "";
 }
 let some;

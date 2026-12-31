@@ -1,11 +1,22 @@
 const LIMITE = 3;
 
-export function listaDeRespostas(itens, cartao, aberta) {
+const abertoNoX = (item) => item.abertos.length > 0;
+
+function escolher(itens, jaDestacados) {
+  const motivo = (item) => typeof item.contribuicao === "string" && item.contribuicao;
+  const mantidos = itens.filter((item) => !motivo(item) && jaDestacados.has(item.id) && abertoNoX(item));
+  const novos = itens.filter(motivo).slice(0, Math.max(0, LIMITE - mantidos.length));
+  const ids = new Set([...mantidos, ...novos].map((item) => item.id));
+  for (const id of ids) jaDestacados.add(id);
+  return ids;
+}
+
+export function listaDeRespostas(itens, cartao, aberta, memoria) {
   if (!itens.length) return "";
-  const escolhidos = itens
-    .filter((item) => typeof item.contribuicao === "string" && item.contribuicao)
-    .slice(0, LIMITE);
-  const ids = new Set(escolhidos.map((item) => item.id));
+  const ids = escolher(itens, memoria.jaDestacados);
+  const escolhidos = itens.filter((item) => ids.has(item.id));
+  const acabaram = memoria.haviaDestaque && !escolhidos.length;
+  memoria.haviaDestaque = escolhidos.length > 0;
   const resto = itens.filter((item) => !ids.has(item.id));
   const respostas = resto
     .filter((item) => item.responderam)
@@ -18,7 +29,7 @@ export function listaDeRespostas(itens, cartao, aberta) {
   const diretas = respostas
     ? `<section aria-labelledby="responderam"><h2 id="responderam">Responderam a você</h2>${respostas}</section>`
     : "";
-  const expandir = aberta ?? escolhidos.length === 0;
+  const expandir = acabaram || (aberta ?? (!escolhidos.length || outros.some(abertoNoX)));
   const demais = outros.length
     ? `<details id="demais-sugestoes"${expandir ? " open" : ""}><summary>Demais sugestões (${outros.length})</summary>${outros.map((item) => cartao(item)).join("")}</details>`
     : "";

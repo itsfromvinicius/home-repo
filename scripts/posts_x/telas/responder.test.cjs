@@ -149,10 +149,46 @@ test("só motivo em texto destaca, e os cartões saem sem sobras entre eles", as
   assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
   elementos.set("#demais-sugestoes", { open: false });
   await repintar([post("80")]);
+  assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
+  await repintar([post("80")]);
   assert.match(app.innerHTML, /<details id="demais-sugestoes">/);
 
   await repintar([post("01", { contribuicao })]);
   assert.ok(app.innerHTML.endsWith("</article></section>"));
+});
+
+test("o destaque aberto no X fica no lugar e conta no limite de três", async (t) => {
+  const contribuicao = "Tem um dado próprio";
+  const abertos = ["reply"];
+  const destaque = (id) => post(id, { contribuicao });
+  let carga = { itens: ["01", "02", "03", "04"].map(destaque) };
+  const { app, eventos, elementos } = dom(t, () => carga);
+  const repintar = async (itens) => {
+    carga = { itens };
+    eventos.get("visibilitychange")();
+    await setImmediate();
+    const topo = app.innerHTML.match(/<section aria-labelledby="contribuicao">(.*?)<\/section>/s)[1];
+    return cartoes(topo);
+  };
+  await import("./responder.mjs?caso=aberto");
+  await setImmediate();
+  elementos.set("#demais-sugestoes", { open: false });
+
+  const aberto = [destaque("01"), post("02", { abertos }), destaque("03"), destaque("04")];
+  assert.deepEqual(await repintar(aberto), ["01", "02", "03"]);
+  assert.match(app.innerHTML, /<details id="demais-sugestoes">/);
+  assert.deepEqual(await repintar([aberto[0], aberto[2], aberto[3]]), ["01", "03", "04"]);
+  const todos = ["01", "02", "03", "04"].map((id) => post(id, { abertos }));
+  assert.deepEqual(await repintar([...todos, destaque("05"), destaque("06")]), ["01", "02", "03", "04"]);
+  assert.deepEqual(await repintar([post("01"), destaque("05")]), ["05"]);
+});
+
+test("ao recarregar, sugestão aberta no X deixa as demais expandidas", async (t) => {
+  const itens = [post("01", { contribuicao: "Tem um dado próprio" }), post("80", { abertos: ["reply"] })];
+  const { app } = dom(t, () => ({ itens }));
+  await import("./responder.mjs?caso=recarga");
+  await setImmediate();
+  assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
 });
 
 test("distingue os limites de minutos, horas e dias", async (t) => {
