@@ -79,6 +79,15 @@ class Cota(unittest.TestCase):
         self.assertIn("cota", self.comentarios[7][-1]["body"])
         self.assertIn("chief", self.comentarios[7][-1]["body"])
 
+    def test_sonda_de_outra_etapa_tem_precedencia_sobre_a_fila(self):
+        self.recusar(7)
+        self.recusar(8)
+        self.fila[8].add(cota.SONDA)
+        self.agora += 3600
+        self.ciclo()
+        self.assertEqual(self.emitidos, [8])
+        self.assertEqual(self.fila[7], {"agent:research-queued"})
+
     def ciclo(self):
         def marcadas(cliente, marca, *, incluir_fechadas=False):
             return {n: self.pedir("GET", f"issues/{n}") for n in self.fila if marca in self.fila[n]}

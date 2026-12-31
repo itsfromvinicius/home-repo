@@ -122,6 +122,7 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/chamada-agente.yml",
             "scripts/fabrica/lista.json",
             "scripts/fabrica/fila.py",
+            "scripts/fabrica/passo_do_mapa.py",
             "scripts/fabrica/achado.py",
             "scripts/fabrica/atualiza_git.py",
             "scripts/fabrica/atualiza_aviso.py",
@@ -132,7 +133,6 @@ class Graves(unittest.TestCase):
             "medicao.py",
             "novo.py",
             "__main__.py",
-            "passo_do_mapa.py",
             "meta.py",
             "fila_extra.py",
         ):

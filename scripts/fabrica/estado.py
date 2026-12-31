@@ -1,15 +1,30 @@
+import json
 import logging
 import subprocess
 import sys
+from pathlib import Path
 
 from scripts.fabrica import historico_paradas as historico
 
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
-ETAPAS = {"agent:explore", "agent:research"}
+TABELA = Path(__file__).resolve().parents[2] / ".sandcastle/agent-workflows/etapas.json"
+CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
+ETAPAS = set(CATALOGO)
+FLUXOS = tuple(nome.replace(":", "-") + ".yml" for nome in CATALOGO)
 PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
 ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
+
+
+def etapa_do_tipo(marcas):
+    tipos = {m for m in marcas if m.startswith("wayfinder:")}
+    if not tipos:
+        return None
+    etapa = "agent:" + tipos.pop().removeprefix("wayfinder:")
+    if tipos or (etapa not in ETAPAS and etapa != "agent:grilling"):
+        return "confira o tipo wayfinder: do ticket"
+    return etapa
 
 
 def trocar(atuais, novo, escrever, *, conflito=False):

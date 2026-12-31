@@ -1,11 +1,12 @@
 import { fork } from "node:child_process";
-import type { z } from "zod/v4";
+import { caution, citedLine, type Ticket } from "./triage";
+import { stageConfig } from "./stages";
 import { explorePlanSchema } from "./plan-schema";
 import { watch, type Limits, type Log } from "./tools";
 
 export const sessions = 2;
 
-type Issue = z.infer<typeof explorePlanSchema>["issues"][number];
+type Issue = NonNullable<ReturnType<typeof checked>> & { duplicate_of?: number };
 type Outcome = Issue & { reset?: number; stop?: "quota" | "agent" | "timeout" | "duplicate" };
 const failed = (number: number, stop: Outcome["stop"] = "agent"): Outcome => ({
   stop,
@@ -25,11 +26,31 @@ export function combine(entries: Outcome[]) {
   return { issues };
 }
 
-function checked(number: number, plan: unknown) {
-  const result = explorePlanSchema.safeParse(plan);
+export function checked(number: number, plan: unknown, stage = process.env.ETAPA) {
+  const result = stageConfig(stage).schema.safeParse(plan);
   if (!result.success || result.data.issues.length !== 1) return;
   const [issue] = result.data.issues;
-  if (issue.number === number && issue.comment.trim()) return issue;
+  if (issue.number !== number || ("original" in issue && issue.original === number)) return;
+  if ("resumo" in issue) {
+    const { number, resumo, ...material } = issue;
+    return {
+      number,
+      tag: "step" as const,
+      route: "requested-step" as const,
+      kind: stage!.slice("agent:".length),
+      comment: resumo,
+      material,
+    };
+  }
+  if ("observed" in issue) {
+    if (!citedLine(issue.comment)) return;
+    return {
+      number,
+      tag: issue.tag,
+      comment: `${issue.comment}\n\nReprodução: ${issue.reproduction}\n\nObservado: ${issue.observed}`,
+    };
+  }
+  if (issue.comment.trim()) return issue;
 }
 
 function research(number: number, worker: string, limits: Limits, log: Log): Promise<Outcome> {
@@ -70,12 +91,19 @@ function research(number: number, worker: string, limits: Limits, log: Log): Pro
   });
 }
 
-export async function batch(numbers: number[], worker: string, limits: Limits, log: Log) {
+export async function batch(numbers: number[], worker: string, limits: Limits, log: Log, tickets: Ticket[] = []) {
   const entries = numbers.map((n) => failed(n, "timeout"));
   const queue = numbers.entries();
   let exhausted: Outcome | undefined;
   async function next() {
     for (const [index, number] of queue) {
+      if (process.env.ETAPA === "agent:triage") {
+        const comment = caution(tickets.find((ticket) => ticket.number === number));
+        if (comment) {
+          entries[index] = { number, tag: "blocked", comment };
+          continue;
+        }
+      }
       if (exhausted) {
         entries[index] = { ...failed(number, "quota"), reset: exhausted.reset };
         continue;
@@ -89,5 +117,5 @@ export async function batch(numbers: number[], worker: string, limits: Limits, l
     }
   }
   await Promise.all(Array.from({ length: sessions }, next));
-  return combine(entries);
+  return stageConfig().formato === "ideia" ? combine(entries) : { issues: entries };
 }

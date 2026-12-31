@@ -167,12 +167,13 @@ class AntesDaReservaEDoModelo(unittest.TestCase):
             ("os dois abertos", [ABERTO, OUTRO], {925}, [9001]),
             ("só a #923 resolvida", [feito(ABERTO), OUTRO], {925}, [9001]),
             ("os dois resolvidos, sem mapa pronto", [feito(ABERTO), feito(OUTRO)], frozenset(), [9001]),
-            ("os dois resolvidos, com mapa pronto", [feito(ABERTO), feito(OUTRO)], {925}, [925, 9001]),
+            ("mapa pronto, mas task não é ideia", [feito(ABERTO), feito(OUTRO)], {925}, [9001]),
         ]
         for nome, self.bloqueios, self.prontos, esperado in casos:
             with self.subTest(nome):
                 self.assertEqual(esperado, self.lote())
-                self.assertEqual(esperado, sorted(set(self.lidas)))
+                lidas = sorted(set(self.lidas))
+                self.assertEqual([925, 9001] if nome.startswith("mapa pronto") else esperado, lidas)
 
     def test_o_lote_vem_antes_da_reserva_e_do_modelo(self):
         raiz = Path(__file__).resolve().parents[2]

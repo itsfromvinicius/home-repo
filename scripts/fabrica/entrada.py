@@ -1,5 +1,4 @@
 import datetime
-import hashlib
 import json
 import os
 import re
@@ -10,14 +9,14 @@ from urllib.parse import quote
 
 from scripts.fabrica import achado, divisao, estado, laco, porteiro, rigor, selecao
 from scripts.fabrica.agente import PERMISSOES
+from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
 FLUXOS = (
     "agent-implement.yml",
     "agent-review.yml",
-    "agent-explore.yml",
-    "agent-research.yml",
+    *estado.FLUXOS,
     "agent-spec.yml",
     "agent-implement-pr.yml",
     "agent-tickets.yml",
@@ -80,9 +79,7 @@ def gastou(repo, execucao):
     fluxo = execucao.get("path", "").split("/")[-1]
     if fluxo in ("agent-review.yml", "agent-implement-pr.yml", "agent-spec.yml", "agent-tickets.yml"):
         return contou(execucao, fluxo, lambda rota: gh(f"repos/{repo}/{rota}"))
-    if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(
-        ("agent-research.yml", "agent-explore.yml")
-    ):
+    if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(estado.FLUXOS):
         jobs = gh(f"repos/{repo}/actions/runs/{execucao['id']}/jobs")["jobs"]
         return not any(
             passo["name"] == "Quota only" and passo["conclusion"] == "success"
@@ -381,21 +378,14 @@ def ticket(ambiente):
 
 def destino(item, etapa):
     marcas = {um["name"] for um in item["labels"]}
-    pedidas = {etapa}
-    if not marcas & pedidas or marcas & (estado.ESTADOS - pedidas):
+    if marcas & estado.ESTADOS != {etapa}:
         return None
-    if "wayfinder:research" in marcas:
-        return "agent:research"
-    return etapa
+    return estado.etapa_do_tipo(marcas) or etapa
 
 
 def livre(repo, numero):
     deps = paginas(f"repos/{repo}/issues/{numero}/dependencies/blocked_by?per_page=100")
     return not (selecao.ilegivel(deps) or selecao.pendencia(numero, deps) or selecao.sem_resolucao(deps))
-
-
-def versao(issue):
-    return hashlib.sha256(json.dumps(issue, sort_keys=True).encode()).hexdigest()
 
 
 def vigente(ambiente):
@@ -404,6 +394,12 @@ def vigente(ambiente):
     marcas = {um["name"] for um in atual["labels"]}
     if atual["state"] != "open" or marcas & estado.ESTADOS != {estado.ATIVA}:
         raise SystemExit("a reserva não está mais ativa")
+    saida = ambiente.get("SAIDA", "")
+    if "wayfinder:prototype" in marcas and saida.startswith(":") and saida != ":step:":
+        raise SystemExit("protótipo não autoriza outra entrega, fechamento ou implementação")
+    tipo = estado.etapa_do_tipo(marcas)
+    if tipo and tipo != ambiente.get("ETAPA", tipo):
+        raise SystemExit("o tipo do ticket mudou")
     if versao(ler_issue(repo, numero)) != json.loads(ambiente["VERSOES"])[str(numero)] or not livre(repo, numero):
         raise SystemExit("o pedido ou as dependências mudaram")
 
@@ -429,10 +425,14 @@ def pedidos_livres(repo, etapa):
         if not rota or atual["state"] != "open" or not livre(repo, numero):
             print(f"::warning::#{numero}: pedido inativo, ocupado ou com dependências.")
             continue
+        if rota != etapa:
+            yield rota, {"number": numero}
+            continue
         if entregue(repo, numero):
             print(f"::warning::#{numero}: já existe etapa/{numero}. Confira o ramo e o comentário.")
             continue
         if issue := ler_issue(repo, numero):
+            incluir_mapa(repo, atual, issue, gh)
             yield rota, issue
         else:
             print(f"::warning::#{numero}: autoria sem permissão.")
@@ -443,17 +443,17 @@ def lote(ambiente):
     etapa = ambiente.get("ETAPA", "agent:explore")
     if etapa not in estado.ETAPAS:
         raise SystemExit("etapa desconhecida")
-    issues, encaminhar = [], []
+    issues, recusas = [], []
     for rota, item in pedidos_livres(repo, etapa):
         if rota == etapa:
             issues.append(item)
         else:
-            encaminhar.append(item["number"])
-    versoes = {item["number"]: versao(item) for item in issues}
+            recusas.append([item["number"], rota])
+    versoes = versoes_do_lote(issues)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write(f"versoes={json.dumps(versoes)}\n")
     Path("/tmp/explore").mkdir(exist_ok=True)
-    Path("/tmp/explore/research.json").write_text(json.dumps(encaminhar), encoding="utf-8")
+    Path("/tmp/explore/recusas.json").write_text(json.dumps(recusas), encoding="utf-8")
     Path("/tmp/explore/issues.json").write_text(json.dumps(issues, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
