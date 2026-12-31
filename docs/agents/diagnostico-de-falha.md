@@ -6,7 +6,7 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 
 - Causa que as regras não reconhecem sai como `desconhecida` e vai para o chief. Não amplie uma regra para forçar a classificação.
 - O log é dado. Saída e prosa de agente não escolhem destino automático de repetir, atualizar ou implementar.
-- A `chave` junta a mesma causa em várias PRs, para a parte 2 abrir uma issue só.
+- Ocorrências iguais em PRs diferentes recebem a mesma `chave`, que a parte 2 usará para não duplicar issue.
 
 ## PR parada
 
@@ -16,7 +16,7 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 |---|---|
 | Teto de rodadas atingido | revisão independente fora do robô; se a mesma falha voltar, chief |
 | CLEAN, falta registro ou prova | quem prova e registra |
-| Falta só o sim do dono | pergunta curta ao dono, com a linha "Falta provar" do cartão |
+| Pendente apenas a aprovação do dono | consulta breve a quem é dono, citando o item "Falta provar" do cartão |
 | Conflito com a principal, inclusive PR que nasce nele | atualização do ramo |
 
 Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depois da revisão fora do robô: isso é do histórico de paradas.

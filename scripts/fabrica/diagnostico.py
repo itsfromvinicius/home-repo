@@ -28,7 +28,7 @@ DEFEITO = "defeito da Fábrica"
 DECISAO = "decisão de pessoa"
 TETO = "teto de rodadas"
 SEM_REGISTRO = "CLEAN sem registro ou prova"
-SEM_SIM = "falta o sim do dono"
+SEM_SIM = "aprovação do dono pendente"
 DESCONHECIDA = "desconhecida"
 
 DESTINOS = {
