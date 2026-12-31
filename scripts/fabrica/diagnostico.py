@@ -1,9 +1,23 @@
 import json
+import os
 import re
 import sys
 from typing import NamedTuple
 
-from scripts.fabrica import estado
+from scripts.fabrica import entrada, estado, laco, paradas
+from scripts.freios.github_api import Cliente, ler_pr
+from scripts.freios.registro_da_pr import (
+    Pr,
+    com_veredito,
+    decidir,
+    do_head_de,
+    falta_da_prova,
+    grave,
+    pr_lida,
+    veredito_que_reprova,
+    veto,
+)
+from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
 PASSAGEIRA = "passageira"
 RAMO_ATRASADO = "ramo atrasado"
@@ -11,6 +25,9 @@ CONFLITO = "conflito com a principal"
 REPROVADO = "reprovado na PR"
 DEFEITO = "defeito da Fábrica"
 DECISAO = "decisão de pessoa"
+TETO = "teto de rodadas"
+SEM_REGISTRO = "CLEAN sem registro ou prova"
+SEM_SIM = "falta o sim do dono"
 DESCONHECIDA = "desconhecida"
 
 DESTINOS = {
@@ -20,6 +37,9 @@ DESTINOS = {
     REPROVADO: "pedir agent:implement com o erro",
     DEFEITO: "abrir ou reaproveitar issue da Fábrica",
     DECISAO: "parar e perguntar a quem decide",
+    TETO: "encaminhar revisão independente fora do robô; se a mesma falha voltar, chief",
+    SEM_REGISTRO: "pedir a quem prova e registra; não é defeito da PR",
+    SEM_SIM: "pergunta curta ao dono, com o que não foi provado",
     DESCONHECIDA: "parar e avisar o chief com o log",
 }
 
@@ -139,11 +159,71 @@ def ler(numero, tentativa=None, gh=estado.gh):
     return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log)
 
 
+def nasceu_em_conflito(cliente, pr, dados):
+    if pr.get("mergeable") is not False and pr.get("mergeable_state") != "dirty":
+        return None
+    sem_nada = not dados["etiquetas"] and not paradas.checks(cliente, dados["head"])
+    chave = "nasceu-em-conflito" if sem_nada else "conflito"
+    return Diagnostico(CONFLITO, chave, "a PR conflita com a principal")
+
+
+def teto_atingido(cliente, pr, dados):
+    reprovada = veredito_que_reprova(com_veredito(dados["registros"]), dados["head"])
+    if not reprovada and entrada.clean(dados["registros"], dados["head"], dados["autor"]):
+        return None
+    pedido = "agent:implement" if reprovada else "agent:review"
+    if motivo := entrada.teto_da_pr(cliente, pr, pedido, ""):
+        return Diagnostico(TETO, "teto-de-rodadas", motivo)
+
+
+def pronta_menos_o_registro(cliente, dados):
+    head, registros = dados["head"], dados["registros"]
+    if veredito_que_reprova(com_veredito(registros), head) or not entrada.clean(registros, head, dados["autor"]):
+        return False
+    estados = laco.situacoes(paradas.checks(cliente, head))
+    return all(estados[nome] == laco.VERDE for nome in laco.DO_CODIGO)
+
+
+def o_que_nao_foi_provado(corpo):
+    valores = valores_de([linha.texto for linha in linhas_que_valem(corpo)], "Falta provar")
+    return "; ".join(valores) or "o corpo não diz o que falta provar"
+
+
+def falta_para_mesclar(cliente, pr, dados):
+    if not pronta_menos_o_registro(cliente, dados):
+        return None
+    corpo, head, registros = dados["corpo"], dados["head"], dados["registros"]
+    if grave(dados["arquivos"]) and (falta := falta_da_prova(corpo, head)):
+        return Diagnostico(SEM_REGISTRO, "falta-prova", falta)
+    motivo = veto(Pr(corpo, head, registros=registros), do_head_de(com_veredito(registros), head))
+    if motivo and "Sim do dono" in motivo:
+        return Diagnostico(SEM_SIM, "sim-do-dono", o_que_nao_foi_provado(corpo))
+    sem_parada = dict(dados, etiquetas=dados["etiquetas"] - paradas.PARADAS)
+    ok, mensagem = decidir(pr_lida(sem_parada, cliente.repositorio, ".", exigir_historico=True))
+    if not ok:
+        return Diagnostico(SEM_REGISTRO, "registro-pendente", mensagem.splitlines()[0])
+
+
+def diagnosticar_parada(cliente, numero):
+    pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
+    if achado := nasceu_em_conflito(cliente, pr, dados):
+        return achado
+    if not dados["etiquetas"] & (laco.OCUPADA - paradas.PARADAS):
+        for regra in (teto_atingido, falta_para_mesclar):
+            if achado := regra(cliente, pr, dados):
+                return achado
+    return Diagnostico(DESCONHECIDA, "desconhecida: parada da PR", "nenhuma das paradas conhecidas")
+
+
 def main(argumentos, gh=estado.gh):
     for argumento in argumentos:
-        numero, _, tentativa = argumento.partition(":")
-        achado = diagnosticar(ler(int(numero), int(tentativa) if tentativa else None, gh))
-        print(f"{numero} | {achado.causa} | {achado.destino} | {achado.chave} | {achado.evidencia}")
+        primeiro, _, segundo = argumento.partition(":")
+        if primeiro == "parada":
+            nome, achado = argumento, diagnosticar_parada(Cliente(os.environ), int(segundo))
+        else:
+            nome = primeiro
+            achado = diagnosticar(ler(int(primeiro), int(segundo) if segundo else None, gh))
+        print(f"{nome} | {achado.causa} | {achado.destino} | {achado.chave} | {achado.evidencia}")
 
 
 if __name__ == "__main__":

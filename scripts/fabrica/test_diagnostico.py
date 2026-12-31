@@ -31,6 +31,9 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.REPROVADO: "agent:implement",
             d.DEFEITO: "issue",
             d.DECISAO: "perguntar",
+            d.TETO: "revisão independente fora do robô",
+            d.SEM_REGISTRO: "quem prova e registra",
+            d.SEM_SIM: "pergunta curta ao dono",
             d.DESCONHECIDA: "avisar o chief",
         }
         self.assertEqual(set(esperados), set(d.DESTINOS))
@@ -132,6 +135,81 @@ class LogEDado(unittest.TestCase):
     def test_tabulacao_dentro_da_mensagem_nao_corta_o_erro(self):
         achado = d.diagnosticar(execucao("##[error]antes\tdepois"))
         self.assertEqual("##[error]antes\tdepois", achado.evidencia)
+
+
+HEAD = "a" * 40
+CORPO = "- **Door:** two-way\n- **Falta provar:** o envio de verdade\n"
+VERDES = [
+    {"name": n, "status": "completed", "conclusion": "success", "started_at": "", "id": 1} for n in d.laco.DO_CODIGO
+]
+
+
+class ClienteFalso:
+    repositorio = "dono/repo"
+
+    def __init__(self, pr=None, checks=()):
+        self.pr = {"number": 7, "mergeable": True, **(pr or {})}
+        self.checks = list(checks)
+
+    def pedir(self, metodo, caminho):
+        if caminho.startswith("commits/"):
+            return {"check_runs": self.checks}
+        return self.pr
+
+
+class CadaParadaDaTabela(unittest.TestCase):
+    def parada(self, cliente, **mudancas):
+        caso = {"clean": True, "teto": None, "corpo": CORPO, "ok": True, "etiquetas": ("agent:blocked",), **mudancas}
+        dados = {
+            "etiquetas": set(caso["etiquetas"]),
+            "corpo": caso["corpo"],
+            "registros": [],
+            "head": HEAD,
+            "arquivos": ["docs/a.md"],
+            "autor": "autor",
+            "base": "main",
+        }
+        with (
+            patch.object(d, "ler_pr", return_value=dados),
+            patch.object(d.entrada, "clean", return_value=caso["clean"]),
+            patch.object(d.entrada, "teto_da_pr", return_value=caso["teto"]),
+            patch.object(d, "pr_lida"),
+            patch.object(d, "decidir", return_value=(caso["ok"], "Registro incompleto\ndetalhe")),
+        ):
+            return d.diagnosticar_parada(cliente, 7)
+
+    def test_teto_de_rodadas_vai_para_revisao_fora_do_robo(self):
+        achado = self.parada(ClienteFalso(), clean=False, teto="teto de rodadas da PR atingido")
+        self.assertEqual((d.TETO, "teto-de-rodadas"), (achado.causa, achado.chave))
+
+    def test_clean_sem_registro_vai_para_quem_registra(self):
+        achado = self.parada(ClienteFalso(checks=VERDES), ok=False)
+        self.assertEqual((d.SEM_REGISTRO, "Registro incompleto"), (achado.causa, achado.evidencia))
+
+    def test_so_o_sim_do_dono_vira_pergunta_com_o_que_falta_provar(self):
+        corpo = CORPO + "Exige pessoa: sim\n"
+        achado = self.parada(ClienteFalso(checks=VERDES), corpo=corpo)
+        self.assertEqual((d.SEM_SIM, "o envio de verdade"), (achado.causa, achado.evidencia))
+
+    def test_pr_que_nasce_em_conflito_vai_para_atualizar_o_ramo(self):
+        achado = self.parada(ClienteFalso({"mergeable": False}), etiquetas=())
+        self.assertEqual((d.CONFLITO, "nasceu-em-conflito"), (achado.causa, achado.chave))
+
+    def test_parada_fora_das_quatro_fica_desconhecida(self):
+        casos = {
+            "tudo em ordem, só a etiqueta": {"cliente": ClienteFalso(checks=VERDES)},
+            "check do código sem passar": {"cliente": ClienteFalso(), "ok": False},
+            "sem CLEAN e sem teto": {"cliente": ClienteFalso(), "clean": False},
+            "trabalho em curso": {
+                "cliente": ClienteFalso(),
+                "clean": False,
+                "teto": "teto",
+                "etiquetas": ("agent:review",),
+            },
+        }
+        for nome, caso in casos.items():
+            with self.subTest(nome):
+                self.assertEqual(d.DESCONHECIDA, self.parada(**caso).causa)
 
 
 class Leitura(unittest.TestCase):
