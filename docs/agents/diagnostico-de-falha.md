@@ -16,7 +16,7 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 |---|---|
 | Teto de rodadas atingido | revisão independente fora do robô; se a mesma falha voltar, chief |
 | CLEAN, falta registro ou prova | quem prova e registra |
-| Pendente apenas a aprovação do dono | consulta breve, levando o que o cartão diz sem comprovação |
+| `SEM_SIM` (aprovação pendente) | consulta a quem aprova, listando lacunas de comprovação |
 | Conflito com a principal, inclusive PR que nasce nele | atualização do ramo |
 
 Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depois da revisão fora do robô: isso é do histórico de paradas.
