@@ -17,6 +17,7 @@ class Passar(unittest.TestCase):
         crew_pasta.ambiente_isolado(self)
         self.passar = crew.module("crew_passar")
         self.base = crew_pasta.pasta_temporaria(self, "crew-passar-")
+        crew_pasta.sem_manutencao_do_git(self.base)
         self.raiz = os.path.dirname(os.path.dirname(os.path.abspath(crew.__file__)))
 
     def por(self, caminho, texto):

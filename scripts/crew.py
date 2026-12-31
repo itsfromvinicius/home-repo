@@ -280,9 +280,7 @@ def worker_state(meta):
 
 
 def send(step, pane, text):
-    herdr(step, "pane", "send-text", pane, " ".join(text.split()))
-    time.sleep(0.5)
-    herdr(step, "pane", "send-keys", pane, "enter")
+    module("crew_conversa").despachar(step, pane, text)
 
 
 def meta_path(name):
@@ -371,7 +369,7 @@ def rota_pedida(task_type, model):
 def deliver_brief(meta, pane, wait, tries=3, text=None):
     for attempt in range(tries):
         if attempt == 1:
-            herdr("prompt", "pane", "send-keys", pane, "enter")
+            send("prompt", pane, None)
         else:
             send("prompt", pane, text or "Leia o arquivo %s e siga-o." % meta["brief"])
         deadline = time.time() + wait
@@ -673,18 +671,7 @@ def cmd_events(a):
 
 
 def cmd_tell(a):
-    if a.name == "chief":
-        return module("crew_conversa").tell(a)
-    meta = read_meta(a.name)
-    aviso = module("crew_uma_revisao").conferir_recado(a, meta)
-    try:
-        send("prompt", meta["pane"], "[chief] " + a.message)
-    except BaseException:
-        module("crew_uma_revisao").liberar(a, meta["name"])
-        raise
-    campos = dict(liberada=getattr(a, "outra_revisao_do_dono", None), revisa=getattr(a, "revisa", None))
-    emit("told", meta["name"], message=a.message, **{campo: valor for campo, valor in campos.items() if valor})
-    return dict(ok=True, worker=meta["name"], state=worker_state(meta), **aviso)
+    return module("crew_conversa").cmd_tell(a)
 
 
 def cmd_read(a):

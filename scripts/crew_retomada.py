@@ -130,6 +130,7 @@ def abrir_painel(meta, comando):
     pane = crew.find(aba, ("pane_id",))
     if not pane:
         raise Fail("pane", "Herdr did not return a pane id")
+    crew.module("crew_conversa").painel_novo(pane)
     if not crew.module("crew_troca").anotar_painel(meta, pane):
         fechar_painel(dict(meta, pane=pane))
         raise fechado_no_meio(meta)
