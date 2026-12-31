@@ -178,5 +178,11 @@
     "codigo": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] == 1 and all(i.get(k) is True for k in TESTES)}",
     "mutacao": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] <= 1 and all(i.get(k) is True for k in TESTES)}",
     "motivo": "totais conta os mesmos itens que o filtro percorre. Cada um já somou 1 na própria chave, então a contagem é >= 1 e <= 1 coincide com == 1."
+  },
+  {
+    "arquivo": "scripts/fabrica/achado.py",
+    "codigo": "return (lugar(cliente, pedido.corpo) if estado == ABANDONADO else estado), numero",
+    "mutacao": "return (lugar(cliente, pedido.corpo) if estado <= ABANDONADO else estado), numero",
+    "motivo": "estado vem de situacao, que só devolve pronto, espera ou abandonado; os outros dois vêm depois de abandonado na ordem alfabética"
   }
 ]

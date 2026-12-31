@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import achado, entrada, fila, porteiro
+from scripts.freios.github_api import ErroDoGitHub
 
 REPO = "dono/repo"
 URL = f"https://github.com/{REPO}/pull/"
@@ -19,6 +20,10 @@ def pr(estado="open", merged=False, base="main"):
     return {"state": estado, "merged": merged, "base": {"ref": base, "repo": {"default_branch": "main"}}}
 
 
+def arvore(*nomes, cortada=False):
+    return {"truncated": cortada, "tree": [{"path": nome} for nome in nomes]}
+
+
 ABERTA, ENTROU, FECHADA = pr(), pr("closed", True), pr("closed")
 
 
@@ -26,10 +31,14 @@ def issue_atual(**mudancas):
     return {"body": corpo(), "state": "open", "labels": [{"name": fila.IMPLEMENTAR}], "comments": 0, **mudancas}
 
 
-def cliente_com(prs, comentarios=(), issue=None):
+def cliente_com(prs, comentarios=(), issue=None, main=None):
     cliente = mock.Mock(repositorio=REPO)
 
     def consultar(metodo, rota):
+        if rota == "git/trees/HEAD?recursive=1":
+            if isinstance(main, Exception):
+                raise main
+            return main or arvore("outro.py")
         if rota == "issues/9":
             return issue_atual(body="um pedido comum")
         if rota == "issues/7":
@@ -84,6 +93,50 @@ class NaFila(unittest.TestCase):
         self.assertEqual("closed", fechou.args[2]["state"])
         self.assertEqual("not_planned", fechou.args[2]["state_reason"])
 
+    def rodada_da_1071(self, main, texto=None, comentarios=()):
+        texto = texto or corpo(678).replace("a.py:3", "scripts/linkedin_direto.py:11")
+        cliente = cliente_com({678: FECHADA}, comentarios, issue_atual(body=texto), main)
+        escrita, achada = mock.Mock(), pedido(texto=texto)
+        vivos = achado.descartar(cliente, escrita, [achada])
+        return bool(vivos), fila.livres(cliente, vivos, 1), [um.args for um in escrita.pedir.call_args_list]
+
+    def test_1071_arquivo_na_main_libera_para_implementar(self):
+        na_main = arvore("scripts/linkedin_direto.py")
+        self.assertEqual((True, {7}, []), self.rodada_da_1071(na_main))
+        cortada = arvore("scripts/linkedin_direto.py", cortada=True)
+        self.assertEqual((True, {7}, []), self.rodada_da_1071(cortada))
+        for texto in (corpo(678).replace("a.py", "./b.py"), corpo(678) + "\nOnde: b.py:1"):
+            self.assertEqual((True, {7}, []), self.rodada_da_1071(arvore("b.py"), texto))
+
+    def test_arquivo_fora_da_main_fecha(self):
+        vivo, livres, escritas = self.rodada_da_1071(arvore("scripts/outro.py"))
+        self.assertEqual((False, set()), (vivo, livres))
+        self.assertEqual("closed", escritas[0][2]["state"])
+
+    def test_erro_de_leitura_nao_fecha_e_tenta_na_proxima_rodada(self):
+        for erro in (ErroDoGitHub("503"), TimeoutError()):
+            self.assertEqual((True, set(), []), self.rodada_da_1071(erro))
+
+    def test_sem_como_saber_avisa_uma_vez_na_issue(self):
+        ausente = arvore("scripts/outro.py")
+        casos = (
+            (ausente, corpo(678).replace("Onde:", "Lugar:")),
+            (ausente, corpo(678).replace("a.py:3", "a.py")),
+            (arvore("scripts/outro.py", cortada=True), None),
+        )
+        for main, texto in casos:
+            with self.subTest(texto=texto):
+                vivo, livres, escritas = self.rodada_da_1071(main, texto)
+                self.assertEqual((True, set()), (vivo, livres))
+                ((metodo, rota, dados),) = escritas
+                self.assertEqual(("POST", "issues/7/comments"), (metodo, rota))
+                self.assertIn("Onde:", dados["body"])
+                self.assertIn(f"{URL}678", dados["body"])
+                aviso = {**dados, "author_association": "OWNER"}
+                self.assertEqual([], self.rodada_da_1071(main, texto, [aviso])[2])
+                de_fora = {**dados, "author_association": "NONE"}
+                self.assertEqual(1, len(self.rodada_da_1071(main, texto, [de_fora])[2]))
+
     def test_nao_fecha_enquanto_alguma_pr_do_achado_vive(self):
         cliente, escrita = cliente_com({858: FECHADA, 864: ABERTA}, [comentario(864)]), mock.Mock()
         self.assertEqual([pedido()], achado.descartar(cliente, escrita, [pedido()]))
@@ -130,17 +183,17 @@ class NaFila(unittest.TestCase):
 
     def test_reabertura_da_pr_e_erro_de_leitura_impedem_fechamento(self):
         cliente, escrita = cliente_com({}), mock.Mock()
-        cliente.pedir.side_effect = [FECHADA, issue_atual(), ABERTA]
+        cliente.pedir.side_effect = [FECHADA, arvore(), issue_atual(), ABERTA]
         achado.descartar(cliente, escrita, [pedido()])
         escrita.pedir.assert_not_called()
-        cliente.pedir.side_effect = [FECHADA, issue_atual(), OSError()]
+        cliente.pedir.side_effect = [FECHADA, arvore(), issue_atual(), OSError()]
         with self.assertRaises(OSError):
             achado.descartar(cliente, escrita, [pedido()])
         escrita.pedir.assert_not_called()
 
     def test_comentario_chegou_durante_a_releitura(self):
         cliente, escrita = cliente_com({}), mock.Mock()
-        cliente.pedir.side_effect = [FECHADA, issue_atual(), FECHADA, issue_atual(comments=1)]
+        cliente.pedir.side_effect = [FECHADA, arvore(), issue_atual(), FECHADA, arvore(), issue_atual(comments=1)]
         achado.descartar(cliente, escrita, [pedido()])
         escrita.pedir.assert_not_called()
 
