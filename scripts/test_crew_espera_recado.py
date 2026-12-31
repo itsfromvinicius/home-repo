@@ -69,6 +69,19 @@ class RecadoDepoisDoRelatorio(Fila):
         self.recado("Obrigado!", minutos=1)
         self.assertTrue(self.parado(meta))
 
+    def test_vale_o_ultimo_pedido_e_nao_o_que_o_relatorio_ja_respondeu(self):
+        meta = self.com_relatorio_e_recado("faça", minutos=120)
+        self.assertFalse(self.antigo(meta))
+        self.recado("refaça")
+        self.assertTrue(self.antigo(meta))
+
+    def test_recado_sem_texto_gravado_conta_como_pedido(self):
+        meta = self.com_relatorio_e_recado("Obrigado")
+        evento = dict(at=minutes_ago(42), kind="told", worker="t-job")
+        with open(os.path.join(self.state, "events.jsonl"), "w", encoding="utf-8") as f:
+            f.write(json.dumps(evento) + "\n")
+        self.assertTrue(self.antigo(meta))
+
     def test_revisao_somada_ou_liberada_conta_como_pedido(self):
         for campos in (dict(revisa=["Test#7"]), dict(liberada="pode revisar de novo")):
             self.assertTrue(self.antigo(self.com_relatorio_e_recado("Obrigado", **campos)), campos)
