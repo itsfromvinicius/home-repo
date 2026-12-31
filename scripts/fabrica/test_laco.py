@@ -13,6 +13,11 @@ class Checks(unittest.TestCase):
         self.assertEqual(laco.VERDE, lidos["Freios"])
         self.assertEqual(laco.RODANDO, lidos["Registro da PR"])
 
+    def test_empate_de_horario_nao_desempata_pela_ordem_da_api(self):
+        verde, vermelho = check("Freios", "success"), check("Freios", "failure")
+        for runs in ([verde, vermelho], [vermelho, verde]):
+            self.assertEqual(laco.PARADO, laco.ultimo(runs, "Freios"))
+
     def test_situacao(self):
         self.assertEqual(laco.RODANDO, laco.situacao(check("x", None, status="in_progress")))
         self.assertEqual(laco.VERMELHO, laco.situacao(check("x", "failure")))

@@ -8,6 +8,8 @@ from scripts.fabrica import entrada, estado, laco, paradas, porteiro
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
+    falta_da_prova_grave,
+    grave,
     veredito_que_reprova,
     veto,
     Pr,
@@ -82,13 +84,21 @@ def decidir(pr, dados, acao):
     todos = com_veredito(registros)
     if acao == "falha":
         return "agent:blocked"
-    if veredito_que_reprova(todos, head):
-        return "agent:implement"
-    if not entrada.clean(registros, head, dados["autor"]):
+    ruim = veredito_que_reprova(todos, head)
+    if not ruim and not entrada.clean(registros, head, dados["autor"]):
         return "agent:review"
-    if motivo := veto(Pr(dados["corpo"], head, registros=registros), do_head_de(todos, head)):
+    proposta = Pr(dados["corpo"], head, registros=registros)
+    if motivo := veto(proposta, do_head_de(todos, head)):
         desarmar(pr, motivo)
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
+    if ruim:
+        conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
+        if ruim != "FINDINGS" or veredito_que_reprova(com_veredito(conflitantes), head):
+            return "agent:blocked"
+        return "agent:implement"
+    if grave(dados["arquivos"]) and (motivo := falta_da_prova_grave(proposta)):
+        desarmar(pr, motivo)
+        return paradas.Aviso(motivo, "chief", "Registre a prova da ponta atual no corpo da PR.")
     return "mesclar"
 
 
@@ -318,12 +328,17 @@ def confirma_mescla(cliente, pr, dados):
         or (pr.get("body") or "") != dados["corpo"]
     ):
         return False
+    situacoes = laco.situacoes(paradas.checks(cliente, head))
+    return all(valor == laco.VERDE for valor in situacoes.values()) and mesmo_parecer(cliente, numero, dados)
+
+
+def mesmo_parecer(cliente, numero, dados):
     registros = corpos_em_ordem(cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews"))
     return assinatura(registros) == assinatura(dados["registros"])
 
 
 def assinatura(registros):
-    return [(r, r.quando, getattr(r, "revisao_do_dono", None)) for r in registros]
+    return [(r, r.quando, getattr(r, "revisao_do_dono", None), getattr(r, "commit_id", "")) for r in registros]
 
 
 def desistir(numero, motivo):
@@ -338,7 +353,7 @@ def desistir(numero, motivo):
 def armar(cliente, pr, dados):
     numero, head = pr["number"], dados["head"]
     if not confirma_mescla(cliente, pr, dados):
-        return desarmar(pr, "a PR ou o parecer mudou")
+        return desarmar(pr, "a PR ou o parecer mudou ou faltam checks verdes")
     if pr["auto_merge"]:
         return
     exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
@@ -365,14 +380,14 @@ def publicar(cliente, pr, pedido, dados):
         atual["head"]["sha"] != head
         or not porteiro.no_laco(atual, cliente.repositorio)
         or atual["labels"] != pr["labels"]
-        or (pedido == "mesclar" and (atual.get("body") or "") != dados["corpo"])
+        or (atual.get("body") or "") != dados["corpo"]
     ):
         if pedido == "mesclar" and atual["head"]["sha"] == head:
             return desarmar(atual, "a PR mudou durante a decisão")
         return print(f"#{numero}: a PR mudou durante a decisão")
     if pedido == "mesclar":
         armar(cliente, atual, dados)
-    else:
+    elif mesmo_parecer(cliente, numero, dados):
         estado.na_pr(exigir, atual, pedido)
 
 
