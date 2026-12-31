@@ -218,6 +218,7 @@ class Divisao(unittest.TestCase):
             ({"mudar": True}, "mudou"),
             ({"estado": ""}, "desligada"),
             ({"plano": PLANO[:1]}, "Faltou (2)"),
+            ({"plano": {"tarefas": PLANO}}, "Pode rever a divisão?"),
         ]:
             gh = GitHub()
             gh.confirmar()
