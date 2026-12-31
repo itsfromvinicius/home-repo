@@ -23,3 +23,12 @@ class QuedaDoSsh(unittest.TestCase):
         self.assertEqual((repetido["ok"], repetido["step"]), (False, "pendente"), repetido)
         coladas = [e[3] for e in self.herdr_log() if e[:2] == ["pane", "send-text"]]
         self.assertEqual(coladas.count("[chief] oi"), 1)
+
+    def test_worker_remoto_novo_nao_herda_o_marcador_do_painel(self):
+        os.makedirs(self.state)
+        marca = "%s/_painel-%s.pendente" % (self.state, b"@vps:time/w1:p2".hex())
+        open(marca, "w").close()
+        self.spawn()
+        self.assertFalse(os.path.exists(marca))
+        coladas = [e for e in self.herdr_log() if e[:2] == ["pane", "send-text"]]
+        self.assertEqual(len(coladas), 1)
