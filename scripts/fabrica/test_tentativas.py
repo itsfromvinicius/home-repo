@@ -8,9 +8,9 @@ def tentativa(causa=d.PASSAGEIRA, chave="rede", pr="ramo-a", head="aaa"):
     return tentativas.Tentativa(pr, head, d.Diagnostico(causa, chave, ""))
 
 
-def anotadas(*tentativas):
+def anotadas(*novas):
     historico = []
-    for nova in tentativas:
+    for nova in novas:
         historico.append(tentativas.com_limite(nova, historico))
     return [t.achado.travada for t in historico]
 
