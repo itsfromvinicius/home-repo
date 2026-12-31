@@ -9,7 +9,7 @@ FILA_PARADA_MINUTOS = 30
 CHEIA_MINUTOS = 60
 SUBIR_MINUTOS = 15
 URGENTES = ("dono", "hora")
-EXCECOES = {"fila_parada", "maquina_cheia", "espera_pesada"}
+EXCECOES = {"fila_parada", "fila_falha", "maquina_cheia", "espera_pesada"}
 
 
 def arquivo(nome):

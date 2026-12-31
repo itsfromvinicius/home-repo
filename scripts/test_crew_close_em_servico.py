@@ -17,7 +17,12 @@ def ficha(caso, worker, estado="roda"):
     os.makedirs(pasta, exist_ok=True)
     caminho = os.path.join(pasta, "f1.json")
     with open(caminho, "w", encoding="utf-8") as f:
-        json.dump(dict(id="f1", pid=os.getpid(), em=1, estado=estado, prioridade="normal", comando="montar.py", worker=worker), f)
+        json.dump(
+            dict(
+                id="f1", pid=os.getpid(), em=1, estado=estado, prioridade="normal", comando="montar.py", worker=worker
+            ),
+            f,
+        )
     return caminho
 
 
@@ -102,6 +107,7 @@ class VigiaNaoFechaQuemEstaEmServico(CasoMesclado):
             with original(nome, passo) as minha:
                 faz()
                 yield minha
+
         troca.trancado = trancado
 
     def test_mesclado_com_pesado_espera_ele_acabar(self):
@@ -125,6 +131,7 @@ class VigiaNaoFechaQuemEstaEmServico(CasoMesclado):
 
         def sem_clean(meta, herdeira):
             raise self.crew.Fail("close", "t-job tem a PR #1392 aberta e sem revisão CLEAN")
+
         com_clean, destino.recusar_sem_destino = destino.recusar_sem_destino, sem_clean
         for _ in range(3):
             self.assertIn("sem revisão CLEAN", self.ciclo())
@@ -166,7 +173,10 @@ class VigiaNaoFechaQuemEstaEmServico(CasoMesclado):
         self.parado_e_mesclado()
         avisos = self.rodada()
         fechado = [e for e in self.events() if e["kind"] == "closed"]
-        self.assertEqual([(e["quem"], e["motivo"]) for e in fechado], [("vigia", "a branch entrou na base e o relatório está pronto")])
+        self.assertEqual(
+            [(e["quem"], e["motivo"]) for e in fechado],
+            [("vigia", "a branch entrou na base e o relatório está pronto")],
+        )
         self.assertEqual(sum("fechado sozinho: t-job: a branch entrou na base" in aviso for aviso in avisos), 1, avisos)
 
 
@@ -194,7 +204,9 @@ class FilaNaoFechaQuemEstaEmServico(FilaCase):
         pasta = os.path.join(self.home, "video-dados", "links-do-dono")
         os.makedirs(pasta)
         with open(os.path.join(pasta, "pedidos.jsonl"), "w", encoding="utf-8") as f:
-            f.writelines(json.dumps(dict(tipo="estado", id="t-1", estado=estado, quem=quem)) + "\n" for estado in estados)
+            f.writelines(
+                json.dumps(dict(tipo="estado", id="t-1", estado=estado, quem=quem)) + "\n" for estado in estados
+            )
 
     def test_com_memoria_curta_fecha_o_mais_antigo(self):
         self.assertEqual(self.fechados(), ["velho"])
@@ -220,8 +232,16 @@ class FilaNaoFechaQuemEstaEmServico(FilaCase):
         os.makedirs(pasta)
         os.environ["LAVISH_AXI_STATE_DIR"] = pasta
         with open(os.path.join(pasta, "state.json"), "w", encoding="utf-8") as f:
-            f.write(estado(sessao(self.crew.read_meta("velho")["worktree"] + "/voto.html", "http://pc.exemplo:4387/session/aaaa")))
-        self.crew.write_meta({**self.crew.read_meta("meio"), "worktree": os.path.join(self.home, "worktrees", "Test-meio")})
+            f.write(
+                estado(
+                    sessao(
+                        self.crew.read_meta("velho")["worktree"] + "/voto.html", "http://pc.exemplo:4387/session/aaaa"
+                    )
+                )
+            )
+        self.crew.write_meta(
+            {**self.crew.read_meta("meio"), "worktree": os.path.join(self.home, "worktrees", "Test-meio")}
+        )
         self.assertEqual(self.fechados(), ["meio"])
 
     def test_se_o_close_recusa_o_primeiro_tenta_o_seguinte_e_nunca_forca(self):
@@ -237,9 +257,9 @@ class FilaNaoFechaQuemEstaEmServico(FilaCase):
         self.assertEqual(self.fechados("processador: carga de 5 min 13,4 em 8 núcleos (máximo 12,0)"), [])
 
     def test_carga_alta_medida_na_hora_nao_fecha_ninguem(self):
-        self.crew.module("crew_fila").carga_de = lambda leitura: 13.42
+        self.crew.module("crew_fila").carga_de = lambda leitura: 17.42
         self.assertEqual(self.fechados(), [])
-        self.assertIn("carga alta no PC: 13.42", self.fila()[0]["espera"])
+        self.assertIn("carga alta no PC: 17.42", self.fila()[0]["espera"])
 
     def test_sem_folga_e_sem_motivo_na_leitura_nao_fecha_ninguem(self):
         self.assertEqual(self.fechados(None), [])

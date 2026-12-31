@@ -43,8 +43,21 @@ class FilaCase(VigiaCase):
             json.dump(leitura, f)
 
     def spawn(self, task="job", **extra):
-        campos = dict(repo="Test", task=task, type=None, model=None, request="do it", request_file=None, done="done", context=None,
-                      host="local", frente=None, start_timeout=5, prompt_timeout=10, dry_run=False)
+        campos = dict(
+            repo="Test",
+            task=task,
+            type=None,
+            model=None,
+            request="do it",
+            request_file=None,
+            done="done",
+            context=None,
+            host="local",
+            frente=None,
+            start_timeout=5,
+            prompt_timeout=10,
+            dry_run=False,
+        )
         if extra.get("type") == "review":
             self.revisoes = getattr(self, "revisoes", 0) + 1
             campos["revisa"] = ["dono/test#%d" % self.revisoes]
@@ -96,7 +109,7 @@ class QuandoOSpawnVaiParaAFila(FilaCase):
 
     def test_worker_recem_aberto_segura_a_maquina_ate_pesar_na_leitura(self):
         self.recursos("vps")
-        self.add_worker(name="novo", pane="w4:p1", host="vps", started=minutes_ago(1))
+        self.add_worker(name="novo", pane="w4:p1", host="vps", started=minutes_ago(0.5))
         feito = self.spawn(host="vps")
         self.assertTrue(feito["queued"])
         self.assertIn("respiro: novo", feito["espera"])
@@ -199,7 +212,7 @@ class QuandoOVigiaAbreAFila(FilaCase):
 
     def test_a_pr_do_campo_atravessa_a_fila(self):
         self.enfileirar("leitura", revisa=["dono/test#1"])
-        tarefa, = self.crew.module("crew_fila").ler_com_trava()
+        (tarefa,) = self.crew.module("crew_fila").ler_com_trava()
         self.assertEqual((tarefa["name"], tarefa["pedido"]["revisa"]), ("t-leitura", ["dono/test#1"]))
 
     def test_tarefa_presa_a_vps_espera_por_ela_mesmo_com_o_pc_livre(self):
@@ -218,7 +231,7 @@ class QuandoOVigiaAbreAFila(FilaCase):
         self.assertEqual(self.abertos(), ["t-job"])
 
     def test_o_respiro_segura_a_fila_ate_passar(self):
-        self.add_worker(name="novo", pane="w4:p1", started=minutes_ago(1))
+        self.add_worker(name="novo", pane="w4:p1", started=minutes_ago(0.5))
         self.spawn()
         self.watch()
         self.assertEqual(self.nomes_na_fila(), ["t-job"])
@@ -276,7 +289,11 @@ class QuandoHaFilaOVigiaFechaOOcioso(FilaCase):
         self.assertEqual(self.fechados(), [])
 
     def pr_do_worker(self, branch, state="OPEN", erros=None):
-        prs = [dict(number=7, branch=branch, head="abc", title="t", state=state, estado="espera revisão")] if branch else []
+        prs = (
+            [dict(number=7, branch=branch, head="abc", title="t", state=state, estado="espera revisão")]
+            if branch
+            else []
+        )
         with open(os.path.join(self.state, "prs.json"), "w", encoding="utf-8") as f:
             json.dump(dict(t=time.time(), prs=dict(Test=prs), erros=erros or {}), f)
 
@@ -372,7 +389,9 @@ class QuadroDaFila(FilaCase):
         self.spawn(frente="#66", type="implement")
         self.watch()
         [tarefa] = self.fila()
-        self.assertEqual((tarefa["name"], tarefa["tipo"], tarefa["maquina"], tarefa["frente"]), ("t-job", "implement", "pc", "#66"))
+        self.assertEqual(
+            (tarefa["name"], tarefa["tipo"], tarefa["maquina"], tarefa["frente"]), ("t-job", "implement", "pc", "#66")
+        )
         self.assertIn(SEM_MEMORIA, tarefa["espera"])
         self.assertTrue(tarefa["desde"] <= minutes_ago(0))
 
@@ -399,7 +418,10 @@ class QuandoAFilaEDaMaquinaDeTrabalho(FilaCase):
     def test_tarefa_que_entra_na_fila_pela_vps_liga_o_vigia_da_maquina(self):
         ligados = []
         os.environ.pop("HERDR_PANE_ID", None)
-        with mock.patch.object(self.crew.module("crew_frota"), "iniciar_vigia", lambda: ligados.append("maquina")),                 mock.patch.object(self.crew, "watcher_alive", lambda: False):
+        with (
+            mock.patch.object(self.crew.module("crew_frota"), "iniciar_vigia", lambda: ligados.append("maquina")),
+            mock.patch.object(self.crew, "watcher_alive", lambda: False),
+        ):
             self.recursos(folga=False, motivo=SEM_MEMORIA)
             self.assertTrue(self.spawn("job")["queued"])
         self.assertEqual(ligados, ["maquina"])

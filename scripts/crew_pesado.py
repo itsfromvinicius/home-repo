@@ -12,6 +12,7 @@ crew = None
 
 PASSO = "pesado"
 MAXIMO = 2
+CARGA_MAXIMA = 12.0
 MEMORIA_GIB = 5
 SONDA_SEGUNDOS = 5
 LONGA_SEGUNDOS = 600
@@ -76,7 +77,7 @@ def gravar(ficha):
 
 
 def carga_permite():
-    return os.getloadavg()[1] <= crew.module("crew_fila").CARGA_MAXIMA
+    return os.getloadavg()[1] <= CARGA_MAXIMA
 
 
 def vagas(rodando, maximo):
