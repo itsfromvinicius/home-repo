@@ -47,7 +47,7 @@ def prints_recebidos(nome, prints):
             ["bash", "-e", "-c", comando],
             check=True,
             capture_output=True,
-            env={**os.environ, "HEAD_SHA": "a", "GITHUB_SHA": "a", "GITHUB_OUTPUT": "/dev/null"},
+            env={**os.environ, "HEAD_SHA": "a", "GITHUB_SHA": "a", "GITHUB_OUTPUT": "/dev/null", "PROTEGIDA": "nao"},
         )
         return [foto.name for foto in (Path(pasta) / "evidence").iterdir()]
 

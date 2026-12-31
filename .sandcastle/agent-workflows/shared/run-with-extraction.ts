@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { run, type OutputObjectDefinition, type RunOptions, type RunResult } from "@ai-hero/sandcastle";
+import { withoutEnvFile } from "./without-env-file";
 
 export type RunWithExtractionOptions<T> = Omit<RunOptions, "output"> & {
   readonly output: OutputObjectDefinition<T>;
@@ -10,7 +11,8 @@ export type RunWithExtractionOptions<T> = Omit<RunOptions, "output"> & {
 };
 
 export async function runWithExtraction<T>(options: RunWithExtractionOptions<T>): Promise<RunResult & { output: T }> {
-  const { output, extractionPrompt, maxRetries = 2, ...produceOptions } = options;
+  const { output, extractionPrompt, maxRetries = 2, ...given } = options;
+  const produceOptions = { ...given, sandbox: withoutEnvFile(given.sandbox, given.agent.env) };
 
   if (!produceOptions.agent.sessionStorage) {
     return run({

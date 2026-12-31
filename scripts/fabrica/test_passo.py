@@ -284,6 +284,23 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
                     self.assertEqual([dict(name=esperado)], github.recursos["pulls/12"]["labels"])
                     self.assertNotIn(FUSAO, github.efeitos)
 
+    def test_1250_recusa_do_gh_ao_desarmar_mantem_o_motivo_da_pr_fechada(self):
+        github = simulado()
+
+        def gh(*args):
+            if args == FUSAO:
+                github.recursos["pulls/12"].update(state="closed", merged=False)
+                return 0, ""
+            self.assertEqual(("pr", "merge", "12", "--disable-auto"), args)
+            return 1, "desarme recusado"
+
+        env = dict(ACAO="ready_for_review", PR=12, HEAD_SHA=HEAD, LIGADA="true")
+        with mock.patch.object(passo, "Cliente", return_value=github), mock.patch.object(passo, "gh", gh):
+            with self.assertRaises(SystemExit) as erro:
+                passo.main(env)
+        self.assertIn(f"fechada sem mescla confirmada de {HEAD}", str(erro.exception))
+        self.assertIn("o gh recusou pr merge: desarme recusado", str(erro.exception))
+
     def test_1190_so_arma_com_prova_e_checks_da_ponta(self):
         github = simulado()
         pr = github.recursos["pulls/12"]

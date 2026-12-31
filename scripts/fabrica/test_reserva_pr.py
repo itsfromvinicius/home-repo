@@ -120,6 +120,78 @@ class DepoisDoPush(Reserva):
         self.tempo.sleep.assert_called_once_with(1)
         self.assertFalse(self.api.efeitos)
 
+    def bloquear_na_publicacao(self):
+        self.pr["head"]["sha"] = VELHO
+        self.pr["labels"] = [dict(name=estado.BLOQUEIO)]
+        for id_, evento, marca in ((78, "labeled", estado.BLOQUEIO), (79, "unlabeled", estado.ATIVA)):
+            self.eventos.append(dict(id=id_, event=evento, label=dict(name=marca), created_at="2026-12-31T06:18:09Z"))
+
+    def test_1275_finish_aceita_a_reserva_que_a_publicacao_encerrou_com_bloqueio(self):
+        self.bloquear_na_publicacao()
+        for falhou in ("false", "true"):
+            with self.subTest(falhou=falhou):
+                reserva_pr.main(dict(self.env, FAILED=falhou), ["vigiar", "fim"])
+                self.assertFalse(self.api.efeitos)
+                self.assertEqual(self.pr["labels"], [dict(name=estado.BLOQUEIO)])
+        self.tempo.sleep.assert_not_called()
+
+    def test_1275_reserva_encerrada_nao_autoriza_escrita_antes_do_fim(self):
+        self.bloquear_na_publicacao()
+        with self.assertRaisesRegex(SystemExit, "outra reserva"):
+            reserva_pr.main(self.env, ["vigiar"])
+
+    def test_1275_finish_recusa_encerramento_que_nao_e_o_desta_execucao(self):
+        def outra_reserva():
+            for id_, evento in ((80, "labeled"), (81, "unlabeled")):
+                quando = f"2026-12-31T06:19:{id_ - 70}Z"
+                self.eventos.append(dict(id=id_, event=evento, label=dict(name=estado.ATIVA), created_at=quando))
+
+        for troca in (
+            outra_reserva,
+            lambda: self.eventos.pop(),
+            lambda: self.env.update(IDENTIDADE="76"),
+            lambda: self.env.update(IDENTIDADE=""),
+            lambda: self.pr.update(labels=[]),
+            lambda: self.pr.update(labels=[dict(name=estado.PESSOA)]),
+            lambda: self.pr["labels"].append(dict(name=estado.ATIVA)),
+            lambda: self.pr["labels"].append(dict(name=REVIEW)),
+            lambda: self.pr["head"].update(sha="c" * 40),
+        ):
+            inicio = len(self.eventos)
+            self.bloquear_na_publicacao()
+            troca()
+            with self.subTest(troca=troca), self.assertRaisesRegex(SystemExit, "Sem escrita"):
+                reserva_pr.main(self.env, ["vigiar", "fim"])
+            self.assertFalse(self.api.efeitos)
+            del self.eventos[inicio:]
+            self.env.update(IDENTIDADE="77")
+
+    def test_encerrada_olha_so_as_duas_ultimas_marcas_do_historico(self):
+        self.bloquear_na_publicacao()
+        reserva, fim = (dict(self.eventos[i], label=dict(name=estado.ATIVA)) for i in (-3, -1))
+        antes = [dict(reserva, id=70), dict(fim, id=71), dict(reserva, id=72), dict(fim, id=73)]
+        for historico, esperado in (
+            ([], False),
+            ([reserva], False),
+            ([fim], False),
+            ([reserva, fim], True),
+            ([antes[3], reserva, fim], True),
+            ([*antes[2:], reserva, fim], True),
+            ([*antes, reserva, fim], True),
+            ([reserva, fim, *antes[:2]], False),
+            ([dict(fim, id=77), dict(fim, id=78)], False),
+            ([dict(fim, id=77), reserva], False),
+        ):
+            self.eventos[:] = historico
+            with self.subTest(historico=[(item["id"], item["event"]) for item in historico]):
+                self.assertIs(esperado, reserva_pr.encerrada_com_bloqueio(self.api, self.evento, "77", VELHO))
+
+    def test_encerrada_recusa_identidade_maior_ou_menor(self):
+        self.bloquear_na_publicacao()
+        for identidade, esperado in (("76", False), ("77", True), ("78", False)):
+            with self.subTest(identidade=identidade):
+                self.assertIs(esperado, reserva_pr.encerrada_com_bloqueio(self.api, self.evento, identidade, VELHO))
+
     def test_sem_push_ou_terceira_ponta_nao_espera(self):
         reserva_pr.vigiar(self.api, self.evento, "77", HEAD)
         self.pr["head"]["sha"] = "c" * 40
