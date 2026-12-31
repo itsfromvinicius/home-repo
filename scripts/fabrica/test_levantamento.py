@@ -1,5 +1,9 @@
+import io
 import json
+import subprocess
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import levantamento as lev
@@ -93,6 +97,51 @@ class Levantamento(unittest.TestCase):
         self.assertIn("| https://x/runs/2 | dono | perguntar | gasto |", texto)
         self.assertIn("| https://x/runs/3 | desconhecida | avisar o chief |", texto)
         self.assertNotIn("SEGREDO-DO-LOG", texto)
+
+    def test_so_main_conta_como_execucao_sem_pr(self):
+        for ramo, sem_pr in (("main", True), ("agent/x", False), ("pi/x", False)):
+            with self.subTest(ramo):
+                gh = Gh({}, {"2": "x"})
+                lida = lev.ler_falha(execucao(2, "d", headBranch=ramo, displayTitle="#5"), gh)
+                self.assertEqual((lida.sem_pr, lida.pr), (sem_pr, "#5" if sem_pr else ramo))
+                self.assertEqual(any(c[:2] == ("pr", "list") for c in gh.chamadas), not sem_pr)
+                self.assertFalse(lida.maquina_caiu)
+
+    def test_vale_a_pr_mais_nova_do_ramo(self):
+        gh = Gh({}, {})
+        gh.prs = [{"labels": [{"name": "needs-a-human"}]}, {"labels": []}]
+        self.assertTrue(lev.pede_dono(lev.pr_do_ramo("pi/x", gh)))
+
+    def test_comparacao_ilegivel_nao_diz_se_esta_atras(self):
+        self.assertIsNone(lev.atras(execucao(2, "d"), Gh({}, {}, atras="?")))
+        self.assertFalse(lev.atras(execucao(2, "d"), Gh({}, {}, atras=-1)))
+
+
+class Comando(unittest.TestCase):
+    def feito(self, codigo):
+        return subprocess.CompletedProcess([], codigo, stdout="saiu", stderr="quebrou\n")
+
+    def test_gh_devolve_a_saida_ou_diz_o_que_falhou(self):
+        with mock.patch.object(lev.subprocess, "run", return_value=self.feito(0)) as rodou:
+            self.assertEqual(lev.rodar_gh("run", "list", "-x"), "saiu")
+        self.assertEqual(rodou.call_args.args[0], ["gh", "run", "list", "-x"])
+        self.assertTrue(rodou.call_args.kwargs["capture_output"])
+        self.assertFalse(rodou.call_args.kwargs["check"])
+        with mock.patch.object(lev.subprocess, "run", return_value=self.feito(1)):
+            with self.assertRaisesRegex(lev.SemLeitura, "^gh run list: quebrou$"):
+                lev.rodar_gh("run", "list", "-x")
+
+    def test_comando_imprime_o_levantamento_ou_sai_com_erro(self):
+        saida, erro = io.StringIO(), io.StringIO()
+        with mock.patch.object(lev, "levantar", return_value=[]) as levantou, redirect_stdout(saida):
+            self.assertEqual(lev.main(["--desde", "2026-12-28"]), 0)
+        levantou.assert_called_once_with("2026-12-28")
+        self.assertIn("0 falhas", saida.getvalue())
+        with mock.patch.object(lev, "levantar", side_effect=lev.SemLeitura("sem gh")), redirect_stderr(erro):
+            self.assertEqual(lev.main(["--desde", "2026-12-28"]), 1)
+        self.assertIn("sem gh", erro.getvalue())
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            lev.main([])
 
 
 if __name__ == "__main__":

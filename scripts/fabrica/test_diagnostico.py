@@ -150,5 +150,73 @@ class Travas(unittest.TestCase):
         self.assertEqual(self.rodar(falha(log), falha(log)), [d.PERGUNTAR, d.PERGUNTAR])
 
 
+class Limites(unittest.TestCase):
+    def tentadas(self, causa, quantas, **campos):
+        base = {"causa": causa, "destino": d.CONSERTAR, "assinatura": "outra", "pr": "ramo-a", "head": "zzz"}
+        return [d.Parada(**{**base, **campos})] * quantas
+
+    def test_cada_causa_para_no_seu_limite(self):
+        casos = (
+            ("reprovação", 2, {"log": como_no_gh("FAILED (errors=1)")}, d.CONSERTAR),
+            ("conflito", 2, {"log": como_no_gh("Automatic merge failed")}, d.ATUALIZAR),
+            ("ramo velho", 1, {"log": como_no_gh("Missing required env var: X"), "atras": True}, d.ATUALIZAR),
+            ("passageira", 3, {"log": como_no_gh("ECONNRESET", "Error: ECONNRESET")}, d.REPETIR),
+        )
+        for causa, limite, campos, automatico in casos:
+            with self.subTest(causa):
+                for antes, esperado in ((limite - 1, automatico), (limite, d.CHIEF), (limite + 1, d.CHIEF)):
+                    parada = d.diagnosticar(falha(**campos), self.tentadas(causa, antes))
+                    self.assertEqual(parada.destino, esperado, antes)
+
+    def test_so_tentativa_automatica_da_mesma_causa_pr_e_commit_conta(self):
+        for campos in (
+            {"causa": "a"},
+            {"causa": "z"},
+            {"destino": d.CHIEF},
+            {"pr": "ramo-z"},
+            {"pr": "ramo-0"},
+        ):
+            with self.subTest(campos):
+                historico = self.tentadas(**{"causa": "conflito", "quantas": 3, "head": "aaa", **campos})
+                parada = d.diagnosticar(falha(como_no_gh("Automatic merge failed")), historico)
+                self.assertEqual(parada.destino, d.ATUALIZAR)
+        for head in ("000", "zzz"):
+            historico = self.tentadas("conflito", 1, head=head)
+            self.assertEqual(d.diagnosticar(falha("Automatic merge failed"), historico).destino, d.ATUALIZAR)
+
+    def test_mais_de_uma_tentativa_no_commit_tambem_para(self):
+        historico = self.tentadas("passageira", 2, head="aaa")
+        self.assertEqual(d.diagnosticar(falha("Error: ECONNRESET"), historico).destino, d.CHIEF)
+
+    def test_so_a_ultima_assinatura_igual_para(self):
+        igual = self.tentadas("x", 1, assinatura="conflito com a principal")
+        for assinatura in ("aaa", "zzz"):
+            outra = self.tentadas("x", 1, assinatura=assinatura)
+            conflito = falha("Automatic merge failed")
+            self.assertEqual(d.diagnosticar(conflito, igual + outra).destino, d.ATUALIZAR)
+            self.assertEqual(d.diagnosticar(conflito, outra + igual).destino, d.CHIEF)
+
+
+class Assinaturas(unittest.TestCase):
+    def test_cada_assinatura_diz_o_que_falhou(self):
+        casos = (
+            (como_no_gh("FAIL: test_x (scripts.test_crew.T.test_x)"), "teste scripts.test_crew.T.test_x test_x"),
+            (como_no_gh("Missing required env var: PROTEGIDA"), "variável PROTEGIDA"),
+            (como_no_gh("FAILED (errors=2)"), "teste"),
+        )
+        for log, assinatura in casos:
+            with self.subTest(assinatura):
+                self.assertEqual(d.diagnosticar(falha(log)).assinatura, assinatura)
+
+    def test_parecer_limpo_nao_e_achado(self):
+        for parecer in ("CLEAN", "UNKNOWN"):
+            self.assertEqual(destino("", parecer=parecer), d.CHIEF)
+
+    def test_le_o_log_depois_do_eco_e_com_prefixo_do_gh(self):
+        log = como_no_gh("##[group]Run x", "echo", "##[endgroup]", "\ufeffx")
+        self.assertEqual(d.linhas(log), ["x"])
+        self.assertEqual(d.linhas("j\tp\t2026-12-31T10:00:00Z a\tb"), ["a\tb"])
+
+
 if __name__ == "__main__":
     unittest.main()
