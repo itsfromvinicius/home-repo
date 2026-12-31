@@ -1,0 +1,14 @@
+[
+  {
+    "arquivo": "scripts/fabrica/atualiza_aviso.py",
+    "codigo": "if plano[\"manual\"] == MARCAR:",
+    "mutacao": "if plano[\"manual\"] <= MARCAR:",
+    "motivo": "Ali manual só vale \"marcar\" ou \"resolvido\", que é maior."
+  },
+  {
+    "arquivo": "scripts/fabrica/atualiza_aviso.py",
+    "codigo": "marca = f\"<!-- agent:update-branch {'github' if causa is True else causa} {head} -->\"",
+    "mutacao": "marca = f\"<!-- agent:update-branch {'github' if causa == True else causa} {head} -->\"",
+    "motivo": "A causa só vale True ou \"limpas\"."
+  }
+]
