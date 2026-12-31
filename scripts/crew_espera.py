@@ -130,23 +130,33 @@ def detalhe(snap):
     return "".join("; " + parte for parte in partes)
 
 
-def causa(rodando):
+def segura_vaga(ficha):
+    if ficha["estado"] != "roda":
+        return False
+    return ficha["situacao"] == "roda" or bool(ficha.get("filho") and crew.module("crew_pesado").vivo(ficha["filho"]))
+
+
+def causa(esperando, seguram):
     pesado = crew.module("crew_pesado")
     if pesado.memoria_livre_gib() < float(os.environ.get("CREW_PESADO_MEM_GIB") or pesado.MEMORIA_GIB):
         return "memória abaixo do piso"
     if crew.module("crew_coletas").em_andamento():
         return "coleta ou post em andamento"
-    if not pesado.cabe(rodando, int(os.environ.get("CREW_PESADO_MAX") or pesado.MAXIMO)):
+    padrao = int(os.environ.get("CREW_PESADO_MAX") or pesado.MAXIMO)
+    limite = min(esperando, key=pesado.ordem).get("limite", padrao)
+    if not pesado.cabe([ficha for ficha in seguram if ficha["situacao"] == "roda"], limite):
         return "sem vaga"
+    if not pesado.cabe(seguram, limite):
+        return "reserva órfã segura a vaga"
     return "há capacidade e a fila não anda"
 
 
-def avisar_espera(estado, esperando, rodando):
+def avisar_espera(estado, esperando, seguram):
     desde = max(min(ficha["em"] for ficha in esperando), estado["comecou"])
     minutos = int((crew.time.time() - desde) // 60)
     if minutos < PRAZO_MINUTOS:
         return
-    motivo = causa(rodando)
+    motivo = causa(esperando, seguram)
     if motivo in estado["avisadas"]:
         return
     donos = [ficha["worker"] for ficha in sorted(esperando, key=lambda ficha: ficha["em"])]
@@ -174,6 +184,6 @@ def rodada():
     comecou = max([ficha["comeco"] for ficha in rodando], default=0)
     if comecou > estado["comecou"]:
         estado = dict(comecou=comecou, avisadas=[])
-    avisar_espera(estado, esperando, rodando)
+    avisar_espera(estado, esperando, [ficha for ficha in fichas if segura_vaga(ficha)])
     if json.dumps(estado, sort_keys=True) != antes:
         crew.write_text(arquivo(), json.dumps(estado))

@@ -273,6 +273,29 @@ class SemCapacidade(Fila):
         self.memoria = 4
         self.assertEqual([e["causa"] for e in self.rodada()], ["memória abaixo do piso", "sem vaga"])
 
+    def test_reserva_orfa_com_filho_vivo_e_dita_como_causa(self):
+        self.memoria = 99
+        self.ficha()
+        for ident in ("r1", "r2", "r3"):
+            self.ficha(ident, "roda", comeco=self.agora - 3600, pid=555, filho=os.getpid())
+        self.assertEqual([e["causa"] for e in self.rodada()], ["reserva órfã segura a vaga"])
+
+    def test_reserva_orfa_sem_filho_nao_segura_vaga(self):
+        self.memoria = 99
+        self.ficha()
+        for ident in ("r1", "r2", "r3"):
+            self.ficha(ident, "roda", comeco=self.agora - 3600, pid=555)
+        self.assertEqual([e["causa"] for e in self.rodada()], ["há capacidade e a fila não anda"])
+
+    def test_o_limite_e_o_de_quem_esta_na_frente(self):
+        self.memoria = 99
+        self.ficha("r1", "roda", comeco=self.agora - 3600, pid=VIGILANTE)
+        self.ficha("f2", minutos=35)
+        frente = self.ficha("f1", minutos=45, limite=1, sem_vaga_desde=self.agora - 2400)
+        self.assertEqual([e["causa"] for e in self.rodada()], ["sem vaga"])
+        os.remove(frente)
+        self.assertEqual([e["causa"] for e in self.rodada()], ["sem vaga", "há capacidade e a fila não anda"])
+
     def test_rodada_que_comeca_rearma_e_recomeca_o_prazo(self):
         self.ficha()
         self.rodada()
