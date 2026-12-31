@@ -25,7 +25,7 @@ ACORDAM = {
     "Tarefa esperando Folga": {"fila_espera"},
     "exceção da Fila": {"fila_parada", "maquina_cheia"},
     "Retomada sem sucesso": {"retomada_esgotada"},
-    "capacidade": {"espera_pesada"},
+    "rodada pesada esperando": {"espera_pesada"},
     "ATRASO NO LEAD": {"atraso_no_lead"},
     "handoff": {"handoff"},
     "modelo trocado": {"modelo_trocado"},

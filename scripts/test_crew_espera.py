@@ -285,7 +285,7 @@ class SemCapacidade(Fila):
         self.ficha()
         for ident in ("r1", "r2", "r3"):
             self.ficha(ident, "roda", comeco=self.agora - 3600, pid=555)
-        self.assertEqual([e["causa"] for e in self.rodada()], ["há capacidade e a fila não anda"])
+        self.assertEqual([e["causa"] for e in self.rodada()], ["há vaga e memória, e a fila não anda"])
 
     def test_o_limite_e_o_de_quem_esta_na_frente(self):
         self.memoria = 99
@@ -294,7 +294,7 @@ class SemCapacidade(Fila):
         frente = self.ficha("f1", minutos=45, limite=1, sem_vaga_desde=self.agora - 2400)
         self.assertEqual([e["causa"] for e in self.rodada()], ["sem vaga"])
         os.remove(frente)
-        self.assertEqual([e["causa"] for e in self.rodada()], ["sem vaga", "há capacidade e a fila não anda"])
+        self.assertEqual([e["causa"] for e in self.rodada()], ["sem vaga", "há vaga e memória, e a fila não anda"])
 
     def test_rodada_que_comeca_rearma_e_recomeca_o_prazo(self):
         self.ficha()

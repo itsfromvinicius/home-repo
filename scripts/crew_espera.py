@@ -148,7 +148,7 @@ def causa(esperando, seguram):
         return "sem vaga"
     if not pesado.cabe(seguram, limite):
         return "reserva órfã segura a vaga"
-    return "há capacidade e a fila não anda"
+    return "há vaga e memória, e a fila não anda"
 
 
 def avisar_espera(estado, esperando, seguram):
