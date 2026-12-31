@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { scriptsNote } from "./common";
 
-it("tells the agent how to change scripts/ without going around a rule", () => {
+it("scriptsNote: full text", () => {
   expect(scriptsNote().replaceAll("\n", " ")).toBe(
     'In this job the shell cannot write under `scripts/` ("Read-only file system"). ' +
       "That is expected, and never a reason to give up or to refuse: create and change those files " +
