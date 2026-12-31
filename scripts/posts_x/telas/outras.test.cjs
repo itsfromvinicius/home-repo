@@ -338,3 +338,34 @@ test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
   assert.ok(!achar(leitura, "Texto de A"));
   assert.deepEqual(pedidos, ["hoje", "publicadas", "fio"]);
 });
+
+test("o resultado mostra a ideia original e as leituras de cada idade", async (t) => {
+  const { abrir, leitura } = pagina();
+  const metricas = { visualizacoes: 120, curtidas: 4, respostas: 1, reposts: 0 };
+  const leituras = [
+    { marca: "24h", metricas },
+    { marca: "7d", metricas: { ...metricas, visualizacoes: 0 } },
+    { marca: "30d", metricas: null },
+  ];
+  const post = (ideia) => ({ texto: "post", link: "https://x.com/i/web/status/1", resultado: { ideia, leituras } });
+  t.mock.method(globalThis, "fetch", async (_url, opcoes) =>
+    JSON.parse(opcoes.body).acao === "hoje"
+      ? resposta(hoje)
+      : resposta({ publicadas: [post("Ideia de origem"), post(null)], total: 2 }),
+  );
+  await import("./outras.mjs?caso=resultado");
+  await abrir.onclick();
+  await achar(leitura, "Já viraram post").onclick();
+  for (const texto of [
+    "Ver resultado",
+    "Ideia original",
+    "Ideia de origem",
+    "Sem ideia de origem anotada.",
+    "24 horas: visualizações 120 · curtidas 4 · respostas 1 · reposts 0",
+    "7 dias: visualizações 0 · curtidas 4 · respostas 1 · reposts 0",
+    "30 dias: sem leitura",
+    "Ver original no X",
+  ]) {
+    assert.ok(achar(leitura, texto), texto);
+  }
+});

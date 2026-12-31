@@ -18,6 +18,17 @@ const CONFIRMACOES = {
   recusar: "Recusada · salvo.",
   desfazer: "Decisão desfeita.",
 };
+const IDADES = { "24h": "24 horas", "7d": "7 dias", "30d": "30 dias" };
+const METRICAS = {
+  visualizacoes: "visualizações",
+  curtidas: "curtidas",
+  respostas: "respostas",
+  reposts: "reposts",
+  citacoes: "citações",
+  salvos: "salvos",
+  cliques_no_link: "cliques no link",
+  cliques_no_perfil: "cliques no perfil",
+};
 
 function incluir(pai, tag, texto) {
   const filho = document.createElement(tag);
@@ -129,6 +140,20 @@ function mostrarPublicacao(li, post) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
   } else incluir(li, "small", "Publicação anotada sem link ou data.");
+  if (post.resultado) mostrarResultado(li, post.resultado);
+}
+
+function mostrarResultado(li, { ideia, leituras }) {
+  const area = incluir(li, "details", "");
+  incluir(area, "summary", "Ver resultado");
+  incluir(area, "strong", "Ideia original");
+  incluir(area, "p", ideia ?? "Sem ideia de origem anotada.");
+  for (const { marca, metricas } of leituras) {
+    const numeros = Object.entries(METRICAS)
+      .filter(([chave]) => metricas && chave in metricas)
+      .map(([chave, nome]) => `${nome} ${metricas[chave]}`);
+    incluir(area, "p", `${IDADES[marca]}: ${numeros.join(" · ") || "sem leitura"}`);
+  }
 }
 
 function navegacaoDoArquivo(corpo, { inicio, total }) {
