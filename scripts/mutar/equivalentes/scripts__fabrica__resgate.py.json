@@ -1,0 +1,14 @@
+[
+  {
+    "arquivo": "scripts/fabrica/resgate.py",
+    "codigo": "if acao == \"Parada\":",
+    "mutacao": "if acao >= \"Parada\":",
+    "motivo": "transicoes só produz Parada ou Liberação, e Liberação vem antes de Parada na ordem."
+  },
+  {
+    "arquivo": "scripts/fabrica/resgate.py",
+    "codigo": "if entrada >= ate:",
+    "mutacao": "if entrada == ate:",
+    "motivo": "medicao.mescladas só devolve merged_at entre desde e ate, pelo mesmo instante(), então entrada nunca passa de ate."
+  }
+]

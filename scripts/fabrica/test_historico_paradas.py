@@ -2,7 +2,7 @@ import datetime as dt
 import unittest
 from unittest.mock import Mock, call, patch
 
-from scripts.fabrica import atualiza_pr, estado, resgate
+from scripts.fabrica import atualiza_pr, estado, paradas, resgate
 from scripts.fabrica import historico_paradas as historico
 from scripts.fabrica.simulador import Simulador
 from scripts.fabrica.test_resgate import INICIO, evento
@@ -183,6 +183,22 @@ class Comandos(unittest.TestCase):
 
 
 class Efeitos(unittest.TestCase):
+    def test_parada_do_laco_registra_o_motivo_do_aviso(self):
+        pr = dict(number=2, head=dict(sha="a"), labels=[])
+        for etiqueta, motivo, registrado in (
+            (BLOQUEIO, "falta uma trava neste head", "falta uma trava neste head"),
+            (PESSOA, "qual dos dois?", "espera decisão"),
+        ):
+            cliente, exigir = Mock(), Mock()
+            cliente.pedir.return_value = pr
+            with (
+                self.subTest(etiqueta=etiqueta),
+                patch.object(paradas.porteiro, "no_laco", return_value=True),
+                patch.object(paradas, "comentar"),
+            ):
+                paradas.parar(paradas.Alvo(cliente, 2, "a", exigir), motivo, etiqueta)
+                self.assertTrue(exigir.call_args.args[4].endswith(" · Fábrica · " + registrado))
+
     def test_comando_registra_so_entrada_real_em_parada_de_pr(self):
         for tipo, atuais, novo, motivo in (
             ("pr", "agent:in-progress", BLOQUEIO, "a execução falhou"),

@@ -112,7 +112,8 @@ class Simulador:
             hora = datetime.strptime(campos[1], UTC).strftime(UTC)
         except ValueError as erro:
             raise AssertionError("hora inválida no histórico") from erro
-        if corpo != f"{MARCA}\nParada · {hora} · Fábrica · {MOTIVOS[parada]}":
+        motivo = campos[3]
+        if motivo != " ".join(motivo.split()) or corpo != f"{MARCA}\nParada · {hora} · Fábrica · {motivo}":
             raise AssertionError("histórico diferente da parada")
         self._pela_api("POST", f"issues/{numero}/comments", {"body": corpo})
 

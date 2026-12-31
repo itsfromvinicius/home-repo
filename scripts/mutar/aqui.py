@@ -15,7 +15,7 @@ from scripts.mutar.pedido import Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
 ORDEM = str(Path(__file__).with_name("ordem.py"))
-DEPENDENCIAS_DE_FORA = ("scripts/freios/node_modules", "scripts/mutar/node_modules")
+DEPENDENCIAS_DE_FORA = ("scripts/freios/node_modules", "scripts/mutar/node_modules", ".sandcastle/node_modules")
 PRAZO_SEM_MUTANTE_S = 900
 PRAZO_S = 24 * 60
 LINHAS_DA_FALHA = 30
@@ -25,7 +25,10 @@ def _selecionar(arquivo, testes, avisos):
     selecionados = []
     for teste in testes:
         caminho = os.path.normpath(teste)
-        if any(parte.startswith(".") and parte != ".." for parte in Path(caminho).parent.parts):
+        pastas = Path(caminho).parent.parts
+        if pastas[:1] == (ordem.PASTA_DO_VITEST,) and Path(caminho).suffix in diff.JS:
+            pastas = pastas[1:]
+        if any(parte.startswith(".") and parte != ".." for parte in pastas):
             aviso = f"fora da medição (pasta oculta): {caminho}"
             if aviso not in avisos:
                 avisos.append(aviso)
@@ -45,7 +48,7 @@ def planejar(raiz, base):
     for arquivo in sorted(codigo):
         escolhidos = _selecionar(arquivo, testes[arquivo], dados["avisos"])
         item = {"arquivo": arquivo, "linhas": diff.intervalos(codigo[arquivo]), "testes": escolhidos}
-        dados["arquivos"].append(item | {"no_arquivo": None, "nas_linhas": 0})
+        dados["arquivos"].append(item | {"no_arquivo": None, "nas_linhas": 0, "medido": False})
         if not escolhidos:
             dados["problemas"].append(f"nenhum teste importa o código mudado em {arquivo}")
     _, ruins = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
@@ -59,8 +62,7 @@ def comando_dos_testes(testes, python=None):
     de_js = [t for t in testes if not t.endswith(".py")]
     if de_python:
         partes.append(shlex.join([python or sys.executable, "-B", "-m", "unittest", "-f", *de_python]))
-    if de_js:
-        partes.append(shlex.join(["node", "--test", *de_js]))
+    partes += map(shlex.join, ordem.comandos_js(de_js))
     return " && ".join(partes)
 
 
@@ -270,7 +272,7 @@ def _um_arquivo(rodada, item, linhas, dados):
             dados["problemas"].append(f"PARCIAL: prazo interno estourado antes de mutar {item['arquivo']}")
         return
     total, mutantes = feito
-    item.update(no_arquivo=total, nas_linhas=len(mutantes))
+    item.update(no_arquivo=total, nas_linhas=len(mutantes), medido=True)
     dados["mutantes"] += mutantes
 
 
@@ -340,6 +342,10 @@ class Limites:
             raise ValueError(f"fatia inválida: {indice}/{total}")
 
 
+def mediveis(dados):
+    return [item["arquivo"] for item in dados["arquivos"] if item["testes"]]
+
+
 def aceitar_equivalentes(raiz, dados, codigo):
     fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
     equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
@@ -350,7 +356,7 @@ def _medir_arquivos(rodada, dados, codigo):
     numero, total = rodada.fatia
     for item in dados["arquivos"]:
         arquivo = item["arquivo"]
-        if not numero or Path(arquivo).suffix in diff.PYTHON:
+        if item["testes"] and (not numero or Path(arquivo).suffix in diff.PYTHON):
             _um_arquivo(rodada, item, codigo[arquivo], dados)
     if total == 1:
         aceitar_equivalentes(rodada.raiz, dados, codigo)
@@ -361,8 +367,9 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
     inicio = time.monotonic()
     fim = inicio + limites.prazo_s
     dados, codigo = planejar(raiz, base)
-    if codigo and not dados["problemas"]:
-        com_python = any(Path(a).suffix in diff.PYTHON for a in codigo)
+    medir = mediveis(dados)
+    if medir:
+        com_python = any(Path(a).suffix in diff.PYTHON for a in medir)
         with tempfile.TemporaryDirectory(prefix="mutar-") as pasta:
             copias = tuple(
                 Path(pasta, f"copia-{n}") for n in range((limites.processos or nucleos()) if com_python else 1)

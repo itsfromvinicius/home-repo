@@ -1,0 +1,44 @@
+[
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "return limpo if 0 < len(limpo) <= 120 else \"\"",
+    "mutacao": "return limpo if 0 <= len(limpo) <= 120 else \"\"",
+    "motivo": "As duas formas só divergem com limpo vazio: uma devolve limpo e a outra \"\", que nesse caso são o mesmo valor."
+  },
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "return limpo if 0 < len(limpo) <= 120 else \"\"",
+    "mutacao": "return limpo if -1 < len(limpo) <= 120 else \"\"",
+    "motivo": "As duas formas só divergem com limpo vazio: uma devolve limpo e a outra \"\", que nesse caso são o mesmo valor."
+  },
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "return limpo if 0 < len(limpo) <= 120 else \"\"",
+    "mutacao": "return limpo if 0 != len(limpo) <= 120 else \"\"",
+    "motivo": "len nunca é negativo: 0 < len e 0 != len são verdadeiros exatamente para os mesmos textos."
+  },
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "if type(n) is not int or not 0 <= n < n_posts or tipo not in TIPOS:",
+    "mutacao": "if type(n) != int or not 0 <= n < n_posts or tipo not in TIPOS:",
+    "motivo": "O valor vem de json.loads, que só cria tipos nativos. A classe deles é type, cuja igualdade é identidade; bool e float também são diferentes de int nas duas formas."
+  },
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "fichas = [i for i in _ler(resposta, \"pareceres\") if type(i.get(\"chave\")) is int]",
+    "mutacao": "fichas = [i for i in _ler(resposta, \"pareceres\") if type(i.get(\"chave\")) == int]",
+    "motivo": "O valor vem de json.loads, que só cria tipos nativos. A classe deles é type, cuja igualdade é identidade; bool e float também são diferentes de int nas duas formas."
+  },
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "return [i for i in encontrados if totais[i[\"n\"], i[\"tipo\"]] == 1]",
+    "mutacao": "return [i for i in encontrados if totais[i[\"n\"], i[\"tipo\"]] <= 1]",
+    "motivo": "totais conta os mesmos itens que o filtro percorre. Cada um já somou 1 na própria chave, então a contagem é >= 1 e <= 1 coincide com == 1."
+  },
+  {
+    "arquivo": "scripts/coletor/sugestoes_x_checks.py",
+    "codigo": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] == 1 and all(i.get(k) is True for k in TESTES)}",
+    "mutacao": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] <= 1 and all(i.get(k) is True for k in TESTES)}",
+    "motivo": "totais conta os mesmos itens que o filtro percorre. Cada um já somou 1 na própria chave, então a contagem é >= 1 e <= 1 coincide com == 1."
+  }
+]

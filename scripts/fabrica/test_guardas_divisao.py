@@ -7,6 +7,32 @@ from scripts.fabrica.test_divisao import COMENTARIOS, DONO, LISTA, PAI, PLANO, S
 from scripts.fabrica.test_retomada_spec import criar
 
 
+class Tamanho(unittest.TestCase):
+    def test_lista_cabe_no_limite_com_acentos_sem_escapes(self):
+        fatia = dict(PLANO[1])
+        plano = [PLANO[0], fatia]
+        tamanho = len(divisao.lista(plano, "selo", "fonte"))
+        fatia["criterios"] = [fatia["criterios"][0] + "a" * (65536 - tamanho)]
+        texto = divisao.lista(plano, "selo", "fonte")
+        self.assertIn('"titulo":"Histórico"', texto)
+        self.assertEqual(len(texto), 65536)
+        fatia["criterios"][0] += "a"
+        with self.assertRaisesRegex(Recusa, "plano não cabe"):
+            divisao.lista(plano, "selo", "fonte")
+
+    def test_previsao_reserva_vinte_digitos_por_dependencia(self):
+        confirmada = GitHub().recursos[PAI], "fonte"
+        anteriores = {1: {"number": 10**19}}
+        fatia = dict(PLANO[1])
+        tamanho = len(divisao.tarefa(confirmada, 2, fatia, anteriores)["body"])
+        fatia["entrega"] += "a" * (65536 - tamanho)
+        divisao.prever_tarefas(confirmada, [PLANO[0], fatia])
+        self.assertEqual(len(divisao.tarefa(confirmada, 2, fatia, anteriores)["body"]), 65536)
+        fatia["entrega"] += "a"
+        with self.assertRaisesRegex(Recusa, "tarefa não cabe"):
+            divisao.prever_tarefas(confirmada, [PLANO[0], fatia])
+
+
 class Autoridade(unittest.TestCase):
     def test_permissao_e_identidade_sao_necessarias(self):
         gh = GitHub()
@@ -128,11 +154,12 @@ class Conjunto(unittest.TestCase):
         gh = GitHub(SPEC.replace("## Decisões de implementação", nova + "\n\n## Decisões de implementação"))
         gh.recursos["issues/5/dependencies/blocked_by"] = []
         gh.confirmar()
-        gh.dividir([*PLANO, {"historias": [3], "depende": [2]}])
+        exportar = dict(PLANO[0], titulo="exportar o histórico", entrega="Exportar", historias=[3], depende=[2])
+        gh.dividir([*PLANO, exportar])
         terceira = gh.recursos["issues/5"]
         self.assertIn("exportar o histórico", terceira["title"])
         self.assertNotIn("responder no celular", terceira["body"])
-        with patch.object(divisao, "mesclada", return_value=True):
+        with patch.object(divisao, "prova_da_pr", return_value=True):
             self.assertTrue(divisao.livre(gh, terceira["body"], 5, [{"number": 4}]))
             self.assertFalse(divisao.livre(gh, terceira["body"], 5, [{"number": 3}]))
 

@@ -1,0 +1,78 @@
+import re
+
+from scripts.fabrica import entrada, nivel, paradas, porteiro, rigor
+from scripts.freios.registro_da_pr import sim_registrado
+
+FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
+TRAVAS = (
+    *nivel.SEMPRE,
+    "scripts/fabrica/travas.py",
+    "scripts/fabrica/rigor.py",
+    "scripts/fabrica/passo.py",
+    "scripts/fabrica/entrada.py",
+    "scripts/fabrica/laco.py",
+)
+NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
+PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
+
+
+def muda_trava(nomes):
+    return any(nome.lower().startswith(TRAVAS) and not NAO_AFROUXA.fullmatch(nome.lower()) for nome in nomes)
+
+
+def dos_arquivos(cliente, pr, nomes, **como):
+    def origem():
+        return porteiro.da_implementacao(pr, cliente.repositorio, lambda rota: cliente.pedir("GET", rota))
+
+    return porteiro.dos_arquivos([{"filename": nome} for nome in nomes], origem, ramo_do_repo=True, **como)
+
+
+def sem_robo(cliente, pr, dados):
+    if motivo := dos_arquivos(cliente, pr, dados["arquivos"], conserto=True):
+        acao = "Corrija no mesmo ramo e peça agent:review."
+        if entrada.teto_da_pr(cliente, pr, "agent:review", ""):
+            acao = "Corrija no mesmo ramo e leve ao dono: o teto de rodadas não aceita outra revisão."
+        return paradas.Aviso(f"revisão com achados que o robô não conserta ({motivo})", "chief", acao)
+    return None
+
+
+def protegida(cliente, pr, dados):
+    return rigor.da_fabrica(dados["arquivos"]) or bool(dos_arquivos(cliente, pr, dados["arquivos"]))
+
+
+def exige_caminho_rigoroso(cliente, pr, dados):
+    return protegida(cliente, pr, dados) or tem_link(cliente, dados)
+
+
+def tem_link(cliente, dados):
+    arvore = cliente.pedir("GET", f"git/trees/{dados['head']}?recursive=1")
+    nomes = set(dados["arquivos"])
+    return arvore["truncated"] or any(item["mode"] == "120000" and item["path"] in nomes for item in arvore["tree"])
+
+
+def na_mescla(cliente, pr, dados):
+    pedido = conferir(cliente, pr, dados) if protegida(cliente, pr, dados) else "mesclar"
+    if pedido == "mesclar" and tem_link(cliente, dados):
+        return paradas.Aviso(
+            "a PR traz link simbólico, que o nome do arquivo não denuncia",
+            "chief",
+            "Confira o destino do link e mescle pelas regras habituais.",
+        )
+    return pedido
+
+
+def conferir(cliente, pr, dados):
+    head, nomes = dados["head"], dados["arquivos"]
+    sem_sim = muda_trava(nomes) and not any(sim_registrado(r, head) for r in dados["registros"])
+    if any(nome.lower().startswith(FLUXOS_DA_PROPOSTA) for nome in nomes):
+        acao = "Confira o fluxo alterado e mescle pelas regras habituais."
+        return paradas.Aviso(
+            "os checks deste commit rodam com o fluxo da própria proposta",
+            "chief",
+            f"Falta o sim do dono. {PEDIR_SIM} {acao}" if sem_sim else acao,
+        )
+    if rigor.falta_da_segunda(dados["registros"], nomes, head, dados["autor"]):
+        return "agent:review"
+    if sem_sim:
+        return paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", PEDIR_SIM)
+    return "mesclar"

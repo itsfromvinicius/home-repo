@@ -1,4 +1,4 @@
-import type { ReviewComment } from "./review-schema";
+import type { OwnerDecision, ReviewComment } from "./review-schema";
 
 const HEADINGS = { standards: "## Standards", spec: "## Spec" } as const;
 
@@ -20,6 +20,11 @@ const leftList = (posted: ReviewComment[], dropped: ReviewComment[]): string =>
     ...posted.map((comment) => entry(comment, true)),
     ...dropped.map((comment) => entry(comment, false)),
   ].join("\n");
+
+export const addOwnerDecision = (verdict: string, decision: OwnerDecision | undefined): string =>
+  decision
+    ? `${verdict.trimEnd()}\n\n## Para o dono decidir\n\n**${decision.area}:** ${decision.question}\n\nRecomendo: ${decision.recommendation}\n`
+    : verdict;
 
 export const addLeftFindings = (verdict: string, posted: ReviewComment[], dropped: ReviewComment[]): string => {
   const sections = verdict.split(/^(?=## )/m);

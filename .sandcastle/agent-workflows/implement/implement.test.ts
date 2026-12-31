@@ -31,7 +31,11 @@ it("gives the implementation agent the implementation model", async () => {
   expect(run).toHaveBeenCalledWith(
     expect.objectContaining({
       logging: { type: "stdout" },
-      promptArgs: { BASE_REF: "main", VEDADAS: "`.githooks/`, `scripts/freios/`, `.github/`" },
+      promptArgs: {
+        BASE_REF: "main",
+        VEDADAS: "`.githooks/`, `scripts/freios/`, `.github/`",
+        SCRIPTS_NOTE: expect.stringContaining("leave `.githooks/`, `scripts/freios/`, `.github/`,\n`.claude/`"),
+      },
     }),
   );
 });

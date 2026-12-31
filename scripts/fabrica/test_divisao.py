@@ -43,13 +43,19 @@ Ver decisões e respostas.
 
 <!-- spec-do-mapa:1 -->
 """
-PLANO = [{"historias": [1], "depende": []}, {"historias": [2], "depende": [1]}]
+PLANO = [
+    dict(
+        titulo="Votar", entrega="Posso responder no celular.", criterios=["Um voto salvo."], historias=[1], depende=[]
+    ),
+    dict(titulo="Histórico", entrega="Vejo respostas.", criterios=["O voto aparece."], historias=[2], depende=[1]),
+]
 DONO = {"login": "dono", "id": 42}
 LISTA = "issues?state=all&per_page=100&page=1"
 PAI = "issues/2"
 COMENTARIOS = PAI + "/comments"
 FILHAS = PAI + "/sub_issues"
 BLOQUEIOS = "issues/4/dependencies/blocked_by"
+ETIQUETA = PAI + "/labels/agent%3Aimplement-spec"
 
 
 class GitHub(Simulador):
@@ -121,9 +127,14 @@ class GitHub(Simulador):
         caso.assertEqual([i["number"] for i in self.recursos[BLOQUEIOS]], [3])
         for i in self.recursos[FILHAS]:
             caso.assertFalse(i.get("labels"))
-            caso.assertIn("Pular não vota", i["body"])
-            caso.assertIn("Como retomar?", i["body"])
-            caso.assertIn("- [ ] Como dona quero", i["body"])
+            caso.assertNotIn("Pular não vota", i["body"])
+            caso.assertNotIn("Como retomar?", i["body"])
+            caso.assertIn("## Pai\n\nSpec: Responder #2", i["body"])
+            caso.assertIn("## Critérios de aceite\n\n- [ ] ", i["body"])
+        plano = self.recursos[COMENTARIOS]
+        [lista] = [c["body"] for c in plano if c["body"].startswith(divisao.PLANO)]
+        caso.assertIn("1. **Votar** · Bloqueado por: nenhuma. Posso responder no celular.", lista)
+        caso.assertIn("2. **Histórico** · Bloqueado por: 1. Vejo respostas.", lista)
 
 
 class Divisao(unittest.TestCase):
@@ -145,8 +156,10 @@ class Divisao(unittest.TestCase):
             tickets.rodar(env, gh, "preparar")
             pedido = Path(pasta, "pedido.txt")
             if pedido.exists():
-                self.assertIn("tracer-bullet", pedido.read_text(encoding="utf-8"))
-                self.assertNotIn("comentário externo", pedido.read_text(encoding="utf-8"))
+                skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
+                texto = pedido.read_text(encoding="utf-8")
+                self.assertTrue(texto.startswith(skill))
+                self.assertNotIn("comentário externo", texto)
                 Path(pasta, "resposta.json").write_text(json.dumps(plano), encoding="utf-8")
             if mudar:
                 gh.recursos[PAI]["body"] += "!"
@@ -170,11 +183,42 @@ class Divisao(unittest.TestCase):
         self.assertFalse(self.fluxo(gh))
         gh.conferir(self)
 
+    def test_pedido_so_com_o_contexto_fornecido(self):
+        gh = GitHub()
+        gh.confirmar()
+        with tempfile.TemporaryDirectory() as pasta, patch.object(tickets.entrada, "execucoes_de_hoje", return_value=1):
+            env = {
+                "RUNNER_TEMP": pasta,
+                "GITHUB_REPOSITORY": gh.repositorio,
+                "GITHUB_OUTPUT": str(Path(pasta, "saida")),
+            }
+            tickets.preparar(env, gh.recursos[PAI], gh.recursos[COMENTARIOS])
+            texto = Path(pasta, "pedido.txt").read_text(encoding="utf-8")
+        skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
+        contrato, dados = texto.removeprefix(skill).rsplit("\n", 1)
+        self.assertIn("Sem ferramentas", contrato)
+        self.assertIn("Não simule consultas", contrato)
+        self.assertIn("faltar contexto indispensável", contrato)
+        self.assertIn("devolva []", contrato)
+        self.assertNotIn("Leia GLOSSARY.md", contrato)
+        self.assertEqual(
+            json.loads(dados),
+            {"titulo": "Spec: Responder", "spec": SPEC, "comentarios": [escopo_spec.confirmacao(gh.recursos[PAI])]},
+        )
+
+    def test_sem_contexto_avisa_na_spec_e_retira_etiqueta_sem_criar_tarefa(self):
+        gh = GitHub()
+        gh.confirmar()
+        self.fluxo(gh, plano=[])
+        self.assertEqual([(m, r) for m, r, _ in gh.efeitos], [("POST", COMENTARIOS), ("DELETE", ETIQUETA)])
+        self.assertIn("falta contexto", gh.efeitos[0][2]["body"])
+
     def test_mudanca_durante_redacao_desligada_ou_divisao_incompleta(self):
         for args, trecho in [
             ({"mudar": True}, "mudou"),
             ({"estado": ""}, "desligada"),
             ({"plano": PLANO[:1]}, "Faltou (2)"),
+            ({"plano": {"tarefas": PLANO}}, "Pode rever a divisão?"),
         ]:
             gh = GitHub()
             gh.confirmar()
@@ -245,7 +289,14 @@ class Divisao(unittest.TestCase):
         texto = fluxo.read_text(encoding="utf-8")
         self.assertIn("format('tickets-{0}', github.event.issue.number)", texto)
         self.assertIn("cancel-in-progress: false", texto)
-        self.assertNotIn("FACTORY_PAT", texto.split("\n  modelo:")[1].split("\n  publicar:")[0])
+        modelo = texto.split("\n  modelo:")[1].split("\n  publicar:")[0]
+        self.assertNotIn("FACTORY_PAT", modelo)
+        self.assertNotIn("blindar.sh", modelo)
+        self.assertIn("working-directory: ${{ runner.temp }}", modelo)
+        self.assertIn(
+            "run: claude -p --tools '' --strict-mcp-config --no-session-persistence < pedido.txt > resposta.json\n",
+            modelo,
+        )
 
     def test_nao_publica_sem_dono_ou_com_mudanca(self):
         gh = GitHub()
@@ -264,27 +315,30 @@ class Divisao(unittest.TestCase):
         gh.dividir()
         for numero, texto in ((3, "Nenhuma."), (4, "#3")):
             corpo = gh.recursos[f"issues/{numero}"]["body"]
-            self.assertIn(f"## Bloqueado por\n\n{texto}\n\n## Decisões de implementação", corpo)
+            self.assertIn(f"## Bloqueado por\n\n{texto}\n\n<!-- tarefa-da-spec:", corpo)
 
     def test_corpo_grande_demais_recusa_antes_de_criar_a_filha(self):
-        gh = GitHub(SPEC.replace("no celular", "no celular " + "com histórico " * 3000))
-        gh.confirmar()
-        with self.assertRaisesRegex(Recusa, "não cabe numa issue"):
-            gh.dividir()
-        self.assertFalse(any(rota == "issues" for _, rota, _ in gh.efeitos))
-
-    def test_titulo_vem_da_primeira_entrega_da_fatia(self):
         gh = GitHub()
         gh.confirmar()
-        gh.dividir([{"historias": [1, 2], "depende": []}])
-        self.assertEqual(gh.recursos["issues/3"]["title"], "#2 · 1: Como dona quero responder no celular para decidir.")
+        with self.assertRaisesRegex(Recusa, "não cabe numa issue"):
+            gh.dividir([dict(PLANO[0], criterios=["x" * 65536]), PLANO[1]])
+        self.assertFalse(any(rota == "issues" for _, rota, _ in gh.efeitos))
+
+    def test_titulo_entrega_e_aceite_proprios(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir([dict(PLANO[0], historias=[1, 2])])
+        filha = gh.recursos["issues/3"]
+        self.assertEqual(filha["title"], "#2 · 1: Votar")
+        self.assertIn("## O que construir\n\nPosso responder no celular.", filha["body"])
+        self.assertIn("- [ ] Um voto salvo.", filha["body"])
 
     def test_historia_compartilhada_em_duas_entregas(self):
         gh = GitHub()
         gh.confirmar()
         gh.dividir([PLANO[0], dict(PLANO[1], historias=[1, 2])])
         gh.conferir(self)
-        self.assertIn("responder no celular", gh.recursos["issues/4"]["body"])
+        self.assertIn("Histórias: 1, 2", gh.recursos["issues/4"]["body"])
 
     def test_entrega_duplicada_para_antes_de_gravar_plano_ou_tarefa(self):
         gh = GitHub()
@@ -340,9 +394,21 @@ class Divisao(unittest.TestCase):
         gh.recursos[COMENTARIOS].pop(0)
         self.assertFalse(divisao.livre(gh, corpo, 3))
 
-    def test_fabrica_usa_refs_e_fecha_sem_commit_mas_com_pr_mesclada(self):
+    def test_ultima_tarefa_grande_demais_nao_deixa_plano(self):
         gh = GitHub()
-        item = {"number": 3, "state": "closed", "state_reason": "completed"}
+        gh.confirmar()
+        with self.assertRaisesRegex(Recusa, "não cabe"):
+            gh.dividir([PLANO[0], dict(PLANO[1], criterios=["x"] * 10000)])
+        self.assertFalse(gh.efeitos)
+        gh.dividir()
+        gh.conferir(self)
+
+    def test_refs_nao_prova_a_cadeia_mas_libera_depois_da_mescla(self):
+        gh = GitHub()
+        gh.confirmar()
+        gh.dividir()
+        item = gh.recursos["issues/3"]
+        item.update(state="closed", state_reason="completed", closed_at="2026-12-30T09:54:43Z")
         gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
         ref = {"number": 9, "pull_request": {"url": "https://api.github.com/repos/dono/repo/pulls/9"}}
         gh.recursos["issues/3/timeline"] = [{"event": "cross-referenced", "source": {"issue": ref}}]
@@ -350,14 +416,25 @@ class Divisao(unittest.TestCase):
             "merged_at": None,
             "head": {"repo": {"full_name": gh.repositorio}, "ref": "agent/issue-3-99"},
             "base": {"repo": {"full_name": gh.repositorio}, "ref": "main"},
-            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
+            "body": "Refs #3\n\nBuilt unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
         }
         gh.recursos["pulls/9"] = pr
-        self.assertFalse(divisao.mesclada(gh, item))
-        pr["merged_at"] = "hoje"
-        self.assertTrue(divisao.mesclada(gh, item))
-        pr["head"]["ref"] = "agent/issue-20-99"
-        self.assertFalse(divisao.mesclada(gh, item))
+        self.assertIsNone(divisao.prova_da_pr(gh, item))
+        pr["merged_at"] = "2026-12-30T09:54:43Z"
+        with patch.object(
+            gh,
+            "graphql",
+            side_effect=lambda q, v: (
+                {
+                    "repository": {
+                        "issue": {"timelineItems": {"nodes": [{"createdAt": "2026-12-30T09:54:44Z", "closer": None}]}}
+                    }
+                }
+                if "ClosedEvent" in q
+                else GitHub.graphql(gh, q, v)
+            ),
+        ):
+            self.assertTrue(divisao.livre(gh, gh.recursos["issues/4"]["body"], 4))
 
     def test_fechada_sem_mescla_nao_libera(self):
         gh = GitHub()
@@ -370,17 +447,6 @@ class Divisao(unittest.TestCase):
         gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
         gh.recursos["issues/3/timeline"] = []
         self.assertFalse(fila.livres(gh, [pedido], 1))
-        gh.recursos["issues/3/events"].append({"event": "closed", "commit_id": "abc"})
-        gh.recursos["commits/abc/pulls"] = [
-            {
-                "merged_at": "hoje",
-                "merge_commit_sha": "abc",
-                "base": {"repo": {"full_name": gh.repositorio}, "ref": "main"},
-            }
-        ]
-        self.assertEqual(fila.livres(gh, [pedido], 1), {4})
-        self.assertTrue(divisao.livre(gh, pedido.corpo, 4))
-        gh.recursos["commits/abc/pulls"][0]["merged_at"] = None
         self.assertFalse(divisao.livre(gh, pedido.corpo, 4))
         gh.recursos[BLOQUEIOS] = []
         self.assertFalse(divisao.livre(gh, pedido.corpo, 4))

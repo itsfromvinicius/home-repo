@@ -31,9 +31,12 @@ jobs:
           node-version: 24
       - name: Instalar o ambiente dos testes e as ferramentas
         run: |
-          python -m pip install -q --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt -r scripts/mutar/requirements.txt
+          python -m pip install -q --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
+          python -m pip install -q --disable-pip-version-check --require-hashes -r scripts/mutar/requirements-montagem.txt
+          python -m pip install -q --disable-pip-version-check --require-hashes --no-build-isolation -r scripts/mutar/requirements.txt
           npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
           npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/mutar
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .sandcastle
       - name: Mutar
         run: python -m scripts.mutar --aqui --base __BASE__ --fatia ${{ matrix.fatia }}/__MAQUINAS__ --saida "$RUNNER_TEMP/$NOME.json" __OPCOES__
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

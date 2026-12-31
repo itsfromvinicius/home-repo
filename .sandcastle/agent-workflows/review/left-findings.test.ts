@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addLeftFindings } from "./left-findings";
+import { addLeftFindings, addOwnerDecision } from "./left-findings";
 import type { ReviewComment } from "./review-schema";
 
 const finding = (overrides: Partial<ReviewComment>): ReviewComment => ({
@@ -67,6 +67,19 @@ describe("addLeftFindings", () => {
 
     expect(result).toBe(
       "No verdict.\n\n## Standards\n\n**Left**\n\n- **Server module imports a UI component**, at `app/modules/a/lib/b.server.ts:4`\n",
+    );
+  });
+});
+
+describe("addOwnerDecision", () => {
+  it("leaves the verdict unchanged without a decision", () => {
+    expect(addOwnerDecision(verdict, undefined)).toBe(verdict);
+  });
+
+  it("ends the verdict with the area, the question and the recommendation", () => {
+    const decision = { area: "dinheiro", question: "Posso gastar R$ 50?", recommendation: "Não gastar." } as const;
+    expect(addOwnerDecision("Verdict.\n", decision)).toBe(
+      "Verdict.\n\n## Para o dono decidir\n\n**dinheiro:** Posso gastar R$ 50?\n\nRecomendo: Não gastar.\n",
     );
   });
 });

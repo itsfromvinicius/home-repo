@@ -1,14 +1,18 @@
+import hashlib
+import itertools
 import os
 import stat
 import subprocess
+import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
 
 from scripts import crew_pasta
 from scripts.crew_pasta import pasta_temporaria
-from scripts.test_crew import CrewCase
+from scripts.test_crew import CrewCase, git
 
 
 class Apagar(unittest.TestCase):
@@ -23,8 +27,13 @@ class Apagar(unittest.TestCase):
             f.write("x")
         os.chmod(arquivo, stat.S_IREAD)
         subprocess.run(["git", "init", "-q", "--bare", os.path.join(self.tmp, "origem.git")], check=True)
-        subprocess.run(["git", "-C", os.path.join(self.tmp, "origem.git"), "hash-object", "-w", "--stdin"], input="conteudo", text=True,
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", os.path.join(self.tmp, "origem.git"), "hash-object", "-w", "--stdin"],
+            input="conteudo",
+            text=True,
+            check=True,
+            capture_output=True,
+        )
         crew_pasta.apagar(self.tmp)
         self.assertFalse(os.path.exists(self.tmp))
 
@@ -70,7 +79,9 @@ class AmbienteDaMaquina(unittest.TestCase):
     def test_o_crew_da_maquina_nao_vaza_para_o_teste_e_volta_no_fim(self):
         class Caso(CrewCase):
             def test_nada(self):
-                self.visto = {nome: os.environ.get(nome) for nome in ("CREW_CHIEF_EM", "CREW_CHIEF_AQUI", "CREW_STATE_FILE")}
+                self.visto = {
+                    nome: os.environ.get(nome) for nome in ("CREW_CHIEF_EM", "CREW_CHIEF_AQUI", "CREW_STATE_FILE")
+                }
                 self.destino = self.crew.module("crew_empurrar").destino()
 
         with mock.patch.dict(os.environ, CREW_CHIEF_EM="vps", CREW_CHIEF_AQUI="1", CREW_STATE_FILE="x"):
@@ -80,3 +91,126 @@ class AmbienteDaMaquina(unittest.TestCase):
         self.assertTrue(resultado.wasSuccessful(), resultado.errors + resultado.failures)
         self.assertEqual(caso.visto, dict(CREW_CHIEF_EM=None, CREW_CHIEF_AQUI=None, CREW_STATE_FILE=None))
         self.assertIsNone(caso.destino)
+
+
+GANCHO = """#!/bin/sh
+echo x >> '%(chamadas)s'
+[ $(wc -l < '%(chamadas)s') -lt 2 ] && exit 0
+sleep 0.3
+echo tarde > '%(tarde)s'
+exit 1
+"""
+
+
+def pedir_manutencao(repo):
+    git(repo, "config", "maintenance.strategy", "gc")
+    git(repo, "config", "gc.auto", "1")
+    achados = 0
+    for n in itertools.count():
+        dado = "%d\n" % n
+        if hashlib.sha1(("blob %d\0%s" % (len(dado), dado)).encode()).hexdigest().startswith("17"):
+            subprocess.run(
+                ["git", "-C", repo, "hash-object", "-w", "--stdin"],
+                input=dado,
+                text=True,
+                check=True,
+                capture_output=True,
+            )
+            achados += 1
+            if achados == 3:
+                return
+
+
+SEM_CREWCASE = (
+    "scripts.test_crew_remote.RemoteCrewTest.test_git_over_ssh_is_bounded_and_does_not_read_stdin",
+    "scripts.test_crew_passar.Passar.test_entrega_do_dono_abre_a_pr_e_entra_na_fila",
+    "scripts.test_crew_porta.MudancasCruas.test_le_do_git_so_o_que_a_pr_muda_com_o_nome_antigo_do_arquivo_movido",
+    "scripts.test_crew_worktree.RamoQueSobrou.test_sem_ramo_antigo_nada_muda",
+)
+
+
+def manutencoes(rastro):
+    with open(rastro, encoding="utf-8") as f:
+        return [linha for linha in f.read().splitlines() if "maintenance run" in linha]
+
+
+def rodar_no_crew(corpo):
+    class Caso(CrewCase):
+        def test_corpo(self):
+            corpo(self)
+
+    return Caso("test_corpo").run()
+
+
+class GravacaoTardia(unittest.TestCase):
+    def setUp(self):
+        self.fora = pasta_temporaria(self, "crew-pasta-")
+
+    def passar(self, corpo):
+        resultado = rodar_no_crew(corpo)
+        self.assertTrue(resultado.wasSuccessful(), resultado.errors + resultado.failures)
+
+    def test_o_git_nao_grava_na_pasta_depois_de_devolver_o_comando(self):
+        chamadas, tarde = os.path.join(self.fora, "chamadas"), os.path.join(self.fora, "tarde")
+
+        def corpo(caso):
+            pedir_manutencao(caso.repo)
+            gancho = os.path.join(caso.repo, ".git", "hooks", "pre-auto-gc")
+            with open(gancho, "w") as f:
+                f.write(GANCHO % dict(chamadas=chamadas, tarde=tarde))
+            os.chmod(gancho, 0o755)
+            caso.commit(caso.repo, "outro")
+
+        self.passar(corpo)
+        time.sleep(1)
+        self.assertFalse(os.path.exists(tarde), "o git gravou depois de devolver o comando")
+
+    def test_montar_o_caso_e_empurrar_nao_soltam_manutencao(self):
+        rastro = os.path.join(self.fora, "rastro")
+
+        def corpo(caso):
+            caso.commit(caso.repo, "outro")
+            git(caso.repo, "push", "-q", "origin", "main")
+            git(caso.repo, "fetch", "-q", "origin")
+
+        with mock.patch.dict(os.environ, GIT_TRACE2=rastro):
+            self.passar(corpo)
+        self.assertEqual(manutencoes(rastro), [])
+
+    def test_quem_usa_git_sem_o_crewcase_tambem_nao_solta_manutencao(self):
+        for n, nome in enumerate(SEM_CREWCASE):
+            rastro = os.path.join(self.fora, "rastro-%d" % n)
+            resultado = unittest.TestResult()
+            with self.subTest(nome), mock.patch.dict(os.environ, GIT_TRACE2=rastro):
+                unittest.defaultTestLoader.loadTestsFromName(nome).run(resultado)
+                self.assertEqual((resultado.testsRun, resultado.errors + resultado.failures), (1, []))
+                self.assertEqual(manutencoes(rastro), [])
+
+
+class ProcessoEmSegundoPlano(unittest.TestCase):
+    DORMIR = [sys.executable, "-c", "import time; time.sleep(60)", "marca-do-teste"]
+
+    def test_processo_solto_reprova_dizendo_o_comando_e_e_encerrado(self):
+        abertos = []
+        resultado = rodar_no_crew(lambda caso: abertos.append(subprocess.Popen(self.DORMIR)))
+        self.assertEqual(len(resultado.failures), 1, resultado.errors)
+        self.assertIn("segundo plano sem declarar", resultado.failures[0][1])
+        self.assertIn("marca-do-teste", resultado.failures[0][1])
+        self.assertIsNotNone(abertos[0].returncode)
+
+    def test_quem_espera_o_processo_passa(self):
+        resultado = rodar_no_crew(lambda caso: subprocess.Popen([sys.executable, "-c", "pass"]).wait())
+        self.assertTrue(resultado.wasSuccessful(), resultado.errors + resultado.failures)
+
+    def test_processo_declarado_passa_e_fica_com_quem_declarou(self):
+        abertos = []
+
+        def corpo(caso):
+            abertos.append(subprocess.Popen(self.DORMIR))
+            caso.declarar_fundo(abertos[0])
+
+        resultado = rodar_no_crew(corpo)
+        self.addCleanup(abertos[0].wait)
+        self.addCleanup(abertos[0].kill)
+        self.assertTrue(resultado.wasSuccessful(), resultado.errors + resultado.failures)
+        self.assertIsNone(abertos[0].poll())

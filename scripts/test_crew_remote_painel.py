@@ -2,7 +2,7 @@ import json
 import os
 import unittest
 
-from scripts import test_crew_remote
+from scripts import crew_remote, test_crew_remote
 
 
 class QuedaDoSsh(unittest.TestCase):
@@ -54,3 +54,35 @@ class QuedaDoSsh(unittest.TestCase):
         pedido = ("spawn", "home-repo", "toy", "--request", "x", "--done", "y", "--dry-run")
         self.assertEqual(self.crew(*pedido)[0]["type"], padrao)
         self.assertEqual(self.crew(*pedido, "--type", "mecanico")[0]["type"], "mecanico")
+
+
+class EnderecoDoPainel(unittest.TestCase):
+    setUp = test_crew_remote.RemoteCrewTest.setUp
+    crew = test_crew_remote.RemoteCrewTest.crew
+    spawn = test_crew_remote.RemoteCrewTest.spawn
+    herdr_log = test_crew_remote.RemoteCrewTest.herdr_log
+
+    def test_tell_and_read_go_to_the_host_pane(self):
+        self.spawn()
+        told, _ = self.crew("tell", "home-toy", "oi")
+        self.assertTrue(told["ok"], told)
+        sent = [entry for entry in self.herdr_log() if entry[:2] == ["pane", "send-text"]][-1]
+        self.assertEqual(sent[2:], ["w1:p2", "[chief] oi"])
+        read, _ = self.crew("read", "home-toy")
+        self.assertIn("output of the remote pane", read["output"])
+        self.assertEqual(read["state"], "idle")
+
+    def test_only_the_pane_argument_is_routed_to_a_host(self):
+        host, enviar, texto = crew_remote.pane_on_host, ["pane", "send-text"], "@joao:veja"
+        self.assertEqual(host([*enviar, "w1:p2", texto]), (None, [*enviar, "w1:p2", texto]))
+        self.assertEqual(host([*enviar, "@vps:w1:p2", texto]), ("vps", [*enviar, "w1:p2", texto]))
+        self.assertEqual(host(["tab", "create", "--label", texto]), (None, ["tab", "create", "--label", texto]))
+        self.spawn()
+        told, _ = self.crew("tell", "home-toy", "@joao:veja")
+        self.assertTrue(told["ok"], told)
+        sent = [entry for entry in self.herdr_log() if entry[:2] == ["pane", "send-text"]][-1]
+        self.assertEqual(sent[2:], ["w1:p2", "[chief] @joao:veja"])
+
+    def test_pane_ids_carry_their_host(self):
+        self.assertEqual(crew_remote.pane_on_host(["pane", "get", "@vps:w1:p2"]), ("vps", ["pane", "get", "w1:p2"]))
+        self.assertEqual(crew_remote.pane_on_host(["pane", "get", "w1:p2"]), (None, ["pane", "get", "w1:p2"]))

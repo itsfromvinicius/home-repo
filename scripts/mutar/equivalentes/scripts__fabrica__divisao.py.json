@@ -1,0 +1,38 @@
+[
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "if not robo(spec) or not marca or corpo.count(\"<!-- spec-do-mapa:\") != 1:",
+    "mutacao": "if not robo(spec) or not marca or corpo.count(\"<!-- spec-do-mapa:\") > 1:",
+    "motivo": "A busca anterior já encontrou uma marca final de origem. A contagem não pode ser zero; divergir de uma marca exige pelo menos duas."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get(\"user\"))]",
+    "mutacao": "confiaveis = [c for c in comentarios if c == perguntas or escreve(cliente, c.get(\"user\"))]",
+    "motivo": "exigir devolve o próprio comentário da lista ou None. Cada comentário do GitHub tem id único; dois comentários distintos não podem ter dicionários iguais."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "return tarefa[\"state\"] == \"closed\" and tarefa.get(\"state_reason\") == \"completed\"",
+    "mutacao": "return tarefa[\"state\"] <= \"closed\" and tarefa.get(\"state_reason\") == \"completed\"",
+    "motivo": "Para a prova compartilhada, a issue só pode estar closed ou open. Só closed é menor ou igual a closed; o motivo continua obrigatório."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "if not eventos or not mesmo_fechamento(tarefa.get(\"closed_at\"), eventos[0].get(\"createdAt\")):",
+    "mutacao": "if not eventos or not mesmo_fechamento(tarefa.get(\"closed_at\"), eventos[ -1].get(\"createdAt\")):",
+    "motivo": "A consulta FECHAMENTO usa timelineItems(last:1) e a lista vazia já é recusada. A data vem do mesmo evento nos dois índices."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "origem = eventos[0].get(\"closer\")",
+    "mutacao": "origem = eventos[ -1].get(\"closer\")",
+    "motivo": "O vínculo closer é lido após conferir um evento em timelineItems(last:1); primeiro e último identificam o mesmo fechamento."
+  },
+  {
+    "arquivo": "scripts/fabrica/divisao.py",
+    "codigo": "return len(lista) != item[\"sub_issues_summary\"][\"total\"] or len({f[\"number\"] for f in lista}) != len(lista)",
+    "mutacao": "return len(lista) != item[\"sub_issues_summary\"][\"total\"] or len({f[\"number\"] for f in lista}) < len(lista)",
+    "motivo": "Há um número por filha na lista. O conjunto nunca é maior que a lista, logo tamanhos diferentes só ocorrem quando o conjunto é menor."
+  }
+]

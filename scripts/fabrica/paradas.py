@@ -4,21 +4,18 @@ from collections.abc import Callable
 from scripts.fabrica import entrada, estado, laco, porteiro
 from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
-    Pr,
     com_veredito,
     decidir,
-    do_head_de,
     falta_da_prova,
     grave,
     pr_lida,
     veredito_que_reprova,
-    veto,
 )
-from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
 
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
 PARADAS = {BLOQUEIO, PESSOA}
+CHECK_VERMELHO = "- Check vermelho agora: "
 MARCA = "<!-- fabrica:parada-da-pr -->"
 LIBERA = {
     "chief": "CLEAN de revisor independente neste commit, prova quando exigida e checks verdes; só então o chief "
@@ -40,34 +37,10 @@ class Aviso(NamedTuple):
     acao: str
     etiqueta: str = BLOQUEIO
     tambem: str = ""
+    gravado: bool = False
 
 
 FALHA = Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
-
-
-def pergunta(dados):
-    campos = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
-    sem_volta = valores_distintos(campos, "Door") == ["one-way"]
-    registros, head = dados["registros"], dados["head"]
-    if sem_volta:
-        registros = [r for r in registros if do_head_de(com_veredito([r]), head)][-1:]
-    pareceres = do_head_de(com_veredito(registros), head)
-    if not veto(Pr(dados["corpo"], head, registros=registros), pareceres):
-        return None
-    if sem_volta:
-        return "Decida se a mudança irreversível deve prosseguir."
-    for parecer in pareceres:
-        if all(any(igual(v, "sim") for v in valores_de(parecer, k)) for k in ("Muda o produto", "Exige pessoa")):
-            return "Responda à decisão de produto indicada na revisão deste commit."
-    return None
-
-
-def checks(cliente, head):
-    dados = cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")
-    runs = dados["check_runs"]
-    if dados.get("total_count", len(runs)) > len(runs):
-        return []
-    return runs
 
 
 def pendencia(alvo, pr, dados):
@@ -122,7 +95,7 @@ def teto_da_parada(alvo, pr, dados):
 
 
 def diagnostico(alvo, pr, dados):
-    if pedido := pergunta(dados):
+    if pedido := laco.pergunta(dados):
         return Aviso("espera decisão", "dono", pedido, PESSOA)
     if pr.get("mergeable") is False or pr.get("mergeable_state") == "dirty":
         return Aviso("conflito", "chief", "Resolva o conflito com a main e publique a atualização.")
@@ -156,7 +129,7 @@ def trabalho_reservado(alvo, pr, dados, reservas):
 
 
 def diagnostico_dos_checks(alvo, pr, dados):
-    estados = laco.situacoes(checks(alvo.cliente, alvo.head))
+    estados = laco.situacoes(laco.checks(alvo.cliente, alvo.head))
     for nome in laco.DO_CODIGO:
         if estados[nome] == laco.VERMELHO:
             return Aviso(f"check vermelho: {nome}", "chief", "Confira o log e encaminhe a correção.")
@@ -196,17 +169,38 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
     if item and not recibo:
         prefixo = f"<!-- agent:update-branch {alvo.head} "
         recibo = next((l for l in item["body"].splitlines() if l.startswith(prefixo)), None)
-    if recibo:
-        texto += "\n\n" + recibo
-    if tecnica or (item and item["body"].endswith(marca_tecnica(alvo)) and aviso.etiqueta == BLOQUEIO):
-        texto += "\n\n" + marca_tecnica(alvo)
+    tecnica = tecnica or (item and item["body"].endswith(marca_tecnica(alvo)) and aviso.etiqueta == BLOQUEIO)
+    marcas = (recibo, aviso.gravado and marca_do_motivo(alvo), tecnica and marca_tecnica(alvo))
+    texto += "".join(f"\n\n{marca}" for marca in marcas if marca)
     if not item:
         alvo.cliente.pedir("POST", f"issues/{alvo.numero}/comments", {"body": texto})
     elif item["body"] != texto:
         alvo.cliente.pedir("PATCH", f"issues/comments/{item['id']}", {"body": texto})
 
 
-def parar(alvo, motivo, etiqueta=BLOQUEIO):
+def marca_do_motivo(alvo):
+    return f"<!-- fabrica:motivo {alvo.head} -->"
+
+
+def motivo_gravado(alvo, pr):
+    if BLOQUEIO not in {item["name"] for item in pr["labels"]}:
+        return False
+    anterior = comentario(alvo)
+    return bool(anterior) and marca_do_motivo(alvo) in anterior["body"]
+
+
+def anotar_checks(alvo):
+    anterior = comentario(alvo)
+    estados = laco.situacoes(laco.checks(alvo.cliente, alvo.head))
+    cabecalho, itens, *marcas = anterior["body"].split("\n\n")
+    linhas = [linha for linha in itens.split("\n") if not linha.startswith(CHECK_VERMELHO)]
+    linhas += [CHECK_VERMELHO + nome for nome in laco.DO_CODIGO if estados[nome] == laco.VERMELHO]
+    texto = "\n\n".join([cabecalho, "\n".join(linhas), *marcas])
+    if texto != anterior["body"]:
+        alvo.cliente.pedir("PATCH", f"issues/comments/{anterior['id']}", {"body": texto})
+
+
+def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
     cliente, numero, head, exigir = alvo
     pr = cliente.pedir("GET", f"pulls/{numero}")
     if pr["head"]["sha"] != head or not porteiro.no_laco(pr, cliente.repositorio):
@@ -218,13 +212,15 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO):
     else:
         aviso = Aviso(motivo, "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
     estado.na_pr(exigir, pr, etiqueta, motivo=aviso.motivo)
-    comentar(alvo, aviso, tecnica=etiqueta == BLOQUEIO)
+    comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta == BLOQUEIO)
 
 
 def explicar(alvo, pr, falha):
     cliente, numero, head, _ = alvo
     if porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, cliente.repositorio):
         return
+    if not falha and motivo_gravado(alvo, pr):
+        return anotar_checks(alvo)
     dados = ler_pr(cliente, numero)
     if dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
         return
