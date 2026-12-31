@@ -341,8 +341,7 @@ test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
   assert.deepEqual(pedidos, ["hoje", "publicadas", "fio"]);
 });
 
-const ORIGINAL = "Ver original no X";
-const RESULTADO = "Ver resultado";
+const [ORIGINAL, DETALHES] = ["original no X", "resultado"].map((alvo) => `Ver ${alvo}`);
 
 test("o resultado mostra a ideia original e as leituras de cada idade", async (t) => {
   const { abrir, leitura } = pagina();
@@ -370,7 +369,7 @@ test("o resultado mostra a ideia original e as leituras de cada idade", async (t
     .join(" · ");
   const opcionais = ["citações 5", "salvos 6", "cliques no link 7", "cliques no perfil 8"].join(" · ");
   const resultado = (ideia) => [
-    RESULTADO,
+    DETALHES,
     "Ideia original",
     ideia,
     `24 horas: visualizações 120 · ${interacoes} · ${opcionais}`,
@@ -404,8 +403,8 @@ test("métrica nula aparece sem leitura e resultado indisponível não diz que f
   await achar(leitura, "Já viraram post").onclick();
   const vistos = textos(leitura);
   assert.deepEqual(vistos.slice(vistos.indexOf("nula"), vistos.indexOf("Fio · só para avaliar")), [
-    ...["nula", ORIGINAL, RESULTADO, "Ideia original", "Tema"],
+    ...["nula", ORIGINAL, DETALHES, "Ideia original", "Tema"],
     ...["24 horas: visualizações sem leitura · curtidas 0", "7 dias: visualizações sem leitura"],
-    ...["ilegível", ORIGINAL, RESULTADO, "Resultado indisponível agora."],
+    ...["ilegível", ORIGINAL, DETALHES, "Resultado indisponível agora."],
   ]);
 });
