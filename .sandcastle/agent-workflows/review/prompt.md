@@ -22,7 +22,9 @@ look only at the findings of 5 or more it lists and at what changed since that
 commit. Otherwise review the whole pull request.
 Independently reproduce each blocking finding on the SHA in its record and
 repeat the same safe regression case after the last change on the final SHA.
-Check the reported survivors too. Report both SHAs, commands and outcomes.
+Check the reported survivors too. The implementer's mutation result, when there
+is one, is at the end of that file: use each survivor as a lead to a weak test.
+A survivor or an unfinished measurement alone does not hold the pull request. Report both SHAs, commands and outcomes.
 Do not rely on the implementer's reply, an earlier PASS or a skipped case.
 If you cannot verify a fix, leave it open and request changes.
 

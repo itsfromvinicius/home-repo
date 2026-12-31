@@ -54,6 +54,9 @@
       "saida_utf8",
       "segredo"
     ],
+    "scripts/mutar": [
+      "relatorio"
+    ],
     "scripts/video": [
       "acustica",
       "aprovado",

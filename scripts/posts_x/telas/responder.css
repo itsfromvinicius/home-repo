@@ -20,7 +20,8 @@ article { display: grid; gap: 10px; padding: 16px 0; border-bottom: 2px solid va
 .citado, .acima { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--apoio); border-radius: 12px; font-size: 15px; }
 .citado .rosto, .acima .rosto { width: 28px; height: 28px; }
 .acima { border-width: 0 0 0 3px; border-radius: 0; padding: 0 0 0 10px; }
-#responderam { padding-top: 16px; }
+#contribuicao, #responderam { padding-top: 16px; }
+#demais-sugestoes summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
 .resposta { margin: 0; color: var(--apoio); }
 .rascunho { display: grid; gap: 6px; }
 .rascunho label { display: grid; gap: 4px; }
