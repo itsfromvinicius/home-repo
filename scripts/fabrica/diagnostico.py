@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, estado, laco, paradas
+from scripts.fabrica import entrada, estado, laco, paradas, rigor
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -184,7 +184,7 @@ def reprovado(execucao, textos):
 
 REDE_NO_GIT_OU_GH = (
     r"^(fatal|error): .*(Could not resolve host|RPC failed|returned error: (429|502|503|504))"
-    r"|^gh: .*HTTP (429|502|503|504)|^error connecting to api\.github\.com"
+    r"|^(gh: .*)?HTTP (429|502|503|504)|^error connecting to api\.github\.com"
 )
 REDE_NA_EXCECAO = (
     r"URLError: <urlopen error|HTTP Error (429|502|503|504)\b"
@@ -193,8 +193,14 @@ REDE_NA_EXCECAO = (
 EXCECAO = r"^((?:\w+\.)*(?:\w*(?:Error|Exception)|ErroDoGitHub|gaierror|RemoteDisconnected))\b"
 GIT_OU_GH = r"CalledProcessError: Command '(\[')?(git|gh)[' ]"
 ERRO_DO_COMANDO = r"^(fatal|error|gh|GraphQL|HTTP \d+): |^error connecting to |^\s*! \["
-SO_CONSEQUENCIA = r"^(fatal|error): (the remote end hung up|early EOF|failed to push some refs)"
-RECUSA = r"\b(o GitHub respondeu|HTTP Error) (401|403|500)\b|^gh: .*\(HTTP (401|403|500)\)"
+SO_CONSEQUENCIA = (
+    r"^(fatal|error): (the remote end hung up|early EOF|failed to push some refs"
+    r"|fetch-pack: invalid index-pack output|index-pack failed|could not fetch )"
+)
+RECUSA = (
+    r"\b(o GitHub respondeu|HTTP Error) (401|403|500)\b|^(gh: .*\()?HTTP (401|403|500)\b"
+    r"|^(gh|GraphQL): .*(rate limit|Resource not accessible)"
+)
 MOTIVOS_DA_RECUSA = (
     (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit"),
     (DECISAO, "permissao-no-github", rf"{SEM_PERMISSAO}$|Resource not accessible"),
@@ -378,14 +384,19 @@ def achado_de_revisao(_cliente, _pr, dados):
         return Diagnostico(REPROVADO, "achado-de-revisao", "a revisão deste commit diz FINDINGS")
 
 
+def falta_o_sim(dados):
+    registros, head = dados["registros"], dados["head"]
+    motivo = veto(Pr(dados["corpo"], head, registros=registros), do_head_de(com_veredito(registros), head))
+    return motivo if motivo and "Sim do dono" in motivo else None
+
+
 def falta_para_mesclar(cliente, pr, dados):
     if not pronta_menos_o_registro(cliente, dados):
         return None
-    corpo, head, registros = dados["corpo"], dados["head"], dados["registros"]
+    corpo, head = dados["corpo"], dados["head"]
     if grave(dados["arquivos"]) and (falta := falta_da_prova(corpo, head)):
         return Diagnostico(SEM_REGISTRO, "falta-prova", falta)
-    motivo = veto(Pr(corpo, head, registros=registros), do_head_de(com_veredito(registros), head))
-    if motivo and "Sim do dono" in motivo:
+    if falta_o_sim(dados):
         return Diagnostico(SEM_SIM, "sim-do-dono", o_que_nao_foi_provado(corpo))
     sem_parada = dict(dados, etiquetas=dados["etiquetas"] - paradas.PARADAS)
     ok, mensagem = decidir(pr_lida(sem_parada, cliente.repositorio, ".", exigir_historico=True))
@@ -396,7 +407,7 @@ def falta_para_mesclar(cliente, pr, dados):
 def espera_pessoa(dados):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
-    return laco.pergunta(dados)
+    return laco.pergunta(dados) or falta_o_sim(dados) or rigor.pede_pessoa(dados["registros"], dados["head"])
 
 
 def parada_conhecida(cliente, pr, dados):

@@ -25,7 +25,14 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 | `SEM_SIM` (aprovação pendente) | consulta a quem aprova, listando lacunas de comprovação |
 | Conflito com a principal, inclusive PR que nasce nele | atualização do ramo |
 
-PR que espera pessoa (`paradas.pergunta` ou `needs-a-human`) sai como decisão, sem destino automático. O `levantamento` usa essa regra.
+PR que espera pessoa sai como decisão, sem destino automático, pela regra do laço:
+
+- a etiqueta `needs-a-human`;
+- `laco.pergunta`;
+- `falta_o_sim`: parecer ou corpo com `Exige pessoa: sim`, sem a autorização registrada no commit atual. Vale também sem mudança de produto;
+- `rigor.pede_pessoa`: inclui `dúvida`. O laço só para por ela no caminho rigoroso; o diagnóstico para sempre.
+
+O conserto vem depois da resposta. O `levantamento` usa essa regra.
 
 Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depois da revisão fora do robô: isso é do histórico de paradas.
 
