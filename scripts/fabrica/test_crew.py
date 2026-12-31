@@ -39,7 +39,11 @@ class Crew(unittest.TestCase):
                 "gh",
                 side_effect=lambda url: self.api.pedir("GET", url.removeprefix(f"repos/{REPO}/")),
             ),
-            mock.patch.object(entrada, "nomes_do_git", return_value={a["filename"] for a in self.api.arquivos}),
+            mock.patch.object(
+                entrada,
+                "nomes_do_git",
+                return_value=[a.get("previous_filename", a["filename"]) for a in self.api.arquivos],
+            ),
             mock.patch.object(entrada, "paginas", return_value=self.api.arquivos),
             mock.patch.object(entrada, "revisada", return_value=False),
         ):
@@ -54,7 +58,7 @@ class Crew(unittest.TestCase):
                 for etiqueta in ("agent:review", "agent:implement"):
                     self.assertEqual("liberado=sim", self.entrada(etiqueta))
 
-    def test_manual_antes_da_revisao(self):
+    def test_reservado_tem_revisao_so_de_leitura(self):
         nomes = (
             ".github/x",
             "scripts/crew_mesclar.py",
@@ -71,7 +75,7 @@ class Crew(unittest.TestCase):
                         "filename": "x",
                         "previous_filename": nome,
                     }
-                self.assertIn("manual", self.entrada("agent:review"))
+                self.assertEqual("liberado=sim\nprotegida=sim", self.entrada("agent:review"))
 
     def test_todo_modulo_tem_uma_classificacao_com_motivo(self):
         nomes = {p.stem[5:] for p in Path(__file__).resolve().parents[1].glob("crew_*.py")}
@@ -93,7 +97,7 @@ class Crew(unittest.TestCase):
         self.assertEqual("liberado=sim", self.entrada("agent:review"))
         self.assertIn("manual", self.entrada("agent:implement"))
         self.api.pr["head"]["repo"] = {"full_name": "outro/fork"}
-        self.assertIn("manual", self.entrada("agent:review"))
+        self.assertIn("protegida=sim", self.entrada("agent:review"))
 
     def test_so_da_fabrica(self):
         self.preparar(PASTA)
@@ -110,4 +114,4 @@ class Crew(unittest.TestCase):
             return pedir(metodo, caminho)
 
         self.api.pedir = resposta
-        self.assertIn("manual", self.entrada("agent:review"))
+        self.assertIn("protegida=sim", self.entrada("agent:review"))

@@ -130,13 +130,13 @@ class Desbloqueio(unittest.TestCase):
         self.api.pr["labels"] = []
         self.assertIn("--auto", self.rodar("unlabeled"))
 
-    def test_revisor_na_vps_ate_clean(self):
+    def test_arquivo_protegido_sem_parecer_ate_clean(self):
         self.api.arquivos = [dict(filename=".github/workflows/teste.yml")]
         self.api.pr["body"] = self.api.pr["body"].replace("BAIXA", "ALTA")
         self.api.revisoes = []
         self.assertFalse(self.rodar())
         self.conferir("falta revisão", "chief")
-        self.assertIn("VPS", self.api.comentarios[0]["body"])
+        self.assertNotIn("VPS", self.api.comentarios[0]["body"])
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         self.assertFalse(self.rodar("agent-review.yml"))
 
@@ -145,17 +145,17 @@ class Desbloqueio(unittest.TestCase):
         self.api.revisoes = []
         self.api.checks[0].update(status="in_progress", conclusion=None)
 
-    def test_revisao_manual_aparece_antes_do_ci_pendente(self):
+    def test_liberacao_aparece_antes_do_ci_pendente(self):
         self.recusada_como_na_1180()
         self.assertFalse(self.rodar())
-        self.conferir("revisão é manual", "chief")
+        self.conferir("liberação pendente", "chief")
         texto = self.api.comentarios[-1]["body"]
-        self.assertIn("VPS", texto)
+        self.assertNotIn("VPS", texto)
         self.assertNotIn("SKILL.md", texto)
-        self.assertLess(texto.index("revisão é manual"), texto.index("Também: verificação pendente"))
+        self.assertLess(texto.index("liberação pendente"), texto.index("Também: verificação pendente"))
         self.api.checks[0].update(status="completed", conclusion="success")
         self.assertFalse(self.rodar("edited"))
-        self.conferir("revisão é manual", "chief")
+        self.conferir("falta revisão", "chief")
         self.assertNotIn("Também:", self.api.comentarios[-1]["body"])
 
     def test_check_vermelho_vence_revisao_manual(self):
@@ -187,7 +187,7 @@ class Desbloqueio(unittest.TestCase):
         self.api.checks[0].update(status="completed", conclusion="success")
         self.api.pr["mergeable"] = None
         self.assertFalse(self.rodar())
-        self.conferir("revisão é manual", "chief")
+        self.conferir("liberação pendente", "chief")
         self.assertIn("Também: verificação pendente", self.api.comentarios[-1]["body"])
 
     def test_so_a_etiqueta_de_bloqueio_antecipa_a_revisao_manual(self):

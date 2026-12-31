@@ -154,7 +154,66 @@ class ArvoreSeparada(unittest.TestCase):
         self.assertNotEqual(self.abrir().returncode, 0)
         self.assertFalse(self.pr.exists())
 
-    def test_link_da_pr_nao_redireciona_escrita_do_preparo(self):
+    def test_link_da_pr_vira_texto_e_nao_redireciona_escrita(self):
         (self.base / "package.json").symlink_to(self.sinal)
-        self.assertNotEqual(self.abrir().returncode, 0)
+        (self.base / "docs").mkdir()
+        (self.base / "docs/chave.md").symlink_to("/proc/self/environ")
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
         self.assertFalse(self.sinal.exists())
+        for nome, alvo in (("package.json", str(self.sinal)), ("docs/chave.md", "/proc/self/environ")):
+            self.assertFalse((self.pr / nome).is_symlink())
+            self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), alvo)
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
+
+    def test_pasta_trocada_por_link_nao_impede_a_revisao(self):
+        shutil.rmtree(self.base / "scripts/freios")
+        (self.base / "scripts/freios").symlink_to(self.temp)
+        self.gravar()
+        self.ambiente["HEAD_SHA"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        (self.base / "scripts/freios/node_modules").mkdir()
+        feito = subprocess.run(["bash", ABRIR], cwd=self.base, env=self.ambiente, capture_output=True, check=False)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertFalse((self.pr / "scripts/freios").is_symlink())
+        self.assertFalse((self.temp / "node_modules").exists())
+
+    def test_o_que_comanda_as_ferramentas_vem_da_principal(self):
+        self.gravar()
+        self.git("checkout", "-q", "main")
+        for nome in ("CLAUDE.md", ".agents/skills/x/SKILL.md"):
+            (self.base / nome).parent.mkdir(parents=True, exist_ok=True)
+            (self.base / nome).write_text("base", encoding="utf-8")
+        (self.base / ".claude/skills").mkdir(parents=True)
+        (self.base / ".claude/skills/x").symlink_to("../../.agents/skills/x")
+        self.gravar()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-qB", "proposta")
+        (self.base / ".claude/skills/x").unlink()
+        novos = (
+            ".claude/settings.json",
+            ".claude/skills/x/SKILL.md",
+            ".mcp.json",
+            "scripts/CLAUDE.md",
+            "agent-browser.json",
+            ".sandcastle/.env",
+            "scripts/freios/node_modules/y/index.js",
+        )
+        for nome in ("CLAUDE.md", ".agents/skills/x/SKILL.md", *novos):
+            (self.base / nome).parent.mkdir(parents=True, exist_ok=True)
+            (self.base / nome).write_text("proposta", encoding="utf-8")
+        self.git("add", "-f", *novos)
+        self.gravar()
+        self.ambiente["HEAD_SHA"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        (self.base / "scripts/freios/node_modules").mkdir(exist_ok=True)
+        feito = subprocess.run(["bash", ABRIR], cwd=self.base, env=self.ambiente, capture_output=True, check=False)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        for nome in ("CLAUDE.md", ".agents/skills/x/SKILL.md"):
+            self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), "base")
+        for nome in novos:
+            with self.subTest(nome=nome):
+                self.assertFalse((self.pr / nome).is_file())
+                self.assertEqual(self.git("show", f"HEAD:{nome}", pasta=self.pr), "proposta")
+        self.assertTrue((self.pr / ".sandcastle/.env").is_dir())
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")

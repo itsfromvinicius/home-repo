@@ -145,6 +145,10 @@ def reservado(nome, conserto):
 
 
 def dos_arquivos(arquivos, confirmar_origem=None, *, conserto=False, ramo_do_repo=False):
+    return protegidos(arquivos, confirmar_origem, conserto=True, ramo_do_repo=ramo_do_repo) if conserto else None
+
+
+def protegidos(arquivos, confirmar_origem=None, *, conserto=False, ramo_do_repo=False):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]

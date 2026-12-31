@@ -13,12 +13,32 @@ cp "$(git rev-parse --git-path info/exclude)" "$pr/.git/info/exclude"
 git -C "$pr" checkout -q --no-track -B "$BRANCH" "$HEAD_SHA"
 test "$(git -C "$pr" rev-parse HEAD)" = "$HEAD_SHA"
 
-for caminho in package.json scripts scripts/freios scripts/freios/node_modules; do
-  test ! -L "$pr/$caminho"
-done
+comanda='(^|/)(\.claude|\.mcp\.json|CLAUDE(\.local)?\.md|AGENTS\.md)(/|$)'
+comanda+='|^(\.agents/skills|\.sandcastle/\.env|agent-browser\.json|scripts/freios/node_modules)(/|$)'
+principal=refs/remotes/origin/main
+while IFS= read -r -d '' modos && IFS= read -r -d '' caminho; do
+  read -r antes depois _ <<< "${modos#:}"
+  [ "$depois" != 000000 ] || continue
+  arquivo="$pr/$caminho"
+  if [[ "$caminho" =~ $comanda ]]; then
+    git -C "$pr" update-index --skip-worktree -- "$caminho"
+    rm -rf -- "$arquivo"
+    case "$antes" in
+      100*) git -C "$pr" cat-file blob "$principal:$caminho" > "$arquivo" ;;
+      120000) ln -s -- "$(git -C "$pr" cat-file blob "$principal:$caminho")" "$arquivo" ;;
+    esac
+  elif [ "$depois" = 120000 ]; then
+    git -C "$pr" update-index --skip-worktree -- "$caminho"
+    rm -- "$arquivo"
+    git -C "$pr" cat-file blob "HEAD:$caminho" > "$arquivo"
+  fi
+done < <(git -C "$pr" diff --raw --no-renames -z "$principal" HEAD)
+[ -f "$pr/.sandcastle" ] || mkdir -p "$pr/.sandcastle/.env"
+
 if [ ! -e "$pr/package.json" ]; then
   printf '\n/package.json\n' >> "$pr/.git/info/exclude"
   printf '{}\n' > "$pr/package.json"
 fi
-test ! -e "$pr/scripts/freios/node_modules"
-cp -R scripts/freios/node_modules "$pr/scripts/freios/"
+if [ -d "$pr/scripts/freios" ]; then
+  cp -R scripts/freios/node_modules "$pr/scripts/freios/"
+fi
