@@ -55,6 +55,7 @@ class RecadoDepoisDoRelatorio(Fila):
             "Perfeito",
             "👍",
             "Não recebido",
+            "Obrigado. 修正してください",
             "",
         ):
             self.assertTrue(self.antigo(self.com_relatorio_e_recado(texto)), texto)

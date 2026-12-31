@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import unicodedata
 
 Fail = None
 crew = None
@@ -121,8 +120,7 @@ def pede_trabalho(recado):
     texto = str(recado.get("message") or "")
     if recado.get("revisa") or recado.get("liberada") or "?" in texto:
         return True
-    letras = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
-    return not SEM_PEDIDO.fullmatch(" ".join(re.findall(r"\w+", letras)))
+    return not SEM_PEDIDO.fullmatch(crew.module("crew_intencoes").norma(texto))
 
 
 def relatorio_antigo(meta):
