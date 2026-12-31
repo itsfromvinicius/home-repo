@@ -33,6 +33,7 @@ class Registro(unittest.TestCase):
         self.bloqueios = []
         self.reserva = self.enterContext(mock.patch("scripts.fabrica.reserva_pr.main"))
         self.armada = None
+        self.rotulos = []
         self.desarmes = []
         self.parecer = {"standards": "PASS", "spec": "PASS", "risk": "BAIXA", "findings": []}
         self.texto = "## Standards: PASS\nok\n\n## Spec: PASS\nok\n"
@@ -184,7 +185,12 @@ class Registro(unittest.TestCase):
         self.reserva.assert_not_called()
 
     def conferir_encaminhamento(self):
-        aviso, *trocas = self.bloqueios
+        aviso, *trocas, (rota, registro) = self.bloqueios
+        self.assertEqual(rota, "issues/12/comments")
+        marca, linha = registro["body"].split("\n")
+        self.assertEqual(marca, "<!-- fabrica:historico-parada -->")
+        acao, _, papel, motivo = linha.split(" · ")
+        self.assertEqual((acao, papel, motivo), ("Parada", "Fábrica", "correção do revisor em arquivo grave"))
         self.assertEqual(aviso[0], "issues/12/comments")
         for trecho in (HEAD, OUTRO, "chief", "independente", "prova", "checks", "achados"):
             self.assertIn(trecho, aviso[1]["body"])
@@ -239,6 +245,15 @@ class Registro(unittest.TestCase):
             ):
                 self.rodar(left=OUTRO)
         self.assertEqual([], self.publicados + self.bloqueios)
+
+    def test_1177_falha_no_historico_nao_derruba_o_encaminhamento(self):
+        cliente = mock.Mock()
+        cliente.pedir.side_effect = [None, None, None, alvo.ErroDoGitHub("fora do ar")]
+        ambiente = dict(PR_NUMBER="12", HEAD_SHA=HEAD, LEFT_SHA=OUTRO, RUN_URL="u")
+        with mock.patch.object(alvo, "Cliente", return_value=cliente), self.assertLogs(level="WARNING") as avisos:
+            self.assertIn("arquivo grave", alvo.encaminhar(ambiente, self.parecer))
+        self.assertEqual(cliente.pedir.call_count, 4)
+        self.assertIn("Não gravei Parada na PR #12: fora do ar", avisos.output[0])
 
     def test_1275_reserva_encerrada_antes_do_aviso_ou_da_troca(self):
         self.head = OUTRO

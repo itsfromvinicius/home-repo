@@ -193,6 +193,15 @@ class Marca(unittest.TestCase):
                 pr = marcada(*nomes) | {"mergeable": mergeavel}
                 self.assertEqual(aviso.segura_o_laco(pr, acao), segura)
 
+    def test_bloqueio_devolvido_entra_no_historico(self):
+        gh = MagicMock()
+        alvo = alvo_com(gh, ("unlabeled", "agent:blocked"))
+        with patch.object(aviso.paradas, "comentar"):
+            aviso.marcar_falha(alvo, marcada("agent:in-progress"), "recibo")
+        textos = [c.args[-1] for c in gh.call_args_list if c.args[:2] == ("pr", "comment")]
+        self.assertEqual(len(textos), 1)
+        self.assertRegex(textos[0], "Parada · .* · falha ao atualizar o ramo$")
+
     def test_bloqueio_posto_durante_a_tentativa_pede_o_chief(self):
         with patch.object(aviso.paradas, "comentar") as comentar:
             aviso.marcar_falha(alvo_com(MagicMock()), marcada("agent:blocked"), "recibo")

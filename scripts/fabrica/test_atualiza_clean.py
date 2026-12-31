@@ -184,7 +184,8 @@ class ConflitoComClean(AtualizaLocal):
         item["head"]["sha"] = head
         pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", head)
         self.assertEqual(self.gh.call_args_list[0].args, ("pr", "edit", "1", "--add-label", "agent:blocked"))
-        self.assertEqual(2, self.gh.call_count)
+        self.assertEqual(3, self.gh.call_count)
+        self.assertIn("revisão não solicitada", self.gh.call_args_list[1].args[-1])
         self.assertIn("não conseguiu pedir revisão", self.gh.call_args.args[-1])
 
     def test_verificador_nao_libera_push_clean_com_dirty_desatualizado(self):

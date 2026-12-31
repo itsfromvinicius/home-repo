@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/estado.py",
+    "codigo": "if tipo == \"pr\" and entrou_em_parada(atuais, final):",
+    "mutacao": "if tipo >= \"pr\" and entrou_em_parada(atuais, final):",
+    "motivo": "Os chamadores só passam \"pr\" ou \"issue\", e \"issue\" vem antes de \"pr\" na ordem."
+  }
+]

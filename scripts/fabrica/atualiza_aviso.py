@@ -82,7 +82,7 @@ def marcar_falha(alvo, pr, recibo):
     rotular(alvo.exigir, alvo.numero)
     aviso = aviso_da_falha()
     if any(item["name"] == estado.BLOQUEIO for item in pr["labels"]) or estava_bloqueada(alvo):
-        estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO)
+        estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO, motivo=FALHA.motivo)
         aviso = aviso._replace(libera="")
     else:
         estado.soltar(alvo.exigir, pr)

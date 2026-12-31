@@ -212,7 +212,7 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
         aviso = Aviso("espera decisão", "dono", motivo, PESSOA)
     else:
         aviso = Aviso(motivo, "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
-    estado.na_pr(exigir, pr, etiqueta)
+    estado.na_pr(exigir, pr, etiqueta, motivo=aviso.motivo)
     comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta == BLOQUEIO)
 
 

@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 
-from scripts.fabrica import changelog, medicao, retrabalho, retro
+from scripts.fabrica import changelog, medicao, resgate, retrabalho, retro
 from scripts.fabrica.ensaio import ensaiar
 from scripts.fabrica.etiqueta import (
     ETIQUETA,
@@ -38,6 +38,8 @@ USO = """A fábrica do home-repo nos outros repositórios.
                       trabalhos, minutos, espera e pushes por PR mesclada (UTC); só lê
   retro --entrada <dia.json> --desde <data> --ate <data>
                       exceções, tempo parado, aceite e intervenções do recorte (UTC, --ate fica de fora); só lê
+  resgate --desde <data> --ate <data>
+                      entregas sem resgate por dia, motivos e quem destravou (UTC, --ate fica de fora); só lê
   retrabalho --desde <data> --ate <data>
                       consertos, idade e origem das linhas, devoluções e frentes das PRs mescladas; só lê
   changelog <AAAA-MM-DD>
@@ -74,9 +76,11 @@ def ler_argumentos(argv):
     olha.add_argument("--entrada", required=True)
     olha.add_argument("--desde", required=True, type=medicao.instante)
     olha.add_argument("--ate", required=True, type=medicao.instante)
-    volta = comandos.add_parser("retrabalho")
-    volta.add_argument("--desde", required=True, type=medicao.instante)
-    volta.add_argument("--ate", required=True, type=medicao.instante)
+    for nome, modulo in (("retrabalho", retrabalho), ("resgate", resgate)):
+        volta = comandos.add_parser(nome)
+        volta.set_defaults(relatorio=modulo)
+        volta.add_argument("--desde", required=True, type=medicao.instante)
+        volta.add_argument("--ate", required=True, type=medicao.instante)
     comandos.add_parser("changelog").add_argument("dia", type=dt.date.fromisoformat)
     return analisador.parse_args(argv)
 
@@ -113,16 +117,23 @@ def olhar_retro(args):
     print(retro.texto(retro.consolidar(retro.carregar(args.entrada), args.desde, args.ate)))
 
 
-def relatar_retrabalho(args):
-    medida = retrabalho.medir(DONO_DA_FABRICA, args.desde, args.ate, ler=medicao.ler_do_github)
-    print(retrabalho.texto(medida))
+def relatar_periodo(args):
+    modulo = args.relatorio
+    medida = modulo.medir(DONO_DA_FABRICA, args.desde, args.ate, ler=medicao.ler_do_github)
+    print(modulo.texto(medida))
 
 
 def relatar_o_dia(args):
     print(changelog.gerar(args.dia))
 
 
-SO_LEEM = {"medir": medir, "retro": olhar_retro, "retrabalho": relatar_retrabalho, "changelog": relatar_o_dia}
+SO_LEEM = {
+    "medir": medir,
+    "retro": olhar_retro,
+    "retrabalho": relatar_periodo,
+    "resgate": relatar_periodo,
+    "changelog": relatar_o_dia,
+}
 
 
 def main(argv=None):

@@ -253,7 +253,7 @@ def iniciar(cliente, numero, head):
         raise arvore.Recusa("a PR mudou antes da atualização")
     if pr.get("auto_merge"):
         gh("pr", "merge", str(numero), "--disable-auto")
-    estado.na_pr(gh, pr, estado.ATIVA, conflito=True)
+    estado.reservar_conflito(gh, pr)
 
 
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):
@@ -349,8 +349,7 @@ def resolver_parada(cliente, pr, motivo):
     if etiquetas(pr) & (estado.ESTADOS - {estado.ATIVA}):
         estado.soltar(gh, pr)
     else:
-        estado.na_pr(gh, pr, estado.BLOQUEIO)
-        gh("pr", "comment", str(pr["number"]), "--body", f"Revisão pendente: {motivo}. O chief deve conferir.")
+        estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=f"Revisão pendente: {motivo}. O chief deve conferir.")
 
 
 def tentar_pedir_revisao(cliente, numero, ramo, novo):
@@ -395,7 +394,7 @@ def avisar_falha_da_revisao(cliente, numero, ramo, novo):
     elif cliente.clean_registrado(pr):
         return estado.soltar(gh, pr)
     else:
-        estado.na_pr(gh, pr, estado.BLOQUEIO)
+        estado.na_pr(gh, pr, estado.BLOQUEIO, motivo="revisão não solicitada")
     corpo = f"A atualização publicou `{novo}`, mas não conseguiu pedir revisão. O chief deve conferir o head e encaminhar a revisão."
     gh("pr", "comment", str(numero), "--body", corpo)
 
