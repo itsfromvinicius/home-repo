@@ -17,6 +17,7 @@ FLUXOS = (
     "agent-implement.yml",
     "agent-review.yml",
     *estado.FLUXOS,
+    "agent-entrevista.yml",
     "agent-spec.yml",
     "agent-implement-pr.yml",
     "agent-tickets.yml",
