@@ -135,7 +135,7 @@ jobs:
 
       - name: Keep the Claude key away from the agent's commands
         if: needs.liberar.outputs.conflito
-        run: bash scripts/fabrica/blindar.sh pr
+        run: bash scripts/fabrica/blindar.sh pr "$RUNNER_TEMP/pasta_do_agente/pr"
 
       - name: Configure git identity
         working-directory: pr

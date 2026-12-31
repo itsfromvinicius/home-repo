@@ -283,7 +283,7 @@ class Fluxos(unittest.TestCase):
         self.assertNotIn("python3 -m scripts.fabrica.passo", publicar)
 
     def test_revisao_so_entrega_arvore_limpa(self):
-        trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
+        trecho = jobs("review")[1]["review"].split("status --porcelain")[1].split("fi\n")[0]
         self.assertIn("exit 1", trecho)
 
     def test_o_ramo_nao_decide_a_entrada(self):
@@ -337,7 +337,7 @@ class Fluxos(unittest.TestCase):
             parte,
         )
         self.assertIn(
-            'PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega',
+            "PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega",
             parte,
         )
         ate_a_chave = parte[: parte.index("- name: Pack")]
