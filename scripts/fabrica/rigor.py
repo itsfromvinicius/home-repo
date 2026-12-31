@@ -13,7 +13,7 @@ def da_fabrica(nomes):
 
 def independente(registro, autor=""):
     textos = textos_do_registro(registro)
-    quem = [re.sub(r"^(?:worker|o)\s+", "", nome.strip().lower()) for nome in valores_de(textos, "Revisor")[:1]]
+    quem = [re.sub(r"^(?:worker|o)\s+", "", nome.strip().lower()) for nome in valores_de(textos, "Revisor")]
     autores = {nome.strip().lower() for nome in (autor or "", *valores_de(textos, "Autor")) if nome}
     if valores_de(textos, "Sim do dono"):
         return False

@@ -190,5 +190,17 @@
     "codigo": "if pedido != \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):",
     "mutacao": "if pedido < \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):",
     "motivo": "Ali o pedido é mesclar, agent:implement ou agent:review. Os dois últimos começam com a, que vem antes de m: != e < dão o mesmo resultado nos três."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "tecnica = tecnica or (item and item[\"body\"].endswith(marca_tecnica(alvo)) and aviso.etiqueta == BLOQUEIO)",
+    "mutacao": "tecnica = tecnica or (item and item[\"body\"].endswith(marca_tecnica(alvo)) and aviso.etiqueta <= BLOQUEIO)",
+    "motivo": "A etiqueta é agent:blocked ou needs-a-human, e a segunda vem depois na ordem: == e <= dão o mesmo resultado nas duas."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta == BLOQUEIO)",
+    "mutacao": "comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta <= BLOQUEIO)",
+    "motivo": "A etiqueta é agent:blocked ou needs-a-human, e a segunda vem depois na ordem: == e <= dão o mesmo resultado nas duas."
   }
 ]

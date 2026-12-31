@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from scripts.fabrica import entrada, paradas, passo, rigor
+from scripts.fabrica import entrada, laco, paradas, passo, rigor
 from scripts.fabrica import test_rigor as base
 from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
 from scripts.freios.github_api import corpos_em_ordem
@@ -10,6 +10,10 @@ from scripts.freios.github_api import corpos_em_ordem
 def assinada(nome, numero=2, **como):
     dados = base.oficial(numero, **como)
     return dict(dados, body=dados["body"].replace(f"agent-review (execução {numero})", nome))
+
+
+def alvo_de(api):
+    return paradas.Alvo(api, 12, HEAD, passo.exigir)
 
 
 ANTIGA_COM_ACHADO = base.oficial(1, head=VELHO, achado=ACHADO)
@@ -24,11 +28,17 @@ NAO_BASTAM = {
     "conserto do robô": [base.oficial(1), assinada("agent-implement-pr (execução 9)")],
     "quem abriu a PR": [base.oficial(1), assinada("dono")],
     "registro do sim": [base.oficial(1), base.com_sim()],
+    "um registro com dois revisores": [assinada("um\nRevisor: dois")],
+    "chief na segunda linha de revisor": [base.oficial(1), assinada("outro\nRevisor: chief")],
+    "a última olhou um head que não é o atual": [base.oficial(1), base.oficial(2, head="f" * 40)],
+    "achado depois de dois limpos": [base.oficial(1), base.oficial(2), base.oficial(3, achado=ACHADO)],
 }
 BASTAM = {
     "duas no mesmo head": [base.oficial(1), base.oficial(2)],
     "achado, conserto e outro revisor": [ANTIGA_COM_ACHADO, base.oficial(2)],
     "o chief depois não apaga": [base.oficial(1), base.oficial(2), assinada("chief", 3)],
+    "três revisores": [base.oficial(1), base.oficial(2), base.oficial(3)],
+    "só a última vale": [base.oficial(1, head=VELHO), base.oficial(2, head=VELHO), base.oficial(3)],
 }
 
 
@@ -87,6 +97,50 @@ class Parada(base.Caminho):
         passo.automatico(api, 12, "falha-parada", HEAD)
         self.assertIn("a execução falhou", api.comentarios[0]["body"])
 
+    def depois_do_evento(self, api):
+        api.pr["labels"] = [{"name": "agent:blocked"}]
+        with mock.patch.object(paradas, "pr_lida", side_effect=lambda d, *_, **__: paradas.Pr(**d)):
+            passo.automatico(api, 12, "labeled", HEAD)
+        return api.comentarios[0]["body"]
+
+    def test_teto_e_veredito_invalido_tambem_guardam_o_motivo(self):
+        for pedido, teto, motivo in (
+            ("agent:blocked", None, "não vale como achado"),
+            ("agent:implement", "teto de teste", "teto de teste"),
+        ):
+            with self.subTest(pedido):
+                api = base.Protegida(base.COMUM)
+                with mock.patch.object(entrada, "teto_da_pr", return_value=teto):
+                    passo.encaminhar(api, api.pr, alvo_de(api), passo.Decisao(pedido, {}, "avaliar", False))
+                self.assertIn(motivo, self.depois_do_evento(api))
+
+    def test_parada_comum_nao_grava_o_motivo(self):
+        api = base.Protegida(base.COMUM)
+        paradas.parar(alvo_de(api), "motivo passageiro")
+        self.assertNotIn("fabrica:motivo", api.comentarios[0]["body"])
+
+    def test_marca_de_falha_so_acompanha_o_bloqueio(self):
+        api = base.Protegida(base.COMUM)
+        paradas.parar(alvo_de(api), "pergunta", paradas.PESSOA)
+        self.assertNotIn("fabrica:falha", api.comentarios[0]["body"])
+        paradas.parar(alvo_de(api), "caiu")
+        self.assertIn("fabrica:falha", api.comentarios[0]["body"])
+        paradas.parar(alvo_de(api), "pergunta", paradas.PESSOA)
+        self.assertNotIn("fabrica:falha", api.comentarios[0]["body"])
+
+    def test_aviso_de_outra_acao_nao_vira_bloqueio(self):
+        api = base.Protegida(base.DA_FABRICA)
+        aviso = paradas.Aviso("outro assunto", "chief", "Zele pelo registro.")
+        dados = {"registros": corpos_em_ordem([base.oficial()]), "head": HEAD, "arquivos": [base.DA_FABRICA]}
+        self.assertEqual((aviso, False), passo.travar(api, api.pr, dados, aviso))
+
+    def test_lista_de_checks_incompleta_nao_vale(self):
+        for total, lidos in ((0, 1), (1, 1), (2, 0)):
+            with self.subTest(total=total):
+                api = mock.Mock()
+                api.pedir.return_value = {"total_count": total, "check_runs": ["um"]}
+                self.assertEqual(["um"] * lidos, laco.checks(api, HEAD))
+
     def test_veto_desarma_uma_vez(self):
         api = base.Protegida(base.COMUM)
         api.pr["auto_merge"] = {"merge_method": "merge"}
@@ -116,7 +170,12 @@ class Parada(base.Caminho):
         self.assertIn("Quem resolve: chief", aviso)
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):
-        for modo, cortada, bloqueia in (("120000", False, True), ("100644", False, False), ("100644", True, True)):
+        for modo, cortada, bloqueia in (
+            ("120000", False, True),
+            ("100644", False, False),
+            ("160000", False, False),
+            ("100644", True, True),
+        ):
             with self.subTest(modo=modo, cortada=cortada):
                 api = base.Protegida("docs/ligacao.md")
                 api.revisoes = [base.oficial(pessoa="dúvida")]
