@@ -1,7 +1,10 @@
 import io
 import json
+import runpy
+import sys
 import unittest
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from scripts.fabrica import diagnostico as d
 
@@ -50,6 +53,20 @@ class CadaCausaDaTabela(unittest.TestCase):
         achado = diagnosticar("FAILED (errors=1, skipped=89)", evento="push", ramo="main")
         self.assertEqual((d.DEFEITO, "teste-na-principal"), achado)
 
+    def test_so_push_na_principal_faz_do_teste_um_defeito(self):
+        for evento, ramo in (
+            ("issues", "main"),
+            ("workflow_dispatch", "main"),
+            ("push", "etapa/1"),
+            ("push", "pi/x"),
+        ):
+            with self.subTest(evento=evento, ramo=ramo):
+                achado = diagnosticar("FAILED (errors=1)", evento=evento, ramo=ramo)
+                self.assertEqual(d.DESCONHECIDA, achado[0])
+
+    def test_conclusao_diferente_de_startup_failure_nao_e_workflow_invalido(self):
+        self.assertEqual(d.DESCONHECIDA, diagnosticar(conclusao="timed_out")[0])
+
     def test_conflito_em_pasta_somente_leitura_e_defeito_e_nao_novo_pedido(self):
         erro = "│  OSError: [Errno 30] Read-only file system"
         achado = diagnosticar("CONFLICT (content): x", erro, passo=d.ATUALIZACAO, evento="workflow_dispatch")
@@ -93,6 +110,14 @@ class LogEDado(unittest.TestCase):
         achado = d.diagnosticar(d.Execucao("pull_request", "pi/x", "failure", frozenset(), log))
         self.assertEqual("FAILED (failures=2)", achado.evidencia)
 
+    def test_evidencia_tem_no_maximo_200_letras(self):
+        achado = d.diagnosticar(execucao("##[error]" + "a" * 300))
+        self.assertEqual(200, len(achado.evidencia))
+
+    def test_tabulacao_dentro_da_mensagem_nao_corta_o_erro(self):
+        achado = d.diagnosticar(execucao("##[error]antes\tdepois"))
+        self.assertEqual("##[error]antes\tdepois", achado.evidencia)
+
 
 class Leitura(unittest.TestCase):
     def test_le_so_o_passo_que_falhou_e_anota(self):
@@ -111,6 +136,26 @@ class Leitura(unittest.TestCase):
         self.assertIn("7 | ramo atrasado | atualizar o ramo", saida.getvalue())
         self.assertEqual(("run", "view", "7", "--attempt", "2"), pedidos[0][:5])
         self.assertEqual(2, len(pedidos))
+
+    def test_passo_cancelado_ou_pulado_nao_conta_como_falho(self):
+        conclusoes = ("cancelled", "skipped", "success", "failure")
+        passos = [{"name": nome, "conclusion": nome} for nome in conclusoes]
+        dados = {"event": "push", "headBranch": "main", "conclusion": "failure", "jobs": [{"steps": passos}]}
+        lida = d.ler(7, gh=lambda *args: "" if "--log-failed" in args else json.dumps(dados))
+        self.assertEqual(frozenset({"failure"}), lida.passos)
+
+    def test_linha_de_comando_anota_cada_execucao_pedida(self):
+        dados = {"event": "push", "headBranch": "main", "conclusion": "startup_failure", "jobs": []}
+        with (
+            patch("scripts.fabrica.estado.gh", lambda *args: json.dumps(dados)),
+            patch.object(sys, "argv", ["diagnostico", "7"]),
+            patch.dict(sys.modules),
+            redirect_stdout(io.StringIO()) as saida,
+        ):
+            del sys.modules["scripts.fabrica.diagnostico"]
+            runpy.run_module("scripts.fabrica.diagnostico", run_name="__main__")
+        self.assertEqual(1, len(saida.getvalue().splitlines()))
+        self.assertTrue(saida.getvalue().startswith("7 | defeito da Fábrica | "))
 
     def test_workflow_recusado_nao_tem_log_para_pedir(self):
         dados = {"event": "pull_request_target", "headBranch": "pi/x", "conclusion": "startup_failure", "jobs": []}
