@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import os
 import re
 import runpy
@@ -24,6 +25,11 @@ def comando_do_passo(fluxo):
     texto = (RAIZ / f".github/workflows/agent-{fluxo}.yml").read_text(encoding="utf-8")
     padrao = rf"- name: {PASSOS[fluxo]}\n(?:        .*\n|          .*\n)*?        run: \|\n((?:          .*\n)+)"
     return textwrap.dedent(re.search(padrao, texto)[1])
+
+
+def hash_do_git(texto):
+    dados = texto.encode()
+    return hashlib.sha1(b"blob %d\0%b" % (len(dados), dados), usedforsecurity=False).hexdigest()
 
 
 class SobrasDoAgente(unittest.TestCase):
@@ -200,17 +206,13 @@ class SobrasDoAgente(unittest.TestCase):
     def test_alterada_de_hash_menor_ou_maior_fica(self):
         self.apagar()
         original = self.git("rev-parse", f"{self.base}:{VELHO}").strip()
-        hashes = {}
-        for numero in range(200):
-            self.escrever(VELHO, f"mudado {numero}\n")
-            hashes[self.git("hash-object", VELHO).strip() < original] = numero
-            if len(hashes) == 2:
-                break
-        self.assertEqual({True, False}, set(hashes))
-        for numero in hashes.values():
-            self.escrever(VELHO, f"mudado {numero}\n")
-            self.limpar()
-            self.assertTrue((self.repo / VELHO).exists())
+        menor = next(t for t in (f"mudado {n}\n" for n in range(100_000)) if hash_do_git(t) < original)
+        maior = next(t for t in (f"mudado {n}\n" for n in range(100_000)) if hash_do_git(t) > original)
+        for texto in (menor, maior):
+            with self.subTest(texto):
+                self.escrever(VELHO, texto)
+                self.limpar()
+                self.assertTrue((self.repo / VELHO).exists())
 
     def test_link_para_destino_que_ordena_depois_nao_e_seguido(self):
         self.apagar()
