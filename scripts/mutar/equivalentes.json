@@ -126,6 +126,18 @@
     "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
   },
   {
+    "arquivo": "scripts/posts_x/resultado.py",
+    "codigo": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) == 1}",
+    "mutacao": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) <= 1}",
+    "motivo": "cada conjunto de achados nasce no setdefault que já recebe um ident na mesma linha; o tamanho nunca é zero"
+  },
+  {
+    "arquivo": "scripts/posts_x/resultado.py",
+    "codigo": "ultimas[post, marca] = {nome: valor if type(valor) is int else None for nome, valor in metricas.items()}",
+    "mutacao": "ultimas[post, marca] = {nome: valor if type(valor) == int else None for nome, valor in metricas.items()}",
+    "motivo": "os valores vêm de JSON, e a classe de cada um só é igual a int quando é o próprio int"
+  },
+  {
     "arquivo": "scripts/coletor/sugestoes_x_checks.py",
     "codigo": "return limpo if 0 < len(limpo) <= 120 else \"\"",
     "mutacao": "return limpo if 0 <= len(limpo) <= 120 else \"\"",
