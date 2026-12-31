@@ -127,15 +127,8 @@ jobs:
           git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/mutar scripts/observabilidade scripts/video/requirements-montar.txt | tar -x -C "$RUNNER_TEMP/fabrica"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
 
-      - name: Keep a copy of the factory's scripts that the agent cannot change (head preparer only while the base has none)
-        run: |
-          set -euo pipefail
-          programa="$RUNNER_TEMP/fabrica/scripts/fabrica/selar.py"
-          if [ ! -f "$programa" ]; then
-            programa="$RUNNER_TEMP/selar-transicao.py"
-            git show "HEAD:scripts/fabrica/selar.py" > "$programa"
-          fi
-          python3 -I "$programa" "origin/$BASE_REF"
+      - name: Keep a copy of the factory's scripts that the agent cannot change
+        run: python3 -I "$RUNNER_TEMP/fabrica/scripts/fabrica/selar.py" "origin/$BASE_REF"
 
       - name: Install the base's dependencies
         run: |

@@ -4,12 +4,9 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from textwrap import dedent
 from unittest import mock
 
 from scripts.fabrica import selar
-
-FLUXOS = Path(__file__).parents[2] / ".github/workflows"
 
 
 class Conferencia(unittest.TestCase):
@@ -103,49 +100,6 @@ class Preparo(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError) as erro:
                 runpy.run_path(str(Path(__file__).parent / "selar.py"), run_name="__main__")
         self.assertIn("nao-existe", erro.exception.cmd)
-
-
-class Transicao(unittest.TestCase):
-    def rodar(self, fluxo, base_tem):
-        raiz = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        repo, temporario = raiz / "repo", raiz / "temp"
-        repo.mkdir()
-        temporario.mkdir()
-
-        def git(*args):
-            nomes = ("-c", "user.name=a", "-c", "user.email=a@example.com")
-            return subprocess.check_output(["git", *nomes, *args], cwd=repo, text=True).strip()
-
-        def preparo(pasta, dono):
-            arquivo = pasta / "scripts/fabrica/selar.py"
-            arquivo.parent.mkdir(parents=True, exist_ok=True)
-            arquivo.write_text(f"import sys\nprint('{dono}', sys.argv[1])\n")
-
-        git("init", "-q")
-        git("commit", "-qm", "vazio", "--allow-empty")
-        base = git("rev-parse", "HEAD")
-        preparo(repo, "head")
-        git("add", "-A")
-        git("commit", "-qm", "head")
-        cabeca = git("rev-parse", "HEAD")
-        if fluxo == "review":
-            git("checkout", "-q", base)
-        if base_tem:
-            preparo(repo if fluxo == "review" else temporario / "fabrica", "base")
-
-        texto = (FLUXOS / f"agent-{fluxo}.yml").read_text(encoding="utf-8")
-        passo = texto.split("the agent cannot change")[1].split("\n\n")[0]
-        comando = dedent(passo.split("run: |\n")[1])
-        ambiente = {**os.environ, "RUNNER_TEMP": str(temporario), "HEAD_SHA": cabeca, "BASE_REF": "main"}
-        return subprocess.check_output(["bash", "-euc", comando], cwd=repo, env=ambiente, text=True).strip()
-
-    def test_base_com_o_preparo_nunca_usa_o_do_head(self):
-        self.assertEqual("base HEAD", self.rodar("review", True))
-        self.assertEqual("base origin/main", self.rodar("implement-pr", True))
-
-    def test_base_sem_o_preparo_usa_o_do_head(self):
-        self.assertEqual("head HEAD", self.rodar("review", False))
-        self.assertEqual("head origin/main", self.rodar("implement-pr", False))
 
 
 if __name__ == "__main__":
