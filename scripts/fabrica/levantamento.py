@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import subprocess
 import sys
 
@@ -50,6 +51,15 @@ def pr_do_ramo(ramo, gh):
     return achadas[0] if achadas else None
 
 
+def alvo(execucao, log, gh):
+    ramo, titulo = execucao["headBranch"], execucao["displayTitle"]
+    if ramo != "main":
+        return ramo, pr_do_ramo(ramo, gh), False
+    if numero := re.search(r"\bPR_NUMBER: (\d+)", log):
+        return f"#{numero[1]}", json.loads(gh("pr", "view", numero[1], "--json", "labels,body")), False
+    return titulo if "#" in titulo else execucao["url"], None, True
+
+
 def pede_dono(pr):
     if not pr:
         return False
@@ -64,17 +74,16 @@ def ler_falha(execucao, gh):
         log = gh("run", "view", numero, "--log-failed")
     except SemLeitura:
         log = ""
-    ramo = execucao["headBranch"]
-    pr = pr_do_ramo(ramo, gh)
+    chave, pr, sem_pr = alvo(execucao, log, gh)
     return diagnostico.Falha(
         execucao=execucao["url"],
-        pr=execucao["displayTitle"] if ramo == "main" else ramo,
+        pr=chave,
         head=execucao["headSha"],
         log=log,
         atras=atras(execucao, gh) if "Missing required env var" in log else None,
         maquina_caiu=execucao["conclusion"] == "startup_failure",
         pede_dono=pede_dono(pr),
-        sem_pr=ramo == "main",
+        sem_pr=sem_pr,
     )
 
 

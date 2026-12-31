@@ -31,6 +31,8 @@ class Gh:
         self.chamadas.append(argumentos)
         if argumentos[:2] == ("pr", "list"):
             return json.dumps(self.prs)
+        if argumentos[:2] == ("pr", "view"):
+            return json.dumps(self.prs[0] if self.prs else {})
         if argumentos[:2] == ("run", "list"):
             fluxo = argumentos[argumentos.index("--workflow") + 1]
             return json.dumps(self.execucoes.get(fluxo, []))
@@ -106,6 +108,25 @@ class Levantamento(unittest.TestCase):
                 self.assertEqual((lida.sem_pr, lida.pr), (sem_pr, "#5" if sem_pr else ramo))
                 self.assertEqual(any(c[:2] == ("pr", "list") for c in gh.chamadas), not sem_pr)
                 self.assertFalse(lida.maquina_caiu)
+
+    def test_atualizacao_de_ramo_conta_cada_pr_em_separado(self):
+        execucoes = [execucao(n, f"d{n}", headBranch="main", displayTitle="Agent Update Branch") for n in (2, 3, 4)]
+        logs = {
+            "2": "j\tp\t2026-12-31T10:00:00Z   PR_NUMBER: 11\nError: read ECONNRESET",
+            "3": "j\tp\t2026-12-31T10:00:00Z   PR_NUMBER: 12\nError: read ECONNRESET",
+            "4": "Error: read ECONNRESET",
+        }
+        gh = Gh({"agent-update-branch.yml": execucoes}, logs)
+        linhas = lev.levantar("2026-12-28", gh)
+        self.assertEqual([p.destino for _, p in linhas], [d.REPETIR] * 3)
+        self.assertEqual([f.pr for f, _ in linhas], ["#11", "#12", "https://x/runs/4"])
+        self.assertEqual([c[2] for c in gh.chamadas if c[:2] == ("pr", "view")], ["11", "12"])
+
+    def test_atualizacao_de_pr_com_pergunta_vai_para_quem_decide(self):
+        execucoes = [execucao(2, "d", headBranch="main")]
+        gh = Gh({"agent-update-branch.yml": execucoes}, {"2": "  PR_NUMBER: 11\nAutomatic merge failed"})
+        gh.prs = [{"labels": [{"name": "needs-a-human"}], "body": ""}]
+        self.assertEqual(lev.levantar("2026-12-28", gh)[0][1].destino, d.PERGUNTAR)
 
     def test_vale_a_pr_mais_nova_do_ramo(self):
         gh = Gh({}, {})
