@@ -4,5 +4,17 @@
     "codigo": "if pedido != \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):",
     "mutacao": "if pedido < \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):",
     "motivo": "Ali o pedido é mesclar, agent:implement ou agent:review. Os dois últimos começam com a, que vem antes de m: != e < dão o mesmo resultado nos três."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo.py",
+    "codigo": "if acao == \"unlabeled\" and env[\"ETIQUETA\"] not in paradas.PARADAS | {atualiza_aviso.ROTULO}:",
+    "mutacao": "if acao == \"unlabeled\" and env[\"ETIQUETA\"] not in paradas.PARADAS ^ {atualiza_aviso.ROTULO}:",
+    "motivo": "A etiqueta de conflito não está em PARADAS; união e diferença simétrica dão o mesmo conjunto."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo.py",
+    "codigo": "if acao == \"unlabeled\" and env[\"ETIQUETA\"] not in paradas.PARADAS | {atualiza_aviso.ROTULO}:",
+    "mutacao": "if acao >= \"unlabeled\" and env[\"ETIQUETA\"] not in paradas.PARADAS | {atualiza_aviso.ROTULO}:",
+    "motivo": "Nenhuma ação que o fluxo envia vem depois de unlabeled na ordem alfabética."
   }
 ]

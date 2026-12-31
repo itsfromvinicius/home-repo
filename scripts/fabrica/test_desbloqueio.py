@@ -89,6 +89,13 @@ class Desbloqueio(unittest.TestCase):
             self.conferir("teto de rodadas", "chief")
         self.assertEqual(len(self.api.escritas), 1)
 
+    def test_conflito_marcado_nao_ganha_pedido(self):
+        for mergeavel, pede in ((False, False), (None, False), (True, True)):
+            with self.subTest(mergeavel=mergeavel):
+                self.api.pr.update(labels=[dict(name="agent:conflito")], mergeable=mergeavel)
+                self.api.revisoes = []
+                self.assertEqual("agent:review" in self.rodar("freios.yml"), pede)
+
     def test_um_comentario_para_check_conflito_e_resolucao(self):
         self.api.checks[0]["conclusion"] = "failure"
         self.assertFalse(self.rodar())
@@ -326,21 +333,45 @@ class Desbloqueio(unittest.TestCase):
         self.conferir("espera decisão", "dono")
 
     def test_conflito_do_atualizador_mantem_recibo_sem_empilhar(self):
-        with (
-            patch.object(atualiza_pr, "Cliente", return_value=self.api),
-            patch.object(atualiza_pr, "gh") as gh,
-        ):
+        with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh") as gh:
             self.api.rotular("agent:in-progress")
             atualiza_pr.bloquear(12, HEAD, VELHO)
-            gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:blocked")
+            gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:conflito")
             gh.assert_any_call("pr", "edit", "12", "--remove-label", "agent:in-progress")
-            self.assertIn("falha ao atualizar o ramo", gh.call_args.args[-1])
+            self.assertNotIn(paradas.BLOQUEIO, [v for c in gh.call_args_list for v in c.args])
             self.api.rotular(paradas.BLOQUEIO)
         self.api.pr["mergeable"] = False
         self.rodar()
         self.assertEqual(len(self.api.comentarios), 1)
         self.assertIn(atualiza_pr.marca(HEAD, VELHO), self.api.comentarios[0]["body"])
         self.conferir("conflito", "chief")
+
+    def test_conflito_resolvido_depois_da_falha_pede_revisao_sozinho(self):
+        self.api.revisoes = []
+        self.api.rotular("agent:in-progress")
+
+        def editar(*args):
+            nomes = {item["name"] for item in self.api.pr["labels"]}
+            if args[:2] == ("pr", "edit"):
+                nomes = nomes | {args[4]} if args[3] == "--add-label" else nomes - {args[4]}
+                self.api.pr["labels"] = [dict(name=nome) for nome in nomes]
+
+        with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh", editar):
+            atualiza_pr.bloquear(12, HEAD, VELHO)
+        self.assertIn("O que libera: o fim do conflito", self.api.comentarios[0]["body"])
+        self.assertNotIn("CLEAN", self.api.comentarios[0]["body"])
+        self.assertIn("agent:review", self.rodar("synchronize"))
+
+    def test_so_a_saida_do_conflito_pede_a_primeira_revisao_sem_push(self):
+        self.api.pr["labels"] = []
+        self.api.eventos.clear()
+        self.api.revisoes = []
+        with patch.object(passo, "Cliente", return_value=self.api):
+            for nome, pedidos in (("outra", 0), ("agent:in-progress", 0), ("agent:conflito", 1)):
+                with self.subTest(nome=nome):
+                    passo.main(dict(ACAO="unlabeled", ETIQUETA=nome, PR=12, HEAD_SHA=HEAD, LIGADA="true"))
+                    self.assertEqual(self.gh.call_count, pedidos)
+        self.gh.assert_called_once_with("pr", "edit", "12", "--add-label", "agent:review")
 
     def test_parada_humana_com_clean_nunca_sai(self):
         for nomes in ([paradas.PESSOA], [paradas.BLOQUEIO], sorted(paradas.PARADAS)):

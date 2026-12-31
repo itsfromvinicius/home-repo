@@ -28,7 +28,7 @@ Um só destes achados leva o parecer inteiro ao chief:
 
 FINDINGS no head consertado pede outro `agent:implement`, dentro do teto de `laco.py`. Teto esgotado: `agent:blocked`, com o motivo, para o chief.
 
-Achado na conferência posterior ao conserto volta ao robô enquanto houver rodada (`laco.py`). Sem rodada, para no chief com esse motivo.
+Na entrega, `entrega.exigir_conserto_permitido` (código da principal) recusa inteiro o conserto que altera trava ou `.claude/`. `agent-implement` não conta como revisor.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
