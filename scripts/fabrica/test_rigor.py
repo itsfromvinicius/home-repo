@@ -2,7 +2,7 @@ import itertools
 import unittest
 from unittest import mock
 
-from scripts.fabrica import entrada, passo, rigor
+from scripts.fabrica import entrada, passo, rigor, travas
 from scripts.fabrica.test_passo import ACHADO, HEAD, RAMO, VELHO, GitHub, registro
 from scripts.freios.github_api import corpos_em_ordem
 
@@ -156,6 +156,7 @@ class Caminho(unittest.TestCase):
             "scripts/fabrica/passo.py",
             "scripts/fabrica/entrada.py",
             "scripts/freios/x.py",
+            "scripts/mutar/ordem.py",
             "scripts/Freios/x.py",
         )
         casos = (("sem sim", [], False), ("outro head", [com_sim(VELHO)], False), ("com sim", [com_sim()], True))
@@ -176,6 +177,11 @@ class Caminho(unittest.TestCase):
         api.revisoes = [oficial(1), oficial(2)]
         self.rodar(api)
         self.assertIn("falta o sim do dono", self.parada(api))
+
+    def test_crew_de_ramo_do_repo_nao_e_protegido_nem_fora_da_implementacao(self):
+        api = Protegida("scripts/crew_x.py")
+        pr = dict(api.pr, head=dict(api.pr["head"], ref="pi/x"))
+        self.assertFalse(travas.protegida(api, pr, {"arquivos": ["scripts/crew_x.py"]}))
 
     def test_so_os_equivalentes_da_mutacao_nao_pedem_o_sim(self):
         api = Protegida("scripts/mutar/equivalentes.json")

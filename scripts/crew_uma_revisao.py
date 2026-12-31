@@ -225,7 +225,7 @@ def conferir_uma(alvo, entrada, quem):
     revisores = revisoes_no_github(alvo.slug, alvo.numero)
     if not revisores:
         return fabrica
-    if len(revisores) == 1 and not (entrada.get("antes") or entrada.get("segunda")) and toca_a_fabrica(alvo):
+    if not (revisores[1:] or entrada.get("antes") or entrada.get("segunda")) and toca_a_fabrica(alvo):
         return True
     onde = 'o registro "Registro de revisão independente" está na PR no GitHub'
     raise recusa(alvo, "revisor %s" % ", ".join(revisores), onde)

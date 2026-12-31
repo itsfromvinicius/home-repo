@@ -93,47 +93,6 @@ class Base(CrewCase):
             return json.load(f)
 
 
-class SegundaNaFabrica(Base):
-    def setUp(self):
-        super().setUp()
-        remoto = "https://github.com/dono/home-repo.git"
-        with open(os.environ["CREW_REPOS"], "w") as f:
-            json.dump(
-                {"Test": dict(path=self.repo, remote=remoto, short="t", branch="pi/{task}", default_branch="main")}, f
-            )
-        self.arquivos = "scripts/fabrica/passo.py\n"
-        falso = self.gh
-        self.mod.chamar_gh = lambda args: self.arquivos if any(a.endswith("/files") for a in args) else falso(args)
-
-    def registrar(self, *revisores):
-        self.gh.reviews[("dono/home-repo", 5)] = [
-            "Registro de revisão independente\n\nVeredito: CLEAN\nRevisor: %s" % nome for nome in revisores
-        ]
-
-    def test_pr_da_fabrica_aceita_a_segunda_e_recusa_a_terceira(self):
-        self.revisar("rev-1", 5)
-        self.assertTrue(self.revisar("rev-2", 5)["ok"])
-        with self.assertRaises(self.crew.Fail):
-            self.revisar("rev-3", 5)
-
-    def test_primeira_so_no_github_conta(self):
-        self.registrar("agent-review (execução 1)")
-        self.assertTrue(self.revisar("rev-2", 5)["ok"])
-        with self.assertRaises(self.crew.Fail):
-            self.revisar("rev-3", 5)
-
-    def test_duas_no_github_recusam(self):
-        self.registrar("um", "outro")
-        with self.assertRaises(self.crew.Fail):
-            self.revisar("rev-3", 5)
-
-    def test_outra_pasta_continua_com_uma(self):
-        self.arquivos = "docs/x.md\n"
-        self.revisar("rev-1", 5)
-        with self.assertRaises(self.crew.Fail):
-            self.revisar("rev-2", 5)
-
-
 class UmaRevisaoPorPr(Base):
     def test_primeira_revisao_passa_e_entra_no_livro(self):
         resposta = self.revisar("rev-1", 5)

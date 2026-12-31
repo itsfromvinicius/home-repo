@@ -184,5 +184,11 @@
     "codigo": "return (lugar(cliente, pedido.corpo) if estado == ABANDONADO else estado), numero",
     "mutacao": "return (lugar(cliente, pedido.corpo) if estado <= ABANDONADO else estado), numero",
     "motivo": "estado vem de situacao, que só devolve pronto, espera ou abandonado; os outros dois vêm depois de abandonado na ordem alfabética"
+  },
+  {
+    "arquivo": "scripts/fabrica/passo.py",
+    "codigo": "if pedido != \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, \"\" if segunda else None)):",
+    "mutacao": "if pedido < \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, \"\" if segunda else None)):",
+    "motivo": "Ali o pedido é mesclar, agent:implement ou agent:review. Os dois últimos começam com a, que vem antes de m: != e < dão o mesmo resultado nos três."
   }
 ]
