@@ -16,10 +16,11 @@ from scripts.freios.registro_da_pr import (
     falta_da_prova,
     grave,
     pr_lida,
+    sim_registrado,
     veredito_que_reprova,
     veto,
 )
-from scripts.freios.registro_texto import linhas_que_valem, valores_de
+from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
 
 PASSAGEIRA = "passageira"
 RAMO_ATRASADO = "ramo atrasado"
@@ -32,6 +33,9 @@ SEM_REGISTRO = "CLEAN sem registro ou prova"
 SEM_SIM = "aprovação do dono pendente"
 DESCONHECIDA = "desconhecida"
 SEM_COMMIT = "agente terminou sem commit"
+TEMPO = "tempo esgotado"
+NAO_GRAVADO = "trabalho não gravado"
+CANCELADA = "execução cancelada"
 
 DESTINOS = {
     PASSAGEIRA: "repetir uma vez no mesmo commit",
@@ -45,10 +49,14 @@ DESTINOS = {
     SEM_SIM: "pergunta curta ao dono, com o que não foi provado",
     DESCONHECIDA: "parar e avisar o chief com o log",
     SEM_COMMIT: "parar e avisar o chief com o log",
+    TEMPO: "repetir uma vez; se voltar, chief",
+    NAO_GRAVADO: "repetir uma vez; se voltar, chief",
+    CANCELADA: "não repetir; o chief confere quem ou o que cancelou",
 }
 
 ATUALIZACAO = "Run update-branch.ts"
 REVISAO = "Review the pull request"
+DO_AGENTE = {"Build the ticket", "Fix the pull request", REVISAO, "Explore"}
 
 
 class Execucao(NamedTuple):
@@ -58,6 +66,7 @@ class Execucao(NamedTuple):
     passos: frozenset
     log: str
     em_dia: bool = False
+    avisos: tuple = ()
 
 
 class Diagnostico(NamedTuple):
@@ -113,6 +122,24 @@ def variavel_ausente(textos):
         return achar([quebra.erro.string], r"^KeyError: '[A-Z][A-Z0-9_]+'$")
 
 
+AVISOS_DO_GITHUB = (
+    (CANCELADA, "por-pessoa", r"^The run was canceled by @"),
+    (CANCELADA, "pela-fila", r"^Canceling since a higher priority waiting request"),
+    (TEMPO, "prazo-do-job", r"^The job has exceeded the maximum execution time"),
+)
+
+
+def interrompida(execucao, textos):
+    for causa, chave, padrao in AVISOS_DO_GITHUB:
+        if prova := achar(execucao.avisos, padrao):
+            return Diagnostico(causa, chave, prova)
+    prazo = r"^##\[error\]Process completed with exit\scode\s(124|137)\b"
+    if execucao.passos & DO_AGENTE and (prova := achar(textos, prazo)):
+        return Diagnostico(TEMPO, "prazo-do-agente", prova)
+    if prova := achar(textos, r"^##\[error\]The (agent|review) left uncommitted changes"):
+        return Diagnostico(NAO_GRAVADO, "sem-gravar", prova)
+
+
 def atrasado(execucao, textos):
     if not execucao.evento.startswith("pull_request"):
         return None
@@ -158,8 +185,9 @@ def reprovado(execucao, textos):
 
 REDE_NO_GIT_OU_GH = (
     r"^(fatal|error): .*(Could not resolve host|RPC failed|returned error: (429|502|503|504))"
-    r"|^(gh: .*)?HTTP (429|502|503|504)|^error connecting to api\.github\.com"
+    r"|^gh: .*HTTP (429|502|503|504)|^error connecting to api\.github\.com"
 )
+REDE_NO_COMANDO = rf"{REDE_NO_GIT_OU_GH}|^HTTP (429|502|503|504): "
 REDE_NA_EXCECAO = (
     r"URLError: <urlopen error|HTTP Error (429|502|503|504)\b"
     r"|^(\w+\.)*(Connection\w*Error|TimeoutError|RemoteDisconnected|gaierror)\b"
@@ -169,14 +197,14 @@ GIT_OU_GH = r"CalledProcessError: Command '(\[')?(git|gh)[' ]"
 ERRO_DO_COMANDO = r"^(fatal|error|gh|GraphQL|HTTP \d+): |^error connecting to |^\s*! \["
 SO_CONSEQUENCIA = (
     r"^(fatal|error): (the remote end hung up|early EOF|failed to push some refs"
-    r"|fetch-pack: invalid index-pack output|index-pack failed|could not fetch )"
+    r"|fetch-pack: invalid index-pack output|index-pack failed|could not fetch |\d+ bytes of body are still expected)"
 )
 RECUSA = (
     r"\b(o GitHub respondeu|HTTP Error) (401|403|500)\b|^(gh: .*\()?HTTP (401|403|500)\b"
-    r"|^(gh|GraphQL): .*(rate limit|Resource not accessible)"
+    r"|^gh: .*(rate limit|Resource not accessible)|^GraphQL: (?!Could not resolve to )"
 )
 MOTIVOS_DA_RECUSA = (
-    (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit"),
+    (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit|submitted too quickly"),
     (DECISAO, "permissao-no-github", rf"{SEM_PERMISSAO}$|Resource not accessible"),
     (DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo", ""),
 )
@@ -200,7 +228,7 @@ def ultimo_erro_do_comando(quebra):
 def rede_na_raiz(quebra):
     if re.search(REDE_NA_EXCECAO, quebra.raiz):
         return quebra.raiz.strip()[:200]
-    return achar(ultimo_erro_do_comando(quebra), REDE_NO_GIT_OU_GH)
+    return achar(ultimo_erro_do_comando(quebra), REDE_NO_COMANDO)
 
 
 def recusa_do_github(quebra):
@@ -264,6 +292,7 @@ def sem_commit(execucao, textos):
 
 PESSOA_ANTES_DO_AUTOMATICO = (
     decisao,
+    interrompida,
     atrasado,
     defeito,
     conflito,
@@ -297,6 +326,18 @@ def ramo_em_dia(dados, gh):
     return atras.strip() == "0"
 
 
+def avisos_dos_cancelados(jobs, gh):
+    avisos = []
+    for job in jobs:
+        if job.get("conclusion") == "cancelled":
+            try:
+                lidos = gh("api", f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations")
+            except subprocess.CalledProcessError:
+                continue
+            avisos += [item["message"] for item in json.loads(lidos)]
+    return tuple(avisos)
+
+
 def ler(numero, tentativa=None, gh=estado.gh):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
     dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs"))
@@ -305,8 +346,9 @@ def ler(numero, tentativa=None, gh=estado.gh):
     )
     log = gh(*alvo, "--log-failed") if dados["jobs"] else ""
     falta_variavel = re.search(r"Missing required env var|KeyError: '[A-Z]", log)
+    avisos = avisos_dos_cancelados(dados["jobs"], gh)
     em_dia = bool(falta_variavel) and ramo_em_dia(dados, gh)
-    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia)
+    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia, avisos)
 
 
 def nasceu_em_conflito(cliente, pr, dados):
@@ -364,10 +406,19 @@ def falta_para_mesclar(cliente, pr, dados):
         return Diagnostico(SEM_REGISTRO, "registro-pendente", mensagem.splitlines()[0])
 
 
+def pedido_no_corpo(dados):
+    registros, head = dados["registros"], dados["head"]
+    if not do_head_de(com_veredito(registros), head) or any(sim_registrado(r, head) for r in registros):
+        return None
+    corpo = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
+    if any(igual(valor, "sim") for valor in valores_de(corpo, "Exige pessoa")):
+        return "o corpo da PR diz Exige pessoa: sim"
+
+
 def espera_pessoa(dados):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
-    return laco.pergunta(dados) or falta_o_sim(dados) or rigor.pede_pessoa(dados["registros"], dados["head"])
+    return laco.pergunta(dados) or pedido_no_corpo(dados) or rigor.pede_pessoa(dados["registros"], dados["head"])
 
 
 def parada_conhecida(cliente, pr, dados):

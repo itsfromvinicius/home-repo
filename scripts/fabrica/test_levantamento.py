@@ -61,14 +61,18 @@ class Levantamento(unittest.TestCase):
     def test_junta_os_quatro_fluxos_em_ordem_de_hora_e_so_o_que_falhou(self):
         gh = Gh(
             {
-                "agent-implement.yml": [execucao(3), execucao(9, conclusao="success")],
+                "agent-implement.yml": [
+                    execucao(3),
+                    execucao(9, conclusao="success"),
+                    execucao(8, conclusao="skipped"),
+                ],
                 "agent-implement-pr.yml": [execucao(4, conclusao="cancelled")],
                 "agent-review.yml": [execucao(1)],
                 "agent-update-branch.yml": [execucao(2, conclusao="startup_failure")],
             }
         )
         linhas = lv.levantar("2026-12-28", gh)
-        self.assertEqual([1, 2, 3], [item["databaseId"] for item, _ in linhas])
+        self.assertEqual([1, 2, 3, 4], [item["databaseId"] for item, _ in linhas])
         self.assertEqual("agent-update-branch.yml", linhas[1][0]["fluxo"])
         self.assertIn(">=2026-12-28", gh.pedidos[0])
 
