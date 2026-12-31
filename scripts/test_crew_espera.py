@@ -336,6 +336,18 @@ class RelatorioAntigo(Fila):
     def test_sem_processo_vivo_avisa(self):
         self.assertTrue(self.parado(self.com_ordem_depois_do_relatorio()))
 
+    def test_a_mesa_diz_que_o_relatorio_e_anterior_a_ordem(self):
+        meta = self.com_ordem_depois_do_relatorio()
+        mesa = self.crew.module("crew_mesa_texto")
+        with mock.patch.object(self.crew, "has_own_commit", return_value=False):
+            snap = self.crew.snapshot(meta, False, 20)
+        self.assertEqual(mesa.grupo_de(meta, snap, []), "trouble")
+        self.assertIn("o relatório é anterior", mesa.por_que(dict(meta, _snap=snap)))
+        os.remove(meta["report"])
+        with mock.patch.object(self.crew, "has_own_commit", return_value=False):
+            snap = self.crew.snapshot(meta, False, 20)
+        self.assertEqual(mesa.por_que(dict(meta, _snap=snap)), "parou sem relatório e sem pedir decisão")
+
     def test_ordem_recente_ainda_tem_prazo(self):
         self.assertFalse(self.parado(self.com_ordem_depois_do_relatorio(5)))
 

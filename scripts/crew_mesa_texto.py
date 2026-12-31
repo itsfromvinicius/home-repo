@@ -20,6 +20,10 @@ def por_que(m):
             snap["stalled"] and snap["state"] != "idle",
             lambda: "sem progresso há mais de %d min (a tela e os commits não mudaram)" % PARADO_HA,
         ),
+        (
+            snap["stalled"] and snap.get("relatorio_antigo"),
+            lambda: "parou sem responder à última ordem: o relatório é anterior a ela",
+        ),
     )
     return next((texto() for vale, texto in motivos if vale), "parou sem relatório e sem pedir decisão")
 
