@@ -43,7 +43,7 @@ def executar(raiz, args, no_actions):
             raise remoto.Falhou(f"fatia inválida: {args.fatia}") from erro
         return _gravar(args, aqui.rodar(raiz, args.base, limites=limites))
     dados, codigo = aqui.planejar(raiz, args.base)
-    if not codigo or dados["problemas"]:
+    if not aqui.mediveis(dados):
         return dados
     opcoes = [f"--{nome} {valor}" for nome, valor in (("prazo", args.prazo), ("processos", args.processos)) if valor]
     ganchos = remoto.Ganchos(lambda aviso: print(aviso, flush=True))
