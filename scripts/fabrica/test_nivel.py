@@ -63,6 +63,8 @@ class SomarTeste(unittest.TestCase):
 
     def test_o_que_enfraquece_ou_deixa_duvida_e_afrouxamento(self):
         casos = {
+            "classe de teste apagada": ANTES[: ANTES.index("class Caso")],
+            "último bloco apagado": ANTES[: ANTES.index("if __name__")],
             "teste retirado": ANTES.replace("    def test_um(self):\n" + METODO, "    pass\n"),
             "asserção trocada": ANTES.replace("assertEqual(f(), LIMITE)", "assertTrue(True)"),
             "linha somada no teste": ANTES.replace(METODO, "        return\n" + METODO),
