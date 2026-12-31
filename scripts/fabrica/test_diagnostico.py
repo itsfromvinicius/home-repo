@@ -35,7 +35,7 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.TETO: "revisão independente fora do robô",
             d.SEM_REGISTRO: "quem prova e registra",
             d.SEM_SIM: "pergunta curta ao dono",
-            d.SEM_COMMIT: "avisar o chief",
+            d.SEM_COMMIT: "agente que só lê",
             d.TEMPO: "repetir uma vez",
             d.NAO_GRAVADO: "repetir uma vez",
             d.CANCELADA: "não repetir",

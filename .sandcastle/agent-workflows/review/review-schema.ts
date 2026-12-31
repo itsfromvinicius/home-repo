@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { ownerAreas } from "../shared/owner-areas";
 
 const result = z.enum(["PASS", "CHANGES REQUESTED"]);
 
@@ -6,16 +7,7 @@ export const mustFix = ({ repetition, danger }: { repetition: number; danger: nu
   repetition * danger >= 5 || danger === 5;
 
 const ownerDecision = z.strictObject({
-  area: z.enum([
-    "dinheiro",
-    "publicação",
-    "segredo",
-    "permissão",
-    "ação sem volta",
-    "regra de mescla",
-    "skill novo",
-    "produto",
-  ]),
+  area: z.enum(ownerAreas),
   question: z
     .string()
     .regex(/^[^?\n]+\?$/)

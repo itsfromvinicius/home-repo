@@ -11,7 +11,15 @@ from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ler_pr
 
 POR_COMMIT = 1
-POR_PR = {d.PASSAGEIRA: 3, d.RAMO_ATRASADO: 1, d.CONFLITO: 2, d.REPROVADO: 2, d.TEMPO: 1, d.NAO_GRAVADO: 1}
+POR_PR = {
+    d.PASSAGEIRA: 3,
+    d.RAMO_ATRASADO: 1,
+    d.CONFLITO: 2,
+    d.REPROVADO: 2,
+    d.TEMPO: 1,
+    d.NAO_GRAVADO: 1,
+    d.SEM_COMMIT: 1,
+}
 
 SIM_OU_NAO = {"sim": True, "nao": False}
 

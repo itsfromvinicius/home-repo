@@ -28,6 +28,7 @@ GRAVES = (
     "scripts/fabrica/estado.py",
     "scripts/fabrica/fila.py",
     "scripts/fabrica/laco.py",
+    "scripts/fabrica/laudo.py",
     "scripts/fabrica/ligar.py",
     "scripts/fabrica/ligar_agente.py",
     "scripts/fabrica/lista.json",

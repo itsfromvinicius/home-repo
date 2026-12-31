@@ -68,9 +68,12 @@ jobs:
         if: steps.reserva.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.event.pull_request.number }}
+          ARQUIVO: /tmp/pr-feedback.md
         run: |
           python3 -m scripts.fabrica.entrada spec
           python3 -m scripts.fabrica.retorno conserto
+          python3 -m scripts.fabrica.laudo anexar
 
       - name: Hand them to the implementer
         if: steps.reserva.outputs.liberado

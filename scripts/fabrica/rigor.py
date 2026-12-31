@@ -24,6 +24,7 @@ TRAVAS = (
     "scripts/fabrica/recibo.py",
     "scripts/fabrica/tentativas.py",
     "scripts/fabrica/destravar.py",
+    "scripts/fabrica/laudo.py",
     "scripts/fabrica/vermelho.py",
 )
 FORA_DO_CONSERTO = (*TRAVAS, ".claude/")

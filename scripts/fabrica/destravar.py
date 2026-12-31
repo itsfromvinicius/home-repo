@@ -154,10 +154,14 @@ def anotar(contexto, nova, motivo, volta):
     texto = explicar(contexto, nova, motivo, volta)
     if motivo or nova.achado.causa not in REPETE:
         nova = nova._replace(achado=nova.achado._replace(travada=True))
+    gravar(contexto, nova, texto, volta)
+    return nova
+
+
+def gravar(contexto, nova, texto, volta):
     marca = f"<!-- fabrica:volta {volta.isoformat()} -->"
     corpo = f"{tentativas.recibo(nova)}\n{marca}\n{texto}\n\n{entrada.AVISO}"
     contexto.cliente.pedir("POST", f"issues/{nova.pr}/comments", {"body": corpo})
-    return nova
 
 
 def classificar(contexto, parada, historico):

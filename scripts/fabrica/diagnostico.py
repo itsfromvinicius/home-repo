@@ -48,7 +48,7 @@ DESTINOS = {
     SEM_REGISTRO: "pedir a quem prova e registra; não é defeito da PR",
     SEM_SIM: "pergunta curta ao dono, com o que não foi provado",
     DESCONHECIDA: "parar e avisar o chief com o log",
-    SEM_COMMIT: "parar e avisar o chief com o log",
+    SEM_COMMIT: "pedir o diagnóstico a um agente que só lê",
     TEMPO: "repetir uma vez; se voltar, chief",
     NAO_GRAVADO: "repetir uma vez; se voltar, chief",
     CANCELADA: "não repetir; o chief confere quem ou o que cancelou",

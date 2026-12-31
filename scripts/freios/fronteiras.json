@@ -24,6 +24,7 @@
     ".sandcastle/agent-workflows/shared": [
       "common.ts",
       "extraction-prompt.ts",
+      "owner-areas.ts",
       "run-with-extraction.ts"
     ],
     "scripts/aprender": [
