@@ -13,6 +13,7 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 
 - Execução cancelada só ganha causa pelo aviso do GitHub no job: cancelada por pessoa ou pela fila não repete; prazo do job conta como tempo esgotado. Sem aviso, fica desconhecida.
 - Tempo esgotado e mudança deixada sem commit repetem uma vez.
+- Código 137 é processo morto à força (`morto-a-forca`): confira memória além do prazo. A frase de mudança sem commit só vale no passo que confere o commit.
 
 ## PR parada
 
@@ -44,4 +45,30 @@ Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depo
 
 Os limites estão em `scripts/fabrica/tentativas.py`: a mesma falha duas vezes seguidas na PR não repete, há uma tentativa automática por causa e commit, e um teto por causa e PR. Esgotado, o destino é o chief. Issue não tem commit: repete uma vez por causa.
 
-`python -m scripts.fabrica.tentativas <PR ou issue> <execução>:<tentativa>` imprime destino, limite aplicado e recibo. Histórico: recibos na primeira linha dos comentários do `github-actions[bot]`; sobrevive a reinício. A gravação chega com a ação automática.
+`python -m scripts.fabrica.tentativas <PR ou issue> <execução>:<tentativa>` mostra o destino, o limite e o recibo. Recibos ficam na primeira linha dos comentários do `github-actions[bot]` e resistem a reinício. Cada um leva o SHA da execução, mesmo que a PR já tenha outro.
+
+## Ação automática (desligada)
+
+Quem comanda é a variável `FABRICA_DESTRAVA`, que só o dono altera:
+
+| Valor | Efeito |
+|---|---|
+| vazia ou `desligada` | nenhum |
+| `comenta` | um comentário por parada com a ação prevista; etiqueta e tentativas intactas |
+| `ligada` | executa a ação |
+
+Depende também de `FABRICA_AGENTES` e `FABRICA_REVISAO`.
+
+`agent-destrava.yml` roda quando Implement, Review ou Fix falha e a cada dez minutos, sempre com código da principal e sem modelo. `scripts/fabrica/destravar.py`:
+
+- só trata `agent:blocked` posto pelo job `finish` de uma execução que falhou, há até 24 horas. Bloqueio de pessoa, `needs-a-human`, `do-not-merge`, `agent:chief`, rascunho e PR fechada ficam como estão;
+- comenta causa, chave e link da execução, sem copiar linha do log;
+- grava o recibo antes de agir, então uma queda no meio não repete a tentativa;
+- repete `passageira`, `tempo esgotado` e `trabalho não gravado` uma vez. Cota espera a hora do aviso ou cinco horas; limite do GitHub espera uma hora;
+- em `ramo atrasado`, atualiza o ramo e pede o trabalho na varredura seguinte, se o commit novo for só essa atualização;
+- relê o estado antes de trocar a etiqueta. Issue volta pela fila; PR respeita o teto diário;
+- nas outras causas, ou esgotada a tentativa, comenta uma vez motivo, quem resolve, próxima ação e o que libera (`decisao.py`).
+
+Execução que a Fábrica repete não gasta rodada da PR; os limites de `tentativas.py` valem no lugar.
+
+`scripts/fabrica/vermelho.py` usa a mesma variável: check de código reprovado pela própria PR vai direto a `agent:implement`, sem passar por `agent:blocked`. PR que espera pessoa, que o robô não pode consertar ou sem rodada segue como antes.

@@ -1,11 +1,21 @@
 import collections
 import os
 import subprocess
-import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, estado, historico_paradas, laco, paradas, porteiro, rigor, travas
+from scripts.fabrica import (
+    entrada,
+    estado,
+    historico_paradas,
+    laco,
+    paradas,
+    porteiro,
+    rigor,
+    travas,
+    vermelho,
+)
+from scripts.fabrica.puro import merge_puro
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -58,24 +68,6 @@ def pr_do_ramo(cliente, ramo):
     if len(abertas) != 1 or abertas[0]["head"]["ref"] != ramo or not autorizada(cliente, abertas[0]):
         return None
     return abertas[0]["number"]
-
-
-def merge_puro(pr, anterior):
-    head = pr["head"]["sha"]
-    base = pr["base"].get("sha")
-    if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (head, anterior, base)):
-        return False
-
-    def git(*args):
-        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
-
-    try:
-        git("fetch", "--no-tags", "--no-recurse-submodules", "origin", f"refs/pull/{int(pr['number'])}/head")
-        if git("show", "-s", "--format=%P", head) != f"{anterior} {base}":
-            return False
-        return git("merge-tree", "--write-tree", anterior, base) == git("show", "-s", "--format=%T", head)
-    except subprocess.CalledProcessError:
-        return False
 
 
 def desarmar(pr, motivo):
@@ -321,7 +313,8 @@ def bloquear(cliente, pr, motivo, acao):
 
 
 def concluir(cliente, pr, dados, acao):
-    pedido, segunda = travar(cliente, pr, dados, decidir(pr, dados, acao))
+    decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
+    pedido, segunda = travar(cliente, pr, dados, decidido)
     alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
     if isinstance(pedido, Bloqueio):
         return bloquear(cliente, pr, pedido.motivo, acao)

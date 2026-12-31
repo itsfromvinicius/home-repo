@@ -59,6 +59,7 @@ jobs:
           CONCLUSAO: ${{ github.event.workflow_run.conclusion }}
           ANTES: ${{ github.event.before }}
           ETIQUETA: ${{ github.event.label.name }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           LIGADA: ${{ vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada' }}
           ATOR: ${{ github.event.sender.login }}
           ATOR_ID: ${{ github.event.sender.id }}

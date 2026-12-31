@@ -71,10 +71,11 @@ class Custo(unittest.TestCase):
     def test_por_pr_nao_detalha_o_lote_inteiro_depois_do_teto(self):
         self.dia([True] * 80)
         cliente = Mock()
+        cliente.todas.return_value = []
         cliente.pedir.side_effect = lambda _, rota: (
             dict(workflow_runs=self.runs) if "workflows/" in rota else self.gh(rota)
         )
-        motivo = entrada.teto_da_pr(cliente, dict(head=dict(ref="r")), "agent:review", "0")
+        motivo = entrada.teto_da_pr(cliente, dict(number=7, head=dict(ref="r")), "agent:review", "0")
         self.assertIn("teto", motivo)
         self.assertLessEqual(self.jobs, 2 * laco.VOLTAS)
 

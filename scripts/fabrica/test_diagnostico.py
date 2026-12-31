@@ -303,7 +303,13 @@ class PadroesEChaves(unittest.TestCase):
 class Leitura(unittest.TestCase):
     def test_le_so_o_passo_que_falhou_e_anota(self):
         passos = [{"name": "Checkout", "conclusion": "success"}, {"name": d.REVISAO, "conclusion": "failure"}]
-        dados = {"event": "pull_request", "headBranch": "pi/x", "conclusion": "failure", "jobs": [{"steps": passos}]}
+        dados = {
+            "event": "pull_request",
+            "headBranch": "pi/x",
+            "headSha": "a",
+            "conclusion": "failure",
+            "jobs": [{"steps": passos}],
+        }
         dados.update(headSha="abc", createdAt="2026-12-31T00:00:00Z")
         pedidos = []
 
@@ -324,12 +330,18 @@ class Leitura(unittest.TestCase):
     def test_passo_cancelado_ou_pulado_nao_conta_como_falho(self):
         conclusoes = ("cancelled", "skipped", "success", "failure")
         passos = [{"name": nome, "conclusion": nome} for nome in conclusoes]
-        dados = {"event": "push", "headBranch": "main", "conclusion": "failure", "jobs": [{"steps": passos}]}
+        dados = {
+            "event": "push",
+            "headBranch": "main",
+            "headSha": "a",
+            "conclusion": "failure",
+            "jobs": [{"steps": passos}],
+        }
         lida = d.ler(7, gh=lambda *args: "" if "--log-failed" in args else json.dumps(dados))
         self.assertEqual(frozenset({"failure"}), lida.passos)
 
     def test_linha_de_comando_anota_cada_execucao_pedida(self):
-        dados = {"event": "push", "headBranch": "main", "conclusion": "startup_failure", "jobs": []}
+        dados = {"event": "push", "headBranch": "main", "headSha": "a", "conclusion": "startup_failure", "jobs": []}
         with (
             patch("scripts.fabrica.estado.gh", lambda *args: json.dumps(dados)),
             patch.object(sys, "argv", ["diagnostico", "7"]),
@@ -342,6 +354,12 @@ class Leitura(unittest.TestCase):
         self.assertTrue(saida.getvalue().startswith("7 | defeito da Fábrica | "))
 
     def test_workflow_recusado_nao_tem_log_para_pedir(self):
-        dados = {"event": "pull_request_target", "headBranch": "pi/x", "conclusion": "startup_failure", "jobs": []}
+        dados = {
+            "event": "pull_request_target",
+            "headBranch": "pi/x",
+            "headSha": "a",
+            "conclusion": "startup_failure",
+            "jobs": [],
+        }
         lida = d.ler(7, gh=lambda *args: json.dumps(dados) if "--json" in args else self.fail("pediu log"))
         self.assertEqual(("", frozenset()), (lida.log, lida.passos))

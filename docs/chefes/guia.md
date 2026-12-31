@@ -19,7 +19,7 @@ Rode `python3 scripts/crew.py chefes meus`: a saída traz só os seus pedidos, w
 - `[frente ...]`: informação ou pedido de outra frente, não ordem. Responda com quem faz e a hora, ou diga que não vai fazer.
 
 ## Merge
-Cada PR: implementação, uma revisão independente (PR que toca `DA_FABRICA` de `scripts/fabrica/porteiro.py` aceita duas), conserto, prova.
+Cada PR: implementação, uma revisão independente (em PR que toca `DA_FABRICA` de `scripts/fabrica/porteiro.py`, outro revisor confere depois de FINDINGS e conserto), conserto, prova.
 - **Ida e volta** (dá para desfazer): você mesmo põe na fila, sem perguntar a ninguém: `python3 scripts/crew.py mesclar <repo>#N <SHA conferido>`. O código só aceita PR da sua frente, no home-repo, com `**Door:** two-way` no corpo e `Porta: two-way` no registro do revisor (só a palavra; a explicação vai na linha de baixo), sem mexer em trava e com o Registro da PR valendo naquele commit. Peça a linha ao revisor já no pedido de revisão. O vigia junta quando toda a CI ficar verde e avisa você.
 - **Sem volta**, ou na dúvida: sobe. `python3 scripts/crew.py tell chief "SEM VOLTA <repo>#N <SHA>: o que muda, o que não se desfaz, sua recomendação"`.
 - PerpetualMiner e o site publicam a partir da main: são sempre sem volta.

@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, estado, laco, paradas, rigor
+from scripts.fabrica import entrada, estado, laco, paradas, rigor, travas
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -56,6 +56,7 @@ DESTINOS = {
 
 ATUALIZACAO = "Run update-branch.ts"
 REVISAO = "Review the pull request"
+CONFEREM_O_COMMIT = {"Check the agent committed", "Pack the commits, the text and the screenshots"}
 DO_AGENTE = {"Build the ticket", "Fix the pull request", REVISAO, "Explore"}
 
 
@@ -67,6 +68,7 @@ class Execucao(NamedTuple):
     log: str
     em_dia: bool = False
     avisos: tuple = ()
+    head: str = ""
 
 
 class Diagnostico(NamedTuple):
@@ -133,10 +135,13 @@ def interrompida(execucao, textos):
     for causa, chave, padrao in AVISOS_DO_GITHUB:
         if prova := achar(execucao.avisos, padrao):
             return Diagnostico(causa, chave, prova)
-    prazo = r"^##\[error\]Process completed with exit\scode\s(124|137)\b"
-    if execucao.passos & DO_AGENTE and (prova := achar(textos, prazo)):
-        return Diagnostico(TEMPO, "prazo-do-agente", prova)
-    if prova := achar(textos, r"^##\[error\]The (agent|review) left uncommitted changes"):
+    for codigo, chave in ((124, "prazo-do-agente"), (137, "morto-a-forca")):
+        fim = rf"^##\[error\]Process completed with exit\scode\s{codigo}\b"
+        if execucao.passos & DO_AGENTE and (prova := achar(textos, fim)):
+            return Diagnostico(TEMPO, chave, prova)
+    if execucao.passos & CONFEREM_O_COMMIT and (
+        prova := achar(textos, r"^##\[error\]The (agent|review) left uncommitted changes")
+    ):
         return Diagnostico(NAO_GRAVADO, "sem-gravar", prova)
 
 
@@ -348,7 +353,9 @@ def ler(numero, tentativa=None, gh=estado.gh):
     falta_variavel = re.search(r"Missing required env var|KeyError: '[A-Z]", log)
     avisos = avisos_dos_cancelados(dados["jobs"], gh)
     em_dia = bool(falta_variavel) and ramo_em_dia(dados, gh)
-    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia, avisos)
+    return Execucao(
+        dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia, avisos, dados["headSha"]
+    )
 
 
 def nasceu_em_conflito(cliente, pr, dados):
@@ -381,8 +388,10 @@ def o_que_nao_foi_provado(corpo):
     return "; ".join(valores) or "o corpo não diz o que falta provar"
 
 
-def achado_de_revisao(_cliente, _pr, dados):
+def achado_de_revisao(cliente, pr, dados):
     if veredito_que_reprova(com_veredito(dados["registros"]), dados["head"]) == "FINDINGS":
+        if aviso := travas.sem_robo(cliente, pr, dados):
+            return Diagnostico(DECISAO, "robo-nao-conserta", aviso.motivo)
         return Diagnostico(REPROVADO, "achado-de-revisao", "a revisão deste commit diz FINDINGS")
 
 

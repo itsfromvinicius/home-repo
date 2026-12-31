@@ -1,6 +1,7 @@
 import datetime as dt
 import logging
 import re
+from http.client import HTTPException
 from typing import NamedTuple
 
 from scripts.fabrica import medicao
@@ -94,7 +95,7 @@ def completar(cliente, env):
         return
     try:
         completar_recentes(cliente, f"issues/{env['PR']}")
-    except ErroDoGitHub as erro:
+    except (ErroDoGitHub, OSError, HTTPException) as erro:
         logging.warning("Não conferi o histórico da PR #%s: %s", env["PR"], erro)
 
 

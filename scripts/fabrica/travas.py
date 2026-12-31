@@ -11,6 +11,11 @@ TRAVAS = (
     "scripts/fabrica/passo.py",
     "scripts/fabrica/entrada.py",
     "scripts/fabrica/laco.py",
+    "scripts/fabrica/puro.py",
+    "scripts/fabrica/recibo.py",
+    "scripts/fabrica/tentativas.py",
+    "scripts/fabrica/destravar.py",
+    "scripts/fabrica/vermelho.py",
 )
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
@@ -71,7 +76,7 @@ def conferir(cliente, pr, dados):
             "chief",
             f"Falta o sim do dono. {PEDIR_SIM} {acao}" if sem_sim else acao,
         )
-    if rigor.falta_da_segunda(dados["registros"], nomes, head, dados["autor"]):
+    if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
     if sem_sim:
         return paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", PEDIR_SIM)

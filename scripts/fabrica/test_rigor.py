@@ -86,19 +86,24 @@ class Caminho(unittest.TestCase):
         self.assertIn(DA_FABRICA, aviso)
         self.assertIn("Quem resolve: chief", aviso)
 
-    def test_fabrica_limpa_pede_a_segunda_revisao_no_mesmo_head(self):
+    def test_fabrica_limpa_mescla_com_uma_revisao(self):
+        chamadas = self.rodar(Protegida(DA_FABRICA))
+        self.assertIn(ARMA, chamadas)
+        self.assertEqual([], self.etiquetas(chamadas))
+
+    def test_quem_achou_nao_aprova_o_conserto(self):
         api = Protegida(DA_FABRICA)
         api.revisado = HEAD
+        api.revisoes = [oficial(1, head=VELHO, achado=ACHADO), oficial(1)]
         chamadas = self.rodar(api)
         self.assertEqual(["agent:review"], self.etiquetas(chamadas))
         self.assertNotIn(ARMA, chamadas)
-        api.revisoes.append(oficial(1))
-        self.assertEqual(["agent:review"], self.etiquetas(self.rodar(api)))
         api.revisoes.append(oficial(2))
         self.assertIn(ARMA, self.rodar(api))
 
-    def test_segunda_revisao_respeita_o_teto(self):
+    def test_nova_revisao_respeita_o_teto(self):
         api = Protegida(DA_FABRICA)
+        api.revisoes = [oficial(1, head=VELHO, achado=ACHADO), oficial(1)]
         api.execucoes["agent-review.yml"] = ["success"] * 4
         self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
         self.assertIn("teto de rodadas", self.parada(api))

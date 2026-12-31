@@ -4,8 +4,6 @@ from scripts.fabrica import porteiro
 from scripts.freios.registro_da_pr import com_veredito, do_head_de, sim_registrado, textos_do_registro
 from scripts.freios.registro_texto import igual, valores_de
 
-REVISORES = 2
-
 
 def da_fabrica(nomes):
     return any(porteiro.reservado(nome, conserto=True) for nome in nomes)
@@ -31,13 +29,12 @@ def revisoes_independentes(registros, autor):
                 yield revisor.lower(), dele, vereditos
 
 
-def falta_da_segunda(registros, nomes, head, autor):
+def falta_independente(registros, nomes, head, autor):
     if not da_fabrica(nomes):
         return False
     revisoes = list(revisoes_independentes(registros, autor))
-    if len({revisor for revisor, *_ in revisoes}) < REVISORES:
-        return True
-    return revisoes[-1][1:] != (head, {"CLEAN"})
+    acharam = {revisor for revisor, _, vereditos in revisoes if "FINDINGS" in vereditos}
+    return not revisoes or revisoes[-1][1:] != (head, {"CLEAN"}) or revisoes[-1][0] in acharam
 
 
 def pede_pessoa(registros, head):

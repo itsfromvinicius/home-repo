@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch, Mock
 
-from scripts.fabrica import passo, entrada
+from scripts.fabrica import passo, puro, entrada
 from scripts.fabrica.test_passo import HEAD, REPO, RAMO, VELHO, GitHub, registro, ACHADO, SEM_PROVA, PROVA_DEPOIS
 from scripts.freios import registro_da_pr as regra
 from scripts.freios.github_api import ErroDoGitHub, registro_datado
@@ -104,14 +104,14 @@ class Ciclo(unittest.TestCase):
             (HEAD, "igual", False),
         ]:
             saidas = [Mock(stdout=s) for s in ("", pais, "igual", arvore)]
-            with patch.object(passo.subprocess, "run", side_effect=saidas):
+            with patch.object(puro.subprocess, "run", side_effect=saidas):
                 self.assertEqual(esperado, passo.merge_puro(self.api.pr, HEAD))
 
     def sincronizar_merge_puro(self):
         self.api.pr["auto_merge"] = True
         self.gh.side_effect = self.desligar_auto
         env = dict(ACAO="synchronize", PR="12", ATOR="dono", ATOR_ID="1", ANTES="c" * 40, HEAD_SHA=HEAD, LIGADA="true")
-        with patch.object(passo, "Cliente", return_value=self.api), patch.object(passo, "subprocess") as git:
+        with patch.object(passo, "Cliente", return_value=self.api), patch.object(puro, "subprocess") as git:
             git.run.side_effect = [Mock(stdout=s) for s in ("", f"{env['ANTES']} {VELHO}", "igual", "igual")]
             passo.main(env)
 

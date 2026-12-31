@@ -116,6 +116,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           ACAO: agenda
           LIGADA: 'true'
           PR: ${{ matrix.pr.number }}

@@ -9,6 +9,7 @@ from scripts.fabrica import diagnostico as d
 from scripts.fabrica import tentativas as t
 
 HEAD, OUTRO = "a" * 40, "b" * 40
+LIDA = d.Execucao("pull_request", "pi/x", "failure", frozenset(), "", head=HEAD)
 ROBO = {"login": "github-actions[bot]"}
 
 
@@ -101,16 +102,16 @@ class Terminal(unittest.TestCase):
     def rodar(self, item, comentarios=(), pergunta=None, achado=None):
         achado = achado or d.Diagnostico(d.PASSAGEIRA, "rede", "queda")
         self.enterContext(patch.object(t, "Cliente", return_value=Cliente(item, comentarios)))
-        self.enterContext(patch.object(t, "ler_pr", return_value={"head": HEAD}))
+        self.enterContext(patch.object(t, "ler_pr", return_value={"head": OUTRO}))
         self.enterContext(patch.object(d, "espera_pessoa", return_value=pergunta))
         self.enterContext(patch.object(d, "diagnosticar", return_value=achado))
-        lida = self.enterContext(patch.object(d, "ler"))
+        lida = self.enterContext(patch.object(d, "ler", return_value=LIDA))
         with redirect_stdout(io.StringIO()) as saida:
             t.main(["7", "56:2"])
         self.assertEqual((56, 2), lida.call_args.args)
         return saida.getvalue()
 
-    def test_pr_mostra_destino_e_recibo_do_commit_atual(self):
+    def test_pr_mostra_destino_e_recibo_do_commit_da_execucao(self):
         saida = self.rodar({"labels": [], "pull_request": {}})
         self.assertIn(d.DESTINOS[d.PASSAGEIRA], saida)
         self.assertIn(t.recibo(tentativa(execucao="56:2")), saida)
