@@ -12,6 +12,12 @@ def edicoes(gh):
     return [chamada.args[2:] for chamada in gh.call_args_list if chamada.args[:2] == ("pr", "edit")]
 
 
+def alvo_com(gh, *eventos):
+    cliente = MagicMock()
+    cliente.todas.return_value = [dict(event=evento, label=dict(name=nome)) for evento, nome in eventos]
+    return aviso.paradas.Alvo(cliente, 7, "a" * 40, gh)
+
+
 class Marca(unittest.TestCase):
     def test_rotular_cria_a_etiqueta_antes_de_por(self):
         gh = MagicMock()
@@ -22,7 +28,7 @@ class Marca(unittest.TestCase):
     def test_falha_marca_e_comenta_salvo_decisao_do_dono(self):
         for nomes, esperado in ((("agent:in-progress",), True), (("needs-a-human",), False)):
             with self.subTest(nomes=nomes), patch.object(aviso.paradas, "comentar") as comentar:
-                alvo = aviso.paradas.Alvo(None, 7, "a" * 40, MagicMock())
+                alvo = alvo_com(MagicMock())
                 aviso.marcar_falha(alvo, marcada(*nomes), "recibo")
                 adicionadas = [e for e in edicoes(alvo.exigir) if e[1] == "--add-label"]
                 self.assertEqual(bool(adicionadas), esperado)
@@ -30,16 +36,28 @@ class Marca(unittest.TestCase):
 
     def test_falha_ao_marcar_nao_solta_a_reserva(self):
         gh = MagicMock(side_effect=RuntimeError("o GitHub recusou"))
-        alvo = aviso.paradas.Alvo(None, 7, "a" * 40, gh)
+        alvo = alvo_com(gh)
         with self.assertRaises(RuntimeError):
             aviso.marcar_falha(alvo, marcada("agent:in-progress"), "recibo")
         self.assertEqual(edicoes(gh), [])
+
+    def test_falha_devolve_so_o_bloqueio_que_esta_tentativa_tirou(self):
+        tomou, tirou = ("labeled", "agent:in-progress"), ("unlabeled", "agent:blocked")
+        casos = (((tomou, tirou), True), ((tomou, tirou, tomou), False), ((tomou,), False), ((), False))
+        for eventos, volta in casos:
+            with self.subTest(eventos=eventos), patch.object(aviso.paradas, "comentar") as comentar:
+                gh = MagicMock()
+                aviso.marcar_falha(alvo_com(gh, *eventos), marcada("agent:in-progress"), "recibo")
+                postas = [e[2] for e in edicoes(gh) if e[1] == "--add-label"]
+                self.assertEqual(postas, ["agent:conflito"] + ["agent:blocked"] * volta)
+                self.assertEqual(edicoes(gh)[-1], ("7", "--remove-label", "agent:in-progress"))
+                self.assertEqual(comentar.call_args.args[1].libera == "", volta)
 
     def test_etiqueta_vizinha_nao_vale_como_marca_nem_decisao(self):
         for nome in ("agent:blocked", "zelo"):
             with self.subTest(nome=nome), patch.object(aviso.paradas, "comentar") as comentar:
                 self.assertIsNone(aviso.resolvido(marcada(nome), {"mergeStateStatus": "CLEAN"}))
-                aviso.marcar_falha(aviso.paradas.Alvo(None, 7, "a" * 40, MagicMock()), marcada(nome), "recibo")
+                aviso.marcar_falha(alvo_com(MagicMock()), marcada(nome), "recibo")
                 comentar.assert_called_once()
 
     def test_so_solta_a_marca_sem_conflito_confirmado(self):

@@ -20,12 +20,27 @@ def rotular(gh, numero):
     estado.editar(gh, "pr", numero)(True, ROTULO)
 
 
+def estava_bloqueada(alvo):
+    for evento in reversed(alvo.cliente.todas(f"issues/{alvo.numero}/events")):
+        troca = evento["event"], (evento.get("label") or {}).get("name")
+        if troca == ("unlabeled", estado.BLOQUEIO):
+            return True
+        if troca == ("labeled", estado.ATIVA):
+            return False
+    return False
+
+
 def marcar_falha(alvo, pr, recibo):
     if any(item["name"] == estado.PESSOA for item in pr["labels"]):
         return estado.soltar(alvo.exigir, pr)
     rotular(alvo.exigir, alvo.numero)
-    estado.soltar(alvo.exigir, pr)
-    paradas.comentar(alvo, FALHA, recibo=recibo)
+    aviso = FALHA
+    if estava_bloqueada(alvo):
+        estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO)
+        aviso = FALHA._replace(libera="")
+    else:
+        estado.soltar(alvo.exigir, pr)
+    paradas.comentar(alvo, aviso, recibo=recibo)
 
 
 def resolvido(pr, detalhe):
