@@ -6,7 +6,7 @@ O código é `scripts/fabrica/nivel.py`. O fluxo parte do `workflow_run` dos Fre
 
 | Nível | Quando sai |
 |---|---|
-| conserto ou aperto | todo arquivo do diff é `scripts/**/test_*.py` e só soma teste, sem mexer no que já existia |
+| conserto ou aperto | o diff só acrescenta casos em `scripts/**/test_*.py`; o que já estava no arquivo fica igual |
 | afrouxamento | todo o resto, inclusive o que o diff não permite provar |
 
 Sempre afrouxamento: a lista `SEMPRE` de `nivel.py` (o classificador e o teste dele, este documento, fluxos, ganchos, freios, mutação e o porteiro).
