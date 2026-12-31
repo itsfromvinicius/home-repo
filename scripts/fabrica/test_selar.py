@@ -52,6 +52,19 @@ class Conferencia(unittest.TestCase):
         self.addCleanup(atalho.unlink)
         self.assertEqual(atalho, selar.alteravel(atalho, lambda c: False))
 
+    def test_copia_alcancada_por_uma_pasta_que_e_link_reprova(self):
+        for nome in ("a-atalho", "z-atalho"):
+            with self.subTest(nome=nome):
+                self.raiz.chmod(0o755)
+                (self.raiz / nome).symlink_to(self.cima)
+                self.raiz.chmod(0o555)
+                caminho = self.raiz / nome / "copia"
+                self.assertEqual(caminho, selar.alteravel(caminho, lambda c: False))
+
+    def test_dono_de_numero_maior_que_o_do_job_nao_conta(self):
+        with mock.patch("os.getuid", return_value=-1):
+            self.assertFalse(selar.pode_alterar(Path("/usr/bin")))
+
     def test_pasta_que_nao_se_le_para_a_conferencia(self):
         with self.assertRaises(OSError):
             selar.alteravel(self.raiz / "nao-existe", lambda c: False)
@@ -66,7 +79,7 @@ class Preparo(unittest.TestCase):
     def setUp(self):
         self.raiz = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         (self.raiz / "bin").mkdir()
-        (self.raiz / "bin/sudo").write_text('#!/bin/sh\nexec "$@"\n')
+        (self.raiz / "bin/sudo").write_text('#!/bin/sh\n[ "$1" = "$FALHA" ] && exit 1\nexec "$@"\n')
         (self.raiz / "bin/sudo").chmod(0o755)
         (self.raiz / "repo/scripts").mkdir(parents=True)
         (self.raiz / "repo/scripts/x.py").write_text("x\n")
@@ -97,6 +110,18 @@ class Preparo(unittest.TestCase):
         (self.raiz / "copia").mkdir()
         with self.assertRaises(subprocess.CalledProcessError):
             selar.selar("HEAD", self.raiz / "copia")
+
+    def test_copia_ou_permissao_que_falha_para(self):
+        for programa in ("tar", "chmod"):
+            with self.subTest(programa=programa), mock.patch.dict(os.environ, {"FALHA": programa}):
+                with self.assertRaises(subprocess.CalledProcessError) as erro:
+                    selar.selar("HEAD", self.raiz / programa)
+                self.assertEqual(programa, erro.exception.cmd[1])
+
+    def test_carregado_com_outro_nome_nao_prepara_nada(self):
+        with mock.patch("sys.argv", ["selar.py", "nao-existe"]):
+            for nome in ("A", "z"):
+                runpy.run_path(str(Path(__file__).parent / "selar.py"), run_name=nome)
 
     def test_o_programa_usa_o_ref_pedido(self):
         with mock.patch("sys.argv", ["selar.py", "nao-existe"]):
