@@ -76,8 +76,9 @@ def ler_argumentos(argv):
     olha.add_argument("--entrada", required=True)
     olha.add_argument("--desde", required=True, type=medicao.instante)
     olha.add_argument("--ate", required=True, type=medicao.instante)
-    for nome in ("retrabalho", "resgate"):
+    for nome, modulo in (("retrabalho", retrabalho), ("resgate", resgate)):
         volta = comandos.add_parser(nome)
+        volta.set_defaults(relatorio=modulo)
         volta.add_argument("--desde", required=True, type=medicao.instante)
         volta.add_argument("--ate", required=True, type=medicao.instante)
     comandos.add_parser("changelog").add_argument("dia", type=dt.date.fromisoformat)
@@ -117,7 +118,7 @@ def olhar_retro(args):
 
 
 def relatar_periodo(args):
-    modulo = resgate if args.comando == "resgate" else retrabalho
+    modulo = args.relatorio
     medida = modulo.medir(DONO_DA_FABRICA, args.desde, args.ate, ler=medicao.ler_do_github)
     print(modulo.texto(medida))
 

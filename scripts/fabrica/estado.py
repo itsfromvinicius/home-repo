@@ -54,15 +54,19 @@ def registrar(gh, numero, acao, motivo):
 def na_pr(gh, pr, novo, *, motivo="a execução falhou"):
     atuais = {item["name"] for item in pr["labels"]}
     final = trocar(atuais, novo, editar(gh, "pr", pr["number"]))
-    if final in historico.PARADAS and not atuais & historico.PARADAS:
+    if entrou_em_parada(atuais, final):
         registrar(gh, pr["number"], "Parada", motivo)
     return final
+
+
+def entrou_em_parada(atuais, final):
+    return final in historico.PARADAS and atuais.isdisjoint(historico.PARADAS)
 
 
 def reservar_conflito(gh, pr):
     atuais = {item["name"] for item in pr["labels"]}
     final = trocar(atuais, ATIVA, editar(gh, "pr", pr["number"]), conflito=True)
-    if final == ATIVA and BLOQUEIO in atuais:
+    if BLOQUEIO in atuais and final not in historico.PARADAS:
         registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
 
 
@@ -103,8 +107,9 @@ def finalizar(numero, head):
 
 def aplicar(tipo, numero, atuais, novo):
     final = trocar(atuais, novo, editar(gh, tipo, numero))
-    if tipo == "pr" and final in historico.PARADAS and not atuais & historico.PARADAS:
-        registrar(gh, numero, "Parada", "a execução falhou" if final == BLOQUEIO else "espera decisão")
+    if tipo == "pr" and entrou_em_parada(atuais, final):
+        motivo = {BLOQUEIO: "a execução falhou", PESSOA: "espera decisão"}[final]
+        registrar(gh, numero, "Parada", motivo)
     return final
 
 

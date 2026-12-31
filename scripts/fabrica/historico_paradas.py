@@ -106,7 +106,7 @@ def completar_recentes(cliente, rota):
         hora = medicao.instante(evento["created_at"])
         if registro or hora < desde:
             continue
-        verbo = "aplicada" if acao == "Parada" else "retirada"
+        verbo = {"labeled": "aplicada", "unlabeled": "retirada"}[evento["event"]]
         motivo = f"etiqueta {evento['label']['name']} {verbo}; motivo não declarado"
         corpo = Registro(acao, hora, papel(evento, eventos), motivo).texto()
         cliente.pedir("POST", f"{rota}/comments", {"body": corpo})

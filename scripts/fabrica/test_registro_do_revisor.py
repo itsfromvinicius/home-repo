@@ -31,6 +31,7 @@ class Registro(unittest.TestCase):
         self.head = HEAD
         self.publicados = []
         self.armada = None
+        self.rotulos = []
         self.desarmes = []
         self.parecer = {"standards": "PASS", "spec": "PASS", "risk": "BAIXA", "findings": []}
         self.texto = "## Standards: PASS\nok\n\n## Spec: PASS\nok\n"
@@ -52,6 +53,7 @@ class Registro(unittest.TestCase):
                 "head": {"sha": self.head},
                 "user": {"login": "dono"},
                 "auto_merge": self.armada,
+                "labels": self.rotulos,
             },
             "pulls/12/files": [{"filename": "scripts/x.py"}],
             "pulls/12/reviews": [{"body": um, "author_association": "OWNER"} for um in self.publicados],
@@ -196,6 +198,18 @@ class Registro(unittest.TestCase):
         self.assertEqual(rota, "issues/12/comments")
         self.assertIn("Parada ·", comentario["body"])
         self.assertIn("Correção do revisor em arquivo grave: aguarda conferência do chief.", comentario["body"])
+
+    def test_conserto_grave_durante_parada_nao_duplica_historico(self):
+        self.head = OUTRO
+        self.bloqueios = []
+        self.rotulos = [{"name": "needs-a-human"}]
+        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]):
+            self.rodar(left=OUTRO)
+        self.assertEqual(self.publicados, [])
+        self.assertEqual(
+            self.bloqueios,
+            [("issues/12/comments", {"body": "Correção do revisor em arquivo grave: aguarda conferência do chief."})],
+        )
 
     def test_commit_depois_do_conserto_invalida_o_parecer(self):
         self.head = "d" * 40

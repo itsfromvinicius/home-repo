@@ -1,7 +1,7 @@
 import datetime as dt
 import io
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import Mock, patch
 
 from scripts.fabrica import __main__ as cli
@@ -103,12 +103,64 @@ class Resgate(unittest.TestCase):
         self.assertEqual([corpo], [c["body"] for c in api.todas("issues/2/comments")])
         self.assertEqual(len(api.efeitos), 2)
 
-    def test_recusa_intervalo_vazio_e_commits_truncados(self):
+    def test_periodo_exige_as_duas_datas(self):
+        for opcao in ("--desde", "--ate"):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as erro:
+                cli.ler_argumentos(["resgate", opcao, DIA])
+            self.assertEqual(erro.exception.code, 2)
+        with self.assertRaises(Falha):
+            resgate.medir("repo", FIM, INICIO, self.ler)
+
+    def test_conta_apesar_de_ramos_intercalados_e_ignora_parada_na_mescla(self):
+        self.rotas["/pulls"] = [pr(1), pr(5, "pi/teste"), pr(6, "outro"), pr(7)]
+        self.rotas["/issues/1/events"] = [evento(86399)]
+        self.rotas["/issues/7/events"] = [evento(1)]
+        self.rotas["/issues/7/comments"] = []
+        medida = resgate.medir(cli.DONO_DA_FABRICA, INICIO, FIM, self.ler)
+        self.assertEqual(medida["dias"], {DIA: {"total": 2, "sem_resgate": [1]}})
+        self.assertIn("PRs da Fábrica por dia de mescla (UTC):", resgate.texto(medida))
+        self.assertEqual([p["pr"] for p in medida["paradas"]], [7])
+
+    def test_fim_exclusivo_nao_corta_mescla_com_outro_fuso(self):
+        self.rotas["/pulls"] = [pr(6, hora="2026-12-27T21:00:00-03:00"), pr(1)]
+        medida = resgate.medir(cli.DONO_DA_FABRICA, INICIO, FIM, self.ler)
+        self.assertEqual(medida["dias"], {DIA: {"total": 1, "sem_resgate": [1]}})
+
+    def test_aviso_anterior_ou_posterior_so_nos_limites(self):
+        for atraso in (-6, -5, 60, 61):
+            hora = evento(atraso)["created_at"]
+            aviso = dict(
+                body=resgate.AVISO + "\n- Quem resolve: chief\n- Motivo: conflito",
+                created_at=hora,
+                author_association="MEMBER",
+            )
+            esperado = "conflito" if atraso in (-5, 60) else "sem registro"
+            self.assertEqual(resgate.motivo_antigo(INICIO, [aviso]), esperado)
+
+    def test_aviso_valido_depois_de_nao_confiavel_e_reescrito(self):
+        aviso = dict(body=resgate.AVISO + "\n- Motivo: válido", created_at=DIA, author_association="OWNER")
+        outro = dict(aviso, body=resgate.AVISO + "\n- Motivo: inválido")
+        for atualizado in (evento(-1)["created_at"], evento(1)["created_at"]):
+            notas = [dict(outro, author_association="NONE"), dict(outro, updated_at=atualizado), aviso]
+            self.assertEqual(resgate.motivo_antigo(INICIO, notas), "válido")
+
+    def test_motivos_de_mescla_manual(self):
+        for motivo in ("caminho reservado", "a Porta pede", "risco é ALTA"):
+            self.assertEqual(resgate.grupo(motivo), "caminho ou risco reservado à mescla manual")
+
+    def test_lista_no_limite_de_commits_nao_prova_autonomia(self):
+        for total in (249, 250, 251):
+            paginas = iter([[commit()] * 100, [commit()] * 100, [commit()] * (total - 200)])
+            ler = Mock(side_effect=paginas)
+            if total == 249:
+                self.assertTrue(resgate.so_da_fabrica(ler, "rota"))
+            else:
+                with self.assertRaisesRegex(Falha, "250"):
+                    resgate.so_da_fabrica(ler, "rota")
+
+    def test_recusa_intervalo_vazio(self):
         with self.assertRaises(Falha):
             resgate.medir("repo", FIM, FIM, self.ler)
-        paginas = iter([[commit()] * 100, [commit()] * 100, [commit()] * 50])
-        with self.assertRaisesRegex(Falha, "250"):
-            resgate.so_da_fabrica(lambda _: next(paginas), "rota")
 
     def test_troca_simultanea_nao_divide_e_registro_nao_se_repete(self):
         eventos = [

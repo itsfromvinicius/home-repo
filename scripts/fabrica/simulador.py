@@ -65,11 +65,9 @@ class Simulador:
         return resultado
 
     def _pela_api(self, metodo, rota, corpo):
-        if metodo == "POST" and re.fullmatch(r"issues/\d+/comments", rota):
-            if corpo["body"].startswith("<!-- fabrica:parada-da-pr -->") and self.efeitos:
-                anterior = self.efeitos[-1]
-                if anterior[:2] == ("pr", "edit") and anterior[-1] in MOTIVOS:
-                    raise AssertionError("aviso sem registro da parada")
+        if metodo == "POST" and (pr := re.fullmatch(r"issues/(\d+)/comments", rota)):
+            if corpo["body"].startswith("<!-- fabrica:parada-da-pr -->") and self._ultima_parada(pr[1]):
+                raise AssertionError("aviso sem registro da parada")
             numero = max((um["id"] for um in self._comentarios()), default=0) + 1
             self.recursos[rota].append({"id": numero, "user": ROBO, **corpo})
         elif metodo == "PATCH" and (editado := re.fullmatch(r"issues/comments/(\d+)", rota)):
@@ -93,13 +91,20 @@ class Simulador:
         else:
             raise AssertionError(f"o simulador não conhece gh {' '.join(args)}")
 
-    def _historico(self, numero, corpo):
+    def _ultima_parada(self, numero):
         anterior = self.efeitos[-1] if self.efeitos else ()
-        if anterior[:4] != ("pr", "edit", numero, "--add-label") or anterior[-1] not in MOTIVOS:
+        for etiqueta in MOTIVOS:
+            if anterior == ("pr", "edit", numero, "--add-label", etiqueta):
+                return etiqueta
+        return None
+
+    def _historico(self, numero, corpo):
+        parada = self._ultima_parada(numero)
+        if not parada:
             raise AssertionError("comentário sem nova parada na mesma PR")
         etiquetas = self.recursos[f"pulls/{numero}"]["labels"]
-        if sum(item["name"] in MOTIVOS for item in etiquetas) != 1:
-            raise AssertionError("parada duplicada")
+        if [item["name"] for item in etiquetas if item["name"] in MOTIVOS] != [parada]:
+            raise AssertionError("parada duplicada ou alterada")
         campos = corpo.split(" · ")
         if len(campos) != 4:
             raise AssertionError("comentário fora do histórico")
@@ -107,7 +112,7 @@ class Simulador:
             hora = datetime.strptime(campos[1], UTC).strftime(UTC)
         except ValueError as erro:
             raise AssertionError("hora inválida no histórico") from erro
-        if corpo != f"{MARCA}\nParada · {hora} · Fábrica · {MOTIVOS[anterior[-1]]}":
+        if corpo != f"{MARCA}\nParada · {hora} · Fábrica · {MOTIVOS[parada]}":
             raise AssertionError("histórico diferente da parada")
         self._pela_api("POST", f"issues/{numero}/comments", {"body": corpo})
 
