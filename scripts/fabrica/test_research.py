@@ -47,7 +47,7 @@ gh() {
 }
 """
         with tempfile.TemporaryDirectory() as pasta:
-            tabela = ".sandcastle/agent-workflows/etapas.json"
+            tabela = "scripts/fabrica/etapas.json"
             comando = comando.replace(tabela, str(estado.TABELA))
             for _ in range(2):
                 subprocess.run(

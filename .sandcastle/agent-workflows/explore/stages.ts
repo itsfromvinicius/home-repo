@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import stages from "../etapas.json" with { type: "json" };
+import stages from "../../../scripts/fabrica/etapas.json" with { type: "json" };
 import { explorePlanSchema } from "./plan-schema";
 import { researchPlanSchema } from "./research-schema";
 import { learning } from "./learning-schema";

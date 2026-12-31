@@ -9,7 +9,7 @@ from scripts.fabrica import historico_paradas as historico
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
-TABELA = Path(__file__).resolve().parents[2] / ".sandcastle/agent-workflows/etapas.json"
+TABELA = Path(__file__).with_name("etapas.json")
 CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
 ETAPAS = set(CATALOGO)
 FLUXOS = tuple(nome.replace(":", "-") + ".yml" for nome in CATALOGO)
