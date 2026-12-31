@@ -1,0 +1,33 @@
+name: Nível da regra (sombra)
+run-name: Nível da regra (sombra) em ${{ github.event.workflow_run.head_branch }}
+
+on:
+  workflow_run:
+    workflows: [Freios]
+    types: [requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nivel-da-regra-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  anotar:
+    name: Anotar o nível
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classificar o diff, sem rodar nada da proposta
+        env:
+          HEAD_DA_PR: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 -m scripts.fabrica.nivel HEAD "$HEAD_DA_PR" --resumo "$GITHUB_STEP_SUMMARY" ||
+            echo "Nível da regra (sombra): **afrouxamento** (o classificador falhou)" >> "$GITHUB_STEP_SUMMARY"

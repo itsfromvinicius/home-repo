@@ -63,14 +63,14 @@ class Coracao:
 
     def pulsar(self):
         while not self.fim.wait(PULSO_SEGUNDOS):
-            with self.trava:
+            with self.trava, contextlib.suppress(PermissionError):
                 if not self.fim.is_set() and self.volta and time.time() - self.volta < TRAVADO_MINUTOS * 60:
                     self.escrever()
 
     def escrever(self):
         os.makedirs(crew.STATE, exist_ok=True)
-        with open(crew.HEARTBEAT, "w") as f:
-            f.write(json.dumps(dict(at=crew.now(), pid=os.getpid(), chief=self.chief, volta=instante(self.volta))))
+        batida = dict(at=crew.now(), pid=os.getpid(), chief=self.chief, volta=instante(self.volta))
+        crew.write_text(crew.HEARTBEAT, json.dumps(batida))
 
     def calar(self):
         self.fim.set()

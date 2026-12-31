@@ -190,6 +190,24 @@ class T(unittest.TestCase):
             ordem.restaurar(self.raiz, "m.py")
         self.assertEqual((self.raiz / "meu.tmp").read_text(), "fora")
 
+    def test_restaurar_ignora_git_index_file_de_outro_repositorio(self):
+        self.commitar(m=FONTE, test_m=TESTE)
+        aqui.copiar(self.raiz, self.copia)
+        outro = self.pasta / "outro"
+        limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", str(outro)], env=limpo, check=True)
+        (outro / "alheio.txt").write_text("alheio")
+        subprocess.run(["git", "-C", str(outro), "add", "alheio.txt"], env=limpo, check=True)
+        indice = outro / ".git/index"
+        antes = indice.read_bytes()
+        (self.copia / "m.py").write_text("mutante")
+        (self.copia / "test_m.py").write_text("resto")
+        with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(indice)}):
+            ordem.restaurar(self.copia, "m.py")
+        self.assertEqual(indice.read_bytes(), antes)
+        self.assertEqual((self.copia / "m.py").read_text(), "mutante")
+        self.assertEqual((self.copia / "test_m.py").read_text(), TESTE)
+
     def test_copia_nao_inclui_cache_mesmo_quando_o_git_conhece_o_arquivo(self):
         self.escrever("modulo.pyc", "velho")
         self.escrever("__pycache__/outro", "velho")

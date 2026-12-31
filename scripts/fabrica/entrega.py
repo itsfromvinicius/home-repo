@@ -9,6 +9,15 @@ from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
 
+MEDICAO = "## Mutação medida na implementação"
+AVISO_DA_MEDICAO = (
+    "Medido pelo implementador na própria máquina da Fábrica: orienta a revisão, não aprova nem trava a PR."
+)
+SECAO_MEDIDA = (
+    rf"^{re.escape(MEDICAO)}\n\n\*\*Mutação:\*\* .*\n(?:(?:Commit|O commit) .*\n)+"
+    rf"\n{re.escape(AVISO_DA_MEDICAO)}\n\n(~{{4,}})\n(?:(?!\1$).*\n)*\1$"
+)
+MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
@@ -218,7 +227,7 @@ def texto(*caminhos):
 
 def vinculo(corpo, head):
     campos = [linha.texto for linha in linhas_que_valem(corpo)]
-    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", corpo):
+    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_NO_FIM.sub("", corpo)):
         return "Refs"
     pendencias = valores_de(campos, "Falta provar")
     if pendencias or "para decidir" in map(sem_caixa_nem_acento, campos):

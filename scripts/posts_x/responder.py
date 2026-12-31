@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from scripts.coletor import guarda
-from scripts.posts_x import marcar, revisar
+from scripts.posts_x import marcar, responder_contribuicao, revisar
 
 PASTA = "robo-coleta"
 RESPONDERAM = "responderam.json"
@@ -111,11 +111,15 @@ def _item(cru, agora, toques, responderam=False):
     }
     if responderam:
         campos["mencao_no_fio"] = cru.get("mencao_no_fio") is True
-    return campos | {
-        "publicado_em": momento.astimezone(timezone.utc).isoformat(),
-        "rascunhos": rascunhos,
-        "abertos": [tipo for tipo in rascunhos if tipo in abertos],
-    }
+    return (
+        campos
+        | {
+            "publicado_em": momento.astimezone(timezone.utc).isoformat(),
+            "rascunhos": rascunhos,
+            "abertos": [tipo for tipo in rascunhos if tipo in abertos],
+        }
+        | ({"contribuicao": cru["contribuicao"]} if "contribuicao" in cru else {})
+    )
 
 
 def _aviso(pasta, itens):
@@ -160,7 +164,8 @@ def dados(pasta):
         key=lambda item: (item["responderam"], not item.get("mencao_no_fio"), item["publicado_em"]),
         reverse=True,
     )
-    return {"itens": novos, "falha": falha, "aviso": _aviso(pasta, itens)}
+    lista = responder_contribuicao.confirmar(pasta.parent / PASTA, novos, LINK)
+    return {"itens": lista, "falha": falha, "aviso": _aviso(pasta, itens)}
 
 
 def resumo(pasta):

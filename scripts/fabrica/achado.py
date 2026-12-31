@@ -1,8 +1,12 @@
+import posixpath
 import re
+
+from scripts.freios.github_api import ErroDoGitHub
 
 MARCA = "<!-- achado:"
 DA_CASA = ("OWNER", "MEMBER", "COLLABORATOR")
-PRONTO, ESPERA, ABANDONADO = "pronto", "espera", "abandonado"
+PRONTO, ESPERA, ABANDONADO, INCERTO = "pronto", "espera", "abandonado", "incerto"
+AVISO = "<!-- factory:onde -->"
 
 
 def citadas(repo, texto):
@@ -32,13 +36,40 @@ def situacao(repo, corpo, ler_pr, ler_comentarios):
     return ABANDONADO, originais[0]
 
 
+def lugar(cliente, corpo):
+    onde = re.findall(r"(?m)^Onde: (.+):[0-9]+[ \t\r]*$", corpo)
+    if not onde:
+        return INCERTO
+    try:
+        arvore = cliente.pedir("GET", "git/trees/HEAD?recursive=1")
+    except (ErroDoGitHub, OSError):
+        return ESPERA
+    na_main = {item["path"] for item in arvore["tree"]}
+    if not na_main.isdisjoint(posixpath.normpath(nome) for nome in onde):
+        return PRONTO
+    return INCERTO if arvore["truncated"] else ABANDONADO
+
+
 def na_fila(cliente, pedido):
-    return situacao(
+    estado, numero = situacao(
         cliente.repositorio,
         pedido.corpo,
         lambda numero: cliente.pedir("GET", f"pulls/{numero}"),
         lambda: cliente.todas(f"issues/{pedido.numero}/comments"),
     )
+    return (lugar(cliente, pedido.corpo) if estado == ABANDONADO else estado), numero
+
+
+def avisar(cliente, escrita, pedido, numero):
+    rota = f"issues/{pedido.numero}/comments"
+    if any(um["author_association"] in DA_CASA and AVISO in (um["body"] or "") for um in cliente.todas(rota)):
+        return
+    url = f"https://github.com/{cliente.repositorio}/pull/{numero}"
+    texto = (
+        f"Este achado está parado: {url} saiu sem entrar e não consegui confirmar se o arquivo dele está na main. "
+        "O chief deve corrigir a linha `Onde: arquivo:linha` ou fechar a issue."
+    )
+    escrita.pedir("POST", rota, {"body": f"{texto} {AVISO} <!-- factory:status -->"})
 
 
 def fechar(cliente, escrita, pedido):
@@ -54,16 +85,18 @@ def fechar(cliente, escrita, pedido):
     fechada = {"state": "closed", "state_reason": "not_planned", "body": corpo}
     escrita.pedir("PATCH", rota, fechada)
     url = f"https://github.com/{cliente.repositorio}/pull/{numero}"
-    aviso = f"A Fábrica fechou este achado: {url} saiu sem entrar, então o código dele não está na main."
+    aviso = f"A Fábrica fechou este achado: {url} saiu sem entrar e o arquivo citado não está na main."
     escrita.pedir("POST", f"{rota}/comments", {"body": f"{aviso} <!-- factory:status -->"})
 
 
 def descartar(cliente, escrita, pedidos):
     vivos = []
     for pedido in pedidos:
-        estado, _ = na_fila(cliente, pedido)
+        estado, numero = na_fila(cliente, pedido)
         if estado == ABANDONADO:
             fechar(cliente, escrita, pedido)
-        else:
-            vivos.append(pedido)
+            continue
+        if estado == INCERTO:
+            avisar(cliente, escrita, pedido, numero)
+        vivos.append(pedido)
     return vivos

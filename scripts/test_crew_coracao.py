@@ -1,9 +1,13 @@
+import contextlib
 import datetime
 import json
 import os
+import subprocess
+import sys
 import time
 import types
 import unittest
+from unittest.mock import patch
 
 from scripts.test_crew import CrewCase
 
@@ -39,13 +43,42 @@ class Coracao(CrewCase):
             batida = self.batida()
         self.assertEqual(batida["pid"], os.getpid())
         self.assertEqual(batida["chief"], "w3:p3")
-        self.assertIn("volta", batida)
+        self.assertEqual(batida["volta"], self.coracao.instante(coracao.volta))
+
+    def test_quem_ja_abriu_a_batida_nunca_ve_a_escrita_pela_metade(self):
+        coracao = self.coracao.Coracao("w3:p3")
+        coracao.bater("w3:p3")
+        with open(self.crew.HEARTBEAT, encoding="utf-8") as aberta:
+            coracao.bater("w9:p9")
+            self.assertEqual(json.load(aberta)["chief"], "w3:p3")
+        self.assertEqual(self.batida()["chief"], "w9:p9")
+        self.assertEqual([n for n in os.listdir(self.state) if n.endswith(".tmp")], [])
+
+    def test_uma_batida_barrada_pelo_leitor_nao_mata_a_thread(self):
+        escrever, barradas = self.crew.write_text, []
+
+        def barrar(*args):
+            barradas.append(args)
+            self.crew.write_text = escrever
+            raise PermissionError("em uso")
+
+        with self.coracao.Coracao("w3:p3") as coracao:
+            coracao.bater("w3:p3")
+            velho = self.envelhecer()
+            self.crew.write_text = barrar
+            limite = time.time() + 5
+            while not barradas and time.time() < limite:
+                time.sleep(0.02)
+            self.assertEqual(len(barradas), 1)
+            self.envelhecer()
+            self.esperar_batida_nova(velho)
 
     def test_com_a_volta_travada_a_thread_para_de_bater(self):
         with self.coracao.Coracao("w3:p3") as coracao:
             coracao.bater("w3:p3")
-            coracao.volta -= self.coracao.TRAVADO_MINUTOS * 60 + 1
-            velho = self.envelhecer()
+            with coracao.trava:
+                coracao.volta -= self.coracao.TRAVADO_MINUTOS * 60 + 1
+                velho = self.envelhecer()
             time.sleep(0.3)
             self.assertEqual(os.path.getmtime(self.crew.HEARTBEAT), velho)
 
@@ -138,8 +171,10 @@ class GuardaComPidVivo(CrewCase):
         self.assertEqual(self.mortos, [PID_VIVO])
         self.assertEqual(self.religados, ["w3:p3"])
         self.assertEqual(resposta, dict(ok=True, revived=True, killed_stuck=PID_VIVO))
-        self.assertEqual([(e["kind"], e["pid"], e["stuck_minutes"]) for e in self.log()],
-                         [("watcher_killed", PID_VIVO, self.coracao.TRAVADO_MINUTOS + 5)])
+        self.assertEqual(
+            [(e["kind"], e["pid"], e["stuck_minutes"]) for e in self.log()],
+            [("watcher_killed", PID_VIVO, self.coracao.TRAVADO_MINUTOS + 5)],
+        )
 
     def test_pid_alheio_com_a_trava_presa_nao_e_morto(self):
         self.linha = "C:\\Python\\python.exe outro_programa.py"
@@ -176,6 +211,30 @@ class GuardaComPidVivo(CrewCase):
         self.assertTrue(self.guardar()["revived"])
         self.assertEqual(self.religados, ["w3:p3"])
 
+    def test_vigia_religado_que_nao_bate_reprova_e_aponta_o_log(self):
+        self.crew.start_watcher = self.religados.append
+        relogio = types.SimpleNamespace(agora=100)
+        relogio.time = lambda: relogio.agora
+        relogio.sleep = lambda segundos: setattr(relogio, "agora", relogio.agora + segundos)
+        with patch.object(self.crew, "time", relogio), self.assertRaises(self.crew.Fail) as caiu:
+            self.guardar()
+        log = self.crew.posix(os.path.join(self.crew.STATE, "watch.log"))
+        self.assertEqual(caiu.exception.error, "the watcher was started but wrote no heartbeat in 15s; see %s" % log)
+        self.assertEqual(self.religados, ["w3:p3"])
+
+    def test_cada_tipo_de_trabalho_sozinho_ja_pede_o_vigia(self):
+        fontes = {
+            "workers": (self.crew, "workers"),
+            "fichas": (self.crew.module("crew_avise"), "fichas"),
+            "pedidos": (self.crew.module("crew_mesclar"), "pedidos"),
+            "pendentes": (self.crew.module("crew_fila"), "pendentes"),
+        }
+        for unica in (None, *fontes):
+            with self.subTest(unica), contextlib.ExitStack() as trocas:
+                for nome, (modulo, funcao) in fontes.items():
+                    trocas.enter_context(patch.object(modulo, funcao, return_value=[nome] if nome == unica else []))
+                self.assertEqual(self.coracao.ha_trabalho(), [unica] if unica else [])
+
     def test_o_comando_guard_usa_o_coracao(self):
         self.coracao.guardar = lambda espera: dict(ok=True, espera=espera)
         self.assertEqual(self.crew.cmd_guard(types.SimpleNamespace(wait=15)), dict(ok=True, espera=15))
@@ -184,13 +243,54 @@ class GuardaComPidVivo(CrewCase):
 class ReconheceOVigia(CrewCase):
     def test_le_a_linha_de_comando_de_um_processo_de_verdade(self):
         coracao = self.crew.module("crew_coracao")
-        self.assertIn("unittest", coracao.linha_de_comando(os.getpid()))
-        self.assertFalse(coracao.e_o_vigia(os.getpid()))
+        marcador = "processo-de-teste-do-coracao"
+        comando = [sys.executable, "-c", "import sys; sys.stdin.read()", marcador]
+        with subprocess.Popen(comando, stdin=subprocess.PIPE) as filho:
+            self.assertIn(marcador, coracao.linha_de_comando(filho.pid))
+            self.assertFalse(coracao.e_o_vigia(filho.pid))
+
+    def test_no_windows_pergunta_ao_powershell_pela_linha_do_pid(self):
+        coracao = self.crew.module("crew_coracao")
+        resposta = types.SimpleNamespace(stdout=VIGIA)
+        with (
+            patch.object(coracao, "os", types.SimpleNamespace(name="nt")),
+            patch.object(coracao.subprocess, "run", return_value=resposta) as rodar,
+        ):
+            self.assertEqual(coracao.linha_de_comando(PID_VIVO), VIGIA)
+        rodar.assert_called_once_with(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_Process -Filter 'ProcessId=4242').CommandLine",
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            creationflags=0x08000000,
+        )
+
+    def test_fora_do_windows_le_a_linha_do_pid_como_texto(self):
+        coracao = self.crew.module("crew_coracao")
+        resposta = types.SimpleNamespace(stdout=VIGIA)
+        with (
+            patch.object(coracao, "os", types.SimpleNamespace(name="posix")),
+            patch.object(coracao.subprocess, "run", return_value=resposta) as rodar,
+        ):
+            self.assertEqual(coracao.linha_de_comando(PID_VIVO), VIGIA)
+        rodar.assert_called_once_with(
+            ["ps", "-o", "args=", "-p", "4242"], capture_output=True, text=True, errors="replace"
+        )
 
     def test_reconhece_so_o_comando_watch_do_crew(self):
         coracao = self.crew.module("crew_coracao")
-        for linha, vigia in [(VIGIA, True), ("python scripts/crew.py watch", True), ("python crew.py guard", False),
-                             ("python crew.py watcher", False), ("", False)]:
+        for linha, vigia in [
+            (VIGIA, True),
+            ("python scripts/crew.py watch", True),
+            ("python crew.py guard", False),
+            ("python crew.py watcher", False),
+            ("", False),
+        ]:
             coracao.linha_de_comando = lambda pid, linha=linha: linha
             self.assertEqual(coracao.e_o_vigia(1), vigia, linha)
 

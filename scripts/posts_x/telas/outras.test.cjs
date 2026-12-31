@@ -65,6 +65,8 @@ function achar(no, rotulo) {
   return no.filhos.map((filho) => achar(filho, rotulo)).find(Boolean);
 }
 
+const textos = (no) => [no.texto, ...no.filhos.flatMap(textos)].filter(Boolean);
+
 test("só confirma e avança depois do 200; toque repetido não envia outro pedido", async (t) => {
   const { abrir, leitura } = pagina();
   t.mock.method(globalThis.crypto, "randomUUID", () => "para-o-teste");
@@ -337,4 +339,72 @@ test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
   assert.ok(achar(leitura, "Texto de B"));
   assert.ok(!achar(leitura, "Texto de A"));
   assert.deepEqual(pedidos, ["hoje", "publicadas", "fio"]);
+});
+
+const [ORIGINAL, DETALHES] = ["original no X", "resultado"].map((alvo) => `Ver ${alvo}`);
+
+test("o resultado mostra a ideia original e as leituras de cada idade", async (t) => {
+  const { abrir, leitura } = pagina();
+  const metricas = { visualizacoes: 120, curtidas: 4, respostas: 1, reposts: 0 };
+  const extras = { citacoes: 5, salvos: 6, cliques_no_link: 7, cliques_no_perfil: 8 };
+  const leituras = [
+    { marca: "24h", metricas: { ...metricas, ...extras } },
+    { marca: "7d", metricas: { ...metricas, visualizacoes: 0 } },
+    { marca: "30d", metricas: null },
+  ];
+  const post = (ideia) => ({ texto: "post", link: "https://x.com/i/web/status/1", resultado: { ideia, leituras } });
+  const publicadas = [post("Tema do cartão A"), post(null), { texto: "Anotada", link: "" }];
+  t.mock.method(globalThis, "fetch", async (_url, opcoes) =>
+    JSON.parse(opcoes.body).acao === "hoje" ? resposta(hoje) : resposta({ publicadas, total: 3 }),
+  );
+  await import("./outras.mjs?caso=resultado");
+  await abrir.onclick();
+  await achar(leitura, "Já viraram post").onclick();
+  const interacoes = [
+    ["curtidas", 4],
+    ["respostas", 1],
+    ["reposts", 0],
+  ]
+    .map((par) => par.join(" "))
+    .join(" · ");
+  const opcionais = ["citações 5", "salvos 6", "cliques no link 7", "cliques no perfil 8"].join(" · ");
+  const resultado = (ideia) => [
+    DETALHES,
+    "Ideia original",
+    ideia,
+    `24 horas: visualizações 120 · ${interacoes} · ${opcionais}`,
+    `7 dias: visualizações 0 · ${interacoes}`,
+    "30 dias: sem leitura",
+  ];
+  const vistos = textos(leitura);
+  assert.deepEqual(vistos.slice(vistos.indexOf("post"), vistos.indexOf("Fio · só para avaliar")), [
+    ...["post", ORIGINAL, ...resultado("Tema do cartão A")],
+    ...["post", ORIGINAL, ...resultado("Sem ideia de origem anotada.")],
+    ...["Anotada", "Publicação anotada sem link ou data."],
+  ]);
+});
+
+test("métrica nula aparece sem leitura e resultado indisponível não diz que falta ideia", async (t) => {
+  const { abrir, leitura } = pagina();
+  const link = "https://x.com/i/web/status/1";
+  const leituras = [
+    { marca: "24h", metricas: { visualizacoes: null, curtidas: 0 } },
+    { marca: "7d", metricas: { visualizacoes: null } },
+  ];
+  const publicadas = [
+    { texto: "nula", link, resultado: { ideia: "Tema", leituras } },
+    { texto: "ilegível", link, resultado: null },
+  ];
+  t.mock.method(globalThis, "fetch", async (_url, opcoes) =>
+    JSON.parse(opcoes.body).acao === "hoje" ? resposta(hoje) : resposta({ publicadas, total: 2 }),
+  );
+  await import("./outras.mjs?caso=torto");
+  await abrir.onclick();
+  await achar(leitura, "Já viraram post").onclick();
+  const vistos = textos(leitura);
+  assert.deepEqual(vistos.slice(vistos.indexOf("nula"), vistos.indexOf("Fio · só para avaliar")), [
+    ...["nula", ORIGINAL, DETALHES, "Ideia original", "Tema"],
+    ...["24 horas: visualizações sem leitura · curtidas 0", "7 dias: visualizações sem leitura"],
+    ...["ilegível", ORIGINAL, DETALHES, "Resultado indisponível agora."],
+  ]);
 });

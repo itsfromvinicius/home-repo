@@ -15,10 +15,19 @@ Read CODING_STANDARDS.md and AGENTS.md.
   Commit as soon as the test passes. Leave broad suites to mandatory CI.
 - Then run `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
   Fix any rejection and commit the correction. Prepare the PR body now.
-- After committing, allow at most one local mutation run on the changed
-  lines, capped at 60 seconds. Skip it if time is short. Explain survivors
-  and address concrete gaps once. Never chase a score or delay delivery
-  for mutation. Report incomplete or unavailable measurements as pending.
+- With everything committed, measure mutation on the changed lines.
+  Skip it if time is short. Give the Bash call a timeout of 330000 ms:
+
+  ```
+  mkdir -p /tmp/mutacao && timeout -k 10 300 python3 -m scripts.mutar --aqui --base origin/{{BASE_REF}} --prazo 240 --saida "/tmp/mutacao/$(git rev-parse HEAD).json" 2>&1 | tee /tmp/mutacao/saida.txt
+  ```
+
+  `--aqui` is right here: this machine is already GitHub Actions. If mutants
+  survive, strengthen the weak tests once, commit, and run the same command
+  once more. Two runs at most. Never chase a score. A survivor, a `PARCIAL`
+  or a tool failure does not hold the pull request: finish anyway. The
+  workflow copies the result into the PR body, so do not write a mutation
+  section or claim a score yourself.
 - For Atenção ALTA, include a `## Prova real` section in the PR body per the
   template, or state what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.
@@ -29,6 +38,11 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
+- When the ticket has an `Onde:` line, first check that the defect still
+  exists on main. If main already has the fix, commit nothing. Run the test that proves it and
+  add two plain lines to that final answer: `Já resolvido: <commit>` with the commit
+  that fixed it, and `Teste: scripts.<module>` with the unittest module. The
+  factory checks both on main before closing the issue.
 - When the change shows in the UI, save a before and an after screenshot as
   PNGs in /tmp/evidence/.
 

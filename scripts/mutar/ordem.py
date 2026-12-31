@@ -17,6 +17,22 @@ TESTE = "MUTAR_TESTE"
 LINHAS = "MUTAR_LINHAS"
 LIGA_NO_FILHO = "COVERAGE_PROCESS_START"
 FILHO_NAO_GRAVA = {"os.fork", "os.forkpty", "os.kill", "os.killpg"}
+PASTA_DO_VITEST = ".sandcastle"
+VITEST = (
+    "env",
+    "-u",
+    "FABRICA_MEDIDA",
+    "-u",
+    "GITHUB_ACTIONS",
+    f"{PASTA_DO_VITEST}/node_modules/.bin/vitest",
+    "run",
+    "--root",
+    PASTA_DO_VITEST,
+    "--bail",
+    "1",
+    "--no-cache",
+    "--fsModuleCache=false",
+)
 CONFIG = "[run]\nparallel = true\ncontext = ${{{teste}}}\ndata_file = {dados}\ninclude =\n    */{fonte}\n"
 
 
@@ -246,12 +262,29 @@ def coletar(pasta, arquivo, testes):
     return codigo
 
 
+def comandos_js(testes):
+    do_vitest = [t for t in testes if Path(t).parts[0] == PASTA_DO_VITEST and ".test." in Path(t).name]
+    do_node = [t for t in testes if t not in do_vitest]
+    comandos = [["node", "--test", *do_node]] if do_node else []
+    if do_vitest:
+        comandos.append([*VITEST, *(Path(t).relative_to(PASTA_DO_VITEST).as_posix() for t in do_vitest)])
+    return comandos
+
+
+def _ligar_dependencias_do_vitest(copia):
+    origem = Path(copia, PASTA_DO_VITEST, "node_modules")
+    alvo = Path(PASTA_DO_VITEST, "node_modules")
+    if origem.is_dir() and alvo.parent.is_dir() and not alvo.exists():
+        alvo.symlink_to(origem.resolve())
+
+
 def restaurar(copia, arquivo):
     origem = (copia / ".git" / "mutar-origem").read_text(encoding="ascii")
     git = ["git", "-C", str(copia), "--git-dir=.git", "--work-tree=."]
-    subprocess.run([*git, "clean", "-ffdxq"], check=True)
+    ambiente = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")}
+    subprocess.run([*git, "clean", "-ffdxq"], env=ambiente, check=True)
     opcoes = ["restore", f"--source={origem}", "--staged", "--worktree", "--", ".", f":(exclude,literal){arquivo}"]
-    subprocess.run([*git, *opcoes], check=True)
+    subprocess.run([*git, *opcoes], env=ambiente, check=True)
 
 
 def _cache_privado(pasta):
@@ -270,7 +303,16 @@ def _no_sandbox(copia, testes):
             _cache_privado(cache)
             if testes[0].endswith(".py"):
                 return rodar_testes(testes, {})
-            return subprocess.run(["node", "--test", *testes]).returncode
+            return _rodar_js(copia, testes)
+
+
+def _rodar_js(copia, testes):
+    _ligar_dependencias_do_vitest(copia)
+    for comando in comandos_js(testes):
+        codigo = subprocess.run(comando).returncode
+        if codigo:
+            return codigo
+    return 0
 
 
 def main(argv):

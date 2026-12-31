@@ -117,6 +117,7 @@ jobs:
     outputs:
       tempo: ${{ steps.build.outputs.tempo }}
       relato: ${{ steps.commits.outputs.relato }}
+      resolvido: ${{ steps.commits.outputs.ja_na_main }}
       parcial: ${{ steps.rescue.outputs.artifact-url }}
 
     permissions:
@@ -155,6 +156,13 @@ jobs:
           npm ci --ignore-scripts --prefix scripts/freios
           npm ci --ignore-scripts --prefix .sandcastle
           git config core.hooksPath .githooks
+
+      - name: Install the mutation tools
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python -I -m pip install --disable-pip-version-check -r scripts/mutar/requirements.txt
+          npm ci --ignore-scripts --prefix scripts/mutar
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.358
@@ -241,10 +249,14 @@ jobs:
           set -euo pipefail
           commits=$(git rev-list --count "$BASE..HEAD")
           if [ "$commits" -eq 0 ]; then
-            echo "::error::The agent finished without committing anything. Nothing to open a PR for."
             checks=$(mktemp -d)
             git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
-            PYTHONPATH="$checks" python3 -P -m scripts.fabrica.relato guardar
+            if PYTHONPATH="$checks" python3 -P -m scripts.fabrica.relato guardar && [ -z "$(git status --porcelain)" ] \
+              && PYTHONPATH="$checks" python3 -P -m scripts.fabrica.resolvido declarar; then
+              echo "The agent says main already has the fix. The finish job checks it."
+              exit 0
+            fi
+            echo "::error::The agent finished without committing anything. Nothing to open a PR for."
             exit 1
           fi
           if [ -n "$(git status --porcelain)" ]; then
@@ -254,10 +266,21 @@ jobs:
           fi
           git log --oneline "$BASE..HEAD"
 
+      - name: Write the mutation result in the text
+        if: steps.commits.outputs.ja_na_main == ''
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          checks=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
+          PYTHONPATH="$checks" python3 -P -m scripts.fabrica.mutacao /tmp/mutacao /tmp/pr-body.md
+
       - name: Pack the commits, the text and the screenshots
+        if: steps.commits.outputs.ja_na_main == ''
         run: python3 -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md
 
       - name: Hand them to the publish job
+        if: steps.commits.outputs.ja_na_main == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: delivery
@@ -289,6 +312,7 @@ jobs:
 
   publish:
     needs: implement
+    if: needs.implement.outputs.resolvido == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -394,9 +418,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check that main already has the fix
+        id: resolvido
+        if: needs.implement.outputs.resolvido
+        env:
+          RESOLVIDO: ${{ needs.implement.outputs.resolvido }}
+        run: |
+          python3 -m scripts.fabrica.resolvido conferir
+
       - name: Transition ticket
         if: always()
         env:
+          JOB_STATUS: ${{ needs.implement.outputs.resolvido && steps.resolvido.outcome != 'success' && 'failure' || env.JOB_STATUS }}
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           if [ "$JOB_STATUS" = success ]; then
@@ -409,6 +442,9 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          JOB_STATUS: ${{ needs.implement.outputs.resolvido && steps.resolvido.outcome != 'success' && 'failure' || env.JOB_STATUS }}
+          PROVA: ${{ steps.resolvido.outputs.prova }}
+          FALTA: ${{ steps.resolvido.outputs.falta }}
           TEMPO: ${{ needs.implement.outputs.tempo }}
           RELATO: ${{ needs.implement.outputs.relato }}
           PARCIAL: ${{ needs.implement.outputs.parcial }}
@@ -432,6 +468,8 @@ jobs:
             fi
           fi
           [ "$WORKFLOW_REFUSED" = "true" ] && retry=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."
+          [ -n "$PROVA" ] && where=" ${PROVA}"
+          [ -n "$FALTA" ] && retry=" O implementador disse que já estava resolvido, mas a Fábrica não confirmou: ${FALTA}.${retry}"
           if [ "$JOB_STATUS" = failure ] && [ -n "$RELATO" ] && [ -z "$PR_URL$PARCIAL$TEMPO" ]; then
             if texto=$(python3 -m scripts.fabrica.relato ler) && [ -n "$texto" ]; then
               retry+=$'\n\n'"$texto"
@@ -439,3 +477,6 @@ jobs:
           fi
           gh issue comment "$ISSUE_NUMBER" --body \
             "Implementer run **${JOB_STATUS}** — [logs](${RUN_URL}).${where}${retry} <!-- factory:status -->"
+          if [ "$JOB_STATUS" = success ] && [ -n "$PROVA" ]; then
+            gh issue close "$ISSUE_NUMBER" --reason completed
+          fi
