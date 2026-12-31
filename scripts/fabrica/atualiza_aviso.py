@@ -16,10 +16,10 @@ def rotular(gh, numero):
 
 
 def marcar_falha(alvo, pr, recibo):
-    estado.soltar(alvo.exigir, pr)
     if any(item["name"] == estado.PESSOA for item in pr["labels"]):
-        return
+        return estado.soltar(alvo.exigir, pr)
     rotular(alvo.exigir, alvo.numero)
+    estado.soltar(alvo.exigir, pr)
     paradas.comentar(alvo, FALHA, recibo=recibo)
 
 

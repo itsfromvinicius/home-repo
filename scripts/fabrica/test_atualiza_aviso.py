@@ -28,6 +28,20 @@ class Marca(unittest.TestCase):
                 self.assertEqual(bool(adicionadas), esperado)
                 self.assertEqual(comentar.called, esperado)
 
+    def test_falha_ao_marcar_nao_solta_a_reserva(self):
+        gh = MagicMock(side_effect=RuntimeError("o GitHub recusou"))
+        alvo = aviso.paradas.Alvo(None, 7, "a" * 40, gh)
+        with self.assertRaises(RuntimeError):
+            aviso.marcar_falha(alvo, marcada("agent:in-progress"), "recibo")
+        self.assertEqual(edicoes(gh), [])
+
+    def test_etiqueta_vizinha_nao_vale_como_marca_nem_decisao(self):
+        for nome in ("agent:blocked", "zelo"):
+            with self.subTest(nome=nome), patch.object(aviso.paradas, "comentar") as comentar:
+                self.assertIsNone(aviso.resolvido(marcada(nome), {"mergeStateStatus": "CLEAN"}))
+                aviso.marcar_falha(aviso.paradas.Alvo(None, 7, "a" * 40, MagicMock()), marcada(nome), "recibo")
+                comentar.assert_called_once()
+
     def test_so_solta_a_marca_sem_conflito_confirmado(self):
         casos = (
             (("agent:conflito",), "CLEAN", True),
