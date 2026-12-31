@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_aviso as aviso
+from scripts.fabrica import passo
+from scripts.fabrica.test_passo import HEAD, GitHub
 
 
 def marcada(*nomes):
@@ -181,6 +183,8 @@ class Marca(unittest.TestCase):
             (("agent:conflito",), None, "freios.yml", True),
             (("agent:conflito",), True, "freios.yml", False),
             (("agent:conflito",), False, "falha", False),
+            (("agent:conflito",), False, "agenda", True),
+            (("agent:conflito",), False, "synchronize", True),
             (("agent:conflito", "agent:blocked"), False, "freios.yml", False),
             (("agent:conflito", "needs-a-human"), False, "freios.yml", False),
             (("aaa",), False, "freios.yml", False),
@@ -192,6 +196,25 @@ class Marca(unittest.TestCase):
             with self.subTest(nomes=nomes, mergeavel=mergeavel, acao=acao):
                 pr = marcada(*nomes) | {"mergeable": mergeavel}
                 self.assertEqual(aviso.segura_o_laco(pr, acao), segura)
+
+    def test_outra_etiqueta_nao_vale_como_bloqueio(self):
+        with patch.object(aviso.paradas, "comentar") as comentar:
+            aviso.marcar_falha(alvo_com(MagicMock()), marcada("aaa"), "recibo")
+        self.assertEqual(comentar.call_args.args[1].libera, aviso.FALHA.libera)
+
+    def test_so_a_base_main_entra_no_laco(self):
+        for base, fora in (("main", False), ("aaa", True), ("zelo", True)):
+            api = GitHub()
+            api.pr["base"]["ref"] = base
+            with (
+                self.subTest(base=base),
+                patch.object(passo.entrada, "permissao_por_id", return_value="write"),
+                patch.object(passo, "desarmar") as desarmar,
+                patch.object(passo, "avaliar") as avaliar,
+                patch.object(passo.porteiro, "parada", return_value=False),
+            ):
+                passo.automatico(api, 12, "freios.yml", HEAD)
+                self.assertEqual((desarmar.called, avaliar.called), (fora, not fora))
 
     def test_bloqueio_devolvido_entra_no_historico(self):
         gh = MagicMock()

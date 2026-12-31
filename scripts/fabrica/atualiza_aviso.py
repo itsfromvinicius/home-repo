@@ -92,7 +92,7 @@ def marcar_falha(alvo, pr, recibo):
 def segura_o_laco(pr, acao):
     nomes = {item["name"] for item in pr["labels"]}
     livre = not nomes & {estado.BLOQUEIO, estado.PESSOA}
-    vivo = livre and ROTULO in nomes and pr.get("mergeable") is not True
+    vivo = livre and ROTULO in nomes and not pr.get("mergeable")
     return acao in ("sem-escrita", "desligado") or (acao != "falha" and vivo)
 
 
