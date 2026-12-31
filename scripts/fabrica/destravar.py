@@ -10,7 +10,6 @@ from scripts.fabrica import diagnostico as d
 from scripts.fabrica import decisao, entrada, estado, fila, historico_paradas, porteiro, recibo, tentativas, travas
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 
-COMENTA, LIGADA = "comenta", "ligada"
 RECENTE = timedelta(hours=24)
 MAIS_LONGA = timedelta(hours=6)
 SEM_HORA = timedelta(hours=5)
@@ -43,7 +42,7 @@ def ler_parada(cliente, numero):
     item = cliente.pedir("GET", f"issues/{numero}")
     marcas = fila.etiquetas(item)
     da_pr = "pull_request" in item
-    outras = marcas & (estado.ESTADOS | NAO_TOCAR) - {estado.BLOQUEIO}
+    outras = marcas & {*estado.ESTADOS, *NAO_TOCAR} - {estado.BLOQUEIO}
     if item["state"] != "open" or estado.BLOQUEIO not in marcas or outras - (set() if da_pr else {fila.ESPERA}):
         return None
     eventos = cliente.todas(f"issues/{numero}/events")
@@ -93,16 +92,14 @@ def volta_da_cota(texto, fim):
         return fim + SEM_HORA
     mes, dia, hora, minuto, metade = achado.groups()
     try:
-        volta = fim.replace(hour=int(hora) % 12 + 12 * (metade == "pm"), minute=int(minuto or 0), second=0)
+        volta = fim.replace(hour=int(hora) % 12 + {"am": 0, "pm": 12}[metade], minute=int(minuto or 0), second=0)
         if mes:
             volta = volta.replace(month=datetime.strptime(mes, "%b").month, day=int(dia))
+        if volta <= fim:
+            volta = volta.replace(year=volta.year + 1) if mes else volta + timedelta(days=1)
     except ValueError:
         return fim + SEM_HORA
-    if mes and volta < fim - timedelta(days=30):
-        volta = volta.replace(year=volta.year + 1)
-    elif not mes and volta <= fim:
-        volta += timedelta(days=1)
-    return volta if fim < volta <= fim + timedelta(days=8) else fim + SEM_HORA
+    return volta if volta <= fim + timedelta(days=8) else fim + SEM_HORA
 
 
 def quando_volta(achado, execucao):
@@ -129,7 +126,7 @@ def da_pr(contexto, parada, execucao):
     if pedido := d.espera_pessoa(dados):
         return f"espera uma pessoa: {pedido}"
     pedido = pedido_de(parada, execucao)
-    if pedido == "agent:implement" and (aviso := travas.sem_robo(cliente, pr, dados)):
+    if "agent-implement-pr" in execucao["path"] and (aviso := travas.sem_robo(cliente, pr, dados)):
         return aviso.motivo
     return entrada.teto_da_pr(cliente, pr, pedido, str(execucao["id"]))
 
@@ -174,7 +171,7 @@ def classificar(contexto, parada, historico):
     age = achado.causa in REPETE and not nova.achado.travada
     motivo = impedimento(contexto, parada, execucao) if age else None
     volta = quando_volta(achado, execucao)
-    if contexto.ambiente["FABRICA_DESTRAVA"] == COMENTA:
+    if not recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]:
         recibo.ensaiar(contexto.cliente, parada.numero, identidade, explicar(contexto, nova, motivo, volta))
         return
     nova = anotar(contexto, nova, motivo, volta)
@@ -257,7 +254,7 @@ def tratar(contexto, numero):
             classificar(contexto, parada, historico)
         return
     corpo = [corpo for _, corpo in recibo.lidos(comentarios)][-1]
-    ligada = contexto.ambiente["FABRICA_DESTRAVA"] == LIGADA
+    ligada = recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]
     if ligada and not ultima.achado.travada and espera_acabou(contexto, corpo):
         retomar(contexto, parada, ultima, cliente.pedir("GET", f"actions/runs/{execucao}"))
 
@@ -275,7 +272,7 @@ def varrer(contexto):
 
 
 def main(ambiente):
-    if ambiente.get("FABRICA_DESTRAVA") not in (COMENTA, LIGADA):
+    if ambiente.get("FABRICA_DESTRAVA") not in recibo.AGE:
         return print("desligado")
     escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["MUTACAO_PAT"]})
     if varrer(Contexto(Cliente(ambiente), escrita, ambiente, datetime.now(UTC))):

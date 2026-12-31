@@ -69,7 +69,7 @@ class GitHub:
         if rota.endswith("/jobs?per_page=100"):
             limites = dict(started_at=(FIM - timedelta(seconds=5)).isoformat())
             limites["completed_at"] = (FIM + timedelta(seconds=5)).isoformat()
-            return {"jobs": [dict(name="publish"), dict(name="finish", **limites)]}
+            return {"jobs": [dict(name="apply", started_at=None), dict(name="finish", **limites)]}
         if rota == "actions/runs/55":
             return self.execucao
         return {f"commits/{self.head}": {"parents": [{"sha": sha} for sha in self.pais]}}[rota]

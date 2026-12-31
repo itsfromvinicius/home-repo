@@ -61,7 +61,7 @@ class CheckVermelho(unittest.TestCase):
         self.assertNotIn("FAILED", self.api.comentarios[0]["body"])
 
     def test_so_reprovacao_do_codigo(self):
-        for causa in (d.PASSAGEIRA, d.DEFEITO, d.DESCONHECIDA):
+        for causa in sorted(set(d.DESTINOS) - {d.REPROVADO}):
             with self.subTest(causa):
                 self.causa = causa
                 self.assertIsNone(self.rodar())
@@ -86,6 +86,11 @@ class CheckVermelho(unittest.TestCase):
         self.ler.assert_called_once_with(88)
         self.api.checks.append(check("Freios", "success", "4", 99))
         self.assertEqual(HEAD, self.rodar())
+
+    def test_check_mais_novo_de_outro_nome_nao_engana(self):
+        self.api.checks.append(check("Auditoria de dependências", "success", "9", 99))
+        self.rodar()
+        self.ler.assert_called_once_with(77)
 
     def test_auditoria_vermelha_tambem_conta(self):
         self.api.checks = [check("Freios"), check("Auditoria de dependências", "failure", execucao=78)]

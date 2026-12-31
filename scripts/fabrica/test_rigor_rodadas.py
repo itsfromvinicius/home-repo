@@ -67,6 +67,11 @@ class Sequencia(base.Caminho):
                     conta = rigor.falta_independente(registros, [base.DA_FABRICA], HEAD, "dono")
                     self.assertEqual(falta, conta)
 
+    def test_limpa_de_outro_head_nunca_conta(self):
+        registros = corpos_em_ordem([base.oficial(1)])
+        for ponta in ("0" * 40, "f" * 40):
+            self.assertTrue(rigor.falta_independente(registros, [base.DA_FABRICA], ponta, "dono"))
+
     def test_admissao_aceita_uma_limpa_e_recusa_quem_achou(self):
         api = base.Protegida(base.DA_FABRICA)
         casos = (

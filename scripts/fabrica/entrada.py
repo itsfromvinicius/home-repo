@@ -163,7 +163,7 @@ REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
 def teto_da_pr(cliente, pr, pedido, atual):
     motivo = teto_sem(cliente, pr, pedido, (atual, {atual}))
     if motivo and (perdoadas := recibo.perdoadas(cliente, pr["number"])):
-        return teto_sem(cliente, pr, pedido, (atual, {atual} | perdoadas))
+        return teto_sem(cliente, pr, pedido, (atual, {atual, *perdoadas}))
     return motivo
 
 
