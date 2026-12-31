@@ -274,7 +274,7 @@ class EnvioConferido(ConversaCase):
     def test_estado_incompleto_nao_confirma_nem_entra_na_fila(self):
         caminho = self.herdr.state_files["w4:p1"]
         self.crew.write_text(caminho, '{"state":""}')
-        estados = iter(["{}", '{"state":"idle","turns":0}'])
+        estados = iter(["{}", json.dumps(dict(state="idle", turns=0))])
         self.herdr.handlers["pane", "send-keys"] = lambda *args: self.crew.write_text(caminho, next(estados))
         with self.assertRaisesRegex(self.crew.Fail, "Enter"):
             self.tell()
