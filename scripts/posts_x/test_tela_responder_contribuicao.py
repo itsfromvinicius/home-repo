@@ -73,7 +73,7 @@ class Contribuicao(Tela):
     def test_editar_o_rascunho_esconde_o_motivo_ate_o_texto_voltar(self):
         self.montar(FICHA, None)
         motivo = self.cartao("1").locator("[data-motivo]")
-        caixa = self.cartao("1").locator("textarea")
+        caixa = self.cartao("1").locator('[data-tipo="reply"] textarea')
         original = caixa.input_value()
         self.assertTrue(motivo.is_visible())
         caixa.fill("Outro texto")
@@ -83,10 +83,11 @@ class Contribuicao(Tela):
             self.pagina.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         self.pagina.wait_for_timeout(100)
         self.assertFalse(motivo.is_visible())
-        self.cartao("1").locator("textarea").fill(original)
+        self.cartao("1").locator('[data-tipo="reply"] textarea').fill(original)
         self.assertTrue(motivo.is_visible())
-        self.cartao("2").locator("textarea").fill("Sem motivo")
-        self.assertEqual(self.cartao("2").locator(".acao .abrir").count(), 1)
+        self.pagina.click("#demais-sugestoes summary")
+        self.cartao("2").locator('[data-tipo="reply"] textarea').fill("Sem motivo")
+        self.assertEqual(self.cartao("2").locator('[data-tipo="reply"] .abrir').count(), 1)
 
     def test_demais_sugestoes_tem_alvo_de_toque_e_o_titulo_respira(self):
         self.montar(FICHA, None)
