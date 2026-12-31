@@ -299,18 +299,19 @@ def destino_da_falha(alvo):
 
 
 def travar(cliente, pr, dados, pedido):
+    segunda = False
     julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
     if julgado and travas.protegida(cliente, pr, dados):
         if motivo := rigor.pede_pessoa(dados["registros"], dados["head"]):
-            return Bloqueio(motivo), False
-        if isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA:
-            return Bloqueio(pedido.motivo), False
-        if pedido == "mesclar":
+            pedido = Bloqueio(motivo)
+        elif isinstance(pedido, paradas.Aviso) and pedido.acao in (REGISTRAR_PROVA,):
+            pedido = Bloqueio(pedido.motivo)
+        elif pedido == "mesclar":
             pedido = travas.conferir(cliente, pr, dados)
-            return pedido, pedido == "agent:review"
+            segunda = pedido == "agent:review"
     if pedido == "agent:implement":
         pedido = travas.sem_robo(cliente, pr, dados) or pedido
-    return pedido, False
+    return pedido, segunda
 
 
 def bloquear(cliente, pr, motivo, acao):

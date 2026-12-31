@@ -24,7 +24,7 @@ class ComRevisor(CrewCase):
             dict(head=dict(sha=self.pr["headRefOid"]), body="Atenção: PR #45", draft=False, state="open")
         )
         self.uma.head_da_pr = lambda *_: self.pr["headRefOid"]
-        self.uma.revisao_no_github = lambda *_: None
+        self.uma.revisoes_no_github = lambda *_: []
         self.abertos = []
         c.module("crew_agy").subir = self.subir
         repo = dict(short="home", path=self.repo, remote="https://github.com/x/home-repo")

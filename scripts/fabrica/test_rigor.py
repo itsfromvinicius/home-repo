@@ -111,6 +111,36 @@ class Caminho(unittest.TestCase):
         self.assertIn('seção "Prova real"', aviso)
         self.assertIn("Quem resolve: chief", aviso)
 
+    def test_veto_em_pr_protegida_so_comenta(self):
+        api = Protegida(COMUM)
+        api.revisoes.append(dict(oficial(), body=f"Correção do registro {HEAD}"))
+        self.assertEqual([], self.etiquetas(self.rodar(api)))
+        self.assertIn("Confira o veto", self.parada(api))
+
+    def test_crew_do_ramo_do_repo_nao_conta_como_protegido(self):
+        api = Protegida("scripts/crew_x.py")
+        api.revisoes = [oficial(pessoa="sim")]
+        self.assertEqual([], self.etiquetas(self.rodar(api)))
+
+    def test_bloqueio_etiqueta_no_push_e_so_avisa_na_retomada(self):
+        for acao, etiquetas in (("synchronize", ["agent:blocked"]), ("retomar", [])):
+            with self.subTest(acao=acao), mock.patch.object(passo, "autorizada", return_value=True):
+                api = Protegida(COMUM)
+                api.revisoes = [oficial(pessoa="sim")]
+                self.assertEqual(etiquetas, self.etiquetas(self.rodar(api, acao)))
+
+    def test_segunda_conta_so_revisao_deste_commit_no_github(self):
+        for commit in ("0" * 40, "f" * 40):
+            with self.subTest(commit=commit[0]):
+                registros = corpos_em_ordem([oficial(1), dict(oficial(2), commit_id=commit)])
+                self.assertTrue(rigor.falta_da_segunda(registros, [DA_FABRICA], HEAD))
+        tres = corpos_em_ordem([oficial(1), oficial(2), oficial(3)])
+        self.assertFalse(rigor.falta_da_segunda(tres, [DA_FABRICA], HEAD))
+
+    def test_pede_pessoa_diz_o_ultimo_valor(self):
+        registros = corpos_em_ordem([oficial(1, pessoa="sim"), oficial(2, pessoa="dúvida")])
+        self.assertTrue(rigor.pede_pessoa(registros, HEAD).endswith("dúvida"))
+
     def test_check_vermelho_nao_mescla(self):
         api = Protegida(COMUM)
         api.checks[0]["conclusion"] = "failure"
