@@ -130,6 +130,25 @@ class ChangelogTest(unittest.TestCase):
         self.assertIn("### refatoração: 1 entrega, 48 linhas", tipo)
         self.assertIn("### conserto: 1 entrega, 4 linhas", tipo)
 
+    def test_area_e_a_de_mais_linhas_e_nao_a_de_mais_arquivos(self):
+        class Misturadas(GitHubFalso):
+            prs = {
+                HOME: [
+                    pr(
+                        30,
+                        "2026-12-27T12:00:00Z",
+                        arquivos=[("scripts/crew.py", 1, 0), ("scripts/crew_a.py", 1, 0), ("scripts/video/a.py", 3, 0)],
+                    ),
+                    pr(31, "2026-12-27T12:00:00Z", arquivos=[("README.md", 2, 0)]),
+                ],
+                MINER: [],
+            }
+
+        area = secao(rodar(cliente=Misturadas)[1], "Por área")
+        self.assertIn("### Vídeo: 1 entrega, 5 linhas", area)
+        self.assertIn("### Outros: 1 entrega, 2 linhas", area)
+        self.assertNotIn("### Equipe", area)
+
     def test_ajuda_do_comando_usa_o_mesmo_nome_das_vistas(self):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida), self.assertRaises(SystemExit):
