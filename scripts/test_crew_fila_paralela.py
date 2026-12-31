@@ -13,7 +13,11 @@ class Cenario(FilaCase):
         caminho = os.path.join(self.state, "_recursos-pc.json")
         with open(caminho, encoding="utf-8") as f:
             leitura = json.load(f)
-        leitura.update(cpu=dict(carga_5m=carga), memoria=dict(livre_mb=memoria_mb), at=utc_minutes_ago(ha))
+        leitura.update(
+            cpu=dict(carga_5m=carga),
+            memoria=dict(livre_mb=memoria_mb),
+            at=utc_minutes_ago(ha),
+        )
         with open(caminho, "w", encoding="utf-8") as f:
             json.dump(leitura, f)
 
@@ -68,6 +72,23 @@ class FilaEmParalelo(Cenario):
         self.leitura(14.0, 7 * GB, ha=5)
         self.assertIn("respiro: novo", fila.motivo_da_maquina("local", "implement"))
 
+    def test_com_leitura_fresca_o_respiro_acaba_em_1_min_cheio(self):
+        fila = self.crew.module("crew_fila")
+        self.leitura(14.0, 7 * GB)
+        self.crew.minutes_since = lambda quando: 0 if quando != "abriu" else self.passou
+        self.crew.workers = lambda: [dict(name="novo", host=None, started="abriu")]
+        self.passou = 0.99
+        self.assertIn("há menos de 1 min", fila.motivo_da_maquina("local", "implement"))
+        self.passou = 1
+        self.assertIsNone(fila.motivo_da_maquina("local", "implement"))
+
+    def test_o_motivo_do_respiro_arredonda_os_minutos_para_cima(self):
+        fila = self.crew.module("crew_fila")
+        self.leitura(14.0, 7 * GB)
+        self.crew.minutes_since = lambda quando: 5.2 if quando != "abriu" else 4
+        self.crew.workers = lambda: [dict(name="novo", host=None, started="abriu")]
+        self.assertIn("há menos de 6 min", fila.motivo_da_maquina("local", "implement"))
+
     def test_sem_leitura_nenhuma_o_respiro_continua_de_3_min(self):
         fila = self.crew.module("crew_fila")
         self.add_worker(name="novo", started=minutes_ago(2))
@@ -93,7 +114,9 @@ class TarefasDeLeitura(FilaCase):
         leitura = recursos.montar("vps", medida, recursos.ler_arquivo("vps"), [])
         self.crew.write_text(recursos.arquivo("vps"), json.dumps(leitura))
 
-    def test_a_fila_abre_research_e_plan_juntas_com_3_5_gb_mesmo_sem_folga_de_processador(self):
+    def test_a_fila_abre_research_e_plan_juntas_com_3_5_gb_mesmo_sem_folga_de_processador(
+        self,
+    ):
         self.vps(20, 3583)
         for tipo in ("research", "plan"):
             self.assertIn("memória:", self.spawn(tipo, type=tipo)["espera"])
@@ -127,7 +150,12 @@ class TarefasDeLeitura(FilaCase):
     def test_um_fix_com_tipo_research_nao_e_so_leitura(self):
         self.vps(20, 7 * GB)
         self.crew.module("crew_uma_revisao").gravar_livro({"dono/test#5": {"etapa": "review"}})
-        feito = self.spawn(type="research", etapa="fix", pr="https://github.com/dono/test/pull/5", dry_run=True)
+        feito = self.spawn(
+            type="research",
+            etapa="fix",
+            pr="https://github.com/dono/test/pull/5",
+            dry_run=True,
+        )
         self.assertIn("carga alta", feito["espera"])
 
 

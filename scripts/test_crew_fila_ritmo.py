@@ -53,6 +53,8 @@ class RitmoDaFila(FilaQueCai):
         self.assertEqual(comando[0], sys.executable)
         self.assertEqual(comando[-3:], ["fila", "--andar", "--leve"])
         self.assertEqual(opcoes["env"]["HERDR_PANE_ID"], NOVO)
+        self.assertEqual(opcoes["cwd"], self.crew.ROOT)
+        self.assertTrue(opcoes.get("start_new_session") or opcoes.get("creationflags"))
 
     def test_fila_vazia_so_le_os_recursos(self):
         self.passo()
@@ -75,12 +77,28 @@ class RitmoDaFila(FilaQueCai):
             f.write("trancada")
         self.assertIn("rodada da Fila falhou: trancada", self.passo())
 
+    def test_leitura_de_recursos_que_falha_vai_para_o_log(self):
+        self.assertEqual(self.passo(), "")
+        self.crew.module("crew_recursos").refresh = lambda: "sem ssh"
+        self.assertIn("sem ssh", self.passo())
+
+    def test_falha_ja_contada_nao_se_repete_com_a_fila_vazia(self):
+        self.encher("um")
+        self.passo()
+        self.processo.codigo = 1
+        self.crew.module("crew_fila").gravar([])
+        self.assertIn("falhou", self.passo())
+        self.assertEqual(self.passo(), "")
+
     def test_rodada_presa_e_derrubada_e_avisada(self):
         self.encher("um")
         self.passo()
         self.clock.now += self.modulo.LIMITE_SEGUNDOS
         self.passo()
         self.assertEqual(self.mortos, [])
+        self.clock.now += 1
+        self.passo()
+        self.assertEqual((self.mortos, self.quantos("fila_falha")), ([Processo.pid], 1))
         self.clock.now += 1
         self.passo()
         self.assertEqual((self.mortos, self.quantos("fila_falha")), ([Processo.pid], 1))
@@ -119,10 +137,19 @@ class RitmoDaFila(FilaQueCai):
 
     def test_rodada_contada_e_maquina_que_empurra_nao_tem_ritmo(self):
         coracao = self.crew.module("crew_coracao")
-        self.assertIsInstance(coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=0)), self.modulo.Ritmo)
-        self.assertNotIsInstance(coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=1)), self.modulo.Ritmo)
+        self.assertIsInstance(
+            coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=0)),
+            self.modulo.Ritmo,
+        )
+        self.assertNotIsInstance(
+            coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=1)),
+            self.modulo.Ritmo,
+        )
         with mock.patch.dict(os.environ, CREW_CHIEF_EM="vps"):
-            self.assertNotIsInstance(coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=0)), self.modulo.Ritmo)
+            self.assertNotIsInstance(
+                coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=0)),
+                self.modulo.Ritmo,
+            )
 
 
 class PassoLeve(FilaQueCai):
@@ -161,6 +188,15 @@ class PassoLeve(FilaQueCai):
         self.andar(leve=True)
         self.andar(leve=True)
         self.assertEqual(sorted(self.tentadas), ["dois", "um"])
+
+    def test_o_comando_leve_chega_ate_a_rodada(self):
+        self.encher("um")
+        self.crew.cmd_spawn = self.falhar
+        for _ in range(3):
+            self.fila(andar=True, leve=True)
+        self.assertEqual(len(self.tentadas), 1)
+        self.fila(andar=True)
+        self.assertEqual(len(self.tentadas), 2)
 
     def test_o_passo_leve_nao_fecha_ocioso(self):
         self.encher("um")

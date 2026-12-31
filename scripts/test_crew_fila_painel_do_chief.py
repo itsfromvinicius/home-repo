@@ -33,8 +33,28 @@ class VigiaNasceNoPainelDoChief(VpsDeMentira):
         os.environ["HERDR_PANE_ID"] = MORTO
         self.assertEqual(self.ambiente_do_filho("maquina")["HERDR_PANE_ID"], MORTO)
 
+    def test_so_a_maquina_fica_sem_painel_qualquer_que_seja_o_nome_do_painel(self):
+        painel = self.crew.module("crew_coracao").painel_do_chief
+        self.assertEqual(
+            [painel(c) for c in ("a1:p1", "maquina", "w1:p1")],
+            [dict(HERDR_PANE_ID="a1:p1"), {}, dict(HERDR_PANE_ID="w1:p1")],
+        )
+
+    def test_a_batida_troca_o_painel_e_sem_chief_deixa_o_que_estava(self):
+        coracao = self.crew.module("crew_coracao").Coracao(CHIEF)
+        os.environ["HERDR_PANE_ID"] = MORTO
+        coracao.bater(None)
+        self.assertEqual(os.environ["HERDR_PANE_ID"], MORTO)
+        coracao.bater(NOVO)
+        self.assertEqual(os.environ["HERDR_PANE_ID"], NOVO)
+
     def test_o_filho_nao_herda_quem_era_o_worker_nem_a_frente(self):
-        de_quem_abriu = dict(CREW_AGENT_NAME="t-x", TIME_STATE_FILE="x", CREW_CHEFE="chief-x", TIME_PROJETO="p")
+        de_quem_abriu = dict(
+            CREW_AGENT_NAME="t-x",
+            TIME_STATE_FILE="x",
+            CREW_CHEFE="chief-x",
+            TIME_PROJETO="p",
+        )
         with mock.patch.dict(os.environ, de_quem_abriu):
             self.assertEqual(set(de_quem_abriu) & set(self.ambiente_do_filho(CHIEF)), set())
 
@@ -85,6 +105,15 @@ class HerdrQueNaoResponde(VpsDeMentira):
         self.rodadas()
         self.assertEqual(len(self.avisos_de_falha()), 2)
 
+    def test_cada_maquina_tem_a_sua_conta(self):
+        abridor, tarefa = self.crew.module("crew_fila_abrir"), dict(name="t-um")
+        for host in ("local", "local", "vps", "vps"):
+            abridor.contar_quedas(tarefa, host, "caiu")
+        self.assertEqual(self.avisos_de_falha(), [])
+        abridor.contar_quedas(tarefa, "vps", "caiu")
+        (aviso,) = self.avisos_de_falha()
+        self.assertIn("em vps", aviso["texto"])
+
     def test_falha_de_rede_nao_conta_como_falha_do_herdr(self):
         self.encher("um")
         self.tirar_o_github()
@@ -94,6 +123,9 @@ class HerdrQueNaoResponde(VpsDeMentira):
     def test_o_aviso_acorda_quem_cuida_da_fila_com_o_texto(self):
         aviso = dict(kind="fila_falha", worker="t-um", texto="a Fila não abre: w1:p9 not found")
         vigia = self.crew.module("crew_vigia")
-        self.assertIn("w1:p9 not found", json.dumps(vigia.agrupar([aviso], set(), {}), ensure_ascii=False))
+        self.assertIn(
+            "w1:p9 not found",
+            json.dumps(vigia.agrupar([aviso], set(), {}), ensure_ascii=False),
+        )
         self.assertFalse(self.crew.module("crew_rotina").calado(aviso))
         self.assertIn("fila_falha", self.crew.module("crew_gerente").EXCECOES)
