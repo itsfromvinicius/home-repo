@@ -91,12 +91,6 @@
   },
   {
     "arquivo": "scripts/posts_x/resultado.py",
-    "codigo": "if ficha.get(\"fase\") == \"saiu\":",
-    "mutacao": "if ficha.get(\"fase\") >= \"saiu\":",
-    "motivo": "toda ficha é gravada com fase por robo_pc.py, e saiu é a última em ordem alfabética entre chamando, duvida, esperando, marcado, nao_saiu e saiu"
-  },
-  {
-    "arquivo": "scripts/posts_x/resultado.py",
     "codigo": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) == 1}",
     "mutacao": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) <= 1}",
     "motivo": "cada conjunto de achados nasce no setdefault que já recebe um ident na mesma linha; o tamanho nunca é zero"

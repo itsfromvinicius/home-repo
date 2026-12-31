@@ -73,6 +73,8 @@ class ResultadoComDadoTorto(unittest.TestCase):
             "nula": None,
             "texto": "x",
             "lista": [],
+            "sem fase": {nome: valor for nome, valor in outra.items() if nome != "fase"},
+            "fase nula": outra | {"fase": None},
             "links nulo": outra | {"links": None},
             "links em numero": outra | {"links": 7},
             "links com nulo": outra | {"links": [None]},
