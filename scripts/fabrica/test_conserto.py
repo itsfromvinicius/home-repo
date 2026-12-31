@@ -104,6 +104,20 @@ class Parecer(unittest.TestCase):
         self.assertEqual(limpo, conserto.parecer_de([parecer(), limpo, str(parecer())], INICIAL))
 
 
+class HeadComTexto(unittest.TestCase):
+    def test_achado_em_comentario_com_texto_depois_do_sha_impede_a_dispensa(self):
+        comentario = str(parecer(achado(perigo=5))).replace(INICIAL, f"{INICIAL} (ponta revisada)")
+        self.assertIsNone(conserto.parecer_de([parecer(), comentario], INICIAL))
+
+    def test_achado_em_comentario_com_segunda_linha_head_impede_a_dispensa(self):
+        for linhas in ((OUTRO, INICIAL), (INICIAL, OUTRO)):
+            with self.subTest(linhas):
+                duas = "\n".join(f"Head: {sha}" for sha in linhas)
+                comentario = str(parecer(achado(perigo=5))).replace(f"Head: {INICIAL}", duas)
+                self.assertEqual(2, comentario.count("Head: "))
+                self.assertIsNone(conserto.parecer_de([parecer(), comentario], INICIAL))
+
+
 class Resultado(unittest.TestCase):
     def test_so_falha_por_assercao_antes_e_verde_depois_vale(self):
         estados = ("asserção", "erro", "passou")

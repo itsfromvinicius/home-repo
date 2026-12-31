@@ -10,7 +10,14 @@ from scripts.fabrica import registro_do_revisor, reserva_pr
 from scripts.fabrica.entrega import git
 from scripts.fabrica.observador import executar
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import com_veredito, de_seguranca, do_head_de, ler_registro, textos_do_registro
+from scripts.freios.registro_da_pr import (
+    com_veredito,
+    de_seguranca,
+    do_head_de,
+    ler_registro,
+    textos_do_registro,
+    veredito_que_reprova,
+)
 from scripts.freios.registro_texto import valores_de
 
 ENTREGA = Path("/tmp/delivery/pr-reply.md")
@@ -82,7 +89,7 @@ def falta(registro, fechos, commits, medidos):
 def parecer_de(registros, head):
     do_head = [r for r in registros if do_head_de(com_veredito([r]), head)]
     oficiais = [r for r in do_head if getattr(r, "revisao_do_dono", None) == head]
-    reprovam = [r for r in do_head if "FINDINGS" in valores_de(textos_do_registro(r), "Veredito")]
+    reprovam = [r for r in registros if veredito_que_reprova(com_veredito([r]), head)]
     if not reprovam:
         return oficiais[-1] if oficiais else None
     return reprovam[0] if len(reprovam) == 1 and reprovam[0] in oficiais else None
