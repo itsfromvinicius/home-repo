@@ -24,6 +24,7 @@ class RamoAndou(Recusa):
 VEDADAS = tuple(json.loads(Path(__file__).with_name("pastas_vedadas.json").read_text(encoding="utf-8")))
 PROTEGIDOS = {".git", ".claude", ".mcp.json", ".gitconfig", ".gitmodules", ".vscode", ".idea", ".ripgreprc"}
 PROTEGIDOS |= {".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile"}
+PARADA = "A atualização automática parou: "
 MARCAS = re.compile(r"^\+(?:<{7,}|>{7,}|\|{7,})(?: |$)|^\+={7,}$", re.MULTILINE)
 IDENTIDADE = {
     "GIT_AUTHOR_NAME": "agent-factory[bot]",
@@ -289,7 +290,7 @@ def main(acao):
             juntar()
     except Recusa as erro:
         print(f"::error::{erro}", file=sys.stderr)
-        entregar(f"A atualização automática parou: {erro}. O chief deve juntar à mão.", False)
+        entregar(f"{PARADA}{erro}. O chief deve juntar à mão.", False)
         if acao == "preparar":
             print("null")
 

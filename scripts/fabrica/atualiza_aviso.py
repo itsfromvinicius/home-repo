@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 from scripts.fabrica import estado, paradas
+from scripts.fabrica.atualiza_git import PARADA
 from scripts.fabrica.entrega import Segredo, exigir_sem_segredo
 
 ROTULO = "agent:conflito"
@@ -38,15 +39,24 @@ def estava_bloqueada(alvo):
     return False
 
 
-def causa_registrada():
+def comeco_do_arquivo(nome):
     pasta = os.environ.get("OUTPUT_DIR")
-    arquivo = Path(pasta or "", "failure_reason.txt")
+    arquivo = Path(pasta or "", nome)
     if not pasta or arquivo.is_symlink() or not arquivo.is_file():
-        return "Sem motivo registrado"
+        return ""
     with arquivo.open(encoding="utf-8", errors="replace") as aberto:
-        bruto = aberto.read(10_000)
+        return aberto.read(10_000)
+
+
+def recusa_da_mescla():
+    comentario = comeco_do_arquivo("comment.md")
+    return comentario if comentario.startswith(PARADA) else ""
+
+
+def causa_registrada():
+    bruto = comeco_do_arquivo("failure_reason.txt") or recusa_da_mescla()
     try:
-        exigir_sem_segredo(arquivo.name, bruto)
+        exigir_sem_segredo("failure_reason.txt", bruto)
     except Segredo:
         return "Motivo registrado retido, porque parece conter um segredo"
     linha = " ".join(bruto.split()).translate(SEM_MARCACAO)
