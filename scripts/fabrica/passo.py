@@ -16,6 +16,8 @@ from scripts.freios.registro_da_pr import (
     do_head_de,
 )
 
+JA_PRONTA = "Pull request is in clean status"
+
 
 def gh(*args):
     ambiente = dict(os.environ)
@@ -350,13 +352,29 @@ def desistir(numero, motivo):
         raise
 
 
+def pedir_mescla(cliente, numero, dados):
+    head = dados["head"]
+    try:
+        exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
+    except SystemExit as recusa:
+        if JA_PRONTA not in str(recusa):
+            raise
+        atual = cliente.pedir("GET", f"pulls/{numero}")
+        if not confirma_mescla(cliente, atual, dados):
+            desarmar(atual, "a PR ou o parecer mudou depois da recusa do auto-merge")
+            return False
+        exigir("pr", "merge", str(numero), "--merge", "--match-head-commit", head)
+    return True
+
+
 def armar(cliente, pr, dados):
     numero, head = pr["number"], dados["head"]
     if not confirma_mescla(cliente, pr, dados):
         return desarmar(pr, "a PR ou o parecer mudou ou faltam checks verdes")
     if pr["auto_merge"]:
         return
-    exigir("pr", "merge", str(numero), "--auto", "--merge", "--match-head-commit", head)
+    if not pedir_mescla(cliente, numero, dados):
+        return
     confirmado = False
     motivo = None
     try:
