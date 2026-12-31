@@ -103,10 +103,33 @@ class Equivalentes(unittest.TestCase):
         self.assertEqual(sorted(e["arquivo"] for e in boas), ["velho.py", "x/a.py", "x/b.py"])
         self.assertEqual(ruins, [])
 
+    def test_aviso_de_entrada_velha_nomeia_a_lista_dela(self):
+        self.escrever(self.antigo, entrada("velho.py", codigo="sumiu()"))
+        self.na_pasta("a.py.json", entrada(codigo="sumiu()"))
+        avisos = relatorio.aceitar([], self.ler()[0], {"velho.py": [], "a.py": []}, {})
+        self.assertEqual(
+            avisos,
+            [
+                "equivalentes.json: não casa com mais nada: velho.py: sumiu()",
+                "equivalentes/a.py.json: não casa com mais nada: a.py: sumiu()",
+            ],
+        )
+
     def test_as_entradas_do_repositorio_sao_validas_e_sem_repeticao(self):
         boas, ruins = relatorio.ler_equivalentes(RAIZ / aqui.EQUIVALENTES)
         self.assertEqual(ruins, [])
         self.assertTrue(boas)
+
+    def test_nenhuma_lista_da_pasta_fica_vazia(self):
+        for lista in (RAIZ / aqui.EQUIVALENTES).with_suffix("").glob("*.json"):
+            with self.subTest(lista=lista.name):
+                self.assertTrue(json.loads(lista.read_text(encoding="utf-8")))
+
+    def test_as_entradas_do_repositorio_casam_com_o_codigo(self):
+        for item in relatorio.ler_equivalentes(RAIZ / aqui.EQUIVALENTES)[0]:
+            with self.subTest(arquivo=item["arquivo"], codigo=item["codigo"]):
+                linhas = (RAIZ / item["arquivo"]).read_text(encoding="utf-8").split("\n")
+                self.assertIn(item["codigo"].strip(), [linha.strip() for linha in linhas])
 
 
 if __name__ == "__main__":

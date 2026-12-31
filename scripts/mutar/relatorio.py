@@ -8,6 +8,12 @@ TESTADOS = ("morto", "vivo", "aceito")
 TESTES_NA_TELA = 6
 
 
+class _Entrada(dict):
+    def __init__(self, campos, lista):
+        super().__init__(campos)
+        self.lista = lista
+
+
 def lugar_do_equivalente(pasta, arquivo):
     return Path(pasta, arquivo.replace("/", "__") + ".json")
 
@@ -33,7 +39,7 @@ def _recusa(entrada, origem, pasta, vistas):
     if faltam:
         return f"vazio ou ausente: {', '.join(faltam)}"
     lugar = lugar_do_equivalente(pasta, entrada["arquivo"])
-    if origem.parent == pasta and origem != lugar:
+    if origem.is_relative_to(pasta) and origem != lugar:
         return f"o lugar dela é {lugar.name}"
     if _chave(entrada) in vistas:
         return "repetida"
@@ -52,7 +58,7 @@ def ler_equivalentes(caminho):
             if recusa:
                 ruins.append(f"{origem.name}, entrada {posicao}: {recusa}")
             else:
-                boas.append(entrada)
+                boas.append(_Entrada(entrada, origem.relative_to(antigo.parent).as_posix()))
                 vistas.add(_chave(entrada))
     return boas, ruins
 
@@ -72,10 +78,11 @@ def aceitar(mutantes, equivalentes, fontes, mudadas):
     avisos = []
     for entrada in equivalentes:
         arquivo, codigo, _ = _chave(entrada)
+        lista = getattr(entrada, "lista", "equivalentes.json")
         linhas = [n for n, linha in enumerate(fontes.get(arquivo, []), 1) if linha.strip() == codigo]
         conferida = bool(set(linhas) & mudadas.get(arquivo, set())) and _chave(entrada) not in vistas
         if arquivo in fontes and (not linhas or conferida):
-            avisos.append(f"equivalentes.json: não casa com mais nada: {arquivo}: {codigo}")
+            avisos.append(f"{lista}: não casa com mais nada: {arquivo}: {codigo}")
     return avisos
 
 
