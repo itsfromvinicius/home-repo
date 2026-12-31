@@ -23,6 +23,21 @@ def diagnosticar(*textos, **campos):
 
 
 class CadaCausaDaTabela(unittest.TestCase):
+    def test_cada_causa_leva_ao_destino_da_tabela(self):
+        esperados = {
+            d.PASSAGEIRA: "repetir uma vez",
+            d.RAMO_ATRASADO: "atualizar o ramo",
+            d.CONFLITO: "agent:update-branch",
+            d.REPROVADO: "agent:implement",
+            d.DEFEITO: "issue",
+            d.DECISAO: "perguntar",
+            d.DESCONHECIDA: "avisar o chief",
+        }
+        self.assertEqual(set(esperados), set(d.DESTINOS))
+        for causa, trecho in esperados.items():
+            with self.subTest(causa=causa):
+                self.assertIn(trecho, d.Diagnostico(causa, "", "").destino)
+
     def test_cota_maquina_e_rede_sao_passageiras(self):
         cota = ("│  You've hit your weekly limit · resets 6am (UTC)", "AgentError: claude-code exited with code 1:")
         self.assertEqual((d.PASSAGEIRA, "cota"), diagnosticar(*cota, passo="Build the ticket", evento="issues"))
