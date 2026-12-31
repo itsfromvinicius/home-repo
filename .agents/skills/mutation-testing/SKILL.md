@@ -32,7 +32,7 @@ One round: fix what the survivors show, run again once, and list what is left in
 | An input, and the behaviour matters | Add the assertion for that input. Boundary mutants (`<` to `<=`) need the value on the boundary. |
 | No test runs the line (Stryker's `NoCoverage`, or the whole function survives) | Write the test that calls it, through the public interface. |
 | The mutant shows the line does nothing | Delete the code. |
-| No input exists (**equivalent**) | Add an entry to the command's `equivalentes/`, in the file of the measured code: `scripts/x.py` goes in `scripts__x.py.json`, a JSON list. |
+| No input exists (**equivalent**) | Add an entry to the command's `equivalentes/`, in the JSON list of the measured code, named after its path with `__` for each `/` plus `.json`. |
 | A difference exists and you accept the risk | Same file, and the reason says which difference and why it is acceptable. |
 
 An entry copies `arquivo`, `codigo` (the `-` line) and `mutacao` (the `+` line) from the report and gives a `motivo`:
