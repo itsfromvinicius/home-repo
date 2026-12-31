@@ -130,6 +130,60 @@ class Desbloqueio(unittest.TestCase):
         self.api.pr["labels"] = []
         self.assertIn("--auto", self.rodar("unlabeled"))
 
+    def test_1275_parada_grave_diz_o_que_falta_ate_a_decisao(self):
+        self.api.arquivos = [
+            dict(filename="scripts/posts_x/telas/outras.mjs"),
+            dict(filename="docs/agents/selecao-de-ideias.md"),
+        ]
+        self.api.revisoes = []
+        self.api.pr["body"] = SEM_PROVA
+        self.assertFalse(self.rodar())
+        self.conferir("falta revisão", "chief")
+        for trecho in (HEAD, "independente", "achados", "prova", "checks", "CLEAN"):
+            self.assertIn(trecho, self.api.comentarios[-1]["body"])
+        self.api.revisoes.append(dict(registro(HEAD), commit_id=HEAD))
+        self.assertFalse(self.rodar())
+        self.conferir("falta prova", "chief")
+        self.api.pr["body"] = "Door: one-way"
+        self.assertFalse(self.rodar())
+        self.conferir("espera decisão", "dono")
+        self.assertEqual(self.api.pr["labels"], [dict(name=paradas.BLOQUEIO)])
+
+    def test_retirar_a_etiqueta_so_mescla_com_clean_independente_no_sha(self):
+        self.api.arquivos = [dict(filename="scripts/posts_x/telas/outras.mjs")]
+        self.api.pr["body"] = self.api.pr["body"].replace("BAIXA", "ALTA")
+        self.api.pr["labels"] = []
+        bom, velho = (dict(registro(sha), commit_id=sha) for sha in (HEAD, VELHO))
+        achado = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)
+        pessoa = dict(bom, body=bom["body"].replace("Exige pessoa: não", "Exige pessoa: sim"))
+        correcao = dict(bom, body=f"Correção do registro {HEAD}")
+        casos = [[], [velho], [bom, achado], [pessoa], [bom, correcao]]
+        for revisoes in casos:
+            self.api.revisoes = revisoes
+            self.assertNotIn("--auto", self.rodar("unlabeled"), revisoes)
+        self.api.revisoes = [bom]
+        self.assertIn("--auto", self.rodar("unlabeled"))
+        for corpo in (SEM_PROVA, self.api.pr["body"].replace(HEAD, VELHO)):
+            with patch.dict(self.api.pr, body=corpo):
+                self.assertNotIn("--auto", self.rodar("unlabeled"))
+
+    def test_correcao_do_revisor_em_arquivo_comum_mescla_como_antes(self):
+        self.api.arquivos = [dict(filename="scripts/x.py")]
+        self.api.pr["labels"] = []
+        frase = f"\nSHA inicial lido: {VELHO}. Os commits seguintes são do próprio revisor."
+        clean = registro(HEAD)
+        self.api.revisoes = [dict(clean, body=clean["body"] + frase, commit_id=HEAD)]
+        self.assertIn("--auto", self.rodar("unlabeled"))
+
+    def test_nota_da_parada_diz_o_que_libera(self):
+        self.rodar()
+        self.conferir("liberação pendente", "chief")
+        self.assertIn("- O que libera: CLEAN de revisor independente neste commit", self.api.comentarios[-1]["body"])
+        self.api.pr["body"] = "Door: one-way"
+        self.rodar("edited")
+        self.conferir("espera decisão", "dono")
+        self.assertIn("- O que libera: a resposta do dono", self.api.comentarios[-1]["body"])
+
     def test_arquivo_protegido_sem_parecer_ate_clean(self):
         self.api.arquivos = [dict(filename=".github/workflows/teste.yml")]
         self.api.pr["body"] = self.api.pr["body"].replace("BAIXA", "ALTA")

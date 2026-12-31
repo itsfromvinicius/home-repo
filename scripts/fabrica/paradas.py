@@ -20,6 +20,11 @@ BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
 PARADAS = {BLOQUEIO, PESSOA}
 MARCA = "<!-- fabrica:parada-da-pr -->"
+LIBERA = {
+    "chief": "CLEAN de revisor independente neste commit, prova quando exigida e checks verdes; só então o chief "
+    "retira a etiqueta. Correção do revisor em arquivo grave não vale como CLEAN. Commit novo exige conferir tudo de novo.",
+    "dono": "a resposta do dono, registrada na revisão oficial deste commit.",
+}
 
 
 class Alvo(NamedTuple):
@@ -65,30 +70,6 @@ def checks(cliente, head):
     return runs
 
 
-def manual(alvo, pr, dados):
-    def origem():
-        return porteiro.da_implementacao(
-            pr, alvo.cliente.repositorio, lambda caminho: alvo.cliente.pedir("GET", caminho)
-        )
-
-    arquivos = [{"filename": nome} for nome in dados["arquivos"]]
-    ramo_do_repo = porteiro.do_repositorio(pr, alvo.cliente.repositorio)
-    return porteiro.dos_arquivos(arquivos, origem, ramo_do_repo=ramo_do_repo)
-
-
-def revisao_manual(alvo, pr, dados):
-    registros = dados["registros"]
-    if veredito_que_reprova(com_veredito(registros), alvo.head) or entrada.clean(registros, alvo.head, dados["autor"]):
-        return None
-    if motivo := manual(alvo, pr, dados):
-        return Aviso(
-            f"falta revisão: {motivo.partition(': ')[0]}",
-            "chief",
-            "Abra um revisor independente na VPS para este commit.",
-        )
-    return None
-
-
 def pendencia(alvo, pr, dados):
     registros, head = dados["registros"], alvo.head
     if veredito_que_reprova(com_veredito(registros), head):
@@ -97,11 +78,13 @@ def pendencia(alvo, pr, dados):
         anterior = comentario(alvo)
         if anterior and anterior["body"].endswith(marca_tecnica(alvo)):
             return FALHA
-        if aviso := revisao_manual(alvo, pr, dados):
-            return aviso
         if teto := entrada.teto_da_pr(alvo.cliente, pr, "agent:review", None):
             return Aviso("falta revisão", "chief", teto)
-        return Aviso("falta revisão", "chief", "Confirme a liberação antes de pedir revisão.")
+        return Aviso(
+            "falta revisão",
+            "chief",
+            "Confirme a liberação antes de pedir revisão; quem revisar repete os testes dos achados.",
+        )
     if grave(dados["arquivos"]) and falta_da_prova(dados["corpo"], head):
         return Aviso("falta prova", "chief", "Confira a mudança e registre a prova do SHA atual no corpo da PR.")
     sem_parada = dict(dados, etiquetas=dados["etiquetas"] - PARADAS)
@@ -123,8 +106,6 @@ def liberacao(etiquetas):
 
 def verificacao_pendente(alvo, pr, dados):
     verificacao = Aviso("verificação pendente", "Fábrica", "Conferir os checks e o estado de mescla após a execução.")
-    if BLOQUEIO in dados["etiquetas"] and (aviso := revisao_manual(alvo, pr, dados)):
-        return aviso._replace(tambem=f"{verificacao.motivo} ({verificacao.quem}): {verificacao.acao}")
     if BLOQUEIO in dados["etiquetas"]:
         return liberacao(dados["etiquetas"])._replace(tambem=verificacao.motivo)
     return verificacao
@@ -207,6 +188,8 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
         f"{MARCA}\n**Estado da PR** · `{alvo.head}`\n\n"
         f"- Motivo: {aviso.motivo}\n- Quem resolve: {aviso.quem}\n- Próxima ação: {aviso.acao}"
     )
+    if libera := LIBERA.get(aviso.quem):
+        texto += f"\n- O que libera: {libera}"
     if aviso.tambem:
         texto += f"\n- Também: {aviso.tambem}"
     item = comentario(alvo)

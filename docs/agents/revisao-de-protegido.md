@@ -1,6 +1,6 @@
 # Revisão de PR com arquivo protegido
 
-A revisão aceita qualquer arquivo. `protegidos`, em `scripts/fabrica/porteiro.py`, só decide se o revisor pode corrigir. São protegidos: tudo fora de `scripts/` e `docs/`, instruções, freios, mutação, `docs/agents/` (salvo imagem) e link simbólico novo. Lista ilegível conta como protegida.
+A revisão aceita qualquer arquivo. `dos_arquivos`, em `scripts/fabrica/porteiro.py`, só decide se o revisor pode corrigir. São protegidos: tudo fora de `scripts/` e `docs/`, instruções, freios, mutação, `docs/agents/` (salvo imagem) e link simbólico novo. Lista ilegível conta como protegida.
 
 - O revisor lê, testa e escreve o parecer. O job que publica recusa a entrega se vier commit.
 - Publicado o parecer, entra `agent:blocked`. Cabe ao chief conferir e retirar a etiqueta quando não restar achado. A mescla segue então as regras habituais, inclusive a prova dos arquivos graves.

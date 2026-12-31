@@ -206,7 +206,7 @@ def protegida(repo, pr):
     except subprocess.CalledProcessError:
         return True
     return not nomes or bool(
-        porteiro.protegidos(
+        porteiro.dos_arquivos(
             [{"filename": nome} for nome in nomes],
             lambda: pr.get("draft") or da_implementacao(repo, pr),
             ramo_do_repo=porteiro.do_repositorio(pr, repo),

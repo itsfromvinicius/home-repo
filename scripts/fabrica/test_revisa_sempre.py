@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import entrada, porteiro
+from scripts.fabrica import entrada
 from scripts.fabrica.test_fluxos_dos_agentes import jobs
 
 REPO = "dono/repo"
@@ -131,7 +131,6 @@ class RevisaSempre(unittest.TestCase):
         for nome in (*SINTETICA, "scripts/freios/x.py", "AGENTS.md"):
             with self.subTest(nome=nome):
                 self.assertIn("motivo=", self.pedir([nome], self.base, "agent:implement"))
-                self.assertIsNone(porteiro.dos_arquivos([{"filename": nome}]))
 
 
 class SoLeitura(unittest.TestCase):
