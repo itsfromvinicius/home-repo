@@ -1,7 +1,7 @@
 import os
 import time
 
-from scripts.fabrica import divisao
+from scripts.fabrica import divisao, spec_do_mapa
 from scripts.fabrica.sintese_mapa import robo
 from scripts.freios.github_api import Cliente
 
@@ -72,7 +72,7 @@ def arvore(cliente, numero):
     if not mapa(raiz) or not divisao.escreve(cliente, raiz["user"]):
         return None
     ramo = filhas(cliente, raiz)
-    marca = f"<!-- spec-do-mapa:{raiz['number']} -->"
+    marca = spec_do_mapa.marca(raiz["number"])
     specs = [f for f in ramo if (f.get("body") or "").rstrip().endswith(marca)]
     if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[0]):
         return None
@@ -83,7 +83,7 @@ def arvore(cliente, numero):
     conferir(por_numero[numero], alvo)
     if superior != raiz:
         conferir(spec, superior)
-    marca = f"<!-- tarefa-da-spec:{spec['number']}:{divisao.versao(spec)}:1 -->"
+    marca = divisao.marca_da_tarefa(spec["number"], divisao.versao(spec), 1)
     primeira = next((f for f in tarefas if (f.get("body") or "").rstrip().endswith(marca)), None)
     if not primeira or not divisao.livre(cliente, primeira["body"], primeira["number"]):
         return None

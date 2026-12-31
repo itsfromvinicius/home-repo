@@ -3,6 +3,7 @@ import re
 import threading
 from datetime import datetime, timedelta
 
+from scripts.fabrica import porteiro
 from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
@@ -24,6 +25,10 @@ def escreve(cliente, usuario):
 
 def registro(comentarios, prefixo):
     return next((c["body"] for c in comentarios if c["body"].startswith(prefixo)), None)
+
+
+def marca_da_tarefa(numero, selo, indice):
+    return f"<!-- tarefa-da-spec:{numero}:{selo}:{indice} -->"
 
 
 def autoria(cliente, spec):
@@ -161,7 +166,7 @@ def tarefa(confirmada, indice, fatia, anteriores):
     corpo = (
         f"## Pai\n\n{spec['title']} #{numero} · Histórias: {refs}\n\n{fonte}\n\n"
         f"## O que construir\n\n{fatia['entrega']}\n\n## Critérios de aceite\n\n{criterios}\n\n"
-        f"## Bloqueado por\n\n{deps}\n\n<!-- tarefa-da-spec:{numero}:{versao(spec)}:{indice} -->"
+        f"## Bloqueado por\n\n{deps}\n\n{marca_da_tarefa(numero, versao(spec), indice)}"
     )
     exigir_sem_segredo("tarefa", titulo + "\n" + corpo)
     if len(corpo) > 65536:
@@ -240,6 +245,24 @@ def local_na_main(pr, repositorio):
     if not pr.get("merged_at") or (pr.get("base") or {}).get("ref") != "main":
         return False
     return all(((pr.get(lado) or {}).get("repo") or {}).get("full_name") == repositorio for lado in ("base", "head"))
+
+
+def entregue_pela_fabrica(cliente, tarefa):
+    if not concluida(tarefa):
+        return False
+    numero = tarefa["number"]
+    for evento in cliente.todas(f"issues/{numero}/timeline"):
+        if evento.get("event") != "cross-referenced":
+            continue
+        item = (evento.get("source") or {}).get("issue") or {}
+        rota = f"pulls/{item.get('number')}"
+        if (item.get("pull_request") or {}).get("url") != f"https://api.github.com/repos/{cliente.repositorio}/{rota}":
+            continue
+        pr = cliente.pedir("GET", rota)
+        ramo = local_na_main(pr, cliente.repositorio) and pr["head"]["ref"].startswith(f"agent/issue-{numero}-")
+        if ramo and porteiro.da_fabrica(pr, cliente.repositorio):
+            return True
+    return False
 
 
 def avulsa(cliente, numero, bloqueios=None):
@@ -322,7 +345,9 @@ def livre(cliente, corpo, numero, bloqueios=None):
     if bloqueios is None:
         bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
     esperados = {ids[i - 1] for i in fatia["depende"]}
-    return esperados == {b["number"] for b in bloqueios} and all(prova_da_pr(cliente, b) for b in bloqueios)
+    return esperados == {b["number"] for b in bloqueios} and all(
+        prova_da_pr(cliente, b) or entregue_pela_fabrica(cliente, b) for b in bloqueios
+    )
 
 
 def retomar(cliente, numero, plano, salvo):

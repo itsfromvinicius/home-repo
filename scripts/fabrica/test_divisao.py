@@ -55,6 +55,7 @@ PAI = "issues/2"
 COMENTARIOS = PAI + "/comments"
 FILHAS = PAI + "/sub_issues"
 BLOQUEIOS = "issues/4/dependencies/blocked_by"
+ETIQUETA = PAI + "/labels/agent%3Aimplement-spec"
 
 
 class GitHub(Simulador):
@@ -205,13 +206,12 @@ class Divisao(unittest.TestCase):
             {"titulo": "Spec: Responder", "spec": SPEC, "comentarios": [escopo_spec.confirmacao(gh.recursos[PAI])]},
         )
 
-    def test_sem_contexto_recusa_sem_escrever_nem_retirar_etiqueta(self):
+    def test_sem_contexto_avisa_na_spec_e_retira_etiqueta_sem_criar_tarefa(self):
         gh = GitHub()
         gh.confirmar()
-        with self.assertRaisesRegex(SystemExit, "contexto"):
-            self.fluxo(gh, plano=[])
-        self.assertFalse(gh.efeitos)
-        self.assertEqual(gh.recursos[PAI]["labels"], [{"name": divisao.ETIQUETA}])
+        self.fluxo(gh, plano=[])
+        self.assertEqual([(m, r) for m, r, _ in gh.efeitos], [("POST", COMENTARIOS), ("DELETE", ETIQUETA)])
+        self.assertIn("falta contexto", gh.efeitos[0][2]["body"])
 
     def test_mudanca_durante_redacao_desligada_ou_divisao_incompleta(self):
         for args, trecho in [
@@ -403,7 +403,7 @@ class Divisao(unittest.TestCase):
         gh.dividir()
         gh.conferir(self)
 
-    def test_refs_e_fechamento_manual_nao_liberam_dependente(self):
+    def test_refs_nao_prova_a_cadeia_mas_libera_depois_da_mescla(self):
         gh = GitHub()
         gh.confirmar()
         gh.dividir()
@@ -434,7 +434,7 @@ class Divisao(unittest.TestCase):
                 else GitHub.graphql(gh, q, v)
             ),
         ):
-            self.assertFalse(divisao.livre(gh, gh.recursos["issues/4"]["body"], 4))
+            self.assertTrue(divisao.livre(gh, gh.recursos["issues/4"]["body"], 4))
 
     def test_fechada_sem_mescla_nao_libera(self):
         gh = GitHub()

@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from itertools import chain
 from pathlib import Path
 from urllib.parse import quote
@@ -44,16 +45,23 @@ def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
     urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in issues}
     origens = {url: n for n, url in urls.items()}
     origens.update((c["origem"], i["numero"]) for i in issues for c in i["comentarios"])
-    abertas = []
+    abertas, validas = [], []
+    citadas = set(cobertas)
     corpo = dados["mapa"]["body"]
     for linha in itens(corpo, DECIDIDO):
         refs = {int(n) for n in LINK.findall(linha)}
         links = re.findall(r"https?://[^\s)]+", linha)
         fontes = {origens[link] for link in links if link in origens}
+        literal = (dados["mapa"]["numero"], linha) in confirmadas
         if (refs or fontes) and refs <= urls.keys() and set(links) <= origens.keys():
+            validas.append((linha, refs | fontes, literal))
             cobertas.update(refs | fontes)
-        elif (dados["mapa"]["numero"], linha) not in confirmadas:
+        elif not literal:
             abertas.append(f"«{linha}» está sem link. Onde isso foi decidido?")
+    usos = Counter(n for _, numeros, _ in validas for n in numeros)
+    for linha, numeros, literal in validas:
+        if not literal and not all(n in citadas and usos[n] == 1 for n in numeros):
+            abertas.append(f"«{linha}» está no mapa e pode ter ficado fora da spec. Ela precisa entrar?")
     for filha in dados["filhas"]:
         url = urls[filha["numero"]]
         if filha["numero"] not in cobertas and not any(url in linha for linha in itens(corpo, FORA)):

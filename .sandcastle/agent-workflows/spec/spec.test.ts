@@ -100,6 +100,19 @@ it("reads the entire current skill on each assembly", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+it("tells the writer which formats the publisher refuses", async () => {
+  const { prompt } = await import("./prompt");
+  const built = prompt();
+  for (const rule of [
+    "`://`",
+    "link Markdown",
+    "começando com `#`",
+    "comentário HTML",
+    "`Promise<string>`",
+    "Somente origem recebe URL",
+  ])
+    expect(built).toContain(rule);
+});
 it("reports quota", () => execute(null, 41, "rate_limit"));
 it("reports other failures", () => execute(null, 44, "other"));
 it.each([

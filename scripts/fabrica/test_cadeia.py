@@ -205,6 +205,7 @@ class Cadeia(unittest.TestCase):
         self.estados("closed", "closed")
 
     def test_pr_de_fork_nao_entrega_nem_libera_dependente(self):
+        self.r["issues/3/timeline"] = []
         for head in (None, {}, {"repo": {"full_name": "outside/repo"}}):
             with self.subTest(head=head), patch.dict(self.r["pulls/13"], head=head):
                 self.assertIsNone(cadeia.entrega(self.api, self.r["issues/3"]))

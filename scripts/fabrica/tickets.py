@@ -42,7 +42,7 @@ def proposta(ambiente):
     except (ValueError, OSError) as erro:
         raise Recusa("Não recebi uma divisão válida. Confira a execução antes de repetir.") from erro
     if plano == []:
-        raise SystemExit("Divisão recusada. Confira se falta contexto ou se a spec precisa mudar.")
+        raise Recusa("Divisão recusada. Confira se falta contexto ou se a spec precisa mudar.")
     return plano
 
 
