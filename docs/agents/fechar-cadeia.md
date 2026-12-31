@@ -4,7 +4,7 @@ A [reconciliação automática](../../.github/workflows/fechar-cadeia.yml) vem *
 
 A mescla do fluxo não dispara uma varredura. Antes de habilitar, confira os vínculos nativos e o aceite das árvores existentes: com os três interruptores ligados, qualquer fechamento ou reabertura de issue pode disparar o job na branch padrão, **sem etiqueta**. Para impedir novas reconciliações, remova `FABRICA_CADEIA` ou defina `desligada`. Isso não cancela uma execução em andamento nem desfaz escritas anteriores.
 
-O job não migra specs antigas e não fecha a tarefa por conta própria. O GitHub fecha a tarefa por `Closes` quando a PR entra na `main`. Uma entrega parcial com `Refs` não basta.
+Specs antigas não são migradas. Quem encerra a tarefa é o GitHub, pelo `Closes` da PR mesclada na `main`; o job nunca faz isso. `Refs`, usado em entrega parcial, não encerra.
 
 O número do evento serve só para localizar a árvore atual. É preciso uma única spec identificada como filha nativa do mapa de origem. A primeira tarefa passa pela admissão da [divisão](divisao-da-spec.md), que confere a versão, a confirmação, o plano, o recibo, todas as filhas e dependências. Sem divisão completa não há escrita. Se a spec exige perguntas, o comentário original do bot precisa continuar íntegro mesmo depois da divisão. Para cada tarefa, o último evento de fechamento precisa ocorrer entre 0 e 5 segundos após o `closed_at` da issue e apontar para a PR local mesclada, com a tarefa nos vínculos de fechamento do GitHub e na linha `Closes`. Uma referência na linha do tempo não prova que a PR fechou a tarefa.
 
