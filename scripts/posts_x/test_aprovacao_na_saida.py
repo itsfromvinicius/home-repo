@@ -82,9 +82,10 @@ class Abertura(ComBarra, DoApp):
         dados["posts"] = [post]
         revisar.gravar(self.pasta, dados)
         self.assertEqual(self.motivo("a"), "")
-        self.nota(numero="a", alvo="4")
-        self.assertGreater(revisar.selo_da_barra(self.pasta, "a"), revisar.SEM_NOTAS)
-        self.assertIn("mudou", self.motivo("a"))
+        for alvo in ("4", "D"):
+            self.nota(numero="a", alvo=alvo)
+            self.assertNotEqual(revisar.selo_da_barra(self.pasta, "a"), revisar.SEM_NOTAS)
+            self.assertIn("mudou", self.motivo("a"))
 
 
 class Confirmacao(ComBarra, ComIdeia):
@@ -167,7 +168,7 @@ class Confirmacao(ComBarra, ComIdeia):
 
     def test_nota_na_barra_muda_o_selo_do_cartao_comum_nos_dois_sentidos(self):
         original = self.dados()["selo"]
-        for alvo in ("A", "4"):
+        for alvo in ("A", "4", "D"):
             self.nota(numero="a", alvo=alvo)
             self.assertNotEqual(self.dados()["selo"], original)
 
