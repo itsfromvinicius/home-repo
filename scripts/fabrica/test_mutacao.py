@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -65,6 +66,17 @@ class Mutacao(unittest.TestCase):
         texto, mediu = mutacao.montar(self.pasta, HEAD)
         self.assertTrue(mediu)
         self.assertNotIn("não foi medido", texto)
+
+    def test_medicao_do_commit_final_vence_outra_mais_nova_de_nome_menor(self):
+        menor = "0" * 40
+        self.gravar(menor, dados(), 5)
+        texto, mediu = mutacao.montar(self.pasta, HEAD)
+        self.assertFalse(mediu)
+        self.assertIn(f"O commit final, {HEAD}, não foi medido.", texto)
+        self.gravar(HEAD, dados(), 1)
+        texto, mediu = mutacao.montar(self.pasta, HEAD)
+        self.assertTrue(mediu)
+        self.assertIn(f"Commit medido: {HEAD}.", texto)
 
     def test_sem_resultado_mostra_o_fim_da_saida(self):
         (self.pasta / f"{HEAD}.json").write_text("{}", encoding="utf-8")
@@ -157,6 +169,30 @@ class Mutacao(unittest.TestCase):
         texto = mutacao.montar(self.pasta, HEAD)[0]
         self.assertLess(len(texto), mutacao.LETRAS + 1000)
         self.assertIn("(cortado:", texto)
+
+    def test_corte_comeca_depois_de_15000_letras_e_tira_so_a_linha_partida(self):
+        inteiras = "a" * 5000 + "\n" + "b" * 5000
+        aviso = "\n(cortado: a lista inteira está no log desta etapa)"
+        cabe = f"{inteiras}\n{'c' * 4998}"
+        for saida, esperado in ((cabe, cabe), (f"{cabe}c", inteiras + aviso)):
+            with self.subTest(letras=len(saida)):
+                (self.pasta / "saida.txt").write_text(saida, encoding="utf-8")
+                texto = mutacao.montar(self.pasta, HEAD)[0]
+                self.assertTrue(texto.endswith(f"{entrega.AVISO_DA_MEDICAO}\n\n~~~~\n{esperado}\n~~~~"))
+
+    def test_so_roda_como_programa_e_le_os_dois_argumentos(self):
+        corpo = self.pasta / "corpo.md"
+        corpo.write_text("feito\n", encoding="utf-8")
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(RAIZ)
+        argumentos = [mutacao.__file__, str(self.pasta), str(corpo)]
+        with mock.patch("sys.argv", argumentos), contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(mutacao.__file__, run_name="Outro")
+            self.assertEqual("feito\n", corpo.read_text(encoding="utf-8"))
+            with self.assertRaises(SystemExit) as fim:
+                runpy.run_path(mutacao.__file__, run_name="__main__")
+        self.assertEqual(1, fim.exception.code)
+        self.assertIn(entrega.MEDICAO, corpo.read_text(encoding="utf-8"))
 
     def test_o_passo_escreve_no_corpo_uma_vez_e_so_falha_sem_medicao(self):
         corpo = self.pasta / "corpo.md"
