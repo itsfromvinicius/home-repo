@@ -46,9 +46,9 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
 - Peça com `agent:implement`. Sem vaga, fica `agent:queued`. Retire a etiqueta para cancelar.
 - A fila reserva até três implementações e seis lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
-- `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos também repõe eventos perdidos. A promoção usa o `FACTORY_PAT` já existente, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
+- `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos repõe eventos perdidos. A promoção usa o `FACTORY_PAT`, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
 - A espera do grupo comporta cem jobs. A recuperação ignora etiquetas com menos de dois minutos e consulta as execuções pendentes antes de agir. A fila compara os dois últimos eventos de `agent:implement` do pedido. Uma execução bem-sucedida entre eles indica espera normal. Duas perdas seguidas resultam em `agent:blocked` e um aviso na issue. Pedidos com parada não reservam vaga.
-- Um achado de PR (`scripts/fabrica/achado.py`) só é implementado depois que a PR entra na main. Se ela fechar sem entrar, a fila fecha o achado. Sem a fila, o porteiro recusa e a etiqueta precisa ser posta de novo.
+- Um achado de PR (`scripts/fabrica/achado.py`) só é implementado depois que a PR entra na main. Se ela fechar sem entrar, a fila libera o achado cujo arquivo de `Onde:` está na main e fecha os outros. Sem a fila, o porteiro recusa e a etiqueta precisa ser reposta.
 - A fila roda só no GitHub Actions. O porteiro segue obrigatório e o job que executa o agente não recebe token de escrita.
 
 ### Verde mescla

@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/achado.py",
+    "codigo": "return (lugar(cliente, pedido.corpo) if estado == ABANDONADO else estado), numero",
+    "mutacao": "return (lugar(cliente, pedido.corpo) if estado <= ABANDONADO else estado), numero",
+    "motivo": "estado vem de situacao, que só devolve pronto, espera ou abandonado; os outros dois vêm depois de abandonado na ordem alfabética"
+  }
+]
