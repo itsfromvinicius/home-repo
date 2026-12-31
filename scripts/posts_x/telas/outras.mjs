@@ -140,18 +140,23 @@ function mostrarPublicacao(li, post) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
   } else incluir(li, "small", "Publicação anotada sem link ou data.");
-  if (post.resultado) mostrarResultado(li, post.resultado);
+  if ("resultado" in post) mostrarResultado(li, post.resultado);
 }
 
-function mostrarResultado(li, { ideia, leituras }) {
+function mostrarResultado(li, resultado) {
   const area = incluir(li, "details", "");
   incluir(area, "summary", "Ver resultado");
+  if (!resultado) {
+    incluir(area, "p", "Resultado indisponível agora.");
+    return;
+  }
+  const { ideia, leituras } = resultado;
   incluir(area, "strong", "Ideia original");
   incluir(area, "p", ideia ?? "Sem ideia de origem anotada.");
   for (const { marca, metricas } of leituras) {
     const numeros = Object.entries(METRICAS)
       .filter(([chave]) => metricas && chave in metricas)
-      .map(([chave, nome]) => `${nome} ${metricas[chave]}`);
+      .map(([chave, nome]) => `${nome} ${metricas[chave] ?? "sem leitura"}`);
     incluir(area, "p", `${IDADES[marca]}: ${numeros.join(" · ") || "sem leitura"}`);
   }
 }

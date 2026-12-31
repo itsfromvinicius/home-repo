@@ -373,3 +373,28 @@ test("o resultado mostra a ideia original e as leituras de cada idade", async (t
     ...["Anotada", "Publicação anotada sem link ou data."],
   ]);
 });
+
+test("métrica nula aparece sem leitura e resultado indisponível não diz que falta ideia", async (t) => {
+  const { abrir, leitura } = pagina();
+  const link = "https://x.com/i/web/status/1";
+  const leituras = [
+    { marca: "24h", metricas: { visualizacoes: null, curtidas: 0 } },
+    { marca: "7d", metricas: { visualizacoes: null } },
+  ];
+  const publicadas = [
+    { texto: "nula", link, resultado: { ideia: "Tema", leituras } },
+    { texto: "ilegível", link, resultado: null },
+  ];
+  t.mock.method(globalThis, "fetch", async (_url, opcoes) =>
+    JSON.parse(opcoes.body).acao === "hoje" ? resposta(hoje) : resposta({ publicadas, total: 2 }),
+  );
+  await import("./outras.mjs?caso=torto");
+  await abrir.onclick();
+  await achar(leitura, "Já viraram post").onclick();
+  const vistos = textos(leitura);
+  assert.deepEqual(vistos.slice(vistos.indexOf("nula"), vistos.indexOf("Fio · só para avaliar")), [
+    ...["nula", "Ver original no X", "Ver resultado", "Ideia original", "Tema"],
+    ...["24 horas: visualizações sem leitura · curtidas 0", "7 dias: visualizações sem leitura"],
+    ...["ilegível", "Ver original no X", "Ver resultado", "Resultado indisponível agora."],
+  ]);
+});
