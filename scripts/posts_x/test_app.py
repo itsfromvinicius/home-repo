@@ -289,7 +289,7 @@ class Conectar(Base):
         self.assertEqual((codigo, arquivo.exists()), (200, True))
 
 
-class Servidor(Base):
+class ComServidor(Base):
     def setUp(self):
         super().setUp()
         novo = app.servidor(
@@ -319,6 +319,8 @@ class Servidor(Base):
         dados = json.loads(self.pedir("/app/dados.json")[1])
         return [p["id"] for p in dados["posts"]], [p["id"] for p in dados["recusados"]]
 
+
+class Servidor(ComServidor):
     def test_recusado_sai_da_lista_e_da_agenda_e_volta_para_revisar(self):
         self.agendar()
         self.assertEqual(self.agir("recusar")[0], 200)

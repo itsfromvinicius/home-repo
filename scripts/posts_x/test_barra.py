@@ -87,6 +87,25 @@ class Leitura(ComBarra, unittest.TestCase):
                 with self.subTest(nota=nota), self.assertRaises(ValueError), barra.conferir(self.pasta):
                     self.fail("aceitou nota inválida")
 
+    def test_alvo_de_pagina_tem_seletores_e_coordenadas(self):
+        pagina = {"caminho": ["body"], "x": -1, "y": 2}
+        for ponto in (pagina, pagina | {"caminho": ["div"] * 8, "x": 2, "y": -1, "versao": ""}):
+            nota = NOTA | {"ponto": ponto}
+            self.preparar(self.pasta, nota)
+            with barra.conferir(self.pasta) as notas:
+                self.assertEqual(notas, [nota])
+        for campo, invalidos in (
+            ("caminho", ("body", [], [""], [1], ["div"] * 9)),
+            ("x", (None, -1.1, 2.1, True, "0")),
+            ("y", (None, -1.1, 2.1, False, "1")),
+            ("versao", (None, 1, " ")),
+        ):
+            for valor in invalidos:
+                ponto = pagina | {campo: valor}
+                self.preparar(self.pasta, NOTA | {"ponto": ponto})
+                with self.subTest(ponto=ponto), self.assertRaises(ValueError), barra.conferir(self.pasta):
+                    self.fail("aceitou ponto inválido")
+
     def test_recibo_incompleto_ou_com_campos_de_nota_nao_passa(self):
         hora = "2026-01-01T12:00:00Z"
         aviso = {"tipo": "aviso", "id": "a1", "itens": [["e", 1]], "hora": hora}
