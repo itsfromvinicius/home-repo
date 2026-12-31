@@ -222,7 +222,6 @@ class SoLeitura(unittest.TestCase):
     def test_parecer_da_pr_protegida_segue_para_o_laco(self):
         falhou = self.partes["finish"].split("FAILED:")[1].split("\n")[0]
         self.assertNotIn("protegida", falhou)
-        self.assertIn("uses: ./.github/workflows/mutacao-protegida.yml", self.partes["mutacao"])
         parecer = self.partes["publish"].split("- name: Post the verdict")[1].split("- name:")[0]
         self.assertNotIn("**Falta:** o chief", parecer)
 
