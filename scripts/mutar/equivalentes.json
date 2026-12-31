@@ -286,5 +286,11 @@
     "codigo": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] == 1 and all(i.get(k) is True for k in TESTES)}",
     "mutacao": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] <= 1 and all(i.get(k) is True for k in TESTES)}",
     "motivo": "totais conta os mesmos itens que o filtro percorre. Cada um já somou 1 na própria chave, então a contagem é >= 1 e <= 1 coincide com == 1."
+  },
+  {
+    "arquivo": "scripts/fabrica/spec_do_mapa.py",
+    "codigo": "if not literal and not all(n in citadas and usos[n] == 1 for n in numeros):",
+    "mutacao": "if not literal and not all(n in citadas and usos[n] <= 1 for n in numeros):",
+    "motivo": "usos conta os mesmos números que o laço percorre. Cada um já somou pelo menos 1, então a contagem nunca é zero e <= 1 coincide com == 1."
   }
 ]

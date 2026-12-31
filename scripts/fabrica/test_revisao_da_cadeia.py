@@ -46,6 +46,12 @@ class DecisaoDoMapaNaoSome(unittest.TestCase):
         _, perguntas = montar("- Publicar pela fila #2 #3\n", [2])
         self.assertIn("«Publicar pela fila #2 #3»", perguntas)
 
+    def test_decisao_citada_por_endereco_tambem_vira_pergunta(self):
+        for linha in (f"Nunca publicar {URL}3", f"Nunca publicar #3 {URL}3"):
+            with self.subTest(linha=linha):
+                _, perguntas = montar(f"- {linha}\n- Usar fila #2\n", [2])
+                self.assertIn(f"«{linha}»", perguntas)
+
 
 class RefsMescladaEFechadaLibera(unittest.TestCase):
     def preparar(self):
