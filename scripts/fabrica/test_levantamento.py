@@ -1,6 +1,7 @@
 import io
 import json
 import subprocess
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -139,6 +140,11 @@ class Levantamento(unittest.TestCase):
 
 
 class Comando(unittest.TestCase):
+    def test_o_comando_parte_de_verdade(self):
+        comando = [sys.executable, "-m", "scripts.fabrica.levantamento", "--help"]
+        rodado = subprocess.run(comando, capture_output=True, encoding="utf-8", check=False)
+        self.assertEqual((rodado.returncode, "--desde" in rodado.stdout), (0, True), rodado.stderr)
+
     def feito(self, codigo):
         return subprocess.CompletedProcess([], codigo, stdout="saiu", stderr="quebrou\n")
 

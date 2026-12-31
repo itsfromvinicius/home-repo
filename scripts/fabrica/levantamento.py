@@ -119,5 +119,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    saida_utf8()
+    saida_utf8.configurar()
     sys.exit(main(sys.argv[1:]))
