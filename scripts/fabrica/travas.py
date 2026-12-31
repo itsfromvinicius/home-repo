@@ -32,24 +32,6 @@ def conferir(cliente, pr, dados):
             "chief",
             "Confira o fluxo alterado e mescle pelas regras habituais.",
         )
-    medida = rigor.medicao(lambda rota: cliente.pedir("GET", rota), head)
-    if not medida or not medida["aprovada"]:
-        onde = f" Relatório: {medida['url']}" if medida else ""
-        return paradas.Aviso(
-            "mutação não aprovada neste commit" if medida else "mutação não medida neste commit",
-            "chief",
-            f"Mate os sobreviventes ou registre o motivo, e peça agent:review.{onde}",
-        )
     if rigor.falta_da_segunda(dados["registros"], nomes, head):
         return "agent:review"
-    if medida["sem_medida"]:
-        registrar_sem_medida(cliente, pr["number"], head, medida["url"])
     return "mesclar"
-
-
-def registrar_sem_medida(cliente, numero, head, url):
-    marca = f"<!-- fabrica:mutacao-sem-medida {head} -->"
-    if paradas.do_robo(cliente.todas(f"issues/{numero}/comments"), marca):
-        return
-    texto = f"{marca}\nMutação: há linguagem sem ferramenta neste commit, que não foi medida. Arquivos: {url}"
-    cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})

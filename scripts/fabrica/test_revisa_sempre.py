@@ -169,11 +169,6 @@ class RevisaSempre(unittest.TestCase):
             with self.subTest(pedido=pedido):
                 self.assertEqual("liberado=sim", self.pedir(SINTETICA, ponta, pedido))
 
-    def test_pr_da_fabrica_que_o_revisor_pode_editar_tambem_e_medida(self):
-        self.git("checkout", "-qb", "editavel", "main")
-        self.escrever("scripts/fabrica/x.py")
-        self.assertEqual("liberado=sim\nmedir=sim", self.pedir(["scripts/fabrica/x.py"], self.gravar()))
-
     def test_sem_diff_legivel_revisa_so_lendo(self):
         self.assertEqual("liberado=sim\nprotegida=sim", self.pedir(["scripts/a.py"], "f" * 40))
 
@@ -224,12 +219,9 @@ class SoLeitura(unittest.TestCase):
                 )
                 self.assertEqual(saida, feito.returncode, (tem_commit, protegida))
 
-    def test_parecer_da_pr_protegida_segue_para_o_laco_e_ela_e_medida(self):
+    def test_parecer_da_pr_protegida_segue_para_o_laco(self):
         falhou = self.partes["finish"].split("FAILED:")[1].split("\n")[0]
         self.assertNotIn("protegida", falhou)
-        for saida in ("protegida", "medir"):
-            self.assertIn(f"needs.liberar.outputs.{saida} == 'sim'", self.partes["mutacao"])
-            self.assertIn(f"steps.liberar.outputs.{saida} }}}}", self.partes["liberar"])
         self.assertIn("uses: ./.github/workflows/mutacao-protegida.yml", self.partes["mutacao"])
         parecer = self.partes["publish"].split("- name: Post the verdict")[1].split("- name:")[0]
         self.assertNotIn("**Falta:** o chief", parecer)

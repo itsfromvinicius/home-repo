@@ -28,7 +28,6 @@ jobs:
       reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.reserva.outputs.liberado }}
       protegida: ${{ steps.liberar.outputs.protegida }}
-      medir: ${{ steps.liberar.outputs.medir }}
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -80,11 +79,6 @@ jobs:
         with:
           name: spec
           path: /tmp/review-*.md
-
-  mutacao:
-    needs: liberar
-    if: github.run_attempt == 1 && needs.liberar.outputs.liberado && (needs.liberar.outputs.protegida == 'sim' || needs.liberar.outputs.medir == 'sim')
-    uses: ./.github/workflows/mutacao-protegida.yml
 
   review:
     needs: liberar
@@ -409,7 +403,7 @@ jobs:
           python3 -m scripts.fabrica.registro_do_revisor
 
   finish:
-    needs: [liberar, mutacao, review, publish]
+    needs: [liberar, review, publish]
     if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5

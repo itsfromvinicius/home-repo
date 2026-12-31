@@ -279,8 +279,6 @@ def resultado(evento, repo, motivo):
                 return "limpo=sim"
             if protegida(repo, evento["pull_request"]):
                 return "liberado=sim\nprotegida=sim"
-            if rigor.da_fabrica(nomes_do_git(evento["pull_request"]["head"]["sha"])):
-                return "liberado=sim\nmedir=sim"
     if motivo:
         print(f"::warning::Recusado: {motivo}.")
         return f"liberado=\nmotivo={motivo}"

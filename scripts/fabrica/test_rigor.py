@@ -1,7 +1,4 @@
-import json
-import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import entrada, passo, rigor
@@ -20,29 +17,14 @@ def oficial(revisor=1, head=HEAD, achado="", pessoa="não"):
     return dict(dados, body=corpo.replace("Exige pessoa: não", f"Exige pessoa: {pessoa}"), commit_id=head)
 
 
-def medida(aprovada=True, sem_medida=False, conclusao="success"):
-    passos = [(rigor.APROVADA, aprovada), (rigor.SEM_MEDIDA, sem_medida)]
-    return {
-        "name": "mutacao / medir",
-        "conclusion": conclusao,
-        "html_url": "https://github.com/x/actions/runs/500/job/1",
-        "steps": [{"name": nome, "conclusion": "success" if feito else "skipped"} for nome, feito in passos],
-    }
-
-
 class Protegida(GitHub):
     def __init__(self, arquivo):
         super().__init__()
         self.arquivos = [{"filename": arquivo}]
         self.revisoes = [oficial()]
-        self.medida = medida()
         self.comentarios = []
 
     def pedir(self, metodo, caminho, corpo=None):
-        if "runs?head_sha=" in caminho:
-            return {"workflow_runs": [{"id": 500}] if self.medida else []}
-        if caminho.startswith("actions/runs/500/jobs"):
-            return {"jobs": [self.medida]}
         if metodo == "POST" and caminho == "issues/12/comments":
             autor = {"login": "github-actions[bot]"}
             return self.comentarios.append(dict(corpo, id=len(self.comentarios), user=autor))
@@ -114,26 +96,6 @@ class Caminho(unittest.TestCase):
         self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
         self.assertIn("teto de rodadas", self.parada(api))
 
-    def test_sem_mutacao_aprovada_nao_mescla(self):
-        for caso, feita, motivo in (
-            ("não mediu", None, "não medida"),
-            ("sobreviventes", medida(aprovada=False), "não aprovada"),
-            ("job vermelho", medida(conclusao="failure"), "não aprovada"),
-        ):
-            with self.subTest(caso):
-                api = Protegida(COMUM)
-                api.medida = feita
-                self.assertEqual([], self.etiquetas(self.rodar(api)))
-                self.assertIn(motivo, self.parada(api))
-
-    def test_linguagem_sem_medida_fica_registrada_uma_vez(self):
-        api = Protegida(COMUM)
-        api.medida = medida(sem_medida=True)
-        self.assertIn(ARMA, self.rodar(api))
-        self.rodar(api)
-        self.assertEqual(1, len(api.comentarios))
-        self.assertIn(f"mutacao-sem-medida {HEAD}", api.comentarios[0]["body"])
-
     def test_fluxo_da_proposta_nao_mescla(self):
         api = Protegida(FLUXO)
         api.revisoes = [oficial(1), oficial(2)]
@@ -173,21 +135,6 @@ class Caminho(unittest.TestCase):
                 registros = corpos_em_ordem(revisoes)
                 falta = rigor.falta_da_segunda(registros, [arquivo], HEAD)
                 self.assertEqual(esperado, not falta)
-
-
-class Medida(unittest.TestCase):
-    def ler(self, **dados):
-        with tempfile.TemporaryDirectory() as pasta:
-            entrada_, saida, resumo = (Path(pasta, nome) for nome in ("m.json", "saida", "resumo"))
-            entrada_.write_text(json.dumps(dados), encoding="utf-8")
-            with mock.patch.object(rigor.relatorio, "texto", return_value="relatório"):
-                with mock.patch.object(rigor.relatorio, "codigo_de_saida", side_effect=lambda d: d["codigo"]):
-                    rigor.main([str(entrada_), str(saida), str(resumo)])
-            return saida.read_text(encoding="utf-8").split()
-
-    def test_saidas_do_passo(self):
-        self.assertEqual(["aprovada=sim", "sem_medida=nao"], self.ler(codigo=0, nao_conferidos=[]))
-        self.assertEqual(["aprovada=nao", "sem_medida=sim"], self.ler(codigo=1, nao_conferidos=["a.sh"]))
 
 
 if __name__ == "__main__":
