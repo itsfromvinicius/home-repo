@@ -156,8 +156,9 @@ class Divisao(unittest.TestCase):
             pedido = Path(pasta, "pedido.txt")
             if pedido.exists():
                 skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
-                self.assertTrue(pedido.read_text(encoding="utf-8").startswith(skill))
-                self.assertNotIn("comentário externo", pedido.read_text(encoding="utf-8"))
+                texto = pedido.read_text(encoding="utf-8")
+                self.assertTrue(texto.startswith(skill))
+                self.assertNotIn("comentário externo", texto)
                 Path(pasta, "resposta.json").write_text(json.dumps(plano), encoding="utf-8")
             if mudar:
                 gh.recursos[PAI]["body"] += "!"
@@ -180,6 +181,37 @@ class Divisao(unittest.TestCase):
         gh.recursos[PAI]["labels"] = [{"name": divisao.ETIQUETA}]
         self.assertFalse(self.fluxo(gh))
         gh.conferir(self)
+
+    def test_pedido_so_com_o_contexto_fornecido(self):
+        gh = GitHub()
+        gh.confirmar()
+        with tempfile.TemporaryDirectory() as pasta, patch.object(tickets.entrada, "execucoes_de_hoje", return_value=1):
+            env = {
+                "RUNNER_TEMP": pasta,
+                "GITHUB_REPOSITORY": gh.repositorio,
+                "GITHUB_OUTPUT": str(Path(pasta, "saida")),
+            }
+            tickets.preparar(env, gh.recursos[PAI], gh.recursos[COMENTARIOS])
+            texto = Path(pasta, "pedido.txt").read_text(encoding="utf-8")
+        skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
+        contrato, dados = texto.removeprefix(skill).rsplit("\n", 1)
+        self.assertIn("Sem ferramentas", contrato)
+        self.assertIn("Não simule consultas", contrato)
+        self.assertIn("faltar contexto indispensável", contrato)
+        self.assertIn("devolva []", contrato)
+        self.assertNotIn("Leia GLOSSARY.md", contrato)
+        self.assertEqual(
+            json.loads(dados),
+            {"titulo": "Spec: Responder", "spec": SPEC, "comentarios": [escopo_spec.confirmacao(gh.recursos[PAI])]},
+        )
+
+    def test_sem_contexto_recusa_sem_escrever_nem_retirar_etiqueta(self):
+        gh = GitHub()
+        gh.confirmar()
+        with self.assertRaisesRegex(SystemExit, "contexto"):
+            self.fluxo(gh, plano=[])
+        self.assertFalse(gh.efeitos)
+        self.assertEqual(gh.recursos[PAI]["labels"], [{"name": divisao.ETIQUETA}])
 
     def test_mudanca_durante_redacao_desligada_ou_divisao_incompleta(self):
         for args, trecho in [
@@ -258,9 +290,12 @@ class Divisao(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", texto)
         modelo = texto.split("\n  modelo:")[1].split("\n  publicar:")[0]
         self.assertNotIn("FACTORY_PAT", modelo)
-        self.assertLess(modelo.index("bash scripts/fabrica/blindar.sh"), modelo.index("claude -p"))
-        self.assertIn("--tools Read,Glob,Grep --permission-mode dontAsk", modelo)
-        self.assertIn("--strict-mcp-config", modelo)
+        self.assertNotIn("blindar.sh", modelo)
+        self.assertIn("working-directory: ${{ runner.temp }}", modelo)
+        self.assertIn(
+            "run: claude -p --tools '' --strict-mcp-config --no-session-persistence < pedido.txt > resposta.json\n",
+            modelo,
+        )
 
     def test_nao_publica_sem_dono_ou_com_mudanca(self):
         gh = GitHub()
