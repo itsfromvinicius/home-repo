@@ -1,0 +1,121 @@
+import io
+import json
+import unittest
+from contextlib import redirect_stdout
+
+from scripts.fabrica import diagnostico as d
+
+
+def runner(texto):
+    return f"job\tpasso\t2026-12-31T10:00:00.0000000Z {texto}"
+
+
+def execucao(*textos, passo="passo", evento="pull_request", ramo="pi/x", conclusao="failure"):
+    return d.Execucao(evento, ramo, conclusao, frozenset({passo}), "\n".join(map(runner, textos)))
+
+
+def diagnosticar(*textos, **campos):
+    achado = d.diagnosticar(execucao(*textos, **campos))
+    return achado.causa, achado.chave
+
+
+class CadaCausaDaTabela(unittest.TestCase):
+    def test_cota_maquina_e_rede_sao_passageiras(self):
+        cota = ("│  You've hit your weekly limit · resets 6am (UTC)", "AgentError: claude-code exited with code 1:")
+        self.assertEqual((d.PASSAGEIRA, "cota"), diagnosticar(*cota, passo="Build the ticket", evento="issues"))
+        maquina = "##[error]The runner has received a shutdown signal."
+        self.assertEqual((d.PASSAGEIRA, "maquina"), diagnosticar(maquina))
+        rede = "fatal: unable to access 'x': Could not resolve host: github.com"
+        self.assertEqual((d.PASSAGEIRA, "rede"), diagnosticar(rede))
+
+    def test_frase_de_cota_sem_o_agente_cair_nao_repete(self):
+        self.assertEqual(d.DESCONHECIDA, diagnosticar("│  You've hit your weekly limit")[0])
+
+    def test_workflow_velho_com_codigo_novo_atualiza_o_ramo(self):
+        achado = diagnosticar("Missing required env var: PROTEGIDA", passo=d.REVISAO)
+        self.assertEqual((d.RAMO_ATRASADO, "workflow-velho"), achado)
+
+    def test_variavel_ausente_fora_de_pr_nao_e_ramo_atrasado(self):
+        achado = diagnosticar("Missing required env var: PROTEGIDA", passo=d.REVISAO, evento="workflow_dispatch")
+        self.assertEqual(d.DESCONHECIDA, achado[0])
+
+    def test_conflito_pede_atualizacao_do_ramo(self):
+        achado = diagnosticar("CONFLICT (content): Merge conflict in docs/a.md")
+        self.assertEqual((d.CONFLITO, "conflito"), achado)
+
+    def test_teste_reprovado_na_pr_volta_para_a_implementacao(self):
+        self.assertEqual((d.REPROVADO, "teste"), diagnosticar("FAILED (errors=1, skipped=89)"))
+
+    def test_teste_que_cai_na_principal_e_defeito_e_nao_culpa_da_pr(self):
+        achado = diagnosticar("FAILED (errors=1, skipped=89)", evento="push", ramo="main")
+        self.assertEqual((d.DEFEITO, "teste-na-principal"), achado)
+
+    def test_conflito_em_pasta_somente_leitura_e_defeito_e_nao_novo_pedido(self):
+        erro = "│  OSError: [Errno 30] Read-only file system"
+        achado = diagnosticar("CONFLICT (content): x", erro, passo=d.ATUALIZACAO, evento="workflow_dispatch")
+        self.assertEqual((d.DEFEITO, "somente-leitura"), achado)
+
+    def test_outros_defeitos_da_fabrica(self):
+        ausente = "/usr/bin/python3: No module named scripts.fabrica.estado"
+        self.assertEqual((d.DEFEITO, "modulo-ausente"), diagnosticar(ausente))
+        registro = "##[error]o registrador não confirmou a publicação"
+        self.assertEqual((d.DEFEITO, "registro-nao-publicado"), diagnosticar(registro))
+        self.assertEqual((d.DEFEITO, "workflow-invalido"), diagnosticar(conclusao="startup_failure"))
+
+    def test_regra_e_segredo_param_para_perguntar(self):
+        regra = "##[error]The agent changed .github, which the factory does not push."
+        self.assertEqual((d.DECISAO, "regra-ou-segredo"), diagnosticar(regra, "FAILED (errors=1)"))
+        segredo = "Missing required env var: CLAUDE_CODE_OAUTH_TOKEN"
+        self.assertEqual(d.DECISAO, diagnosticar(segredo, passo=d.REVISAO)[0])
+        self.assertEqual(d.DECISAO, diagnosticar(regra, passo=d.ATUALIZACAO)[0])
+
+    def test_causa_nao_reconhecida_nao_e_adivinhada(self):
+        achado = d.diagnosticar(execucao("##[error]Process completed with exit code 124.", passo="Build the ticket"))
+        self.assertEqual(d.DESCONHECIDA, achado.causa)
+        self.assertEqual("desconhecida: Build the ticket", achado.chave)
+        self.assertEqual("##[error]Process completed with exit code 124.", achado.evidencia)
+        self.assertEqual("parar e avisar o chief com o log", achado.destino)
+
+
+class LogEDado(unittest.TestCase):
+    def test_eco_do_script_e_ambiente_nao_contam(self):
+        eco = '\x1b[36;1mecho "##[error]The agent changed .github, which the factory does not push."\x1b[0m'
+        ambiente = "  MOTIVO: Missing required env var: PROTEGIDA"
+        self.assertEqual(d.DESCONHECIDA, diagnosticar(eco, ambiente, passo=d.REVISAO)[0])
+
+    def test_prosa_do_agente_na_atualizacao_nao_escolhe_destino(self):
+        prosa = ("Error: não fiz o merge.", "FAILED (errors=1)", "CONFLICT (content): x")
+        self.assertEqual(d.DESCONHECIDA, diagnosticar(*prosa, passo=d.ATUALIZACAO)[0])
+
+    def test_cor_e_marca_de_inicio_nao_escondem_o_erro(self):
+        log = "job\tpasso\t﻿2026-12-31T10:00:00.1Z \x1b[31mFAILED (failures=2)\x1b[0m"
+        achado = d.diagnosticar(d.Execucao("pull_request", "pi/x", "failure", frozenset(), log))
+        self.assertEqual("FAILED (failures=2)", achado.evidencia)
+
+
+class Leitura(unittest.TestCase):
+    def test_le_so_o_passo_que_falhou_e_anota(self):
+        passos = [{"name": "Checkout", "conclusion": "success"}, {"name": d.REVISAO, "conclusion": "failure"}]
+        dados = {"event": "pull_request", "headBranch": "pi/x", "conclusion": "failure", "jobs": [{"steps": passos}]}
+        pedidos = []
+
+        def gh(*args):
+            pedidos.append(args)
+            if "--log-failed" in args:
+                return runner("Missing required env var: PROTEGIDA")
+            return json.dumps(dados)
+
+        with redirect_stdout(io.StringIO()) as saida:
+            d.main(["7:2"], gh)
+        self.assertIn("7 | ramo atrasado | atualizar o ramo", saida.getvalue())
+        self.assertEqual(("run", "view", "7", "--attempt", "2"), pedidos[0][:5])
+        self.assertEqual(2, len(pedidos))
+
+    def test_workflow_recusado_nao_tem_log_para_pedir(self):
+        dados = {"event": "pull_request_target", "headBranch": "pi/x", "conclusion": "startup_failure", "jobs": []}
+        lida = d.ler(7, gh=lambda *args: json.dumps(dados) if "--json" in args else self.fail("pediu log"))
+        self.assertEqual(("", frozenset()), (lida.log, lida.passos))
+
+
+if __name__ == "__main__":
+    unittest.main()
