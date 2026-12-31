@@ -32,6 +32,22 @@ class Abandono(ComResposta):
         self.assertEqual(self.gravado(), salvo)
         self.rodar(GERAL, "fechar", "I1", "--versao", 3, "--nota", "sem repetir")
 
+    def test_recusas_do_inicio_contraditorio_dizem_como_sair(self):
+        self.reservar()
+        self.passo("entregar")
+        pedido = self.gravado()
+        pedido["inicios_simulados"][0]["id"] = "I1:9"
+        Path(self.registro).write_text(json.dumps(pedido), encoding="utf-8")
+        for passo in ("conferir", "conferir", "entregar"):
+            self.assertEqual(self.passo(passo)["estado"], "incerto")
+        saida = "crew.py intencoes simular I1 --versao 2 abandonar --prova"
+        self.assertIn(saida, self.recusa(GERAL, "fechar", "I1", "--versao", 2, "--nota", "fim"))
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        nova = ("simular", "I1", "--versao", 3, "reservar", "--autorizacao", "ordem-8")
+        self.assertIn(saida, self.recusa(GERAL, *nova))
+        self.rodar(GERAL, *saida.split()[2:], "parecer-7")
+        self.assertEqual(self.rodar(GERAL, *nova)["execucao"]["estado"], "reservado")
+
     def test_abandono_exige_contradicao(self):
         self.reservar()
         comando = ("simular", "I1", "--revisao", 2, "abandonar", "--prova", "parecer")

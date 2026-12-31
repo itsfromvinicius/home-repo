@@ -15,13 +15,21 @@ def versao_do_conteudo(pedido, revisao):
     raise ValueError("registre uma resposta para o conteúdo atual")
 
 
+def como_sair(pedido):
+    revisao = next(e["revisao"] for e in pedido["execucoes"] if e["estado"] == "incerto")
+    return (
+        "se continuar incerto depois de conferir, desista da tentativa: "
+        f"crew.py intencoes simular {pedido['id']} --versao {revisao} abandonar --prova <onde se decidiu não repetir>"
+    )
+
+
 def reservar(pedido, a, agora):
     if not (a.autorizacao or "").strip():
         raise ValueError("a reserva exige --autorizacao anterior, não uma escolha de planejamento")
     conteudo = versao_do_conteudo(pedido, a.revisao)
     anteriores = pedido.setdefault("execucoes", [])
     if any(e["estado"] == "incerto" for e in anteriores):
-        raise ValueError("confira o início incerto da revisão anterior")
+        raise ValueError(f"confira o início incerto da revisão anterior; {como_sair(pedido)}")
     chave = dict(
         projeto=pedido["projeto"],
         pedido=pedido["id"],
