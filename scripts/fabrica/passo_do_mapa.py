@@ -10,6 +10,7 @@ MAPA = "agent:map"
 PESQUISA = "wayfinder:research"
 PROTOTIPO = "wayfinder:prototype"
 ENTREVISTA = "wayfinder:grilling"
+RODADAS = "agent:grilling"
 PEDIDOS = {PESQUISA: "agent:research", PROTOTIPO: "agent:prototype", "wayfinder:benchmark": "agent:benchmark"}
 FECHAM = {tipo for tipo, pedido in PEDIDOS.items() if estado.CATALOGO[pedido]["fechaNoMapa"]}
 RESERVAS = {*estado.ETAPAS, estado.ATIVA}
@@ -75,23 +76,47 @@ def proximo(api, filha, autor):
     if len(comentarios) != filha["comments"]:
         raise ErroDoGitHub(f"Comentários incompletos na etapa #{n}")
     nossos = [c for c in comentarios if c["user"]["id"] == autor]
-    resposta = resultado(api.repositorio, n, nossos, tipo) if tipo in PEDIDOS else None
+    if tipo == ENTREVISTA:
+        return entrevistar(api, filha, nossos)
+    return entregar(api, filha, comentarios, nossos)
+
+
+def entregar(api, filha, comentarios, nossos):
+    n = filha["number"]
+    [tipo] = fila.etiquetas(filha) & PEDIDOS.keys()
+    resposta = resultado(api.repositorio, n, nossos, tipo)
     if tipo in FECHAM and resposta:
         return "fechar", resposta
-    if tipo not in PEDIDOS or resposta:
-        return None if any(AVISO in c["body"] for c in nossos) else ("avisar", NOMES[tipo])
-    if filha["assignees"] or marcas & estado.ESTADOS or resultado(api.repositorio, n, comentarios, tipo):
+    if resposta:
+        return avisar_uma_vez(tipo, nossos)
+    if filha["assignees"] or fila.etiquetas(filha) & estado.ESTADOS or resultado(api.repositorio, n, comentarios, tipo):
         return None
-    return reservar(api, n, tipo, nossos)
+    return reservar(api, n, PEDIDOS[tipo], nossos)
 
 
-def reservar(api, n, tipo, nossos):
+def avisar_uma_vez(tipo, nossos):
+    return None if any(AVISO in c["body"] for c in nossos) else ("avisar", NOMES[tipo])
+
+
+def perguntou(comentarios):
+    return any(estado.MARCA_DE_RODADA.match(c["body"]) for c in comentarios)
+
+
+def entrevistar(api, filha, nossos):
+    if perguntou(nossos):
+        return avisar_uma_vez(ENTREVISTA, nossos)
+    if filha["assignees"] or fila.etiquetas(filha) & (estado.ESTADOS | {RODADAS}):
+        return None
+    return reservar(api, filha["number"], RODADAS, nossos)
+
+
+def reservar(api, n, pedido, nossos):
     if entrada.entregue(api.repositorio, n) or any(entrada.AVISO in c["body"] for c in nossos):
         return None
     eventos = api.todas(f"issues/{n}/events")
-    if any(e["event"] == "labeled" and e["label"]["name"] in RESERVAS for e in eventos):
+    if any(e["event"] == "labeled" and e["label"]["name"] in RESERVAS | {RODADAS} for e in eventos):
         return None
-    return "reservar", PEDIDOS[tipo]
+    return "reservar", pedido
 
 
 def concluir(n, publicado, esperado):
@@ -112,7 +137,7 @@ def concluir(n, publicado, esperado):
 
 def pode_fechar(mapa, filha):
     marcas = fila.etiquetas(filha)
-    return autorizado(mapa) or estado.ATIVA in marcas or {ENTREVISTA, "agent:grilling"} <= marcas
+    return autorizado(mapa) or estado.ATIVA in marcas or {ENTREVISTA, RODADAS} <= marcas
 
 
 def fechar(api, mapa, filha, recibo):
@@ -181,6 +206,15 @@ def planos(api, mapas, autor):
                 yield mapa, filha, acao
 
 
+def gerando_primeira_rodada(api, autor):
+    return {
+        n
+        for n, item in fila.issues_com(api, RODADAS).items()
+        if estado.BLOQUEIO not in fila.etiquetas(item)
+        and not perguntou(c for c in api.todas(f"issues/{n}/comments") if c["user"]["id"] == autor)
+    }
+
+
 def andar(env):
     if env.get("FABRICA_AGENTES") != "ligada" or env.get("FABRICA_MAPA") != "ligada":
         return
@@ -188,11 +222,11 @@ def andar(env):
     mapas = fila.issues_com(api, MAPA)
     if not mapas:
         return
-    ocupadas = {n for marca in RESERVAS for n in fila.issues_com(api, marca)}
+    autor = entrada.gh("user")["id"]
+    ocupadas = {n for marca in RESERVAS for n in fila.issues_com(api, marca)} | gerando_primeira_rodada(api, autor)
     vagas = int(env.get("FABRICA_MAPA_VAGAS") or 2) - len(ocupadas)
     if vagas <= 0:
         return
-    autor = entrada.gh("user")["id"]
     for mapa, filha, acao in list(planos(api, mapas, autor)):
         reserva = acao[0] == "reservar"
         if reserva and not vagas:

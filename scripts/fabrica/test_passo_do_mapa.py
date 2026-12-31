@@ -66,6 +66,11 @@ class GitHub(Simulador):
         self.recursos[f"issues/{n}/comments"].append(dict(id=88, user={"id": autor}, body=texto))
         self.recursos[f"issues/{n}"]["comments"] += 1
 
+    def perguntar(self, n):
+        texto = "<!-- entrevista grilling 1 grilling -->\n## Rodada 1"
+        self.recursos[f"issues/{n}/comments"].append(dict(id=89, user={"id": 7}, body=texto))
+        self.recursos[f"issues/{n}"]["comments"] += 1
+
     def abertas(self, marca):
         return {
             item["number"]: self._ler(rota)
@@ -165,6 +170,7 @@ class Mapa(unittest.TestCase):
                 self.api.mapa(3)
                 self.api.filha(4, pai=3)
                 self.api.filha(5, "grilling", pai=3)
+                self.api.perguntar(5)
                 if alvo == "pai":
                     self.api.trocar_depois("issues/1", lambda r: r["issues/1"].update(body=""))
                 elif alvo == "filha":
@@ -301,6 +307,7 @@ class Mapa(unittest.TestCase):
     def test_entrevista_e_prototipo_avisam_uma_vez_sem_tomar_vaga_nem_fechar(self):
         self.api.mapa()
         self.api.filha(2, "grilling")
+        self.api.perguntar(2)
         self.api.filha(3, "prototype")["labels"].append({"name": estado.PESSOA})
         self.api.responder(3, "prototype")
         self.api.filha(4, "task")
@@ -317,6 +324,28 @@ class Mapa(unittest.TestCase):
             self.assertEqual(self.api.recursos[f"issues/{n}"]["state"], "open")
         self.assertIn(5, self.api.abertas("agent:research"))
         self.assertIn(6, self.api.abertas("agent:prototype"))
+
+    def test_mapa_abre_a_primeira_rodada_dentro_do_limite_de_vagas(self):
+        self.api.mapa()
+        self.api.filha(2, "grilling")
+        self.api.filha(3)
+        um = dict(ENV, FABRICA_MAPA_VAGAS="1")
+        for _ in range(2):
+            passo.andar(um)
+        self.assertIn(2, self.api.abertas("agent:grilling"))
+        self.assertEqual(len(self.api.efeitos), 1)
+        self.api.perguntar(2)
+        passo.andar(um)
+        self.assertIn(3, self.api.abertas("agent:research"))
+        self.assertIn("a entrevista aguarda", self.api.recursos["issues/2/comments"][-1]["body"])
+
+    def test_entrevista_que_falhou_libera_a_vaga_sem_redisparar(self):
+        self.api.mapa()
+        self.api.filha(2, "grilling")["labels"] += [{"name": "agent:grilling"}, {"name": estado.BLOQUEIO}]
+        self.api.filha(3)
+        passo.andar(dict(ENV, FABRICA_MAPA_VAGAS="1"))
+        self.assertIn(3, self.api.abertas("agent:research"))
+        self.assertEqual(len(self.api.efeitos), 1)
 
     def test_corte_apos_etiqueta_edicao_e_retirada_nao_redisparam(self):
         self.api.mapa()

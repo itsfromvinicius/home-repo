@@ -2,10 +2,9 @@ import json
 import re
 from dataclasses import dataclass
 
-from scripts.fabrica import cartografia, etapa
+from scripts.fabrica import cartografia, estado, etapa
 from scripts.fabrica.entrega import Recusa, conferir_texto, exigir_sem_segredo
 
-MARCA = re.compile(r"<!-- entrevista (grilling|wayfinder) ([1-9]\d*) (grilling|destino|largura|final|claro) -->\n")
 RESPOSTA = re.compile(r"Rodada ([1-9]\d*):\s*(\S.*)", re.S)
 
 
@@ -45,7 +44,7 @@ def ler(comentarios, robo, pode):
         corpo = (c["body"] or "").replace("\r\n", "\n")
         if c.get("updated_at") != c.get("created_at"):
             continue
-        marca = MARCA.match(corpo)
+        marca = estado.MARCA_DE_RODADA.match(corpo)
         if marca and autor["id"] == robo:
             tipo, n, fase = marca.groups()
             if (not atual and n == "1") or (

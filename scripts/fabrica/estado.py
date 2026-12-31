@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,9 @@ from scripts.fabrica import historico_paradas as historico
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
+MARCA_DE_RODADA = re.compile(
+    r"<!-- entrevista (grilling|wayfinder) ([1-9]\d*) (grilling|destino|largura|final|claro) -->\n"
+)
 ENTREVISTAS = {"agent:grilling", "agent:wayfinder"}
 TABELA = Path(__file__).resolve().parents[2] / ".sandcastle/agent-workflows/etapas.json"
 CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
