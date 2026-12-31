@@ -2,6 +2,9 @@ import io
 import json
 import os
 import shutil
+import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -97,14 +100,14 @@ class Resolucao(unittest.TestCase):
         os.chdir(self.temp)
         self.saidas.mkdir(exist_ok=True)
         (self.saidas / "comment.md").write_text(comentario, encoding="utf-8")
-        self.rodar("recolher", self.estado)
+        self.assertEqual(self.rodar("recolher", self.estado), "")
 
     def juntar(self):
         if not self.resolucao.exists():
             self.saidas.rename(self.resolucao)
         os.environ["RESOLUCAO"] = str(self.resolucao)
         os.chdir(self.limpo)
-        self.rodar("juntar")
+        self.assertEqual(self.rodar("juntar"), "")
         os.chdir(self.temp)
 
     def ler(self, nome):
@@ -165,11 +168,14 @@ class Resolucao(unittest.TestCase):
             "vazia": lambda: Path("vazia").mkdir(),
             "atalho": lambda: Path("atalho").symlink_to("scripts"),
             "outro.txt": lambda: Path("outro.txt").chmod(0o755),
+            ".antes": lambda: Path(".antes").mkdir(),
+            "scripts/mutar/.git": lambda: Path("scripts/mutar/.git").mkdir(),
         }
         for nome, violacao in casos.items():
             with self.subTest(nome=nome):
                 self.setUp()
-                self.violar(violacao, *([] if nome == "outro.txt" else ["."]))
+                abrir = {"outro.txt": [], "scripts/mutar/.git": ["scripts/mutar"]}.get(nome, ["."])
+                self.violar(violacao, *abrir)
                 self.recusado("fora do conflito", nome)
 
     def test_isolamento_do_passo_confiavel(self):
@@ -297,6 +303,71 @@ class Resolucao(unittest.TestCase):
         self.assertNotIn("git bundle", partes["update-branch"])
         self.assertIn("needs: [liberar, update-branch, juntar]", partes["publish"])
 
+    def test_modo_reduzido_do_arquivo_em_conflito_e_recusado(self):
+        self.violar(lambda: Path(ALVO).chmod(0o600))
+        self.recusado("modo do arquivo", ALVO)
+
+    def test_trava_tira_so_a_escrita(self):
+        pasta = self.temp / "travada"
+        pasta.mkdir()
+        (pasta / "a").write_text("x", encoding="utf-8")
+        (pasta / "a").chmod(0o777)
+        arvore.travar(str(pasta))
+        self.assertEqual(stat.S_IMODE((pasta / "a").stat().st_mode), 0o555)
+
+    def test_leitura_nao_segue_link_nem_pasta_trocada(self):
+        raiz = self.temp.resolve()
+        for real, atalho in (("real", "atalho"), ("a_real", "z_atalho")):
+            (raiz / real).mkdir()
+            (raiz / real / "a").write_text("x", encoding="utf-8")
+            (raiz / atalho).symlink_to(raiz / real)
+            with self.subTest(atalho=atalho), self.assertRaisesRegex(arvore.Recusa, "durante a leitura"):
+                arvore.ler_arquivo_comum(raiz / atalho / "a", "a")
+        (raiz / "link").symlink_to(raiz / "real/a")
+        with patch.object(Path, "is_symlink", return_value=False), self.assertRaises(OSError):
+            arvore.ler_arquivo_comum(raiz / "link", "a")
+
+    def test_juntar_so_publica_com_o_sim_exato(self):
+        self.conflito()
+        self.pede_agente()
+        (self.pr / ALVO).write_text("resolvido\n", encoding="utf-8")
+        self.recolher()
+        (self.saidas / "should_push.txt").write_text("truex", encoding="utf-8")
+        self.juntar()
+        self.assertEqual(self.ler("should_push.txt"), "false")
+
+    def test_pasta_de_saida_e_criada_com_as_de_cima(self):
+        self.conflito()
+        self.pede_agente()
+        os.environ["OUTPUT_DIR"] = str(self.temp / "nova/saida")
+        self.rodar("recolher", self.estado)
+        self.assertEqual((self.temp / "nova/saida/resolvidos/0").read_text(encoding="utf-8")[:7], "<<<<<<<")
+
+    def test_ramo_que_andou_e_recusado(self):
+        self.conflito()
+        for sha in ("0" * 40, "f" * 40):
+            with self.subTest(sha=sha):
+                os.environ["HEAD_SHA"] = sha
+                self.assertFalse(self.pede_agente())
+                self.recusado("andou")
+
+    def test_modo_desconhecido_nao_chama_o_modelo(self):
+        self.conflito()
+        os.environ["FABRICA_ATUALIZA"] = "zzz"
+        self.nao_gravavel("modo tudo", ALVO)
+
+    def test_comando_do_workflow_responde_no_terminal(self):
+        self.divergir({}, {"pr.txt": "pr"}, {"main.txt": "main"})
+        feito = subprocess.run(
+            [sys.executable, "-P", "-m", "scripts.fabrica.atualiza_git", "preparar"],
+            cwd=self.origem,
+            env={**os.environ, "PYTHONPATH": str(Path(arvore.__file__).parents[2])},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(feito.stdout, "null\n")
+
     def test_modo_limpas_nao_chama_o_modelo(self):
         self.conflito()
         os.environ["FABRICA_ATUALIZA"] = "limpas"
@@ -309,6 +380,7 @@ class Resolucao(unittest.TestCase):
         self.assertEqual(arvore.git("show", "-s", "--format=%P", "HEAD"), self.pais)
         self.assertEqual(self.ler("should_push.txt"), "true")
         self.assertIn("no conflicts", self.ler("comment.md"))
+        self.assertIn(f"(`{os.environ['BASE_SHA'][:7]}`)", self.ler("comment.md"))
 
     def test_ramo_ja_atualizado_nao_empurra(self):
         self.divergir({}, {"pr.txt": "pr"}, {"main.txt": "main"})
