@@ -345,6 +345,8 @@ class Desbloqueio(unittest.TestCase):
 
         with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh", editar):
             atualiza_pr.bloquear(12, HEAD, VELHO)
+        self.assertIn("O que libera: o fim do conflito", self.api.comentarios[0]["body"])
+        self.assertNotIn("CLEAN", self.api.comentarios[0]["body"])
         self.assertIn("agent:review", self.rodar("synchronize"))
 
     def test_so_a_saida_do_conflito_pede_a_primeira_revisao_sem_push(self):

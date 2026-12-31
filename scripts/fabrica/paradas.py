@@ -40,6 +40,7 @@ class Aviso(NamedTuple):
     acao: str
     etiqueta: str = BLOQUEIO
     tambem: str = ""
+    libera: str = ""
 
 
 FALHA = Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
@@ -188,7 +189,7 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
         f"{MARCA}\n**Estado da PR** · `{alvo.head}`\n\n"
         f"- Motivo: {aviso.motivo}\n- Quem resolve: {aviso.quem}\n- Próxima ação: {aviso.acao}"
     )
-    if libera := LIBERA.get(aviso.quem):
+    if libera := aviso.libera or LIBERA.get(aviso.quem):
         texto += f"\n- O que libera: {libera}"
     if aviso.tambem:
         texto += f"\n- Também: {aviso.tambem}"

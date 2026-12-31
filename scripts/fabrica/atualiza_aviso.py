@@ -3,7 +3,12 @@ from scripts.fabrica import estado, paradas
 ROTULO = "agent:conflito"
 RESOLVIDO = "resolvido"
 SEM_AGENTE = "limpas"
-FALHA = paradas.Aviso("falha ao atualizar o ramo", "chief", "Confira a execução do atualizador e resolva o conflito.")
+FALHA = paradas.Aviso(
+    "falha ao atualizar o ramo",
+    "chief",
+    "Confira a execução do atualizador e resolva o conflito.",
+    libera="o fim do conflito com a main; o atualizador retira `agent:conflito` e a Fábrica pede a revisão.",
+)
 MOTIVOS = {
     True: "O merge com conflito altera `.github`, que o publicador exige idêntica à principal.",
     SEM_AGENTE: "Há conflito e a Fábrica está no modo `limpas`, que não chama o agente.",
