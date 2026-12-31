@@ -19,7 +19,7 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 Travas do CLEAN, todas no mesmo SHA. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
 - **Segunda revisão.** Com arquivo de `DA_FABRICA`, o laço pede outra `agent:review` e só conta dois CLEAN de revisores distintos. As demais PRs continuam com uma.
-- **Sim do dono.** PR que muda uma trava da Fábrica (a lista `SEMPRE` de `nivel.py`, `travas.py` ou `rigor.py`, pelo nome novo ou antigo) só mescla com `Sim do dono` literal na revisão CLEAN deste SHA, junto de `Exige pessoa: sim`; sem ele, o chief pergunta ao dono. `scripts/mutar/equivalentes.json` não conta. O classificador inteiro da #1321 não é aplicado aqui.
+- **Sim do dono.** Alterar os arquivos que seguram a própria mescla (`SEMPRE` em `nivel.py`, mais `travas.py` e `rigor.py`; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`equivalentes.json`) fica de fora, assim como o restante do classificador da #1321.
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto.
 
