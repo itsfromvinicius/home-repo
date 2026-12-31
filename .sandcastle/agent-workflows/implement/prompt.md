@@ -15,8 +15,8 @@ Read CODING_STANDARDS.md and AGENTS.md.
   Commit as soon as the test passes. Leave broad suites to mandatory CI.
 - Then run `python3 scripts/freios/freios.py --tudo --sem-testes --base origin/{{BASE_REF}}`.
   Fix any rejection and commit the correction. Prepare the PR body now.
-- With everything committed, measure mutation on the changed lines. Give
-  the Bash call a timeout of 330000 ms:
+- With everything committed, measure mutation on the changed lines.
+  Skip it if time is short. Give the Bash call a timeout of 330000 ms:
 
   ```
   mkdir -p /tmp/mutacao && timeout -k 10 300 python3 -m scripts.mutar --aqui --base origin/{{BASE_REF}} --prazo 240 --saida "/tmp/mutacao/$(git rev-parse HEAD).json" 2>&1 | tee /tmp/mutacao/saida.txt

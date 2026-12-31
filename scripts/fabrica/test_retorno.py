@@ -73,7 +73,7 @@ class Retorno(unittest.TestCase):
 
     def test_o_revisor_recebe_a_medicao_mais_nova_de_quem_escreve(self):
         def secao(nome):
-            return f"{entrega.MEDICAO}\n\n{nome}\n\n~~~~\nSobreviveu: {nome}.py:1\n~~~~"
+            return f"{entrega.MEDICAO}\n\n**Mutação:** {nome}\nCommit medido: {VISTO}.\n\n{entrega.AVISO_DA_MEDICAO}\n\n~~~~\nSobreviveu: {nome}.py:1\n~~~~"
 
         self.assertNotIn("Mutation result", self.rodar("anterior"))
         self.corpo = f"## Summary\r\n\r\n{secao('primeira')}\n\nCloses #7"

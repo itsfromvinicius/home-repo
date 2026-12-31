@@ -164,6 +164,7 @@ class Tempo(unittest.TestCase):
             "only the changed module",
             "scripts.mutar --aqui --base origin/{{BASE_REF}} --prazo 240",
             "Two runs at most",
+            "Skip it if time is short",
             "does not hold the pull request",
         ):
             self.assertIn(trecho, prompt)

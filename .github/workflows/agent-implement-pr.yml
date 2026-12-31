@@ -135,6 +135,7 @@ jobs:
 
       - name: Install the mutation tools
         continue-on-error: true
+        timeout-minutes: 3
         run: |
           python -I -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/fabrica/scripts/mutar/requirements.txt"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/scripts/mutar"
