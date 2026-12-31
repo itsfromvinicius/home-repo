@@ -114,6 +114,28 @@ class HerdrQueNaoResponde(VpsDeMentira):
         (aviso,) = self.avisos_de_falha()
         self.assertIn("em vps", aviso["texto"])
 
+    def test_o_herdr_da_vps_caido_tres_vezes_avisa_com_a_maquina(self):
+        self.encher("um", host="vps")
+        self.remoto.workspace_tab = self.cair_no("pane", "herdr server is not running")
+        self.rodadas(2)
+        self.assertEqual(self.avisos_de_falha(), [])
+        self.rodadas(2)
+        (aviso,) = self.avisos_de_falha()
+        self.assertIn("em vps", aviso["texto"])
+        self.assertIn("server is not running", aviso["texto"])
+
+    def test_erro_do_repo_ou_da_tarefa_na_vps_nao_conta(self):
+        self.encher("um", host="vps")
+        self.remoto.create_worktree = self.cair_no("worktree", "invalid reference")
+        self.rodadas(4)
+        self.assertEqual(self.avisos_de_falha(), [])
+
+    def cair_no(self, passo, erro):
+        def cair(*argumentos):
+            raise self.crew.Fail(passo, erro)
+
+        return cair
+
     def test_falha_de_rede_nao_conta_como_falha_do_herdr(self):
         self.encher("um")
         self.tirar_o_github()

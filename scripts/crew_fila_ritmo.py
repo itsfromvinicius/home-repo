@@ -1,4 +1,6 @@
+import contextlib
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -18,9 +20,30 @@ def dizer(erro):
     crew.module("crew_vigia").avisar_erro("fila", erro)
 
 
+def estourar():
+    try:
+        texto = "a rodada da Fila passou de %d min presa e foi derrubada; a próxima tenta de novo"
+        crew.emit("fila_falha", "fila", texto=texto % (LIMITE_SEGUNDOS // 60))
+    finally:
+        if os.name != "nt" and os.getpgrp() == os.getpid():
+            os.killpg(os.getpid(), signal.SIGKILL)
+        os._exit(1)
+
+
+@contextlib.contextmanager
+def prazo():
+    relogio = threading.Timer(LIMITE_SEGUNDOS, estourar)
+    relogio.daemon = True
+    relogio.start()
+    try:
+        yield
+    finally:
+        relogio.cancel()
+
+
 class Ritmo:
     def __init__(self, coracao):
-        self.coracao, self.processo, self.desde = coracao, None, 0
+        self.coracao, self.processo = coracao, None
         self.fim = threading.Event()
         self.fio = threading.Thread(target=self.andar, daemon=True)
 
@@ -45,26 +68,18 @@ class Ritmo:
             dizer(erro)
         if self.ocupado() or not crew.module("crew_fila").pendentes():
             return
-        self.processo, self.desde = self.abrir(), crew.time.time()
+        self.processo = self.abrir()
 
     def ocupado(self):
         if self.processo is None:
             return False
         codigo = self.processo.poll()
         if codigo is None:
-            if crew.time.time() - self.desde > LIMITE_SEGUNDOS:
-                self.derrubar()
             return True
         self.processo = None
         if codigo:
             dizer("a rodada da Fila falhou: %s" % crew.file_text(registro())[-500:])
         return False
-
-    def derrubar(self):
-        crew.module("crew_coracao").matar(self.processo.pid)
-        self.desde = crew.time.time()
-        texto = "a rodada da Fila passou de %d min presa e foi derrubada; a próxima tenta de novo"
-        crew.emit("fila_falha", "fila", texto=texto % (LIMITE_SEGUNDOS // 60))
 
     def abrir(self):
         crew_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew.py")

@@ -12,6 +12,7 @@ crew = None
 
 ESPERA_DA_VEZ_SEGUNDOS = 30
 FALHAS_ATE_AVISAR = 3
+DO_HERDR = ("herdr", "pane")
 DO_AMBIENTE = ("herdr", "fetch", "ssh", "abrindo")
 SEM_PAINEL = "este processo não tem painel do Herdr: a Tarefa local espera o Vigia"
 PASTAS_DOS_PROCESSOS = """cd "$1" && pwd -P && cd / || exit 1
@@ -216,7 +217,7 @@ def abrir(tarefa, host):
         passo, erro = getattr(e, "step", "fila"), getattr(e, "error", repr(e))
         descartar_a_que_nao_lancou(tarefa)
         if not ja_aberta(tarefa):
-            if passo == "herdr":
+            if passo in DO_HERDR:
                 contar_quedas(tarefa, host, erro)
             return devolver(tarefa, passo, erro)
         if not crew.file_state(crew.meta_path(tarefa["name"])).get("error"):

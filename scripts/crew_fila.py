@@ -453,7 +453,9 @@ def comando(a):
             gerente().arrumar(tarefas, primeiro, frente_nova)
             gravar(tarefas)
     if a.andar:
-        rodada(getattr(a, "leve", False))
+        leve = getattr(a, "leve", False)
+        with crew.module("crew_fila_ritmo").prazo() if leve else contextlib.nullcontext():
+            rodada(leve)
     return dict(ok=True, fila=[quadro(tarefa) for tarefa in gerente().so_as_minhas(em_ordem(ler_com_trava()))])
 
 

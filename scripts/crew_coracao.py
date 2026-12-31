@@ -31,7 +31,7 @@ def ambiente(chief):
 
 
 def ritmo(coracao, a):
-    if a.rounds or crew.module("crew_empurrar").destino():
+    if a.rounds or crew.module("crew_empurrar").destino() or crew.module("crew_vigia").no_ensaio():
         return contextlib.nullcontext()
     return crew.module("crew_fila_ritmo").Ritmo(coracao)
 

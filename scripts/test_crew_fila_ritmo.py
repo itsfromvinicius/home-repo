@@ -1,6 +1,8 @@
 import contextlib
 import io
 import os
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -28,9 +30,8 @@ class RitmoDaFila(FilaQueCai):
     def setUp(self):
         super().setUp()
         self.modulo = self.crew.module("crew_fila_ritmo")
-        self.leituras, self.abertos_agora, self.mortos = [], [], []
+        self.leituras, self.abertos_agora = [], []
         self.crew.module("crew_recursos").refresh = lambda: self.leituras.append(1)
-        self.crew.module("crew_coracao").matar = self.mortos.append
         self.modulo.subprocess = types.SimpleNamespace(Popen=self.abrir, DEVNULL=-3, STDOUT=-2)
         self.processo = Processo()
         self.coracao = types.SimpleNamespace(chief=CHIEF)
@@ -90,19 +91,6 @@ class RitmoDaFila(FilaQueCai):
         self.assertIn("falhou", self.passo())
         self.assertEqual(self.passo(), "")
 
-    def test_rodada_presa_e_derrubada_e_avisada(self):
-        self.encher("um")
-        self.passo()
-        self.clock.now += self.modulo.LIMITE_SEGUNDOS
-        self.passo()
-        self.assertEqual(self.mortos, [])
-        self.clock.now += 1
-        self.passo()
-        self.assertEqual((self.mortos, self.quantos("fila_falha")), ([Processo.pid], 1))
-        self.clock.now += 1
-        self.passo()
-        self.assertEqual((self.mortos, self.quantos("fila_falha")), ([Processo.pid], 1))
-
     def test_rodada_do_vigia_presa_nao_para_a_fila(self):
         self.encher("um")
         self.modulo.PASSO_SEGUNDOS = 0.02
@@ -150,6 +138,15 @@ class RitmoDaFila(FilaQueCai):
                 coracao.ritmo(self.coracao, types.SimpleNamespace(rounds=0)),
                 self.modulo.Ritmo,
             )
+
+
+class VigiaDoEnsaio(FilaQueCai):
+    def test_no_ensaio_do_chief_nao_tem_ritmo(self):
+        coracao, vivo = self.crew.module("crew_coracao"), types.SimpleNamespace(rounds=0)
+        ritmo = self.crew.module("crew_fila_ritmo").Ritmo
+        with mock.patch.dict(os.environ, CREW_VIGIA_DO_ENSAIO="1", CREW_STATE_DIR=self.state):
+            self.assertNotIsInstance(coracao.ritmo(None, vivo), ritmo)
+        self.assertIsInstance(coracao.ritmo(None, vivo), ritmo)
 
 
 class PassoLeve(FilaQueCai):
@@ -206,3 +203,84 @@ class PassoLeve(FilaQueCai):
         self.assertEqual(self.fechamentos, [])
         self.andar(leve=False)
         self.assertEqual(self.fechamentos, [1])
+
+
+FILHO = """
+import importlib.util, subprocess, sys, types
+spec = importlib.util.spec_from_file_location("crew", sys.argv[1])
+crew = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(crew)
+crew.STATE, crew.EVENTS = sys.argv[2], sys.argv[3]
+crew.module("crew_fila_ritmo").LIMITE_SEGUNDOS = float(sys.argv[4])
+
+def presa(leve):
+    with crew.module("crew_fila_abrir").vez() as livre:
+        neto = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        print(livre, neto.pid, flush=True)
+        neto.wait(float(sys.argv[5]))
+
+crew.module("crew_fila").rodada = presa
+crew.module("crew_fila").comando(types.SimpleNamespace(liberar=None, andar=True, leve=sys.argv[6] == "leve"))
+"""
+
+
+class RodadaPresaSemVigia(FilaQueCai):
+    def filho(self, limite, dura, modo="leve"):
+        comando = [sys.executable, "-c", FILHO, self.crew.__file__, self.state, self.crew.EVENTS]
+        processo = subprocess.Popen(
+            [*comando, str(limite), str(dura), modo],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+        )
+        self.addCleanup(processo.stdout.close)
+        self.addCleanup(self.encerrar, processo)
+        livre, neto = processo.stdout.readline().split()
+        self.assertEqual(livre, "True")
+        return processo, int(neto)
+
+    def encerrar(self, processo):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(processo.pid, signal.SIGKILL)
+        processo.wait()
+
+    def test_o_filho_preso_avisa_e_se_encerra_mesmo_sem_o_vigia_que_o_abriu(self):
+        self.encher("um")
+        processo, neto = self.filho(limite=1.5, dura=60)
+        self.rodadas()
+        self.assertEqual(self.abertos(), [])
+        self.assertNotEqual(processo.wait(20), 0)
+        (aviso,) = [e for e in self.crew.read_events() if e["kind"] == "fila_falha"]
+        self.assertIn("presa", aviso["texto"])
+        limite = time.monotonic() + 5
+        while self.vivo(neto) and time.monotonic() < limite:
+            time.sleep(0.05)
+        self.assertFalse(self.vivo(neto))
+        self.rodadas()
+        self.assertEqual(self.abertos(), ["t-um"])
+
+    def vivo(self, pid):
+        try:
+            with open("/proc/%d/stat" % pid, encoding="utf-8") as f:
+                return f.read().rpartition(")")[2].split()[0] != "Z"
+        except OSError:
+            return False
+
+    def test_rodada_completa_pedida_a_mao_nao_tem_prazo(self):
+        processo, _ = self.filho(limite=0.2, dura=1.5, modo="completa")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            processo.wait(0.8)
+
+    def test_rodada_que_termina_no_prazo_desarma_o_aviso(self):
+        ritmo = self.crew.module("crew_fila_ritmo")
+        ritmo.LIMITE_SEGUNDOS = 0.1
+        estouros = []
+        ritmo.estourar = lambda: estouros.append(1)
+        with ritmo.prazo():
+            pass
+        time.sleep(0.3)
+        self.assertEqual(estouros, [])
+        with ritmo.prazo():
+            time.sleep(0.3)
+        self.assertEqual(estouros, [1])
