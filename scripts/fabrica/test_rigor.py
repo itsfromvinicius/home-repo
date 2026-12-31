@@ -157,7 +157,7 @@ class Caminho(unittest.TestCase):
 
     def test_teto_de_voltas_continua(self):
         api = self.reprovada(pessoa="sim")
-        api.execucoes["agent-implement-pr.yml"] = ["success"]
+        api.execucoes["agent-implement-pr.yml"] = ["success", "success"]
         self.assertNotIn("agent:implement", self.etiquetas(self.rodar(api)))
 
     def test_porta_de_entrada_aceita_so_o_conserto_permitido(self):

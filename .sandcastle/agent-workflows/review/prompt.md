@@ -21,8 +21,11 @@ area, one question in plain Portuguese and your recommendation. Without one of t
 areas it is not the owner's decision. Use "dúvida" only when you cannot tell whether
 the diff touches one of those areas. Settle a technical doubt by testing, never by answering "dúvida".
 Read /tmp/review-previous.md first. When it names a commit, this is a follow-up:
-look only at the findings of 5 or more it lists and at what changed since that
-commit. Otherwise review the whole pull request.
+review only the correction. Check each finding of 5 or more it lists and read what
+changed since that commit, leaving out what only came from the base. Judge risk, proofs and
+new findings on that correction alone: do not reopen code the last review already read,
+unless the correction broke it. There is no third review.
+Otherwise review the whole pull request.
 Independently reproduce each blocking finding on the SHA in its record and
 repeat the same safe regression case after the last change on the final SHA.
 Check the reported survivors too. The implementer's mutation result, when there
@@ -87,7 +90,7 @@ fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
 parameter, writing the tests a module lacks, extracting a shared component.
 
 Prove the final diff against `refs/remotes/origin/{{BASE_REF}}`, including every hunk
-you added as reviewer. Name what the change must not break. Through the
+you added as reviewer. In a follow-up, the diff to prove is the correction. Name what the change must not break. Through the
 real entry point, compare the affected output before and after, cover both
 sides of changed limits (including the boundary), and kill one mutant per
 changed invariant. Test adjacent cases that must keep their old behavior.

@@ -1,9 +1,10 @@
 import os
 import shutil
+import subprocess
 import unittest
 from unittest.mock import patch
 
-from scripts.fabrica import entrega, test_entrega
+from scripts.fabrica import entrega, rigor, test_entrega
 
 CONSERTO = "o/r/.github/workflows/agent-implement-pr.yml@refs/heads/main"
 
@@ -29,7 +30,8 @@ class Conserto(unittest.TestCase):
     def test_conserto_na_pr_nao_toca_o_que_e_so_do_chief(self):
         arquivos = (".githooks/x", ".claude/settings.json", "scripts/freios/x.py", "scripts/fabrica/passo.py")
         with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
-            for arquivo in (*arquivos, ".github/workflows/x.yml"):
+            travas = (nome + "x" if nome.endswith("/") else nome for nome in rigor.FORA_DO_CONSERTO)
+            for arquivo in (*arquivos, ".github/workflows/x.yml", *travas):
                 with self.subTest(arquivo=arquivo):
                     self.recusar_conserto_em(arquivo)
 
@@ -46,3 +48,22 @@ class Conserto(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
             self.passar()
         self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
+
+    def test_merge_da_main_que_nao_da_para_conferir_e_recusado(self):
+        erro = subprocess.CalledProcessError(128, "git")
+        with patch.object(entrega, "da_main", return_value=True), patch.object(entrega, "git", side_effect=erro):
+            with self.assertRaisesRegex(entrega.Recusa, "não consegui conferir"):
+                entrega.mexidos_pelo_agente("c", ["a", "b"], "main")
+
+    def test_conflito_com_a_main_conta_como_mexido(self):
+        erro = subprocess.CalledProcessError(1, "git", output="arvore\0em-conflito.py\0")
+        with patch.object(entrega, "da_main", return_value=True), patch.object(entrega, "mexidos", return_value=["x"]):
+            with patch.object(entrega, "git", side_effect=erro):
+                self.assertIn("em-conflito.py", entrega.mexidos_pelo_agente("c", ["a", "b"], "main"))
+            with patch.object(entrega, "git", side_effect=AssertionError):
+                self.assertEqual(["x"] * 3, entrega.mexidos_pelo_agente("c", ["a", "b", "d"], "main"))
+
+    def test_commit_sem_pai_conta_todos_os_arquivos(self):
+        novo = self.commit("a/b.txt", "x")
+        solto = self.git("commit-tree", f"{novo}^{{tree}}", "-m", "raiz")
+        self.assertIn("a/b.txt", entrega.mexidos_pelo_agente(solto, [], "main"))

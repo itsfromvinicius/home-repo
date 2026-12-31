@@ -11,9 +11,9 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 
 | Parecer do commit atual | O que o laço faz |
 |---|---|
-| FINDINGS com arquivo de `DA_FABRICA`, achado que o robô alcança | pede `agent:implement`, mesmo com `Exige pessoa: sim`; o commit novo volta para `agent:review` |
+| FINDINGS com arquivo de `DA_FABRICA`, achado que o robô alcança | pede `agent:implement`, mesmo com `Exige pessoa: sim`; segue em "Liberação do conserto" |
 | FINDINGS com arquivo de `DA_FABRICA`, achado que o robô não alcança | `agent:blocked` com o motivo; quem resolve é o chief (`travas.sem_robo`, #1321) |
-| FINDINGS fora de `DA_FABRICA` | pede `agent:implement`; o commit novo volta para `agent:review` |
+| FINDINGS fora de `DA_FABRICA` | pede `agent:implement`; segue em "Liberação do conserto" |
 | Exige pessoa: sim ou dúvida, sem `Sim do dono`, nos demais casos | `agent:blocked` com o motivo; quem age é o chief |
 | CLEAN | mescla se todas as travas abaixo passarem |
 
@@ -26,13 +26,26 @@ Um só destes achados leva o parecer inteiro ao chief:
 - segurança com detalhe reservado;
 - registro ilegível.
 
-FINDINGS no head consertado pede outro `agent:implement`, dentro do teto de `laco.py`. Teto esgotado: `agent:blocked`, com o motivo, para o chief.
+### Liberação do conserto
+
+Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a liberação do commit novo e dispensa nova leitura do revisor quando:
+
+- o commit publicado veio da própria execução do `agent-implement-pr` e ainda é o head;
+- cada achado que segura a PR tem resposta `fechado`, com commit deste conserto e teste ou prova;
+- achado de Perigo 4 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
+
+Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
+
+- **Quando o revisor volta:** Perigo 5, recusa do robô ou resposta que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
+- **Quando para no chief:** Perigo 5 nessa volta, ou teto esgotado (duas revisões, dois consertos).
+
+**Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
 Na entrega, `entrega.exigir_conserto_permitido` (código da principal) recusa inteiro o conserto que altera trava ou `.claude/`. `agent-implement` não conta como revisor.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
-- **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Nova revisão só depois de FINDINGS e conserto: ela precisa sair CLEAN na ponta e vir de revisor que não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew). Os tetos de rodada não mudam.
+- **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Depois de FINDINGS vale a liberação do conserto ou, se ela faltar, uma revisão CLEAN na ponta de quem não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew). 
 - **Sim do dono.** Alterar os arquivos que seguram a própria mescla (`SEMPRE` em `nivel.py`, mais `travas.py`, `rigor.py`, `passo.py`, `entrada.py` e `laco.py`, onde ficam as decisões sobre checks e pergunta a pessoa; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre. Vale qualquer um: revisão CLEAN da Fábrica (`scripts/freios/prova_da_fabrica.py`), seção "Prova real" ou registro manual.
   - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.

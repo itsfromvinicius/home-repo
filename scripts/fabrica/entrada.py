@@ -175,9 +175,9 @@ def teto_sem(cliente, pr, pedido, descontos):
     if pedido == "agent:review":
         if atual is None and pr["head"]["sha"] in revisoes:
             return REPETIDA
-        acabou = laco.sem_revisao(len(revisoes), len(consertos))
+        acabou = laco.sem_revisao(len(revisoes))
     else:
-        acabou = laco.sem_conserto(len(revisoes), len(consertos))
+        acabou = laco.sem_conserto(len(consertos))
     return "teto de rodadas da PR atingido; confira o último parecer" if acabou else None
 
 

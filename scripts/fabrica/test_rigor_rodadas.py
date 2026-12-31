@@ -200,7 +200,7 @@ class Parada(base.Caminho):
         self.assertIn("link simbólico", self.parada(api))
 
     def test_achado_depois_do_conserto_volta_ao_robo_ate_o_teto(self):
-        voltas = {"agent-review.yml": ["success", "success"], "agent-implement-pr.yml": ["success"]}
+        voltas = {"agent-review.yml": ["success", "success"], "agent-implement-pr.yml": ["success", "success"]}
         for execucoes, pedido in (({}, "agent:implement"), (voltas, "agent:blocked")):
             with self.subTest(pedido):
                 api = base.Protegida(base.DA_FABRICA)
@@ -210,6 +210,20 @@ class Parada(base.Caminho):
                 if execucoes:
                     self.assertIn("teto de rodadas", self.parada(api))
                     self.assertIn("Quem resolve: chief", self.parada(api))
+
+    def test_perigo_5_na_segunda_revisao_para_no_chief(self):
+        grave = ACHADO.replace("Perigo: 3 | Nota: 15", "Perigo: 5 | Nota: 25")
+        for arquivo in (base.COMUM, base.DA_FABRICA):
+            for antes, pedido in (
+                ([], "agent:implement"),
+                ([base.oficial(1, head=VELHO, achado=ACHADO)], "agent:blocked"),
+            ):
+                with self.subTest(arquivo=arquivo, pedido=pedido):
+                    api = base.Protegida(arquivo)
+                    api.revisoes = [*antes, base.oficial(2, achado=grave)]
+                    self.assertEqual([pedido], self.etiquetas(self.rodar(api)))
+        self.assertIn("a segunda revisão ainda traz achado de Perigo 5", self.parada(api))
+        self.assertIn("Quem resolve: chief", self.parada(api))
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):
         for modo, cortada, bloqueia in (

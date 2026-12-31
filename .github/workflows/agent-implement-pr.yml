@@ -376,8 +376,73 @@ jobs:
           RESULTADO: ${{ needs.conferir.outputs.resultado }}
         run: python3 -m scripts.fabrica.observador relatar
 
+  provar:
+    needs: publish
+    if: needs.publish.outputs.publicado != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      medidos: ${{ steps.medir.outputs.medidos }}
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      LEFT_SHA: ${{ needs.publish.outputs.publicado }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery
+          path: /tmp/delivery
+      - id: medir
+        run: python3 -m scripts.fabrica.conserto medir
+
+  decidir:
+    needs: [liberar, publish, provar]
+    if: always() && needs.publish.result == 'success' && needs.publish.outputs.publicado != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      liberado: ${{ steps.decidir.outputs.liberado }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery
+          path: /tmp/delivery
+      - id: decidir
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          GH_REPO: ${{ github.repository }}
+          IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LEFT_SHA: ${{ needs.publish.outputs.publicado }}
+          MEDIDOS: ${{ needs.provar.outputs.medidos }}
+        run: python3 -m scripts.fabrica.conserto decidir
+
+  selo:
+    name: Factory fix ${{ needs.decidir.outputs.liberado }}
+    needs: decidir
+    if: always() && needs.decidir.outputs.liberado != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: "true"
+
   finish:
-    needs: [liberar, implement-pr, publish]
+    needs: [liberar, implement-pr, publish, selo]
     if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -407,6 +472,6 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          FAILED: ${{ contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'failure') || contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'cancelled') }}
         run: |
           python3 -m scripts.fabrica.reserva_pr vigiar fim

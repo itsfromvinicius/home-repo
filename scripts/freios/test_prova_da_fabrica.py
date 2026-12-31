@@ -78,6 +78,28 @@ class Prova(unittest.TestCase):
                 self.assertIsNone(self.ler())
         self.assertEqual([], self.lidas)
 
+    def conserto(self, head=HEAD, **troca):
+        self.dados["registros"] = [registro(revisor="conserto conferido (execução 77)")]
+        self.execucao = dict(self.execucao, path=prova.CONSERTO, head_sha=OUTRO)
+        self.job = {"name": f"Factory fix {head}", "conclusion": "success"} | troca
+        return self.ler()
+
+    def test_conserto_selado_pela_fabrica_vale_como_prova(self):
+        self.assertEqual(prova.COMPLETA, self.conserto())
+
+    def test_conserto_sem_selo_deste_head_nao_vale(self):
+        self.assertIsNone(self.conserto(OUTRO))
+        self.assertIsNone(self.conserto(conclusion=None))
+        self.assertIsNone(self.conserto(name="publish"))
+
+    def test_revisor_e_fluxo_trocados_nao_valem(self):
+        self.conserto()
+        self.execucao["path"] = prova.FLUXO
+        self.assertIsNone(self.ler())
+        self.execucao["path"] = prova.CONSERTO
+        self.dados["registros"] = [registro()]
+        self.assertIsNone(self.ler())
+
     def test_vale_o_registro_mais_recente_da_fabrica(self):
         antigo = registro(revisor="agent-review (execução 76)")
         self.dados["registros"] = [antigo, registro(), registro(revisor="chief")]

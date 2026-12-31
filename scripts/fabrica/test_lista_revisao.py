@@ -23,6 +23,18 @@ class Lista(unittest.TestCase):
         self.assertIn("python3 -m scripts.fabrica.registro_do_revisor", partes["publish"])
         self.assertEqual(["CLAUDE_CODE_OAUTH_TOKEN"], re.findall(r"secrets\.(\w+)", partes["review"]))
 
+    def test_segunda_revisao_olha_so_a_correcao(self):
+        prompt = " ".join((RAIZ / PROMPT).read_text(encoding="utf-8").split())
+        for regra in (
+            "this is a follow-up: review only the correction",
+            "do not reopen code the last review already read",
+            "In a follow-up, the diff to prove is the correction",
+            "There is no third review",
+            "Otherwise review the whole pull request",
+        ):
+            with self.subTest(regra=regra):
+                self.assertIn(regra, prompt)
+
     def test_imagens_de_guia_da_pr_1097(self):
         telas = (
             "app.css app.mjs base.css cheia.mjs folhas.mjs gestos.mjs index.html lista.mjs manifest.webmanifest "

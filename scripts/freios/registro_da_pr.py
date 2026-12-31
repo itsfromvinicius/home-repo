@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from scripts.freios import saida_utf8
+from scripts.freios.achados import PERIGO_QUE_SEMPRE_CONSERTA as PERIGO_QUE_SEMPRE_CONSERTA
 from scripts.freios.achados import Achado, de_seguranca, falta_nos_registros
 from scripts.freios.achados import ler_registro as ler_registro
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao

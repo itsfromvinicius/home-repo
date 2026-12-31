@@ -3,6 +3,7 @@ import re
 
 from scripts.fabrica import laco, nivel, porteiro
 from scripts.freios.registro_da_pr import (
+    PERIGO_QUE_SEMPRE_CONSERTA,
     com_veredito,
     de_seguranca,
     do_head_de,
@@ -25,6 +26,7 @@ TRAVAS = (
     "scripts/fabrica/tentativas.py",
     "scripts/fabrica/destravar.py",
     "scripts/fabrica/laudo.py",
+    "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",
 )
 FORA_DO_CONSERTO = (*TRAVAS, ".claude/")
@@ -119,6 +121,13 @@ def achado_do_chief(registros, head):
         if motivo := motivo_nos_achados(registro):
             return motivo
     return None
+
+
+def grave_na_segunda(registros, head):
+    todos = com_veredito(registros)
+    do_head = [r for r in registros if veredito_que_reprova(com_veredito([r]), head)]
+    antes = any(t not in do_head_de(todos, head) for t in todos)
+    return antes and any(um.perigo == PERIGO_QUE_SEMPRE_CONSERTA for r in do_head for um in ler_registro(r)[1])
 
 
 def motivo_nos_achados(registro):

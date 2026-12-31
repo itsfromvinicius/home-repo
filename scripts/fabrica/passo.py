@@ -214,7 +214,7 @@ def pode_repor(cliente, pr):
     if revisoes is None or pr["head"]["sha"] in revisoes:
         return False
     consertos = cobradas("agent-implement-pr.yml")
-    return consertos is not None and not laco.sem_revisao(len(revisoes), len(consertos))
+    return consertos is not None and not laco.sem_revisao(len(revisoes))
 
 
 def mesma_reserva(cliente, pr, identidade, retirada):
