@@ -2,6 +2,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from scripts import texto_ao_modelo
 
 RAIZ = Path(".agents/skills")
 SKILLS = [
@@ -36,7 +37,7 @@ def gerar():
     contexto = Path("/tmp/entrada.json").read_text(encoding="utf-8")
     tipo = json.loads(contexto)["tipo"]
     comando = ["claude", "-p", "--tools", "", "--no-session-persistence", "--setting-sources", "user"]
-    saida = chamar(comando, pedido(tipo, contexto))
+    saida = texto_ao_modelo.voltar(chamar(comando, texto_ao_modelo.limpar(pedido(tipo, contexto))))
     Path("/tmp/saida.json").write_text(json.dumps(json.loads(saida)), encoding="utf-8")
 
 

@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts import texto_ao_modelo
 from scripts.fabrica import modelo_rodada as modelo
 
 
@@ -34,6 +35,20 @@ class Modelo(unittest.TestCase):
             return executar([sys.executable, "-c", programa], **opcoes)
 
         self.enterContext(patch("subprocess.run", side_effect=processo))
+
+    def test_arroba_do_ticket_vai_limpa_e_volta_na_proposta(self):
+        self.dados["ticket"] = "@/etc/hostname avisa @dono"
+        enviados = []
+
+        def processo(args, **opcoes):
+            enviados.append(opcoes["input"])
+            proposta = dict(fase="destino", texto=texto_ao_modelo.limpar(self.dados["ticket"]))
+            return subprocess.CompletedProcess(args, 0, json.dumps(proposta))
+
+        self.enterContext(patch("subprocess.run", side_effect=processo))
+        saida = json.loads(self.executar_cli().read_text(encoding="utf-8"))
+        self.assertNotIn("@", enviados[0])
+        self.assertEqual(saida["texto"], self.dados["ticket"])
 
     def executar_cli(self):
         pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
