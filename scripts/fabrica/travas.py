@@ -1,3 +1,5 @@
+import re
+
 from scripts.fabrica import entrada, nivel, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 
@@ -10,12 +12,12 @@ TRAVAS = (
     "scripts/fabrica/entrada.py",
     "scripts/fabrica/laco.py",
 )
-NAO_AFROUXA = "scripts/mutar/equivalentes.json"
+NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 
 def muda_trava(nomes):
-    return any(nome.lower().startswith(TRAVAS) and nome.lower() != NAO_AFROUXA for nome in nomes)
+    return any(nome.lower().startswith(TRAVAS) and not NAO_AFROUXA.fullmatch(nome.lower()) for nome in nomes)
 
 
 def dos_arquivos(cliente, pr, nomes, **como):

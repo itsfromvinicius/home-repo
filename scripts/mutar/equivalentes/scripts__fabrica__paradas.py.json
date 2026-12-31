@@ -1,0 +1,38 @@
+[
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if reservas == {\"agent:review\"}:",
+    "mutacao": "if reservas <= {\"agent:review\"}:",
+    "motivo": "diagnostico só chama trabalho_reservado com reservas não vazias. Entre conjuntos não vazios, só {agent:review} é subconjunto de {agent:review}."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "mutacao": "elif fluxo >= \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "motivo": "trabalho_reservado define somente dois fluxos: agent-review.yml e agent-implement-pr.yml. Na ordem alfabética, implement precede review."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "mutacao": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] <= len(runs):",
+    "motivo": "o total do GitHub nunca é menor que a quantidade devolvida na página"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] != \"completed\" for r in runs):",
+    "mutacao": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] > \"completed\" for r in runs):",
+    "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "tecnica = tecnica or (item and item[\"body\"].endswith(marca_tecnica(alvo)) and aviso.etiqueta == BLOQUEIO)",
+    "mutacao": "tecnica = tecnica or (item and item[\"body\"].endswith(marca_tecnica(alvo)) and aviso.etiqueta <= BLOQUEIO)",
+    "motivo": "A etiqueta é agent:blocked ou needs-a-human, e a segunda vem depois na ordem: == e <= dão o mesmo resultado nas duas."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta == BLOQUEIO)",
+    "mutacao": "comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta <= BLOQUEIO)",
+    "motivo": "A etiqueta é agent:blocked ou needs-a-human, e a segunda vem depois na ordem: == e <= dão o mesmo resultado nas duas."
+  }
+]

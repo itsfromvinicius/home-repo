@@ -23,7 +23,7 @@ ACORDAM = {
     "Rascunho que passou nas conferências": {"rascunhos_prontos"},
     "branch mesclada": {"merged"},
     "Tarefa esperando Folga": {"fila_espera"},
-    "exceção da Fila": {"fila_parada", "maquina_cheia"},
+    "exceção da Fila": {"fila_parada", "fila_falha", "maquina_cheia"},
     "Retomada sem sucesso": {"retomada_esgotada"},
     "rodada pesada esperando": {"espera_pesada"},
     "ATRASO NO LEAD": {"atraso_no_lead"},
@@ -59,6 +59,7 @@ RESUMO = {
 }
 TEXTOS_COM_DADOS = {
     "fila_parada": lambda e: e.get("texto"),
+    "fila_falha": lambda e: e.get("texto"),
     "maquina_cheia": lambda e: e.get("texto"),
     "espera_pesada": lambda e: e.get("texto"),
     "closed": lambda e: "%s: %s" % (e["worker"], e.get("motivo")),

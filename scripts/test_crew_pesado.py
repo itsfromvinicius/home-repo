@@ -216,12 +216,18 @@ class VagaDaRodadaLongaTest(PastaTest):
         self.assertTrue(self.entra())
         self.assertFalse(crew_pesado.minha_vez(self.ficha("quarta"), 2, 5))
 
-    def test_carga_no_limite_da_fila_ainda_entra_e_acima_dele_nao(self):
+    def test_carga_no_limite_ainda_entra_e_acima_dele_nao(self):
         self.rodando(50, 1)
         self.carga = 12.1
         self.assertFalse(self.entra())
         self.carga = 12.0
         self.assertTrue(self.entra())
+
+    def test_o_limite_da_fila_nao_solta_a_rodada_pesada(self):
+        self.rodando(50, 1)
+        self.carga = 12.1
+        with mock.patch.object(crew_pesado.crew.module("crew_fila"), "CARGA_MAXIMA", 99.0):
+            self.assertFalse(self.entra())
 
     def test_carga_alta_nao_tira_as_duas_vagas_de_sempre(self):
         self.rodando(50)

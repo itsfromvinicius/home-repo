@@ -8,23 +8,58 @@ TESTADOS = ("morto", "vivo", "aceito")
 TESTES_NA_TELA = 6
 
 
-def ler_equivalentes(caminho):
+class _Entrada(dict):
+    def __init__(self, campos, lista):
+        super().__init__(campos)
+        self.lista = lista
+
+
+def lugar_do_equivalente(pasta, arquivo):
+    return Path(pasta, arquivo.replace("/", "__") + ".json")
+
+
+def _ler_lista(caminho):
     try:
-        entradas = json.loads(Path(caminho).read_text(encoding="utf-8")) if Path(caminho).exists() else []
+        entradas = json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else []
     except ValueError as erro:
         return [], [f"{caminho} não é JSON: {erro}"]
     if not isinstance(entradas, list):
         return [], [f"{caminho} tem de ser uma lista"]
-    boas, ruins = [], []
-    for posicao, entrada in enumerate(entradas, 1):
-        campos = entrada if isinstance(entrada, dict) else {}
-        faltam = [c for c in CAMPOS if not (isinstance(campos.get(c), str) and campos[c].strip())]
-        if faltam == ["mutacao"] and campos.get("mutacao") == "":
-            faltam = []
-        if faltam:
-            ruins.append(f"equivalentes.json, entrada {posicao}: vazio ou ausente: {', '.join(faltam)}")
-        else:
-            boas.append(entrada)
+    return entradas, []
+
+
+def _faltam(entrada):
+    campos = entrada if isinstance(entrada, dict) else {}
+    faltam = [c for c in CAMPOS if not (isinstance(campos.get(c), str) and campos[c].strip())]
+    return [] if faltam == ["mutacao"] and campos.get("mutacao") == "" else faltam
+
+
+def _recusa(entrada, origem, pasta, vistas):
+    faltam = _faltam(entrada)
+    if faltam:
+        return f"vazio ou ausente: {', '.join(faltam)}"
+    lugar = lugar_do_equivalente(pasta, entrada["arquivo"])
+    if origem.is_relative_to(pasta) and origem != lugar:
+        return f"o lugar dela é {lugar.name}"
+    if _chave(entrada) in vistas:
+        return "repetida"
+    return None
+
+
+def ler_equivalentes(caminho):
+    antigo = Path(caminho)
+    pasta = antigo.with_suffix("")
+    boas, ruins, vistas = [], [], set()
+    for origem in [antigo, *sorted(pasta.glob("*.json"))]:
+        entradas, ilegivel = _ler_lista(origem)
+        ruins += ilegivel
+        for posicao, entrada in enumerate(entradas, 1):
+            recusa = _recusa(entrada, origem, pasta, vistas)
+            if recusa:
+                ruins.append(f"{origem.name}, entrada {posicao}: {recusa}")
+            else:
+                boas.append(_Entrada(entrada, origem.relative_to(antigo.parent).as_posix()))
+                vistas.add(_chave(entrada))
     return boas, ruins
 
 
@@ -43,10 +78,11 @@ def aceitar(mutantes, equivalentes, fontes, mudadas):
     avisos = []
     for entrada in equivalentes:
         arquivo, codigo, _ = _chave(entrada)
+        lista = getattr(entrada, "lista", "equivalentes.json")
         linhas = [n for n, linha in enumerate(fontes.get(arquivo, []), 1) if linha.strip() == codigo]
         conferida = bool(set(linhas) & mudadas.get(arquivo, set())) and _chave(entrada) not in vistas
         if arquivo in fontes and (not linhas or conferida):
-            avisos.append(f"equivalentes.json: não casa com mais nada: {arquivo}: {codigo}")
+            avisos.append(f"{lista}: não casa com mais nada: {arquivo}: {codigo}")
     return avisos
 
 

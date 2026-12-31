@@ -14,10 +14,31 @@ crew = None
 PULSO_SEGUNDOS = 5
 TRAVADO_MINUTOS = 10
 SOLTAR_A_TRAVA_SEGUNDOS = 15
+DE_QUEM_ABRIU = ("CHEFE", "PROJETO", "AGENT_NAME", "STATE_FILE")
 
 
 def instante(segundos):
     return datetime.datetime.fromtimestamp(segundos).astimezone().isoformat(timespec="seconds")
+
+
+def painel_do_chief(chief):
+    return {} if chief == "maquina" or crew.module("crew_empurrar").destino() else dict(HERDR_PANE_ID=chief)
+
+
+def ambiente(chief):
+    fora = {prefixo + nome for prefixo in ("CREW_", "TIME_") for nome in DE_QUEM_ABRIU}
+    return {**{nome: valor for nome, valor in os.environ.items() if nome not in fora}, **painel_do_chief(chief)}
+
+
+def ritmo(coracao, a):
+    if a.rounds or crew.module("crew_empurrar").destino() or crew.module("crew_vigia").no_ensaio():
+        return contextlib.nullcontext()
+    return crew.module("crew_fila_ritmo").Ritmo(coracao)
+
+
+def vigiar(a):
+    with Coracao(a.chief) as coracao, ritmo(coracao, a):
+        return crew.watch_loop(a, coracao.bater, coracao.calar)
 
 
 class Coracao:
@@ -35,6 +56,7 @@ class Coracao:
         self.fio.join()
 
     def bater(self, chief):
+        os.environ.update(painel_do_chief(chief) if chief else {})
         with self.trava:
             self.chief, self.volta = chief, time.time()
             self.escrever()

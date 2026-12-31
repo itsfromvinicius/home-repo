@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/mutar/ligados.py",
+    "codigo": "achados = grafo.diretos({arquivo} | importadores) + grafo.pelo_nome(arquivo)",
+    "mutacao": "achados = grafo.diretos({arquivo} ^ importadores) + grafo.pelo_nome(arquivo)",
+    "motivo": "só difere se o arquivo importar a si mesmo"
+  }
+]
