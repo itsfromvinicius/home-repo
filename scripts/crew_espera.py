@@ -75,11 +75,11 @@ def retomadas(meta):
     return [ficha for ficha in crew.module("crew_avise").fichas() if avise_vale(ficha, meta)]
 
 
-def aguardando(meta, tela=""):
+def aguardando(meta, tela=None):
     if meta.get("host") or meta.get("error"):
         return None
-    na_tela = bool(NA_TELA.search(crew.module("crew_alarmes").comando_rodando(tela)))
-    avisos = retomadas(meta)
+    na_tela = tela is not None and bool(NA_TELA.search(crew.module("crew_alarmes").comando_rodando(tela)))
+    avisos = retomadas(meta) if tela is None else []
     for ficha in situacao():
         if ficha["worker"] != meta["name"] or ficha["situacao"] == "orfa":
             continue

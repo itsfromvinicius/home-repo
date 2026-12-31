@@ -101,6 +101,16 @@ class EsperaLegitima(Fila):
             json.dump(dict(progress=dict(marca, at=minutes_ago(25))), f)
         self.assertFalse(self.parado(meta))
 
+    def test_turno_travado_noutro_comando_avisa_mesmo_com_avise_na_fila(self):
+        meta = self.add_worker(at=utc_minutes_ago(60))
+        self.ficha()
+        self.avise(meta)
+        self.herdr.screen = "\n $ npm test\n\n Elapsed 60m 16s\n"
+        marca = self.crew.module("crew_alarmes").progresso(meta, dict(at=minutes_ago(60)), self.herdr.screen)
+        with open(os.path.join(self.state, "t-job", "watch.json"), "w") as f:
+            json.dump(dict(progress=dict(marca, at=minutes_ago(60))), f)
+        self.assertTrue(self.parado(meta))
+
     def test_sem_avise_o_ocioso_na_fila_continua_parado(self):
         meta = self.ocioso()
         self.ficha()
