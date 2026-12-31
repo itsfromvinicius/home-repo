@@ -68,9 +68,25 @@ class Equivalentes(unittest.TestCase):
         self.assertIn("d.py.json tem de ser uma lista", ruins[2])
         self.assertEqual(len(ruins), 3)
 
+    def test_mutacao_vazia_nao_perdoa_outro_campo_nem_espaco(self):
+        casos = (
+            entrada(mutacao="", motivo=" "),
+            entrada(mutacao="", arquivo=""),
+            entrada(mutacao="  "),
+            entrada(mutacao=None),
+        )
+        for caso in casos:
+            with self.subTest(caso=caso):
+                self.escrever(self.antigo, caso)
+                boas, ruins = self.ler()
+                self.assertEqual((boas, len(ruins)), ([], 1))
+
     def test_entrada_no_arquivo_de_outro_codigo_e_recusada(self):
-        self.na_pasta("b.py.json", entrada("x/a.py"))
-        self.assertEqual(self.ler(), ([], ["b.py.json, entrada 1: o lugar dela é x__a.py.json"]))
+        for nome in ("b.py.json", "z.py.json"):
+            with self.subTest(nome=nome):
+                self.na_pasta(nome, entrada("x/a.py"))
+                self.assertEqual(self.ler(), ([], [f"{nome}, entrada 1: o lugar dela é x__a.py.json"]))
+                (self.pasta / nome).unlink()
 
     def test_duas_branches_aceitam_mutantes_sem_conflito(self):
         self.git("init", "-qb", "main")
