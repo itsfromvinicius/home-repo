@@ -39,6 +39,9 @@ class RecadoDepoisDoRelatorio(Fila):
             "Recebido, obrigado por avisar",
             "Ótimo trabalho, obrigado",
             "Thank you",
+            "Thank you very much!",
+            "Obrigado pela ajuda",
+            "Muito obrigado pelo ótimo trabalho",
         ):
             self.assertFalse(self.antigo(self.com_relatorio_e_recado(texto)), texto)
 
@@ -47,6 +50,7 @@ class RecadoDepoisDoRelatorio(Fila):
             "refaça",
             "Obrigado, agora corrija a tela",
             "Valeu. Falta o teste",
+            "Obrigado pela ajuda, falta o trabalho",
             "Obrigado, mas não ficou bom",
             "Obrigado?",
             "Recebido. Pode seguir",

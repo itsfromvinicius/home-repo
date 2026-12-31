@@ -8,9 +8,11 @@ crew = None
 PRAZO_MINUTOS = 30
 FOLGA_DO_NASCIMENTO = 5
 NA_TELA = re.compile(r"\bcrew\.py[\"']?\s+(pesado|leve)\b")
-AGRADECE = r"(?:(?:muito )?obrigad[oa]|valeu|thanks|thank you|(?:relatorio )?recebido)"
+AGRADECE = r"(?:(?:muito )?obrigad[oa]|valeu|thanks|thank you(?: very much)?|(?:relatorio )?recebido)"
+ELOGIO = r"(?:otimo|excelente|bom)"
 CORTESIA = (
-    r"(?:ok|certo|beleza|perfeito|show|(?:otimo|excelente|bom) trabalho|pelo (?:relatorio|trabalho|aviso)|por avisar)"
+    rf"(?:ok|certo|beleza|perfeito|show|{ELOGIO} trabalho"
+    rf"|pel[oa] (?:{ELOGIO} )?(?:relatorio|trabalho|aviso|ajuda)|por avisar)"
 )
 SEM_PEDIDO = re.compile(rf"(?:{CORTESIA} )*{AGRADECE}(?: (?:{CORTESIA}|{AGRADECE}))*")
 
