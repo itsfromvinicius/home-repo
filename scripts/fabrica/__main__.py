@@ -41,7 +41,7 @@ USO = """A fábrica do home-repo nos outros repositórios.
   retrabalho --desde <data> --ate <data>
                       consertos, idade e origem das linhas, devoluções e frentes das PRs mescladas; só lê
   changelog <AAAA-MM-DD>
-                      entregas do dia (Fortaleza) por projeto, frente e tipo, e pedidos sem par; só lê
+                      entregas do dia (Fortaleza) por projeto, área e tipo, e pedidos sem par; só lê
 
 Para voltar atrás: desfaça a mudança por PR no home-repo (git revert) e rode andar de novo."""
 

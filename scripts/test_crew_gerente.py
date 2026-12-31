@@ -131,6 +131,13 @@ class SoExcecaoAcorda(GerenteCase):
         self.excecoes(False, 61)
         self.assertIn("máquina cheia há 61 min", self.caixa("chief-atencao"))
 
+    def test_fila_pesada_sem_avanco_avisa_o_gerente_e_nao_so_a_frente_do_primeiro(self):
+        self.chefes.anotar("chefes.jsonl", dict(worker="t-x", chefe="chief-x"))
+        self.add_events([dict(kind="espera_pesada", worker="t-x", texto="fila pesada sem avanço, de t-x, t-pm")])
+        self.crew.module("crew_vigia").avisar_eventos(CHIEF, 30)
+        self.assertIn("de t-x, t-pm", self.caixa("chief-atencao"))
+        self.assertEqual(self.caixa("chief-x"), "")
+
 
 class PorFrente(GerenteCase):
     def test_video_agendado_vai_ao_youtube(self):

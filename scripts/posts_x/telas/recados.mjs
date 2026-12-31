@@ -36,8 +36,19 @@ export const estadoDe = (p) => ESTADOS[situacao(p)](p);
 export const nota = (texto, classe = "") => `<p class="recado ${classe}">${texto}</p>`;
 const entre = (lista) => lista.map((t) => `“${limpo(t)}”`).join(", ");
 function pedidos(p) {
-  const desta = p.comentarios.filter((c) => c.versao === undefined || c.versao === p.versao);
-  return entre((desta.length ? desta : p.comentarios.slice(-1)).map((c) => c.comentario));
+  const locais = p.comentarios.filter((c) => c.alvo !== "barra");
+  const desta = locais.filter((c) => c.versao === undefined || c.versao === p.versao);
+  const textos = entre((desta.length ? desta : locais.slice(-1)).map((c) => c.comentario));
+  return textos ? `<b>Você pediu:</b> ${textos}. ` : "";
+}
+function notasDaBarra(p) {
+  return p.comentarios
+    .filter((c) => c.alvo === "barra")
+    .map((c) => {
+      const origem = c.origem === "manual" ? "Tela manual" : `Versão ${limpo(c.versao)}`;
+      return nota(`<b>${origem}:</b> ${c.so_imagem ? "(só imagem)" : entre([c.comentario])}`);
+    })
+    .join("");
 }
 const RECADOS = {
   mao: (p) =>
@@ -54,7 +65,7 @@ const RECADOS = {
   robo: (p) => nota(limpo(p.robo.frase)),
   falhou: (p) =>
     nota(`<b>${limpo(estadoDe(p))}.</b> ${limpo((p.saida?.falhas ?? []).join(", ") || p.agenda.aviso)}`, "ruim"),
-  mudando: (p) => nota(`<b>Você pediu:</b> ${pedidos(p)}. ${comEscritor(p)}. Ele só sai depois do seu novo sim.`),
+  mudando: (p) => nota(`${pedidos(p)}${comEscritor(p)}. Ele só sai depois do seu novo sim.`),
   decidir: (p) =>
     (p.estado === "aprovado" ? nota("<b>Você já aprovou.</b> Falta marcar.") : "") +
     (adiado(p)
@@ -129,9 +140,10 @@ function checks(p) {
 }
 
 export function recado(p) {
+  const notas = notasDaBarra(p);
   if (S.trocou?.id === p.id)
-    return nota("<b>O texto mudou enquanto você lia.</b> Leia a parte marcada antes de tocar.", "aviso-troca");
-  return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? "")) + checks(p);
+    return nota("<b>O texto mudou enquanto você lia.</b> Leia a parte marcada antes de tocar.", "aviso-troca") + notas;
+  return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? "")) + notas + checks(p);
 }
 
 export function faixas(guardadas, quantos, presos) {

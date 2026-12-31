@@ -289,7 +289,7 @@ class Conectar(Base):
         self.assertEqual((codigo, arquivo.exists()), (200, True))
 
 
-class Servidor(Base):
+class ComServidor(Base):
     def setUp(self):
         super().setUp()
         novo = app.servidor(
@@ -319,6 +319,8 @@ class Servidor(Base):
         dados = json.loads(self.pedir("/app/dados.json")[1])
         return [p["id"] for p in dados["posts"]], [p["id"] for p in dados["recusados"]]
 
+
+class Servidor(ComServidor):
     def test_recusado_sai_da_lista_e_da_agenda_e_volta_para_revisar(self):
         self.agendar()
         self.assertEqual(self.agir("recusar")[0], 200)
@@ -339,6 +341,28 @@ class Servidor(Base):
         for acao in ("aprovar", "agora", "agendar", "recusar", "parar"):
             self.assertEqual(self.agir(acao)[0], 403, acao)
         self.assertEqual(revisar.ler(self.pasta)["posts"][0]["estado"], "para revisar")
+
+    def test_diario_misto_na_lista_e_na_aprovacao(self):
+        antigo = json.loads(self.pedir("/app/dados.json")[1])["posts"][0]["selo"]
+        notas = self.pasta / "notas.jsonl"
+        (self.pasta / "barra.json").write_text(json.dumps({"notas": str(notas)}))
+        nota = {"evento": "e1", "tipo": "nota", "texto": "ok", "ponto": {"versao": "a@1"}}
+        diario = [
+            nota,
+            {"tipo": "aviso", "id": "a1", "itens": [["e1", 1]]},
+            {"tipo": "entregue", "aviso": "a1"},
+            {"tipo": "lida", "aviso": "a1"},
+        ]
+        notas.write_text("".join(json.dumps(item | {"hora": "2026-01-01T12:00:00+00:00"}) + "\n" for item in diario))
+        (post,) = json.loads(self.pedir("/app/dados.json")[1])["posts"]
+        self.assertEqual((post["id"], [c["comentario"] for c in post["comentarios"]]), ("a", ["ok"]))
+        self.assertEqual(self.agir("aprovar", selo=antigo)[0], 409)
+        self.assertEqual(self.agir("aprovar", selo=post["selo"])[0], 200)
+        self.agendar()
+        with notas.open("a") as arquivo:
+            arquivo.write(json.dumps(nota | {"texto": "mudar"}) + "\n")
+        self.rodar()
+        self.assertEqual(self.enviados(), [])
 
     def test_dados_pedidos_e_arquivos(self):
         dados = json.loads(self.pedir("/app/dados.json")[1])
