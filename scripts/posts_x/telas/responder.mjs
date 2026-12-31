@@ -1,9 +1,11 @@
 import { $, limpo, lembrar } from "./nucleo.mjs";
+import { listaDeRespostas } from "./responder-lista.mjs";
 
 const { document, navigator } = globalThis;
 const NOMES = { reply: "Reply", quote: "Quote" };
 const DE_NOVO = 60e3;
 const escrito = new Map();
+const memoria = { jaDestacados: new Set() };
 let copia = null;
 let tentativa = 0;
 let itens = [];
@@ -18,6 +20,7 @@ function haQuanto(iso) {
   return horas < 48 ? `há ${horas} h` : `há ${Math.floor(horas / 24)} dias`;
 }
 const textoDe = (item, tipo) => escrito.get(`${item.id}:${tipo}`) ?? item.rascunhos[tipo];
+const editado = (item) => Object.keys(item.rascunhos).some((tipo) => textoDe(item, tipo) !== item.rascunhos[tipo]);
 function endereco(item, tipo) {
   if (tipo === "quote") return item.link;
   return `https://x.com/intent/post?in_reply_to=${encodeURIComponent(item.id)}&text=${encodeURIComponent(textoDe(item, tipo))}`;
@@ -49,7 +52,8 @@ const quem = (post, depois = "") =>
   `<p class="quem">${post.foto ? foto(post.foto, "rosto") : ""}<span>${post.nome ? `<b>${limpo(post.nome)}</b> ` : ""}<span class="arroba">@${limpo(post.autor)}</span>${depois}</span></p>`;
 const outro = (post, classe) =>
   post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : "";
-const cartao = (item) => `<article data-id="${limpo(item.id)}">
+const cartao = (item, motivo) => `<article data-id="${limpo(item.id)}">
+  ${motivo ? `<p class="resposta" data-motivo${editado(item) ? " hidden" : ""}>Por que responder: ${limpo(motivo)}</p>` : ""}
   ${item.responderam ? '<p class="resposta">Sua fala no fio</p>' : ""}${outro(item.acima, "acima")}
   ${item.responderam ? `<p class="resposta">${item.mencao_no_fio ? "Menção no mesmo fio" : "Resposta direta"}</p>` : ""}
   ${!item.responderam && item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ""}
@@ -61,21 +65,6 @@ const cartao = (item) => `<article data-id="${limpo(item.id)}">
     .map((tipo) => bloco(item, tipo))
     .join("")}
   <button class="nao" data-a="nao">Não serve</button></article>`;
-
-function cartoes() {
-  const respostas = itens
-    .filter((item) => item.responderam)
-    .map(cartao)
-    .join("");
-  const outros = itens
-    .filter((item) => !item.responderam)
-    .map(cartao)
-    .join("");
-  const primeiro = respostas
-    ? `<section aria-labelledby="responderam"><h2 id="responderam">Responderam a você</h2>${respostas}</section>`
-    : "";
-  return primeiro + outros;
-}
 
 function pedidos() {
   const cartaoPendente = (p) => `<div class="sem-alvo" data-pedido="${limpo(p.pedido)}" data-versao="${p.versao}">
@@ -94,7 +83,8 @@ function limparPedidos() {
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
-  $("#app").innerHTML = quebrado + vazio + cartoes() + pedidos();
+  const lista = listaDeRespostas(itens, cartao, $("#demais-sugestoes")?.open, memoria);
+  $("#app").innerHTML = quebrado + vazio + lista + pedidos();
   $(".abas b").textContent = itens.length || "";
 }
 let some;
@@ -194,6 +184,8 @@ document.addEventListener("input", (e) => {
   const item = deQuem(caixa);
   const { tipo } = caixa.dataset;
   escrito.set(`${item.id}:${tipo}`, e.target.value);
+  const motivo = $("[data-motivo]", caixa.closest("article"));
+  if (motivo) motivo.hidden = editado(item);
   repintarAcao(item, caixa);
 });
 function abrirNoX(abrir, e) {
