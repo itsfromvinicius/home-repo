@@ -1,5 +1,6 @@
 import contextlib
 import json
+import math
 import os
 import shlex
 import time
@@ -15,9 +16,10 @@ except ImportError:
 Fail = None
 crew = None
 
-RESPIRO_MINUTOS = 3
-CARGA_LIVRE = 8.0
-CARGA_MAXIMA = 12.0
+RESPIRO_MINUTOS = 1
+RESPIRO_SEM_LEITURA_MINUTOS = 3
+CARGA_LIVRE = 12.0
+CARGA_MAXIMA = 16.0
 MEMORIA_LIVRE_PARALELA_MB = 6 * 1024
 ABERTAS_EM_PARALELO = 3
 COM_PRIORIDADE = ("merge", "review")
@@ -121,13 +123,17 @@ def lugar_de(host):
     return maquina_de(host) or host
 
 
-def recem_abertos(lugar):
+def respiro(leitura):
+    if not leitura:
+        return RESPIRO_SEM_LEITURA_MINUTOS
+    return max(RESPIRO_MINUTOS, crew.minutes_since(leitura["at"]))
+
+
+def recem_abertos(lugar, minutos):
     return [
         meta["name"]
         for meta in crew.workers()
-        if lugar_de(meta.get("host")) == lugar
-        and meta.get("started")
-        and crew.minutes_since(meta["started"]) < RESPIRO_MINUTOS
+        if lugar_de(meta.get("host")) == lugar and meta.get("started") and crew.minutes_since(meta["started"]) < minutos
     ]
 
 
@@ -199,12 +205,13 @@ def motivo_da_maquina(host, tipo=None):
     carga = carga_de(leitura)
     if carga is not None and carga > CARGA_MAXIMA:
         return "carga alta no %s: %s em 5 min (máximo %s para abrir)" % (nome_de(host), carga, CARGA_MAXIMA)
-    recentes = recem_abertos(lugar_de(host))
+    minutos = respiro(leitura)
+    recentes = recem_abertos(lugar_de(host), minutos)
     if len(recentes) >= vagas_sem_respiro(leitura):
         return "respiro: %s abriu no %s há menos de %d min e ainda não pesa na leitura dos recursos" % (
             recentes[0],
             nome_de(host),
-            RESPIRO_MINUTOS,
+            math.ceil(minutos),
         )
     if leitura and not leitura.get("folga", True):
         return "sem Folga no %s: %s" % (nome_de(host), leitura.get("motivo"))
