@@ -1,3 +1,4 @@
+import itertools
 import unittest
 from unittest import mock
 
@@ -15,6 +16,12 @@ def oficial(revisor=1, head=HEAD, achado="", pessoa="não"):
     dados = registro(head, achado=achado)
     corpo = dados["body"].replace("(execução 1)", f"(execução {revisor})")
     return dict(dados, body=corpo.replace("Exige pessoa: não", f"Exige pessoa: {pessoa}"), commit_id=head)
+
+
+def com_sim(head=HEAD):
+    dados = oficial(3, head=head)
+    corpo = dados["body"].replace("Exige pessoa: não", "Exige pessoa: sim\nSim do dono: autorizo")
+    return dict(dados, body=f"Registro de revisão independente\n\n{corpo}")
 
 
 class Protegida(GitHub):
@@ -140,6 +147,38 @@ class Caminho(unittest.TestCase):
     def test_pede_pessoa_diz_o_ultimo_valor(self):
         registros = corpos_em_ordem([oficial(1, pessoa="sim"), oficial(2, pessoa="dúvida")])
         self.assertTrue(rigor.pede_pessoa(registros, HEAD).endswith("dúvida"))
+
+    def test_mudanca_de_trava_pede_o_sim_do_dono(self):
+        arquivos = (
+            "scripts/fabrica/porteiro.py",
+            "scripts/fabrica/travas.py",
+            "scripts/fabrica/rigor.py",
+            "scripts/freios/x.py",
+            "scripts/Freios/x.py",
+        )
+        casos = (("sem sim", [], False), ("outro head", [com_sim(VELHO)], False), ("com sim", [com_sim()], True))
+        for arquivo, (nome, extra, mescla) in itertools.product(arquivos, casos):
+            with self.subTest(arquivo=arquivo, caso=nome):
+                api = Protegida(arquivo)
+                api.revisoes = [*extra, oficial(1), oficial(2)]
+                chamadas = self.rodar(api)
+                self.assertEqual(mescla, ARMA in chamadas)
+                self.assertEqual([], self.etiquetas(chamadas))
+                texto = "".join(item["body"] for item in api.comentarios)
+                self.assertEqual(not mescla, "muda uma trava da Fábrica: falta o sim do dono" in texto)
+                self.assertEqual(not mescla, "Quem resolve: chief" in texto)
+
+    def test_trava_renomeada_conta_pelo_nome_antigo(self):
+        api = Protegida("scripts/outra.py")
+        api.arquivos[0]["previous_filename"] = "scripts/fabrica/porteiro.py"
+        api.revisoes = [oficial(1), oficial(2)]
+        self.rodar(api)
+        self.assertIn("falta o sim do dono", self.parada(api))
+
+    def test_so_os_equivalentes_da_mutacao_nao_pedem_o_sim(self):
+        api = Protegida("scripts/mutar/equivalentes.json")
+        api.revisoes = [oficial(1), oficial(2)]
+        self.assertIn(ARMA, self.rodar(api))
 
     def test_check_vermelho_nao_mescla(self):
         api = Protegida(COMUM)
