@@ -10,12 +10,21 @@ PAINEL_FECHOU_HORAS = 48
 
 def por_que(m):
     snap = m["_snap"]
-    motivos = ((m.get("error"), lambda: "erro ao abrir: %s" % m["error"]["error"]),
-               (snap["state"] == "gone" and not snap["report"], lambda: "o painel fechou sem relatório"),
-               (snap["state"] == "gone", lambda: "o painel fechou"),
-               (snap["not_pi"], lambda: "o agente do painel é %s, não Pi" % snap["agent"]),
-               (snap["unstarted"], lambda: "o painel abriu mas o Pi nunca começou (0 turnos)"),
-               (snap["stalled"] and snap["state"] != "idle", lambda: "sem progresso há mais de %d min (a tela e os commits não mudaram)" % PARADO_HA))
+    motivos = (
+        (m.get("error"), lambda: "erro ao abrir: %s" % m["error"]["error"]),
+        (snap["state"] == "gone" and not snap["report"], lambda: "o painel fechou sem relatório"),
+        (snap["state"] == "gone", lambda: "o painel fechou"),
+        (snap["not_pi"], lambda: "o agente do painel é %s, não Pi" % snap["agent"]),
+        (snap["unstarted"], lambda: "o painel abriu mas o Pi nunca começou (0 turnos)"),
+        (
+            snap["stalled"] and snap["state"] != "idle",
+            lambda: "sem progresso há mais de %d min (a tela e os commits não mudaram)" % PARADO_HA,
+        ),
+        (
+            snap["stalled"] and snap.get("relatorio_antigo"),
+            lambda: "parou sem responder à última ordem: o relatório é anterior a ela",
+        ),
+    )
     return next((texto() for vale, texto in motivos if vale), "parou sem relatório e sem pedir decisão")
 
 
@@ -26,7 +35,8 @@ def grupo_de(meta, snap, abertas):
         return "running"
     if snap["report"]:
         return "review"
-    return "running" if any(d["worker"] == meta["name"] for d in abertas) else "trouble"
+    esperando = snap.get("na_fila") or snap.get("no_avise")
+    return "running" if esperando or any(d["worker"] == meta["name"] for d in abertas) else "trouble"
 
 
 def separar(everyone, abertas):
@@ -41,13 +51,40 @@ def separar(everyone, abertas):
 def enxuto(m):
     if m.get("ilegivel"):
         return dict(name=m["name"], state="ilegível", meta=m["caminho"], error=m["ilegivel"])
-    return dict(name=m["name"], repo=m["repo"], type=m["type"], task=m["task"], state=m["_snap"]["state"], result=m["_result"], report=m["report"],
-                branch=m["branch"], merged=m["_snap"]["merged"], frente=m.get("frente"))
+    return dict(
+        name=m["name"],
+        repo=m["repo"],
+        type=m["type"],
+        task=m["task"],
+        state=m["_snap"]["state"],
+        result=m["_result"],
+        report=m["report"],
+        branch=m["branch"],
+        merged=m["_snap"]["merged"],
+        frente=m.get("frente"),
+    )
 
 
 def vista_enxuta(v):
-    return dict({k: v[k] for k in ("repo", "numero", "titulo", "tipo", "aberta", "url", "estado", "proximo", "espera", "campos", "avisos")},
-                tarefas=[t["nome"] for t in v["tarefas"]])
+    return dict(
+        {
+            k: v[k]
+            for k in (
+                "repo",
+                "numero",
+                "titulo",
+                "tipo",
+                "aberta",
+                "url",
+                "estado",
+                "proximo",
+                "espera",
+                "campos",
+                "avisos",
+            )
+        },
+        tarefas=[t["nome"] for t in v["tarefas"]],
+    )
 
 
 def horas_desde(stamp):
@@ -55,15 +92,27 @@ def horas_desde(stamp):
 
 
 def sumiu_em(m):
-    avisos = [e["at"] for e in crew.jsonl_entries(crew.EVENTS, crew.jsonl_lines(crew.EVENTS))[0] if e.get("kind") == "gone" and e.get("worker") == m["name"]]
+    avisos = [
+        e["at"]
+        for e in crew.jsonl_entries(crew.EVENTS, crew.jsonl_lines(crew.EVENTS))[0]
+        if e.get("kind") == "gone" and e.get("worker") == m["name"]
+    ]
     return max(avisos, default=None)
 
 
 def separar_arquivo(abertas, everyone, grupos):
     fechados = {m["name"]: m["closed"] for m in everyone if m.get("closed")}
-    velha = lambda d: (crew.module("crew_conversa").para_of(d) != "dono" and d.get("worker") in fechados
-                       and horas_desde(fechados[d["worker"]]) > ASK_FECHADO_DIAS * 24 and horas_desde(d["at"]) > ASK_FECHADO_DIAS * 24)
-    sem_relatorio = lambda m: not m.get("ilegivel") and por_que(m) == "o painel fechou sem relatório" and horas_desde(sumiu_em(m)) > PAINEL_FECHOU_HORAS
+    velha = lambda d: (
+        crew.module("crew_conversa").para_of(d) != "dono"
+        and d.get("worker") in fechados
+        and horas_desde(fechados[d["worker"]]) > ASK_FECHADO_DIAS * 24
+        and horas_desde(d["at"]) > ASK_FECHADO_DIAS * 24
+    )
+    sem_relatorio = lambda m: (
+        not m.get("ilegivel")
+        and por_que(m) == "o painel fechou sem relatório"
+        and horas_desde(sumiu_em(m)) > PAINEL_FECHOU_HORAS
+    )
     arq_asks = [d for d in abertas if velha(d)]
     arq_paineis = [m for m in grupos["trouble"] if sem_relatorio(m)]
     grupos["trouble"] = [m for m in grupos["trouble"] if m not in arq_paineis]
@@ -72,15 +121,25 @@ def separar_arquivo(abertas, everyone, grupos):
 
 def linhas_do_arquivo(asks, paineis):
     out = ["# Arquivo: %d itens" % (len(asks) + len(paineis))]
-    out += ["- **%s** [%s · %s] %s (pedida %s)" % (d["id"], d["repo"], d["worker"], crew.first_line(d["question"]), crew.ago(d["at"])) for d in asks]
+    out += [
+        "- **%s** [%s · %s] %s (pedida %s)"
+        % (d["id"], d["repo"], d["worker"], crew.first_line(d["question"]), crew.ago(d["at"]))
+        for d in asks
+    ]
     return out + [linha_com_problema(m) for m in paineis]
 
 
 def como_json(grupos, abertas, decisoes, frentes):
     vistas, avulsas = frentes
-    return dict(ok=True, decisions=decisoes, questions=crew.module("crew_conversa").open_questions(abertas),
-                maquinas=crew.module("crew_busca").maquinas(), frentes=[vista_enxuta(v) for v in vistas], avulsas=[t["nome"] for t in avulsas],
-                **{chave: [enxuto(m) for m in lista] for chave, lista in grupos.items()})
+    return dict(
+        ok=True,
+        decisions=decisoes,
+        questions=crew.module("crew_conversa").open_questions(abertas),
+        maquinas=crew.module("crew_busca").maquinas(),
+        frentes=[vista_enxuta(v) for v in vistas],
+        avulsas=[t["nome"] for t in avulsas],
+        **{chave: [enxuto(m) for m in lista] for chave, lista in grupos.items()},
+    )
 
 
 def linhas_das_decisoes(decisoes):
@@ -89,7 +148,7 @@ def linhas_das_decisoes(decisoes):
         out.append("- **%s** [%s · %s] %s" % (d["id"], d["repo"], d["worker"], d["question"]))
         if d.get("recommend"):
             out.append("  - recomendação do worker: %s" % d["recommend"])
-        out.append("  - pedida %s. Responder: `python scripts/crew.py answer %s \"...\"`" % (crew.ago(d["at"]), d["id"]))
+        out.append('  - pedida %s. Responder: `python scripts/crew.py answer %s "..."`' % (crew.ago(d["at"]), d["id"]))
     return out + [""]
 
 
@@ -102,13 +161,28 @@ def linha_com_problema(m):
 def linhas_dos_workers(grupos):
     out = ["## Rodando agora (%d)" % len(grupos["running"])]
     for m in grupos["running"]:
-        estado = "trabalhando" if m["_snap"]["state"] == "working" else "parado, esperando a sua decisão"
-        out.append("- **%s** [%s · %s · %s] %s, aberto %s: %s" % (m["name"], m["repo"], m["type"], m["model"].split("/")[-1], estado, crew.ago(m["started"]),
-                                                              crew.first_line(m.get("request", m["task"]))))
+        espera = "o avise" if m["_snap"].get("no_avise") else "a sua decisão"
+        espera = "a rodada pesada" if m["_snap"].get("na_fila") else espera
+        estado = "trabalhando" if m["_snap"]["state"] == "working" else "parado, esperando " + espera
+        out.append(
+            "- **%s** [%s · %s · %s] %s, aberto %s: %s"
+            % (
+                m["name"],
+                m["repo"],
+                m["type"],
+                m["model"].split("/")[-1],
+                estado,
+                crew.ago(m["started"]),
+                crew.first_line(m.get("request", m["task"])),
+            )
+        )
     out += ["", "## Prontos para você revisar (%d)" % len(grupos["review"])]
     for m in grupos["review"]:
         mesclada = "já entrou na base; pode fechar" if m["_snap"]["merged"] else "ainda não entrou na base"
-        out += ["- **%s** [%s] %s" % (m["name"], m["repo"], m["_result"]), "  - relatório: `%s` · branch `%s` (%s)" % (m["report"], m["branch"], mesclada)]
+        out += [
+            "- **%s** [%s] %s" % (m["name"], m["repo"], m["_result"]),
+            "  - relatório: `%s` · branch `%s` (%s)" % (m["report"], m["branch"], mesclada),
+        ]
     out.append("")
     if grupos["trouble"]:
         out.append("## Com problema (%d)" % len(grupos["trouble"]))
@@ -134,14 +208,21 @@ def linha_do_repo(repo, everyone, decisoes):
     line = "- **%s**: %d aberto(s), %d decisão(ões) pendente(s)." % (repo, len(live), pending)
     if done:
         last = done[-1]
-        line += " Último fechado: %s (%s): %s" % (last["name"], crew.ago(last["closed"]), crew.result_of(last) or "sem relatório")
+        line += " Último fechado: %s (%s): %s" % (
+            last["name"],
+            crew.ago(last["closed"]),
+            crew.result_of(last) or "sem relatório",
+        )
     return line
 
 
 def linhas_para_colar(decisoes):
     out = ["## Cole no fim da sua mensagem ao dono", "", "**Suas decisões**" + ("" if decisoes else ": nenhuma.")]
     for d in sorted(decisoes, key=lambda d: d["at"]):
-        out += ["- **%s** [%s] %s" % (d["id"], d["repo"], d["question"]), "  - Recomendação: %s" % (d.get("recommend") or "nenhuma")]
+        out += [
+            "- **%s** [%s] %s" % (d["id"], d["repo"], d["question"]),
+            "  - Recomendação: %s" % (d.get("recommend") or "nenhuma"),
+        ]
     return out
 
 
@@ -188,6 +269,10 @@ def texto(a, frentes):
     if arq_asks or arq_paineis:
         blocos += ["arquivo: %d itens (crew.py mesa --arquivo)" % (len(arq_asks) + len(arq_paineis)), ""]
     blocos += crew.module("crew_frota").linhas_do_board() + linhas_da_cota_e_das_maquinas()
-    blocos += ["## Onde você parou em cada projeto"] + [linha_do_repo(r, everyone, decisoes) for r in sorted(crew.load("repos.json"))] + [""]
+    blocos += (
+        ["## Onde você parou em cada projeto"]
+        + [linha_do_repo(r, everyone, decisoes) for r in sorted(crew.load("repos.json"))]
+        + [""]
+    )
     out += blocos if tudo else resumir(blocos)
     return "\n".join(out + linhas_para_colar(decisoes))

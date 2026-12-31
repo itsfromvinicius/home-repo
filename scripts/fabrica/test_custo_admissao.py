@@ -46,6 +46,7 @@ class Custo(unittest.TestCase):
             patch.object(entrada, "permissao_confirmada", return_value="admin"),
             patch.object(entrada, "revisao_manual", return_value=None),
             patch.object(entrada, "revisada", return_value=False),
+            patch.object(entrada, "protegida", return_value=False),
         ):
             for teto, saida, leituras in (("999", "sim", 0), ("inválido", "", 21)):
                 self.dia([True] * 80)
