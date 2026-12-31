@@ -55,12 +55,14 @@ def recusa_da_mescla():
 
 def causa_registrada():
     bruto = comeco_do_arquivo("failure_reason.txt") or recusa_da_mescla()
+    visivel = "".join(letra for letra in bruto if letra.isprintable() or letra in " \t\r\n")
+    linha = " ".join(visivel.split())
     try:
-        exigir_sem_segredo("failure_reason.txt", bruto)
+        for texto in (bruto, linha, linha.encode("ascii", "ignore").decode()):
+            exigir_sem_segredo("failure_reason.txt", texto)
     except Segredo:
         return "Motivo registrado retido, porque parece conter um segredo"
-    linha = " ".join(bruto.split()).translate(SEM_MARCACAO)
-    linha = "".join(letra for letra in linha if letra.isprintable())
+    linha = linha.translate(SEM_MARCACAO)
     if not linha:
         return "Sem motivo registrado"
     corte = "…" if len(linha) > LIMITE_DO_MOTIVO else ""
@@ -79,12 +81,19 @@ def marcar_falha(alvo, pr, recibo):
         return estado.soltar(alvo.exigir, pr)
     rotular(alvo.exigir, alvo.numero)
     aviso = aviso_da_falha()
-    if estava_bloqueada(alvo):
+    if any(item["name"] == estado.BLOQUEIO for item in pr["labels"]) or estava_bloqueada(alvo):
         estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO)
         aviso = aviso._replace(libera="")
     else:
         estado.soltar(alvo.exigir, pr)
     paradas.comentar(alvo, aviso, recibo=recibo)
+
+
+def segura_o_laco(pr, acao):
+    nomes = {item["name"] for item in pr["labels"]}
+    livre = not nomes & {estado.BLOQUEIO, estado.PESSOA}
+    vivo = livre and ROTULO in nomes and pr.get("mergeable") is not True
+    return acao in ("sem-escrita", "desligado") or (acao != "falha" and vivo)
 
 
 def resolvido(pr, detalhe):

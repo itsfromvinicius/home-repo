@@ -162,6 +162,42 @@ class Marca(unittest.TestCase):
         self.assertNotIn(segredo, motivo)
         self.assertIn("retido", motivo)
 
+    def test_nota_da_falha_com_outros_caracteres(self):
+        inicio, fim = "ghp_" + "A1b2C3d4E5", "A1b2C3d4E5" * 3
+        for letra in ("\u200b", "\u00ad", "\x1b", "\x1c", "\ufe0f"):
+            with self.subTest(letra=ascii(letra)):
+                motivo = self.nota_da_falha(f"o push falhou com {inicio}{letra}{fim}")
+                self.assertNotIn(fim, motivo)
+                self.assertIn("retido", motivo)
+
+    def test_nota_da_falha_com_palavra_colada(self):
+        segredo = "ghp_" + "A1b2C3d4E5" * 4
+        motivo = self.nota_da_falha(f"o push falhou com x\u200b{segredo}")
+        self.assertNotIn(segredo, motivo)
+
+    def test_so_o_conflito_marcado_e_vivo_segura_o_laco(self):
+        casos = (
+            (("agent:conflito",), False, "freios.yml", True),
+            (("agent:conflito",), None, "freios.yml", True),
+            (("agent:conflito",), True, "freios.yml", False),
+            (("agent:conflito",), False, "falha", False),
+            (("agent:conflito", "agent:blocked"), False, "freios.yml", False),
+            (("agent:conflito", "needs-a-human"), False, "freios.yml", False),
+            (("aaa",), False, "freios.yml", False),
+            (("zelo",), False, "freios.yml", False),
+            ((), True, "sem-escrita", True),
+            ((), True, "desligado", True),
+        )
+        for nomes, mergeavel, acao, segura in casos:
+            with self.subTest(nomes=nomes, mergeavel=mergeavel, acao=acao):
+                pr = marcada(*nomes) | {"mergeable": mergeavel}
+                self.assertEqual(aviso.segura_o_laco(pr, acao), segura)
+
+    def test_bloqueio_posto_durante_a_tentativa_pede_o_chief(self):
+        with patch.object(aviso.paradas, "comentar") as comentar:
+            aviso.marcar_falha(alvo_com(MagicMock()), marcada("agent:blocked"), "recibo")
+        self.assertEqual(comentar.call_args.args[1].libera, "")
+
 
 if __name__ == "__main__":
     unittest.main()

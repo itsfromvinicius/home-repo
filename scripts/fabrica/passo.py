@@ -115,7 +115,7 @@ def automatico(cliente, numero, acao, head):
         return print(f"#{numero}: fork")
     if acao == "agenda" and not retomar(cliente, pr):
         return
-    if pr["draft"] or pr["base"]["ref"] != "main" or acao in ("sem-escrita", "desligado"):
+    if pr["draft"] or pr["base"]["ref"] != "main" or atualiza_aviso.segura_o_laco(pr, acao):
         return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
     if entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
         desarmar(pr, "autor sem escrita")

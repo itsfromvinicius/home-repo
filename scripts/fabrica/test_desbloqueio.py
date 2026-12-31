@@ -83,6 +83,13 @@ class Desbloqueio(unittest.TestCase):
             self.conferir("teto de rodadas", "chief")
         self.assertEqual(len(self.api.escritas), 1)
 
+    def test_conflito_marcado_nao_ganha_pedido(self):
+        for mergeavel, pede in ((False, False), (None, False), (True, True)):
+            with self.subTest(mergeavel=mergeavel):
+                self.api.pr.update(labels=[dict(name="agent:conflito")], mergeable=mergeavel)
+                self.api.revisoes = []
+                self.assertEqual("agent:review" in self.rodar("freios.yml"), pede)
+
     def test_um_comentario_para_check_conflito_e_resolucao(self):
         self.api.checks[0]["conclusion"] = "failure"
         self.assertFalse(self.rodar())
