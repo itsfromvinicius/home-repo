@@ -280,9 +280,7 @@ def worker_state(meta):
 
 
 def send(step, pane, text):
-    herdr(step, "pane", "send-text", pane, " ".join(text.split()))
-    time.sleep(0.5)
-    herdr(step, "pane", "send-keys", pane, "enter")
+    module("crew_conversa").despachar(step, pane, text)
 
 
 def meta_path(name):
@@ -371,7 +369,7 @@ def rota_pedida(task_type, model):
 def deliver_brief(meta, pane, wait, tries=3, text=None):
     for attempt in range(tries):
         if attempt == 1:
-            herdr("prompt", "pane", "send-keys", pane, "enter")
+            send("prompt", pane, None)
         else:
             send("prompt", pane, text or "Leia o arquivo %s e siga-o." % meta["brief"])
         deadline = time.time() + wait

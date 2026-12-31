@@ -160,7 +160,7 @@ def entregar_ao_colega(quem, para, texto):
     meta = crew.read_meta(para)
     if meta.get("closed"):
         raise Fail("tell", "%s já fechou" % para)
-    return crew.module("crew_conversa").enviar(meta, COLEGA % (quem, texto))
+    return crew.module("crew_conversa").enviar(meta, COLEGA % (quem, texto))[0]
 
 
 def colega(a, quem):

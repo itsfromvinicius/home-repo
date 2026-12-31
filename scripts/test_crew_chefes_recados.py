@@ -142,6 +142,13 @@ class CaixaNaExtensao(unittest.TestCase):
 
 
 class Colegas(ChefesCase):
+    def test_colega_parado_nao_registra_recado(self):
+        self.herdr.write_state("w4:p1", "idle", 7)
+        self.herdr.handlers["pane", "send-keys"] = lambda *args: {}
+        with self.assertRaisesRegex(self.crew.Fail, "Enter"):
+            self.rodar("tell", worker="home-x", name="pm-a", message="oi")
+        self.assertNotIn("told_peer", [e["kind"] for e in self.events()])
+
     def test_worker_fala_com_worker_sem_acordar_chief_nem_parecer_ordem(self):
         self.ligar()
         volta = self.rodar("tell", worker="home-x", name="pm-a", message="mudei o contrato")
