@@ -2,7 +2,13 @@ from scripts.fabrica import nivel, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 
 FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
-TRAVAS = (*nivel.SEMPRE, "scripts/fabrica/travas.py", "scripts/fabrica/rigor.py")
+TRAVAS = (
+    *nivel.SEMPRE,
+    "scripts/fabrica/travas.py",
+    "scripts/fabrica/rigor.py",
+    "scripts/fabrica/passo.py",
+    "scripts/fabrica/entrada.py",
+)
 NAO_AFROUXA = "scripts/mutar/equivalentes.json"
 
 

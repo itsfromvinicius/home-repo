@@ -153,6 +153,8 @@ class Caminho(unittest.TestCase):
             "scripts/fabrica/porteiro.py",
             "scripts/fabrica/travas.py",
             "scripts/fabrica/rigor.py",
+            "scripts/fabrica/passo.py",
+            "scripts/fabrica/entrada.py",
             "scripts/freios/x.py",
             "scripts/Freios/x.py",
         )
