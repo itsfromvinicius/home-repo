@@ -8,8 +8,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from scripts.fabrica import cercar
+from scripts.fabrica import cercar, selar
 
 AQUI = Path(__file__).parent
 FLUXOS = AQUI.parents[1] / ".github/workflows"
@@ -83,6 +84,14 @@ class Cercar(unittest.TestCase):
         self.assertEqual("", saida.getvalue())
 
 
+class CopiaNegada(unittest.TestCase):
+    def test_a_copia_dos_scripts_fica_negada_ao_terminal(self):
+        self.assertEqual(selar.COPIA, Path(cercar.COPIA))
+        pasta = str(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
+        with mock.patch.object(cercar, "COPIA", pasta):
+            self.assertEqual([pasta], cercar.existentes({}))
+
+
 class SemSaidaDoSandbox(unittest.TestCase):
     def test_o_agente_nao_repete_comando_fora_do_sandbox(self):
         sandbox = cercar.cercar(modelo(), [], {})["sandbox"]
@@ -127,12 +136,13 @@ class CopiaSelada(unittest.TestCase):
             with self.subTest(fluxo=nome):
                 texto = (FLUXOS / f"agent-{nome}.yml").read_text(encoding="utf-8")
                 chave = texto.index("secrets.CLAUDE_CODE_OAUTH_TOKEN")
-                self.assertLess(texto.index("sudo tar -x --no-same-owner -C /opt/fabrica-base"), chave)
+                self.assertLess(texto.index("scripts/fabrica/selar.py"), chave)
+                self.assertNotIn("sudo tar", texto)
                 depois = texto[chave:].split("\n  publish:")[0].split("\n  apply:")[0]
                 chamadas = [linha for linha in depois.splitlines() if "-m scripts." in linha]
                 self.assertTrue(chamadas)
                 for linha in chamadas:
-                    self.assertIn("PYTHONPATH=/opt/fabrica-base python3 -P -m", linha)
+                    self.assertIn("PYTHONPATH=/var/lib/fabrica-base python3 -P -m", linha)
 
 
 if __name__ == "__main__":

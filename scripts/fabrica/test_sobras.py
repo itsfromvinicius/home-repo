@@ -79,7 +79,7 @@ class SobrasDoAgente(unittest.TestCase):
             "GITHUB_OUTPUT": "/dev/null",
         }
         return subprocess.run(
-            ["bash", "-c", comando_do_passo(fluxo).replace("/opt/fabrica-base", str(confiavel))],
+            ["bash", "-c", comando_do_passo(fluxo).replace("/var/lib/fabrica-base", str(confiavel))],
             cwd=self.repo,
             env=ambiente,
             capture_output=True,
@@ -108,7 +108,7 @@ class SobrasDoAgente(unittest.TestCase):
         for fluxo in PASSOS:
             with self.subTest(fluxo):
                 self.assertIn(
-                    "PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.sobras", comando_do_passo(fluxo)
+                    "PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras", comando_do_passo(fluxo)
                 )
 
     def test_apagar_pelo_indice_passa(self):

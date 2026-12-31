@@ -38,6 +38,7 @@ GRAVES = (
     "scripts/fabrica/registro_do_revisor.py",
     "scripts/fabrica/resolvido.py",
     "scripts/fabrica/rigor.py",
+    "scripts/fabrica/selar.py",
     "scripts/fabrica/travas.py",
     "scripts/aprender/vazamento.py",
     "scripts/aprender/barrar.py",

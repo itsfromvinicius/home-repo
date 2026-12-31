@@ -132,8 +132,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fabrica"
           git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/mutar scripts/observabilidade | tar -x -C "$RUNNER_TEMP/fabrica"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
-          sudo mkdir /opt/fabrica-base
-          git archive "origin/$BASE_REF" scripts | sudo tar -x --no-same-owner -C /opt/fabrica-base
+
+      - name: Keep a copy of the factory's scripts that the agent cannot change (head preparer only while the base has none)
+        run: |
+          set -euo pipefail
+          programa="$RUNNER_TEMP/fabrica/scripts/fabrica/selar.py"
+          if [ ! -f "$programa" ]; then
+            programa="$RUNNER_TEMP/selar-transicao.py"
+            git show "HEAD:scripts/fabrica/selar.py" > "$programa"
+          fi
+          python3 -I "$programa" "origin/$BASE_REF"
 
       - name: Install the mutation tools
         continue-on-error: true
@@ -189,17 +197,17 @@ jobs:
         timeout-minutes: 1
         run: |
           if [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ]; then exit 0; fi
-          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.mutacao /tmp/mutacao /tmp/pr-reply.md
+          PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.mutacao /tmp/mutacao /tmp/pr-reply.md
 
       - name: Pack the commits, the text and the screenshots
         run: |
           set -euo pipefail
-          [ ! -f /opt/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
+          [ ! -f /var/lib/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ]; then
             echo "::warning::The agent left uncommitted changes. Only its commits are pushed."
             git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --short
           fi
-          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" /tmp/pr-reply.md
+          PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" /tmp/pr-reply.md
 
       - name: Hand them to the publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -215,7 +223,7 @@ jobs:
         env:
           ALVO: ${{ github.event.pull_request.number }}
           SITUACAO: ${{ job.status }}
-        run: PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.observabilidade.fabrica
+        run: PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.observabilidade.fabrica
 
       - name: Upload counters only
         if: always() && steps.medida.outputs.arquivo != ''

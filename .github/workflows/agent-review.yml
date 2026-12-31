@@ -107,11 +107,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Keep a copy of the factory's scripts that the agent cannot change
+      - name: Keep a copy of the factory's scripts that the agent cannot change (head preparer only while the base has none)
         run: |
           set -euo pipefail
-          sudo mkdir /opt/fabrica-base
-          git archive HEAD scripts | sudo tar -x --no-same-owner -C /opt/fabrica-base
+          programa=scripts/fabrica/selar.py
+          if [ ! -f "$programa" ]; then
+            programa="$RUNNER_TEMP/selar-transicao.py"
+            git show "$HEAD_SHA:scripts/fabrica/selar.py" > "$programa"
+          fi
+          python3 -I "$programa" HEAD
 
       - name: Setup Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -174,12 +178,12 @@ jobs:
         working-directory: ${{ runner.temp }}/pr
         run: |
           set -euo pipefail
-          [ ! -f /opt/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
+          [ ! -f /var/lib/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ]; then
             echo "::error::The review left uncommitted changes."
             exit 1
           fi
-          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" \
+          PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" \
             /tmp/review-verdict.md "$RUNNER_TEMP/review-comments.json" "$RUNNER_TEMP/review-findings.json"
 
       - name: Hand them to the publish job
@@ -196,7 +200,7 @@ jobs:
         env:
           ALVO: ${{ github.event.pull_request.number }}
           SITUACAO: ${{ job.status }}
-        run: PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.observabilidade.fabrica
+        run: PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.observabilidade.fabrica
 
       - name: Upload counters only
         if: always() && steps.medida.outputs.arquivo != ''

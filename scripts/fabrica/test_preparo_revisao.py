@@ -39,8 +39,12 @@ class Preparo(unittest.TestCase):
         self.assertEqual(
             [
                 "set -euo pipefail",
-                "sudo mkdir /opt/fabrica-base",
-                "git archive HEAD scripts | sudo tar -x --no-same-owner -C /opt/fabrica-base",
+                "programa=scripts/fabrica/selar.py",
+                'if [ ! -f "$programa" ]; then',
+                'programa="$RUNNER_TEMP/selar-transicao.py"',
+                'git show "$HEAD_SHA:scripts/fabrica/selar.py" > "$programa"',
+                "fi",
+                'python3 -I "$programa" HEAD',
                 "python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt"
                 " -r scripts/video/requirements-montar.txt",
                 "npm ci --ignore-scripts --prefix scripts/freios",
@@ -63,7 +67,7 @@ class Preparo(unittest.TestCase):
             '"$GITHUB_WORKSPACE/.sandcastle/agent-workflows/review/review.ts"',
             revisar,
         )
-        self.assertIn("PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega guardar", empacotar)
+        self.assertIn("PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega guardar", empacotar)
 
 
 class ArvoreSeparada(unittest.TestCase):

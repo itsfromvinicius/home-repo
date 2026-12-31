@@ -116,6 +116,7 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/blindar.sh",
             "scripts/fabrica/cercar.py",
             "scripts/fabrica/resolvido.py",
+            "scripts/fabrica/selar.py",
             "scripts/fabrica/claude-gerenciado.json",
             "scripts/fabrica/chamada.yml",
             "scripts/fabrica/chamada-agente.yml",

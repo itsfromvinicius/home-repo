@@ -121,7 +121,7 @@ class Tempo(unittest.TestCase):
         self.assertIn("always() && (steps.build.outcome == 'failure' || steps.build.outcome == 'cancelled')", job)
         self.assertIn("always() && steps.pack.outputs.pacote == 'sim'", job)
         self.assertIn("steps.rescue.outputs.artifact-url", job)
-        self.assertIn('git archive "$GITHUB_SHA" scripts', job)
+        self.assertIn('scripts/fabrica/selar.py "$GITHUB_SHA"', job)
         self.assertIn("scripts.fabrica.entrega parcial", job)
         self.assertIn("path: ${{ runner.temp }}/resgate/commits.bundle", job)
         self.assertIn("contains(needs.*.result, 'cancelled') && 'cancelled'", partes["finish"])

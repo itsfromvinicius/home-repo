@@ -337,7 +337,7 @@ class Fluxos(unittest.TestCase):
             parte,
         )
         self.assertIn(
-            "PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega",
+            "PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega",
             parte,
         )
         ate_a_chave = parte[: parte.index("- name: Pack")]
