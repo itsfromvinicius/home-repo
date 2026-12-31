@@ -154,7 +154,121 @@ class ArvoreSeparada(unittest.TestCase):
         self.assertNotEqual(self.abrir().returncode, 0)
         self.assertFalse(self.pr.exists())
 
-    def test_link_da_pr_nao_redireciona_escrita_do_preparo(self):
+    def test_link_da_pr_vira_texto_e_nao_redireciona_escrita(self):
         (self.base / "package.json").symlink_to(self.sinal)
-        self.assertNotEqual(self.abrir().returncode, 0)
+        (self.base / "docs").mkdir()
+        (self.base / "docs/chave.md").symlink_to("/proc/self/environ")
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
         self.assertFalse(self.sinal.exists())
+        for nome, alvo in (("package.json", str(self.sinal)), ("docs/chave.md", "/proc/self/environ")):
+            self.assertFalse((self.pr / nome).is_symlink())
+            self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), alvo)
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
+
+    def abrir_com_instrucoes(self, mudar):
+        self.gravar()
+        self.git("checkout", "-q", "main")
+        for nome in (
+            "AGENTS.md",
+            ".agents/skills/tdd/SKILL.md",
+            ".agents/skills/com [espaço]/SKILL.md",
+            "docs/CLAUDE.md",
+        ):
+            arquivo = self.base / nome
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            arquivo.write_text("principal", encoding="utf-8")
+        (self.base / ".claude/skills").mkdir(parents=True)
+        (self.base / ".claude/skills/tdd").symlink_to("../../.agents/skills/tdd")
+        self.gravar()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-qB", "proposta")
+        mudar()
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
+        for nome in ("AGENTS.md", ".claude/skills/tdd/SKILL.md", ".agents/skills/com [espaço]/SKILL.md"):
+            self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), "principal", nome)
+        self.assertEqual(os.readlink(self.pr / ".claude/skills/tdd"), "../../.agents/skills/tdd")
+
+    def test_instrucao_apagada_volta_da_principal_sem_entrar_no_commit(self):
+        def apagar():
+            (self.base / "AGENTS.md").unlink()
+            for pasta in (".agents", ".claude"):
+                shutil.rmtree(self.base / pasta)
+
+        self.abrir_com_instrucoes(apagar)
+        self.git("add", "-A", pasta=self.pr)
+        self.assertEqual(self.git("diff", "--cached", "--name-only", pasta=self.pr), "")
+
+    def test_pasta_de_instrucao_trocada_por_link_volta_da_principal(self):
+        def trocar():
+            for pasta in (".agents", "docs"):
+                shutil.rmtree(self.base / pasta)
+                (self.base / pasta).symlink_to(self.temp)
+
+        self.abrir_com_instrucoes(trocar)
+        self.assertFalse((self.pr / "docs").is_symlink())
+        self.assertFalse((self.temp / "CLAUDE.md").exists())
+
+    def test_link_de_instrucao_alterado_volta_da_principal(self):
+        def alterar():
+            link = self.base / ".claude/skills/tdd"
+            link.unlink()
+            link.symlink_to(self.temp)
+
+        self.abrir_com_instrucoes(alterar)
+
+    def test_pasta_trocada_por_link_nao_impede_a_revisao(self):
+        shutil.rmtree(self.base / "scripts/freios")
+        (self.base / "scripts/freios").symlink_to(self.temp)
+        self.gravar()
+        self.ambiente["HEAD_SHA"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        (self.base / "scripts/freios/node_modules").mkdir()
+        feito = subprocess.run(["bash", ABRIR], cwd=self.base, env=self.ambiente, capture_output=True, check=False)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertFalse((self.pr / "scripts/freios").is_symlink())
+        self.assertFalse((self.temp / "node_modules").exists())
+
+    def test_o_que_comanda_as_ferramentas_vem_da_principal(self):
+        self.gravar()
+        self.git("checkout", "-q", "main")
+        for nome in ("CLAUDE.md", ".agents/skills/x/SKILL.md"):
+            (self.base / nome).parent.mkdir(parents=True, exist_ok=True)
+            (self.base / nome).write_text("base", encoding="utf-8")
+        (self.base / ".claude/skills").mkdir(parents=True)
+        (self.base / ".claude/skills/x").symlink_to("../../.agents/skills/x")
+        self.gravar()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-qB", "proposta")
+        (self.base / ".claude/skills/x").unlink()
+        novos = (
+            ".claude/settings.json",
+            ".claude/skills/x/SKILL.md",
+            ".mcp.json",
+            "scripts/CLAUDE.md",
+            "agent-browser.json",
+            ".sandcastle/.env",
+            "scripts/freios/node_modules/y/index.js",
+        )
+        for nome in ("CLAUDE.md", ".agents/skills/x/SKILL.md", *novos):
+            (self.base / nome).parent.mkdir(parents=True, exist_ok=True)
+            (self.base / nome).write_text("proposta", encoding="utf-8")
+        self.git("add", "-f", *novos)
+        self.gravar()
+        self.ambiente["HEAD_SHA"] = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        (self.base / "scripts/freios/node_modules").mkdir(exist_ok=True)
+        feito = subprocess.run(["bash", ABRIR], cwd=self.base, env=self.ambiente, capture_output=True, check=False)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        for nome in ("CLAUDE.md", ".agents/skills/x/SKILL.md"):
+            self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), "base")
+        for nome in novos:
+            with self.subTest(nome=nome):
+                lido = self.pr / nome
+                self.assertNotEqual(lido.is_file() and lido.read_text(encoding="utf-8"), "proposta")
+                self.assertEqual(self.git("show", f"HEAD:{nome}", pasta=self.pr), "proposta")
+        self.assertTrue((self.pr / ".sandcastle/.env").is_dir())
+        self.assertEqual(os.readlink(self.pr / ".claude/skills/x"), "../../.agents/skills/x")
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
