@@ -130,6 +130,14 @@ class HerdrQueNaoResponde(VpsDeMentira):
         self.rodadas(4)
         self.assertEqual(self.avisos_de_falha(), [])
 
+    def test_so_a_falha_do_worktree_nao_deixa_sobra(self):
+        abridor, sobras = self.crew.module("crew_fila_abrir"), {}
+        for passo in ("agent", "worktree", "zip"):
+            tarefa = dict(name="t-um")
+            abridor.devolver(tarefa, passo, "caiu")
+            sobras[passo] = tarefa["sobra"]
+        self.assertEqual(sobras, {"agent": True, "worktree": False, "zip": True})
+
     def cair_no(self, passo, erro):
         def cair(*argumentos):
             raise self.crew.Fail(passo, erro)
