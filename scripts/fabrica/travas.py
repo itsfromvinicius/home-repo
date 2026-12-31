@@ -1,4 +1,4 @@
-from scripts.fabrica import nivel, paradas, porteiro, rigor
+from scripts.fabrica import entrada, nivel, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 
 FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
@@ -27,11 +27,10 @@ def dos_arquivos(cliente, pr, nomes, **como):
 
 def sem_robo(cliente, pr, dados):
     if motivo := dos_arquivos(cliente, pr, dados["arquivos"], conserto=True):
-        return paradas.Aviso(
-            f"revisão com achados que o robô não conserta ({motivo})",
-            "chief",
-            "Corrija no mesmo ramo e peça agent:review.",
-        )
+        acao = "Corrija no mesmo ramo e peça agent:review."
+        if entrada.teto_da_pr(cliente, pr, "agent:review", ""):
+            acao = "Corrija no mesmo ramo e leve ao dono: o teto de rodadas não aceita outra revisão."
+        return paradas.Aviso(f"revisão com achados que o robô não conserta ({motivo})", "chief", acao)
     return None
 
 

@@ -15,6 +15,7 @@ from scripts.freios.registro_da_pr import (
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
 PARADAS = {BLOQUEIO, PESSOA}
+CHECK_VERMELHO = "- Check vermelho agora: "
 MARCA = "<!-- fabrica:parada-da-pr -->"
 LIBERA = {
     "chief": "CLEAN de revisor independente neste commit, prova quando exigida e checks verdes; só então o chief "
@@ -188,6 +189,17 @@ def motivo_gravado(alvo, pr):
     return bool(anterior) and marca_do_motivo(alvo) in anterior["body"]
 
 
+def anotar_checks(alvo):
+    anterior = comentario(alvo)
+    estados = laco.situacoes(laco.checks(alvo.cliente, alvo.head))
+    cabecalho, itens, *marcas = anterior["body"].split("\n\n")
+    linhas = [linha for linha in itens.split("\n") if not linha.startswith(CHECK_VERMELHO)]
+    linhas += [CHECK_VERMELHO + nome for nome in laco.DO_CODIGO if estados[nome] == laco.VERMELHO]
+    texto = "\n\n".join([cabecalho, "\n".join(linhas), *marcas])
+    if texto != anterior["body"]:
+        alvo.cliente.pedir("PATCH", f"issues/comments/{anterior['id']}", {"body": texto})
+
+
 def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
     cliente, numero, head, exigir = alvo
     pr = cliente.pedir("GET", f"pulls/{numero}")
@@ -208,7 +220,7 @@ def explicar(alvo, pr, falha):
     if porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, cliente.repositorio):
         return
     if not falha and motivo_gravado(alvo, pr):
-        return
+        return anotar_checks(alvo)
     dados = ler_pr(cliente, numero)
     if dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
         return

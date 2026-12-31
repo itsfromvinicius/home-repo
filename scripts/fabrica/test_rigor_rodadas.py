@@ -103,6 +103,31 @@ class Parada(base.Caminho):
             passo.automatico(api, 12, "labeled", HEAD)
         return api.comentarios[0]["body"]
 
+    def test_check_que_avermelha_depois_aparece_junto_do_motivo(self):
+        api = base.Protegida(base.COMUM)
+        api.revisoes = [base.oficial(pessoa="dúvida")]
+        self.rodar(api)
+        verde = self.depois_do_evento(api)
+        self.assertNotIn("Check vermelho", verde)
+        freios = next(um for um in api.checks if um["name"] == "Freios")
+        freios["conclusion"] = "failure"
+        for _ in range(2):
+            vermelho = self.depois_do_evento(api)
+            self.assertIn("Exige pessoa: dúvida", vermelho)
+            self.assertEqual(1, vermelho.count("- Check vermelho agora: Freios"))
+            self.assertIn("fabrica:motivo", vermelho)
+        freios["conclusion"] = "success"
+        self.assertEqual(verde, self.depois_do_evento(api))
+
+    def test_achado_da_fabrica_so_pede_revisao_que_o_teto_aceita(self):
+        for rodadas, acao in ((["success"], "peça agent:review"), (["success", "success"], "leve ao dono")):
+            with self.subTest(rodadas=len(rodadas)):
+                api = base.Protegida(base.DA_FABRICA)
+                api.revisoes = [base.oficial(achado=ACHADO)]
+                api.execucoes["agent-review.yml"] = rodadas
+                self.rodar(api)
+                self.assertIn(acao, self.parada(api))
+
     def test_teto_e_veredito_invalido_tambem_guardam_o_motivo(self):
         for pedido, teto, motivo in (
             ("agent:blocked", None, "não vale como achado"),
