@@ -120,7 +120,7 @@ describe("step material", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "step-"));
     try {
       fs.writeFileSync(path.join(dir, "plan.json"), JSON.stringify({ issues: [entry] }));
-      const check = 'python3() { if [[ "$4" == */etapas.txt ]]; then return 1; fi; }\n';
+      const check = 'python3() { if [[ "${@: -1}" == */etapas.txt ]]; then return 1; fi; }\n';
       const run = () =>
         execFileSync("bash", ["-e", "-c", check + step("Hand the plan to the apply job")], {
           env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_OUTPUT: path.join(dir, "output") },
