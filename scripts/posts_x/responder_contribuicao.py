@@ -12,7 +12,7 @@ def _motivo(item, ficha, fontes):
     if tipo in item["abertos"] or not item["rascunhos"].get(tipo, "").strip():
         return ""
     motivo = " ".join(ficha["motivo"].split())
-    return motivo if 0 < len(motivo) <= MAXIMO_MOTIVO else ""
+    return motivo if len(motivo) <= MAXIMO_MOTIVO else ""
 
 
 def confirmar(pasta, itens, url_post):
