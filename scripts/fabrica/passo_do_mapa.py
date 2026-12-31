@@ -1,118 +1,205 @@
 import hashlib
-from typing import NamedTuple, Optional
+import os
+import re
 
-from scripts.fabrica import encaminhar
-from scripts.fabrica.encaminhar import NADA, Caso, Encaminhamento, Motivo, Saida
+from scripts.fabrica import entrada, estado, fila
+from scripts.fabrica.contexto_mapa import contexto, rodape, rota_do_mapa, versao
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
-PESQUISAR, PROTOTIPAR, EXECUTAR, PERGUNTAR, ENCERRAR = "pesquisar", "prototipar", "executar", "perguntar", "encerrar"
-ETAPAS = {
-    "wayfinder:research": PESQUISAR,
-    "wayfinder:prototype": PROTOTIPAR,
-    "wayfinder:task": EXECUTAR,
-    "wayfinder:grilling": PERGUNTAR,
-}
-
-
-class Recibo(NamedTuple):
-    mapa: str
-    ticket: str
-    versao: str
-
-
-class Ticket(NamedTuple):
-    numero: str
-    conteudo: str
-    rotulos: tuple = ()
-    etapa: Optional[str] = None
-    bloqueadores: tuple = ()
-    autorizado: bool = False
-    travas: frozenset = frozenset()
-
-
-class Mapa(NamedTuple):
-    numero: str
-    pronto: bool
-    tickets: tuple
-    liberados: frozenset = frozenset()
-    recibos: tuple = ()
+MAPA = "agent:map"
+PESQUISA = "wayfinder:research"
+PROTOTIPO = "wayfinder:prototype"
+ENTREVISTA = "wayfinder:grilling"
+PEDIDOS = {PESQUISA: "agent:research", PROTOTIPO: "agent:prototype", "wayfinder:benchmark": "agent:benchmark"}
+FECHAM = {tipo for tipo, pedido in PEDIDOS.items() if estado.CATALOGO[pedido]["fechaNoMapa"]}
+RESERVAS = {*estado.ETAPAS, estado.ATIVA}
+AVISO = "<!-- factory:mapa-dono -->"
+NOMES = {PROTOTIPO: "o protótipo", ENTREVISTA: "a entrevista"}
 
 
 def versao_de(conteudo):
     return hashlib.sha256(conteudo.encode()).hexdigest()[:16]
 
 
-def etapa_da_etiqueta(ticket):
-    etapas = [ETAPAS.get(nome) for nome in ticket.rotulos if nome.startswith("wayfinder:")]
-    return etapas[0] if len(etapas) == 1 else None
+def autorizado(item):
+    return item["state"] == "open" and {MAPA, "wayfinder:map"} <= fila.etiquetas(item)
 
 
-def resolvido(mapa, numero):
-    return any(
-        Recibo(mapa.numero, numero, versao_de(um.conteudo)) in mapa.recibos
-        for um in mapa.tickets
-        if um.numero == numero
-    )
+def resultado(repo, n, comentarios, tipo=PESQUISA):
+    arquivo = "prototipo.html" if tipo == PROTOTIPO else "ETAPA.md"
+    fonte = f"https://github.com/{repo}/blob/etapa/{n}/{arquivo}"
+    etapa = tipo.split(":")[1]
+    fim_novo = rodape(etapa, fonte)
+    padrao = re.compile(re.escape(fim_novo) + r"(?:\n\n<!-- mapa:([0-9a-f]{64}) -->)?\Z")
+    antiga = f"https://github.com/{repo}/tree/etapa/{n} (ETAPA.md)."
+    for c in comentarios:
+        corpo = c["body"]
+        if marca := padrao.search(corpo):
+            resumo, selo = corpo[: marca.start()], marca[1]
+        else:
+            resumo, _, fim = corpo.partition("\n\n" + antiga)
+            if "\n\nAprendizado: " not in fim:
+                continue
+            selo = None
+        if resumo.strip():
+            link = f"https://github.com/{repo}/issues/{n}#issuecomment-{c['id']}"
+            return link, " ".join(resumo.split())[:240], selo
+    return None
 
 
-def do_ticket(mapa, ticket):
-    versao = versao_de(ticket.conteudo)
-    provas = {
-        f"{um.numero}@{versao_de(um.conteudo)}"
-        for um in mapa.tickets
-        if um.numero in ticket.bloqueadores and resolvido(mapa, um.numero)
-    }
-    dependencias = tuple(encaminhar.Dependencia(n, not resolvido(mapa, n)) for n in ticket.bloqueadores)
-    motivo = Motivo.ESCOLHA if etapa_da_etiqueta(ticket) == PERGUNTAR else Motivo.DEPENDENCIA
-    pergunta = {"raiz": ticket.numero, "assinatura": versao} if motivo is Motivo.ESCOLHA else {}
-    return Caso(
-        ticket.numero,
-        motivo,
-        versao=versao,
-        evidencia=(mapa.numero, *sorted(provas)),
-        dependencias=dependencias,
-        travas=ticket.travas,
-        **pergunta,
-    )
+def decisao(corpo, resposta):
+    link, resumo, _ = resposta
+    titulos = list(re.finditer(r"(?im)^## Decisions so far[ \t]*\r?$", corpo))
+    if len(titulos) != 1:
+        return None
+    [titulo] = titulos
+    pos = titulo.end()
+    secao = re.split(r"(?m)^#{1,2} ", corpo[pos:], maxsplit=1)[0]
+    if re.search(re.escape(link) + r"(?!\d)", secao):
+        return corpo
+    return corpo[:pos] + f"\n\n- {resumo} [Resposta]({link})" + corpo[pos:]
 
 
-def liberacao(mapa, ticket, etapa):
-    caso = do_ticket(mapa, ticket)
-    pendentes = encaminhar.abertas(caso)
-    if pendentes:
-        nomes = ", ".join(pendentes)
-        return encaminhar.esperar(f"depende de {nomes}", f"receber os recibos atuais de {nomes}")
-    if ticket.numero not in mapa.liberados:
-        return encaminhar.esperar("fora da fronteira", f"a fronteira liberar {ticket.numero}")
-    if caso.travas or etapa == PERGUNTAR:
-        return encaminhar.classificar(caso)
-    if etapa == EXECUTAR and not ticket.autorizado:
-        return Saida(NADA, "sem autorização registrada para executar")
-    return Saida(etapa, f"etapa pedida e liberada no mapa {mapa.numero}")
+def proximo(api, filha, autor):
+    marcas = fila.etiquetas(filha)
+    tipos = [m for m in marcas if m.startswith("wayfinder:")]
+    if len(tipos) != 1 or filha["state"] != "open":
+        return None
+    [tipo] = tipos
+    if tipo not in (*PEDIDOS, ENTREVISTA) or marcas & estado.PEDIDOS or estado.ATIVA in marcas:
+        return None
+    n = filha["number"]
+    if filha["issue_dependencies_summary"]["blocked_by"] != 0 or not entrada.livre(api.repositorio, n):
+        return None
+    comentarios = api.todas(f"issues/{n}/comments")
+    if len(comentarios) != filha["comments"]:
+        raise ErroDoGitHub(f"Comentários incompletos na etapa #{n}")
+    nossos = [c for c in comentarios if c["user"]["id"] == autor]
+    resposta = resultado(api.repositorio, n, nossos, tipo) if tipo in PEDIDOS else None
+    if tipo in FECHAM and resposta:
+        return "fechar", resposta
+    if tipo not in PEDIDOS or resposta:
+        return None if any(AVISO in c["body"] for c in nossos) else ("avisar", NOMES[tipo])
+    if filha["assignees"] or marcas & estado.ESTADOS or resultado(api.repositorio, n, comentarios, tipo):
+        return None
+    return reservar(api, n, tipo, nossos)
 
 
-def passo(mapa, ticket):
-    etapa = etapa_da_etiqueta(ticket)
-    if not mapa.pronto:
-        return encaminhar.esperar("o mapa não está pronto", f"o mapa {mapa.numero} ficar pronto")
-    if etapa is None:
-        return Saida(NADA, "a etiqueta não diz uma única etapa")
-    if ticket.etapa not in (None, etapa):
-        return Saida(NADA, "a etapa pedida contradiz a etiqueta")
-    if resolvido(mapa, ticket.numero):
-        return Saida(ENCERRAR if etapa == PESQUISAR else NADA, "já há recibo deste conteúdo")
-    if ticket.etapa is None:
-        return Saida(NADA, "nenhuma etapa foi pedida")
-    return liberacao(mapa, ticket, etapa)
+def reservar(api, n, tipo, nossos):
+    if entrada.entregue(api.repositorio, n) or any(entrada.AVISO in c["body"] for c in nossos):
+        return None
+    eventos = api.todas(f"issues/{n}/events")
+    if any(e["event"] == "labeled" and e["label"]["name"] in RESERVAS for e in eventos):
+        return None
+    return "reservar", PEDIDOS[tipo]
 
 
-def passos(mapa, vistas=frozenset()):
-    novos = {}
-    for ticket in mapa.tickets:
-        saida = passo(mapa, ticket)
-        if saida.tipo == NADA:
+def concluir(n, publicado, esperado):
+    api = Cliente(os.environ)
+    confere = publicado and publicado.get("body") == esperado and publicado.get("id")
+    tipo = os.environ["ETAPA"].replace("agent:", "wayfinder:")
+    resposta = resultado(api.repositorio, n, [publicado], tipo) if confere else None
+    if not resposta:
+        return "resposta incompleta, confira o resumo e o link"
+    filha = api.pedir("GET", f"issues/{n}")
+    marcas = fila.etiquetas(filha)
+    if not marcas & FECHAM or estado.ATIVA not in marcas or estado.etapa_do_tipo(marcas) != os.environ["ETAPA"]:
+        return "a reserva ou o tipo do pedido mudou"
+    if not (pai := rota_do_mapa(api.repositorio, filha)):
+        return "o vínculo com o mapa mudou"
+    return fechar(api, api.pedir("GET", pai), filha, resposta)
+
+
+def pode_fechar(mapa, filha):
+    marcas = fila.etiquetas(filha)
+    return autorizado(mapa) or estado.ATIVA in marcas or {ENTREVISTA, "agent:grilling"} <= marcas
+
+
+def fechar(api, mapa, filha, recibo):
+    pai, rota = f"issues/{mapa['number']}", f"issues/{filha['number']}"
+    if (
+        filha["state"] != "open"
+        or api.pedir("GET", rota) != filha
+        or not entrada.livre(api.repositorio, filha["number"])
+    ):
+        return "o ticket ou as dependências mudaram"
+    if any(e["event"] == "reopened" for e in api.todas(rota + "/events")):
+        return "ticket reaberto, confira a resposta à mão"
+    atual = api.pedir("GET", pai)
+    if (
+        atual["state"] != "open"
+        or "wayfinder:map" not in fila.etiquetas(atual)
+        or not pode_fechar(atual, filha)
+        or atual["url"] != filha.get("parent_issue_url")
+        or atual["body"] != mapa["body"]
+    ):
+        return "o mapa mudou, confira a resposta"
+    novo = decisao(atual["body"] or "", recibo)
+    if not novo:
+        return "o mapa precisa de uma única seção ## Decisions so far"
+    if novo != atual["body"]:
+        if recibo[2] and recibo[2] != versao(contexto(atual)):
+            return "o mapa mudou desde a pesquisa, confira a resposta"
+        api.pedir("PATCH", pai, {"body": novo})
+        mapa["body"] = novo
+    if api.pedir("GET", pai)["body"] != novo or api.pedir("GET", rota) != filha:
+        return "o mapa ou o ticket mudou após o registro"
+    api.pedir("PATCH", rota, {"state": "closed", "state_reason": "completed"})
+    return None
+
+
+def aplicar(api, mapa, filha, acao):
+    tipo, dado = acao
+    if tipo == "fechar":
+        return fechar(api, mapa, filha, dado) is None
+    pai, rota = f"issues/{mapa['number']}", f"issues/{filha['number']}"
+    if api.pedir("GET", rota) != filha or not entrada.livre(api.repositorio, filha["number"]):
+        return False
+    atual = api.pedir("GET", pai)
+    if not autorizado(atual) or atual["body"] != mapa["body"]:
+        return False
+    if tipo == "reservar":
+        api.pedir("POST", rota + "/labels", {"labels": [dado]})
+    elif tipo == "avisar":
+        dono = api.repositorio.split("/")[0]
+        api.pedir("POST", rota + "/comments", {"body": f"@{dono}, {dado} aguarda sua resposta.\n\n{AVISO}"})
+    return True
+
+
+def planos(api, mapas, autor):
+    for mapa in mapas.values():
+        if not autorizado(mapa):
             continue
-        identidade = ticket._replace(bloqueadores=()) if saida.tipo == ENCERRAR else ticket
-        marca = encaminhar.chave(do_ticket(mapa, identidade), saida)
-        if marca not in vistas:
-            novos[marca] = Encaminhamento(saida, marca, (ticket.numero,))
-    return list(novos.values())
+        filhas = api.todas(f"issues/{mapa['number']}/sub_issues")
+        if len(filhas) != mapa["sub_issues_summary"]["total"]:
+            raise ErroDoGitHub(f"Lista de filhas incompleta no mapa #{mapa['number']}")
+        for item in filhas:
+            if item["state"] != "open" or item["repository_url"] != mapa["repository_url"]:
+                continue
+            filha = api.pedir("GET", f"issues/{item['number']}")
+            if filha.get("parent_issue_url") == mapa["url"] and (acao := proximo(api, filha, autor)):
+                yield mapa, filha, acao
+
+
+def andar(env):
+    if env.get("FABRICA_AGENTES") != "ligada" or env.get("FABRICA_MAPA") != "ligada":
+        return
+    api = Cliente(env)
+    mapas = fila.issues_com(api, MAPA)
+    if not mapas:
+        return
+    ocupadas = {n for marca in RESERVAS for n in fila.issues_com(api, marca)}
+    vagas = int(env.get("FABRICA_MAPA_VAGAS") or 2) - len(ocupadas)
+    if vagas <= 0:
+        return
+    autor = entrada.gh("user")["id"]
+    for mapa, filha, acao in list(planos(api, mapas, autor)):
+        reserva = acao[0] == "reservar"
+        if reserva and not vagas:
+            continue
+        if aplicar(api, mapa, filha, acao) and reserva:
+            vagas -= 1
+
+
+if __name__ == "__main__":
+    andar(os.environ)
