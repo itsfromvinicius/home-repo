@@ -55,7 +55,7 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 | `agent:in-progress` | nada; um agente está trabalhando |
 | `agent:queued` | nada ainda; espera a vez |
 | `agent:blocked` | nada; a execução falhou, e o comentário diz como repetir |
-| `agent:conflito` | nada; a PR tem conflito que o atualizador não resolveu, e o comentário diz o motivo. Ele a retira quando o conflito sai |
+| `agent:conflito` | nada; a PR tem conflito que o atualizador ainda não resolveu, e o comentário diz o motivo (na PR recém-enviada, a etiqueta chega antes). Ele a retira quando o conflito sai |
 | `needs-a-human` | nada; espera uma decisão de gente |
 
 `ready-for-agent`, da triagem, não começa agente neste repositório.
