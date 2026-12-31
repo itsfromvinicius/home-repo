@@ -64,7 +64,7 @@ class Desbloqueio(unittest.TestCase):
         self.assertEqual(self.api.escritas, [("POST", "issues/12/comments")])
 
     def test_teto_de_conserto_so_quando_ha_achados(self):
-        self.api.execucoes["agent-implement-pr.yml"] = ["success"]
+        self.api.execucoes["agent-implement-pr.yml"] = ["success"] * 2
         self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
         self.assertFalse(self.rodar())
         self.conferir("teto de rodadas", "chief")
