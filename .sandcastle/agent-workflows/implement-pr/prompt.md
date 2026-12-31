@@ -51,10 +51,14 @@ finding about code an earlier commit already fixed needs nothing.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
   /tmp/evidence/.
 
-When a finding needs a decision only a person can take, or depends on code that
-is not in this repository's `{{BASE_REF}}`, do not invent a way around it. If
-nothing else is left to fix, make no commit: the factory then stops and calls a
-person.
+Decide technical doubts yourself: take the safest option that is easiest to undo,
+apply it and write in the reply "Decidi X porque Y; para desfazer, Z". Never leave a
+question for the chief: settle a technical doubt by testing. The owner decides only
+money, publishing, secrets, permissions, an action that cannot be undone, the merge
+rules (what may enter main, who approves it, which checks it needs), or a real
+product choice users would notice. When a finding needs one of those, or depends on code that is not in this
+repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
+to fix, make no commit: the factory then stops and calls a person.
 
 Write /tmp/pr-reply.md: one line per finding or check, saying what you changed
-and in which commit, or in one sentence why it needs a person.
+and in which commit, or in one sentence why it needs the owner.
