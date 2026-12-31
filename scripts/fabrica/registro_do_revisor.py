@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import estado
+from scripts.fabrica import estado, reserva_pr
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
@@ -106,6 +106,24 @@ def ponta_da_revisao(ambiente, pasta):
     return head
 
 
+def encaminhar(ambiente, parecer):
+    cliente = Cliente(ambiente)
+    numero, inicial, head = ambiente["PR_NUMBER"], ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
+    produto, pessoa = (parecer.get(campo, "dúvida") for campo in ("product", "requiresHuman"))
+    texto = (
+        f"- Causa: correção do revisor em arquivo grave, de `{inicial}` para `{head}`. A correção não é aprovação.\n"
+        f"- O revisor marcou: risco {parecer['risk']}, muda o produto: {produto}, exige pessoa: {pessoa}.\n"
+        f"- Quem age: chief. Leve a ponta a outro revisor independente na VPS, com os achados e testes "
+        f"da [execução]({ambiente['RUN_URL']}).\n"
+        "- O que libera: CLEAN independente e prova deste SHA, decisão humana quando devida e checks verdes."
+    )
+    reserva_pr.main(ambiente, ["vigiar"])
+    cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+    reserva_pr.main(ambiente, ["vigiar"])
+    estado.via_api(cliente.pedir, numero, {estado.ATIVA}, estado.BLOQUEIO)
+    return texto
+
+
 def registrar(ambiente, pasta):
     inicial, head = ambiente["HEAD_SHA"], ponta_da_revisao(ambiente, pasta)
     if head_e_registros(ambiente)[0] != head:
@@ -115,22 +133,22 @@ def registrar(ambiente, pasta):
     ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", registrador(ambiente, parecer))
     if len(ensaio) != 1:
         raise Recusa("o registrador não aceitou os achados deste parecer")
-    conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), ensaio == ["CLEAN"])
-    if inicial != head:
-        if grave(arquivos_do_revisor(pasta, inicial, head)):
-            cliente = Cliente(ambiente)
-            caminho = f"issues/{ambiente['PR_NUMBER']}"
-            motivo = "Correção do revisor em arquivo grave: aguarda conferência do chief."
-            marcas = ler_pr(cliente, ambiente["PR_NUMBER"])["etiquetas"]
-            estado.via_api(cliente.pedir, ambiente["PR_NUMBER"], marcas, estado.BLOQUEIO)
-            cliente.pedir("POST", f"{caminho}/comments", {"body": motivo})
-            return motivo
+    limpo = "CLEAN" in ensaio
+    conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
+    correcao_grave = inicial != head and grave(arquivos_do_revisor(pasta, inicial, head))
+    if correcao_grave:
+        ambiente = dict(ambiente, PONTA=head)
+        if limpo:
+            return encaminhar(ambiente, parecer)
+        reserva_pr.main(ambiente, ["vigiar"])
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
         raise Recusa("o registrador não confirmou a publicação")
     atual, registros = head_e_registros(ambiente)
     if atual != head or not any(not falta_do_head(textos, head, "") for textos in registros):
         raise Recusa("o registro não apareceu na PR")
+    if correcao_grave:
+        return encaminhar(ambiente, parecer)
     return f"Registro publicado no head {head}."
 
 

@@ -162,7 +162,9 @@ class Tempo(unittest.TestCase):
             "fail before",
             "Commit as soon",
             "only the changed module",
-            "one local mutation run",
-            "60 seconds",
+            "scripts.mutar --aqui --base origin/{{BASE_REF}} --prazo 240",
+            "Two runs at most",
+            "Skip it if time is short",
+            "does not hold the pull request",
         ):
             self.assertIn(trecho, prompt)

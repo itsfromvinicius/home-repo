@@ -69,13 +69,13 @@ class Citacoes:
         elif "." in token:
             self._modulo(arvore, token, onde)
 
-    def linha(self, arvores, texto, onde, solto):
+    def linha(self, arvores, texto, onde, ignorados):
         texto = URL.sub(" ", texto)
         self.externos.update((*onde, achado) for achado in EXTERNO.findall(texto))
         texto = EXTERNO.sub(" ", texto)
         ditos = set(COMANDO_COMPLETO.findall(texto))
-        if solto:
-            ditos.update(trecho.split()[0] for trecho in TRECHO.findall(texto) if trecho.split())
+        if ignorados is not None:
+            ditos.update({trecho.split()[0] for trecho in TRECHO.findall(texto) if trecho.split()} - ignorados)
         for arvore, comandos in arvores:
             for nome in ditos & set(comandos):
                 self.comandos.add(nome)
@@ -90,16 +90,23 @@ def guias_em(arvore, pastas):
     return {a: pasta for pasta in pastas for a in arvore.arquivos if a.startswith(pasta + "/") and a.endswith(".md")}
 
 
+def _soltos_ignorados(guia, com_cli, vivos):
+    if guia in com_cli:
+        return set()
+    pasta = posixpath.dirname(guia)
+    if posixpath.basename(guia) == "README.md" and any(posixpath.dirname(outro) == pasta for outro in com_cli):
+        return set(vivos)
+    return None
+
+
 def ler(arvores, pastas):
     cabeca = arvores[-1][0]
     guias = guias_em(cabeca, pastas)
     citacoes = Citacoes(guias)
     textos = {guia: cabeca.ler(guia) for guia in guias}
     com_cli = {guia for guia, texto in textos.items() if USA_A_CLI.search(texto)}
-    pastas_com_cli = {posixpath.dirname(guia) for guia in com_cli}
     for guia, texto in textos.items():
-        indice = posixpath.basename(guia) == "README.md"
-        solto = guia in com_cli or (indice and posixpath.dirname(guia) in pastas_com_cli)
+        ignorados = _soltos_ignorados(guia, com_cli, arvores[-1][1])
         for numero, linha in enumerate(texto.splitlines(), 1):
-            citacoes.linha(arvores, linha, (guia, numero), solto)
+            citacoes.linha(arvores, linha, (guia, numero), ignorados)
     return set(guias), citacoes

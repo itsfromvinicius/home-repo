@@ -282,9 +282,10 @@ def fechar(pedidos, a, quem):
     so_o_geral(quem)
     pedido = do_pedido(pedidos, quem, a.id)
     conferir_versao(pedido, a.versao)
-    if not crew.module("crew_recibo_simulado").pode_fechar(pedido):
+    ensaio = crew.module("crew_recibo_simulado")
+    if not ensaio.pode_fechar(pedido):
         gravar(pedidos)
-        recusar("confira o início incerto antes de fechar")
+        recusar(f"confira o início incerto antes de fechar; {ensaio.como_sair(pedido)}")
     recibo = dict(
         id=pedido["id"],
         versao=pedido["versao"],

@@ -22,7 +22,9 @@ look only at the findings of 5 or more it lists and at what changed since that
 commit. Otherwise review the whole pull request.
 Independently reproduce each blocking finding on the SHA in its record and
 repeat the same safe regression case after the last change on the final SHA.
-Check the reported survivors too. Report both SHAs, commands and outcomes.
+Check the reported survivors too. The implementer's mutation result, when there
+is one, is at the end of that file: use each survivor as a lead to a weak test.
+A survivor or an unfinished measurement alone does not hold the pull request. Report both SHAs, commands and outcomes.
 Do not rely on the implementer's reply, an earlier PASS or a skipped case.
 If you cannot verify a fix, leave it open and request changes.
 
@@ -30,6 +32,17 @@ A split that the file size limit in `scripts/freios/` forced is in scope for any
 ticket: tell both axes so. Check moved code with
 `git diff --color-moved=plain --color-moved-ws=allow-indentation-change refs/remotes/origin/{{BASE_REF}}...HEAD`,
 which shows any line that changed on the way.
+
+## Protected files
+
+Protected proposal: `{{PROTECTED}}`. When it is `sim`, only read, test and write
+the verdict. Make no fix and no commit: leave every problem as a finding, and
+skip the next section except its proofs. The workflow refuses a delivery with
+commits. When it is `nao`, this section does not apply.
+
+Files that configure your tools (instructions, skills, `.claude/`, `.mcp.json`)
+were checked out from `{{BASE_REF}}`, and each new link became plain text. Read the proposal's version of them with
+`git show HEAD:<path>` or the diff.
 
 ## Fix everything a person does not have to decide
 
