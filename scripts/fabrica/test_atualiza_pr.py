@@ -251,12 +251,14 @@ class AtualizaTest(AtualizaLocal):
         with patch.object(pr, "saida"):
             self.assertIsNone(pr.selecionar(self.cliente, 2, MANUAL, False))
         self.cliente.prs[2]["labels"] = []
+        self.gh.return_value = '{"login": "publicador"}'
         fila = pr.preparar(self.cliente, AGORA, conflitos=False)
-        enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
+        with patch.object(pr.atualiza_aviso, "ja_comentou", return_value=True):
+            enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
         self.assertEqual(enviados, [])
         self.assertEqual(self.remoto(1), limpa)
         self.assertEqual(self.remoto(2), conflito)
-        self.gh.assert_not_called()
+        self.assertNotIn("workflow", [c.args[0] for c in self.gh.call_args_list])
 
     def test_verificador_recusa_workflow_marcador_e_commit_extra(self):
         head = self.abrir(1, ".github/workflows/teste.yml")
@@ -288,6 +290,8 @@ class AtualizaTest(AtualizaLocal):
         self.assertEqual(self.remoto(2), recente)
         self.assertEqual(self.remoto(4), falhou)
         self.assertEqual(self.pais(5), [limite, base])
-        self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], ["pr=3"])
+        despachos = [c.args[-1] for c in self.gh.call_args_list if c.args[:2] == ("workflow", "run")]
+        self.assertEqual(despachos, ["pr=3"])
+        self.gh.assert_any_call("pr", "edit", "2", "--add-label", "agent:conflito")
         log.assert_any_call("#2: atualização pulada: o último commit do ramo tem menos de 30 minutos")
         log.assert_any_call("#4: atualização pulada: a atualização já falhou para este head e esta base")

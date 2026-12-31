@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from time import sleep
 
@@ -46,11 +46,6 @@ def impedimento(pr, detalhe, ramo, repo):
     if estado != "DIRTY":
         return f"sem conflito confirmado pelo GitHub ({estado})"
     return None
-
-
-def recente(head, agora):
-    segundos = int(arvore.git("show", "-s", "--format=%ct", head))
-    return agora.timestamp() - segundos < timedelta(minutes=30).total_seconds()
 
 
 def pular(numero, motivo):
@@ -135,21 +130,23 @@ def preparar(cliente, agora=None, conflitos=True):
             print(f"::warning::#{n} não foi preparada: {erro}")
             continue
         if plano:
-            if plano["novo"] or conflitos:
-                fila.append(plano)
-            else:
-                pular(n, "há conflito e o modo limpas não chama o agente")
+            fila.append(plano if conflitos else atualiza_aviso.sem_agente(plano))
     return fila
 
 
 def planejar(cliente, numero, base, agora):
     pr, detalhe = cliente.ler(numero)
+    return atualiza_aviso.resolvido(pr, detalhe) or planejar_merge(cliente, pr, detalhe, (base, agora))
+
+
+def planejar_merge(cliente, pr, detalhe, momento):
+    numero, (base, agora) = pr["number"], momento
     if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
         return pular(numero, motivo)
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
-    if ROTULO not in etiquetas(pr) and recente(head, agora):
-        return pular(numero, "o último commit do ramo tem menos de 30 minutos")
+    if ROTULO not in etiquetas(pr) and arvore.recente(head, agora):
+        return pular(numero, "o último commit do ramo tem menos de 30 minutos") or atualiza_aviso.na_espera(pr)
     novo, manual = arvore.prever(head, base)
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
@@ -202,6 +199,8 @@ def plano_atual(cliente, plano):
 
 
 def aplicar_um(cliente, plano, token):
+    if plano["manual"] in atualiza_aviso.SO_ETIQUETA:
+        return atualiza_aviso.so_etiqueta(gh, cliente, plano)
     if plano["manual"]:
         if plano_atual(cliente, plano):
             atualiza_aviso.avisar(api, gh, cliente.repo, plano)
@@ -426,11 +425,7 @@ def bloquear(numero, head, base):
     if pr["head"]["sha"] != head:
         return estado.soltar(gh, pr)
     alvo = paradas.Alvo(cliente, numero, head, gh)
-    aviso = paradas.Aviso(
-        "falha ao atualizar o ramo", "chief", "Confira a execução do atualizador e resolva o conflito."
-    )
-    if estado.na_pr(gh, pr, estado.BLOQUEIO) == estado.BLOQUEIO:
-        paradas.comentar(alvo, aviso, recibo=marca(head, base))
+    atualiza_aviso.marcar_falha(alvo, pr, marca(head, base))
 
 
 def cancelar_enviados(cliente, enviados):
