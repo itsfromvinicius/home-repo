@@ -1,3 +1,4 @@
+import contextlib
 import os
 import re
 import shutil
@@ -6,6 +7,8 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+
+from scripts.fabrica import sobras
 
 RAIZ = Path(__file__).resolve().parents[2]
 PASSOS = {
@@ -127,6 +130,59 @@ class SobrasDoAgente(unittest.TestCase):
                 self.reprova(fluxo)
                 self.assertTrue((self.repo / VELHO).is_symlink())
                 self.assertTrue(alvo.exists())
+
+    def limpar(self):
+        with contextlib.chdir(self.repo):
+            sobras.limpar(self.base)
+
+    def test_sobra_ja_apagada_do_disco_nao_e_erro(self):
+        self.git("rm", "-q", VELHO)
+        self.git("commit", "-qm", "apaga")
+        self.limpar()
+        self.assertFalse((self.repo / VELHO).exists())
+
+    def test_caminho_de_volta_no_indice_fica(self):
+        self.apagar()
+        self.git("add", VELHO)
+        self.limpar()
+        self.assertTrue((self.repo / VELHO).exists())
+
+    def test_nome_com_curinga_vale_ao_pe_da_letra(self):
+        for nome in ("scripts/a*.py", "scripts/ab.py"):
+            self.escrever(nome, "x\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "dois")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("--literal-pathspecs", "rm", "-q", "--cached", "scripts/a*.py")
+        self.git("commit", "-qm", "apaga")
+        self.limpar()
+        self.assertFalse((self.repo / "scripts/a*.py").exists())
+        self.assertTrue((self.repo / "scripts/ab.py").exists())
+
+    def test_pasta_trocada_por_link_nao_e_seguida(self):
+        (self.repo / "scripts/sub").mkdir()
+        self.escrever("scripts/sub/x.py", "x\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "sub")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "-qr", "--cached", "scripts/sub")
+        self.git("commit", "-qm", "apaga")
+        shutil.move(self.repo / "scripts/sub", self.temp / "fora")
+        (self.repo / "scripts/sub").symlink_to(self.temp / "fora")
+        self.limpar()
+        self.assertTrue((self.temp / "fora/x.py").exists())
+
+    def test_link_apagado_pelo_commit_nao_e_sobra(self):
+        (self.repo / "scripts/atalho").symlink_to("velho.py")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "atalho")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "-q", "--cached", "scripts/atalho")
+        self.git("commit", "-qm", "apaga")
+        (self.repo / "scripts/atalho").unlink()
+        self.escrever("scripts/atalho", "velho.py")
+        self.limpar()
+        self.assertTrue((self.repo / "scripts/atalho").exists())
 
 
 if __name__ == "__main__":
