@@ -121,6 +121,12 @@ class Caminho(unittest.TestCase):
             "scripts/fabrica/rigor.py",
             "scripts/Freios/x.py",
             "./scripts/fabrica/x/../laco.py",
+            "scripts/fabrica/entrega.py",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "CODING_STANDARDS.md",
+            "projetos/x/AGENTS.md",
+            ".agents/skills/x/SKILL.md",
         )
         for arquivo in arquivos:
             with self.subTest(arquivo=arquivo):
