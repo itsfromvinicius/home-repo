@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from scripts.mutar import diff
+
 CAMPOS = ("arquivo", "codigo", "mutacao", "motivo")
 TESTADOS = ("morto", "vivo", "aceito")
 TESTES_NA_TELA = 6
@@ -89,12 +91,36 @@ def _do_arquivo(item):
     return f"{item['arquivo']}, linhas {linhas}{total}; testes ({len(item['testes'])}): {nomes or 'nenhum'}"
 
 
+def _nota_da_parte(nome, itens, mutantes):
+    arquivos = {item["arquivo"] for item in itens}
+    da_parte = [m for m in mutantes if m["arquivo"] in arquivos]
+    testados = sum(m["estado"] in TESTADOS for m in da_parte)
+    mortos = sum(m["estado"] == "morto" for m in da_parte)
+    faltam = ", ".join(item["arquivo"] for item in itens if not item.get("medido"))
+    if testados:
+        nota = f"{mortos} de {testados} mortos ({mortos * 100 // testados}%)"
+        return f"Nota {nome}: {nota}" + (f", não medida em {faltam}" if faltam else "")
+    return f"Nota {nome}: " + (f"não medida em {faltam}" if faltam else "nenhum mutante testado")
+
+
+def _notas_das_partes(dados):
+    partes = {}
+    for item in dados["arquivos"]:
+        nome = "Python" if Path(item["arquivo"]).suffix in diff.PYTHON else "JS/TS"
+        partes.setdefault(nome, []).append(item)
+    if len(partes) < 2:
+        return []
+    return [_nota_da_parte(nome, itens, dados["mutantes"]) for nome, itens in sorted(partes.items(), reverse=True)]
+
+
 def _nota(dados):
     testados = sum(contar(dados, estado) for estado in TESTADOS)
     if not testados:
         return []
     mortos = contar(dados, "morto")
-    titulo = "Nota parcial" if any(p.startswith("PARCIAL:") for p in dados["problemas"]) else "Nota"
+    cortado = any(p.startswith("PARCIAL:") for p in dados["problemas"])
+    faltou = any(item.get("medido") is False for item in dados["arquivos"])
+    titulo = "Nota parcial" if cortado or faltou else "Nota"
     partes = [f"{titulo}: {mortos} de {testados} mortos ({mortos * 100 // testados}%)"]
     por_tempo = sum(m.get("por_tempo", False) for m in dados["mutantes"])
     partes += [
@@ -117,7 +143,7 @@ def texto(dados):
     linhas = [f"Mutação só nas linhas mudadas contra {dados['base'][:10]}"]
     for item in dados["arquivos"]:
         linhas += [_do_arquivo(item), *_da_repeticao(item)]
-    linhas += _nota(dados)
+    linhas += _nota(dados) + _notas_das_partes(dados)
     for mutante in dados["mutantes"]:
         if mutante["estado"] == "vivo":
             linhas += _do_mutante(mutante, "Sobreviveu")

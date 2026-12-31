@@ -223,11 +223,23 @@ class Guardas(unittest.TestCase):
             principal.executar(".", principal.argumentos(["--aqui"]), False)
 
     def test_sem_codigo_ou_com_problema_nao_vai_ao_actions(self):
-        casos = (({"problemas": []}, {}), ({"problemas": ["p"]}, {"a.py": {1}}))
+        sem_teste = {"arquivo": "a.py", "testes": []}
+        casos = (
+            ({"problemas": [], "arquivos": []}, {}),
+            ({"problemas": ["p"], "arquivos": [sem_teste]}, {"a.py": {1}}),
+        )
         for dados, codigo in casos:
             with mock.patch.object(principal.aqui, "planejar", return_value=(dados, codigo)):
                 with mock.patch.object(principal.remoto, "rodar", self.fail):
                     self.assertEqual(principal.executar(".", principal.argumentos([]), False), dados)
+
+    def test_parte_com_teste_vai_ao_actions_mesmo_com_outra_sem(self):
+        arquivos = [{"arquivo": "a.ts", "testes": []}, {"arquivo": "b.py", "testes": ["test_b.py"]}]
+        dados = {"base": "abc", "problemas": ["p"], "arquivos": arquivos}
+        with mock.patch.object(principal.aqui, "planejar", return_value=(dados, {"a.ts": {1}, "b.py": {1}})):
+            with mock.patch.object(principal.remoto, "rodar", return_value="rodou") as enviar:
+                self.assertEqual(principal.executar(".", principal.argumentos([]), False), "rodou")
+        enviar.assert_called_once()
 
 
 if __name__ == "__main__":
