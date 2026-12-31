@@ -1,4 +1,4 @@
-import * as path from "node:path";
+import { prompt } from "./prompt";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import { z } from "zod/v4";
@@ -7,15 +7,21 @@ import { claudeAgent, idleTimeoutSeconds, writeJson } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 
-const line = z.string().regex(/^[^\r\n]+$/);
-const citation = z.strictObject({ origem: line, trecho: line });
+const text = z.string().trim().min(1);
+const line = text.regex(/^[^\r\n]+$/);
+const citation = z.strictObject({ origem: line, trecho: text, sintese: text });
+const decisions = z.array(z.union([citation, z.strictObject({ proposta: text })])).min(1);
 const schema = z.strictObject({
-  problema: line,
-  solucao: line,
-  historias: z.array(line).min(1),
-  decisoes: z.array(citation),
-  testes: z.array(citation),
-  perguntas: z.array(line),
+  problema: text,
+  solucao: text,
+  historias: z.array(line.regex(/^Como .+ quero .+ para .+$/)).min(1),
+  decisoes: decisions,
+  testes: decisions,
+  costuras: decisions,
+  fora_do_escopo: text,
+  notas: text,
+  perguntas_dono: z.array(text),
+  perguntas_chief: z.array(text),
 });
 
 const agent = claudeAgent("analysis");
@@ -33,7 +39,7 @@ try {
     idleTimeoutSeconds,
     sandbox: noSandbox(),
     logging: { type: "stdout" },
-    promptFile: path.join(import.meta.dirname, "prompt.md"),
+    prompt: prompt(),
     output: sandcastle.Output.object({ tag: "spec", schema }),
     extractionPrompt: extractionPrompt("spec", schema),
   });

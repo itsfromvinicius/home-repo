@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, writeFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -9,14 +9,18 @@ vi.mock("@ai-hero/sandcastle", async (original) => ({
   claudeCode,
   run,
 }));
-const citation = { origem: "fonte", trecho: "decisão" };
+const citation = { origem: "fonte", trecho: "decisão", sintese: "Manter a escolha." };
 const spec = {
   problema: "problema",
-  solucao: "solução",
-  historias: ["história"],
+  solucao: "Solução.\n\n- Uma entrega\n- Outra entrega",
+  historias: ["Como autor, quero ler para revisar."],
   decisoes: [citation],
   testes: [citation],
-  perguntas: [],
+  costuras: [{ proposta: "Testar pela tela." }],
+  fora_do_escopo: "Ativação",
+  notas: "Consultar o histórico.",
+  perguntas_dono: [],
+  perguntas_chief: [],
 };
 const previous = process.exitCode;
 afterEach(() => {
@@ -60,7 +64,9 @@ async function execute(answer: unknown, status: number, failure?: string) {
     expect(run.mock.calls[0][0]).toMatchObject({
       name: "spec",
       logging: { type: "stdout" },
-      promptFile: join(import.meta.dirname, "prompt.md"),
+      prompt: expect.stringContaining(
+        readFileSync(join(import.meta.dirname, "../../../.agents/skills/to-spec/SKILL.md"), "utf8"),
+      ),
     });
     if (!failure)
       expect(run.mock.calls[1][0]).toMatchObject({
@@ -76,12 +82,54 @@ async function execute(answer: unknown, status: number, failure?: string) {
 }
 
 it("writes spec.json only after extraction", () => execute(spec, 0));
+it("reads the entire current skill on each assembly", async () => {
+  const { prompt } = await import("./prompt");
+  const dir = mkdtempSync(join(tmpdir(), "skill-"));
+  const file = join(dir, ".agents/skills/to-spec/SKILL.md");
+  try {
+    mkdirSync(join(dir, ".agents/skills/to-spec"), { recursive: true });
+    for (const skill of ["Início\n\nFim\n", "Outra versão\n"]) {
+      writeFileSync(file, skill);
+      const built = prompt(dir);
+      expect(built.startsWith(skill + "\n\nAdaptação")).toBe(true);
+      expect(built).toContain("mapa.json");
+    }
+    writeFileSync(file, " ");
+    expect(() => prompt(dir)).toThrow("Skill to-spec vazia");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+it("tells the writer which formats the publisher refuses", async () => {
+  const { prompt } = await import("./prompt");
+  const built = prompt();
+  for (const rule of [
+    "`://`",
+    "link Markdown",
+    "começando com `#`",
+    "comentário HTML",
+    "`Promise<string>`",
+    "Somente origem recebe URL",
+  ])
+    expect(built).toContain(rule);
+});
 it("reports quota", () => execute(null, 41, "rate_limit"));
 it("reports other failures", () => execute(null, 44, "other"));
 it.each([
   { ...spec, extra: true },
   { ...spec, historias: [] },
-  { ...spec, problema: "linha\nduas" },
+  { ...spec, historias: ["Como autor, quero ler."] },
+  { ...spec, historias: ["Nota: Como autor, quero ler para revisar."] },
+  { ...spec, historias: ["Como autor, quero ler para revisar.\u2028Outra linha"] },
+  { ...spec, historias: ["Como autor, quero ler\npara revisar."] },
+  { ...spec, decisoes: [{ ...citation, origem: "fonte\noutra" }] },
+  { ...spec, problema: "   " },
+  { ...spec, decisoes: [] },
+  { ...spec, decisoes: [{ origem: "fonte", trecho: "decisão" }] },
+  { ...spec, testes: [] },
+  { ...spec, costuras: [] },
+  { ...spec, testes: [{ texto: "Sem marca" }] },
+  { ...spec, decisoes: [{ ...citation, proposta: "Ambígua" }] },
   { ...spec, solucao: "" },
   { ...spec, testes: [{ ...citation, extra: true }] },
   { ...spec, decisoes: [{ origem: "fonte" }] },

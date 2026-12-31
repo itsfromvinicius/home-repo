@@ -15,60 +15,11 @@ from scripts.freios.test_github_api import Servidor
 class Mescla(unittest.TestCase):
     def setUp(self):
         self.gh = GitHub()
-        self.item = {"number": 3, "state": "closed", "state_reason": "completed"}
-        self.pr = {
-            "merged_at": "hoje",
-            "merge_commit_sha": "abc",
-            "base": {"ref": "main", "repo": {"full_name": "dono/repo"}},
-            "head": {"ref": "agent/issue-3-99", "repo": {"full_name": "dono/repo"}},
-            "body": "Built unattended by [this run](https://github.com/dono/repo/actions/runs/99).",
-        }
-        self.gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": "abc"}]
-        self.gh.recursos["commits/abc/pulls"] = [self.pr]
 
     def test_so_fechamento_concluido(self):
-        self.assertTrue(divisao.mesclada(self.gh, self.item))
-        for estado in ("aberta", "open"):
-            self.assertFalse(divisao.mesclada(self.gh, dict(self.item, state=estado)))
-        for motivo in ("cancelled", "not_planned"):
-            self.assertFalse(divisao.mesclada(self.gh, dict(self.item, state_reason=motivo)))
-
-    def test_exige_mesmo_merge_repositorio_e_base(self):
-        for chave, alvo in (
-            ("merge_commit_sha", self.pr),
-            ("ref", self.pr["base"]),
-            ("full_name", self.pr["base"]["repo"]),
-        ):
-            for outro in ("000", "zzz"):
-                with self.subTest(chave=chave, outro=outro), patch.dict(alvo, {chave: outro}):
-                    self.assertFalse(divisao.mesclada(self.gh, self.item))
-
-    def test_nao_toma_outro_evento_por_fechamento(self):
-        self.gh.recursos["commits/outro/pulls"] = []
-        for evento in ("assigned", "reopened"):
-            self.gh.recursos["issues/3/events"] = [
-                {"event": "closed", "commit_id": "abc"},
-                {"event": evento, "commit_id": "outro"},
-            ]
-            self.assertTrue(divisao.mesclada(self.gh, self.item))
-
-    def test_pula_eventos_e_prs_de_fora_antes_da_referencia_certa(self):
-        self.gh.recursos["issues/3/events"] = [{"event": "closed", "commit_id": None}]
-        self.gh.recursos["pulls/9"] = self.pr
-        rota = "issues/3/timeline"
-        referencia = {"number": 9, "pull_request": {"url": "https://api.github.com/repos/dono/repo/pulls/9"}}
-        valido = {"event": "cross-referenced", "source": {"issue": referencia}}
-        for evento in ("assigned", "renamed"):
-            self.gh.recursos[rota] = [dict(valido, event=evento)]
-            self.assertFalse(divisao.mesclada(self.gh, self.item))
-            self.gh.recursos[rota].append(valido)
-            self.assertTrue(divisao.mesclada(self.gh, self.item))
-        for repo in ("aaa/repo", "zzz/repo"):
-            outra = dict(referencia, pull_request={"url": f"https://api.github.com/repos/{repo}/pulls/9"})
-            self.gh.recursos[rota] = [dict(valido, source={"issue": outra})]
-            self.assertFalse(divisao.mesclada(self.gh, self.item))
-            self.gh.recursos[rota].append(valido)
-            self.assertTrue(divisao.mesclada(self.gh, self.item))
+        for estado, motivo in (("open", "completed"), ("closed", "not_planned"), ("closed", "cancelled")):
+            item = dict(number=3, state=estado, state_reason=motivo, closed_at="2026-12-30T09:54:43Z")
+            self.assertIsNone(divisao.prova_da_pr(self.gh, item))
 
     def test_filha_manual_exige_estado_fechado(self):
         self.gh.recursos["issues/4"] = {"parent_issue_url": "https://api.github.com/repos/dono/repo/issues/2"}

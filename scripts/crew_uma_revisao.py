@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 
 Fail = None
 crew = None
@@ -12,8 +13,8 @@ crew = None
 Alvo = collections.namedtuple("Alvo", "slug numero chave")
 Quem = collections.namedtuple("Quem", "nome palavras da_fila")
 
-REGRA = "regra 87 do dono (uma revisão independente e uma prova por PR)"
-DEPOIS = "Depois do conserto, quem confere é o chief: worktree, os achados do revisor reconferidos, os mutantes dele, a suíte e a prova; ele registra CLEAN e mescla. Não existe segundo revisor."
+REGRA = "regra 87 do dono (uma revisão independente e uma prova por PR; duas revisões se toca DA_FABRICA)"
+DEPOIS = "Depois do conserto, quem confere é o chief: worktree, os achados do revisor reconferidos, os mutantes dele, a suíte e a prova; ele registra CLEAN e mescla. Só PR que toca DA_FABRICA tem dois revisores independentes, e nunca um terceiro."
 FLAG = "--outra-revisao-do-dono"
 CAMPO = "--revisa"
 REGISTRO = re.compile(r"^\s*Registro de revisão independente\s*$", re.I | re.M)
@@ -155,11 +156,16 @@ def textos_da_pr(slug, numero):
     return [texto for texto in textos if isinstance(texto, str)]
 
 
-def e_do_chief(revisor):
-    return re.sub(r"^(?:worker|o)\s+", "", revisor.strip().lower()) == "chief"
+def regras_da_fabrica():
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if raiz not in sys.path:
+        sys.path.append(raiz)
+    from scripts.fabrica import rigor
+
+    return rigor
 
 
-def revisao_no_github(slug, numero):
+def revisoes_no_github(slug, numero):
     try:
         textos = textos_da_pr(slug, numero)
     except Fail as e:
@@ -168,13 +174,19 @@ def revisao_no_github(slug, numero):
             "não consegui ler as revisões da PR %s#%d no GitHub (%s); sem poder conferir, o pedido é recusado (%s)"
             % (slug, numero, e.error, REGRA),
         ) from e
-    for texto in textos:
-        if REGISTRO.search(texto):
-            achou = REVISOR.search(texto)
-            revisor = achou.group(1) if achou else "?"
-            if not e_do_chief(revisor):
-                return revisor
-    return None
+    independente = regras_da_fabrica().independente
+    achados = [REVISOR.search(texto) for texto in textos if REGISTRO.search(texto) and independente(texto)]
+    revisores = [achou.group(1) if achou else "?" for achou in achados]
+    return list(dict.fromkeys(revisores))
+
+
+def toca_a_fabrica(alvo):
+    if alvo.slug.rpartition("/")[2].lower() != "home-repo":
+        return False
+    rigor = regras_da_fabrica()
+    caminho = "repos/%s/pulls/%d/files" % (alvo.slug, alvo.numero)
+    nomes = chamar_gh(["--paginate", caminho, "--jq", ".[] | .filename, .previous_filename // empty"])
+    return rigor.da_fabrica(nomes.splitlines())
 
 
 def head_da_pr(slug, numero):
@@ -192,8 +204,10 @@ def recusa(alvo, quem, onde):
     )
 
 
-def conferir_no_livro(alvo, entrada, quem):
+def conferir_no_livro(alvo, entrada, quem, segunda=()):
     if entrada.get("worker") and not (quem.da_fila and entrada["worker"] == quem.nome):
+        if alvo.chave in segunda and not (entrada.get("antes") or entrada.get("segunda")):
+            return
         raise recusa(
             alvo,
             "worker %s, head %s, em %s" % (entrada["worker"], entrada.get("head") or "?", entrada.get("at") or "?"),
@@ -202,12 +216,21 @@ def conferir_no_livro(alvo, entrada, quem):
 
 
 def conferir_uma(alvo, entrada, quem):
-    conferir_no_livro(alvo, entrada, quem)
     if any(item.get("worker") == quem.nome for item in entrada.get("autorizadas", [])):
-        return
-    revisor = revisao_no_github(alvo.slug, alvo.numero)
-    if revisor is not None:
-        raise recusa(alvo, "revisor %s" % revisor, 'o registro "Registro de revisão independente" está na PR no GitHub')
+        conferir_no_livro(alvo, entrada, quem)
+        return False
+    if entrada.get("worker") == quem.nome and entrada.get("segunda") == quem.nome and quem.da_fila:
+        return True
+    reservada = entrada.get("worker") and not (quem.da_fila and entrada["worker"] == quem.nome)
+    fabrica = bool(reservada) and toca_a_fabrica(alvo)
+    conferir_no_livro(alvo, entrada, quem, {alvo.chave} if fabrica else ())
+    revisores = revisoes_no_github(alvo.slug, alvo.numero)
+    if not revisores:
+        return fabrica
+    if not (revisores[1:] or entrada.get("antes") or entrada.get("segunda")) and toca_a_fabrica(alvo):
+        return True
+    onde = 'o registro "Registro de revisão independente" está na PR no GitHub'
+    raise recusa(alvo, "revisor %s" % ", ".join(revisores), onde)
 
 
 def agora():
@@ -230,9 +253,10 @@ def reservar(livro, alvo, quem, head):
 
 def conferir_e_reservar(a, alvos, quem):
     livro = ler_livro()
+    segunda = set()
     for alvo in alvos:
-        if not quem.palavras:
-            conferir_uma(alvo, livro.get(alvo.chave, {}), quem)
+        if not quem.palavras and conferir_uma(alvo, livro.get(alvo.chave, {}), quem):
+            segunda.add(alvo.chave)
     if getattr(a, "dry_run", False):
         return
     heads = {
@@ -244,8 +268,10 @@ def conferir_e_reservar(a, alvos, quem):
         novas = {alvo.chave for alvo in alvos if livro.get(alvo.chave, {}).get("worker") != quem.nome}
         for alvo in alvos:
             if not quem.palavras:
-                conferir_no_livro(alvo, livro.get(alvo.chave, {}), quem)
+                conferir_no_livro(alvo, livro.get(alvo.chave, {}), quem, segunda)
             reservar(livro, alvo, quem, heads.get(alvo.chave))
+            if alvo.chave in segunda:
+                livro[alvo.chave]["segunda"] = quem.nome
     a.reserva_de_revisao = sorted({*getattr(a, "reserva_de_revisao", []), *novas})
 
 
@@ -324,6 +350,8 @@ def conferir_recado(a, meta):
 def soltar(livro, chave, nome):
     entrada = livro.get(chave, {})
     crew.module("crew_etapas").desfazer(entrada, nome)
+    if entrada.get("segunda") == nome:
+        del entrada["segunda"]
     if entrada.get("worker") == nome:
         antes = entrada.get("antes") or [{}]
         entrada.update(antes.pop() or {"worker": None, "head": None, "at": None})

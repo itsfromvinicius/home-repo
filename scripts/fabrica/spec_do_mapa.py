@@ -2,20 +2,20 @@ import json
 import os
 import re
 import sys
+from itertools import chain
 from pathlib import Path
 from urllib.parse import quote
 
 from scripts.fabrica import estado, porteiro
 from scripts.fabrica.achado import DA_CASA
-from scripts.fabrica.agente import PERMISSOES
+from scripts.fabrica.divisao import escreve, filhas_incompletas, issues
 from scripts.fabrica.entrega import Recusa, Segredo, exigir_sem_segredo
-from scripts.fabrica.sintese_mapa import conferir, fontes, selo
+from scripts.fabrica.sintese_mapa import conferir, fontes, robo, selo
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 ETIQUETA = "agent:spec"
-EM_ABERTO = estado.ESTADOS
-DECIDIDO, NEBLINA, FORA = "decisions so far", "not yet specified", "out of scope"
+DECIDIDO, FORA = "decisions so far", "out of scope"
 ITEM = re.compile(r"(?:[-*+]|\d+\.)\s+")
 LINK = re.compile(r"(?<![\w/])#(\d+)\b")
 COMENTARIO = re.compile(r"<!--.*?-->", re.S)
@@ -39,7 +39,7 @@ def itens(corpo, secao):
     return achados
 
 
-def decisoes_do_mapa(repo, dados, cobertas):
+def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
     issues = [dados["mapa"], *dados["filhas"]]
     urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in issues}
     origens = {url: n for n, url in urls.items()}
@@ -54,9 +54,8 @@ def decisoes_do_mapa(repo, dados, cobertas):
             extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
             decisoes.append(" ".join([linha, *extras]))
             cobertas.update(refs | fontes)
-        else:
+        elif (dados["mapa"]["numero"], linha) not in confirmadas:
             abertas.append(f"«{linha}» está sem link. Onde isso foi decidido?")
-    abertas += itens(corpo, NEBLINA)
     for filha in dados["filhas"]:
         url = urls[filha["numero"]]
         if filha["numero"] not in cobertas and not any(url in linha for linha in itens(corpo, FORA)):
@@ -65,31 +64,32 @@ def decisoes_do_mapa(repo, dados, cobertas):
 
 
 def lista(linhas):
-    return "\n".join(f"- {linha}" for linha in linhas) or "Nenhuma."
+    return "\n".join("- " + linha.replace("\n", "\n  ") for linha in linhas) or "Nenhuma."
 
 
 def montar(repo, dados, texto):
     mapa = dados["mapa"]
-    secoes, citadas, testes, cobertas, duvidas = conferir(dados, texto)
-    corpo = mapa.get("body") or ""
+    spec, confirmadas = conferir(repo, dados, texto)
+    cobertas = {n for n, _ in confirmadas}
+    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas, confirmadas)
+    dono = dict.fromkeys(spec["perguntas_dono"])
+    chief = dict.fromkeys(abertas + spec["perguntas_chief"])
+    perguntas = f"### Do dono\n\n{lista(dono)}\n\n### Do Chief\n\n{lista(chief)}" if dono or chief else ""
     titulo = mapa["titulo"].translate(str.maketrans("[]", "()"))
-    partes = [f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['numero']})."]
-    partes.extend(secoes)
-    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas)
-    decisoes.extend(citadas)
-    if not decisoes:
-        abertas.append("O mapa não tem nenhuma decisão com link. O que já foi decidido?")
-    abertas.extend(duvidas)
-    partes.append("## Decisões de implementação\n\n" + lista(decisoes))
-    partes.append("## Decisões de teste\n\n" + lista(testes))
-    partes.append("## Fora do escopo\n\n" + lista(itens(corpo, FORA)))
-    partes.append("## Perguntas em aberto\n\n" + lista(dict.fromkeys(abertas)))
+    partes = [
+        f"Saiu do mapa [{titulo}](https://github.com/{repo}/issues/{mapa['numero']}).",
+        "## Problema\n\n" + spec["problema"],
+        "## Solução\n\n" + spec["solucao"],
+        "## Histórias de usuário\n\n" + spec["historias"],
+        "## Decisões de implementação\n\n" + lista(decisoes + spec["decisoes"]),
+        "## Decisões de teste\n\n" + lista(spec["testes"] + spec["costuras"]),
+        "## Fora do escopo\n\n" + lista([*itens(mapa["body"], FORA), spec["fora_do_escopo"]]),
+        "## Notas adicionais\n\n" + spec["notas"],
+    ]
+    if perguntas:
+        partes.append(f"Há perguntas no comentário da spec.\n<!-- perguntas-da-spec:{selo(perguntas)} -->")
     partes.append(marca(mapa["numero"]))
-    return "\n\n".join(partes) + "\n"
-
-
-def etapa(filha):
-    return next((um["name"] for um in filha.get("labels", []) if um["name"].startswith("wayfinder:")), None)
+    return "\n\n".join(partes) + "\n", perguntas
 
 
 def pendencias(mapa, em_curso=False):
@@ -100,52 +100,41 @@ def pendencias(mapa, em_curso=False):
         if estado.ATIVA not in rotulos:
             return ["a reserva da geração foi retirada"]
         rotulos.remove(estado.ATIVA)
-    return [f"etapa em aberto no mapa: {nome}" for nome in sorted(EM_ABERTO & rotulos)]
+    return [f"etapa em aberto no mapa: {nome}" for nome in sorted(estado.ESTADOS & rotulos)]
 
 
 def filhas_abertas(filhas):
     achadas = []
     for filha in filhas:
         if filha["state"] != "closed":
-            passo = etapa(filha)
+            passo = next((r["name"] for r in filha.get("labels", []) if r["name"].startswith("wayfinder:")), None)
             achadas.append(f"filha aberta: {filha['html_url']}" + (f" (etapa {passo})" if passo else ""))
     return achadas
-
-
-def escreve(cliente, pessoa):
-    try:
-        dado = cliente.pedir("GET", f"collaborators/{pessoa['login']}/permission")
-    except ErroDoGitHub:
-        return False
-    return (dado.get("user") or {}).get("id") == pessoa["id"] and dado["permission"] in PERMISSOES
 
 
 def recusa_do_pedido(cliente, evento, mapa, ambiente):
     if ambiente.get("FABRICA_AGENTES") != porteiro.LIGADA:
         return "a Fábrica está desligada"
-    if not escreve(cliente, evento["sender"]):
-        return "quem pôs a etiqueta não tem escrita no repositório"
-    if not escreve(cliente, mapa["user"]):
-        return "quem escreveu o mapa não tem escrita no repositório"
+    for pessoa, papel in ((evento["sender"], "pôs a etiqueta"), (mapa["user"], "escreveu o mapa")):
+        try:
+            if escreve(cliente, pessoa):
+                continue
+        except ErroDoGitHub:
+            pass
+        return f"quem {papel} não tem escrita no repositório"
     return None
 
 
-def spec_existente(cliente, numero):
-    pagina = 1
-    while True:
-        lote = cliente.pedir("GET", f"issues?state=all&per_page=100&page={pagina}")
-        for um in lote:
-            autor = um.get("user") or {}
-            robo = autor.get("id") == 41898282 and autor.get("login") == "github-actions[bot]"
-            if (
-                (robo or um.get("author_association") in DA_CASA)
-                and not um.get("pull_request")
-                and marca(numero) in (um.get("body") or "")
-            ):
-                return um["number"]
-        if len(lote) < 100:
-            return None
-        pagina += 1
+RESERVA = "<!-- criacao-da-spec-do-mapa -->"
+
+
+def spec_existente(cliente, numero, filhas=()):
+    for um in chain(filhas, issues(cliente)):
+        if um.get("pull_request") or marca(numero) not in (um.get("body") or ""):
+            continue
+        if robo(um) or um.get("author_association") in DA_CASA:
+            return um["number"]
+    return None
 
 
 def redacao(ambiente):
@@ -169,14 +158,25 @@ def redacao(ambiente):
 def publicar(cliente, mapa, dados, ambiente):
     if selo(dados) != ambiente.get("SELO"):
         raise Recusa("o mapa ou a resolução de uma filha mudou")
-    texto = redacao(ambiente)
     titulo = f"Spec: {mapa['title']}"
-    corpo = montar(cliente.repositorio, dados, texto)
-    exigir_sem_segredo("spec", f"{titulo}\n{corpo}")
-    if len(corpo) > 65536 or corpo.count("<!-- spec-do-mapa:") != 1:
+    corpo, perguntas = montar(cliente.repositorio, dados, redacao(ambiente))
+    exigir_sem_segredo("spec", f"{titulo}\n{corpo}\n{perguntas}")
+    if (
+        max(len(corpo), len(perguntas)) > 65536
+        or corpo.count("<!-- spec-do-mapa:") != 1
+        or corpo.count("<!-- perguntas-da-spec:") != bool(perguntas)
+    ):
         raise Recusa("tamanho ou identificação da spec inválidos")
-    nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo})
-    return f"Spec criada: https://github.com/{cliente.repositorio}/issues/{nova['number']}"
+    aviso = f"{RESERVA}\nCriação da spec reservada. Se faltar o link, confira antes de repetir."
+    cliente.pedir("POST", f"issues/{mapa['number']}/comments", {"body": aviso})
+    nova = cliente.pedir("POST", "issues", {"title": titulo, "body": corpo, "parent_issue_id": mapa["id"]})
+    link = f"https://github.com/{cliente.repositorio}/issues/{nova['number']}"
+    if perguntas:
+        try:
+            cliente.pedir("POST", f"issues/{nova['number']}/comments", {"body": perguntas})
+        except ErroDoGitHub as erro:
+            raise ErroDoGitHub(f"Spec criada: {link}. Não confirmei o comentário de perguntas.") from erro
+    return f"Spec criada: {link}"
 
 
 def preparar(cliente, mapa, dados, ambiente):
@@ -188,26 +188,27 @@ def preparar(cliente, mapa, dados, ambiente):
 
 
 def responder(cliente, evento, mapa, ambiente):
-    fase = ambiente["FASE"]
-    motivo = ambiente.get("RECUSA") or recusa_do_pedido(cliente, evento, mapa, ambiente)
-    if motivo:
+    publicando = ambiente["FASE"] == "publicar"
+    if motivo := ambiente.get("RECUSA") or recusa_do_pedido(cliente, evento, mapa, ambiente):
         raise Recusa(motivo)
     if mapa["state"] != "open" or mapa.get("pull_request"):
         raise Recusa("o mapa não está aberto")
     numero = mapa["number"]
-    motivos = pendencias(mapa, fase == "publicar")
-    if motivos:
+    if motivos := pendencias(mapa, publicando):
         raise Recusa("\n\n" + lista(motivos))
-    existente = spec_existente(cliente, numero)
-    if existente:
-        return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
     filhas = cliente.todas(f"issues/{numero}/sub_issues")
+    if filhas_incompletas(mapa, filhas):
+        raise Recusa("lista de filhas incompleta")
+    if existente := spec_existente(cliente, numero, filhas):
+        return f"A spec deste mapa já existe: https://github.com/{cliente.repositorio}/issues/{existente}"
+    comentarios = cliente.todas(f"issues/{numero}/comments")
+    if any(robo(c) and c["body"].startswith(RESERVA) for c in comentarios):
+        raise Recusa("criação da spec incerta; confira a reserva antes de repetir")
     if abertas := filhas_abertas(filhas):
         raise Recusa("\n\n" + lista(abertas))
     dados = fontes(cliente, mapa, filhas)
-    if fase == "preparar":
-        return preparar(cliente, mapa, dados, ambiente)
-    return publicar(cliente, mapa, dados, ambiente)
+    executar = publicar if publicando else preparar
+    return executar(cliente, mapa, dados, ambiente)
 
 
 def resposta_da_spec(cliente, evento, mapa, ambiente):
@@ -216,9 +217,8 @@ def resposta_da_spec(cliente, evento, mapa, ambiente):
     except Segredo:
         return "Não gerei a spec: possível segredo no material."
     except Recusa as erro:
-        if ambiente.get("FALHA_SPEC") == "cota":
-            return f"Não gerei a spec: {erro}."
-        return f"Não gerei a spec: {erro}. Resolva e ponha `{ETIQUETA}` de novo."
+        ajuda = "" if ambiente.get("FALHA_SPEC") == "cota" else f" Resolva e ponha `{ETIQUETA}` de novo."
+        return f"Não gerei a spec: {erro}.{ajuda}"
 
 
 def rodar(ambiente, cliente, fase):

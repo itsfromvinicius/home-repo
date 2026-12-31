@@ -17,14 +17,10 @@ from scripts.crew_pasta import ambiente_isolado, pasta_temporaria, sem_manutenca
 FAKE_SSH = """import os, shutil, subprocess, sys
 
 args = sys.argv[1:]
-rest = []
-i = 0
+rest, i = [], 0
 while i < len(args):
-    if args[i] == "-o":
-        i += 2
-        continue
-    if args[i] == "-n":
-        i += 1
+    if args[i] in ("-o", "-n"):
+        i += 2 if args[i] == "-o" else 1
         continue
     rest.append(args[i])
     i += 1
@@ -34,7 +30,7 @@ if host == "nowhere" or os.path.exists(os.path.join(home, "..", "down")):
     sys.stderr.write("ssh: Could not resolve hostname %s\\n" % host)
     sys.exit(255)
 if os.path.exists(os.path.join(home, "..", "banner")):
-    sys.stdout.write("Welcome to the host. Last login: yesterday\\n")
+    sys.stdout.write("Welcome to the host. Last login: today\\n")
 command = " ".join(words)
 if command.startswith("python3 "):
     command = '"%s" %s' % (sys.executable.replace("\\\\", "/"), command[len("python3 "):])

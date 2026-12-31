@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/sintese_mapa.py",
+    "codigo": "if len(valor.splitlines()) != 1 or not re.fullmatch(r\"Como .+ quero .+ para .+\", historia):",
+    "mutacao": "if len(valor.splitlines()) > 1 or not re.fullmatch(r\"Como .+ quero .+ para .+\", historia):",
+    "motivo": "bloco já recusou texto vazio ou só com espaços. splitlines tem pelo menos uma linha e só diverge de uma quando há mais."
+  }
+]

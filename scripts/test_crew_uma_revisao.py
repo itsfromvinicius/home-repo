@@ -63,6 +63,7 @@ class Base(CrewCase):
             self.assertEqual(fonte.count(antes), 1, antes)
             fonte = fonte.replace(antes, depois)
         modulo = types.ModuleType("mutante")
+        modulo.__file__ = os.path.join(HERE, arquivo)
         exec(compile(fonte, "mutante", "exec"), modulo.__dict__)
         modulo.Fail, modulo.crew, modulo.chamar_gh = self.crew.Fail, self.crew, GhFalso()
         return modulo
@@ -113,7 +114,7 @@ class UmaRevisaoPorPr(Base):
                 "t-rev-1",
                 "dono/test#5",
                 "--outra-revisao-do-dono",
-                "não existe segundo revisor",
+                "e nunca um terceiro",
             ):
                 self.assertIn(trecho, erro.replace("Não existe", "não existe"))
         self.assertNotIn("t-rev-2", os.listdir(self.state))
@@ -357,15 +358,15 @@ MUTANTES = {
         "if False:",
         cenario_livro,
     ),
-    "github": ("revisor = revisao_no_github(alvo.slug, alvo.numero)", "revisor = None", cenario_github),
+    "github": ("revisores = revisoes_no_github(alvo.slug, alvo.numero)", "revisores = []", cenario_github),
     "falha_aberta": (
         "        textos = textos_da_pr(slug, numero)\n    except Fail as e:\n",
         "        textos = textos_da_pr(slug, numero)\n    except Fail:\n        return None\n    except ZeroDivisionError as e:\n",
         cenario_api,
     ),
     "flag_ignorada": (
-        "        if not quem.palavras:\n            conferir_uma(",
-        "        if True:\n            conferir_uma(",
+        "        if not quem.palavras and conferir_uma(",
+        "        if conferir_uma(",
         cenario_flag,
     ),
     "caminho_indireto": ("if not revisao and pede_nova_revisao(pedido):", "if False:", cenario_indireto),

@@ -68,8 +68,7 @@ def achar_o_chief():
 
 def vigiar(a, painel):
     a.chief = os.environ["HERDR_PANE_ID"] = painel
-    with crew.module("crew_coracao").Coracao(painel) as coracao:
-        return crew.watch_loop(a, coracao.bater, coracao.calar)
+    return crew.module("crew_coracao").vigiar(a)
 
 
 def tentar(a):
@@ -109,10 +108,16 @@ def ambiente_do_servico(ambiente):
 
 
 def unidade(ambiente):
-    variaveis = ['Environment="%s=%s"' % (nome, escapar(valor)) for nome, valor in ambiente_do_servico(ambiente).items()]
+    variaveis = [
+        'Environment="%s=%s"' % (nome, escapar(valor)) for nome, valor in ambiente_do_servico(ambiente).items()
+    ]
     argv = [sys.executable, os.path.join(crew.ROOT, "scripts", "crew.py"), "watch", "--servico"]
-    return UNIDADE.format(ambiente="\n".join(variaveis), pasta=crew.ROOT.replace("%", "%%"), religar=RELIGAR_SEGUNDOS,
-                          comando=" ".join('"%s"' % escapar(parte).replace("$", "$$") for parte in argv))
+    return UNIDADE.format(
+        ambiente="\n".join(variaveis),
+        pasta=crew.ROOT.replace("%", "%%"),
+        religar=RELIGAR_SEGUNDOS,
+        comando=" ".join('"%s"' % escapar(parte).replace("$", "$$") for parte in argv),
+    )
 
 
 def executar(comando):
@@ -183,7 +188,10 @@ def comando(a):
 
 def registrar(sub):
     crew.module("crew_drill_servico").registrar(sub)
-    s = sub.add_parser("vigia-servico", help="install or remove the systemd user service that keeps the Vigia up and, through it, reopens the Chief; nothing runs it by itself")
+    s = sub.add_parser(
+        "vigia-servico",
+        help="install or remove the systemd user service that keeps the Vigia up and, through it, reopens the Chief; nothing runs it by itself",
+    )
     s.add_argument("acao", choices=["instalar", "desinstalar"])
     s.add_argument("--dry-run", action="store_true", help="show the unit file and the commands, and change nothing")
     s.set_defaults(fn=comando)

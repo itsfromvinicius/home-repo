@@ -167,7 +167,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: |
-          python -I -m pip install --disable-pip-version-check -r scripts/mutar/requirements.txt
+          python -I -m pip install --disable-pip-version-check --require-hashes -r scripts/mutar/requirements-montagem.txt
+          python -I -m pip install --disable-pip-version-check --require-hashes --no-build-isolation -r scripts/mutar/requirements.txt
           npm ci --ignore-scripts --prefix scripts/mutar
 
       - name: Install Claude Code
@@ -261,6 +262,7 @@ jobs:
             echo "::error::The agent finished without committing anything. Nothing to open a PR for."
             exit 1
           fi
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.sobras "$BASE"
           if [ -n "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ]; then
             echo "::error::The agent left uncommitted changes. The PR would not contain them."
             git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --short

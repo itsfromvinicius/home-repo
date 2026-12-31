@@ -42,6 +42,11 @@
     "scripts/crew": [
       "crew"
     ],
+    "scripts/fabrica": [
+      "agente",
+      "porta",
+      "rigor"
+    ],
     "scripts/freios": [
       "contexto",
       "de_fora",

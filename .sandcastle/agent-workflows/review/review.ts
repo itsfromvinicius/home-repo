@@ -4,11 +4,11 @@ import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import type { z } from "zod/v4";
-import { claudeAgent, idleTimeoutSeconds, required, writeJson } from "../shared/common";
+import { claudeAgent, idleTimeoutSeconds, required, writeJson, scriptsNote } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { diffLines } from "./diff-lines";
-import { addLeftFindings } from "./left-findings";
+import { addLeftFindings, addOwnerDecision } from "./left-findings";
 import { reviewSchema } from "./review-schema";
 
 const BASE_REF = required("BASE_REF");
@@ -26,6 +26,7 @@ const result = await runWithExtraction({
     BRANCH: required("BRANCH"),
     BASE_REF,
     PROTECTED: required("PROTEGIDA"),
+    SCRIPTS_NOTE: scriptsNote(),
   },
   output: sandcastle.Output.object({ tag: "comments", schema: reviewSchema }),
   extractionPrompt: extractionPrompt("comments", reviewSchema),
@@ -45,7 +46,7 @@ for (const { path: file, line } of dropped) {
 const verdict = fs.existsSync(VERDICT)
   ? fs.readFileSync(VERDICT, "utf8")
   : "The review run produced no verdict. See the logs. Re-add `agent:review` to retry.\n";
-fs.writeFileSync(VERDICT, addLeftFindings(verdict, posted, dropped));
+fs.writeFileSync(VERDICT, addOwnerDecision(addLeftFindings(verdict, posted, dropped), results.ownerDecision));
 
 writeJson("review-findings.json", { ...results, findings: found });
 
