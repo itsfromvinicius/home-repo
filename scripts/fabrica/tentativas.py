@@ -6,17 +6,14 @@ from urllib.parse import quote, unquote
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import paradas
+from scripts.fabrica.recibo import lidos
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ler_pr
 
 POR_COMMIT = 1
 POR_PR = {d.PASSAGEIRA: 3, d.RAMO_ATRASADO: 1, d.CONFLITO: 2, d.REPROVADO: 2, d.TEMPO: 1, d.NAO_GRAVADO: 1}
 
-
 SIM_OU_NAO = {"sim": True, "nao": False}
-MARCA = re.compile(
-    r"<!-- fabrica:tentativa head=([0-9a-f]*) causa=(\S+) chave=(\S+) travada=(sim|nao) execucao=(\d+:\d+) -->"
-)
 
 
 class Tentativa(NamedTuple):
@@ -51,12 +48,9 @@ def recibo(tentativa):
 
 def recibos(numero, comentarios):
     achados = []
-    for item in comentarios:
-        marca = MARCA.fullmatch((item["body"] or "").partition("\n")[0])
-        if marca and (item["user"] or {}).get("login") == "github-actions[bot]":
-            head, causa, chave, travada, execucao = marca.groups()
-            achado = d.Diagnostico(unquote(causa), unquote(chave), "", SIM_OU_NAO[travada])
-            achados.append(Tentativa(numero, head, achado, execucao))
+    for (head, causa, chave, travada, execucao), _ in lidos(comentarios):
+        achado = d.Diagnostico(unquote(causa), unquote(chave), "", SIM_OU_NAO[travada])
+        achados.append(Tentativa(numero, head, achado, execucao))
     return achados
 
 
@@ -64,9 +58,9 @@ def alvo(cliente, numero):
     item = cliente.pedir("GET", f"issues/{numero}")
     if "pull_request" in item:
         dados = ler_pr(cliente, int(numero))
-        return dados["head"], d.espera_pessoa(dados)
+        return True, d.espera_pessoa(dados)
     parada = paradas.PESSOA in {marca["name"] for marca in item["labels"]}
-    return "", "a issue está com needs-a-human" if parada else None
+    return False, "a issue está com needs-a-human" if parada else None
 
 
 def main(argumentos):
@@ -75,12 +69,13 @@ def main(argumentos):
         raise SystemExit("uso: python -m scripts.fabrica.tentativas <PR ou issue> <execução>:<tentativa>")
     numero, execucao, vez = lido.groups()
     cliente = Cliente(os.environ)
-    head, pedido = alvo(cliente, numero)
-    achado = d.diagnosticar(d.ler(int(execucao), int(vez)))
+    da_pr, pedido = alvo(cliente, numero)
+    lida = d.ler(int(execucao), int(vez))
+    achado = d.diagnosticar(lida)
     if pedido and achado.causa in POR_PR:
         achado = d.Diagnostico(d.DECISAO, "espera-pessoa", pedido)
     historico = recibos(numero, cliente.todas(f"issues/{numero}/comments"))
-    nova = com_limite(Tentativa(numero, head, achado, f"{execucao}:{vez}"), historico)
+    nova = com_limite(Tentativa(numero, lida.head if da_pr else "", achado, f"{execucao}:{vez}"), historico)
     print(f"#{numero} | {nova.achado.causa} | {nova.achado.destino} | {nova.achado.chave} | {nova.achado.evidencia}")
     print(recibo(nova))
 

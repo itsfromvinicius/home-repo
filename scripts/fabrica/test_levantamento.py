@@ -41,7 +41,7 @@ class Gh:
             raise subprocess.CalledProcessError(1, "gh")
         if "--log-failed" in args:
             return self.logs.get(numero, REDE)
-        dados = {"event": "pull_request", "headBranch": "pi/a", "conclusion": "failure"}
+        dados = {"event": "pull_request", "headBranch": "pi/a", "headSha": "a", "conclusion": "failure"}
         return json.dumps(dict(dados, jobs=[{"steps": []}]))
 
 

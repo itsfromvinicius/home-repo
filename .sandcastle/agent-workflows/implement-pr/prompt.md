@@ -46,7 +46,13 @@ finding about code an earlier commit already fixed needs nothing.
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify`, no edits to `.githooks/`, `scripts/freios/` or
   `core.hooksPath`.
-- Leave `.github/` untouched. Do not rewrite commits that are already there.
+- Leave `.github/` untouched. In this workflow the delivery is also refused, whole,
+  when a commit touches `.claude/`, `.agents/skills/`, `AGENTS.md`, `CLAUDE.md` or
+  `CODING_STANDARDS.md` in any folder, `.githooks/`, `scripts/freios/`, `scripts/mutar/`
+  (except `equivalentes*.json`), `docs/agents/nivel-da-regra.md` or, under
+  `scripts/fabrica/`, `porteiro.py`, `pastas_vedadas.json`, `nivel.py`, `test_nivel.py`,
+  `travas.py`, `rigor.py`, `passo.py`, `entrada.py`, `laco.py`, `puro.py`, `recibo.py`,
+  `tentativas.py`, `destravar.py`, `vermelho.py` and `entrega.py`. Do not rewrite commits that are already there.
 - Finish with a clean working tree. The workflow pushes, and a new review reads
   only what you changed.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in

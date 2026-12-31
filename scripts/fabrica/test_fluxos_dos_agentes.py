@@ -315,27 +315,19 @@ class Fluxos(unittest.TestCase):
 
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
         parte = jobs("implement-pr")[1]["implement-pr"]
-        self.assertIn(
-            'git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios',
-            parte,
-        )
-        self.assertIn(
-            "PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega",
-            parte,
-        )
+        self.assertIn('git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios', parte)
+        self.assertIn("PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega", parte)
         ate_a_chave = parte[: parte.index("- name: Pack")]
         lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
-        esperados = {
-            ".githooks",
-            "scripts/freios",
-            "scripts/freios/requirements.txt",
-            "scripts/video/requirements-montar.txt",
-        }
-        self.assertEqual(esperados, set(lidos))
+        base = "$RUNNER_TEMP/fabrica/scripts/"
+        for uso in ("-r", "freios/requirements.txt"), ("-r", "video/requirements-montar.txt"), ("--prefix", "freios"):
+            self.assertIn(f'{uso[0]} "{base}{uso[1]}"', ate_a_chave)
+        self.assertEqual({".githooks"}, set(lidos))
         self.assertNotIn("python -m", ate_a_chave)
         for caminho in [
-            *esperados,
+            ".githooks",
             ".sandcastle",
+            "scripts/freios",
             "scripts/fabrica/blindar.sh",
             ".npmrc",
             "tsconfig.json",

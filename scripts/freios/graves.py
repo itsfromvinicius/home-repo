@@ -19,10 +19,12 @@ GRAVES = (
     "scripts/fabrica/contexto_mapa.py",
     "scripts/fabrica/divisao.py",
     "scripts/fabrica/entrada.py",
+    "scripts/fabrica/diagnostico.py",
     "scripts/fabrica/entrega.py",
     "scripts/fabrica/escopo_spec.py",
     "scripts/fabrica/tickets.py",
     "scripts/fabrica/cota_etapa.py",
+    "scripts/fabrica/destravar.py",
     "scripts/fabrica/selecao.py",
     "scripts/fabrica/estado.py",
     "scripts/fabrica/fila.py",
@@ -37,11 +39,15 @@ GRAVES = (
     "scripts/fabrica/porta_crew.py",
     "scripts/fabrica/agente.py",
     "scripts/fabrica/porteiro.py",
+    "scripts/fabrica/puro.py",
+    "scripts/fabrica/recibo.py",
     "scripts/fabrica/registro_do_revisor.py",
     "scripts/fabrica/resolvido.py",
     "scripts/fabrica/rigor.py",
     "scripts/fabrica/selar.py",
+    "scripts/fabrica/tentativas.py",
     "scripts/fabrica/travas.py",
+    "scripts/fabrica/vermelho.py",
     "scripts/aprender/vazamento.py",
     "scripts/aprender/barrar.py",
     "scripts/aprender/corpo_pr.py",
@@ -128,7 +134,7 @@ def correcao_do_registro(registros, head):
     return None
 
 
-def veto(pr, pareceres):
+def veto(pr, pareceres, pessoa=True):
     if paradas := pr.etiquetas & {"agent:blocked", "needs-a-human"}:
         return f"PR bloqueada por {sorted(paradas)[0]}"
     corpo = [linha.texto for linha in linhas_que_valem(pr.corpo)]
@@ -139,7 +145,7 @@ def veto(pr, pareceres):
         return correcao_do_registro(pr.registros, pr.head)
     if porta != ["two-way"]:
         return "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
-    if any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
+    if pessoa and any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "Exige pessoa: sim; falta Sim do dono no registro oficial deste head"
     return correcao_do_registro(pr.registros, pr.head)

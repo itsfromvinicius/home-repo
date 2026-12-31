@@ -13,8 +13,10 @@ crew = None
 Alvo = collections.namedtuple("Alvo", "slug numero chave")
 Quem = collections.namedtuple("Quem", "nome palavras da_fila")
 
-REGRA = "regra 87 do dono (uma revisão independente e uma prova por PR; duas revisões se toca DA_FABRICA)"
-DEPOIS = "Depois do conserto, quem confere é o chief: worktree, os achados do revisor reconferidos, os mutantes dele, a suíte e a prova; ele registra CLEAN e mescla. Só PR que toca DA_FABRICA tem dois revisores independentes, e nunca um terceiro."
+REGRA = (
+    "regra 87 do dono (uma revisão independente e uma prova por PR; segunda só após FINDINGS e conserto em DA_FABRICA)"
+)
+DEPOIS = "Depois do conserto, quem confere é o chief: worktree, os achados do revisor reconferidos, os mutantes dele, a suíte e a prova; ele registra CLEAN e mescla. Só PR que toca DA_FABRICA aceita um segundo revisor independente, depois de FINDINGS e conserto, e nunca um terceiro."
 FLAG = "--outra-revisao-do-dono"
 CAMPO = "--revisa"
 REGISTRO = re.compile(r"^\s*Registro de revisão independente\s*$", re.I | re.M)
