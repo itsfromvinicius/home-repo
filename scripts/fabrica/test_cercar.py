@@ -83,6 +83,44 @@ class Cercar(unittest.TestCase):
         self.assertEqual("", saida.getvalue())
 
 
+class SemSaidaDoSandbox(unittest.TestCase):
+    def test_o_agente_nao_repete_comando_fora_do_sandbox(self):
+        sandbox = cercar.cercar(modelo(), [], {})["sandbox"]
+        self.assertIs(False, sandbox["allowUnsandboxedCommands"])
+
+
+class PastasDoBlindar(unittest.TestCase):
+    def blindar(self, *nomes):
+        raiz = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        falsos = raiz / "bin"
+        falsos.mkdir()
+        (falsos / "sudo").write_text('#!/bin/sh\nif [ "$1" = install ]; then cp "$5" "$CAPTURA"; fi\n')
+        (falsos / "sudo").chmod(0o755)
+        for nome in ("partida", *nomes):
+            subprocess.run(["git", "init", "-q", str(raiz / nome)], check=True)
+        subprocess.run(
+            ["bash", str(AQUI / "blindar.sh"), *(str(raiz / nome) for nome in nomes)],
+            cwd=raiz / "partida",
+            env={"PATH": f"{falsos}:{os.environ['PATH']}", "CAPTURA": str(raiz / "config.json")},
+            check=True,
+        )
+        config = json.loads((raiz / "config.json").read_text(encoding="utf-8"))
+        editaveis = [r for r in config["permissions"]["allow"] if r.startswith("Edit") and r != "Edit(//tmp/**)"]
+        return raiz, editaveis
+
+    def test_sem_argumento_vale_a_pasta_atual(self):
+        raiz, editaveis = self.blindar()
+        self.assertEqual([f"Edit(/{raiz}/partida/**)"], editaveis)
+
+    def test_com_um_argumento_vale_ele(self):
+        raiz, editaveis = self.blindar("repo")
+        self.assertEqual([f"Edit(/{raiz}/repo/**)"], editaveis)
+
+    def test_com_dois_argumentos_o_primeiro_fica_fora(self):
+        raiz, editaveis = self.blindar("repo", "arvore")
+        self.assertEqual([f"Edit(/{raiz}/arvore/**)"], editaveis)
+
+
 class CopiaSelada(unittest.TestCase):
     def test_depois_do_agente_so_roda_a_copia_selada(self):
         for nome in ("etapa", "implement", "implement-pr", "review"):

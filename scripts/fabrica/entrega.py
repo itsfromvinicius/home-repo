@@ -89,7 +89,7 @@ def entradas_de(commit, pastas):
     return set(git("-c", "core.quotePath=true", "ls-tree", "-r", commit, "--", *pastas).split("\n"))
 
 
-def merge_limpo(commit, pais):
+def merge_limpo(commit, pais, vedadas):
     try:
         dados = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", *pais)
     except subprocess.CalledProcessError as erro:
@@ -97,12 +97,12 @@ def merge_limpo(commit, pais):
             return False
         dados = erro.stdout
     arvore, *conflitos = dados.split("\0")
-    if any(f"{nome}/".startswith(f"{pasta}/") for nome in conflitos for pasta in VEDADAS):
+    if any(f"{nome}/".startswith(f"{pasta}/") for nome in conflitos for pasta in vedadas):
         return False
-    if diferentes(arvore.strip(), commit, VEDADAS):
+    if diferentes(arvore.strip(), commit, vedadas):
         return False
-    entradas_com_mesmo_caminho_nos_pais = entradas_de(pais[0], VEDADAS) | entradas_de(pais[1], VEDADAS)
-    return entradas_de(commit, VEDADAS) <= entradas_com_mesmo_caminho_nos_pais
+    entradas_com_mesmo_caminho_nos_pais = entradas_de(pais[0], vedadas) | entradas_de(pais[1], vedadas)
+    return entradas_de(commit, vedadas) <= entradas_com_mesmo_caminho_nos_pais
 
 
 def da_main(commit, principal):
@@ -113,10 +113,10 @@ def mexidas(base, novo):
     return [pasta for pasta in VEDADAS if git("rev-list", "--full-history", f"{base}..{novo}", "--", pasta).strip()]
 
 
-def commit_do_agente_mexe(commit, pais, principal):
+def mexidas_pelo_commit(commit, pais, principal, tocadas):
     if len(pais) == 2 and da_main(pais[1], principal):
-        return not merge_limpo(commit, pais)
-    return not pais or any(diferentes(pai, commit, VEDADAS) for pai in pais)
+        return {pasta for pasta in tocadas if not merge_limpo(commit, pais, (pasta,))}
+    return {pasta for pasta in tocadas if not pais or any(diferentes(pai, commit, (pasta,)) for pai in pais)}
 
 
 def vedadas_tocadas(base, novo):
@@ -127,11 +127,11 @@ def vedadas_tocadas(base, novo):
         principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
     except subprocess.CalledProcessError:
         return tocadas
+    do_agente = set()
     for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
         commit, *pais = linha.split()
-        if commit_do_agente_mexe(commit, pais, principal):
-            return tocadas
-    return []
+        do_agente |= mexidas_pelo_commit(commit, pais, principal, tocadas)
+    return [pasta for pasta in tocadas if pasta in do_agente]
 
 
 def conferir_dados(valor):
