@@ -2,6 +2,9 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
 class Elemento {
+  constructor(localName) {
+    this.localName = localName;
+  }
   filhos = [];
   dataset = {};
   append(filho) {
@@ -37,12 +40,12 @@ function cartao(id, n, selo) {
   return { id, titulo: id, versoes: [{ n, texto: `Texto ${id}` }], selo, comentarios: [] };
 }
 
-test("Usar este envia o cartão mostrado e volta a aceitar o toque depois da recusa", async (t) => {
+async function abrir(t, comentarios = []) {
   const tela = new Elemento();
   const elementos = { tela, avisos: new Elemento(), estado: new Elemento(), ok: new Elemento() };
   globalThis.document = {
     getElementById: (id) => elementos[id],
-    createElement: () => new Elemento(),
+    createElement: (nome) => new Elemento(nome),
     querySelectorAll: () => [],
   };
   globalThis.location = { hash: "#segundo" };
@@ -56,6 +59,7 @@ test("Usar este envia o cartão mostrado e volta a aceitar o toque depois da rec
   t.mock.method(Date, "now", () => 36);
   t.mock.method(Math, "random", () => 0.5);
   const posts = [cartao("primeiro", 1, "abc"), cartao("segundo", 7, "def")];
+  posts[1].comentarios = comentarios;
   const pedidos = [];
   globalThis.fetch = async (url, opcoes) => {
     if (url === "dados.json") return Response.json({ posts, pagina: "v1" });
@@ -63,8 +67,41 @@ test("Usar este envia o cartão mostrado e volta a aceitar o toque depois da rec
     if (pedidos.length <= 2) return Response.json({ erro: "Confira" }, { status: 409 });
     return Response.json({ na_fila: false });
   };
+  t.after(() => delete require.cache[require.resolve("./revisar.js")]);
   require("./revisar.js");
   await new Promise(setImmediate);
+  return { tela, eventos, pedidos };
+}
+
+function estrutura(no) {
+  if (typeof no === "string") return no;
+  const seletor = no.localName + (no.className ? "." + no.className : "");
+  return [seletor, ...no.filhos.map(estrutura)];
+}
+
+test("comentários mantêm ordem, origem, alvo e texto no cartão que recebeu a nota", async (t) => {
+  const { tela, eventos, pedidos } = await abrir(t, [
+    { origem: "manual", versao: "012345678901", alvo: "barra", trecho: "Abertura", comentario: "Encurtar" },
+    { versao: 3, alvo: "imagem", comentario: "Mais contraste" },
+    { versao: 7, alvo: "barra", trecho: "Última frase", comentario: "Manter" },
+    { versao: 7, alvo: "post", trecho: "", comentario: "Rever o tom" },
+  ]);
+  const notas = () => tela.filhos.filter((bloco) => bloco.filhos[0]?.className === "nota").map(estrutura);
+  const nota = (rotulo, texto) => ["div.p", ["div.nota", ["small", rotulo], ["div", texto]]];
+  assert.deepEqual(notas(), [
+    nota("1 · Tela manual · Abertura", "Encurtar"),
+    nota("2 · versão 3 · imagem", "Mais contraste"),
+    nota("3 · versão 7 · Última frase", "Manter"),
+    nota("4 · versão 7 · post inteiro", "Rever o tom"),
+  ]);
+  globalThis.location.hash = "#primeiro";
+  eventos.hashchange();
+  assert.deepEqual(notas(), []);
+  assert.deepEqual(pedidos, []);
+});
+
+test("Usar este envia o cartão mostrado e volta a aceitar o toque depois da recusa", async (t) => {
+  const { tela, eventos, pedidos } = await abrir(t);
   assert.ok(tela.achar("Texto segundo"));
   const usar = tela.achar("Usar este");
   const esperado = ["aprovar", "POST", { "X-Na-Mao": "1" }, { id: "segundo", versao: 7, selo: "def", uid: "10i" }];
