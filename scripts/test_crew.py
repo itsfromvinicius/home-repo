@@ -10,7 +10,7 @@ import subprocess
 import types
 import unittest
 
-from scripts.crew_pasta import ambiente_isolado, pasta_temporaria, sem_efeitos_de_fundo
+from scripts.crew_pasta import ambiente_isolado, pasta_temporaria, sem_efeitos_de_fundo, sem_manutencao_do_git, vigiar_processos
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHIEF = "w3:p3"
@@ -129,6 +129,9 @@ class FakeHerdr:
 class CrewCase(unittest.TestCase):
     def setUp(self):
         self.tmp = pasta_temporaria(self, "crew-test-")
+        self.declarar_fundo = vigiar_processos(self)
+        ambiente_isolado(self)
+        sem_manutencao_do_git(self.tmp)
         self.state = os.path.join(self.tmp, "state")
         self.home = os.path.join(self.tmp, "home")
         os.makedirs(self.home)
@@ -136,7 +139,6 @@ class CrewCase(unittest.TestCase):
         repos = os.path.join(self.tmp, "repos.json")
         with open(repos, "w") as f:
             json.dump({"Test": dict(path=self.repo, remote="none", short="t", branch="pi/{task}", default_branch="main")}, f)
-        ambiente_isolado(self)
         os.environ.update(CREW_STATE_DIR=self.state, CREW_REPOS=repos, CREW_HERDR_SESSION="test", HERDR_PANE_ID=CHIEF, CREW_LAVISH_HOSTS="",
                           HOME=self.home, USERPROFILE=self.home, **GIT_ENV)
         spec = importlib.util.spec_from_file_location("crew_under_test", os.path.join(HERE, "crew.py"))
