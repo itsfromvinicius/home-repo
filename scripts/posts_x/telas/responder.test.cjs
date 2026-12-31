@@ -98,6 +98,7 @@ test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila com
   assert.deepEqual(cartoes(app.innerHTML), ["80"]);
   assert.doesNotMatch(app.innerHTML, /aria-labelledby="responderam"/);
   assert.doesNotMatch(app.innerHTML, /contribuicao/);
+  assert.match(app.innerHTML, /<\/p><details id="demais-sugestoes" open>/);
   assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
 });
 
@@ -183,6 +184,39 @@ test("o destaque aberto no X fica no lugar e conta no limite de três", async (t
   const todos = ["01", "02", "03", "04"].map((id) => post(id, { abertos }));
   assert.deepEqual(await repintar([...todos, destaque("05"), destaque("06")]), ["01", "02", "03", "04"]);
   assert.deepEqual(await repintar([post("01"), destaque("05")]), ["05"]);
+});
+
+test("editar qualquer rascunho esconde o motivo até o texto voltar ao original", async (t) => {
+  const rascunhos = { reply: "Texto A", quote: "Texto B" };
+  const itens = [post("01", { contribuicao: "Tem um dado próprio", rascunhos }), post("80")];
+  const { app, eventos } = dom(t, () => ({ itens }));
+  await import("./responder.mjs?caso=editar");
+  await setImmediate();
+  const digitar = (id, tipo, value, motivo) => {
+    const partes = { "[data-motivo]": motivo };
+    const artigo = { dataset: { id }, querySelector: (seletor) => partes[seletor] ?? null };
+    const caixa = {
+      dataset: { tipo },
+      closest: (seletor) => (seletor === "article" ? artigo : null),
+      querySelector: () => ({}),
+    };
+    eventos.get("input")({ target: { value, closest: () => caixa } });
+  };
+  const repintar = async () => {
+    eventos.get("visibilitychange")();
+    await setImmediate();
+  };
+  const motivo = { hidden: false };
+  assert.match(app.innerHTML, /<p class="resposta" data-motivo>Por que/);
+  digitar("01", "reply", "Outro texto", motivo);
+  assert.equal(motivo.hidden, true);
+  await repintar();
+  assert.match(app.innerHTML, /<p class="resposta" data-motivo hidden>Por que/);
+  digitar("01", "reply", "Texto A", motivo);
+  assert.equal(motivo.hidden, false);
+  await repintar();
+  assert.match(app.innerHTML, /<p class="resposta" data-motivo>Por que/);
+  digitar("80", "reply", "Sem motivo", null);
 });
 
 test("ao recarregar, sugestão aberta no X deixa as demais expandidas", async (t) => {

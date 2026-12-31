@@ -17,7 +17,6 @@ function deveExpandir(haDestaque, outros, aberta, memoria) {
 }
 
 export function listaDeRespostas(itens, cartao, aberta, memoria) {
-  if (!itens.length) return "";
   const ids = escolher(itens, memoria.jaDestacados);
   const escolhidos = itens.filter((item) => ids.has(item.id));
   const resto = itens.filter((item) => !ids.has(item.id));
