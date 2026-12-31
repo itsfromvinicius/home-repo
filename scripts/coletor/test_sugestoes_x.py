@@ -99,8 +99,9 @@ class SoNeon(test_leitor_vps.Base):
         self.assertFalse((self.coleta / "rascunhos").exists())
         self.assertFalse((self.coleta / "ideias-do-sininho.jsonl").exists())
 
-    def test_sem_post_proprio_nao_chama_neon_nem_gasta_a_tentativa(self):
-        self.meus.unlink()
+    def test_so_com_post_proprio_cortado_nao_chama_neon_nem_gasta_a_tentativa(self):
+        cortado = json.loads(self.meus.read_text(encoding="utf-8")) | {"texto_inteiro": False}
+        self.meus.write_text(json.dumps(cortado) + "\n", encoding="utf-8")
         with mock.patch.object(neon, "perguntar") as chamado:
             self.assertEqual(rascunhos_x.rascunhar(self.persona, self.agora), 0)
         chamado.assert_not_called()
