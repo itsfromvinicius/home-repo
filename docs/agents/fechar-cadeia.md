@@ -1,6 +1,10 @@
 # Quando a última tarefa fecha
 
-A [cadeia](../../.github/workflows/fechar-cadeia.yml) só reage a fechamento ou reabertura de issue, com `FABRICA_AGENTES` e `FABRICA_DIVISAO` ligadas. Não varre mapas, não migra specs antigas e não fecha a tarefa por conta própria. O GitHub fecha a tarefa por `Closes` quando a PR entra na `main`. Uma entrega parcial com `Refs` não basta.
+A [reconciliação automática](../../.github/workflows/fechar-cadeia.yml) vem **desligada**. Mesmo com `FABRICA_AGENTES` e `FABRICA_DIVISAO` em `ligada`, o job exige uma terceira variável de configuração do repositório: `FABRICA_CADEIA=ligada`. O comando também exige esse valor exato, em minúsculas. Sem a opção, não consulta a árvore nem escreve. A criação de specs e a divisão em tarefas não dependem dessa variável.
+
+A mescla do fluxo não dispara uma varredura. Antes de habilitar, confira os vínculos nativos e o aceite das árvores existentes: com os três interruptores ligados, qualquer fechamento ou reabertura de issue pode disparar o job na branch padrão, **sem etiqueta**. Para impedir novas reconciliações, remova `FABRICA_CADEIA` ou defina `desligada`. Isso não cancela uma execução em andamento nem desfaz escritas anteriores.
+
+O job não migra specs antigas e não fecha a tarefa por conta própria. O GitHub fecha a tarefa por `Closes` quando a PR entra na `main`. Uma entrega parcial com `Refs` não basta.
 
 O número do evento serve só para localizar a árvore atual. É preciso uma única spec identificada como filha nativa do mapa de origem. A primeira tarefa passa pela admissão da [divisão](divisao-da-spec.md), que confere a versão, a confirmação, o plano, o recibo, todas as filhas e dependências. Sem divisão completa não há escrita. Se a spec exige perguntas, o comentário original do bot precisa continuar íntegro mesmo depois da divisão. Para cada tarefa, o último evento de fechamento precisa ocorrer entre 0 e 5 segundos após o `closed_at` da issue e apontar para a PR local mesclada, com a tarefa nos vínculos de fechamento do GitHub e na linha `Closes`. Uma referência na linha do tempo não prova que a PR fechou a tarefa.
 

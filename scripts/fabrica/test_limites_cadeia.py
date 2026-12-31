@@ -2,6 +2,7 @@ import os
 import runpy
 import unittest
 from itertools import chain, repeat
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts.fabrica import cadeia, divisao
@@ -109,12 +110,48 @@ class Limites(unittest.TestCase):
         cadeia.reconciliar(self.api, 3)
         self.assertEqual(self.r[MAPA]["state"], "open")
 
+    def test_so_o_job_de_reconciliacao_exige_a_nova_opcao(self):
+        pasta = Path(__file__).resolve().parents[2] / ".github/workflows"
+        fluxo = (pasta / "fechar-cadeia.yml").read_text(encoding="utf-8")
+        self.assertIn("  issues:\n    types: [closed, reopened]\n", fluxo)
+        self.assertIn(
+            "  conferir:\n    if: vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_DIVISAO == 'ligada' "
+            "&& vars.FABRICA_CADEIA == 'ligada' && github.ref_name == github.event.repository.default_branch\n",
+            fluxo,
+        )
+        self.assertIn("          FABRICA_CADEIA: ${{ vars.FABRICA_CADEIA }}\n", fluxo)
+        for nome in ("agent-spec.yml", "agent-tickets.yml"):
+            self.assertNotIn("FABRICA_CADEIA", (pasta / nome).read_text(encoding="utf-8"))
+
+    def test_interruptores_antigos_nao_autorizam_fechamento_nem_reabertura(self):
+        ambiente = dict(ISSUE_NUMBER="3", FABRICA_AGENTES="ligada", FABRICA_DIVISAO="ligada")
+        with patch.dict(os.environ, ambiente, clear=True), patch("scripts.freios.github_api.Cliente") as cliente:
+            cliente.return_value = self.api
+            for valor in (None, "", "desligada", "sim", "LIGADA"):
+                opcao = {} if valor is None else {"FABRICA_CADEIA": valor}
+                with self.subTest(valor=valor), patch.dict(os.environ, opcao):
+                    runpy.run_path(cadeia.__file__, run_name="__main__")
+                    cliente.assert_not_called()
+                    self.assertFalse(self.api.efeitos)
+            os.environ["FABRICA_CADEIA"] = "ligada"
+            runpy.run_path(cadeia.__file__, run_name="__main__")
+            self.assertEqual([self.r[i]["state"] for i in (PAI, MAPA)], ["closed", "closed"])
+            self.r["issues/3"].update(state="open", state_reason="reopened", closed_at=None)
+            self.api.efeitos.clear()
+            del os.environ["FABRICA_CADEIA"]
+            runpy.run_path(cadeia.__file__, run_name="__main__")
+            self.assertFalse(self.api.efeitos)
+            os.environ["FABRICA_CADEIA"] = "ligada"
+            runpy.run_path(cadeia.__file__, run_name="__main__")
+            self.assertEqual([self.r[i]["state"] for i in (PAI, MAPA)], ["open", "open"])
+
     def test_cli_so_reconcilia_na_execucao_direta(self):
         with (
-            patch.dict(os.environ, ISSUE_NUMBER="3"),
+            patch.dict(os.environ, ISSUE_NUMBER="3", FABRICA_CADEIA="ligada"),
             patch("scripts.freios.github_api.Cliente", return_value=self.api),
         ):
             runpy.run_path(cadeia.__file__, run_name="__consulta__")
+            runpy.run_path(cadeia.__file__, run_name=cadeia.__name__)
             self.assertFalse(self.api.efeitos)
             runpy.run_path(cadeia.__file__, run_name="__main__")
             self.assertEqual(self.r[MAPA]["state"], "closed")

@@ -226,4 +226,5 @@ def reconciliar(cliente, numero):
 
 
 if __name__ == "__main__":
-    reconciliar(Cliente(os.environ), int(os.environ["ISSUE_NUMBER"]))
+    if os.environ.get("FABRICA_CADEIA") == "ligada":
+        reconciliar(Cliente(os.environ), int(os.environ["ISSUE_NUMBER"]))
