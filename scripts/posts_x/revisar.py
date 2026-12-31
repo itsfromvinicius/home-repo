@@ -127,10 +127,21 @@ def _notas_da_barra(pasta):
 SEM_NOTAS = hashlib.sha256(b"").hexdigest()
 
 
+def _versao_da_barra(nota, numero):
+    onde, _, versao = nota["ponto"].get("versao", "").partition("@")
+    if onde != numero:
+        return None
+    if re.fullmatch("[0-9a-f]{12}", versao):
+        return versao
+    if re.fullmatch("[1-9][0-9]*", versao):
+        return int(versao)
+    raise ValueError("versão da barra inválida para o post")
+
+
 def selo_da_barra(pasta, numero):
     minhas = []
     for nota in _notas_da_barra(pasta):
-        if str((nota.get("ponto") or {}).get("versao", "")).partition("@")[0] == numero:
+        if _versao_da_barra(nota, numero) is not None:
             minhas.append(
                 json.dumps(
                     [nota.get("evento"), nota.get("texto"), nota.get("imagens"), nota["ponto"]],
@@ -143,12 +154,15 @@ def selo_da_barra(pasta, numero):
 
 def _somar_notas(post, notas):
     for nota in notas:
-        ponto = nota.get("ponto") or {}
-        onde, _, versao = str(ponto.get("versao", "")).partition("@")
-        if onde == post["id"] and versao.isdigit():
-            trecho = ponto.get("imagem") or ponto.get("trecho")
-            item = {"versao": int(versao), "alvo": "barra", "trecho": trecho, "comentario": nota.get("texto")}
-            post["comentarios"].append(item | {"quando": nota.get("hora")})
+        versao = _versao_da_barra(nota, post["id"])
+        if versao is None:
+            continue
+        ponto = nota["ponto"]
+        trecho = ponto.get("imagem") or ponto.get("trecho")
+        item = {"versao": versao, "alvo": "barra", "trecho": trecho, "comentario": nota["texto"]}
+        if isinstance(versao, str):
+            item["origem"] = "manual"
+        post["comentarios"].append(item | {"quando": nota.get("hora")})
 
 
 def registrar(pasta, **fato):

@@ -199,7 +199,11 @@ function verPost(p) {
   if (p.estado !== 'postado') t.push(el('div', 'p', usar))
   for (const q of p.perguntas || []) t.push(el('p', 'p', q), comentarioLivre(p, v.n, 'pergunta', q))
   if (p.resposta_pronta) t.push(el('p', 'p fraco', 'Resposta pronta, se disserem que o teste é pequeno:'), el('p', 'p nota', p.resposta_pronta))
-  p.comentarios.forEach((c, i) => t.push(el('div', 'p', el('div', 'nota', [el('small', '', (i + 1) + ' · versão ' + c.versao + ' · ' + (c.trecho || {imagem: 'imagem'}[c.alvo] || 'post inteiro')), el('div', '', c.comentario)]))))
+  p.comentarios.forEach((c, i) => {
+    const origem = c.origem === 'manual' ? 'Tela manual' : 'versão ' + c.versao
+    const alvo = c.trecho || {imagem: 'imagem'}[c.alvo] || 'post inteiro'
+    t.push(el('div', 'p', el('div', 'nota', [el('small', '', (i + 1) + ' · ' + origem + ' · ' + alvo), el('div', '', c.comentario)])))
+  })
   return t
 }
 function comentarioLivre(p, versao, tipo, trecho) {

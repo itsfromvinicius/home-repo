@@ -14,6 +14,10 @@ O dono abre o link dos posts em `/app/` e alterna entre Posts e Responder no top
 
 Se falhar, leia `resultado.txt` na pasta temporária `verify-home-*` impressa no início. Sem abertura, confira a instalação de Playwright e do WebKit nesse Python. Sem prints, não aceite como prova. O unittest fecha contextos, servidores e estado; os PNGs e o registro ficam fora desse estado.
 
+## Notas da barra em duas telas
+
+Prova complementar em cópias sintéticas, fora do comando da skill: `FOTOS_DA_TELA=$(mktemp -d) ~/video-venv/bin/python -m unittest scripts.posts_x.test_barra_app`. Em `barra-para-revisar`, `barra-mudando` e `barra-revisar`, confira que as notas de “Versão 1” e “Tela manual” aparecem juntas. A segunda não é uma revisão numérica, mesmo quando o identificador só contém dígitos. Os testes HTTP também conferem que uma edição invalida a aprovação anterior.
+
 ## Onde atualizar
 
 - Tela e servidor: scripts/posts_x/telas, scripts/posts_x/app.py, scripts/posts_x/test_tela_pagina.py.
