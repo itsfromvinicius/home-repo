@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.mutar import aqui, relatorio
+from scripts.mutar import aqui, ordem, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -66,6 +66,7 @@ class Sandcastle(Repo):
             ".sandcastle/.oculta/b.test.ts",
             "apoio/.sandcastle/c.test.ts",
             ".sandcastle/d.py",
+            ".zeta/e.test.ts",
         ]
         with mock.patch.object(aqui.ligados, "testes_ligados", return_value={PROMPT: [TESTE, *fora]}):
             dados, _ = aqui.planejar(self.raiz, "HEAD")
@@ -89,12 +90,43 @@ class Sandcastle(Repo):
         self.preparar(teste=None, python=True)
         dados = aqui.rodar(self.raiz, "HEAD", morre, aqui.Limites(processos=1, **CALADO))
         saida = relatorio.texto(dados)
+        self.assertEqual([(i["nas_linhas"], i["medido"]) for i in dados["arquivos"]], [(0, False), (1, True)])
         self.assertEqual([m["arquivo"] for m in dados["mutantes"]], ["m.py"])
         self.assertIn("Nota parcial: 1 de 1 mortos", saida)
         self.assertIn("Nota Python: 1 de 1 mortos (100%)\n", saida)
         self.assertIn(f"Nota JS/TS: não medida em {PROMPT}", saida)
         self.assertIn(f"REPROVADO: nenhum teste importa o código mudado em {PROMPT}", saida)
         self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+
+    def test_so_o_teste_ponto_test_de_la_vai_ao_vitest(self):
+        script = ".sandcastle/update-branch/test_update-branch.ts"
+        comandos = ordem.comandos_js(["web/a.test.mjs", script, TESTE])
+        self.assertEqual(comandos[0], ["node", "--test", "web/a.test.mjs", script])
+        self.assertEqual(comandos[1][-1], "agent-workflows/spec/prompt.test.ts")
+        self.assertEqual(len(comandos), 2)
+        self.assertEqual(ordem.comandos_js([]), [])
+
+    def test_nota_da_parte_conta_o_vivo_e_diz_o_que_faltou(self):
+        def item(arquivo, medido):
+            return {"arquivo": arquivo, "linhas": [(1, 1)], "testes": [], "medido": medido}
+
+        def mutante(arquivo, estado):
+            return {"arquivo": arquivo, "linha": 1, "operador": "op", "codigo": "c", "mutacao": "d", "estado": estado}
+
+        dados = {"base": "b", "segundos": 0, "problemas": [], "avisos": [], "nao_conferidos": []}
+        dados["arquivos"] = [item("a.ts", True), item("b.ts", False), item("m.py", True)]
+        dados["mutantes"] = [mutante("a.ts", "morto"), mutante("a.ts", "vivo"), mutante("a.ts", "invalido")]
+        saida = relatorio.texto(dados)
+        self.assertIn(
+            "Nota Python: nenhum mutante testado\nNota JS/TS: 1 de 2 mortos (50%), não medida em b.ts\n", saida
+        )
+        dados["arquivos"] = [item("a.ts", True), item("m.py", True)]
+        dados["mutantes"] = [mutante("a.ts", "aceito"), mutante("m.py", "morto")]
+        saida = relatorio.texto(dados)
+        self.assertIn("\nNota: 1 de 2 mortos", saida)
+        self.assertIn("Nota JS/TS: 0 de 1 mortos (0%)\n", saida)
+        dados["arquivos"] = [item("m.py", True)]
+        self.assertNotIn("Nota Python", relatorio.texto(dados))
 
     @unittest.skipUnless(
         (RAIZ / ".sandcastle/node_modules/.bin/vitest").exists()
