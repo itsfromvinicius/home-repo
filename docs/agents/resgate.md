@@ -6,7 +6,9 @@ Conta PRs `agent/issue*` mescladas na principal. Sem resgate significa que antes
 
 A coleta mostra à parte as paradas em ramos `pi/`, sem incluí-las na taxa nem nos totais da Fábrica. A retirada da última etiqueta antes da mescla aparece como intervenção, com hora e etiqueta. Não prova, sozinha, se foi manual ou automática. Na [#1272](https://github.com/itsfromvinicius/home-repo/pull/1272), por exemplo, a conta compartilhada retirou `agent:blocked` às 03:25:22 UTC de 31/12/2026. A coleta não atribui papel pelo campo “Quem resolve” do aviso.
 
-A Fábrica publica comentários separados do aviso de estado, sem editar os anteriores. O laço ligado, ao receber uma mudança dessas etiquetas, completa transições das últimas 24 horas sem registro. Quando o motivo não foi declarado, o registro diz isso. Para declarar uma liberação manual, alguém com acesso de escrita pode comentar na PR no momento de retirar a última etiqueta, neste formato (troque a hora UTC, o papel e o motivo):
+Cada transição ganha um comentário próprio na PR. O aviso de estado continua separado e os comentários antigos ficam intactos. Se o laço estiver ativo, uma mudança de etiqueta também aciona a busca de lacunas no histórico das 24 horas anteriores. A Fábrica indica quando falta uma justificativa, sem tentar adivinhá-la.
+
+Se você tem permissão de escrita e retirou manualmente a última etiqueta de bloqueio, registre a liberação nesse momento. Use o modelo abaixo e preencha o horário UTC, seu papel e a justificativa:
 
 ```text
 <!-- fabrica:historico-parada -->
