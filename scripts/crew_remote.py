@@ -22,7 +22,7 @@ ASK_COMMAND = re.compile(r'python3? "[^"]*crew\.py" ask')
 TELL_COMMAND = re.compile(r'python3? "[^"]*crew\.py" tell chief')
 FORA_NA_VOLTA = None
 
-ASK_SCRIPT = """import argparse
+ASK_SCRIPT = '''import argparse
 import datetime
 import json
 import os
@@ -52,11 +52,9 @@ with open(os.path.join(os.path.dirname(state_file), "asks.jsonl"), "a+b") as f:
             f.write(b"\\n")
     f.write((json.dumps(entry, ensure_ascii=False) + "\\n").encode("utf-8"))
 print(json.dumps(dict(ok=True, next="keep working on everything that does not depend on this; the answer arrives as a [chief] message")))
-"""
+'''
 
-PULL_SCRIPT = (
-    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew_sessao.py"), encoding="utf-8").read()
-    + """
+PULL_SCRIPT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "crew_sessao.py"), encoding="utf-8").read() + '''
 import sys
 
 out = {}
@@ -71,8 +69,7 @@ for folder, worktree, started in zip(*[iter(sys.argv[2:])] * 3):
     item["session"] = json.dumps(resumo(sys.argv[1], worktree, started))
     out[folder] = item
 print(json.dumps(out))
-"""
-)
+'''
 
 
 def ssh_exe():
@@ -89,16 +86,7 @@ def ssh_exe():
 def ssh_argv(host, *extra):
     custom = os.environ.get("CREW_SSH")
     base = json.loads(custom) if custom and custom.startswith("[") else [custom or ssh_exe()]
-    options = [
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=15",
-        "-o",
-        "ServerAliveInterval=5",
-        "-o",
-        "ServerAliveCountMax=3",
-    ]
+    options = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
     return base + options + list(extra) + [host]
 
 
@@ -160,9 +148,7 @@ def sessao_de(painel):
 
 
 def herdr(host, step, *args, sessao=SESSION):
-    command = " ".join(
-        ['"%s/bin/herdr"' % CREW_HOME, "--session", shlex.quote(sessao)] + [shlex.quote(str(a)) for a in args]
-    )
+    command = " ".join(['"%s/bin/herdr"' % CREW_HOME, "--session", shlex.quote(sessao)] + [shlex.quote(str(a)) for a in args])
     text = ssh(host, command, step)
     try:
         return json.loads(text)
@@ -191,7 +177,7 @@ def put(host, path, text):
 def absolute(path, home):
     for prefix in ("$HOME", "~"):
         if path == prefix or path.startswith(prefix + "/"):
-            return home + path[len(prefix) :]
+            return home + path[len(prefix):]
     return path
 
 
@@ -216,12 +202,7 @@ def register_ask(meta, line, number):
         crew.send("prompt", meta["pane"], "[chief] Pedido recusado (%s): %s" % (ask["question"], e.error))
         return
     origem = crew.module("crew_visto").origem(meta["name"], meta.get("started"), number, line)
-    conversa.register(
-        meta["name"],
-        meta["repo"],
-        dict(question=ask["question"], recommend=ask.get("recommend"), login_mudou=motivo, origem=origem),
-        para,
-    )
+    conversa.register(meta["name"], meta["repo"], dict(question=ask["question"], recommend=ask.get("recommend"), login_mudou=motivo, origem=origem), para)
 
 
 def register_asks(meta, text):
@@ -236,11 +217,7 @@ def register_asks(meta, text):
             broken.append(line[:80])
         crew.write_text(seen_path, str(number))
     if broken:
-        raise Fail(
-            "sync",
-            "%s: asks.jsonl on %s has %d line(s) that are not a decision and were skipped: %r"
-            % (meta["name"], meta["host"], len(broken), broken),
-        )
+        raise Fail("sync", "%s: asks.jsonl on %s has %d line(s) that are not a decision and were skipped: %r" % (meta["name"], meta["host"], len(broken), broken))
 
 
 def pull(host, group):
@@ -287,60 +264,32 @@ def describe(a, job, home):
     repo, task = job["repo"], job["task"]
     remote_dir = absolute(STATE_DIR, home) + "/" + job["name"]
     folder = os.path.join(crew.STATE, job["name"])
-    return dict(
-        name=job["name"],
-        repo=a.repo,
-        host=job["host"],
-        session=SESSION,
-        repo_path=absolute(repo["path"], home),
-        task=task,
-        type=a.type or crew.load("model_routing.json").get("default"),
-        model=job["model"],
-        thinking=job["level"],
-        worktree="%s/worktrees/%s-%s" % (home, a.repo, task),
-        branch=repo.get("branch", "{task}").format(task=task, date=datetime.date.today().strftime("%Y%m%d")),
-        base="origin/" + repo.get("default_branch", "main"),
-        brief=remote_dir + "/brief.md",
-        report=crew.posix(os.path.join(folder, "report.md")),
-        remote_report=remote_dir + "/report.md",
-        state_file=crew.posix(os.path.join(folder, "state.json")),
-        remote_state_file=remote_dir + "/state.json",
-        remote_dir=remote_dir,
-        started=crew.now(),
-        request=job["request"],
-        done_when=a.done,
-    )
+    return dict(name=job["name"], repo=a.repo, host=job["host"], session=SESSION, repo_path=absolute(repo["path"], home), task=task,
+                type=a.type or crew.load("model_routing.json").get("default"), model=job["model"], thinking=job["level"],
+                worktree="%s/worktrees/%s-%s" % (home, a.repo, task),
+                branch=repo.get("branch", "{task}").format(task=task, date=datetime.date.today().strftime("%Y%m%d")),
+                base="origin/" + repo.get("default_branch", "main"), brief=remote_dir + "/brief.md",
+                report=crew.posix(os.path.join(folder, "report.md")), remote_report=remote_dir + "/report.md",
+                state_file=crew.posix(os.path.join(folder, "state.json")), remote_state_file=remote_dir + "/state.json",
+                remote_dir=remote_dir, started=crew.now(), request=job["request"], done_when=a.done)
 
 
 def create_worktree(repo, meta):
     host, repo_path, worktree = meta["host"], meta["repo_path"], meta["worktree"]
     if not path_exists(host, repo_path + "/.git"):
-        raise Fail(
-            "repo",
-            "%s:%s is missing: run scripts/vps-setup.sh, or git clone %s %s on %s"
-            % (host, repo_path, repo["remote"], repo_path, host),
-        )
+        raise Fail("repo", "%s:%s is missing: run scripts/vps-setup.sh, or git clone %s %s on %s" % (host, repo_path, repo["remote"], repo_path, host))
     if path_exists(host, worktree):
         raise Fail("worktree", "%s:%s already exists" % (host, worktree))
     ssh(host, "git -C %s fetch --quiet origin" % shlex.quote(repo_path), "fetch")
-    crew.module("crew_worktree").escolher_ramo(
-        lambda *args: ssh(host, shlex.join(["git", "-C", repo_path, *args]), "worktree"), meta
-    )
-    ssh(
-        host,
-        "git -C %s worktree add -b %s %s %s"
-        % (shlex.quote(repo_path), shlex.quote(meta["branch"]), shlex.quote(worktree), shlex.quote(meta["base"])),
-        "worktree",
-    )
+    crew.module("crew_worktree").escolher_ramo(lambda *args: ssh(host, shlex.join(["git", "-C", repo_path, *args]), "worktree"), meta)
+    ssh(host, "git -C %s worktree add -b %s %s %s" % (shlex.quote(repo_path), shlex.quote(meta["branch"]), shlex.quote(worktree), shlex.quote(meta["base"])), "worktree")
     meta["base_sha"] = ssh(host, "git -C %s rev-parse HEAD" % shlex.quote(worktree), "worktree").strip()
 
 
 def upload(meta, home, context_block):
     host, folder = meta["host"], os.path.join(crew.STATE, meta["name"])
     os.makedirs(folder, exist_ok=True)
-    brief = crew.BRIEF.format(
-        home=home + "/home-repo", context_block=context_block, **dict(meta, report=meta["remote_report"])
-    )
+    brief = crew.BRIEF.format(home=home + "/home-repo", context_block=context_block, **dict(meta, report=meta["remote_report"]))
     brief = ASK_COMMAND.sub('python3 "%s/ask.py"' % meta["remote_dir"], brief)
     brief = TELL_COMMAND.sub('python3 "%s/ask.py" --para aviso' % meta["remote_dir"], brief)
     crew.write_text(os.path.join(folder, "brief.md"), brief)
@@ -349,24 +298,16 @@ def upload(meta, home, context_block):
     extension = absolute(STATE_DIR, home) + "/crew-state.ts"
     put(host, extension, crew.file_text(crew.EXTENSION))
     for name in re.findall(r'from "\./([^"]+)"', crew.file_text(crew.EXTENSION)):
-        put(
-            host,
-            os.path.dirname(extension) + "/" + name,
-            crew.file_text(os.path.join(os.path.dirname(crew.EXTENSION), name)),
-        )
+        put(host, os.path.dirname(extension) + "/" + name, crew.file_text(os.path.join(os.path.dirname(crew.EXTENSION), name)))
     return extension
-
-
-def atualizar_estado(meta):
-    text = ssh(meta["host"], "cat %s 2>/dev/null || true" % shlex.quote(meta["remote_state_file"]))
-    if text.strip():
-        mirror(meta["state_file"], text)
 
 
 def wait_idle(meta, pane, timeout):
     host, deadline = meta["host"], time.time() + timeout
     while True:
-        atualizar_estado(meta)
+        text = ssh(host, "cat %s 2>/dev/null || true" % shlex.quote(meta["remote_state_file"]))
+        if text.strip():
+            mirror(meta["state_file"], text)
         if crew.file_state(meta["state_file"]).get("state") == "idle":
             return
         if time.time() > deadline:
@@ -385,13 +326,7 @@ def start_pi(a, meta, home, extension):
     meta["pane"] = pane
     crew.write_meta(meta)
     launch = 'export PATH="%s/bin:$PATH" && "%s/bin/pi" --session-id %s --approve -e "%s" --model %s:%s'
-    crew.herdr(
-        "agent",
-        "pane",
-        "run",
-        pane,
-        launch % (crew_home, crew_home, meta["name"], extension, meta["model"], meta["thinking"]),
-    )
+    crew.herdr("agent", "pane", "run", pane, launch % (crew_home, crew_home, meta["name"], extension, meta["model"], meta["thinking"]))
     wait_idle(meta, pane, a.start_timeout)
     crew.send("prompt", pane, "Leia o arquivo %s e siga-o." % meta["brief"])
 
@@ -418,30 +353,19 @@ def spawn(a, job):
         meta["error"] = dict(step=e.step, error=e.error)
         crew.write_meta(meta)
         crew.emit("spawn_failed", name, step=e.step, error=e.error)
-        raise Fail(
-            e.step,
-            "%s (worktree %s:%s and state kept; fix and `close %s` before retrying)"
-            % (e.error, host, meta["worktree"], name),
-        ) from e
+        raise Fail(e.step, "%s (worktree %s:%s and state kept; fix and `close %s` before retrying)" % (e.error, host, meta["worktree"], name)) from e
     crew.emit("spawned", name, repo=a.repo, type=meta["type"], model="%s:%s" % (job["model"], job["level"]), host=host)
     crew.module("crew_worktree").avisar_do_ramo(meta)
     if not crew.watcher_alive() and os.environ.get("HERDR_PANE_ID"):
         crew.start_watcher(crew.my_pane("watch"))
-    return dict(
-        ok=True, watching=bool(os.environ.get("HERDR_PANE_ID")), **meta, **(dict(compactacao=aviso) if aviso else {})
-    )
+    return dict(ok=True, watching=bool(os.environ.get("HERDR_PANE_ID")), **meta, **(dict(compactacao=aviso) if aviso else {}))
 
 
 def cuidar_da_compactacao(host, home, job):
     compactacao = crew.module("crew_compactacao")
     corrige = job["model"] in compactacao.modelos_do_roteamento(crew.load("model_routing.json"))
     crew_home = absolute(CREW_HOME, home)
-    comando = 'python3 - --pi "%s/bin/pi" --cuidar "%s/pi-agent" %s %d' % (
-        crew_home,
-        crew_home,
-        shlex.quote(job["model"]),
-        corrige,
-    )
+    comando = 'python3 - --pi "%s/bin/pi" --cuidar "%s/pi-agent" %s %d' % (crew_home, crew_home, shlex.quote(job["model"]), corrige)
     resposta = ssh(host, comando, "compactacao", stdin=crew.file_text(compactacao.__file__))
     resultado = json.loads(resposta.strip().splitlines()[-1])
     return compactacao.mensagem(resultado, job["model"])
@@ -452,7 +376,7 @@ def workspace_tab(host, home, meta, herdr_bin):
     rotulo = crew.workspace_da(sessao)
     listed = herdr(host, "pane", "workspace", "list", sessao=sessao)
     workspace = None
-    for ws in listed.get("result", {}).get("workspaces", []) if isinstance(listed, dict) else []:
+    for ws in (listed.get("result", {}).get("workspaces", []) if isinstance(listed, dict) else []):
         if ws.get("label") == rotulo:
             workspace = ws["workspace_id"]
     if not workspace:
@@ -460,20 +384,6 @@ def workspace_tab(host, home, meta, herdr_bin):
         workspace = crew.find(made, ("workspace_id",))
     if not workspace:
         raise Fail("pane", "Herdr on %s did not return the id of the `%s` workspace" % (host, rotulo))
-    return herdr(
-        host,
-        "pane",
-        "tab",
-        "create",
-        "--workspace",
-        workspace,
-        "--cwd",
-        meta["worktree"],
-        "--label",
-        meta["name"],
-        "--no-focus",
-        *crew.os_dois("STATE_FILE", meta["remote_state_file"]),
-        *crew.os_dois("AGENT_NAME", meta["name"]),
-        *crew.os_dois("HERDR_BIN", herdr_bin),
-        sessao=sessao,
-    )
+    return herdr(host, "pane", "tab", "create", "--workspace", workspace, "--cwd", meta["worktree"], "--label", meta["name"], "--no-focus",
+                 *crew.os_dois("STATE_FILE", meta["remote_state_file"]), *crew.os_dois("AGENT_NAME", meta["name"]),
+                 *crew.os_dois("HERDR_BIN", herdr_bin), sessao=sessao)

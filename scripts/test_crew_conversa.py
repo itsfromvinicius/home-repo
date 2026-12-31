@@ -216,6 +216,7 @@ class EnvioConferido(ConversaCase):
         super().setUp()
         self.add_worker(state="idle", turns=7)
         self.enters = 0
+        self.inicio = self.clock.time()
         self.herdr.handlers["pane", "send-keys"] = self.perder_primeiro
 
     def perder_primeiro(self, step, *args):
@@ -231,12 +232,52 @@ class EnvioConferido(ConversaCase):
         self.assertTrue(self.tell()["ok"])
         self.assertEqual(self.herdr.sent.get("w4:p1"), ["[chief] oi"])
         self.assertEqual(self.enters, 2)
+        self.assertEqual(self.clock.time() - self.inicio, 2.5)
 
     def test_sem_confirmacao_nao_registra_envio(self):
-        self.herdr.handlers["pane", "send-keys"] = lambda *args: {}
+        instantes = []
+
+        def perder(step, *args):
+            instantes.append(self.clock.time() - self.inicio)
+            return {}
+
+        self.herdr.handlers["pane", "send-keys"] = perder
         with self.assertRaisesRegex(self.crew.Fail, "Enter"):
             self.tell()
         self.assertNotIn("told", self.kinds())
+        self.assertEqual(self.herdr.typed["w4:p1"], "[chief] oi")
+        self.assertEqual(instantes, [0.5, 2.0])
+        self.assertEqual(self.clock.time() - self.inicio, 3.5)
+
+    def test_contador_regrediu_nao_confirma(self):
+        def reiniciar(step, *args):
+            self.herdr.write_state("w4:p1", "idle", 1)
+            return {}
+
+        self.herdr.handlers["pane", "send-keys"] = reiniciar
+        with self.assertRaisesRegex(self.crew.Fail, "Enter"):
+            self.tell()
+
+    def test_primeira_volta_com_estado_incompleto(self):
+        caminho = self.herdr.state_files["w4:p1"]
+        self.crew.write_text(caminho, "{}")
+
+        def primeira_volta(step, *args):
+            self.enters += 1
+            self.herdr.pane_send_keys(step, *args)
+            self.herdr.write_state("w4:p1", "idle", 1)
+
+        self.herdr.handlers["pane", "send-keys"] = primeira_volta
+        self.assertTrue(self.tell()["ok"])
+        self.assertEqual(self.enters, 1)
+
+    def test_estado_incompleto_nao_confirma_nem_entra_na_fila(self):
+        caminho = self.herdr.state_files["w4:p1"]
+        self.crew.write_text(caminho, '{"state":""}')
+        estados = iter(["{}", '{"state":"idle","turns":0}'])
+        self.herdr.handlers["pane", "send-keys"] = lambda *args: self.crew.write_text(caminho, next(estados))
+        with self.assertRaisesRegex(self.crew.Fail, "Enter"):
+            self.tell()
         self.assertEqual(self.herdr.typed["w4:p1"], "[chief] oi")
 
     def test_volta_rapida_sem_ver_working(self):
@@ -250,10 +291,44 @@ class EnvioConferido(ConversaCase):
         self.assertEqual(self.enters, 1)
 
     def test_ocupado_avisa_da_fila(self):
+        self.add_worker(name="app-job", state="working")
+        self.herdr.handlers["pane", "send-keys"] = self.herdr.pane_send_keys
+        volta = self.crew.cmd_tell(types.SimpleNamespace(name="app-job", message="oi"))
+        self.assertEqual(volta["worker"], "app-job")
+        self.assertIn("fila", volta["note"])
+        self.assertEqual(self.clock.time() - self.inicio, 0.5)
+        self.assertEqual(self.herdr.sent["w4:p1"], ["[chief] oi"])
+
+    def test_answer_ocupado_vai_para_a_fila(self):
+        self.ask()
         self.add_worker(state="working")
         self.herdr.handlers["pane", "send-keys"] = self.herdr.pane_send_keys
-        self.assertIn("fila", self.tell()["note"])
-        self.assertEqual(self.herdr.sent["w4:p1"], ["[chief] oi"])
+        volta = self.crew.cmd_answer(types.SimpleNamespace(id="P1", answer="sim"))
+        self.assertIs(volta["delivered"], True)
+        self.assertIn("fila", volta["note"])
+        self.assertEqual(self.clock.time() - self.inicio, 0.5)
+
+    def test_pi_morto_com_painel_aberto(self):
+        self.crew.module("crew_causa").vivo = lambda pid: False
+        self.crew.write_text(self.herdr.state_files["w4:p1"], '{"state":"working","pid":123}')
+        with self.assertRaisesRegex(self.crew.Fail, "gone"):
+            self.tell()
+        self.assertFalse(self.herdr.typed)
+        self.assertEqual(self.enters, 0)
+
+    def test_remoto_confere_no_host_sem_consultar_pid_local(self):
+        self.add_worker(host="vps", remote_state_file="/tmp/worker remoto/state.json", state="working")
+        self.crew.module("crew_causa").vivo = lambda pid: False
+        estados = iter(["idle", "working"])
+
+        def ler(host, comando):
+            self.assertEqual((host, comando), ("vps", "cat '/tmp/worker remoto/state.json'"))
+            return json.dumps(dict(state=next(estados), pid=123))
+
+        self.crew.remote().ssh = ler
+        self.herdr.handlers["pane", "send-keys"] = self.herdr.pane_send_keys
+        self.assertIsNone(self.tell()["note"])
+        self.assertEqual(self.clock.time() - self.inicio, 1.0)
 
     def test_sessao_caida(self):
         self.herdr.panes["w4:p1"]["alive"] = False

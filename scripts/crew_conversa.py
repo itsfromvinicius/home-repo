@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 
 Fail = None
 crew = None
@@ -126,7 +127,9 @@ CAIU = "not delivered: the worker is closed or its Pi is gone"
 
 def estado(meta):
     if meta.get("host"):
-        crew.remote().atualizar_estado(meta)
+        remoto = crew.remote()
+        texto = remoto.ssh(meta["host"], shlex.join(["cat", meta["remote_state_file"]]))
+        remoto.mirror(meta["state_file"], texto)
     return crew.file_state(meta["state_file"])
 
 
@@ -144,13 +147,14 @@ def enviar(meta, texto, resposta=False):
     crew.send("prompt", painel, texto)
     if antes.get("state") == "working":
         return FILA
+    voltas = antes.get("turns", 0)
     for tentativa in range(2):
         if tentativa:
             crew.herdr("prompt", "pane", "send-keys", painel, "enter")
         for _ in range(3):
             crew.time.sleep(0.5)
             visto = estado(meta)
-            if visto.get("state") == "working" or visto.get("turns", 0) > antes.get("turns", 0):
+            if visto.get("state") == "working" or visto.get("turns", voltas) > voltas:
                 return None
     raise Fail("prompt", "Worker continua parado após dois Enter; confira o recado na caixa do painel.")
 
