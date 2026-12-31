@@ -202,7 +202,7 @@ function verPost(p) {
   p.comentarios.forEach((c, i) => {
     const origem = c.origem === 'manual' ? 'Tela manual' : 'versão ' + c.versao
     const alvo = c.trecho || {imagem: 'imagem'}[c.alvo] || 'post inteiro'
-    t.push(el('div', 'p', el('div', 'nota', [el('small', '', (i + 1) + ' · ' + origem + ' · ' + alvo), el('div', '', c.comentario)])))
+    t.push(el('div', 'p', el('div', 'nota', [el('small', '', (i + 1) + ' · ' + origem + ' · ' + alvo), el('div', '', c.so_imagem ? '(só imagem)' : c.comentario)])))
   })
   return t
 }
