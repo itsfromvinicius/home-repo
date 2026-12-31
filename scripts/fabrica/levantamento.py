@@ -10,7 +10,7 @@ from scripts.freios import saida_utf8
 from scripts.freios.github_api import corpos_em_ordem
 
 FLUXOS = ("agent-implement.yml", "agent-implement-pr.yml", "agent-review.yml", "agent-update-branch.yml")
-FALHOU = ("failure", "startup_failure")
+FALHOU = ("failure", "startup_failure", "cancelled")
 CAMPOS = "databaseId,createdAt,headBranch,headSha,conclusion"
 CAMPOS_DA_PR = "number,headRefOid,labels,body"
 USO = "Anota causa e destino das execuções da Fábrica que falharam. Só lê: não repete, não etiqueta, não abre issue."
