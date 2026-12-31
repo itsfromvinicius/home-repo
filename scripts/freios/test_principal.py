@@ -95,8 +95,8 @@ class TesteDoPrincipal(unittest.TestCase):
         self.assertNotIn(principal.testes, principal.NO_COMMIT)
         texto = (RAIZ_PADRAO / ".github/workflows/freios.yml").read_text(encoding="utf-8")
         self.assertIn("freios.py --tudo --sem-testes", texto)
-        self.assertIn("parte: [1, 2, 3, 4]\n", texto)
-        self.assertIn("PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", texto)
+        self.assertIn("parte: [1, 2, 3, 4, 5]\n", texto)
+        self.assertIn("PARTE: ${{ matrix.parte }}/5\n        run: python -m unittest scripts.freios.partes\n", texto)
 
     def test_o_modo_push_nao_existe_mais(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

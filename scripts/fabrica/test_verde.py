@@ -9,6 +9,7 @@ from scripts.freios.github_api import registro_datado
 
 class Verde(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         self.pr = regra.Pr("Door: two-way", HEAD, arquivos=["docs/x.md"])
         self.api = GitHub()
         self.api.pr["user"]["login"] = REPO.split("/")[0]
@@ -40,8 +41,16 @@ class Verde(unittest.TestCase):
             self.pr.corpo = porta
             self.conferir(False, "Door")
 
+    def test_door_do_cartao_repetida_no_merge_danger_da_1185(self):
+        self.pr.corpo = "## Para decidir\n- **Door:** two-way\n\n## Merge Danger\n\n**Door:** two-way"
+        self.conferir(True)
+        for outra in ("", "one-way", "talvez", "TWO-WAY"):
+            with self.subTest(outra=outra):
+                self.pr.corpo = f"- **Door:** two-way\n**Door:** {outra}"
+                self.conferir(False, "Door")
+
     def test_one_way_so_com_sim_oficial_do_head(self):
-        self.pr.corpo = "Door: one-way"
+        self.pr.corpo = "Door: one-way\n**Door:** one-way"
         motivo = "one-way: falta o Sim do dono neste head"
         pedido = registro(HEAD)["body"].replace("pessoa: não", "pessoa: sim\nSim do dono: autorizo")
         oficial = "Registro de revisão independente\n\n" + pedido
@@ -57,7 +66,7 @@ class Verde(unittest.TestCase):
         revisao = dict(registro(HEAD), body=oficial, commit_id=HEAD)
         self.pr.registros = [registro_datado(revisao)]
         self.conferir(True)
-        self.api.pr["body"] = self.api.pr["body"].replace("Door:** two-way", "Door:** one-way")
+        self.api.pr["body"] = self.api.pr["body"].replace("Door:** two-way", "Door:** one-way") + "\nDoor: one-way"
         antigo = "c" * 40
         anterior = dict(revisao, commit_id=antigo, body=oficial.replace(HEAD, antigo))
         achado = dict(registro(HEAD, achado="x"), commit_id=HEAD, submitted_at="2027-01-02T00:00:00Z")
@@ -76,7 +85,7 @@ class Verde(unittest.TestCase):
             self.pr.etiquetas = {nome}
             self.conferir(False, nome)
         self.pr.etiquetas = set()
-        for corpo in ("", "Door: one-way\nDoor: one-way", "Door: one-way\nDoor: two-way"):
+        for corpo in ("", "Door: one-way\nDoor:", "Door: one-way\nDoor: two-way"):
             self.pr.corpo = corpo
             self.conferir(False, "Door")
 
@@ -150,7 +159,7 @@ class Verde(unittest.TestCase):
         with patch.object(self.api, "pedir", side_effect=ler):
             leituras = iter([original, editada, original])
             self.assertFalse(self.auto())
-            leituras = iter([original, editada, editada])
+            leituras = iter([original, editada, editada, editada])
             self.assertIn("--auto", self.auto())
 
     def test_antiga_com_clean_atual_arma(self):

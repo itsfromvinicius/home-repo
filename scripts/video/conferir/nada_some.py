@@ -35,7 +35,7 @@ class Lista:
 
 
 def trios(formas):
-    return [tuple(formas[i:i + 3]) for i in range(len(formas) - 2)]
+    return [tuple(formas[i : i + 3]) for i in range(len(formas) - 2)]
 
 
 def indice_dos_trios(fluxo):
@@ -48,7 +48,7 @@ def indice_dos_trios(fluxo):
 def sequencia_inteira(alvo, fluxo):
     n = len(alvo)
     for i in range(len(fluxo) - n + 1):
-        if fluxo[i:i + n] == alvo:
+        if fluxo[i : i + n] == alvo:
             return 1.0, i
     return 0.0, None
 
@@ -81,12 +81,20 @@ def presenca_da_entrada(lista, entrada, alvo, fluxo):
 
 
 def onde_na_edicao(fala):
-    return f"{mmss(fala['de'])} no corte aprovado" if isinstance(fala.get("de"), (int, float)) else "sem tempo no corte aprovado"
+    return (
+        f"{mmss(fala['de'])} no corte aprovado"
+        if isinstance(fala.get("de"), (int, float))
+        else "sem tempo no corte aprovado"
+    )
 
 
 def onde_da_solta(solta):
     original = solta.get("original") or {}
-    return f"{mmss(original['de'])} no original" if isinstance(original.get("de"), (int, float)) else "sem tempo no original"
+    return (
+        f"{mmss(original['de'])} no original"
+        if isinstance(original.get("de"), (int, float))
+        else "sem tempo no original"
+    )
 
 
 def rotulo_da_fala(fala):
@@ -144,12 +152,12 @@ def conferir_lista(c, lista, removidos, fluxo):
 
 
 def conferir_leitor(c, aprovado):
-    c.rel.trava(GRUPO, NOME_DO_LEITOR, aprovado.problemas, "toda entrada do aprovado.json tem fonte que existe, e as falas da edição aprovada estão congeladas")
-
-
-def conferir_nada_some(c, ouvido, aprovado):
-    conferir_leitor(c, aprovado)
-    conferir_listas(c, ouvido, aprovado)
+    c.rel.trava(
+        GRUPO,
+        NOME_DO_LEITOR,
+        aprovado.problemas,
+        "toda entrada do aprovado.json tem fonte que existe, e as falas da edição aprovada estão congeladas",
+    )
 
 
 def conferir_listas(c, ouvido, aprovado):
@@ -157,5 +165,7 @@ def conferir_listas(c, ouvido, aprovado):
     if aprovado.falas:
         conferir_lista(c, Lista(aprovado.falas, "falas", rotulo_da_fala), removidos, fluxo)
     else:
-        c.rel.sem_medida(GRUPO, NOME_DAS_FALAS, "as falas da edição aprovada ainda não estão congeladas (conferir --congelar)")
+        c.rel.sem_medida(
+            GRUPO, NOME_DAS_FALAS, "as falas da edição aprovada ainda não estão congeladas (conferir --congelar)"
+        )
     conferir_lista(c, Lista(aprovado.soltas, "soltas", rotulo_da_solta, aprovado.ouvidas), removidos, fluxo)

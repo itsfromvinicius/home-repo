@@ -18,7 +18,8 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` lê todas as issues abertas com ela | comentário em cada uma, e depois `agent:implement` (fácil), `needs-a-human` (decisão ou resposta necessária), [Etapa pedida](#etapa-pedida) (`requested-step`) ou fechada (repetida) |
+| `agent:explore` na issue | `agent-explore.yml` faz triagem | pesquisa, [etapa](#etapa-pedida), implementação, pergunta ou duplicata |
+| `agent:research` na issue | `agent-research.yml` investiga | evidência e limites em `etapa/N` |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -58,14 +59,14 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Cada PR parada tem uma nota do bot com motivo, responsável e próxima ação. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
 - `estado.py` põe o novo estado antes de retirar o anterior. Só o atualizador com conflito confirmado troca `agent:blocked` por trabalho. Depois pede revisão ou explica a parada. Nunca retira `needs-a-human`.
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
-- No caso comum, o Registro não exige formulário completo nem parecer. A revisão é condição para armar a mescla. Com FINDINGS, há um conserto e uma conferência. Se falhar, o chief confere o log.
+- No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [um conserto e uma conferência na mesma PR](agents/conserto-na-pr.md).
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Caminhos que o agente não pode abrir exigem revisão manual.
 - Para registrar o sim no parecer oficial, o chief usa `python -m scripts.freios.registrar_na_pr revisao` com os argumentos usuais da PR e do head, mais `--exige-pessoa sim --sim-do-dono "palavras do dono" --publicar`. Não vale em comentário de issue, corpo, etiqueta ou outro SHA. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
 ## Etapa pedida
 
-Com `agent:explore`, pesquise, compare, meça ou prototipe sem implementar. Mock e entrevista só esperam o dono se dependerem de resposta. A [pesquisa por pedido](fabrica-pesquisa.md) descarta fotos da etapa e isola recusas. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja `ETAPA.md` e abra `prototipo.html` em cópia local.
+Use `agent:research` para pesquisar sem implementar. Para triagem, medir ou prototipar, use `agent:explore`. Mock e entrevista só esperam o dono se dependerem de resposta. A [pesquisa por pedido](fabrica-pesquisa.md) descarta fotos da etapa e isola recusas. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja `ETAPA.md` e abra `prototipo.html` em cópia local.
 
 A issue recebe o link e **Aprendizado:** “nenhuma” se nada mudar. Produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e o ramo. Estudo fora de docs.
 
@@ -98,9 +99,10 @@ Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. 
 - **Último commit até entrar:** da data do commit do head até o merge.
 - Execução criada antes do período fica de fora, mesmo que rode dentro dele. Cada execução e cada PR custam ao menos uma chamada à API: prefira um dia por vez.
 
-## Retro diária sem modelo
+## Relatórios sem modelo
 
-O comando `python -m scripts.fabrica retro` lê um arquivo local e mostra as esperas por entrega. Veja o [formato da entrada e o exemplo de uso](agents/retro-diaria.md).
+- [`retro`](agents/retro-diaria.md): esperas por entrega.
+- [`retrabalho`](agents/retrabalho.md): quanto do trabalho volta.
 
 ## Nomes globais de cada repositório
 

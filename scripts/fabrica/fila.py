@@ -5,7 +5,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from scripts.fabrica import achado, entrada, estado, porteiro
+from scripts.fabrica import achado, divisao, entrada, estado, porteiro
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -84,8 +84,9 @@ def pode_pedir(cliente):
     return consultar
 
 
-def issues_com(cliente, marca):
-    caminho = f"repos/{cliente.repositorio}/issues?state=open&labels={marca}&per_page=100"
+def issues_com(cliente, marca, *, incluir_fechadas=False):
+    filtro = "all" if incluir_fechadas else "open"
+    caminho = f"repos/{cliente.repositorio}/issues?state={filtro}&labels={marca}&per_page=100"
     return {i["number"]: i for i in entrada.paginas(caminho) if "pull_request" not in i}
 
 
@@ -106,10 +107,10 @@ def implementacao_ativa(eventos):
         if evento["event"] != "labeled":
             continue
         marca = evento["label"]["name"]
-        if marca in (IMPLEMENTAR, "agent:explore"):
+        if marca == IMPLEMENTAR or marca in estado.PEDIDOS:
             ultimo_pedido = marca
         if marca == ATIVA:
-            ativa = ultimo_pedido != "agent:explore"
+            ativa = ultimo_pedido not in estado.PEDIDOS
     return ativa
 
 
@@ -138,7 +139,11 @@ def livres(cliente, fila, lugares):
             continue
         bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
         soltas = all(issue["state"] == "closed" for issue in bloqueios)
-        if soltas and achado.na_fila(cliente, pedido)[0] == achado.PRONTO:
+        if (
+            soltas
+            and divisao.livre(cliente, pedido.corpo, pedido.numero, bloqueios)
+            and achado.na_fila(cliente, pedido)[0] == achado.PRONTO
+        ):
             numeros.add(pedido.numero)
     return numeros
 
@@ -253,7 +258,7 @@ def main(ambiente, comando):
     lugares = pressao(prs, implementacoes, conserto_ligado) if fila else 0
     if numero is None and lugares:
         teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
-        usadas = entrada.execucoes_de_hoje(cliente.repositorio, fila_ligada=True)
+        usadas = entrada.execucoes_de_hoje(cliente.repositorio, True, teto, lugares)
         lugares = min(lugares, max(0, teto - usadas))
     livres_agora = livres(cliente, fila, lugares)
     print(

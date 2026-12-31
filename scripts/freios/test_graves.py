@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.freios.github_api import registro_datado
+from scripts.freios.github_api import corpos_em_ordem, registro_datado
+from scripts.freios.registro_da_pr import Pr, decidir
 from scripts.freios.graves import grave, sim_registrado
 from scripts.freios.test_registrar_na_pr import HEAD, REVISAO_ARGS, ClienteFalso, rodar
 
@@ -41,6 +42,38 @@ class Graves(unittest.TestCase):
         self.assertFalse(self.autorizado(self.revisao("--exige-pessoa", "não", nota=nota)))
         self.assertTrue(self.autorizado(self.revisao(*sim, nota=nota)))
 
+    def test_correcao_do_registro_so_veta_a_versao_indicada(self):
+        revisao = dict(body=self.revisao("--exige-pessoa", "não"), author_association="OWNER", commit_id=HEAD)
+        for sha, autor, libera in (
+            (HEAD, "OWNER", False),
+            (HEAD[:7].upper(), "OWNER", False),
+            ("0" * 40, "OWNER", True),
+            (HEAD, "NONE", True),
+        ):
+            with self.subTest(sha=sha, autor=autor):
+                nota = dict(body=f"Correção do registro em `{sha}`: achado aberto", author_association=autor)
+                registros = corpos_em_ordem([nota, dict(revisao, submitted_at="agora")])
+                ok, motivo = decidir(Pr("Door: two-way", HEAD, registros=registros, arquivos=["docs/x.md"]))
+                self.assertEqual(ok, libera, motivo)
+                if not libera:
+                    self.assertIn("correção do registro", motivo)
+
+    def test_comentario_comum_nao_esconde_correcao_do_dono(self):
+        comum = dict(body="Conferi a documentação.", author_association="MEMBER")
+        veto = dict(body=f"Correção do registro em {HEAD}: achado aberto", author_association="OWNER")
+        for notas in ([comum, veto], [veto, comum]):
+            pr = Pr("Door: two-way", HEAD, registros=corpos_em_ordem(notas), arquivos=["docs/x.md"])
+            ok, motivo = decidir(pr)
+            self.assertFalse(ok, motivo)
+            self.assertIn("correção do registro", motivo)
+
+    def test_sha_fora_da_primeira_linha_nao_corrige_o_registro(self):
+        for texto in (f"Correção do registro em {'0' * 40}\nOutra versão: {HEAD}", f"Sem correção do registro: {HEAD}"):
+            nota = dict(body=texto, author_association="OWNER")
+            pr = Pr("Door: two-way", HEAD, registros=corpos_em_ordem([nota]), arquivos=["docs/x.md"])
+            ok, motivo = decidir(pr)
+            self.assertTrue(ok, motivo)
+
     def test_cada_campo_do_cabecalho_e_unico(self):
         corpo = self.revisao("--muda-produto", "não", "--exige-pessoa", "sim", "--sim-do-dono", "de acordo")
         self.assertTrue(self.autorizado(corpo))
@@ -71,6 +104,8 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/laco.py",
             "scripts/fabrica/porteiro.py",
             "scripts/fabrica/entrada.py",
+            "scripts/fabrica/cota_etapa.py",
+            "scripts/fabrica/selecao.py",
             "scripts/fabrica/atualiza_pr.py",
             "scripts/fabrica/apoio_atualiza_pr.py",
             "scripts/fabrica/registro_do_revisor.py",
@@ -86,6 +121,7 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/fila.py",
             "scripts/fabrica/achado.py",
             "scripts/fabrica/atualiza_git.py",
+            "scripts/fabrica/atualiza_aviso.py",
         ):
             self.assertTrue(grave([nome]), nome)
         for nome in (

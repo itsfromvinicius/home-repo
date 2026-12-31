@@ -145,14 +145,14 @@ class Inventario(unittest.TestCase):
             "previous_filename": "docs/antes.md",
         }
 
-    def conferir(self, arquivos, quantidade=1):
+    def conferir(self, arquivos, quantidade=1, anterior=None):
         pr = {"number": 1, "base": {"sha": self.base}, "head": {"sha": self.head}}
         with (
             mock.patch.object(entrada, "gh", return_value=dict(pr, changed_files=quantidade)),
             mock.patch.object(entrada, "paginas", return_value=arquivos),
             mock.patch.object(entrada, "PASTA", self.fluxo.parent),
         ):
-            return entrada.revisao_manual("dono/repo", pr, "agent:review")
+            return entrada.revisao_manual("dono/repo", dict(pr, base=dict(sha=anterior or self.base)), "agent:review")
 
     def test_ramo_atrasado_e_lista_do_head(self):
         self.assertIsNone(self.conferir([self.arquivo]))
@@ -171,8 +171,12 @@ class Inventario(unittest.TestCase):
         self.assertIn("manual", self.conferir([{"filename": PROGRAMA}]) or "")
 
     def test_erro_da_api_e_base_do_evento_desatualizada(self):
-        with mock.patch.object(entrada, "paginas", side_effect=subprocess.CalledProcessError(1, "gh")):
-            self.assertIn("manual", entrada.revisao_manual("dono/repo", {"number": 1}, "agent:review"))
+        with (
+            mock.patch.object(entrada, "paginas", side_effect=subprocess.CalledProcessError(1, ["gh", "api"])),
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            entrada.revisao_manual("dono/repo", {"number": 1}, "agent:review")
+        self.assertIsNone(self.conferir([self.arquivo], anterior=self.git("rev-parse", "HEAD^")))
         self.base = self.git("rev-parse", "HEAD^")
         self.assertIn("manual", self.conferir([self.arquivo]) or "")
 

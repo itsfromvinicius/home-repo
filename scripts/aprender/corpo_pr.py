@@ -77,8 +77,8 @@ def _risco_com_cartao(linhas, corpo):
     if faltas:
         raise Invalido("; ".join(faltas))
     for rotulo in ("Door", "Blast Radius"):
-        if len(md.valores_de(textos, rotulo)) > 1:
-            raise Invalido(f"o cartão repete a linha {rotulo} num subtítulo")
+        if len(md.valores_distintos(textos, rotulo)) > 1:
+            raise Invalido(f"a linha {rotulo} difere no subtítulo; use o mesmo valor do cartão")
     _campos_do_risco(linhas, ROTULOS[-1:])
     return CAMPO_NO_CARTAO
 

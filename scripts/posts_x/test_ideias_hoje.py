@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from . import conta, ideias, ideias_hoje, outras, saiu
+from . import conta, ideias, ideias_hoje, outras, rascunho_ideia, revisar, saiu
 
 
 class Hoje(unittest.TestCase):
@@ -92,6 +92,106 @@ class Hoje(unittest.TestCase):
         self.assertEqual(segunda["publicadas"][-1]["link"], "")
         aprovadas = ideias.consultar(self.pasta, {"acao": "aprovadas"})
         self.assertEqual([x["id"] for x in aprovadas["ideias"]], ["a"])
+
+    def test_abrir_publicadas_nao_dispara_preparo(self):
+        dados = outras._despachar(self.pasta, {"acao": "publicadas"})
+        self.assertEqual(dados, {"publicadas": [], "total": 0})
+
+    def test_preparo_devolve_409_com_o_aviso_do_escritor_e_a_tentativa(self):
+        class Pagina:
+            def _json(self, status, dados):
+                return status, dados
+
+        ident = ideias.anotar(self.pasta, "Lua azul")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+        motivo = "Sem cota para escrever. Tente mais tarde."
+        with (
+            patch.object(outras, "_pedido", return_value={"acao": "preparar", "id": ident}),
+            patch.object(rascunho_ideia, "_pedir", side_effect=rascunho_ideia.AvisoDoEscritor(motivo)),
+        ):
+            status, dados = outras._caixa(Pagina(), self.pasta, True)
+        self.assertEqual(status, 409)
+        (falha,) = self.ler()["falhas"]
+        self.assertEqual(dados, {"falha": falha})
+        self.assertEqual(falha["motivo"], motivo)
+        self.assertTrue(falha["tentativa"])
+
+    def test_com_um_escritor_ocupado_resta_uma_vaga(self):
+        def conferir_vagas(*_):
+            vagas = rascunho_ideia.ESCRITAS
+            self.assertTrue(vagas.acquire(blocking=False))
+            try:
+                extra = vagas.acquire(blocking=False)
+                if extra:
+                    vagas.release()
+                self.assertFalse(extra)
+            finally:
+                vagas.release()
+            return "Moon"
+
+        ident = ideias.anotar(self.pasta, "Lua")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+        with patch.object(rascunho_ideia, "_pedir", side_effect=conferir_vagas) as pedir:
+            rascunho_ideia.preparar(self.pasta, ident)
+        pedir.assert_called_once()
+
+    def test_falha_identifica_a_ideia_e_so_repete_com_o_token_atual(self):
+        ident = ideias.anotar(self.pasta, "Lua azul")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+
+        def tentar(repetir=None):
+            return outras._despachar(self.pasta, {"acao": "preparar", "id": ident, "repetir": repetir})
+
+        with patch.object(rascunho_ideia, "_pedir", side_effect=[OSError(), "", "Blue moon"]) as escrever:
+            anterior = None
+            for n in (1, 2):
+                with self.assertRaises(rascunho_ideia.FalhaPreparo):
+                    tentar(anterior)
+                (erro,) = self.ler()["falhas"]
+                self.assertEqual((erro["id"], erro["titulo"]), (ident, "Lua azul"))
+                self.assertEqual(erro["motivo"], "Falha ao preparar rascunho.")
+                self.assertEqual(self.ler()["preparar"], [])
+                with self.assertRaises(rascunho_ideia.FalhaPreparo):
+                    tentar(anterior)
+                self.assertEqual(escrever.call_count, n)
+                anterior = erro["tentativa"]
+            tentar(anterior)
+            self.assertEqual(self.ler()["falhas"], [])
+            self.assertEqual(len(revisar.ler(self.pasta)["posts"]), 1)
+
+    def test_recupera_resposta_sem_chamar_escritor_de_novo(self):
+        ident = ideias.anotar(self.pasta, "Lua branca")
+        ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+        for erro in (SystemExit, OSError):
+            with self.subTest(erro=erro), patch.object(rascunho_ideia, "_pedir", return_value="First moon") as escrever:
+                with patch.object(revisar, "gravar", side_effect=erro), self.assertRaises(erro):
+                    rascunho_ideia.preparar(self.pasta, ident)
+                if erro is SystemExit:
+                    self.assertEqual(self.ler()["preparar"], [ident])
+                    escrever.assert_called_once()
+                else:
+                    escrever.assert_not_called()
+                    (falha,) = self.ler()["falhas"]
+                    rascunho_ideia.preparar(self.pasta, ident, falha["tentativa"])
+                    escrever.assert_not_called()
+        (post,) = revisar.ler(self.pasta)["posts"]
+        self.assertEqual(post["versoes"][0]["texto"], "First moon")
+
+    def test_preparo_exige_aceite_e_preserva_cada_origem(self):
+        for ident in ("b", "a", "c"):
+            self.ideia(ident, "Céu")
+        ideias._gravar(self.pasta, self.caixa)
+        with patch.object(rascunho_ideia, "_pedir", side_effect=["Moon", "Sun", "Star"]) as escrever:
+            for ident in (None, "ausente", "b"):
+                with self.assertRaises(ValueError):
+                    rascunho_ideia.preparar(self.pasta, ident)
+            escrever.assert_not_called()
+            for ident in self.caixa:
+                ideias.decidir(self.pasta, {"acao": "aprovar", "id": ident})
+                rascunho_ideia.preparar(self.pasta, ident)
+                rascunho_ideia.preparar(self.pasta, ident)
+        posts = revisar.ler(self.pasta)["posts"]
+        self.assertEqual([(p["id"], p["ideia_id"]) for p in posts], [(i, i) for i in self.caixa])
 
     def test_ideias_sem_assunto_nao_disputam_a_mesma_vaga(self):
         for frase in ("Gaivota de cartolina", "Relógio de areia azul", "Escada para o telhado"):

@@ -1,8 +1,10 @@
 import json
 import unittest
+from unittest import mock
 
-from scripts.mutar import aqui, fatias
+from scripts.mutar import aqui, fatias, js_stryker, processos, relatorio
 from scripts.mutar.apoio_de_teste_mutar import Repo
+from scripts.mutar.pedido import Pedido
 
 
 def mutante(linha, estado):
@@ -23,6 +25,11 @@ def parte(mutantes, problemas=()):
 
 
 class Fatias(Repo):
+    def test_indice_da_maquina_tem_de_existir(self):
+        for fatia in ((0, -1), (0, 0), (-1, 2), (2, 2), (3, 2)):
+            with self.subTest(fatia=fatia), self.assertRaisesRegex(ValueError, "fatia"):
+                aqui.Limites(fatia=fatia)
+
     def test_uma_maquina_para_mudanca_pequena_e_no_maximo_quatro(self):
         for linhas, quantas in ((1, 1), (4, 1), (5, 2), (14, 4), (400, 4)):
             self.assertEqual(fatias.quantas_maquinas({"m.py": set(range(linhas)), "n.mjs": set(range(99))}), quantas)
@@ -48,6 +55,27 @@ class Fatias(Repo):
         item = self.juntar(*partes, maquinas=3)["arquivos"][0]
         self.assertEqual(item["nas_linhas"], 3)
         self.assertEqual(item["repeticao"], {"sobreviventes": 2, "testes": ["test_porta.py"]})
+
+    def test_parcial_continua_reprovado_sem_creditar_o_cortado(self):
+        corte = parte([mutante(1, "nao_rodado")], ["PARCIAL: prazo interno"])
+        for dados in (corte, self.juntar(parte([mutante(1, "morto")]), corte)):
+            self.assertEqual(relatorio.codigo_de_saida(dados), 1)
+            self.assertIn("REPROVADO: PARCIAL", relatorio.texto(dados))
+            self.assertNotIn("APROVADO", relatorio.texto(dados))
+        self.assertIn("Nota parcial: 1 de 1 mortos", relatorio.texto(dados))
+
+    def test_prazo_no_stryker_nao_deixa_nota_cheia_nem_depois_de_juntar(self):
+        pedido = Pedido(self.raiz, self.raiz, "m.js", {1}, "node --test", 30)
+        with mock.patch.object(processos, "rodar", return_value=[processos.Feito(None, 1, "")]):
+            _, mutantes = js_stryker.mutar(pedido)
+        self.assertEqual(mutantes, [])
+        corte = parte(mutantes, pedido.problemas)
+        dados = self.juntar(corte, parte([mutante(1, "morto")]))
+        for rel in (corte, dados):
+            self.assertIn("REPROVADO: PARCIAL: prazo interno", relatorio.texto(rel))
+            self.assertNotIn("Nota:", relatorio.texto(rel))
+            self.assertEqual(relatorio.codigo_de_saida(rel), 1)
+        self.assertIn("Nota parcial: 1 de 1 mortos", relatorio.texto(dados))
 
     def test_maquina_sem_relatorio_reprova(self):
         dados = self.juntar(parte([mutante(1, "morto")]))

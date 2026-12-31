@@ -10,6 +10,7 @@ from scripts.coletor import candidatos_x, guarda, leitor_vps, selecao_x, sugesto
 TETO_DO_DIA = 10
 VALE = timedelta(hours=24)
 AVISA_A_PARTIR_DAS = 8
+VALIDADE_NA_ABA = timedelta(hours=24)
 NAO_SERVE_QUE_TIRA = 3
 
 
@@ -117,21 +118,29 @@ def rascunhar(persona, agora, perguntar=None):
     return entraram
 
 
+def _depois_do_aviso(item, anterior):
+    try:
+        return guarda.momento(item["rascunhado_em"]) > guarda.momento(anterior["quando"])
+    except (KeyError, ValueError, AttributeError):
+        return True
+
+
 def avisar(persona, agora):
     pasta = guarda.pasta_privada(persona / "robo-coleta")
     local = leitor_vps.dia_dele(persona, agora)
     if local.hour < AVISA_A_PARTIR_DAS:
         return 0
-    frescos = [
-        i["id"]
+    frescos = {
+        i["id"]: i
         for dia in (local.date() - timedelta(days=1), local.date())
         for i in _do_dia(pasta, dia.isoformat())["sininho"]
-        if guarda.momento(i["publicado_em"]) + VALE >= agora
-    ]
-    avisados = set(leitor_vps._ler_json(pasta / "aviso.json").get("avisados", []))
-    novos = [numero for numero in frescos if numero not in avisados]
+        if guarda.momento(i["publicado_em"]) + VALIDADE_NA_ABA > agora
+    }
+    anterior = leitor_vps._ler_json(pasta / "aviso.json")
+    avisados = set(anterior.get("avisados", []))
+    novos = [n for n, item in frescos.items() if n not in avisados and _depois_do_aviso(item, anterior)]
     if novos:
-        aviso = {"quando": agora.isoformat(), "ids": novos, "avisados": frescos}
+        aviso = {"quando": agora.isoformat(), "ids": novos, "avisados": list(frescos)}
         guarda.trocar(pasta / "aviso.json", json.dumps(aviso, indent=1))
     return len(novos)
 

@@ -135,6 +135,8 @@ def decidir(pasta, pedido):
         if not ideia:
             raise ValueError("ideia indisponível")
         _mudar(ideia, acao, tentativa)
+        if acao == "aprovar":
+            ideia["preparar"] = True
         _gravar(pasta, caixa)
     return {"estado": ideia["estado"]}
 

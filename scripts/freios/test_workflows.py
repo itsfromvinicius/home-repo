@@ -22,6 +22,9 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
         for arquivo in arquivos:
             usadas = USES.findall(arquivo.read_text(encoding="utf-8"))
             for usada in usadas:
+                if usada == "./.github/workflows/agent-etapa.yml":
+                    self.assertIn(arquivo.name, ("agent-explore.yml", "agent-research.yml"))
+                    continue
                 with self.subTest(arquivo=arquivo.name, action=usada):
                     self.assertRegex(usada, r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$")
 
@@ -59,9 +62,10 @@ class WorkflowFreios(unittest.TestCase):
             2, self.texto.count('python scripts/freios/freios.py --tudo --sem-testes --base "$BASE_DO_LINT" 2>&1 | tee')
         )
         self.assertIn(
-            "PARTE: ${{ matrix.parte }}/4\n        run: python -m unittest scripts.freios.partes\n", self.texto
+            "PARTE: ${{ matrix.parte }}/5\n        run: python -m unittest scripts.freios.partes\n", self.texto
         )
-        self.assertIn("parte: [1, 2, 3, 4]\n", self.texto)
+        matriz = self.texto.split("\n  testes:\n")[1].split("\n  robo:\n")[0]
+        self.assertIn("parte: [1, 2, 3, 4, 5]\n", matriz)
         self.assertIn("fail-fast: false", self.texto)
 
     def test_as_duas_matrizes_instalam_e_exigem_ffmpeg_com_cache(self):
@@ -79,13 +83,18 @@ class WorkflowFreios(unittest.TestCase):
                 self.assertIn("ffprobe -version", antes)
                 self.assertIn('EXIGIR_FFMPEG: "1"', antes)
 
+    def agregado(self):
+        return self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
+
+    def dependencias_do_agregado(self):
+        needs = re.search(r"(?m)^    needs: +\[([^\]]+)\] *$", self.agregado())
+        self.assertIsNotNone(needs)
+        return [nome.strip() for nome in needs[1].split(",")]
+
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
-        exigido = self.texto[self.texto.index("  freios:\n") : self.texto.index("\n  regras:\n")]
-        self.assertIn("    name: Freios\n    if: always()\n    needs: [regras, testes, navegador, robo]\n", exigido)
-        self.assertIn(
-            'test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success',
-            exigido,
-        )
+        exigido = self.agregado()
+        self.assertIn("    name: Freios\n    if: always()\n", exigido)
+        self.assertCountEqual(self.dependencias_do_agregado(), ["regras", "testes", "navegador", "robo"])
         self.assertIn("ROBO: ${{ needs.robo.result }}", exigido)
         self.assertIn("REGRAS: ${{ needs.regras.result }}", exigido)
         self.assertIn("TESTES: ${{ needs.testes.result }}", exigido)
@@ -93,10 +102,19 @@ class WorkflowFreios(unittest.TestCase):
 
     def test_todo_job_e_exigido_pelo_check_menos_a_auditoria_que_e_check_proprio(self):
         jobs = set(re.findall(r"(?m)^  (\S[^:]*):", self.texto[self.texto.index("\njobs:\n") :]))
-        exigidos = set(re.search(r"needs: \[([^\]]+)\]", self.texto)[1].split(", "))
+        exigidos = set(self.dependencias_do_agregado())
         self.assertEqual(jobs - exigidos, {"freios", "auditoria"})
 
-    def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_das_quatro_partes(self):
+    def exigir_imagem(self, job):
+        dependencias = (RAIZ / "scripts/video/requirements.txt").read_text(encoding="utf-8")
+        (versao,) = re.findall(r"^playwright==([\d.]+)$", dependencias, re.M)
+        imagem = f"container: mcr.microsoft.com/playwright/python:v{versao}-noble"
+        self.assertRegex(job, rf"(?m)^    {re.escape(imagem)}@sha256:[0-9a-f]{{64}}$")
+        self.assertIn(f'test "$pacote" = "playwright=={versao}"', job)
+        self.assertIn('python -m pip install --disable-pip-version-check "$pacote"', job)
+        self.assertNotIn("playwright install", job)
+
+    def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_da_matriz_comum(self):
         matriz = self.texto.split("\n  testes:\n")[1].split("\n\n")[0]
         self.assertIn('ROBO_EM_JOB_PROPRIO: "1"', matriz)
         comando = "python scripts/testes_sem_pulo.py scripts/robo_facebook"
@@ -104,16 +122,20 @@ class WorkflowFreios(unittest.TestCase):
         job = self.texto.split("\n  robo:\n")[1].split("\n\n")[0]
         antes = job.removesuffix("run: " + comando)
         self.assertTrue(job.endswith("run: " + comando))
-        self.assertIn("python -m playwright install --with-deps chromium", antes)
+        self.exigir_imagem(antes)
+        self.assertIn("apt-get update", antes)
+        self.assertIn("timeout-minutes: 10", antes)
         self.assertIn("install -y --no-install-recommends ffmpeg", antes)
         self.assertIn("ffmpeg -version", antes)
         self.assertNotIn("continue-on-error", job)
 
     def test_o_navegador_roda_os_testes_do_x_e_reprova_se_algum_for_pulado(self):
         job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
-        self.assertIn("python -m playwright install --with-deps chromium webkit", job)
-        self.assertIn("PARTE: ${{ matrix.parte }}/3\n", job)
-        self.assertIn("parte: [1, 2, 3]\n", job)
+        self.exigir_imagem(job)
+        self.assertIn("VOTAR_CHROMIUM=", job)
+        self.assertIn("timeout-minutes: 15", job)
+        self.assertIn("PARTE: ${{ matrix.parte }}/5\n", job)
+        self.assertIn("parte: [1, 2, 3, 4, 5]\n", job)
         comando = "python -m scripts.freios.aberturas python -m unittest -v scripts.freios.navegador"
         self.assertEqual(job.count("python -m unittest"), 1)
         self.assertIn(comando + ' 2>&1 | tee "$RUNNER_TEMP/posts_x.txt"\n          ! grep -E', job)

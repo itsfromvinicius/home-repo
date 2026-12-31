@@ -31,7 +31,9 @@ class FilaDosFreios(unittest.TestCase):
                     continue
                 estrategia = formato.mapa(job["strategy"], "strategy", 6)
                 matriz = formato.mapa(estrategia["matrix"], "matrix", 8)
-                total += len(formato.lista(matriz["parte"], "parte"))
+                partes = formato.lista(matriz["parte"], "parte")
+                self.assertEqual(partes, ["1", "2", "3", "4", "5"])
+                total += len(partes)
         return total
 
     def test_rascunho_nao_ocupa_as_matrizes(self):
@@ -40,7 +42,7 @@ class FilaDosFreios(unittest.TestCase):
 
     def test_pronta_exige_todas_as_partes_e_recusa_ate_skipped(self):
         for acao in ("opened", "reopened", "synchronize"):
-            self.assertEqual(self.pesados("pull_request", acao, False), 8)
+            self.assertEqual(self.pesados("pull_request", acao, False), 11)
         parecer = agregado.julgar(self.texto)
         self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
         self.assertEqual((parecer.combinacoes, parecer.verdes), (625, 1))
@@ -52,10 +54,10 @@ class FilaDosFreios(unittest.TestCase):
                 self.assertEqual(agregado.julgar(texto).veredito, agregado.REGRESSAO)
 
     def test_sair_do_rascunho_dispara_mesmo_sem_novo_commit(self):
-        self.assertEqual(self.pesados("pull_request", "ready_for_review", False), 8)
+        self.assertEqual(self.pesados("pull_request", "ready_for_review", False), 11)
 
     def test_push_na_main_mantem_todos_os_testes(self):
-        self.assertEqual(self.pesados("push", "main"), 8)
+        self.assertEqual(self.pesados("push", "main"), 11)
 
     def test_as_matrizes_nao_serializam_prs_distintas(self):
         for nome in ("testes", "navegador", "robo"):

@@ -17,7 +17,12 @@ class Acorda(VigiaCase):
 
     def ask(self, ident="P1", worker="w"):
         with open(os.path.join(self.state, "decisions.jsonl"), "a") as f:
-            f.write(json.dumps(dict(id=ident, worker=worker, status="open", question="q", repo="r", at="2026-01-01T00:00:00+00:00")) + "\n")
+            f.write(
+                json.dumps(
+                    dict(id=ident, worker=worker, status="open", question="q", repo="r", at="2026-01-01T00:00:00+00:00")
+                )
+                + "\n"
+            )
 
     def parados(self):
         return [a for a in self.avisos() if "esperando o chief" in a]
@@ -121,8 +126,11 @@ class Acorda(VigiaCase):
     def test_pr_de_worker_fechado_nao_consulta_o_github(self):
         chamadas = []
         self.modulo.viva = lambda *a: chamadas.append(a)
-        eventos = [dict(kind="pr_ready_review", worker="fechado%d" % n, repo="r", number=n, head="a" * 40, title="T") for n in range(50)]
-        self.assertEqual(self.crew.module("crew_acorda").prs_prontas(eventos, {}), set())
+        eventos = [
+            dict(kind="pr_ready_review", worker="fechado%d" % n, repo="r", number=n, head="a" * 40, title="T")
+            for n in range(50)
+        ]
+        self.assertEqual(self.crew.module("crew_acorda").eventos_prontos(eventos, {}), {})
         self.assertEqual(chamadas, [])
 
     def test_secao_sem_interrogacao_nao_e_pergunta(self):

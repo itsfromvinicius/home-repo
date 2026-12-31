@@ -150,6 +150,11 @@
 #ideias.fila-ideias li {
   padding: 12px 0;
 }
+#ideias footer [aria-live] {
+  max-height: 22dvh;
+  overflow-y: auto;
+  font-size: 15px;
+}
 #ideias [aria-live] > button {
   margin: 8px 8px 8px 0;
 }

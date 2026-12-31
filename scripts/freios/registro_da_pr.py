@@ -24,6 +24,7 @@ from scripts.freios.registro_texto import (
     sem_caixa_nem_acento,
     trecho_da_secao,
     valores_de,
+    valores_distintos,
 )
 
 FRASE = "PROVADO 100% REAL"
@@ -112,10 +113,10 @@ def marca_de_prova_parcial(texto):
 
 
 def atencao_de(textos):
-    ditas = list(dict.fromkeys(atencao_valida(valor) or valor for valor in valores_de(textos, "Atenção")))
+    ditas = list(dict.fromkeys(atencao_valida(valor) or valor for valor in valores_distintos(textos, "Atenção")))
     if len(ditas) == 1 and ditas[0] in ATENCOES:
         return ditas[0], None
-    if not ditas:
+    if not any(ditas):
         return None, f"o corpo não tem a linha de atenção (uma linha {uma_linha_de('Atenção')})"
     if len(ditas) > 1:
         return None, f"o corpo diz mais de uma atenção ({' e '.join(ditas)})"
@@ -127,9 +128,9 @@ def ler_categorias():
 
 
 def falta_da_categoria(textos, categorias):
-    ditas = valores_de(textos, "Categoria")
+    ditas = valores_distintos(textos, "Categoria")
     validas = f"as válidas, de {LISTA_DE_CATEGORIAS}: {', '.join(categorias)}"
-    if not ditas:
+    if not any(ditas):
         return f'o corpo não tem a linha de categoria (uma linha "Categoria: <valor>"; {validas})'
     if len(ditas) > 1:
         return f"o corpo tem mais de uma linha de categoria ({' e '.join(ditas)}); deixe uma só ({validas})"
@@ -196,7 +197,7 @@ def falta_do_registro(textos, autor_da_pr):
         return f"o revisor do registro é o próprio autor ({autor[0]})"
     if autor_da_pr and igual(revisor[0], autor_da_pr):
         return f"o revisor do registro ({revisor[0]}) é quem abriu a PR"
-    riscos = valores_de(textos, "Risco")
+    riscos = valores_distintos(textos, "Risco")
     if len(riscos) != 1 or not atencao_valida(riscos[0]):
         return f"o registro de revisão não diz o risco que o revisor viu (uma linha {uma_linha_de('Risco')})"
     return None
@@ -224,7 +225,10 @@ def risco_do_revisor(registros, head):
 def veredito_que_reprova(todos, head):
     citam = [textos for textos in todos if head in hexas_de(valores_de(textos, "Head"))]
     vereditos = [veredito for textos in citam for veredito in valores_de(textos, "Veredito")]
-    return next((veredito for veredito in vereditos if veredito != VEREDITO_LIMPO), None)
+    for veredito in vereditos:
+        if veredito not in (VEREDITO_LIMPO, "FINDINGS"):
+            return veredito
+    return "FINDINGS" if "FINDINGS" in vereditos else None
 
 
 class EsperaRevisao(str):
@@ -414,6 +418,14 @@ def conferir(pr):
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 
+def falta_da_prova_grave(pr):
+    if falta := falta_da_prova(pr.corpo, pr.head):
+        return falta
+    if prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
+        return "para adiar a prova de caso grave falta Sim do dono neste head"
+    return None
+
+
 def decidir(pr):
     todos = com_veredito(pr.registros)
     if ruim := veredito_que_reprova(todos, pr.head):
@@ -424,10 +436,8 @@ def decidir(pr):
     if grave(pr.arquivos):
         if ok and falta_da_revisao(pr.registros, pr.head, pr.autor):
             return False, "caso grave exige revisão independente CLEAN neste head"
-        if ok and (falta := falta_da_prova(pr.corpo, pr.head)):
+        if ok and (falta := falta_da_prova_grave(pr)):
             return False, falta
-        if ok and prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
-            return False, "para adiar a prova de caso grave falta Sim do dono neste head"
         return ok, mensagem
     aviso = "" if ok else " (aviso: registro incompleto)\n" + "\n".join(mensagem.splitlines()[1:-1])
     return True, f"registro da PR ok no head {pr.head}: caso comum{aviso}"

@@ -37,7 +37,7 @@ class SemSimOuDuasVezes(Base):
     def test_aprovar_depois_de_comentar_em_outra_pagina_nao_ressuscita_a_agenda(self):
         self.agendar()
         revisar.agir(self.pasta, "comentar", {"id": "a", "versao": 1, "comentario": "muda"})
-        self.agir("aprovar")
+        self.agir("aprovar", selo=app.dados(self.pasta)["posts"][0]["selo"])
         self.rodar()
         self.assertEqual(self.enviados(), [])
 
@@ -63,14 +63,16 @@ class PelaMetadeEAvisos(Base):
         fila.gravar(estado, self.pasta)
         saiu.anotar_na_mao(self.pasta, marcar.agora_no_fuso(self.pasta).isoformat(), "first part", None)
         revisar.agir(self.pasta, "comentar", {"id": "a", "versao": 1, "comentario": "hm"})
-        resposta, _aviso = revisar.agir(self.pasta, "aprovar", {"id": "a", "versao": 1})
+        selo = revisar.mostrar(self.pasta)["posts"][0]["selo"]
+        resposta, _aviso = revisar.agir(self.pasta, "aprovar", {"id": "a", "versao": 1, "selo": selo})
         self.assertIn("na_fila", resposta)
         self.assertFalse((self.pasta / "na-mao.json").exists())
 
     def test_aprovar_avisa_quando_tira_da_agenda(self):
         self.agendar()
         revisar.agir(self.pasta, "comentar", {"id": "a", "versao": 1, "comentario": "hm"})
-        resposta, aviso = revisar.agir(self.pasta, "aprovar", {"id": "a", "versao": 1})
+        selo = revisar.mostrar(self.pasta)["posts"][0]["selo"]
+        resposta, aviso = revisar.agir(self.pasta, "aprovar", {"id": "a", "versao": 1, "selo": selo})
         self.assertTrue(resposta["tirado_da_agenda"])
         self.assertIn("SAIU DA AGENDA", aviso)
 

@@ -44,6 +44,7 @@ class Porta(unittest.TestCase):
     def test_ida_e_volta_confirmada_pelo_revisor_passa(self):
         for linha in (
             "**Door:** two-way",
+            "**Door:** two-way\n**Door:** two-way",
             "- **Door:** Two-way",
             "Door: ida e volta",
             "**Door:** two-way: git revert basta",
@@ -56,9 +57,9 @@ class Porta(unittest.TestCase):
             "one-way": (pr("**Door:** one-way"), "sem volta"),
             "explicação que nega": (pr("**Door:** two-way: post publicado não dá para desfazer"), "tem ressalva"),
             "nega em outra linha": (pr(corpo=CORPO + "\nIsto é sem volta.\n"), "em outra linha"),
-            "sem Door": (pr(""), "única linha"),
-            "duas portas": (pr("**Door:** two-way\n**Door:** two-way"), "única linha"),
-            "Door só em citação": (pr("> **Door:** two-way"), "única linha"),
+            "sem Door": (pr(""), "preencha a linha Door:"),
+            "portas diferentes": (pr("**Door:** two-way\n**Door:** one-way"), "use o mesmo valor"),
+            "Door só em citação": (pr("> **Door:** two-way"), "preencha a linha Door:"),
             "revisor calado": (pr(registros=[REGISTRO.replace("Porta: two-way\n", "")]), "revisor não confirmou"),
             "um revisor discorda": (
                 pr(registros=[REGISTRO, REGISTRO.replace("Porta: two-way", "Porta: one-way")]),

@@ -5,6 +5,8 @@ import tempfile
 from base64 import b64encode
 from pathlib import Path
 
+from scripts.fabrica.entrega import github_diferente
+
 
 class Recusa(RuntimeError):
     pass
@@ -50,14 +52,24 @@ def git(*args, env=None):
 
 
 def merge_limpo(head, base):
-    if rodar("merge-base", "--is-ancestor", base, head).returncode == 0:
-        return None
+    return prever(head, base)[0]
+
+
+def prever(head, base):
+    ancestral = rodar("merge-base", "--is-ancestor", base, head)
+    if ancestral.returncode == 0:
+        return None, False
+    if ancestral.returncode != 1:
+        raise Recusa("git merge-base não confirmou a relação entre os commits")
     resultado = rodar("merge-tree", "--write-tree", head, base)
     if resultado.returncode == 1:
-        return False
+        arvore = resultado.stdout.partition("\n")[0]
+        if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", arvore):
+            raise Recusa("git merge-tree não informou a árvore do conflito")
+        return False, github_diferente(base, arvore)
     if resultado.returncode != 0:
         raise Recusa("git merge-tree falhou sem produzir conflito")
-    return git(
+    novo = git(
         "commit-tree",
         resultado.stdout.strip(),
         "-p",
@@ -68,12 +80,13 @@ def merge_limpo(head, base):
         "Merge the principal branch into the pull request",
         env={**os.environ, **IDENTIDADE},
     )
+    return novo, False
 
 
 def conferir(head, base, novo):
     if git("show", "-s", "--format=%P", novo) != f"{head} {base}":
         raise Recusa("o resultado não é um único merge do head com a principal")
-    if rodar("diff", "--quiet", "--no-ext-diff", base, novo, "--", ".github").returncode:
+    if github_diferente(base, novo):
         raise Recusa(".github não ficou idêntica à branch principal")
     diff = git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, novo)
     if MARCAS.search(diff):

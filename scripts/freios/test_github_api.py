@@ -53,6 +53,19 @@ class Servidor:
         self.http.server_close()
 
 
+class Historico(unittest.TestCase):
+    def test_graphql_recusa_resposta_parcial(self):
+        with Servidor({"/graphql": {"data": {"repository": {}}}}) as servidor:
+            cliente = Cliente({"GITHUB_API_URL": servidor.url, "GITHUB_REPOSITORY": REPO, "GH_TOKEN": "teste"})
+            self.assertEqual(cliente.graphql("consulta", {"numero": 2}), {"repository": {}})
+            metodo, rota, dados, autorizacao = servidor.pedidos[0]
+            self.assertEqual((metodo, rota, autorizacao), ("POST", "/graphql", "Bearer teste"))
+            self.assertEqual(json.loads(dados), {"query": "consulta", "variables": {"numero": 2}})
+            servidor.rotas["/graphql"]["errors"] = [{"message": "sem histórico"}]
+            with self.assertRaises(ErroDoGitHub):
+                cliente.graphql("consulta", {})
+
+
 def rotas_da_pr(arquivos, corpo=CORPO):
     return {
         f"/repos/{REPO}/pulls/7": {
@@ -117,6 +130,20 @@ class LeituraDoGitHub(unittest.TestCase):
             {"body": "antes", "author_association": "MEMBER", "submitted_at": "2026-01-01"},
         ]
         self.assertEqual(corpos_em_ordem(registros), ["antes", "depois"])
+
+    def test_comentario_nao_tem_commit_e_revisao_incompleta_nao_herda_a_ponta(self):
+        dados = dict(author_association="MEMBER", body="Veredito: FINDINGS")
+        comentario, incompleta, sem_data = corpos_em_ordem(
+            [
+                dict(dados, created_at="2026-01-01"),
+                dict(dados, submitted_at="2026-01-02"),
+                dict(dados, created_at="2026-01-03", commit_id=HEAD),
+            ]
+        )
+        self.assertFalse(hasattr(comentario, "commit_id"))
+        self.assertIsNone(getattr(incompleta, "commit_id", HEAD))
+        self.assertEqual(getattr(sem_data, "commit_id", None), HEAD)
+        self.assertFalse(hasattr(sem_data, "revisao_do_dono"))
 
     def test_pagina_ate_o_lote_incompleto(self):
         cheio = [{"n": i} for i in range(100)]

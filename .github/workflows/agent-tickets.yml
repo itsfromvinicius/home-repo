@@ -1,0 +1,96 @@
+name: Agent — Tickets From A Spec
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event.label.name == 'agent:implement-spec' && format('tickets-{0}', github.event.issue.number) || format('ignore-tickets-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
+
+env:
+  FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+  FABRICA_DIVISAO: ${{ vars.FABRICA_DIVISAO }}
+
+jobs:
+  preparar:
+    if: vars.FABRICA_DIVISAO == 'ligada' && github.event.label.name == 'agent:implement-spec' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    outputs:
+      recusa: ${{ steps.pedido.outputs.recusa }}
+      modelo: ${{ steps.pedido.outputs.modelo }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: pedido
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+        run: python3 -m scripts.fabrica.tickets preparar
+      - if: steps.pedido.outputs.modelo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: entrada
+          path: ${{ runner.temp }}/pedido.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  modelo:
+    name: tickets
+    needs: preparar
+    if: needs.preparar.outputs.modelo == 'sim' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: entrada
+          path: ${{ runner.temp }}
+      - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - name: Redigir sem ferramentas
+        working-directory: ${{ runner.temp }}
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: claude -p --tools '' --strict-mcp-config --no-session-persistence < pedido.txt > resposta.json
+      - run: python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/resposta.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: resposta
+          path: ${{ runner.temp }}/resposta.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publicar:
+    needs: [preparar, modelo]
+    if: always() && needs.preparar.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: needs.modelo.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: resposta
+          path: ${{ runner.temp }}
+      - env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          RECUSA: ${{ needs.preparar.outputs.recusa }}
+        run: python3 -m scripts.fabrica.tickets publicar

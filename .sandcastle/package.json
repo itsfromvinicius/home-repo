@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run && node --test update-branch/test_update-branch.ts",
     "typecheck": "tsc -p agent-workflows/tsconfig.json"
   },
   "dependencies": {

@@ -49,6 +49,15 @@ class Cliente:
             raise ErroDoGitHub(f"não consegui falar com o GitHub em {caminho}: {erro.reason}") from erro
         return json.loads(texto) if texto else None
 
+    def graphql(self, consulta, variaveis):
+        dados = json.dumps({"query": consulta, "variables": variaveis}).encode()
+        pedido = urllib.request.Request(f"{self.base}/graphql", data=dados, headers=self.cabecalhos())
+        with urllib.request.urlopen(pedido, timeout=30) as resposta:
+            resultado = json.load(resposta)
+        if resultado.get("errors") or not resultado.get("data"):
+            raise ErroDoGitHub("não consegui confirmar o histórico pelo GraphQL")
+        return resultado["data"]
+
     def todas(self, caminho):
         itens = []
         pagina = 1
@@ -66,6 +75,8 @@ class Registro(str):
 
 def registro_datado(dados):
     registro = Registro(dados.get("body") or "")
+    if "submitted_at" in dados or "commit_id" in dados:
+        registro.commit_id = dados.get("commit_id")
     if dados.get("author_association") == "OWNER" and dados.get("submitted_at") and dados.get("state") != "DISMISSED":
         registro.revisao_do_dono = dados.get("commit_id")
     registro.quando = dados.get("submitted_at") or dados.get("created_at") or ""

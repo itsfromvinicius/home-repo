@@ -115,14 +115,18 @@ def _sem_nota_esperando(pasta):
         raise NotaEsperando(f"há nota dele esperando em {', '.join(sorted(esperando))}")
 
 
-def perguntar(papel, montado, de=(PASTA, ""), teste=False):
+def _uma_vez(papel, montado, de, teste):
     pasta, post = de
     na_vez = partial(_sem_nota_esperando, pasta) if teste else lambda: None
+    na_vez()
+    prioridade = vaga.TESTE if teste else vaga.prioridade_do(pasta, post)
+    return neon.perguntar(neon.MODELO, montado(), papel, (prioridade, na_vez))
+
+
+def perguntar(papel, montado, de=(PASTA, ""), teste=False):
     while True:
         try:
-            na_vez()
-            prioridade = vaga.TESTE if teste else vaga.prioridade_do(pasta, post)
-            return neon.perguntar(neon.MODELO, montado(), papel, (prioridade, na_vez))
+            return _uma_vez(papel, montado, de, teste)
         except neon.SemCotaAgora as falta:
             sys.stderr.write(f"papel {papel}: esperando a cota, sem trocar de modelo. {falta}\n")
             sys.stderr.flush()
@@ -140,13 +144,14 @@ def _do_escritor(pasta, pedido):
     return pedido._replace(fatos=mesma_linha.pedido(pedido.fatos, repetiu)), repetiu
 
 
-def escrever(pasta, pedido, teste=False):
+def escrever(pasta, pedido, teste=False, *, esperar_cota=True):
     problemas = pedido_conferido.problemas_do_pedido(pedido.fatos, pedido_conferido.modelos_em_uso(pasta))
     if problemas:
         raise ErroDoPapel("o pedido não passou:\n" + "\n".join(problemas))
     fatos = pedido.fatos
     pedido, repetiu = _do_escritor(pasta, pedido)
-    chamar = partial(perguntar, ESCRITOR, partial(montar, ESCRITOR, pasta, pedido), (pasta, pedido.post), teste)
+    montar_pedido = partial(montar, ESCRITOR, pasta, pedido)
+    chamar = partial(perguntar if esperar_cota else _uma_vez, ESCRITOR, montar_pedido, (pasta, pedido.post), teste)
     if not repetiu:
         return chamar()
     try:

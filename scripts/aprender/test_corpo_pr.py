@@ -69,6 +69,12 @@ class CorpoComCartao(unittest.TestCase):
         sem_volta = COM_CARTAO.replace("two-way", "one-way")
         self.assertEqual(corpo_pr.metadados(sem_volta, HEAD), corpo_pr.metadados(COM_CARTAO, HEAD))
 
+    def test_aceita_o_mesmo_valor_repetido_no_cartao(self):
+        for linha in ("- **Door:** two-way", "- **Blast Radius:** quem publica à mão."):
+            with self.subTest(linha=linha):
+                corpo = COM_CARTAO.replace(linha, f"{linha}\n{linha}")
+                self.assertTrue(corpo_pr.metadados(corpo, HEAD))
+
     def test_recusa_cartao_incoerente_e_diz_o_motivo(self):
         porta, alcance = "- **Door:** two-way", "- **Blast Radius:** quem publica à mão."
         for antes, depois, motivo in (
@@ -76,20 +82,20 @@ class CorpoComCartao(unittest.TestCase):
             (NO_CARTAO, f"> {NO_CARTAO}", "o cartão não tem a linha"),
             (NO_CARTAO, f"```\n{NO_CARTAO}\n```", "o cartão não tem a linha"),
             (NO_CARTAO, NO_CARTAO.replace("ALTA", "BAIXA"), "o cartão não tem a linha"),
-            (NO_CARTAO, f"{NO_CARTAO}\n- **Atenção:** BAIXA", 'única linha "Atenção:"'),
+            (NO_CARTAO, f"{NO_CARTAO}\n- **Atenção:** BAIXA", 'linha "Atenção:".*mesmo valor'),
             ("Y\n", f"Y\n{CAMPO}\n", "outra linha de atenção"),
             ("Y\n", f"```\n{NO_CARTAO}\n```\n", "se repete"),
             ("Y\n", f"```\n{TITULO}\n```\n", "se repete"),
             (porta, "- **Door:** talvez", "Door: use two-way"),
-            (porta, f"{porta}\n- **Door:** one-way", 'única linha "Door:"'),
-            ("## Summary", "### Detalhe\n- **Door:** one-way\n## Summary", "repete a linha Door"),
-            (alcance, "- **Blast Radius:**", 'única linha "Blast Radius:"'),
-            (alcance, f"{alcance}\n{alcance}", 'única linha "Blast Radius:"'),
-            ("## Summary", "### Detalhe\n- **Blast Radius:** outro\n## Summary", "repete a linha Blast Radius"),
+            (porta, f"{porta}\n- **Door:** one-way", 'linha "Door:".*mesmo valor'),
+            ("## Summary", "### Detalhe\n- **Door:** one-way\n## Summary", "linha Door.*mesmo valor"),
+            (alcance, "- **Blast Radius:**", 'preencha a linha "Blast Radius:"'),
+            (alcance, f"{alcance}\n- **Blast Radius:** outro", 'linha "Blast Radius:".*mesmo valor'),
+            ("## Summary", "### Detalhe\n- **Blast Radius:** outro\n## Summary", "linha Blast Radius.*mesmo valor"),
             (
                 "- **Muda:** o corpo da PR passa pela conferência.\n",
                 "",
-                'próximo título; preencha uma única linha "Muda:"',
+                'próximo título; preencha a linha "Muda:"',
             ),
             ("- **Tela:** não muda", "- **Tela:** botão novo", "tela alterada"),
             ("**Categoria:** conserto\n", "", "Merge Danger não traz"),

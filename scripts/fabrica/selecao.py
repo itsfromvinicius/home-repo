@@ -1,6 +1,6 @@
 from typing import NamedTuple
 
-from scripts.fabrica import encaminhar, fila
+from scripts.fabrica import encaminhar, estado
 
 MAPA = "wayfinder:"
 RESOLVIDO = "completed"
@@ -58,7 +58,7 @@ def sem_resolucao(bloqueios):
 
 
 def impedimento(pedido, grafo, prontos):
-    if fila.ATIVA in pedido.etiquetas:
+    if estado.ATIVA in pedido.etiquetas:
         return encaminhar.Saida(encaminhar.NADA, "já reservada")
     if pedido.numero not in prontos and any(marca.startswith(MAPA) for marca in pedido.etiquetas):
         return encaminhar.esperar("mapa em construção ou de estado desconhecido", "o mapa ficar pronto")

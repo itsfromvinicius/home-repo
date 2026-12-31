@@ -21,21 +21,32 @@ PRAZO_S = 24 * 60
 LINHAS_DA_FALHA = 30
 
 
+def _selecionar(arquivo, testes, avisos):
+    selecionados = []
+    for teste in testes:
+        caminho = os.path.normpath(teste)
+        if any(parte.startswith(".") and parte != ".." for parte in Path(caminho).parent.parts):
+            aviso = f"fora da medição (pasta oculta): {caminho}"
+            if aviso not in avisos:
+                avisos.append(aviso)
+        elif Path(arquivo).suffix not in diff.PYTHON or caminho.endswith(".py"):
+            selecionados.append(caminho)
+    return selecionados
+
+
 def planejar(raiz, base):
     base = diff.base_comum(raiz, base)
     mudadas = diff.linhas_mudadas(raiz, base)
     codigo = {a: n for a, n in mudadas.items() if Path(a).suffix in diff.PYTHON | diff.JS and not diff.eh_teste(a)}
     nao_conferidos = sorted(a for a in mudadas if Path(a).suffix in diff.SEM_COBERTURA and not diff.eh_teste(a))
     testes = ligados.testes_ligados(raiz, sorted(codigo)) if codigo else {}
-    for arquivo in codigo:
-        if Path(arquivo).suffix in diff.PYTHON:
-            testes[arquivo] = [t for t in testes[arquivo] if t.endswith(".py")]
     dados = {"base": base, "arquivos": [], "mutantes": [], "segundos": 0, "problemas": [], "avisos": []}
     dados["nao_conferidos"] = nao_conferidos
     for arquivo in sorted(codigo):
-        item = {"arquivo": arquivo, "linhas": diff.intervalos(codigo[arquivo]), "testes": testes[arquivo]}
+        escolhidos = _selecionar(arquivo, testes[arquivo], dados["avisos"])
+        item = {"arquivo": arquivo, "linhas": diff.intervalos(codigo[arquivo]), "testes": escolhidos}
         dados["arquivos"].append(item | {"no_arquivo": None, "nas_linhas": 0})
-        if not testes[arquivo]:
+        if not escolhidos:
             dados["problemas"].append(f"nenhum teste importa o código mudado em {arquivo}")
     _, ruins = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
     dados["problemas"] += ruins
@@ -53,26 +64,35 @@ def comando_dos_testes(testes, python=None):
     return " && ".join(partes)
 
 
-def comando_em_ordem(arquivo, testes):
+def comando_em_ordem(arquivo, testes, *, stryker=None):
     de_python = [t for t in testes if t.endswith(".py")]
-    partes = [shlex.join([sys.executable, "-B", ORDEM, arquivo, *de_python])] if de_python else []
     de_js = [t for t in testes if not t.endswith(".py")]
+    inicio = [sys.executable, "-B", ORDEM, arquivo]
+    if stryker:
+        return " && ".join(
+            shlex.join([*inicio, "--stryker", str(stryker), *grupo]) for grupo in (de_python, de_js) if grupo
+        )
+    partes = [shlex.join([*inicio, *de_python])] if de_python else []
     return " && ".join(partes + ([comando_dos_testes(de_js)] if de_js else []))
 
 
 def copiar(raiz, destino):
     for caminho in sorted(ligados.arquivos_do_repositorio(raiz)):
+        if "__pycache__" in Path(caminho).parts or caminho.endswith(".pyc"):
+            continue
         alvo = Path(destino, caminho)
         alvo.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(raiz, caminho), alvo, follow_symlinks=False)
     quem = ("-c", "user.name=mutar", "-c", "user.email=mutar@localhost", "-c", "core.hooksPath=/dev/null")
     diff.git(destino, "init", "-q")
-    diff.git(destino, "add", "-A", "-f")
-    diff.git(destino, *quem, "commit", "-q", "-m", "copia")
     for pasta in DEPENDENCIAS_DE_FORA:
         if Path(raiz, pasta).is_dir():
             Path(destino, pasta).parent.mkdir(parents=True, exist_ok=True)
             Path(destino, pasta).symlink_to(Path(raiz, pasta).resolve())
+    diff.git(destino, "add", "-A", "-f")
+    diff.git(destino, *quem, "commit", "-q", "-m", "copia")
+    origem = diff.git(destino, "rev-parse", "HEAD").strip()
+    Path(destino, ".git", "mutar-origem").write_text(origem, encoding="ascii")
 
 
 def nucleos():
@@ -82,7 +102,7 @@ def nucleos():
 
 def sem_mutantes(copias, comando, fim=math.inf):
     fim = min(fim, time.monotonic() + PRAZO_SEM_MUTANTE_S)
-    feitos = processos.rodar([(["sh", "-c", comando], copia) for copia in copias], fim)
+    feitos = processos.rodar_motores([(["sh", "-c", comando], copia) for copia in copias], fim)
     ruim = next((f for f in feitos if f.codigo != 0), None)
     return max(f.gasto for f in feitos), ruim
 
@@ -115,6 +135,20 @@ class Rodada:
     fim: float
     avisar: object
     fatia: tuple = (0, 1)
+    dependencias: tuple = ()
+
+
+def _alteracoes(pasta):
+    with os.scandir(pasta) as itens:
+        for item in itens:
+            yield item.path, item.stat(follow_symlinks=False).st_ctime_ns
+            if item.is_dir(follow_symlinks=False):
+                yield from _alteracoes(item.path)
+
+
+def _dependencias(raiz):
+    pastas = [Path(raiz, nome) for nome in DEPENDENCIAS_DE_FORA]
+    return tuple((p, p.stat().st_ctime_ns, dict(_alteracoes(p))) for p in pastas if p.is_dir())
 
 
 def _coletar(rodada, item, linhas, dados):
@@ -158,7 +192,39 @@ class Alvo:
     so: frozenset | None = None
 
 
+class CopiaSuja(Exception):
+    pass
+
+
+def _conferir_copias(rodada, arquivo):
+    try:
+        if _dependencias(rodada.raiz) != rodada.dependencias:
+            raise CopiaSuja(f"{arquivo}: dependências externas alteradas")
+    except OSError as erro:
+        raise CopiaSuja(f"{arquivo}: não conferi dependências: {erro}") from erro
+    for copia in rodada.copias:
+        try:
+            ordem.restaurar(copia, arquivo)
+            mudados = diff.git(copia, "diff", "--name-only", "HEAD", "--").strip()
+            if mudados or (copia / arquivo).read_bytes() != Path(rodada.raiz, arquivo).read_bytes():
+                raise CopiaSuja(f"{arquivo}: {copia.name} diverge da origem: {mudados or arquivo}")
+            falha = copia.parent / "falha-restauracao"
+            if falha.exists():
+                raise CopiaSuja(f"{arquivo}: falha ao restaurar a cópia: {falha.read_text(encoding='utf-8')}")
+        except (OSError, subprocess.CalledProcessError) as erro:
+            raise CopiaSuja(f"{arquivo}: não conferi {copia.name}: {erro}") from erro
+
+
 def _mutar_com(rodada, alvo, dados):
+    try:
+        resultado = _medir(rodada, alvo, dados)
+    except processos.FalhaDeProcesso as erro:
+        raise CopiaSuja(f"{alvo.arquivo}: {erro}") from erro
+    _conferir_copias(rodada, alvo.arquivo)
+    return resultado
+
+
+def _medir(rodada, alvo, dados):
     arquivo, testes = alvo.arquivo, alvo.testes
     item = {"arquivo": arquivo, "testes": testes}
     comando = comando_em_ordem(arquivo, testes)
@@ -171,8 +237,11 @@ def _mutar_com(rodada, alvo, dados):
     medido = _medir_com_a_carga_dos_mutantes(rodada, item, pelas_linhas, dados)
     if not medido or time.monotonic() >= rodada.fim:
         return None
+    _conferir_copias(rodada, arquivo)
     gasto, copias = medido
     limite_s = max(30, round(max(gasto, inteiro) * 3) + 10)
+    if Path(arquivo).suffix in diff.JS:
+        comando = comando_em_ordem(arquivo, testes, stryker=copias[0])
     pedido = Pedido(
         rodada.raiz,
         copias[0],
@@ -244,9 +313,8 @@ def _repetir_sobreviventes(rodada, dados):
     maiores = ligados.testes_dos_importadores(rodada.raiz, com_vivos) if com_vivos else {}
     for item in dados["arquivos"]:
         arquivo = item["arquivo"]
-        testes = [t for t in maiores.get(arquivo, []) if t not in item["testes"]]
-        if Path(arquivo).suffix in diff.PYTHON:
-            testes = [t for t in testes if t.endswith(".py")]
+        candidatos = _selecionar(arquivo, maiores.get(arquivo, []), dados["avisos"])
+        testes = [t for t in candidatos if t not in item["testes"]]
         if testes:
             _repetir(rodada, item, testes, dados)
 
@@ -266,11 +334,27 @@ class Limites:
     avisar: object = avisar_na_hora
     fatia: tuple = (0, 1)
 
+    def __post_init__(self):
+        indice, total = self.fatia
+        if not 0 <= indice < total:
+            raise ValueError(f"fatia inválida: {indice}/{total}")
+
 
 def aceitar_equivalentes(raiz, dados, codigo):
     fontes = {a: Path(raiz, a).read_text(encoding="utf-8", errors="replace").split("\n") for a in codigo}
     equivalentes, _ = relatorio.ler_equivalentes(Path(raiz, EQUIVALENTES))
     dados["avisos"] += relatorio.aceitar(dados["mutantes"], equivalentes, fontes, codigo)
+
+
+def _medir_arquivos(rodada, dados, codigo):
+    numero, total = rodada.fatia
+    for item in dados["arquivos"]:
+        arquivo = item["arquivo"]
+        if not numero or Path(arquivo).suffix in diff.PYTHON:
+            _um_arquivo(rodada, item, codigo[arquivo], dados)
+    if total == 1:
+        aceitar_equivalentes(rodada.raiz, dados, codigo)
+    _repetir_sobreviventes(rodada, dados)
 
 
 def rodar(raiz, base, mutar=motor, limites=Limites()):
@@ -286,13 +370,11 @@ def rodar(raiz, base, mutar=motor, limites=Limites()):
             for copia in copias:
                 copiar(raiz, copia)
             os.environ[ordem.PASTA] = pasta
-            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia)
-            desta = [i for i in dados["arquivos"] if not limites.fatia[0] or Path(i["arquivo"]).suffix in diff.PYTHON]
-            for item in desta:
-                _um_arquivo(rodada, item, codigo[item["arquivo"]], dados)
-            if limites.fatia[1] == 1:
-                aceitar_equivalentes(raiz, dados, codigo)
-            _repetir_sobreviventes(rodada, dados)
+            rodada = Rodada(raiz, copias, mutar, fim, limites.avisar, limites.fatia, _dependencias(raiz))
+            try:
+                _medir_arquivos(rodada, dados, codigo)
+            except CopiaSuja as erro:
+                dados["problemas"].append(f"medição interrompida em {erro}")
         if time.monotonic() >= fim:
             dados["problemas"] += _o_que_faltou(dados, limites.prazo_s)
     dados["segundos"] = time.monotonic() - inicio
