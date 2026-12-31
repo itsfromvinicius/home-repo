@@ -153,9 +153,9 @@ class Sintese(unittest.TestCase):
                 self.mapa["body"] = f"## Decisions so far\n- {linha}"
                 dados = spec.fontes(self.api, self.mapa, self.filhas)
                 cobertas = set()
-                abertas = spec.decisoes_do_mapa(REPO, dados, cobertas)
+                _, abertas = spec.decisoes_do_mapa(REPO, dados, cobertas)
                 self.assertEqual(cobertas, {939} if valido else set())
-                self.assertEqual(any(link in p and "sem link" in p for p in abertas), not valido)
+                self.assertEqual(any(link in pergunta for pergunta in abertas), not valido)
                 self.assertEqual(any("Ticket 939" in pergunta for pergunta in abertas), not valido)
 
     def test_sintese_usa_as_resolucoes_e_respeita_o_limite_do_mapa(self):

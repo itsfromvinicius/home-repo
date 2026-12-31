@@ -2,7 +2,6 @@ import json
 import os
 import re
 import sys
-from collections import Counter
 from itertools import chain
 from pathlib import Path
 from urllib.parse import quote
@@ -45,28 +44,23 @@ def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
     urls = {i["numero"]: f"https://github.com/{repo}/issues/{i['numero']}" for i in issues}
     origens = {url: n for n, url in urls.items()}
     origens.update((c["origem"], i["numero"]) for i in issues for c in i["comentarios"])
-    abertas, validas = [], []
-    citadas = set(cobertas)
+    decisoes, abertas = [], []
     corpo = dados["mapa"]["body"]
     for linha in itens(corpo, DECIDIDO):
         refs = {int(n) for n in LINK.findall(linha)}
         links = re.findall(r"https?://[^\s)]+", linha)
         fontes = {origens[link] for link in links if link in origens}
-        literal = (dados["mapa"]["numero"], linha) in confirmadas
         if (refs or fontes) and refs <= urls.keys() and set(links) <= origens.keys():
-            validas.append((linha, refs | fontes, literal))
+            extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
+            decisoes.append(" ".join([linha, *extras]))
             cobertas.update(refs | fontes)
-        elif not literal:
+        elif (dados["mapa"]["numero"], linha) not in confirmadas:
             abertas.append(f"«{linha}» está sem link. Onde isso foi decidido?")
-    usos = Counter(n for _, numeros, _ in validas for n in numeros)
-    for linha, numeros, literal in validas:
-        if not literal and not all(n in citadas and usos[n] == 1 for n in numeros):
-            abertas.append(f"«{linha}» está no mapa e pode ter ficado fora da spec. Ela precisa entrar?")
     for filha in dados["filhas"]:
         url = urls[filha["numero"]]
         if filha["numero"] not in cobertas and not any(url in linha for linha in itens(corpo, FORA)):
             abertas.append(f"[{filha['titulo']}]({url}) fechou sem linha no mapa. O que ficou decidido?")
-    return abertas
+    return decisoes, abertas
 
 
 def lista(linhas):
@@ -77,7 +71,7 @@ def montar(repo, dados, texto):
     mapa = dados["mapa"]
     spec, confirmadas = conferir(repo, dados, texto)
     cobertas = {n for n, _ in confirmadas}
-    abertas = decisoes_do_mapa(repo, dados, cobertas, confirmadas)
+    decisoes, abertas = decisoes_do_mapa(repo, dados, cobertas, confirmadas)
     dono = dict.fromkeys(spec["perguntas_dono"])
     chief = dict.fromkeys(abertas + spec["perguntas_chief"])
     perguntas = f"### Do dono\n\n{lista(dono)}\n\n### Do Chief\n\n{lista(chief)}" if dono or chief else ""
@@ -87,7 +81,7 @@ def montar(repo, dados, texto):
         "## Problema\n\n" + spec["problema"],
         "## Solução\n\n" + spec["solucao"],
         "## Histórias de usuário\n\n" + spec["historias"],
-        "## Decisões de implementação\n\n" + lista(spec["decisoes"]),
+        "## Decisões de implementação\n\n" + lista(decisoes + spec["decisoes"]),
         "## Decisões de teste\n\n" + lista(spec["testes"] + spec["costuras"]),
         "## Fora do escopo\n\n" + lista([*itens(mapa["body"], FORA), spec["fora_do_escopo"]]),
         "## Notas adicionais\n\n" + spec["notas"],

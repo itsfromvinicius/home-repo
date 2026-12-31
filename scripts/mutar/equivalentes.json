@@ -120,12 +120,6 @@
     "motivo": "sem codificação, readFileSync devolve um Buffer, e a soma com texto o converte em UTF-8 com o mesmo resultado"
   },
   {
-    "arquivo": "scripts/fabrica/spec_do_mapa.py",
-    "codigo": "if not literal and not all(n in citadas and usos[n] == 1 for n in numeros):",
-    "mutacao": "if not literal and not all(n in citadas and usos[n] <= 1 for n in numeros):",
-    "motivo": "usos conta os mesmos números que o laço percorre. Cada um já somou pelo menos 1, então a contagem nunca é zero e <= 1 coincide com == 1."
-  },
-  {
     "arquivo": "scripts/posts_x/barra.py",
     "codigo": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) is int",
     "mutacao": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) == int",

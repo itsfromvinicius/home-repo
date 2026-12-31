@@ -8,49 +8,45 @@ from scripts.fabrica.test_divisao import GitHub
 URL = "https://github.com/d/r/issues/"
 
 
-def montar(corpo, citadas):
+def montar(corpo, decisoes, testes):
     def filha(n):
         origem = f"{URL}{n}#issuecomment-{n}"
-        return dict(numero=n, titulo=f"F{n}", body="", comentarios=[dict(origem=origem, texto=f"Resposta {n}.")])
+        texto = f"Resposta {n}. Outra resposta {n}."
+        return dict(numero=n, titulo=f"F{n}", body="", comentarios=[dict(origem=origem, texto=texto)])
+
+    def citar(n):
+        return dict(origem=f"{URL}{n}#issuecomment-{n}", trecho=f"Resposta {n}.", sintese="Feito.")
 
     mapa = dict(numero=1, titulo="Mapa", body="## Decisions so far\n\n" + corpo, comentarios=[])
-    citacoes = [dict(origem=f"{URL}{n}#issuecomment-{n}", trecho=f"Resposta {n}.", sintese="Feito.") for n in citadas]
     texto = dict(
         problema="P",
         solucao="S",
         historias=["Como autor, quero ler para revisar."],
-        decisoes=citacoes,
-        testes=citacoes,
+        decisoes=[citar(n) for n in decisoes],
+        testes=[citar(n) for n in testes],
         costuras=[dict(proposta="Pela API")],
         fora_do_escopo="Nada",
         notas="N",
         perguntas_dono=[],
         perguntas_chief=[],
     )
-    return spec_do_mapa.montar("d/r", dict(mapa=mapa, filhas=[filha(2), filha(3)]), texto)
+    spec, perguntas = spec_do_mapa.montar("d/r", dict(mapa=mapa, filhas=[filha(2), filha(3)]), texto)
+    implementacao = spec.split("## Decisões de implementação")[1].split("## Decisões de teste")[0]
+    return implementacao, perguntas
 
 
 class DecisaoDoMapaNaoSome(unittest.TestCase):
-    def test_decisao_omitida_vira_pergunta(self):
-        _, perguntas = montar("- Nunca publicar sem aceite #3\n- Usar fila #2\n", [2])
-        self.assertIn("«Nunca publicar sem aceite #3»", perguntas)
-        self.assertNotIn("Usar fila #2", perguntas)
+    def test_linha_com_duas_decisoes_entra_inteira_quando_o_redator_cita_uma(self):
+        linha = "Os consertos entram um por vez; dinheiro passa pelo dono #2"
+        spec, perguntas = montar(f"- {linha}\n", [2], [2])
+        self.assertIn(f"- {linha} ([origem]({URL}2))\n", spec)
+        self.assertNotIn(linha, perguntas)
 
-    def test_duas_linhas_da_mesma_fonte_nao_se_escondem(self):
-        _, perguntas = montar("- Nunca publicar #2\n- Usar fila #2\n- Guardar #3\n", [2, 3])
-        self.assertIn("«Nunca publicar #2»", perguntas)
-        self.assertIn("«Usar fila #2»", perguntas)
-        self.assertNotIn("Guardar", perguntas)
-
-    def test_linha_com_duas_fontes_exige_as_duas(self):
-        _, perguntas = montar("- Publicar pela fila #2 #3\n", [2])
-        self.assertIn("«Publicar pela fila #2 #3»", perguntas)
-
-    def test_decisao_citada_por_endereco_tambem_vira_pergunta(self):
-        for linha in (f"Nunca publicar {URL}3", f"Nunca publicar #3 {URL}3"):
-            with self.subTest(linha=linha):
-                _, perguntas = montar(f"- {linha}\n- Usar fila #2\n", [2])
-                self.assertIn(f"«{linha}»", perguntas)
+    def test_fonte_citada_so_nas_decisoes_de_teste_entra_na_implementacao(self):
+        linha = f"Nunca publicar sem aceite {URL}3"
+        spec, perguntas = montar(f"- {linha}\n- Usar fila #2\n", [2], [3])
+        self.assertIn(f"- {linha}\n", spec)
+        self.assertNotIn(linha, perguntas)
 
 
 class RefsMescladaEFechadaLibera(unittest.TestCase):
@@ -88,6 +84,7 @@ class RefsMescladaEFechadaLibera(unittest.TestCase):
     def test_outra_pr_ou_fechamento_incompleto_nao_libera(self):
         for rota, mudanca in (
             ("pulls/9", dict(merged_at=None)),
+            ("pulls/9", dict(base={"repo": {"full_name": "dono/repo"}, "ref": "release"})),
             ("pulls/9", dict(body="Refs #3")),
             ("pulls/9", dict(head={"repo": {"full_name": "dono/repo"}, "ref": "agent/issue-30-99"})),
             ("issues/3", dict(state="open")),

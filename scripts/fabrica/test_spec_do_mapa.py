@@ -316,7 +316,7 @@ Texto solto
         api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
         etiquetar(api)
         antes, perguntas = api.specs[0]["body"], api.duvidas[0]["body"]
-        self.assertNotIn(linha, antes)
+        self.assertIn(linha, antes)
         self.assertNotIn("Ticket 11", perguntas)
         linha = f"#11 {URL}/99"
         api = GitHub(corpo="## Decisions so far\n- " + linha, filhas=[filha(11)])
@@ -416,8 +416,8 @@ Texto solto
         self.assertEqual(spec["title"], "Spec: Guardar [arquivos]")
         self.assertTrue(spec["body"].startswith(f"Saiu do mapa [Guardar (arquivos)]({URL}/10).\n"))
         decisoes, perguntas = spec["body"], github.duvidas[0]["body"]
-        self.assertNotIn(f"- [Formato]({URL}/11): usar texto simples.", decisoes)
-        self.assertNotIn("Guardar por trinta dias", decisoes)
+        self.assertIn(f"- [Formato]({URL}/11): usar texto simples.", decisoes)
+        self.assertIn("Guardar por trinta dias", decisoes)
         self.assertIn(f"## Fora do escopo\n\n- [Exportar]({URL}/13): fica para depois.", decisoes)
         for ausente in ("e-mail", "Quem apaga", "Uma spec", "uma linha por ticket"):
             self.assertNotIn(ausente, decisoes)
