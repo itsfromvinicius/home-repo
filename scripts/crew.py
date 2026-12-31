@@ -827,14 +827,13 @@ def snapshots(open_workers, fetch, stall, unstarted):
 
 
 def start_watcher(chief, every=20, stall=20):
-    """Start the watch loop as a hidden background process; it inherits this pane's Herdr environment."""
+    """Start the watch loop as a hidden background process; its Herdr pane is the chief's."""
     os.makedirs(STATE, exist_ok=True)
     log = open(os.path.join(STATE, "watch.log"), "a", encoding="utf-8")
     cmd = [sys.executable, os.path.abspath(__file__), "watch", "--chief", chief, "--every", str(every), "--stall", str(stall)]
     extra = dict(creationflags=0x08000000 | 0x00000200) if os.name == "nt" else dict(start_new_session=True)
-    sem_chefe = {nome: valor for nome, valor in os.environ.items() if nome not in ("CREW_CHEFE", "TIME_CHEFE", "CREW_PROJETO", "TIME_PROJETO")}
     try:
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=sem_chefe, **extra)
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=module("crew_coracao").ambiente(chief), **extra)
     except OSError as e:
         raise Fail("watch", "could not start the watcher: %s" % e)
     return proc.pid
@@ -852,8 +851,7 @@ def cmd_watch(a):
     with open(os.path.join(STATE, "watch.lock"), "a+b") as trava_do_vigia:
         if not module("crew_fila").tentar_travar(trava_do_vigia):
             return dict(ok=True, already_running=True, chief=a.chief)
-        with module("crew_coracao").Coracao(a.chief) as coracao:
-            fim = watch_loop(a, coracao.bater, coracao.calar)
+        fim = module("crew_coracao").vigiar(a)
     if fim.get("reload"):
         maquina = module("crew_empurrar").destino()
         fim["watcher"] = module("crew_frota").iniciar_vigia() if maquina else start_watcher(fim["chief"], a.every, a.stall)
