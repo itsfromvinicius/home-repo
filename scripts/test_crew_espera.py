@@ -1,5 +1,8 @@
 import json
 import os
+import signal
+import subprocess
+import sys
 import time
 import unittest
 from unittest import mock
@@ -171,6 +174,38 @@ class EsperaLegitima(Fila):
         self.assertEqual(mesa.grupo_de(meta, snap, []), "running")
         grupos = dict(running=[dict(meta, _snap=snap)], review=[], trouble=[])
         self.assertIn("parado, esperando a rodada pesada", "\n".join(mesa.linhas_dos_workers(grupos)))
+
+
+class ProcessosDeVerdade(CrewCase):
+    def test_a_rodada_descende_do_avise_e_some_quando_ele_morre(self):
+        meta = self.add_worker()
+        espera, avise, pesado = map(self.crew.module, ("crew_espera", "crew_avise", "crew_pesado"))
+        neto = "import subprocess; p = subprocess.Popen(['sleep', '30']); print(p.pid, flush=True); p.wait()"
+        filho = subprocess.Popen([sys.executable, "-c", neto], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(filho.stdout.close)
+        pid = int(filho.stdout.readline())
+        os.makedirs(avise.pasta(), exist_ok=True)
+        os.makedirs(pesado.pasta(), exist_ok=True)
+        avise.gravar(
+            dict(
+                id="a1",
+                nome="prova",
+                limite=90,
+                em=minutes_ago(1),
+                worker="t-job",
+                started=meta["started"],
+                vigilante=avise.processo(os.getpid()),
+                filho=avise.processo(filho.pid),
+            )
+        )
+        pesado.gravar(dict(id="f1", pid=pid, em=time.time(), estado="espera", prioridade="normal", worker="t-job"))
+        try:
+            self.assertEqual(espera.aguardando(meta)["situacao"], "espera")
+        finally:
+            os.kill(pid, signal.SIGKILL)
+            filho.wait(10)
+        self.assertIsNone(espera.aguardando(meta))
+        self.assertEqual([ficha["situacao"] for ficha in espera.situacao()], ["orfa"])
 
 
 class Execucao(Fila):
