@@ -131,6 +131,8 @@ class Comandos(unittest.TestCase):
             (*comando[:-1], self.corpo + " · extra"),
             (*comando[:-1], self.corpo.replace("Parada", "Liberação")),
             (*comando[:-1], self.corpo.replace("Fábrica", "dono")),
+            (*comando[:-1], self.corpo + " "),
+            (*comando[:-1], self.corpo.replace(" · a execução", " ·  a execução")),
         ):
             with self.subTest(args=args), self.assertRaises(AssertionError):
                 self.api.gh(*args)
