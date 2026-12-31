@@ -28,7 +28,12 @@ try {
   const end = Number(required("EXPLORE_END"));
   if (!Number.isSafeInteger(end) || !numbers.length || !numbers.every(Number.isSafeInteger)) throw new Error();
   const worker = join(import.meta.dirname, "explore.ts");
-  const plan = await batch(numbers, worker, { tool: 6 * minute, agent: 12 * minute, end }, console.log, issues);
+  const plan = await batch(
+    numbers,
+    worker,
+    { tool: 6 * minute, agent: 12 * minute, end, tickets: issues },
+    console.log,
+  );
   writeJson("plan.json", plan);
   try {
     if (process.env.FABRICA_MEDIDA) counters(numbers, process.env.FABRICA_MEDIDA);

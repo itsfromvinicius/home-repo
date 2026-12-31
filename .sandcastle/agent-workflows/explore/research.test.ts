@@ -6,14 +6,15 @@ import { explorePlanSchema } from "./plan-schema";
 import { signals } from "./tools";
 import { checked, sessions } from "./batch";
 
+const base = { number: 4, comment: "resultado" };
+const step = {
+  number: 4,
+  resumo: "resultado",
+  texto: "# Nota\n\nVeja [fonte](https://example.org).",
+  learning: { kind: "none" as const },
+};
+
 describe("research", () => {
-  const base = { number: 4, comment: "resultado" };
-  const step = {
-    number: 4,
-    resumo: "resultado",
-    texto: "# Nota\n\nVeja [fonte](https://example.org).",
-    learning: { kind: "none" as const },
-  };
   it("only accepts research, not implementation, another route or a second target", () => {
     expect(researchPlanSchema.safeParse({ issues: [step] }).success).toBe(true);
     for (const issues of [
@@ -60,6 +61,9 @@ describe("research", () => {
     expect(check({ ...base, tag: "blocked" })?.tag).toBe("blocked");
     expect(check(step)).toBeUndefined();
   });
+});
+
+describe("research material", () => {
   it("keeps the complete HTML only on the prototype path", () => {
     const proto = { number: 4, resumo: "Qual?", html: "<button>Sim</button>" };
     const plan = { issues: [proto] };

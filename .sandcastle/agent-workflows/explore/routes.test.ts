@@ -61,59 +61,59 @@ const apply = <T extends { number: number }>(issues: T[], stage = "agent:explore
   }
 };
 
+const verdicts = [
+  [
+    "triage",
+    {
+      tag: "easy-call",
+      reproduction: "run test",
+      observed: "500",
+      comment: "Erro em scripts/fabrica/entrada.py:12.",
+    },
+    "agent:implement",
+    "Observado: 500",
+  ],
+  [
+    "triage",
+    { tag: "needs-a-human", route: "duplicate", original: 7, comment: "Mesmo erro ao salvar." },
+    "needs-a-human",
+    "[#7](https://github.com/owner/repo/issues/7)",
+  ],
+  [
+    "triage",
+    { tag: "needs-a-human", route: "product-decision", comment: "Manter o rascunho?" },
+    "needs-a-human",
+    "Decisão de produto",
+  ],
+  [
+    "triage",
+    { tag: "needs-a-human", route: "owner-question", comment: "Qual tela você usou?" },
+    "needs-a-human",
+    "Pergunta ao dono",
+  ],
+  [
+    "triage",
+    { tag: "blocked", comment: "Falta o arquivo de entrada." },
+    "agent:blocked",
+    "Falta o arquivo de entrada.",
+  ],
+  ["explore", { tag: "easy-call", comment: "Corrigir a grafia do título." }, "agent:implement", "Corrigir a grafia"],
+  [
+    "explore",
+    { tag: "needs-a-human", route: "grill-with-docs", comment: "Qual nome usar?" },
+    "needs-a-human",
+    "grill-with-docs",
+  ],
+  [
+    "explore",
+    { tag: "needs-a-human", route: "wayfinder", comment: "A migração depende da política." },
+    "needs-a-human",
+    "wayfinder",
+  ],
+  ["explore", { tag: "blocked", comment: "O filtro já existe." }, "agent:blocked", "Não seguir: O filtro já existe."],
+] as const;
 describe("synthetic tickets through the real publisher with a fake GitHub", () => {
-  const cases = [
-    [
-      "triage",
-      {
-        tag: "easy-call",
-        reproduction: "run test",
-        observed: "500",
-        comment: "Erro em scripts/fabrica/entrada.py:12.",
-      },
-      "agent:implement",
-      "Observado: 500",
-    ],
-    [
-      "triage",
-      { tag: "needs-a-human", route: "duplicate", original: 7, comment: "Mesmo erro ao salvar." },
-      "needs-a-human",
-      "[#7](https://github.com/owner/repo/issues/7)",
-    ],
-    [
-      "triage",
-      { tag: "needs-a-human", route: "product-decision", comment: "Manter o rascunho?" },
-      "needs-a-human",
-      "Decisão de produto",
-    ],
-    [
-      "triage",
-      { tag: "needs-a-human", route: "owner-question", comment: "Qual tela você usou?" },
-      "needs-a-human",
-      "Pergunta ao dono",
-    ],
-    [
-      "triage",
-      { tag: "blocked", comment: "Falta o arquivo de entrada." },
-      "agent:blocked",
-      "Falta o arquivo de entrada.",
-    ],
-    ["explore", { tag: "easy-call", comment: "Corrigir a grafia do título." }, "agent:implement", "Corrigir a grafia"],
-    [
-      "explore",
-      { tag: "needs-a-human", route: "grill-with-docs", comment: "Qual nome usar?" },
-      "needs-a-human",
-      "grill-with-docs",
-    ],
-    [
-      "explore",
-      { tag: "needs-a-human", route: "wayfinder", comment: "A migração depende da política." },
-      "needs-a-human",
-      "wayfinder",
-    ],
-    ["explore", { tag: "blocked", comment: "O filtro já existe." }, "agent:blocked", "Não seguir: O filtro já existe."],
-  ] as const;
-  it.each(cases)("%s: %o", (stage, result, label, expected) => {
+  it.each(verdicts)("%s: %o", (stage, result, label, expected) => {
     const name = "agent:" + stage;
     const entry = checked(12, { issues: [{ number: 12, ...result }] }, name);
     expect(entry).toBeDefined();

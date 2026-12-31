@@ -68,9 +68,8 @@ it("keeps a new reporter's reproducible bug and stops unsafe tickets even if the
   const plan = await batch(
     issues.map((x) => x.number),
     worker,
-    { tool: 1000, agent: 3000, end: Date.now() + 7000 },
+    { tool: 1000, agent: 3000, end: Date.now() + 7000, tickets: issues },
     vi.fn(),
-    issues,
   );
   expect(plan.issues.map((x) => x.tag)).toEqual([...Array(8).fill("blocked"), "easy-call"]);
   expect(plan.issues.slice(0, 7).every((x) => !x.stop && !x.comment.includes("500"))).toBe(true);

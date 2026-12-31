@@ -1,8 +1,0 @@
-[
-  {
-    "arquivo": ".sandcastle/agent-workflows/explore/batch.ts",
-    "codigo": "export async function batch(numbers: number[], worker: string, limits: Limits, log: Log, tickets: Ticket[] = []) {",
-    "mutacao": "export async function batch(numbers: number[], worker: string, limits: Limits, log: Log, tickets: Ticket[] = [\"Stryker was here\"]) {",
-    "motivo": "A lista só serve para achar o ticket pelo número; um texto não tem número e o resultado é o mesmo de não achar."
-  }
-]
