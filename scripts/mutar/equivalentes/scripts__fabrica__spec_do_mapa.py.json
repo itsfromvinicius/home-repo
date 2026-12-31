@@ -1,0 +1,14 @@
+[
+  {
+    "arquivo": "scripts/fabrica/spec_do_mapa.py",
+    "codigo": "or corpo.count(\"<!-- perguntas-da-spec:\") != bool(perguntas)",
+    "mutacao": "or corpo.count(\"<!-- perguntas-da-spec:\") > bool(perguntas)",
+    "motivo": "montar acrescenta uma marca de perguntas sempre que há perguntas. A contagem nunca é inferior ao booleano esperado; só uma marca extra pode divergir."
+  },
+  {
+    "arquivo": "scripts/fabrica/spec_do_mapa.py",
+    "codigo": "publicando = ambiente[\"FASE\"] == \"publicar\"",
+    "mutacao": "publicando = ambiente[\"FASE\"] >= \"publicar\"",
+    "motivo": "rodar só aceita preparar e publicar. preparar precede publicar na ordenação de strings e apenas publicar satisfaz as duas comparações."
+  }
+]

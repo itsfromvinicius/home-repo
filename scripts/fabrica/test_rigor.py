@@ -177,9 +177,22 @@ class Caminho(unittest.TestCase):
         self.assertFalse(travas.protegida(api, pr, {"arquivos": ["scripts/crew_x.py"]}))
 
     def test_so_os_equivalentes_da_mutacao_nao_pedem_o_sim(self):
-        api = Protegida("scripts/mutar/equivalentes.json")
-        api.revisoes = [oficial(1), oficial(2)]
-        self.assertIn(ARMA, self.rodar(api))
+        for nome in ("scripts/mutar/equivalentes.json", "scripts/mutar/equivalentes/scripts__a.py.json"):
+            with self.subTest(nome=nome):
+                api = Protegida(nome)
+                api.revisoes = [oficial(1), oficial(2)]
+                self.assertIn(ARMA, self.rodar(api))
+
+    def test_o_resto_da_mutacao_continua_na_trava(self):
+        for nome in (
+            "scripts/mutar/relatorio.py",
+            "scripts/mutar/outra.json",
+            "scripts/mutar/equivalentes/sub/a.py.json",
+            "scripts/mutar/equivalentes/a.py",
+            "scripts/mutar/equivalentes/a.json.py",
+        ):
+            with self.subTest(nome=nome):
+                self.assertTrue(travas.muda_trava([nome]))
 
     def test_check_vermelho_nao_mescla(self):
         api = Protegida(COMUM)

@@ -1,0 +1,62 @@
+[
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[0]):",
+    "mutacao": "if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[ -1]):",
+    "motivo": "A autoria só é consultada depois de exigir uma única spec; o primeiro e o último elemento são essa spec."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "return provas[0] if provas else None",
+    "mutacao": "return provas[ -1] if provas else None",
+    "motivo": "A função já recusou dois ou mais recibos e só indexa a lista não vazia. Há exatamente um recibo."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if item[\"state\"] == \"closed\" and encerrada(cliente, item, recibo(cliente, item)):",
+    "mutacao": "if item[\"state\"] <= \"closed\" and encerrada(cliente, item, recibo(cliente, item)):",
+    "motivo": "Na reabertura dos ancestrais, closed é o menor dos dois estados de issue; open não satisfaz nenhuma das duas condições."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if any(t[\"state\"] == \"open\" for t in tarefas):",
+    "mutacao": "if any(t[\"state\"] >= \"open\" for t in tarefas):",
+    "motivo": "A tarefa só tem os estados closed e open. A comparação maior ou igual a open só inclui tarefas abertas."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] == \"closed\" and any(f[\"state\"] == \"open\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] <= \"closed\" and any(f[\"state\"] == \"open\" for f in ramo):",
+    "motivo": "A raiz vem do GET de uma issue. Entre closed e open, só closed é menor ou igual a closed."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] == \"closed\" and any(f[\"state\"] == \"open\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] == \"closed\" and any(f[\"state\"] >= \"open\" for f in ramo):",
+    "motivo": "O ramo contém issues, cujos únicos estados são closed e open. Só open é maior ou igual a open."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if spec[\"state\"] == \"open\":",
+    "mutacao": "if spec[\"state\"] >= \"open\":",
+    "motivo": "A spec é uma issue. Dos estados closed e open, só open alcança o limite superior open."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] != \"open\" or any(f[\"state\"] != \"closed\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] < \"open\" or any(f[\"state\"] != \"closed\" for f in ramo):",
+    "motivo": "O mapa só pode estar open ou closed; não estar open é estar closed, o único estado menor que open."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if raiz[\"state\"] != \"open\" or any(f[\"state\"] != \"closed\" for f in ramo):",
+    "mutacao": "if raiz[\"state\"] != \"open\" or any(f[\"state\"] > \"closed\" for f in ramo):",
+    "motivo": "Uma filha do mapa só pode estar closed ou open. O único estado diferente de closed também é o único maior que closed."
+  },
+  {
+    "arquivo": "scripts/fabrica/cadeia.py",
+    "codigo": "if atual[\"state\"] == \"closed\":",
+    "mutacao": "if atual[\"state\"] <= \"closed\":",
+    "motivo": "O GET de confirmação só retorna open ou closed. O primeiro é maior que closed, portanto apenas closed entra nos dois casos."
+  }
+]

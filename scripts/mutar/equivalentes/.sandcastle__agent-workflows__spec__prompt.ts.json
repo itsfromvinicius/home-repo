@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": ".sandcastle/agent-workflows/spec/prompt.ts",
+    "codigo": "return skill + \"\\n\\n\" + readFileSync(join(import.meta.dirname, \"prompt.md\"), \"utf8\");",
+    "mutacao": "return skill + \"\\n\\n\" + readFileSync(join(import.meta.dirname, \"prompt.md\"), \"\");",
+    "motivo": "sem codificação, readFileSync devolve um Buffer, e a soma com texto o converte em UTF-8 com o mesmo resultado"
+  }
+]
