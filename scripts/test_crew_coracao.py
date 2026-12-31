@@ -6,6 +6,7 @@ import sys
 import time
 import types
 import unittest
+from unittest.mock import patch
 
 from scripts.test_crew import CrewCase
 
@@ -222,6 +223,27 @@ class ReconheceOVigia(CrewCase):
         with subprocess.Popen(comando, stdin=subprocess.PIPE) as filho:
             self.assertIn(marcador, coracao.linha_de_comando(filho.pid))
             self.assertFalse(coracao.e_o_vigia(filho.pid))
+
+    def test_no_windows_pergunta_ao_powershell_pela_linha_do_pid(self):
+        coracao = self.crew.module("crew_coracao")
+        resposta = types.SimpleNamespace(stdout=VIGIA)
+        with (
+            patch.object(coracao, "os", types.SimpleNamespace(name="nt")),
+            patch.object(coracao.subprocess, "run", return_value=resposta) as rodar,
+        ):
+            self.assertEqual(coracao.linha_de_comando(PID_VIVO), VIGIA)
+        rodar.assert_called_once_with(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_Process -Filter 'ProcessId=4242').CommandLine",
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            creationflags=0x08000000,
+        )
 
     def test_reconhece_so_o_comando_watch_do_crew(self):
         coracao = self.crew.module("crew_coracao")
