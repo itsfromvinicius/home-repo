@@ -1,6 +1,8 @@
 # Da spec confirmada às tarefas
 
-O interruptor `FABRICA_DIVISAO` vem desligado. Mantenha-o assim até haver um mecanismo que comprove quem deu o aceite. Só `ligada` habilita este fluxo. A divisão não ativa por si só o [fechamento e a reabertura dos ancestrais](fechar-cadeia.md), que exigem também `FABRICA_CADEIA=ligada`. O GitHub precisa mostrar um comentário novo, sem edição, posterior à última mudança do título ou do conteúdo, inclusive se o texto voltou ao original.
+A divisão requer `FABRICA_DIVISAO=ligada`. Sem essa configuração, o fluxo fica inativo. Antes de habilitá-lo, comprove a autoria do aceite. O comentário de aprovação no GitHub deve permanecer sem edições e ser mais recente que qualquer alteração do título ou do corpo da spec. Restaurar o texto anterior não recupera o aceite.
+
+Para [fechar ou reabrir a spec e o mapa](fechar-cadeia.md) automaticamente, configure também `FABRICA_CADEIA=ligada`. Criar tarefas não habilita essa automação.
 
 Use `agent:implement-spec` na spec, não no mapa. A etiqueta **não inicia construção**. A Fábrica precisa estar ligada e quem pediu precisa ter escrita no repositório. A autoria da spec exige escrita ou o ID do bot do GitHub Actions com a marca e o link do mesmo mapa.
 
