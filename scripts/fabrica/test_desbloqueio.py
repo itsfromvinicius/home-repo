@@ -347,6 +347,17 @@ class Desbloqueio(unittest.TestCase):
             atualiza_pr.bloquear(12, HEAD, VELHO)
         self.assertIn("agent:review", self.rodar("synchronize"))
 
+    def test_so_a_saida_do_conflito_pede_a_primeira_revisao_sem_push(self):
+        self.api.pr["labels"] = []
+        self.api.eventos.clear()
+        self.api.revisoes = []
+        with patch.object(passo, "Cliente", return_value=self.api):
+            for nome, pedidos in (("outra", 0), ("agent:in-progress", 0), ("agent:conflito", 1)):
+                with self.subTest(nome=nome):
+                    passo.main(dict(ACAO="unlabeled", ETIQUETA=nome, PR=12, HEAD_SHA=HEAD, LIGADA="true"))
+                    self.assertEqual(self.gh.call_count, pedidos)
+        self.gh.assert_called_once_with("pr", "edit", "12", "--add-label", "agent:review")
+
     def test_parada_humana_com_clean_nunca_sai(self):
         for nomes in ([paradas.PESSOA], [paradas.BLOQUEIO], sorted(paradas.PARADAS)):
             with self.subTest(nomes=nomes):
