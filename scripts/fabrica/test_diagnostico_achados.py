@@ -1,7 +1,13 @@
+import io
+import traceback
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica.test_diagnostico import diagnosticar
+from scripts.fabrica import entrada
+from scripts.fabrica.test_diagnostico import diagnosticar, execucao
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 TOPO = "Traceback (most recent call last):"
 QUADRO = '  File "/r/scripts/fabrica/reserva_pr.py", line 146, in confirmar'
@@ -20,7 +26,7 @@ def recusa(codigo, motivo=""):
 
 
 def do_gh(mensagem, comando="gh"):
-    return (mensagem, TOPO, QUADRO, FALHA_DO_COMANDO.format(comando))
+    return (*mensagem.splitlines(), TOPO, QUADRO, FALHA_DO_COMANDO.format(comando))
 
 
 class RecusaDoGitHub(unittest.TestCase):
@@ -31,7 +37,25 @@ class RecusaDoGitHub(unittest.TestCase):
                 self.assertEqual(esperado, diagnosticar(*recusa(codigo)))
         direta = (TOPO, QUADRO, "urllib.error.HTTPError: HTTP Error 403: Forbidden")
         self.assertEqual(esperado, diagnosticar(*direta))
-        self.assertEqual(esperado, diagnosticar(*do_gh("gh: Forbidden (HTTP 403)")))
+        so_na_raiz = (*recusa(403)[:5], "RuntimeError: não li a execução")
+        self.assertEqual(esperado, diagnosticar(*so_na_raiz))
+
+    def test_recusa_do_comando_gh_sem_motivo_fica_desconhecida(self):
+        esperado = (d.DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo")
+        for fim in ("Bad credentials (HTTP 401)", "Forbidden (HTTP 403)", "Server Error (HTTP 500)"):
+            with self.subTest(fim):
+                self.assertEqual(esperado, diagnosticar(*do_gh(f"gh: {fim}")))
+
+    def test_o_motivo_sobrevive_ao_caminho_longo(self):
+        caminho = entrada.historico("agent-implement-pr.yml", "pi/" + "a" * 40) + "&page=1"
+        erro = urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(b"API rate limit exceeded"))
+        cliente = Cliente({"GITHUB_REPOSITORY": "dono/repo", "GH_TOKEN": "teste"})
+        with patch("urllib.request.urlopen", side_effect=erro), self.assertRaises(ErroDoGitHub) as pego:
+            cliente.pedir("GET", caminho)
+        fim = traceback.format_exception_only(pego.exception)[-1].strip()
+        achado = d.diagnosticar(execucao(TOPO, QUADRO, fim))
+        self.assertEqual((d.PASSAGEIRA, "limite-do-github"), (achado.causa, achado.chave))
+        self.assertEqual(fim[:200], achado.evidencia)
 
     def test_o_motivo_escrito_no_log_escolhe_o_destino(self):
         limite, permissao = (d.PASSAGEIRA, "limite-do-github"), (d.DECISAO, "permissao-no-github")
@@ -81,6 +105,31 @@ class RedeRecuperada(unittest.TestCase):
         for comando, causa in (("git", d.PASSAGEIRA), ("gh", d.PASSAGEIRA), ("node", d.DEFEITO), ("ghx", d.DEFEITO)):
             with self.subTest(comando):
                 self.assertEqual(causa, diagnosticar(*do_gh(rede, comando))[0])
+
+    def test_vale_o_ultimo_erro_do_comando(self):
+        rede, sem_permissao = "gh: HTTP 502", "gh: Resource not accessible by integration (HTTP 403)"
+        for linhas, causa in (
+            ((rede, sem_permissao), d.DECISAO),
+            ((sem_permissao, rede), d.PASSAGEIRA),
+            ((rede, "gh: Not Found (HTTP 404)"), d.DEFEITO),
+            ((rede, "GraphQL: Could not resolve to an Issue"), d.DEFEITO),
+            ((rede, "HTTP 422: Validation Failed"), d.DEFEITO),
+            ((rede, "outra linha qualquer"), d.PASSAGEIRA),
+        ):
+            with self.subTest(linhas):
+                self.assertEqual(causa, diagnosticar(*do_gh("\n".join(linhas)))[0])
+
+    def test_o_fim_do_git_nao_esconde_a_queda_da_rede(self):
+        rede = "error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502"
+        for fim, causa in (
+            ("fatal: the remote end hung up unexpectedly", d.PASSAGEIRA),
+            ("fatal: early EOF", d.PASSAGEIRA),
+            ("error: failed to push some refs to 'u'", d.PASSAGEIRA),
+            (" ! [rejected] a -> a (fetch first)\nerror: failed to push some refs to 'u'", d.DEFEITO),
+            ("fatal: not a git repository", d.DEFEITO),
+        ):
+            with self.subTest(fim):
+                self.assertEqual(causa, diagnosticar(*do_gh(f"{rede}\n{fim}", "git"))[0])
 
 
 if __name__ == "__main__":

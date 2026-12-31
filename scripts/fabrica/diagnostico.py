@@ -79,8 +79,13 @@ def linhas_sem_eco_do_script(log):
             yield re.sub(r"\x1b\[[0-9;]*m", "", texto)
 
 
+def linha_inteira(textos, padrao):
+    return next((t.strip() for t in textos if re.search(padrao, t)), None)
+
+
 def achar(textos, padrao):
-    return next((t.strip()[:200] for t in textos if re.search(padrao, t)), None)
+    linha = linha_inteira(textos, padrao)
+    return linha and linha[:200]
 
 
 def decisao(_execucao, textos):
@@ -161,10 +166,13 @@ REDE_NA_EXCECAO = (
 )
 EXCECAO = r"^((?:\w+\.)*(?:\w*(?:Error|Exception)|ErroDoGitHub|gaierror|RemoteDisconnected))\b"
 GIT_OU_GH = r"CalledProcessError: Command '(\[')?(git|gh)[' ]"
+ERRO_DO_COMANDO = r"^(fatal|error|gh|GraphQL|HTTP \d+): |^error connecting to |^\s*! \["
+SO_CONSEQUENCIA = r"^(fatal|error): (the remote end hung up|early EOF|failed to push some refs)"
 RECUSA = r"\b(o GitHub respondeu|HTTP Error) (401|403|500)\b|^gh: .*\(HTTP (401|403|500)\)"
 MOTIVOS_DA_RECUSA = (
     (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit"),
     (DECISAO, "permissao-no-github", rf"{SEM_PERMISSAO}$|Resource not accessible"),
+    (DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo", ""),
 )
 ENCADEADA = r"^(During handling of the above exception|The above exception was the direct cause)"
 
@@ -176,22 +184,25 @@ class Quebra(NamedTuple):
     antes: list
 
 
+def ultimo_erro_do_comando(quebra):
+    if not re.search(GIT_OU_GH, quebra.raiz):
+        return []
+    erros = [t for t in quebra.antes if re.search(ERRO_DO_COMANDO, t) and not re.search(SO_CONSEQUENCIA, t)]
+    return erros[-1:]
+
+
 def rede_na_raiz(quebra):
     if re.search(REDE_NA_EXCECAO, quebra.raiz):
         return quebra.raiz.strip()[:200]
-    if re.search(GIT_OU_GH, quebra.raiz):
-        return achar(quebra.antes, REDE_NO_GIT_OU_GH)
+    return achar(ultimo_erro_do_comando(quebra), REDE_NO_GIT_OU_GH)
 
 
 def recusa_do_github(quebra):
-    do_comando = quebra.antes if re.search(GIT_OU_GH, quebra.raiz) else []
-    recusa = achar([quebra.erro.string, quebra.raiz, *do_comando], RECUSA)
+    recusa = linha_inteira([quebra.erro.string, quebra.raiz, *ultimo_erro_do_comando(quebra)], RECUSA)
     if not recusa:
         return None
-    for causa, chave, padrao in MOTIVOS_DA_RECUSA:
-        if re.search(padrao, recusa):
-            return Diagnostico(causa, chave, recusa)
-    return Diagnostico(DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo", recusa)
+    motivos = ((causa, chave) for causa, chave, padrao in MOTIVOS_DA_RECUSA if re.search(padrao, recusa))
+    return Diagnostico(*next(motivos), recusa[:200])
 
 
 def erro_da_fabrica(textos):
