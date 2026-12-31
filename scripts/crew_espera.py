@@ -163,7 +163,7 @@ def causa(esperando, seguram):
 
 
 def avisar_espera(estado, esperando, seguram):
-    desde = max(min(ficha["em"] for ficha in esperando), estado["comecou"])
+    desde = max(min(ficha["em"] for ficha in esperando), estado["avanco"])
     minutos = int((crew.time.time() - desde) // 60)
     if minutos < PRAZO_MINUTOS:
         return
@@ -182,6 +182,16 @@ def avisar_espera(estado, esperando, seguram):
     estado["avisadas"].append(motivo)
 
 
+def ultimo_avanco(rodando):
+    comecos = [ficha["comeco"] for ficha in rodando]
+    fins = [
+        crew.datetime.datetime.fromisoformat(e["at"]).timestamp()
+        for e in crew.read_events()
+        if e and e["kind"] == "pesado" and not e.get("maquina")
+    ]
+    return max(comecos + fins, default=0)
+
+
 def rodada():
     fichas = situacao()
     esperando = [ficha for ficha in fichas if ficha["situacao"] == "espera"]
@@ -190,11 +200,11 @@ def rodada():
             os.remove(arquivo())
         return
     rodando = [ficha for ficha in fichas if ficha["situacao"] == "roda"]
-    estado = crew.file_state(arquivo()) or dict(comecou=0, avisadas=[])
+    estado = crew.file_state(arquivo()) or dict(avanco=0, avisadas=[])
     antes = json.dumps(estado, sort_keys=True)
-    comecou = max([ficha["comeco"] for ficha in rodando], default=0)
-    if comecou > estado["comecou"]:
-        estado = dict(comecou=comecou, avisadas=[])
+    avanco = ultimo_avanco(rodando)
+    if avanco > estado["avanco"]:
+        estado = dict(avanco=avanco, avisadas=[])
     avisar_espera(estado, esperando, [ficha for ficha in fichas if segura_vaga(ficha)])
     if json.dumps(estado, sort_keys=True) != antes:
         crew.write_text(arquivo(), json.dumps(estado))

@@ -236,6 +236,17 @@ class Execucao(Fila):
     def test_rodada_recente_nao_e_parada(self):
         self.assertFalse(self.parado(self.rodando(5)))
 
+    def test_o_prazo_da_rodada_inclui_o_minuto_30(self):
+        self.assertFalse(self.parado(self.rodando(30)))
+        self.assertTrue(self.parado(self.rodando(31)))
+
+    def test_erro_ou_agente_que_nao_e_o_pi_nao_ganha_a_folga_da_fila(self):
+        espera = self.crew.module("crew_espera")
+        veredito = dict(stalled=True, sem_avanco=41)
+        for snap in (dict(cause="erro do provedor", not_pi=False), dict(cause=None, not_pi=True)):
+            with self.subTest(snap):
+                self.assertEqual(espera.com_a_fila(snap, dict(situacao="espera"), veredito, 30), veredito)
+
     def test_rodada_longa_sem_avanco_avisa_uma_vez_dizendo_que_roda(self):
         self.rodando(35)
         with mock.patch.object(self.crew, "has_own_commit", return_value=False):
@@ -271,6 +282,39 @@ class SemCapacidade(Fila):
     def test_antes_do_prazo_nao_avisa(self):
         self.ficha(minutos=29)
         self.assertEqual(self.rodada(), [])
+
+    def test_no_minuto_30_avisa(self):
+        self.ficha(minutos=30)
+        self.assertEqual(len(self.rodada()), 1)
+
+    def test_coleta_em_andamento_e_a_causa(self):
+        self.memoria = 99
+        self.ficha()
+        self.falsificar(self.crew.module("crew_coletas"), "em_andamento", lambda: ["radar.service"])
+        self.assertEqual([e["causa"] for e in self.rodada()], ["coleta ou post em andamento"])
+
+    def test_rodada_que_acabou_entre_duas_leituras_conta_como_avanco(self):
+        self.ficha(minutos=45)
+        self.crew.emit("pesado", "t-outro", maquina="pc")
+        self.assertEqual(len(self.rodada()), 1)
+        self.crew.emit("pesado", "t-outro")
+        self.assertEqual(len(self.rodada()), 1)
+        self.agora += 31 * 60
+        self.assertEqual(len(self.rodada()), 2)
+
+    def test_o_leve_so_espera_por_vaga_ou_pelo_piso_dele(self):
+        leve = self.ficha(estado="espera_leve", leve=True)
+        self.assertEqual([e["causa"] for e in self.rodada()], ["há vaga e memória, e a fila não anda"])
+        self.ficha("r1", "roda", comeco=self.agora - 3600, pid=VIGILANTE)
+        self.assertEqual(self.rodada()[-1]["causa"], "sem vaga")
+        self.memoria = 2.2
+        self.assertEqual(self.rodada()[-1]["causa"], "memória abaixo do piso")
+        os.remove(leve)
+
+    def test_com_pesado_e_leve_esperando_a_causa_e_a_do_pesado(self):
+        self.ficha("f1", "espera_leve", 50, leve=True)
+        self.ficha("f2", minutos=40)
+        self.assertEqual([e["causa"] for e in self.rodada()], ["memória abaixo do piso"])
 
     def test_um_aviso_por_causa_para_todas_as_esperas(self):
         self.ficha("f1", minutos=45)
