@@ -2,7 +2,7 @@ import json
 from datetime import timedelta
 from unittest.mock import patch
 
-from scripts.posts_x import conta, ideias, ideias_hoje, marcas_do_robo, rascunho_ideia, saiu
+from scripts.posts_x import conta, fila, ideias, ideias_hoje, marcas_do_robo, rascunho_ideia, saiu
 from scripts.posts_x.caminho import link
 from scripts.posts_x.test_envio_ideia import ComIdeia
 
@@ -83,6 +83,7 @@ class ResultadoDoEnvio(ComIdeia):
         self.medir(numero, "7d", 700)
         self.medir(numero, "50h", 5)
         item = self.abrir()[link(numero)]
+        self.assertEqual(set(item), {"texto", "link", "resultado"})
         self.assertEqual(item["resultado"]["ideia"], "Synthetic idea")
         leituras = item["resultado"]["leituras"]
         self.assertEqual([x["marca"] for x in leituras], ["24h", "7d", "30d"])
@@ -108,3 +109,19 @@ class ResultadoDoEnvio(ComIdeia):
         outra = ideias.anotar(self.pasta, "Another idea")
         self.marcar_robo(ideia_id=outra, fase="saiu", links=[link(numero)])
         self.assertIsNone(self.origem(numero))
+
+    def test_so_liga_pelo_registro_do_que_saiu_no_x(self):
+        self.anotar_saida("999", "other words", None)
+        for passo, esperada in (
+            ({"situacao": "saiu"}, "Synthetic idea"),
+            ({"situacao": "duvida"}, None),
+            ({"situacao": "saiu", "rede": "linkedin"}, None),
+        ):
+            with self.subTest(passo):
+                fila.gravar({"posts": [], "registro": [passo | {"id": "999", "ideia_id": self.ident}]}, self.pasta)
+                self.assertEqual(self.origem("999"), esperada)
+
+    def test_marca_sem_ideia_nao_anula_o_vinculo_do_registro(self):
+        _, numero = self.enviar("Synthetic idea", None)
+        self.marcar_robo(fase="saiu", links=[link(numero)])
+        self.assertEqual(self.origem(numero), "Synthetic idea")
