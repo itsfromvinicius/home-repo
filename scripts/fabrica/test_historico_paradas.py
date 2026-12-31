@@ -147,6 +147,12 @@ class Comandos(unittest.TestCase):
             self.api.pedir("POST", "issues/2/comments", {"body": resgate.AVISO})
         self.assertEqual(self.api.todas("issues/2/comments"), [])
 
+    def test_so_post_cria_comentario(self):
+        for metodo in ("DELETE", "PUT"):
+            with self.subTest(metodo=metodo), self.assertRaisesRegex(AssertionError, "não conhece"):
+                self.api.pedir(metodo, "issues/2/comments", {"body": resgate.AVISO})
+        self.assertEqual(self.api.todas("issues/2/comments"), [])
+
     def test_parada_nao_impede_aviso_em_outra_pr(self):
         for numero in ("1", "3"):
             with self.subTest(numero=numero):

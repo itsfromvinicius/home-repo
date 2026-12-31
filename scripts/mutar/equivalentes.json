@@ -184,5 +184,29 @@
     "codigo": "return (lugar(cliente, pedido.corpo) if estado == ABANDONADO else estado), numero",
     "mutacao": "return (lugar(cliente, pedido.corpo) if estado <= ABANDONADO else estado), numero",
     "motivo": "estado vem de situacao, que só devolve pronto, espera ou abandonado; os outros dois vêm depois de abandonado na ordem alfabética"
+  },
+  {
+    "arquivo": "scripts/fabrica/atualiza_pr.py",
+    "codigo": "if estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=aviso.motivo) == estado.BLOQUEIO:",
+    "mutacao": "if estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=aviso.motivo) <= estado.BLOQUEIO:",
+    "motivo": "Ao pedir bloqueio, na_pr só devolve agent:blocked ou needs-a-human, e o segundo vem depois na ordem: <= coincide com ==."
+  },
+  {
+    "arquivo": "scripts/fabrica/resgate.py",
+    "codigo": "if acao == \"Parada\":",
+    "mutacao": "if acao >= \"Parada\":",
+    "motivo": "transicoes só produz Parada ou Liberação, e Liberação vem antes de Parada na ordem."
+  },
+  {
+    "arquivo": "scripts/fabrica/resgate.py",
+    "codigo": "if entrada >= ate:",
+    "mutacao": "if entrada == ate:",
+    "motivo": "medicao.mescladas só devolve merged_at entre desde e ate, pelo mesmo instante(), então entrada nunca passa de ate."
+  },
+  {
+    "arquivo": "scripts/fabrica/estado.py",
+    "codigo": "if tipo == \"pr\" and entrou_em_parada(atuais, final):",
+    "mutacao": "if tipo >= \"pr\" and entrou_em_parada(atuais, final):",
+    "motivo": "Os chamadores só passam \"pr\" ou \"issue\", e \"issue\" vem antes de \"pr\" na ordem."
   }
 ]
