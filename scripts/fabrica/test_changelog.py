@@ -130,6 +130,12 @@ class ChangelogTest(unittest.TestCase):
         self.assertIn("### refatoração: 1 entrega, 48 linhas", tipo)
         self.assertIn("### conserto: 1 entrega, 4 linhas", tipo)
 
+    def test_ajuda_do_comando_usa_o_mesmo_nome_das_vistas(self):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida), self.assertRaises(SystemExit):
+            main(["--help"])
+        self.assertIn("entregas do dia (Fortaleza) por projeto, área e tipo", saida.getvalue())
+
     def test_pr_sem_categoria_nao_ganha_tipo_de_bloco_de_codigo(self):
         tipo = secao(self.texto, "Por tipo")
         self.assertIn("### sem categoria: 1 entrega, 8 linhas (0 de teste)\n- home-repo#3 ", tipo)
