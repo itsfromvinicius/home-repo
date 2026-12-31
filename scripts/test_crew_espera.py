@@ -182,6 +182,16 @@ class EsperaLegitima(Fila):
             del self.processos[VIGILANTE]
             self.assertTrue(orfas.codigo_sem_pr(meta, self.agora))
 
+    def test_codigo_sem_pr_espera_a_rodada_so_ate_o_prazo(self):
+        meta = self.ocioso()
+        self.avise(meta)
+        orfas = self.crew.module("crew_orfas")
+        with mock.patch.object(orfas, "tem_pr_na_branch", return_value=False):
+            for minutos, avisa in ((30, False), (31, True)):
+                with self.subTest(minutos):
+                    self.ficha(estado="roda", comeco=self.agora - minutos * 60)
+                    self.assertEqual(orfas.codigo_sem_pr(meta, self.agora), avisa)
+
     def test_a_mesa_nao_mostra_quem_esta_na_fila_como_problema(self):
         meta = self.ocioso()
         self.ficha()
