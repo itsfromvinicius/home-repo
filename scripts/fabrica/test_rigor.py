@@ -106,8 +106,10 @@ class Caminho(unittest.TestCase):
         api = Protegida("scripts/fabrica/passo.py")
         api.revisoes = [oficial(1), oficial(2)]
         api.pr["body"] = api.pr["body"].partition("## Prova real")[0]
-        self.rodar(api)
-        self.assertIn("Registre a prova", self.parada(api))
+        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
+        aviso = self.parada(api)
+        self.assertIn('seção "Prova real"', aviso)
+        self.assertIn("Quem resolve: chief", aviso)
 
     def test_check_vermelho_nao_mescla(self):
         api = Protegida(COMUM)

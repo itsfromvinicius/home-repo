@@ -22,7 +22,7 @@ Travas do CLEAN, todas no mesmo SHA. A revisão não roda mutação (decisão do
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto.
 
-`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), decisão de pessoa, veredito que não vale como achado e teto de tentativas. Prova faltando vira comentário com motivo e responsável, sem etiqueta.
+`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), decisão de pessoa, prova grave faltando, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.

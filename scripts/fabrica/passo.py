@@ -18,7 +18,8 @@ from scripts.freios.registro_da_pr import (
 )
 
 JA_PRONTA = "Pull request is in clean status"
-Pessoa = collections.namedtuple("Pessoa", "motivo")
+Bloqueio = collections.namedtuple("Bloqueio", "motivo")
+REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
 
 
 def gh(*args):
@@ -102,7 +103,7 @@ def decidir(pr, dados, acao):
         return "agent:implement"
     if grave(dados["arquivos"]) and (motivo := falta_da_prova_grave(proposta)):
         desarmar(pr, motivo)
-        return paradas.Aviso(motivo, "chief", "Registre a prova da ponta atual no corpo da PR.")
+        return paradas.Aviso(motivo, "chief", REGISTRAR_PROVA)
     return "mesclar"
 
 
@@ -301,7 +302,9 @@ def travar(cliente, pr, dados, pedido):
     julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
     if julgado and travas.protegida(cliente, pr, dados):
         if motivo := rigor.pede_pessoa(dados["registros"], dados["head"]):
-            return Pessoa(motivo), False
+            return Bloqueio(motivo), False
+        if isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA:
+            return Bloqueio(pedido.motivo), False
         if pedido == "mesclar":
             pedido = travas.conferir(cliente, pr, dados)
             return pedido, pedido == "agent:review"
@@ -310,7 +313,7 @@ def travar(cliente, pr, dados, pedido):
     return pedido, False
 
 
-def chamar_a_pessoa(cliente, pr, motivo, acao):
+def bloquear(cliente, pr, motivo, acao):
     alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
     desarmar(pr, motivo)
     if acao == "retomar":
@@ -321,8 +324,8 @@ def chamar_a_pessoa(cliente, pr, motivo, acao):
 def concluir(cliente, pr, dados, acao):
     pedido, segunda = travar(cliente, pr, dados, decidir(pr, dados, acao))
     alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
-    if isinstance(pedido, Pessoa):
-        return chamar_a_pessoa(cliente, pr, pedido.motivo, acao)
+    if isinstance(pedido, Bloqueio):
+        return bloquear(cliente, pr, pedido.motivo, acao)
     if isinstance(pedido, paradas.Aviso):
         desarmar(pr, pedido.motivo)
         return paradas.comentar(alvo, pedido)
