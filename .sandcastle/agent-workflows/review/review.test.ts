@@ -9,6 +9,7 @@ vi.mock("../shared/common", () => ({
   claudeAgent: () => "fake",
   idleTimeoutSeconds: 30,
   writeJson,
+  scriptsNote: () => "`git rm --cached`",
 }));
 vi.mock("../shared/run-with-extraction", () => ({ runWithExtraction: extract }));
 vi.mock("node:child_process", () => ({ execFileSync: () => "" }));

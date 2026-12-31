@@ -4,7 +4,7 @@ import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import type { z } from "zod/v4";
-import { claudeAgent, idleTimeoutSeconds, required, writeJson } from "../shared/common";
+import { claudeAgent, idleTimeoutSeconds, required, writeJson, scriptsNote } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import { diffLines } from "./diff-lines";
@@ -26,6 +26,7 @@ const result = await runWithExtraction({
     BRANCH: required("BRANCH"),
     BASE_REF,
     PROTECTED: required("PROTEGIDA"),
+    SCRIPTS_NOTE: scriptsNote(),
   },
   output: sandcastle.Output.object({ tag: "comments", schema: reviewSchema }),
   extractionPrompt: extractionPrompt("comments", reviewSchema),

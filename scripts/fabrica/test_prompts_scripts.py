@@ -2,19 +2,34 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
+FLUXOS = RAIZ / ".sandcastle/agent-workflows"
 
 
 class EscritaEmScripts(unittest.TestCase):
-    def test_quem_corrige_sabe_gravar_em_scripts(self):
+    def test_quem_corrige_recebe_o_mesmo_texto(self):
         for fluxo in ("implement", "implement-pr", "review"):
             with self.subTest(fluxo):
-                caminho = RAIZ / f".sandcastle/agent-workflows/{fluxo}/prompt.md"
-                prompt = " ".join(caminho.read_text(encoding="utf-8").split())
-                self.assertIn("the shell cannot write under `scripts/`", prompt)
-                self.assertIn("change those files with the Edit and Write tools", prompt)
-                self.assertIn("`git rm --cached`", prompt)
-                self.assertIn("only files your task already lets you change", prompt)
-                self.assertIn("leave `.github/`, `.claude/`, `.githooks/`, `scripts/freios/`", prompt)
+                self.assertEqual(
+                    1, (FLUXOS / fluxo / "prompt.md").read_text(encoding="utf-8").count("{{SCRIPTS_NOTE}}")
+                )
+                codigo = (FLUXOS / fluxo / f"{fluxo}.ts").read_text(encoding="utf-8")
+                self.assertIn("SCRIPTS_NOTE: scriptsNote()", codigo)
+
+    def test_o_texto_ensina_a_gravar_sem_contornar_regra(self):
+        codigo = (FLUXOS / "shared/common.ts").read_text(encoding="utf-8")
+        for trecho in (
+            "Edit and Write tools",
+            "`git rm --cached`",
+            "the workflow",
+            "${forbiddenFolders()}",
+            "`.claude/`",
+        ):
+            self.assertIn(trecho, codigo)
+        self.assertIn("pastas_vedadas.json", codigo)
+
+    def test_revisor_nao_recebe_ordem_de_mexer_nas_excecoes(self):
+        prompt = (FLUXOS / "review/prompt.md").read_text(encoding="utf-8")
+        self.assertNotIn("exemption list", prompt)
 
 
 if __name__ == "__main__":

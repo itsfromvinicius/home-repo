@@ -49,8 +49,7 @@ were checked out from `{{BASE_REF}}`, and each new link became plain text. Read 
 The human reviewer gets **decisions** only: product behaviour the ticket
 leaves open, or a trade-off between two documented rules. Everything else you
 fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
-parameter, writing the tests a module lacks, extracting a shared component,
-splitting a function off a lint exemption list.
+parameter, writing the tests a module lacks, extracting a shared component.
 
 Prove the final diff against `refs/remotes/origin/{{BASE_REF}}`, including every hunk
 you added as reviewer. Name what the change must not break. Through the
@@ -71,15 +70,7 @@ and report the official measurement as pending, not passed.
 For Atenção ALTA, require a `## Prova real` section in the PR body per the
 template, or flag what proof is missing and who will provide it.
 
-In this job the shell cannot write under `scripts/` ("Read-only file system").
-That is expected, and never a reason to give up or to refuse: create and
-change those files with the Edit and Write tools, and commit as usual. A
-formatter or `git checkout` cannot write there either, so apply the change
-with Edit. To delete or rename a file there, use `git rm --cached` on the old
-path; the leftover copy is expected. This covers only files your task already
-lets you change. It is no way around a rule: whatever the tool, leave
-`.github/`, `.claude/`, `.githooks/`, `scripts/freios/` and anything else this
-prompt forbids untouched.
+{{SCRIPTS_NOTE}}
 
 Commit each fix separately; the hook must accept it.
 Commit only what a finding needs. A change to a grave file by the reviewer

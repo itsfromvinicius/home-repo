@@ -41,15 +41,7 @@ finding about code an earlier commit already fixed needs nothing.
 - For Atenção ALTA, the PR body needs `## Prova real` per the template.
   In your reply, supply the section or say what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit.
-- In this job the shell cannot write under `scripts/` ("Read-only file system").
-  That is expected, and never a reason to give up or to refuse: create and
-  change those files with the Edit and Write tools, and commit as usual. A
-  formatter or `git checkout` cannot write there either, so apply the change
-  with Edit. To delete or rename a file there, use `git rm --cached` on the old
-  path; the leftover copy is expected. This covers only files your task already
-  lets you change. It is no way around a rule: whatever the tool, leave
-  `.github/`, `.claude/`, `.githooks/`, `scripts/freios/` and anything else this
-  prompt forbids untouched.
+- {{SCRIPTS_NOTE}}
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify`, no edits to `.githooks/`, `scripts/freios/` or

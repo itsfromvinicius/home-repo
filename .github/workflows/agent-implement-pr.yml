@@ -191,6 +191,8 @@ jobs:
       - name: Pack the commits, the text and the screenshots
         run: |
           set -euo pipefail
+          # Numa PR que muda este YAML, a base confiável pode ainda não ter o módulo.
+          [ ! -f "$RUNNER_TEMP/fabrica/scripts/fabrica/sobras.py" ] || PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::warning::The agent left uncommitted changes. Only its commits are pushed."
             git status --short
