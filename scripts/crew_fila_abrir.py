@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import json
 import os
 import re
 import shlex
@@ -10,6 +11,7 @@ Fail = None
 crew = None
 
 ESPERA_DA_VEZ_SEGUNDOS = 30
+FALHAS_ATE_AVISAR = 3
 DO_AMBIENTE = ("herdr", "fetch", "ssh", "abrindo")
 SEM_PAINEL = "este processo não tem painel do Herdr: a Tarefa local espera o Vigia"
 PASTAS_DOS_PROCESSOS = """cd "$1" && pwd -P && cd / || exit 1
@@ -180,6 +182,20 @@ def tentar(tarefa, host):
     )
 
 
+def contar_quedas(tarefa, host, erro=None):
+    caminho = os.path.join(crew.STATE, "_fila-quedas.json")
+    lugar, quedas = maquina_remota(host) or "local", crew.file_state(caminho)
+    vezes = quedas.pop(lugar, 0)
+    if erro:
+        quedas[lugar] = vezes + 1
+    elif not vezes:
+        return
+    crew.write_text(caminho, json.dumps(quedas))
+    if quedas.get(lugar) == FALHAS_ATE_AVISAR:
+        texto = "a Fila não abre nada em %s: o Herdr falhou %d vezes seguidas, a última em %s (%s)"
+        crew.emit("fila_falha", tarefa["name"], texto=texto % (lugar, FALHAS_ATE_AVISAR, tarefa["name"], erro))
+
+
 def devolver(tarefa, passo, erro):
     falhou = None if passo in DO_AMBIENTE else passo
     if falhou and tarefa.get("falhou") != falhou:
@@ -199,10 +215,13 @@ def abrir(tarefa, host):
         passo, erro = getattr(e, "step", "fila"), getattr(e, "error", repr(e))
         descartar_a_que_nao_lancou(tarefa)
         if not ja_aberta(tarefa):
+            if passo == "herdr":
+                contar_quedas(tarefa, host, erro)
             return devolver(tarefa, passo, erro)
         if not crew.file_state(crew.meta_path(tarefa["name"])).get("error"):
             crew.emit("spawn_failed", tarefa["name"], step=passo, error=erro)
     tarefa["falhou"] = None
+    contar_quedas(tarefa, host)
     tirar(tarefa["name"])
     return None
 
