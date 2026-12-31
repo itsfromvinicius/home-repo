@@ -86,7 +86,7 @@ def decidir(pr, dados, acao):
     if not ruim and not entrada.clean(registros, head, dados["autor"]):
         return "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros)
-    if motivo := veto(proposta, do_head_de(todos, head)):
+    if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.conserta(dados, ruim)):
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
         conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
@@ -293,8 +293,9 @@ def travar(cliente, pr, dados, pedido):
     segunda = False
     julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
     prova = isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA
-    motivo = julgado and (rigor.pede_pessoa(dados["registros"], dados["head"]) or (prova and pedido.motivo))
-    if motivo and travas.exige_caminho_rigoroso(cliente, pr, dados):
+    pessoa, antes = rigor.trava(dados, pedido, julgado)
+    motivo = pessoa or (prova and pedido.motivo)
+    if motivo and (antes or travas.exige_caminho_rigoroso(cliente, pr, dados)):
         pedido = Bloqueio(motivo)
     elif pedido == "mesclar":
         pedido = travas.na_mescla(cliente, pr, dados)
@@ -320,6 +321,8 @@ def concluir(cliente, pr, dados, acao):
         return bloquear(cliente, pr, pedido.motivo, acao)
     if isinstance(pedido, paradas.Aviso):
         desarmar(pr, pedido.motivo)
+        if pedido.gravado:
+            estado.na_pr(exigir, pr, pedido.etiqueta)
         return paradas.comentar(alvo, pedido)
     if pedido != "mesclar":
         desarmar(pr, "falta uma trava neste head")

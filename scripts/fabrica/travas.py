@@ -1,28 +1,14 @@
-import re
-
-from scripts.fabrica import entrada, nivel, paradas, porteiro, rigor
+from scripts.fabrica import entrada, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 
 FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
-TRAVAS = (
-    *nivel.SEMPRE,
-    "scripts/fabrica/travas.py",
-    "scripts/fabrica/rigor.py",
-    "scripts/fabrica/passo.py",
-    "scripts/fabrica/entrada.py",
-    "scripts/fabrica/laco.py",
-    "scripts/fabrica/puro.py",
-    "scripts/fabrica/recibo.py",
-    "scripts/fabrica/tentativas.py",
-    "scripts/fabrica/destravar.py",
-    "scripts/fabrica/vermelho.py",
-)
-NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 
 def muda_trava(nomes):
-    return any(nome.lower().startswith(TRAVAS) and not NAO_AFROUXA.fullmatch(nome.lower()) for nome in nomes)
+    return any(
+        nome.lower().startswith(rigor.TRAVAS) and not rigor.NAO_AFROUXA.fullmatch(nome.lower()) for nome in nomes
+    )
 
 
 def dos_arquivos(cliente, pr, nomes, **como):
@@ -33,11 +19,17 @@ def dos_arquivos(cliente, pr, nomes, **como):
 
 
 def sem_robo(cliente, pr, dados):
-    if motivo := dos_arquivos(cliente, pr, dados["arquivos"], conserto=True):
+    da_fabrica = rigor.da_fabrica(dados["arquivos"])
+    if da_fabrica:
+        motivo = rigor.achado_do_chief(dados["registros"], dados["head"])
+    else:
+        motivo = dos_arquivos(cliente, pr, dados["arquivos"], conserto=True)
+    if motivo:
         acao = "Corrija no mesmo ramo e peça agent:review."
         if entrada.teto_da_pr(cliente, pr, "agent:review", ""):
             acao = "Corrija no mesmo ramo e leve ao dono: o teto de rodadas não aceita outra revisão."
-        return paradas.Aviso(f"revisão com achados que o robô não conserta ({motivo})", "chief", acao)
+        texto = f"revisão com achados que o robô não conserta ({motivo})"
+        return paradas.Aviso(texto, "chief", acao, gravado=da_fabrica)
     return None
 
 

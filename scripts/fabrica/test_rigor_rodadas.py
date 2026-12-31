@@ -131,7 +131,7 @@ class Parada(base.Caminho):
         for rodadas, acao in ((["success"], "peça agent:review"), (["success", "success"], "leve ao dono")):
             with self.subTest(rodadas=len(rodadas)):
                 api = base.Protegida(base.DA_FABRICA)
-                api.revisoes = [base.oficial(achado=ACHADO)]
+                api.revisoes = [base.oficial(achado=ACHADO.replace("scripts/x.py", "scripts/freios/x.py"))]
                 api.execucoes["agent-review.yml"] = rodadas
                 self.rodar(api)
                 self.assertIn(acao, self.parada(api))
@@ -194,13 +194,17 @@ class Parada(base.Caminho):
         self.assertNotIn(base.ARMA, self.rodar(api))
         self.assertIn("link simbólico", self.parada(api))
 
-    def test_achado_na_segunda_chama_o_chief_com_o_motivo(self):
-        api = base.Protegida(base.DA_FABRICA)
-        api.revisoes = [base.oficial(1, head=VELHO), base.oficial(2, achado=ACHADO)]
-        self.assertEqual([], self.etiquetas(self.rodar(api)))
-        aviso = self.parada(api)
-        self.assertIn("revisão com achados", aviso)
-        self.assertIn("Quem resolve: chief", aviso)
+    def test_achado_depois_do_conserto_volta_ao_robo_ate_o_teto(self):
+        voltas = {"agent-review.yml": ["success", "success"], "agent-implement-pr.yml": ["success"]}
+        for execucoes, pedido in (({}, "agent:implement"), (voltas, "agent:blocked")):
+            with self.subTest(pedido):
+                api = base.Protegida(base.DA_FABRICA)
+                api.revisoes = [base.oficial(1, head=VELHO, achado=ACHADO), base.oficial(2, achado=ACHADO)]
+                api.execucoes.update(execucoes)
+                self.assertEqual([pedido], self.etiquetas(self.rodar(api)))
+                if execucoes:
+                    self.assertIn("teto de rodadas", self.parada(api))
+                    self.assertIn("Quem resolve: chief", self.parada(api))
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):
         for modo, cortada, bloqueia in (

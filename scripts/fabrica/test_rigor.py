@@ -77,14 +77,111 @@ class Caminho(unittest.TestCase):
         api.revisoes.append(oficial(2))
         self.assertEqual([ARMA], [tuple(a) for a in self.rodar(api)])
 
-    def test_achado_da_fabrica_avisa_o_chief_sem_robo(self):
-        api = Protegida(DA_FABRICA)
-        api.revisoes = [oficial(achado=ACHADO)]
-        self.assertEqual([], self.etiquetas(self.rodar(api)))
-        aviso = self.parada(api)
-        self.assertIn("o robô não conserta", aviso)
-        self.assertIn(DA_FABRICA, aviso)
-        self.assertIn("Quem resolve: chief", aviso)
+    def reprovada(self, achado=ACHADO, pessoa="não", arquivo=DA_FABRICA):
+        api = Protegida(arquivo)
+        api.revisoes = [oficial(achado=achado, pessoa=pessoa)]
+        return api
+
+    def test_achado_da_fabrica_vai_ao_robo_mesmo_com_exige_pessoa(self):
+        for pessoa in ("não", "sim", "dúvida"):
+            with self.subTest(pessoa=pessoa):
+                api = self.reprovada(pessoa=pessoa)
+                self.assertEqual(["agent:implement"], self.etiquetas(self.rodar(api)))
+
+    def test_depois_do_conserto_pede_duas_revisoes_e_depois_o_dono(self):
+        api = self.reprovada(pessoa="sim")
+        api.execucoes["agent-implement-pr.yml"] = ["success"]
+        api.revisoes = [oficial(head=VELHO, achado=ACHADO, pessoa="sim")]
+        self.assertEqual(["agent:review"], self.etiquetas(self.rodar(api, "agent-implement-pr.yml")))
+        api.revisoes.append(oficial(2))
+        self.assertNotIn(ARMA, self.rodar(api))
+        api.revisoes.append(oficial(4))
+        chamadas = self.rodar(api)
+        self.assertNotIn(ARMA, chamadas)
+        self.assertEqual(["agent:blocked"], self.etiquetas(chamadas))
+        self.assertIn("Exige pessoa: sim", self.parada(api))
+
+    def test_sim_do_dono_no_head_libera_depois_do_conserto(self):
+        api = self.reprovada()
+        api.revisoes = [oficial(head=VELHO, achado=ACHADO, pessoa="sim"), com_sim(), oficial(1), oficial(2)]
+        self.assertIn(ARMA, self.rodar(api))
+
+    def test_duvida_antiga_nao_trava_pr_comum(self):
+        api = self.reprovada(arquivo=COMUM)
+        api.revisoes = [oficial(head=VELHO, achado=ACHADO, pessoa="dúvida"), oficial(1)]
+        self.assertIn(ARMA, self.rodar(api))
+
+    def test_achado_que_o_robo_nao_alcanca_fica_com_o_chief(self):
+        arquivos = (
+            ".github/workflows/x.yml",
+            ".githooks/pre-commit",
+            ".claude/settings.json",
+            "scripts/freios/x.py",
+            "scripts/fabrica/passo.py",
+            "scripts/fabrica/rigor.py",
+            "scripts/Freios/x.py",
+            "./scripts/fabrica/x/../laco.py",
+        )
+        for arquivo in arquivos:
+            with self.subTest(arquivo=arquivo):
+                mistos = ACHADO + "\n" + ACHADO.replace("Achado 1: scripts/x.py", f"Achado 2: {arquivo}")
+                api = self.reprovada(achado=mistos)
+                api.revisoes[0]["body"] = api.revisoes[0]["body"].replace("Achados: 1", "Achados: 2")
+                self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
+                aviso = self.parada(api)
+                self.assertIn("arquivo que o robô não altera", aviso)
+                self.assertIn("Quem resolve: chief", aviso)
+
+    def test_achado_de_seguranca_sem_detalhe_fica_com_o_chief(self):
+        achado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
+        api = self.reprovada(achado=achado)
+        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
+        self.assertIn("segurança com detalhe reservado", self.parada(api))
+
+    def test_registro_de_achados_ilegivel_fica_com_o_chief(self):
+        for achado in ("- Achado 1: solto", ACHADO.replace("Nota: 15", "Nota: 1")):
+            with self.subTest(achado=achado):
+                api = self.reprovada(achado=achado)
+                self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
+
+    def test_pergunta_de_produto_e_porta_sem_volta_vao_antes_ao_dono(self):
+        produto = self.reprovada(pessoa="sim")
+        corpo = produto.revisoes[0]["body"].replace("Muda o produto: não", "Muda o produto: sim")
+        produto.revisoes[0]["body"] = corpo
+        porta = self.reprovada()
+        porta.pr["body"] = porta.pr["body"].replace("two-way", "one-way")
+        for nome, api in (("produto", produto), ("porta", porta)):
+            with self.subTest(nome=nome):
+                self.assertNotIn("agent:implement", self.etiquetas(self.rodar(api)))
+                self.parada(api)
+
+    def test_teto_de_voltas_continua(self):
+        api = self.reprovada(pessoa="sim")
+        api.execucoes["agent-implement-pr.yml"] = ["success"]
+        self.assertNotIn("agent:implement", self.etiquetas(self.rodar(api)))
+
+    def test_porta_de_entrada_aceita_so_o_conserto_permitido(self):
+        casos = (
+            ("fábrica", DA_FABRICA, ACHADO, True),
+            ("achado em trava", DA_FABRICA, ACHADO.replace("scripts/x.py", "scripts/freios/x.py"), False),
+            ("sem achado", DA_FABRICA, "", False),
+        )
+        for nome, arquivo, achado, aceita in casos:
+            with self.subTest(nome=nome):
+                api = self.reprovada(achado=achado, pessoa="sim", arquivo=arquivo)
+                lido = {
+                    "repos/o/r/pulls/12": api.pr,
+                    "repos/o/r/pulls/12/files?per_page=100": api.arquivos,
+                    "repos/o/r/issues/12/comments?per_page=100": [],
+                    "repos/o/r/pulls/12/reviews?per_page=100": api.revisoes,
+                }
+                with (
+                    mock.patch.object(entrada, "gh", return_value=api.pr),
+                    mock.patch.object(entrada, "paginas", side_effect=lido.__getitem__),
+                    mock.patch.object(entrada.porteiro, "parada", return_value=False),
+                ):
+                    motivo = entrada.conferir_lista("o/r", "repos/o/r/pulls/12", api.pr, "agent:implement")
+                self.assertEqual(aceita, motivo is None, motivo)
 
     def test_fabrica_limpa_mescla_com_uma_revisao(self):
         chamadas = self.rodar(Protegida(DA_FABRICA))

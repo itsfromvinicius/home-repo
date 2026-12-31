@@ -11,10 +11,24 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 
 | Parecer do commit atual | O que o laço faz |
 |---|---|
-| Exige pessoa: sim ou dúvida, sem `Sim do dono` | `agent:blocked` com o motivo; quem age é o chief |
+| FINDINGS com arquivo de `DA_FABRICA`, achado que o robô alcança | pede `agent:implement`, mesmo com `Exige pessoa: sim`; o commit novo volta para `agent:review` |
+| FINDINGS com arquivo de `DA_FABRICA`, achado que o robô não alcança | `agent:blocked` com o motivo; quem resolve é o chief (`travas.sem_robo`, #1321) |
 | FINDINGS fora de `DA_FABRICA` | pede `agent:implement`; o commit novo volta para `agent:review` |
-| FINDINGS com arquivo de `DA_FABRICA` | o robô não conserta; comentário ao chief. O ponto de decisão é `travas.sem_robo` (#1321) |
+| Exige pessoa: sim ou dúvida, sem `Sim do dono`, nos demais casos | `agent:blocked` com o motivo; quem age é o chief |
 | CLEAN | mescla se todas as travas abaixo passarem |
+
+`Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
+
+Um só destes achados leva o parecer inteiro ao chief:
+
+- arquivo de trava: `SEMPRE` de `nivel.py` e a lista `TRAVAS` de `rigor.py`;
+- arquivo em `.claude/`;
+- segurança com detalhe reservado;
+- registro ilegível.
+
+FINDINGS no head consertado pede outro `agent:implement`, dentro do teto de `laco.py`. Teto esgotado: `agent:blocked`, com o motivo, para o chief.
+
+Achado na conferência posterior ao conserto volta ao robô enquanto houver rodada (`laco.py`). Sem rodada, para no chief com esse motivo.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 

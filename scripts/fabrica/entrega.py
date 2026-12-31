@@ -1,10 +1,12 @@
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from scripts.fabrica import rigor
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
@@ -120,6 +122,37 @@ def mexe_no_github(base, novo):
     return False
 
 
+def mexidos(antes, depois):
+    return git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois).split("\0")
+
+
+def mexidos_pelo_agente(commit, pais, principal):
+    if len(pais) == 2 and da_main(pais[1], principal):
+        try:
+            dados = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", *pais)
+        except subprocess.CalledProcessError as erro:
+            if erro.returncode != 1:
+                raise Recusa("não consegui conferir o merge da main no conserto") from erro
+            dados = erro.stdout
+        arvore, *conflitos = dados.split("\0")
+        return [*conflitos, *mexidos(arvore.strip(), commit)]
+    if not pais:
+        return git("ls-tree", "-r", "--name-only", "-z", commit).split("\0")
+    return [nome for pai in pais for nome in mexidos(pai, commit)]
+
+
+def exigir_conserto_permitido(base, novo):
+    principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    nomes = set()
+    for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
+        commit, *pais = linha.split()
+        nomes.update(mexidos_pelo_agente(commit, pais, principal))
+    if proibidos := sorted(nome for nome in nomes if nome and rigor.fora_do_conserto(nome)):
+        raise Recusa(
+            f"o conserto mexeu em arquivo que só o chief altera: {', '.join(map(repr, proibidos))}. Nada foi publicado"
+        )
+
+
 def conferir_dados(valor):
     if isinstance(valor, str):
         conferir_texto(valor)
@@ -197,6 +230,8 @@ def receber(pasta, base, saida, tipo=None):
         raise Recusa("parecer incompatível com a entrega")
     conferir_commits(base, novo)
     recusado = mexe_no_github(base, novo)
+    if not recusado and "/agent-implement-pr.yml@" in os.environ.get("GITHUB_WORKFLOW_REF", ""):
+        exigir_conserto_permitido(base, novo)
     for texto in [*pasta.glob("*.md"), *pasta.glob("*.json")]:
         limpar_texto(texto)
     with open(saida, "a", encoding="utf-8") as arquivo:

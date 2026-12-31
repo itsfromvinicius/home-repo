@@ -427,7 +427,8 @@ def pedido_no_corpo(dados):
 def espera_pessoa(dados):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
-    return laco.pergunta(dados) or pedido_no_corpo(dados) or rigor.pede_pessoa(dados["registros"], dados["head"])
+    registros, head, nomes = dados["registros"], dados["head"], dados.get("arquivos", ())
+    return laco.pergunta(dados) or pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
 
 
 def parada_conhecida(cliente, pr, dados):

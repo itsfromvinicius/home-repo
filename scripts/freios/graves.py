@@ -129,7 +129,7 @@ def correcao_do_registro(registros, head):
     return None
 
 
-def veto(pr, pareceres):
+def veto(pr, pareceres, pessoa=True):
     if paradas := pr.etiquetas & {"agent:blocked", "needs-a-human"}:
         return f"PR bloqueada por {sorted(paradas)[0]}"
     corpo = [linha.texto for linha in linhas_que_valem(pr.corpo)]
@@ -140,7 +140,7 @@ def veto(pr, pareceres):
         return correcao_do_registro(pr.registros, pr.head)
     if porta != ["two-way"]:
         return "preencha a linha Door: two-way ou one-way; se repetir, use o mesmo valor"
-    if any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
+    if pessoa and any(igual(v, "sim") for linhas in [corpo, *pareceres] for v in valores_de(linhas, "Exige pessoa")):
         if not any(sim_registrado(r, pr.head) for r in pr.registros):
             return "Exige pessoa: sim; falta Sim do dono no registro oficial deste head"
     return correcao_do_registro(pr.registros, pr.head)

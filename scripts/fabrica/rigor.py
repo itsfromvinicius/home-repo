@@ -1,8 +1,33 @@
+import posixpath
 import re
 
-from scripts.fabrica import porteiro
-from scripts.freios.registro_da_pr import com_veredito, do_head_de, sim_registrado, textos_do_registro
+from scripts.fabrica import laco, nivel, porteiro
+from scripts.freios.registro_da_pr import (
+    com_veredito,
+    de_seguranca,
+    do_head_de,
+    ler_registro,
+    sim_registrado,
+    textos_do_registro,
+    veredito_que_reprova,
+)
 from scripts.freios.registro_texto import igual, valores_de
+
+TRAVAS = (
+    *nivel.SEMPRE,
+    "scripts/fabrica/travas.py",
+    "scripts/fabrica/rigor.py",
+    "scripts/fabrica/passo.py",
+    "scripts/fabrica/entrada.py",
+    "scripts/fabrica/laco.py",
+    "scripts/fabrica/puro.py",
+    "scripts/fabrica/recibo.py",
+    "scripts/fabrica/tentativas.py",
+    "scripts/fabrica/destravar.py",
+    "scripts/fabrica/vermelho.py",
+)
+FORA_DO_CONSERTO = (*TRAVAS, ".claude/")
+NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 
 
 def da_fabrica(nomes):
@@ -37,13 +62,83 @@ def falta_independente(registros, nomes, head, autor):
     return not revisoes or revisoes[-1][1:] != (head, {"CLEAN"}) or revisoes[-1][0] in acharam
 
 
-def pede_pessoa(registros, head):
-    ditos = [
+def pediu_antes(registros, head, nomes):
+    todos = com_veredito(registros)
+    do_head = do_head_de(todos, head)
+    ditos = ditos_de_pessoa(t for t in todos if t not in do_head and "FINDINGS" in valores_de(t, "Veredito"))
+    return ditos if da_fabrica(nomes) else [dito for dito in ditos if igual(dito, "sim")]
+
+
+def ditos_de_pessoa(pareceres):
+    return [
         valor
-        for textos in do_head_de(com_veredito(registros), head)
+        for textos in pareceres
         for valor in valores_de(textos, "Exige pessoa")
         if igual(valor, "sim") or igual(valor, "dúvida")
     ]
+
+
+def pede_pessoa(registros, head, nomes=()):
+    do_head = do_head_de(com_veredito(registros), head)
+    ditos = pediu_antes(registros, head, nomes) + ditos_de_pessoa(do_head)
     if not ditos or any(sim_registrado(r, head) for r in registros):
         return None
     return f"o registro de revisão diz Exige pessoa: {ditos[-1]}"
+
+
+def conserta(dados, veredito):
+    return veredito == "FINDINGS" and da_fabrica(dados["arquivos"])
+
+
+def trava(dados, pedido, julgado):
+    registros, head, nomes = dados["registros"], dados["head"], dados["arquivos"]
+    if not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):
+        return None, False
+    pessoa = pede_pessoa(registros, head, nomes)
+    return pessoa, bool(pessoa and pedido == "mesclar" and pediu_antes(registros, head, nomes))
+
+
+def fora_do_conserto(nome):
+    limpo = posixpath.normpath(nome).lower()
+    return limpo.startswith(FORA_DO_CONSERTO) and not NAO_AFROUXA.fullmatch(limpo)
+
+
+def produto_em_duvida(textos):
+    campos = (("Muda o produto", "sim"), ("Exige pessoa", "dúvida"))
+    return all(any(igual(v, dito) for v in valores_de(textos, campo)) for campo, dito in campos)
+
+
+def achado_do_chief(registros, head):
+    reprovados = [r for r in registros if veredito_que_reprova(com_veredito([r]), head)]
+    if not reprovados:
+        return "não há registro de achados deste commit"
+    for registro in reprovados:
+        if produto_em_duvida(textos_do_registro(registro)):
+            return "há dúvida sobre uma decisão de produto"
+        if motivo := motivo_nos_achados(registro):
+            return motivo
+    return None
+
+
+def motivo_nos_achados(registro):
+    ditas, achados, erros = ler_registro(registro)
+    if erros or not achados or ditas != [len(achados)]:
+        return "não consegui ler todos os achados do registro"
+    if any(de_seguranca(um) for um in achados):
+        return "achado de segurança com detalhe reservado"
+    for um in achados:
+        if fora_do_conserto(um.arquivo):
+            return f"achado em arquivo que o robô não altera: {porteiro.caminho_seguro(um.arquivo)}"
+    return None
+
+
+def robo_conserta(arquivos, registros, pr):
+    nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
+    head = pr["head"]["sha"]
+    dados = {"corpo": pr.get("body") or "", "registros": registros, "head": head}
+    return (
+        da_fabrica(nomes)
+        and veredito_que_reprova(com_veredito(registros), head) == "FINDINGS"
+        and not achado_do_chief(registros, head)
+        and not laco.pergunta(dados)
+    )

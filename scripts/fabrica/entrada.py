@@ -235,12 +235,19 @@ def conferir_lista(repo, caminho, pr, pedido):
         return "a PR mudou depois da etiqueta; ponha a etiqueta de novo"
     if pedido != "agent:implement":
         return None
-    return porteiro.dos_arquivos(
-        paginas(f"{caminho}/files?per_page=100"),
+    arquivos = paginas(f"{caminho}/files?per_page=100")
+    motivo = porteiro.dos_arquivos(
+        arquivos,
         lambda: pr.get("draft") or da_implementacao(repo, pr),
         conserto=True,
         ramo_do_repo=porteiro.do_repositorio(pr, repo),
     )
+    if motivo and len(arquivos) < porteiro.LISTA_CHEIA:
+        fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
+        ditos = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
+        if rigor.robo_conserta(arquivos, corpos_em_ordem(ditos), atual):
+            return None
+    return motivo
 
 
 def revisao_manual(repo, pr, pedido):
