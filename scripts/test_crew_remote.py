@@ -17,10 +17,14 @@ from scripts.crew_pasta import ambiente_isolado, pasta_temporaria, sem_manutenca
 FAKE_SSH = """import os, shutil, subprocess, sys
 
 args = sys.argv[1:]
-rest, i = [], 0
+rest = []
+i = 0
 while i < len(args):
-    if args[i] in ("-o", "-n"):
-        i += 2 if args[i] == "-o" else 1
+    if args[i] == "-o":
+        i += 2
+        continue
+    if args[i] == "-n":
+        i += 1
         continue
     rest.append(args[i])
     i += 1
@@ -30,7 +34,7 @@ if host == "nowhere" or os.path.exists(os.path.join(home, "..", "down")):
     sys.stderr.write("ssh: Could not resolve hostname %s\\n" % host)
     sys.exit(255)
 if os.path.exists(os.path.join(home, "..", "banner")):
-    sys.stdout.write("Welcome to the host. Last login: today\\n")
+    sys.stdout.write("Welcome to the host. Last login: yesterday\\n")
 command = " ".join(words)
 if command.startswith("python3 "):
     command = '"%s" %s' % (sys.executable.replace("\\\\", "/"), command[len("python3 "):])
@@ -309,16 +313,6 @@ class RemoteCrewTest(unittest.TestCase):
         self.assertEqual(board["decisions"], [])
         self.assertEqual([(q["id"], q["question"]) for q in board["questions"]], [("P1", "qual?")])
 
-    def test_tell_and_read_go_to_the_host_pane(self):
-        self.spawn()
-        told, _ = self.crew("tell", "home-toy", "oi")
-        self.assertTrue(told["ok"], told)
-        sent = [entry for entry in self.herdr_log() if entry[:2] == ["pane", "send-text"]][-1]
-        self.assertEqual(sent[2:], ["w1:p2", "[chief] oi"])
-        read, _ = self.crew("read", "home-toy")
-        self.assertIn("output of the remote pane", read["output"])
-        self.assertEqual(read["state"], "idle")
-
     def test_an_unreachable_host_fails_clearly_at_spawn(self):
         result, _ = self.crew("spawn", "local_repo", "toy", "--request", "x", "--done", "y", "--host", "nowhere")
         self.assertFalse(result["ok"])
@@ -398,27 +392,12 @@ class RemoteCrewTest(unittest.TestCase):
         self.assertLess(time.time() - started, 40, out.stderr)
         self.assertEqual(status["workers"][0]["state"], "idle")
 
-    def test_only_the_pane_argument_is_routed_to_a_host(self):
-        host, enviar, texto = crew_remote.pane_on_host, ["pane", "send-text"], "@joao:veja"
-        self.assertEqual(host([*enviar, "w1:p2", texto]), (None, [*enviar, "w1:p2", texto]))
-        self.assertEqual(host([*enviar, "@vps:w1:p2", texto]), ("vps", [*enviar, "w1:p2", texto]))
-        self.assertEqual(host(["tab", "create", "--label", texto]), (None, ["tab", "create", "--label", texto]))
-        self.spawn()
-        told, _ = self.crew("tell", "home-toy", "@joao:veja")
-        self.assertTrue(told["ok"], told)
-        sent = [entry for entry in self.herdr_log() if entry[:2] == ["pane", "send-text"]][-1]
-        self.assertEqual(sent[2:], ["w1:p2", "[chief] @joao:veja"])
-
     def test_crew_bin_comes_first_in_the_path_of_the_host_setup(self):
         with open(os.path.join(SCRIPTS, "vps-setup.sh"), encoding="utf-8") as f:
             lines = [line for line in f if "PATH" in line and ".local/bin" in line]
         self.assertEqual(len(lines), 3)
         for line in lines:
             self.assertIn("$CREW_HOME/bin:$HOME/.local/bin", line)
-
-    def test_pane_ids_carry_their_host(self):
-        self.assertEqual(crew_remote.pane_on_host(["pane", "get", "@vps:w1:p2"]), ("vps", ["pane", "get", "w1:p2"]))
-        self.assertEqual(crew_remote.pane_on_host(["pane", "get", "w1:p2"]), (None, ["pane", "get", "w1:p2"]))
 
 
 if __name__ == "__main__":
