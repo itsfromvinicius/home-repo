@@ -70,10 +70,11 @@ class CadaCausaDaTabela(unittest.TestCase):
         self.assertEqual(d.DECISAO, diagnosticar(regra, passo=d.ATUALIZACAO)[0])
 
     def test_causa_nao_reconhecida_nao_e_adivinhada(self):
-        achado = d.diagnosticar(execucao("##[error]Process completed with exit code 124.", passo="Build the ticket"))
+        erro = "##[error]codigo 124"
+        achado = d.diagnosticar(execucao(erro, passo="Build the ticket"))
         self.assertEqual(d.DESCONHECIDA, achado.causa)
         self.assertEqual("desconhecida: Build the ticket", achado.chave)
-        self.assertEqual("##[error]Process completed with exit code 124.", achado.evidencia)
+        self.assertEqual(erro, achado.evidencia)
         self.assertEqual("parar e avisar o chief com o log", achado.destino)
 
 
