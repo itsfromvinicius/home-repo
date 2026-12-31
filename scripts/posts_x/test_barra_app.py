@@ -1,8 +1,10 @@
 import json
+import re
 import threading
 from unittest.mock import patch
+from urllib.parse import urlencode
 
-from scripts.posts_x import mao, revisar
+from scripts.posts_x import api, mao, revisar, toque
 from scripts.posts_x.test_app import ComServidor
 from scripts.posts_x.test_tela_pagina import Tela
 
@@ -122,6 +124,81 @@ class Diario(ComDiario, ComServidor):
             self.assertEqual(self.cartao(), (inicial, ["mudar"]))
 
 
+class Postar(ComDiario, ComServidor):
+    def setUp(self):
+        super().setUp()
+        (self.pasta / "LIGADO-api").unlink()
+        self.guardar(estado="aprovado")
+        for nome in ("pronto", "relogio_ligado"):
+            self.enterContext(patch.object(toque, nome, lambda *_: True))
+        self.servidor.caminhos = {"api": api.Api(lambda: ("42", {}), self.x.base, (self.pasta / "PARAR").exists)}
+
+    def guardar(self, **campos):
+        dados = revisar.ler(self.pasta)
+        dados["posts"][0] |= campos
+        revisar.gravar(self.pasta, dados)
+
+    def abrir(self):
+        return self.pedir("/postar")[1].decode()
+
+    def tocar(self, tela):
+        campos = dict(re.findall(r'name="(id|versao|selo|nonce)" value="([^"]*)"', tela))
+        self.assertEqual(len(campos), 4)
+        return self.pedir("/postar", urlencode(campos | {"caminho": "api", "hora": ""}).encode())[1].decode()
+
+    def test_nota_que_chega_com_a_pagina_aberta_recusa_o_toque_e_aparece_antes_do_botao(self):
+        for nota, mostrada in (
+            (NOTA | {"texto": "<b>Não"}, "<b>Versão 1:</b> &lt;b&gt;Não"),
+            (MANUAL, "<b>Tela manual:</b> Nota manual"),
+            (NOTA | {"texto": " ", "imagens": ["f.png"]}, "<b>Versão 1:</b> (só imagem)"),
+        ):
+            with self.subTest(nota=nota):
+                self.gravar(LIDA)
+                aberta = self.abrir()
+                self.assertNotIn("Suas notas", aberta)
+                self.gravar(LIDA, nota)
+                self.assertIn("mudou depois que a tela abriu", self.tocar(aberta))
+                self.assertEqual(self.enviados(), [])
+                depois = self.abrir()
+                self.assertIn(mostrada, depois)
+                self.assertLess(depois.index(mostrada), depois.index("<form"))
+        self.assertIn("Saiu.", self.tocar(depois))
+        self.assertEqual(len(self.enviados()), 2)
+        self.assertNotIn("Suas notas", self.abrir())
+
+    def test_so_diz_que_e_so_imagem_quando_ha_imagem_e_nao_ha_texto(self):
+        for nota in (NOTA | {"imagens": ["f.png"]}, NOTA | {"texto": "", "imagens": []}):
+            self.gravar(LIDA, nota)
+            tela = self.abrir()
+            with self.subTest(nota=nota):
+                self.assertIn(f"<b>Versão 1:</b> {nota['texto']}</p>", tela)
+                self.assertNotIn("(só imagem)", tela)
+
+    def test_mostra_todas_as_notas_na_ordem_com_a_origem(self):
+        locais = [{"versao": 1, "alvo": "texto", "comentario": "do app"}, {"versao": None, "comentario": "sem versão"}]
+        self.guardar(comentarios=locais)
+        self.gravar(LIDA, NOTA, MANUAL)
+        notas = re.findall(r'<p class="t"><b>(.*?):</b> (.*?)</p>', self.abrir())
+        self.assertEqual(
+            notas,
+            [("Versão 1", "do app"), ("Nota", "sem versão"), ("Versão 1", "mudar"), ("Tela manual", "Nota manual")],
+        )
+
+    def test_nota_que_chega_enquanto_a_pagina_e_montada_nao_entra_no_selo(self):
+        original = revisar.mostrar
+
+        def mostrar_e_anotar(pasta):
+            dados = original(pasta)
+            self.gravar(LIDA, NOTA)
+            return dados
+
+        with patch.object(revisar, "mostrar", mostrar_e_anotar):
+            aberta = self.abrir()
+        self.assertNotIn("mudar", aberta)
+        self.assertIn("mudou depois que a tela abriu", self.tocar(aberta))
+        self.assertEqual(self.enviados(), [])
+
+
 class Visibilidade(ComDiario, Tela):
     def setUp(self):
         self.enterContext(patch("scripts.agy_contas.espera", return_value=None))
@@ -141,6 +218,31 @@ class Visibilidade(ComDiario, Tela):
                 item.wait_for(state="visible")
                 self.assertEqual(self.pagina.locator(".mesa").inner_text().count(texto), 1)
             self.foto("barra-" + estado.replace(" ", "-"))
+
+    def test_notas_na_pagina_de_postar(self):
+        dados = revisar.ler(self.pasta)
+        dados["posts"][0]["estado"] = "aprovado"
+        revisar.gravar(self.pasta, dados)
+        imagem = NOTA | {"evento": "i", "texto": "", "imagens": ["f.png"], "hora": LIDA["hora"]}
+        longa = NOTA | {"evento": "l", "texto": "https://exemplo.test/" + "a" * 120, "hora": LIDA["hora"]}
+        self.gravar(LIDA, NOTA | {"texto": "Nota numérica", "hora": LIDA["hora"]}, MANUAL, imagem, longa)
+        self.pagina.goto(f"http://127.0.0.1:{self.servidor.server_port}/postar")
+        self.pagina.get_by_role("button", name="Postar pela API").scroll_into_view_if_needed()
+        self.foto("barra-postar")
+        botao = self.pagina.get_by_role("button", name="Postar pela API").bounding_box()
+        for texto in ("Versão 1: Nota numérica", "Tela manual: Nota manual", "Versão 1: (só imagem)"):
+            nota = self.pagina.get_by_text(texto)
+            nota.wait_for(state="visible")
+            self.assertLess(nota.bounding_box()["y"], botao["y"])
+        largura = self.pagina.evaluate("document.documentElement.scrollWidth")
+        self.assertLessEqual(largura, self.APARELHO["viewport"]["width"])
+
+    def test_nota_so_com_imagem_nao_fica_vazia(self):
+        self.gravar(LIDA, NOTA | {"texto": "", "imagens": ["f.png"]})
+        self.abrir()
+        self.abrir_o("a")
+        self.foto("barra-so-imagem")
+        self.pagina.locator(".mesa .recado").filter(has_text="Versão 1: (só imagem)").wait_for(state="visible")
 
     def test_notas_na_pagina_de_revisao(self):
         servidor = mao.servidor(self.pasta, 0, lambda *_: None)

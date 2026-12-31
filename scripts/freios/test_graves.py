@@ -139,6 +139,7 @@ class Graves(unittest.TestCase):
         for nome in (
             "scripts/freios/test_graves.py",
             "scripts/posts_x/LEIAME.md",
+            "scripts/posts_x/telas/outras.test.cjs",
             ".sandcastle/agent-workflows/implement/implement.test.ts",
             "scripts/crew_filtro.py",
             "scripts/crew_ciclo_recursos.py",
@@ -149,6 +150,10 @@ class Graves(unittest.TestCase):
             ".github/workflows/test_x.yml",
             ".githooks/test_x",
             ".github/actions/a.test.ts",
+            ".github/actions/a.test.cjs",
+            ".githooks/a.test.cjs",
+            "scripts/posts_x/telas/outras.test.mjs",
+            "scripts/posts_x/telas/test.cjs",
             ".github/workflows/x.md",
             "scripts/crew_mesclar.py",
             ".pi/extensions/crew-trava.ts",

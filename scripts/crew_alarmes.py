@@ -98,7 +98,8 @@ def avaliar_ocioso(meta, seen, snap):
     antigo = bool(snap["report"]) and espera.relatorio_antigo(meta)
     parado = sem_relatorio(meta, seen, dict(snap, report=snap["report"] and not antigo))
     veredito = dict(stalled=parado, relatorio_antigo=antigo, sem_avanco=int(silencio(meta, seen, seen)))
-    return espera.com_a_fila(snap, espera.aguardando(meta), veredito, SEM_RELATORIO_MINUTOS)
+    veredito = espera.com_a_fila(snap, espera.aguardando(meta), veredito, SEM_RELATORIO_MINUTOS)
+    return espera.com_o_avise(meta, snap, veredito)
 
 
 def avaliar(meta, seen, minutos, snap):

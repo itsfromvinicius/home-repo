@@ -88,3 +88,11 @@ test("sem notas ou avisos não deixa separadores, e escapa também o rótulo de 
     '<p class="recado "><b>Versão &lt;x &quot;&amp;&quot;:</b> “Corte &lt;script>”</p>',
   );
 });
+
+test("nota só com imagem diz que há imagem, sem aspas de texto vazio", () => {
+  const imagem = { ...revisao, comentario: "", so_imagem: true };
+  assert.equal(
+    recado({ ...post, estado: "postado", comentarios: [imagem, { ...manual, comentario: " ", so_imagem: true }] }),
+    '<p class="recado "><b>Versão 2:</b> (só imagem)</p><p class="recado "><b>Tela manual:</b> (só imagem)</p>',
+  );
+});

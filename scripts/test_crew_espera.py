@@ -164,7 +164,7 @@ class EsperaLegitima(Fila):
         meta = self.ocioso()
         self.ficha("f1-vez")
         self.avise(meta)
-        self.assertTrue(self.parado(meta))
+        self.assertIsNone(self.crew.module("crew_espera").aguardando(meta))
 
     def test_worker_de_outra_maquina_mantem_o_aviso(self):
         meta = self.ocioso()

@@ -130,13 +130,67 @@ class Desbloqueio(unittest.TestCase):
         self.api.pr["labels"] = []
         self.assertIn("--auto", self.rodar("unlabeled"))
 
-    def test_revisor_na_vps_ate_clean(self):
+    def test_1275_parada_grave_diz_o_que_falta_ate_a_decisao(self):
+        self.api.arquivos = [
+            dict(filename="scripts/posts_x/telas/outras.mjs"),
+            dict(filename="docs/agents/selecao-de-ideias.md"),
+        ]
+        self.api.revisoes = []
+        self.api.pr["body"] = SEM_PROVA
+        self.assertFalse(self.rodar())
+        self.conferir("falta revisão", "chief")
+        for trecho in (HEAD, "independente", "achados", "prova", "checks", "CLEAN"):
+            self.assertIn(trecho, self.api.comentarios[-1]["body"])
+        self.api.revisoes.append(dict(registro(HEAD), commit_id=HEAD))
+        self.assertFalse(self.rodar())
+        self.conferir("falta prova", "chief")
+        self.api.pr["body"] = "Door: one-way"
+        self.assertFalse(self.rodar())
+        self.conferir("espera decisão", "dono")
+        self.assertEqual(self.api.pr["labels"], [dict(name=paradas.BLOQUEIO)])
+
+    def test_retirar_a_etiqueta_so_mescla_com_clean_independente_no_sha(self):
+        self.api.arquivos = [dict(filename="scripts/posts_x/telas/outras.mjs")]
+        self.api.pr["body"] = self.api.pr["body"].replace("BAIXA", "ALTA")
+        self.api.pr["labels"] = []
+        bom, velho = (dict(registro(sha), commit_id=sha) for sha in (HEAD, VELHO))
+        achado = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)
+        pessoa = dict(bom, body=bom["body"].replace("Exige pessoa: não", "Exige pessoa: sim"))
+        correcao = dict(bom, body=f"Correção do registro {HEAD}")
+        casos = [[], [velho], [bom, achado], [pessoa], [bom, correcao]]
+        for revisoes in casos:
+            self.api.revisoes = revisoes
+            self.assertNotIn("--auto", self.rodar("unlabeled"), revisoes)
+        self.api.revisoes = [bom]
+        self.assertIn("--auto", self.rodar("unlabeled"))
+        for corpo in (SEM_PROVA, self.api.pr["body"].replace(HEAD, VELHO)):
+            with patch.dict(self.api.pr, body=corpo):
+                self.assertNotIn("--auto", self.rodar("unlabeled"))
+
+    def test_correcao_do_revisor_em_arquivo_comum_mescla_como_antes(self):
+        self.api.arquivos = [dict(filename="scripts/x.py")]
+        self.api.pr["labels"] = []
+        frase = f"\nSHA inicial lido: {VELHO}. Os commits seguintes são do próprio revisor."
+        clean = registro(HEAD)
+        self.api.revisoes = [dict(clean, body=clean["body"] + frase, commit_id=HEAD)]
+        self.assertIn("--auto", self.rodar("unlabeled"))
+
+    def test_nota_da_parada_diz_o_que_libera(self):
+        self.rodar()
+        self.conferir("liberação pendente", "chief")
+        self.assertIn("- O que libera: CLEAN de revisor independente neste commit", self.api.comentarios[-1]["body"])
+        self.api.pr["body"] = "Door: one-way"
+        self.rodar("edited")
+        self.conferir("espera decisão", "dono")
+        self.assertIn("- O que libera: a resposta do dono", self.api.comentarios[-1]["body"])
+
+    def test_arquivo_protegido_sem_parecer_ate_clean(self):
         self.api.arquivos = [dict(filename=".github/workflows/teste.yml")]
         self.api.pr["body"] = self.api.pr["body"].replace("BAIXA", "ALTA")
         self.api.revisoes = []
         self.assertFalse(self.rodar())
         self.conferir("falta revisão", "chief")
-        self.assertIn("VPS", self.api.comentarios[0]["body"])
+        self.assertNotIn("VPS", self.api.comentarios[0]["body"])
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         self.assertFalse(self.rodar("agent-review.yml"))
 
@@ -145,17 +199,17 @@ class Desbloqueio(unittest.TestCase):
         self.api.revisoes = []
         self.api.checks[0].update(status="in_progress", conclusion=None)
 
-    def test_revisao_manual_aparece_antes_do_ci_pendente(self):
+    def test_liberacao_aparece_antes_do_ci_pendente(self):
         self.recusada_como_na_1180()
         self.assertFalse(self.rodar())
-        self.conferir("revisão é manual", "chief")
+        self.conferir("liberação pendente", "chief")
         texto = self.api.comentarios[-1]["body"]
-        self.assertIn("VPS", texto)
+        self.assertNotIn("VPS", texto)
         self.assertNotIn("SKILL.md", texto)
-        self.assertLess(texto.index("revisão é manual"), texto.index("Também: verificação pendente"))
+        self.assertLess(texto.index("liberação pendente"), texto.index("Também: verificação pendente"))
         self.api.checks[0].update(status="completed", conclusion="success")
         self.assertFalse(self.rodar("edited"))
-        self.conferir("revisão é manual", "chief")
+        self.conferir("falta revisão", "chief")
         self.assertNotIn("Também:", self.api.comentarios[-1]["body"])
 
     def test_check_vermelho_vence_revisao_manual(self):
@@ -187,7 +241,7 @@ class Desbloqueio(unittest.TestCase):
         self.api.checks[0].update(status="completed", conclusion="success")
         self.api.pr["mergeable"] = None
         self.assertFalse(self.rodar())
-        self.conferir("revisão é manual", "chief")
+        self.conferir("liberação pendente", "chief")
         self.assertIn("Também: verificação pendente", self.api.comentarios[-1]["body"])
 
     def test_so_a_etiqueta_de_bloqueio_antecipa_a_revisao_manual(self):

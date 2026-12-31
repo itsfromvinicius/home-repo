@@ -8,6 +8,13 @@ crew = None
 PRAZO_MINUTOS = 30
 FOLGA_DO_NASCIMENTO = 5
 NA_TELA = re.compile(r"\bcrew\.py[\"']?\s+(pesado|leve)\b")
+AGRADECE = r"(?:(?:muito )?obrigad[oa]|valeu|thanks|thank you(?: very much)?|(?:relatorio )?recebido)"
+ELOGIO = r"(?:otimo|excelente|bom)"
+CORTESIA = (
+    rf"(?:ok|certo|beleza|perfeito|show|{ELOGIO} trabalho"
+    rf"|pel[oa] (?:{ELOGIO} )?(?:relatorio|trabalho|aviso|ajuda)|por avisar)"
+)
+SEM_PEDIDO = re.compile(rf"(?:{CORTESIA} )*{AGRADECE}(?: (?:{CORTESIA}|{AGRADECE}))*")
 
 
 def arquivo():
@@ -88,6 +95,16 @@ def aguardando(meta, tela=None):
     return None
 
 
+def com_o_avise(meta, snap, veredito):
+    if meta.get("host") or meta.get("error") or snap["cause"] or snap["not_pi"]:
+        return veredito
+    if any(ficha["worker"] == meta["name"] for ficha in situacao()) or not retomadas(meta):
+        return veredito
+    if any(d.get("worker") == meta["name"] and d.get("status") == "open" for d in crew.decisions().values()):
+        return veredito
+    return dict(veredito, stalled=False, no_avise=True)
+
+
 def segura_o_codigo(meta, agora):
     ficha = aguardando(meta)
     if not ficha:
@@ -111,8 +128,19 @@ def com_a_fila(snap, ficha, veredito, prazo):
     )
 
 
+def pede_trabalho(recado):
+    texto = str(recado.get("message") or "")
+    if recado.get("revisa") or recado.get("liberada") or "?" in texto:
+        return True
+    return not SEM_PEDIDO.fullmatch(crew.module("crew_intencoes").norma(texto))
+
+
 def relatorio_antigo(meta):
-    ditas = [e["at"] for e in crew.read_events() if e and e["kind"] == "told" and e["worker"] == meta["name"]]
+    ditas = [
+        e["at"]
+        for e in crew.read_events()
+        if e and e["kind"] == "told" and e["worker"] == meta["name"] and pede_trabalho(e)
+    ]
     if not ditas or not os.path.exists(meta["report"]) or retomadas(meta):
         return False
     ordem = crew.datetime.datetime.fromisoformat(ditas[-1]).timestamp()
