@@ -1,4 +1,7 @@
+import posixpath
 import re
+
+from scripts.freios.github_api import ErroDoGitHub
 
 MARCA = "<!-- achado:"
 DA_CASA = ("OWNER", "MEMBER", "COLLABORATOR")
@@ -41,6 +44,20 @@ def na_fila(cliente, pedido):
     )
 
 
+def fora_da_main(cliente, corpo):
+    onde = re.findall(r"(?m)^Onde: (.+):[0-9]+[ \t\r]*$", corpo)
+    if not onde:
+        return False
+    try:
+        arvore = cliente.pedir("GET", "git/trees/HEAD?recursive=1")
+    except (ErroDoGitHub, OSError):
+        return False
+    if arvore["truncated"]:
+        return False
+    na_main = {item["path"] for item in arvore["tree"]}
+    return na_main.isdisjoint(posixpath.normpath(nome) for nome in onde)
+
+
 def fechar(cliente, escrita, pedido):
     rota = f"issues/{pedido.numero}"
     atual = cliente.pedir("GET", rota)
@@ -54,7 +71,7 @@ def fechar(cliente, escrita, pedido):
     fechada = {"state": "closed", "state_reason": "not_planned", "body": corpo}
     escrita.pedir("PATCH", rota, fechada)
     url = f"https://github.com/{cliente.repositorio}/pull/{numero}"
-    aviso = f"A Fábrica fechou este achado: {url} saiu sem entrar, então o código dele não está na main."
+    aviso = f"A Fábrica fechou este achado: {url} saiu sem entrar e o arquivo citado não está na main."
     escrita.pedir("POST", f"{rota}/comments", {"body": f"{aviso} <!-- factory:status -->"})
 
 
@@ -62,8 +79,8 @@ def descartar(cliente, escrita, pedidos):
     vivos = []
     for pedido in pedidos:
         estado, _ = na_fila(cliente, pedido)
-        if estado == ABANDONADO:
+        if estado == ABANDONADO and fora_da_main(cliente, pedido.corpo):
             fechar(cliente, escrita, pedido)
-        else:
-            vivos.append(pedido)
+            continue
+        vivos.append(pedido)
     return vivos
