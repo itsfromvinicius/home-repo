@@ -33,9 +33,7 @@ def declarar(arquivo, saida):
 def na_main(commit):
     if not re.fullmatch(COMMIT, commit):
         raise Falta("a declaração não traz um commit válido")
-    if subprocess.run(
-        ["git", "merge-base", "--is-ancestor", commit, "HEAD"], capture_output=True, check=False
-    ).returncode:
+    if subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], check=False).returncode:
         raise Falta(f"o commit `{commit}` não está na main")
     return subprocess.check_output(["git", "rev-parse", f"{commit}^{{commit}}"], text=True).strip()
 
@@ -50,13 +48,14 @@ def passam(testes):
         feito = subprocess.run(comando, env=ambiente, capture_output=True, text=True, timeout=PRAZO, check=False)
     except subprocess.TimeoutExpired as erro:
         raise Falta(f"{nomes} não terminou em {PRAZO} s na main") from erro
-    print(feito.stderr[-4000:])
+    print(feito.stderr)
     rodados = re.search(r"(?m)^Ran ([0-9]+) test", feito.stderr)
     pulados = re.search(r"skipped=([0-9]+)", feito.stderr.rpartition("\nRan ")[2])
-    total = int(rodados[1]) - int(pulados[1] if pulados else 0) if rodados else 0
-    if feito.returncode or total < 1:
-        raise Falta(f"{nomes} não passa na main")
-    return f"rodou {nomes} na main: {total} passaram"
+    if not feito.returncode and rodados:
+        total = int(rodados[1]) - int(pulados[1] if pulados else 0)
+        if total > 0:
+            return f"rodou {nomes} na main: {total} passaram"
+    raise Falta(f"{nomes} não passa na main")
 
 
 def conferir(dita, repositorio):

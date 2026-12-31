@@ -1,4 +1,5 @@
 import os
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -56,6 +57,44 @@ class Repositorio(unittest.TestCase):
 
 
 class Conferencia(Repositorio):
+    def declarar(self, arquivo=None, comando="declarar"):
+        self.saida.write_text("")
+        if arquivo is not None:
+            (self.pasta / "relato.txt").write_bytes(arquivo)
+        with mock.patch.dict(os.environ, RUNNER_TEMP=str(self.pasta), GITHUB_OUTPUT=str(self.saida)):
+            return resolvido.main(comando), self.saida.read_text()
+
+    def relato(self, tamanho):
+        dita = f"Já resolvido: {self.conserto}\nTeste: scripts.test_certo\n".encode()
+        return dita + b"x" * (tamanho - len(dita))
+
+    def test_declara_ate_o_limite_de_tamanho(self):
+        codigo, dito = self.declarar(self.relato(16000))
+        self.assertEqual((0, f"ja_na_main={self.conserto} scripts.test_certo\n"), (codigo, dito))
+        self.assertEqual((1, ""), self.declarar(self.relato(16001)))
+
+    def test_relato_ilegivel_ou_que_nao_e_arquivo_comum_nao_declara(self):
+        self.assertEqual((1, ""), self.declarar())
+        self.assertEqual((1, ""), self.declarar(b"\xff"))
+        relato = self.pasta / "relato.txt"
+        outro = self.pasta / "outro.txt"
+        outro.write_bytes(self.relato(200))
+        relato.unlink()
+        relato.symlink_to(outro)
+        self.assertEqual((1, ""), self.declarar())
+
+    def test_outro_comando_nao_declara(self):
+        with (
+            mock.patch.dict(os.environ, RESOLVIDO="", GH_REPO="a/b"),
+            mock.patch.object(resolvido, "print", create=True),
+        ):
+            codigo, dito = self.declarar(self.relato(200), "publicar")
+        self.assertEqual(1, codigo)
+        self.assertNotIn("ja_na_main", dito)
+
+    def test_carregar_com_outro_nome_nao_executa(self):
+        self.assertIn("main", runpy.run_path(resolvido.__file__, run_name="Importado"))
+
     def conferir(self, dita):
         with (
             mock.patch.dict(os.environ, GITHUB_OUTPUT=str(self.saida), RESOLVIDO=dita, GH_REPO="a/b"),
@@ -89,13 +128,36 @@ class Conferencia(Repositorio):
             f"{self.conserto} scripts.test_pulado": "não passa",
             f"{self.conserto} scripts.vazio": "não passa",
             f"{self.conserto} scripts.test_certo scripts.test_errado": "não passa",
+            f"{self.conserto} scripts.test_classe_pulada": "não passa",
+            f"{self.conserto} scripts.test_sai_calado": "não passa",
         }
+        pulo = "@classmethod\n    def setUpClass(cls):\n        raise unittest.SkipTest('x')\n\n    def test_a"
+        classe = PROVA.format("pass").replace("def test_a", pulo)
+        (self.repo / "scripts/test_classe_pulada.py").write_text(classe, encoding="utf-8")
+        (self.repo / "scripts/test_sai_calado.py").write_text("import os\n\nos._exit(0)\n", encoding="utf-8")
         for dita, motivo in casos.items():
             with self.subTest(dita):
                 codigo, dito = self.conferir(dita)
                 self.assertEqual(1, codigo)
                 self.assertTrue(dito.startswith("falta="))
                 self.assertIn(motivo, dito)
+
+    def test_o_teste_da_prova_nao_ve_as_variaveis_do_github(self):
+        limpo = "self.assertEqual([], [n for n in __import__('os').environ if n.startswith('GITHUB_')])"
+        (self.repo / "scripts/test_limpo.py").write_text(PROVA.format(limpo), encoding="utf-8")
+        codigo, dito = self.conferir(f"{self.conserto} scripts.test_limpo")
+        self.assertEqual(0, codigo, dito)
+
+    def test_o_prazo_da_prova_sao_tres_minutos(self):
+        rodar = subprocess.run
+
+        def estourar(comando, **opcoes):
+            if "unittest" in comando:
+                raise subprocess.TimeoutExpired(comando, opcoes["timeout"])
+            return rodar(comando, **opcoes)
+
+        with mock.patch.object(resolvido.subprocess, "run", estourar):
+            self.assertIn("não terminou em 180 s", self.conferir(f"{self.conserto} scripts.test_certo")[1])
 
     def test_teste_que_nao_termina_e_falta(self):
         (self.repo / "scripts/test_lento.py").write_text(PROVA.format("import time; time.sleep(60)"))

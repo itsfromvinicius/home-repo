@@ -124,5 +124,11 @@
     "codigo": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] != \"completed\" for r in runs):",
     "mutacao": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] > \"completed\" for r in runs):",
     "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
+  },
+  {
+    "arquivo": "scripts/fabrica/achado.py",
+    "codigo": "return (lugar(cliente, pedido.corpo) if estado == ABANDONADO else estado), numero",
+    "mutacao": "return (lugar(cliente, pedido.corpo) if estado <= ABANDONADO else estado), numero",
+    "motivo": "estado vem de situacao, que só devolve pronto, espera ou abandonado; os outros dois vêm depois de abandonado na ordem alfabética"
   }
 ]
