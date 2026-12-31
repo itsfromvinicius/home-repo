@@ -131,6 +131,23 @@ class Marca(unittest.TestCase):
             with self.subTest(registrado=registrado):
                 self.assertEqual(self.nota_da_falha(registrado), "falha ao atualizar o ramo. Sem motivo registrado")
 
+    def test_nota_da_falha_le_so_o_comeco_do_arquivo(self):
+        motivo = self.nota_da_falha(" " * 9_999 + "ab")
+        self.assertEqual(motivo, "falha ao atualizar o ramo. Motivo registrado: `a`")
+
+    def test_nota_da_falha_nao_segue_link_no_lugar_do_motivo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            alheio = Path(pasta, "alheio.txt")
+            alheio.write_text("conteúdo de fora", encoding="utf-8")
+            Path(pasta, "failure_reason.txt").symlink_to(alheio)
+            with patch.dict(os.environ, OUTPUT_DIR=pasta):
+                self.assertEqual(aviso.causa_registrada(), "Sem motivo registrado")
+
+    def test_espera_so_dispensa_a_marca_que_ja_existe(self):
+        for nome in ("agent:blocked", "zelo"):
+            with self.subTest(nome=nome):
+                self.assertEqual(aviso.na_espera(marcada(nome))["manual"], aviso.MARCAR)
+
     def test_nota_da_falha_nao_publica_segredo(self):
         segredo = "ghp_" + "A1b2C3d4E5" * 4
         motivo = self.nota_da_falha(f"o push falhou com {segredo}")

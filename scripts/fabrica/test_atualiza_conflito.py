@@ -216,6 +216,13 @@ class Marcacao(AtualizaLocal):
         pr.aplicar(self.cliente, fila, "credencial-sintetica")
         self.assertEqual(pr.etiquetas(self.cliente.prs[1]), set())
 
+    def test_commit_com_relogio_adiantado_tambem_espera(self):
+        head = self.abrir(1, estado="DIRTY", data="2026-12-28T12:05:00+00:00")
+        self.principal()
+        self.rodada()
+        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
+        self.assertEqual(self.remoto(1), head)
+
     def test_espera_nao_marca_de_novo_nem_pr_sem_conflito(self):
         data = "2026-12-28T11:45:00+00:00"
         self.abrir(1, estado="DIRTY", data=data, etiquetas=("agent:conflito",))
