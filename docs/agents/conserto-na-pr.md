@@ -1,6 +1,6 @@
 # Conserto depois da revisão
 
-Em arquivo protegido o revisor só lê: veja [revisão de PR com arquivo protegido](revisao-de-protegido.md).
+Em arquivo protegido o revisor só lê e a PR tem travas a mais: veja [revisão de PR com arquivo protegido](revisao-de-protegido.md).
 
 No caso comum, o Registro não exige formulário completo nem parecer. O laço só arma a mescla com revisão independente e os três checks verdes na ponta. Um comentário autorizado que começa por “Correção do registro” e identifica o SHA na primeira linha (7 a 40 dígitos) impede a mescla dessa versão. Para reprovar, prefira FINDINGS no SHA completo. Texto livre não é um mecanismo geral de veto.
 
