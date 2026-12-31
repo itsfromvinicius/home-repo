@@ -121,13 +121,45 @@ class ChangelogTest(unittest.TestCase):
         projeto = secao(self.texto, "Por projeto")
         self.assertIn("### home-repo: 2 entregas, 56 linhas (5 de teste)", projeto)
         self.assertIn("### PerpetualMiner: 1 entrega, 4 linhas (0 de teste)", projeto)
-        frente = secao(self.texto, "Por frente")
-        self.assertIn("### Fábrica: 1 entrega, 48 linhas (5 de teste)", frente)
-        self.assertIn("### Vídeo: 1 entrega, 8 linhas (0 de teste)", frente)
-        self.assertIn("### sem dado: 1 entrega, 4 linhas (0 de teste)", frente)
+        area = secao(self.texto, "Por área")
+        self.assertIn("### Fábrica: 1 entrega, 48 linhas (5 de teste)", area)
+        self.assertIn("### Vídeo: 1 entrega, 8 linhas (0 de teste)", area)
+        self.assertIn("### sem dado: 1 entrega, 4 linhas (0 de teste)", area)
+        self.assertNotIn("## Por frente", self.texto)
         tipo = secao(self.texto, "Por tipo")
         self.assertIn("### refatoração: 1 entrega, 48 linhas", tipo)
         self.assertIn("### conserto: 1 entrega, 4 linhas", tipo)
+
+    def test_area_e_a_de_mais_linhas_e_nao_a_de_mais_arquivos(self):
+        class Misturadas(GitHubFalso):
+            prs = {
+                HOME: [
+                    pr(
+                        30,
+                        "2026-12-27T12:00:00Z",
+                        arquivos=[
+                            ("scripts/crew.py", 1, 0),
+                            ("scripts/crew_a.py", 1, 0),
+                            ("scripts/crew_b.py", 3, 0),
+                            ("scripts/video/a.py", 3, 0),
+                            ("scripts/video/b.py", 3, 0),
+                        ],
+                    ),
+                    pr(31, "2026-12-27T12:00:00Z", arquivos=[("README.md", 2, 0)]),
+                ],
+                MINER: [],
+            }
+
+        area = secao(rodar(cliente=Misturadas)[1], "Por área")
+        self.assertIn("### Vídeo: 1 entrega, 11 linhas", area)
+        self.assertIn("### Outros: 1 entrega, 2 linhas", area)
+        self.assertNotIn("### Equipe", area)
+
+    def test_ajuda_do_comando_usa_o_mesmo_nome_das_vistas(self):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida), self.assertRaises(SystemExit):
+            main(["--help"])
+        self.assertIn("entregas do dia (Fortaleza) por projeto, área e tipo", saida.getvalue())
 
     def test_pr_sem_categoria_nao_ganha_tipo_de_bloco_de_codigo(self):
         tipo = secao(self.texto, "Por tipo")
@@ -159,6 +191,33 @@ class ChangelogTest(unittest.TestCase):
         self.assertIn(": 2 pedidos\n", pedidos)
         self.assertIn("home-repo#21 ", pedidos)
         self.assertIn("home-repo#22 ", pedidos)
+
+    def test_parte_de_e_recorte_de_ligam_a_entrega_ao_pedido(self):
+        corpos = (
+            "## Summary\n\nRecorte de #810. Só orientação.\n\nSem issue",
+            "**Parte de:** https://github.com/itsfromvinicius/home-repo/issues/811",
+            "- parte de itsfromvinicius/PerpetualMiner#812",
+        )
+
+        class Recortes(GitHubFalso):
+            prs = {HOME: [pr(n, "2026-12-27T12:00:00Z", corpo) for n, corpo in enumerate(corpos, 1)], MINER: []}
+            pedidos = {
+                HOME: [issue(810, "2026-12-27T08:00:00Z"), issue(811, "2026-12-27T08:00:00Z")],
+                MINER: [issue(812, "2026-12-27T08:00:00Z")],
+            }
+
+        texto = rodar(cliente=Recortes)[1]
+        self.assertIn(": 0 pedidos\n", secao(texto, "Pedidos sem entrega"))
+        self.assertIn("0 entregas", secao(texto, "Entregas sem pedido"))
+
+    def test_parte_de_no_meio_da_frase_nao_liga_pedido(self):
+        class Prosa(GitHubFalso):
+            prs = {HOME: [pr(1, "2026-12-27T12:00:00Z", "A maior parte de #810 ficou fora.")], MINER: []}
+            pedidos = {HOME: [issue(810, "2026-12-27T08:00:00Z")], MINER: []}
+
+        texto = rodar(cliente=Prosa)[1]
+        self.assertIn("home-repo#810 ", secao(texto, "Pedidos sem entrega"))
+        self.assertIn("home-repo#1 ", secao(texto, "Entregas sem pedido"))
 
     def test_estados_sem_prova_e_repo_ilegivel_nao_viram_zero(self):
         self.assertIn("Instalado: sem dado. Usado: sem dado. Efeito: sem dado.", self.texto)
