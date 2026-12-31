@@ -99,6 +99,14 @@ class RevisaSempre(unittest.TestCase):
             with self.subTest(pr=numero):
                 self.assertEqual("liberado=sim\nprotegida=sim", self.proposta(*nomes))
 
+    def test_conserto_automatico_so_recusa_a_propria_fabrica(self):
+        for numero, nomes in {**REAIS, "mutação": ["scripts/mutar/ordem.py"]}.items():
+            with self.subTest(pr=numero):
+                self.assertEqual("liberado=sim", self.pedir(nomes, self.base, "agent:implement"))
+        for nome in (*SINTETICA, "scripts/fabrica/entrada.py"):
+            with self.subTest(nome=nome):
+                self.assertIn("motivo=", self.pedir([nome], self.base, "agent:implement"))
+
     def test_arquivo_comum_continua_podendo_ser_corrigido(self):
         self.assertEqual("liberado=sim", self.proposta("scripts/a.py", "docs/b.md"))
 

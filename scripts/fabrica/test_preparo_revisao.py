@@ -166,6 +166,59 @@ class ArvoreSeparada(unittest.TestCase):
             self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), alvo)
         self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
 
+    def abrir_com_instrucoes(self, mudar):
+        self.gravar()
+        self.git("checkout", "-q", "main")
+        for nome in (
+            "AGENTS.md",
+            ".agents/skills/tdd/SKILL.md",
+            ".agents/skills/com [espaço]/SKILL.md",
+            "docs/CLAUDE.md",
+        ):
+            arquivo = self.base / nome
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            arquivo.write_text("principal", encoding="utf-8")
+        (self.base / ".claude/skills").mkdir(parents=True)
+        (self.base / ".claude/skills/tdd").symlink_to("../../.agents/skills/tdd")
+        self.gravar()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-qB", "proposta")
+        mudar()
+        feito = self.abrir()
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
+        for nome in ("AGENTS.md", ".claude/skills/tdd/SKILL.md", ".agents/skills/com [espaço]/SKILL.md"):
+            self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), "principal", nome)
+        self.assertEqual(os.readlink(self.pr / ".claude/skills/tdd"), "../../.agents/skills/tdd")
+
+    def test_instrucao_apagada_volta_da_principal_sem_entrar_no_commit(self):
+        def apagar():
+            (self.base / "AGENTS.md").unlink()
+            for pasta in (".agents", ".claude"):
+                shutil.rmtree(self.base / pasta)
+
+        self.abrir_com_instrucoes(apagar)
+        self.git("add", "-A", pasta=self.pr)
+        self.assertEqual(self.git("diff", "--cached", "--name-only", pasta=self.pr), "")
+
+    def test_pasta_de_instrucao_trocada_por_link_volta_da_principal(self):
+        def trocar():
+            for pasta in (".agents", "docs"):
+                shutil.rmtree(self.base / pasta)
+                (self.base / pasta).symlink_to(self.temp)
+
+        self.abrir_com_instrucoes(trocar)
+        self.assertFalse((self.pr / "docs").is_symlink())
+        self.assertFalse((self.temp / "CLAUDE.md").exists())
+
+    def test_link_de_instrucao_alterado_volta_da_principal(self):
+        def alterar():
+            link = self.base / ".claude/skills/tdd"
+            link.unlink()
+            link.symlink_to(self.temp)
+
+        self.abrir_com_instrucoes(alterar)
+
     def test_pasta_trocada_por_link_nao_impede_a_revisao(self):
         shutil.rmtree(self.base / "scripts/freios")
         (self.base / "scripts/freios").symlink_to(self.temp)
@@ -213,7 +266,9 @@ class ArvoreSeparada(unittest.TestCase):
             self.assertEqual((self.pr / nome).read_text(encoding="utf-8"), "base")
         for nome in novos:
             with self.subTest(nome=nome):
-                self.assertFalse((self.pr / nome).is_file())
+                lido = self.pr / nome
+                self.assertNotEqual(lido.is_file() and lido.read_text(encoding="utf-8"), "proposta")
                 self.assertEqual(self.git("show", f"HEAD:{nome}", pasta=self.pr), "proposta")
         self.assertTrue((self.pr / ".sandcastle/.env").is_dir())
+        self.assertEqual(os.readlink(self.pr / ".claude/skills/x"), "../../.agents/skills/x")
         self.assertEqual(self.git("status", "--porcelain", pasta=self.pr), "")
