@@ -81,7 +81,7 @@ class Guardas(Cenario):
             dados = passo.ler_pr(self.api, 12) | dict(head=sha)
             with patch.object(passo, "ler_pr", return_value=dados):
                 self.assertFalse(passo.ainda_pendente(self.api, pr, 11, False))
-        with patch.object(passo.paradas, "pergunta", return_value="Decida"):
+        with patch.object(passo.laco, "pergunta", return_value="Decida"):
             self.assertFalse(passo.ainda_pendente(self.api, pr, 11, False))
         with patch.object(passo, "espera_merge_puro", return_value=True):
             self.assertFalse(passo.ainda_pendente(self.api, pr, 11, False))

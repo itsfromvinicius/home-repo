@@ -1,8 +1,10 @@
 import json
 import re
 import threading
+from datetime import datetime, timedelta
 
 from scripts.fabrica import porteiro
+from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 from scripts.fabrica.escopo_spec import confirmacao, conferir, historias, origem, versao
@@ -18,11 +20,15 @@ def escreve(cliente, usuario):
     if not usuario or not usuario.get("id"):
         return False
     dado = cliente.pedir("GET", f"collaborators/{usuario['login']}/permission")
-    return dado["permission"] in PERMISSOES and dado["user"]["id"] == usuario["id"]
+    return dado["permission"] in PERMISSOES and (dado.get("user") or {}).get("id") == usuario["id"]
 
 
 def registro(comentarios, prefixo):
     return next((c["body"] for c in comentarios if c["body"].startswith(prefixo)), None)
+
+
+def marca_da_tarefa(numero, selo, indice):
+    return f"<!-- tarefa-da-spec:{numero}:{selo}:{indice} -->"
 
 
 def autoria(cliente, spec):
@@ -31,7 +37,7 @@ def autoria(cliente, spec):
         return escreve(cliente, usuario)
     corpo = spec.get("body") or ""
     marca = re.search(r"<!-- spec-do-mapa:(\d+) -->\s*\Z", corpo)
-    if usuario.get("id") != 41898282 or not marca or corpo.count("<!-- spec-do-mapa:") != 1:
+    if not robo(spec) or not marca or corpo.count("<!-- spec-do-mapa:") != 1:
         return False
     link = f"https://github.com/{cliente.repositorio}/issues/{marca[1]}"
     return corpo.startswith("Saiu do mapa [") and corpo.splitlines()[0].endswith(f"]({link}).")
@@ -106,7 +112,8 @@ def ler(cliente, numero, selo, autor):
         fonte = origem(cliente.repositorio, spec, vigentes(cliente, spec, comentarios))
     except Recusa as erro:
         raise Recusa(pedir_confirmacao(spec)) from erro
-    confiaveis = [c for c in comentarios if escreve(cliente, c.get("user"))]
+    perguntas = exigir(corpo, comentarios)
+    confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get("user"))]
     return spec, confiaveis, fonte
 
 
@@ -117,56 +124,49 @@ def plano_salvo(comentarios, selo):
     if not texto.startswith(f"{PLANO}{selo} -->\n"):
         raise Recusa("Já há uma divisão de outra versão. Como conciliar as tarefas existentes?")
     try:
-        return json.loads(texto.split("\n")[1])
+        return json.loads(texto.split("\n")[1].removeprefix("<!-- ").removesuffix(" -->"))
     except ValueError as erro:
         raise Recusa("O plano salvo foi alterado. Pode conferir?") from erro
 
 
-def existentes(cliente, numero, ordem=""):
-    pagina, achadas = 1, {}
+def issues(cliente, ordem=""):
+    pagina = 1
     while True:
         lote = cliente.pedir("GET", f"issues?state=all{ordem}&per_page=100&page={pagina}")
-        for item in lote:
-            marca = FATIA.search(item.get("body") or "")
-            if "pull_request" in item:
-                continue
-            if (item.get("title") or "").startswith(f"#{numero} · ") and not marca:
-                raise Recusa("Uma possível tarefa perdeu a marca. Confira a criação antes de repetir.")
-            if not marca or int(marca[1]) != numero or not escreve(cliente, item["user"]):
-                continue
-            indice = int(marca[3])
-            if indice in achadas:
-                raise Recusa("Duas tarefas têm a mesma marca. Pode conferir?")
-            achadas[indice] = item
+        yield from lote
         if len(lote) < 100:
-            return achadas
+            return
         pagina += 1
+
+
+def existentes(cliente, numero, ordem=""):
+    achadas = {}
+    for item in issues(cliente, ordem):
+        marca = FATIA.search(item.get("body") or "")
+        if "pull_request" in item:
+            continue
+        if (item.get("title") or "").startswith(f"#{numero} · ") and not marca:
+            raise Recusa("Uma possível tarefa perdeu a marca. Confira a criação antes de repetir.")
+        if not marca or int(marca[1]) != numero or not escreve(cliente, item["user"]):
+            continue
+        indice = int(marca[3])
+        if indice in achadas:
+            raise Recusa("Duas tarefas têm a mesma marca. Pode conferir?")
+        achadas[indice] = item
+    return achadas
 
 
 def tarefa(confirmada, indice, fatia, anteriores):
     spec, fonte = confirmada
-    itens = historias(spec)
-    entregas = [itens[n - 1] for n in fatia["historias"]]
     numero = spec["number"]
-    resumo = entregas[0].split("[")[0].strip()
-    titulo = f"#{numero} · {indice}: {resumo[:160]}"
+    titulo = f"#{numero} · {indice}: {fatia['titulo']}"
     deps = ", ".join(f"#{anteriores[n]['number']}" for n in fatia["depende"]) or "Nenhuma."
-    criterios = "\n".join(f"- [ ] {h}" for h in entregas)
-    contexto = spec["body"].split("## Decisões de implementação", 1)[1].split("<!-- spec-do-mapa:")[0].strip()
-    corpo = "\n\n".join(
-        [
-            f"Pai: #{numero}",
-            fonte,
-            "## Entrega observável",
-            *entregas,
-            "## Evidências de aceite",
-            criterios,
-            "## Bloqueado por",
-            deps,
-            "## Decisões de implementação",
-            contexto,
-            f"<!-- tarefa-da-spec:{numero}:{versao(spec)}:{indice} -->",
-        ]
+    criterios = "\n".join(f"- [ ] {c}" for c in fatia["criterios"])
+    refs = ", ".join(map(str, fatia["historias"])) or "preparação técnica"
+    corpo = (
+        f"## Pai\n\n{spec['title']} #{numero} · Histórias: {refs}\n\n{fonte}\n\n"
+        f"## O que construir\n\n{fatia['entrega']}\n\n## Critérios de aceite\n\n{criterios}\n\n"
+        f"## Bloqueado por\n\n{deps}\n\n{marca_da_tarefa(numero, versao(spec), indice)}"
     )
     exigir_sem_segredo("tarefa", titulo + "\n" + corpo)
     if len(corpo) > 65536:
@@ -174,32 +174,95 @@ def tarefa(confirmada, indice, fatia, anteriores):
     return {"title": titulo, "body": corpo}
 
 
-def prs_da_tarefa(cliente, numero):
+def lista(plano, selo, fonte):
+    dados = json.dumps(plano, ensure_ascii=False, separators=(",", ":"))
+    linhas = [f"{PLANO}{selo} -->\n<!-- {dados} -->\n\n{fonte}\n"]
+    for i, t in enumerate(plano, 1):
+        deps = ", ".join(map(str, t["depende"])) or "nenhuma"
+        linhas.append(f"{i}. **{t['titulo']}** · Bloqueado por: {deps}. {t['entrega']}")
+    texto = "\n".join(linhas)
+    if len(texto) > 65536:
+        raise Recusa("O plano não cabe numa issue. Pode reduzir a divisão?")
+    return texto
+
+
+FECHAMENTO = """
+query($dono:String!, $repo:String!, $numero:Int!) {
+  repository(owner:$dono, name:$repo) {
+    issue(number:$numero) {
+      timelineItems(last:1, itemTypes:[CLOSED_EVENT, REOPENED_EVENT]) {
+        nodes { ... on ClosedEvent { createdAt closer { ... on PullRequest {
+          number repository { nameWithOwner }
+          closingIssuesReferences(first:100) { nodes { number repository { nameWithOwner } } }
+        } } } }
+      }
+    }
+  }
+}
+"""
+
+
+def mesmo_fechamento(data, evento, recibo=None):
+    try:
+        fechamento = datetime.fromisoformat(data)
+        atraso = datetime.fromisoformat(evento) - fechamento
+        if recibo is not None and datetime.fromisoformat(recibo.get("created_at")) > fechamento:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return fechamento.tzinfo is not None and timedelta(0) <= atraso <= timedelta(seconds=5)
+
+
+def concluida(tarefa):
+    return tarefa["state"] == "closed" and tarefa.get("state_reason") == "completed"
+
+
+def prova_da_pr(cliente, tarefa):
+    if not concluida(tarefa):
+        return None
+    dono, repo = cliente.repositorio.split("/")
+    numero = tarefa["number"]
+    resposta = cliente.graphql(FECHAMENTO, dict(dono=dono, repo=repo, numero=numero))
+    eventos = resposta["repository"]["issue"]["timelineItems"]["nodes"]
+    if not eventos or not mesmo_fechamento(tarefa.get("closed_at"), eventos[0].get("createdAt")):
+        return None
+    origem = eventos[0].get("closer")
+    casa = {"nameWithOwner": cliente.repositorio}
+    if not origem or origem.get("repository") != casa:
+        return None
+    if dict(number=numero, repository=casa) not in origem["closingIssuesReferences"]["nodes"]:
+        return None
+    pr = cliente.pedir("GET", f"pulls/{origem['number']}")
+    url = re.escape(f"https://github.com/{cliente.repositorio}/issues/")
+    if not re.search(rf"(?im)^closes (?:#|{url}){numero}\s*$", pr.get("body") or ""):
+        return None
+    if pr["number"] != origem["number"]:
+        return None
+    return pr if local_na_main(pr, cliente.repositorio) else None
+
+
+def local_na_main(pr, repositorio):
+    if not pr.get("merged_at") or (pr.get("base") or {}).get("ref") != "main":
+        return False
+    return all(((pr.get(lado) or {}).get("repo") or {}).get("full_name") == repositorio for lado in ("base", "head"))
+
+
+def entregue_pela_fabrica(cliente, tarefa):
+    if not concluida(tarefa):
+        return False
+    numero = tarefa["number"]
     for evento in cliente.todas(f"issues/{numero}/timeline"):
         if evento.get("event") != "cross-referenced":
             continue
-        item = evento.get("source", {}).get("issue", {})
+        item = (evento.get("source") or {}).get("issue") or {}
         rota = f"pulls/{item.get('number')}"
         if (item.get("pull_request") or {}).get("url") != f"https://api.github.com/repos/{cliente.repositorio}/{rota}":
             continue
         pr = cliente.pedir("GET", rota)
-        if pr["head"]["ref"].startswith(f"agent/issue-{numero}-") and porteiro.da_fabrica(pr, cliente.repositorio):
-            yield pr
-
-
-def mesclada(cliente, item):
-    if item["state"] != "closed" or item.get("state_reason") != "completed":
-        return False
-    eventos = cliente.todas(f"issues/{item['number']}/events")
-    sha = next((e.get("commit_id") for e in reversed(eventos) if e["event"] == "closed"), None)
-    prs = cliente.todas(f"commits/{sha}/pulls") if sha else prs_da_tarefa(cliente, item["number"])
-    return any(
-        pr.get("merged_at")
-        and (not sha or pr["merge_commit_sha"] == sha)
-        and pr["base"]["ref"] == "main"
-        and pr["base"]["repo"]["full_name"] == cliente.repositorio
-        for pr in prs
-    )
+        ramo = local_na_main(pr, cliente.repositorio) and pr["head"]["ref"].startswith(f"agent/issue-{numero}-")
+        if ramo and porteiro.da_fabrica(pr, cliente.repositorio):
+            return True
+    return False
 
 
 def avulsa(cliente, numero, bloqueios=None):
@@ -223,6 +286,10 @@ def avulsa(cliente, numero, bloqueios=None):
 def recibo(selo, ids):
     links = ", ".join(f"#{n}" for n in ids)
     return f"{FIM}{selo} -->\nTarefas: {links}. Nenhuma construção iniciada."
+
+
+def filhas_incompletas(item, lista):
+    return len(lista) != item["sub_issues_summary"]["total"] or len({f["number"] for f in lista}) != len(lista)
 
 
 def validar_filhas(cliente, confirmada, plano, ids):
@@ -260,6 +327,7 @@ def livre(cliente, corpo, numero, bloqueios=None):
         return False
     comentarios = cliente.todas(pai + "/comments")
     try:
+        exigir(spec["body"], comentarios)
         atuais = vigentes(cliente, spec, comentarios)
         fonte = origem(cliente.repositorio, spec, atuais)
         registros = [c for c in comentarios if c["body"].startswith((FIM, PLANO)) and escreve(cliente, c["user"])]
@@ -277,7 +345,9 @@ def livre(cliente, corpo, numero, bloqueios=None):
     if bloqueios is None:
         bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
     esperados = {ids[i - 1] for i in fatia["depende"]}
-    return esperados == {b["number"] for b in bloqueios} and all(mesclada(cliente, b) for b in bloqueios)
+    return esperados == {b["number"] for b in bloqueios} and all(
+        prova_da_pr(cliente, b) or entregue_pela_fabrica(cliente, b) for b in bloqueios
+    )
 
 
 def retomar(cliente, numero, plano, salvo):
@@ -325,6 +395,13 @@ def criar(gravar, dados, comentarios, execucao):
     return gravar("issues", dados)
 
 
+def prever_tarefas(confirmada, plano):
+    anteriores = {}
+    for i, fatia in enumerate(plano, 1):
+        tarefa(confirmada, i, fatia, anteriores)
+        anteriores[i] = {"number": "9" * 20}
+
+
 def publicar(cliente, pedido, proposta, execucao):
     numero, selo, autor = pedido
     rota = f"issues/{numero}"
@@ -344,7 +421,8 @@ def publicar(cliente, pedido, proposta, execucao):
         return cliente.pedir("POST", caminho, dados)
 
     if salvo is None:
-        gravar(rota + "/comments", {"body": f"{PLANO}{selo} -->\n{json.dumps(plano)}\n\n{fonte}"})
+        prever_tarefas((spec, fonte), plano)
+        gravar(rota + "/comments", {"body": lista(plano, selo, fonte)})
     for i, fatia in enumerate(plano, 1):
         dados = tarefa((spec, fonte), i, fatia, tarefas)
         if i not in tarefas:

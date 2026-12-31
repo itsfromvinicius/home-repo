@@ -1,9 +1,12 @@
 import contextlib
+import http.client
 import io
 import json
 import threading
 import unittest
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import Mock, patch
 
 from scripts.freios import registro_da_pr
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem, ler_pr
@@ -51,6 +54,39 @@ class Servidor:
     def __exit__(self, *erro):
         self.http.shutdown()
         self.http.server_close()
+
+
+class MotivoDaRecusa(unittest.TestCase):
+    def mensagem(self, codigo, corpo, cabecalhos=()):
+        erro = urllib.error.HTTPError("u", codigo, "Forbidden", dict(cabecalhos), corpo)
+        cliente = Cliente({"GITHUB_REPOSITORY": REPO, "GH_TOKEN": "teste"})
+        with patch("urllib.request.urlopen", side_effect=erro), self.assertRaises(ErroDoGitHub) as pego:
+            cliente.pedir("GET", "pulls/1")
+        return str(pego.exception)
+
+    def test_a_recusa_diz_se_foi_limite_ou_permissao_e_na_duvida_nao_diz(self):
+        sem_nada, zerado = "o GitHub respondeu 403 a pulls/1", {"x-ratelimit-remaining": "0"}
+        for corpo, cabecalhos, fim in (
+            (b"API rate limit exceeded for user ID 1", {}, ": limite de uso"),
+            (b"", zerado, ": limite de uso"),
+            (b"Resource not accessible by integration", {"x-ratelimit-remaining": "9"}, ": sem permissão"),
+            (b"Forbidden", {"x-ratelimit-remaining": "9"}, ""),
+        ):
+            with self.subTest(corpo=corpo, fim=fim):
+                self.assertEqual(sem_nada + fim, self.mensagem(403, io.BytesIO(corpo), cabecalhos))
+
+    def test_so_a_recusa_403_ganha_motivo(self):
+        for codigo in (401, 404):
+            with self.subTest(codigo):
+                corpo = io.BytesIO(b"Resource not accessible")
+                self.assertEqual(f"o GitHub respondeu {codigo} a pulls/1", self.mensagem(codigo, corpo))
+
+    def test_corpo_ilegivel_nao_troca_o_erro(self):
+        for falha in (TimeoutError(), http.client.IncompleteRead(b"")):
+            with self.subTest(falha):
+                corpo = io.BytesIO()
+                corpo.read = Mock(side_effect=falha)
+                self.assertEqual("o GitHub respondeu 403 a pulls/1", self.mensagem(403, corpo))
 
 
 class Historico(unittest.TestCase):

@@ -5,6 +5,45 @@ const result = z.enum(["PASS", "CHANGES REQUESTED"]);
 export const mustFix = ({ repetition, danger }: { repetition: number; danger: number }): boolean =>
   repetition * danger >= 5 || danger === 5;
 
+const ownerDecision = z.strictObject({
+  area: z.enum([
+    "dinheiro",
+    "publicação",
+    "segredo",
+    "permissão",
+    "ação sem volta",
+    "regra de mescla",
+    "skill novo",
+    "produto",
+  ]),
+  question: z
+    .string()
+    .regex(/^[^?\n]+\?$/)
+    .max(300)
+    .describe("One question in plain Portuguese, ending in the only question mark."),
+  recommendation: z
+    .string()
+    .regex(/^[^\n]*\S[^\n]*$/)
+    .max(300)
+    .describe("What you recommend and why, in Portuguese."),
+});
+
+type Owned = { requiresHuman: string; product: string; ownerDecision?: z.infer<typeof ownerDecision> };
+
+const checkOwnerDecision = (review: Owned, context: z.RefinementCtx): void => {
+  if ((review.requiresHuman === "sim") !== (review.ownerDecision !== undefined)) {
+    context.addIssue({
+      code: "custom",
+      path: ["ownerDecision"],
+      message:
+        "requiresHuman sim goes with one ownerDecision: name its area and ask one question. Only a doubt outside every owner area is yours to decide.",
+    });
+  }
+  if (review.ownerDecision?.area === "produto" && review.product !== "sim") {
+    context.addIssue({ code: "custom", path: ["product"], message: "A product decision needs product sim." });
+  }
+};
+
 export const reviewSchema = z
   .strictObject({
     standards: result.describe("The result you wrote in the Standards section of the verdict."),
@@ -14,7 +53,12 @@ export const reviewSchema = z
       .describe("Does the diff change the product or user experience? Judge independently. Use dúvida if unsure."),
     requiresHuman: z
       .enum(["sim", "não", "dúvida"])
-      .describe("Choose sim for money, publishing, secrets, permissions or irreversible changes; dúvida if unsure."),
+      .describe(
+        "Choose sim for money, publishing, secrets, permissions, irreversible changes, merge rules, a new exception in excecoes.json, a changed number in limites.json, an unrequested skill or a real product choice; dúvida only if you cannot tell whether the diff touches one of them. Settle a technical doubt by testing.",
+      ),
+    ownerDecision: ownerDecision
+      .optional()
+      .describe("Required with requiresHuman sim, absent otherwise. A technical doubt is yours to decide."),
     risk: z
       .enum(["BAIXA", "MÉDIA", "ALTA"])
       .describe("The attention level you saw. ALTA when the change can lose data, spend money, leak or publish."),
@@ -50,6 +94,7 @@ export const reviewSchema = z
       .describe("One entry per finding you left unfixed, on the first line it concerns. Empty is fine."),
   })
   .superRefine((review, context) => {
+    checkOwnerDecision(review, context);
     for (const [index, finding] of review.comments.entries()) {
       if (finding.security && finding.test) {
         context.addIssue({ code: "custom", path: ["comments", index, "test"], message: "No public security test" });
@@ -69,4 +114,5 @@ export const reviewSchema = z
   })
   .describe("The review's results and inline comments.");
 
+export type OwnerDecision = z.infer<typeof ownerDecision>;
 export type ReviewComment = z.infer<typeof reviewSchema>["comments"][number];

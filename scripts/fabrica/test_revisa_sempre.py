@@ -219,10 +219,11 @@ class SoLeitura(unittest.TestCase):
                 )
                 self.assertEqual(saida, feito.returncode, (tem_commit, protegida))
 
-    def test_depois_do_parecer_a_pr_protegida_para_e_diz_o_que_falta(self):
-        self.assertIn("|| needs.liberar.outputs.protegida == 'sim' }}", self.partes["finish"])
+    def test_parecer_da_pr_protegida_segue_para_o_laco(self):
+        falhou = self.partes["finish"].split("FAILED:")[1].split("\n")[0]
+        self.assertNotIn("protegida", falhou)
         parecer = self.partes["publish"].split("- name: Post the verdict")[1].split("- name:")[0]
-        self.assertIn("**Falta:** o chief", parecer)
+        self.assertNotIn("**Falta:** o chief", parecer)
 
 
 if __name__ == "__main__":

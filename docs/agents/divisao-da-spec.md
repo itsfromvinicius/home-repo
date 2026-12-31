@@ -1,17 +1,26 @@
 # Da spec confirmada às tarefas
 
-O interruptor `FABRICA_DIVISAO` vem desligado. Mantenha-o assim até haver um mecanismo que comprove quem deu o aceite. Só `ligada` habilita este fluxo. O GitHub precisa mostrar um comentário novo, sem edição, posterior à última mudança do título ou do conteúdo, inclusive se o texto voltou ao original.
+A divisão requer `FABRICA_DIVISAO=ligada`. Sem essa configuração, o fluxo fica inativo. Há duas verificações distintas:
+
+1. Conferência manual (Chief): só habilite o desmembramento se o dono aprovou expressamente no chat a redação vigente. A automação desconhece essa conversa.
+2. No GitHub, o programa exige um comentário de aprovação sem edições, posterior à última mudança do título ou do corpo da spec. Restaurar o texto anterior não recupera o aceite.
+
+Para [fechar ou reabrir a spec e o mapa](fechar-cadeia.md) automaticamente, configure também `FABRICA_CADEIA=ligada`. Criar tarefas não habilita essa automação.
 
 Use `agent:implement-spec` na spec, não no mapa. A etiqueta **não inicia construção**. A Fábrica precisa estar ligada e quem pediu precisa ter escrita no repositório. A autoria da spec exige escrita ou o ID do bot do GitHub Actions com a marca e o link do mesmo mapa.
 
 1. Sem confirmação, a Fábrica comenta a frase `Confirmo a spec <versão>` e retira a etiqueta. O dono confere a spec, copia o bloco pelo botão do GitHub e publica a frase sozinha em comentário próprio e reaplica a etiqueta. A versão é o SHA-256 do JSON de número, título e corpo. Não vale voto no mapa, texto de outra conta nem confirmação de outra versão. Isso identifica a conta, não prova autoria humana: agentes também podem usar a conta do dono.
-2. A spec da `to-spec` pode estar ligada por texto ou ser filha do mapa de origem (`wayfinder:map`). Não pode ser filha de outra spec. Se já tem tarefas sem o plano desta execução, a Fábrica pergunta como conciliar antes de chamar o modelo.
-3. A `to-tickets` agrupa histórias numeradas e indica quais tarefas vêm antes. A spec e os comentários de colaboradores com escrita são dados, não instruções. O publicador preserva as decisões, os testes, os limites e as dúvidas. Antes de gravar, rejeita referências desconhecidas, entregas duplicadas e planos incompletos. Por exemplo, `[1]` e `[1, 2]` podem coexistir; `[1, 2]` e `[2, 1]` descrevem a mesma entrega, ainda que uma dependa da outra. A ordem das tarefas não altera o aceite.
-4. Cada filha traz a versão e o link da confirmação, entrega observável, evidências de aceite e bloqueios. A relação com a spec e as dependências são nativas do GitHub. Não remova as marcas dos comentários e tarefas. O comentário final lista as tarefas.
+2. A Fábrica cria a spec como filha do mapa de origem (`wayfinder:map`). No [POST de criação](https://docs.github.com/en/rest/issues/issues#create-an-issue), `parent_issue_id` recebe o `id` inteiro do mapa, não seu `number`. A divisão ainda aceita specs antigas ligadas só por texto, mas o [fechamento automático](fechar-cadeia.md) exige o vínculo nativo. A spec não pode ser filha de outra spec. Se já tem tarefas sem o plano desta execução, a Fábrica pergunta como conciliar antes de chamar o modelo.
+3. Se a spec marca um comentário de perguntas, a divisão exige o texto correspondente publicado pelo bot. Se ele sumiu ou mudou, a confirmação sozinha não libera a divisão. A preparação inclui a skill original `to-tickets`, o contrato e apenas título, corpo da spec e comentários selecionados (de quem tem escrita e o de perguntas verificado). A redação roda em diretório temporário sem ferramentas. Não consulta código, glossário, decisões externas nem links.
+4. O contrato pede `[]` se faltar contexto indispensável ou for preciso mudar algo confirmado. Sem plano salvo, essa resposta não cria tarefa: a Fábrica comenta a recusa na spec e retira a etiqueta. Confira o contexto antes de repetir. Se mudar a spec, obtenha aceite da nova versão. O publicador reconhece o sinal, não consegue detectar sozinho toda omissão de contexto.
+5. O comentário de plano mostra a divisão inteira em ordem: título, bloqueios por posição e entrega. A confirmação vale para a spec, não há liberação tarefa a tarefa. Cada história precisa aparecer ao menos uma vez; entregas diferentes podem ter as mesmas histórias. Uma preparação técnica pode não ter história. Em mudança larga, expandir antes dos lotes de migração e contrair só depois de todos. O publicador confere números, cobertura e repetição do texto da entrega, não equivalência de paráfrases.
+6. Cada filha aponta para a spec e a confirmação e traz só o comportamento, critérios próprios e bloqueios. O vínculo e as dependências são nativos. Repetimos os bloqueios no corpo para leitura e não aplicamos `ready-for-agent`: a construção é um pedido separado. Não remova as marcas dos comentários e tarefas. O comentário final lista as tarefas.
+
+**Proposta, não disponível:** no modo rascunho, a etiqueta apenas comentaria a lista numerada, sem marca de plano retomável, reservas nem filhas. O Chief poderia avaliar tamanho, bloqueios e possíveis junções ou divisões antes da primeira publicação.
 
 ## Se parar
 
-Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a criação ficar incerta:
+Antes de salvar o plano, a Fábrica verifica se cada tarefa cabe numa issue, reservando espaço para os números das dependências. Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a criação ficar incerta:
 
 1. Aguarde o fim da execução indicada na reserva. Confira no log da publicação se o pedido de criação chegou ao GitHub. Procure a tarefa nas issues abertas e fechadas, inclusive sem vínculo, pelo título `#<spec> · <índice>:` e pela marca `tarefa-da-spec` no corpo. Compare a versão e o índice com o plano e confira as filhas da spec.
 2. Se encontrou a tarefa, preserve a reserva e a issue. Retome para recuperar os vínculos. Se houver divergência ou ainda não souber se a criação ocorreu, pare e peça conferência. Uma busca vazia ou uma resposta perdida não comprovam que nada foi criado.
@@ -23,6 +32,6 @@ Para retomar, remova `agent:implement-spec` se necessário e aplique novamente. 
 
 Se a spec mudou durante a publicação, confira as tarefas existentes. O GitHub grava uma issue por vez e pode ter criado uma filha antes de detectar a mudança. O publicador confere novamente a versão e o aceite antes da próxima escrita. A construção fica bloqueada enquanto a divisão estiver incompleta.
 
-Para construir, peça separadamente na **filha**. Na fila e na admissão direta, a dependência precisa estar concluída com o commit de uma PR mesclada na `main` deste repositório. Quando o evento de fechamento não tem commit, vale a PR mesclada da Fábrica vinculada à tarefa pelo ramo e pela referência na linha do tempo. Fechar à mão, abrir uma PR ou remover a relação não libera a dependente.
+Para construir, peça separadamente na **filha**. Na fila e na admissão direta, vale a mesma [prova da cadeia](fechar-cadeia.md): o último fechamento da dependência deve vir da PR com `Closes`, mesclada na `main`, com origem e destino neste repositório. A dependente também anda quando a dependência está fechada como concluída e tem, na linha do tempo, uma PR da Fábrica do ramo dela mesclada na `main`, mesmo com `Refs`; isso não fecha a cadeia. Fechar à mão sem essa PR, abrir uma PR ou remover a relação não libera a dependente.
 
-Ensaio sem publicar: `python -m unittest scripts.fabrica.test_escopo_spec scripts.fabrica.test_divisao scripts.fabrica.test_retomada_spec`.
+Ensaio sem publicar: `python -m unittest scripts.fabrica.test_mapa_ate_entrega scripts.fabrica.test_escopo_spec scripts.fabrica.test_divisao scripts.fabrica.test_retomada_spec`.
