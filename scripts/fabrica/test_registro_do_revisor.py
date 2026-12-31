@@ -30,6 +30,8 @@ class Registro(unittest.TestCase):
     def setUp(self):
         self.head = HEAD
         self.publicados = []
+        self.bloqueios = []
+        self.reserva = self.enterContext(mock.patch("scripts.fabrica.reserva_pr.main"))
         self.armada = None
         self.desarmes = []
         self.parecer = {"standards": "PASS", "spec": "PASS", "risk": "BAIXA", "findings": []}
@@ -41,6 +43,8 @@ class Registro(unittest.TestCase):
         self.publicados.append(dados["body"])
 
     def pedir(self, metodo, caminho, dados=None):
+        if metodo == "DELETE":
+            return self.bloqueios.append((caminho, None))
         if metodo == "POST" and caminho.startswith("issues/"):
             return self.bloqueios.append((caminho, dados))
         if metodo == "POST":
@@ -52,6 +56,7 @@ class Registro(unittest.TestCase):
                 "head": {"sha": self.head},
                 "user": {"login": "dono"},
                 "auto_merge": self.armada,
+                "labels": [{"name": "agent:in-progress"}],
             },
             "pulls/12/files": [{"filename": "scripts/x.py"}],
             "pulls/12/reviews": [{"body": um, "author_association": "OWNER"} for um in self.publicados],
@@ -73,7 +78,7 @@ class Registro(unittest.TestCase):
 
     def rodar(self, left=HEAD):
         ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "LEFT_SHA": left, "GITHUB_RUN_ID": "9"}
-        ambiente |= {"GITHUB_REPOSITORY": "dono/repo", "GITHUB_TOKEN": "x"}
+        ambiente |= {"GITHUB_REPOSITORY": "dono/repo", "GITHUB_TOKEN": "x", "RUN_URL": "https://example.org/run/9"}
         with tempfile.TemporaryDirectory() as pasta:
             dados = getattr(self, "comentarios", {"commit_id": left})
             if dados is not None:
@@ -164,8 +169,9 @@ class Registro(unittest.TestCase):
             self.publicados[0],
         )
 
-    def test_conserto_do_revisor_recebe_clean_na_ponta_com_origem(self):
+    def test_conserto_comum_do_revisor_segue_com_clean_na_ponta_e_origem(self):
         self.head = OUTRO
+        self.parecer.update(product="sim", requiresHuman="sim")
         with mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["scripts/x.py"]) as arquivos:
             self.rodar(left=OUTRO)
         arquivos.assert_called_once_with(mock.ANY, HEAD, OUTRO)
@@ -173,6 +179,23 @@ class Registro(unittest.TestCase):
         self.assertIn(f"Veredito: CLEAN\nHead: {OUTRO}\n", self.publicados[0])
         self.assertIn(f"SHA inicial lido: {HEAD}", self.publicados[0])
         self.assertIn("commits seguintes são do próprio revisor", self.publicados[0])
+        self.assertIn("Exige pessoa: sim", self.publicados[0])
+        self.assertEqual([], self.bloqueios)
+        self.reserva.assert_not_called()
+
+    def conferir_encaminhamento(self):
+        aviso, *trocas = self.bloqueios
+        self.assertEqual(aviso[0], "issues/12/comments")
+        for trecho in (HEAD, OUTRO, "chief", "independente", "prova", "checks", "achados"):
+            self.assertIn(trecho, aviso[1]["body"])
+        self.assertNotIn("Veredito:", aviso[1]["body"])
+        self.assertEqual(
+            trocas,
+            [
+                ("issues/12/labels", {"labels": ["agent:blocked"]}),
+                ("issues/12/labels/agent:in-progress", None),
+            ],
+        )
 
     def test_consistencia_da_entrega(self):
         self.head = OUTRO
@@ -191,13 +214,55 @@ class Registro(unittest.TestCase):
             self.bloqueios = []
             self.rodar(left=OUTRO)
         self.assertEqual([], self.publicados)
-        self.assertEqual(
-            [
-                ("issues/12/labels", {"labels": ["agent:blocked"]}),
-                ("issues/12/comments", {"body": "Correção do revisor em arquivo grave: aguarda conferência do chief."}),
-            ],
-            self.bloqueios,
-        )
+        self.conferir_encaminhamento()
+        self.assertIn("arquivo grave", self.bloqueios[0][1]["body"])
+
+    def test_conserto_grave_para_com_ponta_maior_ou_menor_que_a_inicial(self):
+        for ponta in ("a" * 40, OUTRO):
+            self.head, self.bloqueios = ponta, []
+            with (
+                self.subTest(ponta=ponta),
+                mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]),
+            ):
+                self.assertIn(f"de `{HEAD}` para `{ponta}`", self.rodar(left=ponta))
+                self.assertEqual("issues/12/comments", self.bloqueios[0][0])
+                self.assertEqual([], self.publicados)
+
+    def test_ensaio_vazio_ou_repetido_nao_publica_nem_encaminha(self):
+        self.head = OUTRO
+        for ensaio in ("", "Veredito: CLEAN\nVeredito: CLEAN\n"):
+            with (
+                self.subTest(ensaio=ensaio),
+                mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]),
+                mock.patch.object(alvo, "registrador", return_value=ensaio),
+                self.assertRaisesRegex(alvo.Recusa, "não aceitou"),
+            ):
+                self.rodar(left=OUTRO)
+        self.assertEqual([], self.publicados + self.bloqueios)
+
+    def test_1275_reserva_encerrada_antes_do_aviso_ou_da_troca(self):
+        self.head = OUTRO
+        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]):
+            for antes in (0, 1):
+                self.bloqueios.clear()
+                self.reserva.side_effect = [None] * antes + [SystemExit("reserva encerrada")]
+                with self.assertRaisesRegex(SystemExit, "reserva encerrada"):
+                    self.rodar(OUTRO)
+                self.assertEqual([c for c, _ in self.bloqueios], ["issues/12/comments"] * antes)
+                self.assertEqual(self.reserva.call_args.args[0]["PONTA"], OUTRO)
+                self.assertEqual(self.reserva.call_args.args[1], ["vigiar"])
+                self.assertEqual(self.publicados, [])
+
+    def test_grave_com_achado_preserva_teste_sem_liberar(self):
+        self.head = OUTRO
+        self.parecer.update(spec="CHANGES REQUESTED", findings=[dict(ACHADO, test="caso reproduzível")])
+        self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
+        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]):
+            self.rodar(OUTRO)
+        self.conferir_encaminhamento()
+        (publicado,) = self.publicados
+        self.assertIn("Veredito: FINDINGS", publicado)
+        self.assertEqual(testes(dict(body=publicado, commit_id=OUTRO), OUTRO)[0], ["caso reproduzível"])
 
     def test_commit_depois_do_conserto_invalida_o_parecer(self):
         self.head = "d" * 40
@@ -245,7 +310,7 @@ class Registro(unittest.TestCase):
         ambiente = dict(HEAD_SHA=HEAD, LEFT_SHA=OUTRO, PR_NUMBER="12", GITHUB_RUN_ID="9")
         with tempfile.TemporaryDirectory() as pasta, mock.patch.object(alvo.subprocess, "run") as executar:
             with mock.patch.object(alvo, "ACHADOS", f"{pasta}/achados.json"):
-                alvo.registrador(ambiente, self.parecer)
+                alvo.registrador(ambiente, self.parecer, "--publicar")
             comando = executar.call_args.args[0]
             self.assertEqual(1, comando.count("--nota"))
             nota = Path(comando[comando.index("--nota") + 1]).read_text(encoding="utf-8")

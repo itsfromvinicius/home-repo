@@ -241,6 +241,13 @@ class Pronto(unittest.TestCase):
         self.pr["statusCheckRollup"].append(dict(self.cancelado, conclusion="FAILURE"))
         self.recusa("falhou em next-step")
 
+    def test_next_step_falho_mais_antigo_nao_conta_depois_da_substituicao(self):
+        self.fila()
+        antigo = check("next-step", "FAILURE", "2026-12-25T09:00:00Z")
+        antigo["detailsUrl"] = "https://github.com/itsfromvinicius/home-repo/actions/runs/1/job/2"
+        self.pr["statusCheckRollup"].append(antigo)
+        self.recusa("esperar e reconsultar")
+
     def test_so_o_worker_pede(self):
         with mock.patch.dict(os.environ, CREW_AGENT_NAME=""):
             self.recusa("é o worker que pede")

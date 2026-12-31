@@ -46,8 +46,9 @@ class ComBarra:
                 self.assertEqual(processo.returncode, 0)
 
     def nota(self, alvo="A", imagem="a", tipo="nota", numero=None):
-        ponto = {"versao": (numero or self.ident) + "@1", "trecho": alvo}
-        nota = {"tipo": tipo, "evento": "e", "texto": "change", "ponto": ponto, "imagens": [imagem]}
+        numero = numero or self.ident
+        ponto = {"versao": numero + "@1", "trecho": alvo}
+        nota = {"tipo": tipo, "evento": numero, "texto": "change", "ponto": ponto, "imagens": [imagem]}
         with self.escritor(json.dumps(nota)):
             pass
 
@@ -160,7 +161,7 @@ class UltimaConferencia(ComBarra, ComIdeia):
     def test_evento_incompleto_nao_apaga_nota(self):
         self.nota()
         self.marcar()
-        with self.escritor(json.dumps({"evento": "e", "tipo": "nota"})):
+        with self.escritor(json.dumps({"evento": self.ident, "tipo": "nota"})):
             pass
         self.assertIn("barra", self.relogio(self.hora)[0])
         self.assertEqual(self.x.pedidos, [])
