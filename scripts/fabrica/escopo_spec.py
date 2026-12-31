@@ -4,6 +4,8 @@ import re
 
 from scripts.fabrica.entrega import Recusa
 
+REFERENCIA = re.compile(r"[<>\x00-\x1f]|#\d|://|\]\(|github\.com/", re.I)
+
 
 def versao(spec):
     dados = [spec["number"], spec["title"], spec["body"]]
@@ -37,16 +39,23 @@ def historias(spec):
 
 
 def referencias(fatia, indice, fonte):
-    if not isinstance(fatia, dict) or set(fatia) != {"historias", "depende"}:
-        raise Recusa(f"{fonte}\n\nFatia {indice}: só cabem referências, sem reescrever a entrega. Pode revisar?")
-    for numeros in fatia.values():
+    campos = {"historias", "depende", "titulo", "entrega", "criterios"}
+    if not isinstance(fatia, dict) or set(fatia) != campos:
+        raise Recusa(f"{fonte}\n\nFatia {indice}: confira os campos da tarefa.")
+    criterios = fatia["criterios"]
+    if not isinstance(criterios, list) or not criterios:
+        raise Recusa(f"{fonte}\n\nFatia {indice} sem critérios de aceite.")
+    textos = (fatia["titulo"], fatia["entrega"], *criterios)
+    if any(not isinstance(t, str) or not t.strip() or REFERENCIA.search(t) for t in textos):
+        raise Recusa(f"{fonte}\n\nFatia {indice}: use texto simples sem referências.")
+    if len(fatia["titulo"]) > 200:
+        raise Recusa(f"{fonte}\n\nFatia {indice}: encurte o título.")
+    for numeros in (fatia["historias"], fatia["depende"]):
         if not isinstance(numeros, list) or any(type(n) is not int for n in numeros):
             raise Recusa(f"{fonte}\n\nPode conferir os números da fatia {indice}?")
     deps = fatia["depende"]
     if any(not 1 <= n < indice for n in deps) or len(set(deps)) != len(deps):
         raise Recusa(f"{fonte}\n\nA fatia {indice} depende de quais fatias anteriores?")
-    if not fatia["historias"]:
-        raise Recusa(f"{fonte}\n\nQual entrega da spec justifica a fatia {indice}?")
     return fatia["historias"]
 
 
@@ -55,11 +64,11 @@ def cobertura(plano, fonte):
     diferencas = []
     cobertas = set()
     for i, fatia in enumerate(plano, 1):
-        entrega = frozenset(referencias(fatia, i, fonte))
+        cobertas.update(referencias(fatia, i, fonte))
+        entrega = " ".join(fatia["entrega"].casefold().split()).rstrip(".!?")
         anterior = primeiras.setdefault(entrega, i)
         if anterior != i:
             diferencas.append(f"- A fatia {i} repete a entrega da fatia {anterior}.")
-        cobertas.update(entrega)
     return cobertas, diferencas
 
 

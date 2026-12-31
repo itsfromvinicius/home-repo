@@ -137,7 +137,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: |
-          python -I -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/fabrica/scripts/mutar/requirements.txt"
+          python -I -m pip install --disable-pip-version-check --require-hashes -r "$RUNNER_TEMP/fabrica/scripts/mutar/requirements-montagem.txt"
+          python -I -m pip install --disable-pip-version-check --require-hashes --no-build-isolation -r "$RUNNER_TEMP/fabrica/scripts/mutar/requirements.txt"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/scripts/mutar"
           mv "$RUNNER_TEMP/fabrica/scripts/mutar/node_modules" scripts/mutar/
 
@@ -191,6 +192,7 @@ jobs:
       - name: Pack the commits, the text and the screenshots
         run: |
           set -euo pipefail
+          [ ! -f "$RUNNER_TEMP/fabrica/scripts/fabrica/sobras.py" ] || PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::warning::The agent left uncommitted changes. Only its commits are pushed."
             git status --short

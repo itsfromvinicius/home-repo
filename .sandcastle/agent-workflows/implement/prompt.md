@@ -31,6 +31,7 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - For Atenção ALTA, include a `## Prova real` section in the PR body per the
   template, or state what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.
+- {{SCRIPTS_NOTE}}
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify`, no edits under {{VEDADAS}} or to
@@ -56,7 +57,15 @@ lines once, in plain Portuguese, at most 800 characters total. Say what changes
 for users, who suffers if it fails (Blast Radius), how to undo it, what you
 proved and did not prove, the owner's decision and your recommendation with
 a reason. Say explicitly when there is no product decision beyond merge.
-Technical choices belong to the chief. For Tela write "não muda" or describe
+Technical choices are yours: take the safest option that is easiest to undo and
+write below the card "Decidi X porque Y; para desfazer, Z". Never stop to ask
+the chief. The owner decides only money, publishing, secrets, permissions, an
+action that cannot be undone, the merge rules (what may enter main, who approves
+it, which checks it needs), what `CODING_STANDARDS.md` lists under "O que é do dono"
+(a new exception in `scripts/freios/excecoes.json`, a changed number in
+`scripts/freios/limites.json`, an unrequested skill), or a real
+product choice users would notice.
+Settle a technical doubt by testing, not by asking. For Tela write "não muda" or describe
 the change and include both screenshots in Evidence. Put technical detail below.
 Omit Closes and Refs: the workflow writes the issue link. After your final
 commit, put exactly one plain declaration in /tmp/pr-body.md on the

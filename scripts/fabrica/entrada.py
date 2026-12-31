@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import achado, divisao, estado, laco, porteiro, selecao
+from scripts.fabrica import achado, divisao, estado, laco, porteiro, rigor, selecao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -181,7 +181,12 @@ def clean(registros, head, autor):
 def revisada(repo, pr):
     fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
     dados = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
-    return clean(corpos_em_ordem(dados), pr["head"]["sha"], pr["user"]["login"])
+    registros, head = corpos_em_ordem(dados), pr["head"]["sha"]
+    if not clean(registros, head, pr["user"]["login"]):
+        return False
+    arquivos = paginas(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100")
+    nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
+    return not rigor.falta_da_segunda(registros, nomes, head, pr["user"]["login"])
 
 
 def rascunho_externo(repo, pr):

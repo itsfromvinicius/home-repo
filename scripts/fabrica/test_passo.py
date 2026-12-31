@@ -99,6 +99,8 @@ class GitHub:
             return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         if caminho.startswith("actions/runs/"):
             return {"run_attempt": self.tentativa}
+        if caminho.startswith("git/trees/"):
+            return {"truncated": getattr(self, "cortada", False), "tree": getattr(self, "arvore", [])}
         if caminho.startswith(f"commits/{self.pr['head']['sha']}/"):
             return {"check_runs": self.checks}
         return {"pulls/12": self.pr}[caminho]
@@ -173,6 +175,7 @@ def simulado(revisoes=None, comentarios=()):
             "pulls/12/files": [{"filename": "scripts/logins.py"}],
             "issues/12/comments": list(comentarios),
             f"commits/{HEAD}/check-runs?per_page=100": dict(check_runs=GitHub().checks),
+            f"git/trees/{HEAD}?recursive=1": {"truncated": False, "tree": []},
         },
     )
 

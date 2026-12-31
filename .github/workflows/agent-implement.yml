@@ -161,7 +161,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: |
-          python -I -m pip install --disable-pip-version-check -r scripts/mutar/requirements.txt
+          python -I -m pip install --disable-pip-version-check --require-hashes -r scripts/mutar/requirements-montagem.txt
+          python -I -m pip install --disable-pip-version-check --require-hashes --no-build-isolation -r scripts/mutar/requirements.txt
           npm ci --ignore-scripts --prefix scripts/mutar
 
       - name: Install Claude Code
@@ -248,9 +249,9 @@ jobs:
         run: |
           set -euo pipefail
           commits=$(git rev-list --count "$BASE..HEAD")
+          checks=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
           if [ "$commits" -eq 0 ]; then
-            checks=$(mktemp -d)
-            git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
             if PYTHONPATH="$checks" python3 -P -m scripts.fabrica.relato guardar && [ -z "$(git status --porcelain)" ] \
               && PYTHONPATH="$checks" python3 -P -m scripts.fabrica.resolvido declarar; then
               echo "The agent says main already has the fix. The finish job checks it."
@@ -259,6 +260,7 @@ jobs:
             echo "::error::The agent finished without committing anything. Nothing to open a PR for."
             exit 1
           fi
+          PYTHONPATH="$checks" python3 -P -m scripts.fabrica.sobras "$BASE"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::The agent left uncommitted changes. The PR would not contain them."
             git status --short

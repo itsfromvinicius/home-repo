@@ -105,7 +105,7 @@ class Conferencias(unittest.TestCase):
             falso = corpo.replace(":1 -->", f":{indice} -->")
             self.assertFalse(divisao.livre(gh, falso, 3, []))
         self.assertFalse(divisao.livre(gh, gh.recursos["issues/4"]["body"], 4, []))
-        with patch.object(divisao, "mesclada", return_value=True):
+        with patch.object(divisao, "prova_da_pr", return_value=True):
             self.assertFalse(divisao.livre(gh, corpo, 3, [{"number": 5}]))
 
     def test_depois_da_ultima_criacao_dispensa_segunda_varredura(self):

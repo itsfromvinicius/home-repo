@@ -40,7 +40,7 @@ def alvo_do_texto(texto, a):
 def etapa_atual(alvo, entrada):
     if entrada.get("etapa"):
         return entrada["etapa"]
-    return "review" if uma().revisao_no_github(alvo.slug, alvo.numero) is not None else None
+    return "review" if uma().revisoes_no_github(alvo.slug, alvo.numero) else None
 
 
 def avancar(entrada, etapa, nome, achou=None):

@@ -16,8 +16,10 @@ SPEC = {
 
 Pular não vota.""",
 }
-A = {"historias": [1], "depende": []}
-B = {"historias": [2], "depende": []}
+A = dict(
+    titulo="Votar", entrega="Posso responder uma vez.", criterios=["Segundo voto recusado."], historias=[1], depende=[]
+)
+B = dict(titulo="Histórico", entrega="Vejo meu voto.", criterios=["O voto aparece."], historias=[2], depende=[])
 
 
 def comentario(texto, login="dona"):
@@ -25,24 +27,40 @@ def comentario(texto, login="dona"):
 
 
 class FatiasIdenticas(unittest.TestCase):
+    def test_titulo_ate_duzentos_caracteres(self):
+        sim = comentario(escopo.confirmacao(SPEC))
+        plano = [dict(A, titulo="a" * 200), B]
+        self.assertEqual(escopo.conferir(REPO, SPEC, [sim], plano), plano)
+        plano[0]["titulo"] += "a"
+        with self.assertRaisesRegex(Recusa, "encurte o título"):
+            escopo.conferir(REPO, SPEC, [sim], plano)
+
     def test_duas_fatias_identicas_param_a_divisao(self):
-        spec = {"number": 4, "title": "Escolha", "body": "## Histórias\n\n1. Responder.\n2. Conferir."}
-        sim = {"id": 19, "user": {"login": "dona"}, "body": escopo.confirmacao(spec)}
-        a = {"historias": [1], "depende": []}
-        b = {"historias": [2], "depende": []}
-        with self.assertRaises(Recusa):
-            escopo.conferir("dona/projeto", spec, [sim], [a, dict(a), b])
+        sim = comentario(escopo.confirmacao(SPEC))
+        with self.assertRaisesRegex(Recusa, "repete"):
+            escopo.conferir(REPO, SPEC, [sim], [A, dict(A, titulo="Outro", entrega=" POSSO  responder uma vez!"), B])
+
+    def test_preparar_expandir_migrar_e_contrair(self):
+        plano = [
+            dict(A, historias=[], entrega="Preparar"),
+            dict(A, historias=[], entrega="Expandir", depende=[1]),
+            dict(A, historias=[1, 2], depende=[2]),
+            dict(B, historias=[1, 2], depende=[2]),
+            dict(B, historias=[], entrega="Contrair", depende=[3, 4]),
+        ]
+        sim = comentario(escopo.confirmacao(SPEC))
+        self.assertEqual(escopo.conferir(REPO, SPEC, [sim], plano), plano)
 
     def test_fatia_repetida_para_mesmo_com_todas_as_historias_cobertas(self):
         spec = {**SPEC, "body": "## Histórias\n\n1. Um.\n2. Dois.\n3. Três.\n4. Quatro."}
         sim = comentario(escopo.confirmacao(spec))
-        plano = [{"historias": [n], "depende": []} for n in (1, 1, 2, 3, 4)]
+        plano = [dict(A, entrega=str(n), historias=[n]) for n in (1, 1, 2, 3, 4)]
         with self.assertRaisesRegex(Recusa, "A fatia 2 repete a entrega da fatia 1"):
             escopo.conferir(REPO, spec, [sim], plano)
 
     def test_mudar_dependencia_ou_ordem_nao_distingue_entregas(self):
         sim = comentario(escopo.confirmacao(SPEC))
-        for plano in ([A, B, dict(A, depende=[2])], [dict(A, historias=[1, 2]), dict(B, historias=[2, 1])]):
+        for plano in ([A, B, dict(A, depende=[2])], [dict(A, historias=[1, 2]), dict(A, historias=[2, 1])]):
             with self.subTest(plano=plano), self.assertRaisesRegex(Recusa, "repete a entrega da fatia 1"):
                 escopo.conferir(REPO, SPEC, [sim], plano)
 
@@ -83,10 +101,16 @@ class Parecer(unittest.TestCase):
         with self.assertRaisesRegex(Recusa, "Faltou \\(2\\)"):
             escopo.conferir(REPO, SPEC, [self.sim], [A, A])
 
-    def test_sem_texto_livre_nem_nova_promessa(self):
+    def test_recusa_campos_invalidos_e_referencias_inventadas(self):
         for plano in (
             [A, dict(B, texto="Apagar o histórico")],
             [A, dict(B, extra=[2])],
+            [A, dict(B, criterios=[])],
+            [A, dict(B, criterios=["ver #91"])],
+            [A, dict(B, criterios=[False])],
+            [A, dict(B, titulo=" ")],
+            [A, dict(B, entrega="<!-- tarefa-da-spec:1 -->")],
+            [A, dict(B, entrega="https://example.org")],
             [A, dict(B, historias=[3])],
             [A, dict(B, historias=[2, 3])],
             [dict(A, historias=[True]), B],
@@ -122,7 +146,7 @@ class Parecer(unittest.TestCase):
                 escopo.conferir(REPO, spec, comentarios, [A, B])
 
     def test_extremos_de_fatias_e_referencias(self):
-        plano = [{"historias": [n], "depende": [n - 1] if n > 1 else []} for n in range(1, 102)]
+        plano = [dict(A, entrega=str(n), historias=[n], depende=[n - 1] if n > 1 else []) for n in range(1, 102)]
         for n in (100, 101):
             corpo = "## Histórias\n" + "\n".join(f"{i}. Entrega. Prova." for i in range(1, n + 1))
             spec = {**SPEC, "body": corpo}

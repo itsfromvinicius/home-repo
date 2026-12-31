@@ -168,6 +168,7 @@ jobs:
         working-directory: ${{ runner.temp }}/pr
         run: |
           set -euo pipefail
+          [ ! -f "$GITHUB_WORKSPACE/scripts/fabrica/sobras.py" ] || PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::The review left uncommitted changes."
             exit 1
@@ -338,7 +339,7 @@ jobs:
           if [ "$PROTEGIDA" = sim ]; then
             {
               echo ""
-              echo "**Falta:** o chief conferir este parecer e, sem achado pendente, retirar \`agent:blocked\`. A PR mexe em arquivo protegido: a revisão só leu."
+              echo "A PR mexe em arquivo protegido: a revisão só leu. O laço segue com as travas de docs/agents/revisao-de-protegido.md."
             } >> /tmp/review-verdict.md
           fi
           {
@@ -435,6 +436,6 @@ jobs:
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
           PRONTA: ${{ needs.publish.outputs.pronta }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' || needs.liberar.outputs.protegida == 'sim' }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' }}
         run: |
           python3 -m scripts.fabrica.reserva_pr vigiar fim

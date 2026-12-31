@@ -1,9 +1,13 @@
+import json
 import os
 import re
+import stat
 import subprocess
+import sys
 import tempfile
 from base64 import b64encode
 from datetime import timedelta
+from hashlib import sha256
 from pathlib import Path
 
 from scripts.fabrica.entrega import github_diferente
@@ -17,6 +21,9 @@ class RamoAndou(Recusa):
     pass
 
 
+VEDADAS = tuple(json.loads(Path(__file__).with_name("pastas_vedadas.json").read_text(encoding="utf-8")))
+PROTEGIDOS = {".git", ".claude", ".mcp.json", ".gitconfig", ".gitmodules", ".vscode", ".idea", ".ripgreprc"}
+PROTEGIDOS |= {".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile"}
 MARCAS = re.compile(r"^\+(?:<{7,}|>{7,}|\|{7,})(?: |$)|^\+={7,}$", re.MULTILINE)
 IDENTIDADE = {
     "GIT_AUTHOR_NAME": "agent-factory[bot]",
@@ -107,6 +114,186 @@ def conferir_pasta(head, base):
     conferir(head, base, "HEAD")
 
 
+def lista_z(*args):
+    return [item for item in git(*args, "-z").split("\0") if item]
+
+
+def travar(pasta, liberados=()):
+    abertos = {os.path.join(pasta, nome) for nome in liberados}
+    for caminho in caminhos_reais(pasta):
+        if caminho not in abertos:
+            os.chmod(caminho, os.stat(caminho).st_mode & ~0o222)
+
+
+def caminhos_reais(pasta):
+    for raiz, _, arquivos in os.walk(pasta):
+        for caminho in (raiz, *(os.path.join(raiz, nome) for nome in arquivos)):
+            if not os.path.islink(caminho):
+                yield caminho
+
+
+def abrir_pasta_do_agente(estado):
+    pasta = Path(estado["pasta_do_agente"])
+    pasta.mkdir(parents=True)
+    os.rename(os.getcwd(), pasta / "pr")
+    git("-C", str(pasta), "init", "-q")
+    git("-C", str(pasta), "commit", "-q", "--allow-empty", "-m", "base", env={**os.environ, **IDENTIDADE})
+    (pasta / "package.json").write_text("{}\n", encoding="utf-8")
+    travar(pasta / "pr", estado["conflitos"])
+
+
+def retrato(pasta):
+    itens = {".": [os.lstat(pasta).st_mode, ""]}
+    for raiz, pastas, arquivos in os.walk(pasta):
+        if raiz == str(pasta):
+            pastas[:] = [nome for nome in pastas if nome != ".git"]
+        for nome in pastas + arquivos:
+            caminho = os.path.join(raiz, nome)
+            modo = os.lstat(caminho).st_mode
+            if stat.S_ISLNK(modo):
+                conteudo = os.readlink(caminho)
+            else:
+                conteudo = sha256(Path(caminho).read_bytes()).hexdigest() if stat.S_ISREG(modo) else ""
+            itens[os.path.relpath(caminho, pasta)] = [modo, conteudo]
+    return itens
+
+
+def ler_arquivo_comum(caminho, nome):
+    if caminho.is_symlink() or not caminho.is_file():
+        raise Recusa(f"o conflito deixou de ser arquivo comum: `{nome}`")
+    with open(caminho, "rb", opener=lambda alvo, modo: os.open(alvo, modo | os.O_NOFOLLOW)) as arquivo:
+        if os.path.realpath(f"/proc/self/fd/{arquivo.fileno()}") != os.path.abspath(caminho):
+            raise Recusa(f"o conflito mudou durante a leitura: `{nome}`")
+        return arquivo.read()
+
+
+def resolucoes(estado):
+    pasta = Path(estado["pasta_do_agente"]) / "pr"
+    antes, depois, conflitos = estado["retrato"], retrato(pasta), estado["conflitos"]
+    mudados = {nome for nome in antes.keys() | depois.keys() if antes.get(nome) != depois.get(nome)}
+    if fora := sorted(mudados - set(conflitos)):
+        raise Recusa(f"o agente mudou arquivo fora do conflito: {citar(fora)}")
+    for nome in conflitos:
+        dados = ler_arquivo_comum(pasta / nome, nome)
+        if depois[nome][0] != antes[nome][0]:
+            raise Recusa(f"o agente mudou o modo do arquivo em conflito: `{nome}`")
+        yield dados
+
+
+def recolher(estado):
+    saida = Path(os.environ["OUTPUT_DIR"]) / "resolvidos"
+    lidos = list(resolucoes(estado))
+    saida.mkdir(parents=True)
+    for numero, dados in enumerate(lidos):
+        (saida / str(numero)).write_bytes(dados)
+    entregar(None, True)
+
+
+def motivo_nao_gravavel(caminho, modos):
+    if caminho.startswith(VEDADAS) or PROTEGIDOS & set(caminho.split("/")):
+        return "lugar vedado ao agente"
+    if any(modos.get(lado) not in {"100644", "100755"} for lado in ("2", "3")):
+        return "apagado, renomeado, link ou submódulo"
+    if b"\0" in Path(caminho).read_bytes():
+        return "binário"
+    return None
+
+
+def conferir_gravaveis(conflitos):
+    modos = {}
+    for item in lista_z("ls-files", "-u"):
+        dados, caminho = item.split("\t", 1)
+        modo, _, lado = dados.split()
+        modos.setdefault(caminho, {})[lado] = modo
+    motivos = ((caminho, motivo_nao_gravavel(caminho, modos.get(caminho, {}))) for caminho in conflitos)
+    if vedados := [f"`{caminho}` ({motivo})" for caminho, motivo in motivos if motivo]:
+        raise Recusa(f"o agente não pode gravar o conflito em {', '.join(vedados)}")
+
+
+def preparar_merge(head, base, mensagem):
+    if git("rev-parse", "HEAD") != head:
+        raise RamoAndou("o ramo andou antes do merge")
+    if rodar("merge-base", "--is-ancestor", base, head).returncode == 0:
+        return None
+    resultado = rodar("merge", "--no-ff", "--no-commit", base, env={**os.environ, **IDENTIDADE})
+    conflitos = lista_z("diff", "--name-only", "--diff-filter=U")
+    if resultado.returncode and not conflitos:
+        raise Recusa("git merge falhou sem informar conflito")
+    if not conflitos:
+        git("commit", "-qm", mensagem, env={**os.environ, **IDENTIDADE})
+    return conflitos
+
+
+def citar(caminhos):
+    return ", ".join(f"`{caminho}`" for caminho in caminhos)
+
+
+def entregar(comentario, empurrar_merge):
+    pasta = Path(os.environ["OUTPUT_DIR"])
+    pasta.mkdir(parents=True, exist_ok=True)
+    if comentario:
+        (pasta / "comment.md").write_text(comentario, encoding="utf-8")
+    (pasta / "should_push.txt").write_text("true" if empurrar_merge else "false", encoding="utf-8")
+
+
+def iniciar():
+    head, base, ref, ramo = (os.environ[nome] for nome in ("HEAD_SHA", "BASE_SHA", "BASE_REF", "BRANCH"))
+    mensagem = f"chore: merge origin/{ref} into {ramo}"
+    conflitos = preparar_merge(head, base, mensagem)
+    if conflitos is None:
+        return entregar(f"`agent:update-branch`: branch is already up to date with `origin/{ref}`.", False)
+    if not conflitos:
+        aviso = f"`agent:update-branch`: merged `origin/{ref}` (`{base[:7]}`) into `{ramo}` cleanly — no conflicts."
+        return entregar(aviso, True)
+    if os.environ.get("FABRICA_ATUALIZA") != "tudo":
+        raise Recusa(f"o conflito em {citar(conflitos)} só é resolvido no modo tudo")
+    conferir_gravaveis(conflitos)
+    return dict(head=head, base=base, conflitos=conflitos, mensagem=mensagem)
+
+
+def preparar():
+    if estado := iniciar():
+        estado["pasta_do_agente"] = str(Path(os.environ["RUNNER_TEMP"]) / "pasta_do_agente")
+        abrir_pasta_do_agente(estado)
+        estado["retrato"] = retrato(Path(estado["pasta_do_agente"]) / "pr")
+    return estado
+
+
+def juntar():
+    if not (estado := iniciar()):
+        return
+    entrega = Path(os.environ["RESOLUCAO"])
+    comentario = ler_arquivo_comum(entrega / "comment.md", "comment.md").decode("utf-8", "replace")
+    if ler_arquivo_comum(entrega / "should_push.txt", "should_push.txt") != b"true":
+        return entregar(comentario, False)
+    for numero, nome in enumerate(estado["conflitos"]):
+        dados = ler_arquivo_comum(entrega / "resolvidos" / str(numero), nome)
+        if b"\0" in dados:
+            raise Recusa(f"a resolução é binária: `{nome}`")
+        modo = "100755" if os.stat(nome).st_mode & stat.S_IXUSR else "100644"
+        Path(nome).write_bytes(dados)
+        blob = git("hash-object", "-w", "--no-filters", "--", nome)
+        git("update-index", "--add", "--cacheinfo", f"{modo},{blob},{nome}")
+    git("commit", "-qm", estado["mensagem"], env={**os.environ, **IDENTIDADE})
+    conferir_pasta(estado["head"], estado["base"])
+    entregar(comentario, True)
+
+
+def main(acao):
+    try:
+        if acao == "preparar":
+            print(json.dumps(preparar()))
+        elif acao == "recolher":
+            recolher(json.load(sys.stdin))
+        else:
+            juntar()
+    except Recusa as erro:
+        print(f"::error::{erro}", file=sys.stderr)
+        entregar(f"A atualização automática parou: {erro}. O chief deve juntar à mão.", False)
+        if acao == "preparar":
+            print("null")
+
+
 def remoto(url, ramo):
     return git("ls-remote", "--refs", url, f"refs/heads/{ramo}").split("\t")[0]
 
@@ -131,3 +318,7 @@ def empurrar(destino, head, novo, token):
             f"{novo}:refs/heads/{ramo}",
             env={**os.environ, "HEAD_ESPERADO": head},
         )
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
