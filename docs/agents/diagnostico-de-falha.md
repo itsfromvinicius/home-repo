@@ -11,6 +11,9 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 - Queda de rede num traceback é passageira quando está na exceção mais funda da cadeia.
 - Traceback cuja exceção mais funda é de conexão conta como `passageira`.
 
+- Execução cancelada só ganha causa pelo aviso do GitHub no job: cancelada por pessoa ou pela fila não repete; prazo do job conta como tempo esgotado. Sem aviso, fica desconhecida.
+- Tempo esgotado e mudança deixada sem commit repetem uma vez.
+
 ## PR parada
 
 `parada:<PR>` lê o estado atual de uma PR, também só anotando. Pede `GITHUB_REPOSITORY` e `GH_TOKEN` no ambiente.
@@ -30,4 +33,6 @@ Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depo
 
 `python -m scripts.fabrica.levantamento --desde AAAA-MM-DD` lista as falhas dos quatro workflows, anota cada uma e conta por destino. Só lê. Para a PR que espera pessoa vale o estado atual dela, não o da hora da falha. Execução repetida que passou depois não aparece.
 
-Os limites estão em `scripts/fabrica/tentativas.py`: a mesma falha duas vezes seguidas na PR não repete, há uma tentativa automática por causa e commit, e um teto por causa e PR. Esgotado, o destino é o chief.
+Os limites estão em `scripts/fabrica/tentativas.py`: a mesma falha duas vezes seguidas na PR não repete, há uma tentativa automática por causa e commit, e um teto por causa e PR. Esgotado, o destino é o chief. Issue não tem commit: repete uma vez por causa.
+
+`python -m scripts.fabrica.tentativas <PR ou issue> <execução>:<tentativa>` imprime destino, limite aplicado e recibo. Histórico: recibos na primeira linha dos comentários do `github-actions[bot]`; sobrevive a reinício. A gravação chega com a ação automática.

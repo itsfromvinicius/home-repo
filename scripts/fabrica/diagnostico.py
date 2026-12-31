@@ -32,6 +32,9 @@ SEM_REGISTRO = "CLEAN sem registro ou prova"
 SEM_SIM = "aprovação do dono pendente"
 DESCONHECIDA = "desconhecida"
 SEM_COMMIT = "agente terminou sem commit"
+TEMPO = "tempo esgotado"
+NAO_GRAVADO = "trabalho não gravado"
+CANCELADA = "execução cancelada"
 
 DESTINOS = {
     PASSAGEIRA: "repetir uma vez no mesmo commit",
@@ -45,10 +48,14 @@ DESTINOS = {
     SEM_SIM: "pergunta curta ao dono, com o que não foi provado",
     DESCONHECIDA: "parar e avisar o chief com o log",
     SEM_COMMIT: "parar e avisar o chief com o log",
+    TEMPO: "repetir uma vez; se voltar, chief",
+    NAO_GRAVADO: "repetir uma vez; se voltar, chief",
+    CANCELADA: "não repetir; o chief confere quem ou o que cancelou",
 }
 
 ATUALIZACAO = "Run update-branch.ts"
 REVISAO = "Review the pull request"
+DO_AGENTE = {"Build the ticket", "Fix the pull request", REVISAO, "Explore"}
 
 
 class Execucao(NamedTuple):
@@ -58,6 +65,7 @@ class Execucao(NamedTuple):
     passos: frozenset
     log: str
     em_dia: bool = False
+    avisos: tuple = ()
 
 
 class Diagnostico(NamedTuple):
@@ -111,6 +119,24 @@ def variavel_ausente(textos):
         return None
     if quebra := erro_da_fabrica(textos):
         return achar([quebra.erro.string], r"^KeyError: '[A-Z][A-Z0-9_]+'$")
+
+
+AVISOS_DO_GITHUB = (
+    (CANCELADA, "por-pessoa", r"^The run was canceled by @"),
+    (CANCELADA, "pela-fila", r"^Canceling since a higher priority waiting request"),
+    (TEMPO, "prazo-do-job", r"^The job has exceeded the maximum execution time"),
+)
+
+
+def interrompida(execucao, textos):
+    for causa, chave, padrao in AVISOS_DO_GITHUB:
+        if prova := achar(execucao.avisos, padrao):
+            return Diagnostico(causa, chave, prova)
+    prazo = r"^##\[error\]Process completed with exit\scode\s(124|137)\b"
+    if execucao.passos & DO_AGENTE and (prova := achar(textos, prazo)):
+        return Diagnostico(TEMPO, "prazo-do-agente", prova)
+    if prova := achar(textos, r"^##\[error\]The (agent|review) left uncommitted changes"):
+        return Diagnostico(NAO_GRAVADO, "sem-gravar", prova)
 
 
 def atrasado(execucao, textos):
@@ -258,6 +284,7 @@ def sem_commit(execucao, textos):
 
 PESSOA_ANTES_DO_AUTOMATICO = (
     decisao,
+    interrompida,
     atrasado,
     defeito,
     conflito,
@@ -291,6 +318,18 @@ def ramo_em_dia(dados, gh):
     return atras.strip() == "0"
 
 
+def avisos_dos_cancelados(jobs, gh):
+    avisos = []
+    for job in jobs:
+        if job.get("conclusion") == "cancelled":
+            try:
+                lidos = gh("api", f"repos/{{owner}}/{{repo}}/check-runs/{job['databaseId']}/annotations")
+            except subprocess.CalledProcessError:
+                continue
+            avisos += [item["message"] for item in json.loads(lidos)]
+    return tuple(avisos)
+
+
 def ler(numero, tentativa=None, gh=estado.gh):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
     dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs"))
@@ -299,8 +338,9 @@ def ler(numero, tentativa=None, gh=estado.gh):
     )
     log = gh(*alvo, "--log-failed") if dados["jobs"] else ""
     falta_variavel = re.search(r"Missing required env var|KeyError: '[A-Z]", log)
+    avisos = avisos_dos_cancelados(dados["jobs"], gh)
     em_dia = bool(falta_variavel) and ramo_em_dia(dados, gh)
-    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia)
+    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia, avisos)
 
 
 def nasceu_em_conflito(cliente, pr, dados):
