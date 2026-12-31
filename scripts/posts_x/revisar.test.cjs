@@ -85,6 +85,7 @@ test("comentários mantêm ordem, origem, alvo e texto no cartão que recebeu a 
     { versao: 3, alvo: "imagem", comentario: "Mais contraste" },
     { versao: 7, alvo: "barra", trecho: "Última frase", comentario: "Manter" },
     { versao: 7, alvo: "post", trecho: "", comentario: "Rever o tom" },
+    { versao: 7, alvo: "barra", trecho: null, comentario: " ", so_imagem: true },
   ]);
   const notas = () => tela.filhos.filter((bloco) => bloco.filhos[0]?.className === "nota").map(estrutura);
   const nota = (rotulo, texto) => ["div.p", ["div.nota", ["small", rotulo], ["div", texto]]];
@@ -93,6 +94,7 @@ test("comentários mantêm ordem, origem, alvo e texto no cartão que recebeu a 
     nota("2 · versão 3 · imagem", "Mais contraste"),
     nota("3 · versão 7 · Última frase", "Manter"),
     nota("4 · versão 7 · post inteiro", "Rever o tom"),
+    nota("5 · versão 7 · post inteiro", "(só imagem)"),
   ]);
   globalThis.location.hash = "#primeiro";
   eventos.hashchange();
