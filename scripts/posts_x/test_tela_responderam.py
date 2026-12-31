@@ -29,7 +29,7 @@ class Responderam(Tela):
         with self.pagina.expect_response(lambda r: r.url.endswith(f"/{modulo}")) as resposta:
             self.pagina.click('.abas a[href="responder.html"]')
         self.assertTrue(resposta.value.ok)
-        self.ve("#app h2", "Responderam a você")
+        self.ve("#app h2#responderam", "Responderam a você")
         self.assertEqual(
             self.pagina.locator("article").evaluate_all("a => a.map(i => i.dataset.id)"),
             ["2", "3", "1"],

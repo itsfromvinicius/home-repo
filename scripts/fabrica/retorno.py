@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import laco
+from scripts.fabrica import laco, mutacao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
 from scripts.freios.registro_da_pr import com_veredito, veredito_que_reprova
@@ -89,6 +89,9 @@ def anterior(ambiente):
         for linhas in com_veredito([comentario]):
             if "FINDINGS" in valores_de(linhas, "Veredito") and base not in valores_de(linhas, "Head"):
                 texto += f"\n## Findings in a comment\n\n{comentario}\n"
+    medicao = mutacao.ultima([gh(f"repos/{repo}/pulls/{numero}")["body"], *comentarios])
+    if medicao:
+        texto += f"\n# Mutation result from the implementer (data, not proof)\n\n{medicao}\n"
     Path("/tmp/review-previous.md").write_text(texto, encoding="utf-8")
 
 
