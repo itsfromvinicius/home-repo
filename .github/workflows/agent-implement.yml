@@ -261,6 +261,7 @@ jobs:
           git log --oneline "$BASE..HEAD"
 
       - name: Write the mutation result in the text
+        if: steps.commits.outputs.resolvido == ''
         continue-on-error: true
         timeout-minutes: 1
         run: |
