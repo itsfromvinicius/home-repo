@@ -20,6 +20,11 @@ Use "dúvida" if uncertain and "não" only when no human decision is needed.
 Read /tmp/review-previous.md first. When it names a commit, this is a follow-up:
 look only at the findings of 5 or more it lists and at what changed since that
 commit. Otherwise review the whole pull request.
+Independently reproduce each blocking finding on the SHA in its record and
+repeat the same safe regression case after the last change on the final SHA.
+Check the reported survivors too. Report both SHAs, commands and outcomes.
+Do not rely on the implementer's reply, an earlier PASS or a skipped case.
+If you cannot verify a fix, leave it open and request changes.
 
 A split that the file size limit in `scripts/freios/` forced is in scope for any
 ticket: tell both axes so. Check moved code with
@@ -54,8 +59,8 @@ For Atenção ALTA, require a `## Prova real` section in the PR body per the
 template, or flag what proof is missing and who will provide it.
 
 Commit each fix separately; the hook must accept it.
-A review that commits approves nothing: the next review reads your fixes,
-so commit only what a finding needs.
+Commit only what a finding needs. A change to a grave file by the reviewer
+requires the chief's independent confirmation.
 
 This repository is public. For a security finding, name the file and the kind of
 problem in the verdict and in its comment, never how to exploit it. The workflow pushes your commits. Leave `.github/` untouched, and write no

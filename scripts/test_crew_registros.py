@@ -39,8 +39,14 @@ class RegistroColadoNaLinhaCortada(CrewCase):
     def test_o_registro_seguinte_a_uma_linha_cortada_e_lido(self):
         dono, mesa = self.crew.module("crew_dono"), self.crew.module("crew_mesa")
         metricas, ciclo = self.crew.module("crew_metricas"), self.crew.module("crew_ciclo")
-        gravadores = [(self.crew.EVENTS, lambda e: self.crew.emit("merged", "t-job", **e)), (self.crew.DECISIONS, self.crew.log_decision),
-                      (dono.arquivo(), dono.gravar), (mesa.diario(), mesa.gravar_entrada), (metricas.arquivo(), metricas.gravar), (ciclo.arquivo(), ciclo.gravar)]
+        gravadores = [
+            (self.crew.EVENTS, lambda e: self.crew.emit("merged", "t-job", **e)),
+            (self.crew.DECISIONS, self.crew.log_decision),
+            (dono.arquivo(), dono.gravar),
+            (mesa.diario(), mesa.gravar_entrada),
+            (metricas.arquivo(), metricas.gravar),
+            (ciclo.arquivo(), ciclo.gravar),
+        ]
         for caminho, gravar in gravadores:
             with self.subTest(os.path.basename(caminho)):
                 self.assertTrue(os.path.abspath(caminho).startswith(os.path.abspath(self.tmp)))
@@ -57,13 +63,17 @@ class RegistroColadoNaLinhaCortada(CrewCase):
         self.crew.emit("stopped", "t-job", cause="disco")
         self.assertEqual([e["kind"] for e in self.crew.read_events()[vistos:]], ["stopped"])
 
-
     def test_a_pergunta_do_ask_py_depois_de_uma_linha_cortada_e_lida(self):
         perguntas = os.path.join(self.tmp, "asks.jsonl")
         self.cortar(perguntas)
         argv = [sys.executable, "-c", self.crew.module("crew_remote").ASK_SCRIPT, "qual?", "--recommend", "não"]
         for _ in range(2):
-            subprocess.run(argv, env=dict(os.environ, CREW_STATE_FILE=os.path.join(self.tmp, "state.json"), TIME_STATE_FILE=""), check=True, capture_output=True)
+            subprocess.run(
+                argv,
+                env=dict(os.environ, CREW_STATE_FILE=os.path.join(self.tmp, "state.json"), TIME_STATE_FILE=""),
+                check=True,
+                capture_output=True,
+            )
         lidas, ruins = self.inteiros(perguntas)
         self.assertEqual(([e["recommend"] for e in lidas], ruins), (["não", "não"], 1))
 
@@ -91,8 +101,12 @@ class LinhaCortadaNoMeioDeUmaLetra(CrewCase):
         with open(os.path.join(pasta, "asks.jsonl"), "ab") as f:
             f.write(b'\n{"question": "qual?"}\n')
         script = self.crew.module("crew_remote").PULL_SCRIPT
-        saida = subprocess.run([sys.executable, "-c", script, os.path.join(self.tmp, "pi-agent"), pasta, self.tmp, minutes_ago(1)],
-                               capture_output=True, text=True, encoding="utf-8")
+        saida = subprocess.run(
+            [sys.executable, "-c", script, os.path.join(self.tmp, "pi-agent"), pasta, self.tmp, minutes_ago(1)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
         self.assertEqual(saida.returncode, 0, saida.stderr)
         self.assertIn('{"question": "qual?"}', json.loads(saida.stdout)[pasta]["asks"])
 
@@ -115,7 +129,9 @@ class EventsComDiscoCheio(CrewCase):
             self.crew.emit("merged", nome)
         self.assertEqual(self.events_agora(), ["a", "b", "c"])
         self.crew.emit("merged", "d")
-        abrir = lambda caminho, modo="r", **k: DiscoCheio(open(caminho, modo, **k)) if "w" in modo else open(caminho, modo, **k)
+        abrir = lambda caminho, modo="r", **k: (
+            DiscoCheio(open(caminho, modo, **k)) if "w" in modo else open(caminho, modo, **k)
+        )
         with mock.patch.object(self.crew, "open", abrir, create=True), self.assertRaises(OSError):
             self.events_agora()
         self.assertEqual(self.events_agora(), ["d"])
@@ -193,6 +209,7 @@ class QuedaAntesDeMarcarComoVisto(Receptor):
             if os.path.basename(caminho) == nome:
                 raise Queda
             gravar(caminho, texto)
+
         return mock.patch.object(self.crew, "write_text", gravar_ou_cair)
 
     def tipos(self, *tipos):
@@ -225,6 +242,7 @@ class QuedaAntesDeMarcarComoVisto(Receptor):
         def parou_com(turnos):
             with open(meta["state_file"], "w", encoding="utf-8") as f:
                 json.dump(dict(state="gone", turns=turnos), f)
+
         parou_com(9)
         with self.cair_ao_gravar("watch.json"), self.assertRaises(Queda):
             self.watch()
@@ -265,7 +283,10 @@ class QuedaAntesDeMarcarComoVisto(Receptor):
         with mock.patch.object(self.maquinas, "gravar_ficha", cair), self.assertRaises(Queda):
             self.empurrar(eventos)
         self.empurrar(eventos + [evento("turn_ended", turns=3)])
-        self.assertEqual([(e["kind"], e["posicao"]) for e in self.da_maquina()], [("stopped", 0), ("turn_ended", 1), ("turn_ended", 2)])
+        self.assertEqual(
+            [(e["kind"], e["posicao"]) for e in self.da_maquina()],
+            [("stopped", 0), ("turn_ended", 1), ("turn_ended", 2)],
+        )
 
     def test_maquina_muda_e_maquina_de_volta_entram_uma_vez(self):
         self.empurrar([evento("turn_ended", turns=1)])
@@ -278,7 +299,9 @@ class QuedaAntesDeMarcarComoVisto(Receptor):
         self.empurrar(desde=1)
         self.clock.now += 3600
         self.maquinas.rodada()
-        self.assertEqual(self.tipos("maquina_muda", "maquina_voltou"), ["maquina_muda", "maquina_voltou", "maquina_muda"])
+        self.assertEqual(
+            self.tipos("maquina_muda", "maquina_voltou"), ["maquina_muda", "maquina_voltou", "maquina_muda"]
+        )
 
     def test_ficha_de_hoje_continua_valendo(self):
         self.empurrar([evento("turn_ended", turns=1)])
@@ -290,7 +313,17 @@ class QuedaAntesDeMarcarComoVisto(Receptor):
         self.assertEqual((resposta["cursor"], [e["kind"] for e in self.da_maquina()]), (2, ["turn_ended", "stopped"]))
 
     def test_o_pedido_da_maquina_entra_uma_vez(self):
-        pedidos = [dict(id="P1", at=minutes_ago(5), worker="pc-job", repo="Test", question="qual banco?", para="chief", status="open")]
+        pedidos = [
+            dict(
+                id="P1",
+                at=minutes_ago(5),
+                worker="pc-job",
+                repo="Test",
+                question="qual banco?",
+                para="chief",
+                status="open",
+            )
+        ]
         with self.cair_ao_gravar("pedidos.json"), self.assertRaises(Queda):
             self.empurrar(pedidos=pedidos)
         self.empurrar(pedidos=pedidos)
@@ -304,15 +337,19 @@ class RespostaCujoRetornoSePerde(Repasse):
     def setUp(self):
         super().setUp()
         self.add_worker("pc-job")
-        self.local = self.crew.module("crew_conversa").register("pc-job", "home", dict(question="qual banco?", recommend="sqlite"), "chief")["id"]
+        self.local = self.crew.module("crew_conversa").register(
+            "pc-job", "home", dict(question="qual banco?", recommend="sqlite"), "chief"
+        )["id"]
         self.watch()
         with self.na_vps():
-            [self.id] = self.crew.decisions()
+            [self.id_decisao] = self.crew.decisions()
 
     def entregar_e_perder_o_retorno(self, comando, input=None, **_):
         lido = self.analisar(json.loads(input)["argv"])
         fora_da_vps = {nome: getattr(self.crew, nome) for nome in ("STATE", "EVENTS", "DECISIONS")}
-        self.crew.STATE, self.crew.EVENTS, self.crew.DECISIONS = (os.path.join(self.state, n) for n in ("", "events.jsonl", "decisions.jsonl"))
+        self.crew.STATE, self.crew.EVENTS, self.crew.DECISIONS = (
+            os.path.join(self.state, n) for n in ("", "events.jsonl", "decisions.jsonl")
+        )
         try:
             self.crew.module("crew_conversa").answer(lido)
         except self.crew.Fail as e:
@@ -325,13 +362,13 @@ class RespostaCujoRetornoSePerde(Repasse):
         raise subprocess.TimeoutExpired(comando, 300)
 
     def responder(self, texto):
-        a = types.SimpleNamespace(cmd="answer", id=self.id, answer=texto, fn=None)
+        a = types.SimpleNamespace(cmd="answer", id=self.id_decisao, answer=texto, fn=None)
         with self.na_vps(), mock.patch.object(self.frota.subprocess, "run", self.entregar_e_perder_o_retorno):
             return self.frota.roteador(a)(a)
 
     def na_lista(self):
         with self.na_vps():
-            decisao = self.crew.decisions()[self.id]
+            decisao = self.crew.decisions()[self.id_decisao]
         return decisao["status"], decisao.get("answer")
 
     def test_o_proximo_pacote_do_pc_fecha_a_decisao_uma_vez(self):
@@ -360,12 +397,14 @@ class RespostaCujoRetornoSePerde(Repasse):
 
     def responder_com_o_pacote_no_meio(self, texto):
         perder = self.entregar_e_perder_o_retorno
+
         def com_o_pacote(comando, **kwargs):
             try:
                 return perder(comando, **kwargs)
             finally:
                 chegou = dict(kind="decision_answered", id=self.local, answer=texto)
                 self.crew.module("crew_resposta").fechar_respondidas("pc", [chegou], [])
+
         with mock.patch.object(self, "entregar_e_perder_o_retorno", com_o_pacote):
             return self.responder(texto)
 
@@ -400,8 +439,13 @@ class RespostaCujoRetornoSePerde(Repasse):
     def test_sem_a_resposta_no_pc_a_decisao_segue_aberta(self):
         def sem_rede(comando, **_):
             raise subprocess.TimeoutExpired(comando, 300)
-        a = types.SimpleNamespace(cmd="answer", id=self.id, answer="postgres", fn=None)
-        with self.na_vps(), mock.patch.object(self.frota.subprocess, "run", sem_rede), self.assertRaises(self.crew.Fail):
+
+        a = types.SimpleNamespace(cmd="answer", id=self.id_decisao, answer="postgres", fn=None)
+        with (
+            self.na_vps(),
+            mock.patch.object(self.frota.subprocess, "run", sem_rede),
+            self.assertRaises(self.crew.Fail),
+        ):
             self.frota.roteador(a)(a)
         self.watch()
         self.assertEqual(self.na_lista(), ("open", None))
