@@ -1,17 +1,38 @@
 import os
+import re
 from pathlib import Path
 
 from scripts.fabrica import estado, paradas
 from scripts.fabrica.atualiza_git import PARADA
-from scripts.fabrica.entrega import Segredo, exigir_sem_segredo
 
 ROTULO = "agent:conflito"
 RESOLVIDO = "resolvido"
 SEM_AGENTE = "limpas"
 MARCAR = "marcar"
 SO_ETIQUETA = {RESOLVIDO, MARCAR}
-LIMITE_DO_MOTIVO = 300
-SEM_MARCACAO = str.maketrans("<>`", "‹›'")
+NOME = r"`[^`\n]+`"
+NOMES = rf"{NOME}(?:, {NOME})*"
+VEDADO = rf"{NOME} \((?:lugar vedado ao agente|apagado, renomeado, link ou submódulo|binário)\)"
+RECUSAS = (
+    (r"git [a-z-]+ falhou", "Um comando do git falhou"),
+    (r"git merge-base não confirmou a relação entre os commits", "O git não relacionou os commits"),
+    (r"git merge-tree não informou a árvore do conflito", "O git não informou a árvore do conflito"),
+    (r"git merge-tree falhou sem produzir conflito", "A prévia da mescla falhou"),
+    (r"git merge falhou sem informar conflito", "A mescla falhou sem indicar conflito"),
+    (r"o resultado não é um único merge do head com a principal", "O resultado não é a mescla esperada"),
+    (r"\.github não ficou idêntica à branch principal", "A pasta `.github` difere da principal"),
+    (r"o merge deixou marcadores de conflito nas linhas da PR", "Ficaram marcadores de conflito"),
+    (r"o merge ainda está em andamento", "A mescla não terminou"),
+    (r"o agente deixou mudanças fora do commit", "O agente deixou mudanças fora do commit"),
+    (rf"o agente mudou arquivo fora do conflito: {NOMES}", "O agente mudou arquivo fora do conflito"),
+    (rf"o agente mudou o modo do arquivo em conflito: {NOME}", "O agente mudou o modo de um arquivo"),
+    (rf"o conflito deixou de ser arquivo comum: {NOME}", "Um conflito deixou de ser arquivo comum"),
+    (rf"o conflito mudou durante a leitura: {NOME}", "Um conflito mudou durante a leitura"),
+    (rf"o agente não pode gravar o conflito em {VEDADO}(?:, {VEDADO})*", "Há conflito que o agente não grava"),
+    (rf"o conflito em {NOMES} só é resolvido no modo tudo", "O conflito só é resolvido no modo `tudo`"),
+    (rf"a resolução é binária: {NOME}", "A resolução é binária"),
+    (r"o ramo andou antes do merge", "O ramo andou antes da mescla"),
+)
 FALHA = paradas.Aviso(
     "falha ao atualizar o ramo",
     "chief",
@@ -48,25 +69,13 @@ def comeco_do_arquivo(nome):
         return aberto.read(10_000)
 
 
-def recusa_da_mescla():
-    comentario = comeco_do_arquivo("comment.md")
-    return comentario if comentario.startswith(PARADA) else ""
-
-
 def causa_registrada():
-    bruto = comeco_do_arquivo("failure_reason.txt") or recusa_da_mescla()
-    visivel = "".join(letra for letra in bruto if letra.isprintable() or letra in " \t\r\n")
-    linha = " ".join(visivel.split())
-    try:
-        for texto in (bruto, linha, linha.encode("ascii", "ignore").decode()):
-            exigir_sem_segredo("failure_reason.txt", texto)
-    except Segredo:
-        return "Motivo registrado retido, porque parece conter um segredo"
-    linha = linha.translate(SEM_MARCACAO)
-    if not linha:
-        return "Sem motivo registrado"
-    corte = "…" if len(linha) > LIMITE_DO_MOTIVO else ""
-    return f"Motivo registrado: `{linha[:LIMITE_DO_MOTIVO]}{corte}`"
+    envelope = rf"{re.escape(PARADA)}(.+)\. O chief deve juntar à mão\."
+    if recusa := re.fullmatch(envelope, comeco_do_arquivo("comment.md")):
+        for padrao, frase in RECUSAS:
+            if re.fullmatch(padrao, recusa[1]):
+                return frase
+    return "Motivo não reconhecido; veja a execução"
 
 
 def aviso_da_falha():
