@@ -2,7 +2,7 @@
 
 A divisão requer `FABRICA_DIVISAO=ligada`. Sem essa configuração, o fluxo fica inativo. Há duas verificações distintas:
 
-1. No chat, o Chief compara o texto aprovado pelo dono com a versão que será dividida. Se não houver um sim explícito para aquele texto, não habilite a divisão. O programa não tem acesso à conversa.
+1. Conferência manual (Chief): só habilite o desmembramento se o dono aprovou expressamente no chat a redação vigente. A automação desconhece essa conversa.
 2. No GitHub, o programa exige um comentário de aprovação sem edições, posterior à última mudança do título ou do corpo da spec. Restaurar o texto anterior não recupera o aceite.
 
 Para [fechar ou reabrir a spec e o mapa](fechar-cadeia.md) automaticamente, configure também `FABRICA_CADEIA=ligada`. Criar tarefas não habilita essa automação.
