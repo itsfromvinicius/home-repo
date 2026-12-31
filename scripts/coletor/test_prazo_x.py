@@ -2,11 +2,12 @@ import os
 import re
 import signal
 import time
+import unittest
 from pathlib import Path
 from unittest import mock
 
 from scripts import agy_contas
-from scripts.coletor import guarda, rascunhos_x, rotina_vps
+from scripts.coletor import guarda, prazo_x, rascunhos_x, rotina_vps
 from scripts.coletor.test_leitor_vps import AGORA, Aba
 from scripts.coletor.test_lote_x import RESPOSTAS, ComPost
 from scripts.video.escrita import neon
@@ -113,3 +114,23 @@ class Prazo(ComPost):
         self.assertRaises(ProcessLookupError, os.kill, int((casa / "pid").read_text()), 0)
         self.assertEqual(signal.getitimer(signal.ITIMER_REAL)[0], 0)
         self.assertIs(signal.getsignal(signal.SIGALRM), signal.SIG_DFL)
+
+
+class Chamar(unittest.TestCase):
+    def test_precisa_de_um_minuto_inteiro_para_chamar(self):
+        self.assertEqual(prazo_x.chamar(lambda: 60, lambda _: "resposta"), "resposta")
+        with self.assertRaises(prazo_x.SemTempo):
+            prazo_x.chamar(lambda: 59.9, self.fail)
+
+    def test_so_o_corte_depois_de_comecar_vira_interrompida(self):
+        def cortada(comecar, comeca):
+            if comeca:
+                comecar()
+            signal.raise_signal(signal.SIGALRM)
+
+        for comeca, esperado in (
+            (True, prazo_x.Interrompida),
+            (False, prazo_x.SemTempo),
+        ):
+            with self.subTest(comeca=comeca), self.assertRaises(esperado):
+                prazo_x.chamar(lambda: 60, lambda comecar, comeca=comeca: cortada(comecar, comeca))

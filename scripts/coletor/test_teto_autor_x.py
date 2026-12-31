@@ -49,6 +49,31 @@ class TetoAutor(test_leitor_vps.Base):
         rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
         self.assertEqual(self.enviados, [3])
 
+    def dar_notas(self, **toques):
+        pasta = self.persona / "robo-coleta"
+        pasta.mkdir(exist_ok=True)
+        linhas = [json.dumps({"autor": a, "o_que": o}) + "\n" for a, lista in toques.items() for o in lista]
+        (pasta / "retorno.jsonl").write_text("".join(linhas), encoding="utf-8")
+
+    def test_nota_no_limite_ou_abaixo_dele_tira_o_autor(self):
+        self.escrever((1, "p1"), (2, "p2"), (3, "p3"))
+        self.dar_notas(p1=["nao_serve"] * 4, p2=["nao_serve"] * 3, p3=["nao_serve"] * 2)
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, [3])
+
+    def test_autor_sem_nota_fica_entre_o_usado_e_o_recusado(self):
+        self.escrever((1, "p1"), (2, "p2"), (3, "p3"))
+        self.dar_notas(p1=["nao_serve"], p3=["usei"])
+        rascunhos_x.rascunhar(self.persona, test_leitor_vps.AGORA, self.receber)
+        self.assertEqual(self.enviados, [3, 2, 1])
+
+    def test_post_vale_ate_completar_24_horas(self):
+        self.escrever((24 * 60, "p1"))
+        agora = test_leitor_vps.AGORA
+        self.assertEqual(rascunhos_x.rascunhar(self.persona, agora + timedelta(microseconds=1), self.fail), 0)
+        rascunhos_x.rascunhar(self.persona, agora, self.receber)
+        self.assertEqual(self.enviados, [24 * 60])
+
     def test_tentativas_sem_rascunho_contam_no_dia_e_lote_sem_vaga_nao_chama_modelo(self):
         agora = test_leitor_vps.AGORA
         self.escrever((1, "ana"))

@@ -22,7 +22,7 @@ def pendente(pasta, vistos, serve):
 
 
 def _guardar(pasta, lote):
-    guarda.trocar(pasta / ARQUIVO, json.dumps(lote, ensure_ascii=False))
+    guarda.trocar(pasta / ARQUIVO, json.dumps(lote))
 
 
 def escrever(pasta, posts, dados, chamar):

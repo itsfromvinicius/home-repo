@@ -1,6 +1,7 @@
 import signal
 import time
 from contextlib import contextmanager
+from threading import Event
 
 TOTAL_S = 17 * 60
 MINIMO_S = 60
@@ -37,11 +38,11 @@ def chamar(resta, funcao):
     segundos = resta()
     if segundos < MINIMO_S:
         raise SemTempo("não sobra tempo para outra chamada")
-    comecou = []
+    comecou = Event()
     try:
         with _despertar(segundos):
-            return funcao(lambda: comecou.append(True))
+            return funcao(comecou.set)
     except SemTempo as fim:
-        if comecou:
+        if comecou.is_set():
             raise Interrompida("o tempo acabou no meio da chamada") from fim
         raise

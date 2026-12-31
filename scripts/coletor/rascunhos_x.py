@@ -2,6 +2,7 @@ import argparse
 import json
 import statistics
 import sys
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def _do_dia(pasta, dia):
 
 
 def _notas(pasta):
-    notas = {}
+    notas = Counter()
     caminho = pasta / "retorno.jsonl"
     for linha in caminho.read_text(encoding="utf-8").splitlines() if caminho.exists() else []:
         try:
@@ -27,7 +28,7 @@ def _notas(pasta):
             autor, valor = selecao_x.autor(toque), {"usei": 1, "nao_serve": -1}[toque["o_que"]]
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
-        notas[autor] = notas.get(autor, 0) + valor
+        notas[autor] += valor
     return notas
 
 
@@ -39,11 +40,11 @@ def _novos(persona, agora, vistos, registros):
         numero, autor = r["id"].rsplit(":", 1)[1], selecao_x.autor(r)
         if r.get("secao") != "marcados" or autor == leitor_vps.DELE or numero in vistos:
             continue
-        if not _vale(r, agora) or notas.get(autor, 0) <= -NAO_SERVE_QUE_TIRA:
+        if not _vale(r, agora) or notas[autor] <= -NAO_SERVE_QUE_TIRA:
             continue
         cruza = sorted(candidatos_x.termos(r["texto"]) & dele)[:5]
         if cruza:
-            novos[numero] = r | {"numero": numero, "cruza": cruza, "nota": notas.get(autor, 0)}
+            novos[numero] = r | {"numero": numero, "cruza": cruza, "nota": notas[autor]}
     return sorted(novos.values(), key=lambda r: (r["nota"], guarda.momento(r["data"])), reverse=True)
 
 
@@ -121,7 +122,7 @@ def rascunhar(persona, agora, perguntar=None, resta=None):
         feito["tentados"] += [p["numero"] for p in posts]
         feito["sininho"] += cartoes
         destino = guarda.pasta_privada(pasta / "rascunhos") / f"{dia}.json"
-        guarda.trocar(destino, json.dumps(feito, ensure_ascii=False, indent=1))
+        guarda.trocar(destino, json.dumps(feito))
         guarda.acrescentar(pasta / "ideias-do-sininho.jsonl", ideias)
         lote_x.concluir(pasta)
         return len(cartoes)
