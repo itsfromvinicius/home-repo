@@ -20,3 +20,9 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 | Conflito com a principal, inclusive PR que nasce nele | atualização do ramo |
 
 Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depois da revisão fora do robô: isso é do histórico de paradas.
+
+## Levantamento e limites
+
+`python -m scripts.fabrica.levantamento --desde AAAA-MM-DD` lista as falhas dos quatro workflows, anota cada uma e conta por destino. Só lê. PR com `needs-a-human` ou `one-way` não recebe destino automático (pelo estado atual da PR, não o da hora da falha). Execução repetida que passou depois não aparece.
+
+Os limites estão em `scripts/fabrica/travas.py`: a mesma falha duas vezes seguidas na PR não repete, há uma tentativa automática por causa e commit, e um teto por causa e PR. Esgotado, o destino é o chief.

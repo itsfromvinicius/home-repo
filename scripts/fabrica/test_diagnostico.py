@@ -1,6 +1,7 @@
 import io
 import json
 import runpy
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -195,6 +196,13 @@ class CadaParadaDaTabela(unittest.TestCase):
         achado = self.parada(ClienteFalso({"mergeable": False}), etiquetas=())
         self.assertEqual((d.CONFLITO, "nasceu-em-conflito"), (achado.causa, achado.chave))
 
+    def test_achado_de_revisao_sem_teto_pede_conserto(self):
+        with patch.object(d, "veredito_que_reprova", return_value="FINDINGS"):
+            achado = self.parada(ClienteFalso(), clean=False)
+            esgotado = self.parada(ClienteFalso(), clean=False, teto="teto")
+        self.assertEqual((d.REPROVADO, "achado-de-revisao"), (achado.causa, achado.chave))
+        self.assertEqual(d.TETO, esgotado.causa)
+
     def test_parada_fora_das_quatro_fica_desconhecida(self):
         casos = {
             "tudo em ordem, só a etiqueta": {"cliente": ClienteFalso(checks=VERDES)},
@@ -212,14 +220,81 @@ class CadaParadaDaTabela(unittest.TestCase):
                 self.assertEqual(d.DESCONHECIDA, self.parada(**caso).causa)
 
 
+class PadroesEChaves(unittest.TestCase):
+    def test_gasto_e_segredo_param_antes_de_qualquer_conserto(self):
+        for linha in (
+            "##[error]Missing FACTORY_PAT; no update will be sent.",
+            "segredo.py: parece chave (o valor não é mostrado)",
+            "remote: Permission denied",
+            "fatal: unable to access 'u': The requested URL returned error: 403",
+            "API Error: 400 Your credit balance is too low",
+        ):
+            with self.subTest(linha):
+                self.assertEqual(d.DECISAO, diagnosticar(linha + "\nFAILED (errors=1)")[0])
+
+    def test_conexao_caida_e_passageira(self):
+        for linha in ("Error: read ECONNRESET", "npm error network ETIMEDOUT"):
+            with self.subTest(linha):
+                self.assertEqual((d.PASSAGEIRA, "conexao"), diagnosticar(linha))
+
+    def test_mutacao_reprovada_na_pr_pede_conserto(self):
+        self.assertEqual(d.REPROVADO, diagnosticar("REPROVADO: 3 sobreviventes sem motivo")[0])
+
+    def test_a_chave_do_teste_diz_qual_teste(self):
+        log = "FAIL: test_x (scripts.a.T.test_x)\nFAILED (failures=1)"
+        self.assertEqual("teste: scripts.a.T.test_x", diagnosticar(log)[1])
+        principal = diagnosticar(log, evento="push", ramo="main")
+        self.assertEqual("teste-na-principal: scripts.a.T.test_x", principal[1])
+
+    def test_traceback_no_codigo_da_fabrica_e_defeito_dela(self):
+        log = "Traceback (most recent call last):\n  File \"/r/scripts/fabrica/passo.py\", line 3\nKeyError: 'h'"
+        achado = d.diagnosticar(execucao(log))
+        self.assertEqual((d.DEFEITO, "traceback: scripts/fabrica/passo.py: KeyError"), (achado.causa, achado.chave))
+        self.assertEqual("KeyError: 'h'", achado.evidencia)
+
+    def test_traceback_de_teste_ou_de_fora_da_fabrica_nao_conta(self):
+        for arquivo in ("/r/scripts/fabrica/test_passo.py", "/r/scripts/outro.py"):
+            with self.subTest(arquivo):
+                log = f'  File "{arquivo}", line 3\nKeyError: 1'
+                self.assertEqual(d.DESCONHECIDA, diagnosticar(log)[0])
+
+    def test_variavel_faltando_em_ramo_em_dia_e_defeito_da_fabrica(self):
+        base = execucao("Missing required env var: PROTEGIDA", passo=d.REVISAO)
+        self.assertEqual(d.DEFEITO, d.diagnosticar(base._replace(em_dia=True)).causa)
+        self.assertEqual(d.RAMO_ATRASADO, d.diagnosticar(base).causa)
+
+    def test_so_ramo_sem_commit_atras_da_principal_esta_em_dia(self):
+        dados = {"createdAt": "2026-12-31T00:00:00Z", "headSha": "abc"}
+        for resposta, esperado in (("0\n", True), ("2\n", False)):
+            pedidos = []
+
+            def gh(*args, resposta=resposta, pedidos=pedidos):
+                pedidos.append(args[1])
+                return "def\n" if "commits" in args[1] else resposta
+
+            with self.subTest(resposta):
+                self.assertEqual(esperado, d.ramo_em_dia(dados, gh))
+                self.assertIn("until=2026-12-31T00:00:00Z", pedidos[0])
+                self.assertIn("compare/abc...def", pedidos[1])
+
+    def test_comparacao_ilegivel_nao_prova_que_o_ramo_esta_em_dia(self):
+        def gh(*args):
+            raise subprocess.CalledProcessError(1, "gh")
+
+        self.assertFalse(d.ramo_em_dia({"createdAt": "c", "headSha": "h"}, gh))
+
+
 class Leitura(unittest.TestCase):
     def test_le_so_o_passo_que_falhou_e_anota(self):
         passos = [{"name": "Checkout", "conclusion": "success"}, {"name": d.REVISAO, "conclusion": "failure"}]
         dados = {"event": "pull_request", "headBranch": "pi/x", "conclusion": "failure", "jobs": [{"steps": passos}]}
+        dados.update(headSha="abc", createdAt="2026-12-31T00:00:00Z")
         pedidos = []
 
         def gh(*args):
             pedidos.append(args)
+            if args[0] == "api":
+                return "2\n"
             if "--log-failed" in args:
                 return runner("Missing required env var: PROTEGIDA")
             return json.dumps(dados)
@@ -228,7 +303,7 @@ class Leitura(unittest.TestCase):
             d.main(["7:2"], gh)
         self.assertIn("7 | ramo atrasado | atualizar o ramo", saida.getvalue())
         self.assertEqual(("run", "view", "7", "--attempt", "2"), pedidos[0][:5])
-        self.assertEqual(2, len(pedidos))
+        self.assertEqual(4, len(pedidos))
 
     def test_passo_cancelado_ou_pulado_nao_conta_como_falho(self):
         conclusoes = ("cancelled", "skipped", "success", "failure")

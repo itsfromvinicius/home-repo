@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from typing import NamedTuple
 
@@ -53,16 +54,18 @@ class Execucao(NamedTuple):
     conclusao: str
     passos: frozenset
     log: str
+    em_dia: bool = False
 
 
 class Diagnostico(NamedTuple):
     causa: str
     chave: str
     evidencia: str
+    travada: bool = False
 
     @property
     def destino(self):
-        return DESTINOS[self.causa]
+        return DESTINOS[DESCONHECIDA if self.travada else self.causa]
 
 
 def linhas_sem_eco_do_script(log):
@@ -82,6 +85,10 @@ def decisao(_execucao, textos):
         r"^##\[error\]The agent changed \.github, which the factory does not push"
         r"|^##\[error\]Input required and not supplied"
         r"|^Missing required env var: \w*(TOKEN|KEY|SECRET|PAT)\b"
+        r"|^##\[error\]Missing FACTORY_PAT"
+        r"|\(o valor não é mostrado\)"
+        r"|^(remote|fatal): .*(Permission denied|returned error: 40[13])"
+        r"|^(API Error: )?.*(credit balance is too low|spending limit reached)"
     )
     if prova := achar(textos, padrao):
         return Diagnostico(DECISAO, "regra-ou-segredo", prova)
@@ -91,6 +98,8 @@ def atrasado(execucao, textos):
     if not execucao.evento.startswith("pull_request") or REVISAO not in execucao.passos:
         return None
     if prova := achar(textos, r"^Missing required env var: "):
+        if execucao.em_dia:
+            return Diagnostico(DEFEITO, "variavel-em-ramo-em-dia", prova)
         return Diagnostico(RAMO_ATRASADO, "workflow-velho", prova)
 
 
@@ -112,14 +121,29 @@ def conflito(_execucao, textos):
         return Diagnostico(CONFLITO, "conflito", prova)
 
 
+def com_o_teste(chave, textos):
+    achados = (re.search(r"^(?:FAIL|ERROR): \w+ \(([\w.]+)\)", texto) for texto in textos)
+    return next((f"{chave}: {achado[1]}" for achado in achados if achado), chave)
+
+
 def reprovado(execucao, textos):
-    prova = achar(textos, r"^FAILED \((failures|errors)=")
+    prova = achar(textos, r"^FAILED \((failures|errors)=|^REPROVADO: \d+ sobreviventes")
     if not prova:
         return None
     if execucao.evento.startswith("pull_request"):
-        return Diagnostico(REPROVADO, "teste", prova)
+        return Diagnostico(REPROVADO, com_o_teste("teste", textos), prova)
     if execucao.evento == "push" and execucao.ramo == "main":
-        return Diagnostico(DEFEITO, "teste-na-principal", prova)
+        return Diagnostico(DEFEITO, com_o_teste("teste-na-principal", textos), prova)
+
+
+def quebra_da_fabrica(_execucao, textos):
+    da_fabrica = r'^\s+File ".*?((?:scripts/fabrica|\.sandcastle)/(?:(?!test_)[\w-]+/)*(?!test_)[\w-]+\.py)"'
+    arquivo = None
+    for texto in textos:
+        if achado := re.search(da_fabrica, texto):
+            arquivo = achado[1]
+        elif arquivo and (erro := re.search(r"^((?:\w+\.)*\w*(?:Error|Exception))\b", texto)):
+            return Diagnostico(DEFEITO, f"traceback: {arquivo}: {erro[1]}", texto.strip()[:200])
 
 
 def passageira(_execucao, textos):
@@ -129,12 +153,21 @@ def passageira(_execucao, textos):
     for chave, padrao in (
         ("maquina", r"^##\[error\]The (hosted )?runner (has received a shutdown signal|lost communication)"),
         ("rede", r"^(fatal|error): .*(Could not resolve host|RPC failed|returned error: (429|502|503|504))"),
+        ("conexao", r"^(Error|fatal|error|npm error)\b.*\b(ECONNRESET|ETIMEDOUT)\b"),
     ):
         if prova := achar(textos, padrao):
             return Diagnostico(PASSAGEIRA, chave, prova)
 
 
-PESSOA_ANTES_DO_AUTOMATICO = (decisao, atrasado, defeito, conflito, reprovado, passageira)
+PESSOA_ANTES_DO_AUTOMATICO = (
+    decisao,
+    atrasado,
+    defeito,
+    conflito,
+    reprovado,
+    quebra_da_fabrica,
+    passageira,
+)
 SEM_LER_PROSA_DO_AGENTE = (decisao, defeito)
 
 
@@ -149,14 +182,26 @@ def diagnosticar(execucao):
     return Diagnostico(DESCONHECIDA, f"desconhecida: {passos}", prova)
 
 
+def ramo_em_dia(dados, gh):
+    repo = "repos/{owner}/{repo}"
+    try:
+        na_hora = f"{repo}/commits?sha=main&per_page=1&until={dados['createdAt']}"
+        principal = gh("api", na_hora, "--jq", ".[0].sha").strip()
+        atras = gh("api", f"{repo}/compare/{dados['headSha']}...{principal}", "--jq", ".ahead_by")
+    except subprocess.CalledProcessError:
+        return False
+    return atras.strip() == "0"
+
+
 def ler(numero, tentativa=None, gh=estado.gh):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
-    dados = json.loads(gh(*alvo, "--json", "event,headBranch,conclusion,jobs"))
+    dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs"))
     passos = frozenset(
         passo["name"] for job in dados["jobs"] for passo in job["steps"] if passo["conclusion"] == "failure"
     )
     log = gh(*alvo, "--log-failed") if dados["jobs"] else ""
-    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log)
+    em_dia = "Missing required env var" in log and ramo_em_dia(dados, gh)
+    return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia)
 
 
 def nasceu_em_conflito(cliente, pr, dados):
@@ -189,6 +234,11 @@ def o_que_nao_foi_provado(corpo):
     return "; ".join(valores) or "o corpo não diz o que falta provar"
 
 
+def achado_de_revisao(_cliente, _pr, dados):
+    if veredito_que_reprova(com_veredito(dados["registros"]), dados["head"]) == "FINDINGS":
+        return Diagnostico(REPROVADO, "achado-de-revisao", "a revisão deste commit diz FINDINGS")
+
+
 def falta_para_mesclar(cliente, pr, dados):
     if not pronta_menos_o_registro(cliente, dados):
         return None
@@ -209,7 +259,7 @@ def diagnosticar_parada(cliente, numero):
     if achado := nasceu_em_conflito(cliente, pr, dados):
         return achado
     if not dados["etiquetas"] & (laco.OCUPADA - paradas.PARADAS):
-        for regra in (teto_atingido, falta_para_mesclar):
+        for regra in (teto_atingido, achado_de_revisao, falta_para_mesclar):
             if achado := regra(cliente, pr, dados):
                 return achado
     return Diagnostico(DESCONHECIDA, "desconhecida: parada da PR", "nenhuma das paradas conhecidas")
