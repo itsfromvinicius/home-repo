@@ -15,14 +15,22 @@ def _motivo(item, ficha, fontes):
     return motivo if len(motivo) <= MAXIMO_MOTIVO else ""
 
 
+def _fontes(registro, url_post):
+    try:
+        posts = guarda.ler(registro)
+    except (OSError, OverflowError, RecursionError):
+        return set()
+    return {
+        link
+        for post in posts
+        if post["fonte"] == "x-meu" and isinstance(link := post.get("link"), str) and url_post.fullmatch(link)
+    }
+
+
 def confirmar(pasta, itens, url_post):
     if not any("contribuicao" in item for item in itens):
         return itens
-    fontes = {
-        link
-        for post in guarda.ler(pasta / "meus-posts.jsonl")
-        if post["fonte"] == "x-meu" and isinstance(link := post.get("link"), str) and url_post.fullmatch(link)
-    }
+    fontes = _fontes(pasta / "meus-posts.jsonl", url_post)
     for item in itens:
         if motivo := _motivo(item, item.pop("contribuicao", None), fontes):
             item["contribuicao"] = motivo

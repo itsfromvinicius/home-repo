@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -16,7 +17,7 @@ def _meu(numero, fonte, link):
     return {"id": numero, "fonte": fonte, "data": AGORA.isoformat(), "texto": "Teste sintético", "link": link}
 
 
-def _dados(fichas, posts=(), toques=()):
+def _dados(fichas, posts=(), toques=(), estragar=lambda registro: None):
     base = {"publicado_em": AGORA.isoformat(), "autor": "exemplo", "reply": "Um dado do meu teste"}
     itens = [
         base
@@ -31,6 +32,7 @@ def _dados(fichas, posts=(), toques=()):
         (pasta / "rascunhos/2026-12-30.json").write_text(json.dumps({"sininho": itens}), encoding="utf-8")
         for nome, linhas in (("meus-posts.jsonl", meus), ("retorno.jsonl", toques)):
             (pasta / nome).write_text("".join(json.dumps(linha) + "\n" for linha in linhas), encoding="utf-8")
+        estragar(pasta / "meus-posts.jsonl")
         return responder.dados(Path(t) / "posts")["itens"]
 
 
@@ -67,3 +69,27 @@ class Contribuicao(unittest.TestCase):
         dados = _dados(fichas)
         self.assertEqual(len(dados), 5)
         self.assertEqual(_promovidos(dados), {"5": MOTIVO["motivo"]})
+
+    def test_registro_ilegivel_ou_malformado_vira_zero_destaques_sem_perder_a_fila(self):
+        def pasta_no_lugar(registro):
+            registro.unlink()
+            registro.mkdir()
+
+        def data_que_estoura(registro):
+            linha = _meu("91", "x-meu", LINK) | {"data": "0001-01-01T00:00:00+23:00"}
+            registro.write_text(json.dumps(linha) + "\n", encoding="utf-8")
+
+        def aninhado_demais(registro):
+            registro.write_text("[" * 200_000, encoding="utf-8")
+
+        for estragar in (pasta_no_lugar, data_que_estoura, aninhado_demais):
+            with self.subTest(estragar.__name__):
+                dados = _dados([MOTIVO, None], estragar=estragar)
+                self.assertEqual({item["id"] for item in dados}, {"1", "2"})
+                self.assertEqual(_promovidos(dados), {})
+
+    @unittest.skipIf(os.geteuid() == 0, "root lê qualquer arquivo")
+    def test_registro_sem_permissao_de_leitura_vira_zero_destaques(self):
+        dados = _dados([MOTIVO], estragar=lambda registro: registro.chmod(0))
+        self.assertEqual([item["id"] for item in dados], ["1"])
+        self.assertEqual(_promovidos(dados), {})
