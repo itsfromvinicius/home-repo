@@ -13,7 +13,6 @@ function escolher(itens, jaDestacados) {
 
 function deveExpandir(haDestaque, outros, aberta, memoria) {
   const acabaram = memoria.haviaDestaque && !haDestaque;
-  memoria.haviaDestaque = haDestaque;
   return acabaram || (aberta ?? (!haDestaque || outros.some(abertoNoX)));
 }
 
@@ -28,14 +27,15 @@ export function listaDeRespostas(itens, cartao, aberta, memoria) {
     .join("");
   const outros = resto.filter((item) => !item.responderam);
   const topo = escolhidos.length
-    ? escolhidos.map((item) => cartao(item, item.contribuicao)).join("")
-    : '<p class="nada">Nenhuma sugestão com contribuição própria confirmada.</p>';
+    ? `<section aria-labelledby="contribuicao"><h2 id="contribuicao">Com contribuição própria</h2>${escolhidos.map((item) => cartao(item, item.contribuicao)).join("")}</section>`
+    : "";
   const diretas = respostas
     ? `<section aria-labelledby="responderam"><h2 id="responderam">Responderam a você</h2>${respostas}</section>`
     : "";
   const expandir = deveExpandir(escolhidos.length > 0, outros, aberta, memoria);
+  memoria.haviaDestaque = escolhidos.length > 0;
   const demais = outros.length
     ? `<details id="demais-sugestoes"${expandir ? " open" : ""}><summary>Demais sugestões (${outros.length})</summary>${outros.map((item) => cartao(item)).join("")}</details>`
     : "";
-  return `<section aria-labelledby="contribuicao"><h2 id="contribuicao">Com contribuição própria</h2>${topo}</section>${diretas}${demais}`;
+  return topo + diretas + demais;
 }

@@ -10,6 +10,12 @@ from scripts.posts_x import responder
 AGORA = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
 LINK = "https://x.com/perfil_teste/status/90"
 MOTIVO = {"motivo": "Tem um dado do próprio teste", "fonte": LINK, "tipo": "reply"}
+BASE = {
+    "publicado_em": AGORA.isoformat(),
+    "autor": "exemplo",
+    "quote": "Outro texto",
+    "reply": "Um dado do meu teste",
+}
 
 
 def _meu(numero, fonte, link):
@@ -17,9 +23,8 @@ def _meu(numero, fonte, link):
 
 
 def _dados(fichas, posts=(), toques=(), estragar=lambda registro: None):
-    base = {"publicado_em": AGORA.isoformat(), "autor": "exemplo", "reply": "Um dado do meu teste"}
     itens = [
-        base
+        BASE
         | {"id": str(n), "link": f"https://x.com/exemplo/status/{n}"}
         | ({} if ficha is None else {"contribuicao": ficha})
         for n, ficha in enumerate(fichas, 1)
@@ -44,7 +49,7 @@ class Contribuicao(unittest.TestCase):
         fichas = [
             MOTIVO,
             MOTIVO | {"fonte": "https://x.com/exemplo/status/80"},
-            MOTIVO | {"tipo": "quote"},
+            MOTIVO | {"tipo": "outro"},
             MOTIVO,
         ]
         toque = {"id": "4", "o_que": "usei", "tipo": "reply", "texto": "Outra resposta"}
@@ -58,6 +63,12 @@ class Contribuicao(unittest.TestCase):
         dados = _dados([MOTIVO | {"fonte": link} for link in outros], posts=posts)
         self.assertEqual(len(dados), 3)
         self.assertEqual(_promovidos(dados), {})
+
+    def test_rascunho_vazio_ou_so_com_espacos_nao_vira_destaque(self):
+        for reply in ("", "   "):
+            with self.subTest(repr(reply)), patch.dict(BASE, reply=reply):
+                dados = _dados([MOTIVO, MOTIVO | {"tipo": "quote"}])
+                self.assertEqual(_promovidos(dados), {"2": MOTIVO["motivo"]})
 
     def test_motivo_vale_de_um_ate_120_caracteres(self):
         fichas = [MOTIVO | {"motivo": texto} for texto in ("a", "b" * 120, "c" * 121, "  ")]

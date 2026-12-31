@@ -97,7 +97,7 @@ test("a fila agrupa só os recebidos e exibe seus rótulos sem perder a fila com
   assert.match(app.innerHTML, /^<p class="nada ruim">/);
   assert.deepEqual(cartoes(app.innerHTML), ["80"]);
   assert.doesNotMatch(app.innerHTML, /aria-labelledby="responderam"/);
-  assert.match(app.innerHTML, /Nenhuma sugestão com contribuição própria confirmada/);
+  assert.doesNotMatch(app.innerHTML, /contribuicao/);
   assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
 });
 

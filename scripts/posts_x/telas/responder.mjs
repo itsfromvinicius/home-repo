@@ -20,6 +20,7 @@ function haQuanto(iso) {
   return horas < 48 ? `há ${horas} h` : `há ${Math.floor(horas / 24)} dias`;
 }
 const textoDe = (item, tipo) => escrito.get(`${item.id}:${tipo}`) ?? item.rascunhos[tipo];
+const editado = (item) => Object.keys(item.rascunhos).some((tipo) => textoDe(item, tipo) !== item.rascunhos[tipo]);
 function endereco(item, tipo) {
   if (tipo === "quote") return item.link;
   return `https://x.com/intent/post?in_reply_to=${encodeURIComponent(item.id)}&text=${encodeURIComponent(textoDe(item, tipo))}`;
@@ -52,7 +53,7 @@ const quem = (post, depois = "") =>
 const outro = (post, classe) =>
   post ? `<div class="${classe}">${quem(post)}<p class="texto">${limpo(post.texto)}</p>${midia(post)}</div>` : "";
 const cartao = (item, motivo) => `<article data-id="${limpo(item.id)}">
-  ${motivo ? `<p class="resposta">Por que responder: ${limpo(motivo)}</p>` : ""}
+  ${motivo ? `<p class="resposta" data-motivo${editado(item) ? " hidden" : ""}>Por que responder: ${limpo(motivo)}</p>` : ""}
   ${item.responderam ? '<p class="resposta">Sua fala no fio</p>' : ""}${outro(item.acima, "acima")}
   ${item.responderam ? `<p class="resposta">${item.mencao_no_fio ? "Menção no mesmo fio" : "Resposta direta"}</p>` : ""}
   ${!item.responderam && item.resposta_a ? `<p class="resposta">Em resposta a @${limpo(item.resposta_a)}</p>` : ""}
@@ -183,6 +184,8 @@ document.addEventListener("input", (e) => {
   const item = deQuem(caixa);
   const { tipo } = caixa.dataset;
   escrito.set(`${item.id}:${tipo}`, e.target.value);
+  const motivo = $("[data-motivo]", caixa.closest("article"));
+  if (motivo) motivo.hidden = editado(item);
   repintarAcao(item, caixa);
 });
 function abrirNoX(abrir, e) {

@@ -70,6 +70,24 @@ class Contribuicao(Tela):
         self.pagina.wait_for_timeout(100)
         self.assertFalse(self.demais_abertas())
 
+    def test_editar_o_rascunho_esconde_o_motivo_ate_o_texto_voltar(self):
+        self.montar(FICHA, None)
+        motivo = self.cartao("1").locator("[data-motivo]")
+        caixa = self.cartao("1").locator("textarea")
+        original = caixa.input_value()
+        self.assertTrue(motivo.is_visible())
+        caixa.fill("Outro texto")
+        self.assertFalse(motivo.is_visible())
+        caixa.blur()
+        with self.pagina.expect_response("**/responder.json"):
+            self.pagina.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        self.pagina.wait_for_timeout(100)
+        self.assertFalse(motivo.is_visible())
+        self.cartao("1").locator("textarea").fill(original)
+        self.assertTrue(motivo.is_visible())
+        self.cartao("2").locator("textarea").fill("Sem motivo")
+        self.assertEqual(self.cartao("2").locator(".acao .abrir").count(), 1)
+
     def test_demais_sugestoes_tem_alvo_de_toque_e_o_titulo_respira(self):
         self.montar(FICHA, None)
         self.assertGreaterEqual(self.pagina.locator("#demais-sugestoes summary").bounding_box()["height"], 44)
