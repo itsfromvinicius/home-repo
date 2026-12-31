@@ -127,3 +127,16 @@ class ResultadoDoEnvio(ComIdeia):
         _, numero = self.enviar("Synthetic idea", None)
         self.marcar_robo(fase="saiu", links=[link(numero)])
         self.assertEqual(self.origem(numero), "Synthetic idea")
+
+    def leituras(self, numero):
+        return [x["metricas"] for x in self.abrir()[link(numero)]["resultado"]["leituras"]]
+
+    def test_dois_posts_medidos_na_mesma_idade_mostram_cada_um_o_seu(self):
+        self.anotar_saida("111", "first words", None)
+        self.anotar_saida("222", "second words", None)
+        for numero, no_dia, na_semana in (("111", 100, 1000), ("222", 200, 2000)):
+            self.medir(numero, "24h", no_dia)
+            self.medir(numero, "7d", na_semana)
+        for numero, esperadas in (("111", [100, 1000, None]), ("222", [200, 2000, None])):
+            with self.subTest(numero):
+                self.assertEqual([m and m["visualizacoes"] for m in self.leituras(numero)], esperadas)
