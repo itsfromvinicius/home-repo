@@ -336,7 +336,7 @@ jobs:
             echo "saw the diff, the standards and the ticket, and nothing else."
             if grep -q '^## Standards:' /tmp/review-verdict.md; then
               echo ""
-              echo "<!-- factory:reviewed ${HEAD_SHA} -->"
+              echo "<!-- factory:reviewed ${PONTA} -->"
             fi
           } >> /tmp/review-verdict.md
           shopt -s nullglob

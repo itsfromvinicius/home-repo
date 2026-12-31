@@ -212,8 +212,12 @@ class Registro(unittest.TestCase):
                 self.rodar(left=OUTRO)
             self.parecer["spec"] = "CHANGES REQUESTED"
             self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
-            self.assertIn("FINDINGS", self.rodar(left=OUTRO))
-        self.assertEqual([], self.publicados)
+            self.assertEqual([], self.publicados)
+            self.parecer["findings"][0] = dict(ACHADO, test="caso reproduzível")
+            self.rodar(left=OUTRO)
+        (publicado,) = self.publicados
+        casos, _ = testes(dict(body=publicado, commit_id=OUTRO), OUTRO)
+        self.assertEqual(["caso reproduzível"], casos)
 
     def test_testes_no_parecer_sem_expor_seguranca(self):
         comum = {**ACHADO, "test": "import unittest"}

@@ -30,12 +30,15 @@ class RepoComAcervo(unittest.TestCase):
         pasta = TemporaryDirectory()
         cls.addClassCleanup(pasta.cleanup)
         cls.modelo = Path(pasta.name) / "repo"
-        shutil.copytree(REPO / "scripts", cls.modelo / "scripts", ignore=shutil.ignore_patterns("__pycache__", "video"))
+        ignorados = shutil.ignore_patterns("__pycache__", "video", "node_modules")
+        shutil.copytree(REPO / "scripts", cls.modelo / "scripts", ignore=ignorados)
         shutil.copytree(REPO / ".githooks", cls.modelo / ".githooks")
         (cls.modelo / "scripts/aprender/nota.md").write_text("base\n", encoding="utf-8")
         identidade = ["-c", "user.name=t", "-c", f"user.email={EMAIL_DO_DONO}", "-c", SEM_GANCHO[0], "-c", "gc.auto=0"]
         for comando in (
             ["init", "-q"],
+            ["config", "gc.autoDetach", "false"],
+            ["config", "maintenance.autoDetach", "false"],
             ["add", "-A"],
             ["commit", "-q", "-m", "inicio"],
             ["update-ref", "refs/remotes/origin/main", "HEAD"],
