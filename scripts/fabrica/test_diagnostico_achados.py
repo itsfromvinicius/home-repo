@@ -68,6 +68,22 @@ class RecusaDoGitHub(unittest.TestCase):
             with self.subTest(linhas[-1]):
                 self.assertEqual(esperado, diagnosticar(*linhas))
 
+    def test_recusa_do_gh_sem_o_prefixo_tem_o_mesmo_destino(self):
+        limite, permissao = (d.PASSAGEIRA, "limite-do-github"), (d.DECISAO, "permissao-no-github")
+        sem_motivo = (d.DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo")
+        for esperado, mensagem in (
+            (permissao, "GraphQL: Resource not accessible by integration (addComment)"),
+            (limite, "GraphQL: API rate limit already exceeded for installation"),
+            (permissao, "gh: Resource not accessible by integration"),
+            (permissao, "HTTP 403: Resource not accessible by integration (https://api.github.com/x)"),
+            (limite, "HTTP 403: API rate limit exceeded (https://api.github.com/x)"),
+            (sem_motivo, "HTTP 401: Bad credentials (https://api.github.com/x)"),
+            (sem_motivo, "HTTP 403: Forbidden (https://api.github.com/x)"),
+            (sem_motivo, "HTTP 500: Server Error (https://api.github.com/x)"),
+        ):
+            with self.subTest(mensagem):
+                self.assertEqual(esperado, diagnosticar(*do_gh(mensagem)))
+
     def test_recusa_antiga_nao_explica_a_falha_de_outro_comando(self):
         self.assertEqual(d.DEFEITO, diagnosticar(*do_gh("gh: Forbidden (HTTP 403)", "node"))[0])
 
@@ -106,6 +122,16 @@ class RedeRecuperada(unittest.TestCase):
             with self.subTest(comando):
                 self.assertEqual(causa, diagnosticar(*do_gh(rede, comando))[0])
 
+    def test_queda_vista_pelo_gh_e_passageira(self):
+        for mensagem in (
+            "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+            "gh: Bad Gateway (HTTP 502)",
+            "HTTP 502: Bad Gateway (https://api.github.com/x)",
+            "HTTP 429: Too Many Requests (https://api.github.com/x)",
+        ):
+            with self.subTest(mensagem):
+                self.assertEqual((d.PASSAGEIRA, "rede"), diagnosticar(*do_gh(mensagem)))
+
     def test_vale_o_ultimo_erro_do_comando(self):
         rede, sem_permissao = "gh: HTTP 502", "gh: Resource not accessible by integration (HTTP 403)"
         for linhas, causa in (
@@ -125,11 +151,21 @@ class RedeRecuperada(unittest.TestCase):
             ("fatal: the remote end hung up unexpectedly", d.PASSAGEIRA),
             ("fatal: early EOF", d.PASSAGEIRA),
             ("error: failed to push some refs to 'u'", d.PASSAGEIRA),
+            ("fatal: fetch-pack: invalid index-pack output", d.PASSAGEIRA),
+            ("fatal: early EOF\nfatal: index-pack failed", d.PASSAGEIRA),
+            ("error: could not fetch origin", d.PASSAGEIRA),
             (" ! [rejected] a -> a (fetch first)\nerror: failed to push some refs to 'u'", d.DEFEITO),
             ("fatal: not a git repository", d.DEFEITO),
         ):
             with self.subTest(fim):
                 self.assertEqual(causa, diagnosticar(*do_gh(f"{rede}\n{fim}", "git"))[0])
+
+
+class QueixaSemRede(unittest.TestCase):
+    def test_final_do_git_sozinho_nao_prova_queda_de_rede(self):
+        for fim in ("fatal: fetch-pack: invalid index-pack output", "error: could not fetch origin"):
+            with self.subTest(fim):
+                self.assertEqual(d.DEFEITO, diagnosticar(*do_gh(fim, "git"))[0])
 
 
 if __name__ == "__main__":
