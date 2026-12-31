@@ -348,7 +348,7 @@ test("o resultado mostra a ideia original e as leituras de cada idade", async (t
     { marca: "30d", metricas: null },
   ];
   const post = (ideia) => ({ texto: "post", link: "https://x.com/i/web/status/1", resultado: { ideia, leituras } });
-  const publicadas = [post("Ideia de origem"), post(null), { texto: "Anotada", link: "" }];
+  const publicadas = [post("Tema do cartão A"), post(null), { texto: "Anotada", link: "" }];
   t.mock.method(globalThis, "fetch", async (_url, opcoes) =>
     JSON.parse(opcoes.body).acao === "hoje" ? resposta(hoje) : resposta({ publicadas, total: 3 }),
   );
@@ -358,7 +358,7 @@ test("o resultado mostra a ideia original e as leituras de cada idade", async (t
   for (const texto of [
     "Ver resultado",
     "Ideia original",
-    "Ideia de origem",
+    "Tema do cartão A",
     "Sem ideia de origem anotada.",
     "24 horas: visualizações 120 · curtidas 4 · respostas 1 · reposts 0",
     "7 dias: visualizações 0 · curtidas 4 · respostas 1 · reposts 0",
