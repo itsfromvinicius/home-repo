@@ -27,6 +27,14 @@ def etapa_do_tipo(marcas):
     return etapa
 
 
+def conferir_tipo(marcas, saida, etapa):
+    if "wayfinder:prototype" in marcas and saida.startswith(":") and saida != ":step:":
+        raise SystemExit("protótipo não autoriza outra entrega, fechamento ou implementação")
+    tipo = etapa_do_tipo(marcas)
+    if tipo and etapa is not None and tipo != etapa:
+        raise SystemExit("o tipo do ticket mudou")
+
+
 def trocar(atuais, novo, escrever, *, conflito=False):
     anteriores = ESTADOS & atuais
     if novo not in ESTADOS:

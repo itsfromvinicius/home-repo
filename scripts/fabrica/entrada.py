@@ -409,12 +409,7 @@ def vigente(ambiente):
     marcas = {um["name"] for um in atual["labels"]}
     if atual["state"] != "open" or marcas & estado.ESTADOS != {estado.ATIVA}:
         raise SystemExit("a reserva não está mais ativa")
-    saida = ambiente.get("SAIDA", "")
-    if "wayfinder:prototype" in marcas and saida.startswith(":") and saida != ":step:":
-        raise SystemExit("protótipo não autoriza outra entrega, fechamento ou implementação")
-    tipo = estado.etapa_do_tipo(marcas)
-    if tipo and tipo != ambiente.get("ETAPA", tipo):
-        raise SystemExit("o tipo do ticket mudou")
+    estado.conferir_tipo(marcas, ambiente.get("SAIDA", ""), ambiente.get("ETAPA"))
     if versao(ler_issue(repo, numero)) != json.loads(ambiente["VERSOES"])[str(numero)] or not livre(repo, numero):
         raise SystemExit("o pedido ou as dependências mudaram")
 
