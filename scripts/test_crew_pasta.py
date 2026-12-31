@@ -121,6 +121,19 @@ def pedir_manutencao(repo):
                 return
 
 
+SEM_CREWCASE = (
+    "scripts.test_crew_remote.RemoteCrewTest.test_git_over_ssh_is_bounded_and_does_not_read_stdin",
+    "scripts.test_crew_passar.Passar.test_entrega_do_dono_abre_a_pr_e_entra_na_fila",
+    "scripts.test_crew_porta.MudancasCruas.test_le_do_git_so_o_que_a_pr_muda_com_o_nome_antigo_do_arquivo_movido",
+    "scripts.test_crew_worktree.RamoQueSobrou.test_sem_ramo_antigo_nada_muda",
+)
+
+
+def manutencoes(rastro):
+    with open(rastro, encoding="utf-8") as f:
+        return [linha for linha in f.read().splitlines() if "maintenance run" in linha]
+
+
 def rodar_no_crew(corpo):
     class Caso(CrewCase):
         def test_corpo(self):
@@ -162,9 +175,16 @@ class GravacaoTardia(unittest.TestCase):
 
         with mock.patch.dict(os.environ, GIT_TRACE2=rastro):
             self.passar(corpo)
-        with open(rastro, encoding="utf-8") as f:
-            soltos = [linha for linha in f.read().splitlines() if "maintenance run" in linha]
-        self.assertEqual(soltos, [])
+        self.assertEqual(manutencoes(rastro), [])
+
+    def test_quem_usa_git_sem_o_crewcase_tambem_nao_solta_manutencao(self):
+        for n, nome in enumerate(SEM_CREWCASE):
+            rastro = os.path.join(self.fora, "rastro-%d" % n)
+            resultado = unittest.TestResult()
+            with self.subTest(nome), mock.patch.dict(os.environ, GIT_TRACE2=rastro):
+                unittest.defaultTestLoader.loadTestsFromName(nome).run(resultado)
+                self.assertEqual((resultado.testsRun, resultado.errors + resultado.failures), (1, []))
+                self.assertEqual(manutencoes(rastro), [])
 
 
 class ProcessoEmSegundoPlano(unittest.TestCase):
