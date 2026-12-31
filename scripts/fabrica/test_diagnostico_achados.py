@@ -161,6 +161,38 @@ class RedeRecuperada(unittest.TestCase):
                 self.assertEqual(causa, diagnosticar(*do_gh(f"{rede}\n{fim}", "git"))[0])
 
 
+class QuedaSoltaNoLog(unittest.TestCase):
+    def test_http_solto_nao_esconde_o_agente_sem_commit(self):
+        fim = "##[error]The agent finished without committing anything"
+        for solta in ("HTTP 502: Bad Gateway (https://api.github.com/x)", "HTTP 502 agora repete uma vez"):
+            with self.subTest(solta):
+                self.assertEqual(d.SEM_COMMIT, diagnosticar(solta, fim)[0])
+
+    def test_corpo_cortado_no_meio_so_repete_a_queda(self):
+        saida = (
+            "error: RPC failed; curl 56 Recv failure: Connection reset by peer",
+            "error: 7164 bytes of body are still expected",
+            "fetch-pack: unexpected disconnect while reading sideband packet",
+            "fatal: early EOF",
+            "fatal: fetch-pack: invalid index-pack output",
+        )
+        self.assertEqual((d.PASSAGEIRA, "rede"), diagnosticar(*do_gh("\n".join(saida), "git")))
+
+
+class OutraRecusaDoGraphQL(unittest.TestCase):
+    def test_escrita_rapida_demais_e_limite_de_uso(self):
+        achado = diagnosticar(*do_gh("GraphQL: was submitted too quickly (addComment)"))
+        self.assertEqual((d.PASSAGEIRA, "limite-do-github"), achado)
+
+    def test_recusa_sem_motivo_conhecido_vai_ao_chief(self):
+        achado = diagnosticar(*do_gh("GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)"))
+        self.assertEqual((d.DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo"), achado)
+
+    def test_pedido_errado_continua_defeito(self):
+        achado = diagnosticar(*do_gh("GraphQL: Could not resolve to a PullRequest with the number of 9."))
+        self.assertEqual(d.DEFEITO, achado[0])
+
+
 class QueixaSemRede(unittest.TestCase):
     def test_final_do_git_sozinho_nao_prova_queda_de_rede(self):
         for fim in ("fatal: fetch-pack: invalid index-pack output", "error: could not fetch origin"):

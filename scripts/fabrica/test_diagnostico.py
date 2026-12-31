@@ -36,6 +36,9 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.SEM_REGISTRO: "quem prova e registra",
             d.SEM_SIM: "pergunta curta ao dono",
             d.SEM_COMMIT: "avisar o chief",
+            d.TEMPO: "repetir uma vez",
+            d.NAO_GRAVADO: "repetir uma vez",
+            d.CANCELADA: "não repetir",
             d.DESCONHECIDA: "avisar o chief",
         }
         self.assertEqual(set(esperados), set(d.DESTINOS))
