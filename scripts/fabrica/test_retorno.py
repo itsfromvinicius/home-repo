@@ -84,6 +84,17 @@ class Retorno(unittest.TestCase):
         self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"] = [parecer(FORA, "x", VISTO)]
         self.assertEqual(retorno.PRIMEIRA, self.rodar("anterior"))
 
+    def test_parecer_de_outra_versao_nao_orienta_o_conserto_mesmo_se_citar_o_head(self):
+        comentarios = self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"]
+        revisoes = self.listas[f"repos/{REPO}/pulls/12/reviews?per_page=100"]
+        comentarios.append(parecer(DONO, "parecer atual", HEAD))
+        for outro in ("a" * 40, "c" * 40):
+            comentarios.append(parecer(DONO, "parecer alheio", outro))
+            revisoes.append(dict(user=DONO, commit_id=outro, body=f"Veredito: FINDINGS\nHead: {HEAD}\nteste alheio"))
+        texto = self.rodar("conserto")
+        self.assertIn("parecer atual", texto)
+        self.assertNotIn("alheio", texto)
+
     def test_clean_posterior_nao_esconde_teste_nem_sobrevivente_do_head(self):
         revisoes = self.listas[f"repos/{REPO}/pulls/12/reviews?per_page=100"]
         revisoes.extend(

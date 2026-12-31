@@ -57,11 +57,9 @@ class Observador(unittest.TestCase):
 
     def test_parecer_fixa_teste_e_o_relato_rele_as_duas_pontas(self):
         pr = {"head": {"sha": self.ponta}}
+        registros = [self.registro, dict(self.registro, body=f"Veredito: CLEAN\nHead: {self.inicial}")]
         with (
-            patch(
-                "scripts.fabrica.retorno.paginas",
-                return_value=[self.registro, dict(self.registro, body=f"Veredito: CLEAN\nHead: {self.inicial}")],
-            ),
+            patch("scripts.fabrica.retorno.paginas", return_value=registros),
             patch("scripts.fabrica.retorno.permissao_por_id", return_value="write"),
             patch.object(observador, "gh", return_value=pr),
             patch.dict(os.environ, GH_TOKEN="falso", GITHUB_OUTPUT="saida"),
@@ -79,12 +77,17 @@ class Observador(unittest.TestCase):
             for chave in ("GITHUB_RUN_ATTEMPT", "PR_NUMBER", "GITHUB_RUN_ID", "HEAD_SHA", "LEFT_SHA"):
                 with self.subTest(chave=chave), self.assertRaises(ValueError):
                     observador.main("relatar", {**self.env, chave: "99"})
+            registros.append(dict(self.registro, id=22))
+            with self.assertRaises(ValueError):
+                observador.main("preparar", self.env)
+            registros.pop()
             self.registro["id"] += 1
             with self.assertRaises(ValueError):
                 observador.main("relatar", self.env)
-            pr["head"]["sha"] = self.inicial
-            with self.assertRaises(ValueError):
-                observador.main("preparar", self.env)
+            for recebida, esperada in (("a", "b"), ("b", "a")):
+                pr["head"]["sha"] = recebida * 40
+                with self.subTest(recebida=recebida), self.assertRaises(ValueError):
+                    observador.main("preparar", dict(self.env, LEFT_SHA=esperada * 40))
 
     def test_avisa_e_omite_so_o_caso_que_mudaria_na_entrega(self):
         arquivo = Path("review-findings.json")

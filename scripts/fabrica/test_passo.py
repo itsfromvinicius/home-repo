@@ -246,11 +246,28 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
         def pedir_sim(recursos):
             recursos["pulls/12/reviews"][0]["body"] += "\nExige pessoa: sim"
 
-        for mudar in (pedir_sim, *MUDANCAS.values()):
+        def apagar_corpo(recursos):
+            recursos["pulls/12"]["body"] = None
+
+        for mudar in (pedir_sim, apagar_corpo, *MUDANCAS.values()):
             github = simulado([dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)])
             github.trocar_depois(DECIDIU, mudar)
             self.operar(github)
             self.assertEqual([], github.efeitos)
+
+    def test_veredito_desconhecido_bloqueia_em_vez_de_pedir_conserto(self):
+        for veredito in ("ERRO", "PENDENTE"):
+            parecer = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)
+            parecer["body"] = parecer["body"].replace("FINDINGS", veredito)
+            github = simulado([parecer])
+            self.operar(github)
+            self.assertEqual([dict(name="agent:blocked")], github.recursos["pulls/12"]["labels"])
+
+    def test_nao_pede_revisao_se_o_parecer_chega_durante_a_decisao(self):
+        github = simulado(revisoes=[])
+        github.trocar_depois(DECIDIU, lambda r: r["pulls/12/reviews"].append(dict(registro(HEAD), commit_id=HEAD)))
+        self.operar(github)
+        self.assertEqual([], github.efeitos)
 
     def test_conserto_na_mesma_pr_e_conferencia_sem_herdar_clean(self):
         github = simulado([dict(registro(VELHO, achado=ACHADO), commit_id=VELHO)])

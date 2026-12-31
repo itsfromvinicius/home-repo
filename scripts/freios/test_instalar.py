@@ -45,7 +45,11 @@ class GhFalso:
         return f"dono/{comando[3]}\n" if "nameWithOwner" in comando else "main\n"
 
     def escritas(self):
-        return [c for c, _ in self.chamados if c[:3] in (["gh", "api", "-X"], ["gh", "pr", "create"]) or c[:2] == ["git", "push"]]
+        return [
+            c
+            for c, _ in self.chamados
+            if c[:3] in (["gh", "api", "-X"], ["gh", "pr", "create"]) or c[:2] == ["git", "push"]
+        ]
 
 
 class Argumentos:
@@ -65,9 +69,20 @@ class Copia(unittest.TestCase):
     def ler(self, caminho):
         return (self.pasta / caminho).read_text(encoding="utf-8")
 
+    def test_dependencias_versionadas_na_copia_nao_vao_ao_alvo(self):
+        def listar(comando, cwd):
+            return "scripts/freios/node_modules\nscripts/freios/node_modules/lib/index.js\nscripts/freios/freios.py\n"
+
+        self.assertEqual(instalar.arquivos_do_home(listar), ["scripts/freios/freios.py"])
+
     def test_repo_vazio_recebe_os_freios_os_ganchos_e_os_workflows(self):
         mudados = instalar.copiar(self.pasta, SLUG, self.arquivos)
-        for caminho in ("scripts/freios/freios.py", ".githooks/commit-msg", ".github/workflows/freios.yml", ".gitignore"):
+        for caminho in (
+            "scripts/freios/freios.py",
+            ".githooks/commit-msg",
+            ".github/workflows/freios.yml",
+            ".gitignore",
+        ):
             self.assertIn(caminho, mudados)
         self.assertNotIn("scripts/freios/instalar.py", mudados)
 
@@ -86,8 +101,12 @@ class Copia(unittest.TestCase):
         instalar.commitar(self.pasta, "alvo")
 
     def test_arquivo_proprio_do_alvo_fica_e_versao_velha_do_home_e_atualizada(self):
-        primeira = instalar.rodar(["git", "log", "--diff-filter=A", "--format=%H", "--", "scripts/freios/principal.py"], cwd=instalar.RAIZ)
-        velha = instalar.rodar(["git", "show", f"{primeira.split()[-1]}:scripts/freios/principal.py"], cwd=instalar.RAIZ)
+        primeira = instalar.rodar(
+            ["git", "log", "--diff-filter=A", "--format=%H", "--", "scripts/freios/principal.py"], cwd=instalar.RAIZ
+        )
+        velha = instalar.rodar(
+            ["git", "show", f"{primeira.split()[-1]}:scripts/freios/principal.py"], cwd=instalar.RAIZ
+        )
         self.git_do_alvo({"scripts/freios/registro_da_pr.py": "regra do alvo\n", "scripts/freios/principal.py": velha})
         proprios = instalar.proprios_do_alvo(self.pasta, self.arquivos)
         self.assertEqual(proprios, ["scripts/freios/registro_da_pr.py"])
@@ -96,7 +115,9 @@ class Copia(unittest.TestCase):
         self.assertIn("scripts/freios/principal.py", mudados)
 
     def test_gancho_de_push_velho_do_home_sai_e_o_proprio_do_alvo_fica(self):
-        tirou = instalar.rodar(["git", "log", "-1", "--diff-filter=D", "--format=%H", "--", ".githooks/pre-push"], cwd=instalar.RAIZ).strip()
+        tirou = instalar.rodar(
+            ["git", "log", "-1", "--diff-filter=D", "--format=%H", "--", ".githooks/pre-push"], cwd=instalar.RAIZ
+        ).strip()
         antes = f"{tirou}~1" if tirou else "HEAD"
         velho = instalar.rodar(["git", "show", f"{antes}:.githooks/pre-push"], cwd=instalar.RAIZ)
         self.git_do_alvo({".githooks/pre-push": velho, "scripts/freios/rapidos.py": "do alvo\n"})
@@ -153,13 +174,17 @@ class Protecao(unittest.TestCase):
             self.assertEqual(instalar.checks_do_alvo(Path(temporaria)), ["Freios"])
 
     def test_protecao_completa_nao_e_mudada_de_novo(self):
-        atual = {"required_status_checks": {"checks": [{"context": c, "app_id": 15368} for c in instalar.CHECKS]},
-                 "enforce_admins": {"enabled": True}}
+        atual = {
+            "required_status_checks": {"checks": [{"context": c, "app_id": 15368} for c in instalar.CHECKS]},
+            "enforce_admins": {"enabled": True},
+        }
         self.assertEqual([c[0] for c in instalar.chamadas_de_protecao(SLUG, "main", atual)], ["PATCH"])
 
     def test_sem_protecao_liga_tudo_de_uma_vez(self):
         chamadas = instalar.chamadas_de_protecao(SLUG, "main", None)
-        self.assertEqual([c[:2] for c in chamadas], [("PATCH", f"repos/{SLUG}"), ("PUT", f"repos/{SLUG}/branches/main/protection")])
+        self.assertEqual(
+            [c[:2] for c in chamadas], [("PATCH", f"repos/{SLUG}"), ("PUT", f"repos/{SLUG}/branches/main/protection")]
+        )
         corpo = chamadas[1][2]
         self.assertTrue(corpo["enforce_admins"])
         self.assertFalse(corpo["allow_force_pushes"])
@@ -169,15 +194,24 @@ class Protecao(unittest.TestCase):
         self.assertEqual(seguranca["secret_scanning_push_protection"], {"status": "enabled"})
 
     def test_protecao_existente_ganha_os_checks_sem_perder_os_dela(self):
-        atual = {"required_status_checks": {"checks": [{"context": "Testes", "app_id": 1}, {"context": "Freios", "app_id": 15368}]},
-                 "enforce_admins": {"enabled": False}}
+        atual = {
+            "required_status_checks": {
+                "checks": [{"context": "Testes", "app_id": 1}, {"context": "Freios", "app_id": 15368}]
+            },
+            "enforce_admins": {"enabled": False},
+        }
         chamadas = instalar.chamadas_de_protecao(SLUG, "main", atual)
         checks = chamadas[1][2]["checks"]
-        self.assertEqual([c["context"] for c in checks], ["Testes", "Freios", "Registro da PR", "Auditoria de dependências"])
+        self.assertEqual(
+            [c["context"] for c in checks], ["Testes", "Freios", "Registro da PR", "Auditoria de dependências"]
+        )
         self.assertEqual(chamadas[2][:2], ("POST", f"repos/{SLUG}/branches/main/protection/enforce_admins"))
 
     def test_admin_ja_travado_nao_e_chamado_de_novo(self):
-        atual = {"required_status_checks": {"checks": [{"context": "Testes", "app_id": 1}]}, "enforce_admins": {"enabled": True}}
+        atual = {
+            "required_status_checks": {"checks": [{"context": "Testes", "app_id": 1}]},
+            "enforce_admins": {"enabled": True},
+        }
         self.assertEqual(len(instalar.chamadas_de_protecao(SLUG, "main", atual)), 2)
 
     def test_protecao_sem_checks_exigidos_recusa_em_vez_de_sobrescrever(self):

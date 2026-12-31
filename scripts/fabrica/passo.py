@@ -378,14 +378,13 @@ def publicar(cliente, pr, pedido, dados):
         or not porteiro.no_laco(atual, cliente.repositorio)
         or atual["labels"] != pr["labels"]
         or (atual.get("body") or "") != dados["corpo"]
-        or (pedido == "agent:implement" and not mesmo_parecer(cliente, numero, dados))
     ):
         if pedido == "mesclar" and atual["head"]["sha"] == head:
             return desarmar(atual, "a PR mudou durante a decisão")
         return print(f"#{numero}: a PR mudou durante a decisão")
     if pedido == "mesclar":
         armar(cliente, atual, dados)
-    else:
+    elif mesmo_parecer(cliente, numero, dados):
         estado.na_pr(exigir, atual, pedido)
 
 
