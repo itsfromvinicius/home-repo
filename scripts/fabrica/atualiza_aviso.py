@@ -1,8 +1,16 @@
+import os
+from pathlib import Path
+
 from scripts.fabrica import estado, paradas
+from scripts.fabrica.entrega import Segredo, exigir_sem_segredo
 
 ROTULO = "agent:conflito"
 RESOLVIDO = "resolvido"
 SEM_AGENTE = "limpas"
+MARCAR = "marcar"
+SO_ETIQUETA = {RESOLVIDO, MARCAR}
+LIMITE_DO_MOTIVO = 300
+SEM_MARCACAO = str.maketrans("<>`", "‹›'")
 FALHA = paradas.Aviso(
     "falha ao atualizar o ramo",
     "chief",
@@ -30,14 +38,40 @@ def estava_bloqueada(alvo):
     return False
 
 
+def causa_registrada():
+    pasta = os.environ.get("OUTPUT_DIR")
+    arquivo = Path(pasta or "", "failure_reason.txt")
+    if not pasta or arquivo.is_symlink() or not arquivo.is_file():
+        return "Sem motivo registrado"
+    with arquivo.open(encoding="utf-8", errors="replace") as aberto:
+        bruto = aberto.read(10_000)
+    try:
+        exigir_sem_segredo(arquivo.name, bruto)
+    except Segredo:
+        return "Motivo registrado retido, porque parece conter um segredo"
+    linha = " ".join(bruto.split()).translate(SEM_MARCACAO)
+    linha = "".join(letra for letra in linha if letra.isprintable())
+    if not linha:
+        return "Sem motivo registrado"
+    corte = "…" if len(linha) > LIMITE_DO_MOTIVO else ""
+    return f"Motivo registrado: `{linha[:LIMITE_DO_MOTIVO]}{corte}`"
+
+
+def aviso_da_falha():
+    aviso = FALHA._replace(motivo=f"{FALHA.motivo}. {causa_registrada()}")
+    if url := os.environ.get("RUN_URL"):
+        return aviso._replace(acao=f"Confira a [execução do atualizador]({url}) e resolva o conflito.")
+    return aviso
+
+
 def marcar_falha(alvo, pr, recibo):
     if any(item["name"] == estado.PESSOA for item in pr["labels"]):
         return estado.soltar(alvo.exigir, pr)
     rotular(alvo.exigir, alvo.numero)
-    aviso = FALHA
+    aviso = aviso_da_falha()
     if estava_bloqueada(alvo):
         estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO)
-        aviso = FALHA._replace(libera="")
+        aviso = aviso._replace(libera="")
     else:
         estado.soltar(alvo.exigir, pr)
     paradas.comentar(alvo, aviso, recibo=recibo)
@@ -53,6 +87,18 @@ def resolvido(pr, detalhe):
 def desmarcar(gh, pr, detalhe):
     if resolvido(pr, detalhe):
         estado.editar(gh, "pr", pr["number"])(False, ROTULO)
+
+
+def na_espera(pr):
+    if any(item["name"] == ROTULO for item in pr["labels"]):
+        return None
+    return dict(numero=pr["number"], novo=None, manual=MARCAR)
+
+
+def so_etiqueta(gh, cliente, plano):
+    if plano["manual"] == MARCAR:
+        return rotular(gh, plano["numero"])
+    return desmarcar(gh, *cliente.ler(plano["numero"]))
 
 
 def sem_agente(plano):
@@ -79,6 +125,7 @@ def avisar(api, gh, repo, plano):
     corpo = (
         f"{marca}\nA atualização automática parou no head `{head}`. "
         f"{MOTIVOS[causa]}\n\n"
-        "Responsável: chief. Resolva o conflito manualmente e confira os arquivos afetados."
+        "Responsável: chief. Resolva o conflito manualmente e confira os arquivos afetados.\n\n"
+        f"O que libera: {FALHA.libera}"
     )
     gh("pr", "comment", str(numero), "--body", corpo)

@@ -204,6 +204,25 @@ class Marcacao(AtualizaLocal):
         self.rodada()
         self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
 
+    def test_conflito_que_some_na_espera_ainda_solta_a_revisao(self):
+        head = self.abrir(1, estado="DIRTY", data="2026-12-28T11:45:00+00:00")
+        self.principal()
+        self.rodada()
+        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
+        self.assertEqual((self.remoto(1), self.avisos), (head, []))
+        self.cliente.prs[1]["estado"] = "CLEAN"
+        fila = pr.preparar(self.cliente, AGORA)
+        self.assertEqual([plano["manual"] for plano in fila], ["resolvido"])
+        pr.aplicar(self.cliente, fila, "credencial-sintetica")
+        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), set())
+
+    def test_espera_nao_marca_de_novo_nem_pr_sem_conflito(self):
+        data = "2026-12-28T11:45:00+00:00"
+        self.abrir(1, estado="DIRTY", data=data, etiquetas=("agent:conflito",))
+        self.abrir(2, estado="BEHIND", data=data)
+        self.principal()
+        self.assertEqual(pr.preparar(self.cliente, AGORA), [])
+
     def test_marca_sai_so_quando_o_github_confirma_que_nao_ha_conflito(self):
         self.abrir(1, estado="UNKNOWN", etiquetas=("agent:conflito",))
         self.principal()

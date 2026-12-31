@@ -290,6 +290,8 @@ class AtualizaTest(AtualizaLocal):
         self.assertEqual(self.remoto(2), recente)
         self.assertEqual(self.remoto(4), falhou)
         self.assertEqual(self.pais(5), [limite, base])
-        self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], ["pr=3"])
+        despachos = [c.args[-1] for c in self.gh.call_args_list if c.args[:2] == ("workflow", "run")]
+        self.assertEqual(despachos, ["pr=3"])
+        self.gh.assert_any_call("pr", "edit", "2", "--add-label", "agent:conflito")
         log.assert_any_call("#2: atualização pulada: o último commit do ramo tem menos de 30 minutos")
         log.assert_any_call("#4: atualização pulada: a atualização já falhou para este head e esta base")

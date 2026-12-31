@@ -3,6 +3,7 @@ import re
 import subprocess
 import tempfile
 from base64 import b64encode
+from datetime import timedelta
 from pathlib import Path
 
 from scripts.fabrica.entrega import github_diferente
@@ -49,6 +50,11 @@ def git(*args, env=None):
     if resultado.returncode:
         raise Recusa(f"git {args[0]} falhou")
     return resultado.stdout.strip()
+
+
+def recente(head, agora):
+    segundos = int(git("show", "-s", "--format=%ct", head))
+    return agora.timestamp() - segundos < timedelta(minutes=30).total_seconds()
 
 
 def merge_limpo(head, base):
