@@ -9,6 +9,7 @@ from scripts.fabrica import historico_paradas as historico
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
+ENTREVISTAS = {"agent:grilling", "agent:wayfinder"}
 TABELA = Path(__file__).resolve().parents[2] / ".sandcastle/agent-workflows/etapas.json"
 CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
 ETAPAS = set(CATALOGO)
@@ -128,6 +129,16 @@ def aplicar(tipo, numero, atuais, novo):
     return final
 
 
+def ajustar(escrever, atuais, acao, nomes):
+    if acao == "entrevistar":
+        [nome] = ENTREVISTAS.intersection(nomes)
+        escrever(True, nome)
+        return
+    for nome in nomes:
+        if nome in atuais and nome in ESTADOS - {PESSOA, BLOQUEIO}:
+            escrever(False, nome)
+
+
 def main(tipo, numero, novo, *retirar):
     if tipo == "pr" and novo == "falhou":
         return finalizar(numero, *retirar)
@@ -136,12 +147,8 @@ def main(tipo, numero, novo, *retirar):
         if armado.strip() == "true":
             gh("pr", "merge", numero, "--disable-auto")
     atuais = ler(gh, tipo, numero)
-    if novo == "retirar":
-        escrever = editar(gh, tipo, numero)
-        for nome in retirar:
-            if nome in atuais and nome in ESTADOS - {PESSOA, BLOQUEIO}:
-                escrever(False, nome)
-        return
+    if novo in ("retirar", "entrevistar"):
+        return ajustar(editar(gh, tipo, numero), atuais, novo, retirar)
     final = aplicar(tipo, numero, atuais, novo)
     if novo != final and novo not in {PESSOA, BLOQUEIO}:
         raise SystemExit(f"parada mantida: {final}")

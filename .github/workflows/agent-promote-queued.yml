@@ -147,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           etapas=$(jq -r 'keys[]' .sandcastle/agent-workflows/etapas.json)
-          for marca in $etapas; do
+          for marca in $etapas agent:grilling agent:wayfinder; do
             rota="repos/$GITHUB_REPOSITORY/labels/$marca"
             if ! gh api "$rota" --silent 2>/dev/null; then
               gh label create "$marca" --color 0075CA --description "Etapa da Fábrica: $marca" ||

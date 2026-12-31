@@ -32,7 +32,7 @@ const cases = [
   { asked: "align the button and publish, no permission given", tag: "needs-a-human", route: "grill-with-docs" },
 ];
 
-const apply = <T extends { number: number }>(issues: T[], stage = "agent:explore") => {
+const apply = <T extends { number: number }>(issues: T[], stage = "agent:explore", selector = "") => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
   try {
     fs.mkdirSync(path.join(dir, "incoming"));
@@ -45,6 +45,7 @@ const apply = <T extends { number: number }>(issues: T[], stage = "agent:explore
           PATH: process.env.PATH,
           GH_REPO: "owner/repo",
           ETAPA: stage,
+          FABRICA_SELETOR: selector,
           VERSOES: JSON.stringify(Object.fromEntries(issues.map(({ number }) => [number, "a".repeat(64)]))),
           RUN_URL: "https://example.invalid/run",
           BATCH: JSON.stringify(issues.map(({ number }) => number).sort((a, b) => a - b)),
@@ -220,4 +221,16 @@ describe("step material", () => {
 it("only selects among the three paths and leans to the interview", () => {
   for (const word of ["grill-with-docs", "wayfinder", "easy-call"]) expect(prompt).toContain(word);
   expect(prompt).toContain("When in doubt between easy-call and an interview, choose the interview.");
+});
+
+it.each([
+  ["grill-with-docs", "ligada", "agent:grilling"],
+  ["wayfinder", "ligada", "agent:wayfinder"],
+  ["wayfinder", "desligada", undefined],
+])("chains %s with the switch %s", (route, selector, label) => {
+  const calls = apply([{ number: 1, comment: "Decidir", tag: "needs-a-human", route }], "agent:explore", selector);
+  expect(calls.filter((call) => call.includes(" entrevistar "))).toEqual(
+    label ? [`-m scripts.fabrica.estado issue 1 entrevistar ${label}`] : [],
+  );
+  expect(calls.includes("-m scripts.fabrica.estado issue 1 needs-a-human")).toBe(!label);
 });

@@ -317,6 +317,7 @@ jobs:
         id: apply
         env:
           VERSOES: ${{ needs.liberar.outputs.versoes }}
+          FABRICA_SELETOR: ${{ vars.FABRICA_SELETOR }}
         run: |
           set -euo pipefail
           : "${VERSOES:?faltam as versões dos pedidos}"
@@ -328,6 +329,13 @@ jobs:
           shopt -s nullglob
 
           publish() {
+            entrevista=""
+            if [ "$ETAPA" = agent:explore ] && [ "$tag" = needs-a-human ] && [ "${FABRICA_SELETOR:-}" = ligada ]; then
+              case "$(jq -r .route <<< "$entry")" in
+                grill-with-docs) entrevista=agent:grilling ;;
+                wayfinder) entrevista=agent:wayfinder ;;
+              esac
+            fi
             if [ -n "$dup" ]; then
               next="Closed as duplicate of #$dup."
             elif [ "$tag" = "step" ]; then
@@ -338,6 +346,8 @@ jobs:
               next="Easy call. Handed to the implementer. Nobody is being asked first."
             elif [ "$tag" = "blocked" ]; then
               next="Etapa bloqueada. Confira o motivo antes de repetir."
+            elif [ -n "$entrevista" ]; then
+              next="A entrevista começa agora."
             else
               next="Aguarda conferência ou resposta do dono."
             fi
@@ -366,6 +376,10 @@ jobs:
               python3 -m scripts.fabrica.estado issue "$n" agent:implement
             elif [ "$tag" = "blocked" ]; then
               python3 -m scripts.fabrica.estado issue "$n" agent:blocked
+            elif [ -n "$entrevista" ]; then
+              gh label create "$entrevista" --color 5319E7 --description "Entrevista por comentário" || true
+              python3 -m scripts.fabrica.estado issue "$n" retirar agent:in-progress
+              python3 -m scripts.fabrica.estado issue "$n" entrevistar "$entrevista"
             else
               python3 -m scripts.fabrica.estado issue "$n" needs-a-human
             fi

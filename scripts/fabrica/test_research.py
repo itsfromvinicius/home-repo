@@ -53,7 +53,10 @@ gh() {
                 subprocess.run(
                     ["bash", "-ec", falso + comando], cwd=pasta, env={"GITHUB_REPOSITORY": "org/projeto"}, check=True
                 )
-            self.assertCountEqual((Path(pasta) / "instalada").read_text().splitlines(), estado.ETAPAS)
+            self.assertCountEqual(
+                (Path(pasta) / "instalada").read_text().splitlines(),
+                [*estado.ETAPAS, "agent:grilling", "agent:wayfinder"],
+            )
 
     def test_pesquisa_nao_ocupa_vaga_de_implementacao(self):
         for marca in ("agent:research", "agent:research-queued", "agent:explore-queued"):

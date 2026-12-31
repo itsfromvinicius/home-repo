@@ -232,6 +232,13 @@ class Troca(unittest.TestCase):
             final = fluxos["publish" if nome == "update-branch" else "finish"]
             self.assertIn("needs.liberar.outputs.reserva == 'success'", final)
 
+    def test_explore_pede_a_entrevista_sem_por_outra_etiqueta(self):
+        with patch.object(estado, "gh", return_value="") as gh:
+            estado.main("issue", "7", "entrevistar", "agent:grilling")
+            gh.assert_called_with("issue", "edit", "7", "--add-label", "agent:grilling")
+            with self.assertRaises(ValueError):
+                estado.main("issue", "7", "entrevistar", "agent:review")
+
     def test_retirada_do_bloqueio_nao_mescla_nem_dispara_trabalho(self):
         api = Plataforma()
         with (
