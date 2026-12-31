@@ -29,7 +29,8 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
-- If main already has the fix, commit nothing. Run the test that proves it and
+- When the ticket has an `Onde:` line, first check that the defect still
+  exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <SHA>` with the commit
   that fixed it, and `Teste: scripts.<module>` with the unittest module. The
   factory checks both on main before closing the issue.
