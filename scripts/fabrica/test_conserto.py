@@ -80,6 +80,12 @@ class Resposta(unittest.TestCase):
                 self.assertIn("não consegui ler", self.falta(parecer(achado()).replace(*troca)))
         self.assertIsNone(self.falta(parecer(), ""))
 
+    def test_linha_ilegivel_com_contagem_so_das_legiveis_pede_revisao(self):
+        dois = parecer(achado(1), achado(2).replace("Nota: 15", "Nota: 14"))
+        for contados in ("Achados: 1", "Achados: 2"):
+            with self.subTest(contados):
+                self.assertIn("não consegui ler", self.falta(dois.replace("Achados: 2", contados)))
+
     def test_so_teste_do_repositorio_e_ate_dez_sao_medidos(self):
         estranhos = ("os.system.X.test_y", "scripts.conta.Conta.test_dobro", f"{TESTE}; ls")
         linhas = [f"- Achado {n}: fechado | Commit: {PONTA} | Teste: {t}" for n, t in enumerate((*estranhos, TESTE), 1)]
