@@ -4,7 +4,7 @@ import runpy
 import subprocess
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from scripts.fabrica import levantamento as lv
@@ -115,6 +115,27 @@ class Levantamento(unittest.TestCase):
         self.assertIn("10 defeitos da Fábrica em 1 chaves", saida)
         self.assertIn("| 1 | agent-review | defeito da Fábrica |", saida)
         self.assertIn("scripts.x ¦ y |", saida)
+
+    def test_ramo_antes_da_principal_no_alfabeto_tambem_e_ramo(self):
+        gh = um_fluxo(execucao(1, ramo="agent/x"), prs={"agent/x": pr("Door: one-way")})
+        self.assertEqual([d.DECISAO], self.causas(gh))
+
+    def test_a_chave_da_pr_na_principal_e_o_numero_dela(self):
+        gh = um_fluxo(logs={1: "  PR_NUMBER: 12"}, prs={"12": pr()})
+        self.assertEqual("#12", lv.anotar(execucao(1, ramo="main"), gh).pr)
+
+    def test_so_defeito_entra_na_conta_de_defeitos(self):
+        linhas = [
+            ({"databaseId": n, "fluxo": "agent-review.yml"}, d.Diagnostico(causa, "c", "e" * 300))
+            for n, causa in enumerate(d.DESTINOS)
+        ]
+        saida = lv.texto(linhas)
+        self.assertIn("1 defeitos da Fábrica em 1 chaves", saida)
+        self.assertIn("| " + "e" * 110 + " |", saida)
+
+    def test_sem_data_o_comando_recusa(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            lv.main([], Gh())
 
     def test_o_comando_parte_de_verdade(self):
         with (

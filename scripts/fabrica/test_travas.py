@@ -40,6 +40,22 @@ class Travas(unittest.TestCase):
         novas = tentativa(head="1"), tentativa(chave="cota", head="2"), tentativa(head="3")
         self.assertEqual([False, False, False], anotadas(*novas))
 
+    def test_causa_anterior_na_ordem_alfabetica_nao_gasta_o_limite(self):
+        conflito = tentativa(d.CONFLITO, chave="conflito")
+        self.assertEqual([False, False], anotadas(conflito, tentativa()))
+
+    def test_commit_e_pr_maiores_na_ordem_alfabetica_nao_contam(self):
+        for anterior in (tentativa(head="zzz", chave="cota"), tentativa(pr="ramo-z")):
+            with self.subTest(anterior):
+                self.assertFalse(travas.com_limite(tentativa(), [anterior]).achado.travada)
+
+    def test_historico_ja_acima_dos_limites_tambem_para(self):
+        no_commit = [tentativa(chave=str(n)) for n in range(2)]
+        na_pr = [tentativa(chave=str(n), head=str(n)) for n in range(4)]
+        for historico in (no_commit, na_pr):
+            with self.subTest(len(historico)):
+                self.assertTrue(travas.com_limite(tentativa(), historico).achado.travada)
+
     def test_tentativa_travada_leva_ao_chief(self):
         achado = travas.com_limite(tentativa(), [tentativa()]).achado
         self.assertEqual(d.DESTINOS[d.DESCONHECIDA], achado.destino)
