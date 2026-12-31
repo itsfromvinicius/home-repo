@@ -28,6 +28,24 @@ class EntreDuasRodadas(Fila):
         grupos = dict(running=[dict(meta, _snap=snap)], review=[], trouble=[])
         self.assertIn("parado, esperando o avise", "\n".join(mesa.linhas_dos_workers(grupos)))
 
+    def test_decisao_aberta_vem_antes_do_avise_na_mesa(self):
+        meta = self.ocioso()
+        self.avise(meta)
+        mesa = self.crew.module("crew_mesa_texto")
+        for worker, status, espera in (
+            ("t-job", "open", "a sua decisão"),
+            ("t-job", "answered", "o avise"),
+            ("t-outro", "open", "o avise"),
+        ):
+            with self.subTest(worker=worker, status=status):
+                self.crew.log_decision(dict(id="d1", worker=worker, status=status, answered_at=minutes_ago(41)))
+                with mock.patch.object(self.crew, "has_own_commit", return_value=False):
+                    snap = self.crew.snapshot(meta, False, 20)
+                abertas = [d for d in self.crew.decisions().values() if d["status"] == "open"]
+                self.assertEqual(mesa.grupo_de(meta, snap, abertas), "running")
+                grupos = dict(running=[dict(meta, _snap=snap)], review=[], trouble=[])
+                self.assertIn("parado, esperando " + espera, "\n".join(mesa.linhas_dos_workers(grupos)))
+
     def test_avise_que_nao_vale_continua_parado(self):
         meta = self.ocioso()
         for caso in (

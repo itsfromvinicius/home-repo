@@ -93,6 +93,8 @@ def com_o_avise(meta, snap, veredito):
         return veredito
     if any(ficha["worker"] == meta["name"] for ficha in situacao()) or not retomadas(meta):
         return veredito
+    if any(d.get("worker") == meta["name"] and d.get("status") == "open" for d in crew.decisions().values()):
+        return veredito
     return dict(veredito, stalled=False, no_avise=True)
 
 
