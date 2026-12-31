@@ -17,6 +17,10 @@ MOTIVOS = {
     "changed": "reserva, pedido ou dependências mudaram",
     "quota": "cota do modelo esgotada",
     "publish": "falha na publicação",
+    "type": (
+        "etiqueta errada para o tipo do ticket. agent:research só faz wayfinder:research; "
+        "tire agent:blocked e use agent:explore"
+    ),
 }
 
 
@@ -50,7 +54,7 @@ def motivo(item, falhas):
     if item.get("duplicate_of") in falhas:
         return "duplicate"
     if "stop" in item:
-        return item["stop"] if item["stop"] in ("timeout", "agent", "duplicate", "quota") else "format"
+        return item["stop"] if item["stop"] in ("timeout", "agent", "duplicate", "quota", "type") else "format"
     try:
         conferir(item)
     except entrega.Segredo:

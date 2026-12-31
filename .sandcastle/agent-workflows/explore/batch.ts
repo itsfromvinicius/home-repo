@@ -6,7 +6,7 @@ import { watch, type Limits, type Log } from "./tools";
 export const sessions = 2;
 
 type Issue = z.infer<typeof explorePlanSchema>["issues"][number];
-type Outcome = Issue & { reset?: number; stop?: "quota" | "agent" | "timeout" | "duplicate" };
+type Outcome = Issue & { reset?: number; stop?: "quota" | "agent" | "timeout" | "duplicate" | "type" };
 const failed = (number: number, stop: Outcome["stop"] = "agent"): Outcome => ({
   stop,
   number,
@@ -70,12 +70,16 @@ function research(number: number, worker: string, limits: Limits, log: Log): Pro
   });
 }
 
-export async function batch(numbers: number[], worker: string, limits: Limits, log: Log) {
+export async function batch(numbers: number[], worker: string, limits: Limits, log: Log, refused = new Set<number>()) {
   const entries = numbers.map((n) => failed(n, "timeout"));
   const queue = numbers.entries();
   let exhausted: Outcome | undefined;
   async function next() {
     for (const [index, number] of queue) {
+      if (refused.has(number)) {
+        entries[index] = failed(number, "type");
+        continue;
+      }
       if (exhausted) {
         entries[index] = { ...failed(number, "quota"), reset: exhausted.reset };
         continue;

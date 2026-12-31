@@ -54,6 +54,16 @@ it("returns unstarted work to the queue when both active sessions exhaust quota"
   expect(result.issues.map((x) => x.stop)).toEqual(["quota", "quota", "quota", "quota"]);
 });
 
+it("refuses a ticket of the wrong type without starting its agent", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "type-"));
+  folders.push(dir);
+  const worker = join(dir, "agent.cjs");
+  writeFileSync(worker, `process.send({plan:{issues:[${JSON.stringify(ready)}]}});`);
+  const limits = { tool: 1000, agent: 2500, end: Date.now() + 4000 };
+  const result = await batch([1, 2], worker, limits, vi.fn(), new Set([1]));
+  expect(result.issues).toEqual([expect.objectContaining({ number: 1, tag: "blocked", stop: "type" }), ready]);
+});
+
 it("counts nested tools, pairs results and never emits arguments or arbitrary tool names", () => {
   const tool = { type: "tool_use", id: "x", name: "PRIVATE", input: { text: "PRIVATE" } };
   const event = (type: string, block: object) =>

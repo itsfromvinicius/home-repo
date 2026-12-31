@@ -6,7 +6,7 @@ from textwrap import dedent
 import unittest
 from unittest.mock import patch
 
-from scripts.fabrica import entrada, estado, fila, porteiro
+from scripts.fabrica import entrada, estado, fila, pesquisa, porteiro
 from scripts.fabrica.test_etapa import exemplo
 from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
 from scripts.fabrica import test_lote_etapas
@@ -67,6 +67,51 @@ gh() {
                 self.assertIsNone(
                     entrada.destino(dict(item, labels=item["labels"] + [{"name": marca}]), "agent:explore")
                 )
+
+    def test_etiqueta_errada_para_o_tipo_e_recusada_com_explicacao(self):
+        tipos = (
+            [],
+            ["wayfinder:research"],
+            ["wayfinder:prototype"],
+            ["wayfinder:grilling"],
+            ["wayfinder:map"],
+            ["bug"],
+        )
+
+        def issue(rota):
+            numero = int(rota[-1])
+            marcas = [{"name": nome} for nome in ["agent:research", *tipos[numero]]]
+            return {"number": numero, "state": "open", "labels": marcas}
+
+        with tempfile.TemporaryDirectory() as pasta:
+            saida = Path(pasta) / "saida"
+            with (
+                patch.object(entrada, "candidatas", return_value=range(len(tipos))),
+                patch.object(entrada, "gh", side_effect=issue),
+                patch.object(entrada, "livre", return_value=True),
+                patch.object(entrada, "entregue", return_value=False),
+                patch.object(entrada, "ler_issue", side_effect=lambda repo, numero: {"number": numero}),
+                patch.object(entrada, "Path", lambda nome: Path(pasta) / Path(nome).name),
+            ):
+                entrada.lote(dict(GITHUB_REPOSITORY="a/b", ETAPA="agent:research", GITHUB_OUTPUT=str(saida)))
+            lidos = json.loads((Path(pasta) / "issues.json").read_text())
+            versoes = json.loads(saida.read_text().removeprefix("versoes="))
+        self.assertEqual([um["number"] for um in lidos if um.get("refused")], [2, 3, 4])
+        self.assertEqual(versoes["2"], entrada.versao({"number": 2}))
+        self.assertIn("agent:explore", pesquisa.MOTIVOS["type"])
+        self.assertEqual(pesquisa.motivo({"number": 2, "stop": "type"}, set()), "type")
+
+    def test_recusa_de_tipo_chega_ao_ticket_como_comentario(self):
+        caso = test_lote_etapas.Lote()
+        self.addCleanup(caso.doCleanups)
+        caso.setUp()
+        caso.ambiente.update(ETAPA="agent:research", BATCH="[12]")
+        caso.plano.write_text(json.dumps({"issues": [dict(number=12, tag="blocked", stop="type", comment="x")]}))
+        self.assertEqual(caso.passo("Validate each result").returncode, 0)
+        caso.lote(*json.loads(caso.plano.read_text())["issues"], exemplo() | {"number": 14})
+        edicoes = (caso.raiz / "edicoes").read_text()
+        self.assertIn("issue edit 12 --add-label agent:blocked", edicoes)
+        self.assertIn("issue comment 12 --body Pesquisa interrompida: etiqueta errada para o tipo", edicoes)
 
     def test_nao_gasta_outra_sessao_se_o_ramo_exato_ja_existe(self):
         item = {"number": 12, "state": "open", "labels": [{"name": "agent:research"}]}

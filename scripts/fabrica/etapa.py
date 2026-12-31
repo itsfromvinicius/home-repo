@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.fabrica import estado
+from scripts.fabrica import estado, pesquisa_no_mapa
 from scripts.fabrica.entrega import Recusa, conferir_texto, exigir_sem_segredo
 
 CAMPOS = {
@@ -75,8 +75,10 @@ def privacidade(partes):
         )
 
 
-def api(caminho, **dados):
+def api(caminho, metodo=None, **dados):
     args = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{caminho}"]
+    if metodo:
+        args.extend(["--method", metodo])
     if dados:
         args.extend(["--input", "-"])
     feito = subprocess.run(args, input=json.dumps(dados), capture_output=True, text=True, check=True)
@@ -129,6 +131,8 @@ def publicar(item, repo, base):
     api(f"issues/{n}/comments", body=comentario)
     if aprendizado["kind"] == "product":
         estado.main("issue", str(n), estado.PESSOA)
+    if aviso := pesquisa_no_mapa.registrar(api, repo, item):
+        print(f"::warning::{aviso}")
 
 
 if __name__ == "__main__":

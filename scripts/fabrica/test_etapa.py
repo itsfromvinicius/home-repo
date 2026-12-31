@@ -39,6 +39,8 @@ class GitHub:
 
     def __call__(self, caminho, **dados):
         if not dados:
+            if caminho == "issues/12":
+                return {"title": "Pedido", "labels": []}
             if caminho != "git/commits/" + BASE:
                 raise AssertionError(caminho)
             return {"tree": {"sha": "inicial"}}

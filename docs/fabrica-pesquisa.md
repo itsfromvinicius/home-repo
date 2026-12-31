@@ -2,6 +2,10 @@
 
 Para buscar fontes, comparar documentos ou apurar um fato, use `agent:research`. Research só entrega pesquisa, nunca implementação, protótipo ou fechamento de duplicata. Para triagem, use `agent:explore`. Com `wayfinder:research` a triagem transfere para Research sem chamar o modelo. Protótipo, benchmark e entrevista continuam pelo Explore até terem fluxo próprio.
 
+O agente lê `.agents/skills/research/SKILL.md` na hora e usa os termos do `GLOSSARY.md`. A resposta curta vai no ticket, com o link do texto completo em `etapa/N`. Em um ticket `wayfinder:research` filho de um mapa, a Fábrica acrescenta uma linha em `Decisions so far` e fecha o ticket. Pergunta de produto segue escrita nessa linha. Sem mapa pai com essa seção, o ticket fica aberto e o log avisa.
+
+`agent:research` em ticket de outro tipo (`wayfinder:prototype`, `grilling`, `task` ou `map`) é recusada antes de chamar o modelo: a issue recebe `agent:blocked` e um comentário com o motivo. Tire `agent:blocked` e use `agent:explore`.
+
 Com a Fábrica ligada, o primeiro ciclo agendado de `agent-promote-queued.yml` prepara a etiqueta `agent:research` antes de procurar pedidos. Não é preciso iniciar Explore. Se a etiqueta faltar, confira o passo **Preparar a etiqueta de pesquisa**.
 
 Cada entrada chama `agent-etapa.yml` e tem sua própria fila (até 100 disparos pendentes no GitHub por entrada). Só a admissão e a reserva são comuns. A recusa de um disparo não substitui outro. Só depois de autorizado o fluxo relê todas as páginas de issues abertas com a etiqueta. Não há corte pelo tamanho do lote.

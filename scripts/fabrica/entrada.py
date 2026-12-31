@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import achado, divisao, estado, laco, porteiro, selecao
+from scripts.fabrica import achado, divisao, estado, laco, porteiro, selecao, tipo_do_ticket
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -390,7 +390,8 @@ def livre(repo, numero):
 
 
 def versao(issue):
-    return hashlib.sha256(json.dumps(issue, sort_keys=True).encode()).hexdigest()
+    pedido = {chave: valor for chave, valor in issue.items() if chave != "refused"}
+    return hashlib.sha256(json.dumps(pedido, sort_keys=True).encode()).hexdigest()
 
 
 def vigente(ambiente):
@@ -428,6 +429,8 @@ def pedidos_livres(repo, etapa):
             print(f"::warning::#{numero}: já existe etapa/{numero}. Confira o ramo e o comentário.")
             continue
         if issue := ler_issue(repo, numero):
+            if tipo_do_ticket.recusado({um["name"] for um in atual["labels"]}, rota):
+                issue["refused"] = True
             yield rota, issue
         else:
             print(f"::warning::#{numero}: autoria sem permissão.")
