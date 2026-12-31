@@ -7,7 +7,11 @@ from scripts.video.escrita import conferencia
 
 TIPOS = ("reply", "quote", "ideia")
 TESTES = ("texto", "voz", "contribuicao")
-PROIBIDO = re.compile(r"@|#\w|https?:|www\.|\b[\w-]+\.[a-z]{2,24}\b|[\u2600-\u27bf\U0001f000-\U0001faff]", re.I)
+DE_CODIGO = "js|jsx|ts|tsx|mjs|cjs|py|json|yaml|yml|toml|css|html|sql|txt|csv|md"
+DOMINIO = rf"\b[\w-]+\.(?!(?:{DE_CODIGO})\b(?!/))[a-z]{{2,24}}\b"
+EMOJI = r"[\u231a\u231b\u23e9-\u23fa\u2600-\u27bf\u2b00-\u2bff\ufe0f\U0001f000-\U0001faff]"
+PROIBIDO = re.compile(rf"@|#\w|https?:|www\.|{DOMINIO}|{EMOJI}", re.I)
+NAO_BARRAM = ("primeira-linha", "ponto-final")
 
 
 def _ler(resposta, campo):
@@ -23,7 +27,7 @@ def _texto(valor):
         return ""
     if PROIBIDO.search(valor) or segredo.sem_segredo(valor) != valor:
         return ""
-    return valor.strip() if not conferencia.do_texto(valor, "post", fora=("primeira-linha",)).avisos else ""
+    return valor.strip() if not conferencia.do_texto(valor, "post", fora=NAO_BARRAM).avisos else ""
 
 
 def _motivo(valor):
