@@ -155,6 +155,8 @@ class MudancasCruas(unittest.TestCase):
     def setUp(self):
         self.porta = crew.module("crew_porta")
         pasta = crew_pasta.pasta_temporaria(self, "crew-porta-")
+        crew_pasta.ambiente_isolado(self)
+        crew_pasta.sem_manutencao_do_git(pasta)
         self.origem, self.copia = os.path.join(pasta, "origem"), os.path.join(pasta, "copia")
         self.git(pasta, "init", "-q", "-b", "main", self.origem)
         self.git(self.origem, "config", "uploadpack.allowAnySHA1InWant", "true")

@@ -8,23 +8,19 @@ import time
 import unittest
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-CREW = os.path.join(SCRIPTS, "crew.py")
+CREW = os.path.join(SCRIPTS, "apoio_de_teste_crew.py")
 sys.path.insert(0, SCRIPTS)
 import crew_remote
 
-from scripts.crew_pasta import ambiente_isolado, pasta_temporaria
+from scripts.crew_pasta import ambiente_isolado, pasta_temporaria, sem_manutencao_do_git
 
 FAKE_SSH = """import os, shutil, subprocess, sys
 
 args = sys.argv[1:]
-rest = []
-i = 0
+rest, i = [], 0
 while i < len(args):
-    if args[i] == "-o":
-        i += 2
-        continue
-    if args[i] == "-n":
-        i += 1
+    if args[i] in ("-o", "-n"):
+        i += 2 if args[i] == "-o" else 1
         continue
     rest.append(args[i])
     i += 1
@@ -34,7 +30,7 @@ if host == "nowhere" or os.path.exists(os.path.join(home, "..", "down")):
     sys.stderr.write("ssh: Could not resolve hostname %s\\n" % host)
     sys.exit(255)
 if os.path.exists(os.path.join(home, "..", "banner")):
-    sys.stdout.write("Welcome to the host. Last login: yesterday\\n")
+    sys.stdout.write("Welcome to the host. Last login: today\\n")
 command = " ".join(words)
 if command.startswith("python3 "):
     command = '"%s" %s' % (sys.executable.replace("\\\\", "/"), command[len("python3 "):])
@@ -69,6 +65,14 @@ elif args[:2] == ["pane", "run"]:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(dict(state="idle", turns=0), f)
     reply({})
+elif args[:2] == ["pane", "send-keys"]:
+    with open(os.path.join(home, "state-file"), encoding="utf-8") as f:
+        path = f.read()
+    with open(path, encoding="utf-8") as f:
+        turns = json.load(f)["turns"]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(dict(state="idle", turns=turns+1), f)
+    reply({})
 elif args[:2] == ["pane", "get"]:
     if os.path.exists(os.path.join(home, "closed")):
         sys.stderr.write("pane not found\\n")
@@ -99,6 +103,7 @@ class RemoteCrewTest(unittest.TestCase):
     def setUp(self):
         ambiente_isolado(self)
         self.tmp = posix(pasta_temporaria(self, "crew-remote-"))
+        sem_manutencao_do_git(self.tmp)
         self.vps = self.tmp + "/vps/home"
         self.state = self.tmp + "/state"
         os.makedirs(self.vps + "/.local/share/crew/bin")

@@ -1,5 +1,8 @@
+import contextlib
+import functools
 import json
 import os
+import shlex
 
 Fail = None
 crew = None
@@ -120,20 +123,135 @@ def notice(who, message, tipo=None, **opcoes):
     crew.emit("told_chief", who, message=message)
 
 
+FILA = "Worker ocupado: recado na fila."
+CAIU = "not delivered: the worker is closed or its Pi is gone"
+
+
+def estado(meta):
+    if not meta.get("host"):
+        return crew.file_state(meta["state_file"])
+    texto = crew.remote().ssh(meta["host"], shlex.join(["cat", meta["remote_state_file"]]))
+    try:
+        visto = json.loads(texto)
+    except ValueError:
+        visto = None
+    if not isinstance(visto, dict) or not visto.get("state"):
+        raise Fail("ssh", "estado remoto indisponível")
+    return visto
+
+
+def caiu(meta, visto):
+    return visto.get("state") == "gone" or (not meta.get("host") and crew.module("crew_causa").morto(visto))
+
+
+def confirmar(meta, antes):
+    if antes.get("state") == "working":
+        return FILA, "working"
+    voltas = antes.get("turns", 0)
+    for tentativa in range(2):
+        if tentativa:
+            crew.herdr("prompt", "pane", "send-keys", meta["pane"], "enter")
+        for _ in range(3):
+            crew.time.sleep(0.5)
+            visto = estado(meta)
+            if caiu(meta, visto):
+                raise Fail("prompt", CAIU)
+            if visto.get("state") == "working" or visto.get("turns", voltas) > voltas:
+                return None, visto.get("state", "starting")
+    return None
+
+
+def marca_do_painel(painel):
+    return os.path.join(crew.STATE, "_painel-" + painel.encode().hex() + ".pendente")
+
+
+def painel_novo(painel):
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(marca_do_painel(painel))
+
+
+def conferir_caixa(marca):
+    return "confira e resolva a caixa do painel antes de remover o marcador %s" % marca
+
+
+def segurar_ate_assentar():
+    crew.time.sleep(1)
+    return None, None
+
+
+def colar(passo, painel, texto, conferir):
+    marca = marca_do_painel(painel)
+    with open(marca, "x"):
+        pass
+    try:
+        if texto is not None:
+            crew.herdr(passo, "pane", "send-text", painel, " ".join(texto.split()))
+    except (Fail, OSError, KeyboardInterrupt) as erro:
+        if painel.startswith("@") or isinstance(erro, KeyboardInterrupt):
+            raise Fail("confirmar", "%s; %s" % (erro, conferir_caixa(marca))) from erro
+        os.unlink(marca)
+        raise
+    try:
+        if texto is not None:
+            crew.time.sleep(0.5)
+        crew.herdr(passo, "pane", "send-keys", painel, "enter")
+        resultado = conferir()
+        if resultado:
+            os.unlink(marca)
+            return resultado
+    except (Fail, OSError, ValueError, TypeError, KeyError, KeyboardInterrupt) as erro:
+        raise Fail("confirmar", "entrega incerta: %s; %s" % (erro, conferir_caixa(marca))) from erro
+    raise Fail("prompt", "Worker continua parado após dois Enter; " + conferir_caixa(marca))
+
+
+def despachar(passo, painel, texto, meta=None):
+    marca = marca_do_painel(painel)
+    with crew.module("crew_fila").trancar(marca, passo, "painel ocupado"):
+        conferir = segurar_ate_assentar
+        if meta:
+            if meta.get("closed"):
+                return CAIU, "gone"
+            antes = estado(meta)
+            if caiu(meta, antes) or not crew.pane_alive(painel):
+                return CAIU, "gone"
+            conferir = functools.partial(confirmar, meta, antes)
+        if os.path.exists(marca):
+            raise Fail("pendente", "envio anterior pendente; " + conferir_caixa(marca))
+        return colar(passo, painel, texto, conferir)
+
+
+def enviar(meta, texto, resposta=False):
+    nota, situacao = despachar("prompt", meta["pane"], texto, meta)
+    if nota == CAIU and not resposta:
+        raise Fail("tell", CAIU)
+    return nota, situacao
+
+
 def entregar(entry, answer):
     if entry["worker"] == "chief":
         return "a decision of the chief's own: act on it"
     if not os.path.exists(crew.meta_path(entry["worker"])):
         return "not delivered: the worker no longer exists (no meta.json)"
     meta = crew.read_meta(entry["worker"])
-    if (
-        meta.get("closed")
-        or crew.worker_state(meta) == "gone"
-        or (not meta.get("host") and crew.module("crew_causa").morto(crew.file_state(meta["state_file"])))
-    ):
-        return "not delivered: the worker is closed or its Pi is gone"
-    crew.send("prompt", meta["pane"], "[chief] %s %s (%s): %s" % (label(entry), entry["id"], entry["question"], answer))
-    return None
+    texto = "[chief] %s %s (%s): %s" % (label(entry), entry["id"], entry["question"], answer)
+    return enviar(meta, texto, resposta=True)[0]
+
+
+def cmd_tell(a):
+    if a.name == "chief":
+        return tell(a)
+    meta = crew.read_meta(a.name)
+    revisao = crew.module("crew_uma_revisao")
+    aviso = revisao.conferir_recado(a, meta)
+    try:
+        nota, situacao = enviar(meta, "[chief] " + a.message)
+    except BaseException as erro:
+        if getattr(erro, "step", None) != "confirmar":
+            revisao.liberar(a, a.name)
+        raise
+    campos = dict(liberada=getattr(a, "outra_revisao_do_dono", None), revisa=getattr(a, "revisa", None))
+    crew.emit("told", meta["name"], message=a.message, **{campo: valor for campo, valor in campos.items() if valor})
+    return dict(ok=True, worker=a.name, state=situacao, note=nota, **aviso)
 
 
 def tell(a):
@@ -195,6 +313,8 @@ def fechar_com(a, vista):
             raise Fail("answer", "%s: %s" % (ident, entry["reason"]))
         if entry.get("reaberta_at") != vista.get("reaberta_at"):
             raise Fail("answer", "%s: o dono desfez a resposta enquanto esta esperava; confira com ele" % ident)
+        if entry.get("entrega") == "incerta":
+            raise Fail("confirmar", "%s: entrega incerta; confira no painel; se não chegou, mande por tell" % ident)
         if entry.get("status") != "open" and not mesma_do_chief(entry, texto):
             raise Fail(
                 "answer",
@@ -255,8 +375,12 @@ def responder_com_trava(a, vista, levar):
         return entry, None, True
     try:
         volta = levar(entry)
-    except (Fail, OSError, KeyError, ValueError):
-        reabrir(feito)
+    except (Fail, OSError, KeyError, ValueError) as erro:
+        passo = getattr(erro, "step", None)
+        if passo == "confirmar" or (passo == "pendente" and entry.get("entrega") == "indo"):
+            crew.module("crew_decisoes").gravar_se(ident, "answered_at", feito["answered_at"], entrega="incerta")
+        else:
+            reabrir(feito)
         raise
     gravou = crew.module("crew_decisoes").gravar_se(
         ident, "answered_at", feito["answered_at"], entrega="voltou" if nao_chegou(volta) else "feita"
@@ -268,7 +392,9 @@ def responder_com_trava(a, vista, levar):
 
 def answer(a):
     entry, note, repetida = responder_e_levar(a, lambda entry: entregar(entry, a.answer))
-    return dict(ok=True, id=entry["id"], worker=entry["worker"], delivered=note is None, note=note, repetida=repetida)
+    return dict(
+        ok=True, id=entry["id"], worker=entry["worker"], delivered=note in (None, FILA), note=note, repetida=repetida
+    )
 
 
 def questions_lines(open_entries, tudo):
