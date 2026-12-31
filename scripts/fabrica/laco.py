@@ -15,7 +15,11 @@ def situacao(check):
 
 def ultimo(checks, nome):
     do_nome = [check for check in checks if check["name"] == nome]
-    return situacao(max(do_nome, key=lambda check: check["started_at"] or "")) if do_nome else RODANDO
+    if not do_nome or any(situacao(check) == RODANDO for check in do_nome):
+        return RODANDO
+    inicio = max(check["started_at"] or "" for check in do_nome)
+    ultimos = {situacao(check) for check in do_nome if (check["started_at"] or "") == inicio}
+    return ultimos.pop() if len(ultimos) == 1 else PARADO
 
 
 def situacoes(checks):

@@ -428,7 +428,8 @@ class Ordens(unittest.TestCase):
                     estado = self.entregar(estado, evento, veto)
             estado = self.entregar(estado, "agenda", veto)
             if estado.clean == HEAD and not veto:
-                self.assertEqual(estado.armada, HEAD, (ordem, perdas))
+                completos = {"freios.yml", "registro-da-pr.yml"} <= estado.verdes
+                self.assertEqual(estado.armada, HEAD if completos else "", (ordem, perdas))
             elif estado.clean == HEAD:
                 self.assertEqual(estado.aviso, HEAD, (ordem, perdas))
             else:

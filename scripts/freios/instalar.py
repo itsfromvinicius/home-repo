@@ -70,7 +70,7 @@ def rodar(comando, cwd=None, entrada=None):
 
 def arquivos_do_home(rodar_=rodar):
     listados = rodar_(["git", "ls-files", "--", *COPIADOS, ".github/PULL_REQUEST_TEMPLATE.md"], cwd=RAIZ).split("\n")
-    return sorted(c for c in listados if c and c not in FORA)
+    return sorted(c for c in listados if c and c not in FORA and "node_modules" not in Path(c).parts)
 
 
 def blobs_do_home(arquivos, rodar_=rodar):

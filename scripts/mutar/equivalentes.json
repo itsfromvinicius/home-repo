@@ -1,5 +1,17 @@
 [
   {
+    "arquivo": "scripts/fabrica/laco.py",
+    "codigo": "return ultimos.pop() if len(ultimos) == 1 else PARADO",
+    "mutacao": "return ultimos.pop() if len(ultimos) <= 1 else PARADO",
+    "motivo": "A lista vazia retorna RODANDO antes do máximo. Pelo menos um check atinge esse máximo e fornece uma situação ao conjunto ultimos. Seu tamanho é ≥ 1, portanto <= 1 e == 1 coincidem."
+  },
+  {
+    "arquivo": "scripts/fabrica/laco.py",
+    "codigo": "ultimos = {situacao(check) for check in do_nome if (check[\"started_at\"] or \"\") == inicio}",
+    "mutacao": "ultimos = {situacao(check) for check in do_nome if (check[\"started_at\"] or \"\") >= inicio}",
+    "motivo": "inicio é o máximo dos mesmos horários normalizados (strings, com nulo convertido em string vazia) de do_nome não vazio. Nenhum horário supera o máximo; >= e == selecionam exatamente os mesmos checks."
+  },
+  {
     "arquivo": "scripts/coletor/saude_conversas.py",
     "codigo": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)",
     "mutacao": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default= 1)",
@@ -52,5 +64,29 @@
     "codigo": "if total == 1:",
     "mutacao": "if total <= 1:",
     "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if reservas == {\"agent:review\"}:",
+    "mutacao": "if reservas <= {\"agent:review\"}:",
+    "motivo": "diagnostico só chama trabalho_reservado com reservas não vazias. Entre conjuntos não vazios, só {agent:review} é subconjunto de {agent:review}."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "mutacao": "elif fluxo >= \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "motivo": "trabalho_reservado define somente dois fluxos: agent-review.yml e agent-implement-pr.yml. Na ordem alfabética, implement precede review."
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "mutacao": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] <= len(runs):",
+    "motivo": "o total do GitHub nunca é menor que a quantidade devolvida na página"
+  },
+  {
+    "arquivo": "scripts/fabrica/paradas.py",
+    "codigo": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] != \"completed\" for r in runs):",
+    "mutacao": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] > \"completed\" for r in runs):",
+    "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
   }
 ]
