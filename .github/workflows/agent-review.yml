@@ -168,7 +168,6 @@ jobs:
         working-directory: ${{ runner.temp }}/pr
         run: |
           set -euo pipefail
-          # Numa PR que muda este YAML, a base confiável pode ainda não ter o módulo.
           [ ! -f "$GITHUB_WORKSPACE/scripts/fabrica/sobras.py" ] || PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::The review left uncommitted changes."

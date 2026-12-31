@@ -67,14 +67,14 @@ class SobrasDoAgente(unittest.TestCase):
         self.git("rm", "-q", "--cached", VELHO)
         self.git("commit", "-qm", "apaga")
 
-    def rodar(self, fluxo):
+    def rodar(self, fluxo, confiavel=RAIZ):
         shutil.rmtree(self.temp / "delivery", ignore_errors=True)
         ambiente = {
             **os.environ,
             "BASE": self.base,
             "HEAD_SHA": self.base,
             "GITHUB_SHA": self.base,
-            "GITHUB_WORKSPACE": str(RAIZ),
+            "GITHUB_WORKSPACE": str(confiavel),
             "RUNNER_TEMP": str(self.temp),
             "GITHUB_OUTPUT": "/dev/null",
         }
@@ -92,6 +92,13 @@ class SobrasDoAgente(unittest.TestCase):
         feito = self.rodar(fluxo)
         self.assertIn("uncommitted changes", feito.stdout, feito.stderr)
         self.assertEqual(0 if fluxo == "implement-pr" else 1, feito.returncode, feito.stderr)
+
+    def test_base_confiavel_sem_o_modulo_nao_derruba_a_entrega(self):
+        (self.temp / "fabrica/scripts/fabrica/sobras.py").unlink()
+        for fluxo in ("implement-pr", "review"):
+            with self.subTest(fluxo):
+                feito = self.rodar(fluxo, confiavel=self.temp / "fabrica")
+                self.assertEqual(0, feito.returncode, feito.stdout + feito.stderr)
 
     def test_apagar_pelo_indice_passa(self):
         self.apagar()
