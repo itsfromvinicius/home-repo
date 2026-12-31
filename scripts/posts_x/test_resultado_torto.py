@@ -125,5 +125,17 @@ class ResultadoComDadoTorto(unittest.TestCase):
                 (self.pasta / arquivo).write_bytes(dado)
                 self.assertEqual(self.resultados(), [None, None])
 
+    def test_ideia_vazia_na_marca_nao_anula_o_vinculo_da_fila(self):
+        self.fila({"registro": [self.linha]})
+        self.marcas({"z": self.ficha | {"ideia_id": ""}})
+        self.assertEqual(self.origens(), ["Synthetic idea", None])
+
+    def test_arquivo_que_o_sistema_nao_abre_deixa_o_resultado_indisponivel(self):
+        for arquivo in ("fila.json", marcas_do_robo.ESTADO):
+            with self.subTest(arquivo):
+                (self.pasta / arquivo).mkdir()
+                self.assertEqual(self.resultados(), [None, None])
+                (self.pasta / arquivo).rmdir()
+
     def test_sem_fila_nem_marcas_so_nao_ha_ideia(self):
         self.assertEqual(self.origens(), [None, None])
