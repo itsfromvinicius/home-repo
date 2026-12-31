@@ -13,10 +13,12 @@ class RecadoAoRevisor(Base):
         self.spawn("job", "Corrija a tela")
         self.revisar("rev-2", 8)
         self.enviados = []
-        self.crew.send = lambda passo, painel, texto: self.enviados.append(texto)
+        self.herdr.handlers["pane", "send-text"] = lambda passo, *args: self.enviados.append(args[-1])
 
     def recado(self, texto="Segunda rodada, mesmas regras", palavras=None, nome="t-rev-1", revisa=None):
-        return self.crew.cmd_tell(types.SimpleNamespace(name=nome, message=texto, outra_revisao_do_dono=palavras, revisa=revisa))
+        return self.crew.cmd_tell(
+            types.SimpleNamespace(name=nome, message=texto, outra_revisao_do_dono=palavras, revisa=revisa)
+        )
 
     def recusado(self, **campos):
         antes = len(self.enviados)
@@ -78,10 +80,15 @@ class RecadoAoRevisor(Base):
         self.assertEqual((len(self.enviados), sorted(self.livro())), (3, ["dono/test#5", "dono/test#8"]))
 
     def test_recado_que_nao_chega_devolve_so_a_reserva_nova(self):
-        self.crew.send = lambda *a: (_ for _ in ()).throw(self.crew.Fail("prompt", "painel fora"))
+        self.herdr.handlers["pane", "send-text"] = lambda *a: (_ for _ in ()).throw(
+            self.crew.Fail("prompt", "painel fora")
+        )
         with self.assertRaises(self.crew.Fail):
             self.recado("Some a #7", revisa=["Test#5", "Test#7"])
-        self.assertEqual({chave: e["worker"] for chave, e in self.livro().items()}, {"dono/test#5": "t-rev-1", "dono/test#8": "t-rev-2"})
+        self.assertEqual(
+            {chave: e["worker"] for chave, e in self.livro().items()},
+            {"dono/test#5": "t-rev-1", "dono/test#8": "t-rev-2"},
+        )
 
     def test_antes_do_relatorio_o_recado_passa(self):
         self.assertTrue(self.recado("O head da PR mudou")["ok"])
@@ -100,7 +107,9 @@ class RecadoAoRevisor(Base):
         self.recusado(palavras="  ", revisa=["Test#5"])
         self.assertIn("--revisa dono/test#5", self.recusado(texto="De novo, PR #5", palavras="pode revisar de novo"))
         self.assertTrue(self.recado(palavras="pode revisar de novo", revisa=["Test#5"])["ok"])
-        self.assertEqual([e.get("liberada") for e in self.crew.read_events() if e["kind"] == "told"], ["pode revisar de novo"])
+        self.assertEqual(
+            [e.get("liberada") for e in self.crew.read_events() if e["kind"] == "told"], ["pode revisar de novo"]
+        )
         self.assertEqual([a["palavras"] for a in self.livro()["dono/test#5"]["autorizadas"]], ["pode revisar de novo"])
         self.assertTrue(self.recado("O head mudou")["ok"])
         self.relatorio()
