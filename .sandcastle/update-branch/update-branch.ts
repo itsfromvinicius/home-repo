@@ -7,8 +7,9 @@ const factory = path.resolve(import.meta.dirname, "../..");
 function tree(action: string, input?: string): string {
   return execFileSync("python3", ["-P", "-m", "scripts.fabrica.atualiza_git", action], {
     encoding: "utf8",
-    env: { ...process.env, PYTHONPATH: factory },
+    env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: undefined, PYTHONPATH: factory },
     input,
+    maxBuffer: 256 * 1024 * 1024,
     stdio: ["pipe", "pipe", "inherit"],
   }).trim();
 }
@@ -51,18 +52,12 @@ async function resolveWithAgent(cwd: string): Promise<string> {
 
 export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
   const state = tree("preparar");
-  const plan = JSON.parse(state) as { mesa: string } | null;
+  const plan = JSON.parse(state) as { pasta_do_agente: string } | null;
   if (!plan) {
     return;
   }
-  let comment: string;
-  try {
-    comment = await resolve(plan.mesa);
-  } finally {
-    tree("devolver", state);
-  }
-  write("comment.md", comment);
-  tree("concluir", state);
+  write("comment.md", await resolve(plan.pasta_do_agente));
+  tree("recolher", state);
 }
 
 if (import.meta.main) {

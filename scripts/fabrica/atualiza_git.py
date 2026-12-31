@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -118,11 +119,6 @@ def travar(pasta, liberados=()):
             os.chmod(caminho, os.stat(caminho).st_mode & ~0o222)
 
 
-def destravar(pasta):
-    for caminho in caminhos_reais(pasta):
-        os.chmod(caminho, os.stat(caminho).st_mode | 0o200)
-
-
 def caminhos_reais(pasta):
     for raiz, _, arquivos in os.walk(pasta):
         for caminho in (raiz, *(os.path.join(raiz, nome) for nome in arquivos)):
@@ -130,20 +126,61 @@ def caminhos_reais(pasta):
                 yield caminho
 
 
-def abrir_mesa(estado):
-    mesa = Path(estado["mesa"])
-    mesa.mkdir(parents=True)
-    os.rename(estado["origem"], mesa / "pr")
-    git("-C", str(mesa), "init", "-q")
-    git("-C", str(mesa), "commit", "-q", "--allow-empty", "-m", "mesa", env={**os.environ, **IDENTIDADE})
-    (mesa / "package.json").write_text("{}\n", encoding="utf-8")
-    travar(mesa / "pr", estado["conflitos"])
+def abrir_pasta_do_agente(estado):
+    pasta = Path(estado["pasta_do_agente"])
+    pasta.mkdir(parents=True)
+    os.rename(os.getcwd(), pasta / "pr")
+    git("-C", str(pasta), "init", "-q")
+    git("-C", str(pasta), "commit", "-q", "--allow-empty", "-m", "base", env={**os.environ, **IDENTIDADE})
+    (pasta / "package.json").write_text("{}\n", encoding="utf-8")
+    travar(pasta / "pr", estado["conflitos"])
 
 
-def devolver(estado):
-    pasta = Path(estado["mesa"]) / "pr"
-    destravar(pasta)
-    os.rename(pasta, estado["origem"])
+def retrato(pasta):
+    itens = {".": [os.lstat(pasta).st_mode, ""]}
+    for raiz, pastas, arquivos in os.walk(pasta):
+        if raiz == str(pasta):
+            pastas[:] = [nome for nome in pastas if nome != ".git"]
+        for nome in pastas + arquivos:
+            caminho = os.path.join(raiz, nome)
+            modo = os.lstat(caminho).st_mode
+            if stat.S_ISLNK(modo):
+                conteudo = os.readlink(caminho)
+            else:
+                conteudo = sha256(Path(caminho).read_bytes()).hexdigest() if stat.S_ISREG(modo) else ""
+            itens[os.path.relpath(caminho, pasta)] = [modo, conteudo]
+    return itens
+
+
+def ler_arquivo_comum(caminho, nome):
+    if caminho.is_symlink() or not caminho.is_file():
+        raise Recusa(f"o conflito deixou de ser arquivo comum: `{nome}`")
+    with open(caminho, "rb", opener=lambda alvo, modo: os.open(alvo, modo | os.O_NOFOLLOW)) as arquivo:
+        if os.path.realpath(f"/proc/self/fd/{arquivo.fileno()}") != os.path.abspath(caminho):
+            raise Recusa(f"o conflito mudou durante a leitura: `{nome}`")
+        return arquivo.read()
+
+
+def resolucoes(estado):
+    pasta = Path(estado["pasta_do_agente"]) / "pr"
+    antes, depois, conflitos = estado["retrato"], retrato(pasta), estado["conflitos"]
+    mudados = {nome for nome in antes.keys() | depois.keys() if antes.get(nome) != depois.get(nome)}
+    if fora := sorted(mudados - set(conflitos)):
+        raise Recusa(f"o agente mudou arquivo fora do conflito: {citar(fora)}")
+    for nome in conflitos:
+        dados = ler_arquivo_comum(pasta / nome, nome)
+        if depois[nome][0] != antes[nome][0]:
+            raise Recusa(f"o agente mudou o modo do arquivo em conflito: `{nome}`")
+        yield dados
+
+
+def recolher(estado):
+    saida = Path(os.environ["OUTPUT_DIR"]) / "resolvidos"
+    lidos = list(resolucoes(estado))
+    saida.mkdir(parents=True)
+    for numero, dados in enumerate(lidos):
+        (saida / str(numero)).write_bytes(dados)
+    entregar(None, True)
 
 
 def motivo_nao_gravavel(caminho, modos):
@@ -181,27 +218,6 @@ def preparar_merge(head, base, mensagem):
     return conflitos
 
 
-def concluir_merge(estado):
-    head, base, conflitos = estado["head"], estado["base"], estado["conflitos"]
-    atual = [rodar("rev-parse", "--verify", nome).stdout.strip() for nome in ("HEAD", "MERGE_HEAD")]
-    if atual != [head, base]:
-        raise Recusa("o agente mexeu no commit ou o merge deixou de estar em andamento")
-    if indice() != estado["indice"]:
-        raise Recusa("o índice mudou durante a resolução")
-    mudados = lista_z("diff", "--name-only") + lista_z("ls-files", "--others", "--exclude-standard")
-    if fora := sorted(set(mudados) - set(conflitos)):
-        raise Recusa(f"o agente mudou arquivo fora do conflito: {citar(fora)}")
-    if trocados := [nome for nome in conflitos if Path(nome).is_symlink() or not Path(nome).is_file()]:
-        raise Recusa(f"o conflito deixou de ser arquivo comum: {citar(trocados)}")
-    git("--literal-pathspecs", "add", "--", *conflitos)
-    git("commit", "-qm", estado["mensagem"], env={**os.environ, **IDENTIDADE})
-    conferir_pasta(head, base)
-
-
-def indice():
-    return sha256(git("ls-files", "-s", "-z").encode()).hexdigest()
-
-
 def citar(caminhos):
     return ", ".join(f"`{caminho}`" for caminho in caminhos)
 
@@ -214,7 +230,7 @@ def entregar(comentario, empurrar_merge):
     (pasta / "should_push.txt").write_text("true" if empurrar_merge else "false", encoding="utf-8")
 
 
-def preparar():
+def iniciar():
     head, base, ref, ramo = (os.environ[nome] for nome in ("HEAD_SHA", "BASE_SHA", "BASE_REF", "BRANCH"))
     mensagem = f"chore: merge origin/{ref} into {ramo}"
     conflitos = preparar_merge(head, base, mensagem)
@@ -226,24 +242,45 @@ def preparar():
     if os.environ.get("FABRICA_ATUALIZA") != "tudo":
         raise Recusa(f"o conflito em {citar(conflitos)} só é resolvido no modo tudo")
     conferir_gravaveis(conflitos)
-    estado = dict(head=head, base=base, conflitos=conflitos, indice=indice(), mensagem=mensagem)
-    estado |= dict(origem=os.getcwd(), mesa=str(Path(os.environ["RUNNER_TEMP"]) / "mesa"))
-    abrir_mesa(estado)
+    return dict(head=head, base=base, conflitos=conflitos, mensagem=mensagem)
+
+
+def preparar():
+    if estado := iniciar():
+        estado["pasta_do_agente"] = str(Path(os.environ["RUNNER_TEMP"]) / "pasta_do_agente")
+        abrir_pasta_do_agente(estado)
+        estado["retrato"] = retrato(Path(estado["pasta_do_agente"]) / "pr")
     return estado
 
 
-def concluir(estado):
-    os.chdir(estado["origem"])
-    concluir_merge(estado)
-    entregar(None, True)
+def juntar():
+    if not (estado := iniciar()):
+        return
+    entrega = Path(os.environ["RESOLUCAO"])
+    comentario = ler_arquivo_comum(entrega / "comment.md", "comment.md").decode("utf-8", "replace")
+    if ler_arquivo_comum(entrega / "should_push.txt", "should_push.txt") != b"true":
+        return entregar(comentario, False)
+    for numero, nome in enumerate(estado["conflitos"]):
+        dados = ler_arquivo_comum(entrega / "resolvidos" / str(numero), nome)
+        if b"\0" in dados:
+            raise Recusa(f"a resolução é binária: `{nome}`")
+        modo = "100755" if os.stat(nome).st_mode & stat.S_IXUSR else "100644"
+        Path(nome).write_bytes(dados)
+        blob = git("hash-object", "-w", "--no-filters", "--", nome)
+        git("update-index", "--add", "--cacheinfo", f"{modo},{blob},{nome}")
+    git("commit", "-qm", estado["mensagem"], env={**os.environ, **IDENTIDADE})
+    conferir_pasta(estado["head"], estado["base"])
+    entregar(comentario, True)
 
 
 def main(acao):
     try:
         if acao == "preparar":
             print(json.dumps(preparar()))
+        elif acao == "recolher":
+            recolher(json.load(sys.stdin))
         else:
-            {"devolver": devolver, "concluir": concluir}[acao](json.load(sys.stdin))
+            juntar()
     except Recusa as erro:
         print(f"::error::{erro}", file=sys.stderr)
         entregar(f"A atualização automática parou: {erro}. O chief deve juntar à mão.", False)

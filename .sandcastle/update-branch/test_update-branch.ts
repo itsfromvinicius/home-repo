@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -21,6 +21,7 @@ function setup(t: TestContext, file: string) {
   t.after(() => {
     process.env = env;
     process.chdir(previous);
+    execFileSync("chmod", ["-R", "u+w", temp]);
     rmSync(temp, { recursive: true, force: true });
   });
   process.chdir(repo);
@@ -76,38 +77,60 @@ test("real conflict is never sent to the agent in limpas mode", async (t) => {
   assert.match(output("comment.md"), /modo tudo/);
 });
 
-test("the agent only edits and the trusted step commits the merge", async (t) => {
+function join_in_clean_job(repo: string) {
+  const temp = join(repo, "..");
+  const clean = join(temp, "clean");
+  renameSync(join(temp, "out"), join(temp, "resolucao"));
+  cpSync(join(temp, "copy"), clean, { recursive: true });
+  execFileSync("python3", ["-P", "-m", "scripts.fabrica.atualiza_git", "juntar"], {
+    cwd: clean,
+    env: { ...process.env, PYTHONPATH: join(import.meta.dirname, "../.."), RESOLUCAO: join(temp, "resolucao") },
+  });
+  process.chdir(clean);
+}
+
+test("the agent only edits and the clean job commits the merge", async (t) => {
   const { base, head, repo, output } = setup(t, "work.txt");
-  await updateBranch(async (mesa) => {
-    writeFileSync(join(mesa, "pr", "work.txt"), "work\nmain\n");
+  cpSync(repo, join(repo, "../copy"), { recursive: true });
+  await updateBranch(async (folder) => {
+    writeFileSync(join(folder, "pr", "work.txt"), "work\nmain\n");
     return "Both changes were kept.";
   });
-  assert.equal(process.cwd(), repo);
+  join_in_clean_job(repo);
   assert.equal(git("show", "-s", "--format=%P", "HEAD"), `${head} ${base}`);
+  assert.equal(git("show", "HEAD:work.txt"), "work\nmain");
   assert.equal(output("comment.md"), "Both changes were kept.");
   assert.equal(output("should_push.txt"), "true");
 });
 
 test("a change outside the conflict is refused", async (t) => {
-  const { head, output } = setup(t, "work.txt");
-  await updateBranch(async (mesa) => {
-    const pr = join(mesa, "pr");
+  const { output } = setup(t, "work.txt");
+  await updateBranch(async (folder) => {
+    const pr = join(folder, "pr");
     writeFileSync(join(pr, "work.txt"), "work\nmain\n");
     chmodSync(pr, 0o755);
     writeFileSync(join(pr, "extra.txt"), "extra\n");
     return "Done.";
   });
-  assert.equal(git("rev-parse", "HEAD"), head);
   assert.equal(output("should_push.txt"), "false");
   assert.match(output("comment.md"), /fora do conflito.*extra\.txt/);
 });
 
-test("the checkout goes back when the agent fails", async (t) => {
+test("the trusted Python never receives the Claude key", async (t) => {
   const { repo } = setup(t, "work.txt");
-  await assert.rejects(
-    updateBranch(() => Promise.reject(new Error("agent died"))),
-    /agent died/,
+  const spy = join(repo, "../spy");
+  const seen = join(repo, "../seen");
+  mkdirSync(spy);
+  writeFileSync(
+    join(spy, "python3"),
+    `#!/bin/sh\necho "\${CLAUDE_CODE_OAUTH_TOKEN-absent}" >> ${seen}\nPATH="${process.env.PATH}" exec python3 "$@"\n`,
+    { mode: 0o755 },
   );
-  assert.equal(process.cwd(), repo);
-  writeFileSync("extra.txt", "writable again\n");
+  process.env.PATH = `${spy}:${process.env.PATH}`;
+  process.env.CLAUDE_CODE_OAUTH_TOKEN = "synthetic";
+  await updateBranch(async (folder) => {
+    writeFileSync(join(folder, "pr", "work.txt"), "work\nmain\n");
+    return "Done.";
+  });
+  assert.equal(readFileSync(seen, "utf8"), "absent\nabsent\n");
 });

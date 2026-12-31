@@ -40,4 +40,4 @@ After resolving, check only the affected behavior. If a check uncovers a problem
 
 # WHAT YOU MAY WRITE
 
-Edit only the conflicting files listed above, in place, and remove every conflict marker. Everything else in `pr/`, including `.git/`, is read-only. Do not stage, commit, abort, create, delete or rename anything, and do not change permissions. The trusted workflow refuses the whole result if anything else changed, then stages the conflicting files and creates the merge commit itself.
+Edit only the conflicting files listed above, in place, and remove every conflict marker. Everything else in `pr/`, including `.git/`, is read-only. Do not stage, commit, abort, create, delete or rename anything, and do not change permissions. The trusted workflow refuses the whole result if anything else changed, then takes only the content of the conflicting files and creates the merge commit itself.
