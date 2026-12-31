@@ -34,7 +34,7 @@ function dom(t, ler) {
   t.after(() => delete globalThis.document);
   t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: ler }));
   t.mock.method(globalThis, "setInterval", () => {});
-  return { app, eventos };
+  return { app, eventos, elementos };
 }
 
 test("registra o aviso somente depois de desenhar a novidade", async (t) => {
@@ -114,6 +114,45 @@ test("destaca até três sugestões com motivo, sem perder as outras nem duplica
   assert.match(topo, /&lt;antes e depois>/);
   assert.deepEqual(cartoes(demais), ["80", "04"]);
   assert.match(app.innerHTML, /<details id="demais-sugestoes">/);
+});
+
+test("só motivo em texto destaca, e os cartões saem sem sobras entre eles", async (t) => {
+  const contribuicao = "Tem um dado próprio";
+  const recebido = (id) => post(id, { responderam: true, acima: post("70") });
+  let carga = {
+    itens: [
+      post("80"),
+      post("81", { contribuicao: "" }),
+      post("82", { contribuicao: 7 }),
+      ...["01", "02", "03"].map((id) => post(id, { contribuicao })),
+      recebido("91"),
+      recebido("92"),
+    ],
+  };
+  const { app, eventos, elementos } = dom(t, () => carga);
+  const sobra = /<\/article>(?!<article |<\/section>|<\/details>|$)/;
+  const repintar = async (itens) => {
+    carga = { itens };
+    eventos.get("visibilitychange")();
+    await setImmediate();
+  };
+  await import("./responder.mjs?caso=sobras");
+  await setImmediate();
+  assert.deepEqual(cartoes(app.innerHTML), ["01", "02", "03", "91", "92", "80", "81", "82"]);
+  assert.doesNotMatch(app.innerHTML, sobra);
+  assert.match(app.innerHTML, /<article data-id="80">\s+</);
+
+  await repintar([post("01", { contribuicao }), post("80")]);
+  assert.match(app.innerHTML, /<\/article><\/section><details id="demais-sugestoes">/);
+  elementos.set("#demais-sugestoes", { open: true });
+  await repintar(carga.itens);
+  assert.match(app.innerHTML, /<details id="demais-sugestoes" open>/);
+  elementos.set("#demais-sugestoes", { open: false });
+  await repintar([post("80")]);
+  assert.match(app.innerHTML, /<details id="demais-sugestoes">/);
+
+  await repintar([post("01", { contribuicao })]);
+  assert.ok(app.innerHTML.endsWith("</article></section>"));
 });
 
 test("distingue os limites de minutos, horas e dias", async (t) => {
