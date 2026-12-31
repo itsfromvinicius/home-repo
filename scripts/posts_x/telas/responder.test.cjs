@@ -186,7 +186,7 @@ test("o destaque aberto no X fica no lugar e conta no limite de três", async (t
 });
 
 test("ao recarregar, sugestão aberta no X deixa as demais expandidas", async (t) => {
-  const itens = [post("01", { contribuicao: "Tem um dado próprio" }), post("80", { abertos: ["reply"] })];
+  const itens = [post("01", { contribuicao: "Tem um dado próprio" }), post("80", { abertos: ["reply"] }), post("81")];
   const { app } = dom(t, () => ({ itens }));
   await import("./responder.mjs?caso=recarga");
   await setImmediate();
