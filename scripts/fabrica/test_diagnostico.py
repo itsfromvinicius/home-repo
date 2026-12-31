@@ -213,8 +213,9 @@ class Assinaturas(unittest.TestCase):
             self.assertEqual(destino("", parecer=parecer), d.CHIEF)
 
     def test_le_o_log_depois_do_eco_e_com_prefixo_do_gh(self):
-        log = como_no_gh("##[group]Run x", "echo", "##[endgroup]", "\ufeffx")
+        log = como_no_gh("##[group]Run x", "echo", "##[endgroup]", "x")
         self.assertEqual(d.linhas(log), ["x"])
+        self.assertEqual(d.linhas("j\tp\t\ufeff2026-12-31T10:00:00.1Z x"), ["x"])
         self.assertEqual(d.linhas("j\tp\t2026-12-31T10:00:00Z a\tb"), ["a\tb"])
 
 
