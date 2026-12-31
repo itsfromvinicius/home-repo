@@ -1,3 +1,4 @@
+import contextlib
 import datetime
 import json
 import os
@@ -210,6 +211,30 @@ class GuardaComPidVivo(CrewCase):
         self.assertTrue(self.guardar()["revived"])
         self.assertEqual(self.religados, ["w3:p3"])
 
+    def test_vigia_religado_que_nao_bate_reprova_e_aponta_o_log(self):
+        self.crew.start_watcher = self.religados.append
+        relogio = types.SimpleNamespace(agora=100)
+        relogio.time = lambda: relogio.agora
+        relogio.sleep = lambda segundos: setattr(relogio, "agora", relogio.agora + segundos)
+        with patch.object(self.crew, "time", relogio), self.assertRaises(self.crew.Fail) as caiu:
+            self.guardar()
+        log = self.crew.posix(os.path.join(self.crew.STATE, "watch.log"))
+        self.assertEqual(caiu.exception.error, "the watcher was started but wrote no heartbeat in 15s; see %s" % log)
+        self.assertEqual(self.religados, ["w3:p3"])
+
+    def test_cada_tipo_de_trabalho_sozinho_ja_pede_o_vigia(self):
+        fontes = {
+            "workers": (self.crew, "workers"),
+            "fichas": (self.crew.module("crew_avise"), "fichas"),
+            "pedidos": (self.crew.module("crew_mesclar"), "pedidos"),
+            "pendentes": (self.crew.module("crew_fila"), "pendentes"),
+        }
+        for unica in (None, *fontes):
+            with self.subTest(unica), contextlib.ExitStack() as trocas:
+                for nome, (modulo, funcao) in fontes.items():
+                    trocas.enter_context(patch.object(modulo, funcao, return_value=[nome] if nome == unica else []))
+                self.assertEqual(self.coracao.ha_trabalho(), [unica] if unica else [])
+
     def test_o_comando_guard_usa_o_coracao(self):
         self.coracao.guardar = lambda espera: dict(ok=True, espera=espera)
         self.assertEqual(self.crew.cmd_guard(types.SimpleNamespace(wait=15)), dict(ok=True, espera=15))
@@ -243,6 +268,18 @@ class ReconheceOVigia(CrewCase):
             text=True,
             errors="replace",
             creationflags=0x08000000,
+        )
+
+    def test_fora_do_windows_le_a_linha_do_pid_como_texto(self):
+        coracao = self.crew.module("crew_coracao")
+        resposta = types.SimpleNamespace(stdout=VIGIA)
+        with (
+            patch.object(coracao, "os", types.SimpleNamespace(name="posix")),
+            patch.object(coracao.subprocess, "run", return_value=resposta) as rodar,
+        ):
+            self.assertEqual(coracao.linha_de_comando(PID_VIVO), VIGIA)
+        rodar.assert_called_once_with(
+            ["ps", "-o", "args=", "-p", "4242"], capture_output=True, text=True, errors="replace"
         )
 
     def test_reconhece_so_o_comando_watch_do_crew(self):
