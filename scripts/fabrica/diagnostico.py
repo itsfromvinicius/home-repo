@@ -16,10 +16,11 @@ from scripts.freios.registro_da_pr import (
     falta_da_prova,
     grave,
     pr_lida,
+    sim_registrado,
     veredito_que_reprova,
     veto,
 )
-from scripts.freios.registro_texto import linhas_que_valem, valores_de
+from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
 
 PASSAGEIRA = "passageira"
 RAMO_ATRASADO = "ramo atrasado"
@@ -184,8 +185,9 @@ def reprovado(execucao, textos):
 
 REDE_NO_GIT_OU_GH = (
     r"^(fatal|error): .*(Could not resolve host|RPC failed|returned error: (429|502|503|504))"
-    r"|^(gh: .*)?HTTP (429|502|503|504)|^error connecting to api\.github\.com"
+    r"|^gh: .*HTTP (429|502|503|504)|^error connecting to api\.github\.com"
 )
+REDE_NO_COMANDO = rf"{REDE_NO_GIT_OU_GH}|^HTTP (429|502|503|504): "
 REDE_NA_EXCECAO = (
     r"URLError: <urlopen error|HTTP Error (429|502|503|504)\b"
     r"|^(\w+\.)*(Connection\w*Error|TimeoutError|RemoteDisconnected|gaierror)\b"
@@ -195,14 +197,14 @@ GIT_OU_GH = r"CalledProcessError: Command '(\[')?(git|gh)[' ]"
 ERRO_DO_COMANDO = r"^(fatal|error|gh|GraphQL|HTTP \d+): |^error connecting to |^\s*! \["
 SO_CONSEQUENCIA = (
     r"^(fatal|error): (the remote end hung up|early EOF|failed to push some refs"
-    r"|fetch-pack: invalid index-pack output|index-pack failed|could not fetch )"
+    r"|fetch-pack: invalid index-pack output|index-pack failed|could not fetch |\d+ bytes of body are still expected)"
 )
 RECUSA = (
     r"\b(o GitHub respondeu|HTTP Error) (401|403|500)\b|^(gh: .*\()?HTTP (401|403|500)\b"
-    r"|^(gh|GraphQL): .*(rate limit|Resource not accessible)"
+    r"|^gh: .*(rate limit|Resource not accessible)|^GraphQL: (?!Could not resolve to )"
 )
 MOTIVOS_DA_RECUSA = (
-    (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit"),
+    (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit|submitted too quickly"),
     (DECISAO, "permissao-no-github", rf"{SEM_PERMISSAO}$|Resource not accessible"),
     (DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo", ""),
 )
@@ -226,7 +228,7 @@ def ultimo_erro_do_comando(quebra):
 def rede_na_raiz(quebra):
     if re.search(REDE_NA_EXCECAO, quebra.raiz):
         return quebra.raiz.strip()[:200]
-    return achar(ultimo_erro_do_comando(quebra), REDE_NO_GIT_OU_GH)
+    return achar(ultimo_erro_do_comando(quebra), REDE_NO_COMANDO)
 
 
 def recusa_do_github(quebra):
@@ -404,10 +406,19 @@ def falta_para_mesclar(cliente, pr, dados):
         return Diagnostico(SEM_REGISTRO, "registro-pendente", mensagem.splitlines()[0])
 
 
+def pedido_no_corpo(dados):
+    registros, head = dados["registros"], dados["head"]
+    if not do_head_de(com_veredito(registros), head) or any(sim_registrado(r, head) for r in registros):
+        return None
+    corpo = [linha.texto for linha in linhas_que_valem(dados["corpo"])]
+    if any(igual(valor, "sim") for valor in valores_de(corpo, "Exige pessoa")):
+        return "o corpo da PR diz Exige pessoa: sim"
+
+
 def espera_pessoa(dados):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
-    return laco.pergunta(dados) or falta_o_sim(dados) or rigor.pede_pessoa(dados["registros"], dados["head"])
+    return laco.pergunta(dados) or pedido_no_corpo(dados) or rigor.pede_pessoa(dados["registros"], dados["head"])
 
 
 def parada_conhecida(cliente, pr, dados):

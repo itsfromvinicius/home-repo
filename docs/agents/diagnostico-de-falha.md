@@ -29,8 +29,10 @@ PR que espera pessoa sai como decisão, sem destino automático, pela regra do l
 
 - a etiqueta `needs-a-human`;
 - `laco.pergunta`;
-- `falta_o_sim`: parecer ou corpo com `Exige pessoa: sim`, sem a autorização registrada no commit atual. Vale também sem mudança de produto;
-- `rigor.pede_pessoa`: inclui `dúvida`. O laço só para por ela no caminho rigoroso; o diagnóstico para sempre.
+- `pedido_no_corpo`: corpo com `Exige pessoa: sim`, com ou sem Door. Só conta depois da primeira revisão do commit e enquanto falta a autorização;
+- `rigor.pede_pessoa`: parecer com `sim`, mude ou não o produto. Também inclui `dúvida`. O laço só para por ela no caminho rigoroso; o diagnóstico para sempre.
+
+`SEM_SIM` vem antes de decisão: com CLEAN, checks verdes e prova em ordem, a parada sai como aprovação pendente.
 
 O conserto vem depois da resposta. O `levantamento` usa essa regra.
 
