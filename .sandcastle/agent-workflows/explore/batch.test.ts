@@ -139,3 +139,25 @@ it("refuses a duplicate without a matching completed survivor", () => {
   expect(combine([{ ...ready, tag: "blocked" }, dup]).issues[1]).toMatchObject({ tag: "blocked" });
   expect(combine([dup]).issues[0]).not.toHaveProperty("duplicate_of");
 });
+
+const answering = (plan: object) => {
+  const dir = mkdtempSync(join(tmpdir(), "answer-"));
+  folders.push(dir);
+  const worker = join(dir, "agent.cjs");
+  writeFileSync(worker, `process.send({plan:${JSON.stringify(plan)}});`);
+  return worker;
+};
+const limits = () => ({ tool: 1000, agent: 2500, end: Date.now() + 4000 });
+
+it("refuses an idea marked as duplicate of a ticket outside the batch", async () => {
+  const worker = answering({ issues: [{ ...ready, duplicate_of: 1 }] });
+  const plan = await batch([2], worker, limits(), vi.fn());
+  expect(plan.issues).toEqual([expect.objectContaining({ tag: "blocked", stop: "duplicate" })]);
+});
+
+it("hands a research note over without comparing it as an idea", async () => {
+  vi.stubEnv("ETAPA", "agent:research");
+  const step = { number: 2, resumo: "Nota", texto: "# Nota", learning: { kind: "none" } };
+  const plan = await batch([2], answering({ issues: [step] }), limits(), vi.fn());
+  expect(plan.issues).toEqual([expect.objectContaining({ number: 2, kind: "research", comment: "Nota" })]);
+});

@@ -11,6 +11,16 @@ vi.mock("node:fs", () => ({
 
 afterEach(() => vi.unstubAllEnvs());
 
+it("gives each tool six minutes and each agent twelve", async () => {
+  const batch = vi.fn().mockResolvedValue({ issues: [] });
+  vi.doMock("./batch", () => ({ batch }));
+  vi.stubEnv("FABRICA_MEDIDA", "");
+  await import("./run");
+  expect(batch.mock.calls[0]![2]).toMatchObject({ tool: 360_000, agent: 720_000 });
+  vi.doUnmock("./batch");
+  vi.resetModules();
+});
+
 it("passes the original comments from the runner to the triage guard without launching a model", async () => {
   vi.stubEnv("ETAPA", "agent:triage");
   vi.stubEnv("FABRICA_MEDIDA", "");

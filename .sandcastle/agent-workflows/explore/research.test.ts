@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod/v4";
+import { stageConfig } from "./stages";
 import { researchPlanSchema } from "./research-schema";
 import { explorePlanSchema } from "./plan-schema";
 import { signals } from "./tools";
@@ -101,5 +103,46 @@ describe("research", () => {
     ]) {
       expect(signals(JSON.stringify(event))).toEqual([]);
     }
+  });
+});
+
+describe("contracts of each stage", () => {
+  const blocked = { number: 4, tag: "blocked", comment: "Falta dado" };
+  it("accepts one-character learning and tells which kind it is", () => {
+    for (const learning of [
+      { kind: "technical", change: "x" },
+      { kind: "product", question: "x" },
+    ]) {
+      const issues = [{ number: 4, resumo: "r", texto: "t", learning }];
+      expect(researchPlanSchema.safeParse({ issues }).success).toBe(true);
+    }
+  });
+  it("refuses a blank summary", () => {
+    const resumo = "   ";
+    const note = { number: 4, resumo, texto: "t", learning: { kind: "none" } };
+    expect(researchPlanSchema.safeParse({ issues: [note] }).success).toBe(false);
+    expect(checked(4, { issues: [{ number: 4, resumo, html: "<p>x</p>" }] }, "agent:prototype")).toBeUndefined();
+    const measure = { number: 4, resumo, protocol: "p", commands: "c", data: "d", result: "1", limits: "l" };
+    const issues = [{ ...measure, learning: { kind: "none" } }];
+    expect(checked(4, { issues }, "agent:benchmark")).toBeUndefined();
+  });
+  it("lets a benchmark stop as blocked", () => {
+    expect(checked(4, { issues: [blocked] }, "agent:benchmark")).toEqual(blocked);
+  });
+  it("refuses a stage that does not exist", () => {
+    expect(() => stageConfig("agent:nada")).toThrow("Unknown stage");
+  });
+  it("tells the model what to write in each comment", () => {
+    const described = (stage: string) => JSON.stringify(z.toJSONSchema(stageConfig(stage).schema));
+    expect(described("agent:triage")).toContain("cite path:line");
+    expect(described("agent:triage")).toContain("missing information or external blocker");
+    expect(described("agent:explore")).toContain("Reason not to pursue the idea.");
+  });
+  it("reports a diverging duplicate as a custom violation", () => {
+    const issues = [
+      { number: 1, tag: "easy-call", comment: "a" },
+      { number: 2, tag: "blocked", comment: "b", duplicate_of: 1 },
+    ];
+    expect(explorePlanSchema.safeParse({ issues }).error?.issues[0]?.code).toBe("custom");
   });
 });

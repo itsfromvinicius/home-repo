@@ -50,7 +50,7 @@ export function checked(number: number, plan: unknown, stage = process.env.ETAPA
       comment: `${issue.comment}\n\nReprodução: ${issue.reproduction}\n\nObservado: ${issue.observed}`,
     };
   }
-  if (issue.comment.trim()) return issue;
+  return issue;
 }
 
 function research(number: number, worker: string, limits: Limits, log: Log): Promise<Outcome> {

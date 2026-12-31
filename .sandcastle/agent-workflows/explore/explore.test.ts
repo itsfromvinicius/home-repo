@@ -51,11 +51,23 @@ it.each(["research", "explore", "triage", "prototype", "benchmark"])(
   },
 );
 
+it("names the run after its stage, keeps the guides apart and leaves the analysis model to the other stages", async () => {
+  vi.stubEnv("ETAPA", "agent:prototype");
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "test-token");
+  claudeCode.mockImplementation((model: string) => model);
+  extract.mockResolvedValue({ output: {} });
+  await import("./explore");
+  const { name, agent, promptArgs } = extract.mock.calls[0]![0];
+  expect([name, agent]).toEqual(["prototype", "claude-opus-5-6"]);
+  const ui = readFileSync(join(import.meta.dirname, "../../../.agents/skills/prototype/UI.md"), "utf8");
+  expect(promptArgs.SKILLS).toContain("\n\n" + ui);
+});
+
 it("gives the selector the light model", async () => {
   vi.stubEnv("GITHUB_REPOSITORY", "itsfromvinicius/home-repo");
   vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "test-token");
   claudeCode.mockImplementation((model: string) => model);
   extract.mockResolvedValue({ output: {} });
   await import("./explore");
-  expect(extract).toHaveBeenCalledWith(expect.objectContaining({ agent: "claude-sonnet-5-6" }));
+  expect(extract).toHaveBeenCalledWith(expect.objectContaining({ name: "explore", agent: "claude-sonnet-5-6" }));
 });
