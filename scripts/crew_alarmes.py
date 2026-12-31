@@ -24,7 +24,9 @@ def ler_tela(meta):
 
 
 def marca(meta, tela=None):
-    topo = subprocess.run(crew.git_argv(meta) + ["rev-parse", meta["branch"]], capture_output=True, text=True).stdout.strip()
+    topo = subprocess.run(
+        crew.git_argv(meta) + ["rev-parse", meta["branch"]], capture_output=True, text=True
+    ).stdout.strip()
     tela = ler_tela(meta) if tela is None else tela
     return topo + chr(10) + CRONOMETRO.sub("", BRAILLE.sub("", tela))
 
@@ -35,11 +37,11 @@ def comando_rodando(tela):
     if not inicios:
         return ""
     bloco = []
-    for linha in linhas[inicios[-1]:]:
+    for linha in linhas[inicios[-1] :]:
         if not linha.strip():
             break
         bloco.append(linha.strip())
-    situacao = [linha.strip() for linha in linhas[inicios[-1] + len(bloco):] if SITUACAO.match(linha.strip())]
+    situacao = [linha.strip() for linha in linhas[inicios[-1] + len(bloco) :] if SITUACAO.match(linha.strip())]
     return " ".join(bloco) if situacao and situacao[-1].startswith("Elapsed") else ""
 
 
@@ -84,17 +86,31 @@ def ultima_ordem(nome):
 
 
 def dados_do_aviso(nome, snap, minutos):
-    return dict(minutes=SEM_RELATORIO_MINUTOS, sem_relatorio=True, ordem=ultima_ordem(nome)) if snap["state"] == "idle" else dict(minutes=minutos)
+    dados = dict(minutes=minutos)
+    if snap["state"] == "idle":
+        dados = dict(minutes=SEM_RELATORIO_MINUTOS, sem_relatorio=True, ordem=ultima_ordem(nome))
+    detalhe = crew.module("crew_espera").detalhe(snap)
+    return dict(dados, detalhe=detalhe) if detalhe else dados
+
+
+def avaliar_ocioso(meta, seen, snap):
+    espera = crew.module("crew_espera")
+    antigo = bool(snap["report"]) and espera.relatorio_antigo(meta)
+    parado = sem_relatorio(meta, seen, dict(snap, report=snap["report"] and not antigo))
+    veredito = dict(stalled=parado, relatorio_antigo=antigo, sem_avanco=int(silencio(meta, seen, seen)))
+    return espera.com_a_fila(snap, espera.aguardando(meta), veredito, SEM_RELATORIO_MINUTOS)
 
 
 def avaliar(meta, seen, minutos, snap):
     if snap["state"] == "idle":
-        return dict(stalled=sem_relatorio(meta, seen, snap))
+        return avaliar_ocioso(meta, seen, snap)
     tela = ler_tela(meta)
     andamento = progresso(meta, seen, tela)
-    quieto = silencio(meta, seen, andamento) > minutos
+    sem_avanco = silencio(meta, seen, andamento)
     folgado = espera_legitima(tela) or (sem_turno_na_tela(tela) and os.path.exists(meta["report"]))
-    return dict(progress=andamento, stalled=quieto and not folgado)
+    veredito = dict(progress=andamento, stalled=sem_avanco > minutos and not folgado, sem_avanco=int(sem_avanco))
+    espera = crew.module("crew_espera")
+    return espera.com_a_fila(snap, espera.aguardando(meta, tela), veredito, minutos)
 
 
 def nunca_comecou(meta, seen, antes, minutos):

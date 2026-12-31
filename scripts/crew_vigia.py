@@ -25,6 +25,7 @@ ACORDAM = {
     "Tarefa esperando Folga": {"fila_espera"},
     "exceção da Fila": {"fila_parada", "maquina_cheia"},
     "Retomada sem sucesso": {"retomada_esgotada"},
+    "capacidade": {"espera_pesada"},
     "ATRASO NO LEAD": {"atraso_no_lead"},
     "handoff": {"handoff"},
     "modelo trocado": {"modelo_trocado"},
@@ -59,19 +60,23 @@ RESUMO = {
 TEXTOS_COM_DADOS = {
     "fila_parada": lambda e: e.get("texto"),
     "maquina_cheia": lambda e: e.get("texto"),
+    "espera_pesada": lambda e: e.get("texto"),
     "closed": lambda e: "%s: %s" % (e["worker"], e.get("motivo")),
     "stalled": lambda e: (
-        "%s: %s"
-        % (
-            e["worker"],
-            "não progride: a tela e os commits não mudam há tempo demais"
-            if not e.get("sem_relatorio")
-            else "encerrou a vez há mais de %d min sem relatório, sem PR e sem pergunta aberta; %s"
+        (
+            "%s: %s"
             % (
-                e["minutes"],
-                "sua última ordem: «%s»" % e["ordem"] if e.get("ordem") else "nenhuma ordem sua depois da abertura",
-            ),
+                e["worker"],
+                "não progride: a tela e os commits não mudam há tempo demais"
+                if not e.get("sem_relatorio")
+                else "encerrou a vez há mais de %d min sem relatório, sem PR e sem pergunta aberta; %s"
+                % (
+                    e["minutes"],
+                    "sua última ordem: «%s»" % e["ordem"] if e.get("ordem") else "nenhuma ordem sua depois da abertura",
+                ),
+            )
         )
+        + e.get("detalhe", "")
     ),
     "revisao_auto": lambda e: "%s: %s" % (e["worker"], e["resultado"]),
     "fila_espera": lambda e: "%s: espera na Fila há %d min (%s)" % (e["worker"], e.get("minutos", 0), e.get("motivo")),
@@ -406,6 +411,7 @@ def avisar_erro(passo, erro):
 
 
 def andar_a_fila():
+    crew.module("crew_espera").rodada()
     try:
         crew.module("crew_fila").rodada()
     except crew.Fail as e:
