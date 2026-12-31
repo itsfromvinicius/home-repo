@@ -12,7 +12,7 @@ CREW = os.path.join(SCRIPTS, "apoio_de_teste_crew.py")
 sys.path.insert(0, SCRIPTS)
 import crew_remote
 
-from scripts.crew_pasta import ambiente_isolado, pasta_temporaria
+from scripts.crew_pasta import ambiente_isolado, pasta_temporaria, sem_manutencao_do_git
 
 FAKE_SSH = """import os, shutil, subprocess, sys
 
@@ -107,6 +107,7 @@ class RemoteCrewTest(unittest.TestCase):
     def setUp(self):
         ambiente_isolado(self)
         self.tmp = posix(pasta_temporaria(self, "crew-remote-"))
+        sem_manutencao_do_git(self.tmp)
         self.vps = self.tmp + "/vps/home"
         self.state = self.tmp + "/state"
         os.makedirs(self.vps + "/.local/share/crew/bin")

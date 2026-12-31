@@ -2,11 +2,10 @@ import contextlib
 import io
 import os
 import subprocess
-import tempfile
 import types
 import unittest
 
-from scripts import crew_worktree
+from scripts import crew_pasta, crew_worktree
 
 
 class CriarWorktree(unittest.TestCase):
@@ -40,9 +39,10 @@ class CriarWorktree(unittest.TestCase):
 
 class RamoQueSobrou(unittest.TestCase):
     def setUp(self):
-        pasta = tempfile.TemporaryDirectory()
-        self.addCleanup(pasta.cleanup)
-        self.repo, self.arvore = os.path.join(pasta.name, "repo"), os.path.join(pasta.name, "arvore")
+        pasta = crew_pasta.pasta_temporaria(self, "crew-worktree-")
+        crew_pasta.ambiente_isolado(self)
+        crew_pasta.sem_manutencao_do_git(pasta)
+        self.repo, self.arvore = os.path.join(pasta, "repo"), os.path.join(pasta, "arvore")
         subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
         self.commit("um")
         self.git("branch", "pi/x")
@@ -50,7 +50,12 @@ class RamoQueSobrou(unittest.TestCase):
         self.meta = dict(name="t-x", branch="pi/x", base="main")
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout
+        return subprocess.run(
+            ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
 
     def commit(self, texto):
         self.git("commit", "-q", "--allow-empty", "-m", texto)

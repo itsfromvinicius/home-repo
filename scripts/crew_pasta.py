@@ -1,12 +1,16 @@
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import types
+from unittest import mock
 
 Fail = None
 crew = None
+
+SEM_MANUTENCAO = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[receive]\n\tautogc = false\n"
 
 
 def liberar(funcao, alvo, _):
@@ -40,6 +44,38 @@ def ambiente_isolado(caso):
     caso.addCleanup(lambda: (os.environ.clear(), os.environ.update(guardado)))
     for nome in [nome for nome in os.environ if nome.startswith(("CREW_", "TIME_"))]:
         del os.environ[nome]
+
+
+def sem_manutencao_do_git(pasta):
+    caminho = os.path.join(pasta, "gitconfig")
+    with open(caminho, "w", encoding="utf-8") as f:
+        f.write(SEM_MANUTENCAO)
+    os.environ["GIT_CONFIG_GLOBAL"] = caminho
+
+
+def vigiar_processos(caso):
+    abertos, declarados = [], []
+    original = subprocess.Popen.__init__
+
+    def abrir(processo, *args, **kwargs):
+        original(processo, *args, **kwargs)
+        abertos.append(processo)
+
+    patch = mock.patch.object(subprocess.Popen, "__init__", abrir)
+    patch.start()
+    caso.addCleanup(reprovar_soltos, caso, abertos, declarados)
+    caso.addCleanup(patch.stop)
+    return declarados.append
+
+
+def reprovar_soltos(caso, abertos, declarados):
+    soltos = [processo for processo in abertos if processo.returncode is None and processo not in declarados]
+    for processo in soltos:
+        processo.kill()
+        processo.wait()
+    if soltos:
+        comandos = "; ".join(repr(processo.args) for processo in soltos)
+        caso.fail("processo em segundo plano sem declarar (espere o fim dele ou use self.declarar_fundo): " + comandos)
 
 
 def sem_efeitos_de_fundo(crew):
