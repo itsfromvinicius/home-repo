@@ -56,11 +56,7 @@ class SoNeon(test_leitor_vps.Base):
             [(c.args[0], c.args[2]) for c in chamado.call_args_list],
             [(neon.MODELO, "escritor"), (neon.MODELO, "revisor")],
         )
-        self.assertTrue(
-            all(
-                "São exemplos de foco, não uma ordem para sempre perguntar" in c.args[1] for c in chamado.call_args_list
-            )
-        )
+        self.assertTrue(all("não obriga a terminar em pergunta" in c.args[1] for c in chamado.call_args_list))
         [cartao] = json.loads((self.coleta / "rascunhos/2026-12-27.json").read_text())["sininho"]
         self.assertEqual(cartao["reply"], "My fixture kept the original count")
         self.assertEqual(cartao["quote"], "")
@@ -83,9 +79,10 @@ class SoNeon(test_leitor_vps.Base):
         self.assertFalse((self.coleta / "rascunhos").exists())
 
     def test_cota_acaba_entre_escritor_e_revisor_nao_guarda_nada(self):
+        respostas = [resposta(sugestao("ideia")), json.dumps({"pareceres": [parecer(0)]})]
         with (
             mock.patch.object(agy_contas, "espera", side_effect=[None, 12345]),
-            mock.patch.object(neon, "perguntar", return_value=resposta(sugestao("ideia"))) as chamado,
+            mock.patch.object(neon, "perguntar", side_effect=respostas) as chamado,
         ):
             with self.assertRaises(neon.SemCotaAgora):
                 rascunhos_x.rascunhar(self.persona, self.agora)

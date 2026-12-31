@@ -10,10 +10,10 @@ ESCRITOR, REVISOR = "escritor", "revisor"
 EXEMPLOS = 12
 POST_DO_DONO = re.compile(rf"https://x\.com/{re.escape(leitor_vps.DELE)}/status/[0-9]{{1,19}}", re.I)
 PISTAS_DE_VOZ = """Pistas editoriais, exemplos fictícios (não são fatos nem rascunhos do dono):
-“Parabéns pela mudança! Como foi? E o futuro?” → “O que você deixou de fazer na primeira semana?”
-“Então caiu tudo isso no mês” → “Essa queda é por rodada ou no mês inteiro?”
+Diante de elogio com várias perguntas vagas, prefira uma só: o que a pessoa abandonou logo no começo da mudança.
+Diante de queda sem período, vale saber se o número se refere a cada execução ou ao mês fechado.
 “Otimize seu fluxo” → “Qual etapa você tirou sem mudar o resultado?”
-São exemplos de foco, não uma ordem para sempre perguntar. Se a pessoa já deu o detalhe, responda primeiro.
+Isso mostra onde mirar e não obriga a terminar em pergunta. Quando o post já traz o dado, comece pela resposta.
 Se houver número, confira unidade e intervalo; não transforme dúvida em resultado. Releia a concordância e o sujeito,
 sem apagar gíria. Duas perguntas podem ser só piada ou comparação: são pista, não veto. Pergunta nenhuma
 substitui o que o dono tem de próprio para acrescentar.
