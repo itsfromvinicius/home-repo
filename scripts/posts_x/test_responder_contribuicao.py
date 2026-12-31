@@ -1,5 +1,4 @@
 import json
-import os
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -88,8 +87,9 @@ class Contribuicao(unittest.TestCase):
                 self.assertEqual({item["id"] for item in dados}, {"1", "2"})
                 self.assertEqual(_promovidos(dados), {})
 
-    @unittest.skipIf(os.geteuid() == 0, "root lê qualquer arquivo")
     def test_registro_sem_permissao_de_leitura_vira_zero_destaques(self):
-        dados = _dados([MOTIVO], estragar=lambda registro: registro.chmod(0))
+        with patch.object(responder.responder_contribuicao.guarda, "ler", side_effect=PermissionError) as ler:
+            dados = _dados([MOTIVO])
+        ler.assert_called_once()
         self.assertEqual([item["id"] for item in dados], ["1"])
         self.assertEqual(_promovidos(dados), {})
