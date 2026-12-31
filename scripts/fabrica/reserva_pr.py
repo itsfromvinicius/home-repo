@@ -114,7 +114,7 @@ def aplicar(cliente, evento, env, pr):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     if motivo := mudou(evento, pr, cliente.repositorio):
         return motivo
-    estado.na_pr(estado.gh, pr, destino)
+    estado.na_pr(estado.gh, pr, destino, motivo=env["MOTIVO"])
     if destino == estado.BLOQUEIO:
         print("Recusa vigente; chief: confira o log de admissão.")
         return None

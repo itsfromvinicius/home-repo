@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import estado
+from scripts.fabrica import estado, historico_paradas
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
@@ -123,7 +123,8 @@ def registrar(ambiente, pasta):
             motivo = "Correção do revisor em arquivo grave: aguarda conferência do chief."
             marcas = ler_pr(cliente, ambiente["PR_NUMBER"])["etiquetas"]
             estado.via_api(cliente.pedir, ambiente["PR_NUMBER"], marcas, estado.BLOQUEIO)
-            cliente.pedir("POST", f"{caminho}/comments", {"body": motivo})
+            corpo = motivo if marcas & historico_paradas.PARADAS else historico_paradas.da_fabrica("Parada", motivo)
+            cliente.pedir("POST", f"{caminho}/comments", {"body": corpo})
             return motivo
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:

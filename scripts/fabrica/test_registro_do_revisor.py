@@ -191,13 +191,11 @@ class Registro(unittest.TestCase):
             self.bloqueios = []
             self.rodar(left=OUTRO)
         self.assertEqual([], self.publicados)
-        self.assertEqual(
-            [
-                ("issues/12/labels", {"labels": ["agent:blocked"]}),
-                ("issues/12/comments", {"body": "Correção do revisor em arquivo grave: aguarda conferência do chief."}),
-            ],
-            self.bloqueios,
-        )
+        rotulo, (rota, comentario) = self.bloqueios
+        self.assertEqual(rotulo, ("issues/12/labels", {"labels": ["agent:blocked"]}))
+        self.assertEqual(rota, "issues/12/comments")
+        self.assertIn("Parada ·", comentario["body"])
+        self.assertIn("Correção do revisor em arquivo grave: aguarda conferência do chief.", comentario["body"])
 
     def test_commit_depois_do_conserto_invalida_o_parecer(self):
         self.head = "d" * 40

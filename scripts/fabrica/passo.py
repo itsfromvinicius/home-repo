@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, estado, laco, paradas, porteiro
+from scripts.fabrica import entrada, estado, historico_paradas, laco, paradas, porteiro
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -421,6 +421,7 @@ def main(env):
     acao = env.get("ACAO")
     if not acao:
         return continuar(cliente, env["BRANCH"], env["FLUXO"].split("/")[-1], env)
+    historico_paradas.completar(cliente, env)
     if acao == "unlabeled" and env["ETIQUETA"] not in paradas.PARADAS:
         acao = "retomar"
     if acao == "synchronize":

@@ -12,11 +12,14 @@ class Plataforma(GitHub):
         self.comentarios = []
         self.escritas = []
         self.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
+        self.eventos[0]["created_at"] = "2025-01-01T00:00:00Z"
         self.rotular(paradas.BLOQUEIO)
 
     def rotular(self, nome):
         self.pr["labels"] = [dict(name=nome)]
-        self.eventos.append(dict(id=len(self.eventos) + 1, event="labeled", label=dict(name=nome)))
+        numero = len(self.eventos) + 1
+        hora = f"2025-01-01T00:00:{numero:02d}Z"
+        self.eventos.append(dict(id=numero, event="labeled", label=dict(name=nome), created_at=hora))
 
     def todas(self, caminho):
         if caminho == "issues/12/comments":
@@ -76,7 +79,10 @@ class Desbloqueio(unittest.TestCase):
         self.api.execucoes["agent-review.yml"] = ["success", "success"]
         self.api.pr["labels"] = []
         with patch.object(passo, "merge_puro", return_value=False):
-            self.assertEqual(self.rodar("agenda"), ["pr", "edit", "12", "--add-label", paradas.BLOQUEIO])
+            chamadas = self.rodar("agenda")
+            self.assertEqual(chamadas[:5], ["pr", "edit", "12", "--add-label", paradas.BLOQUEIO])
+            self.assertEqual(chamadas[5:-1], ["pr", "comment", "12", "--body"])
+            self.assertIn("teto de rodadas", chamadas[-1])
         self.api.rotular(paradas.BLOQUEIO)
         for acao in ("labeled", "agenda"):
             self.assertFalse(self.rodar(acao))
@@ -266,11 +272,15 @@ class Desbloqueio(unittest.TestCase):
         self.conferir("espera decisão", "dono")
 
     def test_conflito_do_atualizador_mantem_recibo_sem_empilhar(self):
-        with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh") as gh:
+        with (
+            patch.object(atualiza_pr, "Cliente", return_value=self.api),
+            patch.object(atualiza_pr, "gh") as gh,
+        ):
             self.api.rotular("agent:in-progress")
             atualiza_pr.bloquear(12, HEAD, VELHO)
             gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:blocked")
-            gh.assert_called_with("pr", "edit", "12", "--remove-label", "agent:in-progress")
+            gh.assert_any_call("pr", "edit", "12", "--remove-label", "agent:in-progress")
+            self.assertIn("falha ao atualizar o ramo", gh.call_args.args[-1])
             self.api.rotular(paradas.BLOQUEIO)
         self.api.pr["mergeable"] = False
         self.rodar()

@@ -41,7 +41,9 @@ class Reserva(unittest.TestCase):
         self.pedir(REVIEW)
 
     def gh(self, *args):
-        if args[3] == "--disable-auto":
+        if args[1] == "comment":
+            self.api.pedir("POST", f"issues/{args[2]}/comments", {"body": args[-1]})
+        elif args[3] == "--disable-auto":
             self.pr["auto_merge"] = None
             self.api.efeitos.append(args)
         elif args[3] == "--remove-label":
@@ -125,14 +127,19 @@ class AvisoAtrasado(Reserva):
             self.assertIn("teto de rodadas", motivo)
             self.env.update(LIBERADO="", MOTIVO=motivo)
             self.assertEqual(self.executar(), "")
-            self.assertEqual(self.api.recursos["labels"], [dict(name=estado.BLOQUEIO, color="B60205")])
+            self.assertEqual(
+                self.api.recursos["labels"],
+                [dict(name=estado.BLOQUEIO, color="B60205")],
+            )
             self.assertFalse(self.pr["auto_merge"])
             self.assertEqual(self.pr["labels"], [dict(name=estado.BLOQUEIO)])
-            self.assertFalse(self.api.recursos["issues/12/comments"])
+            (registro,) = self.api.recursos["issues/12/comments"]
+            self.assertIn(motivo, registro["body"])
             for acao in ("agenda", "labeled", "agenda"):
                 passo.automatico(self.api, 12, acao, HEAD)
-                self.assertEqual(len(self.api.recursos["issues/12/comments"]), 1)
-                aviso = self.api.recursos["issues/12/comments"][0]
+                anterior, aviso = self.api.recursos["issues/12/comments"]
+                self.assertEqual(anterior, registro)
+                self.assertIn("Parada ·", anterior["body"])
                 for trecho in ("Estado da PR", motivo, "Quem resolve: chief", HEAD):
                     self.assertIn(trecho, aviso["body"])
 

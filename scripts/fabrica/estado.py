@@ -1,5 +1,8 @@
+import logging
 import subprocess
 import sys
+
+from scripts.fabrica import historico_paradas as historico
 
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
@@ -41,9 +44,26 @@ def editar(gh, tipo, numero):
     return escrever
 
 
-def na_pr(gh, pr, novo, *, conflito=False):
+def registrar(gh, numero, acao, motivo):
+    try:
+        gh("pr", "comment", str(numero), "--body", historico.da_fabrica(acao, motivo))
+    except (subprocess.CalledProcessError, SystemExit, OSError) as erro:
+        logging.warning("Não gravei %s na PR #%s: %s", acao, numero, erro)
+
+
+def na_pr(gh, pr, novo, *, motivo="a execução falhou"):
     atuais = {item["name"] for item in pr["labels"]}
-    return trocar(atuais, novo, editar(gh, "pr", pr["number"]), conflito=conflito)
+    final = trocar(atuais, novo, editar(gh, "pr", pr["number"]))
+    if final in historico.PARADAS and not atuais & historico.PARADAS:
+        registrar(gh, pr["number"], "Parada", motivo)
+    return final
+
+
+def reservar_conflito(gh, pr):
+    atuais = {item["name"] for item in pr["labels"]}
+    final = trocar(atuais, ATIVA, editar(gh, "pr", pr["number"]), conflito=True)
+    if final == ATIVA and BLOQUEIO in atuais:
+        registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
 
 
 def via_api(pedir, numero, atuais, novo):
@@ -75,11 +95,17 @@ def finalizar(numero, head):
     atuais = ler(gh, "pr", numero)
     if ATIVA not in atuais:
         return
-    escrever = editar(gh, "pr", numero)
     if head and gh("pr", "view", numero, "--json", "headRefOid", "--jq", ".headRefOid").strip() != head:
-        escrever(False, ATIVA)
+        editar(gh, "pr", numero)(False, ATIVA)
     else:
-        trocar(atuais, BLOQUEIO, escrever)
+        aplicar("pr", numero, atuais, BLOQUEIO)
+
+
+def aplicar(tipo, numero, atuais, novo):
+    final = trocar(atuais, novo, editar(gh, tipo, numero))
+    if tipo == "pr" and final in historico.PARADAS and not atuais & historico.PARADAS:
+        registrar(gh, numero, "Parada", "a execução falhou" if final == BLOQUEIO else "espera decisão")
+    return final
 
 
 def main(tipo, numero, novo, *retirar):
@@ -90,13 +116,13 @@ def main(tipo, numero, novo, *retirar):
         if armado.strip() == "true":
             gh("pr", "merge", numero, "--disable-auto")
     atuais = ler(gh, tipo, numero)
-    escrever = editar(gh, tipo, numero)
     if novo == "retirar":
+        escrever = editar(gh, tipo, numero)
         for nome in retirar:
             if nome in atuais and nome in ESTADOS - {PESSOA, BLOQUEIO}:
                 escrever(False, nome)
         return
-    final = trocar(atuais, novo, escrever)
+    final = aplicar(tipo, numero, atuais, novo)
     if novo != final and novo not in {PESSOA, BLOQUEIO}:
         raise SystemExit(f"parada mantida: {final}")
 
