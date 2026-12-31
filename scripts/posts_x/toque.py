@@ -10,7 +10,7 @@ ROTULOS = {"api": "Postar pela API", "site": "Postar pelo robô"}
 PROVADO = "PROVADO-site"
 PROVAS = {"texto", "imagem", "thread"}
 FORA = ("publicado", "enviando", "duvida")
-TOPO = """<style>.t{{white-space:pre-wrap;border-left:3px solid #888;padding-left:12px}}img{{max-width:100%;border-radius:8px}}
+TOPO = """<style>.t{{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #888;padding-left:12px}}img{{max-width:100%;border-radius:8px}}
 section{{border-top:1px solid #888;margin-top:24px}}.a{{font-size:19px;font-weight:600}}</style>
 <h1>Postar no X como @fromvinicius</h1>
 <p><b>O que é:</b> os posts que você aprovou, exatamente como vão sair.</p>

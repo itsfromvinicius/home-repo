@@ -224,7 +224,8 @@ class Visibilidade(ComDiario, Tela):
         dados["posts"][0]["estado"] = "aprovado"
         revisar.gravar(self.pasta, dados)
         imagem = NOTA | {"evento": "i", "texto": "", "imagens": ["f.png"], "hora": LIDA["hora"]}
-        self.gravar(LIDA, NOTA | {"texto": "Nota numérica", "hora": LIDA["hora"]}, MANUAL, imagem)
+        longa = NOTA | {"evento": "l", "texto": "https://exemplo.test/" + "a" * 120, "hora": LIDA["hora"]}
+        self.gravar(LIDA, NOTA | {"texto": "Nota numérica", "hora": LIDA["hora"]}, MANUAL, imagem, longa)
         self.pagina.goto(f"http://127.0.0.1:{self.servidor.server_port}/postar")
         self.pagina.get_by_role("button", name="Postar pela API").scroll_into_view_if_needed()
         self.foto("barra-postar")
@@ -233,7 +234,8 @@ class Visibilidade(ComDiario, Tela):
             nota = self.pagina.get_by_text(texto)
             nota.wait_for(state="visible")
             self.assertLess(nota.bounding_box()["y"], botao["y"])
-        self.assertLessEqual(self.pagina.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        largura = self.pagina.evaluate("document.documentElement.scrollWidth")
+        self.assertLessEqual(largura, self.APARELHO["viewport"]["width"])
 
     def test_nota_so_com_imagem_nao_fica_vazia(self):
         self.gravar(LIDA, NOTA | {"texto": "", "imagens": ["f.png"]})
