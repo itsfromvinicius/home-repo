@@ -22,14 +22,14 @@ class Gh:
     def __init__(self, listas=None, **extras):
         self.listas, self.logs, self.prs = listas or {}, extras.get("logs", {}), extras.get("prs", {})
         self.ilegiveis, self.pedidos = extras.get("ilegiveis", ()), []
-        self.comentarios = extras.get("comentarios", [])
+        self.comentarios, self.revisoes = extras.get("comentarios", []), extras.get("revisoes", [])
 
     def __call__(self, *args):
         self.pedidos.append(args)
         if args[:2] == ("run", "list"):
             return json.dumps(self.listas.get(args[3], []))
         if args[0] == "api":
-            return json.dumps([self.comentarios if "/comments" in args[1] else []])
+            return json.dumps([self.comentarios if "/comments" in args[1] else self.revisoes])
         if args[0] == "pr":
             chave = args[3] if args[1] == "list" else args[2]
             achada = self.prs.get(chave)
@@ -84,9 +84,11 @@ class Levantamento(unittest.TestCase):
 
     def test_pergunta_aberta_pela_revisao_tambem_conta(self):
         parecer = "Veredito: FINDINGS\nHead: abc1234\nMuda o produto: sim\nExige pessoa: sim"
-        comentario = {"body": parecer, "author_association": "OWNER", "created_at": "2026-12-30T00:00:00Z"}
-        gh = um_fluxo(execucao(1), prs={"pi/a": pr()}, comentarios=[comentario])
-        self.assertEqual([d.DECISAO], self.causas(gh))
+        registro = {"body": parecer, "author_association": "OWNER"}
+        for onde, quando in (("comentarios", "created_at"), ("revisoes", "submitted_at")):
+            with self.subTest(onde):
+                lido = {onde: [{**registro, quando: "2026-12-30T00:00:00Z"}]}
+                self.assertEqual([d.DECISAO], self.causas(um_fluxo(execucao(1), prs={"pi/a": pr()}, **lido)))
 
     def test_pr_sem_pergunta_segue_o_destino_do_log(self):
         for caso in (pr(), pr("Door: two-way\nDoor: one-way"), dict(pr(), body=None)):
