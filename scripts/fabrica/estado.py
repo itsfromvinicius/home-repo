@@ -70,7 +70,7 @@ def reservar_conflito(gh, pr):
         registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
 
 
-def via_api(pedir, numero, atuais, novo):
+def por_api(pedir, numero):
     rota = f"issues/{numero}/labels"
 
     def escrever(adicionar, nome):
@@ -79,7 +79,11 @@ def via_api(pedir, numero, atuais, novo):
         else:
             pedir("DELETE", f"{rota}/{nome}")
 
-    return trocar(atuais, novo, escrever)
+    return escrever
+
+
+def via_api(pedir, numero, atuais, novo):
+    return trocar(atuais, novo, por_api(pedir, numero))
 
 
 def gh(*args):

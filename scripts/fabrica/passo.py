@@ -1,11 +1,22 @@
 import collections
 import os
 import subprocess
-import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from scripts.fabrica import atualiza_aviso, entrada, estado, historico_paradas, laco, paradas, porteiro, rigor, travas
+from scripts.fabrica import (
+    atualiza_aviso,
+    entrada,
+    estado,
+    historico_paradas,
+    laco,
+    paradas,
+    porteiro,
+    rigor,
+    travas,
+    vermelho,
+)
+from scripts.fabrica.puro import merge_puro
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -60,24 +71,6 @@ def pr_do_ramo(cliente, ramo):
     return abertas[0]["number"]
 
 
-def merge_puro(pr, anterior):
-    head = pr["head"]["sha"]
-    base = pr["base"].get("sha")
-    if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (head, anterior, base)):
-        return False
-
-    def git(*args):
-        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
-
-    try:
-        git("fetch", "--no-tags", "--no-recurse-submodules", "origin", f"refs/pull/{int(pr['number'])}/head")
-        if git("show", "-s", "--format=%P", head) != f"{anterior} {base}":
-            return False
-        return git("merge-tree", "--write-tree", anterior, base) == git("show", "-s", "--format=%T", head)
-    except subprocess.CalledProcessError:
-        return False
-
-
 def desarmar(pr, motivo):
     print(f"#{pr['number']}: {motivo}")
     if pr["auto_merge"]:
@@ -94,7 +87,7 @@ def decidir(pr, dados, acao):
     if not ruim and not entrada.clean(registros, head, dados["autor"]):
         return "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros)
-    if motivo := veto(proposta, do_head_de(todos, head)):
+    if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.conserta(dados, ruim)):
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
         conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
@@ -301,8 +294,9 @@ def travar(cliente, pr, dados, pedido):
     segunda = False
     julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
     prova = isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA
-    motivo = julgado and (rigor.pede_pessoa(dados["registros"], dados["head"]) or (prova and pedido.motivo))
-    if motivo and travas.exige_caminho_rigoroso(cliente, pr, dados):
+    pessoa, antes = rigor.trava(dados, pedido, julgado)
+    motivo = pessoa or (prova and pedido.motivo)
+    if motivo and (antes or travas.exige_caminho_rigoroso(cliente, pr, dados)):
         pedido = Bloqueio(motivo)
     elif pedido == "mesclar":
         pedido = travas.na_mescla(cliente, pr, dados)
@@ -321,12 +315,15 @@ def bloquear(cliente, pr, motivo, acao):
 
 
 def concluir(cliente, pr, dados, acao):
-    pedido, segunda = travar(cliente, pr, dados, decidir(pr, dados, acao))
+    decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
+    pedido, segunda = travar(cliente, pr, dados, decidido)
     alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
     if isinstance(pedido, Bloqueio):
         return bloquear(cliente, pr, pedido.motivo, acao)
     if isinstance(pedido, paradas.Aviso):
         desarmar(pr, pedido.motivo)
+        if pedido.gravado:
+            estado.na_pr(exigir, pr, pedido.etiqueta, motivo=pedido.motivo)
         return paradas.comentar(alvo, pedido)
     if pedido != "mesclar":
         desarmar(pr, "falta uma trava neste head")

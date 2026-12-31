@@ -38,13 +38,7 @@ class Preparo(unittest.TestCase):
             comandos.extend(linha.strip() for linha in linhas if linha != "|")
         self.assertEqual(
             [
-                "set -euo pipefail",
-                "programa=scripts/fabrica/selar.py",
-                'if [ ! -f "$programa" ]; then',
-                'programa="$RUNNER_TEMP/selar-transicao.py"',
-                'git show "$HEAD_SHA:scripts/fabrica/selar.py" > "$programa"',
-                "fi",
-                'python3 -I "$programa" HEAD',
+                "python3 -I scripts/fabrica/selar.py HEAD",
                 "python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt"
                 " -r scripts/video/requirements-montar.txt",
                 "npm ci --ignore-scripts --prefix scripts/freios",

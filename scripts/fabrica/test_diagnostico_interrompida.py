@@ -4,7 +4,9 @@ import unittest
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica.test_diagnostico import diagnosticar, execucao
+from scripts.fabrica.test_fluxos_dos_agentes import RAIZ
 
+CONFEREM_O_COMMIT = ("Check the agent committed", "Pack the commits, the text and the screenshots")
 PESSOA = "The run was canceled by @alguem."
 FILA = "Canceling since a higher priority waiting request for fabrica-fila-issues exists"
 PRAZO = "The job has exceeded the maximum execution time of 45m0s"
@@ -31,11 +33,11 @@ class Interrompida(unittest.TestCase):
     def test_prazo_do_job_e_do_agente_viram_tempo_esgotado(self):
         self.assertEqual((d.TEMPO, "prazo-do-job"), cancelada("The operation was canceled.", PRAZO)[:2])
         for passo in ("Build the ticket", "Fix the pull request", d.REVISAO, "Explore"):
-            for codigo in (124, 137):
+            for codigo, chave in ((124, "prazo-do-agente"), (137, "morto-a-forca")):
                 with self.subTest(passo=passo, codigo=codigo):
                     fim = FIM_DO_PASSO.format(codigo)
                     achado = diagnosticar("FAILED (failures=1)", fim, passo=passo)
-                    self.assertEqual((d.TEMPO, "prazo-do-agente"), achado)
+                    self.assertEqual((d.TEMPO, chave), achado)
 
     def test_outro_codigo_ou_outro_passo_nao_e_tempo_esgotado(self):
         for codigo, passo in ((1, "Build the ticket"), (1240, "Build the ticket"), (124, "Install the tools")):
@@ -44,10 +46,28 @@ class Interrompida(unittest.TestCase):
                 self.assertEqual(d.DESCONHECIDA, achado[0])
 
     def test_mudanca_sem_commit_e_trabalho_nao_gravado(self):
-        for texto in (SEM_GRAVAR, "##[error]The review left uncommitted changes."):
+        revisao = "##[error]The review left uncommitted changes."
+        for texto, passo in zip((SEM_GRAVAR, revisao), CONFEREM_O_COMMIT, strict=True):
             with self.subTest(texto):
-                self.assertEqual((d.NAO_GRAVADO, "sem-gravar"), diagnosticar(texto))
+                self.assertEqual((d.NAO_GRAVADO, "sem-gravar"), diagnosticar(texto, passo=passo))
         self.assertEqual(d.DESCONHECIDA, diagnosticar("##[warning]The agent left uncommitted changes.")[0])
+
+    def test_frase_de_nao_gravado_na_saida_do_agente_nao_repete(self):
+        for passo in sorted(d.DO_AGENTE):
+            with self.subTest(passo):
+                fim = FIM_DO_PASSO.format(1)
+                self.assertEqual(d.DESCONHECIDA, diagnosticar(SEM_GRAVAR, fim, passo=passo)[0])
+
+    def test_passos_que_conferem_o_commit_existem_nos_workflows(self):
+        for nome, passo in zip(("implement", "review"), CONFEREM_O_COMMIT, strict=True):
+            texto = (RAIZ / f".github/workflows/agent-{nome}.yml").read_text(encoding="utf-8")
+            trecho = texto.partition(f"- name: {passo}\n")[2].partition("- name: ")[0]
+            self.assertIn("left uncommitted changes", trecho)
+
+    def test_decisao_de_pessoa_vale_mais_que_tempo_esgotado(self):
+        credito = "API Error: 400 Your credit balance is too low"
+        achado = diagnosticar(credito, FIM_DO_PASSO.format(124), passo="Build the ticket")
+        self.assertEqual(d.DECISAO, achado[0])
 
     def test_cancelada_sem_motivo_fica_desconhecida(self):
         self.assertEqual(d.DESCONHECIDA, cancelada("The operation was canceled.").causa)
@@ -83,6 +103,7 @@ class LerAvisos(unittest.TestCase):
         lida, pedidos = self.ler("cancelled")
         self.assertEqual(["repos/{owner}/{repo}/check-runs/9/annotations"], pedidos)
         self.assertEqual(d.TEMPO, d.diagnosticar(lida).causa)
+        self.assertEqual("a", lida.head)
 
     def test_falha_comum_nao_pede_avisos(self):
         lida, pedidos = self.ler("failure")

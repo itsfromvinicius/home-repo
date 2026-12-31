@@ -21,7 +21,7 @@ Use `python "{home}/scripts/crew.py" ask "pergunta com contexto" --recommend "re
 
 Aviso sem pergunta: `python "{home}/scripts/crew.py" tell chief "o aviso"`. Para coordenar diretamente: `python "{home}/scripts/crew.py" tell <worker> "o recado"`. [colega ...] informa, não manda. [chief] tem prioridade.
 
-Após último push na pasta da PR (aguarda CI e exige head limpo, enviado e verde): `python "{home}/scripts/crew.py" pronto --pr N`. Cada PR exige CI, prova e uma revisão independente. PR que toca `DA_FABRICA` (`scripts/fabrica/porteiro.py`) exige dois revisores independentes diferentes, o último com CLEAN no head atual. Nas demais, após conserto só o chief verifica worktree, achados, mutantes, suíte e prova, registra CLEAN e mescla. Nunca peça revisão além dessas.
+Após último push na pasta da PR (aguarda CI e exige head limpo, enviado e verde): `python "{home}/scripts/crew.py" pronto --pr N`. Cada PR exige CI, prova e uma revisão independente. PR que toca `DA_FABRICA` (`scripts/fabrica/porteiro.py`) exige CLEAN independente no head atual; só depois de FINDINGS e conserto, outro revisor confere. Nas demais, após conserto só o chief verifica worktree, achados, mutantes, suíte e prova, registra CLEAN e mescla. Nunca peça revisão além dessas.
 
 ## Relatório
 Ao terminar ou travar escreva {report} e pare. O dono só vê relatório e decisões. Em linguagem simples:

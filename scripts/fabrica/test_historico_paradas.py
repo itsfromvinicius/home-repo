@@ -1,11 +1,13 @@
 import datetime as dt
 import unittest
+from http.client import IncompleteRead
 from unittest.mock import Mock, call, patch
 
 from scripts.fabrica import atualiza_pr, estado, paradas, resgate
 from scripts.fabrica import historico_paradas as historico
 from scripts.fabrica.simulador import Simulador
 from scripts.fabrica.test_resgate import INICIO, evento
+from scripts.freios.github_api import ErroDoGitHub
 
 BLOQUEIO = estado.BLOQUEIO
 PESSOA = estado.PESSOA
@@ -86,6 +88,13 @@ class Atribuicao(unittest.TestCase):
             api = Mock()
             historico.completar(api, dict(LIGADA=ligada, ACAO=acao, ETIQUETA=etiqueta, PR="1"))
             self.assertEqual(api.mock_calls, [])
+
+    def test_rede_que_cai_no_historico_nao_derruba_o_passo(self):
+        env = dict(LIGADA="true", ACAO="unlabeled", ETIQUETA=BLOQUEIO, PR="1")
+        for erro in (TimeoutError("lento"), ConnectionResetError(), IncompleteRead(b""), ErroDoGitHub("502")):
+            with self.subTest(erro=erro), self.assertLogs(level="WARNING") as avisos:
+                historico.completar(Mock(todas=Mock(side_effect=erro)), env)
+                self.assertIn("Não conferi o histórico da PR #1", avisos.output[0])
 
     def test_completa_so_lacunas_das_ultimas_24h_sem_repetir(self):
         eventos = [evento(-1), evento(0, acao="unlabeled"), evento(100), evento(200, acao="unlabeled"), evento(300)]

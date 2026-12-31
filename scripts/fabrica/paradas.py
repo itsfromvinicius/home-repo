@@ -41,7 +41,13 @@ class Aviso(NamedTuple):
     gravado: bool = False
 
 
-FALHA = Aviso("a execução falhou", "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
+CONFIRA = "Veja a causa no comentário da execução; se não houver, confira o log e encaminhe o conserto."
+FALHA = Aviso("a execução falhou", "chief", CONFIRA)
+ACOES = {
+    "teto de rodadas": "Leia o último parecer e conserte à mão no ramo; o robô não abre outra rodada.",
+    "o registro de revisão diz Exige pessoa": "Leve a pergunta do parecer ao dono e registre a resposta neste commit.",
+    "o veredito deste commit": "Peça ao revisor um registro com Veredito CLEAN ou FINDINGS neste commit.",
+}
 
 
 def pendencia(alvo, pr, dados):
@@ -201,6 +207,10 @@ def anotar_checks(alvo):
         alvo.cliente.pedir("PATCH", f"issues/comments/{anterior['id']}", {"body": texto})
 
 
+def acao_de(motivo):
+    return next((acao for inicio, acao in ACOES.items() if motivo.startswith(inicio)), CONFIRA)
+
+
 def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
     cliente, numero, head, exigir = alvo
     pr = cliente.pedir("GET", f"pulls/{numero}")
@@ -211,7 +221,7 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
     if etiqueta == PESSOA:
         aviso = Aviso("espera decisão", "dono", motivo, PESSOA)
     else:
-        aviso = Aviso(motivo, "chief", "Confira o log e encaminhe o conserto ou a revisão manual.")
+        aviso = Aviso(motivo, "chief", acao_de(motivo))
     estado.na_pr(exigir, pr, etiqueta, motivo=aviso.motivo)
     comentar(alvo, aviso._replace(gravado=gravado), tecnica=etiqueta == BLOQUEIO)
 

@@ -120,28 +120,23 @@ jobs:
             .sandcastle/package-lock.json
             scripts/freios/package-lock.json
 
-      - name: Install dependencies
-        run: |
-          python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
-          npm ci --ignore-scripts --prefix scripts/freios
-          git config core.hooksPath .githooks
-
       - name: Take the factory's own scripts from the base
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fabrica"
-          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/mutar scripts/observabilidade | tar -x -C "$RUNNER_TEMP/fabrica"
+          git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/mutar scripts/observabilidade scripts/video/requirements-montar.txt | tar -x -C "$RUNNER_TEMP/fabrica"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
 
-      - name: Keep a copy of the factory's scripts that the agent cannot change (head preparer only while the base has none)
+      - name: Keep a copy of the factory's scripts that the agent cannot change
+        run: python3 -I "$RUNNER_TEMP/fabrica/scripts/fabrica/selar.py" "origin/$BASE_REF"
+
+      - name: Install the base's dependencies
         run: |
           set -euo pipefail
-          programa="$RUNNER_TEMP/fabrica/scripts/fabrica/selar.py"
-          if [ ! -f "$programa" ]; then
-            programa="$RUNNER_TEMP/selar-transicao.py"
-            git show "HEAD:scripts/fabrica/selar.py" > "$programa"
-          fi
-          python3 -I "$programa" "origin/$BASE_REF"
+          python -I -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/fabrica/scripts/freios/requirements.txt" -r "$RUNNER_TEMP/fabrica/scripts/video/requirements-montar.txt"
+          npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/scripts/freios"
+          cp -R "$RUNNER_TEMP/fabrica/scripts/freios/node_modules" scripts/freios/
+          git config core.hooksPath .githooks
 
       - name: Install the mutation tools
         continue-on-error: true

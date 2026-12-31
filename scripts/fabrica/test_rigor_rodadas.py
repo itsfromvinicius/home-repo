@@ -18,32 +18,40 @@ def alvo_de(api):
 
 ANTIGA_COM_ACHADO = base.oficial(1, head=VELHO, achado=ACHADO)
 NAO_BASTAM = {
-    "uma só": [base.oficial(1)],
+    "nenhuma": [],
+    "limpa em head antigo": [base.oficial(1, head=VELHO)],
+    "duas limpas em head antigo": [base.oficial(1, head=VELHO), base.oficial(2, head=VELHO)],
     "achado antigo e nenhuma no head": [ANTIGA_COM_ACHADO, base.oficial(2, head=VELHO)],
     "a mais recente não é do head": [base.oficial(1), base.oficial(2, head=VELHO)],
-    "o mesmo revisor": [base.oficial(1, head=VELHO, achado=ACHADO), base.oficial(1)],
-    "chief": [base.oficial(1), assinada("chief")],
-    "worker chief": [base.oficial(1), assinada("worker chief")],
-    "implementador": [base.oficial(1), assinada("agent-implement")],
-    "conserto do robô": [base.oficial(1), assinada("agent-implement-pr (execução 9)")],
-    "quem abriu a PR": [base.oficial(1), assinada("dono")],
-    "registro do sim": [base.oficial(1), base.com_sim()],
-    "um registro com dois revisores": [assinada("um\nRevisor: dois")],
-    "chief na segunda linha de revisor": [base.oficial(1), assinada("outro\nRevisor: chief")],
-    "a última olhou um head que não é o atual": [base.oficial(1), base.oficial(2, head="f" * 40)],
+    "quem achou aprova o conserto": [ANTIGA_COM_ACHADO, base.oficial(1)],
+    "o primeiro que achou volta depois do segundo": [
+        ANTIGA_COM_ACHADO,
+        base.oficial(2, head=VELHO, achado=ACHADO),
+        base.oficial(1),
+    ],
+    "limpa e depois achado no mesmo head": [base.oficial(1), base.oficial(2, achado=ACHADO)],
+    "limpa e depois achado do mesmo revisor": [base.oficial(1), base.oficial(1, achado=ACHADO)],
     "achado depois de dois limpos": [base.oficial(1), base.oficial(2), base.oficial(3, achado=ACHADO)],
+    "chief": [assinada("chief")],
+    "worker chief": [assinada("worker chief")],
+    "implementador": [assinada("agent-implement")],
+    "conserto do robô": [assinada("agent-implement-pr (execução 9)")],
+    "quem abriu a PR": [assinada("dono")],
+    "só o registro do sim": [base.com_sim()],
+    "chief na segunda linha de revisor": [assinada("outro\nRevisor: chief")],
+    "achado e o chief aprova": [ANTIGA_COM_ACHADO, assinada("chief")],
 }
 BASTAM = {
+    "uma só": [base.oficial(1)],
     "duas no mesmo head": [base.oficial(1), base.oficial(2)],
+    "limpa antiga e o mesmo revisor na ponta": [base.oficial(1, head=VELHO), base.oficial(1)],
     "achado, conserto e outro revisor": [ANTIGA_COM_ACHADO, base.oficial(2)],
-    "o chief depois não apaga": [base.oficial(1), base.oficial(2), assinada("chief", 3)],
-    "três revisores": [base.oficial(1), base.oficial(2), base.oficial(3)],
-    "só a última vale": [base.oficial(1, head=VELHO), base.oficial(2, head=VELHO), base.oficial(3)],
+    "o chief depois não apaga": [base.oficial(1), assinada("chief", 3)],
 }
 
 
 class Sequencia(base.Caminho):
-    def test_o_laco_so_mescla_com_duas_independentes(self):
+    def test_o_laco_so_mescla_com_independente_limpa_na_ponta(self):
         for casos, mescla in ((NAO_BASTAM, False), (BASTAM, True)):
             for nome, revisoes in casos.items():
                 with self.subTest(nome):
@@ -56,14 +64,19 @@ class Sequencia(base.Caminho):
             for nome, revisoes in casos.items():
                 with self.subTest(nome):
                     registros = corpos_em_ordem(revisoes)
-                    conta = rigor.falta_da_segunda(registros, [base.DA_FABRICA], HEAD, "dono")
+                    conta = rigor.falta_independente(registros, [base.DA_FABRICA], HEAD, "dono")
                     self.assertEqual(falta, conta)
 
-    def test_admissao_pede_a_segunda_e_aceita_a_sequencia(self):
+    def test_limpa_de_outro_head_nunca_conta(self):
+        registros = corpos_em_ordem([base.oficial(1)])
+        for ponta in ("0" * 40, "f" * 40):
+            self.assertTrue(rigor.falta_independente(registros, [base.DA_FABRICA], ponta, "dono"))
+
+    def test_admissao_aceita_uma_limpa_e_recusa_quem_achou(self):
         api = base.Protegida(base.DA_FABRICA)
         casos = (
-            ([base.oficial(1)], False),
-            ([base.oficial(1), base.oficial(2)], True),
+            ([base.oficial(1)], True),
+            (NAO_BASTAM["quem achou aprova o conserto"], False),
             (BASTAM["achado, conserto e outro revisor"], True),
         )
         for revisoes, limpa in casos:
@@ -123,7 +136,7 @@ class Parada(base.Caminho):
         for rodadas, acao in ((["success"], "peça agent:review"), (["success", "success"], "leve ao dono")):
             with self.subTest(rodadas=len(rodadas)):
                 api = base.Protegida(base.DA_FABRICA)
-                api.revisoes = [base.oficial(achado=ACHADO)]
+                api.revisoes = [base.oficial(achado=ACHADO.replace("scripts/x.py", "scripts/freios/x.py"))]
                 api.execucoes["agent-review.yml"] = rodadas
                 self.rodar(api)
                 self.assertIn(acao, self.parada(api))
@@ -186,13 +199,17 @@ class Parada(base.Caminho):
         self.assertNotIn(base.ARMA, self.rodar(api))
         self.assertIn("link simbólico", self.parada(api))
 
-    def test_achado_na_segunda_chama_o_chief_com_o_motivo(self):
-        api = base.Protegida(base.DA_FABRICA)
-        api.revisoes = [base.oficial(1, head=VELHO), base.oficial(2, achado=ACHADO)]
-        self.assertEqual([], self.etiquetas(self.rodar(api)))
-        aviso = self.parada(api)
-        self.assertIn("revisão com achados", aviso)
-        self.assertIn("Quem resolve: chief", aviso)
+    def test_achado_depois_do_conserto_volta_ao_robo_ate_o_teto(self):
+        voltas = {"agent-review.yml": ["success", "success"], "agent-implement-pr.yml": ["success"]}
+        for execucoes, pedido in (({}, "agent:implement"), (voltas, "agent:blocked")):
+            with self.subTest(pedido):
+                api = base.Protegida(base.DA_FABRICA)
+                api.revisoes = [base.oficial(1, head=VELHO, achado=ACHADO), base.oficial(2, achado=ACHADO)]
+                api.execucoes.update(execucoes)
+                self.assertEqual([pedido], self.etiquetas(self.rodar(api)))
+                if execucoes:
+                    self.assertIn("teto de rodadas", self.parada(api))
+                    self.assertIn("Quem resolve: chief", self.parada(api))
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):
         for modo, cortada, bloqueia in (

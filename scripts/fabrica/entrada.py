@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-from scripts.fabrica import achado, divisao, estado, laco, porteiro, rigor, selecao
+from scripts.fabrica import achado, divisao, estado, laco, porteiro, recibo, rigor, selecao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -141,13 +141,13 @@ def encerradas(cliente, pr, fluxo):
     return runs
 
 
-def execucoes(cliente, fluxo, ramo, atual=None):
+def execucoes(cliente, fluxo, ramo, fora=()):
     caminho = historico(fluxo, ramo)
     rodadas, pagina = [], 1
     while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
         for uma in lote:
-            if str(uma.get("id")) != atual and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota), uso="pr"):
+            if str(uma.get("id")) not in fora and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota), uso="pr"):
                 rodadas.append(uma.get("head_sha"))
             if len(rodadas) >= laco.VOLTAS:
                 return rodadas
@@ -161,9 +161,17 @@ REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
 
 
 def teto_da_pr(cliente, pr, pedido, atual):
+    motivo = teto_sem(cliente, pr, pedido, (atual, {atual}))
+    if motivo and (perdoadas := recibo.perdoadas(cliente, pr["number"])):
+        return teto_sem(cliente, pr, pedido, (atual, {atual, *perdoadas}))
+    return motivo
+
+
+def teto_sem(cliente, pr, pedido, descontos):
+    atual, fora = descontos
     ramo = pr["head"]["ref"]
-    revisoes = execucoes(cliente, "agent-review.yml", ramo, atual)
-    consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, atual)
+    revisoes = execucoes(cliente, "agent-review.yml", ramo, fora)
+    consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, fora)
     if pedido == "agent:review":
         if atual is None and pr["head"]["sha"] in revisoes:
             return REPETIDA
@@ -186,7 +194,7 @@ def revisada(repo, pr):
         return False
     arquivos = paginas(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100")
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    return not rigor.falta_da_segunda(registros, nomes, head, pr["user"]["login"])
+    return not rigor.falta_independente(registros, nomes, head, pr["user"]["login"])
 
 
 def rascunho_externo(repo, pr):
@@ -227,12 +235,19 @@ def conferir_lista(repo, caminho, pr, pedido):
         return "a PR mudou depois da etiqueta; ponha a etiqueta de novo"
     if pedido != "agent:implement":
         return None
-    return porteiro.dos_arquivos(
-        paginas(f"{caminho}/files?per_page=100"),
+    arquivos = paginas(f"{caminho}/files?per_page=100")
+    motivo = porteiro.dos_arquivos(
+        arquivos,
         lambda: pr.get("draft") or da_implementacao(repo, pr),
         conserto=True,
         ramo_do_repo=porteiro.do_repositorio(pr, repo),
     )
+    if motivo and len(arquivos) < porteiro.LISTA_CHEIA:
+        fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
+        ditos = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
+        if rigor.robo_conserta(arquivos, corpos_em_ordem(ditos), atual):
+            return None
+    return motivo
 
 
 def revisao_manual(repo, pr, pedido):
