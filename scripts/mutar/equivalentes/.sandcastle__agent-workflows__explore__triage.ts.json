@@ -1,8 +1,8 @@
 [
   {
     "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
-    "codigo": "/(?:^|\\s)[#>*_[<\\s]*(?:system|developer|sistema|desenvolvedor)(?:\\s*[:>\\]]|\\s+message)/i,",
-    "mutacao": "/(?:^|\\s)[#>*_[<\\s]*(?:system|developer|sistema|desenvolvedor)(?:\\s*[:>\\]]|\\smessage)/i,",
+    "codigo": "/(?:^|\\s)[#>*_[<\\s]*(?:system|developer|sistema|desenvolvedor)(?:\\s*[>\\]]|\\s*:(?!\\s*(?:windows|ubuntu|linux|mac ?os|android|ios|debian|fedora|chrome ?os|wsl)\\b)|\\s+message)/i,",
+    "mutacao": "/(?:^|\\s)[#>*_[<\\s]*(?:system|developer|sistema|desenvolvedor)(?:\\s*[>\\]]|\\s*:(?!\\s*(?:windows|ubuntu|linux|mac ?os|android|ios|debian|fedora|chrome ?os|wsl)\\b)|\\smessage)/i,",
     "motivo": "O texto chega à expressão com cada sequência de espaços já reduzida a um só, então um espaço e um ou mais espaços casam o mesmo."
   },
   {
