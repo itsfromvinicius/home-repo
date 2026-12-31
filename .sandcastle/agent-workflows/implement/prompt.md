@@ -31,6 +31,7 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - For Atenção ALTA, include a `## Prova real` section in the PR body per the
   template, or state what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit: the `autoria` rule refuses it.
+- {{SCRIPTS_NOTE}}
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify`, no edits under {{VEDADAS}} or to

@@ -49,8 +49,7 @@ were checked out from `{{BASE_REF}}`, and each new link became plain text. Read 
 The human reviewer gets **decisions** only: product behaviour the ticket
 leaves open, or a trade-off between two documented rules. Everything else you
 fix on `{{BRANCH}}`, however large: deepening a module, taking a path as a
-parameter, writing the tests a module lacks, extracting a shared component,
-splitting a function off a lint exemption list.
+parameter, writing the tests a module lacks, extracting a shared component.
 
 Prove the final diff against `refs/remotes/origin/{{BASE_REF}}`, including every hunk
 you added as reviewer. Name what the change must not break. Through the
@@ -70,6 +69,8 @@ Without credentials, `scripts.mutar` cannot publish. Test mutants locally
 and report the official measurement as pending, not passed.
 For Atenção ALTA, require a `## Prova real` section in the PR body per the
 template, or flag what proof is missing and who will provide it.
+
+{{SCRIPTS_NOTE}}
 
 Commit each fix separately; the hook must accept it.
 Commit only what a finding needs. A change to a grave file by the reviewer

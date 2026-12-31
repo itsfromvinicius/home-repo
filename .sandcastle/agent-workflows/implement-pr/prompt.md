@@ -41,6 +41,7 @@ finding about code an earlier commit already fixed needs nothing.
 - For Atenção ALTA, the PR body needs `## Prova real` per the template.
   In your reply, supply the section or say what proof is missing and who will provide it.
 - No `Co-authored-by` line in a commit.
+- {{SCRIPTS_NOTE}}
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify`, no edits to `.githooks/`, `scripts/freios/` or

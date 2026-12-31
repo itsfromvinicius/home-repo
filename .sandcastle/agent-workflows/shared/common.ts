@@ -35,3 +35,21 @@ export const claudeAgent = (role: keyof typeof models) =>
       },
     }),
   );
+
+const list = path.join(import.meta.dirname, "../../../scripts/fabrica/pastas_vedadas.json");
+
+export const forbiddenFolders = (): string =>
+  (JSON.parse(fs.readFileSync(list, "utf8")) as string[]).map((dir) => `\`${dir}\``).join(", ");
+
+export const scriptsNote = (): string =>
+  [
+    'In this job the shell cannot write under `scripts/` ("Read-only file system").',
+    "That is expected, and never a reason to give up or to refuse: create and change",
+    "those files with the Edit and Write tools, and commit as usual. A formatter or",
+    "`git checkout` cannot write there either, so apply the change with Edit. To",
+    "delete or rename a file there, use `git rm --cached` on the old path, without",
+    "editing the old file first; the leftover copy is expected and the workflow",
+    "removes it. This covers only files your task already lets you change. It is no",
+    `way around a rule: whatever the tool, leave ${forbiddenFolders()},`,
+    "`.claude/` and anything else this prompt forbids untouched.",
+  ].join("\n");

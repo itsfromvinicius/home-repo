@@ -168,6 +168,7 @@ jobs:
         working-directory: ${{ runner.temp }}/pr
         run: |
           set -euo pipefail
+          [ ! -f "$GITHUB_WORKSPACE/scripts/fabrica/sobras.py" ] || PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
           if [ -n "$(git status --porcelain)" ]; then
             echo "::error::The review left uncommitted changes."
             exit 1

@@ -9,6 +9,7 @@ vi.mock("../shared/common", () => ({
   claudeAgent: () => "fake",
   idleTimeoutSeconds: 30,
   writeJson,
+  scriptsNote: () => "`git rm --cached`",
 }));
 
 it("sends the existing branch and its base to the implementer", async () => {
@@ -16,7 +17,12 @@ it("sends the existing branch and its base to the implementer", async () => {
   expect(run).toHaveBeenCalledWith(
     expect.objectContaining({
       name: "implement-pr",
-      promptArgs: { PR_NUMBER: "7", BRANCH: "agent/issue-5-9", BASE_REF: "main" },
+      promptArgs: {
+        PR_NUMBER: "7",
+        BRANCH: "agent/issue-5-9",
+        BASE_REF: "main",
+        SCRIPTS_NOTE: expect.stringContaining("`git rm --cached`"),
+      },
       promptFile: expect.stringMatching(/implement-pr[/\\]prompt\.md$/),
     }),
   );
