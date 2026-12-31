@@ -76,7 +76,10 @@ That is expected, and never a reason to give up or to refuse: create and
 change those files with the Edit and Write tools, and commit as usual. A
 formatter or `git checkout` cannot write there either, so apply the change
 with Edit. To delete or rename a file there, use `git rm --cached` on the old
-path; the leftover copy is expected.
+path; the leftover copy is expected. This covers only files your task already
+lets you change. It is no way around a rule: whatever the tool, leave
+`.github/`, `.claude/`, `.githooks/`, `scripts/freios/` and anything else this
+prompt forbids untouched.
 
 Commit each fix separately; the hook must accept it.
 Commit only what a finding needs. A change to a grave file by the reviewer

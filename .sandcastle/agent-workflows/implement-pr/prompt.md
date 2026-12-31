@@ -46,7 +46,10 @@ finding about code an earlier commit already fixed needs nothing.
   change those files with the Edit and Write tools, and commit as usual. A
   formatter or `git checkout` cannot write there either, so apply the change
   with Edit. To delete or rename a file there, use `git rm --cached` on the old
-  path; the leftover copy is expected.
+  path; the leftover copy is expected. This covers only files your task already
+  lets you change. It is no way around a rule: whatever the tool, leave
+  `.github/`, `.claude/`, `.githooks/`, `scripts/freios/` and anything else this
+  prompt forbids untouched.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify`, no edits to `.githooks/`, `scripts/freios/` or

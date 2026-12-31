@@ -13,6 +13,8 @@ class EscritaEmScripts(unittest.TestCase):
                 self.assertIn("the shell cannot write under `scripts/`", prompt)
                 self.assertIn("change those files with the Edit and Write tools", prompt)
                 self.assertIn("`git rm --cached`", prompt)
+                self.assertIn("only files your task already lets you change", prompt)
+                self.assertIn("leave `.github/`, `.claude/`, `.githooks/`, `scripts/freios/`", prompt)
 
 
 if __name__ == "__main__":
