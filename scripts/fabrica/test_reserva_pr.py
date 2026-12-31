@@ -166,6 +166,32 @@ class DepoisDoPush(Reserva):
             del self.eventos[inicio:]
             self.env.update(IDENTIDADE="77")
 
+    def test_encerrada_olha_so_as_duas_ultimas_marcas_do_historico(self):
+        self.bloquear_na_publicacao()
+        reserva, fim = (dict(self.eventos[i], label=dict(name=estado.ATIVA)) for i in (-3, -1))
+        antes = [dict(reserva, id=70), dict(fim, id=71), dict(reserva, id=72), dict(fim, id=73)]
+        for historico, esperado in (
+            ([], False),
+            ([reserva], False),
+            ([fim], False),
+            ([reserva, fim], True),
+            ([antes[3], reserva, fim], True),
+            ([*antes[2:], reserva, fim], True),
+            ([*antes, reserva, fim], True),
+            ([reserva, fim, *antes[:2]], False),
+            ([dict(fim, id=77), dict(fim, id=78)], False),
+            ([dict(fim, id=77), reserva], False),
+        ):
+            self.eventos[:] = historico
+            with self.subTest(historico=[(item["id"], item["event"]) for item in historico]):
+                self.assertIs(esperado, reserva_pr.encerrada_com_bloqueio(self.api, self.evento, "77", VELHO))
+
+    def test_encerrada_recusa_identidade_maior_ou_menor(self):
+        self.bloquear_na_publicacao()
+        for identidade, esperado in (("76", False), ("77", True), ("78", False)):
+            with self.subTest(identidade=identidade):
+                self.assertIs(esperado, reserva_pr.encerrada_com_bloqueio(self.api, self.evento, identidade, VELHO))
+
     def test_sem_push_ou_terceira_ponta_nao_espera(self):
         reserva_pr.vigiar(self.api, self.evento, "77", HEAD)
         self.pr["head"]["sha"] = "c" * 40

@@ -194,8 +194,8 @@ def da_implementacao(repo, pr):
 
 def nomes_do_git(head):
     comando = ["git", "diff", "--raw", "--no-renames", "-z", f"HEAD...{head}"]
-    partes = subprocess.check_output(comando, cwd=PASTA.parents[1]).decode(errors="replace").split("\0")
-    if any(modo.split()[1] == "120000" for modo in partes[:-1:2]):
+    partes = subprocess.check_output(comando, cwd=PASTA.parents[1]).decode(errors="replace").split("\0")[:-1]
+    if any(" 120000 " in modo for modo in partes[::2]):
         return None
     return partes[1::2]
 

@@ -124,6 +124,51 @@ class RevisaSempre(unittest.TestCase):
         Path(str(self.pasta) + "/\udcff.md").write_text("x", encoding="utf-8")
         self.assertEqual("liberado=sim\nprotegida=sim", self.pedir(["x"], self.gravar()))
 
+    def test_link_em_qualquer_posicao_entre_varios_arquivos(self):
+        nomes = [f"docs/{letra}.md" for letra in "abcd"]
+        for nome in nomes:
+            with self.subTest(link=nome):
+                self.git("checkout", "-qB", "links", "main")
+                self.escrever(*nomes)
+                (self.pasta / nome).unlink()
+                (self.pasta / nome).symlink_to("/proc/self/environ")
+                self.assertEqual("liberado=sim\nprotegida=sim", self.pedir(nomes, self.gravar()))
+
+    def test_nome_de_arquivo_nao_se_passa_por_modo_de_link(self):
+        self.assertEqual("liberado=sim", self.proposta("docs/a 120000 b.md", "docs/c 120000 d.md"))
+
+    def test_diff_sai_da_raiz_mesmo_com_caminho_relativo_no_git(self):
+        self.git("config", "diff.relative", "true")
+        self.assertEqual("liberado=sim", self.proposta("docs/a.md", "docs/b.md", "scripts/c.py"))
+
+    def test_rascunho_e_implementacao_liberam_o_crew_cada_um_sozinho(self):
+        self.git("checkout", "-qb", "crew", "main")
+        self.escrever("scripts/crew.py")
+        ponta = self.gravar()
+        self.git("checkout", "-q", "main")
+        corpo = f"Built unattended by [this run](https://github.com/{REPO}/actions/runs/99)."
+        origem = {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
+        for rascunho, ramo, esperado in (
+            (False, "pi/x", True),
+            (True, "pi/x", False),
+            (False, "agent/issue-7-99", False),
+        ):
+            head = {"sha": ponta, "ref": ramo, "repo": {"full_name": REPO}}
+            with (
+                self.subTest(rascunho=rascunho, ramo=ramo),
+                mock.patch.object(entrada, "PASTA", self.pasta / ".github/workflows"),
+                mock.patch.object(entrada, "gh", return_value=origem),
+            ):
+                self.assertIs(esperado, entrada.protegida(REPO, {"draft": rascunho, "body": corpo, "head": head}))
+
+    def test_so_conserto_confere_arquivos_e_so_revisao_marca_protegida(self):
+        self.git("checkout", "-qb", "fabrica", "main")
+        self.escrever(*SINTETICA, texto="proposta")
+        ponta = self.gravar()
+        for pedido in ("agent:explore", "agent:spec"):
+            with self.subTest(pedido=pedido):
+                self.assertEqual("liberado=sim", self.pedir(SINTETICA, ponta, pedido))
+
     def test_sem_diff_legivel_revisa_so_lendo(self):
         self.assertEqual("liberado=sim\nprotegida=sim", self.pedir(["scripts/a.py"], "f" * 40))
 

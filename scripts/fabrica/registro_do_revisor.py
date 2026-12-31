@@ -133,11 +133,12 @@ def registrar(ambiente, pasta):
     ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", registrador(ambiente, parecer))
     if len(ensaio) != 1:
         raise Recusa("o registrador não aceitou os achados deste parecer")
-    conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), ensaio == ["CLEAN"])
+    limpo = "CLEAN" in ensaio
+    conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
     correcao_grave = inicial != head and grave(arquivos_do_revisor(pasta, inicial, head))
     if correcao_grave:
         ambiente = dict(ambiente, PONTA=head)
-        if ensaio == ["CLEAN"]:
+        if limpo:
             return encaminhar(ambiente, parecer)
         reserva_pr.main(ambiente, ["vigiar"])
     publicado = registrador(ambiente, parecer, "--publicar")

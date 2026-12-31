@@ -217,6 +217,29 @@ class Registro(unittest.TestCase):
         self.conferir_encaminhamento()
         self.assertIn("arquivo grave", self.bloqueios[0][1]["body"])
 
+    def test_conserto_grave_para_com_ponta_maior_ou_menor_que_a_inicial(self):
+        for ponta in ("a" * 40, OUTRO):
+            self.head, self.bloqueios = ponta, []
+            with (
+                self.subTest(ponta=ponta),
+                mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]),
+            ):
+                self.assertIn(f"de `{HEAD}` para `{ponta}`", self.rodar(left=ponta))
+                self.assertEqual("issues/12/comments", self.bloqueios[0][0])
+                self.assertEqual([], self.publicados)
+
+    def test_ensaio_vazio_ou_repetido_nao_publica_nem_encaminha(self):
+        self.head = OUTRO
+        for ensaio in ("", "Veredito: CLEAN\nVeredito: CLEAN\n"):
+            with (
+                self.subTest(ensaio=ensaio),
+                mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]),
+                mock.patch.object(alvo, "registrador", return_value=ensaio),
+                self.assertRaisesRegex(alvo.Recusa, "não aceitou"),
+            ):
+                self.rodar(left=OUTRO)
+        self.assertEqual([], self.publicados + self.bloqueios)
+
     def test_1275_reserva_encerrada_antes_do_aviso_ou_da_troca(self):
         self.head = OUTRO
         with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]):

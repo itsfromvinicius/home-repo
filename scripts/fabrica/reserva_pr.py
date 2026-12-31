@@ -167,7 +167,7 @@ def main(env, etapa=None):
     if etapa:
         if env.get("PRONTA") == "sim":
             evento["pull_request"]["draft"] = False
-        cliente, fim = Cliente(env), etapa == ["vigiar", "fim"]
+        cliente, fim = Cliente(env), "fim" in etapa
         if fim and encerrada_com_bloqueio(cliente, evento, env["IDENTIDADE"], env["PONTA"]):
             print(f"Reserva já encerrada com {estado.BLOQUEIO} nesta execução; nada a soltar.")
             return
