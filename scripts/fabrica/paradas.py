@@ -20,6 +20,11 @@ BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
 PARADAS = {BLOQUEIO, PESSOA}
 MARCA = "<!-- fabrica:parada-da-pr -->"
+LIBERA = {
+    "chief": "CLEAN de revisor independente neste commit, prova quando exigida e checks verdes; só então o chief "
+    "retira a etiqueta. Correção do revisor em arquivo grave não vale como CLEAN. Commit novo exige conferir tudo de novo.",
+    "dono": "a resposta do dono, registrada na revisão oficial deste commit.",
+}
 
 
 class Alvo(NamedTuple):
@@ -84,7 +89,7 @@ def revisao_manual(alvo, pr, dados):
         return Aviso(
             f"falta revisão: {motivo.partition(': ')[0]}",
             "chief",
-            "Abra um revisor independente na VPS para este commit.",
+            "Abra um revisor independente na VPS para este commit e repita nele os testes dos achados.",
         )
     return None
 
@@ -207,6 +212,8 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
         f"{MARCA}\n**Estado da PR** · `{alvo.head}`\n\n"
         f"- Motivo: {aviso.motivo}\n- Quem resolve: {aviso.quem}\n- Próxima ação: {aviso.acao}"
     )
+    if libera := LIBERA.get(aviso.quem):
+        texto += f"\n- O que libera: {libera}"
     if aviso.tambem:
         texto += f"\n- Também: {aviso.tambem}"
     item = comentario(alvo)

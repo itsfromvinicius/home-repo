@@ -54,9 +54,9 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 ### Verde mescla
 
 - A data de abertura não importa. O fluxo avalia a PR no próximo evento, desde que esteja pronta para a main, venha deste repositório e o autor tenha permissão de escrita.
-- Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Se tocar arquivo grave, `agent:blocked` chama o chief. Outros commits exigem nova leitura. Só incorporar a main sem conflito pede CLEAN sem gastar rodada.
+- Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Se tocar arquivo grave, `agent:blocked` chama o chief ([saída](agents/conserto-na-pr.md)). Outros commits exigem nova leitura. Só incorporar a main sem conflito pede CLEAN sem gastar rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
-- Cada PR parada tem uma nota do bot com motivo, responsável e próxima ação. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
+- Cada PR parada tem uma nota do bot com motivo, responsável, próxima ação e o que libera. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
 - `estado.py` põe o novo estado antes de retirar o anterior. Só o atualizador com conflito confirmado troca `agent:blocked` por trabalho. Depois pede revisão ou explica a parada. Nunca retira `needs-a-human`.
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [um conserto e uma conferência na mesma PR](agents/conserto-na-pr.md).
