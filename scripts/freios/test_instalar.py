@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.freios import instalar
 from scripts.freios.registro_da_pr import falta_da_categoria, ler_categorias
@@ -93,37 +94,44 @@ class Copia(unittest.TestCase):
         modo = instalar.rodar(["git", "ls-files", "-s", ".githooks/pre-commit"], cwd=self.pasta)
         self.assertTrue(modo.startswith("100755"), modo)
 
-    def git_do_alvo(self, arquivos):
-        subprocess.run(["git", "init", "-q", str(self.pasta)], check=True)
+    def iniciar_repo(self, pasta, arquivos):
+        instalar.rodar(["git", "init", "-q"], cwd=pasta)
         for caminho, texto in arquivos.items():
-            (self.pasta / caminho).parent.mkdir(parents=True, exist_ok=True)
-            (self.pasta / caminho).write_bytes(texto.encode("utf-8"))
-        instalar.commitar(self.pasta, "alvo")
+            (pasta / caminho).parent.mkdir(parents=True, exist_ok=True)
+            (pasta / caminho).write_bytes(texto.encode("utf-8"))
+        instalar.commitar(pasta, "inicio")
 
     def test_arquivo_proprio_do_alvo_fica_e_versao_velha_do_home_e_atualizada(self):
-        primeira = instalar.rodar(
-            ["git", "log", "--diff-filter=A", "--format=%H", "--", "scripts/freios/principal.py"], cwd=instalar.RAIZ
-        )
-        velha = instalar.rodar(
-            ["git", "show", f"{primeira.split()[-1]}:scripts/freios/principal.py"], cwd=instalar.RAIZ
-        )
-        self.git_do_alvo({"scripts/freios/registro_da_pr.py": "regra do alvo\n", "scripts/freios/principal.py": velha})
-        proprios = instalar.proprios_do_alvo(self.pasta, self.arquivos)
-        self.assertEqual(proprios, ["scripts/freios/registro_da_pr.py"])
-        mudados = instalar.copiar(self.pasta, SLUG, self.arquivos, proprios)
-        self.assertEqual(self.ler("scripts/freios/registro_da_pr.py"), "regra do alvo\n")
-        self.assertIn("scripts/freios/principal.py", mudados)
+        principal = "scripts/freios/principal.py"
+        regra = "scripts/freios/registro_da_pr.py"
+        self.iniciar_repo(self.pasta, {regra: "regra do alvo\n", principal: "versao antiga\n"})
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.iniciar_repo(home, {regra: "regra do home\n", principal: "versao antiga\n"})
+        (home / principal).write_text("versao nova\n", encoding="utf-8")
+        instalar.commitar(home, "atualiza principal")
+        with patch.object(instalar, "RAIZ", home):
+            arquivos = instalar.arquivos_do_home()
+            proprios = instalar.proprios_do_alvo(self.pasta, arquivos)
+            self.assertEqual(proprios, [regra])
+            mudados = instalar.copiar(self.pasta, SLUG, arquivos, proprios)
+        self.assertNotIn(regra, mudados)
+        self.assertEqual(self.ler(regra), "regra do alvo\n")
+        self.assertIn(principal, mudados)
+        self.assertEqual(self.ler(principal), "versao nova\n")
 
     def test_gancho_de_push_velho_do_home_sai_e_o_proprio_do_alvo_fica(self):
-        tirou = instalar.rodar(
-            ["git", "log", "-1", "--diff-filter=D", "--format=%H", "--", ".githooks/pre-push"], cwd=instalar.RAIZ
-        ).strip()
-        antes = f"{tirou}~1" if tirou else "HEAD"
-        velho = instalar.rodar(["git", "show", f"{antes}:.githooks/pre-push"], cwd=instalar.RAIZ)
-        self.git_do_alvo({".githooks/pre-push": velho, "scripts/freios/rapidos.py": "do alvo\n"})
-        self.assertEqual(instalar.aposentar(self.pasta), [".githooks/pre-push"])
-        self.assertFalse((self.pasta / ".githooks/pre-push").exists())
-        self.assertEqual(self.ler("scripts/freios/rapidos.py"), "do alvo\n")
+        gancho = ".githooks/pre-push"
+        rapidos = "scripts/freios/rapidos.py"
+        self.iniciar_repo(self.pasta, {gancho: "#!/bin/sh\n", rapidos: "do alvo\n"})
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.iniciar_repo(home, {gancho: "#!/bin/sh\n", rapidos: "do home\n"})
+        (home / gancho).unlink()
+        (home / rapidos).unlink()
+        instalar.commitar(home, "aposenta gancho e rapidos")
+        with patch.object(instalar, "RAIZ", home):
+            self.assertEqual(instalar.aposentar(self.pasta), [gancho])
+        self.assertFalse((self.pasta / gancho).exists())
+        self.assertEqual(self.ler(rapidos), "do alvo\n")
 
     def test_o_modelo_de_pr_aponta_para_as_issues_do_alvo(self):
         instalar.copiar(self.pasta, SLUG, self.arquivos)
