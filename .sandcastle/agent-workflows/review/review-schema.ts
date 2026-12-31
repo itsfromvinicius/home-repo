@@ -19,6 +19,22 @@ const ownerDecision = z.strictObject({
     .describe("What you recommend and why, in Portuguese."),
 });
 
+type Owned = { requiresHuman: string; product: string; ownerDecision?: z.infer<typeof ownerDecision> };
+
+const checkOwnerDecision = (review: Owned, context: z.RefinementCtx): void => {
+  if ((review.requiresHuman === "sim") !== (review.ownerDecision !== undefined)) {
+    context.addIssue({
+      code: "custom",
+      path: ["ownerDecision"],
+      message:
+        "requiresHuman sim goes with one ownerDecision: name its area and ask one question. Only a doubt outside every owner area is yours to decide.",
+    });
+  }
+  if (review.ownerDecision?.area === "produto" && review.product !== "sim") {
+    context.addIssue({ code: "custom", path: ["product"], message: "A product decision needs product sim." });
+  }
+};
+
 export const reviewSchema = z
   .strictObject({
     standards: result.describe("The result you wrote in the Standards section of the verdict."),
@@ -69,17 +85,7 @@ export const reviewSchema = z
       .describe("One entry per finding you left unfixed, on the first line it concerns. Empty is fine."),
   })
   .superRefine((review, context) => {
-    if ((review.requiresHuman === "sim") !== (review.ownerDecision !== undefined)) {
-      context.addIssue({
-        code: "custom",
-        path: ["ownerDecision"],
-        message:
-          "requiresHuman sim goes with one ownerDecision: name its area and ask one question. Only a doubt outside every owner area is yours to decide.",
-      });
-    }
-    if (review.ownerDecision?.area === "produto" && review.product !== "sim") {
-      context.addIssue({ code: "custom", path: ["product"], message: "A product decision needs product sim." });
-    }
+    checkOwnerDecision(review, context);
     for (const [index, finding] of review.comments.entries()) {
       if (finding.security && finding.test) {
         context.addIssue({ code: "custom", path: ["comments", index, "test"], message: "No public security test" });

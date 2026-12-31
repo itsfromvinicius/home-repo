@@ -26,6 +26,7 @@ describe("reviewSchema", () => {
       expect(accepts("CHANGES REQUESTED", [{ ...finding, ...change }])).toBe(false);
     }
   });
+
   it("requires an independent assessment of the product", () => {
     const clean = { standards: "PASS", spec: "PASS", risk: "ALTA", comments: [] };
     expect(reviewSchema.safeParse(clean).success).toBe(false);
@@ -36,6 +37,22 @@ describe("reviewSchema", () => {
       }
     }
   });
+
+  it("ties CHANGES REQUESTED to a finding that must be fixed", () => {
+    expect(accepts("CHANGES REQUESTED", [comment(1, 5)])).toBe(true);
+    expect(accepts("CHANGES REQUESTED", [comment(5, 1)])).toBe(true);
+    expect(accepts("CHANGES REQUESTED", [comment(2, 2)])).toBe(false);
+    expect(accepts("CHANGES REQUESTED", [])).toBe(false);
+  });
+
+  it("ties PASS to no such finding", () => {
+    expect(accepts("PASS", [])).toBe(true);
+    expect(accepts("PASS", [comment(4, 1)])).toBe(true);
+    expect(accepts("PASS", [comment(0, 5)])).toBe(false);
+  });
+});
+
+describe("ownerDecision", () => {
   it("sends the owner one question from an owner area, never a technical doubt (#1287)", () => {
     const finding = (title: string) => ({ ...comment(2, 2), title });
     const pr1287 = {
@@ -63,6 +80,7 @@ describe("reviewSchema", () => {
     expect(parse(product)).toBe(true);
     expect(parse({ ...product, product: "não" })).toBe(false);
   });
+
   it("takes a one-line recommendation of any length and refuses a blank one", () => {
     const parse = (recommendation: string) => {
       const ownerDecision = { area: "dinheiro", question: "Posso gastar?", recommendation };
@@ -72,6 +90,9 @@ describe("reviewSchema", () => {
     expect(["x", "  x  ", "Não gastar."].map(parse)).toEqual([true, true, true]);
     expect(["", "  ", "x\ny"].map(parse)).toEqual([false, false, false]);
   });
+});
+
+describe("the owner rule explained", () => {
   it("tells the reviewer which field broke the owner rule, and why", () => {
     const review = {
       standards: "PASS",
@@ -90,6 +111,7 @@ describe("reviewSchema", () => {
       { code: "custom", path: ["product"], message: "A product decision needs product sim." },
     ]);
   });
+
   it("explains the owner's areas in the schema the reviewer receives", () => {
     const { properties } = z.toJSONSchema(reviewSchema) as { properties: Record<string, z.core.JSONSchema.JSONSchema> };
     const areas = ["money", "publishing", "secrets", "permissions", "irreversible", "merge rules", "product choice"];
@@ -101,6 +123,7 @@ describe("reviewSchema", () => {
       recommendation: { description: expect.stringContaining("What you recommend") },
     });
   });
+
   it.each(["dinheiro", "publicação", "segredo", "permissão", "ação sem volta", "regra de mescla", "produto"])(
     "still sends %s to the owner",
     (area) => {
@@ -110,16 +133,4 @@ describe("reviewSchema", () => {
       expect(reviewSchema.safeParse({ ...review, requiresHuman: "não", ownerDecision }).success).toBe(false);
     },
   );
-  it("ties CHANGES REQUESTED to a finding that must be fixed", () => {
-    expect(accepts("CHANGES REQUESTED", [comment(1, 5)])).toBe(true);
-    expect(accepts("CHANGES REQUESTED", [comment(5, 1)])).toBe(true);
-    expect(accepts("CHANGES REQUESTED", [comment(2, 2)])).toBe(false);
-    expect(accepts("CHANGES REQUESTED", [])).toBe(false);
-  });
-
-  it("ties PASS to no such finding", () => {
-    expect(accepts("PASS", [])).toBe(true);
-    expect(accepts("PASS", [comment(4, 1)])).toBe(true);
-    expect(accepts("PASS", [comment(0, 5)])).toBe(false);
-  });
 });
