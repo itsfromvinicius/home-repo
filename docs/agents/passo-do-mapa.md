@@ -2,7 +2,7 @@
 
 Desligado por padrão. Com `FABRICA_AGENTES=ligada` e `FABRICA_MAPA=ligada`, ponha a etiqueta `agent:map` em um mapa aberto com `wayfinder:map`. Vale tanto para mapa novo quanto antigo. Retire `agent:map` para impedir novos passos. Isso não cancela uma etapa já pedida.
 
-A cada dez minutos, o job `etapas` de `agent-promote-queued` usa a mesma trava `fabrica-reserva-etapa` da admissão e da retomada por cota. `FABRICA_MAPA_VAGAS` limita as reservas no repositório inteiro (padrão 2). Cada issue aberta com um pedido de [etapa](../fabrica-pesquisa.md) ou `agent:in-progress` ocupa uma vaga, mesmo fora de mapas. Sem vaga, a rodada espera. A admissão das etapas continua responsável por `FABRICA_TETO` e cota.
+A cada dez minutos, o job `etapas` de `agent-promote-queued` usa a mesma trava `fabrica-reserva-etapa` da admissão e da retomada por cota. `FABRICA_MAPA_VAGAS` limita as reservas no repositório inteiro (padrão 2). Cada issue aberta com um pedido de [etapa](../fabrica-pesquisa.md) ou `agent:in-progress` ocupa uma vaga, mesmo fora de mapas. Sem vaga, a rodada não pede etapa nova, mas continua fechando o que foi entregue e avisando o dono. A admissão das etapas continua responsável por `FABRICA_TETO` e cota.
 
 - Só filhas nativas do mesmo repositório, abertas, com uma única etapa e bloqueios concluídos. `wayfinder:task` nunca é despachada pelo mapa.
 - Pesquisa recebe `agent:research`; protótipo, `agent:prototype`; medição, `agent:benchmark`. A própria etiqueta reserva a vaga. Atribuição, bloqueio, pedido anterior, ramo `etapa/N` ou entrega impedem redisparo, mesmo após edição. Se o evento se perder, o dono ou o Chief confere a execução e o ramo antes de repetir manualmente.

@@ -63,7 +63,7 @@ gh() {
     def test_tipo_incorreto_recusa_antes_do_modelo(self):
         for tipo in ("research", "prototype", "benchmark", "grilling"):
             item = {"labels": [{"name": "agent:explore"}, {"name": "wayfinder:" + tipo}]}
-            destino = "agent:" + tipo
+            destino = "entrevista com o dono, fora da Fábrica" if tipo == "grilling" else "agent:" + tipo
             self.assertEqual(entrada.destino(item, "agent:explore"), destino)
             for marca in (estado.ATIVA, estado.BLOQUEIO, estado.PESSOA, "agent:implement"):
                 self.assertIsNone(

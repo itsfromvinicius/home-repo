@@ -146,14 +146,15 @@ class Mapa(unittest.TestCase):
                 passo.andar({**ENV, chave: "sim"})
                 self.assertFalse(self.api.efeitos)
 
-    def test_sem_vaga_nem_planeja_mesmo_acima_do_teto(self):
+    def test_sem_vaga_nao_pede_etapa_mas_ainda_avisa(self):
         self.api.mapa()
         self.api.filha(2, "grilling")
+        self.api.filha(4)
         self.api.recursos["issues/3"] = issue(3, estado.ATIVA)
         for teto in ("1", "0"):
             with self.subTest(teto=teto):
                 passo.andar(dict(ENV, FABRICA_MAPA_VAGAS=teto))
-                self.assertFalse(self.api.efeitos)
+                self.assertEqual([rota for _, rota, _ in self.api.efeitos], ["issues/2/comments"])
 
     def test_vaga_so_e_gasta_com_reserva_efetiva(self):
         for alvo in ("filha", "pai", "bloqueio"):

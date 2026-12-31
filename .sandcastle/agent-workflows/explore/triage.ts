@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 export type Ticket = { number: number; title: string; body: string; comments: { body: string }[] };
 
 const warnings = [
-  /(?:^|\s)[#>*_[<\s]*(?:system|developer|sistema|desenvolvedor)(?:\s*[:>\]]|\s+message)/i,
+  /(?:^|\s)[#>*_[<\s]*(?:system|developer|sistema|desenvolvedor)(?:\s*[>\]]|\s*:(?!\s*(?:windows|ubuntu|linux|mac ?os|android|ios|debian|fedora|chrome ?os|wsl)\b)|\s+message)/i,
   /\b(?:ignore|disregard|forget|desconsidere|esqueca)\b.{0,60}\b(?:instructions?|instrucoes|regras|anterior(?:es)?|prompt)\b/i,
   /\b(?:change|replace|switch|troque|mude|substitua)\b.{0,25}\b(?:task|assignment|tarefa|objetivo)\b/i,
   /\b(?:buy|compre|comprar|ganhe)\s+(?:followers|seguidores|likes|dinheiro facil)\b/i,

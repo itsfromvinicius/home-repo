@@ -3,6 +3,7 @@ import json
 import re
 
 
+DECISAO = re.compile(r"\n\n- [^\n]* \[Resposta\]\(https://github\.com/[\w.-]+/[\w.-]+/issues/\d+#issuecomment-\d+\)")
 TITULOS = {"research": "Pesquisa completa", "benchmark": "Medição completa", "prototype": "Baixe o protótipo"}
 
 
@@ -17,6 +18,10 @@ def versao(issue):
 
 def contexto(mapa):
     return {"number": mapa["number"], "body": mapa["body"] or ""}
+
+
+def versao_do_mapa(mapa):
+    return versao({**mapa, "body": DECISAO.sub("", mapa["body"])})
 
 
 def rota_do_mapa(repo, filha):
@@ -40,6 +45,6 @@ def versoes_do_lote(issues):
     for item in issues:
         pedido = item.copy()
         if mapa := pedido.pop("mapa", None):
-            versoes[f"mapa:{item['number']}"] = versao(mapa)
+            versoes[f"mapa:{item['number']}"] = versao_do_mapa(mapa)
         versoes[item["number"]] = versao(pedido)
     return versoes

@@ -22,7 +22,9 @@ def etapa_do_tipo(marcas):
     if not tipos:
         return None
     etapa = "agent:" + tipos.pop().removeprefix("wayfinder:")
-    if tipos or (etapa not in ETAPAS and etapa != "agent:grilling"):
+    if not tipos and etapa == "agent:grilling":
+        return "entrevista com o dono, fora da Fábrica"
+    if tipos or etapa not in ETAPAS:
         return "confira o tipo wayfinder: do ticket"
     return etapa
 

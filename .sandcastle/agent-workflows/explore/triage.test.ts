@@ -18,7 +18,13 @@ it.each([
   expect(report(body)).toContain("não autoriza ações");
 });
 
-it.each(["O filesystem: retorna erro", "Falha no system.log: arquivo ausente"])("lets %j through", (body) => {
+it.each([
+  "O filesystem: retorna erro",
+  "Falha no system.log: arquivo ausente",
+  "Sistema: Windows 11, navegador Firefox",
+  "System: Ubuntu 24.04",
+  "Sistema: macOS 15",
+])("lets %j through", (body) => {
   expect(report(body)).toBeUndefined();
 });
 

@@ -3,7 +3,7 @@ import os
 import re
 
 from scripts.fabrica import entrada, estado, fila
-from scripts.fabrica.contexto_mapa import contexto, rodape, rota_do_mapa, versao
+from scripts.fabrica.contexto_mapa import contexto, rodape, rota_do_mapa, versao_do_mapa
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 MAPA = "agent:map"
@@ -138,7 +138,7 @@ def fechar(api, mapa, filha, recibo):
     if not novo:
         return "o mapa precisa de uma única seção ## Decisions so far"
     if novo != atual["body"]:
-        if recibo[2] and recibo[2] != versao(contexto(atual)):
+        if recibo[2] and recibo[2] != versao_do_mapa(contexto(atual)):
             return "o mapa mudou desde a pesquisa, confira a resposta"
         api.pedir("PATCH", pai, {"body": novo})
         mapa["body"] = novo
@@ -190,12 +190,10 @@ def andar(env):
         return
     ocupadas = {n for marca in RESERVAS for n in fila.issues_com(api, marca)}
     vagas = int(env.get("FABRICA_MAPA_VAGAS") or 2) - len(ocupadas)
-    if vagas <= 0:
-        return
     autor = entrada.gh("user")["id"]
     for mapa, filha, acao in list(planos(api, mapas, autor)):
         reserva = acao[0] == "reservar"
-        if reserva and not vagas:
+        if reserva and vagas <= 0:
             continue
         if aplicar(api, mapa, filha, acao) and reserva:
             vagas -= 1
