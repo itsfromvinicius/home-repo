@@ -137,7 +137,13 @@ class ChangelogTest(unittest.TestCase):
                     pr(
                         30,
                         "2026-12-27T12:00:00Z",
-                        arquivos=[("scripts/crew.py", 1, 0), ("scripts/crew_a.py", 1, 0), ("scripts/video/a.py", 3, 0)],
+                        arquivos=[
+                            ("scripts/crew.py", 1, 0),
+                            ("scripts/crew_a.py", 1, 0),
+                            ("scripts/crew_b.py", 3, 0),
+                            ("scripts/video/a.py", 3, 0),
+                            ("scripts/video/b.py", 3, 0),
+                        ],
                     ),
                     pr(31, "2026-12-27T12:00:00Z", arquivos=[("README.md", 2, 0)]),
                 ],
@@ -145,7 +151,7 @@ class ChangelogTest(unittest.TestCase):
             }
 
         area = secao(rodar(cliente=Misturadas)[1], "Por área")
-        self.assertIn("### Vídeo: 1 entrega, 5 linhas", area)
+        self.assertIn("### Vídeo: 1 entrega, 11 linhas", area)
         self.assertIn("### Outros: 1 entrega, 2 linhas", area)
         self.assertNotIn("### Equipe", area)
 
