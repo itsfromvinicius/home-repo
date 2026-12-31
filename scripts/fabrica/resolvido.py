@@ -26,7 +26,7 @@ def declarar(arquivo, saida):
     dita = declaracao(arquivo.read_text(encoding="utf-8"))
     if dita:
         with saida.open("a", encoding="utf-8") as destino:
-            destino.write(f"resolvido={dita}\n")
+            destino.write(f"ja_na_main={dita}\n")
     return bool(dita)
 
 

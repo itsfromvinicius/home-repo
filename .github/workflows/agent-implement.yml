@@ -117,7 +117,7 @@ jobs:
     outputs:
       tempo: ${{ steps.build.outputs.tempo }}
       relato: ${{ steps.commits.outputs.relato }}
-      resolvido: ${{ steps.commits.outputs.resolvido }}
+      resolvido: ${{ steps.commits.outputs.ja_na_main }}
       parcial: ${{ steps.rescue.outputs.artifact-url }}
 
     permissions:
@@ -260,11 +260,11 @@ jobs:
           git log --oneline "$BASE..HEAD"
 
       - name: Pack the commits, the text and the screenshots
-        if: steps.commits.outputs.resolvido == ''
+        if: steps.commits.outputs.ja_na_main == ''
         run: python3 -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md
 
       - name: Hand them to the publish job
-        if: steps.commits.outputs.resolvido == ''
+        if: steps.commits.outputs.ja_na_main == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: delivery

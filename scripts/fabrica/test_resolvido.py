@@ -138,7 +138,7 @@ class Fluxo(Repositorio):
         texto = RELATO_DA_1253 + f"Já resolvido: {self.conserto}\nTeste: scripts.test_certo\n"
         codigo, saidas = self.depois_do_agente(texto)
         self.assertEqual(0, codigo)
-        feito = self.finalizar(saidas["relato"], saidas["resolvido"])
+        feito = self.finalizar(saidas["relato"], saidas["ja_na_main"])
         self.assertIn("issue close 1253 --reason completed", feito)
         self.assertIn(self.conserto, feito)
         self.assertNotIn("agent:blocked", feito)
@@ -147,7 +147,7 @@ class Fluxo(Repositorio):
         texto = RELATO_DA_1253 + f"Já resolvido: {self.fora}\nTeste: scripts.test_certo\n"
         codigo, saidas = self.depois_do_agente(texto)
         self.assertEqual(0, codigo)
-        feito = self.finalizar(saidas["relato"], saidas["resolvido"])
+        feito = self.finalizar(saidas["relato"], saidas["ja_na_main"])
         self.assertIn("--add-label agent:blocked", feito)
         self.assertIn("não está na main", feito)
         self.assertIn(RELATO_DA_1253.strip(), feito)
@@ -165,12 +165,12 @@ class Fluxo(Repositorio):
             with self.subTest(texto=texto[:20], sujeira=sujeira):
                 codigo, saidas = self.depois_do_agente(texto, sujeira)
                 self.assertEqual(1, codigo)
-                self.assertNotIn("resolvido", saidas)
+                self.assertNotIn("ja_na_main", saidas)
 
     def test_ligacoes_do_fluxo(self):
         partes = jobs("implement")[1]
-        self.assertIn("resolvido: ${{ steps.commits.outputs.resolvido }}", partes["implement"])
-        self.assertEqual(2, partes["implement"].count("if: steps.commits.outputs.resolvido == ''"))
+        self.assertIn("resolvido: ${{ steps.commits.outputs.ja_na_main }}", partes["implement"])
+        self.assertEqual(2, partes["implement"].count("if: steps.commits.outputs.ja_na_main == ''"))
         self.assertIn("if: needs.implement.outputs.resolvido == ''", partes["publish"])
         conferencia, resto = partes["finish"].split("- name: Transition ticket")
         self.assertNotIn("FACTORY_PAT", conferencia)
@@ -182,7 +182,7 @@ class Fluxo(Repositorio):
     def test_o_pedido_ao_agente_usa_a_forma_que_a_fabrica_le(self):
         prompt = (RAIZ / ".sandcastle/agent-workflows/implement/prompt.md").read_text(encoding="utf-8")
         linhas = [parte for parte in prompt.split("`") if parte.startswith(("Já resolvido:", "Teste:"))]
-        texto = "\n".join(linhas).replace("<SHA>", self.conserto).replace("<module>", "test_certo")
+        texto = "\n".join(linhas).replace("<commit>", self.conserto).replace("<module>", "test_certo")
         self.assertEqual(f"{self.conserto} scripts.test_certo", resolvido.declaracao(texto))
 
 
