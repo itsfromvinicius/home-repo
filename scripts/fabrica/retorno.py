@@ -8,6 +8,7 @@ from scripts.fabrica import laco
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
 from scripts.freios.registro_da_pr import com_veredito, veredito_que_reprova
+from scripts.freios.registro_texto import valores_de
 
 MARCA = re.compile(r"<!-- factory:reviewed ([0-9a-f]{40}) -->")
 ULTIMAS_LETRAS = 15000
@@ -84,6 +85,10 @@ def anterior(ambiente):
     texto = PRIMEIRA
     if base:
         texto = f"This is a follow-up review. The last one read {base}. The change since then:\n\n    git diff {base}...HEAD\n\n{achados(repo, numero, base, comentarios)}\n"
+    for comentario in comentarios:
+        for linhas in com_veredito([comentario]):
+            if "FINDINGS" in valores_de(linhas, "Veredito") and base not in valores_de(linhas, "Head"):
+                texto += f"\n## Findings in a comment\n\n{comentario}\n"
     Path("/tmp/review-previous.md").write_text(texto, encoding="utf-8")
 
 

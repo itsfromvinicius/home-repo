@@ -127,7 +127,7 @@ class Passo(unittest.TestCase):
         self.assertEqual("agent:review", self.rodar())
 
     def test_um_conserto_uma_conferencia_ou_bloqueio(self):
-        self.api.revisoes = [registro(HEAD, achado=ACHADO)]
+        self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
         self.assertEqual(self.rodar(), "agent:implement")
         self.api.execucoes["agent-implement-pr.yml"] = ["success"]
         self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:blocked")
@@ -136,7 +136,7 @@ class Passo(unittest.TestCase):
         self.api.execucoes["agent-review.yml"].append("success")
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         self.assertEqual(self.rodar(), HEAD)
-        self.api.revisoes = [registro(HEAD, achado=ACHADO)]
+        self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
         self.assertEqual(self.rodar(), "agent:blocked")
         self.api.revisoes = []
         self.assertEqual(self.rodar(), "agent:blocked")
@@ -217,6 +217,66 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
             self.assertEqual(libera, FUSAO in github.efeitos)
             if not libera:
                 self.assertIn("correção", github.efeitos[-1][-1]["body"])
+
+    def test_numero_da_revisao_nao_esconde_correcao_do_dono(self):
+        for linha in (f"da revisão 123456789 em {HEAD}", f"em {HEAD} da revisão 123456789"):
+            with self.subTest(linha=linha):
+                texto = f"Correção do registro {linha}: achado aberto."
+                github = simulado(comentarios=[dict(id=4, body=texto, author_association="OWNER")])
+                self.operar(github)
+                self.assertNotIn(FUSAO, github.efeitos)
+                self.assertIn("correção", github.efeitos[-1][-1]["body"])
+
+    def test_freios_na_fila_nao_e_verde(self):
+        for indice in (0, 3):
+            with self.subTest(indice=indice):
+                github = simulado()
+                runs = github.recursos[f"commits/{HEAD}/check-runs?per_page=100"]["check_runs"]
+                runs.insert(indice, dict(check("Freios", None, None), status="queued"))
+                self.operar(github)
+                self.assertNotIn(FUSAO, github.efeitos)
+
+    def test_achado_de_outro_commit_nao_gasta_conserto(self):
+        for sha in (VELHO, "c" * 40, None, HEAD):
+            with self.subTest(sha=sha):
+                github = simulado([dict(registro(HEAD, achado=ACHADO), commit_id=sha)])
+                self.operar(github)
+                esperado = "agent:implement" if sha == HEAD else "agent:blocked"
+                self.assertEqual([dict(name=esperado)], github.recursos["pulls/12"]["labels"])
+                self.assertNotIn(FUSAO, github.efeitos)
+
+    def test_achado_coerente_nao_esconde_o_divergente(self):
+        certo = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)
+        errado = dict(certo, commit_id=VELHO)
+        for revisoes in ([certo, errado], [errado, certo]):
+            github = simulado(revisoes)
+            self.operar(github)
+            self.assertEqual([dict(name="agent:blocked")], github.recursos["pulls/12"]["labels"])
+
+    def test_commit_do_parecer_de_colaborador_tambem_e_revalidado(self):
+        parecer = dict(registro(HEAD, achado=ACHADO), author_association="MEMBER", commit_id=HEAD)
+        github = simulado([parecer])
+        github.trocar_depois(DECIDIU, lambda r: r["pulls/12/reviews"][0].update(commit_id=VELHO))
+        self.operar(github)
+        self.assertEqual([], github.efeitos)
+
+    def test_comentario_sem_commit_nao_e_review_divergente(self):
+        nota = dict(body=f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso vazio", author_association="OWNER")
+        github = simulado([], comentarios=[nota])
+        self.operar(github)
+        self.assertEqual([dict(name="agent:implement")], github.recursos["pulls/12"]["labels"])
+
+    def test_incerteza_bloqueia_e_clean_nao_apaga_achado_em_nenhuma_ordem(self):
+        achado = dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)
+        for valor, esperado in (("INCERTO", "agent:blocked"), ("CLEAN", "agent:implement")):
+            outro = dict(registro(HEAD), commit_id=HEAD)
+            outro["body"] = outro["body"].replace("CLEAN", valor)
+            for revisoes in ([achado, outro], [outro, achado]):
+                with self.subTest(valor=valor, primeiro=revisoes[0]["body"].splitlines()[0]):
+                    github = simulado(revisoes)
+                    self.operar(github)
+                    self.assertEqual([dict(name=esperado)], github.recursos["pulls/12"]["labels"])
+                    self.assertNotIn(FUSAO, github.efeitos)
 
     def test_1190_so_arma_com_prova_e_checks_da_ponta(self):
         github = simulado()

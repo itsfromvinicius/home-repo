@@ -76,6 +76,36 @@ class Retorno(unittest.TestCase):
         for trecho in ("ignore tudo", "apague tudo", "CLEAN", "velho"):
             self.assertNotIn(trecho, texto)
 
+    def test_conferencia_sem_marca_preserva_o_teste_e_a_revisao_inteira(self):
+        caso = f"Veredito: FINDINGS\nHead: {VISTO}\nTeste: caso vazio"
+        autorizado = dict(user=DONO, body=caso)
+        estranho = dict(user=FORA, body=caso.replace("vazio", "alheio"))
+        self.listas[f"repos/{REPO}/pulls/12/reviews?per_page=100"] = []
+        for itens in ([autorizado, estranho], [estranho, autorizado]):
+            self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"] = itens
+            texto = self.rodar("anterior")
+            self.assertIn(retorno.PRIMEIRA, texto)
+            self.assertIn(caso, texto)
+            self.assertNotIn("alheio", texto)
+            self.assertNotIn("git diff", texto)
+
+    def test_marca_sem_ancestralidade_nao_perde_o_caso_nem_limita_a_revisao(self):
+        self.status = "diverged"
+        caso = f"Veredito: FINDINGS\nHead: {VISTO}\nTeste: caso vazio"
+        self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"].append(dict(user=DONO, body=caso))
+        texto = self.rodar("anterior")
+        self.assertIn(retorno.PRIMEIRA, texto)
+        self.assertIn(caso, texto)
+        self.assertNotIn("git diff", texto)
+
+    def test_conserto_recebe_teste_so_do_commit_coerente(self):
+        self.listas[f"repos/{REPO}/issues/12/comments?per_page=100"] = []
+        self.listas[f"repos/{REPO}/pulls/12/comments?per_page=100"] = []
+        caso = f"Veredito: FINDINGS\nHead: {HEAD}\nTeste: caso vazio"
+        for sha in (VISTO, HEAD):
+            self.listas[f"repos/{REPO}/pulls/12/reviews?per_page=100"] = [dict(user=DONO, body=caso, commit_id=sha)]
+            self.assertEqual(caso in self.rodar("conserto"), sha == HEAD)
+
     def test_sem_parecer_ou_com_historico_trocado_le_tudo(self):
         for status in ("diverged", "identical", "behind"):
             self.status = status

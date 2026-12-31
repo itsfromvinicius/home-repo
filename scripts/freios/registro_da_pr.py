@@ -225,7 +225,10 @@ def risco_do_revisor(registros, head):
 def veredito_que_reprova(todos, head):
     citam = [textos for textos in todos if head in hexas_de(valores_de(textos, "Head"))]
     vereditos = [veredito for textos in citam for veredito in valores_de(textos, "Veredito")]
-    return next((veredito for veredito in vereditos if veredito != VEREDITO_LIMPO), None)
+    for veredito in vereditos:
+        if veredito not in (VEREDITO_LIMPO, "FINDINGS"):
+            return veredito
+    return "FINDINGS" if "FINDINGS" in vereditos else None
 
 
 class EsperaRevisao(str):

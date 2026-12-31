@@ -92,7 +92,10 @@ def decidir(pr, dados, acao):
         desarmar(pr, motivo)
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
-        return "agent:implement" if ruim == "FINDINGS" else "agent:blocked"
+        conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
+        if ruim != "FINDINGS" or veredito_que_reprova(com_veredito(conflitantes), head):
+            return "agent:blocked"
+        return "agent:implement"
     if grave(dados["arquivos"]) and (motivo := falta_da_prova_grave(proposta)):
         desarmar(pr, motivo)
         return paradas.Aviso(motivo, "chief", "Registre a prova da ponta atual no corpo da PR.")
@@ -335,7 +338,7 @@ def mesmo_parecer(cliente, numero, dados):
 
 
 def assinatura(registros):
-    return [(r, r.quando, getattr(r, "revisao_do_dono", None)) for r in registros]
+    return [(r, r.quando, getattr(r, "revisao_do_dono", None), getattr(r, "commit_id", "")) for r in registros]
 
 
 def desistir(numero, motivo):

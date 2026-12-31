@@ -58,6 +58,13 @@ class Graves(unittest.TestCase):
                 if not libera:
                     self.assertIn("correção do registro", motivo)
 
+    def test_sha_fora_da_primeira_linha_nao_corrige_o_registro(self):
+        for texto in (f"Correção do registro em {'0' * 40}\nOutra versão: {HEAD}", f"Sem correção do registro: {HEAD}"):
+            nota = dict(body=texto, author_association="OWNER")
+            pr = Pr("Door: two-way", HEAD, registros=corpos_em_ordem([nota]), arquivos=["docs/x.md"])
+            ok, motivo = decidir(pr)
+            self.assertTrue(ok, motivo)
+
     def test_cada_campo_do_cabecalho_e_unico(self):
         corpo = self.revisao("--muda-produto", "não", "--exige-pessoa", "sim", "--sim-do-dono", "de acordo")
         self.assertTrue(self.autorizado(corpo))

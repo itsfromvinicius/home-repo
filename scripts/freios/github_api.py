@@ -75,6 +75,8 @@ class Registro(str):
 
 def registro_datado(dados):
     registro = Registro(dados.get("body") or "")
+    if "submitted_at" in dados or "commit_id" in dados:
+        registro.commit_id = dados.get("commit_id")
     if dados.get("author_association") == "OWNER" and dados.get("submitted_at") and dados.get("state") != "DISMISSED":
         registro.revisao_do_dono = dados.get("commit_id")
     registro.quando = dados.get("submitted_at") or dados.get("created_at") or ""

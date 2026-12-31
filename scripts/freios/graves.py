@@ -112,8 +112,11 @@ def sim_registrado(registro, head):
 
 def correcao_do_registro(registros, head):
     for texto in registros:
-        correcao = re.match(r"Correção do registro\b[^\n]*?\b([0-9a-f]{7,40})\b", texto.strip(), re.I)
-        if correcao and head.startswith(correcao[1].lower()):
+        primeira = texto.strip().partition("\n")[0]
+        if not re.match(r"Correção do registro\b", primeira, re.I):
+            continue
+        candidatos = re.findall(r"\b[0-9a-f]{7,40}\b", primeira.lower())
+        if head.startswith(tuple(candidatos)):
             return "correção do registro neste head; confira o achado antes de prosseguir"
     return None
 
