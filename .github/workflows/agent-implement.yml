@@ -157,6 +157,13 @@ jobs:
           npm ci --ignore-scripts --prefix .sandcastle
           git config core.hooksPath .githooks
 
+      - name: Install the mutation tools
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python -I -m pip install --disable-pip-version-check -r scripts/mutar/requirements.txt
+          npm ci --ignore-scripts --prefix scripts/mutar
+
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.358
 
@@ -258,6 +265,15 @@ jobs:
             exit 1
           fi
           git log --oneline "$BASE..HEAD"
+
+      - name: Write the mutation result in the text
+        if: steps.commits.outputs.ja_na_main == ''
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          checks=$(mktemp -d)
+          git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
+          PYTHONPATH="$checks" python3 -P -m scripts.fabrica.mutacao /tmp/mutacao /tmp/pr-body.md
 
       - name: Pack the commits, the text and the screenshots
         if: steps.commits.outputs.ja_na_main == ''

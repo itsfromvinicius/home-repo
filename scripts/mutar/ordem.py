@@ -249,9 +249,10 @@ def coletar(pasta, arquivo, testes):
 def restaurar(copia, arquivo):
     origem = (copia / ".git" / "mutar-origem").read_text(encoding="ascii")
     git = ["git", "-C", str(copia), "--git-dir=.git", "--work-tree=."]
-    subprocess.run([*git, "clean", "-ffdxq"], check=True)
+    ambiente = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")}
+    subprocess.run([*git, "clean", "-ffdxq"], env=ambiente, check=True)
     opcoes = ["restore", f"--source={origem}", "--staged", "--worktree", "--", ".", f":(exclude,literal){arquivo}"]
-    subprocess.run([*git, *opcoes], check=True)
+    subprocess.run([*git, *opcoes], env=ambiente, check=True)
 
 
 def _cache_privado(pasta):

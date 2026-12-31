@@ -232,7 +232,7 @@ class Fluxo(Repositorio):
     def test_ligacoes_do_fluxo(self):
         partes = jobs("implement")[1]
         self.assertIn("resolvido: ${{ steps.commits.outputs.ja_na_main }}", partes["implement"])
-        self.assertEqual(2, partes["implement"].count("if: steps.commits.outputs.ja_na_main == ''"))
+        self.assertEqual(3, partes["implement"].count("if: steps.commits.outputs.ja_na_main == ''"))
         self.assertIn("if: needs.implement.outputs.resolvido == ''", partes["publish"])
         conferencia, resto = partes["finish"].split("- name: Transition ticket")
         self.assertNotIn("FACTORY_PAT", conferencia)
