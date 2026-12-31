@@ -107,6 +107,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Keep a copy of the factory's scripts that the agent cannot change (head preparer only while the base has none)
+        run: |
+          set -euo pipefail
+          programa=scripts/fabrica/selar.py
+          if [ ! -f "$programa" ]; then
+            programa="$RUNNER_TEMP/selar-transicao.py"
+            git show "$HEAD_SHA:scripts/fabrica/selar.py" > "$programa"
+          fi
+          python3 -I "$programa" HEAD
+
       - name: Setup Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -131,7 +141,7 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.358
 
       - name: Keep the Claude key away from the agent's commands
-        run: bash scripts/fabrica/blindar.sh
+        run: bash scripts/fabrica/blindar.sh . "$RUNNER_TEMP/pr"
 
       - name: Cache agent-browser's Chrome
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -168,12 +178,12 @@ jobs:
         working-directory: ${{ runner.temp }}/pr
         run: |
           set -euo pipefail
-          [ ! -f "$GITHUB_WORKSPACE/scripts/fabrica/sobras.py" ] || PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
-          if [ -n "$(git status --porcelain)" ]; then
+          [ ! -f /var/lib/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
+          if [ -n "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ]; then
             echo "::error::The review left uncommitted changes."
             exit 1
           fi
-          PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" \
+          PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$HEAD_SHA" \
             /tmp/review-verdict.md "$RUNNER_TEMP/review-comments.json" "$RUNNER_TEMP/review-findings.json"
 
       - name: Hand them to the publish job
@@ -190,7 +200,7 @@ jobs:
         env:
           ALVO: ${{ github.event.pull_request.number }}
           SITUACAO: ${{ job.status }}
-        run: PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.observabilidade.fabrica
+        run: PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.observabilidade.fabrica
 
       - name: Upload counters only
         if: always() && steps.medida.outputs.arquivo != ''
@@ -316,6 +326,7 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           FALLBACK: ${{ steps.push.outputs.fallback }}
           WORKFLOW_REFUSED: ${{ steps.receive.outputs.workflow_refused }}
+          REFUSED_FOLDERS: ${{ steps.receive.outputs.refused_folders }}
           FALLBACK_URL: ${{ steps.fallback.outputs.url }}
         run: |
           python3 -m scripts.fabrica.reserva_pr vigiar
@@ -326,7 +337,7 @@ jobs:
           if [ "$WORKFLOW_REFUSED" = "true" ]; then
             {
               echo ""
-              echo "**Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
+              echo "**Not pushed: the agent changed \`${REFUSED_FOLDERS}\`, and the factory leaves that to a person.** Nothing was pushed. The fixes above are not on this branch, and the PR is labelled \`agent:blocked\`."
             } >> /tmp/review-verdict.md
           fi
           if [ "$FALLBACK" = "true" ]; then

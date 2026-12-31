@@ -283,7 +283,7 @@ class Fluxos(unittest.TestCase):
         self.assertNotIn("python3 -m scripts.fabrica.passo", publicar)
 
     def test_revisao_so_entrega_arvore_limpa(self):
-        trecho = jobs("review")[1]["review"].split("git status --porcelain")[1].split("fi\n")[0]
+        trecho = jobs("review")[1]["review"].split("status --porcelain")[1].split("fi\n")[0]
         self.assertIn("exit 1", trecho)
 
     def test_o_ramo_nao_decide_a_entrada(self):
@@ -333,7 +333,7 @@ class Fluxos(unittest.TestCase):
     def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
         parte = jobs("implement-pr")[1]["implement-pr"]
         self.assertIn('git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios', parte)
-        self.assertIn('PYTHONPATH="$RUNNER_TEMP/fabrica" python3 -P -m scripts.fabrica.entrega', parte)
+        self.assertIn("PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega", parte)
         ate_a_chave = parte[: parte.index("- name: Pack")]
         lidos = re.findall(r"(?:-r|--prefix|config core\.hooksPath|run: bash|bin/tsx) (\.?[\w-]+[\w./-]*)", ate_a_chave)
         base = "$RUNNER_TEMP/fabrica/scripts/"

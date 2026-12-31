@@ -57,13 +57,13 @@ class Entrega(unittest.TestCase):
         self.git("switch", "-c", "outro")
         alheio = self.commit("outro.txt", "um")
         self.git("switch", "main")
-        meio = self.commit("scripts/freios/graves.py", "um")
-        self.git("rm", "scripts/freios/graves.py")
+        meio = self.commit("scripts/fabrica/graves.py", "um")
+        self.git("rm", "scripts/fabrica/graves.py")
         novo = self.commit("b.txt", "dois")
         self.passar()
         pacote = self.raiz / "pacote"
         arquivos = registro_do_revisor.arquivos_do_revisor(pacote, self.base, novo)
-        self.assertEqual({"scripts/freios/graves.py", "b.txt"}, set(arquivos))
+        self.assertEqual({"scripts/fabrica/graves.py", "b.txt"}, set(arquivos))
         with self.assertRaises(registro_do_revisor.Recusa):
             registro_do_revisor.arquivos_do_revisor(pacote, self.base, meio)
         with self.assertRaises(registro_do_revisor.Recusa):

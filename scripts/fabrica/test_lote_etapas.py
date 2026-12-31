@@ -80,7 +80,8 @@ class Lote(unittest.TestCase):
         )
         if nome == "Check the plan":
             (self.raiz / "incoming" / "plan.json").write_bytes(self.plano.read_bytes())
-        shell = dedent(bloco).replace("/tmp/", str(self.raiz) + "/")
+        raiz_dos_scripts = str(Path(etapa.__file__).parents[2])
+        shell = dedent(bloco).replace("/tmp/", str(self.raiz) + "/").replace("/var/lib/fabrica-base", raiz_dos_scripts)
         return subprocess.run(["bash", "-e", "-c", shell], env=self.ambiente, capture_output=True, text=True)
 
     def lote(self, *itens):

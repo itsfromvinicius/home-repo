@@ -79,7 +79,11 @@ class SobrasDoAgente(unittest.TestCase):
             "GITHUB_OUTPUT": "/dev/null",
         }
         return subprocess.run(
-            ["bash", "-c", comando_do_passo(fluxo)], cwd=self.repo, env=ambiente, capture_output=True, text=True
+            ["bash", "-c", comando_do_passo(fluxo).replace("/var/lib/fabrica-base", str(confiavel))],
+            cwd=self.repo,
+            env=ambiente,
+            capture_output=True,
+            text=True,
         )
 
     def passa(self, fluxo):
@@ -99,6 +103,13 @@ class SobrasDoAgente(unittest.TestCase):
             with self.subTest(fluxo):
                 feito = self.rodar(fluxo, confiavel=self.temp / "fabrica")
                 self.assertEqual(0, feito.returncode, feito.stdout + feito.stderr)
+
+    def test_sobras_roda_da_copia_que_o_agente_nao_altera(self):
+        for fluxo in PASSOS:
+            with self.subTest(fluxo):
+                self.assertIn(
+                    "PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras", comando_do_passo(fluxo)
+                )
 
     def test_apagar_pelo_indice_passa(self):
         self.apagar()
