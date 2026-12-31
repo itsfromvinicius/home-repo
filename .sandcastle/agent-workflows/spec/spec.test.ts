@@ -91,11 +91,11 @@ it("reads the entire current skill on each assembly", async () => {
     for (const skill of ["Início\n\nFim\n", "Outra versão\n"]) {
       writeFileSync(file, skill);
       const built = prompt(dir);
-      expect(built.startsWith(skill)).toBe(true);
+      expect(built.startsWith(skill + "\n\nAdaptação")).toBe(true);
       expect(built).toContain("mapa.json");
     }
     writeFileSync(file, " ");
-    expect(() => prompt(dir)).toThrow();
+    expect(() => prompt(dir)).toThrow("Skill to-spec vazia");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -106,6 +106,8 @@ it.each([
   { ...spec, extra: true },
   { ...spec, historias: [] },
   { ...spec, historias: ["Como autor, quero ler."] },
+  { ...spec, historias: ["Nota: Como autor, quero ler para revisar."] },
+  { ...spec, historias: ["Como autor, quero ler para revisar.\u2028Outra linha"] },
   { ...spec, historias: ["Como autor, quero ler\npara revisar."] },
   { ...spec, decisoes: [{ ...citation, origem: "fonte\noutra" }] },
   { ...spec, problema: "   " },
