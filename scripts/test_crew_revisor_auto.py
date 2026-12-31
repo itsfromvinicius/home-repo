@@ -95,7 +95,7 @@ class RevisorAuto(ComRevisor):
             self.assertEqual(len(self.abertos), abertos, modelo)
 
     def test_anterior(self):
-        self.uma.revisao_no_github = lambda *_: "outro"
+        self.uma.revisoes_no_github = lambda *_: ["outro", "mais um"]
         self.rodada()
         self.assertFalse(self.abertos or self.avisos())
 
