@@ -5,7 +5,7 @@ import subprocess
 from collections import Counter
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import estado, travas
+from scripts.fabrica import estado, tentativas
 from scripts.freios import saida_utf8
 from scripts.freios.registro_texto import linhas_que_valem, valores_distintos
 
@@ -46,18 +46,18 @@ def anotar(execucao, gh):
         lida = d.ler(execucao["databaseId"], gh=gh)
     except subprocess.CalledProcessError:
         achado = d.Diagnostico(d.DESCONHECIDA, "desconhecida: log ilegível", "o gh não entregou o log")
-        return travas.Tentativa(f"execução {execucao['databaseId']}", execucao["headSha"], achado)
+        return tentativas.Tentativa(f"execução {execucao['databaseId']}", execucao["headSha"], achado)
     chave_da_pr, pr = pr_da_execucao(execucao, lida.log, gh)
     achado = d.diagnosticar(lida)
-    if achado.causa in travas.POR_PR and pede_dono(pr):
+    if achado.causa in tentativas.POR_PR and pede_dono(pr):
         achado = d.Diagnostico(d.DECISAO, "pergunta-na-pr", "a PR está one-way ou com needs-a-human")
-    return travas.Tentativa(chave_da_pr, execucao["headSha"], achado)
+    return tentativas.Tentativa(chave_da_pr, execucao["headSha"], achado)
 
 
 def levantar(desde, gh=estado.gh):
     linhas, historico = [], []
     for execucao in execucoes(desde, gh):
-        tentativa = travas.com_limite(anotar(execucao, gh), historico)
+        tentativa = tentativas.com_limite(anotar(execucao, gh), historico)
         historico.append(tentativa)
         linhas.append((execucao, tentativa.achado))
     return linhas

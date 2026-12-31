@@ -30,6 +30,7 @@ TETO = "teto de rodadas"
 SEM_REGISTRO = "CLEAN sem registro ou prova"
 SEM_SIM = "aprovação do dono pendente"
 DESCONHECIDA = "desconhecida"
+SEM_COMMIT = "agente terminou sem commit"
 
 DESTINOS = {
     PASSAGEIRA: "repetir uma vez no mesmo commit",
@@ -42,6 +43,7 @@ DESTINOS = {
     SEM_REGISTRO: "pedir a quem prova e registra; não é defeito da PR",
     SEM_SIM: "pergunta curta ao dono, com o que não foi provado",
     DESCONHECIDA: "parar e avisar o chief com o log",
+    SEM_COMMIT: "parar e avisar o chief com o log",
 }
 
 ATUALIZACAO = "Run update-branch.ts"
@@ -159,6 +161,14 @@ def passageira(_execucao, textos):
             return Diagnostico(PASSAGEIRA, chave, prova)
 
 
+def sem_commit(execucao, textos):
+    prova = achar(textos, r"^##\[error\]The agent finished without committing anything")
+    if not prova and "Stop when nothing was fixed" in execucao.passos:
+        prova = "o passo Stop when nothing was fixed falhou"
+    if prova:
+        return Diagnostico(SEM_COMMIT, "sem-commit", prova)
+
+
 PESSOA_ANTES_DO_AUTOMATICO = (
     decisao,
     atrasado,
@@ -167,6 +177,7 @@ PESSOA_ANTES_DO_AUTOMATICO = (
     reprovado,
     quebra_da_fabrica,
     passageira,
+    sem_commit,
 )
 SEM_LER_PROSA_DO_AGENTE = (decisao, defeito)
 

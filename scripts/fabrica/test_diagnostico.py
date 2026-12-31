@@ -35,6 +35,7 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.TETO: "revisão independente fora do robô",
             d.SEM_REGISTRO: "quem prova e registra",
             d.SEM_SIM: "pergunta curta ao dono",
+            d.SEM_COMMIT: "avisar o chief",
             d.DESCONHECIDA: "avisar o chief",
         }
         self.assertEqual(set(esperados), set(d.DESTINOS))
@@ -285,6 +286,13 @@ class PadroesEChaves(unittest.TestCase):
         for linha in ("Error: read ECONNRESET", "npm error network ETIMEDOUT"):
             with self.subTest(linha):
                 self.assertEqual((d.PASSAGEIRA, "conexao"), diagnosticar(linha))
+
+    def test_agente_que_termina_sem_commit_tem_nome_proprio(self):
+        erro = "##[error]The agent finished without committing anything."
+        parado = execucao("##[error]codigo 1", passo="Stop when nothing was fixed")
+        for achado in (d.diagnosticar(execucao(erro)), d.diagnosticar(parado)):
+            with self.subTest(achado.evidencia):
+                self.assertEqual((d.SEM_COMMIT, "sem-commit"), (achado.causa, achado.chave))
 
     def test_mutacao_reprovada_na_pr_pede_conserto(self):
         self.assertEqual(d.REPROVADO, diagnosticar("REPROVADO: 3 sobreviventes sem motivo")[0])

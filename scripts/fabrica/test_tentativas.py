@@ -1,21 +1,21 @@
 import unittest
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import travas
+from scripts.fabrica import tentativas
 
 
 def tentativa(causa=d.PASSAGEIRA, chave="rede", pr="ramo-a", head="aaa"):
-    return travas.Tentativa(pr, head, d.Diagnostico(causa, chave, ""))
+    return tentativas.Tentativa(pr, head, d.Diagnostico(causa, chave, ""))
 
 
 def anotadas(*tentativas):
     historico = []
     for nova in tentativas:
-        historico.append(travas.com_limite(nova, historico))
+        historico.append(tentativas.com_limite(nova, historico))
     return [t.achado.travada for t in historico]
 
 
-class Travas(unittest.TestCase):
+class Limites(unittest.TestCase):
     def test_a_mesma_falha_duas_vezes_seguidas_nao_repete_igual(self):
         self.assertEqual([False, True], anotadas(tentativa(), tentativa(head="bbb")))
 
@@ -47,22 +47,22 @@ class Travas(unittest.TestCase):
     def test_commit_e_pr_maiores_na_ordem_alfabetica_nao_contam(self):
         for anterior in (tentativa(head="zzz", chave="cota"), tentativa(pr="ramo-z")):
             with self.subTest(anterior):
-                self.assertFalse(travas.com_limite(tentativa(), [anterior]).achado.travada)
+                self.assertFalse(tentativas.com_limite(tentativa(), [anterior]).achado.travada)
 
     def test_historico_ja_acima_dos_limites_tambem_para(self):
         no_commit = [tentativa(chave=str(n)) for n in range(2)]
         na_pr = [tentativa(chave=str(n), head=str(n)) for n in range(4)]
         for historico in (no_commit, na_pr):
             with self.subTest(len(historico)):
-                self.assertTrue(travas.com_limite(tentativa(), historico).achado.travada)
+                self.assertTrue(tentativas.com_limite(tentativa(), historico).achado.travada)
 
     def test_tentativa_travada_leva_ao_chief(self):
-        achado = travas.com_limite(tentativa(), [tentativa()]).achado
+        achado = tentativas.com_limite(tentativa(), [tentativa()]).achado
         self.assertEqual(d.DESTINOS[d.DESCONHECIDA], achado.destino)
         self.assertEqual(d.PASSAGEIRA, achado.causa)
 
     def test_o_que_nao_repete_nem_mexe_na_pr_nao_trava(self):
-        for causa in (d.DEFEITO, d.DECISAO, d.DESCONHECIDA):
+        for causa in (d.DEFEITO, d.DECISAO, d.DESCONHECIDA, d.SEM_COMMIT):
             with self.subTest(causa):
                 self.assertEqual([False, False], anotadas(tentativa(causa), tentativa(causa)))
 
