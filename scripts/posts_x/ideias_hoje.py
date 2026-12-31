@@ -5,7 +5,7 @@ from itertools import islice
 from unicodedata import normalize
 
 from scripts.coletor import guarda
-from . import conta, fila, ideias, saiu, texto
+from . import conta, fila, ideias, resultado, saiu, texto
 from .caminho import link as link_do_post
 
 ARQUIVO = f"{ideias.CAIXA}/hoje.json"
@@ -63,15 +63,21 @@ def _publicacoes(registros, marcadas):
         if not re.fullmatch(r"[0-9]+", numero) or numero in vistos:
             continue
         vistos.add(numero)
-        yield {"texto": r.get("chave") or "Publicação", "link": link_do_post(numero)}
+        yield {"texto": r.get("chave") or "Publicação", "link": link_do_post(numero), "numero": numero}
     for ideia in marcadas:
         yield {"texto": ideia["texto"], "link": ""}
 
 
 def publicadas(pasta, pedido):
     inicio = ideias.inicio_da_pagina(pedido)
-    itens = list(_publicacoes(_registros(pasta), _marcadas(ideias._ler(pasta))))
-    return {"publicadas": itens[inicio : inicio + ideias.LOTE], "total": len(itens)}
+    caixa = ideias._ler(pasta)
+    itens = list(_publicacoes(_registros(pasta), _marcadas(caixa)))
+    pagina = itens[inicio : inicio + ideias.LOTE]
+    resultados = resultado.montar(pasta, [i["numero"] for i in pagina if "numero" in i], caixa)
+    for item in pagina:
+        if numero := item.pop("numero", None):
+            item["resultado"] = resultados[numero]
+    return {"publicadas": pagina, "total": len(itens)}
 
 
 def _pendente(ideia):

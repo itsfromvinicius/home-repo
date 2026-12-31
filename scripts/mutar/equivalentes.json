@@ -1,107 +1,5 @@
 [
   {
-    "arquivo": "scripts/posts_x/barra.py",
-    "codigo": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) is int",
-    "mutacao": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) == int",
-    "motivo": "O diário usa json.loads padrão. Entre os tipos que ele devolve (dict, list, str, int, float, bool e NoneType), só int é igual e idêntico a int. Mesmo sendo subclasse de int, bool é outro tipo: as duas comparações rejeitam true e false."
-  },
-  {
-    "arquivo": "scripts/posts_x/barra.py",
-    "codigo": "if separador and (not onde or onde != onde.strip() or not _texto(sufixo)):",
-    "mutacao": "if separador and (not onde or onde > onde.strip() or not _texto(sufixo)):",
-    "motivo": "A versão com espaço nas pontas já foi recusada antes, então onde não começa com espaço. Se termina com espaço, onde.strip() é um prefixo próprio de onde, e o texto maior vem depois na ordem: != e > dão verdadeiro. Sem espaço no fim, os dois são iguais e as duas comparações dão falso."
-  },
-  {
-    "arquivo": "scripts/posts_x/telas/recados.mjs",
-    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
-    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)](p) ?? \"\")) + notas + checks(p);",
-    "motivo": "situacao só devolve os sete estados de SITUACOES ou decidir, e RECADOS tem função para os oito. A chamada opcional nunca encontra recado ausente."
-  },
-  {
-    "arquivo": "scripts/posts_x/telas/recados.mjs",
-    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
-    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"Stryker was here!\")) + notas + checks(p);",
-    "motivo": "situacao só devolve estados que têm função em RECADOS, e todas devolvem texto, inclusive vazio. O valor à direita de ?? nunca é usado."
-  },
-  {
-    "arquivo": "scripts/posts_x/revisar.py",
-    "codigo": "if _versao_da_barra(nota, numero) is not None:",
-    "mutacao": "if _versao_da_barra(nota, numero) != None:",
-    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
-  },
-  {
-    "arquivo": "scripts/posts_x/revisar.py",
-    "codigo": "if versao is None:",
-    "mutacao": "if versao == None:",
-    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
-  },
-  {
-    "arquivo": "scripts/fabrica/laco.py",
-    "codigo": "return ultimos.pop() if len(ultimos) == 1 else PARADO",
-    "mutacao": "return ultimos.pop() if len(ultimos) <= 1 else PARADO",
-    "motivo": "A lista vazia retorna RODANDO antes do máximo. Pelo menos um check atinge esse máximo e fornece uma situação ao conjunto ultimos. Seu tamanho é ≥ 1, portanto <= 1 e == 1 coincidem."
-  },
-  {
-    "arquivo": "scripts/fabrica/laco.py",
-    "codigo": "ultimos = {situacao(check) for check in do_nome if (check[\"started_at\"] or \"\") == inicio}",
-    "mutacao": "ultimos = {situacao(check) for check in do_nome if (check[\"started_at\"] or \"\") >= inicio}",
-    "motivo": "inicio é o máximo dos mesmos horários normalizados (strings, com nulo convertido em string vazia) de do_nome não vazio. Nenhum horário supera o máximo; >= e == selecionam exatamente os mesmos checks."
-  },
-  {
-    "arquivo": "scripts/coletor/saude_conversas.py",
-    "codigo": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)",
-    "mutacao": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default= 1)",
-    "motivo": "O padrão só é usado sem pares de dias. Com −1, 0 ou 1, max(3, 2 * maior) é sempre 3, o mesmo limite de silêncio."
-  },
-  {
-    "arquivo": "scripts/coletor/saude_conversas.py",
-    "codigo": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)",
-    "mutacao": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default= -1)",
-    "motivo": "O padrão só é usado sem pares de dias. Com −1, 0 ou 1, max(3, 2 * maior) é sempre 3, o mesmo limite de silêncio."
-  },
-  {
-    "arquivo": "scripts/mutar/aqui.py",
-    "codigo": "vivos = [m for m in dados[\"mutantes\"] if m[\"arquivo\"] == arquivo and m[\"estado\"] == \"vivo\"]",
-    "mutacao": "vivos = [m for m in dados[\"mutantes\"] if m[\"arquivo\"] == arquivo and m[\"estado\"] >= \"vivo\"]",
-    "motivo": "vivo é o maior dos estados em ordem alfabética, então >= e == escolhem os mesmos"
-  },
-  {
-    "arquivo": "scripts/mutar/aqui.py",
-    "codigo": "com_vivos = sorted({m[\"arquivo\"] for m in dados[\"mutantes\"] if m[\"estado\"] == \"vivo\"})",
-    "mutacao": "com_vivos = sorted({m[\"arquivo\"] for m in dados[\"mutantes\"] if m[\"estado\"] >= \"vivo\"})",
-    "motivo": "vivo é o maior dos estados em ordem alfabética, então >= e == escolhem os mesmos"
-  },
-  {
-    "arquivo": "scripts/mutar/aqui.py",
-    "codigo": "if time.monotonic() < rodada.fim:",
-    "mutacao": "if time.monotonic() <= rodada.fim:",
-    "motivo": "só difere se o relógio cair exatamente no instante do prazo"
-  },
-  {
-    "arquivo": "scripts/mutar/aqui.py",
-    "codigo": "if sem_resposta and time.monotonic() >= rodada.fim:",
-    "mutacao": "if sem_resposta and time.monotonic() > rodada.fim:",
-    "motivo": "só difere se o relógio cair exatamente no instante do prazo"
-  },
-  {
-    "arquivo": "scripts/mutar/aqui.py",
-    "codigo": "@dataclass(frozen=True)",
-    "mutacao": "@dataclass(frozen=False)",
-    "motivo": "nada reatribui campo depois de criado; congelar só protege quem vier depois"
-  },
-  {
-    "arquivo": "scripts/mutar/ligados.py",
-    "codigo": "achados = grafo.diretos({arquivo} | importadores) + grafo.pelo_nome(arquivo)",
-    "mutacao": "achados = grafo.diretos({arquivo} ^ importadores) + grafo.pelo_nome(arquivo)",
-    "motivo": "só difere se o arquivo importar a si mesmo"
-  },
-  {
-    "arquivo": "scripts/mutar/aqui.py",
-    "codigo": "if total == 1:",
-    "mutacao": "if total <= 1:",
-    "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
-  },
-  {
     "arquivo": "scripts/fabrica/cadeia.py",
     "codigo": "if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[0]):",
     "mutacao": "if len(specs) != 1 or not divisao.autoria(cliente, spec := specs[ -1]):",
@@ -216,6 +114,120 @@
     "motivo": "rodar só aceita preparar e publicar. preparar precede publicar na ordenação de strings e apenas publicar satisfaz as duas comparações."
   },
   {
+    "arquivo": ".sandcastle/agent-workflows/spec/prompt.ts",
+    "codigo": "return skill + \"\\n\\n\" + readFileSync(join(import.meta.dirname, \"prompt.md\"), \"utf8\");",
+    "mutacao": "return skill + \"\\n\\n\" + readFileSync(join(import.meta.dirname, \"prompt.md\"), \"\");",
+    "motivo": "sem codificação, readFileSync devolve um Buffer, e a soma com texto o converte em UTF-8 com o mesmo resultado"
+  },
+  {
+    "arquivo": "scripts/fabrica/spec_do_mapa.py",
+    "codigo": "if not literal and not all(n in citadas and usos[n] == 1 for n in numeros):",
+    "mutacao": "if not literal and not all(n in citadas and usos[n] <= 1 for n in numeros):",
+    "motivo": "usos conta os mesmos números que o laço percorre. Cada um já somou pelo menos 1, então a contagem nunca é zero e <= 1 coincide com == 1."
+  },
+  {
+    "arquivo": "scripts/posts_x/barra.py",
+    "codigo": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) is int",
+    "mutacao": "return isinstance(item, list) and len(item) == 2 and _texto(item[0]) and type(item[1]) == int",
+    "motivo": "O diário usa json.loads padrão. Entre os tipos que ele devolve (dict, list, str, int, float, bool e NoneType), só int é igual e idêntico a int. Mesmo sendo subclasse de int, bool é outro tipo: as duas comparações rejeitam true e false."
+  },
+  {
+    "arquivo": "scripts/posts_x/barra.py",
+    "codigo": "if separador and (not onde or onde != onde.strip() or not _texto(sufixo)):",
+    "mutacao": "if separador and (not onde or onde > onde.strip() or not _texto(sufixo)):",
+    "motivo": "A versão com espaço nas pontas já foi recusada antes, então onde não começa com espaço. Se termina com espaço, onde.strip() é um prefixo próprio de onde, e o texto maior vem depois na ordem: != e > dão verdadeiro. Sem espaço no fim, os dois são iguais e as duas comparações dão falso."
+  },
+  {
+    "arquivo": "scripts/posts_x/telas/recados.mjs",
+    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
+    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)](p) ?? \"\")) + notas + checks(p);",
+    "motivo": "situacao só devolve os sete estados de SITUACOES ou decidir, e RECADOS tem função para os oito. A chamada opcional nunca encontra recado ausente."
+  },
+  {
+    "arquivo": "scripts/posts_x/telas/recados.mjs",
+    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
+    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"Stryker was here!\")) + notas + checks(p);",
+    "motivo": "situacao só devolve estados que têm função em RECADOS, e todas devolvem texto, inclusive vazio. O valor à direita de ?? nunca é usado."
+  },
+  {
+    "arquivo": "scripts/posts_x/revisar.py",
+    "codigo": "if _versao_da_barra(nota, numero) is not None:",
+    "mutacao": "if _versao_da_barra(nota, numero) != None:",
+    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
+  },
+  {
+    "arquivo": "scripts/posts_x/revisar.py",
+    "codigo": "if versao is None:",
+    "mutacao": "if versao == None:",
+    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
+  },
+  {
+    "arquivo": "scripts/fabrica/laco.py",
+    "codigo": "return ultimos.pop() if len(ultimos) == 1 else PARADO",
+    "mutacao": "return ultimos.pop() if len(ultimos) <= 1 else PARADO",
+    "motivo": "A lista vazia retorna RODANDO antes do máximo. Pelo menos um check atinge esse máximo e fornece uma situação ao conjunto ultimos. Seu tamanho é ≥ 1, portanto <= 1 e == 1 coincidem."
+  },
+  {
+    "arquivo": "scripts/fabrica/laco.py",
+    "codigo": "ultimos = {situacao(check) for check in do_nome if (check[\"started_at\"] or \"\") == inicio}",
+    "mutacao": "ultimos = {situacao(check) for check in do_nome if (check[\"started_at\"] or \"\") >= inicio}",
+    "motivo": "inicio é o máximo dos mesmos horários normalizados (strings, com nulo convertido em string vazia) de do_nome não vazio. Nenhum horário supera o máximo; >= e == selecionam exatamente os mesmos checks."
+  },
+  {
+    "arquivo": "scripts/coletor/saude_conversas.py",
+    "codigo": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)",
+    "mutacao": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default= 1)",
+    "motivo": "O padrão só é usado sem pares de dias. Com −1, 0 ou 1, max(3, 2 * maior) é sempre 3, o mesmo limite de silêncio."
+  },
+  {
+    "arquivo": "scripts/coletor/saude_conversas.py",
+    "codigo": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default=0)",
+    "mutacao": "maior = max(((depois - antes).days for antes, depois in itertools.pairwise(dias)), default= -1)",
+    "motivo": "O padrão só é usado sem pares de dias. Com −1, 0 ou 1, max(3, 2 * maior) é sempre 3, o mesmo limite de silêncio."
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "vivos = [m for m in dados[\"mutantes\"] if m[\"arquivo\"] == arquivo and m[\"estado\"] == \"vivo\"]",
+    "mutacao": "vivos = [m for m in dados[\"mutantes\"] if m[\"arquivo\"] == arquivo and m[\"estado\"] >= \"vivo\"]",
+    "motivo": "vivo é o maior dos estados em ordem alfabética, então >= e == escolhem os mesmos"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "com_vivos = sorted({m[\"arquivo\"] for m in dados[\"mutantes\"] if m[\"estado\"] == \"vivo\"})",
+    "mutacao": "com_vivos = sorted({m[\"arquivo\"] for m in dados[\"mutantes\"] if m[\"estado\"] >= \"vivo\"})",
+    "motivo": "vivo é o maior dos estados em ordem alfabética, então >= e == escolhem os mesmos"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "if time.monotonic() < rodada.fim:",
+    "mutacao": "if time.monotonic() <= rodada.fim:",
+    "motivo": "só difere se o relógio cair exatamente no instante do prazo"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "if sem_resposta and time.monotonic() >= rodada.fim:",
+    "mutacao": "if sem_resposta and time.monotonic() > rodada.fim:",
+    "motivo": "só difere se o relógio cair exatamente no instante do prazo"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "@dataclass(frozen=True)",
+    "mutacao": "@dataclass(frozen=False)",
+    "motivo": "nada reatribui campo depois de criado; congelar só protege quem vier depois"
+  },
+  {
+    "arquivo": "scripts/mutar/ligados.py",
+    "codigo": "achados = grafo.diretos({arquivo} | importadores) + grafo.pelo_nome(arquivo)",
+    "mutacao": "achados = grafo.diretos({arquivo} ^ importadores) + grafo.pelo_nome(arquivo)",
+    "motivo": "só difere se o arquivo importar a si mesmo"
+  },
+  {
+    "arquivo": "scripts/mutar/aqui.py",
+    "codigo": "if total == 1:",
+    "mutacao": "if total <= 1:",
+    "motivo": "total é a quantidade de máquinas da rodada, sempre pelo menos uma"
+  },
+  {
     "arquivo": "scripts/fabrica/paradas.py",
     "codigo": "if reservas == {\"agent:review\"}:",
     "mutacao": "if reservas <= {\"agent:review\"}:",
@@ -240,10 +252,16 @@
     "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
   },
   {
-    "arquivo": ".sandcastle/agent-workflows/spec/prompt.ts",
-    "codigo": "return skill + \"\\n\\n\" + readFileSync(join(import.meta.dirname, \"prompt.md\"), \"utf8\");",
-    "mutacao": "return skill + \"\\n\\n\" + readFileSync(join(import.meta.dirname, \"prompt.md\"), \"\");",
-    "motivo": "sem codificação, readFileSync devolve um Buffer, e a soma com texto o converte em UTF-8 com o mesmo resultado"
+    "arquivo": "scripts/posts_x/resultado.py",
+    "codigo": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) == 1}",
+    "mutacao": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) <= 1}",
+    "motivo": "cada conjunto de achados nasce no setdefault que já recebe um ident na mesma linha; o tamanho nunca é zero"
+  },
+  {
+    "arquivo": "scripts/posts_x/resultado.py",
+    "codigo": "ultimas[post, marca] = {nome: valor if type(valor) is int else None for nome, valor in metricas.items()}",
+    "mutacao": "ultimas[post, marca] = {nome: valor if type(valor) == int else None for nome, valor in metricas.items()}",
+    "motivo": "os valores vêm de JSON, e a classe de cada um só é igual a int quando é o próprio int"
   },
   {
     "arquivo": "scripts/coletor/sugestoes_x_checks.py",
@@ -286,11 +304,5 @@
     "codigo": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] == 1 and all(i.get(k) is True for k in TESTES)}",
     "mutacao": "aceitas = {i[\"chave\"] for i in fichas if totais[i[\"chave\"]] <= 1 and all(i.get(k) is True for k in TESTES)}",
     "motivo": "totais conta os mesmos itens que o filtro percorre. Cada um já somou 1 na própria chave, então a contagem é >= 1 e <= 1 coincide com == 1."
-  },
-  {
-    "arquivo": "scripts/fabrica/spec_do_mapa.py",
-    "codigo": "if not literal and not all(n in citadas and usos[n] == 1 for n in numeros):",
-    "mutacao": "if not literal and not all(n in citadas and usos[n] <= 1 for n in numeros):",
-    "motivo": "usos conta os mesmos números que o laço percorre. Cada um já somou pelo menos 1, então a contagem nunca é zero e <= 1 coincide com == 1."
   }
 ]

@@ -150,6 +150,12 @@
 #ideias.fila-ideias li {
   padding: 12px 0;
 }
+#ideias summary {
+  min-height: 44px;
+  line-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
 #ideias footer [aria-live] {
   max-height: 22dvh;
   overflow-y: auto;
