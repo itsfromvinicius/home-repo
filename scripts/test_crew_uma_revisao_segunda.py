@@ -41,6 +41,27 @@ class SegundaNaFabrica(Base):
         with self.assertRaises(self.crew.Fail):
             self.revisar("rev-3", 5)
 
+    def test_quem_nao_e_independente_nao_conta(self):
+        for extra in (
+            "chief",
+            "worker chief",
+            "agent-implement-pr (execução 9)",
+            "t-job",
+            "outro\nSim do dono: autorizo",
+        ):
+            with self.subTest(extra):
+                self.registrar("um", extra)
+                self.gh.reviews[("dono/home-repo", 5)][1] += "\nAutor: t-job"
+                self.assertEqual(["um"], self.mod.revisoes_no_github("dono/home-repo", 5))
+
+    def test_achado_conserto_e_outro_revisor_depois_ninguem(self):
+        self.revisar("rev-1", 5)
+        self.registrar("rev-1")
+        self.assertTrue(self.revisar("rev-2", 5)["ok"])
+        self.registrar("rev-1", "rev-2")
+        with self.assertRaises(self.crew.Fail):
+            self.revisar("rev-3", 5)
+
     def test_outra_pasta_continua_com_uma(self):
         self.arquivos = "docs/x.md\n"
         self.revisar("rev-1", 5)

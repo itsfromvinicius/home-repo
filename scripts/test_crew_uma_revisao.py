@@ -63,6 +63,7 @@ class Base(CrewCase):
             self.assertEqual(fonte.count(antes), 1, antes)
             fonte = fonte.replace(antes, depois)
         modulo = types.ModuleType("mutante")
+        modulo.__file__ = os.path.join(HERE, arquivo)
         exec(compile(fonte, "mutante", "exec"), modulo.__dict__)
         modulo.Fail, modulo.crew, modulo.chamar_gh = self.crew.Fail, self.crew, GhFalso()
         return modulo
@@ -113,7 +114,7 @@ class UmaRevisaoPorPr(Base):
                 "t-rev-1",
                 "dono/test#5",
                 "--outra-revisao-do-dono",
-                "não existe segundo revisor",
+                "e nunca um terceiro",
             ):
                 self.assertIn(trecho, erro.replace("Não existe", "não existe"))
         self.assertNotIn("t-rev-2", os.listdir(self.state))

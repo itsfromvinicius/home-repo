@@ -1,5 +1,7 @@
+import re
+
 from scripts.fabrica import porteiro
-from scripts.freios.registro_da_pr import com_veredito, do_head_de, sim_registrado
+from scripts.freios.registro_da_pr import com_veredito, do_head_de, sim_registrado, textos_do_registro
 from scripts.freios.registro_texto import igual, valores_de
 
 REVISORES = 2
@@ -9,17 +11,33 @@ def da_fabrica(nomes):
     return any(porteiro.reservado(nome, conserto=True) for nome in nomes)
 
 
-def falta_da_segunda(registros, nomes, head):
+def independente(registro, autor=""):
+    textos = textos_do_registro(registro)
+    quem = [re.sub(r"^(?:worker|o)\s+", "", nome.strip().lower()) for nome in valores_de(textos, "Revisor")[:1]]
+    autores = {nome.strip().lower() for nome in (autor or "", *valores_de(textos, "Autor")) if nome}
+    if valores_de(textos, "Sim do dono"):
+        return False
+    return not any(nome == "chief" or nome.startswith("agent-implement") or nome in autores for nome in quem)
+
+
+def revisoes_independentes(registros, autor):
+    for registro in registros:
+        dele = getattr(registro, "revisao_do_dono", None)
+        if not dele or not independente(registro, autor):
+            continue
+        for textos in do_head_de(com_veredito([registro]), dele):
+            vereditos = set(valores_de(textos, "Veredito")) & {"CLEAN", "FINDINGS"}
+            for revisor in valores_de(textos, "Revisor")[:1] if vereditos else ():
+                yield revisor.lower(), dele, vereditos
+
+
+def falta_da_segunda(registros, nomes, head, autor):
     if not da_fabrica(nomes):
         return False
-    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
-    revisores = {
-        revisor.lower()
-        for textos in do_head_de(com_veredito(oficiais), head)
-        if "CLEAN" in valores_de(textos, "Veredito")
-        for revisor in valores_de(textos, "Revisor")
-    }
-    return len(revisores) < REVISORES
+    revisoes = list(revisoes_independentes(registros, autor))
+    if len({revisor for revisor, *_ in revisoes}) < REVISORES:
+        return True
+    return revisoes[-1][1:] != (head, {"CLEAN"})
 
 
 def pede_pessoa(registros, head):

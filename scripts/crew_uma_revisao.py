@@ -13,8 +13,8 @@ crew = None
 Alvo = collections.namedtuple("Alvo", "slug numero chave")
 Quem = collections.namedtuple("Quem", "nome palavras da_fila")
 
-REGRA = "regra 87 do dono (uma revisão independente e uma prova por PR)"
-DEPOIS = "Depois do conserto, quem confere é o chief: worktree, os achados do revisor reconferidos, os mutantes dele, a suíte e a prova; ele registra CLEAN e mescla. Não existe segundo revisor."
+REGRA = "regra 87 do dono (uma revisão independente e uma prova por PR; duas revisões se toca DA_FABRICA)"
+DEPOIS = "Depois do conserto, quem confere é o chief: worktree, os achados do revisor reconferidos, os mutantes dele, a suíte e a prova; ele registra CLEAN e mescla. Só PR que toca DA_FABRICA tem dois revisores independentes, e nunca um terceiro."
 FLAG = "--outra-revisao-do-dono"
 CAMPO = "--revisa"
 REGISTRO = re.compile(r"^\s*Registro de revisão independente\s*$", re.I | re.M)
@@ -156,8 +156,13 @@ def textos_da_pr(slug, numero):
     return [texto for texto in textos if isinstance(texto, str)]
 
 
-def e_do_chief(revisor):
-    return re.sub(r"^(?:worker|o)\s+", "", revisor.strip().lower()) == "chief"
+def regras_da_fabrica():
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if raiz not in sys.path:
+        sys.path.append(raiz)
+    from scripts.fabrica import rigor
+
+    return rigor
 
 
 def revisoes_no_github(slug, numero):
@@ -169,19 +174,16 @@ def revisoes_no_github(slug, numero):
             "não consegui ler as revisões da PR %s#%d no GitHub (%s); sem poder conferir, o pedido é recusado (%s)"
             % (slug, numero, e.error, REGRA),
         ) from e
-    achados = [REVISOR.search(texto) for texto in textos if REGISTRO.search(texto)]
+    independente = regras_da_fabrica().independente
+    achados = [REVISOR.search(texto) for texto in textos if REGISTRO.search(texto) and independente(texto)]
     revisores = [achou.group(1) if achou else "?" for achou in achados]
-    return list(dict.fromkeys(revisor for revisor in revisores if not e_do_chief(revisor)))
+    return list(dict.fromkeys(revisores))
 
 
 def toca_a_fabrica(alvo):
     if alvo.slug.rpartition("/")[2].lower() != "home-repo":
         return False
-    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if raiz not in sys.path:
-        sys.path.append(raiz)
-    from scripts.fabrica import rigor
-
+    rigor = regras_da_fabrica()
     caminho = "repos/%s/pulls/%d/files" % (alvo.slug, alvo.numero)
     nomes = chamar_gh(["--paginate", caminho, "--jq", ".[] | .filename, .previous_filename // empty"])
     return rigor.da_fabrica(nomes.splitlines())

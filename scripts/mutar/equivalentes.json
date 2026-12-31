@@ -187,8 +187,8 @@
   },
   {
     "arquivo": "scripts/fabrica/passo.py",
-    "codigo": "if pedido != \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, \"\" if segunda else None)):",
-    "mutacao": "if pedido < \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, \"\" if segunda else None)):",
+    "codigo": "if pedido != \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):",
+    "mutacao": "if pedido < \"mesclar\" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):",
     "motivo": "Ali o pedido é mesclar, agent:implement ou agent:review. Os dois últimos começam com a, que vem antes de m: != e < dão o mesmo resultado nos três."
   }
 ]

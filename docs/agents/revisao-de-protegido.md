@@ -18,10 +18,11 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 
 Travas do CLEAN, todas no mesmo SHA. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
-- **Segunda revisão.** Com arquivo de `DA_FABRICA`, o laço pede outra `agent:review` e só conta dois CLEAN de revisores distintos. As demais PRs continuam com uma.
-- **Sim do dono.** Alterar os arquivos que seguram a própria mescla (`SEMPRE` em `nivel.py`, mais `travas.py`, `rigor.py`, `passo.py` e `entrada.py`; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`equivalentes.json`) fica de fora, assim como o restante do classificador da #1321.
+- **Segunda revisão.** PR com arquivo de `DA_FABRICA` só mescla com pareceres de dois revisores independentes, somados os heads anteriores, e CLEAN no último deles, dado sobre a ponta. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew). São duas rodadas por PR no máximo, e achado na segunda vai ao chief. As demais PRs continuam com uma.
+- **Sim do dono.** Alterar os arquivos que seguram a própria mescla (`SEMPRE` em `nivel.py`, mais `travas.py`, `rigor.py`, `passo.py`, `entrada.py` e `laco.py`, onde ficam as decisões sobre checks e pergunta a pessoa; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`equivalentes.json`) fica de fora, assim como o restante do classificador da #1321.
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre.
-- **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto.
+- **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
+- **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto. O aviso ao chief diz quando ainda falta o sim do dono.
 
 `agent:blocked` fica para falha de execução (`passo.destino_da_falha`), decisão de pessoa, prova grave faltando, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 

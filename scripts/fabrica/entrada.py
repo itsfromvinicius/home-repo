@@ -186,7 +186,7 @@ def revisada(repo, pr):
         return False
     arquivos = paginas(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100")
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    return not rigor.falta_da_segunda(registros, nomes, head)
+    return not rigor.falta_da_segunda(registros, nomes, head, pr["user"]["login"])
 
 
 def rascunho_externo(repo, pr):

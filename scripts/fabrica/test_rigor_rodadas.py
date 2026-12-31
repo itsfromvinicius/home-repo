@@ -1,0 +1,129 @@
+import unittest
+from unittest import mock
+
+from scripts.fabrica import entrada, paradas, passo, rigor
+from scripts.fabrica import test_rigor as base
+from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
+from scripts.freios.github_api import corpos_em_ordem
+
+
+def assinada(nome, numero=2, **como):
+    dados = base.oficial(numero, **como)
+    return dict(dados, body=dados["body"].replace(f"agent-review (execução {numero})", nome))
+
+
+ANTIGA_COM_ACHADO = base.oficial(1, head=VELHO, achado=ACHADO)
+NAO_BASTAM = {
+    "uma só": [base.oficial(1)],
+    "achado antigo e nenhuma no head": [ANTIGA_COM_ACHADO, base.oficial(2, head=VELHO)],
+    "a mais recente não é do head": [base.oficial(1), base.oficial(2, head=VELHO)],
+    "o mesmo revisor": [base.oficial(1, head=VELHO, achado=ACHADO), base.oficial(1)],
+    "chief": [base.oficial(1), assinada("chief")],
+    "worker chief": [base.oficial(1), assinada("worker chief")],
+    "implementador": [base.oficial(1), assinada("agent-implement")],
+    "conserto do robô": [base.oficial(1), assinada("agent-implement-pr (execução 9)")],
+    "quem abriu a PR": [base.oficial(1), assinada("dono")],
+    "registro do sim": [base.oficial(1), base.com_sim()],
+}
+BASTAM = {
+    "duas no mesmo head": [base.oficial(1), base.oficial(2)],
+    "achado, conserto e outro revisor": [ANTIGA_COM_ACHADO, base.oficial(2)],
+    "o chief depois não apaga": [base.oficial(1), base.oficial(2), assinada("chief", 3)],
+}
+
+
+class Sequencia(base.Caminho):
+    def test_o_laco_so_mescla_com_duas_independentes(self):
+        for casos, mescla in ((NAO_BASTAM, False), (BASTAM, True)):
+            for nome, revisoes in casos.items():
+                with self.subTest(nome):
+                    api = base.Protegida(base.DA_FABRICA)
+                    api.revisoes = [*revisoes, base.com_sim()]
+                    self.assertEqual(mescla, base.ARMA in self.rodar(api))
+
+    def test_conta_da_sequencia(self):
+        for casos, falta in ((NAO_BASTAM, True), (BASTAM, False)):
+            for nome, revisoes in casos.items():
+                with self.subTest(nome):
+                    registros = corpos_em_ordem(revisoes)
+                    conta = rigor.falta_da_segunda(registros, [base.DA_FABRICA], HEAD, "dono")
+                    self.assertEqual(falta, conta)
+
+    def test_admissao_pede_a_segunda_e_aceita_a_sequencia(self):
+        api = base.Protegida(base.DA_FABRICA)
+        casos = (
+            ([base.oficial(1)], False),
+            ([base.oficial(1), base.oficial(2)], True),
+            (BASTAM["achado, conserto e outro revisor"], True),
+        )
+        for revisoes, limpa in casos:
+            with self.subTest(revisoes=len(revisoes), limpa=limpa):
+                fontes = {"issues": [], "pulls/12/reviews": revisoes, "pulls/12/files": api.arquivos}
+
+                def paginas(rota, fontes=fontes):
+                    return next(itens for parte, itens in fontes.items() if parte in rota)
+
+                with mock.patch.object(entrada, "paginas", paginas):
+                    self.assertIs(limpa, entrada.revisada("o/r", api.pr))
+
+
+class Parada(base.Caminho):
+    def test_evento_da_etiqueta_nao_apaga_o_motivo(self):
+        for acao in ("labeled", "agenda", "reavaliar-parada"):
+            with self.subTest(acao):
+                api = base.Protegida(base.COMUM)
+                api.revisoes = [base.oficial(pessoa="dúvida")]
+                self.rodar(api)
+                api.pr["labels"] = [{"name": "agent:blocked"}]
+                with mock.patch.object(paradas, "pr_lida", side_effect=lambda d, *_, **__: paradas.Pr(**d)):
+                    passo.automatico(api, 12, acao, HEAD)
+                self.assertIn("Exige pessoa: dúvida", api.comentarios[0]["body"])
+
+    def test_falha_depois_do_motivo_vale_mais(self):
+        api = base.Protegida(base.COMUM)
+        api.revisoes = [base.oficial(pessoa="dúvida")]
+        self.rodar(api)
+        api.pr["labels"] = [{"name": "agent:blocked"}]
+        passo.automatico(api, 12, "falha-parada", HEAD)
+        self.assertIn("a execução falhou", api.comentarios[0]["body"])
+
+    def test_veto_desarma_uma_vez(self):
+        api = base.Protegida(base.COMUM)
+        api.pr["auto_merge"] = {"merge_method": "merge"}
+        api.revisoes.append(dict(base.oficial(), body=f"Correção do registro {HEAD}"))
+        self.assertEqual(1, sum("--disable-auto" in args for args in self.rodar(api)))
+
+    def test_aviso_de_fluxo_diz_quando_falta_o_sim(self):
+        for revisoes, falta in (([base.oficial()], True), ([base.com_sim()], False)):
+            with self.subTest(falta=falta):
+                api = base.Protegida(base.FLUXO)
+                api.revisoes = revisoes
+                self.rodar(api)
+                self.assertEqual(falta, "Falta o sim do dono" in self.parada(api))
+
+    def test_link_com_revisao_limpa_nao_mescla_sozinho(self):
+        api = base.Protegida("docs/ligacao.md")
+        api.arvore = [{"path": "docs/ligacao.md", "mode": "120000"}]
+        self.assertNotIn(base.ARMA, self.rodar(api))
+        self.assertIn("link simbólico", self.parada(api))
+
+    def test_achado_na_segunda_chama_o_chief_com_o_motivo(self):
+        api = base.Protegida(base.DA_FABRICA)
+        api.revisoes = [base.oficial(1, head=VELHO), base.oficial(2, achado=ACHADO)]
+        self.assertEqual([], self.etiquetas(self.rodar(api)))
+        aviso = self.parada(api)
+        self.assertIn("revisão com achados", aviso)
+        self.assertIn("Quem resolve: chief", aviso)
+
+    def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):
+        for modo, cortada, bloqueia in (("120000", False, True), ("100644", False, False), ("100644", True, True)):
+            with self.subTest(modo=modo, cortada=cortada):
+                api = base.Protegida("docs/ligacao.md")
+                api.revisoes = [base.oficial(pessoa="dúvida")]
+                api.arvore = [{"path": "docs/ligacao.md", "mode": modo}, {"path": "docs/outro", "mode": "120000"}]
+                api.cortada = cortada
+                self.assertEqual(bloqueia, "agent:blocked" in self.etiquetas(self.rodar(api)))
+
+
+if __name__ == "__main__":
+    unittest.main()

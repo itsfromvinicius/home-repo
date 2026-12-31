@@ -19,6 +19,7 @@ from scripts.freios.registro_da_pr import (
 
 JA_PRONTA = "Pull request is in clean status"
 Bloqueio = collections.namedtuple("Bloqueio", "motivo")
+Decisao = collections.namedtuple("Decisao", "pedido dados acao segunda")
 REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
 
 
@@ -94,7 +95,6 @@ def decidir(pr, dados, acao):
         return "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros)
     if motivo := veto(proposta, do_head_de(todos, head)):
-        desarmar(pr, motivo)
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
         conflitantes = [r for r in registros if getattr(r, "commit_id", head) != head]
@@ -102,7 +102,6 @@ def decidir(pr, dados, acao):
             return "agent:blocked"
         return "agent:implement"
     if grave(dados["arquivos"]) and (motivo := falta_da_prova_grave(proposta)):
-        desarmar(pr, motivo)
         return paradas.Aviso(motivo, "chief", REGISTRAR_PROVA)
     return "mesclar"
 
@@ -184,7 +183,7 @@ def reposta(cliente, pr):
 def ainda_pendente(cliente, pr, identidade, retirada):
     numero = pr["number"]
     dados = ler_pr(cliente, numero)
-    if dados["head"] != pr["head"]["sha"] or paradas.pergunta(dados):
+    if dados["head"] != pr["head"]["sha"] or laco.pergunta(dados):
         return False
     if entrada.clean(dados["registros"], dados["head"], dados["autor"]):
         return False
@@ -288,7 +287,7 @@ def aplicar(cliente, pr, dados, acao):
     numero, head = pr["number"], dados["head"]
     if dados["etiquetas"] & laco.OCUPADA:
         return desarmar(pr, "há trabalho ou parada")
-    if pergunta := paradas.pergunta(dados):
+    if pergunta := laco.pergunta(dados):
         desarmar(pr, "espera decisão")
         return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
     concluir(cliente, pr, dados, acao)
@@ -301,14 +300,13 @@ def destino_da_falha(alvo):
 def travar(cliente, pr, dados, pedido):
     segunda = False
     julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
-    if julgado and travas.protegida(cliente, pr, dados):
-        if motivo := rigor.pede_pessoa(dados["registros"], dados["head"]):
-            pedido = Bloqueio(motivo)
-        elif isinstance(pedido, paradas.Aviso) and pedido.acao in (REGISTRAR_PROVA,):
-            pedido = Bloqueio(pedido.motivo)
-        elif pedido == "mesclar":
-            pedido = travas.conferir(cliente, pr, dados)
-            segunda = pedido == "agent:review"
+    prova = isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA
+    motivo = julgado and (rigor.pede_pessoa(dados["registros"], dados["head"]) or (prova and pedido.motivo))
+    if motivo and travas.exige_caminho_rigoroso(cliente, pr, dados):
+        pedido = Bloqueio(motivo)
+    elif pedido == "mesclar":
+        pedido = travas.na_mescla(cliente, pr, dados)
+        segunda = pedido == "agent:review"
     if pedido == "agent:implement":
         pedido = travas.sem_robo(cliente, pr, dados) or pedido
     return pedido, segunda
@@ -319,7 +317,7 @@ def bloquear(cliente, pr, motivo, acao):
     desarmar(pr, motivo)
     if acao == "retomar":
         return avisar(cliente, pr, motivo)
-    return paradas.parar(alvo, motivo)
+    return paradas.parar(alvo, motivo, gravado=True)
 
 
 def concluir(cliente, pr, dados, acao):
@@ -334,22 +332,23 @@ def concluir(cliente, pr, dados, acao):
         desarmar(pr, "falta uma trava neste head")
     if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):
         return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
-    encaminhar(cliente, pr, alvo, (pedido, dados, acao, segunda))
+    encaminhar(cliente, pr, alvo, Decisao(pedido, dados, acao, segunda))
 
 
 def encaminhar(cliente, pr, alvo, decisao):
-    pedido, dados, acao, segunda = decisao
-    if acao == "falha":
+    pedido = decisao.pedido
+    if decisao.acao == "falha":
         return destino_da_falha(alvo)
     if pedido == "agent:blocked":
-        return paradas.parar(alvo, "o veredito deste commit não vale como achado a consertar")
-    if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, "" if segunda else None)):
+        return paradas.parar(alvo, "o veredito deste commit não vale como achado a consertar", gravado=True)
+    atual = "" if decisao.segunda else None
+    if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, atual)):
         if motivo == entrada.REPETIDA:
             return avisar(cliente, pr, motivo)
-        return paradas.parar(alvo, motivo)
+        return paradas.parar(alvo, motivo, gravado=True)
     if pedido == "agent:review" and reposta(cliente, pr):
         return avisar(cliente, pr, "já houve tentativa de repor a revisão neste commit")
-    publicar(cliente, pr, pedido, dados)
+    publicar(cliente, pr, pedido, decisao.dados)
 
 
 def espera_merge_puro(pr, dados, acao):
@@ -371,7 +370,7 @@ def confirma_mescla(cliente, pr, dados):
         or (pr.get("body") or "") != dados["corpo"]
     ):
         return False
-    situacoes = laco.situacoes(paradas.checks(cliente, head))
+    situacoes = laco.situacoes(laco.checks(cliente, head))
     return all(valor == laco.VERDE for valor in situacoes.values()) and mesmo_parecer(cliente, numero, dados)
 
 

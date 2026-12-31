@@ -136,14 +136,6 @@ class Caminho(unittest.TestCase):
                 api.revisoes = [oficial(pessoa="sim")]
                 self.assertEqual(etiquetas, self.etiquetas(self.rodar(api, acao)))
 
-    def test_segunda_conta_so_revisao_deste_commit_no_github(self):
-        for commit in ("0" * 40, "f" * 40):
-            with self.subTest(commit=commit[0]):
-                registros = corpos_em_ordem([oficial(1), dict(oficial(2), commit_id=commit)])
-                self.assertTrue(rigor.falta_da_segunda(registros, [DA_FABRICA], HEAD))
-        tres = corpos_em_ordem([oficial(1), oficial(2), oficial(3)])
-        self.assertFalse(rigor.falta_da_segunda(tres, [DA_FABRICA], HEAD))
-
     def test_pede_pessoa_diz_o_ultimo_valor(self):
         registros = corpos_em_ordem([oficial(1, pessoa="sim"), oficial(2, pessoa="dúvida")])
         self.assertTrue(rigor.pede_pessoa(registros, HEAD).endswith("dúvida"))
@@ -155,6 +147,7 @@ class Caminho(unittest.TestCase):
             "scripts/fabrica/rigor.py",
             "scripts/fabrica/passo.py",
             "scripts/fabrica/entrada.py",
+            "scripts/fabrica/laco.py",
             "scripts/freios/x.py",
             "scripts/mutar/ordem.py",
             "scripts/Freios/x.py",
@@ -203,17 +196,6 @@ class Caminho(unittest.TestCase):
                     self.assertNotIn("agent:implement", etiquetas)
                     self.assertTrue(set(etiquetas) <= {"agent:blocked", "needs-a-human"} and etiquetas, etiquetas)
                     self.parada(api)
-
-    def test_limpo_do_workflow_espera_a_segunda(self):
-        for arquivo, revisoes, esperado in (
-            (COMUM, [oficial()], True),
-            (DA_FABRICA, [oficial()], False),
-            (DA_FABRICA, [oficial(1), oficial(2)], True),
-        ):
-            with self.subTest(arquivo=arquivo, revisoes=len(revisoes)):
-                registros = corpos_em_ordem(revisoes)
-                falta = rigor.falta_da_segunda(registros, [arquivo], HEAD)
-                self.assertEqual(esperado, not falta)
 
 
 if __name__ == "__main__":

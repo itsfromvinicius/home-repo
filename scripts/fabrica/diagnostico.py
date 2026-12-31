@@ -264,7 +264,7 @@ def ler(numero, tentativa=None, gh=estado.gh):
 def nasceu_em_conflito(cliente, pr, dados):
     if pr.get("mergeable") is not False and pr.get("mergeable_state") != "dirty":
         return None
-    sem_nada = not dados["etiquetas"] and not paradas.checks(cliente, dados["head"])
+    sem_nada = not dados["etiquetas"] and not laco.checks(cliente, dados["head"])
     chave = "nasceu-em-conflito" if sem_nada else "conflito"
     return Diagnostico(CONFLITO, chave, "a PR conflita com a principal")
 
@@ -282,7 +282,7 @@ def pronta_menos_o_registro(cliente, dados):
     head, registros = dados["head"], dados["registros"]
     if veredito_que_reprova(com_veredito(registros), head) or not entrada.clean(registros, head, dados["autor"]):
         return False
-    estados = laco.situacoes(paradas.checks(cliente, head))
+    estados = laco.situacoes(laco.checks(cliente, head))
     return all(estados[nome] == laco.VERDE for nome in laco.DO_CODIGO)
 
 
@@ -314,7 +314,7 @@ def falta_para_mesclar(cliente, pr, dados):
 def espera_pessoa(dados):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
-    return paradas.pergunta(dados)
+    return laco.pergunta(dados)
 
 
 def parada_conhecida(cliente, pr, dados):
