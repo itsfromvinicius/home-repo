@@ -217,7 +217,7 @@ class PadroesEChaves(unittest.TestCase):
 
     def test_o_erro_do_gh_vale_ate_cinco_linhas_antes_do_traceback(self):
         quadro = '  File "/r/scripts/fabrica/passo.py", line 3'
-        fim = ("Traceback (most recent call last):", quadro, "subprocess.CalledProcessError: falhou")
+        fim = ("Traceback (most recent call last):", quadro, "subprocess.CalledProcessError: Command 'gh' returned 1")
         for no_meio, causa in ((4, d.PASSAGEIRA), (5, d.DEFEITO)):
             with self.subTest(no_meio):
                 log = ("gh: HTTP 502", *["linha"] * no_meio, *fim)

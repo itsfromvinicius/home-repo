@@ -1,3 +1,4 @@
+import http.client
 import json
 import shutil
 import subprocess
@@ -6,10 +7,24 @@ import urllib.request
 
 QUEM_REGISTRA = ("OWNER", "MEMBER", "COLLABORATOR")
 POR_PAGINA = 100
+LIMITE_DE_USO = ": limite de uso"
+SEM_PERMISSAO = ": sem permissão"
 
 
 class ErroDoGitHub(Exception):
     pass
+
+
+def motivo_da_recusa(erro):
+    if erro.code != 403:
+        return ""
+    try:
+        texto = erro.read().decode("utf-8", "replace")
+    except (OSError, http.client.HTTPException):
+        texto = ""
+    if erro.headers.get("x-ratelimit-remaining") == "0" or "rate limit" in texto:
+        return LIMITE_DE_USO
+    return SEM_PERMISSAO if "Resource not accessible" in texto else ""
 
 
 def token_do_gh():
@@ -44,7 +59,7 @@ class Cliente:
             with urllib.request.urlopen(pedido, timeout=30) as resposta:
                 texto = resposta.read().decode("utf-8")
         except urllib.error.HTTPError as erro:
-            raise ErroDoGitHub(f"o GitHub respondeu {erro.code} a {caminho}") from erro
+            raise ErroDoGitHub(f"o GitHub respondeu {erro.code} a {caminho}{motivo_da_recusa(erro)}") from erro
         except urllib.error.URLError as erro:
             raise ErroDoGitHub(f"não consegui falar com o GitHub em {caminho}: {erro.reason}") from erro
         return json.loads(texto) if texto else None

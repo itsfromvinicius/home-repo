@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 from scripts.fabrica import entrada, estado, laco, paradas
 from scripts.freios import saida_utf8
-from scripts.freios.github_api import Cliente, ler_pr
+from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
     com_veredito,
@@ -93,13 +93,19 @@ def decisao(_execucao, textos):
         r"|^(remote|fatal): .*(Permission denied|returned error: 40[13])"
         r"|^(API Error: )?.*(credit balance is too low|spending limit reached)"
     )
-    if prova := achar(textos, padrao):
+    if prova := achar(textos, padrao) or achar([variavel_ausente(textos) or ""], NOME_DE_SEGREDO):
         return Diagnostico(DECISAO, "regra-ou-segredo", prova)
 
 
+NOME_DE_SEGREDO = r"(TOKEN|KEY|SECRET|PAT)'$"
+TESTE_OU_MUTACAO = r"^FAILED \((failures|errors)=|^REPROVADO: \d+ sobreviventes"
+
+
 def variavel_ausente(textos):
-    if achar(textos, r"\b(environ|env)\["):
-        return achar(textos, r"^KeyError: '[A-Z][A-Z0-9_]+'$")
+    if achar(textos, TESTE_OU_MUTACAO) or not achar(textos, r"\b(environ|env)\["):
+        return None
+    if quebra := erro_da_fabrica(textos):
+        return achar([quebra.erro.string], r"^KeyError: '[A-Z][A-Z0-9_]+'$")
 
 
 def atrasado(execucao, textos):
@@ -136,7 +142,7 @@ def com_o_teste(chave, textos):
 
 
 def reprovado(execucao, textos):
-    prova = achar(textos, r"^FAILED \((failures|errors)=|^REPROVADO: \d+ sobreviventes")
+    prova = achar(textos, TESTE_OU_MUTACAO)
     if not prova:
         return None
     if execucao.evento.startswith("pull_request"):
@@ -154,14 +160,38 @@ REDE_NA_EXCECAO = (
     r"|^(\w+\.)*(Connection\w*Error|TimeoutError|RemoteDisconnected|gaierror)\b"
 )
 EXCECAO = r"^((?:\w+\.)*(?:\w*(?:Error|Exception)|ErroDoGitHub|gaierror|RemoteDisconnected))\b"
+GIT_OU_GH = r"CalledProcessError: Command '(\[')?(git|gh)[' ]"
+RECUSA = r"\b(o GitHub respondeu|HTTP Error) (401|403|500)\b|^gh: .*\(HTTP (401|403|500)\)"
+MOTIVOS_DA_RECUSA = (
+    (PASSAGEIRA, "limite-do-github", rf"{LIMITE_DE_USO}$|rate limit"),
+    (DECISAO, "permissao-no-github", rf"{SEM_PERMISSAO}$|Resource not accessible"),
+)
 ENCADEADA = r"^(During handling of the above exception|The above exception was the direct cause)"
 
 
-def rede_na_raiz(raiz, antes):
-    if re.search(REDE_NA_EXCECAO, raiz):
-        return raiz.strip()[:200]
-    if "CalledProcessError" in raiz:
-        return achar(antes, REDE_NO_GIT_OU_GH)
+class Quebra(NamedTuple):
+    arquivo: str
+    erro: re.Match
+    raiz: str
+    antes: list
+
+
+def rede_na_raiz(quebra):
+    if re.search(REDE_NA_EXCECAO, quebra.raiz):
+        return quebra.raiz.strip()[:200]
+    if re.search(GIT_OU_GH, quebra.raiz):
+        return achar(quebra.antes, REDE_NO_GIT_OU_GH)
+
+
+def recusa_do_github(quebra):
+    do_comando = quebra.antes if re.search(GIT_OU_GH, quebra.raiz) else []
+    recusa = achar([quebra.erro.string, quebra.raiz, *do_comando], RECUSA)
+    if not recusa:
+        return None
+    for causa, chave, padrao in MOTIVOS_DA_RECUSA:
+        if re.search(padrao, recusa):
+            return Diagnostico(causa, chave, recusa)
+    return Diagnostico(DESCONHECIDA, "desconhecida: recusa do GitHub sem motivo", recusa)
 
 
 def erro_da_fabrica(textos):
@@ -181,16 +211,17 @@ def erro_da_fabrica(textos):
         elif erro := re.search(EXCECAO, texto):
             raiz = raiz or texto
             if arquivo:
-                return arquivo, erro, rede_na_raiz(raiz, antes)
+                return Quebra(arquivo, erro, raiz, antes)
 
 
 def quebra_da_fabrica(_execucao, textos):
-    if not (achado := erro_da_fabrica(textos)):
+    if not (quebra := erro_da_fabrica(textos)):
         return None
-    arquivo, erro, rede = achado
-    if rede:
+    if rede := rede_na_raiz(quebra):
         return Diagnostico(PASSAGEIRA, "rede", rede)
-    return Diagnostico(DEFEITO, f"traceback: {arquivo}: {erro[1]}", erro.string.strip()[:200])
+    if recusa := recusa_do_github(quebra):
+        return recusa
+    return Diagnostico(DEFEITO, f"traceback: {quebra.arquivo}: {quebra.erro[1]}", quebra.erro.string.strip()[:200])
 
 
 def passageira(_execucao, textos):
