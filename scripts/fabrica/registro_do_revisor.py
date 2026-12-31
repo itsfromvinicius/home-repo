@@ -1,16 +1,17 @@
 import json
+import logging
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import estado, reserva_pr
+from scripts.fabrica import estado, historico_paradas, reserva_pr
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.fabrica.testes_do_parecer import nota_dos_testes
-from scripts.freios.github_api import Cliente, ler_pr
+from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import achado_reservado, com_veredito, grave
 from scripts.freios.registro_texto import falta_do_head
 
@@ -121,6 +122,11 @@ def encaminhar(ambiente, parecer):
     cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
     reserva_pr.main(ambiente, ["vigiar"])
     estado.via_api(cliente.pedir, numero, {estado.ATIVA}, estado.BLOQUEIO)
+    registro = historico_paradas.da_fabrica("Parada", "correção do revisor em arquivo grave")
+    try:
+        cliente.pedir("POST", f"issues/{numero}/comments", {"body": registro})
+    except ErroDoGitHub as erro:
+        logging.warning("Não gravei Parada na PR #%s: %s", numero, erro)
     return texto
 
 

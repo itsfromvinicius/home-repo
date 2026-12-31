@@ -27,6 +27,9 @@ class Conflito(AtualizaLocal):
         self.gh.side_effect = self.editar
 
     def editar(self, *args):
+        if args[:2] == ("pr", "comment"):
+            self.assertIn("<!-- fabrica:historico-parada -->", args[-1])
+            return ""
         if args[:2] == ("label", "create"):
             return ""
         if args[:2] == ("pr", "view"):

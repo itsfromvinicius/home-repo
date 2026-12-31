@@ -118,6 +118,9 @@ class Verde(unittest.TestCase):
     def auto(self, acao="opened", head=HEAD, escrita=True):
         with patch.object(passo, "exigir") as exigir:
             passo.automatico(self.api, 12, acao if escrita else "sem-escrita", head)
+            if exigir.called and exigir.call_args.args[1] == "comment":
+                self.assertIn("Parada ·", exigir.call_args.args[-1])
+                return exigir.call_args_list[-2].args
             return exigir.call_args.args if exigir.called else ()
 
     def test_arma_no_sha_com_clean_e_sem_fork(self):

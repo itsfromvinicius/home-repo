@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/atualiza_pr.py",
+    "codigo": "if estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=aviso.motivo) == estado.BLOQUEIO:",
+    "mutacao": "if estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=aviso.motivo) <= estado.BLOQUEIO:",
+    "motivo": "Ao pedir bloqueio, na_pr só devolve agent:blocked ou needs-a-human, e o segundo vem depois na ordem: <= coincide com ==."
+  }
+]
