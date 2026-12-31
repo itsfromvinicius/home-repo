@@ -341,6 +341,9 @@ test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
   assert.deepEqual(pedidos, ["hoje", "publicadas", "fio"]);
 });
 
+const ORIGINAL = "Ver original no X";
+const RESULTADO = "Ver resultado";
+
 test("o resultado mostra a ideia original e as leituras de cada idade", async (t) => {
   const { abrir, leitura } = pagina();
   const metricas = { visualizacoes: 120, curtidas: 4, respostas: 1, reposts: 0 };
@@ -358,18 +361,26 @@ test("o resultado mostra a ideia original e as leituras de cada idade", async (t
   await import("./outras.mjs?caso=resultado");
   await abrir.onclick();
   await achar(leitura, "Já viraram post").onclick();
+  const interacoes = [
+    ["curtidas", 4],
+    ["respostas", 1],
+    ["reposts", 0],
+  ]
+    .map((par) => par.join(" "))
+    .join(" · ");
+  const opcionais = ["citações 5", "salvos 6", "cliques no link 7", "cliques no perfil 8"].join(" · ");
   const resultado = (ideia) => [
-    "Ver resultado",
+    RESULTADO,
     "Ideia original",
     ideia,
-    "24 horas: visualizações 120 · curtidas 4 · respostas 1 · reposts 0 · citações 5 · salvos 6 · cliques no link 7 · cliques no perfil 8",
-    "7 dias: visualizações 0 · curtidas 4 · respostas 1 · reposts 0",
+    `24 horas: visualizações 120 · ${interacoes} · ${opcionais}`,
+    `7 dias: visualizações 0 · ${interacoes}`,
     "30 dias: sem leitura",
   ];
   const vistos = textos(leitura);
   assert.deepEqual(vistos.slice(vistos.indexOf("post"), vistos.indexOf("Fio · só para avaliar")), [
-    ...["post", "Ver original no X", ...resultado("Tema do cartão A")],
-    ...["post", "Ver original no X", ...resultado("Sem ideia de origem anotada.")],
+    ...["post", ORIGINAL, ...resultado("Tema do cartão A")],
+    ...["post", ORIGINAL, ...resultado("Sem ideia de origem anotada.")],
     ...["Anotada", "Publicação anotada sem link ou data."],
   ]);
 });
@@ -393,8 +404,8 @@ test("métrica nula aparece sem leitura e resultado indisponível não diz que f
   await achar(leitura, "Já viraram post").onclick();
   const vistos = textos(leitura);
   assert.deepEqual(vistos.slice(vistos.indexOf("nula"), vistos.indexOf("Fio · só para avaliar")), [
-    ...["nula", "Ver original no X", "Ver resultado", "Ideia original", "Tema"],
+    ...["nula", ORIGINAL, RESULTADO, "Ideia original", "Tema"],
     ...["24 horas: visualizações sem leitura · curtidas 0", "7 dias: visualizações sem leitura"],
-    ...["ilegível", "Ver original no X", "Ver resultado", "Resultado indisponível agora."],
+    ...["ilegível", ORIGINAL, RESULTADO, "Resultado indisponível agora."],
   ]);
 });
