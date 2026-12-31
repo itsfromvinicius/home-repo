@@ -18,7 +18,10 @@ class Preparo(unittest.TestCase):
         antes, depois = job.split("      - name: Review the pull request\n")
         self.assertEqual(antes.count("actions/checkout@"), 1)
         self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", antes)
-        self.assertNotRegex(antes, r"working-directory:|\$RUNNER_TEMP/pr|pull_request.head.sha.*\n.*ref:")
+        self.assertNotRegex(
+            antes.replace('blindar.sh . "$RUNNER_TEMP/pr"', ""),
+            r"working-directory:|\$RUNNER_TEMP/pr|pull_request.head.sha.*\n.*ref:",
+        )
         self.assertEqual(
             re.findall(r"uses: ([^@\s]+)", antes),
             [
@@ -35,12 +38,15 @@ class Preparo(unittest.TestCase):
             comandos.extend(linha.strip() for linha in linhas if linha != "|")
         self.assertEqual(
             [
+                "set -euo pipefail",
+                "sudo mkdir /opt/fabrica-base",
+                "git archive HEAD scripts | sudo tar -x --no-same-owner -C /opt/fabrica-base",
                 "python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt"
                 " -r scripts/video/requirements-montar.txt",
                 "npm ci --ignore-scripts --prefix scripts/freios",
                 "npm ci --ignore-scripts --prefix .sandcastle",
                 "npm install -g @anthropic-ai/claude-code@2.1.358",
-                "bash scripts/fabrica/blindar.sh",
+                'bash scripts/fabrica/blindar.sh . "$RUNNER_TEMP/pr"',
                 "npm install -g agent-browser@0.27.0",
                 "agent-browser install",
                 'git config user.name "agent-factory[bot]"',
@@ -57,7 +63,7 @@ class Preparo(unittest.TestCase):
             '"$GITHUB_WORKSPACE/.sandcastle/agent-workflows/review/review.ts"',
             revisar,
         )
-        self.assertIn('PYTHONPATH="$GITHUB_WORKSPACE" python3 -P -m scripts.fabrica.entrega guardar', empacotar)
+        self.assertIn("PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega guardar", empacotar)
 
 
 class ArvoreSeparada(unittest.TestCase):

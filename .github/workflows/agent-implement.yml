@@ -136,6 +136,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Keep a copy of the factory's scripts that the agent cannot change
+        run: |
+          set -euo pipefail
+          sudo mkdir /opt/fabrica-base
+          git archive "$GITHUB_SHA" scripts | sudo tar -x --no-same-owner -C /opt/fabrica-base
+
       - name: Setup Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -224,9 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/resgate"
-          checks=$(mktemp -d)
-          git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
-          PYTHONPATH="$checks" python3 -P -m scripts.fabrica.entrega parcial "$RUNNER_TEMP/resgate" "$GITHUB_SHA"
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega parcial "$RUNNER_TEMP/resgate" "$GITHUB_SHA"
           if [ -f "$RUNNER_TEMP/resgate/commits.bundle" ]; then
             echo "pacote=sim" >> "$GITHUB_OUTPUT"
           fi
@@ -249,19 +253,17 @@ jobs:
           set -euo pipefail
           commits=$(git rev-list --count "$BASE..HEAD")
           if [ "$commits" -eq 0 ]; then
-            checks=$(mktemp -d)
-            git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
-            if PYTHONPATH="$checks" python3 -P -m scripts.fabrica.relato guardar && [ -z "$(git status --porcelain)" ] \
-              && PYTHONPATH="$checks" python3 -P -m scripts.fabrica.resolvido declarar; then
+            if PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.relato guardar && [ -z "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ] \
+              && PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.resolvido declarar; then
               echo "The agent says main already has the fix. The finish job checks it."
               exit 0
             fi
             echo "::error::The agent finished without committing anything. Nothing to open a PR for."
             exit 1
           fi
-          if [ -n "$(git status --porcelain)" ]; then
+          if [ -n "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ]; then
             echo "::error::The agent left uncommitted changes. The PR would not contain them."
-            git status --short
+            git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --short
             exit 1
           fi
           git log --oneline "$BASE..HEAD"
@@ -271,13 +273,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         run: |
-          checks=$(mktemp -d)
-          git archive "$GITHUB_SHA" scripts | tar -x -C "$checks"
-          PYTHONPATH="$checks" python3 -P -m scripts.fabrica.mutacao /tmp/mutacao /tmp/pr-body.md
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.mutacao /tmp/mutacao /tmp/pr-body.md
 
       - name: Pack the commits, the text and the screenshots
         if: steps.commits.outputs.ja_na_main == ''
-        run: python3 -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md
+        run: PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$GITHUB_SHA" /tmp/pr-body.md
 
       - name: Hand them to the publish job
         if: steps.commits.outputs.ja_na_main == ''
@@ -296,9 +296,7 @@ jobs:
           SITUACAO: ${{ job.status }}
         run: |
           set -euo pipefail
-          base=$(mktemp -d)
-          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
-          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.observabilidade.fabrica
 
       - name: Upload counters only
         if: always() && steps.medida.outputs.arquivo != ''
@@ -322,6 +320,7 @@ jobs:
     outputs:
       url: ${{ steps.pr.outputs.url }}
       workflow_refused: ${{ steps.receive.outputs.workflow_refused }}
+      refused_folders: ${{ steps.receive.outputs.refused_folders }}
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -450,6 +449,7 @@ jobs:
           PARCIAL: ${{ needs.implement.outputs.parcial }}
           PR_URL: ${{ needs.publish.outputs.url }}
           WORKFLOW_REFUSED: ${{ needs.publish.outputs.workflow_refused }}
+          REFUSED_FOLDERS: ${{ needs.publish.outputs.refused_folders }}
         run: |
           where=""
           [ -n "$PR_URL" ] && where=" Pull request: ${PR_URL}, from \`${BRANCH}\`."
@@ -467,7 +467,7 @@ jobs:
               retry="${retry} [Baixar commits.bundle para inspeção](${PARCIAL})."
             fi
           fi
-          [ "$WORKFLOW_REFUSED" = "true" ] && retry=" **Not pushed: the agent changed \`.github\`, and the factory leaves that to a person.** Nothing was pushed."
+          [ "$WORKFLOW_REFUSED" = "true" ] && retry=" **Not pushed: the agent changed \`${REFUSED_FOLDERS}\`, and the factory leaves that to a person.** Nothing was pushed."
           [ -n "$PROVA" ] && where=" ${PROVA}"
           [ -n "$FALTA" ] && retry=" O implementador disse que já estava resolvido, mas a Fábrica não confirmou: ${FALTA}.${retry}"
           if [ "$JOB_STATUS" = failure ] && [ -n "$RELATO" ] && [ -z "$PR_URL$PARCIAL$TEMPO" ]; then

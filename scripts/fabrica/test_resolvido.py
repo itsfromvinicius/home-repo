@@ -50,7 +50,12 @@ class Repositorio(unittest.TestCase):
         self.saida.write_text("")
         env = {"PATH": os.environ["PATH"], "RAIZ": str(RAIZ), "GITHUB_OUTPUT": str(self.saida), **extras}
         feito = subprocess.run(
-            ["bash", "-e", "-c", script], cwd=self.repo, env=env, capture_output=True, text=True, check=False
+            ["bash", "-e", "-c", script.replace("/opt/fabrica-base", str(RAIZ))],
+            cwd=self.repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         linhas = (linha.partition("=") for linha in self.saida.read_text().splitlines())
         return feito.returncode, {nome: valor for nome, _, valor in linhas}

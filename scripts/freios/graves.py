@@ -14,6 +14,7 @@ GRAVES = (
     "scripts/fabrica/atualiza_git.py",
     "scripts/fabrica/atualiza_pr.py",
     "scripts/fabrica/blindar.sh",
+    "scripts/fabrica/cercar.py",
     "scripts/fabrica/claude-gerenciado.json",
     "scripts/fabrica/divisao.py",
     "scripts/fabrica/entrada.py",

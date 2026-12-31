@@ -124,6 +124,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Keep a copy of the factory's scripts that the agent cannot change
+        run: |
+          set -euo pipefail
+          sudo mkdir /opt/fabrica-base
+          git archive "$GITHUB_SHA" scripts | sudo tar -x --no-same-owner -C /opt/fabrica-base
+
       - name: Setup Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -177,15 +183,15 @@ jobs:
 
       - name: Validate each result
         run: |
-          python3 -m scripts.fabrica.pesquisa "$RUNNER_TEMP" /tmp/evidence
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.pesquisa "$RUNNER_TEMP" /tmp/evidence
 
       - name: Hand the plan to the apply job
         run: |
           set -euo pipefail
-          python3 -m scripts.fabrica.entrega plano "$RUNNER_TEMP/plan.json"
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega plano "$RUNNER_TEMP/plan.json"
           if jq -e 'any(.issues[]; .tag == "step")' "$RUNNER_TEMP/plan.json" >/dev/null; then
             jq -r '.. | strings' "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/etapas.txt"
-            python3 -m scripts.fabrica.entrega texto "$RUNNER_TEMP/etapas.txt"
+            PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.fabrica.entrega texto "$RUNNER_TEMP/etapas.txt"
           fi
 
       - name: Upload the checked plan
@@ -213,9 +219,7 @@ jobs:
           SITUACAO: ${{ job.status }}
         run: |
           set -euo pipefail
-          base=$(mktemp -d)
-          git archive "$GITHUB_SHA" scripts/observabilidade | tar -x -C "$base"
-          PYTHONPATH="$base" python3 -P -m scripts.observabilidade.fabrica
+          PYTHONPATH=/opt/fabrica-base python3 -P -m scripts.observabilidade.fabrica
 
       - name: Upload counters only
         if: always() && steps.medida.outputs.arquivo != ''
