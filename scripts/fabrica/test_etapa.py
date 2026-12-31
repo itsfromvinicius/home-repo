@@ -141,6 +141,7 @@ class Etapa(unittest.TestCase):
             ("benchmark", {"kind": "technical", "change": "Duas\nlinhas."}),
             ("research", {"kind": "technical"}),
             ("prototype", {"kind": "technical", "change": "Outro pedido."}),
+            ("research", {"kind": "none", "change": "Sobra."}),
         ):
             item = exemplo(tipo)
             item["material"]["learning"] = aprendido
@@ -171,6 +172,14 @@ class Etapa(unittest.TestCase):
         self.assertIsNotNone(etapa.passo_do_mapa.resultado(REPO, 12, [dict(resultado, id=1)], "wayfinder:benchmark"))
         self.assertIn("/issues/19", aviso["body"])
         self.mudar.assert_not_called()
+
+    @patch.dict(os.environ, VERSOES='{"mapa:12": "' + "b" * 64 + '"}')
+    def test_aprendizado_tecnico_nao_impede_fechar_o_ticket_do_mapa(self):
+        item = exemplo()
+        item["material"]["learning"] = {"kind": "technical", "change": "Guardar a medida."}
+        with patch.object(etapa.passo_do_mapa, "concluir", return_value=None) as concluir:
+            etapa.publicar(item, REPO, BASE)
+        concluir.assert_called_once()
 
     def test_recusa_da_api_sem_o_ramo_exato_nao_e_repeticao(self):
         def responder(rota, **dados):
