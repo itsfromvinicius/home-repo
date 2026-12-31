@@ -197,13 +197,20 @@ class SobrasDoAgente(unittest.TestCase):
         self.limpar()
         self.assertEqual([], [nome for nome in nomes if (self.repo / nome).exists()])
 
-    def test_qualquer_conteudo_alterado_fica(self):
+    def test_alterada_de_hash_menor_ou_maior_fica(self):
         self.apagar()
-        for numero in range(12):
-            with self.subTest(numero):
-                self.escrever(VELHO, f"mudado {numero}\n")
-                self.limpar()
-                self.assertTrue((self.repo / VELHO).exists())
+        original = self.git("rev-parse", f"{self.base}:{VELHO}").strip()
+        hashes = {}
+        for numero in range(200):
+            self.escrever(VELHO, f"mudado {numero}\n")
+            hashes[self.git("hash-object", VELHO).strip() < original] = numero
+            if len(hashes) == 2:
+                break
+        self.assertEqual({True, False}, set(hashes))
+        for numero in hashes.values():
+            self.escrever(VELHO, f"mudado {numero}\n")
+            self.limpar()
+            self.assertTrue((self.repo / VELHO).exists())
 
     def test_link_para_destino_que_ordena_depois_nao_e_seguido(self):
         self.apagar()
