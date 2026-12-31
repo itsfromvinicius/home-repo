@@ -1,5 +1,7 @@
 import io
+import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -63,6 +65,9 @@ class SomarTeste(unittest.TestCase):
 
     def test_o_que_enfraquece_ou_deixa_duvida_e_afrouxamento(self):
         casos = {
+            "classe antiga renomeada para antes": ANTES.replace("class Caso", "class Aaa"),
+            "classe antiga renomeada para depois": ANTES.replace("class Caso", "class Zzz"),
+            "import com ponto que troca nome": no_topo("import f.sub\n"),
             "classe de teste apagada": ANTES[: ANTES.index("class Caso")],
             "último bloco apagado": ANTES[: ANTES.index("if __name__")],
             "teste retirado": ANTES.replace("    def test_um(self):\n" + METODO, "    pass\n"),
@@ -96,6 +101,16 @@ class SomarTeste(unittest.TestCase):
             with self.subTest(caso):
                 self.assertEqual(self.nivel_de(depois), AFROUXAMENTO)
 
+    def test_nome_que_so_o_import_antigo_liga_nao_pode_ser_trocado(self):
+        antes = no_topo("import os.path\n")
+        depois = antes.replace("LIMITE = 1\n", "LIMITE = 1\n\n\ndef os():\n    pass\n")
+        self.assertEqual(self.nivel_de(depois, antes=antes), AFROUXAMENTO)
+
+    def test_gancho_ja_citado_no_modulo_continua_vedado(self):
+        antes = no_topo("setUpModule = None\n")
+        depois = antes.replace("LIMITE = 1\n", "LIMITE = 1\n\n\ndef setUpModule():\n    pass\n")
+        self.assertEqual(self.nivel_de(depois, antes=antes), AFROUXAMENTO)
+
     def test_metodo_somado_em_classe_que_herda_de_outra_base_e_duvida(self):
         antes = ANTES.replace("class Caso(unittest.TestCase)", "class Caso(f)")
         depois = antes.replace(METODO, METODO + "\n    def test_dois(self):\n        pass\n")
@@ -106,6 +121,7 @@ class SomarTeste(unittest.TestCase):
             {"depois": None, "estado": "D", "modo": "000000"},
             {"depois": ANTES, "estado": "T"},
             {"depois": ANTES, "modo": "120000"},
+            {"depois": ANTES, "modo": "000000"},
             {"depois": None},
             {"depois": ANTES, "antes": None},
         ):
@@ -193,6 +209,21 @@ class DiffDeVerdade(unittest.TestCase):
         self.git("mv", TESTE, "scripts/fabrica/test_z.py")
         self.git("commit", "-q", "-m", "m")
         self.assertIn("teste apagado, movido", self.rodar(novo, "HEAD"))
+
+    def test_cada_arquivo_do_diff_sai_com_o_seu_nome(self):
+        nomes = [f"scripts/fabrica/test_{letra}.py" for letra in "abc"]
+        saida = self.rodar(self.base, self.commit(dict.fromkeys(nomes, ANTES)))
+        self.assertEqual(
+            [linha for linha in saida.splitlines() if linha.startswith("- ")], [f"- {n}: só soma teste" for n in nomes]
+        )
+
+    def test_so_roda_quando_e_o_programa_principal(self):
+        with patch.object(nivel.sys, "argv", ["nivel"]):
+            for nome in ("AAA", "zzz"):
+                runpy.run_path(nivel.__file__, run_name=nome)
+        comando = [sys.executable, "-m", "scripts.fabrica.nivel", self.base, self.base, "--pasta", str(self.pasta)]
+        feito = subprocess.run(comando, cwd=RAIZ, capture_output=True, check=True)
+        self.assertIn("diff vazio", feito.stdout.decode("utf-8"))
 
     def test_compara_com_o_ponto_em_que_o_ramo_saiu(self):
         self.git("checkout", "-q", "-b", "ramo")

@@ -39,6 +39,10 @@ def de_teste(nome):
     return pasta.startswith("scripts/") and arquivo.startswith("test_") and arquivo.endswith(".py")
 
 
+def nome_ligado(importado):
+    return importado.asname or importado.name.split(".")[0]
+
+
 def nomes_usados(arvore):
     nomes = set()
     for no in ast.walk(arvore):
@@ -47,7 +51,7 @@ def nomes_usados(arvore):
         elif isinstance(no, (*FUNCOES, ast.ClassDef)):
             nomes.add(no.name)
         elif isinstance(no, ast.alias):
-            nomes.add(no.asname or no.name.split(".")[0])
+            nomes.add(nome_ligado(no))
     return nomes
 
 
@@ -62,7 +66,7 @@ def valor_fixo(no, usados):
 
 
 def caso_simples(classe):
-    return not classe.decorator_list and not classe.keywords and {ast.unparse(b) for b in classe.bases} <= CASOS
+    return not classe.decorator_list and not classe.keywords and all(ast.unparse(b) in CASOS for b in classe.bases)
 
 
 def metodo_novo(no, usados):
@@ -83,16 +87,16 @@ def chamada_do_unittest(no):
 
 def item_novo(no, usados):
     if isinstance(no, (ast.Import, ast.ImportFrom)):
-        return not any(um.name == "*" or (um.asname or um.name.split(".")[0]) in usados for um in no.names)
+        return not any(nome_ligado(um) in usados | {"*"} for um in no.names)
     if isinstance(no, ast.ClassDef):
         return classe_nova(no, usados)
     if isinstance(no, FUNCOES):
-        return not no.decorator_list and no.name not in usados | GANCHOS_DO_UNITTEST
+        return not (no.decorator_list or no.name in usados or no.name in GANCHOS_DO_UNITTEST)
     return valor_fixo(no, usados) or chamada_do_unittest(no)
 
 
 def mesma_classe_crescida(antiga, nova, usados):
-    if not (isinstance(antiga, ast.ClassDef) and isinstance(nova, ast.ClassDef) and antiga.name == nova.name):
+    if not (isinstance(antiga, ast.ClassDef) and isinstance(nova, ast.ClassDef)):
         return False
     cabecalhos = [ast.dump(ast.ClassDef(c.name, c.bases, c.keywords, [], c.decorator_list)) for c in (antiga, nova)]
     return (
@@ -127,7 +131,7 @@ def duvida(mudanca):
         return "código ou regra: o diff não prova que é conserto ou aperto"
     if mudanca.estado not in ("A", "M") or mudanca.modo != ARQUIVO_COMUM:
         return "teste apagado, movido ou com o tipo do arquivo trocado"
-    if mudanca.depois is None or (mudanca.estado == "M" and mudanca.antes is None):
+    if mudanca.depois is None or (mudanca.estado, mudanca.antes) == ("M", None):
         return "não consegui ler o teste"
     if not so_somou_teste(mudanca.antes or "", mudanca.depois):
         return "o diff faz mais do que somar teste"
@@ -154,8 +158,6 @@ def git(pasta, *args):
 
 
 def texto(pasta, objeto):
-    if set(objeto) == {"0"}:
-        return None
     try:
         return git(pasta, "cat-file", "blob", objeto).decode("utf-8")
     except (subprocess.CalledProcessError, UnicodeDecodeError):
