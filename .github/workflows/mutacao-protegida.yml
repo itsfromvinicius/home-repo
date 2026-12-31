@@ -1,0 +1,61 @@
+name: Mutação da PR protegida
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+
+      - name: Instalar as ferramentas da principal
+        run: |
+          python -I -m pip install -q --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt -r scripts/mutar/requirements.txt
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/mutar
+
+      - name: Abrir o head como dado
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git worktree add -q --detach "$RUNNER_TEMP/alvo" "$HEAD_SHA"
+          for pasta in freios mutar; do
+            cp -R "scripts/$pasta/node_modules" "$RUNNER_TEMP/alvo/scripts/$pasta/"
+          done
+
+      - name: Mutar com a ferramenta da principal
+        run: |
+          cd "$RUNNER_TEMP/alvo"
+          env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STEP_SUMMARY PYTHONPATH="$GITHUB_WORKSPACE" \
+            python3 -P -m scripts.mutar --aqui --base origin/main --saida "$RUNNER_TEMP/mutar.json" || echo "reprovada ou interrompida"
+
+      - name: Ler o resultado
+        id: medida
+        run: python3 -m scripts.fabrica.rigor "$RUNNER_TEMP/mutar.json" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+      - name: Mutação aprovada
+        if: steps.medida.outputs.aprovada == 'sim'
+        run: echo "Sem sobrevivente sem motivo neste head."
+
+      - name: Linguagem sem medição
+        if: steps.medida.outputs.sem_medida == 'sim'
+        run: echo "Há arquivo em linguagem sem ferramenta; veja o resumo do job."

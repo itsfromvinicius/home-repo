@@ -28,6 +28,7 @@ jobs:
       reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.reserva.outputs.liberado }}
       protegida: ${{ steps.liberar.outputs.protegida }}
+      medir: ${{ steps.liberar.outputs.medir }}
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -79,6 +80,11 @@ jobs:
         with:
           name: spec
           path: /tmp/review-*.md
+
+  mutacao:
+    needs: liberar
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado && (needs.liberar.outputs.protegida == 'sim' || needs.liberar.outputs.medir == 'sim')
+    uses: ./.github/workflows/mutacao-protegida.yml
 
   review:
     needs: liberar
@@ -338,7 +344,7 @@ jobs:
           if [ "$PROTEGIDA" = sim ]; then
             {
               echo ""
-              echo "**Falta:** o chief conferir este parecer e, sem achado pendente, retirar \`agent:blocked\`. A PR mexe em arquivo protegido: a revisão só leu."
+              echo "A PR mexe em arquivo protegido: a revisão só leu. O laço segue com as travas de docs/agents/revisao-de-protegido.md."
             } >> /tmp/review-verdict.md
           fi
           {
@@ -403,7 +409,7 @@ jobs:
           python3 -m scripts.fabrica.registro_do_revisor
 
   finish:
-    needs: [liberar, review, publish]
+    needs: [liberar, mutacao, review, publish]
     if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -435,6 +441,6 @@ jobs:
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
           PRONTA: ${{ needs.publish.outputs.pronta }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' || needs.liberar.outputs.protegida == 'sim' }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' }}
         run: |
           python3 -m scripts.fabrica.reserva_pr vigiar fim

@@ -1,10 +1,11 @@
+import collections
 import os
 import subprocess
 import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from scripts.fabrica import entrada, estado, laco, paradas, porteiro
+from scripts.fabrica import entrada, estado, laco, paradas, porteiro, rigor, travas
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -15,6 +16,8 @@ from scripts.freios.registro_da_pr import (
     Pr,
     do_head_de,
 )
+
+Pessoa = collections.namedtuple("Pessoa", "motivo")
 
 
 def gh(*args):
@@ -289,18 +292,53 @@ def aplicar(cliente, pr, dados, acao):
     concluir(cliente, pr, dados, acao)
 
 
+def destino_da_falha(alvo):
+    return paradas.parar(alvo, "a execução falhou")
+
+
+def travar(cliente, pr, dados, pedido):
+    julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
+    if julgado and travas.protegida(cliente, pr, dados):
+        if motivo := rigor.pede_pessoa(dados["registros"], dados["head"]):
+            return Pessoa(motivo), False
+        if pedido == "mesclar":
+            pedido = travas.conferir(cliente, pr, dados)
+            return pedido, pedido == "agent:review"
+    if pedido == "agent:implement":
+        pedido = travas.sem_robo(cliente, pr, dados) or pedido
+    return pedido, False
+
+
+def chamar_a_pessoa(cliente, pr, motivo, acao):
+    alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
+    desarmar(pr, motivo)
+    if acao == "retomar":
+        return avisar(cliente, pr, motivo)
+    return paradas.parar(alvo, motivo)
+
+
 def concluir(cliente, pr, dados, acao):
-    pedido = decidir(pr, dados, acao)
+    pedido, segunda = travar(cliente, pr, dados, decidir(pr, dados, acao))
     alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
+    if isinstance(pedido, Pessoa):
+        return chamar_a_pessoa(cliente, pr, pedido.motivo, acao)
     if isinstance(pedido, paradas.Aviso):
+        desarmar(pr, pedido.motivo)
         return paradas.comentar(alvo, pedido)
     if pedido != "mesclar":
-        desarmar(pr, "sem CLEAN válido neste head")
-    if pedido == "agent:review" and espera_merge_puro(pr, dados, acao):
+        desarmar(pr, "falta uma trava neste head")
+    if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):
         return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
+    encaminhar(cliente, pr, alvo, (pedido, dados, acao, segunda))
+
+
+def encaminhar(cliente, pr, alvo, decisao):
+    pedido, dados, acao, segunda = decisao
+    if acao == "falha":
+        return destino_da_falha(alvo)
     if pedido == "agent:blocked":
-        return paradas.parar(alvo, "a execução falhou")
-    if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, None)):
+        return paradas.parar(alvo, "o veredito deste commit não vale como achado a consertar")
+    if pedido != "mesclar" and (motivo := entrada.teto_da_pr(cliente, pr, pedido, "" if segunda else None)):
         if motivo == entrada.REPETIDA:
             return avisar(cliente, pr, motivo)
         return paradas.parar(alvo, motivo)

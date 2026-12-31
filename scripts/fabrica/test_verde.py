@@ -164,7 +164,7 @@ class Verde(unittest.TestCase):
 
     def test_antiga_com_clean_atual_arma(self):
         self.api.pr["created_at"] = "2024-01-01T00:00:00Z"
-        self.api.arquivos = [{"filename": "scripts/freios/graves.py"}]
+        self.api.arquivos = [{"filename": "scripts/logins.py"}]
         self.assertEqual(("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD), self.auto("edited"))
 
     def test_antiga_com_clean_vencido_pede_revisao(self):
