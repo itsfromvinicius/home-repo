@@ -196,6 +196,19 @@ def _parte(parte, indice, total):
     return f'{titulo}<p class="t">{html.escape(texto.composto(parte["texto"]))}</p>{imagem or ""}'
 
 
+def _nota(nota):
+    origem = "Tela manual" if nota.get("origem") == "manual" else "Nota"
+    if origem == "Nota" and nota.get("versao"):
+        origem = f"Versão {nota['versao']}"
+    frase = "(só imagem)" if nota.get("so_imagem") else nota["comentario"]
+    return f'<p class="t"><b>{html.escape(origem)}:</b> {html.escape(frase)}</p>'
+
+
+def _notas(post):
+    notas = "".join(map(_nota, post["comentarios"]))
+    return notas and f"<p><b>Suas notas neste post:</b></p>{notas}"
+
+
 def _a_mao(numero, aberto, endereco):
     destino = endereco and html.escape(f"{endereco}?post={quote(numero)}")
     if not aberto:
@@ -210,7 +223,7 @@ def _botoes(pasta, post, tela, marcado):
     ocultos = {
         "id": post["id"],
         "versao": versao["n"],
-        "selo": marcar.selo_do_cartao(pasta, post),
+        "selo": post["selo"],
         "nonce": tela["nonce"],
     }
     campos = "".join(f'<input type="hidden" name="{n}" value="{html.escape(str(v))}">' for n, v in ocultos.items())
@@ -251,7 +264,9 @@ def _cartao(pasta, post, estado, tela):
     )
     if marcar.impedimento_a_mao(estado, post["id"]):
         tela = tela | {"a_mao": ""}
-    acao = "" if a_mao or _ja_foi(post, ficha) else f"<p>{_custo(partes)}</p>{_botoes(pasta, post, tela, marcado)}"
+    acao = ""
+    if not a_mao and not _ja_foi(post, ficha):
+        acao = f"{_notas(post)}<p>{_custo(partes)}</p>{_botoes(pasta, post, tela, marcado)}"
     titulo = f"<h2>{html.escape(post['titulo'])} · versão {versao['n']}</h2>"
     situacao = "Já saiu no X." if a_mao else _situacao(post, ficha, marcado and _sem_toque(pasta, estado, post["id"]))
     return f'<section id="post-{html.escape(post["id"])}">{titulo}<p><b>{situacao}</b></p>{corpo}{acao}</section>'

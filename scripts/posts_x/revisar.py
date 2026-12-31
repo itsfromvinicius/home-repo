@@ -162,6 +162,8 @@ def _somar_notas(post, notas):
         item = {"versao": versao, "alvo": "barra", "trecho": trecho, "comentario": nota["texto"]}
         if isinstance(versao, str):
             item["origem"] = "manual"
+        if nota.get("imagens") and not nota["texto"].strip():
+            item["so_imagem"] = True
         post["comentarios"].append(item | {"quando": nota.get("hora")})
 
 

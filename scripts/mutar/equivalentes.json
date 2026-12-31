@@ -24,18 +24,6 @@
     "motivo": "situacao só devolve estados que têm função em RECADOS, e todas devolvem texto, inclusive vazio. O valor à direita de ?? nunca é usado."
   },
   {
-    "arquivo": "scripts/posts_x/revisar.py",
-    "codigo": "if _versao_da_barra(nota, numero) is not None:",
-    "mutacao": "if _versao_da_barra(nota, numero) != None:",
-    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
-  },
-  {
-    "arquivo": "scripts/posts_x/revisar.py",
-    "codigo": "if versao is None:",
-    "mutacao": "if versao == None:",
-    "motivo": "_versao_da_barra só devolve int, str ou None. Nenhum int ou str é igual a None, então comparar por igualdade ou por identidade dá o mesmo resultado."
-  },
-  {
     "arquivo": "scripts/fabrica/laco.py",
     "codigo": "return ultimos.pop() if len(ultimos) == 1 else PARADO",
     "mutacao": "return ultimos.pop() if len(ultimos) <= 1 else PARADO",
