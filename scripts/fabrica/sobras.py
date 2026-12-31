@@ -1,12 +1,13 @@
 import os
 import sys
+from itertools import batched
 
 from scripts.fabrica.entrega import git
 
 
 def apagados(base):
     partes = git("diff", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=D", "-z", base, "HEAD").split("\0")[:-1]
-    for dados, caminho in zip(partes[::2], partes[1::2], strict=True):
+    for dados, caminho in batched(partes, 2):
         modo, _, blob, *_ = dados[1:].split()
         if modo.startswith("100"):
             yield caminho, blob

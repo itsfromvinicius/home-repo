@@ -1,6 +1,7 @@
 import contextlib
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -183,6 +184,39 @@ class SobrasDoAgente(unittest.TestCase):
         self.escrever("scripts/atalho", "velho.py")
         self.limpar()
         self.assertTrue((self.repo / "scripts/atalho").exists())
+
+    def test_varias_sobras_saem_de_uma_vez(self):
+        nomes = [f"scripts/{letra}.py" for letra in "abcd"]
+        for nome in nomes:
+            self.escrever(nome, f"{nome}\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "quatro")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "-q", "--cached", *nomes)
+        self.git("commit", "-qm", "apaga")
+        self.limpar()
+        self.assertEqual([], [nome for nome in nomes if (self.repo / nome).exists()])
+
+    def test_qualquer_conteudo_alterado_fica(self):
+        self.apagar()
+        for numero in range(12):
+            with self.subTest(numero):
+                self.escrever(VELHO, f"mudado {numero}\n")
+                self.limpar()
+                self.assertTrue((self.repo / VELHO).exists())
+
+    def test_link_para_destino_que_ordena_depois_nao_e_seguido(self):
+        self.apagar()
+        alvo = self.temp / "zzz"
+        alvo.write_text("velho\n", encoding="utf-8")
+        (self.repo / VELHO).unlink()
+        (self.repo / VELHO).symlink_to(alvo)
+        self.limpar()
+        self.assertTrue((self.repo / VELHO).is_symlink())
+
+    def test_carregar_o_modulo_nao_apaga_nada(self):
+        with contextlib.chdir(self.repo):
+            self.assertIn("limpar", runpy.run_path(sobras.__file__, run_name="Importado"))
 
 
 if __name__ == "__main__":
