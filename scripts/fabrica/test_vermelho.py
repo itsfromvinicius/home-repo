@@ -1,4 +1,5 @@
 import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -47,6 +48,15 @@ class CheckVermelho(unittest.TestCase):
         self.ler.assert_called_once_with(77)
         self.api.revisoes = []
         self.assertEqual("agent:implement", self.rodar())
+
+    def test_check_vermelho_sem_log_segue_a_decisao_anterior(self):
+        self.api.revisoes = []
+        self.ler.side_effect = subprocess.CalledProcessError(1, "gh")
+        for modo in ("comenta", "ligada"):
+            with self.subTest(modo), self.assertLogs(level="WARNING") as avisos:
+                self.assertEqual("agent:review", self.rodar(modo))
+                self.assertIn("não consegui ler", avisos.output[0])
+        self.assertEqual([], [c for c in self.api.comentarios if "Eu pediria" in c["body"]])
 
     def test_desligado_nada_muda(self):
         for modo in ("", "desligada"):

@@ -121,6 +121,12 @@ class Caminho(unittest.TestCase):
             "scripts/fabrica/rigor.py",
             "scripts/Freios/x.py",
             "./scripts/fabrica/x/../laco.py",
+            "scripts/fabrica/entrega.py",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "CODING_STANDARDS.md",
+            "projetos/x/AGENTS.md",
+            ".agents/skills/x/SKILL.md",
         )
         for arquivo in arquivos:
             with self.subTest(arquivo=arquivo):
@@ -131,6 +137,13 @@ class Caminho(unittest.TestCase):
                 aviso = self.parada(api)
                 self.assertIn("arquivo que o robô não altera", aviso)
                 self.assertIn("Quem resolve: chief", aviso)
+
+    def test_historico_grava_o_motivo_real(self):
+        api = self.reprovada(achado=ACHADO.replace("scripts/x.py", "scripts/freios/x.py"))
+        corpos = [args[-1] for args in self.rodar(api) if args[:2] == ("pr", "comment")]
+        self.assertEqual(1, len(corpos))
+        self.assertNotIn("a execução falhou", corpos[0])
+        self.assertIn("achado em arquivo que o robô não altera", corpos[0])
 
     def test_achado_de_seguranca_sem_detalhe_fica_com_o_chief(self):
         achado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
@@ -248,6 +261,11 @@ class Caminho(unittest.TestCase):
             "scripts/fabrica/passo.py",
             "scripts/fabrica/entrada.py",
             "scripts/fabrica/laco.py",
+            "scripts/fabrica/puro.py",
+            "scripts/fabrica/recibo.py",
+            "scripts/fabrica/tentativas.py",
+            "scripts/fabrica/destravar.py",
+            "scripts/fabrica/vermelho.py",
             "scripts/freios/x.py",
             "scripts/mutar/ordem.py",
             "scripts/Freios/x.py",

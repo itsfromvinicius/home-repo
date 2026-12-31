@@ -22,7 +22,8 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 Um só destes achados leva o parecer inteiro ao chief:
 
 - arquivo de trava: `SEMPRE` de `nivel.py` e a lista `TRAVAS` de `rigor.py`;
-- arquivo em `.claude/`;
+- instrução de agente: `.claude/`, `.agents/skills/`, `AGENTS.md`, `CLAUDE.md` e `CODING_STANDARDS.md` em qualquer pasta;
+- `scripts/fabrica/entrega.py`;
 - segurança com detalhe reservado;
 - registro ilegível.
 
@@ -41,12 +42,12 @@ Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
-Na entrega, `entrega.exigir_conserto_permitido` (código da principal) recusa inteiro o conserto que altera trava ou `.claude/`. `agent-implement` não conta como revisor.
+Na entrega, `entrega.proibidos_no_conserto` (código da principal) recusa inteiro o conserto que altera trava ou outro arquivo de `rigor.fora_do_conserto`, e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
-- **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Depois de FINDINGS vale a liberação do conserto ou, se ela faltar, uma revisão CLEAN na ponta de quem não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew). 
-- **Sim do dono.** Alterar os arquivos que seguram a própria mescla (`SEMPRE` em `nivel.py`, mais `travas.py`, `rigor.py`, `passo.py`, `entrada.py` e `laco.py`, onde ficam as decisões sobre checks e pergunta a pessoa; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
+- **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Depois de FINDINGS vale a liberação do conserto ou, se ela faltar, uma revisão CLEAN na ponta de quem não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew).
+- **Sim do dono.** Alterar os arquivos que seguram a própria mescla (a lista `TRAVAS` de `rigor.py`, que já inclui `SEMPRE` de `nivel.py`; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre. Vale qualquer um: revisão CLEAN da Fábrica (`scripts/freios/prova_da_fabrica.py`), seção "Prova real" ou registro manual.
   - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
   - **Só declarado no parecer:** execução dos comandos, resultados citados e suficiência das provas.

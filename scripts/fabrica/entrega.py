@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import rigor
+from scripts.fabrica import porteiro, rigor
 from scripts.fabrica.cercar import FORA_DO_ALCANCE
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
@@ -155,16 +155,15 @@ def mexidos_pelo_agente(commit, pais, principal):
     return [nome for pai in pais for nome in mexidos(pai, commit)]
 
 
-def exigir_conserto_permitido(base, novo):
+def proibidos_no_conserto(base, novo):
+    if "/agent-implement-pr.yml@" not in os.environ.get("GITHUB_WORKFLOW_REF", ""):
+        return []
     principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
     nomes = set()
     for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
         commit, *pais = linha.split()
         nomes.update(mexidos_pelo_agente(commit, pais, principal))
-    if proibidos := sorted(nome for nome in nomes if nome and rigor.fora_do_conserto(nome)):
-        raise Recusa(
-            f"o conserto mexeu em arquivo que só o chief altera: {', '.join(map(repr, proibidos))}. Nada foi publicado"
-        )
+    return sorted(porteiro.caminho_seguro(nome) for nome in nomes if nome and rigor.fora_do_conserto(nome))
 
 
 def conferir_dados(valor):
@@ -243,9 +242,7 @@ def receber(pasta, base, saida, tipo=None):
     if tipo == "revisao" and not parecer_da_ponta(pasta, novo):
         raise Recusa("parecer incompatível com a entrega")
     conferir_commits(base, novo)
-    recusadas = ", ".join(vedadas_tocadas(base, novo))
-    if not recusadas and "/agent-implement-pr.yml@" in os.environ.get("GITHUB_WORKFLOW_REF", ""):
-        exigir_conserto_permitido(base, novo)
+    recusadas = ", ".join(vedadas_tocadas(base, novo) or proibidos_no_conserto(base, novo))
     for texto in [*pasta.glob("*.md"), *pasta.glob("*.json")]:
         limpar_texto(texto)
     with open(saida, "a", encoding="utf-8") as arquivo:

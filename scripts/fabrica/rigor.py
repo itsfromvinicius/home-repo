@@ -29,7 +29,8 @@ TRAVAS = (
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",
 )
-FORA_DO_CONSERTO = (*TRAVAS, ".claude/")
+FORA_DO_CONSERTO = (*TRAVAS, ".claude/", ".agents/skills/", "scripts/fabrica/entrega.py")
+REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 
 
@@ -103,6 +104,8 @@ def trava(dados, pedido, julgado):
 
 def fora_do_conserto(nome):
     limpo = posixpath.normpath(nome).lower()
+    if posixpath.basename(limpo) in REGRAS_DOS_AGENTES:
+        return True
     return limpo.startswith(FORA_DO_CONSERTO) and not NAO_AFROUXA.fullmatch(limpo)
 
 

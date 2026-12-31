@@ -30,6 +30,13 @@ class Leitura(unittest.TestCase):
         self.assertIn("não consegui ler", rigor.motivo_nos_achados(certo.replace("Nota: 15", "Nota: 14")))
         self.assertIn("não consegui ler", rigor.motivo_nos_achados(oficial()["body"]))
 
+    def test_duvida_de_produto_vai_ao_dono_antes_do_conserto(self):
+        corpo = oficial(achado=ACHADO, pessoa="dúvida")["body"]
+        for produto, motivo in (("sim", "há dúvida sobre uma decisão de produto"), ("não", None)):
+            with self.subTest(produto):
+                item = dict(oficial(), body=corpo.replace("Muda o produto: não", f"Muda o produto: {produto}"))
+                self.assertEqual(motivo, rigor.achado_do_chief(corpos_em_ordem([item]), HEAD))
+
     def test_robo_nao_conserta_mudanca_sem_volta(self):
         arquivos = [{"filename": DA_FABRICA}]
         registros = corpos_em_ordem([oficial(achado=ACHADO)])
@@ -60,7 +67,7 @@ class Fim(unittest.TestCase):
         hora = "2026-12-31T10:0{}:00+00:00".format
         jobs = [
             {"name": nome, "started_at": hora(a), "completed_at": hora(b)}
-            for nome, a, b in (("publish", 0, 1), ("finish", 2, 3))
+            for nome, a, b in (("agente", 5, 6), ("publish", 0, 1), ("finish", 2, 3))
         ]
         cliente = SimpleNamespace(pedir=lambda *_: {"jobs": jobs})
         for minuto, dentro in ((0, False), (2, True), (3, True), (4, False)):

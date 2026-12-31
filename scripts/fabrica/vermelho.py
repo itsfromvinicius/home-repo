@@ -1,10 +1,20 @@
+import logging
 import os
 import re
+import subprocess
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import entrada, laco, recibo, travas
 
 CONSERTO = "agent:implement"
+
+
+def achado_da_execucao(numero):
+    try:
+        return d.diagnosticar(d.ler(numero))
+    except (OSError, subprocess.SubprocessError) as erro:
+        logging.warning("não consegui ler a execução %s (%s): causa não identificada", numero, type(erro).__name__)
+        return None
 
 
 def reprovado_no_codigo(cliente, head):
@@ -16,7 +26,7 @@ def reprovado_no_codigo(cliente, head):
         if laco.VERMELHO in (estados[nome],):
             ultimo = max((c for c in checks if c["name"] == nome), key=lambda c: c["started_at"] or "")
             execucao = re.search(r"/actions/runs/(\d+)", ultimo["details_url"] or "")
-            achado = execucao and d.diagnosticar(d.ler(int(execucao[1])))
+            achado = execucao and achado_da_execucao(int(execucao[1]))
             if achado and achado.causa == d.REPROVADO:
                 return achado
     return None

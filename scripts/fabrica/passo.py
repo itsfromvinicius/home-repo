@@ -331,7 +331,7 @@ def concluir(cliente, pr, dados, acao):
     if isinstance(pedido, paradas.Aviso):
         desarmar(pr, pedido.motivo)
         if pedido.gravado:
-            estado.na_pr(exigir, pr, pedido.etiqueta)
+            estado.na_pr(exigir, pr, pedido.etiqueta, motivo=pedido.motivo)
         return paradas.comentar(alvo, pedido)
     if pedido != "mesclar":
         desarmar(pr, "falta uma trava neste head")
