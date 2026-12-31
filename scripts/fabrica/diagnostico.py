@@ -6,6 +6,7 @@ import sys
 from typing import NamedTuple
 
 from scripts.fabrica import entrada, estado, laco, paradas
+from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -96,10 +97,16 @@ def decisao(_execucao, textos):
         return Diagnostico(DECISAO, "regra-ou-segredo", prova)
 
 
+def variavel_ausente(textos):
+    if achar(textos, r"\b(environ|env)\["):
+        return achar(textos, r"^KeyError: '[A-Z][A-Z0-9_]+'$")
+
+
 def atrasado(execucao, textos):
-    if not execucao.evento.startswith("pull_request") or REVISAO not in execucao.passos:
+    if not execucao.evento.startswith("pull_request"):
         return None
-    if prova := achar(textos, r"^Missing required env var: "):
+    prova = REVISAO in execucao.passos and achar(textos, r"^Missing required env var: ")
+    if prova := prova or variavel_ausente(textos):
         if execucao.em_dia:
             return Diagnostico(DEFEITO, "variavel-em-ramo-em-dia", prova)
         return Diagnostico(RAMO_ATRASADO, "workflow-velho", prova)
@@ -138,14 +145,52 @@ def reprovado(execucao, textos):
         return Diagnostico(DEFEITO, com_o_teste("teste-na-principal", textos), prova)
 
 
-def quebra_da_fabrica(_execucao, textos):
+REDE_NO_GIT_OU_GH = (
+    r"^(fatal|error): .*(Could not resolve host|RPC failed|returned error: (429|502|503|504))"
+    r"|^gh: .*HTTP (429|502|503|504)|^error connecting to api\.github\.com"
+)
+REDE_NA_EXCECAO = (
+    r"URLError: <urlopen error|HTTP Error (429|502|503|504)\b"
+    r"|^(\w+\.)*(Connection\w*Error|TimeoutError|RemoteDisconnected|gaierror)\b"
+)
+EXCECAO = r"^((?:\w+\.)*(?:\w*(?:Error|Exception)|ErroDoGitHub|gaierror|RemoteDisconnected))\b"
+ENCADEADA = r"^(During handling of the above exception|The above exception was the direct cause)"
+
+
+def rede_na_raiz(raiz, antes):
+    if re.search(REDE_NA_EXCECAO, raiz):
+        return raiz.strip()[:200]
+    if "CalledProcessError" in raiz:
+        return achar(antes, REDE_NO_GIT_OU_GH)
+
+
+def erro_da_fabrica(textos):
     da_fabrica = r'^\s+File ".*?((?:scripts/fabrica|\.sandcastle)/(?:(?!test_)[\w-]+/)*(?!test_)[\w-]+\.py)"'
-    arquivo = None
-    for texto in textos:
-        if achado := re.search(da_fabrica, texto):
+    arquivo = raiz = None
+    encadeada, antes = False, []
+    for indice, texto in enumerate(textos):
+        if texto.startswith("Traceback ("):
+            if not encadeada:
+                arquivo = raiz = None
+                antes = textos[max(indice - 5, 0) : indice]
+            encadeada = False
+        elif re.search(ENCADEADA, texto):
+            encadeada = True
+        elif achado := re.search(da_fabrica, texto):
             arquivo = achado[1]
-        elif arquivo and (erro := re.search(r"^((?:\w+\.)*\w*(?:Error|Exception))\b", texto)):
-            return Diagnostico(DEFEITO, f"traceback: {arquivo}: {erro[1]}", texto.strip()[:200])
+        elif erro := re.search(EXCECAO, texto):
+            raiz = raiz or texto
+            if arquivo:
+                return arquivo, erro, rede_na_raiz(raiz, antes)
+
+
+def quebra_da_fabrica(_execucao, textos):
+    if not (achado := erro_da_fabrica(textos)):
+        return None
+    arquivo, erro, rede = achado
+    if rede:
+        return Diagnostico(PASSAGEIRA, "rede", rede)
+    return Diagnostico(DEFEITO, f"traceback: {arquivo}: {erro[1]}", erro.string.strip()[:200])
 
 
 def passageira(_execucao, textos):
@@ -154,7 +199,7 @@ def passageira(_execucao, textos):
             return Diagnostico(PASSAGEIRA, "cota", prova)
     for chave, padrao in (
         ("maquina", r"^##\[error\]The (hosted )?runner (has received a shutdown signal|lost communication)"),
-        ("rede", r"^(fatal|error): .*(Could not resolve host|RPC failed|returned error: (429|502|503|504))"),
+        ("rede", REDE_NO_GIT_OU_GH),
         ("conexao", r"^(Error|fatal|error|npm error)\b.*\b(ECONNRESET|ETIMEDOUT)\b"),
     ):
         if prova := achar(textos, padrao):
@@ -211,7 +256,8 @@ def ler(numero, tentativa=None, gh=estado.gh):
         passo["name"] for job in dados["jobs"] for passo in job["steps"] if passo["conclusion"] == "failure"
     )
     log = gh(*alvo, "--log-failed") if dados["jobs"] else ""
-    em_dia = "Missing required env var" in log and ramo_em_dia(dados, gh)
+    falta_variavel = re.search(r"Missing required env var|KeyError: '[A-Z]", log)
+    em_dia = bool(falta_variavel) and ramo_em_dia(dados, gh)
     return Execucao(dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia)
 
 
@@ -265,8 +311,13 @@ def falta_para_mesclar(cliente, pr, dados):
         return Diagnostico(SEM_REGISTRO, "registro-pendente", mensagem.splitlines()[0])
 
 
-def diagnosticar_parada(cliente, numero):
-    pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
+def espera_pessoa(dados):
+    if paradas.PESSOA in dados["etiquetas"]:
+        return "a PR está com needs-a-human"
+    return paradas.pergunta(dados)
+
+
+def parada_conhecida(cliente, pr, dados):
     if achado := nasceu_em_conflito(cliente, pr, dados):
         return achado
     if not dados["etiquetas"] & (laco.OCUPADA - paradas.PARADAS):
@@ -274,6 +325,14 @@ def diagnosticar_parada(cliente, numero):
             if achado := regra(cliente, pr, dados):
                 return achado
     return Diagnostico(DESCONHECIDA, "desconhecida: parada da PR", "nenhuma das paradas conhecidas")
+
+
+def diagnosticar_parada(cliente, numero):
+    pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
+    achado = parada_conhecida(cliente, pr, dados)
+    if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados)):
+        return Diagnostico(DECISAO, "pergunta-na-pr", pedido)
+    return achado
 
 
 def main(argumentos, gh=estado.gh):
@@ -288,4 +347,5 @@ def main(argumentos, gh=estado.gh):
 
 
 if __name__ == "__main__":
+    saida_utf8.configurar()
     main(sys.argv[1:])

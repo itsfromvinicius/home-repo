@@ -7,11 +7,12 @@ from collections import Counter
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import estado, tentativas
 from scripts.freios import saida_utf8
-from scripts.freios.registro_texto import linhas_que_valem, valores_distintos
+from scripts.freios.github_api import corpos_em_ordem
 
 FLUXOS = ("agent-implement.yml", "agent-implement-pr.yml", "agent-review.yml", "agent-update-branch.yml")
 FALHOU = ("failure", "startup_failure")
 CAMPOS = "databaseId,createdAt,headBranch,headSha,conclusion"
+CAMPOS_DA_PR = "number,headRefOid,labels,body"
 USO = "Anota causa e destino das execuções da Fábrica que falharam. Só lê: não repete, não etiqueta, não abre issue."
 
 
@@ -26,19 +27,27 @@ def execucoes(desde, gh):
 def pr_da_execucao(execucao, log, gh):
     ramo = execucao["headBranch"]
     if ramo != "main":
-        achadas = json.loads(gh("pr", "list", "--head", ramo, "--state", "all", "--json", "labels,body"))
+        achadas = json.loads(gh("pr", "list", "--head", ramo, "--state", "all", "--json", CAMPOS_DA_PR))
         return ramo, achadas[0] if achadas else None
     if numero := re.search(r"\bPR_NUMBER: (\d+)", log):
-        return f"#{numero[1]}", json.loads(gh("pr", "view", numero[1], "--json", "labels,body"))
+        return f"#{numero[1]}", json.loads(gh("pr", "view", numero[1], "--json", CAMPOS_DA_PR))
     return f"execução {execucao['databaseId']}", None
 
 
-def pede_dono(pr):
+def pede_dono(pr, gh):
     if not pr:
         return False
-    campos = [linha.texto for linha in linhas_que_valem(pr["body"] or "")]
-    etiquetas = {item["name"] for item in pr["labels"]}
-    return "needs-a-human" in etiquetas or valores_distintos(campos, "Door") == ["one-way"]
+    registros = []
+    for caminho in (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews"):
+        paginas = json.loads(gh("api", f"repos/{{owner}}/{{repo}}/{caminho}", "--paginate", "--slurp"))
+        registros += [item for pagina in paginas for item in pagina]
+    dados = {
+        "etiquetas": {item["name"] for item in pr["labels"]},
+        "corpo": pr["body"] or "",
+        "registros": corpos_em_ordem(registros),
+        "head": pr["headRefOid"],
+    }
+    return d.espera_pessoa(dados) is not None
 
 
 def anotar(execucao, gh):
@@ -49,8 +58,8 @@ def anotar(execucao, gh):
         return tentativas.Tentativa(f"execução {execucao['databaseId']}", execucao["headSha"], achado)
     chave_da_pr, pr = pr_da_execucao(execucao, lida.log, gh)
     achado = d.diagnosticar(lida)
-    if achado.causa in tentativas.POR_PR and pede_dono(pr):
-        achado = d.Diagnostico(d.DECISAO, "pergunta-na-pr", "a PR está one-way ou com needs-a-human")
+    if achado.causa in tentativas.POR_PR and pede_dono(pr, gh):
+        achado = d.Diagnostico(d.DECISAO, "pergunta-na-pr", "a PR espera uma pessoa")
     return tentativas.Tentativa(chave_da_pr, execucao["headSha"], achado)
 
 

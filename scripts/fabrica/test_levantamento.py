@@ -22,11 +22,14 @@ class Gh:
     def __init__(self, listas=None, **extras):
         self.listas, self.logs, self.prs = listas or {}, extras.get("logs", {}), extras.get("prs", {})
         self.ilegiveis, self.pedidos = extras.get("ilegiveis", ()), []
+        self.comentarios = extras.get("comentarios", [])
 
     def __call__(self, *args):
         self.pedidos.append(args)
         if args[:2] == ("run", "list"):
             return json.dumps(self.listas.get(args[3], []))
+        if args[0] == "api":
+            return json.dumps([self.comentarios if "/comments" in args[1] else []])
         if args[0] == "pr":
             chave = args[3] if args[1] == "list" else args[2]
             achada = self.prs.get(chave)
@@ -43,7 +46,8 @@ class Gh:
 
 
 def pr(corpo="Door: two-way", etiquetas=()):
-    return {"body": corpo, "labels": [{"name": nome} for nome in etiquetas]}
+    etiquetas = [{"name": nome} for nome in etiquetas]
+    return {"number": 7, "headRefOid": "abc1234", "body": corpo, "labels": etiquetas}
 
 
 def um_fluxo(*execucoes, **extras):
@@ -78,8 +82,14 @@ class Levantamento(unittest.TestCase):
             with self.subTest(caso):
                 self.assertEqual([d.DECISAO], self.causas(um_fluxo(execucao(1), prs={"pi/a": caso})))
 
+    def test_pergunta_aberta_pela_revisao_tambem_conta(self):
+        parecer = "Veredito: FINDINGS\nHead: abc1234\nMuda o produto: sim\nExige pessoa: sim"
+        comentario = {"body": parecer, "author_association": "OWNER", "created_at": "2026-12-30T00:00:00Z"}
+        gh = um_fluxo(execucao(1), prs={"pi/a": pr()}, comentarios=[comentario])
+        self.assertEqual([d.DECISAO], self.causas(gh))
+
     def test_pr_sem_pergunta_segue_o_destino_do_log(self):
-        for caso in (pr(), pr("Door: two-way\nDoor: one-way"), {"body": None, "labels": []}):
+        for caso in (pr(), pr("Door: two-way\nDoor: one-way"), dict(pr(), body=None)):
             with self.subTest(caso):
                 self.assertEqual([d.PASSAGEIRA], self.causas(um_fluxo(execucao(1), prs={"pi/a": caso})))
 

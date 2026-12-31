@@ -140,134 +140,6 @@ class LogEDado(unittest.TestCase):
 
 
 HEAD = "a" * 40
-CORPO = "- **Door:** two-way\n- **Falta provar:** o envio de verdade\n"
-VERDES = [
-    {"name": n, "status": "completed", "conclusion": "success", "started_at": "", "id": 1} for n in d.laco.DO_CODIGO
-]
-
-
-class ClienteFalso:
-    repositorio = "dono/repo"
-
-    def __init__(self, pr=None, checks=()):
-        self.pr = {"number": 7, "mergeable": True, **(pr or {})}
-        self.checks = list(checks)
-
-    def pedir(self, metodo, caminho):
-        if caminho.startswith("commits/"):
-            return {"check_runs": self.checks}
-        return self.pr
-
-
-class CadaParadaDaTabela(unittest.TestCase):
-    def parada(self, cliente, **mudancas):
-        caso = {"clean": True, "teto": None, "corpo": CORPO, "ok": True, "etiquetas": ("agent:blocked",), **mudancas}
-        dados = {
-            "etiquetas": set(caso["etiquetas"]),
-            "corpo": caso["corpo"],
-            "registros": [],
-            "head": HEAD,
-            "arquivos": ["docs/a.md"],
-            "autor": "autor",
-            "base": "main",
-        }
-        with (
-            patch.object(d.paradas.entrada, "clean", return_value=caso["clean"]),
-            patch.object(d, "ler_pr", return_value=dados),
-            patch.object(d.entrada, "clean", return_value=caso["clean"]),
-            patch.object(d.entrada, "teto_da_pr", return_value=caso["teto"]) as self.teto,
-            patch.object(d, "pr_lida") as self.lida,
-            patch.object(d, "decidir", return_value=(caso["ok"], "Registro incompleto\ndetalhe")),
-        ):
-            return d.diagnosticar_parada(cliente, 7)
-
-    def test_teto_de_rodadas_vai_para_revisao_fora_do_robo(self):
-        achado = self.parada(ClienteFalso(), clean=False, teto="teto de rodadas da PR atingido")
-        self.assertEqual((d.TETO, "teto-de-rodadas"), (achado.causa, achado.chave))
-
-    def test_clean_sem_registro_vai_para_quem_registra(self):
-        achado = self.parada(ClienteFalso(checks=VERDES), ok=False)
-        self.assertEqual((d.SEM_REGISTRO, "Registro incompleto"), (achado.causa, achado.evidencia))
-
-    def test_so_o_sim_do_dono_vira_pergunta_com_o_que_falta_provar(self):
-        corpo = CORPO + "Exige pessoa: sim\n"
-        achado = self.parada(ClienteFalso(checks=VERDES), corpo=corpo)
-        self.assertEqual((d.SEM_SIM, "o envio de verdade"), (achado.causa, achado.evidencia))
-
-    def test_pr_que_nasce_em_conflito_vai_para_atualizar_o_ramo(self):
-        achado = self.parada(ClienteFalso({"mergeable": False}), etiquetas=())
-        self.assertEqual((d.CONFLITO, "nasceu-em-conflito"), (achado.causa, achado.chave))
-
-    def test_achado_de_revisao_sem_teto_pede_conserto(self):
-        with patch.object(d, "veredito_que_reprova", return_value="FINDINGS"):
-            achado = self.parada(ClienteFalso(), clean=False)
-            esgotado = self.parada(ClienteFalso(), clean=False, teto="teto")
-        self.assertEqual((d.REPROVADO, "achado-de-revisao"), (achado.causa, achado.chave))
-        self.assertEqual(d.TETO, esgotado.causa)
-
-    def test_o_teto_conta_revisao_ou_conserto_conforme_o_parecer(self):
-        for veredito, pedido in ((None, "agent:review"), ("FINDINGS", "agent:implement")):
-            with self.subTest(veredito), patch.object(d, "veredito_que_reprova", return_value=veredito):
-                self.parada(ClienteFalso(), clean=False, teto="teto")
-                self.assertEqual(pedido, self.teto.call_args.args[2])
-
-    def test_pr_com_clean_nao_esta_no_teto(self):
-        self.assertEqual(d.DESCONHECIDA, self.parada(ClienteFalso(checks=VERDES), teto="teto").causa)
-
-    def test_sem_clean_ou_com_achado_nao_falta_so_o_registro(self):
-        cliente = ClienteFalso(checks=VERDES)
-        self.assertEqual(d.DESCONHECIDA, self.parada(cliente, clean=False, ok=False).causa)
-        with patch.object(d, "veredito_que_reprova", return_value="NEEDS_HUMAN"):
-            self.assertEqual(d.DESCONHECIDA, self.parada(cliente, ok=False).causa)
-
-    def test_check_do_codigo_que_nao_passou_nao_falta_so_o_registro(self):
-        casos = ({"conclusion": "failure"}, {"conclusion": "cancelled"}, {"status": "in_progress"})
-        for mudanca in casos:
-            with self.subTest(mudanca):
-                checks = [dict(check, **mudanca) for check in VERDES]
-                self.assertEqual(d.DESCONHECIDA, self.parada(ClienteFalso(checks=checks), ok=False).causa)
-
-    def test_o_registro_e_conferido_com_o_historico_obrigatorio(self):
-        self.parada(ClienteFalso(checks=VERDES))
-        self.assertTrue(self.lida.call_args.kwargs["exigir_historico"])
-
-    def test_conflito_so_e_de_nascenca_sem_etiqueta_nem_check(self):
-        casos = ((("agent:blocked",), ()), ((), VERDES))
-        for etiquetas, checks in casos:
-            with self.subTest(etiquetas):
-                achado = self.parada(ClienteFalso({"mergeable": False}, checks), etiquetas=etiquetas)
-                self.assertEqual("conflito", achado.chave)
-
-    def test_estado_sujo_e_conflito_e_mescla_ainda_nao_calculada_nao(self):
-        sujo = ClienteFalso({"mergeable": None, "mergeable_state": "dirty"})
-        self.assertEqual(d.CONFLITO, self.parada(sujo).causa)
-        self.assertEqual(d.DESCONHECIDA, self.parada(ClienteFalso({"mergeable": None}, VERDES)).causa)
-
-    def test_a_linha_de_comando_le_uma_pr_parada(self):
-        with (
-            patch.object(d, "Cliente") as cliente,
-            patch.object(d, "diagnosticar_parada", return_value=d.Diagnostico(d.TETO, "c", "e")) as lida,
-            redirect_stdout(io.StringIO()) as saida,
-        ):
-            d.main(["parada:7"])
-        self.assertEqual((cliente.return_value, 7), lida.call_args.args)
-        self.assertTrue(saida.getvalue().startswith("parada:7 | teto de rodadas | "))
-
-    def test_parada_fora_das_quatro_fica_desconhecida(self):
-        casos = {
-            "tudo em ordem, só a etiqueta": {"cliente": ClienteFalso(checks=VERDES)},
-            "check do código sem passar": {"cliente": ClienteFalso(), "ok": False},
-            "sem CLEAN e sem teto": {"cliente": ClienteFalso(), "clean": False},
-            "trabalho em curso": {
-                "cliente": ClienteFalso(),
-                "clean": False,
-                "teto": "teto",
-                "etiquetas": ("agent:review",),
-            },
-        }
-        for nome, caso in casos.items():
-            with self.subTest(nome):
-                self.assertEqual(d.DESCONHECIDA, self.parada(**caso).causa)
 
 
 class PadroesEChaves(unittest.TestCase):
@@ -312,6 +184,60 @@ class PadroesEChaves(unittest.TestCase):
     def test_a_evidencia_do_traceback_tambem_para_em_200_letras(self):
         log = '  File "/r/.sandcastle/a.py", line 3\nKeyError: ' + "a" * 300
         self.assertEqual(200, len(d.diagnosticar(execucao(log)).evidencia))
+
+    def test_rede_na_causa_mais_funda_do_traceback_e_passageira(self):
+        quadro = '  File "/r/scripts/fabrica/passo.py", line 3'
+        topo = "Traceback (most recent call last):"
+        casos = (
+            (
+                topo,
+                "urllib.error.URLError: <urlopen error [Errno -3] falha>",
+                "The above exception was the direct cause of the following exception:",
+                topo,
+                quadro,
+                "scripts.freios.github_api.ErroDoGitHub: sem resposta",
+            ),
+            ("gh: HTTP 502", topo, quadro, "subprocess.CalledProcessError: Command 'gh' returned 1"),
+            (topo, quadro, "ConnectionResetError: [Errno 104] caiu"),
+        )
+        for linhas in casos:
+            with self.subTest(linhas[-1]):
+                achado = d.diagnosticar(execucao(*linhas))
+                self.assertEqual((d.PASSAGEIRA, "rede"), (achado.causa, achado.chave))
+        defeito = (
+            topo,
+            quadro,
+            "KeyError: 'x'",
+            "During handling of the above exception, another exception occurred:",
+            topo,
+            quadro,
+            "TimeoutError: tarde",
+        )
+        self.assertEqual(d.DEFEITO, d.diagnosticar(execucao(*defeito)).causa)
+
+    def test_variavel_do_workflow_que_falta_depende_do_atraso_do_ramo(self):
+        linhas = (
+            "Traceback (most recent call last):",
+            '  File "/r/scripts/fabrica/passo.py", line 3',
+            '    alvo = os.environ["ALVO_NOVO"]',
+            "KeyError: 'ALVO_NOVO'",
+        )
+        atrasado = d.diagnosticar(execucao(*linhas))
+        self.assertEqual((d.RAMO_ATRASADO, "workflow-velho"), (atrasado.causa, atrasado.chave))
+        em_dia = d.diagnosticar(execucao(*linhas)._replace(em_dia=True))
+        self.assertEqual(d.DEFEITO, em_dia.causa)
+        dados = json.dumps(
+            {
+                "event": "pull_request",
+                "headBranch": "pi/a",
+                "headSha": "a",
+                "createdAt": "t",
+                "conclusion": "failure",
+                "jobs": [{"steps": []}],
+            }
+        )
+        respostas = [dados, "\n".join(linhas), "sha", "0"]
+        self.assertTrue(d.ler(1, gh=lambda *_: respostas.pop(0)).em_dia)
 
     def test_traceback_de_teste_ou_de_fora_da_fabrica_nao_conta(self):
         for arquivo in ("/r/scripts/fabrica/test_passo.py", "/r/scripts/outro.py"):
@@ -390,7 +316,3 @@ class Leitura(unittest.TestCase):
         dados = {"event": "pull_request_target", "headBranch": "pi/x", "conclusion": "startup_failure", "jobs": []}
         lida = d.ler(7, gh=lambda *args: json.dumps(dados) if "--json" in args else self.fail("pediu log"))
         self.assertEqual(("", frozenset()), (lida.log, lida.passos))
-
-
-if __name__ == "__main__":
-    unittest.main()
