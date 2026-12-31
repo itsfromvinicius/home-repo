@@ -128,10 +128,10 @@ class Passo(unittest.TestCase):
         self.api.revisoes = []
         self.assertEqual("agent:review", self.rodar())
 
-    def test_um_conserto_uma_conferencia_ou_bloqueio(self):
+    def test_dois_consertos_uma_conferencia_ou_bloqueio(self):
         self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
         self.assertEqual(self.rodar(), "agent:implement")
-        self.api.execucoes["agent-implement-pr.yml"] = ["success"]
+        self.api.execucoes["agent-implement-pr.yml"] = ["success"] * 2
         self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:blocked")
         self.api.revisoes = [registro(VELHO, achado=ACHADO)]
         self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:review")

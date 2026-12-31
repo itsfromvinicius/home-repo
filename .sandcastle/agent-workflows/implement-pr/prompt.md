@@ -52,7 +52,7 @@ finding about code an earlier commit already fixed needs nothing.
   (except `equivalentes*.json`), `docs/agents/nivel-da-regra.md` or, under
   `scripts/fabrica/`, `porteiro.py`, `pastas_vedadas.json`, `nivel.py`, `test_nivel.py`,
   `travas.py`, `rigor.py`, `passo.py`, `entrada.py`, `laco.py`, `puro.py`, `recibo.py`,
-  `tentativas.py`, `destravar.py`, `vermelho.py` and `entrega.py`. Do not rewrite commits that are already there.
+  `tentativas.py`, `destravar.py`, `laudo.py`, `conserto.py`, `vermelho.py` and `entrega.py`. Do not rewrite commits that are already there.
 - Finish with a clean working tree. The workflow pushes, and a new review reads
   only what you changed.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
