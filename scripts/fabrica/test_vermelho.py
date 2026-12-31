@@ -1,6 +1,7 @@
+import json
 import os
-import subprocess
 import re
+import subprocess
 import unittest
 from unittest import mock
 
@@ -58,6 +59,15 @@ class CheckVermelho(unittest.TestCase):
                 self.assertEqual("agent:review", self.rodar(modo))
                 self.assertIn("não consegui ler", avisos.output[0])
         self.assertEqual([], [c for c in self.api.comentarios if "Eu pediria" in c["body"]])
+
+    def test_log_com_byte_invalido_ou_sem_json_nao_derruba_o_laco(self):
+        self.api.revisoes = []
+        erros = (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "exemplo"), json.JSONDecodeError("exemplo", "x", 0))
+        for erro in erros:
+            with self.subTest(type(erro).__name__), self.assertLogs(level="WARNING") as avisos:
+                self.ler.side_effect = erro
+                self.assertEqual("agent:review", self.rodar())
+                self.assertIn(type(erro).__name__, avisos.output[0])
 
     def test_desligado_nada_muda(self):
         for modo in ("", "desligada"):

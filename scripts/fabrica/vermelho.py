@@ -12,7 +12,7 @@ CONSERTO = "agent:implement"
 def achado_da_execucao(numero):
     try:
         return d.diagnosticar(d.ler(numero))
-    except (OSError, subprocess.SubprocessError) as erro:
+    except (OSError, ValueError, subprocess.SubprocessError) as erro:
         logging.warning("não consegui ler a execução %s (%s): causa não identificada", numero, type(erro).__name__)
         return None
 
