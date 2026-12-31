@@ -33,6 +33,6 @@ def avisar_ou_deixar(servidor, aviso):
 def com_recebidos(dados, estado):
     recibos = _recibos(estado) if estado else {}
     for post in dados["posts"]:
-        ultima = post["comentarios"][-1:]
-        post["recebido"] = bool(ultima) and chave(post, ultima[0]) in recibos
+        locais = [nota for nota in post["comentarios"] if nota.get("alvo") != "barra"]
+        post["recebido"] = bool(locais) and chave(post, locais[-1]) in recibos
     return dados

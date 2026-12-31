@@ -9,7 +9,7 @@ from scripts.fabrica import estado, porteiro
 from scripts.freios.github_api import Cliente
 
 
-def mudou(evento, pr, repo, head=None):
+def contexto_mudou(evento, pr, repo, head=None):
     original = evento["pull_request"]
     if "auto_merge" not in pr:
         raise KeyError("auto_merge")
@@ -23,7 +23,17 @@ def mudou(evento, pr, repo, head=None):
         return "o head mudou"
     if pr["draft"] != original["draft"]:
         return "o estado de rascunho mudou"
-    if {m["name"] for m in pr["labels"]} & estado.ESTADOS != {estado.ATIVA if head else evento["label"]["name"]}:
+    return None
+
+
+def estados_da(pr):
+    return {m["name"] for m in pr["labels"]} & estado.ESTADOS
+
+
+def mudou(evento, pr, repo, head=None):
+    if motivo := contexto_mudou(evento, pr, repo, head):
+        return motivo
+    if estados_da(pr) != {estado.ATIVA if head else evento["label"]["name"]}:
         return "o pedido saiu ou outra reserva assumiu"
     return None
 
@@ -82,6 +92,14 @@ def vigiar(cliente, evento, identidade, head):
         if pr is not None:
             return pr
     raise SystemExit(f"Sem escrita na PR #{numero}: o head mudou; prazo para confirmar a ponta esgotado")
+
+
+def encerrada_com_bloqueio(cliente, evento, identidade, head):
+    ocorrencias = historico_da_marca(cliente, evento, estado.ATIVA)[-2:]
+    if [item["event"] for item in ocorrencias] != ["labeled", "unlabeled"] or str(ocorrencias[0]["id"]) != identidade:
+        return False
+    pr = cliente.pedir("GET", f"pulls/{evento['pull_request']['number']}")
+    return estados_da(pr) == {estado.BLOQUEIO} and not contexto_mudou(evento, pr, cliente.repositorio, head)
 
 
 def concluir(cliente, evento, env, anteriores):
@@ -149,8 +167,12 @@ def main(env, etapa=None):
     if etapa:
         if env.get("PRONTA") == "sim":
             evento["pull_request"]["draft"] = False
-        pr = vigiar(Cliente(env), evento, env["IDENTIDADE"], env["PONTA"])
-        if etapa == ["vigiar", "fim"]:
+        cliente, fim = Cliente(env), "fim" in etapa
+        if fim and encerrada_com_bloqueio(cliente, evento, env["IDENTIDADE"], env["PONTA"]):
+            print(f"Reserva já encerrada com {estado.BLOQUEIO} nesta execução; nada a soltar.")
+            return
+        pr = vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
+        if fim:
             if env["FAILED"] == "true" and env["PONTA"] == evento["pull_request"]["head"]["sha"]:
                 estado.na_pr(estado.gh, pr, estado.BLOQUEIO)
             else:

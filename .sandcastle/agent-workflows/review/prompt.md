@@ -33,6 +33,17 @@ ticket: tell both axes so. Check moved code with
 `git diff --color-moved=plain --color-moved-ws=allow-indentation-change refs/remotes/origin/{{BASE_REF}}...HEAD`,
 which shows any line that changed on the way.
 
+## Protected files
+
+Protected proposal: `{{PROTECTED}}`. When it is `sim`, only read, test and write
+the verdict. Make no fix and no commit: leave every problem as a finding, and
+skip the next section except its proofs. The workflow refuses a delivery with
+commits. When it is `nao`, this section does not apply.
+
+Files that configure your tools (instructions, skills, `.claude/`, `.mcp.json`)
+were checked out from `{{BASE_REF}}`, and each new link became plain text. Read the proposal's version of them with
+`git show HEAD:<path>` or the diff.
+
 ## Fix everything a person does not have to decide
 
 The human reviewer gets **decisions** only: product behaviour the ticket

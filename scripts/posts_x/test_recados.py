@@ -307,6 +307,21 @@ class Recados(unittest.TestCase):
         self.anotar("e outra", "u2")
         self.assertFalse(ver())
 
+    def test_nota_da_barra_nao_desfaz_o_recebido(self):
+        self.anotar("mais curto", "u1")
+        self.minuto()
+        barra = {"alvo": "barra", "versao": 1, "comentario": "outra", "quando": None}
+
+        def ver(*notas):
+            dados = revisar.ler(self.pasta)
+            dados["posts"][0]["comentarios"].extend(notas)
+            return recebidos.com_recebidos(dados, self.estado)["posts"][0]["recebido"]
+
+        self.assertTrue(ver(barra, barra | {"origem": "manual"}))
+        self.assertFalse(ver({"versao": 1, "comentario": "nova", "quando": "depois", "uid": "u2"}, barra))
+        revisar.gravar(self.pasta, {"posts": [revisar.ler(self.pasta)["posts"][0] | {"comentarios": []}]})
+        self.assertFalse(ver(barra))
+
     def test_arquivo_ilegivel_avisa_uma_vez(self):
         (self.pasta / "revisar/posts.json").write_text("{")
         for _ in range(3):

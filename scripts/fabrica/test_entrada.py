@@ -288,10 +288,6 @@ class Entrada(unittest.TestCase):
         self.assertEqual(
             "liberado=sim", entrada.resultado({**evento, "label": {"name": "agent:implement"}}, REPO, None)
         )
-        arquivos = self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"][0]
-        arquivos.append({"filename": ".github/exemplo.yml"})
-        self.assertIn("manual", entrada.resultado(evento, REPO, None))
-        arquivos.pop()
         parecer["body"] = texto.replace("Revisor: outro", "Revisor: dono")
         self.assertEqual("liberado=sim", entrada.resultado(evento, REPO, None))
         parecer["body"] = texto
@@ -303,7 +299,7 @@ class Entrada(unittest.TestCase):
         pr["draft"] = True
         self.assertIn("rascunho", entrada.resultado(evento, REPO, None))
 
-    def test_pr_que_mexe_na_fabrica_ou_muda_no_meio_nao_roda(self):
+    def test_pr_que_mexe_na_fabrica_nao_tem_conserto_e_a_que_muda_no_meio_nao_roda(self):
         self.respostas[f"repos/{REPO}/issues/9/comments?per_page=100"] = [[]]
         self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[]]
         pr = {
@@ -315,16 +311,16 @@ class Entrada(unittest.TestCase):
         }
         evento = {
             "action": "labeled",
-            "label": {"name": "agent:review"},
+            "label": {"name": "agent:implement"},
             "pull_request": pr,
             "sender": DONO,
             "repository": {"default_branch": "main"},
         }
         casos = [
             ([{"filename": "scripts/a.py"}], "a1", "sim"),
-            ([{"filename": "x.py"}], "a1", ""),
+            ([{"filename": "x.py"}], "a1", "sim"),
             ([{"filename": "scripts/a.py"}], "b2", ""),
-            ([], "a1", ""),
+            ([], "a1", "sim"),
             ([{"filename": "x.py"}] * 3000, "a1", ""),
         ]
         casos += [

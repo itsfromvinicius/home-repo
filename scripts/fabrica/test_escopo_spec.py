@@ -33,6 +33,13 @@ class FatiasIdenticas(unittest.TestCase):
         with self.assertRaises(Recusa):
             escopo.conferir("dona/projeto", spec, [sim], [a, dict(a), b])
 
+    def test_fatia_repetida_para_mesmo_com_todas_as_historias_cobertas(self):
+        spec = {**SPEC, "body": "## Histórias\n\n1. Um.\n2. Dois.\n3. Três.\n4. Quatro."}
+        sim = comentario(escopo.confirmacao(spec))
+        plano = [{"historias": [n], "depende": []} for n in (1, 1, 2, 3, 4)]
+        with self.assertRaisesRegex(Recusa, "A fatia 2 repete a entrega da fatia 1"):
+            escopo.conferir(REPO, spec, [sim], plano)
+
     def test_mudar_dependencia_ou_ordem_nao_distingue_entregas(self):
         sim = comentario(escopo.confirmacao(SPEC))
         for plano in ([A, B, dict(A, depende=[2])], [dict(A, historias=[1, 2]), dict(B, historias=[2, 1])]):

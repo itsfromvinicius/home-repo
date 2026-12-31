@@ -192,58 +192,48 @@ def da_implementacao(repo, pr):
     return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
 
 
-def inventario(pr, arquivos, quantidade):
-    if not arquivos or len(arquivos) != quantidade:
-        return False
-    nomes = {item["filename"] for item in arquivos}
-    if len(nomes) != quantidade:
-        return False
-    nomes.update(item["previous_filename"] for item in arquivos if "previous_filename" in item)
-    return nomes == nomes_do_git(pr)
+def nomes_do_git(head):
+    comando = ["git", "diff", "--raw", "--no-renames", "-z", f"HEAD...{head}"]
+    partes = subprocess.check_output(comando, cwd=PASTA.parents[1]).decode(errors="replace").split("\0")[:-1]
+    if any(" 120000 " in modo for modo in partes[::2]):
+        return None
+    return partes[1::2]
 
 
-def nomes_do_git(pr):
-    base, head = pr["base"]["sha"], pr["head"]["sha"]
-    fluxo = ".github/workflows/agent-review.yml"
-    subprocess.check_call(["git", "diff", "--quiet", base, "HEAD", "--", fluxo], cwd=PASTA.parents[1])
-    comando = ["git", "diff", "--raw", "--no-renames", "-z", f"{base}...{head}"]
-    partes = subprocess.check_output(comando, cwd=PASTA.parents[1]).decode().split("\0")
-    if any(modo.split()[1] == "120000" for modo in partes[:-1:2]):
-        return set()
-    return set(partes[1::2])
+def protegida(repo, pr):
+    try:
+        nomes = nomes_do_git(pr["head"]["sha"])
+    except subprocess.CalledProcessError:
+        return True
+    return not nomes or bool(
+        porteiro.dos_arquivos(
+            [{"filename": nome} for nome in nomes],
+            lambda: pr.get("draft") or da_implementacao(repo, pr),
+            ramo_do_repo=porteiro.do_repositorio(pr, repo),
+        )
+    )
 
 
 def conferir_lista(repo, caminho, pr, pedido):
-    arquivos = paginas(f"{caminho}/files?per_page=100")
     atual = gh(caminho)
     if porteiro.parada(atual):
         return "a PR está bloqueada; a pessoa responsável precisa liberar antes de pedir trabalho"
     if atual["head"]["sha"] != pr["head"]["sha"]:
         return "a PR mudou depois da etiqueta; ponha a etiqueta de novo"
-    conserto = pedido == "agent:implement"
-    motivo = porteiro.dos_arquivos(
-        arquivos,
+    if pedido != "agent:implement":
+        return None
+    return porteiro.dos_arquivos(
+        paginas(f"{caminho}/files?per_page=100"),
         lambda: pr.get("draft") or da_implementacao(repo, pr),
-        conserto=conserto,
+        conserto=True,
         ramo_do_repo=porteiro.do_repositorio(pr, repo),
     )
-    if motivo or conserto:
-        return motivo
-    if not inventario(atual, arquivos, atual["changed_files"]):
-        return "não conferi os arquivos da PR; a revisão é manual"
-    return None
 
 
 def revisao_manual(repo, pr, pedido):
     if (pr.get("draft") and pedido == "agent:implement") or rascunho_externo(repo, pr):
         return "tire a PR do rascunho antes de etiquetar"
-    caminho = f"repos/{repo}/pulls/{pr['number']}"
-    try:
-        return conferir_lista(repo, caminho, pr, pedido)
-    except subprocess.CalledProcessError as erro:
-        if erro.cmd[0] != "git":
-            raise
-        return "não conferi a lista da PR; a revisão é manual"
+    return conferir_lista(repo, f"repos/{repo}/pulls/{pr['number']}", pr, pedido)
 
 
 def implementando(repo, numero):
@@ -279,8 +269,11 @@ def resultado(evento, repo, motivo):
         motivo = duplicada(repo, evento["issue"]["number"])
     if not motivo and "pull_request" in evento:
         motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
-        if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
-            return "limpo=sim"
+        if not motivo and evento["label"]["name"] == "agent:review":
+            if revisada(repo, evento["pull_request"]):
+                return "limpo=sim"
+            if protegida(repo, evento["pull_request"]):
+                return "liberado=sim\nprotegida=sim"
     if motivo:
         print(f"::warning::Recusado: {motivo}.")
         return f"liberado=\nmotivo={motivo}"

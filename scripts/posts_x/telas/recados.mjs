@@ -46,7 +46,7 @@ function notasDaBarra(p) {
     .filter((c) => c.alvo === "barra")
     .map((c) => {
       const origem = c.origem === "manual" ? "Tela manual" : `Versão ${limpo(c.versao)}`;
-      return nota(`<b>${origem}:</b> ${entre([c.comentario])}`);
+      return nota(`<b>${origem}:</b> ${c.so_imagem ? "(só imagem)" : entre([c.comentario])}`);
     })
     .join("");
 }
