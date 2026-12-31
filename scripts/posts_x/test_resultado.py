@@ -115,7 +115,9 @@ class ResultadoDoEnvio(ComIdeia):
         for passo, esperada in (
             ({"situacao": "saiu"}, "Synthetic idea"),
             ({"situacao": "duvida"}, None),
+            ({"situacao": "tentando"}, None),
             ({"situacao": "saiu", "rede": "linkedin"}, None),
+            ({"situacao": "saiu", "rede": "youtube"}, None),
         ):
             with self.subTest(passo):
                 fila.gravar({"posts": [], "registro": [passo | {"id": "999", "ideia_id": self.ident}]}, self.pasta)

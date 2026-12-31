@@ -88,5 +88,17 @@
     "codigo": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] != \"completed\" for r in runs):",
     "mutacao": "if any(r[\"head_sha\"] == alvo.head and r[\"status\"] > \"completed\" for r in runs):",
     "motivo": "todo estado não encerrado do GitHub (in_progress, pending, queued, requested, waiting) vem depois de completed na ordem alfabética"
+  },
+  {
+    "arquivo": "scripts/posts_x/resultado.py",
+    "codigo": "if ficha.get(\"fase\") == \"saiu\":",
+    "mutacao": "if ficha.get(\"fase\") >= \"saiu\":",
+    "motivo": "toda ficha é gravada com fase por robo_pc.py, e saiu é a última em ordem alfabética entre chamando, duvida, esperando, marcado, nao_saiu e saiu"
+  },
+  {
+    "arquivo": "scripts/posts_x/resultado.py",
+    "codigo": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) == 1}",
+    "mutacao": "return {numero: idents.pop() for numero, idents in achados.items() if len(idents) <= 1}",
+    "motivo": "cada conjunto de achados nasce no setdefault que já recebe um ident na mesma linha; o tamanho nunca é zero"
   }
 ]

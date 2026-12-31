@@ -65,6 +65,8 @@ function achar(no, rotulo) {
   return no.filhos.map((filho) => achar(filho, rotulo)).find(Boolean);
 }
 
+const textos = (no) => [no.texto, ...no.filhos.flatMap(textos)].filter(Boolean);
+
 test("só confirma e avança depois do 200; toque repetido não envia outro pedido", async (t) => {
   const { abrir, leitura } = pagina();
   t.mock.method(globalThis.crypto, "randomUUID", () => "para-o-teste");
@@ -342,8 +344,9 @@ test("o fio volta ao mesmo conjunto sem consultar novamente", async () => {
 test("o resultado mostra a ideia original e as leituras de cada idade", async (t) => {
   const { abrir, leitura } = pagina();
   const metricas = { visualizacoes: 120, curtidas: 4, respostas: 1, reposts: 0 };
+  const extras = { citacoes: 5, salvos: 6, cliques_no_link: 7, cliques_no_perfil: 8 };
   const leituras = [
-    { marca: "24h", metricas },
+    { marca: "24h", metricas: { ...metricas, ...extras } },
     { marca: "7d", metricas: { ...metricas, visualizacoes: 0 } },
     { marca: "30d", metricas: null },
   ];
@@ -355,17 +358,18 @@ test("o resultado mostra a ideia original e as leituras de cada idade", async (t
   await import("./outras.mjs?caso=resultado");
   await abrir.onclick();
   await achar(leitura, "Já viraram post").onclick();
-  for (const texto of [
+  const resultado = (ideia) => [
     "Ver resultado",
     "Ideia original",
-    "Tema do cartão A",
-    "Sem ideia de origem anotada.",
-    "24 horas: visualizações 120 · curtidas 4 · respostas 1 · reposts 0",
+    ideia,
+    "24 horas: visualizações 120 · curtidas 4 · respostas 1 · reposts 0 · citações 5 · salvos 6 · cliques no link 7 · cliques no perfil 8",
     "7 dias: visualizações 0 · curtidas 4 · respostas 1 · reposts 0",
     "30 dias: sem leitura",
-    "Ver original no X",
-    "Publicação anotada sem link ou data.",
-  ]) {
-    assert.ok(achar(leitura, texto), texto);
-  }
+  ];
+  const vistos = textos(leitura);
+  assert.deepEqual(vistos.slice(vistos.indexOf("post"), vistos.indexOf("Fio · só para avaliar")), [
+    ...["post", "Ver original no X", ...resultado("Tema do cartão A")],
+    ...["post", "Ver original no X", ...resultado("Sem ideia de origem anotada.")],
+    ...["Anotada", "Publicação anotada sem link ou data."],
+  ]);
 });
