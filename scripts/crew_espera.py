@@ -119,7 +119,7 @@ def relatorio_antigo(meta):
     return ordem > os.path.getmtime(meta["report"]) and crew.minutes_since(ditas[-1]) > PRAZO_MINUTOS
 
 
-def detalhe(snap):
+def detalhe(nome, snap):
     partes = []
     if "sem_avanco" in snap:
         partes.append("último avanço há %d min" % snap["sem_avanco"])
@@ -127,6 +127,8 @@ def detalhe(snap):
         partes.append("rodada pesada rodando há %d min" % snap["rodando_ha"])
     if snap.get("relatorio_antigo"):
         partes.append("o relatório que existe é anterior à última ordem")
+    if any(ficha["worker"] == nome and ficha["situacao"] == "orfa" for ficha in situacao()):
+        partes.append("a reserva dele na fila pesada ficou órfã")
     return "".join("; " + parte for parte in partes)
 
 

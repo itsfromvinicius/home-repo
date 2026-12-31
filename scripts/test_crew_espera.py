@@ -152,6 +152,14 @@ class EsperaLegitima(Fila):
                 self.assertTrue(self.parado(meta))
                 self.assertTrue(os.path.exists(caminho))
 
+    def test_o_aviso_de_parado_diz_que_a_reserva_ficou_orfa(self):
+        self.ocioso()
+        self.ficha()
+        with mock.patch.object(self.crew, "has_own_commit", return_value=False):
+            self.watch()
+        self.assertIn("a reserva dele na fila pesada ficou órfã", "".join(self.told_chief()))
+        self.assertNotIn("órfã", self.crew.module("crew_espera").detalhe("t-outro", {}))
+
     def test_barreira_vez_do_leve_nao_conta(self):
         meta = self.ocioso()
         self.ficha("f1-vez")

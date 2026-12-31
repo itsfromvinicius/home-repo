@@ -89,7 +89,7 @@ def dados_do_aviso(nome, snap, minutos):
     dados = dict(minutes=minutos)
     if snap["state"] == "idle":
         dados = dict(minutes=SEM_RELATORIO_MINUTOS, sem_relatorio=True, ordem=ultima_ordem(nome))
-    detalhe = crew.module("crew_espera").detalhe(snap)
+    detalhe = crew.module("crew_espera").detalhe(nome, snap)
     return dict(dados, detalhe=detalhe) if detalhe else dados
 
 
