@@ -48,6 +48,21 @@ class Abandono(ComResposta):
         self.rodar(GERAL, *saida.split()[2:], "parecer-7")
         self.assertEqual(self.rodar(GERAL, *nova)["execucao"]["estado"], "reservado")
 
+    def test_recusa_aponta_a_revisao_incerta_entre_varias(self):
+        self.reservar()
+        self.passo("entregar")
+        self.rodar(LOJA, "responder", "I1", "--versao", 2, "--escolha", "verde")
+        nova = ("simular", "I1", "--versao", 3)
+        self.rodar(GERAL, *nova, "reservar", "--autorizacao", "ordem-8")
+        self.rodar(GERAL, *nova, "entregar")
+        self.sumir_inicio()
+        fechar = ("fechar", "I1", "--versao", 3, "--nota", "fim")
+        for revisao in (2, 3):
+            saida = f"crew.py intencoes simular I1 --versao {revisao} abandonar --prova"
+            self.assertIn(saida, self.recusa(GERAL, *fechar))
+            self.rodar(GERAL, *saida.split()[2:], "parecer-7")
+        self.rodar(GERAL, *fechar)
+
     def test_abandono_exige_contradicao(self):
         self.reservar()
         comando = ("simular", "I1", "--revisao", 2, "abandonar", "--prova", "parecer")
