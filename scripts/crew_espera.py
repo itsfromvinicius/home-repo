@@ -8,6 +8,13 @@ crew = None
 PRAZO_MINUTOS = 30
 FOLGA_DO_NASCIMENTO = 5
 NA_TELA = re.compile(r"\bcrew\.py[\"']?\s+(pesado|leve)\b")
+AGRADECE = r"(?:(?:muito )?obrigad[oa]|valeu|thanks|thank you(?: very much)?|(?:relatorio )?recebido)"
+ELOGIO = r"(?:otimo|excelente|bom)"
+CORTESIA = (
+    rf"(?:ok|certo|beleza|perfeito|show|{ELOGIO} trabalho"
+    rf"|pel[oa] (?:{ELOGIO} )?(?:relatorio|trabalho|aviso|ajuda)|por avisar)"
+)
+SEM_PEDIDO = re.compile(rf"(?:{CORTESIA} )*{AGRADECE}(?: (?:{CORTESIA}|{AGRADECE}))*")
 
 
 def arquivo():
@@ -121,8 +128,19 @@ def com_a_fila(snap, ficha, veredito, prazo):
     )
 
 
+def pede_trabalho(recado):
+    texto = str(recado.get("message") or "")
+    if recado.get("revisa") or recado.get("liberada") or "?" in texto:
+        return True
+    return not SEM_PEDIDO.fullmatch(crew.module("crew_intencoes").norma(texto))
+
+
 def relatorio_antigo(meta):
-    ditas = [e["at"] for e in crew.read_events() if e and e["kind"] == "told" and e["worker"] == meta["name"]]
+    ditas = [
+        e["at"]
+        for e in crew.read_events()
+        if e and e["kind"] == "told" and e["worker"] == meta["name"] and pede_trabalho(e)
+    ]
     if not ditas or not os.path.exists(meta["report"]) or retomadas(meta):
         return False
     ordem = crew.datetime.datetime.fromisoformat(ditas[-1]).timestamp()
