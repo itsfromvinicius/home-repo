@@ -140,7 +140,9 @@ class MaterialEnviado(unittest.TestCase):
         linhas = [json.dumps(base | p) + "\n" for p in proprios]
         (self.pasta / "meus-posts.jsonl").write_text("".join(linhas), encoding="utf-8")
         chamar = mock.Mock(side_effect=respostas)
-        sugestoes_x.gerar(self.pasta, list(novos), chamar)
+        escrito = sugestoes_x.escrever(sugestoes_x.material(self.pasta, list(novos)), chamar)
+        if escrito["propostas"]:
+            sugestoes_x.revisar(escrito, chamar)
         return [c.args[1] for c in chamar.call_args_list]
 
     def dados(self, **material):
@@ -233,6 +235,53 @@ class RegrasDeTexto(unittest.TestCase):
             for ruim in ruins:
                 with self.subTest(campo=campo, ruim=ruim):
                     self.assertEqual(self.aceitas(sugestao("reply") | {campo: ruim}), [])
+
+    def test_ponto_final_nao_descarta_o_texto(self):
+        for texto in ("My fixture kept the original count.", "I kept the old count.\n\nYour build still passes."):
+            with self.subTest(texto=texto):
+                self.assertEqual(self.aceitas(sugestao("reply", texto)), [sugestao("reply", texto)])
+
+    def test_escrita_que_barra_o_texto_esta_avisada_no_pedido(self):
+        casos = (
+            ("I do not trust that count", "do not"),
+            ("Now I can utilize the old count", "utilize"),
+            ("However I kept the old count", "however"),
+            ("Thanks for the old count", "thanks"),
+            ("Imagine the old count is gone", "imagine"),
+            ("The count is back, folks", "folks"),
+            ("The count was moved by me", "was moved by me"),
+            ("Then the count got broken", "got broken"),
+            ("I lost the count. No tests. No docs.", "No tests. No docs."),
+            ("I kept the count. The rest? None.", "The rest? None."),
+            ("I kept it. It worked. It stayed.", "três frases ou mais"),
+            ("I ran " + "it and " * 12 + "it", "25 palavras"),
+            ("one count\ntwo counts\nthree counts", "duas linhas seguidas"),
+            ("I kept the same count on it. " + "I ran it with the old count and " * 4 + "it", "160 letras"),
+        )
+        for texto, aviso in casos:
+            with self.subTest(texto=texto):
+                self.assertEqual(self.aceitas(sugestao("reply", texto)), [])
+                self.assertIn(aviso, sugestoes_x.ESCREVER)
+
+    def test_dominio_sem_https_barra_texto_e_motivo(self):
+        for ruim in ("site.com", "loja.com.br", "bun.sh", "main.py.com", "conta.py/entrar", "SITE.IO"):
+            for campo in ("texto", "motivo"):
+                with self.subTest(campo=campo, ruim=ruim):
+                    self.assertEqual(self.aceitas(sugestao("reply") | {campo: f"My count is on {ruim} now"}), [])
+
+    def test_nome_tecnico_com_ponto_passa(self):
+        for nome in ("Node.js", "main.py", "package.json", "CLAUDE.md"):
+            for campo in ("texto", "motivo"):
+                with self.subTest(campo=campo, nome=nome):
+                    ficha = sugestao("reply") | {campo: f"My count is in {nome} now"}
+                    self.assertEqual(self.aceitas(ficha), [ficha])
+
+    def test_emoji_barra_texto_e_motivo(self):
+        for emoji in "⭐🚀☀✅⌚⏰⬛":
+            for campo in ("texto", "motivo"):
+                with self.subTest(campo=campo, emoji=emoji):
+                    self.assertEqual(self.aceitas(sugestao("reply") | {campo: f"My count {emoji} is back"}), [])
+        self.assertEqual(self.aceitas(sugestao("reply", "My count is 1\ufe0f\u20e3 now")), [])
 
     def test_ficha_com_post_ou_tipo_invalido_cai_sem_derrubar_a_seguinte(self):
         boa = sugestao("ideia", n=1)

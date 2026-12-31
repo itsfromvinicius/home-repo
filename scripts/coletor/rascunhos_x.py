@@ -5,7 +5,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from scripts.coletor import candidatos_x, guarda, leitor_vps, selecao_x, sugestoes_x
+from scripts.coletor import candidatos_x, guarda, leitor_vps, lote_x, prazo_x, selecao_x, sugestoes_x
 
 TETO_DO_DIA = 10
 VALE = timedelta(hours=24)
@@ -39,7 +39,7 @@ def _novos(persona, agora, vistos, registros):
         numero, autor = r["id"].rsplit(":", 1)[1], selecao_x.autor(r)
         if r.get("secao") != "marcados" or autor == leitor_vps.DELE or numero in vistos:
             continue
-        if guarda.momento(r["data"]) + VALE < agora or notas.get(autor, 0) <= -NAO_SERVE_QUE_TIRA:
+        if not _vale(r, agora) or notas.get(autor, 0) <= -NAO_SERVE_QUE_TIRA:
             continue
         cruza = sorted(candidatos_x.termos(r["texto"]) & dele)[:5]
         if cruza:
@@ -58,64 +58,95 @@ def _contribuicao(ficha):
     return {k: ficha[k] for k in ("tipo", "motivo", "fonte")}
 
 
-def rascunhar(persona, agora, perguntar=None):
-    pasta = guarda.pasta_privada(persona / "robo-coleta")
-    hoje = leitor_vps.dia_dele(persona, agora).date()
-    dia = hoje.isoformat()
-    feito = _do_dia(pasta, dia)
-    restam = {tipo: TETO_DO_DIA - sum(bool(i[tipo]) for i in feito["sininho"]) for tipo in ("reply", "quote")}
-    vistos = {*feito["tentados"], *_do_dia(pasta, (hoje - timedelta(days=1)).isoformat())["tentados"]}
-    registros = guarda.ler(persona / "bruto/x-robo.jsonl")
-    novos = selecao_x.intercalar(
-        _novos(persona, agora, vistos, registros), feito["tentados"], registros, max(restam.values())
-    )
-    if not novos:
-        return 0
-    aprovadas = sugestoes_x.gerar(pasta, novos, perguntar)
-    if aprovadas is None:
-        return 0
-    destino = guarda.pasta_privada(pasta / "rascunhos") / f"{dia}.json"
-    feito["tentados"] += [p["numero"] for p in novos]
-    entraram, ideias = 0, []
+def _ideia(ficha, post, agora):
+    return {
+        "id": post["numero"],
+        "fonte": "x-sininho",
+        "link": post["link"],
+        "data": agora.isoformat(),
+        "texto": ficha["texto"],
+        "modelo": sugestoes_x.MODELO,
+        "contribuicao": _contribuicao(ficha),
+    }
+
+
+def _cartao(item, textos, post, agora):
+    return {
+        "id": post["numero"],
+        "link": post["link"],
+        "autor": post["autor"],
+        "texto": post["texto"],
+        "publicado_em": post["data"],
+        "visto_em": post["visto_em"],
+        "rascunhado_em": agora.isoformat(),
+        "cruza": post["cruza"],
+        **textos,
+        "modelo": sugestoes_x.MODELO,
+        "contribuicao": _contribuicao(item[next(t for t, corpo in textos.items() if corpo)]),
+    }
+
+
+def _juntar(feito, posts, aprovadas, agora):
+    restam = _restam(feito)
+    cartoes, ideias = [], []
     for n, item in _por_post(aprovadas):
-        post = novos[n]
         textos = {t: item[t]["texto"] if t in item and restam[t] > 0 else "" for t in restam}
         for tipo, corpo in textos.items():
             restam[tipo] -= bool(corpo)
         if ideia := item.get("ideia"):
-            ideias.append(
-                {
-                    "id": post["numero"],
-                    "fonte": "x-sininho",
-                    "link": post["link"],
-                    "data": agora.isoformat(),
-                    "texto": ideia["texto"],
-                    "modelo": sugestoes_x.MODELO,
-                    "contribuicao": _contribuicao(ideia),
-                }
-            )
-        if not any(textos.values()):
-            continue
-        campos = {
-            "id": post["numero"],
-            "link": post["link"],
-            "autor": post["autor"],
-            "texto": post["texto"],
-            "publicado_em": post["data"],
-        }
-        campos |= {
-            "visto_em": post["visto_em"],
-            "rascunhado_em": agora.isoformat(),
-            "cruza": post["cruza"],
-            **textos,
-            "modelo": sugestoes_x.MODELO,
-            "contribuicao": _contribuicao(item[next(t for t, corpo in textos.items() if corpo)]),
-        }
-        feito["sininho"].append(campos)
-        entraram += 1
-    guarda.trocar(destino, json.dumps(feito, ensure_ascii=False, indent=1))
-    guarda.acrescentar(pasta / "ideias-do-sininho.jsonl", ideias)
-    return entraram
+            ideias.append(_ideia(ideia, posts[n], agora))
+        if any(textos.values()):
+            cartoes.append(_cartao(item, textos, posts[n], agora))
+    return cartoes, ideias
+
+
+def _restam(feito):
+    return {tipo: TETO_DO_DIA - sum(bool(i[tipo]) for i in feito["sininho"]) for tipo in ("reply", "quote")}
+
+
+def _vale(post, agora):
+    return guarda.momento(post["data"]) + VALE >= agora
+
+
+def rascunhar(persona, agora, perguntar=None, resta=None):
+    pasta = guarda.pasta_privada(persona / "robo-coleta")
+    chamar = perguntar or sugestoes_x.do_neon(resta or prazo_x.contagem())
+    hoje = leitor_vps.dia_dele(persona, agora).date()
+    dia = hoje.isoformat()
+    feito = _do_dia(pasta, dia)
+    vistos = {*feito["tentados"], *_do_dia(pasta, (hoje - timedelta(days=1)).isoformat())["tentados"]}
+
+    def fechar(posts, aprovadas):
+        cartoes, ideias = _juntar(feito, posts, aprovadas, agora)
+        feito["tentados"] += [p["numero"] for p in posts]
+        feito["sininho"] += cartoes
+        destino = guarda.pasta_privada(pasta / "rascunhos") / f"{dia}.json"
+        guarda.trocar(destino, json.dumps(feito, ensure_ascii=False, indent=1))
+        guarda.acrescentar(pasta / "ideias-do-sininho.jsonl", ideias)
+        lote_x.concluir(pasta)
+        return len(cartoes)
+
+    lote = lote_x.pendente(pasta, vistos, lambda p: _vale(p, agora))
+    if lote:
+        novos = lote["posts"]
+    else:
+        registros = guarda.ler(persona / "bruto/x-robo.jsonl")
+        candidatos = _novos(persona, agora, vistos, registros)
+        novos = selecao_x.intercalar(candidatos, feito["tentados"], registros, max(_restam(feito).values()))
+        if not novos:
+            return 0
+        dados = sugestoes_x.material(pasta, novos)
+        if perguntar is None and not dados["fontes_proprias"]:
+            return 0
+    try:
+        lote = lote or lote_x.escrever(pasta, novos, dados, chamar)
+        aprovadas = lote_x.revisar(pasta, lote, chamar)
+    except lote_x.ADIAM:
+        raise
+    except Exception:
+        fechar(novos, [])
+        raise
+    return fechar(novos, aprovadas)
 
 
 def _depois_do_aviso(item, anterior):

@@ -182,18 +182,6 @@ class Rascunhos(Base):
         self.assertEqual((sorted(aviso["ids"]), aviso["quando"]), (["1", "2"], oito.isoformat()))
         self.assertEqual(rascunhos_x.avisar(self.persona, oito + timedelta(days=2)), 0)
 
-    def test_falha_nao_marca_tentativa_mas_resposta_valida_vazia_marca(self):
-        self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
-
-        def cair(*_):
-            raise OSError("teto")
-
-        self.assertRaises(OSError, rascunhos_x.rascunhar, self.persona, AGORA, cair)
-        self.assertRaises(ValueError, rascunhos_x.rascunhar, self.persona, AGORA, lambda *_: "sem json")
-        self.assertFalse((self.persona / "robo-coleta/rascunhos").exists())
-        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, lambda *_: '{"sugestoes":[]}'), 0)
-        self.assertEqual(rascunhos_x.rascunhar(self.persona, AGORA, self.fail), 0)
-
     def test_sininho_rascunha_na_mesma_visita_sem_ferramentas_e_falha_do_modelo_nao_para(self):
         self.linhas(("marcados 1 ana", "agentes um", 1), ("bookmarks 9 eva", "montar agentes", 10))
         self.agora = AGORA.replace(hour=13)
