@@ -160,6 +160,33 @@ class ChangelogTest(unittest.TestCase):
         self.assertIn("home-repo#21 ", pedidos)
         self.assertIn("home-repo#22 ", pedidos)
 
+    def test_parte_de_e_recorte_de_ligam_a_entrega_ao_pedido(self):
+        corpos = (
+            "## Summary\n\nRecorte de #810. Só orientação.\n\nSem issue",
+            "**Parte de:** https://github.com/itsfromvinicius/home-repo/issues/811",
+            "- parte de itsfromvinicius/PerpetualMiner#812",
+        )
+
+        class Recortes(GitHubFalso):
+            prs = {HOME: [pr(n, "2026-12-27T12:00:00Z", corpo) for n, corpo in enumerate(corpos, 1)], MINER: []}
+            pedidos = {
+                HOME: [issue(810, "2026-12-27T08:00:00Z"), issue(811, "2026-12-27T08:00:00Z")],
+                MINER: [issue(812, "2026-12-27T08:00:00Z")],
+            }
+
+        texto = rodar(cliente=Recortes)[1]
+        self.assertIn(": 0 pedidos\n", secao(texto, "Pedidos sem entrega"))
+        self.assertIn("0 entregas", secao(texto, "Entregas sem pedido"))
+
+    def test_parte_de_no_meio_da_frase_nao_liga_pedido(self):
+        class Prosa(GitHubFalso):
+            prs = {HOME: [pr(1, "2026-12-27T12:00:00Z", "A maior parte de #810 ficou fora.")], MINER: []}
+            pedidos = {HOME: [issue(810, "2026-12-27T08:00:00Z")], MINER: []}
+
+        texto = rodar(cliente=Prosa)[1]
+        self.assertIn("home-repo#810 ", secao(texto, "Pedidos sem entrega"))
+        self.assertIn("home-repo#1 ", secao(texto, "Entregas sem pedido"))
+
     def test_estados_sem_prova_e_repo_ilegivel_nao_viram_zero(self):
         self.assertIn("Instalado: sem dado. Usado: sem dado. Efeito: sem dado.", self.texto)
         self.assertIn("Nova-AI: sem leitura (o GitHub respondeu 404", self.texto)
