@@ -84,7 +84,7 @@ GRAVES = (
 def caminho_grave(nome):
     pasta, _, arquivo = nome.rpartition("/")
     if not nome.startswith((".github/", ".githooks/")):
-        if arquivo.startswith("test_") or arquivo.endswith((".test.ts", ".md")):
+        if arquivo.startswith("test_") or arquivo.endswith((".test.ts", ".test.cjs", ".md")):
             return False
     if pasta == "scripts/fabrica":
         return nome in GRAVES or (arquivo.startswith("chamada") and arquivo.endswith(".yml"))
