@@ -87,7 +87,7 @@ def chamada_do_unittest(no):
 
 def item_novo(no, usados):
     if isinstance(no, (ast.Import, ast.ImportFrom)):
-        return not any(nome_ligado(um) in usados | {"*"} for um in no.names)
+        return not any(nome_ligado(um) in (*usados, "*") for um in no.names)
     if isinstance(no, ast.ClassDef):
         return classe_nova(no, usados)
     if isinstance(no, FUNCOES):
