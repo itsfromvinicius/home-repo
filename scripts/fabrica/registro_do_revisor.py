@@ -117,8 +117,6 @@ def registrar(ambiente, pasta):
         raise Recusa("o registrador não aceitou os achados deste parecer")
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), ensaio == ["CLEAN"])
     if inicial != head:
-        if ensaio == ["FINDINGS"]:
-            return "FINDINGS: o conserto deixou pendências."
         if grave(arquivos_do_revisor(pasta, inicial, head)):
             cliente = Cliente(ambiente)
             caminho = f"issues/{ambiente['PR_NUMBER']}"

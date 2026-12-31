@@ -131,6 +131,20 @@ class LeituraDoGitHub(unittest.TestCase):
         ]
         self.assertEqual(corpos_em_ordem(registros), ["antes", "depois"])
 
+    def test_comentario_nao_tem_commit_e_revisao_incompleta_nao_herda_a_ponta(self):
+        dados = dict(author_association="MEMBER", body="Veredito: FINDINGS")
+        comentario, incompleta, sem_data = corpos_em_ordem(
+            [
+                dict(dados, created_at="2026-01-01"),
+                dict(dados, submitted_at="2026-01-02"),
+                dict(dados, created_at="2026-01-03", commit_id=HEAD),
+            ]
+        )
+        self.assertFalse(hasattr(comentario, "commit_id"))
+        self.assertIsNone(getattr(incompleta, "commit_id", HEAD))
+        self.assertEqual(getattr(sem_data, "commit_id", None), HEAD)
+        self.assertFalse(hasattr(sem_data, "revisao_do_dono"))
+
     def test_pagina_ate_o_lote_incompleto(self):
         cheio = [{"n": i} for i in range(100)]
         chamadas = []
