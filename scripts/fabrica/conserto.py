@@ -80,10 +80,12 @@ def falta(registro, fechos, commits, medidos):
 
 
 def parecer_de(registros, head):
-    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
-    do_head = [r for r in oficiais if do_head_de(com_veredito([r]), head)]
+    do_head = [r for r in registros if do_head_de(com_veredito([r]), head)]
+    oficiais = [r for r in do_head if getattr(r, "revisao_do_dono", None) == head]
     reprovam = [r for r in do_head if "FINDINGS" in valores_de(textos_do_registro(r), "Veredito")]
-    return reprovam[0] if len(reprovam) == 1 else None if reprovam else (do_head or [None])[-1]
+    if not reprovam:
+        return oficiais[-1] if oficiais else None
+    return reprovam[0] if len(reprovam) == 1 and reprovam[0] in oficiais else None
 
 
 def commits_do_conserto(inicial, ponta):

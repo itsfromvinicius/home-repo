@@ -3,7 +3,7 @@ from unittest import mock
 
 from scripts.fabrica import entrada, laco, paradas, passo, rigor
 from scripts.fabrica import test_rigor as base
-from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
+from scripts.fabrica.test_passo import ACHADO, HEAD, SEM_PROVA, VELHO
 from scripts.freios.github_api import corpos_em_ordem
 
 
@@ -86,8 +86,39 @@ class Sequencia(base.Caminho):
                 def paginas(rota, fontes=fontes):
                     return next(itens for parte, itens in fontes.items() if parte in rota)
 
-                with mock.patch.object(entrada, "paginas", paginas):
+                with (
+                    mock.patch.object(entrada, "paginas", paginas),
+                    mock.patch.object(entrada, "Cliente", lambda _: api),
+                ):
                     self.assertIs(limpa, entrada.revisada("o/r", api.pr))
+
+
+class CleanSemProva(unittest.TestCase):
+    def revisada(self, arquivo, corpo):
+        api = base.Protegida(arquivo)
+        api.pr["body"] = corpo
+        fontes = {"issues": [], "pulls/12/reviews": api.revisoes, "pulls/12/files": api.arquivos}
+
+        def paginas(rota):
+            return next(itens for parte, itens in fontes.items() if parte in rota)
+
+        with (
+            mock.patch.object(entrada, "paginas", paginas),
+            mock.patch.object(entrada, "Cliente", lambda _: api),
+            mock.patch.object(rigor, "ler_prova", return_value=None) as ler,
+        ):
+            return entrada.revisada("o/r", api.pr), ler.called
+
+    def test_entrada_aceita_a_revisao_que_o_laco_pede_por_falta_de_prova(self):
+        com_prova = base.Protegida("x").pr["body"]
+        for arquivo, corpo, esperado in (
+            ("scripts/freios/achados_issues.py", SEM_PROVA, (False, True)),
+            ("scripts/freios/achados_issues.py", com_prova, (True, True)),
+            (".github/Workflows/x.yml", SEM_PROVA, (True, False)),
+            ("docs/x.md", SEM_PROVA, (True, False)),
+        ):
+            with self.subTest(arquivo=arquivo, esperado=esperado):
+                self.assertEqual(esperado, self.revisada(arquivo, corpo))
 
 
 class Parada(base.Caminho):

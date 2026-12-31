@@ -75,7 +75,7 @@ class Resposta(unittest.TestCase):
     def test_seguranca_e_registro_ilegivel_pedem_revisao(self):
         reservado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
         self.assertIn("segurança", self.falta(parecer(reservado)))
-        for troca in (("Achados: 1", "Achados: 2"), ("Nota: 15", "Nota: 14")):
+        for troca in (("Achados: 1", "Achados: 2"), ("Achados: 1", "Achados: 0"), ("Nota: 15", "Nota: 14")):
             with self.subTest(troca):
                 self.assertIn("não consegui ler", self.falta(parecer(achado()).replace(*troca)))
         self.assertIsNone(self.falta(parecer(), ""))
@@ -96,6 +96,25 @@ class Parecer(unittest.TestCase):
         self.assertIsNone(conserto.parecer_de([ruim, parecer(achado(perigo=4))], INICIAL))
         self.assertIsNone(conserto.parecer_de([velho], INICIAL))
         self.assertIsNone(conserto.parecer_de([str(ruim)], INICIAL))
+
+    def test_achado_em_comentario_traz_o_revisor_de_volta(self):
+        limpo, comentario = parecer(), str(parecer(achado(perigo=5)))
+        for registros in ([limpo, comentario], [comentario, limpo], [parecer(achado()), comentario]):
+            self.assertIsNone(conserto.parecer_de(registros, INICIAL))
+        self.assertEqual(limpo, conserto.parecer_de([parecer(), limpo, str(parecer())], INICIAL))
+
+
+class Resultado(unittest.TestCase):
+    def test_so_falha_por_assercao_antes_e_verde_depois_vale(self):
+        estados = ("asserção", "erro", "passou")
+        for antes in estados:
+            for depois in estados:
+                with (
+                    self.subTest(antes=antes, depois=depois),
+                    patch.object(conserto, "executar", side_effect=[(None, antes), (None, depois)]),
+                ):
+                    vale = conserto.falhava_e_passa(TESTE, INICIAL, PONTA)
+                    self.assertIs((antes, depois) == ("asserção", "passou"), vale)
 
 
 class Medida(unittest.TestCase):
@@ -192,7 +211,8 @@ class Decisao(unittest.TestCase):
         self.assertEqual("sim", comando[comando.index("--exige-pessoa") + 1])
 
     def test_push_de_outra_pessoa_nao_herda_a_liberacao(self):
-        self.assertEqual("", self.decidir(parecer(achado()), head=OUTRO))
+        for outro in (OUTRO, "0" * 40):
+            self.assertEqual("", self.decidir(parecer(achado()), head=outro))
         self.run.assert_not_called()
         self.cliente.pedir.assert_not_called()
 

@@ -55,18 +55,25 @@ class Prova(unittest.TestCase):
             with self.subTest(campo):
                 self.execucao = dict(certa, **{campo: valor})
                 self.assertIsNone(self.ler())
-        self.execucao = dict(certa, pull_requests=[{"number": 12, "base": {"ref": "outra"}}])
+        self.execucao = dict(certa, head_sha="f" * 40)
         self.assertIsNone(self.ler())
+        for base in ("outra", "a"):
+            self.execucao = dict(certa, pull_requests=[{"number": 12, "base": {"ref": base}}])
+            self.assertIsNone(self.ler())
 
     def test_verde_sem_a_marca_do_fluxo_nao_vale(self):
         depois = {"name": "Factory proof: after merge", "conclusion": "success"}
-        for passos in ([], [dict(self.passos[0], conclusion="skipped")], [*self.passos, depois]):
+        for passos in (
+            [],
+            *([dict(self.passos[0], conclusion=dito)] for dito in ("skipped", "timed_out")),
+            [*self.passos, depois],
+        ):
             with self.subTest(passos=passos):
                 self.passos = passos
                 self.assertIsNone(self.ler())
 
     def test_marca_so_vale_no_job_que_publica_e_ja_terminou(self):
-        for troca in ({"name": "review"}, {"conclusion": None}, {"conclusion": "failure"}):
+        for troca in ({"name": "review"}, {"conclusion": None}, {"conclusion": "failure"}, {"conclusion": "timed_out"}):
             with self.subTest(troca):
                 self.job = {"name": "publish", "conclusion": "success"} | troca
                 self.assertIsNone(self.ler())
@@ -104,6 +111,13 @@ class Prova(unittest.TestCase):
         antigo = registro(revisor="agent-review (execução 76)")
         self.dados["registros"] = [antigo, registro(), registro(revisor="chief")]
         self.assertEqual(prova.COMPLETA, self.ler())
+
+    def test_registro_mais_novo_de_outro_head_nao_esconde_o_deste(self):
+        for outro in (OUTRO, "f" * 40):
+            self.dados["registros"] = [registro(), registro(outro)]
+            self.assertEqual(prova.COMPLETA, self.ler())
+            self.dados["registros"] = [registro(outro)]
+            self.assertIsNone(self.ler())
 
     def test_caso_comum_e_pr_que_muda_o_fluxo_nao_usam_a_marca(self):
         for nomes in (["docs/x.md"], [GRAVE, ".github/workflows/Agent-review.yml"], [".github/actions/x/action.yml"]):

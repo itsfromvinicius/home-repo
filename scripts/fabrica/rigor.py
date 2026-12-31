@@ -2,11 +2,16 @@ import posixpath
 import re
 
 from scripts.fabrica import laco, nivel, porteiro
+from scripts.freios.github_api import ler_prova
 from scripts.freios.registro_da_pr import (
     PERIGO_QUE_SEMPRE_CONSERTA,
+    Pr,
     com_veredito,
     de_seguranca,
     do_head_de,
+    falta_da_prova_no_head,
+    falta_da_revisao,
+    grave,
     ler_registro,
     sim_registrado,
     textos_do_registro,
@@ -30,12 +35,26 @@ TRAVAS = (
     "scripts/fabrica/vermelho.py",
 )
 FORA_DO_CONSERTO = (*TRAVAS, ".claude/", ".agents/skills/", "scripts/fabrica/entrega.py")
+FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 
 
 def da_fabrica(nomes):
     return any(porteiro.reservado(nome, conserto=True) for nome in nomes)
+
+
+def clean(registros, head, autor):
+    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
+    return not falta_da_revisao(oficiais, head, autor) and not falta_da_revisao(registros, head, autor)
+
+
+def falta_a_prova(cliente, pr, registros, nomes):
+    if not grave(nomes) or any(nome.lower().startswith(FLUXOS_DA_PROPOSTA) for nome in nomes):
+        return False
+    head = pr["head"]["sha"]
+    prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})
+    return bool(falta_da_prova_no_head(Pr(pr["body"] or "", head, prova=prova)))
 
 
 def independente(registro, autor=""):

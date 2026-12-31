@@ -94,13 +94,30 @@ def escolher(contexto):
     cliente = contexto.cliente
     rota = f"issues?state=open&labels={quote(estado.BLOQUEIO)}&sort=updated&direction=asc&per_page=100"
     for item in cliente.pedir("GET", rota):
-        achada = parada_sem_commit(cliente, item["number"])
-        if not achada or PEDIDO in achada[1]["body"] or not preparar(cliente, achada[0], achada[2]):
-            continue
-        corpo = {"body": f"{achada[1]['body']}\n{PEDIDO}"}
-        cliente.pedir("PATCH", f"issues/comments/{achada[1]['id']}", corpo)
-        return item["number"], achada[2].execucao
+        try:
+            if execucao := pedir_diagnostico(cliente, item["number"]):
+                return item["number"], execucao
+        except destravar.NAO_LIDA as erro:
+            print(f"::warning::#{item['number']} não foi lida para diagnóstico: {erro}")
     return None
+
+
+def ja_pedido(comentarios, execucao):
+    return any(marca[4] == execucao and PEDIDO in corpo for marca, corpo in recibo.lidos(comentarios))
+
+
+def pedir_diagnostico(cliente, numero):
+    achada = parada_sem_commit(cliente, numero)
+    if not achada:
+        return None
+    parada, comentario, tentativa = achada
+    if ja_pedido(cliente.todas(f"issues/{numero}/comments"), tentativa.execucao):
+        return None
+    if not preparar(cliente, parada, tentativa):
+        return None
+    corpo = {"body": f"{comentario['body']}\n{PEDIDO}"}
+    cliente.pedir("PATCH", f"issues/comments/{comentario['id']}", corpo)
+    return tentativa.execucao
 
 
 def valido(laudo):

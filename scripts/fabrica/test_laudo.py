@@ -1,11 +1,14 @@
 import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import main, mock
 
-from scripts.fabrica import destravar, entrada, estado, fila, laudo, recibo, resolvido, retorno
+from scripts.fabrica import destravar, entrada, estado, fila, laudo, recibo, resolvido, retorno, tentativas
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica.test_destravar import AGORA, HEAD, NOVO, Base, GitHub
 
@@ -110,6 +113,50 @@ class Escolha(Diagnostico):
             self.assertIsNone(self.escolher())
         self.assertNotIn(laudo.PEDIDO, self.ultimo())
 
+    def test_retomada_impedida_nao_pede_outro_diagnostico(self):
+        self.parar_em(da_pr=False)
+        self.assertEqual((7, "55:1"), self.escolher())
+        with mock.patch.object(destravar, "impedimento", lambda *a: "há outra PR"):
+            self.aplicar(RETOMAR)
+        self.assertIn("há outra PR", self.ultimo())
+        self.assertNotIn(laudo.PEDIDO, self.ultimo())
+        self.assertIsNone(self.escolher())
+
+    def test_pedido_de_outra_execucao_nao_conta(self):
+        self.parar_em(da_pr=False)
+        self.escolher()
+        self.assertTrue(laudo.ja_pedido(self.api.comentarios, "55:1"))
+        for outra in ("54:1", "56:1"):
+            self.assertFalse(laudo.ja_pedido(self.api.comentarios, outra))
+
+    def test_parada_ilegivel_nao_impede_a_seguinte(self):
+        self.parar_em(da_pr=False)
+        itens = [{"number": 3}, {"number": 5}, {"number": 7}]
+        erros = {3: ValueError("log ilegível"), 5: None, 7: "55:1"}
+
+        def pedir(_cliente, numero):
+            if isinstance(erros[numero], Exception):
+                raise erros[numero]
+            return erros[numero]
+
+        with (
+            mock.patch.object(self.api, "pedir", lambda *a: itens),
+            mock.patch.object(laudo, "pedir_diagnostico", pedir),
+            redirect_stdout(io.StringIO()) as dito,
+        ):
+            self.assertEqual((7, "55:1"), self.escolher())
+        self.assertIn("#3 não foi lida", dito.getvalue())
+
+    def test_dossie_antigo_e_substituido(self):
+        self.parar_em(da_pr=False)
+        self.escolher()
+        self.parar_em(da_pr=False)
+        self.assertEqual((7, "55:1"), self.escolher())
+
+    def test_limites_do_pedido_ao_modelo(self):
+        self.assertEqual(30000, laudo.ULTIMAS_LETRAS)
+        self.assertEqual(1, tentativas.POR_PR[d.SEM_COMMIT])
+
 
 class Aplicacao(Diagnostico):
     def test_retomar_leva_a_instrucao_e_so_acontece_uma_vez(self):
@@ -121,7 +168,8 @@ class Aplicacao(Diagnostico):
                 self.assertEqual({"55"}, recibo.perdoadas(self.api, 7))
                 texto = laudo.instrucao(7, head, self.api.comentarios)
                 self.assertTrue(texto.endswith("\n\nMude `a.py`.\n"), texto)
-                self.assertEqual("", laudo.instrucao(7, NOVO, self.api.comentarios))
+                for outro in (NOVO, "0" * 40, "f" * 40):
+                    self.assertEqual("", laudo.instrucao(7, outro, self.api.comentarios))
                 self.parar_de_novo()
                 self.assertEqual("", laudo.instrucao(7, head, self.api.comentarios))
 
@@ -190,12 +238,32 @@ class Aplicacao(Diagnostico):
         def avanca():
             self.api.head = NOVO
 
-        for mudar, execucao in ((solta, "55:1"), (fecha, "55:1"), (avanca, "55:1"), (lambda: None, "54:1")):
+        for mudar, execucao in (
+            (solta, "55:1"),
+            (fecha, "55:1"),
+            (avanca, "55:1"),
+            (lambda: None, "54:1"),
+            (lambda: None, "56:1"),
+        ):
             self.parar_em(da_pr=True)
             mudar()
             antes = len(self.api.escritas)
             self.aplicar(RETOMAR, execucao=execucao)
             self.assertEqual(antes, len(self.api.escritas))
+
+
+class Comando(Diagnostico):
+    def test_sem_a_chave_ligada_o_comando_nao_faz_nada(self):
+        for valor in ("", "comenta", "zzz"):
+            with self.subTest(valor):
+                feito = subprocess.run(
+                    [sys.executable, "-m", "scripts.fabrica.laudo", "escolher"],
+                    env={"PATH": os.environ["PATH"], "FABRICA_DESTRAVA": valor},
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual("desligado\n", feito.stdout)
 
 
 class Leitura(Diagnostico):
@@ -209,7 +277,14 @@ class Leitura(Diagnostico):
             self.assertEqual(dito, self.ler(dito))
 
     def test_recusa_o_que_saiu_do_formato(self):
-        ruins = [[], {}, PESSOA | {"area": "técnica"}, PESSOA | {"pergunta": "Um? Dois?"}, RETOMAR | PERGUNTA]
+        ruins = [
+            [],
+            {},
+            PESSOA | {"area": "técnica"},
+            PESSOA | {"pergunta": "Um? Dois?"},
+            PESSOA | {"pergunta": "Pode gastar."},
+            RETOMAR | PERGUNTA,
+        ]
         ruins += [RETOMAR | {"destino": "mesclar"}, RETOMAR | {"causa": " "}, RETOMAR | {"causa": 3}]
         ruins += [{c: v for c, v in RESOLVIDO.items() if c != "teste"}, RETOMAR | {"causa": "x" * 5000}]
         for dito in ruins:

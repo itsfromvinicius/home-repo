@@ -25,4 +25,19 @@ describe("laudo", () => {
     expect(aceita({ ...pessoa, pergunta: "Pago? Quanto?" })).toBe(false);
     expect(aceita({ ...resolvido, teste: "os; rm" })).toBe(false);
   });
+
+  it.each([`x${"a".repeat(8)}`, `${"a".repeat(8)} x`, "a".repeat(7)])("refuses the commit %s", (commit) => {
+    expect(aceita({ ...resolvido, commit })).toBe(false);
+  });
+
+  it.each(["x scripts.test_x", "scripts.test_x; ls", "scripts"])("refuses the test %s", (teste) => {
+    expect(aceita({ ...resolvido, teste })).toBe(false);
+  });
+
+  it("names the field that does not fit the decision", () => {
+    const { error } = laudoSchema.safeParse({ ...pessoa, area: undefined });
+    expect(error?.issues).toMatchObject([
+      { code: "custom", path: ["area"], message: "area goes with pessoa, and only with it." },
+    ]);
+  });
 });

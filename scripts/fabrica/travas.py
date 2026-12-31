@@ -1,7 +1,7 @@
 from scripts.fabrica import entrada, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 
-FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
+FLUXOS_DA_PROPOSTA = rigor.FLUXOS_DA_PROPOSTA
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 

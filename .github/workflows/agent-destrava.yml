@@ -68,7 +68,7 @@ jobs:
         run: python3 -m scripts.fabrica.laudo escolher
 
       - name: Hand the stop to the diagnosis
-        if: steps.escolha.outputs.numero
+        if: "!cancelled() && steps.escolha.outputs.numero"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: parada

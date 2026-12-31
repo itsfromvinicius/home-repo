@@ -263,13 +263,16 @@ def tratar(contexto, numero):
         retomar(contexto, parada, ultima, cliente.pedir("GET", f"actions/runs/{execucao}"))
 
 
+NAO_LIDA = (ErroDoGitHub, subprocess.CalledProcessError, OSError, HTTPException, ValueError)
+
+
 def varrer(contexto):
     rota = f"issues?state=open&labels={quote(estado.BLOQUEIO)}&sort=updated&direction=desc&per_page=100"
     falhas = 0
     for item in contexto.cliente.pedir("GET", rota):
         try:
             tratar(contexto, item["number"])
-        except (ErroDoGitHub, subprocess.CalledProcessError, OSError, HTTPException) as erro:
+        except NAO_LIDA as erro:
             falhas += 1
             print(f"::warning::#{item['number']} não foi tratada: {erro}")
     return falhas
