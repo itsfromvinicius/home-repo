@@ -167,7 +167,10 @@ class EsperaLegitima(Fila):
         self.avise(meta)
         with mock.patch.object(self.crew, "has_own_commit", return_value=False):
             snap = self.crew.snapshot(meta, False, 20)
-        self.assertEqual(self.crew.module("crew_mesa_texto").grupo_de(meta, snap, []), "running")
+        mesa = self.crew.module("crew_mesa_texto")
+        self.assertEqual(mesa.grupo_de(meta, snap, []), "running")
+        grupos = dict(running=[dict(meta, _snap=snap)], review=[], trouble=[])
+        self.assertIn("parado, esperando a rodada pesada", "\n".join(mesa.linhas_dos_workers(grupos)))
 
 
 class Execucao(Fila):

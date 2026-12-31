@@ -156,7 +156,8 @@ def linha_com_problema(m):
 def linhas_dos_workers(grupos):
     out = ["## Rodando agora (%d)" % len(grupos["running"])]
     for m in grupos["running"]:
-        estado = "trabalhando" if m["_snap"]["state"] == "working" else "parado, esperando a sua decisão"
+        espera = "a rodada pesada" if m["_snap"].get("na_fila") else "a sua decisão"
+        estado = "trabalhando" if m["_snap"]["state"] == "working" else "parado, esperando " + espera
         out.append(
             "- **%s** [%s · %s · %s] %s, aberto %s: %s"
             % (
