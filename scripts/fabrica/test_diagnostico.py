@@ -215,6 +215,32 @@ class PadroesEChaves(unittest.TestCase):
         )
         self.assertEqual(d.DEFEITO, d.diagnosticar(execucao(*defeito)).causa)
 
+    def test_o_erro_do_gh_vale_ate_cinco_linhas_antes_do_traceback(self):
+        quadro = '  File "/r/scripts/fabrica/passo.py", line 3'
+        fim = ("Traceback (most recent call last):", quadro, "subprocess.CalledProcessError: falhou")
+        for no_meio, causa in ((4, d.PASSAGEIRA), (5, d.DEFEITO)):
+            with self.subTest(no_meio):
+                log = ("gh: HTTP 502", *["linha"] * no_meio, *fim)
+                self.assertEqual(causa, d.diagnosticar(execucao(*log)).causa)
+
+    def test_traceback_solto_depois_de_uma_cadeia_tem_a_propria_causa(self):
+        topo = "Traceback (most recent call last):"
+        linhas = (
+            topo,
+            "ConnectionError: antiga",
+            "During handling of the above exception, another exception occurred:",
+            topo,
+            "ValueError: tratada",
+            topo,
+            '  File "/r/scripts/fabrica/passo.py", line 3',
+            "KeyError: 'x'",
+        )
+        self.assertEqual(d.DEFEITO, d.diagnosticar(execucao(*linhas)).causa)
+
+    def test_a_evidencia_da_rede_tambem_para_em_200_letras(self):
+        linhas = ('  File "/r/scripts/fabrica/passo.py", line 3', "TimeoutError: " + "a" * 300)
+        self.assertEqual(200, len(d.diagnosticar(execucao(*linhas)).evidencia))
+
     def test_variavel_do_workflow_que_falta_depende_do_atraso_do_ramo(self):
         linhas = (
             "Traceback (most recent call last):",

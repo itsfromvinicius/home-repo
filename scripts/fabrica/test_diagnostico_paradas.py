@@ -132,6 +132,15 @@ class CadaParadaDaTabela(unittest.TestCase):
                 for cliente in (ClienteFalso({"mergeable": False}), ClienteFalso()):
                     self.assertEqual(d.DECISAO, self.parada(cliente, clean=False, **caso).causa)
 
+    def test_so_o_sim_do_dono_continua_pergunta_curta_na_pr_que_espera_pessoa(self):
+        corpo = CORPO.replace("two-way", "one-way")
+        achado = self.parada(ClienteFalso(checks=VERDES), corpo=corpo)
+        self.assertEqual(d.SEM_SIM, achado.causa)
+
+    def test_falta_de_registro_na_pr_com_needs_a_human_vira_decisao(self):
+        achado = self.parada(ClienteFalso(checks=VERDES), ok=False, etiquetas=("needs-a-human",))
+        self.assertEqual(d.DECISAO, achado.causa)
+
     def test_comando_de_terminal_prepara_a_saida_em_utf8(self):
         with patch("scripts.freios.saida_utf8.configurar") as configurar, patch.object(sys, "argv", ["x"]):
             runpy.run_module("scripts.fabrica.diagnostico", run_name="__main__")
