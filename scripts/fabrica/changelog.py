@@ -37,7 +37,7 @@ AREAS = (
 TRAVA = re.compile(r"-lock\.(json|yaml)$|\.lock$")
 TESTE = re.compile(r"(^|/)test_|\.test\.|(^|/)(tests?|testes)/|(^|/)testes?_|inventario-testes")
 CITACAO_DE_ISSUE = re.compile(
-    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs)\b[\s:*]+"
+    r"(?:\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs)\b|^[\s*_-]*(?:parte|recorte) de\b)[\s:*]+"
     r"(?:https://github\.com/([\w.-]+/[\w.-]+)/issues/|([\w.-]+/[\w.-]+)?#)(\d+)",
     re.I,
 )
