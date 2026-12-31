@@ -135,15 +135,17 @@ def preparar(cliente, agora=None, conflitos=True):
             print(f"::warning::#{n} não foi preparada: {erro}")
             continue
         if plano:
-            if plano["novo"] or conflitos:
-                fila.append(plano)
-            else:
-                pular(n, "há conflito e o modo limpas não chama o agente")
+            fila.append(plano if conflitos else atualiza_aviso.sem_agente(plano))
     return fila
 
 
 def planejar(cliente, numero, base, agora):
     pr, detalhe = cliente.ler(numero)
+    return atualiza_aviso.resolvido(pr, detalhe) or planejar_merge(cliente, pr, detalhe, (base, agora))
+
+
+def planejar_merge(cliente, pr, detalhe, momento):
+    numero, (base, agora) = pr["number"], momento
     if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
         return pular(numero, motivo)
     head = pr["head"]["sha"]
@@ -202,6 +204,8 @@ def plano_atual(cliente, plano):
 
 
 def aplicar_um(cliente, plano, token):
+    if plano["manual"] == atualiza_aviso.RESOLVIDO:
+        return atualiza_aviso.desmarcar(gh, *cliente.ler(plano["numero"]))
     if plano["manual"]:
         if plano_atual(cliente, plano):
             atualiza_aviso.avisar(api, gh, cliente.repo, plano)
@@ -426,11 +430,7 @@ def bloquear(numero, head, base):
     if pr["head"]["sha"] != head:
         return estado.soltar(gh, pr)
     alvo = paradas.Alvo(cliente, numero, head, gh)
-    aviso = paradas.Aviso(
-        "falha ao atualizar o ramo", "chief", "Confira a execução do atualizador e resolva o conflito."
-    )
-    if estado.na_pr(gh, pr, estado.BLOQUEIO) == estado.BLOQUEIO:
-        paradas.comentar(alvo, aviso, recibo=marca(head, base))
+    atualiza_aviso.marcar_falha(alvo, pr, marca(head, base))
 
 
 def cancelar_enviados(cliente, enviados):

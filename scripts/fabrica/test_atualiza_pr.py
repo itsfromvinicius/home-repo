@@ -251,12 +251,14 @@ class AtualizaTest(AtualizaLocal):
         with patch.object(pr, "saida"):
             self.assertIsNone(pr.selecionar(self.cliente, 2, MANUAL, False))
         self.cliente.prs[2]["labels"] = []
+        self.gh.return_value = '{"login": "publicador"}'
         fila = pr.preparar(self.cliente, AGORA, conflitos=False)
-        enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
+        with patch.object(pr.atualiza_aviso, "ja_comentou", return_value=True):
+            enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
         self.assertEqual(enviados, [])
         self.assertEqual(self.remoto(1), limpa)
         self.assertEqual(self.remoto(2), conflito)
-        self.gh.assert_not_called()
+        self.assertNotIn("workflow", [c.args[0] for c in self.gh.call_args_list])
 
     def test_verificador_recusa_workflow_marcador_e_commit_extra(self):
         head = self.abrir(1, ".github/workflows/teste.yml")

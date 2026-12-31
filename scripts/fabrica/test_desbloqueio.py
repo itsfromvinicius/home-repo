@@ -323,14 +323,29 @@ class Desbloqueio(unittest.TestCase):
         with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh") as gh:
             self.api.rotular("agent:in-progress")
             atualiza_pr.bloquear(12, HEAD, VELHO)
-            gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:blocked")
-            gh.assert_called_with("pr", "edit", "12", "--remove-label", "agent:in-progress")
+            gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:conflito")
+            gh.assert_any_call("pr", "edit", "12", "--remove-label", "agent:in-progress")
+            self.assertNotIn(paradas.BLOQUEIO, [v for c in gh.call_args_list for v in c.args])
             self.api.rotular(paradas.BLOQUEIO)
         self.api.pr["mergeable"] = False
         self.rodar()
         self.assertEqual(len(self.api.comentarios), 1)
         self.assertIn(atualiza_pr.marca(HEAD, VELHO), self.api.comentarios[0]["body"])
         self.conferir("conflito", "chief")
+
+    def test_conflito_resolvido_depois_da_falha_pede_revisao_sozinho(self):
+        self.api.revisoes = []
+        self.api.rotular("agent:in-progress")
+
+        def editar(*args):
+            nomes = {item["name"] for item in self.api.pr["labels"]}
+            if args[:2] == ("pr", "edit"):
+                nomes = nomes | {args[4]} if args[3] == "--add-label" else nomes - {args[4]}
+                self.api.pr["labels"] = [dict(name=nome) for nome in nomes]
+
+        with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh", editar):
+            atualiza_pr.bloquear(12, HEAD, VELHO)
+        self.assertIn("agent:review", self.rodar("synchronize"))
 
     def test_parada_humana_com_clean_nunca_sai(self):
         for nomes in ([paradas.PESSOA], [paradas.BLOQUEIO], sorted(paradas.PARADAS)):
