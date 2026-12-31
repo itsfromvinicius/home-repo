@@ -31,4 +31,4 @@ def cercar(config, pastas, ambiente):
 
 if __name__ == "__main__":
     modelo = json.loads((AQUI / "claude-gerenciado.json").read_text(encoding="utf-8"))
-    json.dump(cercar(modelo, sys.argv[1:], os.environ), sys.stdout, indent=2)
+    json.dump(cercar(modelo, sys.argv[1:], os.environ), sys.stdout)

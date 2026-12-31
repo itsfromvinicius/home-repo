@@ -1,5 +1,8 @@
+import contextlib
+import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -72,8 +75,12 @@ class Cercar(unittest.TestCase):
             text=True,
         )
         config = json.loads(saida)
-        self.assertIn(f"Edit(/{self.raiz}/**)", config["permissions"]["allow"])
-        self.assertEqual([], config["sandbox"]["filesystem"]["denyWrite"])
+        self.assertEqual(cercar.cercar(modelo(), [str(self.raiz)], {}), config)
+
+    def test_carregado_com_outro_nome_nao_imprime(self):
+        with contextlib.redirect_stdout(io.StringIO()) as saida:
+            runpy.run_path(str(AQUI / "cercar.py"), run_name="__ensaio__")
+        self.assertEqual("", saida.getvalue())
 
 
 class CopiaSelada(unittest.TestCase):
