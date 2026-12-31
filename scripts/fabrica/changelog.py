@@ -17,7 +17,7 @@ POR_PAGINA = 100
 TETO_DE_ARQUIVOS = 3000
 SEM_DADO = "sem dado"
 SEM_CATEGORIA = "sem categoria"
-FRENTES = (
+AREAS = (
     ("Fábrica", r"scripts/(fabrica|observabilidade|rodadas|ensaio)|\.github/|\.sandcastle/|docs/fabrica"),
     (
         "Posts",
@@ -104,12 +104,12 @@ def tamanhos(arquivos):
     return {a["filename"]: a["additions"] + a["deletions"] for a in arquivos if not TRAVA.search(a["filename"])}
 
 
-def frente(slug, linhas_por_arquivo):
+def area(slug, linhas_por_arquivo):
     if slug != DONO_DA_FABRICA or not linhas_por_arquivo:
         return SEM_DADO
     pesos = defaultdict(int)
     for arquivo, linhas in linhas_por_arquivo.items():
-        pesos[next((nome for nome, padrao in FRENTES if re.match(padrao, arquivo)), "Outros")] += linhas
+        pesos[next((nome for nome, padrao in AREAS if re.match(padrao, arquivo)), "Outros")] += linhas
     return min(pesos, key=lambda nome: (-pesos[nome], nome))
 
 
@@ -134,7 +134,7 @@ def entrega(projeto, slug, pr, validas):
         "projeto": projeto,
         "numero": pr["number"],
         "titulo": pr["title"],
-        "frente": frente(slug, medidas),
+        "area": area(slug, medidas),
         "tipo": tipo(linhas, validas),
         "linhas": None if medidas is None else sum(medidas.values()),
         "testes": None if medidas is None else sum(q for nome, q in medidas.items() if TESTE.search(nome)),
@@ -212,7 +212,7 @@ def texto(dia, lidos, ressalvas, validas):
         "Instalado: sem dado. Usado: sem dado. Efeito: sem dado.",
         *ressalvas,
     ]
-    for titulo, campo in (("projeto", "projeto"), ("frente", "frente"), ("tipo", "tipo")):
+    for titulo, campo in (("projeto", "projeto"), ("área", "area"), ("tipo", "tipo")):
         saida += vista(titulo, campo, entregas, lidos if campo == "projeto" else ())
     return "\n".join(saida + pedidos_sem_entrega(lidos, entregas) + entregas_sem_pedido(entregas))
 

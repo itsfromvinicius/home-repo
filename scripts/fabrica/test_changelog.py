@@ -121,13 +121,45 @@ class ChangelogTest(unittest.TestCase):
         projeto = secao(self.texto, "Por projeto")
         self.assertIn("### home-repo: 2 entregas, 56 linhas (5 de teste)", projeto)
         self.assertIn("### PerpetualMiner: 1 entrega, 4 linhas (0 de teste)", projeto)
-        frente = secao(self.texto, "Por frente")
-        self.assertIn("### Fábrica: 1 entrega, 48 linhas (5 de teste)", frente)
-        self.assertIn("### Vídeo: 1 entrega, 8 linhas (0 de teste)", frente)
-        self.assertIn("### sem dado: 1 entrega, 4 linhas (0 de teste)", frente)
+        area = secao(self.texto, "Por área")
+        self.assertIn("### Fábrica: 1 entrega, 48 linhas (5 de teste)", area)
+        self.assertIn("### Vídeo: 1 entrega, 8 linhas (0 de teste)", area)
+        self.assertIn("### sem dado: 1 entrega, 4 linhas (0 de teste)", area)
+        self.assertNotIn("## Por frente", self.texto)
         tipo = secao(self.texto, "Por tipo")
         self.assertIn("### refatoração: 1 entrega, 48 linhas", tipo)
         self.assertIn("### conserto: 1 entrega, 4 linhas", tipo)
+
+    def test_area_e_a_de_mais_linhas_e_nao_a_de_mais_arquivos(self):
+        class Misturadas(GitHubFalso):
+            prs = {
+                HOME: [
+                    pr(
+                        30,
+                        "2026-12-27T12:00:00Z",
+                        arquivos=[
+                            ("scripts/crew.py", 1, 0),
+                            ("scripts/crew_a.py", 1, 0),
+                            ("scripts/crew_b.py", 3, 0),
+                            ("scripts/video/a.py", 3, 0),
+                            ("scripts/video/b.py", 3, 0),
+                        ],
+                    ),
+                    pr(31, "2026-12-27T12:00:00Z", arquivos=[("README.md", 2, 0)]),
+                ],
+                MINER: [],
+            }
+
+        area = secao(rodar(cliente=Misturadas)[1], "Por área")
+        self.assertIn("### Vídeo: 1 entrega, 11 linhas", area)
+        self.assertIn("### Outros: 1 entrega, 2 linhas", area)
+        self.assertNotIn("### Equipe", area)
+
+    def test_ajuda_do_comando_usa_o_mesmo_nome_das_vistas(self):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida), self.assertRaises(SystemExit):
+            main(["--help"])
+        self.assertIn("entregas do dia (Fortaleza) por projeto, área e tipo", saida.getvalue())
 
     def test_pr_sem_categoria_nao_ganha_tipo_de_bloco_de_codigo(self):
         tipo = secao(self.texto, "Por tipo")
