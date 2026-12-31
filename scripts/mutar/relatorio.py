@@ -6,23 +6,52 @@ TESTADOS = ("morto", "vivo", "aceito")
 TESTES_NA_TELA = 6
 
 
-def ler_equivalentes(caminho):
+def lugar_do_equivalente(pasta, arquivo):
+    return Path(pasta, arquivo.replace("/", "__") + ".json")
+
+
+def _ler_lista(caminho):
     try:
-        entradas = json.loads(Path(caminho).read_text(encoding="utf-8")) if Path(caminho).exists() else []
+        entradas = json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else []
     except ValueError as erro:
         return [], [f"{caminho} não é JSON: {erro}"]
     if not isinstance(entradas, list):
         return [], [f"{caminho} tem de ser uma lista"]
-    boas, ruins = [], []
-    for posicao, entrada in enumerate(entradas, 1):
-        campos = entrada if isinstance(entrada, dict) else {}
-        faltam = [c for c in CAMPOS if not (isinstance(campos.get(c), str) and campos[c].strip())]
-        if faltam == ["mutacao"] and campos.get("mutacao") == "":
-            faltam = []
-        if faltam:
-            ruins.append(f"equivalentes.json, entrada {posicao}: vazio ou ausente: {', '.join(faltam)}")
-        else:
-            boas.append(entrada)
+    return entradas, []
+
+
+def _faltam(entrada):
+    campos = entrada if isinstance(entrada, dict) else {}
+    faltam = [c for c in CAMPOS if not (isinstance(campos.get(c), str) and campos[c].strip())]
+    return [] if faltam == ["mutacao"] and campos.get("mutacao") == "" else faltam
+
+
+def _recusa(entrada, origem, pasta, vistas):
+    faltam = _faltam(entrada)
+    if faltam:
+        return f"vazio ou ausente: {', '.join(faltam)}"
+    lugar = lugar_do_equivalente(pasta, entrada["arquivo"])
+    if origem.parent == pasta and origem != lugar:
+        return f"o lugar dela é {lugar.name}"
+    if _chave(entrada) in vistas:
+        return "repetida"
+    return None
+
+
+def ler_equivalentes(caminho):
+    antigo = Path(caminho)
+    pasta = antigo.with_suffix("")
+    boas, ruins, vistas = [], [], set()
+    for origem in [antigo, *sorted(pasta.glob("*.json"))]:
+        entradas, ilegivel = _ler_lista(origem)
+        ruins += ilegivel
+        for posicao, entrada in enumerate(entradas, 1):
+            recusa = _recusa(entrada, origem, pasta, vistas)
+            if recusa:
+                ruins.append(f"{origem.name}, entrada {posicao}: {recusa}")
+            else:
+                boas.append(entrada)
+                vistas.add(_chave(entrada))
     return boas, ruins
 
 

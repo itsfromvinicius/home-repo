@@ -1,0 +1,14 @@
+[
+  {
+    "arquivo": "scripts/posts_x/telas/recados.mjs",
+    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
+    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)](p) ?? \"\")) + notas + checks(p);",
+    "motivo": "situacao só devolve os sete estados de SITUACOES ou decidir, e RECADOS tem função para os oito. A chamada opcional nunca encontra recado ausente."
+  },
+  {
+    "arquivo": "scripts/posts_x/telas/recados.mjs",
+    "codigo": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"\")) + notas + checks(p);",
+    "mutacao": "return (semResposta(p) || roboNaoSaiu(p) + (RECADOS[situacao(p)]?.(p) ?? \"Stryker was here!\")) + notas + checks(p);",
+    "motivo": "situacao só devolve estados que têm função em RECADOS, e todas devolvem texto, inclusive vazio. O valor à direita de ?? nunca é usado."
+  }
+]

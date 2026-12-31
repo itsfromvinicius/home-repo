@@ -1,0 +1,97 @@
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.mutar import aqui, relatorio
+
+RAIZ = Path(__file__).parents[2]
+
+
+def entrada(arquivo="a.py", **troca):
+    return {"arquivo": arquivo, "codigo": "if a < b:", "mutacao": "if a <= b:", "motivo": "dá igual"} | troca
+
+
+class Equivalentes(unittest.TestCase):
+    def setUp(self):
+        self.raiz = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.antigo = self.raiz / aqui.EQUIVALENTES
+        self.pasta = self.antigo.with_suffix("")
+        self.pasta.mkdir(parents=True)
+
+    def escrever(self, arquivo, *entradas):
+        arquivo.write_text(json.dumps(list(entradas), indent=2), encoding="utf-8")
+
+    def na_pasta(self, nome, *entradas):
+        self.escrever(self.pasta / nome, *entradas)
+
+    def ler(self):
+        return relatorio.ler_equivalentes(self.antigo)
+
+    def git(self, *args):
+        opcoes = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null"]
+        return subprocess.check_output(["git", *opcoes, *args], cwd=self.raiz, text=True, stderr=subprocess.STDOUT)
+
+    def gravar(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+
+    def test_soma_o_arquivo_antigo_e_a_pasta(self):
+        self.escrever(self.antigo, entrada("velho.py"))
+        self.na_pasta("x__a.py.json", entrada("x/a.py"))
+        self.na_pasta("b.py.json", entrada("b.py"))
+        boas, ruins = self.ler()
+        self.assertEqual(sorted(e["arquivo"] for e in boas), ["b.py", "velho.py", "x/a.py"])
+        self.assertEqual(ruins, [])
+
+    def test_pasta_vale_sem_o_arquivo_antigo(self):
+        self.na_pasta("a.py.json", entrada())
+        self.assertEqual(self.ler(), ([entrada()], []))
+
+    def test_entrada_repetida_e_recusada_e_entra_uma_vez_so(self):
+        self.escrever(self.antigo, entrada())
+        self.na_pasta("a.py.json", entrada(codigo="  if a < b:", motivo="outro"))
+        boas, ruins = self.ler()
+        self.assertEqual(boas, [entrada()])
+        self.assertEqual(ruins, ["a.py.json, entrada 1: repetida"])
+
+    def test_pasta_reprova_o_que_o_arquivo_antigo_reprova(self):
+        self.na_pasta("a.py.json", entrada(motivo=" "))
+        self.na_pasta("b.py.json")
+        (self.pasta / "c.py.json").write_text("{", encoding="utf-8")
+        (self.pasta / "d.py.json").write_text("{}", encoding="utf-8")
+        boas, ruins = self.ler()
+        self.assertEqual(boas, [])
+        self.assertEqual(ruins[0], "a.py.json, entrada 1: vazio ou ausente: motivo")
+        self.assertIn("c.py.json não é JSON", ruins[1])
+        self.assertIn("d.py.json tem de ser uma lista", ruins[2])
+        self.assertEqual(len(ruins), 3)
+
+    def test_entrada_no_arquivo_de_outro_codigo_e_recusada(self):
+        self.na_pasta("b.py.json", entrada("x/a.py"))
+        self.assertEqual(self.ler(), ([], ["b.py.json, entrada 1: o lugar dela é x__a.py.json"]))
+
+    def test_duas_branches_aceitam_mutantes_sem_conflito(self):
+        self.git("init", "-qb", "main")
+        self.na_pasta("velho.py.json", entrada("velho.py"))
+        self.gravar()
+        for ramo, arquivo in (("uma", "x/a.py"), ("outra", "x/b.py")):
+            self.git("checkout", "-qb", ramo, "main")
+            relatorio.lugar_do_equivalente(self.pasta, arquivo).write_text(
+                json.dumps([entrada(arquivo)]), encoding="utf-8"
+            )
+            self.gravar()
+        self.git("merge", "-q", "--no-edit", "uma")
+        boas, ruins = self.ler()
+        self.assertEqual(sorted(e["arquivo"] for e in boas), ["velho.py", "x/a.py", "x/b.py"])
+        self.assertEqual(ruins, [])
+
+    def test_as_entradas_do_repositorio_sao_validas_e_sem_repeticao(self):
+        boas, ruins = relatorio.ler_equivalentes(RAIZ / aqui.EQUIVALENTES)
+        self.assertEqual(ruins, [])
+        self.assertTrue(boas)
+
+
+if __name__ == "__main__":
+    unittest.main()

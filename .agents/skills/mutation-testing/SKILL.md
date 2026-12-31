@@ -32,7 +32,7 @@ One round: fix what the survivors show, run again once, and list what is left in
 | An input, and the behaviour matters | Add the assertion for that input. Boundary mutants (`<` to `<=`) need the value on the boundary. |
 | No test runs the line (Stryker's `NoCoverage`, or the whole function survives) | Write the test that calls it, through the public interface. |
 | The mutant shows the line does nothing | Delete the code. |
-| No input exists (**equivalent**) | Add an entry to the `equivalentes.json` of the command. |
+| No input exists (**equivalent**) | Add an entry to the command's `equivalentes/`, in the file of the measured code: `scripts/x.py` goes in `scripts__x.py.json`, a JSON list. |
 | A difference exists and you accept the risk | Same file, and the reason says which difference and why it is acceptable. |
 
 An entry copies `arquivo`, `codigo` (the `-` line) and `mutacao` (the `+` line) from the report and gives a `motivo`:
@@ -40,6 +40,8 @@ An entry copies `arquivo`, `codigo` (the `-` line) and `mutacao` (the `+` line) 
 ```json
 {"arquivo": "scripts/x.py", "codigo": "if n <= 0:", "mutacao": "if n < 1:", "motivo": "n is always an integer"}
 ```
+
+The old `equivalentes.json` is still read while open PRs carry it: add nothing there. A branch that did moves its new entries to the folder; a repeated entry is refused.
 
 An `AVISO` that an entry matches nothing means the code moved on: update or remove it.
 
