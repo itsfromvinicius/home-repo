@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -13,11 +13,15 @@ function git(...args: string[]) {
 function setup(t: TestContext, file: string) {
   const previous = process.cwd();
   const env = { ...process.env };
-  const repo = mkdtempSync(join(tmpdir(), "update-branch-"));
+  const temp = mkdtempSync(join(tmpdir(), "update-branch-"));
+  const repo = join(temp, "pr");
+  const out = join(temp, "out");
+  mkdirSync(repo);
+  mkdirSync(out);
   t.after(() => {
     process.env = env;
     process.chdir(previous);
-    rmSync(repo, { recursive: true, force: true });
+    rmSync(temp, { recursive: true, force: true });
   });
   process.chdir(repo);
   git("init", "-qb", "main");
@@ -35,47 +39,75 @@ function setup(t: TestContext, file: string) {
   git("commit", "-qm", "Main moved");
   const base = git("rev-parse", "HEAD");
   git("checkout", "-q", "work");
-  Object.assign(process.env, { HEAD_SHA: head, BASE_SHA: base, BASE_REF: "main", BRANCH: "work", OUTPUT_DIR: repo });
-  return { head, base };
+  Object.assign(process.env, {
+    HEAD_SHA: head,
+    BASE_SHA: base,
+    BASE_REF: "main",
+    BRANCH: "work",
+    OUTPUT_DIR: out,
+    RUNNER_TEMP: temp,
+    FABRICA_ATUALIZA: "tudo",
+  });
+  const output = (name: string) => readFileSync(join(out, name), "utf8");
+  return { head, base, repo, output };
 }
 
 test("clean merge keeps exact parents without starting the agent", async (t) => {
-  const { head, base } = setup(t, "main.txt");
+  const { head, base, output } = setup(t, "main.txt");
   await updateBranch(() => assert.fail("clean merge must not start an agent"));
   assert.equal(git("show", "-s", "--format=%P", "HEAD"), `${head} ${base}`);
-  assert.equal(readFileSync("should_push.txt", "utf8"), "true");
-  assert.match(readFileSync("comment.md", "utf8"), /no conflicts/);
+  assert.equal(output("should_push.txt"), "true");
+  assert.match(output("comment.md"), /no conflicts/);
 });
 
 test("up to date cannot push", async (t) => {
-  const { head } = setup(t, "main.txt");
+  const { head, output } = setup(t, "main.txt");
   process.env.BASE_SHA = head;
   await updateBranch(() => assert.fail("up to date must not start an agent"));
   assert.equal(git("rev-parse", "HEAD"), head);
-  assert.equal(readFileSync("should_push.txt", "utf8"), "false");
+  assert.equal(output("should_push.txt"), "false");
 });
 
 test("real conflict is never sent to the agent in limpas mode", async (t) => {
-  setup(t, "work.txt");
+  const { output } = setup(t, "work.txt");
   process.env.FABRICA_ATUALIZA = "limpas";
-  await assert.rejects(
-    updateBranch(() => assert.fail("limpas must not start an agent")),
-    /need the tudo mode/,
-  );
-  assert.throws(() => readFileSync("should_push.txt"), { code: "ENOENT" });
+  await updateBranch(() => assert.fail("limpas must not start an agent"));
+  assert.equal(output("should_push.txt"), "false");
+  assert.match(output("comment.md"), /modo tudo/);
 });
 
-test("a real conflict can be resolved and reported", async (t) => {
-  const { base, head } = setup(t, "work.txt");
-  process.env.FABRICA_ATUALIZA = "tudo";
-  await updateBranch(async () => {
-    assert.equal(git("diff", "--name-only", "--diff-filter=U"), "work.txt");
-    writeFileSync("work.txt", "work\nmain\n");
-    git("add", "work.txt");
-    git("commit", "-qm", "Merge both changes");
+test("the agent only edits and the trusted step commits the merge", async (t) => {
+  const { base, head, repo, output } = setup(t, "work.txt");
+  await updateBranch(async (mesa) => {
+    writeFileSync(join(mesa, "pr", "work.txt"), "work\nmain\n");
     return "Both changes were kept.";
   });
+  assert.equal(process.cwd(), repo);
   assert.equal(git("show", "-s", "--format=%P", "HEAD"), `${head} ${base}`);
-  assert.equal(readFileSync("comment.md", "utf8"), "Both changes were kept.");
-  assert.equal(readFileSync("should_push.txt", "utf8"), "true");
+  assert.equal(output("comment.md"), "Both changes were kept.");
+  assert.equal(output("should_push.txt"), "true");
+});
+
+test("a change outside the conflict is refused", async (t) => {
+  const { head, output } = setup(t, "work.txt");
+  await updateBranch(async (mesa) => {
+    const pr = join(mesa, "pr");
+    writeFileSync(join(pr, "work.txt"), "work\nmain\n");
+    chmodSync(pr, 0o755);
+    writeFileSync(join(pr, "extra.txt"), "extra\n");
+    return "Done.";
+  });
+  assert.equal(git("rev-parse", "HEAD"), head);
+  assert.equal(output("should_push.txt"), "false");
+  assert.match(output("comment.md"), /fora do conflito.*extra\.txt/);
+});
+
+test("the checkout goes back when the agent fails", async (t) => {
+  const { repo } = setup(t, "work.txt");
+  await assert.rejects(
+    updateBranch(() => Promise.reject(new Error("agent died"))),
+    /agent died/,
+  );
+  assert.equal(process.cwd(), repo);
+  writeFileSync("extra.txt", "writable again\n");
 });
