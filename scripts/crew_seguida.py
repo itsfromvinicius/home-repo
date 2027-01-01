@@ -69,6 +69,8 @@ def opcao_seguida(d, pedida):
 def registrar_entrega(a):
     if not a.id or "#" not in (a.pr or "") and not LINK.fullmatch(a.pr or ""):
         raise Fail(PASSO, "diga qual e a PR: crew.py decisoes D12 --seguida --pr <repo>#N")
+    if crew.module("crew_empurrar").destino():
+        raise Fail(PASSO, "registre na máquina do chief, com o número da Decisão lá; aqui ele não veria o registro")
     decisoes = crew.module("crew_decisoes")
     link = "https://github.com/%s/pull/%d" % alvo_de(a.pr)[:2]
     with decisoes.trancado():

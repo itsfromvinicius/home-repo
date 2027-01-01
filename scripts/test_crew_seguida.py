@@ -1,7 +1,9 @@
 import argparse
 import json
+import os
 import types
 import unittest
+from unittest import mock
 
 from scripts.test_crew_decisoes import PAGINA, DecisoesCase, ha
 
@@ -206,6 +208,29 @@ class Resposta(SeguidaCase):
         self.assertIn(MERGE, volta["seguida"])
         comum = self.perguntar()
         self.assertNotIn("seguida", self.crew.cmd_answer(types.SimpleNamespace(id=comum, answer="não")))
+
+
+class OutraMaquina(SeguidaCase):
+    def test_answer_repassado_tambem_devolve_a_entrega(self):
+        frota = self.crew.module("crew_frota")
+        frota.maquina_do_pedido = lambda _: ("pc", "D7")
+        frota.repassar = lambda *_: dict(ok=True, note=None)
+        ident, comum = self.perguntar(), self.perguntar("outra?")
+        self.mesclada()
+        self.seguir(ident)
+        volta = frota.responder(types.SimpleNamespace(id=ident, answer="não"))
+        self.assertIn(MERGE, volta.get("seguida", ""))
+        self.assertEqual(volta["na_maquina"], "D7")
+        self.assertNotIn("seguida", frota.responder(types.SimpleNamespace(id=comum, answer="não")))
+
+    def test_recusa_registro_que_ficaria_so_na_outra_maquina(self):
+        ident = self.perguntar()
+        with mock.patch.dict(os.environ, CREW_CHIEF_EM="vps"):
+            try:
+                self.seguir(ident)
+            except self.crew.Fail as e:
+                self.assertIn("máquina do chief", e.error)
+        self.assertIsNone(self.registro(ident))
 
 
 class Espera(SeguidaCase):

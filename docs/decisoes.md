@@ -37,7 +37,7 @@ Quem segue uma opção antes de o dono responder registra na própria Decisão o
 
 `python scripts/crew.py decisoes D12 --seguida --pr home-repo#34`
 
-Fica em `seguida`: a `opcao` (a recomendada, ou a de `--opcao`), o link da `pr` e o `merge`. Sem merge ainda, o servidor da página confere a PR de 5 em 5 minutos e completa. Decisão com `tipo` não se segue: espera o dono. O registro não autoriza seguir nem reverte nada.
+Fica em `seguida`: a `opcao` (a recomendada, ou a de `--opcao`), o link da `pr` e o `merge`. Sem merge ainda, o servidor da página confere a PR de 5 em 5 minutos e completa. O registro é feito na máquina do chief, com o número da Decisão lá; em outra máquina o comando recusa. Decisão com `tipo` não se segue: espera o dono. O registro não autoriza seguir nem reverte nada.
 
 A Decisão continua aberta na página, mesmo com o Worker fechado ou com mais de 7 dias. Quando a resposta chega, o aviso ao chief (ou a saída do `crew.py answer`) traz a PR e o commit de merge; se ela for diferente, o chief escolhe entre reverter e trocar por uma entrega nova.
 
