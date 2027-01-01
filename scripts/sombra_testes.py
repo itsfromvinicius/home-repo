@@ -114,6 +114,7 @@ def _citados(texto, indice):
     for citado in CAMINHO.findall(texto):
         alvos |= caminhos.get(PARA_CIMA.sub("", posixpath.normpath(citado)), set())
     for citado in PONTUADO.findall(texto):
+        alvos |= modulos.get(f"{citado}.__main__", set())
         partes = citado.split(".")
         while partes and ".".join(partes) not in modulos:
             partes.pop()

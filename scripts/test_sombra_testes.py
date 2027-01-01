@@ -158,6 +158,18 @@ class Selecao(Repositorio):
         resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
         self.assertEqual(resultado.testes, ["scripts/test_dinamico.py", "scripts/test_meio.py"])
 
+    def test_pacote_rodado_como_comando_alcanca_o_main(self):
+        self.base = self.commit(
+            {
+                "scripts/pacote/__main__.py": "from scripts import folha\n",
+                "scripts/test_comando.py": 'COMANDO = ["python", "-m", "scripts.pacote"]\n',
+                "scripts/test_dentro.py": 'ALVO = "scripts.pacote.dentro"\n',
+                "scripts/test_nome.py": 'ALVO = "scripts.pacote.nada"\n',
+            }
+        )
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_comando.py", "scripts/test_meio.py"])
+
 
 class Completa(Repositorio):
     def test_renome(self):
