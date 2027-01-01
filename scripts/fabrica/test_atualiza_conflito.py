@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_pr as pr
-from scripts.fabrica.apoio_atualiza_pr import AGORA, AUTOMATICO, REPO, AtualizaLocal
+from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, REPO, AtualizaLocal
 
 FLUXO = ".github/workflows/agent-spec.yml"
 
@@ -101,7 +101,7 @@ class Conflito(AtualizaLocal):
 
     def test_aviso_nao_segue_se_o_head_mudou_entre_as_etapas(self):
         self.conflito()
-        fila = pr.preparar(self.cliente, AGORA)
+        fila = pr.preparar(self.cliente)
         self.alterar("novo.txt", "outra versão")
         self.assertEqual(pr.aplicar(self.cliente, fila, "token"), [])
         self.gh.assert_not_called()
@@ -154,7 +154,7 @@ class Conflito(AtualizaLocal):
 
     def test_erro_ao_ler_comentarios_nao_despacha_nem_inventa_recibo(self):
         self.conflito()
-        fila = pr.preparar(self.cliente, AGORA)
+        fila = pr.preparar(self.cliente)
         pr.despachar_conflitos(self.cliente, fila)
         self.gh.side_effect = subprocess.CalledProcessError(1, "gh")
         with patch("builtins.print") as log:
@@ -185,7 +185,7 @@ class Marcacao(AtualizaLocal):
         return ""
 
     def modo_limpas(self):
-        fila = pr.preparar(self.cliente, AGORA, conflitos=False)
+        fila = pr.preparar(self.cliente, conflitos=False)
         pr.despachar_conflitos(self.cliente, fila)
         self.assertEqual(pr.aplicar(self.cliente, fila, "credencial-sintetica"), [])
 
@@ -206,20 +206,6 @@ class Marcacao(AtualizaLocal):
         self.rodada()
         self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:blocked"})
 
-    def test_ramo_de_fora_da_fabrica_espera_o_ultimo_commit_esfriar(self):
-        for numero, data in ((1, "2026-12-28T11:45:00+00:00"), (2, "2026-12-28T12:05:00+00:00")):
-            self.abrir(numero, estado="DIRTY", data=data)
-        self.principal()
-        self.assertEqual(pr.preparar(self.cliente, AGORA), [])
-
-    def test_ramo_da_fabrica_em_conflito_anda_na_hora(self):
-        self.abrir(1, estado="DIRTY", data="2026-12-28T11:59:00+00:00")
-        arvore.git("checkout", "-qB", "agent/issue-7-1")
-        self.enviar("agent/issue-7-1")
-        self.cliente.prs[1]["head"]["ref"] = "agent/issue-7-1"
-        self.principal()
-        self.assertEqual([plano["numero"] for plano in pr.preparar(self.cliente, AGORA)], [1])
-
     def test_marca_sai_so_quando_o_github_confirma_que_nao_ha_conflito(self):
         self.abrir(1, estado="UNKNOWN", etiquetas=("agent:update-branch",))
         self.principal()
@@ -232,7 +218,7 @@ class Marcacao(AtualizaLocal):
     def test_marca_fica_se_o_conflito_volta_antes_de_retirar(self):
         self.abrir(1, estado="CLEAN", etiquetas=("agent:update-branch",))
         self.principal()
-        fila = pr.preparar(self.cliente, AGORA)
+        fila = pr.preparar(self.cliente)
         self.cliente.prs[1]["estado"] = "DIRTY"
         pr.despachar_conflitos(self.cliente, fila)
         pr.aplicar(self.cliente, fila, "credencial-sintetica")
