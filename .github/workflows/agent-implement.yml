@@ -360,7 +360,7 @@ jobs:
         id: receive
         run: |
           set -euo pipefail
-          bash scripts/fabrica/leitor_de_fluxo.sh
+          [ "${FLUXOS_ABERTOS:-}" != sim ] || bash scripts/fabrica/leitor_de_fluxo.sh
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$GITHUB_SHA" "$GITHUB_OUTPUT"
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery -maxdepth 1 -name '*.md' -exec cp {} /tmp/ \;

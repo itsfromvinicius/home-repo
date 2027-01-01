@@ -83,14 +83,13 @@ def recusa(evento, pr, repositorio):
 
 def conferir(ambiente):
     evento = cru(ambiente)
-    if disparado(evento):
-        montar(evento, cliente := Cliente(ambiente))
-        pr = cliente.pedir("GET", f"pulls/{evento['inputs']['numero']}")
-        if motivo := recusa(evento, pr, cliente.repositorio):
-            print(f"::notice::Disparo sem efeito: {motivo}.")
-            return
-    elif "pull_request" not in evento:
+    if not disparado(evento):
         raise SystemExit("disparo sem PR")
+    montar(evento, cliente := Cliente(ambiente))
+    pr = cliente.pedir("GET", f"pulls/{evento['inputs']['numero']}")
+    if motivo := recusa(evento, pr, cliente.repositorio):
+        print(f"::notice::Disparo sem efeito: {motivo}.")
+        return
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         saida.write("segue=sim\n")
 

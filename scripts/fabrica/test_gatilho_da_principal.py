@@ -251,7 +251,8 @@ class Pedido(unittest.TestCase):
         original = {"pull_request": proposta(), "label": {"name": "agent:review"}, "sender": {"id": 9}}
         self.evento.write_text(json.dumps(original))
         self.assertEqual(original, pedido_da_pr.com_quem_pediu(self.env))
-        self.assertEqual("segue=sim\n", self.conferir(Api()))
+        with self.assertRaises(SystemExit):
+            self.conferir(Api())
 
 
 class Sino(unittest.TestCase):
@@ -292,7 +293,7 @@ class Sino(unittest.TestCase):
 
 def vale(expressao, contexto):
     texto = re.sub(r"\s+", " ", expressao).replace("&&", " and ").replace("||", " or ")
-    texto = re.sub(r"\b(github|vars|inputs)((?:\.\w+)+)", lambda m: f"ler({m[0]!r})", texto)
+    texto = re.sub(r"\b(github|vars|inputs|steps)((?:\.\w+)+)", lambda m: f"ler({m[0]!r})", texto)
     return bool(eval(texto, {"__builtins__": {}, "ler": lambda nome: contexto.get(nome, "")}))
 
 
@@ -318,6 +319,24 @@ class Troca(unittest.TestCase):
                 self.assertEqual(bool(ambiente), vale(regra, {**comum, **novo}), (nome, ambiente))
                 self.assertFalse(vale(regra, {**comum, **novo, "github.ref": "refs/heads/pi/teste"}))
                 self.assertFalse(vale(regra, {**comum, **velho, "github.event.label.name": "outra"}))
+
+    def test_a_pr_segue_sem_o_pedido_e_o_disparo_so_segue_conferido(self):
+        principal = {"github.event.repository.default_branch": "main", "github.repository": REPO}
+        alvo = "github.event.pull_request"
+        direto = {"github.event_name": "pull_request", f"{alvo}.base.ref": "main", f"{alvo}.head.repo.full_name": REPO}
+        manual = {"github.event_name": "workflow_dispatch"}
+        casos = (
+            (direto, (False, True, True)),
+            ({**direto, f"{alvo}.head.repo.full_name": "fora/repo"}, (False, True, False)),
+            (manual, (True, False, False)),
+            ({**manual, "steps.pedido.outputs.segue": "sim"}, (True, True, True)),
+        )
+        for nome in ("review", "implement-pr"):
+            passos = {p.get("id"): p for p in fluxo(nome)["jobs"]["liberar"]["steps"]}
+            for contexto, esperado in casos:
+                lido = {**principal, **contexto, "github.run_attempt": 1}
+                obtido = tuple(vale(passos[um]["if"], lido) for um in ("pedido", "liberar", "reserva"))
+                self.assertEqual(esperado, obtido, (nome, contexto))
 
     def test_o_laco_ouve_a_pr_ou_o_sino_e_nunca_os_dois(self):
         jobs = fluxo("loop")["jobs"]
@@ -377,6 +396,8 @@ class Troca(unittest.TestCase):
             for usa in (nome, "publish"):
                 self.assertIn("chaves", jobs[usa]["needs"])
                 self.assertEqual("${{ needs.chaves.outputs.abertos }}", jobs[usa]["env"]["FLUXOS_ABERTOS"])
+            leitor = re.findall(r".*leitor_de_fluxo\.sh", "\n".join(p.get("run", "") for p in jobs["publish"]["steps"]))
+            self.assertEqual(['[ "${FLUXOS_ABERTOS:-}" != sim ] || bash scripts/fabrica/leitor_de_fluxo.sh'], leitor)
 
 
 if __name__ == "__main__":
