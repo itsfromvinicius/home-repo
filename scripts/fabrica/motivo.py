@@ -23,6 +23,7 @@ AREAS = {
 LIMITE = 16000
 CAMPO = re.compile(r"(?m)^Sem commit: *(.+?)[ \t\r]*$")
 ESPERA_DE_PR = f"sem-commit-{OUTRA_PR}-"
+FALTA_DECISAO = f"sem-commit-{DECISAO}"
 
 
 def pergunta_valida(dito):
