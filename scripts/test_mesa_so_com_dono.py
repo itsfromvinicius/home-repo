@@ -13,8 +13,11 @@ class MesaSoComDonoTest(unittest.TestCase):
         self.assertIn("não em robô da Fábrica nem worker", regras[0])
 
     def test_nenhum_prompt_dos_robos_pede_a_mesa(self):
-        prompts = list((RAIZ / ".sandcastle" / "agent-workflows").rglob("*.md"))
-        self.assertTrue(prompts)
+        pasta = RAIZ / ".sandcastle"
+        fontes = [*pasta.rglob("*.md"), *pasta.rglob("*.ts")]
+        prompts = [p for p in fontes if "node_modules" not in p.parts]
+        self.assertIn(pasta / "update-branch" / "prompt.md", prompts)
+        self.assertIn(pasta / "agent-workflows" / "spec" / "prompt.ts", prompts)
         pedem = [str(p.relative_to(RAIZ)) for p in prompts if "crew.py mesa" in p.read_text(encoding="utf-8")]
         self.assertEqual(pedem, [])
 
