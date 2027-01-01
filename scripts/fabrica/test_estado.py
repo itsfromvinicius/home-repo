@@ -243,8 +243,12 @@ class Troca(unittest.TestCase):
         for nome in ("review", "implement-pr", "update-branch"):
             fluxos = jobs(nome)[1]
             self.assertIn("reserva: ${{ steps.reserva.outcome }}", fluxos["liberar"])
-            final = fluxos["publish" if nome == "update-branch" else "finish"]
-            self.assertIn("needs.liberar.outputs.reserva == 'success'", final)
+            if nome == "update-branch":
+                self.assertIn("needs.liberar.outputs.reserva == 'success'", fluxos["publish"])
+            else:
+                self.assertIn("liberado: ${{ steps.reserva.outputs.liberado }}", fluxos["liberar"])
+                self.assertIn("needs.liberar.result != 'success' || needs.liberar.outputs.liberado", fluxos["finish"])
+                self.assertIn("LIBERAR: ${{ needs.liberar.result }}", fluxos["finish"])
 
     def test_retirada_do_bloqueio_nao_mescla_nem_dispara_trabalho(self):
         api = Plataforma()

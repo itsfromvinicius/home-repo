@@ -109,6 +109,10 @@ Quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo au
 
 A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
 
+Quando o primeiro job (`liberar`) do implement, implement-pr, review ou update-branch falha ou é cancelado, antes ou depois de trocar a etiqueta, o job `finish` (no update-branch, o job `partida`) roda `scripts/fabrica/partida.py`, que põe `agent:in-progress` e passa pela mesma leitura. Não mexe se o pedido foi refeito depois desta execução. A falha só no job `chaves` fica fora.
+
+Execução cancelada repete uma vez; a segunda segue o quadro 2C. Se um commit mais novo a substituiu, é ignorada: a reserva sai e nada repete. No update-branch, cancelamento depois da reserva também vai para o job `partida`. A repetição dele devolve `agent:update-branch`, e a varredura do `agent-promote-behind` (a cada 30 min) o dispara se `FABRICA_ATUALIZA` for `tudo`; em `limpas`, ela só junta o que não tem conflito.
+
 ### 2A. A issue no implement
 
 ```mermaid
@@ -116,7 +120,7 @@ flowchart TB
   I["implement terminou (Sonnet 5.6)"]:::run --> R{"Como terminou?"}
   R -- "fez commit" --> P["Abre a PR"]:::ok
   R -- "a main já tem o conserto" --> T["Testa na main e fecha a issue"]:::ok
-  R -- "rede, tempo ou máquina" --> V["agent:queued, com hora se precisar"]:::wait
+  R -- "rede, tempo, máquina ou cancelamento" --> V["agent:queued, com hora se precisar"]:::wait
   R -- "cota do modelo" --> V
   R -- "sem commit" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
@@ -141,7 +145,8 @@ flowchart TB
 ```mermaid
 flowchart TB
   B["A execução falhou"]:::wait --> D{"O job final lê a causa"}
-  D -- "rede, tempo ou máquina" --> R["Repete uma vez; agent:queued se precisar esperar"]:::wait
+  D -- "rede, tempo, máquina ou cancelamento" --> R["Repete uma vez; agent:queued se precisar esperar"]:::wait
+  D -- "cancelada e com commit mais novo" --> O["Ignorada: solta a reserva"]:::ok
   D -- "cota do modelo" --> R
   D -- "a branch ficou para trás" --> U["Atualiza a branch"]:::wait
   R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
