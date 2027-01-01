@@ -7,7 +7,8 @@ from typing import NamedTuple
 from urllib.parse import quote
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import decisao, entrada, estado, fila, historico_paradas, porteiro, recibo, tentativas, travas
+from scripts.fabrica import decisao, entrada, estado, fila, historico_paradas, investigacao, porteiro, recibo
+from scripts.fabrica import tentativas, travas
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 
 PRAZO_DO_DIAGNOSTICO = timedelta(hours=6)
@@ -17,6 +18,8 @@ DE_PR = {"agent-review.yml": "agent:review", "agent-implement-pr.yml": "agent:im
 REPETE = {d.PASSAGEIRA, d.TEMPO, d.MORTO, d.NAO_GRAVADO, d.RAMO_ATRASADO}
 RUINS = ("failure", "cancelled")
 NAO_TOCAR = {"do-not-merge", "agent:chief"}
+PROPRIO_CONSERTO = "é o próprio conserto, e a falha nele não abre outro"
+LIMITE = "acabou o limite de tentativas automáticas, com falhas diferentes; abra a execução e ache a causa"
 HORA = re.compile(r"resets (?:([A-Z][a-z]{2}) (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)")
 
 
@@ -165,6 +168,14 @@ def parar(contexto, parada, nova, motivo):
     mudar(contexto, parada, destino_de_quem_para(contexto, parada, nova.achado), motivo)
 
 
+def sem_investigar(contexto, parada, nova, historico):
+    if not investigacao.pede(nova.achado):
+        return None
+    if investigacao.e_conserto(contexto.cliente, parada):
+        return PROPRIO_CONSERTO
+    return LIMITE if nova.achado.travada and not tentativas.mesma_falha(nova, historico) else None
+
+
 def decidir(contexto, parada, execucao, achado):
     numero = parada.numero
     if parada.head and achado.causa in tentativas.POR_PR:
@@ -174,7 +185,8 @@ def decidir(contexto, parada, execucao, achado):
     identidade = f"{execucao['id']}:{execucao['run_attempt']}"
     nova = tentativas.com_limite(tentativas.Tentativa(numero, parada.head, achado, identidade), historico)
     age = achado.causa in REPETE and not nova.achado.travada
-    motivo = impedimento(contexto, parada, execucao) if age else None
+    motivo = impedimento(contexto, parada, execucao) if age else sem_investigar(contexto, parada, nova, historico)
+    investiga = investigacao.pede(nova.achado) and not motivo
     volta = quando_volta(achado, execucao)
     if not recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]:
         recibo.ensaiar(contexto.cliente, numero, identidade, explicar(contexto, nova, motivo, volta))
@@ -185,8 +197,8 @@ def decidir(contexto, parada, execucao, achado):
             retomar(contexto, parada, anotada, execucao)
         else:
             mudar(contexto, parada, fila.ESPERA)
-    elif achado.causa == d.SEM_COMMIT and not nova.achado.travada:
-        print(f"#{numero}: sem commit; espera o diagnóstico")
+    elif investiga or (achado.causa == d.SEM_COMMIT and not motivo and not nova.achado.travada):
+        print(f"#{numero}: {achado.causa}; espera o diagnóstico")
     else:
         destino = estado.PESSOA if achado.causa == d.DECISAO else estado.BLOQUEIO
         mudar(contexto, parada, destino, motivo or achado.causa)
@@ -266,8 +278,8 @@ def tratar(contexto, numero, marca):
     if retomada(cliente, numero, comentario):
         return
     if contexto.agora - datetime.fromisoformat(comentario["created_at"]) > PRAZO_DO_DIAGNOSTICO:
-        sem_commit = ultima.achado.causa == d.SEM_COMMIT
-        motivo = "o diagnóstico automático não respondeu" if sem_commit else "a retomada não terminou"
+        esperava = ultima.achado.causa == d.SEM_COMMIT or investigacao.pede(ultima.achado)
+        motivo = "o diagnóstico automático não respondeu" if esperava else "a retomada não terminou"
         parar(contexto, parada, ultima, motivo)
 
 

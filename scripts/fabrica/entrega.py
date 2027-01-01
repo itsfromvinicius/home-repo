@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import fluxos, porteiro
+from scripts.fabrica import corpo_da_pr, fluxos, porteiro
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
@@ -256,8 +256,19 @@ def vinculo(corpo, head):
     return "Closes" if valores_de(campos, "Entrega") == [f"integral {head}"] else "Refs"
 
 
+def arrumar(caminho):
+    corpo = corpo_da_pr.arrumar(Path(caminho).read_text(encoding="utf-8"))
+    Path(caminho).write_text(corpo, encoding="utf-8")
+    return corpo
+
+
+def conferir(caminho):
+    if faltas := faltas_do_cartao(arrumar(caminho)):
+        raise Recusa("corrija o corpo da PR: " + "; ".join(faltas))
+
+
 def completar(caminho, head=None):
-    corpo = Path(caminho).read_text(encoding="utf-8")
+    corpo = arrumar(caminho)
     if head is not None:
         corpo = re.sub(
             r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?[ \t]*(?:#|https://github.com/|[\w.-]+/))",
@@ -283,6 +294,7 @@ PASSOS = {
     "receber": receber,
     "texto": texto,
     "completar": completar,
+    "conferir": conferir,
 }
 
 

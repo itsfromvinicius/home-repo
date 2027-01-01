@@ -20,7 +20,7 @@ class Decisao(unittest.TestCase):
         solta = d.Diagnostico(d.CONFLITO, "chave", "log")
         gasta = solta._replace(travada=True)
         self.assertEqual(decisao.IMPEDIDA, decisao.escolher(gasta, "há outra PR"))
-        self.assertEqual(decisao.ACABOU, decisao.escolher(gasta, None))
+        self.assertEqual(decisao.INVESTIGAR, decisao.escolher(gasta, None))
         self.assertEqual(decisao.DECISOES[d.CONFLITO], decisao.escolher(solta, None))
 
     def test_texto_traz_os_quatro_campos_em_ordem(self):

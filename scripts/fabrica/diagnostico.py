@@ -178,17 +178,22 @@ def conflito(_execucao, textos):
 
 
 def com_o_teste(chave, textos):
-    achados = (re.search(r"^(?:FAIL|ERROR): \w+ \(([\w.]+)\)", texto) for texto in textos)
+    padrao = r"^(?:(?:FAIL|ERROR): \w+ \(|\s*FAIL\s+(?=\S+\.ts\b))([\w./-]+)"
+    achados = (re.search(padrao, texto) for texto in textos)
     return next((f"{chave}: {achado[1]}" for achado in achados if achado), chave)
 
 
+TESTE_NO_TS = r"^\s*(Test Files|Tests)\s+\d+ failed\b|^ℹ fail [1-9]"
+
+
 def reprovado(execucao, textos):
-    prova = achar(textos, TESTE_OU_MUTACAO)
+    na_main = execucao.evento == "push" and execucao.ramo == "main"
+    prova = achar(textos, TESTE_OU_MUTACAO) or (achar(textos, TESTE_NO_TS) if na_main else None)
     if not prova:
         return None
     if execucao.evento.startswith(("pull_request", DA_PRINCIPAL)):
         return Diagnostico(REPROVADO, com_o_teste("teste", textos), prova)
-    if execucao.evento == "push" and execucao.ramo == "main":
+    if na_main:
         return Diagnostico(DEFEITO, com_o_teste("teste-na-principal", textos), prova)
 
 
