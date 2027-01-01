@@ -230,6 +230,9 @@ jobs:
           name: spec
           path: /tmp
 
+      - name: Seal the ticket
+        run: sudo install -m 644 /tmp/review-spec.md /var/lib/fabrica-pedido.md
+
       - name: Fix the pull request
         env:
           FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
@@ -490,7 +493,7 @@ jobs:
 
   finish:
     needs: [liberar, implement-pr, publish, selo]
-    if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
+    if: always() && needs.liberar.result != 'skipped' && (needs.liberar.result != 'success' || needs.liberar.outputs.liberado)
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -517,6 +520,8 @@ jobs:
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha || inputs.head }}
           FAILED: ${{ contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'failure') || contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'cancelled') }}
+          CANCELADA: ${{ contains(needs.*.result, 'cancelled') }}
+          LIBERAR: ${{ needs.liberar.result }}
           BOT_TOKEN: ${{ github.token }}
           FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}

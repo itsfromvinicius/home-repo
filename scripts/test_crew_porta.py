@@ -6,6 +6,7 @@ from unittest import mock
 from scripts import crew, crew_pasta
 from scripts.fabrica.test_agente import LISTAS_RUINS
 from scripts.freios import github_api
+from scripts.freios.caminhos_do_repo import ler_lista
 
 SHA = "c48322ea675c5b02f3ab1cc59467dc8a67de1c9b"
 SLUG = "itsfromvinicius/home-repo"
@@ -102,6 +103,18 @@ class Porta(unittest.TestCase):
             with self.subTest(caminho):
                 self.assertIn(caminho, "; ".join(self.porta.travas(SLUG, bruto("a.py", caminho))))
         self.assertEqual(self.porta.travas(SLUG, bruto("docs/video/roteiro.md", "scripts/coletor/temas.py")), [])
+
+    def test_a_lista_do_repo_segura_a_pr_que_o_minimo_deixaria_passar(self):
+        do_repo = ("scripts/coletor/temas.py",)
+        dados = dict(pr(), sensiveis_do_repo=do_repo)
+        self.assertIn("mexe em arquivo protegido: scripts/coletor/temas.py", self.motivos(dados))
+
+    def test_lista_do_repo_ilegivel_segura_a_pr_e_diz_por_que(self):
+        travas = self.porta.travas(SLUG, bruto("docs/a.md"), ler_lista("{"))
+        self.assertEqual(len(travas), 1, travas)
+        self.assertIn(
+            "mexe em arquivo protegido: docs/a.md (.github/caminhos-sensiveis.json da base não se lê", travas[0]
+        )
 
     def test_lista_vazia_ou_cortada_nao_entra_na_fila(self):
         for nome, ruim in LISTAS_RUINS.items():

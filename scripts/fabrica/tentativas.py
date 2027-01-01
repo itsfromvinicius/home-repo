@@ -21,6 +21,7 @@ POR_PR = {
     d.MORTO: 1,
     d.NAO_GRAVADO: 1,
     d.SEM_COMMIT: 1,
+    d.CANCELADA: 1,
 }
 MESMA_CONTA = {d.MORTO: d.TEMPO}
 

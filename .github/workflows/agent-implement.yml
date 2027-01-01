@@ -223,6 +223,9 @@ jobs:
           name: ticket
           path: /tmp
 
+      - name: Seal the ticket
+        run: sudo install -m 644 /tmp/ticket.md /var/lib/fabrica-pedido.md
+
       - name: Build the ticket
         id: build
         env:
@@ -372,12 +375,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           HEAD_SHA: ${{ steps.receive.outputs.head }}
-        run: |
-          set -euo pipefail
-          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c core.hooksPath=/dev/null \
-            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push "https://github.com/${GH_REPO}.git" "${HEAD_SHA}:refs/heads/${BRANCH}"
+          BASE_REF: ${{ github.event.repository.default_branch }}
+        run: python3 -m scripts.fabrica.atualiza_git publicar-ramo
 
       - name: Open the pull request
         id: pr
@@ -413,7 +412,7 @@ jobs:
 
   finish:
     needs: [liberar, implement, publish]
-    if: always() && needs.liberar.outputs.liberado
+    if: always() && needs.liberar.result != 'skipped' && (needs.liberar.result != 'success' || needs.liberar.outputs.liberado)
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -457,7 +456,7 @@ jobs:
           if [ "$JOB_STATUS" = success ]; then
             python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" retirar agent:in-progress
           else
-            timeout 200 python3 -m scripts.fabrica.na_hora "$ISSUE_NUMBER" || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
+            python3 -m scripts.fabrica.partida || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
           fi
 
       - name: Report back on the ticket

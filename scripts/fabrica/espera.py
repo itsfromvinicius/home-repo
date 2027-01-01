@@ -62,7 +62,7 @@ def pendente(cliente, numero):
     if not parada:
         return None
     comentario, tentativa = destravar.ultimo(numero, cliente.todas(f"issues/{numero}/comments"))
-    achada = tentativa and recibo.ESPERA.search(comentario["body"])
+    achada = tentativa and recibo.MARCA_DA_ESPERA.search(comentario["body"])
     if not achada or destravar.retomada(cliente, numero, comentario):
         return None
     return parada, tentativa, int(achada[1])

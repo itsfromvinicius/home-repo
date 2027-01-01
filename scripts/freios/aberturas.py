@@ -90,18 +90,22 @@ def observar(comando, raiz):
         os.close(fd)
 
 
-def conferir(comando, raiz):
+def conferir(comando, raiz, cobre=navegador.coberto, aviso="tire de NAO_COBRE"):
     codigo, vistos = observar(comando, raiz)
     if not vistos:
         raise ValueError("a conferência não viu nenhum arquivo do repositório")
     fontes = {navegador.COMPILADO.sub(r"\1.py", nome) for nome in vistos}
-    achados = sorted(nome for nome in fontes if not navegador.coberto(nome))
+    achados = sorted(nome for nome in fontes if not cobre(nome))
     for nome in achados:
-        print(
-            f"os testes do navegador abriram {nome}: tire de NAO_COBRE, em scripts/freios/navegador.py", file=sys.stderr
-        )
+        print(f"os testes abriram {nome}: {aviso}, em scripts/freios/navegador.py", file=sys.stderr)
     return codigo or int(bool(achados))
 
 
+def main(argumentos):
+    if argumentos[:1] == ["--robo"]:
+        return conferir(argumentos[1:], navegador.RAIZ, navegador.do_robo, "ponha em DO_ROBO")
+    return conferir(argumentos, navegador.RAIZ)
+
+
 if __name__ == "__main__":
-    sys.exit(conferir(sys.argv[1:], navegador.RAIZ))
+    sys.exit(main(sys.argv[1:]))

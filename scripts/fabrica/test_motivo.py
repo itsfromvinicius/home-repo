@@ -223,7 +223,7 @@ class Conhecidos(Caso):
 
     def test_causa_que_ja_tem_conserto_nao_abre_outro(self):
         self.parar_com(PASTA)
-        with mock.patch.object(investigacao, "ja_existe", lambda *a: 33):
+        with mock.patch.object(investigacao, "iguais", lambda *a: iter([33])):
             self.escolher()
         self.assertEqual([], self.api.abertas)
         self.assertIn("#33", self.textos())

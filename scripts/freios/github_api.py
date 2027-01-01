@@ -4,9 +4,10 @@ import os
 import shutil
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 
-from scripts.freios import prova_da_fabrica, sim_herdado
+from scripts.freios import caminhos_do_repo, prova_da_fabrica, sim_herdado
 
 QUEM_REGISTRA = ("OWNER", "MEMBER", "COLLABORATOR")
 POR_PAGINA = 100
@@ -125,6 +126,18 @@ def ler_prova(cliente, numero, dados):
         raise
 
 
+def ler_sensiveis(cliente, base):
+    if not base:
+        return ()
+    try:
+        dados = cliente.pedir("GET", f"contents/{caminhos_do_repo.LISTA}?ref={urllib.parse.quote(base, safe='')}")
+    except ErroDoGitHub as erro:
+        if "respondeu 404 " in str(erro):
+            return ()
+        raise
+    return caminhos_do_repo.ler_resposta(dados)
+
+
 def ler_pr(cliente, numero):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
@@ -141,6 +154,7 @@ def ler_pr(cliente, numero):
         "criada": pr.get("created_at"),
         "base": (pr.get("base") or {}).get("ref"),
     }
+    dados["sensiveis_do_repo"] = ler_sensiveis(cliente, dados["base"])
     dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
     prova = ler_prova(cliente, numero, dados)
     if not prova and "herdado" in dados:

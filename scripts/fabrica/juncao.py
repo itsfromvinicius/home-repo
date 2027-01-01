@@ -5,6 +5,7 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import rigor
+from scripts.fabrica.atualiza_git import ajustes_extras
 from scripts.freios.github_api import Cliente, ler_pr, ler_prova
 from scripts.freios.registro_da_pr import (
     COMPLETA,
@@ -17,8 +18,6 @@ from scripts.freios.registro_da_pr import (
     risco_do_revisor,
 )
 from scripts.freios.registro_texto import igual, valores_de
-
-REVISOR = "junção da Fábrica"
 
 
 def estava_aprovado(dados, antes):
@@ -68,7 +67,7 @@ def publicar(ambiente, registros):
     )
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--publicar"]
     comando += ["--pr", ambiente["PR_NUMBER"], "--head", novo, "--autor", "agent-update-branch"]
-    comando += ["--revisor", f"{REVISOR} (execução {ambiente['GITHUB_RUN_ID']})"]
+    comando += ["--revisor", f"{rigor.REVISOR_DA_JUNCAO} (execução {ambiente['GITHUB_RUN_ID']})"]
     comando += ["--risco", risco_do_revisor(registros, antes)]
     comando += ["--muda-produto", herdado(pareceres, "Muda o produto")]
     comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa")]
@@ -88,6 +87,8 @@ def registrar(ambiente):
         return print("o commit anterior não estava aprovado: a junção segue para a revisão")
     if not so_a_juncao(cliente, antes, base, novo):
         return print("o commit novo não é só a junção da Fábrica: não herda a aprovação")
+    if ajustes_extras(antes, base, novo):
+        return print("a junção ajustou arquivo fora do conflito: segue para a revisão")
     prova = prova_herdada(cliente, numero, dados, antes)
     publicar(ambiente, dados["registros"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

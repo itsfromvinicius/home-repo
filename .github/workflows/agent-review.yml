@@ -446,7 +446,7 @@ jobs:
 
   finish:
     needs: [liberar, review, publish]
-    if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
+    if: always() && needs.liberar.result != 'skipped' && (needs.liberar.result != 'success' || needs.liberar.outputs.liberado)
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -474,6 +474,8 @@ jobs:
           PRONTA: ${{ needs.publish.outputs.pronta }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha || inputs.head }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' }}
+          CANCELADA: ${{ contains(needs.*.result, 'cancelled') }}
+          LIBERAR: ${{ needs.liberar.result }}
           BOT_TOKEN: ${{ github.token }}
           FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}

@@ -6,11 +6,12 @@ import subprocess
 import sys
 import tempfile
 from base64 import b64encode
-from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
 
+from scripts.fabrica import juntar_listas
 from scripts.fabrica.entrega import github_diferente
+from scripts.fabrica.porteiro import caminho_seguro
 
 
 class Recusa(RuntimeError):
@@ -60,11 +61,6 @@ def git(*args, env=None):
     return resultado.stdout.strip()
 
 
-def recente(head, agora):
-    segundos = int(git("show", "-s", "--format=%ct", head))
-    return agora.timestamp() - segundos < timedelta(minutes=30).total_seconds()
-
-
 def merge_limpo(head, base):
     return prever(head, base)[0]
 
@@ -75,17 +71,12 @@ def prever(head, base):
         return None, False
     if ancestral.returncode != 1:
         raise Recusa("git merge-base não confirmou a relação entre os commits")
-    resultado = rodar("merge-tree", "--write-tree", head, base)
-    if resultado.returncode == 1:
-        arvore = resultado.stdout.partition("\n")[0]
-        if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", arvore):
-            raise Recusa("git merge-tree não informou a árvore do conflito")
-        return False, github_diferente(base, arvore)
-    if resultado.returncode != 0:
-        raise Recusa("git merge-tree falhou sem produzir conflito")
+    limpa, arvore, conflitos = juncao_automatica(head, base)
+    if not limpa:
+        return False, citar(em_github(conflitos)) or False
     novo = git(
         "commit-tree",
-        resultado.stdout.strip(),
+        arvore,
         "-p",
         head,
         "-p",
@@ -97,11 +88,50 @@ def prever(head, base):
     return novo, False
 
 
+def juncao_automatica(head, base):
+    resultado = rodar("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", head, base)
+    if resultado.returncode not in (0, 1):
+        raise Recusa("git merge-tree falhou sem produzir conflito")
+    arvore, *conflitos = resultado.stdout.split("\0")
+    if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", arvore):
+        raise Recusa("git merge-tree não informou a árvore do conflito")
+    return resultado.returncode == 0, arvore, [nome for nome in conflitos if nome]
+
+
+def em_github(caminhos):
+    return [nome for nome in caminhos if nome.split("/")[0] == ".github"]
+
+
+def ajustes_extras(head, base, novo):
+    _, automatica, conflitos = juncao_automatica(head, base)
+    mudados = lista_z("diff", "--name-only", "--no-renames", "--no-ext-diff", automatica, novo)
+    return sorted(set(mudados) - set(conflitos))
+
+
+def ajustaveis(head, base, conflitos):
+    modos = {}
+    for item in lista_z("ls-files", "-s"):
+        dados, caminho = item.split("\t", 1)
+        modos[caminho] = dict.fromkeys(("2", "3"), dados.split()[0])
+    da_pr = lista_z("diff", "--name-only", "--no-renames", f"{base}...{head}")
+    livres = (nome for nome in da_pr if nome not in conflitos)
+    return [nome for nome in livres if not motivo_nao_gravavel(nome, modos.get(nome, {}))]
+
+
+def liberados(estado):
+    return estado["conflitos"] + estado["ajustaveis"]
+
+
 def conferir(head, base, novo):
     if git("show", "-s", "--format=%P", novo) != f"{head} {base}":
         raise Recusa("o resultado não é um único merge do head com a principal")
-    if github_diferente(base, novo):
-        raise Recusa(".github não ficou idêntica à branch principal")
+    _, automatica, conflitos = juncao_automatica(head, base)
+    if vedados := em_github(conflitos):
+        raise Recusa(f"conflito dentro de `.github`: {citar(vedados)}")
+    if github_diferente(automatica, novo):
+        raise Recusa(".github não ficou idêntica à junção automática do git")
+    if github_diferente(base, novo) and not github_diferente(git("merge-base", head, base), head):
+        raise Recusa("a PR não muda .github, mas a junção mudou")
     diff = git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, novo)
     if MARCAS.search(diff):
         raise Recusa("o merge deixou marcadores de conflito nas linhas da PR")
@@ -140,7 +170,7 @@ def abrir_pasta_do_agente(estado):
     git("-C", str(pasta), "init", "-q")
     git("-C", str(pasta), "commit", "-q", "--allow-empty", "-m", "base", env={**os.environ, **IDENTIDADE})
     (pasta / "package.json").write_text("{}\n", encoding="utf-8")
-    travar(pasta / "pr", estado["conflitos"])
+    travar(pasta / "pr", liberados(estado))
 
 
 def retrato(pasta):
@@ -170,11 +200,11 @@ def ler_arquivo_comum(caminho, nome):
 
 def resolucoes(estado):
     pasta = Path(estado["pasta_do_agente"]) / "pr"
-    antes, depois, conflitos = estado["retrato"], retrato(pasta), estado["conflitos"]
+    antes, depois, abertos = estado["retrato"], retrato(pasta), liberados(estado)
     mudados = {nome for nome in antes.keys() | depois.keys() if antes.get(nome) != depois.get(nome)}
-    if fora := sorted(mudados - set(conflitos)):
+    if fora := sorted(mudados - set(abertos)):
         raise Recusa(f"o agente mudou arquivo fora do conflito: {citar(fora)}")
-    for nome in conflitos:
+    for nome in abertos:
         dados = ler_arquivo_comum(pasta / nome, nome)
         if depois[nome][0] != antes[nome][0]:
             raise Recusa(f"o agente mudou o modo do arquivo em conflito: `{nome}`")
@@ -226,7 +256,7 @@ def preparar_merge(head, base, mensagem):
 
 
 def citar(caminhos):
-    return ", ".join(f"`{caminho}`" for caminho in caminhos)
+    return ", ".join(f"`{caminho_seguro(caminho)}`" for caminho in caminhos)
 
 
 def entregar(comentario, empurrar_merge):
@@ -248,8 +278,13 @@ def iniciar():
         return entregar(aviso, True)
     if os.environ.get("FABRICA_ATUALIZA") != "tudo":
         raise Recusa(f"o conflito em {citar(conflitos)} só é resolvido no modo tudo")
+    if juntar_listas.juntar(conflitos):
+        git("commit", "-qm", mensagem, env={**os.environ, **IDENTIDADE})
+        aviso = f"`agent:update-branch`: `origin/{ref}` juntada por script, sem LLM: listas em {citar(conflitos)}."
+        return entregar(aviso, True)
     conferir_gravaveis(conflitos)
-    return dict(head=head, base=base, conflitos=conflitos, mensagem=mensagem)
+    extras = ajustaveis(head, base, conflitos)
+    return dict(head=head, base=base, conflitos=conflitos, ajustaveis=extras, mensagem=mensagem)
 
 
 def preparar():
@@ -267,10 +302,12 @@ def juntar():
     comentario = ler_arquivo_comum(entrega / "comment.md", "comment.md").decode("utf-8", "replace")
     if ler_arquivo_comum(entrega / "should_push.txt", "should_push.txt") != b"true":
         return entregar(comentario, False)
-    for numero, nome in enumerate(estado["conflitos"]):
+    for numero, nome in enumerate(liberados(estado)):
         dados = ler_arquivo_comum(entrega / "resolvidos" / str(numero), nome)
         if b"\0" in dados:
             raise Recusa(f"a resolução é binária: `{nome}`")
+        if nome in estado["ajustaveis"] and dados == Path(nome).read_bytes():
+            continue
         modo = "100755" if os.stat(nome).st_mode & stat.S_IXUSR else "100644"
         Path(nome).write_bytes(dados)
         blob = git("hash-object", "-w", "--no-filters", "--", nome)
@@ -280,7 +317,47 @@ def juntar():
     entregar(comentario, True)
 
 
+def endereco(repo):
+    return f"https://github.com/{repo}.git"
+
+
+def autorizacao(token):
+    auth = b64encode(f"x-access-token:{token}".encode()).decode()
+    return "-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {auth}"
+
+
+def juntada(url, head, principal, token):
+    if rodar(*autorizacao(token), "fetch", "--no-tags", url, f"refs/heads/{principal}").returncode:
+        raise Recusa("git fetch falhou")
+    novo = prever(head, git("rev-parse", "FETCH_HEAD"))[0]
+    if novo is False:
+        print("::warning::Há conflito com a principal; o ramo sobe como está, para o atualizador.")
+    return novo or head
+
+
+def subir(url, commit, ramo, token):
+    resultado = rodar(*autorizacao(token), "push", url, f"{commit}:refs/heads/{ramo}")
+    print(resultado.stderr, file=sys.stderr)
+    return resultado.returncode == 0
+
+
+def publicar_ramo(destino, head, principal, token):
+    url, ramo = destino
+    try:
+        novo = juntada(url, head, principal, token)
+    except (Recusa, subprocess.CalledProcessError) as erro:
+        print(f"::warning::Não juntei a principal antes de abrir a PR: {erro}")
+        novo = head
+    if novo != head and subir(url, novo, ramo, token):
+        return
+    if not subir(url, head, ramo, token):
+        raise Recusa("git push falhou")
+
+
 def main(acao):
+    if acao == "publicar-ramo":
+        ramo, head, principal, token = (os.environ[nome] for nome in ("BRANCH", "HEAD_SHA", "BASE_REF", "GH_TOKEN"))
+        return publicar_ramo((endereco(os.environ["GH_REPO"]), ramo), head, principal, token)
     try:
         if acao == "preparar":
             print(json.dumps(preparar()))
@@ -303,7 +380,6 @@ def empurrar(destino, head, novo, token):
     url, ramo = destino
     if remoto(url, ramo) != head:
         raise RamoAndou("Branch advanced during update-branch run.")
-    auth = b64encode(f"x-access-token:{token}".encode()).decode()
     with tempfile.TemporaryDirectory() as pasta:
         hook = Path(pasta) / "pre-push"
         hook.write_text(TRAVA, encoding="utf-8")
@@ -311,8 +387,7 @@ def empurrar(destino, head, novo, token):
         git(
             "-c",
             f"core.hooksPath={pasta}",
-            "-c",
-            f"http.https://github.com/.extraheader=AUTHORIZATION: basic {auth}",
+            *autorizacao(token),
             "push",
             "--porcelain",
             url,

@@ -40,13 +40,13 @@ flowchart TB
   F --> S{"Revisor consertou algo sério, ou falta o fecho ou a prova?"}
   S -- "não" --> G
   S -- "sim" --> R
-  R --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
+  R --> W{"Sobrou achado?"}
+  W -- "não" --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
   T -- "não" --> C["agent:blocked: chief completa o teste"]:::stop
-  T -- "sim, ou só texto, ou conserto" --> W{"Sobrou achado?"}
-  W -- "não: CLEAN, com os commits do revisor no registro" --> G
+  T -- "sim, ou só mudou texto ou teste: CLEAN, com os commits do revisor no registro" --> G
   W -- "sim" --> F2["2º e último conserto do implement-pr, sem nova leitura (Sonnet 5.6)"]:::run
   F2 -- "fechou com a prova pedida" --> G
-  F2 -- "falta a prova ou o fecho" --> C
+  F2 -- "falta a prova ou o fecho, ou o revisor deixou código sem teste" --> C
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -70,6 +70,7 @@ flowchart TB
   E -- "comum" --> M["Mesclada"]:::ok
   E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
   E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
+  E -- "perigoso, só falta o sim para adiar a prova" --> N
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
   S --> T["A Fábrica retira a etiqueta"]:::ok
   T --> G{"Checks verdes?"}
@@ -83,11 +84,34 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
+Prova que só cabe depois do merge, em arquivo perigoso, pede o sim. Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente, a PR fica com o chief.
+
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
+
+### 1D. Quem espera uma issue
+
+```mermaid
+flowchart TB
+  B["Outro item depende desta issue, na fila ou na espera por conserto"]:::wait --> F{"A issue fechou?"}
+  F -- "sim" --> S["Segue o caminho de sempre"]:::ok
+  F -- "não" --> P{"PR da própria Fábrica desta issue na main?"}
+  P -- "não" --> W["Continua esperando"]:::wait
+  P -- "sim" --> C{"A mais recente declara Entrega: falta só a prova, sem reabertura depois?"}
+  C -- "sim" --> L["Quem depende é liberado; a issue continua aberta, com a prova que falta"]:::ok
+  C -- "não, ou na dúvida" --> M["Continua esperando, com o motivo escrito na issue que espera"]:::wait
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+```
+
+Quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo ausente ou dois valores não liberam. As dependências da spec continuam conferidas contra o plano, e quem dá o sim na mescla não muda.
 
 ## 2. Quando uma execução falha
 
 A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
+
+Quando o primeiro job (`liberar`) do implement, implement-pr, review ou update-branch falha ou é cancelado, antes ou depois de trocar a etiqueta, o job `finish` (no update-branch, o job `partida`) roda `scripts/fabrica/partida.py`, que põe `agent:in-progress` e passa pela mesma leitura. Não mexe se o pedido foi refeito depois desta execução. A falha só no job `chaves` fica fora.
+
+Execução cancelada repete uma vez; a segunda segue o quadro 2C. Se um commit mais novo a substituiu, é ignorada: a reserva sai e nada repete. No update-branch, cancelamento depois da reserva também vai para o job `partida`. A repetição dele devolve `agent:update-branch`, e a varredura do `agent-promote-behind` (a cada 30 min) o dispara se `FABRICA_ATUALIZA` for `tudo`; em `limpas`, ela só junta o que não tem conflito.
 
 ### 2A. A issue no implement
 
@@ -96,7 +120,7 @@ flowchart TB
   I["implement terminou (Sonnet 5.6)"]:::run --> R{"Como terminou?"}
   R -- "fez commit" --> P["Abre a PR"]:::ok
   R -- "a main já tem o conserto" --> T["Testa na main e fecha a issue"]:::ok
-  R -- "rede, tempo ou máquina" --> V["agent:queued, com hora se precisar"]:::wait
+  R -- "rede, tempo, máquina ou cancelamento" --> V["agent:queued, com hora se precisar"]:::wait
   R -- "cota do modelo" --> V
   R -- "sem commit" --> M{"O campo Sem commit se confirma?"}
   M -- "outra PR" --> E["Sai da vaga e espera a PR"]:::wait
@@ -107,6 +131,8 @@ flowchart TB
   M -- "falta decisão" --> N
   M -- "sem campo ou não se confirma" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
+  R -- "mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  F -- "crew.py sim publica o mesmo commit" --> P
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   R -- "limite ou impedimento" --> C["agent:blocked: chief"]:::stop
   V -- "chegou a hora e há vaga" --> I
@@ -126,12 +152,15 @@ flowchart TB
 ```mermaid
 flowchart TB
   B["A execução falhou"]:::wait --> D{"O job final lê a causa"}
-  D -- "rede, tempo ou máquina" --> R["Repete uma vez; agent:queued se precisar esperar"]:::wait
+  D -- "rede, tempo, máquina ou cancelamento" --> R["Repete uma vez; agent:queued se precisar esperar"]:::wait
+  D -- "cancelada e com commit mais novo" --> O["Ignorada: solta a reserva"]:::ok
   D -- "cota do modelo" --> R
   D -- "a branch ficou para trás" --> U["Atualiza a branch"]:::wait
   R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
   U --> V
   D -- "decisão do dono" --> N["needs-a-human"]:::dono
+  D -- "a review ou o implement-pr mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  F -- "crew.py sim atualiza o ramo com o mesmo commit" --> V
   D -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   D -- "limite, impedimento ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
@@ -141,6 +170,8 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
+A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). Vale também para os consertos da review; em PR em rascunho, ela segue para `agent:blocked`. O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
+
 ### 2C. Erro novo: investigação e conserto direto
 
 ```mermaid
@@ -149,13 +180,19 @@ flowchart TB
   M["Teste quebrado na main: abre uma issue de parada"]:::wait --> J
   P -- "sim" --> C["agent:blocked: chief"]:::stop
   P -- "não" --> J{"Essa chave já tem conserto?"}
-  J -- "sim" --> C
+  J -- "sim, aberto" --> E["agent:in-progress + fabrica:espera-conserto, com o número do conserto"]:::wait
+  J -- "sim, entrou na main, e este item esperou por ele" --> O["needs-a-human: o dono é chamado com a causa"]:::dono
+  J -- "sim, fechado, e este item não esperou por ele" --> C
   J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
   L -- "não reproduziu, a main já corrigiu, ou sem resposta em 6 h" --> C
   L -- "check, regra, conserto ou caminho novo" --> N["Issue nova com agent:implement"]:::ok
   L -- "problema maior" --> G["Issue nova com o tamanho: chief"]:::stop
   L -- "decisão do dono" --> D["needs-a-human com a pergunta"]:::dono
-  N --> C
+  N --> E
+  G --> E
+  E -- "a PR do conserto entrou na main" --> V["Volta à fila ou à etapa da PR e segue o caminho normal"]:::ok
+  E -- "o conserto fechou sem entrar" --> L
+  V -- "a mesma falha de novo" --> O
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -163,7 +200,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-A issue que parou fica com o chief até o conserto entrar; ela não volta sozinha à fila. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
+Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. O conserto ainda aberto em que falta só a prova (quadro 1D) também conta como entrado: ninguém volta a esperar por ele, e a main que quebra de novo abre outra parada. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 
@@ -175,13 +212,17 @@ flowchart TB
   P["agent:prototype"]:::run --> I["prototype monta o protótipo (Opus 5.6)"]:::run
   B["agent:benchmark"]:::run --> J["benchmark mede (Opus 5.6)"]:::run
   S["agent:spec"]:::run --> Z["spec redige (Opus 5.6)"]:::run
-  T["agent:implement-spec"]:::run --> W["tickets divide o documento em tarefas (modelo padrão do Claude Code)"]:::run
+  T["agent:implement-spec"]:::run --> W["tickets divide o documento ou a issue comum em tarefas (Opus 5.6)"]:::run
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+As etiquetas explore, triage, research, prototype e benchmark entram por um fluxo só, o `agent-etiqueta`. Outra etiqueta não inicia etapa. Spec e implement-spec continuam em fluxos próprios: cada uma tem permissões e fila por issue próprias, e o fluxo único teria de somar as permissões de todas.
+
+`agent:implement-spec` aceita a spec nascida de um mapa e a issue comum do dono ou da conta da Fábrica, com pedido e critérios de pronto. Nos dois casos o dono confirma a versão antes. Na issue comum, se falta decisão, a Fábrica pergunta nela e põe `needs-a-human`. Ver [a divisão](agents/divisao-da-spec.md).
 
 Sem cota do modelo, a etapa espera em `agent:explore-queued`, `agent:triage-queued`, `agent:research-queued`, `agent:prototype-queued` ou `agent:benchmark-queued`. Se falhar por outro motivo, fica `agent:blocked` para o chief.
 
@@ -192,11 +233,18 @@ flowchart TB
   A["Outra PR entrou na main"]:::ok --> B{"As duas mexeram nas mesmas linhas?"}
   B -- "não" --> J["Nada a resolver"]:::ok
   B -- "sim" --> T["agent:update-branch na hora"]:::run
-  T --> C["update-branch junta as duas versões (Sonnet 5.6)"]:::run
-  C -- "juntou" --> V{"O commit anterior era CLEAN?"}
+  T --> S{"São listas em que os dois só acrescentaram?"}
+  S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
+  S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
+  C -- "juntou" --> X{"Ajustou arquivo sem conflito?"}
+  X -- "não" --> V{"O commit anterior era CLEAN?"}
+  X -- "sim" --> R
   V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
   V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
-  C -- "não conseguiu" --> K["agent:blocked, com o motivo escrito"]:::stop
+  M -- "check vermelho" --> F["agent:implement"]:::run
+  C -- "regras opostas de produto" --> N["needs-a-human, com uma pergunta"]:::dono
+  C -- "não conseguiu" --> D["O diagnóstico lê a execução"]:::run
+  D -- "não resolveu" --> K["agent:blocked, com o motivo escrito"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -204,7 +252,11 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-Ramo de fora da Fábrica espera 30 minutos sem commit antes da atualização.
+O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
+
+PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
+
+PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
 
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
@@ -228,7 +280,8 @@ flowchart TB
   L -- "conflito" --> U["agent:update-branch"]:::run
   U -- "resolvido" --> R
   U -- "resolvido sobre CLEAN" --> L
-  U -- "não conseguiu" --> B
+  U -- "não conseguiu: o diagnóstico lê" --> I
+  U -- "regras opostas de produto" --> N
   L -- "falta o sim" --> N
   L -- "tudo certo" --> M["Mesclada"]:::ok
   N -- "sim" --> M
@@ -246,16 +299,12 @@ flowchart TB
 | `agent-implement` | Escreve o código da issue | Sonnet 5.6 |
 | `agent-review` | Revisa a PR | Opus 5.6 |
 | `agent-implement-pr` | Conserta a PR | Sonnet 5.6 |
-| `agent-update-branch` | Resolve o conflito | Sonnet 5.6 |
+| `agent-update-branch` | Resolve o conflito | Opus 5.6 |
 | `agent-destrava` | Diagnostica o sem commit e o erro novo, abre o conserto e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
 | `agent-etapa` | Miolo comum das etapas por etiqueta | Sonnet 5.6 (esforço low) no explore, Opus 5.6 nas outras |
-| `agent-explore` | Explora os tickets | Sonnet 5.6, esforço low |
-| `agent-research` | Pesquisa | Opus 5.6 |
-| `agent-triage` | Separa o pedido | Opus 5.6 |
-| `agent-prototype` | Monta o protótipo | Opus 5.6 |
-| `agent-benchmark` | Mede | Opus 5.6 |
+| `agent-etiqueta` | Recebe a etiqueta da issue e chama o `agent-etapa` | código |
 | `agent-spec` | Redige a spec | Opus 5.6 |
-| `agent-tickets` | Divide a spec em tickets | modelo padrão do Claude Code |
+| `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
 | `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
 | `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |

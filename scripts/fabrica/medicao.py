@@ -1,8 +1,11 @@
 import datetime as dt
 import json
 import math
+from collections.abc import Callable
+from typing import NamedTuple
 from urllib.parse import quote
 
+from scripts.fabrica import custo_por_tarefa, fluxo_das_etapas
 from scripts.freios.instalar import Falha, rodar
 
 FORMATO = "%Y-%m-%dT%H:%M:%SZ"
@@ -65,9 +68,10 @@ def trabalhos_da_execucao(ler, repo, execucao):
 
 def trabalhos_sem_copias(itens, execucao):
     vistos = {}
+    etapa = fluxo_das_etapas.etapa_da(execucao)
     for item in sorted(itens, key=lambda um: um.get("run_attempt") or 1):
         chave = (item["name"], item.get("started_at"), item.get("completed_at"))
-        passo = f"{item.get('workflow_name') or execucao['name']} / {item['name']}"
+        passo = f"{etapa or item.get('workflow_name') or execucao['name']} / {item['name']}"
         vistos.setdefault(chave, {**item, "passo": passo})
     return list(vistos.values())
 
@@ -87,8 +91,7 @@ def somar(trabalhos):
     }
 
 
-def maquinas(ler, repo, desde, ate):
-    execucoes = [um for um in execucoes_do_periodo(ler, repo, desde, ate) if um.get("conclusion") != "skipped"]
+def maquinas(ler, repo, execucoes):
     todos = [item for um in execucoes for item in trabalhos_da_execucao(ler, repo, um)]
     usados = [um for um in todos if usou_maquina(um)]
     passos = {}
@@ -148,12 +151,31 @@ def entregas(ler, repo, desde, ate):
     }
 
 
-def medir(repo, desde, ate, ler=ler_do_github):
+def cota_dos_mapas(desde, ate):
+    from scripts import crew
+
+    return crew.module("crew_cota_mapas").no_periodo(desde, ate)
+
+
+class Fontes(NamedTuple):
+    ler: Callable = ler_do_github
+    baixar: Callable = custo_por_tarefa.baixar_do_github
+    mapas: Callable = cota_dos_mapas
+
+
+DO_GITHUB = Fontes()
+
+
+def medir(repo, desde, ate, fontes=DO_GITHUB):
+    ler = fontes.ler
     if ate <= desde:
         raise Falha("o fim do período precisa vir depois do começo")
     medida = {"repo": repo, "desde": desde.strftime(FORMATO), "ate": ate.strftime(FORMATO)}
     medida.update(entregas(ler, repo, desde, ate))
-    medida.update(maquinas(ler, repo, desde, ate))
+    execucoes = [um for um in execucoes_do_periodo(ler, repo, desde, ate) if um.get("conclusion") != "skipped"]
+    medida.update(maquinas(ler, repo, execucoes))
+    medida["tarefas"] = custo_por_tarefa.por_tarefa(fontes, repo, medida["desde"], execucoes)
+    medida["mapas"] = fontes.mapas(desde, ate)
     total = medida["mescladas"]
     medida["trabalhos_por_pr"] = medida["trabalhos"] / total if total else None
     medida["minutos_por_pr"] = medida["minutos"] / total if total else None
@@ -186,4 +208,5 @@ def texto(medida):
     if medida["sem_terminar"]:
         linhas.append(f"Atenção: {medida['sem_terminar']} trabalhos ainda sem terminar; meça de novo depois.")
     passos = sorted(medida["passos"].items(), key=lambda item: (-item[1]["minutos"], item[0]))
-    return "\n".join(linhas + ["Por passo:"] + [linha_do_passo(nome, um) for nome, um in passos])
+    linhas += ["Por passo:"] + [linha_do_passo(nome, um) for nome, um in passos]
+    return "\n".join(linhas + custo_por_tarefa.linhas_do_texto(medida["tarefas"], medida["mapas"]))

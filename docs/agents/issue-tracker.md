@@ -51,7 +51,7 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 | `agent:review` | outro agente revisa a PR |
 | `agent:explore` | um agente lê as issues com ela e separa o que é fácil do que precisa de decisão |
 | `agent:spec` | gera uma spec a partir de um mapa concluído ([regras](spec-do-mapa.md)) |
-| `agent:implement-spec` | [Divide a spec confirmada](divisao-da-spec.md) em tarefas sem iniciar construção. A spec nunca leva `agent:implement`. |
+| `agent:implement-spec` | [Divide a spec ou a issue comum confirmada](divisao-da-spec.md) em tarefas sem iniciar construção. A spec nunca leva `agent:implement`. |
 | `agent:in-progress` | nada; um agente está trabalhando |
 | `agent:queued` | nada ainda; espera a vez |
 | `agent:blocked` | nada; a execução falhou, e o comentário diz como repetir |
@@ -61,3 +61,13 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 A PR leva uma etiqueta de estado só: pôr a nova retira a anterior. `needs-a-human` não conta como estado do robô.
 
 `ready-for-agent`, da triagem, não começa agente neste repositório.
+
+## Medir a suíte
+
+No `implement` e no `implement-pr`, `scripts/fabrica/espera_de_comando.py` recusa antes de começar um comando com muitos módulos de teste ou `sleep` longo; dentro de um laço, cada `sleep` conta dez vezes. Os limites ficam nesse arquivo.
+
+Issue cuja tarefa é medir os testes libera os dois com esta linha sozinha, no pedido:
+
+```
+Medir a suíte: sim
+```

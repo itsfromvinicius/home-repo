@@ -7,10 +7,12 @@ from pathlib import Path
 from urllib.parse import quote
 
 from scripts.fabrica import (
+    atualiza_aviso,
     decisao,
     destravar,
     entrada,
     espera,
+    espera_conserto,
     estado,
     investigacao,
     motivo,
@@ -81,7 +83,7 @@ def parada_a_diagnosticar(cliente, numero):
     parada = destravar.ler_parada(cliente, numero, estado.ATIVA)
     comentarios = cliente.todas(f"issues/{numero}/comments") if parada else []
     comentario, tentativa = destravar.ultimo(numero, comentarios)
-    if not tentativa or not tentativa.achado.travada:
+    if not tentativa or not tentativa.achado.travada or estado.ESPERA_CONSERTO in parada.etiquetas:
         return None
     if tentativa.head != parada.head or destravar.retomada(cliente, numero, comentario):
         return None
@@ -135,6 +137,8 @@ def preparar(cliente, parada, tentativa):
     if not pedido:
         return False
     log = d.ler(*tentativa.execucao.split(":")).log
+    if not log.strip():
+        log = atualiza_aviso.recusa_publicada(cliente.todas(f"issues/{parada.numero}/comments"))
     arquivos = {"pedido.md": pedido[0], "mudanca.diff": pedido[1], "log.txt": log[-ULTIMAS_LETRAS:]}
     arquivos |= {"caso.md": "Modo: sem commit\n", "anteriores.txt": "", "consertos.md": investigacao.lista(cliente)}
     if investigacao.pede(tentativa.achado):
@@ -146,11 +150,12 @@ def preparar(cliente, parada, tentativa):
 
 
 def escolher(contexto):
+    com_vaga = not destravar.sem_vaga_no_dia(contexto)
     cliente = contexto.cliente
     rota = f"issues?state=open&labels={quote(estado.ATIVA)}&sort=updated&direction=asc&per_page=100"
     for item in cliente.pedir("GET", rota):
         try:
-            if execucao := pedir_diagnostico(contexto, item["number"]):
+            if execucao := pedir_diagnostico(contexto, item["number"], com_vaga):
                 return item["number"], execucao
         except destravar.NAO_LIDA as erro:
             print(f"::warning::#{item['number']} não foi lida para diagnóstico: {erro}")
@@ -159,13 +164,16 @@ def escolher(contexto):
 
 def ja_pedido(comentarios, execucao):
     pedido = False
-    for marca, corpo in recibo.lidos(comentarios):
-        if marca[4] == execucao:
-            pedido = PEDIDO in corpo or (pedido and not recibo.ESPERA.search(corpo))
+    for comentario in comentarios:
+        if any(tipo == recibo.DESISTIU for tipo, _ in recibo.do_conserto([comentario])):
+            pedido = False
+        for marca, corpo in recibo.lidos([comentario]):
+            if marca[4] == execucao:
+                pedido = PEDIDO in corpo or (pedido and not recibo.MARCA_DA_ESPERA.search(corpo))
     return pedido
 
 
-def pedir_diagnostico(contexto, numero):
+def pedir_diagnostico(contexto, numero, com_vaga):
     cliente = contexto.cliente
     if espera.conferir(contexto, numero, INSTRUCAO):
         return None
@@ -177,20 +185,31 @@ def pedir_diagnostico(contexto, numero):
         return None
     if ja_consertada(contexto, (parada, tentativa)) or pelo_motivo(contexto, (parada, tentativa)):
         return None
-    if destravar.sem_vaga_no_dia(contexto) or not preparar(cliente, parada, tentativa):
+    if not com_vaga or not preparar(cliente, parada, tentativa):
         return None
     corpo = {"body": f"{comentario['body']}\n{PEDIDO}"}
     cliente.pedir("PATCH", f"issues/comments/{comentario['id']}", corpo)
     return tentativa.execucao
 
 
-def ja_consertada(contexto, alvo, causa=""):
-    tentativa = alvo[1]
+def ja_consertada(contexto, alvo, causa="", contado=""):
+    parada, tentativa = alvo
     if not investigacao.pede(tentativa.achado):
         return False
-    numero = investigacao.ja_existe(contexto.cliente, tentativa.achado.chave, causa)
-    if numero is None:
+    cliente, chave = contexto.cliente, tentativa.achado.chave
+    marcas = list(recibo.do_conserto(cliente.todas(f"issues/{parada.numero}/comments")))
+    desistidos = {numero for tipo, numero in marcas if tipo == recibo.DESISTIU}
+    achados = [n for n in investigacao.a_caminho(cliente, chave, causa) if n not in desistidos]
+    if achados:
+        espera_conserto.esperar(contexto, alvo, achados[0], contado or "Já há um conserto desta causa.")
+        return True
+    fechados = [n for n in investigacao.iguais(cliente, chave, causa) if n not in desistidos]
+    if not fechados:
         return False
+    if entrou := next((n for n in fechados if (recibo.ENTROU, n) in marcas), None):
+        destravar.chamar_dono(contexto, alvo, entrou, contado or f"Causa: `{chave}`.")
+        return True
+    numero = fechados[0]
     motivo = f"Não abro outro conserto: já há o conserto #{numero} para esta causa."
     ao_chief(contexto, alvo, motivo, f"Confira o #{numero}; se ele não resolveu, investigue a causa.")
     return True
@@ -304,7 +323,7 @@ def perguntar(contexto, parada, laudo, contado):
 
 def encaminhar(contexto, alvo, laudo):
     parada, tentativa = alvo
-    if ja_consertada(contexto, alvo, laudo["chave"]):
+    if ja_consertada(contexto, alvo, laudo["chave"], em_texto(laudo, tentativa)):
         return
     numero = investigacao.abrir(contexto.escrita, laudo, tentativa.achado.chave, parada.numero)
     maior = "maior" in laudo["destinos"]
@@ -313,8 +332,7 @@ def encaminhar(contexto, alvo, laudo):
     if "dono" in laudo["destinos"]:
         perguntar(contexto, parada, laudo, contado)
         return
-    acao = f"Leia o #{numero} e planeje." if maior else f"Quando o #{numero} entrar na main, libere esta parada."
-    ao_chief(contexto, alvo, contado, acao)
+    espera_conserto.esperar(contexto, alvo, numero, contado)
 
 
 def encerrar(contexto, parada, contado, prova):
@@ -416,6 +434,14 @@ def vigiar_a_main(contexto):
         print(f"::warning::a main não foi conferida: {erro}")
 
 
+def vigiar_os_consertos(contexto):
+    try:
+        for aviso in espera_conserto.vigiar(contexto):
+            print(f"::warning::{aviso}")
+    except destravar.NAO_LIDA as erro:
+        print(f"::warning::quem espera conserto não foi conferido: {erro}")
+
+
 def main(comando, ambiente):
     if comando == "anexar":
         numero, head = ambiente["NUMERO"], ambiente.get("HEAD_SHA", "")
@@ -425,6 +451,7 @@ def main(comando, ambiente):
     if comando == "escolher":
         contexto = do_ambiente(ambiente)
         vigiar_a_main(contexto)
+        vigiar_os_consertos(contexto)
         escolhida = escolher(contexto)
         if escolhida:
             with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

@@ -35,7 +35,7 @@ def vigiar(contexto):
         if issue["state"] == "open" and not issue["comments"]:
             anotar(contexto, issue["number"], achado, f"{execucao}:{vez}")
         return None
-    if investigacao.ja_existe(cliente, achado.chave, so_abertos=True):
+    if investigacao.a_caminho(cliente, achado.chave):
         return None
     return registrar(contexto, achado, f"{execucao}:{vez}")
 

@@ -136,3 +136,30 @@ it("takes the latest running total across the attempts of a resumed session", ()
   expect(cost(priced(0.5), line("retry", 1))).toBeUndefined();
   expect(cost(priced(0.5), priced(0))).toBeUndefined();
 });
+
+const use = (id: string, name: string, call = "a") =>
+  JSON.stringify({ type: "assistant", message: { id: call, content: [{ type: "tool_use", id, name }] } });
+const done = (id: string) =>
+  JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id }] } });
+
+it("adds up the time spent waiting for commands, counting parallel ones once", () => {
+  vi.useFakeTimers();
+  const save = vi.fn();
+  const read = observe(save);
+  const at = (seconds: number, text: string) => {
+    vi.setSystemTime(seconds * 1000);
+    read(text);
+  };
+  at(0, line("a", 1));
+  expect(save.mock.lastCall?.[0].espera_ms).toBe(0);
+  at(10, use("one", "Bash"));
+  at(20, use("two", "Bash"));
+  at(30, done("one"));
+  at(40, done("two"));
+  at(50, use("read", "Read"));
+  at(90, done("read"));
+  at(100, use("three", "Bash", "b"));
+  at(105, done("three"));
+  expect(save.mock.lastCall?.[0].espera_ms).toBe(35_000);
+  vi.useRealTimers();
+});

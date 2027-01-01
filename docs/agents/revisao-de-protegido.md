@@ -74,12 +74,13 @@ Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa
 Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. Depois do push do `agent-update-branch`, `juncao.py` registra o CLEAN do commit novo, com o revisor `junção da Fábrica (execução N)`, só quando:
 
 - o commit anterior estava CLEAN (e, em arquivo de `DA_FABRICA`, de revisor independente);
-- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head.
+- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head;
+- nenhum arquivo sem conflito difere da junção que o git faz sozinho. Ajuste ali ninguém leu: a PR segue para revisão.
 
 Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
 
 - **Quando o revisor volta:** conserto sério do revisor, recusa do robô, resposta ou teste que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
-- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda.
+- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda; se ela ainda tinha achado, o registro sai e a parada vem depois do último conserto.
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
@@ -93,7 +94,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
   - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head (ou só com commits do revisor depois do que ela leu) e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
   - **Só declarado no parecer:** execução dos comandos, resultados citados e suficiência das provas.
   - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, exige o sim do dono.
-  - PR que altera `.github/workflows/` ou `.github/actions/` não usa a marca: segue com prova no corpo.
+  - PR que altera `.github/workflows/` ou `.github/actions/` só usa a marca se a execução citada foi `workflow_dispatch` na `main`, porque o YAML é o da principal. Vale para a revisão, o conserto conferido e a junção. Execução `pull_request` roda o YAML proposto: segue com prova no corpo. O sim do dono continua exigido.
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` espera o sim do dono como as outras travas. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 

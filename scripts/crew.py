@@ -944,7 +944,7 @@ def main():
     s.add_argument("--login-mudou", metavar="MOTIVO", help="with --para dono: the login the Time already has changed (expired, revoked, replaced), so the ask is not blocked by the \"já existe\" brake; the reason is recorded in the decision")
     s.add_argument("--worker", help="default: this pane's worker")
     s.add_argument("--repo", help="for a decision the chief itself needs, with no worker: the repo (or `geral`) it is about")
-    module("crew_decisoes").argumentos(s)
+    module("crew_slide").argumentos(s)
     s.set_defaults(fn=lambda a: module("crew_conversa").ask(a))
     s = sub.add_parser("answer", help="answer a decision")
     s.add_argument("id")

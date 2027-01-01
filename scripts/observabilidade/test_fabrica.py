@@ -116,6 +116,21 @@ class Medida(unittest.TestCase):
         outro = fabrica.medir({**ENV, "GITHUB_RUN_ATTEMPT": "3"}, JOB, dados, FIM)
         self.assertNotEqual(e["id"], fabrica.importar(bytes(32), "repo", outro)["id"])
 
+    def test_espera_por_comando_vai_ao_resumo_da_execucao(self):
+        casos = (({"espera_ms": 575_000}, "9 min 35 s"), ({"espera_ms": 0}, "0 min 0 s"), ({}, "sem leitura"))
+        for dados, esperado in casos:
+            with tempfile.TemporaryDirectory() as pasta:
+                resumo = Path(pasta) / "resumo.md"
+                (Path(pasta) / "contagens.json").write_text(json.dumps(dados), encoding="utf-8")
+                env = {**ENV, "RUNNER_TEMP": pasta, "GITHUB_OUTPUT": str(Path(pasta) / "saida")}
+                env["GITHUB_STEP_SUMMARY"] = str(resumo)
+                with mock.patch.object(fabrica, "job_atual", return_value={}):
+                    fabrica.main(env)
+                self.assertEqual(f"Tempo esperando comando: {esperado}\n", resumo.read_text(encoding="utf-8"))
+        registro = fabrica.medir(ENV, JOB, {"espera_ms": 575_000}, FIM)
+        evento = contrato.validar(fabrica.importar(bytes(32), "repo", registro))
+        self.assertEqual(575_000, evento["metricas"]["espera_ms"])
+
     def test_custo_de_tabela_ausente_nunca_vira_zero(self):
         for valor in (None, 0, -1, 1.5, "12", True, 2**53):
             registro = fabrica.medir(ENV, JOB, {"tabela_microusd": valor}, FIM)
@@ -145,11 +160,12 @@ class Medida(unittest.TestCase):
     def test_cinco_etapas_publicam_sem_tornar_a_medicao_obrigatoria(self):
         raiz = Path(__file__).resolve().parents[2] / ".github/workflows"
         for etapa, (_, nome) in fabrica.ETAPAS.items():
-            texto = (raiz / f"agent-{etapa}.yml").read_text(encoding="utf-8")
             if etapa == "explore":
-                for entrada in (texto, (raiz / "agent-research.yml").read_text(encoding="utf-8")):
-                    self.assertIn("uses: ./.github/workflows/agent-etapa.yml", entrada)
+                roteador = (raiz / "agent-etiqueta.yml").read_text(encoding="utf-8")
+                self.assertIn("uses: ./.github/workflows/agent-etapa.yml", roteador)
                 texto = (raiz / "agent-etapa.yml").read_text(encoding="utf-8")
+            else:
+                texto = (raiz / f"agent-{etapa}.yml").read_text(encoding="utf-8")
             agente = texto.split(f"\n  {etapa}:\n")[1].split("\n  publish:")[0].split("\n  apply:")[0]
             self.assertIn(f"- name: {nome}", agente)
             self.assertIn("FABRICA_MEDIDA:", agente)

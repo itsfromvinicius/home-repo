@@ -2,17 +2,16 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
 from itertools import product
 from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import atualiza_aviso, espera_sim, estado, paradas
+from scripts.fabrica import atualiza_aviso, atualiza_falha, espera_sim, estado, paradas
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.atualiza_espera import OCUPADA, TRAVADA, etiquetas, impedimento, ler_com_calma, novo_folego
 from scripts.fabrica.entrega import limpar_texto
-from scripts.fabrica.porteiro import RAMO, da_pr
+from scripts.fabrica.porteiro import da_pr
 from scripts.fabrica.rodadas import do_numero
 from scripts.freios.github_api import Cliente, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
@@ -94,10 +93,9 @@ class GitHub:
         return dados["permission"] in PERMISSOES
 
 
-def preparar(cliente, agora=None, conflitos=True):
+def preparar(cliente, conflitos=True):
     prs = cliente.listar()
     base = cliente.principal()
-    agora = agora or datetime.now(timezone.utc)
     fila, folego = [], novo_folego()
     for item in prs:
         n = item["number"]
@@ -106,7 +104,7 @@ def preparar(cliente, agora=None, conflitos=True):
             pular(n, motivo)
             continue
         try:
-            plano = planejar(cliente, n, (base, agora), folego)
+            plano = planejar(cliente, n, base, folego)
         except (arvore.Recusa, subprocess.CalledProcessError) as erro:
             print(f"::warning::#{n} não foi preparada: {erro}")
             continue
@@ -115,20 +113,17 @@ def preparar(cliente, agora=None, conflitos=True):
     return fila
 
 
-def planejar(cliente, numero, momento, folego):
+def planejar(cliente, numero, base, folego):
     pr, detalhe = ler_com_calma(cliente, numero, folego)
-    return atualiza_aviso.resolvido(pr, detalhe) or planejar_merge(cliente, pr, detalhe, momento)
+    return atualiza_aviso.resolvido(pr, detalhe) or planejar_merge(cliente, pr, detalhe, base)
 
 
-def planejar_merge(cliente, pr, detalhe, momento):
-    numero, (base, agora) = pr["number"], momento
+def planejar_merge(cliente, pr, detalhe, base):
+    numero = pr["number"]
     if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
         return pular(numero, motivo)
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
-    sem_espera = ROTULO in etiquetas(pr) or RAMO.fullmatch(pr["head"]["ref"])
-    if not sem_espera and arvore.recente(head, agora):
-        return pular(numero, "o último commit do ramo tem menos de 30 minutos")
     novo, manual = arvore.prever(head, base)
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
@@ -242,7 +237,7 @@ def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     cliente.tomar(numero, head)
     novo, manual = arvore.prever(head, base)
     if manual:
-        return pular(numero, "o conflito exige atualização manual de .github pelo chief")
+        return pular(numero, f"conflito dentro de `.github`: {manual}; o chief deve juntar à mão")
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
     if novo and detalhe["reviewDecision"] == "APPROVED":
@@ -404,7 +399,7 @@ def bloquear(numero, head, base):
         anterior = atualiza_aviso.bloqueio_a_devolver(cliente.todas(f"issues/{numero}/comments"))
         return atualiza_aviso.devolver_bloqueio(gh, pr, anterior) or estado.soltar(gh, pr)
     alvo = paradas.Alvo(cliente, numero, head, gh)
-    atualiza_aviso.marcar_falha(alvo, pr, marca(head, base))
+    atualiza_falha.marcar(alvo, pr, marca(head, base))
 
 
 def cancelar_enviados(cliente, enviados):
