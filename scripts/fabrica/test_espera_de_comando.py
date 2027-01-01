@@ -67,6 +67,7 @@ NAS_BORDAS = (
     "sleep 1d",
     "sleep inf",
     "bash -lc 'sleep 300'",
+    "bash -x -c 'sleep 300' nome",
     "true && sleep 300 || true",
     f"python3 -m unittest {NO_LIMITE} scripts.a.test_extra",
     "python3 -m unittest scripts.a.test_b; python3 -m unittest " + NO_LIMITE,
