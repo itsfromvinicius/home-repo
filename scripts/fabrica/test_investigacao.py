@@ -118,6 +118,15 @@ class Espera(Caso):
         self.assertIn("Execução 54:1", (dossie / "anteriores.txt").read_text(encoding="utf-8"))
         self.assertIn("Segunda vez da mesma falha: sim", (dossie / "caso.md").read_text(encoding="utf-8"))
 
+    def test_limite_com_falhas_diferentes_vai_ao_chief_sem_investigar(self):
+        antes = tentativas.Tentativa(7, HEAD, REDE._replace(chave="cota"), "54:1")
+        self.achado = REDE
+        self.api = Repo(True, "agent-review.yml")
+        self.api.comentarios = [dict(body=tentativas.recibo(antes), user={"login": recibo.BOT}, id=0)]
+        self.falhar()
+        self.assertIsNone(self.escolher())
+        self.parou("limite de tentativas automáticas")
+
     def test_log_antigo_que_sumiu_nao_impede_o_diagnostico(self):
         self.parar_em(da_pr=False)
         self.api.comentarios.insert(

@@ -19,6 +19,7 @@ REPETE = {d.PASSAGEIRA, d.TEMPO, d.MORTO, d.NAO_GRAVADO, d.RAMO_ATRASADO}
 RUINS = ("failure", "cancelled")
 NAO_TOCAR = {"do-not-merge", "agent:chief"}
 PROPRIO_CONSERTO = "é o próprio conserto, e a falha nele não abre outro"
+LIMITE = "acabou o limite de tentativas automáticas, com falhas diferentes; abra a execução e ache a causa"
 HORA = re.compile(r"resets (?:([A-Z][a-z]{2}) (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)")
 
 
@@ -167,6 +168,14 @@ def parar(contexto, parada, nova, motivo):
     mudar(contexto, parada, destino_de_quem_para(contexto, parada, nova.achado), motivo)
 
 
+def sem_investigar(contexto, parada, nova, historico):
+    if not investigacao.pede(nova.achado):
+        return None
+    if investigacao.e_conserto(contexto.cliente, parada):
+        return PROPRIO_CONSERTO
+    return LIMITE if nova.achado.travada and not tentativas.mesma_falha(nova, historico) else None
+
+
 def decidir(contexto, parada, execucao, achado):
     numero = parada.numero
     if parada.head and achado.causa in tentativas.POR_PR:
@@ -176,10 +185,8 @@ def decidir(contexto, parada, execucao, achado):
     identidade = f"{execucao['id']}:{execucao['run_attempt']}"
     nova = tentativas.com_limite(tentativas.Tentativa(numero, parada.head, achado, identidade), historico)
     age = achado.causa in REPETE and not nova.achado.travada
-    motivo = impedimento(contexto, parada, execucao) if age else None
-    investiga = investigacao.pede(nova.achado)
-    if investiga and investigacao.e_conserto(contexto.cliente, parada):
-        motivo, investiga = PROPRIO_CONSERTO, False
+    motivo = impedimento(contexto, parada, execucao) if age else sem_investigar(contexto, parada, nova, historico)
+    investiga = investigacao.pede(nova.achado) and not motivo
     volta = quando_volta(achado, execucao)
     if not recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]:
         recibo.ensaiar(contexto.cliente, numero, identidade, explicar(contexto, nova, motivo, volta))
