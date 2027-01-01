@@ -12,12 +12,13 @@ def arrumar(corpo):
     if fim is None or destino is None or destino < fim:
         return corpo
     corte = next(i for i in range(fim, destino + 1) if linhas[i].nivel in (1, 2))
-    solto = aparar(cruas[fim:corte])
+    inteiras = [linha._replace(crua=crua) for linha, crua in zip(linhas, cruas, strict=True)]
+    solto = aparar(inteiras[fim:corte])
     if not solto:
         return corpo
-    entrega, resto = separar_entrega(aparar(cruas[destino + 1 :]), solto)
-    ate_o_titulo = juntar_blocos(aparar(cruas[:fim]), cruas[corte : destino + 1])
-    return "\n".join([*ate_o_titulo, *juntar_blocos(entrega, resto)]) + "\n"
+    entrega, resto = separar_entrega(aparar(inteiras[destino + 1 :]), solto)
+    ate_o_titulo = juntar_blocos(aparar(inteiras[:fim]), inteiras[corte : destino + 1])
+    return "\n".join(linha.crua for linha in [*ate_o_titulo, *juntar_blocos(entrega, resto)]) + "\n"
 
 
 def fim_do_cartao(linhas):
@@ -30,25 +31,29 @@ def fim_do_cartao(linhas):
 
 def separar_entrega(resumo, solto):
     if resumo and e_entrega(resumo[0]):
-        fim = next((i for i, crua in enumerate(resumo) if not crua.strip()), len(resumo))
+        fim = fim_do_paragrafo(resumo, 0)
         return resumo[:fim], juntar_blocos(solto, resumo[fim:])
-    onde = next((i for i, crua in enumerate(solto) if e_entrega(crua)), None)
+    onde = next((i for i, linha in enumerate(solto) if e_entrega(linha)), None)
     if onde is None:
         return [], juntar_blocos(solto, resumo)
-    fim = next((i for i in range(onde, len(solto)) if not solto[i].strip()), len(solto))
+    fim = fim_do_paragrafo(solto, onde)
     return solto[onde:fim], juntar_blocos(aparar(solto[:onde] + solto[fim:]), resumo)
 
 
-def e_entrega(crua):
-    linha = linhas_do_corpo(crua)[0]
+def e_entrega(linha):
     return bool(valores_de([linha.texto], "Entrega"))
+
+
+def fim_do_paragrafo(linhas, inicio):
+    seguintes = range(inicio + 1, len(linhas))
+    return next((i for i in seguintes if linhas[i].nivel or not linhas[i].texto), len(linhas))
 
 
 def juntar_blocos(antes, depois):
     depois = aparar(depois)
-    return [*antes, "", *depois] if antes and depois else antes or depois
+    return [*antes, *linhas_do_corpo(""), *depois] if antes and depois else antes or depois
 
 
-def aparar(cruas):
-    cheias = [i for i, crua in enumerate(cruas) if crua.strip()]
-    return cruas[cheias[0] : cheias[-1] + 1] if cheias else []
+def aparar(linhas):
+    cheias = [i for i, linha in enumerate(linhas) if linha.crua.strip()]
+    return linhas[cheias[0] : cheias[-1] + 1] if cheias else []

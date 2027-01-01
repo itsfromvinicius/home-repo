@@ -106,6 +106,23 @@ class TextoForaDoLugar(unittest.TestCase):
         self.assertLess(novo.index("# Anexo"), novo.index("## Summary"))
         self.assertEqual([ENTREGA, DECIDI, TRAVA], depois_do_titulo(novo)[:3])
 
+    def test_entrega_de_exemplo_no_texto_solto_nao_vira_declaracao(self):
+        for abre, fecha in (("```", "```"), ("<!--", "-->")):
+            with self.subTest(abre=abre):
+                exemplo = [abre, ENTREGA, fecha]
+                solto = "\n".join(exemplo)
+                link, novo = completar(f"{CARTAO}\n\n{solto}\n\n{TRAVA}\n\n## Summary\n\n{RESTO}")
+                self.assertEqual("Refs", link)
+                self.assertEqual([*exemplo, TRAVA], depois_do_titulo(novo)[:4])
+
+    def test_texto_movido_nao_entra_em_bloco_colado_na_entrega(self):
+        for bloco in ("```\na\n\nb\n```", "<!-- a\n\nb -->", "### Detalhe\na"):
+            with self.subTest(bloco=bloco):
+                novo = completar(DA_PR_1517.replace(ENTREGA, f"{ENTREGA}\n{bloco}"))[1]
+                self.assertIn(bloco, novo)
+                self.assertEqual([ENTREGA, DECIDI, TRAVA], depois_do_titulo(novo)[:3])
+                self.assertTrue(travas.o_que_muda({"registros": [], "corpo": novo}).startswith("aperta: "))
+
     def test_cartao_incompleto_ou_sem_titulo_fica_como_esta(self):
         for antes, depois in (("- **Door:** two-way\n", ""), ("## Summary", "## Resumo")):
             with self.subTest(antes=antes):
