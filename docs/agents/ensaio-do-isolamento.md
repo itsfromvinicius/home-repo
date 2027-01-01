@@ -38,4 +38,4 @@ sandbox: {'allowUnsandboxedCommands': False, 'filesystem': {'denyWrite': ['/home
 só regras gerenciadas: True
 ```
 
-Saída com as pastas do job de implementação da Fábrica; o `deny` é conferido por `test_cercar.py`. `denyWrite` só lista pasta que existe, então muda com o job e a máquina: `$RUNNER_TEMP/fabrica`, por exemplo, só entra onde foi criada. O `deny` de edição só cobre os workflows e as actions, e some com `FLUXOS_ABERTOS=sim` ([como abrir](../fabrica-chaves.md)). O resto do modelo `claude-gerenciado.json` (`env`, coautoria e hooks) não muda.
+Saída com as pastas do job de implementação da Fábrica; o `deny` é conferido por `test_cercar.py`. `denyWrite` só lista pasta que existe, então muda com o job e a máquina: `$RUNNER_TEMP/fabrica`, por exemplo, só entra onde foi criada. O `deny` de edição só cobre os workflows e as actions, e some com `FLUXOS_ABERTOS=sim` ([como abrir](../fabrica-chaves.md)). O resto do modelo `claude-gerenciado.json` (`env` e coautoria) não muda. Nos jobs `implement` e `implement-pr`, o `cercar.py` também liga o hook de [espera de comando](issue-tracker.md#medir-a-suíte).
