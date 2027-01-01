@@ -90,8 +90,9 @@ def estado_de(meta, contexto, sessao):
         return "-", "fechado às %s" % hora(meta["closed"])
     if meta.get("error"):
         return "!", "ERRO: %s" % curto(meta["error"].get("error"))
-    if estado == "gone":
-        return "!", "painel fechou"
+    encerrada = vigia.get("state") == "ended"
+    if encerrada or estado == "gone":
+        return "!", "sessão encerrada" if encerrada else "painel fechou"
     parada = parada_de(meta, visto, sessao, agora)
     if parada:
         return "!", parada
@@ -117,7 +118,14 @@ def pr_de(meta, contexto):
 
 
 def linha_ilegivel(meta):
-    return dict(nome=meta["name"], marca="!", estado=meta["ilegivel"], aberto="", ocioso=False, texto="! %s  %s" % (meta["name"], meta["ilegivel"]))
+    return dict(
+        nome=meta["name"],
+        marca="!",
+        estado=meta["ilegivel"],
+        aberto="",
+        ocioso=False,
+        texto="! %s  %s" % (meta["name"], meta["ilegivel"]),
+    )
 
 
 def linha_de(meta, contexto):
@@ -125,10 +133,23 @@ def linha_de(meta, contexto):
         return linha_ilegivel(meta)
     sessao = sessao_do(meta, contexto)
     marca, estado = estado_de(meta, contexto, sessao)
-    partes = ["%s %s" % (marca, meta["name"]), "%s · %s" % (meta["repo"], meta.get("type", "?")), modelo_e_esforco(meta, sessao, contexto), estado,
-              "aberto %s" % hora(meta.get("started")), contexto_e_compactacoes(sessao, marca != "-" and estado != "painel fechou"), pr_de(meta, contexto)]
-    return dict(nome=meta["name"], marca=marca, estado=estado, aberto=meta.get("started") or "", ocioso=estado.startswith("ocioso"),
-                texto="  ".join(p for p in partes if p))
+    partes = [
+        "%s %s" % (marca, meta["name"]),
+        "%s · %s" % (meta["repo"], meta.get("type", "?")),
+        modelo_e_esforco(meta, sessao, contexto),
+        estado,
+        "aberto %s" % hora(meta.get("started")),
+        contexto_e_compactacoes(sessao, marca != "-" and estado != "painel fechou"),
+        pr_de(meta, contexto),
+    ]
+    return dict(
+        nome=meta["name"],
+        marca=marca,
+        estado=estado,
+        aberto=meta.get("started") or "",
+        ocioso=estado.startswith("ocioso"),
+        texto="  ".join(p for p in partes if p),
+    )
 
 
 def chave_de_ordem(linha):
@@ -162,8 +183,14 @@ def montar(metas, contexto):
 
 def contexto_de(decisoes, estado, fechados):
     pi_dir = os.environ.get("PI_CODING_AGENT_DIR") or os.path.expanduser("~/.pi/agent")
-    return dict(estado=estado, decisoes=decisoes, pi_dir=pi_dir, fechados=fechados, prs=prs_do_vigia(estado),
-                agora=datetime.datetime.now().astimezone())
+    return dict(
+        estado=estado,
+        decisoes=decisoes,
+        pi_dir=pi_dir,
+        fechados=fechados,
+        prs=prs_do_vigia(estado),
+        agora=datetime.datetime.now().astimezone(),
+    )
 
 
 def linhas(metas, decisoes, estado, fechados=False):

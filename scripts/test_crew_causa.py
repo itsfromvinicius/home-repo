@@ -14,14 +14,42 @@ from scripts.test_crew import CrewCase
 
 CAUSAS = [
     ("disco", "error", "ENOSPC: no space left on device, write"),
-    ("conversa quebrada no bridge", "error", "Cut boundary 9847936c-1111-2222-3333-444455556666 is not on the primary parent chain"),
-    ("conversa quebrada no bridge", "error", "Session boundary 9f6fcd05-1111-2222-3333-444455556666 is absent from the transcript"),
-    ("crédito", "error", '400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}'),
-    ("crédito", "error", '{"type":"error","error":{"details":null,"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}'),
-    ("recusa", "error", "API Error: Opus 5's safeguards flagged this message (https://www.anthropic.com/legal/aup). Claude Code can't respond to this message with Opus 5."),
+    (
+        "conversa quebrada no bridge",
+        "error",
+        "Cut boundary 9847936c-1111-2222-3333-444455556666 is not on the primary parent chain",
+    ),
+    (
+        "conversa quebrada no bridge",
+        "error",
+        "Session boundary 9f6fcd05-1111-2222-3333-444455556666 is absent from the transcript",
+    ),
+    (
+        "crédito",
+        "error",
+        '400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}',
+    ),
+    (
+        "crédito",
+        "error",
+        '{"type":"error","error":{"details":null,"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
+    ),
+    (
+        "recusa",
+        "error",
+        "API Error: Opus 5's safeguards flagged this message (https://www.anthropic.com/legal/aup). Claude Code can't respond to this message with Opus 5.",
+    ),
     ("interrompido", "aborted", "Operation aborted"),
-    ("credencial", "error", '401 {"error":{"type":"authentication_error","message":"The API Key appears to be invalid or may have expired. Please verify your credentials and try again."}}'),
-    ("limite de uso", "error", "Claude quota exceeded — rate limit (five_hour) — resets 3pm: You're out of extra usage · resets 3pm"),
+    (
+        "credencial",
+        "error",
+        '401 {"error":{"type":"authentication_error","message":"The API Key appears to be invalid or may have expired. Please verify your credentials and try again."}}',
+    ),
+    (
+        "limite de uso",
+        "error",
+        "Claude quota exceeded — rate limit (five_hour) — resets 3pm: You're out of extra usage · resets 3pm",
+    ),
     ("API fora", "error", '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'),
     ("API fora", "error", "503 Service Unavailable"),
     ("rede", "error", "fetch failed"),
@@ -127,8 +155,20 @@ class ConferirOPid(unittest.TestCase):
 class VigiaEPainel(CrewCase):
     def gravar(self, meta, **campos):
         with open(meta["state_file"], "w", encoding="utf-8") as f:
-            json.dump(dict(dict(state="idle", turns=1, pid=os.getpid(), outcome=None,
-                                beat=datetime.datetime.now(datetime.timezone.utc).isoformat(), at=datetime.datetime.now(datetime.timezone.utc).isoformat()), **campos), f)
+            json.dump(
+                dict(
+                    dict(
+                        state="idle",
+                        turns=1,
+                        pid=os.getpid(),
+                        outcome=None,
+                        beat=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    ),
+                    **campos,
+                ),
+                f,
+            )
 
     def paradas(self):
         return [e for e in self.events() if e["kind"] == "stopped"]
@@ -159,8 +199,8 @@ class VigiaEPainel(CrewCase):
         meta = self.add_worker()
         self.gravar(meta, state="working", pid=pid_morto())
         self.watch()
-        self.assertEqual([e["cause"] for e in self.paradas()], ["Pi saiu"])
-        self.assertIn("parou, causa: Pi saiu", self.told_chief()[0])
+        self.assertEqual(self.paradas(), [])
+        self.assertIn("sessão encerrada: t-job: retome com", self.told_chief()[0])
 
     def test_worker_saudavel_nao_avisa(self):
         self.gravar(self.add_worker())
@@ -184,7 +224,9 @@ class VigiaEPainel(CrewCase):
 
     def test_o_time_mostra_a_causa(self):
         meta = self.add_worker()
-        self.gravar(meta, outcome=dict(type="error", message="Your credit balance is too low to access the Anthropic API."))
+        self.gravar(
+            meta, outcome=dict(type="error", message="Your credit balance is too low to access the Anthropic API.")
+        )
         linha = [x for x in self.time().splitlines() if "t-job" in x][0]
         self.assertTrue(linha.startswith("! t-job"))
         self.assertIn("parou: crédito", linha)

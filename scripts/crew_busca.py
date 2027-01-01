@@ -50,7 +50,13 @@ def estados(por_host):
 
 def lavish(agora=False):
     dono = crew.module("crew_dono")
-    hosts = [h for h in dono.hosts() if agora or crew.minutes_since(ficha(h, "lavish").get("tentou")) * 60 >= LAVISH_SEGUNDOS or not ficha(h, "lavish")]
+    hosts = [
+        h
+        for h in dono.hosts()
+        if agora
+        or crew.minutes_since(ficha(h, "lavish").get("tentou")) * 60 >= LAVISH_SEGUNDOS
+        or not ficha(h, "lavish")
+    ]
     for host, texto, erro in em_paralelo(dono.ler_de, hosts):
         anotar(host, erro, "lavish", texto=texto)
 
@@ -68,8 +74,10 @@ def lavish_salvo(host):
 def snapshot(meta):
     visto = crew.file_state(os.path.join(crew.STATE, meta["name"], "watch.json"))
     turno = crew.file_state(meta["state_file"])
-    estado = "gone" if visto.get("state") == "gone" else turno.get("state", "starting")
-    return dict(crew.BASELINE, **dict(visto, state=estado, turns=turno.get("turns", 0), report=os.path.exists(meta["report"])))
+    estado = visto["state"] if visto.get("state") in ("gone", "ended") else turno.get("state", "starting")
+    return dict(
+        crew.BASELINE, **dict(visto, state=estado, turns=turno.get("turns", 0), report=os.path.exists(meta["report"]))
+    )
 
 
 def snapshots(metas, parado_ha):
@@ -81,15 +89,30 @@ def snapshots(metas, parado_ha):
 def maquinas():
     hosts = sorted({m["host"] for m in crew.workers() if m.get("host")})
     fichas = [(host, ficha(host)) for host in hosts]
-    return [dict(host=host, at=lida.get("at"), idade_s=round(crew.minutes_since(lida["at"]) * 60) if lida.get("at") else None, erro=lida.get("erro"))
-            for host, lida in fichas]
+    return [
+        dict(
+            host=host,
+            at=lida.get("at"),
+            idade_s=round(crew.minutes_since(lida["at"]) * 60) if lida.get("at") else None,
+            erro=lida.get("erro"),
+        )
+        for host, lida in fichas
+    ]
 
 
 def idade(maquina):
     if maquina["at"] is None:
-        return "%s sem resposta, nunca lida" % maquina["host"] if maquina["erro"] else "%s ainda não lida pelo Vigia" % maquina["host"]
+        return (
+            "%s sem resposta, nunca lida" % maquina["host"]
+            if maquina["erro"]
+            else "%s ainda não lida pelo Vigia" % maquina["host"]
+        )
     ha = "há %d s" % maquina["idade_s"] if maquina["idade_s"] < 60 else crew.ago(maquina["at"])
-    return "%s sem resposta, dado de %s" % (maquina["host"], ha) if maquina["erro"] else "%s lida %s" % (maquina["host"], ha)
+    return (
+        "%s sem resposta, dado de %s" % (maquina["host"], ha)
+        if maquina["erro"]
+        else "%s lida %s" % (maquina["host"], ha)
+    )
 
 
 def linhas():

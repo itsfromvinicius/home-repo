@@ -77,7 +77,7 @@ elif args[:2] == ["pane", "get"]:
     if os.path.exists(os.path.join(home, "closed")):
         sys.stderr.write("pane not found\\n")
         sys.exit(1)
-    reply(dict(pane=dict(pane_id=args[2])))
+    reply(dict(pane=dict(pane_id=args[2], agent="pi")))
 elif args[:2] == ["pane", "read"]:
     print("output of the remote pane")
 elif args[:2] == ["pane", "close"]:

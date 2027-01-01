@@ -212,18 +212,21 @@ def despachar(passo, painel, texto, meta=None):
             if meta.get("closed"):
                 return CAIU, "gone"
             antes = estado(meta)
-            if caiu(meta, antes) or not crew.pane_alive(painel):
-                return CAIU, "gone"
+            encerrada = crew.module("crew_encerrada")
+            if caiu(meta, antes) or not encerrada.pi_no_painel(painel):
+                return "%s; %s" % (CAIU, encerrada.como_retomar(meta)), "gone"
             conferir = functools.partial(confirmar, meta, antes)
         if os.path.exists(marca):
             raise Fail("pendente", "envio anterior pendente; " + conferir_caixa(marca))
+        if not meta:
+            crew.module("crew_encerrada").exigir_pi(passo, painel, CAIU)
         return colar(passo, painel, texto, conferir)
 
 
 def enviar(meta, texto, resposta=False):
     nota, situacao = despachar("prompt", meta["pane"], texto, meta)
-    if nota == CAIU and not resposta:
-        raise Fail("tell", CAIU)
+    if (nota or "").startswith(CAIU) and not resposta:
+        raise Fail("tell", nota)
     return nota, situacao
 
 

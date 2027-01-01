@@ -8,6 +8,7 @@ crew = None
 FATO = {
     "turn_ended": lambda evento: dict(turns=evento.get("turns", 0)),
     "gone": lambda _: dict(state="gone"),
+    "session_ended": lambda _: dict(state="ended"),
     "report_written": lambda _: dict(report=True),
     "merged": lambda _: dict(merged=True),
     "stalled": lambda _: dict(stalled=True),

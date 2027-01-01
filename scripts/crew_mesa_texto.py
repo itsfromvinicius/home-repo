@@ -14,6 +14,7 @@ def por_que(m):
         (m.get("error"), lambda: "erro ao abrir: %s" % m["error"]["error"]),
         (snap["state"] == "gone" and not snap["report"], lambda: "o painel fechou sem relatório"),
         (snap["state"] == "gone", lambda: "o painel fechou"),
+        (snap["state"] == "ended", lambda: "sessão encerrada; " + crew.module("crew_encerrada").como_retomar(m)),
         (snap["not_pi"], lambda: "o agente do painel é %s, não Pi" % snap["agent"]),
         (snap["unstarted"], lambda: "o painel abriu mas o Pi nunca começou (0 turnos)"),
         (
@@ -29,7 +30,7 @@ def por_que(m):
 
 
 def grupo_de(meta, snap, abertas):
-    if meta.get("error") or snap["state"] in ("gone", "starting") or snap["stalled"] or snap["not_pi"]:
+    if meta.get("error") or snap["state"] in ("gone", "ended", "starting") or snap["stalled"] or snap["not_pi"]:
         return "trouble"
     if snap["state"] == "working":
         return "running"

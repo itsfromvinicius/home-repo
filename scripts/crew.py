@@ -263,20 +263,8 @@ def file_state(path):
         return {}
 
 
-def worker_view(meta):
-    state = file_state(meta.get("state_file", "")).get("state", "starting")
-    inside = os.environ.get("HERDR_ENV") == "1" or os.environ.get("CREW_HERDR_SESSION") or meta.get("host")
-    agent = None
-    if state != "gone" and meta.get("pane") and inside:
-        info = pane_info(meta["pane"])
-        if info is None:
-            return "gone", None
-        agent = info.get("agent") if isinstance(info.get("agent"), str) else None
-    return state, agent
-
-
 def worker_state(meta):
-    return worker_view(meta)[0]
+    return module("crew_encerrada").cru(meta)[0]
 
 
 def send(step, pane, text):
@@ -519,11 +507,11 @@ def has_own_commit(meta):
 
 
 def snapshot(meta, fetch, stall_minutes=0, unstarted_minutes=UNSTARTED_MINUTES):
-    state, agent = worker_view(meta)
+    state, agent = module("crew_encerrada").vista(meta)
     seen = file_state(meta.get("state_file", ""))
     snap = dict(state=state, turns=seen.get("turns", 0), report=os.path.exists(meta["report"]), merged=False, stalled=False,
                 agent=agent, not_pi=bool(agent and agent != "pi" and not module("crew_agy").eh_agy(meta["model"])))
-    snap["cause"] = None if state == "gone" or meta.get("host") else module("crew_causa").da_parada(seen)
+    snap["cause"] = None if state in ("gone", "ended") or meta.get("host") else module("crew_causa").da_parada(seen)
     before = file_state(os.path.join(STATE, meta["name"], "watch.json"))
     snap["had_turn"] = bool(snap["turns"] or before.get("turns") or before.get("had_turn"))
     snap["unstarted"] = module("crew_alarmes").nunca_comecou(meta, dict(seen, state=state), before, unstarted_minutes)
@@ -807,7 +795,7 @@ def snapshots(open_workers, fetch, stall, unstarted):
     """The snapshots in the workers' order, taken in parallel: each worker on the VPS costs several ssh round trips, which queued up to minutes."""
     if fetch:
         fetch_once_per_repo(open_workers)
-    for name in ("crew_causa", "crew_alarmes", "crew_remote"):
+    for name in ("crew_causa", "crew_alarmes", "crew_remote", "crew_agy", "crew_encerrada"):
         module(name)
     with concurrent.futures.ThreadPoolExecutor(SNAPSHOT_THREADS) as pool:
         yield from pool.map(lambda meta: snapshot(meta, False, stall, unstarted), open_workers)
@@ -880,6 +868,8 @@ def watch_loop(a, beat, calar):
                 snap = dict(snap, state=old["state"], cause=old["cause"])
             if snap["state"] == "gone" and old["state"] != "gone":
                 new.append(emit("gone", name))
+            if snap["state"] == "ended" != old["state"]:
+                new.append(emit("session_ended", name, como=module("crew_encerrada").como_retomar(meta)))
             if snap["report"] and not old["report"]:
                 new.append(emit("report_written", name, report=meta["report"]))
             if snap["merged"] and not old["merged"]:

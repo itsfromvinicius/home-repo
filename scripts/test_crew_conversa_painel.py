@@ -90,7 +90,7 @@ class Painel(ConversaCase):
         self.assertTrue(self.responder()["delivered"])
 
     def test_erro_do_sistema_antes_da_colagem_reabre_e_chega_inteiro(self):
-        with patch.object(self.crew, "pane_alive", side_effect=OSError("disco")):
+        with patch.object(self.crew.module("crew_encerrada"), "pi_no_painel", side_effect=OSError("disco")):
             with self.assertRaisesRegex(OSError, "disco"):
                 self.responder()
             self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
