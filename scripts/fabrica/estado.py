@@ -9,6 +9,8 @@ from scripts.fabrica import historico_paradas as historico
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
+ATUALIZAR = "agent:update-branch"
+DE_CONFLITO = {ATUALIZAR, "agent:conflito"}
 TABELA = Path(__file__).with_name("etapas.json")
 CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
 ETAPAS = set(CATALOGO)
@@ -38,8 +40,8 @@ def conferir_tipo(marcas, saida, etapa):
 
 
 def trocar(atuais, novo, escrever, *, conflito=False):
-    anteriores = ESTADOS & atuais
-    if novo not in ESTADOS:
+    anteriores = (ESTADOS | DE_CONFLITO) & atuais
+    if novo not in ESTADOS | {ATUALIZAR}:
         raise ValueError(novo)
     if PESSOA in anteriores:
         novo = PESSOA
@@ -95,6 +97,13 @@ def reservar_conflito(gh, pr, espera_sim=False):
     if espera_sim:
         escrever(False, PESSOA)
     if (BLOQUEIO in atuais or espera_sim) and final not in historico.PARADAS:
+        registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
+
+
+def pedir_atualizacao(gh, pr):
+    atuais = {item["name"] for item in pr["labels"]}
+    trocar(atuais - {PESSOA}, ATUALIZAR, editar(gh, "pr", pr["number"]), conflito=True)
+    if BLOQUEIO in atuais:
         registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
 
 

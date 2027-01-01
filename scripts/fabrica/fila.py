@@ -3,9 +3,9 @@ import os
 import sys
 from typing import NamedTuple
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
-from scripts.fabrica import achado, divisao, entrada, estado, porteiro
+from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, porteiro, recibo
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -13,8 +13,8 @@ ESPERA = "agent:queued"
 ATIVA = "agent:in-progress"
 PARADAS = {"agent:blocked", "needs-a-human"}
 TRABALHO_DE_PR = {IMPLEMENTAR, ATIVA, "agent:review"}
-MAX_IMPLEMENTACOES = 3
-MAX_PRS_PENDENTES = 6
+MAX_IMPLEMENTACOES = 5
+MAX_PRS_PENDENTES = 10
 
 
 class Pedido(NamedTuple):
@@ -114,6 +114,21 @@ def implementacao_ativa(eventos):
     return ativa
 
 
+def aguarda_diagnostico(comentarios, eventos):
+    nossos = [(campos, item) for item in comentarios for campos, _ in recibo.lidos([item])]
+    if not nossos or unquote(nossos[-1][0][1]) != diagnostico.SEM_COMMIT:
+        return False
+    desde = nossos[-1][1]["created_at"]
+    return not any(e["event"] == "labeled" and e["label"]["name"] == ATIVA and e["created_at"] > desde for e in eventos)
+
+
+def ocupa_vaga(cliente, numero):
+    eventos = cliente.todas(f"issues/{numero}/events")
+    if not implementacao_ativa(eventos):
+        return False
+    return not aguarda_diagnostico(cliente.todas(f"issues/{numero}/comments"), eventos)
+
+
 def pedidos(cliente, prs, ativas):
     ja_tem_pr = {int(ramo[1]) for pr in prs if (ramo := porteiro.RAMO.fullmatch(pr["head"]["ref"]))}
     candidatas = issues_com(cliente, ESPERA) | issues_com(cliente, IMPLEMENTAR)
@@ -130,12 +145,19 @@ def pedidos(cliente, prs, ativas):
     return sorted(fila, key=lambda p: (p.chegada, p.numero))
 
 
+def esperando(cliente, pedido):
+    if IMPLEMENTAR in pedido.etiquetas:
+        return False
+    comentarios = cliente.todas(f"issues/{pedido.numero}/comments")
+    return recibo.em_espera(comentarios, datetime.datetime.now(datetime.UTC))
+
+
 def livres(cliente, fila, lugares):
     numeros = set()
     for pedido in fila:
         if len(numeros) >= lugares:
             break
-        if pedido.etiquetas & PARADAS:
+        if pedido.etiquetas & PARADAS or esperando(cliente, pedido):
             continue
         bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
         soltas = all(issue["state"] == "closed" for issue in bloqueios)
@@ -253,7 +275,7 @@ def main(ambiente, comando):
     ativas = issues_com(cliente, ATIVA)
     prs = prs_abertas(cliente, ambiente["BASE_REF"])
     fila = achado.descartar(cliente, escrita, pedidos(cliente, prs, ativas))
-    implementacoes = sum(implementacao_ativa(cliente.todas(f"issues/{n}/events")) for n in ativas) if fila else 0
+    implementacoes = sum(ocupa_vaga(cliente, n) for n in ativas) if fila else 0
     conserto_ligado = ambiente.get("FABRICA_REVISAO") == porteiro.LIGADA
     lugares = pressao(prs, implementacoes, conserto_ligado) if fila else 0
     if numero is None and lugares:

@@ -25,8 +25,9 @@ CABECALHO = re.compile(r"^\W*(veredito|head|autor|revisor|risco|achados)\W*:")
 GRAVIDADE = r"(?:baix[oa]|medi[oa]|grave|bloqueia|segura)[sm]?\b"
 ROTULO_SOLTO = re.compile(
     r"^[\s>#*_\-\d.)]*(?:(?:um|dois|\d+)\s+)?(?:(?:pontos?|achados?)\s+)?" + GRAVIDADE + r"[^:\n]{0,60}:"
-    r"|\b(?:segura|bloqueia) (?:a pr|o merge|o clean)\b"
+    r"|(?<!nao )\b(?:segura|bloqueia) (?:a pr|o merge|o clean)\b"
 )
+LINHA_DE_PROVA = re.compile(r"^- (?:Comando: .* \| |Só depois do merge: )")
 
 
 class ErroDeAchado(Exception):
@@ -71,16 +72,16 @@ def falta_do_valor(campo, valor):
     if campo in FAIXAS:
         menor, maior = FAIXAS[campo]
         inteiro = type(valor) is int and menor <= valor <= maior
-        return None if inteiro else f"\"{campo}\" é um inteiro de {menor} a {maior}; veio {valor!r}"
+        return None if inteiro else f'"{campo}" é um inteiro de {menor} a {maior}; veio {valor!r}'
     if campo == "linha":
-        return None if type(valor) is int and valor > 0 else f"\"linha\" é um inteiro maior que zero; veio {valor!r}"
+        return None if type(valor) is int and valor > 0 else f'"linha" é um inteiro maior que zero; veio {valor!r}'
     texto = valor if isinstance(valor, str) else ""
     if not texto.strip() or "\n" in texto or "<!--" in texto:
-        return f"\"{campo}\" é um texto de uma linha, não vazio"
+        return f'"{campo}" é um texto de uma linha, não vazio'
     if campo == "arquivo" and len(texto.split()) != 1:
-        return "\"arquivo\" é um caminho sem espaço"
+        return '"arquivo" é um caminho sem espaço'
     if campo == "oque" and "|" in texto:
-        return "\"oque\" não pode ter \"|\""
+        return '"oque" não pode ter "|"'
     return None
 
 
@@ -117,7 +118,7 @@ def linhas_dos_achados(achados):
 def achado_da_linha(texto):
     casada = LINHA.match(texto.rstrip()) or LINHA_ESCONDIDA.match(texto.rstrip())
     if not casada:
-        return None, f"linha de achado fora do formato: \"{texto.strip()[:80]}\""
+        return None, f'linha de achado fora do formato: "{texto.strip()[:80]}"'
     dados = casada.groupdict()
     nota = int(dados.pop("nota"))
     escondida = casada.re is LINHA_ESCONDIDA
@@ -145,7 +146,8 @@ def ler_registro(corpo):
 def rotulo_solto(corpo):
     for linha in linhas_que_valem(corpo):
         limpa = sem_caixa_nem_acento(linha.crua)
-        if not ITEM.match(linha.crua) and not CABECALHO.match(limpa) and ROTULO_SOLTO.search(limpa):
+        lida = ITEM.match(linha.crua) or LINHA_DE_PROVA.match(linha.crua) or CABECALHO.match(limpa)
+        if not lida and ROTULO_SOLTO.search(limpa):
             return linha.crua.strip()[:80]
     return None
 
@@ -153,18 +155,18 @@ def rotulo_solto(corpo):
 def falta_do_formato(corpo):
     ditas, achados, erros = ler_registro(corpo)
     if len(ditas) != 1:
-        return "o registro não tem uma (e só uma) linha \"Achados: N\": publique-o pelo registrador, com --achados"
+        return 'o registro não tem uma (e só uma) linha "Achados: N": publique-o pelo registrador, com --achados'
     if erros:
         return erros[0]
     if ditas[0] != len(achados):
-        return f"o registro diz \"Achados: {ditas[0]}\" e lista {len(achados)}"
+        return f'o registro diz "Achados: {ditas[0]}" e lista {len(achados)}'
     dito = valores_de([linha.texto for linha in linhas_que_valem(corpo)], "Veredito")
     conta = veredito(achados)
     if dito != [conta]:
         return f"o veredito do registro é {' e '.join(dito) or 'vazio'}, e a conta dos achados dá {conta}"
     solto = rotulo_solto(corpo)
     if solto:
-        return f"achado fora da lista, sem nota: \"{solto}\" (ponha-o em --achados com repetição, perigo e prova)"
+        return f'achado fora da lista, sem nota: "{solto}" (ponha-o em --achados com repetição, perigo e prova)'
     return None
 
 

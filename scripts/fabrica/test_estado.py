@@ -149,7 +149,7 @@ class Conflito(AtualizaLocal):
             ),
         ):
             pr.bloquear(1, self.head, self.base)
-        self.assertEqual(pr.etiquetas(self.item), {"agent:conflito"})
+        self.assertEqual(pr.etiquetas(self.item), {"agent:blocked"})
         self.assertIn("falha ao atualizar", api.comentarios[0]["body"])
         self.assertFalse(falhas)
         comentarios = [[dict(api.comentarios[0], user={"login": pr.BOT})]]

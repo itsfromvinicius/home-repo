@@ -65,12 +65,6 @@ jobs:
           gh label create 'agent:in-progress' --color FBCA04 || true
           python3 -m scripts.fabrica.atualiza_pr iniciar "$PR_NUMBER" "$HEAD_SHA"
 
-      - name: Remove the consumed trigger
-        if: steps.pedido.outputs.consumir
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr edit "$PR_NUMBER" --remove-label 'agent:update-branch'
-
       - name: Save PR context
         if: steps.pedido.outputs.head
         env:

@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -162,6 +163,17 @@ def confirmar(cliente, evento, env):
     return aplicar(cliente, evento, env, pr)
 
 
+def falhou(env, pr):
+    comando = [sys.executable, "-m", "scripts.fabrica.na_hora", str(pr["number"])]
+    try:
+        decidiu = subprocess.run(comando, env=dict(env), timeout=200).returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as erro:
+        print(f"::warning::O classificador não respondeu: {erro}")
+        decidiu = False
+    if not decidiu:
+        estado.na_pr(estado.gh, pr, estado.BLOQUEIO)
+
+
 def main(env, etapa=None):
     evento = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     if etapa:
@@ -174,7 +186,7 @@ def main(env, etapa=None):
         pr = vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
         if fim:
             if env["FAILED"] == "true" and env["PONTA"] == evento["pull_request"]["head"]["sha"]:
-                estado.na_pr(estado.gh, pr, estado.BLOQUEIO)
+                falhou(env, pr)
             else:
                 estado.soltar(estado.gh, pr)
         return

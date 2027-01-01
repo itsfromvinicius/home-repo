@@ -28,6 +28,8 @@ class Conflito(AtualizaLocal):
             return ""
         else:
             self.assertEqual(args[:4], ("pr", "comment", "1", "--body"))
+            if args[4].startswith("<!-- fabrica:historico"):
+                return ""
             self.avisos.append({"user": {"login": "publicador"}, "body": args[4]})
 
     def alterar(self, arquivo, texto):
@@ -173,7 +175,7 @@ class Marcacao(AtualizaLocal):
             return json.dumps({"login": "publicador"})
         if args[0] == "api":
             return json.dumps([self.avisos])
-        if args[:2] == ("pr", "comment"):
+        if args[:2] == ("pr", "comment") and args[-1].startswith("<!-- agent:update-branch"):
             self.avisos.append({"user": {"login": "publicador"}, "body": args[-1]})
         elif args[:2] == ("pr", "edit"):
             item = self.cliente.prs[int(args[2])]
@@ -187,12 +189,12 @@ class Marcacao(AtualizaLocal):
         pr.despachar_conflitos(self.cliente, fila)
         self.assertEqual(pr.aplicar(self.cliente, fila, "credencial-sintetica"), [])
 
-    def test_conflito_sem_agente_fica_marcado_com_o_motivo(self):
+    def test_conflito_sem_agente_fica_bloqueado_com_o_motivo(self):
         head = self.abrir(1, "compartilhado.txt", estado="DIRTY")
         self.principal("compartilhado.txt")
         self.modo_limpas()
         self.modo_limpas()
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
+        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:blocked"})
         self.assertEqual(len(self.avisos), 1)
         for trecho in (head, "limpas", "chief"):
             self.assertIn(trecho, self.avisos[0]["body"])
@@ -202,48 +204,36 @@ class Marcacao(AtualizaLocal):
         self.abrir(1, FLUXO, estado="DIRTY")
         self.principal(FLUXO)
         self.rodada()
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
+        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:blocked"})
 
-    def test_conflito_que_some_na_espera_ainda_solta_a_revisao(self):
-        head = self.abrir(1, estado="DIRTY", data="2026-12-28T11:45:00+00:00")
-        self.principal()
-        self.rodada()
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
-        self.assertEqual((self.remoto(1), self.avisos), (head, []))
-        self.cliente.prs[1]["estado"] = "CLEAN"
-        fila = pr.preparar(self.cliente, AGORA)
-        self.assertEqual([plano["manual"] for plano in fila], ["resolvido"])
-        pr.aplicar(self.cliente, fila, "credencial-sintetica")
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), set())
-
-    def test_commit_com_relogio_adiantado_tambem_espera(self):
-        head = self.abrir(1, estado="DIRTY", data="2026-12-28T12:05:00+00:00")
-        self.principal()
-        self.rodada()
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
-        self.assertEqual(self.remoto(1), head)
-
-    def test_espera_nao_marca_de_novo_nem_pr_sem_conflito(self):
-        data = "2026-12-28T11:45:00+00:00"
-        self.abrir(1, estado="DIRTY", data=data, etiquetas=("agent:conflito",))
-        self.abrir(2, estado="BEHIND", data=data)
+    def test_ramo_de_fora_da_fabrica_espera_o_ultimo_commit_esfriar(self):
+        for numero, data in ((1, "2026-12-28T11:45:00+00:00"), (2, "2026-12-28T12:05:00+00:00")):
+            self.abrir(numero, estado="DIRTY", data=data)
         self.principal()
         self.assertEqual(pr.preparar(self.cliente, AGORA), [])
 
-    def test_marca_sai_so_quando_o_github_confirma_que_nao_ha_conflito(self):
-        self.abrir(1, estado="UNKNOWN", etiquetas=("agent:conflito",))
+    def test_ramo_da_fabrica_em_conflito_anda_na_hora(self):
+        self.abrir(1, estado="DIRTY", data="2026-12-28T11:59:00+00:00")
+        arvore.git("checkout", "-qB", "agent/issue-7-1")
+        self.enviar("agent/issue-7-1")
+        self.cliente.prs[1]["head"]["ref"] = "agent/issue-7-1"
         self.principal()
-        for estado, restam in (("UNKNOWN", {"agent:conflito"}), ("BLOCKED", set())):
+        self.assertEqual([plano["numero"] for plano in pr.preparar(self.cliente, AGORA)], [1])
+
+    def test_marca_sai_so_quando_o_github_confirma_que_nao_ha_conflito(self):
+        self.abrir(1, estado="UNKNOWN", etiquetas=("agent:update-branch",))
+        self.principal()
+        for estado, restam in (("UNKNOWN", {"agent:update-branch"}), ("BLOCKED", set())):
             with self.subTest(estado=estado):
                 self.cliente.prs[1]["estado"] = estado
                 self.rodada()
                 self.assertEqual(pr.etiquetas(self.cliente.prs[1]), restam)
 
     def test_marca_fica_se_o_conflito_volta_antes_de_retirar(self):
-        self.abrir(1, estado="CLEAN", etiquetas=("agent:conflito",))
+        self.abrir(1, estado="CLEAN", etiquetas=("agent:update-branch",))
         self.principal()
         fila = pr.preparar(self.cliente, AGORA)
         self.cliente.prs[1]["estado"] = "DIRTY"
         pr.despachar_conflitos(self.cliente, fila)
         pr.aplicar(self.cliente, fila, "credencial-sintetica")
-        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:conflito"})
+        self.assertEqual(pr.etiquetas(self.cliente.prs[1]), {"agent:update-branch"})

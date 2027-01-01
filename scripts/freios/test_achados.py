@@ -53,7 +53,14 @@ class Conta(unittest.TestCase):
     def test_campo_faltando_fora_da_faixa_ou_sem_prova_e_recusado(self):
         sem_prova = dados()
         del sem_prova["prova"]
-        for ruim in (sem_prova, dados(prova=" "), dados(repeticao=6), dados(perigo=0), dados(nota=1), dados(perigo="2")):
+        for ruim in (
+            sem_prova,
+            dados(prova=" "),
+            dados(repeticao=6),
+            dados(perigo=0),
+            dados(nota=1),
+            dados(perigo="2"),
+        ):
             with self.subTest(ruim=ruim), self.assertRaises(ErroDeAchado):
                 ler_dados(json.dumps([ruim]))
 
@@ -78,9 +85,25 @@ class Registro(unittest.TestCase):
         self.assertIn("fora do formato", falta(registro({}).replace(" | Prova: rodei x", "")))
 
     def test_achado_so_no_texto(self):
-        for notas in ("**Baixo:** corta no meio", "Médio, não segura: falta", "- Um ponto segura: some", "Isto bloqueia o merge"):
+        for notas in (
+            "**Baixo:** corta no meio",
+            "Médio, não segura: falta",
+            "- Um ponto segura: some",
+            "Isto bloqueia o merge",
+        ):
             with self.subTest(notas=notas):
                 self.assertIn("fora da lista", falta(registro(notas=notas)))
+
+    def test_resultado_de_prova_e_frase_negada_nao_sao_achado(self):
+        for notas in (
+            "- Comando: python3 -m unittest | a falha não bloqueia a PR",
+            "- Comando: x | isto bloqueia o merge: nada",
+            "- Só depois do merge: ver se isto segura o merge",
+            "A falha não bloqueia a PR.",
+            "Isto não segura o merge.",
+        ):
+            with self.subTest(notas=notas):
+                self.assertIsNone(falta(registro(notas=notas)))
 
     def test_frase_comum_nas_notas_nao_reprova(self):
         notas = "Quem espera a cota não segura a fila.\nO ponto baixo da revisão anterior foi resolvido."

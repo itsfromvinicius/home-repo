@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 from datetime import timedelta
 from unittest import mock
 
-from scripts.fabrica import destravar, entrada, estado, recibo, tentativas
+from scripts.fabrica import destravar, entrada, recibo, tentativas
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import test_destravar as base
 
@@ -54,41 +54,24 @@ class Volta(unittest.TestCase):
 
 
 class Bordas(base.Base):
-    def test_evento_que_conta(self):
-        marcado = base.GitHub.bloqueio
-        depois = FIM + timedelta(minutes=5)
-        self.api.eventos += [
-            marcado(FIM + timedelta(seconds=1), numero=101),
-            dict(marcado(depois), event="unlabeled"),
-            marcado(depois, "agent:a"),
-            dict(event="assigned"),
-        ]
-        self.assertEqual(101, destravar.ler_parada(self.api, 7).evento)
-
-    def test_estado_desconhecido_execucao_de_outro_alvo(self):
+    def test_estado_desconhecido_fica_intocado(self):
         self.api.estado = "trancada"
-        self.intocada()
-        self.api = base.GitHub()
-        self.api.execucao["head_sha"] = BAIXO
-        self.intocada()
-        self.api = base.GitHub(da_pr=False)
-        self.api.execucao["display_title"] = "Implementar issue #1"
         self.intocada()
 
     def test_fila_so_vale_ligada(self):
         self.api, self.fila = base.GitHub(da_pr=False), "outra"
-        self.varrer()
+        self.falhar()
         self.parou("fila de implementações está desligada")
 
     def test_pr_de_issue_menor_nao_impede(self):
         self.api = base.GitHub(da_pr=False)
         self.prs = [dict(number=9, head=dict(ref="agent/issue-6-1"))]
-        self.varrer()
+        self.falhar()
         self.assertEqual([destravar.fila.ESPERA], self.api.marcas)
 
     def test_link_e_volta_imediata(self):
         self.agora = FIM
-        self.varrer()
+        self.falhar()
         self.assertEqual(["agent:review"], self.api.marcas)
         texto = self.api.comentarios[0]["body"]
         self.assertIn("/actions/runs/55)", texto)
@@ -96,18 +79,17 @@ class Bordas(base.Base):
 
     def test_impedimento_para_com_um_recibo_so(self):
         self.teto = "teto de rodadas"
-        self.varrer()
-        self.assertEqual(1, len(self.api.comentarios))
+        self.falhar()
+        self.assertEqual(1, len(self.recibos()))
 
     def test_sem_repeticao_nao_procura_impedimento(self):
         self.achado, self.teto = d.Diagnostico(d.DEFEITO, "chave", ""), "teto de rodadas"
-        self.varrer()
+        self.falhar()
         self.assertEqual([], self.pedidos_do_teto)
 
     def test_tentativa_gasta_nao_procura_impedimento(self):
         self.api.comentarios, self.teto = [anotada(base.REDE, "54:1")], "teto de rodadas"
-        with mock.patch.object(destravar, "bloqueou", lambda cliente, execucao, parada: str(execucao) == "55"):
-            self.varrer()
+        self.falhar()
         self.assertEqual([], self.pedidos_do_teto)
         self.assertTrue(self.recibos()[-1].achado.travada)
 
@@ -116,21 +98,21 @@ class Bordas(base.Base):
         for valor, ligada in (("ligada", True), ("desligada", False), ("outra", False)):
             with self.subTest(valor), mock.patch.object(entrada, "execucoes_de_hoje", return_value=21) as conta:
                 self.api, self.fila = base.GitHub(), valor
-                self.varrer()
+                self.falhar()
                 conta.assert_called_once_with(base.REPO, ligada, 20)
-                self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+                self.assertEqual([destravar.fila.ESPERA], self.api.marcas)
 
     def test_tempo_esgotado_repete_sem_atualizar_o_ramo(self):
         self.achado = TEMPO
-        self.varrer()
+        self.falhar()
         self.assertEqual(["agent:review"], self.api.marcas)
 
     def test_commit_novo_menor_na_espera(self):
         self.achado = base.COTA
-        self.varrer()
+        self.falhar()
         self.api.head, self.agora = BAIXO, self.agora + timedelta(hours=2)
         self.varrer()
-        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.assertEqual([], self.api.marcas)
 
     def test_pais_do_ramo_atualizado(self):
         for pais, volta in (
@@ -140,18 +122,19 @@ class Bordas(base.Base):
         ):
             with self.subTest(pais):
                 self.api, self.achado = base.GitHub(), base.ATRASADO
-                self.varrer()
+                self.falhar()
                 self.api.head, self.api.pais = BAIXO, pais
                 self.varrer()
                 self.assertEqual("agent:review" in self.api.marcas, volta)
 
     def test_vale_a_espera_do_ultimo_recibo(self):
+        self.api.marcas = [destravar.fila.ESPERA]
         self.api.comentarios = [
             anotada(TEMPO, "54:1"),
             anotada(base.COTA, "55:1", self.agora + timedelta(hours=1)),
         ]
         self.varrer()
-        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.assertEqual([], self.api.escritas)
 
 
 class Programa(unittest.TestCase):

@@ -110,6 +110,16 @@ def registrador(ambiente, parecer, *extra):
     ).stdout
 
 
+def recusa(motivo, parecer, saida):
+    linha = next((um.strip() for um in saida.splitlines() if um.startswith("✗")), "")
+    linha = re.sub(r'".*"', '"…"', linha)
+    reservado = any(achado_reservado(em_achado(um)) for um in parecer["findings"])
+    texto = dict(arquivo="", linha=0, oque=linha, repeticao=0, perigo=1, prova="")
+    if linha and (reservado or achado_reservado(texto)):
+        linha = "✗ motivo reservado"
+    return Recusa(f"{motivo}: {linha}" if linha else motivo)
+
+
 def head_e_registros(ambiente):
     pr = ler_pr(Cliente(ambiente), ambiente["PR_NUMBER"])
     return pr["head"], com_veredito(pr["registros"])
@@ -151,9 +161,10 @@ def registrar(ambiente, pasta):
         return "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
     parecer = json.loads((pasta / "review-findings.json").read_text(encoding="utf-8"))
     Path(ACHADOS).write_text(json.dumps([em_achado(um) for um in parecer["findings"]]), encoding="utf-8")
-    ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", registrador(ambiente, parecer))
+    saida = registrador(ambiente, parecer)
+    ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", saida)
     if len(ensaio) != 1:
-        raise Recusa("o registrador não aceitou os achados deste parecer")
+        raise recusa("o registrador não aceitou os achados deste parecer", parecer, saida)
     limpo = "CLEAN" in ensaio
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
     correcao_grave = inicial != head and grave(arquivos_do_revisor(pasta, inicial, head))
@@ -164,7 +175,7 @@ def registrar(ambiente, pasta):
         reserva_pr.main(ambiente, ["vigiar"])
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
-        raise Recusa("o registrador não confirmou a publicação")
+        raise recusa("o registrador não confirmou a publicação", parecer, publicado)
     atual, registros = head_e_registros(ambiente)
     if atual != head or not any(not falta_do_head(textos, head, "") for textos in registros):
         raise Recusa("o registro não apareceu na PR")

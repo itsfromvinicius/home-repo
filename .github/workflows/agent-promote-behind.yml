@@ -45,16 +45,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m scripts.fabrica.atualiza_pr preparar "$RUNNER_TEMP/merges.json"
 
+      - name: Push clean merges
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: python3 -m scripts.fabrica.atualiza_pr aplicar "$RUNNER_TEMP/merges.json" "$RUNNER_TEMP/enviados.json"
+
       - name: Dispatch conflict updates from main
         if: vars.FABRICA_ATUALIZA == 'tudo'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m scripts.fabrica.atualiza_pr despachar "$RUNNER_TEMP/merges.json"
-
-      - name: Push clean merges
-        env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
-        run: python3 -m scripts.fabrica.atualiza_pr aplicar "$RUNNER_TEMP/merges.json" "$RUNNER_TEMP/enviados.json"
 
       - name: Cancel checks of superseded heads
         env:

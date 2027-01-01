@@ -1,17 +1,26 @@
 import re
 import unittest
 
-from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
+from scripts.fabrica.test_fluxos_dos_agentes import FLUXOS, RAIZ, jobs
 
 
 class FluxoDestrava(unittest.TestCase):
+    def test_so_o_job_final_ganha_escrita_e_uma_so(self):
+        escritas = {"implement": "issues", "review": "pull-requests", "implement-pr": "pull-requests"}
+        for nome in FLUXOS:
+            texto, partes = jobs(nome)
+            esperado = [escritas[nome]] if nome in escritas else []
+            self.assertEqual(esperado, re.findall(r"([a-z-]+): write", texto), nome)
+            if esperado:
+                self.assertIn(f"{esperado[0]}: write", partes["finish"])
+
     def test_so_roda_ligado_com_codigo_da_principal(self):
         texto, partes = jobs("destrava")
         self.assertEqual(["destravar", "diagnosticar", "aplicar"], list(partes))
         for trecho in (
             "vars.FABRICA_AGENTES == 'ligada'",
             "vars.FABRICA_REVISAO == 'ligada'",
-            "(vars.FABRICA_DESTRAVA == 'ligada' || vars.FABRICA_DESTRAVA == 'comenta')",
+            "vars.FABRICA_DESTRAVA == 'ligada'",
             "github.ref_name == github.event.repository.default_branch",
             "ref: ${{ github.event.repository.default_branch }}",
             "persist-credentials: false",
