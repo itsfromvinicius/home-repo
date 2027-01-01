@@ -88,6 +88,15 @@ class Cadeia(unittest.TestCase):
         self.assertIn(f"`{CAMPO}`", aviso)
         self.assertEqual([], self.avisos(5))
 
+    def test_motivo_que_muda_na_mesma_pr_aparece_de_novo_uma_vez(self):
+        entregar(self.gh, 3, "Entrega: parcial")
+        self.livres()
+        self.gh.recursos["issues/3/timeline"].append({"event": "reopened", "created_at": "2027-01-01T15:00:00Z"})
+        self.livres()
+        self.livres()
+        self.assertEqual(["não declara" in aviso for aviso in self.avisos()], [True, False])
+        self.assertIn("reaberta", self.avisos()[-1])
+
     def test_o_motivo_sai_pela_conta_que_escreve(self):
         entregar(self.gh, 3, "Entrega: parcial")
         escrita = mock.Mock()

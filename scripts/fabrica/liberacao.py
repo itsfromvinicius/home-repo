@@ -62,7 +62,8 @@ def avisar(cliente, escrita, numero, bloqueios):
             continue
         marca = f"<!-- fabrica:espera-prova numero={bloqueio['number']} pr={pr['number']} -->"
         rota = f"issues/{numero}/comments"
-        if any((item.get("body") or "").startswith(marca) for item in cliente.todas(rota)):
+        corpos = [item.get("body") or "" for item in cliente.todas(rota)]
+        if any(corpo.startswith(marca) and motivo in corpo for corpo in corpos):
             continue
         texto = (
             f"Continua esperando o #{bloqueio['number']}: a PR #{pr['number']} entrou na main, mas {motivo}. "
