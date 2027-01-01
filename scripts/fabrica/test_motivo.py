@@ -53,6 +53,42 @@ class Campo(TestCase):
         self.assertIsNone(motivo.ler(['fabrica:motivo {"motivo": "outra-pr", "pr": "x"}']))
         self.assertIsNone(motivo.ler(["fabrica:motivo quebrado"]))
 
+    def test_limites_de_cada_campo(self):
+        base = {"motivo": "falta-decisao", "area": "produto", "pergunta": "Muda?", "recomendacao": "Não."}
+        self.assertTrue(motivo.valido(base))
+        for dito, vale in (
+            ({"motivo": "outra-pr", "pr": 1}, True),
+            ({"motivo": "outra-pr", "pr": 0}, False),
+            ({"motivo": "outra-pr", "pr": True}, False),
+            ({"motivo": "outra-pr", "pr": 1, "x": 1}, False),
+            ({"motivo": "outra-pr"}, False),
+            ({"motivo": "pasta-so-leitura", "pr": 1}, False),
+            ({"motivo": "abc", "area": "produto", "pergunta": "Muda?", "recomendacao": "Não."}, False),
+            ({c: v for c, v in base.items() if c != "area"}, False),
+            (base | {"pergunta": "Muda."}, False),
+            (base | {"recomendacao": ""}, False),
+            (base | {"recomendacao": "ghp_" + "x" * 40}, False),
+        ):
+            with self.subTest(dito):
+                self.assertEqual(vale, motivo.valido(dito))
+
+    def test_so_o_comando_imprimir_le_um_arquivo_comum_e_pequeno(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo, atalho = Path(pasta) / "a.txt", Path(pasta) / "atalho"
+            arquivo.write_text(PASTA, encoding="utf-8")
+            atalho.symlink_to(arquivo)
+            grande = Path(pasta) / "grande"
+            grande.write_text(PASTA + "x" * motivo.LIMITE, encoding="utf-8")
+            with redirect_stdout(io.StringIO()) as saida:
+                for comando, alvo in (("ler", arquivo), ("imprimir", atalho), ("imprimir", grande)):
+                    motivo.main(comando, str(alvo))
+                motivo.main("imprimir", str(Path(pasta) / "falta"))
+            self.assertEqual("", saida.getvalue())
+
+    def test_vale_a_ultima_linha_impressa(self):
+        linhas = [*no_log(OUTRA), *no_log(PASTA)]
+        self.assertEqual("pasta-so-leitura", motivo.ler(linhas)["motivo"])
+
     def test_o_motivo_entra_na_chave_da_parada(self):
         for texto, chave in (
             (OUTRA, "sem-commit-outra-pr-12"),
