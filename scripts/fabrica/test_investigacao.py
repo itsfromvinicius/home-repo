@@ -267,9 +267,9 @@ class Destinos(Caso):
         for _ in range(100):
             api.nova("sem marca", [investigacao.ETIQUETA])
         api.nova(f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=x -->", [investigacao.ETIQUETA])
-        self.assertEqual(200, investigacao.ja_existe(api, CHAVE))
-        self.assertIsNone(investigacao.ja_existe(api, "traceback: outro", "outra"))
-        self.assertIsNone(investigacao.ja_existe(api, "desconhecida: x"))
+        self.assertEqual([200], list(investigacao.iguais(api, CHAVE)))
+        self.assertEqual([], list(investigacao.iguais(api, "traceback: outro", "outra")))
+        self.assertEqual([], list(investigacao.iguais(api, "desconhecida: x")))
         self.assertIn("- #200 `x`: t", investigacao.lista(api))
         self.assertEqual("Nenhum conserto aberto até agora.", investigacao.lista(Repo()))
 

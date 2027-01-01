@@ -13,7 +13,6 @@ from scripts.fabrica import (
     espera_conserto,
     estado,
     investigacao,
-    liberacao,
     porteiro,
     principal_quebrada,
     recibo,
@@ -162,10 +161,6 @@ def pedir_diagnostico(contexto, numero, com_vaga):
     return tentativa.execucao
 
 
-def ja_entrou(cliente, numero):
-    return liberacao.so_falta_a_prova(cliente, cliente.pedir("GET", f"issues/{numero}"))
-
-
 def ja_consertada(contexto, alvo, causa="", contado=""):
     parada, tentativa = alvo
     if not investigacao.pede(tentativa.achado):
@@ -173,8 +168,7 @@ def ja_consertada(contexto, alvo, causa="", contado=""):
     cliente, chave = contexto.cliente, tentativa.achado.chave
     marcas = list(recibo.do_conserto(cliente.todas(f"issues/{parada.numero}/comments")))
     desistidos = {numero for tipo, numero in marcas if tipo == recibo.DESISTIU}
-    abertos = investigacao.iguais(cliente, chave, causa, so_abertos=True)
-    achados = [n for n in abertos if n not in desistidos and not ja_entrou(cliente, n)]
+    achados = [n for n in investigacao.a_caminho(cliente, chave, causa) if n not in desistidos]
     if achados:
         espera_conserto.esperar(contexto, alvo, achados[0], contado or "Já há um conserto desta causa.")
         return True
