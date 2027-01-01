@@ -31,6 +31,10 @@ Com `tipo`, só a opção `nada` vale com um toque; as outras pedem o segundo, n
 
 Tudo que aparece na tela vai entre aspas, até número. O comando recusa o que foge disso e diz o motivo. Arquivos são copiados para `state/crew/_decisoes/midia`.
 
+## Marcar várias
+
+Um toque responde na hora. "Marcar várias" troca o toque por marcação: com duas ou mais marcadas, "Enviar" abre a observação (opcional) e manda uma resposta só. O registro guarda os nomes em `marcadas`. Não aparece em pergunta com `tipo` (gasto, publicar, merge, sem volta) nem com `pagina`, e o servidor recusa.
+
 ## O recibo
 
 Ele só vê o que o servidor confirmou:

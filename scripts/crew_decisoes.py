@@ -18,7 +18,7 @@ AVISO_MAX = 1500
 RECOMENDADO = "Fazer o recomendado"
 TELA_MAX_MS = 3_600_000
 CACHE = {}
-LIMPA = dict(chief_leu_at=None, andamento_at=None, feita_at=None, opcao=None, evento=None, via=None, entrega=None, nota=None, da_pagina=None, complemento=None, imagens=None)
+LIMPA = dict(chief_leu_at=None, andamento_at=None, feita_at=None, opcao=None, evento=None, via=None, entrega=None, nota=None, da_pagina=None, complemento=None, imagens=None, marcadas=None)
 
 
 def argumentos_do_comando(s):
@@ -201,7 +201,7 @@ def cartao(d, lavish):
 
 
 def feita(d, lavish, notas):
-    return dict(cartao(d, lavish), resposta=(d.get("answer") or "").removesuffix(crew.module("crew_imagens").SO_IMAGEM), escolha=d.get("opcao") or "", imagens=crew.module("crew_imagens").nomes(d.get("imagens")), quando=d["answered_at"], versao=d["answered_at"],
+    return dict(cartao(d, lavish), resposta=(d.get("answer") or "").removesuffix(crew.module("crew_imagens").SO_IMAGEM), escolha=d.get("opcao") or " + ".join(d.get("marcadas") or []), marcadas=d.get("marcadas") or [], imagens=crew.module("crew_imagens").nomes(d.get("imagens")), quando=d["answered_at"], versao=d["answered_at"],
                 notas=crew.module("crew_notas").da_decisao(notas, d["id"]), passos=crew.module("crew_recibo").passos(d, d["answered_at"]))
 
 
@@ -227,21 +227,37 @@ def aprovada(d, opcao):
     return opcao["nome"] + (" (aprovou exatamente isto: %s)" % aprovou if aprovou and confirma(d, opcao) else "")
 
 
+def marcadas_de(d, pedido):
+    marcadas = pedido.get("marcadas")
+    if marcadas is None:
+        return None
+    nomes = [] if d.get("tipo") or d.get("pagina") else [o["nome"] for o in opcoes_de(d) if not confirma(d, o)]
+    valem = [n for n in nomes if n in marcadas] if isinstance(marcadas, list) else []
+    if pedido.get("opcao") is not None or len(valem) < 2 or len(valem) != len(marcadas):
+        raise Fail("responder", "marque duas ou mais alternativas desta pergunta; aprovação não se combina")
+    return valem
+
+
 def compor(d, pedido):
     opcao, texto = pedido.get("opcao"), pedido.get("texto") or ""
     if not isinstance(texto, str) or len(texto) > TEXTO_MAX:
         raise Fail("responder", "o texto passou de %d letras" % TEXTO_MAX)
     texto = " ".join(texto.split()) or (crew.module("crew_imagens").SO_IMAGEM if pedido.get("imagens") else "")
-    if opcao is None and not texto:
+    marcadas = marcadas_de(d, pedido)
+    if marcadas:
+        escolha = "Marcou juntas: «%s»" % "» e «".join(marcadas)
+    elif opcao is None and not texto:
         raise Fail("responder", "a resposta veio vazia")
-    if opcao is None:
+    elif opcao is None:
         return so_comentario(d, texto)
-    escolhida = next((o for o in opcoes_de(d) if o["nome"] == opcao), None)
-    if not escolhida:
-        raise Fail("responder", "essa opção não existe mais; recarregue a página")
-    if confirma(d, escolhida) and pedido.get("confirmado") is not True:
-        raise Fail("responder", "falta confirmar que você aprova %s" % crew.module("crew_slide").TIPOS.get(d.get("tipo"), "o recomendado"))
-    return aprovada(d, escolhida) + (". O dono acrescentou: " + texto if texto else "")
+    else:
+        escolhida = next((o for o in opcoes_de(d) if o["nome"] == opcao), None)
+        if not escolhida:
+            raise Fail("responder", "essa opção não existe mais; recarregue a página")
+        if confirma(d, escolhida) and pedido.get("confirmado") is not True:
+            raise Fail("responder", "falta confirmar que você aprova %s" % crew.module("crew_slide").TIPOS.get(d.get("tipo"), "o recomendado"))
+        escolha = aprovada(d, escolhida)
+    return escolha + (". O dono acrescentou: " + texto if texto else "")
 
 
 def achar(ident):
@@ -297,7 +313,7 @@ def responder(pedido):
         if d.get("status") == "answered" and d.get("answer") == resposta and (d.get("imagens") or []) == imagens:
             sincronizar(crew.DECISIONS)
             return confirmar(d["id"])
-        nova = dict(LIMPA, id=d["id"], status="answered", answered_at=agora().isoformat(), answer=resposta, opcao=pedido.get("opcao"), evento=pedido.get("evento"),
+        nova = dict(LIMPA, id=d["id"], status="answered", answered_at=agora().isoformat(), answer=resposta, opcao=pedido.get("opcao"), marcadas=marcadas_de(d, pedido), evento=pedido.get("evento"),
                     via="pagina", entrega="pendente", tela_ms=tela_ms(pedido), imagens=imagens)
         if not pode_trocar(d, pedido):
             conferir_aberta(d, pedido)

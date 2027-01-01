@@ -2,7 +2,7 @@
 
 const doc = globalThis.document;
 const { criar, desenhar } = globalThis.visual;
-const { envio, comparar, notas, recibo, anotador, fim } = globalThis;
+const { envio, comparar, notas, recibo, anotador, fim, marcas } = globalThis;
 const alvo = (id) => doc.getElementById(id);
 const TROCA_MS = 350;
 const MARCA_MS = 650;
@@ -54,10 +54,11 @@ function pendentes() {
 function respostas() {
   const presas = pendentes().map((i) => ({
     ...i.cartao,
-    resposta: i.corpo.opcao || i.corpo.texto,
+    resposta: i.corpo.opcao || i.corpo.texto || "",
     imagens: [],
     quantas: i.quantas,
-    escolha: i.corpo.opcao || "",
+    escolha: i.corpo.opcao || (i.corpo.marcadas || []).join(" + "),
+    marcadas: i.corpo.marcadas || [],
     pendente: i,
   }));
   const ids = new Set(presas.map((r) => r.id));
@@ -198,8 +199,12 @@ function armar(botao) {
   estado.armada = { botao, aviso, volta: setTimeout(desarmar, CONFIRMA_MS) };
 }
 
+function livre() {
+  return !estado.ocupado && !cedoDemais();
+}
+
 function tocar(botao, d, o) {
-  if (estado.ocupado || cedoDemais()) return;
+  if (!livre() || marcas.tocar(o.nome)) return;
   const confirmado = estado.armada?.botao === botao;
   if (estado.trocando && o.nome === d.escolha) {
     largarTroca();
@@ -223,7 +228,7 @@ function rotulo(o, motivo) {
 
 function botaoDaOpcao(d, o, i) {
   const recomendada = o.nome === d.recomendada;
-  const escolhida = o.nome === d.escolha;
+  const escolhida = o.nome === d.escolha || Boolean(d.marcadas?.includes(o.nome));
   const botao = criar("button", "", "opcao" + (recomendada ? " recomendada" : "") + (escolhida ? " escolhida" : ""));
   botao.type = "button";
   Object.assign(botao.dataset, { tecla: String(i + 1), anota: "botão", opcao: o.nome });
@@ -261,18 +266,20 @@ function fotosDa(d, campo, onde) {
   return { quantas, soltar: peca.soltar };
 }
 
-function escrever(d) {
+function escrever(d, marcadas) {
   const texto = criar("textarea");
-  texto.placeholder = "Escreva ou dite";
+  texto.placeholder = marcadas ? "Observação (opcional)" : "Escreva ou dite";
   texto.setAttribute("aria-label", "Sua resposta");
   texto.value = rascunho(d.id) || (d.escolha ? "" : d.resposta || "");
   texto.addEventListener("input", () => rascunho(d.id, texto.value));
   const corpo = criar("div");
+  if (marcadas) corpo.append(criar("p", "Marcadas: " + marcadas.join(" + ")));
   corpo.append(texto);
   const fotos = fotosDa(d, texto, corpo);
   const mandar = () => {
     const quantas = fotos.quantas();
-    if (texto.value.trim() || quantas) responder({ texto: texto.value }, { quantas, chave: "resposta-" + d.id });
+    if (marcadas || texto.value.trim() || quantas)
+      responder({ texto: texto.value, marcadas }, { quantas, chave: "resposta-" + d.id });
   };
   abrirFolha(d.titulo, corpo, mandar);
   alvo("folha").addEventListener("close", fotos.soltar, { once: true });
@@ -391,7 +398,10 @@ function pintarSlide(d) {
   if (compara) feito.push(estado.comparador.caixa);
   if (d.efeito) feito.push(marcada(criar("p", d.efeito, "efeito"), "efeito"));
   alvo("slide").className = tipoDoSlide(d);
-  alvo("slide").replaceChildren(...feito, escolhas(d), rodape(d));
+  const caixa = escolhas(d);
+  const pe = rodape(d);
+  marcas.montar(d, caixa, pe.querySelector("nav"), { atalho, enviar: (marcadas) => escrever(d, marcadas) });
+  alvo("slide").replaceChildren(...feito, caixa, pe);
 }
 
 function pintarFim() {
