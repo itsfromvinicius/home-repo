@@ -206,6 +206,24 @@ class InicioAutomatico(unittest.TestCase):
         self.entregar(self.recibo())
         self.assertEqual(self.iniciaveis(), [3, 4])
 
+    def iniciaveis_ou_erro(self):
+        try:
+            return self.iniciaveis()
+        except RecursionError:
+            return "derrubou a conferência"
+
+    def test_recibo_ilegivel_de_outra_conta_nao_impede_o_valido(self):
+        fundo = "[" * 50_000
+        outra = {"login": "visita", "id": 99}
+        valido = len(self.gh.recursos[COMENTARIOS])
+        for corpo in (fundo, json.dumps(dict(self.recibo(), clientDataJSON=b64(fundo.encode())))):
+            with self.subTest(corpo[:20]):
+                del self.gh.recursos[COMENTARIOS][valido:]
+                comentar(self.gh, assinatura.SIM + corpo, outra)
+                self.assertEqual(self.iniciaveis_ou_erro(), [])
+                self.entregar(self.recibo())
+                self.assertEqual(self.iniciaveis_ou_erro(), [3, 4])
+
     def test_pedido_novo_substitui_o_anterior(self):
         self.entregar(self.recibo())
         comentar(self.gh, assinatura.comentario_do_pedido("b" * 64), ACTIONS)

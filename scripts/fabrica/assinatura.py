@@ -64,7 +64,7 @@ def conferida(recibo, esperado, passkey):
         assinatura = decifrar(recibo["signature"])
         if not pedido_assinado(json.loads(texto), esperado, passkey["origem"]):
             return False
-    except (AttributeError, KeyError, TypeError, ValueError):
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
         return False
     if not toque_no_site(autenticador, passkey["rpId"]):
         return False
@@ -84,7 +84,7 @@ def recibos(comentarios):
         if c["body"].startswith(SIM):
             try:
                 yield json.loads(c["body"].removeprefix(SIM))
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
 
 
