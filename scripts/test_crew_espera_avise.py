@@ -54,8 +54,10 @@ class EntreDuasRodadas(Fila):
     def test_a_ficha_de_outro_worker_na_fila_nao_tira_a_folga(self):
         meta = self.ocioso()
         self.avise(meta)
-        self.ficha(worker="t-outro")
-        self.assertFalse(self.parado(meta))
+        for outro in ("a-outro", "t-outro"):
+            self.ficha(worker=outro)
+            with self.subTest(outro):
+                self.assertFalse(self.parado(meta))
 
     def test_a_mesa_mostra_quem_espera_o_avise_como_rodando(self):
         meta = self.ocioso()
