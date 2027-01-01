@@ -96,6 +96,8 @@ def registrador(ambiente, parecer, *extra):
         notas.append("\n".join(f"- Commit do revisor: {commit}" for commit in commits.split()))
     if serio := ambiente.get("CASO_SERIO"):
         notas.append(f"{ultima_revisao.PEDE_SEGUNDA}{serio}")
+    if sem_teste := ambiente.get("SEM_TESTE"):
+        notas.append(f"{ultima_revisao.SEM_TESTE}{sem_teste}")
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
     if parecer.get("proofs"):
@@ -166,10 +168,12 @@ def julgar_conserto(ambiente, pasta, parecer, limpo):
     faltam = ultima_revisao.sem_prova(pasta, inicial, head)
     segunda = na_segunda(ambiente)
     serio = None if segunda else ultima_revisao.caso_serio(parecer.get("fixed") or [], commits, faltam)
-    if (segunda and faltam) or (serio and limpo):
+    sem_teste = faltam if segunda else []
+    if limpo and (sem_teste or serio):
         reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
-        return ambiente, parar_sem_prova(ambiente, faltam) if segunda else pedir_a_segunda(ambiente, serio)
-    return dict(ambiente, COMMITS_DO_REVISOR=" ".join(commits), CASO_SERIO=serio or ""), None
+        return ambiente, parar_sem_prova(ambiente, sem_teste) if segunda else pedir_a_segunda(ambiente, serio)
+    notas = {"COMMITS_DO_REVISOR": " ".join(commits), "CASO_SERIO": serio or "", "SEM_TESTE": " ".join(sem_teste)}
+    return dict(ambiente, **notas), None
 
 
 def registrar(ambiente, pasta):

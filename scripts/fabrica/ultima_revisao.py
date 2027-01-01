@@ -9,6 +9,7 @@ NOME = "prova-do-revisor.json"
 ARQUIVO = Path("/tmp") / NOME
 TESTES_DE_TELA = (".test.cjs", ".test.mjs", ".test.ts")
 PEDE_SEGUNDA = "- Pede segunda revisão: "
+SEM_TESTE = "- Sem teste na segunda revisão: "
 
 
 def foi_a_segunda(registros):
@@ -55,6 +56,14 @@ def caso_serio(ditos, commits, faltam):
     return None
 
 
+def dito_no_registro(registro, marca):
+    ditos = [linha for linha in registro.splitlines() if linha.startswith(marca)]
+    return ditos[0].removeprefix(marca) if ditos else None
+
+
 def segunda_pedida(registro):
-    pedidos = [linha for linha in registro.splitlines() if linha.startswith(PEDE_SEGUNDA)]
-    return pedidos[0].removeprefix(PEDE_SEGUNDA) if pedidos else None
+    return dito_no_registro(registro, PEDE_SEGUNDA)
+
+
+def sem_teste_na_segunda(registro):
+    return (dito_no_registro(registro, SEM_TESTE) or "").split()

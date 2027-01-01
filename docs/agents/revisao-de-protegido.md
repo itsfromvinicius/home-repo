@@ -79,7 +79,7 @@ Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. De
 Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
 
 - **Quando o revisor volta:** conserto sério do revisor, recusa do robô, resposta ou teste que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
-- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda.
+- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda; se ela ainda tinha achado, o registro sai e a parada vem depois do último conserto.
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
