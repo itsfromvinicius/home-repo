@@ -6,6 +6,7 @@ from pathlib import Path
 
 from scripts import crew
 from scripts.test_crew_autoatualiza import AutoatualizaCase
+from scripts.test_crew_frota import Repasse
 from scripts.test_crew_mesclar import PR, SHA, Mesclar
 from scripts.test_crew_uma_revisao import Base, argumentos
 
@@ -87,6 +88,7 @@ class Recusa(unittest.TestCase):
         casos = (
             execucao("agent:review #50 abc"),
             execucao("Outra", event="pull_request", head_branch="pi/outro"),
+            execucao("Outra", event="pull_request", head_branch="pi/zelo"),
             execucao("agent:review #5 abc", "freios"),
         )
         for caso in casos:
@@ -248,7 +250,18 @@ class Vigia(AutoatualizaCase):
         self.assertEqual(len(self.tentadas), 1)
 
 
-del Mesclar, Base, AutoatualizaCase
+class OutraMaquina(Repasse):
+    def test_conserto_repassado_leva_a_pr_e_a_emergencia(self):
+        pedido = dict(repo="home", task="tarefa", host="pc", request="faça x")
+        campos = dict(etapa="fix", pr="5", mesmo_em_execucao="post sai em 10 min")
+        for dados in (campos, dict.fromkeys(campos)):
+            with self.subTest(dados):
+                self.na_vps_rodar("spawn", **pedido, **dados)
+                lido = self.analisar(self.enviados[-1][1])
+                self.assertEqual({nome: getattr(lido, nome) for nome in campos}, dados)
+
+
+del Mesclar, Base, AutoatualizaCase, Repasse
 
 if __name__ == "__main__":
     unittest.main()
