@@ -4,7 +4,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rm
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { updateBranch, withQuestion } from "./update-branch.ts";
+import { adjustableList, updateBranch, withQuestion } from "./update-branch.ts";
 
 function git(...args: string[]) {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -102,6 +102,11 @@ test("the agent only edits and the clean job commits the merge", async (t) => {
   assert.equal(git("show", "HEAD:work.txt"), "work\nmain");
   assert.equal(output("comment.md"), "Both changes were kept.");
   assert.equal(output("should_push.txt"), "true");
+});
+
+test("the agent receives one adjustable file per line, quoted", () => {
+  assert.equal(adjustableList(["a.py", "b\nc.py"]), '"a.py"\n"b\\nc.py"');
+  assert.equal(adjustableList([]), "(none)");
 });
 
 test("a product question pushes nothing and reaches the publisher", async (t) => {

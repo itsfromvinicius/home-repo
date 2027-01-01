@@ -42,7 +42,7 @@ async function resolveWithAgent(cwd: string, adjustable: string[]): Promise<stri
       PR_NUMBER,
       BRANCH: required("BRANCH"),
       BASE_REF: required("BASE_REF"),
-      AJUSTAVEIS: adjustable.map((file) => JSON.stringify(file)).join("\n") || "(none)",
+      AJUSTAVEIS: adjustableList(adjustable),
     },
     output: sandcastle.Output.object({
       tag: "output",
@@ -58,6 +58,10 @@ async function resolveWithAgent(cwd: string, adjustable: string[]): Promise<stri
     fail(result.output.refusal);
   }
   return withQuestion(result.output);
+}
+
+export function adjustableList(files: string[]): string {
+  return files.map((file) => JSON.stringify(file)).join("\n") || "(none)";
 }
 
 export function withQuestion({ comment, question }: { comment: string; question?: string }): string {
