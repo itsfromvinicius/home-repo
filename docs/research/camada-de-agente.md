@@ -120,7 +120,7 @@ O formato e a rota são conferidos por código. O resto é lido por uma pessoa, 
 | :- | :- |
 | Fidelidade à intenção, casos ambíguos, omissões, requisito inventado | Avaliação cega |
 | Tokens de entrada, saída, cache escrito e lido; contexto; chamadas; `api_ms` | Já lidos por `measurement.ts` (um arquivo `FABRICA_MEDIDA` por execução) |
-| Custo | `total_cost_usd` do evento final, [estimativa do cliente](https://code.claude.com/docs/en/headless#pipe-data-through-claude): hoje não é lido |
+| Custo | `total_cost_usd` do evento final, [estimativa do cliente](https://code.claude.com/docs/en/headless#pipe-data-through-claude): já lido por `measurement.ts` como `tabela_microusd`; na sessão retomada, o último valor já [inclui o gasto anterior](https://code.claude.com/docs/en/agent-sdk/cost-tracking#accumulate-costs-across-multiple-calls) |
 | Novas tentativas dentro da execução | Eventos [`system/api_retry`](https://code.claude.com/docs/en/headless#handle-api-retries): hoje não são lidos |
 | Latência | Relógio em volta do `run()`, além do `api_ms` |
 | Custo e latência por resposta aceita | Soma de **todas** as execuções do braço nos casos comparados, inclusive as que falharam, dividida pelas aceitas; o gasto das que saíram é relatado à parte |

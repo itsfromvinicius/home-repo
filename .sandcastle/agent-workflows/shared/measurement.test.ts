@@ -110,3 +110,29 @@ it("keeps missing readings distinct from zero and leaves the agent running on a 
     })(line("b", 1)),
   ).not.toThrow();
 });
+
+const priced = (total_cost_usd?: unknown) => JSON.stringify({ ...JSON.parse(result(1)), total_cost_usd });
+const cost = (...lines: string[]) => {
+  const save = vi.fn();
+  const read = observe(save);
+  for (const text of lines) read(text);
+  return save.mock.lastCall?.[0].tabela_microusd;
+};
+
+it("records the list price in whole micro-dollars and never as paid", () => {
+  expect(cost(priced(2))).toBe(2_000_000);
+  expect(cost(priced(0.1234567891))).toBe(123_457);
+  const save = vi.fn();
+  observe(save)(priced(1));
+  expect(save.mock.lastCall?.[0]).not.toHaveProperty("pago_microusd");
+});
+
+it.each([undefined, null, -0.5, "1.5", true, 0, 0.0000001, 1e300])("keeps the price %s absent", (value) => {
+  expect(cost(priced(value))).toBeUndefined();
+});
+
+it("takes the latest running total across the attempts of a resumed session", () => {
+  expect(cost(priced(0.5), line("retry", 1), priced(0.75), priced(0.9))).toBe(900_000);
+  expect(cost(priced(0.5), line("retry", 1))).toBeUndefined();
+  expect(cost(priced(0.5), priced(0))).toBeUndefined();
+});
