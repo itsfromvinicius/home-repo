@@ -30,6 +30,11 @@ class AuditoriaUmaVezPorPr(unittest.TestCase):
         self.assertIn(COMANDO + '" --base "$BASE_SHA"', auditoria)
         self.assertNotRegex(auditoria, r"(?m)^    (if|needs):")
         self.assertNotIn("continue-on-error", auditoria)
+        passos = [passo for passo in auditoria.split("\n      - ") if COMANDO in passo]
+        self.assertEqual(len(passos), 2)
+        for passo in passos:
+            self.assertNotRegex(passo, r"(?m)^(?: {8})?if:")
+            self.assertRegex(passo, r'--base "\$BASE_SHA"\n')
         self.assertRegex(ler("freios.yml"), r"(?m)^  pull_request:\n    types: \[opened, synchronize, reopened, ")
 
     def test_o_ensaio_nao_repete_a_auditoria_na_pr_e_a_mantem_na_main(self):
