@@ -10,10 +10,14 @@ TESTE_NA_MAIN = "teste-na-principal"
 ULTIMA = "actions/workflows/freios.yml/runs?branch=main&event=push&status=completed&per_page=1"
 
 
+def em_tratamento(issue):
+    return issue["state"] == "open" and any(marca["name"] in estado.ESTADOS for marca in issue["labels"])
+
+
 def registrada(cliente, execucao, chave):
     for issue in investigacao.com_etiqueta(cliente, ETIQUETA):
         marca = MARCA.fullmatch((issue.get("body") or "").partition("\n")[0].strip())
-        if marca and (marca[1] == execucao or (issue["state"] == "open" and unquote(marca[2]) == chave)):
+        if marca and (marca[1] == execucao or (em_tratamento(issue) and unquote(marca[2]) == chave)):
             return issue
     return None
 

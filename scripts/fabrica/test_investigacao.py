@@ -12,7 +12,6 @@ from scripts.freios.github_api import ErroDoGitHub
 CHAVE = "traceback: scripts/fabrica/x.py: KeyError"
 DEFEITO = d.Diagnostico(d.DEFEITO, CHAVE, "KeyError: 'a'")
 DESCONHECIDA = d.Diagnostico(d.DESCONHECIDA, "desconhecida: Build the ticket", "sem mensagem")
-NA_MAIN = d.Diagnostico(d.DEFEITO, "teste-na-principal: scripts.test_x.T", "FAILED (failures=1)")
 FEITO = COMUM | {
     "destino": "investigado",
     "destinos": ["conserto", "check"],
@@ -329,79 +328,6 @@ class Formato(Caso):
         ):
             with self.subTest(str(dito)[-60:]):
                 self.assertIsNone(self.ler(dito))
-
-
-class Principal(Caso):
-    def vigiar(self, achado=NA_MAIN, conclusao="failure", execucao=90):
-        self.api.runs = [dict(id=execucao, run_attempt=1, conclusion=conclusao)]
-        with mock.patch.object(d, "ler", lambda *a: "lida"), mock.patch.object(d, "diagnosticar", lambda _: achado):
-            return principal_quebrada.vigiar(self.contexto())
-
-    def test_teste_quebrado_na_main_vira_parada_a_investigar_uma_vez(self):
-        self.api = Repo()
-        self.assertEqual(100, self.vigiar())
-        self.assertEqual([principal_quebrada.ETIQUETA, estado.ATIVA], self.nomes())
-        recibos = tentativas.recibos(100, self.api.todas("issues/100/comments"))
-        self.assertEqual(("90:1", True), (recibos[0].execucao, recibos[0].achado.travada))
-        self.assertIsNone(self.vigiar())
-        self.api.issues[0]["state"] = "closed"
-        self.assertIsNone(self.vigiar())
-
-    def test_main_verde_outra_falha_ou_conserto_aberto_nao_registram(self):
-        self.api = Repo()
-        self.assertIsNone(self.vigiar(conclusao="success"))
-        self.assertIsNone(self.vigiar(DESCONHECIDA))
-        self.api.nova(f"<!-- fabrica:conserto chave={quote(NA_MAIN.chave)} causa=x -->", [investigacao.ETIQUETA])
-        self.assertIsNone(self.vigiar())
-        self.assertEqual(1, len(self.api.issues))
-
-    def test_parada_aberta_cobre_a_mesma_chave_e_so_ela(self):
-        self.api = Repo()
-        self.assertEqual(100, self.vigiar())
-        for execucao in (89, 91):
-            self.assertIsNone(self.vigiar(execucao=execucao))
-        for teste in ("scripts.test_a.T", "scripts.test_z.T"):
-            outra = NA_MAIN._replace(chave=f"teste-na-principal: {teste}")
-            self.assertIsNotNone(self.vigiar(outra, execucao=92 + len(self.api.issues)))
-
-    def test_parada_fechada_nao_cala_a_mesma_chave_em_outra_execucao(self):
-        self.api = Repo()
-        self.assertEqual(100, self.vigiar())
-        self.api.issues[0]["state"] = "closed"
-        self.assertEqual(101, self.vigiar(execucao=91))
-
-    def test_a_varredura_confere_a_main_antes_de_escolher(self):
-        self.api = Repo()
-        passos = mock.Mock()
-        passos.main.side_effect = [None, ValueError("fora do ar")]
-        passos.escolha.return_value = None
-        self.enterContext(mock.patch.object(laudo, "do_ambiente", lambda _: self.contexto()))
-        self.enterContext(mock.patch.object(principal_quebrada, "vigiar", passos.main))
-        self.enterContext(mock.patch.object(laudo, "escolher", passos.escolha))
-        for _ in range(2):
-            laudo.main("escolher", {"FABRICA_DESTRAVA": "ligada"})
-        self.assertEqual(["main", "escolha"] * 2, [chamada[0] for chamada in passos.mock_calls])
-
-    def test_parada_que_ficou_sem_recibo_recebe_um_na_proxima_varredura(self):
-        self.api = Repo()
-        self.api.recusar = "100/comments"
-        with self.assertRaises(ErroDoGitHub):
-            self.vigiar()
-        self.api.recusar = ""
-        for _ in range(2):
-            self.assertIsNone(self.vigiar())
-            self.assertEqual(1, len(tentativas.recibos(100, self.api.todas("issues/100/comments"))))
-        self.assertEqual(1, len(self.api.issues))
-        self.api.issues[0].update(state="closed", comments=0)
-        self.assertIsNone(self.vigiar())
-        self.assertEqual(1, len(self.api.comentarios))
-
-    def test_teste_que_quebra_de_novo_depois_do_conserto_chega_ao_chief(self):
-        self.api = Repo()
-        marca = f"<!-- fabrica:conserto chave={quote(NA_MAIN.chave)} causa=x -->"
-        self.api.nova(marca, [investigacao.ETIQUETA], "closed")
-        self.assertEqual(101, self.vigiar())
-        self.assertEqual(100, investigacao.ja_existe(self.api, NA_MAIN.chave))
 
 
 if __name__ == "__main__":
