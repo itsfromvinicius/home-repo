@@ -8,10 +8,10 @@ from pathlib import Path
 from scripts.fabrica import estado, reserva_pr, ultima_revisao
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
-from scripts.fabrica.porteiro import da_fabrica, no_laco, parte_da_fabrica
+from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.fabrica.testes_do_parecer import nota_dos_testes
 from scripts.freios.github_api import Cliente, ler_pr
-from scripts.freios.registro_da_pr import COMPLETA, DEPOIS, achado_reservado, com_veredito, grave
+from scripts.freios.registro_da_pr import COMPLETA, DEPOIS, achado_reservado, com_veredito
 from scripts.freios.registro_texto import falta_do_head
 
 ACHADOS = "/tmp/achados.json"
@@ -48,7 +48,7 @@ def conferir_coerencia(parecer, texto, limpo):
         raise Recusa("o parecer se contradiz: o texto, os dados e a conta dos achados não dão o mesmo resultado")
 
 
-def arquivos_do_revisor(pasta, inicial, ponta):
+def commits_conferidos(pasta, inicial, ponta):
     pacote = git("bundle", "list-heads", str(pasta / "commits.bundle"), "HEAD").split()
     if pacote != [ponta, "HEAD"]:
         raise Recusa("a ponta não é a entregue pela revisão")
@@ -63,8 +63,7 @@ def arquivos_do_revisor(pasta, inicial, ponta):
         anterior = atual
     if inicial == ponta or anterior != ponta:
         raise Recusa("a revisão não entregou essa sequência de commits")
-    nomes = git("log", "--format=", "--name-only", "--no-renames", "-z", faixa)
-    return set(nomes.split("\0")) - {""}
+    return ultima_revisao.commits_do_revisor(inicial, ponta)
 
 
 def nota_das_provas(parecer):
@@ -73,9 +72,8 @@ def nota_das_provas(parecer):
     return "\n".join(["Provas que o revisor diz ter rodado:", "", *linhas])
 
 
-def anotar_prova(ambiente, parecer, limpo, final=False):
-    andou = ambiente["HEAD_SHA"] != ambiente["LEFT_SHA"] and not final
-    if not limpo or andou or not parecer.get("proofs"):
+def anotar_prova(ambiente, parecer, limpo):
+    if not limpo or not parecer.get("proofs"):
         return
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         print(f"prova={DEPOIS if parecer.get('proofAfterMerge') else COMPLETA}", file=saida)
@@ -96,6 +94,8 @@ def registrador(ambiente, parecer, *extra):
         notas.append(f"SHA inicial lido: {ambiente['HEAD_SHA']}. Os commits seguintes são do próprio revisor.")
     if commits := ambiente.get("COMMITS_DO_REVISOR"):
         notas.append("\n".join(f"- Commit do revisor: {commit}" for commit in commits.split()))
+    if serio := ambiente.get("CASO_SERIO"):
+        notas.append(f"{ultima_revisao.PEDE_SEGUNDA}{serio}")
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
     if parecer.get("proofs"):
@@ -134,14 +134,10 @@ def ponta_da_revisao(ambiente, pasta):
     return head
 
 
-def pede_outro(nomes):
-    return grave(nomes) or any(map(parte_da_fabrica, nomes))
-
-
-def pedir_outra_leitura(ambiente):
+def pedir_a_segunda(ambiente, serio):
     texto = (
-        f"O revisor corrigiu arquivo grave ou da Fábrica, de `{ambiente['HEAD_SHA']}` para `{ambiente['LEFT_SHA']}`, "
-        f"e não aprova o próprio conserto ([execução]({ambiente['RUN_URL']})). A Fábrica pede outra leitura."
+        f"Conserto sério na primeira revisão, de `{ambiente['HEAD_SHA']}` para `{ambiente['LEFT_SHA']}`: {serio} "
+        f"([execução]({ambiente['RUN_URL']})). A Fábrica pede a segunda e última revisão."
     )
     Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
     return texto
@@ -164,6 +160,18 @@ def na_segunda(ambiente):
     return ultima_revisao.foi_a_segunda(ler_pr(Cliente(ambiente), ambiente["PR_NUMBER"])["registros"])
 
 
+def julgar_conserto(ambiente, pasta, parecer, limpo):
+    inicial, head = ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
+    commits = commits_conferidos(pasta, inicial, head)
+    faltam = ultima_revisao.sem_prova(pasta, inicial, head)
+    segunda = na_segunda(ambiente)
+    serio = None if segunda else ultima_revisao.caso_serio(parecer.get("fixed") or [], commits, faltam)
+    if (segunda and faltam) or (serio and limpo):
+        reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
+        return ambiente, parar_sem_prova(ambiente, faltam) if segunda else pedir_a_segunda(ambiente, serio)
+    return dict(ambiente, COMMITS_DO_REVISOR=" ".join(commits), CASO_SERIO=serio or ""), None
+
+
 def registrar(ambiente, pasta):
     inicial, head = ambiente["HEAD_SHA"], ponta_da_revisao(ambiente, pasta)
     if head_e_registros(ambiente)[0] != head:
@@ -176,23 +184,17 @@ def registrar(ambiente, pasta):
         raise recusa("o registrador não aceitou os achados deste parecer", parecer, saida)
     limpo = "CLEAN" in ensaio
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
-    final = inicial != head and na_segunda(ambiente)
-    if final:
-        arquivos_do_revisor(pasta, inicial, head)
-        if faltam := ultima_revisao.sem_prova(pasta, inicial, head):
-            reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
-            return parar_sem_prova(ambiente, faltam)
-        ambiente = dict(ambiente, COMMITS_DO_REVISOR=" ".join(ultima_revisao.commits_do_revisor(inicial, head)))
-    elif limpo and inicial != head and pede_outro(arquivos_do_revisor(pasta, inicial, head)):
-        reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
-        return pedir_outra_leitura(ambiente)
+    if inicial != head:
+        ambiente, encaminhado = julgar_conserto(ambiente, pasta, parecer, limpo)
+        if encaminhado:
+            return encaminhado
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
         raise recusa("o registrador não confirmou a publicação", parecer, publicado)
     atual, registros = head_e_registros(ambiente)
     if atual != head or not any(not falta_do_head(textos, head, "") for textos in registros):
         raise Recusa("o registro não apareceu na PR")
-    anotar_prova(ambiente, parecer, limpo, final)
+    anotar_prova(ambiente, parecer, limpo)
     return f"Registro publicado no head {head}."
 
 

@@ -62,15 +62,15 @@ class Entrega(unittest.TestCase):
         novo = self.commit("b.txt", "dois")
         self.passar()
         pacote = self.raiz / "pacote"
-        arquivos = registro_do_revisor.arquivos_do_revisor(pacote, self.base, novo)
-        self.assertEqual({"scripts/fabrica/graves.py", "b.txt"}, set(arquivos))
+        commits = registro_do_revisor.commits_conferidos(pacote, self.base, novo)
+        self.assertEqual([meio, self.git("rev-parse", f"{novo}^"), novo], [commits[0], *commits[-2:]])
         with self.assertRaises(registro_do_revisor.Recusa):
-            registro_do_revisor.arquivos_do_revisor(pacote, self.base, meio)
+            registro_do_revisor.commits_conferidos(pacote, self.base, meio)
         with self.assertRaises(registro_do_revisor.Recusa):
-            registro_do_revisor.arquivos_do_revisor(pacote, novo, novo)
+            registro_do_revisor.commits_conferidos(pacote, novo, novo)
         self.git("fetch", str(self.raiz / "origem"), "outro")
         with self.assertRaises(registro_do_revisor.Recusa):
-            registro_do_revisor.arquivos_do_revisor(pacote, alheio, novo)
+            registro_do_revisor.commits_conferidos(pacote, alheio, novo)
 
     def test_commit_alheio_entre_a_leitura_e_o_conserto_nao_vale(self):
         self.commit("outra.txt", "texto")
@@ -78,7 +78,7 @@ class Entrega(unittest.TestCase):
         novo = self.commit("b.txt", "dois")
         self.passar()
         with self.assertRaises(registro_do_revisor.Recusa):
-            registro_do_revisor.arquivos_do_revisor(self.raiz / "pacote", self.base, novo)
+            registro_do_revisor.commits_conferidos(self.raiz / "pacote", self.base, novo)
 
     def test_merge_no_conserto_nao_vale(self):
         self.identidade = IDENTIDADE
@@ -90,7 +90,7 @@ class Entrega(unittest.TestCase):
         novo = self.git("rev-parse", "HEAD")
         self.passar()
         with self.assertRaises(registro_do_revisor.Recusa):
-            registro_do_revisor.arquivos_do_revisor(self.raiz / "pacote", self.base, novo)
+            registro_do_revisor.commits_conferidos(self.raiz / "pacote", self.base, novo)
 
     def test_os_commits_chegam_ao_job_limpo(self):
         novo = self.commit("b.txt", "dois\n")

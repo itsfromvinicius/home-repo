@@ -32,14 +32,14 @@ flowchart TB
 ```mermaid
 flowchart TB
   D["PR aberta com agent:review"]:::ok --> E["review lê e conserta o que consegue (Opus 5.6)"]:::run
-  E --> P{"Consertou arquivo grave ou da Fábrica?"}
-  P -- "sim: sem registro, outra leitura" --> R
-  P -- "não" --> V{"Sobrou achado?"}
-  V -- "não: CLEAN" --> G["Vai para a porta da main"]:::ok
+  E --> V{"Sobrou achado?"}
+  V -- "não" --> P{"O revisor consertou algo sério?"}
+  P -- "não: CLEAN, com os commits dele no registro" --> G["Vai para a porta da main"]:::ok
+  P -- "sim: sem registro" --> R["2ª e última review (Opus 5.6)"]:::run
   V -- "sim" --> F["implement-pr conserta com teste (Sonnet 5.6)"]:::run
-  F --> S{"Precisa rever?"}
+  F --> S{"Revisor consertou algo sério, ou falta o fecho ou a prova?"}
   S -- "não" --> G
-  S -- "sim" --> R["2ª e última review (Opus 5.6)"]:::run
+  S -- "sim" --> R
   R --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
   T -- "não" --> C["agent:blocked: chief completa o teste"]:::stop
   T -- "sim, ou só texto, ou conserto" --> W{"Sobrou achado?"}
@@ -53,6 +53,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
 Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
 

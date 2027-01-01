@@ -61,16 +61,13 @@ class Resposta(unittest.TestCase):
         self.assertIsNone(self.falta(dois, f"{FECHO}\n{FECHO.replace('Achado 1', 'Achado 2')}"))
         self.assertIsNone(self.falta(parecer(achado(1), achado(2, perigo=2, repeticao=2))))
 
-    def test_perigo_5_sempre_pede_a_segunda(self):
-        self.assertIn("Perigo 5", self.falta(parecer(achado(perigo=5, repeticao=0)), medidos=[TESTE]))
-
-    def test_perigo_5_na_segunda_so_fecha_com_teste_medido(self):
+    def test_perigo_5_so_fecha_com_teste_medido(self):
         grave, so_prova = parecer(achado(perigo=5)), FECHO.replace("Teste:", "Prova:")
-        self.assertIsNone(self.falta(grave, medidos=[TESTE], segunda=True))
+        self.assertIsNone(self.falta(grave, medidos=[TESTE]))
         for resposta, medidos in ((FECHO, []), (FECHO, [f"{TESTE}_outro"]), (so_prova, [TESTE]), ("", [TESTE])):
             with self.subTest(resposta=resposta, medidos=medidos):
-                self.assertIn("achado 1", self.falta(grave, resposta, medidos=medidos, segunda=True))
-        self.assertIn("achado 1", self.falta(grave, commits=(OUTRO,), medidos=[TESTE], segunda=True))
+                self.assertIn("achado 1", self.falta(grave, resposta, medidos=medidos))
+        self.assertIn("achado 1", self.falta(grave, commits=(OUTRO,), medidos=[TESTE]))
 
     def test_perigo_4_so_fecha_com_teste_medido(self):
         grave = parecer(achado(perigo=4))

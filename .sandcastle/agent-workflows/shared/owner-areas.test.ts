@@ -39,11 +39,12 @@ describe("review prompt", () => {
     },
   );
 
-  it("lets the reviewer fix any file, with another reader for a grave one", () => {
+  it("lets the reviewer fix any file, and sends only a serious fix to a second review", () => {
     const text = prompt("review");
     expect(text).toContain("## Fix everything a person does not have to decide");
     expect(text).toContain("You may fix any file, the factory's own included.");
-    expect(text).toContain("another reviewer reads your change before it can merge");
+    expect(text).toContain("Your verdict counts even when you fixed something.");
+    expect(text).toContain("A second review happens only when you fixed a danger 5");
     expect(text).not.toMatch(/protected proposal/);
   });
 

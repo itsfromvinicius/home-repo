@@ -5,13 +5,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import atualiza_aviso, conserto, estado, historico_paradas, prova_do_revisor, rigor, ultima_revisao
+from scripts.fabrica import atualiza_aviso, estado, historico_paradas, prova_do_revisor, ultima_revisao
 from scripts.fabrica import registro_do_revisor as registro
 from scripts.fabrica import test_registro_do_revisor as base
+from scripts.fabrica import test_rigor as rigor_base
 from scripts.fabrica.entrega import git
-from scripts.freios.github_api import corpos_em_ordem
 
 HEAD, OUTRO = base.HEAD, base.OUTRO
+COMMITS = ["1" * 40, OUTRO]
 
 INSTRUCAO = ".sandcastle/agent-workflows/review/prompt.md"
 MARCA = "## Standards: PASS\n\n<!-- factory:reviewed {} -->"
@@ -26,8 +27,8 @@ class Sequencia1518(unittest.TestCase):
         self.head = OUTRO
         self.marcadas = [HEAD]
         self.sem_prova = []
-        self.enterContext(mock.patch.object(registro, "arquivos_do_revisor", return_value={INSTRUCAO}))
-        self.enterContext(mock.patch.object(ultima_revisao, "commits_do_revisor", return_value=["1" * 40, OUTRO]))
+        self.parecer["fixed"] = [{"commit": commit[:9], "danger": 4} for commit in COMMITS]
+        self.enterContext(mock.patch.object(registro, "commits_conferidos", return_value=COMMITS))
         self.enterContext(mock.patch.object(ultima_revisao, "sem_prova", side_effect=lambda *_: self.sem_prova))
         self.gh = self.enterContext(mock.patch.object(estado, "gh", return_value=""))
 
@@ -37,27 +38,62 @@ class Sequencia1518(unittest.TestCase):
         lido = base.Registro.pedir(self, metodo, caminho, dados)
         return dict(lido, number=12) if metodo == "GET" and caminho == "pulls/12" else lido
 
-    def test_1518_a_primeira_pede_outra_leitura_e_a_segunda_registra_o_clean(self):
-        self.assertIn("outra leitura", self.rodar(left=OUTRO))
-        self.assertEqual([], self.publicados)
-        self.marcadas.append(OUTRO)
-        self.bloqueios = []
-        saida = self.marca(OUTRO)
+    def com_achado(self):
+        self.parecer.update(spec="CHANGES REQUESTED", findings=[base.ACHADO])
+        self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
+
+    def test_1518_mescla_ja_na_primeira_com_o_sim_do_dono(self):
+        self.parecer.update(requiresHuman="não", product="não", proofs=[{"command": "x", "result": "OK"}])
+        self.assertEqual("prova=completa\n", self.marca(OUTRO))
+        self.assertEqual([], self.bloqueios)
         (publicado,) = self.publicados
         self.assertIn(f"Veredito: CLEAN\nHead: {OUTRO}\n", publicado)
-        for commit in ("1" * 40, OUTRO):
+        for commit in COMMITS:
             self.assertIn(f"- Commit do revisor: {commit}", publicado)
-        self.assertEqual([], self.bloqueios)
-        self.assertEqual("", saida)
-        dado = {"body": publicado, "author_association": "OWNER", "commit_id": OUTRO, "submitted_at": "2027-01-01"}
-        registros = corpos_em_ordem([dado])
-        self.assertTrue(rigor.clean(registros, OUTRO, "dono"))
-        self.assertFalse(rigor.falta_independente(registros, [INSTRUCAO], OUTRO, "dono"))
+        self.assertNotIn(ultima_revisao.PEDE_SEGUNDA, publicado)
+        oficial = dict(rigor_base.oficial(), body=publicado.replace(OUTRO, rigor_base.HEAD))
+        for revisoes, mescla in (([oficial], False), ([oficial, rigor_base.com_sim()], True)):
+            with self.subTest(mescla=mescla):
+                api = rigor_base.Protegida(INSTRUCAO)
+                api.revisoes = revisoes
+                api.execucoes["agent-review.yml"] = ["success", "success"]
+                chamadas = rigor_base.Caminho.rodar(self.laco(), api)
+                self.assertEqual(mescla, rigor_base.ARMA in chamadas)
+                self.assertFalse(any("agent:blocked" in um or "agent:review" in um for um in chamadas))
 
-    def test_a_segunda_marca_a_prova_da_fabrica_mesmo_com_commits_dela(self):
+    def laco(self):
+        caso = rigor_base.Caminho()
+        self.addCleanup(caso.doCleanups)
+        caso.setUp()
+        return caso
+
+    def test_caso_serio_pede_a_segunda_e_para_nela(self):
+        for nome, fixed, sem_prova in (
+            ("perigo 5", [{"commit": commit, "danger": 5} for commit in COMMITS], []),
+            ("sem teste", self.parecer["fixed"], [OUTRO]),
+            ("sem dizer o perigo", self.parecer["fixed"][:1], []),
+        ):
+            with self.subTest(nome):
+                self.marcadas, self.bloqueios, self.publicados = [HEAD], [], []
+                self.parecer["fixed"], self.sem_prova = fixed, sem_prova
+                self.assertIn("segunda e última revisão", self.rodar(left=OUTRO))
+                self.assertEqual([], self.publicados)
+                self.marcadas.append(OUTRO)
+                self.bloqueios, self.sem_prova = [], []
+                self.rodar(left=OUTRO)
+                self.assertIn("Veredito: CLEAN", self.publicados[0])
+                self.assertEqual([], self.bloqueios)
+
+    def test_serio_com_achado_leva_o_motivo_ao_conserto_so_na_primeira(self):
+        self.com_achado()
+        self.sem_prova = [OUTRO]
+        self.rodar(left=OUTRO)
+        self.assertIn("sem teste que falhe", ultima_revisao.segunda_pedida(self.publicados[0]))
+        self.publicados, self.sem_prova = [], []
+        self.parecer["fixed"] = []
         self.marcadas.append(OUTRO)
-        self.parecer["proofs"] = [{"command": "x", "result": "OK"}]
-        self.assertEqual("prova=completa\n", self.marca(OUTRO))
+        self.rodar(left=OUTRO)
+        self.assertIsNone(ultima_revisao.segunda_pedida(self.publicados[0]))
 
     def test_codigo_sem_prova_na_segunda_para_com_o_motivo_e_sem_registro(self):
         self.marcadas.append(OUTRO)
@@ -132,13 +168,6 @@ class SegundaNoConserto(unittest.TestCase):
     def test_so_conta_duas_revisoes_publicadas(self):
         self.assertFalse(ultima_revisao.foi_a_segunda([MARCA.format(HEAD), "outro"]))
         self.assertTrue(ultima_revisao.foi_a_segunda([MARCA.format(HEAD), MARCA.format(OUTRO)]))
-
-    def test_depois_da_segunda_o_conserto_nao_pede_outra_leitura(self):
-        registros = [MARCA.format(HEAD), MARCA.format(OUTRO)]
-        dados = {"head": OUTRO, "registros": registros, "arquivos": ["scripts/freios/x.py"]}
-        self.assertIsNone(conserto.leitura_que_falta(dados, HEAD, OUTRO))
-        with mock.patch.object(conserto, "mexidos_no_conserto", return_value=[]):
-            self.assertIn("freios", conserto.leitura_que_falta(dict(dados, registros=registros[:1]), HEAD, OUTRO))
 
 
 class BloqueioDepoisDaAtualizacao(unittest.TestCase):

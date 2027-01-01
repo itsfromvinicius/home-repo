@@ -40,6 +40,14 @@ class Registro(unittest.TestCase):
         self.saida = f"{self.enterContext(tempfile.TemporaryDirectory())}/saida"
         Path(self.saida).touch()
 
+    @contextlib.contextmanager
+    def consertou(self, *commits, sem_prova=()):
+        with (
+            mock.patch.object(alvo, "commits_conferidos", return_value=list(commits)) as conferidos,
+            mock.patch.object(alvo.ultima_revisao, "sem_prova", return_value=list(sem_prova)),
+        ):
+            yield conferidos
+
     def marca(self, left=HEAD):
         Path(self.saida).write_text("", encoding="utf-8")
         self.rodar(left)
@@ -195,10 +203,10 @@ class Registro(unittest.TestCase):
 
     def test_conserto_comum_do_revisor_segue_com_clean_na_ponta_e_origem(self):
         self.head = OUTRO
-        self.parecer.update(product="sim", requiresHuman="sim")
-        with mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["scripts/x.py"]) as arquivos:
+        self.parecer.update(product="sim", requiresHuman="sim", fixed=[{"commit": OUTRO, "danger": 4}])
+        with self.consertou(OUTRO) as conferidos:
             self.rodar(left=OUTRO)
-        arquivos.assert_called_once_with(mock.ANY, HEAD, OUTRO)
+        conferidos.assert_called_once_with(mock.ANY, HEAD, OUTRO)
         self.assertEqual(1, len(self.publicados))
         self.assertIn(f"Veredito: CLEAN\nHead: {OUTRO}\n", self.publicados[0])
         self.assertIn(f"SHA inicial lido: {HEAD}", self.publicados[0])
@@ -209,42 +217,31 @@ class Registro(unittest.TestCase):
 
     def test_consistencia_da_entrega(self):
         self.head = OUTRO
-        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/x.py"]):
+        with self.consertou(OUTRO):
             for dados in (None, {}, {"commit_id": HEAD}):
                 self.comentarios = dados
                 with self.subTest(dados=dados), self.assertRaises(alvo.Recusa):
                     self.rodar(left=OUTRO)
         self.assertEqual([], self.publicados)
 
-    def test_conserto_grave_ou_da_fabrica_pede_outra_leitura_sem_clean(self):
-        self.head = OUTRO
-        for nome in ("scripts/freios/graves.py", ".sandcastle/x.ts", ".github/workflows/x.yml", "AGENTS.md"):
-            self.bloqueios = []
-            with self.subTest(nome), mock.patch.object(alvo, "arquivos_do_revisor", return_value=[nome]):
-                self.rodar(left=OUTRO)
-                ((rota, dados),) = self.bloqueios
-                self.assertEqual("issues/12/comments", rota)
-                self.assertIn("outra leitura", dados["body"])
-                self.assertNotIn("Veredito:", dados["body"])
-        self.assertEqual([], self.publicados)
-
-    def test_conserto_grave_para_com_ponta_maior_ou_menor_que_a_inicial(self):
+    def test_conserto_serio_na_primeira_pede_a_segunda_sem_clean(self):
         for ponta in ("a" * 40, OUTRO):
             self.head, self.bloqueios = ponta, []
-            with (
-                self.subTest(ponta=ponta),
-                mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]),
-            ):
+            self.parecer["fixed"] = [{"commit": ponta[:9], "danger": 5}]
+            with self.subTest(ponta=ponta), self.consertou(ponta):
                 self.assertIn(f"de `{HEAD}` para `{ponta}`", self.rodar(left=ponta))
-                self.assertEqual("issues/12/comments", self.bloqueios[0][0])
-                self.assertEqual([], self.publicados)
+            ((rota, dados),) = self.bloqueios
+            self.assertEqual("issues/12/comments", rota)
+            self.assertIn("segunda e última revisão", dados["body"])
+            self.assertNotIn("Veredito:", dados["body"])
+        self.assertEqual([], self.publicados)
 
     def test_ensaio_vazio_ou_repetido_nao_publica_nem_encaminha(self):
         self.head = OUTRO
         for ensaio in ("", "Veredito: CLEAN\nVeredito: CLEAN\n"):
             with (
                 self.subTest(ensaio=ensaio),
-                mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/freios/graves.py"]),
+                self.consertou(OUTRO),
                 mock.patch.object(alvo, "registrador", return_value=ensaio),
                 self.assertRaisesRegex(alvo.Recusa, "não aceitou"),
             ):
@@ -255,7 +252,7 @@ class Registro(unittest.TestCase):
         self.head = OUTRO
         self.reserva.side_effect = SystemExit("reserva encerrada")
         with (
-            mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]),
+            self.consertou(OUTRO, sem_prova=[OUTRO]),
             self.assertRaisesRegex(SystemExit, "reserva encerrada"),
         ):
             self.rodar(OUTRO)
@@ -266,7 +263,7 @@ class Registro(unittest.TestCase):
         self.head = OUTRO
         self.parecer.update(spec="CHANGES REQUESTED", findings=[dict(ACHADO, test="caso reproduzível")])
         self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
-        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]):
+        with self.consertou(OUTRO):
             self.rodar(OUTRO)
         self.assertEqual([], self.bloqueios)
         (publicado,) = self.publicados
@@ -281,7 +278,7 @@ class Registro(unittest.TestCase):
     def test_conserto_com_pendencia_ou_contradicao_nao_ganha_clean(self):
         self.head = OUTRO
         self.parecer["findings"] = [ACHADO]
-        with mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["x.py"]):
+        with self.consertou(OUTRO):
             with self.assertRaises(alvo.Recusa):
                 self.rodar(left=OUTRO)
             self.parecer["spec"] = "CHANGES REQUESTED"
