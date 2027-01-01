@@ -252,7 +252,9 @@ jobs:
 
   publish:
     needs: [liberar, update-branch, juntar]
-    if: always() && needs.liberar.outputs.head && needs.liberar.outputs.reserva == 'success'
+    if: >-
+      always() && needs.liberar.result == 'success' && !contains(needs.*.result, 'cancelled')
+      && needs.liberar.outputs.head && needs.liberar.outputs.reserva == 'success'
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -354,3 +356,39 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           NOVO: ${{ steps.verify.outputs.novo }}
         run: python3 -m scripts.fabrica.atualiza_pr avisar-falha-da-revisao
+
+  partida:
+    needs: [liberar, update-branch, juntar]
+    if: >-
+      always() && github.run_attempt == 1
+      && (needs.liberar.result == 'failure' || needs.liberar.result == 'cancelled'
+        || (needs.liberar.outputs.reserva == 'success' && contains(needs.*.result, 'cancelled')))
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Checkout the factory's own scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Correct the label and classify the failed start
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          BOT_TOKEN: ${{ github.token }}
+          NUMERO: ${{ inputs.pr }}
+          PEDIDO: agent:update-branch
+          HEAD_SHA: ${{ needs.liberar.outputs.head }}
+          CANCELADA: ${{ contains(needs.*.result, 'cancelled') }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+        run: python3 -m scripts.fabrica.partida
