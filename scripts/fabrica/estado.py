@@ -63,10 +63,13 @@ def entrou_em_parada(atuais, final):
     return final in historico.PARADAS and atuais.isdisjoint(historico.PARADAS)
 
 
-def reservar_conflito(gh, pr):
+def reservar_conflito(gh, pr, espera_sim=False):
     atuais = {item["name"] for item in pr["labels"]}
-    final = trocar(atuais, ATIVA, editar(gh, "pr", pr["number"]), conflito=True)
-    if BLOQUEIO in atuais and final not in historico.PARADAS:
+    escrever = editar(gh, "pr", pr["number"])
+    final = trocar(atuais - ({PESSOA} if espera_sim else set()), ATIVA, escrever, conflito=True)
+    if espera_sim:
+        escrever(False, PESSOA)
+    if (BLOQUEIO in atuais or espera_sim) and final not in historico.PARADAS:
         registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
 
 

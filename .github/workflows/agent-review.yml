@@ -171,7 +171,7 @@ jobs:
         working-directory: ${{ runner.temp }}/pr
         run: |
           set -euo pipefail
-          [ ! -f /var/lib/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA"
+          [ ! -f /var/lib/fabrica-base/scripts/fabrica/sobras.py ] || PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.sobras "$HEAD_SHA" refs/remotes/origin/main
           if [ -n "$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false status --porcelain)" ]; then
             echo "::error::The review left uncommitted changes."
             exit 1

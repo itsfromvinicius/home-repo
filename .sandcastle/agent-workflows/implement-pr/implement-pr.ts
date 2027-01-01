@@ -14,6 +14,6 @@ await sandcastle.run({
     PR_NUMBER: required("PR_NUMBER"),
     BRANCH: required("BRANCH"),
     BASE_REF: required("BASE_REF"),
-    SCRIPTS_NOTE: scriptsNote(),
+    SCRIPTS_NOTE: scriptsNote("`.github/workflows/`, `.github/actions/`"),
   },
 });

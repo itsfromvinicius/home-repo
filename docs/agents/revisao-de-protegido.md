@@ -13,19 +13,38 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 |---|---|
 | FINDINGS com arquivo de `DA_FABRICA`, achado que o robô alcança | pede `agent:implement`, mesmo com `Exige pessoa: sim`; segue em "Liberação do conserto" |
 | FINDINGS com arquivo de `DA_FABRICA`, achado que o robô não alcança | `agent:blocked` com o motivo; quem resolve é o chief (`travas.sem_robo`, #1321) |
-| FINDINGS fora de `DA_FABRICA` | pede `agent:implement`; segue em "Liberação do conserto" |
-| Exige pessoa: sim ou dúvida, sem `Sim do dono`, nos demais casos | `agent:blocked` com o motivo; quem age é o chief |
+| FINDINGS fora de `DA_FABRICA` | pede `agent:implement`, mesmo com `Exige pessoa: sim` se nenhum arquivo é protegido; segue em "Liberação do conserto" |
+| Exige pessoa: sim ou dúvida, sem `Sim do dono`, nos demais casos | `agent:blocked` com o motivo; quem age é o chief. CLEAN a que só falta o sim ganha `needs-a-human` |
 | CLEAN | mescla se todas as travas abaixo passarem |
 
 `Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
 
-Um só destes achados leva o parecer inteiro ao chief:
+Registro ilegível ou achado em `.github/workflows/` e `.github/actions/` leva o parecer inteiro ao chief, porque o `implement-pr` não altera esses caminhos.
 
-- arquivo de trava: `SEMPRE` de `nivel.py` e a lista `TRAVAS` de `rigor.py`;
-- instrução de agente: `.claude/`, `.agents/skills/`, `AGENTS.md`, `CLAUDE.md` e `CODING_STANDARDS.md` em qualquer pasta;
-- `scripts/fabrica/entrega.py`;
-- segurança com detalhe reservado;
-- registro ilegível.
+### Alcance do `implement-pr`
+
+Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mescla. Uma proteção por caso:
+
+| Arquivo | Para mesclar |
+|---|---|
+| `TRAVAS` de `rigor.py`, `.githooks/`, `.claude/`, `.github/` | `Sim do dono` |
+| `scripts/freios/` | `Sim do dono` e outra leitura do revisor: os checks rodam os freios do próprio ramo |
+| `.pi/`, `.mcp.json`, `.sandcastle/` alterados pelo conserto | outra leitura do revisor |
+| `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` quando a alteração veio do `implement-pr` |
+| achado de segurança | Perigo 1 a 4 fecha como os outros; Perigo 5 pede outra leitura do revisor. O detalhe nunca é publicado |
+
+Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o comentário falhar, nada é publicado), com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
+
+### PR que só espera o sim
+
+| Situação | Etiqueta `needs-a-human` |
+|---|---|
+| CLEAN, faltando só `Sim do dono` | posta pela Fábrica, no lugar de `agent:blocked` |
+| `Sim do dono` na revisão oficial do head | retirada pela Fábrica; a PR segue para a mescla |
+| head novo, em espera causada por trava | retirada pela Fábrica |
+| conflito, marca `commit` (trava) | trocada por `agent:in-progress` até resolver |
+| conflito, marca `sim` (produto ou `Exige pessoa`) | mantida: `espera_sim.solta_no_conflito` |
+| posta por pessoa | mantida (`espera_sim.py`) |
 
 ### Liberação do conserto
 
@@ -35,14 +54,16 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 - cada achado que segura a PR tem resposta `fechado`, com commit deste conserto e teste ou prova;
 - achado de Perigo 4 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
 
+- **Exceção:** segurança (Perigo 1 a 4) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
+
 Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
 
-- **Quando o revisor volta:** Perigo 5, recusa do robô ou resposta que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
+- **Quando o revisor volta:** Perigo 5, recusa do robô, resposta que falta ou caso da tabela acima. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
 - **Quando para no chief:** Perigo 5 nessa volta, ou teto esgotado (duas revisões, dois consertos).
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
-Na entrega, `entrega.proibidos_no_conserto` (código da principal) recusa inteiro o conserto que altera trava ou outro arquivo de `rigor.fora_do_conserto`, e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
+Na entrega, `entrega.recusadas_na_entrega` (código da principal) recusa inteiro o conserto que altera `.github/workflows/` ou `.github/actions/`, e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
@@ -56,7 +77,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto. O aviso ao chief diz quando ainda falta o sim do dono.
 
-`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), decisão de pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
+`agent:blocked` fica para falha de execução (`passo.destino_da_falha`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.

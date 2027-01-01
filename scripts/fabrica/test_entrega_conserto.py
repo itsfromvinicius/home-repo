@@ -7,6 +7,16 @@ from unittest.mock import patch
 from scripts.fabrica import entrega, rigor, test_entrega
 
 CONSERTO = "o/r/.github/workflows/agent-implement-pr.yml@refs/heads/main"
+ABERTOS = (
+    "AGENTS.md",
+    "docs/CLAUDE.md",
+    "CODING_STANDARDS.md",
+    ".agents/skills/x/SKILL.md",
+    ".pi/x",
+    ".mcp.json",
+    ".sandcastle/x",
+    "scripts/fabrica/x.py",
+)
 
 
 class Conserto(unittest.TestCase):
@@ -31,31 +41,23 @@ class Conserto(unittest.TestCase):
         self.assertIn("workflow_refused=true\n", saida)
         return saida
 
-    def test_conserto_na_pr_nao_toca_o_que_e_so_do_chief(self):
-        arquivos = (
-            ".github/workflows/x.yml",
-            ".githooks/x",
-            ".claude/settings.json",
-            "scripts/freios/x.py",
-            "scripts/fabrica/entrega.py",
-            "AGENTS.md",
-            "CLAUDE.md",
-            "CODING_STANDARDS.md",
-            "projetos/x/AGENTS.md",
-            ".agents/skills/x/SKILL.md",
-            *(nome + "x" if nome.endswith("/") else nome for nome in rigor.FORA_DO_CONSERTO),
-        )
+    def test_conserto_na_pr_nao_toca_os_fluxos(self):
         with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
-            for arquivo in arquivos:
+            for arquivo in (".github/workflows/x.yml", ".github/actions/x/action.yml", ".github/Workflows/x.yml"):
                 with self.subTest(arquivo=arquivo):
                     self.recusar_conserto_em(arquivo)
 
     def test_conserto_na_pr_entrega_o_que_o_robo_pode_mudar(self):
-        self.commit("scripts/fabrica/x.py", "x\n")
-        novo = self.commit("scripts/mutar/equivalentes.json", "{}\n")
+        for arquivo in (*ABERTOS, *(nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS)):
+            novo = self.commit(arquivo, "x\n")
         with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
             self.passar()
         self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
+
+    def test_fora_do_conserto_de_pr_as_pastas_continuam_fechadas(self):
+        for arquivo in (".githooks/x", "scripts/freios/x.py", ".github/x", ".claude/x"):
+            with self.subTest(arquivo):
+                self.recusar_conserto_em(arquivo)
 
     def test_conserto_na_pr_aceita_o_merge_limpo_da_main_com_trava(self):
         self.trazer_main_confiavel("scripts/freios/novo.py")
@@ -66,12 +68,12 @@ class Conserto(unittest.TestCase):
 
     def test_recusa_diz_na_saida_quais_arquivos(self):
         with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
-            saida = self.recusar_conserto_em("scripts/fabrica/passo.py")
-        self.assertIn("refused_folders=scripts/fabrica/passo.py\n", saida)
+            saida = self.recusar_conserto_em(".github/workflows/x.yml")
+        self.assertIn("refused_folders=.github/workflows/x.yml\n", saida)
 
     def test_nome_estranho_nao_cria_outra_linha_na_saida(self):
         with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
-            saida = self.recusar_conserto_em(".agents/skills/a\nhead=falso`x`")
+            saida = self.recusar_conserto_em(".github/workflows/a\nhead=falso`x`")
         self.assertEqual(3, len(saida.splitlines()))
         self.assertNotIn("`", saida)
 
@@ -96,13 +98,13 @@ class Conserto(unittest.TestCase):
                 self.assertEqual(["x"] * 3, entrega.mexidos_pelo_agente("c", ["a", "b", "d"], "main"))
 
     def test_merge_da_main_adulterado_e_recusado(self):
-        self.trazer_main_confiavel("scripts/fabrica/passo.py")
-        self.commit("scripts/fabrica/passo.py", "adulterado\n")
+        self.trazer_main_confiavel(".github/workflows/y.yml")
+        self.commit(".github/workflows/y.yml", "adulterado\n")
         self.git("reset", "-q", "--soft", "HEAD~1")
         self.git("commit", "-q", "--amend", "--no-edit")
         with (
             patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}),
-            self.assertRaisesRegex(entrega.Recusa, "passo.py"),
+            self.assertRaisesRegex(entrega.Recusa, "y.yml"),
         ):
             self.passar()
 

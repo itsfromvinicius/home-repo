@@ -1,4 +1,5 @@
 import itertools
+import re
 import unittest
 from unittest import mock
 
@@ -98,7 +99,7 @@ class Caminho(unittest.TestCase):
         api.revisoes.append(oficial(4))
         chamadas = self.rodar(api)
         self.assertNotIn(ARMA, chamadas)
-        self.assertEqual(["agent:blocked"], self.etiquetas(chamadas))
+        self.assertEqual(["needs-a-human"], self.etiquetas(chamadas))
         self.assertIn("Exige pessoa: sim", self.parada(api))
 
     def test_sim_do_dono_no_head_libera_depois_do_conserto(self):
@@ -112,22 +113,7 @@ class Caminho(unittest.TestCase):
         self.assertIn(ARMA, self.rodar(api))
 
     def test_achado_que_o_robo_nao_alcanca_fica_com_o_chief(self):
-        arquivos = (
-            ".github/workflows/x.yml",
-            ".githooks/pre-commit",
-            ".claude/settings.json",
-            "scripts/freios/x.py",
-            "scripts/fabrica/passo.py",
-            "scripts/fabrica/rigor.py",
-            "scripts/Freios/x.py",
-            "./scripts/fabrica/x/../laco.py",
-            "scripts/fabrica/entrega.py",
-            "AGENTS.md",
-            "CLAUDE.md",
-            "CODING_STANDARDS.md",
-            "projetos/x/AGENTS.md",
-            ".agents/skills/x/SKILL.md",
-        )
+        arquivos = (".github/workflows/x.yml", ".github/actions/x/action.yml", "./.github/x/../Workflows/x.yml")
         for arquivo in arquivos:
             with self.subTest(arquivo=arquivo):
                 mistos = ACHADO + "\n" + ACHADO.replace("Achado 1: scripts/x.py", f"Achado 2: {arquivo}")
@@ -139,17 +125,26 @@ class Caminho(unittest.TestCase):
                 self.assertIn("Quem resolve: chief", aviso)
 
     def test_historico_grava_o_motivo_real(self):
-        api = self.reprovada(achado=ACHADO.replace("scripts/x.py", "scripts/freios/x.py"))
+        api = self.reprovada(achado=ACHADO.replace("scripts/x.py", ".github/workflows/x.yml"))
         corpos = [args[-1] for args in self.rodar(api) if args[:2] == ("pr", "comment")]
         self.assertEqual(1, len(corpos))
         self.assertNotIn("a execução falhou", corpos[0])
         self.assertIn("achado em arquivo que o robô não altera", corpos[0])
 
-    def test_achado_de_seguranca_sem_detalhe_fica_com_o_chief(self):
-        achado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
-        api = self.reprovada(achado=achado)
-        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
-        self.assertIn("segurança com detalhe reservado", self.parada(api))
+    def test_achado_em_trava_instrucao_ou_de_seguranca_vai_ao_robo(self):
+        reservado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
+        arquivos = ("scripts/freios/x.py", "scripts/fabrica/passo.py", ".githooks/x", ".claude/x", ".pi/x", "AGENTS.md")
+        for achado in (reservado, *(ACHADO.replace("scripts/x.py", nome) for nome in arquivos)):
+            with self.subTest(achado):
+                self.assertEqual(["agent:implement"], self.etiquetas(self.rodar(self.reprovada(achado=achado))))
+
+    def test_conserto_de_seguranca_sem_liberacao_pede_revisao_e_nao_mescla(self):
+        api = Protegida(DA_FABRICA)
+        reservado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
+        api.revisoes = [oficial(1, head=VELHO, achado=reservado)]
+        chamadas = self.rodar(api)
+        self.assertEqual(["agent:review"], self.etiquetas(chamadas))
+        self.assertNotIn(ARMA, chamadas)
 
     def test_registro_de_achados_ilegivel_fica_com_o_chief(self):
         for achado in ("- Achado 1: solto", ACHADO.replace("Nota: 15", "Nota: 1")):
@@ -176,7 +171,8 @@ class Caminho(unittest.TestCase):
     def test_porta_de_entrada_aceita_so_o_conserto_permitido(self):
         casos = (
             ("fábrica", DA_FABRICA, ACHADO, True),
-            ("achado em trava", DA_FABRICA, ACHADO.replace("scripts/x.py", "scripts/freios/x.py"), False),
+            ("achado em trava", DA_FABRICA, ACHADO.replace("scripts/x.py", "scripts/freios/x.py"), True),
+            ("achado em fluxo", DA_FABRICA, ACHADO.replace("scripts/x.py", FLUXO), False),
             ("sem achado", DA_FABRICA, "", False),
         )
         for nome, arquivo, achado, aceita in casos:
@@ -240,13 +236,13 @@ class Caminho(unittest.TestCase):
     def test_crew_do_ramo_do_repo_nao_conta_como_protegido(self):
         api = Protegida("scripts/crew_x.py")
         api.revisoes = [oficial(pessoa="sim")]
-        self.assertEqual([], self.etiquetas(self.rodar(api)))
+        self.assertEqual(["needs-a-human"], self.etiquetas(self.rodar(api)))
 
     def test_bloqueio_etiqueta_no_push_e_so_avisa_na_retomada(self):
         for acao, etiquetas in (("synchronize", ["agent:blocked"]), ("retomar", [])):
             with self.subTest(acao=acao), mock.patch.object(passo, "autorizada", return_value=True):
                 api = Protegida(COMUM)
-                api.revisoes = [oficial(pessoa="sim")]
+                api.revisoes = [oficial(pessoa="dúvida")]
                 self.assertEqual(etiquetas, self.etiquetas(self.rodar(api, acao)))
 
     def test_pede_pessoa_diz_o_ultimo_valor(self):
@@ -269,6 +265,10 @@ class Caminho(unittest.TestCase):
             "scripts/freios/x.py",
             "scripts/mutar/ordem.py",
             "scripts/Freios/x.py",
+            "scripts/fabrica/entrega.py",
+            ".github/dependabot.yml",
+            ".githooks/pre-commit",
+            ".claude/settings.json",
         )
         casos = (("sem sim", [], False), ("outro head", [com_sim(VELHO)], False), ("com sim", [com_sim()], True))
         for arquivo, (nome, extra, mescla) in itertools.product(arquivos, casos):
@@ -277,10 +277,44 @@ class Caminho(unittest.TestCase):
                 api.revisoes = [*extra, oficial(1), oficial(2)]
                 chamadas = self.rodar(api)
                 self.assertEqual(mescla, ARMA in chamadas)
-                self.assertEqual([], self.etiquetas(chamadas))
+                self.assertEqual([] if mescla else ["needs-a-human"], self.etiquetas(chamadas))
                 texto = "".join(item["body"] for item in api.comentarios)
                 self.assertEqual(not mescla, "muda uma trava da Fábrica: falta o sim do dono" in texto)
                 self.assertEqual(not mescla, "Quem resolve: chief" in texto)
+
+    def conserto(self, arquivo, instrucao="sim", frase="afrouxa: aceita texto maior"):
+        api = Protegida(arquivo)
+        corpo = f"<!-- fabrica:sim-do-conserto instrucao={instrucao} -->\nO que muda: {frase}\n\nresto"
+        api.comentarios = [dict(oficial(), body=corpo, id=0, user={"login": "dono"})]
+        return api
+
+    def test_instrucao_so_pede_o_sim_quando_foi_o_robo_que_mudou(self):
+        for arquivo in ("AGENTS.md", "docs/CLAUDE.md", "CODING_STANDARDS.md", ".agents/skills/x/SKILL.md"):
+            with self.subTest(arquivo):
+                api = self.conserto(arquivo)
+                self.assertNotIn(ARMA, self.rodar(api))
+                self.assertIn("O que muda: afrouxa: aceita texto maior.", self.parada(api))
+                api.revisoes = [com_sim(), oficial(2)]
+                self.assertIn(ARMA, self.rodar(api))
+                self.assertIn(ARMA, self.rodar(Protegida(arquivo)))
+                self.assertIn(ARMA, self.rodar(self.conserto(arquivo, "nao")))
+        self.assertIn(ARMA, self.rodar(self.conserto(DA_FABRICA)))
+
+    def test_config_dos_agentes_mescla_sem_o_sim(self):
+        for arquivo in (".pi/x", ".mcp.json", ".sandcastle/x"):
+            with self.subTest(arquivo):
+                self.assertIn(ARMA, self.rodar(Protegida(arquivo)))
+
+    def test_pedido_de_sim_diz_o_que_muda(self):
+        api = self.conserto("scripts/freios/x.py", "nao", "aperta: recusa link solto")
+        self.rodar(api)
+        self.assertIn("O que muda: aperta: recusa link solto.", self.parada(api))
+        for corpo, dito in (("- **Muda:** barra arquivo grande", "barra arquivo grande"), ("", "a PR não diz")):
+            with self.subTest(dito):
+                api = Protegida("scripts/freios/x.py")
+                api.pr["body"] = re.sub(r"(?m)^.*\bMuda:.*$", corpo, api.pr["body"])
+                self.rodar(api)
+                self.assertIn(f"O que muda: {dito}", self.parada(api))
 
     def test_trava_renomeada_conta_pelo_nome_antigo(self):
         api = Protegida("scripts/outra.py")
