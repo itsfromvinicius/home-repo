@@ -82,7 +82,9 @@ class Funciona(unittest.TestCase):
         self.assertIn("**Funciona: sim.** [omitido]", texto)
         self.assertIn("- Onde ver: print a.png, no comentário da revisão", texto)
         self.assertIn("- Primeiro caso real: ver o sino", texto)
-        self.assertNotIn("Por que só depois", texto)
+        self.assertNotIn("Por que só depois", funciona.secao({"works": USO | {"reason": "limite"}}))
+        depois = funciona.secao({"works": USO | {"answer": "não deu para ver", "reason": "só na main"}})
+        self.assertIn("- Por que só depois: só na main", depois)
         sem = funciona.secao({"works": USO | {"incomplete": "x"}})
         self.assertIn("**Funciona: não respondido.**", sem)
 

@@ -117,7 +117,10 @@ def secao(parecer):
     resposta = parecer["works"]
     veredito = "não respondido" if resposta.get("incomplete") else resposta["answer"]
     linhas = [f"## {TITULO}", "", f"**{TITULO}: {veredito}.** {publica(resposta.get('result'))}"]
-    for campo, rotulo in (("used", "Usado"), ("where", "Onde ver"), ("reason", "Por que só depois")):
+    campos = [("used", "Usado"), ("where", "Onde ver")]
+    if resposta["answer"] == NAO_DEU:
+        campos.append(("reason", "Por que só depois"))
+    for campo, rotulo in campos:
         if valor := publica(resposta.get(campo)):
             linhas.append(f"- {rotulo}: {valor}")
     linhas += [f"- Primeiro caso real: {publica(um)}" for um in parecer.get("proofAfterMerge", [])]
