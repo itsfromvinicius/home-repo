@@ -1,3 +1,4 @@
+import json
 import os
 import runpy
 import subprocess
@@ -13,6 +14,7 @@ from scripts.fabrica.test_tempo_implementacao import comando
 PROVA = "import unittest\n\n\nclass Prova(unittest.TestCase):\n    def test_a(self):\n        {}\n"
 GH = '#!/bin/sh\nif [ "$2" = view ]; then echo agent:in-progress; else echo "$*" >> "$LOG"; fi\n'
 RELATO_DA_1253 = "Não fiz commit nem abri PR: o defeito já está corrigido nesta branch.\n\n"
+CONSERTADO = "from scripts import defeito\n        self.assertEqual(2, defeito.VALOR)"
 
 
 class Repositorio(unittest.TestCase):
@@ -24,18 +26,32 @@ class Repositorio(unittest.TestCase):
         (self.repo / "scripts/__init__.py").write_text(pacote, encoding="utf-8")
         self.git("init", "-q", "-b", "main")
         for nome, corpo in {
-            "certo": "self.assertTrue(True)",
+            "solto": "self.assertTrue(True)",
             "errado": "self.fail()",
             "pulado": "self.skipTest('x')",
         }.items():
             (self.repo / f"scripts/test_{nome}.py").write_text(PROVA.format(corpo), encoding="utf-8")
         (self.repo / "scripts/vazio.py").write_text("", encoding="utf-8")
+        self.escrever("scripts/defeito.py", "VALOR = 1\n")
+        self.raiz = self.commit("raiz")
+        self.escrever("nota.txt", "nada a ver\n")
+        self.alheio = self.commit("sem relação")
+        self.escrever("scripts/defeito.py", "VALOR = 2\n")
+        self.escrever("scripts/test_certo.py", PROVA.format(CONSERTADO))
         self.conserto = self.commit("conserto")
         self.git("checkout", "-q", "-b", "fora")
         self.fora = self.commit("fora da main")
         self.git("checkout", "-q", "main")
         self.commit("depois")
         self.saida = self.pasta / "saida"
+
+    def escrever(self, caminho, texto):
+        (self.repo / caminho).write_text(texto, encoding="utf-8")
+
+    def evento(self, corpo):
+        arquivo = self.pasta / "evento.json"
+        arquivo.write_text(json.dumps({"issue": {"body": corpo}}), encoding="utf-8")
+        return str(arquivo)
 
     def git(self, *args):
         autor = ("-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "core.hooksPath=/dev/null")
@@ -100,9 +116,11 @@ class Conferencia(Repositorio):
     def test_carregar_com_outro_nome_nao_executa(self):
         self.assertIn("main", runpy.run_path(resolvido.__file__, run_name="Importado"))
 
-    def conferir(self, dita):
+    def conferir(self, dita, corpo="", evento=None):
+        ambiente = dict(GITHUB_OUTPUT=str(self.saida), RESOLVIDO=dita, GH_REPO="a/b")
+        ambiente["GITHUB_EVENT_PATH"] = self.evento(corpo) if evento is None else evento
         with (
-            mock.patch.dict(os.environ, GITHUB_OUTPUT=str(self.saida), RESOLVIDO=dita, GH_REPO="a/b"),
+            mock.patch.dict(os.environ, ambiente),
             mock.patch.object(resolvido, "print", create=True),
         ):
             anterior = Path.cwd()
@@ -119,6 +137,83 @@ class Conferencia(Repositorio):
         self.assertTrue(dito.startswith("prova="))
         self.assertIn(f"https://github.com/a/b/commit/{self.conserto}", dito)
         self.assertIn("1 passaram", dito)
+
+    def recusa(self, dita, motivo, corpo=""):
+        codigo, dito = self.conferir(dita, corpo)
+        self.assertEqual(1, codigo, dito)
+        self.assertTrue(dito.startswith("falta="), dito)
+        self.assertIn(motivo, dito)
+
+    def test_commit_raiz_com_teste_que_passa_nao_prova(self):
+        self.recusa(f"{self.raiz} scripts.test_solto", f"o commit `{self.raiz[:8]}` não tem commit anterior")
+
+    def test_teste_em_pasta_que_o_commit_ainda_nao_tinha(self):
+        (self.repo / "scripts/novo/fundo").mkdir(parents=True)
+        self.escrever("scripts/novo/fundo/test_certo.py", PROVA.format(CONSERTADO))
+        self.commit("pasta nova")
+        codigo, dito = self.conferir(f"{self.conserto} scripts.novo.fundo.test_certo")
+        self.assertEqual(0, codigo, dito)
+
+    def test_commit_sem_relacao_nao_prova(self):
+        curto = f"`{self.alheio[:8]}`"
+        self.recusa(f"{self.alheio} scripts.test_solto", f"passa também sem o commit {curto}")
+        self.recusa(f"{self.alheio} scripts.test_certo", f"não passa no commit {curto}")
+        fora_do_onde = f"o commit {curto} não altera"
+        self.recusa(f"{self.alheio} scripts.test_certo", fora_do_onde, "Onde: scripts/defeito.py:1")
+        self.recusa(f"{self.git('rev-parse', 'HEAD')} scripts.test_certo", "passa também sem o commit")
+
+    def test_o_commit_precisa_mudar_o_arquivo_do_onde(self):
+        dita = f"{self.conserto} scripts.test_certo"
+        codigo, dito = self.conferir(dita, "PR: x\r\nOnde: ./scripts/defeito.py:1\r\n")
+        self.assertEqual(0, codigo, dito)
+        self.recusa(dita, "não altera o arquivo do `Onde:`", "Onde: scripts/vazio.py:1")
+        self.recusa(dita, "não altera o arquivo do `Onde:`", "Onde: scripts/test_certo.py:1")
+
+    def test_evento_sem_issue_confere_so_o_teste(self):
+        sem = self.pasta / "sem.json"
+        sem.write_text('{"schedule": "x"}', encoding="utf-8")
+        for evento in (str(sem), ""):
+            with self.subTest(evento):
+                codigo, dito = self.conferir(f"{self.conserto} scripts.test_certo", evento=evento)
+                self.assertEqual(0, codigo, dito)
+
+    def test_teste_criado_ou_ampliado_depois_do_conserto_ainda_prova(self):
+        novo = PROVA.format(CONSERTADO)
+        self.escrever("scripts/test_tardio.py", novo)
+        self.escrever("scripts/test_certo.py", novo + "\n    def test_b(self):\n        from scripts import futuro\n")
+        self.escrever("scripts/futuro.py", "")
+        self.commit("testes depois")
+        for teste in ("test_tardio", "test_tardio.Prova", "test_certo", "test_certo.Prova.test_a"):
+            with self.subTest(teste):
+                codigo, dito = self.conferir(f"{self.conserto} scripts.{teste}")
+                self.assertEqual(0, codigo, dito)
+                self.assertIn("falha sem o commit", dito)
+
+    def test_teste_que_ja_existia_e_so_cobriu_o_conserto_depois_ainda_prova(self):
+        self.escrever("scripts/defeito.py", "VALOR = 2\nOUTRO = 2\n")
+        conserto = self.commit("só o conserto")
+        cobre = "from scripts import defeito\n        self.assertEqual(2, defeito.OUTRO)"
+        self.escrever("scripts/test_solto.py", PROVA.format(cobre))
+        self.commit("teste em outro commit")
+        codigo, dito = self.conferir(f"{conserto} scripts.test_solto", "Onde: scripts/defeito.py:2")
+        self.assertEqual(0, codigo, dito)
+        self.recusa(f"{self.conserto} scripts.test_solto", "passa também sem o commit")
+
+    def test_um_so_prazo_vale_para_todas_as_rodadas(self):
+        prazos = []
+        rodar = subprocess.run
+
+        def anotar(comando, **opcoes):
+            if "unittest" in comando:
+                prazos.append(opcoes["timeout"])
+            return rodar(comando, **opcoes)
+
+        with mock.patch.object(resolvido.subprocess, "run", anotar):
+            self.conferir(f"{self.conserto} scripts.test_certo")
+        self.assertEqual(3, len(prazos))
+        self.assertEqual(sorted(set(prazos), reverse=True), prazos)
+        self.assertLessEqual(prazos[0], 180)
+        self.assertGreater(prazos[0], 170)
 
     def test_sem_prova_diz_o_que_falta(self):
         casos = {
@@ -149,7 +244,8 @@ class Conferencia(Repositorio):
 
     def test_o_teste_da_prova_nao_ve_as_variaveis_do_github(self):
         limpo = "self.assertEqual([], [n for n in __import__('os').environ if n.startswith('GITHUB_')])"
-        (self.repo / "scripts/test_limpo.py").write_text(PROVA.format(limpo), encoding="utf-8")
+        self.escrever("scripts/test_limpo.py", PROVA.format(f"{CONSERTADO}\n        {limpo}"))
+        self.commit("limpo")
         codigo, dito = self.conferir(f"{self.conserto} scripts.test_limpo")
         self.assertEqual(0, codigo, dito)
 
@@ -185,14 +281,14 @@ class Fluxo(Repositorio):
         script = copia + comando("implement", "Check the agent committed")
         return self.rodar(script, BASE=base, GITHUB_SHA=base, RUNNER_TEMP=str(temp))
 
-    def finalizar(self, relato, dita):
+    def finalizar(self, relato, dita, corpo=""):
         gh = self.pasta / "gh"
         gh.write_text(GH)
         gh.chmod(0o700)
         log = self.pasta / "log"
         log.unlink(missing_ok=True)
         script = comando("finish", "Check that main already has the fix")
-        codigo, provas = self.rodar(script, RESOLVIDO=dita, GH_REPO="a/b")
+        codigo, provas = self.rodar(script, RESOLVIDO=dita, GH_REPO="a/b", GITHUB_EVENT_PATH=self.evento(corpo))
         env = dict(PATH=f"{self.pasta}:{os.environ['PATH']}", LOG=str(log), ISSUE_NUMBER="1253", RUN_URL="url")
         env.update(JOB_STATUS="failure" if codigo else "success", RELATO=relato)
         env.update(PROVA=provas.get("prova", ""), FALTA=provas.get("falta", ""))
@@ -218,6 +314,13 @@ class Fluxo(Repositorio):
         self.assertIn("--add-label agent:blocked", feito)
         self.assertIn("não está na main", feito)
         self.assertIn(RELATO_DA_1253.strip(), feito)
+        self.assertNotIn("issue close", feito)
+
+    def test_1327_commit_fora_do_onde_deixa_a_issue_parada(self):
+        texto = RELATO_DA_1253 + f"Já resolvido: {self.conserto}\nTeste: scripts.test_certo\n"
+        _, saidas = self.depois_do_agente(texto)
+        feito = self.finalizar(saidas["relato"], saidas["ja_na_main"], "Onde: scripts/vazio.py:1")
+        self.assertIn("--add-label agent:blocked", feito)
         self.assertNotIn("issue close", feito)
 
     def test_sem_declaracao_ou_com_mudanca_solta_segue_falha(self):

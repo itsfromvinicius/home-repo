@@ -16,7 +16,8 @@ Prove the cause with a log line, a file and line, or a commit. Then pick one `de
   it must do differently: file, function, decision. Only one such retry exists.
 - `resolvido`: issues only. The default branch already does everything asked. Give the
   `commit` that did it and the `teste`, a unittest module on this branch that would
-  fail without it. Run that test. Partly done is not done.
+  fail without it. When the issue has an `Onde:` line, the commit must change that file.
+  Run that test. Partly done is not done.
 - `pessoa`: only the owner can decide. Ask one question and recommend an answer.
 - `parar`: no run can finish it now, or you could not prove the cause. Say in `proximo`
   what is missing, such as another pull request or a file the factory cannot push.
