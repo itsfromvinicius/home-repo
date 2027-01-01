@@ -7,14 +7,14 @@
   },
   {
     "arquivo": "scripts/fabrica/paradas.py",
-    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
-    "mutacao": "elif fluxo >= \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
+    "codigo": "elif fluxo == \"agent-review.yml\" and completo:",
+    "mutacao": "elif fluxo >= \"agent-review.yml\" and completo:",
     "motivo": "trabalho_reservado define somente dois fluxos: agent-review.yml e agent-implement-pr.yml. Na ordem alfabética, implement precede review."
   },
   {
     "arquivo": "scripts/fabrica/paradas.py",
-    "codigo": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] == len(runs):",
-    "mutacao": "elif fluxo == \"agent-review.yml\" and lote[\"total_count\"] <= len(runs):",
+    "codigo": "completo = lote[\"total_count\"] == len(runs)",
+    "mutacao": "completo = lote[\"total_count\"] <= len(runs)",
     "motivo": "o total do GitHub nunca é menor que a quantidade devolvida na página"
   },
   {
