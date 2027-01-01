@@ -108,6 +108,19 @@ class Bordas(unittest.TestCase):
             with self.subTest(comando):
                 self.assertEqual("", espera_de_comando.recusa(comando))
 
+    def test_apostrofo_em_comentario_nao_desliga_a_recusa(self):
+        for comando in (
+            "# what's left\nsleep 540",
+            "sleep 540 # it's",
+            "echo 'a # b'; sleep 540",
+            "echo a#b; sleep 540",
+        ):
+            with self.subTest(comando):
+                self.assertNotEqual("", espera_de_comando.recusa(comando))
+        for comando in ("echo ok # sleep 540", "# don't\nsleep 5", "git commit -m 'a\n# b\nsleep 540'"):
+            with self.subTest(comando):
+                self.assertEqual("", espera_de_comando.recusa(comando))
+
     def test_a_mensagem_diz_qual_limite_estourou(self):
         self.assertIn("10 módulos", espera_de_comando.recusa("python3 -m unittest"))
         self.assertIn("60 s", espera_de_comando.recusa("sleep 61"))

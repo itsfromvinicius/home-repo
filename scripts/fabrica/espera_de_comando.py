@@ -20,23 +20,20 @@ PONTUACAO = "();<>|&\n"
 ANTES_DO_PROGRAMA = set("do then else elif if while until ! { } time nohup env nice stdbuf setsid exec sudo".split())
 UNIDADES = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
 HEREDOC = re.compile(r"(<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*\n).*?^[ \t]*\3[ \t]*$", re.MULTILINE | re.DOTALL)
+ASPAS_OU_COMENTARIO = re.compile(r"""('[^']*'|"(?:\\.|[^"\\])*"|\\.)|(?<![^\s;|&()])#[^\n]*""", re.DOTALL)
 
 
 def palavras(comando):
     texto = HEREDOC.sub(r"\1", comando.replace("\\\n", " "))
+    texto = ASPAS_OU_COMENTARIO.sub(lambda achado: achado[1] or "", texto)
     leitor = shlex.shlex(texto, posix=True, punctuation_chars=PONTUACAO)
     leitor.whitespace, leitor.whitespace_split, leitor.commenters = " \t\r", True, ""
     return list(leitor)
 
 
 def comandos(comando):
-    atual, comentario, redireciona = [], False, False
+    atual, redireciona = [], False
     for palavra in [*palavras(comando), "\n"]:
-        if comentario and "\n" not in palavra:
-            continue
-        comentario = palavra.startswith("#")
-        if comentario:
-            continue
         if set(palavra) <= set(PONTUACAO) and palavra:
             redireciona = "<" in palavra or ">" in palavra
             if redireciona and atual and atual[-1].isdigit():
