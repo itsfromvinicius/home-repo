@@ -90,7 +90,7 @@ class Cliente:
         self.item, self.comentarios = item, list(comentarios)
 
     def pedir(self, metodo, caminho):
-        assert (metodo, caminho) == ("GET", "issues/7")
+        assert (metodo, caminho) in (("GET", "issues/7"), ("GET", "pulls/7"))
         return self.item
 
     def todas(self, caminho):

@@ -35,7 +35,9 @@ PR que espera pessoa sai como decisão, sem destino automático, pela regra do l
 
 `SEM_SIM` vem antes de decisão: com CLEAN, checks verdes e prova em ordem, a parada sai como aprovação pendente.
 
-O conserto vem depois da resposta. O `levantamento` usa essa regra.
+Achado a consertar vem antes do `sim`: com FINDINGS, `Exige pessoa: sim` trava a mescla, não o conserto. A regra é `travas.conserta_antes_do_sim`, usada pelo diagnóstico, por `destravar` e por `tentativas`; o laço usa a mesma base, `rigor.sim_so_na_mescla`. Continuam parando `laco.pergunta` e o parecer com `sim` em arquivo protegido fora de `DA_FABRICA`. Com `dúvida`, o diagnóstico para; o laço segue como na lista.
+
+O `levantamento` não lê os arquivos da PR e conta toda PR com o pedido como espera.
 
 Outra parada sai como `desconhecida`. O comando não sabe se a falha voltou depois da revisão fora do robô: isso é do histórico de paradas.
 

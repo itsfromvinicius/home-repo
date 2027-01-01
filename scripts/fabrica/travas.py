@@ -71,6 +71,13 @@ def exige_caminho_rigoroso(cliente, pr, dados):
     return protegida(cliente, pr, dados) or tem_link(cliente, dados)
 
 
+def conserta_antes_do_sim(cliente, pr, dados):
+    if not rigor.sim_so_na_mescla(dados):
+        return False
+    pessoa, _ = rigor.trava(dados, "agent:implement", True)
+    return not pessoa or not exige_caminho_rigoroso(cliente, pr, dados)
+
+
 def tem_link(cliente, dados):
     arvore = cliente.pedir("GET", f"git/trees/{dados['head']}?recursive=1")
     nomes = set(dados["arquivos"])
