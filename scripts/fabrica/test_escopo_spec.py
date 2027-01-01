@@ -121,6 +121,72 @@ class Parecer(unittest.TestCase):
             with self.subTest(plano=plano), self.assertRaises(Recusa):
                 escopo.conferir(REPO, SPEC, [self.sim], plano)
 
+    def test_prefixo_de_endereco_citado_nao_para_a_divisao(self):
+        real = "aceito só com https:// ou caminho do próprio servidor"
+        for texto in (
+            real,
+            "https://",
+            "Só https://.",
+            "Use https://, nunca outro",
+            "(https://)",
+            "`https://`",
+            '"https://": recusado?',
+        ):
+            for fatia in (dict(B, titulo=texto), dict(B, entrega=texto), dict(B, criterios=[texto])):
+                with self.subTest(fatia=fatia):
+                    self.assertEqual(escopo.conferir(REPO, SPEC, [self.sim], [A, fatia]), [A, fatia])
+
+    def test_continuam_recusados_endereco_link_numero_e_controle(self):
+        for texto in (
+            "https://example.org",
+            "Abra ftp://servidor/arquivo",
+            "file:///etc/hosts",
+            "http://[::1]",
+            "x-app://abrir",
+            "https://.oculto",
+            "https://)/caminho",
+            "https://$HOST",
+            "github.com/dona/projeto",
+            "[aqui](pagina)",
+            "ver #91",
+            "menor <",
+            "maior >",
+            "duas\nlinhas",
+            "nulo\x00",
+        ):
+            for fatia in (dict(B, titulo=texto), dict(B, entrega=texto), dict(B, criterios=[texto])):
+                with self.subTest(fatia=fatia), self.assertRaises(Recusa):
+                    escopo.conferir(REPO, SPEC, [self.sim], [A, fatia])
+
+    def test_recusa_cita_tarefa_campo_e_trecho_sem_link_nem_mencao(self):
+        longo = "começo distante " * 5 + "avise @dona em https://example.org/pagina" + " fim distante" * 5
+        casos = (
+            (dict(B, titulo="ver #91"), "título", "`ver #91`"),
+            (dict(B, entrega="a `crase` <!-- x"), "entrega", "`a 'crase' <! -- x`"),
+            (dict(B, criterios=["ok", "duas\nlinhas"]), "critério 2", "`duas\\nlinhas`"),
+        )
+        for fatia, campo, trecho in casos:
+            with self.subTest(campo=campo), self.assertRaises(Recusa) as erro:
+                escopo.conferir(REPO, SPEC, [self.sim], [A, fatia])
+            self.assertIn(f"Fatia 2, campo {campo}: tire ou reescreva o trecho {trecho}.", str(erro.exception))
+        with self.assertRaises(Recusa) as erro:
+            escopo.conferir(REPO, SPEC, [self.sim], [A, dict(B, entrega=longo)])
+        trecho = str(erro.exception).split("o trecho ")[1]
+        self.assertRegex(trecho, r"^`[^`]*@dona em https://example\.org[^`]*`\.$")
+        self.assertLess(len(trecho), 70)
+
+    def test_recusa_nao_mostra_segredo_em_endereco(self):
+        senha = "Zq9" + "vT4mLp2"
+        texto = "x" * 30 + f" https://robo:{senha}@servidor.interno/caminho"
+        with self.assertRaises(Recusa) as erro:
+            escopo.conferir(REPO, SPEC, [self.sim], [A, dict(B, entrega=texto)])
+        self.assertNotIn(senha[:5], str(erro.exception))
+
+    def test_campo_vazio_ou_que_nao_e_texto_e_citado(self):
+        for valor in (" ", False):
+            with self.subTest(valor=valor), self.assertRaisesRegex(Recusa, "Fatia 2, campo entrega: escreva um texto"):
+                escopo.conferir(REPO, SPEC, [self.sim], [A, dict(B, entrega=valor)])
+
     def test_voto_ou_sim_de_outra_pessoa_nao_confirma(self):
         for comentarios in (
             [],

@@ -2,10 +2,18 @@ import hashlib
 import json
 import re
 
-from scripts.fabrica.entrega import Recusa
+from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 from scripts.fabrica.issue_comum import criterios, tem_secao
 
-REFERENCIA = re.compile(r"[<>\x00-\x1f]|#\d|://|\]\(|github\.com/", re.I)
+REFERENCIA = re.compile(
+    r"[<>\x00-\x1f]|#\d|\]\(|github\.com/"
+    r"|://(?![.,;:!?)\]}\"'`*»”’…–—]*(?:\s|\Z))",
+    re.I,
+)
+SINAIS_RECUSADOS = (
+    "A conferência recusa endereço completo em qualquer esquema, github.com/, link em Markdown, "
+    "cerquilha seguida de número, os sinais de menor e maior e caracteres de controle, como quebra de linha."
+)
 MARCA_DO_MAPA = re.compile(r"<!-- spec-do-mapa:(\d+) -->\s*\Z")
 CABECA_DO_MAPA = re.compile(r"# Especificação · (\d+)\n")
 DE_SPEC = re.compile(r"^## (?:Histórias(?: de usuário)?|Decisões de implementação)\s*$", re.M)
@@ -78,6 +86,20 @@ def historias(spec):
     return [linha.split(". ", 1)[1] for linha in itens]
 
 
+def citar(trecho):
+    visivel = "".join(c if c >= " " else repr(c)[1:-1] for c in trecho)
+    return "`" + visivel.replace("`", "'").replace("<!--", "<! --") + "`"
+
+
+def conferir_texto_da_fatia(texto, local):
+    if not isinstance(texto, str) or not texto.strip():
+        raise Recusa(f"{local}: escreva um texto.")
+    if achado := REFERENCIA.search(texto):
+        exigir_sem_segredo(local, texto)
+        trecho = texto[max(achado.start() - 20, 0) : achado.end() + 20]
+        raise Recusa(f"{local}: tire ou reescreva o trecho {citar(trecho)}.")
+
+
 def referencias(fatia, indice, fonte):
     campos = {"historias", "depende", "titulo", "entrega", "criterios"}
     if not isinstance(fatia, dict) or set(fatia) != campos:
@@ -85,9 +107,10 @@ def referencias(fatia, indice, fonte):
     criterios = fatia["criterios"]
     if not isinstance(criterios, list) or not criterios:
         raise Recusa(f"{fonte}\n\nFatia {indice} sem critérios de aceite.")
-    textos = (fatia["titulo"], fatia["entrega"], *criterios)
-    if any(not isinstance(t, str) or not t.strip() or REFERENCIA.search(t) for t in textos):
-        raise Recusa(f"{fonte}\n\nFatia {indice}: use texto simples sem referências.")
+    textos = [("título", fatia["titulo"]), ("entrega", fatia["entrega"])]
+    textos.extend((f"critério {n}", texto) for n, texto in enumerate(criterios, 1))
+    for campo, texto in textos:
+        conferir_texto_da_fatia(texto, f"{fonte}\n\nFatia {indice}, campo {campo}")
     if len(fatia["titulo"]) > 200:
         raise Recusa(f"{fonte}\n\nFatia {indice}: encurte o título.")
     for numeros in (fatia["historias"], fatia["depende"]):
