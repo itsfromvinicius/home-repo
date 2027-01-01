@@ -8,7 +8,7 @@ O git às vezes junta sem marcador dois arquivos que ficam incompatíveis. Por i
 
 ## Depois de juntar
 
-- Commit anterior com CLEAN: o CLEAN continua valendo, sem review; só os checks decidem. Exceção: se o Opus ajustou arquivo sem conflito, o commit novo segue para revisão. PR que ainda não tinha CLEAN segue para a primeira revisão dela.
+- Commit anterior com CLEAN: o CLEAN continua valendo, sem review; só os checks decidem. Exceção: se o Opus ajustou arquivo sem conflito, o commit novo segue para revisão; com o teto de duas revisões já gasto, para no chief. PR que ainda não tinha CLEAN segue para a primeira revisão dela.
 - Arquivo de trava continua pedindo o `Sim do dono` no commit novo.
 - Check de código reprovado vai a `agent:implement`, mesmo com `FABRICA_DESTRAVA` desligada. O `Sim do dono` pendente não segura o conserto: ele volta a ser pedido na mescla.
 - Conserto de parecer sem achado sempre pede revisão: o código novo ninguém leu.
