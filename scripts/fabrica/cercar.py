@@ -6,6 +6,7 @@ from pathlib import Path
 AQUI = Path(__file__).parent
 FLUXOS = (".github/workflows/", ".github/actions/")
 COPIA = "/var/lib/fabrica-base"
+JOBS_SEM_ESPERA = ("implement", "implement-pr")
 USADAS_DEPOIS_PELO_JOB = (
     ("RUNNER_TEMP", "_runner_file_commands"),
     ("RUNNER_TEMP", "fabrica"),
@@ -28,6 +29,9 @@ def cercar(config, pastas, ambiente):
     regras["deny"] = regras["deny"] + [f"Edit(//**/{vedada}**)" for vedada in vedadas]
     config["allowManagedPermissionRulesOnly"] = True
     config["sandbox"] = {"allowUnsandboxedCommands": False, "filesystem": {"denyWrite": existentes(ambiente)}}
+    if ambiente.get("GITHUB_JOB") in JOBS_SEM_ESPERA:
+        acao = {"type": "command", "command": f"python3 -I {COPIA}/scripts/fabrica/espera_de_comando.py"}
+        config["hooks"] = {"PreToolUse": [{"matcher": "Bash|Monitor", "hooks": [acao]}]}
     return config
 
 

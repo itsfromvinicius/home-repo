@@ -24,7 +24,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 | `agent:explore` na issue | avalia ideia | tamanho e caminho |
 | `agent:prototype` na issue | protótipo | HTML para escolher |
 | `agent:benchmark` na issue | mede | protocolo, dados e limites |
-| `agent:research` na issue | `agent-research.yml` investiga | evidência e limites em `etapa/N` |
+| `agent:research` na issue | `agent-etiqueta.yml` investiga | evidência e limites em `etapa/N` |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
@@ -62,12 +62,12 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Conserto sério dele pede a segunda e última revisão ([quando](agents/revisao-de-protegido.md)). A [junção da própria Fábrica](agents/revisao-de-protegido.md) herda o CLEAN. Outros commits exigem nova leitura.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - PR parada tem nota com motivo, responsável, próxima ação e o que libera. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
-- `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador tira `agent:blocked` por conflito. `agent:update-branch` pede a resolução; se falha, volta `agent:blocked`. A Fábrica só tira a `needs-a-human` que ela pôs.
+- `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador tira `agent:blocked` por conflito. `agent:update-branch` pede a resolução ([regras](agents/atualizacao-de-ramo.md)). A Fábrica só tira a `needs-a-human` que ela pôs.
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [até dois consertos na mesma PR](agents/conserto-na-pr.md).
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Trava da Fábrica espera o sim do dono na mescla.
 - Para registrar o sim no parecer oficial, o chief usa `python3 scripts/crew.py sim <PR> "palavras do dono"` ([detalhes](agents/revisao-de-protegido.md)). Não vale em comentário de issue, corpo, etiqueta ou commit com conteúdo novo. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
-- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
+- A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. `Closes` exige `Entrega: integral <SHA>` ou `falta só a prova` ([1D](fabrica-mapa.md)).
 
 ## Etapa pedida
 

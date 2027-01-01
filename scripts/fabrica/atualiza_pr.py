@@ -7,7 +7,7 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import atualiza_aviso, espera_sim, estado, paradas
+from scripts.fabrica import atualiza_aviso, atualiza_falha, espera_sim, estado, paradas
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.atualiza_espera import OCUPADA, TRAVADA, etiquetas, impedimento, ler_com_calma, novo_folego
 from scripts.fabrica.entrega import limpar_texto
@@ -237,7 +237,7 @@ def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     cliente.tomar(numero, head)
     novo, manual = arvore.prever(head, base)
     if manual:
-        return pular(numero, "o conflito exige atualização manual de .github pelo chief")
+        return pular(numero, f"conflito dentro de `.github`: {manual}; o chief deve juntar à mão")
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
     if novo and detalhe["reviewDecision"] == "APPROVED":
@@ -399,7 +399,7 @@ def bloquear(numero, head, base):
         anterior = atualiza_aviso.bloqueio_a_devolver(cliente.todas(f"issues/{numero}/comments"))
         return atualiza_aviso.devolver_bloqueio(gh, pr, anterior) or estado.soltar(gh, pr)
     alvo = paradas.Alvo(cliente, numero, head, gh)
-    atualiza_aviso.marcar_falha(alvo, pr, marca(head, base))
+    atualiza_falha.marcar(alvo, pr, marca(head, base))
 
 
 def cancelar_enviados(cliente, enviados):

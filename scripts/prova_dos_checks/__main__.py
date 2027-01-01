@@ -27,7 +27,8 @@ def argumentos(argv):
 def relatar_parecer(commit, parecer):
     print(f"{parecer.veredito}: {agregado.WORKFLOW} em {commit} (em sombra)")
     if parecer.combinacoes:
-        print(f"{parecer.combinacoes} combinações de resultado executadas, {parecer.verdes} verdes (esperada: 1)")
+        contas = f"{parecer.verdes} verdes (esperadas: {parecer.esperadas})"
+        print(f"{parecer.combinacoes} combinações de resultado executadas, {contas}")
     for motivo in parecer.motivos:
         print(f"- {motivo}")
     print(ALCANCE)

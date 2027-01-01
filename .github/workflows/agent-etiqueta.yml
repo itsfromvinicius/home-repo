@@ -1,6 +1,6 @@
-name: Agent — Explore The Tickets
+name: Agent — Etiqueta
 
-run-name: 'agent:explore #${{ github.event.issue.number }}'
+run-name: '${{ github.event.label.name }} #${{ github.event.issue.number }}'
 
 on:
   issues:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   etapa:
-    if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:explore'
+    if: vars.FABRICA_AGENTES == 'ligada' && contains(fromJSON('["agent:explore","agent:research","agent:triage","agent:prototype","agent:benchmark"]'), github.event.label.name)
     uses: ./.github/workflows/agent-etapa.yml
     secrets:
       FACTORY_PAT: ${{ secrets.FACTORY_PAT }}

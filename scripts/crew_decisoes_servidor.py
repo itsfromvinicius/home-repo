@@ -32,6 +32,7 @@ NOMES = (
     "recibo.js",
     "marcar.js",
     "pagina.js",
+    "volta.css",
 )
 ARQUIVOS = {
     "/": ("index.html", "text/html"),
@@ -131,7 +132,7 @@ class Porteiro(BaseHTTPRequestHandler):
         if not self.casa_certa():
             self.recusar(403, "endereço recusado")
             return
-        extra = self.server.extra(self.path)
+        extra = self.server.extra(self.path) or crew.module("crew_volta").pagina(self.path)
         if extra:
             self.mandar(200, *extra)
         elif self.path == "/api/lista":
@@ -306,6 +307,7 @@ def servir(porta, origens, conversa=None, volta=None):
     parar = threading.Event()
     rodadas = threading.Thread(target=girar, args=(parar,), daemon=True)
     rodadas.start()
+    crew.module("crew_volta").ligar(parar)
     threading.Thread(target=sair_na_troca, args=(servidor, partida), daemon=True).start()
     servidor.serve_forever()
     servidor.atender_a_fila()

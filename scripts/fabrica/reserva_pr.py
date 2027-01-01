@@ -1,10 +1,9 @@
 import os
-import subprocess
 import sys
 import time
 from datetime import datetime
 
-from scripts.fabrica import estado, pedido_da_pr, porteiro
+from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
 from scripts.freios.github_api import Cliente
 
 
@@ -162,31 +161,60 @@ def confirmar(cliente, evento, env):
 
 
 def falhou(env, pr):
-    comando = [sys.executable, "-m", "scripts.fabrica.na_hora", str(pr["number"])]
-    try:
-        decidiu = subprocess.run(comando, env=dict(env), timeout=200).returncode == 0
-    except (OSError, subprocess.TimeoutExpired) as erro:
-        print(f"::warning::O classificador não respondeu: {erro}")
-        decidiu = False
-    if not decidiu:
+    if not partida.classificar(env, pr["number"]):
         estado.na_pr(estado.gh, pr, estado.BLOQUEIO)
+
+
+def soltar_substituida(cliente, evento, env):
+    if env.get("CANCELADA") != "true":
+        return False
+    pr = cliente.pedir("GET", f"pulls/{evento['pull_request']['number']}")
+    if pr["head"]["sha"] in (env["PONTA"], evento["pull_request"]["head"]["sha"]):
+        return False
+    ativa = ultima(cliente, evento, estado.ATIVA)
+    if ativa["event"] == "labeled" and str(ativa["id"]) == env["IDENTIDADE"]:
+        estado.soltar(estado.gh, pr)
+    print("Um commit mais novo substituiu a execução cancelada.")
+    return True
+
+
+def concluir_execucao(cliente, evento, env):
+    if encerrada_com_bloqueio(cliente, evento, env["IDENTIDADE"], env["PONTA"]):
+        print(f"Reserva já encerrada com {estado.BLOQUEIO} nesta execução; nada a soltar.")
+        revincular(cliente, evento, env)
+        return
+    if soltar_substituida(cliente, evento, env):
+        return
+    pr = vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
+    revincular(cliente, evento, env)
+    if env["FAILED"] == "true" and env["PONTA"] == evento["pull_request"]["head"]["sha"]:
+        falhou(env, pr)
+    else:
+        estado.soltar(estado.gh, pr)
+
+
+def revincular(cliente, evento, env):
+    if env["FAILED"] != "true":
+        entrega.tentar_revincular(cliente, evento["pull_request"]["number"], env["GITHUB_RUN_ID"], env["PONTA"])
+
+
+def depois_da_reserva(evento, env, etapa):
+    cliente = Cliente(env)
+    if env.get("LIBERAR", "success") != "success":
+        partida.corrigir(cliente, partida.do_evento(env, evento))
+        return
+    if env.get("PRONTA") == "sim":
+        evento["pull_request"]["draft"] = False
+    if "fim" in etapa:
+        concluir_execucao(cliente, evento, env)
+    else:
+        vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
 
 
 def main(env, etapa=None):
     evento = (pedido_da_pr.ler if etapa else pedido_da_pr.com_quem_pediu)(env)
     if etapa:
-        if env.get("PRONTA") == "sim":
-            evento["pull_request"]["draft"] = False
-        cliente, fim = Cliente(env), "fim" in etapa
-        if fim and encerrada_com_bloqueio(cliente, evento, env["IDENTIDADE"], env["PONTA"]):
-            print(f"Reserva já encerrada com {estado.BLOQUEIO} nesta execução; nada a soltar.")
-            return
-        pr = vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
-        if fim:
-            if env["FAILED"] == "true" and env["PONTA"] == evento["pull_request"]["head"]["sha"]:
-                falhou(env, pr)
-            else:
-                estado.soltar(estado.gh, pr)
+        depois_da_reserva(evento, env, etapa)
         return
     saidas = [env[k] for k in ("LIBERADO", "LIMPO", "MOTIVO") if env[k]]
     if len(saidas) != 1 or (not env["MOTIVO"] and saidas[0] != "sim"):

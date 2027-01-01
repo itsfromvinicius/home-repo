@@ -42,7 +42,6 @@ class Achado(NamedTuple):
     perigo: int
     prova: str
     seguranca: bool = False
-    classe: str = ""
 
     @property
     def nota(self):

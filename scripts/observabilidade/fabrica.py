@@ -16,7 +16,7 @@ ETAPAS = {
     "implement-pr": (4, "Fix the pull request"),
     "update-branch": (5, "Run update-branch.ts"),
 }
-CONTAGENS = "entrada cache_escrito cache_lido saida chamadas contexto_inicio contexto_fim contexto_pico api_ms achados"
+CONTAGENS = "entrada cache_escrito cache_lido saida chamadas contexto_inicio contexto_fim contexto_pico api_ms achados espera_ms"
 AUSENTE = "sem leitura"
 
 
@@ -155,6 +155,13 @@ def parecer(dados):
     return {"achados": len(itens), "parecer": "achados" if "CHANGES REQUESTED" in eixos else "limpo"}
 
 
+def resumir(env, espera):
+    if env.get("GITHUB_STEP_SUMMARY"):
+        texto = AUSENTE if espera == AUSENTE else "{} min {} s".format(*divmod(espera // 1000, 60))
+        with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as resumo:
+            resumo.write(f"Tempo esperando comando: {texto}\n")
+
+
 def main(env):
     fim = dt.datetime.now(dt.timezone.utc).isoformat()
     pasta = Path(env["RUNNER_TEMP"])
@@ -164,6 +171,7 @@ def main(env):
     if env["GITHUB_JOB"] == "review":
         dados.update(parecer(ler(pasta / "review-findings.json", 1_000_000)))
     evento = medir(env, job_atual(env), dados, fim)
+    resumir(env, evento["metricas"]["espera_ms"])
     with tempfile.NamedTemporaryFile(mode="w", dir=pasta, suffix=".json", delete=False, encoding="utf-8") as arquivo:
         json.dump(evento, arquivo)
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

@@ -1,18 +1,15 @@
-import itertools
 import re
 from dataclasses import dataclass
 
-from scripts.prova_dos_checks import formato, shell
+from scripts.prova_dos_checks import cenarios, formato, shell
 from scripts.prova_dos_checks.formato import Inconclusivo
 
 WORKFLOW = ".github/workflows/freios.yml"
 JOB, NOME = "freios", "Freios"
-EXIGIDOS = ("regras", "testes", "navegador", "robo")
-RESULTADOS = ("success", "failure", "cancelled", "skipped", "")
 SEMPRE = ("always()", "${{ always() }}")
 NEM_SEMPRE = ("false", "${{ false }}", "success()", "${{ success() }}", "${{ !cancelled() }}")
 ACEITO, REGRESSAO, INCONCLUSIVO = "ACEITO", "REGRESSÃO", "INCONCLUSIVO"
-EXPRESSAO = re.compile(r"\$\{\{ *needs\.([A-Za-z0-9_-]+)\.result *\}\}")
+EXPRESSAO = re.compile(r"\$\{\{ *needs\.([A-Za-z0-9_-]+\.(?:result|outputs\.[A-Za-z0-9_-]+)) *\}\}")
 AMBIENTE_DO_SHELL = {"PATH", "BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS"}
 
 
@@ -22,6 +19,7 @@ class Parecer:
     motivos: tuple = ()
     combinacoes: int = 0
     verdes: int = 0
+    esperadas: int = 0
 
 
 def _continua_no_erro(campos, onde):
@@ -56,13 +54,14 @@ def _estrutura(jobs, job, passo):
     elif condicao not in SEMPRE:
         raise Inconclusivo(f"não sei avaliar o if do job: {condicao}")
     needs = formato.lista(job["needs"], "needs") if "needs" in job else []
-    faltam = [nome for nome in EXIGIDOS if nome not in needs]
+    esperados = [*cenarios.EXIGIDOS, *({cenarios.SELECAO} & set(jobs))]
+    faltam = [nome for nome in esperados if nome not in needs]
     if faltam:
         motivos.append(f"needs: o check não espera {', '.join(faltam)}")
-    extras = [nome for nome in needs if nome not in EXIGIDOS]
+    extras = [nome for nome in needs if nome not in esperados]
     if extras:
         raise Inconclusivo(f"needs tem job que o controle não simula: {', '.join(extras)}")
-    for nome in EXIGIDOS:
+    for nome in esperados:
         if nome not in jobs:
             raise Inconclusivo(f"o job «{nome}» não existe no workflow")
         motivos += _continua_no_erro(formato.mapa(jobs[nome], nome, 4), f"o job {nome}")
@@ -87,7 +86,7 @@ def _ambiente(passo):
     return ambiente
 
 
-def _comportamento(passo, needs):
+def _comportamento(passo, needs, com_selecao):
     if "run" not in passo:
         raise Inconclusivo("o passo não tem «run»")
     roteiro = formato.bloco(passo["run"], "run")
@@ -96,22 +95,21 @@ def _comportamento(passo, needs):
         raise Inconclusivo("o passo usa um shell que o controle não simula")
     ambiente = _ambiente(passo)
     shell.conferir(roteiro, ambiente)
-    combinacoes = list(itertools.product(RESULTADOS, repeat=len(EXIGIDOS)))
+    combinacoes = cenarios.gerar(com_selecao)
     verdes, errados = 0, {}
-    for combinacao in combinacoes:
-        resultados = dict(zip(EXIGIDOS, combinacao, strict=True))
-        vistos = {nome: valor if nome in needs else "" for nome, valor in resultados.items()}
-        valores = {n: literal if job is None else vistos.get(job, "") for n, (job, literal) in ambiente.items()}
+    for cenario in combinacoes:
+        vistos = {chave: valor for chave, valor in cenario.items() if chave.partition(".")[0] in needs}
+        valores = {n: literal if chave is None else vistos.get(chave, "") for n, (chave, literal) in ambiente.items()}
         expandido = EXPRESSAO.sub(lambda achado, vistos=vistos: vistos.get(achado[1], ""), roteiro)
         if "${{" in expandido:
             raise Inconclusivo("o run tem expressão que o controle não sabe avaliar")
         verde = shell.executar(expandido, valores, pipefail) == 0
         verdes += verde
-        if verde != all(valor == "success" for valor in combinacao):
-            caso = ", ".join(f"{nome}={valor or 'ausente'}" for nome, valor in resultados.items())
+        if verde != cenarios.deve_passar(cenario):
+            caso = cenarios.descrever(cenario)
             errados.setdefault("falso-verde: aceitou" if verde else "falso-vermelho: recusou", []).append(caso)
     motivos = [f"{tipo} {len(casos)} combinações, como {casos[0]}" for tipo, casos in errados.items()]
-    return motivos, len(combinacoes), verdes
+    return motivos, (len(combinacoes), verdes, sum(map(cenarios.deve_passar, combinacoes)))
 
 
 def julgar(texto):
@@ -130,8 +128,8 @@ def julgar(texto):
         if estranhas:
             raise Inconclusivo(f"chaves do passo que o controle não sabe julgar: {', '.join(estranhas)}")
         estrutura, needs = _estrutura(jobs, job, passo)
-        comportamento, combinacoes, verdes = _comportamento(passo, needs)
+        comportamento, contas = _comportamento(passo, needs, cenarios.SELECAO in jobs)
     except Inconclusivo as motivo:
         return Parecer(INCONCLUSIVO, (str(motivo),))
     motivos = tuple(estrutura + comportamento)
-    return Parecer(REGRESSAO if motivos else ACEITO, motivos, combinacoes, verdes)
+    return Parecer(REGRESSAO if motivos else ACEITO, motivos, *contas)

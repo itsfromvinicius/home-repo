@@ -157,6 +157,24 @@ class Maquinas(unittest.TestCase):
         self.assertEqual(sorted(medida["passos"]), passos)
         self.assertEqual(medida["passos"]["Freios / testes"]["minutos"], 6)
 
+    def test_etapas_do_fluxo_unico_ficam_separadas_e_somam_com_as_antigas(self):
+        pasta = ".github/workflows/"
+        novo = {"name": "Agent — Etiqueta", "path": pasta + "agent-etiqueta.yml"}
+        antigo = {"name": "Agent — Research", "path": pasta + "agent-research.yml"}
+        nomes = {1: novo["name"], 2: novo["name"], 3: antigo["name"], 4: "Agent — Spec do mapa"}
+        github = GitHub(
+            execucoes=[
+                execucao(1, display_title="agent:research #7", **novo),
+                execucao(2, display_title="agent:explore #8", **novo),
+                execucao(3, display_title="agent:research #6", **antigo),
+                execucao(4, display_title="Título", name=nomes[4], path=pasta + "agent-spec.yml"),
+            ],
+            trabalhos={n: [trabalho("etapa / explore", workflow_name=nome)] for n, nome in nomes.items()},
+        )
+        passos = {nome: um["trabalhos"] for nome, um in medir(github)["passos"].items()}
+        esperado = {"agent:research": 2, "agent:explore": 1, "Agent — Spec do mapa": 1}
+        self.assertEqual({f"{nome} / etapa / explore": total for nome, total in esperado.items()}, passos)
+
     def test_pulado_e_cancelado_sem_maquina_nao_contam(self):
         github = GitHub(
             execucoes=[execucao(1), execucao(2, conclusion="skipped")],

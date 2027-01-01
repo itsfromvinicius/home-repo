@@ -126,7 +126,7 @@ class Rodada(unittest.TestCase):
         self.assertIn("liberado=\n", entrada.resultado(evento, self.api.repositorio, motivo))
         self.ciclo()
         self.hoje = 0
-        self.api.ativas = [{"status": "in_progress"}]
+        self.api.ativas = [{"status": "in_progress", "display_title": "agent:research #9"}]
         self.ciclo()
         self.assertEqual(self.api.emitidos, [7])
         self.terminou()

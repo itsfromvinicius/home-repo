@@ -90,12 +90,12 @@ class Marca(unittest.TestCase):
                 self.assertEqual(edicoes(gh), [("7", "--add-label", "agent:update-branch")] if pede else [])
 
     def test_so_o_conflito_que_pede_agente_vira_aviso_no_modo_limpas(self):
-        for novo, manual, esperado in ((False, False, "limpas"), ("sha", False, False), (False, True, True)):
+        for novo, manual, esperado in ((False, False, "limpas"), ("sha", False, False), (False, "`a`", "`a`")):
             with self.subTest(novo=novo, manual=manual):
                 self.assertEqual(aviso.sem_agente(dict(novo=novo, manual=manual))["manual"], esperado)
 
     def test_cada_causa_tem_recibo_e_motivo_proprios(self):
-        casos = ((True, "github", "`.github`"), ("limpas", "limpas", "modo `limpas`"))
+        casos = (("`.github/a.yml`", "dentro-de-github", "`.github/a.yml`"), ("limpas", "limpas", "modo `limpas`"))
         for causa, recibo, motivo in casos:
             with self.subTest(causa=causa):
                 gh, api = MagicMock(), MagicMock(side_effect=lambda *a: {"login": "p"} if a == ("user",) else [[]])
@@ -106,6 +106,13 @@ class Marca(unittest.TestCase):
                 self.assertEqual(corpo.splitlines()[0], f"<!-- agent:update-branch {recibo} abc -->")
                 self.assertIn(motivo, corpo)
                 self.assertIn(f"O que libera: {aviso.FALHA.libera}", corpo)
+
+    def test_recibo_do_motivo_antigo_nao_cala_o_aviso_com_o_arquivo(self):
+        antigo = {"user": {"login": "p"}, "body": "<!-- agent:update-branch github abc -->\nmotivo antigo"}
+        gh, api = MagicMock(), MagicMock(side_effect=lambda *a: {"login": "p"} if a == ("user",) else [[antigo]])
+        cliente = MagicMock(repo="dono/projeto", ler=MagicMock(return_value=(marcada(), {})))
+        aviso.avisar(api, cliente, gh, dict(numero=7, head="abc", manual="`.github/a.yml`"))
+        self.assertIn("`.github/a.yml`", str(gh.call_args))
 
     def nota_da_falha(self, registrado, arquivo="failure_reason.txt"):
         url = "https://github.com/dono/projeto/actions/runs/1"
@@ -129,7 +136,9 @@ class Marca(unittest.TestCase):
             "git merge-tree falhou sem produzir conflito",
             "git merge falhou sem informar conflito",
             "o resultado não é um único merge do head com a principal",
-            ".github não ficou idêntica à branch principal",
+            ".github não ficou idêntica à junção automática do git",
+            "a PR não muda .github, mas a junção mudou",
+            "conflito dentro de `.github`: `zzz`, `yyy`",
             "o merge deixou marcadores de conflito nas linhas da PR",
             "o merge ainda está em andamento",
             "o agente deixou mudanças fora do commit",

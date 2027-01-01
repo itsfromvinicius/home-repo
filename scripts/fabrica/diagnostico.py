@@ -53,7 +53,7 @@ DESTINOS = {
     TEMPO: "repetir uma vez; se voltar, chief",
     MORTO: "repetir uma vez; se voltar, chief conferir memória e tempo",
     NAO_GRAVADO: "repetir uma vez; se voltar, chief",
-    CANCELADA: "não repetir; o chief confere quem ou o que cancelou",
+    CANCELADA: "repetir uma vez; se voltar, chief",
 }
 
 ATUALIZACAO = "Run update-branch.ts"

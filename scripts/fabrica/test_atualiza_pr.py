@@ -253,8 +253,15 @@ class AtualizaTest(AtualizaLocal):
     def test_verificador_recusa_workflow_marcador_e_commit_extra(self):
         head = self.abrir(1, ".github/workflows/teste.yml")
         base = self.principal()
+        limpo = arvore.merge_limpo(head, base)
+        arvore.git("checkout", "-q", limpo)
+        self.commit(".github/workflows/teste.yml", "adulterado")
+        arvore.git("reset", "-q", "--soft", head)
+        arvore_adulterada = arvore.git("write-tree")
+        adulterado = arvore.git("commit-tree", arvore_adulterada, "-p", head, "-p", base, "-m", "junta")
         with self.assertRaisesRegex(arvore.Recusa, "idêntica"):
-            arvore.conferir(head, base, arvore.merge_limpo(head, base))
+            arvore.conferir(head, base, adulterado)
+        arvore.git("reset", "-q", "--hard")
         head = self.abrir(2)
         with self.assertRaisesRegex(arvore.Recusa, "único merge"):
             arvore.conferir(head, base, head)
