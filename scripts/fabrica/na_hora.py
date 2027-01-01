@@ -3,7 +3,7 @@ import sys
 import urllib.request
 from datetime import UTC, datetime
 
-from scripts.fabrica import destravar, estado, recibo
+from scripts.fabrica import destravar, espera_fluxo, estado, recibo
 from scripts.fabrica import diagnostico as d
 from scripts.freios.github_api import Cliente
 
@@ -42,8 +42,6 @@ def registro(cliente, execucao, vez):
 
 
 def main(numero, ambiente):
-    if ambiente.get("FABRICA_DESTRAVA") not in recibo.AGE:
-        raise SystemExit("destrava desligada")
     bot = ambiente["BOT_TOKEN"]
     cliente = Cliente({**ambiente, "GITHUB_TOKEN": bot})
     escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["GH_TOKEN"]})
@@ -55,6 +53,10 @@ def main(numero, ambiente):
     execucao["run_attempt"] = int(ambiente["GITHUB_RUN_ATTEMPT"])
     alvo = execucao["id"], execucao["run_attempt"]
     achado = d.diagnosticar(d.ler(*alvo, registro=lambda: registro(cliente, *alvo)))
+    if achado.chave == d.FLUXO_RECUSADO and espera_fluxo.perguntar(cliente, escrita, parada, execucao):
+        return
+    if ambiente.get("FABRICA_DESTRAVA") not in recibo.AGE:
+        raise SystemExit("destrava desligada")
     contexto = destravar.Contexto(cliente, escrita, ambiente, datetime.now(UTC))
     if not destravar.decidir(contexto, parada, execucao, achado):
         raise SystemExit("ensaio; fica o bloqueio")
