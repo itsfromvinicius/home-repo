@@ -20,7 +20,7 @@ COMUNS = {"100644", "100755"}
 
 
 def e_regra(nome):
-    return rigor.instrucao(nome) or nome.startswith((".github/", "docs/agents/"))
+    return rigor.instrucao(nome) or nome.startswith((".github/", ".claude/", "docs/", *rigor.CONFIG_DOS_AGENTES))
 
 
 def item_de(nome):

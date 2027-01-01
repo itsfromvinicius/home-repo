@@ -85,6 +85,17 @@ class PrecisaDeJuizo(Listas):
                 self.setUp()
                 self.recusou(nome, REGRAS, REGRAS + "- Sempre A.\n", REGRAS + "- Nunca A.\n")
 
+    def test_regra_escrita_em_docs_ou_em_prompt_vai_ao_agente(self):
+        for nome in ("docs/fabrica.md", ".sandcastle/update-branch/prompt.md", ".pi/x.md"):
+            with self.subTest(nome):
+                self.setUp()
+                self.recusou(nome, REGRAS, REGRAS + "- Sempre A.\n", REGRAS + "- Nunca A.\n")
+
+    def test_configuracao_vedada_ao_agente_continua_recusada(self):
+        nome = ".claude/x.md"
+        with self.assertRaisesRegex(arvore.Recusa, "lugar vedado"):
+            self.juntar({nome: REGRAS}, {nome: REGRAS + "- Sempre A.\n"}, {nome: REGRAS + "- Nunca A.\n"})
+
     def test_mudar_item_que_ja_existia(self):
         self.recusou("nomes.py", ITENS, ITENS.replace("um", "dois"), ITENS.replace("um", "tres"))
 
