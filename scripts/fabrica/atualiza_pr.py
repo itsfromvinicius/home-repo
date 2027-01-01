@@ -7,8 +7,9 @@ from pathlib import Path
 from time import sleep
 
 from scripts.fabrica import atualiza_git as arvore
-from scripts.fabrica import atualiza_aviso, estado, paradas
+from scripts.fabrica import atualiza_aviso, espera_sim, estado, paradas
 from scripts.fabrica.agente import PERMISSOES
+from scripts.fabrica.atualiza_espera import OCUPADA, TRAVADA, etiquetas, impedimento, ler_com_calma, novo_folego
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import da_pr
 from scripts.freios.github_api import Cliente, corpos_em_ordem
@@ -16,8 +17,6 @@ from scripts.freios.registro_da_pr import falta_da_revisao
 
 ROTULO = "agent:update-branch"
 BOT = "github-actions[bot]"
-TRAVADA = {"do-not-merge", "needs-a-human", "agent:chief"}
-OCUPADA = (estado.ESTADOS - {estado.BLOQUEIO}) | TRAVADA
 CAMPOS = "number,headRefOid,mergeStateStatus,reviewDecision"
 
 
@@ -27,25 +26,6 @@ def gh(*args):
 
 def api(*args):
     return json.loads(gh("api", *args))
-
-
-def etiquetas(pr):
-    return {item["name"] for item in pr["labels"]}
-
-
-def impedimento(pr, detalhe, ramo, repo):
-    if motivo := da_pr({"pull_request": pr, "repository": {"default_branch": ramo}}, repo):
-        return motivo
-    if pr.get("draft"):
-        return "a PR está em rascunho"
-    if pr["head"]["ref"] == ramo or detalhe["headRefOid"] != pr["head"]["sha"]:
-        return "o ramo é a própria principal ou o head mudou na leitura"
-    if travas := etiquetas(pr) & OCUPADA:
-        return f"a PR está ocupada ou travada ({', '.join(sorted(travas))})"
-    estado = detalhe["mergeStateStatus"]
-    if estado != "DIRTY":
-        return f"sem conflito confirmado pelo GitHub ({estado})"
-    return None
 
 
 def pular(numero, motivo):
@@ -70,7 +50,12 @@ class GitHub:
     def ler(self, numero):
         pr = api(f"{self.raiz}/pulls/{numero}")
         detalhe = json.loads(gh("pr", "view", str(numero), "--json", CAMPOS))
-        return pr, detalhe
+        return pr, dict(detalhe, espera_sim=estado.PESSOA in etiquetas(pr) and bool(self.espera(pr)))
+
+    def espera(self, pr):
+        rotas = (f"{self.raiz}/issues/{pr['number']}/{nome}?per_page=100" for nome in ("comments", "events"))
+        lidos = [[item for pagina in api("--paginate", "--slurp", rota) for item in pagina] for rota in rotas]
+        return espera_sim.posta_pela_fabrica(etiquetas(pr), *lidos)
 
     def clean_registrado(self, pr):
         numero = pr["number"]
@@ -117,7 +102,7 @@ def preparar(cliente, agora=None, conflitos=True):
     prs = cliente.listar()
     base = cliente.principal()
     agora = agora or datetime.now(timezone.utc)
-    fila = []
+    fila, folego = [], novo_folego()
     for item in prs:
         n = item["number"]
         evento = {"pull_request": item, "repository": {"default_branch": cliente.ramo}}
@@ -125,7 +110,7 @@ def preparar(cliente, agora=None, conflitos=True):
             pular(n, motivo)
             continue
         try:
-            plano = planejar(cliente, n, base, agora)
+            plano = planejar(cliente, n, (base, agora), folego)
         except (arvore.Recusa, subprocess.CalledProcessError) as erro:
             print(f"::warning::#{n} não foi preparada: {erro}")
             continue
@@ -134,9 +119,9 @@ def preparar(cliente, agora=None, conflitos=True):
     return fila
 
 
-def planejar(cliente, numero, base, agora):
-    pr, detalhe = cliente.ler(numero)
-    return atualiza_aviso.resolvido(pr, detalhe) or planejar_merge(cliente, pr, detalhe, (base, agora))
+def planejar(cliente, numero, momento, folego):
+    pr, detalhe = ler_com_calma(cliente, numero, folego)
+    return atualiza_aviso.resolvido(pr, detalhe) or planejar_merge(cliente, pr, detalhe, momento)
 
 
 def planejar_merge(cliente, pr, detalhe, momento):
@@ -253,7 +238,7 @@ def iniciar(cliente, numero, head):
         raise arvore.Recusa("a PR mudou antes da atualização")
     if pr.get("auto_merge"):
         gh("pr", "merge", str(numero), "--disable-auto")
-    estado.reservar_conflito(gh, pr)
+    estado.reservar_conflito(gh, pr, detalhe.get("espera_sim"))
 
 
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):

@@ -1,12 +1,21 @@
 import re
+from typing import NamedTuple
 
-from scripts.fabrica import entrada, paradas, porteiro, rigor
+from scripts.fabrica import entrada, espera_sim, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
 FLUXOS_DA_PROPOSTA = rigor.FLUXOS_DA_PROPOSTA
 MARCA = re.compile(r"<!-- fabrica:sim-do-conserto instrucao=(sim|nao) -->\nO que muda: (.+)")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
+
+REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
+FALTA_O_SIM = "Exige pessoa: sim; falta"
+SEGURANCA_ABERTA = "<!-- fabrica:seguranca-sem-conserto {} -->"
+
+
+class Bloqueio(NamedTuple):
+    motivo: str
 
 
 def muda_trava(nomes):
@@ -93,5 +102,47 @@ def conferir(cliente, pr, dados):
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
     if sem_sim:
-        return paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
+        aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
+        return a_espera(aviso, espera_sim.SIM_OU_COMMIT)
     return "mesclar"
+
+
+def a_espera(aviso, espera):
+    return aviso._replace(etiqueta=paradas.PESSOA, gravado=True, espera=espera, libera=espera_sim.LIBERA)
+
+
+def so_falta_o_sim(pedido, pessoa):
+    vetada = isinstance(pedido, paradas.Aviso) and pedido.motivo.startswith(FALTA_O_SIM)
+    return bool(pessoa) and pessoa.endswith(": sim") and (pedido == "mesclar" or vetada)
+
+
+def seguranca_aberta(dados):
+    marca = SEGURANCA_ABERTA.format(dados["head"])
+    if not any(texto.startswith(marca) for texto in dados["registros"]):
+        return None
+    motivo = "o conserto não fechou um achado de segurança, cujo detalhe não é publicado"
+    return paradas.Aviso(motivo, "chief", paradas.FALHA_RESERVADA.acao, gravado=True)
+
+
+def travar(cliente, pr, dados, pedido):
+    julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
+    prova = isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA
+    pessoa, antes = rigor.trava(dados, pedido, julgado)
+    motivo = pessoa or (prova and pedido.motivo)
+    if motivo and (antes or exige_caminho_rigoroso(cliente, pr, dados)):
+        if so_falta_o_sim(pedido, pessoa):
+            aviso = paradas.Aviso(pessoa, "chief", paradas.acao_de(pessoa))
+            return a_espera(aviso, espera_sim.SO_O_SIM), False
+        return Bloqueio(motivo), False
+    if so_falta_o_sim(pedido, pessoa) and pedido != "mesclar":
+        return a_espera(pedido._replace(acao=PEDIR_SIM), espera_sim.SIM_OU_COMMIT), False
+    return sem_pessoa(cliente, pr, dados, pedido)
+
+
+def sem_pessoa(cliente, pr, dados, pedido):
+    if pedido == "mesclar":
+        final = na_mescla(cliente, pr, dados)
+        return final, final == "agent:review"
+    if pedido == "agent:implement":
+        return sem_robo(cliente, pr, dados) or pedido, False
+    return (pedido == "agent:review" and seguranca_aberta(dados)) or pedido, False

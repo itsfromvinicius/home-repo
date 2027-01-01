@@ -62,8 +62,6 @@ def falhava_e_passa(teste, inicial, ponta):
 def falta_no_fecho(posicao, achado, fecho, medidos):
     if achado.perigo >= PEDE_REVISAO:
         return f"o achado {posicao} tem Perigo {achado.perigo}"
-    if de_seguranca(achado):
-        return f"o achado {posicao} é de segurança"
     if not fecho:
         return f"o achado {posicao} foi recusado ou ficou sem resposta com commit deste conserto"
     if achado.perigo == PEDE_TESTE and (fecho.tipo != "Teste" or fecho.prova not in medidos):
@@ -73,6 +71,14 @@ def falta_no_fecho(posicao, achado, fecho, medidos):
 
 def do_conserto(fecho, commits):
     return fecho if fecho and sum(c.startswith(fecho.commit) for c in commits) == 1 else None
+
+
+def seguranca_sem_fecho(registro, fechos, commits, medidos):
+    for n, achado in enumerate(ler_registro(registro)[1], 1):
+        if de_seguranca(achado) and achado.perigo < PEDE_REVISAO:
+            if falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos):
+                return True
+    return False
 
 
 def falta(registro, fechos, commits, medidos):
@@ -149,15 +155,22 @@ def decidir(ambiente):
     if dados["head"] != ponta:
         return print("a PR recebeu outro commit: o conserto não libera nada")
     registro = parecer_de(dados["registros"], inicial)
-    motivo = "não há parecer único do commit que o conserto recebeu"
+    motivo, aberta = "não há parecer único do commit que o conserto recebeu", False
     if registro:
         fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
         medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
-        motivo = falta(registro, fechos, commits_do_conserto(inicial, ponta), medidos)
+        commits = commits_do_conserto(inicial, ponta)
+        motivo = falta(registro, fechos, commits, medidos)
+        aberta = bool(motivo) and seguranca_sem_fecho(registro, fechos, commits, medidos)
         motivo = motivo or pede_leitura(dados["arquivos"], mexidos_no_conserto(inicial, ponta))
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
     if motivo:
         texto = f"Este conserto não dispensa revisão: {motivo}. Se a segunda já foi usada, a PR vai ao chief."
+        if aberta:
+            marca = travas.SEGURANCA_ABERTA.format(ponta)
+            texto = (
+                f"{marca}\nO conserto não fechou um achado de segurança. A PR para e vai ao chief, sem o detalhe aqui."
+            )
         return cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
     registrar(ambiente, registro)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:

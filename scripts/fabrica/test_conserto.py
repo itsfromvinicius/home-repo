@@ -74,9 +74,7 @@ class Resposta(unittest.TestCase):
         so_prova = FECHO.replace("Teste:", "Prova:")
         self.assertIn("Perigo 4", self.falta(grave, so_prova, medidos=[TESTE]))
 
-    def test_seguranca_e_registro_ilegivel_pedem_revisao(self):
-        reservado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
-        self.assertIn("segurança", self.falta(parecer(reservado)))
+    def test_registro_ilegivel_pede_revisao(self):
         for troca in (("Achados: 1", "Achados: 2"), ("Achados: 1", "Achados: 0"), ("Nota: 15", "Nota: 14")):
             with self.subTest(troca):
                 self.assertIn("não consegui ler", self.falta(parecer(achado()).replace(*troca)))
@@ -208,13 +206,26 @@ class Decisao(unittest.TestCase):
             "MEDIDOS": "[]",
         }
 
-    def test_achado_de_seguranca_respondido_ainda_volta_ao_revisor(self):
+    def test_achado_de_seguranca_leve_fecha_como_os_outros(self):
+        for conta in ("Repetição: 5 | Perigo: 3 | Nota: 15", "Repetição: 1 | Perigo: 2 | Nota: 2"):
+            with self.subTest(conta):
+                reservado = f"- Achado 1: segurança | {conta}"
+                self.assertIn("liberado=", self.decidir(parecer(reservado)))
+                (self.raiz / "saida").unlink()
+        self.cliente.pedir.assert_not_called()
+
+    def test_achado_de_seguranca_sem_fecho_para_no_chefe(self):
         for conta in ("Repetição: 5 | Perigo: 3 | Nota: 15", "Repetição: 1 | Perigo: 2 | Nota: 2"):
             with self.subTest(conta):
                 self.cliente.reset_mock()
-                reservado = f"- Achado 2: segurança | {conta}"
-                self.assertEqual("", self.decidir(parecer(achado(), reservado)))
-                self.assertIn("o achado 2 é de segurança", self.comentario())
+                self.assertEqual("", self.decidir(parecer(achado(), f"- Achado 2: segurança | {conta}")))
+                self.assertTrue(self.comentario().startswith(travas.SEGURANCA_ABERTA.format(PONTA)))
+                self.assertNotIn("Achado 2", self.comentario())
+
+    def test_seguranca_perigo_5_pede_a_segunda_revisao(self):
+        self.assertEqual("", self.decidir(parecer("- Achado 1: segurança | Repetição: 1 | Perigo: 5 | Nota: 5")))
+        self.assertIn("Perigo 5", self.comentario())
+        self.assertNotIn("seguranca-sem-conserto", self.comentario())
 
     def dados(self, head, registros):
         return {"head": head, "registros": registros, "arquivos": self.arquivos}

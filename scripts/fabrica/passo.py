@@ -7,6 +7,7 @@ from urllib.parse import quote
 from scripts.fabrica import (
     atualiza_aviso,
     entrada,
+    espera_sim,
     estado,
     historico_paradas,
     laco,
@@ -30,9 +31,7 @@ from scripts.freios.registro_da_pr import (
 )
 
 JA_PRONTA = "Pull request is in clean status"
-Bloqueio = collections.namedtuple("Bloqueio", "motivo")
 Decisao = collections.namedtuple("Decisao", "pedido dados acao segunda")
-REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
 
 
 def gh(*args):
@@ -81,7 +80,7 @@ def desarmar(pr, motivo):
 def sem_prova(proposta, dados, motivo):
     com_fluxo = any(nome.lower().startswith(travas.FLUXOS_DA_PROPOSTA) for nome in dados["arquivos"])
     if com_fluxo or not falta_da_prova_no_head(proposta):
-        return paradas.Aviso(motivo, "chief", REGISTRAR_PROVA)
+        return paradas.Aviso(motivo, "chief", travas.REGISTRAR_PROVA)
     return "agent:review"
 
 
@@ -125,7 +124,9 @@ def automatico(cliente, numero, acao, head):
         return
     if porteiro.parada(pr):
         desarmar(pr, "parada")
-        return paradas.explicar(paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada")
+        return espera_sim.soltar(cliente, pr, exigir) or paradas.explicar(
+            paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada"
+        )
     avaliar(cliente, pr, acao)
 
 
@@ -298,22 +299,6 @@ def destino_da_falha(alvo):
     return paradas.parar(alvo, "a execução falhou")
 
 
-def travar(cliente, pr, dados, pedido):
-    segunda = False
-    julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
-    prova = isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA
-    pessoa, antes = rigor.trava(dados, pedido, julgado)
-    motivo = pessoa or (prova and pedido.motivo)
-    if motivo and (antes or travas.exige_caminho_rigoroso(cliente, pr, dados)):
-        pedido = Bloqueio(motivo)
-    elif pedido == "mesclar":
-        pedido = travas.na_mescla(cliente, pr, dados)
-        segunda = pedido == "agent:review"
-    if pedido == "agent:implement":
-        pedido = travas.sem_robo(cliente, pr, dados) or pedido
-    return pedido, segunda
-
-
 def bloquear(cliente, pr, motivo, acao):
     alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
     desarmar(pr, motivo)
@@ -324,15 +309,14 @@ def bloquear(cliente, pr, motivo, acao):
 
 def concluir(cliente, pr, dados, acao):
     decidido = vermelho.pedido(cliente, pr, dados, decidir(pr, dados, acao))
-    pedido, segunda = travar(cliente, pr, dados, decidido)
+    pedido, segunda = travas.travar(cliente, pr, dados, decidido)
     alvo = paradas.Alvo(cliente, pr["number"], dados["head"], exigir)
-    if isinstance(pedido, Bloqueio):
+    if isinstance(pedido, travas.Bloqueio):
         return bloquear(cliente, pr, pedido.motivo, acao)
     if isinstance(pedido, paradas.Aviso):
         desarmar(pr, pedido.motivo)
-        if pedido.gravado:
-            estado.na_pr(exigir, pr, pedido.etiqueta, motivo=pedido.motivo)
-        return paradas.comentar(alvo, pedido)
+        paradas.comentar(alvo, pedido)
+        return pedido.gravado and estado.na_pr(exigir, pr, pedido.etiqueta, motivo=pedido.motivo)
     if pedido != "mesclar":
         desarmar(pr, "falta uma trava neste head")
     if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):

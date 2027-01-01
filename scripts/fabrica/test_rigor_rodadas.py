@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from scripts.fabrica import entrada, laco, paradas, passo, rigor
+from scripts.fabrica import entrada, laco, paradas, passo, rigor, travas
 from scripts.fabrica import test_rigor as base
 from scripts.fabrica.test_passo import ACHADO, HEAD, SEM_PROVA, VELHO
 from scripts.freios.github_api import corpos_em_ordem
@@ -201,7 +201,7 @@ class Parada(base.Caminho):
         api = base.Protegida(base.DA_FABRICA)
         aviso = paradas.Aviso("outro assunto", "chief", "Zele pelo registro.")
         dados = {"registros": corpos_em_ordem([base.oficial()]), "head": HEAD, "arquivos": [base.DA_FABRICA]}
-        self.assertEqual((aviso, False), passo.travar(api, api.pr, dados, aviso))
+        self.assertEqual((aviso, False), travas.travar(api, api.pr, dados, aviso))
 
     def test_lista_de_checks_incompleta_nao_vale(self):
         for total, lidos in ((0, 1), (1, 1), (2, 0)):

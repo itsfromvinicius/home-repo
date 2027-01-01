@@ -99,7 +99,7 @@ class Caminho(unittest.TestCase):
         api.revisoes.append(oficial(4))
         chamadas = self.rodar(api)
         self.assertNotIn(ARMA, chamadas)
-        self.assertEqual(["agent:blocked"], self.etiquetas(chamadas))
+        self.assertEqual(["needs-a-human"], self.etiquetas(chamadas))
         self.assertIn("Exige pessoa: sim", self.parada(api))
 
     def test_sim_do_dono_no_head_libera_depois_do_conserto(self):
@@ -236,13 +236,13 @@ class Caminho(unittest.TestCase):
     def test_crew_do_ramo_do_repo_nao_conta_como_protegido(self):
         api = Protegida("scripts/crew_x.py")
         api.revisoes = [oficial(pessoa="sim")]
-        self.assertEqual([], self.etiquetas(self.rodar(api)))
+        self.assertEqual(["needs-a-human"], self.etiquetas(self.rodar(api)))
 
     def test_bloqueio_etiqueta_no_push_e_so_avisa_na_retomada(self):
         for acao, etiquetas in (("synchronize", ["agent:blocked"]), ("retomar", [])):
             with self.subTest(acao=acao), mock.patch.object(passo, "autorizada", return_value=True):
                 api = Protegida(COMUM)
-                api.revisoes = [oficial(pessoa="sim")]
+                api.revisoes = [oficial(pessoa="dúvida")]
                 self.assertEqual(etiquetas, self.etiquetas(self.rodar(api, acao)))
 
     def test_pede_pessoa_diz_o_ultimo_valor(self):
@@ -277,7 +277,7 @@ class Caminho(unittest.TestCase):
                 api.revisoes = [*extra, oficial(1), oficial(2)]
                 chamadas = self.rodar(api)
                 self.assertEqual(mescla, ARMA in chamadas)
-                self.assertEqual([], self.etiquetas(chamadas))
+                self.assertEqual([] if mescla else ["needs-a-human"], self.etiquetas(chamadas))
                 texto = "".join(item["body"] for item in api.comentarios)
                 self.assertEqual(not mescla, "muda uma trava da Fábrica: falta o sim do dono" in texto)
                 self.assertEqual(not mescla, "Quem resolve: chief" in texto)
