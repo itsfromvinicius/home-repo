@@ -5,11 +5,11 @@ from pathlib import Path
 from scripts.fabrica import estado, paradas
 from scripts.fabrica.atualiza_git import PARADA
 
-ROTULO = "agent:conflito"
+ROTULO = estado.ATUALIZAR
 RESOLVIDO = "resolvido"
 SEM_AGENTE = "limpas"
-MARCAR = "marcar"
-SO_ETIQUETA = {RESOLVIDO, MARCAR}
+PEDIR = "pedir"
+SO_ETIQUETA = {RESOLVIDO, PEDIR}
 NOME = r"`[^`\n]+`"
 NOMES = rf"{NOME}(?:, {NOME})*"
 VEDADO = rf"{NOME} \((?:lugar vedado ao agente|apagado, renomeado, link ou submódulo|binário)\)"
@@ -37,7 +37,7 @@ FALHA = paradas.Aviso(
     "falha ao atualizar o ramo",
     "chief",
     "Confira a execução do atualizador e resolva o conflito.",
-    libera="o fim do conflito com a main; o atualizador retira `agent:conflito` e a Fábrica pede a revisão.",
+    libera="o fim do conflito: o atualizador tenta de novo quando a main andar; resolvido à mão, o chief pede a revisão.",
 )
 MOTIVOS = {
     True: "O merge com conflito altera `.github`, que o publicador exige idêntica à principal.",
@@ -45,19 +45,18 @@ MOTIVOS = {
 }
 
 
-def rotular(gh, numero):
-    gh("label", "create", ROTULO, "--color", "B60205", "--force")
-    estado.editar(gh, "pr", numero)(True, ROTULO)
+def rotular(gh, pr):
+    gh("label", "create", ROTULO, "--color", "1D76DB", "--force")
+    estado.pedir_atualizacao(gh, pr)
 
 
-def estava_bloqueada(alvo):
-    for evento in reversed(alvo.cliente.todas(f"issues/{alvo.numero}/events")):
-        troca = evento["event"], (evento.get("label") or {}).get("name")
-        if troca == ("unlabeled", estado.BLOQUEIO):
-            return True
-        if troca == ("labeled", estado.ATIVA):
-            return False
-    return False
+def marcada(pr):
+    return any(item["name"] == ROTULO for item in pr["labels"])
+
+
+def retirar(gh, pr):
+    if marcada(pr):
+        estado.editar(gh, "pr", pr["number"])(False, ROTULO)
 
 
 def comeco_do_arquivo(nome):
@@ -88,14 +87,8 @@ def aviso_da_falha():
 def marcar_falha(alvo, pr, recibo):
     if any(item["name"] == estado.PESSOA for item in pr["labels"]):
         return estado.soltar(alvo.exigir, pr)
-    rotular(alvo.exigir, alvo.numero)
-    aviso = aviso_da_falha()
-    if any(item["name"] == estado.BLOQUEIO for item in pr["labels"]) or estava_bloqueada(alvo):
-        estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO, motivo=FALHA.motivo)
-        aviso = aviso._replace(libera="")
-    else:
-        estado.soltar(alvo.exigir, pr)
-    paradas.comentar(alvo, aviso, recibo=recibo)
+    estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO, motivo=FALHA.motivo)
+    paradas.comentar(alvo, aviso_da_falha(), recibo=recibo)
 
 
 def segura_o_laco(pr, acao):
@@ -106,27 +99,17 @@ def segura_o_laco(pr, acao):
 
 
 def resolvido(pr, detalhe):
-    marcada = any(item["name"] == ROTULO for item in pr["labels"])
-    if marcada and detalhe["mergeStateStatus"] not in {"DIRTY", "UNKNOWN"}:
+    if marcada(pr) and detalhe["mergeStateStatus"] not in {"DIRTY", "UNKNOWN"}:
         return dict(numero=pr["number"], novo=None, manual=RESOLVIDO)
     return None
 
 
-def desmarcar(gh, pr, detalhe):
-    if resolvido(pr, detalhe):
-        estado.editar(gh, "pr", pr["number"])(False, ROTULO)
-
-
-def na_espera(pr):
-    if any(item["name"] == ROTULO for item in pr["labels"]):
-        return None
-    return dict(numero=pr["number"], novo=None, manual=MARCAR)
-
-
 def so_etiqueta(gh, cliente, plano):
-    if plano["manual"] == MARCAR:
-        return rotular(gh, plano["numero"])
-    return desmarcar(gh, *cliente.ler(plano["numero"]))
+    pr, detalhe = cliente.ler(plano["numero"])
+    if plano["manual"] == PEDIR:
+        return None if marcada(pr) else rotular(gh, pr)
+    if resolvido(pr, detalhe):
+        retirar(gh, pr)
 
 
 def sem_agente(plano):
@@ -144,12 +127,12 @@ def ja_comentou(api, alvo, autor, marca):
     )
 
 
-def avisar(api, gh, repo, plano):
+def avisar(api, cliente, gh, plano):
     numero, head, causa = plano["numero"], plano["head"], plano["manual"]
-    rotular(gh, numero)
     marca = f"<!-- agent:update-branch {'github' if causa is True else causa} {head} -->"
-    if ja_comentou(api, (repo, numero), api("user")["login"], marca):
+    if ja_comentou(api, (cliente.repo, numero), api("user")["login"], marca):
         return
+    estado.na_pr(gh, cliente.ler(numero)[0], estado.BLOQUEIO, motivo=MOTIVOS[causa])
     corpo = (
         f"{marca}\nA atualização automática parou no head `{head}`. "
         f"{MOTIVOS[causa]}\n\n"

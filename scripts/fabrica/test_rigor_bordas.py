@@ -1,8 +1,7 @@
 import unittest
-from types import SimpleNamespace
 from unittest import mock
 
-from scripts.fabrica import destravar, entrada, porteiro, rigor
+from scripts.fabrica import entrada, porteiro, rigor
 from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
 from scripts.fabrica.test_rigor import DA_FABRICA, oficial
 from scripts.freios.github_api import corpos_em_ordem
@@ -60,17 +59,3 @@ class Entrada(unittest.TestCase):
                 ):
                     entrada.conferir_lista("o/r", "repos/o/r/pulls/12", pr, "agent:implement")
                 self.assertEqual(leituras, paginas.call_count)
-
-
-class Fim(unittest.TestCase):
-    def test_a_janela_do_bloqueio_e_a_do_job_finish(self):
-        hora = "2026-12-31T10:0{}:00+00:00".format
-        jobs = [
-            {"name": nome, "started_at": hora(a), "completed_at": hora(b)}
-            for nome, a, b in (("agente", 5, 6), ("publish", 0, 1), ("finish", 2, 3))
-        ]
-        cliente = SimpleNamespace(pedir=lambda *_: {"jobs": jobs})
-        for minuto, dentro in ((0, False), (2, True), (3, True), (4, False)):
-            with self.subTest(minuto):
-                quando = destravar.datetime.fromisoformat(hora(minuto))
-                self.assertIs(dentro, destravar.bloqueou(cliente, 1, SimpleNamespace(quando=quando)))

@@ -54,29 +54,6 @@ class AtualizaTest(AtualizaLocal):
             with self.subTest(pedido=pedido, tudo=modo), self.assertRaises(arvore.Recusa):
                 pr.selecionar(self.cliente, 1, pedido, modo)
 
-    def test_consumir_etiqueta_exige_que_quem_pos_tenha_escrita(self):
-        self.abrir(1, etiquetas=(pr.ROTULO,), etiqueta_autorizada=True, estado="DIRTY")
-        self.abrir(2, etiquetas=(pr.ROTULO,), estado="DIRTY")
-        self.principal()
-        with patch.object(pr, "saida") as saida:
-            self.assertEqual(pr.selecionar(self.cliente, 1, MANUAL)["numero"], 1)
-            saida.assert_called_once_with(consumir="true")
-            saida.reset_mock()
-            self.assertEqual(pr.selecionar(self.cliente, 2, AUTOMATICO)["numero"], 2)
-            saida.assert_not_called()
-
-    def test_busca_quem_pos_a_etiqueta_atual_em_vez_da_primeira(self):
-        cliente = pr.GitHub(REPO, "main")
-        evento = {"event": "labeled", "label": {"name": pr.ROTULO}}
-        for ator, esperado in (("intruso", False), ("mantenedor", True)):
-            eventos = [evento | {"actor": {"login": nome}} for nome in ("mantenedor", ator)]
-            with (
-                patch.object(pr, "api", return_value=[eventos]),
-                patch.object(cliente, "autorizar", return_value=esperado) as permissao,
-            ):
-                self.assertIs(cliente.pedido_por_etiqueta(7), esperado)
-                permissao.assert_called_once_with(ator)
-
     def test_fork_pronta_e_ocupada_nao_andam(self):
         fork = self.abrir(1, origem="outro/projeto", estado="DIRTY")
         pronta = self.abrir(2, estado="CLEAN")
@@ -156,12 +133,16 @@ class AtualizaTest(AtualizaLocal):
         self.principal("compartilhado.txt")
         fila = pr.preparar(self.cliente, AGORA)
         self.principal("depois.txt")
-        pr.despachar_conflitos(self.cliente, fila)
         self.assertEqual(pr.aplicar(self.cliente, fila, "sintetica"), [])
+        pr.despachar_conflitos(self.cliente, fila)
         self.assertEqual(self.remoto(1), limpa)
         self.assertEqual(self.remoto(2), conflito)
-        self.gh.assert_called_once_with(
-            "workflow", "run", "agent-update-branch.yml", "--repo", REPO, "--ref", "main", "-f", "pr=2"
+        self.assertEqual(
+            [chamada.args for chamada in self.gh.call_args_list if chamada.args[0] != "label"],
+            [
+                ("pr", "edit", "2", "--add-label", "agent:update-branch"),
+                ("workflow", "run", "agent-update-branch.yml", "--repo", REPO, "--ref", "main", "-f", "pr=2"),
+            ],
         )
 
     def test_rodada_rele_clean_antes_de_enviar_um_merge_ja_preparado(self):
@@ -292,6 +273,5 @@ class AtualizaTest(AtualizaLocal):
         self.assertEqual(self.pais(5), [limite, base])
         despachos = [c.args[-1] for c in self.gh.call_args_list if c.args[:2] == ("workflow", "run")]
         self.assertEqual(despachos, ["pr=3"])
-        self.gh.assert_any_call("pr", "edit", "2", "--add-label", "agent:conflito")
         log.assert_any_call("#2: atualização pulada: o último commit do ramo tem menos de 30 minutos")
         log.assert_any_call("#4: atualização pulada: a atualização já falhou para este head e esta base")

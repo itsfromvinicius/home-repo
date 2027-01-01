@@ -106,8 +106,8 @@ class Admissao(unittest.TestCase):
         ):
             fila.main({"FILA_PAT": "x", "BASE_REF": "main", "GITHUB_EVENT_NAME": evento}, "promover")
 
-    def test_tres_admissoes_e_uma_promocao(self):
-        for ordem in ([7, 8, 9, None], [7, 8, None, 9], [None, 7, 8, 9]):
+    def test_cinco_admissoes_e_uma_promocao(self):
+        for ordem in ([*range(7, 12), None], [*range(7, 11), None, 11], [None, *range(7, 12)]):
             with self.subTest(ordem=ordem):
                 self.conferir_ordem(ordem)
 
@@ -121,7 +121,7 @@ class Admissao(unittest.TestCase):
             pedido = fila.Pedido(n, AGORA, frozenset(self.marcas))
             if fila.admitir(self.cliente, self.escrita, pedido, fila.vagas(len(ativas), 0, 0)):
                 ativas.append(n)
-        self.assertEqual(ativas + self.inicios, [7, 8, 9])
+        self.assertEqual(ativas + self.inicios, [*range(7, 12)])
         self.assertEqual(fila.vagas(len(ativas), 0, 0), 0)
 
     def execucao(self, estado):

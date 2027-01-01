@@ -48,10 +48,13 @@ class Simulador:
             raise falha
 
     def _ler(self, rota):
-        if rota.startswith("actions/runs/") and rota not in self.recursos:
-            return {}
-        if "event=workflow_dispatch" in rota and rota not in self.recursos:
-            return {"total_count": 0, "workflow_runs": []}
+        if rota not in self.recursos:
+            if rota.startswith("actions/runs/"):
+                return {}
+            if rota.endswith("/comments"):
+                return []
+            if "event=workflow_dispatch" in rota:
+                return {"total_count": 0, "workflow_runs": []}
         lido = copy.deepcopy(self.recursos[rota])
         mudanca = self._trocas.pop(rota, None)
         if isinstance(mudanca, BaseException):

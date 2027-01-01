@@ -24,21 +24,21 @@ def issue(*marcas):
 class Capacidade(unittest.TestCase):
     def test_rascunhos_sem_trabalho_deixam_todas_as_vagas(self):
         prs = [dict(issue(), draft=True) for _ in range(13)]
-        self.assertEqual(3, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(5, fila.pressao(prs, 0, conserto_ligado=True))
 
-    def test_tres_implementacoes_no_maximo(self):
-        self.assertEqual(1, fila.vagas(2, 0, 0))
-        self.assertEqual(0, fila.vagas(3, 0, 0))
+    def test_cinco_implementacoes_no_maximo(self):
+        self.assertEqual(1, fila.vagas(4, 0, 0))
+        self.assertEqual(0, fila.vagas(5, 0, 0))
         self.assertEqual(0, fila.vagas(7, 0, 0))
 
     def test_pr_em_revisao_ou_conserto_fica_com_a_vaga(self):
         prs = [issue("agent:review"), issue("agent:implement")]
-        self.assertEqual(1, fila.pressao(prs, 0, conserto_ligado=True))
-        self.assertEqual(0, fila.pressao(prs, 1, conserto_ligado=True))
-        self.assertEqual(2, fila.pressao(prs, 0, conserto_ligado=False))
+        self.assertEqual(3, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(0, fila.pressao(prs, 3, conserto_ligado=True))
+        self.assertEqual(4, fila.pressao(prs, 0, conserto_ligado=False))
 
-    def test_seis_prs_com_trabalho_fecham_a_fila(self):
-        prs = [issue(fila.IMPLEMENTAR) for _ in range(5)]
+    def test_dez_prs_com_trabalho_fecham_a_fila(self):
+        prs = [issue(fila.IMPLEMENTAR) for _ in range(9)]
         self.assertEqual(1, fila.pressao(prs, 0, conserto_ligado=False))
         self.assertEqual(0, fila.pressao(prs, 1, conserto_ligado=False))
         prs.append(issue(fila.ATIVA))
@@ -47,7 +47,7 @@ class Capacidade(unittest.TestCase):
 
     def test_paradas_e_espera_de_ci_nao_reservam_lugar(self):
         prs = [issue("agent:blocked"), issue("needs-a-human"), issue()] * 3
-        self.assertEqual(3, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(5, fila.pressao(prs, 0, conserto_ligado=True))
 
     def test_exploracao_nao_e_implementacao(self):
         self.assertFalse(fila.implementacao_ativa([evento("agent:explore"), evento(fila.ATIVA)]))
@@ -82,6 +82,41 @@ class Pedidos(unittest.TestCase):
         cliente.todas.return_value = []
         cliente.todas.side_effect = None
         self.assertEqual({7}, fila.livres(cliente, fila_atual, 1))
+
+    def test_issue_em_espera_com_hora_volta_sozinha_sem_furar_as_vagas(self):
+        cliente = mock.Mock()
+        cliente.pedir.return_value = {"title": "Avulsa"}
+        marca = "<!-- fabrica:tentativa head= causa=passageira chave=cota travada=nao execucao=5:1 -->"
+        for hora, esperado in (("2999-01-01T00:00:00+00:00", {9}), ("2000-01-01T00:00:00+00:00", {7})):
+            corpo = f"{marca}\n<!-- fabrica:volta {hora} -->"
+            recibos = [dict(body=corpo, user={"login": "github-actions[bot]"})]
+            cliente.todas.side_effect = lambda rota, r=recibos: r if "7/comments" in rota else []
+            with self.subTest(hora):
+                self.assertEqual(esperado, fila.livres(cliente, [pedido(7), pedido(9)], 1))
+                self.assertEqual(set(), fila.livres(cliente, [pedido(7), pedido(9)], 0))
+
+    def test_issue_a_espera_do_diagnostico_nao_ocupa_vaga(self):
+        marca = "<!-- fabrica:tentativa head= causa={} chave=x travada=nao execucao=5:1 -->"
+        trabalho = dict(event="labeled", label={"name": fila.ATIVA}, created_at="2027-01-01T00:00:00Z")
+        depois = trabalho | {"created_at": "2027-01-01T02:00:00Z"}
+        casos = (
+            ("agente%20terminou%20sem%20commit", [trabalho], False),
+            ("agente%20terminou%20sem%20commit", [trabalho, depois], True),
+            ("agente%20terminou%20sem%20commit", [trabalho, depois | {"label": {"name": "outra"}}], False),
+            ("agente%20terminou%20sem%20commit", [trabalho, depois | {"event": "unlabeled"}], False),
+            ("passageira", [trabalho], True),
+            (None, [trabalho], True),
+            (None, [trabalho | {"label": {"name": "agent:explore"}}, trabalho], False),
+        )
+        for causa, eventos, ocupa in casos:
+            recibos = []
+            if causa:
+                corpo = marca.format(causa)
+                recibos = [dict(body=corpo, user={"login": "github-actions[bot]"}, created_at="2027-01-01T01:00:00Z")]
+            cliente = mock.Mock()
+            cliente.todas.side_effect = lambda rota, e=eventos, r=recibos: e if rota.endswith("events") else r
+            with self.subTest(causa=causa, eventos=len(eventos)):
+                self.assertEqual(ocupa, fila.ocupa_vaga(cliente, 7))
 
     def test_ordena_pela_chegada_e_exclui_ativas_e_autor_sem_escrita(self):
         cliente = mock.Mock()
@@ -172,7 +207,7 @@ class EntradaDaFila(unittest.TestCase):
             return saida.exists()
 
     def test_publicar_entre_as_leituras_nao_perde_a_reserva(self):
-        publicadas, reservas = [issue(fila.IMPLEMENTAR) for _ in range(5)], {90: issue(fila.ATIVA)}
+        publicadas, reservas = [issue(fila.IMPLEMENTAR) for _ in range(9)], {90: issue(fila.ATIVA)}
 
         def publicar_depois_de_ler(vista):
             if reservas:
@@ -190,7 +225,7 @@ class EntradaDaFila(unittest.TestCase):
 
     def test_conserto_desligado_nao_retem_vaga_de_prioridade(self):
         def prs(*_):
-            return [dict(issue(fila.IMPLEMENTAR), draft=True) for _ in range(3)]
+            return [dict(issue(fila.IMPLEMENTAR), draft=True) for _ in range(5)]
 
         def ativas(*_):
             return {}

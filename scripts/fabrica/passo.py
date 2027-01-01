@@ -76,8 +76,12 @@ def pr_do_ramo(cliente, ramo):
 
 def desarmar(cliente, pr, motivo):
     print(f"#{pr['number']}: {motivo}")
-    if cliente.pedir("GET", f"pulls/{pr['number']}")["auto_merge"]:
-        exigir("pr", "merge", str(pr["number"]), "--disable-auto")
+    armada = pr.get("auto_merge")
+    try:
+        armada = cliente.pedir("GET", f"pulls/{pr['number']}")["auto_merge"]
+    finally:
+        if armada:
+            exigir("pr", "merge", str(pr["number"]), "--disable-auto")
 
 
 def sem_prova(proposta, dados, motivo):
@@ -149,6 +153,8 @@ def conferir_reserva(cliente, pr, agora):
     if not trabalho:
         return
     desarmar(cliente, pr, "trabalho em curso")
+    if trabalho == {"agent:queued"}:
+        return
     eventos = cliente.todas(f"issues/{pr['number']}/events")
     for evento in reversed(eventos):
         if evento["event"] == "labeled" and evento["label"]["name"] in trabalho:
@@ -160,9 +166,8 @@ def conferir_reserva(cliente, pr, agora):
                 return
             break
     atual = cliente.pedir("GET", f"pulls/{pr['number']}")
-    if atual["head"]["sha"] != pr["head"]["sha"] or atual["labels"] != pr["labels"]:
-        return
-    if porteiro.no_laco(atual, cliente.repositorio):
+    parada = atual["head"]["sha"] == pr["head"]["sha"] and atual["labels"] == pr["labels"]
+    if parada and porteiro.no_laco(atual, cliente.repositorio):
         alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
         motivo = f"reserva longa ou sem início confirmado: {', '.join(sorted(trabalho))}"
         acao = "Confira se a execução ainda roda antes de liberar a reserva ou retomar o trabalho."

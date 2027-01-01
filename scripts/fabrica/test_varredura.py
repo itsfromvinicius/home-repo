@@ -16,7 +16,7 @@ class Entrega(unittest.TestCase):
 
 class Varredura(unittest.TestCase):
     def test_log_com_byte_invalido_conta_como_falha_e_a_varredura_segue(self):
-        cliente = mock.Mock(pedir=mock.Mock(return_value=[{"number": 1}, {"number": 2}, {"number": 3}]))
+        cliente = mock.Mock(pedir=mock.Mock(side_effect=[[{"number": 1}, {"number": 2}, {"number": 3}], []]))
         erros = [UnicodeDecodeError("utf-8", b"\xff", 0, 1, "x"), CalledProcessError(1, "gh"), None]
         with mock.patch.object(destravar, "tratar", side_effect=erros) as tratar:
             self.assertEqual(2, destravar.varrer(mock.Mock(cliente=cliente)))

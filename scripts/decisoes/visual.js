@@ -35,7 +35,8 @@
     const linha = criar("div", "", "placar");
     linha.append(criar("b", v.feito + " de " + v.total));
     const casas = criar("div", "", "casas");
-    for (let i = 0; i < v.total; i += 1) casas.append(criar("i", "", i < v.feito ? "cheia" : i < v.precisa ? "falta" : ""));
+    for (let i = 0; i < v.total; i += 1)
+      casas.append(criar("i", "", i < v.feito ? "cheia" : i < v.precisa ? "falta" : ""));
     linha.append(casas, criar("span", "precisava de " + v.precisa));
     return linha;
   }

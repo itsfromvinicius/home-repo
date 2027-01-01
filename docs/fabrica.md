@@ -1,5 +1,7 @@
 # Fábrica: o caminho de uma issue até o merge
 
+Desenho do caminho: `fabrica-mapa.md`.
+
 O agente por etiqueta dos outros repositórios está desligado. Para ligar faltam o workflow no repositório que chama `agente.yml`, o login do Claude como segredo dele e o sim do dono.
 
 | Passo | Quem faz | Onde está |
@@ -48,7 +50,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 
 - A fila nasce desligada; sem `FABRICA_FILA=ligada`, o implementador segue o fluxo anterior. Só o dono liga.
 - Peça com `agent:implement`. Sem vaga, fica `agent:queued`. Retire a etiqueta para cancelar.
-- A fila reserva até três implementações e seis lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
+- A fila reserva até cinco implementações e dez lugares no total. Cada implementação já ocupa o lugar da PR futura. Só contam PRs com revisão, conserto ou execução da Fábrica. Elas têm prioridade. Rascunhos ociosos, paradas e espera pela CI não ocupam vaga.
 - `agent-promote-queued.yml` retoma as issues elegíveis pela ordem da primeira etiqueta. Uma dependência nativa aberta segura só a issue que depende dela; as outras podem passar. Uma volta a cada dez minutos repõe eventos perdidos. A promoção usa o `FACTORY_PAT`, porque uma etiqueta posta pelo `GITHUB_TOKEN` não dispara o implementador.
 - A espera do grupo comporta cem jobs. A recuperação ignora etiquetas com menos de dois minutos e consulta as execuções pendentes antes de agir. A fila compara os dois últimos eventos de `agent:implement` do pedido. Uma execução bem-sucedida entre eles indica espera normal. Duas perdas seguidas resultam em `agent:blocked` e um aviso na issue. Pedidos com parada não reservam vaga.
 - Um achado de PR (`scripts/fabrica/achado.py`) só é implementado depois que a PR entra na main. Se ela fechar sem entrar, a fila libera o achado cujo arquivo de `Onde:` está na main e fecha os outros. Sem a fila, o porteiro recusa e a etiqueta precisa ser reposta.
@@ -60,7 +62,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Se tocar arquivo grave, `agent:blocked` chama o chief ([saída](agents/conserto-na-pr.md)). Outros commits exigem nova leitura. Só incorporar a main sem conflito pede CLEAN sem gastar rodada.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - PR parada tem nota com motivo, responsável, próxima ação e o que libera. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
-- `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador troca `agent:blocked` por trabalho em conflito, e pede revisão ou `agent:conflito`; o bloqueio pode voltar. A Fábrica só tira a `needs-a-human` que ela pôs.
+- `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador tira `agent:blocked` por conflito. `agent:update-branch` pede a resolução; se falha, volta `agent:blocked`. A Fábrica só tira a `needs-a-human` que ela pôs.
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [até dois consertos na mesma PR](agents/conserto-na-pr.md).
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Trava da Fábrica espera o sim do dono na mescla.
