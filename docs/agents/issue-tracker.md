@@ -61,3 +61,13 @@ Só funcionam com a Fábrica ligada (`docs/fabrica.md`). As três primeiras come
 A PR leva uma etiqueta de estado só: pôr a nova retira a anterior. `needs-a-human` não conta como estado do robô.
 
 `ready-for-agent`, da triagem, não começa agente neste repositório.
+
+## Medir a suíte
+
+No `implement` e no `implement-pr`, `scripts/fabrica/espera_de_comando.py` recusa antes de começar um comando com muitos módulos de teste ou `sleep` longo. Os limites ficam nesse arquivo.
+
+Issue cuja tarefa é medir os testes libera os dois com esta linha sozinha, no pedido:
+
+```
+Medir a suíte: sim
+```
