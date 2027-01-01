@@ -39,11 +39,6 @@ class Crew(unittest.TestCase):
                 "gh",
                 side_effect=lambda url: self.api.pedir("GET", url.removeprefix(f"repos/{REPO}/")),
             ),
-            mock.patch.object(
-                entrada,
-                "nomes_do_git",
-                return_value=[a.get("previous_filename", a["filename"]) for a in self.api.arquivos],
-            ),
             mock.patch.object(entrada, "paginas", return_value=self.api.arquivos),
             mock.patch.object(entrada, "revisada", return_value=False),
         ):
@@ -58,7 +53,7 @@ class Crew(unittest.TestCase):
                 for etiqueta in ("agent:review", "agent:implement"):
                     self.assertEqual("liberado=sim", self.entrada(etiqueta))
 
-    def test_reservado_tem_revisao_so_de_leitura(self):
+    def test_reservado_tem_revisao_como_os_outros(self):
         nomes = (
             ".github/x",
             "scripts/crew_mesclar.py",
@@ -75,7 +70,7 @@ class Crew(unittest.TestCase):
                         "filename": "x",
                         "previous_filename": nome,
                     }
-                self.assertEqual("liberado=sim\nprotegida=sim", self.entrada("agent:review"))
+                self.assertEqual("liberado=sim", self.entrada("agent:review"))
 
     def test_todo_modulo_tem_uma_classificacao_com_motivo(self):
         nomes = {p.stem[5:] for p in Path(__file__).resolve().parents[1].glob("crew_*.py")}
@@ -91,27 +86,10 @@ class Crew(unittest.TestCase):
                 self.assertFalse(porta_crew.comum(caminho))
                 self.preparar(caminho)
 
-    def test_ramo_do_repositorio_revisa_sem_vir_da_fabrica(self):
-        self.preparar("scripts/crew_filtro.py")
-        self.api.pr["body"] = ""
-        self.assertEqual("liberado=sim", self.entrada("agent:review"))
-        self.assertIn("manual", self.entrada("agent:implement"))
-        self.api.pr["head"]["repo"] = {"full_name": "outro/fork"}
-        self.assertIn("protegida=sim", self.entrada("agent:review"))
-
-    def test_so_da_fabrica(self):
-        self.preparar(PASTA)
-        self.api.pr["body"] = CORPO.split("Built unattended")[0]
-        self.assertIn("manual", self.entrada("agent:implement"))
-
-    def test_texto_da_fabrica_nao_basta_se_a_execucao_era_de_outro_fluxo(self):
-        self.preparar("scripts/crew.py")
-        pedir = self.api.pedir
-
-        def resposta(metodo, caminho):
-            if caminho == "actions/runs/99":
-                return {"path": "outro", "event": "issues"}
-            return pedir(metodo, caminho)
-
-        self.api.pedir = resposta
-        self.assertIn("protegida=sim", self.entrada("agent:review"))
+    def test_ramo_do_repositorio_revisa_e_conserta_sem_vir_da_fabrica(self):
+        for corpo in ("", CORPO.split("Built unattended")[0]):
+            self.preparar("scripts/crew_filtro.py", PASTA)
+            self.api.pr["body"] = corpo
+            for etiqueta in ("agent:review", "agent:implement"):
+                with self.subTest(corpo=corpo[:9], etiqueta=etiqueta):
+                    self.assertEqual("liberado=sim", self.entrada(etiqueta))

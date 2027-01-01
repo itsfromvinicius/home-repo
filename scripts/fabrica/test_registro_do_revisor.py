@@ -207,25 +207,6 @@ class Registro(unittest.TestCase):
         self.assertEqual([], self.bloqueios)
         self.reserva.assert_not_called()
 
-    def conferir_encaminhamento(self):
-        aviso, *trocas, (rota, registro) = self.bloqueios
-        self.assertEqual(rota, "issues/12/comments")
-        marca, linha = registro["body"].split("\n")
-        self.assertEqual(marca, "<!-- fabrica:historico-parada -->")
-        acao, _, papel, motivo = linha.split(" · ")
-        self.assertEqual((acao, papel, motivo), ("Parada", "Fábrica", "correção do revisor em arquivo grave"))
-        self.assertEqual(aviso[0], "issues/12/comments")
-        for trecho in (HEAD, OUTRO, "chief", "independente", "prova", "checks", "achados"):
-            self.assertIn(trecho, aviso[1]["body"])
-        self.assertNotIn("Veredito:", aviso[1]["body"])
-        self.assertEqual(
-            trocas,
-            [
-                ("issues/12/labels", {"labels": ["agent:blocked"]}),
-                ("issues/12/labels/agent:in-progress", None),
-            ],
-        )
-
     def test_consistencia_da_entrega(self):
         self.head = OUTRO
         with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/x.py"]):
@@ -235,16 +216,17 @@ class Registro(unittest.TestCase):
                     self.rodar(left=OUTRO)
         self.assertEqual([], self.publicados)
 
-    def test_conserto_grave_pede_o_chief_sem_clean(self):
+    def test_conserto_grave_ou_da_fabrica_pede_outra_leitura_sem_clean(self):
         self.head = OUTRO
-        with (
-            mock.patch.object(alvo, "arquivos_do_revisor", create=True, return_value=["scripts/freios/graves.py"]),
-        ):
+        for nome in ("scripts/freios/graves.py", ".sandcastle/x.ts", ".github/workflows/x.yml", "AGENTS.md"):
             self.bloqueios = []
-            self.rodar(left=OUTRO)
+            with self.subTest(nome), mock.patch.object(alvo, "arquivos_do_revisor", return_value=[nome]):
+                self.rodar(left=OUTRO)
+                ((rota, dados),) = self.bloqueios
+                self.assertEqual("issues/12/comments", rota)
+                self.assertIn("outra leitura", dados["body"])
+                self.assertNotIn("Veredito:", dados["body"])
         self.assertEqual([], self.publicados)
-        self.conferir_encaminhamento()
-        self.assertIn("arquivo grave", self.bloqueios[0][1]["body"])
 
     def test_conserto_grave_para_com_ponta_maior_ou_menor_que_a_inicial(self):
         for ponta in ("a" * 40, OUTRO):
@@ -269,35 +251,24 @@ class Registro(unittest.TestCase):
                 self.rodar(left=OUTRO)
         self.assertEqual([], self.publicados + self.bloqueios)
 
-    def test_1177_falha_no_historico_nao_derruba_o_encaminhamento(self):
-        cliente = mock.Mock()
-        cliente.pedir.side_effect = [None, None, None, alvo.ErroDoGitHub("fora do ar")]
-        ambiente = dict(PR_NUMBER="12", HEAD_SHA=HEAD, LEFT_SHA=OUTRO, RUN_URL="u")
-        with mock.patch.object(alvo, "Cliente", return_value=cliente), self.assertLogs(level="WARNING") as avisos:
-            self.assertIn("arquivo grave", alvo.encaminhar(ambiente, self.parecer))
-        self.assertEqual(cliente.pedir.call_count, 4)
-        self.assertIn("Não gravei Parada na PR #12: fora do ar", avisos.output[0])
-
-    def test_1275_reserva_encerrada_antes_do_aviso_ou_da_troca(self):
+    def test_1275_reserva_encerrada_antes_do_aviso(self):
         self.head = OUTRO
-        with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]):
-            for antes in (0, 1):
-                self.bloqueios.clear()
-                self.reserva.side_effect = [None] * antes + [SystemExit("reserva encerrada")]
-                with self.assertRaisesRegex(SystemExit, "reserva encerrada"):
-                    self.rodar(OUTRO)
-                self.assertEqual([c for c, _ in self.bloqueios], ["issues/12/comments"] * antes)
-                self.assertEqual(self.reserva.call_args.args[0]["PONTA"], OUTRO)
-                self.assertEqual(self.reserva.call_args.args[1], ["vigiar"])
-                self.assertEqual(self.publicados, [])
+        self.reserva.side_effect = SystemExit("reserva encerrada")
+        with (
+            mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]),
+            self.assertRaisesRegex(SystemExit, "reserva encerrada"),
+        ):
+            self.rodar(OUTRO)
+        self.assertEqual([], self.bloqueios + self.publicados)
+        self.assertEqual((OUTRO, ["vigiar"]), (self.reserva.call_args.args[0]["PONTA"], self.reserva.call_args.args[1]))
 
-    def test_grave_com_achado_preserva_teste_sem_liberar(self):
+    def test_grave_com_achado_publica_achado_e_teste(self):
         self.head = OUTRO
         self.parecer.update(spec="CHANGES REQUESTED", findings=[dict(ACHADO, test="caso reproduzível")])
         self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
         with mock.patch.object(alvo, "arquivos_do_revisor", return_value=["scripts/posts_x/telas/outras.mjs"]):
             self.rodar(OUTRO)
-        self.conferir_encaminhamento()
+        self.assertEqual([], self.bloqueios)
         (publicado,) = self.publicados
         self.assertIn("Veredito: FINDINGS", publicado)
         self.assertEqual(testes(dict(body=publicado, commit_id=OUTRO), OUTRO)[0], ["caso reproduzível"])

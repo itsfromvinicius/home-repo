@@ -155,7 +155,6 @@ jobs:
 
       - name: Keep the Claude key away from the agent's commands
         env:
-          CONSERTO_DE_PR: sim
         run: bash "$RUNNER_TEMP/fabrica/scripts/fabrica/blindar.sh"
 
       - name: Cache agent-browser's Chrome

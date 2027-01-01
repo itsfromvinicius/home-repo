@@ -216,13 +216,16 @@ class Parada(base.Caminho):
         api.revisoes.append(dict(base.oficial(), body=f"Correção do registro {HEAD}"))
         self.assertEqual(1, sum("--disable-auto" in args for args in self.rodar(api)))
 
-    def test_aviso_de_fluxo_diz_quando_falta_o_sim(self):
-        for revisoes, falta in (([base.oficial()], True), ([base.com_sim()], False)):
-            with self.subTest(falta=falta):
+    def test_fluxo_alterado_so_espera_o_sim_na_mescla(self):
+        for revisoes, mescla in (([base.oficial()], False), ([base.oficial(), base.com_sim()], True)):
+            with self.subTest(mescla=mescla):
                 api = base.Protegida(base.FLUXO)
                 api.revisoes = revisoes
-                self.rodar(api)
-                self.assertEqual(falta, "Falta o sim do dono" in self.parada(api))
+                chamadas = self.rodar(api)
+                self.assertEqual(mescla, base.ARMA in chamadas)
+                if not mescla:
+                    self.assertIn("falta o sim do dono", self.parada(api))
+                    self.assertIn("checks", self.parada(api))
 
     def test_link_com_revisao_limpa_nao_mescla_sozinho(self):
         api = base.Protegida("docs/ligacao.md")

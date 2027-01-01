@@ -46,9 +46,7 @@ finding about code an earlier commit already fixed needs nothing.
   rejects a commit, fix the work and commit again: no `--no-verify` and no
   change to `core.hooksPath`.
 - Change whatever the fix needs, including the factory's own locks, hooks, checks and
-  agent instructions. Only `.github/workflows/` and `.github/actions/` stay untouched:
-  the delivery is refused, whole, when a commit changes them. Never loosen a lock just
-  to get past it. Do not rewrite commits that are already there.
+  agent instructions. Never loosen a lock just to get past it. Do not rewrite commits that are already there.
 - A security finding comes without its details, because this repository is public: read
   the file it names. Keep the details out of commits and of your reply. If you cannot
   tell what to fix, refuse it.

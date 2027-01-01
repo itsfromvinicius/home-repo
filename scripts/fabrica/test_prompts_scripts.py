@@ -21,18 +21,19 @@ class EscritaEmScripts(unittest.TestCase):
             "Edit and Write tools",
             "`git rm --cached`",
             "the workflow",
-            "${forbiddenFolders()}",
-            "`.claude/`",
+            'FLUXOS_ABERTOS === "sim"',
+            "`.github/workflows/` and `.github/actions/` untouched",
         ):
             self.assertIn(trecho, codigo)
-        self.assertIn("pastas_vedadas.json", codigo)
 
-    def test_implementador_da_pr_so_tem_os_fluxos_fechados(self):
-        prompt = (FLUXOS / "implement-pr/prompt.md").read_text(encoding="utf-8")
-        codigo = (FLUXOS / "implement-pr/implement-pr.ts").read_text(encoding="utf-8")
-        self.assertIn('scriptsNote("`.github/workflows/`, `.github/actions/`")', codigo)
-        self.assertIn("Only `.github/workflows/` and `.github/actions/` stay untouched", prompt)
-        self.assertIn("- Trava: aperta: ", prompt)
+    def test_nenhum_prompt_fecha_pasta_por_conta_propria(self):
+        for fluxo in ("implement", "implement-pr", "review"):
+            with self.subTest(fluxo):
+                prompt = (FLUXOS / fluxo / "prompt.md").read_text(encoding="utf-8")
+                self.assertNotIn("untouched", prompt)
+                self.assertNotIn("VEDADAS", prompt)
+        for fluxo in ("implement", "implement-pr"):
+            self.assertIn("Trava: aperta: ", (FLUXOS / fluxo / "prompt.md").read_text(encoding="utf-8"))
 
     def test_revisor_nao_recebe_ordem_de_mexer_nas_excecoes(self):
         prompt = (FLUXOS / "review/prompt.md").read_text(encoding="utf-8")

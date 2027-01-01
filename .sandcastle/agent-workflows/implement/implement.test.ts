@@ -33,8 +33,7 @@ it("gives the implementation agent the implementation model", async () => {
       logging: { type: "stdout" },
       promptArgs: {
         BASE_REF: "main",
-        VEDADAS: "`.githooks/`, `scripts/freios/`, `.github/`",
-        SCRIPTS_NOTE: expect.stringContaining("leave `.githooks/`, `scripts/freios/`, `.github/`,\n`.claude/`"),
+        SCRIPTS_NOTE: expect.stringContaining("Leave `.github/workflows/` and `.github/actions/` untouched"),
       },
     }),
   );

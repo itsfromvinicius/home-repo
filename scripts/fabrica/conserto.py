@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 from scripts.fabrica import registro_do_revisor, reserva_pr, rigor, travas
 from scripts.fabrica.entrega import git, mexidos_no_conserto
+from scripts.fabrica.fluxos import FLUXOS
 from scripts.fabrica.observador import executar
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -25,7 +26,7 @@ LINHA = re.compile(r"^- Achado (\d+):")
 FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Teste|Prova): (\S.*)$")
 TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
 MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
-PROPRIOS_FREIOS = "scripts/freios/"
+PROPRIOS_FREIOS = ("scripts/freios/", *FLUXOS)
 CONFIG_DOS_AGENTES = (".pi/", ".mcp.json", ".sandcastle/")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
@@ -139,7 +140,7 @@ def registrar(ambiente, registro):
 
 def pede_leitura(da_pr, do_conserto):
     if any(nome.lower().startswith(PROPRIOS_FREIOS) for nome in da_pr):
-        return "a PR muda os freios, e os checks dela rodam com os freios do próprio ramo"
+        return "a PR muda os freios ou os fluxos, e os checks dela rodam com os do próprio ramo"
     if any(nome.lower().startswith(CONFIG_DOS_AGENTES) for nome in do_conserto):
         return "o conserto muda a configuração dos agentes"
     return None

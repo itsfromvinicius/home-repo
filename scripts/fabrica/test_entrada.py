@@ -30,7 +30,6 @@ class Rodadas(unittest.TestCase):
 
 class Entrada(unittest.TestCase):
     def setUp(self):
-        self.enterContext(mock.patch.object(entrada, "nomes_do_git", return_value={"scripts/a.py"}))
         self.respostas = {
             f"repos/{REPO}/collaborators/dono/permission": {"permission": "admin", "user": {"id": 1}},
             f"repos/{REPO}/collaborators/fora/permission": {"permission": "read", "user": {"id": 2}},
@@ -150,17 +149,22 @@ class Entrada(unittest.TestCase):
 
     def test_onde_em_pasta_vedada_e_recusado_como_na_1072(self):
         for corpo, caminho, pasta in (
-            ("## O quê\n\nOnde: `scripts/freios/links.py`.\n", "scripts/freios/links.py", "scripts/freios/"),
-            ("Onde: .githooks/pre-commit", ".githooks/pre-commit", ".githooks/"),
+            ("## O quê\n\nOnde: `.github/workflows/a.yml`.\n", ".github/workflows/a.yml", "fechado à Fábrica"),
+            ("Onde: .github/actions/x", ".github/actions/x", "fechado à Fábrica"),
         ):
             with self.subTest(caminho=caminho), mock.patch("builtins.print") as aviso:
                 self.assertEqual("liberado=\n", self.liberado(self.pedido_de_implementacao(corpo)))
                 recado = aviso.call_args.args[0]
-                for trecho in (caminho, f"não altera `{pasta}`", "agente da VPS"):
+                for trecho in (caminho, pasta, "agente da VPS"):
                     self.assertIn(trecho, recado)
 
     def test_ticket_sem_onde_continua_entrando(self):
-        for corpo in ("Cita scripts/freios/links.py na prosa.", None, "Onde: scripts/fabrica/entrada.py"):
+        for corpo in (
+            "Cita scripts/freios/links.py na prosa.",
+            None,
+            "Onde: scripts/fabrica/entrada.py",
+            "Onde: .githooks/x",
+        ):
             with self.subTest(corpo=corpo):
                 self.assertEqual("liberado=sim\n", self.liberado(self.pedido_de_implementacao(corpo)))
 
@@ -299,7 +303,7 @@ class Entrada(unittest.TestCase):
         pr["draft"] = True
         self.assertIn("rascunho", entrada.resultado(evento, REPO, None))
 
-    def test_pr_que_mexe_na_fabrica_nao_tem_conserto_e_a_que_muda_no_meio_nao_roda(self):
+    def test_pr_que_mexe_na_fabrica_tem_conserto_e_a_que_muda_no_meio_nao_roda(self):
         self.respostas[f"repos/{REPO}/issues/9/comments?per_page=100"] = [[]]
         self.respostas[f"repos/{REPO}/pulls/9/reviews?per_page=100"] = [[]]
         pr = {
@@ -324,17 +328,9 @@ class Entrada(unittest.TestCase):
             ([{"filename": "x.py"}] * 3000, "a1", ""),
         ]
         casos += [
-            ([{"filename": "docs/x.md"}, {"filename": nome}], "a1", "")
-            for nome in (
-                ".github/a.yml",
-                ".sandcastle/a.ts",
-                "scripts/freios/a.py",
-                ".GitHub/a.yml",
-                ".claude/settings.json",
-                ".mcp.json",
-            )
+            ([{"filename": "docs/x.md"}, {"filename": nome}], "a1", "sim")
+            for nome in (".github/a.yml", ".sandcastle/a.ts", "scripts/freios/a.py", ".claude/settings.json")
         ]
-        casos += [([{"filename": "x.yml", "previous_filename": ".github/x.yml"}], "a1", "")]
         for arquivos, head, esperado in casos:
             with self.subTest(arquivos=arquivos[-1:], head=head):
                 self.respostas[f"repos/{REPO}/pulls/9/files?per_page=100"] = [arquivos]

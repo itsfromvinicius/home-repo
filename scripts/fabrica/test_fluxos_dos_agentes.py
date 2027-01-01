@@ -313,7 +313,7 @@ class Fluxos(unittest.TestCase):
         self.assertNotIn("GH_TOKEN: ${{ secrets.FACTORY_PAT }}", texto)
         self.assertIn("github.event.pull_request.head.ref || github.event.workflow_run.head_branch", texto)
 
-    def test_o_que_roda_da_pr_junto_da_chave_tem_revisao_manual(self):
+    def test_o_que_roda_da_pr_junto_da_chave_segue_o_caminho_rigoroso(self):
         parte = jobs("implement-pr")[1]["implement-pr"]
         self.assertIn('git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios', parte)
         self.assertIn("PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.fabrica.entrega", parte)
@@ -339,7 +339,7 @@ class Fluxos(unittest.TestCase):
         ]:
             arquivo = caminho if "." in caminho[1:] or caminho == ".npmrc" else f"{caminho}/x"
             with self.subTest(arquivo=arquivo):
-                self.assertIsNotNone(porteiro.dos_arquivos([{"filename": arquivo}], conserto=True))
+                self.assertTrue(porteiro.parte_da_fabrica(arquivo))
         self.assertIsNone(porteiro.dos_arquivos([{"filename": "scripts/video/montar.py"}]))
 
     def test_a_limpeza_da_chave_esta_na_configuracao_gerenciada(self):

@@ -173,7 +173,7 @@ class Caminho(unittest.TestCase):
             ("fábrica", DA_FABRICA, ACHADO, True),
             ("achado em trava", DA_FABRICA, ACHADO.replace("scripts/x.py", "scripts/freios/x.py"), True),
             ("achado em fluxo", DA_FABRICA, ACHADO.replace("scripts/x.py", FLUXO), False),
-            ("sem achado", DA_FABRICA, "", False),
+            ("sem achado", DA_FABRICA, "", True),
         )
         for nome, arquivo, achado, aceita in casos:
             with self.subTest(nome=nome):

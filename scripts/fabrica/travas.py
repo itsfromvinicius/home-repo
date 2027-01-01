@@ -1,15 +1,15 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, paradas, porteiro, rigor
+from scripts.fabrica import entrada, espera_sim, fluxos, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
-FLUXOS_DA_PROPOSTA = rigor.FLUXOS_DA_PROPOSTA
 MARCA = re.compile(r"<!-- fabrica:sim-do-conserto instrucao=(sim|nao) -->\nO que muda: (.+)")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
+CHECKS_DA_PROPOSTA = "Os checks deste commit rodaram com o fluxo da própria proposta."
 FALTA_O_SIM = "Exige pessoa: sim; falta"
 SEGURANCA_ABERTA = "<!-- fabrica:seguranca-sem-conserto {} -->"
 
@@ -35,28 +35,30 @@ def pede_sim(dados):
 def o_que_muda(dados):
     ditas = [achado[2] for achado in do_conserto(dados["registros"])]
     corpo = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
-    return (ditas or valores_de(corpo, "Muda") or ["a PR não diz; leia o diff antes de perguntar"])[-1]
+    return (
+        ditas
+        or valores_de(corpo, "Trava")
+        or valores_de(corpo, "Muda")
+        or ["a PR não diz; leia o diff antes de perguntar"]
+    )[-1]
 
 
-def dos_arquivos(cliente, pr, nomes, **como):
+def dos_arquivos(cliente, pr, nomes):
     def origem():
         return porteiro.da_implementacao(pr, cliente.repositorio, lambda rota: cliente.pedir("GET", rota))
 
-    return porteiro.dos_arquivos([{"filename": nome} for nome in nomes], origem, ramo_do_repo=True, **como)
+    return porteiro.dos_arquivos([{"filename": nome} for nome in nomes], origem, ramo_do_repo=True)
 
 
 def sem_robo(cliente, pr, dados):
-    da_fabrica = rigor.da_fabrica(dados["arquivos"])
-    if da_fabrica:
-        motivo = rigor.achado_do_chief(dados["registros"], dados["head"])
-    else:
-        motivo = dos_arquivos(cliente, pr, dados["arquivos"], conserto=True)
-    if motivo:
+    if not rigor.da_fabrica(dados["arquivos"]):
+        return None
+    if motivo := rigor.achado_do_chief(dados["registros"], dados["head"]):
         acao = "Corrija no mesmo ramo e peça agent:review."
         if entrada.teto_da_pr(cliente, pr, "agent:review", ""):
             acao = "Corrija no mesmo ramo e leve ao dono: o teto de rodadas não aceita outra revisão."
         texto = f"revisão com achados que o robô não conserta ({motivo})"
-        return paradas.Aviso(texto, "chief", acao, gravado=da_fabrica)
+        return paradas.Aviso(texto, "chief", acao, gravado=True)
     return None
 
 
@@ -95,17 +97,11 @@ def na_mescla(cliente, pr, dados):
 def conferir(cliente, pr, dados):
     head, nomes = dados["head"], dados["arquivos"]
     sem_sim = pede_sim(dados) and not any(sim_registrado(r, head) for r in dados["registros"])
-    pedido = f"O que muda: {o_que_muda(dados)}. {PEDIR_SIM}" if sem_sim else ""
-    if any(nome.lower().startswith(FLUXOS_DA_PROPOSTA) for nome in nomes):
-        acao = "Confira o fluxo alterado e mescle pelas regras habituais."
-        return paradas.Aviso(
-            "os checks deste commit rodam com o fluxo da própria proposta",
-            "chief",
-            f"Falta o sim do dono. {pedido} {acao}" if sem_sim else acao,
-        )
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
     if sem_sim:
+        ressalva = f" {CHECKS_DA_PROPOSTA}" if any(map(fluxos.e_fluxo, nomes)) else ""
+        pedido = f"O que muda: {o_que_muda(dados)}.{ressalva} {PEDIR_SIM}"
         aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
         return a_espera(aviso, espera_sim.SIM_OU_COMMIT)
     return "mesclar"

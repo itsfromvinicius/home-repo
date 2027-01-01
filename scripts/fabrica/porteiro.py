@@ -1,17 +1,16 @@
-import json
 import posixpath
 import re
-from pathlib import Path
 
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.estado import ETAPAS
+from scripts.fabrica.fluxos import FLUXOS, alcancam
 from scripts.freios.segredo import achar_na_linha
 
-PASTAS_VEDADAS = tuple(json.loads(Path(__file__).with_name("pastas_vedadas.json").read_text(encoding="utf-8")))
 LINHA_ONDE = re.compile(r"(?mi)^[ \t*+-]*onde[ \t*]*:(.*)$")
 CAMINHO = re.compile(r"[\w./-]+")
 ANTES_DO_CAMINHO = re.compile(r"^(?:.*/(?:blob|tree)/[^/]+/|(?:\./|/)+)")
 
+REGRAS = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
 DE_ISSUE = ("agent:implement", *ETAPAS, "agent:spec")
 DE_PR = ("agent:review", "agent:implement")
 RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
@@ -32,22 +31,21 @@ RESERVADOS = CREW_MANUAL + (
     "docs/outros-repos.md",
     "docs/post-do-x.md",
 )
-DA_FABRICA = (
-    CREW_MANUAL
-    + PASTAS_VEDADAS
-    + (
-        ".agents/skills/",
-        ".pi/",
-        ".sandcastle/",
-        "scripts/fabrica/",
-        "scripts/video/requirements-montar.txt",
-        ".claude/",
-        ".mcp.json",
-        ".npmrc",
-        "tsconfig.json",
-        "node_modules/",
-        "agent-browser.json",
-    )
+DA_FABRICA = CREW_MANUAL + (
+    ".githooks/",
+    ".github/",
+    "scripts/freios/",
+    ".agents/skills/",
+    ".pi/",
+    ".sandcastle/",
+    "scripts/fabrica/",
+    "scripts/video/requirements-montar.txt",
+    ".claude/",
+    ".mcp.json",
+    ".npmrc",
+    "tsconfig.json",
+    "node_modules/",
+    "agent-browser.json",
 )
 LISTA_CHEIA = 3000
 TETO_POR_DIA = 20
@@ -71,15 +69,14 @@ def caminhos_do_onde(corpo):
             yield posixpath.normpath("/" + relativo).lstrip("/").rstrip(".")
 
 
-def onde_vedado(corpo):
+def onde_vedado(corpo, ambiente=None):
+    if alcancam(ambiente):
+        return None
     for nome in caminhos_do_onde(corpo):
-        for pasta in PASTAS_VEDADAS:
+        for pasta in FLUXOS:
             if f"{nome.lower()}/".startswith(pasta):
                 caminho = pasta if achar_na_linha(nome) else nome
-                return (
-                    f"`Onde: {caminho}` está em pasta vedada ao implementador "
-                    f"(regra: ele não altera `{pasta}`); destino: agente da VPS"
-                )
+                return f"`Onde: {caminho}` é um fluxo, ainda fechado à Fábrica; destino: agente da VPS"
     return None
 
 
@@ -133,26 +130,28 @@ def imagem_de_guia(baixo):
     return baixo.startswith("docs/agents/") and baixo.endswith((".png", ".jpg", ".webp"))
 
 
-def reservado(nome, conserto):
+def parte_da_fabrica(nome):
     baixo = nome.lower()
-    regras = {"agents.md", "claude.md", "coding_standards.md", ".gitattributes"}
-    if conserto:
-        return baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in regras
+    return baixo.startswith(DA_FABRICA) or baixo.split("/")[-1] in REGRAS
+
+
+def reservado(nome):
+    baixo = nome.lower()
     return (
         not nome.startswith(("scripts/", "docs/"))
         or (baixo.startswith(RESERVADOS) and not imagem_de_guia(baixo))
-        or baixo.split("/")[-1] in regras | {"skill.md", "contributing.md"}
+        or baixo.split("/")[-1] in REGRAS | {"skill.md", "contributing.md"}
     )
 
 
-def dos_arquivos(arquivos, confirmar_origem=None, *, conserto=False, ramo_do_repo=False):
+def dos_arquivos(arquivos, confirmar_origem=None, *, ramo_do_repo=False):
     if len(arquivos) >= LISTA_CHEIA:
         return "a PR tem arquivos demais para conferir; a revisão é manual"
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
     for nome in nomes:
-        if reservado(nome, conserto):
+        if reservado(nome):
             return f"a PR mexe na própria Fábrica; a revisão é manual: {caminho_seguro(nome)}"
-    arquivo = crew_que_pede_origem(nomes, ramo_do_repo and not conserto)
+    arquivo = crew_que_pede_origem(nomes, ramo_do_repo)
     if arquivo and not (confirmar_origem and confirmar_origem()):
         return f"fora da Fábrica a revisão do crew é manual: {caminho_seguro(arquivo)}"
     return None

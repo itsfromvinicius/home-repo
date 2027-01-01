@@ -37,23 +37,19 @@ class Cercar(unittest.TestCase):
     def test_pastas_vedadas_negadas_de_qualquer_partida(self):
         config = cercar.cercar(modelo(), [str(self.raiz)], {})
         negado = config["permissions"]["deny"]
-        for pasta in (".githooks/", "scripts/freios/", ".github/", ".claude/"):
+        for pasta in (".github/workflows/", ".github/actions/"):
             self.assertIn(f"Edit(//**/{pasta}**)", negado)
         self.assertIn("Read(//proc/**)", negado)
         self.assertNotIn("Edit(//**/scripts/**)", negado)
         self.assertIs(True, config["allowManagedPermissionRulesOnly"])
         self.assertEqual(modelo()["env"], config["env"])
 
-    def test_conserto_de_pr_so_tem_os_fluxos_negados(self):
-        for valor, fechadas in (("sim", cercar.SO_FLUXOS), ("", cercar.FORA_DO_ALCANCE)):
+    def test_so_os_fluxos_sao_negados_e_so_enquanto_fechados(self):
+        for valor, fechadas in (("sim", ()), ("", cercar.FLUXOS), ("nao", cercar.FLUXOS)):
             with self.subTest(valor):
-                regras = cercar.cercar(modelo(), [str(self.raiz)], {"CONSERTO_DE_PR": valor})["permissions"]["deny"]
+                regras = cercar.cercar(modelo(), [str(self.raiz)], {"FLUXOS_ABERTOS": valor})["permissions"]["deny"]
                 negadas = [regra for regra in regras if regra.startswith("Edit")]
                 self.assertEqual([f"Edit(//**/{pasta}**)" for pasta in fechadas], negadas)
-
-    def test_so_o_conserto_de_pr_abre_as_pastas(self):
-        abertos = [f.name for f in FLUXOS.glob("*.yml") if "CONSERTO_DE_PR" in f.read_text(encoding="utf-8")]
-        self.assertEqual(["agent-implement-pr.yml"], abertos)
 
     def test_link_simbolico_vale_pelo_destino(self):
         (self.raiz / "real").mkdir()

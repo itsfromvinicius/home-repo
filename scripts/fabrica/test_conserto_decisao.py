@@ -77,7 +77,7 @@ class Decisao(unittest.TestCase):
     def test_teste_medido_nao_dispensa_a_leitura_dos_freios(self):
         self.ambiente["MEDIDOS"], self.arquivos = json.dumps([TESTE]), ["scripts/freios/x.py"]
         self.assertEqual("", self.decidir(parecer(achado(), head=OUTRO), parecer(achado(perigo=5))))
-        self.assertIn("freios do próprio ramo", self.comentario())
+        self.assertIn("os do próprio ramo", self.comentario())
 
     def test_seguranca_perigo_5_sem_teste_na_segunda_para_no_chefe(self):
         reservado = parecer("- Achado 1: segurança | Repetição: 1 | Perigo: 5 | Nota: 5")
@@ -133,7 +133,7 @@ class Decisao(unittest.TestCase):
     def test_pr_que_muda_os_freios_volta_sempre_ao_revisor(self):
         self.arquivos = ["docs/x.md", "scripts/Freios/x.py"]
         self.assertEqual("", self.decidir(parecer(achado())))
-        self.assertIn("freios do próprio ramo", self.comentario())
+        self.assertIn("os do próprio ramo", self.comentario())
 
     def test_conserto_na_config_dos_agentes_volta_ao_revisor(self):
         for nome in (".pi/x", ".mcp.json", ".sandcastle/x"):

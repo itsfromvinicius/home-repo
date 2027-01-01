@@ -40,12 +40,15 @@ export const claudeAgent = (role: keyof typeof models) =>
     }),
   );
 
-const list = path.join(import.meta.dirname, "../../../scripts/fabrica/pastas_vedadas.json");
+const closedWorkflows = (): string =>
+  process.env.FLUXOS_ABERTOS === "sim"
+    ? ""
+    : [
+        "Leave `.github/workflows/` and `.github/actions/` untouched: they are still closed",
+        "to the factory, and the whole delivery is refused when a commit changes them.",
+      ].join("\n");
 
-export const forbiddenFolders = (): string =>
-  (JSON.parse(fs.readFileSync(list, "utf8")) as string[]).map((dir) => `\`${dir}\``).join(", ");
-
-export const scriptsNote = (locked = `${forbiddenFolders()},\n` + "`.claude/`"): string =>
+export const scriptsNote = (): string =>
   [
     'In this job the shell cannot write under `scripts/` ("Read-only file system").',
     "That is expected, and never a reason to give up or to refuse: create and change",
@@ -53,6 +56,9 @@ export const scriptsNote = (locked = `${forbiddenFolders()},\n` + "`.claude/`"):
     "`git checkout` cannot write there either, so apply the change with Edit. To",
     "delete or rename a file there, use `git rm --cached` on the old path, without",
     "editing the old file first; the leftover copy is expected and the workflow",
-    "removes it. This covers only files your task already lets you change. It is no",
-    `way around a rule: whatever the tool, leave ${locked} and anything else this prompt forbids untouched.`,
-  ].join("\n");
+    "removes it. It is no way around a rule: whatever the tool, leave anything this",
+    "prompt forbids untouched.",
+    closedWorkflows(),
+  ]
+    .filter(Boolean)
+    .join("\n");

@@ -27,7 +27,6 @@ jobs:
       identidade: ${{ steps.reserva.outputs.identidade }}
       reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.reserva.outputs.liberado }}
-      protegida: ${{ steps.liberar.outputs.protegida }}
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -90,7 +89,6 @@ jobs:
       contents: read
 
     env:
-      PROTEGIDA: ${{ needs.liberar.outputs.protegida || 'nao' }}
       GH_REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -220,7 +218,6 @@ jobs:
       refused: ${{ steps.receive.outputs.workflow_refused }}
 
     env:
-      PROTEGIDA: ${{ needs.liberar.outputs.protegida || 'nao' }}
       IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
       PONTA: ${{ github.event.pull_request.head.sha }}
       GH_REPO: ${{ github.repository }}
@@ -251,10 +248,6 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
-          if [ "$PROTEGIDA" = sim ] && [ -e /tmp/delivery/commits.bundle ]; then
-            echo "::error::The review of a protected file only reads, but it delivered commits. Nothing was published."
-            exit 1
-          fi
           status=0
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT" revisao || status=$?
           cp /tmp/delivery/review-verdict.md /tmp/review-verdict.md
@@ -338,12 +331,6 @@ jobs:
               echo ""
               echo "The push of this review's fixes to \`$BRANCH\` was **rejected**: the branch moved during this run. Nothing was force-pushed."
               echo "The fixes are on \`$FALLBACK_BRANCH\`${FALLBACK_URL:+, opened as ${FALLBACK_URL}}. Labelled \`agent:blocked\`: the chief chooses which PR to keep."
-            } >> /tmp/review-verdict.md
-          fi
-          if [ "$PROTEGIDA" = sim ]; then
-            {
-              echo ""
-              echo "A PR mexe em arquivo protegido: a revisão só leu. O laço segue com as travas de docs/agents/revisao-de-protegido.md."
             } >> /tmp/review-verdict.md
           fi
           {

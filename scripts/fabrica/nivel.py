@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica.porteiro import caminho_seguro, reservado
+from scripts.fabrica.porteiro import caminho_seguro, parte_da_fabrica
 
 CONSERTO = "conserto ou aperto"
 AFROUXAMENTO = "afrouxamento"
@@ -15,7 +15,7 @@ SEMPRE = (
     "scripts/freios/",
     "scripts/mutar/",
     "scripts/fabrica/porteiro.py",
-    "scripts/fabrica/pastas_vedadas.json",
+    "scripts/fabrica/fluxos.py",
     "scripts/fabrica/nivel.py",
     "scripts/fabrica/test_nivel.py",
     "docs/agents/nivel-da-regra.md",
@@ -139,7 +139,7 @@ def duvida(mudanca):
 
 
 def da_regra(nome):
-    return reservado(nome, True) or nome.lower().startswith(SEMPRE)
+    return parte_da_fabrica(nome) or nome.lower().startswith(SEMPRE)
 
 
 def classificar(mudancas):

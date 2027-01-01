@@ -1,7 +1,7 @@
 import posixpath
 import re
 
-from scripts.fabrica import laco, nivel, porteiro
+from scripts.fabrica import fluxos, laco, nivel, porteiro
 from scripts.freios.github_api import ler_prova
 from scripts.freios.registro_da_pr import (
     PERIGO_QUE_SEMPRE_CONSERTA,
@@ -35,13 +35,12 @@ TRAVAS = (
     "scripts/fabrica/entrega.py",
     ".claude/",
 )
-FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 
 
 def da_fabrica(nomes):
-    return any(porteiro.reservado(nome, conserto=True) for nome in nomes)
+    return any(porteiro.parte_da_fabrica(nome) for nome in nomes)
 
 
 def clean(registros, head, autor):
@@ -50,7 +49,7 @@ def clean(registros, head, autor):
 
 
 def falta_a_prova(cliente, pr, registros, nomes):
-    if not grave(nomes) or any(nome.lower().startswith(FLUXOS_DA_PROPOSTA) for nome in nomes):
+    if not grave(nomes) or any(map(fluxos.e_fluxo, nomes)):
         return False
     head = pr["head"]["sha"]
     prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})
@@ -124,10 +123,6 @@ def trava(dados, pedido, julgado):
     return pessoa, bool(pessoa and pedido == "mesclar" and pediu_antes(registros, head, nomes))
 
 
-def fora_do_conserto(nome):
-    return posixpath.normpath(nome).lower().startswith(FLUXOS_DA_PROPOSTA)
-
-
 def instrucao(nome):
     limpo = posixpath.normpath(nome).lower()
     return limpo.startswith(".agents/skills/") or posixpath.basename(limpo) in REGRAS_DOS_AGENTES
@@ -167,18 +162,16 @@ def motivo_nos_achados(registro):
     if erros or not achados or ditas != [len(achados)]:
         return "não consegui ler todos os achados do registro"
     for um in achados:
-        if fora_do_conserto(um.arquivo):
+        if fluxos.e_fluxo(um.arquivo) and not fluxos.alcancam():
             return f"achado em arquivo que o robô não altera: {porteiro.caminho_seguro(um.arquivo)}"
     return None
 
 
-def robo_conserta(arquivos, registros, pr):
+def para_antes_do_conserto(arquivos, ler_registros, pr):
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    head = pr["head"]["sha"]
-    dados = {"corpo": pr.get("body") or "", "registros": registros, "head": head}
-    return (
-        da_fabrica(nomes)
-        and veredito_que_reprova(com_veredito(registros), head) == "FINDINGS"
-        and not achado_do_chief(registros, head)
-        and not laco.pergunta(dados)
-    )
+    if not da_fabrica(nomes):
+        return None
+    registros, head = ler_registros(), pr["head"]["sha"]
+    if laco.pergunta({"corpo": pr.get("body") or "", "registros": registros, "head": head}):
+        return "a PR espera uma resposta do dono"
+    return achado_do_chief(registros, head) if veredito_que_reprova(com_veredito(registros), head) else None

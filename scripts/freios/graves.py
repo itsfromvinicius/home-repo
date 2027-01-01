@@ -28,6 +28,7 @@ GRAVES = (
     "scripts/fabrica/destravar.py",
     "scripts/fabrica/selecao.py",
     "scripts/fabrica/estado.py",
+    "scripts/fabrica/fluxos.py",
     "scripts/fabrica/etapas.json",
     "scripts/fabrica/fila.py",
     "scripts/fabrica/laco.py",

@@ -39,11 +39,12 @@ describe("review prompt", () => {
     },
   );
 
-  it("keeps a protected proposal read-only, naming the section it skips", () => {
+  it("lets the reviewer fix any file, with another reader for a grave one", () => {
     const text = prompt("review");
-    expect(text).toContain('skip "Fix everything a person does not have to decide" except its proofs');
     expect(text).toContain("## Fix everything a person does not have to decide");
-    expect(text).toContain("In a protected proposal you apply nothing");
+    expect(text).toContain("You may fix any file, the factory's own included.");
+    expect(text).toContain("another reviewer reads your change before it can merge");
+    expect(text).not.toMatch(/protected proposal/);
   });
 
   it("names the area for each case the standards reserve for the owner", () => {

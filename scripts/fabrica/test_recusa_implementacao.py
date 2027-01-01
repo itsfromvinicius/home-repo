@@ -14,10 +14,10 @@ from scripts.fabrica.test_tempo_implementacao import comando
 class Pedido(unittest.TestCase):
     def test_pastas_e_vizinhas(self):
         for nome in (
-            r"scripts\freios\a.py",
-            "scripts//freios/a",
-            "scripts/./freios/a",
-            "docs/../.github/a",
+            r".github\workflows\a.yml",
+            ".github//workflows/a",
+            ".github/./actions/a",
+            "docs/../.github/workflows/a",
         ):
             with self.subTest(nome=nome):
                 self.assertIn(
@@ -25,22 +25,16 @@ class Pedido(unittest.TestCase):
                     porteiro.onde_vedado(f"Onde: docs/x\nOnde: ./{nome}") or "",
                 )
         for nome in (
-            ".github-antiga",
-            "scripts/freios2",
-            "docs/../scripts/freios-novos",
+            ".github/workflows-antiga",
+            "scripts/freios",
+            "docs/../.githooks",
         ):
             self.assertIsNone(porteiro.onde_vedado(f"Onde: {nome}/a"))
-
-    def test_lista_inclui_fluxos(self):
-        self.assertIn(".github/", porteiro.PASTAS_VEDADAS)
-        for pasta in porteiro.PASTAS_VEDADAS:
-            self.assertTrue(porteiro.reservado(pasta + "a", True))
-            self.assertIn(pasta, porteiro.onde_vedado(f"Onde: {pasta}a"))
 
     def test_rele_antes_da_vaga_e_nao_entrega_o_ticket_alterado(self):
         issue = dict(
             test_entrada.ISSUE,
-            body="Onde: scripts/freios/x",
+            body="Onde: .github/workflows/x.yml",
             comments=[],
             createdAt="hoje",
         )

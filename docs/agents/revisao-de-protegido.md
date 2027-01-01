@@ -1,9 +1,10 @@
 # Revisão de PR com arquivo protegido
 
-A revisão aceita qualquer arquivo. `dos_arquivos`, em `scripts/fabrica/porteiro.py`, só decide se o revisor pode corrigir. São protegidos: tudo fora de `scripts/` e `docs/`, instruções, freios, mutação, `docs/agents/` (salvo imagem) e link simbólico novo. Lista ilegível conta como protegida.
+`implement`, `review` e `implement-pr` podem alterar qualquer arquivo. A barreira é uma só, na mescla: `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
 
-- Em arquivo protegido o revisor lê, testa e escreve o parecer. O job que publica recusa a entrega se vier commit.
-- Publicado o parecer, a PR segue no laço (`passo.py`), sem `agent:blocked`.
+- Revisor que corrige arquivo grave ou de `DA_FABRICA` não aprova o próprio conserto: a PR ganha outra leitura.
+- `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, continua recusado só o fluxo que roda num ramo e pede permissão de escrita.
+- São protegidos (pedem o caminho rigoroso): tudo fora de `scripts/` e `docs/`, instruções, freios, mutação e `docs/agents/` (salvo imagem).
 
 ## Caminho rigoroso
 
@@ -19,7 +20,7 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 
 `Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
 
-Registro ilegível ou achado em `.github/workflows/` e `.github/actions/` leva o parecer inteiro ao chief, porque o `implement-pr` não altera esses caminhos.
+Registro ilegível leva o parecer inteiro ao chief; achado em fluxo também, enquanto os fluxos estiverem fechados aos robôs.
 
 ### Alcance do `implement-pr`
 
@@ -28,7 +29,7 @@ Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mesc
 | Arquivo | Para mesclar |
 |---|---|
 | `TRAVAS` de `rigor.py`, `.githooks/`, `.claude/`, `.github/` | `Sim do dono` |
-| `scripts/freios/` | `Sim do dono` e outra leitura do revisor: os checks rodam os freios do próprio ramo |
+| `scripts/freios/` e fluxos | `Sim do dono` e outra leitura do revisor: os checks rodam os do próprio ramo |
 | `.pi/`, `.mcp.json`, `.sandcastle/` alterados pelo conserto | outra leitura do revisor |
 | `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` quando a alteração veio do `implement-pr` |
 | achado de segurança | fecha como os outros, pelas regras de "Liberação do conserto". O detalhe nunca é publicado |
@@ -63,7 +64,7 @@ Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
-Na entrega, `entrega.recusadas_na_entrega` (código da principal) recusa inteiro o conserto que altera `.github/workflows/` ou `.github/actions/`, e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
+Na entrega, `entrega.recusadas_na_entrega` (código da principal) recusa inteira a entrega com fluxo fechado aos robôs (`fluxos.py`), e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 
@@ -75,7 +76,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
   - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, exige o sim do dono.
   - PR que altera `.github/workflows/` ou `.github/actions/` não usa a marca: segue com prova no corpo.
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
-- **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` não mescla sozinha: os checks dela rodaram com o próprio fluxo proposto. O aviso ao chief diz quando ainda falta o sim do dono.
+- **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` espera o sim do dono como as outras travas. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 
 `agent:blocked` fica para falha de execução (`passo.destino_da_falha`), dúvida sobre pessoa, prova que só cabe depois do merge, veredito que não vale como achado e teto de tentativas. O comentário diz o motivo e quem age.
 

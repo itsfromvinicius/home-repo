@@ -1,81 +1,90 @@
+import contextlib
 import os
 import shutil
 import unittest
+from unittest.mock import patch
 
 from scripts.fabrica import entrega, test_entrega
 
+SO_LE = "on: pull_request\npermissions: {contents: read}\njobs: {a: {runs-on: x}}\n"
+ESCREVE = SO_LE.replace("read", "write")
 
-class Vedadas(unittest.TestCase):
+
+class Pastas(unittest.TestCase):
     git = test_entrega.Entrega.git
     commit = test_entrega.Entrega.commit
     passar = test_entrega.Entrega.passar
     saida = test_entrega.Entrega.saida
+    trazer_main_confiavel = test_entrega.Entrega.trazer_main_confiavel
 
     def setUp(self):
         test_entrega.Entrega.setUp(self)
         for repositorio in ("origem", "limpo"):
             self.git("-C", str(self.raiz / repositorio), "config", "maintenance.auto", "false")
 
-    def test_merge_da_main_que_muda_arquivo_vedado_e_aceito(self):
-        self.commit(".github/x.yml", "um")
-        self.git("switch", "-qc", "proposta")
-        self.base = self.commit("b.txt", "um")
-        self.git("switch", "-q", "main")
-        principal = self.commit(".github/x.yml", "dois")
-        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
-        self.git("switch", "-q", "proposta")
-        self.git("merge", "-q", "--no-edit", principal)
-        self.passar()
-        self.assertNotIn("refused_folders", self.saida())
+    def limpar(self):
+        os.chdir(self.raiz / "origem")
+        self.git("reset", "-q", "--hard", self.base)
+        shutil.rmtree(self.raiz / "pacote", ignore_errors=True)
+        (self.raiz / "saida").unlink(missing_ok=True)
 
-    def test_recusa_nao_culpa_pasta_que_veio_do_merge_da_main(self):
-        self.commit(".github/x.yml", "um")
-        self.git("switch", "-qc", "proposta")
-        self.base = self.commit("b.txt", "um")
-        self.git("switch", "-q", "main")
-        principal = self.commit(".github/x.yml", "dois")
-        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
-        self.git("switch", "-q", "proposta")
-        self.git("merge", "-q", "--no-edit", principal)
-        self.commit("scripts/freios/x.py", "um")
+    def test_toda_pasta_que_nao_e_fluxo_passa_em_qualquer_entrega(self):
+        nomes = (".githooks/x", "scripts/freios/x.py", ".claude/x", ".github/x.md", "AGENTS.md", ".sandcastle/x")
+        for nome in nomes:
+            with self.subTest(nome), patch.dict(os.environ, {"FLUXOS_ABERTOS": ""}):
+                self.commit(nome, "um")
+                self.passar()
+                self.assertNotIn("refused_folders", self.saida())
+                self.limpar()
+
+    def test_recusa_nao_culpa_fluxo_que_veio_do_merge_da_main(self):
+        self.trazer_main_confiavel(".github/workflows/da-main.yml")
+        self.commit(".github/workflows/meu.yml", "um")
         with self.assertRaises(entrega.Recusa):
             self.passar()
-        self.assertIn("refused_folders=scripts/freios\n", self.saida())
+        self.assertIn("refused_folders=.github/workflows/meu.yml\n", self.saida())
 
-    def test_merge_alterado_pelo_agente_culpa_so_a_pasta_alterada(self):
-        self.commit(".github/x.yml", "um")
-        self.git("switch", "-qc", "proposta")
-        self.base = self.commit("b.txt", "um")
-        self.git("switch", "-q", "main")
-        principal = self.commit(".github/x.yml", "dois")
-        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main", "proposta")
-        self.git("switch", "-q", "proposta")
-        self.git("merge", "-q", "--no-commit", "--no-ff", principal)
-        self.commit(".claude/x.md", "um")
-        with self.assertRaises(entrega.Recusa):
-            self.passar()
-        self.assertIn("refused_folders=.claude\n", self.saida())
-
-    def test_commit_sem_pai_conta_para_as_pastas_tocadas(self):
-        self.assertEqual({".github"}, entrega.mexidas_pelo_commit(self.base, [], self.base, [".github"]))
-
-    def test_recusa_cada_pasta_vedada_e_diz_qual(self):
-        for numero, pasta in enumerate((".githooks", "scripts/freios", ".github", ".claude")):
-            with self.subTest(pasta=pasta):
-                self.git("switch", "-q", "-C", f"ramo{numero}", self.base)
-                self.commit(f"{pasta}/x", "um")
-                with self.assertRaisesRegex(entrega.Recusa, f"changed {pasta.replace('.', '[.]')},"):
+    def test_pasta_trocada_por_link_e_recusada_mesmo_aberta(self):
+        for nome in (".github", ".github/workflows", ".github/actions"):
+            with self.subTest(nome), patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+                (self.raiz / "origem" / nome).parent.mkdir(exist_ok=True)
+                (self.raiz / "origem" / nome).symlink_to("outra")
+                self.git("add", "-A")
+                self.git("commit", "-qm", "x")
+                with self.assertRaises(entrega.Recusa):
                     self.passar()
-                self.assertIn(f"refused_folders={pasta}\n", self.saida())
-                os.chdir(self.raiz / "origem")
-                shutil.rmtree(self.raiz / "pacote")
-                (self.raiz / "saida").unlink()
+                self.limpar()
 
-    def test_aceita_pastas_vizinhas_das_vedadas(self):
-        for nome in ("docs/agents/x.md", "scripts/mutar/x.py", "scripts/freios-novos/x.py", ".githooks-doc.md"):
-            self.commit(nome, "um")
-        self.passar()
-        self.assertNotIn("refused_folders", self.saida())
+    def test_aberta_entrega_fluxo_que_so_le_e_recusa_o_que_escreve(self):
+        casos = (
+            (SO_LE, True),
+            (ESCREVE, False),
+            (SO_LE.replace("permissions: {contents: read}\n", ""), False),
+            (": quebrado: [", False),
+        )
+        for texto, passa in casos:
+            with self.subTest(texto), patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+                self.commit(".github/workflows/x.yml", texto)
+                recusa = contextlib.nullcontext() if passa else self.assertRaisesRegex(entrega.Recusa, "x.yml")
+                with recusa:
+                    self.passar()
+                self.limpar()
+
+    def test_renomear_fluxo_que_escreve_e_mudar_acao_usada_por_ele_sao_recusados(self):
+        self.base = self.commit(".github/workflows/x.yml", ESCREVE + "# uses: ./.github/actions/a\n")
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main")
+
+        def renomear():
+            self.git("mv", ".github/workflows/x.yml", ".github/workflows/y.yml")
+            self.git("commit", "-qm", "move")
+
+        casos = ((renomear, "y.yml"), (lambda: self.commit(".github/actions/a/action.yml", "x"), "x.yml"))
+        for mudar, recusado in casos:
+            with self.subTest(recusado), patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}):
+                mudar()
+                with self.assertRaisesRegex(entrega.Recusa, recusado):
+                    self.passar()
+                self.limpar()
 
 
 if __name__ == "__main__":

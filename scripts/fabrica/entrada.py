@@ -202,28 +202,6 @@ def da_implementacao(repo, pr):
     return porteiro.da_implementacao(pr, repo, lambda caminho: gh(f"repos/{repo}/{caminho}"))
 
 
-def nomes_do_git(head):
-    comando = ["git", "diff", "--raw", "--no-renames", "-z", f"HEAD...{head}"]
-    partes = subprocess.check_output(comando, cwd=PASTA.parents[1]).decode(errors="replace").split("\0")[:-1]
-    if any(" 120000 " in modo for modo in partes[::2]):
-        return None
-    return partes[1::2]
-
-
-def protegida(repo, pr):
-    try:
-        nomes = nomes_do_git(pr["head"]["sha"])
-    except subprocess.CalledProcessError:
-        return True
-    return not nomes or bool(
-        porteiro.dos_arquivos(
-            [{"filename": nome} for nome in nomes],
-            lambda: pr.get("draft") or da_implementacao(repo, pr),
-            ramo_do_repo=porteiro.do_repositorio(pr, repo),
-        )
-    )
-
-
 def conferir_lista(repo, caminho, pr, pedido):
     atual = gh(caminho)
     if porteiro.parada(atual):
@@ -233,18 +211,14 @@ def conferir_lista(repo, caminho, pr, pedido):
     if pedido != "agent:implement":
         return None
     arquivos = paginas(f"{caminho}/files?per_page=100")
-    motivo = porteiro.dos_arquivos(
-        arquivos,
-        lambda: pr.get("draft") or da_implementacao(repo, pr),
-        conserto=True,
-        ramo_do_repo=porteiro.do_repositorio(pr, repo),
-    )
-    if motivo and len(arquivos) < porteiro.LISTA_CHEIA:
-        fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
-        ditos = [item for fonte in fontes for item in paginas(f"repos/{repo}/{fonte}?per_page=100")]
-        if rigor.robo_conserta(arquivos, corpos_em_ordem(ditos), atual):
-            return None
-    return motivo
+    if len(arquivos) >= porteiro.LISTA_CHEIA:
+        return "a PR tem arquivos demais para conferir; o conserto é manual"
+    fontes = (f"issues/{pr['number']}/comments", f"pulls/{pr['number']}/reviews")
+
+    def registros():
+        return corpos_em_ordem([item for f in fontes for item in paginas(f"repos/{repo}/{f}?per_page=100")])
+
+    return rigor.para_antes_do_conserto(arquivos, registros, atual)
 
 
 def revisao_manual(repo, pr, pedido):
@@ -286,11 +260,8 @@ def resultado(evento, repo, motivo):
         motivo = duplicada(repo, evento["issue"]["number"])
     if not motivo and "pull_request" in evento:
         motivo = revisao_manual(repo, evento["pull_request"], evento["label"]["name"])
-        if not motivo and evento["label"]["name"] == "agent:review":
-            if revisada(repo, evento["pull_request"]):
-                return "limpo=sim"
-            if protegida(repo, evento["pull_request"]):
-                return "liberado=sim\nprotegida=sim"
+        if not motivo and evento["label"]["name"] == "agent:review" and revisada(repo, evento["pull_request"]):
+            return "limpo=sim"
     if motivo:
         print(f"::warning::Recusado: {motivo}.")
         return f"liberado=\nmotivo={motivo}"
@@ -332,7 +303,7 @@ def liberar(ambiente):
             Cliente(ambiente), evento["pull_request"], evento["label"]["name"], ambiente["GITHUB_RUN_ID"]
         )
     if not motivo and "issue" in evento and evento["label"]["name"] == "agent:implement":
-        motivo = porteiro.onde_vedado(evento["issue"].get("body"))
+        motivo = porteiro.onde_vedado(evento["issue"].get("body"), ambiente)
     if not motivo and not fila_ligada and "issue" in evento and evento["label"]["name"] == "agent:implement":
         motivo = falta_no_achado(repo, evento["issue"])
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
@@ -378,7 +349,7 @@ def ticket(ambiente):
     if issue is None:
         raise SystemExit("quem escreveu a issue não tem escrita no repositório")
     texto = em_texto(issue)
-    motivo = porteiro.onde_vedado(texto)
+    motivo = porteiro.onde_vedado(texto, ambiente)
     if (
         not motivo
         and ambiente.get("FABRICA_FILA") != porteiro.LIGADA

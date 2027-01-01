@@ -1,17 +1,16 @@
 import json
-import logging
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import estado, historico_paradas, reserva_pr
+from scripts.fabrica import reserva_pr
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
-from scripts.fabrica.porteiro import da_fabrica, no_laco
+from scripts.fabrica.porteiro import da_fabrica, no_laco, parte_da_fabrica
 from scripts.fabrica.testes_do_parecer import nota_dos_testes
-from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
+from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import COMPLETA, DEPOIS, achado_reservado, com_veredito, grave
 from scripts.freios.registro_texto import falta_do_head
 
@@ -122,26 +121,16 @@ def ponta_da_revisao(ambiente, pasta):
     return head
 
 
-def encaminhar(ambiente, parecer):
-    cliente = Cliente(ambiente)
-    numero, inicial, head = ambiente["PR_NUMBER"], ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
-    produto, pessoa = (parecer.get(campo, "dúvida") for campo in ("product", "requiresHuman"))
+def pede_outro(nomes):
+    return grave(nomes) or any(map(parte_da_fabrica, nomes))
+
+
+def pedir_outra_leitura(ambiente):
     texto = (
-        f"- Causa: correção do revisor em arquivo grave, de `{inicial}` para `{head}`. A correção não é aprovação.\n"
-        f"- O revisor marcou: risco {parecer['risk']}, muda o produto: {produto}, exige pessoa: {pessoa}.\n"
-        f"- Quem age: chief. Leve a ponta a outro revisor independente na VPS, com os achados e testes "
-        f"da [execução]({ambiente['RUN_URL']}).\n"
-        "- O que libera: CLEAN independente e prova deste SHA, decisão humana quando devida e checks verdes."
+        f"O revisor corrigiu arquivo grave ou da Fábrica, de `{ambiente['HEAD_SHA']}` para `{ambiente['LEFT_SHA']}`, "
+        f"e não aprova o próprio conserto ([execução]({ambiente['RUN_URL']})). A Fábrica pede outra leitura."
     )
-    reserva_pr.main(ambiente, ["vigiar"])
-    cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
-    reserva_pr.main(ambiente, ["vigiar"])
-    estado.via_api(cliente.pedir, numero, {estado.ATIVA}, estado.BLOQUEIO)
-    registro = historico_paradas.da_fabrica("Parada", "correção do revisor em arquivo grave")
-    try:
-        cliente.pedir("POST", f"issues/{numero}/comments", {"body": registro})
-    except ErroDoGitHub as erro:
-        logging.warning("Não gravei Parada na PR #%s: %s", numero, erro)
+    Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
     return texto
 
 
@@ -156,20 +145,15 @@ def registrar(ambiente, pasta):
         raise Recusa("o registrador não aceitou os achados deste parecer")
     limpo = "CLEAN" in ensaio
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
-    correcao_grave = inicial != head and grave(arquivos_do_revisor(pasta, inicial, head))
-    if correcao_grave:
-        ambiente = dict(ambiente, PONTA=head)
-        if limpo:
-            return encaminhar(ambiente, parecer)
-        reserva_pr.main(ambiente, ["vigiar"])
+    if limpo and inicial != head and pede_outro(arquivos_do_revisor(pasta, inicial, head)):
+        reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
+        return pedir_outra_leitura(ambiente)
     publicado = registrador(ambiente, parecer, "--publicar")
     if "Publicado; " not in publicado:
         raise Recusa("o registrador não confirmou a publicação")
     atual, registros = head_e_registros(ambiente)
     if atual != head or not any(not falta_do_head(textos, head, "") for textos in registros):
         raise Recusa("o registro não apareceu na PR")
-    if correcao_grave:
-        return encaminhar(ambiente, parecer)
     anotar_prova(ambiente, parecer, limpo)
     return f"Registro publicado no head {head}."
 
