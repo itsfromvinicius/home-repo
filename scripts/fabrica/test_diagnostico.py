@@ -179,6 +179,19 @@ class PadroesEChaves(unittest.TestCase):
         principal = diagnosticar(log, evento="push", ramo="main")
         self.assertEqual("teste-na-principal: scripts.a.T.test_x", principal[1])
 
+    def test_teste_em_ts_que_cai_na_principal_tambem_e_defeito(self):
+        vitest = " FAIL  agent-workflows/destrava/q.test.ts > quebra\n Test Files  1 failed (1)\n"
+        for log, chave in (
+            (vitest, "teste-na-principal: agent-workflows/destrava/q.test.ts"),
+            ("      Tests  2 failed | 3 passed (5)", "teste-na-principal"),
+            ("ℹ fail 1", "teste-na-principal"),
+        ):
+            with self.subTest(log):
+                self.assertEqual((d.DEFEITO, chave), diagnosticar(log, evento="push", ramo="main"))
+                self.assertEqual(d.DESCONHECIDA, diagnosticar(log)[0])
+        for verde in ("      Tests  5 passed (5)", "ℹ fail 0"):
+            self.assertEqual(d.DESCONHECIDA, diagnosticar(verde, evento="push", ramo="main")[0])
+
     def test_traceback_no_codigo_da_fabrica_e_defeito_dela(self):
         log = "Traceback (most recent call last):\n  File \"/r/scripts/fabrica/passo.py\", line 3\nKeyError: 'h'"
         achado = d.diagnosticar(execucao(log))
