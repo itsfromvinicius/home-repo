@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts import crew
+from scripts.fabrica import __main__ as comando
 from scripts.fabrica import custo_por_tarefa, medicao
 from scripts.fabrica.test_medicao import DIA, REPO, GitHub, execucao, hora
 from scripts.freios.instalar import Falha
@@ -137,6 +138,9 @@ class PorTarefa(unittest.TestCase):
 
 
 class FontesReais(unittest.TestCase):
+    def test_ajuda_do_medir_cita_o_custo_e_a_cota(self):
+        self.assertIn("custo por tarefa e cota por mapa", comando.USO)
+
     def test_download_devolve_os_bytes_e_a_recusa_vira_falha(self):
         respostas = [
             subprocess.CompletedProcess([], 0, b"PK\xff", b""),
