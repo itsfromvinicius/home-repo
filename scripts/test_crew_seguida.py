@@ -234,6 +234,17 @@ class OutraMaquina(SeguidaCase):
 
 
 class Espera(SeguidaCase):
+    def test_nao_sei_avisa_o_chief_da_pr_ja_seguida(self):
+        ident, comum = self.perguntar(), self.perguntar("outra?")
+        self.seguir(ident)
+        for d in (ident, comum):
+            self.pular(d, "nao-sei")
+            self.mudar(d, nao_sei_at=ha(31))
+        self.d.rodada()
+        avisos = {d: next(a for a in self.told_chief() if d + " saiu da lista" in a) for d in (ident, comum)}
+        self.assertIn(LINK, avisos[ident])
+        self.assertNotIn("seguida", avisos[comum])
+
     def test_continua_na_lista_depois_que_o_worker_fecha_e_envelhece(self):
         ident, comum = self.perguntar(), self.perguntar("outra?")
         self.seguir(ident)

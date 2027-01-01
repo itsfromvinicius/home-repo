@@ -114,6 +114,11 @@ def aviso(d):
     return " Já seguida sem esperar: %s; %s." % (veredito, onde_esta(seguida, estado))
 
 
+def rastro(d):
+    seguida = d.get("seguida")
+    return " Já seguida: «%s» (PR %s)." % (seguida["opcao"], seguida["pr"]) if seguida else ""
+
+
 def campo(d):
     texto = aviso(d).strip()
     return dict(seguida=texto) if texto else {}

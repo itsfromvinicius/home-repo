@@ -411,8 +411,8 @@ def recolher_das_paginas():
 def avisar_as_que_sairam():
     for d, motivo in separar()[1]:
         if d.get("fora") != motivo and not (d.get("nao_sei_at") and segundos_desde(d["nao_sei_at"]) < GRACA_S):
-            ao_chief("[decisões] %s saiu da lista do dono sem resposta: %s («%s»). Refaça a pergunta, ou feche com `crew.py answer %s \"...\"`" % (
-                d["id"], motivo, titulo_de(d)[:120], d["id"]), d)
+            ao_chief("[decisões] %s saiu da lista do dono sem resposta: %s («%s»). Refaça a pergunta, ou feche com `crew.py answer %s \"...\"`%s" % (
+                d["id"], motivo, titulo_de(d)[:120], d["id"], crew.module("crew_seguida").rastro(d)), d)
             gravar_se(d["id"], "status", "open", fora=motivo)
 
 
