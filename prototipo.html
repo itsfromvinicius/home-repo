@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- PROTÓTIPO DESCARTÁVEL da issue #1590. Três versões da página da volta: ?variant=A|B|C. Dados inventados, estado só na memória. -->
+<html lang="pt-BR" data-lavish-annotate="off"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,">
+<title>PROTÓTIPO: a volta</title><style>
+:root{--fundo:#f6f1e4;--letra:#1b1a17;--meia:#57524a;--caixa:#fffdf6;--sim:#fcc419;--risco:#b23a12;--azul:#1f5fbf;--verde:#1f7a4d;--mao:14px 5px 16px 6px/6px 15px 5px 14px}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--letra);font:500 17px/1.4 system-ui,sans-serif;touch-action:manipulation}
+p,h1,h2,h3,ul{margin:0;padding:0}h1{font-size:28px;line-height:1.15;text-wrap:balance}h2{font-size:20px;line-height:1.2}h3{font-size:18px;line-height:1.25}h1:focus{outline:0}
+button,textarea,select{font:inherit;color:inherit}button{min-height:44px;min-width:44px;padding:6px 12px;background:none;border:0;cursor:pointer;font-weight:700}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+#proto{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:2px;padding:4px 6px;white-space:nowrap;background:#1b1a17;color:#fff;font-size:13px}
+#proto span{flex:1}#proto button{flex:none;padding:4px 7px;border-radius:8px}#proto [aria-pressed=true]{background:var(--sim);color:#111}#proto .esc{border:2px solid #fff}
+#tela{max-width:620px;margin:0 auto;padding:16px 14px 40px;display:flex;flex-direction:column;gap:14px}
+.meia{color:var(--meia)}.proj{color:var(--azul);font-weight:700}.verde{color:var(--verde);font-weight:700}.risco{color:var(--risco);font-weight:700}
+.linha{display:flex;gap:10px;align-items:center}.linha>*{flex:1}
+.op{min-height:50px;border:3px solid var(--letra);border-radius:var(--mao);background:var(--caixa);font-size:17px;line-height:1.2;box-shadow:3px 3px 0 var(--letra)}.op.rec{background:var(--sim)}
+.lk{padding:4px 0;color:var(--azul);text-decoration:underline;text-underline-offset:4px;text-align:left}
+.cx{border:2px solid var(--letra);border-radius:var(--mao);background:var(--caixa);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.cx.esp{background:#fdeeb5}.cx.ruim{border-color:var(--risco)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.nums button{border:2px solid var(--letra);border-radius:var(--mao);background:var(--caixa);font-size:14px;line-height:1.2;padding:8px 4px}.nums b{display:block;font-size:30px;line-height:1.1}
+.app{border:2px solid var(--meia);border-radius:16px;background:#fff;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:16px}.app select{min-height:44px;width:100%;border:1px solid #999;border-radius:8px;background:#fff;padding:0 8px}.app button{background:#24524a;color:#fff;border-radius:8px}.app .it{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #ccc;padding-top:8px}.app .msg{background:#dff3e2;border-radius:12px;padding:10px}
+.barra{display:flex;gap:5px}.barra i{flex:1;height:7px;border-radius:4px;background:#cfc8b5}.barra i.f{background:var(--verde)}.barra i.a{background:var(--sim)}
+.B #tela{min-height:calc(100dvh - 54px);padding-bottom:16px}.pe{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+.ped{border-top:2px solid var(--letra);padding-top:4px}.ped>button{display:grid;grid-template-columns:30px 1fr 20px;gap:10px;width:100%;text-align:left;align-items:center;padding:8px 0;font-size:18px;line-height:1.25}.ped>button small{display:block;font-size:15px}.ped .m{font-size:22px;text-align:center}.ped .dentro{display:flex;flex-direction:column;gap:14px;padding:4px 0 14px 0}
+blockquote{margin:0;padding-left:12px;border-left:4px solid var(--sim)}
+textarea{width:100%;min-height:100px;padding:10px;border:2px solid var(--letra);border-radius:10px;background:var(--caixa)}
+dialog{width:min(620px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:18px 16px;border:3px solid var(--letra);border-bottom:0;border-radius:18px 18px 0 0;background:var(--fundo);color:inherit}dialog::backdrop{background:#0009}dialog>*+*{margin-top:14px}
+</style></head><body><div id="proto"></div><main id="tela"></main><dialog id="f" aria-labelledby="ft"></dialog><script>
+"use strict";
+const NOMES={A:"Resumo",B:"Um por vez",C:"Seu pedido"};
+// Itens do pedido fictício. `tipo`: pronto | escolha | espera | parou
+const IT={
+ enc:{tipo:"pronto",t:"O cliente encomenda pelo site",d:"Ele escolhe o pão e a hora de buscar.",ped:"Quero que a pessoa encomende sem ligar"},
+ lista:{tipo:"pronto",t:"O balcão vê as encomendas do dia",d:"Em ordem de horário, com um botão para marcar como pronta.",ped:"O balcão precisa saber o que fazer primeiro"},
+ aviso:{tipo:"pronto",t:"O cliente recebe o aviso de pronto",d:"A mensagem sai quando o balcão marca a encomenda.",ped:"Avisa o cliente quando estiver pronto"},
+ limite:{tipo:"escolha",t:"Até que horas dá para encomendar?",fiz:"Até as 18h",alt:"Até as 20h",pq:"É quando o forno fecha.",muda:"Troca o site e a lista do balcão.",de:"enc"},
+ vazia:{tipo:"escolha",t:"O que aparece num dia sem encomenda?",fiz:"“Nenhuma encomenda hoje”",alt:"Esconder a lista",pq:"Assim o balcão sabe que a lista está funcionando.",muda:"Troca só essa tela.",de:"lista"},
+ pagar:{tipo:"espera",t:"Cobrar adiantado?",d:"Precisa contratar o serviço de pagamento. Custa R$ 1 por encomenda.",ped:"Se der, já cobra na hora"}
+};
+const RUIM={lista:{tipo:"parou",t:"O balcão vê as encomendas do dia",d:"A lista mostra a hora errada em alguns celulares. A Fábrica está consertando. Você não precisa fazer nada.",ped:IT.lista.ped},
+ aviso:{tipo:"parou",t:"O cliente recebe o aviso de pronto",d:"Depende da lista do balcão. Começa assim que ela ficar certa.",ped:IT.aviso.ped}};
+const q=new URLSearchParams(location.search);let V=NOMES[q.get("variant")]?q.get("variant"):"A",dia="bom",r={},pos=0,aberto=null;
+const $=x=>document.getElementById(x);
+const el=(t,c,...k)=>{const e=document.createElement(t);if(c)e.className=c;e.append(...k.flat(9).filter(x=>x||x===0));return e};
+const bt=(t,c,f)=>{const b=el("button",c,t);b.type="button";b.onclick=f;return b};
+const itens=()=>{const o={...IT,...(dia==="ruim"?RUIM:{})};if(dia==="ruim")delete o.vazia;return o};
+const de=t=>Object.entries(itens()).filter(([,i])=>i.tipo===t).map(([k])=>k);
+const grava=(k,v)=>{r[k]=v;fecha();pinta()};
+function folha(t,...c){const h=el("h2","",t);h.id="ft";$("f").replaceChildren(h,...c.filter(Boolean));if(!$("f").open)$("f").showModal();$("f").scrollTop=0}
+function fecha(){if($("f").open)$("f").close()}
+// Miniaturas que funcionam, para o dono testar o resultado e não ler sobre ele
+function app(k){const a=el("div","app");
+ if(k==="enc"){const s=(n,...o)=>{const x=el("select","",o.map(v=>el("option","",v)));x.setAttribute("aria-label",n);return x},p=s("Pão","Pão de fermentação natural","Baguete","Broa de milho"),h=s("Hora de buscar","8h","10h","16h");
+  a.append(el("b","","Padaria Aurora"),p,h,bt("Encomendar","",()=>a.replaceChildren(el("div","msg",el("b","","Encomenda feita ✓"),el("p","",p.value+", para buscar às "+h.value+".")),bt("Fazer outra","",()=>a.replaceWith(app(k))))),el("p","meia",(r.limite==="trocar"?"Até as 20h":"Até as 18h")+" para o dia seguinte"))}
+ if(k==="lista"){a.append(el("b","","Encomendas de hoje"));[["8h","Ana","Baguete"],["10h","Rui","Broa de milho"],["16h","Lia","Pão natural"]].forEach(([h,n,p])=>{const b=bt("Pronta","",()=>b.replaceWith(el("b","verde","Pronta ✓")));a.append(el("div","it",el("span","",el("b","",h+" "+n),el("br"),p),b))})}
+ if(k==="aviso"){const b=bt("Marcar a broa do Rui como pronta","",()=>b.replaceWith(el("div","msg",el("b","","Rui recebeu:"),el("p","","Oi, Rui. Sua broa de milho está pronta. Estamos abertos até as 19h."))));a.append(b)}
+ return a}
+const ajuste=k=>{const a=el("textarea");a.placeholder="O que você quer diferente?";a.setAttribute("aria-label","Ajuste");a.value=r[k]?.aj||"";
+ folha("Ajustar: "+itens()[k].t,a,el("p","meia","Escreva do seu jeito. A Fábrica começa assim que você enviar."),el("div","linha",bt("Cancelar","op",fecha),bt("Enviar ajuste","op rec",()=>a.value.trim()?grava(k,{aj:a.value.trim()}):a.focus())));a.focus()};
+const botoes=(k)=>el("div","linha",bt("Pedir ajuste","op",()=>ajuste(k)),bt("Ficou bom","op rec",()=>grava(k,"bom")));
+const testar=k=>folha(itens()[k].t,el("p","meia","Simulado. Pode mexer."),app(k),botoes(k),bt("Fechar","lk",fecha));
+function estado(k){const v=r[k],i=itens()[k];if(!v)return "";
+ return el("p","verde",v==="bom"?"Você aprovou ✓":v.aj?"Ajuste enviado: “"+v.aj+"”":v==="manter"?"Mantido ✓":v==="trocar"?"Trocando para: "+i.alt+". "+i.muda:v==="sim"?"Autorizado ✓ A Fábrica começa agora.":"Fica para depois ✓")}
+const desfaz=k=>r[k]&&bt("Mudar resposta","lk",()=>{delete r[k];pinta()});
+const fiz=k=>el("p","",el("b","","Fiz assim: "),IT[k].fiz+". "+IT[k].pq);
+const escolha=(k,so)=>{const i=itens()[k];return [!so&&fiz(k),r[k]?[estado(k),desfaz(k)]:el("div","linha",bt("Trocar: "+i.alt,"op",()=>grava(k,"trocar")),bt("Manter","op rec",()=>grava(k,"manter")))]};
+const espera=k=>{if(r[k])return [estado(k),desfaz(k)];const b=bt("Contratar","op",()=>{if(b.dataset.a)return grava(k,"sim");b.dataset.a=1;b.textContent="Toque de novo: R$ 1 por encomenda"});return el("div","linha",b,bt("Agora não","op rec",()=>grava(k,"nao")))};
+const tit=t=>{const h=el("h1","",t);h.tabIndex=-1;return h};
+const frase=()=>dia==="bom"?"Dá para encomendar pão pelo site":"O site já recebe encomendas, mas o balcão ainda não vê";
+const topo=()=>el("p","proj","Padaria Aurora · encomendas");
+const TELA={
+A(){const p=de("pronto"),e=de("escolha"),s=de("espera"),x=de("parou"),vai=id=>()=>$(id).scrollIntoView({behavior:"smooth"});
+ const sec=(id,t,...k)=>{const z=el("section","",el("h2","",t),...k);z.id=id;z.style.cssText="display:flex;flex-direction:column;gap:10px;margin-top:10px;scroll-margin-top:110px";return z};
+ return [topo(),tit(frase()),el("div","nums",bt([el("b","",p.length),p.length>1?"para testar":"para testar"],"",vai("s1")),bt([el("b","",e.length),e.length>1?"escolhas que fiz":"escolha que fiz"],"",vai("s2")),bt([el("b","",s.length+x.length),"sem terminar"],"",vai("s3"))),
+ sec("s1","Pronto para testar",p.map(k=>el("div","cx",el("h3","",IT[k].t),el("p","",IT[k].d),estado(k),el("div","linha",bt(r[k]?"Testar de novo":"Testar","op"+(r[k]?"":" rec"),()=>testar(k)))))),
+ sec("s2","Escolhi no seu lugar",e.map(k=>el("div","cx",el("h3","",IT[k].t),escolha(k)))),
+ sec("s3","Não terminou",s.map(k=>el("div","cx esp",el("h3","","Espera você: "+IT[k].t),el("p","",IT[k].d),espera(k))),x.map(k=>el("div","cx ruim",el("h3","",itens()[k].t),el("p","",itens()[k].d))))]},
+B(){const o=[...de("pronto"),...de("escolha"),...de("espera"),...de("parou")];pos=Math.min(pos,o.length);
+ const barra=el("div","barra",o.map((k,i)=>el("i",i===pos?"a":r[k]||itens()[k].tipo==="parou"&&i<pos?"f":"")));
+ const nav=(...k)=>el("div","linha",k),volta=()=>bt("Voltar","lk",()=>{pos=Math.max(0,pos-1);pinta(1)}),seg=t=>{const b=bt(t,"lk",()=>{pos++;pinta(1)});b.style.textAlign="right";return b};
+ if(pos===o.length){const aj=o.filter(k=>r[k]?.aj||r[k]==="trocar"||r[k]==="sim"),falta=o.filter(k=>!r[k]&&itens()[k].tipo!=="parou");
+  return [topo(),barra,tit("Acabou. Pode sair de novo."),el("div","cx",el("h3","",aj.length?"A Fábrica vai fazer agora":"Nada novo para a Fábrica fazer"),aj.map(k=>el("div","",el("b","",itens()[k].t),estado(k)))),falta.length>0&&el("div","cx esp",el("h3","","Você pulou"),falta.map(k=>bt(itens()[k].t,"lk",()=>{pos=o.indexOf(k);pinta(1)}))),el("div","pe",nav(volta()))]}
+ const k=o[pos],i=itens()[k],c={pronto:"Pronto. Teste aqui:",escolha:"Escolhi no seu lugar",espera:"Espera você",parou:"Não terminou"}[i.tipo];
+ return [el("div","",topo(),el("p","meia",frase()+".")),barra,el("p",i.tipo==="parou"?"risco":i.tipo==="pronto"?"verde":"meia",c),tit(i.t),i.d&&el("p","",i.d),i.tipo==="escolha"&&fiz(k),i.tipo==="pronto"&&app(k),
+ el("div","pe",i.tipo==="pronto"&&[estado(k),!r[k]&&botoes(k),desfaz(k)],i.tipo==="escolha"&&escolha(k,1),i.tipo==="espera"&&espera(k),nav(volta(),seg(r[k]||i.tipo==="parou"?"Próximo":"Pular")))]},
+C(){const o=Object.entries(itens()).filter(([,i])=>i.ped),ok=de("pronto").length;
+ return [topo(),tit("Você pediu "+o.length+" coisas. "+(ok>1?ok+" estão prontas.":"1 está pronta.")),el("p","meia","Toque em um pedido para testar."),
+ el("div","",o.map(([k,i])=>{const ab=aberto===k,m={pronto:"✓",espera:"?",parou:"…"}[i.tipo],s={pronto:"Pronto",espera:"Espera você",parou:"Ainda não"}[i.tipo],cl={pronto:"verde",espera:"risco",parou:"meia"}[i.tipo],es=de("escolha").filter(e=>IT[e].de===k),mm=el("span","m "+cl,m);mm.setAttribute("aria-hidden","true");
+ const b=bt([mm,el("span","",i.ped,el("small",cl,s+(es.length&&!r[es[0]]?" · fiz 1 escolha por você":"")+(r[k]?" · respondido":""))),ab?"−":"+"],"",()=>{aberto=ab?null:k;pinta()});b.setAttribute("aria-expanded",ab);
+ return el("div","ped",b,ab&&el("div","dentro",el("p","",i.t+(/[?.]$/.test(i.t)?" ":". ")+i.d),i.tipo==="pronto"&&[app(k),r[k]?[estado(k),desfaz(k)]:botoes(k)],i.tipo==="espera"&&espera(k),es.map(e=>el("div","cx esp",el("h3","",IT[e].t),escolha(e)))))}))]}
+};
+function pinta(topoDaTela){document.body.className=V;const y=scrollY;$("tela").replaceChildren(...TELA[V]().flat(9).filter(Boolean));
+ const ab=Object.keys(NOMES).map(v=>{const b=bt(v===V?v+" · "+NOMES[v]:v,"",()=>{V=v;pos=0;aberto=null;try{history.replaceState(null,"","?variant="+v)}catch{}pinta(1)});b.setAttribute("aria-pressed",v===V);b.setAttribute("aria-label","Versão "+v+", "+NOMES[v]);return b});
+ $("proto").replaceChildren(...ab,el("span"),bt(dia==="bom"?"Dia ruim":"Dia bom","",()=>{dia=dia==="bom"?"ruim":"bom";r={};pos=0;aberto=null;pinta(1)}),bt("Escolher","esc",escolher));
+ scrollTo(0,topoDaTela?0:y);if(topoDaTela)$("tela").querySelector("h1")?.focus({preventScroll:true})}
+function escolher(){const a=el("textarea"),st=el("p","verde");st.setAttribute("role","status");a.placeholder="O que mudar, ou o que pegar das outras (opcional)";a.setAttribute("aria-label","Comentário");
+ folha("Ficar com a "+V+", "+NOMES[V]+"?",a,el("p","meia","Isto é a sua resposta de verdade, não a simulação."),st,el("div","linha",bt("Continuar olhando","op",fecha),bt("Enviar escolha","op rec",async()=>{
+ const t=`Protótipo da volta: escolho a ${V} (${NOMES[V]}).`+(a.value.trim()?` Comentário: ${a.value.trim()}`:"");
+ if(window.lavish?.queuePrompt){window.lavish.queuePrompt(t,{tag:"escolha",text:"Escolha "+V,queueKey:"escolha"});await window.lavish.sendQueuedPrompts?.();st.textContent="Enviado ✓"}else st.textContent="Não enviou. Escreva no chat: "+t})))}
+document.onkeydown=e=>{if($("f").open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!/^Arrow(Left|Right)$/.test(e.key))return;const k="ABC";V=k[(k.indexOf(V)+(e.key==="ArrowRight"?1:2))%3];pos=0;pinta(1)};
+pinta(1);
+</script></body></html>
