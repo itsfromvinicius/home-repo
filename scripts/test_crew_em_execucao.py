@@ -218,6 +218,15 @@ class Vigia(AutoatualizaCase):
         self.mod.rodada(agora=2000)
         self.assertEqual(len(self.tentadas), 1)
 
+    def test_worker_do_ramo_so_e_chamado_depois_que_a_execucao_termina(self):
+        self.preparar([execucao("agent:review #1 abc")])
+        self.add_worker(name="t-dono", branch="pi/job1")
+        self.assertEqual([item[1] for item in self.mod.rodada(agora=1000)["feito"]], ["em_execucao"])
+        self.assertEqual([e for e in self.crew.read_events() if e["kind"] == "told"], [])
+        self.mod.gh = lambda cwd, *args: (0, "") if args[0] == "api" else self.gh(cwd, *args)
+        self.mod.rodada(agora=2000)
+        self.assertEqual([e["worker"] for e in self.crew.read_events() if e["kind"] == "told"], ["t-dono"])
+
     def test_viva_diz_na_rodada_qual_execucao_esperar(self):
         self.preparar([execucao("agent:review #1 abc")])
         [erro] = self.mod.rodada(agora=1000)["erros"]

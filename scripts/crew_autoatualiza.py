@@ -168,12 +168,10 @@ def cuidar(onde, pr, enviar):
             return "revisada", [REVISADA]
     except (Fail, ValueError) as e:
         return "nao_li", [getattr(e, "error", str(e))]
-    dono = worker_do_ramo(repo, caminho, pr["headRefName"])
-    if dono:
-        return "com_worker", [dono]
     if enviar and (ocupada := em_execucao(caminho, pr)):
         return "em_execucao", [ocupada]
-    return tentar(caminho, pr, base, enviar)
+    dono = worker_do_ramo(repo, caminho, pr["headRefName"])
+    return ("com_worker", [dono]) if dono else tentar(caminho, pr, base, enviar)
 
 
 def avisou_o_worker(nome, chave):
