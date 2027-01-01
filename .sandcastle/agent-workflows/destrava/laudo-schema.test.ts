@@ -12,6 +12,37 @@ describe("laudo", () => {
     expect([...simples, pessoa, resolvido].map(aceita)).toEqual([true, true, true, true]);
   });
 
+  const feito = {
+    ...comum,
+    destino: "investigado",
+    destinos: ["conserto", "check"],
+    titulo: "Ler a chave",
+    comando: "python -m unittest scripts.fabrica.test_x",
+    trecho: "KeyError",
+    chave: "chave-ausente",
+  };
+  const dono = { area: "dinheiro", pergunta: "Pago?", recomendacao: "Não." };
+
+  it("accepts an investigation with one or more destinations", () => {
+    const maior = { ...feito, destinos: ["maior"], tamanho: "Dois dias." };
+    const comDono = { ...feito, ...dono, destinos: ["conserto", "dono"] };
+    expect([feito, maior, comDono].map(aceita)).toEqual([true, true, true]);
+  });
+
+  it.each([
+    { destinos: [] },
+    { destinos: ["dono"], ...dono },
+    { destinos: ["outro"] },
+    { destinos: ["maior"] },
+    { destinos: ["conserto", "dono"] },
+    { tamanho: "Grande." },
+    { comando: undefined },
+    { chave: "Com Espaço" },
+    { titulo: "a\nb" },
+  ])("refuses the investigation with %o", (mudanca) => {
+    expect(aceita({ ...feito, ...mudanca })).toBe(false);
+  });
+
   it.each(["area", "pergunta", "recomendacao"])("refuses a question to a person without %s", (campo) => {
     expect(aceita({ ...pessoa, [campo]: undefined })).toBe(false);
   });
@@ -37,7 +68,7 @@ describe("laudo", () => {
   it("names the field that does not fit the decision", () => {
     const { error } = laudoSchema.safeParse({ ...pessoa, area: undefined });
     expect(error?.issues).toMatchObject([
-      { code: "custom", path: ["area"], message: "area goes with pessoa, and only with it." },
+      { code: "custom", path: ["area"], message: "area does not fit destino pessoa and its destinos." },
     ]);
   });
 });

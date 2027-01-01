@@ -1,0 +1,95 @@
+import re
+from urllib.parse import quote, unquote
+
+from scripts.fabrica import diagnostico as d
+from scripts.fabrica import estado, porteiro
+
+ETIQUETA = "fabrica:conserto"
+PEDIR = "agent:implement"
+MARCA = re.compile(r"<!-- fabrica:conserto chave=(\S*) causa=([a-z0-9-]+) -->")
+PRECISAS = ("traceback: ", "teste-na-principal: ")
+NOMES = {
+    "check": "check que barra",
+    "regra": "regra dos robôs",
+    "conserto": "conserto com teste",
+    "caminho": "caminho novo na Fábrica e em `docs/fabrica-mapa.md`",
+    "maior": "problema maior",
+    "dono": "decisão do dono",
+}
+
+
+def pede(achado):
+    if achado.causa == d.DECISAO:
+        return False
+    return achado.travada or achado.causa in (d.DEFEITO, d.DESCONHECIDA)
+
+
+def mecanica(chave):
+    return chave if chave.startswith(PRECISAS) else ""
+
+
+def e_conserto(cliente, parada):
+    if ETIQUETA in parada.etiquetas:
+        return True
+    ramo = porteiro.RAMO.fullmatch(parada.ramo)
+    if not ramo:
+        return False
+    issue = cliente.pedir("GET", f"issues/{ramo[1]}")
+    return any(marca["name"] == ETIQUETA for marca in issue["labels"])
+
+
+def consertos(cliente):
+    achados = []
+    for issue in cliente.todas(f"issues?state=all&labels={quote(ETIQUETA)}"):
+        marca = MARCA.fullmatch((issue.get("body") or "").partition("\n")[0].strip())
+        if marca:
+            achados.append((issue["number"], unquote(marca[1]), marca[2], issue["title"]))
+    return achados
+
+
+def ja_existe(cliente, chave, causa=""):
+    for numero, dela, outra, _ in consertos(cliente):
+        if (mecanica(chave) and dela == chave) or (causa and outra == causa):
+            return numero
+    return None
+
+
+def lista(cliente):
+    linhas = [f"- #{numero} `{causa}`: {titulo}" for numero, _, causa, titulo in consertos(cliente)]
+    return "\n".join(linhas) or "Nenhum conserto aberto até agora."
+
+
+def caso(achado):
+    return (
+        f"Modo: investigar\nCausa lida pelo código: {achado.causa}\nChave: {achado.chave}\n"
+        f"Linha: {achado.evidencia}\nSegunda vez da mesma falha: {'sim' if achado.travada else 'não'}\n"
+    )
+
+
+def cercado(texto):
+    return f"~~~~\n{texto}\n~~~~"
+
+
+def corpo(laudo, chave, origem):
+    marca = f"<!-- fabrica:conserto chave={quote(mecanica(chave))} causa={laudo['chave']} -->"
+    destinos = "\n".join(f"- [ ] {NOMES[nome]}" for nome in laudo["destinos"])
+    partes = [
+        marca,
+        f"Nasceu do diagnóstico automático da parada em #{origem}.",
+        f"## Causa\n\n{laudo['causa']}\n\nProva: {laudo['prova']}",
+        f"## Como reproduzir\n\n{cercado(laudo['comando'])}",
+        f"## Trecho do log\n\n{cercado(laudo['trecho'])}",
+        f"## Conserto proposto, com teste\n\n{laudo['proximo']}",
+        f"## Destinos\n\n{destinos}",
+    ]
+    if "maior" in laudo["destinos"]:
+        partes.append(f"## Tamanho\n\n{laudo['tamanho']}")
+    return "\n\n".join(partes)
+
+
+def abrir(escrita, laudo, chave, origem):
+    pedido = {"title": laudo["titulo"], "body": corpo(laudo, chave, origem), "labels": [ETIQUETA]}
+    numero = escrita.pedir("POST", "issues", pedido)["number"]
+    etiqueta = estado.BLOQUEIO if "maior" in laudo["destinos"] else PEDIR
+    escrita.pedir("POST", f"issues/{numero}/labels", {"labels": [etiqueta]})
+    return numero

@@ -203,7 +203,9 @@ class Repete(Base):
         antes = tentativas.Tentativa(7, HEAD, REDE, "54:1")
         self.api.comentarios = [dict(body=tentativas.recibo(antes), user={"login": recibo.BOT})]
         self.falhar()
-        self.parou("a tentativa automática já foi usada")
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        self.assertTrue(self.recibos()[-1].achado.travada)
+        self.assertIn(decisao.INVESTIGAR.acao, self.api.comentarios[-1]["body"])
 
     def test_teto_diario_espera_sem_perder_o_recibo(self):
         self.usadas = 20
@@ -324,7 +326,8 @@ class Atrasado(Base):
 
 class Para(Base):
     def test_causa_sem_acao_para_na_hora_e_explica_uma_vez(self):
-        for causa in sorted(set(d.DESTINOS) - destravar.REPETE - {d.SEM_COMMIT}):
+        investigadas = {d.SEM_COMMIT, d.DEFEITO, d.DESCONHECIDA}
+        for causa in sorted(set(d.DESTINOS) - destravar.REPETE - investigadas):
             with self.subTest(causa):
                 self.api, self.achado = GitHub(), d.Diagnostico(causa, "chave", "linha do log")
                 self.falhar()

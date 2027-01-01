@@ -33,6 +33,14 @@ RESOLVIDO = COMUM | {"destino": "resolvido", "commit": "a" * 40, "teste": "scrip
 
 
 class Api(GitHub):
+    def pedir(self, metodo, rota, corpo=None):
+        if rota.startswith("actions/workflows/freios.yml/"):
+            return {"workflow_runs": []}
+        return super().pedir(metodo, rota, corpo)
+
+    def todas(self, rota):
+        return [] if rota.startswith("issues?state=all&") else super().todas(rota)
+
     def escrever(self, metodo, rota, corpo):
         if metodo == "PATCH":
             self.escritas.append((metodo, rota, corpo))
@@ -108,7 +116,7 @@ class Escolha(Diagnostico):
         self.assertEqual("diferença", (self.pasta / "dossie/mudanca.diff").read_text(encoding="utf-8"))
 
     def test_nao_diagnostica_outra_causa_nem_bloqueio_novo_nem_sem_vaga(self):
-        self.achado = d.Diagnostico(d.DEFEITO, "defeito", "x")
+        self.achado = d.Diagnostico(d.CONFLITO, "conflito", "x")
         self.parar_em(da_pr=False)
         self.assertIsNone(self.escolher())
         self.achado = SEM
@@ -189,9 +197,8 @@ class Aplicacao(Diagnostico):
         self.api.marcas, self.api.execucao["id"] = [estado.ATIVA], 56
         antes = len(self.api.comentarios)
         self.falhar()
-        self.assertIn("a tentativa automática já foi usada", self.ultimo())
-        self.assertIsNone(self.escolher())
-        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.assertIn("reproduz a falha repetida", self.ultimo())
+        self.assertEqual([estado.ATIVA], self.api.marcas)
         self.assertGreater(len(self.api.comentarios), antes)
 
     def test_impedimento_vence_a_nova_tentativa(self):

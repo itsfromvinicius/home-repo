@@ -10,7 +10,12 @@ class Decisao(NamedTuple):
 
 
 VOLTA = "retirar `agent:blocked` depois disso; a Fábrica retoma do estado atual."
-ACABOU = Decisao("chief", "Abra a execução e resolva a causa: a tentativa automática já foi usada.", VOLTA)
+INVESTIGAR = Decisao(
+    "chief",
+    "Espere o diagnóstico automático, que reproduz a falha repetida e escolhe o destino. "
+    "Se ele não vier em uma hora, leia o fim da execução e ache a causa.",
+    VOLTA,
+)
 IMPEDIDA = Decisao("chief", "Resolva o impedimento escrito no motivo.", VOLTA)
 DECISOES = {
     d.CONFLITO: Decisao("chief", "Ponha `agent:update-branch` ou resolva o conflito no ramo.", "o ramo sem conflito."),
@@ -19,7 +24,8 @@ DECISOES = {
     ),
     d.DEFEITO: Decisao(
         "chief",
-        "Abra ou reaproveite a issue da Fábrica com esta chave; o defeito não é da PR.",
+        "Espere o diagnóstico automático, que reproduz o defeito da Fábrica; ele não é da PR. "
+        "Se não vier em uma hora, abra a issue com esta chave.",
         "a correção na main; depois, retirar `agent:blocked`.",
     ),
     d.DECISAO: Decisao(
@@ -39,14 +45,19 @@ DECISOES = {
         VOLTA,
     ),
     d.CANCELADA: Decisao("chief", "Confira quem ou o que cancelou antes de pedir de novo.", VOLTA),
-    d.DESCONHECIDA: Decisao("chief", "Abra a execução, ache a causa e registre-a numa issue da Fábrica.", VOLTA),
+    d.DESCONHECIDA: Decisao(
+        "chief",
+        "Espere o diagnóstico automático, que compara os logs e acha a causa. "
+        "Se não vier em uma hora, abra a execução.",
+        VOLTA,
+    ),
 }
 
 
 def escolher(achado, motivo):
     if motivo:
         return IMPEDIDA
-    return ACABOU if achado.travada else DECISOES[achado.causa]
+    return INVESTIGAR if achado.travada else DECISOES[achado.causa]
 
 
 def em_texto(motivo, decisao):
