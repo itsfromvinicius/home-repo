@@ -177,6 +177,20 @@ class Entrou(Esperando):
         self.assertIn(FEITO["causa"], self.ultimo())
         self.assertEqual(1, len(self.api.issues))
 
+    def test_outro_conserto_fechado_da_mesma_causa_nao_esconde_o_que_entrou(self):
+        self.parar_em(da_pr=False)
+        self.api.nova(MARCA, [investigacao.ETIQUETA], "closed")
+        self.api.nova(MARCA, [investigacao.ETIQUETA])
+        self.assertIsNone(self.escolher())
+        self.api.fechar(101, entrou=True)
+        self.vigiar()
+        self.falhar_de_novo(d.Diagnostico(d.DEFEITO, "traceback: outro", "x"))
+        with mock.patch.object(d, "ler", lambda *a: self.lida):
+            self.assertEqual((7, "56:1"), laudo.escolher(self.contexto()))
+        self.aplicar(FEITO, execucao="56:1")
+        self.assertEqual([estado.PESSOA], self.api.marcas)
+        self.assertIn("conserto #101", self.ultimo())
+
     def test_outra_falha_passageira_segue_o_caminho_normal(self):
         self.esperar()
         self.api.fechar(100, entrou=True)

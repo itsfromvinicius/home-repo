@@ -172,12 +172,13 @@ def ja_consertada(contexto, alvo, causa="", contado=""):
     if achados:
         espera_conserto.esperar(contexto, alvo, achados[0], contado or "Já há um conserto desta causa.")
         return True
-    numero = next((n for n in investigacao.iguais(cliente, chave, causa) if n not in desistidos), None)
-    if numero is None:
+    fechados = [n for n in investigacao.iguais(cliente, chave, causa) if n not in desistidos]
+    if not fechados:
         return False
-    if (recibo.ENTROU, numero) in marcas:
-        destravar.chamar_dono(contexto, alvo, numero, contado or f"Causa: `{chave}`.")
+    if entrou := next((n for n in fechados if (recibo.ENTROU, n) in marcas), None):
+        destravar.chamar_dono(contexto, alvo, entrou, contado or f"Causa: `{chave}`.")
         return True
+    numero = fechados[0]
     motivo = f"Não abro outro conserto: já há o conserto #{numero} para esta causa."
     ao_chief(contexto, alvo, motivo, f"Confira o #{numero}; se ele não resolveu, investigue a causa.")
     return True
