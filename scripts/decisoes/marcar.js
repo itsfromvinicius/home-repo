@@ -40,7 +40,7 @@
       marca.ligada = !marca.ligada;
       pintar();
     });
-    caixa.append(mandar);
+    linha.before(mandar);
     linha.append(chaveador);
     pintar = () => pintarBotoes(d, caixa, mandar, chaveador);
     pintar();
