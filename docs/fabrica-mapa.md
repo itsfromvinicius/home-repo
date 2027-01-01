@@ -84,7 +84,8 @@ flowchart TB
   R -- "cota do modelo" --> V
   R -- "sem commit" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
-  R -- "mesma falha de novo, limite ou causa desconhecida" --> C["agent:blocked: chief"]:::stop
+  R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
+  R -- "limite ou impedimento" --> C["agent:blocked: chief"]:::stop
   V -- "chegou a hora e há vaga" --> I
   L -- "dá para retomar" --> V
   L -- "já resolvido, com prova" --> H["Chief confere e fecha a issue"]:::ok
@@ -108,13 +109,38 @@ flowchart TB
   R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
   U --> V
   D -- "decisão do dono" --> N["needs-a-human"]:::dono
-  D -- "erro da Fábrica, limite, causa desconhecida ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
+  D -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
+  D -- "limite, impedimento ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+### 2C. Erro novo: investigação e conserto direto
+
+```mermaid
+flowchart TB
+  A["Causa desconhecida, mesma falha pela 2ª vez ou erro da Fábrica"]:::wait --> P{"Falhou no próprio conserto?"}
+  M["Teste quebrado na main: abre uma issue de parada"]:::wait --> J
+  P -- "sim" --> C["agent:blocked: chief"]:::stop
+  P -- "não" --> J{"Essa chave já tem conserto?"}
+  J -- "sim" --> C
+  J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
+  L -- "não reproduziu, a main já corrigiu, ou sem resposta em 6 h" --> C
+  L -- "check, regra, conserto ou caminho novo" --> N["Issue nova com agent:implement"]:::ok
+  L -- "problema maior" --> G["Issue nova com o tamanho: chief"]:::stop
+  L -- "decisão do dono" --> D["needs-a-human com a pergunta"]:::dono
+  N --> C
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+A issue que parou fica com o chief até o conserto entrar; ela não volta sozinha à fila. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 
@@ -193,7 +219,7 @@ flowchart TB
 | `agent-review` | Revisa a PR | Opus 5.6 |
 | `agent-implement-pr` | Conserta a PR | Sonnet 5.6 |
 | `agent-update-branch` | Resolve o conflito | Sonnet 5.6 |
-| `agent-destrava` | Diagnostica o sem commit e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
+| `agent-destrava` | Diagnostica o sem commit e o erro novo, abre o conserto e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
 | `agent-etapa` | Miolo comum das etapas por etiqueta | Sonnet 5.6 (esforço low) no explore, Opus 5.6 nas outras |
 | `agent-explore` | Explora os tickets | Sonnet 5.6, esforço low |
 | `agent-research` | Pesquisa | Opus 5.6 |

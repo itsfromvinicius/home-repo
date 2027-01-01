@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +11,9 @@ from scripts.fabrica import (
     destravar,
     entrada,
     estado,
+    investigacao,
     porteiro,
+    principal_quebrada,
     recibo,
     relato,
     resolvido,
@@ -26,6 +29,8 @@ PEDIDO = "<!-- fabrica:diagnostico-pedido -->"
 INSTRUCAO = "### Instrução para a próxima execução\n\n"
 DOSSIE = Path("/tmp/destrava")
 ULTIMAS_LETRAS = 30000
+LOGS_ANTERIORES = 2
+SLUG = re.compile(r"[a-z0-9-]{3,80}")
 AREAS = {
     "dinheiro",
     "publicação",
@@ -37,28 +42,34 @@ AREAS = {
     "produto",
 }
 SEMPRE = {"causa", "prova", "proximo"}
+DA_PERGUNTA = {"area", "pergunta", "recomendacao"}
 CAMPOS = {
     "retomar": SEMPRE,
     "parar": SEMPRE,
     "resolvido": SEMPRE | {"commit", "teste"},
-    "pessoa": SEMPRE | {"area", "pergunta", "recomendacao"},
+    "pessoa": SEMPRE | DA_PERGUNTA,
+    "investigado": SEMPRE | {"destinos", "titulo", "comando", "trecho", "chave"},
 }
 
 
-def parada_sem_commit(cliente, numero):
+def parada_a_diagnosticar(cliente, numero):
     parada = destravar.ler_parada(cliente, numero, estado.ATIVA)
     comentarios = cliente.todas(f"issues/{numero}/comments") if parada else []
     comentario, tentativa = destravar.ultimo(numero, comentarios)
-    if not tentativa or tentativa.achado.causa != d.SEM_COMMIT or not tentativa.achado.travada:
+    if not tentativa or not tentativa.achado.travada:
         return None
     if tentativa.head != parada.head or destravar.retomada(cliente, numero, comentario):
         return None
     if not parada.head and entrada.implementando(cliente.repositorio, numero):
         return None
     solta = tentativa._replace(achado=tentativa.achado._replace(travada=False))
-    if tentativas.com_limite(solta, tentativas.recibos(numero, comentarios)).achado.travada:
+    limitada = tentativas.com_limite(solta, tentativas.recibos(numero, comentarios))
+    if investigacao.pede(limitada.achado):
+        if investigacao.e_conserto(cliente, parada):
+            return None
+    elif limitada.achado.causa != d.SEM_COMMIT:
         return None
-    return parada, comentario, solta
+    return parada, comentario, limitada
 
 
 def pedido_da_issue(repo, numero):
@@ -73,13 +84,39 @@ def pedido_da_pr(cliente, parada):
     return f"# {pr['title']}\n\n{pr['body'] or ''}\n\n{achados}\n", estado.gh("pr", "diff", str(numero), "--repo", repo)
 
 
+def logs_anteriores(comentarios, tentativa):
+    vistas = [t.execucao for t in tentativas.recibos(tentativa.pr, comentarios) if t.execucao != tentativa.execucao]
+    partes = []
+    for execucao in list(dict.fromkeys(vistas))[-LOGS_ANTERIORES:]:
+        try:
+            log = d.ler(*execucao.split(":")).log[-ULTIMAS_LETRAS:]
+        except destravar.NAO_LIDA as erro:
+            log = f"log não lido: {type(erro).__name__}"
+        partes.append(f"## Execução {execucao}\n\n{log}\n")
+    return "\n".join(partes)
+
+
+def investigar(cliente, parada, tentativa):
+    comentarios = cliente.todas(f"issues/{parada.numero}/comments")
+    repetida = tentativas.mesma_falha(tentativa, tentativas.recibos(parada.numero, comentarios))
+    return {
+        "caso.md": investigacao.caso(tentativa.achado, repetida),
+        "anteriores.txt": logs_anteriores(comentarios, tentativa),
+        "consertos.md": investigacao.lista(cliente),
+    }
+
+
 def preparar(cliente, parada, tentativa):
     pedido = pedido_da_pr(cliente, parada) if parada.head else pedido_da_issue(cliente.repositorio, parada.numero)
     if not pedido:
         return False
     log = d.ler(*tentativa.execucao.split(":")).log
+    arquivos = {"pedido.md": pedido[0], "mudanca.diff": pedido[1], "log.txt": log[-ULTIMAS_LETRAS:]}
+    arquivos |= {"caso.md": "Modo: sem commit\n", "anteriores.txt": "", "consertos.md": ""}
+    if investigacao.pede(tentativa.achado):
+        arquivos |= investigar(cliente, parada, tentativa)
     DOSSIE.mkdir(parents=True, exist_ok=True)
-    for nome, texto in zip(("pedido.md", "mudanca.diff", "log.txt"), (*pedido, log[-ULTIMAS_LETRAS:]), strict=True):
+    for nome, texto in arquivos.items():
         (DOSSIE / nome).write_text(texto, encoding="utf-8")
     return True
 
@@ -91,7 +128,7 @@ def escolher(contexto):
     rota = f"issues?state=open&labels={quote(estado.ATIVA)}&sort=updated&direction=asc&per_page=100"
     for item in cliente.pedir("GET", rota):
         try:
-            if execucao := pedir_diagnostico(cliente, item["number"]):
+            if execucao := pedir_diagnostico(contexto, item["number"]):
                 return item["number"], execucao
         except destravar.NAO_LIDA as erro:
             print(f"::warning::#{item['number']} não foi lida para diagnóstico: {erro}")
@@ -102,12 +139,15 @@ def ja_pedido(comentarios, execucao):
     return any(marca[4] == execucao and PEDIDO in corpo for marca, corpo in recibo.lidos(comentarios))
 
 
-def pedir_diagnostico(cliente, numero):
-    achada = parada_sem_commit(cliente, numero)
+def pedir_diagnostico(contexto, numero):
+    cliente = contexto.cliente
+    achada = parada_a_diagnosticar(cliente, numero)
     if not achada:
         return None
     parada, comentario, tentativa = achada
     if ja_pedido(cliente.todas(f"issues/{numero}/comments"), tentativa.execucao):
+        return None
+    if ja_consertada(contexto, (parada, tentativa)):
         return None
     if not preparar(cliente, parada, tentativa):
         return None
@@ -116,20 +156,51 @@ def pedir_diagnostico(cliente, numero):
     return tentativa.execucao
 
 
+def ja_consertada(contexto, alvo, causa=""):
+    tentativa = alvo[1]
+    if not investigacao.pede(tentativa.achado):
+        return False
+    numero = investigacao.ja_existe(contexto.cliente, tentativa.achado.chave, causa)
+    if numero is None:
+        return False
+    motivo = f"Não abro outro conserto: já há o conserto #{numero} para esta causa."
+    ao_chief(contexto, alvo, motivo, f"Confira o #{numero}; se ele não resolveu, investigue a causa.")
+    return True
+
+
+def campos(destino, destinos):
+    extras = set()
+    if destino == "investigado":
+        extras |= {"tamanho"} if "maior" in destinos else set()
+        extras |= DA_PERGUNTA if "dono" in destinos else set()
+    return CAMPOS[destino] | extras
+
+
+def investigacao_valida(laudo):
+    destinos = laudo["destinos"]
+    if not isinstance(destinos, list) or not set(destinos) <= set(investigacao.NOMES) or set(destinos) <= {"dono"}:
+        return False
+    return bool(SLUG.fullmatch(laudo["chave"])) and "\n" not in laudo["titulo"]
+
+
+def pergunta_valida(laudo):
+    return "area" not in laudo or (laudo["area"] in AREAS and laudo["pergunta"].count("?") == 1)
+
+
 def valido(laudo):
     destino = laudo.pop("destino")
-    if set(laudo) != CAMPOS[destino] or not all(laudo.values()):
+    if set(laudo) != campos(destino, laudo.get("destinos", ())) or not all(laudo.values()):
         return None
-    if destino == "pessoa" and (laudo["area"] not in AREAS or laudo["pergunta"].count("?") != 1):
+    if destino == "investigado" and not investigacao_valida(laudo):
         return None
-    return laudo | {"destino": destino}
+    return laudo | {"destino": destino} if pergunta_valida(laudo) else None
 
 
 def ler_laudo(arquivo):
     try:
         bruto = json.loads(arquivo.read_text(encoding="utf-8"))
-        return valido({nome: relato.conferir(texto) for nome, texto in bruto.items()})
-    except (OSError, ValueError, KeyError, AttributeError, Recusa):
+        return valido({nome: t if nome == "destinos" else relato.conferir(t) for nome, t in bruto.items()})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, Recusa):
         return None
 
 
@@ -160,21 +231,36 @@ def ao_chief(contexto, alvo, motivo, acao):
 
 
 def retomar(contexto, parada, tentativa, laudo):
-    texto = f"{em_texto(laudo)}\n\n{INSTRUCAO}{laudo['proximo']}"
+    texto = f"{em_texto(laudo, tentativa)}\n\n{INSTRUCAO}{laudo['proximo']}"
     destravar.gravar(contexto, tentativa, texto, contexto.agora)
     execucao = contexto.cliente.pedir("GET", f"actions/runs/{tentativa.execucao.partition(':')[0]}")
     destravar.retomar(contexto, parada, tentativa, execucao)
 
 
-def perguntar(contexto, parada, laudo):
+def perguntar(contexto, parada, laudo, contado):
     acao = f"({laudo['area']}) {laudo['pergunta']} Recomendo: {laudo['recomendacao']}"
-    texto = decisao.em_texto(em_texto(laudo), decisao.Decisao("dono", acao, "a resposta registrada aqui."))
+    texto = decisao.em_texto(contado, decisao.Decisao("dono", acao, "a resposta registrada aqui."))
     comentar(contexto, parada, texto)
     destravar.mudar(contexto, parada, estado.PESSOA, laudo["pergunta"])
 
 
-def encerrar(contexto, parada, laudo, prova):
-    comentar(contexto, parada, f"{em_texto(laudo)}\n\n{prova}\n\nChief: confira o pedido e feche a issue.")
+def encaminhar(contexto, alvo, laudo):
+    parada, tentativa = alvo
+    if ja_consertada(contexto, alvo, laudo["chave"]):
+        return
+    numero = investigacao.abrir(contexto.escrita, laudo, tentativa.achado.chave, parada.numero)
+    maior = "maior" in laudo["destinos"]
+    feito = f"Problema maior aberto em #{numero}." if maior else f"Conserto aberto em #{numero}."
+    contado = f"{em_texto(laudo, tentativa)} {feito}"
+    if "dono" in laudo["destinos"]:
+        perguntar(contexto, parada, laudo, contado)
+        return
+    acao = f"Leia o #{numero} e planeje." if maior else f"Quando o #{numero} entrar na main, libere esta parada."
+    ao_chief(contexto, alvo, contado, acao)
+
+
+def encerrar(contexto, parada, contado, prova):
+    comentar(contexto, parada, f"{contado}\n\n{prova}\n\nChief: confira o pedido e feche a issue.")
     contexto.escrita.pedir("DELETE", f"issues/{parada.numero}/labels/{estado.ATIVA}")
 
 
@@ -182,13 +268,15 @@ def comentar(contexto, parada, texto):
     contexto.cliente.pedir("POST", f"issues/{parada.numero}/comments", {"body": f"{texto}\n\n{entrada.AVISO}"})
 
 
-def em_texto(laudo):
-    return f"O agente terminou sem commit. {laudo['causa']} Prova: {laudo['prova']}"
+def em_texto(laudo, tentativa):
+    investiga = investigacao.pede(tentativa.achado)
+    inicio = "O diagnóstico investigou a falha." if investiga else "O agente terminou sem commit."
+    return f"{inicio} {laudo['causa']} Prova: {laudo['prova']}"
 
 
 def aplicar(contexto, escolhida, laudo, conferido):
     numero, execucao = escolhida
-    achada = parada_sem_commit(contexto.cliente, numero)
+    achada = parada_a_diagnosticar(contexto.cliente, numero)
     if not achada or achada[2].execucao != execucao:
         return print(f"#{numero}: mudou durante o diagnóstico; nada foi feito")
     parada, _, tentativa = achada
@@ -196,17 +284,35 @@ def aplicar(contexto, escolhida, laudo, conferido):
         return ao_chief(
             contexto, (parada, tentativa), "O diagnóstico não terminou ou veio fora do formato.", "Leia a execução."
         )
-    if laudo["destino"] == "retomar":
+    return seguir(contexto, (parada, tentativa), laudo, conferido)
+
+
+def seguir(contexto, alvo, laudo, conferido):
+    parada, tentativa = alvo
+    destino, investiga = laudo["destino"], investigacao.pede(tentativa.achado)
+    contado = em_texto(laudo, tentativa)
+    if destino == "retomar" and not investiga:
         return retomar(contexto, parada, tentativa, laudo)
-    if laudo["destino"] == "pessoa":
-        return perguntar(contexto, parada, laudo)
+    if destino == "investigado" and investiga:
+        return encaminhar(contexto, alvo, laudo)
+    if destino == "pessoa":
+        return perguntar(contexto, parada, laudo, contado)
+    if conferido.get("prova") and investiga:
+        acao = "Confira o conserto e libere esta parada; o pedido dela continua por fazer."
+        return ao_chief(contexto, alvo, f"{contado} {conferido['prova']}", acao)
     if conferido.get("prova") and not parada.head:
-        conferido = no_onde(contexto.cliente, numero, laudo["commit"], conferido)
+        conferido = no_onde(contexto.cliente, parada.numero, laudo["commit"], conferido)
         if "prova" in conferido:
-            return encerrar(contexto, parada, laudo, conferido["prova"])
-    falta = f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
-    motivo = em_texto(laudo) + (falta if laudo["destino"] == "resolvido" else "")
-    return ao_chief(contexto, (parada, tentativa), motivo, laudo["proximo"])
+            return encerrar(contexto, parada, contado, conferido["prova"])
+    return ao_chief(contexto, alvo, contado + o_que_nao_fiz(destino, conferido), laudo["proximo"])
+
+
+def o_que_nao_fiz(destino, conferido):
+    if destino == "resolvido":
+        return f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
+    if destino == "parar":
+        return ""
+    return f" Não faço `{destino}`: a investigação não repete o trabalho, e o sem commit não abre conserto."
 
 
 def instrucao(numero, head, comentarios):
@@ -230,6 +336,13 @@ def do_ambiente(ambiente):
     return destravar.Contexto(Cliente(ambiente), escrita, ambiente, datetime.now(UTC))
 
 
+def vigiar_a_main(contexto):
+    try:
+        principal_quebrada.vigiar(contexto)
+    except destravar.NAO_LIDA as erro:
+        print(f"::warning::a main não foi conferida: {erro}")
+
+
 def main(comando, ambiente):
     if comando == "anexar":
         numero, head = ambiente["NUMERO"], ambiente.get("HEAD_SHA", "")
@@ -237,7 +350,9 @@ def main(comando, ambiente):
     if ambiente.get("FABRICA_DESTRAVA") != porteiro.LIGADA:
         return print("desligado")
     if comando == "escolher":
-        escolhida = escolher(do_ambiente(ambiente))
+        contexto = do_ambiente(ambiente)
+        vigiar_a_main(contexto)
+        escolhida = escolher(contexto)
         if escolhida:
             with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
                 saida.write("numero={}\nexecucao={}\n".format(*escolhida))

@@ -33,10 +33,19 @@ class Tentativa(NamedTuple):
     execucao: str = ""
 
 
+def anteriores(nova, historico):
+    return [t for t in historico if t.pr == nova.pr and not (t.execucao and t.execucao == nova.execucao)]
+
+
+def mesma_falha(nova, historico):
+    antes = anteriores(nova, historico)
+    return bool(antes) and antes[-1].achado.chave == nova.achado.chave
+
+
 def esgotada(nova, historico):
-    antes = [t for t in historico if t.pr == nova.pr and not (t.execucao and t.execucao == nova.execucao)]
-    if antes and antes[-1].achado.chave == nova.achado.chave:
+    if mesma_falha(nova, historico):
         return True
+    antes = anteriores(nova, historico)
     conta = MESMA_CONTA.get(nova.achado.causa, nova.achado.causa)
     feitas = [t for t in antes if MESMA_CONTA.get(t.achado.causa, t.achado.causa) == conta and not t.achado.travada]
     no_commit = sum(t.head == nova.head for t in feitas)
