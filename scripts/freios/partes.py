@@ -12,15 +12,42 @@ from scripts.freios.contexto import carregar_json
 
 SEGUNDOS_POR_TESTE = 0.01
 CORTE = 0.5
+LIMITE_SEM_MEDIDA = 10
 MARCA = "tempo-de-modulo"
 MEDIDO = re.compile(rf"{MARCA} (\S+) (\d+\.\d+)")
 TEMPOS = Path(__file__).with_name("tempos.json")
+
+
+class Parte(unittest.TestSuite):
+    def __init__(self, modulos, medidos):
+        super().__init__(modulos)
+        self.modulos = modulos
+        self.medidos = medidos
+
+    def run(self, result, debug=False):
+        super().run(result, debug)
+        aviso = aviso_de_medida({m.nome: m.segundos for m in self.modulos}, self.medidos)
+        if aviso:
+            sys.stderr.write(f"\n{aviso}\n")
+        return result
+
+
+def aviso_de_medida(duracoes, medidos):
+    faltam = [segundos for nome, segundos in duracoes.items() if nome not in medidos and segundos >= CORTE]
+    if sum(faltam) <= LIMITE_SEM_MEDIDA:
+        return None
+    return (
+        f"::warning title=Tempos dos testes velhos::nesta parte, {len(faltam)} módulo(s) sem medida somam "
+        f"{sum(faltam):.1f} s (limite {LIMITE_SEM_MEDIDA} s). Conserto: gh run view <rodada verde de Freios na main> "
+        "--log | python -m scripts.freios.partes"
+    )
 
 
 class Cronometrada(unittest.TestSuite):
     def __init__(self, nome, testes):
         super().__init__(testes)
         self.nome = nome
+        self.segundos = 0.0
 
     def run(self, result, debug=False):
         inicio = time.monotonic()
@@ -28,7 +55,8 @@ class Cronometrada(unittest.TestSuite):
         super().run(result, debug)
         if self.nome.startswith("scripts.video.") and os.environ.get("EXIGIR_FFMPEG") == "1":
             reprovar_pulos(result, pulados)
-        sys.stderr.write(f"\n{MARCA} {self.nome} {time.monotonic() - inicio:.2f}\n")
+        self.segundos = time.monotonic() - inicio
+        sys.stderr.write(f"\n{MARCA} {self.nome} {self.segundos:.2f}\n")
         return result
 
 
@@ -105,11 +133,12 @@ def load_tests(_carregador, _testes, _padrao):
         )
     if os.environ.get("ROBO_EM_JOB_PROPRIO") == "1":
         testes = [teste for teste in testes if not modulo(teste).startswith("scripts.robo_facebook.")]
-    meus = da_parte(testes, carregar_json("tempos.json"), qual, quantas)
+    medidas = carregar_json("tempos.json")
+    meus = da_parte(testes, medidas, qual, quantas)
     if not meus:
         raise ValueError(f"a parte {qual} de {quantas} ficou sem nenhum teste")
     sys.stderr.write(f"parte {qual} de {quantas}: {len(meus)} dos {len(testes)} testes\n")
-    return unittest.TestSuite(Cronometrada(nome, grupo) for nome, grupo in groupby(meus, modulo))
+    return Parte([Cronometrada(nome, grupo) for nome, grupo in groupby(meus, modulo)], medidas["modulos"])
 
 
 if __name__ == "__main__":

@@ -46,7 +46,8 @@ Read CODING_STANDARDS.md and AGENTS.md.
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit
   that fixed it, and `Teste: scripts.<module>` with the unittest module. The
-  factory checks both on main before closing the issue.
+  factory checks both before closing the issue: the commit must change the file in
+  `Onde:`, and the test must pass with that commit and fail on the one before it.
 - When the change shows in the UI, save a before and an after screenshot as
   PNGs in /tmp/evidence/.
 

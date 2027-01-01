@@ -3,6 +3,17 @@ import { join } from "node:path";
 import { required, writeJson } from "../shared/common";
 import { batch } from "./batch";
 
+const counted = [
+  "chamadas",
+  "entrada",
+  "saida",
+  "cache_escrito",
+  "cache_lido",
+  "api_ms",
+  "tabela_microusd",
+  "contexto_pico",
+];
+
 function counters(numbers: number[], file: string) {
   const rows = numbers.map((n) => {
     try {
@@ -12,7 +23,7 @@ function counters(numbers: number[], file: string) {
     }
   });
   const result: Record<string, unknown> = { modelo: rows[0].modelo, esforco: rows[0].esforco };
-  for (const key of ["chamadas", "entrada", "saida", "cache_escrito", "cache_lido", "api_ms", "contexto_pico"]) {
+  for (const key of counted) {
     const values = rows.map((row) => row[key]);
     if (values.every(Number.isSafeInteger))
       result[key] = key === "contexto_pico" ? Math.max(...values) : values.reduce((a, b) => a + b, 0);

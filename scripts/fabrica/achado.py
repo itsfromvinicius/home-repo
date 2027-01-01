@@ -36,8 +36,12 @@ def situacao(repo, corpo, ler_pr, ler_comentarios):
     return ABANDONADO, originais[0]
 
 
+def arquivos_do_onde(corpo):
+    return [posixpath.normpath(nome) for nome in re.findall(r"(?m)^Onde: (.+):[0-9]+[ \t\r]*$", corpo)]
+
+
 def lugar(cliente, corpo):
-    onde = re.findall(r"(?m)^Onde: (.+):[0-9]+[ \t\r]*$", corpo)
+    onde = arquivos_do_onde(corpo)
     if not onde:
         return INCERTO
     try:
@@ -45,7 +49,7 @@ def lugar(cliente, corpo):
     except (ErroDoGitHub, OSError):
         return ESPERA
     na_main = {item["path"] for item in arvore["tree"]}
-    if not na_main.isdisjoint(posixpath.normpath(nome) for nome in onde):
+    if not na_main.isdisjoint(onde):
         return PRONTO
     return INCERTO if arvore["truncated"] else ABANDONADO
 

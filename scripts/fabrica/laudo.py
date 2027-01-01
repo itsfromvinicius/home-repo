@@ -21,6 +21,7 @@ from scripts.fabrica import (
     tentativas,
 )
 from scripts.fabrica import diagnostico as d
+from scripts.fabrica.achado import arquivos_do_onde
 from scripts.fabrica.entrega import Recusa
 from scripts.freios.github_api import Cliente
 
@@ -211,6 +212,15 @@ def conferir(laudo, repositorio):
         return {"falta": str(falta)}
 
 
+def no_onde(cliente, numero, commit, conferido):
+    corpo = cliente.pedir("GET", f"issues/{numero}").get("body") or ""
+    try:
+        resolvido.mexe_no_onde(commit, arquivos_do_onde(corpo))
+    except resolvido.Falta as falta:
+        return {"falta": str(falta)}
+    return conferido
+
+
 def ao_chief(contexto, alvo, motivo, acao):
     parada, tentativa = alvo
     parou = tentativa._replace(achado=tentativa.achado._replace(travada=True))
@@ -287,7 +297,9 @@ def seguir(contexto, alvo, laudo, conferido):
     if destino == "pessoa":
         return perguntar(contexto, parada, laudo, contado)
     if conferido.get("prova") and not parada.head:
-        return encerrar(contexto, parada, contado, conferido["prova"])
+        conferido = no_onde(contexto.cliente, parada.numero, laudo["commit"], conferido)
+        if "prova" in conferido:
+            return encerrar(contexto, parada, contado, conferido["prova"])
     if destino == "resolvido":
         contado += f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
     elif destino != "parar":

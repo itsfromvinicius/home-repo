@@ -216,9 +216,28 @@ class Aplicacao(Diagnostico):
                 self.assertIn("- Quem resolve: dono\n", self.ultimo())
                 self.assertIn("(dinheiro) Pode gastar? Recomendo: Não gastar.", self.ultimo())
 
+    def com_o_corpo(self, corpo):
+        pedir = self.api.pedir
+
+        def com_corpo(metodo, rota, *resto):
+            lido = pedir(metodo, rota, *resto)
+            return lido | {"body": corpo} if (metodo, rota) == ("GET", "issues/7") else lido
+
+        return mock.patch.object(self.api, "pedir", com_corpo)
+
+    def test_resolvido_por_commit_fora_do_onde_fica_parado(self):
+        self.parar_em(da_pr=False)
+        recusa = mock.Mock(side_effect=resolvido.Falta("o commit não altera o arquivo"))
+        with self.com_o_corpo("PR: x\nOnde: scripts/a.py:3\n"), mock.patch.object(resolvido, "mexe_no_onde", recusa):
+            self.aplicar(RESOLVIDO, {"prova": "Já resolvido na main."})
+        recusa.assert_called_once_with("a" * 40, ["scripts/a.py"])
+        self.parou("Não encerro como resolvido: o commit não altera o arquivo.")
+
     def test_resolvido_so_sai_da_parada_com_a_prova_conferida(self):
         self.parar_em(da_pr=False)
-        self.aplicar(RESOLVIDO, {"prova": "Já resolvido na main."})
+        with self.com_o_corpo(None), mock.patch.object(resolvido, "mexe_no_onde") as conferencia:
+            self.aplicar(RESOLVIDO, {"prova": "Já resolvido na main."})
+        conferencia.assert_called_once_with("a" * 40, [])
         self.assertEqual([], self.api.marcas)
         self.assertIn("Já resolvido na main.", self.ultimo())
         self.assertEqual("open", self.api.estado)
