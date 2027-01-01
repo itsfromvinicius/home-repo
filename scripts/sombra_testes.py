@@ -11,7 +11,8 @@ MODOS_COMUNS = {"100644", "100755"}
 ESTADOS_COMPLETOS = {"R": "renome", "D": "exclusão", "C": "cópia", "T": "troca de tipo"}
 CONFIGURACAO = {"__init__.py", "__main__.py", "conftest.py", "setup.py", "sitecustomize.py", "usercustomize.py"}
 CARGAS = {"import_module": 0, "__import__": 0, "run_module": 0, "run_path": 0, "spec_from_file_location": 1}
-CAMINHO = re.compile(r"[\w./-]+\.py\b")
+CODIGO = (".py", ".ts", ".mts", ".js", ".mjs", ".cjs", ".sh")
+CAMINHO = re.compile(r"[\w./-]+\.(?:py|ts|mts|js|mjs|cjs|sh)\b")
 PARA_CIMA = re.compile(r"^(?:(?:\.\.)?/)+")
 PONTUADO = re.compile(r"\bscripts(?:\.\w+)+")
 PARENTESES = re.compile(r"\(([\w.]+)\)")
@@ -56,7 +57,7 @@ def _fontes(raiz, ref):
     for registro in filter(None, saida.split("\0")):
         cabecalho, caminho = registro.split("\t", 1)
         _, tipo, sha = cabecalho.split(" ")
-        if tipo == "blob" and caminho.endswith(".py"):
+        if tipo == "blob" and caminho.endswith(CODIGO):
             shas[caminho] = sha
     lote = _git(raiz, "cat-file", "--batch", entrada="".join(f"{s}\n" for s in shas.values()).encode())
     fontes, inicio = {}, 0
@@ -75,11 +76,12 @@ def _sufixos(partes):
 def _indice(arquivos):
     modulos, caminhos = {}, {}
     for arquivo in arquivos:
-        partes = arquivo.removesuffix(".py").split("/")
-        if partes[-1] == "__init__":
-            partes = partes[:-1]
-        for nome in _sufixos(partes):
-            modulos.setdefault(nome, set()).add(arquivo)
+        if arquivo.endswith(".py"):
+            partes = arquivo.removesuffix(".py").split("/")
+            if partes[-1] == "__init__":
+                partes = partes[:-1]
+            for nome in _sufixos(partes):
+                modulos.setdefault(nome, set()).add(arquivo)
         pedacos = arquivo.split("/")
         for i in range(len(pedacos)):
             caminhos.setdefault("/".join(pedacos[i:]), set()).add(arquivo)
@@ -147,6 +149,10 @@ def _grafo(fontes):
     indice = _indice(fontes)
     grafo, dinamicos, ilegiveis = {}, set(), []
     for arquivo, fonte in fontes.items():
+        if not arquivo.endswith(".py"):
+            alvos = _citados(fonte.decode("utf-8", errors="replace"), indice)
+            grafo[arquivo] = alvos.union(*(_pacotes(a, fontes) for a in alvos))
+            continue
         try:
             arvore = ast.parse(fonte)
         except (SyntaxError, ValueError):
@@ -169,7 +175,7 @@ def _alcance(teste, grafo):
 
 
 def _eh_teste(arquivo):
-    return posixpath.basename(arquivo).startswith("test")
+    return arquivo.endswith(".py") and posixpath.basename(arquivo).startswith("test")
 
 
 def _duvida(mudanca):

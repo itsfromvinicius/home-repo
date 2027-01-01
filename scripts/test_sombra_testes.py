@@ -170,6 +170,19 @@ class Selecao(Repositorio):
         resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
         self.assertEqual(resultado.testes, ["scripts/test_comando.py", "scripts/test_meio.py"])
 
+    def test_dependencia_que_passa_por_script_de_outra_linguagem(self):
+        self.base = self.commit(
+            {
+                "ponte/aviso.ts": 'import { x } from "./lib/chama.ts";\n',
+                "ponte/lib/chama.ts": 'run("python", ["scripts/folha.py"]);\n',
+                "ponte/test_falso.ts": 'run("scripts/folha.py");\n',
+                "ponte/solto.sh": "python -m scripts.folha\n",
+                "scripts/test_ponte.py": 'ALVO = RAIZ / "ponte" / "aviso.ts"\n',
+            }
+        )
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_meio.py", "scripts/test_ponte.py"])
+
 
 class Completa(Repositorio):
     def test_renome(self):
