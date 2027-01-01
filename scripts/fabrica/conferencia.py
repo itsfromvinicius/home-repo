@@ -58,7 +58,13 @@ def pelo_fluxo(cliente, pr):
         return None
     desde = quote(f">{pr['merged_at']}")
     rota = f"actions/workflows/{ditos[-1]}/runs?branch={pr['base']['ref']}&created={desde}&per_page=100"
-    for execucao in reversed(cliente.pedir("GET", rota)["workflow_runs"]):
+    try:
+        execucoes = cliente.pedir("GET", rota)["workflow_runs"]
+    except ErroDoGitHub as erro:
+        if "respondeu 404 " in str(erro):
+            return None
+        raise
+    for execucao in reversed(execucoes):
         if execucao["conclusion"] in ("success", "failure"):
             return "passou" if execucao["conclusion"] == "success" else "falhou"
     return None
@@ -148,10 +154,19 @@ def conferir(cliente, numero, agora):
         comentar(cliente, numero, f"{ATRASADA}\n{texto}")
 
 
-def main(env):
-    cliente, agora = Cliente(env), datetime.now(timezone.utc)
+def conferir_todas(cliente, agora):
+    falhas = []
     for numero in list(pendentes(cliente)):
-        conferir(cliente, numero, agora)
+        try:
+            conferir(cliente, numero, agora)
+        except (ErroDoGitHub, OSError) as erro:
+            falhas.append(f"#{numero}: {erro}")
+    return falhas
+
+
+def main(env):
+    if falhas := conferir_todas(Cliente(env), datetime.now(timezone.utc)):
+        raise SystemExit("não conferi: " + "; ".join(falhas))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timedelta
+from unittest import mock
 
 from scripts.fabrica import conferencia
 from scripts.freios.github_api import ErroDoGitHub
@@ -120,6 +121,43 @@ class Conferencia(unittest.TestCase):
         api = Api(corpo=corpo)
         conferencia.conferir(api, 5, TARDE)
         self.assertEqual([["agent:blocked"]], [um["labels"] for um in api.issues])
+
+    def test_fluxo_que_nao_existe_cai_no_prazo(self):
+        api = Api(corpo=CORPO + "Como conferir: fluxo nao-existe.yml\n")
+        resposta = api.pedir
+
+        def pedir(metodo, rota, dados=None):
+            if rota.startswith("actions/"):
+                raise ErroDoGitHub(f"o GitHub respondeu {codigo} a {rota}")
+            return resposta(metodo, rota, dados)
+
+        api.pedir = pedir
+        codigo = 404
+        self.assertEqual(None, conferencia.pelo_fluxo(api, api.pr))
+        conferencia.conferir(api, 5, TARDE)
+        self.assertEqual([["agent:blocked"]], [um["labels"] for um in api.issues])
+        codigo = 500
+        with self.assertRaises(ErroDoGitHub):
+            conferencia.pelo_fluxo(api, api.pr)
+
+    def test_uma_pr_que_falha_nao_esconde_as_outras(self):
+        vistas = []
+
+        def conferir(cliente, numero, agora):
+            vistas.append(numero)
+            if numero == 5:
+                raise ErroDoGitHub("fora do ar")
+
+        with (
+            mock.patch.object(conferencia, "Cliente", return_value=Api()),
+            mock.patch.object(conferencia, "conferir", side_effect=conferir),
+        ):
+            try:
+                conferencia.main({})
+            except (SystemExit, ErroDoGitHub) as erro:
+                dito_no_fim = str(erro)
+        self.assertEqual([5, 6], vistas)
+        self.assertIn("#5: fora do ar", dito_no_fim)
 
     def test_a_busca_segue_as_paginas(self):
         self.assertEqual([5, 6], list(conferencia.pendentes(Api())))
