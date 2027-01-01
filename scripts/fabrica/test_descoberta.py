@@ -51,6 +51,7 @@ def retrato(*filhas, bloqueios=None, **campos):
         filhas=lida(*filhas),
         bloqueios={um["number"]: lida() for um in filhas},
         evidencias={um["number"]: "rev1" for um in filhas},
+        pedidas=frozenset(),
     )
     base["bloqueios"].update(bloqueios or {})
     return descoberta.Retrato(**{**base, **campos})
@@ -266,6 +267,27 @@ class Versao(unittest.TestCase):
         resultado = olhar(reaberta, recibos=self.feita(), tentativas={10: (self.versao(), 2)})
         self.assertEqual([(10, self.versao(), 2)], resultado.elegiveis)
         self.assertEqual([10], numeros(olhar(reaberta, tentativas={10: (self.versao(), 2)}).elegiveis))
+
+    def test_pedida_sem_recibo_pede_tentativa_explicita(self):
+        pedidas = frozenset({10})
+        resultado = olhar(filha(10), filha(11), pedidas=pedidas)
+        self.assertEqual([11], numeros(resultado.elegiveis))
+        motivo = {10: "já pedida ou entregue sem recibo: só com nova tentativa explícita"}
+        self.assertEqual(motivo, motivos(resultado))
+        self.assertEqual(motivo, motivos(olhar(filha(10, body="novo"), pedidas=pedidas)))
+        explicita = olhar(filha(10), pedidas=pedidas, tentativas={10: (self.versao(), 2)})
+        self.assertEqual([(10, self.versao(), 2)], explicita.elegiveis)
+
+    def test_pedida_com_recibo_segue_a_versao(self):
+        pedidas = frozenset({10})
+        repetida = olhar(filha(10), pedidas=pedidas, recibos=self.feita())
+        self.assertEqual({10: "versão já pesquisada"}, motivos(repetida))
+        mudada = olhar(filha(10, body="novo"), pedidas=pedidas, recibos=self.feita())
+        self.assertEqual([10], numeros(mudada.elegiveis))
+
+    def test_pedidos_anteriores_nao_lidos_nao_liberam(self):
+        resultado = olhar(filha(10), pedidas=None)
+        self.assertEqual(([], "não se leram os pedidos anteriores"), (resultado.elegiveis, resultado.motivo))
 
     def test_reaberta_com_mudanca_sai(self):
         resultado = olhar(filha(10, body="novo", state_reason="reopened"), recibos=self.feita())

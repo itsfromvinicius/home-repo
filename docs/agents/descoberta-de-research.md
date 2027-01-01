@@ -7,9 +7,11 @@ Só entra filha aberta com `wayfinder:research`; `agent:implement` não é sinô
 ## O que quem chama precisa entregar
 
 - `filhas` e cada entrada de `bloqueios` são `Leitura(itens, completa)`. `completa` só é verdadeiro quando a paginação foi até o fim; sem ele a leitura conta como cortada. Os totais do GitHub (`sub_issues_summary`, `issue_dependencies_summary`) também precisam bater.
+- Cada filha relida em `issues/N`, como no passo do mapa: sem `parent_issue_url` ela fica retida.
+- `pedidas`: números já pedidos ou entregues antes, pelo ramo `etapa/N`, pelo comentário de resposta ou pelo histórico de etiquetas. Com `None`, nada sai. Pedida sem recibo só sai por nova tentativa explícita. Com recibo, vale a versão: editar a issue a libera de novo, o que o passo do mapa não faz.
 - `evidencias[numero]`: revisão da evidência relevante. A versão é o resumo de título, corpo e essa revisão.
 - `recibos`: conjunto de `Sugestao(numero, versao, tentativa)` já pesquisadas.
-- `tentativas[numero] = (versao, n)`: nova tentativa explícita. Issue reaberta sem mudança conhecida só sai assim, com `n` de 2 em diante.
+- `tentativas[numero] = (versao, n)`: nova tentativa explícita. Issue reaberta sem mudança conhecida, ou pedida sem recibo, só sai assim, com `n` de 2 em diante.
 
 ## Limites
 

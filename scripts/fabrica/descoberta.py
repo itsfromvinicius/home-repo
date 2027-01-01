@@ -23,6 +23,7 @@ class Retrato(NamedTuple):
     filhas: Leitura
     bloqueios: dict
     evidencias: dict
+    pedidas: frozenset | None
     recibos: frozenset = frozenset()
     tentativas: dict = {}
 
@@ -94,13 +95,15 @@ def sugestao(item, retrato):
     return Sugestao(numero, versao, tentativa if pedida == versao else 1)
 
 
-def repetida(item, nova, recibos):
-    anteriores = [um for um in recibos if um.numero == nova.numero]
+def repetida(item, nova, retrato):
+    anteriores = [um for um in retrato.recibos if um.numero == nova.numero]
     feitas = max((um.tentativa for um in anteriores if um.versao == nova.versao), default=0)
     reaberta = item.get("state_reason") == "reopened"
-    sem_mudanca = feitas >= nova.tentativa or (not anteriores and nova.tentativa == 1)
-    if reaberta and sem_mudanca:
+    sem_recibo = not anteriores and nova.tentativa == 1
+    if reaberta and (feitas >= nova.tentativa or sem_recibo):
         return "reaberta sem mudança conhecida: só com nova tentativa explícita"
+    if nova.numero in retrato.pedidas and sem_recibo:
+        return "já pedida ou entregue sem recibo: só com nova tentativa explícita"
     return "versão já pesquisada" if feitas >= nova.tentativa else None
 
 
@@ -112,7 +115,7 @@ def avaliar(item, retrato):
     if motivo:
         return None, motivo
     nova = sugestao(item, retrato)
-    return nova, repetida(item, nova, retrato.recibos)
+    return nova, repetida(item, nova, retrato)
 
 
 def pesquisas(filhas):
@@ -127,6 +130,8 @@ def pesquisas(filhas):
 def descobrir(retrato, consumidor):
     if motivo := impedimento_do_mapa(retrato.mapa, retrato.filhas):
         return Descoberta([], [], [], motivo)
+    if retrato.pedidas is None:
+        return Descoberta([], [], [], "não se leram os pedidos anteriores")
     livres, retidas = [], []
     for item in pesquisas(retrato.filhas.itens):
         nova, motivo = avaliar(item, retrato)
