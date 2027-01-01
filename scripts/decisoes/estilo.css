@@ -49,7 +49,7 @@ figcaption { color: var(--meia); font-size: 19px; }
 .ocupado .opcao { pointer-events: none; }
 .opcao img { display: block; min-width: 0; }
 .rotulo { display: flex; flex-direction: column; min-width: 0; }
-.motivo { font-size: 17px; }
+.motivo { font-size: 17px; overflow-wrap: anywhere; }
 .recomendada { background: var(--sim); border-color: var(--sim); color: var(--na-sim); }
 .aviso { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 12px; background: var(--risco); color: #0c0c0c; border-radius: inherit; font-size: 22px; }
 .armada { border-color: var(--risco); }

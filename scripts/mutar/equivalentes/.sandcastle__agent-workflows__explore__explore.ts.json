@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/explore.ts",
+    "codigo": "readFileSync(path.join(import.meta.dirname, \"../../../.agents/skills\", file), \"utf8\"),",
+    "mutacao": "readFileSync(path.join(import.meta.dirname, \"../../../.agents/skills\", file), \"\"),",
+    "motivo": "Sem codificação o arquivo vem em bytes, e o join os converte em UTF-8: o pedido ao modelo fica igual."
+  }
+]

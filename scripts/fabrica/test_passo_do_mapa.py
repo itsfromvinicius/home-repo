@@ -1,190 +1,418 @@
+import os
+import runpy
+import sys
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
-from scripts.fabrica.encaminhar import DONO, ESPERAR, NADA, Trava
-from scripts.fabrica.passo_do_mapa import (
-    ENCERRAR,
-    EXECUTAR,
-    PERGUNTAR,
-    PESQUISAR,
-    PROTOTIPAR,
-    Mapa,
-    Recibo,
-    Ticket,
-    passo,
-    passos,
-    versao_de,
-)
+from scripts.fabrica import entrada, estado, etapa, fila, passo_do_mapa as passo, spec_do_mapa
+from scripts.fabrica.simulador import Interrompido, Simulador
+from scripts.fabrica.test_fluxos_dos_agentes import jobs
+from scripts.freios.github_api import ErroDoGitHub
+
+REPO = "dono/repo"
+URL = "https://api.github.com/repos/" + REPO
+CORPO = "## Destination\nTeste.\n\n## Decisions so far\n\n- Zelo.\n\n## Out of scope\nNada."
+ENV = {"FABRICA_AGENTES": "ligada", "FABRICA_MAPA": "ligada"}
 
 
-def ticket(numero, tipo, etapa=None, **muda):
-    return Ticket(numero, f"pergunta {numero}", (f"wayfinder:{tipo}",), etapa, **muda)
+def issue(n, *marcas):
+    return dict(
+        number=n,
+        state="open",
+        url=f"{URL}/issues/{n}",
+        repository_url=URL,
+        body=CORPO,
+        comments=0,
+        issue_dependencies_summary={"blocked_by": 0},
+        assignees=[],
+        labels=[{"name": marca} for marca in marcas],
+    )
 
 
-def recibo(numero, mapa="#921", conteudo=None):
-    return Recibo(mapa, numero, versao_de(conteudo or f"pergunta {numero}"))
-
-
-PERGUNTA_923 = ticket("#923", "grilling", PERGUNTAR)
-PERGUNTA_924 = ticket("#924", "grilling", PERGUNTAR)
-TAREFA_925 = ticket("#925", "task", EXECUTAR, bloqueadores=("#923", "#924"), autorizado=True)
-RESPOSTAS = (recibo("#923"), recibo("#924"))
-
-
-def mapa_921(*recibos, liberados=("#923", "#924", "#925"), tickets=(PERGUNTA_923, PERGUNTA_924, TAREFA_925)):
-    return Mapa("#921", True, tickets, frozenset(liberados), recibos)
-
-
-def sozinho(um, *recibos, pronto=True):
-    return passo(Mapa("#926", pronto, (um,), frozenset({um.numero}), recibos), um)
-
-
-class Rodada:
+class GitHub(Simulador):
     def __init__(self):
-        self.vistas = set()
+        super().__init__(REPO, {})
+        self.ramos = set()
+        self.bloqueios = {}
+        self.pico = 0
 
-    def evento(self, mapa):
-        novos = passos(mapa, frozenset(self.vistas))
-        self.vistas |= {um.chave for um in novos}
-        return {um.casos[0]: (um.saida.tipo, um.saida.motivo) for um in novos}
+    def mapa(self, n=1, autorizado=True):
+        pai = issue(n, "wayfinder:map")
+        if autorizado:
+            pai["labels"].append({"name": passo.MAPA})
+        pai["sub_issues_summary"] = {"total": 0}
+        self.recursos[f"issues/{n}"] = pai
+        self.recursos[f"issues/{n}/sub_issues"] = []
+        return pai
 
+    def filha(self, n, tipo="research", pai=1):
+        item = issue(n, "wayfinder:" + tipo)
+        item["parent_issue_url"] = f"{URL}/issues/{pai}"
+        self.recursos[f"issues/{pai}/sub_issues"].append(item)
+        self.recursos[f"issues/{pai}"]["sub_issues_summary"]["total"] += 1
+        self.recursos[f"issues/{n}"] = item
+        for nome in ("comments", "events"):
+            self.recursos[f"issues/{n}/{nome}"] = []
+        return item
 
-class MapaDe921(unittest.TestCase):
-    def test_de_ponta_a_ponta(self):
-        rodada = Rodada()
-        inicio = rodada.evento(mapa_921())
-        self.assertEqual([DONO, DONO, ESPERAR], [inicio[n][0] for n in ("#923", "#924", "#925")])
-        self.assertEqual({"#925": (ESPERAR, "depende de #924")}, rodada.evento(mapa_921(RESPOSTAS[0])))
-        liberada = rodada.evento(mapa_921(*RESPOSTAS))
-        self.assertEqual(["#925"], list(liberada))
-        self.assertEqual(EXECUTAR, liberada["#925"][0])
-        self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS)))
-        self.assertEqual({}, rodada.evento(mapa_921(*reversed(RESPOSTAS), *RESPOSTAS)))
+    def responder(self, n, tipo="research", autor=7):
+        texto = f"Descoberta.\nSegunda linha.\n\nhttps://github.com/{REPO}/tree/etapa/{n} (ETAPA.md).\n\nAprendizado: nenhuma"
+        if tipo == "prototype":
+            texto = etapa.resposta(
+                dict(kind=tipo, comment="Escolha."), f"https://github.com/{REPO}/blob/etapa/{n}/prototipo.html"
+            )
+        self.recursos[f"issues/{n}/comments"].append(dict(id=88, user={"id": autor}, body=texto))
+        self.recursos[f"issues/{n}"]["comments"] += 1
 
-    def test_historico_do_bloqueador_nao_repete_a_tarefa(self):
-        velho = recibo("#923", conteudo="antigo")
-        completo = mapa_921(*RESPOSTAS)
-        historico = mapa_921(*RESPOSTAS, velho)
-        for antes, depois in ((completo, historico), (historico, completo)):
-            with self.subTest(antes=antes):
-                rodada = Rodada()
-                self.assertEqual(EXECUTAR, rodada.evento(antes)["#925"][0])
-                self.assertEqual({}, rodada.evento(depois))
-
-    def test_espera_pelos_recibos_atuais_nao_por_fechamento(self):
-        for mapa, nomes in ((mapa_921(), "#923, #924"), (mapa_921(RESPOSTAS[0]), "#924")):
-            self.assertEqual(f"receber os recibos atuais de {nomes}", passo(mapa, TAREFA_925).retomar_quando)
-
-    def test_conteudo_mudado_invalida_so_a_resposta_afetada(self):
-        rodada = Rodada()
-        rodada.evento(mapa_921())
-        rodada.evento(mapa_921(*RESPOSTAS))
-        tickets = (PERGUNTA_923._replace(conteudo="outra pergunta"), PERGUNTA_924, TAREFA_925)
-        depois = rodada.evento(mapa_921(*RESPOSTAS, tickets=tickets))
-        self.assertEqual({"#923": DONO, "#925": ESPERAR}, {n: s[0] for n, s in depois.items()})
-        self.assertEqual("depende de #923", depois["#925"][1])
-        nova = recibo("#923", conteudo="outra pergunta")
-        de_novo = rodada.evento(mapa_921(*RESPOSTAS, nova, tickets=tickets))
-        self.assertEqual(["#925"], list(de_novo))
-        self.assertEqual(EXECUTAR, de_novo["#925"][0])
-
-    def test_recibo_de_outro_mapa_nao_vale_nem_muda_a_chave(self):
-        alheios = (recibo("#923", mapa="#1"), recibo("#924", mapa="#1"))
-        velho = recibo("#923", mapa="#1", conteudo="texto de outro mapa")
-        self.assertEqual("depende de #923, #924", passo(mapa_921(*alheios), TAREFA_925).motivo)
-        rodada = Rodada()
-        rodada.evento(mapa_921(*RESPOSTAS))
-        self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS, *alheios, velho)))
-        self.assertEqual({}, rodada.evento(mapa_921(*RESPOSTAS, recibo("#930"))))
-
-    def test_recibo_com_o_conteudo_de_outro_ticket_nao_vale(self):
-        trocado = recibo("#923", conteudo="pergunta #924")
-        self.assertEqual("depende de #923", passo(mapa_921(trocado, RESPOSTAS[1]), TAREFA_925).motivo)
-
-    def test_tarefa_com_conteudo_novo_libera_de_novo(self):
-        rodada = Rodada()
-        rodada.evento(mapa_921(*RESPOSTAS))
-        nova = TAREFA_925._replace(conteudo="outra tarefa")
-        tickets = (PERGUNTA_923, PERGUNTA_924, nova)
-        self.assertEqual(["#925"], list(rodada.evento(mapa_921(*RESPOSTAS, tickets=tickets))))
-
-    def test_bloqueador_desconhecido_segura(self):
-        mapa = mapa_921(*RESPOSTAS, tickets=(PERGUNTA_923, TAREFA_925))
-        self.assertEqual("depende de #924", passo(mapa, TAREFA_925).motivo)
-
-    def test_recibos_sem_fronteira_esperam(self):
-        mapa = mapa_921(*RESPOSTAS, liberados=())
-        self.assertEqual((ESPERAR, "fora da fronteira"), passo(mapa, TAREFA_925)[:2])
-
-
-class CasoDe926(unittest.TestCase):
-    def test_pesquisa_completa_so_encerra_uma_vez(self):
-        pesquisa = ticket("#927", "research", PESQUISAR)
-        mapa = Mapa("#926", True, (pesquisa,), frozenset(), (recibo("#927", mapa="#926"),))
-        rodada = Rodada()
-        self.assertEqual(ENCERRAR, rodada.evento(mapa)["#927"][0])
-        self.assertEqual({}, rodada.evento(mapa))
-        self.assertEqual(ENCERRAR, passo(mapa, pesquisa._replace(etapa=None)).tipo)
-
-    def test_encerramento_independe_dos_recibos_dos_bloqueadores(self):
-        pesquisa = ticket("#927", "research", PESQUISAR, bloqueadores=("#923",))
-        mapa = mapa_921(recibo("#927"), tickets=(PERGUNTA_923, pesquisa))
-        rodada = Rodada()
-        self.assertEqual(ENCERRAR, rodada.evento(mapa)["#927"][0])
-        self.assertEqual({}, rodada.evento(mapa._replace(recibos=(*mapa.recibos, recibo("#923")))))
-        outro = mapa._replace(numero="#999", recibos=(recibo("#927", mapa="#999"),))
-        self.assertEqual(ENCERRAR, rodada.evento(outro)["#927"][0])
-
-    def test_cada_etapa_pedida(self):
-        casos = (
-            ("research", PESQUISAR, PESQUISAR),
-            ("prototype", PROTOTIPAR, PROTOTIPAR),
-            ("task", EXECUTAR, EXECUTAR),
-            ("grilling", PERGUNTAR, DONO),
-        )
-        for tipo, etapa, saida in casos:
-            with self.subTest(tipo):
-                um = ticket("#927", tipo, etapa, autorizado=saida == EXECUTAR)
-                self.assertEqual(saida, sozinho(um).tipo)
-
-    def test_etiqueta_fora_do_mapa_nao_atrapalha(self):
-        um = ticket("#927", "research", PESQUISAR)._replace(rotulos=("agent:explore", "wayfinder:research"))
-        self.assertEqual(PESQUISAR, sozinho(um).tipo)
-
-    def test_mock_ou_pesquisa_nao_vira_implementacao(self):
-        casos = (("prototype", EXECUTAR), ("research", EXECUTAR), ("task", PROTOTIPAR), ("task", PESQUISAR))
-        for tipo, etapa in casos:
-            with self.subTest(tipo=tipo, etapa=etapa):
-                self.assertEqual(NADA, sozinho(ticket("#927", tipo, etapa, autorizado=True)).tipo)
-
-    def test_sem_pedido_etiqueta_ou_autorizacao_nao_age(self):
-        tarefa = ticket("#927", "task", EXECUTAR, autorizado=True)
-        casos = {
-            "sem etapa": tarefa._replace(etapa=None),
-            "sem autorização": tarefa._replace(autorizado=False),
-            "sem etiqueta do mapa": tarefa._replace(rotulos=("agent:implement",)),
-            "duas etiquetas": tarefa._replace(rotulos=("wayfinder:task", "wayfinder:research")),
-            "etiqueta desconhecida": tarefa._replace(rotulos=("wayfinder:map",)),
+    def abertas(self, marca):
+        return {
+            item["number"]: self._ler(rota)
+            for rota, item in self.recursos.items()
+            if isinstance(item, dict) and item["state"] == "open" and marca in fila.etiquetas(item)
         }
-        for nome, um in casos.items():
-            with self.subTest(nome):
-                self.assertEqual(NADA, sozinho(um).tipo)
-        sem_etiqueta = sozinho(casos["sem etiqueta do mapa"])
-        self.assertEqual("a etiqueta não diz uma única etapa", sem_etiqueta.motivo)
 
-    def test_tarefa_ou_pergunta_ja_resolvida_nao_repete(self):
-        for tipo, etapa in (("task", EXECUTAR), ("grilling", PERGUNTAR)):
-            with self.subTest(tipo):
-                um = ticket("#927", tipo, etapa, autorizado=True)
-                self.assertEqual(NADA, sozinho(um, recibo("#927", mapa="#926")).tipo)
-
-    def test_trava_vai_ao_dono(self):
-        um = ticket("#927", "task", EXECUTAR, autorizado=True, travas=frozenset({Trava.GASTO}))
-        self.assertEqual((DONO, "só o dono autoriza: gasto novo"), sozinho(um)[:2])
-
-    def test_mapa_nao_pronto_aguarda(self):
-        um = ticket("#927", "research", PESQUISAR)
-        self.assertEqual(ESPERAR, sozinho(um, pronto=False).tipo)
+    def _pela_api(self, metodo, rota, corpo):
+        if metodo == "PATCH":
+            self.recursos[rota].update(corpo)
+        elif rota.endswith("/labels"):
+            item = self.recursos[rota.removesuffix("/labels")]
+            item["labels"].append({"name": corpo["labels"][0]})
+            self.pico = max(self.pico, len({n for m in passo.RESERVAS for n in self.abertas(m)}))
+        else:
+            super()._pela_api(metodo, rota, corpo)
+            self.recursos[rota][-1]["user"] = {"id": 7}
+            self.recursos[rota.removesuffix("/comments")]["comments"] += 1
 
 
-if __name__ == "__main__":
-    unittest.main()
+class Mapa(unittest.TestCase):
+    def setUp(self):
+        self.api = api = GitHub()
+        self.enterContext(patch.object(passo, "Cliente", return_value=api))
+        self.enterContext(patch.object(fila, "issues_com", side_effect=lambda _, m: api.abertas(m)))
+        self.enterContext(patch.object(entrada, "gh", return_value={"id": 7}))
+        self.enterContext(patch.object(entrada, "entregue", side_effect=lambda _, n: n in api.ramos))
+        self.enterContext(
+            patch.object(entrada, "paginas", side_effect=lambda rota: api.bloqueios.get(rota.split("/")[4], []))
+        )
+
+    def test_pede_medicao_com_a_etiqueta_propria(self):
+        self.api.mapa()
+        self.api.filha(2, "benchmark")
+        passo.andar(ENV)
+        self.assertEqual(list(self.api.abertas("agent:benchmark")), [2])
+
+    def test_antigos_e_novos_so_com_etiqueta_e_dois_interruptores(self):
+        for n in range(1, 16):
+            self.api.mapa(n, False)
+            self.api.filha(n + 20, pai=n)
+            self.api.filha(n + 40, "prototype", n)
+        passo.andar(ENV)
+        passo.andar(ENV)
+        pai = self.api.recursos["issues/8"]
+        pai["labels"].append({"name": passo.MAPA})
+        for chave in ENV:
+            passo.andar({**ENV, chave: ""})
+        self.assertFalse(self.api.efeitos)
+        passo.andar(ENV)
+        self.assertEqual(list(self.api.abertas("agent:research")), [28])
+        self.assertEqual(list(self.api.abertas("agent:prototype")), [48])
+        pai["labels"].pop()
+        self.api.filha(70, pai=8)
+        passo.andar(dict(ENV, FABRICA_MAPA_VAGAS="3"))
+        self.assertEqual(len(self.api.efeitos), 2)
+
+    def test_so_a_entrada_do_modulo_dispara_a_rodada(self):
+        self.api.mapa()
+        self.api.filha(2)
+        with (
+            patch.dict(os.environ, ENV, FABRICA_MAPA_VAGAS="1"),
+            patch.dict(sys.modules),
+            patch("scripts.freios.github_api.Cliente", return_value=self.api),
+        ):
+            del sys.modules[passo.__name__]
+            runpy.run_module(passo.__name__)
+            runpy.run_path(passo.__file__)
+            self.assertFalse(self.api.efeitos)
+            runpy.run_module(passo.__name__, run_name="__main__")
+        self.assertIn(2, self.api.abertas("agent:research"))
+
+    def test_interruptor_desconhecido_nao_autoriza(self):
+        self.api.mapa()
+        self.api.filha(2)
+        for chave in ENV:
+            with self.subTest(chave=chave):
+                passo.andar({**ENV, chave: "sim"})
+                self.assertFalse(self.api.efeitos)
+
+    def test_sem_vaga_nao_pede_etapa_mas_ainda_avisa(self):
+        self.api.mapa()
+        self.api.filha(2, "grilling")
+        self.api.filha(4)
+        self.api.recursos["issues/3"] = issue(3, estado.ATIVA)
+        for teto in ("1", "0"):
+            with self.subTest(teto=teto):
+                passo.andar(dict(ENV, FABRICA_MAPA_VAGAS=teto))
+                self.assertEqual([rota for _, rota, _ in self.api.efeitos], ["issues/2/comments"])
+
+    def test_vaga_so_e_gasta_com_reserva_efetiva(self):
+        for alvo in ("filha", "pai", "bloqueio"):
+            with self.subTest(alvo=alvo):
+                self.api.efeitos.clear()
+                self.api.bloqueios.clear()
+                self.api.mapa()
+                self.api.filha(2)
+                self.api.mapa(3)
+                self.api.filha(4, pai=3)
+                self.api.filha(5, "grilling", pai=3)
+                if alvo == "pai":
+                    self.api.trocar_depois("issues/1", lambda r: r["issues/1"].update(body=""))
+                elif alvo == "filha":
+                    self.api.trocar_depois("issues/2", lambda r: r["issues/2"].update(state="closed"))
+                else:
+                    self.api.trocar_depois("issues/4", lambda r: self.api.bloqueios.update({"2": [issue(9)]}))
+                passo.andar(dict(ENV, FABRICA_MAPA_VAGAS="1"))
+                self.assertEqual([e[1] for e in self.api.efeitos], ["issues/4/labels", "issues/5/comments"])
+
+    def test_mapa_sem_permissao_nao_interrompe_o_seguinte(self):
+        self.api.mapa()["labels"].pop(0)
+        self.api.filha(2)
+        self.api.mapa(3)["labels"].append({"name": "categoria"})
+        self.api.filha(4, pai=3)
+        passo.andar(ENV)
+        self.assertEqual(list(self.api.abertas("agent:research")), [4])
+
+    def test_mapa_fechado_entre_plano_e_escrita(self):
+        self.api.mapa()
+        self.api.filha(2)
+        self.api.trocar_depois("issues/1", lambda r: r["issues/1"].update(state="closed"))
+        passo.andar(ENV)
+        self.assertFalse(self.api.efeitos)
+
+    def test_lista_de_filhas_nao_autoriza_outro_repositorio_ou_outro_pai(self):
+        self.api.mapa(5)
+        for n, repo in ((2, "a"), (3, "z")):
+            filha = self.api.filha(n, pai=5)
+            self.api.recursos["issues/5/sub_issues"][-1] = dict(
+                filha, repository_url=f"https://api.github.com/repos/dono/{repo}"
+            )
+        for n, pai in ((6, 1), (7, 9)):
+            self.api.filha(n, pai=5)["parent_issue_url"] = f"{URL}/issues/{pai}"
+        self.api.filha(8, pai=5)
+        passo.andar(ENV)
+        self.assertEqual(list(self.api.abertas("agent:research")), [8])
+
+    def test_filha_fechada_na_lista_ou_na_releitura_nao_e_despachada(self):
+        self.api.mapa()
+        primeira = self.api.filha(2)
+        self.api.recursos["issues/1/sub_issues"][0] = dict(primeira, state="closed")
+        segunda = self.api.filha(3)
+        self.api.recursos["issues/3"] = dict(segunda, state="closed")
+        self.api.filha(4)
+        passo.andar(ENV)
+        self.assertEqual(list(self.api.abertas("agent:research")), [4])
+        self.assertEqual(len(self.api.efeitos), 1)
+
+    def test_so_uma_etapa_e_sem_reserva_pode_avancar(self):
+        self.api.mapa()
+        self.api.filha(2)["labels"] = []
+        self.api.filha(3)["labels"].append(dict(name=passo.PROTOTIPO))
+        for n, etiqueta in enumerate(("agent:research", "agent:explore-queued", estado.ATIVA), 4):
+            self.api.filha(n, "grilling")["labels"].append(dict(name=etiqueta))
+        passo.andar(dict(ENV, FABRICA_MAPA_VAGAS="6"))
+        self.assertFalse(self.api.efeitos)
+
+    def test_so_o_evento_de_reserva_impede_novo_pedido(self):
+        self.api.mapa()
+        self.api.filha(2)
+        self.api.recursos["issues/2/events"] = [
+            dict(event="assigned"),
+            dict(event="labeled", label=dict(name="outra")),
+            dict(event="renamed"),
+        ]
+        passo.andar(ENV)
+        self.assertIn(2, self.api.abertas("agent:research"))
+
+    def test_lista_menor_ou_maior_que_o_anunciado_aborta_antes_da_escrita(self):
+        pai = self.api.mapa()
+        filha = self.api.filha(2)
+        self.api.responder(2)
+        for campo in (pai["sub_issues_summary"], filha):
+            chave = "total" if campo is not filha else "comments"
+            for total in (0, 2):
+                with self.subTest(chave=chave, total=total), self.assertRaises(ErroDoGitHub):
+                    campo[chave] = total
+                    passo.andar(ENV)
+            campo[chave] = 1
+        self.assertFalse(self.api.efeitos)
+
+    def test_so_resposta_com_resumo_e_aprendizado_do_autor_fecha(self):
+        self.api.mapa()
+        for n in (2, 3, 4):
+            self.api.filha(n)
+            self.api.ramos.add(n)
+            self.api.responder(n, autor=6 if n == 4 else 7)
+        sem_resumo = self.api.recursos["issues/2/comments"][0]
+        sem_resumo["body"] = sem_resumo["body"].replace("Descoberta.\nSegunda linha.", " ")
+        incompleto = self.api.recursos["issues/3/comments"][0]
+        incompleto["body"] = incompleto["body"].partition("Aprendizado:")[0]
+        passo.andar(ENV)
+        self.assertFalse(self.api.efeitos)
+
+    def test_resumo_no_mapa_cabe_em_240_caracteres(self):
+        mapa = self.api.mapa()
+        self.api.filha(2)
+        self.api.responder(2)
+        resposta = self.api.recursos["issues/2/comments"][0]
+        resposta["body"] = resposta["body"].replace("Descoberta.", "x" * 250)
+        passo.andar(ENV)
+        self.assertIn("- " + "x" * 240 + " [Resposta]", mapa["body"])
+
+    def test_decisao_sem_secao_nao_confirma_fechamento(self):
+        mapa = self.api.mapa()
+        mapa["body"] = "Sem seção"
+        filha = self.api.filha(2)
+        self.api.responder(2)
+        acao = passo.proximo(self.api, filha, 7)
+        self.assertFalse(passo.aplicar(self.api, mapa, filha, acao))
+        self.assertFalse(self.api.efeitos)
+
+    def test_concorrencia_serializada_pela_reserva_do_workflow(self):
+        fluxo, partes = jobs("promote-queued")
+        self.assertEqual(fluxo.count("- cron:"), 1)
+        job = partes["etapas"]
+        self.assertIn("group: fabrica-reserva-etapa", job)
+        self.assertIn("cancel-in-progress: false", job)
+        self.assertIn("vars.FABRICA_MAPA == 'ligada'", job)
+        self.assertIn("python3 -m scripts.fabrica.passo_do_mapa", job)
+        trava = threading.Lock()
+
+        def evento(_):
+            with trava:
+                passo.andar(ENV)
+
+        for n in range(1, 5):
+            self.api.mapa(n)
+            self.api.filha(10 + n, pai=n)
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(evento, range(8)))
+        self.assertEqual((self.api.pico, len(self.api.efeitos)), (2, 2))
+
+    def test_entrevista_e_prototipo_avisam_uma_vez_sem_tomar_vaga_nem_fechar(self):
+        self.api.mapa()
+        self.api.filha(2, "grilling")
+        self.api.filha(3, "prototype")["labels"].append({"name": estado.PESSOA})
+        self.api.responder(3, "prototype")
+        self.api.filha(4, "task")
+        self.api.filha(5)
+        self.api.filha(6, "prototype")
+        passo.andar(dict(ENV, FABRICA_MAPA_VAGAS="1"))
+        self.assertIn(5, self.api.abertas("agent:research"))
+        for _ in range(2):
+            passo.andar(dict(ENV, FABRICA_MAPA_VAGAS="3"))
+        self.assertEqual(len(self.api.efeitos), 4)
+        for n, assunto in ((2, "a entrevista"), (3, "o protótipo")):
+            texto = self.api.recursos[f"issues/{n}/comments"][-1]["body"]
+            self.assertIn(f"@dono, {assunto} aguarda sua resposta.", texto)
+            self.assertEqual(self.api.recursos[f"issues/{n}"]["state"], "open")
+        self.assertIn(5, self.api.abertas("agent:research"))
+        self.assertIn(6, self.api.abertas("agent:prototype"))
+
+    def test_corte_apos_etiqueta_edicao_e_retirada_nao_redisparam(self):
+        self.api.mapa()
+        filha = self.api.filha(2)
+        self.api.interromper_apos_gravar()
+        with self.assertRaises(Interrompido):
+            passo.andar(ENV)
+        filha["body"] += "!"
+        passo.andar(ENV)
+        self.api.recursos["issues/2/events"].append(dict(event="labeled", label=filha["labels"].pop()))
+        passo.andar(ENV)
+        self.assertEqual(len(self.api.efeitos), 1)
+
+    def test_sem_secao_unica_ou_com_bloqueio_omitido_na_lista(self):
+        pai = self.api.mapa()
+        self.api.filha(2)
+        self.api.responder(2)
+        self.api.filha(3)["issue_dependencies_summary"]["blocked_by"] = 1
+        for corpo in ("## Destination", CORPO + "\n## Decisions so far"):
+            pai["body"] = corpo
+            passo.andar(ENV)
+        self.assertFalse(self.api.efeitos)
+
+    def test_pesquisa_grava_antes_de_fechar_mesmo_com_corte(self):
+        pai = self.api.mapa()
+        filha = self.api.filha(2)
+        self.api.responder(2)
+        self.api.interromper_apos_gravar()
+        with self.assertRaises(Interrompido):
+            passo.andar(ENV)
+        self.assertEqual(filha["state"], "open")
+        link = "https://github.com/dono/repo/issues/2#issuecomment-88"
+        linha = f"- Descoberta. Segunda linha. [Resposta]({link})"
+        self.assertEqual(pai["body"], CORPO.replace("- Zelo.", linha + "\n\n- Zelo."))
+        passo.andar(ENV)
+        passo.andar(ENV)
+        self.assertEqual(filha["state_reason"], "completed")
+        self.assertEqual([efeito[1] for efeito in self.api.efeitos], ["issues/1", "issues/2"])
+
+    def test_mapa_mudou_ou_perdeu_autorizacao_antes_da_escrita(self):
+        pai = self.api.mapa()
+        self.api.filha(2)
+        self.api.responder(2)
+        self.api.trocar_depois("issues/1", lambda r: pai.update(body=CORPO + "!"))
+        passo.andar(ENV)
+        self.api.trocar_depois("issues/1", lambda r: pai["labels"].pop())
+        passo.andar(ENV)
+        self.assertFalse(self.api.efeitos)
+
+    def test_bloqueios_estados_ramo_e_resultado_de_terceiro(self):
+        self.api.mapa()
+        for n, marca in enumerate((estado.BLOQUEIO, estado.PESSOA, "agent:research-queued"), 2):
+            self.api.filha(n)["labels"].append({"name": marca})
+        self.api.filha(5)["assignees"] = [{"login": "outra"}]
+        self.api.filha(6)
+        self.api.ramos.add(6)
+        self.api.filha(7)
+        self.api.responder(7, autor=99)
+        self.api.filha(8)
+        self.api.bloqueios["8"] = [{"number": 5, "state": "open"}]
+        passo.andar(ENV)
+        self.assertFalse(self.api.efeitos)
+        self.api.bloqueios["8"][0].update(state="closed", state_reason="completed")
+        passo.andar(ENV)
+        self.assertEqual(list(self.api.abertas("agent:research")), [8])
+
+    def test_fila_cheia_conta_issues_distintas_e_api_incompleta_nao_escreve(self):
+        pai = self.api.mapa()
+        self.api.filha(2)
+        self.api.filha(3)
+        self.api.recursos["issues/4"] = issue(4, estado.ATIVA, "agent:research")
+        self.api.recursos["issues/5"] = issue(5, "agent:explore")
+        passo.andar(ENV)
+        self.api.recursos["issues/5"]["state"] = "closed"
+        pai["sub_issues_summary"]["total"] += 1
+        with self.assertRaises(ErroDoGitHub):
+            passo.andar(ENV)
+        pai["sub_issues_summary"]["total"] -= 1
+        self.api.trocar_depois("issues/3", ErroDoGitHub("falha"))
+        with self.assertRaises(ErroDoGitHub):
+            passo.andar(ENV)
+        self.assertFalse(self.api.efeitos)
+        passo.andar(ENV)
+        self.assertEqual(len(self.api.efeitos), 1)
+
+
+class ResumoComReferenciaDeFora(unittest.TestCase):
+    def test_link_externo_ou_numero_de_fora_ainda_conta_como_decisao(self):
+        url = "https://github.com/dono/projeto/issues/3#issuecomment-9"
+        linha = f"- Ver https://exemplo.org/x e #99. [Resposta]({url})"
+        dados = dict(
+            mapa=dict(numero=2, body="## Decisions so far\n\n" + linha, comentarios=[]),
+            filhas=[dict(numero=3, titulo="Pesquisa", comentarios=[dict(origem=url)])],
+        )
+        decisoes, abertas = spec_do_mapa.decisoes_do_mapa("dono/projeto", dados, set())
+        self.assertEqual(([linha[2:]], []), (decisoes, abertas))
+        dados["mapa"]["body"] = "## Decisions so far\n\n- Ver #99 sem origem"
+        self.assertEqual(2, len(spec_do_mapa.decisoes_do_mapa("dono/projeto", dados, set())[1]))

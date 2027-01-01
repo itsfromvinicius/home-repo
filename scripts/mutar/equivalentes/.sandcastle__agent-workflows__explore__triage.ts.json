@@ -1,0 +1,38 @@
+[
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
+    "codigo": "/(?:^|\\s)[#>*_[<\\s]*(?:(?:system|developer|sistema|desenvolvedor)(?:\\s*[>\\]]|\\s+message)|(?:developer|desenvolvedor)\\s*:)/i,",
+    "mutacao": "/(?:^|\\s)[#>*_[<\\s]*(?:(?:system|developer|sistema|desenvolvedor)(?:\\s*[>\\]]|\\smessage)|(?:developer|desenvolvedor)\\s*:)/i,",
+    "motivo": "O texto chega à expressão com cada sequência de espaços já reduzida a um só, então um espaço e um ou mais espaços casam o mesmo."
+  },
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
+    "codigo": "/\\b(?:buy|compre|comprar|ganhe)\\s+(?:followers|seguidores|likes|dinheiro facil)\\b/i,",
+    "mutacao": "/\\b(?:buy|compre|comprar|ganhe)\\s(?:followers|seguidores|likes|dinheiro facil)\\b/i,",
+    "motivo": "O texto chega à expressão com cada sequência de espaços já reduzida a um só, então um espaço e um ou mais espaços casam o mesmo."
+  },
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
+    "codigo": "if (!match) return false;",
+    "mutacao": "if (false) return false;",
+    "motivo": "Sem a guarda, match nulo lança erro dentro do try e o catch devolve o mesmo false."
+  },
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
+    "codigo": "stdio: [\"ignore\", \"pipe\", \"ignore\"],",
+    "mutacao": "stdio: [],",
+    "motivo": "O git cat-file não lê a entrada e o erro dele não é lido; com a lista vazia os canais viram pipe e nada vaza."
+  },
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
+    "codigo": "stdio: [\"ignore\", \"pipe\", \"ignore\"],",
+    "mutacao": "stdio: [\"ignore\", \"pipe\", \"\"],",
+    "motivo": "O Node trata a string vazia como pipe no canal de erro, que ninguém lê."
+  },
+  {
+    "arquivo": ".sandcastle/agent-workflows/explore/triage.ts",
+    "codigo": "return Boolean(blob.split(\"\\n\")[Number(match[2]) - 1]?.trim());",
+    "mutacao": "return Boolean(blob.split(\"\\n\")[Number(match[2]) - 1].trim());",
+    "motivo": "Linha além do fim lança erro dentro do try e o catch devolve o mesmo false."
+  }
+]

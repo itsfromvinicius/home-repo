@@ -1,0 +1,14 @@
+[
+  {
+    "arquivo": "scripts/fabrica/etapa.py",
+    "codigo": "if tipo not in APRENDIZADO or set(dados) != {\"kind\"} | APRENDIZADO[tipo]:",
+    "mutacao": "if tipo not in APRENDIZADO or set(dados) != {\"kind\"} ^ APRENDIZADO[tipo]:",
+    "motivo": "Nenhum campo de aprendizado se chama kind: união e diferença simétrica de conjuntos disjuntos são iguais."
+  },
+  {
+    "arquivo": "scripts/fabrica/etapa.py",
+    "codigo": "if tipo != \"technical\":",
+    "mutacao": "if tipo < \"technical\":",
+    "motivo": "Os tipos aceitos são none, product e technical; os dois outros vêm antes de technical na ordem das letras."
+  }
+]

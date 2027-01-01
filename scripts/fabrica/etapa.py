@@ -5,14 +5,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.fabrica import estado
+from scripts.fabrica import estado, passo_do_mapa
+from scripts.fabrica.contexto_mapa import rodape
 from scripts.fabrica.entrega import Recusa, conferir_texto, exigir_sem_segredo
 
-CAMPOS = {
-    "question": "Pergunta",
-    "method": "Método",
+MEDICAO = {
+    "protocol": "Protocolo",
     "commands": "Comandos",
-    "data": "Dados e saída bruta",
+    "data": "Registros da medição",
     "result": "Resultado",
     "limits": "Limites",
 }
@@ -24,39 +24,42 @@ def texto(valor):
     return valor
 
 
+APRENDIZADO = {"none": set(), "technical": {"change"}, "product": {"question"}}
+
+
+def aprendizado(item):
+    if item["kind"] == "prototype":
+        return "none", ""
+    dados = item["material"].get("learning")
+    tipo = dados.get("kind") if isinstance(dados, dict) else None
+    if tipo not in APRENDIZADO or set(dados) != {"kind"} | APRENDIZADO[tipo]:
+        raise Recusa("aprendizado inválido")
+    linha = "".join(texto(dados[campo]) for campo in APRENDIZADO[tipo])
+    if len(linha.splitlines()) > 1:
+        raise Recusa("o aprendizado precisa caber em uma linha")
+    return tipo, linha
+
+
 def arquivos(item):
-    material = item["material"]
     tipo = item["kind"]
-    if tipo not in ("research", "comparison", "benchmark", "prototype"):
-        raise Recusa("tipo de etapa desconhecido")
-    html = tipo == "prototype"
-    if set(material) != {*CAMPOS, "learning"} | ({"html"} if html else set()):
-        raise Recusa("campos inesperados ou ausentes na etapa")
-    partes = [f"## {titulo}\n\n{texto(material[chave])}" for chave, titulo in CAMPOS.items()]
-    saida = {"ETAPA.md": "\n\n".join(partes) + "\n"}
-    if html:
-        saida["prototipo.html"] = texto(material["html"])
-    return saida
+    material = {c: v for c, v in item["material"].items() if c != "learning" or tipo == "prototype"}
+    if tipo == "research" and set(material) == {"texto"}:
+        return {"ETAPA.md": texto(material["texto"])}
+    if tipo == "prototype" and set(material) == {"html"}:
+        return {"prototipo.html": texto(material["html"])}
+    if tipo == "benchmark" and set(material) == set(MEDICAO):
+        if not any(c.isdigit() for c in texto(material["result"])):
+            raise Recusa("medição sem números")
+        partes = [f"## {titulo}\n\n{texto(material[chave])}" for chave, titulo in MEDICAO.items()]
+        return {"ETAPA.md": "\n\n".join(partes) + "\n"}
+    raise Recusa("campos inesperados ou ausentes na etapa")
 
 
 def resposta(item, fonte):
-    aprendizado = item["material"]["learning"]
-    tipo = aprendizado.get("kind")
-    if tipo == "technical" and set(aprendizado) == {"kind", "change"}:
-        linha = texto(aprendizado["change"])
-    elif tipo == "product" and set(aprendizado) == {"kind", "question"}:
-        linha = texto(aprendizado["question"])
-    elif aprendizado == {"kind": "none"}:
-        linha = "nenhuma"
-    else:
-        raise Recusa("aprendizado inválido")
-    if linha != linha.strip() or len(linha.splitlines()) != 1:
-        raise Recusa("o aprendizado precisa caber em uma linha")
-    ver = " Baixe prototipo.html e abra no navegador." if item["kind"] == "prototype" else ""
     resumo = texto(item["comment"])
-    if len(resumo) > 800 or "aprendizado:" in resumo.casefold():
-        raise Recusa("resposta extensa ou com aprendizado duplicado")
-    return f"{resumo}\n\n{fonte} (ETAPA.md).{ver}\n\nAprendizado: {linha}"
+    if len(resumo) > 800:
+        raise Recusa("resposta extensa")
+    return resumo.strip() + rodape(item["kind"], fonte)
 
 
 def privacidade(partes):
@@ -100,6 +103,25 @@ def guardar(ramo, base, titulo, arquivos_da_etapa):
     return True
 
 
+def comentar(n, comentario, versao):
+    exigir_sem_segredo("comentário", comentario)
+    publicado = api(f"issues/{n}/comments", body=comentario)
+    if versao and (motivo := passo_do_mapa.concluir(n, publicado, comentario)):
+        api(f"issues/{n}/comments", body=f"Etapa não fechada: {motivo}.")
+
+
+def pedido_tecnico(repo, n, fonte, aprendido):
+    tipo, linha = aprendido
+    if tipo != "technical":
+        return "", ""
+    return f"Aprendizado da issue #{n}", f"{linha}\n\nOrigem: https://github.com/{repo}/issues/{n}\nFonte: {fonte}"
+
+
+def abrir(repo, n, titulo, corpo):
+    filho = api("issues", title=titulo, body=corpo)
+    api(f"issues/{n}/comments", body=f"Pedido: https://github.com/{repo}/issues/{int(filho['number'])}")
+
+
 def publicar(item, repo, base):
     n = item["number"]
     if (
@@ -110,24 +132,28 @@ def publicar(item, repo, base):
     ):
         raise Recusa("não é uma etapa independente")
     ramo = f"etapa/{n}"
-    fonte = f"https://github.com/{repo}/tree/{ramo}"
     titulo = f"Etapa da issue #{n}"
     material = arquivos(item)
+    fonte = f"https://github.com/{repo}/blob/{ramo}/{next(iter(material))}"
     comentario = resposta(item, fonte)
-    aprendizado = item["material"]["learning"]
-    pedido = f"Aprendizado da issue #{n}"
-    corpo = f"{aprendizado.get('change', '')}\n\nOrigem: https://github.com/{repo}/issues/{n}\nFonte: {fonte}"
+    tipo, linha = aprendizado(item)
+    pedido, corpo = pedido_tecnico(repo, n, fonte, (tipo, linha))
+    versao = None
+    if tipo != "product" and estado.CATALOGO["agent:" + item["kind"]]["fechaNoMapa"]:
+        versao = json.loads(os.getenv("VERSOES", "{}")).get(f"mapa:{n}")
+    if versao:
+        comentario += f"\n\n<!-- mapa:{versao} -->"
+    if tipo == "product":
+        comentario += f"\n\nPergunta ao dono: {linha}"
     privacidade([titulo, *material, *material.values(), comentario, pedido, corpo])
     if not guardar(ramo, base, titulo, material):
-        print(f"::warning::Já existe {ramo}. Confira o comentário e o pedido antes de retomar.")
+        print(f"::warning::Já existe {ramo}. Confira o comentário antes de retomar.")
         estado.main("issue", str(n), estado.BLOQUEIO)
         return
-    if aprendizado["kind"] == "technical":
-        filho = api("issues", title=pedido, body=corpo)
-        comentario += f"\nPedido: https://github.com/{repo}/issues/{int(filho['number'])}"
-    exigir_sem_segredo("comentário", comentario)
-    api(f"issues/{n}/comments", body=comentario)
-    if aprendizado["kind"] == "product":
+    comentar(n, comentario, versao)
+    if pedido:
+        abrir(repo, n, pedido, corpo)
+    if item["kind"] == "prototype" or tipo == "product":
         estado.main("issue", str(n), estado.PESSOA)
 
 

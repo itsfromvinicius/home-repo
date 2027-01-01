@@ -178,6 +178,13 @@ class Conflito(AtualizaLocal):
 
 
 class Troca(unittest.TestCase):
+    def test_tipo_unico_conhecido_ou_recusa(self):
+        self.assertIsNone(estado.etapa_do_tipo(["agent:research"]))
+        self.assertEqual(estado.etapa_do_tipo(["wayfinder:research"]), "agent:research")
+        self.assertEqual(estado.etapa_do_tipo(["wayfinder:grilling"]), "entrevista com o dono, fora da Fábrica")
+        for tipos in (["wayfinder:bug"], ["wayfinder:outro"], ["wayfinder:research", "wayfinder:grilling"]):
+            self.assertEqual(estado.etapa_do_tipo(tipos), "confira o tipo wayfinder: do ticket")
+
     def test_admissao_desarma_antes_da_reserva(self):
         for pedido in ("agent:implement", REVISAO):
             with self.subTest(pedido=pedido), patch.object(estado, "gh") as gh:

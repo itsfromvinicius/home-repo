@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/freios/prova_da_fabrica.py",
+    "codigo": "return achado[2], achado[1] != \"agent-review\"",
+    "mutacao": "return achado[2], achado[1] > \"agent-review\"",
+    "motivo": "REVISOR só aceita dois nomes: agent-review e conserto conferido. O primeiro é igual ao texto comparado e o segundo vem depois dele na ordem alfabética, portanto != e > dão o mesmo resultado."
+  }
+]

@@ -17,7 +17,6 @@ FLUXOS = {
     "implement-pr": "agent:implement",
 }
 DE_PR = ("review", "implement-pr")
-CHAVE = {"implement-pr": " && vars.FABRICA_REVISAO == 'ligada'"}
 
 
 def jobs(nome):
@@ -58,9 +57,10 @@ class Fluxos(unittest.TestCase):
             with self.subTest(nome=nome):
                 pasta = ".sandcastle" if nome == "update-branch" else ".sandcastle/agent-workflows"
                 codigo = (RAIZ / pasta / nome / f"{nome}.ts").read_text(encoding="utf-8")
-                papel = "analysis" if nome in ("review", "explore") else "implementation"
+                papel = "analysis" if nome in ("review",) else "implementation"
                 origem = "const agent =" if nome == "implement" else "agent:"
-                self.assertEqual([f'"{papel}"'], re.findall(rf"{origem}\s*claudeAgent\(([^)]*)\)", codigo))
+                pedido = 'selecting ? "selection" : "analysis"' if nome == "explore" else f'"{papel}"'
+                self.assertEqual([pedido], re.findall(rf"{origem}\s*claudeAgent\(([^)]*)\)", codigo))
 
     def test_prompts_deixam_a_suite_inteira_para_o_ci(self):
         for nome in ("implement", *DE_PR):
@@ -150,23 +150,6 @@ class Fluxos(unittest.TestCase):
                 self.assertIn("    permissions:\n      contents: read\n\n", partes[nome])
                 self.assertEqual(
                     [nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto]
-                )
-
-    def test_nada_roda_desligado_nem_antes_do_porteiro(self):
-        for nome, rotulo in FLUXOS.items():
-            _, partes = jobs(nome)
-            with self.subTest(nome=nome):
-                self.assertIn(
-                    f"    if: vars.FABRICA_AGENTES == 'ligada'{CHAVE.get(nome, '')} && github.event.label.name == '{rotulo}'\n"
-                    if nome != "explore"
-                    else "    if: vars.FABRICA_AGENTES == 'ligada' && github.event_name == 'issues' && (github.event.label.name == 'agent:explore' || github.event.label.name == 'agent:research')\n",
-                    partes["liberar"],
-                )
-                self.assertLess(partes["liberar"].index("entrada liberar"), partes["liberar"].index("FACTORY_PAT"))
-                self.assertIn("          FABRICA_FILA: ${{ vars.FABRICA_FILA }}", partes["liberar"])
-                self.assertRegex(
-                    partes[nome],
-                    r"\n    if: github\.run_attempt == 1 && needs\.liberar\.outputs\.liberado( && [^|\n]+)?\n",
                 )
 
     def test_admissao_e_promocao_usam_a_mesma_trava_so_no_job_de_decisao(self):

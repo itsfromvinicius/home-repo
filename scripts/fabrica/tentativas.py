@@ -69,7 +69,7 @@ def alvo(cliente, numero):
     item = cliente.pedir("GET", f"issues/{numero}")
     if "pull_request" in item:
         dados = ler_pr(cliente, int(numero))
-        return True, d.espera_pessoa(dados)
+        return True, d.espera_pessoa(dados, cliente, cliente.pedir("GET", f"pulls/{numero}"))
     parada = paradas.PESSOA in {marca["name"] for marca in item["labels"]}
     return False, "a issue está com needs-a-human" if parada else None
 

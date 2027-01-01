@@ -4,6 +4,8 @@ description: A relentless interview to sharpen a plan or design, which also crea
 disable-model-invocation: true
 ---
 
-Read `.agents/skills/grilling/SKILL.md` and `.agents/skills/domain-modeling/SKILL.md` and follow both.
+## Decisions on a lavish page
 
 Every round of decisions runs on a lavish page, never as chat text: read `.agents/skills/grilling/LAVISH.md` before the first question.
+
+Call the Skill tool twice, for "grilling" and "domain-modeling".

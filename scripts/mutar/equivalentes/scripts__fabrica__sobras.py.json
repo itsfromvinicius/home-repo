@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/sobras.py",
+    "codigo": "if modo == \"120000\":",
+    "mutacao": "if modo >= \"120000\":",
+    "motivo": "apagados só entrega modos que começam com 100 ou 120, e o git usa 120000 como único modo com 120."
+  }
+]

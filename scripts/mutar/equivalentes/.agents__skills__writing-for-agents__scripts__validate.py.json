@@ -1,0 +1,32 @@
+[
+  {
+    "arquivo": ".agents/skills/writing-for-agents/scripts/validate.py",
+    "codigo": "prose = re.sub(r\"^```(?:md|markdown)\\n.*?^```$\", \"\", body, flags=re.M | re.S)",
+    "mutacao": "prose = re.sub(r\"^```(?:md|markdown)\\n.*?^```$\", \"\", body, flags=re.M ^ re.S)",
+    "motivo": "re.M (8) e re.S (16) têm bits disjuntos. O XOR fornece a mesma máscara 24 que o OR. re.sub usa o valor numérico das flags, portanto remove exatamente os mesmos blocos Markdown."
+  },
+  {
+    "arquivo": ".agents/skills/writing-for-agents/scripts/validate.py",
+    "codigo": "if dirpath != d and body.count(\"\\n\") > 300 and not re.search(r\"(?im)^#+\\s*(table of )?contents\", body):",
+    "mutacao": "if dirpath > d and body.count(\"\\n\") > 300 and not re.search(r\"(?im)^#+\\s*(table of )?contents\", body):",
+    "motivo": "Na CLI do validador, check normaliza d com abspath e só passa dirpath vindo de os.walk(d). A raiz é igual a d; cada subpasta tem d como prefixo próprio e por isso é lexicograficamente maior. Nunca se compara com pasta irmã ou ancestral; != e > selecionam as mesmas referências."
+  },
+  {
+    "arquivo": ".agents/skills/writing-for-agents/scripts/validate.py",
+    "codigo": "prose = re.sub(r\"^```(?:md|markdown)\\n.*?^```$\", \"\", body, flags=re.M | re.S)",
+    "mutacao": "prose = re.sub(r\"^```(?:md|markdown)\\n.*?^```$\", \"\", body, flags=re.M + re.S)",
+    "motivo": "re.M (8) e re.S (16) têm bits disjuntos. A soma fornece a mesma máscara 24 que o OR. re.sub usa o valor numérico das flags, portanto remove exatamente os mesmos blocos Markdown."
+  },
+  {
+    "arquivo": ".agents/skills/writing-for-agents/scripts/validate.py",
+    "codigo": "for raw in text[4:end].split(\"\\n\"):",
+    "mutacao": "for raw in text[ 3:end].split(\"\\n\"):",
+    "motivo": "frontmatter exige o prefixo \"---\\n\" e procura o fechamento a partir de 4. Começar em 3 só antepõe uma linha vazia ao split. Ela não casa com a chave e key ainda é None, logo nem fm nem lines mudam."
+  },
+  {
+    "arquivo": ".agents/skills/writing-for-agents/scripts/validate.py",
+    "codigo": "if len(v) >= 2 and v[0] == v[-1] and v[0] in \"\\\"'\":",
+    "mutacao": "if len(v) >= 2 and v[0] == v[-1] and v[ -1] in \"\\\"'\":",
+    "motivo": "A comparação só é executada após len(v) >= 2 e v[0] == v[-1], pelo curto-circuito de and. Em uma string esses dois caracteres são, portanto, o mesmo e o teste de aspas dá o mesmo resultado."
+  }
+]

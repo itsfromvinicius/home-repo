@@ -1,0 +1,74 @@
+[
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "return item[\"state\"] == \"open\" and {MAPA, \"wayfinder:map\"} <= fila.etiquetas(item)",
+    "mutacao": "return item[\"state\"] >= \"open\" and {MAPA, \"wayfinder:map\"} <= fila.etiquetas(item)",
+    "motivo": "O GitHub devolve apenas closed ou open para o estado de uma issue. Na ordem lexical, closed precede open."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "if len(tipos) != 1 or filha[\"state\"] != \"open\":",
+    "mutacao": "if len(tipos) != 1 or filha[\"state\"] < \"open\":",
+    "motivo": "O GitHub devolve apenas closed ou open para o estado de uma issue. Na ordem lexical, closed precede open."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "if item[\"state\"] != \"open\" or item[\"repository_url\"] != mapa[\"repository_url\"]:",
+    "mutacao": "if item[\"state\"] < \"open\" or item[\"repository_url\"] != mapa[\"repository_url\"]:",
+    "motivo": "O GitHub devolve apenas closed ou open para o estado de uma issue. Na ordem lexical, closed precede open."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "if filha[\"issue_dependencies_summary\"][\"blocked_by\"] != 0 or not entrada.livre(api.repositorio, n):",
+    "mutacao": "if filha[\"issue_dependencies_summary\"][\"blocked_by\"] > 0 or not entrada.livre(api.repositorio, n):",
+    "motivo": "blocked_by é uma contagem de dependências, nunca negativa. Ser diferente de zero equivale a ser positiva."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "secao = re.split(r\"(?m)^#{1,2} \", corpo[pos:], maxsplit=1)[0]",
+    "mutacao": "secao = re.split(r\"(?m)^#{1,2} \", corpo[pos:], maxsplit= 2)[0]",
+    "motivo": "Só se lê o primeiro trecho de re.split. Com uma ou duas divisões, ele vai até o primeiro título encontrado ou até o fim se não houver título."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "secao = re.split(r\"(?m)^#{1,2} \", corpo[pos:], maxsplit=1)[0]",
+    "mutacao": "secao = re.split(r\"(?m)^#{1,2} \", corpo[pos:], maxsplit= 0)[0]",
+    "motivo": "Só se lê o primeiro trecho de re.split. Zero permite todas as divisões, mas não altera o trecho anterior ao primeiro título nem o texto sem títulos."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "filha[\"state\"] != \"open\"",
+    "mutacao": "filha[\"state\"] < \"open\"",
+    "motivo": "O campo state da issue só admite closed ou open. Como closed precede open na ordem lexical, comparar com open por < ou por != seleciona apenas closed."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "atual[\"state\"] != \"open\"",
+    "mutacao": "atual[\"state\"] < \"open\"",
+    "motivo": "O campo state da issue só admite closed ou open. Como closed precede open na ordem lexical, comparar com open por < ou por != seleciona apenas closed."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "elif tipo == \"avisar\":",
+    "mutacao": "elif tipo >= \"avisar\":",
+    "motivo": "Os planos só geram fechar, reservar ou avisar. fechar já retornou e reservar entrou no if anterior. Ao avaliar este elif só resta avisar, para o qual >= e == são verdadeiros."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "if tipo == \"reservar\":",
+    "mutacao": "if tipo >= \"reservar\":",
+    "motivo": "As únicas ações são avisar, fechar e reservar, nessa ordem lexical. Só reservar é maior ou igual a reservar."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "elif tipo == \"avisar\":",
+    "mutacao": "elif tipo <= \"avisar\":",
+    "motivo": "Após tratar reservar, só restam avisar e fechar. Apenas avisar é menor ou igual a avisar na ordem lexical."
+  },
+  {
+    "arquivo": "scripts/fabrica/passo_do_mapa.py",
+    "codigo": "reserva = acao[0] == \"reservar\"",
+    "mutacao": "reserva = acao[0] >= \"reservar\"",
+    "motivo": "As únicas ações são avisar, fechar e reservar, nessa ordem lexical. Só reservar é maior ou igual a reservar."
+  }
+]

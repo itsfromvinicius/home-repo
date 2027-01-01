@@ -11,7 +11,7 @@ from scripts.freios.github_api import Cliente
 SONDA = "agent:quota-probe"
 FIM = "cota: três tentativas sem disponibilidade."
 ESPERAS = (3600, 5 * 3600, 24 * 3600)
-RECIBO = re.compile(r"<!-- factory:cota (agent:research|agent:explore) (\d{1,12}) (\d{1,12}) ([1-3]) -->")
+RECIBO = re.compile(r"<!-- factory:cota (" + "|".join(estado.ETAPAS) + r") (\d{1,12}) (\d{1,12}) ([1-3]) -->")
 
 
 def recibo(comentarios, autor, etapa):
