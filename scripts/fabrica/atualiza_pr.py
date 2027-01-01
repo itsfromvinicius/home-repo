@@ -237,7 +237,7 @@ def preparar_etiquetada(cliente, pr, detalhe, conflitos):
     cliente.tomar(numero, head)
     novo, manual = arvore.prever(head, base)
     if manual:
-        return pular(numero, "o conflito exige atualização manual de .github pelo chief")
+        return pular(numero, f"conflito dentro de `.github`: {manual}; o chief deve juntar à mão")
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
     if novo and detalhe["reviewDecision"] == "APPROVED":
