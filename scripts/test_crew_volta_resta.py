@@ -1,0 +1,140 @@
+import datetime
+import json
+import threading
+import unittest
+from unittest import mock
+
+from scripts.test_crew_volta import ESTRANHO, VoltaCase
+
+SEM_MOTIVO = "Parou, e a Fábrica ainda não disse por quê."
+PRECISA = "Você precisa fazer algo."
+NAO_PRECISA = "Você não precisa fazer nada."
+
+
+class NaoTerminou(VoltaCase):
+    def item(self, nome):
+        aberto = self.painel().split('id="aberto"')[1].split("</section>")[0]
+        return next(parte for parte in aberto.split("<li>")[1:] if nome in parte)
+
+    def confere(self, nome, motivo, precisa):
+        item = self.item(nome)
+        self.assertIn(motivo, item)
+        self.assertIn(precisa, item)
+
+    def test_topo_leva_a_lista_e_as_decisoes_sem_repetir_a_pergunta(self):
+        self.pedido()
+        self.perguntar("Qual cor usar no botão?")
+        corpo = self.painel()
+        self.assertIn('href="/"><b>1</b> decisão</a>', corpo)
+        self.assertIn('href="#aberto"><b>2</b> sem terminar</a>', corpo)
+        self.assertIn('id="aberto" tabindex="-1"', corpo)
+        self.assertIn(">Não terminou</h2>", corpo)
+        self.assertNotIn("Qual cor usar", corpo)
+        self.assertLess(corpo.index('href="#aberto"'), corpo.index('id="pronto"'))
+        self.perguntar("E a fonte?")
+        self.assertIn('href="/"><b>2</b> decisões</a>', self.abrir()[2])
+
+    def test_sem_parada_diz_o_andamento_e_a_espera_pelo_nome(self):
+        self.pedido()
+        self.gh.depende[12] = [11]
+        self.confere("Servidor que se atualiza", "Ainda não começou.", NAO_PRECISA)
+        self.confere("Painel com o resultado", "Espera a tarefa “Servidor que se atualiza” terminar.", NAO_PRECISA)
+        self.assertNotIn("#11", self.painel())
+        self.gh.parar(11, "agent:in-progress")
+        self.confere("Servidor que se atualiza", "A Fábrica está trabalhando nela agora.", NAO_PRECISA)
+        self.gh.entregar(11)
+        self.confere("Painel com o resultado", "Ainda não começou.", NAO_PRECISA)
+
+    def test_motivo_conhecido_da_pr_vira_frase_e_diz_quem_precisa_agir(self):
+        self.pedido()
+        pedido = self.gh.pr_aberta(11, "agent:blocked")
+        self.gh.estado_da_pr(pedido, "check vermelho: Testes", "chief")
+        self.confere("Servidor que se atualiza", "Um teste automático falhou.", NAO_PRECISA)
+        self.gh.estado_da_pr(pedido, "espera decisão", "dono")
+        self.confere("Servidor que se atualiza", "Está esperando uma decisão.", PRECISA)
+        self.gh.prs[pedido]["labels"] = [dict(name="needs-a-human")]
+        self.gh.estado_da_pr(pedido, "liberação pendente", "chief")
+        self.confere("Servidor que se atualiza", "Está esperando alguém liberar", NAO_PRECISA)
+
+    def test_motivo_do_recibo_da_issue(self):
+        self.pedido()
+        self.gh.parar(11, "agent:blocked")
+        self.gh.recibo(11, "tempo esgotado")
+        self.confere("Servidor que se atualiza", "O tempo da tentativa acabou.", NAO_PRECISA)
+        self.gh.recibo(11, "aprovação do dono pendente")
+        self.confere("Servidor que se atualiza", "Falta a sua aprovação.", PRECISA)
+
+    def test_motivo_desconhecido_nunca_mostra_o_texto_cru(self):
+        self.pedido()
+        pedido = self.gh.pr_aberta(11, "agent:blocked")
+        self.gh.estado_da_pr(pedido, "KeyError em /srv/segredo", "chief")
+        self.confere("Servidor que se atualiza", SEM_MOTIVO, NAO_PRECISA)
+        self.gh.estado_da_pr(pedido, "conflito", "chief", head="c" * 40)
+        self.confere("Servidor que se atualiza", SEM_MOTIVO, NAO_PRECISA)
+        self.gh.parar(12, "needs-a-human")
+        self.gh.recibo(12, "conflito com a principal", autor=ESTRANHO)
+        self.confere("Painel com o resultado", SEM_MOTIVO, PRECISA)
+        self.assertNotIn("KeyError", self.painel())
+
+    def test_entrega_parcial_e_divisao_pela_metade_contam(self):
+        self.gh.spec(7, "Spec: painel")
+        self.gh.tarefa(11, 7, 1, "Só a primeira")
+        self.gh.entregar_com_refs(11, "x")
+        self.gh.issues[11].update(state="open", state_reason=None)
+        self.confere("Só a primeira", "Só uma parte entrou.", NAO_PRECISA)
+        self.confere("Divisão do pedido", "A divisão em tarefas ainda não terminou.", NAO_PRECISA)
+        self.gh.prs[1011]["body"] += "\n\nEntrega: falta só a prova"
+        self.confere("Só a primeira", "ainda falta a prova num caso real.", NAO_PRECISA)
+
+
+class Avisos(VoltaCase):
+    def falhar(self):
+        parar = threading.Event()
+
+        def cai():
+            parar.set()
+            raise OSError("caiu")
+
+        with mock.patch.object(self.volta, "conectar", cai), mock.patch("sys.stderr"):
+            self.volta.girar(parar)
+        return self.abrir()[2]
+
+    def envelhecer(self, minutos):
+        with open(self.volta.arquivo(), encoding="utf-8") as f:
+            dados = json.load(f)
+        lido = datetime.datetime.now().astimezone() - datetime.timedelta(minutes=minutos)
+        with open(self.volta.arquivo(), "w", encoding="utf-8") as f:
+            json.dump(dict(dados, lido_em=lido.isoformat()), f)
+        return self.abrir()[2]
+
+    def tudo_pronto(self):
+        self.pedido()
+        self.gh.entregar(11)
+        self.gh.entregar(12)
+        return self.painel()
+
+    def test_falha_avisa_com_a_hora_e_nao_afirma_tudo_pronto(self):
+        self.assertNotIn('class="alerta"', self.tudo_pronto())
+        corpo = self.falhar()
+        self.assertRegex(corpo, r'class="alerta" role="alert">Não consegui ler o GitHub\. .*\d\d/\d\d às \d\d:\d\d')
+        self.assertNotIn("<h1>Tudo ficou pronto.</h1>", corpo)
+        self.assertIn("<h1>Na última leitura, tudo estava pronto.</h1>", corpo)
+        self.assertIn("<b>2</b> entregas para testar", corpo)
+        self.assertIn("<h1>Tudo ficou pronto.</h1>", self.painel())
+        self.assertNotIn('class="alerta"', self.abrir()[2])
+
+    def test_leitura_com_mais_de_quinze_minutos_e_velha(self):
+        self.tudo_pronto()
+        self.assertNotIn("Leitura velha", self.envelhecer(14))
+        corpo = self.envelhecer(16)
+        self.assertIn("Leitura velha", corpo)
+        self.assertNotIn("<h1>Tudo ficou pronto.</h1>", corpo)
+
+    def test_sem_leitura_boa_nao_conseguiu_ler(self):
+        corpo = self.falhar()
+        self.assertIn("<h1>Não consegui ler o GitHub.</h1>", corpo)
+        self.assertNotIn("pronto.", corpo)
+
+
+if __name__ == "__main__":
+    unittest.main()

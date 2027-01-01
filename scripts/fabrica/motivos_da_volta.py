@@ -1,0 +1,148 @@
+import re
+from urllib.parse import unquote
+
+from scripts.fabrica import porteiro, recibo
+from scripts.fabrica.liberacao import situacao, solta
+
+PREFIXO_DA_TAREFA = re.compile(r"^#\d+ · \d+:\s*")
+DESCONHECIDO = "Parou, e a Fábrica ainda não disse por quê."
+PARADAS = {"agent:blocked", "needs-a-human"}
+ESTADO_DA_PR = "<!-- fabrica:parada-da-pr -->"
+
+DAS_PRS = {
+    "revisão com achados": "A revisão achou problemas que ainda precisam de conserto.",
+    "falta revisão": "Está esperando revisão.",
+    "falta prova": "Falta registrar a prova de que funciona.",
+    "Registro da PR pendente": "Falta completar o registro da entrega.",
+    "liberação pendente": "Está esperando alguém liberar a continuação.",
+    "verificação pendente": "Os testes automáticos ainda não terminaram.",
+    "conflito": "A mudança bate com outra que já entrou.",
+    "espera decisão": "Está esperando uma decisão.",
+    "a execução falhou": "A tentativa de fazer falhou.",
+    "revisão em curso": "A revisão está em andamento.",
+    "conserto em curso": "O conserto está em andamento.",
+    "pedido de revisão preso sem execução": "O pedido de revisão ficou preso.",
+    "bloqueio com reserva": "Travou no meio de uma tentativa.",
+}
+COMECOS_DAS_PRS = {
+    "teto de rodadas": "As tentativas automáticas de conserto acabaram.",
+    "check vermelho: ": "Um teste automático falhou.",
+    "o conserto parou": "A tentativa de conserto parou.",
+}
+DAS_CAUSAS = {
+    "passageira": "Uma falha passageira interrompeu o trabalho.",
+    "ramo atrasado": "Ficou para trás da versão principal.",
+    "conflito com a principal": "A mudança bate com outra que já entrou.",
+    "reprovado na PR": "Um teste automático reprovou a mudança.",
+    "defeito da Fábrica": "A própria Fábrica teve um defeito.",
+    "decisão de pessoa": "Está esperando uma decisão.",
+    "teto de rodadas": "As tentativas automáticas de conserto acabaram.",
+    "CLEAN sem registro ou prova": "Falta registrar a revisão ou a prova.",
+    "aprovação do dono pendente": "Falta a sua aprovação.",
+    "agente terminou sem commit": "A tentativa terminou sem entregar nada.",
+    "tempo esgotado": "O tempo da tentativa acabou.",
+    "processo morto à força": "A tentativa foi encerrada à força.",
+    "trabalho não gravado": "O trabalho feito não foi guardado.",
+    "execução cancelada": "A tentativa foi cancelada.",
+}
+CAUSAS_DO_DONO = {"decisão de pessoa", "aprovação do dono pendente"}
+ANDAMENTO = {
+    "agent:in-progress": "A Fábrica está trabalhando nela agora.",
+    "agent:review": "A revisão está em andamento.",
+    "agent:implement": "Está na vez de ser feita.",
+    "agent:queued": "Está na fila da Fábrica.",
+}
+
+
+def nome_da(tarefa):
+    return PREFIXO_DA_TAREFA.sub("", tarefa["title"])
+
+
+def etiquetas(item):
+    return {marca["name"] for marca in item.get("labels") or []}
+
+
+def prs_abertas(cliente, numero):
+    for evento in cliente.todas(f"issues/{numero}/timeline"):
+        item = (evento.get("source") or {}).get("issue") or {}
+        rota = f"pulls/{item.get('number')}"
+        if (item.get("pull_request") or {}).get("url") != f"https://api.github.com/repos/{cliente.repositorio}/{rota}":
+            continue
+        pr = cliente.pedir("GET", rota)
+        ramo = pr.get("state") == "open" and pr["head"]["ref"].startswith(f"agent/issue-{numero}-")
+        if ramo and porteiro.da_fabrica(pr, cliente.repositorio):
+            yield pr
+
+
+def frase_da_pr(motivo):
+    comecos = (frase for comeco, frase in COMECOS_DAS_PRS.items() if motivo.startswith(comeco))
+    return DAS_PRS.get(motivo) or next(comecos, None)
+
+
+def do_estado_da_pr(comentarios, head):
+    for item in comentarios:
+        linhas = (item.get("body") or "").splitlines()
+        if (item.get("user") or {}).get("login") != recibo.BOT or linhas[:1] != [ESTADO_DA_PR]:
+            continue
+        if f"`{head}`" not in "\n".join(linhas[:2]):
+            return None
+        campos = dict(linha[2:].split(": ", 1) for linha in linhas if linha.startswith("- ") and ": " in linha)
+        return frase_da_pr(campos.get("Motivo", "")), campos.get("Quem resolve") == "dono"
+    return None
+
+
+def do_recibo(comentarios):
+    causas = [unquote(campos[1]) for campos, _ in recibo.lidos(comentarios)]
+    if not causas:
+        return None
+    return DAS_CAUSAS.get(causas[-1]), causas[-1] in CAUSAS_DO_DONO
+
+
+def explicacao(cliente, numero, prs):
+    for pr in prs:
+        comentarios = cliente.todas(f"issues/{pr['number']}/comments")
+        if achado := do_estado_da_pr(comentarios, pr["head"]["sha"]) or do_recibo(comentarios):
+            return achado
+    return do_recibo(cliente.todas(f"issues/{numero}/comments"))
+
+
+def parada(cliente, numero, prs, marcas):
+    achado = explicacao(cliente, numero, prs)
+    if not achado or not achado[0]:
+        return DESCONHECIDO, "needs-a-human" in marcas or bool(achado and achado[1])
+    return achado
+
+
+def da_espera(cliente, numero):
+    bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
+    nomes = [f"“{nome_da(b)}”" for b in bloqueios if not solta(cliente, b)]
+    if not nomes:
+        return None
+    return "Espera a tarefa %s terminar." % " e a tarefa ".join(nomes)
+
+
+def da_entrega(cliente, tarefa):
+    pr, falta = situacao(cliente, dict(tarefa, repository_url=f"https://api.github.com/repos/{cliente.repositorio}"))
+    if not pr:
+        return None
+    return "Só uma parte entrou." if falta else "Entrou, mas ainda falta a prova num caso real."
+
+
+def andamento(cliente, tarefa, prs, marcas):
+    for marca, frase in ANDAMENTO.items():
+        if marca in marcas:
+            return frase
+    if prs:
+        return "Tem uma entrega aberta que ainda não entrou."
+    numero = tarefa["number"]
+    return da_entrega(cliente, tarefa) or da_espera(cliente, numero) or "Ainda não começou."
+
+
+def motivo(cliente, tarefa):
+    if tarefa["state"] == "closed":
+        return "Foi fechada sem a mudança entrar na versão principal.", False
+    prs = list(prs_abertas(cliente, tarefa["number"]))
+    marcas = etiquetas(tarefa).union(*(etiquetas(pr) for pr in prs))
+    if marcas & PARADAS:
+        return parada(cliente, tarefa["number"], prs, marcas)
+    return andamento(cliente, tarefa, prs, marcas), False
