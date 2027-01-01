@@ -265,6 +265,20 @@ class Leitura(VoltaCase):
             self.assertEqual(self.abrir(folha)[:2], (200, "text/css; charset=utf-8"))
 
 
+class Servindo(DecisoesCase):
+    def test_servir_liga_a_leitura_e_a_desliga_ao_sair(self):
+        porteiro, volta = self.crew.module("crew_decisoes_servidor"), self.crew.module("crew_volta")
+        ligados = []
+        with (
+            mock.patch.object(porteiro, "montar"),
+            mock.patch.object(porteiro, "sair_na_troca"),
+            mock.patch.object(porteiro, "girar"),
+            mock.patch.object(volta, "ligar", ligados.append),
+        ):
+            porteiro.servir(0, ["https://maquina.teste"])
+        self.assertTrue(ligados[0].is_set())
+
+
 class Conexao(CrewCase):
     def test_o_repo_vem_do_origin_do_clone(self):
         volta = self.crew.module("crew_volta")
