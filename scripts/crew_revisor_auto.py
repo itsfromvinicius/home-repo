@@ -185,7 +185,7 @@ def abrir(prs, lidos, anterior):
         tratadas.add(crew.module("crew_prs").chave(REPO, pr))
         if not folga or len(ativos) >= TETO or agora - pr["desde"] < 300:
             continue
-        if not autor.get("closed") and crew.worker_state(autor) not in ("idle", "gone"):
+        if not autor.get("closed") and crew.worker_state(autor) not in ("idle", "gone", "ended"):
             continue
         solicitar(pr, dados, slug)
     return tratadas

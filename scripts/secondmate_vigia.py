@@ -29,7 +29,7 @@ def de_cada_projeto():
 
 
 def ativos():
-    return {repo: meta for repo, meta in de_cada_projeto().items() if crew.worker_state(meta) != "gone"}
+    return {repo: meta for repo, meta in de_cada_projeto().items() if crew.worker_state(meta) not in ("gone", "ended")}
 
 
 def para_o_chief(eventos):
@@ -37,8 +37,11 @@ def para_o_chief(eventos):
     if not repos:
         return eventos
     repo_de = {meta["name"]: meta["repo"] for meta in crew.workers(True)}
-    return [evento for evento in eventos
-            if not (evento["kind"] in DO_SECONDMATE and (evento.get("repo") or repo_de.get(evento["worker"])) in repos)]
+    return [
+        evento
+        for evento in eventos
+        if not (evento["kind"] in DO_SECONDMATE and (evento.get("repo") or repo_de.get(evento["worker"])) in repos)
+    ]
 
 
 def assinatura(caminho):
@@ -56,8 +59,15 @@ def relatorios(vistos):
             continue
         atual = assinatura(meta["report"])
         if atual and vistos.get(meta["name"]) != atual:
-            achados.append((meta["repo"], meta["name"], atual, "relatório %s de %s: %s" % (
-                "novo" if meta["name"] not in vistos else "alterado", meta["name"], meta["report"])))
+            achados.append(
+                (
+                    meta["repo"],
+                    meta["name"],
+                    atual,
+                    "relatório %s de %s: %s"
+                    % ("novo" if meta["name"] not in vistos else "alterado", meta["name"], meta["report"]),
+                )
+            )
     return achados
 
 
@@ -65,7 +75,12 @@ def prs_avisadas(eventos, desde):
     achados = []
     for evento in eventos[desde:]:
         if evento and evento.get("kind") in PRS_AVISADAS and evento.get("repo") in PROJETOS:
-            texto = "PR #%s %s no head %s (%s)" % (evento.get("number"), PRS_AVISADAS[evento["kind"]], (evento.get("head") or "")[:12], evento.get("title", ""))
+            texto = "PR #%s %s no head %s (%s)" % (
+                evento.get("number"),
+                PRS_AVISADAS[evento["kind"]],
+                (evento.get("head") or "")[:12],
+                evento.get("title", ""),
+            )
             achados.append((evento["repo"], None, None, texto))
     return achados
 

@@ -12,6 +12,7 @@ RESPOSTA_MAXIMA = 1500
 ACORDAM = {
     "erro": {"spawn_failed", "never_started", "not_pi", "gone"},
     "parado": {"stalled"},
+    "sessão encerrada": {"session_ended"},
     "parou": {"stopped"},
     "máquina muda": {"maquina_muda"},
     "máquina de volta": {"maquina_voltou", "maquina_reiniciada"},
@@ -80,6 +81,7 @@ TEXTOS_COM_DADOS = {
         + e.get("detalhe", "")
     ),
     "revisao_auto": lambda e: "%s: %s" % (e["worker"], e["resultado"]),
+    "session_ended": lambda e: "%s: %s" % (e["worker"], e["como"]),
     "fila_espera": lambda e: "%s: espera na Fila há %d min (%s)" % (e["worker"], e.get("minutos", 0), e.get("motivo")),
     "stopped": lambda e: "%s: parou, causa: %s" % (e["worker"], e.get("cause")),
     "retomada_esgotada": lambda e: (
@@ -192,9 +194,8 @@ def branch_tem_pr(nome):
 
 
 def motivo(evento, sem_pr, ciclo):
-    if evento["kind"] in {"spawn_failed", "gone", "stopped", "never_started"} and evento["worker"].startswith(
-        "home-auto-r"
-    ):
+    tipos_de_queda = {"spawn_failed", "gone", "stopped", "never_started", "session_ended"}
+    if evento["kind"] in tipos_de_queda and evento["worker"].startswith("home-auto-r"):
         if evento["worker"] in crew.file_state(crew.module("crew_revisor_auto").arquivo()).get("tentadas", []):
             return None
     if obsoleto(evento, ciclo):
