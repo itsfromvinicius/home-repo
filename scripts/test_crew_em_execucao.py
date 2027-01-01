@@ -93,6 +93,16 @@ class Recusa(unittest.TestCase):
             with self.subTest(caso["display_title"], fluxo=caso["path"]):
                 self.assertIsNone(self.recusa(GitHub(caso)))
 
+    def test_o_evento_decide_se_vale_o_ramo_ou_o_nome_da_execucao(self):
+        for evento in ("push", "workflow_dispatch"):
+            with self.subTest(evento):
+                alheia = execucao("agent:review #9 abc", event=evento, head_branch="pi/ramo-da-pr")
+                self.assertIsNone(self.recusa(GitHub(alheia)))
+
+    def test_caminho_do_fluxo_com_a_ref_no_fim_ainda_vale(self):
+        com_ref = execucao(path=".github/workflows/agent-review.yml@refs/heads/main")
+        self.assertIn(URL, self.recusa(GitHub(com_ref)))
+
     def test_github_sem_resposta_diz_o_motivo(self):
         dito = self.recusa(GitHub(fora=self.mod.Fail("revisao", "HTTP 502")))
         self.assertIn("HTTP 502", dito)
@@ -163,6 +173,12 @@ class Conserto(Base):
         with self.assertRaises(self.crew.Fail):
             self.conferir(GitHub(execucao()), da_fila=True)
 
+    def test_pedido_sem_o_campo_de_ensaio_confere(self):
+        self.mod.chamar_gh = GitHub(execucao())
+        alvo = types.SimpleNamespace(slug="dono/test", numero=5, chave="dono/test#5")
+        with self.assertRaises(self.crew.Fail):
+            self.crew.module("crew_etapas").conferir_execucao(types.SimpleNamespace(), alvo)
+
     def test_terminada_deixa_abrir(self):
         self.preparar()
         self.assertIn("pi/ramo-da-pr", self.conferir(GitHub()))
@@ -201,6 +217,21 @@ class Vigia(AutoatualizaCase):
         self.mod.gh = lambda cwd, *args: (0, "") if args[0] == "api" else self.gh(cwd, *args)
         self.mod.rodada(agora=2000)
         self.assertEqual(len(self.tentadas), 1)
+
+    def test_viva_diz_na_rodada_qual_execucao_esperar(self):
+        self.preparar([execucao("agent:review #1 abc")])
+        [erro] = self.mod.rodada(agora=1000)["erros"]
+        self.assertIn("Test#1: não empurrei: a PR #1", erro)
+        self.assertIn(URL, erro)
+
+    def test_github_sem_resposta_nao_empurra_e_diz_o_motivo(self):
+        for agora, codigo in ((1000, 1), (2000, -9)):
+            with self.subTest(codigo):
+                self.preparar([])
+                self.mod.gh = lambda cwd, *args, c=codigo: (c, "HTTP 502") if args[0] == "api" else self.gh(cwd, *args)
+                [erro] = self.mod.rodada(agora=agora)["erros"]
+                self.assertIn("HTTP 502", erro)
+                self.assertEqual(self.tentadas, [])
 
     def test_terminada_empurra(self):
         self.preparar([])
