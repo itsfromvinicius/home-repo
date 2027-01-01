@@ -106,7 +106,7 @@ class TrocaDeCodigo(DecisoesCase):
 
         def rodada():
             comecou.set()
-            time.sleep(0.5)
+            time.sleep(2)
             feitas.append("inteira")
 
         def carimbos():
