@@ -264,7 +264,7 @@ def file_state(path):
 
 
 def worker_state(meta):
-    return module("crew_encerrada").cru(meta)[0]
+    return module("crew_encerrada").vista(meta)[0]
 
 
 def send(step, pane, text):

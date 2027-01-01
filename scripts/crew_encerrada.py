@@ -59,32 +59,24 @@ def ver_o_painel(meta, estado):
     dentro = os.environ.get("HERDR_ENV") == "1" or os.environ.get("CREW_HERDR_SESSION") or meta.get("host")
     if not meta.get("pane") or not dentro:
         return estado, {}
-    info = crew.pane_info(meta["pane"])
-    return ("gone", {}) if info is None else (estado, info)
+    try:
+        info = ler_painel(meta["pane"])
+    except Fail:
+        return estado, {}
+    return ("gone", None) if info is None else (estado, info)
 
 
 def agente_de(info):
-    return info.get("agent") if isinstance(info.get("agent"), str) else None
-
-
-def cru(meta):
-    estado = crew.file_state(meta.get("state_file", "")).get("state", "starting")
-    if estado == "gone":
-        return estado, None
-    estado, info = ver_o_painel(meta, estado)
-    return estado, agente_de(info)
+    return info.get("agent") if info and isinstance(info.get("agent"), str) else None
 
 
 def sem_pi(meta, estado, info):
-    lido = "pane_id" in info
-    if estado == "gone":
-        return lido and not agente_de(info)
-    if estado not in ("idle", "working"):
+    if info is None or estado not in ("gone", "idle", "working"):
         return False
-    visto = crew.file_state(meta.get("state_file", ""))
-    if not meta.get("host") and crew.module("crew_causa").morto(visto):
-        return True
-    if lido:
+    visto, causa = crew.file_state(meta.get("state_file", "")), crew.module("crew_causa")
+    if estado != "gone" and not meta.get("host") and causa.pid_do(visto):
+        return causa.morto(visto)
+    if info:
         return not agente_de(info)
     antes = crew.file_state(os.path.join(crew.STATE, meta["name"], "watch.json"))
     return antes.get("state") == ENCERRADA
