@@ -10,13 +10,6 @@
     return feito;
   }
 
-  function motivo(texto) {
-    const feito = criar("span", texto, "motivo");
-    const trechos = feito.textContent.split(/(\S{19,})/);
-    feito.replaceChildren(...trechos.map((trecho, i) => (i % 2 ? criar("span", trecho, "comprido") : trecho)));
-    return feito;
-  }
-
   function foto(nome, descricao) {
     const feita = criar("img");
     feita.src = "/midia/" + nome;
@@ -55,5 +48,5 @@
     return caixa;
   }
 
-  globalThis.visual = { criar, motivo, foto, desenhar };
+  globalThis.visual = { criar, foto, desenhar };
 })();

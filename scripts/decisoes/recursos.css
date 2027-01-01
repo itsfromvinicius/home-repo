@@ -101,10 +101,11 @@ body:has(.ampliada) header { position: fixed; z-index: 41; inset: 0 0 auto; padd
   .aba img { max-height: 48px; object-fit: contain; }
   body:has(#falha:not([hidden])) .aba img { display: none; }
   body:has(#falha:not([hidden])) .comparar:not(.ampliada) .palco { min-height: 80px; }
-  .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(1)) { grid-template-columns: 1.7fr 1fr 1fr; }
-  .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(2)) { grid-template-columns: 1fr 1.7fr 1fr; }
-  .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(3)) { grid-template-columns: 1fr 1fr 1.7fr; }
-  .de-comparar .motivo { align-self: center; max-width: calc(100vw - 204px); font-size: 16px; line-height: 1.1; }
+  .de-comparar .opcoes[data-quantas="2"]:has(.recomendada) { grid-auto-columns: 1fr 1.2fr; }
+  .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(1)) { grid-template-columns: 2.7fr 1fr 1fr; }
+  .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(2)) { grid-template-columns: 1fr 2.7fr 1fr; }
+  .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(3)) { grid-template-columns: 1fr 1fr 2.7fr; }
+  .de-comparar .motivo { font-size: 16px; line-height: 1.1; }
   nav button { padding: 0 2px; font-size: 16px; white-space: nowrap; }
 }
 .ampliada .janela { height: 100%; max-height: none; }

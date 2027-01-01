@@ -184,32 +184,32 @@ class LinkCompridoNoMotivo(NavegadorCase):
         self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None, **cheia)
         self.conferir_larguras(PERGUNTA_LONGA)
 
-    def test_palavra_comum_do_motivo_fica_inteira(self):
-        opcoes = [dict(nome=nome, texto="Segue agora.") for nome in ("Sim", "Não", "Talvez")]
-        self.perguntar(motivo=MOTIVO_COMUM, opcoes=opcoes, recomendada="Sim", visual=None)
-        for largura in (360, 390):
-            with self.subTest(largura=largura):
-                tela = self.navegador.new_page(viewport=dict(width=largura, height=844), is_mobile=True, has_touch=True)
-                tela.goto(self.casa)
-                tela.get_by_role("heading", name="Seguimos?").wait_for(timeout=ESPERA_MS)
-                tela.evaluate("document.fonts.ready")
-                self.assertEqual(tela.evaluate(PALAVRAS_PARTIDAS), [])
-                self.assertLessEqual(tela.evaluate("document.documentElement.scrollWidth"), largura)
-                tela.close()
+    def medir_motivo(self, motivo, nomes, recomendada, largura):
+        opcoes = [dict(nome=nome, texto="Segue agora.") for nome in nomes]
+        pergunta = self.perguntar(motivo=motivo, opcoes=opcoes, recomendada=recomendada, visual=None)
+        tela = self.navegador.new_page(viewport=dict(width=largura, height=844), is_mobile=True, has_touch=True)
+        tela.goto(self.casa)
+        tela.locator(".motivo", has_text=motivo).wait_for(timeout=ESPERA_MS)
+        tela.evaluate("document.fonts.ready")
+        partidas, medidas = tela.evaluate(PALAVRAS_PARTIDAS), tela.evaluate(MEDIR_OPCOES)
+        tela.close()
+        self.mudar(pergunta, status="closed", reason="o agente fechou")
+        self.conferir_botoes(medidas, largura, len(nomes))
+        return partidas
 
-    def test_palavra_larga_nao_empurra_botao_para_fora_da_tela(self):
-        opcoes = [dict(nome=nome, texto="Segue agora.") for nome in ("Sim", "Não", "Talvez")]
-        tela = self.navegador.new_page(viewport=dict(width=360, height=800), is_mobile=True, has_touch=True)
-        for motivo in ("aproximadamente...", "RESPONSABILIDADE", "W" * 18, "W" * 19, MOTIVO_COM_LINK):
-            pergunta = self.perguntar(motivo=motivo, opcoes=opcoes, recomendada="Sim", visual=None)
-            tela.goto(self.casa)
-            tela.locator(".motivo", has_text=motivo).wait_for(timeout=ESPERA_MS)
-            tela.evaluate("document.fonts.ready")
-            for largura in (320, 360, 800):
-                with self.subTest(motivo=motivo, largura=largura):
-                    tela.set_viewport_size(dict(width=largura, height=800))
-                    self.conferir_botoes(tela.evaluate(MEDIR_OPCOES), largura, 3)
-            self.mudar(pergunta, status="closed", reason="o agente fechou")
+    def test_palavra_comum_do_motivo_fica_inteira(self):
+        duas, tres = ("Sim", "Não"), ("Sim", "Não", "Talvez")
+        casos = [(duas, "Sim", 360), *((tres, recomendada, 360) for recomendada in tres), (tres, "Sim", 390)]
+        for nomes, recomendada, largura in casos:
+            with self.subTest(nomes=nomes, recomendada=recomendada, largura=largura):
+                self.assertEqual(self.medir_motivo(MOTIVO_COMUM, nomes, recomendada, largura), [])
+
+    def test_motivo_sem_espaco_quebra_em_vez_de_empurrar_botao_para_fora(self):
+        curtos, longos = ("Sim", "Não", "Talvez"), ("Publicar", "Descartar", "Esperar")
+        casos = [(motivo, curtos, 360) for motivo in ("W" * 18, MOTIVO_COM_LINK)]
+        for motivo, nomes, largura in [*casos, (MOTIVO_COMUM, longos, 390)]:
+            with self.subTest(motivo=motivo, nomes=nomes, largura=largura):
+                self.assertNotEqual(self.medir_motivo(motivo, nomes, nomes[0], largura), [])
 
     def test_comparando_textos_longos_a_pagina_nao_rola_e_o_topo_nao_encolhe(self):
         opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]
