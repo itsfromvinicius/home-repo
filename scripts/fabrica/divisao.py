@@ -124,7 +124,7 @@ def plano_salvo(comentarios, selo):
     if texto is None:
         return None
     if not texto.startswith(f"{PLANO}{selo} -->\n"):
-        raise Recusa("Já há uma divisão de outra versão. Como conciliar as tarefas existentes?")
+        raise FaltaDecisao("Já há uma divisão de outra versão. Como conciliar as tarefas existentes?")
     try:
         return json.loads(texto.split("\n")[1].removeprefix("<!-- ").removesuffix(" -->"))
     except ValueError as erro:

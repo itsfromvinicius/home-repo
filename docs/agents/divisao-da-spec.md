@@ -17,7 +17,7 @@ Também dá para dividir uma issue que não saiu de mapa:
 - texto com o pedido e uma seção `## Pronto quando` (ou `## Critérios de aceite`, `## Critérios de pronto`, `## Critérios`), um critério por item de lista, inclusive sob subtítulos dela; exemplo em bloco de código não conta;
 - sem pai e sem a etiqueta `wayfinder:map`: tarefa já dividida não é dividida de novo.
 
-Cada critério faz o papel da história: precisa aparecer em ao menos uma tarefa. As demais regras abaixo valem igual, inclusive a confirmação da versão pelo dono. Quando falta decisão (confirmação, pedido, critérios ou o modelo devolve `[]`), a Fábrica pergunta na issue, põe `needs-a-human` e retira a etiqueta de divisão. Responda na issue e reaplique `agent:implement-spec`; a divisão concluída retira `needs-a-human`. A issue comum não fecha sozinha com as filhas.
+Cada critério faz o papel da história: precisa aparecer em ao menos uma tarefa. As demais regras abaixo valem igual, inclusive a confirmação da versão pelo dono. Quando falta decisão (confirmação, pedido, critérios, como conciliar tarefas que já existem ou o modelo devolve `[]`), a Fábrica pergunta na issue, põe `needs-a-human` e retira a etiqueta de divisão. Responda na issue e reaplique `agent:implement-spec`; a divisão concluída retira `needs-a-human`. A issue comum não fecha sozinha com as filhas.
 
 ## Passo a passo
 

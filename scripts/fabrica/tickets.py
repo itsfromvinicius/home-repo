@@ -69,7 +69,7 @@ def processar(ambiente, cliente, evento, fase):
     plano = divisao.plano_salvo(comentarios, selo)
     if plano is None:
         if cliente.todas(f"issues/{numero}/sub_issues"):
-            raise Recusa("A spec já tem tarefas. Como conciliá-las sem repetir?")
+            raise FaltaDecisao("A spec já tem tarefas. Como conciliá-las sem repetir?")
         if fase == "preparar":
             preparar(ambiente, spec, comentarios)
             return
@@ -111,7 +111,7 @@ def rodar(ambiente, cliente, fase):
         texto = f"{erro}\n\n<!-- factory:status -->"
         exigir_sem_segredo("comentário", texto)
         cliente.pedir("POST", rota + "/comments", {"body": texto})
-        if isinstance(erro, FaltaDecisao):
+        if isinstance(erro, FaltaDecisao) and comum(evento["issue"]):
             cliente.pedir("POST", rota + "/labels", {"labels": [PESSOA]})
     if fase == "publicar":
         retirar(cliente, rota, divisao.ETIQUETA)

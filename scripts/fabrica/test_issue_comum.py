@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from scripts.fabrica import divisao, escopo_spec, tickets
 from scripts.fabrica.entrega import Recusa
-from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, LISTA, PAI, PLANO, GitHub
+from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, LISTA, PAI, PLANO, SPEC, GitHub
 from scripts.freios.registro_da_pr import grave
 
 CORPO = """## Como é hoje
@@ -121,6 +121,24 @@ class IssueComum(unittest.TestCase):
         self.assertIn("Que decisão falta?", gh.ultimo())
         self.assertEqual(gh.etiquetas(), {PESSOA})
         self.assertEqual(len(gh.recursos[LISTA]), 1)
+
+    def test_tarefas_que_ja_existem_viram_pergunta_ao_dono_so_na_issue_comum(self):
+        for corpo, esperadas in [(CORPO, {PESSOA}), (SPEC, set())]:
+            with self.subTest(esperadas=esperadas):
+                a_mao = Comum(corpo)
+                a_mao.confirmar()
+                a_mao.recursos[FILHAS].append({"number": 9})
+                self.assertIsNone(a_mao.rodar())
+                self.assertIn("A spec já tem tarefas.", a_mao.ultimo())
+                self.assertEqual(a_mao.etiquetas(), esperadas)
+                editada = Comum(corpo)
+                editada.confirmar()
+                editada.rodar()
+                editada.recursos[PAI]["title"] = "Responder já"
+                editada.confirmar()
+                self.assertIsNone(editada.rodar())
+                self.assertIn("Já há uma divisão de outra versão.", editada.ultimo())
+                self.assertEqual(editada.etiquetas(), esperadas)
 
     def test_cobertura_e_limite_de_fatias_continuam(self):
         for plano, trecho in [(PLANO[:1], "Faltou (2)"), (PLANO * 51, "no máximo 100")]:
