@@ -94,10 +94,10 @@ def assinada(cliente, numero, passkey=None):
     comentarios = cliente.todas(rota + "/comments")
     sorteio = pedido_vigente(comentarios)
     if not sorteio or not passkey["chaves"]:
-        return False
+        return None
     versao = divisao.versao(cliente.pedir("GET", rota))
     esperado = desafio(cliente.repositorio, numero, versao, sorteio)
-    return any(conferida(recibo, esperado, passkey) for recibo in recibos(comentarios))
+    return versao if any(conferida(recibo, esperado, passkey) for recibo in recibos(comentarios)) else None
 
 
 def por_comecar(tarefa, numero):
@@ -107,11 +107,18 @@ def por_comecar(tarefa, numero):
     return not estado.ESTADOS & {etiqueta["name"] for etiqueta in tarefa.get("labels") or []}
 
 
+def da_versao(tarefa, versao):
+    return divisao.FATIA.search(tarefa["body"])[2] == versao
+
+
 def iniciaveis(cliente, numero, passkey=None):
-    if not assinada(cliente, numero, passkey):
+    versao = assinada(cliente, numero, passkey)
+    if not versao:
         return []
     return [
         tarefa["number"]
         for tarefa in cliente.todas(f"issues/{numero}/sub_issues")
-        if por_comecar(tarefa, numero) and divisao.livre(cliente, tarefa["body"], tarefa["number"])
+        if por_comecar(tarefa, numero)
+        and da_versao(tarefa, versao)
+        and divisao.livre(cliente, tarefa["body"], tarefa["number"])
     ]

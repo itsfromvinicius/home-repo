@@ -135,6 +135,15 @@ class InicioAutomatico(unittest.TestCase):
         self.assertFalse(assinatura.assinada(self.gh, 2, self.passkey))
         self.assertEqual(self.iniciaveis(), [])
 
+    def test_so_inicia_tarefas_da_versao_assinada(self):
+        atual = self.gh.recursos[PAI]
+        outra = dict(atual, body=SPEC.replace("celular", "tablet"))
+        self.entregar(self.recibo(versao=divisao.versao(outra)))
+        self.gh.recursos[PAI] = outra
+        self.gh.trocar_depois(PAI, lambda recursos: recursos.update({PAI: atual}))
+        self.assertEqual(self.iniciaveis(), [])
+        self.assertIs(self.gh.recursos[PAI], atual)
+
     def test_recibos_recusados(self):
         casos = {
             "outra spec": dict(numero=9),
