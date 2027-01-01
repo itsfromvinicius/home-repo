@@ -108,6 +108,16 @@ class Espera(Esperando):
         self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
         self.assertIn("Espera o conserto #100", self.ultimo())
 
+    def test_teto_do_dia_segura_o_diagnostico_mas_nao_a_espera(self):
+        self.usadas = 20
+        self.parar_em(da_pr=False)
+        self.assertIsNone(self.escolher())
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        self.api.nova(MARCA, [investigacao.ETIQUETA])
+        self.assertIsNone(self.escolher())
+        self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+        self.assertIn("Espera o conserto #100", self.ultimo())
+
     def test_conserto_aberto_vence_o_fechado_da_mesma_causa(self):
         self.parar_em(da_pr=False)
         self.api.nova(MARCA, [investigacao.ETIQUETA], "closed")

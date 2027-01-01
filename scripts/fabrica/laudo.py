@@ -123,13 +123,12 @@ def preparar(cliente, parada, tentativa):
 
 
 def escolher(contexto):
-    if destravar.sem_vaga_no_dia(contexto):
-        return None
+    com_vaga = not destravar.sem_vaga_no_dia(contexto)
     cliente = contexto.cliente
     rota = f"issues?state=open&labels={quote(estado.ATIVA)}&sort=updated&direction=asc&per_page=100"
     for item in cliente.pedir("GET", rota):
         try:
-            if execucao := pedir_diagnostico(contexto, item["number"]):
+            if execucao := pedir_diagnostico(contexto, item["number"], com_vaga):
                 return item["number"], execucao
         except destravar.NAO_LIDA as erro:
             print(f"::warning::#{item['number']} não foi lida para diagnóstico: {erro}")
@@ -145,7 +144,7 @@ def ja_pedido(comentarios, execucao):
     return pedido
 
 
-def pedir_diagnostico(contexto, numero):
+def pedir_diagnostico(contexto, numero, com_vaga):
     cliente = contexto.cliente
     achada = parada_a_diagnosticar(cliente, numero)
     if not achada:
@@ -155,7 +154,7 @@ def pedir_diagnostico(contexto, numero):
         return None
     if ja_consertada(contexto, (parada, tentativa)):
         return None
-    if not preparar(cliente, parada, tentativa):
+    if not com_vaga or not preparar(cliente, parada, tentativa):
         return None
     corpo = {"body": f"{comentario['body']}\n{PEDIDO}"}
     cliente.pedir("PATCH", f"issues/comments/{comentario['id']}", corpo)

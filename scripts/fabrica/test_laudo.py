@@ -153,7 +153,7 @@ class Escolha(Diagnostico):
         itens = [{"number": 3}, {"number": 5}, {"number": 7}]
         erros = {3: ValueError("log ilegível"), 5: None, 7: "55:1"}
 
-        def pedir(_cliente, numero):
+        def pedir(_contexto, numero, _com_vaga):
             if isinstance(erros[numero], Exception):
                 raise erros[numero]
             return erros[numero]
