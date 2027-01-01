@@ -76,21 +76,21 @@ def pendentes(prs):
     return sum(bool(etiquetas(pr) & TRABALHO_DE_PR) for pr in prs)
 
 
-def a_espera_de_execucao(prs):
-    pedidas = {IMPLEMENTAR, "agent:review"}
+def a_espera_de_execucao(prs, conserto_ligado):
+    pedidas = {IMPLEMENTAR, "agent:review"} if conserto_ligado else {"agent:review"}
     return sum(bool(marcas & pedidas) and not marcas & (PARADAS | {ATIVA}) for marcas in map(etiquetas, prs))
 
 
 def sobra_do_dia(cliente, ambiente, prs, lugares):
-    reservadas = a_espera_de_execucao(prs) if ambiente.get("FABRICA_REVISAO") == porteiro.LIGADA else 0
+    reservadas = a_espera_de_execucao(prs, ambiente.get("FABRICA_REVISAO") == porteiro.LIGADA)
     teto = porteiro.numero_do_teto(ambiente.get("FABRICA_TETO"))
     usadas = entrada.execucoes_de_hoje(cliente.repositorio, True, teto, lugares + reservadas)
     return teto - usadas - reservadas
 
 
-def capacidade(restam, do_dia=None):
+def capacidade(restam, do_dia):
     lugares = max(0, min(restam.values()))
-    if do_dia and lugares:
+    if lugares:
         restam = restam | {"teto do dia": do_dia(lugares)}
         lugares = max(0, min(restam.values()))
     return lugares, " e ".join(nome for nome, resta in restam.items() if resta <= 0)
@@ -302,7 +302,7 @@ def main(ambiente, comando):
     prs = prs_abertas(cliente, ambiente["BASE_REF"])
     fila = achado.descartar(cliente, escrita, pedidos(cliente, prs, ativas))
     implementacoes = sum(ocupa_vaga(cliente, n) for n in ativas) if fila else 0
-    do_dia = functools.partial(sobra_do_dia, cliente, ambiente, prs) if numero is None else None
+    do_dia = functools.partial(sobra_do_dia, cliente, ambiente, prs)
     lugares, fechou = capacidade(sobras(implementacoes, pendentes(prs)), do_dia) if fila else (0, "")
     livres_agora = livres(cliente, fila, lugares)
     motivo = f" Fila fechada pelo {fechou}." if fechou else ""

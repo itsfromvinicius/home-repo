@@ -77,7 +77,8 @@ class LimiteQueFecha(unittest.TestCase):
 
     def test_limite_estourado_nunca_vira_vaga_negativa(self):
         self.assertIn(" 0 vagas", self.promover([], 7))
-        self.assertIn("fechada pelo limite de 5 implementações.", self.promover([], 7))
+        self.assertIn("fechada pelo limite de 5 implementações.", self.promover([], 7, usadas=25))
+        self.contar.assert_not_called()
         self.assertIn(" 0 vagas", self.promover([], 0, usadas=25))
 
     def test_com_uma_vaga_a_fila_nao_se_diz_fechada(self):
@@ -117,10 +118,13 @@ class LimiteQueFecha(unittest.TestCase):
         self.assertIn("0 vagas", linha)
         self.assertIn("fechada pelo teto do dia.", linha)
 
-    def test_pr_rodando_parada_ou_sem_revisao_ligada_nao_reserva_o_teto(self):
+    def test_pr_rodando_ou_parada_nao_reserva_o_teto(self):
         prs = [issue(fila.ATIVA), issue("agent:review", "agent:blocked"), issue("agent:review", "needs-a-human")]
         self.assertIn("2 vagas", self.promover(prs, 0, usadas=18))
-        self.assertIn("2 vagas", self.promover([issue("agent:review")], 0, usadas=18, revisao=""))
+
+    def test_conserto_desligado_so_reserva_o_teto_para_a_revisao(self):
+        self.assertIn(" 1 vagas", self.promover([issue("agent:review")], 0, usadas=18, revisao=""))
+        self.assertIn(" 2 vagas", self.promover([issue(fila.IMPLEMENTAR)], 0, usadas=18, revisao=""))
 
 
 class Pedidos(unittest.TestCase):
@@ -258,6 +262,16 @@ class Transicoes(unittest.TestCase):
 
 
 class EntradaDaFila(unittest.TestCase):
+    def setUp(self):
+        self.hoje = self.enterContext(mock.patch.object(fila.entrada, "execucoes_de_hoje", return_value=0))
+
+    def test_issue_etiquetada_direto_nao_toma_a_ultima_execucao_da_pr(self):
+        revisao = [issue("agent:review")]
+        for usadas, prs, admite in ((18, revisao, True), (19, revisao, False), (19, [], True), (20, [], False)):
+            with self.subTest(usadas=usadas, prs=len(prs)):
+                self.hoje.return_value = usadas
+                self.assertEqual(admite, self.admitir_com([prs], [{}], FABRICA_TETO="20"))
+
     def admitir_com(self, prs, ativas, **chaves):
         leitura, escrita = mock.Mock(), mock.Mock()
         leitura.pedir.return_value = issue(fila.IMPLEMENTAR)
