@@ -5,6 +5,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import textwrap
 from dataclasses import asdict, dataclass
 
 MODOS_COMUNS = {"100644", "100755"}
@@ -125,6 +126,15 @@ def _citados(texto, indice):
     return alvos
 
 
+def _codigo_no_texto(texto):
+    if "import " not in texto:
+        return None
+    try:
+        return ast.parse(textwrap.dedent(texto))
+    except (SyntaxError, ValueError):
+        return None
+
+
 def _referencias(arquivo, arvore, indice):
     pasta = posixpath.dirname(arquivo)
     alvos, dinamico = set(), False
@@ -136,6 +146,9 @@ def _referencias(arquivo, arvore, indice):
             dinamico = dinamico or _carga_sem_nome_fixo(no)
         elif isinstance(no, ast.Constant) and isinstance(no.value, str):
             alvos |= _citados(no.value, indice)
+            if codigo := _codigo_no_texto(no.value):
+                citados, carrega = _referencias(arquivo, codigo, indice)
+                alvos, dinamico = alvos | citados, dinamico or carrega
     return alvos, dinamico
 
 

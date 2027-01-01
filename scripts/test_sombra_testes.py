@@ -183,6 +183,19 @@ class Selecao(Repositorio):
         resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
         self.assertEqual(resultado.testes, ["scripts/test_meio.py", "scripts/test_ponte.py"])
 
+    def test_codigo_dentro_de_texto(self):
+        self.base = self.commit(
+            {
+                "scripts/test_codigo.py": 'CODIGO = """\n    from scripts import folha\n    """\n',
+                "scripts/test_carrega.py": 'CODIGO = "import x; x.import_module(NOME)"\n',
+                "scripts/test_prosa.py": 'TEXTO = "import folha para o teste"\n',
+            }
+        )
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(
+            resultado.testes, ["scripts/test_carrega.py", "scripts/test_codigo.py", "scripts/test_meio.py"]
+        )
+
 
 class Completa(Repositorio):
     def test_renome(self):
