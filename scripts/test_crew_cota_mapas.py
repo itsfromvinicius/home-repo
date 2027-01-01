@@ -41,6 +41,12 @@ class CotaDosMapas(FrentesCase):
         self.assertEqual("closed", MAPA["state"])
         self.assertEqual({"antes": 10}, self.usos("Test#26"))
 
+    def test_basta_uma_filha_aberta_ou_uma_spec_aberta_para_o_mapa_seguir(self):
+        mapa = dict(aberta=False, continuacoes=[], filhas=[dict(aberta=False), dict(aberta=True)])
+        self.assertTrue(self.mapas.em_andamento(mapa))
+        self.assertTrue(self.mapas.em_andamento(dict(mapa, continuacoes=[dict(numero=1)], filhas=[])))
+        self.assertFalse(self.mapas.em_andamento(dict(mapa, filhas=[dict(aberta=False)])))
+
     def test_mapa_que_ja_chegou_fechado_e_frente_sem_mapa_ficam_de_fora(self):
         self.rodar(10)
         self.assertEqual({}, self.usos("Test#%d" % MAPA_VELHO["number"]))
@@ -67,11 +73,13 @@ class CotaDosMapas(FrentesCase):
             "a#2": dict(antes=leitura(5), depois=leitura(12)),
             "a#3": dict(antes=leitura(11)),
             "a#4": dict(antes=leitura(25)),
+            "a#5": dict(antes=leitura(8), depois=leitura(10)),
+            "a#6": dict(antes=leitura(20)),
         }
         with open(self.mapas.arquivo(), "w", encoding="utf-8") as f:
             json.dump(registro, f)
-        dia = lambda n: datetime.datetime(2026, 12, n, tzinfo=datetime.timezone.utc)
-        self.assertEqual(["a#2", "a#3"], list(self.mapas.no_periodo(dia(10), dia(20))))
+        dia = lambda n: datetime.datetime(2026, 12, n, 10, tzinfo=datetime.timezone.utc)
+        self.assertEqual(["a#2", "a#3", "a#5", "a#6"], list(self.mapas.no_periodo(dia(10), dia(20))))
 
     def test_a_rodada_do_vigia_anota(self):
         self.gravar("_cota.json", dict(at=datetime.datetime.now(datetime.timezone.utc).isoformat(), janelas={}))
