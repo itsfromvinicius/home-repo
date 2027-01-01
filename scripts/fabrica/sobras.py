@@ -9,27 +9,37 @@ def apagados(base):
     partes = git("diff", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=D", "-z", base, "HEAD").split("\0")[:-1]
     for dados, caminho in batched(partes, 2):
         modo, _, blob, *_ = dados[1:].split()
-        if modo.startswith("100"):
-            yield caminho, blob
+        if modo.startswith(("100", "120")):
+            yield caminho, blob, modo
 
 
 def passa_por_link_simbolico(caminho):
-    return os.path.realpath(caminho) != os.path.join(os.path.realpath("."), caminho)
+    pasta = os.path.dirname(caminho)
+    return os.path.realpath(pasta) != os.path.normpath(os.path.join(os.path.realpath("."), pasta))
 
 
-def sobra_intacta(caminho, blob):
-    if passa_por_link_simbolico(caminho) or not os.path.isfile(caminho):
+def igual_ao_apagado(caminho, blob, modo):
+    if modo == "120000":
+        return os.path.islink(caminho) and os.readlink(caminho) == git("cat-file", "blob", blob)
+    if os.path.islink(caminho):
+        return False
+    return os.path.isfile(caminho) and git("hash-object", "--no-filters", "--", caminho).strip() == blob
+
+
+def sobra_intacta(caminho, blob, modo):
+    if passa_por_link_simbolico(caminho):
         return False
     if git("--literal-pathspecs", "ls-files", "-z", "--", caminho):
         return False
-    return git("hash-object", "--no-filters", "--", caminho).strip() == blob
+    return igual_ao_apagado(caminho, blob, modo)
 
 
 def limpar(base):
-    for caminho, blob in apagados(base):
-        if sobra_intacta(caminho, blob):
+    for caminho, blob, modo in apagados(base):
+        if sobra_intacta(caminho, blob, modo):
             os.remove(caminho)
 
 
 if __name__ == "__main__":
-    limpar(sys.argv[1])
+    for origem in sys.argv[1:]:
+        limpar(origem)

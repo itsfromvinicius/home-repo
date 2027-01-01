@@ -1,14 +1,16 @@
 from typing import NamedTuple
 from collections.abc import Callable
 
-from scripts.fabrica import entrada, estado, laco, porteiro
+from scripts.fabrica import entrada, espera_sim, estado, laco, porteiro
 from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
     com_veredito,
+    de_seguranca,
     decidir,
     falta_da_prova_no_head,
     grave,
+    ler_registro,
     pr_lida,
     veredito_que_reprova,
 )
@@ -40,10 +42,16 @@ class Aviso(NamedTuple):
     tambem: str = ""
     libera: str = ""
     gravado: bool = False
+    espera: str = ""
 
 
 CONFIRA = "Veja a causa no comentário da execução; se não houver, confira o log e encaminhe o conserto."
 FALHA = Aviso("a execução falhou", "chief", CONFIRA)
+FALHA_RESERVADA = Aviso(
+    "o conserto parou e o parecer traz achado de segurança, cujo detalhe não é publicado",
+    "chief",
+    "Ache o ponto lendo o diff e conserte à mão no ramo, sem publicar o detalhe.",
+)
 ACOES = {
     "teto de rodadas": "Leia o último parecer e conserte à mão no ramo; o robô não abre outra rodada.",
     "o registro de revisão diz Exige pessoa": "Leve a pergunta do parecer ao dono e registre a resposta neste commit.",
@@ -182,7 +190,8 @@ def comentar(alvo, aviso, tecnica=False, recibo=None):
         prefixo = f"<!-- agent:update-branch {alvo.head} "
         recibo = next((l for l in item["body"].splitlines() if l.startswith(prefixo)), None)
     tecnica = tecnica or (item and item["body"].endswith(marca_tecnica(alvo)) and aviso.etiqueta == BLOQUEIO)
-    marcas = (recibo, aviso.gravado and marca_do_motivo(alvo), tecnica and marca_tecnica(alvo))
+    espera = aviso.espera and espera_sim.marca(alvo.head, aviso.espera)
+    marcas = (recibo, aviso.gravado and marca_do_motivo(alvo), espera, tecnica and marca_tecnica(alvo))
     texto += "".join(f"\n\n{marca}" for marca in marcas if marca)
     if not item:
         alvo.cliente.pedir("POST", f"issues/{alvo.numero}/comments", {"body": texto})
@@ -195,10 +204,17 @@ def marca_do_motivo(alvo):
 
 
 def motivo_gravado(alvo, pr):
-    if BLOQUEIO not in {item["name"] for item in pr["labels"]}:
+    nomes, anterior = {item["name"] for item in pr["labels"]}, comentario(alvo)
+    if not anterior or nomes.isdisjoint(PARADAS):
         return False
-    anterior = comentario(alvo)
-    return bool(anterior) and marca_do_motivo(alvo) in anterior["body"]
+    if BLOQUEIO not in nomes:
+        return bool(espera_sim.MARCA.search(anterior["body"]))
+    return marca_do_motivo(alvo) in anterior["body"]
+
+
+def falha_da_execucao(dados):
+    lidos = (r for r in dados["registros"] if veredito_que_reprova(com_veredito([r]), dados["head"]))
+    return FALHA_RESERVADA if any(de_seguranca(um) for r in lidos for um in ler_registro(r)[1]) else FALHA
 
 
 def anotar_checks(alvo):
@@ -224,7 +240,7 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
     if {item["name"] for item in pr["labels"]} & laco.OCUPADA:
         return
     if etiqueta == PESSOA:
-        aviso = Aviso("espera decisão", "dono", motivo, PESSOA)
+        aviso = Aviso("espera decisão", "dono", motivo, PESSOA, espera=espera_sim.SO_O_SIM)
     else:
         aviso = Aviso(motivo, "chief", acao_de(motivo))
     estado.na_pr(exigir, pr, etiqueta, motivo=aviso.motivo)
@@ -240,7 +256,7 @@ def explicar(alvo, pr, falha):
     dados = ler_pr(cliente, numero)
     if dados["head"] != head or dados["etiquetas"] != {item["name"] for item in pr["labels"]}:
         return
-    aviso = FALHA if falha else diagnostico(alvo, pr, dados)
+    aviso = falha_da_execucao(dados) if falha else diagnostico(alvo, pr, dados)
     atual = cliente.pedir("GET", f"pulls/{numero}")
     campos = ("state", "draft", "base", "head", "user", "labels", "body", "mergeable", "mergeable_state")
     if atual["head"]["sha"] == head and all(atual.get(k) == pr.get(k) for k in campos):

@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/conserto.py",
+    "codigo": "if de_seguranca(achado) and achado.perigo < PEDE_REVISAO:",
+    "mutacao": "if de_seguranca(achado) and achado.perigo != PEDE_REVISAO:",
+    "motivo": "ler_registro só aceita Perigo de 1 a 5; com o limite em 5, menor e diferente dão o mesmo resultado."
+  }
+]

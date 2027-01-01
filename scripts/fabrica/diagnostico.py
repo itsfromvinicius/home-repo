@@ -426,11 +426,15 @@ def pedido_no_corpo(dados):
         return "o corpo da PR diz Exige pessoa: sim"
 
 
-def espera_pessoa(dados):
+def espera_pessoa(dados, cliente=None, pr=None):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
     registros, head, nomes = dados["registros"], dados["head"], dados.get("arquivos", ())
-    return laco.pergunta(dados) or pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
+    if pergunta := laco.pergunta(dados):
+        return pergunta
+    if cliente and travas.conserta_antes_do_sim(cliente, pr, dados):
+        return None
+    return pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
 
 
 def parada_conhecida(cliente, pr, dados):
@@ -446,7 +450,7 @@ def parada_conhecida(cliente, pr, dados):
 def diagnosticar_parada(cliente, numero):
     pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
     achado = parada_conhecida(cliente, pr, dados)
-    if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados)):
+    if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados, cliente, pr)):
         return Diagnostico(DECISAO, "pergunta-na-pr", pedido)
     return achado
 
