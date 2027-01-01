@@ -181,10 +181,12 @@ def soltar_substituida(cliente, evento, env):
 def concluir_execucao(cliente, evento, env):
     if encerrada_com_bloqueio(cliente, evento, env["IDENTIDADE"], env["PONTA"]):
         print(f"Reserva já encerrada com {estado.BLOQUEIO} nesta execução; nada a soltar.")
+        revincular(cliente, evento, env)
         return
     if soltar_substituida(cliente, evento, env):
         return
     pr = vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
+    revincular(cliente, evento, env)
     if env["FAILED"] == "true" and env["PONTA"] == evento["pull_request"]["head"]["sha"]:
         falhou(env, pr)
     else:
@@ -196,7 +198,7 @@ def revincular(cliente, evento, env):
         return
     try:
         entrega.revincular(cliente, evento["pull_request"]["number"], env["GITHUB_RUN_ID"], env["PONTA"])
-    except ErroDoGitHub as erro:
+    except (ErroDoGitHub, OSError) as erro:
         print(f"::warning::não recalculei o vínculo da PR com a issue: {erro}")
 
 
@@ -209,7 +211,6 @@ def depois_da_reserva(evento, env, etapa):
         evento["pull_request"]["draft"] = False
     if "fim" in etapa:
         concluir_execucao(cliente, evento, env)
-        revincular(cliente, evento, env)
     else:
         vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
 

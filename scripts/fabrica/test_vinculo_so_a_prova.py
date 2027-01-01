@@ -224,23 +224,32 @@ class Recalculo(unittest.TestCase):
 
 
 class NoFimDaExecucao(unittest.TestCase):
-    def terminar(self, falhou="false", erro=None):
-        env = {"LIBERAR": "success", "FAILED": falhou, "GITHUB_RUN_ID": "22", "PONTA": HEAD}
+    def terminar(self, falhou="false", erro=None, bloqueada=False):
+        env = {"LIBERAR": "success", "FAILED": falhou, "GITHUB_RUN_ID": "22", "PONTA": HEAD, "IDENTIDADE": "77"}
+        evento = {"pull_request": {"number": 9, "head": {"sha": "a" * 40}}}
         gh = GitHub(publicado(DA_1629), comentario(PROVA))
         if erro:
             gh.todas = mock.Mock(side_effect=erro)
-        with mock.patch.object(reserva_pr, "Cliente", return_value=gh):
-            with mock.patch.object(reserva_pr, "concluir_execucao") as concluir:
-                reserva_pr.depois_da_reserva({"pull_request": {"number": 9}}, env, ["vigiar", "fim"])
-        concluir.assert_called_once()
+        with (
+            mock.patch.object(reserva_pr, "Cliente", return_value=gh),
+            mock.patch.object(reserva_pr, "encerrada_com_bloqueio", return_value=bloqueada),
+            mock.patch.object(reserva_pr, "vigiar", return_value=gh.pr),
+            mock.patch.object(reserva_pr.estado, "soltar", side_effect=lambda *_: gh.escritas.append("soltou")),
+        ):
+            reserva_pr.depois_da_reserva(evento, env, ["vigiar", "fim"])
         return gh.escritas
 
-    def test_recalcula_so_quando_a_execucao_deu_certo(self):
-        self.assertEqual(["pulls/9"], self.terminar())
-        self.assertEqual([], self.terminar(falhou="true"))
+    def test_recalcula_antes_de_soltar_e_so_quando_a_execucao_deu_certo(self):
+        self.assertEqual(["pulls/9", "soltou"], self.terminar())
+        self.assertEqual(["soltou"], self.terminar(falhou="true"))
+
+    def test_recalcula_tambem_na_pr_que_a_execucao_bloqueou(self):
+        self.assertEqual(["pulls/9"], self.terminar(bloqueada=True))
 
     def test_falha_do_github_nao_derruba_o_fim(self):
-        self.assertEqual([], self.terminar(erro=ErroDoGitHub("fora")))
+        for erro in (ErroDoGitHub("fora"), TimeoutError("lento")):
+            with self.subTest(erro=erro):
+                self.assertEqual(["soltou"], self.terminar(erro=erro))
 
 
 if __name__ == "__main__":
