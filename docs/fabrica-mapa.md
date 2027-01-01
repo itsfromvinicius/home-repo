@@ -213,7 +213,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-As etiquetas explore, triage, research, prototype e benchmark entram por um fluxo só, o `agent-etiqueta`. Outra etiqueta não inicia etapa. Spec e implement-spec continuam em fluxos próprios.
+As etiquetas explore, triage, research, prototype e benchmark entram por um fluxo só, o `agent-etiqueta`. Outra etiqueta não inicia etapa. Spec e implement-spec continuam em fluxos próprios: cada uma tem permissões e fila por issue próprias, e o fluxo único teria de somar as permissões de todas.
 
 `agent:implement-spec` aceita a spec nascida de um mapa e a issue comum do dono ou da conta da Fábrica, com pedido e critérios de pronto. Nos dois casos o dono confirma a versão antes. Na issue comum, se falta decisão, a Fábrica pergunta nela e põe `needs-a-human`. Ver [a divisão](agents/divisao-da-spec.md).
 
