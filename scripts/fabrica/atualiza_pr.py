@@ -55,7 +55,7 @@ class GitHub:
     def espera(self, pr):
         rotas = (f"{self.raiz}/issues/{pr['number']}/{nome}?per_page=100" for nome in ("comments", "events"))
         lidos = [[item for pagina in api("--paginate", "--slurp", rota) for item in pagina] for rota in rotas]
-        return espera_sim.posta_pela_fabrica(etiquetas(pr), *lidos)
+        return espera_sim.solta_no_conflito(espera_sim.posta_pela_fabrica(etiquetas(pr), *lidos))
 
     def clean_registrado(self, pr):
         numero = pr["number"]

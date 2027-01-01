@@ -252,6 +252,28 @@ class SobrasDoAgente(unittest.TestCase):
                 self.limpar()
                 self.assertTrue((self.repo / VELHO).exists())
 
+    def test_link_que_o_robo_mudou_fica(self):
+        atalho = self.repo / "scripts/atalho"
+        atalho.symlink_to("velho.py")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "atalho")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "-q", "--cached", "scripts/atalho")
+        self.git("commit", "-qm", "tira")
+        for destino in ("aaa.py", "zzz.py"):
+            with self.subTest(destino):
+                atalho.unlink()
+                atalho.symlink_to(destino)
+                self.limpar()
+                self.assertTrue(atalho.is_symlink())
+
+    def test_pasta_trocada_por_link_que_ordena_antes_ou_depois(self):
+        for destino in ("aaa", "zzz"):
+            with self.subTest(destino), contextlib.chdir(self.repo):
+                (self.repo / destino).mkdir()
+                (self.repo / f"m-{destino}").symlink_to(destino)
+                self.assertTrue(sobras.passa_por_link_simbolico(f"m-{destino}/x.py"))
+
     def test_link_para_destino_que_ordena_depois_nao_e_seguido(self):
         self.apagar()
         alvo = self.temp / "zzz"

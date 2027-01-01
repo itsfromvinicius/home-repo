@@ -34,6 +34,10 @@ def posta_pela_fabrica(etiquetas, comentarios, eventos):
     return achada if distancia <= timedelta(minutes=1) else None
 
 
+def solta_no_conflito(achada):
+    return bool(achada) and achada[3] == SIM_OU_COMMIT
+
+
 def resolvida(achada, dados):
     if achada[3] == SIM_OU_COMMIT and achada[1] != dados["head"]:
         return True

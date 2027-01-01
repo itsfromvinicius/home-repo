@@ -92,6 +92,9 @@ body:has(.ampliada) header { position: fixed; z-index: 41; inset: 0 0 auto; padd
   body:has(.de-comparar) { height: 100dvh; }
   .comparar, .palco { flex: 1; }
   .palco { grid-template-rows: minmax(0, 1fr); }
+  body:has(.de-comparar) header { flex-shrink: 0; }
+  main.de-comparar, .de-comparar .comparar:not(.ampliada) { min-height: min-content; }
+  .de-comparar .comparar:not(.ampliada) .janela { contain: size; }
   .de-comparar .comparar:not(.ampliada) .palco { min-height: 120px; max-height: 42dvh; }
   .janela { height: 100%; }
   .tipo-texto .janela { overflow: hidden auto; }

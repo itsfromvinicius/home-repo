@@ -98,7 +98,7 @@ class Base(unittest.TestCase):
         for alvo, nome, troca in (
             (d, "ler", lambda numero, vez: (numero, vez)),
             (d, "diagnosticar", lambda lida: self.assertEqual((55, 1), lida) or self.achado),
-            (d, "espera_pessoa", lambda dados: self.pergunta),
+            (d, "espera_pessoa", lambda *_: self.pergunta),
             (destravar, "ler_pr", lambda *a: self.dados),
             (entrada, "teto_da_pr", teto),
             (entrada, "paginas", lambda rota: self.prs),

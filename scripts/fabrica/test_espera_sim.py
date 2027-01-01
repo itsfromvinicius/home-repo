@@ -4,8 +4,10 @@ from unittest import mock
 
 from scripts.fabrica import test_rigor as base
 from scripts.fabrica import espera_sim, estado, passo, travas
-from scripts.fabrica.test_passo import HEAD, VELHO
+from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
+from scripts.fabrica.test_pergunta_ao_dono import parecer
 from scripts.fabrica.test_rigor import ARMA, COMUM, Protegida, com_sim, oficial
+from scripts.freios.github_api import corpos_em_ordem
 
 TRAVA = "scripts/fabrica/travas.py"
 
@@ -78,6 +80,90 @@ class Espera(unittest.TestCase):
         self.assertEqual({estado.ATIVA}, self.nomes())
         self.sem_sim()
         estado.reservar_conflito(self.gh, self.api.pr)
+        self.assertEqual({estado.PESSOA}, self.nomes())
+
+    def test_commit_novo_mantem_a_pergunta_ao_dono(self):
+        self.api = Protegida(COMUM)
+        self.api.revisoes = [parecer(HEAD, "sim", 1)]
+        self.rodar(self.api)
+        self.assertEqual({estado.PESSOA}, self.nomes())
+        self.api.pr["head"]["sha"] = VELHO
+        self.api.revisoes = [oficial(2, head=VELHO)]
+        self.assertFalse(espera_sim.soltar(self.api, self.api.pr, self.gh))
+        self.assertEqual({estado.PESSOA}, self.nomes())
+
+    def test_bloqueio_junto_da_espera_nao_solta_nada(self):
+        self.sem_sim()
+        self.api.revisoes.append(com_sim())
+        conversa = self.api.comentarios
+        self.assertTrue(espera_sim.posta_pela_fabrica({estado.PESSOA}, conversa, self.api.eventos))
+        juntas = {estado.PESSOA, estado.BLOQUEIO}
+        self.assertIsNone(espera_sim.posta_pela_fabrica(juntas, conversa, self.api.eventos))
+
+    def espera(self):
+        return espera_sim.posta_pela_fabrica({estado.PESSOA}, self.api.comentarios, self.api.eventos)
+
+    def test_marca_escrita_por_outra_conta_nao_solta_nada(self):
+        self.sem_sim()
+        self.api.comentarios.append({"body": None, "user": {"login": espera_sim.BOT}})
+        self.assertTrue(self.espera())
+        for conta in ("ana", "zeca"):
+            with self.subTest(conta):
+                for um in self.api.comentarios:
+                    um["user"] = {"login": conta}
+                self.assertIsNone(self.espera())
+
+    def test_so_o_ultimo_evento_desta_etiqueta_diz_quem_a_pos(self):
+        self.sem_sim()
+        depois = datetime.now(timezone.utc) + timedelta(seconds=90)
+        for nome in ("agent:review", "x:outra"):
+            self.posta(nome, depois)
+        solta = {"event": "unlabeled", "label": {"name": estado.PESSOA}, "created_at": depois.isoformat()}
+        self.api.eventos += [solta, {"event": "assigned", "created_at": depois.isoformat()}]
+        self.assertTrue(self.espera())
+        self.posta(estado.PESSOA, depois)
+        self.assertIsNone(self.espera())
+
+    def test_outro_head_solta_a_espera_de_trava_em_qualquer_ordem(self):
+        for antigo, novo in ((HEAD, VELHO), (VELHO, HEAD)):
+            with self.subTest(novo):
+                achada = espera_sim.MARCA.search(espera_sim.marca(antigo, espera_sim.SIM_OU_COMMIT))
+                self.assertTrue(espera_sim.resolvida(achada, {"head": novo}))
+
+    def test_sim_anterior_a_ultima_revisao_nao_responde_porta_sem_volta(self):
+        corpo = Protegida(COMUM).pr["body"].replace("two-way", "one-way")
+        registros = corpos_em_ordem([com_sim(), oficial(2)])
+        dados = {"head": HEAD, "corpo": corpo, "registros": registros, "arquivos": [COMUM]}
+        achada = espera_sim.MARCA.search(espera_sim.marca(HEAD, espera_sim.SO_O_SIM))
+        self.assertFalse(espera_sim.resolvida(achada, dados))
+        self.assertTrue(espera_sim.resolvida(achada, dict(dados, corpo=corpo.replace("one-way", "two-way"))))
+
+    def test_pedido_de_sim_usa_a_frase_do_ultimo_conserto(self):
+        marca = "<!-- fabrica:sim-do-conserto instrucao=nao -->\nO que muda: {}\n"
+        registros = corpos_em_ordem(
+            [
+                {"id": n, "user": {"login": "d"}, "author_association": "OWNER", "body": marca.format(dito)}
+                for n, dito in enumerate(("aperta: velha", "afrouxa: nova"))
+            ]
+        )
+        self.assertEqual("afrouxa: nova", travas.o_que_muda({"registros": registros, "corpo": ""}))
+
+    def test_achado_em_arquivo_comum_vai_ao_robo_antes_do_dono(self):
+        self.api = Protegida("scripts/x.py")
+        self.api.revisoes = [oficial(achado=ACHADO, pessoa="sim")]
+        self.rodar(self.api)
+        self.assertEqual({"agent:implement"}, self.nomes())
+        self.assertEqual([], self.api.comentarios)
+
+    def test_achado_em_arquivo_protegido_com_sim_fica_com_o_chefe(self):
+        self.sem_sim(COMUM, achado=ACHADO, pessoa="sim")
+        self.assertEqual({estado.BLOQUEIO}, self.nomes())
+        self.assertNotIn(espera_sim.LIBERA, self.parada(self.api))
+
+    def test_depois_do_conserto_o_sim_continua_exigido(self):
+        self.api = Protegida("scripts/x.py")
+        self.api.revisoes = [oficial(head=VELHO, achado=ACHADO, pessoa="sim"), oficial(2)]
+        self.assertNotIn(ARMA, self.rodar(self.api))
         self.assertEqual({estado.PESSOA}, self.nomes())
 
     def test_seguranca_sem_conserto_nao_pede_outra_revisao(self):

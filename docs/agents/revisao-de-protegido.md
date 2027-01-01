@@ -13,7 +13,7 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 |---|---|
 | FINDINGS com arquivo de `DA_FABRICA`, achado que o robô alcança | pede `agent:implement`, mesmo com `Exige pessoa: sim`; segue em "Liberação do conserto" |
 | FINDINGS com arquivo de `DA_FABRICA`, achado que o robô não alcança | `agent:blocked` com o motivo; quem resolve é o chief (`travas.sem_robo`, #1321) |
-| FINDINGS fora de `DA_FABRICA` | pede `agent:implement`; segue em "Liberação do conserto" |
+| FINDINGS fora de `DA_FABRICA` | pede `agent:implement`, mesmo com `Exige pessoa: sim` se nenhum arquivo é protegido; segue em "Liberação do conserto" |
 | Exige pessoa: sim ou dúvida, sem `Sim do dono`, nos demais casos | `agent:blocked` com o motivo; quem age é o chief. CLEAN a que só falta o sim ganha `needs-a-human` |
 | CLEAN | mescla se todas as travas abaixo passarem |
 
@@ -42,7 +42,8 @@ Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o c
 | CLEAN, faltando só `Sim do dono` | posta pela Fábrica, no lugar de `agent:blocked` |
 | `Sim do dono` na revisão oficial do head | retirada pela Fábrica; a PR segue para a mescla |
 | head novo, em espera causada por trava | retirada pela Fábrica |
-| conflito com a main | trocada por `agent:in-progress` até resolver |
+| conflito, marca `commit` (trava) | trocada por `agent:in-progress` até resolver |
+| conflito, marca `sim` (produto ou `Exige pessoa`) | mantida: `espera_sim.solta_no_conflito` |
 | posta por pessoa | mantida (`espera_sim.py`) |
 
 ### Liberação do conserto

@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/travas.py",
+    "codigo": "pelo_robo = any(achado[1] == \"sim\" for achado in do_conserto(dados[\"registros\"]))",
+    "mutacao": "pelo_robo = any(achado[1] >= \"sim\" for achado in do_conserto(dados[\"registros\"]))",
+    "motivo": "A expressão regular só aceita sim ou nao, e nao vem antes de sim na ordem alfabética."
+  }
+]
