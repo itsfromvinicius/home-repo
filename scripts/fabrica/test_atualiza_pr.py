@@ -1,5 +1,6 @@
 import os
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -198,6 +199,14 @@ class AtualizaTest(AtualizaLocal):
         with self.assertRaises(arvore.RamoAndou):
             arvore.empurrar((self.url, "ramo-1"), head, novo, "credencial-sintetica")
 
+    def test_push_do_atualizador_leva_a_credencial(self):
+        self.abrir(1, estado="DIRTY")
+        self.principal()
+        with patch.object(arvore, "rodar", wraps=arvore.rodar) as rodar:
+            self.assertEqual(len(self.rodada()), 1)
+        envio = next(c.args for c in rodar.call_args_list if "push" in c.args)
+        self.assertIn(arvore.autorizacao("credencial-sintetica")[1], envio)
+
     def test_push_trava_o_sha_anunciado_depois_da_primeira_leitura(self):
         head = self.abrir(1)
         base = self.principal()
@@ -256,7 +265,7 @@ class AtualizaTest(AtualizaLocal):
             arvore.conferir(head, base, arvore.merge_limpo(head, base))
 
     def test_commit_recem_feito_anda_sem_espera_e_falha_repetida_nao(self):
-        recente = self.abrir(1, data="2026-12-28T11:59:00+00:00", estado="DIRTY")
+        recente = self.abrir(1, data=datetime.now(timezone.utc).isoformat(timespec="seconds"), estado="DIRTY")
         falhou = self.abrir(2, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
         base = self.principal("compartilhado.txt")
         self.cliente.prs[2]["falhou"] = (falhou, base)
