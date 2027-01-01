@@ -29,6 +29,17 @@ MEDIR_OPCOES = """() => ({
         };
     }),
 })"""
+MOTIVO_COMUM = "mantém compatibilidade e responsabilidade"
+PALAVRAS_PARTIDAS = """() => {
+    const motivo = document.querySelector('.motivo');
+    const texto = motivo.firstChild;
+    return [...texto.textContent.matchAll(/\\S+/g)].filter((palavra) => {
+        const trecho = document.createRange();
+        trecho.setStart(texto, palavra.index);
+        trecho.setEnd(texto, palavra.index + palavra[0].length);
+        return trecho.getClientRects().length > 1;
+    }).map((palavra) => palavra[0]);
+}"""
 CAMPO_DA_CONVERSA = (
     "document.body.insertAdjacentHTML('beforeend', '<div class=\"cv-casa\"><textarea id=\"fala\"></textarea></div>')"
 )
@@ -165,6 +176,16 @@ class LinkCompridoNoMotivo(NavegadorCase):
         cheia = dict(trava="a montagem do vídeo", se_errar="Dá para trocar a resposta depois, sem perder nada.")
         self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None, **cheia)
         self.conferir_larguras(PERGUNTA_LONGA)
+
+    def test_palavra_comum_do_motivo_fica_inteira(self):
+        opcoes = [dict(nome=nome, texto="Segue agora.") for nome in ("Sim", "Não", "Talvez")]
+        self.perguntar(motivo=MOTIVO_COMUM, opcoes=opcoes, recomendada="Sim", visual=None)
+        tela = self.navegador.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
+        tela.goto(self.casa)
+        tela.get_by_role("heading", name="Seguimos?").wait_for(timeout=ESPERA_MS)
+        tela.evaluate("document.fonts.ready")
+        self.assertEqual(tela.evaluate(PALAVRAS_PARTIDAS), [])
+        self.assertLessEqual(tela.evaluate("document.documentElement.scrollWidth"), 390)
 
     def test_comparando_textos_longos_a_pagina_nao_rola_e_o_topo_nao_encolhe(self):
         opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]

@@ -1,7 +1,7 @@
 "use strict";
 
 const doc = globalThis.document;
-const { criar, desenhar } = globalThis.visual;
+const { criar, desenhar, motivo } = globalThis.visual;
 const { envio, comparar, notas, recibo, anotador, fim } = globalThis;
 const alvo = (id) => doc.getElementById(id);
 const TROCA_MS = 350;
@@ -214,10 +214,10 @@ function tocar(botao, d, o) {
   responder({ opcao: o.nome, confirmado }).finally(() => botao.classList.remove("tocada"));
 }
 
-function rotulo(o, motivo) {
+function rotulo(o, porque) {
   const letra = criar("span", "", "rotulo");
   letra.append(criar("strong", o.nome, "nome"));
-  if (motivo) letra.append(criar("span", motivo, "motivo"));
+  if (porque) letra.append(motivo(porque));
   return letra;
 }
 
