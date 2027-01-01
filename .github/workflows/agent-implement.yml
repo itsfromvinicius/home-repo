@@ -118,8 +118,19 @@ jobs:
           name: ticket
           path: /tmp/ticket*
 
-  implement:
+  chaves:
     needs: liberar
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    uses: ./.github/workflows/agent-chaves.yml
+    permissions:
+      actions: read
+      contents: read
+    secrets:
+      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  implement:
+    needs: [liberar, chaves]
     if: github.run_attempt == 1 && needs.liberar.outputs.liberado
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
@@ -132,6 +143,9 @@ jobs:
 
     permissions:
       contents: read
+
+    env:
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
 
     steps:
       - name: Checkout
@@ -312,7 +326,7 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: implement
+    needs: [implement, chaves]
     if: needs.implement.outputs.resolvido == ''
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
@@ -325,6 +339,9 @@ jobs:
       url: ${{ steps.pr.outputs.url }}
       workflow_refused: ${{ steps.receive.outputs.workflow_refused }}
       refused_folders: ${{ steps.receive.outputs.refused_folders }}
+
+    env:
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
 
     steps:
       - name: Checkout
@@ -343,6 +360,7 @@ jobs:
         id: receive
         run: |
           set -euo pipefail
+          bash scripts/fabrica/leitor_de_fluxo.sh
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$GITHUB_SHA" "$GITHUB_OUTPUT"
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery -maxdepth 1 -name '*.md' -exec cp {} /tmp/ \;

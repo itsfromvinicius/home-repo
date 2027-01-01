@@ -121,8 +121,19 @@ jobs:
           name: spec
           path: /tmp/review-*.md
 
-  review:
+  chaves:
     needs: liberar
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    uses: ./.github/workflows/agent-chaves.yml
+    permissions:
+      actions: read
+      contents: read
+    secrets:
+      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  review:
+    needs: [liberar, chaves]
     if: github.run_attempt == 1 && needs.liberar.outputs.liberado
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
@@ -130,6 +141,9 @@ jobs:
 
     permissions:
       contents: read
+
+    env:
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
 
     steps:
       - name: Checkout the default branch for preparation
@@ -238,7 +252,7 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: [liberar, review]
+    needs: [liberar, review, chaves]
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -253,6 +267,7 @@ jobs:
       refused: ${{ steps.receive.outputs.workflow_refused }}
 
     env:
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
       IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
       PONTA: ${{ github.event.pull_request.head.sha || inputs.head }}
 
@@ -274,6 +289,7 @@ jobs:
         id: receive
         run: |
           set -euo pipefail
+          bash scripts/fabrica/leitor_de_fluxo.sh
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
           status=0

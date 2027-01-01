@@ -19,6 +19,7 @@ GRAVES = (
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/contexto_mapa.py",
     "scripts/fabrica/divisao.py",
+    "scripts/fabrica/leitor_de_fluxo.sh",
     "scripts/fabrica/sino.py",
     "scripts/fabrica/rodadas.py",
     "scripts/fabrica/pedido_da_pr.py",

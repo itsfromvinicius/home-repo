@@ -358,6 +358,26 @@ class Troca(unittest.TestCase):
         self.assertNotRegex((FLUXOS / "agent-sino.yml").read_text(encoding="utf-8"), r"secrets|uses:|environment")
         self.assertEqual(list(sino.ACOES), dados[True]["pull_request"]["types"])
 
+    def test_quem_confere_as_chaves_so_diz_se_existem(self):
+        dados = fluxo("chaves")
+        self.assertEqual({"actions": "read", "contents": "read"}, dados["permissions"])
+        job = dados["jobs"]["conferir"]
+        self.assertNotIn("environment", job)
+        passo = job["steps"][-1]
+        usos = re.findall(r"secrets\.\w+ != ''", json.dumps(job))
+        self.assertEqual(2, len(usos))
+        self.assertEqual(2, json.dumps(job).count("secrets."))
+        self.assertEqual("python3 -m scripts.fabrica.fluxos", passo["run"])
+
+    def test_a_pasta_so_abre_pela_conferencia_das_chaves(self):
+        for nome in ("implement", "review", "implement-pr"):
+            jobs = fluxo(nome)["jobs"]
+            self.assertNotIn("environment", jobs["chaves"])
+            self.assertEqual("./.github/workflows/agent-chaves.yml", jobs["chaves"]["uses"])
+            for usa in (nome, "publish"):
+                self.assertIn("chaves", jobs[usa]["needs"])
+                self.assertEqual("${{ needs.chaves.outputs.abertos }}", jobs[usa]["env"]["FLUXOS_ABERTOS"])
+
 
 if __name__ == "__main__":
     unittest.main()
