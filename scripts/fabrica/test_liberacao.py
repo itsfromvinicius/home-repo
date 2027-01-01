@@ -88,6 +88,13 @@ class Cadeia(unittest.TestCase):
         self.assertIn(f"`{CAMPO}`", aviso)
         self.assertEqual([], self.avisos(5))
 
+    def test_o_motivo_sai_pela_conta_que_escreve(self):
+        entregar(self.gh, 3, "Entrega: parcial")
+        escrita = mock.Mock()
+        fila.livres(self.gh, [fila.Pedido(4, "", frozenset(), self.tarefas[1]["body"])], 1, escrita)
+        self.assertEqual("issues/4/comments", escrita.pedir.call_args.args[1])
+        self.assertEqual([], self.avisos())
+
     def test_a_ultima_pr_mesclada_decide(self):
         entregar(self.gh, 3)
         entregar(self.gh, 3, "Entrega: parcial", pr=10, merged_at="2027-01-01T14:00:00Z")
