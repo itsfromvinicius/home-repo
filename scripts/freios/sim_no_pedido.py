@@ -150,8 +150,10 @@ def cobre(cliente, numero, dados):
     return not motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head)
 
 
+def promete_conferir(corpo):
+    linhas = [linha.texto for linha in linhas_que_valem(corpo or "")]
+    return bool(valores_de(linhas, "Primeiro caso real") and valores_de(linhas, "Como desfazer"))
+
+
 def adia_prova(cliente, numero, dados):
-    linhas = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
-    if not (valores_de(linhas, "Primeiro caso real") and valores_de(linhas, "Como desfazer")):
-        return False
-    return cobre(cliente, numero, dados)
+    return promete_conferir(dados.get("corpo")) and cobre(cliente, numero, dados)

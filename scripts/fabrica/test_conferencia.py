@@ -112,6 +112,15 @@ class Conferencia(unittest.TestCase):
         conferencia.conferir(api, 5, TARDE)
         self.assertEqual([], api.issues + api.etiquetas)
 
+    def test_prova_adiada_so_pelo_revisor_tambem_e_conferida(self):
+        corpo = "Primeiro caso real: a próxima.\nComo desfazer: reverter.\n"
+        api = Api([dito("Conferência: falhou")], corpo=corpo)
+        conferencia.conferir(api, 5, AGORA)
+        self.assertEqual((1, 1), (len(api.issues), len(api.voltas)))
+        api = Api(corpo=corpo)
+        conferencia.conferir(api, 5, TARDE)
+        self.assertEqual([["agent:blocked"]], [um["labels"] for um in api.issues])
+
     def test_a_busca_segue_as_paginas(self):
         self.assertEqual([5, 6], list(conferencia.pendentes(Api())))
 

@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from scripts.freios.github_api import QUEM_REGISTRA, Cliente, ErroDoGitHub
-from scripts.freios.registro_da_pr import prova_depois_de_entrar
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
+from scripts.freios.sim_no_pedido import promete_conferir
 
 DESDE = "2027-01-01"
 PRAZO = timedelta(days=3)
@@ -128,7 +128,7 @@ def desfazer(cliente, pr):
 
 def conferir(cliente, numero, agora):
     pr = cliente.pedir("GET", f"pulls/{numero}")
-    if not pr.get("merged_at") or not prova_depois_de_entrar(pr.get("body") or ""):
+    if not pr.get("merged_at") or not promete_conferir(pr.get("body")):
         return
     comentarios = cliente.todas(f"issues/{numero}/comments")
     veredito = dito_na_conversa(comentarios) or pelo_fluxo(cliente, pr)
