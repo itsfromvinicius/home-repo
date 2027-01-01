@@ -141,6 +141,8 @@ class Painel(VoltaCase):
         self.gh.entregar(11, muda="a página se atualiza sozinha")
         self.gh.entregar(12)
         corpo = self.painel()
+        self.assertTrue(corpo.startswith("<!doctype html>"))
+        self.assertTrue(corpo.endswith("</p>\n</main>\n</body>\n</html>\n"))
         frase = corpo.index("<h1>Tudo ficou pronto.</h1>")
         numero = corpo.index('href="#pronto"><b>2</b> entregas para testar</a>')
         self.assertLess(frase, numero)
@@ -247,6 +249,7 @@ class Leitura(VoltaCase):
 
         with mock.patch.object(self.volta, "atualizar", avisar):
             fio = self.volta.ligar(parar)
+            self.assertTrue(fio.daemon, "a leitura não pode segurar a saída do servidor")
             self.assertTrue(leu.wait(5))
             parar.set()
             fio.join(5)
