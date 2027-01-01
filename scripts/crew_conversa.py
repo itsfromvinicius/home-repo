@@ -162,7 +162,7 @@ def confirmar(meta, antes):
                 raise Fail("prompt", CAIU)
             if comecou(visto, voltas):
                 return None, visto.get("state", "starting")
-    anotar_parada(marca_do_painel(meta["pane"]), voltas)
+    anotar_parada(meta, voltas)
     return None
 
 
@@ -184,17 +184,18 @@ def segurar_ate_assentar():
     return None, None
 
 
-def anotar_parada(marca, voltas):
-    with open(marca, "w", encoding="utf-8") as f:
-        f.write(str(voltas))
+def anotar_parada(meta, voltas):
+    with open(marca_do_painel(meta["pane"]), "w", encoding="utf-8") as f:
+        json.dump(dict(worker=meta["name"], voltas=voltas), f)
 
 
-def soltar_se_comecou(marca, visto):
+def soltar_se_comecou(marca, visto=None):
     try:
-        voltas = int(crew.file_text(marca))
-    except (OSError, ValueError):
+        parada = json.loads(crew.file_text(marca))
+        visto = visto or estado(crew.read_meta(parada["worker"]))
+    except (Fail, ValueError):
         return
-    if comecou(visto, voltas):
+    if comecou(visto, parada["voltas"]):
         os.unlink(marca)
 
 
@@ -226,7 +227,7 @@ def colar(passo, painel, texto, conferir):
 def despachar(passo, painel, texto, meta=None):
     marca = marca_do_painel(painel)
     with crew.module("crew_fila").trancar(marca, passo, "painel ocupado"):
-        conferir = segurar_ate_assentar
+        conferir, antes = segurar_ate_assentar, None
         if meta:
             if meta.get("closed"):
                 return CAIU, "gone"
@@ -234,7 +235,7 @@ def despachar(passo, painel, texto, meta=None):
             if caiu(meta, antes) or not crew.pane_alive(painel):
                 return CAIU, "gone"
             conferir = functools.partial(confirmar, meta, antes)
-            soltar_se_comecou(marca, antes)
+        soltar_se_comecou(marca, antes)
         if os.path.exists(marca):
             raise Fail("pendente", "envio anterior pendente; " + conferir_caixa(marca))
         return colar(passo, painel, texto, conferir)

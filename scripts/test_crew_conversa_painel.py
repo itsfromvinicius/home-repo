@@ -46,7 +46,7 @@ class Painel(ConversaCase):
             self.assertFalse(self.herdr.sent)
         self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
         marcador = Path(str(erro.exception).split()[-1])
-        self.assertEqual(marcador.read_bytes(), b"7")
+        self.assertEqual(json.loads(marcador.read_text()), dict(worker="t-job", voltas=7))
         self.herdr.typed.clear()
         marcador.unlink()
         self.assertTrue(self.responder("nao")["delivered"])
@@ -70,6 +70,24 @@ class Painel(ConversaCase):
                 self.tell()
                 self.assertEqual(self.herdr.sent[PAINEL], ["[chief] oi"])
                 self.assertFalse(Path(self.conversa.marca_do_painel(PAINEL)).exists())
+
+    def test_aviso_sem_meta_passa_so_quando_o_worker_comecou(self):
+        def avisar():
+            self.crew.send("prompt", PAINEL, "aviso")
+
+        self.falhar_parado()
+        with self.assertRaisesRegex(self.crew.Fail, "pendente"):
+            avisar()
+        self.add_worker(state="idle", turns=8)
+        meta = Path(self.crew.meta_path("t-job"))
+        guardada = meta.read_bytes()
+        meta.unlink()
+        with self.assertRaisesRegex(self.crew.Fail, "pendente"):
+            avisar()
+        meta.write_bytes(guardada)
+        self.assertFalse(self.herdr.typed)
+        avisar()
+        self.assertEqual(self.herdr.sent[PAINEL], ["aviso"])
 
     def test_sobra_continua_sem_prova_de_que_o_worker_comecou(self):
         self.falhar_parado()
