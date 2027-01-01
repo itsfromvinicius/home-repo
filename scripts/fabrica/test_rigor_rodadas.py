@@ -112,8 +112,8 @@ class CleanSemProva(unittest.TestCase):
     def test_entrada_aceita_a_revisao_que_o_laco_pede_por_falta_de_prova(self):
         com_prova = base.Protegida("x").pr["body"]
         for arquivo, corpo, esperado in (
-            ("scripts/freios/achados_issues.py", SEM_PROVA, (False, True)),
-            ("scripts/freios/achados_issues.py", com_prova, (True, True)),
+            ("scripts/freios/achados.py", SEM_PROVA, (False, True)),
+            ("scripts/freios/achados.py", com_prova, (True, True)),
             (".github/Workflows/x.yml", SEM_PROVA, (True, False)),
             ("docs/x.md", SEM_PROVA, (True, False)),
         ):
