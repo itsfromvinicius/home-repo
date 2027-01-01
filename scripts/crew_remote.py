@@ -203,6 +203,15 @@ def mirror(path, text):
     os.replace(temp, path)
 
 
+def avisar_da_recusa(meta, texto):
+    try:
+        crew.send("prompt", meta["pane"], texto)
+    except Fail as e:
+        if not e.error.startswith(crew.module("crew_conversa").CAIU):
+            raise
+        crew.emit("recusa_nao_entregue", meta["name"], message=texto, motivo=e.error)
+
+
 def register_ask(meta, line, number):
     ask = json.loads(line)
     conversa = crew.module("crew_conversa")
@@ -213,7 +222,7 @@ def register_ask(meta, line, number):
     try:
         conversa.freio(para, ask["question"], motivo)
     except Fail as e:
-        crew.send("prompt", meta["pane"], "[chief] Pedido recusado (%s): %s" % (ask["question"], e.error))
+        avisar_da_recusa(meta, "[chief] Pedido recusado (%s): %s" % (ask["question"], e.error))
         return
     origem = crew.module("crew_visto").origem(meta["name"], meta.get("started"), number, line)
     conversa.register(
