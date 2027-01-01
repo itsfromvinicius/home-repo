@@ -68,7 +68,12 @@ flowchart TB
   D -- "vermelho por causa da PR" --> F["implement-pr (Sonnet 5.6)"]:::run
   D -- "verdes" --> E{"Que arquivo muda?"}
   E -- "comum" --> M["Mesclada"]:::ok
-  E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
+  E -- "perigoso, sem prova" --> R["implement-pr escreve ou aponta o teste (Sonnet 5.6)"]:::run
+  R --> Z{"Script: falha sem a mudança e passa com ela?"}
+  Z -- "sim: a prova do commit guarda comando e resultados" --> M
+  Z -- "não: volta com a saída, no teto de 2 consertos" --> R
+  Z -- "teto gasto" --> X["agent:blocked com o motivo"]:::stop
+  E -- "perigoso e muda workflow, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
   E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
   S --> T["A Fábrica retira a etiqueta"]:::ok
@@ -82,6 +87,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+A prova pedida não abre review: o teste novo e os checks verdes bastam (`scripts/fabrica/prova_pedida.py`). O teste entra na suíte de todas as PRs. O que só dá para ver depois da mescla fica em `proofAfterMerge`, com o comando de conferência, e pede o sim do dono.
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 

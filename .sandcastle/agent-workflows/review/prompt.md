@@ -104,7 +104,11 @@ The proof is yours: list in `proofs` each command you ran on the final commit an
 its result. Do not report a PR body without `## Prova real` as a finding.
 If a robot could still produce a proof before the merge, such as a test, report it
 as a finding of 5 or more: the implementer adds it. List in `proofAfterMerge` only
-what cannot exist before the merge; it takes the owner's approval.
+what cannot exist before the merge, each with the command that will check it; it
+takes the owner's approval. On a dangerous change, write one line in the verdict,
+in Portuguese: `Se estiver errada: <what breaks>; cenário: <what would show it>.`
+If your CLEAN verdict records no proof, the implementer turns that scenario into a
+test, and a script checks that it fails without the change and passes with it.
 
 {{SCRIPTS_NOTE}}
 
