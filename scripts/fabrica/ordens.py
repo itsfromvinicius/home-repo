@@ -21,6 +21,11 @@ FORA = (
 )
 HORA = re.compile(r"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)")
 PARADO = ("agent:blocked", "needs-a-human")
+ARMADA = {
+    "comum": ("conflito", "revisão limpa", "verdes"),
+    "grave": ("conflito", "prova", "revisão limpa", "verdes"),
+    "trava": ("conflito", "prova", "sim do dono", "revisão limpa", "verdes"),
+}
 SAIDA = ("liberar", "commit", "verdes", "prova", "revisor de fora", "sim do dono", "liberar", "repetir")
 
 
@@ -229,13 +234,28 @@ def um_nivel(fronteira, vistos, atual):
     return None, seguinte
 
 
+def ja_vivida(perfil, inicio, atual):
+    mundo = atual["mundo"] = m.novo(perfil)
+    for nome in inicio:
+        acontecer(mundo, nome)
+    return mundo
+
+
+def explorar_de(mundo, inicio, tamanho, atual):
+    if mundo["quebra"]:
+        return Quebra(mundo["quebra"], inicio)
+    fronteira, vistos = [(mundo, inicio)], {chave(mundo)}
+    for _ in range(tamanho):
+        quebra, fronteira = um_nivel(fronteira, vistos, atual)
+        if quebra:
+            return quebra
+    return None
+
+
 def explorar(perfil, tamanho=TAMANHO):
     with isolado() as atual:
-        fronteira = [(m.novo(perfil), ())]
-        vistos = {chave(fronteira[0][0])}
-        for _ in range(tamanho):
-            quebra, fronteira = um_nivel(fronteira, vistos, atual)
-            if quebra:
+        for inicio in ((), ARMADA[perfil]):
+            if quebra := explorar_de(ja_vivida(perfil, inicio, atual), inicio, tamanho, atual):
                 return quebra
     return None
 

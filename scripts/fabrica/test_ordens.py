@@ -76,6 +76,16 @@ class DefeitosAntigos(unittest.TestCase):
         self.assertEqual(quebra.motivo, "aprovação de commit velho valeu no novo")
         self.assertIn("commit", quebra.sequencia)
 
+    def test_mescla_armada_que_ninguem_desarma(self):
+        quebra = self.achar(passo, "motivo_do_desarme", lambda pedido: None, "comum")
+        self.assertEqual(
+            str(quebra), "aprovação de commit velho valeu no novo: conflito → revisão limpa → verdes → commit"
+        )
+        with ordens.isolado() as atual:
+            for perfil, inicio in ordens.ARMADA.items():
+                mundo = jogar(m.novo(perfil), atual, inicio)
+                self.assertEqual((perfil, mundo["armada"], mundo["quebra"]), (perfil, True, None))
+
     def test_parada_que_nunca_solta(self):
         quebra = self.achar(passo, "decidir", lambda pr, dados, acao: "agent:blocked", "comum")
         self.assertEqual(quebra.motivo, "parada sem saída")
