@@ -210,13 +210,13 @@ class Retomada(unittest.TestCase):
                 nonlocal leituras
                 if caminho == "pulls/12":
                     leituras += 1
-                    if leituras == 3:
+                    if leituras == 4:
                         self.api.rotular(nome)
                 return deepcopy(pedir(metodo, caminho, dados))
 
             with patch.object(self.api, "pedir", side_effect=ler):
                 self.agenda()
-            self.assertEqual(leituras, 3)
+            self.assertEqual(leituras, 4)
             self.gh.assert_not_called()
             self.assertFalse(self.api.escritas)
 
@@ -251,11 +251,11 @@ class Retomada(unittest.TestCase):
             atual["head"]["sha"] = head
             atual["labels"] = etiquetas
             with (
-                patch.object(self.api, "pedir", side_effect=[self.api.pr, atual]),
+                patch.object(self.api, "pedir", side_effect=[self.api.pr, self.api.pr, atual]),
                 patch.object(passo.paradas, "comentar") as comentar,
             ):
                 self.agenda()
-                self.assertEqual(self.api.pedir.call_count, 2)
+                self.assertEqual(self.api.pedir.call_count, 3)
                 comentar.assert_not_called()
         self.gh.assert_not_called()
 

@@ -26,7 +26,7 @@ class TesteDosLimitesAprovados(unittest.TestCase):
     def test_comando_do_eslint_usa_o_prefixo_onde_a_pr_dos_lints_o_instala(self):
         eslint = next(f for f in self.limites["ferramentas"] if f["nome"] == "eslint")
         comando = " ".join(eslint["comando"])
-        self.assertIn("--prefix scripts/freios eslint", comando)
+        self.assertIn("scripts/freios/node_modules/eslint/", comando)
         self.assertIn("--config scripts/freios/eslint.config.mjs", comando)
 
     def test_comando_do_ruff_usa_a_configuracao_do_repo(self):
@@ -41,11 +41,29 @@ class TesteDoPassoDeTestes(unittest.TestCase):
             return testes.verificar(contexto_de_memoria({}, raiz=pasta))
 
     def test_teste_que_passa_nao_gera_achado(self):
-        corpo = "import unittest" + chr(10) + "class T(unittest.TestCase):" + chr(10) + "    def test_a(self):" + chr(10) + "        pass" + chr(10)
+        corpo = (
+            "import unittest"
+            + chr(10)
+            + "class T(unittest.TestCase):"
+            + chr(10)
+            + "    def test_a(self):"
+            + chr(10)
+            + "        pass"
+            + chr(10)
+        )
         self.assertEqual(self.rodar(corpo), [])
 
     def test_teste_que_falha_gera_achado_com_a_saida(self):
-        corpo = "import unittest" + chr(10) + "class T(unittest.TestCase):" + chr(10) + "    def test_a(self):" + chr(10) + "        self.fail('quebrou')" + chr(10)
+        corpo = (
+            "import unittest"
+            + chr(10)
+            + "class T(unittest.TestCase):"
+            + chr(10)
+            + "    def test_a(self):"
+            + chr(10)
+            + "        self.fail('quebrou')"
+            + chr(10)
+        )
         achados = self.rodar(corpo)
         self.assertEqual(len(achados), 1)
         self.assertIn("quebrou", achados[0].detalhe)

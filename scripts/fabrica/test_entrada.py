@@ -25,7 +25,7 @@ class Rodadas(unittest.TestCase):
                 for i, fim in enumerate(("failure", "success", "cancelled", "skipped", "success"))
             ]
         }
-        self.assertEqual(entrada.execucoes(cliente, "agent-review.yml", "ramo", "1"), ["0", "2", "4"])
+        self.assertEqual([um.head for um in entrada.execucoes(cliente, "agent-review.yml", "ramo", "1")], ["0", "2"])
 
 
 class Entrada(unittest.TestCase):

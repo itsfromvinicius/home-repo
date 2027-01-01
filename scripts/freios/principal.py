@@ -9,6 +9,7 @@ from scripts.freios import (
     binario,
     catraca,
     comentarios,
+    contrato,
     dados_pessoais,
     depuracao,
     externos,
@@ -41,6 +42,7 @@ POR_ARQUIVO = [
     depuracao,
     externos,
     pasta_pessoal,
+    contrato,
 ]
 NO_COMMIT = POR_ARQUIVO + [autoria, fronteiras]
 NA_SEQUENCIA = [segredo, dados_pessoais]
@@ -48,7 +50,7 @@ DO_REPOSITORIO = [formatacao, fronteiras, skills, links, orcamento, autoria, tes
 USO = """Os freios do repositório: tetos de tamanho, sem comentário, sintaxe, segredo, dados pessoais, print() esquecido,
 skills, links, orçamento de contexto e autoria dos commits.
 
---commit confere só os arquivos que estão no commit e quem o assina (gancho pre-commit, até 3 s); o ESLint fica no CI.
+--commit confere só os arquivos que estão no commit e quem o assina (gancho pre-commit), com o ESLint.
 Antes de conferir, --commit formata o que está no stage (ruff format e oxfmt); com mudança fora do stage, só o índice.
 --mensagem recusa Co-authored-by na mensagem do commit (gancho commit-msg).
 --sequencia confere segredo e dado pessoal no commit de merge, rebase e cherry-pick (ganchos prepare-commit-msg e
