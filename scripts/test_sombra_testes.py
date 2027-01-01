@@ -96,6 +96,62 @@ class Selecao(Repositorio):
         resultado = self.calcular({".ferramentas/alvo.py": "VALOR = 1\n"})
         self.assertEqual(resultado.testes, ["scripts/test_acima.py", "scripts/test_oculto.py"])
 
+    def test_importacao_relativa_de_dois_niveis(self):
+        self.base = self.commit(
+            {
+                "scripts/pacote/sub/acima.py": "from .. import vizinho\n",
+                "scripts/test_acima.py": "from scripts.pacote.sub import acima\n",
+            }
+        )
+        resultado = self.calcular({"scripts/pacote/vizinho.py": "VALOR = 1\n"})
+        self.assertIn("scripts/test_acima.py", resultado.testes)
+
+    def test_inicializacao_de_cada_pacote_pai_conta(self):
+        self.base = self.commit(
+            {
+                "scripts/alto.py": "",
+                "scripts/baixo.py": "",
+                "scripts/a/__init__.py": "from scripts import alto\n",
+                "scripts/a/b/__init__.py": "from scripts import baixo\n",
+                "scripts/a/b/c.py": "",
+                "scripts/test_fundo.py": "import scripts.a.b.c\n",
+                "scripts/test_pai.py": "import scripts.a\n",
+            }
+        )
+        alto = self.calcular({"scripts/alto.py": "VALOR = 1\n"})
+        self.assertEqual(alto.testes, ["scripts/test_fundo.py", "scripts/test_pai.py"])
+        self.base = self.git("rev-parse", "HEAD").strip()
+        baixo = self.calcular({"scripts/baixo.py": "VALOR = 1\n"})
+        self.assertEqual(baixo.testes, ["scripts/test_fundo.py"])
+
+    def test_fonte_sem_quebra_de_linha_no_fim(self):
+        self.base = self.commit(
+            {"scripts/test_curto.py": "from scripts import folha", "scripts/test_z.py": "import scripts.folha"}
+        )
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_curto.py", "scripts/test_meio.py", "scripts/test_z.py"])
+
+    def test_quais_cargas_entram_sempre(self):
+        cargas = {
+            "test_sem_argumento": "import_module()",
+            "test_relativa": 'import_module(".x", P)',
+            "test_por_variavel": 'spec_from_file_location("n", CAMINHO)',
+            "test_nome_fixo": 'import_module("json")',
+            "test_caminho_fixo": 'spec_from_file_location(NOME, "nada.txt")',
+            "test_funcao_comum": "carregar(NOME)",
+        }
+        self.base = self.commit({f"scripts/{nome}.py": f"{texto}\n" for nome, texto in cargas.items()})
+        resultado = self.calcular({"scripts/outro.py": "VALOR = 3\n"})
+        esperados = ["test_outro", "test_por_variavel", "test_relativa", "test_sem_argumento"]
+        self.assertEqual(resultado.testes, [f"scripts/{nome}.py" for nome in esperados])
+
+    def test_modulo_com_carga_dinamica_que_mudou(self):
+        self.base = self.commit(
+            {"scripts/carga.py": "import_module(NOME)\n", "scripts/test_carga.py": "from scripts import carga\n"}
+        )
+        resultado = self.calcular({"scripts/carga.py": "import_module(OUTRO)\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_carga.py"])
+
     def test_carga_dinamica_sem_nome_fixo_entra_sempre(self):
         texto = "import importlib\nimportlib.import_module(NOME)\n"
         self.base = self.commit({"scripts/test_dinamico.py": texto})
