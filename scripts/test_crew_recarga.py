@@ -84,6 +84,10 @@ class RecarregaOCodigo(CrewCase):
         recarga = self.crew.module("crew_recarga")
         for nome in (
             "fabrica/painel_da_volta.py",
+            "fabrica/motivos_da_volta.py",
+            "fabrica/recibo.py",
+            "fabrica/porteiro.py",
+            "fabrica/liberacao.py",
             "fabrica/divisao.py",
             "fabrica/sintese_mapa.py",
             "freios/registro_texto.py",
