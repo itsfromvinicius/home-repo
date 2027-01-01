@@ -145,11 +145,21 @@ class Conferencia(Repositorio):
         self.assertIn(motivo, dito)
 
     def test_commit_raiz_com_teste_que_passa_nao_prova(self):
-        self.recusa(f"{self.raiz} scripts.test_solto", "não tem commit anterior")
+        self.recusa(f"{self.raiz} scripts.test_solto", f"o commit `{self.raiz[:8]}` não tem commit anterior")
+
+    def test_teste_em_pasta_que_o_commit_ainda_nao_tinha(self):
+        (self.repo / "scripts/novo/fundo").mkdir(parents=True)
+        self.escrever("scripts/novo/fundo/test_certo.py", PROVA.format(CONSERTADO))
+        self.commit("pasta nova")
+        codigo, dito = self.conferir(f"{self.conserto} scripts.novo.fundo.test_certo")
+        self.assertEqual(0, codigo, dito)
 
     def test_commit_sem_relacao_nao_prova(self):
-        self.recusa(f"{self.alheio} scripts.test_solto", "passa também sem o commit")
-        self.recusa(f"{self.alheio} scripts.test_certo", "não passa no commit")
+        curto = f"`{self.alheio[:8]}`"
+        self.recusa(f"{self.alheio} scripts.test_solto", f"passa também sem o commit {curto}")
+        self.recusa(f"{self.alheio} scripts.test_certo", f"não passa no commit {curto}")
+        fora_do_onde = f"o commit {curto} não altera"
+        self.recusa(f"{self.alheio} scripts.test_certo", fora_do_onde, "Onde: scripts/defeito.py:1")
         self.recusa(f"{self.git('rev-parse', 'HEAD')} scripts.test_certo", "passa também sem o commit")
 
     def test_o_commit_precisa_mudar_o_arquivo_do_onde(self):
