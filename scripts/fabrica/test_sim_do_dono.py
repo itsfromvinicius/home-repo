@@ -7,6 +7,7 @@ from scripts.fabrica import espera_sim, estado
 from scripts.fabrica import test_espera_sim as espera
 from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
 from scripts.fabrica.test_rigor import ARMA, Protegida, com_sim, oficial
+from scripts.freios.github_api import sim_herdado
 
 crew_sim = crew.module("crew_sim")
 
@@ -69,6 +70,21 @@ class Sim(unittest.TestCase):
         self.agenda()
         self.assertNotIn(ARMA, self.agenda())
         self.assertEqual({estado.PESSOA}, self.nomes())
+
+    def test_juncao_da_main_depois_do_sim_mescla_sem_outro_sim(self):
+        self.esperando()
+        crew_sim.registrar_sim(self.api, 12, "pode entrar")
+        self.agenda()
+        self.api.pr["head"]["sha"] = VELHO
+        mescla = (*ARMA[:-1], VELHO)
+        self.enterContext(mock.patch.object(sim_herdado, "buscar"))
+        pais = mock.patch.object(sim_herdado, "antes_da_juncao", side_effect=lambda _, head: {VELHO: HEAD}.get(head))
+        self.enterContext(pais)
+        self.assertIn(mescla, self.agenda())
+        self.assertEqual("já registrado", crew_sim.registrar_sim(self.api, 12, "pode entrar")["sim"])
+        recado = {"body": f"Correção do registro {HEAD}: x", "author_association": "OWNER", "user": {"login": "d"}}
+        self.api.comentarios.append(dict(recado, id=99, created_at="2027-01-03T00:00:00Z"))
+        self.assertNotIn(mescla, self.agenda())
 
     def test_parecer_ausente_recusa_e_diz_o_que_falta(self):
         self.esperando()
