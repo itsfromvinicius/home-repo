@@ -8,13 +8,13 @@ HEAD, VELHO = "b" * 40, "a" * 40
 AVISO = paradas.Aviso("motivo do aviso", "chief", "agir")
 
 
-def registro(veredito="CLEAN", head=HEAD, pessoa="não"):
+def registro(veredito="CLEAN", head=HEAD, pessoa="não", commit=None):
     texto = (
         f"Veredito: {veredito}\nHead: {head}\nAutor: agent-implement\nRevisor: agent-review (execução 1)\n"
         f"Risco: BAIXA\nExige pessoa: {pessoa}\nAchados: 0"
     )
     assinado = {"body": texto, "author_association": "OWNER", "submitted_at": "2027-01-01T00:00:00Z"}
-    return registro_datado(dict(assinado, commit_id=head))
+    return registro_datado(dict(assinado, commit_id=commit or head))
 
 
 def dados(*registros, arquivos=("docs/x.md",), corpo="- **Door:** two-way\n"):
@@ -31,7 +31,13 @@ class Decidir(unittest.TestCase):
         self.assertEqual(self.pedido(dados(registro(head=VELHO))), "agent:review")
         self.assertEqual(self.pedido(dados(registro())), "mesclar")
         self.assertEqual(self.pedido(dados(registro("FINDINGS"))), "agent:implement")
-        self.assertEqual(self.pedido(dados(registro("OUTRO"))), "agent:blocked")
+        for desconhecido in ("ABERTO", "OUTRO"):
+            self.assertEqual(self.pedido(dados(registro(desconhecido))), "agent:blocked")
+
+    def test_achado_gravado_em_outro_commit_nao_vai_ao_conserto(self):
+        for commit in (VELHO, "c" * 40):
+            with self.subTest(commit=commit):
+                self.assertEqual(self.pedido(dados(registro("FINDINGS", commit=commit))), "agent:blocked")
 
     def test_veto_vira_aviso_ao_chief(self):
         aviso = self.pedido(dados(registro(pessoa="sim")))
@@ -61,7 +67,8 @@ class Escolher(unittest.TestCase):
     def test_bloqueio_avisa_na_retomada_e_para_no_resto(self):
         travado = travas.Bloqueio("travado")
         self.assertEqual(self.escolher(travado, "retomar"), e.Escolha(e.AVISAR, "travado", False))
-        self.assertEqual(self.escolher(travado), e.Escolha(e.PARAR, "travado", True))
+        for acao in ("avaliar", "synchronize"):
+            self.assertEqual(self.escolher(travado, acao), e.Escolha(e.PARAR, "travado", True))
 
     def test_decididos_sem_consultar_o_teto(self):
         self.assertEqual(self.escolher(AVISO, "falha"), e.Escolha(e.COMENTAR, AVISO))
@@ -75,8 +82,9 @@ class Escolher(unittest.TestCase):
         self.teto.return_value = entrada.REPETIDA
         self.assertEqual(self.escolher("agent:review"), e.Escolha(e.AVISAR, entrada.REPETIDA))
         self.teto.assert_called_with("cliente", "pr", "agent:review", None)
-        self.teto.return_value = "acabou"
-        self.assertEqual(self.escolher("agent:implement", segunda=True), e.Escolha(e.PARAR, "acabou", True))
+        for motivo in ("acabou", "teto de rodadas"):
+            self.teto.return_value = motivo
+            self.assertEqual(self.escolher("agent:implement", segunda=True), e.Escolha(e.PARAR, motivo, True))
         self.teto.assert_called_with("cliente", "pr", "agent:implement", "")
 
     def test_reposicao_so_barra_a_revisao(self):
@@ -84,7 +92,8 @@ class Escolher(unittest.TestCase):
         self.reposta.return_value = {"body": "x"}
         motivo = "já houve tentativa de repor a revisão neste commit"
         self.assertEqual(self.escolher("agent:review"), e.Escolha(e.AVISAR, motivo))
-        self.assertEqual(self.escolher("agent:implement"), e.Escolha(e.PUBLICAR, "agent:implement"))
+        for outro in ("agent:implement", "mesclar"):
+            self.assertEqual(self.escolher(outro), e.Escolha(e.PUBLICAR, outro))
 
 
 if __name__ == "__main__":
