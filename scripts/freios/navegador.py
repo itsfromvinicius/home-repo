@@ -41,8 +41,11 @@ DO_ROBO = (
     "scripts/__init__.py",
     "scripts/testes_sem_pulo.py",
     "scripts/video/requirements.txt",
+    "scripts/freios/__init__.py",
     "scripts/freios/aberturas.py",
+    "scripts/freios/contexto.py",
     "scripts/freios/navegador.py",
+    "scripts/freios/partes.py",
     ".github/workflows/freios.yml",
 )
 SEGUNDOS = {

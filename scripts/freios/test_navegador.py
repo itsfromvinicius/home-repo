@@ -64,6 +64,19 @@ class OQueCadaJobCobre(unittest.TestCase):
             with self.subTest(arquivo=arquivo):
                 self.assertEqual(self.saidas("docs/a.md", arquivo)["robo"], "sim")
 
+    def test_o_robo_cobre_tudo_que_o_monitor_dele_importa(self):
+        codigo = (
+            "import sys; from scripts.freios import aberturas; "
+            "print(*(m.__file__ for m in sys.modules.values() if getattr(m, '__file__', None)), sep='\\n')"
+        )
+        feito = subprocess.run([sys.executable, "-c", codigo], cwd=navegador.RAIZ, capture_output=True, text=True)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        scripts = navegador.RAIZ / "scripts"
+        importados = [Path(nome) for nome in feito.stdout.splitlines() if Path(nome).is_relative_to(scripts)]
+        nomes = [arquivo.relative_to(navegador.RAIZ).as_posix() for arquivo in importados]
+        self.assertIn("scripts/freios/partes.py", nomes)
+        self.assertEqual([nome for nome in nomes if not navegador.do_robo(nome)], [])
+
     def test_lista_que_nao_deu_para_ler_roda_tudo(self):
         self.assertEqual(self.saidas(), {"navegador": "sim", "robo": "sim"})
 
