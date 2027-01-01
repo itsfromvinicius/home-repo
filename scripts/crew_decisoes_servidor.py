@@ -28,6 +28,7 @@ NOMES = (
     "fim.js",
     "notas.js",
     "recibo.js",
+    "marcar.js",
     "pagina.js",
 )
 ARQUIVOS = {
