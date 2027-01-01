@@ -66,6 +66,13 @@ unrequested skill), or a real product choice users would notice. When a finding 
 repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
 to fix, make no commit: the factory then stops and calls a person.
 
+If your commits built what the pull request declared missing, and now every
+criterion of the ticket is built and tested, add to the reply, as its own paragraph,
+`Entrega: integral <SHA>` (your final full `git rev-parse HEAD`, nothing left to
+prove), or `Entrega: falta só a prova` followed on the next line, with no blank
+line, by `Primeiro caso real: <which and how to check>`. The factory then rewrites
+the PR link so the merge closes the issue. Otherwise write no `Entrega:` line.
+
 Write /tmp/pr-reply.md. The factory reads one line per finding, with the number
 the verdict gave it, in exactly one of these forms:
 

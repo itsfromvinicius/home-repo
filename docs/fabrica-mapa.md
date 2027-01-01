@@ -96,14 +96,14 @@ flowchart TB
   F -- "sim" --> S["Segue o caminho de sempre"]:::ok
   F -- "não" --> P{"PR da própria Fábrica desta issue na main?"}
   P -- "não" --> W["Continua esperando"]:::wait
-  P -- "sim" --> C{"A mais recente declara Entrega: falta só a prova, sem reabertura depois?"}
-  C -- "sim" --> L["Quem depende é liberado; a issue continua aberta, com a prova que falta"]:::ok
+  P -- "sim" --> C{"Issue ainda aberta: a PR mais recente declara Entrega: falta só a prova, sem reabertura depois?"}
+  C -- "sim" --> L["Quem depende é liberado"]:::ok
   C -- "não, ou na dúvida" --> M["Continua esperando, com o motivo escrito na issue que espera"]:::wait
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
 ```
 
-Quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo ausente ou dois valores não liberam. As dependências da spec continuam conferidas contra o plano, e quem dá o sim na mescla não muda.
+Com `falta só a prova` e a linha `Primeiro caso real` na PR, ela sai com `Closes` e a issue fecha ao entrar na main; a prova que falta fica escrita na PR. `Entrega: parcial` é só para o que falta construir: a PR sai com `Refs`. Se a revisão ou o conserto mudarem a declaração, o fim da execução reescreve o vínculo (`entrega.revincular`). Sem o vínculo, quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo ausente ou dois valores não liberam. As dependências da spec continuam conferidas contra o plano, e quem dá o sim na mescla não muda.
 
 ## 2. Quando uma execução falha
 
