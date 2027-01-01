@@ -56,7 +56,7 @@ flowchart TB
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
-Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
+Não há terceira review. A porta pede o sim do dono (`needs-a-human`) só nos casos de [quem dá o sim](agents/revisao-de-protegido.md#quem-dá-o-sim).
 
 ### 1C. Da porta até a main
 
@@ -67,10 +67,13 @@ flowchart TB
   B -- "não" --> D{"Checks"}
   D -- "vermelho por causa da PR" --> F["implement-pr (Sonnet 5.6)"]:::run
   D -- "verdes" --> E{"Que arquivo muda?"}
-  E -- "comum" --> M["Mesclada"]:::ok
+  E -- "comum, ou coberto pelo sim do pedido" --> M["Mesclada"]:::ok
+  M -- "prova só depois da mescla" --> P{"Primeiro caso real (agent-conferir)"}:::wait
+  P -- "passou" --> OK["fabrica:conferida"]:::ok
+  P -- "falhou" --> Z["PR que desfaz e fabrica:conserto"]:::run
+  P -- "3 dias sem resultado" --> K["agent:blocked: chief"]:::stop
   E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
-  E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
-  E -- "perigoso, só falta o sim para adiar a prova" --> N
+  E -- "um caso de quem dá o sim, sem o sim" --> N["needs-a-human"]:::dono
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
   S --> T["A Fábrica retira a etiqueta"]:::ok
   T --> G{"Checks verdes?"}
@@ -295,6 +298,7 @@ flowchart TB
 | `agent-spec` | Redige a spec | Opus 5.6 |
 | `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
+| `agent-conferir` | Confere o primeiro caso real de PR já mesclada | código |
 | `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
 | `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |
 | `agent-promote-behind` | Atualiza PR atrasada e pede o conflito | código |
