@@ -391,6 +391,14 @@ class TravaDaRodadaComOutroDono(FilaQueCai):
             self.andar_por(1)
         self.assertEqual(len(self.avisos()), 1)
 
+    def test_contagem_aberta_por_outro_processo_no_windows_nao_derruba_a_rodada(self):
+        with self.outro_dono():
+            self.andar_por(1)
+        with mock.patch.object(os, "remove", side_effect=PermissionError("em uso")) as remover:
+            self.crew.module("crew_fila").rodada()
+        remover.assert_called()
+        self.assertEqual(self.abertos(), ["t-um"])
+
     def test_trava_solta_zera_a_contagem_e_a_proxima_presa_avisa_de_novo(self):
         vez = self.crew.module("crew_fila_abrir").vez
         for _ in range(2):

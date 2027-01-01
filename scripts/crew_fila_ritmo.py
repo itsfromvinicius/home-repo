@@ -26,7 +26,7 @@ def ocupada():
 
 
 def trava_livre():
-    with contextlib.suppress(FileNotFoundError):
+    with contextlib.suppress(FileNotFoundError, PermissionError):
         os.remove(ocupada())
 
 
