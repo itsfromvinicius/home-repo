@@ -13,6 +13,8 @@ crew = None
 
 ENDERECO = "127.0.0.1"
 VOLTA_S = 5
+CODIGO_S = 2
+ENVIOS_S = 120
 TETO = 40_000
 AQUI = os.path.dirname(os.path.abspath(__file__))
 LETRA = os.path.join(AQUI, "video", "fontes-tipo", "ShantellSans-Bold.ttf")
@@ -221,8 +223,47 @@ class Porteiro(BaseHTTPRequestHandler):
             self.recusar(500, "o servidor quebrou neste envio")
 
 
-def girar():
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, *argumentos):
+        self.abertos = 0
+        self.mudou = threading.Condition()
+        super().__init__(*argumentos)
+
+    def contar(self, quantos):
+        with self.mudou:
+            self.abertos += quantos
+            self.mudou.notify_all()
+
+    def process_request(self, pedido, de_onde):
+        self.contar(1)
+        super().process_request(pedido, de_onde)
+
+    def shutdown_request(self, pedido):
+        try:
+            super().shutdown_request(pedido)
+        finally:
+            self.contar(-1)
+
+    def esvaziar(self, prazo):
+        with self.mudou:
+            return self.mudou.wait_for(lambda: not self.abertos, prazo)
+
+
+def sair_na_troca(servidor, partida):
+    antes = partida
     while True:
+        time.sleep(CODIGO_S)
+        agora = crew.module("crew_recarga").carimbos()
+        if agora != partida and agora == antes:
+            break
+        antes = agora
+    servidor.shutdown()
+
+
+def girar(parar):
+    while not parar.is_set():
         try:
             crew.module("crew_decisoes").rodada()
         except Exception as e:
@@ -233,26 +274,34 @@ def girar():
                 )
                 + "\n"
             )
-        time.sleep(VOLTA_S)
+        parar.wait(VOLTA_S)
 
 
 def montar(porta, origens, conversa=None, volta=None):
     if not origens:
         raise Fail("decisoes", "diga de onde a página abre: --origem https://<máquina>:<porta>")
-    feito = ThreadingHTTPServer((ENDERECO, porta), Porteiro)
+    feito = Servidor((ENDERECO, porta), Porteiro)
     if volta and not volta.startswith("https://"):
         raise Fail("decisoes", "--volta é um endereço https://")
     feito.conversa = carregar_conversa(conversa)
     feito.volta = volta or ""
     feito.extra = lambda caminho: None
     feito.resumo_da_rodada = lambda desde: crew.module("crew_decisoes").resumo_da_rodada(desde)
-    feito.daemon_threads = True
     feito.origens = frozenset(o.rstrip("/") for o in origens)
     return feito
 
 
 def servir(porta, origens, conversa=None, volta=None):
+    partida = crew.module("crew_recarga").carimbos()
     servidor = montar(porta, origens, conversa, volta)
     crew.module("crew_decisoes")
-    threading.Thread(target=girar, daemon=True).start()
+    parar = threading.Event()
+    rodadas = threading.Thread(target=girar, args=(parar,), daemon=True)
+    rodadas.start()
+    threading.Thread(target=sair_na_troca, args=(servidor, partida), daemon=True).start()
     servidor.serve_forever()
+    servidor.server_close()
+    parar.set()
+    servidor.esvaziar(ENVIOS_S)
+    rodadas.join()
+    return dict(ok=True, reload="the code changed")

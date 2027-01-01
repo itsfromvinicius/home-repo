@@ -1,0 +1,103 @@
+import glob
+import http.client
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+from scripts.crew_pasta import pasta_temporaria
+from scripts.test_crew_decisoes import CASA, DecisoesCase
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+CABECA = {"Host": "maquina.teste:8457", "Origin": CASA, "Content-Type": "application/json"}
+
+
+class TrocaDeCodigo(DecisoesCase):
+    def setUp(self):
+        super().setUp()
+        self.copia = pasta_temporaria(self, "crew-servidor-")
+        self.codigo = os.path.join(self.copia, "scripts")
+        shutil.copytree(AQUI, self.codigo, ignore=shutil.ignore_patterns("test_*", "__pycache__", "node_modules"))
+        for arquivo in glob.glob(os.path.join(AQUI, "..", "*.json")):
+            shutil.copy(arquivo, self.copia)
+        with socket.socket() as livre:
+            livre.bind(("127.0.0.1", 0))
+            self.porta = livre.getsockname()[1]
+
+    def subir(self):
+        comando = [sys.executable, os.path.join(self.codigo, "crew.py"), "decisoes", "--servir"]
+        processo = subprocess.Popen(
+            [*comando, "--porta", str(self.porta), "--origem", CASA],
+            env=dict(os.environ, CREW_STATE_DIR=self.state),
+            stdout=subprocess.DEVNULL,
+        )
+        self.addCleanup(processo.wait)
+        self.addCleanup(processo.kill)
+        limite = time.monotonic() + 20
+        while not self.atende():
+            self.assertIsNone(processo.poll(), "o servidor não subiu")
+            self.assertLess(time.monotonic(), limite, "o servidor não subiu")
+            time.sleep(0.05)
+        return processo
+
+    def atende(self):
+        try:
+            socket.create_connection(("127.0.0.1", self.porta), timeout=1).close()
+        except OSError:
+            return False
+        return True
+
+    def lista(self):
+        conexao = http.client.HTTPConnection("127.0.0.1", self.porta, timeout=10)
+        self.addCleanup(conexao.close)
+        conexao.request("GET", "/api/lista", headers=CABECA)
+        resposta = conexao.getresponse()
+        return resposta, json.loads(resposta.read())
+
+    def trocar_o_codigo(self):
+        caminho = os.path.join(self.codigo, "crew_decisoes_servidor.py")
+        with open(caminho, encoding="utf-8") as f:
+            texto = f.read()
+        with open(caminho, "w", encoding="utf-8") as f:
+            f.write(texto.replace('"X-Frame-Options": "DENY",', '"X-Frame-Options": "DENY", "X-Versao": "nova",'))
+
+    def test_sem_mudanca_no_codigo_o_servidor_continua_no_ar(self):
+        processo = self.subir()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            processo.wait(timeout=7)
+        self.assertEqual(self.lista()[0].status, 200)
+
+    def test_troca_responde_o_envio_em_andamento_sai_e_volta_com_o_codigo_novo(self):
+        ident = self.perguntar()
+        corpo = json.dumps(dict(id=ident, versao=self.crew.decisions()[ident]["at"], opcao="Sim")).encode()
+        processo = self.subir()
+        self.assertIsNone(self.lista()[0].getheader("X-Versao"))
+        envio = http.client.HTTPConnection("127.0.0.1", self.porta, timeout=30)
+        self.addCleanup(envio.close)
+        envio.putrequest("POST", "/api/responder", skip_host=True)
+        for nome, valor in dict(CABECA, **{"Content-Length": str(len(corpo))}).items():
+            envio.putheader(nome, valor)
+        envio.endheaders(corpo[:5])
+        self.trocar_o_codigo()
+        limite = time.monotonic() + 15
+        while self.atende():
+            self.assertLess(time.monotonic(), limite, "o servidor não notou a troca")
+            time.sleep(0.1)
+        time.sleep(0.5)
+        self.assertIsNone(processo.poll(), "saiu sem esperar o envio")
+        envio.send(corpo[5:])
+        self.assertEqual(envio.getresponse().status, 200)
+        self.assertEqual(processo.wait(timeout=15), 0)
+        self.assertEqual(self.crew.decisions()[ident]["answer"], "Sim")
+        self.subir()
+        resposta, lida = self.lista()
+        self.assertEqual(resposta.getheader("X-Versao"), "nova")
+        self.assertEqual([r["id"] for r in lida["respondidas"]], [ident])
+
+
+if __name__ == "__main__":
+    unittest.main()
