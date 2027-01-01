@@ -93,7 +93,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
   - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head (ou só com commits do revisor depois do que ela leu) e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
   - **Só declarado no parecer:** execução dos comandos, resultados citados e suficiência das provas.
   - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, exige o sim do dono.
-  - PR que altera `.github/workflows/` ou `.github/actions/` não usa a marca: segue com prova no corpo.
+  - PR que altera `.github/workflows/` ou `.github/actions/` só usa a marca se a execução citada foi `workflow_dispatch` na `main`, porque o YAML é o da principal. Vale para a revisão, o conserto conferido e a junção. Execução `pull_request` roda o YAML proposto: segue com prova no corpo. O sim do dono continua exigido.
 - **Link simbólico.** PR que traz link simbólico não mescla sozinha, mesmo com o nome comum: o laço consulta o modo na árvore do head e chama o chief.
 - **Fluxo proposto.** PR que altera `.github/workflows/` ou `.github/actions/` espera o sim do dono como as outras travas. O pedido avisa que os checks dela rodaram com o próprio fluxo proposto.
 
