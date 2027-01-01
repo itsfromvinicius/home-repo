@@ -54,9 +54,11 @@ class Capacidade(unittest.TestCase):
 
 
 class LimiteQueFecha(unittest.TestCase):
+    quantos = 10
+
     def promover(self, prs, implementacoes, usadas=0, revisao="ligada"):
         ambiente = {"FILA_PAT": "x", "BASE_REF": "main", "FABRICA_TETO": "20", "FABRICA_REVISAO": revisao}
-        fila_atual = [pedido(numero) for numero in range(1, 11)]
+        fila_atual = [pedido(numero) for numero in range(1, self.quantos + 1)]
         with (
             mock.patch.object(fila, "Cliente"),
             mock.patch.object(fila, "issues_com", return_value=dict.fromkeys(range(100, 100 + implementacoes))),
@@ -66,11 +68,32 @@ class LimiteQueFecha(unittest.TestCase):
             mock.patch.object(fila.achado, "descartar", return_value=fila_atual),
             mock.patch.object(fila, "livres", return_value=set()),
             mock.patch.object(fila, "reconciliar"),
-            mock.patch.object(fila.entrada, "execucoes_de_hoje", return_value=usadas),
+            mock.patch.object(fila.entrada, "execucoes_de_hoje", return_value=usadas) as contar,
             mock.patch("builtins.print") as escrever,
         ):
             fila.main(ambiente, "promover")
+        self.contar = contar
         return escrever.call_args.args[0]
+
+    def test_limite_estourado_nunca_vira_vaga_negativa(self):
+        self.assertIn(" 0 vagas", self.promover([], 7))
+        self.assertIn("fechada pelo limite de 5 implementações.", self.promover([], 7))
+        self.assertIn(" 0 vagas", self.promover([], 0, usadas=25))
+
+    def test_com_uma_vaga_a_fila_nao_se_diz_fechada(self):
+        linha = self.promover([], 4)
+        self.assertIn(" 1 vagas", linha)
+        self.assertNotIn("fechada", linha)
+
+    def test_fila_vazia_nao_conta_vaga_nem_limite(self):
+        self.quantos = 0
+        linha = self.promover([], 7)
+        self.assertEqual("Fila: 0 pedidos, 0 implementações ativas, 0 vagas, 0 elegíveis.", linha)
+
+    def test_a_conta_do_dia_pede_lugar_para_as_issues_e_para_as_prs(self):
+        prs = [issue("agent:review"), issue(), issue("agent:review", fila.ATIVA)]
+        self.assertIn(" 1 vagas", self.promover(prs, 0, usadas=18))
+        self.assertEqual(6, self.contar.call_args.args[3])
 
     def test_o_caso_das_08h36_abre_quatro_vagas(self):
         linha = self.promover([issue("agent:review") for _ in range(4)], 1)
