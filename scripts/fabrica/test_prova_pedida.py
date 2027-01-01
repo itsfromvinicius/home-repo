@@ -63,6 +63,36 @@ class Passo(unittest.TestCase):
         self.assertIn("a prova deste commit não saiu: o teste passa mesmo sem a mudança", chamadas)
 
 
+class Marca(unittest.TestCase):
+    def test_so_a_marca_do_dono_neste_commit_vale(self):
+        alvo = "5" * 40
+        for outro in ("1" * 40, "9" * 40):
+            with self.subTest(outro=outro):
+                self.assertIsNone(prova_pedida.anterior([recusado(INICIAL, outro)], alvo))
+        comentario = dict(revisao_de_recusa(INICIAL, alvo), author_association="MEMBER")
+        self.assertIsNone(prova_pedida.anterior(corpos_em_ordem([comentario]), alvo))
+        self.assertEqual(INICIAL, prova_pedida.anterior([recusado(INICIAL, alvo)], alvo).origem)
+
+    def test_prova_herdada_da_juncao_vale_so_para_a_ponta(self):
+        antigo, ponta = "5" * 40, "6" * 40
+        corpo = f"## Prova real\n\nHead: {antigo}\n\nRodei o comando isolado e vi o resultado esperado na tela.\n"
+        dados = {"head": ponta, "herdado": antigo, "arquivos": [GRAVE], "corpo": corpo}
+        self.assertFalse(prova_pedida.falta_no_commit(dados, ponta, None))
+        for outro in ("1" * 40, "9" * 40):
+            self.assertTrue(prova_pedida.falta_no_commit(dados, outro, None))
+
+    def test_saida_publica_guarda_so_o_fim(self):
+        texto = "x" * prova_pedida.LETRAS + "`fim`"
+        self.assertEqual("x" * (prova_pedida.LETRAS - 5) + "'fim'", prova_pedida.saida_publica(texto))
+
+    def test_pedido_so_sai_para_o_commit_lido(self):
+        head = "5" * 40
+        for lido in ("1" * 40, "9" * 40):
+            dados = {"head": lido, "registros": [recusado(INICIAL, lido)], "arquivos": [GRAVE]}
+            with patch.object(prova_pedida, "ler_pr", return_value=dados):
+                self.assertEqual("", prova_pedida.pedido_ao_implementador(Mock(), "12", head))
+
+
 class Conserto(unittest.TestCase):
     def setUp(self):
         raiz = Path(self.enterContext(tempfile.TemporaryDirectory()))
