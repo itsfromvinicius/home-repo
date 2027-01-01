@@ -102,8 +102,11 @@ class Pedidos(unittest.TestCase):
         casos = (
             ("agente%20terminou%20sem%20commit", [trabalho], False),
             ("agente%20terminou%20sem%20commit", [trabalho, depois], True),
+            ("agente%20terminou%20sem%20commit", [trabalho, depois | {"label": {"name": "outra"}}], False),
+            ("agente%20terminou%20sem%20commit", [trabalho, depois | {"event": "unlabeled"}], False),
             ("passageira", [trabalho], True),
             (None, [trabalho], True),
+            (None, [trabalho | {"label": {"name": "agent:explore"}}, trabalho], False),
         )
         for causa, eventos, ocupa in casos:
             recibos = []
