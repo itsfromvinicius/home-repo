@@ -58,6 +58,61 @@ def chamada(comando, ferramenta="Bash"):
     return json.dumps({"tool_name": ferramenta, "tool_input": {"command": comando}})
 
 
+NO_LIMITE = " ".join(f"scripts.a.test_{n}" for n in range(10))
+NAS_BORDAS = (
+    "sleep 61",
+    "sleep 30 31",
+    "sleep 1.5m",
+    "sleep 1h",
+    "sleep 1d",
+    "sleep inf",
+    "bash -lc 'sleep 300'",
+    "true && sleep 300 || true",
+    f"python3 -m unittest {NO_LIMITE} scripts.a.test_extra",
+    "python3 -m unittest scripts.a.test_b; python3 -m unittest " + NO_LIMITE,
+    "xargs -n 1 python3 -m unittest",
+    "xargs -0 -r pytest scripts/a/test_b.py",
+    "python3 -I -m unittest discover",
+    "python3 -m pytest",
+    "python3 -m pytest scripts/a/test_b.py $OUTROS.py",
+    "python3 -m scripts.freios.freios --tudo",
+    "timeout -s KILL 900 python3 -m unittest",
+)
+DENTRO_DAS_BORDAS = (
+    f"python3 -m unittest {NO_LIMITE}",
+    f"python3 -m unittest {NO_LIMITE} > saida.txt 2>&1",
+    f"python3 -m unittest -k caso {NO_LIMITE}",
+    "sleep 0.5m",
+    "sleep 30 30",
+    "sleep $N",
+    "python3 -m unittest --help",
+    "python3 -m unittest -h",
+    "python3 -m pytest -k nome -m marca -n 4 scripts/a/test_b.py::C::t",
+    "pytest " + " ".join(f"scripts/a/test_b.py::t{n}" for n in range(11)),
+    "python3 -c 'print(1)'",
+    "python3 scripts/crew.py mesa",
+    "python3 -m scripts.freios.freios --arquivo x",
+    "xargs -P4 -I {} echo {}",
+    "bash scripts/x.sh",
+)
+
+
+class Bordas(unittest.TestCase):
+    def test_um_passo_alem_do_limite_e_recusado(self):
+        for comando in NAS_BORDAS:
+            with self.subTest(comando):
+                self.assertNotEqual("", espera_de_comando.recusa(comando))
+
+    def test_no_limite_passa(self):
+        for comando in DENTRO_DAS_BORDAS:
+            with self.subTest(comando):
+                self.assertEqual("", espera_de_comando.recusa(comando))
+
+    def test_a_mensagem_diz_qual_limite_estourou(self):
+        self.assertIn("10 módulos", espera_de_comando.recusa("python3 -m unittest"))
+        self.assertIn("60 s", espera_de_comando.recusa("sleep 61"))
+
+
 class Recusa(unittest.TestCase):
     def test_comandos_das_execucoes_e_variantes(self):
         for comando in RECUSADOS:
