@@ -16,6 +16,8 @@ NAVEGADORES = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("
 MOTIVO_COM_LINK = "Veja https://github.com/itsfromvinicius/home-repo/issues/1222#issuecomment-8211201015"
 MEDIR_OPCOES = """() => ({
     pagina: document.documentElement.scrollWidth,
+    topo: document.querySelector('.opcoes').getBoundingClientRect().top,
+    ferramentas: document.querySelector('.ferramentas')?.getBoundingClientRect().bottom ?? 0,
     botoes: [...document.querySelectorAll('.opcao')].map((botao) => {
         const caixa = botao.getBoundingClientRect();
         return {
@@ -145,6 +147,7 @@ class LinkCompridoNoMotivo(NavegadorCase):
                 tela.evaluate("document.fonts.ready")
                 medidas = tela.evaluate(MEDIR_OPCOES)
                 self.assertLessEqual(medidas["pagina"], largura)
+                self.assertLessEqual(medidas["ferramentas"], medidas["topo"])
                 self.assertEqual(len(medidas["botoes"]), 2)
                 for botao in medidas["botoes"]:
                     self.assertGreaterEqual(botao["esquerda"], 0)
