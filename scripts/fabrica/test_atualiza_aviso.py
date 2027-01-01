@@ -95,7 +95,7 @@ class Marca(unittest.TestCase):
                 self.assertEqual(aviso.sem_agente(dict(novo=novo, manual=manual))["manual"], esperado)
 
     def test_cada_causa_tem_recibo_e_motivo_proprios(self):
-        casos = (("`.github/a.yml`", "github", "`.github/a.yml`"), ("limpas", "limpas", "modo `limpas`"))
+        casos = (("`.github/a.yml`", "dentro-de-github", "`.github/a.yml`"), ("limpas", "limpas", "modo `limpas`"))
         for causa, recibo, motivo in casos:
             with self.subTest(causa=causa):
                 gh, api = MagicMock(), MagicMock(side_effect=lambda *a: {"login": "p"} if a == ("user",) else [[]])
@@ -106,6 +106,13 @@ class Marca(unittest.TestCase):
                 self.assertEqual(corpo.splitlines()[0], f"<!-- agent:update-branch {recibo} abc -->")
                 self.assertIn(motivo, corpo)
                 self.assertIn(f"O que libera: {aviso.FALHA.libera}", corpo)
+
+    def test_recibo_do_motivo_antigo_nao_cala_o_aviso_com_o_arquivo(self):
+        antigo = {"user": {"login": "p"}, "body": "<!-- agent:update-branch github abc -->\nmotivo antigo"}
+        gh, api = MagicMock(), MagicMock(side_effect=lambda *a: {"login": "p"} if a == ("user",) else [[antigo]])
+        cliente = MagicMock(repo="dono/projeto", ler=MagicMock(return_value=(marcada(), {})))
+        aviso.avisar(api, cliente, gh, dict(numero=7, head="abc", manual="`.github/a.yml`"))
+        self.assertIn("`.github/a.yml`", str(gh.call_args))
 
     def nota_da_falha(self, registrado, arquivo="failure_reason.txt"):
         url = "https://github.com/dono/projeto/actions/runs/1"

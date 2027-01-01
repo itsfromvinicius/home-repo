@@ -159,7 +159,7 @@ def ja_comentou(api, alvo, autor, marca):
 
 def avisar(api, cliente, gh, plano):
     numero, head, causa = plano["numero"], plano["head"], plano["manual"]
-    marca = f"<!-- agent:update-branch {causa if causa == SEM_AGENTE else 'github'} {head} -->"
+    marca = f"<!-- agent:update-branch {causa if causa == SEM_AGENTE else 'dentro-de-github'} {head} -->"
     if ja_comentou(api, (cliente.repo, numero), api("user")["login"], marca):
         return
     motivo = motivo_do_aviso(causa)
