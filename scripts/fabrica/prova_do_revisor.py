@@ -2,10 +2,13 @@ import ast
 import json
 import logging
 import subprocess
+from pathlib import Path
 
 from scripts.fabrica import ultima_revisao
-from scripts.fabrica.conserto import MAXIMO, falhava_e_passa
+from scripts.fabrica.conserto import MAXIMO, falhava_e_passa, medir_provas
 from scripts.fabrica.entrega import git
+
+VEREDITO = Path("/tmp/review-verdict.md")
 
 
 def casos(commit, nome):
@@ -41,7 +44,8 @@ def anotar(inicial):
         ponta = git("rev-parse", "HEAD").strip()
         commits = ultima_revisao.commits_do_revisor(inicial, ponta)
         vistos = [c for c in commits if ultima_revisao.muda_codigo(c) and provado(c, ponta)]
-        dados = json.dumps({"ponta": ponta, "provados": vistos})
+        texto = VEREDITO.read_text(encoding="utf-8", errors="replace") if VEREDITO.is_file() else ""
+        dados = json.dumps({"ponta": ponta, "provados": vistos, "provas": medir_provas(texto, ponta)})
         ultima_revisao.ARQUIVO.write_text(dados, encoding="utf-8")
     except (subprocess.CalledProcessError, OSError) as erro:
         logging.warning("não medi os testes do conserto do revisor: %s", type(erro).__name__)

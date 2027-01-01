@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import laco, mutacao, prova_pedida
+from scripts.fabrica import mutacao, prova_pedida
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
 from scripts.freios.github_api import Cliente
@@ -109,7 +109,7 @@ def log_do_job(job):
 
 def checks_vermelhos(repo, head):
     checks = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]
-    ruins = [um for um in checks if laco.situacao(um) == laco.VERMELHO and um["name"] != laco.REGISTRO]
+    ruins = prova_pedida.checks_vermelhos(checks)
     return "\n\n".join(
         f"## Failed check: {um['name']}\n\n{log_do_job(achado[1])}"
         for um in ruins

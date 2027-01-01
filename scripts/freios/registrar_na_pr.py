@@ -7,7 +7,6 @@ from pathlib import Path
 
 from scripts.freios import saida_utf8
 from scripts.freios.achados import ErroDeAchado, ler_dados, linhas_dos_achados, veredito
-from scripts.freios.achados_issues import abrir_issues
 from scripts.freios.edicao_da_prova import FIM, ProvaAmbigua, corpo_com_a_prova, falta_no_corpo
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -35,8 +34,9 @@ DESCRICAO = (
     "Publica na PR o registro da revisão independente (como uma revisão do tipo comentário, que roda o check "
     "Registro da PR de novo) e a seção Prova real do corpo, sempre com o head lido do GitHub. "
     "Na revisão, o veredito sai de --achados, um arquivo JSON com a lista ([] se não houver) de objetos com arquivo, "
-    "linha, oque, repeticao (0 a 5), perigo (1 a 5) e prova (opcionais: seguranca, classe). Nota = repeticao × perigo; "
-    '5 ou mais, ou perigo 5, dá FINDINGS; o resto é CLEAN e vira issue "bug P3". '
+    "linha, oque, repeticao (0 a 5), perigo (1 a 5) e prova (opcional: seguranca). Nota = repeticao × perigo; "
+    "5 ou mais, ou perigo 5, dá FINDINGS e é consertado antes da mescla; o resto é CLEAN e fica só no parecer da PR, "
+    "sem issue. "
     "Sem --publicar é um ensaio: mostra o texto e o que o check diria depois."
 )
 
@@ -128,7 +128,7 @@ def plano_da_revisao(args, pr, nota):
     if falta:
         return {"recusa": f"o check não aceitaria este registro: {falta}"}
     depois = Pr(**{**pr.__dict__, "registros": [*pr.registros, comentario]})
-    return {"texto": comentario, "depois": depois, "onde": "O registro da revisão", "achados": achados}
+    return {"texto": comentario, "depois": depois, "onde": "O registro da revisão"}
 
 
 def plano_da_prova(args, pr, nota):
@@ -164,8 +164,6 @@ def gravar(cliente, args, plano, head):
     if args.comando == "revisao":
         corpo = {"body": plano["texto"], "event": "COMMENT", "commit_id": head}
         cliente.pedir("POST", f"pulls/{args.pr}/reviews", corpo)
-        for url in abrir_issues(cliente, plano["achados"], args.pr):
-            print(f"Achado abaixo do corte, registrado em {url}")
     else:
         cliente.pedir("PATCH", f"pulls/{args.pr}", {"body": plano["corpo"]})
 

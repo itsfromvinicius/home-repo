@@ -29,6 +29,7 @@ MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
 MAXIMO = 10
+RECUSADO = 3
 
 
 class Fecho(NamedTuple):
@@ -97,6 +98,12 @@ def falta_no_fecho(posicao, achado, feito):
     return None
 
 
+def sem_achado(registro):
+    if valores_de(textos_do_registro(registro), "Veredito") != ["CLEAN"]:
+        return None
+    return "o parecer deste commit não tinha achado: o código novo do conserto pede revisão"
+
+
 def seguranca_sem_fecho(registro, feito):
     for n, achado in enumerate(ler_registro(registro)[1], 1):
         if de_seguranca(achado) and (feito.segunda or achado.perigo < PEDE_REVISAO):
@@ -153,7 +160,25 @@ def registrar(ambiente, registro, provas=""):
         raise registro_do_revisor.Recusa("o registrador não confirmou a publicação")
 
 
+def recusar_fora_do_teste(ambiente):
+    cliente, numero, head = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
+    fora = prova_pedida.fora_do_teste(mexidos_no_conserto(head, ambiente["LEFT_SHA"]))
+    if not fora:
+        return False
+    dados = ler_pr(cliente, numero)
+    origem = prova_pedida.origem_do_conserto(cliente, numero, dados, head) if dados["head"] == head else None
+    if not origem:
+        return False
+    nomes = ", ".join(re.sub(r"[^\w./-]", "?", nome) for nome in fora[:MAXIMO])
+    motivo = f"o pedido de prova só aceita arquivo de teste, e o conserto mexeu em {nomes}: nada foi publicado"
+    corpo = {"commit_id": head, "event": "COMMENT", "body": prova_pedida.recusa(origem, motivo, {})}
+    cliente.pedir("POST", f"pulls/{numero}/reviews", corpo)
+    return True
+
+
 def avisar(ambiente):
+    if recusar_fora_do_teste(ambiente):
+        sys.exit(RECUSADO)
     if not travas.muda_trava(mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
@@ -181,7 +206,7 @@ def decidir(ambiente):
             dados["registros"], inicial
         )
         feito = Conserto(fechos, commits, medidos, segunda)
-        motivo = falta(registro, feito)
+        motivo = (None if origem else sem_achado(registro)) or falta(registro, feito)
         aberta = bool(motivo) and seguranca_sem_fecho(registro, feito)
         motivo = motivo or (None if segunda else ultima_revisao.segunda_pedida(registro))
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])

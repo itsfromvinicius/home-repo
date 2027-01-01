@@ -79,7 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m scripts.fabrica.pedido_da_pr
 
-      - name: Check who asked, the switch and the daily cap
+      - name: Check requester, switch and daily cap
         id: liberar
         if: github.event_name == 'pull_request' || steps.pedido.outputs.segue
         env:
@@ -103,7 +103,7 @@ jobs:
           MOTIVO: ${{ steps.liberar.outputs.motivo }}
         run: python3 -m scripts.fabrica.reserva_pr
 
-      - name: Collect the ticket, the findings and the red checks
+      - name: Collect ticket, findings and red checks
         if: steps.reserva.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
@@ -169,17 +169,17 @@ jobs:
             .sandcastle/package-lock.json
             scripts/freios/package-lock.json
 
-      - name: Take the factory's own scripts from the base
+      - name: Take the factory scripts from the base
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fabrica"
           git archive "origin/$BASE_REF" .sandcastle scripts/fabrica scripts/freios scripts/mutar scripts/observabilidade scripts/video/requirements-montar.txt | tar -x -C "$RUNNER_TEMP/fabrica"
           npm ci --ignore-scripts --prefix "$RUNNER_TEMP/fabrica/.sandcastle"
 
-      - name: Keep a copy of the factory's scripts that the agent cannot change
+      - name: Keep the scripts out of the agent's reach
         run: python3 -I "$RUNNER_TEMP/fabrica/scripts/fabrica/selar.py" "origin/$BASE_REF"
 
-      - name: Install the base's dependencies
+      - name: Install base dependencies
         run: |
           set -euo pipefail
           python -I -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/fabrica/scripts/freios/requirements.txt" -r "$RUNNER_TEMP/fabrica/scripts/video/requirements-montar.txt"
@@ -199,7 +199,7 @@ jobs:
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@2.1.358
 
-      - name: Keep the Claude key away from the agent's commands
+      - name: Hide the Claude key
         run: bash "$RUNNER_TEMP/fabrica/scripts/fabrica/blindar.sh"
 
       - name: Cache agent-browser's Chrome
@@ -229,6 +229,9 @@ jobs:
         with:
           name: spec
           path: /tmp
+
+      - name: Seal the ticket
+        run: sudo install -m 644 /tmp/review-spec.md /var/lib/fabrica-pedido.md
 
       - name: Fix the pull request
         env:
@@ -328,11 +331,11 @@ jobs:
           python3 -m scripts.fabrica.reserva_pr vigiar
           set -euo pipefail
           if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
-            echo "The agent made no commits. Its reply says why."
+            echo "No commits: the reply says why."
             exit 0
           fi
           git log --oneline "$HEAD_SHA..$LEFT_SHA"
-          python3 -m scripts.fabrica.conserto avisar
+          python3 -m scripts.fabrica.conserto avisar || exit $(($?!=3))
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
@@ -486,7 +489,7 @@ jobs:
 
   finish:
     needs: [liberar, implement-pr, publish, selo]
-    if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
+    if: always() && needs.liberar.result != 'skipped' && (needs.liberar.result != 'success' || needs.liberar.outputs.liberado)
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -513,6 +516,8 @@ jobs:
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha || inputs.head }}
           FAILED: ${{ contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'failure') || contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'cancelled') }}
+          CANCELADA: ${{ contains(needs.*.result, 'cancelled') }}
+          LIBERAR: ${{ needs.liberar.result }}
           BOT_TOKEN: ${{ github.token }}
           FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}

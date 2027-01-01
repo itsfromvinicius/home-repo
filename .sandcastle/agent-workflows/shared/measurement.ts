@@ -44,24 +44,58 @@ function updateContext(reading: Reading, size: number | undefined, first: boolea
   else reading.contexto_pico = size === undefined || peak === undefined ? undefined : Math.max(peak, size);
 }
 
-export function observe(save: (reading: Reading) => void, effort?: string) {
+type Block = { type?: string; id?: string; name?: string; tool_use_id?: string };
+type Event = { parent_tool_use_id?: string; message?: { content?: Block[] | string } };
+
+function waiting(reading: Reading) {
+  const open = new Set<string>();
+  let since = 0;
+  const start = (id: string) => {
+    if (!open.size) since = Date.now();
+    open.add(id);
+  };
+  const finish = (id: string) => {
+    if (open.delete(id) && !open.size) reading.espera_ms = Number(reading.espera_ms ?? 0) + Date.now() - since;
+  };
+  return (event: Event) => {
+    const content = event.parent_tool_use_id ? undefined : event.message?.content;
+    for (const block of Array.isArray(content) ? content : []) {
+      if (block.type === "tool_use" && block.name === "Bash") start(block.id!);
+      if (block.type === "tool_result") finish(block.tool_use_id!);
+    }
+  };
+}
+
+type Call = { id?: string; usage?: Reading; model?: unknown };
+
+function calling(reading: Reading) {
   const calls = new Set<string>();
+  return ({ id, usage, model: name }: Call) => {
+    if (!id || calls.has(id)) return false;
+    calls.add(id);
+    reading.chamadas = calls.size;
+    reading.modelo = model(name);
+    reading.espera_ms ??= 0;
+    updateContext(reading, context(usage), calls.size === 1);
+    Object.assign(reading, totals({}));
+    return true;
+  };
+}
+
+export function observe(save: (reading: Reading) => void, effort?: string) {
   const reading: Reading = { esforco: effort };
+  const wait = waiting(reading);
+  const call = calling(reading);
   return (line: string) => {
     try {
       if (!line.startsWith("{")) return;
       const event = JSON.parse(line);
+      wait(event);
       if (event.type === "result") {
         Object.assign(reading, totals(event));
       } else if (event.type === "assistant" && !event.parent_tool_use_id) {
-        const { id, usage, model: name } = event.message;
-        if (!id || calls.has(id)) return;
-        calls.add(id);
-        reading.chamadas = calls.size;
-        reading.modelo = model(name);
-        updateContext(reading, context(usage), calls.size === 1);
-        Object.assign(reading, totals({}));
-      } else return;
+        if (!call(event.message)) return;
+      } else if (event.type !== "user") return;
       save({ ...reading });
     } catch {
       return;

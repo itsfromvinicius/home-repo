@@ -14,8 +14,12 @@ from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 PRAZO_DO_DIAGNOSTICO = timedelta(hours=6)
 SEM_HORA = timedelta(hours=5)
 LIMITE_DO_GITHUB = timedelta(hours=1)
-DE_PR = {"agent-review.yml": "agent:review", "agent-implement-pr.yml": "agent:implement"}
-REPETE = {d.PASSAGEIRA, d.TEMPO, d.MORTO, d.NAO_GRAVADO, d.RAMO_ATRASADO}
+DE_PR = {
+    "agent-review.yml": "agent:review",
+    "agent-implement-pr.yml": "agent:implement",
+    "agent-update-branch.yml": estado.ATUALIZAR,
+}
+REPETE = {d.PASSAGEIRA, d.TEMPO, d.MORTO, d.NAO_GRAVADO, d.RAMO_ATRASADO, d.CANCELADA}
 RUINS = ("failure", "cancelled")
 NAO_TOCAR = {"do-not-merge", "agent:chief"}
 PROPRIO_CONSERTO = "é o próprio conserto, e a falha nele não abre outro"
@@ -109,6 +113,8 @@ def da_pr(contexto, parada, execucao):
     pedido = pedido_de(parada, execucao)
     if "agent-implement-pr" in execucao["path"] and (aviso := travas.sem_robo(cliente, pr, dados)):
         return aviso.motivo
+    if pedido == estado.ATUALIZAR:
+        return None
     return entrada.teto_da_pr(cliente, pr, pedido, str(execucao["id"]))
 
 

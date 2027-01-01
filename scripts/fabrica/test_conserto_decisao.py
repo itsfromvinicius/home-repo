@@ -23,6 +23,7 @@ class Decisao(unittest.TestCase):
         self.cliente = Mock()
         self.enterContext(patch.object(conserto, "Cliente", return_value=self.cliente))
         self.vigia = self.enterContext(patch.object(conserto.reserva_pr, "main"))
+        self.enterContext(patch.object(conserto, "ler_pr", return_value={"head": None}))
         feito = CompletedProcess([], 1, stdout="Publicado; o GitHub roda o check\n")
         self.run = self.enterContext(patch.object(conserto.subprocess, "run", return_value=feito))
         self.ambiente = {

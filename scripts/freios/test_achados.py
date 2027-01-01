@@ -4,9 +4,10 @@ from unittest import mock
 
 from scripts.freios import achados as modulo
 from scripts.freios.achados import ErroDeAchado, ler_dados, linhas_dos_achados, veredito
-from scripts.freios.achados_issues import abrir_issues
 from scripts.freios.github_api import registro_datado
+from scripts.freios.registrar_na_pr import DESCRICAO
 from scripts.freios.registro_da_pr import falta_da_revisao
+from scripts.freios.test_registrar_na_pr import REVISAO_ARGS, ClienteFalso, rodar
 
 HEAD = "a" * 40
 OUTRO = "b" * 40
@@ -157,56 +158,50 @@ class Antigos(unittest.TestCase):
         self.assertIn("Achados: N", self.falta_datada("2026-12-28T10:00:00Z"))
 
 
-class ClienteDeIssues:
-    repositorio = "dono/repo"
-
-    def __init__(self):
-        self.issues, self.comentarios = [], {}
-
+class ClienteQueAnota(ClienteFalso):
     def pedir(self, metodo, caminho, corpo=None):
-        if metodo == "GET":
-            return list(self.issues)
-        if caminho == "issues":
-            numero = len(self.issues) + 1
-            self.issues.append({**corpo, "number": numero, "html_url": f"https://github.com/dono/repo/issues/{numero}"})
-            return self.issues[-1]
-        self.comentarios.setdefault(caminho, []).append(corpo)
-        return corpo
-
-    def todas(self, caminho):
-        return self.comentarios.get(caminho, [])
+        if caminho.startswith("issues?"):
+            return []
+        resposta = super().pedir(metodo, caminho, corpo)
+        return {"html_url": "https://github.com/dono/repo/issues/1"} if metodo == "POST" else resposta
 
 
-class Issues(unittest.TestCase):
-    def test_abaixo_do_corte_vira_issue_uma_vez(self):
-        cliente = ClienteDeIssues()
-        for _ in range(2):
-            abrir_issues(cliente, [lido()], 7)
-        self.assertEqual(len(cliente.issues), 1)
-        self.assertEqual(cliente.issues[0]["labels"], ["bug P3"])
-        self.assertIn("2 × perigo 2 = 4", cliente.issues[0]["body"])
-        self.assertIn("a.py:3", cliente.issues[0]["body"])
-        self.assertEqual(cliente.comentarios, {})
+class Corte(unittest.TestCase):
+    def publicar(self, **trocas):
+        cliente = ClienteQueAnota()
+        codigo, saida = rodar(cliente, *REVISAO_ARGS, "--publicar", achados=json.dumps([dados(**trocas)]))
+        self.assertEqual([(m, c) for m, c, _ in cliente.escritas], [("POST", "pulls/7/reviews")], saida)
+        self.assertNotIn("issues", saida.lower())
+        return codigo, cliente.escritas[0][2]["body"]
 
-    def test_o_que_conserta_nao_vira_issue(self):
-        cliente = ClienteDeIssues()
-        self.assertEqual(abrir_issues(cliente, [lido(repeticao=5)], 7), [])
-        self.assertEqual(cliente.issues, [])
+    def test_abaixo_do_corte_fica_so_no_parecer_com_arquivo_linha_e_prova(self):
+        codigo, parecer = self.publicar(repeticao=1, perigo=4)
+        self.assertEqual(codigo, 0, parecer)
+        self.assertIn("Veredito: CLEAN", parecer)
+        self.assertIn("a.py:3 | quebra sem capa", parecer)
+        self.assertIn("Prova: rodei x", parecer)
 
-    def test_seguranca_sai_sem_detalhe(self):
-        cliente = ClienteDeIssues()
-        abrir_issues(cliente, [lido(oque="o token aparece no log", perigo=4, repeticao=1)], 7)
-        texto = cliente.issues[0]["title"] + cliente.issues[0]["body"]
+    def test_seguranca_abaixo_do_corte_fica_no_parecer_sem_detalhe(self):
+        codigo, parecer = self.publicar(oque="o token aparece no log", repeticao=1, perigo=4)
+        self.assertEqual(codigo, 0, parecer)
+        self.assertIn("- Achado 1: segurança | Repetição: 1 | Perigo: 4 | Nota: 4", parecer)
         for detalhe in ("aparece no log", "a.py", "rodei x"):
-            self.assertNotIn(detalhe, texto)
+            self.assertNotIn(detalhe, parecer)
 
-    def test_mesmo_erro_em_3_prs_pede_trava_uma_vez(self):
-        cliente = ClienteDeIssues()
-        for numero in (7, 8, 9, 10):
-            abrir_issues(cliente, [lido(classe="capa-ausente")], numero)
-        titulos = [issue["title"] for issue in cliente.issues]
-        self.assertEqual(len(titulos), 2)
-        self.assertTrue(titulos[1].startswith("Virar trava:"))
+    def test_parecer_antigo_que_citava_a_issue_continua_aceito(self):
+        notas = "Achado abaixo do corte, registrado em https://github.com/dono/repo/issues/1"
+        self.assertIsNone(falta(registro({}, notas=notas)))
+
+    def test_a_ajuda_nao_promete_issue(self):
+        self.assertIn("fica só no parecer da PR, sem issue", DESCRICAO)
+        self.assertNotIn("bug P3", DESCRICAO)
+
+    def test_no_corte_segura_a_mescla(self):
+        for trocas in ({"repeticao": 5, "perigo": 1}, {"repeticao": 0, "perigo": 5}):
+            with self.subTest(trocas=trocas):
+                codigo, parecer = self.publicar(**trocas)
+                self.assertEqual(codigo, 1, parecer)
+                self.assertIn("Veredito: FINDINGS", parecer)
 
 
 if __name__ == "__main__":

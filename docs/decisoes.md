@@ -31,6 +31,20 @@ Com `tipo`, só a opção `nada` vale com um toque; as outras pedem o segundo, n
 
 Tudo que aparece na tela vai entre aspas, até número. O comando recusa o que foge disso e diz o motivo. Arquivos são copiados para `state/crew/_decisoes/midia`.
 
+## A volta
+
+O mesmo servidor abre `/volta`, só de leitura: a frase do resultado, o número de entregas para testar e a lista **Pronto para testar** da spec confirmada mais recente que tenha tarefas. Entrega pronta é tarefa fechada como concluída com a PR dela mesclada na main: a que a fechou com `Closes` ou, com `Refs`, a da Fábrica no ramo dela. Fechar à mão sem essa PR não conta. O texto é o campo `Muda` do cartão dela. O servidor lê o GitHub do `origin` do clone de 5 em 5 minutos, com o login do `gh`, e mostra a última leitura boa com a hora (`scripts/crew_volta.py`, `scripts/fabrica/painel_da_volta.py`).
+
+## Seguida sem resposta
+
+Quem segue uma opção antes de o dono responder registra na própria Decisão o que fez:
+
+`python scripts/crew.py decisoes D12 --seguida --pr home-repo#34`
+
+Fica em `seguida`: a `opcao` (a recomendada, ou a de `--opcao`), o link da `pr` e o `merge`. Sem merge ainda, o servidor da página confere a PR de 5 em 5 minutos e completa. O registro é feito na máquina do chief, com o número da Decisão lá; em outra máquina o comando recusa. Decisão com `tipo` não se segue: espera o dono. O registro não autoriza seguir nem reverte nada.
+
+A Decisão continua aberta na página, mesmo com o Worker fechado ou com mais de 7 dias. Quando a resposta chega, o aviso ao chief (ou a saída do `crew.py answer`) traz a PR e o commit de merge; se ela for diferente, o chief escolhe entre reverter e trocar por uma entrega nova.
+
 ## Marcar várias
 
 Um toque responde na hora. "Marcar várias" troca o toque por marcação: com duas ou mais marcadas, "Enviar" abre a observação (opcional) e manda uma resposta só. Enquanto marca, "Escrever" some, porque mandaria só o texto. O registro guarda os nomes em `marcadas` e o que ele escreveu em `observacao`. Não aparece em pergunta com `tipo` (gasto, publicar, merge, sem volta) nem em "Fazer o recomendado", e o servidor recusa. Com `pagina` aberta a tela só mostra "Abrir"; fechada a página, as opções voltam e podem ser marcadas.
@@ -95,5 +109,7 @@ Cada issue tem um link em `superficie-privada.json`, na pasta do ensaio, com as 
 `python scripts/crew.py decisoes --servir --origem https://<máquina>:<porta> --conversa <conversa.py> --volta https://<página dele>`
 
 A página abre só em 127.0.0.1 e sai pela tailnet com `tailscale serve`, nunca por funnel. Com `--conversa`, só o dono responde; sem ela, quem abre a página pela tailnet responde, e o que pede segundo toque é recusado.
+
+Quando um `.py` da raiz de `scripts/` muda (testes não contam; das subpastas, só os arquivos de `FORA_DA_PASTA`, em `scripts/crew_recarga.py`), o servidor para de aceitar, espera até 120 s pelos pedidos abertos e pela rodada em andamento, e sai com código 0. O serviço da máquina precisa subi-lo de novo mesmo após saída sem erro (no systemd, `Restart=always`).
 
 Limite: pergunta feita no PC ou no Mac chega só com o texto; o slide é criado nesta máquina.

@@ -51,8 +51,18 @@ def decidir(evento, rotulo, rotulo_agente, permissao):
     return "implementar" if (evento, rotulo) == ("issues", rotulo_agente) and permissao in PERMISSOES else ""
 
 
-def protegidos_em(mudancas):
+def caminhos_do_repo():
+    raiz = str(Path(__file__).resolve().parents[2])
+    if raiz not in sys.path:
+        sys.path.append(raiz)
+    from scripts.freios import caminhos_do_repo as modulo
+
+    return modulo
+
+
+def protegidos_em(mudancas, do_repo=()):
     protegidos = tuple(p.lower() for p in PROTEGIDOS)
+    casa = caminhos_do_repo().casa
     return [
         caminho
         for caminho, ligacao in mudancas
@@ -60,11 +70,12 @@ def protegidos_em(mudancas):
         or ".." in caminho.split("/")
         or caminho.lower().startswith(protegidos)
         or caminho.lower().rsplit("/", 1)[-1] in NOMES
+        or casa(caminho, do_repo)
     ]
 
 
-def proibidos(bruto):
-    return protegidos_em(ler_mudancas(bruto))
+def proibidos(bruto, do_repo=()):
+    return protegidos_em(ler_mudancas(bruto), do_repo)
 
 
 def permissao_de(repo, usuario):
@@ -91,12 +102,19 @@ def conferir(caminho):
         print("✗ o agente não mudou nada")
         return 1
     try:
-        ruins = proibidos(bruto)
+        mudancas = ler_mudancas(bruto)
     except ListaCortada as corte:
         print(f"✗ não li a mudança do agente: {corte}")
         return 1
+    lista = caminhos_do_repo()
+    try:
+        do_repo = lista.da_base_local(".")
+    except lista.ListaNaoLida as erro:
+        print(f"✗ {erro}")
+        return 1
+    ruins = protegidos_em(mudancas, do_repo)
     if ruins:
-        print("✗ a mudança do agente toca o que ele não pode alterar: " + ", ".join(ruins))
+        print("✗ a mudança do agente toca o que ele não pode alterar: " + ", ".join(ruins) + lista.aviso(do_repo))
     return 1 if ruins else 0
 
 

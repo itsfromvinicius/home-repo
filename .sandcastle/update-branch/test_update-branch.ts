@@ -4,7 +4,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rm
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { updateBranch } from "./update-branch.ts";
+import { updateBranch, withQuestion } from "./update-branch.ts";
 
 function git(...args: string[]) {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -101,6 +101,40 @@ test("the agent only edits and the clean job commits the merge", async (t) => {
   assert.equal(git("show", "HEAD:work.txt"), "work\nmain");
   assert.equal(output("comment.md"), "Both changes were kept.");
   assert.equal(output("should_push.txt"), "true");
+});
+
+test("a product question pushes nothing and reaches the publisher", async (t) => {
+  const { output } = setup(t, "work.txt");
+  await updateBranch(async () =>
+    withQuestion({ comment: "Nothing resolved.", question: "Keep A or B? I recommend A." }),
+  );
+  assert.equal(output("should_push.txt"), "false");
+  assert.match(output("comment.md"), /^\*\*Pergunta de produto da atualização\*\*\n\nKeep A or B\?/);
+});
+
+test("a list both sides only grew is joined without the agent", async (t) => {
+  const { head, base, output } = setup(t, "main.txt");
+  git("checkout", "-q", "main");
+  writeFileSync("list.md", "- one\n");
+  git("add", ".");
+  git("commit", "-qm", "List");
+  const start = git("rev-parse", "HEAD");
+  git("checkout", "-q", "work");
+  git("merge", "-q", "--no-edit", start);
+  writeFileSync("list.md", "- one\n- pr\n");
+  git("commit", "-qam", "PR item");
+  process.env.HEAD_SHA = git("rev-parse", "HEAD");
+  git("checkout", "-q", "main");
+  writeFileSync("list.md", "- one\n- main\n");
+  git("commit", "-qam", "Main item");
+  process.env.BASE_SHA = git("rev-parse", "HEAD");
+  git("checkout", "-q", "work");
+  assert.notEqual(process.env.HEAD_SHA, head);
+  assert.notEqual(process.env.BASE_SHA, base);
+  await updateBranch(() => assert.fail("a list must not start an agent"));
+  assert.equal(git("show", "HEAD:list.md"), "- one\n- main\n- pr");
+  assert.equal(output("should_push.txt"), "true");
+  assert.match(output("comment.md"), /por script/);
 });
 
 test("a change outside the conflict is refused", async (t) => {

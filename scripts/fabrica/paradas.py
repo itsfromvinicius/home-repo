@@ -1,7 +1,7 @@
 from typing import NamedTuple
 from collections.abc import Callable
 
-from scripts.fabrica import entrada, espera_sim, estado, laco, porteiro, rodadas
+from scripts.fabrica import entrada, espera_fluxo, espera_sim, estado, laco, porteiro, rodadas
 from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -256,6 +256,8 @@ def parar(alvo, motivo, etiqueta=BLOQUEIO, gravado=False):
 def explicar(alvo, pr, falha):
     cliente, numero, head, _ = alvo
     if porteiro.da_pr({"pull_request": pr, "repository": pr["base"]["repo"]}, cliente.repositorio):
+        return
+    if espera_fluxo.explica_a_parada(cliente, pr):
         return
     if not falha and motivo_gravado(alvo, pr):
         return anotar_checks(alvo)

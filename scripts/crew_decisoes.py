@@ -25,19 +25,7 @@ def argumentos_do_comando(s):
     s.add_argument("--andamento", action="store_true", help="tell the owner's page that work on his answer started")
     s.add_argument("--volta", metavar="URL", help="with --servir: where the Encerrar button takes the owner")
     s.add_argument("--feita", action="store_true", help="tell the owner's page that what he answered is done")
-
-
-def argumentos(s):
-    s.add_argument("--slide", metavar="JSON", help="with --para dono: the file that fills the owner's slide (docs/decisoes.md)")
-
-
-def detalhes(a, para):
-    caminho = getattr(a, "slide", None)
-    if not caminho:
-        return {}
-    if para != "dono":
-        raise Fail("ask", "--slide só vale com --para dono")
-    return crew.module("crew_slide").preparar(caminho)
+    crew.module("crew_seguida").argumentos(s)
 
 
 def agora():
@@ -128,7 +116,7 @@ def worker_fechado(d):
 def por_que_fora(d, lavish):
     if d.get("nao_sei_at"):
         return "o dono tocou em Não sei"
-    if d.get("reaberta_at"):
+    if d.get("reaberta_at") or d.get("seguida"):
         return None
     if worker_fechado(d):
         return "o agente que perguntou já fechou"
@@ -393,8 +381,8 @@ def entregar_resposta(d):
             return
         crew.emit("decision_answered", d["worker"], id=d["id"], answer=d["answer"])
     recibo = crew.module("crew_recibo")
-    ao_chief("[mesa] o dono %s %s (%s, %s): %s (%s; ele vê na página: marque com `crew.py decisoes %s --andamento` e, no fim, `--feita`)%s" % (
-        "mandou MAIS em" if mais else "respondeu", d["id"], titulo_de(d), d["worker"], curta(d["id"], mais or d["answer"]) + ("" if mais else fotos), recibo.marca(codigo_de(d)), d["id"], " [%s]" % nota if nota else ""), d)
+    ao_chief("[mesa] o dono %s %s (%s, %s): %s (%s; ele vê na página: marque com `crew.py decisoes %s --andamento` e, no fim, `--feita`)%s%s" % (
+        "mandou MAIS em" if mais else "respondeu", d["id"], titulo_de(d), d["worker"], curta(d["id"], mais or d["answer"]) + ("" if mais else fotos), recibo.marca(codigo_de(d)), d["id"], " [%s]" % nota if nota else "", crew.module("crew_seguida").aviso(d)), d)
     anda(entrega="feita")
 
 
@@ -423,8 +411,8 @@ def recolher_das_paginas():
 def avisar_as_que_sairam():
     for d, motivo in separar()[1]:
         if d.get("fora") != motivo and not (d.get("nao_sei_at") and segundos_desde(d["nao_sei_at"]) < GRACA_S):
-            ao_chief("[decisões] %s saiu da lista do dono sem resposta: %s («%s»). Refaça a pergunta, ou feche com `crew.py answer %s \"...\"`" % (
-                d["id"], motivo, titulo_de(d)[:120], d["id"]), d)
+            ao_chief("[decisões] %s saiu da lista do dono sem resposta: %s («%s»). Refaça a pergunta, ou feche com `crew.py answer %s \"...\"`%s" % (
+                d["id"], motivo, titulo_de(d)[:120], d["id"], crew.module("crew_seguida").rastro(d)), d)
             gravar_se(d["id"], "status", "open", fora=motivo)
 
 
@@ -473,11 +461,14 @@ def rodada():
         if pronta(d):
             entregar_resposta(d)
     avisar_as_que_sairam()
+    crew.module("crew_seguida").rodada()
 
 
 def comando(a):
     if a.servir:
         return crew.module("crew_decisoes_servidor").servir(a.porta, a.origem or [], getattr(a, "conversa", None), getattr(a, "volta", None))
+    if a.seguida:
+        return crew.module("crew_seguida").registrar_entrega(a)
     if a.andamento or a.feita:
         if not a.id:
             raise Fail("decisoes", "diga qual: crew.py decisoes D12 --andamento")

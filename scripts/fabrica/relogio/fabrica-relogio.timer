@@ -1,0 +1,10 @@
+[Unit]
+Description=Relogio da Fabrica a cada 10 minutos (ligado com o sim do dono em 01/01/2027)
+
+[Timer]
+OnCalendar=*:0/10
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

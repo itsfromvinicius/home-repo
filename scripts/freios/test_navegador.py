@@ -22,7 +22,7 @@ class QuandoRoda(unittest.TestCase):
             "scripts/freios/navegador.py",
             ".github/workflows/freios.yml",
             "scripts/video/requirements.txt",
-            "docs/pagina-de-voto.md",
+            ".github/workflows/agente.yml",
             "scripts/__init__.py",
             "scripts/pasta_nova/x.py",
             "arquivo_novo.py",
@@ -35,15 +35,55 @@ class QuandoRoda(unittest.TestCase):
         fora += ["scripts/mutar/__main__.py", "scripts/radar/README.md", ".sandcastle/package.json"]
         self.assertFalse(navegador.precisa(fora))
 
-    def test_quando_nao_roda_diz_que_nao_rodou_e_por_que(self):
-        self.assertEqual(navegador.decidir(["scripts/crew.py"])[0], "rodar=nao")
-        self.assertIn("NÃO rodaram: nenhum dos 1 arquivos mudados", navegador.decidir(["scripts/crew.py"])[1])
-        self.assertEqual(navegador.decidir([])[0], "rodar=sim")
-
     def test_na_duvida_roda(self):
         self.assertTrue(navegador.precisa([]))
         self.assertEqual(navegador.mudados(""), [])
         self.assertEqual(navegador.mudados("commit-que-nao-existe"), [])
+
+
+class OQueCadaJobCobre(unittest.TestCase):
+    def saidas(self, *arquivos):
+        return dict(linha.split("=") for linha in navegador.decidir(list(arquivos))[0].splitlines())
+
+    def test_so_docs_e_fluxos_de_agente_nao_rodam_nada(self):
+        saidas = self.saidas("docs/freios.md", "docs/chefes/guia.md", ".github/workflows/agent-review.yml")
+        self.assertEqual(saidas, {"navegador": "nao", "robo": "nao"})
+
+    def test_cada_job_roda_so_com_o_que_cobre(self):
+        self.assertEqual(self.saidas("scripts/posts_x/site.py"), {"navegador": "sim", "robo": "nao"})
+        for arquivo in (
+            "scripts/robo_facebook/postar.py",
+            "scripts/coletor/guarda.py",
+            "scripts/video/requirements.txt",
+            "scripts/testes_sem_pulo.py",
+            "scripts/__init__.py",
+            "scripts/freios/aberturas.py",
+            "scripts/freios/navegador.py",
+            ".github/workflows/freios.yml",
+        ):
+            with self.subTest(arquivo=arquivo):
+                self.assertEqual(self.saidas("docs/a.md", arquivo)["robo"], "sim")
+
+    def test_o_robo_cobre_tudo_que_o_monitor_dele_importa(self):
+        codigo = (
+            "import sys; from scripts.freios import aberturas; "
+            "print(*(m.__file__ for m in sys.modules.values() if getattr(m, '__file__', None)), sep='\\n')"
+        )
+        feito = subprocess.run([sys.executable, "-c", codigo], cwd=navegador.RAIZ, capture_output=True, text=True)
+        self.assertEqual(feito.returncode, 0, feito.stderr)
+        scripts = navegador.RAIZ / "scripts"
+        importados = [Path(nome) for nome in feito.stdout.splitlines() if Path(nome).is_relative_to(scripts)]
+        nomes = [arquivo.relative_to(navegador.RAIZ).as_posix() for arquivo in importados]
+        self.assertIn("scripts/freios/partes.py", nomes)
+        self.assertEqual([nome for nome in nomes if not navegador.do_robo(nome)], [])
+
+    def test_lista_que_nao_deu_para_ler_roda_tudo(self):
+        self.assertEqual(self.saidas(), {"navegador": "sim", "robo": "sim"})
+
+    def test_o_aviso_diz_qual_nao_rodou(self):
+        aviso = navegador.decidir(["scripts/posts_x/site.py"])[1]
+        self.assertIn("o robô do Facebook NÃO rodou: nenhum dos 1 arquivos mudados", aviso)
+        self.assertNotIn("os testes do X NÃO", aviso)
 
 
 class NoGit(unittest.TestCase):
@@ -181,6 +221,32 @@ class OQueOsTestesAbrem(unittest.TestCase):
         resultado = unittest.TestResult()
         testes[-1].run(resultado)
         self.assertFalse(resultado.wasSuccessful())
+
+
+class AConferenciaDeCadaJob(unittest.TestCase):
+    def test_a_opcao_robo_confere_contra_a_lista_do_robo(self):
+        from scripts.freios import aberturas
+
+        with mock.patch.object(aberturas, "conferir", return_value=7) as conferir:
+            self.assertEqual(aberturas.main(["--robo", "python", "x.py"]), 7)
+            conferir.assert_called_with(["python", "x.py"], navegador.RAIZ, navegador.do_robo, "ponha em DO_ROBO")
+            for comando in (["python", "x.py"], ["--a", "x"], ["-z", "x"]):
+                with self.subTest(comando=comando):
+                    aberturas.main(comando)
+                    conferir.assert_called_with(comando, navegador.RAIZ)
+
+    def test_acusa_pelo_que_o_job_cobre(self):
+        from scripts.freios import aberturas
+
+        abertos = {"scripts/robo_facebook/postar.py", "scripts/posts_x/site.py"}
+        with (
+            mock.patch.object(aberturas, "observar", return_value=(0, abertos)),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as log,
+        ):
+            self.assertEqual(aberturas.main(["--robo", "x"]), 1)
+            self.assertIn("abriram scripts/posts_x/site.py: ponha em DO_ROBO", log.getvalue())
+            self.assertNotIn("robo_facebook", log.getvalue())
+            self.assertEqual(aberturas.main(["x"]), 0)
 
 
 @unittest.skipUnless(sys.platform == "linux", "o job roda no Linux")

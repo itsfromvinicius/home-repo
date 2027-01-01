@@ -69,14 +69,15 @@ to fix, make no commit: the factory then stops and calls a person.
 ## Proof request
 
 When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
-no proof yet. Build the scenario of the verdict (`Se estiver errada: ...`) as one
+no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+nothing when the delivery touches any other file, and that spends one of the two
+attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
 test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
 one fast, deterministic command, at the simplest level that proves it (function,
 flow with a fake GitHub, real browser). A test already in the suite that covers the
 scenario is enough. The factory copies the test file from your last commit onto the
 merge base with `main`: there it must fail by assertion (not by import error or
-skip), and on your commit it must pass. Put it in `scripts/**/test_*.py`, so every
-pull request runs it, and add to the reply:
+skip), and on your commit it must pass. Every pull request will run it. Add to the reply:
 
 ```
 - Prova: Teste: scripts.fabrica.test_x.Classe.test_caso

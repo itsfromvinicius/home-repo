@@ -18,8 +18,6 @@ from scripts.freios.registro_da_pr import (
 )
 from scripts.freios.registro_texto import igual, valores_de
 
-REVISOR = "junção da Fábrica"
-
 
 def estava_aprovado(dados, antes):
     registros, autor = dados["registros"], dados["autor"]
@@ -68,7 +66,7 @@ def publicar(ambiente, registros):
     )
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--publicar"]
     comando += ["--pr", ambiente["PR_NUMBER"], "--head", novo, "--autor", "agent-update-branch"]
-    comando += ["--revisor", f"{REVISOR} (execução {ambiente['GITHUB_RUN_ID']})"]
+    comando += ["--revisor", f"{rigor.REVISOR_DA_JUNCAO} (execução {ambiente['GITHUB_RUN_ID']})"]
     comando += ["--risco", risco_do_revisor(registros, antes)]
     comando += ["--muda-produto", herdado(pareceres, "Muda o produto")]
     comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa")]

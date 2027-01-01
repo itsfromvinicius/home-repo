@@ -206,11 +206,17 @@ def parecer_da_ponta(pasta, ponta):
     return isinstance(dados, dict) and dados.get("commit_id") == ponta
 
 
+def ponta_do_pacote(pasta, base):
+    pacote = Path(pasta) / "commits.bundle"
+    if not pacote.is_file():
+        return base
+    git("fetch", "-q", "--no-tags", str(pacote), "HEAD")
+    return git("rev-parse", "FETCH_HEAD").strip()
+
+
 def receber(pasta, base, saida, tipo=None):
-    pasta, novo = Path(pasta), base
-    if (pasta / "commits.bundle").is_file():
-        git("fetch", "-q", "--no-tags", str(pasta / "commits.bundle"), "HEAD")
-        novo = git("rev-parse", "FETCH_HEAD").strip()
+    pasta = Path(pasta)
+    novo = ponta_do_pacote(pasta, base)
     if tipo == "revisao" and not parecer_da_ponta(pasta, novo):
         raise Recusa("parecer incompatível com a entrega")
     conferir_commits(base, novo)

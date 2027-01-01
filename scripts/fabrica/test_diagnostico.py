@@ -39,7 +39,7 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.TEMPO: "repetir uma vez",
             d.MORTO: "conferir memória e tempo",
             d.NAO_GRAVADO: "repetir uma vez",
-            d.CANCELADA: "não repetir",
+            d.CANCELADA: "repetir uma vez",
             d.DESCONHECIDA: "avisar o chief",
         }
         self.assertEqual(set(esperados), set(d.DESTINOS))
@@ -105,7 +105,7 @@ class CadaCausaDaTabela(unittest.TestCase):
 
     def test_regra_e_segredo_param_para_perguntar(self):
         regra = "##[error]The agent changed .github, which the factory does not push."
-        self.assertEqual((d.DECISAO, "regra-ou-segredo"), diagnosticar(regra, "FAILED (errors=1)"))
+        self.assertEqual((d.DECISAO, "fluxo-recusado"), diagnosticar(regra, "FAILED (errors=1)"))
         segredo = "Missing required env var: CLAUDE_CODE_OAUTH_TOKEN"
         self.assertEqual(d.DECISAO, diagnosticar(segredo, passo=d.REVISAO)[0])
         self.assertEqual(d.DECISAO, diagnosticar(regra, passo=d.ATUALIZACAO)[0])

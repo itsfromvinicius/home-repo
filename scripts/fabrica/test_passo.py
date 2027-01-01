@@ -3,6 +3,7 @@ from unittest import mock
 
 from scripts.fabrica import entrada, paradas, passo
 from scripts.fabrica.simulador import Interrompido, Simulador
+from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.test_cartao_da_pr import CARTAO
 
 REPO = "itsfromvinicius/fabrica-teste"
@@ -95,10 +96,11 @@ class GitHub:
                 for fim in todas[inicio : inicio + 100]
             ]
             return dict(total_count=len(todas), workflow_runs=runs)
-        if caminho == "actions/runs/99":
-            return {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
         if caminho.startswith("actions/runs/"):
-            return {"run_attempt": self.tentativa}
+            implementacao = {"path": ".github/workflows/agent-implement.yml", "event": "issues"}
+            return implementacao if caminho == "actions/runs/99" else {"run_attempt": self.tentativa}
+        if caminho.startswith("contents/"):
+            raise ErroDoGitHub(f"o GitHub respondeu 404 a {caminho}")
         if caminho.startswith("git/trees/"):
             return {"truncated": getattr(self, "cortada", False), "tree": getattr(self, "arvore", [])}
         if caminho.startswith(f"commits/{self.pr['head']['sha']}/"):
