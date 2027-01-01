@@ -44,9 +44,8 @@ def travas(slug, bruto, do_repo=()):
     except agente.ListaCortada as corte:
         return [str(corte), *porta.vetos_do_repo(slug)]
     protegidos = agente.protegidos_em(mudancas, do_repo)
-    return porta.vetos_das_mudancas(slug, mudancas) + (
-        ["mexe em arquivo protegido: %s" % porta.lista_curta(protegidos)] if protegidos else []
-    )
+    ditos = porta.lista_curta(protegidos) + agente.caminhos_do_repo().aviso(do_repo)
+    return porta.vetos_das_mudancas(slug, mudancas) + (["mexe em arquivo protegido: %s" % ditos] if protegidos else [])
 
 
 def revisor_confirma(registros, head):
