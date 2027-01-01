@@ -4,17 +4,14 @@ from unittest import mock
 from scripts.stress import banca
 
 OPCAO = '[data-opcao="Sim"]'
-AVISO = "() => /NÃO|[Ss]em conexão/.test(document.body.innerText)"
+AVISO = "() => /NÃO/.test(document.body.innerText)"
 
 
 class Decisoes(banca.Banca):
     defeitos = {
         "clique-duplo": ("pagina.js", "\nlivre = () => true;\nocupar = () => {};\n"),
         "largura": ("estilo.css", "\nh1 { white-space: nowrap; }\n"),
-        "rede": (
-            "pagina.js",
-            '\nfalhar = () => {};\nresponder = async () => { fetch("/api/responder").catch(() => {}); };\n',
-        ),
+        "rede": ("pagina.js", '\nresponder = async () => { fetch("/api/responder").catch(() => {}); };\n'),
     }
 
     def entrar(self, *perguntas):

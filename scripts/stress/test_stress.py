@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from scripts.stress import relatorio, volta
+from scripts.stress import decisoes, relatorio, volta
 from scripts.test_crew_decisoes import DecisoesCase
 
 try:
@@ -118,6 +118,14 @@ class SemNavegador(DecisoesCase):
         caso.tela.reload.side_effect = RuntimeError("net::ERR_CONNECTION_REFUSED")
         caso.rede_caida()
         caso.retratar.assert_called_once_with("rede-caida@390-01")
+
+    def test_so_vale_o_aviso_de_que_a_resposta_nao_saiu(self):
+        codigo = f"globalThis.document = {{body: {{innerText: process.argv[1]}}}}; console.log(({decisoes.AVISO})())"
+        avisos = {"Sem conexão. O que você tocar fica guardado aqui.": "false", "Sim NÃO enviada": "true"}
+        for texto, vale in avisos.items():
+            with self.subTest(texto):
+                saida = subprocess.run(["node", "-e", codigo, texto], capture_output=True, text=True, check=True)
+                self.assertEqual(saida.stdout.strip(), vale)
 
     def test_o_atalho_da_volta_aponta_um_link_so(self):
         dados = dict(pedido="Pedido", entregas=["Uma entrega"], abertas=[], tudo=True)
