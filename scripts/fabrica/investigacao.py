@@ -70,10 +70,10 @@ def lista(cliente):
     return "\n".join(linhas) or "Nenhum conserto aberto até agora."
 
 
-def caso(achado):
+def caso(achado, repetida):
     return (
         f"Modo: investigar\nCausa lida pelo código: {achado.causa}\nChave: {achado.chave}\n"
-        f"Segunda vez da mesma falha: {'sim' if achado.travada else 'não'}\n"
+        f"Segunda vez da mesma falha: {'sim' if repetida else 'não'}\n"
     )
 
 

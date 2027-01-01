@@ -118,6 +118,19 @@ class Espera(Caso):
         self.assertIn("Execução 54:1", (dossie / "anteriores.txt").read_text(encoding="utf-8"))
         self.assertIn("Segunda vez da mesma falha: sim", (dossie / "caso.md").read_text(encoding="utf-8"))
 
+    def test_causa_desconhecida_conta_ao_agente_se_ja_aconteceu(self):
+        self.achado = DESCONHECIDA
+        for chave, dito in ((DESCONHECIDA.chave, "sim"), ("desconhecida: outro passo", "não")):
+            with self.subTest(chave):
+                antes = tentativas.Tentativa(7, "", DESCONHECIDA._replace(chave=chave, travada=True), "54:1")
+                self.api = Repo(False)
+                self.api.comentarios = [dict(body=tentativas.recibo(antes), user={"login": recibo.BOT}, id=0)]
+                self.falhar()
+                with mock.patch.object(d, "ler", lambda *_: self.lida):
+                    self.assertEqual((7, "55:1"), laudo.escolher(self.contexto()))
+                caso = (self.pasta / "dossie/caso.md").read_text(encoding="utf-8")
+                self.assertIn(f"Segunda vez da mesma falha: {dito}", caso)
+
     def test_limite_com_falhas_diferentes_vai_ao_chief_sem_investigar(self):
         rede = tentativas.Tentativa(7, HEAD, REDE, "53:1")
         cota = tentativas.Tentativa(7, HEAD, REDE._replace(chave="cota"), "54:1")

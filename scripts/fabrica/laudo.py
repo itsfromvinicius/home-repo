@@ -98,8 +98,9 @@ def logs_anteriores(comentarios, tentativa):
 
 def investigar(cliente, parada, tentativa):
     comentarios = cliente.todas(f"issues/{parada.numero}/comments")
+    repetida = tentativas.mesma_falha(tentativa, tentativas.recibos(parada.numero, comentarios))
     return {
-        "caso.md": investigacao.caso(tentativa.achado),
+        "caso.md": investigacao.caso(tentativa.achado, repetida),
         "anteriores.txt": logs_anteriores(comentarios, tentativa),
         "consertos.md": investigacao.lista(cliente),
     }
