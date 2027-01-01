@@ -49,6 +49,7 @@ class Listas(unittest.TestCase):
 
     def recusou(self, nome, antes, principal, ramo):
         _, _, estado = self.juntar({nome: antes}, {nome: principal}, {nome: ramo})
+        self.assertIsNotNone(estado)
         self.assertEqual([nome], estado["conflitos"])
         self.assertIn("<<<<<<<", Path(nome).read_text(encoding="utf-8"))
 
@@ -58,10 +59,10 @@ class SoAcrescentaram(Listas):
         texto = self.juntou(
             "scripts/nomes.py",
             ITENS,
-            'NOMES = [\n    "um",\n    "principal",\n    "repetido",\n]\n',
-            'NOMES = [\n    "um",\n    "pr",\n    "repetido",\n]\n',
+            'NOMES = [\n    "um",\n    "principal",\n]\n',
+            'NOMES = [\n    "um",\n    "pr",\n]\n',
         )
-        self.assertEqual('NOMES = [\n    "um",\n    "principal",\n    "repetido",\n    "pr",\n]\n', texto)
+        self.assertEqual('NOMES = [\n    "um",\n    "principal",\n    "pr",\n]\n', texto)
 
     def test_lista_de_documento(self):
         antes = "# Índice\n\n- um\n"
@@ -90,6 +91,11 @@ class PrecisaDeJuizo(Listas):
     def test_argumento_de_chamada_nao_e_lista(self):
         antes = 'chamar(\n    "um",\n)\n'
         self.recusou("a.py", antes, antes.replace(")", '    "a",\n)'), antes.replace(")", '    "b",\n)'))
+
+    def test_valor_repetido_nos_dois_lados_nao_some(self):
+        antes = 'CMD = [\n    "run",\n]\n'
+        principal = antes.replace("]", '    "--workers",\n    "3",\n]')
+        self.recusou("a.py", antes, principal, antes.replace("]", '    "--retries",\n    "3",\n]'))
 
     def test_mesma_chave_com_valores_diferentes(self):
         antes = 'N = {\n    "um": 1,\n}\n'

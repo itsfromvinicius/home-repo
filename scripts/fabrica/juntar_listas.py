@@ -70,6 +70,11 @@ def sem_disputa(lidos):
     return True
 
 
+def valor_solto_nos_dois(do_ramo, da_principal):
+    comuns = {linha.rstrip("\n") for linha in do_ramo if linha in da_principal}
+    return any(not DE_CODIGO.fullmatch(linha)["chave"] for linha in comuns)
+
+
 def somar(antes, trecho, item):
     do_ramo, original, da_principal = trecho
     if original or not do_ramo or not da_principal:
@@ -77,7 +82,9 @@ def somar(antes, trecho, item):
     lidos = [item.fullmatch(linha.rstrip("\n")) for linha in (*da_principal, *do_ramo)]
     if not all(lidos) or len({lido["recuo"] for lido in lidos}) != 1 or not sem_disputa(lidos):
         return None
-    if item is DE_CODIGO and not dentro_de_lista(antes, item, lidos[0]["recuo"]):
+    if item is DE_CODIGO and (
+        not dentro_de_lista(antes, item, lidos[0]["recuo"]) or valor_solto_nos_dois(do_ramo, da_principal)
+    ):
         return None
     return da_principal + [linha for linha in do_ramo if linha not in da_principal]
 
