@@ -9,6 +9,7 @@ from typing import NamedTuple
 from scripts.fabrica import registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
 from scripts.fabrica.entrega import git, mexidos_no_conserto
 from scripts.fabrica.observador import executar
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -118,10 +119,17 @@ def commits_do_conserto(inicial, ponta):
     return git("rev-list", "--no-merges", ponta, f"^{inicial}", "^refs/remotes/origin/main").split()
 
 
+def dispensa(ambiente, regra):
+    cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
+    return regra(cliente, numero, ler_pr(cliente, numero))
+
+
 def registrar(ambiente, registro):
     textos = textos_do_registro(registro)
     campos = {nome: valores_de(textos, nome)[-1] for nome in ("Risco", "Muda o produto", "Exige pessoa")}
-    pessoa = "sim" if SO_DEPOIS in registro else campos["Exige pessoa"]
+    pessoa = (
+        "sim" if SO_DEPOIS in registro and not dispensa(ambiente, sim_no_pedido.adia_prova) else campos["Exige pessoa"]
+    )
     achados, nota = Path("/tmp/achados.json"), Path("/tmp/achados.md")
     achados.write_text("[]", encoding="utf-8")
     nota.write_text(
@@ -140,7 +148,9 @@ def registrar(ambiente, registro):
 
 
 def avisar(ambiente):
-    if not travas.muda_trava(mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])):
+    mexidos = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
+    decide = any(map(sim_no_pedido.decide_a_mescla, mexidos))
+    if not decide and (not travas.muda_trava(mexidos) or dispensa(ambiente, sim_no_pedido.cobre)):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"

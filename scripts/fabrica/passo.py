@@ -21,6 +21,7 @@ from scripts.fabrica import (
     vermelho,
 )
 from scripts.fabrica.puro import merge_puro
+from scripts.freios import sim_no_pedido
 from scripts.freios.github_api import Cliente, corpos_em_ordem, ler_pr
 from scripts.freios.registro_da_pr import (
     com_veredito,
@@ -101,6 +102,7 @@ def decidir(pr, dados, acao):
     if not ruim and not entrada.clean(registros, head, dados["autor"]):
         return "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros, prova=dados.get("prova"), herdado=dados.get("herdado"))
+    proposta.adia_prova = dados.get("adia_prova", False)
     if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.sim_so_na_mescla(dados)):
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:
@@ -286,6 +288,7 @@ def avaliar(cliente, pr, acao):
     dados = ler_pr(cliente, numero)
     if dados["head"] != head:
         return print(f"#{numero}: head mudou")
+    dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
     aplicar(cliente, pr, dados, acao)
 
 

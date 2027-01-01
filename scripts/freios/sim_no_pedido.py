@@ -1,0 +1,149 @@
+import posixpath
+import re
+
+from scripts.freios.github_api import ErroDoGitHub
+from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
+
+DECIDEM_A_MESCLA = {
+    "scripts/freios/sim_no_pedido.py": "é a própria regra do sim no pedido",
+    "scripts/fabrica/conferencia.py": "é a parte da regra que confere depois da mescla",
+    "scripts/fabrica/travas.py": "decide se a PR com CLEAN mescla ou espera o sim",
+    "scripts/fabrica/rigor.py": "decide quem conta como revisor independente e o que é trava",
+    "scripts/fabrica/passo.py": "dá a ordem de mescla",
+    "scripts/fabrica/porteiro.py": "decide quem pode pedir e o que exige revisão independente",
+    "scripts/fabrica/registro_do_revisor.py": "transforma o parecer do revisor em aprovação",
+    "scripts/fabrica/ultima_revisao.py": "decide quando o conserto do revisor dispensa segunda revisão",
+    "scripts/fabrica/conserto.py": "aprova o commit do conserto sem nova revisão",
+    "scripts/fabrica/juncao.py": "aprova o commit novo depois da junção da main",
+    "scripts/freios/graves.py": "veta a mescla e reconhece o sim registrado",
+    "scripts/freios/registro_da_pr.py": "é o check que aprova o registro da PR",
+    "scripts/freios/registrar_na_pr.py": "grava o CLEAN e o sim do dono",
+    "scripts/freios/github_api.py": "decide de quem é o registro e a revisão que valem",
+    "scripts/freios/sim_herdado.py": "leva o sim do dono para um commit novo",
+    "scripts/fabrica/assinatura.py": "confere o sim assinado do dono",
+    "scripts/fabrica/passkey_do_dono.json": "é a chave que diz que o sim é do dono",
+    "scripts/crew_mesclar.py": "mescla pela máquina do chief",
+    "scripts/crew_sim.py": "grava o sim do dono pela fala dele",
+    ".sandcastle/agent-workflows/review/prompt.md": "diz ao revisor quando aprovar e quando chamar o dono",
+    ".github/workflows/agent-review.yml": "roda e publica a revisão que aprova",
+    ".github/workflows/agent-implement-pr.yml": "roda o conserto que libera commit sem nova revisão",
+    ".github/workflows/agent-update-branch.yml": "roda a junção que aprova o commit novo",
+    ".github/workflows/agent-loop.yml": "roda o passo que mescla",
+    ".github/workflows/registro-da-pr.yml": "roda o check obrigatório do registro",
+    ".github/workflows/freios.yml": "roda o check obrigatório dos freios",
+}
+ACESSO_NOVO = re.compile(r"\bsecrets\s*[.\[:]|:\s*[\"']?write\b|\bwrite-all\b")
+PEDIDOS = ("agent:implement", "fabrica:conserto")
+ESCREVEM = ("admin", "write", "maintain")
+MARCA_DE_TAREFA = "<!-- tarefa-da-spec:"
+RAMO = re.compile(r"agent/issue-([0-9]+)-[0-9]+")
+
+
+def decide_a_mescla(nome):
+    return posixpath.normpath(nome).lower() in DECIDEM_A_MESCLA
+
+
+def nomes_de(arquivos):
+    return [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
+
+
+def acrescenta_acesso(arquivo):
+    if not any(nome.lower().startswith(".github/") for nome in nomes_de([arquivo])):
+        return False
+    if "patch" not in arquivo:
+        return arquivo.get("changes") != 0
+    return any(linha.startswith("+") and ACESSO_NOVO.search(linha) for linha in arquivo["patch"].splitlines())
+
+
+def motivo_no_corpo(corpo):
+    linhas = [linha.texto for linha in linhas_que_valem(corpo)]
+    if valores_distintos(linhas, "Door") != ["two-way"]:
+        return "a PR não declara só Door: two-way"
+    if not (valores_de(linhas, "Desfazer") or valores_de(linhas, "Como desfazer")):
+        return "a PR não escreve a volta (Desfazer)"
+    return None
+
+
+PEDE_PESSOA = (("Exige pessoa", "sim"), ("Exige pessoa", "dúvida"), ("Muda o produto", "dúvida"))
+
+
+def duvida_no_registro(registro, head):
+    linhas = [linha.texto for linha in linhas_que_valem(registro)]
+    if not any(igual(dito, head) for dito in valores_de(linhas, "Head")):
+        return None
+    ditas = (
+        f"{campo}: {dito}" for campo, dito in PEDE_PESSOA if any(igual(v, dito) for v in valores_de(linhas, campo))
+    )
+    return next(ditas, None)
+
+
+def motivo_nos_registros(registros, head):
+    ditas = filter(None, (duvida_no_registro(registro, head) for registro in registros))
+    return next((f"a revisão diz {dita}" for dita in ditas), None)
+
+
+def motivo_nos_arquivos(arquivos):
+    if decisivos := [nome for nome in nomes_de(arquivos) if decide_a_mescla(nome)]:
+        return f"muda quem pode aprovar ou mesclar, ou a própria regra: {', '.join(decisivos[:3])}"
+    if any(map(acrescenta_acesso, arquivos)):
+        return "acrescenta segredo ou permissão de escrita em .github/"
+    return None
+
+
+def motivo_do_dono(corpo, arquivos, registros, head):
+    return motivo_no_corpo(corpo) or motivo_nos_arquivos(arquivos) or motivo_nos_registros(registros, head)
+
+
+def escreve(cliente, pessoa):
+    try:
+        dado = cliente.pedir("GET", f"collaborators/{pessoa['login']}/permission")
+        return dado["user"]["id"] == pessoa["id"] and dado["permission"] in ESCREVEM
+    except (ErroDoGitHub, KeyError, TypeError):
+        return False
+
+
+def issues_da_pr(cliente, pr):
+    repo = re.escape(cliente.repositorio)
+    citada = re.compile(rf"(?i)(?:refs|closes|fixes|resolves)\s+https://github\.com/{repo}/issues/([1-9][0-9]*)")
+    ramo = RAMO.fullmatch(pr["head"].get("ref") or "")
+    linhas = (linha.texto for linha in linhas_que_valem(pr.get("body") or ""))
+    citadas = [m[1] for linha in linhas if (m := citada.fullmatch(linha))]
+    return dict.fromkeys(([ramo[1]] if ramo else []) + citadas)
+
+
+def pedida(cliente, numero):
+    issue = cliente.pedir("GET", f"issues/{numero}")
+    if "pull_request" in issue:
+        return False
+    if MARCA_DE_TAREFA in (issue.get("body") or "") and escreve(cliente, issue.get("user")):
+        return True
+    return any(
+        evento["event"] == "labeled" and evento["label"]["name"] in PEDIDOS and escreve(cliente, evento.get("actor"))
+        for evento in cliente.todas(f"issues/{numero}/events")
+    )
+
+
+def pedido_autorizado(cliente, pr):
+    origem = (pr["head"].get("repo") or {}).get("full_name") or ""
+    if origem.lower() != cliente.repositorio.lower() or not escreve(cliente, pr.get("user")):
+        return False
+    return any(pedida(cliente, numero) for numero in issues_da_pr(cliente, pr))
+
+
+def cobre(cliente, numero, dados):
+    head = dados["head"]
+    try:
+        pr = cliente.pedir("GET", f"pulls/{numero}")
+        if pr["head"]["sha"] != head or not pedido_autorizado(cliente, pr):
+            return False
+        arquivos = cliente.todas(f"pulls/{numero}/files")
+    except (ErroDoGitHub, KeyError, TypeError):
+        return False
+    return not motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head)
+
+
+def adia_prova(cliente, numero, dados):
+    linhas = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
+    if not (valores_de(linhas, "Primeiro caso real") and valores_de(linhas, "Como desfazer")):
+        return False
+    return cobre(cliente, numero, dados)

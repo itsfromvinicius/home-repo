@@ -18,6 +18,7 @@ GRAVES = (
     "scripts/fabrica/blindar.sh",
     "scripts/fabrica/cercar.py",
     "scripts/fabrica/claude-gerenciado.json",
+    "scripts/fabrica/conferencia.py",
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/contexto_mapa.py",
     "scripts/fabrica/divisao.py",

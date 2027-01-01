@@ -63,7 +63,8 @@
       "registro_da_pr",
       "registro_texto",
       "saida_utf8",
-      "segredo"
+      "segredo",
+      "sim_no_pedido"
     ],
     "scripts/mutar": [
       "relatorio"

@@ -1,0 +1,64 @@
+import re
+import unittest
+from unittest import mock
+
+from scripts.fabrica import entrada, passo
+from scripts.fabrica.test_passo import RAMO
+from scripts.fabrica.test_rigor import ARMA, Protegida
+
+DONO = {"login": "dono", "id": 1}
+ISSUE = re.search(r"[0-9]+", RAMO)[0]
+TRAVA_QUE_SAI = "AGENTS.md"
+DECIDE = "scripts/fabrica/travas.py"
+
+
+class Pedida(Protegida):
+    def __init__(self, *arquivos):
+        super().__init__(arquivos[0])
+        self.arquivos = [{"filename": nome, "patch": "+x", "changes": 1} for nome in arquivos]
+        self.pr["user"] = DONO
+        self.pr["body"] += "\n- **Desfazer:** reverter esta PR.\n"
+
+    def pedir(self, metodo, caminho, corpo=None):
+        if caminho.startswith("collaborators/"):
+            return {"user": DONO, "permission": "write"}
+        if metodo == "GET" and caminho == f"issues/{ISSUE}":
+            return {"body": "", "user": DONO}
+        return super().pedir(metodo, caminho, corpo)
+
+    def todas(self, caminho):
+        if caminho == f"issues/{ISSUE}/events":
+            return [{"event": "labeled", "label": {"name": "agent:implement"}, "actor": DONO}]
+        return super().todas(caminho)
+
+
+class NoLaco(unittest.TestCase):
+    def setUp(self):
+        self.gh = self.enterContext(mock.patch.object(passo, "exigir"))
+        self.enterContext(mock.patch.object(entrada, "permissao_por_id", return_value="write"))
+
+    def mescla(self, api):
+        passo.continuar(api, RAMO, "agent-review.yml")
+        return ARMA in [chamada.args for chamada in self.gh.call_args_list]
+
+    def test_instrucao_do_pedido_autorizado_mescla_sem_o_sim(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        self.assertTrue(self.mescla(api))
+        self.assertEqual([], api.comentarios)
+
+    def test_o_que_decide_a_mescla_espera_o_dono_mesmo_misturado(self):
+        for arquivos in ((DECIDE,), (TRAVA_QUE_SAI, DECIDE)):
+            with self.subTest(arquivos):
+                api = Pedida(*arquivos)
+                self.assertFalse(self.mescla(api))
+                self.assertIn("falta o sim do dono", api.comentarios[0]["body"])
+
+    def test_link_simbolico_continua_com_o_chief(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        api.arvore = [{"mode": "120000", "path": TRAVA_QUE_SAI}]
+        self.assertFalse(self.mescla(api))
+        self.assertIn("link simbólico", api.comentarios[0]["body"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,7 @@ import re
 from typing import NamedTuple
 
 from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, rigor
+from scripts.freios import sim_no_pedido
 from scripts.freios.registro_da_pr import (
     SoFaltaOSim,
     com_veredito,
@@ -34,7 +35,7 @@ def do_conserto(registros):
 
 
 def pede_sim(dados):
-    return muda_trava(dados["arquivos"])
+    return muda_trava(dados["arquivos"]) or any(map(sim_no_pedido.decide_a_mescla, dados["arquivos"]))
 
 
 def o_que_muda(dados):
@@ -109,7 +110,7 @@ def conferir(cliente, pr, dados):
     sem_sim = pede_sim(dados) and not any(sim_registrado(r, head) for r in dados["registros"])
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
-    if sem_sim:
+    if sem_sim and not sim_no_pedido.cobre(cliente, pr["number"], dados):
         pedido = f"{mudanca_da_trava(dados)} {PEDIR_SIM}"
         aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
         return a_espera(aviso, espera_sim.SIM_OU_COMMIT)

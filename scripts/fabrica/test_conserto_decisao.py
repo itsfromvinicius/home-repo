@@ -144,12 +144,17 @@ class Decisao(unittest.TestCase):
                 self.assertTrue(travas.pede_sim({"arquivos": self.arquivos}))
                 (self.raiz / "saida").unlink()
 
-    def avisar(self, *nomes, resposta=FECHO):
+    def avisar(self, *nomes, resposta=FECHO, coberto=False):
         self.cliente.reset_mock()
         conserto.ENTREGA.write_text(resposta, encoding="utf-8")
         self.mexidos.return_value = list(nomes)
-        conserto.avisar(self.ambiente)
+        with patch.object(conserto, "dispensa", return_value=coberto):
+            conserto.avisar(self.ambiente)
         return self.comentario() if self.cliente.pedir.called else ""
+
+    def test_com_o_sim_do_pedido_so_o_que_decide_a_mescla_avisa(self):
+        self.assertEqual("", self.avisar("AGENTS.md", coberto=True))
+        self.assertIn("sim do dono", self.avisar("scripts/fabrica/rigor.py", coberto=True))
 
     def test_conserto_em_trava_ou_instrucao_avisa_que_pede_o_sim(self):
         for nome in ("scripts/freios/x.py", ".claude/x", "docs/AGENTS.md", ".pi/x", ".mcp.json", ".sandcastle/x"):
@@ -171,7 +176,8 @@ class Decisao(unittest.TestCase):
         self.assertEqual(200, len(longa[1]))
         conserto.ENTREGA.unlink()
         self.mexidos.return_value = ["AGENTS.md"]
-        conserto.avisar(self.ambiente)
+        with patch.object(conserto, "dispensa", return_value=False):
+            conserto.avisar(self.ambiente)
         self.assertIn("o robô não disse", self.comentario())
 
     def publicar(self, aviso):
