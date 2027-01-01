@@ -144,6 +144,32 @@ class TrocaDeCodigo(DecisoesCase):
             servindo.join(5)
             self.assertFalse(servindo.is_alive(), "a rodada presa segurou a saída")
 
+    def test_envio_na_fila_do_sistema_recebe_resposta_antes_de_sair(self):
+        porteiro, ident = self.crew.module("crew_decisoes_servidor"), self.perguntar()
+        corpo = json.dumps(dict(id=ident, versao=self.crew.decisions()[ident]["at"], opcao="Sim"))
+        servidor = porteiro.montar(self.porta, [CASA])
+        envios = [http.client.HTTPConnection("127.0.0.1", self.porta, timeout=10) for _ in range(3)]
+        for envio in envios:
+            self.addCleanup(envio.close)
+        envios[0].request("POST", "/api/responder", corpo, CABECA)
+        for envio in envios[1:]:
+            envio.request("GET", "/api/lista", headers=CABECA)
+        with (
+            mock.patch.object(servidor, "serve_forever"),
+            mock.patch.object(porteiro, "montar", return_value=servidor),
+            mock.patch.object(porteiro, "sair_na_troca"),
+            mock.patch.object(self.d, "rodada"),
+        ):
+            porteiro.servir(self.porta, [CASA])
+        vistos = []
+        for envio in envios:
+            try:
+                vistos.append(envio.getresponse().status)
+            except OSError:
+                vistos.append("sem resposta")
+        self.assertEqual(vistos, [200, 200, 200])
+        self.assertEqual(self.crew.decisions()[ident]["answer"], "Sim")
+
 
 if __name__ == "__main__":
     unittest.main()

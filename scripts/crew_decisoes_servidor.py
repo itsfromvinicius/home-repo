@@ -246,6 +246,14 @@ class Servidor(ThreadingHTTPServer):
         finally:
             self.contar(-1)
 
+    def handle_timeout(self):
+        self.fila_vazia = True
+
+    def atender_a_fila(self):
+        self.timeout, self.fila_vazia = 0, False
+        while not self.fila_vazia:
+            self.handle_request()
+
     def esvaziar(self, prazo):
         with self.mudou:
             return self.mudou.wait_for(lambda: not self.abertos, prazo)
@@ -300,6 +308,7 @@ def servir(porta, origens, conversa=None, volta=None):
     rodadas.start()
     threading.Thread(target=sair_na_troca, args=(servidor, partida), daemon=True).start()
     servidor.serve_forever()
+    servidor.atender_a_fila()
     servidor.server_close()
     parar.set()
     limite = time.monotonic() + ENVIOS_S
