@@ -63,6 +63,7 @@ class Volta(banca.Banca):
         self.tela.context.route(f"{self.casa}/volta", lambda rota: rota.abort("connectionrefused"))
         with self.assertRaisesRegex(Exception, "(?i)refused|could not connect", msg="recarregou sem avisar"):
             self.tela.reload()
+        self.fotografar()
 
     def voltar_no_meio(self):
         self.passo("voltar depois do atalho")

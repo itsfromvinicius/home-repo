@@ -104,7 +104,21 @@ class Comando(unittest.TestCase):
         self.assertNotIn("PASSOU", saida.stdout)
 
 
+def tela_falsa(classe, caso):
+    tela = classe(caso, 390, dict(motor=MOTOR, plantar=None), None)
+    tela.tela, tela.retratar = mock.MagicMock(), mock.Mock()
+    tela.casa, tela.fotos = "http://copia", 0
+    return tela
+
+
 class SemNavegador(DecisoesCase):
+    def test_a_rede_caida_da_volta_deixa_print(self):
+        caso = tela_falsa(volta.Volta, "rede-caida")
+        caso.entrar = mock.Mock()
+        caso.tela.reload.side_effect = RuntimeError("net::ERR_CONNECTION_REFUSED")
+        caso.rede_caida()
+        caso.retratar.assert_called_once_with("rede-caida@390-01")
+
     def test_o_atalho_da_volta_aponta_um_link_so(self):
         dados = dict(pedido="Pedido", entregas=["Uma entrega"], abertas=[], tudo=True)
         topo = self.crew.module("crew_volta").topo(dados)

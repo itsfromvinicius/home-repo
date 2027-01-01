@@ -116,10 +116,13 @@ class Banca(DecisoesCase):
     def passo(self, nome):
         self.agora = nome
 
-    def conferir_tela(self):
+    def fotografar(self):
         self.tela.wait_for_timeout(PASSAGEM_MS)
         self.fotos += 1
         self.retratar(f"{self.id()}-{self.fotos:02d}")
+
+    def conferir_tela(self):
+        self.fotografar()
         largura = self.tela.evaluate("document.documentElement.scrollWidth")
         self.assertLessEqual(largura, self.largura, f"a página mede {largura} px numa tela de {self.largura} px")
 
