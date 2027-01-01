@@ -106,7 +106,10 @@ class Espera(Esperando):
         self.api.nova(MARCA, [investigacao.ETIQUETA])
         self.assertIsNone(self.escolher())
         self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
-        self.assertIn("Espera o conserto #100", self.ultimo())
+        self.assertIn("Já há um conserto desta causa. Espera o conserto #100", self.ultimo())
+        antes = len(self.api.escritas)
+        self.assertIsNone(self.escolher())
+        self.assertEqual(antes, len(self.api.escritas))
 
     def test_teto_do_dia_segura_o_diagnostico_mas_nao_a_espera(self):
         self.usadas = 20
@@ -259,6 +262,13 @@ class Marca(Esperando):
         self.esperar()
         self.falhar_de_novo(REDE)
         self.assertEqual([fila.ESPERA], self.api.marcas)
+
+    def test_mesma_falha_antes_de_o_conserto_entrar_nao_chama_o_dono(self):
+        self.esperar()
+        self.falhar_de_novo(DEFEITO)
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        self.assertIsNone(laudo.escolher(self.contexto()))
+        self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
 
     def test_item_ilegivel_nao_derruba_a_conferencia(self):
         self.esperar()
