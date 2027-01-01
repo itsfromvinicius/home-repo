@@ -128,7 +128,7 @@ flowchart TB
   P -- "não" --> J{"Essa chave já tem conserto?"}
   J -- "sim" --> C
   J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
-  L -- "não reproduziu, ou sem resposta em 6 h" --> C
+  L -- "não reproduziu, a main já corrigiu, ou sem resposta em 6 h" --> C
   L -- "check, regra, conserto ou caminho novo" --> N["Issue nova com agent:implement"]:::ok
   L -- "problema maior" --> G["Issue nova com o tamanho: chief"]:::stop
   L -- "decisão do dono" --> D["needs-a-human com a pergunta"]:::dono

@@ -119,10 +119,14 @@ class Espera(Caso):
         self.assertIn("Segunda vez da mesma falha: sim", (dossie / "caso.md").read_text(encoding="utf-8"))
 
     def test_limite_com_falhas_diferentes_vai_ao_chief_sem_investigar(self):
-        antes = tentativas.Tentativa(7, HEAD, REDE._replace(chave="cota"), "54:1")
+        rede = tentativas.Tentativa(7, HEAD, REDE, "53:1")
+        cota = tentativas.Tentativa(7, HEAD, REDE._replace(chave="cota"), "54:1")
         self.achado = REDE
         self.api = Repo(True, "agent-review.yml")
-        self.api.comentarios = [dict(body=tentativas.recibo(antes), user={"login": recibo.BOT}, id=0)]
+        self.api.comentarios = [
+            dict(body=tentativas.recibo(antes), user={"login": recibo.BOT}, id=vez)
+            for vez, antes in enumerate((rede, cota))
+        ]
         self.falhar()
         self.assertIsNone(self.escolher())
         self.parou("limite de tentativas automáticas")
@@ -141,6 +145,21 @@ class Espera(Caso):
         with mock.patch.object(d, "ler", ler):
             self.assertEqual((7, "55:1"), laudo.escolher(self.contexto()))
         self.assertIn("log não lido", (self.pasta / "dossie/anteriores.txt").read_text(encoding="utf-8"))
+
+    def test_compara_so_com_o_fim_dos_dois_ultimos_logs(self):
+        vistas = ["51:1", "52:1", "53:1", "55:1"]
+        falas = [
+            dict(body=tentativas.recibo(tentativas.Tentativa(7, "", REDE, vez)), user={"login": recibo.BOT})
+            for vez in vistas
+        ]
+        with mock.patch.object(d, "ler", lambda numero, vez: self.lida._replace(log="ab" + "x" * 29999 + numero[-1])):
+            lido = laudo.logs_anteriores(falas, tentativas.Tentativa(7, "", REDE, "55:1"))
+        fim = "x" * 29999
+        self.assertEqual(f"## Execução 52:1\n\n{fim}2\n\n## Execução 53:1\n\n{fim}3\n", lido)
+
+    def test_decisao_do_dono_nunca_e_investigada(self):
+        for travada in (False, True):
+            self.assertFalse(investigacao.pede(d.Diagnostico(d.DECISAO, "x", "y", travada)))
 
     def test_diagnostico_que_nunca_veio_acaba_no_chief(self):
         self.parar_em(da_pr=False)
@@ -176,13 +195,17 @@ class Destinos(Caso):
         self.assertEqual("Ler a chave que falta", self.api.issues[0]["title"])
         self.assertEqual([investigacao.ETIQUETA, "agent:implement"], self.nomes())
         self.assertEqual([estado.BLOQUEIO], self.api.marcas)
-        self.assertIn("#100", self.ultimo())
+        self.assertIn("O diagnóstico investigou a falha.", self.ultimo())
+        self.assertIn("Conserto aberto em #100.", self.ultimo())
+        self.assertIn("- Próxima ação: Quando o #100 entrar na main", self.ultimo())
 
     def test_problema_maior_leva_o_tamanho_e_vai_ao_chief(self):
         self.parar_em(da_pr=False)
         self.aplicar(MAIOR)
         self.assertIn("## Tamanho\n\nTrês módulos", self.api.issues[0]["body"])
         self.assertEqual([investigacao.ETIQUETA, estado.BLOQUEIO], self.nomes())
+        self.assertIn("Problema maior aberto em #100.", self.ultimo())
+        self.assertIn("- Próxima ação: Leia o #100 e planeje.", self.ultimo())
 
     def test_decisao_do_dono_vira_pergunta(self):
         self.parar_em(da_pr=False)

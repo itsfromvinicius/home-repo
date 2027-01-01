@@ -70,7 +70,8 @@ A falha é classificada na hora: o job `finish` de Implement, Review ou Fix roda
 - `passageira`, `tempo esgotado`, `processo morto à força` e `trabalho não gravado` repetem uma vez. Cota espera a hora do aviso ou cinco horas e limite do GitHub espera uma hora, as duas em `agent:queued`.
 - Em `ramo atrasado`, atualiza o ramo e pede o trabalho na varredura seguinte, se o commit novo for só essa atualização.
 - O estado é relido antes de trocar a etiqueta. Issue volta pela fila; PR respeita o teto diário.
-- Decisão do dono vai para `needs-a-human`. Nas outras causas, ou esgotada a tentativa, vai para `agent:blocked` com motivo, quem resolve, próxima ação e o que libera (`decisao.py`).
+- Causa desconhecida, defeito da Fábrica e a mesma falha pela segunda vez ficam em `agent:in-progress`, sem ocupar vaga da fila, à espera da investigação abaixo.
+- Decisão do dono vai para `needs-a-human`. Nas outras causas, no limite com falhas diferentes ou na falha do próprio conserto, vai para `agent:blocked` com motivo, quem resolve, próxima ação e o que libera (`decisao.py`).
 - Recibo sem retomada em 6 horas termina em `agent:blocked` com o motivo.
 
 ### Agente que terminou sem commit
@@ -84,7 +85,14 @@ Com `ligada`, `scripts/fabrica/laudo.py` escolhe uma parada dessas por varredura
 | `pessoa` | `needs-a-human`, uma pergunta e a recomendação |
 | `parar` | vai para `agent:blocked` com a próxima ação para o chief |
 
-Laudo ausente ou fora do formato vale como `parar`. Se o agente voltar a terminar sem commit, não há outro diagnóstico.
+Laudo ausente ou fora do formato vale como `parar`. Se o agente voltar a terminar sem commit, a parada é investigada.
+
+### Erro novo
+
+O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pela segunda vez e teste quebrado na main (`principal_quebrada.py` abre uma issue `fabrica:main-quebrada`). O agente reproduz a falha e responde `investigado`, com os destinos: a issue nova leva `fabrica:conserto` e `agent:implement`, ou `agent:blocked` quando o problema é maior. A parada de origem vai ao chief, ou ao dono quando há pergunta.
+
+- `retomar` não vale aqui, e `resolvido` leva a parada ao chief sem encerrar o pedido dela.
+- Causa que já tem conserto, aberto ou fechado, não abre outro: vai ao chief. O desenho está em `docs/fabrica-mapa.md`, quadro 2C.
 
 Execução que a Fábrica repete não gasta rodada da PR; os limites de `tentativas.py` valem no lugar.
 
