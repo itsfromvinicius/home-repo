@@ -268,3 +268,12 @@ jobs:
           python -m scripts.freios.auditoria_npm --raiz "$GITHUB_WORKSPACE" --base "$BASE_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: npm audit com a auditoria da PR, se ela mudou
+        run: |
+          auditor=scripts/freios/auditoria_npm.py
+          pacote=scripts/freios/__init__.py
+          if [ -f "$auditor" ] && ! { cmp -s "$FREIOS_RAIZ/$auditor" "$auditor" && cmp -s "$FREIOS_RAIZ/$pacote" "$pacote"; }; then
+            python -m scripts.freios.auditoria_npm --raiz "$GITHUB_WORKSPACE" --base "$BASE_SHA"
+          fi
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

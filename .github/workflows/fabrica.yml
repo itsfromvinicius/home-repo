@@ -2,6 +2,10 @@ name: Fábrica
 
 on:
   workflow_call:
+    inputs:
+      auditar:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -54,6 +58,7 @@ jobs:
 
   auditoria:
     name: Auditoria de dependências
+    if: inputs.auditar
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
