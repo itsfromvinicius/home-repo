@@ -4,7 +4,7 @@
 
 | Saída | Veredito | O que significa |
 |---|---|---|
-| 0 | ACEITO | Das 625 combinações de resultado, só quatro `success` ficam verdes, e `if`, `needs`, `env` e `continue-on-error` conferem. |
+| 0 | ACEITO | Nas combinações executadas, `regras` e `testes` só ficam verdes com `success`; `navegador` e `robo`, com `success` ou com `skipped` quando a `selecao` terminou bem e mandou pular. `if`, `needs`, `env` e `continue-on-error` conferem. |
 | 1 | REGRESSÃO | Um motivo por linha. |
 | 2 | INCONCLUSIVO | Formato desconhecido ou erro do verificador. Nunca conta como verde. |
 

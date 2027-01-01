@@ -107,9 +107,11 @@ def prazo(total):
 
 
 def navegador(jobs):
-    passos = [
-        p["conclusion"] for j in jobs for p in j.get("steps", []) if p["name"].startswith("Testes do X no navegador")
-    ]
+    nome = "Testes do X no navegador"
+    proprios = [j for j in jobs if j["name"].startswith(nome)]
+    if proprios and all(j["conclusion"] == "skipped" for j in proprios):
+        return "dispensado"
+    passos = [p["conclusion"] for j in jobs for p in j.get("steps", []) if p["name"].startswith(nome)]
     if passos and set(passos) == {"success"}:
         return "executado"
     if passos and set(passos) == {"skipped"}:
