@@ -1,10 +1,9 @@
 import re
 
-from scripts.fabrica import divisao
+from scripts.fabrica import divisao, motivos_da_volta
 from scripts.fabrica.sintese_mapa import robo
 from scripts.freios.registro_texto import linhas_do_corpo, trecho_da_secao, valores_de
 
-PREFIXO_DA_TAREFA = re.compile(r"^#\d+ · \d+:\s*")
 PREFIXO_DA_SPEC = re.compile(r"^(?:Spec|Especificação)\s*[:·]\s*", re.I)
 CONFIRMACAO = re.compile(r"Confirmo a spec ([a-f0-9]{64})")
 
@@ -16,6 +15,7 @@ ISSUES = """query($dono:String!, $repo:String!, $depois:String) {
       nodes {
         number title body state stateReason closedAt
         author { __typename login ... on User { databaseId } ... on Bot { databaseId } }
+        labels(first:30) { nodes { name } }
       }
     }
   }
@@ -38,6 +38,7 @@ def como_no_rest(no):
         state_reason=(no.get("stateReason") or "").lower(),
         closed_at=no.get("closedAt"),
         user=dict(login=login, id=autor.get("databaseId")),
+        labels=(no.get("labels") or {}).get("nodes", []),
     )
 
 
@@ -96,18 +97,29 @@ def muda_da_pr(pr):
     return valores[0] if valores else None
 
 
+def nao_terminou(cliente, tarefa):
+    frase, precisa = motivos_da_volta.motivo(cliente, tarefa)
+    return dict(nome=motivos_da_volta.nome_da(tarefa), motivo=frase, precisa=precisa)
+
+
 def resumo(cliente):
     atual = pedido_atual(cliente)
     if not atual:
-        return dict(pedido=None, entregas=[], tudo=False)
+        return dict(pedido=None, entregas=[], abertas=[], tudo=False)
     numero, selo, comentarios, tarefas = atual
-    entregas, prontas = [], set()
+    todas = previstas(cliente, comentarios, selo)
+    sumidas = sorted(todas - {tarefa["number"] for tarefa in tarefas})
+    entregas, abertas = [], []
     for tarefa in tarefas:
         pr = divisao.prova_da_pr(cliente, tarefa) or divisao.entregue_pela_fabrica(cliente, tarefa)
         if pr:
-            prontas.add(tarefa["number"])
-            entregas.append(muda_da_pr(pr) or PREFIXO_DA_TAREFA.sub("", tarefa["title"]))
-    todas = previstas(cliente, comentarios, selo)
+            entregas.append(muda_da_pr(pr) or motivos_da_volta.nome_da(tarefa))
+        else:
+            abertas.append(nao_terminou(cliente, tarefa))
+    sumida = dict(nome="Tarefa que saiu da lista", motivo=motivos_da_volta.DESCONHECIDO, precisa=False)
+    abertas += [sumida] * len(sumidas)
+    if not todas:
+        divisao_aberta = "A divisão em tarefas ainda não terminou."
+        abertas.append(dict(nome="Divisão do pedido", motivo=divisao_aberta, precisa=False))
     titulo = PREFIXO_DA_SPEC.sub("", cliente.pedir("GET", f"issues/{numero}")["title"])
-    tudo = bool(todas) and todas <= prontas and len(prontas) == len(tarefas)
-    return dict(pedido=titulo, entregas=entregas, tudo=tudo)
+    return dict(pedido=titulo, entregas=entregas, abertas=abertas, tudo=not abertas)
