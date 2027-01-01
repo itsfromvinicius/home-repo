@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.fabrica import descoberta
+from scripts.fabrica import descoberta, passo_do_mapa
 
 API = "https://api.github.com/repos/dono/repo"
 
@@ -76,6 +76,7 @@ class Tipo(unittest.TestCase):
             filha(12, tipo="wayfinder:grilling"),
             filha(13, tipo="wayfinder:prototype"),
             filha(14, state="closed"),
+            filha(15, state="transferred"),
         )
         self.assertEqual([10], numeros(resultado.elegiveis))
         self.assertEqual({}, motivos(resultado))
@@ -126,9 +127,10 @@ class Permissao(unittest.TestCase):
 
     def test_filha_de_outro_lugar_retem(self):
         for campo in ("repository_url", "parent_issue_url"):
-            with self.subTest(campo=campo):
-                resultado = olhar(filha(10, **{campo: "outro"}))
-                self.assertEqual({10: "não é filha deste mapa"}, motivos(resultado))
+            for valor in ("outro", "a", None):
+                with self.subTest(campo=campo, valor=valor):
+                    resultado = olhar(filha(10, **{campo: valor or ""}))
+                    self.assertEqual({10: "não é filha deste mapa"}, motivos(resultado))
 
 
 class Contexto(unittest.TestCase):
@@ -227,8 +229,25 @@ class Versao(unittest.TestCase):
         self.assertEqual([10], numeros(mudada.elegiveis))
 
     def test_recibo_de_outra_issue_nao_conta(self):
-        outro = frozenset({descoberta.Sugestao(11, self.versao(), 1)})
-        self.assertEqual([10], numeros(olhar(filha(10), recibos=outro).elegiveis))
+        for numero in (9, 11):
+            with self.subTest(numero=numero):
+                outro = frozenset({descoberta.Sugestao(numero, self.versao(), 1)})
+                self.assertEqual([10], numeros(olhar(filha(10), recibos=outro).elegiveis))
+
+    def test_recibo_de_outra_versao_nao_conta(self):
+        for versao in ("", "z"):
+            with self.subTest(versao=versao):
+                outra = frozenset({descoberta.Sugestao(10, versao, 3)})
+                self.assertEqual([10], numeros(olhar(filha(10), recibos=outra).elegiveis))
+
+    def test_reaberta_com_tentativa_ja_ultrapassada(self):
+        reaberta = filha(10, state_reason="reopened")
+        resultado = olhar(reaberta, recibos=self.feita(3), tentativas={10: (self.versao(), 2)})
+        self.assertIn("nova tentativa explícita", motivos(resultado)[10])
+
+    def test_a_versao_de_um_recibo_guardado_nao_muda(self):
+        esperada = passo_do_mapa.versao_de('["Pergunta 10", "Contexto da pesquisa.", "revisão 1"]')
+        self.assertEqual(esperada, self.versao(evidencia="revisão 1"))
 
     def test_reaberta_sem_mudanca_pede_tentativa_explicita(self):
         reaberta = filha(10, state_reason="reopened")
