@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 from datetime import datetime, timezone
+from itertools import product
 from pathlib import Path
 from time import sleep
 
@@ -12,6 +13,7 @@ from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.atualiza_espera import OCUPADA, TRAVADA, etiquetas, impedimento, ler_com_calma, novo_folego
 from scripts.fabrica.entrega import limpar_texto
 from scripts.fabrica.porteiro import RAMO, da_pr
+from scripts.fabrica.rodadas import do_numero
 from scripts.freios.github_api import Cliente, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
@@ -372,12 +374,11 @@ def avisar_falha_da_revisao(cliente, numero, ramo, novo):
 
 
 def cancelar(cliente, numero, head):
-    for status in ("queued", "in_progress"):
-        rota = f"{cliente.raiz}/actions/runs?head_sha={head}&status={status}"
-        paginas = api("--paginate", "--slurp", rota)
-        rodadas = (rodada for pagina in paginas for rodada in pagina["workflow_runs"])
-        for rodada in rodadas:
-            if any(pr["number"] == numero for pr in rodada["pull_requests"]):
+    filtros = (f"head_sha={head}", "branch=main&event=workflow_dispatch")
+    for filtro, status in product(filtros, ("queued", "in_progress")):
+        paginas = api("--paginate", "--slurp", f"{cliente.raiz}/actions/runs?{filtro}&status={status}")
+        for rodada in do_numero((uma for pagina in paginas for uma in pagina["workflow_runs"]), numero):
+            if rodada["head_sha"] == head:
                 cancelar_rodada(cliente, rodada["id"])
 
 
