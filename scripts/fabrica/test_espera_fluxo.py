@@ -353,6 +353,14 @@ class Bordas(Base):
             with self.subTest(titulo), self.assertRaisesRegex(espera_fluxo.Recusa, "não é a entrega"):
                 espera_fluxo.conferir_execucao(api, pendencia, pr)
 
+    def test_fluxo_que_nao_entrega_em_pr_e_recusado_mesmo_no_ramo_dela(self):
+        for fluxo in ("agent-implement.yml", "agent-update-branch.yml"):
+            api = GitHub(self.base, fluxo=fluxo, da_pr=True)
+            pendencia = espera_fluxo.Pendencia(7, self.sha, self.base, "55", {})
+            api.execucao["head_branch"] = "ramo"
+            with self.subTest(fluxo), self.assertRaisesRegex(espera_fluxo.Recusa, "não é a entrega"):
+                espera_fluxo.conferir_execucao(api, pendencia, api.pedir("GET", "pulls/7"))
+
     def test_corpo_vazio_ganha_texto_e_fotos_que_o_gh_recusa_ficam_de_fora(self):
         pacote = self.raiz / "fotos"
         (pacote / "evidence").mkdir(parents=True)
