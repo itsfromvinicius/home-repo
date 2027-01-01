@@ -66,6 +66,26 @@ unrequested skill), or a real product choice users would notice. When a finding 
 repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
 to fix, make no commit: the factory then stops and calls a person.
 
+## Proof request
+
+When /tmp/pr-feedback.md has a `## Proof request` section, a dangerous change has
+no proof yet. Change only `scripts/**/test_*.py` files: the factory publishes
+nothing when the delivery touches any other file, and that spends one of the two
+attempts. When the test shows a defect, do not fix it; describe it in the reply. Build the scenario of the verdict (`Se estiver errada: ...`) as one
+test, following the reproduction step of `.agents/skills/diagnosing-bugs/SKILL.md`:
+one fast, deterministic command, at the simplest level that proves it (function,
+flow with a fake GitHub, real browser). A test already in the suite that covers the
+scenario is enough. The factory copies the test file from your last commit onto the
+merge base with `main`: there it must fail by assertion (not by import error or
+skip), and on your commit it must pass. Every pull request will run it. Add to the reply:
+
+```
+- Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
+```
+
+Always leave a commit: when no file needs to change, use `git commit --allow-empty`.
+A previous attempt in that section shows why it failed and the output; fix that.
+
 Write /tmp/pr-reply.md. The factory reads one line per finding, with the number
 the verdict gave it, in exactly one of these forms:
 
