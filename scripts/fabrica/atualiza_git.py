@@ -69,8 +69,8 @@ def prever(head, base):
         return None, False
     if ancestral.returncode != 1:
         raise Recusa("git merge-base não confirmou a relação entre os commits")
-    arvore, conflitos = juncao_automatica(head, base)
-    if conflitos:
+    limpa, arvore, conflitos = juncao_automatica(head, base)
+    if not limpa:
         return False, citar(em_github(conflitos)) or False
     novo = git(
         "commit-tree",
@@ -93,7 +93,7 @@ def juncao_automatica(head, base):
     arvore, *conflitos = resultado.stdout.split("\0")
     if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", arvore):
         raise Recusa("git merge-tree não informou a árvore do conflito")
-    return arvore, [nome for nome in conflitos if nome]
+    return resultado.returncode == 0, arvore, [nome for nome in conflitos if nome]
 
 
 def em_github(caminhos):
@@ -103,7 +103,7 @@ def em_github(caminhos):
 def conferir(head, base, novo):
     if git("show", "-s", "--format=%P", novo) != f"{head} {base}":
         raise Recusa("o resultado não é um único merge do head com a principal")
-    automatica, conflitos = juncao_automatica(head, base)
+    _, automatica, conflitos = juncao_automatica(head, base)
     if vedados := em_github(conflitos):
         raise Recusa(f"conflito dentro de `.github`: {citar(vedados)}")
     if github_diferente(automatica, novo):

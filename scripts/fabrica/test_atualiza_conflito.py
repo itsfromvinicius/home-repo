@@ -153,6 +153,20 @@ class Conflito(AtualizaLocal):
         self.assertEqual(self.pais(1), [head, base])
         self.gh.assert_not_called()
 
+    def test_conflito_que_o_git_nao_liga_a_arquivo_nenhum_nao_e_publicado(self):
+        for nome in "abcd":
+            ponto = self.principal(f"pasta/{nome}", f"{nome} na pasta\n" * 9)
+        head = self.abrir(1, "pasta/novo.txt", ponto=ponto, estado="DIRTY")
+        arvore.git("checkout", "-q", "main")
+        for nome, destino in zip("abcd", "xxyy", strict=True):
+            self.principal(f"{destino}/{nome}", f"{nome} na pasta\n" * 9)
+            arvore.git("rm", "-q", f"pasta/{nome}")
+        base = self.principal()
+        self.assertEqual(arvore.juncao_automatica(head, base)[2], [])
+        self.assertEqual(self.rodada(), [])
+        self.assertEqual(self.remoto(1), head)
+        self.assertEqual(self.despachos, ["pr=1"])
+
     def test_erro_ao_ler_comentarios_nao_despacha_nem_inventa_recibo(self):
         self.conflito()
         fila = pr.preparar(self.cliente)
