@@ -195,7 +195,7 @@ def decidir(ambiente):
                 f"{marca}\nO conserto não fechou um achado de segurança. A PR para e vai ao chief, sem o detalhe aqui."
             )
         return cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
-    registrar(ambiente, registro, prova_pedida.linhas_da_prova(provas))
+    registrar(dict(ambiente, HEAD_SHA=origem or inicial), registro, prova_pedida.linhas_da_prova(provas))
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         print(f"liberado={ponta}", file=saida)
     return None

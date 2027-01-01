@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from scripts.fabrica import conserto, passo, prova_pedida, retorno, rigor
 from scripts.fabrica.entrega import git
-from scripts.fabrica.test_conserto import CASO, INICIAL, PONTA, TESTE, parecer
+from scripts.fabrica.test_conserto import CASO, INICIAL, PONTA, TESTE, achado, parecer
 from scripts.fabrica.test_passo import HEAD, SEM_PROVA, GitHub, registro
 from scripts.freios.github_api import corpos_em_ordem
 from scripts.freios.registro_da_pr import grave
@@ -172,6 +172,19 @@ class Conserto(unittest.TestCase):
         origem = "c" * 40
         self.decidir(self.medida("asserção", "passou"), parecer(head=origem), recusado(origem, INICIAL))
         self.assertEqual(f"liberado={PONTA}\n", self.saida.read_text(encoding="utf-8"))
+        self.assertIn(f"Parecer de {origem};", Path("/tmp/achados.md").read_text(encoding="utf-8"))
+
+    def test_conserto_de_pr_comum_de_fluxo_ou_reprovada_nao_exige_prova(self):
+        limpo, reprovado = parecer(), parecer(achado())
+        casos = ((["scripts/x.py"], limpo), ([GRAVE, ".github/workflows/x.yml"], limpo), ([GRAVE], reprovado))
+        for arquivos, registro_lido in casos:
+            with self.subTest(arquivos=arquivos, limpo=registro_lido is limpo):
+                dados = {"head": INICIAL, "registros": [registro_lido], "arquivos": arquivos, "corpo": SEM_PROVA}
+                self.assertIsNone(prova_pedida.origem_do_conserto(Mock(), "12", dados, INICIAL))
+                self.assertFalse(prova_pedida.pedida(dados))
+        dados = {"head": INICIAL, "registros": [limpo], "arquivos": [GRAVE], "corpo": SEM_PROVA}
+        self.assertEqual(INICIAL, prova_pedida.origem_do_conserto(Mock(), "12", dados, INICIAL))
+        self.assertTrue(prova_pedida.pedida(dados))
 
     def test_pedido_ao_implementador_leva_a_tentativa_anterior(self):
         dados = {"head": INICIAL, "registros": [recusado("c" * 40, INICIAL)], "arquivos": [GRAVE]}
