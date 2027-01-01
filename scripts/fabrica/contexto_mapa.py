@@ -20,8 +20,11 @@ def contexto(mapa):
     return {"number": mapa["number"], "body": mapa["body"] or ""}
 
 
-def versao_do_mapa(mapa):
-    return versao({**mapa, "body": DECISAO.sub("", mapa["body"])})
+def mapa_inalterado(mapa, selo):
+    corpo = mapa["body"]
+    novas = range(1, len(DECISAO.findall(corpo)) + 1)
+    corpos = [corpo, *(DECISAO.sub("", corpo, count=n) for n in novas)]
+    return any(versao({**mapa, "body": um}) == selo for um in corpos)
 
 
 def rota_do_mapa(repo, filha):
@@ -45,6 +48,6 @@ def versoes_do_lote(issues):
     for item in issues:
         pedido = item.copy()
         if mapa := pedido.pop("mapa", None):
-            versoes[f"mapa:{item['number']}"] = versao_do_mapa(mapa)
+            versoes[f"mapa:{item['number']}"] = versao(mapa)
         versoes[item["number"]] = versao(pedido)
     return versoes

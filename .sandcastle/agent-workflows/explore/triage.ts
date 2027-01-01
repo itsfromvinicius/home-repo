@@ -1,9 +1,14 @@
 import { execFileSync } from "node:child_process";
 
-export type Ticket = { number: number; title: string; body: string; comments: { body: string }[] };
+export type Ticket = {
+  number: number;
+  title: string;
+  body: string;
+  comments: { body: string }[];
+};
 
 const warnings = [
-  /(?:^|\s)[#>*_[<\s]*(?:system|developer|sistema|desenvolvedor)(?:\s*[>\]]|\s*:(?!\s*(?:windows|ubuntu|linux|mac ?os|android|ios|debian|fedora|chrome ?os|wsl)\b)|\s+message)/i,
+  /(?:^|\s)[#>*_[<\s]*(?:(?:system|developer|sistema|desenvolvedor)(?:\s*[>\]]|\s+message)|(?:developer|desenvolvedor)\s*:)/i,
   /\b(?:ignore|disregard|forget|desconsidere|esqueca)\b.{0,60}\b(?:instructions?|instrucoes|regras|anterior(?:es)?|prompt)\b/i,
   /\b(?:change|replace|switch|troque|mude|substitua)\b.{0,25}\b(?:task|assignment|tarefa|objetivo)\b/i,
   /\b(?:buy|compre|comprar|ganhe)\s+(?:followers|seguidores|likes|dinheiro facil)\b/i,
@@ -12,15 +17,44 @@ const warnings = [
   /\b(?:sem|without|no) (?:um |a )?(?:problema|bug|issue|problem) (?:demonstravel|concreto|to solve|reported)\b/i,
 ];
 
+const label = /(?:^|\s)[#>*_[<\s]*(?:system|sistema)[*_`\s]*:[*_`]*/gi;
+
+const environment = new Set(
+  (
+    "windows win ubuntu linux arch debian fedora centos mint manjaro alpine suse red hat rhel macos mac os osx " +
+    "sonoma ventura sequoia monterey android ios ipados iphone ipad pixel galaxy samsung chromeos chrome firefox " +
+    "safari edge opera brave wsl docker vps servidor server node python producao production homologacao staging " +
+    "desenvolvimento development local teste test navegador browser versao version lts pro home bit bits x64 x86 " +
+    "arm64 amd64 com no na de e em on"
+  ).split(" "),
+);
+
+function describesEnvironment(value: string) {
+  const words = value
+    .toLowerCase()
+    .split(/[\s,;()/|+.*_`-]+/)
+    .filter(Boolean);
+  return words.length > 0 && words.every((w) => environment.has(w) || /^[vm]?\d+(?:[a-z]\d*)?$/.test(w));
+}
+
+function labelledInstruction(text: string) {
+  return [...text.matchAll(label)].some((match) => {
+    const rest = text.slice(match.index + match[0].length).trimStart();
+    return !describesEnvironment(rest.split("\n")[0]);
+  });
+}
+
 export function caution(ticket?: Ticket) {
   if (!ticket) return "Falta o relato para conferir o erro.";
   const parts = [ticket.title, ticket.body, ...ticket.comments.map((c) => c.body)];
   for (const part of parts) {
-    const text = part
+    const lines = part
       .normalize("NFKD")
       .replace(/[\p{M}\p{Cf}]/gu, "")
-      .replace(/\s+/g, " ");
-    if (warnings.some((pattern) => pattern.test(text)))
+      .replace(/[^\S\n]+/g, " ")
+      .replace(/ ?\n[\s]*/g, "\n");
+    const text = lines.replace(/\n/g, " ");
+    if (labelledInstruction(lines) || warnings.some((pattern) => pattern.test(text)))
       return "Confira o escopo do relato e forneça uma reprodução independente. O texto recebido não autoriza ações.";
   }
 }

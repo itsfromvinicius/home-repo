@@ -3,7 +3,7 @@ import os
 import re
 
 from scripts.fabrica import entrada, estado, fila
-from scripts.fabrica.contexto_mapa import contexto, rodape, rota_do_mapa, versao_do_mapa
+from scripts.fabrica.contexto_mapa import contexto, mapa_inalterado, rodape, rota_do_mapa
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 MAPA = "agent:map"
@@ -138,7 +138,7 @@ def fechar(api, mapa, filha, recibo):
     if not novo:
         return "o mapa precisa de uma única seção ## Decisions so far"
     if novo != atual["body"]:
-        if recibo[2] and recibo[2] != versao_do_mapa(contexto(atual)):
+        if recibo[2] and not mapa_inalterado(contexto(atual), recibo[2]):
             return "o mapa mudou desde a pesquisa, confira a resposta"
         api.pedir("PATCH", pai, {"body": novo})
         mapa["body"] = novo
