@@ -91,7 +91,7 @@ A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fa
 
 Quando o primeiro job (`liberar`) do implement, implement-pr, review ou update-branch falha ou é cancelado, antes ou depois de trocar a etiqueta, o job `finish` (no update-branch, o job `partida`) roda `scripts/fabrica/partida.py`, que põe `agent:in-progress` e passa pela mesma leitura. Não mexe se o pedido foi refeito depois desta execução. A falha só no job `chaves` fica fora.
 
-Execução cancelada repete uma vez; a segunda segue o quadro 2C. Se um commit mais novo a substituiu, é ignorada: a reserva sai e nada repete. No update-branch, cancelamento depois da reserva também vai para o job `partida`. A repetição dele devolve `agent:update-branch`, e a varredura do `agent-promote-behind` (a cada 30 min, com `FABRICA_ATUALIZA` ligada) o dispara.
+Execução cancelada repete uma vez; a segunda segue o quadro 2C. Se um commit mais novo a substituiu, é ignorada: a reserva sai e nada repete. No update-branch, cancelamento depois da reserva também vai para o job `partida`. A repetição dele devolve `agent:update-branch`, e a varredura do `agent-promote-behind` (a cada 30 min) o dispara se `FABRICA_ATUALIZA` for `tudo`; em `limpas`, ela só junta o que não tem conflito.
 
 ### 2A. A issue no implement
 
