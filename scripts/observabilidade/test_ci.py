@@ -77,6 +77,45 @@ class Relatorio(unittest.TestCase):
         self.assertEqual(passos["Rodar"]["duracao"]["mediana"], 10)
         self.assertEqual(passos["Rodar (2)"]["duracao"]["mediana"], 20)
 
+    def test_sem_inicio_da_rodada_so_a_primeira_tentativa_usa_a_criacao(self):
+        job = dict(name="J", startedAt="2026-12-01T10:00:09Z", completedAt="2026-12-01T10:00:10Z")
+        rodada = dict(jobs=[job], createdAt="2026-12-01T10:00:00Z")
+        casos = (({}, 9), ({"attempt": 1}, 9), ({"attempt": 0}, None), ({"attempt": 2}, None))
+        for extra, espera in casos:
+            with self.subTest(extra=extra):
+                self.assertEqual(ci.resumir([rodada | extra])["jobs"]["J"]["espera"]["mediana"], espera)
+
+    def test_job_cancelado_em_rodada_que_nao_foi_cancelada_nao_conta_tempo(self):
+        horario = dict(startedAt="2026-12-01T10:00:00Z", completedAt="2026-12-01T10:00:09Z")
+        jobs = [dict(name="J", conclusion="cancelled", **horario)]
+        dados = ci.resumir([dict(jobs=jobs, conclusion="failure")] * 2)
+        self.assertEqual((dados["rodadas"], dados["canceladas"]), (2, 0))
+        self.assertEqual((dados["jobs"]["J"]["cancelados"], dados["jobs"]["J"]["duracao"]["n"]), (2, 0))
+        self.assertIn("| J | ausente | ausente | ausente | ausente | 0 medidas, 2 cancelados |", ci.relatorio(dados))
+
+    def test_rodada_sem_conclusao_so_e_cancelada_se_algum_job_foi(self):
+        for conclusao, canceladas in (("success", 0), ("failure", 0), ("skipped", 0), ("cancelled", 1)):
+            with self.subTest(conclusao=conclusao):
+                rodada = dict(jobs=[dict(name="J", conclusion=conclusao)])
+                self.assertEqual(ci.resumir([rodada])["canceladas"], canceladas)
+
+    def test_empate_conta_todos_os_mais_longos(self):
+        horario = dict(startedAt="2026-12-01T10:00:00Z", completedAt="2026-12-01T10:00:09Z")
+        curto = dict(horario, completedAt="2026-12-01T10:00:01Z")
+        jobs = [dict(name="A", **horario), dict(name="B", **horario), dict(name="C", **curto)]
+        self.assertEqual(ci.resumir([dict(jobs=jobs)])["segura"], {"A": 1, "B": 1})
+
+    def test_aviso_de_total_ausente_so_quando_falta(self):
+        aviso = "falta horário de algum job"
+        self.assertNotIn(aviso, ci.relatorio(resumo("normal")))
+        self.assertIn(f"ausente em 1 de 1: {aviso}", ci.relatorio(resumo("andando")))
+        self.assertIn(f"ausente em 0 de 0: {aviso}", ci.relatorio(resumo("cancelada")))
+
+    def test_formato_do_tempo(self):
+        for valor, texto in ((0, "0s"), (59, "59s"), (60, "1m00s"), (61, "1m01s"), (150.5, "2m30.5s")):
+            with self.subTest(valor=valor):
+                self.assertEqual(ci.tempo(valor), texto)
+
     def test_comando_escreve_relatorio(self):
         saida = io.StringIO()
         with contextlib.redirect_stdout(saida):
