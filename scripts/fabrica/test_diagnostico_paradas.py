@@ -36,9 +36,10 @@ class CadaParadaDaTabela(unittest.TestCase):
             "corpo": caso["corpo"],
             "registros": [],
             "head": HEAD,
-            "arquivos": ["docs/a.md"],
+            "arquivos": caso.get("arquivos", ["docs/a.md"]),
             "autor": "autor",
             "base": "main",
+            "herdado": caso.get("herdado"),
         }
         with (
             patch.object(d.paradas.entrada, "clean", return_value=caso["clean"]),
@@ -57,6 +58,14 @@ class CadaParadaDaTabela(unittest.TestCase):
     def test_clean_sem_registro_vai_para_quem_registra(self):
         achado = self.parada(ClienteFalso(checks=VERDES), ok=False)
         self.assertEqual((d.SEM_REGISTRO, "Registro incompleto"), (achado.causa, achado.evidencia))
+
+    def test_prova_do_commit_assinado_vale_depois_da_juncao(self):
+        assinado = "b" * 40
+        prova = f"\n## Prova real\n\nHead: {assinado}\n\nRodei o comando numa cópia e a saída foi a esperada.\n"
+        for herdado, chave in ((None, "falta-prova"), ("c" * 40, "falta-prova"), (assinado, "registro-pendente")):
+            with self.subTest(chave):
+                caso = {"corpo": CORPO + prova, "arquivos": ["scripts/freios/x.py"], "herdado": herdado, "ok": False}
+                self.assertEqual(chave, self.parada(ClienteFalso(checks=VERDES), **caso).chave)
 
     def test_so_o_sim_do_dono_vira_pergunta_com_o_que_falta_provar(self):
         corpo = CORPO + "Exige pessoa: sim\n"
