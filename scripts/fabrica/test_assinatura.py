@@ -193,13 +193,11 @@ class InicioAutomatico(unittest.TestCase):
                 self.assertFalse(assinatura.conferida(recibo, self.recibo_desafio(), self.passkey))
 
     def test_so_as_tarefas_marcadas_desta_spec(self):
-        self.entregar(self.recibo())
         filha = self.gh.recursos["issues/3"]
-        original = filha["body"]
-        for corpo in ("Manual", original.replace("spec:2:", "spec:1:"), original.replace("spec:2:", "spec:9:")):
-            with self.subTest(corpo=corpo[-30:]):
-                filha["body"] = corpo
-                self.assertEqual(self.iniciaveis(), [4])
+        self.assertTrue(assinatura.por_comecar(filha, 2))
+        for numero in (1, 9):
+            self.assertFalse(assinatura.por_comecar(filha, numero))
+        self.assertFalse(assinatura.por_comecar(dict(filha, body="Manual"), 2))
 
     def test_recibo_malformado_nao_derruba_nem_esconde_o_valido(self):
         for corpo in ("nada", "[]", "{}", '{"id": []}', json.dumps(dict(self.recibo(), signature="á"))):
