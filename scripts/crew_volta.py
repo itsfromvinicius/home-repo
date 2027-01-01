@@ -12,6 +12,7 @@ crew = None
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAMINHO = "/volta"
 INTERVALO_S = 300
+VELHA_APOS = datetime.timedelta(minutes=15)
 PAGINA = """<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -33,6 +34,16 @@ PAGINA = """<!doctype html>
 
 def arquivo():
     return os.path.join(crew.STATE, "volta.json")
+
+
+def marca_de_falha():
+    return arquivo() + ".falha"
+
+
+def falhou():
+    os.makedirs(crew.STATE, exist_ok=True)
+    with open(marca_de_falha(), "w", encoding="utf-8"):
+        pass
 
 
 def ultima_leitura():
@@ -60,6 +71,7 @@ def conectar():
 def atualizar():
     cliente = conectar()
     if not cliente:
+        falhou()
         return
     if RAIZ not in sys.path:
         sys.path.append(RAIZ)
@@ -71,6 +83,8 @@ def atualizar():
     with open(novo, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False)
     os.replace(novo, arquivo())
+    if os.path.exists(marca_de_falha()):
+        os.remove(marca_de_falha())
 
 
 def girar(parar):
@@ -79,6 +93,7 @@ def girar(parar):
             atualizar()
         except Exception as e:
             sys.stderr.write("volta: %s: %s\n" % (type(e).__name__, e))
+            falhou()
         parar.wait(INTERVALO_S)
 
 
@@ -88,36 +103,83 @@ def ligar(parar):
     return fio
 
 
-def frase(dados):
+def frase(dados, em_duvida):
     if not dados["pedido"]:
         return "Não há pedido em andamento."
     if dados["tudo"]:
-        return "Tudo ficou pronto."
+        return "Na última leitura, tudo estava pronto." if em_duvida else "Tudo ficou pronto."
     return "Parte do pedido já ficou pronta." if dados["entregas"] else "Nada do pedido ficou pronto ainda."
 
 
-def pronto_para_testar(entregas):
-    quantas = len(entregas)
-    rotulo = "entrega" if quantas == 1 else "entregas"
-    itens = "".join("<li>%s</li>" % html.escape(texto) for texto in entregas)
-    lista = "<ul>%s</ul>" % itens if entregas else "<p>Nada para testar ainda.</p>"
+def numero(destino, quantos, rotulo):
+    return '<a class="numero-pronto" href="%s"><b>%d</b> %s</a>' % (destino, quantos, rotulo)
+
+
+def topo(dados):
+    numeros = []
+    if dados and dados["pedido"]:
+        quantas = len(dados["entregas"])
+        rotulo = "entrega para testar" if quantas == 1 else "entregas para testar"
+        numeros.append(numero("#pronto", quantas, rotulo))
+        if "abertas" in dados:
+            numeros.append(numero("#aberto", len(dados["abertas"]), "sem terminar"))
+    decisoes = len(crew.module("crew_decisoes").separar()[0])
+    numeros.append(numero("/", decisoes, "decisão" if decisoes == 1 else "decisões"))
+    return '<div class="numeros-volta">%s</div>' % "".join(numeros)
+
+
+def secao(ident, titulo, itens, vazia):
     return [
-        '<a class="numero-pronto" href="#pronto"><b>%d</b> %s para testar</a>' % (quantas, rotulo),
-        '<section id="pronto" tabindex="-1" aria-labelledby="pronto-titulo">',
-        '<h2 id="pronto-titulo">Pronto para testar</h2>',
-        lista,
+        '<section id="%s" tabindex="-1" aria-labelledby="%s-titulo">' % (ident, ident),
+        '<h2 id="%s-titulo">%s</h2>' % (ident, titulo),
+        "<ul>%s</ul>" % "".join("<li>%s</li>" % item for item in itens) if itens else "<p>%s</p>" % vazia,
         "</section>",
     ]
 
 
-def miolo(dados):
+def aberta(item):
+    acao = "Você precisa fazer algo." if item["precisa"] else "Você não precisa fazer nada."
+    return '<b>%s</b><span>%s</span><span class="acao">%s</span>' % (
+        html.escape(item["nome"]),
+        html.escape(item["motivo"]),
+        acao,
+    )
+
+
+def listas(dados):
+    prontas = [html.escape(texto) for texto in dados["entregas"]]
+    partes = secao("pronto", "Pronto para testar", prontas, "Nada para testar ainda.")
+    if "abertas" in dados:
+        abertas = [aberta(item) for item in dados["abertas"]]
+        partes += secao("aberto", "Não terminou", abertas, "Nada ficou sem terminar.")
+    return partes
+
+
+def alerta(texto):
+    return '<p class="alerta" role="alert">%s</p>' % texto
+
+
+def aviso(lido, falha):
+    quando = lido.strftime("%d/%m às %H:%M")
+    if falha:
+        return alerta("Não consegui ler o GitHub. O que aparece é a leitura de %s." % quando)
+    if datetime.datetime.now().astimezone() - lido > VELHA_APOS:
+        return alerta("Leitura velha, de %s. Pode já ter mudado." % quando)
+    return None
+
+
+def miolo(dados, falha):
     if not dados:
-        return ["<h1>Ainda não li o GitHub.</h1>", "<p>Abra de novo em instantes.</p>"]
-    partes = ['<p class="pedido">%s</p>' % html.escape(dados["pedido"])] if dados["pedido"] else []
-    partes.append("<h1>%s</h1>" % frase(dados))
-    if dados["pedido"]:
-        partes += pronto_para_testar(dados["entregas"])
+        titulo = "Não consegui ler o GitHub." if falha else "Ainda não li o GitHub."
+        return ["<h1>%s</h1>" % titulo, topo(dados), "<p>Abra de novo em instantes.</p>"]
     lido = datetime.datetime.fromisoformat(dados["lido_em"])
+    atencao = aviso(lido, falha)
+    partes = [atencao] if atencao else []
+    if dados["pedido"]:
+        partes.append('<p class="pedido">%s</p>' % html.escape(dados["pedido"]))
+    partes += ["<h1>%s</h1>" % frase(dados, atencao), topo(dados)]
+    if dados["pedido"]:
+        partes += listas(dados)
     partes.append('<p class="lido">Lido do GitHub em %s.</p>' % lido.strftime("%d/%m às %H:%M"))
     return partes
 
@@ -125,4 +187,5 @@ def miolo(dados):
 def pagina(caminho):
     if caminho != CAMINHO:
         return None
-    return "text/html", (PAGINA % "\n".join(miolo(ultima_leitura()))).encode("utf-8")
+    partes = miolo(ultima_leitura(), os.path.exists(marca_de_falha()))
+    return "text/html", (PAGINA % "\n".join(partes)).encode("utf-8")
