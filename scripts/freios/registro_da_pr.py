@@ -15,6 +15,7 @@ from scripts.freios.achados import ler_registro as ler_registro
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
+from scripts.freios.graves import correcao_do_registro as correcao_do_registro
 from scripts.freios.graves import grave, sim_registrado, veto
 from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS
 from scripts.freios.registro_texto import (

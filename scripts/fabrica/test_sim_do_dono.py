@@ -112,6 +112,19 @@ class Sim(unittest.TestCase):
         self.esperando(oficial(achado=ACHADO))
         self.recusa("(?s)achado aberto.*nada chama a peça")
 
+    def test_achado_ou_correcao_recusam_antes_e_depois_do_sim(self):
+        correcao = dict(oficial(), body=f"Correção do registro {HEAD}: x")
+        for novo, trecho in ((oficial(2, achado=ACHADO), "achado aberto"), (correcao, "foi corrigido")):
+            with self.subTest(trecho):
+                self.esperando(oficial(), novo)
+                self.recusa(trecho)
+                self.esperando()
+                crew_sim.registrar_sim(self.api, 12, "pode entrar")
+                self.api.revisoes.append(novo)
+                with self.assertRaisesRegex(crew_sim.Recusa, trecho):
+                    crew_sim.registrar_sim(self.api, 12, "pode entrar")
+                self.assertEqual(1, len(self.publicadas()))
+
     def test_pr_fechada_recusa(self):
         self.esperando()
         self.api.pr["state"] = "closed"

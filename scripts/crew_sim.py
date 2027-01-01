@@ -42,6 +42,8 @@ def parecer_que_aprova(dados):
     for lidos in (registros, oficiais):
         if falta := registro.falta_da_revisao(lidos, head, dados["autor"]):
             raise Recusa(f"falta um parecer que aprove este commit: {falta}")
+    if correcao := registro.correcao_do_registro(registros, head):
+        raise Recusa(f"o parecer deste commit foi corrigido: {correcao}")
     return [um for um in oficiais if registro.do_head_de(registro.com_veredito([um]), head)][-1]
 
 
@@ -66,9 +68,9 @@ def argumentos_do_registro(numero, head, parecer, fala):
     )
 
 
-def registro_com_sim(numero, dados, fala):
+def registro_com_sim(numero, dados, parecer, fala):
     _, registrar, registro, _ = freios()
-    head, parecer = dados["head"], parecer_que_aprova(dados)
+    head = dados["head"]
     args = argumentos_do_registro(numero, head, parecer, fala)
     if falta := registrar.falta_dos_argumentos(args, head):
         raise Recusa(falta)
@@ -88,7 +90,7 @@ def feito(dados, situacao):
         ok=True,
         head=dados["head"],
         sim=situacao,
-        next="a Fábrica retira a etiqueta e mescla com os checks verdes; não rode mesclar",
+        next="a Fábrica retira a etiqueta que ela pôs e mescla com os checks verdes; não rode mesclar",
     )
     if "agent:blocked" in dados["etiquetas"]:
         resultado["aviso"] = "a PR segue com agent:blocked, que o sim não retira; veja o motivo no comentário da PR"
@@ -100,9 +102,10 @@ def registrar_sim(cliente, numero, fala):
     if cliente.pedir("GET", f"pulls/{numero}")["state"] != "open":
         raise Recusa("a PR não está aberta")
     dados = ler_pr(cliente, numero)
+    parecer = parecer_que_aprova(dados)
     if sim_no_head(dados):
         return feito(dados, "já registrado")
-    corpo = {"body": registro_com_sim(numero, dados, fala), "event": "COMMENT", "commit_id": dados["head"]}
+    corpo = {"body": registro_com_sim(numero, dados, parecer, fala), "event": "COMMENT", "commit_id": dados["head"]}
     cliente.pedir("POST", f"pulls/{numero}/reviews", corpo)
     depois = ler_pr(cliente, numero)
     if depois["head"] != dados["head"]:
