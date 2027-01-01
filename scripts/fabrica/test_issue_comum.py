@@ -1,0 +1,171 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.fabrica import divisao, escopo_spec, tickets
+from scripts.fabrica.entrega import Recusa
+from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, LISTA, PAI, PLANO, GitHub
+
+CORPO = """## Como é hoje
+A Fábrica recusa a issue.
+
+## Pronto quando
+- [ ] Posso responder no celular.
+- [ ] Vejo o histórico
+  das respostas.
+
+## Notas
+- Não é critério.
+"""
+BOT = {"id": 41898282, "login": "github-actions[bot]"}
+ROTULOS = PAI + "/labels"
+PESSOA = "needs-a-human"
+
+
+class Comum(GitHub):
+    def __init__(self, corpo=CORPO, autor=DONO):
+        super().__init__(corpo)
+        self.recursos[PAI].update(title="Responder", user=autor)
+
+    def _pela_api(self, metodo, rota, corpo):
+        etiquetas = self.recursos[PAI]["labels"]
+        if metodo == "POST" and rota == ROTULOS:
+            etiquetas.extend({"name": n} for n in corpo["labels"])
+        elif metodo == "DELETE" and rota.startswith(ROTULOS + "/"):
+            nome = rota.rsplit("/", 1)[1].replace("%3A", ":")
+            self.recursos[PAI]["labels"] = [e for e in etiquetas if e["name"] != nome]
+        else:
+            return super()._pela_api(metodo, rota, corpo)
+
+    def etiquetas(self):
+        return {e["name"] for e in self.recursos[PAI]["labels"]}
+
+    def rodar(self, plano=PLANO):
+        gh = self
+        gh.recursos[PAI]["labels"].append({"name": divisao.ETIQUETA})
+        evento = {"action": "labeled", "label": {"name": divisao.ETIQUETA}, "issue": gh.recursos[PAI], "sender": DONO}
+        with tempfile.TemporaryDirectory() as pasta, patch.object(tickets.entrada, "execucoes_de_hoje", return_value=1):
+            arquivo = Path(pasta, "evento.json")
+            arquivo.write_text(json.dumps(evento), encoding="utf-8")
+            env = {
+                "GITHUB_EVENT_PATH": str(arquivo),
+                "RUNNER_TEMP": pasta,
+                "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_RUN_ID": "789",
+                "GITHUB_REPOSITORY": gh.repositorio,
+                "GITHUB_OUTPUT": str(Path(pasta, "saida")),
+                "FABRICA_AGENTES": "ligada",
+                "FABRICA_DIVISAO": "ligada",
+            }
+            tickets.rodar(env, gh, "preparar")
+            pedido = Path(pasta, "pedido.txt")
+            texto = pedido.read_text(encoding="utf-8") if pedido.exists() else None
+            if texto:
+                Path(pasta, "resposta.json").write_text(json.dumps(plano), encoding="utf-8")
+            tickets.rodar(env, gh, "publicar")
+        return texto
+
+    def ultimo(self):
+        return self.recursos[COMENTARIOS][-1]["body"]
+
+
+class IssueComum(unittest.TestCase):
+    def test_pergunta_com_needs_a_human_e_depois_do_sim_divide(self):
+        for autor in (DONO, BOT):
+            with self.subTest(autor=autor["login"]):
+                gh = Comum(autor=autor)
+                self.assertIsNone(gh.rodar())
+                self.assertEqual(gh.etiquetas(), {PESSOA})
+                self.assertIn("São 2 critérios de pronto", gh.ultimo())
+                self.assertIn(escopo_spec.confirmacao(gh.recursos[PAI]), gh.ultimo())
+                gh.confirmar()
+                pedido = gh.rodar()
+                dados = json.loads(pedido.rsplit("\n", 1)[1])
+                self.assertEqual(
+                    dados["criterios_de_pronto"],
+                    ["Posso responder no celular.", "Vejo o histórico das respostas."],
+                )
+                self.assertEqual(gh.etiquetas(), set())
+                self.assertEqual([i["number"] for i in gh.recursos[FILHAS]], [3, 4])
+                self.assertIn("Responder #2 · Critérios: 1\n", gh.recursos["issues/3"]["body"])
+                self.assertIsNone(gh.rodar())
+                self.assertEqual(len(gh.recursos[LISTA]), 3)
+
+    def test_filha_de_issue_comum_e_liberada_para_construir(self):
+        gh = Comum()
+        gh.confirmar()
+        gh.rodar()
+        self.assertTrue(divisao.livre(gh, gh.recursos["issues/3"]["body"], 3))
+
+    def test_sem_pedido_ou_criterios_pergunta_ao_dono(self):
+        for corpo, trecho in [
+            ("Quero responder.", "Quais são os critérios de pronto?"),
+            ("Quero.\n\n## Pronto quando\nlogo mais", "Quais são os critérios de pronto?"),
+            ("## Pronto quando\n- [ ] Salva.", "Qual é o pedido?"),
+            (None, "Quais são os critérios de pronto?"),
+        ]:
+            with self.subTest(corpo=corpo):
+                gh = Comum(corpo)
+                self.assertIsNone(gh.rodar())
+                self.assertIn(trecho, gh.ultimo())
+                self.assertEqual(gh.etiquetas(), {PESSOA})
+                self.assertEqual(len(gh.recursos[LISTA]), 1)
+
+    def test_modelo_sem_contexto_pergunta_ao_dono(self):
+        gh = Comum()
+        gh.confirmar()
+        gh.rodar(plano=[])
+        self.assertIn("Que decisão falta?", gh.ultimo())
+        self.assertEqual(gh.etiquetas(), {PESSOA})
+        self.assertEqual(len(gh.recursos[LISTA]), 1)
+
+    def test_cobertura_e_limite_de_fatias_continuam(self):
+        for plano, trecho in [(PLANO[:1], "Faltou (2)"), (PLANO * 51, "no máximo 100")]:
+            gh = Comum()
+            gh.confirmar()
+            gh.rodar(plano=plano)
+            self.assertIn(trecho, gh.ultimo())
+            self.assertEqual(len(gh.recursos[LISTA]), 1)
+
+    def test_versao_editada_pede_novo_sim(self):
+        gh = Comum()
+        gh.confirmar()
+        gh.recursos[PAI]["body"] += "\nMais."
+        self.assertIsNone(gh.rodar())
+        self.assertEqual(len(gh.recursos[LISTA]), 1)
+
+    def test_autor_que_nao_e_dono_nem_fabrica_e_recusado(self):
+        outro = {"id": 7, "login": "colega"}
+        for autor in (outro, {**BOT, "id": 1}, {**DONO, "id": 1}):
+            with self.subTest(autor=autor):
+                gh = Comum(autor=autor)
+                gh.recursos["collaborators/colega/permission"] = {"user": outro, "permission": "admin"}
+                gh.confirmar()
+                self.assertIsNone(gh.rodar())
+                self.assertIn("dono ou pela conta da Fábrica", gh.ultimo())
+                self.assertEqual(gh.etiquetas(), set())
+
+    def test_mapa_filha_e_tarefa_ja_dividida_sao_recusados(self):
+        mapa = Comum()
+        mapa.recursos[PAI]["labels"].append({"name": "wayfinder:map"})
+        filha = Comum()
+        filha.recursos[PAI]["parent_issue_url"] = "https://api.github.com/repos/dono/repo/issues/1"
+        tarefa = Comum(CORPO + "\n" + divisao.marca_da_tarefa(9, "a" * 64, 1))
+        for gh, trecho in [(mapa, "é um mapa"), (filha, "já é filha"), (tarefa, "já é filha")]:
+            with self.subTest(trecho=trecho):
+                gh.confirmar()
+                with self.assertRaisesRegex(Recusa, trecho):
+                    gh.dividir()
+                self.assertFalse(gh.efeitos)
+
+    def test_spec_de_mapa_sem_sim_nao_ganha_needs_a_human(self):
+        gh = GitHub()
+        with self.assertRaises(Recusa) as erro:
+            gh.dividir()
+        self.assertIs(type(erro.exception), Recusa)
+
+
+if __name__ == "__main__":
+    unittest.main()

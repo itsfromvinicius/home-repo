@@ -9,6 +9,18 @@ Para [fechar ou reabrir a spec e o mapa](fechar-cadeia.md) automaticamente, conf
 
 Use `agent:implement-spec` na spec, não no mapa. A etiqueta **não inicia construção**. A Fábrica precisa estar ligada e quem pediu precisa ter escrita no repositório. A autoria da spec exige escrita ou o ID do bot do GitHub Actions com a marca e o link do mesmo mapa.
 
+## Issue comum, sem mapa
+
+Também dá para dividir uma issue que não saiu de mapa:
+
+- autor: o dono do repositório ou o `github-actions[bot]`;
+- texto com o pedido e uma seção `## Pronto quando` (ou `## Critérios de aceite`, `## Critérios de pronto`, `## Critérios`), um critério por item de lista;
+- sem pai e sem a etiqueta `wayfinder:map`: tarefa já dividida não é dividida de novo.
+
+Cada critério faz o papel da história: precisa aparecer em ao menos uma tarefa. As demais regras abaixo valem igual, inclusive a confirmação da versão pelo dono. Quando falta decisão (confirmação, pedido, critérios ou o modelo devolve `[]`), a Fábrica pergunta na issue, põe `needs-a-human` e retira a etiqueta de divisão. Responda na issue e reaplique `agent:implement-spec`; a divisão concluída retira `needs-a-human`. A issue comum não fecha sozinha com as filhas.
+
+## Passo a passo
+
 1. Sem confirmação, a Fábrica comenta a frase `Confirmo a spec <versão>` e retira a etiqueta. O dono confere a spec, copia o bloco pelo botão do GitHub e publica a frase sozinha em comentário próprio e reaplica a etiqueta. A versão é o SHA-256 do JSON de número, título e corpo. Não vale voto no mapa, texto de outra conta nem confirmação de outra versão. Isso identifica a conta, não prova autoria humana: agentes também podem usar a conta do dono.
 2. A Fábrica cria a spec como filha do mapa de origem (`wayfinder:map`). No [POST de criação](https://docs.github.com/en/rest/issues/issues#create-an-issue), `parent_issue_id` recebe o `id` inteiro do mapa, não seu `number`. A divisão ainda aceita specs antigas ligadas só por texto, mas o [fechamento automático](fechar-cadeia.md) exige o vínculo nativo. A spec não pode ser filha de outra spec. Se já tem tarefas sem o plano desta execução, a Fábrica pergunta como conciliar antes de chamar o modelo.
 3. Se a spec marca um comentário de perguntas, a divisão exige o texto correspondente publicado pelo bot. Se ele sumiu ou mudou, a confirmação sozinha não libera a divisão. A preparação inclui a skill original `to-tickets`, o contrato e apenas título, corpo da spec e comentários selecionados (de quem tem escrita e o de perguntas verificado). A redação roda em diretório temporário sem ferramentas. Não consulta código, glossário, decisões externas nem links.

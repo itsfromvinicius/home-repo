@@ -3,6 +3,7 @@ import json
 import re
 
 from scripts.fabrica.entrega import Recusa
+from scripts.fabrica.issue_comum import comum, criterios
 
 REFERENCIA = re.compile(r"[<>\x00-\x1f]|#\d|://|\]\(|github\.com/", re.I)
 
@@ -28,6 +29,8 @@ def origem(repo, spec, comentarios):
 
 
 def historias(spec):
+    if comum(spec):
+        return criterios(spec)
     partes = re.split(r"^## Histórias(?: de usuário)?\s*$", spec.get("body") or "", flags=re.MULTILINE)
     if len(partes) != 2:
         raise Recusa("Pode conferir a seção de histórias da spec?")

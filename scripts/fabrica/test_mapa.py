@@ -34,7 +34,13 @@ CAIXA = re.compile(r'\w+[\[{]"([^"]+)"[\]}]')
 def modelos():
     tabela = re.search(r"const models = \{([^}]+)\}", COMUM)[1]
     dos_papeis = dict(re.findall(r'(\w+): "claude-([a-z0-9-]+)"', tabela))
-    achados = {"tickets": PADRAO}
+    dos_tickets = (FLUXOS / "agent-tickets.yml").read_text(encoding="utf-8")
+    pedidos = {"tickets": re.search(r"claude -p --model claude-([a-z0-9-]+)", dos_tickets)[1]}
+    assert pedidos["tickets"] == dos_papeis["analysis"]
+    achados = {}
+    for etapa, pedido in pedidos.items():
+        familia, _, versao = pedido.partition("-")
+        achados[etapa] = f"{familia.title()} {versao.replace('-', '.')}"
     for etapa, arquivo in CODIGOS.items():
         pedido = re.search(r"claudeAgent\(([^)]+)\)", arquivo.read_text(encoding="utf-8"))[1]
         papel = re.findall(r'"(\w+)"', pedido)[-1 if arquivo.name == "explore.ts" and etapa != "explore" else 0]

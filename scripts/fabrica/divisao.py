@@ -8,6 +8,7 @@ from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 from scripts.fabrica.escopo_spec import confirmacao, conferir, historias, origem, versao
+from scripts.fabrica.issue_comum import FaltaDecisao, comum, conferir_forma
 
 ETIQUETA = "agent:implement-spec"
 PLANO = "<!-- plano-da-spec:"
@@ -33,6 +34,9 @@ def marca_da_tarefa(numero, selo, indice):
 
 def autoria(cliente, spec):
     usuario = spec["user"]
+    if comum(spec):
+        dono = cliente.repositorio.split("/")[0].casefold()
+        return robo(spec) or (usuario.get("login", "").casefold() == dono and escreve(cliente, usuario))
     if usuario.get("login") != "github-actions[bot]":
         return escreve(cliente, usuario)
     corpo = spec.get("body") or ""
@@ -46,9 +50,10 @@ def autoria(cliente, spec):
 def pedir_confirmacao(spec):
     entregas = historias(spec)
     lista = "\n".join(f"- {h}" for h in entregas[:5])
+    alvo, itens = ("issue", "critérios de pronto") if comum(spec) else ("spec", "histórias")
     return (
-        f"Você confirma a spec #{spec['number']} — {spec['title']}? "
-        f"São {len(entregas)} histórias. A confirmação vale para o texto completo, incluindo decisões e limites. "
+        f"Você confirma a {alvo} #{spec['number']} — {spec['title']}? "
+        f"São {len(entregas)} {itens}. A confirmação vale para o texto completo, incluindo decisões e limites. "
         f"Ela permite dividir em tarefas, sem iniciar a construção.\n\n{lista}\n\n"
         "Se estiver de acordo, use o botão de copiar do bloco abaixo, cole como único texto de um novo "
         f"comentário e reaplique a etiqueta `{ETIQUETA}`.\n\n```text\n{confirmacao(spec)}\n```"
@@ -93,25 +98,22 @@ def ler(cliente, numero, selo, autor):
     comentarios = cliente.todas(rota + "/comments")
     spec = cliente.pedir("GET", rota)
     if not escreve(cliente, autor) or not autoria(cliente, spec):
-        raise Recusa("Só quem tem escrita pode pedir a divisão de uma spec da casa.")
+        raise Recusa(
+            "Só divido issue comum escrita pelo dono ou pela conta da Fábrica, a pedido de quem tem escrita."
+            if comum(spec)
+            else "Só quem tem escrita pode pedir a divisão de uma spec da casa."
+        )
     if versao(spec) != selo or not any(r["name"] == ETIQUETA for r in spec["labels"]):
         raise Recusa("O pedido mudou. Pode conferir a versão e etiquetar de novo?")
     corpo = spec.get("body") or ""
-    mapa = re.search(r"<!-- spec-do-mapa:(\d+) -->\s*\Z", corpo) or re.match(r"# Especificação · (\d+)\n", corpo)
-    if "## Decisões de implementação" not in corpo or not mapa:
-        raise Recusa("A issue não tem o formato de spec de um mapa.")
-    if pai := spec.get("parent_issue_url"):
-        caminho = f"issues/{mapa[1]}"
-        if pai != f"https://api.github.com/repos/{cliente.repositorio}/{caminho}" or not any(
-            r["name"] == "wayfinder:map" for r in cliente.pedir("GET", caminho)["labels"]
-        ):
-            raise Recusa("A spec só pode ser filha do mapa de origem, não de outra spec.")
+    conferir_forma(cliente, spec)
     historias(spec)
     exigir_sem_segredo("spec", spec["title"] + "\n" + spec["body"])
     try:
         fonte = origem(cliente.repositorio, spec, vigentes(cliente, spec, comentarios))
     except Recusa as erro:
-        raise Recusa(pedir_confirmacao(spec)) from erro
+        falta = FaltaDecisao if comum(spec) else Recusa
+        raise falta(pedir_confirmacao(spec)) from erro
     perguntas = exigir(corpo, comentarios)
     confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get("user"))]
     return spec, confiaveis, fonte
@@ -163,8 +165,9 @@ def tarefa(confirmada, indice, fatia, anteriores):
     deps = ", ".join(f"#{anteriores[n]['number']}" for n in fatia["depende"]) or "Nenhuma."
     criterios = "\n".join(f"- [ ] {c}" for c in fatia["criterios"])
     refs = ", ".join(map(str, fatia["historias"])) or "preparação técnica"
+    itens = "Critérios" if comum(spec) else "Histórias"
     corpo = (
-        f"## Pai\n\n{spec['title']} #{numero} · Histórias: {refs}\n\n{fonte}\n\n"
+        f"## Pai\n\n{spec['title']} #{numero} · {itens}: {refs}\n\n{fonte}\n\n"
         f"## O que construir\n\n{fatia['entrega']}\n\n## Critérios de aceite\n\n{criterios}\n\n"
         f"## Bloqueado por\n\n{deps}\n\n{marca_da_tarefa(numero, versao(spec), indice)}"
     )
