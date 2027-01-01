@@ -37,6 +37,7 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.SEM_SIM: "pergunta curta ao dono",
             d.SEM_COMMIT: "agente que só lê",
             d.TEMPO: "repetir uma vez",
+            d.MORTO: "conferir memória e tempo",
             d.NAO_GRAVADO: "repetir uma vez",
             d.CANCELADA: "não repetir",
             d.DESCONHECIDA: "avisar o chief",
