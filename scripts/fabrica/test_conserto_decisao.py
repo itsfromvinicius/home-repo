@@ -8,7 +8,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import Mock, patch
 
-from scripts.fabrica import conserto, paradas, registro_do_revisor, travas
+from scripts.fabrica import conserto, paradas, registro_do_revisor, travas, ultima_revisao
 from scripts.fabrica.test_conserto import FECHO, INICIAL, OUTRO, PONTA, TESTE, achado, parecer
 
 
@@ -70,14 +70,20 @@ class Decisao(unittest.TestCase):
         self.assertEqual("", self.decidir(antes, grave))
         self.assertIn("Perigo 5 e não traz teste", self.comentario())
         self.ambiente["MEDIDOS"] = json.dumps([TESTE])
-        self.assertEqual("", self.decidir(grave))
-        self.run.assert_not_called()
         self.assertEqual(f"liberado={PONTA}\n", self.decidir(antes, grave))
 
-    def test_teste_medido_nao_dispensa_a_leitura_dos_freios(self):
-        self.ambiente["MEDIDOS"], self.arquivos = json.dumps([TESTE]), ["scripts/freios/x.py"]
-        self.assertEqual("", self.decidir(parecer(achado(), head=OUTRO), parecer(achado(perigo=5))))
-        self.assertIn("os do próprio ramo", self.comentario())
+    def test_perigo_5_que_o_robo_fechou_com_teste_nao_gasta_a_segunda(self):
+        self.ambiente["MEDIDOS"] = json.dumps([TESTE])
+        self.assertEqual(f"liberado={PONTA}\n", self.decidir(parecer(achado(perigo=5))))
+
+    def test_conserto_serio_do_revisor_so_volta_a_ele_na_primeira(self):
+        motivo = "o revisor consertou achado de Perigo 5"
+        serio = parecer(achado(), extra=f"\n{ultima_revisao.PEDE_SEGUNDA}{motivo}\n")
+        self.assertEqual("", self.decidir(serio))
+        self.assertIn(motivo, self.comentario())
+        self.run.assert_not_called()
+        lidas = [f"## Standards: PASS\n\n<!-- factory:reviewed {sha} -->" for sha in (OUTRO, INICIAL)]
+        self.assertEqual(f"liberado={PONTA}\n", self.decidir(serio, *lidas))
 
     def test_seguranca_perigo_5_sem_teste_na_segunda_para_no_chefe(self):
         reservado = parecer("- Achado 1: segurança | Repetição: 1 | Perigo: 5 | Nota: 5")
@@ -130,22 +136,13 @@ class Decisao(unittest.TestCase):
                 self.assertIn(motivo, self.comentario())
         self.run.assert_not_called()
 
-    def test_pr_que_muda_os_freios_volta_sempre_ao_revisor(self):
-        self.arquivos = ["docs/x.md", "scripts/Freios/x.py"]
-        self.assertEqual("", self.decidir(parecer(achado())))
-        self.assertIn("os do próprio ramo", self.comentario())
-
-    def test_conserto_na_config_dos_agentes_volta_ao_revisor(self):
-        for nome in (".pi/x", ".mcp.json", ".sandcastle/x"):
+    def test_conserto_em_trava_nao_volta_ao_revisor_e_continua_pedindo_o_sim(self):
+        for nome in ("scripts/fabrica/passo.py", "AGENTS.md", "scripts/Freios/x.py", ".sandcastle/x", ".mcp.json"):
             with self.subTest(nome):
-                self.mexidos.return_value = ["scripts/x.py", nome]
-                self.assertEqual("", self.decidir(parecer(achado())))
-                self.assertIn("configuração dos agentes", self.comentario())
-        self.mexidos.assert_called_with(INICIAL, PONTA)
-
-    def test_conserto_em_trava_comum_nao_volta_ao_revisor(self):
-        self.mexidos.return_value = self.arquivos = [".githooks/x", "scripts/fabrica/passo.py", "AGENTS.md"]
-        self.assertIn("liberado=", self.decidir(parecer(achado())))
+                self.mexidos.return_value = self.arquivos = [nome]
+                self.assertIn("liberado=", self.decidir(parecer(achado())))
+                self.assertTrue(travas.pede_sim({"arquivos": self.arquivos}))
+                (self.raiz / "saida").unlink()
 
     def avisar(self, *nomes, resposta=FECHO):
         self.cliente.reset_mock()

@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from scripts.fabrica import estado, paradas
+from scripts.fabrica import estado, historico_paradas, paradas
 from scripts.fabrica.atualiza_git import PARADA
 
 ROTULO = estado.ATUALIZAR
@@ -43,6 +43,25 @@ MOTIVOS = {
     True: "O merge com conflito altera `.github`, que o publicador exige idêntica à principal.",
     SEM_AGENTE: "Há conflito e a Fábrica está no modo `limpas`, que não chama o agente.",
 }
+
+
+def bloqueio_a_devolver(comentarios):
+    da_atualizacao = (FALHA.motivo, *MOTIVOS.values(), "a PR conflita com a principal", "revisão não solicitada")
+    tirado = False
+    for registro in reversed([r for item in comentarios if (r := historico_paradas.ler(item))]):
+        if registro.acao == "Liberação":
+            if not registro.motivo.startswith(historico_paradas.LIBERA_O_CONFLITO):
+                return None
+            tirado = tirado or registro.motivo == historico_paradas.TIROU_O_BLOQUEIO
+        elif not registro.motivo.startswith(da_atualizacao):
+            return registro.motivo if tirado else None
+    return None
+
+
+def devolver_bloqueio(gh, pr, anterior):
+    if anterior:
+        estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=anterior)
+    return bool(anterior)
 
 
 def rotular(gh, pr):
@@ -108,7 +127,7 @@ def so_etiqueta(gh, cliente, plano):
     pr, detalhe = cliente.ler(plano["numero"])
     if plano["manual"] == PEDIR:
         return None if marcada(pr) else rotular(gh, pr)
-    if resolvido(pr, detalhe):
+    if resolvido(pr, detalhe) and not devolver_bloqueio(gh, pr, cliente.bloqueio_anterior(pr["number"])):
         retirar(gh, pr)
 
 

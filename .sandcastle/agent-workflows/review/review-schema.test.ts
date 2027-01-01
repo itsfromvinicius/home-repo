@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod/v4";
 import { reviewSchema as schema } from "./review-schema";
 
-const proven = { proofs: [{ command: "python3 -m unittest", result: "OK" }], proofAfterMerge: [] };
+const proven = { proofs: [{ command: "python3 -m unittest", result: "OK" }], proofAfterMerge: [], fixed: [] };
 const reviewSchema = { safeParse: (review: object) => schema.safeParse({ ...proven, ...review }) };
 
 const comment = (repetition: number, danger: number) => ({
@@ -163,6 +163,19 @@ describe("the owner rule explained", () => {
     const ownerDecision = { area, question: "Pode entrar assim?", recommendation: "Sim, dá para desfazer." };
     expect(reviewSchema.safeParse({ ...review, requiresHuman: "sim", ownerDecision }).success).toBe(true);
     expect(reviewSchema.safeParse({ ...review, requiresHuman: "não", ownerDecision }).success).toBe(false);
+  });
+});
+
+describe("fixed", () => {
+  it("needs the commit and the danger of each fix, and the list itself", () => {
+    const clean = { standards: "PASS", spec: "PASS", risk: "ALTA", product: "não", requiresHuman: "não", comments: [] };
+    const parse = (fixed: unknown) => reviewSchema.safeParse({ ...clean, fixed }).success;
+    const fix = { commit: "a".repeat(7), danger: 5 };
+    for (const fixed of [[], [fix], [{ ...fix, commit: "b".repeat(40), danger: 1 }]]) expect(parse(fixed)).toBe(true);
+    for (const change of [{ commit: "a".repeat(6) }, { commit: "HEAD" }, { danger: 0 }, { danger: 6 }]) {
+      expect(parse([{ ...fix, ...change }])).toBe(false);
+    }
+    expect(parse(undefined)).toBe(false);
   });
 });
 

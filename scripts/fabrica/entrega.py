@@ -22,6 +22,7 @@ MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
+PROVA_DO_REVISOR = "/tmp/prova-do-revisor.json"
 
 
 class Recusa(Exception):
@@ -186,6 +187,8 @@ def guardar(pasta, base, *textos):
     exigir_nada_escondido()
     if git("rev-parse", "HEAD").strip() != base:
         git("bundle", "create", str(pasta / "commits.bundle"), "HEAD", f"^{base}")
+    if any(Path(texto).name == "review-findings.json" for texto in textos):
+        textos = (*textos, PROVA_DO_REVISOR)
     for texto in map(Path, textos):
         if texto.is_file() and not texto.is_symlink():
             shutil.copyfile(texto, pasta / texto.name)

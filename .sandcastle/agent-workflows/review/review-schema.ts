@@ -72,6 +72,18 @@ export const reviewSchema = z
       .describe(
         "Proof that can only exist after the merge; it sends the pull request to the owner. Proof that is missing and possible now is a finding of 5 or more instead. Empty when nothing is missing.",
       ),
+    fixed: z
+      .array(
+        z.strictObject({
+          commit: z
+            .string()
+            .regex(/^[0-9a-f]{7,40}$/)
+            .describe("The SHA of a commit you made."),
+          danger: z.number().int().min(1).max(5).describe("The highest Danger score among what it fixed, 1 to 5."),
+        }),
+      )
+      .max(50)
+      .describe("Every commit you made in this review. Empty when you made none."),
     comments: z
       .array(
         z.strictObject({

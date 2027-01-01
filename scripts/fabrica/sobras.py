@@ -2,6 +2,7 @@ import os
 import sys
 from itertools import batched
 
+from scripts.fabrica import prova_do_revisor
 from scripts.fabrica.entrega import git
 
 
@@ -43,3 +44,5 @@ def limpar(base):
 if __name__ == "__main__":
     for origem in sys.argv[1:]:
         limpar(origem)
+    if len(sys.argv) > 2:
+        prova_do_revisor.anotar(sys.argv[1])
