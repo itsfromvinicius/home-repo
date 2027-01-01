@@ -178,17 +178,20 @@ class Prova(unittest.TestCase):
         self.execucao["head_branch"] = "pi/teste"
         self.assertIsNone(self.ler())
 
-    def test_juncao_em_pr_que_muda_fluxo_vale_so_se_rodou_da_principal(self):
-        self.dados["arquivos"] = [".github/workflows/x.yml"]
+    def test_juncao_vale_so_se_rodou_da_principal_mude_ou_nao_o_fluxo(self):
         self.dados["registros"] = [registro(revisor="junção da Fábrica (execução 77)")]
-        self.execucao = {"path": prova.JUNCAO, "event": "workflow_dispatch", "head_branch": "main"}
+        certa = {"path": prova.JUNCAO, "event": "workflow_dispatch", "head_branch": "main"}
         self.passos = [{"name": f"Factory merge #12 {HEAD} completa", "conclusion": "success"}]
-        self.assertEqual(prova.COMPLETA, self.ler())
-        for troca in ({"head_branch": "pi/teste"}, {"event": "pull_request"}):
-            with self.subTest(troca=troca):
-                self.execucao, original = dict(self.execucao, **troca), self.execucao
-                self.assertIsNone(self.ler())
-                self.execucao = original
+        for nome in (".github/workflows/x.yml", GRAVE):
+            self.dados["arquivos"] = [nome]
+            for troca, esperada in (
+                ({}, prova.COMPLETA),
+                ({"head_branch": "pi/teste"}, None),
+                ({"event": "pull_request"}, None),
+            ):
+                with self.subTest(nome=nome, troca=troca):
+                    self.execucao = {**certa, **troca}
+                    self.assertEqual(esperada, self.ler())
 
     def test_segunda_revisao_com_conserto_dela_prova_a_ponta_que_ela_publicou(self):
         self.dados["registros"] = [registro() + f"- Commit do revisor: {HEAD}\n"]
