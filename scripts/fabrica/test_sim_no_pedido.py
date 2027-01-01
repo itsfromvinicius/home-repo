@@ -3,13 +3,14 @@ import unittest
 from unittest import mock
 
 from scripts.fabrica import entrada, passo
-from scripts.fabrica.test_passo import RAMO
+from scripts.fabrica.test_passo import PROVA_DEPOIS, RAMO, SEM_PROVA
 from scripts.fabrica.test_rigor import ARMA, Protegida
 
 DONO = {"login": "dono", "id": 1}
 ISSUE = re.search(r"[0-9]+", RAMO)[0]
 TRAVA_QUE_SAI = "AGENTS.md"
 DECIDE = "scripts/fabrica/travas.py"
+GRAVE_QUE_SAI = "scripts/fabrica/tentativas.py"
 
 
 class Pedida(Protegida):
@@ -58,6 +59,17 @@ class NoLaco(unittest.TestCase):
         api.arvore = [{"mode": "120000", "path": TRAVA_QUE_SAI}]
         self.assertFalse(self.mescla(api))
         self.assertIn("link simbólico", api.comentarios[0]["body"])
+
+    def test_caso_grave_do_pedido_adia_a_prova_sem_o_sim(self):
+        api = Pedida(GRAVE_QUE_SAI)
+        api.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+        self.assertTrue(self.mescla(api))
+
+    def test_caso_grave_de_fora_do_pedido_nao_adia_a_prova(self):
+        api = Pedida(GRAVE_QUE_SAI)
+        api.pr["body"] = SEM_PROVA + PROVA_DEPOIS
+        api.todas = lambda caminho: [] if caminho == f"issues/{ISSUE}/events" else Pedida.todas(api, caminho)
+        self.assertFalse(self.mescla(api))
 
 
 if __name__ == "__main__":
