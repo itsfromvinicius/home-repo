@@ -14,4 +14,4 @@ Cada repo pode somar os próprios caminhos ao mínimo comum da Fábrica, em `.gi
 Onde a lista pesa:
 
 - Check "Registro da PR" e registrador: a PR conta como ALTA. Como no mínimo comum, isso só barra a mescla nos casos graves de `scripts/freios/graves.py`; nos demais é aviso.
-- Porta de mescla do Crew (`scripts/crew_porta.py`) e conferência do agente por etiqueta (`.github/workflows/agente.yml`): o caminho é recusado como protegido.
+- Porta de mescla do Time (`scripts/crew_porta.py`) e conferência do agente por etiqueta (`.github/workflows/agente.yml`): o caminho é recusado como protegido.
