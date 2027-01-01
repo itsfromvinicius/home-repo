@@ -4,7 +4,7 @@ Sem a ferramenta Skill, “Call the Skill tool with X” significa ler .agents/s
 
 Distinga sugestões de exigências. Ao delegar ou retomar, preserve o resultado, os limites e a prova pelo link existente.
 
-Na primeira mensagem de cada sessão, rode `python scripts/crew.py mesa` e resuma ao usuário onde paramos: decisões pendentes, o que roda e o que travou.
+Só na conversa com o dono, não em robô da Fábrica nem worker: na primeira mensagem, rode `python scripts/crew.py mesa` e resuma onde paramos: decisões pendentes, o que roda e o que travou.
 
 Prove nesta ordem:
 1. `python -m unittest <módulos afetados>`. Suíte toda só no CI: `gh workflow run suite-a-pedido.yml --ref <branch>`.
