@@ -25,7 +25,5 @@ class Checks(unittest.TestCase):
             self.assertEqual(laco.PARADO, laco.situacao(check("x", conclusao)))
 
     def test_tetos(self):
-        self.assertFalse(laco.sem_revisao(1, 1))
-        self.assertTrue(laco.sem_revisao(2, 0))
-        self.assertFalse(laco.sem_conserto(1, 0))
-        self.assertTrue(laco.sem_conserto(1, 1))
+        for conta in (laco.sem_revisao, laco.sem_conserto):
+            self.assertEqual([False, False, True, True], [conta(vezes) for vezes in range(4)])

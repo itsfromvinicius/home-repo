@@ -1,0 +1,21 @@
+import * as path from "node:path";
+import * as sandcastle from "@ai-hero/sandcastle";
+import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
+import { claudeAgent, idleTimeoutSeconds, required, writeJson } from "../shared/common";
+import { extractionPrompt } from "../shared/extraction-prompt";
+import { runWithExtraction } from "../shared/run-with-extraction";
+import { laudoSchema } from "./laudo-schema";
+
+const result = await runWithExtraction({
+  name: "destrava",
+  agent: claudeAgent("analysis"),
+  promptArgs: { NUMBER: required("NUMERO") },
+  idleTimeoutSeconds,
+  sandbox: noSandbox(),
+  logging: { type: "stdout" },
+  promptFile: path.join(import.meta.dirname, "prompt.md"),
+  output: sandcastle.Output.object({ tag: "laudo", schema: laudoSchema }),
+  extractionPrompt: extractionPrompt("laudo", laudoSchema),
+});
+
+writeJson("laudo.json", result.output);

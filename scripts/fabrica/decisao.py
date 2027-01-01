@@ -34,7 +34,8 @@ DECISOES = {
     ),
     d.SEM_COMMIT: Decisao(
         "chief",
-        "Leia o fim da execução e escolha: refazer com instrução nova, fechar por já estar resolvido ou perguntar.",
+        "Espere o diagnóstico automático. Se ele não vier em uma hora, leia o fim da execução e escolha: "
+        "refazer com instrução nova, fechar por já estar resolvido ou perguntar.",
         VOLTA,
     ),
     d.CANCELADA: Decisao("chief", "Confira quem ou o que cancelou antes de pedir de novo.", VOLTA),

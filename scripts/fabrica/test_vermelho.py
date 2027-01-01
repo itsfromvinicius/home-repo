@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import subprocess
 import unittest
 from unittest import mock
@@ -58,6 +60,15 @@ class CheckVermelho(unittest.TestCase):
                 self.assertIn("não consegui ler", avisos.output[0])
         self.assertEqual([], [c for c in self.api.comentarios if "Eu pediria" in c["body"]])
 
+    def test_log_com_byte_invalido_ou_sem_json_nao_derruba_o_laco(self):
+        self.api.revisoes = []
+        erros = (UnicodeDecodeError("utf-8", b"\xff", 0, 1, "exemplo"), json.JSONDecodeError("exemplo", "x", 0))
+        for erro in erros:
+            with self.subTest(type(erro).__name__), self.assertLogs(level="WARNING") as avisos:
+                self.ler.side_effect = erro
+                self.assertEqual("agent:review", self.rodar())
+                self.assertIn(type(erro).__name__, avisos.output[0])
+
     def test_desligado_nada_muda(self):
         for modo in ("", "desligada"):
             self.assertIsNone(self.rodar(modo))
@@ -107,8 +118,8 @@ class CheckVermelho(unittest.TestCase):
         self.assertEqual("agent:implement", self.rodar())
         self.ler.assert_called_once_with(78)
 
-    def test_so_um_conserto(self):
-        self.api.execucoes["agent-implement-pr.yml"] = ["success"]
+    def test_so_dois_consertos(self):
+        self.api.execucoes["agent-implement-pr.yml"] = ["success"] * 2
         self.assertIsNone(self.rodar())
 
     def test_pessoa_e_arquivo_da_fabrica_ficam_como_antes(self):
@@ -130,13 +141,14 @@ class Rodadas(unittest.TestCase):
         self.api = PR()
 
     def teto(self, *recibos, autor=recibo.BOT):
-        runs = {"agent-review.yml": [], "agent-implement-pr.yml": [dict(id=55, conclusion="failure", head_sha=HEAD)]}
+        consertos = [dict(id=numero, conclusion="failure", head_sha=HEAD) for numero in (55, 50)]
+        runs = {"agent-review.yml": [], "agent-implement-pr.yml": consertos}
         pedir = self.api.pedir
 
         def com_id(metodo, caminho, corpo=None):
             if caminho.startswith("actions/workflows/"):
                 return {"workflow_runs": runs[caminho.split("/")[2]]}
-            if caminho.startswith("actions/runs/55/jobs"):
+            if re.match(r"actions/runs/5[05]/jobs", caminho):
                 return {"total_count": 1, "jobs": [dict(name="implement-pr", conclusion="failure")]}
             return pedir(metodo, caminho, corpo)
 

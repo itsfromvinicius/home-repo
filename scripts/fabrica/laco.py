@@ -29,12 +29,12 @@ def situacoes(checks):
     return {nome: ultimo(checks, nome) for nome in (*DO_CODIGO, REGISTRO)}
 
 
-def sem_revisao(revisoes, consertos):
-    return revisoes >= 2 or revisoes + consertos >= VOLTAS
+def sem_revisao(revisoes):
+    return revisoes >= 2
 
 
-def sem_conserto(revisoes, consertos):
-    return consertos >= 1 or revisoes >= 2
+def sem_conserto(consertos):
+    return consertos >= 2
 
 
 def pergunta(dados):

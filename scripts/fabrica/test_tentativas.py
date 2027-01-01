@@ -62,7 +62,7 @@ class Limites(unittest.TestCase):
         self.assertEqual(d.PASSAGEIRA, achado.causa)
 
     def test_o_que_nao_repete_nem_mexe_na_pr_nao_trava(self):
-        for causa in (d.DEFEITO, d.DECISAO, d.DESCONHECIDA, d.SEM_COMMIT):
+        for causa in (d.DEFEITO, d.DECISAO, d.DESCONHECIDA):
             with self.subTest(causa):
                 self.assertEqual([False, False], anotadas(tentativa(causa), tentativa(causa)))
 

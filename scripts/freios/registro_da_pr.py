@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Optional
 
 from scripts.freios import saida_utf8
+from scripts.freios.achados import PERIGO_QUE_SEMPRE_CONSERTA as PERIGO_QUE_SEMPRE_CONSERTA
 from scripts.freios.achados import Achado, de_seguranca, falta_nos_registros
 from scripts.freios.achados import ler_registro as ler_registro
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.graves import grave, sim_registrado, veto
+from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
     falta_do_head,
@@ -87,6 +89,7 @@ class Pr:
     entrega: Optional[list] = None
     cartao_desde: Optional[str] = None
     etiquetas: set = field(default_factory=set)
+    prova: Optional[str] = None
 
 
 @dataclass
@@ -285,6 +288,10 @@ def prova_depois_de_entrar(corpo):
     return marca_de_prova_depois(linhas_da_prova(secao_da_prova_no_corpo(corpo) or []))
 
 
+def falta_da_prova_no_head(pr):
+    return None if pr.prova else falta_da_prova(pr.corpo, pr.head)
+
+
 def falta_da_prova(corpo, head):
     trecho = secao_da_prova_no_corpo(corpo)
     if trecho is None:
@@ -359,7 +366,7 @@ def falta_do_caminho_sensivel(quadro):
 
 
 def falta_da_prova_da_pr(pr, quadro):
-    falta = quadro.alta and falta_da_prova(pr.corpo, pr.head)
+    falta = quadro.alta and falta_da_prova_no_head(pr)
     if not falta or not quadro.subiu_pelo_revisor:
         return falta or None
     return falta.replace(
@@ -415,14 +422,19 @@ def conferir(pr):
         return False, mensagem
     if pr.entrega is not None:
         return True, f"registro da PR ok no head {pr.head}: entrega do dono, só arquivos novos, sem revisor"
-    prova = ", seção Prova real conferida" if quadro.alta else ""
+    prova = texto_da_prova(pr) if quadro.alta else ""
     return True, f"registro da PR ok no head {pr.head}: atenção {quadro.atencao}, revisão {VEREDITO_LIMPO}{prova}"
 
 
+def texto_da_prova(pr):
+    return ", prova registrada pela revisão da Fábrica" if pr.prova else ", seção Prova real conferida"
+
+
 def falta_da_prova_grave(pr):
-    if falta := falta_da_prova(pr.corpo, pr.head):
+    if falta := falta_da_prova_no_head(pr):
         return falta
-    if prova_depois_de_entrar(pr.corpo) and not any(sim_registrado(r, pr.head) for r in pr.registros):
+    depois = pr.prova == DEPOIS or prova_depois_de_entrar(pr.corpo)
+    if depois and not any(sim_registrado(r, pr.head) for r in pr.registros):
         return "para adiar a prova de caso grave falta Sim do dono neste head"
     return None
 

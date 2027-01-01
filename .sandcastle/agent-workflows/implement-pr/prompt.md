@@ -52,7 +52,7 @@ finding about code an earlier commit already fixed needs nothing.
   (except `equivalentes*.json`), `docs/agents/nivel-da-regra.md` or, under
   `scripts/fabrica/`, `porteiro.py`, `pastas_vedadas.json`, `nivel.py`, `test_nivel.py`,
   `travas.py`, `rigor.py`, `passo.py`, `entrada.py`, `laco.py`, `puro.py`, `recibo.py`,
-  `tentativas.py`, `destravar.py`, `vermelho.py` and `entrega.py`. Do not rewrite commits that are already there.
+  `tentativas.py`, `destravar.py`, `laudo.py`, `conserto.py`, `vermelho.py` and `entrega.py`. Do not rewrite commits that are already there.
 - Finish with a clean working tree. The workflow pushes, and a new review reads
   only what you changed.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
@@ -69,5 +69,17 @@ unrequested skill), or a real product choice users would notice. When a finding 
 repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
 to fix, make no commit: the factory then stops and calls a person.
 
-Write /tmp/pr-reply.md: one line per finding or check, saying what you changed
-and in which commit, or in one sentence why it needs the owner.
+Write /tmp/pr-reply.md. The factory reads one line per finding, with the number
+the verdict gave it, in exactly one of these forms:
+
+```
+- Achado 1: fechado | Commit: <SHA> | Teste: scripts.fabrica.test_x.Classe.test_caso
+- Achado 2: fechado | Commit: <SHA> | Prova: <command and result>
+- Achado 3: recusado | <why, in one sentence>
+```
+
+The commit is one you made in this run. A finding with danger 4 closes only with
+`Teste`: a `unittest` that fails by assertion on the commit you received and passes
+on your last one; the factory runs it on both. A finding refused, or without its
+line, sends the pull request to a second review, and there is never a third. Never
+claim a finding is closed when it is not. Then add one line per failed check.

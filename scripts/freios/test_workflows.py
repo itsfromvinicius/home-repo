@@ -244,7 +244,9 @@ class WorkflowRegistroDaPr(unittest.TestCase):
         self.assertIn("PR: ${{ github.event.pull_request.number }}", self.texto)
 
     def test_so_le_a_pr_e_a_issue_vinculada(self):
-        self.assertRegex(self.texto, r"(?m)^permissions:\n  contents: read\n  issues: read\n  pull-requests: read$")
+        self.assertRegex(
+            self.texto, r"(?m)^permissions:\n  actions: read\n  contents: read\n  issues: read\n  pull-requests: read$"
+        )
 
     def test_nenhuma_rodada_e_cancelada_por_outra(self):
         self.assertNotIn("concurrency:", self.texto)

@@ -128,10 +128,10 @@ class Passo(unittest.TestCase):
         self.api.revisoes = []
         self.assertEqual("agent:review", self.rodar())
 
-    def test_um_conserto_uma_conferencia_ou_bloqueio(self):
+    def test_dois_consertos_uma_conferencia_ou_bloqueio(self):
         self.api.revisoes = [dict(registro(HEAD, achado=ACHADO), commit_id=HEAD)]
         self.assertEqual(self.rodar(), "agent:implement")
-        self.api.execucoes["agent-implement-pr.yml"] = ["success"]
+        self.api.execucoes["agent-implement-pr.yml"] = ["success"] * 2
         self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:blocked")
         self.api.revisoes = [registro(VELHO, achado=ACHADO)]
         self.assertEqual(self.rodar("agent-implement-pr.yml"), "agent:review")
@@ -310,7 +310,8 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
         pr["body"] = SEM_PROVA
         self.operar(github)
         self.assertNotIn(FUSAO, github.efeitos)
-        pr["body"] = CORPO
+        self.assertEqual([dict(name="agent:review")], pr["labels"])
+        pr.update(body=CORPO, labels=[])
         checks = github.recursos[f"commits/{HEAD}/check-runs?per_page=100"]
         for um in checks["check_runs"]:
             um.update(conclusion="failure")

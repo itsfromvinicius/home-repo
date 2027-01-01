@@ -1,0 +1,152 @@
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+from scripts.fabrica import registro_do_revisor, reserva_pr
+from scripts.fabrica.entrega import git
+from scripts.fabrica.observador import executar
+from scripts.freios.github_api import Cliente, ler_pr
+from scripts.freios.registro_da_pr import (
+    com_veredito,
+    de_seguranca,
+    do_head_de,
+    ler_registro,
+    textos_do_registro,
+    veredito_que_reprova,
+)
+from scripts.freios.registro_texto import valores_de
+
+ENTREGA = Path("/tmp/delivery/pr-reply.md")
+LINHA = re.compile(r"^- Achado (\d+):")
+FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Teste|Prova): (\S.*)$")
+TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
+SO_DEPOIS = "- Só depois do merge:"
+PEDE_REVISAO, PEDE_TESTE = 5, 4
+MAXIMO = 10
+
+
+class Fecho(NamedTuple):
+    commit: str
+    tipo: str
+    prova: str
+
+
+def ler_resposta(texto):
+    achadas = {}
+    for linha in texto.replace("`", "").splitlines():
+        if dita := LINHA.match(linha):
+            achadas.setdefault(int(dita[1]), []).append(FECHADO.match(linha.rstrip()))
+    return {n: Fecho(*ditas[0].groups()) for n, ditas in achadas.items() if len(ditas) == 1 and ditas[0]}
+
+
+def testes_citados(fechos):
+    citados = [f.prova for f in fechos.values() if f.tipo == "Teste" and TESTE.fullmatch(f.prova)]
+    return list(dict.fromkeys(citados))[:MAXIMO]
+
+
+def falhava_e_passa(teste, inicial, ponta):
+    try:
+        antes = executar(inicial, "", teste, ponta)[1]
+        return antes == "asserção" and executar(ponta, "", teste, ponta)[1] == "passou"
+    except subprocess.CalledProcessError:
+        return False
+
+
+def falta_no_fecho(posicao, achado, fecho, medidos):
+    if achado.perigo >= PEDE_REVISAO:
+        return f"o achado {posicao} tem Perigo {achado.perigo}"
+    if de_seguranca(achado):
+        return f"o achado {posicao} é de segurança"
+    if not fecho:
+        return f"o achado {posicao} foi recusado ou ficou sem resposta com commit deste conserto"
+    if achado.perigo == PEDE_TESTE and (fecho.tipo != "Teste" or fecho.prova not in medidos):
+        return f"o achado {posicao} tem Perigo 4 e não traz teste que falhava antes e passa agora"
+    return None
+
+
+def do_conserto(fecho, commits):
+    return fecho if fecho and sum(c.startswith(fecho.commit) for c in commits) == 1 else None
+
+
+def falta(registro, fechos, commits, medidos):
+    if valores_de(textos_do_registro(registro), "Veredito") == ["CLEAN"]:
+        return None
+    ditas, achados, erros = ler_registro(registro)
+    if erros or not achados or ditas != [len(achados)]:
+        return "não consegui ler todos os achados do parecer"
+    motivos = (
+        falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos)
+        for n, achado in enumerate(achados, 1)
+        if achado.conserta
+    )
+    return next(filter(None, motivos), None)
+
+
+def parecer_de(registros, head):
+    do_head = [r for r in registros if do_head_de(com_veredito([r]), head)]
+    oficiais = [r for r in do_head if getattr(r, "revisao_do_dono", None) == head]
+    reprovam = [r for r in registros if veredito_que_reprova(com_veredito([r]), head)]
+    if not reprovam:
+        return oficiais[-1] if oficiais else None
+    return reprovam[0] if len(reprovam) == 1 and reprovam[0] in oficiais else None
+
+
+def commits_do_conserto(inicial, ponta):
+    return git("rev-list", "--no-merges", ponta, f"^{inicial}", "^refs/remotes/origin/main").split()
+
+
+def registrar(ambiente, registro):
+    textos = textos_do_registro(registro)
+    campos = {nome: valores_de(textos, nome)[-1] for nome in ("Risco", "Muda o produto", "Exige pessoa")}
+    pessoa = "sim" if SO_DEPOIS in registro else campos["Exige pessoa"]
+    achados, nota = Path("/tmp/achados.json"), Path("/tmp/achados.md")
+    achados.write_text("[]", encoding="utf-8")
+    nota.write_text(
+        f"Sem segunda revisão. Parecer de {ambiente['HEAD_SHA']}; cada achado que segura a PR tem resposta "
+        "com commit deste conserto. Os checks deste commit continuam obrigatórios.",
+        encoding="utf-8",
+    )
+    comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--publicar"]
+    comando += ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["LEFT_SHA"], "--autor", "agent-implement-pr"]
+    comando += ["--revisor", f"conserto conferido (execução {ambiente['GITHUB_RUN_ID']})", "--risco", campos["Risco"]]
+    comando += ["--muda-produto", campos["Muda o produto"], "--exige-pessoa", pessoa]
+    comando += ["--achados", str(achados), "--nota", str(nota)]
+    dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
+    if "Publicado; " not in dito:
+        raise registro_do_revisor.Recusa("o registrador não confirmou a publicação")
+
+
+def decidir(ambiente):
+    cliente, inicial, ponta = Cliente(ambiente), ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
+    dados = ler_pr(cliente, ambiente["PR_NUMBER"])
+    if dados["head"] != ponta:
+        return print("a PR recebeu outro commit: o conserto não libera nada")
+    registro = parecer_de(dados["registros"], inicial)
+    motivo = "não há parecer único do commit que o conserto recebeu"
+    if registro:
+        fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
+        medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
+        motivo = falta(registro, fechos, commits_do_conserto(inicial, ponta), medidos)
+    reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
+    if motivo:
+        texto = f"Este conserto não dispensa revisão: {motivo}. Se a segunda já foi usada, a PR vai ao chief."
+        return cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
+    registrar(ambiente, registro)
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        print(f"liberado={ponta}", file=saida)
+    return None
+
+
+def medir(ambiente):
+    citados = testes_citados(ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace")))
+    bons = [t for t in citados if falhava_e_passa(t, ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])]
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        print("medidos=" + json.dumps(bons), file=saida)
+
+
+if __name__ == "__main__":
+    {"medir": medir, "decidir": decidir}[sys.argv[1]](dict(os.environ))

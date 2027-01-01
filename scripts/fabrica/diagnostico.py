@@ -13,7 +13,7 @@ from scripts.freios.registro_da_pr import (
     com_veredito,
     decidir,
     do_head_de,
-    falta_da_prova,
+    falta_da_prova_no_head,
     grave,
     pr_lida,
     sim_registrado,
@@ -48,7 +48,7 @@ DESTINOS = {
     SEM_REGISTRO: "pedir a quem prova e registra; não é defeito da PR",
     SEM_SIM: "pergunta curta ao dono, com o que não foi provado",
     DESCONHECIDA: "parar e avisar o chief com o log",
-    SEM_COMMIT: "parar e avisar o chief com o log",
+    SEM_COMMIT: "pedir o diagnóstico a um agente que só lê",
     TEMPO: "repetir uma vez; se voltar, chief",
     NAO_GRAVADO: "repetir uma vez; se voltar, chief",
     CANCELADA: "não repetir; o chief confere quem ou o que cancelou",
@@ -405,7 +405,7 @@ def falta_para_mesclar(cliente, pr, dados):
     if not pronta_menos_o_registro(cliente, dados):
         return None
     corpo, head = dados["corpo"], dados["head"]
-    if grave(dados["arquivos"]) and (falta := falta_da_prova(corpo, head)):
+    if grave(dados["arquivos"]) and (falta := falta_da_prova_no_head(Pr(corpo, head, prova=dados.get("prova")))):
         return Diagnostico(SEM_REGISTRO, "falta-prova", falta)
     if falta_o_sim(dados):
         return Diagnostico(SEM_SIM, "sim-do-dono", o_que_nao_foi_provado(corpo))

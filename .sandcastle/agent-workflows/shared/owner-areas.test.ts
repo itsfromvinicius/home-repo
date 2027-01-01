@@ -19,7 +19,7 @@ const AREAS = [
   "product choice",
 ];
 
-describe.each(["review", "implement", "implement-pr"])("%s prompt", (agent) => {
+describe.each(["review", "implement", "implement-pr", "destrava"])("%s prompt", (agent) => {
   it.each(AREAS)("leaves %s to the owner", (area) => {
     expect(ownerList(prompt(agent))).toContain(area);
   });

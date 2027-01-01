@@ -3,7 +3,7 @@ from unittest import mock
 
 from scripts.fabrica import entrada, laco, paradas, passo, rigor
 from scripts.fabrica import test_rigor as base
-from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
+from scripts.fabrica.test_passo import ACHADO, HEAD, SEM_PROVA, VELHO
 from scripts.freios.github_api import corpos_em_ordem
 
 
@@ -86,8 +86,39 @@ class Sequencia(base.Caminho):
                 def paginas(rota, fontes=fontes):
                     return next(itens for parte, itens in fontes.items() if parte in rota)
 
-                with mock.patch.object(entrada, "paginas", paginas):
+                with (
+                    mock.patch.object(entrada, "paginas", paginas),
+                    mock.patch.object(entrada, "Cliente", lambda _: api),
+                ):
                     self.assertIs(limpa, entrada.revisada("o/r", api.pr))
+
+
+class CleanSemProva(unittest.TestCase):
+    def revisada(self, arquivo, corpo):
+        api = base.Protegida(arquivo)
+        api.pr["body"] = corpo
+        fontes = {"issues": [], "pulls/12/reviews": api.revisoes, "pulls/12/files": api.arquivos}
+
+        def paginas(rota):
+            return next(itens for parte, itens in fontes.items() if parte in rota)
+
+        with (
+            mock.patch.object(entrada, "paginas", paginas),
+            mock.patch.object(entrada, "Cliente", lambda _: api),
+            mock.patch.object(rigor, "ler_prova", return_value=None) as ler,
+        ):
+            return entrada.revisada("o/r", api.pr), ler.called
+
+    def test_entrada_aceita_a_revisao_que_o_laco_pede_por_falta_de_prova(self):
+        com_prova = base.Protegida("x").pr["body"]
+        for arquivo, corpo, esperado in (
+            ("scripts/freios/achados_issues.py", SEM_PROVA, (False, True)),
+            ("scripts/freios/achados_issues.py", com_prova, (True, True)),
+            (".github/Workflows/x.yml", SEM_PROVA, (True, False)),
+            ("docs/x.md", SEM_PROVA, (True, False)),
+        ):
+            with self.subTest(arquivo=arquivo, esperado=esperado):
+                self.assertEqual(esperado, self.revisada(arquivo, corpo))
 
 
 class Parada(base.Caminho):
@@ -200,7 +231,7 @@ class Parada(base.Caminho):
         self.assertIn("link simbólico", self.parada(api))
 
     def test_achado_depois_do_conserto_volta_ao_robo_ate_o_teto(self):
-        voltas = {"agent-review.yml": ["success", "success"], "agent-implement-pr.yml": ["success"]}
+        voltas = {"agent-review.yml": ["success", "success"], "agent-implement-pr.yml": ["success", "success"]}
         for execucoes, pedido in (({}, "agent:implement"), (voltas, "agent:blocked")):
             with self.subTest(pedido):
                 api = base.Protegida(base.DA_FABRICA)
@@ -210,6 +241,20 @@ class Parada(base.Caminho):
                 if execucoes:
                     self.assertIn("teto de rodadas", self.parada(api))
                     self.assertIn("Quem resolve: chief", self.parada(api))
+
+    def test_perigo_5_na_segunda_revisao_para_no_chief(self):
+        grave = ACHADO.replace("Perigo: 3 | Nota: 15", "Perigo: 5 | Nota: 25")
+        for arquivo in (base.COMUM, base.DA_FABRICA):
+            for antes, pedido in (
+                ([], "agent:implement"),
+                ([base.oficial(1, head=VELHO, achado=ACHADO)], "agent:blocked"),
+            ):
+                with self.subTest(arquivo=arquivo, pedido=pedido):
+                    api = base.Protegida(arquivo)
+                    api.revisoes = [*antes, base.oficial(2, achado=grave)]
+                    self.assertEqual([pedido], self.etiquetas(self.rodar(api)))
+        self.assertIn("a segunda revisão ainda traz achado de Perigo 5", self.parada(api))
+        self.assertIn("Quem resolve: chief", self.parada(api))
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):
         for modo, cortada, bloqueia in (

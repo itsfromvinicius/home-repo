@@ -4,9 +4,10 @@ from collections.abc import Callable
 from scripts.fabrica import entrada, estado, laco, porteiro
 from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
+    Pr,
     com_veredito,
     decidir,
-    falta_da_prova,
+    falta_da_prova_no_head,
     grave,
     pr_lida,
     veredito_que_reprova,
@@ -65,8 +66,12 @@ def pendencia(alvo, pr, dados):
             "chief",
             "Confirme a liberação antes de pedir revisão; quem revisar repete os testes dos achados.",
         )
-    if grave(dados["arquivos"]) and falta_da_prova(dados["corpo"], head):
-        return Aviso("falta prova", "chief", "Confira a mudança e registre a prova do SHA atual no corpo da PR.")
+    if grave(dados["arquivos"]) and falta_da_prova_no_head(Pr(dados["corpo"], head, prova=dados.get("prova"))):
+        return Aviso(
+            "falta prova",
+            "chief",
+            "Peça agent:review: a revisão registra a prova deste commit. O registro manual também vale.",
+        )
     sem_parada = dict(dados, etiquetas=dados["etiquetas"] - PARADAS)
     if not decidir(pr_lida(sem_parada, alvo.cliente.repositorio, ".", exigir_historico=True))[0]:
         return Aviso("Registro da PR pendente", "chief", "Confira o parecer e corrija o registro deste commit.")
