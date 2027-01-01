@@ -35,6 +35,9 @@ class JuncaoDoImplement(AtualizaLocal):
     def resolver(self, texto="do agente\nda main"):
         return self.commit("compartilhado.txt", texto)
 
+    def ponta(self):
+        return arvore.git("rev-parse", "HEAD")
+
     def publicar(self, head):
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
             arvore.publicar_ramo((self.url, "agent/issue-1-2"), head, "main", "sintetica")
@@ -47,7 +50,7 @@ class JuncaoDoImplement(AtualizaLocal):
         self.assertEqual(plano["arquivos"], ["compartilhado.txt"])
         self.resolver()
         self.assertIsNone(juncao.fechar(plano))
-        enviado = self.publicar(arvore.git("rev-parse", "HEAD"))
+        enviado = self.publicar(self.ponta())
         self.assertEqual(arvore.git("show", f"{enviado}:compartilhado.txt"), "do agente\nda main")
         self.assertEqual(arvore.rodar("merge-base", "--is-ancestor", base, enviado).returncode, 0)
         self.assertEqual(arvore.juncao_automatica(enviado, base)[2], [])
@@ -58,7 +61,7 @@ class JuncaoDoImplement(AtualizaLocal):
         plano = self.abrir()
         self.resolver()
         juncao.fechar(plano)
-        head = arvore.git("rev-parse", "HEAD")
+        head = self.ponta()
         base = self.andar("outro.txt")
         enviado = self.publicar(head)
         self.assertEqual(arvore.git("show", "-s", "--format=%P", enviado).split(), [head, base])
