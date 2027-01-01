@@ -4,7 +4,8 @@ from unittest import mock
 
 from scripts.fabrica import test_rigor as base
 from scripts.fabrica import espera_sim, estado, passo, travas
-from scripts.fabrica.test_passo import HEAD, VELHO
+from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
+from scripts.fabrica.test_pergunta_ao_dono import parecer
 from scripts.fabrica.test_rigor import ARMA, COMUM, Protegida, com_sim, oficial
 
 TRAVA = "scripts/fabrica/travas.py"
@@ -78,6 +79,42 @@ class Espera(unittest.TestCase):
         self.assertEqual({estado.ATIVA}, self.nomes())
         self.sem_sim()
         estado.reservar_conflito(self.gh, self.api.pr)
+        self.assertEqual({estado.PESSOA}, self.nomes())
+
+    def test_commit_novo_mantem_a_pergunta_ao_dono(self):
+        self.api = Protegida(COMUM)
+        self.api.revisoes = [parecer(HEAD, "sim", 1)]
+        self.rodar(self.api)
+        self.assertEqual({estado.PESSOA}, self.nomes())
+        self.api.pr["head"]["sha"] = VELHO
+        self.api.revisoes = [oficial(2, head=VELHO)]
+        self.assertFalse(espera_sim.soltar(self.api, self.api.pr, self.gh))
+        self.assertEqual({estado.PESSOA}, self.nomes())
+
+    def test_bloqueio_junto_da_espera_nao_solta_nada(self):
+        self.sem_sim()
+        self.api.revisoes.append(com_sim())
+        conversa = self.api.comentarios
+        self.assertTrue(espera_sim.posta_pela_fabrica({estado.PESSOA}, conversa, self.api.eventos))
+        juntas = {estado.PESSOA, estado.BLOQUEIO}
+        self.assertIsNone(espera_sim.posta_pela_fabrica(juntas, conversa, self.api.eventos))
+
+    def test_achado_em_arquivo_comum_vai_ao_robo_antes_do_dono(self):
+        self.api = Protegida("scripts/x.py")
+        self.api.revisoes = [oficial(achado=ACHADO, pessoa="sim")]
+        self.rodar(self.api)
+        self.assertEqual({"agent:implement"}, self.nomes())
+        self.assertEqual([], self.api.comentarios)
+
+    def test_achado_em_arquivo_protegido_com_sim_fica_com_o_chefe(self):
+        self.sem_sim(COMUM, achado=ACHADO, pessoa="sim")
+        self.assertEqual({estado.BLOQUEIO}, self.nomes())
+        self.assertNotIn(espera_sim.LIBERA, self.parada(self.api))
+
+    def test_depois_do_conserto_o_sim_continua_exigido(self):
+        self.api = Protegida("scripts/x.py")
+        self.api.revisoes = [oficial(head=VELHO, achado=ACHADO, pessoa="sim"), oficial(2)]
+        self.assertNotIn(ARMA, self.rodar(self.api))
         self.assertEqual({estado.PESSOA}, self.nomes())
 
     def test_seguranca_sem_conserto_nao_pede_outra_revisao(self):

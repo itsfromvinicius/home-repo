@@ -109,10 +109,6 @@ def pede_pessoa(registros, head, nomes=()):
     return f"o registro de revisão diz Exige pessoa: {ditos[-1]}"
 
 
-def conserta(dados, veredito):
-    return veredito == "FINDINGS" and da_fabrica(dados["arquivos"])
-
-
 def trava(dados, pedido, julgado):
     registros, head, nomes = dados["registros"], dados["head"], dados["arquivos"]
     if not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):
