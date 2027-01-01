@@ -24,35 +24,80 @@ def issue(*marcas):
 class Capacidade(unittest.TestCase):
     def test_rascunhos_sem_trabalho_deixam_todas_as_vagas(self):
         prs = [dict(issue(), draft=True) for _ in range(13)]
-        self.assertEqual(5, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(5, fila.vagas(0, fila.pendentes(prs)))
 
     def test_cinco_implementacoes_no_maximo(self):
-        self.assertEqual(1, fila.vagas(4, 0, 0))
-        self.assertEqual(0, fila.vagas(5, 0, 0))
-        self.assertEqual(0, fila.vagas(7, 0, 0))
+        self.assertEqual(1, fila.vagas(4, 0))
+        self.assertEqual(0, fila.vagas(5, 0))
+        self.assertEqual(0, fila.vagas(7, 0))
 
-    def test_pr_em_revisao_ou_conserto_fica_com_a_vaga(self):
+    def test_pr_em_revisao_ou_conserto_so_conta_no_limite_de_prs(self):
         prs = [issue("agent:review"), issue("agent:implement")]
-        self.assertEqual(3, fila.pressao(prs, 0, conserto_ligado=True))
-        self.assertEqual(0, fila.pressao(prs, 3, conserto_ligado=True))
-        self.assertEqual(4, fila.pressao(prs, 0, conserto_ligado=False))
+        self.assertEqual(5, fila.vagas(0, fila.pendentes(prs)))
+        self.assertEqual(2, fila.vagas(3, fila.pendentes(prs)))
 
     def test_dez_prs_com_trabalho_fecham_a_fila(self):
         prs = [issue(fila.IMPLEMENTAR) for _ in range(9)]
-        self.assertEqual(1, fila.pressao(prs, 0, conserto_ligado=False))
-        self.assertEqual(0, fila.pressao(prs, 1, conserto_ligado=False))
+        self.assertEqual(1, fila.vagas(0, fila.pendentes(prs)))
+        self.assertEqual(0, fila.vagas(1, fila.pendentes(prs)))
         prs.append(issue(fila.ATIVA))
-        self.assertEqual(0, fila.pressao(prs, 0, conserto_ligado=False))
-        self.assertEqual(0, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(0, fila.vagas(0, fila.pendentes(prs)))
 
     def test_paradas_e_espera_de_ci_nao_reservam_lugar(self):
         prs = [issue("agent:blocked"), issue("needs-a-human"), issue()] * 3
-        self.assertEqual(5, fila.pressao(prs, 0, conserto_ligado=True))
+        self.assertEqual(5, fila.vagas(0, fila.pendentes(prs)))
 
     def test_exploracao_nao_e_implementacao(self):
         self.assertFalse(fila.implementacao_ativa([evento("agent:explore"), evento(fila.ATIVA)]))
         self.assertTrue(fila.implementacao_ativa([evento(fila.IMPLEMENTAR), evento(fila.ATIVA)]))
         self.assertTrue(fila.implementacao_ativa([]))
+
+
+class LimiteQueFecha(unittest.TestCase):
+    def promover(self, prs, implementacoes, usadas=0, revisao="ligada"):
+        ambiente = {"FILA_PAT": "x", "BASE_REF": "main", "FABRICA_TETO": "20", "FABRICA_REVISAO": revisao}
+        fila_atual = [pedido(numero) for numero in range(1, 11)]
+        with (
+            mock.patch.object(fila, "Cliente"),
+            mock.patch.object(fila, "issues_com", return_value=dict.fromkeys(range(100, 100 + implementacoes))),
+            mock.patch.object(fila, "ocupa_vaga", return_value=True),
+            mock.patch.object(fila, "prs_abertas", return_value=prs),
+            mock.patch.object(fila, "pedidos", return_value=fila_atual),
+            mock.patch.object(fila.achado, "descartar", return_value=fila_atual),
+            mock.patch.object(fila, "livres", return_value=set()),
+            mock.patch.object(fila, "reconciliar"),
+            mock.patch.object(fila.entrada, "execucoes_de_hoje", return_value=usadas),
+            mock.patch("builtins.print") as escrever,
+        ):
+            fila.main(ambiente, "promover")
+        return escrever.call_args.args[0]
+
+    def test_o_caso_das_08h36_abre_quatro_vagas(self):
+        linha = self.promover([issue("agent:review") for _ in range(4)], 1)
+        self.assertIn("10 pedidos, 1 implementações ativas, 4 vagas", linha)
+        self.assertNotIn("fechada", linha)
+
+    def test_dez_prs_pendentes_fecham_a_fila(self):
+        linha = self.promover([issue("agent:review") for _ in range(10)], 0)
+        self.assertIn("0 vagas", linha)
+        self.assertIn("fechada pelo limite de 10 PRs.", linha)
+
+    def test_log_nomeia_o_limite_de_implementacoes_e_os_dois_juntos(self):
+        self.assertIn("fechada pelo limite de 5 implementações.", self.promover([], 5))
+        linha = self.promover([issue("agent:review") for _ in range(5)], 5)
+        self.assertIn("fechada pelo limite de 5 implementações e limite de 10 PRs.", linha)
+
+    def test_pedido_de_pr_a_espera_passa_antes_da_issue_nova_no_teto_do_dia(self):
+        prs = [issue("agent:review"), issue(fila.IMPLEMENTAR)]
+        self.assertIn("1 vagas", self.promover(prs, 0, usadas=17))
+        linha = self.promover(prs, 0, usadas=18)
+        self.assertIn("0 vagas", linha)
+        self.assertIn("fechada pelo teto do dia.", linha)
+
+    def test_pr_rodando_parada_ou_sem_revisao_ligada_nao_reserva_o_teto(self):
+        prs = [issue(fila.ATIVA), issue("agent:review", "agent:blocked"), issue("agent:review", "needs-a-human")]
+        self.assertIn("2 vagas", self.promover(prs, 0, usadas=18))
+        self.assertIn("2 vagas", self.promover([issue("agent:review")], 0, usadas=18, revisao=""))
 
 
 class Pedidos(unittest.TestCase):
@@ -223,15 +268,17 @@ class EntradaDaFila(unittest.TestCase):
 
         self.assertFalse(self.admitir_com(prs, ativas))
 
-    def test_conserto_desligado_nao_retem_vaga_de_prioridade(self):
-        def prs(*_):
-            return [dict(issue(fila.IMPLEMENTAR), draft=True) for _ in range(5)]
-
+    def test_prs_em_conserto_so_seguram_a_admissao_no_limite_de_dez(self):
         def ativas(*_):
             return {}
 
-        self.assertTrue(self.admitir_com(prs, ativas, FABRICA_REVISAO="desligada"))
-        self.assertFalse(self.admitir_com(prs, ativas, FABRICA_REVISAO="ligada"))
+        for quantas, admite in ((5, True), (9, True), (10, False)):
+            with self.subTest(quantas=quantas):
+
+                def prs(*_, total=quantas):
+                    return [dict(issue(fila.IMPLEMENTAR), draft=True) for _ in range(total)]
+
+                self.assertEqual(admite, self.admitir_com(prs, ativas, FABRICA_REVISAO="ligada"))
 
     def test_sinaliza_vaga_so_com_pedido_e_dependencias_livres(self):
         leitura, escrita = mock.Mock(), mock.Mock()
