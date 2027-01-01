@@ -21,7 +21,8 @@ class ConflitoComClean(AtualizaLocal):
             self.cliente.prs[numero]["clean"] = head
         self.principal("compartilhado.txt")
         self.assertEqual(self.rodada(), [])
-        self.assertEqual([chamada.args[-1] for chamada in self.gh.call_args_list], ["pr=1"])
+        pedidos = [chamada.args[-1] for chamada in self.gh.call_args_list]
+        self.assertEqual(pedidos, ["--force", "agent:update-branch", "pr=1"])
         self.assertEqual(pr.selecionar(self.cliente, 1, AUTOMATICO)["conflito"], "true")
         self.cliente.prs[1]["estado"] = "BEHIND"
         self.assertIsNone(pr.selecionar(self.cliente, 1, AUTOMATICO))
