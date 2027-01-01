@@ -55,6 +55,10 @@ _Avoid_: queue, espera
 Pergunta que só o Dono responde. Fica registrada até ser respondida.
 _Avoid_: pendência, hold
 
+**Sim assinado**:
+Aprovação do Dono a uma versão exata de uma spec, provada pela passkey. Difere da frase de confirmação, que só identifica a conta.
+_Avoid_: Sim do dono (é o registro numa PR), aceite
+
 **Relatório**:
 O texto que um Worker escreve ao fim da sua Tarefa: o que fez, o que achou e o que ficou em aberto. Só Worker escreve Relatório.
 _Avoid_: report, resumo
