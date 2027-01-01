@@ -86,6 +86,21 @@ class Sim(unittest.TestCase):
         self.api.comentarios.append(dict(recado, id=99, created_at="2027-01-03T00:00:00Z"))
         self.assertNotIn(mescla, self.agenda())
 
+    def test_pr_bloqueada_depois_da_juncao_nao_pede_prova_de_novo(self):
+        self.esperando()
+        crew_sim.registrar_sim(self.api, 12, "pode entrar")
+        self.api.pr["head"]["sha"] = VELHO
+        self.api.pr["labels"] = [{"name": estado.BLOQUEIO}]
+        self.api.pr["body"] = self.api.pr["body"].replace("BAIXA", "ALTA")
+        self.enterContext(mock.patch.object(sim_herdado, "buscar"))
+        for anterior, motivo in ((HEAD, "liberação pendente"), (None, "falta revisão")):
+            with (
+                self.subTest(motivo),
+                mock.patch.object(sim_herdado, "antes_da_juncao", return_value=anterior),
+            ):
+                self.agenda()
+                self.assertIn(f"Motivo: {motivo}", self.api.comentarios[-1]["body"])
+
     def test_parecer_ausente_recusa_e_diz_o_que_falta(self):
         self.esperando()
         self.api.revisoes = []

@@ -74,7 +74,8 @@ def pendencia(alvo, pr, dados):
             "chief",
             "Confirme a liberação antes de pedir revisão; quem revisar repete os testes dos achados.",
         )
-    if grave(dados["arquivos"]) and falta_da_prova_no_head(Pr(dados["corpo"], head, prova=dados.get("prova"))):
+    proposta = Pr(dados["corpo"], head, prova=dados.get("prova"), herdado=dados.get("herdado"))
+    if grave(dados["arquivos"]) and falta_da_prova_no_head(proposta):
         return Aviso(
             "falta prova",
             "chief",
