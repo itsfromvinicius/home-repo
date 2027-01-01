@@ -200,6 +200,11 @@ class Divisao(unittest.TestCase):
         self.assertIn("Não simule consultas", contrato)
         self.assertIn("faltar contexto indispensável", contrato)
         self.assertIn("devolva []", contrato)
+        self.assertIn(
+            "recusa endereço completo em qualquer esquema, github.com/, link em Markdown, cerquilha seguida de "
+            "número, os sinais de menor e maior e caracteres de controle",
+            contrato,
+        )
         self.assertNotIn("Leia GLOSSARY.md", contrato)
         self.assertEqual(
             json.loads(dados),

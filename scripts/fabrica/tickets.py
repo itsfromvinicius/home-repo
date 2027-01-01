@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from scripts.fabrica import divisao, entrada, porteiro
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
-from scripts.fabrica.escopo_spec import comum, historias, versao
+from scripts.fabrica.escopo_spec import SINAIS_RECUSADOS, comum, historias, versao
 from scripts.fabrica.estado import PESSOA
 from scripts.fabrica.issue_comum import FaltaDecisao
 from scripts.freios.github_api import Cliente
@@ -33,9 +33,9 @@ def preparar(ambiente, spec, comentarios):
         raise Recusa("O teto diário acabou. Reaplique a etiqueta amanhã.")
     skill = Path(".agents/skills/to-tickets/SKILL.md").read_text(encoding="utf-8")
     dados = {"titulo": spec["title"], "spec": spec["body"], "comentarios": [c["body"] for c in comentarios]}
-    contrato = CONTRATO
+    contrato = f"{CONTRATO}\n{SINAIS_RECUSADOS}"
     if comum(spec):
-        contrato = f"{CONTRATO}\n{CONTRATO_COMUM}"
+        contrato = f"{contrato}\n{CONTRATO_COMUM}"
         dados["criterios_de_pronto"] = historias(spec)
     pedido = f"{skill}\n{contrato}\n{json.dumps(dados, ensure_ascii=False)}"
     exigir_sem_segredo("entrada", pedido)
