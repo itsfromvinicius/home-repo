@@ -9,7 +9,7 @@ from unittest import mock
 
 import yaml
 
-from scripts.fabrica import destravar, estado, partida, reserva_pr
+from scripts.fabrica import atualiza_aviso, destravar, estado, historico_paradas, partida, reserva_pr
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica.test_aviso_atrasado import Reserva
 from scripts.fabrica.test_destravar import AGORA, FIM, HEAD, NOVO, Base, GitHub
@@ -56,7 +56,7 @@ class Partida(Base):
         return self.classificador
 
     def partir(self, cancelada=False, head=HEAD):
-        env = dict(NUMERO="7", PEDIDO=self.pedido, HEAD_SHA=head, GITHUB_RUN_ID="55")
+        env = dict(NUMERO="7", PEDIDO=self.pedido, HEAD_SHA=head, GITHUB_SHA=NOVO, GITHUB_RUN_ID="55")
         env["CANCELADA"] = "true" if cancelada else "false"
         with (
             mock.patch.object(estado, "gh", self.gh),
@@ -95,6 +95,45 @@ class Partida(Base):
                     self.partir(cancelada=True)
                     self.assertEqual(["outra"], self.api.marcas)
                     self.assertEqual([], self.classificou)
+
+    def freios(self):
+        recibo = f"<!-- agent:update-branch {HEAD} {NOVO} -->"
+        return sum(recibo in item["body"].splitlines() for item in self.api.comentarios)
+
+    def test_atualizacao_que_desiste_deixa_o_recibo_que_freia_a_varredura(self):
+        for classificador in (True, False):
+            with self.subTest(classificador=classificador):
+                self.preparar("update-branch", [estado.ATIVA])
+                self.partir(cancelada=True)
+                self.assertEqual((["agent:update-branch"], 0), (self.api.marcas, self.freios()))
+                self.api.marcas = [estado.ATIVA]
+                self.api.execucao = self.api.execucao | dict(run_attempt=2)
+                self.classificador = classificador
+                self.partir(cancelada=True)
+                self.assertEqual(1, self.freios())
+
+    def test_quem_espera_vaga_nao_reservou_ou_nao_atualiza_fica_sem_o_recibo(self):
+        self.preparar("update-branch", [estado.ATIVA])
+        self.usadas = 20
+        self.partir(cancelada=True)
+        self.assertEqual((["agent:queued"], 0), (self.api.marcas, self.freios()))
+        for fluxo, marca in (("update-branch", "agent:update-branch"), ("review", estado.ATIVA)):
+            with self.subTest(fluxo=fluxo):
+                self.preparar(fluxo, [marca])
+                self.classificador = False
+                self.partir(cancelada=True)
+                self.assertEqual(([estado.BLOQUEIO], 0), (self.api.marcas, self.freios()))
+
+    def test_bloqueio_da_atualizacao_nao_volta_depois_do_conflito_resolvido(self):
+        self.preparar("update-branch", [estado.ATIVA])
+        self.classificador = False
+        with mock.patch.object(estado, "registrar") as registrar:
+            self.partir()
+        motivo = registrar.call_args.args[3]
+        historico = [historico_paradas.da_fabrica("Parada", motivo)]
+        historico.append(historico_paradas.da_fabrica("Liberação", historico_paradas.TIROU_O_BLOQUEIO))
+        comentarios = [dict(body=corpo, user={"login": historico_paradas.BOT}) for corpo in historico]
+        self.assertIsNone(atualiza_aviso.bloqueio_a_devolver(comentarios))
 
     def test_atualizacao_nao_gasta_rodada_de_revisao(self):
         for nome, consulta in (("update-branch", False), ("review", True)):

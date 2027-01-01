@@ -3,7 +3,7 @@ import subprocess
 import sys
 from datetime import datetime
 
-from scripts.fabrica import estado, pedido_da_pr, porteiro
+from scripts.fabrica import atualiza_aviso, atualiza_pr, estado, fila, pedido_da_pr, porteiro
 from scripts.freios.github_api import Cliente
 
 
@@ -51,6 +51,24 @@ def encerrada_sem_repetir(cliente, env, nossas, escrever):
     return True
 
 
+def bloquear(env, tipo, numero):
+    if env["PEDIDO"] != estado.ATUALIZAR:
+        estado.main(tipo, str(numero), estado.BLOQUEIO)
+        return
+    marcas = [{"name": nome} for nome in estado.ler(estado.gh, tipo, str(numero))]
+    pr = {"number": numero, "labels": marcas}
+    estado.na_pr(estado.gh, pr, estado.BLOQUEIO, motivo=atualiza_aviso.FALHA.motivo)
+
+
+def frear_atualizacao(cliente, env, numero):
+    marcas = {marca["name"] for marca in cliente.pedir("GET", f"issues/{numero}")["labels"]}
+    if marcas & {estado.ATUALIZAR, fila.ESPERA}:
+        return
+    recibo = atualiza_pr.marca(env["HEAD_SHA"], env["GITHUB_SHA"])
+    corpo = f"{recibo}\nA atualização parou neste commit. A Fábrica tenta de novo quando a main andar."
+    cliente.pedir("POST", f"issues/{numero}/comments", {"body": corpo})
+
+
 def corrigir(cliente, env):
     numero = int(env["NUMERO"])
     item = cliente.pedir("GET", f"issues/{numero}")
@@ -65,8 +83,11 @@ def corrigir(cliente, env):
         return
     if estado.trocar(atuais, estado.ATIVA, escrever) != estado.ATIVA:
         print(f"#{numero}: a parada anterior fica")
-    elif not classificar(env, numero):
-        estado.main(tipo, str(numero), estado.BLOQUEIO)
+        return
+    if not classificar(env, numero):
+        bloquear(env, tipo, numero)
+    if env["PEDIDO"] == estado.ATUALIZAR and estado.ATIVA in atuais:
+        frear_atualizacao(cliente, env, numero)
 
 
 def do_evento(env, evento):
