@@ -100,8 +100,6 @@ def corpo(laudo, chave, origem):
 
 
 def abrir(escrita, laudo, chave, origem):
-    pedido = {"title": laudo["titulo"], "body": corpo(laudo, chave, origem), "labels": [ETIQUETA]}
-    numero = escrita.pedir("POST", "issues", pedido)["number"]
     etiqueta = estado.BLOQUEIO if "maior" in laudo["destinos"] else PEDIR
-    escrita.pedir("POST", f"issues/{numero}/labels", {"labels": [etiqueta]})
-    return numero
+    pedido = {"title": laudo["titulo"], "body": corpo(laudo, chave, origem), "labels": [ETIQUETA, etiqueta]}
+    return escrita.pedir("POST", "issues", pedido)["number"]

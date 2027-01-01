@@ -218,6 +218,14 @@ class Destinos(Caso):
         self.assertIn("Conserto aberto em #100.", self.ultimo())
         self.assertIn("- Próxima ação: Quando o #100 entrar na main", self.ultimo())
 
+    def test_conserto_nasce_com_a_etiqueta_na_mesma_chamada(self):
+        for dito, etiqueta in ((FEITO, "agent:implement"), (MAIOR, estado.BLOQUEIO)):
+            escrita = mock.Mock()
+            escrita.pedir.return_value = {"number": 100}
+            self.assertEqual(100, investigacao.abrir(escrita, dito, CHAVE, 7))
+            escrita.pedir.assert_called_once_with("POST", "issues", mock.ANY)
+            self.assertEqual([investigacao.ETIQUETA, etiqueta], escrita.pedir.call_args.args[2]["labels"])
+
     def test_trecho_do_log_nao_escapa_da_cerca(self):
         for trecho, cerca in (("sem til", "~~~~"), ("a\n~~~\nb", "~~~~"), ("a\n~~~~\nb", "~~~~~")):
             with self.subTest(trecho):
