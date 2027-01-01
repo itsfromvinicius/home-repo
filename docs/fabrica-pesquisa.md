@@ -14,7 +14,7 @@ O veredito `easy-call` requer reprodução, contraste entre comportamento previs
 
 Se o tipo `wayfinder:` não combina com o pedido, a Fábrica comenta o motivo e retira a etiqueta errada, sem chamar o modelo para o ticket. O ciclo agendado de `agent-promote-queued.yml` cria etiquetas ausentes no passo **Preparar as etiquetas das etapas**.
 
-Cada entrada chama `agent-etapa.yml` e tem sua própria fila (até 100 disparos pendentes no GitHub por entrada). Só a admissão e a reserva são comuns. A recusa de um disparo não substitui outro. Só depois de autorizado o fluxo relê todas as páginas de issues abertas com a etiqueta. Não há corte pelo tamanho do lote.
+As cinco etiquetas entram por `agent-etiqueta.yml`, que chama `agent-etapa.yml`; cada etiqueta tem sua própria fila (até 100 disparos pendentes no GitHub por etiqueta). Só a admissão e a reserva são comuns. A recusa de um disparo não substitui outro. Só depois de autorizado o fluxo relê todas as páginas de issues abertas com a etiqueta. Não há corte pelo tamanho do lote.
 
 O agente recebe só o login do modelo e trabalha com pedidos públicos em repo público. Não envie listas privadas ao runner. Actions confere segredos, não nomes. Na VPS vale a trava completa.
 

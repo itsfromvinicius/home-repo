@@ -136,7 +136,7 @@ class Cota(unittest.TestCase):
     def test_respeita_vaga_recibo_e_autoria(self):
         self.recusar()
         self.agora += 3600
-        self.ativas = [{"status": "in_progress"}]
+        self.ativas = [{"status": "in_progress", "display_title": "agent:research #9"}]
         self.promover()
         self.assertEqual(self.emitidos, [])
         self.ativas = []

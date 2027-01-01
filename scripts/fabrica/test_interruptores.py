@@ -1,3 +1,5 @@
+import json
+import re
 import unittest
 
 from scripts.fabrica import estado
@@ -34,10 +36,10 @@ class Interruptores(unittest.TestCase):
                 )
 
     def test_cada_etapa_so_dispara_ligada_e_pela_propria_etiqueta(self):
-        for etapa in estado.ETAPAS:
-            with self.subTest(etapa=etapa):
-                texto = (RAIZ / f".github/workflows/{etapa.replace(':', '-')}.yml").read_text(encoding="utf-8")
-                self.assertIn(
-                    f"{LIGADA} && github.event.label.name == '{etapa}'\n    uses: ./.github/workflows/agent-etapa.yml\n",
-                    texto,
-                )
+        texto = (RAIZ / ".github/workflows" / estado.FLUXO).read_text(encoding="utf-8")
+        lista = re.search(
+            rf"{re.escape(LIGADA)} && contains\(fromJSON\('(.*?)'\), github\.event\.label\.name\)\n"
+            r"    uses: \./\.github/workflows/agent-etapa\.yml\n",
+            texto,
+        )
+        self.assertCountEqual(estado.ETAPAS, json.loads(lista[1]))

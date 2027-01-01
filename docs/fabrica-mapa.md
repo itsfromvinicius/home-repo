@@ -213,6 +213,8 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
+As etiquetas explore, triage, research, prototype e benchmark entram por um fluxo só, o `agent-etiqueta`. Outra etiqueta não inicia etapa. Spec e implement-spec continuam em fluxos próprios: cada uma tem permissões e fila por issue próprias, e o fluxo único teria de somar as permissões de todas.
+
 `agent:implement-spec` aceita a spec nascida de um mapa e a issue comum do dono ou da conta da Fábrica, com pedido e critérios de pronto. Nos dois casos o dono confirma a versão antes. Na issue comum, se falta decisão, a Fábrica pergunta nela e põe `needs-a-human`. Ver [a divisão](agents/divisao-da-spec.md).
 
 Sem cota do modelo, a etapa espera em `agent:explore-queued`, `agent:triage-queued`, `agent:research-queued`, `agent:prototype-queued` ou `agent:benchmark-queued`. Se falhar por outro motivo, fica `agent:blocked` para o chief.
@@ -293,11 +295,7 @@ flowchart TB
 | `agent-update-branch` | Resolve o conflito | Opus 5.6 |
 | `agent-destrava` | Diagnostica o sem commit e o erro novo, abre o conserto e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
 | `agent-etapa` | Miolo comum das etapas por etiqueta | Sonnet 5.6 (esforço low) no explore, Opus 5.6 nas outras |
-| `agent-explore` | Explora os tickets | Sonnet 5.6, esforço low |
-| `agent-research` | Pesquisa | Opus 5.6 |
-| `agent-triage` | Separa o pedido | Opus 5.6 |
-| `agent-prototype` | Monta o protótipo | Opus 5.6 |
-| `agent-benchmark` | Mede | Opus 5.6 |
+| `agent-etiqueta` | Recebe a etiqueta da issue e chama o `agent-etapa` | código |
 | `agent-spec` | Redige a spec | Opus 5.6 |
 | `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
