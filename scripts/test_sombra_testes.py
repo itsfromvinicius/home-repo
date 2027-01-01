@@ -1,0 +1,167 @@
+import contextlib
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts import sombra_testes
+
+BASE = {
+    "scripts/__init__.py": "",
+    "scripts/folha.py": "VALOR = 1\n",
+    "scripts/meio.py": "from scripts import folha\n",
+    "scripts/outro.py": "VALOR = 2\n",
+    "scripts/pacote/__init__.py": "from scripts.pacote import dentro\n",
+    "scripts/pacote/dentro.py": "",
+    "scripts/pacote/vizinho.py": "",
+    "scripts/pacote/relativo.py": "from . import vizinho\n",
+    "scripts/test_meio.py": "from scripts import meio\n",
+    "scripts/test_outro.py": "import scripts.outro\n",
+    "scripts/test_vizinho.py": "from scripts.pacote import vizinho\n",
+    "scripts/test_relativo.py": "from scripts.pacote.relativo import vizinho\n",
+    "config.json": "{}\n",
+}
+
+
+class Repositorio(unittest.TestCase):
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.raiz = Path(pasta.name)
+        self.git("init", "-q")
+        self.base = self.commit(BASE)
+
+    def git(self, *args):
+        comando = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null"]
+        return subprocess.run([*comando, *args], cwd=self.raiz, check=True, capture_output=True, text=True).stdout
+
+    def commit(self, arquivos):
+        for caminho, texto in arquivos.items():
+            destino = self.raiz / caminho
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_text(texto, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "c", "--allow-empty")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def calcular(self, arquivos, falhas=()):
+        return sombra_testes.calcular(self.raiz, self.base, self.commit(arquivos), falhas)
+
+    def assert_completa(self, resultado, motivo):
+        self.assertTrue(resultado.completa)
+        self.assertIn(motivo, " ".join(resultado.motivos))
+        self.assertIn("scripts/test_outro.py", resultado.testes)
+
+
+class Selecao(Repositorio):
+    def test_falha_plantada_fora_da_selecao_e_escape(self):
+        falhas = ["scripts.test_meio.T.test_a", "test_b (scripts.test_outro.T.test_b)"]
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"}, falhas)
+        self.assertFalse(resultado.completa)
+        self.assertEqual(resultado.testes, ["scripts/test_meio.py"])
+        self.assertEqual(resultado.escapes, ["test_b (scripts.test_outro.T.test_b)"])
+
+    def test_importacao_indireta_pelo_init_do_pacote(self):
+        resultado = self.calcular({"scripts/pacote/dentro.py": "VALOR = 1\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_relativo.py", "scripts/test_vizinho.py"])
+
+    def test_importacao_relativa(self):
+        resultado = self.calcular({"scripts/pacote/vizinho.py": "VALOR = 1\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_relativo.py", "scripts/test_vizinho.py"])
+
+    def test_alvo_citado_em_texto(self):
+        self.base = self.commit(
+            {
+                "scripts/test_comando.py": 'COMANDO = ["python", "-m", "scripts.folha"]\n',
+                "scripts/test_caminho.py": 'COMANDO = "python scripts/folha.py"\n',
+                "scripts/test_remendo.py": 'ALVO = "scripts.folha.VALOR"\n',
+            }
+        )
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(
+            resultado.testes,
+            ["scripts/test_caminho.py", "scripts/test_comando.py", "scripts/test_meio.py", "scripts/test_remendo.py"],
+        )
+
+    def test_carga_dinamica_sem_nome_fixo_entra_sempre(self):
+        texto = "import importlib\nimportlib.import_module(NOME)\n"
+        self.base = self.commit({"scripts/test_dinamico.py": texto})
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_dinamico.py", "scripts/test_meio.py"])
+
+
+class Completa(Repositorio):
+    def test_renome(self):
+        self.git("mv", "scripts/folha.py", "scripts/nova.py")
+        self.assert_completa(self.calcular({}), "renome")
+
+    def test_exclusao(self):
+        (self.raiz / "scripts/folha.py").unlink()
+        self.assert_completa(self.calcular({}), "exclusão")
+
+    def test_arquivo_de_configuracao(self):
+        self.assert_completa(self.calcular({"config.json": "[]\n"}), "config.json")
+
+    def test_configuracao_em_python(self):
+        self.assert_completa(self.calcular({"scripts/pacote/__init__.py": ""}), "configuração")
+
+    def test_arquivo_que_nenhum_teste_alcanca(self):
+        self.assert_completa(self.calcular({"scripts/solto.py": ""}), "nenhum teste")
+
+    def test_arquivo_ilegivel(self):
+        self.assert_completa(self.calcular({"scripts/folha.py": "def (\n"}), "sintaxe")
+
+    def test_nenhuma_mudanca(self):
+        self.assert_completa(self.calcular({}), "nenhum arquivo")
+
+    def test_mudanca_de_modo(self):
+        self.git("update-index", "--chmod=+x", "scripts/folha.py")
+        self.git("commit", "-qm", "modo")
+        cabeca = self.git("rev-parse", "HEAD").strip()
+        self.assert_completa(sombra_testes.calcular(self.raiz, self.base, cabeca), "modo")
+
+    def test_execucao_completa_nao_deixa_escape(self):
+        resultado = self.calcular({"config.json": "[]\n"}, ["scripts.test_outro.T.test_b"])
+        self.assertEqual(resultado.escapes, [])
+
+
+class Falhas(Repositorio):
+    def test_falha_sem_teste_conhecido_e_escape(self):
+        falhas = ["unittest.loader._FailedTest.test_x", "scripts.test_meio_extra.T.test_a", "scripts/test_meio.py"]
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"}, falhas)
+        self.assertEqual(resultado.escapes, falhas[:2])
+
+
+class Comando(Repositorio):
+    def rodar(self, *args):
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(saida):
+            codigo = sombra_testes.main([*args, "--raiz", str(self.raiz)])
+        return codigo, saida.getvalue()
+
+    def test_imprime_selecao_e_escapes(self):
+        cabeca = self.commit({"scripts/folha.py": "VALOR = 3\n"})
+        falhas = self.raiz / "falhas.txt"
+        falhas.write_text("\nscripts.test_outro.T.test_b\n", encoding="utf-8")
+        codigo, saida = self.rodar(self.base, cabeca, "--falhas", str(falhas))
+        self.assertEqual(codigo, 0)
+        self.assertEqual(
+            json.loads(saida),
+            {
+                "completa": False,
+                "motivos": [],
+                "testes": ["scripts/test_meio.py"],
+                "escapes": ["scripts.test_outro.T.test_b"],
+            },
+        )
+
+    def test_commit_inexistente_falha(self):
+        codigo, saida = self.rodar(self.base, "nao-existe")
+        self.assertEqual(codigo, 2)
+        self.assertIn("nao-existe", saida)
+
+
+if __name__ == "__main__":
+    unittest.main()
