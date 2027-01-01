@@ -245,5 +245,97 @@ class Publicacao(Base):
                 crew_sim.comando(Namespace(pr="7", fala="sim"))
 
 
+class Bordas(Base):
+    def test_cerca_do_diff_e_maior_que_a_do_conteudo_e_o_corte_avisa(self):
+        self.assertEqual("~~~~diff\n+a\n~~~~", espera_fluxo.bloco_do_diff("+a\n"))
+        self.assertTrue(espera_fluxo.bloco_do_diff("+~~~~~").startswith("~~~~~~diff\n"))
+        inteiro = espera_fluxo.bloco_do_diff("x" * 50000)
+        self.assertTrue(inteiro.endswith("x\n~~~~"))
+        cortado = espera_fluxo.bloco_do_diff("x" * 50001)
+        self.assertEqual(50000, cortado.count("x"))
+        self.assertIn("Diff cortado", cortado)
+
+    def test_gh_devolve_o_texto_e_sobe_a_falha(self):
+        feito = subprocess.CompletedProcess([], 0, stdout="ok\n")
+        with mock.patch.object(subprocess, "run", return_value=feito) as rodar:
+            self.assertEqual("ok\n", GH_REAL("pr", "list"))
+        self.assertEqual((["gh", "pr", "list"],), rodar.call_args.args)
+        opcoes = rodar.call_args.kwargs
+        self.assertEqual((True, True, True), (opcoes["capture_output"], opcoes["text"], opcoes["check"]))
+
+    def test_link_no_pacote_nao_e_reescrito(self):
+        alvo = self.raiz / "fora.md"
+        alvo.write_text("Veredito: CLEAN\n", encoding="utf-8")
+        (self.pacote / "atalho.md").symlink_to(alvo)
+        espera_fluxo.abrir(self.pacote, self.base)
+        self.assertEqual("Veredito: CLEAN\n", alvo.read_text(encoding="utf-8"))
+
+    def test_fala_vazia_ou_em_duas_linhas_e_issue_fechada_sao_recusadas(self):
+        api = self.esperando()
+        pendencia = espera_fluxo.esperando(api, 7)
+        fechada = pendencia._replace(item=pendencia.item | {"state": "closed"})
+        casos = ((pendencia, "  ", "uma linha"), (pendencia, "a\nb", "uma linha"), (fechada, "sim", "não está aberta"))
+        for alvo, fala, trecho in casos:
+            with self.subTest(trecho=trecho, fala=fala), self.assertRaisesRegex(espera_fluxo.Recusa, trecho):
+                espera_fluxo.publicar(api, alvo, fala, {})
+        self.assertEqual("", self.no_remoto("agent/issue-7-55"))
+
+    def test_ramo_ocupado_por_outro_commit_e_recusado_e_o_mesmo_commit_retoma(self):
+        api = self.esperando()
+        self.git("push", "-q", self.remoto, f"{self.base}:refs/heads/agent/issue-7-55")
+        self.recusa(api, "andou ou já existe")
+        self.git("-C", str(self.raiz / "origem"), "push", "-qf", self.remoto, f"{self.sha}:refs/heads/agent/issue-7-55")
+        self.assertEqual("publicado", self.sim(api)["sim"])
+
+    def test_pr_ja_empurrada_retoma_e_a_de_outro_repositorio_e_recusada(self):
+        api = self.esperando(fluxo="agent-implement-pr.yml", da_pr=True)
+        pendencia = espera_fluxo.esperando(api, 7)
+        api.head = self.sha
+        self.assertEqual(self.sha, espera_fluxo.pr_parada(api, pendencia)["head"]["sha"])
+        api.repositorio = "outro/repo"
+        with self.assertRaisesRegex(espera_fluxo.Recusa, "outro repositório"):
+            espera_fluxo.pr_parada(api, pendencia)
+
+    def test_execucao_da_pr_vale_pelo_titulo_ou_pelo_ramo(self):
+        api = GitHub(self.base, fluxo="agent-implement-pr.yml", da_pr=True)
+        pendencia = espera_fluxo.Pendencia(7, self.sha, self.base, "55", {})
+        pr = api.pedir("GET", "pulls/7")
+        espera_fluxo.conferir_execucao(api, pendencia, pr)
+        api.execucao.update(display_title="Título", head_branch="ramo")
+        espera_fluxo.conferir_execucao(api, pendencia, pr)
+        for ramo in ("a", "z"):
+            api.execucao["head_branch"] = ramo
+            with self.subTest(ramo), self.assertRaisesRegex(espera_fluxo.Recusa, "não é a entrega"):
+                espera_fluxo.conferir_execucao(api, pendencia, pr)
+
+    def test_corpo_vazio_ganha_texto_e_fotos_que_o_gh_recusa_ficam_de_fora(self):
+        pacote = self.raiz / "fotos"
+        (pacote / "evidence").mkdir(parents=True)
+        (pacote / "pr-body.md").write_text("", encoding="utf-8")
+        (pacote / "evidence" / "a.png").write_bytes(entrega.PNG)
+        pendencia = espera_fluxo.Pendencia(7, self.sha, self.base, "55", {"title": "T"})
+        chamadas = []
+
+        def recusa_fotos(*args):
+            chamadas.append(args)
+            if "--attach" in args:
+                raise subprocess.CalledProcessError(1, "gh")
+            return "url\n" if args[:2] == ("pr", "create") else ""
+
+        with mock.patch.object(espera_fluxo, "gh", recusa_fotos), mock.patch.object(espera_fluxo, "empurrar"):
+            self.assertEqual("url", espera_fluxo.abrir_pr(REPO, pendencia, pacote))
+        self.assertEqual([True, False], ["--attach" in c for c in chamadas if c[:2] == ("pr", "create")])
+        self.assertIn("Built by the implementer workflow.", (pacote / "pr-body.md").read_text(encoding="utf-8"))
+
+    def test_resposta_do_conserto_vai_para_a_pr(self):
+        (self.pacote / "pr-reply.md").write_text("Consertei.\n", encoding="utf-8")
+        api = self.esperando(fluxo="agent-implement-pr.yml", da_pr=True)
+        self.assertEqual("https://github.com/dono/repo/pull/7", self.sim(api)["url"])
+        self.assertEqual(1, len([c for c in self.chamadas if c[:3] == ("pr", "comment", "7")]))
+
+
+GH_REAL = espera_fluxo.gh if espera_fluxo else None
+
+
 if __name__ == "__main__":
     unittest.main()
