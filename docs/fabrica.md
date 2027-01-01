@@ -1,5 +1,7 @@
 # Fábrica: o caminho de uma issue até o merge
 
+Desenho do caminho: `fabrica-mapa.md`.
+
 O agente por etiqueta dos outros repositórios está desligado. Para ligar faltam o workflow no repositório que chama `agente.yml`, o login do Claude como segredo dele e o sim do dono.
 
 | Passo | Quem faz | Onde está |
