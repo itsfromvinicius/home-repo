@@ -74,7 +74,8 @@ def sem_robo(cliente, pr, dados):
 
 
 def protegida(cliente, pr, dados):
-    return rigor.da_fabrica(dados["arquivos"]) or bool(dos_arquivos(cliente, pr, dados["arquivos"]))
+    nomes = dados["arquivos"]
+    return rigor.da_fabrica(nomes) or pede_sim(dados) or bool(dos_arquivos(cliente, pr, nomes))
 
 
 def exige_caminho_rigoroso(cliente, pr, dados):

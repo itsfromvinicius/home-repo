@@ -5,6 +5,7 @@ from unittest import mock
 from scripts.fabrica import entrada, passo
 from scripts.fabrica.test_passo import PROVA_DEPOIS, RAMO, SEM_PROVA
 from scripts.fabrica.test_rigor import ARMA, Protegida
+from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
 
 DONO = {"login": "dono", "id": 1}
 ISSUE = re.search(r"[0-9]+", RAMO)[0]
@@ -53,6 +54,14 @@ class NoLaco(unittest.TestCase):
                 api = Pedida(*arquivos)
                 self.assertFalse(self.mescla(api))
                 self.assertIn("falta o sim do dono", api.comentarios[0]["body"])
+
+    def test_cada_arquivo_da_lista_curta_espera_o_dono_no_laco(self):
+        for nome in DECIDEM_A_MESCLA:
+            with self.subTest(nome):
+                self.gh.reset_mock()
+                api = Pedida(nome)
+                self.assertFalse(self.mescla(api))
+                self.assertIn("falta o sim do dono", "".join(um["body"] for um in api.comentarios))
 
     def test_link_simbolico_continua_com_o_chief(self):
         api = Pedida(TRAVA_QUE_SAI)
