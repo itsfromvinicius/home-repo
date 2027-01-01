@@ -38,7 +38,7 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - You may change any file the ticket needs, the factory's own locks, hooks, checks,
   agent configuration and instructions included. Never loosen a lock just to get past it. When you change one, add a
   line of its own to the PR body, below the `## Summary` heading and never before it, in Portuguese, that the owner can read without knowing code:
-  `Trava: aperta: <one sentence>`, or `afrouxa` or `neutra` when that is the truth.
+  `- Trava: aperta: <one sentence>`, or `afrouxa` or `neutra` when that is the truth.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
