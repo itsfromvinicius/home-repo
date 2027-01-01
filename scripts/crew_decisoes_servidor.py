@@ -302,6 +302,7 @@ def servir(porta, origens, conversa=None, volta=None):
     servidor.serve_forever()
     servidor.server_close()
     parar.set()
+    limite = time.monotonic() + ENVIOS_S
     servidor.esvaziar(ENVIOS_S)
-    rodadas.join()
+    rodadas.join(max(0, limite - time.monotonic()))
     return dict(ok=True, reload="the code changed")

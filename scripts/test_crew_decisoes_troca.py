@@ -121,6 +121,29 @@ class TrocaDeCodigo(DecisoesCase):
         self.assertEqual(feitas, ["inteira"])
         self.assertEqual(saida, dict(ok=True, reload="the code changed"))
 
+    def test_rodada_presa_nao_impede_a_saida(self):
+        porteiro = self.crew.module("crew_decisoes_servidor")
+        comecou, soltar = threading.Event(), threading.Event()
+        self.addCleanup(soltar.set)
+
+        def rodada():
+            comecou.set()
+            soltar.wait(30)
+
+        def carimbos():
+            return "novo" if comecou.is_set() else "velho"
+
+        with (
+            mock.patch.object(porteiro, "CODIGO_S", 0.02),
+            mock.patch.object(porteiro, "ENVIOS_S", 0.3),
+            mock.patch.object(self.d, "rodada", rodada),
+            mock.patch.object(self.crew.module("crew_recarga"), "carimbos", carimbos),
+        ):
+            servindo = threading.Thread(target=porteiro.servir, args=(self.porta, [CASA]), daemon=True)
+            servindo.start()
+            servindo.join(5)
+            self.assertFalse(servindo.is_alive(), "a rodada presa segurou a saída")
+
 
 if __name__ == "__main__":
     unittest.main()

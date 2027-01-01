@@ -96,6 +96,6 @@ Cada issue tem um link em `superficie-privada.json`, na pasta do ensaio, com as 
 
 A página abre só em 127.0.0.1 e sai pela tailnet com `tailscale serve`, nunca por funnel. Com `--conversa`, só o dono responde; sem ela, quem abre a página pela tailnet responde, e o que pede segundo toque é recusado.
 
-Quando um `.py` de `scripts/` muda (testes não contam), o servidor para de aceitar, espera até 120 s pelos pedidos abertos e sai com código 0. O serviço da máquina precisa subi-lo de novo mesmo após saída sem erro (no systemd, `Restart=always`).
+Quando um `.py` da raiz de `scripts/` muda (testes e subpastas não contam), o servidor para de aceitar, espera até 120 s pelos pedidos abertos e pela rodada em andamento, e sai com código 0. O serviço da máquina precisa subi-lo de novo mesmo após saída sem erro (no systemd, `Restart=always`).
 
 Limite: pergunta feita no PC ou no Mac chega só com o texto; o slide é criado nesta máquina.
