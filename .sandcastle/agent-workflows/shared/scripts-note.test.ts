@@ -15,7 +15,16 @@ it("scriptsNote: workflows stay closed until the environment opens them", () => 
   }
 });
 
+it("scriptsNote: open workflows warn that the delivery waits for the owner", () => {
+  vi.stubEnv("FLUXOS_ABERTOS", "sim");
+  const text = scriptsNote().replaceAll("\n", " ");
+  expect(text).toContain("only if the request needs it");
+  expect(text).toContain("wait for the owner's yes");
+  expect(text).toContain("When `scripts/` or `.sandcastle/` can solve it, prefer them.");
+});
+
 it("scriptsNote: full text", () => {
+  vi.stubEnv("FLUXOS_ABERTOS", "");
   expect(scriptsNote().replaceAll("\n", " ")).toBe(
     'In this job the shell cannot write under `scripts/` ("Read-only file system"). ' +
       "That is expected, and never a reason to give up or to refuse: create and change those files " +

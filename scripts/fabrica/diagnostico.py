@@ -102,10 +102,14 @@ def achar(textos, padrao):
     return linha and linha[:200]
 
 
+FLUXO_RECUSADO = "fluxo-recusado"
+
+
 def decisao(_execucao, textos):
+    if prova := achar(textos, r"^##\[error\]The agent changed .+, which the factory does not push"):
+        return Diagnostico(DECISAO, FLUXO_RECUSADO, prova)
     padrao = (
-        r"^##\[error\]The agent changed \.github, which the factory does not push"
-        r"|^##\[error\]Input required and not supplied"
+        r"^##\[error\]Input required and not supplied"
         r"|^Missing required env var: \w*(TOKEN|KEY|SECRET|PAT)\b"
         r"|^##\[error\]Missing FACTORY_PAT"
         r"|\(o valor não é mostrado\)"

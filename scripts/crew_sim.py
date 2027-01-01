@@ -8,7 +8,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PASSO = "sim"
 AJUDA = (
     'the owner said yes: records "Sim do dono" on the official review of the PR\'s current commit; '
-    "the Factory then removes the waiting label and merges when the checks are green"
+    "the Factory then removes the waiting label and merges when the checks are green. "
+    "On a delivery held for changing workflows, it only publishes that commit"
 )
 
 
@@ -97,7 +98,34 @@ def feito(dados, situacao):
     return resultado
 
 
+def espera_fluxo():
+    freios()
+    from scripts.fabrica import espera_fluxo
+
+    return espera_fluxo
+
+
+def publicar_entrega(cliente, numero, fala):
+    modulo = espera_fluxo()
+    pendencia = modulo.esperando(cliente, numero)
+    if not pendencia:
+        return None
+    try:
+        url = modulo.publicar(cliente, pendencia, fala, os.environ)
+    except modulo.Recusa as erro:
+        raise Recusa(str(erro)) from erro
+    return dict(
+        ok=True,
+        head=pendencia.sha,
+        sim="publicado",
+        url=url,
+        next="a revisão normal segue; a mescla pede o sim dela, se precisar",
+    )
+
+
 def registrar_sim(cliente, numero, fala):
+    if publicado := publicar_entrega(cliente, numero, fala):
+        return publicado
     ler_pr = freios()[0].ler_pr
     if cliente.pedir("GET", f"pulls/{numero}")["state"] != "open":
         raise Recusa("a PR não está aberta")
