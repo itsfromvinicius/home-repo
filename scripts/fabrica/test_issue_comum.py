@@ -160,6 +160,34 @@ class IssueComum(unittest.TestCase):
                     gh.dividir()
                 self.assertFalse(gh.efeitos)
 
+    def test_criterios_sao_so_os_itens_da_secao_com_as_continuacoes(self):
+        corpo = "Pedido:\n- solto\n\n## Pronto quando\n- Um.\n- Dois.\n- Três\n continua\n\taqui.\nnota solta"
+        self.assertEqual(escopo_spec.historias({"body": corpo}), ["Um.", "Dois.", "Três continua aqui."])
+
+    def test_marca_de_mapa_sozinha_nao_e_issue_comum(self):
+        for corpo in (
+            "Texto\n<!-- spec-do-mapa:1 -->",
+            "# Especificação · 1\nTexto",
+            "Saiu do mapa [A](x).\nTexto",
+        ):
+            with self.subTest(corpo=corpo):
+                gh = Comum(corpo)
+                with self.assertRaisesRegex(Recusa, "formato de spec"):
+                    gh.dividir()
+
+    def test_outras_etiquetas_nao_fazem_da_issue_um_mapa(self):
+        for nome in ("bug", "zzz"):
+            gh = Comum()
+            gh.recursos[PAI]["labels"].append({"name": nome})
+            gh.confirmar()
+            gh.dividir()
+            self.assertEqual(len(gh.recursos[LISTA]), 3)
+
+    def test_pedido_ao_modelo_mantem_os_acentos(self):
+        gh = Comum()
+        gh.confirmar()
+        self.assertIn("Vejo o histórico das respostas.", gh.rodar())
+
     def test_spec_de_mapa_sem_sim_nao_ganha_needs_a_human(self):
         gh = GitHub()
         with self.assertRaises(Recusa) as erro:
