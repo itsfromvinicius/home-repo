@@ -264,6 +264,8 @@ class SoTeste(unittest.TestCase):
         self.dados["registros"] = [recusado("c" * 40, INICIAL)]
         vermelho = com_checks(check("Freios"))
         self.assertEqual("c" * 40, prova_pedida.origem_do_conserto(vermelho, "12", self.dados, INICIAL))
+        with patch.object(prova_pedida, "ler_pr", return_value=self.dados):
+            self.assertIn("### Previous attempt", prova_pedida.pedido_ao_implementador(vermelho, "12", INICIAL))
 
 
 class Medida(unittest.TestCase):
