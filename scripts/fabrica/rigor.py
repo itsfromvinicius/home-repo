@@ -109,6 +109,13 @@ def pede_pessoa(registros, head, nomes=()):
     return f"o registro de revisão diz Exige pessoa: {ditos[-1]}"
 
 
+def sim_so_na_mescla(dados):
+    todos, head = com_veredito(dados["registros"]), dados["head"]
+    if veredito_que_reprova(todos, head) != "FINDINGS" or laco.pergunta(dados):
+        return False
+    return not any(igual(dito, "dúvida") for dito in ditos_de_pessoa(do_head_de(todos, head)))
+
+
 def trava(dados, pedido, julgado):
     registros, head, nomes = dados["registros"], dados["head"], dados["arquivos"]
     if not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):

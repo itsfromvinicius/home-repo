@@ -123,7 +123,7 @@ def da_issue(contexto, parada):
 def da_pr(contexto, parada, execucao):
     cliente = contexto.cliente
     pr, dados = cliente.pedir("GET", f"pulls/{parada.numero}"), ler_pr(cliente, parada.numero)
-    if pedido := d.espera_pessoa(dados):
+    if pedido := d.espera_pessoa(dados, cliente, pr):
         return f"espera uma pessoa: {pedido}"
     pedido = pedido_de(parada, execucao)
     if "agent-implement-pr" in execucao["path"] and (aviso := travas.sem_robo(cliente, pr, dados)):
