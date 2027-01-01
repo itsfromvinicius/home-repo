@@ -6,6 +6,8 @@ import crew_sessao
 
 HORAS_DOS_FECHADOS = 12
 TEXTO_MAXIMO = 60
+ENCERRADA = "sessão encerrada"
+FECHOU = "painel fechou"
 ORDEM = {"!": 0, "?": 1, " ": 2, "-": 4}
 
 
@@ -81,6 +83,17 @@ def parada_de(meta, visto, sessao, agora):
     return None
 
 
+def voltou(meta, visto):
+    pid = None if meta.get("host") or visto.get("state") == "gone" else crew_causa.pid_do(visto)
+    return pid is not None and crew_causa.vivo(pid)
+
+
+def queda_de(meta, visto, vigia):
+    if vigia.get("state") == "ended" and not voltou(meta, visto):
+        return ENCERRADA
+    return FECHOU if visto.get("state") == "gone" else None
+
+
 def estado_de(meta, contexto, sessao):
     visto = ler_json(meta.get("state_file", ""))
     vigia = ler_json(os.path.join(contexto["estado"], meta["name"], "watch.json"))
@@ -90,10 +103,7 @@ def estado_de(meta, contexto, sessao):
         return "-", "fechado às %s" % hora(meta["closed"])
     if meta.get("error"):
         return "!", "ERRO: %s" % curto(meta["error"].get("error"))
-    encerrada = vigia.get("state") == "ended"
-    if encerrada or estado == "gone":
-        return "!", "sessão encerrada" if encerrada else "painel fechou"
-    parada = parada_de(meta, visto, sessao, agora)
+    parada = queda_de(meta, visto, vigia) or parada_de(meta, visto, sessao, agora)
     if parada:
         return "!", parada
     if vigia.get("stalled") and estado == "working":
@@ -139,7 +149,7 @@ def linha_de(meta, contexto):
         modelo_e_esforco(meta, sessao, contexto),
         estado,
         "aberto %s" % hora(meta.get("started")),
-        contexto_e_compactacoes(sessao, marca != "-" and estado != "painel fechou"),
+        contexto_e_compactacoes(sessao, marca != "-" and estado not in (ENCERRADA, FECHOU)),
         pr_de(meta, contexto),
     ]
     return dict(
