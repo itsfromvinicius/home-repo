@@ -1,6 +1,6 @@
 # Diagnóstico de execução com falha
 
-`python -m scripts.fabrica.diagnostico <execução>[:<tentativa>] ...` só lê pelo `gh` e imprime causa, destino, chave e a linha que serviu de prova ([#1324](https://github.com/itsfromvinicius/home-repo/issues/1324), parte 1). Nada o chama ainda: não repete, não etiqueta e não abre issue.
+`python -m scripts.fabrica.diagnostico <execução>[:<tentativa>] ...` só lê pelo `gh` e imprime causa, destino, chave e a linha que serviu de prova ([#1324](https://github.com/itsfromvinicius/home-repo/issues/1324), parte 1). O comando não repete, não etiqueta e não abre issue; quem age está em [Ação automática](#ação-automática-desligada).
 
 Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a última, que pode ter passado.
 
@@ -61,15 +61,17 @@ Quem comanda é a variável `FABRICA_DESTRAVA`, que só o dono altera:
 
 Depende também de `FABRICA_AGENTES` e `FABRICA_REVISAO`.
 
-`agent-destrava.yml` roda quando Implement, Review ou Fix falha e a cada dez minutos, sempre com código da principal. `scripts/fabrica/destravar.py`, sem modelo:
+A falha é classificada na hora: o job `finish` de Implement, Review ou Fix roda `scripts/fabrica/na_hora.py`, sem modelo, com a PR ou issue ainda em `agent:in-progress`. Ele classifica pelos nomes dos passos reprovados e pelos logs dos jobs já encerrados; o do próprio `finish`, ainda aberto, não é baixado. Se o classificador quebrar ou a ação estiver desligada, o fluxo põe `agent:blocked`.
 
-- só trata `agent:blocked` posto pelo job `finish` de uma execução que falhou, há até 24 horas. Bloqueio de pessoa, `needs-a-human`, `do-not-merge`, `agent:chief`, rascunho e PR fechada ficam como estão;
-- comenta causa, chave e link da execução, sem copiar linha do log;
-- grava o recibo antes de agir, então uma queda no meio não repete a tentativa;
-- repete `passageira`, `tempo esgotado`, `processo morto à força` e `trabalho não gravado` uma vez. Cota espera a hora do aviso ou cinco horas; limite do GitHub espera uma hora;
-- em `ramo atrasado`, atualiza o ramo e pede o trabalho na varredura seguinte, se o commit novo for só essa atualização;
-- relê o estado antes de trocar a etiqueta. Issue volta pela fila; PR respeita o teto diário;
-- nas outras causas, ou esgotada a tentativa, comenta uma vez motivo, quem resolve, próxima ação e o que libera (`decisao.py`).
+`agent-destrava.yml` roda quando um desses fluxos falha ou é cancelado e a cada dez minutos, sempre com código da principal. `scripts/fabrica/destravar.py` cuida do que ficou para depois: `agent:queued` com hora marcada e `agent:in-progress` com recibo.
+
+- Bloqueio de pessoa, `needs-a-human`, `do-not-merge`, `agent:chief`, rascunho e PR fechada ficam como estão.
+- O comentário traz causa, chave e link da execução, sem copiar linha do log. O recibo é gravado antes de agir, então uma queda no meio não repete a tentativa.
+- `passageira`, `tempo esgotado`, `processo morto à força` e `trabalho não gravado` repetem uma vez. Cota espera a hora do aviso ou cinco horas e limite do GitHub espera uma hora, as duas em `agent:queued`.
+- Em `ramo atrasado`, atualiza o ramo e pede o trabalho na varredura seguinte, se o commit novo for só essa atualização.
+- O estado é relido antes de trocar a etiqueta. Issue volta pela fila; PR respeita o teto diário.
+- Decisão do dono vai para `needs-a-human`. Nas outras causas, ou esgotada a tentativa, vai para `agent:blocked` com motivo, quem resolve, próxima ação e o que libera (`decisao.py`).
+- Recibo sem retomada em 6 horas termina em `agent:blocked` com o motivo.
 
 ### Agente que terminou sem commit
 
@@ -78,9 +80,9 @@ Com `ligada`, `scripts/fabrica/laudo.py` escolhe uma parada dessas por varredura
 | Decisão | Efeito |
 |---|---|
 | `retomar` | uma única vez, com a instrução no ticket ou no pedido de conserto |
-| `resolvido` | só em issue, depois de conferir commit e teste na principal; sai de `agent:blocked` e o chief fecha |
+| `resolvido` | só em issue, depois de conferir commit e teste na principal; sai de `agent:in-progress` e o chief fecha |
 | `pessoa` | `needs-a-human`, uma pergunta e a recomendação |
-| `parar` | segue em `agent:blocked` com a próxima ação para o chief |
+| `parar` | vai para `agent:blocked` com a próxima ação para o chief |
 
 Laudo ausente ou fora do formato vale como `parar`. Se o agente voltar a terminar sem commit, não há outro diagnóstico.
 
