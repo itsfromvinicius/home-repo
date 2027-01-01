@@ -129,6 +129,11 @@ class InicioAutomatico(unittest.TestCase):
         self.gh.recursos[COMENTARIOS].pop(0)
         self.assertEqual(self.iniciaveis(), [])
 
+    def test_assinatura_sem_pedido_nao_basta(self):
+        self.gh.recursos[COMENTARIOS].pop()
+        self.entregar(self.recibo(sorteio=None))
+        self.assertEqual(self.iniciaveis(), [])
+
     def test_spec_que_mudou_depois_do_sim(self):
         self.entregar(self.recibo())
         self.gh.recursos[PAI]["body"] = SPEC.replace("celular", "tablet")
@@ -192,8 +197,8 @@ class InicioAutomatico(unittest.TestCase):
         self.assertTrue(assinatura.toque_no_site(base, RP))
         self.assertTrue(assinatura.toque_no_site(base + b"extensao", RP))
         self.assertFalse(assinatura.toque_no_site(base[:-1], RP))
-        for outro in ("a.test", "b.test", "c.test", "d.test", "e.test", "f.test"):
-            self.assertFalse(assinatura.toque_no_site(base, outro))
+        for primeiro in (0x00, 0xFF):
+            self.assertFalse(assinatura.toque_no_site(bytes([primeiro]) + base[1:], RP))
 
     def test_origem_e_tipo_exatos(self):
         for campo, valor in (("origin", "a"), ("origin", "z"), ("type", "webauthn.zzz"), ("type", "a")):
