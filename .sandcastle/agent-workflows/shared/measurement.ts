@@ -6,6 +6,11 @@ const count = (n: unknown) => (typeof n === "number" && Number.isSafeInteger(n) 
 const model = (name: unknown) =>
   typeof name === "string" && /^claude-(sonnet|haiku|opus)-[0-9-]{1,16}$/.test(name) ? name : undefined;
 
+const microusd = (usd: unknown) => {
+  const value = typeof usd === "number" ? count(Math.round(usd * 1_000_000)) : undefined;
+  return value || undefined;
+};
+
 const total = (rows: Reading[], key: string) => {
   const values = rows.map((row) => count(row[key]));
   if (!values.length || values.includes(undefined)) return undefined;
@@ -21,6 +26,7 @@ function totals(event: Record<string, unknown>) {
     cache_lido: total(rows, "cacheReadInputTokens"),
     saida: total(rows, "outputTokens"),
     api_ms: count(event.duration_api_ms),
+    tabela_microusd: microusd(event.total_cost_usd),
   };
 }
 

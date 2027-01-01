@@ -116,6 +116,25 @@ class Medida(unittest.TestCase):
         outro = fabrica.medir({**ENV, "GITHUB_RUN_ATTEMPT": "3"}, JOB, dados, FIM)
         self.assertNotEqual(e["id"], fabrica.importar(bytes(32), "repo", outro)["id"])
 
+    def test_custo_de_tabela_ausente_nunca_vira_zero(self):
+        for valor in (None, 0, -1, 1.5, "12", True, 2**53):
+            registro = fabrica.medir(ENV, JOB, {"tabela_microusd": valor}, FIM)
+            self.assertEqual("sem leitura", registro["metricas"]["tabela_microusd"], valor)
+            evento = fabrica.importar(bytes(32), "repo", registro)
+            self.assertIsNone(evento["metricas"]["tabela_microusd"])
+        sem_campo = fabrica.medir(ENV, JOB, {}, FIM)
+        self.assertEqual("sem leitura", sem_campo["metricas"]["tabela_microusd"])
+
+    def test_custo_de_tabela_chega_ao_evento_de_cada_tentativa(self):
+        eventos = []
+        for tentativa, custo in (("1", 123457), ("2", 900000)):
+            env = {**ENV, "GITHUB_RUN_ATTEMPT": tentativa}
+            registro = fabrica.medir(env, JOB, {"tabela_microusd": custo}, FIM)
+            eventos.append(contrato.validar(fabrica.importar(bytes(32), "repo", registro)))
+        self.assertEqual([123457, 900000], [e["metricas"]["tabela_microusd"] for e in eventos])
+        self.assertEqual(2, len({e["id"] for e in eventos}))
+        self.assertNotIn("pago_microusd", eventos[0]["metricas"])
+
     def test_parecer_usa_os_dois_eixos_e_nao_publica_texto(self):
         for spec, esperado in (("PASS", "limpo"), ("CHANGES REQUESTED", "achados")):
             dados = fabrica.parecer({"standards": "PASS", "spec": spec, "findings": ["privado"]})
