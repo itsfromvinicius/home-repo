@@ -2,7 +2,7 @@
 
 1. O que não se cruza é juntado pelo git, sem LLM.
 2. Lista em que os dois lados só acrescentaram itens é juntada por script (`scripts/fabrica/juntar_listas.py`), sem LLM. Vale para item de uma linha; ficam de fora `docs/`, a regra e a configuração dos agentes (`AGENTS.md`, skills, `.sandcastle/`, `.pi/`) e, como antes, `.claude/` e `.github/`, porque ali duas linhas novas podem ser regras opostas. Valor solto que os dois lados acrescentaram em código também vai ao Opus: pode ser o mesmo item ou dois.
-3. O resto vai ao Opus. Regras opostas: ele escolhe e explica quando é técnico; quando é de produto, não junta, pergunta e a PR vai a `needs-a-human`.
+3. O resto vai ao Opus. Regras opostas: ele escolhe e explica quando é técnico; quando é de produto, não junta, pergunta e a PR vai a `needs-a-human`. O chief escreve a resposta do dono na descrição da PR, que é o que o agente lê, e retira a etiqueta: a atualização tenta de novo, mesmo sem a `main` andar.
 
 ## Depois de juntar
 

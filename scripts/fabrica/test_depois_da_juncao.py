@@ -5,11 +5,12 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import atualiza_falha, investigacao, paradas, recibo, test_conserto_decisao, test_vermelho
-from scripts.fabrica import laudo, tentativas
+from scripts.fabrica import espera_sim, laudo, tentativas
 from scripts.fabrica.test_conserto import parecer
 from scripts.fabrica.test_passo import HEAD, registro
 
 DA_FABRICA = [{"filename": "scripts/fabrica/passo.py"}]
+COMENTAR = paradas.comentar
 
 
 def da_juncao():
@@ -141,8 +142,31 @@ class FalhaDaJuncao(unittest.TestCase):
         self.assertEqual(["needs-a-human"], self.falhar("agent:in-progress"))
         aviso = self.comentar.call_args.args[1]
         self.assertEqual(("dono", "needs-a-human"), (aviso.quem, aviso.etiqueta))
-        self.assertEqual("<!-- marca -->", self.comentar.call_args.kwargs["recibo"])
         self.assertEqual([], self.cliente.postos)
+
+    def test_a_pergunta_de_produto_tem_volta_e_nao_e_trocada_pelo_aviso_de_conflito(self):
+        (self.pasta / "comment.md").write_text(f"{atualiza_falha.PERGUNTA}\n\nFica A?", encoding="utf-8")
+        self.falhar("agent:in-progress")
+        argumentos = self.comentar.call_args
+        self.assertIn("descrição da PR", argumentos.args[1].acao)
+        cliente = mock.Mock()
+        cliente.todas.return_value = []
+        alvo = paradas.Alvo(cliente, 7, HEAD, self.gh)
+        COMENTAR(alvo, *argumentos.args[1:], **argumentos.kwargs)
+        corpo = cliente.pedir.call_args.args[2]["body"]
+        self.assertNotIn("<!-- marca -->", corpo)
+        cliente.todas.return_value = [{"body": corpo, "user": {"login": recibo.BOT}}]
+        self.assertTrue(paradas.motivo_gravado(alvo, {"labels": [{"name": "needs-a-human"}]}))
+        achada = espera_sim.MARCA.search(corpo)
+        self.assertFalse(espera_sim.solta_no_conflito(achada))
+        com_sim = dict(head=HEAD, registros=["sim"], corpo="", arquivos=[])
+        with mock.patch.object(espera_sim, "sim_registrado", return_value=True):
+            self.assertFalse(espera_sim.resolvida(achada, com_sim))
+        self.assertTrue(espera_sim.resolvida(achada, dict(com_sim, head="d" * 40)))
+
+    def test_o_atualizador_e_o_publicador_usam_a_mesma_marca_de_pergunta(self):
+        fonte = Path(__file__).parents[2] / ".sandcastle/update-branch/update-branch.ts"
+        self.assertIn(f'PRODUCT_QUESTION = "{atualiza_falha.PERGUNTA}"', fonte.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
