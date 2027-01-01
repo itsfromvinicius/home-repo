@@ -472,6 +472,7 @@ def rodada(chief, minutos=RESUMO_MINUTOS):
     crew.module("crew_atraso").refresh()
     crew.module("crew_frentes").refresh()
     crew.module("crew_cota").refresh()
+    crew.module("crew_cota_mapas").rodada()
     avisar_erro("recursos", crew.module("crew_recursos").refresh())
     avisar_erro("maquinas", crew.module("crew_maquinas").rodada())
     avisar_erro("handoff", crew.module("crew_handoff").rodada())

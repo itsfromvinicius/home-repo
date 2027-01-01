@@ -1,0 +1,4 @@
+# Custo por tarefa e cota por mapa
+
+- **Por tarefa:** `python -m scripts.fabrica medir` soma os contadores dos artefatos `fabrica-*` (guardados 30 dias) das execuções do período: tokens e preço de tabela, que não é o cobrado. Revisão e conserto contam na issue do ramo `agent/issue-N-`. PR de outro ramo aparece como `PR #n`; lote ou artefato ilegível, como `sem tarefa`. `parcial` quer dizer que falta contador em alguma execução: a soma é só do que foi lido. As etapas de `agent-etapa` não sobem esses contadores.
+- **Cota por mapa:** o Vigia anota a última leitura da cota quando vê um mapa em andamento e quando o vê acabado (mapa, spec e filhas fechados). `medir` mostra o que está anotado na máquina em que roda (`state/crew/_cota-mapas.json`). A cota é da conta inteira, não só do mapa, e a janela pode ter reiniciado entre as duas leituras. Mapa que já estava aberto ganha o "antes" na primeira vista.
