@@ -406,7 +406,7 @@ class AnswerDelivery(ConversaCase):
         self.herdr.panes["w4:p1"]["alive"] = False
         result = self.answer()
         self.assertEqual((result["ok"], result["delivered"]), (True, False))
-        self.assertEqual(result["note"], "not delivered: the worker is closed or its Pi is gone")
+        self.assertTrue(result["note"].startswith("not delivered: the worker is closed or its Pi is gone; "))
         self.assertEqual(self.crew.decisions()["D1"]["status"], "answered")
         self.assertNotIn("w4:p1", self.herdr.sent)
 

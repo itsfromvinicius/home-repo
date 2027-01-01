@@ -158,6 +158,14 @@ class RevisorAuto(ComRevisor):
         self.rodada()
         self.assertEqual(len(self.abertos), 1)
 
+    def test_autor_com_sessao_encerrada_no_meio_do_turno_nao_segura_a_revisao(self):
+        self.crew.write_text(self.autor["state_file"], '{"state":"working"}')
+        self.rodada()
+        self.assertFalse(self.abertos)
+        self.herdr.panes[self.autor["pane"]]["agent"] = None
+        self.rodada()
+        self.assertEqual(len(self.abertos), 1)
+
     def test_teto_sem_reservar_a_terceira(self):
         self.lista.extend(dict(self.pr, number=n) for n in (13, 14))
         for _ in range(3):

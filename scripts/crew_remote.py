@@ -203,6 +203,15 @@ def mirror(path, text):
     os.replace(temp, path)
 
 
+def avisar_da_recusa(meta, texto):
+    try:
+        crew.send("prompt", meta["pane"], texto)
+    except Fail as e:
+        if not e.error.startswith(crew.module("crew_conversa").CAIU):
+            raise
+        crew.emit("recusa_nao_entregue", meta["name"], message=texto, motivo=e.error)
+
+
 def register_ask(meta, line, number):
     ask = json.loads(line)
     conversa = crew.module("crew_conversa")
@@ -239,7 +248,7 @@ def entregar_recusas(meta):
     path, pendentes = recusas_de(meta)
     while pendentes:
         entregue = pendentes[0]
-        crew.send("prompt", meta["pane"], entregue)
+        avisar_da_recusa(meta, entregue)
         pendentes = [recado for recado in recusas_de(meta)[1] if recado != entregue]
         crew.write_text(path, json.dumps(pendentes))
 
