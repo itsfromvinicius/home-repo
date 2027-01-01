@@ -1,15 +1,40 @@
+import json
 import logging
 import subprocess
 import sys
+from pathlib import Path
 
 from scripts.fabrica import historico_paradas as historico
 
 ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
-ETAPAS = {"agent:explore", "agent:research"}
+TABELA = Path(__file__).with_name("etapas.json")
+CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
+ETAPAS = set(CATALOGO)
+FLUXOS = tuple(nome.replace(":", "-") + ".yml" for nome in CATALOGO)
 PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
 ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
+
+
+def etapa_do_tipo(marcas):
+    tipos = {m for m in marcas if m.startswith("wayfinder:")}
+    if not tipos:
+        return None
+    etapa = "agent:" + tipos.pop().removeprefix("wayfinder:")
+    if not tipos and etapa == "agent:grilling":
+        return "entrevista com o dono, fora da Fábrica"
+    if tipos or etapa not in ETAPAS:
+        return "confira o tipo wayfinder: do ticket"
+    return etapa
+
+
+def conferir_tipo(marcas, saida, etapa):
+    if "wayfinder:prototype" in marcas and saida.startswith(":") and saida != ":step:":
+        raise SystemExit("protótipo não autoriza outra entrega, fechamento ou implementação")
+    tipo = etapa_do_tipo(marcas)
+    if tipo and etapa is not None and tipo != etapa:
+        raise SystemExit("o tipo do ticket mudou")
 
 
 def trocar(atuais, novo, escrever, *, conflito=False):
