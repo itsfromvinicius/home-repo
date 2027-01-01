@@ -46,11 +46,50 @@ class Painel(ConversaCase):
             self.assertFalse(self.herdr.sent)
         self.assertEqual(self.crew.decisions()["P1"]["status"], "open")
         marcador = Path(str(erro.exception).split()[-1])
-        self.assertEqual(marcador.read_bytes(), b"")
+        self.assertEqual(marcador.read_bytes(), b"7")
         self.herdr.typed.clear()
         marcador.unlink()
         self.assertTrue(self.responder("nao")["delivered"])
         self.assertEqual(self.herdr.sent[PAINEL], [SIM.removesuffix("sim") + "nao"])
+
+    def falhar_parado(self):
+        self.herdr.handlers["pane", "send-keys"] = lambda *a: {}
+        with self.assertRaisesRegex(self.crew.Fail, "Enter") as erro:
+            self.tell()
+        self.assertEqual(erro.exception.step, "prompt")
+        self.herdr.handlers["pane", "send-keys"] = self.herdr.pane_send_keys
+        self.herdr.typed.clear()
+
+    def test_sobra_de_worker_que_comecou_depois_nao_bloqueia(self):
+        for estado, voltas in (("working", 7), ("idle", 8)):
+            with self.subTest(estado):
+                self.add_worker(state="idle", turns=7)
+                self.falhar_parado()
+                self.add_worker(state=estado, turns=voltas)
+                self.herdr.sent.clear()
+                self.tell()
+                self.assertEqual(self.herdr.sent[PAINEL], ["[chief] oi"])
+                self.assertFalse(Path(self.conversa.marca_do_painel(PAINEL)).exists())
+
+    def test_sobra_continua_sem_prova_de_que_o_worker_comecou(self):
+        self.falhar_parado()
+        for estado, voltas in (("idle", 7), ("idle", 0), ("starting", 7)):
+            with self.subTest(estado=estado, voltas=voltas):
+                self.add_worker(state=estado, turns=voltas)
+                with self.assertRaisesRegex(self.crew.Fail, "pendente"):
+                    self.tell()
+        self.assertFalse(self.herdr.typed)
+
+    def test_sobra_de_entrega_incerta_nao_sai_sozinha(self):
+        def falha(*args):
+            raise self.crew.Fail("prompt", "sem Herdr")
+
+        self.herdr.handlers["pane", "send-keys"] = falha
+        with self.assertRaisesRegex(self.crew.Fail, "incerta"):
+            self.tell()
+        self.add_worker(state="working", turns=8)
+        with self.assertRaisesRegex(self.crew.Fail, "pendente"):
+            self.tell()
 
     def test_fechado_antes_do_ssh(self):
         self.remoto(closed=True)

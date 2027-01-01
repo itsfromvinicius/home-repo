@@ -144,6 +144,10 @@ def caiu(meta, visto):
     return visto.get("state") == "gone" or (not meta.get("host") and crew.module("crew_causa").morto(visto))
 
 
+def comecou(visto, voltas):
+    return visto.get("state") == "working" or visto.get("turns", voltas) > voltas
+
+
 def confirmar(meta, antes):
     if antes.get("state") == "working":
         return FILA, "working"
@@ -156,8 +160,9 @@ def confirmar(meta, antes):
             visto = estado(meta)
             if caiu(meta, visto):
                 raise Fail("prompt", CAIU)
-            if visto.get("state") == "working" or visto.get("turns", voltas) > voltas:
+            if comecou(visto, voltas):
                 return None, visto.get("state", "starting")
+    anotar_parada(marca_do_painel(meta["pane"]), antes)
     return None
 
 
@@ -177,6 +182,20 @@ def conferir_caixa(marca):
 def segurar_ate_assentar():
     crew.time.sleep(1)
     return None, None
+
+
+def anotar_parada(marca, antes):
+    with open(marca, "w", encoding="utf-8") as f:
+        f.write(str(antes.get("turns", 0)))
+
+
+def soltar_se_comecou(marca, visto):
+    try:
+        voltas = int(crew.file_text(marca))
+    except (OSError, ValueError):
+        return
+    if comecou(visto, voltas):
+        os.unlink(marca)
 
 
 def colar(passo, painel, texto, conferir):
@@ -215,6 +234,7 @@ def despachar(passo, painel, texto, meta=None):
             if caiu(meta, antes) or not crew.pane_alive(painel):
                 return CAIU, "gone"
             conferir = functools.partial(confirmar, meta, antes)
+            soltar_se_comecou(marca, antes)
         if os.path.exists(marca):
             raise Fail("pendente", "envio anterior pendente; " + conferir_caixa(marca))
         return colar(passo, painel, texto, conferir)
