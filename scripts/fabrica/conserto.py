@@ -149,6 +149,7 @@ def decidir(ambiente):
         return print("a PR recebeu outro commit: o conserto não libera nada")
     registro = parecer_de(dados["registros"], inicial)
     motivo, aberta = "não há parecer único do commit que o conserto recebeu", False
+    sem_teste = ultima_revisao.sem_teste_na_segunda(registro or "")
     if registro:
         fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
         medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
@@ -168,7 +169,11 @@ def decidir(ambiente):
             texto = (
                 f"{marca}\nO conserto não fechou um achado de segurança. A PR para e vai ao chief, sem o detalhe aqui."
             )
-        return cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
+        cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
+    if sem_teste:
+        return registro_do_revisor.parar_sem_prova(ambiente, sem_teste)
+    if motivo:
+        return None
     registrar(ambiente, registro)
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         print(f"liberado={ponta}", file=saida)
