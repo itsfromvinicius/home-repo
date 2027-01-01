@@ -1,8 +1,15 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, paradas, porteiro, rigor
-from scripts.freios.registro_da_pr import sim_registrado
+from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, rigor
+from scripts.freios.registro_da_pr import (
+    SoFaltaOSim,
+    com_veredito,
+    decidir,
+    do_head_de,
+    pr_lida,
+    sim_registrado,
+)
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
 MARCA = re.compile(r"<!-- fabrica:sim-do-conserto(?: instrucao=\w+)? -->\nO que muda: (.+)")
@@ -39,6 +46,11 @@ def o_que_muda(dados):
         or valores_de(corpo, "Muda")
         or ["a PR não diz; leia o diff antes de perguntar"]
     )[-1]
+
+
+def mudanca_da_trava(dados):
+    ressalva = f" {CHECKS_DA_PROPOSTA}" if any(map(fluxos.e_fluxo, dados["arquivos"])) else ""
+    return f"O que muda: {o_que_muda(dados)}.{ressalva}"
 
 
 def dos_arquivos(cliente, pr, nomes):
@@ -98,8 +110,7 @@ def conferir(cliente, pr, dados):
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
     if sem_sim:
-        ressalva = f" {CHECKS_DA_PROPOSTA}" if any(map(fluxos.e_fluxo, nomes)) else ""
-        pedido = f"O que muda: {o_que_muda(dados)}.{ressalva} {PEDIR_SIM}"
+        pedido = f"{mudanca_da_trava(dados)} {PEDIR_SIM}"
         aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
         return a_espera(aviso, espera_sim.SIM_OU_COMMIT)
     return "mesclar"
@@ -122,10 +133,43 @@ def seguranca_aberta(dados):
     return paradas.Aviso(motivo, "chief", paradas.FALHA_RESERVADA.acao, gravado=True)
 
 
+def so_falta_adiar_a_prova(cliente, pr, dados, pedido):
+    if not isinstance(pedido, paradas.Aviso) or not isinstance(pedido.motivo, SoFaltaOSim):
+        return False
+    estados = laco.situacoes(laco.checks(cliente, dados["head"]))
+    if any(estados[nome] not in (laco.VERDE, laco.RODANDO) for nome in laco.DO_CODIGO):
+        return False
+    lida = pr_lida(dados, cliente.repositorio, ".", exigir_historico=True)
+    if not isinstance(decidir(lida)[1], SoFaltaOSim):
+        return False
+    resto = na_mescla(cliente, pr, dados)
+    return resto == "mesclar" or (isinstance(resto, paradas.Aviso) and bool(resto.espera))
+
+
+def falta_provar(dados):
+    registros = com_veredito(dados["registros"])
+    textos = [texto for um in do_head_de(registros, dados["head"]) for texto in um]
+    textos += [linha.texto for linha in linhas_que_valem(dados["corpo"])]
+    ditos = valores_de(textos, "Só depois do merge") + valores_de(textos, "Primeiro caso real")
+    return "; ".join(dict.fromkeys(ditos)) or "veja a seção Prova real no corpo da PR"
+
+
+def pergunta_do_adiamento(dados, pessoa):
+    pergunta = f"Autoriza entrar na main com a prova só depois do merge? Falta provar: {falta_provar(dados)}."
+    if pede_sim(dados):
+        pergunta += f" O mesmo sim autoriza mudar uma trava da Fábrica. {mudanca_da_trava(dados)}"
+    if pessoa:
+        pergunta += f" O mesmo sim responde ao parecer anterior: {pessoa}."
+    aviso = paradas.Aviso("só falta o sim do dono para adiar a prova", "dono", pergunta)
+    return a_espera(aviso, espera_sim.SO_O_SIM if pessoa else espera_sim.SIM_OU_COMMIT)
+
+
 def travar(cliente, pr, dados, pedido):
     julgado = pedido in ("mesclar", "agent:implement") or isinstance(pedido, paradas.Aviso)
     prova = isinstance(pedido, paradas.Aviso) and pedido.acao == REGISTRAR_PROVA
     pessoa, antes = rigor.trava(dados, pedido, julgado)
+    if (not pessoa or pessoa.endswith(": sim")) and so_falta_adiar_a_prova(cliente, pr, dados, pedido):
+        return pergunta_do_adiamento(dados, pessoa), False
     motivo = pessoa or (prova and pedido.motivo)
     if motivo and (antes or exige_caminho_rigoroso(cliente, pr, dados)):
         if so_falta_o_sim(pedido, pessoa):
