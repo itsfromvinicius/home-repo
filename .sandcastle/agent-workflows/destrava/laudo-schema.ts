@@ -17,6 +17,7 @@ const investigated = (laudo: Laudo) => laudo.destino === "investigado";
 const goesWith = {
   commit: (laudo: Laudo) => laudo.destino === "resolvido",
   teste: (laudo: Laudo) => laudo.destino === "resolvido",
+  pr: (laudo: Laudo) => laudo.destino === "esperar",
   area: (laudo: Laudo) => asks(laudo),
   pergunta: (laudo: Laudo) => asks(laudo),
   recomendacao: (laudo: Laudo) => asks(laudo),
@@ -33,7 +34,7 @@ const asks = (laudo: Laudo): boolean => laudo.destino === "pessoa" || (laudo.des
 
 export const laudoSchema = z
   .strictObject({
-    destino: z.enum(["retomar", "resolvido", "pessoa", "parar", "investigado"]),
+    destino: z.enum(["retomar", "esperar", "resolvido", "pessoa", "parar", "investigado"]),
     causa: text.describe("Why the run failed or ended without a commit, in plain Portuguese."),
     prova: text.describe("The log line, file and line, or commit that show it. With parar, what you tried."),
     proximo: text.describe("What must be done differently, or the proposed fix and its test, in Portuguese."),
@@ -48,6 +49,11 @@ export const laudoSchema = z
       .regex(/^scripts(\.[A-Za-z0-9_]+)+$/)
       .optional()
       .describe("resolvido only: the unittest module on the default branch that proves it."),
+    pr: z
+      .string()
+      .regex(/^[1-9][0-9]{0,6}$/)
+      .optional()
+      .describe("esperar only: the number of the open pull request that has the missing code."),
     area: z.enum(ownerAreas).optional().describe("pessoa, or investigado with dono."),
     pergunta: z
       .string()

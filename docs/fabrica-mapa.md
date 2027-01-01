@@ -102,6 +102,7 @@ flowchart TB
   M -- "outra PR" --> E["Sai da vaga e espera a PR"]:::wait
   E -- "entrou" --> V
   E -- "fechou sem entrar" --> L
+  L -- "o código está em outra PR aberta" --> E
   M -- "pasta só para leitura: abre conserto" --> V
   M -- "falta decisão" --> N
   M -- "sem campo ou não se confirma" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run

@@ -15,6 +15,8 @@ from scripts.fabrica.test_laudo import COMUM, RETOMAR, Api, Diagnostico
 OUTRA = "Não deu.\nSem commit: outra-pr #12\n"
 PASTA = "Sem commit: pasta-so-leitura\n"
 DECIDIR = "Sem commit: falta-decisao\nÁrea: dinheiro\nPergunta: Pode gastar?\nRecomendo: Não gastar.\n"
+ESPERAR = {c: v for c, v in RETOMAR.items() if c != "depende"} | {"destino": "esperar", "pr": "12"}
+DEPENDE = RETOMAR | {"depende": "sim"}
 
 
 def impresso(texto):
@@ -102,6 +104,7 @@ class Campo(TestCase):
 class ComOutra(Api):
     outra = None
     atras = 0
+    conserto = {"state": "open"}
 
     def __init__(self, *a):
         super().__init__(*a)
@@ -110,6 +113,8 @@ class ComOutra(Api):
     def pedir(self, metodo, rota, corpo=None):
         if (metodo, rota) == ("GET", "issues/12") and self.outra:
             return {"number": 12, "state": self.outra["state"], "pull_request": {}}
+        if (metodo, rota) == ("GET", "issues/90"):
+            return self.conserto
         if (metodo, rota) == ("GET", "pulls/12"):
             return self.outra
         if metodo == "GET" and rota.startswith("compare/"):
@@ -128,6 +133,9 @@ def pr(state="open", merged=False, base="main"):
 
 
 class Caso(Diagnostico):
+    def contexto(self):
+        return super().contexto()._replace(agora=self.agora)
+
     def parar_com(self, texto, da_pr=False, outra=None):
         self.api = ComOutra(da_pr, "agent-implement-pr.yml")
         self.api.outra = outra
@@ -253,6 +261,48 @@ class Laudo(Caso):
         self.aplicar(RETOMAR | {"depende": "sim"})
         self.assertEqual([estado.ATIVA], self.api.marcas)
         self.assertIn("fabrica:espera #90", self.textos())
+
+    def esperar_a_12(self, da_pr=False):
+        self.parar_com("", da_pr, pr())
+        if not da_pr:
+            self.escolher()
+        arquivo = self.pasta / "laudo.json"
+        arquivo.write_text(json.dumps(ESPERAR), encoding="utf-8")
+        self.aplicar(laudo.ler_laudo(arquivo))
+
+    def test_o_diagnostico_que_acha_a_outra_pr_espera_por_ela(self):
+        for da_pr, destino in ((False, fila.ESPERA), (True, "agent:implement")):
+            with self.subTest(da_pr=da_pr):
+                self.esperar_a_12(da_pr)
+                self.assertEqual([estado.ATIVA], self.api.marcas)
+                self.assertIn("fabrica:espera #12", self.textos())
+                self.outra_pr(state="closed", merged=True)
+                self.assertIsNone(self.escolher())
+                self.assertEqual([destino], self.api.marcas)
+
+    def test_espera_do_diagnostico_que_fecha_sem_entrar_pede_outro_diagnostico(self):
+        self.esperar_a_12()
+        self.outra_pr(state="closed")
+        self.assertEqual((7, "55:1"), self.escolher())
+        self.assertIsNone(self.escolher())
+
+    def test_espera_que_nao_se_confirma_vai_ao_chief(self):
+        fechado = {"state": "closed", "state_reason": "not_planned"}
+        for dito, outra in ((ESPERAR, pr(state="closed")), (ESPERAR, pr(base="x")), (DEPENDE, None)):
+            with self.subTest(dito=dito, outra=outra):
+                self.parar_com("", outra=outra)
+                self.api.conserto = fechado
+                self.escolher()
+                self.aplicar(dict(dito))
+                self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+                self.assertNotIn("fabrica:espera", self.textos())
+
+    def test_numero_da_pr_a_esperar(self):
+        arquivo = self.pasta / "laudo.json"
+        for numero, vale in (("12", True), ("0", False), ("#12", False), ("12345678", False)):
+            with self.subTest(numero):
+                arquivo.write_text(json.dumps(ESPERAR | {"pr": numero}), encoding="utf-8")
+                self.assertEqual(vale, bool(laudo.ler_laudo(arquivo)))
 
     def test_o_conserto_que_falha_nao_abre_outro(self):
         self.parar_com("")

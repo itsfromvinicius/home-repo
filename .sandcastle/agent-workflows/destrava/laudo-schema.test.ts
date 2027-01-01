@@ -98,6 +98,21 @@ describe("retry", () => {
   });
 });
 
+describe("wait for another pull request", () => {
+  const esperar = { ...nomeado, destino: "esperar", pr: "12" };
+
+  it("accepts the number of the pull request", () => {
+    expect(aceita(esperar)).toBe(true);
+  });
+
+  it.each([{ pr: undefined }, { pr: "0" }, { pr: "#12" }, { pr: "12 x" }, { depende: "nao" }, { destino: "parar" }])(
+    "refuses the wait with %o",
+    (mudanca) => {
+      expect(aceita({ ...esperar, ...mudanca })).toBe(false);
+    },
+  );
+});
+
 describe("published text", () => {
   const comTrecho = (prova: string) => aceita({ ...comum, destino: "parar", prova });
   const endereco = [10, 0, 0, 1].join(".");

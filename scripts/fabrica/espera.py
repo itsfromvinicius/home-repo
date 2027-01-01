@@ -27,6 +27,10 @@ def situacao(cliente, numero, *, so_pr=False):
     return ABERTA if pr["state"] == "open" else FECHOU
 
 
+def possivel(cliente, parada, numero, *, so_pr):
+    return numero not in (None, parada.numero) and situacao(cliente, numero, so_pr=so_pr) in (ENTROU, ABERTA)
+
+
 def aguardar(contexto, tentativa, numero, contado):
     solta = tentativa._replace(achado=tentativa.achado._replace(travada=False))
     marca = f"<!-- fabrica:espera #{numero} -->"

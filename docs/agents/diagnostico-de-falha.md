@@ -98,6 +98,7 @@ Com `ligada`, `scripts/fabrica/laudo.py` escolhe uma parada dessas por varredura
 | Decisão | Efeito |
 |---|---|
 | `retomar` | uma única vez, com a instrução no ticket ou no pedido de conserto |
+| `esperar` | guarda o número da outra PR aberta e volta quando ela entra; se ela não se confirma, vai ao chief |
 | `resolvido` | só em issue, depois de conferir commit e teste na principal; sai de `agent:in-progress` e o chief fecha |
 | `pessoa` | `needs-a-human`, uma pergunta e a recomendação |
 | `parar` | vai para `agent:blocked` com a próxima ação para o chief |

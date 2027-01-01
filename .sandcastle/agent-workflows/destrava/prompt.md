@@ -54,15 +54,17 @@ Reading is enough. Pick one `destino`, never `investigado`:
 
 - `retomar`: another run can finish. `proximo` goes to that run, so write exactly what
   it must do differently: file, function, decision. Only one such retry exists.
+- `esperar`: the code this work needs is in another open pull request to the default
+  branch. Give its number in `pr`, digits only. The factory resumes when it is merged.
 - `resolvido`: issues only. The default branch already does everything asked. Give the
   `commit` that did it and the `teste`, a unittest module on this branch that would
   fail without it. When the issue has an `Onde:` line, the commit must change that file.
   Run that test. Partly done is not done.
 - `pessoa`: only the owner can decide. Ask one question and recommend an answer.
 - `parar`: no run can finish it now, or you could not prove the cause. Say in `proximo`
-  what is missing, such as another pull request or a file the factory cannot push.
+  what is missing, such as a file the factory cannot push.
 
-With `retomar`, `resolvido` or `pessoa`, also name the cause: `chave`, `titulo` and
+With `retomar`, `esperar`, `resolvido` or `pessoa`, also name the cause: `chave`, `titulo` and
 `destinos` (`check`, `regra`, `conserto` or `caminho`). A new cause becomes an issue that
 implements your `prevencao`, so name files and functions there. When consertos.md
 already covers the cause, reuse its `chave`. With `retomar`, set `depende` to

@@ -33,11 +33,13 @@ DOSSIE = Path("/tmp/destrava")
 ULTIMAS_LETRAS = 30000
 LOGS_ANTERIORES = 2
 SLUG = re.compile(r"[a-z0-9-]{3,80}")
+NUMERO_DE_PR = re.compile(r"[1-9][0-9]{0,6}")
 SEMPRE = {"causa", "prova", "proximo", "prevencao"}
 DO_CONSERTO = {"chave", "titulo", "destinos"}
 DA_PERGUNTA = {"area", "pergunta", "recomendacao"}
 CAMPOS = {
     "retomar": SEMPRE | DO_CONSERTO | {"depende"},
+    "esperar": SEMPRE | DO_CONSERTO | {"pr"},
     "parar": SEMPRE,
     "resolvido": SEMPRE | DO_CONSERTO | {"commit", "teste"},
     "pessoa": SEMPRE | DO_CONSERTO | DA_PERGUNTA,
@@ -156,7 +158,11 @@ def escolher(contexto):
 
 
 def ja_pedido(comentarios, execucao):
-    return any(marca[4] == execucao and PEDIDO in corpo for marca, corpo in recibo.lidos(comentarios))
+    pedido = False
+    for marca, corpo in recibo.lidos(comentarios):
+        if marca[4] == execucao:
+            pedido = PEDIDO in corpo or (pedido and not recibo.ESPERA.search(corpo))
+    return pedido
 
 
 def pedir_diagnostico(contexto, numero):
@@ -204,8 +210,7 @@ def pelo_motivo(contexto, alvo):
         seguir(contexto, alvo, laudo | dito, {})
         return True
     numero = dito["pr"]
-    dela = espera.situacao(contexto.cliente, numero, so_pr=True)
-    if numero == parada.numero or dela not in (espera.ENTROU, espera.ABERTA):
+    if not espera.possivel(contexto.cliente, parada, numero, so_pr=True):
         return False
     espera.aguardar(contexto, tentativa, numero, com_conserto(contexto, alvo, laudo)[1])
     return True
@@ -241,6 +246,8 @@ def valido(laudo):
     if set(laudo) != campos(destino, laudo.get("destinos", ())) or not all(laudo.values()):
         return None
     if not conserto_valido(laudo, destino) or laudo.get("depende", "nao") not in ("sim", "nao"):
+        return None
+    if not NUMERO_DE_PR.fullmatch(laudo.get("pr", "1")):
         return None
     pergunta = "area" not in laudo or motivo.pergunta_valida(laudo)
     return laudo | {"destino": destino} if pergunta else None
@@ -342,9 +349,9 @@ def seguir(contexto, alvo, laudo, conferido):
     parada, tentativa = alvo
     destino, investiga = laudo["destino"], investigacao.pede(tentativa.achado)
     numero, contado = None, em_texto(laudo, tentativa)
-    if not investiga and destino in ("retomar", "pessoa", "resolvido"):
+    if not investiga and destino in ("retomar", "esperar", "pessoa", "resolvido"):
         numero, contado = com_conserto(contexto, alvo, laudo)
-    if destino == "retomar" and not investiga and (laudo["depende"] == "nao" or numero):
+    if destino in ("retomar", "esperar") and not investiga:
         return retomar_ou_esperar(contexto, alvo, laudo, (numero, contado))
     if destino == "investigado" and investiga:
         return encaminhar(contexto, alvo, laudo)
@@ -360,11 +367,17 @@ def seguir(contexto, alvo, laudo, conferido):
     return ao_chief(contexto, alvo, contado + o_que_nao_fiz(destino, conferido), laudo["proximo"])
 
 
-def retomar_ou_esperar(contexto, alvo, laudo, dito):
-    numero, contado = dito
-    if laudo["depende"] == "sim":
-        return espera.aguardar(contexto, alvo[1], numero, contado)
-    return retomar(contexto, alvo, laudo, contado)
+def retomar_ou_esperar(contexto, alvo, laudo, aberto):
+    conserto, contado = aberto
+    if laudo.get("depende") == "nao":
+        return retomar(contexto, alvo, laudo, contado)
+    parada, tentativa = alvo
+    da_pr = "pr" in laudo
+    numero = int(laudo["pr"]) if da_pr else conserto
+    if espera.possivel(contexto.cliente, parada, numero, so_pr=da_pr):
+        return espera.aguardar(contexto, tentativa, numero, contado)
+    nao_fiz = f"Não espero o #{numero}: ele não se confirma." if numero else "O conserto não espera a si mesmo."
+    return ao_chief(contexto, alvo, f"{contado} {nao_fiz}", laudo["proximo"])
 
 
 def o_que_nao_fiz(destino, conferido):
@@ -372,7 +385,7 @@ def o_que_nao_fiz(destino, conferido):
         return f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
     if destino == "parar":
         return ""
-    return f" Não faço `{destino}`: a investigação não repete o trabalho, e o conserto não espera a si mesmo."
+    return f" Não faço `{destino}`: a investigação não repete o trabalho, e o sem commit não investiga."
 
 
 def instrucao(numero, head, comentarios):
