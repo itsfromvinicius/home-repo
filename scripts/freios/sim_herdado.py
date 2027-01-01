@@ -14,7 +14,8 @@ def git(pasta, *args):
 
 def buscar(pasta, numero):
     ramos = (f"+refs/heads/{PRINCIPAL}:refs/remotes/origin/{PRINCIPAL}", f"refs/pull/{int(numero)}/head")
-    git(pasta, "fetch", "--no-tags", "--no-recurse-submodules", "origin", *ramos)
+    comando = ["git", "-C", pasta, "fetch", "--no-tags", "--no-recurse-submodules", "origin", *ramos]
+    subprocess.run(comando, capture_output=True, check=False, timeout=SEGUNDOS)
 
 
 def antes_da_juncao(pasta, head):
