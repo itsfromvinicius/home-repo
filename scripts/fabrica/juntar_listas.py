@@ -19,13 +19,13 @@ CODIGO = {".py", ".js", ".mjs", ".ts", ".json"}
 COMUNS = {"100644", "100755"}
 
 
-def citar_regra(nome):
+def e_regra(nome):
     return rigor.instrucao(nome) or nome.startswith((".github/", "docs/agents/"))
 
 
 def item_de(nome):
     sufixo = posixpath.splitext(nome)[1]
-    if citar_regra(nome):
+    if e_regra(nome):
         return None
     return DE_DOCUMENTO if sufixo == ".md" else DE_CODIGO if sufixo in CODIGO else None
 

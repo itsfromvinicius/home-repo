@@ -46,6 +46,7 @@ TRAVAS = (
     "scripts/crew_sim.py",
     "scripts/fabrica/ultima_revisao.py",
     "scripts/fabrica/juncao.py",
+    "scripts/fabrica/juntar_listas.py",
     "scripts/fabrica/prova_do_revisor.py",
     "scripts/fabrica/registro_do_revisor.py",
     ".claude/",
