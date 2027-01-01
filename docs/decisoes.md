@@ -33,7 +33,7 @@ Tudo que aparece na tela vai entre aspas, até número. O comando recusa o que f
 
 ## Marcar várias
 
-Um toque responde na hora. "Marcar várias" troca o toque por marcação: com duas ou mais marcadas, "Enviar" abre a observação (opcional) e manda uma resposta só. O registro guarda os nomes em `marcadas`. Não aparece em pergunta com `tipo` (gasto, publicar, merge, sem volta) nem com `pagina`, e o servidor recusa.
+Um toque responde na hora. "Marcar várias" troca o toque por marcação: com duas ou mais marcadas, "Enviar" abre a observação (opcional) e manda uma resposta só. Enquanto marca, "Escrever" some, porque mandaria só o texto. O registro guarda os nomes em `marcadas` e o que ele escreveu em `observacao`. Não aparece em pergunta com `tipo` (gasto, publicar, merge, sem volta) nem em "Fazer o recomendado", e o servidor recusa. Com `pagina` aberta a tela só mostra "Abrir"; fechada a página, as opções voltam e podem ser marcadas.
 
 ## O recibo
 
