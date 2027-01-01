@@ -1,0 +1,211 @@
+import io
+from contextlib import redirect_stdout
+from datetime import timedelta
+from unittest import main, mock
+from urllib.parse import quote
+
+from scripts.fabrica import destravar, espera_conserto, estado, fila, investigacao, laudo, principal_quebrada
+from scripts.fabrica import diagnostico as d
+from scripts.fabrica.test_destravar import AGORA, REDE
+from scripts.fabrica.test_investigacao import CHAVE, DEFEITO, FEITO, Caso, Repo
+
+ESPERA = estado.ESPERA_CONSERTO
+MARCA = f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=chave-ausente -->"
+
+
+class Consertos(Repo):
+    entrados = ()
+
+    def escrever(self, metodo, rota, corpo):
+        if (metodo, rota) == ("PATCH", "issues/7"):
+            self.escritas.append((metodo, rota, corpo))
+            return None
+        return super().escrever(metodo, rota, corpo)
+
+    def pedir(self, metodo, rota, corpo=None):
+        partes = rota.split("/")
+        if metodo == "GET" and partes[0] == "issues" and partes[-1].isdigit() and partes[-1] != "7":
+            return self.issues[int(partes[-1]) - 100]
+        if (metodo, rota) == ("GET", "pulls/300"):
+            casa = {"repo": {"full_name": self.repositorio}}
+            base = casa | {"ref": "main"}
+            url = f"https://github.com/{self.repositorio}/issues/"
+            corpo_da_pr = "\n".join(f"Closes {url}{numero}" for numero in self.entrados)
+            return dict(number=300, merged_at="2026-12-31T04:00:00Z", base=base, head=casa, body=corpo_da_pr)
+        return super().pedir(metodo, rota, corpo)
+
+    def graphql(self, consulta, variaveis):
+        numero = variaveis["numero"]
+        casa = {"nameWithOwner": self.repositorio}
+        fechadas = {"nodes": [{"number": numero, "repository": casa}]}
+        closer = {"number": 300, "repository": casa, "closingIssuesReferences": fechadas}
+        evento = {"createdAt": "2026-12-31T04:00:00Z", "closer": closer if numero in self.entrados else None}
+        return {"repository": {"issue": {"timelineItems": {"nodes": [evento]}}}}
+
+    def fechar(self, numero, *, entrou, motivo="completed"):
+        self.issues[numero - 100] |= dict(state="closed", state_reason=motivo, closed_at="2026-12-31T04:00:00Z")
+        if entrou:
+            self.entrados = (*self.entrados, numero)
+
+
+class Esperando(Caso):
+    def parar_em(self, da_pr):
+        self.api = Consertos(da_pr, "agent-implement-pr.yml")
+        self.falhar()
+
+    def esperar(self, da_pr=False):
+        self.parar_em(da_pr)
+        self.escolher()
+        self.aplicar(FEITO)
+
+    def vigiar(self):
+        with redirect_stdout(io.StringIO()) as saida:
+            avisos = espera_conserto.vigiar(self.contexto())
+        self.saida = saida.getvalue() + "".join(avisos)
+
+    def falhar_de_novo(self, achado):
+        self.achado, self.api.marcas = achado, [m for m in self.api.marcas if m == ESPERA] + [estado.ATIVA]
+        self.api.execucao["id"] = 56
+        self.api.execucao["run_attempt"] = 1
+        self.falhar()
+
+
+class Espera(Esperando):
+    def test_item_espera_o_conserto_com_o_numero_escrito(self):
+        for da_pr in (False, True):
+            with self.subTest(da_pr=da_pr):
+                self.esperar(da_pr)
+                self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+                self.assertIn("Espera o conserto #100", self.ultimo())
+                self.assertIn("- Quem resolve: Fábrica", self.ultimo())
+                antes = len(self.api.escritas)
+                self.agora = AGORA + timedelta(hours=7)
+                self.varrer()
+                self.vigiar()
+                self.assertIsNone(self.escolher())
+                self.assertEqual(antes, len(self.api.escritas))
+                self.agora = AGORA
+
+    def test_conserto_ja_aberto_faz_esperar_sem_gastar_diagnostico(self):
+        self.parar_em(da_pr=False)
+        self.api.nova(MARCA, [investigacao.ETIQUETA])
+        self.assertIsNone(self.escolher())
+        self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+        self.assertIn("Espera o conserto #100", self.ultimo())
+
+    def test_conserto_aberto_vence_o_fechado_da_mesma_causa(self):
+        self.parar_em(da_pr=False)
+        self.api.nova(MARCA, [investigacao.ETIQUETA], "closed")
+        self.api.nova(MARCA, [investigacao.ETIQUETA])
+        self.assertIsNone(self.escolher())
+        self.assertIn("Espera o conserto #101", self.ultimo())
+
+    def test_pr_que_espera_nao_fecha_a_fila(self):
+        marcas = [{"name": estado.ATIVA}, {"name": ESPERA}]
+        self.assertEqual(0, fila.pendentes([{"labels": marcas}]))
+        self.assertEqual(1, fila.pendentes([{"labels": marcas[:1]}]))
+
+
+class Entrou(Esperando):
+    def test_itens_voltam_a_fila_pelo_caminho_normal(self):
+        for da_pr, etiqueta in ((False, fila.ESPERA), (True, "agent:implement")):
+            with self.subTest(da_pr=da_pr):
+                self.esperar(da_pr)
+                self.api.fechar(100, entrou=True)
+                self.vigiar()
+                self.assertEqual([etiqueta], self.api.marcas)
+                self.assertIn("O conserto #100 entrou na main", self.ultimo())
+                self.assertFalse(self.recibos()[-1].achado.travada)
+
+    def test_mesma_falha_depois_do_conserto_chama_o_dono(self):
+        self.esperar()
+        self.api.fechar(100, entrou=True)
+        self.vigiar()
+        self.falhar_de_novo(DEFEITO)
+        self.assertEqual([estado.PESSOA], self.api.marcas)
+        self.assertIn("- Quem resolve: dono", self.ultimo())
+        self.assertIn("#100", self.ultimo())
+        self.assertIn(CHAVE, self.ultimo())
+
+    def test_mesma_causa_achada_pelo_diagnostico_chama_o_dono(self):
+        self.esperar()
+        self.api.fechar(100, entrou=True)
+        self.vigiar()
+        self.falhar_de_novo(d.Diagnostico(d.DEFEITO, "traceback: outro", "x"))
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+        with mock.patch.object(d, "ler", lambda *a: self.lida):
+            self.assertEqual((7, "56:1"), laudo.escolher(self.contexto()))
+        self.aplicar(FEITO, execucao="56:1")
+        self.assertEqual([estado.PESSOA], self.api.marcas)
+        self.assertIn("#100", self.ultimo())
+        self.assertIn(FEITO["causa"], self.ultimo())
+        self.assertEqual(1, len(self.api.issues))
+
+    def test_outra_falha_passageira_segue_o_caminho_normal(self):
+        self.esperar()
+        self.api.fechar(100, entrou=True)
+        self.vigiar()
+        self.falhar_de_novo(REDE)
+        self.assertEqual([fila.ESPERA], self.api.marcas)
+
+    def test_parada_da_main_fecha_quando_o_conserto_entra(self):
+        self.esperar()
+        self.api.marcas.append(principal_quebrada.ETIQUETA)
+        self.api.fechar(100, entrou=True)
+        self.vigiar()
+        self.assertIn(("PATCH", "issues/7", {"state": "closed", "state_reason": "completed"}), self.api.escritas)
+        self.assertNotIn(fila.ESPERA, self.api.marcas)
+
+
+class NaoEntrou(Esperando):
+    def test_conserto_fechado_sem_entrar_devolve_ao_diagnostico(self):
+        for motivo in ("not_planned", "completed"):
+            with self.subTest(motivo):
+                self.esperar()
+                self.api.fechar(100, entrou=False, motivo=motivo)
+                self.vigiar()
+                self.assertEqual([estado.ATIVA], self.api.marcas)
+                self.assertIn("fechou sem entrar", self.ultimo())
+                self.assertEqual((7, "55:1"), self.escolher())
+                self.assertIsNone(self.escolher())
+                self.aplicar(FEITO)
+                self.assertEqual(2, len(self.api.issues))
+                self.assertIn("Espera o conserto #101", self.ultimo())
+
+
+class Marca(Esperando):
+    def test_item_que_alguem_moveu_perde_a_espera(self):
+        self.esperar()
+        self.api.marcas = [estado.BLOQUEIO, ESPERA]
+        self.vigiar()
+        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+
+    def test_execucao_nova_desfaz_a_espera(self):
+        self.esperar()
+        self.api.eventos.append(self.api.marcado(AGORA + timedelta(minutes=1), numero=101))
+        self.vigiar()
+        self.assertEqual([estado.ATIVA], self.api.marcas)
+
+    def test_execucao_nova_que_falha_tira_a_espera_antes_de_decidir(self):
+        self.esperar()
+        self.falhar_de_novo(REDE)
+        self.assertEqual([fila.ESPERA], self.api.marcas)
+
+    def test_item_ilegivel_nao_derruba_a_conferencia(self):
+        self.esperar()
+        with mock.patch.object(destravar, "ler_parada", side_effect=ValueError("ilegível")):
+            self.vigiar()
+        self.assertIn("#7 não teve o conserto conferido", self.saida)
+
+    def test_o_comando_do_fluxo_libera_quem_esperava(self):
+        self.esperar()
+        self.api.fechar(100, entrou=True)
+        saida = self.pasta / "saida"
+        ambiente = dict(FABRICA_DESTRAVA="ligada", FABRICA_FILA="ligada", MUTACAO_PAT="x", GITHUB_OUTPUT=str(saida))
+        with mock.patch.object(laudo, "Cliente", lambda _: self.api), redirect_stdout(io.StringIO()):
+            laudo.main("escolher", ambiente)
+        self.assertEqual([fila.ESPERA], self.api.marcas)
+
+
+if __name__ == "__main__":
+    main()
