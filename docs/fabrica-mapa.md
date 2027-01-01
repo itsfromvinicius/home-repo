@@ -40,13 +40,13 @@ flowchart TB
   F --> S{"Revisor consertou algo sério, ou falta o fecho ou a prova?"}
   S -- "não" --> G
   S -- "sim" --> R
-  R --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
+  R --> W{"Sobrou achado?"}
+  W -- "não" --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
   T -- "não" --> C["agent:blocked: chief completa o teste"]:::stop
-  T -- "sim, ou só texto, ou conserto" --> W{"Sobrou achado?"}
-  W -- "não: CLEAN, com os commits do revisor no registro" --> G
+  T -- "sim, ou só mudou texto ou teste: CLEAN, com os commits do revisor no registro" --> G
   W -- "sim" --> F2["2º e último conserto do implement-pr, sem nova leitura (Sonnet 5.6)"]:::run
   F2 -- "fechou com a prova pedida" --> G
-  F2 -- "falta a prova ou o fecho" --> C
+  F2 -- "falta a prova ou o fecho, ou o revisor deixou código sem teste" --> C
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
