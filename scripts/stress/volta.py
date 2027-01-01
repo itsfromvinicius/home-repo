@@ -11,16 +11,18 @@ ATALHO = '.numero-pronto[href="#pronto"]'
 class Volta(banca.Banca):
     defeitos = {"largura": ("volta.css", "\n.pedido, li { white-space: nowrap; }\n")}
 
-    def entrar(self, entregas, pedido=PEDIDO):
+    def entrar(self, textos, pedido=PEDIDO):
         lido = datetime.datetime.now().astimezone().isoformat()
+        abertas = [dict(nome=texto, motivo=texto, precisa=True) for texto in textos]
         os.makedirs(self.crew.STATE, exist_ok=True)
         with open(os.path.join(self.crew.STATE, "volta.json"), "w", encoding="utf-8") as f:
-            json.dump(dict(pedido=pedido, tudo=False, entregas=entregas, lido_em=lido), f)
+            json.dump(dict(pedido=pedido, tudo=False, entregas=textos, abertas=abertas, lido_em=lido), f)
         self.abrir("/volta")
         self.ver("Lido do GitHub")
 
     def contar(self, quantas):
         self.assertEqual(self.tela.locator("#pronto li").count(), quantas)
+        self.assertEqual(self.tela.locator("#aberto li").count(), quantas)
         self.assertEqual(self.tela.inner_text(ATALHO + " b"), str(quantas))
 
     def texto_enorme(self):
@@ -34,6 +36,7 @@ class Volta(banca.Banca):
         self.entrar([])
         self.contar(0)
         self.ver("Nada para testar ainda.")
+        self.ver("Nada ficou sem terminar.")
         self.conferir_tela()
 
     def lista_cheia(self):

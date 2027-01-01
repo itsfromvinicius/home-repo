@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 import subprocess
@@ -8,6 +9,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from scripts.fabrica import painel_da_volta
 from scripts.stress import decisoes, relatorio, volta
 from scripts.test_crew_decisoes import DecisoesCase
 
@@ -118,6 +120,16 @@ class SemNavegador(DecisoesCase):
         caso.tela.reload.side_effect = RuntimeError("net::ERR_CONNECTION_REFUSED")
         caso.rede_caida()
         caso.retratar.assert_called_once_with("rede-caida@390-01")
+
+    def test_a_volta_recebe_os_mesmos_campos_do_painel_real(self):
+        caso = tela_falsa(volta.Volta, "lista-vazia")
+        caso.crew = self.crew
+        caso.entrar(["Uma entrega"])
+        with open(os.path.join(self.crew.STATE, "volta.json"), encoding="utf-8") as f:
+            dados = json.load(f)
+        with mock.patch.object(painel_da_volta, "pedido_atual", return_value=None):
+            reais = painel_da_volta.resumo(None)
+        self.assertEqual(set(dados), {*reais, "lido_em"})
 
     def test_so_vale_o_aviso_de_que_a_resposta_nao_saiu(self):
         codigo = f"globalThis.document = {{body: {{innerText: process.argv[1]}}}}; console.log(({decisoes.AVISO})())"
