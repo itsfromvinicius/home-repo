@@ -45,6 +45,22 @@ class NaoTerminou(VoltaCase):
         self.gh.entregar(11)
         self.confere("Painel com o resultado", "Ainda não começou.", NAO_PRECISA)
 
+    def test_tarefa_na_fila_diz_de_qual_depende(self):
+        self.pedido()
+        self.gh.depende[12] = [11]
+        for etiqueta in ("agent:queued", "agent:implement"):
+            self.gh.parar(12, etiqueta)
+            self.confere("Painel com o resultado", "Espera a tarefa “Servidor que se atualiza” terminar.", NAO_PRECISA)
+        self.gh.parar(12, "agent:in-progress")
+        self.confere("Painel com o resultado", "A Fábrica está trabalhando nela agora.", NAO_PRECISA)
+        self.gh.parar(12)
+        self.gh.pr_aberta(12, "agent:implement")
+        self.confere("Painel com o resultado", "Está na vez de ser feita.", NAO_PRECISA)
+        self.gh.citadas.clear()
+        self.gh.parar(12, "agent:queued")
+        self.gh.entregar(11)
+        self.confere("Painel com o resultado", "Está na fila da Fábrica.", NAO_PRECISA)
+
     def test_motivo_conhecido_da_pr_vira_frase_e_diz_quem_precisa_agir(self):
         self.pedido()
         pedido = self.gh.pr_aberta(11, "agent:blocked")

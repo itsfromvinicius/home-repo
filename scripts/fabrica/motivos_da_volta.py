@@ -52,6 +52,7 @@ ANDAMENTO = {
     "agent:implement": "Está na vez de ser feita.",
     "agent:queued": "Está na fila da Fábrica.",
 }
+NA_FILA = {"agent:implement", "agent:queued"}
 
 
 def nome_da(tarefa):
@@ -129,12 +130,14 @@ def da_entrega(cliente, tarefa):
 
 
 def andamento(cliente, tarefa, prs, marcas):
+    numero = tarefa["number"]
+    if not prs and marcas & NA_FILA and (espera := da_espera(cliente, numero)):
+        return espera
     for marca, frase in ANDAMENTO.items():
         if marca in marcas:
             return frase
     if prs:
         return "Tem uma entrega aberta que ainda não entrou."
-    numero = tarefa["number"]
     return da_entrega(cliente, tarefa) or da_espera(cliente, numero) or "Ainda não começou."
 
 
