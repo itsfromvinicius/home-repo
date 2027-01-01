@@ -3,8 +3,46 @@ import json
 import re
 
 from scripts.fabrica.entrega import Recusa
+from scripts.fabrica.issue_comum import criterios, tem_secao
 
 REFERENCIA = re.compile(r"[<>\x00-\x1f]|#\d|://|\]\(|github\.com/", re.I)
+MARCA_DO_MAPA = re.compile(r"<!-- spec-do-mapa:(\d+) -->\s*\Z")
+CABECA_DO_MAPA = re.compile(r"# Especificação · (\d+)\n")
+DE_SPEC = re.compile(r"^## (?:Histórias(?: de usuário)?|Decisões de implementação)\s*$", re.M)
+
+
+def comum(spec):
+    corpo = spec.get("body") or ""
+    if MARCA_DO_MAPA.search(corpo) or CABECA_DO_MAPA.match(corpo) or corpo.startswith("Saiu do mapa ["):
+        return False
+    return tem_secao(spec) or not DE_SPEC.search(corpo)
+
+
+def conferir_comum(spec):
+    if any(etiqueta["name"] == "wayfinder:map" for etiqueta in spec["labels"]):
+        raise Recusa("A issue é um mapa. Peça a divisão na spec que saiu dele.")
+    if spec.get("parent_issue_url") or "<!-- tarefa-da-spec:" in (spec.get("body") or ""):
+        raise Recusa("A issue já é filha de outra, e a Fábrica não divide uma tarefa de novo.")
+
+
+def conferir_do_mapa(cliente, spec):
+    corpo = spec.get("body") or ""
+    mapa = MARCA_DO_MAPA.search(corpo) or CABECA_DO_MAPA.match(corpo)
+    if "## Decisões de implementação" not in corpo or not mapa:
+        raise Recusa("A issue não tem o formato de spec de um mapa.")
+    if pai := spec.get("parent_issue_url"):
+        caminho = f"issues/{mapa[1]}"
+        if pai != f"https://api.github.com/repos/{cliente.repositorio}/{caminho}" or not any(
+            r["name"] == "wayfinder:map" for r in cliente.pedir("GET", caminho)["labels"]
+        ):
+            raise Recusa("A spec só pode ser filha do mapa de origem, não de outra spec.")
+
+
+def conferir_forma(cliente, spec):
+    if comum(spec):
+        conferir_comum(spec)
+    else:
+        conferir_do_mapa(cliente, spec)
 
 
 def versao(spec):
@@ -28,6 +66,8 @@ def origem(repo, spec, comentarios):
 
 
 def historias(spec):
+    if comum(spec):
+        return criterios(spec)
     partes = re.split(r"^## Histórias(?: de usuário)?\s*$", spec.get("body") or "", flags=re.MULTILINE)
     if len(partes) != 2:
         raise Recusa("Pode conferir a seção de histórias da spec?")

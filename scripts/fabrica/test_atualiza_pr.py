@@ -1,11 +1,12 @@
 import os
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_pr as pr
-from scripts.fabrica.apoio_atualiza_pr import AGORA, AUTOMATICO, MANUAL, REPO, AtualizaLocal
+from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, MANUAL, REPO, AtualizaLocal
 
 
 class AtualizaTest(AtualizaLocal):
@@ -131,7 +132,7 @@ class AtualizaTest(AtualizaLocal):
         limpa = self.abrir(1)
         conflito = self.abrir(2, "compartilhado.txt", estado="DIRTY")
         self.principal("compartilhado.txt")
-        fila = pr.preparar(self.cliente, AGORA)
+        fila = pr.preparar(self.cliente)
         self.principal("depois.txt")
         self.assertEqual(pr.aplicar(self.cliente, fila, "sintetica"), [])
         pr.despachar_conflitos(self.cliente, fila)
@@ -148,7 +149,7 @@ class AtualizaTest(AtualizaLocal):
     def test_rodada_rele_clean_antes_de_enviar_um_merge_ja_preparado(self):
         head = self.abrir(1, estado="DIRTY")
         self.principal()
-        fila = pr.preparar(self.cliente, AGORA)
+        fila = pr.preparar(self.cliente)
         self.assertEqual(len(fila), 1)
         self.cliente.prs[1]["clean"] = head
         self.assertEqual(pr.aplicar(self.cliente, fila, "sintetica"), [])
@@ -198,6 +199,14 @@ class AtualizaTest(AtualizaLocal):
         with self.assertRaises(arvore.RamoAndou):
             arvore.empurrar((self.url, "ramo-1"), head, novo, "credencial-sintetica")
 
+    def test_push_do_atualizador_leva_a_credencial(self):
+        self.abrir(1, estado="DIRTY")
+        self.principal()
+        with patch.object(arvore, "rodar", wraps=arvore.rodar) as rodar:
+            self.assertEqual(len(self.rodada()), 1)
+        envio = next(c.args for c in rodar.call_args_list if "push" in c.args)
+        self.assertIn(arvore.autorizacao("credencial-sintetica")[1], envio)
+
     def test_push_trava_o_sha_anunciado_depois_da_primeira_leitura(self):
         head = self.abrir(1)
         base = self.principal()
@@ -233,7 +242,7 @@ class AtualizaTest(AtualizaLocal):
             self.assertIsNone(pr.selecionar(self.cliente, 2, MANUAL, False))
         self.cliente.prs[2]["labels"] = []
         self.gh.return_value = '{"login": "publicador"}'
-        fila = pr.preparar(self.cliente, AGORA, conflitos=False)
+        fila = pr.preparar(self.cliente, conflitos=False)
         with patch.object(pr.atualiza_aviso, "ja_comentou", return_value=True):
             enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
         self.assertEqual(enviados, [])
@@ -255,23 +264,13 @@ class AtualizaTest(AtualizaLocal):
         with self.assertRaisesRegex(arvore.Recusa, "marcadores"):
             arvore.conferir(head, base, arvore.merge_limpo(head, base))
 
-    def test_esfria_pelo_commit_nao_pela_atividade_e_etiqueta_pula_espera(self):
-        metadados = self.abrir(1, estado="DIRTY")
-        data = "2026-12-28T11:31:00+00:00"
-        recente = self.abrir(2, data=data, estado="DIRTY")
-        self.abrir(3, "compartilhado.txt", data=data, estado="DIRTY", etiquetas=(pr.ROTULO,))
-        falhou = self.abrir(4, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
-        limite = self.abrir(5, data="2026-12-28T11:30:00+00:00", estado="DIRTY")
+    def test_commit_recem_feito_anda_sem_espera_e_falha_repetida_nao(self):
+        recente = self.abrir(1, data=datetime.now(timezone.utc).isoformat(timespec="seconds"), estado="DIRTY")
+        falhou = self.abrir(2, "compartilhado.txt", estado="DIRTY", etiquetas=(pr.ROTULO,))
         base = self.principal("compartilhado.txt")
-        self.cliente.prs[1]["quando"] = data
-        self.cliente.prs[4]["falhou"] = (falhou, base)
+        self.cliente.prs[2]["falhou"] = (falhou, base)
         with patch("builtins.print") as log:
-            self.assertEqual([plano["numero"] for plano in self.rodada()], [1, 5])
-        self.assertEqual(self.pais(1), [metadados, base])
-        self.assertEqual(self.remoto(2), recente)
-        self.assertEqual(self.remoto(4), falhou)
-        self.assertEqual(self.pais(5), [limite, base])
-        despachos = [c.args[-1] for c in self.gh.call_args_list if c.args[:2] == ("workflow", "run")]
-        self.assertEqual(despachos, ["pr=3"])
-        log.assert_any_call("#2: atualização pulada: o último commit do ramo tem menos de 30 minutos")
-        log.assert_any_call("#4: atualização pulada: a atualização já falhou para este head e esta base")
+            self.assertEqual([plano["numero"] for plano in self.rodada()], [1])
+        self.assertEqual(self.pais(1), [recente, base])
+        self.assertEqual(self.remoto(2), falhou)
+        log.assert_any_call("#2: atualização pulada: a atualização já falhou para este head e esta base")

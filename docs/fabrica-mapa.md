@@ -40,13 +40,13 @@ flowchart TB
   F --> S{"Revisor consertou algo sério, ou falta o fecho ou a prova?"}
   S -- "não" --> G
   S -- "sim" --> R
-  R --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
+  R --> W{"Sobrou achado?"}
+  W -- "não" --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
   T -- "não" --> C["agent:blocked: chief completa o teste"]:::stop
-  T -- "sim, ou só texto, ou conserto" --> W{"Sobrou achado?"}
-  W -- "não: CLEAN, com os commits do revisor no registro" --> G
+  T -- "sim, ou só mudou texto ou teste: CLEAN, com os commits do revisor no registro" --> G
   W -- "sim" --> F2["2º e último conserto do implement-pr, sem nova leitura (Sonnet 5.6)"]:::run
   F2 -- "fechou com a prova pedida" --> G
-  F2 -- "falta a prova ou o fecho" --> C
+  F2 -- "falta a prova ou o fecho, ou o revisor deixou código sem teste" --> C
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -149,13 +149,19 @@ flowchart TB
   M["Teste quebrado na main: abre uma issue de parada"]:::wait --> J
   P -- "sim" --> C["agent:blocked: chief"]:::stop
   P -- "não" --> J{"Essa chave já tem conserto?"}
-  J -- "sim" --> C
+  J -- "sim, aberto" --> E["agent:in-progress + fabrica:espera-conserto, com o número do conserto"]:::wait
+  J -- "sim, entrou na main, e este item esperou por ele" --> O["needs-a-human: o dono é chamado com a causa"]:::dono
+  J -- "sim, fechado, e este item não esperou por ele" --> C
   J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
   L -- "não reproduziu, a main já corrigiu, ou sem resposta em 6 h" --> C
   L -- "check, regra, conserto ou caminho novo" --> N["Issue nova com agent:implement"]:::ok
   L -- "problema maior" --> G["Issue nova com o tamanho: chief"]:::stop
   L -- "decisão do dono" --> D["needs-a-human com a pergunta"]:::dono
-  N --> C
+  N --> E
+  G --> E
+  E -- "a PR do conserto entrou na main" --> V["Volta à fila ou à etapa da PR e segue o caminho normal"]:::ok
+  E -- "o conserto fechou sem entrar" --> L
+  V -- "a mesma falha de novo" --> O
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -163,7 +169,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-A issue que parou fica com o chief até o conserto entrar; ela não volta sozinha à fila. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
+Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 
@@ -175,13 +181,15 @@ flowchart TB
   P["agent:prototype"]:::run --> I["prototype monta o protótipo (Opus 5.6)"]:::run
   B["agent:benchmark"]:::run --> J["benchmark mede (Opus 5.6)"]:::run
   S["agent:spec"]:::run --> Z["spec redige (Opus 5.6)"]:::run
-  T["agent:implement-spec"]:::run --> W["tickets divide o documento em tarefas (modelo padrão do Claude Code)"]:::run
+  T["agent:implement-spec"]:::run --> W["tickets divide o documento ou a issue comum em tarefas (Opus 5.6)"]:::run
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+`agent:implement-spec` aceita a spec nascida de um mapa e a issue comum do dono ou da conta da Fábrica, com pedido e critérios de pronto. Nos dois casos o dono confirma a versão antes. Na issue comum, se falta decisão, a Fábrica pergunta nela e põe `needs-a-human`. Ver [a divisão](agents/divisao-da-spec.md).
 
 Sem cota do modelo, a etapa espera em `agent:explore-queued`, `agent:triage-queued`, `agent:research-queued`, `agent:prototype-queued` ou `agent:benchmark-queued`. Se falhar por outro motivo, fica `agent:blocked` para o chief.
 
@@ -204,7 +212,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-Ramo de fora da Fábrica espera 30 minutos sem commit antes da atualização.
+PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
 
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
@@ -255,7 +263,7 @@ flowchart TB
 | `agent-prototype` | Monta o protótipo | Opus 5.6 |
 | `agent-benchmark` | Mede | Opus 5.6 |
 | `agent-spec` | Redige a spec | Opus 5.6 |
-| `agent-tickets` | Divide a spec em tickets | modelo padrão do Claude Code |
+| `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
 | `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
 | `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |

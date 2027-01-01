@@ -69,7 +69,8 @@ def historico(eventos, pode_pedir):
 
 
 def pendentes(prs):
-    return sum(bool(etiquetas(pr) & TRABALHO_DE_PR) for pr in prs)
+    marcas = map(etiquetas, prs)
+    return sum(bool(m & TRABALHO_DE_PR) and estado.ESPERA_CONSERTO not in m for m in marcas)
 
 
 def a_espera_de_execucao(prs, conserto_ligado):

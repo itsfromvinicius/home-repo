@@ -294,7 +294,8 @@ class Divisao(unittest.TestCase):
         self.assertNotIn("blindar.sh", modelo)
         self.assertIn("working-directory: ${{ runner.temp }}", modelo)
         self.assertIn(
-            "run: claude -p --tools '' --strict-mcp-config --no-session-persistence < pedido.txt > resposta.json\n",
+            "run: claude -p --model claude-opus-5-6 --tools '' --strict-mcp-config"
+            " --no-session-persistence < pedido.txt > resposta.json\n",
             modelo,
         )
 
