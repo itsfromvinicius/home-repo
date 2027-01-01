@@ -112,6 +112,14 @@ class Entradas(unittest.TestCase):
                 self.assertEqual(caminhos_do_repo.ler_lista(json.dumps([entrada])), caminhos_do_repo.TUDO)
         self.assertTrue(caminhos_do_repo.casa("qualquer/coisa", caminhos_do_repo.TUDO))
 
+    def test_trecho_vazio_ou_de_pontos_torna_a_lista_ilegivel(self):
+        for entrada in ("/", "//", "conexao//", "a//b", "a/../b/", "a/./b", "..", "a/..", "**/.."):
+            with self.subTest(entrada=entrada):
+                self.assertEqual(caminhos_do_repo.ler_lista(json.dumps([entrada])), caminhos_do_repo.TUDO)
+        for entrada in (".github/", ".env", "a..b/c", "a/b/", "**/.env"):
+            with self.subTest(entrada=entrada):
+                self.assertEqual(caminhos_do_repo.ler_lista(json.dumps([entrada])), (entrada,))
+
 
 class Leitura(unittest.TestCase):
     def test_resposta_que_nao_e_um_arquivo_em_base64_nao_se_le(self):

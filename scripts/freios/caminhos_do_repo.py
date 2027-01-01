@@ -17,7 +17,8 @@ def _entrada_vale(entrada):
     resto = entrada.removeprefix(EM_QUALQUER_PASTA)
     if resto != entrada and "/" in resto:
         return False
-    return bool(resto) and not resto.startswith(("/", "./")) and not set(resto) & set("*?\\")
+    trechos = resto.removesuffix("/").split("/")
+    return not {"", ".", ".."} & set(trechos) and not set(resto) & set("*?\\")
 
 
 def ler_lista(texto):
