@@ -18,7 +18,12 @@ MEDIR_OPCOES = """() => ({
     pagina: document.documentElement.scrollWidth,
     botoes: [...document.querySelectorAll('.opcao')].map((botao) => {
         const caixa = botao.getBoundingClientRect();
-        return { esquerda: caixa.left, direita: caixa.right, caixa: botao.clientWidth, conteudo: botao.scrollWidth };
+        return {
+            esquerda: caixa.left,
+            direita: caixa.right,
+            largura_visivel: botao.clientWidth,
+            largura_do_conteudo: botao.scrollWidth,
+        };
     }),
 })"""
 CAMPO_DA_CONVERSA = (
@@ -27,27 +32,34 @@ CAMPO_DA_CONVERSA = (
 
 
 @unittest.skipUnless(sync_playwright and os.path.isdir(NAVEGADORES), "playwright não está instalado")
-class TeclasDuranteATroca(DecisoesCase):
+class NavegadorCase(DecisoesCase):
+    motor = "chromium"
+
     def setUp(self):
         super().setUp()
         with socket.socket() as livre:
             livre.bind(("127.0.0.1", 0))
             porta = livre.getsockname()[1]
-        casa = "http://127.0.0.1:%d" % porta
-        servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [casa])
+        self.casa = "http://127.0.0.1:%d" % porta
+        servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [self.casa])
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
-        self.primeira, self.segunda = self.perguntar("Primeira?"), self.perguntar("Segunda?")
         ambiente = mock.patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=NAVEGADORES)
         ambiente.start()
         self.addCleanup(ambiente.stop)
-        motor = sync_playwright().start()
-        self.addCleanup(motor.stop)
-        navegador = motor.chromium.launch()
-        self.addCleanup(navegador.close)
-        self.tela = navegador.new_page(viewport=dict(width=1280, height=800))
-        self.tela.goto(casa)
+        playwright = sync_playwright().start()
+        self.addCleanup(playwright.stop)
+        self.navegador = getattr(playwright, self.motor).launch()
+        self.addCleanup(self.navegador.close)
+
+
+class TeclasDuranteATroca(NavegadorCase):
+    def setUp(self):
+        super().setUp()
+        self.primeira, self.segunda = self.perguntar("Primeira?"), self.perguntar("Segunda?")
+        self.tela = self.navegador.new_page(viewport=dict(width=1280, height=800))
+        self.tela.goto(self.casa)
         self.tela.get_by_role("heading", name="Primeira?").wait_for(timeout=ESPERA_MS)
         self.tela.wait_for_timeout(500)
 
@@ -119,28 +131,10 @@ class TeclasDuranteATroca(DecisoesCase):
         self.assertEqual(self.tela.get_attribute("#anotar", "aria-pressed"), "true")
 
 
-@unittest.skipUnless(sync_playwright and os.path.isdir(NAVEGADORES), "playwright não está instalado")
-class LinkCompridoNoMotivo(DecisoesCase):
-    def setUp(self):
-        super().setUp()
-        with socket.socket() as livre:
-            livre.bind(("127.0.0.1", 0))
-            porta = livre.getsockname()[1]
-        self.casa = "http://127.0.0.1:%d" % porta
-        servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [self.casa])
-        threading.Thread(target=servidor.serve_forever, daemon=True).start()
-        self.addCleanup(servidor.server_close)
-        self.addCleanup(servidor.shutdown)
-        self.perguntar(motivo=MOTIVO_COM_LINK)
-        ambiente = mock.patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=NAVEGADORES)
-        ambiente.start()
-        self.addCleanup(ambiente.stop)
-        motor = sync_playwright().start()
-        self.addCleanup(motor.stop)
-        self.navegador = motor.webkit.launch()
-        self.addCleanup(self.navegador.close)
+class LinkCompridoNoMotivo(NavegadorCase):
+    motor = "webkit"
 
-    def test_a_pagina_cabe_na_tela_e_os_botoes_ficam_inteiros(self):
+    def conferir_larguras(self):
         for largura, altura, celular in ((320, 640, True), (390, 844, True), (1366, 768, False)):
             with self.subTest(largura=largura):
                 tela = self.navegador.new_page(
@@ -155,8 +149,17 @@ class LinkCompridoNoMotivo(DecisoesCase):
                 for botao in medidas["botoes"]:
                     self.assertGreaterEqual(botao["esquerda"], 0)
                     self.assertLessEqual(botao["direita"], largura)
-                    self.assertLessEqual(botao["conteudo"], botao["caixa"])
+                    self.assertLessEqual(botao["largura_do_conteudo"], botao["largura_visivel"])
                 tela.close()
+
+    def test_a_pagina_cabe_na_tela_e_os_botoes_ficam_inteiros(self):
+        self.perguntar(motivo=MOTIVO_COM_LINK)
+        self.conferir_larguras()
+
+    def test_comparando_textos_os_botoes_lado_a_lado_ficam_inteiros(self):
+        opcoes = [dict(nome="Sim", texto="Segue agora."), dict(nome="Não", texto="Fica parada.")]
+        self.perguntar(motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None)
+        self.conferir_larguras()
 
 
 if __name__ == "__main__":
