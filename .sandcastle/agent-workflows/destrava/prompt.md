@@ -18,6 +18,10 @@ diagnosis or its answer.
 
 Prove the cause with a log line, a file and line, or a commit.
 
+## Prevention, in both modes
+
+Every answer says in `prevencao` how to keep this from happening again.
+
 ## Modo `investigar`
 
 Read .agents/skills/diagnosing-bugs/SKILL.md and follow it. Compare log.txt with
@@ -57,6 +61,13 @@ Reading is enough. Pick one `destino`, never `investigado`:
 - `pessoa`: only the owner can decide. Ask one question and recommend an answer.
 - `parar`: no run can finish it now, or you could not prove the cause. Say in `proximo`
   what is missing, such as another pull request or a file the factory cannot push.
+
+With `retomar`, `resolvido` or `pessoa`, also name the cause: `chave`, `titulo` and
+`destinos` (`check`, `regra`, `conserto` or `caminho`). A new cause becomes an issue that
+implements your `prevencao`, so name files and functions there. When an issue in the
+factory already covers the cause, reuse its `chave`. With `retomar`, set `depende` to
+`sim` only when the next run cannot finish before that prevention is on the default
+branch; otherwise `nao`.
 
 The owner decides only money, publishing, secrets, permissions, an action that cannot
 be undone, the merge rules, a new exception in `scripts/freios/excecoes.json`, a

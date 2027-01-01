@@ -42,6 +42,13 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
+  When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
+  `Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
+  `Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
+  `Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+  `Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
+  `Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
+  Any other reason takes no field.
 - When the ticket has an `Onde:` line, first check that the defect still
   exists on main. If main already has the fix, commit nothing. Run the test that proves it and
   add two plain lines to that final answer: `Já resolvido: <commit>` with the commit

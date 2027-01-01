@@ -64,7 +64,16 @@ rules (what may enter main, who approves it, which checks it needs), what
 `scripts/freios/excecoes.json`, a changed number in `scripts/freios/limites.json`, an
 unrequested skill), or a real product choice users would notice. When a finding needs one of those, or depends on code that is not in this
 repository's `{{BASE_REF}}`, do not invent a way around it. If nothing else is left
-to fix, make no commit: the factory then stops and calls a person.
+to fix, make no commit and say why in /tmp/pr-reply.md. The factory reads the reason from a
+fixed field there:
+
+When one of these is the reason, also write the fixed field, alone on its own line, exactly once:
+`Sem commit: outra-pr #<number>` when the code you need is in another open pull request;
+`Sem commit: pasta-so-leitura` when a folder you need refuses writes even to Edit and Write;
+`Sem commit: falta-decisao` when only the owner can decide, followed by the lines
+`Área: <dinheiro, publicação, segredo, permissão, ação sem volta, regra de mescla, skill novo or produto>`,
+`Pergunta: <one question in Portuguese?>` and `Recomendo: <your recommendation>`.
+Any other reason takes no field.
 
 Write /tmp/pr-reply.md. The factory reads one line per finding, with the number
 the verdict gave it, in exactly one of these forms:

@@ -11,17 +11,21 @@ const destinations = ["check", "regra", "conserto", "caminho", "maior", "dono"] 
 
 type Laudo = { destino: string; destinos?: readonly string[] };
 
+const named = (laudo: Laudo) => laudo.destino !== "parar";
+const investigated = (laudo: Laudo) => laudo.destino === "investigado";
+
 const goesWith = {
   commit: (laudo: Laudo) => laudo.destino === "resolvido",
   teste: (laudo: Laudo) => laudo.destino === "resolvido",
   area: (laudo: Laudo) => asks(laudo),
   pergunta: (laudo: Laudo) => asks(laudo),
   recomendacao: (laudo: Laudo) => asks(laudo),
-  destinos: (laudo: Laudo) => laudo.destino === "investigado",
-  titulo: (laudo: Laudo) => laudo.destino === "investigado",
-  comando: (laudo: Laudo) => laudo.destino === "investigado",
-  trecho: (laudo: Laudo) => laudo.destino === "investigado",
-  chave: (laudo: Laudo) => laudo.destino === "investigado",
+  destinos: named,
+  titulo: named,
+  comando: investigated,
+  trecho: investigated,
+  chave: named,
+  depende: (laudo: Laudo) => laudo.destino === "retomar",
   tamanho: (laudo: Laudo) => laudo.destinos?.includes("maior") ?? false,
 } as const;
 
@@ -33,6 +37,7 @@ export const laudoSchema = z
     causa: text.describe("Why the run failed or ended without a commit, in plain Portuguese."),
     prova: text.describe("The log line, file and line, or commit that show it. With parar, what you tried."),
     proximo: text.describe("What must be done differently, or the proposed fix and its test, in Portuguese."),
+    prevencao: text.describe("How to keep this from happening again, in Portuguese."),
     commit: z
       .string()
       .regex(/^[0-9a-f]{8,40}$/)
@@ -56,24 +61,29 @@ export const laudoSchema = z
       .array(z.enum(destinations))
       .refine((list) => list.some((item) => item !== "dono"), "Use pessoa when only the owner can act.")
       .optional()
-      .describe("investigado only: one or more destinations."),
+      .describe("Every destino but parar: where the prevention goes."),
     titulo: z
       .string()
       .regex(/^[^\n]*\S[^\n]*$/)
       .max(100)
       .refine(isPublic, onlyPublic)
       .optional()
-      .describe("investigado only: the title of the new issue, in Portuguese."),
+      .describe("Every destino but parar: the title of the prevention issue, in Portuguese."),
     comando: text.optional().describe("investigado only: the one command that reproduces the failure."),
     trecho: text.optional().describe("investigado only: the few log lines of the failure, without private data."),
     chave: z
       .string()
       .regex(/^[a-z0-9-]{3,80}$/)
       .optional()
-      .describe("investigado only: short name of the root cause; reuse the one in consertos.md when it is the same."),
+      .describe("Every destino but parar: short name of the root cause; reuse an existing one when it is the same."),
+    depende: z.enum(["sim", "nao"]).optional().describe("retomar only: whether the next run waits for the prevention."),
     tamanho: text.optional().describe("investigado with maior only: how big the problem is."),
   })
   .superRefine((laudo, context) => {
+    const onlyInvestigation = laudo.destinos?.some((item) => item === "maior" || item === "dono");
+    if (!investigated(laudo) && onlyInvestigation) {
+      context.addIssue({ code: "custom", path: ["destinos"], message: "maior and dono are investigado only." });
+    }
     for (const [field, applies] of Object.entries(goesWith)) {
       if (applies(laudo) !== (laudo[field as keyof typeof goesWith] !== undefined)) {
         context.addIssue({

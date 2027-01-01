@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { laudoSchema } from "./laudo-schema";
 
-const comum = { causa: "Faltou o arquivo.", prova: "linha 3", proximo: "Crie o arquivo." };
-const pessoa = { ...comum, destino: "pessoa", area: "dinheiro", pergunta: "Pago?", recomendacao: "Não." };
-const resolvido = { ...comum, destino: "resolvido", commit: "a".repeat(40), teste: "scripts.fabrica.test_x" };
+const comum = { causa: "Faltou o arquivo.", prova: "linha 3", proximo: "Crie o arquivo.", prevencao: "Nomear." };
+const causa = { chave: "falta-arquivo", titulo: "Nomear o arquivo", destinos: ["regra"] };
+const nomeado = { ...comum, ...causa };
+const pessoa = { ...nomeado, destino: "pessoa", area: "dinheiro", pergunta: "Pago?", recomendacao: "Não." };
+const resolvido = { ...nomeado, destino: "resolvido", commit: "a".repeat(40), teste: "scripts.fabrica.test_x" };
+const retomar = { ...nomeado, destino: "retomar", depende: "nao" };
 const aceita = (laudo: object) => laudoSchema.safeParse(laudo).success;
 
 describe("laudo", () => {
   it("accepts the four decisions with their own fields", () => {
-    const simples = ["retomar", "parar"].map((destino) => ({ ...comum, destino }));
-    expect([...simples, pessoa, resolvido].map(aceita)).toEqual([true, true, true, true]);
+    const parar = { ...comum, destino: "parar" };
+    expect([retomar, parar, pessoa, resolvido].map(aceita)).toEqual([true, true, true, true]);
   });
 
   const feito = {
@@ -78,6 +81,20 @@ describe("laudo", () => {
     expect(error?.issues).toMatchObject([
       { code: "custom", path: ["area"], message: "area does not fit destino pessoa and its destinos." },
     ]);
+  });
+});
+
+describe("retry", () => {
+  it.each([
+    { prevencao: undefined },
+    { chave: undefined },
+    { depende: undefined },
+    { depende: "talvez" },
+    { destinos: ["maior"] },
+    { destinos: ["regra", "dono"] },
+    { comando: "x" },
+  ])("refuses the retry with %o", (mudanca) => {
+    expect(aceita({ ...retomar, ...mudanca })).toBe(false);
   });
 });
 

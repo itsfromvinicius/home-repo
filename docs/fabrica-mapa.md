@@ -98,7 +98,13 @@ flowchart TB
   R -- "a main já tem o conserto" --> T["Testa na main e fecha a issue"]:::ok
   R -- "rede, tempo ou máquina" --> V["agent:queued, com hora se precisar"]:::wait
   R -- "cota do modelo" --> V
-  R -- "sem commit" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
+  R -- "sem commit" --> M{"O campo Sem commit se confirma?"}
+  M -- "outra PR" --> E["Sai da vaga e espera a PR"]:::wait
+  E -- "entrou" --> V
+  E -- "fechou sem entrar" --> L
+  M -- "pasta só para leitura: abre conserto" --> V
+  M -- "falta decisão" --> N
+  M -- "sem campo ou não se confirma" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
   R -- "decisão do dono" --> N["needs-a-human"]:::dono
   R -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   R -- "limite ou impedimento" --> C["agent:blocked: chief"]:::stop
