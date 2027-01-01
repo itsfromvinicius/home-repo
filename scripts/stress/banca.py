@@ -19,6 +19,26 @@ CASOS = (
     "voltar-no-meio",
 )
 ENORME = "palavra-sem-fim-" * 60
+TEXTOS_CORTADOS = """(largura) => {
+  const textos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const cortados = [];
+  const deProposito = (peca) => {
+    for (let p = peca; p; p = p.parentElement) {
+      const estilo = getComputedStyle(p);
+      if (estilo.textOverflow === "ellipsis" || /auto|scroll/.test(estilo.overflowX)) return true;
+    }
+    return false;
+  };
+  while (textos.nextNode()) {
+    const texto = textos.currentNode;
+    if (!texto.data.trim() || !texto.parentElement.checkVisibility()) continue;
+    const faixa = document.createRange();
+    faixa.selectNodeContents(texto);
+    if (faixa.getBoundingClientRect().right > largura + 1 && !deProposito(texto.parentElement))
+      cortados.push(texto.data.trim().slice(0, 60));
+  }
+  return cortados;
+}"""
 
 
 class Banca(DecisoesCase):
@@ -125,6 +145,8 @@ class Banca(DecisoesCase):
         self.fotografar()
         largura = self.tela.evaluate("document.documentElement.scrollWidth")
         self.assertLessEqual(largura, self.largura, f"a página mede {largura} px numa tela de {self.largura} px")
+        cortados = self.tela.evaluate(TEXTOS_CORTADOS, self.largura)
+        self.assertEqual(cortados, [], "texto cortado na borda direita da tela")
 
     def ver(self, texto):
         self.tela.get_by_text(texto).first.wait_for()

@@ -9,7 +9,10 @@ ATALHO = '.numero-pronto[href="#pronto"]'
 
 
 class Volta(banca.Banca):
-    defeitos = {"largura": ("volta.css", "\n.pedido, li { white-space: nowrap; }\n")}
+    defeitos = {
+        "largura": ("volta.css", "\n.pedido, li { white-space: nowrap; }\n"),
+        "corte": ("volta.css", "\n.pedido, li { white-space: nowrap; }\nmain { overflow: hidden; }\n"),
+    }
 
     def entrar(self, textos, pedido=PEDIDO):
         lido = datetime.datetime.now().astimezone().isoformat()

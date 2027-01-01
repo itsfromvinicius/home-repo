@@ -1,4 +1,5 @@
 import io
+import itertools
 import json
 import os
 import re
@@ -131,6 +132,17 @@ class SemNavegador(DecisoesCase):
             reais = painel_da_volta.resumo(None)
         self.assertEqual(set(dados), {*reais, "lido_em"})
 
+    def test_texto_cortado_reprova_mesmo_sem_a_pagina_alargar(self):
+        caso = tela_falsa(volta.Volta, "texto-enorme")
+        for cortados in ([], ["palavra-sem-fim"]):
+            caso.tela.evaluate.side_effect = lambda codigo, *_, c=cortados: 390 if "scrollWidth" in codigo else c
+            with self.subTest(cortados):
+                if not cortados:
+                    caso.conferir_tela()
+                    continue
+                with self.assertRaisesRegex(AssertionError, "texto cortado"):
+                    caso.conferir_tela()
+
     def test_so_vale_o_aviso_de_que_a_resposta_nao_saiu(self):
         codigo = f"globalThis.document = {{body: {{innerText: process.argv[1]}}}}; console.log(({decisoes.AVISO})())"
         avisos = {"Sem conexão. O que você tocar fica guardado aqui.": "false", "Sim NÃO enviada": "true"}
@@ -177,9 +189,9 @@ class Navegador(unittest.TestCase):
         self.quebra("clique duplo na opção", "decisoes", "--caso", "clique-duplo", "--plantar", "clique-duplo")
 
     def test_texto_que_estoura_390(self):
-        for tela in ("decisoes", "volta"):
-            with self.subTest(tela):
-                self.quebra("texto enorme na tela", tela, "--caso", "texto-enorme", "--plantar", "largura")
+        for tela, defeito in itertools.product(("decisoes", "volta"), ("largura", "corte")):
+            with self.subTest(tela=tela, defeito=defeito):
+                self.quebra("texto enorme na tela", tela, "--caso", "texto-enorme", "--plantar", defeito)
 
     def test_falha_de_rede_sem_aviso(self):
         self.quebra("aviso de rede caída", "decisoes", "--caso", "rede-caida", "--plantar", "rede")

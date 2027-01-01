@@ -11,6 +11,7 @@ class Decisoes(banca.Banca):
     defeitos = {
         "clique-duplo": ("pagina.js", "\nlivre = () => true;\nocupar = () => {};\n"),
         "largura": ("estilo.css", "\nh1 { white-space: nowrap; }\n"),
+        "corte": ("estilo.css", "\nh1 { white-space: nowrap; }\nmain { overflow: hidden; }\n"),
         "rede": ("pagina.js", '\nresponder = async () => { fetch("/api/responder").catch(() => {}); };\n'),
     }
 
