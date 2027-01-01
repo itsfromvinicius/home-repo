@@ -95,7 +95,7 @@ def do_recibo(comentarios):
     causas = [unquote(campos[1]) for campos, _ in recibo.lidos(comentarios)]
     if not causas:
         return None
-    return DAS_CAUSAS.get(causas[-1]), causas[-1] in CAUSAS_DO_DONO
+    return DAS_CAUSAS.get(causas[-1]), True if causas[-1] in CAUSAS_DO_DONO else None
 
 
 def explicacao(cliente, numero, prs):
@@ -107,10 +107,10 @@ def explicacao(cliente, numero, prs):
 
 
 def parada(cliente, numero, prs, marcas):
-    achado = explicacao(cliente, numero, prs)
-    if not achado or not achado[0]:
-        return DESCONHECIDO, "needs-a-human" in marcas or bool(achado and achado[1])
-    return achado
+    frase, do_dono = explicacao(cliente, numero, prs) or (None, None)
+    if not frase or do_dono is None:
+        do_dono = "needs-a-human" in marcas or bool(do_dono)
+    return frase or DESCONHECIDO, do_dono
 
 
 def da_espera(cliente, numero):

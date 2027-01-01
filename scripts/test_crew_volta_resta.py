@@ -61,6 +61,9 @@ class NaoTerminou(VoltaCase):
         self.gh.parar(11, "agent:blocked")
         self.gh.recibo(11, "tempo esgotado")
         self.confere("Servidor que se atualiza", "O tempo da tentativa acabou.", NAO_PRECISA)
+        self.gh.parar(11, "needs-a-human")
+        self.confere("Servidor que se atualiza", "O tempo da tentativa acabou.", PRECISA)
+        self.gh.parar(11, "agent:blocked")
         self.gh.recibo(11, "aprovação do dono pendente")
         self.confere("Servidor que se atualiza", "Falta a sua aprovação.", PRECISA)
 
