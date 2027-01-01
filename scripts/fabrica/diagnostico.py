@@ -163,6 +163,7 @@ def defeito(execucao, textos):
     for chave, padrao in (
         ("modulo-ausente", r"^\S*python3?: (Error while finding module|No module named) .*scripts\."),
         ("registro-nao-publicado", r"^##\[error\]o registrador não confirmou a publicação"),
+        ("registro-recusado", r"^##\[error\]o registrador não aceitou os achados"),
     ):
         if prova := achar(textos, padrao):
             return Diagnostico(DEFEITO, chave, prova)
