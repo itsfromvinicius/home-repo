@@ -92,7 +92,8 @@ function join_in_clean_job(repo: string) {
 test("the agent only edits and the clean job commits the merge", async (t) => {
   const { base, head, repo, output } = setup(t, "work.txt");
   cpSync(repo, join(repo, "../copy"), { recursive: true });
-  await updateBranch(async (folder) => {
+  await updateBranch(async (folder, adjustable) => {
+    assert.deepEqual(adjustable, []);
     writeFileSync(join(folder, "pr", "work.txt"), "work\nmain\n");
     return "Both changes were kept.";
   });

@@ -24,7 +24,7 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
-async function resolveWithAgent(cwd: string): Promise<string> {
+async function resolveWithAgent(cwd: string, adjustable: string[]): Promise<string> {
   const { z } = await import("zod");
   const sandcastle = await import("@ai-hero/sandcastle");
   const { noSandbox } = await import("@ai-hero/sandcastle/sandboxes/no-sandbox");
@@ -38,7 +38,12 @@ async function resolveWithAgent(cwd: string): Promise<string> {
     sandbox: noSandbox(),
     logging: { type: "stdout" },
     promptFile: path.join(import.meta.dirname, "prompt.md"),
-    promptArgs: { PR_NUMBER, BRANCH: required("BRANCH"), BASE_REF: required("BASE_REF") },
+    promptArgs: {
+      PR_NUMBER,
+      BRANCH: required("BRANCH"),
+      BASE_REF: required("BASE_REF"),
+      AJUSTAVEIS: adjustable.map((file) => JSON.stringify(file)).join("\n") || "(none)",
+    },
     output: sandcastle.Output.object({
       tag: "output",
       schema: z.object({
@@ -61,11 +66,11 @@ export function withQuestion({ comment, question }: { comment: string; question?
 
 export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
   const state = tree("preparar");
-  const plan = JSON.parse(state) as { pasta_do_agente: string } | null;
+  const plan = JSON.parse(state) as { pasta_do_agente: string; ajustaveis: string[] } | null;
   if (!plan) {
     return;
   }
-  const comment = await resolve(plan.pasta_do_agente);
+  const comment = await resolve(plan.pasta_do_agente, plan.ajustaveis);
   write("comment.md", comment);
   if (comment.startsWith(PRODUCT_QUESTION)) {
     write("should_push.txt", "false");
