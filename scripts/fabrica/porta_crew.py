@@ -91,6 +91,7 @@ PESSOA = {
     "retomada_auto": "decide retomada e gasto",
     "revisor_auto": "abre revisor",
     "servico": "controla processos do chief",
+    "sim": "grava o sim do dono",
     "slide": "confere aprovação de publicação",
     "suite": "controla permissão para executar testes",
     "triagem_pedido": "autoriza abertura de tarefa",

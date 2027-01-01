@@ -78,7 +78,7 @@ GUARDAM_SEGREDO = (
 )
 VETOS = {
     "a Fábrica, os workflows, os freios e as travas": re.compile(
-        r"(\.github|\.sandcastle|\.githooks|scripts/(fabrica|freios))/|\.pi/extensions/(lib/chief-trava|crew-trava|crew-aprovacao)\.ts$|scripts/crew_mesclar\.py$"
+        r"(\.github|\.sandcastle|\.githooks|scripts/(fabrica|freios))/|\.pi/extensions/(lib/chief-trava|crew-trava|crew-aprovacao)\.ts$|scripts/crew_(mesclar|sim)\.py$"
     ),
     "segredo e login": re.compile(
         "|".join([r"(.*/)?\.env(\..+)?$", *(f"{re.escape(nome)}$" for nome in GUARDAM_SEGREDO)])

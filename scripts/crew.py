@@ -9,9 +9,10 @@ chief's pane inside Herdr.
   python scripts/crew.py spawn <repo> <task> --type implement --request "..." --done "..."
   python scripts/crew.py spawn <repo> <task> --host vps ...   (the worker runs on that ssh host: scripts/crew_remote.py)
   python scripts/crew.py fila            (the Tarefas waiting for Folga; spawn queues a Tarefa instead of failing)
-  python scripts/crew.py pesado [--prioridade dono] -- <command>   (a heavy run: waits for room by itself, then runs capped in memory)
-  python scripts/crew.py avise --nome "what" -- <command>   (the chief never waits: runs in the background and a notice arrives when it ends)
-  python scripts/crew.py mesclar PerpetualMiner#1205 <sha>   (the vigia merges it when every check is green, and tells the chief)
+  python scripts/crew.py pesado [--prioridade dono] -- <command>   (heavy run: waits for room, memory capped)
+  python scripts/crew.py avise --nome "what" -- <command>   (background run; a notice arrives when it ends)
+  python scripts/crew.py mesclar PerpetualMiner#1205 <sha>   (the vigia merges on green)
+  python scripts/crew.py sim <PR> "fala"   (owner's yes; the Factory merges)
   python scripts/crew.py pronto --pr 582   (a worker asks for review: refuses with files left out, an old head or a red CI)
   python scripts/crew.py ask "question" --recommend "..." --para chief|dono   (a worker asks the chief or the owner)
   python scripts/crew.py answer D3 "the owner's answer"   (P3: the chief answers)
@@ -933,7 +934,7 @@ def main():
         module("crew_quadro"), module("crew_etapas"), module("crew_retomada"), module("crew_drill"), module("crew_fila"),
         module("crew_rascunhos"), module("crew_pesado"), module("crew_avise"), module("crew_mesclar"), module("crew_medidor"),
         module("crew_pronto"), module("crew_passar"), module("crew_maquinas"), module("crew_frota"), module("crew_doctor"),
-        module("crew_metricas"), module("crew_log"), module("crew_migrar"), module("crew_intencoes"),
+        module("crew_metricas"), module("crew_log"), module("crew_migrar"), module("crew_intencoes"), module("crew_sim"),
     ):
         modulo.registrar(sub)
     s = sub.add_parser("ask", help="a worker asks the chief (default) or records a decision for the owner (--para dono), and keeps working")

@@ -90,6 +90,7 @@ class Pr:
     cartao_desde: Optional[str] = None
     etiquetas: set = field(default_factory=set)
     prova: Optional[str] = None
+    herdado: Optional[str] = None
 
 
 @dataclass
@@ -289,7 +290,8 @@ def prova_depois_de_entrar(corpo):
 
 
 def falta_da_prova_no_head(pr):
-    return None if pr.prova else falta_da_prova(pr.corpo, pr.head)
+    falta = None if pr.prova else falta_da_prova(pr.corpo, pr.head)
+    return falta if falta and (not pr.herdado or falta_da_prova(pr.corpo, pr.herdado)) else None
 
 
 def falta_da_prova(corpo, head):

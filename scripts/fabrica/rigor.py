@@ -40,6 +40,7 @@ TRAVAS = (
     "scripts/fabrica/sino.py",
     "scripts/fabrica/cercar.py",
     "scripts/fabrica/leitor_de_fluxo.sh",
+    "scripts/crew_sim.py",
     ".claude/",
     *CONFIG_DOS_AGENTES,
 )

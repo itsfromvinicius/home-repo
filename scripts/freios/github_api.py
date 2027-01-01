@@ -1,11 +1,12 @@
 import http.client
 import json
+import os
 import shutil
 import subprocess
 import urllib.error
 import urllib.request
 
-from scripts.freios import prova_da_fabrica
+from scripts.freios import prova_da_fabrica, sim_herdado
 
 QUEM_REGISTRA = ("OWNER", "MEMBER", "COLLABORATOR")
 POR_PAGINA = 100
@@ -140,4 +141,8 @@ def ler_pr(cliente, numero):
         "criada": pr.get("created_at"),
         "base": (pr.get("base") or {}).get("ref"),
     }
-    return dict(dados, prova=ler_prova(cliente, numero, dados))
+    dados = sim_herdado.herdar(os.environ.get("GITHUB_WORKSPACE") or ".", numero, dados)
+    prova = ler_prova(cliente, numero, dados)
+    if not prova and "herdado" in dados:
+        prova = ler_prova(cliente, numero, dict(dados, head=dados["herdado"]))
+    return dict(dados, prova=prova)

@@ -75,6 +75,7 @@ GRAVES = (
     ".pi/extensions/crew-aprovacao",
     "scripts/crew_mesclar",
     "scripts/crew_porta",
+    "scripts/crew_sim.py",
     ".agents/skills/buy-domain/",
     ".agents/skills/aapanel/",
     "config/logins.json",

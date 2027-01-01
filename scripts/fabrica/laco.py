@@ -84,4 +84,5 @@ def checks(cliente, head):
 
 
 def assinatura(registros):
-    return [(r, r.quando, getattr(r, "revisao_do_dono", None), getattr(r, "commit_id", "")) for r in registros]
+    lidos = (r for r in registros if not getattr(r, "herdado", False))
+    return [(r, r.quando, getattr(r, "revisao_do_dono", None), getattr(r, "commit_id", "")) for r in lidos]
