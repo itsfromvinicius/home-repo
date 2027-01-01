@@ -5,11 +5,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import atualiza_aviso, estado, historico_paradas, prova_do_revisor, ultima_revisao
+from scripts.fabrica import atualiza_aviso, conserto, estado, historico_paradas, prova_do_revisor, ultima_revisao
 from scripts.fabrica import registro_do_revisor as registro
 from scripts.fabrica import test_registro_do_revisor as base
 from scripts.fabrica import test_rigor as rigor_base
 from scripts.fabrica.entrega import git
+from scripts.freios.github_api import corpos_em_ordem
 
 HEAD, OUTRO = base.HEAD, base.OUTRO
 COMMITS = ["1" * 40, OUTRO]
@@ -89,6 +90,7 @@ class Sequencia1518(unittest.TestCase):
         self.sem_prova = [OUTRO]
         self.rodar(left=OUTRO)
         self.assertIn("sem teste que falhe", ultima_revisao.segunda_pedida(self.publicados[0]))
+        self.assertEqual([], ultima_revisao.sem_teste_na_segunda(self.publicados[0]))
         self.publicados, self.sem_prova = [], []
         self.parecer["fixed"] = []
         self.marcadas.append(OUTRO)
@@ -105,6 +107,60 @@ class Sequencia1518(unittest.TestCase):
         self.assertIn("sem teste que falhe sem ele", dados["body"])
         self.assertIn("1" * 40, dados["body"])
         self.assertIn(mock.call("pr", "edit", "12", "--add-label", "agent:blocked"), self.gh.call_args_list)
+
+    def test_achado_com_codigo_sem_prova_na_segunda_vai_ao_conserto_e_nao_libera(self):
+        self.com_achado()
+        self.marcadas.append(OUTRO)
+        self.sem_prova = ["1" * 40]
+        self.rodar(left=OUTRO)
+        self.assertEqual([], self.bloqueios)
+        (publicado,) = self.publicados
+        self.assertIn(f"Veredito: FINDINGS\nHead: {OUTRO}\n", publicado)
+        self.assertNotIn(ultima_revisao.PEDE_SEGUNDA, publicado)
+        self.assertEqual("", self.consertar(publicado))
+        ((_, dados),) = self.bloqueios
+        self.assertIn("sem teste que falhe sem ele", dados["body"])
+        self.assertIn("1" * 40, dados["body"])
+        self.assertIn(mock.call("pr", "edit", "12", "--add-label", "agent:blocked"), self.gh.call_args_list)
+
+    def test_achado_aberto_no_ultimo_conserto_tambem_bloqueia_pelo_codigo_sem_prova(self):
+        self.com_achado()
+        self.marcadas.append(OUTRO)
+        self.sem_prova = ["1" * 40]
+        self.rodar(left=OUTRO)
+        self.assertEqual("", self.consertar(self.publicados[0], "- Achado 1: recusado"))
+        aberto, parada = [dados["body"] for _, dados in self.bloqueios]
+        self.assertIn("o achado 1 foi recusado", aberto)
+        self.assertIn("1" * 40, parada)
+        self.assertIn(mock.call("pr", "edit", "12", "--add-label", "agent:blocked"), self.gh.call_args_list)
+
+    def consertar(self, publicado, resposta=f"- Achado 1: fechado | Commit: {'d' * 40} | Prova: rodei"):
+        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        ponta = "d" * 40
+        (pasta / "resposta.md").write_text(resposta, encoding="utf-8")
+        oficial = dict(rigor_base.oficial(), body=publicado, commit_id=OUTRO)
+        dados = {"head": ponta, "registros": corpos_em_ordem([oficial]), "arquivos": ["scripts/x.py"]}
+        ambiente = {"PR_NUMBER": "12", "HEAD_SHA": OUTRO, "LEFT_SHA": ponta, "GITHUB_RUN_ID": "9"}
+        ambiente |= {"GITHUB_OUTPUT": str(pasta / "saida"), "RUN_URL": "https://example.org/run/9"}
+        cliente = mock.Mock()
+        cliente.pedir.side_effect = self.pedir_no_conserto
+        with (
+            mock.patch.object(conserto, "ENTREGA", pasta / "resposta.md"),
+            mock.patch.object(conserto, "commits_do_conserto", return_value=[ponta]),
+            mock.patch.object(conserto, "ler_pr", return_value=dados),
+            mock.patch.object(conserto, "Cliente", return_value=cliente),
+            mock.patch.object(registro, "Cliente", return_value=cliente),
+            mock.patch.object(conserto.subprocess, "run") as publicar,
+        ):
+            publicar.return_value.stdout = "Publicado; o GitHub roda o check\n"
+            conserto.decidir(ambiente)
+        saida = pasta / "saida"
+        return saida.read_text(encoding="utf-8") if saida.exists() else ""
+
+    def pedir_no_conserto(self, metodo, caminho, dados=None):
+        if metodo == "POST":
+            self.bloqueios.append((caminho, dados))
+        return {"number": 12, "labels": []}
 
 
 class Prova(unittest.TestCase):

@@ -72,6 +72,8 @@ class GitHub:
         if rota.startswith("commits/"):
             data = self.commits.get(rota.split("/")[1], hora("11:00:00"))
             return {"commit": {"committer": {"date": data}, "author": {"date": hora("08:00:00")}}}
+        if rota == "actions/artifacts":
+            return {"total_count": 0, "artifacts": []}
         if rota.endswith("/jobs"):
             itens = self.trabalhos.get(int(rota.split("/")[2]), [])
             return {"total_count": len(itens), "jobs": itens[fatia]}
@@ -84,7 +86,8 @@ class GitHub:
 
 
 def medir(github, desde=DIA[0], ate=DIA[1]):
-    return medicao.medir(REPO, medicao.instante(desde), medicao.instante(ate), github)
+    fontes = medicao.Fontes(github, mapas=lambda desde, ate: {})
+    return medicao.medir(REPO, medicao.instante(desde), medicao.instante(ate), fontes)
 
 
 class Maquinas(unittest.TestCase):

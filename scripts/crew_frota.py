@@ -152,7 +152,8 @@ def responder(a):
     _, resposta, repetida = crew.module("crew_conversa").responder_e_levar(
         a, lambda d: crew.module("crew_resposta").levar(maquina, d["id"], local, a)
     )
-    return dict(resposta or dict(ok=True), id=entrada["id"], na_maquina=local, repetida=repetida)
+    seguida = crew.module("crew_seguida").campo(entrada)
+    return dict(resposta or dict(ok=True), id=entrada["id"], na_maquina=local, repetida=repetida, **seguida)
 
 
 def roteador(a):

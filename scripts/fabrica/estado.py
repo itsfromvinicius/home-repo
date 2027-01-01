@@ -10,6 +10,7 @@ ATIVA = "agent:in-progress"
 BLOQUEIO = "agent:blocked"
 PESSOA = "needs-a-human"
 ATUALIZAR = "agent:update-branch"
+ESPERA_CONSERTO = "fabrica:espera-conserto"
 DE_CONFLITO = {ATUALIZAR, "agent:conflito"}
 TABELA = Path(__file__).with_name("etapas.json")
 CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))

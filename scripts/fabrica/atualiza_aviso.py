@@ -4,6 +4,7 @@ from pathlib import Path
 
 from scripts.fabrica import estado, historico_paradas, paradas
 from scripts.fabrica.atualiza_git import PARADA
+from scripts.fabrica.recibo import BOT
 
 ROTULO = estado.ATUALIZAR
 RESOLVIDO = "resolvido"
@@ -20,7 +21,9 @@ RECUSAS = (
     (r"git merge-tree falhou sem produzir conflito", "A prévia da mescla falhou"),
     (r"git merge falhou sem informar conflito", "A mescla falhou sem indicar conflito"),
     (r"o resultado não é um único merge do head com a principal", "O resultado não é a mescla esperada"),
-    (r"\.github não ficou idêntica à branch principal", "A pasta `.github` difere da principal"),
+    (r"\.github não ficou idêntica à junção automática do git", "A pasta `.github` difere da junção automática"),
+    (r"a PR não muda \.github, mas a junção mudou", "A junção mudou a `.github` de uma PR que não mexe nela"),
+    (rf"conflito dentro de `\.github`: {NOMES}", "Há conflito dentro de `.github`"),
     (r"o merge deixou marcadores de conflito nas linhas da PR", "Ficaram marcadores de conflito"),
     (r"o merge ainda está em andamento", "A mescla não terminou"),
     (r"o agente deixou mudanças fora do commit", "O agente deixou mudanças fora do commit"),
@@ -39,14 +42,24 @@ FALHA = paradas.Aviso(
     "Confira a execução do atualizador e resolva o conflito.",
     libera="o fim do conflito: o atualizador tenta de novo quando a main andar; resolvido à mão, o chief pede a revisão.",
 )
-MOTIVOS = {
-    True: "O merge com conflito altera `.github`, que o publicador exige idêntica à principal.",
-    SEM_AGENTE: "Há conflito e a Fábrica está no modo `limpas`, que não chama o agente.",
-}
+NO_GITHUB = "Há conflito dentro de `.github`"
+MODO_LIMPAS = "Há conflito e a Fábrica está no modo `limpas`, que não chama o agente."
+MOTIVO_ANTIGO = "O merge com conflito altera `.github`, que o publicador exige idêntica à principal."
+
+
+def motivo_do_aviso(causa):
+    return MODO_LIMPAS if causa == SEM_AGENTE else f"{NO_GITHUB}: {causa}."
 
 
 def bloqueio_a_devolver(comentarios):
-    da_atualizacao = (FALHA.motivo, *MOTIVOS.values(), "a PR conflita com a principal", "revisão não solicitada")
+    da_atualizacao = (
+        FALHA.motivo,
+        NO_GITHUB,
+        MODO_LIMPAS,
+        MOTIVO_ANTIGO,
+        "a PR conflita com a principal",
+        "revisão não solicitada",
+    )
     tirado = False
     for registro in reversed([r for item in comentarios if (r := historico_paradas.ler(item))]):
         if registro.acao == "Liberação":
@@ -94,6 +107,11 @@ def causa_registrada():
             if re.fullmatch(padrao, recusa[1]):
                 return frase
     return "Motivo não reconhecido; veja a execução"
+
+
+def recusa_publicada(comentarios):
+    do_robo = [item["body"] or "" for item in comentarios if (item.get("user") or {}).get("login") == BOT]
+    return next((corpo for corpo in reversed(do_robo) if corpo.startswith(PARADA)), "")
 
 
 def aviso_da_falha():
@@ -148,13 +166,14 @@ def ja_comentou(api, alvo, autor, marca):
 
 def avisar(api, cliente, gh, plano):
     numero, head, causa = plano["numero"], plano["head"], plano["manual"]
-    marca = f"<!-- agent:update-branch {'github' if causa is True else causa} {head} -->"
+    marca = f"<!-- agent:update-branch {causa if causa == SEM_AGENTE else 'dentro-de-github'} {head} -->"
     if ja_comentou(api, (cliente.repo, numero), api("user")["login"], marca):
         return
-    estado.na_pr(gh, cliente.ler(numero)[0], estado.BLOQUEIO, motivo=MOTIVOS[causa])
+    motivo = motivo_do_aviso(causa)
+    estado.na_pr(gh, cliente.ler(numero)[0], estado.BLOQUEIO, motivo=motivo)
     corpo = (
         f"{marca}\nA atualização automática parou no head `{head}`. "
-        f"{MOTIVOS[causa]}\n\n"
+        f"{motivo}\n\n"
         "Responsável: chief. Resolva o conflito manualmente e confira os arquivos afetados.\n\n"
         f"O que libera: {FALHA.libera}"
     )

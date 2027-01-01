@@ -40,7 +40,8 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
 
 1. Atenção: uma linha "Atenção: BAIXA", "Atenção: MÉDIA" ou "Atenção: ALTA" (o valor sozinho na linha).
    ALTA é obrigatória se a PR mexe em scripts/freios/, scripts/fabrica/, .githooks/, .github/, .sandcastle/, scripts/crew.py, .pi/, model_routing.json, repos.json,
-   AGENTS.md, CLAUDE.md ou .agents/skills/ (CAMINHOS_SENSIVEIS em scripts/freios/registro_da_pr.py), e exige a seção "Prova real" (item 5).
+   AGENTS.md, CLAUDE.md ou .agents/skills/ (CAMINHOS_SENSIVEIS em scripts/freios/registro_da_pr.py,
+   somados aos de .github/caminhos-sensiveis.json da base, se o repo tiver), e exige a seção "Prova real" (item 5).
 
 2. Categoria: uma linha "Categoria: <valor>", com um dos valores da lista em scripts/freios/categorias.json
    (sem diferença de caixa nem acento). Vale para as PRs abertas depois que essa lista chegou à base.
@@ -56,8 +57,9 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
    revise de novo. Se o revisor registrar Risco: ALTA, a PR conta como ALTA mesmo com o corpo dizendo BAIXA ou MÉDIA.
    Publicar ou editar o registro roda o check de novo sozinho.
 
-5. Prova real, com atenção ALTA: a revisão CLEAN da Fábrica neste head já vale como prova. Sem ela, ou se a PR muda
-   .github/workflows/ ou .github/actions/, inclua a seção abaixo com o SHA inteiro do head. NÃO COBERTO e BLOQUEADA invalidam a seção.
+5. Prova real, com atenção ALTA: a revisão CLEAN da Fábrica neste head já vale como prova (em PR que muda
+   .github/workflows/ ou .github/actions/, só se ela rodou por workflow_dispatch na main). Sem ela, inclua a seção abaixo
+   com o SHA inteiro do head. NÃO COBERTO e BLOQUEADA invalidam a seção.
 
    ## Prova real
 

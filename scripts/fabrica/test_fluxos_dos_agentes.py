@@ -57,7 +57,7 @@ class Fluxos(unittest.TestCase):
             with self.subTest(nome=nome):
                 pasta = ".sandcastle" if nome == "update-branch" else ".sandcastle/agent-workflows"
                 codigo = (RAIZ / pasta / nome / f"{nome}.ts").read_text(encoding="utf-8")
-                papel = "analysis" if nome in ("review",) else "implementation"
+                papel = "analysis" if nome in ("review", "update-branch") else "implementation"
                 origem = "const agent =" if nome == "implement" else "agent:"
                 pedido = 'selecting ? "selection" : "analysis"' if nome == "explore" else f'"{papel}"'
                 self.assertEqual([pedido], re.findall(rf"{origem}\s*claudeAgent\(([^)]*)\)", codigo))

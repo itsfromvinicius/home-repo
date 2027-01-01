@@ -6,7 +6,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 
-from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, porteiro, recibo
+from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, liberacao, porteiro, recibo
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -69,7 +69,8 @@ def historico(eventos, pode_pedir):
 
 
 def pendentes(prs):
-    return sum(bool(etiquetas(pr) & TRABALHO_DE_PR) for pr in prs)
+    marcas = map(etiquetas, prs)
+    return sum(bool(m & TRABALHO_DE_PR) and estado.ESPERA_CONSERTO not in m for m in marcas)
 
 
 def a_espera_de_execucao(prs, conserto_ligado):
@@ -177,7 +178,7 @@ def esperando(cliente, pedido):
     return recibo.em_espera(comentarios, datetime.datetime.now(datetime.UTC))
 
 
-def livres(cliente, fila, lugares):
+def livres(cliente, fila, lugares, escrita=None):
     numeros = set()
     for pedido in fila:
         if len(numeros) >= lugares:
@@ -185,10 +186,11 @@ def livres(cliente, fila, lugares):
         if pedido.etiquetas & PARADAS or esperando(cliente, pedido):
             continue
         bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
-        soltas = all(issue["state"] == "closed" for issue in bloqueios)
+        if not all(liberacao.solta(cliente, issue) for issue in bloqueios):
+            liberacao.avisar(cliente, escrita or cliente, pedido.numero, bloqueios)
+            continue
         if (
-            soltas
-            and divisao.livre(cliente, pedido.corpo, pedido.numero, bloqueios)
+            divisao.livre(cliente, pedido.corpo, pedido.numero, bloqueios)
             and achado.na_fila(cliente, pedido)[0] == achado.PRONTO
         ):
             numeros.add(pedido.numero)
@@ -226,7 +228,7 @@ def atualizar(cliente, pedido):
 def admitir(cliente, escrita, pedido, elegivel):
     if not pedido or IMPLEMENTAR not in pedido.etiquetas or not atualizar(cliente, pedido):
         return False
-    if not elegivel or pedido.numero not in livres(cliente, [pedido], 1):
+    if not elegivel or pedido.numero not in livres(cliente, [pedido], 1, escrita):
         enfileirar(escrita, pedido)
         return False
     return True
@@ -303,7 +305,7 @@ def main(ambiente, comando):
     implementacoes = sum(ocupa_vaga(cliente, n) for n in ativas) if fila else 0
     do_dia = functools.partial(sobra_do_dia, cliente, ambiente, prs)
     lugares, fechou = capacidade(sobras(implementacoes, pendentes(prs)), do_dia) if fila else (0, "")
-    livres_agora = livres(cliente, fila, lugares)
+    livres_agora = livres(cliente, fila, lugares, escrita)
     motivo = f" Fila fechada pelo {fechou}." if fechou else ""
     print(
         f"Fila: {len(fila)} pedidos, {implementacoes} implementações ativas, {lugares} vagas, {len(livres_agora)} elegíveis.{motivo}"

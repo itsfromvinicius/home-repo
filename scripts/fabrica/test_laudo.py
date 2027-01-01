@@ -114,6 +114,16 @@ class Escolha(Diagnostico):
         )
         self.assertEqual("diferença", (self.pasta / "dossie/mudanca.diff").read_text(encoding="utf-8"))
 
+    def test_recusa_da_atualizacao_sem_log_de_falha_chega_ao_diagnostico(self):
+        recusa = "A atualização automática parou: o agente não pode gravar o conflito em `.claude/x.json`."
+        self.parar_em(da_pr=False)
+        falas = (("alguem", recusa.replace("x.json", "falso")), (recibo.BOT, "outra fala"), (recibo.BOT, recusa))
+        for numero, (autor, corpo) in enumerate(falas):
+            self.api.comentarios.insert(0, dict(body=corpo, user={"login": autor}, id=numero))
+        self.lida = self.lida._replace(log="\n")
+        self.assertEqual((7, "55:1"), self.escolher())
+        self.assertEqual(recusa, (self.pasta / "dossie/log.txt").read_text(encoding="utf-8"))
+
     def test_nao_diagnostica_outra_causa_nem_bloqueio_novo_nem_sem_vaga(self):
         self.achado = d.Diagnostico(d.CONFLITO, "conflito", "x")
         self.parar_em(da_pr=False)
@@ -153,7 +163,7 @@ class Escolha(Diagnostico):
         itens = [{"number": 3}, {"number": 5}, {"number": 7}]
         erros = {3: ValueError("log ilegível"), 5: None, 7: "55:1"}
 
-        def pedir(_cliente, numero):
+        def pedir(_contexto, numero, _com_vaga):
             if isinstance(erros[numero], Exception):
                 raise erros[numero]
             return erros[numero]

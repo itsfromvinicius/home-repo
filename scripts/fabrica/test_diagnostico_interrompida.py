@@ -19,12 +19,12 @@ def cancelada(*avisos, textos=()):
 
 
 class Interrompida(unittest.TestCase):
-    def test_cancelada_por_pessoa_ou_pela_fila_nao_repete(self):
+    def test_cancelada_por_pessoa_ou_pela_fila_repete_uma_vez(self):
         for chave, aviso in (("por-pessoa", PESSOA), ("pela-fila", FILA)):
             with self.subTest(chave):
                 achado = cancelada("The operation was canceled.", aviso)
                 self.assertEqual((d.CANCELADA, chave, aviso), achado[:3])
-                self.assertIn("não repetir", achado.destino)
+                self.assertIn("repetir uma vez", achado.destino)
 
     def test_pessoa_que_cancela_vale_mais_que_prazo_e_que_o_log(self):
         achado = cancelada(PRAZO, PESSOA, textos=["CONFLICT (content): x", "FAILED (errors=1)"])

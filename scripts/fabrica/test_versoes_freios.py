@@ -299,6 +299,15 @@ class Versoes(unittest.TestCase):
         self.assertEqual(linha["categoria"], "cancelled")
         self.assertEqual(linha["espera_max_s"], 3)
 
+    def test_navegador_pulado_inteiro_pela_selecao_conta_como_dispensado(self):
+        nome = "Testes do X no navegador (${{ matrix.parte }} de 5)"
+        pulado = job(nome, (0, 1, 1), "skipped")
+        self.assertEqual(v.navegador([pulado]), "dispensado")
+        self.assertIsNone(v.navegador([pulado, job(nome, (0, 1, 2), "failure")]))
+        self.assertIsNone(v.navegador([job("Freios", (0, 1, 2))]))
+        rodou = job(nome, (0, 1, 2)) | {"steps": [{"name": "Testes do X no navegador", "conclusion": "success"}]}
+        self.assertEqual(v.navegador([rodou]), "executado")
+
     def test_le_somente_freios_incluindo_runs_do_mesmo_sha_e_todas_as_tentativas(self):
         r, jobs = rodada(10, 60)
         r["path"] = ".github/workflows/freios.yml"

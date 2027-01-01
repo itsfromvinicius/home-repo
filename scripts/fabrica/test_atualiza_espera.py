@@ -2,7 +2,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts.fabrica import atualiza_espera as espera
-from scripts.fabrica.apoio_atualiza_pr import AGORA, AtualizaLocal
+from scripts.fabrica.apoio_atualiza_pr import AtualizaLocal
 from scripts.fabrica import atualiza_pr as pr
 
 
@@ -24,7 +24,7 @@ class Espera(AtualizaLocal):
         self.abrir(1, "compartilhado.txt", estado=estados[0])
         self.principal("compartilhado.txt")
         with self.responder(*estados):
-            return pr.preparar(self.cliente, AGORA)
+            return pr.preparar(self.cliente)
 
     def test_desconhecido_que_vira_conflito_entra_na_fila(self):
         self.assertEqual([1], [item["numero"] for item in self.preparar("UNKNOWN", "UNKNOWN", "DIRTY")])
@@ -38,14 +38,14 @@ class Espera(AtualizaLocal):
     def test_o_limite_vale_para_a_rodada_inteira(self):
         for numero in (1, 2, 3):
             self.abrir(numero, estado="UNKNOWN")
-        pr.preparar(self.cliente, AGORA)
+        pr.preparar(self.cliente)
         self.assertEqual(espera.VEZES, self.sleep.call_count)
 
     def test_outro_estado_ou_pr_travada_nao_espera(self):
         self.abrir(1, estado="BLOCKED")
         self.abrir(3, estado="UNSTABLE")
         self.abrir(2, estado="UNKNOWN", etiquetas=("do-not-merge",))
-        pr.preparar(self.cliente, AGORA)
+        pr.preparar(self.cliente)
         self.sleep.assert_not_called()
 
     def test_espera_do_sim_nao_impede_o_conflito(self):

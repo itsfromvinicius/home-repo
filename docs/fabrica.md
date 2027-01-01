@@ -62,7 +62,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Conserto sério dele pede a segunda e última revisão ([quando](agents/revisao-de-protegido.md)). A [junção da própria Fábrica](agents/revisao-de-protegido.md) herda o CLEAN. Outros commits exigem nova leitura.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - PR parada tem nota com motivo, responsável, próxima ação e o que libera. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
-- `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador tira `agent:blocked` por conflito. `agent:update-branch` pede a resolução; se falha, volta `agent:blocked`. A Fábrica só tira a `needs-a-human` que ela pôs.
+- `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador tira `agent:blocked` por conflito. `agent:update-branch` pede a resolução ([regras](agents/atualizacao-de-ramo.md)). A Fábrica só tira a `needs-a-human` que ela pôs.
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [até dois consertos na mesma PR](agents/conserto-na-pr.md).
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Trava da Fábrica espera o sim do dono na mescla.
@@ -94,7 +94,7 @@ Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. 
 
 ## Quanta máquina cada PR gasta
 
-`python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos.
+`python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos. [Por tarefa](fabrica-custo-por-tarefa.md).
 
 - **Por PR mesclada:** todos os trabalhos e minutos do período (main, decisor, atualização de branch e PRs ainda abertas inclusive) divididos pelas PRs que entraram na main nele. A lista por passo separa quem gastou.
 - **Espera:** do trabalho criado até ele começar. Inclui a espera pela vez no grupo de concorrência, não só a falta de máquina. Pulado ou cancelado sem máquina não conta. Trabalhos ainda na fila deixam os percentis provisórios: confira `sem_terminar`.

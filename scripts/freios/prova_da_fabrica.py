@@ -42,8 +42,12 @@ def selada(jobs, head):
     return any(job["name"] == f"Factory fix {head}" and job["conclusion"] == "success" for job in jobs)
 
 
+def rodou_da_principal(execucao):
+    return (execucao.get("event"), execucao.get("head_branch")) == ("workflow_dispatch", "main")
+
+
 def da_juncao(cliente, execucao, lida, selo):
-    if (lida.get("event"), lida.get("head_branch")) != ("workflow_dispatch", "main"):
+    if not rodou_da_principal(lida):
         return None
     jobs = cliente.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
     passos = [passo for job in jobs if job["name"] == "publish" for passo in job.get("steps") or []]
@@ -53,10 +57,13 @@ def da_juncao(cliente, execucao, lida, selo):
 
 def ler(cliente, numero, dados):
     nomes = [nome.lower() for nome in dados["arquivos"]]
-    if not grave(nomes) or any(nome.startswith(DA_PROPRIA_PR) for nome in nomes):
+    if not grave(nomes):
         return None
     execucao, fluxo = execucao_citada(dados["registros"], dados["head"])
-    lida = da_proposta(cliente.pedir("GET", f"actions/runs/{execucao}")) if execucao else {}
+    original = cliente.pedir("GET", f"actions/runs/{execucao}") if execucao else {}
+    if any(nome.startswith(DA_PROPRIA_PR) for nome in nomes) and not rodou_da_principal(original):
+        return None
+    lida = da_proposta(original)
     if lida.get("path") != fluxo:
         return None
     if fluxo == JUNCAO:

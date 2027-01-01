@@ -116,6 +116,21 @@ class Medida(unittest.TestCase):
         outro = fabrica.medir({**ENV, "GITHUB_RUN_ATTEMPT": "3"}, JOB, dados, FIM)
         self.assertNotEqual(e["id"], fabrica.importar(bytes(32), "repo", outro)["id"])
 
+    def test_espera_por_comando_vai_ao_resumo_da_execucao(self):
+        casos = (({"espera_ms": 575_000}, "9 min 35 s"), ({"espera_ms": 0}, "0 min 0 s"), ({}, "sem leitura"))
+        for dados, esperado in casos:
+            with tempfile.TemporaryDirectory() as pasta:
+                resumo = Path(pasta) / "resumo.md"
+                (Path(pasta) / "contagens.json").write_text(json.dumps(dados), encoding="utf-8")
+                env = {**ENV, "RUNNER_TEMP": pasta, "GITHUB_OUTPUT": str(Path(pasta) / "saida")}
+                env["GITHUB_STEP_SUMMARY"] = str(resumo)
+                with mock.patch.object(fabrica, "job_atual", return_value={}):
+                    fabrica.main(env)
+                self.assertEqual(f"Tempo esperando comando: {esperado}\n", resumo.read_text(encoding="utf-8"))
+        registro = fabrica.medir(ENV, JOB, {"espera_ms": 575_000}, FIM)
+        evento = contrato.validar(fabrica.importar(bytes(32), "repo", registro))
+        self.assertEqual(575_000, evento["metricas"]["espera_ms"])
+
     def test_custo_de_tabela_ausente_nunca_vira_zero(self):
         for valor in (None, 0, -1, 1.5, "12", True, 2**53):
             registro = fabrica.medir(ENV, JOB, {"tabela_microusd": valor}, FIM)

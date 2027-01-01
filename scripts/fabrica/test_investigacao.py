@@ -54,6 +54,10 @@ class Repo(Api):
             return {"workflow_runs": self.runs}
         if rota.startswith("issues?state=all&"):
             return self.com_etiqueta(rota)
+        partes = rota.split("/")
+        if metodo == "GET" and partes[0] == "issues" and partes[-1].isdigit() and partes[-1] != "7":
+            casa = f"https://api.github.com/repos/{self.repositorio}"
+            return self.issues[int(partes[-1]) - 100] | {"repository_url": casa}
         lido = super().pedir(metodo, rota, corpo)
         return lido | {"title": "PR", "body": None} if (metodo, rota) == ("GET", "pulls/7") else lido
 
@@ -213,10 +217,10 @@ class Destinos(Caso):
             self.assertIn(trecho, corpo)
         self.assertEqual("Ler a chave que falta", self.api.issues[0]["title"])
         self.assertEqual([investigacao.ETIQUETA, "agent:implement"], self.nomes())
-        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.assertEqual([estado.ATIVA, estado.ESPERA_CONSERTO], self.api.marcas)
         self.assertIn("O diagnóstico investigou a falha.", self.ultimo())
         self.assertIn("Conserto aberto em #100.", self.ultimo())
-        self.assertIn("- Próxima ação: Quando o #100 entrar na main", self.ultimo())
+        self.assertIn("Espera o conserto #100.", self.ultimo())
 
     def test_conserto_nasce_com_a_etiqueta_na_mesma_chamada(self):
         for dito, etiqueta in ((FEITO, "agent:implement"), (MAIOR, estado.BLOQUEIO)):
@@ -233,13 +237,13 @@ class Destinos(Caso):
                 self.assertIn(f"## Trecho do log\n\n{cerca}\n{trecho}\n{cerca}\n\n## Conserto", corpo)
                 self.assertIn("Prova: linha 3", corpo)
 
-    def test_problema_maior_leva_o_tamanho_e_vai_ao_chief(self):
+    def test_problema_maior_leva_o_tamanho_e_o_item_espera(self):
         self.parar_em(da_pr=False)
         self.aplicar(MAIOR)
         self.assertIn("## Tamanho\n\nTrês módulos", self.api.issues[0]["body"])
         self.assertEqual([investigacao.ETIQUETA, estado.BLOQUEIO], self.nomes())
         self.assertIn("Problema maior aberto em #100.", self.ultimo())
-        self.assertIn("- Próxima ação: Leia o #100 e planeje.", self.ultimo())
+        self.assertIn("Espera o conserto #100.", self.ultimo())
 
     def test_decisao_do_dono_vira_pergunta(self):
         self.parar_em(da_pr=False)
@@ -263,9 +267,9 @@ class Destinos(Caso):
         for _ in range(100):
             api.nova("sem marca", [investigacao.ETIQUETA])
         api.nova(f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=x -->", [investigacao.ETIQUETA])
-        self.assertEqual(200, investigacao.ja_existe(api, CHAVE))
-        self.assertIsNone(investigacao.ja_existe(api, "traceback: outro", "outra"))
-        self.assertIsNone(investigacao.ja_existe(api, "desconhecida: x"))
+        self.assertEqual([200], list(investigacao.iguais(api, CHAVE)))
+        self.assertEqual([], list(investigacao.iguais(api, "traceback: outro", "outra")))
+        self.assertEqual([], list(investigacao.iguais(api, "desconhecida: x")))
         self.assertIn("- #200 `x`: t", investigacao.lista(api))
         self.assertEqual("Nenhum conserto aberto até agora.", investigacao.lista(Repo()))
 
@@ -274,7 +278,8 @@ class Destinos(Caso):
         marca = f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=x -->"
         self.api.nova(marca, [investigacao.ETIQUETA])
         self.assertIsNone(self.escolher())
-        self.parou("já há o conserto #100")
+        self.assertEqual([estado.ATIVA, estado.ESPERA_CONSERTO], self.api.marcas)
+        self.assertIn("Espera o conserto #100.", self.ultimo())
 
     def test_chave_generica_nao_junta_causas_diferentes(self):
         self.achado = DESCONHECIDA
