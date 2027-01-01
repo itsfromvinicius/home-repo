@@ -1,9 +1,10 @@
 import json
+import re
 import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from scripts.fabrica import atualiza_pr, disparo
+from scripts.fabrica import atualiza_pr, disparo, rodadas
 from scripts.fabrica import test_destravar as destrava
 from scripts.fabrica import test_gatilho_da_principal as gatilho
 from scripts.freios.execucao_da_pr import titulo
@@ -70,6 +71,54 @@ class EtiquetaAntesDoFim(unittest.TestCase):
         falha.update(status="completed", conclusion="failure")
         self.assertEqual(0, disparo.varrer(api))
         self.assertEqual(1, len(api.disparos))
+
+
+class SoDepoisDeFalhar(unittest.TestCase):
+    def test_o_laco_ouve_a_disparada_que_falhou_e_so_ela(self):
+        run = "github.event.workflow_run"
+        regra = gatilho.fluxo("loop")["jobs"]["next-step"]["if"]
+        disparada = {
+            **gatilho.Troca.ligada,
+            "vars.FABRICA_AMBIENTE": "fabrica",
+            "github.event_name": "workflow_run",
+            f"{run}.path": ".github/workflows/agent-review.yml",
+            f"{run}.event": "workflow_dispatch",
+            f"{run}.head_branch": "main",
+            f"{run}.head_repository.full_name": gatilho.REPO,
+        }
+        for fim in ("failure", "success", "cancelled", "skipped", ""):
+            with self.subTest(fim):
+                self.assertEqual(fim == "failure", gatilho.vale(regra, {**disparada, f"{run}.conclusion": fim}))
+        falhou = {**disparada, f"{run}.conclusion": "failure"}
+        self.assertFalse(gatilho.vale(regra, {**falhou, f"{run}.head_branch": "pi/teste"}))
+
+
+class Chaves(unittest.TestCase):
+    def test_uma_chave_no_repositorio_responde_sim_e_nenhuma_responde_nao(self):
+        passo = gatilho.fluxo("chaves")["jobs"]["conferir"]["steps"][-1]
+        condicao, sim, nao = re.fullmatch(
+            r"\$\{\{ (.+) && '(\w+)' \|\| '(\w+)' \}\}", passo["env"]["CHAVE_NO_REPOSITORIO"]
+        ).groups()
+        casos = (((), "nao"), (("FACTORY_PAT",), "sim"), (("CLAUDE_CODE_OAUTH_TOKEN",), "sim"))
+        for existem, esperado in casos:
+            with self.subTest(existem):
+                contexto = {f"secrets.{nome}": "x" for nome in existem}
+                self.assertEqual(esperado, sim if gatilho.vale(condicao, contexto) else nao)
+
+
+class Paginas(unittest.TestCase):
+    def test_a_rodada_da_segunda_pagina_tambem_conta(self):
+        cheia = [{"id": n, "event": "push"} for n in range(rodadas.POR_PAGINA)]
+        paginas = {"1": cheia, "2": [gatilho.rodada(900)]}
+        pedidas = []
+
+        def pedir(_metodo, rota):
+            pagina = rota.rpartition("&page=")[2]
+            pedidas.append(pagina)
+            return {"workflow_runs": paginas[pagina]}
+
+        lidas = list(rodadas.despachadas(SimpleNamespace(pedir=pedir), "agent-review.yml", gatilho.proposta()))
+        self.assertEqual(([900], ["1", "2"]), ([uma["id"] for uma in lidas], pedidas))
 
 
 if __name__ == "__main__":

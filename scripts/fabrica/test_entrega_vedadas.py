@@ -55,6 +55,19 @@ class Pastas(unittest.TestCase):
                     self.passar()
                 self.limpar()
 
+    def test_fluxo_que_e_link_nao_tem_o_destino_lido_como_texto(self):
+        pasta = self.raiz / "origem/.github/workflows"
+        pasta.mkdir(parents=True)
+        (pasta / "x.yml").symlink_to("outro.yml")
+        self.base = self.commit(".github/workflows/outro.yml", SO_LE)
+        self.assertEqual(
+            {".github/workflows/outro.yml": SO_LE, ".github/workflows/x.yml": None}, entrega.fluxos_do_commit("HEAD")
+        )
+        self.git("-C", str(self.raiz / "limpo"), "fetch", "-q", "origin", "main")
+        self.commit(".github/actions/a/action.yml", "x")
+        with patch.dict(os.environ, {"FLUXOS_ABERTOS": "sim"}), self.assertRaisesRegex(entrega.Recusa, "x.yml"):
+            self.passar()
+
     def test_aberta_entrega_fluxo_que_so_le_e_recusa_o_que_escreve(self):
         casos = (
             (SO_LE, True),

@@ -49,6 +49,7 @@ class Escrita(unittest.TestCase):
         for texto in (
             SO_LE.replace("{contents: read}", "{contents: write}"),
             SO_LE.replace("{contents: read}", "write-all"),
+            SO_LE.replace("read", "write").replace("runs-on: x", "runs-on: x, permissions: {contents: read}"),
             SO_LE.replace("{contents: read}", "${{ x }}"),
             SO_LE.replace("permissions: {contents: read}\n", ""),
             SO_LE.replace("{a: {runs-on: x}}", job),

@@ -293,7 +293,7 @@ class Sino(unittest.TestCase):
 
 def vale(expressao, contexto):
     texto = re.sub(r"\s+", " ", expressao).replace("&&", " and ").replace("||", " or ")
-    texto = re.sub(r"\b(github|vars|inputs|steps)((?:\.\w+)+)", lambda m: f"ler({m[0]!r})", texto)
+    texto = re.sub(r"\b(github|vars|inputs|steps|secrets)((?:\.\w+)+)", lambda m: f"ler({m[0]!r})", texto)
     return bool(eval(texto, {"__builtins__": {}, "ler": lambda nome: contexto.get(nome, "")}))
 
 
