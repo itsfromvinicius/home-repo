@@ -1,0 +1,202 @@
+# Mapa da Fábrica
+
+O caminho da issue até a main, como o código faz hoje. Quem muda o caminho muda o desenho na mesma PR; `scripts/fabrica/test_mapa.py` confere etiquetas, fluxos e modelos.
+
+Caixa com o nome de um modelo usa LLM. **Caixa sem nome de modelo é código.** O código não define o esforço: vale o padrão do Claude Code, ainda não confirmado.
+
+Cores: verde deu certo, amarelo trabalhando, azul esperando sozinha, vermelho parada (chief resolve), roxo parada (o dono decide).
+
+## 1. Do pedido até a main
+
+### 1A. Da issue até a PR aberta
+
+```mermaid
+flowchart TB
+  A["Issue recebe agent:implement"]:::run --> B{"Tem vaga?"}
+  B -- "não" --> Q["Fila: agent:queued"]:::wait
+  Q -- "abriu vaga" --> C
+  B -- "sim" --> C["implement escreve teste e código (Sonnet 5.6)"]:::run
+  C --> K{"Commit passa nos checks?"}
+  K -- "não" --> C
+  K -- "sim" --> U["Mutação das linhas mudadas"]:::run
+  U --> D["PR aberta com agent:review"]:::ok
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+### 1B. Da PR aberta até ficar sem achado
+
+```mermaid
+flowchart TB
+  D["PR aberta com agent:review"]:::ok --> E["review lê e conserta o que consegue (Opus 5.6)"]:::run
+  E --> V{"Sobrou achado?"}
+  V -- "não: CLEAN" --> G["Vai para a porta da main"]:::ok
+  V -- "sim" --> F["implement-pr conserta com teste (Sonnet 5.6)"]:::run
+  F --> S{"Precisa rever?"}
+  S -- "não" --> G
+  S -- "sim" --> R["2ª e última review (Opus 5.6)"]:::run
+  R -- "CLEAN" --> G
+  R -- "sobrou Perigo 5" --> C["agent:blocked: chief conserta à mão"]:::stop
+  R -- "sobrou outro achado" --> F2["2º e último conserto do implement-pr (Sonnet 5.6)"]:::run
+  F2 --> G
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+### 1C. Da porta até a main
+
+```mermaid
+flowchart TB
+  A["Porta da main"]:::ok --> B{"Conflito com a main?"}
+  B -- "sim" --> C["Ver o quadro 4"]:::wait
+  B -- "não" --> D{"Checks"}
+  D -- "vermelho por causa da PR" --> F["implement-pr (Sonnet 5.6)"]:::run
+  D -- "verdes" --> E{"Que arquivo muda?"}
+  E -- "comum" --> M["Mesclada"]:::ok
+  E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
+  E -- "trava da Fábrica sem o sim" --> N["needs-a-human"]:::dono
+  E -- "workflow" --> H["Chief confere e mescla"]:::stop
+  N -- "sim" --> M
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+## 2. Quando uma execução falha
+
+A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
+
+### 2A. A issue no implement
+
+```mermaid
+flowchart TB
+  I["implement terminou (Sonnet 5.6)"]:::run --> R{"Como terminou?"}
+  R -- "fez commit" --> P["Abre a PR"]:::ok
+  R -- "a main já tem o conserto" --> T["Testa na main e fecha a issue"]:::ok
+  R -- "rede, tempo ou máquina" --> V["agent:queued, com hora se precisar"]:::wait
+  R -- "cota do modelo" --> V
+  R -- "sem commit" --> L["agent:in-progress: destrava diagnostica (Opus 5.6)"]:::run
+  R -- "decisão do dono" --> N["needs-a-human"]:::dono
+  R -- "mesma falha de novo, limite ou causa desconhecida" --> C["agent:blocked: chief"]:::stop
+  V -- "chegou a hora e há vaga" --> I
+  L -- "dá para retomar" --> V
+  L -- "já resolvido, com prova" --> H["Chief confere e fecha a issue"]:::ok
+  L -- "é decisão do dono" --> N
+  L -- "sem saída, ou sem resposta em 6 h" --> C
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+### 2B. A PR na review ou no implement-pr
+
+```mermaid
+flowchart TB
+  B["A execução falhou"]:::wait --> D{"O job final lê a causa"}
+  D -- "rede, tempo ou máquina" --> R["Repete uma vez; agent:queued se precisar esperar"]:::wait
+  D -- "cota do modelo" --> R
+  D -- "a branch ficou para trás" --> U["Atualiza a branch"]:::wait
+  R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
+  U --> V
+  D -- "decisão do dono" --> N["needs-a-human"]:::dono
+  D -- "erro da Fábrica, limite, causa desconhecida ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+## 3. Etapas pedidas por etiqueta
+
+```mermaid
+flowchart TB
+  E["agent:explore"]:::run --> X["explore mapeia o pedido (Opus 5.6)"]:::run
+  R["agent:research"]:::run --> Y["research pesquisa (Opus 5.6)"]:::run
+  X -- "sem cota" --> EQ["agent:explore-queued"]:::wait
+  Y -- "sem cota" --> RQ["agent:research-queued"]:::wait
+  S["agent:spec"]:::run --> Z["spec redige (Opus 5.6)"]:::run
+  T["agent:implement-spec"]:::run --> W["tickets divide o documento em tarefas (modelo padrão do Claude Code)"]:::run
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+## 4. Como uma PR sai do conflito
+
+```mermaid
+flowchart TB
+  A["Outra PR entrou na main"]:::ok --> B{"As duas mexeram nas mesmas linhas?"}
+  B -- "não" --> J["Nada a resolver"]:::ok
+  B -- "sim" --> T["agent:update-branch na hora"]:::run
+  T --> C["update-branch junta as duas versões (Sonnet 5.6)"]:::run
+  C -- "juntou" --> R["review do novo commit (Opus 5.6)"]:::run --> M["Segue para a main"]:::ok
+  C -- "não conseguiu" --> K["agent:blocked, com o motivo escrito"]:::stop
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+Ramo de fora da Fábrica espera 30 minutos sem commit antes da atualização.
+
+## 5. A máquina de estados da PR
+
+Cada caixa é uma etiqueta ou a falta dela.
+
+```mermaid
+flowchart TB
+  A["PR aberta"]:::ok --> R["agent:review"]:::run
+  R --> I["agent:in-progress"]:::run
+  I -- "sobrou achado" --> F["agent:implement"]:::run
+  F --> I
+  I -- "sem achado" --> L["sem etiqueta, esperando os checks"]:::wait
+  I -- "falha que passa sozinha" --> Q["agent:queued"]:::wait
+  Q -- "chegou a hora" --> R
+  Q -- "chegou a hora" --> F
+  I -- "sem saída" --> B["agent:blocked"]:::stop
+  I -- "decisão do dono" --> N["needs-a-human"]:::dono
+  L -- "check vermelho" --> F
+  L -- "conflito" --> U["agent:update-branch"]:::run
+  U -- "resolvido" --> R
+  U -- "não conseguiu" --> B
+  L -- "falta o sim" --> N
+  L -- "tudo certo" --> M["Mesclada"]:::ok
+  N -- "sim" --> M
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+## Fluxos
+
+| Fluxo | O que faz | Quem faz |
+|---|---|---|
+| `agent-implement` | Escreve o código da issue | Sonnet 5.6 |
+| `agent-review` | Revisa a PR | Opus 5.6 |
+| `agent-implement-pr` | Conserta a PR | Sonnet 5.6 |
+| `agent-update-branch` | Resolve o conflito | Sonnet 5.6 |
+| `agent-destrava` | Diagnostica o sem commit e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
+| `agent-etapa` | Miolo comum de explore e research | Opus 5.6 |
+| `agent-explore` | Explora os tickets | Opus 5.6 |
+| `agent-research` | Pesquisa | Opus 5.6 |
+| `agent-spec` | Redige a spec | Opus 5.6 |
+| `agent-tickets` | Divide a spec em tickets | modelo padrão do Claude Code |
+| `agent-loop` | Decide o próximo passo da PR | código |
+| `agent-promote-behind` | Atualiza PR atrasada e pede o conflito | código |
+| `agent-promote-queued` | Promove a fila quando abre vaga | código |
