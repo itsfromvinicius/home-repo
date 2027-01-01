@@ -240,6 +240,9 @@ def entregue_pela_fabrica(cliente, tarefa):
     return next(entregas(cliente, numero, cliente.todas(f"issues/{numero}/timeline")), None)
 
 
+DIVIDIR_DE_NOVO = "Feche as tarefas desta divisão e divida uma spec nova. Restaurar o texto não recupera a confirmação."
+
+
 class Impedimento(NamedTuple):
     motivo: str
     saida: str = ""
@@ -315,21 +318,31 @@ def impedimento(cliente, corpo, numero, bloqueios=None):
     return impedimento_avulsa(cliente, numero, bloqueios)
 
 
+def ler_confirmada(cliente, spec, selo):
+    if versao(spec) != selo:
+        return None
+    comentarios = cliente.todas(f"issues/{spec['number']}/comments")
+    atuais = vigentes(cliente, spec, comentarios)
+    try:
+        return comentarios, atuais, origem(cliente.repositorio, spec, atuais)
+    except Recusa:
+        return None
+
+
 def impedimento_da_tarefa(cliente, marca, numero, bloqueios):
     corpo = marca.string
-    pai, selo, indice = f"issues/{marca[1]}", marca[2], int(marca[3])
-    spec = cliente.pedir("GET", pai)
-    if versao(spec) != selo:
-        saida = "Devolva à spec o texto dividido. Se a mudança é proposital, feche as tarefas e abra um pedido novo."
-        return Impedimento(f"a spec #{marca[1]} mudou depois da divisão (o plano mudou)", saida)
-    comentarios = cliente.todas(pai + "/comments")
+    selo, indice = marca[2], int(marca[3])
+    spec = cliente.pedir("GET", f"issues/{marca[1]}")
+    lidos = ler_confirmada(cliente, spec, selo)
+    if not lidos:
+        motivo = f"a spec #{marca[1]} mudou depois da divisão ou perdeu a confirmação (o plano mudou)"
+        return Impedimento(motivo, DIVIDIR_DE_NOVO)
+    comentarios, atuais, fonte = lidos
     conferir_registro = (
         f"Confira a spec #{marca[1]}, seus comentários e as sub-issues, e corrija o que o motivo aponta."
     )
     try:
         exigir(spec["body"], comentarios)
-        atuais = vigentes(cliente, spec, comentarios)
-        fonte = origem(cliente.repositorio, spec, atuais)
         registros = [c for c in comentarios if c["body"].startswith((FIM, PLANO)) and escreve(cliente, c["user"])]
         fim = registro(registros, FIM) or ""
         if not fim and any(r["name"] == ETIQUETA for r in spec["labels"]):

@@ -95,6 +95,15 @@ class Tarefa(unittest.TestCase):
         self.gh.recursos[PAI]["body"] += "!"
         self.assertEqual(set(), self.tentar()[0])
         self.assertIn("a spec #2 mudou depois da divisão", self.aviso())
+        self.assertIn("divida uma spec nova", self.aviso())
+        self.assertNotIn("Devolva", self.aviso())
+
+    def test_texto_restaurado_nao_pede_confirmacao_que_nao_resolve(self):
+        self.gh.recursos["edicao"]["lastEditedAt"] = "2026-06-01T00:00:00Z"
+        self.assertEqual(set(), self.tentar()[0])
+        self.assertIn("perdeu a confirmação", self.aviso())
+        self.assertIn("divida uma spec nova", self.aviso())
+        self.assertNotIn("reaplique a etiqueta", self.aviso())
 
     def test_registro_alterado_avisa_com_o_motivo(self):
         self.gh.recursos[PAI + "/sub_issues"].pop()
