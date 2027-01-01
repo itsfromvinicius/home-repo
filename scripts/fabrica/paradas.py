@@ -1,7 +1,7 @@
 from typing import NamedTuple
 from collections.abc import Callable
 
-from scripts.fabrica import entrada, espera_sim, estado, laco, porteiro
+from scripts.fabrica import entrada, espera_sim, estado, laco, porteiro, rodadas
 from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -135,12 +135,14 @@ def trabalho_reservado(alvo, pr, dados, reservas):
     caminho = entrada.historico(fluxo, pr["head"]["ref"])
     lote = alvo.cliente.pedir("GET", f"{caminho}&page=1")
     runs = lote["workflow_runs"]
+    completo = lote["total_count"] == len(runs)
+    runs = [*runs, *rodadas.despachadas(alvo.cliente, fluxo, pr, runs)]
     if any(r["head_sha"] == alvo.head and r["status"] != "completed" for r in runs):
         if BLOQUEIO not in dados["etiquetas"]:
             return ativo
     elif (anterior := comentario(alvo)) and anterior["body"].endswith(marca_tecnica(alvo)):
         return FALHA
-    elif fluxo == "agent-review.yml" and lote["total_count"] == len(runs):
+    elif fluxo == "agent-review.yml" and completo:
         if not entrada.clean(dados["registros"], alvo.head, dados["autor"]):
             teto = entrada.teto_da_pr(alvo.cliente, pr, "agent:review", None)
             motivo = teto or "pedido de revisão preso sem execução"

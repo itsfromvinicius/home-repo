@@ -7,13 +7,19 @@ on:
       - Agent — Fix A Pull Request
       - Freios
       - Registro da PR
+      - Agent — Bell Of A Pull Request
     types: [completed]
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
   pull_request:
     branches: [main]
     types: [opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled]
 
 permissions:
   contents: read
+
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
 
 jobs:
   next-step:
@@ -22,12 +28,19 @@ jobs:
       cancel-in-progress: false
       queue: max
     if: >-
-      (github.event_name == 'pull_request'
+      (github.event_name == 'pull_request' && vars.FABRICA_AMBIENTE == ''
         && github.event.pull_request.head.repo.full_name == github.repository)
-      || (vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
+      || (vars.FABRICA_AMBIENTE != '' && github.event.workflow_run.path == '.github/workflows/agent-sino.yml'
+        && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event.workflow_run.path != '.github/workflows/agent-sino.yml'
+        && vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
         && github.event.workflow_run.head_repository.full_name == github.repository
-        && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review')
+        && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_review'
+          || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main'
+            && github.event.workflow_run.conclusion == 'failure'))
         && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'))
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -53,6 +66,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           FLUXO: ${{ github.event.workflow_run.path }}
+          EVENTO: ${{ github.event.workflow_run.event }}
+          TITULO: ${{ github.event.workflow_run.display_title }}
           ACAO: ${{ github.event.pull_request && github.event.action || '' }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
@@ -61,6 +76,39 @@ jobs:
           ETIQUETA: ${{ github.event.label.name }}
           FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           LIGADA: ${{ vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada' }}
-          ATOR: ${{ github.event.sender.login }}
-          ATOR_ID: ${{ github.event.sender.id }}
+          ATOR: ${{ github.event.workflow_run.actor.login || github.event.sender.login }}
+          ATOR_ID: ${{ github.event.workflow_run.actor.id || github.event.sender.id }}
         run: python3 -m scripts.fabrica.passo
+
+  disparar:
+    concurrency:
+      group: agent-disparo
+      cancel-in-progress: false
+    if: >-
+      vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_AMBIENTE != ''
+      && (github.event_name == 'schedule'
+        || (github.event.workflow_run.path == '.github/workflows/agent-sino.yml'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Start the pending reviews and fixes from main
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
+        run: python3 -m scripts.fabrica.disparo

@@ -89,17 +89,24 @@ class Porteiro(unittest.TestCase):
 
     def test_onde_reconhece_as_formas_de_escrever_o_caminho(self):
         for linha, nome in (
-            ("Onde: scripts/freios/links.py:12", "scripts/freios/links.py"),
-            ("- **Onde:** `./scripts/freios/`", "scripts/freios"),
-            ("onde : a.py, .githooks/pre-commit.", ".githooks/pre-commit"),
-            ("Onde: https://github.com/a/b/blob/main/scripts/freios/x.py", "scripts/freios/x.py"),
-            ("Onde: https://github.com/a/b/tree/main/scripts/freios/", "scripts/freios"),
+            ("Onde: .github/workflows/links.yml:12", ".github/workflows/links.yml"),
+            ("- **Onde:** `./.github/workflows/`", ".github/workflows"),
+            ("onde : a.py, .github/actions/x.", ".github/actions/x"),
+            ("Onde: https://github.com/a/b/blob/main/.github/workflows/x.yml", ".github/workflows/x.yml"),
+            ("Onde: https://github.com/a/b/tree/main/.github/workflows/", ".github/workflows"),
         ):
             with self.subTest(linha=linha):
                 self.assertIn(f"`Onde: {nome}`", porteiro.onde_vedado(f"Texto\r\n{linha}\r\nmais"))
-        for linha in ("Onde: docs/freios.md", "Onde: scripts/freios_novos/a.py", "Onde:\n.githooks/a"):
+        for linha in (
+            "Onde: docs/freios.md",
+            "Onde: .github/workflows_novos/a",
+            "Onde: scripts/freios/a.py",
+            "Onde:\n.github/workflows/a",
+        ):
             with self.subTest(linha=linha):
                 self.assertIsNone(porteiro.onde_vedado(linha))
+        for ligado in ({"FABRICA_AMBIENTE": "x"}, {"FLUXOS_ABERTOS": "sim"}):
+            self.assertIsNone(porteiro.onde_vedado("Onde: .github/workflows/x.yml", ligado))
 
 
 if __name__ == "__main__":

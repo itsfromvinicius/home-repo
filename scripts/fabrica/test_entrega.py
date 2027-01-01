@@ -108,7 +108,7 @@ class Entrega(unittest.TestCase):
         self.git("fetch", str(pasta / "commits.bundle"), "HEAD")
         self.assertEqual(head, self.git("rev-parse", "FETCH_HEAD"))
         self.assertEqual("dois", self.git("show", "FETCH_HEAD:b.txt"))
-        for nome, conteudo in ((".github/a", "x"), ("a.txt", FALSO)):
+        for nome, conteudo in ((".github/workflows/a.yml", "x"), ("a.txt", FALSO)):
             self.git("reset", "--hard", head)
             self.commit(nome, conteudo)
             with self.assertRaises(entrega.Recusa):
@@ -180,7 +180,7 @@ class Entrega(unittest.TestCase):
         self.git("merge", "-q", "--no-edit", "main")
         self.assertEqual("name: alterado", self.git("show", "HEAD:.github/workflows/x.yml"))
         self.assertEqual(raiz, self.git("merge-base", "HEAD^1", "HEAD^2"))
-        with self.assertRaisesRegex(entrega.Recusa, ".github"):
+        with self.assertRaisesRegex(entrega.Recusa, "x.yml"):
             self.passar()
 
     def test_recusa_excecao_sem_ref_da_main_confiavel(self):
@@ -198,7 +198,7 @@ class Entrega(unittest.TestCase):
                 raise subprocess.CalledProcessError(128, args, output=git(*args))
             return git(*args)
 
-        with patch.object(entrega, "git", side_effect=falhar), self.assertRaisesRegex(entrega.Recusa, ".github"):
+        with patch.object(entrega, "git", side_effect=falhar), self.assertRaisesRegex(entrega.Recusa, "não consegui"):
             self.passar()
 
     def conflito(self, arquivo, versoes, *, novo_workflow=False):
@@ -216,7 +216,7 @@ class Entrega(unittest.TestCase):
             self.git("merge", "-q", "--no-edit", "main")
 
     def test_recusa_conflito_no_github_ainda_que_o_git_use_os_bytes_de_um_pai(self):
-        arquivo = ".github/dados"
+        arquivo = ".github/workflows/dados"
         self.conflito(arquivo, ("\0base", "\0proposta", "\0main"))
         novo = self.commit(arquivo, "\0proposta")
         self.assertEqual("", self.git("diff", "--name-only", self.base, novo))

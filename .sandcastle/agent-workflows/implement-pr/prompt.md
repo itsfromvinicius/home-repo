@@ -46,9 +46,7 @@ finding about code an earlier commit already fixed needs nothing.
   rejects a commit, fix the work and commit again: no `--no-verify` and no
   change to `core.hooksPath`.
 - Change whatever the fix needs, including the factory's own locks, hooks, checks and
-  agent instructions. Only `.github/workflows/` and `.github/actions/` stay untouched:
-  the delivery is refused, whole, when a commit changes them. Never loosen a lock just
-  to get past it. Do not rewrite commits that are already there.
+  agent instructions. Never loosen a lock just to get past it. Do not rewrite commits that are already there.
 - A security finding comes without its details, because this repository is public: read
   the file it names. Keep the details out of commits and of your reply. If you cannot
   tell what to fix, refuse it.
@@ -77,12 +75,12 @@ the verdict gave it, in exactly one of these forms:
 - Achado 3: recusado | <why, in one sentence>
 ```
 
-The commit is one you made in this run. A finding with danger 4 closes only with
-`Teste`: a `unittest` that fails by assertion on the commit you received and passes
+The commit is one you made in this run. A finding with danger 4, or danger
+5 in the second review, closes only with `Teste`: a `unittest` that fails by assertion on the commit you received and passes
 on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third; a security
 finding goes to the chief instead. Never
 claim a finding is closed when it is not. When you change a lock, a hook, a check,
-`.github/`, `.claude/` or agent instructions, also add one line the owner can
+`.github/`, `.claude/`, `.pi/`, `.sandcastle/`, `.mcp.json` or agent instructions, also add one line the owner can
 understand without reading code: `- Trava: aperta: <one plain sentence>`, with
 `afrouxa` or `neutra` instead of `aperta` when that is the truth. Then add one line per failed check.

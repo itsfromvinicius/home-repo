@@ -53,6 +53,8 @@ class Simulador:
                 return {}
             if rota.endswith("/comments"):
                 return []
+            if "event=workflow_dispatch" in rota:
+                return {"total_count": 0, "workflow_runs": []}
         lido = copy.deepcopy(self.recursos[rota])
         mudanca = self._trocas.pop(rota, None)
         if isinstance(mudanca, BaseException):

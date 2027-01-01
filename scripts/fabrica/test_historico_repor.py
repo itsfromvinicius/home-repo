@@ -211,5 +211,5 @@ class HistoricoRepor(unittest.TestCase):
             self.assertTrue(entrada.gastou("repo", dict(run, path="agent-review.yml")))
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, "agent:review", "3"))
         self.api.recursos[FIX] = pagina(run)
-        usadas = entrada.execucoes(self.api, "agent-implement-pr.yml", self.pr["head"]["ref"])
+        usadas = entrada.execucoes(self.api, "agent-implement-pr.yml", self.pr)
         self.assertEqual(usadas, [laco.Rodada(HEAD, False)])

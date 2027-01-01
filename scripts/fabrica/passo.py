@@ -10,11 +10,13 @@ from scripts.fabrica import (
     entrada,
     espera_sim,
     estado,
+    fluxos,
     historico_paradas,
     laco,
     paradas,
     porteiro,
     rigor,
+    sino,
     travas,
     vermelho,
 )
@@ -83,7 +85,7 @@ def desarmar(cliente, pr, motivo):
 
 
 def sem_prova(proposta, dados, motivo):
-    com_fluxo = any(nome.lower().startswith(travas.FLUXOS_DA_PROPOSTA) for nome in dados["arquivos"])
+    com_fluxo = any(map(fluxos.e_fluxo, dados["arquivos"]))
     if com_fluxo or not falta_da_prova_no_head(proposta):
         return paradas.Aviso(motivo, "chief", travas.REGISTRAR_PROVA)
     return "agent:review"
@@ -469,6 +471,12 @@ def clean_anterior(cliente, env):
 
 def main(env):
     cliente = Cliente(env)
+    if traduzido := sino.traduzir(cliente, env):
+        return seguir(cliente, traduzido)
+    print("aviso sem PR que confira")
+
+
+def seguir(cliente, env):
     acao = env.get("ACAO")
     if not acao:
         return continuar(cliente, env["BRANCH"], env["FLUXO"].split("/")[-1], env)

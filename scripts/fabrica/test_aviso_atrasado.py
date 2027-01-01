@@ -243,7 +243,7 @@ class AvisoAtrasado(Reserva):
                 gh.side_effect = subprocess.CalledProcessError(1, "gh")
                 self.assertTrue(entrada.gastou(REPO, antiga))
             if fluxo == "review":
-                self.assertEqual([um.head for um in entrada.execucoes(self.api, arquivo, RAMO)], [VELHO])
+                self.assertEqual([um.head for um in entrada.execucoes(self.api, arquivo, self.pr)], [VELHO])
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, REVIEW, "43"))
 
     def test_trava_apos_reservar_e_antes_de_publicar(self):

@@ -22,8 +22,8 @@ class Ramo(unittest.TestCase):
 
     def test_o_limite_conta_so_o_ramo_consultado(self):
         with mock.patch.object(self.github, "pedir", return_value={"workflow_runs": []}) as pedir:
-            passo.entrada.execucoes(self.github, "agent-review.yml", "pi/a&b#9")
-            self.assertIn("branch=pi/a%26b%239&", pedir.call_args.args[1])
+            passo.entrada.execucoes(self.github, "agent-review.yml", {"number": 9, "head": {"ref": "pi/a&b#9"}})
+            self.assertIn("branch=pi/a%26b%239&", pedir.call_args_list[0].args[1])
 
     def test_rascunho_na_ultima_leitura_nao_entra(self):
         self.github.pr["draft"] = True

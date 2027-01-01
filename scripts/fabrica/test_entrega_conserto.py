@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from scripts.fabrica import entrega, rigor, test_entrega
 
-CONSERTO = "o/r/.github/workflows/agent-implement-pr.yml@refs/heads/main"
 ABERTOS = (
     "AGENTS.md",
     "docs/CLAUDE.md",
@@ -17,6 +16,10 @@ ABERTOS = (
     ".sandcastle/x",
     "scripts/fabrica/x.py",
 )
+
+
+def fechados():
+    return patch.dict(os.environ, {"FLUXOS_ABERTOS": ""})
 
 
 class Conserto(unittest.TestCase):
@@ -42,37 +45,32 @@ class Conserto(unittest.TestCase):
         return saida
 
     def test_conserto_na_pr_nao_toca_os_fluxos(self):
-        with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
+        with fechados():
             for arquivo in (".github/workflows/x.yml", ".github/actions/x/action.yml", ".github/Workflows/x.yml"):
                 with self.subTest(arquivo=arquivo):
                     self.recusar_conserto_em(arquivo)
 
     def test_conserto_na_pr_entrega_o_que_o_robo_pode_mudar(self):
-        for arquivo in (*ABERTOS, *(nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS)):
+        for arquivo in {*ABERTOS, *(nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS)}:
             novo = self.commit(arquivo, "x\n")
-        with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
+        with fechados():
             self.passar()
         self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
-
-    def test_fora_do_conserto_de_pr_as_pastas_continuam_fechadas(self):
-        for arquivo in (".githooks/x", "scripts/freios/x.py", ".github/x", ".claude/x"):
-            with self.subTest(arquivo):
-                self.recusar_conserto_em(arquivo)
 
     def test_conserto_na_pr_aceita_o_merge_limpo_da_main_com_trava(self):
         self.trazer_main_confiavel("scripts/freios/novo.py")
         novo = self.git("rev-parse", "HEAD")
-        with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
+        with fechados():
             self.passar()
         self.assertEqual(f"head={novo}\nworkflow_refused=\n", self.saida())
 
     def test_recusa_diz_na_saida_quais_arquivos(self):
-        with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
+        with fechados():
             saida = self.recusar_conserto_em(".github/workflows/x.yml")
         self.assertIn("refused_folders=.github/workflows/x.yml\n", saida)
 
     def test_nome_estranho_nao_cria_outra_linha_na_saida(self):
-        with patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}):
+        with fechados():
             saida = self.recusar_conserto_em(".github/workflows/a\nhead=falso`x`")
         self.assertEqual(3, len(saida.splitlines()))
         self.assertNotIn("`", saida)
@@ -103,7 +101,7 @@ class Conserto(unittest.TestCase):
         self.git("reset", "-q", "--soft", "HEAD~1")
         self.git("commit", "-q", "--amend", "--no-edit")
         with (
-            patch.dict(os.environ, {"GITHUB_WORKFLOW_REF": CONSERTO}),
+            fechados(),
             self.assertRaisesRegex(entrega.Recusa, "y.yml"),
         ):
             self.passar()

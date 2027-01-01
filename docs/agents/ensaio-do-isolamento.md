@@ -33,9 +33,9 @@ python3 -I scripts/fabrica/cercar.py /tmp/ensaio-repo | python3 -I -c "$F"
 
 ```
 allow: ['Bash', 'Read', 'Glob', 'Grep', 'Agent', 'Skill', 'TodoWrite', 'Edit(//tmp/ensaio-repo/**)', 'Edit(//tmp/**)']
-deny: ['Read(//proc/**)', 'Edit(//**/.githooks/**)', 'Edit(//**/scripts/freios/**)', 'Edit(//**/.github/**)', 'Edit(//**/.claude/**)']
+deny: ['Read(//proc/**)', 'Edit(//**/.github/workflows/**)', 'Edit(//**/.github/actions/**)']
 sandbox: {'allowUnsandboxedCommands': False, 'filesystem': {'denyWrite': ['/home/runner/work/_temp/_runner_file_commands', '/opt/hostedtoolcache', '/home/runner/work/_actions', '/home/runner/.local', '/var/lib/fabrica-base']}}
 só regras gerenciadas: True
 ```
 
-Saída colhida no job de implementação da Fábrica. `denyWrite` só lista pasta que existe, então muda com o job e a máquina: `$RUNNER_TEMP/fabrica`, por exemplo, só entra onde foi criada. No conserto de PR (`CONSERTO_DE_PR=sim`), o `deny` de edição fica só com os fluxos e as actions. O resto do modelo `claude-gerenciado.json` (`env`, coautoria e hooks) não muda.
+Saída com as pastas do job de implementação da Fábrica; o `deny` é conferido por `test_cercar.py`. `denyWrite` só lista pasta que existe, então muda com o job e a máquina: `$RUNNER_TEMP/fabrica`, por exemplo, só entra onde foi criada. O `deny` de edição só cobre os workflows e as actions, e some com `FLUXOS_ABERTOS=sim` ([como abrir](../fabrica-chaves.md)). O resto do modelo `claude-gerenciado.json` (`env`, coautoria e hooks) não muda.

@@ -10,6 +10,9 @@ concurrency:
 
 permissions: {}
 
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
+
 jobs:
   liberar:
     if: github.event.label.name == 'agent:spec' && github.run_attempt == 1
@@ -49,6 +52,7 @@ jobs:
   spec:
     needs: liberar
     if: github.run_attempt == 1 && needs.liberar.outputs.selo
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:

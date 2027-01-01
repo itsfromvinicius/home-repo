@@ -39,9 +39,9 @@ flowchart TB
   S -- "não" --> G
   S -- "sim" --> R["2ª e última review (Opus 5.6)"]:::run
   R -- "CLEAN" --> G
-  R -- "sobrou Perigo 5" --> C["agent:blocked: chief conserta à mão"]:::stop
-  R -- "sobrou outro achado" --> F2["2º e último conserto do implement-pr (Sonnet 5.6)"]:::run
-  F2 --> G
+  R -- "sobrou achado" --> F2["2º e último conserto do implement-pr (Sonnet 5.6)"]:::run
+  F2 -- "fechou com a prova pedida" --> G
+  F2 -- "falta a prova ou o fecho" --> C["agent:blocked: chief conserta à mão"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -60,8 +60,7 @@ flowchart TB
   D -- "verdes" --> E{"Que arquivo muda?"}
   E -- "comum" --> M["Mesclada"]:::ok
   E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
-  E -- "trava da Fábrica sem o sim" --> N["needs-a-human"]:::dono
-  E -- "workflow" --> H["Chief confere e mescla"]:::stop
+  E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
   N -- "sim" --> M
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
@@ -204,5 +203,7 @@ flowchart TB
 | `agent-spec` | Redige a spec | Opus 5.6 |
 | `agent-tickets` | Divide a spec em tickets | modelo padrão do Claude Code |
 | `agent-loop` | Decide o próximo passo da PR | código |
+| `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
+| `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |
 | `agent-promote-behind` | Atualiza PR atrasada e pede o conflito | código |
 | `agent-promote-queued` | Promove a fila quando abre vaga | código |

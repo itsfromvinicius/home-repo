@@ -10,6 +10,8 @@ from scripts.freios.github_api import corpos_em_ordem
 COMUM = "docs/agents/fluxo-de-teste.md"
 DA_FABRICA = "scripts/fabrica/x.py"
 FLUXO = ".github/workflows/x.yml"
+MARCA = "<!-- fabrica:sim-do-conserto -->"
+MARCADO = f"{MARCA}\nO que muda: x"
 ARMA = ("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)
 
 
@@ -173,7 +175,7 @@ class Caminho(unittest.TestCase):
             ("fábrica", DA_FABRICA, ACHADO, True),
             ("achado em trava", DA_FABRICA, ACHADO.replace("scripts/x.py", "scripts/freios/x.py"), True),
             ("achado em fluxo", DA_FABRICA, ACHADO.replace("scripts/x.py", FLUXO), False),
-            ("sem achado", DA_FABRICA, "", False),
+            ("sem achado", DA_FABRICA, "", True),
         )
         for nome, arquivo, achado, aceita in casos:
             with self.subTest(nome=nome):
@@ -282,31 +284,40 @@ class Caminho(unittest.TestCase):
                 self.assertEqual(not mescla, "muda uma trava da Fábrica: falta o sim do dono" in texto)
                 self.assertEqual(not mescla, "Quem resolve: chief" in texto)
 
-    def conserto(self, arquivo, instrucao="sim", frase="afrouxa: aceita texto maior"):
+    def conserto(self, arquivo, frase="afrouxa: aceita texto maior", marca=MARCA):
         api = Protegida(arquivo)
-        corpo = f"<!-- fabrica:sim-do-conserto instrucao={instrucao} -->\nO que muda: {frase}\n\nresto"
+        corpo = f"{marca}\nO que muda: {frase}\n\nresto"
         api.comentarios = [dict(oficial(), body=corpo, id=0, user={"login": "dono"})]
         return api
 
-    def test_instrucao_so_pede_o_sim_quando_foi_o_robo_que_mudou(self):
-        for arquivo in ("AGENTS.md", "docs/CLAUDE.md", "CODING_STANDARDS.md", ".agents/skills/x/SKILL.md"):
-            with self.subTest(arquivo):
-                api = self.conserto(arquivo)
-                self.assertNotIn(ARMA, self.rodar(api))
-                self.assertIn("O que muda: afrouxa: aceita texto maior.", self.parada(api))
-                api.revisoes = [com_sim(), oficial(2)]
-                self.assertIn(ARMA, self.rodar(api))
-                self.assertIn(ARMA, self.rodar(Protegida(arquivo)))
-                self.assertIn(ARMA, self.rodar(self.conserto(arquivo, "nao")))
+    def test_config_e_instrucao_dos_agentes_esperam_o_sim_venham_de_onde_vierem(self):
+        for arquivo in (
+            ".pi/extensions/x.ts",
+            ".mcp.json",
+            ".sandcastle/x",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "docs/CLAUDE.md",
+            "CODING_STANDARDS.md",
+            ".agents/skills/x/SKILL.md",
+        ):
+            for origem, api in (("implement", Protegida(arquivo)), ("conserto", self.conserto(arquivo))):
+                with self.subTest(arquivo=arquivo, origem=origem):
+                    self.assertNotIn(ARMA, self.rodar(api))
+                    self.assertIn("falta o sim do dono", self.parada(api))
+                    api.revisoes = [com_sim(), oficial(2)]
+                    self.assertIn(ARMA, self.rodar(api))
         self.assertIn(ARMA, self.rodar(self.conserto(DA_FABRICA)))
 
-    def test_config_dos_agentes_mescla_sem_o_sim(self):
-        for arquivo in (".pi/x", ".mcp.json", ".sandcastle/x"):
-            with self.subTest(arquivo):
-                self.assertIn(ARMA, self.rodar(Protegida(arquivo)))
+    def test_marca_de_conserto_antiga_ainda_diz_o_que_muda(self):
+        antiga = MARCA.replace(" -->", " instrucao=sim -->")
+        for marca in (MARCA, antiga):
+            api = self.conserto("AGENTS.md", marca=marca)
+            self.rodar(api)
+            self.assertIn("O que muda: afrouxa: aceita texto maior.", self.parada(api))
 
     def test_pedido_de_sim_diz_o_que_muda(self):
-        api = self.conserto("scripts/freios/x.py", "nao", "aperta: recusa link solto")
+        api = self.conserto("scripts/freios/x.py", "aperta: recusa link solto")
         self.rodar(api)
         self.assertIn("O que muda: aperta: recusa link solto.", self.parada(api))
         for corpo, dito in (("- **Muda:** barra arquivo grande", "barra arquivo grande"), ("", "a PR não diz")):
@@ -334,6 +345,15 @@ class Caminho(unittest.TestCase):
                 api = Protegida(nome)
                 api.revisoes = [oficial(1), oficial(2)]
                 self.assertIn(ARMA, self.rodar(api))
+
+    def test_quem_dispara_confere_e_conta_as_rodadas_pede_o_sim(self):
+        for nome in ("rodadas.py", "pedido_da_pr.py", "disparo.py", "sino.py", "cercar.py", "leitor_de_fluxo.sh"):
+            for origem, registros in (("implement", []), ("conserto", [MARCADO])):
+                with self.subTest(nome=nome, origem=origem):
+                    dados = {"arquivos": [f"scripts/fabrica/{nome}"], "registros": registros}
+                    self.assertTrue(travas.pede_sim(dados))
+                    dados["arquivos"] = ["scripts/fabrica/medicao.py"]
+                    self.assertFalse(travas.pede_sim(dados))
 
     def test_o_resto_da_mutacao_continua_na_trava(self):
         for nome in (

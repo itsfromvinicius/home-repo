@@ -251,7 +251,10 @@ class Troca(unittest.TestCase):
                 self.assertNotIn("--add-label", arquivo.read_text(), arquivo)
 
     def test_conserto_e_atualizador_sao_serializados(self):
-        for nome, campo in (("update-branch", "inputs.pr"), ("implement-pr", "github.event.pull_request.number")):
+        for nome, campo in (
+            ("update-branch", "inputs.pr"),
+            ("implement-pr", "github.event.pull_request.number || inputs.numero"),
+        ):
             topo = jobs(nome)[0].split("jobs:")[0]
             self.assertIn("format('agent-mutate-pr-{0}', " + campo + ")", topo)
             self.assertIn("cancel-in-progress: false", topo)

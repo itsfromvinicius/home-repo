@@ -34,8 +34,11 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - {{SCRIPTS_NOTE}}
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
-  no `--no-verify`, no edits under {{VEDADAS}} or to
-  `core.hooksPath`.
+  no `--no-verify` and no change to `core.hooksPath`.
+- You may change any file the ticket needs, the factory's own locks, hooks, checks,
+  agent configuration and instructions included. Never loosen a lock just to get past it. When you change one, add a
+  line of its own to the PR body, in Portuguese, that the owner can read without knowing code:
+  `Trava: aperta: <one sentence>`, or `afrouxa` or `neutra` when that is the truth.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.

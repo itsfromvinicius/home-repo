@@ -12,6 +12,13 @@ concurrency:
   group: ${{ github.event.label.name == 'agent:implement' && format('agent-implement-{0}', github.event.issue.number) || format('ignore-implement-{0}', github.run_id) }}
   cancel-in-progress: false
 
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
+  GH_REPO: ${{ github.repository }}
+  ISSUE_NUMBER: ${{ github.event.issue.number }}
+  BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
+  RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
 jobs:
   liberar:
     if: vars.FABRICA_AGENTES == 'ligada' && github.event.label.name == 'agent:implement'
@@ -19,6 +26,7 @@ jobs:
       group: ${{ vars.FABRICA_FILA == 'ligada' && 'fabrica-fila-issues' || format('fabrica-sem-fila-{0}', github.run_id) }}
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -31,12 +39,6 @@ jobs:
 
     outputs:
       liberado: ${{ steps.vaga.outputs.liberado }}
-
-    env:
-      GH_REPO: ${{ github.repository }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
       - name: Checkout
@@ -117,9 +119,21 @@ jobs:
           name: ticket
           path: /tmp/ticket*
 
-  implement:
+  chaves:
     needs: liberar
     if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    uses: ./.github/workflows/agent-chaves.yml
+    permissions:
+      actions: read
+      contents: read
+    secrets:
+      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  implement:
+    needs: [liberar, chaves]
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -132,10 +146,7 @@ jobs:
       contents: read
 
     env:
-      GH_REPO: ${{ github.repository }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
 
     steps:
       - name: Checkout
@@ -316,8 +327,9 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: implement
+    needs: [implement, chaves]
     if: needs.implement.outputs.resolvido == ''
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -330,10 +342,7 @@ jobs:
       refused_folders: ${{ steps.receive.outputs.refused_folders }}
 
     env:
-      GH_REPO: ${{ github.repository }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
 
     steps:
       - name: Checkout
@@ -352,6 +361,7 @@ jobs:
         id: receive
         run: |
           set -euo pipefail
+          [ "${FLUXOS_ABERTOS:-}" != sim ] || bash scripts/fabrica/leitor_de_fluxo.sh
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$GITHUB_SHA" "$GITHUB_OUTPUT"
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery -maxdepth 1 -name '*.md' -exec cp {} /tmp/ \;
@@ -403,6 +413,7 @@ jobs:
   finish:
     needs: [liberar, implement, publish]
     if: always() && needs.liberar.outputs.liberado
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -415,10 +426,6 @@ jobs:
 
     env:
       JOB_STATUS: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
-      GH_REPO: ${{ github.repository }}
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
-      BRANCH: agent/issue-${{ github.event.issue.number }}-${{ github.run_id }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
       - name: Checkout

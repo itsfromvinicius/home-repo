@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 from scripts.fabrica import registro_do_revisor, reserva_pr, rigor, travas
 from scripts.fabrica.entrega import git, mexidos_no_conserto
+from scripts.fabrica.fluxos import FLUXOS
 from scripts.fabrica.observador import executar
 from scripts.freios.github_api import Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -25,8 +26,7 @@ LINHA = re.compile(r"^- Achado (\d+):")
 FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Teste|Prova): (\S.*)$")
 TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
 MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
-PROPRIOS_FREIOS = "scripts/freios/"
-CONFIG_DOS_AGENTES = (".pi/", ".mcp.json", ".sandcastle/")
+PROPRIOS_FREIOS = ("scripts/freios/", *FLUXOS)
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
 MAXIMO = 10
@@ -36,6 +36,17 @@ class Fecho(NamedTuple):
     commit: str
     tipo: str
     prova: str
+
+
+class Conserto(NamedTuple):
+    fechos: dict
+    commits: tuple
+    medidos: tuple = ()
+    segunda: bool = False
+
+    def fecho(self, posicao):
+        dito = self.fechos.get(posicao)
+        return dito if dito and sum(c.startswith(dito.commit) for c in self.commits) == 1 else None
 
 
 def ler_resposta(texto):
@@ -59,36 +70,33 @@ def falhava_e_passa(teste, inicial, ponta):
         return False
 
 
-def falta_no_fecho(posicao, achado, fecho, medidos):
-    if achado.perigo >= PEDE_REVISAO:
+def falta_no_fecho(posicao, achado, feito):
+    fecho = feito.fecho(posicao)
+    if achado.perigo >= PEDE_REVISAO and not feito.segunda:
         return f"o achado {posicao} tem Perigo {achado.perigo}"
     if not fecho:
         return f"o achado {posicao} foi recusado ou ficou sem resposta com commit deste conserto"
-    if achado.perigo == PEDE_TESTE and (fecho.tipo != "Teste" or fecho.prova not in medidos):
-        return f"o achado {posicao} tem Perigo 4 e não traz teste que falhava antes e passa agora"
+    if achado.perigo >= PEDE_TESTE and (fecho.tipo != "Teste" or fecho.prova not in feito.medidos):
+        return f"o achado {posicao} tem Perigo {achado.perigo} e não traz teste que falhava antes e passa agora"
     return None
 
 
-def do_conserto(fecho, commits):
-    return fecho if fecho and sum(c.startswith(fecho.commit) for c in commits) == 1 else None
-
-
-def seguranca_sem_fecho(registro, fechos, commits, medidos):
+def seguranca_sem_fecho(registro, feito):
     for n, achado in enumerate(ler_registro(registro)[1], 1):
-        if de_seguranca(achado) and achado.perigo < PEDE_REVISAO:
-            if falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos):
+        if de_seguranca(achado) and (feito.segunda or achado.perigo < PEDE_REVISAO):
+            if falta_no_fecho(n, achado, feito):
                 return True
     return False
 
 
-def falta(registro, fechos, commits, medidos):
+def falta(registro, feito):
     if valores_de(textos_do_registro(registro), "Veredito") == ["CLEAN"]:
         return None
     ditas, achados, erros = ler_registro(registro)
     if erros or not achados or ditas != [len(achados)]:
         return "não consegui ler todos os achados do parecer"
     motivos = (
-        falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos)
+        falta_no_fecho(n, achado, feito)
         for n, achado in enumerate(achados, 1)
         if achado.conserta or de_seguranca(achado)
     )
@@ -131,21 +139,18 @@ def registrar(ambiente, registro):
 
 def pede_leitura(da_pr, do_conserto):
     if any(nome.lower().startswith(PROPRIOS_FREIOS) for nome in da_pr):
-        return "a PR muda os freios, e os checks dela rodam com os freios do próprio ramo"
-    if any(nome.lower().startswith(CONFIG_DOS_AGENTES) for nome in do_conserto):
+        return "a PR muda os freios ou os fluxos, e os checks dela rodam com os do próprio ramo"
+    if any(nome.lower().startswith(rigor.CONFIG_DOS_AGENTES) for nome in do_conserto):
         return "o conserto muda a configuração dos agentes"
     return None
 
 
 def avisar(ambiente):
-    nomes = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
-    instrucao = any(rigor.instrucao(nome) for nome in nomes)
-    if not instrucao and not travas.muda_trava(nomes):
+    if not travas.muda_trava(mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"
-    marca = f"<!-- fabrica:sim-do-conserto instrucao={'sim' if instrucao else 'nao'} -->"
-    texto = f"{marca}\nO que muda: {frase}\n\nEste conserto só mescla com o sim do dono."
+    texto = f"<!-- fabrica:sim-do-conserto -->\nO que muda: {frase}\n\nEste conserto só mescla com o sim do dono."
     Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
 
 
@@ -160,8 +165,10 @@ def decidir(ambiente):
         fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
         medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
         commits = commits_do_conserto(inicial, ponta)
-        motivo = falta(registro, fechos, commits, medidos)
-        aberta = bool(motivo) and seguranca_sem_fecho(registro, fechos, commits, medidos)
+        segunda = rigor.grave_na_segunda(dados["registros"], inicial)
+        feito = Conserto(fechos, commits, medidos, segunda)
+        motivo = falta(registro, feito)
+        aberta = bool(motivo) and seguranca_sem_fecho(registro, feito)
         motivo = motivo or pede_leitura(dados["arquivos"], mexidos_no_conserto(inicial, ponta))
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
     if motivo:

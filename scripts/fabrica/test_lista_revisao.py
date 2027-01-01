@@ -12,7 +12,6 @@ class Lista(unittest.TestCase):
     def test_programa_so_na_revisao(self):
         arquivos = [{"filename": PROGRAMA}]
         self.assertIsNone(porteiro.dos_arquivos(arquivos))
-        self.assertIn("manual", porteiro.dos_arquivos(arquivos, conserto=True) or "")
         partes = jobs("review")[1]
         for nome in ("liberar", "review", "publish"):
             self.assertEqual(
@@ -71,7 +70,6 @@ class Lista(unittest.TestCase):
         arquivos = [{"filename": "scripts/crew_filtro.py"}]
         self.assertIsNone(porteiro.dos_arquivos(arquivos, ramo_do_repo=True))
         self.assertIn("manual", porteiro.dos_arquivos(arquivos) or "")
-        self.assertIn("manual", porteiro.dos_arquivos(arquivos, ramo_do_repo=True, conserto=True) or "")
         for nome in (*porteiro.CREW_MANUAL, "scripts/crew.py"):
             with self.subTest(nome=nome):
                 self.assertIn("manual", porteiro.dos_arquivos([{"filename": nome}], ramo_do_repo=True) or "")

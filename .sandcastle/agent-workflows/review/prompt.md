@@ -39,20 +39,16 @@ ticket: tell both axes so. Check moved code with
 `git diff --color-moved=plain --color-moved-ws=allow-indentation-change refs/remotes/origin/{{BASE_REF}}...HEAD`,
 which shows any line that changed on the way.
 
-## Protected files
-
-Protected proposal: `{{PROTECTED}}`. When it is `sim`, only read, test and write
-the verdict. Make no fix and no commit: leave every problem as a finding, and
-skip "Fix everything a person does not have to decide" except its proofs. The workflow refuses a delivery with
-commits. When it is `nao`, this section does not apply.
+## Files you read from the base branch
 
 Files that configure your tools (instructions, skills, `.claude/`, `.mcp.json`)
 were checked out from `{{BASE_REF}}`, and each new link became plain text. Read the proposal's version of them with
-`git show HEAD:<path>` or the diff.
+`git show HEAD:<path>` or the diff. You cannot fix the ones the proposal changed: leave a
+finding, and the implementer fixes it.
 
 ## Who decides
 
-This section applies to every pull request, protected or not. Either you decide or
+Either you decide or
 the owner decides. The chief is not an answer to a doubt. The owner decides:
 
 - money;
@@ -78,8 +74,7 @@ line in the verdict, in Portuguese:
 
     Decidi X porque Y; para desfazer, Z.
 
-In a protected proposal you apply nothing: write the decision and leave the change as
-a finding. Outside the ticket's scope, do not build it: leave the finding with what
+Outside the ticket's scope, do not build it: leave the finding with what
 the follow-up issue should ask for. It does not become a question. Something you
 could not read or run is missing proof, not a question.
 
@@ -114,11 +109,11 @@ what cannot exist before the merge; it takes the owner's approval.
 {{SCRIPTS_NOTE}}
 
 Commit each fix separately; the hook must accept it.
-Commit only what a finding needs. A change to a grave file by the reviewer
-requires the chief's independent confirmation.
+Commit only what a finding needs. You may fix any file, the factory's own included.
+When you fix a grave file, another reviewer reads your change before it can merge.
 
 This repository is public. For a security finding, name the file and the kind of
-problem in the verdict and in its comment, never how to exploit it. The workflow pushes your commits. Leave `.github/` untouched, and write no
+problem in the verdict and in its comment, never how to exploit it. The workflow pushes your commits. Write no
 `Co-authored-by` line.
 
 For each remaining finding, try to provide the optional test field: the

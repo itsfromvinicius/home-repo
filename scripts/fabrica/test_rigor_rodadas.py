@@ -216,13 +216,16 @@ class Parada(base.Caminho):
         api.revisoes.append(dict(base.oficial(), body=f"Correção do registro {HEAD}"))
         self.assertEqual(1, sum("--disable-auto" in args for args in self.rodar(api)))
 
-    def test_aviso_de_fluxo_diz_quando_falta_o_sim(self):
-        for revisoes, falta in (([base.oficial()], True), ([base.com_sim()], False)):
-            with self.subTest(falta=falta):
+    def test_fluxo_alterado_so_espera_o_sim_na_mescla(self):
+        for revisoes, mescla in (([base.oficial()], False), ([base.oficial(), base.com_sim()], True)):
+            with self.subTest(mescla=mescla):
                 api = base.Protegida(base.FLUXO)
                 api.revisoes = revisoes
-                self.rodar(api)
-                self.assertEqual(falta, "Falta o sim do dono" in self.parada(api))
+                chamadas = self.rodar(api)
+                self.assertEqual(mescla, base.ARMA in chamadas)
+                if not mescla:
+                    self.assertIn("falta o sim do dono", self.parada(api))
+                    self.assertIn("checks", self.parada(api))
 
     def test_link_com_revisao_limpa_nao_mescla_sozinho(self):
         api = base.Protegida("docs/ligacao.md")
@@ -242,18 +245,23 @@ class Parada(base.Caminho):
                     self.assertIn("teto de rodadas", self.parada(api))
                     self.assertIn("Quem resolve: chief", self.parada(api))
 
-    def test_perigo_5_na_segunda_revisao_para_no_chief(self):
+    def test_perigo_5_na_segunda_revisao_ganha_o_ultimo_conserto(self):
         grave = ACHADO.replace("Perigo: 3 | Nota: 15", "Perigo: 5 | Nota: 25")
         for arquivo in (base.COMUM, base.DA_FABRICA):
-            for antes, pedido in (
-                ([], "agent:implement"),
-                ([base.oficial(1, head=VELHO, achado=ACHADO)], "agent:blocked"),
-            ):
+            for consertos, pedido in ((["success"], "agent:implement"), (["success"] * 2, "agent:blocked")):
                 with self.subTest(arquivo=arquivo, pedido=pedido):
                     api = base.Protegida(arquivo)
-                    api.revisoes = [*antes, base.oficial(2, achado=grave)]
+                    api.revisoes = [base.oficial(1, head=VELHO, achado=ACHADO), base.oficial(2, achado=grave)]
+                    api.execucoes.update({"agent-review.yml": ["success"] * 2, "agent-implement-pr.yml": consertos})
                     self.assertEqual([pedido], self.etiquetas(self.rodar(api)))
-        self.assertIn("a segunda revisão ainda traz achado de Perigo 5", self.parada(api))
+
+    def test_ultimo_conserto_sem_liberacao_para_no_chief_sem_terceira_revisao(self):
+        grave = ACHADO.replace("Perigo: 3 | Nota: 15", "Perigo: 5 | Nota: 25")
+        api = base.Protegida(base.DA_FABRICA)
+        api.revisoes = [base.oficial(1, head="c" * 40, achado=ACHADO), base.oficial(2, head=VELHO, achado=grave)]
+        api.execucoes.update({"agent-review.yml": ["success"] * 2, "agent-implement-pr.yml": ["success"] * 2})
+        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
+        self.assertIn("teto de rodadas", self.parada(api))
         self.assertIn("Quem resolve: chief", self.parada(api))
 
     def test_link_novo_com_nome_comum_segue_o_caminho_rigoroso(self):

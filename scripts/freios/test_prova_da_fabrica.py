@@ -38,6 +38,26 @@ class Prova(unittest.TestCase):
     def ler(self):
         return ler_prova(self, "12", self.dados)
 
+    def test_aceita_a_execucao_disparada_na_principal_para_esta_ponta(self):
+        original = self.execucao
+        disparada = {
+            "path": prova.FLUXO,
+            "event": "workflow_dispatch",
+            "head_branch": "main",
+            "head_sha": OUTRO,
+            "display_title": f"agent:review #12 {HEAD}",
+        }
+        for troca, esperada in (
+            ({}, "completa"),
+            ({"head_branch": "pi/teste"}, None),
+            ({"event": "schedule"}, None),
+            ({"display_title": f"agent:review #13 {HEAD}"}, None),
+        ):
+            self.execucao = {**disparada, **troca}
+            with self.subTest(troca=troca):
+                self.assertEqual(esperada, self.ler())
+        self.execucao = original
+
     def test_revisao_da_fabrica_no_head_vale_como_prova(self):
         self.assertEqual(prova.COMPLETA, self.ler())
         self.passos[0]["name"] = "Factory proof: after merge"

@@ -1,13 +1,11 @@
 import json
-import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import porteiro, rigor
-from scripts.fabrica.cercar import FORA_DO_ALCANCE
+from scripts.fabrica import fluxos, porteiro
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
@@ -24,7 +22,6 @@ MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
-VEDADAS = tuple(pasta.rstrip("/") for pasta in FORA_DO_ALCANCE)
 
 
 class Recusa(Exception):
@@ -79,65 +76,21 @@ def exigir_nada_escondido():
         )
 
 
-def diferentes(antes, depois, pastas):
-    return bool(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois, "--", *pastas))
-
-
 def github_diferente(antes, depois):
-    return diferentes(antes, depois, (".github",))
-
-
-def entradas_de(commit, pastas):
-    return set(git("-c", "core.quotePath=true", "ls-tree", "-r", commit, "--", *pastas).split("\n"))
-
-
-def merge_limpo(commit, pais, vedadas):
-    try:
-        dados = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", *pais)
-    except subprocess.CalledProcessError as erro:
-        if erro.returncode != 1:
-            return False
-        dados = erro.stdout
-    arvore, *conflitos = dados.split("\0")
-    if any(f"{nome}/".startswith(f"{pasta}/") for nome in conflitos for pasta in vedadas):
-        return False
-    if diferentes(arvore.strip(), commit, vedadas):
-        return False
-    entradas_com_mesmo_caminho_nos_pais = entradas_de(pais[0], vedadas) | entradas_de(pais[1], vedadas)
-    return entradas_de(commit, vedadas) <= entradas_com_mesmo_caminho_nos_pais
+    return bool(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois, "--", ".github"))
 
 
 def da_main(commit, principal):
     return subprocess.run(["git", "merge-base", "--is-ancestor", commit, principal], check=False).returncode == 0
 
 
-def mexidas(base, novo):
-    return [pasta for pasta in VEDADAS if git("rev-list", "--full-history", f"{base}..{novo}", "--", pasta).strip()]
-
-
-def mexidas_pelo_commit(commit, pais, principal, tocadas):
-    if len(pais) == 2 and da_main(pais[1], principal):
-        return {pasta for pasta in tocadas if not merge_limpo(commit, pais, (pasta,))}
-    return {pasta for pasta in tocadas if not pais or any(diferentes(pai, commit, (pasta,)) for pai in pais)}
-
-
-def vedadas_tocadas(base, novo):
-    tocadas = mexidas(base, novo)
-    if not tocadas:
-        return []
-    try:
-        principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
-    except subprocess.CalledProcessError:
-        return tocadas
-    do_agente = set()
-    for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
-        commit, *pais = linha.split()
-        do_agente |= mexidas_pelo_commit(commit, pais, principal, tocadas)
-    return [pasta for pasta in tocadas if pasta in do_agente]
-
-
 def mexidos(antes, depois):
     return git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", antes, depois).split("\0")
+
+
+def fluxos_misturados(commit, pais):
+    nos_dois = set(mexidos(pais[0], commit)) & set(mexidos(pais[1], commit))
+    return [nome for nome in nos_dois if nome and fluxos.e_fluxo(nome)]
 
 
 def mexidos_pelo_agente(commit, pais, principal):
@@ -149,14 +102,17 @@ def mexidos_pelo_agente(commit, pais, principal):
                 raise Recusa("não consegui conferir o merge da main no conserto") from erro
             dados = erro.stdout
         arvore, *conflitos = dados.split("\0")
-        return [*conflitos, *mexidos(arvore.strip(), commit)]
+        return [*conflitos, *mexidos(arvore.strip(), commit), *fluxos_misturados(commit, pais)]
     if not pais:
         return git("ls-tree", "-r", "--name-only", "-z", commit).split("\0")
     return [nome for pai in pais for nome in mexidos(pai, commit)]
 
 
 def mexidos_no_conserto(base, novo):
-    principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    try:
+        principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
+    except subprocess.CalledProcessError:
+        principal = base
     nomes = set()
     for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
         commit, *pais = linha.split()
@@ -164,10 +120,19 @@ def mexidos_no_conserto(base, novo):
     return sorted(nome for nome in nomes if nome)
 
 
+def fluxos_do_commit(commit):
+    textos = {}
+    for item in git("ls-tree", "-z", commit, "--", fluxos.PASTA).split("\0")[:-1]:
+        dados, nome = item.split("\t", 1)
+        modo, _, objeto = dados.split()
+        if nome.endswith((".yml", ".yaml")):
+            textos[nome] = git("cat-file", "blob", objeto) if modo.startswith("100") else None
+    return textos
+
+
 def recusadas_na_entrega(base, novo):
-    if "/agent-implement-pr.yml@" not in os.environ.get("GITHUB_WORKFLOW_REF", ""):
-        return vedadas_tocadas(base, novo)
-    return [porteiro.caminho_seguro(nome) for nome in mexidos_no_conserto(base, novo) if rigor.fora_do_conserto(nome)]
+    nomes = mexidos_no_conserto(base, novo)
+    return [porteiro.caminho_seguro(nome) for nome in fluxos.recusados(nomes, lambda: fluxos_do_commit(novo))]
 
 
 def conferir_dados(valor):
@@ -209,7 +174,7 @@ def limpar_texto(caminho):
 def parcial(pasta, base):
     if git("rev-parse", "HEAD").strip() == base:
         return
-    if recusadas := vedadas_tocadas(base, "HEAD"):
+    if recusadas := recusadas_na_entrega(base, "HEAD"):
         raise Recusa(f"Não guardo alterações de {', '.join(recusadas)} no resgate.")
     guardar(pasta, base)
 

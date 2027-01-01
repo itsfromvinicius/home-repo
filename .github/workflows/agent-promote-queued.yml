@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
+
 concurrency:
   group: >-
     ${{ vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_FILA == 'ligada'
@@ -40,6 +43,7 @@ jobs:
       group: fabrica-fila-issues
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -96,6 +100,7 @@ jobs:
       group: agent-loop-${{ matrix.pr.ramo }}
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -129,6 +134,7 @@ jobs:
       group: fabrica-reserva-etapa
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

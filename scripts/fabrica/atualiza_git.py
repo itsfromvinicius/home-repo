@@ -21,7 +21,7 @@ class RamoAndou(Recusa):
     pass
 
 
-VEDADAS = tuple(json.loads(Path(__file__).with_name("pastas_vedadas.json").read_text(encoding="utf-8")))
+VEDADAS = (".githooks/", "scripts/freios/", ".github/")
 PROTEGIDOS = {".git", ".claude", ".mcp.json", ".gitconfig", ".gitmodules", ".vscode", ".idea", ".ripgreprc"}
 PROTEGIDOS |= {".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile"}
 PARADA = "A atualização automática parou: "

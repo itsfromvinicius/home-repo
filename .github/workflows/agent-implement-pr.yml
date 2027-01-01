@@ -1,19 +1,54 @@
 name: Agent — Fix A Pull Request
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('agent:implement #{0} {1}', inputs.numero, inputs.head) || github.event.pull_request.title }}"
 
 on:
   pull_request:
     types: [labeled]
+  workflow_dispatch:
+    inputs:
+      numero:
+        required: true
+        type: string
+      head:
+        required: true
+        type: string
+      ramo:
+        required: true
+        type: string
+      autor:
+        required: true
+        type: string
+      rascunho:
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event.label.name == 'agent:implement' && format('agent-mutate-pr-{0}', github.event.pull_request.number) || format('ignore-{0}', github.run_id) }}
+  group: >-
+    ${{ ((github.event_name == 'pull_request' && vars.FABRICA_AMBIENTE == '' && github.event.label.name == 'agent:implement')
+      || (github.event_name == 'workflow_dispatch' && vars.FABRICA_AMBIENTE != '' && github.ref == 'refs/heads/main'))
+      && format('agent-mutate-pr-{0}', github.event.pull_request.number || inputs.numero)
+      || format('ignore-{0}', github.run_id) }}
   cancel-in-progress: false
+
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
+  GH_REPO: ${{ github.repository }}
+  PR_NUMBER: ${{ github.event.pull_request.number || inputs.numero }}
+  BRANCH: ${{ github.event.pull_request.head.ref || inputs.ramo }}
+  BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
+  RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
   liberar:
-    if: vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada' && github.event.label.name == 'agent:implement'
+    if: >-
+      vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
+      && ((github.event_name == 'pull_request' && vars.FABRICA_AMBIENTE == '' && github.event.label.name == 'agent:implement')
+        || (github.event_name == 'workflow_dispatch' && vars.FABRICA_AMBIENTE != '' && github.ref == 'refs/heads/main'))
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -29,14 +64,6 @@ jobs:
       reserva: ${{ steps.reserva.outcome }}
       liberado: ${{ steps.reserva.outputs.liberado }}
 
-    env:
-      GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      BRANCH: ${{ github.event.pull_request.head.ref }}
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -45,8 +72,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check the request against the pull request
+        id: pedido
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.fabrica.pedido_da_pr
+
       - name: Check who asked, the switch and the daily cap
         id: liberar
+        if: github.event_name == 'pull_request' || steps.pedido.outputs.segue
         env:
           GH_TOKEN: ${{ github.token }}
           FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
@@ -56,7 +91,11 @@ jobs:
 
       - name: Transition labels
         id: reserva
-        if: github.run_attempt == 1 && github.event.pull_request.base.ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository
+        if: >-
+          github.run_attempt == 1
+          && (steps.pedido.outputs.segue
+            || (github.event.pull_request.base.ref == github.event.repository.default_branch
+              && github.event.pull_request.head.repo.full_name == github.repository))
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           LIBERADO: ${{ steps.liberar.outputs.liberado }}
@@ -68,7 +107,7 @@ jobs:
         if: steps.reserva.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMERO: ${{ github.event.pull_request.number }}
+          NUMERO: ${{ github.event.pull_request.number || inputs.numero }}
           ARQUIVO: /tmp/pr-feedback.md
         run: |
           python3 -m scripts.fabrica.entrada spec
@@ -84,9 +123,21 @@ jobs:
             /tmp/review-spec.md
             /tmp/pr-feedback.md
 
-  implement-pr:
+  chaves:
     needs: liberar
     if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    uses: ./.github/workflows/agent-chaves.yml
+    permissions:
+      actions: read
+      contents: read
+    secrets:
+      FACTORY_PAT: ${{ secrets.FACTORY_PAT }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  implement-pr:
+    needs: [liberar, chaves]
+    if: github.run_attempt == 1 && needs.liberar.outputs.liberado
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -94,18 +145,13 @@ jobs:
       contents: read
 
     env:
-      GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      BRANCH: ${{ github.event.pull_request.head.ref }}
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
 
     steps:
       - name: Checkout the pull request
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || inputs.head }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -154,8 +200,6 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.358
 
       - name: Keep the Claude key away from the agent's commands
-        env:
-          CONSERTO_DE_PR: sim
         run: bash "$RUNNER_TEMP/fabrica/scripts/fabrica/blindar.sh"
 
       - name: Cache agent-browser's Chrome
@@ -221,7 +265,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         env:
-          ALVO: ${{ github.event.pull_request.number }}
+          ALVO: ${{ github.event.pull_request.number || inputs.numero }}
           SITUACAO: ${{ job.status }}
         run: PYTHONPATH=/var/lib/fabrica-base python3 -P -m scripts.observabilidade.fabrica
 
@@ -236,10 +280,11 @@ jobs:
           retention-days: 30
 
   publish:
-    needs: [liberar, implement-pr]
+    needs: [liberar, implement-pr, chaves]
     outputs:
       publicado: ${{ steps.push.outputs.publicado }}
       ponta: ${{ steps.receive.outputs.head }}
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -247,13 +292,9 @@ jobs:
       contents: read
 
     env:
+      FLUXOS_ABERTOS: ${{ needs.chaves.outputs.abertos }}
       IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
-      PONTA: ${{ github.event.pull_request.head.sha }}
-      GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      BRANCH: ${{ github.event.pull_request.head.ref }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      PONTA: ${{ github.event.pull_request.head.sha || inputs.head }}
 
     steps:
       - name: Checkout
@@ -273,6 +314,7 @@ jobs:
         id: receive
         run: |
           set -euo pipefail
+          [ "${FLUXOS_ABERTOS:-}" != sim ] || bash scripts/fabrica/leitor_de_fluxo.sh
           mkdir -p /tmp/evidence /tmp/delivery/evidence
           find /tmp/delivery/evidence -name '*.png' -exec cp {} /tmp/evidence/ \;
           python3 -m scripts.fabrica.entrega receber /tmp/delivery "$HEAD_SHA" "$GITHUB_OUTPUT"
@@ -342,8 +384,6 @@ jobs:
     outputs:
       resultado: ${{ steps.medir.outputs.resultado }}
     env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       LEFT_SHA: ${{ needs.publish.outputs.ponta }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -373,8 +413,8 @@ jobs:
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.numero }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
           LEFT_SHA: ${{ needs.publish.outputs.ponta }}
           RESULTADO: ${{ needs.conferir.outputs.resultado }}
         run: python3 -m scripts.fabrica.observador relatar
@@ -389,7 +429,6 @@ jobs:
     outputs:
       medidos: ${{ steps.medir.outputs.medidos }}
     env:
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       LEFT_SHA: ${{ needs.publish.outputs.publicado }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -407,6 +446,7 @@ jobs:
   decidir:
     needs: [liberar, publish, provar]
     if: always() && needs.publish.result == 'success' && needs.publish.outputs.publicado != ''
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -428,8 +468,8 @@ jobs:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           GH_REPO: ${{ github.repository }}
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.numero }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head }}
           LEFT_SHA: ${{ needs.publish.outputs.publicado }}
           MEDIDOS: ${{ needs.provar.outputs.medidos }}
         run: python3 -m scripts.fabrica.conserto decidir
@@ -447,6 +487,7 @@ jobs:
   finish:
     needs: [liberar, implement-pr, publish, selo]
     if: always() && needs.liberar.outputs.liberado && needs.liberar.outputs.reserva == 'success'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -456,14 +497,6 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
-
-    env:
-      GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      BRANCH: ${{ github.event.pull_request.head.ref }}
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
       - name: Checkout
@@ -478,7 +511,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           IDENTIDADE: ${{ needs.liberar.outputs.identidade }}
-          PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
+          PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha || inputs.head }}
           FAILED: ${{ contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'failure') || contains(format('{0} {1} {2}', needs.liberar.result, needs.implement-pr.result, needs.publish.result), 'cancelled') }}
           BOT_TOKEN: ${{ github.token }}
           FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}

@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   GH_REPO: ${{ github.repository }}
   BASE_REF: ${{ github.event.repository.default_branch }}
   FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}
@@ -30,6 +31,7 @@ env:
 jobs:
   promote:
     if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.workflow_run.conclusion != 'skipped'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -12,6 +12,7 @@ concurrency:
   queue: max
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
   FABRICA_DIVISAO: ${{ vars.FABRICA_DIVISAO }}
 
@@ -50,6 +51,7 @@ jobs:
     name: tickets
     needs: preparar
     if: needs.preparar.outputs.modelo == 'sim' && github.run_attempt == 1
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -78,6 +80,7 @@ jobs:
   publicar:
     needs: [preparar, modelo]
     if: always() && needs.preparar.result == 'success' && github.run_attempt == 1
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

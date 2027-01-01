@@ -259,9 +259,10 @@ class Pareceres(Calado):
         passaram = 0
         for historia in itertools.chain.from_iterable(itertools.product(formas, repeat=n) for n in (1, 2, 3)):
             vale = conserto.parecer_de(corpos_em_ordem([lido(*um) for um in historia]), HEAD)
-            if vale and conserto.falta(vale, {}, [], []) is None:
-                passaram += 1
-                self.assertFalse(any(com_achado for _, com_achado, _ in historia), historia)
+            for segunda in (False, True):
+                if vale and conserto.falta(vale, conserto.Conserto({}, (), segunda=segunda)) is None:
+                    passaram += 1
+                    self.assertFalse(any(com_achado for _, com_achado, _ in historia), historia)
         self.assertTrue(passaram)
 
 

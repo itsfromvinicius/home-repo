@@ -42,7 +42,7 @@ class Leitura(unittest.TestCase):
         for corpo, conserta in ((None, True), ("- **Door:** two-way", True), ("- **Door:** one-way", False)):
             with self.subTest(corpo):
                 pr = {"body": corpo, "head": {"sha": HEAD}}
-                self.assertIs(conserta, rigor.robo_conserta(arquivos, registros, pr))
+                self.assertIs(conserta, rigor.para_antes_do_conserto(arquivos, lambda: registros, pr) is None)
 
 
 class Entrada(unittest.TestCase):

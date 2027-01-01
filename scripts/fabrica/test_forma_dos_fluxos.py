@@ -1,0 +1,61 @@
+import unittest
+from pathlib import Path
+
+import yaml
+
+FLUXOS = Path(__file__).resolve().parents[2] / ".github/workflows"
+
+
+def sem_valor(no, caminho=()):
+    filhos = no.items() if isinstance(no, dict) else enumerate(no) if isinstance(no, list) else ()
+    for chave, valor in filhos:
+        if chave is not True:
+            yield from [(*caminho, chave)] if valor is None else sem_valor(valor, (*caminho, chave))
+
+
+class Forma(unittest.TestCase):
+    def test_nenhum_workflow_nem_acao_tem_chave_sem_valor(self):
+        arquivos = sorted(FLUXOS.parent.rglob("*.yml"))
+        self.assertIn(FLUXOS / "agent-implement-pr.yml", arquivos)
+        for arquivo in arquivos:
+            with self.subTest(arquivo=arquivo.name):
+                self.assertEqual([], list(sem_valor(yaml.safe_load(arquivo.read_text(encoding="utf-8")))))
+
+    def test_acha_a_chave_sem_valor_e_deixa_o_gatilho_em_paz(self):
+        passo = "on:\n  pull_request:\njobs:\n  a:\n    steps:\n      - run: x\n        {}:\n"
+        for chave in ("env", "with", "outputs"):
+            self.assertEqual([("jobs", "a", "steps", 0, chave)], list(sem_valor(yaml.safe_load(passo.format(chave)))))
+        self.assertEqual([("jobs", "a", "steps")], list(sem_valor(yaml.safe_load("jobs:\n  a:\n    steps:\n"))))
+
+
+DA_VARIAVEL = "${{ vars.FABRICA_AMBIENTE }}"
+
+
+def passos_sem_a_variavel(dados):
+    for nome, job in dados["jobs"].items():
+        for passo in job.get("steps", ()):
+            ambiente = {**dados.get("env", {}), **job.get("env", {}), **passo.get("env", {})}
+            if "scripts.fabrica" in passo.get("run", "") and ambiente.get("FABRICA_AMBIENTE") != DA_VARIAVEL:
+                yield nome, passo["name"]
+
+
+class Variavel(unittest.TestCase):
+    def test_todo_passo_que_roda_a_fabrica_recebe_a_variavel(self):
+        for arquivo in sorted(FLUXOS.glob("agent-*.yml")):
+            with self.subTest(arquivo=arquivo.name):
+                self.assertEqual([], list(passos_sem_a_variavel(yaml.safe_load(arquivo.read_text(encoding="utf-8")))))
+
+    def test_acha_o_passo_novo_que_ficou_sem_ela(self):
+        passo = {"name": "novo", "run": "python3 -m scripts.fabrica.entrada liberar"}
+        dados = {"jobs": {"a": {"steps": [passo, {"name": "outro", "run": "true"}]}}}
+        self.assertEqual([("a", "novo")], list(passos_sem_a_variavel(dados)))
+        for onde in (dados, dados["jobs"]["a"], passo):
+            onde["env"] = {"FABRICA_AMBIENTE": DA_VARIAVEL}
+            self.assertEqual([], list(passos_sem_a_variavel(dados)))
+            onde["env"] = {"FABRICA_AMBIENTE": "fixo"}
+            self.assertEqual([("a", "novo")], list(passos_sem_a_variavel(dados)))
+            del onde["env"]
+
+
+if __name__ == "__main__":
+    unittest.main()
