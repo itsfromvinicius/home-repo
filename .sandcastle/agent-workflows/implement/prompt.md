@@ -77,9 +77,6 @@ commit, put exactly one plain declaration in /tmp/pr-body.md on the
 first line immediately after the `## Summary` heading. Never insert it
 between the ten card fields and that heading.
 
-Before you finish, run `python3 -m scripts.fabrica.entrega conferir /tmp/pr-body.md`. It moves stray text
-below `## Summary` and prints what it cannot fix. Fix every item it prints and run it again until it is silent.
-
 - Only if you met and proved **every** issue criterion, and the card
   truthfully says `Falta provar: nada`, write
   `Entrega: integral <SHA>`. Replace `<SHA>` with the full 40-character
@@ -105,3 +102,6 @@ as specified by the PR template. Never claim a proof you did not run.
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
 belongs in Desfazer.
+
+Before you finish, run `python3 -m scripts.fabrica.entrega conferir /tmp/pr-body.md`. It moves stray text
+below `## Summary` and prints what it cannot fix in the card. Fix every item it prints and run it again until it is silent.
