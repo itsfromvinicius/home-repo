@@ -82,9 +82,14 @@ def coberto(arquivo):
 def mudados(base, raiz=RAIZ):
     if not base:
         return []
-    pedido = ["git", "-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", f"{base}...HEAD"]
+    pedido = ["git", "-c", f"safe.directory={raiz}", "-c", "core.quotePath=false"]
+    pedido += ["diff-tree", "-r", "--name-only", "--no-renames", "--merge-base", base, "HEAD"]
     feito = subprocess.run(pedido, cwd=raiz, capture_output=True, text=True, encoding="utf-8", check=False)
-    return feito.stdout.splitlines() if feito.returncode == 0 else []
+    if feito.returncode == 0:
+        return feito.stdout.splitlines()
+    motivo = feito.stderr.strip().partition("\n")[0]
+    print(f"navegador: o git não leu o que a PR muda, então roda tudo: {motivo}", file=sys.stderr)
+    return []
 
 
 def precisa(arquivos):
