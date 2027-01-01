@@ -78,7 +78,8 @@ def caso(achado, repetida):
 
 
 def cercado(texto):
-    return f"~~~~\n{texto}\n~~~~"
+    cerca = "~" * max([4, *(len(trecho) + 1 for trecho in re.findall("~+", texto))])
+    return f"{cerca}\n{texto}\n{cerca}"
 
 
 def corpo(laudo, chave, origem):

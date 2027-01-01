@@ -212,6 +212,13 @@ class Destinos(Caso):
         self.assertIn("Conserto aberto em #100.", self.ultimo())
         self.assertIn("- Próxima ação: Quando o #100 entrar na main", self.ultimo())
 
+    def test_trecho_do_log_nao_escapa_da_cerca(self):
+        for trecho, cerca in (("sem til", "~~~~"), ("a\n~~~\nb", "~~~~"), ("a\n~~~~\nb", "~~~~~")):
+            with self.subTest(trecho):
+                corpo = investigacao.corpo(FEITO | {"trecho": trecho}, CHAVE, 7)
+                self.assertIn(f"## Trecho do log\n\n{cerca}\n{trecho}\n{cerca}\n\n## Conserto", corpo)
+                self.assertIn("Prova: linha 3", corpo)
+
     def test_problema_maior_leva_o_tamanho_e_vai_ao_chief(self):
         self.parar_em(da_pr=False)
         self.aplicar(MAIOR)
