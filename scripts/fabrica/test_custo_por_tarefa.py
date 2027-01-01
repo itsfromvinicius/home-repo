@@ -1,9 +1,14 @@
 import io
 import json
+import subprocess
+import tempfile
 import unittest
 import zipfile
+from pathlib import Path
+from unittest import mock
 
-from scripts.fabrica import medicao
+from scripts import crew
+from scripts.fabrica import custo_por_tarefa, medicao
 from scripts.fabrica.test_medicao import DIA, REPO, GitHub, execucao, hora
 from scripts.freios.instalar import Falha
 
@@ -116,10 +121,41 @@ class PorTarefa(unittest.TestCase):
         self.assertEqual([("#12", 1)], [(um["tarefa"], um["execucoes"]) for um in medida["tarefas"]])
         self.assertEqual(1, sum("/actions/artifacts?" in pedido for pedido in github.pedidos))
 
+    def test_artefato_repetido_entre_paginas_conta_uma_vez(self):
+        outros = [artefato(n, 1, name="delivery") for n in range(100, 199)]
+        github = ComArtefatos([*outros, artefato(1, 1), artefato(1, 1)], execucoes=[execucao(1)])
+        medida = medir(github, {1: pacote(contadores(issue=12))})
+        self.assertEqual(
+            [("#12", 1, 500_000)], [(um["tarefa"], um["execucoes"], um["tabela_microusd"]) for um in medida["tarefas"]]
+        )
+        self.assertEqual(2, sum("/actions/artifacts?" in pedido for pedido in github.pedidos))
+
     def test_pacote_ilegivel_conta_como_sem_leitura(self):
         github = ComArtefatos([artefato(1, 1)], execucoes=[execucao(1)])
         medida = medir(github, {1: b"nao e zip"})
         self.assertEqual([("sem tarefa", 1)], [(um["tarefa"], um["sem_leitura"]) for um in medida["tarefas"]])
+
+
+class FontesReais(unittest.TestCase):
+    def test_download_devolve_os_bytes_e_a_recusa_vira_falha(self):
+        respostas = [
+            subprocess.CompletedProcess([], 0, b"PK\xff", b""),
+            subprocess.CompletedProcess([], 1, b"", b"404"),
+        ]
+        with mock.patch.object(custo_por_tarefa.subprocess, "run", side_effect=respostas) as rodar:
+            self.assertEqual(b"PK\xff", custo_por_tarefa.baixar_do_github("x/1/zip"))
+            self.assertEqual(["gh", "api", "x/1/zip"], rodar.call_args.args[0])
+            with self.assertRaisesRegex(Falha, "404"):
+                custo_por_tarefa.baixar_do_github("x/1/zip")
+
+    def test_cota_dos_mapas_le_o_registro_do_vigia(self):
+        registro = {"a#1": {"antes": {"at": hora("10:00:00"), "janelas": {"5h": {"usado": 7, "reset": "depois"}}}}}
+        with tempfile.TemporaryDirectory() as pasta, mock.patch.object(crew, "STATE", pasta):
+            Path(pasta, "_cota-mapas.json").write_text(json.dumps(registro), encoding="utf-8")
+            achados = medicao.cota_dos_mapas(medicao.instante(DIA[0]), medicao.instante(DIA[1]))
+        self.assertEqual(registro, achados)
+        linhas = custo_por_tarefa.linhas_do_texto([], achados)
+        self.assertIn(f"  a#1: antes {hora('10:00:00')}: 5h 7% (reinicia depois); depois ainda sem leitura", linhas)
 
 
 if __name__ == "__main__":

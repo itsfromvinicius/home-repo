@@ -36,15 +36,15 @@ def inteiro(valor):
 
 def artefatos_das_execucoes(ler, repo, desde, execucoes):
     procuradas = {um["id"] for um in execucoes}
-    pagina = 1
+    achados, pagina = {}, 1
     while True:
         itens = ler(f"repos/{repo}/actions/artifacts?per_page=100&page={pagina}")["artifacts"]
         for um in itens:
             nome = ARTEFATO.fullmatch(um["name"])
             if nome and int(nome[1]) in procuradas:
-                yield um
+                achados[um["id"]] = um
         if len(itens) < 100 or itens[-1]["created_at"] < desde:
-            return
+            return list(achados.values())
         pagina += 1
 
 
