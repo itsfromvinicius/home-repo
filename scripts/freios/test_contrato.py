@@ -1,6 +1,8 @@
+import contextlib
+import io
 import unittest
 
-from scripts.freios import contrato
+from scripts.freios import contrato, principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
 from scripts.freios.git import montar_contexto
 
@@ -20,6 +22,7 @@ class ContratoDoFluxo(unittest.TestCase):
         self.repo.commitar("um")
         self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.repo.adicionar(FLUXO, fluxo.replace("PR: 1", "PR: 1\n  FLUXO: x"))
+        self.repo.commitar("dois")
         self.repo.adicionar(codigo, agora)
         ctx = montar_contexto(self.repo.raiz, "commit", "origin/main")
         return [achado.detalhe for achado in contrato.verificar(ctx)]
@@ -28,6 +31,14 @@ class ContratoDoFluxo(unittest.TestCase):
         agora = 'def main(ambiente):\n    return ambiente["PR"], ambiente["FLUXO"]\n'
         achados = self.reprovados("def main(ambiente):\n    return 1\n", agora)
         self.assertEqual(achados, [f"exige FLUXO, que {FLUXO} da main não manda"])
+
+    def test_o_commit_e_recusado_pelo_comando_dos_freios(self):
+        self.reprovados("def main(env):\n    return 1\n", 'def main(env):\n    return env["FLUXO"]\n')
+        saida = io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            codigo = principal.main(["--commit", "--raiz", str(self.repo.raiz)])
+        self.assertEqual(codigo, 1)
+        self.assertIn(f"{CODIGO}: exige FLUXO, que {FLUXO} da main não manda", saida.getvalue())
 
     def test_variavel_que_o_codigo_ja_exigia_passa(self):
         antes = 'import os\nx = os.environ["FLUXO"]\n'
@@ -51,7 +62,9 @@ class ContratoDoFluxo(unittest.TestCase):
         self.assertEqual(self.reprovados("def main(env):\n    return 1\n", agora, fluxo=fluxo), [])
 
     def test_required_do_typescript_reprova(self):
-        achados = self.reprovados("x();\n", 'required("FLUXO");\n', "a/review.ts", "run: tsx a/review.ts\n")
+        achados = self.reprovados(
+            "x();\n", 'required("FLUXO");\n', "a/review.ts", "env:\n  PR: 1\nrun: tsx a/review.ts\n"
+        )
         self.assertEqual(len(achados), 1)
 
 

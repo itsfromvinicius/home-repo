@@ -119,18 +119,18 @@ class Copia(unittest.TestCase):
         self.assertIn(principal, mudados)
         self.assertEqual(self.ler(principal), "versao nova\n")
 
-    def test_arquivo_aposentado_do_home_sai_e_o_proprio_do_alvo_fica(self):
-        velho = "scripts/freios/rapidos.json"
+    def test_gancho_de_push_velho_do_home_sai_e_o_proprio_do_alvo_fica(self):
+        gancho = ".githooks/pre-push"
         rapidos = "scripts/freios/rapidos.py"
-        self.iniciar_repo(self.pasta, {velho: "{}\n", rapidos: "do alvo\n"})
+        self.iniciar_repo(self.pasta, {gancho: "#!/bin/sh\n", rapidos: "do alvo\n"})
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.iniciar_repo(home, {velho: "{}\n", rapidos: "do home\n"})
-        (home / velho).unlink()
+        self.iniciar_repo(home, {gancho: "#!/bin/sh\n", rapidos: "do home\n"})
+        (home / gancho).unlink()
         (home / rapidos).unlink()
-        instalar.commitar(home, "aposenta rapidos")
+        instalar.commitar(home, "aposenta gancho e rapidos")
         with patch.object(instalar, "RAIZ", home):
-            self.assertEqual(instalar.aposentar(self.pasta), [velho])
-        self.assertFalse((self.pasta / velho).exists())
+            self.assertEqual(instalar.aposentar(self.pasta), [gancho])
+        self.assertFalse((self.pasta / gancho).exists())
         self.assertEqual(self.ler(rapidos), "do alvo\n")
 
     def test_o_modelo_de_pr_aponta_para_as_issues_do_alvo(self):

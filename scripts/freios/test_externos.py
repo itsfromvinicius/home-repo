@@ -65,6 +65,15 @@ class TesteDeFerramentasExternas(unittest.TestCase):
         (self.raiz / "node_modules").mkdir()
         self.assertEqual(len(externos.verificar(self.contexto([item]))), 1)
 
+    def test_instalacao_pela_metade_avisa_e_nao_reprova(self):
+        self.configurar()
+        comando = [sys.executable, "node_modules/eslint/bin/eslint.js"]
+        item = {**ferramenta("", comando=comando), "instalado_em": "node_modules", "instalar": "npm ci"}
+        (self.raiz / "node_modules").mkdir()
+        ctx = self.contexto([item])
+        self.assertEqual(externos.verificar(ctx), [])
+        self.assertIn("npm ci", ctx.avisos[0])
+
     def test_no_commit_o_eslint_confere_o_js_do_commit(self):
         self.configurar()
         codigo = "import sys; print(sys.argv[1:]); sys.exit(1)"
