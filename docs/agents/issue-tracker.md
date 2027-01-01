@@ -64,7 +64,7 @@ A PR leva uma etiqueta de estado só: pôr a nova retira a anterior. `needs-a-hu
 
 ## Medir a suíte
 
-No `implement` e no `implement-pr`, `scripts/fabrica/espera_de_comando.py` recusa antes de começar um comando com muitos módulos de teste ou `sleep` longo. Os limites ficam nesse arquivo.
+No `implement` e no `implement-pr`, `scripts/fabrica/espera_de_comando.py` recusa antes de começar um comando com muitos módulos de teste ou `sleep` longo; dentro de um laço, cada `sleep` conta dez vezes. Os limites ficam nesse arquivo.
 
 Issue cuja tarefa é medir os testes libera os dois com esta linha sozinha, no pedido:
 

@@ -121,6 +121,24 @@ class Bordas(unittest.TestCase):
             with self.subTest(comando):
                 self.assertEqual("", espera_de_comando.recusa(comando))
 
+    def test_sleep_em_laco_conta_dez_vezes(self):
+        for comando in (
+            "for i in $(seq 1 30); do sleep 30; done",
+            "until [ -f /tmp/fim ]; do sleep 7; done",
+            "while sleep 7; do cat /tmp/saida.txt; done",
+            "if true; then while true; do sleep 20; done; fi",
+            "for a in 1 2; do for b in 1 2; do echo $b; done; sleep 20; done",
+        ):
+            with self.subTest(comando):
+                self.assertIn("em laço, conta 10 vezes", espera_de_comando.recusa(comando))
+        for comando in (
+            "until curl -sf localhost:8000; do sleep 6; done",
+            "for a in 1 2; do echo $a; done; sleep 30",
+            "echo for; sleep 30",
+        ):
+            with self.subTest(comando):
+                self.assertEqual("", espera_de_comando.recusa(comando))
+
     def test_a_mensagem_diz_qual_limite_estourou(self):
         self.assertIn("10 módulos", espera_de_comando.recusa("python3 -m unittest"))
         self.assertIn("60 s", espera_de_comando.recusa("sleep 61"))

@@ -8,12 +8,13 @@ from pathlib import Path
 
 MAXIMO_DE_MODULOS = 10
 MAXIMO_DE_SLEEP_S = 60
+VOLTAS_DO_LACO = 10
 PEDIDO = Path("/var/lib/fabrica-pedido.md")
 DECLARACAO = re.compile(r"^medir a suite: sim\s*$", re.MULTILINE)
 SAIDA = "Rode só os testes do que mudou (`python3 -m unittest <módulos afetados>`) e deixe o resto para o CI."
 MUITOS = f"Recusado antes de começar: mais de {MAXIMO_DE_MODULOS} módulos de teste, ou uma lista sem tamanho. {SAIDA}"
 LONGO = (
-    f"Recusado: `sleep` acima de {MAXIMO_DE_SLEEP_S} s. Não espere parado: rode o comando em primeiro plano, "
+    f"Recusado: `sleep` acima de {MAXIMO_DE_SLEEP_S} s (em laço, conta {VOLTAS_DO_LACO} vezes). Não espere parado: rode o comando em primeiro plano, "
     f"com `timeout` na própria chamada. {SAIDA}"
 )
 PONTUACAO = "();<>|&\n"
@@ -132,12 +133,22 @@ def medir(partes, em_lote=False):
     return ({math.inf} if modulos and em_lote else modulos), 0
 
 
+def abre_ou_fecha_laco(partes):
+    for parte in partes:
+        if parte in ("for", "while", "until"):
+            return 1
+        if parte not in ANTES_DO_PROGRAMA:
+            return -1 if parte == "done" else 0
+    return 0
+
+
 def somar(comando, em_lote=False):
-    modulos, espera = set(), 0
+    modulos, espera, lacos = set(), 0, 0
     for partes in comandos(comando):
+        lacos += abre_ou_fecha_laco(partes)
         novos, tempo = medir(partes, em_lote)
         modulos |= novos
-        espera += tempo
+        espera += tempo * VOLTAS_DO_LACO if lacos > 0 else tempo
     return modulos, espera
 
 
