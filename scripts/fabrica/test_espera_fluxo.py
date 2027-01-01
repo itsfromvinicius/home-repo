@@ -228,6 +228,11 @@ class Publicacao(Base):
         api.head = "d" * 40
         self.recusa(api, "o ramo da PR andou")
 
+    def test_ramo_que_andou_depois_da_revisao_manda_pedir_a_revisao(self):
+        api = self.esperando(fluxo="agent-review.yml", da_pr=True)
+        api.head = "d" * 40
+        self.recusa(api, "o ramo da PR andou.*agent:review de novo")
+
     def test_actions_e_recusado(self):
         api = self.esperando()
         with mock.patch.dict("os.environ", GITHUB_ACTIONS="true"):

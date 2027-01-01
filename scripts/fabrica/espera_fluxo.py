@@ -165,7 +165,7 @@ def pr_parada(cliente, pendencia):
     pr = cliente.pedir("GET", f"pulls/{pendencia.numero}")
     if pr["head"]["sha"] not in (pendencia.base, pendencia.sha):
         raise Recusa(
-            "o ramo da PR andou depois da entrega; peça agent:implement de novo, "
+            "o ramo da PR andou depois da entrega; peça agent:implement ou agent:review de novo, "
             "ou retire needs-a-human se o sim é o da mescla"
         )
     if (pr["head"].get("repo") or {}).get("full_name") != cliente.repositorio:
