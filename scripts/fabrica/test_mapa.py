@@ -19,10 +19,14 @@ CODIGOS = {
     "explore": AGENTES / "explore/explore.ts",
     "research": AGENTES / "explore/explore.ts",
     "spec": AGENTES / "spec/spec.ts",
+    "triage": AGENTES / "explore/explore.ts",
+    "prototype": AGENTES / "explore/explore.ts",
+    "benchmark": AGENTES / "explore/explore.ts",
 }
 CITA_MODELO = re.compile(rf"(?:Opus|Sonnet|Haiku|Fable) [\d.]*\d|{PADRAO}")
 CITA_ETAPA = re.compile(
-    r"(?<![\w:-])(implement-pr|implement|review|update-branch|destrava|explore|research|spec|tickets)(?![\w-])"
+    r"(?<![\w:-])(implement-pr|implement|review|update-branch|destrava|explore|research|spec|tickets"
+    r"|triage|prototype|benchmark)(?![\w-])"
 )
 CAIXA = re.compile(r'\w+[\[{]"([^"]+)"[\]}]')
 
@@ -32,7 +36,8 @@ def modelos():
     dos_papeis = dict(re.findall(r'(\w+): "claude-([a-z0-9-]+)"', tabela))
     achados = {"tickets": PADRAO}
     for etapa, arquivo in CODIGOS.items():
-        papel = re.search(r'claudeAgent\("(\w+)"\)', arquivo.read_text(encoding="utf-8"))[1]
+        pedido = re.search(r"claudeAgent\(([^)]+)\)", arquivo.read_text(encoding="utf-8"))[1]
+        papel = re.findall(r'"(\w+)"', pedido)[-1 if arquivo.name == "explore.ts" and etapa != "explore" else 0]
         familia, _, versao = dos_papeis[papel].partition("-")
         achados[etapa] = f"{familia.title()} {versao.replace('-', '.')}"
     return achados
@@ -72,16 +77,22 @@ class Mapa(unittest.TestCase):
     def test_a_tabela_dos_fluxos_mostra_o_modelo(self):
         reais = modelos()
         reais |= {"etapa": reais["explore"]}
+        self.assertIn(reais["research"], MAPA.split("| `agent-etapa` |")[1].splitlines()[0])
         for nome, quem in re.findall(r"^\| `agent-([a-z-]+)` \|[^|]+\| ([^|]+) \|$", MAPA, re.M):
             with self.subTest(fluxo=nome):
                 self.assertTrue(quem.startswith(reais.get(nome, "código")), quem)
 
-    def test_o_esforco_segue_sem_definicao_fora_do_ensaio(self):
+    def test_so_o_explore_define_esforco(self):
         self.assertEqual(COMUM.count("effort"), 1)
-        self.assertIn('trial ? { effort: "low" as const }', COMUM)
+        self.assertIn('trial || role === "selection" ? { effort: "low" as const }', COMUM)
+        explore = CODIGOS["explore"].read_text(encoding="utf-8")
+        self.assertIn('claudeAgent(selecting ? "selection" : "analysis")', explore)
         for arquivo in CODIGOS.values():
             self.assertNotIn("effort", arquivo.read_text(encoding="utf-8"))
         self.assertNotIn("--effort", codigo())
+        for caixa in CAIXA.findall(MAPA):
+            with self.subTest(caixa=caixa):
+                self.assertEqual("esforço low" in caixa, "explore" in CITA_ETAPA.findall(caixa))
 
 
 if __name__ == "__main__":

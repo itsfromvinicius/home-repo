@@ -2,7 +2,7 @@
 
 O caminho da issue até a main, como o código faz hoje. Quem muda o caminho muda o desenho na mesma PR; `scripts/fabrica/test_mapa.py` confere etiquetas, fluxos e modelos.
 
-Caixa com o nome de um modelo usa LLM. **Caixa sem nome de modelo é código.** O código não define o esforço: vale o padrão do Claude Code, ainda não confirmado.
+Caixa com o nome de um modelo usa LLM. **Caixa sem nome de modelo é código.** O código só define o esforço no explore (`low`); nas outras etapas vale o padrão do Claude Code, ainda não confirmado.
 
 Cores: verde deu certo, amarelo trabalhando, azul esperando sozinha, vermelho parada (chief resolve), roxo parada (o dono decide).
 
@@ -121,10 +121,11 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  E["agent:explore"]:::run --> X["explore mapeia o pedido (Opus 5.6)"]:::run
+  E["agent:explore"]:::run --> X["explore mapeia o pedido (Sonnet 5.6, esforço low)"]:::run
+  G["agent:triage"]:::run --> H["triage separa o pedido (Opus 5.6)"]:::run
   R["agent:research"]:::run --> Y["research pesquisa (Opus 5.6)"]:::run
-  X -- "sem cota" --> EQ["agent:explore-queued"]:::wait
-  Y -- "sem cota" --> RQ["agent:research-queued"]:::wait
+  P["agent:prototype"]:::run --> I["prototype monta o protótipo (Opus 5.6)"]:::run
+  B["agent:benchmark"]:::run --> J["benchmark mede (Opus 5.6)"]:::run
   S["agent:spec"]:::run --> Z["spec redige (Opus 5.6)"]:::run
   T["agent:implement-spec"]:::run --> W["tickets divide o documento em tarefas (modelo padrão do Claude Code)"]:::run
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
@@ -133,6 +134,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+Sem cota do modelo, a etapa espera em `agent:explore-queued`, `agent:triage-queued`, `agent:research-queued`, `agent:prototype-queued` ou `agent:benchmark-queued`. Se falhar por outro motivo, fica `agent:blocked` para o chief.
 
 ## 4. Como uma PR sai do conflito
 
@@ -192,9 +195,12 @@ flowchart TB
 | `agent-implement-pr` | Conserta a PR | Sonnet 5.6 |
 | `agent-update-branch` | Resolve o conflito | Sonnet 5.6 |
 | `agent-destrava` | Diagnostica o sem commit e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
-| `agent-etapa` | Miolo comum de explore e research | Opus 5.6 |
-| `agent-explore` | Explora os tickets | Opus 5.6 |
+| `agent-etapa` | Miolo comum das etapas por etiqueta | Sonnet 5.6 (esforço low) no explore, Opus 5.6 nas outras |
+| `agent-explore` | Explora os tickets | Sonnet 5.6, esforço low |
 | `agent-research` | Pesquisa | Opus 5.6 |
+| `agent-triage` | Separa o pedido | Opus 5.6 |
+| `agent-prototype` | Monta o protótipo | Opus 5.6 |
+| `agent-benchmark` | Mede | Opus 5.6 |
 | `agent-spec` | Redige a spec | Opus 5.6 |
 | `agent-tickets` | Divide a spec em tickets | modelo padrão do Claude Code |
 | `agent-loop` | Decide o próximo passo da PR | código |
