@@ -47,7 +47,7 @@ class Revisao1089(unittest.TestCase):
                     fila.Pedido(7, "01", frozenset({fila.ESPERA, marca})),
                     fila.Pedido(8, "02", frozenset({fila.ESPERA})),
                 ]
-                self.assertEqual(fila.livres(self.cliente, pedidos, fila.vagas(2, 0)), {8})
+                self.assertEqual(fila.livres(self.cliente, pedidos, min(fila.sobras(2, 0).values())), {8})
 
 
 if __name__ == "__main__":

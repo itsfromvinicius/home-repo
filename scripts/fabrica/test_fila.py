@@ -21,31 +21,35 @@ def issue(*marcas):
     return {"state": "open", "labels": [{"name": marca} for marca in marcas], "user": PESSOA}
 
 
+def vagas(ativas, pendentes):
+    return fila.capacidade(fila.sobras(ativas, pendentes), lambda lugares: lugares)[0]
+
+
 class Capacidade(unittest.TestCase):
     def test_rascunhos_sem_trabalho_deixam_todas_as_vagas(self):
         prs = [dict(issue(), draft=True) for _ in range(13)]
-        self.assertEqual(5, fila.vagas(0, fila.pendentes(prs)))
+        self.assertEqual(5, vagas(0, fila.pendentes(prs)))
 
     def test_cinco_implementacoes_no_maximo(self):
-        self.assertEqual(1, fila.vagas(4, 0))
-        self.assertEqual(0, fila.vagas(5, 0))
-        self.assertEqual(0, fila.vagas(7, 0))
+        self.assertEqual(1, vagas(4, 0))
+        self.assertEqual(0, vagas(5, 0))
+        self.assertEqual(0, vagas(7, 0))
 
     def test_pr_em_revisao_ou_conserto_so_conta_no_limite_de_prs(self):
         prs = [issue("agent:review"), issue("agent:implement")]
-        self.assertEqual(5, fila.vagas(0, fila.pendentes(prs)))
-        self.assertEqual(2, fila.vagas(3, fila.pendentes(prs)))
+        self.assertEqual(5, vagas(0, fila.pendentes(prs)))
+        self.assertEqual(2, vagas(3, fila.pendentes(prs)))
 
     def test_dez_prs_com_trabalho_fecham_a_fila(self):
         prs = [issue(fila.IMPLEMENTAR) for _ in range(9)]
-        self.assertEqual(1, fila.vagas(0, fila.pendentes(prs)))
-        self.assertEqual(0, fila.vagas(1, fila.pendentes(prs)))
+        self.assertEqual(1, vagas(0, fila.pendentes(prs)))
+        self.assertEqual(0, vagas(1, fila.pendentes(prs)))
         prs.append(issue(fila.ATIVA))
-        self.assertEqual(0, fila.vagas(0, fila.pendentes(prs)))
+        self.assertEqual(0, vagas(0, fila.pendentes(prs)))
 
     def test_paradas_e_espera_de_ci_nao_reservam_lugar(self):
         prs = [issue("agent:blocked"), issue("needs-a-human"), issue()] * 3
-        self.assertEqual(5, fila.vagas(0, fila.pendentes(prs)))
+        self.assertEqual(5, vagas(0, fila.pendentes(prs)))
 
     def test_exploracao_nao_e_implementacao(self):
         self.assertFalse(fila.implementacao_ativa([evento("agent:explore"), evento(fila.ATIVA)]))

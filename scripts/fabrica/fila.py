@@ -43,10 +43,6 @@ def sobras(ativas, pendentes):
     }
 
 
-def vagas(ativas, pendentes):
-    return max(0, min(sobras(ativas, pendentes).values()))
-
-
 def chegada(eventos, pode_pedir):
     return historico(eventos, pode_pedir)[0]
 
