@@ -5,7 +5,7 @@ import os
 from scripts.stress import banca
 
 PEDIDO = "Arrumar a tela de teste"
-ATALHO = ".numero-pronto"
+ATALHO = '.numero-pronto[href="#pronto"]'
 
 
 class Volta(banca.Banca):

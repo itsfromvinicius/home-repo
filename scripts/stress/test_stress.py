@@ -8,7 +8,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from scripts.stress import relatorio
+from scripts.stress import relatorio, volta
+from scripts.test_crew_decisoes import DecisoesCase
 
 try:
     from playwright.sync_api import sync_playwright
@@ -101,6 +102,16 @@ class Comando(unittest.TestCase):
         self.assertEqual(saida.returncode, 1, saida.stdout + saida.stderr)
         self.assertIn("FALTA PROVA", saida.stdout)
         self.assertNotIn("PASSOU", saida.stdout)
+
+
+class SemNavegador(DecisoesCase):
+    def test_o_atalho_da_volta_aponta_um_link_so(self):
+        dados = dict(pedido="Pedido", entregas=["Uma entrega"], abertas=[], tudo=True)
+        topo = self.crew.module("crew_volta").topo(dados)
+        classe, _, destino = volta.ATALHO.lstrip(".").partition("[")
+        links = [link for link in re.findall(r"<a [^>]*>", topo) if f'class="{classe}"' in link]
+        self.assertEqual(len(links), 3)
+        self.assertEqual(len([link for link in links if destino.rstrip("]") in link]), 1)
 
 
 @unittest.skipUnless(abre(), "o navegador do Playwright não abre aqui")
