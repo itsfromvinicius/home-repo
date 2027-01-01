@@ -117,9 +117,8 @@ class Conflito(AtualizaLocal):
     def test_avanco_do_ramo_devolve_o_bloqueio_que_a_atualizacao_tirou(self):
         motivos = [("Parada", "a revisão pede o chief"), ("Liberação", historico_paradas.TIROU_O_BLOQUEIO)]
         corpos = [historico_paradas.da_fabrica(acao, motivo) for acao, motivo in motivos]
+        self.item["head"]["sha"] = "a" * 40
         for lidos, etiquetas in ((corpos, {BLOQUEIO}), (corpos[:1], set())):
-            self.iniciar()
-            self.item["head"]["sha"] = "a" * 40
             self.item["labels"] = [{"name": ATIVA}]
             with self.subTest(lidos=len(lidos)), patch.object(pr, "Cliente") as cliente:
                 cliente.return_value.repositorio = self.cliente.repo
