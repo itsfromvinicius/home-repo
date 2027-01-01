@@ -21,6 +21,7 @@ RECUSAS = (
     (r"git merge falhou sem informar conflito", "A mescla falhou sem indicar conflito"),
     (r"o resultado não é um único merge do head com a principal", "O resultado não é a mescla esperada"),
     (r"\.github não ficou idêntica à junção automática do git", "A pasta `.github` difere da junção automática"),
+    (r"a PR não muda \.github, mas a junção mudou", "A junção mudou a `.github` de uma PR que não mexe nela"),
     (rf"conflito dentro de `\.github`: {NOMES}", "Há conflito dentro de `.github`"),
     (r"o merge deixou marcadores de conflito nas linhas da PR", "Ficaram marcadores de conflito"),
     (r"o merge ainda está em andamento", "A mescla não terminou"),

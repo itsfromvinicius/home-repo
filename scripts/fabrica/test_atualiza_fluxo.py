@@ -69,6 +69,20 @@ class FluxoNaPr(AtualizaLocal):
         with self.assertRaisesRegex(arvore.Recusa, "idêntica"):
             arvore.conferir(head, base, self.resolver(head, base, [FLUXO]))
 
+    def test_arquivo_que_a_main_levou_para_github_nao_entra_com_a_mudanca_da_pr(self):
+        texto = "".join(f"linha {numero}\n" for numero in range(20))
+        ponto = self.principal("modelo.yml", texto)
+        head = self.abrir(1, ponto=ponto, estado="DIRTY")
+        head_que_edita = self.commit("modelo.yml", f"{texto}linha da PR")
+        arvore.git("checkout", "-q", "main")
+        arvore.git("rm", "-q", "modelo.yml")
+        base = self.principal(FLUXO, texto)
+        arvore.conferir(head, base, arvore.merge_limpo(head, base))
+        novo = arvore.merge_limpo(head_que_edita, base)
+        self.assertTrue(arvore.github_diferente(base, novo))
+        with self.assertRaisesRegex(arvore.Recusa, "a PR não muda .github"):
+            arvore.conferir(head_que_edita, base, novo)
+
     def test_conflito_dentro_de_github_para_com_o_nome_do_arquivo(self):
         head, base = self.pr_que_muda_fluxo(FLUXO)
         motivo = f"conflito dentro de `.github`: `{FLUXO}`"

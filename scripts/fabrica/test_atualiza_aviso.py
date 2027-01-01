@@ -137,6 +137,7 @@ class Marca(unittest.TestCase):
             "git merge falhou sem informar conflito",
             "o resultado não é um único merge do head com a principal",
             ".github não ficou idêntica à junção automática do git",
+            "a PR não muda .github, mas a junção mudou",
             "conflito dentro de `.github`: `zzz`, `yyy`",
             "o merge deixou marcadores de conflito nas linhas da PR",
             "o merge ainda está em andamento",

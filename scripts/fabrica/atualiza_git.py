@@ -109,6 +109,8 @@ def conferir(head, base, novo):
         raise Recusa(f"conflito dentro de `.github`: {citar(vedados)}")
     if github_diferente(automatica, novo):
         raise Recusa(".github não ficou idêntica à junção automática do git")
+    if github_diferente(base, novo) and not github_diferente(git("merge-base", head, base), head):
+        raise Recusa("a PR não muda .github, mas a junção mudou")
     diff = git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, novo)
     if MARCAS.search(diff):
         raise Recusa("o merge deixou marcadores de conflito nas linhas da PR")
