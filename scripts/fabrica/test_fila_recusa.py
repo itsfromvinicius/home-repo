@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from scripts.fabrica import divisao, fila
-from scripts.fabrica.test_divisao import PAI, GitHub
+from scripts.fabrica.test_divisao import DONO, PAI, GitHub
 
 
 def pedido(numero, corpo="", *marcas):
@@ -100,6 +100,18 @@ class Tarefa(unittest.TestCase):
         self.gh.recursos[PAI + "/sub_issues"].pop()
         self.assertEqual(set(), self.tentar()[0])
         self.assertIn("A lista de filhas não corresponde ao plano", self.aviso())
+        self.assertIn("Confira a spec #2,", self.aviso())
+
+    def test_numero_que_a_spec_nao_registra_avisa_vinculo_invalido(self):
+        corpo = self.gh.recursos["issues/3"]["body"]
+        self.gh.recursos["issues/9/dependencies/blocked_by"] = []
+        self.assertEqual(set(), rodar(self.gh, self.escrita, [pedido(9, corpo)])[0])
+        self.assertIn("a spec #2 não registra esta tarefa", self.aviso())
+
+    def test_dependencia_aberta_da_tarefa_e_espera(self):
+        self.gh.recursos["issues/4/timeline"] = self.gh.recursos["issues/3/timeline"] = []
+        recusa = divisao.impedimento(self.gh, self.gh.recursos["issues/4"]["body"], 4)
+        self.assertEqual("", recusa.saida)
 
     def test_dependencia_fechada_sem_entrega_avisa(self):
         self.gh.recursos["issues/3"].update(state="closed", state_reason="not_planned")
@@ -107,12 +119,38 @@ class Tarefa(unittest.TestCase):
         self.assertEqual(set(), self.tentar(4)[0])
         self.assertIn("#3 fechou sem entrega", self.aviso())
 
-    def test_divisao_em_andamento_so_vai_para_o_log(self):
+    def sem_fim(self, etiqueta):
         comentarios = self.gh.recursos[PAI + "/comments"]
         comentarios[:] = [c for c in comentarios if not c["body"].startswith(divisao.FIM)]
-        self.gh.recursos[PAI]["labels"] = [{"name": divisao.ETIQUETA}]
-        self.assertIn("ainda não terminou", self.tentar()[1])
+        self.gh.recursos[PAI]["labels"] = [{"name": etiqueta}]
+        return self.tentar()[1]
+
+    def test_divisao_em_andamento_so_vai_para_o_log(self):
+        self.assertIn("da spec #2 ainda não terminou", self.sem_fim(divisao.ETIQUETA))
         self.escrita.pedir.assert_not_called()
+
+    def test_divisao_parada_ganha_aviso_mesmo_com_outra_etiqueta_na_spec(self):
+        for etiqueta in ("a", "z"):
+            with self.subTest(etiqueta):
+                self.escrita.reset_mock()
+                self.sem_fim(etiqueta)
+                self.assertIn("O registro final mudou", self.aviso())
+
+
+class Candidatos(unittest.TestCase):
+    def test_um_pedido_de_fora_nao_esconde_os_seguintes(self):
+        cliente = mock.Mock()
+        cliente.todas.return_value = [
+            {"event": "labeled", "label": {"name": fila.ESPERA}, "created_at": "01", "actor": DONO}
+        ]
+        itens = {n: {"labels": [{"name": fila.ESPERA}], "user": DONO} for n in (1, 2)}
+        with (
+            mock.patch.object(fila, "issues_com", side_effect=[itens, {}]),
+            mock.patch.object(fila, "pode_pedir", return_value=bool),
+            contextlib.redirect_stdout(io.StringIO()) as log,
+        ):
+            self.assertEqual([2], [p.numero for p in fila.pedidos(cliente, [], {1})])
+        self.assertIn("#1 não ficou elegível: já está em implementação", log.getvalue())
 
 
 if __name__ == "__main__":
