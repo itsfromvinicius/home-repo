@@ -49,6 +49,11 @@ class Mutacao(unittest.TestCase):
             (dados("nao_rodado"), "incompleta, 0 sobreviventes"),
             (dados("invalido"), "incompleta, 0 sobreviventes"),
             (dados() | {"mutantes": []}, "sem linha mutável"),
+            (
+                dados("morto")
+                | {"mutantes": dados("morto")["mutantes"] + [dados("invalido")["mutantes"][0] | {"arquivo": "a.ts"}]},
+                "incompleta, 0 sobreviventes",
+            ),
         ]
         for valor, esperado in casos:
             with self.subTest(esperado=esperado):
