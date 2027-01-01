@@ -76,7 +76,8 @@ class Cercar(unittest.TestCase):
             "RUNNER_WORKSPACE": str(self.raiz / "trabalho/repo"),
             "HOME": str(self.raiz / "casa"),
         }
-        negado = cercar.cercar(modelo(), [], ambiente)["sandbox"]["filesystem"]["denyWrite"]
+        with mock.patch.object(cercar, "COPIA", str(self.raiz / "sem-copia")):
+            negado = cercar.cercar(modelo(), [], ambiente)["sandbox"]["filesystem"]["denyWrite"]
         esperado = ("temp/_runner_file_commands", "temp/fabrica", "ferramentas", "trabalho/_actions")
         self.assertEqual([str(self.raiz / pasta) for pasta in esperado], negado)
 
@@ -139,6 +140,45 @@ class PastasDoBlindar(unittest.TestCase):
     def test_com_dois_argumentos_o_primeiro_fica_fora(self):
         raiz, editaveis = self.blindar("repo", "arvore")
         self.assertEqual([f"Edit(/{raiz}/arvore/**)"], editaveis)
+
+
+class EnsaioDocumentado(unittest.TestCase):
+    def setUp(self):
+        texto = (AQUI.parents[1] / "docs/agents/ensaio-do-isolamento.md").read_text(encoding="utf-8")
+        blocos = [bloco.partition("\n")[2].strip() for bloco in texto.split("\n```")[1::2]]
+        self.filtro, _, _, self.comando, self.saida = blocos
+
+    def test_o_comando_mantem_as_pastas_do_job(self):
+        raiz = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        pastas = [raiz / nome for nome in ("temp/_runner_file_commands", "ferramentas", "casa/.local")]
+        for pasta in pastas:
+            pasta.mkdir(parents=True)
+        ambiente = {
+            "PATH": os.environ["PATH"],
+            "RUNNER_TEMP": str(raiz / "temp"),
+            "RUNNER_TOOL_CACHE": str(raiz / "ferramentas"),
+            "HOME": str(raiz / "casa"),
+        }
+        roteiro = f"{self.filtro}\n{self.comando}"
+        saida = subprocess.check_output(["sh", "-c", roteiro], cwd=AQUI.parents[1], env=ambiente, text=True)
+        for pasta in pastas:
+            self.assertIn(str(pasta), saida)
+
+    def test_a_saida_e_tudo_o_que_a_fabrica_entrega(self):
+        ambiente = {
+            "RUNNER_TEMP": "/home/runner/work/_temp",
+            "RUNNER_TOOL_CACHE": "/opt/hostedtoolcache",
+            "RUNNER_WORKSPACE": "/home/runner/work/home-repo",
+            "HOME": "/home/runner",
+        }
+        with mock.patch.object(os.path, "isdir", lambda pasta: not pasta.endswith("/_temp/fabrica")):
+            config = cercar.cercar(modelo(), ["/tmp/ensaio-repo"], ambiente)
+        programa = self.filtro.removeprefix("F='").removesuffix("'")
+        saida = subprocess.check_output([sys.executable, "-I", "-c", programa], input=json.dumps(config), text=True)
+        self.assertEqual(saida.strip(), self.saida)
+        for chave, valor in config.items():
+            if valor != modelo().get(chave):
+                self.assertIn(f'"{chave}"', programa)
 
 
 class CopiaSelada(unittest.TestCase):
