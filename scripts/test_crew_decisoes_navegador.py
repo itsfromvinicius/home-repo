@@ -166,7 +166,7 @@ class LinkCompridoNoMotivo(NavegadorCase):
         self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None, **cheia)
         self.conferir_larguras(PERGUNTA_LONGA)
 
-    def test_comparando_textos_longos_com_motivo_comum_a_pagina_nao_rola(self):
+    def test_comparando_textos_longos_a_pagina_nao_rola_e_o_topo_nao_encolhe(self):
         opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]
         self.perguntar(PERGUNTA_LONGA, opcoes=opcoes, visual=None)
         tela = self.navegador.new_page(viewport=dict(width=320, height=640), is_mobile=True, has_touch=True)
@@ -174,6 +174,11 @@ class LinkCompridoNoMotivo(NavegadorCase):
         tela.get_by_role("heading", name=PERGUNTA_LONGA).wait_for(timeout=ESPERA_MS)
         tela.evaluate("document.fonts.ready")
         self.assertLessEqual(tela.evaluate("document.documentElement.scrollHeight"), 640)
+        altura = tela.evaluate("""() => {
+            document.querySelector('#anotar').style.height = '200px';
+            return document.querySelector('header').getBoundingClientRect().height;
+        }""")
+        self.assertGreaterEqual(altura, 200)
 
 
 if __name__ == "__main__":
