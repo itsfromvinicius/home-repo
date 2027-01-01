@@ -4,6 +4,7 @@ from pathlib import Path
 
 from scripts.fabrica import estado, historico_paradas, paradas
 from scripts.fabrica.atualiza_git import PARADA
+from scripts.fabrica.recibo import BOT
 
 ROTULO = estado.ATUALIZAR
 RESOLVIDO = "resolvido"
@@ -94,6 +95,11 @@ def causa_registrada():
             if re.fullmatch(padrao, recusa[1]):
                 return frase
     return "Motivo não reconhecido; veja a execução"
+
+
+def recusa_publicada(comentarios):
+    do_robo = [item["body"] or "" for item in comentarios if (item.get("user") or {}).get("login") == BOT]
+    return next((corpo for corpo in reversed(do_robo) if corpo.startswith(PARADA)), "")
 
 
 def aviso_da_falha():
