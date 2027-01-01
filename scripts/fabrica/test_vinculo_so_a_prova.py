@@ -1,0 +1,227 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts.fabrica import entrega, reserva_pr
+from scripts.freios.github_api import ErroDoGitHub
+
+MEDIDA = f"""{entrega.MEDICAO}
+
+**Mutação:** incompleta, 0 sobreviventes até onde mediu.
+Commit medido: 6348119e8fdfd8700f3ccd8a0c549192b58a16c0.
+
+{entrega.AVISO_DA_MEDICAO}
+
+~~~~
+Nota parcial: 11 de 11 mortos (100%), 0 mortos por tempo, 0 aceitos com motivo, 0 inválidos, 42 s
+~~~~
+"""
+
+
+def corpo_real(falta, declaracao, prova):
+    return f"""## Para decidir
+
+- **Muda:** cinco fluxos de etiqueta viram um; as etiquetas continuam iguais.
+- **Blast Radius:** se falhar, explore, pesquisa ou triagem não começam.
+- **Desfazer:** reverter a PR.
+- **Provado:** testes locais por etiqueta, teto e fila de cota.
+- **Falta provar:** {falta}
+- **Decisão:** dar o sim para mesclar.
+- **Recomendo:** mesclar, com as mesmas permissões e chaves.
+- **Tela:** não muda
+- **Door:** two-way
+- **Atenção:** ALTA
+
+## Summary
+{declaracao}
+
+- Trava: neutra: um fluxo só recebe as cinco etiquetas.
+
+## Prova real
+
+Head: 6348119e8fdfd8700f3ccd8a0c549192b58a16c0
+
+Prova depois de entrar
+{prova}
+
+## Merge Danger
+**Muda o produto:** não
+
+**Categoria:** conserto
+
+{MEDIDA}"""
+
+
+DA_1641 = corpo_real(
+    "um agente real obedecer ao prazo.",
+    "Entrega: parcial\nFalta ver, depois do merge, um implementador real respeitar o prazo.",
+    "Provado agora: implement.ts rodou com um Claude falso.\n"
+    "Primeiro caso real: a próxima tarefa com agent:implement; conferir no log o date -u.\n"
+    "Como desfazer: reverter o merge desta PR.",
+)
+DA_1606 = corpo_real(
+    "uma etiqueta real depois da mescla e como o GitHub lista fluxos apagados.",
+    "Entrega: parcial\nFalta a prova com etiqueta real, que só existe depois da mescla.",
+    "Provado agora: testes locais da condição de cada etiqueta.\n"
+    "Primeiro caso real: a primeira issue etiquetada com agent:research; conferir o job etapa / apply verde.\n"
+    "Como desfazer: reverter a PR.",
+)
+DA_1629 = corpo_real(
+    "passkey no celular; tela que assina; ligação com o início automático, que ainda não existe.",
+    "Entrega: parcial\nFalta ligar a trava ao início automático, cadastrar a passkey e fazer a tela.",
+    "Provado agora: os 20 testes do conferidor passaram.\n"
+    "Primeiro caso real: o dono aprova uma spec de teste no iPhone.\n"
+    "Como desfazer: reverter esta PR.",
+)
+HEAD = "0ade340c84ad1a8c8a1a5cc7cefede92435a7bdc"
+SO_A_PROVA = "Entrega: falta só a prova"
+
+
+def declarando(corpo, linha):
+    return corpo.replace("Entrega: parcial", linha)
+
+
+def completar(corpo, head=HEAD):
+    with tempfile.TemporaryDirectory() as pasta:
+        arquivo = Path(pasta) / "corpo.md"
+        arquivo.write_text(corpo, encoding="utf-8")
+        return entrega.completar(arquivo, head)
+
+
+class Vinculo(unittest.TestCase):
+    def test_so_falta_a_prova_fecha_a_issue(self):
+        for nome, corpo in (("1641", DA_1641), ("1606", DA_1606)):
+            with self.subTest(pr=nome):
+                self.assertEqual("Refs", completar(corpo))
+                self.assertEqual("Closes", completar(declarando(corpo, SO_A_PROVA)))
+
+    def test_falta_construir_nao_fecha(self):
+        self.assertEqual("Refs", completar(DA_1629))
+
+    def test_so_fecha_com_o_primeiro_caso_real_escrito(self):
+        corpo = declarando(DA_1606, SO_A_PROVA).replace("Primeiro caso real:", "Depois:")
+        self.assertEqual("Refs", completar(corpo))
+
+    def test_ressalva_ou_declaracao_dupla_nao_fecha(self):
+        for linha in (f"{SO_A_PROVA}\nEntrega parcial da tela.", f"{SO_A_PROVA}\nEntrega: integral {HEAD}"):
+            with self.subTest(linha=linha):
+                self.assertEqual("Refs", completar(declarando(DA_1606, linha)))
+
+    def test_o_implementador_e_avisado_quando_a_prova_nao_esta_escrita(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "corpo.md"
+            certo = declarando(DA_1606, SO_A_PROVA)
+            arquivo.write_text(certo, encoding="utf-8")
+            entrega.conferir(arquivo)
+            arquivo.write_text(certo.replace("Primeiro caso real:", "Depois:"), encoding="utf-8")
+            with self.assertRaisesRegex(entrega.Recusa, "Primeiro caso real"):
+                entrega.conferir(arquivo)
+
+
+REPO = "dono/repo"
+ISSUE = f"https://github.com/{REPO}/issues/7"
+ORIGEM = f"Built unattended by [this run](https://github.com/{REPO}/actions/runs/11)."
+PROVA = f"{SO_A_PROVA}\nPrimeiro caso real: a próxima etiqueta.\nComo conferir: o job verde."
+
+
+def publicado(corpo, vinculo="Refs"):
+    return f"{corpo}\n---\n\n{vinculo} {ISSUE}\n\n{ORIGEM}\n"
+
+
+def comentario(texto, execucao=22, quem="OWNER"):
+    rodape = f"Fixed by the implementer workflow — [logs](https://github.com/{REPO}/actions/runs/{execucao})."
+    return {"body": f"{texto}\n\n---\n\n{rodape}\n", "author_association": quem}
+
+
+class GitHub:
+    repositorio = REPO
+
+    def __init__(self, corpo, *comentarios):
+        repo = {"full_name": REPO}
+        self.pr = {"body": corpo, "head": {"sha": HEAD, "ref": "agent/issue-7-11", "repo": repo}}
+        self.comentarios, self.escritas = list(comentarios), []
+
+    def pedir(self, metodo, rota, corpo=None):
+        if metodo == "PATCH":
+            self.escritas.append(rota)
+            self.pr["body"] = corpo["body"]
+        return self.pr
+
+    def todas(self, rota):
+        return self.comentarios
+
+
+def revincular(gh):
+    entrega.revincular(gh, 9, "22", HEAD)
+    return gh.pr["body"]
+
+
+class Recalculo(unittest.TestCase):
+    def test_conserto_que_completa_passa_a_fechar(self):
+        gh = GitHub(publicado(DA_1629), comentario(PROVA))
+        novo = revincular(gh)
+        self.assertIn(f"\n---\n\nCloses {ISSUE}\n\n{ORIGEM}\n", novo)
+        self.assertIn(f"## Summary\n{PROVA}\n", novo)
+        self.assertNotIn("Falta ligar a trava", novo)
+        self.assertIn("**Falta provar:** o primeiro caso real, escrito na PR.\n", novo)
+        self.assertEqual(["pulls/9"], gh.escritas)
+
+    def test_integral_no_commit_final_fecha(self):
+        novo = revincular(GitHub(publicado(DA_1629), comentario(f"Entrega: integral {HEAD}")))
+        self.assertIn(f"Closes {ISSUE}", novo)
+        self.assertIn("**Falta provar:** nada\n", novo)
+
+    def test_revisor_que_acha_algo_por_construir_deixa_de_fechar(self):
+        corpo = publicado(declarando(DA_1606, SO_A_PROVA), "Closes")
+        novo = revincular(GitHub(corpo, comentario("Entrega: parcial\nFalta a tela.")))
+        self.assertIn(f"Refs {ISSUE}", novo)
+        self.assertNotIn(f"Closes {ISSUE}", novo)
+
+    def test_texto_do_agente_nao_fecha_outra_issue(self):
+        novo = revincular(GitHub(publicado(DA_1629), comentario(f"{PROVA}\nCloses #99")))
+        self.assertNotIn("Closes #99", novo)
+
+    def test_sem_declaracao_valida_a_pr_nao_e_tocada(self):
+        casos = {
+            "nenhuma": [comentario("- Achado 1: fechado")],
+            "outra execução": [comentario(PROVA, execucao=221)],
+            "pessoa de fora": [comentario(PROVA, quem="NONE")],
+            "citada": [comentario(f"> {SO_A_PROVA}")],
+            "duas": [comentario(f"{PROVA}\n\nEntrega: parcial")],
+        }
+        for nome, comentarios in casos.items():
+            with self.subTest(caso=nome):
+                gh = GitHub(publicado(DA_1629), *comentarios)
+                revincular(gh)
+                self.assertEqual([], gh.escritas)
+
+    def test_pr_que_nao_e_da_fabrica_ou_andou_nao_e_tocada(self):
+        for corpo, head in ((publicado(DA_1629).replace(ORIGEM, ""), HEAD), (publicado(DA_1629), "a" * 40)):
+            gh = GitHub(corpo, comentario(PROVA))
+            entrega.revincular(gh, 9, "22", head)
+            self.assertEqual([], gh.escritas)
+
+
+class NoFimDaExecucao(unittest.TestCase):
+    def terminar(self, falhou="false", erro=None):
+        env = {"LIBERAR": "success", "FAILED": falhou, "GITHUB_RUN_ID": "22", "PONTA": HEAD}
+        gh = GitHub(publicado(DA_1629), comentario(PROVA))
+        if erro:
+            gh.todas = mock.Mock(side_effect=erro)
+        with mock.patch.object(reserva_pr, "Cliente", return_value=gh):
+            with mock.patch.object(reserva_pr, "concluir_execucao") as concluir:
+                reserva_pr.depois_da_reserva({"pull_request": {"number": 9}}, env, ["vigiar", "fim"])
+        concluir.assert_called_once()
+        return gh.escritas
+
+    def test_recalcula_so_quando_a_execucao_deu_certo(self):
+        self.assertEqual(["pulls/9"], self.terminar())
+        self.assertEqual([], self.terminar(falhou="true"))
+
+    def test_falha_do_github_nao_derruba_o_fim(self):
+        self.assertEqual([], self.terminar(erro=ErroDoGitHub("fora")))
+
+
+if __name__ == "__main__":
+    unittest.main()

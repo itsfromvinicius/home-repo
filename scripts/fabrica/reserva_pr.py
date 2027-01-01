@@ -3,8 +3,8 @@ import sys
 import time
 from datetime import datetime
 
-from scripts.fabrica import estado, partida, pedido_da_pr, porteiro
-from scripts.freios.github_api import Cliente
+from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 
 def contexto_mudou(evento, pr, repo, head=None):
@@ -191,6 +191,15 @@ def concluir_execucao(cliente, evento, env):
         estado.soltar(estado.gh, pr)
 
 
+def revincular(cliente, evento, env):
+    if env["FAILED"] == "true":
+        return
+    try:
+        entrega.revincular(cliente, evento["pull_request"]["number"], env["GITHUB_RUN_ID"], env["PONTA"])
+    except ErroDoGitHub as erro:
+        print(f"::warning::não recalculei o vínculo da PR com a issue: {erro}")
+
+
 def depois_da_reserva(evento, env, etapa):
     cliente = Cliente(env)
     if env.get("LIBERAR", "success") != "success":
@@ -200,6 +209,7 @@ def depois_da_reserva(evento, env, etapa):
         evento["pull_request"]["draft"] = False
     if "fim" in etapa:
         concluir_execucao(cliente, evento, env)
+        revincular(cliente, evento, env)
     else:
         vigiar(cliente, evento, env["IDENTIDADE"], env["PONTA"])
 
