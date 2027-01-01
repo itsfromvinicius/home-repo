@@ -56,7 +56,8 @@ O que está em comentário de HTML, em bloco de código ou em citação (>) não
    revise de novo. Se o revisor registrar Risco: ALTA, a PR conta como ALTA mesmo com o corpo dizendo BAIXA ou MÉDIA.
    Publicar ou editar o registro roda o check de novo sozinho.
 
-5. Prova real, com atenção ALTA: inclua a seção abaixo com o SHA inteiro do head. NÃO COBERTO e BLOQUEADA invalidam a seção.
+5. Prova real, com atenção ALTA: a revisão CLEAN da Fábrica neste head já vale como prova. Sem ela, ou se a PR muda
+   .github/workflows/ ou .github/actions/, inclua a seção abaixo com o SHA inteiro do head. NÃO COBERTO e BLOQUEADA invalidam a seção.
 
    ## Prova real
 

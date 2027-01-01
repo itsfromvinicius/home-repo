@@ -5,6 +5,8 @@ import subprocess
 import urllib.error
 import urllib.request
 
+from scripts.freios import prova_da_fabrica
+
 QUEM_REGISTRA = ("OWNER", "MEMBER", "COLLABORATOR")
 POR_PAGINA = 100
 LIMITE_DE_USO = ": limite de uso"
@@ -113,13 +115,22 @@ def caminhos_dos_arquivos(arquivos):
     return caminhos
 
 
+def ler_prova(cliente, numero, dados):
+    try:
+        return prova_da_fabrica.ler(cliente, numero, dados)
+    except ErroDoGitHub as erro:
+        if "respondeu 404 " in str(erro) or str(erro).endswith(SEM_PERMISSAO):
+            return None
+        raise
+
+
 def ler_pr(cliente, numero):
     pr = cliente.pedir("GET", f"pulls/{numero}")
     registros = cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews")
     arquivos = cliente.todas(f"pulls/{numero}/files")
     if len(arquivos) >= 3000 or len(arquivos) != pr.get("changed_files", len(arquivos)):
         raise ErroDoGitHub("lista de arquivos incompleta")
-    return {
+    dados = {
         "etiquetas": {item["name"] for item in pr.get("labels", [])},
         "corpo": pr.get("body") or "",
         "registros": corpos_em_ordem(registros),
@@ -129,3 +140,4 @@ def ler_pr(cliente, numero):
         "criada": pr.get("created_at"),
         "base": (pr.get("base") or {}).get("ref"),
     }
+    return dict(dados, prova=ler_prova(cliente, numero, dados))

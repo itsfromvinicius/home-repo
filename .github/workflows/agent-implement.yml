@@ -62,6 +62,14 @@ jobs:
           FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada ticket
 
+      - name: Add what the diagnosis of the last run asked for
+        if: steps.ticket.outputs.liberado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.event.issue.number }}
+          ARQUIVO: /tmp/ticket.md
+        run: python3 -m scripts.fabrica.laudo anexar
+
       - name: Explain an unused request
         if: (steps.liberar.outputs.motivo || steps.ticket.outputs.motivo) && github.run_attempt == 1
         env:

@@ -170,7 +170,7 @@ class Caminho(unittest.TestCase):
 
     def test_teto_de_voltas_continua(self):
         api = self.reprovada(pessoa="sim")
-        api.execucoes["agent-implement-pr.yml"] = ["success"]
+        api.execucoes["agent-implement-pr.yml"] = ["success", "success"]
         self.assertNotIn("agent:implement", self.etiquetas(self.rodar(api)))
 
     def test_porta_de_entrada_aceita_so_o_conserto_permitido(self):
@@ -228,10 +228,8 @@ class Caminho(unittest.TestCase):
         api = Protegida("scripts/fabrica/passo.py")
         api.revisoes = [oficial(1), oficial(2)]
         api.pr["body"] = api.pr["body"].partition("## Prova real")[0]
-        self.assertEqual(["agent:blocked"], self.etiquetas(self.rodar(api)))
-        aviso = self.parada(api)
-        self.assertIn('seção "Prova real"', aviso)
-        self.assertIn("Quem resolve: chief", aviso)
+        self.assertEqual(["agent:review"], self.etiquetas(self.rodar(api)))
+        self.assertFalse(api.comentarios)
 
     def test_veto_em_pr_protegida_so_comenta(self):
         api = Protegida(COMUM)

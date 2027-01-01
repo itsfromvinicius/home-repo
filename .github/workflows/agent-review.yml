@@ -397,6 +397,7 @@ jobs:
           fi
 
       - name: Write the review record
+        id: registro
         if: vars.FABRICA_REVISAO == 'ligada' && steps.push.outputs.fallback != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.FACTORY_PAT }}
@@ -406,6 +407,14 @@ jobs:
         run: |
           python3 -m scripts.fabrica.reserva_pr vigiar
           python3 -m scripts.fabrica.registro_do_revisor
+
+      - name: "Factory proof: complete"
+        if: steps.registro.outputs.prova == 'completa'
+        run: echo "CLEAN com prova listada"
+
+      - name: "Factory proof: after merge"
+        if: steps.registro.outputs.prova == 'depois'
+        run: echo "CLEAN com prova que só cabe depois do merge"
 
   finish:
     needs: [liberar, review, publish]

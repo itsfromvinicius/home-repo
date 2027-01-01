@@ -1,6 +1,8 @@
 import unittest
 from pathlib import Path
 
+from scripts.fabrica import rigor
+
 RAIZ = Path(__file__).resolve().parents[2]
 FLUXOS = RAIZ / ".sandcastle/agent-workflows"
 
@@ -26,6 +28,12 @@ class EscritaEmScripts(unittest.TestCase):
         ):
             self.assertIn(trecho, codigo)
         self.assertIn("pastas_vedadas.json", codigo)
+
+    def test_implementador_da_pr_conhece_toda_trava(self):
+        prompt = (FLUXOS / "implement-pr/prompt.md").read_text(encoding="utf-8")
+        for nome in rigor.FORA_DO_CONSERTO:
+            with self.subTest(nome):
+                self.assertIn(f"`{nome.removeprefix('scripts/fabrica/')}`", prompt)
 
     def test_revisor_nao_recebe_ordem_de_mexer_nas_excecoes(self):
         prompt = (FLUXOS / "review/prompt.md").read_text(encoding="utf-8")

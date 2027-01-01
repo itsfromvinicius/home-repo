@@ -38,8 +38,12 @@ class Medicao(unittest.TestResult):
         return 11 if self.assercoes and self.assercoes == len(self.failures) else 2
 
 
-def medir():
-    sys.path.insert(0, str(Path.cwd()))
+def do_repositorio(nome):
+    casos = list(unittest.defaultTestLoader.loadTestsFromName(nome))
+    return casos[0] if len(casos) == 1 and isinstance(casos[0], unittest.TestCase) else None
+
+
+def do_texto():
     modulo = types.ModuleType("caso_do_revisor")
     sys.modules[modulo.__name__] = modulo
     exec(compile(sys.stdin.read(), "caso_do_revisor.py", "exec"), vars(modulo))
@@ -49,16 +53,24 @@ def medir():
         if isinstance(c, type) and c.__module__ == modulo.__name__ and issubclass(c, unittest.TestCase)
     ]
     if len(classes) != 1:
-        return 2
+        return None
     classe = classes[0]
     nomes = unittest.defaultTestLoader.getTestCaseNames(classe)
     if len(nomes) != 1 or nomes[0] not in vars(classe):
+        return None
+    return classe(nomes[0])
+
+
+def medir():
+    sys.path.insert(0, str(Path.cwd()))
+    caso = do_repositorio(sys.argv[2]) if len(sys.argv) > 2 else do_texto()
+    metodo = getattr(caso, getattr(caso, "_testMethodName", ""), None)
+    if not hasattr(metodo, "__code__"):
         return 2
-    caso = classe(nomes[0])
-    resultado = Medicao(getattr(caso, nomes[0]))
+    resultado = Medicao(metodo)
     unittest.TestSuite([caso]).run(resultado)
     estado = resultado.estado()
-    Path(sys.argv[1]).write_text(json.dumps([classe.__qualname__, nomes[0], estado]), encoding="utf-8")
+    Path(sys.argv[1]).write_text(json.dumps([type(caso).__qualname__, caso._testMethodName, estado]), encoding="utf-8")
     return estado
 
 

@@ -2,10 +2,16 @@ import posixpath
 import re
 
 from scripts.fabrica import laco, nivel, porteiro
+from scripts.freios.github_api import ler_prova
 from scripts.freios.registro_da_pr import (
+    PERIGO_QUE_SEMPRE_CONSERTA,
+    Pr,
     com_veredito,
     de_seguranca,
     do_head_de,
+    falta_da_prova_no_head,
+    falta_da_revisao,
+    grave,
     ler_registro,
     sim_registrado,
     textos_do_registro,
@@ -24,15 +30,31 @@ TRAVAS = (
     "scripts/fabrica/recibo.py",
     "scripts/fabrica/tentativas.py",
     "scripts/fabrica/destravar.py",
+    "scripts/fabrica/laudo.py",
+    "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",
 )
 FORA_DO_CONSERTO = (*TRAVAS, ".claude/", ".agents/skills/", "scripts/fabrica/entrega.py")
+FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
 
 
 def da_fabrica(nomes):
     return any(porteiro.reservado(nome, conserto=True) for nome in nomes)
+
+
+def clean(registros, head, autor):
+    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
+    return not falta_da_revisao(oficiais, head, autor) and not falta_da_revisao(registros, head, autor)
+
+
+def falta_a_prova(cliente, pr, registros, nomes):
+    if not grave(nomes) or any(nome.lower().startswith(FLUXOS_DA_PROPOSTA) for nome in nomes):
+        return False
+    head = pr["head"]["sha"]
+    prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})
+    return bool(falta_da_prova_no_head(Pr(pr["body"] or "", head, prova=prova)))
 
 
 def independente(registro, autor=""):
@@ -121,6 +143,13 @@ def achado_do_chief(registros, head):
         if motivo := motivo_nos_achados(registro):
             return motivo
     return None
+
+
+def grave_na_segunda(registros, head):
+    todos = com_veredito(registros)
+    do_head = [r for r in registros if veredito_que_reprova(com_veredito([r]), head)]
+    antes = any(t not in do_head_de(todos, head) for t in todos)
+    return antes and any(um.perigo == PERIGO_QUE_SEMPRE_CONSERTA for r in do_head for um in ler_registro(r)[1])
 
 
 def motivo_nos_achados(registro):

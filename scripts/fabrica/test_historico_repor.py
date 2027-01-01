@@ -101,17 +101,20 @@ class Guardas(Cenario):
         self.agenda()
         self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
 
-    def test_uma_revisao_e_dois_consertos_esgotam_rodadas(self):
+    def test_duas_revisoes_esgotam_rodadas_e_dois_consertos_nao(self):
         run = dict(rodada("completed"), conclusion="success")
-        self.r[ROTA] = pagina(run)
         self.r[FIX] = pagina(dict(run, id=2), dict(run, id=3))
-        for n, nome in enumerate(("review", "implement-pr", "implement-pr"), 1):
+        for n, nome in enumerate(("review", "implement-pr", "implement-pr", "review"), 1):
             self.r[f"actions/runs/{n}/jobs?per_page=100"] = dict(
                 total_count=1, jobs=[dict(name=nome, conclusion="success")]
             )
+        self.r[ROTA] = pagina(run, dict(run, id=4))
         self.agenda()
         self.assertFalse(self.edicoes())
         self.assertNotIn("fabrica:reposicao", str(self.r[COMENTARIOS]))
+        self.r[ROTA] = pagina(run)
+        self.agenda()
+        self.assertEqual(self.edicoes(), [("--remove-label", REVIEW), ("--add-label", REVIEW)])
 
 
 class HistoricoRepor(unittest.TestCase):

@@ -12,7 +12,7 @@ from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.fabrica.testes_do_parecer import nota_dos_testes
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
-from scripts.freios.registro_da_pr import achado_reservado, com_veredito, grave
+from scripts.freios.registro_da_pr import COMPLETA, DEPOIS, achado_reservado, com_veredito, grave
 from scripts.freios.registro_texto import falta_do_head
 
 ACHADOS = "/tmp/achados.json"
@@ -68,6 +68,19 @@ def arquivos_do_revisor(pasta, inicial, ponta):
     return set(nomes.split("\0")) - {""}
 
 
+def nota_das_provas(parecer):
+    linhas = [f"- Comando: {uma_linha(p['command'])} | {uma_linha(p['result'])}" for p in parecer["proofs"]]
+    linhas += [f"- Só depois do merge: {uma_linha(falta)}" for falta in parecer.get("proofAfterMerge", [])]
+    return "\n".join(["Provas que o revisor diz ter rodado:", "", *linhas])
+
+
+def anotar_prova(ambiente, parecer, limpo):
+    if not limpo or ambiente["HEAD_SHA"] != ambiente["LEFT_SHA"] or not parecer.get("proofs"):
+        return
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        print(f"prova={DEPOIS if parecer.get('proofAfterMerge') else COMPLETA}", file=saida)
+
+
 def registrador(ambiente, parecer, *extra):
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--achados", ACHADOS]
     quem = [
@@ -83,6 +96,8 @@ def registrador(ambiente, parecer, *extra):
         notas.append(f"SHA inicial lido: {ambiente['HEAD_SHA']}. Os commits seguintes são do próprio revisor.")
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
+    if parecer.get("proofs"):
+        notas.append(nota_das_provas(parecer))
     if parecer["findings"]:
         achados = [dict(um, security=achado_reservado(em_achado(um))) for um in parecer["findings"]]
         notas.append(nota_dos_testes(achados))
@@ -155,6 +170,7 @@ def registrar(ambiente, pasta):
         raise Recusa("o registro não apareceu na PR")
     if correcao_grave:
         return encaminhar(ambiente, parecer)
+    anotar_prova(ambiente, parecer, limpo)
     return f"Registro publicado no head {head}."
 
 

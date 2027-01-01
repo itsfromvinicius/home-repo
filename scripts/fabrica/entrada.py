@@ -11,7 +11,6 @@ from urllib.parse import quote
 from scripts.fabrica import achado, divisao, estado, laco, porteiro, recibo, rigor, selecao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
-from scripts.freios.registro_da_pr import falta_da_revisao
 
 FLUXOS = (
     "agent-implement.yml",
@@ -175,15 +174,13 @@ def teto_sem(cliente, pr, pedido, descontos):
     if pedido == "agent:review":
         if atual is None and pr["head"]["sha"] in revisoes:
             return REPETIDA
-        acabou = laco.sem_revisao(len(revisoes), len(consertos))
+        acabou = laco.sem_revisao(len(revisoes))
     else:
-        acabou = laco.sem_conserto(len(revisoes), len(consertos))
+        acabou = laco.sem_conserto(len(consertos))
     return "teto de rodadas da PR atingido; confira o último parecer" if acabou else None
 
 
-def clean(registros, head, autor):
-    oficiais = [r for r in registros if getattr(r, "revisao_do_dono", None) == head]
-    return not falta_da_revisao(oficiais, head, autor) and not falta_da_revisao(registros, head, autor)
+clean = rigor.clean
 
 
 def revisada(repo, pr):
@@ -194,7 +191,10 @@ def revisada(repo, pr):
         return False
     arquivos = paginas(f"repos/{repo}/pulls/{pr['number']}/files?per_page=100")
     nomes = [nome for um in arquivos for nome in (um["filename"], um.get("previous_filename")) if nome]
-    return not rigor.falta_independente(registros, nomes, head, pr["user"]["login"])
+    if rigor.falta_independente(registros, nomes, head, pr["user"]["login"]):
+        return False
+    cliente = Cliente({**os.environ, "GITHUB_REPOSITORY": repo})
+    return not rigor.falta_a_prova(cliente, pr, registros, nomes)
 
 
 def rascunho_externo(repo, pr):

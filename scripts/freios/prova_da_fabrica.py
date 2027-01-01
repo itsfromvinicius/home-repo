@@ -1,0 +1,53 @@
+import re
+
+from scripts.freios.graves import grave
+from scripts.freios.registro_texto import linhas_que_valem, valores_de, valores_distintos
+
+COMPLETA, DEPOIS = "completa", "depois"
+FLUXO = ".github/workflows/agent-review.yml"
+PASSOS = {"Factory proof: complete": COMPLETA, "Factory proof: after merge": DEPOIS}
+DA_PROPRIA_PR = (".github/workflows/", ".github/actions/")
+CONSERTO = ".github/workflows/agent-implement-pr.yml"
+REVISOR = re.compile(r"(agent-review|conserto conferido) \(execução ([0-9]+)\)")
+
+
+def execucao_citada(registros, head):
+    for registro in reversed(registros):
+        campos = [linha.texto for linha in linhas_que_valem(registro)]
+        if valores_distintos(campos, "Head") != [head.lower()] or not valores_de(campos, "Veredito"):
+            continue
+        for revisor in valores_de(campos, "Revisor"):
+            if achado := REVISOR.fullmatch(revisor):
+                return achado[2], achado[1] != "agent-review"
+    return None, False
+
+
+def da_pr(execucao, numero):
+    propostas = [(str(pr["number"]), pr["base"]["ref"]) for pr in execucao.get("pull_requests") or []]
+    return execucao.get("event") == "pull_request" and (str(numero), "main") in propostas
+
+
+def marcada(jobs):
+    publicados = [job for job in jobs if job["name"] == "publish" and job["conclusion"] == "success"]
+    passos = [passo for job in publicados for passo in job.get("steps") or []]
+    feitos = {PASSOS[p["name"]] for p in passos if p["name"] in PASSOS and p["conclusion"] == "success"}
+    return feitos.pop() if len(feitos) == 1 else None
+
+
+def selada(jobs, head):
+    return any(job["name"] == f"Factory fix {head}" and job["conclusion"] == "success" for job in jobs)
+
+
+def ler(cliente, numero, dados):
+    nomes = [nome.lower() for nome in dados["arquivos"]]
+    if not grave(nomes) or any(nome.startswith(DA_PROPRIA_PR) for nome in nomes):
+        return None
+    execucao, conserto = execucao_citada(dados["registros"], dados["head"])
+    lida = cliente.pedir("GET", f"actions/runs/{execucao}") if execucao else {}
+    certo = lida.get("path") == (CONSERTO if conserto else FLUXO)
+    if not certo or not da_pr(lida, numero) or not (conserto or lida.get("head_sha") == dados["head"]):
+        return None
+    jobs = cliente.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
+    if conserto:
+        return COMPLETA if selada(jobs, dados["head"]) else None
+    return marcada(jobs)

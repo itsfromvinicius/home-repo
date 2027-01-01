@@ -47,15 +47,17 @@ def linear(inicial, ponta):
     return pai == ponta
 
 
-def executar(head, fonte):
+def executar(head, fonte, teste=None, origem=None):
     programa = Path(__file__).with_name("executar_caso.py").resolve()
     with tempfile.TemporaryDirectory() as pasta:
         destino = Path(pasta, "repo")
         recibo = Path(pasta, "resultado.json")
         git("worktree", "add", "--quiet", "--detach", str(destino), head)
         try:
+            if teste:
+                git("-C", str(destino), "checkout", origem, "--", teste.rsplit(".", 2)[0].replace(".", "/") + ".py")
             feito = subprocess.run(
-                [sys.executable, "-I", "-B", str(programa), str(recibo)],
+                [sys.executable, "-I", "-B", str(programa), str(recibo), *([teste] if teste else [])],
                 cwd=destino,
                 env={"PATH": os.environ["PATH"], "HOME": pasta, "TMPDIR": pasta},
                 input=fonte.encode(),

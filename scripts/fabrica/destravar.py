@@ -154,10 +154,14 @@ def anotar(contexto, nova, motivo, volta):
     texto = explicar(contexto, nova, motivo, volta)
     if motivo or nova.achado.causa not in REPETE:
         nova = nova._replace(achado=nova.achado._replace(travada=True))
+    gravar(contexto, nova, texto, volta)
+    return nova
+
+
+def gravar(contexto, nova, texto, volta):
     marca = f"<!-- fabrica:volta {volta.isoformat()} -->"
     corpo = f"{tentativas.recibo(nova)}\n{marca}\n{texto}\n\n{entrada.AVISO}"
     contexto.cliente.pedir("POST", f"issues/{nova.pr}/comments", {"body": corpo})
-    return nova
 
 
 def classificar(contexto, parada, historico):
@@ -259,13 +263,16 @@ def tratar(contexto, numero):
         retomar(contexto, parada, ultima, cliente.pedir("GET", f"actions/runs/{execucao}"))
 
 
+NAO_LIDA = (ErroDoGitHub, subprocess.CalledProcessError, OSError, HTTPException, ValueError)
+
+
 def varrer(contexto):
     rota = f"issues?state=open&labels={quote(estado.BLOQUEIO)}&sort=updated&direction=desc&per_page=100"
     falhas = 0
     for item in contexto.cliente.pedir("GET", rota):
         try:
             tratar(contexto, item["number"])
-        except (ErroDoGitHub, subprocess.CalledProcessError, OSError, HTTPException) as erro:
+        except NAO_LIDA as erro:
             falhas += 1
             print(f"::warning::#{item['number']} não foi tratada: {erro}")
     return falhas

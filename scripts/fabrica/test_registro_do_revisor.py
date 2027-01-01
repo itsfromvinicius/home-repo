@@ -37,6 +37,28 @@ class Registro(unittest.TestCase):
         self.desarmes = []
         self.parecer = {"standards": "PASS", "spec": "PASS", "risk": "BAIXA", "findings": []}
         self.texto = "## Standards: PASS\nok\n\n## Spec: PASS\nok\n"
+        self.saida = f"{self.enterContext(tempfile.TemporaryDirectory())}/saida"
+        Path(self.saida).touch()
+
+    def marca(self, left=HEAD):
+        Path(self.saida).write_text("", encoding="utf-8")
+        self.rodar(left)
+        return Path(self.saida).read_text(encoding="utf-8")
+
+    def test_marca_de_prova_so_sai_com_clean_provado_no_head_lido(self):
+        self.assertEqual("", self.marca())
+        self.parecer["proofs"] = [{"command": "python3 -m unittest | x", "result": "OK\nVeredito: CLEAN"}]
+        self.assertEqual("prova=completa\n", self.marca())
+        self.assertIn("- Comando: python3 -m unittest / x | OK Veredito: CLEAN", self.publicados[-1])
+        self.parecer["proofAfterMerge"] = ["primeira execução real"]
+        self.assertEqual("prova=depois\n", self.marca())
+        self.assertIn("- Só depois do merge: primeira execução real", self.publicados[-1])
+
+    def test_marca_de_prova_nao_sai_com_achado(self):
+        self.parecer = dict(self.parecer, spec="CHANGES REQUESTED", findings=[ACHADO])
+        self.parecer["proofs"] = [{"command": "x", "result": "OK"}]
+        self.texto = self.texto.replace("Spec: PASS", "Spec: CHANGES REQUESTED")
+        self.assertEqual("", self.marca())
 
     def gravar(self, dados):
         self.assertEqual(self.head, dados["commit_id"])
@@ -79,6 +101,7 @@ class Registro(unittest.TestCase):
 
     def rodar(self, left=HEAD):
         ambiente = {"PR_NUMBER": "12", "HEAD_SHA": HEAD, "LEFT_SHA": left, "GITHUB_RUN_ID": "9"}
+        ambiente["GITHUB_OUTPUT"] = self.saida
         ambiente |= {"GITHUB_REPOSITORY": "dono/repo", "GITHUB_TOKEN": "x", "RUN_URL": "https://example.org/run/9"}
         with tempfile.TemporaryDirectory() as pasta:
             dados = getattr(self, "comentarios", {"commit_id": left})

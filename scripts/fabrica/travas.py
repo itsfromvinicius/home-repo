@@ -1,7 +1,7 @@
 from scripts.fabrica import entrada, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 
-FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
+FLUXOS_DA_PROPOSTA = rigor.FLUXOS_DA_PROPOSTA
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 
@@ -19,6 +19,9 @@ def dos_arquivos(cliente, pr, nomes, **como):
 
 
 def sem_robo(cliente, pr, dados):
+    if rigor.grave_na_segunda(dados["registros"], dados["head"]):
+        acao = "Leia o achado e conserte à mão no ramo; não há terceira revisão."
+        return paradas.Aviso("a segunda revisão ainda traz achado de Perigo 5", "chief", acao, gravado=True)
     da_fabrica = rigor.da_fabrica(dados["arquivos"])
     if da_fabrica:
         motivo = rigor.achado_do_chief(dados["registros"], dados["head"])
