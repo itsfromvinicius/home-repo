@@ -65,14 +65,13 @@ class TesteDeFerramentasExternas(unittest.TestCase):
         (self.raiz / "node_modules").mkdir()
         self.assertEqual(len(externos.verificar(self.contexto([item]))), 1)
 
-    def test_no_commit_o_eslint_nao_roda_e_diz_que_quem_confere_e_o_ci(self):
+    def test_no_commit_o_eslint_confere_o_js_do_commit(self):
         self.configurar()
-        item = {**ferramenta("import sys; sys.exit(1)"), "nome": "eslint"}
+        codigo = "import sys; print(sys.argv[1:]); sys.exit(1)"
+        item = {**ferramenta(codigo), "nome": "eslint", "extensoes": [".ts"]}
         ctx = self.contexto([item], execucao="commit")
-        ctx.alvos = [Entrada("a.py")]
-        self.assertEqual(externos.verificar(ctx), [])
-        self.assertIn("eslint: não roda no commit", ctx.avisos[0])
-        self.assertEqual(len(externos.verificar(self.contexto([item]))), 1)
+        ctx.alvos = [Entrada("a.ts"), Entrada("c.py")]
+        self.assertIn("['a.ts']", externos.verificar(ctx)[0].detalhe)
 
     def test_no_commit_sem_arquivo_do_eslint_nao_avisa(self):
         self.configurar()

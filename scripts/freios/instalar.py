@@ -42,7 +42,6 @@ DO_REPOSITORIO = {
     ".github/PULL_REQUEST_TEMPLATE.md",
 }
 APOSENTADOS = [
-    ".githooks/pre-push",
     "scripts/freios/rapidos.json",
     "scripts/freios/rapidos.py",
     "scripts/freios/rapidos_tempos.py",

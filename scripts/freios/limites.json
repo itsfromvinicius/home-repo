@@ -192,10 +192,9 @@
         "json"
       ],
       "comando": [
-        "npx",
-        "--prefix",
-        "scripts/freios",
-        "eslint",
+        "node",
+        "scripts/freios/node_modules/eslint/bin/eslint.js",
+        "--no-warn-ignored",
         "--config",
         "scripts/freios/eslint.config.mjs"
       ],

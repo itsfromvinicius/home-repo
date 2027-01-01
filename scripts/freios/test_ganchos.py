@@ -140,7 +140,7 @@ class PythonDoGancho(unittest.TestCase):
                     text=True,
                     check=False,
                 ).stdout.strip()
-                for g in ("pre-commit", "commit-msg")
+                for g in ("pre-commit", "commit-msg", "pre-push")
             }
 
     def test_sem_python_o_gancho_usa_o_python3(self):
@@ -149,13 +149,8 @@ class PythonDoGancho(unittest.TestCase):
             {
                 "pre-commit": "python3 scripts/freios/freios.py --commit",
                 "commit-msg": "python3 scripts/freios/freios.py --mensagem MSG",
+                "pre-push": "python3 scripts/freios/freios.py --push",
             },
-        )
-
-    def test_o_push_nao_tem_gancho(self):
-        self.assertEqual(
-            sorted(p.name for p in (RAIZ_PADRAO / ".githooks").iterdir()),
-            ["commit-msg", "pre-applypatch", "pre-commit", "prepare-commit-msg"],
         )
 
     def test_com_os_dois_o_gancho_usa_o_python(self):

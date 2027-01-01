@@ -6,7 +6,7 @@ from unittest import mock
 
 from scripts.freios import principal
 from scripts.freios.apoio_de_teste import RepositorioTemporario
-from scripts.freios.contexto import RAIZ_PADRAO, carregar_json
+from scripts.freios.contexto import RAIZ_PADRAO, Achado, carregar_json
 
 
 class TesteDoPrincipal(unittest.TestCase):
@@ -98,17 +98,34 @@ class TesteDoPrincipal(unittest.TestCase):
         self.assertIn("parte: [1, 2, 3, 4, 5]\n", texto)
         self.assertIn("PARTE: ${{ matrix.parte }}/5\n        run: python -m unittest scripts.freios.partes\n", texto)
 
-    def test_o_modo_push_nao_existe_mais(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            principal.ler_argumentos(["--push"])
+    def empurrar(self, sha):
+        with mock.patch("sys.stdin", io.StringIO(f"refs/heads/a {sha} refs/heads/a {'0' * 40}\n")):
+            return self.rodar("--push")
+
+    def commitar_codigo(self, conteudo):
+        self.repo.adicionar("a.py", conteudo)
+        return self.repo.commitar("um")
+
+    def test_o_push_recusa_arquivo_fora_do_formato_e_ignora_outro_commit(self):
+        antigo = self.commitar_codigo("x = 1\n")
+        self.repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        torto = self.commitar_codigo("x = {  'a':1}\n")
+        achados = [Achado("formatacao", "", "fora do formato: a.py")]
+        with mock.patch.object(principal.formatacao, "verificar", return_value=achados):
+            codigo, saida = self.empurrar(torto)
+            self.assertEqual(self.empurrar(antigo), (0, ""))
+        self.assertEqual(codigo, 1)
+        self.assertIn("fora do formato: a.py", saida)
+
+    def test_o_push_para_quando_o_teste_vizinho_falha(self):
+        with mock.patch.object(principal.vizinhos, "conferir", return_value=(1, ["✗ testes"])):
+            self.assertEqual(self.empurrar(self.commitar_codigo("x = 1\n")), (1, "✓ formatacao\n✗ testes\n"))
 
     def test_sem_modo_e_erro(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             principal.ler_argumentos([])
 
     def test_descrever_acha_com_arquivo_e_linha(self):
-        from scripts.freios.contexto import Achado
-
         self.assertEqual(principal.descrever(Achado("x", "a.py", "ruim", 3)), "a.py:3: ruim")
         self.assertEqual(principal.descrever(Achado("x", "", "ruim")), "ruim")
 
