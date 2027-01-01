@@ -178,6 +178,29 @@ class InicioAutomatico(unittest.TestCase):
         passkey = dict(self.passkey, chaves={"celular": self.publica_intrusa})
         self.assertFalse(assinatura.conferida(self.recibo(), self.recibo_desafio(), passkey))
 
+    def test_dados_do_autenticador(self):
+        base = hashlib.sha256(RP.encode()).digest() + bytes([0x05]) + bytes(4)
+        self.assertTrue(assinatura.toque_no_site(base, RP))
+        self.assertTrue(assinatura.toque_no_site(base + b"extensao", RP))
+        self.assertFalse(assinatura.toque_no_site(base[:-1], RP))
+        for outro in ("a.test", "b.test", "c.test", "d.test", "e.test", "f.test"):
+            self.assertFalse(assinatura.toque_no_site(base, outro))
+
+    def test_origem_e_tipo_exatos(self):
+        for campo, valor in (("origin", "a"), ("origin", "z"), ("type", "webauthn.zzz"), ("type", "a")):
+            with self.subTest(campo=campo, valor=valor):
+                recibo = self.recibo(trocar={campo: valor})
+                self.assertFalse(assinatura.conferida(recibo, self.recibo_desafio(), self.passkey))
+
+    def test_so_as_tarefas_marcadas_desta_spec(self):
+        self.entregar(self.recibo())
+        filha = self.gh.recursos["issues/3"]
+        original = filha["body"]
+        for corpo in ("Manual", original.replace("spec:2:", "spec:1:"), original.replace("spec:2:", "spec:9:")):
+            with self.subTest(corpo=corpo[-30:]):
+                filha["body"] = corpo
+                self.assertEqual(self.iniciaveis(), [4])
+
     def test_recibo_malformado_nao_derruba_nem_esconde_o_valido(self):
         for corpo in ("nada", "[]", "{}", '{"id": []}', json.dumps(dict(self.recibo(), signature="á"))):
             comentar(self.gh, assinatura.SIM + corpo)
