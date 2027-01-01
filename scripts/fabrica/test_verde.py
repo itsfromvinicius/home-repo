@@ -160,7 +160,7 @@ class Verde(unittest.TestCase):
             return pedir(metodo, caminho, corpo)
 
         with patch.object(self.api, "pedir", side_effect=ler):
-            leituras = iter([original, editada, original])
+            leituras = iter([original, editada, original, original])
             self.assertFalse(self.auto())
             leituras = iter([original, editada, editada, editada])
             self.assertIn("--auto", self.auto())

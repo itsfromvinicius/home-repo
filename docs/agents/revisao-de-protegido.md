@@ -60,7 +60,7 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
 
 - **Quando o revisor volta:** Perigo 5 na primeira revisão, recusa do robô, resposta que falta ou caso da tabela acima. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
-- **Quando para no chief:** teto esgotado (duas revisões, dois consertos). O Perigo 5 da segunda revisão ganha o último conserto: com o teste medido, a PR segue sem terceira revisão; sem ele, para aqui.
+- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O Perigo 5 da segunda revisão ganha o último conserto: com o teste medido, a PR segue sem terceira revisão; sem ele, para aqui.
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 

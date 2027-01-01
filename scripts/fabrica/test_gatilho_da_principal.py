@@ -101,7 +101,7 @@ class Contagem(unittest.TestCase):
         alheia = rodada(4, display_title=titulo("agent:review", 120, HEAD))
         api = Api(antigas=[antiga(1)], novas=[rodada(1), rodada(2, head=OUTRO), alheia])
         self.assertEqual([1, 2], [uma["id"] for uma in rodadas.todas(api, "agent-review.yml", api.pr)])
-        self.assertEqual([HEAD, OUTRO], entrada.execucoes(api, "agent-review.yml", api.pr))
+        self.assertEqual([HEAD, OUTRO], [uma.head for uma in entrada.execucoes(api, "agent-review.yml", api.pr)])
         self.assertEqual(2, len(entrada.encerradas(api, api.pr, "agent-review.yml")))
 
     def test_rodada_nova_em_curso_ou_gasta_segura_o_teto_e_a_reposicao(self):
