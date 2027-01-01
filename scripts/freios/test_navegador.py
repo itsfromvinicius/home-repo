@@ -72,6 +72,34 @@ class NoGit(unittest.TestCase):
         self.commitar("docs/decisões.md")
         self.assertEqual(navegador.mudados(self.base, self.pasta), ["docs/decisões.md"])
 
+    def outro_dono(self):
+        ambiente = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        remendo = mock.patch.dict(os.environ, ambiente)
+        remendo.start()
+        self.addCleanup(remendo.stop)
+        recusa = subprocess.run(["git", "status"], cwd=self.pasta, capture_output=True, text=True, check=False)
+        self.assertIn("dubious ownership", recusa.stderr)
+
+    def test_pasta_de_outro_dono_nao_faz_rodar_tudo(self):
+        self.commitar("docs/decisoes.md")
+        self.outro_dono()
+        self.assertFalse(navegador.precisa(navegador.mudados(self.base, self.pasta.resolve())))
+
+    def test_pasta_de_outro_dono_ainda_roda_o_que_mexe_no_x(self):
+        self.commitar("scripts/posts_x/b.py")
+        self.outro_dono()
+        arquivos = navegador.mudados(self.base, self.pasta.resolve())
+        self.assertEqual(arquivos, ["scripts/posts_x/b.py"])
+        self.assertTrue(navegador.precisa(arquivos))
+
+    def test_git_quebrado_roda_tudo_e_diz_o_motivo_em_uma_linha(self):
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+            arquivos = navegador.mudados("commit-que-nao-existe", self.pasta)
+        self.assertTrue(navegador.precisa(arquivos))
+        self.assertEqual(log.getvalue().count("\n"), 1)
+        self.assertIn("o git não leu o que a PR muda, então roda tudo: fatal:", log.getvalue())
+        self.assertIn("commit-que-nao-existe", log.getvalue())
+
     def test_arquivo_coberto_levado_para_fora_ainda_conta(self):
         (self.pasta / "wiki").mkdir()
         self.git("mv", "scripts/posts_x/a.py", "wiki/a.py")
