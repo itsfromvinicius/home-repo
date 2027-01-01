@@ -50,6 +50,7 @@ def tempos(job, nome, fim):
 def contagens(dados):
     valores = {nome: contagem(dados.get(nome)) for nome in CONTAGENS.split()}
     saida, tempo = valores["saida"], valores["api_ms"]
+    valores["tabela_microusd"] = contagem(dados.get("tabela_microusd")) or None
     valores["saida_mili_por_s"] = saida * 1_000_000 // tempo if saida is not None and tempo else None
     return valores
 

@@ -119,10 +119,10 @@ class Admissao(unittest.TestCase):
                 self.promover()
                 continue
             pedido = fila.Pedido(n, AGORA, frozenset(self.marcas))
-            if fila.admitir(self.cliente, self.escrita, pedido, fila.vagas(len(ativas), 0, 0)):
+            if fila.admitir(self.cliente, self.escrita, pedido, min(fila.sobras(len(ativas), 0).values())):
                 ativas.append(n)
         self.assertEqual(ativas + self.inicios, [*range(7, 12)])
-        self.assertEqual(fila.vagas(len(ativas), 0, 0), 0)
+        self.assertEqual(min(fila.sobras(len(ativas), 0).values()), 0)
 
     def execucao(self, estado):
         item = {"display_title": "Implementar issue #7", "status": estado}
