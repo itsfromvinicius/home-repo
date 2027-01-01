@@ -143,6 +143,43 @@ class ComGitDeVerdade(unittest.TestCase):
         saida.write_text(self.git("diff", "--cached", "--raw", "-z", "--no-renames", "HEAD"), encoding="utf-8")
         return agente.conferir(saida) == 1
 
+    def na_base(self, texto):
+        (self.pasta / ".github").mkdir()
+        (self.pasta / ".github/caminhos-sensiveis.json").write_text(texto, encoding="utf-8")
+        self.git("add", ".github")
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "lista")
+
+    def isolado(self):
+        self.git("apply", "--index", "-", entrada="--- a/ok.py\n+++ b/ok.py\n@@ -1 +1 @@\n-x\n+y\n")
+        saida = self.pasta / "real.raw"
+        saida.write_text(self.git("diff", "--cached", "--raw", "-z", "--no-renames", "HEAD"), encoding="utf-8")
+        script = str(RAIZ / "scripts/fabrica/agente.py")
+        return subprocess.run(
+            [sys.executable, "-I", script, "conferir", str(saida)],
+            cwd=self.pasta,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+
+    def test_a_lista_da_base_do_repo_protege_alem_do_minimo(self):
+        self.na_base('["ok.py"]')
+        feito = self.isolado()
+        self.assertEqual((feito.returncode, feito.stderr), (1, ""))
+        self.assertIn("ok.py", feito.stdout)
+
+    def test_lista_fora_do_commit_da_base_nao_vale(self):
+        (self.pasta / ".github").mkdir()
+        (self.pasta / ".github/caminhos-sensiveis.json").write_text('["ok.py"]', encoding="utf-8")
+        self.assertEqual(self.isolado().returncode, 0)
+
+    def test_lista_ilegivel_na_base_recusa_a_mudanca(self):
+        self.na_base("{")
+        feito = self.isolado()
+        self.assertEqual(feito.returncode, 1)
+        self.assertIn("não se lê", feito.stdout)
+
     def test_patch_sem_a_linha_diff_git_que_muda_agents_md(self):
         self.assertTrue(self.recusado("--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-x\n+y\n"))
 

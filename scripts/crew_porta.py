@@ -37,13 +37,13 @@ def mudancas_cruas(head):
     return git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", "origin/main...%s" % head)
 
 
-def travas(slug, bruto):
+def travas(slug, bruto, do_repo=()):
     agente, porta = fabrica()
     try:
         mudancas = agente.ler_mudancas(bruto)
     except agente.ListaCortada as corte:
         return [str(corte), *porta.vetos_do_repo(slug)]
-    protegidos = agente.protegidos_em(mudancas)
+    protegidos = agente.protegidos_em(mudancas, do_repo)
     return porta.vetos_das_mudancas(slug, mudancas) + (
         ["mexe em arquivo protegido: %s" % porta.lista_curta(protegidos)] if protegidos else []
     )
@@ -75,7 +75,9 @@ def motivos(ficha, dados, bruto):
         ),
         recado: not vale,
     }
-    return [motivo for motivo, falhou in conferido.items() if falhou] + travas(slug, bruto)
+    return [motivo for motivo, falhou in conferido.items() if falhou] + travas(
+        slug, bruto, dados.get("sensiveis_do_repo", ())
+    )
 
 
 def recusa(ficha):

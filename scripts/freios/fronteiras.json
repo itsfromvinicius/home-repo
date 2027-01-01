@@ -49,6 +49,7 @@
       "rigor"
     ],
     "scripts/freios": [
+      "caminhos_do_repo",
       "contexto",
       "de_fora",
       "execucao_da_pr",

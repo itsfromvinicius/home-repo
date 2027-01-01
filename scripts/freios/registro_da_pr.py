@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from scripts.freios import saida_utf8
+from scripts.freios import caminhos_do_repo, saida_utf8
 from scripts.freios.achados import PERIGO_QUE_SEMPRE_CONSERTA as PERIGO_QUE_SEMPRE_CONSERTA
 from scripts.freios.achados import Achado, de_seguranca, falta_nos_registros
 from scripts.freios.achados import ler_registro as ler_registro
@@ -94,6 +94,7 @@ class Pr:
     etiquetas: set = field(default_factory=set)
     prova: Optional[str] = None
     herdado: Optional[str] = None
+    sensiveis_do_repo: tuple = ()
 
 
 @dataclass
@@ -104,6 +105,7 @@ class Quadro:
     atencao: Optional[str]
     subiu_pelo_revisor: bool
     alta: bool
+    aviso: str = ""
 
 
 def atencao_valida(valor):
@@ -349,24 +351,27 @@ def e_sensivel(caminho):
     return False
 
 
-def caminhos_sensiveis(arquivos):
-    return [caminho for caminho in arquivos if e_sensivel(caminho)]
+def caminhos_sensiveis(arquivos, do_repo=()):
+    return [caminho for caminho in arquivos if e_sensivel(caminho) or caminhos_do_repo.casa(caminho, do_repo)]
 
 
 def montar_quadro(textos, pr):
     do_corpo, falta = atencao_de(textos)
     do_revisor = risco_do_revisor(pr.registros, pr.head) or do_corpo
     atencao = maior_atencao(do_corpo or do_revisor, do_revisor)
-    sensiveis = caminhos_sensiveis(pr.arquivos)
+    sensiveis = caminhos_sensiveis(pr.arquivos, pr.sensiveis_do_repo)
     sobe = do_revisor == "ALTA" and do_corpo != "ALTA"
-    return Quadro(do_corpo, falta, sensiveis, atencao, sobe, atencao == "ALTA" or bool(sensiveis))
+    alta = atencao == "ALTA" or bool(sensiveis)
+    return Quadro(do_corpo, falta, sensiveis, atencao, sobe, alta, caminhos_do_repo.aviso(pr.sensiveis_do_repo))
 
 
 def falta_do_caminho_sensivel(quadro):
     if not quadro.sensiveis or quadro.do_corpo not in ATENCOES[:-1]:
         return None
-    return f"a PR mexe em caminho sensível, e isso conta como ALTA, mas o corpo diz {quadro.do_corpo}: " + "; ".join(
-        quadro.sensiveis[:5]
+    return (
+        f"a PR mexe em caminho sensível, e isso conta como ALTA, mas o corpo diz {quadro.do_corpo}: "
+        + "; ".join(quadro.sensiveis[:5])
+        + quadro.aviso
     )
 
 

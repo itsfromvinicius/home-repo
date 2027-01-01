@@ -103,6 +103,11 @@ class Porta(unittest.TestCase):
                 self.assertIn(caminho, "; ".join(self.porta.travas(SLUG, bruto("a.py", caminho))))
         self.assertEqual(self.porta.travas(SLUG, bruto("docs/video/roteiro.md", "scripts/coletor/temas.py")), [])
 
+    def test_a_lista_do_repo_segura_a_pr_que_o_minimo_deixaria_passar(self):
+        do_repo = ("scripts/coletor/temas.py",)
+        dados = dict(pr(), sensiveis_do_repo=do_repo)
+        self.assertIn("mexe em arquivo protegido: scripts/coletor/temas.py", self.motivos(dados))
+
     def test_lista_vazia_ou_cortada_nao_entra_na_fila(self):
         for nome, ruim in LISTAS_RUINS.items():
             with self.subTest(nome):

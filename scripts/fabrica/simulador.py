@@ -2,6 +2,8 @@ import copy
 import re
 from datetime import datetime
 
+from scripts.freios.github_api import ErroDoGitHub
+
 MOTIVOS = {"agent:blocked": "a execução falhou", "needs-a-human": "espera decisão"}
 MARCA = "<!-- fabrica:historico-parada -->"
 UTC = "%Y-%m-%dT%H:%M:%SZ"
@@ -49,6 +51,8 @@ class Simulador:
 
     def _ler(self, rota):
         if rota not in self.recursos:
+            if rota.startswith("contents/"):
+                raise ErroDoGitHub(f"o GitHub respondeu 404 a {rota}")
             if rota.startswith("actions/runs/"):
                 return {}
             if rota.endswith("/comments"):
