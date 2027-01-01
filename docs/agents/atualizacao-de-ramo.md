@@ -8,7 +8,7 @@
 
 - Commit anterior com CLEAN: o CLEAN continua valendo, sem review; só os checks decidem. PR que ainda não tinha CLEAN segue para a primeira revisão dela.
 - Arquivo de trava continua pedindo o `Sim do dono` no commit novo.
-- Check de código reprovado vai a `agent:implement`, mesmo com `FABRICA_DESTRAVA` desligada.
+- Check de código reprovado vai a `agent:implement`, mesmo com `FABRICA_DESTRAVA` desligada. O `Sim do dono` pendente não segura o conserto: ele volta a ser pedido na mescla.
 - Conserto de parecer sem achado sempre pede revisão: o código novo ninguém leu.
 
 ## Quando não junta

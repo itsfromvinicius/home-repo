@@ -35,6 +35,33 @@ class CheckVermelhoDepoisDaJuncao(unittest.TestCase):
         self.assertEqual("agent:implement", self.rodar(""))
         self.assertNotIn("agent:blocked", str(self.gh.call_args_list))
 
+    def com_pessoa(self, dito, base=da_juncao):
+        dados = base()
+        self.api.revisoes = [dict(dados, body=dados["body"].replace("Exige pessoa: não", f"Exige pessoa: {dito}"))]
+
+    def test_o_sim_do_dono_fica_para_a_mescla_e_nao_segura_o_conserto(self):
+        self.com_pessoa("sim")
+        for arquivos in (DA_FABRICA, test_vermelho.COMUM):
+            with self.subTest(arquivos):
+                self.api.arquivos, self.api.comentarios = arquivos, []
+                self.assertEqual("agent:implement", self.rodar(""))
+
+    def test_em_duvida_a_pessoa_continua_vindo_antes(self):
+        self.api.arquivos = DA_FABRICA
+        self.com_pessoa("dúvida")
+        self.assertNotEqual("agent:implement", self.rodar("ligada"))
+
+    def test_sem_juncao_o_sim_continua_vindo_antes(self):
+        self.api.arquivos = DA_FABRICA
+        self.com_pessoa("sim", lambda: dict(registro(HEAD), commit_id=HEAD))
+        self.assertNotEqual("agent:implement", self.rodar("ligada"))
+
+    def test_com_checks_verdes_a_juncao_ainda_pede_o_sim(self):
+        self.api.arquivos = DA_FABRICA
+        self.api.checks[0] = test_vermelho.check("Freios")
+        self.com_pessoa("sim")
+        self.assertEqual("needs-a-human", self.rodar(""))
+
     def test_sem_juncao_e_desligado_nada_muda(self):
         self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
         for modo in ("", "desligada"):

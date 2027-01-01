@@ -32,14 +32,21 @@ def reprovado_no_codigo(cliente, head):
     return None
 
 
+def sim_que_fica_para_a_mescla(dados, decidido):
+    pessoa = rigor.pede_pessoa(dados["registros"], dados["head"], dados["arquivos"])
+    return pessoa if travas.so_falta_o_sim(decidido, pessoa) else None
+
+
 def pedido(cliente, pr, dados, decidido):
-    if decidido not in ("mesclar", "agent:review"):
+    da_juncao = decidido not in ("agent:implement", "agent:blocked") and rigor.limpo_da_juncao(dados)
+    sim = sim_que_fica_para_a_mescla(dados, decidido) if da_juncao else None
+    if decidido not in ("mesclar", "agent:review") and not sim:
         return decidido
-    modo = "ligada" if rigor.limpo_da_juncao(dados) else os.environ.get("FABRICA_DESTRAVA")
+    modo = "ligada" if da_juncao else os.environ.get("FABRICA_DESTRAVA")
     if modo not in recibo.AGE:
         return decidido
     achado = reprovado_no_codigo(cliente, dados["head"])
-    if not achado or d.espera_pessoa(dados) or travas.sem_robo(cliente, pr, dados):
+    if not achado or d.espera_pessoa(dados) not in (None, sim) or travas.sem_robo(cliente, pr, dados):
         return decidido
     if entrada.teto_da_pr(cliente, pr, CONSERTO, ""):
         return decidido
