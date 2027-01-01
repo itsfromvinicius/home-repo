@@ -102,6 +102,15 @@ class OAvisoDeMedidaVelha(unittest.TestCase):
     def test_modulo_abaixo_do_corte_nao_conta_porque_nunca_e_gravado(self):
         self.assertNotIn("::warning", self.rodar({f"test_{n}": 0.49 for n in range(30)}))
 
+    def test_modulo_que_nao_rodou_nao_conta(self):
+        resultado = unittest.TestResult()
+        resultado.stop()
+        modulos = [partes.Cronometrada(f"test_{n}", []) for n in range(30)]
+        saida = io.StringIO()
+        with patch.object(sys, "stderr", saida):
+            partes.Parte(modulos, {}).run(resultado)
+        self.assertEqual(saida.getvalue(), "")
+
 
 class OComando(unittest.TestCase):
     def setUp(self):
