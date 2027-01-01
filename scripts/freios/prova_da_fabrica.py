@@ -10,7 +10,9 @@ FLUXO = ".github/workflows/agent-review.yml"
 PASSOS = {"Factory proof: complete": COMPLETA, "Factory proof: after merge": DEPOIS}
 DA_PROPRIA_PR = (".github/workflows/", ".github/actions/")
 CONSERTO = ".github/workflows/agent-implement-pr.yml"
-REVISOR = re.compile(r"(agent-review|conserto conferido) \(execução ([0-9]+)\)")
+JUNCAO = ".github/workflows/agent-update-branch.yml"
+ORIGENS = {"agent-review": FLUXO, "conserto conferido": CONSERTO, "junção da Fábrica": JUNCAO}
+REVISOR = re.compile(rf"({'|'.join(ORIGENS)}) \(execução ([0-9]+)\)")
 
 
 def execucao_citada(registros, head):
@@ -20,7 +22,7 @@ def execucao_citada(registros, head):
             continue
         for revisor in valores_de(campos, "Revisor"):
             if achado := REVISOR.fullmatch(revisor):
-                return achado[2], achado[1] != "agent-review"
+                return achado[2], ORIGENS[achado[1]]
     return None, False
 
 
@@ -40,15 +42,28 @@ def selada(jobs, head):
     return any(job["name"] == f"Factory fix {head}" and job["conclusion"] == "success" for job in jobs)
 
 
+def da_juncao(cliente, execucao, lida, selo):
+    if (lida.get("event"), lida.get("head_branch")) != ("workflow_dispatch", "main"):
+        return None
+    jobs = cliente.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
+    passos = [passo for job in jobs if job["name"] == "publish" for passo in job.get("steps") or []]
+    feitos = {passo["name"] for passo in passos if passo["conclusion"] == "success"}
+    return next((prova for prova in (COMPLETA, DEPOIS) if f"{selo} {prova}" in feitos), None)
+
+
 def ler(cliente, numero, dados):
     nomes = [nome.lower() for nome in dados["arquivos"]]
     if not grave(nomes) or any(nome.startswith(DA_PROPRIA_PR) for nome in nomes):
         return None
-    execucao, conserto = execucao_citada(dados["registros"], dados["head"])
+    execucao, fluxo = execucao_citada(dados["registros"], dados["head"])
     lida = da_proposta(cliente.pedir("GET", f"actions/runs/{execucao}")) if execucao else {}
-    certo = lida.get("path") == (CONSERTO if conserto else FLUXO)
-    if not certo or not da_pr(lida, numero):
+    if lida.get("path") != fluxo:
         return None
+    if fluxo == JUNCAO:
+        return da_juncao(cliente, execucao, lida, f"Factory merge #{numero} {dados['head']}")
+    if not da_pr(lida, numero):
+        return None
+    conserto = fluxo == CONSERTO
     lida_no_head = conserto or lida.get("head_sha") == dados["head"]
     if not lida_no_head and not so_o_revisor_andou(cliente, lida.get("head_sha"), dados):
         return None

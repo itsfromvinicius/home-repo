@@ -153,7 +153,9 @@ flowchart TB
   B -- "não" --> J["Nada a resolver"]:::ok
   B -- "sim" --> T["agent:update-branch na hora"]:::run
   T --> C["update-branch junta as duas versões (Sonnet 5.6)"]:::run
-  C -- "juntou" --> R["review do novo commit (Opus 5.6)"]:::run --> M["Segue para a main"]:::ok
+  C -- "juntou" --> V{"O commit anterior era CLEAN?"}
+  V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
+  V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
   C -- "não conseguiu" --> K["agent:blocked, com o motivo escrito"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
@@ -185,6 +187,7 @@ flowchart TB
   L -- "check vermelho" --> F
   L -- "conflito" --> U["agent:update-branch"]:::run
   U -- "resolvido" --> R
+  U -- "resolvido sobre CLEAN" --> L
   U -- "não conseguiu" --> B
   L -- "falta o sim" --> N
   L -- "tudo certo" --> M["Mesclada"]:::ok

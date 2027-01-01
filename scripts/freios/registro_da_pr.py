@@ -16,7 +16,7 @@ from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.graves import grave, sim_registrado, veto
-from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS
+from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS, da_fabrica as da_fabrica
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
     falta_do_head,

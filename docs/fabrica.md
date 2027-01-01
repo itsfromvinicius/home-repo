@@ -59,7 +59,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 ### Verde mescla
 
 - A data de abertura não importa. O fluxo avalia a PR no próximo evento, desde que esteja pronta para a main, venha deste repositório e o autor tenha permissão de escrita.
-- Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Conserto sério dele pede a segunda e última revisão ([quando](agents/revisao-de-protegido.md)). Outros commits exigem nova leitura. Só incorporar a main sem conflito pede CLEAN sem gastar rodada.
+- Mesclar exige CLEAN independente e checks na ponta. Se o revisor corrigir e der PASS nos dois eixos, o CLEAN vale para a ponta entregue. Conserto sério dele pede a segunda e última revisão ([quando](agents/revisao-de-protegido.md)). A [junção da própria Fábrica](agents/revisao-de-protegido.md) herda o CLEAN. Outros commits exigem nova leitura.
 - Voltar a rascunho, bloquear ou receber push sem permissão de escrita desarma o pedido. O GitHub pode iniciar a mescla antes de processar o evento.
 - PR parada tem nota com motivo, responsável, próxima ação e o que libera. O dono decide sobre uma porta sem volta ou uma decisão de produto pedida na revisão. O chief cuida de impedimentos técnicos.
 - `estado.py` põe o estado novo antes de tirar o velho. Só o atualizador tira `agent:blocked` por conflito. `agent:update-branch` pede a resolução; se falha, volta `agent:blocked`. A Fábrica só tira a `needs-a-human` que ela pôs.

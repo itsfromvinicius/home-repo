@@ -64,6 +64,15 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 
 Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
 
+## Junção da Fábrica
+
+Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. Depois do push do `agent-update-branch`, `juncao.py` registra o CLEAN do commit novo, com o revisor `junção da Fábrica (execução N)`, só quando:
+
+- o commit anterior estava CLEAN (e, em arquivo de `DA_FABRICA`, de revisor independente);
+- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head.
+
+Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
+
 - **Quando o revisor volta:** conserto sério do revisor, recusa do robô, resposta ou teste que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
 - **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda.
 

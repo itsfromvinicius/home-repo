@@ -36,6 +36,7 @@ GRAVES = (
     "scripts/fabrica/fluxos.py",
     "scripts/fabrica/etapas.json",
     "scripts/fabrica/fila.py",
+    "scripts/fabrica/juncao.py",
     "scripts/fabrica/laco.py",
     "scripts/fabrica/laudo.py",
     "scripts/fabrica/ligar.py",
