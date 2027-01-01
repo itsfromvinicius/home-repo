@@ -1,9 +1,8 @@
-import json
 import logging
 import subprocess
 import sys
-from pathlib import Path
 
+from scripts.fabrica import fluxo_das_etapas
 from scripts.fabrica import historico_paradas as historico
 
 ATIVA = "agent:in-progress"
@@ -12,11 +11,11 @@ PESSOA = "needs-a-human"
 ATUALIZAR = "agent:update-branch"
 ESPERA_CONSERTO = "fabrica:espera-conserto"
 DE_CONFLITO = {ATUALIZAR, "agent:conflito"}
-TABELA = Path(__file__).with_name("etapas.json")
-CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
+TABELA = fluxo_das_etapas.TABELA
+CATALOGO = fluxo_das_etapas.CATALOGO
 ETAPAS = set(CATALOGO)
-FLUXO = "agent-etiqueta.yml"
-FLUXOS_ANTIGOS = tuple(nome.replace(":", "-") + ".yml" for nome in CATALOGO)
+FLUXO = fluxo_das_etapas.FLUXO
+FLUXOS_ANTIGOS = tuple(fluxo_das_etapas.ANTIGOS)
 PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
 ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
 

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 from urllib.parse import quote
 
-from scripts.fabrica import custo_por_tarefa
+from scripts.fabrica import custo_por_tarefa, fluxo_das_etapas
 from scripts.freios.instalar import Falha, rodar
 
 FORMATO = "%Y-%m-%dT%H:%M:%SZ"
@@ -68,9 +68,10 @@ def trabalhos_da_execucao(ler, repo, execucao):
 
 def trabalhos_sem_copias(itens, execucao):
     vistos = {}
+    etapa = fluxo_das_etapas.etapa_da(execucao)
     for item in sorted(itens, key=lambda um: um.get("run_attempt") or 1):
         chave = (item["name"], item.get("started_at"), item.get("completed_at"))
-        passo = f"{item.get('workflow_name') or execucao['name']} / {item['name']}"
+        passo = f"{etapa or item.get('workflow_name') or execucao['name']} / {item['name']}"
         vistos.setdefault(chave, {**item, "passo": passo})
     return list(vistos.values())
 
