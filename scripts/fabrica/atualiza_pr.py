@@ -226,7 +226,6 @@ def iniciar(cliente, numero, head):
     if pr.get("auto_merge"):
         gh("pr", "merge", str(numero), "--disable-auto")
     estado.reservar_conflito(gh, pr, detalhe.get("espera_sim"))
-    atualiza_aviso.retirar(gh, pr)
 
 
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):

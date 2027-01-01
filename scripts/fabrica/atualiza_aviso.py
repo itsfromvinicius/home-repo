@@ -5,7 +5,7 @@ from pathlib import Path
 from scripts.fabrica import estado, paradas
 from scripts.fabrica.atualiza_git import PARADA
 
-ROTULO = "agent:update-branch"
+ROTULO = estado.ATUALIZAR
 RESOLVIDO = "resolvido"
 SEM_AGENTE = "limpas"
 PEDIR = "pedir"
@@ -45,9 +45,9 @@ MOTIVOS = {
 }
 
 
-def rotular(gh, numero):
+def rotular(gh, pr):
     gh("label", "create", ROTULO, "--color", "1D76DB", "--force")
-    estado.editar(gh, "pr", numero)(True, ROTULO)
+    estado.pedir_atualizacao(gh, pr)
 
 
 def marcada(pr):
@@ -57,11 +57,6 @@ def marcada(pr):
 def retirar(gh, pr):
     if marcada(pr):
         estado.editar(gh, "pr", pr["number"])(False, ROTULO)
-
-
-def bloquear(gh, pr, motivo):
-    retirar(gh, pr)
-    estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=motivo)
 
 
 def comeco_do_arquivo(nome):
@@ -92,7 +87,7 @@ def aviso_da_falha():
 def marcar_falha(alvo, pr, recibo):
     if any(item["name"] == estado.PESSOA for item in pr["labels"]):
         return estado.soltar(alvo.exigir, pr)
-    bloquear(alvo.exigir, pr, FALHA.motivo)
+    estado.na_pr(alvo.exigir, pr, estado.BLOQUEIO, motivo=FALHA.motivo)
     paradas.comentar(alvo, aviso_da_falha(), recibo=recibo)
 
 
@@ -112,7 +107,7 @@ def resolvido(pr, detalhe):
 def so_etiqueta(gh, cliente, plano):
     pr, detalhe = cliente.ler(plano["numero"])
     if plano["manual"] == PEDIR:
-        return None if marcada(pr) else rotular(gh, pr["number"])
+        return None if marcada(pr) else rotular(gh, pr)
     if resolvido(pr, detalhe):
         retirar(gh, pr)
 
@@ -137,7 +132,7 @@ def avisar(api, cliente, gh, plano):
     marca = f"<!-- agent:update-branch {'github' if causa is True else causa} {head} -->"
     if ja_comentou(api, (cliente.repo, numero), api("user")["login"], marca):
         return
-    bloquear(gh, cliente.ler(numero)[0], MOTIVOS[causa])
+    estado.na_pr(gh, cliente.ler(numero)[0], estado.BLOQUEIO, motivo=MOTIVOS[causa])
     corpo = (
         f"{marca}\nA atualização automática parou no head `{head}`. "
         f"{MOTIVOS[causa]}\n\n"

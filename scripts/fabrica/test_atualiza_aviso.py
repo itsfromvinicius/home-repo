@@ -27,7 +27,7 @@ def alvo_com(gh, *eventos):
 class Marca(unittest.TestCase):
     def test_rotular_cria_a_etiqueta_antes_de_por(self):
         gh = MagicMock()
-        aviso.rotular(gh, 7)
+        aviso.rotular(gh, marcada())
         self.assertEqual(gh.call_args_list[0].args[:3], ("label", "create", "agent:update-branch"))
         self.assertEqual(edicoes(gh), [("7", "--add-label", "agent:update-branch")])
 
@@ -50,8 +50,8 @@ class Marca(unittest.TestCase):
         gh = MagicMock()
         with patch.object(aviso.paradas, "comentar") as comentar:
             aviso.marcar_falha(alvo_com(gh), marcada("agent:update-branch", "agent:in-progress"), "recibo")
-        esperado = [("--remove-label", "agent:update-branch"), ("--add-label", "agent:blocked")]
-        esperado.append(("--remove-label", "agent:in-progress"))
+        esperado = [("--add-label", "agent:blocked"), ("--remove-label", "agent:in-progress")]
+        esperado.append(("--remove-label", "agent:update-branch"))
         self.assertEqual([edicao[1:] for edicao in edicoes(gh)], esperado)
         comentar.assert_called_once()
 
