@@ -29,7 +29,7 @@ class TodasAsOrdens(unittest.TestCase):
     def test_o_laco_de_hoje_nao_quebra_propriedade(self):
         for perfil in m.PERFIS:
             with self.subTest(perfil=perfil):
-                self.assertIsNone(ordens.explorar(perfil, 3))
+                self.assertIsNone(ordens.explorar(perfil))
 
     def test_cada_perfil_chega_a_entrar(self):
         with ordens.isolado() as atual:
@@ -89,6 +89,14 @@ class Comando(unittest.TestCase):
             self.assertEqual(ordens.main(["1"]), 0)
         self.assertEqual(saida.getvalue().count("até 1 acontecimentos: nenhuma propriedade quebrada"), 3)
         self.assertIn(f"O modelo não cobre: {ordens.FORA}.", saida.getvalue())
+
+    def test_sem_argumento_roda_em_segundos_e_declara_o_que_o_modelo_cala(self):
+        saida = io.StringIO()
+        with mock.patch.object(ordens, "explorar", return_value=None) as explorar, contextlib.redirect_stdout(saida):
+            self.assertEqual(ordens.main([]), 0)
+        self.assertEqual([chamada.args for chamada in explorar.call_args_list], [(perfil, 3) for perfil in m.PERFIS])
+        for calado in ("junção pura", "entrega do dono, cartão e categorias", "regra dos achados", "link simbólico"):
+            self.assertIn(calado, saida.getvalue())
 
     def test_sai_com_erro_e_a_menor_sequencia(self):
         saida = io.StringIO()

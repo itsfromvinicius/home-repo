@@ -11,11 +11,13 @@ from unittest import mock
 from scripts.fabrica import entrada, mundo_da_pr as m, paradas, passo
 from scripts.freios import registro_da_pr, registro_texto
 
-TAMANHO = 4
+TAMANHO = 3
 FORA = (
     "corrida entre ler e gravar; auto-merge armado que o GitHub executa antes do aviso; prova feita pela própria "
     "revisão da Fábrica; conserto do vermelho e adiamento da prova com card completo; rascunho, fork, autor sem "
-    "escrita e outra base; Door: one-way; várias PRs; teto diário e reposição por idade; sino e gatilhos do YAML"
+    "escrita e outra base; Door: one-way; várias PRs; teto diário e reposição por idade; sino e gatilhos do YAML; "
+    "espera do CLEAN depois de uma junção pura; entrega do dono, cartão e categorias da PR; regra dos achados por "
+    "data; link simbólico; sequência maior que o tamanho pedido (4 leva minutos)"
 )
 HORA = re.compile(r"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|\+00:00)")
 PARADO = ("agent:blocked", "needs-a-human")
