@@ -1,0 +1,286 @@
+name: Ensaio — Trabalhar Em Outro Projeto
+run-name: "Ensaio ${{ inputs.modo }}: PerpetualMiner #${{ inputs.issue }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Número da issue no PerpetualMiner
+        type: string
+        required: true
+      modo:
+        description: pedido faz a issue; falha abre uma PR com teste quebrado, que não entra
+        type: choice
+        options: [pedido, falha]
+        default: pedido
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ensaio-projeto-perpetualminer
+  cancel-in-progress: false
+
+env:
+  PROJETO: itsfromvinicius/PerpetualMiner
+  ISSUE: ${{ inputs.issue }}
+  MODO: ${{ inputs.modo }}
+  CONTROLE: "1135"
+  PARADA: parada:perpetualminer
+  RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  liberar:
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.liberar.outputs.base }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the switches, the key and who wrote the issue
+        id: liberar
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FABRICA: ${{ vars.FABRICA_AGENTES }}
+          CHAVE_DO_PROJETO: ${{ vars.FABRICA_PERPETUALMINER }}
+        run: python3 -m scripts.fabrica.projeto liberar
+
+      - name: Hand the ticket to the agents
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ticket
+          path: /tmp/ticket.md
+
+  implementar:
+    needs: liberar
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BASE: ${{ needs.liberar.outputs.base }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Keep a copy of the factory's scripts that the agent cannot change
+        run: python3 -I scripts/fabrica/selar.py "$GITHUB_SHA"
+
+      - name: Clone the project
+        run: bash scripts/fabrica/clonar_projeto.sh
+
+      - name: Take the ticket
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ticket
+          path: /tmp
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+
+      - name: Install Claude Code
+        if: inputs.modo == 'pedido'
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.358
+          bash scripts/fabrica/blindar.sh "$RUNNER_TEMP/projeto"
+
+      - name: Build the ticket
+        if: inputs.modo == 'pedido'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/projeto"
+          timeout -k 15s 24m claude -p --model claude-sonnet-5-6 < "$GITHUB_WORKSPACE/.sandcastle/agent-workflows/projeto/implementar.md"
+
+      - name: Break a test on purpose
+        if: inputs.modo == 'falha'
+        run: |
+          cd "$RUNNER_TEMP/projeto"
+          printf '%s\n' "const assert = require('node:assert');" "const test = require('node:test');" \
+            "test('falha simulada do ensaio da Fábrica', () => assert.fail('de propósito'));" > testes/test_falha_simulada_da_fabrica.js
+          git add testes/test_falha_simulada_da_fabrica.js
+          git commit -q -m "Ensaio da Fábrica: teste quebrado de propósito"
+          echo "Ensaio da Fábrica: teste quebrado de propósito. Esta PR não deve entrar na main." > /tmp/pr-body.md
+
+      - name: Pack the commits and the text
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/projeto"
+          export PYTHONPATH=/var/lib/fabrica-base
+          python3 -P -m scripts.fabrica.projeto caminhos "$BASE" HEAD
+          test -s /tmp/pr-body.md
+          python3 -P -m scripts.fabrica.entrega guardar "$RUNNER_TEMP/delivery" "$BASE" /tmp/pr-body.md
+
+      - name: Hand them over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: delivery
+          path: ${{ runner.temp }}/delivery
+
+  revisar:
+    needs: [liberar, implementar]
+    if: inputs.modo == 'pedido'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      BASE: ${{ needs.liberar.outputs.base }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the ticket
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ticket
+          path: /tmp
+
+      - name: Take the implementer's work
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery
+          path: /tmp/delivery
+
+      - name: Clone the project with the proposal
+        run: bash scripts/fabrica/clonar_projeto.sh /tmp/delivery/commits.bundle
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+
+      - name: Install Claude Code
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.358
+          bash scripts/fabrica/blindar.sh "$RUNNER_TEMP/projeto"
+
+      - name: Review the proposal
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/projeto"
+          timeout -k 15s 20m claude -p --model claude-opus-5-6 < "$GITHUB_WORKSPACE/.sandcastle/agent-workflows/projeto/revisar.md"
+          test -s /tmp/parecer.json
+
+      - name: Hand the review over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: parecer
+          path: /tmp/parecer.json
+
+  publicar:
+    needs: [liberar, implementar, revisar]
+    if: ${{ !cancelled() && needs.implementar.result == 'success' && (needs.revisar.result == 'success' || inputs.modo == 'falha') }}
+    environment: ${{ vars.FABRICA_AMBIENTE }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BASE: ${{ needs.liberar.outputs.base }}
+    outputs:
+      head: ${{ steps.receber.outputs.head }}
+      url: ${{ steps.pr.outputs.url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the work and the review
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: /tmp/recebido
+
+      - name: Check the work again on a clean machine
+        id: receber
+        run: |
+          set -euo pipefail
+          bash scripts/fabrica/clonar_projeto.sh
+          cd "$RUNNER_TEMP/projeto"
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          python3 -P -m scripts.fabrica.entrega receber /tmp/recebido/delivery "$BASE" "$GITHUB_OUTPUT"
+          python3 -P -m scripts.fabrica.projeto caminhos "$BASE" FETCH_HEAD
+          if [ "$MODO" = pedido ]; then
+            python3 -P -m scripts.fabrica.projeto parecer /tmp/recebido/parecer/parecer.json "$(git rev-parse FETCH_HEAD)" /tmp/parecer.md
+          fi
+
+      - name: Push and open the pull request in the project
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          HEAD_SHA: ${{ steps.receber.outputs.head }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/projeto"
+          ramo="agent/issue-$ISSUE-$GITHUB_RUN_ID"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/$PROJETO.git" "$HEAD_SHA:refs/heads/$ramo"
+          titulo="$(gh issue view "$ISSUE" --repo "$PROJETO" --json title --jq .title)"
+          vinculo=Closes
+          if [ "$MODO" = falha ]; then titulo="[ensaio, não mesclar] Falha simulada"; vinculo=Refs; fi
+          corpo=/tmp/recebido/delivery/pr-body.md
+          printf '\n%s https://github.com/%s/issues/%s\n\nFeita pela Fábrica do home-repo [nesta execução](%s).\n' "$vinculo" "$PROJETO" "$ISSUE" "$RUN_URL" >> "$corpo"
+          url="$(gh pr create --repo "$PROJETO" --base main --head "$ramo" --title "$titulo" --body-file "$corpo" --draft)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ "$MODO" = pedido ]; then gh pr comment "$url" --body-file /tmp/parecer.md; fi
+
+  vigiar:
+    needs: publicar
+    if: ${{ !cancelled() && needs.publicar.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ needs.publicar.outputs.head }}
+      URL: ${{ needs.publicar.outputs.url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Wait for the project's own tests
+        id: vigiar
+        run: python3 -m scripts.fabrica.projeto vigiar "$PROJETO" "$HEAD_SHA"
+
+      - name: Stop only this project
+        if: steps.vigiar.outputs.estado == 'falhou'
+        env:
+          CHECKS: ${{ steps.vigiar.outputs.checks }}
+        run: |
+          set -euo pipefail
+          gh label create "$PARADA" --color B60205 --description "A Fábrica não trabalha neste projeto até alguém tirar a etiqueta" || true
+          gh issue edit "$CONTROLE" --add-label "$PARADA"
+          gh issue comment "$CONTROLE" --body "Parei só o $PROJETO. Falhou: $CHECKS, em $URL. Para voltar, tire a etiqueta \`$PARADA\`. [Execução]($RUN_URL)"
+
+      - name: Report the result
+        if: steps.vigiar.outputs.estado == 'passou'
+        run: gh issue comment "$CONTROLE" --body "Os testes do $PROJETO passaram em $URL. O merge espera o dono. [Execução]($RUN_URL)"
