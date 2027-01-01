@@ -196,6 +196,17 @@ class Selecao(Repositorio):
             resultado.testes, ["scripts/test_carrega.py", "scripts/test_codigo.py", "scripts/test_meio.py"]
         )
 
+    def test_so_o_teste_que_lista_pasta_entra_sempre(self):
+        self.base = self.commit(
+            {
+                "scripts/lista.py": 'PASTA.glob("*.json")\n',
+                "scripts/test_lista.py": "from scripts import lista\n",
+                "scripts/test_varre.py": 'PASTA.glob("*.json")\n',
+            }
+        )
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_meio.py", "scripts/test_varre.py"])
+
 
 class Completa(Repositorio):
     def test_renome(self):

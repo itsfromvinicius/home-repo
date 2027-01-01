@@ -12,6 +12,7 @@ MODOS_COMUNS = {"100644", "100755"}
 ESTADOS_COMPLETOS = {"R": "renome", "D": "exclusão", "C": "cópia", "T": "troca de tipo"}
 CONFIGURACAO = {"__init__.py", "__main__.py", "conftest.py", "setup.py", "sitecustomize.py", "usercustomize.py"}
 CARGAS = {"import_module": 0, "__import__": 0, "run_module": 0, "run_path": 0, "spec_from_file_location": 1}
+LISTAGENS = {"glob", "rglob", "iterdir", "listdir", "scandir"}
 CODIGO = (".py", ".ts", ".mts", ".js", ".mjs", ".cjs", ".sh")
 CAMINHO = re.compile(r"[\w./-]+\.(?:py|ts|mts|js|mjs|cjs|sh)\b")
 PARA_CIMA = re.compile(r"^(?:(?:\.\.)?/)+")
@@ -101,9 +102,12 @@ def _importados(no, pasta):
     return [modulo, *(".".join([*base, apelido.name]) for apelido in no.names)]
 
 
+def _nome_chamado(no):
+    return getattr(no.func, "id", getattr(no.func, "attr", ""))
+
+
 def _carga_sem_nome_fixo(no):
-    nome = getattr(no.func, "id", getattr(no.func, "attr", ""))
-    posicao = CARGAS.get(nome)
+    posicao = CARGAS.get(_nome_chamado(no))
     if posicao is None:
         return False
     alvo = no.args[posicao] if len(no.args) > posicao else None
@@ -143,7 +147,8 @@ def _referencias(arquivo, arvore, indice):
             for nome in _importados(no, pasta):
                 alvos |= indice[0].get(nome, set())
         elif isinstance(no, ast.Call):
-            dinamico = dinamico or _carga_sem_nome_fixo(no)
+            lista_pasta = _eh_teste(arquivo) and _nome_chamado(no) in LISTAGENS
+            dinamico = dinamico or lista_pasta or _carga_sem_nome_fixo(no)
         elif isinstance(no, ast.Constant) and isinstance(no.value, str):
             alvos |= _citados(no.value, indice)
             if codigo := _codigo_no_texto(no.value):
