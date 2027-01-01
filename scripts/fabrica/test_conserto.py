@@ -8,7 +8,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import Mock, patch
 
-from scripts.fabrica import conserto, registro_do_revisor, travas
+from scripts.fabrica import conserto, paradas, registro_do_revisor, travas
 from scripts.fabrica.entrega import git
 from scripts.fabrica.test_passo import registro
 from scripts.freios.github_api import corpos_em_ordem
@@ -222,6 +222,16 @@ class Decisao(unittest.TestCase):
                 self.assertTrue(self.comentario().startswith(travas.SEGURANCA_ABERTA.format(PONTA)))
                 self.assertNotIn("Achado 2", self.comentario())
 
+    def test_fecho_de_outro_achado_nao_cobre_a_seguranca(self):
+        aberto = "- Achado 1: segurança | Repetição: 1 | Perigo: 2 | Nota: 2"
+        resposta = conserto.ler_resposta(FECHO.replace("Achado 1", "Achado 2"))
+        self.assertTrue(conserto.seguranca_sem_fecho(parecer(aberto, achado(2)), resposta, (PONTA,), ()))
+
+    def test_falha_com_achado_de_seguranca_nao_publica_detalhe(self):
+        reservado = parecer("- Achado 1: segurança | Repetição: 1 | Perigo: 2 | Nota: 2")
+        for registro_lido, aviso in ((reservado, paradas.FALHA_RESERVADA), (parecer(achado()), paradas.FALHA)):
+            self.assertIs(aviso, paradas.falha_da_execucao({"head": INICIAL, "registros": [registro_lido]}))
+
     def test_seguranca_perigo_5_pede_a_segunda_revisao(self):
         self.assertEqual("", self.decidir(parecer("- Achado 1: segurança | Repetição: 1 | Perigo: 5 | Nota: 5")))
         self.assertIn("Perigo 5", self.comentario())
@@ -306,6 +316,10 @@ class Decisao(unittest.TestCase):
         self.cliente.pedir.assert_called_once()
         self.assertEqual(("POST", "issues/12/comments"), self.cliente.pedir.call_args.args[:2])
         self.assertEqual("", self.avisar("scripts/x.py", ".pi/x", ".mcp.json"))
+
+    def test_aviso_usa_a_ultima_frase_sobre_a_trava(self):
+        texto = self.avisar("AGENTS.md", resposta="- Trava: aperta: velha\n- Trava: afrouxa: nova\n")
+        self.assertEqual("afrouxa: nova", travas.MARCA.match(texto)[2])
 
     def test_aviso_sem_frase_manda_ler_o_diff_e_frase_longa_e_cortada(self):
         self.assertIn("O que muda: o robô não disse", self.avisar("AGENTS.md"))

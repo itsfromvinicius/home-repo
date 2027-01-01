@@ -7,6 +7,7 @@ from scripts.fabrica import espera_sim, estado, passo, travas
 from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
 from scripts.fabrica.test_pergunta_ao_dono import parecer
 from scripts.fabrica.test_rigor import ARMA, COMUM, Protegida, com_sim, oficial
+from scripts.freios.github_api import corpos_em_ordem
 
 TRAVA = "scripts/fabrica/travas.py"
 
@@ -98,6 +99,54 @@ class Espera(unittest.TestCase):
         self.assertTrue(espera_sim.posta_pela_fabrica({estado.PESSOA}, conversa, self.api.eventos))
         juntas = {estado.PESSOA, estado.BLOQUEIO}
         self.assertIsNone(espera_sim.posta_pela_fabrica(juntas, conversa, self.api.eventos))
+
+    def espera(self):
+        return espera_sim.posta_pela_fabrica({estado.PESSOA}, self.api.comentarios, self.api.eventos)
+
+    def test_marca_escrita_por_outra_conta_nao_solta_nada(self):
+        self.sem_sim()
+        self.api.comentarios.append({"body": None, "user": {"login": espera_sim.BOT}})
+        self.assertTrue(self.espera())
+        for conta in ("ana", "zeca"):
+            with self.subTest(conta):
+                for um in self.api.comentarios:
+                    um["user"] = {"login": conta}
+                self.assertIsNone(self.espera())
+
+    def test_so_o_ultimo_evento_desta_etiqueta_diz_quem_a_pos(self):
+        self.sem_sim()
+        depois = datetime.now(timezone.utc) + timedelta(seconds=90)
+        for nome in ("agent:review", "x:outra"):
+            self.posta(nome, depois)
+        solta = {"event": "unlabeled", "label": {"name": estado.PESSOA}, "created_at": depois.isoformat()}
+        self.api.eventos += [solta, {"event": "assigned", "created_at": depois.isoformat()}]
+        self.assertTrue(self.espera())
+        self.posta(estado.PESSOA, depois)
+        self.assertIsNone(self.espera())
+
+    def test_outro_head_solta_a_espera_de_trava_em_qualquer_ordem(self):
+        for antigo, novo in ((HEAD, VELHO), (VELHO, HEAD)):
+            with self.subTest(novo):
+                achada = espera_sim.MARCA.search(espera_sim.marca(antigo, espera_sim.SIM_OU_COMMIT))
+                self.assertTrue(espera_sim.resolvida(achada, {"head": novo}))
+
+    def test_sim_anterior_a_ultima_revisao_nao_responde_porta_sem_volta(self):
+        corpo = Protegida(COMUM).pr["body"].replace("two-way", "one-way")
+        registros = corpos_em_ordem([com_sim(), oficial(2)])
+        dados = {"head": HEAD, "corpo": corpo, "registros": registros, "arquivos": [COMUM]}
+        achada = espera_sim.MARCA.search(espera_sim.marca(HEAD, espera_sim.SO_O_SIM))
+        self.assertFalse(espera_sim.resolvida(achada, dados))
+        self.assertTrue(espera_sim.resolvida(achada, dict(dados, corpo=corpo.replace("one-way", "two-way"))))
+
+    def test_pedido_de_sim_usa_a_frase_do_ultimo_conserto(self):
+        marca = "<!-- fabrica:sim-do-conserto instrucao=nao -->\nO que muda: {}\n"
+        registros = corpos_em_ordem(
+            [
+                {"id": n, "user": {"login": "d"}, "author_association": "OWNER", "body": marca.format(dito)}
+                for n, dito in enumerate(("aperta: velha", "afrouxa: nova"))
+            ]
+        )
+        self.assertEqual("afrouxa: nova", travas.o_que_muda({"registros": registros, "corpo": ""}))
 
     def test_achado_em_arquivo_comum_vai_ao_robo_antes_do_dono(self):
         self.api = Protegida("scripts/x.py")

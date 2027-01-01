@@ -1,0 +1,8 @@
+[
+  {
+    "arquivo": "scripts/fabrica/espera_sim.py",
+    "codigo": "if achada[3] == SIM_OU_COMMIT and achada[1] != dados[\"head\"]:",
+    "mutacao": "if achada[3] <= SIM_OU_COMMIT and achada[1] != dados[\"head\"]:",
+    "motivo": "A expressão regular só aceita sim ou commit; na ordem alfabética, só commit é menor ou igual a commit."
+  }
+]

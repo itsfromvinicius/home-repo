@@ -43,6 +43,7 @@ class Espera(AtualizaLocal):
 
     def test_outro_estado_ou_pr_travada_nao_espera(self):
         self.abrir(1, estado="BLOCKED")
+        self.abrir(3, estado="UNSTABLE")
         self.abrir(2, estado="UNKNOWN", etiquetas=("do-not-merge",))
         pr.preparar(self.cliente, AGORA)
         self.sleep.assert_not_called()
@@ -52,6 +53,30 @@ class Espera(AtualizaLocal):
         item, detalhe = self.cliente.ler(1)
         self.assertIn("travada", espera.impedimento(item, detalhe, "main", self.cliente.repo))
         self.assertIsNone(espera.impedimento(item, dict(detalhe, espera_sim=True), "main", self.cliente.repo))
+
+    def test_head_que_mudou_na_leitura_nao_segue(self):
+        self.abrir(1, estado="DIRTY")
+        item, detalhe = self.cliente.ler(1)
+        for outro in ("0" * 40, "f" * 40):
+            with self.subTest(outro):
+                lido = dict(detalhe, headRefOid=outro)
+                self.assertIn("head mudou", espera.impedimento(item, lido, "main", self.cliente.repo))
+
+    def test_etiqueta_de_pessoa_chega_como_trava(self):
+        github = pr.GitHub("o/r", "main")
+        for nomes, da_fabrica, solta in (
+            (["needs-a-human"], None, False),
+            (["needs-a-human"], "x", True),
+            ([], "x", False),
+        ):
+            lida = {"number": 1, "labels": [{"name": nome} for nome in nomes]}
+            with (
+                self.subTest(nomes=nomes, da_fabrica=da_fabrica),
+                patch.object(pr, "api", return_value=lida),
+                patch.object(pr, "gh", return_value="{}"),
+                patch.object(github, "espera", return_value=da_fabrica),
+            ):
+                self.assertIs(solta, github.ler(1)[1]["espera_sim"])
 
     def test_fim_de_execucao_dos_agentes_pergunta_de_novo(self):
         pasta = Path(__file__).parents[2] / ".github/workflows"
