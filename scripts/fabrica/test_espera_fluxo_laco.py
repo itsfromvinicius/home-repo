@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from scripts.fabrica import entrada, passo
+from scripts.fabrica import entrada, espera_fluxo, espera_sim, passo
 from scripts.fabrica.test_passo import HEAD, RAMO, VELHO
 from scripts.fabrica.test_rigor import COMUM, Protegida
 
@@ -61,6 +61,27 @@ class Teto(unittest.TestCase):
         for conversa in ([], [pergunta(execucao=99)], [pergunta(autor={"login": "x"})]):
             with self.subTest(conversa):
                 self.assertIn("teto de rodadas", self.teto(*conversa))
+
+
+class SimDaMescla(unittest.TestCase):
+    def esperando(self, ponta, espera):
+        api = Protegida(COMUM)
+        api.pr["head"]["sha"] = ponta
+        api.comentarios = [pergunta(base=VELHO)]
+        if espera:
+            api.comentarios.append(dict(body=f"Estado\n\n{espera_sim.marca(espera, 'commit')}", user=ROBO))
+        item = {"labels": [{"name": "needs-a-human"}], "pull_request": {}}
+        ler = api.pedir
+        api.pedir = lambda metodo, rota, corpo=None: item if rota == "issues/12" else ler(metodo, rota, corpo)
+        return espera_fluxo.esperando(api, 12)
+
+    def test_pergunta_velha_nao_toma_o_sim_que_a_mescla_espera_na_ponta_nova(self):
+        self.assertIsNone(self.esperando(HEAD, HEAD))
+
+    def test_sem_espera_da_mescla_na_ponta_a_entrega_continua_pendente(self):
+        for ponta, espera in ((HEAD, None), (HEAD, VELHO), (VELHO, VELHO), (ENTREGUE, ENTREGUE)):
+            with self.subTest(ponta=ponta, espera=espera):
+                self.assertEqual(ENTREGUE, self.esperando(ponta, espera).sha)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import entrega, estado, fluxos, historico_paradas, porteiro, recibo
+from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, porteiro, recibo
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE, DA_PR = "agent-implement.yml", "agent-implement-pr.yml"
@@ -124,15 +124,23 @@ def explica_a_parada(cliente, pr):
     return bool(achada) and achada[2] == pr["head"]["sha"]
 
 
+def mescla_espera_na_ponta_nova(cliente, pendencia, comentarios):
+    da_mescla = espera_sim.anotada(comentarios)
+    if not da_mescla or "pull_request" not in pendencia.item:
+        return False
+    ponta = cliente.pedir("GET", f"pulls/{pendencia.numero}")["head"]["sha"]
+    return da_mescla[1] == ponta and ponta not in (pendencia.base, pendencia.sha)
+
+
 def esperando(cliente, numero):
-    achada = sem_resposta(cliente.todas(f"issues/{numero}/comments"))
+    comentarios = cliente.todas(f"issues/{numero}/comments")
+    achada = sem_resposta(comentarios)
     if not achada:
         return None
-    sha, base, execucao = achada.groups()
-    item = cliente.pedir("GET", f"issues/{numero}")
-    if estado.PESSOA not in {marca["name"] for marca in item["labels"]}:
+    pendencia = Pendencia(numero, *achada.groups(), cliente.pedir("GET", f"issues/{numero}"))
+    if estado.PESSOA not in {marca["name"] for marca in pendencia.item["labels"]}:
         return None
-    return Pendencia(numero, sha, base, execucao, item)
+    return None if mescla_espera_na_ponta_nova(cliente, pendencia, comentarios) else pendencia
 
 
 def conferir_execucao(cliente, pendencia, pr):
