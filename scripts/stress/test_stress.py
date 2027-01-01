@@ -1,9 +1,12 @@
+import io
 import os
 import re
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from scripts.stress import relatorio
 
@@ -42,6 +45,48 @@ class Veredito(unittest.TestCase):
 
     def test_tudo_rodado_sem_quebra_passa(self):
         self.assertEqual(relatorio.veredito(rodados=3, quebrados=0, pulados=0), "PASSOU")
+
+
+class Resumo(unittest.TestCase):
+    def test_o_motivo_e_a_ultima_linha_de_erro_sem_recuo(self):
+        rastro = "Traceback\n  raise Error\nValueError: primeiro\nAssertionError: ultimo\n  Error recuado\nfim\n"
+        self.assertEqual(relatorio.motivo(rastro), "AssertionError: ultimo")
+        self.assertEqual(relatorio.motivo("um\ndois\n\n"), "dois")
+        self.assertEqual(len(relatorio.motivo("Error: " + "x" * 400)), 300)
+
+    def test_diz_o_passo_que_quebrou_o_caso_pulado_e_o_tempo(self):
+        class Caso(unittest.TestCase):
+            agora = "tocar no botão"
+
+            def __init__(self, nome):
+                super().__init__(nome)
+                self.nome = nome
+
+            def id(self):
+                return self.nome
+
+            def passa(self):
+                pass
+
+            def quebra(self):
+                self.fail("sumiu")
+
+            def pula(self):
+                self.skipTest("sem navegador")
+
+        saida = io.StringIO()
+        with redirect_stdout(saida), mock.patch.object(relatorio.time, "monotonic", side_effect=[100.0, 107.0]):
+            relatorio.Suite(map(Caso, ("passa", "quebra", "pula"))).run(unittest.TestResult())
+        self.assertEqual(
+            saida.getvalue().splitlines()[1:],
+            [
+                "passou passa",
+                "falhou quebra passo: tocar no botão: AssertionError: sumiu",
+                "pulado pula falta de prova: sem navegador",
+                "FALHOU",
+                "Tempo: 7 s",
+            ],
+        )
 
 
 class Comando(unittest.TestCase):
