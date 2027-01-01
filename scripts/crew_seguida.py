@@ -56,6 +56,8 @@ def conferir_merge(d):
 def opcao_seguida(d, pedida):
     decisoes = crew.module("crew_decisoes")
     nomes = [o["nome"] for o in decisoes.opcoes_de(d)]
+    if d.get("pagina") and not nomes:
+        return pedida or d.get("recomendada") or d["recommend"]
     opcao = pedida or d.get("recomendada") or (None if d.get("opcoes") else decisoes.RECOMENDADO)
     if opcao not in nomes:
         raise Fail(

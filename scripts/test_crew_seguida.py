@@ -3,7 +3,7 @@ import json
 import types
 import unittest
 
-from scripts.test_crew_decisoes import DecisoesCase, ha
+from scripts.test_crew_decisoes import PAGINA, DecisoesCase, ha
 
 PR = "dono/projeto#12"
 LINK = "https://github.com/dono/projeto/pull/12"
@@ -61,6 +61,24 @@ class Registro(SeguidaCase):
         solta = self.ask("faço?", para="dono")["id"]
         self.seguir(solta)
         self.assertEqual(self.registro(solta)["opcao"], self.d.RECOMENDADO)
+
+    def test_pagina_sem_opcoes_guarda_a_recomendacao_ou_a_versao_dita(self):
+        self.sessao()
+        sem_opcoes = dict.fromkeys(("opcoes", "recomendada", "motivo", "se_errar", "visual"))
+        ident = self.perguntar(pagina=PAGINA, **sem_opcoes)
+        for pedida, guardada in ((None, self.crew.decisions()[ident]["recommend"]), ("Versão B", "Versão B")):
+            with self.subTest(pedida=pedida):
+                try:
+                    self.seguir(ident, opcao=pedida)
+                except self.crew.Fail as e:
+                    self.fail(e.error)
+                self.assertEqual(self.registro(ident)["opcao"], guardada)
+
+    def test_pagina_com_opcoes_continua_recusando_nome_que_nao_existe(self):
+        self.sessao()
+        ident = self.perguntar(pagina=PAGINA)
+        with self.assertRaisesRegex(self.crew.Fail, "não existe"):
+            self.seguir(ident, opcao="Talvez")
 
     def test_o_commit_entra_quando_a_pr_e_mesclada_depois(self):
         ident = self.perguntar()
