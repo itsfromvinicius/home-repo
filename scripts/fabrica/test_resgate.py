@@ -90,6 +90,15 @@ class Resgate(unittest.TestCase):
         self.assertIn("desconhecido", texto)
         self.assertNotIn("sem resgate", texto)
 
+    def test_parada_nunca_liberada_nao_conta_em_quem_destravou(self):
+        presa = resgate.episodios(1, [evento(0)], [])
+        solta = resgate.episodios(2, [evento(0), evento(1, acao="unlabeled", ator=historico.BOT)], [])
+        texto = resgate.texto(dict(dias={}, paradas=presa + solta, outras=[]))
+        quem = texto.partition("Quem destravou:\n")[2].partition("\n#")[0]
+        self.assertEqual(quem, "  1 Fábrica")
+        self.assertIn("  2 sem registro", texto)
+        self.assertIn("#1 2026-12-27T00:00:00Z: sem registro | desconhecido", texto)
+
     def test_simulador_recusa_comando_inesperado_e_historico_duplicado(self):
         api = Simulador("repo", {"pulls/2": dict(labels=[]), "issues/2/comments": []})
         api.gh("pr", "edit", "2", "--add-label", estado.BLOQUEIO)
