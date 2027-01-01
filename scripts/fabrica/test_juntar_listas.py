@@ -110,5 +110,56 @@ class PrecisaDeJuizo(Listas):
         self.assertEqual(["a.py", "b.py"], estado["conflitos"])
 
 
+class Bordas(Listas):
+    def somados(self, antes, marco, nome="a.py", vezes=1):
+        return [antes.replace(marco, f'    "{novo}",\n{marco}', vezes) for novo in ("principal", "pr")]
+
+    def test_dois_trechos_no_mesmo_arquivo(self):
+        antes = 'A = [\n    "um",\n\n    "dois",\n]\nx = 1\ny = 2\nz = 3\nB = (\n    "tres",\n)\n'
+        lados = [
+            antes.replace("]", f'    "{n}",\n]').replace('"tres",\n', f'"tres",\n    "{n}2",\n') for n in ("p", "r")
+        ]
+        texto = self.juntou("a.py", antes, *lados)
+        self.assertIn('"dois",\n    "p",\n    "r",\n]', texto)
+        self.assertIn('"tres",\n    "p2",\n    "r2",\n)', texto)
+
+    def test_linha_em_branco_entre_os_itens_nao_esconde_a_abertura(self):
+        antes = 'A = [\n    "um",\n\n]\n'
+        self.assertIn('    "principal",\n    "pr",\n]', self.juntou("a.py", antes, *self.somados(antes, "]")))
+
+    def test_item_sem_recuo_em_relacao_a_abertura(self):
+        antes = 'A = [\n"um",\n]\n'
+        self.recusou("a.py", antes, antes.replace("]", '"a",\n]'), antes.replace("]", '"b",\n]'))
+
+    def test_recuos_diferentes(self):
+        antes = 'A = [\n    "um",\n]\n'
+        self.recusou("a.py", antes, antes.replace("]", '    "a",\n]'), antes.replace("]", '      "b",\n]'))
+
+    def test_mesma_chave_com_o_mesmo_valor_entra_uma_vez(self):
+        antes = 'N = {\n    "um": 1,\n}\n'
+        principal = antes.replace("}", '    "x": 2,\n    "p": 3,\n}')
+        texto = self.juntou("a.py", antes, principal, antes.replace("}", '    "x": 2,\n    "r": 4,\n}'))
+        self.assertEqual(1, texto.count('"x": 2'))
+
+    def test_arquivo_sem_fim_de_linha(self):
+        antes = "- um\n- fim"
+        self.recusou("n.md", antes, "- um\n- a\n- fim", "- um\n- b\n- fim")
+
+    def test_extensao_que_nao_e_lista(self):
+        self.recusou("n.txt", "- um\n", "- um\n- a\n", "- um\n- b\n")
+
+    def test_criado_pelos_dois_lados(self):
+        self.commit({"z": "z\n"})
+        _, _, estado = self.juntar({"y": "y\n"}, {"n.md": "- a\n"}, {"n.md": "- b\n"})
+        self.assertEqual(["n.md"], estado["conflitos"])
+
+    def test_modo_de_execucao_e_preservado(self):
+        antes = 'A = [\n    "um",\n]\n'
+        Path("a.py").write_text(antes, encoding="utf-8")
+        os.chmod("a.py", 0o755)
+        self.juntou("a.py", antes, *self.somados(antes, "]"))
+        self.assertTrue(arvore.git("ls-files", "-s", "a.py").startswith("100755"))
+
+
 if __name__ == "__main__":
     unittest.main()
