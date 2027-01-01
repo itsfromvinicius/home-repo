@@ -21,6 +21,11 @@ class RespostaCombinada(DecisoesCase):
         self.assertEqual((d["status"], d["marcadas"], d["opcao"]), ("answered", ["Capa azul", "Título curto"], None))
         self.assertEqual(d["answer"], "Marcou juntas: «Capa azul» e «Título curto». O dono acrescentou: sem pressa")
         self.assertEqual(feito["respondida"]["escolha"], "Capa azul + Título curto")
+        self.assertEqual(feito["respondida"]["marcadas"], ["Capa azul", "Título curto"])
+
+    def test_as_tres_podem_ser_marcadas(self):
+        self.responder(self.ident, marcadas=[o["nome"] for o in TRES])
+        self.assertEqual(self.gravada()["answer"], "Marcou juntas: «Capa azul» e «Título curto» e «Nada disso»")
 
     def test_desfazer_ou_trocar_por_uma_so_limpa_as_marcadas(self):
         self.responder(self.ident, marcadas=["Capa azul", "Título curto"])
@@ -40,6 +45,8 @@ class RespostaCombinada(DecisoesCase):
             ["Capa azul", "Capa azul"],
             ["Capa azul", "Outra"],
             ["Capa azul", {}],
+            ["Capa azul", "Título curto", "Outra"],
+            ["Capa azul", "Título curto", "Capa azul"],
             "Capa azul",
         )
         for marcadas in casos:
@@ -52,6 +59,7 @@ class RespostaCombinada(DecisoesCase):
         opcoes = [dict(nome="Pagar", aprova=True), dict(nome="Não pagar", nada=True), dict(nome="Esperar", nada=True)]
         gasto = self.perguntar(opcoes=opcoes, recomendada="Pagar", tipo="gasto", efeito="Sai R$ 10.")
         self.recusa("marque duas ou mais", gasto, marcadas=["Não pagar", "Esperar"], confirmado=True)
+        self.recusa("falta confirmar que você aprova gastar", gasto, opcao="Pagar", confirmado=1)
 
 
 class CombinarNoCelular(NavegadorCase):
