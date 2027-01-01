@@ -280,6 +280,7 @@ class NoMeio(Calado):
     def rodar(self, nome, vez):
         api = simulado()
         api.recursos[PR]["auto_merge"] = None
+        api.recursos["issues/12/events"] = []
         for fluxo in TRABALHO.values():
             api.recursos[rota_das_rodadas(fluxo)] = {"total_count": 0, "workflow_runs": []}
         ler, lidas, erros = api._ler, [], []
