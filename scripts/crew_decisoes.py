@@ -452,7 +452,6 @@ def pronta(d):
 
 def rodada():
     crew.module("crew_notas").rodada()
-    crew.module("crew_seguida").rodada()
     with trancado():
         anotar_leituras()
         recolher_das_paginas()
@@ -462,6 +461,7 @@ def rodada():
         if pronta(d):
             entregar_resposta(d)
     avisar_as_que_sairam()
+    crew.module("crew_seguida").rodada()
 
 
 def comando(a):

@@ -92,6 +92,39 @@ class Registro(SeguidaCase):
         self.d.rodada()
         self.assertEqual(self.registro(ident)["merge"], MERGE)
 
+    def test_o_github_lento_nao_atrasa_a_resposta_do_dono(self):
+        seguidas = [self.perguntar(), self.perguntar("outra?")]
+        for ident in seguidas:
+            self.seguir(ident)
+        comum = self.perguntar("e esta?")
+        self.responder(comum, opcao="Sim")
+        self.leituras.clear()
+        ordem = []
+        self.s.ler_pr = lambda link: ordem.append("gh")
+        self.d.ao_chief = lambda *_: ordem.append("chief")
+        self.passar(comum)
+        self.assertEqual(ordem, ["chief", "gh"])
+        self.d.rodada()
+        self.d.rodada()
+        self.assertEqual(ordem, ["chief", "gh", "gh"])
+
+    def test_pr_fechada_so_para_de_ser_lida_depois_da_resposta(self):
+        ident = self.perguntar()
+        self.seguir(ident)
+        self.pr = dict(state="CLOSED", mergeCommit=None)
+        relogio = [0]
+        self.s.time = types.SimpleNamespace(monotonic=lambda: relogio[0])
+
+        def lidas_em(*instantes):
+            self.leituras.clear()
+            for relogio[0] in instantes:
+                self.d.rodada()
+            return len(self.leituras)
+
+        self.assertEqual(lidas_em(0, 299, 300), 2)
+        self.responder(ident, opcao="Não")
+        self.assertEqual(lidas_em(600, 900, 1200), 1)
+
     def test_recusa_o_que_nao_se_segue_sem_resposta(self):
         aprovacao = self.perguntar(
             "publico?",

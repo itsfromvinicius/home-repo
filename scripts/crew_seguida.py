@@ -120,6 +120,12 @@ def campo(d):
 def rodada():
     for d in crew.module("crew_decisoes").do_dono():
         seguida = d.get("seguida")
-        if seguida and not seguida.get("merge") and time.monotonic() - LIDAS.get(d["id"], -RELER_S) >= RELER_S:
-            LIDAS[d["id"]] = time.monotonic()
-            conferir_merge(d)
+        if not seguida or seguida.get("merge"):
+            continue
+        chave = (d["id"], seguida["pr"])
+        if time.monotonic() >= LIDAS.get(chave, 0):
+            LIDAS[chave] = time.monotonic() + RELER_S
+            _, estado = conferir_merge(d)
+            if estado == "CLOSED" and d.get("status") != "open":
+                LIDAS[chave] = float("inf")
+            return
