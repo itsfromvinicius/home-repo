@@ -210,6 +210,32 @@ class OQueOsTestesAbrem(unittest.TestCase):
         self.assertFalse(resultado.wasSuccessful())
 
 
+class AConferenciaDeCadaJob(unittest.TestCase):
+    def test_a_opcao_robo_confere_contra_a_lista_do_robo(self):
+        from scripts.freios import aberturas
+
+        with mock.patch.object(aberturas, "conferir", return_value=7) as conferir:
+            self.assertEqual(aberturas.main(["--robo", "python", "x.py"]), 7)
+            conferir.assert_called_with(["python", "x.py"], navegador.RAIZ, navegador.do_robo, "ponha em DO_ROBO")
+            for comando in (["python", "x.py"], ["--a", "x"], ["-z", "x"]):
+                with self.subTest(comando=comando):
+                    aberturas.main(comando)
+                    conferir.assert_called_with(comando, navegador.RAIZ)
+
+    def test_acusa_pelo_que_o_job_cobre(self):
+        from scripts.freios import aberturas
+
+        abertos = {"scripts/robo_facebook/postar.py", "scripts/posts_x/site.py"}
+        with (
+            mock.patch.object(aberturas, "observar", return_value=(0, abertos)),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as log,
+        ):
+            self.assertEqual(aberturas.main(["--robo", "x"]), 1)
+            self.assertIn("abriram scripts/posts_x/site.py: ponha em DO_ROBO", log.getvalue())
+            self.assertNotIn("robo_facebook", log.getvalue())
+            self.assertEqual(aberturas.main(["x"]), 0)
+
+
 @unittest.skipUnless(sys.platform == "linux", "o job roda no Linux")
 class OQueOsProcessosFilhosAbrem(unittest.TestCase):
     def setUp(self):
