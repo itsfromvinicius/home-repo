@@ -5,7 +5,7 @@ from scripts.fabrica import entrada, espera_sim, fluxos, paradas, porteiro, rigo
 from scripts.freios.registro_da_pr import sim_registrado
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
-MARCA = re.compile(r"<!-- fabrica:sim-do-conserto instrucao=(sim|nao) -->\nO que muda: (.+)")
+MARCA = re.compile(r"<!-- fabrica:sim-do-conserto(?: instrucao=\w+)? -->\nO que muda: (.+)")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
@@ -27,13 +27,11 @@ def do_conserto(registros):
 
 
 def pede_sim(dados):
-    nomes = dados["arquivos"]
-    pelo_robo = any(achado[1] == "sim" for achado in do_conserto(dados["registros"]))
-    return muda_trava(nomes) or (pelo_robo and any(rigor.instrucao(nome) for nome in nomes))
+    return muda_trava(dados["arquivos"])
 
 
 def o_que_muda(dados):
-    ditas = [achado[2] for achado in do_conserto(dados["registros"])]
+    ditas = [achado[1] for achado in do_conserto(dados["registros"])]
     corpo = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
     return (
         ditas

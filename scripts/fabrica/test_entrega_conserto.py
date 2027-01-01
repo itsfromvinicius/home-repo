@@ -51,7 +51,7 @@ class Conserto(unittest.TestCase):
                     self.recusar_conserto_em(arquivo)
 
     def test_conserto_na_pr_entrega_o_que_o_robo_pode_mudar(self):
-        for arquivo in (*ABERTOS, *(nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS)):
+        for arquivo in {*ABERTOS, *(nome + "x" if nome.endswith("/") else nome for nome in rigor.TRAVAS)}:
             novo = self.commit(arquivo, "x\n")
         with fechados():
             self.passar()

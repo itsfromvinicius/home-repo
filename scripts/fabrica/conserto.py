@@ -27,7 +27,6 @@ FECHADO = re.compile(r"^- Achado \d+: fechado \| Commit: ([0-9a-f]{7,40}) \| (Te
 TESTE = re.compile(r"scripts(?:\.\w+)*\.test_\w+\.\w+\.test_\w+")
 MUDANCA = re.compile(r"(?m)^- Trava: ((?:aperta|afrouxa|neutra): .*)$")
 PROPRIOS_FREIOS = ("scripts/freios/", *FLUXOS)
-CONFIG_DOS_AGENTES = (".pi/", ".mcp.json", ".sandcastle/")
 SO_DEPOIS = "- Só depois do merge:"
 PEDE_REVISAO, PEDE_TESTE = 5, 4
 MAXIMO = 10
@@ -141,20 +140,17 @@ def registrar(ambiente, registro):
 def pede_leitura(da_pr, do_conserto):
     if any(nome.lower().startswith(PROPRIOS_FREIOS) for nome in da_pr):
         return "a PR muda os freios ou os fluxos, e os checks dela rodam com os do próprio ramo"
-    if any(nome.lower().startswith(CONFIG_DOS_AGENTES) for nome in do_conserto):
+    if any(nome.lower().startswith(rigor.CONFIG_DOS_AGENTES) for nome in do_conserto):
         return "o conserto muda a configuração dos agentes"
     return None
 
 
 def avisar(ambiente):
-    nomes = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
-    instrucao = any(rigor.instrucao(nome) for nome in nomes)
-    if not instrucao and not travas.muda_trava(nomes):
+    if not travas.muda_trava(mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"
-    marca = f"<!-- fabrica:sim-do-conserto instrucao={'sim' if instrucao else 'nao'} -->"
-    texto = f"{marca}\nO que muda: {frase}\n\nEste conserto só mescla com o sim do dono."
+    texto = f"<!-- fabrica:sim-do-conserto -->\nO que muda: {frase}\n\nEste conserto só mescla com o sim do dono."
     Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
 
 

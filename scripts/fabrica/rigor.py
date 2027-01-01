@@ -18,6 +18,7 @@ from scripts.freios.registro_da_pr import (
 )
 from scripts.freios.registro_texto import igual, valores_de
 
+CONFIG_DOS_AGENTES = (".pi/", ".mcp.json", ".sandcastle/")
 TRAVAS = (
     *nivel.SEMPRE,
     "scripts/fabrica/travas.py",
@@ -40,6 +41,7 @@ TRAVAS = (
     "scripts/fabrica/cercar.py",
     "scripts/fabrica/leitor_de_fluxo.sh",
     ".claude/",
+    *CONFIG_DOS_AGENTES,
 )
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
@@ -136,7 +138,7 @@ def instrucao(nome):
 
 def trava_da_fabrica(nome):
     limpo = posixpath.normpath(nome).lower()
-    return limpo.startswith(TRAVAS) and not NAO_AFROUXA.fullmatch(limpo)
+    return instrucao(nome) or (limpo.startswith(TRAVAS) and not NAO_AFROUXA.fullmatch(limpo))
 
 
 def produto_em_duvida(textos):

@@ -2,8 +2,8 @@
 
 `implement`, `review` e `implement-pr` podem alterar qualquer arquivo; a barreira fica na mescla.
 
-- **Trava da Fábrica** (`TRAVAS` de `rigor.py`): `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
-- **Resto de `DA_FABRICA`** (lista em `porteiro.py`): revisão independente CLEAN no commit atual. O sim só entra se o revisor escrever `Exige pessoa: sim` ou se o `implement-pr` alterar instrução ou skill.
+- **Trava da Fábrica** (`TRAVAS` de `rigor.py`), **configuração dos agentes** (`.pi/`, `.mcp.json`, `.sandcastle/`) e **instruções** (`AGENTS.md`, `CLAUDE.md` e `CODING_STANDARDS.md` de qualquer pasta, `.agents/skills/`), venham de onde vierem: `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
+- **Resto de `DA_FABRICA`** (lista em `porteiro.py`): revisão independente CLEAN no commit atual. O sim só entra se o revisor escrever `Exige pessoa: sim`.
 
 - Revisor que corrige arquivo grave ou de `DA_FABRICA` não aprova o próprio conserto: a PR ganha outra leitura.
 - `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, continua recusado só o fluxo que roda num ramo e pede permissão de escrita.
@@ -33,8 +33,8 @@ Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mesc
 |---|---|
 | `TRAVAS` de `rigor.py`, `.githooks/`, `.claude/`, `.github/` | `Sim do dono` |
 | `scripts/freios/` e fluxos | `Sim do dono` e outra leitura do revisor: os checks rodam os do próprio ramo |
-| `.pi/`, `.mcp.json`, `.sandcastle/` alterados pelo conserto | outra leitura do revisor |
-| `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` quando a alteração veio do `implement-pr` |
+| `.pi/`, `.mcp.json`, `.sandcastle/` | `Sim do dono`; se o conserto os alterou, também outra leitura do revisor |
+| `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` |
 | achado de segurança | fecha como os outros, pelas regras de "Liberação do conserto". O detalhe nunca é publicado |
 
 Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o comentário falhar, nada é publicado), com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.

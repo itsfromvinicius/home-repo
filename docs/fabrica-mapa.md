@@ -60,7 +60,7 @@ flowchart TB
   D -- "verdes" --> E{"Que arquivo muda?"}
   E -- "comum" --> M["Mesclada"]:::ok
   E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
-  E -- "trava da Fábrica ou workflow, sem o sim" --> N["needs-a-human"]:::dono
+  E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
   N -- "sim" --> M
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111

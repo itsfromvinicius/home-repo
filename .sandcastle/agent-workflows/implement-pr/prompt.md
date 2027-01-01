@@ -81,6 +81,6 @@ on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third; a security
 finding goes to the chief instead. Never
 claim a finding is closed when it is not. When you change a lock, a hook, a check,
-`.github/`, `.claude/` or agent instructions, also add one line the owner can
+`.github/`, `.claude/`, `.pi/`, `.sandcastle/`, `.mcp.json` or agent instructions, also add one line the owner can
 understand without reading code: `- Trava: aperta: <one plain sentence>`, with
 `afrouxa` or `neutra` instead of `aperta` when that is the truth. Then add one line per failed check.

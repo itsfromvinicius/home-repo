@@ -155,23 +155,23 @@ class Decisao(unittest.TestCase):
         return self.comentario() if self.cliente.pedir.called else ""
 
     def test_conserto_em_trava_ou_instrucao_avisa_que_pede_o_sim(self):
-        for nome, instrucao in (("scripts/freios/x.py", "nao"), (".claude/x", "nao"), ("docs/AGENTS.md", "sim")):
+        for nome in ("scripts/freios/x.py", ".claude/x", "docs/AGENTS.md", ".pi/x", ".mcp.json", ".sandcastle/x"):
             with self.subTest(nome):
                 texto = self.avisar("scripts/x.py", nome, resposta=f"{FECHO}\n- Trava: aperta: recusa `x` <b>\n")
                 marca = travas.MARCA.match(texto)
-                self.assertEqual((instrucao, "aperta: recusa x b"), marca.groups())
+                self.assertEqual("aperta: recusa x b", marca[1])
         self.cliente.pedir.assert_called_once()
         self.assertEqual(("POST", "issues/12/comments"), self.cliente.pedir.call_args.args[:2])
-        self.assertEqual("", self.avisar("scripts/x.py", ".pi/x", ".mcp.json"))
+        self.assertEqual("", self.avisar("scripts/x.py", "docs/x.md"))
 
     def test_aviso_usa_a_ultima_frase_sobre_a_trava(self):
         texto = self.avisar("AGENTS.md", resposta="- Trava: aperta: velha\n- Trava: afrouxa: nova\n")
-        self.assertEqual("afrouxa: nova", travas.MARCA.match(texto)[2])
+        self.assertEqual("afrouxa: nova", travas.MARCA.match(texto)[1])
 
     def test_aviso_sem_frase_manda_ler_o_diff_e_frase_longa_e_cortada(self):
         self.assertIn("O que muda: o robô não disse", self.avisar("AGENTS.md"))
         longa = travas.MARCA.match(self.avisar("AGENTS.md", resposta="- Trava: afrouxa: " + "a" * 400))
-        self.assertEqual(200, len(longa[2]))
+        self.assertEqual(200, len(longa[1]))
         conserto.ENTREGA.unlink()
         self.mexidos.return_value = ["AGENTS.md"]
         conserto.avisar(self.ambiente)

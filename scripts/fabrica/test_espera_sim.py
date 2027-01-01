@@ -139,7 +139,7 @@ class Espera(unittest.TestCase):
         self.assertTrue(espera_sim.resolvida(achada, dict(dados, corpo=corpo.replace("one-way", "two-way"))))
 
     def test_pedido_de_sim_usa_a_frase_do_ultimo_conserto(self):
-        marca = "<!-- fabrica:sim-do-conserto instrucao=nao -->\nO que muda: {}\n"
+        marca = "<!-- fabrica:sim-do-conserto -->\nO que muda: {}\n"
         registros = corpos_em_ordem(
             [
                 {"id": n, "user": {"login": "d"}, "author_association": "OWNER", "body": marca.format(dito)}

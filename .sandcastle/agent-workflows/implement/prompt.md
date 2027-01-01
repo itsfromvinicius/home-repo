@@ -35,8 +35,8 @@ Read CODING_STANDARDS.md and AGENTS.md.
 - Commit with `git commit` on the current branch. When the pre-commit hook
   rejects a commit, fix the work and commit again. The hook stays as it is:
   no `--no-verify` and no change to `core.hooksPath`.
-- You may change any file the ticket needs, the factory's own locks, hooks, checks and
-  agent instructions included. Never loosen a lock just to get past it. When you change one, add a
+- You may change any file the ticket needs, the factory's own locks, hooks, checks,
+  agent configuration and instructions included. Never loosen a lock just to get past it. When you change one, add a
   line of its own to the PR body, in Portuguese, that the owner can read without knowing code:
   `Trava: aperta: <one sentence>`, or `afrouxa` or `neutra` when that is the truth.
 - Finish with at least one commit and a clean working tree. The workflow
