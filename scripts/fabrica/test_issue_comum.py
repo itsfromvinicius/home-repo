@@ -188,6 +188,7 @@ class IssueComum(unittest.TestCase):
         for meio, esperados in [
             ("\n### Celular\n- Dois.\n### Critérios\n- Três.", ["Um.", "Dois.", "Três."]),
             ("\n```sh\n# comentário\n- saída\n~~~\n```sh\n```\n- Dois.", ["Um.", "Dois."]),
+            ("\n```\n~~~\n- saída\n```\n- Dois.", ["Um.", "Dois."]),
             ("\n## Critérios\n- Dois.\n### Notas\n- Três.", ["Um.", "Dois.", "Três."]),
             ("\n# Notas\n- solto", ["Um."]),
         ]:
