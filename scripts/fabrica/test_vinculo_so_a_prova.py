@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import entrega, reserva_pr
+from scripts.fabrica import entrega, espera_fluxo, reserva_pr
 from scripts.freios.github_api import ErroDoGitHub
 
 MEDIDA = f"""{entrega.MEDICAO}
@@ -256,6 +256,27 @@ class NoFimDaExecucao(unittest.TestCase):
         for erro in (ErroDoGitHub("fora"), TimeoutError("lento")):
             with self.subTest(erro=erro):
                 self.assertEqual(["soltou"], self.terminar(erro=erro))
+
+
+class PublicadoComOSimDoDono(unittest.TestCase):
+    def test_conserto_que_esperava_o_sim_tambem_recalcula(self):
+        api = GitHub(publicado(DA_1629))
+        api.pr["number"] = 9
+
+        def entregar(repo, pendencia, pr, pasta):
+            (pasta / "pr-reply.md").write_text(f"{PROVA}\n", encoding="utf-8")
+            return espera_fluxo.atualizar_pr(repo, pr, pendencia, pasta)
+
+        def comentar(*args):
+            texto = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
+            api.comentarios.append({"body": texto, "author_association": "OWNER"})
+
+        trocas = dict(pr_parada=lambda *_: api.pr, entregar=entregar, gh=comentar)
+        trocas |= {nome: mock.Mock() for nome in ("conferir_execucao", "empurrar", "registrar_fala")}
+        pendencia = espera_fluxo.Pendencia(9, HEAD, "a" * 40, "22", {"state": "open"})
+        with mock.patch.multiple(espera_fluxo, **trocas):
+            espera_fluxo.publicar(api, pendencia, "pode publicar", {})
+        self.assertIn(f"Closes {ISSUE}", api.pr["body"])
 
 
 if __name__ == "__main__":

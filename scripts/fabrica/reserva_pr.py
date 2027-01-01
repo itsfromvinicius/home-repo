@@ -4,7 +4,7 @@ import time
 from datetime import datetime
 
 from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
-from scripts.freios.github_api import Cliente, ErroDoGitHub
+from scripts.freios.github_api import Cliente
 
 
 def contexto_mudou(evento, pr, repo, head=None):
@@ -194,12 +194,8 @@ def concluir_execucao(cliente, evento, env):
 
 
 def revincular(cliente, evento, env):
-    if env["FAILED"] == "true":
-        return
-    try:
-        entrega.revincular(cliente, evento["pull_request"]["number"], env["GITHUB_RUN_ID"], env["PONTA"])
-    except (ErroDoGitHub, OSError) as erro:
-        print(f"::warning::não recalculei o vínculo da PR com a issue: {erro}")
+    if env["FAILED"] != "true":
+        entrega.tentar_revincular(cliente, evento["pull_request"]["number"], env["GITHUB_RUN_ID"], env["PONTA"])
 
 
 def depois_da_reserva(evento, env, etapa):

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
-from scripts.freios.github_api import QUEM_REGISTRA
+from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.registro_texto import linhas_que_valem, sem_caixa_nem_acento, valores_de
 from scripts.freios.segredo import achar_na_linha
@@ -351,6 +351,13 @@ def revincular(cliente, numero, execucao, head):
     link = "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
     fim = re.sub(r"(?:Closes|Refs) ", f"{link} ", atual[rodape.start() :], count=1)
     cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo + fim})
+
+
+def tentar_revincular(cliente, numero, execucao, head):
+    try:
+        revincular(cliente, numero, execucao, head)
+    except (ErroDoGitHub, OSError) as erro:
+        print(f"::warning::não recalculei o vínculo da PR com a issue: {erro}")
 
 
 def completar(caminho, head=None):
