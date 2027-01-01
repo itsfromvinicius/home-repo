@@ -90,8 +90,8 @@ describe("retry", () => {
     { chave: undefined },
     { depende: undefined },
     { depende: "talvez" },
-    { destinos: ["maior"] },
-    { destinos: ["regra", "dono"] },
+    { destinos: ["maior"], tamanho: "Grande." },
+    { destinos: ["regra", "dono"], area: "dinheiro", pergunta: "Pago?", recomendacao: "Não." },
     { comando: "x" },
   ])("refuses the retry with %o", (mudanca) => {
     expect(aceita({ ...retomar, ...mudanca })).toBe(false);
