@@ -17,7 +17,7 @@ jobs:
   freios:
     name: Freios
     if: always()
-    needs: [regras, testes, navegador, robo]
+    needs: [regras, selecao, testes, navegador, robo]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -27,9 +27,13 @@ jobs:
           TESTES: ${{ needs.testes.result }}
           NAVEGADOR: ${{ needs.navegador.result }}
           ROBO: ${{ needs.robo.result }}
+          SELECAO: ${{ needs.selecao.result }}
+          RODA_NAVEGADOR: ${{ needs.selecao.outputs.navegador }}
+          RODA_ROBO: ${{ needs.selecao.outputs.robo }}
         run: |
-          echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR; robô: $ROBO"
-          test "$REGRAS" = success && test "$TESTES" = success && test "$NAVEGADOR" = success && test "$ROBO" = success
+          echo "regras: $REGRAS; testes: $TESTES; navegador: $NAVEGADOR; robô: $ROBO; seleção: $SELECAO"
+          passou() { test "$1" = success || { test "$1" = skipped && test "$SELECAO" = success && test "$2" = nao; }; }
+          test "$REGRAS" = success && test "$TESTES" = success && passou "$NAVEGADOR" "$RODA_NAVEGADOR" && passou "$ROBO" "$RODA_ROBO"
 
   regras:
     name: Regras dos freios
@@ -104,6 +108,27 @@ jobs:
           npm run typecheck --prefix .sandcastle
           npm test --prefix .sandcastle
 
+  selecao:
+    name: O que a PR pede para rodar
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      navegador: ${{ steps.cobertura.outputs.navegador }}
+      robo: ${{ steps.cobertura.outputs.robo }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: A PR muda algo que o navegador ou o robô cobrem?
+        id: cobertura
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -m scripts.freios.navegador | tee -a "$GITHUB_OUTPUT"
+
   testes:
     name: Testes (${{ matrix.parte }} de 5)
     if: github.event_name == 'push' || github.event.pull_request.draft == false
@@ -154,7 +179,8 @@ jobs:
 
   robo:
     name: Robô do Facebook no servidor falso
-    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    needs: selecao
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.draft == false) && needs.selecao.outputs.robo != 'nao' }}
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
     timeout-minutes: 10
@@ -173,11 +199,12 @@ jobs:
           apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
       - name: Executar todos os testes do robô sem pulos
-        run: python scripts/testes_sem_pulo.py scripts/robo_facebook
+        run: python -m scripts.freios.aberturas --robo python scripts/testes_sem_pulo.py scripts/robo_facebook
 
   navegador:
     name: Testes do X no navegador (${{ matrix.parte }} de 5)
-    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    needs: selecao
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.draft == false) && needs.selecao.outputs.navegador != 'nao' }}
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
     timeout-minutes: 15
@@ -191,18 +218,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
-      - name: A PR muda algo que estes testes cobrem?
-        id: cobertura
-        shell: bash
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -m scripts.freios.navegador | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        if: steps.cobertura.outputs.rodar != 'nao'
         with:
           node-version: 24
       - name: Instalar o ambiente dos testes
-        if: steps.cobertura.outputs.rodar != 'nao'
         run: |
           python -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt -r scripts/video/requirements-montar.txt
           npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/freios
@@ -215,7 +234,6 @@ jobs:
               print("VOTAR_CHROMIUM=" + pw.chromium.executable_path)
           PY
       - name: Testes do X no navegador, sem nenhum pulado
-        if: steps.cobertura.outputs.rodar != 'nao'
         shell: bash
         env:
           FOTOS_DA_TELA: ${{ runner.temp }}/fotos-da-tela
@@ -224,7 +242,7 @@ jobs:
           python -m scripts.freios.aberturas python -m unittest -v scripts.freios.navegador 2>&1 | tee "$RUNNER_TEMP/posts_x.txt"
           ! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"
       - name: Guardar as fotos da tela dos posts
-        if: ${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fotos-da-tela-${{ matrix.parte }}

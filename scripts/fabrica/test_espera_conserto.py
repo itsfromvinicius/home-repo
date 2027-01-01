@@ -4,7 +4,7 @@ from datetime import timedelta
 from unittest import main, mock
 from urllib.parse import quote
 
-from scripts.fabrica import destravar, espera_conserto, estado, fila, investigacao, laudo, principal_quebrada
+from scripts.fabrica import destravar, espera_conserto, estado, fila, investigacao, laudo, liberacao, principal_quebrada
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import recibo, tentativas
 from scripts.fabrica.test_destravar import AGORA, REDE
@@ -17,6 +17,7 @@ MARCA = f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=chave-ausente -->"
 class Consertos(Repo):
     entrados = ()
     refs_mesclada = None
+    declarado = ""
 
     def escrever(self, metodo, rota, corpo):
         if (metodo, rota) == ("PATCH", "issues/7"):
@@ -25,9 +26,6 @@ class Consertos(Repo):
         return super().escrever(metodo, rota, corpo)
 
     def pedir(self, metodo, rota, corpo=None):
-        partes = rota.split("/")
-        if metodo == "GET" and partes[0] == "issues" and partes[-1].isdigit() and partes[-1] != "7":
-            return self.issues[int(partes[-1]) - 100]
         if (metodo, rota) == ("GET", "pulls/300"):
             casa = {"repo": {"full_name": self.repositorio}}
             base = casa | {"ref": "main"}
@@ -37,7 +35,7 @@ class Consertos(Repo):
         if (metodo, rota) == ("GET", "pulls/301"):
             casa = {"repo": {"full_name": self.repositorio}}
             execucao = f"https://github.com/{self.repositorio}/actions/runs/99"
-            corpo_da_pr = f"Refs #100\n\nBuilt unattended by [this run]({execucao})."
+            corpo_da_pr = f"Refs #100\n\n{self.declarado}\n\nBuilt unattended by [this run]({execucao})."
             lados = dict(base=casa | {"ref": "main"}, head=casa | {"ref": "agent/issue-100-99"})
             return dict(number=301, merged_at=self.refs_mesclada, body=corpo_da_pr, **lados)
         return super().pedir(metodo, rota, corpo)
@@ -208,6 +206,51 @@ class Entrou(Esperando):
         self.vigiar()
         self.assertIn(("PATCH", "issues/7", {"state": "closed", "state_reason": "completed"}), self.api.escritas)
         self.assertNotIn(fila.ESPERA, self.api.marcas)
+
+
+class SoFaltaAProva(Esperando):
+    def entregar(self, declarado=liberacao.CAMPO):
+        self.api.refs_mesclada, self.api.declarado = "2026-12-31T03:00:00Z", declarado
+
+    def test_item_volta_a_fila_com_o_conserto_ainda_aberto(self):
+        for da_pr, etiqueta in ((False, fila.ESPERA), (True, "agent:implement")):
+            with self.subTest(da_pr=da_pr):
+                self.esperar(da_pr)
+                self.entregar()
+                self.vigiar()
+                self.assertEqual([etiqueta], self.api.marcas)
+                self.assertEqual("open", self.api.issues[0]["state"])
+                self.assertIn("O conserto #100 entrou na main", self.ultimo())
+
+    def test_falta_parte_do_pedido_continua_esperando_com_o_motivo_na_issue(self):
+        for declarado in ("Entrega: parcial", ""):
+            with self.subTest(declarado=declarado):
+                self.esperar()
+                self.entregar(declarado)
+                self.vigiar()
+                self.vigiar()
+                self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+                avisos = [c["body"] for c in self.api.comentarios if "fabrica:espera-prova" in c["body"]]
+                self.assertEqual(1, len(avisos))
+                self.assertIn(f"a PR não declara só `{liberacao.CAMPO}`", avisos[0])
+
+    def test_mesma_falha_depois_chama_o_dono_em_vez_de_esperar_de_novo(self):
+        self.esperar()
+        self.entregar()
+        self.vigiar()
+        self.falhar_de_novo(d.Diagnostico(d.DEFEITO, "traceback: outro", "x"))
+        with mock.patch.object(d, "ler", lambda *a: self.lida):
+            self.assertEqual((7, "56:1"), laudo.escolher(self.contexto()))
+        self.aplicar(FEITO, execucao="56:1")
+        self.assertEqual([estado.PESSOA], self.api.marcas)
+
+    def test_quem_nao_esperou_vai_ao_chief_e_nao_espera_o_que_ja_entrou(self):
+        self.parar_em(da_pr=False)
+        self.api.nova(MARCA, [investigacao.ETIQUETA])
+        self.entregar()
+        self.assertIsNone(self.escolher())
+        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.assertIn("já há o conserto #100", self.ultimo())
 
 
 class NaoEntrou(Esperando):

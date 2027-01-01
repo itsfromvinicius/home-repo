@@ -2,12 +2,13 @@
 
 # EMIT STRUCTURED OUTPUT
 
-**Do not make any further changes** — only report what you did. If you could not safely resolve the conflicts, set `refusal` to the reason, and use that reason as the comment too. Otherwise omit `refusal`.
+**Do not make any further changes** — only report what you did. If you could not safely resolve the conflicts, set `refusal` to the reason, and use that reason as the comment too. Otherwise omit `refusal`. Only for opposite rules that are a product choice, set `question` to one question in plain Portuguese with your recommendation; omit it in every other case.
 
 Emit a single block as the last thing in your response:
 
 <output>
 {
+  "question": "Only for a product choice between opposite rules; otherwise omit",
   "comment": "Markdown body posted as a PR comment. Free-form prose. Describe which conflicts existed, how you resolved each, and flag any uncertainty or remaining problems (e.g. typecheck failures, ambiguous intent). Reference commit SHAs or file paths where useful."
 }
 </output>

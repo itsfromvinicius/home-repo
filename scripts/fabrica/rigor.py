@@ -19,6 +19,7 @@ from scripts.freios.registro_da_pr import (
 from scripts.freios.registro_texto import igual, valores_de
 
 CONFIG_DOS_AGENTES = (".pi/", ".mcp.json", ".sandcastle/")
+REVISOR_DA_JUNCAO = "junção da Fábrica"
 TRAVAS = (
     *nivel.SEMPRE,
     "scripts/fabrica/travas.py",
@@ -33,6 +34,7 @@ TRAVAS = (
     "scripts/fabrica/laudo.py",
     "scripts/fabrica/investigacao.py",
     "scripts/fabrica/espera_conserto.py",
+    "scripts/fabrica/liberacao.py",
     "scripts/fabrica/principal_quebrada.py",
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",
@@ -46,6 +48,7 @@ TRAVAS = (
     "scripts/crew_sim.py",
     "scripts/fabrica/ultima_revisao.py",
     "scripts/fabrica/juncao.py",
+    "scripts/fabrica/juntar_listas.py",
     "scripts/fabrica/prova_do_revisor.py",
     "scripts/fabrica/registro_do_revisor.py",
     ".claude/",
@@ -70,6 +73,16 @@ def falta_a_prova(cliente, pr, registros, nomes):
     head = pr["head"]["sha"]
     prova = ler_prova(cliente, pr["number"], {"arquivos": nomes, "registros": registros, "head": head})
     return bool(falta_da_prova_no_head(Pr(pr["body"] or "", head, prova=prova)))
+
+
+def limpo_da_juncao(dados):
+    head, registros = dados["head"], dados["registros"]
+    if veredito_que_reprova(com_veredito(registros), head):
+        return False
+    oficiais = (r for r in registros if getattr(r, "revisao_do_dono", None) == head)
+    return any(
+        quem.startswith(REVISOR_DA_JUNCAO) for r in oficiais for quem in valores_de(textos_do_registro(r), "Revisor")
+    )
 
 
 def independente(registro, autor=""):

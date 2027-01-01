@@ -5,7 +5,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from scripts.fabrica import entrega, test_entrega
+from scripts.fabrica import entrega, liberacao, test_entrega
 from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
 from scripts.freios.registro_da_pr import faltas_do_cartao
 from scripts.freios.test_cartao_da_pr import CARTAO
@@ -26,8 +26,9 @@ class Publicacao(unittest.TestCase):
     def test_do_prompt_ao_corpo_publicado(self):
         prompt = (RAIZ / ".sandcastle/agent-workflows/implement/prompt.md").read_text(encoding="utf-8")
         linhas = [s for s in prompt.split("`") if s.startswith("Entrega:")]
-        self.assertEqual(len(linhas), 2)
-        integral, parcial = linhas
+        self.assertEqual(len(linhas), 3)
+        integral, falta_a_prova, parcial = linhas
+        self.assertEqual(liberacao.CAMPO, falta_a_prova)
         anterior = self.commit("b", "antes")
         head = self.commit("b", "depois")
         certa = integral.replace("<SHA>", head)
@@ -43,6 +44,7 @@ class Publicacao(unittest.TestCase):
             "parcial.md": (resumo(parcial + "\nFalta testar.", "parada real."), "Refs"),
             "anterior.md": (resumo(integral.replace("<SHA>", anterior)), "Refs"),
             "ausente.md": (resumo("Sem declaração."), "Refs"),
+            "falta-prova.md": (resumo(falta_a_prova, "caso real."), "Refs"),
             "ressalva.md": (resumo(certa + "\nProva parcial."), "Refs"),
             "pendente.md": (resumo(certa, "critério 2 não verificado"), "Refs"),
             "duvida.md": (resumo(certa, "talvez nada"), "Refs"),

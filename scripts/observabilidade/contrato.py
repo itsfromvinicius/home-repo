@@ -23,7 +23,7 @@ METRICAS = set(
         "cpu_milipct fila_cpu carga_5m_milesimos pressao_cpu_60s_milipct io_leitura_bytes io_escrita_bytes idade_ms "
         "contexto_inicio contexto_fim contexto_pico chamadas api_ms agente_ms preparo_ms saida_mili_por_s "
         "execucao numero_tentativa issue pr lote pedido_ms inicio_ms fim_ms achados "
-        "amostras concorrencia_pico ram_pico_bytes cpu_tarefa_ms ram_tarefa_bytes"
+        "amostras concorrencia_pico ram_pico_bytes cpu_tarefa_ms ram_tarefa_bytes espera_ms"
     ).split()
 )
 

@@ -43,6 +43,7 @@ class Conflito(AtualizaLocal):
         self.abrir(1, "compartilhado.txt", estado="DIRTY")
         head = self.alterar(FLUXO, "novo fluxo")
         self.principal("compartilhado.txt")
+        self.principal(FLUXO)
         return head
 
     def test_um_aviso_por_head_sem_despachar_nem_chamar_agente(self):
@@ -108,8 +109,8 @@ class Conflito(AtualizaLocal):
 
     def test_erro_ao_comparar_arvore_nao_vira_conflito_despachavel(self):
         self.conflito()
-        erro = subprocess.CalledProcessError(128, "git diff")
-        with patch.object(arvore, "github_diferente", side_effect=erro), patch("builtins.print") as log:
+        erro = subprocess.CalledProcessError(128, "git merge-tree")
+        with patch.object(arvore, "juncao_automatica", side_effect=erro), patch("builtins.print") as log:
             self.assertEqual(self.rodada(), [])
         self.assertIn("::warning::#1", str(log.call_args))
         self.gh.assert_not_called()
@@ -145,12 +146,26 @@ class Conflito(AtualizaLocal):
         self.assertEqual(self.pais(1), [head, base])
         self.gh.assert_not_called()
 
-    def test_merge_limpo_que_altera_github_continua_recusado_pelo_publicador(self):
+    def test_merge_limpo_de_pr_que_muda_fluxo_e_publicado(self):
         head = self.abrir(1, FLUXO, estado="DIRTY")
-        self.principal()
+        base = self.principal()
+        self.assertEqual(len(self.rodada()), 1)
+        self.assertEqual(self.pais(1), [head, base])
+        self.gh.assert_not_called()
+
+    def test_conflito_que_o_git_nao_liga_a_arquivo_nenhum_nao_e_publicado(self):
+        for nome in "abcd":
+            ponto = self.principal(f"pasta/{nome}", f"{nome} na pasta\n" * 9)
+        head = self.abrir(1, "pasta/novo.txt", ponto=ponto, estado="DIRTY")
+        arvore.git("checkout", "-q", "main")
+        for nome, destino in zip("abcd", "xxyy", strict=True):
+            self.principal(f"{destino}/{nome}", f"{nome} na pasta\n" * 9)
+            arvore.git("rm", "-q", f"pasta/{nome}")
+        base = self.principal()
+        self.assertEqual(arvore.juncao_automatica(head, base)[2], [])
         self.assertEqual(self.rodada(), [])
         self.assertEqual(self.remoto(1), head)
-        self.gh.assert_not_called()
+        self.assertEqual(self.despachos, ["pr=1"])
 
     def test_erro_ao_ler_comentarios_nao_despacha_nem_inventa_recibo(self):
         self.conflito()

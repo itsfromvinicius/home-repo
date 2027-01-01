@@ -6,8 +6,8 @@ from scripts.freios.github_api import ler_pr
 from scripts.freios.registro_da_pr import sim_registrado
 
 BOT = "github-actions[bot]"
-SO_O_SIM, SIM_OU_COMMIT = "sim", "commit"
-MARCA = re.compile(r"<!-- fabrica:espera-sim ([0-9a-f]{40}) (\S+) (sim|commit) -->")
+SO_O_SIM, SIM_OU_COMMIT, RESPOSTA = "sim", "commit", "resposta"
+MARCA = re.compile(r"<!-- fabrica:espera-sim ([0-9a-f]{40}) (\S+) (sim|commit|resposta) -->")
 LIBERA = "o `Sim do dono` na revisão oficial deste commit; a Fábrica retira a etiqueta sozinha."
 
 
@@ -39,6 +39,8 @@ def solta_no_conflito(achada):
 
 
 def resolvida(achada, dados):
+    if achada[3] == RESPOSTA:
+        return achada[1] != dados["head"]
     if achada[3] == SIM_OU_COMMIT and achada[1] != dados["head"]:
         return True
     if laco.pergunta(dados) or rigor.pede_pessoa(dados["registros"], dados["head"], dados["arquivos"]):

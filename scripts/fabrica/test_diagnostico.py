@@ -39,7 +39,7 @@ class CadaCausaDaTabela(unittest.TestCase):
             d.TEMPO: "repetir uma vez",
             d.MORTO: "conferir memória e tempo",
             d.NAO_GRAVADO: "repetir uma vez",
-            d.CANCELADA: "não repetir",
+            d.CANCELADA: "repetir uma vez",
             d.DESCONHECIDA: "avisar o chief",
         }
         self.assertEqual(set(esperados), set(d.DESTINOS))

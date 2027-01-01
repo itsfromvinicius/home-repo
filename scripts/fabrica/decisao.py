@@ -44,7 +44,6 @@ DECISOES = {
         "refazer com instrução nova, fechar por já estar resolvido ou perguntar.",
         VOLTA,
     ),
-    d.CANCELADA: Decisao("chief", "Confira quem ou o que cancelou antes de pedir de novo.", VOLTA),
     d.DESCONHECIDA: Decisao(
         "chief",
         "Espere o diagnóstico automático, que compara os logs e acha a causa. "

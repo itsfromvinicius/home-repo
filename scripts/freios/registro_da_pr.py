@@ -435,12 +435,16 @@ def texto_da_prova(pr):
     return ", prova registrada pela revisão da Fábrica" if pr.prova else ", seção Prova real conferida"
 
 
+class SoFaltaOSim(str):
+    pass
+
+
 def falta_da_prova_grave(pr):
     if falta := falta_da_prova_no_head(pr):
         return falta
     depois = pr.prova == DEPOIS or prova_depois_de_entrar(pr.corpo)
     if depois and not any(sim_registrado(r, pr.head) for r in pr.registros):
-        return "para adiar a prova de caso grave falta Sim do dono neste head"
+        return SoFaltaOSim("para adiar a prova de caso grave falta Sim do dono neste head")
     return None
 
 

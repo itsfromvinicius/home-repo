@@ -54,6 +54,7 @@ it("gives the implementation agent the implementation model", async () => {
       promptArgs: {
         BASE_REF: "main",
         SCRIPTS_NOTE: expect.stringContaining("Leave `.github/workflows/` and `.github/actions/` untouched"),
+        PRAZO: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/),
       },
     }),
   );

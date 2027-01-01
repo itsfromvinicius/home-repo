@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from scripts.fabrica import (
+    atualiza_aviso,
     decisao,
     destravar,
     entrada,
@@ -112,6 +113,8 @@ def preparar(cliente, parada, tentativa):
     if not pedido:
         return False
     log = d.ler(*tentativa.execucao.split(":")).log
+    if not log.strip():
+        log = atualiza_aviso.recusa_publicada(cliente.todas(f"issues/{parada.numero}/comments"))
     arquivos = {"pedido.md": pedido[0], "mudanca.diff": pedido[1], "log.txt": log[-ULTIMAS_LETRAS:]}
     arquivos |= {"caso.md": "Modo: sem commit\n", "anteriores.txt": "", "consertos.md": ""}
     if investigacao.pede(tentativa.achado):
@@ -168,7 +171,7 @@ def ja_consertada(contexto, alvo, causa="", contado=""):
     cliente, chave = contexto.cliente, tentativa.achado.chave
     marcas = list(recibo.do_conserto(cliente.todas(f"issues/{parada.numero}/comments")))
     desistidos = {numero for tipo, numero in marcas if tipo == recibo.DESISTIU}
-    achados = [n for n in investigacao.iguais(cliente, chave, causa, so_abertos=True) if n not in desistidos]
+    achados = [n for n in investigacao.a_caminho(cliente, chave, causa) if n not in desistidos]
     if achados:
         espera_conserto.esperar(contexto, alvo, achados[0], contado or "Já há um conserto desta causa.")
         return True

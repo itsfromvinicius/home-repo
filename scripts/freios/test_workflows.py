@@ -1,4 +1,7 @@
+import os
 import re
+import subprocess
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -106,7 +109,7 @@ class WorkflowFreios(unittest.TestCase):
     def test_o_check_exigido_so_passa_com_as_regras_todas_as_partes_e_o_navegador(self):
         exigido = self.agregado()
         self.assertIn("    name: Freios\n    if: always()\n", exigido)
-        self.assertCountEqual(self.dependencias_do_agregado(), ["regras", "testes", "navegador", "robo"])
+        self.assertCountEqual(self.dependencias_do_agregado(), ["regras", "selecao", "testes", "navegador", "robo"])
         self.assertIn("ROBO: ${{ needs.robo.result }}", exigido)
         self.assertIn("REGRAS: ${{ needs.regras.result }}", exigido)
         self.assertIn("TESTES: ${{ needs.testes.result }}", exigido)
@@ -129,7 +132,7 @@ class WorkflowFreios(unittest.TestCase):
     def test_robo_exige_chromium_e_ffmpeg_sem_pulos_fora_da_matriz_comum(self):
         matriz = self.texto.split("\n  testes:\n")[1].split("\n\n")[0]
         self.assertIn('ROBO_EM_JOB_PROPRIO: "1"', matriz)
-        comando = "python scripts/testes_sem_pulo.py scripts/robo_facebook"
+        comando = "python -m scripts.freios.aberturas --robo python scripts/testes_sem_pulo.py scripts/robo_facebook"
         self.assertEqual(self.texto.count(comando), 1)
         job = self.texto.split("\n  robo:\n")[1].split("\n\n")[0]
         antes = job.removesuffix("run: " + comando)
@@ -156,21 +159,62 @@ class WorkflowFreios(unittest.TestCase):
         self.assertIn('! grep -E "[.]{3} skipped|skipped=" "$RUNNER_TEMP/posts_x.txt"', job)
         self.assertNotIn("continue-on-error", self.texto)
 
-    def test_fora_do_rascunho_o_navegador_so_pula_quando_a_cobertura_diz_nao(self):
-        job = self.texto[self.texto.index("  navegador:\n") : self.texto.index("\n  auditoria:\n")]
+    def job(self, nome):
+        return re.split(r"(?m)^  (?=\S)", self.texto.split(f"\n  {nome}:\n")[1])[0]
+
+    def test_a_decisao_e_um_job_so_antes_do_navegador_e_do_robo(self):
+        selecao = self.job("selecao")
         self.assertIn(
             "BASE: ${{ github.event.pull_request.base.sha }}\n        run: python3 -m scripts.freios.navegador | tee -a",
-            job,
+            selecao,
         )
-        condicoes = re.findall(r"(?m)^        if: (.+)$", job)
-        self.assertEqual(
-            set(condicoes),
-            {"steps.cobertura.outputs.rodar != 'nao'", "${{ !cancelled() && steps.cobertura.outputs.rodar != 'nao' }}"},
+        self.assertNotIn("matrix", selecao)
+        for nome in ("navegador", "robo"):
+            with self.subTest(job=nome):
+                self.assertIn(f"      {nome}: ${{{{ steps.cobertura.outputs.{nome} }}}}\n", selecao)
+                job = self.job(nome)
+                self.assertIn("    needs: selecao\n", job)
+                self.assertEqual(
+                    re.findall(r"(?m)^    if: (.+)$", job),
+                    [
+                        "${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.draft == false) "
+                        f"&& needs.selecao.outputs.{nome} != 'nao' }}}}"
+                    ],
+                )
+                self.assertNotIn("steps.cobertura", job)
+
+    def check_obrigatorio(self, **mudancas):
+        ambiente = dict.fromkeys(("REGRAS", "TESTES", "NAVEGADOR", "ROBO", "SELECAO"), "success")
+        ambiente |= {"RODA_NAVEGADOR": "sim", "RODA_ROBO": "sim"} | mudancas
+        script = textwrap.dedent(self.agregado().split("        run: |\n")[1])
+        feito = subprocess.run(
+            ["bash", "-e", "-c", script], env=os.environ | ambiente, capture_output=True, check=False
         )
-        self.assertEqual(
-            re.findall(r"(?m)^    if: (.+)$", job),
-            ["github.event_name == 'push' || github.event.pull_request.draft == false"],
-        )
+        return feito.returncode == 0
+
+    def test_job_pulado_pela_selecao_passa_no_check_obrigatorio(self):
+        self.assertTrue(self.check_obrigatorio())
+        for job in ("NAVEGADOR", "ROBO"):
+            with self.subTest(job=job):
+                self.assertTrue(self.check_obrigatorio(**{job: "skipped", f"RODA_{job}": "nao"}))
+
+    def test_pulo_sem_a_selecao_mandar_ou_com_falha_reprova(self):
+        for job in ("NAVEGADOR", "ROBO"):
+            for mudancas in (
+                {job: "skipped"},
+                {job: "skipped", f"RODA_{job}": ""},
+                {job: "skipped", f"RODA_{job}": "nao", "SELECAO": "failure"},
+                {job: "failure", f"RODA_{job}": "nao"},
+                {job: "cancelled", f"RODA_{job}": "nao"},
+            ):
+                with self.subTest(mudancas=mudancas):
+                    self.assertFalse(self.check_obrigatorio(**mudancas))
+        for job in ("REGRAS", "TESTES"):
+            with self.subTest(job=job):
+                self.assertFalse(self.check_obrigatorio(**{job: "skipped"}))
+
+    def test_selecao_quebrada_com_tudo_rodado_passa(self):
+        self.assertTrue(self.check_obrigatorio(SELECAO="failure", RODA_NAVEGADOR="", RODA_ROBO=""))
 
     def test_instala_ruff_e_as_dependencias_do_eslint_antes_dos_freios(self):
         antes = self.texto[: self.texto.index("- name: Freios\n")]
