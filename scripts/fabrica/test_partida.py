@@ -96,6 +96,20 @@ class Partida(Base):
                     self.assertEqual(["outra"], self.api.marcas)
                     self.assertEqual([], self.classificou)
 
+    def test_atualizacao_substituida_devolve_o_bloqueio_que_ela_tirou(self):
+        self.preparar("update-branch", [estado.ATIVA, "outra"])
+        self.api.head = NOVO
+        historico = (("Parada", "espera o chief"), ("Liberação", historico_paradas.TIROU_O_BLOQUEIO))
+        for registro in historico:
+            corpo = historico_paradas.da_fabrica(*registro)
+            self.api.comentarios.append(dict(body=corpo, user={"login": historico_paradas.BOT}))
+        ler, marcas = self.api.pedir, [{"name": nome} for nome in self.api.marcas]
+        com_marcas = lambda metodo, rota, corpo=None: ler(metodo, rota, corpo) | {"labels": marcas}
+        with mock.patch.object(self.api, "pedir", com_marcas):
+            self.partir(cancelada=True)
+        self.assertEqual({"outra", estado.BLOQUEIO}, set(self.api.marcas))
+        self.assertEqual([], self.classificou)
+
     def freios(self):
         recibo = f"<!-- agent:update-branch {HEAD} {NOVO} -->"
         return sum(recibo in item["body"].splitlines() for item in self.api.comentarios)

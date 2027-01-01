@@ -45,6 +45,11 @@ def encerrada_sem_repetir(cliente, env, nossas, escrever):
         return True
     if not substituida(env, pr):
         return False
+    if env["PEDIDO"] == estado.ATUALIZAR:
+        anterior = atualiza_aviso.bloqueio_a_devolver(cliente.todas(f"issues/{numero}/comments"))
+        if atualiza_aviso.devolver_bloqueio(estado.gh, pr, anterior):
+            print(f"#{numero}: um commit mais novo substituiu a atualização; o bloqueio anterior volta")
+            return True
     for nome in sorted(nossas):
         escrever(False, nome)
     print(f"#{numero}: um commit mais novo substituiu a execução cancelada")
