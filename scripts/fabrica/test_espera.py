@@ -3,7 +3,7 @@ import logging
 from contextlib import redirect_stdout
 from unittest import TestCase, main
 
-from scripts.fabrica import espera, estado, fila
+from scripts.fabrica import destravar, espera, estado, fila
 from scripts.fabrica.test_destravar import HEAD, NOVO
 from scripts.fabrica.test_motivo import OUTRA, Caso, pr
 from scripts.freios.github_api import ErroDoGitHub
@@ -37,6 +37,21 @@ class Situacao(TestCase):
                 self.assertEqual(esperado, espera.situacao(Lidos(item, pedido), 12, so_pr=so_pr))
         with self.assertLogs(level=logging.WARNING):
             self.assertIsNone(espera.situacao(Lidos(None), 12))
+
+
+class Possivel(TestCase):
+    def test_so_espera_outro_item_que_entrou_ou_segue_aberto(self):
+        marcada = {"pull_request": {}, "state": "open"}
+        for pedido, parada, esperada, vale in (
+            (pr(), 7, 12, True),
+            (pr(state="closed", merged=True), 7, 12, True),
+            (pr(state="closed"), 7, 12, False),
+            (pr(), 12, 12, False),
+            (pr(), 7, None, False),
+        ):
+            with self.subTest(pedido=pedido, parada=parada, esperada=esperada):
+                alvo = destravar.Parada(parada, frozenset(), estado.ATIVA, "", "")
+                self.assertIs(vale, espera.possivel(Lidos(marcada, pedido), alvo, esperada, so_pr=True))
 
 
 class Conferencia(Caso):
