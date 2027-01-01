@@ -99,10 +99,34 @@ class Cadeia(unittest.TestCase):
 
     def test_o_motivo_sai_pela_conta_que_escreve(self):
         entregar(self.gh, 3, "Entrega: parcial")
+        pedido = fila.Pedido(4, "", frozenset({fila.IMPLEMENTAR}), self.tarefas[1]["body"])
         escrita = mock.Mock()
-        fila.livres(self.gh, [fila.Pedido(4, "", frozenset(), self.tarefas[1]["body"])], 1, escrita)
-        self.assertEqual("issues/4/comments", escrita.pedir.call_args.args[1])
-        self.assertEqual([], self.avisos())
+        ambiente = {"FILA_PAT": "x", "BASE_REF": "main"}
+        with (
+            mock.patch.object(fila, "Cliente", side_effect=[self.gh, escrita]),
+            mock.patch.object(fila, "issues_com", return_value={}),
+            mock.patch.object(fila, "prs_abertas", return_value=[]),
+            mock.patch.object(fila, "pedidos", return_value=[pedido]),
+            mock.patch.object(fila.achado, "descartar", return_value=[pedido]),
+            mock.patch.object(fila, "sobra_do_dia", return_value=5),
+            mock.patch.object(fila, "reconciliar"),
+            mock.patch.object(fila, "atualizar", return_value=True),
+            mock.patch("builtins.print"),
+        ):
+            for nome, entrada in (
+                ("promover", lambda: fila.main(ambiente, "promover")),
+                ("admitir", lambda: fila.admitir(self.gh, escrita, pedido, True)),
+            ):
+                with self.subTest(nome):
+                    escrita.reset_mock()
+                    entrada()
+                    self.assertIn(mock.call("POST", "issues/4/comments", mock.ANY), escrita.pedir.call_args_list)
+                    self.assertEqual([], self.avisos())
+
+    def test_reaberta_no_segundo_da_mescla_ainda_libera(self):
+        entregar(self.gh, 3)
+        self.gh.recursos["issues/3/timeline"].append({"event": "reopened", "created_at": MESCLA})
+        self.assertEqual({4}, self.livres())
 
     def test_a_ultima_pr_mesclada_decide(self):
         entregar(self.gh, 3)
