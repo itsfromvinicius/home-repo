@@ -229,7 +229,9 @@ flowchart TB
   T --> S{"São listas em que os dois só acrescentaram?"}
   S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
   S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
-  C -- "juntou" --> V{"O commit anterior era CLEAN?"}
+  C -- "juntou" --> X{"Ajustou arquivo sem conflito?"}
+  X -- "não" --> V{"O commit anterior era CLEAN?"}
+  X -- "sim" --> R
   V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
   V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
   M -- "check vermelho" --> F["agent:implement"]:::run
@@ -242,6 +244,8 @@ flowchart TB
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+O update-branch também ajusta, sem marcador, arquivo da própria PR que a junção quebrou; aí o commit novo passa por review.
 
 PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
 
