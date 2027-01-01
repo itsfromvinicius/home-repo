@@ -9,3 +9,5 @@
 - Não guarda estado: quem chama recalcula com fatos novos quando um bloqueador fecha e antes de agir.
 - Ponto de consumo, preso em `test_selecao.py`: em `entrada.lote`, sobre as issues marcadas e antes de `ler_issue`, que vem antes da reserva e do modelo.
 - Antes de ligar: acordar a retida quando o bloqueador fecha, revalidar antes de reservar e de aplicar o plano, lote todo retido sem gastar execução, revisão independente e teste em sombra.
+
+Quem usa esta seleção para pesquisas, também sem consumidor: [descoberta de Research](descoberta-de-research.md).
