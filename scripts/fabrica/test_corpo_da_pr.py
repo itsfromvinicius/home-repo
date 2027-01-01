@@ -42,7 +42,7 @@ def completar(corpo):
     return saida.strip(), novo
 
 
-def completar_sem_extras(corpo):
+def arrumado(corpo):
     return rodar("conferir", corpo)[2]
 
 
@@ -87,7 +87,11 @@ class TextoForaDoLugar(unittest.TestCase):
 
     def test_texto_colado_no_cartao_sai_exato(self):
         corpo = f"{CARTAO}\n{DECIDI}\n## Summary\n{ENTREGA}"
-        self.assertEqual(f"{CARTAO}\n\n## Summary\n{ENTREGA}\n\n{DECIDI}\n", completar_sem_extras(corpo))
+        self.assertEqual(f"{CARTAO}\n\n## Summary\n{ENTREGA}\n\n{DECIDI}\n", arrumado(corpo))
+
+    def test_sem_entrega_o_texto_fica_colado_no_titulo(self):
+        corpo = f"{CARTAO}\n\n{DECIDI}\n\n## Summary\n\nPedido: o aviso."
+        self.assertEqual(f"{CARTAO}\n\n## Summary\n{DECIDI}\n\nPedido: o aviso.\n", arrumado(corpo))
 
     def test_titulo_de_outro_nivel_nao_serve_de_destino_nem_de_cartao(self):
         for antes, depois in (
@@ -99,10 +103,10 @@ class TextoForaDoLugar(unittest.TestCase):
         ):
             with self.subTest(depois=depois):
                 corpo = DA_PR_1517.replace(antes, depois)
-                self.assertEqual(corpo, completar_sem_extras(corpo))
+                self.assertEqual(corpo, arrumado(corpo))
 
     def test_titulo_principal_encerra_o_texto_solto(self):
-        novo = completar_sem_extras(DA_PR_1517.replace("## Summary", "# Anexo\n\nnota\n\n## Summary"))
+        novo = arrumado(DA_PR_1517.replace("## Summary", "# Anexo\n\nnota\n\n## Summary"))
         self.assertLess(novo.index("# Anexo"), novo.index("## Summary"))
         self.assertEqual([ENTREGA, DECIDI, TRAVA], depois_do_titulo(novo)[:3])
 
@@ -125,7 +129,7 @@ class TextoForaDoLugar(unittest.TestCase):
 
     def test_titulo_no_meio_do_cartao_fica_como_esta(self):
         corpo = DA_PR_1517.replace("- **Door:**", "## Summary\n- **Door:**")
-        self.assertEqual(corpo, completar_sem_extras(corpo))
+        self.assertEqual(corpo, arrumado(corpo))
 
     def test_cartao_incompleto_ou_sem_titulo_fica_como_esta(self):
         for antes, depois in (("- **Door:** two-way\n", ""), ("## Summary", "## Resumo")):
