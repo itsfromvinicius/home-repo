@@ -72,6 +72,25 @@ class NaoTerminou(VoltaCase):
         self.gh.estado_da_pr(pedido, "liberação pendente", "chief")
         self.confere("Servidor que se atualiza", "Está esperando alguém liberar", NAO_PRECISA)
 
+    def test_parada_que_so_o_dono_solta_pede_a_acao_dele(self):
+        self.pedido()
+        pedido = self.gh.pr_aberta(11, "agent:blocked")
+        casos = (
+            ("muda uma trava da Fábrica: falta o sim do dono", "Falta a sua aprovação."),
+            ("só falta o sim do dono para adiar a prova", "Falta a sua aprovação."),
+            ("Exige pessoa: sim; falta `Sim do dono`", "Falta a sua aprovação."),
+            ("o registro de revisão diz Exige pessoa: dúvida", "Está esperando uma decisão."),
+            ("as duas mudanças trazem regras opostas e a escolha é de produto", "Está esperando uma decisão."),
+        )
+        for motivo, frase in casos:
+            with self.subTest(motivo):
+                self.gh.estado_da_pr(pedido, motivo, "chief")
+                self.confere("Servidor que se atualiza", frase, PRECISA)
+        self.gh.estado_da_pr(pedido, "revisão com achados que o robô não conserta (x)", "chief")
+        self.confere("Servidor que se atualiza", "A revisão achou problemas", NAO_PRECISA)
+        self.gh.estado_da_pr(pedido, "falha ao atualizar o ramo", "chief")
+        self.confere("Servidor que se atualiza", "Não deu para juntar com a versão principal.", NAO_PRECISA)
+
     def test_motivo_do_recibo_da_issue(self):
         self.pedido()
         self.gh.parar(11, "agent:blocked")

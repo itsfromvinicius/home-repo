@@ -28,6 +28,15 @@ COMECOS_DAS_PRS = {
     "teto de rodadas": "As tentativas automáticas de conserto acabaram.",
     "check vermelho: ": "Um teste automático falhou.",
     "o conserto parou": "A tentativa de conserto parou.",
+    "revisão com achados": "A revisão achou problemas que ainda precisam de conserto.",
+    "falha ao atualizar o ramo": "Não deu para juntar com a versão principal.",
+}
+COMECOS_DO_DONO = {
+    "muda uma trava da Fábrica: falta o sim do dono": "Falta a sua aprovação.",
+    "só falta o sim do dono": "Falta a sua aprovação.",
+    "Exige pessoa: sim; falta": "Falta a sua aprovação.",
+    "o registro de revisão diz Exige pessoa": "Está esperando uma decisão.",
+    "as duas mudanças trazem regras opostas": "Está esperando uma decisão.",
 }
 DAS_CAUSAS = {
     "passageira": "Uma falha passageira interrompeu o trabalho.",
@@ -75,9 +84,14 @@ def prs_abertas(cliente, numero):
             yield pr
 
 
-def frase_da_pr(motivo):
-    comecos = (frase for comeco, frase in COMECOS_DAS_PRS.items() if motivo.startswith(comeco))
-    return DAS_PRS.get(motivo) or next(comecos, None)
+def pelo_comeco(motivo, comecos):
+    return next((frase for comeco, frase in comecos.items() if motivo.startswith(comeco)), None)
+
+
+def explicar_pr(motivo, quem):
+    if do_dono := pelo_comeco(motivo, COMECOS_DO_DONO):
+        return do_dono, True
+    return DAS_PRS.get(motivo) or pelo_comeco(motivo, COMECOS_DAS_PRS), quem == "dono"
 
 
 def do_estado_da_pr(comentarios, head):
@@ -88,7 +102,7 @@ def do_estado_da_pr(comentarios, head):
         if f"`{head}`" not in "\n".join(linhas[:2]):
             return None
         campos = dict(linha[2:].split(": ", 1) for linha in linhas if linha.startswith("- ") and ": " in linha)
-        return frase_da_pr(campos.get("Motivo", "")), campos.get("Quem resolve") == "dono"
+        return explicar_pr(campos.get("Motivo", ""), campos.get("Quem resolve"))
     return None
 
 
