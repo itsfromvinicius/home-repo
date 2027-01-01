@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import reserva_pr
+from scripts.fabrica import estado, reserva_pr, ultima_revisao
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco, parte_da_fabrica
@@ -73,8 +73,9 @@ def nota_das_provas(parecer):
     return "\n".join(["Provas que o revisor diz ter rodado:", "", *linhas])
 
 
-def anotar_prova(ambiente, parecer, limpo):
-    if not limpo or ambiente["HEAD_SHA"] != ambiente["LEFT_SHA"] or not parecer.get("proofs"):
+def anotar_prova(ambiente, parecer, limpo, final=False):
+    andou = ambiente["HEAD_SHA"] != ambiente["LEFT_SHA"] and not final
+    if not limpo or andou or not parecer.get("proofs"):
         return
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         print(f"prova={DEPOIS if parecer.get('proofAfterMerge') else COMPLETA}", file=saida)
@@ -93,6 +94,8 @@ def registrador(ambiente, parecer, *extra):
     notas = []
     if ponta != ambiente["HEAD_SHA"]:
         notas.append(f"SHA inicial lido: {ambiente['HEAD_SHA']}. Os commits seguintes são do próprio revisor.")
+    if commits := ambiente.get("COMMITS_DO_REVISOR"):
+        notas.append("\n".join(f"- Commit do revisor: {commit}" for commit in commits.split()))
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
     if parecer.get("proofs"):
@@ -144,6 +147,23 @@ def pedir_outra_leitura(ambiente):
     return texto
 
 
+def parar_sem_prova(ambiente, faltam):
+    cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
+    motivo = "conserto de código da segunda revisão sem teste que falhe sem ele e passe com ele"
+    estado.na_pr(estado.gh, cliente.pedir("GET", f"pulls/{numero}"), estado.BLOQUEIO, motivo=motivo)
+    commits = ", ".join(f"`{commit}`" for commit in faltam)
+    texto = (
+        f"A PR parou: {motivo} (commits {commits}; [execução]({ambiente['RUN_URL']})). "
+        "Não há terceira revisão: complete o teste no mesmo ramo."
+    )
+    cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+    return texto
+
+
+def na_segunda(ambiente):
+    return ultima_revisao.foi_a_segunda(ler_pr(Cliente(ambiente), ambiente["PR_NUMBER"])["registros"])
+
+
 def registrar(ambiente, pasta):
     inicial, head = ambiente["HEAD_SHA"], ponta_da_revisao(ambiente, pasta)
     if head_e_registros(ambiente)[0] != head:
@@ -156,7 +176,14 @@ def registrar(ambiente, pasta):
         raise recusa("o registrador não aceitou os achados deste parecer", parecer, saida)
     limpo = "CLEAN" in ensaio
     conferir_coerencia(parecer, (pasta / "review-verdict.md").read_text(encoding="utf-8"), limpo)
-    if limpo and inicial != head and pede_outro(arquivos_do_revisor(pasta, inicial, head)):
+    final = inicial != head and na_segunda(ambiente)
+    if final:
+        arquivos_do_revisor(pasta, inicial, head)
+        if faltam := ultima_revisao.sem_prova(pasta, inicial, head):
+            reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
+            return parar_sem_prova(ambiente, faltam)
+        ambiente = dict(ambiente, COMMITS_DO_REVISOR=" ".join(ultima_revisao.commits_do_revisor(inicial, head)))
+    elif limpo and inicial != head and pede_outro(arquivos_do_revisor(pasta, inicial, head)):
         reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
         return pedir_outra_leitura(ambiente)
     publicado = registrador(ambiente, parecer, "--publicar")
@@ -165,7 +192,7 @@ def registrar(ambiente, pasta):
     atual, registros = head_e_registros(ambiente)
     if atual != head or not any(not falta_do_head(textos, head, "") for textos in registros):
         raise Recusa("o registro não apareceu na PR")
-    anotar_prova(ambiente, parecer, limpo)
+    anotar_prova(ambiente, parecer, limpo, final)
     return f"Registro publicado no head {head}."
 
 

@@ -32,22 +32,29 @@ flowchart TB
 ```mermaid
 flowchart TB
   D["PR aberta com agent:review"]:::ok --> E["review lê e conserta o que consegue (Opus 5.6)"]:::run
-  E --> V{"Sobrou achado?"}
+  E --> P{"Consertou arquivo grave ou da Fábrica?"}
+  P -- "sim: sem registro, outra leitura" --> R
+  P -- "não" --> V{"Sobrou achado?"}
   V -- "não: CLEAN" --> G["Vai para a porta da main"]:::ok
   V -- "sim" --> F["implement-pr conserta com teste (Sonnet 5.6)"]:::run
   F --> S{"Precisa rever?"}
   S -- "não" --> G
   S -- "sim" --> R["2ª e última review (Opus 5.6)"]:::run
-  R -- "CLEAN" --> G
-  R -- "sobrou achado" --> F2["2º e último conserto do implement-pr (Sonnet 5.6)"]:::run
+  R --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
+  T -- "não" --> C["agent:blocked: chief completa o teste"]:::stop
+  T -- "sim, ou só texto, ou conserto" --> W{"Sobrou achado?"}
+  W -- "não: CLEAN, com os commits do revisor no registro" --> G
+  W -- "sim" --> F2["2º e último conserto do implement-pr, sem nova leitura (Sonnet 5.6)"]:::run
   F2 -- "fechou com a prova pedida" --> G
-  F2 -- "falta a prova ou o fecho" --> C["agent:blocked: chief conserta à mão"]:::stop
+  F2 -- "falta a prova ou o fecho" --> C
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
 
 ### 1C. Da porta até a main
 
@@ -154,6 +161,8 @@ flowchart TB
 ```
 
 Ramo de fora da Fábrica espera 30 minutos sem commit antes da atualização.
+
+Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
 ## 5. A máquina de estados da PR
 

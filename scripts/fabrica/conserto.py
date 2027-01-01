@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import registro_do_revisor, reserva_pr, rigor, travas
+from scripts.fabrica import registro_do_revisor, reserva_pr, rigor, travas, ultima_revisao
 from scripts.fabrica.entrega import git, mexidos_no_conserto
 from scripts.fabrica.fluxos import FLUXOS
 from scripts.fabrica.observador import executar
@@ -154,6 +154,12 @@ def avisar(ambiente):
     Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
 
 
+def leitura_que_falta(dados, inicial, ponta):
+    if ultima_revisao.foi_a_segunda(dados["registros"]):
+        return None
+    return pede_leitura(dados["arquivos"], mexidos_no_conserto(inicial, ponta))
+
+
 def decidir(ambiente):
     cliente, inicial, ponta = Cliente(ambiente), ambiente["HEAD_SHA"], ambiente["LEFT_SHA"]
     dados = ler_pr(cliente, ambiente["PR_NUMBER"])
@@ -165,11 +171,13 @@ def decidir(ambiente):
         fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
         medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
         commits = commits_do_conserto(inicial, ponta)
-        segunda = rigor.grave_na_segunda(dados["registros"], inicial)
+        segunda = ultima_revisao.foi_a_segunda(dados["registros"]) or rigor.grave_na_segunda(
+            dados["registros"], inicial
+        )
         feito = Conserto(fechos, commits, medidos, segunda)
         motivo = falta(registro, feito)
         aberta = bool(motivo) and seguranca_sem_fecho(registro, feito)
-        motivo = motivo or pede_leitura(dados["arquivos"], mexidos_no_conserto(inicial, ponta))
+        motivo = motivo or leitura_que_falta(dados, inicial, ponta)
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
     if motivo:
         texto = f"Este conserto não dispensa revisão: {motivo}. Se a segunda já foi usada, a PR vai ao chief."

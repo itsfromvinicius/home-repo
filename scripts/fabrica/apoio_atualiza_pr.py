@@ -52,6 +52,9 @@ class GitLocal:
     def caso_grave(self, numero):
         return pr.grave(self.prs[numero].get("arquivos", ["scripts/logins.py"]))
 
+    def bloqueio_anterior(self, numero):
+        return self.prs[numero].get("bloqueio")
+
     def clean_registrado(self, item):
         return item.get("clean") == item["head"]["sha"]
 

@@ -221,7 +221,7 @@ class Resgate(unittest.TestCase):
         ]
         abriu, fechou = map(historico.ler, avisos)
         self.assertEqual((abriu.acao, abriu.motivo, abriu.papel), ("Parada", "conflito", "Fábrica"))
-        self.assertEqual((fechou.acao, fechou.motivo), ("Liberação", "atualizar o ramo em conflito"))
+        self.assertEqual((fechou.acao, fechou.motivo), ("Liberação", historico.TIROU_O_BLOQUEIO))
 
     def test_laco_recupera_mudancas_externas_sem_duplicar(self):
         eventos = [evento(0), evento(1, acao="unlabeled"), evento(2, "equipe:externa")]

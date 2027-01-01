@@ -68,6 +68,10 @@ class GitHub:
             registros.extend(item for pagina in paginas for item in pagina)
         return falta_da_revisao(corpos_em_ordem(registros), pr["head"]["sha"], pr["user"]["login"]) is None
 
+    def bloqueio_anterior(self, numero):
+        paginas = api("--paginate", "--slurp", f"{self.raiz}/issues/{numero}/comments?per_page=100")
+        return atualiza_aviso.bloqueio_a_devolver([item for pagina in paginas for item in pagina])
+
     def ja_falhou(self, numero, head, base):
         return atualiza_aviso.ja_comentou(api, (self.repo, numero), BOT, marca(head, base))
 
@@ -338,6 +342,10 @@ def tentar_pedir_revisao(cliente, numero, ramo, novo):
         return None
     if not head_publicado(pr, detalhe, ramo, novo):
         return "o GitHub ainda não informa o head publicado"
+    if anterior := cliente.bloqueio_anterior(numero):
+        estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=anterior)
+        print(f"#{numero}: o bloqueio anterior voltou: {anterior}")
+        return None
     if cliente.clean_registrado(pr):
         estado.soltar(gh, pr)
         return None

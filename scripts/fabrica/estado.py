@@ -97,14 +97,14 @@ def reservar_conflito(gh, pr, espera_sim=False):
     if espera_sim:
         escrever(False, PESSOA)
     if (BLOQUEIO in atuais or espera_sim) and final not in historico.PARADAS:
-        registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
+        registrar(gh, pr["number"], "Liberação", historico.do_conflito(BLOQUEIO in atuais))
 
 
 def pedir_atualizacao(gh, pr):
     atuais = {item["name"] for item in pr["labels"]}
     trocar(atuais - {PESSOA}, ATUALIZAR, editar(gh, "pr", pr["number"]), conflito=True)
     if BLOQUEIO in atuais:
-        registrar(gh, pr["number"], "Liberação", "atualizar o ramo em conflito")
+        registrar(gh, pr["number"], "Liberação", historico.do_conflito(True))
 
 
 def por_api(pedir, numero):

@@ -5,6 +5,7 @@ from scripts.freios.graves import grave
 from scripts.freios.registro_texto import linhas_que_valem, valores_de, valores_distintos
 
 COMPLETA, DEPOIS = "completa", "depois"
+EMAIL_DA_FABRICA = "48294278+itsfromvinicius@users.noreply.github.com"
 FLUXO = ".github/workflows/agent-review.yml"
 PASSOS = {"Factory proof: complete": COMPLETA, "Factory proof: after merge": DEPOIS}
 DA_PROPRIA_PR = (".github/workflows/", ".github/actions/")
@@ -46,9 +47,27 @@ def ler(cliente, numero, dados):
     execucao, conserto = execucao_citada(dados["registros"], dados["head"])
     lida = da_proposta(cliente.pedir("GET", f"actions/runs/{execucao}")) if execucao else {}
     certo = lida.get("path") == (CONSERTO if conserto else FLUXO)
-    if not certo or not da_pr(lida, numero) or not (conserto or lida.get("head_sha") == dados["head"]):
+    if not certo or not da_pr(lida, numero):
+        return None
+    lida_no_head = conserto or lida.get("head_sha") == dados["head"]
+    if not lida_no_head and not so_o_revisor_andou(cliente, lida.get("head_sha"), dados):
         return None
     jobs = cliente.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
     if conserto:
         return COMPLETA if selada(jobs, dados["head"]) else None
     return marcada(jobs)
+
+
+def da_fabrica(commit):
+    return all(commit["commit"][quem]["email"] == EMAIL_DA_FABRICA for quem in ("author", "committer"))
+
+
+def so_o_revisor_andou(cliente, inicial, dados):
+    head = dados["head"]
+    citado = f"- Commit do revisor: {head}"
+    if not any(citado in registro.splitlines() for registro in dados["registros"]):
+        return False
+    lida = cliente.pedir("GET", f"compare/{inicial}...{head}")
+    commits = lida["commits"]
+    inteira = lida["status"] == "ahead" and 0 < len(commits) == lida["total_commits"]
+    return inteira and all(map(da_fabrica, commits))

@@ -110,7 +110,12 @@ what cannot exist before the merge; it takes the owner's approval.
 
 Commit each fix separately; the hook must accept it.
 Commit only what a finding needs. You may fix any file, the factory's own included.
-When you fix a grave file, another reviewer reads your change before it can merge.
+When you fix a grave file in the first review, another reviewer reads your change
+before it can merge. In a follow-up nobody reads it after you: every commit of yours
+that changes code carries, in the same commit, a `test_*` method in a
+`scripts/**/test_*.py` file that fails by assertion without the fix and passes with it.
+The factory runs it on both. Without it the pull request stops. A commit that only
+changes Markdown or tests needs none.
 
 This repository is public. For a security finding, name the file and the kind of
 problem in the verdict and in its comment, never how to exploit it. The workflow pushes your commits. Write no

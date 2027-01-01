@@ -1,0 +1,47 @@
+import ast
+import json
+import logging
+import subprocess
+
+from scripts.fabrica import ultima_revisao
+from scripts.fabrica.conserto import MAXIMO, falhava_e_passa
+from scripts.fabrica.entrega import git
+
+
+def casos(commit, nome):
+    try:
+        arvore = ast.parse(git("show", f"{commit}:{nome}"))
+    except (subprocess.CalledProcessError, SyntaxError, ValueError):
+        return {}
+    modulo = nome.removesuffix(".py").replace("/", ".")
+    return {
+        f"{modulo}.{classe.name}.{metodo.name}": ast.dump(metodo)
+        for classe in arvore.body
+        if isinstance(classe, ast.ClassDef)
+        for metodo in classe.body
+        if isinstance(metodo, ast.FunctionDef) and metodo.name.startswith("test_")
+    }
+
+
+def testes_novos(commit):
+    novos = []
+    for nome in filter(ultima_revisao.de_teste, ultima_revisao.mexidos(commit)):
+        antes = casos(f"{commit}^", nome)
+        novos += [teste for teste, corpo in casos(commit, nome).items() if antes.get(teste) != corpo]
+    return novos[:MAXIMO]
+
+
+def provado(commit, ponta):
+    return any(falhava_e_passa(teste, f"{commit}^", ponta) for teste in testes_novos(commit))
+
+
+def anotar(inicial):
+    ultima_revisao.ARQUIVO.unlink(missing_ok=True)
+    try:
+        ponta = git("rev-parse", "HEAD").strip()
+        commits = ultima_revisao.commits_do_revisor(inicial, ponta)
+        vistos = [c for c in commits if ultima_revisao.muda_codigo(c) and provado(c, ponta)]
+        dados = json.dumps({"ponta": ponta, "provados": vistos})
+        ultima_revisao.ARQUIVO.write_text(dados, encoding="utf-8")
+    except (subprocess.CalledProcessError, OSError) as erro:
+        logging.warning("não medi os testes do conserto do revisor: %s", type(erro).__name__)
