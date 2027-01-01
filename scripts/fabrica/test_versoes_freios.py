@@ -305,6 +305,8 @@ class Versoes(unittest.TestCase):
         self.assertEqual(v.navegador([pulado]), "dispensado")
         self.assertIsNone(v.navegador([pulado, job(nome, (0, 1, 2), "failure")]))
         self.assertIsNone(v.navegador([job("Freios", (0, 1, 2))]))
+        rodou = job(nome, (0, 1, 2)) | {"steps": [{"name": "Testes do X no navegador", "conclusion": "success"}]}
+        self.assertEqual(v.navegador([rodou]), "executado")
 
     def test_le_somente_freios_incluindo_runs_do_mesmo_sha_e_todas_as_tentativas(self):
         r, jobs = rodada(10, 60)
