@@ -31,14 +31,18 @@ MEDIR_OPCOES = """() => ({
 })"""
 MOTIVO_COMUM = "mantém compatibilidade e responsabilidade"
 PALAVRAS_PARTIDAS = """() => {
-    const motivo = document.querySelector('.motivo');
-    const texto = motivo.firstChild;
-    return [...texto.textContent.matchAll(/\\S+/g)].filter((palavra) => {
-        const trecho = document.createRange();
-        trecho.setStart(texto, palavra.index);
-        trecho.setEnd(texto, palavra.index + palavra[0].length);
-        return trecho.getClientRects().length > 1;
-    }).map((palavra) => palavra[0]);
+    const nos = document.createTreeWalker(document.querySelector('.motivo'), NodeFilter.SHOW_TEXT);
+    const partidas = [];
+    while (nos.nextNode()) {
+        const texto = nos.currentNode;
+        for (const palavra of texto.textContent.matchAll(/\\S+/g)) {
+            const trecho = document.createRange();
+            trecho.setStart(texto, palavra.index);
+            trecho.setEnd(texto, palavra.index + palavra[0].length);
+            if (trecho.getClientRects().length > 1) partidas.push(palavra[0]);
+        }
+    }
+    return partidas;
 }"""
 CAMPO_DA_CONVERSA = (
     "document.body.insertAdjacentHTML('beforeend', '<div class=\"cv-casa\"><textarea id=\"fala\"></textarea></div>')"
@@ -148,6 +152,14 @@ class TeclasDuranteATroca(NavegadorCase):
 class LinkCompridoNoMotivo(NavegadorCase):
     motor = "webkit"
 
+    def conferir_botoes(self, medidas, largura, quantos):
+        self.assertLessEqual(medidas["pagina"], largura)
+        self.assertEqual(len(medidas["botoes"]), quantos)
+        for botao in medidas["botoes"]:
+            self.assertGreaterEqual(botao["esquerda"], 0)
+            self.assertLessEqual(botao["direita"], largura)
+            self.assertLessEqual(botao["largura_do_conteudo"], botao["largura_visivel"])
+
     def conferir_larguras(self, pergunta="Seguimos?"):
         for largura, altura, celular in ((320, 640, True), (390, 844, True), (1366, 768, False)):
             with self.subTest(largura=largura):
@@ -158,13 +170,8 @@ class LinkCompridoNoMotivo(NavegadorCase):
                 tela.get_by_role("heading", name=pergunta).wait_for(timeout=ESPERA_MS)
                 tela.evaluate("document.fonts.ready")
                 medidas = tela.evaluate(MEDIR_OPCOES)
-                self.assertLessEqual(medidas["pagina"], largura)
                 self.assertLessEqual(medidas["ferramentas"], medidas["topo"])
-                self.assertEqual(len(medidas["botoes"]), 2)
-                for botao in medidas["botoes"]:
-                    self.assertGreaterEqual(botao["esquerda"], 0)
-                    self.assertLessEqual(botao["direita"], largura)
-                    self.assertLessEqual(botao["largura_do_conteudo"], botao["largura_visivel"])
+                self.conferir_botoes(medidas, largura, 2)
                 tela.close()
 
     def test_a_pagina_cabe_na_tela_e_os_botoes_ficam_inteiros(self):
@@ -180,12 +187,29 @@ class LinkCompridoNoMotivo(NavegadorCase):
     def test_palavra_comum_do_motivo_fica_inteira(self):
         opcoes = [dict(nome=nome, texto="Segue agora.") for nome in ("Sim", "Não", "Talvez")]
         self.perguntar(motivo=MOTIVO_COMUM, opcoes=opcoes, recomendada="Sim", visual=None)
-        tela = self.navegador.new_page(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True)
-        tela.goto(self.casa)
-        tela.get_by_role("heading", name="Seguimos?").wait_for(timeout=ESPERA_MS)
-        tela.evaluate("document.fonts.ready")
-        self.assertEqual(tela.evaluate(PALAVRAS_PARTIDAS), [])
-        self.assertLessEqual(tela.evaluate("document.documentElement.scrollWidth"), 390)
+        for largura in (360, 390):
+            with self.subTest(largura=largura):
+                tela = self.navegador.new_page(viewport=dict(width=largura, height=844), is_mobile=True, has_touch=True)
+                tela.goto(self.casa)
+                tela.get_by_role("heading", name="Seguimos?").wait_for(timeout=ESPERA_MS)
+                tela.evaluate("document.fonts.ready")
+                self.assertEqual(tela.evaluate(PALAVRAS_PARTIDAS), [])
+                self.assertLessEqual(tela.evaluate("document.documentElement.scrollWidth"), largura)
+                tela.close()
+
+    def test_palavra_larga_nao_empurra_botao_para_fora_da_tela(self):
+        opcoes = [dict(nome=nome, texto="Segue agora.") for nome in ("Sim", "Não", "Talvez")]
+        tela = self.navegador.new_page(viewport=dict(width=360, height=800), is_mobile=True, has_touch=True)
+        for motivo in ("aproximadamente...", "RESPONSABILIDADE", "W" * 18, "W" * 19, MOTIVO_COM_LINK):
+            pergunta = self.perguntar(motivo=motivo, opcoes=opcoes, recomendada="Sim", visual=None)
+            tela.goto(self.casa)
+            tela.locator(".motivo", has_text=motivo).wait_for(timeout=ESPERA_MS)
+            tela.evaluate("document.fonts.ready")
+            for largura in (320, 360, 800):
+                with self.subTest(motivo=motivo, largura=largura):
+                    tela.set_viewport_size(dict(width=largura, height=800))
+                    self.conferir_botoes(tela.evaluate(MEDIR_OPCOES), largura, 3)
+            self.mudar(pergunta, status="closed", reason="o agente fechou")
 
     def test_comparando_textos_longos_a_pagina_nao_rola_e_o_topo_nao_encolhe(self):
         opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]
