@@ -18,7 +18,7 @@ AVISO_MAX = 1500
 RECOMENDADO = "Fazer o recomendado"
 TELA_MAX_MS = 3_600_000
 CACHE = {}
-LIMPA = dict(chief_leu_at=None, andamento_at=None, feita_at=None, opcao=None, evento=None, via=None, entrega=None, nota=None, da_pagina=None, complemento=None, imagens=None, marcadas=None)
+LIMPA = dict(chief_leu_at=None, andamento_at=None, feita_at=None, opcao=None, evento=None, via=None, entrega=None, nota=None, da_pagina=None, complemento=None, imagens=None, marcadas=None, observacao=None)
 
 
 def argumentos_do_comando(s):
@@ -201,7 +201,7 @@ def cartao(d, lavish):
 
 
 def feita(d, lavish, notas):
-    return dict(cartao(d, lavish), resposta=(d.get("answer") or "").removesuffix(crew.module("crew_imagens").SO_IMAGEM), escolha=d.get("opcao") or " + ".join(d.get("marcadas") or []), marcadas=d.get("marcadas") or [], imagens=crew.module("crew_imagens").nomes(d.get("imagens")), quando=d["answered_at"], versao=d["answered_at"],
+    return dict(cartao(d, lavish), resposta=(d.get("answer") or "").removesuffix(crew.module("crew_imagens").SO_IMAGEM), escolha=d.get("opcao") or " + ".join(d.get("marcadas") or []), marcadas=d.get("marcadas") or [], observacao=d.get("observacao"), imagens=crew.module("crew_imagens").nomes(d.get("imagens")), quando=d["answered_at"], versao=d["answered_at"],
                 notas=crew.module("crew_notas").da_decisao(notas, d["id"]), passos=crew.module("crew_recibo").passos(d, d["answered_at"]))
 
 
@@ -231,7 +231,7 @@ def marcadas_de(d, pedido):
     marcadas = pedido.get("marcadas")
     if marcadas is None:
         return None
-    nomes = [] if d.get("tipo") or d.get("pagina") else [o["nome"] for o in opcoes_de(d) if not confirma(d, o)]
+    nomes = [] if d.get("tipo") else [o["nome"] for o in opcoes_de(d) if not confirma(d, o)]
     valem = [n for n in nomes if n in marcadas] if isinstance(marcadas, list) else []
     if pedido.get("opcao") is not None or len(valem) < 2 or len(valem) != len(marcadas):
         raise Fail("responder", "marque duas ou mais alternativas desta pergunta; aprovação não se combina")
@@ -313,7 +313,7 @@ def responder(pedido):
         if d.get("status") == "answered" and d.get("answer") == resposta and (d.get("imagens") or []) == imagens:
             sincronizar(crew.DECISIONS)
             return confirmar(d["id"])
-        nova = dict(LIMPA, id=d["id"], status="answered", answered_at=agora().isoformat(), answer=resposta, opcao=pedido.get("opcao"), marcadas=marcadas_de(d, pedido), evento=pedido.get("evento"),
+        nova = dict(LIMPA, id=d["id"], status="answered", answered_at=agora().isoformat(), answer=resposta, opcao=pedido.get("opcao"), marcadas=marcadas_de(d, pedido), observacao=pedido.get("texto"), evento=pedido.get("evento"),
                     via="pagina", entrega="pendente", tela_ms=tela_ms(pedido), imagens=imagens)
         if not pode_trocar(d, pedido):
             conferir_aberta(d, pedido)
