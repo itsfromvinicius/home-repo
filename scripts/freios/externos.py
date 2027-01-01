@@ -17,7 +17,8 @@ def _configurada(ctx, ferramenta):
 
 def _instalada(ctx, ferramenta):
     pasta = ferramenta.get("instalado_em")
-    return pasta is None or (Path(ctx.raiz) / pasta).exists()
+    usados = [pasta, *(parte for parte in ferramenta["comando"] if parte.startswith(f"{pasta}/"))]
+    return pasta is None or all((Path(ctx.raiz) / usado).exists() for usado in usados)
 
 
 def _alvos(ctx, ferramenta):

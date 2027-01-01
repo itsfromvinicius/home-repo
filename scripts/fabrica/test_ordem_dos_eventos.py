@@ -41,6 +41,7 @@ class Calado(unittest.TestCase):
         self.enterContext(mock.patch.object(entrada, "permissao_por_id", return_value="write"))
         self.enterContext(mock.patch.object(passo, "merge_puro", return_value=False))
         self.enterContext(mock.patch("scripts.freios.achados.regra_desde", return_value="2025-01-01"))
+        self.enterContext(mock.patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
         sem_acento = functools.cache(registro_texto.sem_caixa_nem_acento)
         self.enterContext(mock.patch.object(registro_texto, "sem_caixa_nem_acento", sem_acento))
 
