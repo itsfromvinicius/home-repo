@@ -188,6 +188,13 @@ class Espera(Caso):
         self.assertIn("é o próprio conserto", self.ultimo())
         self.assertIsNone(self.escolher())
 
+    def test_conserto_que_ficou_em_andamento_nao_e_investigado(self):
+        self.parar_em(da_pr=False)
+        self.api.marcas.append(investigacao.ETIQUETA)
+        self.assertIsNone(self.escolher())
+        self.aplicar(FEITO)
+        self.assertEqual([], self.api.issues)
+
     def test_pr_do_conserto_e_reconhecida_pela_issue_do_ramo(self):
         api = mock.Mock()
         parada = destravar.Parada(7, frozenset(), estado.ATIVA, HEAD, "agent/issue-100-1")
@@ -356,6 +363,24 @@ class Principal(Caso):
         for teste in ("scripts.test_a.T", "scripts.test_z.T"):
             outra = NA_MAIN._replace(chave=f"teste-na-principal: {teste}")
             self.assertIsNotNone(self.vigiar(outra, execucao=92 + len(self.api.issues)))
+
+    def test_parada_fechada_nao_cala_a_mesma_chave_em_outra_execucao(self):
+        self.api = Repo()
+        self.assertEqual(100, self.vigiar())
+        self.api.issues[0]["state"] = "closed"
+        self.assertEqual(101, self.vigiar(execucao=91))
+
+    def test_a_varredura_confere_a_main_antes_de_escolher(self):
+        self.api = Repo()
+        passos = mock.Mock()
+        passos.main.side_effect = [None, ValueError("fora do ar")]
+        passos.escolha.return_value = None
+        self.enterContext(mock.patch.object(laudo, "do_ambiente", lambda _: self.contexto()))
+        self.enterContext(mock.patch.object(principal_quebrada, "vigiar", passos.main))
+        self.enterContext(mock.patch.object(laudo, "escolher", passos.escolha))
+        for _ in range(2):
+            laudo.main("escolher", {"FABRICA_DESTRAVA": "ligada"})
+        self.assertEqual(["main", "escolha"] * 2, [chamada[0] for chamada in passos.mock_calls])
 
     def test_parada_que_ficou_sem_recibo_recebe_um_na_proxima_varredura(self):
         self.api = Repo()
