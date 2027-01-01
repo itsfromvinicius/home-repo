@@ -96,6 +96,9 @@ class OAvisoDeMedidaVelha(unittest.TestCase):
         self.assertNotIn("::warning", self.rodar({"test_a": 60.0}, medidos=["test_a"]))
         self.assertNotIn("::warning", self.rodar({"test_a": 6.0, "test_b": 4.0}))
 
+    def test_modulo_no_corte_conta_porque_sera_gravado(self):
+        self.assertIn("::warning title=", self.rodar({f"test_{n}": 0.5 for n in range(21)}))
+
     def test_modulo_abaixo_do_corte_nao_conta_porque_nunca_e_gravado(self):
         self.assertNotIn("::warning", self.rodar({f"test_{n}": 0.49 for n in range(30)}))
 
