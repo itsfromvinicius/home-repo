@@ -148,12 +148,50 @@ class Prova(unittest.TestCase):
             self.dados["registros"] = [registro(outro)]
             self.assertIsNone(self.ler())
 
-    def test_caso_comum_e_pr_que_muda_o_fluxo_nao_usam_a_marca(self):
-        for nomes in (["docs/x.md"], [GRAVE, ".github/workflows/Agent-review.yml"], [".github/actions/x/action.yml"]):
-            with self.subTest(nomes=nomes):
-                self.dados["arquivos"] = nomes
-                self.assertIsNone(self.ler())
+    def test_caso_comum_nao_usa_a_marca(self):
+        self.dados["arquivos"] = ["docs/x.md"]
+        self.assertIsNone(self.ler())
         self.assertEqual([], self.lidas)
+
+    def test_pr_que_muda_fluxo_aceita_so_a_revisao_disparada_na_principal(self):
+        disparada = dict(self.execucao, event="workflow_dispatch", head_branch="main", head_sha=OUTRO)
+        disparada["display_title"] = f"agent:review #12 {HEAD}"
+        for nome in (".github/workflows/Agent-review.yml", ".github/actions/x/action.yml"):
+            self.dados["arquivos"] = [GRAVE, nome]
+            for execucao, esperada in (
+                (disparada, prova.COMPLETA),
+                (self.execucao, None),
+                (dict(self.execucao, head_branch="main"), None),
+                (dict(disparada, head_branch="pi/teste"), None),
+            ):
+                with self.subTest(nome=nome, execucao=execucao):
+                    self.execucao, original = execucao, self.execucao
+                    self.assertEqual(esperada, self.ler())
+                    self.execucao = original
+
+    def test_conserto_em_pr_que_muda_fluxo_vale_so_se_rodou_da_principal(self):
+        self.dados["arquivos"] = [".github/workflows/x.yml"]
+        self.assertIsNone(self.conserto())
+        self.execucao.update(event="workflow_dispatch", head_branch="main")
+        self.execucao["display_title"] = f"agent:implement #12 {HEAD}"
+        self.assertEqual(prova.COMPLETA, self.ler())
+        self.execucao["head_branch"] = "pi/teste"
+        self.assertIsNone(self.ler())
+
+    def test_juncao_vale_so_se_rodou_da_principal_mude_ou_nao_o_fluxo(self):
+        self.dados["registros"] = [registro(revisor="junção da Fábrica (execução 77)")]
+        certa = {"path": prova.JUNCAO, "event": "workflow_dispatch", "head_branch": "main"}
+        self.passos = [{"name": f"Factory merge #12 {HEAD} completa", "conclusion": "success"}]
+        for nome in (".github/workflows/x.yml", GRAVE):
+            self.dados["arquivos"] = [nome]
+            for troca, esperada in (
+                ({}, prova.COMPLETA),
+                ({"head_branch": "pi/teste"}, None),
+                ({"event": "pull_request"}, None),
+            ):
+                with self.subTest(nome=nome, troca=troca):
+                    self.execucao = {**certa, **troca}
+                    self.assertEqual(esperada, self.ler())
 
     def test_segunda_revisao_com_conserto_dela_prova_a_ponta_que_ela_publicou(self):
         self.dados["registros"] = [registro() + f"- Commit do revisor: {HEAD}\n"]
@@ -184,6 +222,36 @@ class Prova(unittest.TestCase):
                 self.assertIsNone(self.ler())
         self.erro = ErroDoGitHub("o GitHub respondeu 502 a x")
         self.assertRaises(ErroDoGitHub, self.ler)
+
+
+class CasoDaPr1556(unittest.TestCase):
+    head = "f235860f7addc643b2982fcbe5126c2d43321f10"
+    revisado = "47d3a9563471d41239cb863ba53bbaf3b1dff1d5"
+
+    def pedir(self, _metodo, rota):
+        if rota == "actions/runs/53121893507":
+            return {
+                "path": prova.FLUXO,
+                "event": "workflow_dispatch",
+                "head_branch": "main",
+                "display_title": f"agent:review #1556 {self.revisado}",
+            }
+        if rota == f"compare/{self.revisado}...{self.head}":
+            robo = {"email": prova.EMAIL_DA_FABRICA}
+            commit = {"commit": {"author": robo, "committer": robo}}
+            return {"status": "ahead", "total_commits": 4, "commits": [commit] * 4}
+        self.assertEqual("actions/runs/53121893507/jobs?per_page=100", rota)
+        passo = {"name": "Factory proof: after merge", "conclusion": "success"}
+        return {"jobs": [{"name": "publish", "conclusion": "success", "steps": [passo]}]}
+
+    def test_prova_da_revisao_vale_na_pr_que_muda_workflow(self):
+        texto = registro(self.head, "agent-review (execução 53121893507)")
+        dados = {
+            "arquivos": [".github/workflows/agent-tickets.yml", "scripts/fabrica/divisao.py"],
+            "registros": [f"{texto}- Commit do revisor: {self.head}\n"],
+            "head": self.head,
+        }
+        self.assertEqual(prova.DEPOIS, ler_prova(self, "1556", dados))
 
 
 class NaTrava(unittest.TestCase):
