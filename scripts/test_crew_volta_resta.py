@@ -4,7 +4,7 @@ import threading
 import unittest
 from unittest import mock
 
-from scripts.test_crew_volta import ESTRANHO, VoltaCase
+from scripts.test_crew_volta import ESTRANHO, ROBO, VoltaCase
 
 SEM_MOTIVO = "Parou, e a Fábrica ainda não disse por quê."
 PRECISA = "Você precisa fazer algo."
@@ -101,6 +101,32 @@ class NaoTerminou(VoltaCase):
         self.gh.parar(11, "agent:blocked")
         self.gh.recibo(11, "aprovação do dono pendente")
         self.confere("Servidor que se atualiza", "Falta a sua aprovação.", PRECISA)
+
+    def tentativa(self, pedido, causa, quem, head="b" * 40):
+        marca = "<!-- fabrica:tentativa head=%s causa=%s chave=x travada=sim execucao=1:1 -->"
+        corpo = (marca + "\n- Motivo: falhou de novo\n- Quem resolve: %s") % (head, causa, quem)
+        self.gh.comentarios[pedido].append(dict(body=corpo, user=ROBO))
+
+    def test_chamado_ao_dono_no_recibo_da_pr_vale_mais_que_o_estado_antigo(self):
+        self.pedido()
+        pedido = self.gh.pr_aberta(11, "needs-a-human")
+        self.gh.estado_da_pr(pedido, "a execução falhou", "chief")
+        self.tentativa(pedido, "passageira", "dono")
+        self.confere("Servidor que se atualiza", "A tentativa de fazer falhou.", PRECISA)
+        self.gh.prs[pedido]["labels"] = [dict(name="agent:blocked")]
+        self.confere("Servidor que se atualiza", "A tentativa de fazer falhou.", NAO_PRECISA)
+        self.gh.estado_da_pr(pedido, "motivo novo", "chief")
+        self.tentativa(pedido, "passageira", "chief")
+        self.confere("Servidor que se atualiza", "Uma falha passageira interrompeu o trabalho.", NAO_PRECISA)
+
+    def test_recibo_de_outro_commit_nao_explica_a_parada_de_agora(self):
+        self.pedido()
+        pedido = self.gh.pr_aberta(11, "agent:blocked")
+        self.gh.comentarios[pedido] = []
+        self.tentativa(pedido, "passageira", "dono", head="c" * 40)
+        self.confere("Servidor que se atualiza", SEM_MOTIVO, NAO_PRECISA)
+        self.tentativa(pedido, "passageira", "chief")
+        self.confere("Servidor que se atualiza", "Uma falha passageira interrompeu o trabalho.", NAO_PRECISA)
 
     def test_motivo_desconhecido_nunca_mostra_o_texto_cru(self):
         self.pedido()

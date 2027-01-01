@@ -94,6 +94,10 @@ def explicar_pr(motivo, quem):
     return DAS_PRS.get(motivo) or pelo_comeco(motivo, COMECOS_DAS_PRS), quem == "dono"
 
 
+def campos_de(linhas):
+    return dict(linha[2:].split(": ", 1) for linha in linhas if linha.startswith("- ") and ": " in linha)
+
+
 def do_estado_da_pr(comentarios, head):
     for item in comentarios:
         linhas = (item.get("body") or "").splitlines()
@@ -101,22 +105,32 @@ def do_estado_da_pr(comentarios, head):
             continue
         if f"`{head}`" not in "\n".join(linhas[:2]):
             return None
-        campos = dict(linha[2:].split(": ", 1) for linha in linhas if linha.startswith("- ") and ": " in linha)
+        campos = campos_de(linhas)
         return explicar_pr(campos.get("Motivo", ""), campos.get("Quem resolve"))
     return None
 
 
-def do_recibo(comentarios):
-    causas = [unquote(campos[1]) for campos, _ in recibo.lidos(comentarios)]
-    if not causas:
+def do_recibo(comentarios, head=""):
+    lidos = [(unquote(marca[1]), corpo) for marca, corpo in recibo.lidos(comentarios) if marca[0] == head]
+    if not lidos:
         return None
-    return DAS_CAUSAS.get(causas[-1]), True if causas[-1] in CAUSAS_DO_DONO else None
+    causa, corpo = lidos[-1]
+    do_dono = causa in CAUSAS_DO_DONO or campos_de(corpo.splitlines()).get("Quem resolve") == "dono"
+    return DAS_CAUSAS.get(causa), True if do_dono else None
+
+
+def da_pr(cliente, pr):
+    comentarios, head = cliente.todas(f"issues/{pr['number']}/comments"), pr["head"]["sha"]
+    estado, tentativa = do_estado_da_pr(comentarios, head), do_recibo(comentarios, head)
+    if not estado or not tentativa:
+        return estado or tentativa
+    chamado = bool(tentativa[1]) and "needs-a-human" in etiquetas(pr)
+    return estado[0] or tentativa[0], estado[1] or chamado
 
 
 def explicacao(cliente, numero, prs):
     for pr in prs:
-        comentarios = cliente.todas(f"issues/{pr['number']}/comments")
-        if achado := do_estado_da_pr(comentarios, pr["head"]["sha"]) or do_recibo(comentarios):
+        if achado := da_pr(cliente, pr):
             return achado
     return do_recibo(cliente.todas(f"issues/{numero}/comments"))
 
