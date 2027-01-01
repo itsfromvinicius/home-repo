@@ -1,7 +1,9 @@
+import re
 import subprocess
 
 from scripts.freios.graves import sim_registrado
 
+CITADO = re.compile(r"\b[0-9a-f]{7,40}\b", re.I)
 PRINCIPAL = "main"
 SEGUNDOS = 60
 JUNCOES = 20
@@ -28,12 +30,16 @@ def antes_da_juncao(pasta, head):
     return anterior if sem_conflito == git(pasta, "show", "-s", "--format=%T", head) else None
 
 
-def commit_assinado(pasta, head, assinados):
+def commits_ate_o_sim(pasta, head, assinados):
+    passados = []
     for _ in range(JUNCOES):
         head = antes_da_juncao(pasta, head)
-        if head is None or head in assinados:
-            return head
-    return None
+        if head is None:
+            return []
+        passados.append(head)
+        if head in assinados:
+            return passados
+    return []
 
 
 def assinados_antes(registros, head):
@@ -41,11 +47,14 @@ def assinados_antes(registros, head):
     return {sha for registro, sha in lidos if sha and sha != head and sim_registrado(registro, sha)}
 
 
-def no_head(registro, anterior, head):
-    copia = type(registro)(registro.replace(anterior, head))
+def no_head(registro, passados, head):
+    def trocar(citado):
+        return head if any(sha.startswith(citado[0].lower()) for sha in passados) else citado[0]
+
+    copia = type(registro)(CITADO.sub(trocar, registro))
     copia.__dict__.update(registro.__dict__, herdado=True)
     for campo in ("revisao_do_dono", "commit_id"):
-        if getattr(registro, campo, None) == anterior:
+        if getattr(registro, campo, None) in passados:
             setattr(copia, campo, head)
     return copia
 
@@ -57,11 +66,12 @@ def herdar(pasta, numero, dados):
         return dados
     try:
         buscar(pasta, numero)
-        anterior = commit_assinado(pasta, head, assinados)
+        passados = commits_ate_o_sim(pasta, head, assinados)
     except (OSError, subprocess.SubprocessError):
         return dados
-    if not anterior:
+    if not passados:
         return dados
-    copias = [no_head(um, anterior, head) for um in registros if f"Head: {anterior}" in um]
+    pares = [(um, no_head(um, passados, head)) for um in registros]
+    copias = [copia for um, copia in pares if copia != um]
     em_ordem = sorted([*registros, *copias], key=lambda um: um.quando)
-    return dict(dados, registros=em_ordem, herdado=anterior)
+    return dict(dados, registros=em_ordem, herdado=passados[-1])

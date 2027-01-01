@@ -53,7 +53,7 @@ Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o c
 
 O dono disse sim? O chief roda `python3 scripts/crew.py sim <PR> "<fala do dono>"`. O comando copia risco, produto e achados do parecer CLEAN da ponta e grava `Sim do dono` nela. Recusa PR fechada, parecer ausente ou achado aberto. A Fábrica faz o resto, sem `crew.py mesclar`. O comando não retira `agent:blocked`.
 
-Na junção sem conflito, cada commit juntado precisa já estar na `main` e o resultado ser o que o git produz sozinho. Aí os registros e a prova do commit assinado passam a valer para a ponta. Só vale para commit com o sim registrado.
+Na junção sem conflito, cada commit juntado precisa já estar na `main` e o resultado ser o que o git produz sozinho. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
 
 ### Liberação do conserto
 
