@@ -102,11 +102,19 @@ class Reserva(unittest.TestCase):
             "agent:blocked",
             "needs-a-human",
             "needs-info",
+            "needs-triage",
+            "ready-for-human",
+            "wontfix",
         ):
             with self.subTest(nome=nome):
                 resultado = olhar(filha(10, nome), filha(11))
                 self.assertEqual([11], numeros(resultado.elegiveis))
                 self.assertEqual({10: f"já pedida ou aguardando: {nome}"}, motivos(resultado))
+
+    def test_etiqueta_que_nao_pede_espera_nao_retem(self):
+        for nome in ("ready-for-agent", "bug"):
+            with self.subTest(nome=nome):
+                self.assertEqual([10], numeros(olhar(filha(10, nome)).elegiveis))
 
     def test_responsavel_ou_responsavel_nao_lido_retem(self):
         for valor in ([{"login": "alguem"}], None):

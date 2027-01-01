@@ -4,7 +4,7 @@ from typing import NamedTuple
 from scripts.fabrica import estado, fila, passo_do_mapa, selecao
 
 TIPO = "wayfinder:"
-IMPEDEM = estado.ESTADOS | {"needs-info"}
+IMPEDEM = estado.ESTADOS | {"needs-info", "needs-triage", "ready-for-human", "wontfix"}
 
 
 class Leitura(NamedTuple):

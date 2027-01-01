@@ -2,7 +2,7 @@
 
 `scripts/fabrica/descoberta.py` recebe um retrato de um mapa e diz que pesquisas podem começar sem voto do dono. Não chama modelo, não envia e não grava. `descobrir(retrato, consumidor)` devolve `elegiveis`, `sem_consumidor`, `retidas` (com o motivo) e `motivo` (quando o mapa inteiro não pode ser avaliado).
 
-Só entra filha aberta com `wayfinder:research`; `agent:implement` não é sinônimo. Os bloqueios seguem a [seleção por dependência](selecao-por-dependencia.md), e a autorização do mapa segue o [passo do mapa](passo-do-mapa.md).
+Só entra filha aberta com `wayfinder:research`; `agent:implement` não é sinônimo. Ficam retidas as que já têm pedido da Fábrica e as com `needs-info`, `needs-triage`, `ready-for-human` ou `wontfix`. Os bloqueios seguem a [seleção por dependência](selecao-por-dependencia.md), e a autorização do mapa segue o [passo do mapa](passo-do-mapa.md).
 
 ## O que quem chama precisa entregar
 
