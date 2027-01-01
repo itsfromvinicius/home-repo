@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from scripts.fabrica import entrada, passo
+from scripts.fabrica import entrada, laco, passo
 from scripts.fabrica.test_passo import HEAD, VELHO, simulado
 from scripts.fabrica.test_repor import Cenario, FIX, ROTA, EVENTOS, PR, REVIEW, pagina, rodada, COMENTARIOS
 from scripts.freios.github_api import ErroDoGitHub
@@ -155,7 +155,7 @@ class HistoricoRepor(unittest.TestCase):
             )
         with patch.object(self.api, "pedir", wraps=self.api.pedir) as ler:
             self.assertFalse(self.pode(*(dict(self.run, id=n) for n in range(1, 5))))
-        self.assertEqual(len([c for c in ler.call_args_list if "/jobs?" in c.args[1]]), 3)
+        self.assertEqual(len([c for c in ler.call_args_list if "/jobs?" in c.args[1]]), 2)
 
     def test_sem_jobs_so_cancelamento_confirmado_na_primeira_tentativa(self):
         caminho = "actions/runs/1/jobs?per_page=100"
@@ -211,4 +211,5 @@ class HistoricoRepor(unittest.TestCase):
             self.assertTrue(entrada.gastou("repo", dict(run, path="agent-review.yml")))
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, "agent:review", "3"))
         self.api.recursos[FIX] = pagina(run)
-        self.assertEqual(entrada.execucoes(self.api, "agent-implement-pr.yml", self.pr["head"]["ref"]), [HEAD])
+        usadas = entrada.execucoes(self.api, "agent-implement-pr.yml", self.pr["head"]["ref"])
+        self.assertEqual(usadas, [laco.Rodada(HEAD, False)])

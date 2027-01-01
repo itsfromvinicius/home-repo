@@ -141,15 +141,15 @@ class Rodadas(unittest.TestCase):
         self.api = PR()
 
     def teto(self, *recibos, autor=recibo.BOT):
-        consertos = [dict(id=numero, conclusion="failure", head_sha=HEAD) for numero in (55, 50)]
+        consertos = [dict(id=numero, conclusion="failure", head_sha=HEAD) for numero in (55, 50, 45)]
         runs = {"agent-review.yml": [], "agent-implement-pr.yml": consertos}
         pedir = self.api.pedir
 
         def com_id(metodo, caminho, corpo=None):
             if caminho.startswith("actions/workflows/"):
                 return {"workflow_runs": runs[caminho.split("/")[2]]}
-            if re.match(r"actions/runs/5[05]/jobs", caminho):
-                return {"total_count": 1, "jobs": [dict(name="implement-pr", conclusion="failure")]}
+            if re.match(r"actions/runs/(55|50|45)/jobs", caminho):
+                return {"total_count": 1, "jobs": [dict(name="implement-pr", conclusion="failure", steps=[])]}
             return pedir(metodo, caminho, corpo)
 
         self.api.comentarios = [dict(body=tentativas.recibo(r), user={"login": autor}) for r in recibos]
@@ -169,6 +169,40 @@ class Rodadas(unittest.TestCase):
         self.assertTrue(self.teto(self.recibo(), self.recibo(travada=True)))
         self.assertTrue(self.teto(self.recibo(execucao="54:1")))
         self.assertTrue(self.teto(self.recibo(), autor="alguem"))
+
+
+class TetoDaRetro(unittest.TestCase):
+    def teto(self, *rodadas):
+        api, postou = PR(), "Post the verdict on the pull request"
+        recursos = {"agent-review.yml": [], "agent-implement-pr.yml": []}
+        jobs = {}
+        for numero, (fim, publicou) in enumerate(rodadas, 1):
+            recursos["agent-review.yml"].append(dict(id=numero, conclusion=fim, head_sha=str(numero)))
+            steps = [dict(name=postou, conclusion="success")] if publicou else []
+            lidos = [dict(name="review", conclusion=fim), dict(name="publish", conclusion=fim, steps=steps)]
+            jobs[f"actions/runs/{numero}/jobs?per_page=100"] = dict(total_count=2, jobs=lidos)
+        pedir = api.pedir
+
+        def ler(metodo, caminho, corpo=None):
+            if caminho.startswith("actions/workflows/"):
+                return {"workflow_runs": recursos[caminho.split("/")[2]]}
+            return jobs.get(caminho) or pedir(metodo, caminho, corpo)
+
+        with mock.patch.object(api, "pedir", ler):
+            return entrada.teto_da_pr(api, api.pr, "agent:review", None)
+
+    def test_rodadas_reais_das_prs_recusadas(self):
+        casos = {
+            "1460": ([("failure", False), ("cancelled", False)], False),
+            "1289": ([("failure", False), ("failure", True)], False),
+            "1267": ([("failure", False), ("success", True)], False),
+            "1227": ([("success", True), ("success", True)], True),
+            "960": ([("success", True), ("success", True)], True),
+            "tres sem parecer": ([("failure", False)] * 3, True),
+        }
+        for pr, (rodadas, recusada) in casos.items():
+            with self.subTest(pr):
+                self.assertEqual(recusada, bool(self.teto(*rodadas)))
 
 
 class AchadoNaFabrica(unittest.TestCase):

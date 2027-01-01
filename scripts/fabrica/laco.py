@@ -1,3 +1,6 @@
+import collections
+
+from scripts.freios.github_api import ErroDoGitHub
 from scripts.freios.registro_da_pr import Pr, com_veredito, do_head_de, veto
 from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
 
@@ -7,6 +10,10 @@ RODANDO, VERDE, VERMELHO, PARADO = "rodando", "verde", "vermelho", "parado"
 LIMPO = "CLEAN"
 REGISTRO = "Registro da PR"
 DO_CODIGO = ("Freios", "Auditoria de dependências")
+PUBLICADAS = 2
+SEM_PARECER = 3
+PUBLICA = {"agent-review.yml": "Post the verdict on the pull request", "agent-implement-pr.yml": "Push the fixes"}
+Rodada = collections.namedtuple("Rodada", "head publicada")
 OCUPADA = {"agent:review", "agent:implement", "agent:in-progress", "agent:blocked", "needs-a-human"}
 
 
@@ -29,12 +36,26 @@ def situacoes(checks):
     return {nome: ultimo(checks, nome) for nome in (*DO_CODIGO, REGISTRO)}
 
 
-def sem_revisao(revisoes):
-    return revisoes >= 2
+def publicou(execucao, fluxo, ler):
+    if not execucao.get("id") or execucao["conclusion"] in (None, "success"):
+        return True
+    try:
+        dados = ler(f"actions/runs/{execucao['id']}/jobs?per_page=100")
+        if dados["total_count"] != len(dados["jobs"]):
+            return True
+        passos = [passo for job in dados["jobs"] if job["name"] == "publish" for passo in job["steps"]]
+        return any(passo["name"] == PUBLICA[fluxo] and passo["conclusion"] == "success" for passo in passos)
+    except (ErroDoGitHub, KeyError, TypeError):
+        return True
 
 
-def sem_conserto(consertos):
-    return consertos >= 2
+def no_commit(rodadas, pr):
+    return any(rodada.head == pr["head"]["sha"] for rodada in rodadas)
+
+
+def acabou(rodadas):
+    publicadas = sum(rodada.publicada for rodada in rodadas)
+    return publicadas >= PUBLICADAS or len(rodadas) - publicadas >= SEM_PARECER
 
 
 def pergunta(dados):

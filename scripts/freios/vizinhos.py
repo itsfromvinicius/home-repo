@@ -11,6 +11,7 @@ from scripts.freios.testes import ambiente_sem_git
 SEGUNDOS_PREVISTOS = 10
 SEGUNDOS_NO_MAXIMO = 20
 SEM_MEDIDA = 0.3
+DE_FORA = re.compile(r"No module named '(\w+)")
 LINHAS_DA_SAIDA = 40
 IMPORTA = re.compile(r"^(?:\s*(?:from|import)\s.*|    \w+,)$", re.M)
 
@@ -64,7 +65,11 @@ def _rodar(raiz, modulos):
         return 0, [f"aviso: os testes vizinhos passaram de {SEGUNDOS_NO_MAXIMO} s e parei; quem confere é o CI"]
     if resposta.returncode == 0:
         return 0, [f"✓ testes vizinhos: {len(modulos)} módulo(s) em {time.monotonic() - inicio:.1f} s"]
-    saida = resposta.stderr.decode("utf-8", errors="replace").strip().splitlines()[-LINHAS_DA_SAIDA:]
+    texto = resposta.stderr.decode("utf-8", errors="replace")
+    falta = DE_FORA.search(texto)
+    if falta and not (raiz / falta[1]).exists():
+        return 0, [f"aviso: parei os testes vizinhos, falta o pacote {falta[1]} aqui; quem confere é o CI"]
+    saida = texto.strip().splitlines()[-LINHAS_DA_SAIDA:]
     return 1, ["✗ testes vizinhos do que a branch mudou", *saida, f"  Conserto: python -m unittest {' '.join(modulos)}"]
 
 

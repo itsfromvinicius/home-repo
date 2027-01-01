@@ -1,4 +1,5 @@
 import collections
+import functools
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -196,6 +197,8 @@ def ainda_pendente(cliente, pr, identidade, retirada):
 
 
 def pode_repor(cliente, pr):
+    ler = functools.partial(cliente.pedir, "GET")
+
     def cobradas(fluxo):
         runs = entrada.encerradas(cliente, pr, fluxo)
         if runs is None:
@@ -204,17 +207,17 @@ def pode_repor(cliente, pr):
         for run in runs:
             if not run["head_sha"] or not run["id"] or not run["conclusion"]:
                 return None
-            if entrada.contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), uso="reposicao"):
-                rodadas.append(run["head_sha"])
-            if len(rodadas) >= laco.VOLTAS:
+            if entrada.contou(run, fluxo, ler, uso="reposicao"):
+                rodadas.append(laco.Rodada(run["head_sha"], laco.publicou(run, fluxo, ler)))
+            if laco.acabou(rodadas):
                 break
         return rodadas
 
     revisoes = cobradas("agent-review.yml")
-    if revisoes is None or pr["head"]["sha"] in revisoes:
+    if revisoes is None or laco.no_commit(revisoes, pr):
         return False
     consertos = cobradas("agent-implement-pr.yml")
-    return consertos is not None and not laco.sem_revisao(len(revisoes))
+    return consertos is not None and not laco.acabou(revisoes)
 
 
 def mesma_reserva(cliente, pr, identidade, retirada):
@@ -287,7 +290,7 @@ def avisar(cliente, pr, motivo):
 def aplicar(cliente, pr, dados, acao):
     numero, head = pr["number"], dados["head"]
     if dados["etiquetas"] & laco.OCUPADA:
-        return desarmar(pr, "há trabalho ou parada")
+        return desarmar(cliente.pedir("GET", f"pulls/{numero}"), "há trabalho ou parada")
     if pergunta := laco.pergunta(dados):
         desarmar(pr, "espera decisão")
         return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)

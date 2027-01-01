@@ -1,4 +1,5 @@
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -142,13 +143,14 @@ def encerradas(cliente, pr, fluxo):
 
 def execucoes(cliente, fluxo, ramo, fora=()):
     caminho = historico(fluxo, ramo)
+    ler = functools.cache(functools.partial(cliente.pedir, "GET"))
     rodadas, pagina = [], 1
     while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
         for uma in lote:
-            if str(uma.get("id")) not in fora and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota), uso="pr"):
-                rodadas.append(uma.get("head_sha"))
-            if len(rodadas) >= laco.VOLTAS:
+            if str(uma.get("id")) not in fora and contou(uma, fluxo, ler, uso="pr"):
+                rodadas.append(laco.Rodada(uma.get("head_sha"), laco.publicou(uma, fluxo, ler)))
+            if laco.acabou(rodadas):
                 return rodadas
         if len(lote) < 100:
             break
@@ -172,12 +174,10 @@ def teto_sem(cliente, pr, pedido, descontos):
     revisoes = execucoes(cliente, "agent-review.yml", ramo, fora)
     consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, fora)
     if pedido == "agent:review":
-        if atual is None and pr["head"]["sha"] in revisoes:
+        if atual is None and laco.no_commit(revisoes, pr):
             return REPETIDA
-        acabou = laco.sem_revisao(len(revisoes))
-    else:
-        acabou = laco.sem_conserto(len(consertos))
-    return "teto de rodadas da PR atingido; confira o último parecer" if acabou else None
+        consertos = revisoes
+    return "teto de rodadas da PR atingido; confira o último parecer" if laco.acabou(consertos) else None
 
 
 clean = rigor.clean

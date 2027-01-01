@@ -51,6 +51,14 @@ class TestesVizinhos(unittest.TestCase):
         self.assertEqual(codigo, 0)
         self.assertIn("quem confere é o CI", saida)
 
+    def test_pacote_que_falta_na_maquina_avisa_e_modulo_da_casa_que_falta_reprova(self):
+        self.mudar("import pacote_que_nao_existe\nX = 2\n")
+        codigo, saida = self.empurrar()
+        self.assertEqual(codigo, 0)
+        self.assertIn("falta o pacote pacote_que_nao_existe", saida)
+        self.mudar("import pacote.apagado\nX = 2\n")
+        self.assertEqual(self.empurrar()[0], 1)
+
     def test_o_que_nao_cabe_no_tempo_previsto_fica_para_o_ci(self):
         self.assertEqual(vizinhos.caber(["a", "b", "c"], {"a": 9.8, "b": 50}), ["c"])
         self.assertEqual(vizinhos.caber(["a", "c"], {"a": 9.7}), ["c", "a"])
