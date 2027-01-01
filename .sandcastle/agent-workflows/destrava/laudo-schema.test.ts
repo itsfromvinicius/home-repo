@@ -92,6 +92,14 @@ describe("published text", () => {
     },
   );
 
+  it("refuses the same text in the title and in the question", () => {
+    const investigado = { ...comum, destino: "investigado", destinos: ["conserto"], comando: "x", trecho: "x" };
+    const comTitulo = (titulo: string) => aceita({ ...investigado, chave: "chave-x", titulo });
+    const comPergunta = (pergunta: string) => aceita({ ...pessoa, pergunta });
+    expect([comTitulo("Ler x"), comTitulo("Ler @x")]).toEqual([true, false]);
+    expect([comPergunta("Pago x?"), comPergunta("Pago @x?")]).toEqual([true, false]);
+  });
+
   it.each(["scripts/fabrica/x.py", "home/x", "Python 3.12.1"])("accepts %j", (trecho) => {
     expect(comTrecho(trecho)).toBe(true);
   });

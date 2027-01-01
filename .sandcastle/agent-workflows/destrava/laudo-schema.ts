@@ -4,7 +4,9 @@ import { ownerAreas } from "../shared/owner-areas";
 const reserved = /<!--|@|\/(?:home|Users)\/|https?:\/\/|\b(?:\d{1,3}\.){3}\d{1,3}\b/i;
 const isPublic = (value: string): boolean => !reserved.test(value.replaceAll("\\", "/"));
 
-const text = z.string().regex(/\S/).max(1200).refine(isPublic, "Remove links, @, addresses and paths under /home.");
+const onlyPublic = "Remove links, @, addresses and paths under /home.";
+
+const text = z.string().regex(/\S/).max(1200).refine(isPublic, onlyPublic);
 const destinations = ["check", "regra", "conserto", "caminho", "maior", "dono"] as const;
 
 type Laudo = { destino: string; destinos?: readonly string[] };
@@ -46,6 +48,7 @@ export const laudoSchema = z
       .string()
       .regex(/^[^?\n]+\?$/)
       .max(300)
+      .refine(isPublic, onlyPublic)
       .optional()
       .describe("pessoa, or investigado with dono: one question in plain Portuguese."),
     recomendacao: text.optional().describe("pessoa, or investigado with dono: what you recommend and why."),
@@ -58,6 +61,7 @@ export const laudoSchema = z
       .string()
       .regex(/^[^\n]*\S[^\n]*$/)
       .max(100)
+      .refine(isPublic, onlyPublic)
       .optional()
       .describe("investigado only: the title of the new issue, in Portuguese."),
     comando: text.optional().describe("investigado only: the one command that reproduces the failure."),
