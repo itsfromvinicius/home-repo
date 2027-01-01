@@ -196,6 +196,26 @@ class Recalculo(unittest.TestCase):
                 revincular(gh)
                 self.assertEqual([], gh.escritas)
 
+    def test_texto_que_comeca_com_entrega_nao_e_declaracao(self):
+        item = "- Entrega: o texto do prompt ficou claro"
+        fechando = publicado(declarando(DA_1606, SO_A_PROVA), "Closes")
+        for texto in (item, f"Entrega: integral {'b' * 40}"):
+            with self.subTest(texto=texto):
+                gh = GitHub(fechando, comentario(texto))
+                revincular(gh)
+                self.assertEqual([], gh.escritas)
+        self.assertIn(f"Closes {ISSUE}", revincular(GitHub(publicado(DA_1629), comentario(f"{item}\n\n{PROVA}"))))
+
+    def test_cartao_acompanha_a_declaracao_aceita(self):
+        sem_acento = PROVA.replace("falta só a prova", "Falta so a prova")
+        fechando = publicado(declarando(DA_1606, SO_A_PROVA), "Closes")
+        for corpo, texto, falta in (
+            (publicado(DA_1629), sem_acento, "o primeiro caso real, escrito na PR."),
+            (fechando, "Entrega: parcial, falta a tela.", "o que falta construir, escrito na entrega."),
+        ):
+            with self.subTest(texto=texto):
+                self.assertIn(f"- **Falta provar:** {falta}\n", revincular(GitHub(corpo, comentario(texto))))
+
     def test_pr_que_nao_e_da_fabrica_ou_andou_nao_e_tocada(self):
         for corpo, head in ((publicado(DA_1629).replace(ORIGEM, ""), HEAD), (publicado(DA_1629), "a" * 40)):
             gh = GitHub(corpo, comentario(PROVA))

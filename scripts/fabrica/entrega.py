@@ -293,18 +293,27 @@ def sem_palavras_de_fechar(texto):
     )
 
 
-def paragrafo_da_entrega(linhas):
-    onde = [posicao for posicao, linha in enumerate(linhas) if corpo_da_pr.e_entrega(linha)]
+def falta_declarada(linha, head):
+    dita = next(iter(valores_de([linha.texto], "Entrega")), "")
+    if re.match(r"parcial\b", sem_caixa_nem_acento(dita)):
+        return "o que falta construir, escrito na entrega."
+    if liberacao.declara_so_a_prova(linha.texto):
+        return "o primeiro caso real, escrito na PR."
+    return "nada" if dita == f"integral {head}" else None
+
+
+def paragrafo_da_entrega(linhas, serve=corpo_da_pr.e_entrega):
+    onde = [posicao for posicao, linha in enumerate(linhas) if serve(linha)]
     return (onde[0], corpo_da_pr.fim_do_paragrafo(linhas, onde[0])) if len(onde) == 1 else None
 
 
-def declaracao_da_execucao(cliente, numero, execucao):
+def declaracao_da_execucao(cliente, numero, execucao, head):
     marca = f"[logs](https://github.com/{cliente.repositorio}/actions/runs/{execucao})"
     for item in reversed(cliente.todas(f"issues/{numero}/comments")):
         texto = item.get("body") or ""
         if item.get("author_association") in QUEM_REGISTRA and marca in texto:
             linhas = corpo_da_pr.inteiras(texto)
-            if trecho := paragrafo_da_entrega(linhas):
+            if trecho := paragrafo_da_entrega(linhas, lambda linha: falta_declarada(linha, head)):
                 return [sem_palavras_de_fechar(linha.crua.rstrip("\r")) for linha in linhas[slice(*trecho)]]
     return []
 
@@ -315,12 +324,11 @@ def redeclarar(corpo, declaracao, head):
     if not trecho:
         return corpo
     cruas = [linha.crua for linha in linhas]
-    cruas[slice(*trecho)] = declaracao
-    ditas = valores_de([linha.texto for linha in linhas_que_valem("\n".join(declaracao))], "Entrega")
-    falta = {f"integral {head}": "nada", liberacao.FALTA_SO_A_PROVA: "o primeiro caso real, escrito na PR."}
+    falta = falta_declarada(corpo_da_pr.inteiras(declaracao[0])[0], head)
     cartao = next((i for i, linha in enumerate(linhas) if valores_de([linha.texto], "Falta provar")), None)
-    if cartao is not None and ditas and ditas[0] in falta:
-        cruas[cartao] = f"- **Falta provar:** {falta[ditas[0]]}"
+    if cartao is not None:
+        cruas[cartao] = f"- **Falta provar:** {falta}"
+    cruas[slice(*trecho)] = declaracao
     return "\n".join(cruas)
 
 
@@ -332,7 +340,7 @@ def revincular(cliente, numero, execucao, head):
     url = f"https://github.com/{cliente.repositorio}/issues/{issue}"
     atual = pr["body"].replace("\r\n", "\n")
     rodape = re.search(rf"\n---\n\n(?:Closes|Refs) {re.escape(url)}\n", atual)
-    declaracao = declaracao_da_execucao(cliente, numero, execucao) if rodape else []
+    declaracao = declaracao_da_execucao(cliente, numero, execucao, head) if rodape else []
     if not declaracao:
         return
     antes = atual[: rodape.start()]
