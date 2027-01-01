@@ -5,7 +5,12 @@
 main { max-width: 620px; padding-top: 12px; overflow-wrap: anywhere; }
 h2 { font-size: 22px; line-height: 1.2; }
 .pedido { color: var(--azul); }
-.numero-pronto { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 10px 16px; border: 4px solid var(--fio); border-radius: var(--mao); background: var(--caixa); color: var(--letra); text-decoration: none; }
+.numeros-volta { display: flex; flex-wrap: wrap; gap: 10px; }
+.numero-pronto { flex: 1 1 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: min-content; min-height: 64px; padding: 10px 6px; overflow-wrap: normal; border: 4px solid var(--fio); border-radius: var(--mao); background: var(--caixa); color: var(--letra); text-align: center; text-decoration: none; }
+.alerta { padding: 10px 12px; border-radius: 8px; background: var(--risco); color: #fff; }
+#aberto li { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+#aberto li b { color: var(--letra); }
+.acao { color: var(--meia); font-size: 16px; }
 .numero-pronto b { font-size: 40px; line-height: 1; }
 section { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 12px; }
 ul { display: flex; flex-direction: column; gap: 10px; list-style: none; }
