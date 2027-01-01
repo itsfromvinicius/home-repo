@@ -40,6 +40,10 @@ jobs:
     outputs:
       liberado: ${{ steps.vaga.outputs.liberado }}
 
+    env:
+      FABRICA_TETO: ${{ vars.FABRICA_TETO }}
+      FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -52,8 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
-          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
-          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada liberar
 
       - name: Read the ticket
@@ -61,7 +63,6 @@ jobs:
         if: steps.liberar.outputs.liberado
         env:
           GH_TOKEN: ${{ github.token }}
-          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
         run: python3 -m scripts.fabrica.entrada ticket
 
       - name: Add what the diagnosis of the last run asked for
@@ -91,7 +92,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FILA_PAT: ${{ secrets.FACTORY_PAT }}
           BASE_REF: ${{ github.event.repository.default_branch }}
-          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
           FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
         run: |
           if [ "$FABRICA_FILA" != ligada ]; then
