@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from unittest import mock
 
 from scripts.test_crew_decisoes_navegador import ESPERA_MS, NavegadorCase
 
@@ -95,6 +96,36 @@ class DecisoesEPainel(NavegadorCase):
         tela.get_by_role("button", name="Depois").click()
         tela.get_by_role("button", name="Ver as que deixei para depois (1)").wait_for(timeout=ESPERA_MS)
         self.conferir(tela, False)
+
+    def test_pergunta_que_ficou_para_amanha_ainda_depende_dele(self):
+        with mock.patch.dict(os.environ, CREW_DECISOES_TETO="1"):
+            self.perguntar("Seguimos?")
+            self.perguntar("E depois?")
+            tela = self.abrir("Seguimos?")
+            tela.locator('[data-opcao="Sim"]').click()
+            tela.get_by_text("Mais 1 fica para amanhã.").wait_for(timeout=ESPERA_MS)
+            self.conferir(tela, False)
+
+    def test_resposta_que_nao_saiu_ainda_depende_dele(self):
+        self.perguntar("Seguimos?")
+        tela = self.abrir("Seguimos?")
+        tela.route("**/api/responder", lambda rota: rota.abort())
+        tela.locator('[data-opcao="Sim"]').click()
+        tela.get_by_role("heading", name="1 NÃO enviada").wait_for(timeout=ESPERA_MS)
+        self.conferir(tela, False)
+
+    def test_ir_ao_painel_anotando_guarda_a_nota_aberta(self):
+        self.perguntar("Seguimos?")
+        tela = self.abrir("Seguimos?")
+        tela.keyboard.press("a")
+        tela.locator("#slide h1").click()
+        tela.keyboard.type("trocar a capa")
+        tela.get_by_role("link", name="Painel da volta").click()
+        tela.wait_for_url(self.casa + "/volta", timeout=ESPERA_MS)
+        with tela.expect_response("**/api/anotar", timeout=ESPERA_MS):
+            tela.locator('.numero-pronto[href="/"]').click()
+        [nota] = self.crew.module("crew_notas").ler().values()
+        self.assertEqual(nota["texto"], "trocar a capa")
 
     def test_encerrar_continua_avisando_o_chief(self):
         tela = self.abrir("Nada para decidir agora")
