@@ -2,12 +2,14 @@ import json
 import re
 import threading
 from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from scripts.fabrica.liberacao import entregas, local_na_main, so_falta_a_prova, solta
 from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
 from scripts.fabrica.escopo_spec import comum, confirmacao, conferir, conferir_forma, historias, origem, versao
+from scripts.fabrica.escopo_spec import pedir_confirmacao
 from scripts.fabrica.issue_comum import FaltaDecisao
 
 ETIQUETA = "agent:implement-spec"
@@ -45,19 +47,6 @@ def autoria(cliente, spec):
         return False
     link = f"https://github.com/{cliente.repositorio}/issues/{marca[1]}"
     return corpo.startswith("Saiu do mapa [") and corpo.splitlines()[0].endswith(f"]({link}).")
-
-
-def pedir_confirmacao(spec):
-    entregas = historias(spec)
-    lista = "\n".join(f"- {h}" for h in entregas[:5])
-    alvo, itens = ("issue", "critérios de pronto") if comum(spec) else ("spec", "histórias")
-    return (
-        f"Você confirma a {alvo} #{spec['number']} — {spec['title']}? "
-        f"São {len(entregas)} {itens}. A confirmação vale para o texto completo, incluindo decisões e limites. "
-        f"Ela permite dividir em tarefas, sem iniciar a construção.\n\n{lista}\n\n"
-        "Se estiver de acordo, use o botão de copiar do bloco abaixo, cole como único texto de um novo "
-        f"comentário e reaplique a etiqueta `{ETIQUETA}`.\n\n```text\n{confirmacao(spec)}\n```"
-    )
 
 
 HISTORICO = """
@@ -113,7 +102,7 @@ def ler(cliente, numero, selo, autor):
         fonte = origem(cliente.repositorio, spec, vigentes(cliente, spec, comentarios))
     except Recusa as erro:
         falta = FaltaDecisao if comum(spec) else Recusa
-        raise falta(pedir_confirmacao(spec)) from erro
+        raise falta(pedir_confirmacao(spec, ETIQUETA)) from erro
     perguntas = exigir(corpo, comentarios)
     confiaveis = [c for c in comentarios if c is perguntas or escreve(cliente, c.get("user"))]
     return spec, confiaveis, fonte
@@ -251,22 +240,35 @@ def entregue_pela_fabrica(cliente, tarefa):
     return next(entregas(cliente, numero, cliente.todas(f"issues/{numero}/timeline")), None)
 
 
+class Impedimento(NamedTuple):
+    motivo: str
+    saida: str = ""
+
+
 def avulsa(cliente, numero, bloqueios=None):
+    return impedimento_avulsa(cliente, numero, bloqueios) is None
+
+
+def impedimento_avulsa(cliente, numero, bloqueios):
     item = cliente.pedir("GET", f"issues/{numero}")
     if re.match(r"^#\d+ · \d+:", item.get("title") or ""):
-        return False
+        saida = "Troque o título para não começar por `#N · M:`. Se é tarefa de uma spec, refaça a divisão."
+        return Impedimento("o título é reservado às tarefas de uma spec e não há registro de tarefa", saida)
     url = item.get("parent_issue_url")
     if not url:
-        return True
+        return None
     prefixo = f"https://api.github.com/repos/{cliente.repositorio}/issues/"
     if not url.startswith(prefixo) or not url[len(prefixo) :].isdigit():
-        return False
-    pai = f"issues/{url[len(prefixo) :]}"
-    if registro(cliente.todas(pai + "/comments"), PLANO):
-        return False
+        return Impedimento("vínculo inválido: a issue pai é de fora deste repositório", "Desfaça o vínculo.")
+    pai = url[len(prefixo) :]
+    if registro(cliente.todas(f"issues/{pai}/comments"), PLANO):
+        motivo = f"vínculo inválido: é sub-issue da spec #{pai}, já dividida, sem a marca de tarefa"
+        return Impedimento(motivo, f"Desfaça o vínculo de sub-issue com #{pai}.")
     if bloqueios is None:
         bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
-    return all(solta(cliente, b) for b in bloqueios)
+    if all(solta(cliente, b) for b in bloqueios):
+        return None
+    return Impedimento("espera dependência aberta")
 
 
 def recibo(selo, ids):
@@ -304,36 +306,61 @@ def validar_fim(cliente, confirmada, plano, fim):
 
 
 def livre(cliente, corpo, numero, bloqueios=None):
-    marca = FATIA.search(corpo or "")
-    if not marca:
-        return avulsa(cliente, numero, bloqueios)
+    return impedimento(cliente, corpo, numero, bloqueios) is None
+
+
+def impedimento(cliente, corpo, numero, bloqueios=None):
+    if marca := FATIA.search(corpo or ""):
+        return impedimento_da_tarefa(cliente, marca, numero, bloqueios)
+    return impedimento_avulsa(cliente, numero, bloqueios)
+
+
+def impedimento_da_tarefa(cliente, marca, numero, bloqueios):
+    corpo = marca.string
     pai, selo, indice = f"issues/{marca[1]}", marca[2], int(marca[3])
     spec = cliente.pedir("GET", pai)
     if versao(spec) != selo:
-        return False
+        saida = "Devolva à spec o texto dividido. Se a mudança é proposital, feche as tarefas e abra um pedido novo."
+        return Impedimento(f"a spec #{marca[1]} mudou depois da divisão (o plano mudou)", saida)
     comentarios = cliente.todas(pai + "/comments")
+    conferir_registro = (
+        f"Confira a spec #{marca[1]}, seus comentários e as sub-issues, e corrija o que o motivo aponta."
+    )
     try:
         exigir(spec["body"], comentarios)
         atuais = vigentes(cliente, spec, comentarios)
         fonte = origem(cliente.repositorio, spec, atuais)
         registros = [c for c in comentarios if c["body"].startswith((FIM, PLANO)) and escreve(cliente, c["user"])]
         fim = registro(registros, FIM) or ""
+        if not fim and any(r["name"] == ETIQUETA for r in spec["labels"]):
+            return Impedimento(f"a divisão da spec #{marca[1]} ainda não terminou")
         plano = conferir(cliente.repositorio, spec, atuais, plano_salvo(registros, selo))
         ids = validar_fim(cliente, (spec, fonte), plano, fim)
         if not 1 <= indice <= len(ids) or ids[indice - 1] != numero:
-            return False
+            return Impedimento(f"vínculo inválido: a spec #{marca[1]} não registra esta tarefa", conferir_registro)
         anteriores = {i: {"number": n} for i, n in enumerate(ids, 1)}
         fatia = plano[indice - 1]
         if tarefa((spec, fonte), indice, fatia, anteriores)["body"] != corpo:
-            return False
-    except Recusa:
-        return False
+            return Impedimento("o texto da tarefa mudou depois da divisão (o plano mudou)", conferir_registro)
+    except Recusa as erro:
+        return Impedimento(str(erro), conferir_registro)
     if bloqueios is None:
         bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
-    esperados = {ids[i - 1] for i in fatia["depende"]}
-    return esperados == {b["number"] for b in bloqueios} and all(
-        prova_da_pr(cliente, b) or entregue_pela_fabrica(cliente, b) or so_falta_a_prova(cliente, b) for b in bloqueios
-    )
+    if {ids[i - 1] for i in fatia["depende"]} != {b["number"] for b in bloqueios}:
+        return Impedimento("vínculo inválido: as dependências não são as do plano", conferir_registro)
+    return sem_entrega(cliente, bloqueios)
+
+
+def sem_entrega(cliente, bloqueios):
+    faltam = [
+        b
+        for b in bloqueios
+        if not (prova_da_pr(cliente, b) or entregue_pela_fabrica(cliente, b) or so_falta_a_prova(cliente, b))
+    ]
+    if fechada := next((b for b in faltam if b.get("state") == "closed"), None):
+        saida = "Reabra a dependência e entregue por uma PR que a feche na main."
+        return Impedimento(f"a dependência #{fechada['number']} fechou sem entrega comprovada na main", saida)
+    return Impedimento("espera a entrega das dependências") if faltam else None
 
 
 def retomar(cliente, numero, plano, salvo):
