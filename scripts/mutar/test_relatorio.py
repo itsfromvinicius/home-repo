@@ -56,6 +56,26 @@ class Veredito(unittest.TestCase):
         motivos = relatorio.reprovacoes(dados(mutante("morto"), mutante("nao_rodado")))
         self.assertEqual(motivos, ["1 mutantes das linhas mudadas não rodaram"])
 
+    def test_parte_sem_mutante_valido_nao_e_aprovada_pela_outra(self):
+        for sem, nome, com in (("a.ts", "JS/TS", "m.py"), ("m.py", "Python", "a.ts")):
+            with self.subTest(parte=nome):
+                caso = dados(mutante("invalido") | {"arquivo": sem}, mutante("morto") | {"arquivo": com})
+                saida = relatorio.texto(caso)
+                self.assertIn(f"REPROVADO: zero mutantes testados em {nome}", saida)
+                self.assertNotIn("APROVADO", saida)
+                self.assertEqual(relatorio.codigo_de_saida(caso), 1)
+
+    def test_aceito_conta_como_testado_e_parte_sem_mutante_nao_reprova(self):
+        caso = dados(mutante("aceito") | {"arquivo": "a.ts"}, mutante("morto"))
+        self.assertEqual(relatorio.reprovacoes(caso), [])
+        caso = dados(mutante("morto"))
+        caso["arquivos"].append(caso["arquivos"][0] | {"arquivo": "a.ts", "nas_linhas": 0, "medido": True})
+        self.assertEqual(relatorio.reprovacoes(caso), [])
+
+    def test_nenhuma_parte_testada_da_um_motivo_so(self):
+        caso = dados(mutante("invalido") | {"arquivo": "a.ts"}, mutante("invalido"))
+        self.assertEqual(relatorio.reprovacoes(caso), ["zero mutantes testados"])
+
     def test_sem_linha_mutavel_nao_finge_nota(self):
         saida = relatorio.texto(dados())
         self.assertIn("Sem linha de código mutável", saida)

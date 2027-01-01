@@ -90,11 +90,23 @@ def contar(dados, estado):
     return sum(m["estado"] == estado for m in dados["mutantes"])
 
 
+def _parte(arquivo):
+    return "Python" if Path(arquivo).suffix in diff.PYTHON else "JS/TS"
+
+
+def partes_sem_teste(dados):
+    todas = {_parte(m["arquivo"]) for m in dados["mutantes"]}
+    testadas = {_parte(m["arquivo"]) for m in dados["mutantes"] if m["estado"] in TESTADOS}
+    return sorted(todas - testadas, reverse=True)
+
+
 def reprovacoes(dados):
     motivos = list(dados["problemas"])
     testados = sum(contar(dados, estado) for estado in TESTADOS)
     if dados["mutantes"] and not testados:
         motivos.append("zero mutantes testados")
+    else:
+        motivos += [f"zero mutantes testados em {parte}" for parte in partes_sem_teste(dados)]
     if contar(dados, "nao_rodado"):
         motivos.append(f"{contar(dados, 'nao_rodado')} mutantes das linhas mudadas não rodaram")
     if contar(dados, "vivo"):
@@ -142,8 +154,7 @@ def _nota_da_parte(nome, itens, mutantes):
 def _notas_das_partes(dados):
     partes = {}
     for item in dados["arquivos"]:
-        nome = "Python" if Path(item["arquivo"]).suffix in diff.PYTHON else "JS/TS"
-        partes.setdefault(nome, []).append(item)
+        partes.setdefault(_parte(item["arquivo"]), []).append(item)
     if len(partes) < 2:
         return []
     return [_nota_da_parte(nome, itens, dados["mutantes"]) for nome, itens in sorted(partes.items(), reverse=True)]

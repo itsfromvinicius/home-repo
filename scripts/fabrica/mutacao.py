@@ -32,8 +32,7 @@ def _secao(resumo, detalhe):
 
 def _resumo(dados):
     vivos = relatorio.contar(dados, "vivo")
-    sem_teste = dados["mutantes"] and not any(relatorio.contar(dados, estado) for estado in relatorio.TESTADOS)
-    if dados["problemas"] or sem_teste or relatorio.contar(dados, "nao_rodado"):
+    if dados["problemas"] or relatorio.partes_sem_teste(dados) or relatorio.contar(dados, "nao_rodado"):
         return f"**Mutação:** incompleta, {vivos} sobreviventes até onde mediu."
     if vivos:
         return f"**Mutação:** completa, {vivos} sobreviventes sem motivo."
