@@ -85,6 +85,17 @@ class Selecao(Repositorio):
             ["scripts/test_caminho.py", "scripts/test_comando.py", "scripts/test_meio.py", "scripts/test_remendo.py"],
         )
 
+    def test_caminho_em_pasta_com_ponto(self):
+        self.base = self.commit(
+            {
+                ".ferramentas/alvo.py": "",
+                "scripts/test_oculto.py": 'ALVO = "./.ferramentas/alvo.py"\n',
+                "scripts/test_acima.py": 'ALVO = "../.ferramentas/alvo.py"\n',
+            }
+        )
+        resultado = self.calcular({".ferramentas/alvo.py": "VALOR = 1\n"})
+        self.assertEqual(resultado.testes, ["scripts/test_acima.py", "scripts/test_oculto.py"])
+
     def test_carga_dinamica_sem_nome_fixo_entra_sempre(self):
         texto = "import importlib\nimportlib.import_module(NOME)\n"
         self.base = self.commit({"scripts/test_dinamico.py": texto})

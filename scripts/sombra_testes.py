@@ -12,6 +12,7 @@ ESTADOS_COMPLETOS = {"R": "renome", "D": "exclusão", "C": "cópia", "T": "troca
 CONFIGURACAO = {"__init__.py", "__main__.py", "conftest.py", "setup.py", "sitecustomize.py", "usercustomize.py"}
 CARGAS = {"import_module": 0, "__import__": 0, "run_module": 0, "run_path": 0, "spec_from_file_location": 1}
 CAMINHO = re.compile(r"[\w./-]+\.py\b")
+PARA_CIMA = re.compile(r"^(?:(?:\.\.)?/)+")
 PONTUADO = re.compile(r"\bscripts(?:\.\w+)+")
 PARENTESES = re.compile(r"\(([\w.]+)\)")
 
@@ -111,7 +112,7 @@ def _citados(texto, indice):
     modulos, caminhos = indice
     alvos = set()
     for citado in CAMINHO.findall(texto):
-        alvos |= caminhos.get(posixpath.normpath(citado).lstrip("./"), set())
+        alvos |= caminhos.get(PARA_CIMA.sub("", posixpath.normpath(citado)), set())
     for citado in PONTUADO.findall(texto):
         partes = citado.split(".")
         while partes and ".".join(partes) not in modulos:
