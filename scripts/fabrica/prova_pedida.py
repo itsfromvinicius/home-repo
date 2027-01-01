@@ -1,7 +1,7 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import fluxos, laco, rigor, ultima_revisao
+from scripts.fabrica import fluxos, laco, rigor
 from scripts.freios.github_api import ler_pr, ler_prova
 from scripts.freios.registro_da_pr import Pr, com_veredito, falta_da_prova_no_head, grave, veredito_que_reprova
 from scripts.freios.segredo import achar_na_linha
@@ -53,10 +53,6 @@ def checks_vermelhos(checks):
 
 def check_vermelho(cliente, head):
     return bool(checks_vermelhos(cliente.pedir("GET", f"commits/{head}/check-runs?per_page=100")["check_runs"]))
-
-
-def fora_do_teste(nomes):
-    return [nome for nome in nomes if not ultima_revisao.de_teste(nome)]
 
 
 def origem_do_conserto(cliente, numero, dados, inicial):

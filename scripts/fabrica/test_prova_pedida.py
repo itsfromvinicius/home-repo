@@ -338,6 +338,5 @@ class MarcaDaRevisao(unittest.TestCase):
         self.assertEqual("prova=depois\n", self.marca({}, proofAfterMerge=["olhar o run"]))
 
 
-
 if __name__ == "__main__":
     unittest.main()

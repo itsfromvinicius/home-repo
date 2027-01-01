@@ -162,7 +162,8 @@ def registrar(ambiente, registro, provas=""):
 
 def recusar_fora_do_teste(ambiente):
     cliente, numero, head = Cliente(ambiente), ambiente["PR_NUMBER"], ambiente["HEAD_SHA"]
-    fora = prova_pedida.fora_do_teste(mexidos_no_conserto(head, ambiente["LEFT_SHA"]))
+    mexidos = mexidos_no_conserto(head, ambiente["LEFT_SHA"])
+    fora = [nome for nome in mexidos if not ultima_revisao.de_teste(nome)]
     if not fora:
         return False
     dados = ler_pr(cliente, numero)
