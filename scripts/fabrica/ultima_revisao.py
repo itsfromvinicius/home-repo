@@ -33,12 +33,20 @@ def muda_codigo(commit):
     return any(not (nome.lower().endswith((".md", *TESTES_DE_TELA)) or de_teste(nome)) for nome in mexidos(commit))
 
 
-def provados(pasta, ponta):
+def lido(pasta, ponta, campo):
     try:
         dados = json.loads((pasta / NOME).read_text(encoding="utf-8"))
-        return set(dados["provados"]) if dados["ponta"] == ponta else set()
+        return dados[campo] if dados["ponta"] == ponta else None
     except (OSError, ValueError, KeyError, TypeError):
-        return set()
+        return None
+
+
+def provados(pasta, ponta):
+    return set(lido(pasta, ponta, "provados") or ())
+
+
+def provas_medidas(pasta, ponta):
+    return lido(pasta, ponta, "provas") or {}
 
 
 def sem_prova(pasta, inicial, ponta):

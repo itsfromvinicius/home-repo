@@ -68,7 +68,14 @@ flowchart TB
   D -- "vermelho por causa da PR" --> F["implement-pr (Sonnet 5.6)"]:::run
   D -- "verdes" --> E{"Que arquivo muda?"}
   E -- "comum" --> M["Mesclada"]:::ok
-  E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
+  E -- "perigoso, sem prova" --> Q["review escreve o teste e conserta o defeito (Opus 5.6)"]:::run
+  Q --> Z
+  Q -- "não conseguiu" --> R["implement-pr escreve só teste (Sonnet 5.6)"]:::run
+  R --> Z{"Script: falha sem a mudança e passa com ela?"}
+  Z -- "sim: a prova do commit guarda comando e resultados" --> M
+  Z -- "não: volta com a saída, no teto de 2 consertos" --> R
+  Z -- "teto gasto" --> X["agent:blocked com o motivo"]:::stop
+  E -- "perigoso e muda workflow, sem prova" --> Y["agent:blocked: chief registra a prova"]:::stop
   E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
   E -- "perigoso, só falta o sim para adiar a prova" --> N
   N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
@@ -84,7 +91,9 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-Prova que só cabe depois do merge, em arquivo perigoso, pede o sim. Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente, a PR fica com o chief.
+Falta de prova não abre review. Quem revisa escreve o teste na mesma revisão e conserta o defeito que ele revelar. Se não conseguir, o implement-pr tenta, mexendo só em arquivos de teste (`scripts/**/test_*.py`); qualquer outro arquivo não é publicado. Nos dois casos um script mede: o teste falha por asserção sem a mudança e passa com ela (`scripts/fabrica/prova_pedida.py`). O teste entra na suíte de todas as PRs.
+
+Prova que só cabe depois do merge, em arquivo perigoso, pede o sim. Se é só isso que falta, o comentário leva a pergunta e o que ainda falta provar ao dono. Se o mesmo sim também libera uma trava, o comentário diz o que muda nela. Com check de código vermelho ou cancelado, registro incompleto, achado ou prova ausente em PR que muda workflow, a PR fica com o chief; nas outras, a prova ausente vai ao implement-pr.
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
