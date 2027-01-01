@@ -195,6 +195,17 @@ class CombinarNoCelular(NavegadorCase):
     def test_comparacao_cabe_em_390_em_todas_as_telas(self):
         self.caber_do_inicio_a_troca(390, [dict(nome=n, texto=LINK) for n in LONGAS])
 
+    def test_na_comparacao_de_tres_o_nome_comum_fica_inteiro(self):
+        nomes = ("Publicar", "Descartar", "Esperar")
+        self.perguntar(opcoes=[dict(nome=n, texto=LINK) for n in nomes], recomendada=nomes[0], visual=None)
+        tela = self.abrir(390)
+        linhas = tela.evaluate("""() => [...document.querySelectorAll('.opcao .nome')].map((nome) => {
+            const trecho = document.createRange();
+            trecho.selectNodeContents(nome);
+            return trecho.getClientRects().length;
+        })""")
+        self.assertEqual(linhas, [1, 1, 1])
+
     def test_a_rede_que_volta_nao_apaga_o_que_ele_esta_marcando(self):
         ident = self.perguntar(opcoes=TRES, recomendada="Capa azul")
         tela = self.abrir()
