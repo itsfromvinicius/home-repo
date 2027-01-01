@@ -81,10 +81,14 @@ between the ten card fields and that heading.
   truthfully says `Falta provar: nada`, write
   `Entrega: integral <SHA>`. Replace `<SHA>` with the full 40-character
   output of `git rev-parse HEAD`. Recheck after any further commit.
+- Only if **every** issue criterion is built and tested and the one thing left
+  is proof from a real case that you cannot run before the merge, write
+  `Entrega: falta só a prova` and name that proof on the next line. The factory
+  then releases whatever waits for this issue, and the issue stays open.
 - Otherwise, including when in doubt, write `Entrega: parcial` and explain
   on the next line what remains to be done or proved.
 
-Do not copy both examples. The word `parcial` anywhere in the body makes
+Write only one of these. The word `parcial` anywhere in the body makes
 this a reference only, even alongside an integral declaration.
 
 In the card use one of:

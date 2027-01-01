@@ -3,7 +3,7 @@ from itertools import count
 from urllib.parse import quote, unquote
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import estado, porteiro
+from scripts.fabrica import estado, liberacao, porteiro
 
 POR_PAGINA = 100
 ETIQUETA = "fabrica:conserto"
@@ -64,8 +64,9 @@ def iguais(cliente, chave, causa="", *, so_abertos=False):
             yield numero
 
 
-def ja_existe(cliente, chave, causa="", *, so_abertos=False):
-    return next(iguais(cliente, chave, causa, so_abertos=so_abertos), None)
+def a_caminho(cliente, chave, causa=""):
+    abertos = iguais(cliente, chave, causa, so_abertos=True)
+    return [n for n in abertos if not liberacao.so_falta_a_prova(cliente, cliente.pedir("GET", f"issues/{n}"))]
 
 
 def lista(cliente):

@@ -171,7 +171,7 @@ def ja_consertada(contexto, alvo, causa="", contado=""):
     cliente, chave = contexto.cliente, tentativa.achado.chave
     marcas = list(recibo.do_conserto(cliente.todas(f"issues/{parada.numero}/comments")))
     desistidos = {numero for tipo, numero in marcas if tipo == recibo.DESISTIU}
-    achados = [n for n in investigacao.iguais(cliente, chave, causa, so_abertos=True) if n not in desistidos]
+    achados = [n for n in investigacao.a_caminho(cliente, chave, causa) if n not in desistidos]
     if achados:
         espera_conserto.esperar(contexto, alvo, achados[0], contado or "Já há um conserto desta causa.")
         return True
