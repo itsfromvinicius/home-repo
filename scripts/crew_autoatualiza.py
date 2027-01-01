@@ -15,7 +15,7 @@ INTERVALO = 60
 ETIQUETA = "precisa-atualizar"
 EVENTO = "pr_conflito"
 AVISAM = {"conflito", "sem_identidade", "revisada", "com_worker"}
-CAMPOS = "number,headRefName,headRefOid,isCrossRepository,mergeStateStatus"
+CAMPOS = "number,headRefName,headRefOid,isCrossRepository,mergeStateStatus,labels"
 AUTORIA_DO_AMBIENTE = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
 SEM_IDENTIDADE = "o clone não tem user.name e user.email configurados; não empurrei"
 REVISADA = "head com CLEAN registrado; não empurrei, porque head novo invalida a revisão"
@@ -149,6 +149,18 @@ def worker_do_ramo(repo, caminho, ramo):
     return None
 
 
+def em_execucao(caminho, pr):
+    def consultar(argumentos):
+        codigo, saida = gh(caminho, "api", *argumentos)
+        if codigo != 0:
+            raise Fail("gh", saida)
+        return saida
+
+    etiquetas = {item["name"] for item in pr.get("labels") or []}
+    alvo = ("{owner}/{repo}", pr["number"])
+    return crew.module("crew_em_execucao").recusa(alvo, consultar, etiquetas, pr["headRefName"])
+
+
 def cuidar(onde, pr, enviar):
     repo, caminho, base = onde
     try:
@@ -157,7 +169,11 @@ def cuidar(onde, pr, enviar):
     except (Fail, ValueError) as e:
         return "nao_li", [getattr(e, "error", str(e))]
     dono = worker_do_ramo(repo, caminho, pr["headRefName"])
-    return ("com_worker", [dono]) if dono else tentar(caminho, pr, base, enviar)
+    if dono:
+        return "com_worker", [dono]
+    if enviar and (ocupada := em_execucao(caminho, pr)):
+        return "em_execucao", [ocupada]
+    return tentar(caminho, pr, base, enviar)
 
 
 def avisou_o_worker(nome, chave):
@@ -231,7 +247,7 @@ def tratar(onde, enviar, estado):
             continue
         achado = (chave, *cuidar(onde, pr, enviar))
         feito.append(achado)
-        if enviar and achado[1] != "nao_li":
+        if enviar and achado[1] not in ("nao_li", "em_execucao"):
             estado["tentativas"][chave] = alvo
             novos += avisar(onde, pr, achado, estado)
     return feito, novos
@@ -259,6 +275,9 @@ def rodada(agora=None, enviar=True):
         "%s: não li a revisão, não empurrei: %s" % (chave, textos[0])
         for chave, resultado, textos in feito
         if resultado == "nao_li"
+    ]
+    erros += [
+        "%s: não empurrei: %s" % (chave, textos[0]) for chave, resultado, textos in feito if resultado == "em_execucao"
     ]
     if novos:
         crew.emit(EVENTO, "autoatualiza", prs=novos)

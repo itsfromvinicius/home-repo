@@ -1,4 +1,5 @@
 name: Agent Update Branch
+run-name: "agent:update-branch #${{ inputs.pr }}"
 
 on:
   workflow_dispatch:
