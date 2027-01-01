@@ -146,6 +146,10 @@ class NaoTerminou(VoltaCase):
         self.confere("Servidor que se atualiza", SEM_MOTIVO, NAO_PRECISA)
         self.gh.estado_da_pr(pedido, "conflito", "chief", head="c" * 40)
         self.confere("Servidor que se atualiza", SEM_MOTIVO, NAO_PRECISA)
+        for login in ("aaa", "zzz"):
+            self.gh.estado_da_pr(pedido, "conflito", "chief")
+            self.gh.comentarios[pedido][0]["user"] = dict(login=login, id=9)
+            self.confere("Servidor que se atualiza", SEM_MOTIVO, NAO_PRECISA)
         self.gh.parar(12, "needs-a-human")
         self.gh.recibo(12, "conflito com a principal", autor=ESTRANHO)
         self.confere("Painel com o resultado", SEM_MOTIVO, PRECISA)
@@ -191,7 +195,9 @@ class Avisos(VoltaCase):
     def test_falha_avisa_com_a_hora_e_nao_afirma_tudo_pronto(self):
         self.assertNotIn('class="alerta"', self.tudo_pronto())
         corpo = self.falhar()
-        self.assertRegex(corpo, r'class="alerta" role="alert">Não consegui ler o GitHub\. .*\d\d/\d\d às \d\d:\d\d')
+        self.assertRegex(
+            corpo, r'class="alerta" role="alert">Não consegui ler o GitHub\. [^%]*\d\d/\d\d às \d\d:\d\d\.</p>'
+        )
         self.assertNotIn("<h1>Tudo ficou pronto.</h1>", corpo)
         self.assertIn("<h1>Na última leitura, tudo estava pronto.</h1>", corpo)
         self.assertIn("<b>2</b> entregas para testar", corpo)
