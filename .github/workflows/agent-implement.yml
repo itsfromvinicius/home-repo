@@ -223,6 +223,9 @@ jobs:
           name: ticket
           path: /tmp
 
+      - name: Seal the ticket
+        run: sudo install -m 644 /tmp/ticket.md /var/lib/fabrica-pedido.md
+
       - name: Build the ticket
         id: build
         env:

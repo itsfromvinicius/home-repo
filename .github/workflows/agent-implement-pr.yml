@@ -230,6 +230,9 @@ jobs:
           name: spec
           path: /tmp
 
+      - name: Seal the ticket
+        run: sudo install -m 644 /tmp/review-spec.md /var/lib/fabrica-pedido.md
+
       - name: Fix the pull request
         env:
           FABRICA_MEDIDA: ${{ runner.temp }}/contagens.json
