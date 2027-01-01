@@ -4,7 +4,7 @@ import re
 import subprocess
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import entrada, laco, recibo, travas
+from scripts.fabrica import entrada, laco, recibo, rigor, travas
 
 CONSERTO = "agent:implement"
 
@@ -33,8 +33,10 @@ def reprovado_no_codigo(cliente, head):
 
 
 def pedido(cliente, pr, dados, decidido):
-    modo = os.environ.get("FABRICA_DESTRAVA")
-    if modo not in recibo.AGE or decidido not in ("mesclar", "agent:review"):
+    if decidido not in ("mesclar", "agent:review"):
+        return decidido
+    modo = "ligada" if rigor.limpo_da_juncao(dados) else os.environ.get("FABRICA_DESTRAVA")
+    if modo not in recibo.AGE:
         return decidido
     achado = reprovado_no_codigo(cliente, dados["head"])
     if not achado or d.espera_pessoa(dados) or travas.sem_robo(cliente, pr, dados):

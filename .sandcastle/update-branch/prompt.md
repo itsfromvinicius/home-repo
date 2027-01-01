@@ -34,7 +34,10 @@ For each conflicting hunk:
 
 1. **Investigate intent on both sides** before choosing a resolution. Use `git -C pr log -p --follow <ref> -- <path>` on both `origin/{{BASE_REF}}` and `{{BRANCH}}` to see how each side reached this state. Read the commit messages. There is no GitHub credential in this job.
 2. **Pick the resolution that preserves both intents** wherever possible. Where the intents are incompatible, pick the one that best matches the PR's stated goal (in `<pr-view>` above) and note the trade-off in your comment.
-3. **Do not invent new behaviour.** Your job is reconciliation, not feature work. If a sensible resolution requires writing new logic that wasn't on either side, that's a signal to flag uncertainty rather than to be creative.
+3. **Opposite rules** (the two sides require contrary things): decide which kind it is.
+   - **Technical** (how the code or the factory works, nothing a user notices): choose one, keep the files consistent, and explain in the comment which rule won, why, and how to undo it.
+   - **Product** (what users see or do, money, publishing, secrets, permissions, an action that cannot be undone, or the merge rules): do not choose. Leave the files as they are and set `question` to one question with your recommendation, in plain Portuguese.
+4. **Do not invent new behaviour.** Your job is reconciliation, not feature work. If a sensible resolution requires writing new logic that wasn't on either side, that's a signal to flag uncertainty rather than to be creative.
 
 After resolving, check only the affected behavior. If a check uncovers a problem you cannot resolve safely, refuse with the reason.
 

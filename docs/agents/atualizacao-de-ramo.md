@@ -1,0 +1,16 @@
+# Atualização de ramo (`agent:update-branch`)
+
+1. O que não se cruza é juntado pelo git, sem LLM.
+2. Lista em que os dois lados só acrescentaram itens é juntada por script (`scripts/fabrica/juntar_listas.py`), sem LLM. Vale para item de uma linha; regra dos agentes (`AGENTS.md`, skills, `docs/agents/`) e `.github/` ficam de fora.
+3. O resto vai ao Opus. Regras opostas: ele escolhe e explica quando é técnico; quando é de produto, não junta, pergunta e a PR vai a `needs-a-human`.
+
+## Depois de juntar
+
+- Commit anterior com CLEAN: o CLEAN continua valendo, sem review; só os checks decidem. PR que ainda não tinha CLEAN segue para a primeira revisão dela.
+- Arquivo de trava continua pedindo o `Sim do dono` no commit novo.
+- Check de código reprovado vai a `agent:implement`, mesmo com `FABRICA_DESTRAVA` desligada.
+- Conserto de parecer sem achado sempre pede revisão: o código novo ninguém leu.
+
+## Quando não junta
+
+Com `FABRICA_DESTRAVA=ligada`, a PR fica em `agent:in-progress` com recibo e o [diagnóstico](diagnostico-de-falha.md) lê a execução (`scripts/fabrica/atualiza_falha.py`); `agent:blocked` vem do resultado dele ou do prazo. Sem a variável, ou em PR que já é um conserto da Fábrica, vai direto a `agent:blocked`.

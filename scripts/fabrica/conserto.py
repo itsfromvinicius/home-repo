@@ -77,6 +77,12 @@ def falta_no_fecho(posicao, achado, feito):
     return None
 
 
+def sem_achado(registro):
+    if valores_de(textos_do_registro(registro), "Veredito") != ["CLEAN"]:
+        return None
+    return "o parecer deste commit não tinha achado: o código novo do conserto pede revisão"
+
+
 def seguranca_sem_fecho(registro, feito):
     for n, achado in enumerate(ler_registro(registro)[1], 1):
         if de_seguranca(achado) and (feito.segunda or achado.perigo < PEDE_REVISAO):
@@ -157,7 +163,7 @@ def decidir(ambiente):
             dados["registros"], inicial
         )
         feito = Conserto(fechos, commits, medidos, segunda)
-        motivo = falta(registro, feito)
+        motivo = sem_achado(registro) or falta(registro, feito)
         aberta = bool(motivo) and seguranca_sem_fecho(registro, feito)
         motivo = motivo or (None if segunda else ultima_revisao.segunda_pedida(registro))
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])

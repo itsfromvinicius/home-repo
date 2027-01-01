@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 
 const factory = path.resolve(import.meta.dirname, "../..");
+const PRODUCT_QUESTION = "**Pergunta de produto da atualização**";
 
 function tree(action: string, input?: string): string {
   return execFileSync("python3", ["-P", "-m", "scripts.fabrica.atualiza_git", action], {
@@ -33,21 +34,29 @@ async function resolveWithAgent(cwd: string): Promise<string> {
   const result = await runWithExtraction({
     name: `update-branch-pr-${PR_NUMBER}`,
     cwd,
-    agent: claudeAgent("implementation"),
+    agent: claudeAgent("analysis"),
     sandbox: noSandbox(),
     logging: { type: "stdout" },
     promptFile: path.join(import.meta.dirname, "prompt.md"),
     promptArgs: { PR_NUMBER, BRANCH: required("BRANCH"), BASE_REF: required("BASE_REF") },
     output: sandcastle.Output.object({
       tag: "output",
-      schema: z.object({ comment: z.string().min(1), refusal: z.string().min(1).optional() }),
+      schema: z.object({
+        comment: z.string().min(1),
+        refusal: z.string().min(1).optional(),
+        question: z.string().min(1).optional(),
+      }),
     }),
     extractionPrompt: fs.readFileSync(path.join(import.meta.dirname, "extraction.md"), "utf8"),
   });
   if (result.output.refusal) {
     fail(result.output.refusal);
   }
-  return result.output.comment;
+  return withQuestion(result.output);
+}
+
+export function withQuestion({ comment, question }: { comment: string; question?: string }): string {
+  return question ? `${PRODUCT_QUESTION}\n\n${question}\n\n${comment}` : comment;
 }
 
 export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
@@ -56,7 +65,12 @@ export async function updateBranch(resolve = resolveWithAgent): Promise<void> {
   if (!plan) {
     return;
   }
-  write("comment.md", await resolve(plan.pasta_do_agente));
+  const comment = await resolve(plan.pasta_do_agente);
+  write("comment.md", comment);
+  if (comment.startsWith(PRODUCT_QUESTION)) {
+    write("should_push.txt", "false");
+    return;
+  }
   tree("recolher", state);
 }
 

@@ -314,7 +314,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
           GITHUB_TOKEN: ${{ github.token }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
         run: |
+          gh label create 'needs-a-human' --color D93F0B || true
           gh label create 'agent:blocked' --color B60205 || true
           python3 -m scripts.fabrica.atualiza_pr bloqueado
 
