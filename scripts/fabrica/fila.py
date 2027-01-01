@@ -116,7 +116,10 @@ def implementacao_ativa(eventos):
 
 def aguarda_diagnostico(comentarios, eventos):
     nossos = [(campos, item) for item in comentarios for campos, _ in recibo.lidos([item])]
-    if not nossos or unquote(nossos[-1][0][1]) != diagnostico.SEM_COMMIT:
+    if not nossos:
+        return False
+    _, causa, _, travada, _ = nossos[-1][0]
+    if unquote(causa) != diagnostico.SEM_COMMIT and travada != "sim":
         return False
     desde = nossos[-1][1]["created_at"]
     return not any(e["event"] == "labeled" and e["label"]["name"] == ATIVA and e["created_at"] > desde for e in eventos)

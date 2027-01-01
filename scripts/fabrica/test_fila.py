@@ -96,7 +96,7 @@ class Pedidos(unittest.TestCase):
                 self.assertEqual(set(), fila.livres(cliente, [pedido(7), pedido(9)], 0))
 
     def test_issue_a_espera_do_diagnostico_nao_ocupa_vaga(self):
-        marca = "<!-- fabrica:tentativa head= causa={} chave=x travada=nao execucao=5:1 -->"
+        marca = "<!-- fabrica:tentativa head= causa={} chave=x travada={} execucao=5:1 -->"
         trabalho = dict(event="labeled", label={"name": fila.ATIVA}, created_at="2027-01-01T00:00:00Z")
         depois = trabalho | {"created_at": "2027-01-01T02:00:00Z"}
         casos = (
@@ -105,13 +105,16 @@ class Pedidos(unittest.TestCase):
             ("agente%20terminou%20sem%20commit", [trabalho, depois | {"label": {"name": "outra"}}], False),
             ("agente%20terminou%20sem%20commit", [trabalho, depois | {"event": "unlabeled"}], False),
             ("passageira", [trabalho], True),
+            ("passageira travada", [trabalho], False),
+            ("desconhecida travada", [trabalho], False),
+            ("desconhecida travada", [trabalho, depois], True),
             (None, [trabalho], True),
             (None, [trabalho | {"label": {"name": "agent:explore"}}, trabalho], False),
         )
         for causa, eventos, ocupa in casos:
             recibos = []
             if causa:
-                corpo = marca.format(causa)
+                corpo = marca.format(causa.removesuffix(" travada"), "sim" if causa.endswith(" travada") else "nao")
                 recibos = [dict(body=corpo, user={"login": "github-actions[bot]"}, created_at="2027-01-01T01:00:00Z")]
             cliente = mock.Mock()
             cliente.todas.side_effect = lambda rota, e=eventos, r=recibos: e if rota.endswith("events") else r
