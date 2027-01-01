@@ -90,6 +90,7 @@ class Sequencia1518(unittest.TestCase):
         self.sem_prova = [OUTRO]
         self.rodar(left=OUTRO)
         self.assertIn("sem teste que falhe", ultima_revisao.segunda_pedida(self.publicados[0]))
+        self.assertEqual([], ultima_revisao.sem_teste_na_segunda(self.publicados[0]))
         self.publicados, self.sem_prova = [], []
         self.parecer["fixed"] = []
         self.marcadas.append(OUTRO)
@@ -122,10 +123,20 @@ class Sequencia1518(unittest.TestCase):
         self.assertIn("1" * 40, dados["body"])
         self.assertIn(mock.call("pr", "edit", "12", "--add-label", "agent:blocked"), self.gh.call_args_list)
 
-    def consertar(self, publicado):
+    def test_achado_aberto_no_ultimo_conserto_tambem_bloqueia_pelo_codigo_sem_prova(self):
+        self.com_achado()
+        self.marcadas.append(OUTRO)
+        self.sem_prova = ["1" * 40]
+        self.rodar(left=OUTRO)
+        self.assertEqual("", self.consertar(self.publicados[0], "- Achado 1: recusado"))
+        aberto, parada = [dados["body"] for _, dados in self.bloqueios]
+        self.assertIn("o achado 1 foi recusado", aberto)
+        self.assertIn("1" * 40, parada)
+        self.assertIn(mock.call("pr", "edit", "12", "--add-label", "agent:blocked"), self.gh.call_args_list)
+
+    def consertar(self, publicado, resposta=f"- Achado 1: fechado | Commit: {'d' * 40} | Prova: rodei"):
         pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         ponta = "d" * 40
-        resposta = f"- Achado 1: fechado | Commit: {ponta} | Prova: rodei"
         (pasta / "resposta.md").write_text(resposta, encoding="utf-8")
         oficial = dict(rigor_base.oficial(), body=publicado, commit_id=OUTRO)
         dados = {"head": ponta, "registros": corpos_em_ordem([oficial]), "arquivos": ["scripts/x.py"]}
