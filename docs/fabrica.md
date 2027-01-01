@@ -94,7 +94,7 @@ Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. 
 
 ## Quanta máquina cada PR gasta
 
-`python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos.
+`python -m scripts.fabrica medir --desde 2026-12-28 --ate 2026-12-29` (limites inclusivos em UTC; converte horas com fuso, a data sozinha é meia-noite, sem `--ate` vai até agora). Só lê, pelo `gh`; `--json` para comparar antes e depois em dias parecidos. [Por tarefa](fabrica-custo-por-tarefa.md).
 
 - **Por PR mesclada:** todos os trabalhos e minutos do período (main, decisor, atualização de branch e PRs ainda abertas inclusive) divididos pelas PRs que entraram na main nele. A lista por passo separa quem gastou.
 - **Espera:** do trabalho criado até ele começar. Inclui a espera pela vez no grupo de concorrência, não só a falta de máquina. Pulado ou cancelado sem máquina não conta. Trabalhos ainda na fila deixam os percentis provisórios: confira `sem_terminar`.
