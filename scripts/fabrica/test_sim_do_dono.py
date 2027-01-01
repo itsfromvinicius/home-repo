@@ -3,11 +3,12 @@ import unittest
 from unittest import mock
 
 from scripts import crew
-from scripts.fabrica import espera_sim, estado
+from scripts.fabrica import espera_sim, estado, porta, rigor
 from scripts.fabrica import test_espera_sim as espera
 from scripts.fabrica.test_passo import ACHADO, HEAD, VELHO
 from scripts.fabrica.test_rigor import ARMA, Protegida, com_sim, oficial
 from scripts.freios.github_api import sim_herdado
+from scripts.freios.registro_da_pr import grave
 
 crew_sim = crew.module("crew_sim")
 
@@ -107,6 +108,19 @@ class Sim(unittest.TestCase):
         self.recusa("falta um parecer que aprove este commit: nenhum")
         self.api.revisoes = [oficial(head=VELHO)]
         self.recusa("(?s)falta um parecer que aprove este commit: .*head")
+
+    def test_parecer_so_em_comentario_recusa(self):
+        self.esperando()
+        comentario = dict(oficial(), id=99, user={"login": "dono"}, created_at="2027-01-01T00:00:00Z")
+        del comentario["submitted_at"], comentario["commit_id"]
+        self.api.revisoes, self.api.comentarios = [], [comentario]
+        self.recusa("falta um parecer que aprove este commit")
+
+    def test_mudar_o_comando_do_sim_pede_o_sim(self):
+        nome = "scripts/crew_sim.py"
+        self.assertTrue(grave([nome]))
+        self.assertTrue(rigor.trava_da_fabrica(nome))
+        self.assertTrue(any(regra.match(nome) for regra in porta.VETOS.values()))
 
     def test_achado_aberto_recusa_e_mostra_qual(self):
         self.esperando(oficial(achado=ACHADO))

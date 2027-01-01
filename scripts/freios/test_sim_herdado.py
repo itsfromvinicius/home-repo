@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.freios import sim_herdado
+from scripts.freios import github_api, sim_herdado
 from scripts.freios.github_api import corpos_em_ordem, ler_pr
 from scripts.freios.graves import correcao_do_registro
 from scripts.freios.registro_da_pr import (
@@ -114,6 +114,7 @@ class Repositorio(unittest.TestCase):
             lidos = self.com_recado(head, corpo)
             self.assertIsNone(correcao_do_registro(lidos, head))
             self.assertEqual(3, len(lidos))
+            self.assertEqual(sorted(um.quando for um in lidos), [um.quando for um in lidos])
 
     def com_recado(self, head, corpo):
         recado = {"body": corpo, "author_association": "OWNER", "created_at": "2027-01-01T01:00:00Z"}
@@ -161,6 +162,13 @@ class Repositorio(unittest.TestCase):
         self.assertIsNotNone(falta_da_prova_no_head(Pr(prova, head)))
         de_outro = prova.replace(self.assinado, "c" * 40)
         self.assertIsNotNone(falta_da_prova_no_head(Pr(de_outro, head, herdado=dados["herdado"])))
+        da_revisao = {self.assinado: "completa"}
+        ler = mock.Mock(side_effect=lambda _, numero, lidos: da_revisao.get(lidos["head"]))
+        with (
+            mock.patch.dict("os.environ", GITHUB_WORKSPACE=self.pasta),
+            mock.patch.object(github_api, "ler_prova", ler),
+        ):
+            self.assertEqual("completa", ler_pr(cliente, 7)["prova"])
 
 
 if __name__ == "__main__":
