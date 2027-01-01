@@ -54,6 +54,10 @@ class Alvo(NamedTuple):
     eco: object = None
 
 
+def navegadores():
+    return os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
+
+
 def executar(head, fonte, alvo=None):
     teste, origem, eco = alvo or (None, None, None)
     programa = Path(__file__).with_name("executar_caso.py").resolve()
@@ -67,7 +71,12 @@ def executar(head, fonte, alvo=None):
             feito = subprocess.run(
                 [sys.executable, "-I", "-B", str(programa), str(recibo), *([teste] if teste else [])],
                 cwd=destino,
-                env={"PATH": os.environ["PATH"], "HOME": pasta, "TMPDIR": pasta},
+                env={
+                    "PATH": os.environ["PATH"],
+                    "HOME": pasta,
+                    "TMPDIR": pasta,
+                    "PLAYWRIGHT_BROWSERS_PATH": navegadores(),
+                },
                 input=fonte.encode(),
                 stdout=subprocess.DEVNULL,
                 stderr=eco or subprocess.DEVNULL,

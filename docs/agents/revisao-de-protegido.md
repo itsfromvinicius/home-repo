@@ -6,7 +6,7 @@
 - **Resto de `DA_FABRICA`** (lista em `porteiro.py`): revisão independente CLEAN no commit atual. O sim só entra se o revisor escrever `Exige pessoa: sim`.
 
 - O parecer vale mesmo quando o revisor consertou, também em arquivo grave ou de `DA_FABRICA` (regra do dono, de 01/01). Os commits dele saem no registro.
-- A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele, ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
+- A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele (em tela, também `.test.cjs`, `.test.mjs` ou `.test.ts` que a suíte já roda, ou teste de navegador; `prova_de_tela.py`), ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
 - `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, continua recusado só o fluxo que roda num ramo e pede permissão de escrita.
 - São protegidos (pedem o caminho rigoroso): tudo fora de `scripts/` e `docs/`, instruções, freios, mutação e `docs/agents/` (salvo imagem).
 

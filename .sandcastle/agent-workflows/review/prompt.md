@@ -110,6 +110,12 @@ Write in the verdict, alone on its line:
 
     - Prova: Teste: scripts.fabrica.test_x.Classe.test_caso
 
+A screen change (JS, TS, HTML or CSS) is proved the same way, by a test file the suite already
+runs: `.sandcastle/agent-workflows/**/*.test.ts`, or a `.test.cjs`/`.test.mjs` under `scripts/` that
+a `test_*.py` runs with `node --test`. A browser test in `scripts/**/test_*.py` counts too, and is the
+way to prove a CSS-only change: measure it in the real browser and assert with an `assert` method (a
+timeout is not an assertion, a skip does not count). For a JS or TS test file the line is its path:
+`- Prova: Teste: .sandcastle/agent-workflows/review/diff-lines.test.ts`.
 A script runs it: it must fail by assertion (not by import error or skip) on the
 merge base with `{{BASE_REF}}` and pass on your last commit. Commit a new test and
 list that commit in `fixed`, with the Danger of the defect it revealed, or 1 when it

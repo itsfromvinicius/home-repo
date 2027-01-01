@@ -444,7 +444,7 @@ jobs:
           name: delivery
           path: /tmp/delivery
       - id: medir
-        run: python3 -m scripts.fabrica.conserto medir
+        run: bash scripts/fabrica/medir.sh
 
   decidir:
     needs: [liberar, publish, provar]
