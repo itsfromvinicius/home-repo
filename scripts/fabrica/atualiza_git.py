@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from scripts.fabrica.entrega import github_diferente
+from scripts.fabrica.porteiro import caminho_seguro
 
 
 class Recusa(RuntimeError):
@@ -232,7 +233,7 @@ def preparar_merge(head, base, mensagem):
 
 
 def citar(caminhos):
-    return ", ".join(f"`{caminho}`" for caminho in caminhos)
+    return ", ".join(f"`{caminho_seguro(caminho)}`" for caminho in caminhos)
 
 
 def entregar(comentario, empurrar_merge):

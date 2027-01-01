@@ -79,6 +79,12 @@ class FluxoNaPr(AtualizaLocal):
         with self.assertRaisesRegex(arvore.Recusa, motivo):
             arvore.conferir(head, base, self.resolver(head, base, [FLUXO]))
 
+    def test_nome_do_arquivo_em_conflito_sai_limpo_no_motivo(self):
+        estranho = ".github/workflows/a\n`b`.yml"
+        head = self.abrir(1, estranho, estado="DIRTY")
+        _, manual = arvore.prever(head, self.principal(estranho))
+        self.assertEqual(manual, "`.github/workflows/a__b_.yml`")
+
     def test_pasta_vizinha_de_github_segue_para_o_agente(self):
         vizinha = ".github-modelos/a.yml"
         head = self.abrir(1, vizinha, estado="DIRTY")
