@@ -66,7 +66,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 - Em qualquer PR, declare `Door: two-way` ou `Door: one-way` uma única vez. `one-way` ou `Exige pessoa: sim` requer `Sim do dono` na revisão oficial do head atual. `agent:blocked`, `needs-a-human` e FINDINGS do head continuam barrando. O Registro roda de novo com mudança de corpo, etiqueta ou revisão. Um verde pede reexecução de vermelhos anteriores do mesmo head, sem substituir falha por sucesso à mão.
 - No caso comum, o Registro não exige formulário completo nem parecer. Para mesclar, o laço exige revisão. Com FINDINGS, há [até dois consertos na mesma PR](agents/conserto-na-pr.md).
 - No grave, o Registro exige também CLEAN e prova completa no SHA atual, independentemente da atenção indicada. Adiar a prova requer o sim registrado no mesmo SHA. Trava da Fábrica espera o sim do dono na mescla.
-- Para registrar o sim no parecer oficial, o chief usa `python -m scripts.freios.registrar_na_pr revisao` com os argumentos usuais da PR e do head, mais `--exige-pessoa sim --sim-do-dono "palavras do dono" --publicar`. Não vale em comentário de issue, corpo, etiqueta ou outro SHA. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
+- Para registrar o sim no parecer oficial, o chief usa `python3 scripts/crew.py sim <PR> "palavras do dono"` ([detalhes](agents/revisao-de-protegido.md)). Não vale em comentário de issue, corpo, etiqueta ou commit com conteúdo novo. O registro documenta o sim, não autentica a pessoa: a conta é compartilhada com a automação.
 - A implementação não começa de novo se a issue tiver execução ativa marcada ou PR aberta da Fábrica, inclusive a alternativa do revisor. A marca órfã não impede uma nova tentativa. A entrega usa `Refs`; só `Entrega: integral <SHA completo do commit entregue>` permite `Closes`.
 
 ## Etapa pedida
@@ -165,7 +165,7 @@ Veja como [autorizar etapas livres](agents/passo-do-mapa.md) com `agent:map`. O 
 - `Door: one-way` espera o dono. Ressalva na linha do two-way (mas, exceto, embora, não desfaz, irreversível, but, except, unless, stay sem como reverter, difícil reverter e outras de `RESSALVA`) também. A lista de ressalvas só escolhe quem responde: frase que ela não conhece também não passa, porque está fora da lista fechada. "one-way" ou "sem volta" em outra linha do corpo contradiz o two-way: a Fábrica pede a correção ao autor.
 - Contam só as linhas que aparecem como texto: comentário HTML, citação, cerca e bloco de código com 4 espaços não contam.
 - Vetos, por nome de arquivo e não por palavra:
-  - trava: `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/`, as extensões `crew-trava` (com `lib/chief-trava.ts`, onde está a regra dela) e `crew-aprovacao`, e `scripts/crew_mesclar.py`;
+  - trava: `.github/`, `.sandcastle/`, `.githooks/`, `scripts/fabrica/`, `scripts/freios/`, as extensões `crew-trava` (com `lib/chief-trava.ts`, onde está a regra dela) e `crew-aprovacao`, `scripts/crew_mesclar.py` e `scripts/crew_sim.py`;
   - publica ou apaga na conta do dono: só os arquivos de `PUBLICAM`, que fazem a chamada;
   - segredo e login: só os de `GUARDAM_SEGREDO`, que leem ou gravam o segredo, e `.env`;
   - licença; link simbólico e submódulo; lista de mudanças cortada; repositório fora de `NAO_PUBLICAM_DA_MAIN`.

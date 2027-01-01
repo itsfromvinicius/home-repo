@@ -70,13 +70,20 @@ flowchart TB
   E -- "comum" --> M["Mesclada"]:::ok
   E -- "perigoso, sem prova" --> R["Volta à review para provar (Opus 5.6)"]:::run
   E -- "trava, workflow, configuração ou instrução dos agentes, sem o sim" --> N["needs-a-human"]:::dono
-  N -- "sim" --> M
+  N -- "o dono diz sim" --> S["crew.py sim grava o Sim do dono no registro deste commit"]:::dono
+  S --> T["A Fábrica retira a etiqueta"]:::ok
+  T --> G{"Checks verdes?"}
+  G -- "sim" --> M
+  G -- "ainda não" --> W["Espera os checks"]:::wait
+  W --> G
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
 ## 2. Quando uma execução falha
 

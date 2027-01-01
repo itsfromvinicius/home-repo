@@ -17,6 +17,7 @@ from scripts.freios.cartao_da_pr import CAMPOS as CAMPOS
 from scripts.freios.cartao_da_pr import TITULO as TITULO
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
+from scripts.freios.graves import correcao_do_registro as correcao_do_registro
 from scripts.freios.graves import grave, sim_registrado, veto
 from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS, da_fabrica as da_fabrica
 from scripts.freios.registro_texto import (
@@ -92,6 +93,7 @@ class Pr:
     cartao_desde: Optional[str] = None
     etiquetas: set = field(default_factory=set)
     prova: Optional[str] = None
+    herdado: Optional[str] = None
 
 
 @dataclass
@@ -291,7 +293,8 @@ def prova_depois_de_entrar(corpo):
 
 
 def falta_da_prova_no_head(pr):
-    return None if pr.prova else falta_da_prova(pr.corpo, pr.head)
+    falta = None if pr.prova else falta_da_prova(pr.corpo, pr.head)
+    return falta if falta and (not pr.herdado or falta_da_prova(pr.corpo, pr.herdado)) else None
 
 
 def falta_da_prova(corpo, head):

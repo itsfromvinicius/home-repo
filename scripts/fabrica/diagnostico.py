@@ -422,7 +422,8 @@ def falta_para_mesclar(cliente, pr, dados):
     if not pronta_menos_o_registro(cliente, dados):
         return None
     corpo, head = dados["corpo"], dados["head"]
-    if grave(dados["arquivos"]) and (falta := falta_da_prova_no_head(Pr(corpo, head, prova=dados.get("prova")))):
+    proposta = Pr(corpo, head, prova=dados.get("prova"), herdado=dados.get("herdado"))
+    if grave(dados["arquivos"]) and (falta := falta_da_prova_no_head(proposta)):
         return Diagnostico(SEM_REGISTRO, "falta-prova", falta)
     if falta_o_sim(dados):
         return Diagnostico(SEM_SIM, "sim-do-dono", o_que_nao_foi_provado(corpo))
