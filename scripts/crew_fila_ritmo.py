@@ -1,4 +1,5 @@
 import contextlib
+import json
 import os
 import signal
 import subprocess
@@ -18,6 +19,28 @@ def registro():
 
 def dizer(erro):
     crew.module("crew_vigia").avisar_erro("fila", erro)
+
+
+def ocupada():
+    return os.path.join(crew.STATE, "_fila-ocupada.json")
+
+
+def trava_livre():
+    with contextlib.suppress(FileNotFoundError, PermissionError):
+        os.remove(ocupada())
+
+
+def trava_ocupada():
+    agora = crew.time.time()
+    with crew.module("crew_fila").trancar(ocupada(), "fila", "o aviso da rodada presa está trancado"):
+        visto = crew.file_state(ocupada())
+        desde = visto.get("desde", agora)
+        avisar = not visto.get("avisada") and agora - desde >= LIMITE_SEGUNDOS
+        if avisar:
+            texto = "a rodada da Fila está presa há %d min em outro processo e nada abre; encerre quem segura %s"
+            trava = crew.posix(os.path.join(crew.STATE, "_fila-rodada.lock"))
+            crew.emit("fila_falha", "fila", texto=texto % ((agora - desde) // 60, trava))
+        crew.write_text(ocupada(), json.dumps(dict(desde=desde, avisada=avisar or visto.get("avisada", False))))
 
 
 def estourar():

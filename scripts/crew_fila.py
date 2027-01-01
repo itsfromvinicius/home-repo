@@ -395,6 +395,8 @@ def rodada(leve=False):
     with crew.module("crew_fila_abrir").vez() as livre:
         if livre:
             andar(leve)
+        else:
+            crew.module("crew_fila_ritmo").trava_ocupada()
 
 
 def andar(leve=False):

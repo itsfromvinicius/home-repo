@@ -13,31 +13,56 @@ except ImportError:
 
 ESPERA_MS = 15000
 NAVEGADORES = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
-CAMPO_DA_CONVERSA = "document.body.insertAdjacentHTML('beforeend', '<div class=\"cv-casa\"><textarea id=\"fala\"></textarea></div>')"
+MOTIVO_COM_LINK = "Veja https://github.com/itsfromvinicius/home-repo/issues/1222#issuecomment-8211201015"
+PERGUNTA_LONGA = "O que fazer com a issue que precisa de conversa?"
+MEDIR_OPCOES = """() => ({
+    pagina: document.documentElement.scrollWidth,
+    topo: document.querySelector('.opcoes').getBoundingClientRect().top,
+    ferramentas: document.querySelector('.ferramentas')?.getBoundingClientRect().bottom ?? 0,
+    botoes: [...document.querySelectorAll('.opcao')].map((botao) => {
+        const caixa = botao.getBoundingClientRect();
+        return {
+            esquerda: caixa.left,
+            direita: caixa.right,
+            largura_visivel: botao.clientWidth,
+            largura_do_conteudo: botao.scrollWidth,
+        };
+    }),
+})"""
+CAMPO_DA_CONVERSA = (
+    "document.body.insertAdjacentHTML('beforeend', '<div class=\"cv-casa\"><textarea id=\"fala\"></textarea></div>')"
+)
 
 
 @unittest.skipUnless(sync_playwright and os.path.isdir(NAVEGADORES), "playwright não está instalado")
-class TeclasDuranteATroca(DecisoesCase):
+class NavegadorCase(DecisoesCase):
+    motor = "chromium"
+
     def setUp(self):
         super().setUp()
         with socket.socket() as livre:
             livre.bind(("127.0.0.1", 0))
             porta = livre.getsockname()[1]
-        casa = "http://127.0.0.1:%d" % porta
-        servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [casa])
+        self.casa = "http://127.0.0.1:%d" % porta
+        servidor = self.crew.module("crew_decisoes_servidor").montar(porta, [self.casa])
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
-        self.primeira, self.segunda = self.perguntar("Primeira?"), self.perguntar("Segunda?")
         ambiente = mock.patch.dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=NAVEGADORES)
         ambiente.start()
         self.addCleanup(ambiente.stop)
-        motor = sync_playwright().start()
-        self.addCleanup(motor.stop)
-        navegador = motor.chromium.launch()
-        self.addCleanup(navegador.close)
-        self.tela = navegador.new_page(viewport=dict(width=1280, height=800))
-        self.tela.goto(casa)
+        playwright = sync_playwright().start()
+        self.addCleanup(playwright.stop)
+        self.navegador = getattr(playwright, self.motor).launch()
+        self.addCleanup(self.navegador.close)
+
+
+class TeclasDuranteATroca(NavegadorCase):
+    def setUp(self):
+        super().setUp()
+        self.primeira, self.segunda = self.perguntar("Primeira?"), self.perguntar("Segunda?")
+        self.tela = self.navegador.new_page(viewport=dict(width=1280, height=800))
+        self.tela.goto(self.casa)
         self.tela.get_by_role("heading", name="Primeira?").wait_for(timeout=ESPERA_MS)
         self.tela.wait_for_timeout(500)
 
@@ -71,7 +96,10 @@ class TeclasDuranteATroca(DecisoesCase):
         self.tela.evaluate("document.activeElement.blur()")
         self.tela.keyboard.type("a12")
         self.tela.wait_for_timeout(500)
-        self.assertEqual((self.tela.locator("#nota").is_visible(), self.tela.get_attribute("#anotar", "aria-pressed")), (True, "true"))
+        self.assertEqual(
+            (self.tela.locator("#nota").is_visible(), self.tela.get_attribute("#anotar", "aria-pressed")),
+            (True, "true"),
+        )
         self.assertEqual(self.crew.decisions()[self.primeira]["status"], "open")
 
     def test_a_resposta_escrita_nao_vai_para_a_pergunta_seguinte(self):
@@ -104,6 +132,53 @@ class TeclasDuranteATroca(DecisoesCase):
         self.assertEqual(self.tela.get_attribute("#anotar", "aria-pressed"), "false")
         self.tela.keyboard.press("a")
         self.assertEqual(self.tela.get_attribute("#anotar", "aria-pressed"), "true")
+
+
+class LinkCompridoNoMotivo(NavegadorCase):
+    motor = "webkit"
+
+    def conferir_larguras(self, pergunta="Seguimos?"):
+        for largura, altura, celular in ((320, 640, True), (390, 844, True), (1366, 768, False)):
+            with self.subTest(largura=largura):
+                tela = self.navegador.new_page(
+                    viewport=dict(width=largura, height=altura), is_mobile=celular, has_touch=celular
+                )
+                tela.goto(self.casa)
+                tela.get_by_role("heading", name=pergunta).wait_for(timeout=ESPERA_MS)
+                tela.evaluate("document.fonts.ready")
+                medidas = tela.evaluate(MEDIR_OPCOES)
+                self.assertLessEqual(medidas["pagina"], largura)
+                self.assertLessEqual(medidas["ferramentas"], medidas["topo"])
+                self.assertEqual(len(medidas["botoes"]), 2)
+                for botao in medidas["botoes"]:
+                    self.assertGreaterEqual(botao["esquerda"], 0)
+                    self.assertLessEqual(botao["direita"], largura)
+                    self.assertLessEqual(botao["largura_do_conteudo"], botao["largura_visivel"])
+                tela.close()
+
+    def test_a_pagina_cabe_na_tela_e_os_botoes_ficam_inteiros(self):
+        self.perguntar(motivo=MOTIVO_COM_LINK)
+        self.conferir_larguras()
+
+    def test_comparando_textos_os_botoes_lado_a_lado_ficam_inteiros(self):
+        opcoes = [dict(nome="Sim", texto="Segue agora."), dict(nome="Não", texto="Fica parada.")]
+        cheia = dict(trava="a montagem do vídeo", se_errar="Dá para trocar a resposta depois, sem perder nada.")
+        self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None, **cheia)
+        self.conferir_larguras(PERGUNTA_LONGA)
+
+    def test_comparando_textos_longos_a_pagina_nao_rola_e_o_topo_nao_encolhe(self):
+        opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]
+        self.perguntar(PERGUNTA_LONGA, opcoes=opcoes, visual=None)
+        tela = self.navegador.new_page(viewport=dict(width=320, height=640), is_mobile=True, has_touch=True)
+        tela.goto(self.casa)
+        tela.get_by_role("heading", name=PERGUNTA_LONGA).wait_for(timeout=ESPERA_MS)
+        tela.evaluate("document.fonts.ready")
+        self.assertLessEqual(tela.evaluate("document.documentElement.scrollHeight"), 640)
+        altura = tela.evaluate("""() => {
+            document.querySelector('#anotar').style.height = '200px';
+            return document.querySelector('header').getBoundingClientRect().height;
+        }""")
+        self.assertGreaterEqual(altura, 200)
 
 
 if __name__ == "__main__":

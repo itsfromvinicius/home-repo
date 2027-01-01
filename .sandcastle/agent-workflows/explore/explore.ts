@@ -1,14 +1,15 @@
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import { claudeAgent, idleTimeoutSeconds, writeJson } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
-import { explorePlanSchema } from "./plan-schema";
-import { researchPlanSchema } from "./research-schema";
+import { stageConfig } from "./stages";
 import { signals } from "./tools";
 
-const options = { agent: claudeAgent("analysis") };
+const selecting = (process.env.ETAPA ?? "agent:explore") === "agent:explore";
+const options = { agent: claudeAgent(selecting ? "selection" : "analysis") };
 const agent = options.agent;
 const number = process.env.EXPLORE_NUMBER;
 if (number && process.send) {
@@ -19,16 +20,18 @@ if (number && process.send) {
   };
 }
 
-const research = process.env.ETAPA === "agent:research";
-const schema = research ? researchPlanSchema : explorePlanSchema;
+const { schema, prompt, skills: guides } = stageConfig();
+const skills = guides.map((file) =>
+  readFileSync(path.join(import.meta.dirname, "../../../.agents/skills", file), "utf8"),
+);
 const result = await runWithExtraction({
-  name: research ? "research" : "explore",
+  name: (process.env.ETAPA ?? "agent:explore").split(":")[1],
   agent,
-  promptArgs: { NUMBER: number! },
+  promptArgs: { NUMBER: number!, SKILLS: skills.join("\n\n") },
   idleTimeoutSeconds,
   sandbox: noSandbox(),
   logging: { type: "stdout" },
-  promptFile: path.join(import.meta.dirname, research ? "../research" : ".", "prompt.md"),
+  promptFile: path.join(import.meta.dirname, "..", prompt),
   output: sandcastle.Output.object({ tag: "plan", schema }),
   extractionPrompt: extractionPrompt("plan", schema),
 });

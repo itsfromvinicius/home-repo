@@ -34,6 +34,7 @@ SEM_SIM = "aprovação do dono pendente"
 DESCONHECIDA = "desconhecida"
 SEM_COMMIT = "agente terminou sem commit"
 TEMPO = "tempo esgotado"
+MORTO = "processo morto à força"
 NAO_GRAVADO = "trabalho não gravado"
 CANCELADA = "execução cancelada"
 
@@ -50,6 +51,7 @@ DESTINOS = {
     DESCONHECIDA: "parar e avisar o chief com o log",
     SEM_COMMIT: "pedir o diagnóstico a um agente que só lê",
     TEMPO: "repetir uma vez; se voltar, chief",
+    MORTO: "repetir uma vez; se voltar, chief conferir memória e tempo",
     NAO_GRAVADO: "repetir uma vez; se voltar, chief",
     CANCELADA: "não repetir; o chief confere quem ou o que cancelou",
 }
@@ -135,10 +137,10 @@ def interrompida(execucao, textos):
     for causa, chave, padrao in AVISOS_DO_GITHUB:
         if prova := achar(execucao.avisos, padrao):
             return Diagnostico(causa, chave, prova)
-    for codigo, chave in ((124, "prazo-do-agente"), (137, "morto-a-forca")):
+    for codigo, causa, chave in ((124, TEMPO, "prazo-do-agente"), (137, MORTO, "morto-a-forca")):
         fim = rf"^##\[error\]Process completed with exit\scode\s{codigo}\b"
         if execucao.passos & DO_AGENTE and (prova := achar(textos, fim)):
-            return Diagnostico(TEMPO, chave, prova)
+            return Diagnostico(causa, chave, prova)
     if execucao.passos & CONFEREM_O_COMMIT and (
         prova := achar(textos, r"^##\[error\]The (agent|review) left uncommitted changes")
     ):
@@ -424,11 +426,15 @@ def pedido_no_corpo(dados):
         return "o corpo da PR diz Exige pessoa: sim"
 
 
-def espera_pessoa(dados):
+def espera_pessoa(dados, cliente=None, pr=None):
     if paradas.PESSOA in dados["etiquetas"]:
         return "a PR está com needs-a-human"
     registros, head, nomes = dados["registros"], dados["head"], dados.get("arquivos", ())
-    return laco.pergunta(dados) or pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
+    if pergunta := laco.pergunta(dados):
+        return pergunta
+    if cliente and travas.conserta_antes_do_sim(cliente, pr, dados):
+        return None
+    return pedido_no_corpo(dados) or rigor.pede_pessoa(registros, head, nomes)
 
 
 def parada_conhecida(cliente, pr, dados):
@@ -444,7 +450,7 @@ def parada_conhecida(cliente, pr, dados):
 def diagnosticar_parada(cliente, numero):
     pr, dados = cliente.pedir("GET", f"pulls/{numero}"), ler_pr(cliente, numero)
     achado = parada_conhecida(cliente, pr, dados)
-    if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados)):
+    if achado.causa != SEM_SIM and (pedido := espera_pessoa(dados, cliente, pr)):
         return Diagnostico(DECISAO, "pergunta-na-pr", pedido)
     return achado
 

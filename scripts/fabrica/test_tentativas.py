@@ -29,6 +29,13 @@ class Limites(unittest.TestCase):
                 novas = [tentativa(causa, chave=str(n), head=str(n)) for n in range(limite + 2)]
                 self.assertEqual([False] * limite + [True, True], anotadas(*novas))
 
+    def test_tempo_esgotado_e_processo_morto_dividem_a_mesma_tentativa(self):
+        tempo, morto = (d.TEMPO, "prazo-do-agente"), (d.MORTO, "morto-a-forca")
+        for antes, depois in ((tempo, morto), (morto, tempo)):
+            for head in ("aaa", "bbb"):
+                with self.subTest(antes=antes[0], head=head):
+                    self.assertEqual([False, True], anotadas(tentativa(*antes), tentativa(*depois, head=head)))
+
     def test_outra_pr_tem_a_propria_conta(self):
         self.assertEqual([False, False], anotadas(tentativa(), tentativa(pr="ramo-b")))
 

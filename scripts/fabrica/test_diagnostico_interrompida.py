@@ -33,11 +33,15 @@ class Interrompida(unittest.TestCase):
     def test_prazo_do_job_e_do_agente_viram_tempo_esgotado(self):
         self.assertEqual((d.TEMPO, "prazo-do-job"), cancelada("The operation was canceled.", PRAZO)[:2])
         for passo in ("Build the ticket", "Fix the pull request", d.REVISAO, "Explore"):
-            for codigo, chave in ((124, "prazo-do-agente"), (137, "morto-a-forca")):
-                with self.subTest(passo=passo, codigo=codigo):
-                    fim = FIM_DO_PASSO.format(codigo)
-                    achado = diagnosticar("FAILED (failures=1)", fim, passo=passo)
-                    self.assertEqual((d.TEMPO, chave), achado)
+            with self.subTest(passo=passo):
+                achado = diagnosticar("FAILED (failures=1)", FIM_DO_PASSO.format(124), passo=passo)
+                self.assertEqual((d.TEMPO, "prazo-do-agente"), achado)
+
+    def test_codigo_137_e_processo_morto_e_nao_tempo_esgotado(self):
+        for passo in sorted(d.DO_AGENTE):
+            with self.subTest(passo=passo):
+                achado = diagnosticar("FAILED (failures=1)", FIM_DO_PASSO.format(137), passo=passo)
+                self.assertEqual(("processo morto à força", "morto-a-forca"), achado)
 
     def test_outro_codigo_ou_outro_passo_nao_e_tempo_esgotado(self):
         for codigo, passo in ((1, "Build the ticket"), (1240, "Build the ticket"), (124, "Install the tools")):

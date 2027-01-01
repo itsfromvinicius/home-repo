@@ -1,5 +1,7 @@
 # Home Repo
 
+Sem a ferramenta Skill, “Call the Skill tool with X” significa ler .agents/skills/X/SKILL.md e seguir as instruções.
+
 Distinga sugestões de exigências. Ao delegar ou retomar, preserve o resultado, os limites e a prova pelo link existente.
 
 Na primeira mensagem de cada sessão, rode `python scripts/crew.py mesa` e resuma ao usuário onde paramos: decisões pendentes, o que roda e o que travou.

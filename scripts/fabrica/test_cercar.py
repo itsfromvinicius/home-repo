@@ -44,6 +44,17 @@ class Cercar(unittest.TestCase):
         self.assertIs(True, config["allowManagedPermissionRulesOnly"])
         self.assertEqual(modelo()["env"], config["env"])
 
+    def test_conserto_de_pr_so_tem_os_fluxos_negados(self):
+        for valor, fechadas in (("sim", cercar.SO_FLUXOS), ("", cercar.FORA_DO_ALCANCE)):
+            with self.subTest(valor):
+                regras = cercar.cercar(modelo(), [str(self.raiz)], {"CONSERTO_DE_PR": valor})["permissions"]["deny"]
+                negadas = [regra for regra in regras if regra.startswith("Edit")]
+                self.assertEqual([f"Edit(//**/{pasta}**)" for pasta in fechadas], negadas)
+
+    def test_so_o_conserto_de_pr_abre_as_pastas(self):
+        abertos = [f.name for f in FLUXOS.glob("*.yml") if "CONSERTO_DE_PR" in f.read_text(encoding="utf-8")]
+        self.assertEqual(["agent-implement-pr.yml"], abertos)
+
     def test_link_simbolico_vale_pelo_destino(self):
         (self.raiz / "real").mkdir()
         (self.raiz / "atalho").symlink_to(self.raiz / "real")

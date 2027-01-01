@@ -51,6 +51,7 @@ class SobrasDoAgente(unittest.TestCase):
         self.git("init", "-q")
         self.commit()
         self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
 
     def git(self, *args):
         comando = ["git", "-c", "user.name=a", "-c", "user.email=a@b.invalid", "-c", "core.hooksPath=/dev/null", *args]
@@ -156,6 +157,25 @@ class SobrasDoAgente(unittest.TestCase):
                 self.assertTrue((self.repo / VELHO).is_symlink())
                 self.assertTrue(alvo.exists())
 
+    def test_instrucao_apagada_antes_da_revisao_nao_derruba_o_registro(self):
+        self.escrever("AGENTS.md", "regras\n")
+        (self.repo / ".claude/skills").mkdir(parents=True)
+        (self.repo / ".claude/skills/x").symlink_to("../../AGENTS.md")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        nomes = ("AGENTS.md", ".claude/skills/x")
+        self.git("rm", "-q", "--cached", *nomes)
+        self.git("commit", "-qm", "apaga as instruções")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        (self.repo / ".git/info/exclude").write_text("/AGENTS.md\n/.claude/skills/x\n", encoding="utf-8")
+        feito = self.rodar("review")
+        self.assertEqual(0, feito.returncode, feito.stdout + feito.stderr)
+        self.assertEqual([], [nome for nome in nomes if os.path.lexists(self.repo / nome)])
+        self.escrever("AGENTS.md", "mudado\n")
+        feito = self.rodar("review")
+        self.assertEqual(1, feito.returncode)
+        self.assertIn("escondidos", feito.stdout + feito.stderr)
+
     def limpar(self):
         with contextlib.chdir(self.repo):
             sobras.limpar(self.base)
@@ -231,6 +251,28 @@ class SobrasDoAgente(unittest.TestCase):
                 self.escrever(VELHO, texto)
                 self.limpar()
                 self.assertTrue((self.repo / VELHO).exists())
+
+    def test_link_que_o_robo_mudou_fica(self):
+        atalho = self.repo / "scripts/atalho"
+        atalho.symlink_to("velho.py")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "atalho")
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.git("rm", "-q", "--cached", "scripts/atalho")
+        self.git("commit", "-qm", "tira")
+        for destino in ("aaa.py", "zzz.py"):
+            with self.subTest(destino):
+                atalho.unlink()
+                atalho.symlink_to(destino)
+                self.limpar()
+                self.assertTrue(atalho.is_symlink())
+
+    def test_pasta_trocada_por_link_que_ordena_antes_ou_depois(self):
+        for destino in ("aaa", "zzz"):
+            with self.subTest(destino), contextlib.chdir(self.repo):
+                (self.repo / destino).mkdir()
+                (self.repo / f"m-{destino}").symlink_to(destino)
+                self.assertTrue(sobras.passa_por_link_simbolico(f"m-{destino}/x.py"))
 
     def test_link_para_destino_que_ordena_depois_nao_e_seguido(self):
         self.apagar()

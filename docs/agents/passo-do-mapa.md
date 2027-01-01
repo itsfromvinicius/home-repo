@@ -1,15 +1,12 @@
-# Passo do mapa (em sombra, nada usa ainda)
+# Autorizar um mapa
 
-`scripts/fabrica/passo_do_mapa.py` diz o próximo passo de cada ticket de um mapa do wayfinder: `esperar`, `pesquisar`, `prototipar`, `executar` ou `dono` (entregar a pergunta). Pesquisa com recibo sai como `encerrar`, sem voto nem PR. Não chama modelo, não lê a rede, não grava e não fica esperando.
+Desligado por padrão. Com `FABRICA_AGENTES=ligada` e `FABRICA_MAPA=ligada`, ponha a etiqueta `agent:map` em um mapa aberto com `wayfinder:map`. Vale tanto para mapa novo quanto antigo. Retire `agent:map` para impedir novos passos. Isso não cancela uma etapa já pedida.
 
-- Quem chama entrega o mapa pronto, os tickets, a fronteira já calculada, os recibos e as chaves já vistas.
-- A etapa pedida vem em campo próprio. Sem ela, ou contra a etiqueta `wayfinder:*`, não age. `executar` pede autorização registrada.
-- O recibo vale para um mapa, um ticket e o conteúdo exato (`versao_de`). Issue fechada não vale: cada bloqueador precisa do seu.
-- Limite: se o conteúdo mudar e voltar ao texto antigo, o recibo antigo volta a valer e a chave já vista não repete o passo.
+A cada dez minutos, o job `etapas` de `agent-promote-queued` usa a mesma trava `fabrica-reserva-etapa` da admissão e da retomada por cota. `FABRICA_MAPA_VAGAS` limita as reservas no repositório inteiro (padrão 2). Cada issue aberta com um pedido de [etapa](../fabrica-pesquisa.md) ou `agent:in-progress` ocupa uma vaga, mesmo fora de mapas. Sem vaga, a rodada não pede etapa nova, mas continua fechando o que foi entregue e avisando o dono. A admissão das etapas continua responsável por `FABRICA_TETO` e cota.
 
-Pedido menor, sem mapa: [entrevista](entrevista.md).
+- Só filhas nativas do mesmo repositório, abertas, com uma única etapa e bloqueios concluídos. `wayfinder:task` nunca é despachada pelo mapa.
+- Pesquisa recebe `agent:research`; protótipo, `agent:prototype`; medição, `agent:benchmark`. A própria etiqueta reserva a vaga. Atribuição, bloqueio, pedido anterior, ramo `etapa/N` ou entrega impedem redisparo, mesmo após edição. Se o evento se perder, o dono ou o Chief confere a execução e o ramo antes de repetir manualmente.
+- Na pesquisa e na medição, o comentário no formato de `etapa.resposta` precisa vir da conta de `FACTORY_PAT`. O ciclo registra resumo e link em `## Decisions so far` e só então fecha a filha. A entrega também faz isso sem ciclo ativo. Se o link já existe na seção, não repete o registro. Se a versão mudou desde a leitura, a seção não é única ou a filha foi reaberta, cabe ao Chief conferir.
+- Protótipo entregue e entrevista livre recebem um aviso ao dono na filha. Não há executor esperando resposta. O dono ou o Chief registra a escolha e fecha a etapa. Para pedidos sem mapa, veja [entrevista](entrevista.md).
 
-Próximo passo, ainda não ligado:
-
-- GitHub: acordar em issue fechada, reaberta e editada, e na volta de dez minutos (hoje `agent-promote-queued.yml` só promove a fila); montar o `Mapa` e guardar as chaves.
-- Lavish: a resposta entra por `crew_decisoes.py` (`recolher_das_paginas`); falta publicar na issue um recibo só com mapa, ticket e versão, sem o texto da resposta.
+Ensaio local, sem gravar no GitHub: `python -m unittest scripts.fabrica.test_passo_do_mapa`.

@@ -3,6 +3,12 @@ name: Agent Promote Behind
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows:
+      - Agent — Implement A Ticket
+      - Agent — Review A Pull Request
+      - Agent — Fix A Pull Request
+    types: [completed]
   schedule:
     - cron: '17,47 * * * *'
   workflow_dispatch:
@@ -13,7 +19,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: agent-promote-behind
+  group: ${{ github.event.workflow_run.conclusion == 'skipped' && github.run_id || 'agent-promote-behind' }}
   cancel-in-progress: false
 
 env:
@@ -23,7 +29,7 @@ env:
 
 jobs:
   promote:
-    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

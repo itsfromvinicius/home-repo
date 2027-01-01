@@ -13,22 +13,23 @@ from scripts.fabrica.test_fluxos_dos_agentes import jobs
 
 REPO = "dono/projeto"
 BASE = "a" * 40
-FONTE = "https://github.com/dono/projeto/tree/etapa/12"
+FONTE = "https://github.com/dono/projeto/blob/etapa/12/ETAPA.md"
 
 
-def exemplo(tipo="research", **aprendizado):
+def exemplo(tipo="research"):
     material = {
-        "question": "Quanto mede?",
-        "method": "Medir tamanho.",
-        "commands": "wc -c exemplo",
-        "data": "3 exemplo\n4 outro",
-        "result": "Três bytes.",
-        "limits": "Duas amostras.",
-        "learning": aprendizado or {"kind": "none"},
+        "research": {"texto": "Nota com fonte.", "learning": {"kind": "none"}},
+        "benchmark": {
+            "protocol": "Medir tamanho.",
+            "commands": "wc -c exemplo",
+            "data": "3 exemplo\n4 outro",
+            "result": "3 bytes.",
+            "limits": "Duas amostras.",
+            "learning": {"kind": "none"},
+        },
+        "prototype": {"html": "<button>Ver</button>"},
     }
-    if tipo == "prototype":
-        material["html"] = "<button>Ver</button>"
-    return dict(number=12, tag="step", route="requested-step", comment="Mede três.", kind=tipo, material=material)
+    return dict(number=12, tag="step", route="requested-step", comment="Mede três.", kind=tipo, material=material[tipo])
 
 
 class GitHub:
@@ -115,26 +116,70 @@ class Etapa(unittest.TestCase):
         self.assertEqual(arvore["base_tree"], "inicial")
         (arquivo,) = arvore["tree"]
         self.assertEqual(arquivo["path"], "ETAPA.md")
-        for chave in etapa.CAMPOS:
-            self.assertIn(exemplo()["material"][chave], arquivo["content"])
+        self.assertEqual(exemplo()["material"]["texto"], arquivo["content"])
         self.assertEqual(
             self.github.em("issues/12/comments"),
-            [{"body": f"Mede três.\n\n{FONTE} (ETAPA.md).\n\nAprendizado: nenhuma"}],
+            [{"body": f"Mede três.\n\n[Pesquisa completa]({FONTE})"}],
         )
         self.assertEqual(
             [rota for rota, _ in self.github.escritas], ["git/trees", "git/commits", "git/refs", "issues/12/comments"]
         )
 
-    def test_prototipo_com_decisao_pergunta_sem_abrir_pedido(self):
-        etapa.publicar(exemplo("prototype", kind="product", question="Qual cor?"), REPO, BASE)
-        arquivos = self.github.em("git/trees")[0]["tree"]
-        self.assertEqual(arquivos[1]["path"], "prototipo.html")
-        self.assertEqual(arquivos[1]["content"], "<button>Ver</button>")
-        resposta = self.github.em("issues/12/comments")[0]["body"]
-        self.assertIn("Baixe prototipo.html", resposta)
-        self.assertIn("Aprendizado: Qual cor?", resposta)
+    def test_prototipo_so_html_com_link_e_espera_a_pessoa(self):
+        item = dict(exemplo("prototype"), material={"html": "<button>Ver</button>"})
+        etapa.publicar(item, REPO, BASE)
+        [arquivo] = self.github.em("git/trees")[0]["tree"]
+        self.assertEqual((arquivo["path"], arquivo["content"]), ("prototipo.html", item["material"]["html"]))
+        [comentario] = self.github.em("issues/12/comments")
+        self.assertIn("https://github.com/dono/projeto/blob/etapa/12/prototipo.html", comentario["body"])
+        self.assertIn("escolha", comentario["body"])
         self.mudar.assert_called_once_with("issue", "12", "needs-a-human")
-        self.assertFalse(self.github.em("issues"))
+        self.assertFalse(self.github.em("issues/12"))
+
+    def test_pedido_de_mudanca_fora_do_contrato_nao_sobe(self):
+        for tipo, aprendido in (
+            ("benchmark", {"kind": "technical", "change": "Duas\nlinhas."}),
+            ("research", {"kind": "technical"}),
+            ("prototype", {"kind": "technical", "change": "Outro pedido."}),
+            ("research", {"kind": "none", "change": "Sobra."}),
+        ):
+            item = exemplo(tipo)
+            item["material"]["learning"] = aprendido
+            with self.assertRaises(etapa.Recusa):
+                etapa.publicar(item, REPO, BASE)
+        self.assertFalse(self.github.escritas)
+
+    @patch.dict(os.environ, VERSOES='{"mapa:12": "' + "b" * 64 + '"}')
+    def test_pergunta_de_produto_deixa_o_ticket_aberto_com_o_dono(self):
+        item = exemplo()
+        item["material"]["learning"] = {"kind": "product", "question": "Guardar o rascunho?"}
+        with patch.object(etapa.passo_do_mapa, "concluir") as concluir:
+            etapa.publicar(item, REPO, BASE)
+        concluir.assert_not_called()
+        [comentario] = self.github.em("issues/12/comments")
+        self.assertTrue(comentario["body"].endswith("Pergunta ao dono: Guardar o rascunho?"))
+        self.assertIsNone(etapa.passo_do_mapa.resultado(REPO, 12, [dict(comentario, id=1)]))
+        self.mudar.assert_called_once_with("issue", "12", "needs-a-human")
+
+    def test_aprendizado_tecnico_abre_um_pedido_sem_etiqueta(self):
+        item = exemplo("benchmark")
+        item["material"]["learning"] = {"kind": "technical", "change": "Guardar a medida."}
+        etapa.publicar(item, REPO, BASE)
+        [pedido] = self.github.em("issues")
+        self.assertTrue(pedido["body"].startswith("Guardar a medida."))
+        self.assertNotIn("labels", pedido)
+        resultado, aviso = self.github.em("issues/12/comments")
+        self.assertIsNotNone(etapa.passo_do_mapa.resultado(REPO, 12, [dict(resultado, id=1)], "wayfinder:benchmark"))
+        self.assertIn("/issues/19", aviso["body"])
+        self.mudar.assert_not_called()
+
+    @patch.dict(os.environ, VERSOES='{"mapa:12": "' + "b" * 64 + '"}')
+    def test_aprendizado_tecnico_nao_impede_fechar_o_ticket_do_mapa(self):
+        item = exemplo()
+        item["material"]["learning"] = {"kind": "technical", "change": "Guardar a medida."}
+        with patch.object(etapa.passo_do_mapa, "concluir", return_value=None) as concluir:
+            etapa.publicar(item, REPO, BASE)
+        concluir.assert_called_once()
 
     def test_recusa_da_api_sem_o_ramo_exato_nao_e_repeticao(self):
         def responder(rota, **dados):
@@ -151,7 +196,7 @@ class Etapa(unittest.TestCase):
     def test_concorrencia_e_repeticao_nao_duplicam_o_pedido(self):
         def publicar(_):
             try:
-                etapa.publicar(exemplo("benchmark", kind="technical", change="Medir bytes no guia."), REPO, BASE)
+                etapa.publicar(exemplo("benchmark"), REPO, BASE)
             except FileExistsError:
                 return False
             return True
@@ -159,39 +204,31 @@ class Etapa(unittest.TestCase):
         with ThreadPoolExecutor(2) as dupla:
             self.assertEqual(sorted(dupla.map(publicar, [1, 2])), [False, True])
         self.assertFalse(publicar(3))
-        (pedido,) = self.github.em("issues")
-        self.assertEqual(
-            pedido["body"], f"Medir bytes no guia.\n\nOrigem: https://github.com/dono/projeto/issues/12\nFonte: {FONTE}"
-        )
+        self.assertFalse(self.github.em("issues"))
         (comentario,) = self.github.em("issues/12/comments")
-        self.assertIn("Aprendizado: Medir bytes no guia.", comentario["body"])
-        self.assertIn("https://github.com/dono/projeto/issues/19", comentario["body"])
+        self.assertIn(f"[Medição completa]({FONTE})", comentario["body"])
         self.assertFalse(self.github.em("issues/12/labels"))
 
     @patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_JOB="apply")
     def test_no_actions_sem_listas_confere_nomes_conteudos_e_mensagens(self):
         with patch.object(etapa, "exigir_sem_segredo", wraps=etapa.exigir_sem_segredo) as exigir:
-            etapa.publicar(exemplo("prototype", kind="technical", change="Melhorar guia"), REPO, BASE)
+            etapa.publicar(exemplo("prototype"), REPO, BASE)
         self.trava.assert_not_called()
         vistos = [chamada.args[1] for chamada in exigir.call_args_list]
         self.assertIn("prototipo.html", vistos)
-        self.assertIn("ETAPA.md", vistos)
         self.assertIn("<button>Ver</button>", vistos)
         self.assertIn("Etapa da issue #12", vistos)
         self.assertIn(self.github.em("issues/12/comments")[0]["body"], vistos)
-        self.assertIn(self.github.em("issues")[0]["body"], vistos)
-        self.assertIn(self.github.em("issues")[0]["title"], vistos)
 
     @patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_JOB="apply")
     def test_segredo_no_material_ou_na_resposta_impede_ate_o_primeiro_objeto(self):
-        for campo in [*etapa.CAMPOS, "html", "comment", "change"]:
-            item = exemplo("prototype", kind="technical", change="Melhorar guia")
-            destino = item if campo == "comment" else item["material"]
-            if campo == "change":
-                destino = destino["learning"]
-            destino[campo] = FALSO
-            with self.subTest(campo=campo), self.assertRaises(etapa.Recusa):
-                etapa.publicar(item, REPO, BASE)
+        for tipo in ("research", "prototype", "benchmark"):
+            for campo in [*exemplo(tipo)["material"], "comment"]:
+                item = exemplo(tipo)
+                destino = item if campo == "comment" else item["material"]
+                destino[campo] = FALSO
+                with self.subTest(campo=campo), self.assertRaises(etapa.Recusa):
+                    etapa.publicar(item, REPO, BASE)
         self.assertFalse(self.github.escritas)
         self.trava.assert_not_called()
 
@@ -201,25 +238,47 @@ class Etapa(unittest.TestCase):
             self.assertEqual(args[1:-1], ["-m", "scripts.aprender.vazamento", "--tudo-que-sobe"])
             self.assertEqual(opcoes["env"]["GIT_EDITOR"], ":")
             bruto = Path(args[-1]).read_text()
-            for parte in [
-                "3 exemplo\n4 outro",
-                "<button>Ver</button>",
-                "Mede três.",
-                "Ajustar guia",
-                FONTE,
-                "Etapa da issue #12",
-            ]:
+            for parte in ["Mede três.", "Etapa da issue #12", esperado]:
                 self.assertIn(parte, bruto)
             raise subprocess.CalledProcessError(1, args)
 
         self.trava.side_effect = barrar
-        with self.assertRaises(subprocess.CalledProcessError):
-            etapa.publicar(exemplo("prototype", kind="technical", change="Ajustar guia"), REPO, BASE)
+        for tipo, esperado in (
+            ("prototype", "<button>Ver</button>"),
+            ("benchmark", "## Registros da medição\n\n3 exemplo\n4 outro"),
+        ):
+            with self.subTest(esperado=esperado), self.assertRaises(subprocess.CalledProcessError):
+                etapa.publicar(exemplo(tipo), REPO, BASE)
         self.assertFalse(self.github.escritas)
 
+    def test_contrato_de_material_exato_por_tipo(self):
+        for tipo in ("research", "prototype", "benchmark"):
+            item = exemplo(tipo)
+            for incorreto in (
+                dict(item, kind="aaa"),
+                dict(item, kind="zzz"),
+                dict(item, material={}),
+                dict(item, material=dict(item["material"], extra="x")),
+            ):
+                with self.subTest(tipo=tipo), self.assertRaises(etapa.Recusa):
+                    etapa.arquivos(incorreto)
+
+    def test_resumo_no_limite_e_acima(self):
+        item = dict(exemplo(), comment="x" * 800)
+        self.assertTrue(etapa.resposta(item, FONTE).startswith(item["comment"]))
+        for tamanho in (801, 802):
+            with self.assertRaises(etapa.Recusa):
+                etapa.resposta(dict(item, comment="x" * tamanho), FONTE)
+
     def test_material_incompleto_ou_caminho_escolhido_pelo_agente_nao_sobe(self):
-        for campo, valor in [("method", ""), ("data", " "), ("path", "scripts/a.py"), ("html", "x"), ("learning", {})]:
-            item = exemplo("comparison")
+        for campo, valor in [
+            ("protocol", ""),
+            ("data", " "),
+            ("path", "scripts/a.py"),
+            ("html", "x"),
+            ("learning", {}),
+        ]:
+            item = exemplo("benchmark")
             item["material"][campo] = valor
             with self.subTest(campo=campo), self.assertRaises(etapa.Recusa):
                 etapa.publicar(item, REPO, BASE)

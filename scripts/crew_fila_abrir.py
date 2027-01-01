@@ -29,7 +29,10 @@ def fila():
 def vez():
     os.makedirs(crew.STATE, exist_ok=True)
     with open(os.path.join(crew.STATE, "_fila-rodada.lock"), "a+b") as trava:
-        yield fila().tentar_travar(trava)
+        livre = fila().tentar_travar(trava)
+        if livre:
+            crew.module("crew_fila_ritmo").trava_livre()
+        yield livre
 
 
 def conferir_cancelamento(nome):

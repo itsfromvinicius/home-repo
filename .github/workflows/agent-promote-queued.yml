@@ -142,16 +142,19 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Preparar a etiqueta de pesquisa
+      - name: Preparar as etiquetas das etapas
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
         run: |
           set -euo pipefail
-          rota="repos/$GITHUB_REPOSITORY/labels/agent:research"
-          if ! gh api "$rota" --silent 2>/dev/null; then
-            gh label create agent:research --color 0075CA --description "Pesquisa sem implementação" ||
-              gh api "$rota" --silent
-          fi
+          etapas=$(jq -r 'keys[]' scripts/fabrica/etapas.json)
+          for marca in $etapas; do
+            rota="repos/$GITHUB_REPOSITORY/labels/$marca"
+            if ! gh api "$rota" --silent 2>/dev/null; then
+              gh label create "$marca" --color 0075CA --description "Etapa da Fábrica: $marca" ||
+                gh api "$rota" --silent
+            fi
+          done
       - name: Retomar uma etapa após a espera por cota
         if: vars.FABRICA_FILA == 'ligada'
         env:
@@ -159,3 +162,11 @@ jobs:
           FILA_PAT: ${{ secrets.FACTORY_PAT }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
         run: python3 -m scripts.fabrica.cota_etapa promover
+      - name: Avançar mapas autorizados
+        if: vars.FABRICA_MAPA == 'ligada'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
+          FABRICA_MAPA: ${{ vars.FABRICA_MAPA }}
+          FABRICA_MAPA_VAGAS: ${{ vars.FABRICA_MAPA_VAGAS }}
+        run: python3 -m scripts.fabrica.passo_do_mapa

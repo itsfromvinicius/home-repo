@@ -19,6 +19,7 @@ DECIDIDO, FORA = "decisions so far", "out of scope"
 ITEM = re.compile(r"(?:[-*+]|\d+\.)\s+")
 LINK = re.compile(r"(?<![\w/])#(\d+)\b")
 COMENTARIO = re.compile(r"<!--.*?-->", re.S)
+REGISTRADA = re.compile(r"\[Resposta\]\((https://[^\s)]+)\)")
 
 
 def marca(numero):
@@ -50,7 +51,11 @@ def decisoes_do_mapa(repo, dados, cobertas, confirmadas=()):
         refs = {int(n) for n in LINK.findall(linha)}
         links = re.findall(r"https?://[^\s)]+", linha)
         fontes = {origens[link] for link in links if link in origens}
-        if (refs or fontes) and refs <= urls.keys() and set(links) <= origens.keys():
+        conhecida = (refs or fontes) and refs <= urls.keys() and set(links) <= origens.keys()
+        registrada = REGISTRADA.search(linha)
+        if not conhecida and registrada and registrada[1] in origens:
+            refs, fontes, conhecida = set(), {origens[registrada[1]]}, True
+        if conhecida:
             extras = [f"([origem]({urls[n]}))" for n in sorted(refs - fontes)]
             decisoes.append(" ".join([linha, *extras]))
             cobertas.update(refs | fontes)
