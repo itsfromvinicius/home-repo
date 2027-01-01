@@ -1,3 +1,4 @@
+import io
 import os
 import subprocess
 import sys
@@ -66,6 +67,37 @@ class PulosDeVideo(unittest.TestCase):
         self.assertTrue(self.rodar("sem ffmpeg", nome="scripts.test_outro").wasSuccessful())
         for valor in ("0", "2"):
             self.assertTrue(self.rodar("sem ffmpeg", exigir=valor).wasSuccessful())
+
+
+class OAvisoDeMedidaVelha(unittest.TestCase):
+    def rodar(self, duracoes, medidos=()):
+        casos = [
+            type("Caso", (unittest.TestCase,), {"__module__": nome, "runTest": lambda _: None}) for nome in duracoes
+        ]
+        relogio = [instante for segundos in duracoes.values() for instante in (0.0, segundos)]
+        saida = io.StringIO()
+        with (
+            patch.dict(os.environ, PARTE="1/1"),
+            patch.object(unittest.TestLoader, "discover", return_value=[caso() for caso in casos]),
+            patch.object(partes, "carregar_json", return_value={"modulos": dict.fromkeys(medidos, 1.0)}),
+        ):
+            suite = partes.load_tests(None, None, None)
+            with patch.object(partes.time, "monotonic", side_effect=relogio), patch.object(sys, "stderr", saida):
+                self.assertTrue(suite.run(unittest.TestResult()).wasSuccessful())
+        return saida.getvalue()
+
+    def test_avisa_com_o_conserto_quando_a_soma_sem_medida_passa_do_limite(self):
+        saida = self.rodar({"test_a": 6.0, "test_b": 4.5})
+        self.assertIn("::warning title=", saida)
+        self.assertIn("2 módulo(s) sem medida somam 10.5 s", saida)
+        self.assertIn("--log | python -m scripts.freios.partes", saida)
+
+    def test_cala_quando_esta_em_dia(self):
+        self.assertNotIn("::warning", self.rodar({"test_a": 60.0}, medidos=["test_a"]))
+        self.assertNotIn("::warning", self.rodar({"test_a": 6.0, "test_b": 4.0}))
+
+    def test_modulo_abaixo_do_corte_nao_conta_porque_nunca_e_gravado(self):
+        self.assertNotIn("::warning", self.rodar({f"test_{n}": 0.49 for n in range(30)}))
 
 
 class OComando(unittest.TestCase):
