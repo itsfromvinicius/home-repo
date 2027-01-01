@@ -1,9 +1,12 @@
+import contextlib
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import types
 from unittest import mock
 
@@ -58,6 +61,8 @@ def vigiar_processos(caso):
     original = subprocess.Popen.__init__
 
     def abrir(processo, *args, **kwargs):
+        if hasattr(os, "killpg") and not kwargs.get("preexec_fn") and kwargs.get("process_group") is None:
+            kwargs.setdefault("start_new_session", True)
         original(processo, *args, **kwargs)
         abertos.append(processo)
 
@@ -68,9 +73,28 @@ def vigiar_processos(caso):
     return declarados.append
 
 
+def grupo_vivo(grupo, prazo=0.2):
+    if not hasattr(os, "killpg"):
+        return False
+    limite = time.monotonic() + prazo
+    while True:
+        try:
+            os.killpg(grupo, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass
+        if time.monotonic() >= limite:
+            return True
+        time.sleep(0.01)
+
+
 def reprovar_soltos(caso, abertos, declarados):
-    soltos = [processo for processo in abertos if processo.returncode is None and processo not in declarados]
+    soltos = [p for p in abertos if p not in declarados and (p.returncode is None or grupo_vivo(p.pid))]
     for processo in soltos:
+        if hasattr(os, "killpg"):
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(processo.pid, signal.SIGKILL)
         processo.kill()
         processo.wait()
     if soltos:
