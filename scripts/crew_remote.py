@@ -213,7 +213,7 @@ def register_ask(meta, line, number):
     try:
         conversa.freio(para, ask["question"], motivo)
     except Fail as e:
-        crew.send("prompt", meta["pane"], "[chief] Pedido recusado (%s): %s" % (ask["question"], e.error))
+        guardar_recusa(meta, "[chief] Pedido recusado (%s): %s" % (ask["question"], e.error))
         return
     origem = crew.module("crew_visto").origem(meta["name"], meta.get("started"), number, line)
     conversa.register(
@@ -222,6 +222,26 @@ def register_ask(meta, line, number):
         dict(question=ask["question"], recommend=ask.get("recommend"), login_mudou=motivo, origem=origem),
         para,
     )
+
+
+def recusas_de(meta):
+    path = os.path.join(crew.STATE, meta["name"], "asks.recusas")
+    return path, json.loads(crew.file_text(path) or "[]")
+
+
+def guardar_recusa(meta, recado):
+    path, pendentes = recusas_de(meta)
+    if recado not in pendentes:
+        crew.write_text(path, json.dumps(pendentes + [recado]))
+
+
+def entregar_recusas(meta):
+    path, pendentes = recusas_de(meta)
+    while pendentes:
+        entregue = pendentes[0]
+        crew.send("prompt", meta["pane"], entregue)
+        pendentes = [recado for recado in recusas_de(meta)[1] if recado != entregue]
+        crew.write_text(path, json.dumps(pendentes))
 
 
 def register_asks(meta, text):
@@ -235,12 +255,18 @@ def register_asks(meta, text):
         except (ValueError, KeyError, TypeError, AttributeError):
             broken.append(line[:80])
         crew.write_text(seen_path, str(number))
+    problems = []
     if broken:
-        raise Fail(
-            "sync",
+        problems.append(
             "%s: asks.jsonl on %s has %d line(s) that are not a decision and were skipped: %r"
-            % (meta["name"], meta["host"], len(broken), broken),
+            % (meta["name"], meta["host"], len(broken), broken)
         )
+    try:
+        entregar_recusas(meta)
+    except Fail as e:
+        problems.append("%s: recusa não entregue, tento de novo na próxima volta: %s" % (meta["name"], e.error))
+    if problems:
+        raise Fail("sync", "; ".join(problems))
 
 
 def pull(host, group):

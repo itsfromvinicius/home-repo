@@ -15,7 +15,7 @@ MAIS_LONGA = timedelta(hours=6)
 SEM_HORA = timedelta(hours=5)
 LIMITE_DO_GITHUB = timedelta(hours=1)
 DE_PR = {"agent-review.yml": "agent:review", "agent-implement-pr.yml": "agent:implement"}
-REPETE = {d.PASSAGEIRA, d.TEMPO, d.NAO_GRAVADO, d.RAMO_ATRASADO}
+REPETE = {d.PASSAGEIRA, d.TEMPO, d.MORTO, d.NAO_GRAVADO, d.RAMO_ATRASADO}
 RUINS = ("failure", "cancelled")
 NAO_TOCAR = {"do-not-merge", "agent:chief"}
 HORA = re.compile(r"resets (?:([A-Z][a-z]{2}) (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)")

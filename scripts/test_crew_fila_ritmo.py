@@ -355,3 +355,61 @@ class RodadaPresaSemVigia(FilaQueCai):
         with ritmo.prazo():
             time.sleep(0.3)
         self.assertEqual(estouros, [1])
+
+
+class TravaDaRodadaComOutroDono(FilaQueCai):
+    def setUp(self):
+        super().setUp()
+        self.encher("um")
+
+    @contextlib.contextmanager
+    def outro_dono(self):
+        fila = self.crew.module("crew_fila")
+        with open(os.path.join(self.state, "_fila-rodada.lock"), "a+b") as trava:
+            self.assertTrue(fila.tentar_travar(trava))
+            yield
+
+    def andar_por(self, minutos):
+        for minuto in range(minutos):
+            self.crew.module("crew_fila").rodada(leve=bool(minuto % 2))
+            self.clock.now += 60
+
+    def avisos(self):
+        return [e["texto"] for e in self.crew.read_events() if e["kind"] == "fila_falha"]
+
+    def test_rodada_presa_por_outro_dono_avisa_uma_vez(self):
+        with self.outro_dono():
+            self.andar_por(40)
+        self.assertEqual(self.abertos(), [])
+        (aviso,) = self.avisos()
+        self.assertIn("presa há 10 min", aviso)
+
+    def test_so_avisa_depois_do_prazo_de_quem_segura(self):
+        with self.outro_dono():
+            self.andar_por(10)
+            self.assertEqual(self.avisos(), [])
+            self.andar_por(1)
+        self.assertEqual(len(self.avisos()), 1)
+
+    def test_contagem_aberta_por_outro_processo_no_windows_nao_derruba_a_rodada(self):
+        with self.outro_dono():
+            self.andar_por(1)
+        with mock.patch.object(os, "remove", side_effect=PermissionError("em uso")) as remover:
+            self.crew.module("crew_fila").rodada()
+        remover.assert_called()
+        self.assertEqual(self.abertos(), ["t-um"])
+
+    def test_trava_solta_zera_a_contagem_e_a_proxima_presa_avisa_de_novo(self):
+        vez = self.crew.module("crew_fila_abrir").vez
+        for _ in range(2):
+            with self.outro_dono():
+                self.andar_por(9)
+            with vez():
+                pass
+        self.assertEqual(self.avisos(), [])
+        for quantos in (1, 2):
+            with self.outro_dono():
+                self.andar_por(11)
+            with vez():
+                pass
+            self.assertEqual(len(self.avisos()), quantos)
