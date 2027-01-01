@@ -40,7 +40,9 @@ class RecarregaOCodigo(CrewCase):
             return self.crew.module("crew_fila").tentar_travar(trava)
 
     def religar(self, *args):
-        self.religados.append(dict(args=args, trava_livre=self.trava_livre(), batida=os.path.exists(self.crew.HEARTBEAT)))
+        self.religados.append(
+            dict(args=args, trava_livre=self.trava_livre(), batida=os.path.exists(self.crew.HEARTBEAT))
+        )
         return 4242
 
     def vigiar(self, voltas):
@@ -77,6 +79,22 @@ class RecarregaOCodigo(CrewCase):
         self.escrever(nome, "antes")
         self.mudar_na_volta = {1: nome}
         self.assertEqual(self.vigiar(5)["rounds"], 1)
+
+    def test_o_codigo_do_painel_da_volta_fora_da_raiz_tambem_conta(self):
+        recarga = self.crew.module("crew_recarga")
+        for nome in (
+            "fabrica/painel_da_volta.py",
+            "fabrica/divisao.py",
+            "fabrica/sintese_mapa.py",
+            "freios/registro_texto.py",
+            "freios/github_api.py",
+        ):
+            with self.subTest(nome):
+                os.makedirs(os.path.join(self.codigo, os.path.dirname(nome)), exist_ok=True)
+                self.escrever(nome, "antes")
+                antes = recarga.carimbos()
+                self.escrever(nome, "depois de um git pull")
+                self.assertNotEqual(recarga.carimbos(), antes)
 
     def test_sem_mudanca_o_vigia_segue_e_nao_abre_outro(self):
         self.assertEqual(self.vigiar(3), dict(ok=True, rounds=3))
