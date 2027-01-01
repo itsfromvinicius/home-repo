@@ -2,16 +2,19 @@ import unittest
 from unittest import mock
 
 from scripts.fabrica import entrada, escolha_do_passo as e, paradas, passo, travas
+from scripts.freios.github_api import registro_datado
 
 HEAD, VELHO = "b" * 40, "a" * 40
 AVISO = paradas.Aviso("motivo do aviso", "chief", "agir")
 
 
 def registro(veredito="CLEAN", head=HEAD, pessoa="não"):
-    return (
+    texto = (
         f"Veredito: {veredito}\nHead: {head}\nAutor: agent-implement\nRevisor: agent-review (execução 1)\n"
         f"Risco: BAIXA\nExige pessoa: {pessoa}\nAchados: 0"
     )
+    assinado = {"body": texto, "author_association": "OWNER", "submitted_at": "2027-01-01T00:00:00Z"}
+    return registro_datado(dict(assinado, commit_id=head))
 
 
 def dados(*registros, arquivos=("docs/x.md",), corpo="- **Door:** two-way\n"):
