@@ -31,7 +31,7 @@ class Decisao(unittest.TestCase):
             "LEFT_SHA": PONTA,
             "GITHUB_RUN_ID": "88",
             "GITHUB_OUTPUT": str(self.raiz / "saida"),
-            "MEDIDOS": "[]",
+            "MEDIDOS": "{}",
         }
 
     def test_achado_de_seguranca_leve_fecha_como_os_outros(self):
@@ -69,11 +69,11 @@ class Decisao(unittest.TestCase):
         antes, grave = parecer(achado(), head=OUTRO), parecer(achado(perigo=5))
         self.assertEqual("", self.decidir(antes, grave))
         self.assertIn("Perigo 5 e não traz teste", self.comentario())
-        self.ambiente["MEDIDOS"] = json.dumps([TESTE])
+        self.ambiente["MEDIDOS"] = json.dumps({"fechos": [TESTE]})
         self.assertEqual(f"liberado={PONTA}\n", self.decidir(antes, grave))
 
     def test_perigo_5_que_o_robo_fechou_com_teste_nao_gasta_a_segunda(self):
-        self.ambiente["MEDIDOS"] = json.dumps([TESTE])
+        self.ambiente["MEDIDOS"] = json.dumps({"fechos": [TESTE]})
         self.assertEqual(f"liberado={PONTA}\n", self.decidir(parecer(achado(perigo=5))))
 
     def test_conserto_serio_do_revisor_so_volta_a_ele_na_primeira(self):
@@ -192,7 +192,7 @@ class Decisao(unittest.TestCase):
         self.assertNotIn("push https", falho)
 
     def test_teste_medido_fecha_perigo_4(self):
-        self.ambiente["MEDIDOS"] = json.dumps([TESTE])
+        self.ambiente["MEDIDOS"] = json.dumps({"fechos": [TESTE]})
         self.assertIn("liberado=", self.decidir(parecer(achado(perigo=4))))
 
     def test_sem_confirmacao_do_registro_nada_e_liberado(self):

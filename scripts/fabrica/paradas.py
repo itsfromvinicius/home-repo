@@ -79,7 +79,8 @@ def pendencia(alvo, pr, dados):
         return Aviso(
             "falta prova",
             "chief",
-            "Peça agent:review: a revisão registra a prova deste commit. O registro manual também vale.",
+            "Peça agent:implement: ele escreve o teste e um script confere que falha sem a mudança e passa com ela. "
+            "O registro manual também vale.",
         )
     sem_parada = dict(dados, etiquetas=dados["etiquetas"] - PARADAS)
     if not decidir(pr_lida(sem_parada, alvo.cliente.repositorio, ".", exigir_historico=True))[0]:

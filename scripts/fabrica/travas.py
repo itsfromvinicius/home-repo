@@ -1,7 +1,7 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, paradas, porteiro, rigor
+from scripts.fabrica import entrada, espera_sim, fluxos, paradas, porteiro, prova_pedida, rigor
 from scripts.freios.registro_da_pr import sim_registrado
 from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
@@ -49,7 +49,7 @@ def dos_arquivos(cliente, pr, nomes):
 
 
 def sem_robo(cliente, pr, dados):
-    if not rigor.da_fabrica(dados["arquivos"]):
+    if not rigor.da_fabrica(dados["arquivos"]) or prova_pedida.pedida(dados):
         return None
     if motivo := rigor.achado_do_chief(dados["registros"], dados["head"]):
         acao = "Corrija no mesmo ramo e peça agent:review."

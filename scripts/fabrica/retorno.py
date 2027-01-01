@@ -4,9 +4,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import laco, mutacao
+from scripts.fabrica import laco, mutacao, prova_pedida
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrada import gh, paginas, permissao_por_id
+from scripts.freios.github_api import Cliente
 from scripts.freios.registro_da_pr import com_veredito, veredito_que_reprova
 from scripts.freios.registro_texto import valores_de
 
@@ -120,6 +121,7 @@ def conserto(ambiente):
     repo, numero = ambiente["GITHUB_REPOSITORY"], ambiente["PR_NUMBER"]
     head = ambiente["HEAD_SHA"]
     partes = [achados(repo, numero, head, comentarios_da_pr(repo, numero)), checks_vermelhos(repo, head)]
+    partes.append(prova_pedida.pedido_ao_implementador(Cliente(ambiente), numero, head))
     texto = "\n\n".join(parte for parte in partes if parte) or "No findings and no failed check."
     Path("/tmp/pr-feedback.md").write_text(texto + "\n", encoding="utf-8")
 

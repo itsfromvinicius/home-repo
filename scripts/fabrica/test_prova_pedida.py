@@ -1,0 +1,175 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from subprocess import CompletedProcess
+from unittest.mock import Mock, patch
+
+from scripts.fabrica import conserto, passo, prova_pedida, retorno
+from scripts.fabrica.entrega import git
+from scripts.fabrica.test_conserto import CASO, INICIAL, PONTA, TESTE, parecer
+from scripts.fabrica.test_passo import HEAD, SEM_PROVA, GitHub, registro
+from scripts.freios.github_api import corpos_em_ordem
+
+GRAVE = "scripts/freios/graves.py"
+
+
+def revisao_de_recusa(origem, head, motivo="o teste passa mesmo sem a mudança"):
+    corpo = prova_pedida.recusa(origem, motivo, {})
+    return {"body": corpo, "commit_id": head, "author_association": "OWNER", "submitted_at": "2027-01-02T00:00:00Z"}
+
+
+def recusado(origem, head):
+    return corpos_em_ordem([revisao_de_recusa(origem, head)])[0]
+
+
+class Passo(unittest.TestCase):
+    def setUp(self):
+        self.api = GitHub()
+        self.api.arquivos = [{"filename": GRAVE}]
+        self.api.pr["body"] = SEM_PROVA
+        self.api.revisoes = [dict(registro(HEAD), commit_id=HEAD)]
+        self.gh = self.enterContext(patch.object(passo, "exigir"))
+        self.enterContext(patch.object(passo.entrada, "permissao_por_id", return_value="write"))
+        self.enterContext(patch("scripts.freios.registro_da_pr.entrada_na_base", return_value="2025-01-01"))
+
+    def rodar(self):
+        self.gh.reset_mock()
+        passo.automatico(self.api, 12, "agent-review.yml", HEAD)
+        return [parte for chamada in self.gh.call_args_list for parte in chamada.args]
+
+    def test_falta_de_prova_vai_ao_implementador_sem_chamar_o_chief(self):
+        for revisoes in (["success"], ["success", "success"]):
+            with self.subTest(revisoes=len(revisoes)):
+                self.api.execucoes["agent-review.yml"] = revisoes
+                chamadas = self.rodar()
+                self.assertIn("agent:implement", chamadas)
+                self.assertNotIn("agent:review", chamadas)
+                self.assertNotIn("agent:blocked", chamadas)
+
+    def test_tentativa_que_falhou_volta_ao_implementador_e_nao_a_review(self):
+        self.api.revisoes = [revisao_de_recusa("a" * 40, HEAD)]
+        chamadas = self.rodar()
+        self.assertIn("agent:implement", chamadas)
+        self.assertNotIn("agent:review", chamadas)
+
+    def test_duas_tentativas_gastas_param_com_o_motivo(self):
+        self.api.revisoes = [revisao_de_recusa("a" * 40, HEAD)]
+        self.api.execucoes["agent-implement-pr.yml"] = ["success", "success"]
+        chamadas = " ".join(self.rodar())
+        self.assertIn("agent:blocked", chamadas)
+        self.assertNotIn("--add-label agent:implement", chamadas)
+        self.assertIn("a prova deste commit não saiu: o teste passa mesmo sem a mudança", chamadas)
+
+
+class Conserto(unittest.TestCase):
+    def setUp(self):
+        raiz = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.saida = raiz / "saida"
+        resposta = raiz / "resposta.md"
+        resposta.write_text(f"- Prova: Teste: {TESTE}\n", encoding="utf-8")
+        self.enterContext(patch.object(conserto, "ENTREGA", resposta))
+        self.enterContext(patch.object(conserto, "commits_do_conserto", return_value=[PONTA]))
+        self.cliente = Mock()
+        self.enterContext(patch.object(conserto, "Cliente", return_value=self.cliente))
+        self.enterContext(patch.object(conserto.reserva_pr, "main"))
+        self.enterContext(patch.object(prova_pedida, "ler_prova", return_value=None))
+        feito = CompletedProcess([], 0, stdout="Publicado; ok\n")
+        self.run = self.enterContext(patch.object(conserto.subprocess, "run", return_value=feito))
+        self.notas = []
+        self.ambiente = {
+            "PR_NUMBER": "12",
+            "HEAD_SHA": INICIAL,
+            "LEFT_SHA": PONTA,
+            "GITHUB_RUN_ID": "88",
+            "GITHUB_OUTPUT": str(self.saida),
+        }
+
+    def decidir(self, provas, *registros):
+        dados = {"head": PONTA, "registros": list(registros), "arquivos": [GRAVE], "corpo": SEM_PROVA}
+        self.ambiente["MEDIDOS"] = json.dumps({"fechos": [], "provas": provas})
+        with patch.object(conserto, "ler_pr", return_value=dados):
+            conserto.decidir(self.ambiente)
+
+    def medida(self, antes, depois):
+        return {TESTE: {"antes": antes, "depois": depois, "saida": "AssertionError: 6 != 3"}}
+
+    def publicado(self):
+        metodo, caminho, corpo = self.cliente.pedir.call_args.args
+        self.assertEqual(
+            ("POST", "pulls/12/reviews", PONTA, "COMMENT"), (metodo, caminho, corpo["commit_id"], corpo["event"])
+        )
+        return corpo["body"]
+
+    def test_clean_sem_prova_libera_so_com_teste_medido_e_guarda_os_resultados(self):
+        self.decidir(self.medida("asserção", "passou"), parecer())
+        self.assertEqual(f"liberado={PONTA}\n", self.saida.read_text(encoding="utf-8"))
+        nota = Path("/tmp/achados.md").read_text(encoding="utf-8")
+        self.assertIn(f"python3 -m unittest {TESTE} | sem a mudança: asserção | com a mudança: passou", nota)
+
+    def test_o_que_nao_prova_nao_libera_e_volta_com_a_saida(self):
+        casos = (
+            ({}, "não citou teste"),
+            (self.medida("passou", "passou"), "passa mesmo sem a mudança"),
+            (self.medida("asserção", "asserção"), "com ela"),
+            (self.medida("erro", "passou"), "deu erro sem a mudança"),
+        )
+        for provas, motivo in casos:
+            with self.subTest(motivo):
+                self.decidir(provas, parecer())
+                texto = self.publicado()
+                self.assertTrue(texto.startswith(f"<!-- fabrica:pedido-de-prova origem={INICIAL} -->"))
+                self.assertIn(motivo, texto)
+                if provas:
+                    self.assertIn("AssertionError: 6 != 3", texto)
+        self.assertFalse(self.saida.exists())
+        self.run.assert_not_called()
+
+    def test_segunda_tentativa_usa_o_parecer_do_commit_revisado(self):
+        origem = "c" * 40
+        self.decidir(self.medida("asserção", "passou"), parecer(head=origem), recusado(origem, INICIAL))
+        self.assertEqual(f"liberado={PONTA}\n", self.saida.read_text(encoding="utf-8"))
+
+    def test_pedido_ao_implementador_leva_a_tentativa_anterior(self):
+        dados = {"head": INICIAL, "registros": [recusado("c" * 40, INICIAL)], "arquivos": [GRAVE]}
+        with patch.object(prova_pedida, "ler_pr", return_value=dados):
+            texto = prova_pedida.pedido_ao_implementador(Mock(), "12", INICIAL)
+            self.assertEqual("", prova_pedida.pedido_ao_implementador(Mock(), "12", PONTA))
+        self.assertIn("## Proof request", texto)
+        self.assertIn("passa mesmo sem a mudança", texto)
+        self.assertIs(retorno.prova_pedida, prova_pedida)
+
+
+class Medida(unittest.TestCase):
+    def setUp(self):
+        pasta = self.enterContext(tempfile.TemporaryDirectory())
+        anterior = os.getcwd()
+        os.chdir(pasta)
+        self.addCleanup(os.chdir, anterior)
+        git("init", "-q", "-b", "main")
+        git("config", "user.email", "a@example.com")
+        git("config", "user.name", "a")
+        Path("scripts").mkdir()
+        inicial = self.commit("scripts/conta.py", "def dobrar(n): return n\n")
+        git("update-ref", "refs/remotes/origin/main", inicial)
+        git("switch", "-qc", "pr")
+        self.commit("scripts/conta.py", "def dobrar(n): return n * 2\n")
+        self.ponta = self.commit("scripts/test_conta.py", CASO)
+
+    def commit(self, nome, texto):
+        Path(nome).write_text(texto, encoding="utf-8")
+        git("add", nome)
+        git("commit", "-qm", "exemplo")
+        return git("rev-parse", "HEAD").strip()
+
+    def test_compara_com_a_base_comum_e_traz_a_saida(self):
+        provas = conserto.medir_provas(f"- Prova: Teste: {TESTE}\r\n", self.ponta)
+        self.assertEqual(("asserção", "passou"), (provas[TESTE]["antes"], provas[TESTE]["depois"]))
+        self.assertIn("AssertionError: 6 != 3", provas[TESTE]["saida"])
+        self.assertIsNone(prova_pedida.reprovada(provas))
+        self.assertEqual({}, conserto.medir_provas("sem linha de prova", self.ponta))
+
+
+if __name__ == "__main__":
+    unittest.main()
