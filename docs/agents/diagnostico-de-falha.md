@@ -96,4 +96,6 @@ O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pel
 
 Execução que a Fábrica repete não gasta rodada da PR; os limites de `tentativas.py` valem no lugar.
 
+A atualização de ramo tem [regras próprias](atualizacao-de-ramo.md), inclusive com a variável desligada.
+
 `scripts/fabrica/vermelho.py` usa a mesma variável: check de código reprovado pela própria PR vai direto a `agent:implement`, sem passar por `agent:blocked`. PR que espera pessoa, que o robô não pode consertar ou sem rodada segue como antes.

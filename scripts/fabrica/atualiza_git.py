@@ -9,6 +9,7 @@ from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
 
+from scripts.fabrica import juntar_listas
 from scripts.fabrica.entrega import github_diferente
 from scripts.fabrica.porteiro import caminho_seguro
 
@@ -257,6 +258,10 @@ def iniciar():
         return entregar(aviso, True)
     if os.environ.get("FABRICA_ATUALIZA") != "tudo":
         raise Recusa(f"o conflito em {citar(conflitos)} só é resolvido no modo tudo")
+    if juntar_listas.juntar(conflitos):
+        git("commit", "-qm", mensagem, env={**os.environ, **IDENTIDADE})
+        aviso = f"`agent:update-branch`: `origin/{ref}` juntada por script, sem LLM: listas em {citar(conflitos)}."
+        return entregar(aviso, True)
     conferir_gravaveis(conflitos)
     return dict(head=head, base=base, conflitos=conflitos, mensagem=mensagem)
 

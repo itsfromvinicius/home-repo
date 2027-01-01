@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from scripts.fabrica import (
+    atualiza_aviso,
     decisao,
     destravar,
     entrada,
@@ -112,6 +113,8 @@ def preparar(cliente, parada, tentativa):
     if not pedido:
         return False
     log = d.ler(*tentativa.execucao.split(":")).log
+    if not log.strip():
+        log = atualiza_aviso.recusa_publicada(cliente.todas(f"issues/{parada.numero}/comments"))
     arquivos = {"pedido.md": pedido[0], "mudanca.diff": pedido[1], "log.txt": log[-ULTIMAS_LETRAS:]}
     arquivos |= {"caso.md": "Modo: sem commit\n", "anteriores.txt": "", "consertos.md": ""}
     if investigacao.pede(tentativa.achado):

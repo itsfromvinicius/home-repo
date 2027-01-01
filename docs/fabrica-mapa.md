@@ -199,11 +199,16 @@ flowchart TB
   A["Outra PR entrou na main"]:::ok --> B{"As duas mexeram nas mesmas linhas?"}
   B -- "não" --> J["Nada a resolver"]:::ok
   B -- "sim" --> T["agent:update-branch na hora"]:::run
-  T --> C["update-branch junta as duas versões (Sonnet 5.6)"]:::run
+  T --> S{"São listas em que os dois só acrescentaram?"}
+  S -- "sim" --> J2["Um script junta, sem LLM"]:::run --> V
+  S -- "não" --> C["update-branch junta as duas versões (Opus 5.6)"]:::run
   C -- "juntou" --> V{"O commit anterior era CLEAN?"}
   V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
   V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
-  C -- "não conseguiu" --> K["agent:blocked, com o motivo escrito"]:::stop
+  M -- "check vermelho" --> F["agent:implement"]:::run
+  C -- "regras opostas de produto" --> N["needs-a-human, com uma pergunta"]:::dono
+  C -- "não conseguiu" --> D["O diagnóstico lê a execução"]:::run
+  D -- "não resolveu" --> K["agent:blocked, com o motivo escrito"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -237,7 +242,8 @@ flowchart TB
   L -- "conflito" --> U["agent:update-branch"]:::run
   U -- "resolvido" --> R
   U -- "resolvido sobre CLEAN" --> L
-  U -- "não conseguiu" --> B
+  U -- "não conseguiu: o diagnóstico lê" --> I
+  U -- "regras opostas de produto" --> N
   L -- "falta o sim" --> N
   L -- "tudo certo" --> M["Mesclada"]:::ok
   N -- "sim" --> M
@@ -255,7 +261,7 @@ flowchart TB
 | `agent-implement` | Escreve o código da issue | Sonnet 5.6 |
 | `agent-review` | Revisa a PR | Opus 5.6 |
 | `agent-implement-pr` | Conserta a PR | Sonnet 5.6 |
-| `agent-update-branch` | Resolve o conflito | Sonnet 5.6 |
+| `agent-update-branch` | Resolve o conflito | Opus 5.6 |
 | `agent-destrava` | Diagnostica o sem commit e o erro novo, abre o conserto e retoma quem esperava | Opus 5.6 no diagnóstico; o resto é código |
 | `agent-etapa` | Miolo comum das etapas por etiqueta | Sonnet 5.6 (esforço low) no explore, Opus 5.6 nas outras |
 | `agent-explore` | Explora os tickets | Sonnet 5.6, esforço low |
