@@ -119,6 +119,25 @@ what cannot exist before the merge, each with the command that will check it; it
 takes the owner's approval. On a dangerous change, write one line in the verdict,
 in Portuguese: `Se estiver errada: <what breaks>; cenário: <what would show it>.`
 
+## Does it work
+
+Answer `works` for this pull request: use the change yourself, after your last fix.
+Unit tests never answer it alone.
+
+- A screen: open it in a real browser with `agent-browser` and use it as a user would.
+- A command or script: run it through its real entry point, with made-up data.
+- A factory flow or rule: rehearse the whole path before the merge. Call the real
+  entry points in the order the workflows call them, with
+  `scripts.fabrica.simulador.Simulador` in place of GitHub; for a check that
+  `.github/workflows/ensaio-da-fabrica.yml` runs, run it the way that workflow does.
+
+`não` is a defect: fix it here and use it again, at most twice. If it still fails,
+answer `não` and leave the spec finding; the pull request stops.
+`não deu para ver` is only for what cannot exist before the merge: say why in
+`reason`, name the file in `unseen` and put just what is left in `proofAfterMerge`.
+`só texto` is for a change with no effect at run time. A script checks the answer
+and returns it to you at most once.
+
 {{SCRIPTS_NOTE}}
 
 Commit each fix separately; the hook must accept it.

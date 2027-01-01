@@ -1,0 +1,158 @@
+import ast
+import json
+import re
+import sys
+from pathlib import Path
+
+from scripts.fabrica.entrega import git
+from scripts.freios.registro_da_pr import CAMINHOS_SENSIVEIS
+from scripts.freios.registro_da_pr import TITULO as CARTAO
+from scripts.freios.registro_texto import igual, linhas_do_corpo
+from scripts.freios.segredo import achar_na_linha
+
+SIM, NAO, NAO_DEU, SO_TEXTO = "sim", "não", "não deu para ver", "só texto"
+TITULO = "Funciona"
+PRINT = re.compile(r"/tmp/evidence/[\w.-]+\.png")
+RODA_TESTE = re.compile(
+    r"^(?:\w+=\S+\s+)*(?:(?:python3?\s+(?:-[A-Za-z]\s+)*-m\s+)?(?:unittest|pytest)"
+    r"|(?:npx\s+)?vitest|npm\s+(?:run\s+)?test|node\s+--test)\b"
+)
+
+
+def importados(caminho):
+    try:
+        arvore = ast.parse(caminho.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    nomes = set()
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.ImportFrom) and no.module:
+            nomes.add(no.module)
+            nomes.update(f"{no.module}.{um.name}" for um in no.names)
+        elif isinstance(no, ast.Import):
+            nomes.update(um.name for um in no.names)
+    return nomes
+
+
+def ensaia(caminho):
+    return "scripts.fabrica.simulador.Simulador" in importados(caminho)
+
+
+def coberto_pelo_ensaio(arquivo, raiz):
+    if not arquivo.startswith("scripts/fabrica/") or not arquivo.endswith(".py"):
+        return False
+    modulo = arquivo.removesuffix(".py").replace("/", ".")
+    testes = (raiz / "scripts/fabrica").glob("test_*.py")
+    return any(ensaia(teste) and modulo in importados(teste) for teste in testes)
+
+
+def teste_que_ensaia(comando, raiz):
+    for nome in re.findall(r"scripts(?:[./]\w+)+", comando):
+        partes = nome.replace("/", ".").removesuffix(".py").split(".")
+        if any(ensaia(raiz.joinpath(*partes[:fim]).with_suffix(".py")) for fim in range(len(partes), 1, -1)):
+            return True
+    return False
+
+
+def so_teste_de_unidade(usado, raiz):
+    comandos = [um.strip(" `") for um in re.split(r"&&|;", usado) if um.strip(" `")]
+    return all(RODA_TESTE.match(um) and not teste_que_ensaia(um, raiz) for um in comandos)
+
+
+def so_texto(arquivos):
+    return all(nome.lower().endswith(".md") and not nome.startswith(CAMINHOS_SENSIVEIS) for nome in arquivos)
+
+
+def falta_no_uso(resposta, raiz):
+    for campo, nome in (("used", "o que foi usado"), ("where", "onde ver")):
+        if not resposta.get(campo, "").strip():
+            return f"falta dizer {nome}"
+    if so_teste_de_unidade(resposta["used"], raiz):
+        return "teste de unidade sozinho não responde: use a mudança pela entrada real"
+    for imagem in PRINT.findall(resposta["where"]):
+        if not Path(imagem).is_file():
+            return f"o print {imagem} não existe"
+    return None
+
+
+def falta_no_que_nao_se_viu(resposta, depois, arquivos, raiz):
+    if not resposta.get("reason", "").strip():
+        return "`não deu para ver` sem o motivo de não existir antes da mescla"
+    arquivo = resposta.get("unseen", "").strip()
+    if arquivo not in arquivos:
+        return "diga em `unseen` qual arquivo da mudança não deu para ver"
+    if coberto_pelo_ensaio(arquivo, raiz):
+        return f"o ensaio cobre {arquivo}: ensaie o caminho inteiro com o simulador"
+    if not depois:
+        return "o que não deu para ver precisa ir em `proofAfterMerge`, com o comando que vai conferir"
+    return None
+
+
+def incompleta(parecer, arquivos, raiz):
+    resposta = parecer["works"]
+    if not resposta.get("result", "").strip():
+        return "falta dizer o resultado"
+    if resposta["answer"] == SO_TEXTO:
+        return None if so_texto(arquivos) else "a mudança tem efeito em execução: não é só texto"
+    if resposta["answer"] == NAO_DEU:
+        return falta_no_que_nao_se_viu(resposta, parecer.get("proofAfterMerge"), arquivos, raiz)
+    return falta_no_uso(resposta, raiz)
+
+
+def motivo_da_parada(resposta):
+    if falta := resposta.get("incomplete"):
+        return f"a revisão não respondeu se a mudança funciona, mesmo devolvida uma vez: {falta}"
+    if resposta["answer"] == NAO:
+        return "a revisão usou a mudança e ela não funciona, depois dos consertos que cabiam nela"
+    return None
+
+
+def publica(texto):
+    linha = " ".join((texto or "").replace("<!--", "").split())
+    linha = PRINT.sub(lambda achado: f"print {Path(achado[0]).name}, no comentário da revisão", linha)
+    return "[omitido]" if achar_na_linha(linha) else linha
+
+
+def secao(parecer):
+    resposta = parecer["works"]
+    veredito = "não respondido" if resposta.get("incomplete") else resposta["answer"]
+    linhas = [f"## {TITULO}", "", f"**{TITULO}: {veredito}.** {publica(resposta.get('result'))}"]
+    for campo, rotulo in (("used", "Usado"), ("where", "Onde ver"), ("reason", "Por que só depois")):
+        if valor := publica(resposta.get(campo)):
+            linhas.append(f"- {rotulo}: {valor}")
+    linhas += [f"- Primeiro caso real: {publica(um)}" for um in parecer.get("proofAfterMerge", [])]
+    return "\n".join(linhas)
+
+
+def sem_secao(corpo):
+    ficam, dentro = [], False
+    for linha, crua in zip(linhas_do_corpo(corpo), corpo.split("\n"), strict=True):
+        if linha.nivel in (1, 2):
+            dentro = linha.nivel == 2 and igual(linha.texto, TITULO)
+        if not dentro:
+            ficam.append(crua)
+    return "\n".join(ficam)
+
+
+def no_alto(corpo, texto):
+    corpo = sem_secao(corpo.replace("\r\n", "\n"))
+    linhas, cruas = linhas_do_corpo(corpo), corpo.split("\n")
+    cheias = [i for i, crua in enumerate(cruas) if crua.strip()]
+    onde = 0
+    if cheias and linhas[cheias[0]].nivel == 2 and igual(linhas[cheias[0]].texto, CARTAO):
+        onde = next((i for i in range(cheias[0] + 1, len(linhas)) if linhas[i].nivel in (1, 2)), len(linhas))
+    antes, depois = "\n".join(cruas[:onde]).strip("\n"), "\n".join(cruas[onde:]).strip("\n")
+    return "\n\n".join(um for um in (antes, texto, depois) if um) + "\n"
+
+
+def main(base):
+    parecer = json.load(sys.stdin)
+    nomes = git("diff", "--name-only", "--no-renames", "-z", f"refs/remotes/origin/{base}...HEAD")
+    arquivos = [nome for nome in nomes.split("\0") if nome]
+    falta = incompleta(parecer, arquivos, Path.cwd())
+    parecer["works"]["incomplete"] = falta or ""
+    json.dump({"incomplete": falta, "section": secao(parecer)}, sys.stdout)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

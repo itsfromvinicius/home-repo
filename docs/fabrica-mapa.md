@@ -56,6 +56,8 @@ flowchart TB
 
 O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
 
+A revisão também responde `Funciona: sim | não | não deu para ver | só texto`, usando a mudança (`scripts/fabrica/funciona.py`). Resposta incompleta volta uma vez à mesma sessão. `não`, ou resposta ainda incompleta, para a PR sem outra review. O resultado fica no alto da PR.
+
 Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
 
 ### 1C. Da porta até a main
