@@ -42,6 +42,10 @@ def completar(corpo):
     return saida.strip(), novo
 
 
+def completar_sem_extras(corpo):
+    return rodar("conferir", corpo)[2]
+
+
 def depois_do_titulo(corpo):
     return [linha for linha in corpo.split("## Summary", 1)[1].splitlines() if linha]
 
@@ -79,6 +83,27 @@ class TextoForaDoLugar(unittest.TestCase):
         novo = completar(corpo)[1]
         self.assertEqual([], faltas_do_cartao(novo))
         self.assertLess(novo.index("## Prova real"), novo.index("## Summary"))
+        self.assertEqual([ENTREGA, DECIDI, TRAVA], depois_do_titulo(novo)[:3])
+
+    def test_texto_colado_no_cartao_sai_exato(self):
+        corpo = f"{CARTAO}\n{DECIDI}\n## Summary\n{ENTREGA}"
+        self.assertEqual(f"{CARTAO}\n\n## Summary\n{ENTREGA}\n\n{DECIDI}\n", completar_sem_extras(corpo))
+
+    def test_titulo_de_outro_nivel_nao_serve_de_destino_nem_de_cartao(self):
+        for antes, depois in (
+            ("## Summary", "# Summary"),
+            ("## Summary", "### Summary"),
+            ("## Para decidir", "# Para decidir"),
+            ("## Para decidir", "### Para decidir"),
+            ("## Para decidir", "## Resumo"),
+        ):
+            with self.subTest(depois=depois):
+                corpo = DA_PR_1517.replace(antes, depois)
+                self.assertEqual(corpo, completar_sem_extras(corpo))
+
+    def test_titulo_principal_encerra_o_texto_solto(self):
+        novo = completar_sem_extras(DA_PR_1517.replace("## Summary", "# Anexo\n\nnota\n\n## Summary"))
+        self.assertLess(novo.index("# Anexo"), novo.index("## Summary"))
         self.assertEqual([ENTREGA, DECIDI, TRAVA], depois_do_titulo(novo)[:3])
 
     def test_cartao_incompleto_ou_sem_titulo_fica_como_esta(self):
