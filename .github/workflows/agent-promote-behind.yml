@@ -30,6 +30,7 @@ env:
 jobs:
   promote:
     if: (vars.FABRICA_ATUALIZA == 'limpas' || vars.FABRICA_ATUALIZA == 'tudo') && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.event.workflow_run.conclusion != 'skipped'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

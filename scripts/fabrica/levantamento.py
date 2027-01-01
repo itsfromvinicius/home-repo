@@ -7,20 +7,28 @@ from collections import Counter
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import estado, tentativas
 from scripts.freios import saida_utf8
+from scripts.freios.execucao_da_pr import da_proposta
 from scripts.freios.github_api import corpos_em_ordem
 
 FLUXOS = ("agent-implement.yml", "agent-implement-pr.yml", "agent-review.yml", "agent-update-branch.yml")
 FALHOU = ("failure", "startup_failure", "cancelled")
-CAMPOS = "databaseId,createdAt,headBranch,headSha,conclusion"
+CAMPOS = "databaseId,createdAt,headBranch,headSha,conclusion,displayTitle,event"
 CAMPOS_DA_PR = "number,headRefOid,labels,body"
 USO = "Anota causa e destino das execuções da Fábrica que falharam. Só lê: não repete, não etiqueta, não abre issue."
+
+
+def ponta(item):
+    dados = {"event": item.get("event"), "head_branch": item["headBranch"], "display_title": item.get("displayTitle")}
+    return da_proposta({**dados, "head_sha": item["headSha"]})["head_sha"]
 
 
 def execucoes(desde, gh):
     achadas = []
     for fluxo in FLUXOS:
         lista = gh("run", "list", "--workflow", fluxo, "--created", f">={desde}", "--limit", "1000", "--json", CAMPOS)
-        achadas += [dict(item, fluxo=fluxo) for item in json.loads(lista) if item["conclusion"] in FALHOU]
+        achadas += [
+            dict(item, fluxo=fluxo, headSha=ponta(item)) for item in json.loads(lista) if item["conclusion"] in FALHOU
+        ]
     return sorted(achadas, key=lambda item: item["createdAt"])
 
 

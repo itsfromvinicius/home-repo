@@ -8,6 +8,7 @@ from unittest import mock
 from scripts.fabrica import entrada
 
 REPO = "dono/repo"
+PR_DO_TETO = {"number": 9, "head": {"ref": "ramo"}}
 DONO, FORA = {"login": "dono", "id": 1}, {"login": "fora", "id": 2}
 ISSUE = {"number": 7, "title": "Título", "body": "Corpo", "created_at": "2026-01-01", "user": DONO, "state": "open"}
 
@@ -25,7 +26,7 @@ class Rodadas(unittest.TestCase):
                 for i, fim in enumerate(("failure", "success", "cancelled", "skipped", "success"))
             ]
         }
-        self.assertEqual(entrada.execucoes(cliente, "agent-review.yml", "ramo", "1"), ["0", "2", "4"])
+        self.assertEqual(entrada.execucoes(cliente, "agent-review.yml", PR_DO_TETO, "1"), ["0", "2", "4"])
 
 
 class Entrada(unittest.TestCase):

@@ -15,6 +15,7 @@ from scripts.fabrica import (
     paradas,
     porteiro,
     rigor,
+    sino,
     travas,
     vermelho,
 )
@@ -466,6 +467,12 @@ def clean_anterior(cliente, env):
 
 def main(env):
     cliente = Cliente(env)
+    if traduzido := sino.traduzir(cliente, env):
+        return seguir(cliente, traduzido)
+    print("aviso sem PR que confira")
+
+
+def seguir(cliente, env):
     acao = env.get("ACAO")
     if not acao:
         return continuar(cliente, env["BRANCH"], env["FLUXO"].split("/")[-1], env)

@@ -5,9 +5,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import quote
 
-from scripts.fabrica import achado, divisao, estado, laco, porteiro, recibo, rigor, selecao
+from scripts.fabrica import achado, divisao, estado, laco, pedido_da_pr, porteiro, recibo, rigor, rodadas, selecao
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.contexto_mapa import incluir_mapa, versao, versoes_do_lote
 from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
@@ -124,33 +123,27 @@ def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
     return usadas
 
 
-def historico(fluxo, ramo):
-    return f"actions/workflows/{fluxo}/runs?branch={quote(ramo)}&event=pull_request&per_page=100"
+historico = rodadas.historico
 
 
 def encerradas(cliente, pr, fluxo):
     caminho = historico(fluxo, pr["head"]["ref"])
     dados = cliente.pedir("GET", f"{caminho}&page=1")
     runs = dados["workflow_runs"]
-    if dados["total_count"] != len(runs) or not all(run["status"] == "completed" for run in runs):
+    if dados["total_count"] != len(runs):
         return None
-    return runs
+    runs = [*runs, *rodadas.despachadas(cliente, fluxo, pr, runs)]
+    return runs if all(run["status"] == "completed" for run in runs) else None
 
 
-def execucoes(cliente, fluxo, ramo, fora=()):
-    caminho = historico(fluxo, ramo)
-    rodadas, pagina = [], 1
-    while True:
-        lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]
-        for uma in lote:
-            if str(uma.get("id")) not in fora and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota), uso="pr"):
-                rodadas.append(uma.get("head_sha"))
-            if len(rodadas) >= laco.VOLTAS:
-                return rodadas
-        if len(lote) < 100:
+def execucoes(cliente, fluxo, pr, fora=()):
+    cobradas = []
+    for uma in rodadas.todas(cliente, fluxo, pr):
+        if str(uma.get("id")) not in fora and contou(uma, fluxo, lambda rota: cliente.pedir("GET", rota), uso="pr"):
+            cobradas.append(uma.get("head_sha"))
+        if len(cobradas) >= laco.VOLTAS:
             break
-        pagina += 1
-    return rodadas
+    return cobradas
 
 
 REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
@@ -165,9 +158,8 @@ def teto_da_pr(cliente, pr, pedido, atual):
 
 def teto_sem(cliente, pr, pedido, descontos):
     atual, fora = descontos
-    ramo = pr["head"]["ref"]
-    revisoes = execucoes(cliente, "agent-review.yml", ramo, fora)
-    consertos = execucoes(cliente, "agent-implement-pr.yml", ramo, fora)
+    revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
+    consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":
         if atual is None and pr["head"]["sha"] in revisoes:
             return REPETIDA
@@ -281,10 +273,7 @@ def falta_no_achado(repo, issue):
 
 
 def liberar(ambiente):
-    evento, repo = (
-        json.loads(Path(ambiente["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")),
-        ambiente["GITHUB_REPOSITORY"],
-    )
+    evento, repo = pedido_da_pr.com_quem_pediu(ambiente), ambiente["GITHUB_REPOSITORY"]
     autor = (evento.get("pull_request") or evento["issue"])["user"]
     conferir = permissao_confirmada if "pull_request" in evento else permissao_por_id
     permissoes = {"quem_etiquetou": conferir(repo, evento["sender"]), "autor": conferir(repo, autor)}

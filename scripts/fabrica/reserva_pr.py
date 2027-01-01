@@ -1,11 +1,9 @@
-import json
 import os
 import sys
 import time
 from datetime import datetime
-from pathlib import Path
 
-from scripts.fabrica import estado, porteiro
+from scripts.fabrica import estado, pedido_da_pr, porteiro
 from scripts.freios.github_api import Cliente
 
 
@@ -163,7 +161,7 @@ def confirmar(cliente, evento, env):
 
 
 def main(env, etapa=None):
-    evento = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    evento = (pedido_da_pr.ler if etapa else pedido_da_pr.com_quem_pediu)(env)
     if etapa:
         if env.get("PRONTA") == "sim":
             evento["pull_request"]["draft"] = False

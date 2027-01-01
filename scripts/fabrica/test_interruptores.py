@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.fabrica import estado
-from scripts.fabrica.test_fluxos_dos_agentes import FLUXOS, RAIZ, jobs
+from scripts.fabrica.test_fluxos_dos_agentes import DE_PR, FLUXOS, RAIZ, jobs
 
 LIGADA = "    if: vars.FABRICA_AGENTES == 'ligada'"
 
@@ -9,8 +9,15 @@ LIGADA = "    if: vars.FABRICA_AGENTES == 'ligada'"
 def condicao(nome, rotulo):
     if nome == "explore":
         return LIGADA + " && github.event_name == 'issues' && startsWith(github.event.label.name, 'agent:')\n"
-    revisao = " && vars.FABRICA_REVISAO == 'ligada'" if nome == "implement-pr" else ""
-    return f"{LIGADA}{revisao} && github.event.label.name == '{rotulo}'\n"
+    if nome in DE_PR:
+        ligadas = "vars.FABRICA_AGENTES == 'ligada'"
+        ligadas += " && vars.FABRICA_REVISAO == 'ligada'" if nome == "implement-pr" else ""
+        antigo = f"github.event_name == 'pull_request' && vars.FABRICA_AMBIENTE == '' && github.event.label.name == '{rotulo}'"
+        novo = (
+            "github.event_name == 'workflow_dispatch' && vars.FABRICA_AMBIENTE != '' && github.ref == 'refs/heads/main'"
+        )
+        return f"    if: >-\n      {ligadas}\n      && (({antigo})\n        || ({novo}))\n"
+    return f"{LIGADA} && github.event.label.name == '{rotulo}'\n"
 
 
 class Interruptores(unittest.TestCase):

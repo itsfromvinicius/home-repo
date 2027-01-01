@@ -40,6 +40,7 @@ jobs:
       group: fabrica-fila-issues
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -61,6 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FILA_PAT: ${{ secrets.FACTORY_PAT }}
+          FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
           BASE_REF: ${{ github.event.repository.default_branch }}
           FABRICA_TETO: ${{ vars.FABRICA_TETO }}
           FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
@@ -96,6 +98,7 @@ jobs:
       group: agent-loop-${{ matrix.pr.ramo }}
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -129,6 +132,7 @@ jobs:
       group: fabrica-reserva-etapa
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -6,7 +6,7 @@ import sys
 from typing import NamedTuple
 
 from scripts.fabrica import entrada, estado, laco, paradas, rigor, travas
-from scripts.freios import saida_utf8
+from scripts.freios import execucao_da_pr, saida_utf8
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
     Pr,
@@ -58,6 +58,7 @@ DESTINOS = {
 
 ATUALIZACAO = "Run update-branch.ts"
 REVISAO = "Review the pull request"
+DA_PRINCIPAL = "pr-pela-principal"
 CONFEREM_O_COMMIT = {"Check the agent committed", "Pack the commits, the text and the screenshots"}
 DO_AGENTE = {"Build the ticket", "Fix the pull request", REVISAO, "Explore"}
 
@@ -184,7 +185,7 @@ def reprovado(execucao, textos):
     prova = achar(textos, TESTE_OU_MUTACAO)
     if not prova:
         return None
-    if execucao.evento.startswith("pull_request"):
+    if execucao.evento.startswith(("pull_request", DA_PRINCIPAL)):
         return Diagnostico(REPROVADO, com_o_teste("teste", textos), prova)
     if execucao.evento == "push" and execucao.ramo == "main":
         return Diagnostico(DEFEITO, com_o_teste("teste-na-principal", textos), prova)
@@ -347,7 +348,7 @@ def avisos_dos_cancelados(jobs, gh):
 
 def ler(numero, tentativa=None, gh=estado.gh):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
-    dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs"))
+    dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs,displayTitle"))
     passos = frozenset(
         passo["name"] for job in dados["jobs"] for passo in job["steps"] if passo["conclusion"] == "failure"
     )
@@ -355,8 +356,16 @@ def ler(numero, tentativa=None, gh=estado.gh):
     falta_variavel = re.search(r"Missing required env var|KeyError: '[A-Z]", log)
     avisos = avisos_dos_cancelados(dados["jobs"], gh)
     em_dia = bool(falta_variavel) and ramo_em_dia(dados, gh)
+    pela_main = dados["event"] == "workflow_dispatch" and execucao_da_pr.lido(dados.get("displayTitle"))
     return Execucao(
-        dados["event"], dados["headBranch"], dados["conclusion"], passos, log, em_dia, avisos, dados["headSha"]
+        DA_PRINCIPAL if pela_main else dados["event"],
+        dados["headBranch"],
+        dados["conclusion"],
+        passos,
+        log,
+        em_dia,
+        avisos,
+        dados["headSha"],
     )
 
 

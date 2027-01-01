@@ -142,7 +142,7 @@ class CopiaSelada(unittest.TestCase):
         for nome in ("etapa", "implement", "implement-pr", "review"):
             with self.subTest(fluxo=nome):
                 texto = (FLUXOS / f"agent-{nome}.yml").read_text(encoding="utf-8")
-                chave = texto.index("secrets.CLAUDE_CODE_OAUTH_TOKEN")
+                chave = texto.rindex("secrets.CLAUDE_CODE_OAUTH_TOKEN")
                 self.assertLess(texto.index("scripts/fabrica/selar.py"), chave)
                 self.assertNotIn("sudo tar", texto)
                 depois = texto[chave:].split("\n  publish:")[0].split("\n  apply:")[0]

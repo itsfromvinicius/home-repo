@@ -1,5 +1,6 @@
 import re
 
+from scripts.freios.execucao_da_pr import da_proposta
 from scripts.freios.graves import grave
 from scripts.freios.registro_texto import linhas_que_valem, valores_de, valores_distintos
 
@@ -43,7 +44,7 @@ def ler(cliente, numero, dados):
     if not grave(nomes) or any(nome.startswith(DA_PROPRIA_PR) for nome in nomes):
         return None
     execucao, conserto = execucao_citada(dados["registros"], dados["head"])
-    lida = cliente.pedir("GET", f"actions/runs/{execucao}") if execucao else {}
+    lida = da_proposta(cliente.pedir("GET", f"actions/runs/{execucao}")) if execucao else {}
     certo = lida.get("path") == (CONSERTO if conserto else FLUXO)
     if not certo or not da_pr(lida, numero) or not (conserto or lida.get("head_sha") == dados["head"]):
         return None

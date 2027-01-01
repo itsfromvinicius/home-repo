@@ -94,6 +94,7 @@ class Fluxos(unittest.TestCase):
         confiaveis = {
             "reexecutar-registro-da-pr.yml",
             "agent-promote-behind.yml",
+            "agent-loop.yml",
             "agent-update-branch.yml",
         }
         com_escrita = {
@@ -115,7 +116,7 @@ class Fluxos(unittest.TestCase):
         for fluxo in ("loop", "promote-behind"):
             with self.subTest(fluxo=fluxo):
                 fonte, _ = jobs(fluxo)
-                self.assertEqual(fonte.count("actions/checkout@"), 1)
+                self.assertEqual(fonte.count("actions/checkout@"), 2 if fluxo == "loop" else 1)
                 self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", fonte)
                 self.assertNotIn("ref: ${{ github.event.pull_request.head", fonte)
         reexecutar = (workflows / "reexecutar-registro-da-pr.yml").read_text(encoding="utf-8")
@@ -148,6 +149,9 @@ class Fluxos(unittest.TestCase):
                 self.assertNotIn("FACTORY_PAT", partes[nome])
                 self.assertNotIn("GH_TOKEN", partes[nome])
                 self.assertIn("    permissions:\n      contents: read\n\n", partes[nome])
+                so_olha = partes.pop("chaves", "")
+                self.assertNotRegex(so_olha, r"environment:|: write|steps:")
+                self.assertIn("uses: ./.github/workflows/agent-chaves.yml" if so_olha else "", so_olha)
                 self.assertEqual(
                     [nome], [parte for parte, texto in partes.items() if "secrets.CLAUDE_CODE_OAUTH_TOKEN" in texto]
                 )
@@ -224,7 +228,9 @@ class Fluxos(unittest.TestCase):
 
     def test_revisao_e_conserto_da_mesma_pr_nao_correm_juntos(self):
         for fluxo in DE_PR:
-            self.assertIn("format('agent-mutate-pr-{0}', github.event.pull_request.number)", jobs(fluxo)[0])
+            self.assertIn(
+                "format('agent-mutate-pr-{0}', github.event.pull_request.number || inputs.numero)", jobs(fluxo)[0]
+            )
 
     def test_o_registro_sai_do_job_confiavel_e_so_com_a_chave_da_revisao(self):
         _, partes = jobs("review")
@@ -285,30 +291,32 @@ class Fluxos(unittest.TestCase):
 
     def test_o_laco_so_abre_a_principal_e_nasce_desligado(self):
         texto, partes = jobs("loop")
-        self.assertEqual(["next-step"], list(partes))
+        self.assertEqual(["next-step", "disparar"], list(partes))
         self.assertNotIn("concurrency:", texto.split("jobs:")[0])
         self.assertIn("    concurrency:\n      group: agent-loop-", partes["next-step"])
         self.assertIn("vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'", texto)
         self.assertIn("head_repository.full_name == github.repository", texto)
         self.assertIn("\n  pull_request:\n    branches: [main]\n", texto)
-        self.assertIn("github.event_name == 'pull_request'\n", texto)
+        self.assertIn("github.event_name == 'pull_request' && vars.FABRICA_AMBIENTE == ''\n", texto)
         self.assertIn("opened, ready_for_review, converted_to_draft, synchronize, labeled, edited, unlabeled", texto)
         self.assertIn("github.event.workflow_run.conclusion == 'failure'", texto)
         self.assertNotIn("agent:loop", texto)
-        self.assertNotIn("actions: write", texto)
+        self.assertNotIn("actions: write", partes["next-step"])
+        self.assertNotIn("secrets.", partes["disparar"])
         self.assertIn("          ref: ${{ github.event.repository.default_branch }}\n", texto)
-        self.assertEqual(1, texto.count("actions/checkout@"))
+        self.assertEqual(2, texto.count("          ref: ${{ github.event.repository.default_branch }}\n"))
+        self.assertEqual(2, texto.count("actions/checkout@"))
         self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", texto)
         self.assertNotRegex(texto, r"--admin|run: .*\$\{\{")
         nomes = re.findall(r"(?m)^      - (\S.*)$", texto.split("types:")[0])
         primeiras = [um.read_text(encoding="utf-8").split("\n")[0] for um in (RAIZ / ".github/workflows").glob("*.yml")]
         for nome in nomes:
             self.assertEqual(1, primeiras.count(f"name: {nome}"), nome)
-        self.assertEqual(4, len(nomes))
+        self.assertEqual(5, len(nomes))
         self.assertIn("Freios", nomes)
         self.assertIn("Registro da PR", nomes)
         self.assertIn("checks: read", texto)
-        self.assertEqual(["pull-requests"], re.findall(r"(?m)^ +([a-z-]+): write$", texto))
+        self.assertEqual(["pull-requests", "actions"], re.findall(r"(?m)^ +([a-z-]+): write$", texto))
         self.assertIn("MUTACAO_PAT: ${{ secrets.FACTORY_PAT }}", texto)
         self.assertNotIn("GH_TOKEN: ${{ secrets.FACTORY_PAT }}", texto)
         self.assertIn("github.event.pull_request.head.ref || github.event.workflow_run.head_branch", texto)

@@ -4,9 +4,9 @@ on:
   workflow_call:
     secrets:
       FACTORY_PAT:
-        required: true
+        required: false
       CLAUDE_CODE_OAUTH_TOKEN:
-        required: true
+        required: false
 
 concurrency:
   group: ${{ format('etapa-{0}', github.event.label.name) }}
@@ -26,6 +26,7 @@ jobs:
       group: fabrica-reserva-etapa
       cancel-in-progress: false
       queue: max
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -108,6 +109,7 @@ jobs:
   explore:
     needs: liberar
     if: github.run_attempt == 1 && needs.liberar.outputs.liberado && needs.liberar.outputs.batch != '[]'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -232,6 +234,7 @@ jobs:
     needs: [liberar, explore]
     outputs:
       transferred: ${{ steps.apply.outputs.transferred }}
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -432,6 +435,7 @@ jobs:
   finish:
     needs: [liberar, explore, apply]
     if: always() && needs.apply.result != 'success' && needs.liberar.outputs.batch != '' && needs.liberar.outputs.batch != '[]'
+    environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
