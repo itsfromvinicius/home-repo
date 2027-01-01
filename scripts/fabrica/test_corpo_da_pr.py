@@ -123,6 +123,10 @@ class TextoForaDoLugar(unittest.TestCase):
                 self.assertEqual([ENTREGA, DECIDI, TRAVA], depois_do_titulo(novo)[:3])
                 self.assertTrue(travas.o_que_muda({"registros": [], "corpo": novo}).startswith("aperta: "))
 
+    def test_titulo_no_meio_do_cartao_fica_como_esta(self):
+        corpo = DA_PR_1517.replace("- **Door:**", "## Summary\n- **Door:**")
+        self.assertEqual(corpo, completar_sem_extras(corpo))
+
     def test_cartao_incompleto_ou_sem_titulo_fica_como_esta(self):
         for antes, depois in (("- **Door:** two-way\n", ""), ("## Summary", "## Resumo")):
             with self.subTest(antes=antes):
