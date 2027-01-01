@@ -37,7 +37,7 @@ Proteções que a camada dá e que um caminho mais curto precisa manter ou repor
 
 - [`claude-gerenciado.json`](../../scripts/fabrica/claude-gerenciado.json): nega leitura de `/proc`, limpa o ambiente dos subprocessos (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`), fixa o endereço da API e só aceita hooks gerenciados.
 - `blindar.sh`: instala o `bubblewrap` e essa configuração no runner.
-- Validação independente: o plano do explore é conferido pelo job `apply`, separado do que roda o modelo, em [`agent-explore.yml`](../../.github/workflows/agent-explore.yml).
+- Validação independente: o plano do explore é conferido pelo job `apply`, separado do que roda o modelo, em [`agent-etapa.yml`](../../.github/workflows/agent-etapa.yml).
 
 ## 2. Opções suportadas e o que se perde
 
@@ -67,7 +67,7 @@ Sem o CLI, passam a ser nossos: a validação do formato, as novas tentativas, a
 
 Só leitura: dado um pedido sintético e evidências já selecionadas, recomendar a rota. A resposta traz `rota` (`easy-call`, `needs-a-human` ou `blocked`), `motivo`, `evidencias_usadas` e `duvidas`. Os valores de `rota` são os de `tag` no [plano do explore](../../.sandcastle/agent-workflows/explore/plan-schema.ts); o `route` de lá, que escolhe a conversa com o Dono, fica de fora para a nota ter um alvo só. Não aplica etiqueta nem decide permissão.
 
-**A saída nunca chega ao job `apply` de `agent-explore.yml`**: ali `easy-call` aciona `agent:implement`.
+**A saída nunca chega ao job `apply` de `agent-etapa.yml`**: ali `easy-call` aciona `agent:implement`.
 
 ### Braços
 

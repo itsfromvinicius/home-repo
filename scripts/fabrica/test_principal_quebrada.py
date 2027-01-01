@@ -2,7 +2,8 @@ from unittest import main, mock
 from urllib.parse import quote
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import estado, investigacao, laudo, principal_quebrada, tentativas
+from scripts.fabrica import estado, investigacao, laudo, liberacao, principal_quebrada, tentativas
+from scripts.fabrica.test_espera_conserto import Consertos
 from scripts.fabrica.test_investigacao import DESCONHECIDA, Caso, Repo
 from scripts.freios.github_api import ErroDoGitHub
 
@@ -88,7 +89,16 @@ class Principal(Caso):
         marca = f"<!-- fabrica:conserto chave={quote(NA_MAIN.chave)} causa=x -->"
         self.api.nova(marca, [investigacao.ETIQUETA], "closed")
         self.assertEqual(101, self.vigiar())
-        self.assertEqual(100, investigacao.ja_existe(self.api, NA_MAIN.chave))
+        self.assertEqual([100], list(investigacao.iguais(self.api, NA_MAIN.chave)))
+
+    def test_conserto_na_main_a_espera_da_prova_nao_cala_uma_quebra_nova(self):
+        marca = f"<!-- fabrica:conserto chave={quote(NA_MAIN.chave)} causa=x -->"
+        for declarado, numero in (("Entrega: parcial", None), (liberacao.CAMPO, 101)):
+            with self.subTest(declarado):
+                self.api = Consertos()
+                self.api.nova(marca, [investigacao.ETIQUETA])
+                self.api.refs_mesclada, self.api.declarado = "2026-12-31T03:00:00Z", declarado
+                self.assertEqual(numero, self.vigiar())
 
 
 if __name__ == "__main__":

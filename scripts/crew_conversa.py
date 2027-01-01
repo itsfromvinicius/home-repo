@@ -95,7 +95,7 @@ def ask(a):
         raise Fail("ask", "the chief has no one above it but the owner: use --para dono")
     freio(para, a.question, getattr(a, "login_mudou", None))
     pedido = dict(
-        crew.module("crew_decisoes").detalhes(a, para),
+        crew.module("crew_slide").detalhes(a, para),
         question=a.question,
         recommend=a.recommend,
         login_mudou=getattr(a, "login_mudou", None),
@@ -417,7 +417,13 @@ def responder_com_trava(a, vista, levar):
 def answer(a):
     entry, note, repetida = responder_e_levar(a, lambda entry: entregar(entry, a.answer))
     return dict(
-        ok=True, id=entry["id"], worker=entry["worker"], delivered=note in (None, FILA), note=note, repetida=repetida
+        ok=True,
+        id=entry["id"],
+        worker=entry["worker"],
+        delivered=note in (None, FILA),
+        note=note,
+        repetida=repetida,
+        **crew.module("crew_seguida").campo(entry),
     )
 
 

@@ -11,7 +11,7 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 - Queda de rede num traceback é passageira quando está na exceção mais funda da cadeia.
 - Traceback cuja exceção mais funda é de conexão conta como `passageira`.
 
-- Execução cancelada só ganha causa pelo aviso do GitHub no job: cancelada por pessoa ou pela fila não repete; prazo do job conta como tempo esgotado. Sem aviso, fica desconhecida.
+- Execução cancelada só ganha causa pelo aviso do GitHub no job: cancelada por pessoa ou pela fila repete uma vez; prazo do job conta como tempo esgotado. Sem aviso, fica desconhecida.
 - Tempo esgotado e mudança deixada sem commit repetem uma vez.
 - Código 137 é `processo morto à força` (`morto-a-forca`), não `tempo esgotado`: confira memória além do prazo. Repete uma vez e divide a conta com o tempo esgotado. A frase de mudança sem commit só vale no passo que confere o commit.
 
@@ -63,11 +63,13 @@ Depende também de `FABRICA_AGENTES` e `FABRICA_REVISAO`.
 
 A falha é classificada na hora: o job `finish` de Implement, Review ou Fix roda `scripts/fabrica/na_hora.py`, sem modelo, com a PR ou issue ainda em `agent:in-progress`. Ele classifica pelos nomes dos passos reprovados e pelos logs dos jobs já encerrados; o do próprio `finish`, ainda aberto, não é baixado. Se o classificador quebrar ou a ação estiver desligada, o fluxo põe `agent:blocked`.
 
+Se o primeiro job (`liberar`) falhar ou for cancelado, `scripts/fabrica/partida.py` corrige a etiqueta antes dessa leitura. No Update Branch, quem o chama é o job `partida`, que também cuida do cancelamento depois da reserva. Se a atualização desistir depois de reservar, ele grava o recibo que impede a varredura de repetir até a main andar.
+
 `agent-destrava.yml` roda quando um desses fluxos falha ou é cancelado e a cada dez minutos, sempre com código da principal. `scripts/fabrica/destravar.py` cuida do que ficou para depois: `agent:queued` com hora marcada e `agent:in-progress` com recibo.
 
 - Bloqueio de pessoa, `needs-a-human`, `do-not-merge`, `agent:chief`, rascunho e PR fechada ficam como estão.
 - O comentário traz causa, chave e link da execução, sem copiar linha do log. O recibo é gravado antes de agir, então uma queda no meio não repete a tentativa.
-- `passageira`, `tempo esgotado`, `processo morto à força` e `trabalho não gravado` repetem uma vez. Cota espera a hora do aviso ou cinco horas e limite do GitHub espera uma hora, as duas em `agent:queued`.
+- `passageira`, `tempo esgotado`, `processo morto à força`, `trabalho não gravado` e `execução cancelada` repetem uma vez. Cota espera a hora do aviso ou cinco horas e limite do GitHub espera uma hora, as duas em `agent:queued`.
 - Em `ramo atrasado`, atualiza o ramo e pede o trabalho na varredura seguinte, se o commit novo for só essa atualização.
 - O estado é relido antes de trocar a etiqueta. Issue volta pela fila; PR respeita o teto diário.
 - Causa desconhecida, defeito da Fábrica e a mesma falha pela segunda vez ficam em `agent:in-progress`, sem ocupar vaga da fila, à espera da investigação abaixo.
@@ -92,8 +94,10 @@ Laudo ausente ou fora do formato vale como `parar`. Se o agente voltar a termina
 O mesmo job investiga causa desconhecida, defeito da Fábrica, a mesma falha pela segunda vez e teste quebrado na main (`principal_quebrada.py` abre uma issue `fabrica:main-quebrada`). O agente reproduz a falha e responde `investigado`, com os destinos: a issue nova leva `fabrica:conserto` e `agent:implement`, ou `agent:blocked` quando o problema é maior. A parada de origem espera esse conserto (`fabrica:espera-conserto`, em `espera_conserto.py`), ou vai ao dono quando há pergunta.
 
 - `retomar` não vale aqui, e `resolvido` leva a parada ao chief sem encerrar o pedido dela.
-- Causa com conserto aberto não abre outro: a parada espera por ele, mesmo no teto do dia. Com conserto já fechado, vai ao dono se a parada esperou por ele e ele entrou na main; vai ao chief se ela não esperou. Conserto que fechou sem entrar devolve a parada ao diagnóstico, que pode abrir outro. O desenho está em `docs/fabrica-mapa.md`, quadro 2C.
+- Causa com conserto aberto não abre outro: a parada espera por ele, mesmo no teto do dia. Com conserto já fechado, ou aberto só à espera da prova (`docs/fabrica-mapa.md`, quadro 1D), vai ao dono se a parada esperou por ele e ele entrou na main; vai ao chief se ela não esperou. Conserto que fechou sem entrar devolve a parada ao diagnóstico, que pode abrir outro. O desenho está em `docs/fabrica-mapa.md`, quadro 2C.
 
 Execução que a Fábrica repete não gasta rodada da PR; os limites de `tentativas.py` valem no lugar.
+
+A atualização de ramo tem [regras próprias](atualizacao-de-ramo.md), inclusive com a variável desligada.
 
 `scripts/fabrica/vermelho.py` usa a mesma variável: check de código reprovado pela própria PR vai direto a `agent:implement`, sem passar por `agent:blocked`. PR que espera pessoa, que o robô não pode consertar ou sem rodada segue como antes.

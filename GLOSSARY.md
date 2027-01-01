@@ -7,7 +7,6 @@ A língua comum entre o Dono, o Chief e os Workers no Home Repo. Só linguagem: 
 **Dono**:
 A pessoa dona dos repos. É quem responde as Decisões.
 _Avoid_: usuário, captain, capitão
-O código ainda usa `usuário` (no `AGENTS.md`); renomear aos poucos.
 
 **Chief**:
 O agente com quem o Dono fala. Distribui o trabalho aos Workers e leva ao Dono só Decisões e resultados.
@@ -55,6 +54,10 @@ _Avoid_: queue, espera
 **Decisão**:
 Pergunta que só o Dono responde. Fica registrada até ser respondida.
 _Avoid_: pendência, hold
+
+**Sim assinado**:
+Aprovação do Dono a uma versão exata de uma spec, provada pela passkey. Difere da frase de confirmação, que só identifica a conta.
+_Avoid_: Sim do dono (é o registro numa PR), aceite
 
 **Relatório**:
 O texto que um Worker escreve ao fim da sua Tarefa: o que fez, o que achou e o que ficou em aberto. Só Worker escreve Relatório.

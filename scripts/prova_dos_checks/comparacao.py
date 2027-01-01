@@ -7,9 +7,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.prova_dos_checks import agregado, referencia
+from scripts.prova_dos_checks import agregado, mutantes, referencia
 from scripts.prova_dos_checks.formato import Inconclusivo
-from scripts.prova_dos_checks.mutantes import MUTANTES
 
 TESTE_TEXTUAL = "scripts.freios.test_workflows"
 PRAZO_S = 120
@@ -54,9 +53,9 @@ def _cronometrar(funcao, *args):
     return saida, time.perf_counter() - inicio
 
 
-def comparar(raiz, commit, mutantes=MUTANTES):
+def comparar(raiz, commit):
     original = referencia.ler(raiz, commit, agregado.WORKFLOW)
-    plantados = [(mutante, mutante.plantar(original)) for mutante in mutantes]
+    plantados = [(mutante, mutante.plantar(original)) for mutante in mutantes.para(original)]
     ausentes = [mutante.nome for mutante, texto in plantados if texto is None]
     if ausentes:
         raise Inconclusivo(f"mutantes que não couberam neste workflow: {', '.join(ausentes)}")

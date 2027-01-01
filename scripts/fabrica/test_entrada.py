@@ -59,7 +59,7 @@ class Entrada(unittest.TestCase):
                 self.assertNotIn(fluxo, entrada.fluxos_da_casa())
                 (Path(pasta) / fluxo).touch()
                 self.assertIn(fluxo, entrada.fluxos_da_casa())
-            self.assertEqual(list(entrada.FLUXOS), entrada.fluxos_da_casa())
+            self.assertEqual([*entrada.FLUXOS, *entrada.estado.FLUXOS_ANTIGOS], entrada.fluxos_da_casa())
 
     def test_teto_distingue_trabalho_de_admissao_sem_modelo(self):
         for nome in ("spec", "tickets"):

@@ -1,0 +1,10 @@
+[Unit]
+Description=Relogio da Fabrica: dispara as varreduras do GitHub (issue 1399)
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+TimeoutStartSec=90
+ExecStart=/usr/bin/gh workflow run agent-destrava.yml --repo itsfromvinicius/home-repo --ref main
+ExecStart=/usr/bin/gh workflow run agent-promote-queued.yml --repo itsfromvinicius/home-repo --ref main
+ExecStart=/usr/bin/gh workflow run agent-promote-behind.yml --repo itsfromvinicius/home-repo --ref main

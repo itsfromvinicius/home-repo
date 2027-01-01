@@ -223,6 +223,9 @@ jobs:
           name: ticket
           path: /tmp
 
+      - name: Seal the ticket
+        run: sudo install -m 644 /tmp/ticket.md /var/lib/fabrica-pedido.md
+
       - name: Build the ticket
         id: build
         env:
@@ -408,7 +411,7 @@ jobs:
 
   finish:
     needs: [liberar, implement, publish]
-    if: always() && needs.liberar.outputs.liberado
+    if: always() && needs.liberar.result != 'skipped' && (needs.liberar.result != 'success' || needs.liberar.outputs.liberado)
     environment: ${{ vars.FABRICA_AMBIENTE }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -452,7 +455,7 @@ jobs:
           if [ "$JOB_STATUS" = success ]; then
             python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" retirar agent:in-progress
           else
-            timeout 200 python3 -m scripts.fabrica.na_hora "$ISSUE_NUMBER" || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
+            python3 -m scripts.fabrica.partida || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
           fi
 
       - name: Report back on the ticket

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from scripts.prova_dos_checks import agregado, shell
-from scripts.prova_dos_checks.mutantes import CADEIA, MUTANTES, Mutante
+from scripts.prova_dos_checks.mutantes import CADEIA, DA_SELECAO, MUTANTES, Mutante, para
 
 BASE = """name: Freios
 on:
@@ -56,12 +56,39 @@ def trocado(antes, depois):
 
 
 class FreiosDoRepositorio(unittest.TestCase):
-    def test_agregado_real_exige_sucesso_de_todos_os_jobs(self):
+    def setUp(self):
         fluxo = Path(__file__).resolve().parents[2] / agregado.WORKFLOW
-        texto = fluxo.read_text(encoding="utf-8")
-        parecer = agregado.julgar(texto)
+        self.texto = fluxo.read_text(encoding="utf-8")
+
+    def test_agregado_real_so_aceita_sucesso_ou_pulo_mandado_pela_selecao(self):
+        parecer = agregado.julgar(self.texto)
         self.assertEqual(parecer.veredito, agregado.ACEITO, parecer.motivos)
-        self.assertEqual((parecer.combinacoes, parecer.verdes), (625, 1))
+        self.assertEqual((parecer.combinacoes, parecer.verdes, parecer.esperadas), (2325, 52, 52))
+
+    def test_pulo_afrouxado_no_fluxo_real_e_regressao(self):
+        casos = ("selecao=failure", "selecao.outputs.robo=sim", "robo=cancelled")
+        for mutante, caso in zip(DA_SELECAO, casos, strict=True):
+            with self.subTest(mutante=mutante.nome):
+                parecer = agregado.julgar(mutante.plantar(self.texto))
+                self.assertEqual(agregado.REGRESSAO, parecer.veredito)
+                self.assertIn("falso-verde", parecer.motivos[0])
+                self.assertIn(caso, parecer.motivos[0])
+
+    def test_selecao_fora_do_needs_ou_com_erro_ignorado_e_regressao(self):
+        for antes, depois, motivo in (
+            ("needs: [regras, selecao, ", "needs: [regras, ", "needs: o check não espera selecao"),
+            ("\n  selecao:\n", "\n  selecao:\n    continue-on-error: true\n", "o job selecao"),
+        ):
+            with self.subTest(motivo=motivo):
+                self.assertIn(antes, self.texto)
+                parecer = agregado.julgar(self.texto.replace(antes, depois, 1))
+                self.assertEqual(agregado.REGRESSAO, parecer.veredito)
+                self.assertIn(motivo, " / ".join(parecer.motivos))
+
+    def test_todos_os_mutantes_cabem_no_fluxo_real(self):
+        mutantes = para(self.texto)
+        self.assertEqual(len(MUTANTES) + len(DA_SELECAO), len(mutantes))
+        self.assertEqual([], [m.nome for m in mutantes if m.plantar(self.texto) in (None, self.texto)])
 
 
 class CasoCorretoERegressoes(unittest.TestCase):

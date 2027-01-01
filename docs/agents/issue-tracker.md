@@ -63,3 +63,13 @@ A PR leva uma etiqueta de estado só: pôr a nova retira a anterior. `needs-a-hu
 Enquanto a PR está em `agent:in-progress` e a execução ainda roda, o `crew.py` não a tira do rascunho, não abre worker de conserto para ela nem deixa o vigia empurrar ou etiquetar. Emergência: `--mesmo-em-execucao "motivo"` em `spawn` ou `mesclar`, que fica nos eventos como `pr_em_execucao_forcada`. `crew.py sim` continua livre. Push direto por git não é coberto.
 
 `ready-for-agent`, da triagem, não começa agente neste repositório.
+
+## Medir a suíte
+
+No `implement` e no `implement-pr`, `scripts/fabrica/espera_de_comando.py` recusa antes de começar um comando com muitos módulos de teste ou `sleep` longo; dentro de um laço, cada `sleep` conta dez vezes. Os limites ficam nesse arquivo.
+
+Issue cuja tarefa é medir os testes libera os dois com esta linha sozinha, no pedido:
+
+```
+Medir a suíte: sim
+```

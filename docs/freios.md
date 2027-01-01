@@ -42,7 +42,7 @@ O X e o robô usam a imagem oficial do Playwright para Python, com Chromium e We
 
 ## Testes do X no navegador
 
-Na PR eles só rodam se ela mudar algo que cobrem; o push na `main` e o disparo à mão rodam sempre. A lista do que **não** cobrem é `NAO_COBRE`, em `scripts/freios/navegador.py`. Quando os testes não rodam, o log explica o motivo.
+Na PR eles só rodam se ela mudar algo que cobrem; o push na `main` roda sempre. O job `selecao` decide uma vez, antes de subir máquinas, para o navegador e para o robô do Facebook. A lista do que o navegador **não** cobre é `NAO_COBRE`, e a do que o robô cobre é `DO_ROBO`, ambas em `scripts/freios/navegador.py`. O robô também roda sob o monitor (`--robo`) e falha se abrir arquivo fora de `DO_ROBO`. O check `Freios` só aceita job pulado quando a seleção terminou bem e mandou pular; se a seleção falhar, os dois rodam. Quando um job não roda, o log da seleção explica o motivo.
 
 O monitor (`scripts/freios/aberturas.py`) acompanha o unittest até o último descendente encerrar. Se qualquer programa abrir um caminho excluído, a parte falha. Para links simbólicos vale o destino. O inotify não identifica o leitor, portanto cada parte precisa de checkout exclusivo.
 

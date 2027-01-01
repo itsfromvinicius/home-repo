@@ -1,6 +1,6 @@
 from urllib.parse import quote
 
-from scripts.fabrica import decisao, destravar, divisao, estado, principal_quebrada, recibo
+from scripts.fabrica import decisao, destravar, divisao, estado, liberacao, principal_quebrada, recibo
 
 ROTA = f"issues?state=open&labels={quote(estado.ESPERA_CONSERTO)}&per_page=100"
 
@@ -53,8 +53,12 @@ def conferir(contexto, numero):
         return
     conserto = cliente.pedir("GET", f"issues/{esperado[0]}")
     if conserto["state"] == "open":
-        return
-    entrou = divisao.prova_da_pr(cliente, conserto) or divisao.entregue_pela_fabrica(cliente, conserto)
+        if not liberacao.so_falta_a_prova(cliente, conserto):
+            liberacao.avisar(cliente, cliente, numero, [conserto])
+            return
+        entrou = True
+    else:
+        entrou = divisao.prova_da_pr(cliente, conserto) or divisao.entregue_pela_fabrica(cliente, conserto)
     seguir = voltar_a_fila if entrou else voltar_ao_diagnostico
     seguir(contexto, parada, tentativa, esperado[0])
 
