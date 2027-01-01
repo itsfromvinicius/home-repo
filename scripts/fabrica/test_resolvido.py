@@ -183,11 +183,21 @@ class Conferencia(Repositorio):
         self.escrever("scripts/test_certo.py", novo + "\n    def test_b(self):\n        from scripts import futuro\n")
         self.escrever("scripts/futuro.py", "")
         self.commit("testes depois")
-        for teste in ("scripts.test_tardio", "scripts.test_certo", "scripts.test_certo.Prova.test_a"):
+        for teste in ("test_tardio", "test_tardio.Prova", "test_certo", "test_certo.Prova.test_a"):
             with self.subTest(teste):
-                codigo, dito = self.conferir(f"{self.conserto} {teste}")
+                codigo, dito = self.conferir(f"{self.conserto} scripts.{teste}")
                 self.assertEqual(0, codigo, dito)
                 self.assertIn("falha sem o commit", dito)
+
+    def test_teste_que_ja_existia_e_so_cobriu_o_conserto_depois_ainda_prova(self):
+        self.escrever("scripts/defeito.py", "VALOR = 2\nOUTRO = 2\n")
+        conserto = self.commit("só o conserto")
+        cobre = "from scripts import defeito\n        self.assertEqual(2, defeito.OUTRO)"
+        self.escrever("scripts/test_solto.py", PROVA.format(cobre))
+        self.commit("teste em outro commit")
+        codigo, dito = self.conferir(f"{conserto} scripts.test_solto", "Onde: scripts/defeito.py:2")
+        self.assertEqual(0, codigo, dito)
+        self.recusa(f"{self.conserto} scripts.test_solto", "passa também sem o commit")
 
     def test_um_so_prazo_vale_para_todas_as_rodadas(self):
         prazos = []

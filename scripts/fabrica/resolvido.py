@@ -79,11 +79,11 @@ def passaram(feito):
     return int(rodados[1]) - int(pulados[1] if pulados else 0)
 
 
-def arquivo_do_teste(commit, nome):
+def arquivo_do_teste(versoes, nome):
     partes = nome.split(".")
     for tamanho in range(len(partes), 1, -1):
         caminho = "/".join(partes[:tamanho]) + ".py"
-        for versao in (commit, "HEAD"):
+        for versao in versoes:
             lido = subprocess.run(["git", "show", f"{versao}:{caminho}"], capture_output=True, check=False)
             if not lido.returncode:
                 return caminho, lido.stdout
@@ -99,19 +99,27 @@ def arvore(versao, pasta, provas):
     return pasta
 
 
-def so_passa_com_o_commit(commit, testes, fim):
+def motivo_da_recusa(commit, testes, provas, fim):
     nomes = ", ".join(f"`{nome}`" for nome in testes)
-    provas = [prova for nome in testes if (prova := arquivo_do_teste(commit, nome))]
     anterior = subprocess.check_output(["git", "rev-parse", f"{commit}^"], text=True).strip()
     with tempfile.TemporaryDirectory() as temporaria:
         com = arvore(commit, Path(temporaria) / "com", provas)
         if not passaram(rodar(testes, com, fim)):
-            raise Falta(f"{nomes} não passa no commit `{commit[:8]}`")
+            return f"{nomes} não passa no commit `{commit[:8]}`"
         sem = arvore(anterior, Path(temporaria) / "sem", provas)
         if not rodar(testes, sem, fim).returncode:
-            raise Falta(
-                f"{nomes} passa também sem o commit `{commit[:8]}`, então não prova que ele consertou o defeito"
-            )
+            return f"{nomes} passa também sem o commit `{commit[:8]}`, então não prova que ele consertou o defeito"
+    return ""
+
+
+def so_passa_com_o_commit(commit, testes, fim):
+    do_commit, da_main = (
+        [prova for nome in testes if (prova := arquivo_do_teste(versoes, nome))]
+        for versoes in ((commit, "HEAD"), ("HEAD",))
+    )
+    motivo = motivo_da_recusa(commit, testes, do_commit, fim)
+    if motivo and (da_main == do_commit or motivo_da_recusa(commit, testes, da_main, fim)):
+        raise Falta(motivo)
 
 
 def passam(commit, testes):
