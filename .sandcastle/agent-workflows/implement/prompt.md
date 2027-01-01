@@ -37,8 +37,8 @@ Read CODING_STANDARDS.md and AGENTS.md.
   no `--no-verify` and no change to `core.hooksPath`.
 - You may change any file the ticket needs, the factory's own locks, hooks, checks,
   agent configuration and instructions included. Never loosen a lock just to get past it. When you change one, add a
-  line of its own to the PR body, in Portuguese, that the owner can read without knowing code:
-  `Trava: aperta: <one sentence>`, or `afrouxa` or `neutra` when that is the truth.
+  line of its own to the PR body, below the `## Summary` heading and never before it, in Portuguese, that the owner can read without knowing code:
+  `- Trava: aperta: <one sentence>`, or `afrouxa` or `neutra` when that is the truth.
 - Finish with at least one commit and a clean working tree. The workflow
   pushes and opens the pull request.
 - If you cannot commit, make your final answer a short public explanation in Portuguese of what stopped you and the next step. Do not include logs, private data or credentials.
@@ -62,7 +62,7 @@ for users, who suffers if it fails (Blast Radius), how to undo it, what you
 proved and did not prove, the owner's decision and your recommendation with
 a reason. Say explicitly when there is no product decision beyond merge.
 Technical choices are yours: take the safest option that is easiest to undo and
-write below the card "Decidi X porque Y; para desfazer, Z". Never stop to ask
+write "Decidi X porque Y; para desfazer, Z" below the `## Summary` heading, never before it. Never stop to ask
 the chief. The owner decides only money, publishing, secrets, permissions, an
 action that cannot be undone, the merge rules (what may enter main, who approves
 it, which checks it needs), what `CODING_STANDARDS.md` lists under "O que é do dono"
@@ -70,7 +70,8 @@ it, which checks it needs), what `CODING_STANDARDS.md` lists under "O que é do 
 `scripts/freios/limites.json`, an unrequested skill), or a real
 product choice users would notice.
 Settle a technical doubt by testing, not by asking. For Tela write "não muda" or describe
-the change and include both screenshots in Evidence. Put technical detail below.
+the change and include both screenshots in Evidence. The `## Summary` heading comes right after the tenth
+card line: technical detail, "Decidi" and `Trava:` all go below it, never between the card and that heading.
 Omit Closes and Refs: the workflow writes the issue link. After your final
 commit, put exactly one plain declaration in /tmp/pr-body.md on the
 first line immediately after the `## Summary` heading. Never insert it
@@ -101,3 +102,6 @@ as specified by the PR template. Never claim a proof you did not run.
 The Door line is read by code. Write exactly `**Door:** two-way` or
 `**Door:** one-way`, in English and with nothing else on the line. The reason
 belongs in Desfazer.
+
+Before you finish, run `python3 -m scripts.fabrica.entrega conferir /tmp/pr-body.md`. It moves stray text
+below `## Summary` and prints what it cannot fix in the card. Fix every item it prints and run it again until it is silent.

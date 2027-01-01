@@ -13,6 +13,8 @@ from scripts.freios.achados import PERIGO_QUE_SEMPRE_CONSERTA as PERIGO_QUE_SEMP
 from scripts.freios.achados import Achado, de_seguranca, falta_nos_registros
 from scripts.freios.achados import ler_registro as ler_registro
 from scripts.freios.cartao_da_pr import ATENCOES, faltas_do_cartao
+from scripts.freios.cartao_da_pr import CAMPOS as CAMPOS
+from scripts.freios.cartao_da_pr import TITULO as TITULO
 from scripts.freios.entrega_do_dono import faltas_da_entrega
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.graves import grave, sim_registrado, veto

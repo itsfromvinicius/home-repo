@@ -6,6 +6,8 @@ import { claudeAgent, idleTimeoutSeconds, outputDir, required, scriptsNote } fro
 
 const agent = claudeAgent("implementation");
 let final = "";
+const out = outputDir();
+delete process.env.OUTPUT_DIR;
 await sandcastle.run({
   name: "implement",
   promptArgs: { BASE_REF: required("BASE_REF"), SCRIPTS_NOTE: scriptsNote() },
@@ -24,4 +26,6 @@ await sandcastle.run({
   logging: { type: "stdout" },
   promptFile: path.join(import.meta.dirname, "prompt.md"),
 });
-if (final) fs.writeFileSync(path.join(outputDir(), "relato.txt"), final, { flag: "wx", mode: 0o600 });
+const report = path.join(out, "relato.txt");
+fs.rmSync(report, { force: true, recursive: true });
+if (final) fs.writeFileSync(report, final, { flag: "wx", mode: 0o600 });
