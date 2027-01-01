@@ -33,6 +33,7 @@ TRAVAS = (
     "scripts/fabrica/laudo.py",
     "scripts/fabrica/investigacao.py",
     "scripts/fabrica/espera_conserto.py",
+    "scripts/fabrica/liberacao.py",
     "scripts/fabrica/principal_quebrada.py",
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",

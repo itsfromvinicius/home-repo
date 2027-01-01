@@ -85,6 +85,23 @@ flowchart TB
 
 O sim vale para um commit. Ponta com conteúdo novo pede outro. Junção da `main` sem conflito mantém o sim, o parecer e a prova (`scripts/freios/sim_herdado.py`). Etiqueta ou comentário não valem como sim.
 
+### 1D. Quem espera uma issue
+
+```mermaid
+flowchart TB
+  B["Outro item depende desta issue, na fila ou na espera por conserto"]:::wait --> F{"A issue fechou?"}
+  F -- "sim" --> S["Segue o caminho de sempre"]:::ok
+  F -- "não" --> P{"PR da própria Fábrica desta issue na main?"}
+  P -- "não" --> W["Continua esperando"]:::wait
+  P -- "sim" --> C{"A mais recente declara Entrega: falta só a prova, sem reabertura depois?"}
+  C -- "sim" --> L["Quem depende é liberado; a issue continua aberta, com a prova que falta"]:::ok
+  C -- "não, ou na dúvida" --> M["Continua esperando, com o motivo escrito na issue que espera"]:::wait
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
+```
+
+Quem lê o campo é `scripts/fabrica/liberacao.py`. `Entrega: parcial`, campo ausente ou dois valores não liberam. As dependências da spec continuam conferidas contra o plano, e quem dá o sim na mescla não muda.
+
 ## 2. Quando uma execução falha
 
 A própria execução lê a causa no fim e já dá o próximo passo (`scripts/fabrica/na_hora.py`). Com `FABRICA_DESTRAVA` desligada ou só comentando, toda falha vira `agent:blocked`.
@@ -168,7 +185,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
+Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. O conserto ainda aberto em que falta só a prova (quadro 1D) também conta como entrado: ninguém volta a esperar por ele. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 

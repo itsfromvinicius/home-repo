@@ -54,6 +54,10 @@ class Repo(Api):
             return {"workflow_runs": self.runs}
         if rota.startswith("issues?state=all&"):
             return self.com_etiqueta(rota)
+        partes = rota.split("/")
+        if metodo == "GET" and partes[0] == "issues" and partes[-1].isdigit() and partes[-1] != "7":
+            casa = f"https://api.github.com/repos/{self.repositorio}"
+            return self.issues[int(partes[-1]) - 100] | {"repository_url": casa}
         lido = super().pedir(metodo, rota, corpo)
         return lido | {"title": "PR", "body": None} if (metodo, rota) == ("GET", "pulls/7") else lido
 
