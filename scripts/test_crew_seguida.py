@@ -110,6 +110,15 @@ class Registro(SeguidaCase):
         self.d.rodada()
         self.assertEqual(ordem, ["chief", "gh", "gh"])
 
+    def test_trocar_a_pr_registrada_le_a_nova_sem_esperar(self):
+        ident = self.perguntar()
+        self.seguir(ident)
+        self.d.rodada()
+        self.seguir(ident, pr="dono/projeto#13")
+        self.leituras.clear()
+        self.d.rodada()
+        self.assertEqual(self.leituras, [("dono/projeto", 13)])
+
     def test_pr_fechada_so_para_de_ser_lida_depois_da_resposta(self):
         ident = self.perguntar()
         self.seguir(ident)
@@ -174,6 +183,27 @@ class Resposta(SeguidaCase):
         aviso = self.aviso(self.seguida(mesclada=False), opcao="Não")
         self.assertIn("ainda sem merge", aviso)
         self.assertNotIn("git revert", aviso)
+
+    def test_commit_de_ensaio_de_pr_aberta_nao_vira_merge(self):
+        ident = self.seguida(mesclada=False)
+        self.pr = dict(state="OPEN", mergeCommit=dict(oid=MERGE))
+        self.assertNotIn(MERGE, self.aviso(ident, opcao="Não"))
+        self.assertIsNone(self.registro(ident)["merge"])
+
+    def test_pr_fechada_sem_merge_nao_pede_reversao(self):
+        ident = self.seguida(mesclada=False)
+        self.pr = dict(state="CLOSED", mergeCommit=None)
+        aviso = self.aviso(ident, opcao="Não")
+        self.assertIn("fechada sem merge", aviso)
+        self.assertNotIn("git revert", aviso)
+
+    def test_marcar_varias_e_resposta_diferente(self):
+        ident = self.seguida()
+        self.leituras.clear()
+        aviso = self.aviso(ident, marcadas=["Sim", "Não"])
+        self.assertIn("DIFERENTE", aviso)
+        self.assertIn(MERGE, aviso)
+        self.assertEqual(self.leituras, [])
 
     def test_github_mudo_nao_afirma_que_falta_o_merge(self):
         ident = self.seguida(mesclada=False)
