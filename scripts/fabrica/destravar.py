@@ -10,8 +10,7 @@ from scripts.fabrica import diagnostico as d
 from scripts.fabrica import decisao, entrada, estado, fila, historico_paradas, porteiro, recibo, tentativas, travas
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 
-RECENTE = timedelta(hours=24)
-MAIS_LONGA = timedelta(hours=6)
+PRAZO_DO_DIAGNOSTICO = timedelta(hours=6)
 SEM_HORA = timedelta(hours=5)
 LIMITE_DO_GITHUB = timedelta(hours=1)
 DE_PR = {"agent-review.yml": "agent:review", "agent-implement-pr.yml": "agent:implement"}
@@ -19,7 +18,6 @@ REPETE = {d.PASSAGEIRA, d.TEMPO, d.MORTO, d.NAO_GRAVADO, d.RAMO_ATRASADO}
 RUINS = ("failure", "cancelled")
 NAO_TOCAR = {"do-not-merge", "agent:chief"}
 HORA = re.compile(r"resets (?:([A-Z][a-z]{2}) (\d{1,2}),? (?:at )?)?(\d{1,2})(?::(\d{2}))?(am|pm) \(UTC\)")
-VOLTA = re.compile(r"(?m)^<!-- fabrica:volta (\S+) -->$")
 
 
 class Contexto(NamedTuple):
@@ -32,58 +30,38 @@ class Contexto(NamedTuple):
 class Parada(NamedTuple):
     numero: int
     etiquetas: frozenset
-    evento: int
-    quando: datetime
+    marca: str
     head: str
     ramo: str
 
 
-def ler_parada(cliente, numero):
+def ler_parada(cliente, numero, marca):
     item = cliente.pedir("GET", f"issues/{numero}")
     marcas = fila.etiquetas(item)
-    da_pr = "pull_request" in item
-    outras = marcas & {*estado.ESTADOS, *NAO_TOCAR} - {estado.BLOQUEIO}
-    if item["state"] != "open" or estado.BLOQUEIO not in marcas or outras - (set() if da_pr else {fila.ESPERA}):
-        return None
-    eventos = cliente.todas(f"issues/{numero}/events")
-    marcados = [e for e in eventos if e["event"] == "labeled" and e["label"]["name"] == estado.BLOQUEIO]
-    if not marcados:
+    if item["state"] != "open" or marca not in marcas or marcas & {*estado.ESTADOS, *NAO_TOCAR} - {marca}:
         return None
     head = ramo = ""
-    if da_pr:
+    if "pull_request" in item:
         pr = cliente.pedir("GET", f"pulls/{numero}")
         evento = {"pull_request": pr, "repository": pr["base"]["repo"]}
         if pr["draft"] or porteiro.da_pr(evento, cliente.repositorio):
             return None
         head, ramo = pr["head"]["sha"], pr["head"]["ref"]
-    quando = datetime.fromisoformat(marcados[-1]["created_at"])
-    return Parada(numero, marcas, marcados[-1]["id"], quando, head, ramo)
+    return Parada(numero, marcas, marca, head, ramo)
 
 
-def bloqueou(cliente, execucao, parada):
-    jobs = cliente.pedir("GET", f"actions/runs/{execucao}/jobs?per_page=100")["jobs"]
-    fim = next((j for j in jobs if j["name"] == "finish"), None)
-    if not fim or not fim["started_at"] or not fim["completed_at"]:
-        return False
-    return datetime.fromisoformat(fim["started_at"]) <= parada.quando <= datetime.fromisoformat(fim["completed_at"])
+def ultimo(numero, comentarios):
+    nossos = [item for item in comentarios if list(recibo.lidos([item]))]
+    if not nossos:
+        return None, None
+    return nossos[-1], tentativas.recibos(numero, nossos)[-1]
 
 
-def candidatas(cliente, parada):
-    if parada.head:
-        for fluxo in DE_PR:
-            lote = cliente.pedir("GET", entrada.historico(fluxo, parada.ramo))["workflow_runs"]
-            yield from (uma for uma in lote if uma["head_sha"] == parada.head)
-        return
-    desde = quote(f">={(parada.quando - MAIS_LONGA).isoformat()}", safe="")
-    rota = f"repos/{cliente.repositorio}/actions/workflows/agent-implement.yml/runs?event=issues&created={desde}"
-    for pagina in entrada.gh(f"{rota}&per_page=100", "--paginate", "--slurp"):
-        titulo = f"Implementar issue #{parada.numero}"
-        yield from (uma for uma in pagina["workflow_runs"] if uma["display_title"] == titulo)
-
-
-def causadora(cliente, parada):
-    ruins = (uma for uma in candidatas(cliente, parada) if uma["conclusion"] in RUINS)
-    return next((uma for uma in ruins if bloqueou(cliente, uma["id"], parada)), None)
+def retomada(cliente, numero, comentario):
+    return any(
+        e["event"] == "labeled" and e["label"]["name"] == estado.ATIVA and e["created_at"] > comentario["created_at"]
+        for e in cliente.todas(f"issues/{numero}/events")
+    )
 
 
 def volta_da_cota(texto, fim):
@@ -164,23 +142,55 @@ def gravar(contexto, nova, texto, volta):
     contexto.cliente.pedir("POST", f"issues/{nova.pr}/comments", {"body": corpo})
 
 
-def classificar(contexto, parada, historico):
-    execucao = causadora(contexto.cliente, parada)
-    if not execucao:
-        print(f"#{parada.numero}: nenhuma execução da Fábrica pôs este bloqueio; não mexo")
-        return
-    achado = d.diagnosticar(d.ler(execucao["id"], execucao["run_attempt"]))
+def mudar(contexto, parada, destino, motivo=""):
+    if destino == fila.ESPERA:
+        fila.criar_etiqueta(contexto.escrita)
+    estado.trocar(parada.etiquetas, destino, estado.por_api(contexto.escrita.pedir, parada.numero))
+    if parada.head and destino in historico_paradas.PARADAS:
+        corpo = historico_paradas.da_fabrica("Parada", motivo)
+        contexto.cliente.pedir("POST", f"issues/{parada.numero}/comments", {"body": corpo})
+    print(f"#{parada.numero}: {destino}")
+
+
+def destino_de_quem_para(contexto, parada, achado):
+    if achado.causa == d.DECISAO:
+        return estado.PESSOA
+    if parada.head and d.espera_pessoa(ler_pr(contexto.cliente, parada.numero)):
+        return estado.PESSOA
+    return estado.BLOQUEIO
+
+
+def parar(contexto, parada, nova, motivo):
+    anotar(contexto, nova, motivo, contexto.agora)
+    mudar(contexto, parada, destino_de_quem_para(contexto, parada, nova.achado), motivo)
+
+
+def decidir(contexto, parada, execucao, achado):
+    numero = parada.numero
+    if parada.head and achado.causa in tentativas.POR_PR:
+        if pedido := d.espera_pessoa(ler_pr(contexto.cliente, numero)):
+            achado = d.Diagnostico(d.DECISAO, "espera-pessoa", pedido)
+    historico = tentativas.recibos(numero, contexto.cliente.todas(f"issues/{numero}/comments"))
     identidade = f"{execucao['id']}:{execucao['run_attempt']}"
-    nova = tentativas.com_limite(tentativas.Tentativa(parada.numero, parada.head, achado, identidade), historico)
+    nova = tentativas.com_limite(tentativas.Tentativa(numero, parada.head, achado, identidade), historico)
     age = achado.causa in REPETE and not nova.achado.travada
     motivo = impedimento(contexto, parada, execucao) if age else None
     volta = quando_volta(achado, execucao)
     if not recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]:
-        recibo.ensaiar(contexto.cliente, parada.numero, identidade, explicar(contexto, nova, motivo, volta))
-        return
-    nova = anotar(contexto, nova, motivo, volta)
-    if not nova.achado.travada and volta <= contexto.agora:
-        retomar(contexto, parada, nova, execucao)
+        recibo.ensaiar(contexto.cliente, numero, identidade, explicar(contexto, nova, motivo, volta))
+        return False
+    anotada = anotar(contexto, nova, motivo, volta)
+    if age and not motivo:
+        if volta <= contexto.agora:
+            retomar(contexto, parada, anotada, execucao)
+        else:
+            mudar(contexto, parada, fila.ESPERA)
+    elif achado.causa == d.SEM_COMMIT and not nova.achado.travada:
+        print(f"#{numero}: sem commit; espera o diagnóstico")
+    else:
+        destino = estado.PESSOA if achado.causa == d.DECISAO else estado.BLOQUEIO
+        mudar(contexto, parada, destino, motivo or achado.causa)
+    return True
 
 
 def sem_vaga_no_dia(contexto):
@@ -194,92 +204,91 @@ def ramo_em_dia(contexto, parada, antigo):
         corpo = {"expected_head_sha": antigo}
         contexto.escrita.pedir("PUT", f"pulls/{parada.numero}/update-branch", corpo)
         print(f"#{parada.numero}: pedi a atualização do ramo; o trabalho volta na próxima varredura")
+        if parada.marca != fila.ESPERA:
+            mudar(contexto, parada, fila.ESPERA)
         return False
     pais = [pai["sha"] for pai in contexto.cliente.pedir("GET", f"commits/{parada.head}")["parents"]]
-    return len(pais) == 2 and pais[0] == antigo
+    if len(pais) == 2 and pais[0] == antigo:
+        return True
+    soltar(contexto, parada)
+    return False
+
+
+def soltar(contexto, parada):
+    contexto.escrita.pedir("DELETE", f"issues/{parada.numero}/labels/{parada.marca}")
+    print(f"#{parada.numero}: o ramo mudou; o laço decide pela ponta nova")
 
 
 def ramo_pronto(contexto, parada, nova):
     if not parada.head:
         return True
     if nova.achado.causa != d.RAMO_ATRASADO:
+        if parada.head != nova.head:
+            soltar(contexto, parada)
         return parada.head == nova.head
     try:
         return ramo_em_dia(contexto, parada, nova.head)
     except ErroDoGitHub as erro:
-        anotar(contexto, nova, f"o ramo não pôde ser atualizado ({erro})", contexto.agora)
+        parar(contexto, parada, nova, f"o ramo não pôde ser atualizado ({erro})")
         return False
 
 
 def retomar(contexto, parada, nova, execucao):
     if motivo := impedimento(contexto, parada, execucao):
-        anotar(contexto, nova, motivo, contexto.agora)
+        parar(contexto, parada, nova, motivo)
         return
     if parada.head and sem_vaga_no_dia(contexto):
         print(f"#{parada.numero}: teto diário atingido; espera a próxima varredura")
+        if parada.marca != fila.ESPERA:
+            mudar(contexto, parada, fila.ESPERA)
         return
     if not ramo_pronto(contexto, parada, nova):
         return
-    if ler_parada(contexto.cliente, parada.numero) != parada:
+    if ler_parada(contexto.cliente, parada.numero, parada.marca) != parada:
         print(f"#{parada.numero}: mudou durante a decisão; nada foi feito")
         return
-    trocar(contexto, parada, pedido_de(parada, execucao))
+    mudar(contexto, parada, pedido_de(parada, execucao))
 
 
-def trocar(contexto, parada, pedido):
-    rota = f"issues/{parada.numero}/labels"
-    if parada.head:
-        contexto.escrita.pedir("DELETE", f"{rota}/{estado.BLOQUEIO}")
-        contexto.escrita.pedir("POST", rota, {"labels": [pedido]})
-        corpo = historico_paradas.da_fabrica("Liberação", "retomada automática")
-        contexto.cliente.pedir("POST", f"issues/{parada.numero}/comments", {"body": corpo})
-    else:
-        fila.criar_etiqueta(contexto.escrita)
-        estado.trocar(parada.etiquetas, pedido, estado.por_api(contexto.escrita.pedir, parada.numero), conflito=True)
-    print(f"#{parada.numero}: {pedido}")
-
-
-def espera_acabou(contexto, corpo):
-    volta = VOLTA.search(corpo)
-    return bool(volta) and datetime.fromisoformat(volta[1]) <= contexto.agora
-
-
-def tratar(contexto, numero):
+def tratar(contexto, numero, marca):
     cliente = contexto.cliente
-    parada = ler_parada(cliente, numero)
-    if not parada:
+    parada = ler_parada(cliente, numero, marca)
+    if not parada or (marca == fila.ESPERA and not parada.head):
         return
-    comentarios = cliente.todas(f"issues/{numero}/comments")
-    historico = tentativas.recibos(numero, comentarios)
-    ultima = historico[-1] if historico else None
-    execucao = ultima and ultima.execucao.partition(":")[0]
-    if not ultima or not bloqueou(cliente, execucao, parada):
-        if contexto.agora - parada.quando <= RECENTE:
-            classificar(contexto, parada, historico)
+    comentario, ultima = ultimo(numero, cliente.todas(f"issues/{numero}/comments"))
+    if not ultima:
         return
-    corpo = [corpo for _, corpo in recibo.lidos(comentarios)][-1]
-    ligada = recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]
-    if ligada and not ultima.achado.travada and espera_acabou(contexto, corpo):
-        retomar(contexto, parada, ultima, cliente.pedir("GET", f"actions/runs/{execucao}"))
+    if marca == fila.ESPERA:
+        if not ultima.achado.travada and recibo.volta_pendente(comentario, contexto.agora) is False:
+            execucao = cliente.pedir("GET", f"actions/runs/{ultima.execucao.partition(':')[0]}")
+            retomar(contexto, parada, ultima, execucao)
+        return
+    if retomada(cliente, numero, comentario):
+        return
+    if contexto.agora - datetime.fromisoformat(comentario["created_at"]) > PRAZO_DO_DIAGNOSTICO:
+        sem_commit = ultima.achado.causa == d.SEM_COMMIT
+        motivo = "o diagnóstico automático não respondeu" if sem_commit else "a retomada não terminou"
+        parar(contexto, parada, ultima, motivo)
 
 
 NAO_LIDA = (ErroDoGitHub, subprocess.CalledProcessError, OSError, HTTPException, ValueError)
 
 
 def varrer(contexto):
-    rota = f"issues?state=open&labels={quote(estado.BLOQUEIO)}&sort=updated&direction=desc&per_page=100"
     falhas = 0
-    for item in contexto.cliente.pedir("GET", rota):
-        try:
-            tratar(contexto, item["number"])
-        except NAO_LIDA as erro:
-            falhas += 1
-            print(f"::warning::#{item['number']} não foi tratada: {erro}")
+    for marca in (fila.ESPERA, estado.ATIVA):
+        rota = f"issues?state=open&labels={quote(marca)}&sort=updated&direction=desc&per_page=100"
+        for item in contexto.cliente.pedir("GET", rota):
+            try:
+                tratar(contexto, item["number"], marca)
+            except NAO_LIDA as erro:
+                falhas += 1
+                print(f"::warning::#{item['number']} não foi tratada: {erro}")
     return falhas
 
 
 def main(ambiente):
-    if ambiente.get("FABRICA_DESTRAVA") not in recibo.AGE:
+    if ambiente.get("FABRICA_DESTRAVA") != porteiro.LIGADA:
         return print("desligado")
     escrita = Cliente({**ambiente, "GITHUB_TOKEN": ambiente["MUTACAO_PAT"]})
     if varrer(Contexto(Cliente(ambiente), escrita, ambiente, datetime.now(UTC))):

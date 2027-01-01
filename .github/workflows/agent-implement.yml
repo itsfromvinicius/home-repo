@@ -407,7 +407,11 @@ jobs:
     timeout-minutes: 5
 
     permissions:
+      actions: read
+      checks: read
       contents: read
+      issues: write
+      pull-requests: read
 
     env:
       JOB_STATUS: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || contains(needs.*.result, 'failure') && 'failure' || 'success' }}
@@ -437,11 +441,15 @@ jobs:
         env:
           JOB_STATUS: ${{ needs.implement.outputs.resolvido && steps.resolvido.outcome != 'success' && 'failure' || env.JOB_STATUS }}
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          BOT_TOKEN: ${{ github.token }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
         run: |
           if [ "$JOB_STATUS" = success ]; then
             python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" retirar agent:in-progress
           else
-            python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
+            timeout 200 python3 -m scripts.fabrica.na_hora "$ISSUE_NUMBER" || python3 -m scripts.fabrica.estado issue "$ISSUE_NUMBER" agent:blocked
           fi
 
       - name: Report back on the ticket
@@ -452,6 +460,7 @@ jobs:
           PROVA: ${{ steps.resolvido.outputs.prova }}
           FALTA: ${{ steps.resolvido.outputs.falta }}
           TEMPO: ${{ needs.implement.outputs.tempo }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
           RELATO: ${{ needs.implement.outputs.relato }}
           PARCIAL: ${{ needs.implement.outputs.parcial }}
           PR_URL: ${{ needs.publish.outputs.url }}
@@ -463,6 +472,7 @@ jobs:
           retry=""
           if [ "$JOB_STATUS" != success ]; then
             retry=" O chief deve conferir o log antes de retomar a tarefa."
+            [ "$FABRICA_DESTRAVA" = ligada ] && retry=" Veja o recibo da Fábrica."
             if [ "$TEMPO" = sim ]; then
               retry=" O implementador atingiu o limite de 38 min.${retry}"
             elif [ "$TEMPO" = kill ]; then

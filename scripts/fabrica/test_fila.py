@@ -83,6 +83,18 @@ class Pedidos(unittest.TestCase):
         cliente.todas.side_effect = None
         self.assertEqual({7}, fila.livres(cliente, fila_atual, 1))
 
+    def test_issue_em_espera_com_hora_volta_sozinha_sem_furar_as_vagas(self):
+        cliente = mock.Mock()
+        cliente.pedir.return_value = {"title": "Avulsa"}
+        marca = "<!-- fabrica:tentativa head= causa=passageira chave=cota travada=nao execucao=5:1 -->"
+        for hora, esperado in (("2999-01-01T00:00:00+00:00", {9}), ("2000-01-01T00:00:00+00:00", {7})):
+            corpo = f"{marca}\n<!-- fabrica:volta {hora} -->"
+            recibos = [dict(body=corpo, user={"login": "github-actions[bot]"})]
+            cliente.todas.side_effect = lambda rota, r=recibos: r if "7/comments" in rota else []
+            with self.subTest(hora):
+                self.assertEqual(esperado, fila.livres(cliente, [pedido(7), pedido(9)], 1))
+                self.assertEqual(set(), fila.livres(cliente, [pedido(7), pedido(9)], 0))
+
     def test_ordena_pela_chegada_e_exclui_ativas_e_autor_sem_escrita(self):
         cliente = mock.Mock()
         cliente.todas.side_effect = lambda rota: [evento(fila.ESPERA, "02" if "/1/" in rota else "01")]

@@ -8,7 +8,18 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import main, mock
 
-from scripts.fabrica import destravar, entrada, estado, fila, laudo, recibo, resolvido, retorno, tentativas
+from scripts.fabrica import (
+    destravar,
+    entrada,
+    estado,
+    fila,
+    historico_paradas,
+    laudo,
+    recibo,
+    resolvido,
+    retorno,
+    tentativas,
+)
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica.test_destravar import AGORA, HEAD, NOVO, Base, GitHub
 
@@ -42,6 +53,7 @@ class Diagnostico(Base):
         for alvo, nome, troca in (
             (laudo, "DOSSIE", self.pasta / "dossie"),
             (entrada, "ler_issue", lambda repo, numero: dict(title="Pedido", body="Faça", comments=[])),
+            (entrada, "implementando", lambda repo, numero: False),
             (retorno, "comentarios_da_pr", lambda *a: []),
             (retorno, "achados", lambda repo, numero, head, falas: f"achado em {head}"),
             (estado, "gh", lambda *a: "diferença"),
@@ -51,8 +63,7 @@ class Diagnostico(Base):
 
     def parar_em(self, da_pr):
         self.api = Api(da_pr, "agent-implement-pr.yml")
-        self.varrer()
-        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.falhar()
 
     def contexto(self):
         ambiente = dict(FABRICA_DESTRAVA="ligada", FABRICA_FILA="ligada", FABRICA_TETO="20")
@@ -67,7 +78,8 @@ class Diagnostico(Base):
             laudo.aplicar(self.contexto(), (7, execucao), dito, conferido or {})
 
     def ultimo(self):
-        return self.api.comentarios[-1]["body"]
+        falas = [c["body"] for c in self.api.comentarios]
+        return [f for f in falas if not f.startswith(historico_paradas.MARCA)][-1]
 
 
 class Escolha(Diagnostico):
@@ -104,7 +116,7 @@ class Escolha(Diagnostico):
         self.usadas = 20
         self.assertIsNone(self.escolher())
         self.usadas = 19
-        self.api.eventos.append(self.api.bloqueio(AGORA, numero=101))
+        self.api.eventos.append(self.api.marcado(AGORA.replace(hour=6), numero=101))
         self.assertIsNone(self.escolher())
 
     def test_pedido_de_quem_nao_escreve_no_repo_nao_vai_ao_modelo(self):
@@ -174,19 +186,13 @@ class Aplicacao(Diagnostico):
                 self.assertEqual("", laudo.instrucao(7, head, self.api.comentarios))
 
     def parar_de_novo(self):
-        self.api.marcas = [estado.BLOQUEIO]
-        nova = self.api.execucao | {"id": 56}
+        self.api.marcas, self.api.execucao["id"] = [estado.ATIVA], 56
         antes = len(self.api.comentarios)
-        with (
-            mock.patch.object(destravar, "causadora", lambda *a: nova),
-            mock.patch.object(destravar, "bloqueou", lambda c, execucao, p: str(execucao) == "56"),
-            mock.patch.object(d, "diagnosticar", lambda lida: SEM),
-            mock.patch.object(d, "ler"),
-        ):
-            self.varrer()
-            self.assertIn("a tentativa automática já foi usada", self.ultimo())
-            self.assertIsNone(self.escolher())
-        self.assertEqual(antes + 1, len(self.api.comentarios))
+        self.falhar()
+        self.assertIn("a tentativa automática já foi usada", self.ultimo())
+        self.assertIsNone(self.escolher())
+        self.assertEqual([estado.BLOQUEIO], self.api.marcas)
+        self.assertGreater(len(self.api.comentarios), antes)
 
     def test_impedimento_vence_a_nova_tentativa(self):
         self.parar_em(da_pr=False)

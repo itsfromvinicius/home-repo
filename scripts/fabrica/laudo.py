@@ -44,20 +44,15 @@ CAMPOS = {
 }
 
 
-def ultimo(numero, comentarios):
-    nossos = [item for item in comentarios if list(recibo.lidos([item]))]
-    if not nossos:
-        return None, None
-    return nossos[-1], tentativas.recibos(numero, nossos)[-1]
-
-
 def parada_sem_commit(cliente, numero):
-    parada = destravar.ler_parada(cliente, numero)
+    parada = destravar.ler_parada(cliente, numero, estado.ATIVA)
     comentarios = cliente.todas(f"issues/{numero}/comments") if parada else []
-    comentario, tentativa = ultimo(numero, comentarios)
+    comentario, tentativa = destravar.ultimo(numero, comentarios)
     if not tentativa or tentativa.achado.causa != d.SEM_COMMIT or not tentativa.achado.travada:
         return None
-    if tentativa.head != parada.head or not destravar.bloqueou(cliente, tentativa.execucao.partition(":")[0], parada):
+    if tentativa.head != parada.head or destravar.retomada(cliente, numero, comentario):
+        return None
+    if not parada.head and entrada.implementando(cliente.repositorio, numero):
         return None
     solta = tentativa._replace(achado=tentativa.achado._replace(travada=False))
     if tentativas.com_limite(solta, tentativas.recibos(numero, comentarios)).achado.travada:
@@ -92,7 +87,7 @@ def escolher(contexto):
     if destravar.sem_vaga_no_dia(contexto):
         return None
     cliente = contexto.cliente
-    rota = f"issues?state=open&labels={quote(estado.BLOQUEIO)}&sort=updated&direction=asc&per_page=100"
+    rota = f"issues?state=open&labels={quote(estado.ATIVA)}&sort=updated&direction=asc&per_page=100"
     for item in cliente.pedir("GET", rota):
         try:
             if execucao := pedir_diagnostico(cliente, item["number"]):
@@ -146,10 +141,12 @@ def conferir(laudo, repositorio):
         return {"falta": str(falta)}
 
 
-def ao_chief(contexto, tentativa, motivo, acao):
+def ao_chief(contexto, alvo, motivo, acao):
+    parada, tentativa = alvo
     parou = tentativa._replace(achado=tentativa.achado._replace(travada=True))
     texto = decisao.em_texto(motivo, decisao.Decisao("chief", acao, decisao.VOLTA))
     destravar.gravar(contexto, parou, f"{texto}\n{PEDIDO}", contexto.agora)
+    destravar.mudar(contexto, parada, estado.BLOQUEIO, motivo)
 
 
 def retomar(contexto, parada, tentativa, laudo):
@@ -163,13 +160,12 @@ def perguntar(contexto, parada, laudo):
     acao = f"({laudo['area']}) {laudo['pergunta']} Recomendo: {laudo['recomendacao']}"
     texto = decisao.em_texto(em_texto(laudo), decisao.Decisao("dono", acao, "a resposta registrada aqui."))
     comentar(contexto, parada, texto)
-    escrever = estado.por_api(contexto.escrita.pedir, parada.numero)
-    estado.trocar(parada.etiquetas, estado.PESSOA, escrever, conflito=True)
+    destravar.mudar(contexto, parada, estado.PESSOA, laudo["pergunta"])
 
 
 def encerrar(contexto, parada, laudo, prova):
     comentar(contexto, parada, f"{em_texto(laudo)}\n\n{prova}\n\nChief: confira o pedido e feche a issue.")
-    contexto.escrita.pedir("DELETE", f"issues/{parada.numero}/labels/{estado.BLOQUEIO}")
+    contexto.escrita.pedir("DELETE", f"issues/{parada.numero}/labels/{estado.ATIVA}")
 
 
 def comentar(contexto, parada, texto):
@@ -187,7 +183,9 @@ def aplicar(contexto, escolhida, laudo, conferido):
         return print(f"#{numero}: mudou durante o diagnóstico; nada foi feito")
     parada, _, tentativa = achada
     if not laudo:
-        return ao_chief(contexto, tentativa, "O diagnóstico não terminou ou veio fora do formato.", "Leia a execução.")
+        return ao_chief(
+            contexto, (parada, tentativa), "O diagnóstico não terminou ou veio fora do formato.", "Leia a execução."
+        )
     if laudo["destino"] == "retomar":
         return retomar(contexto, parada, tentativa, laudo)
     if laudo["destino"] == "pessoa":
@@ -196,11 +194,11 @@ def aplicar(contexto, escolhida, laudo, conferido):
         return encerrar(contexto, parada, laudo, conferido["prova"])
     falta = f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
     motivo = em_texto(laudo) + (falta if laudo["destino"] == "resolvido" else "")
-    return ao_chief(contexto, tentativa, motivo, laudo["proximo"])
+    return ao_chief(contexto, (parada, tentativa), motivo, laudo["proximo"])
 
 
 def instrucao(numero, head, comentarios):
-    comentario, tentativa = ultimo(numero, comentarios)
+    comentario, tentativa = destravar.ultimo(numero, comentarios)
     if not tentativa or tentativa.head != head or tentativa.achado.travada:
         return ""
     texto = comentario["body"].partition(INSTRUCAO)[2].partition(entrada.AVISO)[0].strip()

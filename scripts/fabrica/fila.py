@@ -5,7 +5,7 @@ from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import quote
 
-from scripts.fabrica import achado, divisao, entrada, estado, porteiro
+from scripts.fabrica import achado, divisao, entrada, estado, porteiro, recibo
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 IMPLEMENTAR = "agent:implement"
@@ -130,12 +130,19 @@ def pedidos(cliente, prs, ativas):
     return sorted(fila, key=lambda p: (p.chegada, p.numero))
 
 
+def esperando(cliente, pedido):
+    if IMPLEMENTAR in pedido.etiquetas:
+        return False
+    comentarios = cliente.todas(f"issues/{pedido.numero}/comments")
+    return recibo.em_espera(comentarios, datetime.datetime.now(datetime.UTC))
+
+
 def livres(cliente, fila, lugares):
     numeros = set()
     for pedido in fila:
         if len(numeros) >= lugares:
             break
-        if pedido.etiquetas & PARADAS:
+        if pedido.etiquetas & PARADAS or esperando(cliente, pedido):
             continue
         bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
         soltas = all(issue["state"] == "closed" for issue in bloqueios)

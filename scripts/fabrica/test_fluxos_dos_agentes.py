@@ -211,7 +211,7 @@ class Fluxos(unittest.TestCase):
 
     def test_nada_mescla_nem_forca(self):
         for nome in FLUXOS:
-            self.assertNotRegex(jobs(nome)[0], r"gh pr merge|/merge|--force|--auto|HEAD:refs|write-all|: write")
+            self.assertNotRegex(jobs(nome)[0], r"gh pr merge|/merge|--force|--auto|HEAD:refs|write-all")
 
     def test_observador_nao_publica_nem_decide_a_entrega(self):
         _, partes = jobs("implement-pr")

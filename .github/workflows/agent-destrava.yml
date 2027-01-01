@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ (vars.FABRICA_DESTRAVA == 'ligada' || vars.FABRICA_DESTRAVA == 'comenta')
+    ${{ vars.FABRICA_DESTRAVA == 'ligada'
       && (github.event_name != 'workflow_run' || contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion))
       && 'fabrica-destrava' || github.run_id }}
   cancel-in-progress: false
@@ -31,7 +31,7 @@ jobs:
   destravar:
     if: >-
       vars.FABRICA_AGENTES == 'ligada' && vars.FABRICA_REVISAO == 'ligada'
-      && (vars.FABRICA_DESTRAVA == 'ligada' || vars.FABRICA_DESTRAVA == 'comenta')
+      && vars.FABRICA_DESTRAVA == 'ligada'
       && github.ref_name == github.event.repository.default_branch
       && (github.event_name != 'workflow_run' || contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-latest

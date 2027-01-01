@@ -345,13 +345,13 @@ def avisos_dos_cancelados(jobs, gh):
     return tuple(avisos)
 
 
-def ler(numero, tentativa=None, gh=estado.gh):
+def ler(numero, tentativa=None, gh=estado.gh, registro=None):
     alvo = ["run", "view", str(numero)] + (["--attempt", str(tentativa)] if tentativa else [])
     dados = json.loads(gh(*alvo, "--json", "event,headBranch,headSha,createdAt,conclusion,jobs"))
     passos = frozenset(
         passo["name"] for job in dados["jobs"] for passo in job["steps"] if passo["conclusion"] == "failure"
     )
-    log = gh(*alvo, "--log-failed") if dados["jobs"] else ""
+    log = registro() if registro else gh(*alvo, "--log-failed") if dados["jobs"] else ""
     falta_variavel = re.search(r"Missing required env var|KeyError: '[A-Z]", log)
     avisos = avisos_dos_cancelados(dados["jobs"], gh)
     em_dia = bool(falta_variavel) and ramo_em_dia(dados, gh)

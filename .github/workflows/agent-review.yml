@@ -423,7 +423,11 @@ jobs:
     timeout-minutes: 5
 
     permissions:
+      actions: read
+      checks: read
       contents: read
+      issues: read
+      pull-requests: write
 
     env:
       GH_REPO: ${{ github.repository }}
@@ -450,5 +454,9 @@ jobs:
           PRONTA: ${{ needs.publish.outputs.pronta }}
           PONTA: ${{ needs.publish.outputs.publicado || github.event.pull_request.head.sha }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.publish.outputs.fallback == 'true' || needs.publish.outputs.refused == 'true' }}
+          BOT_TOKEN: ${{ github.token }}
+          FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
+          FABRICA_FILA: ${{ vars.FABRICA_FILA }}
+          FABRICA_TETO: ${{ vars.FABRICA_TETO }}
         run: |
           python3 -m scripts.fabrica.reserva_pr vigiar fim
