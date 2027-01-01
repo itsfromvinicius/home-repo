@@ -6,9 +6,9 @@ from urllib.parse import quote
 
 from scripts.fabrica import divisao, entrada, porteiro
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
-from scripts.fabrica.escopo_spec import historias, versao
+from scripts.fabrica.escopo_spec import comum, historias, versao
 from scripts.fabrica.estado import PESSOA
-from scripts.fabrica.issue_comum import FaltaDecisao, comum
+from scripts.fabrica.issue_comum import FaltaDecisao
 from scripts.freios.github_api import Cliente
 
 CONTRATO = """Aplique /to-tickets acima ao GitHub em português. Sem ferramentas, use apenas o título, a spec

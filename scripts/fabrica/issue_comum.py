@@ -2,9 +2,6 @@ import re
 
 from scripts.fabrica.entrega import Recusa
 
-MARCA_DO_MAPA = re.compile(r"<!-- spec-do-mapa:(\d+) -->\s*\Z")
-CABECA_DO_MAPA = re.compile(r"# Especificação · (\d+)\n")
-DE_SPEC = re.compile(r"^## (?:Histórias(?: de usuário)?|Decisões de implementação)\s*$", re.M)
 SECAO = re.compile(r"##+\s+(?:Pronto quando|Critérios(?: de (?:pronto|aceite))?)\s*:?\s*", re.I)
 TITULO = re.compile(r"(#{1,6})\s")
 CERCA = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
@@ -31,13 +28,6 @@ def linhas(spec):
 
 def tem_secao(spec):
     return any(SECAO.fullmatch(linha) for linha, codigo in linhas(spec) if not codigo)
-
-
-def comum(spec):
-    corpo = spec.get("body") or ""
-    if MARCA_DO_MAPA.search(corpo) or CABECA_DO_MAPA.match(corpo) or corpo.startswith("Saiu do mapa ["):
-        return False
-    return tem_secao(spec) or not DE_SPEC.search(corpo)
 
 
 def separar(spec):
@@ -71,30 +61,3 @@ def criterios(spec):
     if not pedido:
         raise FaltaDecisao(f"Qual é o pedido? Descreva na issue, antes dos critérios, {REAPLIQUE}")
     return itens
-
-
-def conferir_comum(spec):
-    if any(etiqueta["name"] == "wayfinder:map" for etiqueta in spec["labels"]):
-        raise Recusa("A issue é um mapa. Peça a divisão na spec que saiu dele.")
-    if spec.get("parent_issue_url") or "<!-- tarefa-da-spec:" in (spec.get("body") or ""):
-        raise Recusa("A issue já é filha de outra, e a Fábrica não divide uma tarefa de novo.")
-
-
-def conferir_do_mapa(cliente, spec):
-    corpo = spec.get("body") or ""
-    mapa = MARCA_DO_MAPA.search(corpo) or CABECA_DO_MAPA.match(corpo)
-    if "## Decisões de implementação" not in corpo or not mapa:
-        raise Recusa("A issue não tem o formato de spec de um mapa.")
-    if pai := spec.get("parent_issue_url"):
-        caminho = f"issues/{mapa[1]}"
-        if pai != f"https://api.github.com/repos/{cliente.repositorio}/{caminho}" or not any(
-            r["name"] == "wayfinder:map" for r in cliente.pedir("GET", caminho)["labels"]
-        ):
-            raise Recusa("A spec só pode ser filha do mapa de origem, não de outra spec.")
-
-
-def conferir_forma(cliente, spec):
-    if comum(spec):
-        conferir_comum(spec)
-    else:
-        conferir_do_mapa(cliente, spec)

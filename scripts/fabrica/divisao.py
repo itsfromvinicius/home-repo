@@ -7,8 +7,8 @@ from scripts.fabrica import porteiro
 from scripts.fabrica.sintese_mapa import exigir, robo
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.entrega import Recusa, exigir_sem_segredo
-from scripts.fabrica.escopo_spec import confirmacao, conferir, historias, origem, versao
-from scripts.fabrica.issue_comum import FaltaDecisao, comum, conferir_forma
+from scripts.fabrica.escopo_spec import comum, confirmacao, conferir, conferir_forma, historias, origem, versao
+from scripts.fabrica.issue_comum import FaltaDecisao
 
 ETIQUETA = "agent:implement-spec"
 PLANO = "<!-- plano-da-spec:"

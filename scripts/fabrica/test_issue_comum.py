@@ -7,6 +7,7 @@ from unittest.mock import patch
 from scripts.fabrica import divisao, escopo_spec, tickets
 from scripts.fabrica.entrega import Recusa
 from scripts.fabrica.test_divisao import COMENTARIOS, DONO, FILHAS, LISTA, PAI, PLANO, GitHub
+from scripts.freios.registro_da_pr import grave
 
 CORPO = """## Como é hoje
 A Fábrica recusa a issue.
@@ -197,6 +198,11 @@ class IssueComum(unittest.TestCase):
                 gh = Comum(corpo)
                 with self.assertRaisesRegex(Recusa, "formato de spec"):
                     gh.dividir()
+
+    def test_as_travas_da_divisao_moram_em_arquivo_que_exige_prova_completa(self):
+        for trava in (divisao.comum, divisao.conferir_forma, divisao.autoria, divisao.ler):
+            with self.subTest(trava=trava.__name__):
+                self.assertTrue(grave([trava.__module__.replace(".", "/") + ".py"]))
 
     def test_outras_etiquetas_nao_fazem_da_issue_um_mapa(self):
         for nome in ("bug", "zzz"):
