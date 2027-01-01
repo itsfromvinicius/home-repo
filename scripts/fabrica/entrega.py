@@ -22,6 +22,7 @@ SECAO_MEDIDA = (
 MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
+MEDICAO_E_CAMPOS = re.compile(rf"{SECAO_MEDIDA}(?=(?:\s*\*\*(?:{'|'.join(DO_REGISTRO)}):\*\* .*)*\s*\Z)", re.M)
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
 PROVA_DO_REVISOR = "/tmp/prova-do-revisor.json"
 
@@ -254,7 +255,7 @@ def texto(*caminhos):
 
 def vinculo(corpo, head):
     campos = [linha.texto for linha in linhas_que_valem(corpo)]
-    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_NO_FIM.sub("", corpo)):
+    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_E_CAMPOS.sub("", corpo)):
         return "Refs"
     if liberacao.declara_so_a_prova(corpo):
         return "Refs" if falta_o_caso_real(corpo) else "Closes"

@@ -216,6 +216,12 @@ class Recalculo(unittest.TestCase):
             with self.subTest(texto=texto):
                 self.assertIn(f"- **Falta provar:** {falta}\n", revincular(GitHub(corpo, comentario(texto))))
 
+    def test_campo_posto_pela_fabrica_depois_da_medicao_nao_impede_fechar(self):
+        for final, vinculo in (("**Categoria:** recurso", "Closes"), ("Entrega parcial da tela.", "Refs")):
+            with self.subTest(final=final):
+                corpo = f"{DA_1629.rstrip()}\n\n{final}\n"
+                self.assertIn(f"{vinculo} {ISSUE}", revincular(GitHub(publicado(corpo), comentario(PROVA))))
+
     def test_pr_que_nao_e_da_fabrica_ou_andou_nao_e_tocada(self):
         for corpo, head in ((publicado(DA_1629).replace(ORIGEM, ""), HEAD), (publicado(DA_1629), "a" * 40)):
             gh = GitHub(corpo, comentario(PROVA))
