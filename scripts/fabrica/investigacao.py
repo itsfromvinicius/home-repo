@@ -1,9 +1,11 @@
 import re
+from itertools import count
 from urllib.parse import quote, unquote
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import estado, porteiro
 
+POR_PAGINA = 100
 ETIQUETA = "fabrica:conserto"
 PEDIR = "agent:implement"
 MARCA = re.compile(r"<!-- fabrica:conserto chave=(\S*) causa=([a-z0-9-]+) -->")
@@ -38,9 +40,18 @@ def e_conserto(cliente, parada):
     return any(marca["name"] == ETIQUETA for marca in issue["labels"])
 
 
+def com_etiqueta(cliente, etiqueta):
+    rota = f"issues?state=all&labels={quote(etiqueta)}&per_page={POR_PAGINA}&page="
+    for pagina in count(1):
+        lote = cliente.pedir("GET", f"{rota}{pagina}")
+        yield from lote
+        if len(lote) < POR_PAGINA:
+            return
+
+
 def consertos(cliente):
     achados = []
-    for issue in cliente.todas(f"issues?state=all&labels={quote(ETIQUETA)}"):
+    for issue in com_etiqueta(cliente, ETIQUETA):
         marca = MARCA.fullmatch((issue.get("body") or "").partition("\n")[0].strip())
         if marca:
             achados.append((issue["number"], unquote(marca[1]), marca[2], issue["title"]))

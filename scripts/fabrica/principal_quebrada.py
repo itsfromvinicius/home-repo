@@ -11,7 +11,7 @@ ULTIMA = "actions/workflows/freios.yml/runs?branch=main&event=push&status=comple
 
 
 def ja_registrada(cliente, execucao, chave):
-    for issue in cliente.todas(f"issues?state=all&labels={quote(ETIQUETA)}"):
+    for issue in investigacao.com_etiqueta(cliente, ETIQUETA):
         marca = MARCA.fullmatch((issue.get("body") or "").partition("\n")[0].strip())
         if marca and (marca[1] == execucao or (issue["state"] == "open" and unquote(marca[2]) == chave)):
             return True
