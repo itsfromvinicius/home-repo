@@ -28,7 +28,7 @@ class Checks(unittest.TestCase):
     def test_tetos(self):
         com, sem = laco.Rodada("a", True), laco.Rodada("a", False)
         self.assertEqual([False, False, True, True], [laco.acabou([com] * vezes) for vezes in range(4)])
-        self.assertEqual([False, False, False, True], [laco.acabou([sem] * vezes) for vezes in range(4)])
+        self.assertEqual([False, False, False, True, True], [laco.acabou([sem] * vezes) for vezes in range(5)])
         self.assertEqual([False, True], [laco.acabou([com] * vezes + [sem] * 2) for vezes in (1, 2)])
 
     def rodada(self, fim, passos, **jobs):
@@ -39,10 +39,14 @@ class Checks(unittest.TestCase):
         postou = dict(name="Post the verdict on the pull request", conclusion="success")
         self.assertTrue(self.rodada("success", []))
         self.assertTrue(self.rodada("failure", [postou, dict(name="Write the review record", conclusion="failure")]))
-        for passos in ([], [dict(postou, conclusion="failure")], [dict(name="Push", conclusion="success")]):
+        outros = [dict(name=nome, conclusion="success") for nome in ("Checkout", "Push")]
+        ruins = [dict(postou, conclusion=fim) for fim in ("failure", "timed_out")]
+        for passos in ([], ruins, outros):
             self.assertFalse(self.rodada("failure", passos))
             self.assertFalse(self.rodada("cancelled", passos))
-        self.assertTrue(self.rodada("failure", [], total_count=2))
+        self.assertFalse(self.rodada("failure", [], jobs=[dict(name="finish", steps=[postou])]))
+        for total in (0, 2):
+            self.assertTrue(self.rodada("failure", [], total_count=total))
         self.assertTrue(self.rodada("failure", [], jobs=None))
 
     def test_o_passo_que_publica_existe_no_fluxo(self):

@@ -56,6 +56,15 @@ class ContratoDoFluxo(unittest.TestCase):
         agora = 'def main(env):\n    env["FLUXO"] = env["GITHUB_SHA"]\n'
         self.assertEqual(self.reprovados("def main(env):\n    return 1\n", agora), [])
 
+    def test_chave_que_nao_e_texto_fixo_passa(self):
+        agora = "def main(env, nome):\n    return env[nome], env[0]\n"
+        self.assertEqual(self.reprovados("def main(env, nome):\n    return 1\n", agora), [])
+
+    def test_arquivo_de_teste_que_o_fluxo_chama_passa(self):
+        agora = 'def main(env):\n    return env["FLUXO"]\n'
+        fluxo = CHAMA.replace("scripts.passo", "scripts.test_passo")
+        self.assertEqual(self.reprovados("def main(env):\n    return 1\n", agora, "scripts/test_passo.py", fluxo), [])
+
     def test_script_chamado_pelo_caminho_reprova(self):
         agora = 'def main(env):\n    return env["FLUXO"]\n'
         for chamada in ("python scripts/passo.py --tudo", 'python3 -I "$RUNNER_TEMP/fabrica/scripts/passo.py" x'):
