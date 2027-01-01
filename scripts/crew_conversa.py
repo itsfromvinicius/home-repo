@@ -144,6 +144,10 @@ def caiu(meta, visto):
     return visto.get("state") == "gone" or (not meta.get("host") and crew.module("crew_causa").morto(visto))
 
 
+def comecou(visto, voltas):
+    return visto.get("state") == "working" or visto.get("turns", voltas) > voltas
+
+
 def confirmar(meta, antes):
     if antes.get("state") == "working":
         return FILA, "working"
@@ -156,8 +160,9 @@ def confirmar(meta, antes):
             visto = estado(meta)
             if caiu(meta, visto):
                 raise Fail("prompt", CAIU)
-            if visto.get("state") == "working" or visto.get("turns", voltas) > voltas:
+            if comecou(visto, voltas):
                 return None, visto.get("state", "starting")
+    anotar_parada(meta, voltas)
     return None
 
 
@@ -177,6 +182,21 @@ def conferir_caixa(marca):
 def segurar_ate_assentar():
     crew.time.sleep(1)
     return None, None
+
+
+def anotar_parada(meta, voltas):
+    with open(marca_do_painel(meta["pane"]), "w", encoding="utf-8") as f:
+        json.dump(dict(worker=meta["name"], voltas=voltas), f)
+
+
+def soltar_se_comecou(marca, visto=None):
+    try:
+        parada = json.loads(crew.file_text(marca))
+        visto = visto or estado(crew.read_meta(parada["worker"]))
+    except (Fail, ValueError):
+        return
+    if comecou(visto, parada["voltas"]):
+        os.unlink(marca)
 
 
 def colar(passo, painel, texto, conferir):
@@ -207,7 +227,7 @@ def colar(passo, painel, texto, conferir):
 def despachar(passo, painel, texto, meta=None):
     marca = marca_do_painel(painel)
     with crew.module("crew_fila").trancar(marca, passo, "painel ocupado"):
-        conferir = segurar_ate_assentar
+        conferir, antes = segurar_ate_assentar, None
         if meta:
             if meta.get("closed"):
                 return CAIU, "gone"
@@ -215,6 +235,7 @@ def despachar(passo, painel, texto, meta=None):
             if caiu(meta, antes) or not crew.pane_alive(painel):
                 return CAIU, "gone"
             conferir = functools.partial(confirmar, meta, antes)
+        soltar_se_comecou(marca, antes)
         if os.path.exists(marca):
             raise Fail("pendente", "envio anterior pendente; " + conferir_caixa(marca))
         return colar(passo, painel, texto, conferir)
