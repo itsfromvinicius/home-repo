@@ -1,6 +1,8 @@
 import json
 import os
+import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -206,6 +208,14 @@ class Decisao(unittest.TestCase):
             "MEDIDOS": "[]",
         }
 
+    def test_achado_de_seguranca_respondido_ainda_volta_ao_revisor(self):
+        for conta in ("Repetição: 5 | Perigo: 3 | Nota: 15", "Repetição: 1 | Perigo: 2 | Nota: 2"):
+            with self.subTest(conta):
+                self.cliente.reset_mock()
+                reservado = f"- Achado 2: segurança | {conta}"
+                self.assertEqual("", self.decidir(parecer(achado(), reservado)))
+                self.assertIn("o achado 2 é de segurança", self.comentario())
+
     def dados(self, head, registros):
         return {"head": head, "registros": registros, "arquivos": self.arquivos}
 
@@ -295,11 +305,22 @@ class Decisao(unittest.TestCase):
         conserto.avisar(self.ambiente)
         self.assertIn("o robô não disse", self.comentario())
 
-    def test_o_aviso_sai_antes_do_push(self):
+    def publicar(self, aviso):
         fluxo = (Path(__file__).parents[2] / ".github/workflows/agent-implement-pr.yml").read_text(encoding="utf-8")
-        aviso, push = fluxo.index("conserto avisar"), fluxo.index('push "https://github.com/')
-        self.assertLess(aviso, push)
-        self.assertIn("set -euo pipefail", fluxo[fluxo.index("name: Push the fixes") : aviso])
+        passo = fluxo[fluxo.index("name: Push the fixes") :]
+        passo = textwrap.dedent(passo[passo.index("run: |\n") + 7 : passo.index("\n\n      - name:")])
+        falsos = 'python3() { echo "$*"; [ "$3" != avisar ] || return "$AVISO"; }\ngit() { echo "git $*"; }\n'
+        ambiente = dict(os.environ, AVISO=aviso, HEAD_SHA=INICIAL, LEFT_SHA=PONTA, GH_TOKEN="x", GH_REPO="o/r")
+        ambiente |= {"BRANCH": "b", "GITHUB_ENV": "/dev/null", "GITHUB_OUTPUT": "/dev/null"}
+        feito = subprocess.Popen(["bash", "-ec", falsos + passo], env=ambiente, stdout=subprocess.PIPE, text=True)
+        return feito.communicate()[0], feito.returncode
+
+    def test_aviso_que_falha_impede_o_push(self):
+        (certo, saiu), (falho, caiu) = self.publicar("0"), self.publicar("1")
+        self.assertEqual((0, 1), (saiu, caiu))
+        self.assertLess(certo.index("conserto avisar"), certo.index("push https"))
+        self.assertIn("conserto avisar", falho)
+        self.assertNotIn("push https", falho)
 
     def test_teste_medido_fecha_perigo_4(self):
         self.ambiente["MEDIDOS"] = json.dumps([TESTE])

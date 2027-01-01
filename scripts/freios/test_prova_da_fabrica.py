@@ -55,6 +55,8 @@ class Prova(unittest.TestCase):
             with self.subTest(campo):
                 self.execucao = dict(certa, **{campo: valor})
                 self.assertIsNone(self.ler())
+        self.execucao = dict(certa, event="issues")
+        self.assertIsNone(self.ler())
         self.execucao = dict(certa, head_sha="f" * 40)
         self.assertIsNone(self.ler())
         for base in ("outra", "a"):
@@ -73,7 +75,13 @@ class Prova(unittest.TestCase):
                 self.assertIsNone(self.ler())
 
     def test_marca_so_vale_no_job_que_publica_e_ja_terminou(self):
-        for troca in ({"name": "review"}, {"conclusion": None}, {"conclusion": "failure"}, {"conclusion": "timed_out"}):
+        for troca in (
+            {"name": "review"},
+            {"name": "finish"},
+            {"conclusion": None},
+            {"conclusion": "failure"},
+            {"conclusion": "timed_out"},
+        ):
             with self.subTest(troca):
                 self.job = {"name": "publish", "conclusion": "success"} | troca
                 self.assertIsNone(self.ler())
@@ -84,6 +92,7 @@ class Prova(unittest.TestCase):
                 self.dados["registros"] = [texto]
                 self.assertIsNone(self.ler())
         self.assertEqual([], self.lidas)
+        self.assertEqual((None, False), prova.execucao_citada(self.dados["registros"], HEAD))
 
     def conserto(self, head=HEAD, **troca):
         self.dados["registros"] = [registro(revisor="conserto conferido (execução 77)")]

@@ -84,7 +84,7 @@ def falta(registro, fechos, commits, medidos):
     motivos = (
         falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos)
         for n, achado in enumerate(achados, 1)
-        if achado.conserta
+        if achado.conserta or de_seguranca(achado)
     )
     return next(filter(None, motivos), None)
 

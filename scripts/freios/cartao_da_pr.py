@@ -19,17 +19,17 @@ LIMITE = 800
 ATENCOES = ("BAIXA", "MÉDIA", "ALTA")
 
 
-def faltas_do_cartao(corpo):
+def faltas_do_cartao(corpo, *, formato=True):
     linhas = [linha for linha in linhas_do_corpo(corpo) if linha.crua.strip()]
     if not linhas or linhas[0].nivel != 2 or not igual(linhas[0].texto, TITULO):
         return [f'comece a PR com "## {TITULO}"']
     fim = next((i for i, linha in enumerate(linhas[1:], 1) if linha.nivel), len(linhas))
     bloco = linhas[1:fim]
-    textos = list(dict.fromkeys(linha.texto for linha in bloco if linha.puro))
+    textos = list(dict.fromkeys(linha.texto for linha in bloco if linha.puro or (linha.vale and not formato)))
     faltas = []
-    if len("\n".join(linha.crua for linha in bloco)) > LIMITE:
+    if formato and len("\n".join(linha.crua for linha in bloco)) > LIMITE:
         faltas.append(f"encurte o cartão para até {LIMITE} caracteres")
-    if len(textos) != len(CAMPOS) or any(not linha.puro for linha in bloco):
+    if formato and (len(textos) != len(CAMPOS) or any(not linha.puro for linha in bloco)):
         faltas.append(f"deixe só as {len(CAMPOS)} linhas do cartão antes do próximo título")
     for campo in CAMPOS:
         if len(valores_de(textos, campo)) != 1:

@@ -305,7 +305,7 @@ def completar(caminho, head=None):
         Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
     if not head:
         return None
-    return "Refs" if faltas_do_cartao(corpo) else vinculo(corpo, head)
+    return "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
 
 
 PASSOS = {

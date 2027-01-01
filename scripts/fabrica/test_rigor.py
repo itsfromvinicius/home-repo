@@ -138,6 +138,14 @@ class Caminho(unittest.TestCase):
             with self.subTest(achado):
                 self.assertEqual(["agent:implement"], self.etiquetas(self.rodar(self.reprovada(achado=achado))))
 
+    def test_conserto_de_seguranca_sem_liberacao_pede_revisao_e_nao_mescla(self):
+        api = Protegida(DA_FABRICA)
+        reservado = "- Achado 1: segurança | Repetição: 5 | Perigo: 3 | Nota: 15"
+        api.revisoes = [oficial(1, head=VELHO, achado=reservado)]
+        chamadas = self.rodar(api)
+        self.assertEqual(["agent:review"], self.etiquetas(chamadas))
+        self.assertNotIn(ARMA, chamadas)
+
     def test_registro_de_achados_ilegivel_fica_com_o_chief(self):
         for achado in ("- Achado 1: solto", ACHADO.replace("Nota: 15", "Nota: 1")):
             with self.subTest(achado=achado):

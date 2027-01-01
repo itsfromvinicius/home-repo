@@ -31,9 +31,9 @@ Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mesc
 | `scripts/freios/` | `Sim do dono` e outra leitura do revisor: os checks rodam os freios do próprio ramo |
 | `.pi/`, `.mcp.json`, `.sandcastle/` alterados pelo conserto | outra leitura do revisor |
 | `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` quando a alteração veio do `implement-pr` |
-| achado de segurança | outra leitura do revisor; o detalhe não é publicado |
+| achado de segurança, com qualquer nota | outra leitura do revisor; o detalhe não é publicado |
 
-Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim, com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
+Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o comentário falhar, nada é publicado), com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
 
 ### Liberação do conserto
 
