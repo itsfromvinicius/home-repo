@@ -3,6 +3,7 @@ import json
 import unittest
 
 from scripts.freios import caminhos_do_repo
+from scripts.freios.apoio_de_teste import RepositorioTemporario
 from scripts.freios.github_api import ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import conferir, pr_lida
 from scripts.freios.test_registro_da_pr import FECHA, HEAD, REPO, prova, revisao
@@ -97,6 +98,7 @@ class Entradas(unittest.TestCase):
             "firebase.json.bak": False,
             "CLAUDE.md": True,
             "engine/claude.md": True,
+            "a/b/c/claude.md": True,
             "engine/CLAUDE.md.bak": False,
             "engine/XCLAUDE.md": False,
         }
@@ -105,10 +107,41 @@ class Entradas(unittest.TestCase):
                 self.assertEqual(caminhos_do_repo.casa(caminho, lista), esperado)
 
     def test_entrada_que_nunca_casaria_torna_a_lista_ilegivel(self):
-        for entrada in ("/conexao/", "./conexao/", "a\\b", "lib/*.js", "**/", "**/a/b", " a", "a "):
+        for entrada in ("/conexao/", "./conexao/", "a\\b", "lib/*.js", "**/", "**/a/b", "**/(a)/b", " a", "a "):
             with self.subTest(entrada=entrada):
                 self.assertEqual(caminhos_do_repo.ler_lista(json.dumps([entrada])), caminhos_do_repo.TUDO)
         self.assertTrue(caminhos_do_repo.casa("qualquer/coisa", caminhos_do_repo.TUDO))
+
+
+class Leitura(unittest.TestCase):
+    def test_resposta_que_nao_e_um_arquivo_em_base64_nao_se_le(self):
+        conteudo = base64.b64encode(b'["a"]').decode()
+        self.assertEqual(caminhos_do_repo.ler_resposta({"encoding": "base64", "content": conteudo}), ("a",))
+        for dados in (
+            [],
+            {"encoding": "none", "content": conteudo},
+            {"encoding": "a", "content": conteudo},
+            {"encoding": "z"},
+        ):
+            with self.subTest(dados=dados):
+                self.assertEqual(caminhos_do_repo.ler_resposta(dados), caminhos_do_repo.TUDO)
+
+    def test_o_aviso_so_sai_com_a_lista_ilegivel(self):
+        for lista in ((), ("**/)",), ("conexao/",)):
+            self.assertEqual(caminhos_do_repo.aviso(lista), "")
+        self.assertIn("não se lê", caminhos_do_repo.aviso(caminhos_do_repo.TUDO))
+
+    def test_da_base_local_le_o_commit_e_falha_fora_de_um_repo(self):
+        repo = RepositorioTemporario()
+        pasta = str(repo.raiz)
+        with self.assertRaisesRegex(caminhos_do_repo.ListaNaoLida, "não li"):
+            caminhos_do_repo.da_base_local(pasta)
+        repo.adicionar("a.md", "x\n")
+        repo.commitar("início")
+        self.assertEqual(caminhos_do_repo.da_base_local(pasta), ())
+        repo.adicionar(LISTA, '["conexao/"]')
+        repo.commitar("lista")
+        self.assertEqual(caminhos_do_repo.da_base_local(pasta), ("conexao/",))
 
 
 if __name__ == "__main__":

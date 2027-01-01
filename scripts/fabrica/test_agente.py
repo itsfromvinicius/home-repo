@@ -174,6 +174,15 @@ class ComGitDeVerdade(unittest.TestCase):
         (self.pasta / ".github/caminhos-sensiveis.json").write_text('["ok.py"]', encoding="utf-8")
         self.assertEqual(self.isolado().returncode, 0)
 
+    def test_base_que_nao_se_le_recusa_a_mudanca(self):
+        with TemporaryDirectory() as sem_git, contextlib.redirect_stdout(io.StringIO()) as dito:
+            saida = Path(sem_git) / "real.raw"
+            saida.write_bytes(comum("docs/a.md").encode())
+            with contextlib.chdir(sem_git):
+                codigo = agente.conferir(saida)
+        self.assertEqual(codigo, 1)
+        self.assertIn("não li", dito.getvalue())
+
     def test_lista_ilegivel_na_base_recusa_a_mudanca(self):
         self.na_base("{")
         feito = self.isolado()
