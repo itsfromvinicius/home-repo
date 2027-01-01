@@ -1,6 +1,7 @@
 import hashlib
 import itertools
 import os
+import signal
 import stat
 import subprocess
 import sys
@@ -187,6 +188,30 @@ class GravacaoTardia(unittest.TestCase):
                 self.assertEqual(manutencoes(rastro), [])
 
 
+def grupo_sumiu(grupo, prazo=5):
+    limite = time.monotonic() + prazo
+    while True:
+        try:
+            os.killpg(grupo, 0)
+        except ProcessLookupError:
+            return True
+        if time.monotonic() >= limite:
+            return False
+        time.sleep(0.02)
+
+
+def rodar_e_esperar(comando, abertos):
+    def corpo(caso):
+        abertos.append(subprocess.Popen(comando))
+        abertos[0].wait()
+
+    return rodar_no_crew(corpo)
+
+
+def rodar_e_soltar(comando, abertos, opcoes):
+    return rodar_no_crew(lambda caso: abertos.append(subprocess.Popen(comando, **opcoes)))
+
+
 class ProcessoEmSegundoPlano(unittest.TestCase):
     DORMIR = [sys.executable, "-c", "import time; time.sleep(60)", "marca-do-teste"]
 
@@ -197,6 +222,58 @@ class ProcessoEmSegundoPlano(unittest.TestCase):
         self.assertIn("segundo plano sem declarar", resultado.failures[0][1])
         self.assertIn("marca-do-teste", resultado.failures[0][1])
         self.assertIsNotNone(abertos[0].returncode)
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "sem grupo de processos no Windows")
+    def test_processo_deixado_por_um_shell_ou_por_um_neto_reprova_e_e_encerrado(self):
+        dormir = "import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stdout=-3, stderr=-3)"
+        for nome, comando in (("shell", ["sh", "-c", "sleep 60 &"]), ("neto", [sys.executable, "-c", dormir])):
+            abertos = []
+            with self.subTest(nome):
+                resultado = rodar_e_esperar(comando, abertos)
+                self.assertEqual(len(resultado.failures), 1, resultado.errors)
+                self.assertIn("segundo plano sem declarar", resultado.failures[0][1])
+                self.assertIn(repr(comando), resultado.failures[0][1])
+                self.assertTrue(grupo_sumiu(abertos[0].pid))
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "sem grupo de processos no Windows")
+    def test_o_que_um_processo_declarado_deixa_para_tras_fica_vivo(self):
+        abertos = []
+
+        def corpo(caso):
+            abertos.append(subprocess.Popen(["sh", "-c", "sleep 60 &"]))
+            caso.declarar_fundo(abertos[0])
+            abertos[0].wait()
+
+        resultado = rodar_no_crew(corpo)
+        self.addCleanup(os.killpg, abertos[0].pid, signal.SIGKILL)
+        self.assertTrue(resultado.wasSuccessful(), resultado.errors + resultado.failures)
+        self.assertFalse(grupo_sumiu(abertos[0].pid, prazo=0))
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "sem grupo de processos no Windows")
+    def test_quem_escolhe_a_propria_sessao_ou_grupo_abre_e_tambem_reprova_se_ficar_solto(self):
+        escolhas = [dict(start_new_session=False), dict(preexec_fn=os.setsid)]
+        if sys.version_info >= (3, 11):
+            escolhas.append(dict(process_group=0))
+        for escolha in escolhas:
+            abertos = []
+            with self.subTest(escolha):
+                resultado = rodar_e_soltar(self.DORMIR, abertos, escolha)
+                self.assertEqual((len(resultado.failures), resultado.errors), (1, []))
+                self.assertIn("marca-do-teste", resultado.failures[0][1])
+                self.assertIsNotNone(abertos[0].returncode)
+
+    @unittest.skipUnless(hasattr(os, "killpg"), "sem grupo de processos no Windows")
+    def test_o_grupo_tem_dois_decimos_de_segundo_para_sumir(self):
+        casos = (
+            ("some antes do prazo", [None, ProcessLookupError], [0, 0.19], False),
+            ("sem permissão e depois some", [PermissionError, ProcessLookupError], [0, 0.19], False),
+            ("continua no prazo", [None, None], [0, 0.19, 0.2], True),
+        )
+        for nome, respostas, relogio, vivo in casos:
+            tempo = types.SimpleNamespace(monotonic=mock.Mock(side_effect=relogio), sleep=lambda _: None)
+            with self.subTest(nome), mock.patch.object(crew_pasta, "time", tempo):
+                with mock.patch.object(os, "killpg", side_effect=respostas):
+                    self.assertEqual(crew_pasta.grupo_vivo(123), vivo)
 
     def test_quem_espera_o_processo_passa(self):
         resultado = rodar_no_crew(lambda caso: subprocess.Popen([sys.executable, "-c", "pass"]).wait())
