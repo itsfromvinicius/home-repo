@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from scripts.fabrica import destravar, espera_conserto, estado, fila, investigacao, laudo, principal_quebrada
 from scripts.fabrica import diagnostico as d
+from scripts.fabrica import recibo, tentativas
 from scripts.fabrica.test_destravar import AGORA, REDE
 from scripts.fabrica.test_investigacao import CHAVE, DEFEITO, FEITO, Caso, Repo
 
@@ -174,6 +175,25 @@ class NaoEntrou(Esperando):
 
 
 class Marca(Esperando):
+    def comentario(self, tipo, extra=""):
+        nova = tentativas.Tentativa(7, "", DEFEITO, "55:1")
+        corpo = f"{tentativas.recibo(nova)}\n-\n{recibo.marca_do_conserto(tipo, 100)}\n{extra}"
+        return {"body": corpo, "user": {"login": recibo.BOT}}
+
+    def test_so_a_desistencia_libera_outro_pedido_de_diagnostico(self):
+        pedido = self.comentario(recibo.ESPERA, laudo.PEDIDO)
+        for tipo, segue_pedido in ((recibo.ESPERA, True), (recibo.ENTROU, True), (recibo.DESISTIU, False)):
+            with self.subTest(tipo):
+                self.assertIs(segue_pedido, laudo.ja_pedido([pedido, self.comentario(tipo)], "55:1"))
+
+    def test_so_a_marca_de_espera_segura_o_item(self):
+        for tipo in (recibo.ENTROU, recibo.DESISTIU):
+            with self.subTest(tipo):
+                self.esperar()
+                self.api.comentarios.append(self.comentario(tipo))
+                self.vigiar()
+                self.assertEqual([estado.ATIVA], self.api.marcas)
+
     def test_item_que_alguem_moveu_perde_a_espera(self):
         self.esperar()
         self.api.marcas = [estado.BLOQUEIO, ESPERA]
