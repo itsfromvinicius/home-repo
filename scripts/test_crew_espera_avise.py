@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest import mock
 
@@ -24,6 +25,31 @@ class EntreDuasRodadas(Fila):
         for minutos, parado in ((60, False), (60.1, True)):
             with self.subTest(minutos), mock.patch.object(self.crew, "minutes_since", return_value=minutos):
                 self.assertEqual(self.parado(meta), parado)
+
+    def test_limite_alto_nao_cala_comando_pendurado_alem_do_limite_padrao(self):
+        meta = self.ocioso()
+        self.avise(meta, limite=10000)
+        for minutos, parado in ((90, False), (90.1, True), (9000, True)):
+            with self.subTest(minutos), mock.patch.object(self.crew, "minutes_since", return_value=minutos):
+                self.assertEqual(self.parado(meta), parado)
+
+    def test_limite_alto_nao_segura_o_relatorio_antigo_alem_do_limite_padrao(self):
+        meta = self.ocioso()
+        with open(meta["report"], "w") as f:
+            f.write("pronto")
+        os.utime(meta["report"], (self.agora - 10000 * 60,) * 2)
+        self.crew.emit("told", meta["name"], message="refaça")
+        espera = self.crew.module("crew_espera")
+        for minutos, antigo in ((90, False), (9000, True)):
+            self.avise(meta, limite=10000)
+            with self.subTest(minutos), mock.patch.object(self.crew, "minutes_since", return_value=minutos):
+                self.assertEqual(espera.relatorio_antigo(meta), antigo)
+
+    def test_rodada_na_fila_sob_avise_longo_continua_esperando(self):
+        meta = self.ocioso()
+        self.avise(meta, minutos=200, limite=10000)
+        self.ficha()
+        self.assertFalse(self.parado(meta))
 
     def test_a_ficha_de_outro_worker_na_fila_nao_tira_a_folga(self):
         meta = self.ocioso()

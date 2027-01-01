@@ -82,6 +82,11 @@ def retomadas(meta):
     return [ficha for ficha in crew.module("crew_avise").fichas() if avise_vale(ficha, meta)]
 
 
+def retomadas_que_calam(meta):
+    teto = crew.module("crew_avise").LIMITE_MINUTOS
+    return [ficha for ficha in retomadas(meta) if crew.minutes_since(ficha["em"]) <= teto]
+
+
 def aguardando(meta, tela=None):
     if meta.get("host") or meta.get("error"):
         return None
@@ -98,7 +103,7 @@ def aguardando(meta, tela=None):
 def com_o_avise(meta, snap, veredito):
     if meta.get("host") or meta.get("error") or snap["cause"] or snap["not_pi"]:
         return veredito
-    if any(ficha["worker"] == meta["name"] for ficha in situacao()) or not retomadas(meta):
+    if any(ficha["worker"] == meta["name"] for ficha in situacao()) or not retomadas_que_calam(meta):
         return veredito
     if any(d.get("worker") == meta["name"] and d.get("status") == "open" for d in crew.decisions().values()):
         return veredito
@@ -141,7 +146,7 @@ def relatorio_antigo(meta):
         for e in crew.read_events()
         if e and e["kind"] == "told" and e["worker"] == meta["name"] and pede_trabalho(e)
     ]
-    if not ditas or not os.path.exists(meta["report"]) or retomadas(meta):
+    if not ditas or not os.path.exists(meta["report"]) or retomadas_que_calam(meta):
         return False
     ordem = crew.datetime.datetime.fromisoformat(ditas[-1]).timestamp()
     return ordem > os.path.getmtime(meta["report"]) and crew.minutes_since(ditas[-1]) > PRAZO_MINUTOS
