@@ -153,6 +153,13 @@ class Marca(unittest.TestCase):
                 arvore.main("juntar")
             self.assertEqual(aviso.causa_registrada(), "O conflito só é resolvido no modo `tudo`")
 
+    def test_falha_do_git_em_outra_pasta_e_reconhecida(self):
+        with tempfile.TemporaryDirectory() as pasta, patch.dict(os.environ, OUTPUT_DIR=pasta):
+            ausente = str(Path(pasta, "ausente"))
+            with patch.object(arvore, "juntar", side_effect=lambda: arvore.git("-C", ausente, "init")):
+                arvore.main("juntar")
+            self.assertEqual(aviso.causa_registrada(), "Um comando do git falhou")
+
     def test_texto_fora_da_lista_nao_e_reconhecido(self):
         envelope = f"{arvore.PARADA}o merge ainda está em andamento. O chief deve juntar à mão."
         inteiro = "o ramo andou antes do merge"
