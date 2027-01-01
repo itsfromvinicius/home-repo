@@ -116,6 +116,17 @@ class ContinuaPedindoODono(unittest.TestCase):
             with self.subTest(nome):
                 self.assertFalse(cobre(arquivos=[arquivo(nome)]))
 
+    def test_quem_le_o_parecer_os_checks_e_a_prova_tambem_decide(self):
+        for nome in (
+            "scripts/fabrica/laco.py",
+            "scripts/fabrica/prova_do_revisor.py",
+            "scripts/freios/achados.py",
+            "scripts/freios/registro_texto.py",
+            "scripts/freios/execucao_da_pr.py",
+        ):
+            with self.subTest(nome):
+                self.assertFalse(cobre(arquivos=[arquivo(nome)]))
+
     def test_mistura_e_renomeacao_pelos_dois_nomes(self):
         self.assertFalse(cobre(arquivos=[arquivo("AGENTS.md"), arquivo("scripts/fabrica/travas.py")]))
         for novo, antigo in (("x.py", "scripts/fabrica/travas.py"), ("scripts/freios/registrar_na_pr.py", "x.py")):
