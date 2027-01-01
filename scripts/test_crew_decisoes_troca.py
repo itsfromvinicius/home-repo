@@ -6,8 +6,10 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import unittest
+from unittest import mock
 
 from scripts.crew_pasta import pasta_temporaria
 from scripts.test_crew_decisoes import CASA, DecisoesCase
@@ -97,6 +99,27 @@ class TrocaDeCodigo(DecisoesCase):
         resposta, lida = self.lista()
         self.assertEqual(resposta.getheader("X-Versao"), "nova")
         self.assertEqual([r["id"] for r in lida["respondidas"]], [ident])
+
+    def test_a_rodada_em_andamento_termina_antes_de_sair(self):
+        porteiro = self.crew.module("crew_decisoes_servidor")
+        comecou, feitas = threading.Event(), []
+
+        def rodada():
+            comecou.set()
+            time.sleep(0.5)
+            feitas.append("inteira")
+
+        def carimbos():
+            return "novo" if comecou.is_set() else "velho"
+
+        with (
+            mock.patch.object(porteiro, "CODIGO_S", 0.02),
+            mock.patch.object(self.d, "rodada", rodada),
+            mock.patch.object(self.crew.module("crew_recarga"), "carimbos", carimbos),
+        ):
+            saida = porteiro.servir(self.porta, [CASA])
+        self.assertEqual(feitas, ["inteira"])
+        self.assertEqual(saida, dict(ok=True, reload="the code changed"))
 
 
 if __name__ == "__main__":
