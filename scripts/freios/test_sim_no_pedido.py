@@ -127,6 +127,17 @@ class ContinuaPedindoODono(unittest.TestCase):
             with self.subTest(nome):
                 self.assertFalse(cobre(arquivos=[arquivo(nome)]))
 
+    def test_quem_recebe_a_decisao_e_o_check_obrigatorio_decidem(self):
+        revisao = ".sandcastle/agent-workflows/review/"
+        for nome in (
+            "scripts/fabrica/vermelho.py",
+            "scripts/freios/freios.py",
+            f"{revisao}review.ts",
+            f"{revisao}review-schema.ts",
+        ):
+            with self.subTest(nome):
+                self.assertFalse(cobre(arquivos=[arquivo(nome)]))
+
     def test_mistura_e_renomeacao_pelos_dois_nomes(self):
         self.assertFalse(cobre(arquivos=[arquivo("AGENTS.md"), arquivo("scripts/fabrica/travas.py")]))
         for novo, antigo in (("x.py", "scripts/fabrica/travas.py"), ("scripts/freios/registrar_na_pr.py", "x.py")):
