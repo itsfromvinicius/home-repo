@@ -106,7 +106,8 @@ The proof is yours: list in `proofs` each command you ran on the final commit an
 its result. Do not report a PR body without `## Prova real` as a finding.
 If a robot could still produce a proof before the merge, such as a test, report it
 as a finding of 5 or more: the implementer adds it. List in `proofAfterMerge` only
-what cannot exist before the merge; it takes the owner's approval.
+what cannot exist before the merge; `docs/agents/revisao-de-protegido.md` says when it
+needs the owner.
 
 {{SCRIPTS_NOTE}}
 

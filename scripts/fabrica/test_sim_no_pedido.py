@@ -1,5 +1,6 @@
 import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from scripts.fabrica import entrada, passo
@@ -32,6 +33,15 @@ class Pedida(Protegida):
         if caminho == f"issues/{ISSUE}/events":
             return [{"event": "labeled", "label": {"name": "agent:implement"}, "actor": DONO}]
         return super().todas(caminho)
+
+
+class NoRevisor(unittest.TestCase):
+    def test_o_revisor_le_na_regra_quando_a_prova_adiada_pede_o_dono(self):
+        pasta = Path(__file__).parents[2] / ".sandcastle/agent-workflows/review"
+        for nome in ("prompt.md", "review-schema.ts"):
+            with self.subTest(nome):
+                texto = " ".join((pasta / nome).read_text(encoding="utf-8").split())
+                self.assertRegex(texto, r"after the merge; docs/agents/revisao|merge; `docs/agents/revisao")
 
 
 class NoLaco(unittest.TestCase):
