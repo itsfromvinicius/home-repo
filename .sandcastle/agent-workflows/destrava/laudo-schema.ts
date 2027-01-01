@@ -1,7 +1,10 @@
 import { z } from "zod/v4";
 import { ownerAreas } from "../shared/owner-areas";
 
-const text = z.string().regex(/\S/).max(1200);
+const reserved = /<!--|@|\/(?:home|Users)\/|https?:\/\/|\b(?:\d{1,3}\.){3}\d{1,3}\b/i;
+const isPublic = (value: string): boolean => !reserved.test(value.replaceAll("\\", "/"));
+
+const text = z.string().regex(/\S/).max(1200).refine(isPublic, "Remove links, @, addresses and paths under /home.");
 const destinations = ["check", "regra", "conserto", "caminho", "maior", "dono"] as const;
 
 type Laudo = { destino: string; destinos?: readonly string[] };

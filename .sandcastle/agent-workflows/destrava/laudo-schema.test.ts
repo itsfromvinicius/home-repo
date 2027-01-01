@@ -80,3 +80,19 @@ describe("laudo", () => {
     ]);
   });
 });
+
+describe("published text", () => {
+  const comTrecho = (prova: string) => aceita({ ...comum, destino: "parar", prova });
+  const endereco = [10, 0, 0, 1].join(".");
+
+  it.each(["/home/runner/x.py", "C:\\Users\\$USER", "https://a.b", "@x", endereco, "<!-- x"])(
+    "refuses %j, which the apply job would drop",
+    (trecho) => {
+      expect(comTrecho(`KeyError ${trecho}`)).toBe(false);
+    },
+  );
+
+  it.each(["scripts/fabrica/x.py", "home/x", "Python 3.12.1"])("accepts %j", (trecho) => {
+    expect(comTrecho(trecho)).toBe(true);
+  });
+});
