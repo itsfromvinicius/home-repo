@@ -14,7 +14,8 @@ DE_CONFLITO = {ATUALIZAR, "agent:conflito"}
 TABELA = Path(__file__).with_name("etapas.json")
 CATALOGO = json.loads(TABELA.read_text(encoding="utf-8"))
 ETAPAS = set(CATALOGO)
-FLUXOS = tuple(nome.replace(":", "-") + ".yml" for nome in CATALOGO)
+FLUXO = "agent-etiqueta.yml"
+FLUXOS_ANTIGOS = tuple(nome.replace(":", "-") + ".yml" for nome in CATALOGO)
 PEDIDOS = ETAPAS | {etapa + "-queued" for etapa in ETAPAS}
 ESTADOS = PEDIDOS | {ATIVA, BLOQUEIO, PESSOA, "agent:queued", "agent:implement", "agent:review"}
 
