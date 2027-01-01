@@ -102,9 +102,9 @@ def aviso(d):
     seguida, estado = conferir_merge(d)
     opcao = seguida["opcao"]
     if d.get("opcao") == opcao and not d.get("marcadas"):
-        if not d.get("observacao"):
+        if not d.get("observacao") and not d.get("imagens"):
             return " Já seguida sem esperar: ele confirmou «%s», nada a trocar (PR %s)." % (opcao, seguida["pr"])
-        veredito = "ele confirmou «%s», mas acrescentou texto: leia antes de dar por encerrada" % opcao
+        veredito = "ele confirmou «%s», mas acrescentou texto ou imagem: confira antes de dar por encerrada" % opcao
     elif d.get("opcao") or d.get("marcadas"):
         veredito = "resposta DIFERENTE da seguida «%s»" % opcao
     else:
