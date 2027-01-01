@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 from scripts import crew
-from scripts.fabrica import espera_sim, estado
+from scripts.fabrica import espera_sim, estado, travas
 from scripts.fabrica import test_espera_sim as espera
 from scripts.fabrica import test_rigor as base
 from scripts.fabrica.test_passo import ACHADO, HEAD, PROVA_DEPOIS, SEM_PROVA, VELHO, check
@@ -68,12 +68,21 @@ class Adiamento(unittest.TestCase):
         self.assertIn(ARMA, self.agenda())
 
     def test_trava_que_tambem_adia_a_prova_espera_o_mesmo_sim(self):
-        self.parado(TRAVA)
-        self.assertEqual({estado.PESSOA}, self.nomes())
+        for arquivo, dos_checks in ((TRAVA, False), (".github/workflows/x.yml", True)):
+            with self.subTest(arquivo):
+                texto = self.parado(arquivo, corpo=f"{ADIA}\nTrava: remove o teto de rodadas\n")
+                self.assertEqual({estado.PESSOA}, self.nomes())
+                self.assertIn("ver o mapa andar na próxima spec", texto)
+                self.assertIn("autoriza mudar uma trava da Fábrica. O que muda: remove o teto de rodadas.", texto)
+                self.assertEqual(dos_checks, travas.CHECKS_DA_PROPOSTA in texto)
+
+    def test_sem_trava_a_pergunta_fala_so_da_prova(self):
+        self.assertNotIn("O mesmo sim", self.parado())
 
     def test_pergunta_que_veio_de_antes_nao_solta_com_commit_novo(self):
         antes = oficial(head=VELHO, achado=ACHADO, pessoa="sim")
-        self.parado(GRAVE_FORA_DA_FABRICA, revisoes=[antes, parecer()])
+        texto = self.parado(GRAVE_FORA_DA_FABRICA, revisoes=[antes, parecer()])
+        self.assertIn("responde ao parecer anterior: o registro de revisão diz Exige pessoa: sim.", texto)
         self.assertEqual({estado.PESSOA}, self.nomes())
         self.assertEqual(espera_sim.SO_O_SIM, espera_sim.anotada(self.api.comentarios)[3])
 

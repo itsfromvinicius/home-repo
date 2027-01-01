@@ -48,6 +48,11 @@ def o_que_muda(dados):
     )[-1]
 
 
+def mudanca_da_trava(dados):
+    ressalva = f" {CHECKS_DA_PROPOSTA}" if any(map(fluxos.e_fluxo, dados["arquivos"])) else ""
+    return f"O que muda: {o_que_muda(dados)}.{ressalva}"
+
+
 def dos_arquivos(cliente, pr, nomes):
     def origem():
         return porteiro.da_implementacao(pr, cliente.repositorio, lambda rota: cliente.pedir("GET", rota))
@@ -105,8 +110,7 @@ def conferir(cliente, pr, dados):
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
     if sem_sim:
-        ressalva = f" {CHECKS_DA_PROPOSTA}" if any(map(fluxos.e_fluxo, nomes)) else ""
-        pedido = f"O que muda: {o_que_muda(dados)}.{ressalva} {PEDIR_SIM}"
+        pedido = f"{mudanca_da_trava(dados)} {PEDIR_SIM}"
         aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
         return a_espera(aviso, espera_sim.SIM_OU_COMMIT)
     return "mesclar"
@@ -151,7 +155,11 @@ def falta_provar(dados):
 
 
 def pergunta_do_adiamento(dados, pessoa):
-    pergunta = f"Autoriza entrar na main com a prova só depois do merge? Falta provar: {falta_provar(dados)}"
+    pergunta = f"Autoriza entrar na main com a prova só depois do merge? Falta provar: {falta_provar(dados)}."
+    if pede_sim(dados):
+        pergunta += f" O mesmo sim autoriza mudar uma trava da Fábrica. {mudanca_da_trava(dados)}"
+    if pessoa:
+        pergunta += f" O mesmo sim responde ao parecer anterior: {pessoa}."
     aviso = paradas.Aviso("só falta o sim do dono para adiar a prova", "dono", pergunta)
     return a_espera(aviso, espera_sim.SO_O_SIM if pessoa else espera_sim.SIM_OU_COMMIT)
 
