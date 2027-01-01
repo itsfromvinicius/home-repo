@@ -6,7 +6,7 @@ from urllib.parse import quote
 from scripts.fabrica import destravar, estado, investigacao, laudo, principal_quebrada, recibo, tentativas
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica.test_destravar import AGORA, HEAD, REDE
-from scripts.fabrica.test_laudo import COMUM, PERGUNTA, Api, Diagnostico
+from scripts.fabrica.test_laudo import COMUM, PERGUNTA, RESOLVIDO, Api, Diagnostico
 
 CHAVE = "traceback: scripts/fabrica/x.py: KeyError"
 DEFEITO = d.Diagnostico(d.DEFEITO, CHAVE, "KeyError: 'a'")
@@ -222,6 +222,15 @@ class Destinos(Caso):
         self.aplicar(COMUM | {"destino": "parar", "prova": "Tentei o teste x."})
         self.parou("Tentei o teste x.")
         self.assertEqual([], self.api.issues)
+
+    def test_falha_ja_corrigida_na_main_nao_encerra_o_pedido(self):
+        for da_pr in (False, True):
+            with self.subTest(da_pr=da_pr):
+                self.parar_em(da_pr)
+                self.aplicar(RESOLVIDO, {"prova": "Já resolvido na main."})
+                self.parou("Já resolvido na main.")
+                self.assertIn("libere esta parada", self.ultimo())
+                self.assertNotIn("feche a issue", self.ultimo())
 
     def test_primeira_vez_sem_commit_nao_abre_conserto(self):
         self.achado = d.Diagnostico(d.SEM_COMMIT, "sem-commit", "x")

@@ -293,18 +293,25 @@ def seguir(contexto, alvo, laudo, conferido):
     if destino == "retomar" and not investiga:
         return retomar(contexto, parada, tentativa, laudo)
     if destino == "investigado" and investiga:
-        return encaminhar(contexto, (parada, tentativa), laudo)
+        return encaminhar(contexto, alvo, laudo)
     if destino == "pessoa":
         return perguntar(contexto, parada, laudo, contado)
+    if conferido.get("prova") and investiga:
+        acao = "Confira o conserto e libere esta parada; o pedido dela continua por fazer."
+        return ao_chief(contexto, alvo, f"{contado} {conferido['prova']}", acao)
     if conferido.get("prova") and not parada.head:
         conferido = no_onde(contexto.cliente, parada.numero, laudo["commit"], conferido)
         if "prova" in conferido:
             return encerrar(contexto, parada, contado, conferido["prova"])
+    return ao_chief(contexto, alvo, contado + o_que_nao_fiz(destino, conferido), laudo["proximo"])
+
+
+def o_que_nao_fiz(destino, conferido):
     if destino == "resolvido":
-        contado += f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
-    elif destino != "parar":
-        contado += f" Não faço `{destino}`: a investigação não repete o trabalho, e o sem commit não abre conserto."
-    return ao_chief(contexto, (parada, tentativa), contado, laudo["proximo"])
+        return f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
+    if destino == "parar":
+        return ""
+    return f" Não faço `{destino}`: a investigação não repete o trabalho, e o sem commit não abre conserto."
 
 
 def instrucao(numero, head, comentarios):
