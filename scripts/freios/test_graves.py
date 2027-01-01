@@ -82,7 +82,8 @@ class Graves(unittest.TestCase):
                 self.assertFalse(self.autorizado(corpo.replace(linha, f"{linha}\n{linha}")))
 
     def test_tabela_das_etapas_e_grave(self):
-        self.assertTrue(grave(["scripts/fabrica/etapas.json"]))
+        for nome in ("etapas.json", "fluxo_das_etapas.py"):
+            self.assertTrue(grave([f"scripts/fabrica/{nome}"]), nome)
 
     def test_importacoes_da_trava(self):
         fila = {"scripts/aprender/vazamento.py", "scripts/aprender/apoio_vazamento.py"}

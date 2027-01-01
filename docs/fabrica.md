@@ -24,7 +24,7 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 | `agent:explore` na issue | avalia ideia | tamanho e caminho |
 | `agent:prototype` na issue | protótipo | HTML para escolher |
 | `agent:benchmark` na issue | mede | protocolo, dados e limites |
-| `agent:research` na issue | `agent-research.yml` investiga | evidência e limites em `etapa/N` |
+| `agent:research` na issue | `agent-etiqueta.yml` investiga | evidência e limites em `etapa/N` |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
 | `agent:implement` na PR | `agent-implement-pr.yml` | conserto na mesma PR e nova revisão |
