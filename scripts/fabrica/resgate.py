@@ -114,12 +114,13 @@ def texto(medida):
         numeros = ", ".join(f"#{n}" for n in dia["sem_resgate"])
         base = f"{data}: {len(dia['sem_resgate'])} de {dia['total']} sem resgate"
         linhas.append(f"{base} ({numeros})" if numeros else base)
-    for campo, titulo in (
-        ("motivo", "Motivos das paradas"),
-        ("quem", "Quem destravou"),
+    liberadas = [p for p in medida["paradas"] if "liberacao" in p]
+    for campo, titulo, paradas in (
+        ("motivo", "Motivos das paradas", medida["paradas"]),
+        ("quem", "Quem destravou", liberadas),
     ):
         linhas.append(titulo + ":")
-        contagem = Counter(p[campo] for p in medida["paradas"])
+        contagem = Counter(p[campo] for p in paradas)
         linhas.extend(f"  {n} {nome}" for nome, n in contagem.most_common())
     linhas.extend(map(detalhe, medida["paradas"]))
     if medida["outras"]:
