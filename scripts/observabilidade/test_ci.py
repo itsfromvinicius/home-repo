@@ -105,6 +105,11 @@ class Relatorio(unittest.TestCase):
         jobs = [dict(name="A", **horario), dict(name="B", **horario), dict(name="C", **curto)]
         self.assertEqual(ci.resumir([dict(jobs=jobs)])["segura"], {"A": 1, "B": 1})
 
+    def test_job_pulado_sem_horario_nao_esconde_quem_segura(self):
+        medido = dict(name="A", startedAt="2026-12-01T10:00:00Z", completedAt="2026-12-01T10:00:09Z")
+        dados = ci.resumir([dict(jobs=[medido, dict(name="B", conclusion="skipped")])])
+        self.assertEqual((dados["segura"], dados["sem_segura"]), ({"A": 1}, 0))
+
     def test_aviso_de_total_ausente_so_quando_falta(self):
         aviso = "falta horário de algum job ou nenhum rodou"
         pulada = ci.resumir([dict(jobs=[dict(name="J", conclusion="skipped")])])
