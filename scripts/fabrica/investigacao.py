@@ -89,8 +89,8 @@ def corpo(laudo, chave, origem):
         marca,
         f"Nasceu do diagnóstico automático da parada em #{origem}.",
         f"## Causa\n\n{laudo['causa']}\n\nProva: {laudo['prova']}",
-        f"## Como reproduzir\n\n{cercado(laudo['comando'])}",
-        f"## Trecho do log\n\n{cercado(laudo['trecho'])}",
+        *([f"## Como reproduzir\n\n{cercado(laudo['comando'])}"] if "comando" in laudo else []),
+        *([f"## Trecho do log\n\n{cercado(laudo['trecho'])}"] if "trecho" in laudo else []),
         f"## Conserto proposto, com teste\n\n{laudo['proximo']}",
         f"## Destinos\n\n{destinos}",
     ]
@@ -103,3 +103,11 @@ def abrir(escrita, laudo, chave, origem):
     etiqueta = estado.BLOQUEIO if "maior" in laudo["destinos"] else PEDIR
     pedido = {"title": laudo["titulo"], "body": corpo(laudo, chave, origem), "labels": [ETIQUETA, etiqueta]}
     return escrita.pedir("POST", "issues", pedido)["number"]
+
+
+def prevenir(contexto, parada, laudo):
+    if e_conserto(contexto.cliente, parada):
+        return None
+    if numero := ja_existe(contexto.cliente, "", laudo["chave"]):
+        return numero
+    return abrir(contexto.escrita, laudo | {"proximo": laudo["prevencao"]}, "sem-commit", parada.numero)

@@ -3,6 +3,7 @@ from datetime import datetime
 
 BOT = "github-actions[bot]"
 AGE = {"comenta": False, "ligada": True}
+ESPERA = re.compile(r"(?m)^<!-- fabrica:espera #(\d+) -->$")
 VOLTA = re.compile(r"(?m)^<!-- fabrica:volta (\S+) -->$")
 MARCA = re.compile(
     r"<!-- fabrica:tentativa head=([0-9a-f]*) causa=(\S+) chave=(\S+) travada=(sim|nao) execucao=(\d+:\d+) -->"

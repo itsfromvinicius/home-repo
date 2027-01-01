@@ -6,6 +6,7 @@ from urllib.parse import quote, unquote
 
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica import paradas
+from scripts.fabrica.motivo import ESPERA_DE_PR
 from scripts.fabrica.recibo import lidos
 from scripts.freios import saida_utf8
 from scripts.freios.github_api import Cliente, ler_pr
@@ -42,11 +43,18 @@ def mesma_falha(nova, historico):
     return bool(antes) and antes[-1].achado.chave == nova.achado.chave
 
 
+def espera_de_pr(tentativa):
+    return tentativa.achado.chave.startswith(ESPERA_DE_PR)
+
+
 def esgotada(nova, historico):
+    antes = anteriores(nova, historico)
+    if espera_de_pr(nova):
+        return any(t.achado.chave == nova.achado.chave for t in antes)
     if mesma_falha(nova, historico):
         return True
-    antes = anteriores(nova, historico)
     conta = MESMA_CONTA.get(nova.achado.causa, nova.achado.causa)
+    antes = [t for t in antes if not espera_de_pr(t)]
     feitas = [t for t in antes if MESMA_CONTA.get(t.achado.causa, t.achado.causa) == conta and not t.achado.travada]
     no_commit = sum(t.head == nova.head for t in feitas)
     return no_commit >= POR_COMMIT or len(feitas) >= POR_PR[nova.achado.causa]

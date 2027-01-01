@@ -10,8 +10,10 @@ from scripts.fabrica import (
     decisao,
     destravar,
     entrada,
+    espera,
     estado,
     investigacao,
+    motivo,
     porteiro,
     principal_quebrada,
     recibo,
@@ -31,24 +33,45 @@ DOSSIE = Path("/tmp/destrava")
 ULTIMAS_LETRAS = 30000
 LOGS_ANTERIORES = 2
 SLUG = re.compile(r"[a-z0-9-]{3,80}")
-AREAS = {
-    "dinheiro",
-    "publicação",
-    "segredo",
-    "permissão",
-    "ação sem volta",
-    "regra de mescla",
-    "skill novo",
-    "produto",
-}
-SEMPRE = {"causa", "prova", "proximo"}
+SEMPRE = {"causa", "prova", "proximo", "prevencao"}
+DO_CONSERTO = {"chave", "titulo", "destinos"}
 DA_PERGUNTA = {"area", "pergunta", "recomendacao"}
 CAMPOS = {
-    "retomar": SEMPRE,
+    "retomar": SEMPRE | DO_CONSERTO | {"depende"},
     "parar": SEMPRE,
-    "resolvido": SEMPRE | {"commit", "teste"},
-    "pessoa": SEMPRE | DA_PERGUNTA,
-    "investigado": SEMPRE | {"destinos", "titulo", "comando", "trecho", "chave"},
+    "resolvido": SEMPRE | DO_CONSERTO | {"commit", "teste"},
+    "pessoa": SEMPRE | DO_CONSERTO | DA_PERGUNTA,
+    "investigado": SEMPRE | DO_CONSERTO | {"comando", "trecho"},
+}
+PELO_CAMPO = "O campo `Sem commit` da execução."
+CONHECIDOS = {
+    motivo.OUTRA_PR: {
+        "chave": "codigo-em-outra-pr",
+        "titulo": "Implementação pedida antes de o código de que depende entrar",
+        "destinos": ["check"],
+        "causa": "O código de que o pedido depende está em outra PR.",
+        "proximo": "Espere a outra PR entrar.",
+        "prevencao": "Conferir e registrar a dependência de outra PR antes de pedir a implementação.",
+    },
+    motivo.PASTA: {
+        "destino": "retomar",
+        "depende": "nao",
+        "chave": "pasta-so-leitura",
+        "titulo": "Agente para sem commit por achar a pasta só para leitura",
+        "destinos": ["regra"],
+        "causa": "O agente achou a pasta só para leitura. Não há pasta fechada desde a #1508: é defeito da Fábrica.",
+        "proximo": "A pasta não está fechada: o shell não grava em scripts/, mas Edit e Write gravam. Use os dois.",
+        "prevencao": "Fazer o implementador gravar com Edit e Write onde o shell não grava, em vez de desistir.",
+    },
+    motivo.DECISAO: {
+        "destino": "pessoa",
+        "chave": "falta-decisao",
+        "titulo": "Implementação pedida antes da decisão do dono",
+        "destinos": ["regra"],
+        "causa": "Falta uma decisão sua para implementar.",
+        "proximo": "Responda à pergunta.",
+        "prevencao": "Levar a pergunta ao dono antes de pedir a implementação.",
+    },
 }
 
 
@@ -122,8 +145,6 @@ def preparar(cliente, parada, tentativa):
 
 
 def escolher(contexto):
-    if destravar.sem_vaga_no_dia(contexto):
-        return None
     cliente = contexto.cliente
     rota = f"issues?state=open&labels={quote(estado.ATIVA)}&sort=updated&direction=asc&per_page=100"
     for item in cliente.pedir("GET", rota):
@@ -141,15 +162,17 @@ def ja_pedido(comentarios, execucao):
 
 def pedir_diagnostico(contexto, numero):
     cliente = contexto.cliente
+    if espera.conferir(contexto, numero, INSTRUCAO):
+        return None
     achada = parada_a_diagnosticar(cliente, numero)
     if not achada:
         return None
     parada, comentario, tentativa = achada
     if ja_pedido(cliente.todas(f"issues/{numero}/comments"), tentativa.execucao):
         return None
-    if ja_consertada(contexto, (parada, tentativa)):
+    if ja_consertada(contexto, (parada, tentativa)) or pelo_motivo(contexto, (parada, tentativa)):
         return None
-    if not preparar(cliente, parada, tentativa):
+    if destravar.sem_vaga_no_dia(contexto) or not preparar(cliente, parada, tentativa):
         return None
     corpo = {"body": f"{comentario['body']}\n{PEDIDO}"}
     cliente.pedir("PATCH", f"issues/comments/{comentario['id']}", corpo)
@@ -168,6 +191,34 @@ def ja_consertada(contexto, alvo, causa=""):
     return True
 
 
+def pelo_motivo(contexto, alvo):
+    parada, tentativa = alvo
+    if investigacao.pede(tentativa.achado):
+        return False
+    log = d.ler(*tentativa.execucao.split(":")).log
+    dito = motivo.ler(d.linhas_sem_eco_do_script(log))
+    if not dito:
+        return False
+    nome = dito.pop("motivo")
+    laudo = CONHECIDOS[nome] | {"prova": PELO_CAMPO}
+    if nome != motivo.OUTRA_PR:
+        seguir(contexto, alvo, laudo | dito, {})
+        return True
+    numero = dito["pr"]
+    dela = espera.situacao(contexto.cliente, numero, so_pr=True)
+    if numero == parada.numero or dela not in (espera.ENTROU, espera.ABERTA):
+        return False
+    espera.aguardar(contexto, tentativa, numero, com_conserto(contexto, alvo, laudo)[1])
+    return True
+
+
+def com_conserto(contexto, alvo, laudo):
+    parada, tentativa = alvo
+    numero = investigacao.prevenir(contexto, parada, laudo)
+    contado = em_texto(laudo, tentativa)
+    return numero, f"{contado} Conserto: #{numero}." if numero else contado
+
+
 def campos(destino, destinos):
     extras = set()
     if destino == "investigado":
@@ -176,24 +227,24 @@ def campos(destino, destinos):
     return CAMPOS[destino] | extras
 
 
-def investigacao_valida(laudo):
+def conserto_valido(laudo, destino):
+    if "destinos" not in laudo:
+        return True
     destinos = laudo["destinos"]
-    if not isinstance(destinos, list) or not set(destinos) <= set(investigacao.NOMES) or set(destinos) <= {"dono"}:
+    aceitos = set(investigacao.NOMES) - (set() if destino == "investigado" else {"maior", "dono"})
+    if not isinstance(destinos, list) or not set(destinos) <= aceitos or set(destinos) <= {"dono"}:
         return False
     return bool(SLUG.fullmatch(laudo["chave"])) and "\n" not in laudo["titulo"]
-
-
-def pergunta_valida(laudo):
-    return "area" not in laudo or (laudo["area"] in AREAS and laudo["pergunta"].count("?") == 1)
 
 
 def valido(laudo):
     destino = laudo.pop("destino")
     if set(laudo) != campos(destino, laudo.get("destinos", ())) or not all(laudo.values()):
         return None
-    if destino == "investigado" and not investigacao_valida(laudo):
+    if not conserto_valido(laudo, destino) or laudo.get("depende", "nao") not in ("sim", "nao"):
         return None
-    return laudo | {"destino": destino} if pergunta_valida(laudo) else None
+    pergunta = "area" not in laudo or motivo.pergunta_valida(laudo)
+    return laudo | {"destino": destino} if pergunta else None
 
 
 def ler_laudo(arquivo):
@@ -230,8 +281,9 @@ def ao_chief(contexto, alvo, motivo, acao):
     destravar.mudar(contexto, parada, estado.BLOQUEIO, motivo)
 
 
-def retomar(contexto, parada, tentativa, laudo):
-    texto = f"{em_texto(laudo, tentativa)}\n\n{INSTRUCAO}{laudo['proximo']}"
+def retomar(contexto, alvo, laudo, contado):
+    parada, tentativa = alvo
+    texto = f"{contado}\n\n{INSTRUCAO}{laudo['proximo']}"
     destravar.gravar(contexto, tentativa, texto, contexto.agora)
     execucao = contexto.cliente.pedir("GET", f"actions/runs/{tentativa.execucao.partition(':')[0]}")
     destravar.retomar(contexto, parada, tentativa, execucao)
@@ -271,7 +323,7 @@ def comentar(contexto, parada, texto):
 def em_texto(laudo, tentativa):
     investiga = investigacao.pede(tentativa.achado)
     inicio = "O diagnóstico investigou a falha." if investiga else "O agente terminou sem commit."
-    return f"{inicio} {laudo['causa']} Prova: {laudo['prova']}"
+    return f"{inicio} {laudo['causa']} Prova: {laudo['prova']} Para não repetir: {laudo['prevencao']}"
 
 
 def aplicar(contexto, escolhida, laudo, conferido):
@@ -290,9 +342,11 @@ def aplicar(contexto, escolhida, laudo, conferido):
 def seguir(contexto, alvo, laudo, conferido):
     parada, tentativa = alvo
     destino, investiga = laudo["destino"], investigacao.pede(tentativa.achado)
-    contado = em_texto(laudo, tentativa)
-    if destino == "retomar" and not investiga:
-        return retomar(contexto, parada, tentativa, laudo)
+    numero, contado = None, em_texto(laudo, tentativa)
+    if not investiga and destino in ("retomar", "pessoa", "resolvido"):
+        numero, contado = com_conserto(contexto, alvo, laudo)
+    if destino == "retomar" and not investiga and (laudo["depende"] == "nao" or numero):
+        return retomar_ou_esperar(contexto, alvo, laudo, (numero, contado))
     if destino == "investigado" and investiga:
         return encaminhar(contexto, alvo, laudo)
     if destino == "pessoa":
@@ -307,12 +361,19 @@ def seguir(contexto, alvo, laudo, conferido):
     return ao_chief(contexto, alvo, contado + o_que_nao_fiz(destino, conferido), laudo["proximo"])
 
 
+def retomar_ou_esperar(contexto, alvo, laudo, dito):
+    numero, contado = dito
+    if laudo["depende"] == "sim":
+        return espera.aguardar(contexto, alvo[1], numero, contado)
+    return retomar(contexto, alvo, laudo, contado)
+
+
 def o_que_nao_fiz(destino, conferido):
     if destino == "resolvido":
         return f" Não encerro como resolvido: {conferido.get('falta', 'isto é uma PR')}."
     if destino == "parar":
         return ""
-    return f" Não faço `{destino}`: a investigação não repete o trabalho, e o sem commit não abre conserto."
+    return f" Não faço `{destino}`: a investigação não repete o trabalho, e o conserto não espera a si mesmo."
 
 
 def instrucao(numero, head, comentarios):

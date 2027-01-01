@@ -371,7 +371,11 @@ jobs:
       - name: Stop when nothing was fixed
         env:
           LEFT_SHA: ${{ steps.receive.outputs.head }}
-        run: test "$LEFT_SHA" != "$HEAD_SHA"
+        run: |
+          if [ "$LEFT_SHA" = "$HEAD_SHA" ]; then
+            python3 -m scripts.fabrica.motivo imprimir /tmp/delivery/pr-reply.md || true
+            exit 1
+          fi
 
   conferir:
     needs: publish

@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, estado, laco, paradas, rigor, travas
+from scripts.fabrica import entrada, estado, laco, motivo, paradas, rigor, travas
 from scripts.freios import execucao_da_pr, saida_utf8
 from scripts.freios.github_api import LIMITE_DE_USO, SEM_PERMISSAO, Cliente, ler_pr
 from scripts.freios.registro_da_pr import (
@@ -301,7 +301,7 @@ def sem_commit(execucao, textos):
     if not prova and "Stop when nothing was fixed" in execucao.passos:
         prova = "o passo Stop when nothing was fixed falhou"
     if prova:
-        return Diagnostico(SEM_COMMIT, "sem-commit", prova)
+        return Diagnostico(SEM_COMMIT, motivo.chave(textos), prova)
 
 
 PESSOA_ANTES_DO_AUTOMATICO = (
