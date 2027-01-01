@@ -1,0 +1,178 @@
+import contextlib
+import io
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts.fabrica import atualiza_git as arvore
+from scripts.fabrica import juncao_do_implement as juncao
+from scripts.fabrica.apoio_atualiza_pr import AtualizaLocal
+from scripts.fabrica.entrega import Segredo, conferir_commits
+
+FLUXO = Path(__file__).parents[2] / ".github/workflows/agent-implement.yml"
+FALSA_CHAVE = "ghp_" + "a1B2c3D4e5" * 4
+
+
+class JuncaoDoImplement(AtualizaLocal):
+    def setUp(self):
+        super().setUp()
+        arvore.git("remote", "add", "origin", self.url)
+
+    def agente(self, arquivo="compartilhado.txt", texto="do agente"):
+        arvore.git("checkout", "-qb", "agente", self.raiz)
+        return self.commit(arquivo, texto)
+
+    def andar(self, arquivo="compartilhado.txt", texto="da main"):
+        base = self.principal(arquivo, texto)
+        arvore.git("checkout", "-q", "agente")
+        return base
+
+    def abrir(self):
+        return juncao.abrir(self.raiz, "main")
+
+    def resolver(self, texto="do agente\nda main"):
+        return self.commit("compartilhado.txt", texto)
+
+    def publicar(self, head):
+        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            arvore.publicar_ramo((self.url, "agent/issue-1-2"), head, "main", "sintetica")
+        return arvore.remoto(self.url, "agent/issue-1-2")
+
+    def test_mesma_linha_resolvida_sobe_sem_conflito_e_com_as_duas_mudancas(self):
+        self.agente()
+        base = self.andar()
+        plano = self.abrir()
+        self.assertEqual(plano["arquivos"], ["compartilhado.txt"])
+        self.resolver()
+        self.assertIsNone(juncao.fechar(plano))
+        enviado = self.publicar(arvore.git("rev-parse", "HEAD"))
+        self.assertEqual(arvore.git("show", f"{enviado}:compartilhado.txt"), "do agente\nda main")
+        self.assertEqual(arvore.rodar("merge-base", "--is-ancestor", base, enviado).returncode, 0)
+        self.assertEqual(arvore.juncao_automatica(enviado, base)[2], [])
+
+    def test_main_que_anda_de_novo_e_juntada_no_envio(self):
+        self.agente()
+        self.andar()
+        plano = self.abrir()
+        self.resolver()
+        juncao.fechar(plano)
+        head = arvore.git("rev-parse", "HEAD")
+        base = self.andar("outro.txt")
+        enviado = self.publicar(head)
+        self.assertEqual(arvore.git("show", "-s", "--format=%P", enviado).split(), [head, base])
+
+    def test_junta_a_main_que_andou_depois_do_checkout(self):
+        self.agente()
+        base = self.andar()
+        arvore.git("update-ref", "refs/remotes/origin/main", self.raiz)
+        self.assertEqual(self.abrir()["principal"], base)
+
+    def test_desiste_guardando_o_commit_do_agente(self):
+        casos = {
+            "a junção ficou sem commit": lambda: None,
+            "ficaram marcadores de conflito": self.commitar_marcadores,
+            "ficaram mudanças fora do commit": self.resolver_e_sujar,
+            "o resultado não junta o trabalho com a principal": self.abandonar_a_juncao,
+        }
+        head = self.agente()
+        self.andar()
+        for motivo, tentativa in casos.items():
+            with self.subTest(motivo=motivo):
+                plano = self.abrir()
+                tentativa()
+                self.assertEqual(juncao.fechar(plano), motivo)
+                self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
+                self.assertEqual(arvore.git("status", "--porcelain"), "")
+                self.assertNotEqual(arvore.rodar("rev-parse", "--verify", "MERGE_HEAD").returncode, 0)
+
+    def commitar_marcadores(self):
+        arvore.git("add", "compartilhado.txt")
+        arvore.git("commit", "-qm", "marcadores")
+
+    def resolver_e_sujar(self):
+        self.resolver()
+        Path("solto.txt").write_text("resto\n", encoding="utf-8")
+
+    def abandonar_a_juncao(self):
+        arvore.git("merge", "--abort")
+
+    def test_sem_conflito_nao_mexe_no_ramo(self):
+        casos = {"main parada": None, "main em outro arquivo": "principal.txt"}
+        head = self.agente()
+        for nome, arquivo in casos.items():
+            with self.subTest(caso=nome):
+                if arquivo:
+                    self.andar(arquivo)
+                self.assertIsNone(self.abrir())
+                self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
+
+    def test_sem_commit_ou_com_sobra_nao_junta(self):
+        self.andar_sem_agente()
+        arvore.git("checkout", "-qb", "agente", self.raiz)
+        self.assertIsNone(self.abrir())
+        self.commit("compartilhado.txt", "do agente")
+        Path("solto.txt").write_text("resto\n", encoding="utf-8")
+        self.assertIsNone(self.abrir())
+
+    def andar_sem_agente(self):
+        self.principal("compartilhado.txt", "da main")
+
+    def test_conflito_dentro_de_github_nao_vai_para_o_modelo(self):
+        head = self.agente(".github/x.yml")
+        self.andar(".github/x.yml")
+        self.assertIn(".github/x.yml", self.abrir()["motivo"])
+        self.assertEqual(arvore.git("rev-parse", "HEAD"), head)
+
+    def test_segredo_que_ja_esta_na_main_nao_derruba_a_entrega(self):
+        self.agente()
+        self.andar("compartilhado.txt", FALSA_CHAVE)
+        arvore.git("fetch", "-q", "origin")
+        self.abrir()
+        self.resolver(f"do agente\n{FALSA_CHAVE}")
+        conferir_commits(self.raiz, "HEAD")
+
+    def test_segredo_posto_na_resolucao_ainda_derruba_a_entrega(self):
+        self.agente()
+        self.andar()
+        self.abrir()
+        self.resolver(f"do agente\n{FALSA_CHAVE}")
+        with self.assertRaises(Segredo):
+            conferir_commits(self.raiz, "HEAD")
+
+
+class PedidoDeAtualizacao(unittest.TestCase):
+    def setUp(self):
+        self.gh = self.enterContext(patch.object(juncao.estado, "gh"))
+        self.aviso = Path(self.enterContext(tempfile.TemporaryDirectory())) / "conflito.md"
+
+    def test_escreve_o_motivo_e_pede_a_atualizacao(self):
+        self.aviso.write_text("motivo\n", encoding="utf-8")
+        juncao.pedir("url", self.aviso)
+        chamadas = [c.args for c in self.gh.call_args_list]
+        self.assertEqual(chamadas[0], ("pr", "comment", "url", "--body-file", str(self.aviso)))
+        self.assertEqual(chamadas[-1], ("pr", "edit", "url", "--add-label", "agent:update-branch"))
+
+    def test_sem_aviso_nao_pede_nada(self):
+        juncao.pedir("url", self.aviso)
+        self.gh.assert_not_called()
+
+    def test_falha_ao_pedir_nao_derruba_a_pr_aberta(self):
+        self.aviso.write_text("motivo\n", encoding="utf-8")
+        self.gh.side_effect = subprocess.CalledProcessError(1, "gh")
+        with contextlib.redirect_stdout(io.StringIO()) as saida:
+            juncao.pedir("url", self.aviso)
+        self.assertIn("::warning::", saida.getvalue())
+
+
+class Fluxo(unittest.TestCase):
+    def test_o_aviso_vai_com_a_entrega_e_e_pedido_depois_de_abrir_a_pr(self):
+        texto = FLUXO.read_text(encoding="utf-8")
+        self.assertIn('/tmp/pr-body.md "$RUNNER_TEMP/conflito.md"\n', texto)
+        abrir = texto[texto.index("- name: Open the pull request") :]
+        self.assertLess(abrir.index("gh pr create"), abrir.index('juncao_do_implement pedir "$url"'))
+
+
+if __name__ == "__main__":
+    unittest.main()
