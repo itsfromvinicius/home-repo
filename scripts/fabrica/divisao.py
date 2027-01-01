@@ -246,9 +246,9 @@ def prova_da_pr(cliente, tarefa):
 
 def entregue_pela_fabrica(cliente, tarefa):
     if not concluida(tarefa):
-        return False
+        return None
     numero = tarefa["number"]
-    return any(entregas(cliente, numero, cliente.todas(f"issues/{numero}/timeline")))
+    return next(entregas(cliente, numero, cliente.todas(f"issues/{numero}/timeline")), None)
 
 
 def avulsa(cliente, numero, bloqueios=None):

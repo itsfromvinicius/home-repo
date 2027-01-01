@@ -46,6 +46,7 @@
     "scripts/fabrica": [
       "agente",
       "espera_fluxo",
+      "painel_da_volta",
       "porta",
       "rigor"
     ],

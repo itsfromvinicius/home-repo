@@ -31,6 +31,10 @@ Com `tipo`, só a opção `nada` vale com um toque; as outras pedem o segundo, n
 
 Tudo que aparece na tela vai entre aspas, até número. O comando recusa o que foge disso e diz o motivo. Arquivos são copiados para `state/crew/_decisoes/midia`.
 
+## A volta
+
+O mesmo servidor abre `/volta`, só de leitura: a frase do resultado, o número de entregas para testar e a lista **Pronto para testar** da spec confirmada mais recente que tenha tarefas. Entrega pronta é tarefa fechada como concluída com a PR dela mesclada na main: a que a fechou com `Closes` ou, com `Refs`, a da Fábrica no ramo dela. Fechar à mão sem essa PR não conta. O texto é o campo `Muda` do cartão dela. O servidor lê o GitHub do `origin` do clone de 5 em 5 minutos, com o login do `gh`, e mostra a última leitura boa com a hora (`scripts/crew_volta.py`, `scripts/fabrica/painel_da_volta.py`).
+
 ## Seguida sem resposta
 
 Quem segue uma opção antes de o dono responder registra na própria Decisão o que fez:
@@ -106,6 +110,6 @@ Cada issue tem um link em `superficie-privada.json`, na pasta do ensaio, com as 
 
 A página abre só em 127.0.0.1 e sai pela tailnet com `tailscale serve`, nunca por funnel. Com `--conversa`, só o dono responde; sem ela, quem abre a página pela tailnet responde, e o que pede segundo toque é recusado.
 
-Quando um `.py` da raiz de `scripts/` muda (testes e subpastas não contam), o servidor para de aceitar, espera até 120 s pelos pedidos abertos e pela rodada em andamento, e sai com código 0. O serviço da máquina precisa subi-lo de novo mesmo após saída sem erro (no systemd, `Restart=always`).
+Quando um `.py` da raiz de `scripts/` muda (testes não contam; das subpastas, só os arquivos de `FORA_DA_PASTA`, em `scripts/crew_recarga.py`), o servidor para de aceitar, espera até 120 s pelos pedidos abertos e pela rodada em andamento, e sai com código 0. O serviço da máquina precisa subi-lo de novo mesmo após saída sem erro (no systemd, `Restart=always`).
 
 Limite: pergunta feita no PC ou no Mac chega só com o texto; o slide é criado nesta máquina.
