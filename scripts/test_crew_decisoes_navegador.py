@@ -162,7 +162,8 @@ class LinkCompridoNoMotivo(NavegadorCase):
 
     def test_comparando_textos_os_botoes_lado_a_lado_ficam_inteiros(self):
         opcoes = [dict(nome="Sim", texto="Segue agora."), dict(nome="Não", texto="Fica parada.")]
-        self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None)
+        cheia = dict(trava="a montagem do vídeo", se_errar="Dá para trocar a resposta depois, sem perder nada.")
+        self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None, **cheia)
         self.conferir_larguras(PERGUNTA_LONGA)
 
     def test_comparando_textos_longos_com_motivo_comum_a_pagina_nao_rola(self):
