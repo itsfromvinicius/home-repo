@@ -14,7 +14,7 @@ NOME = r"`[^`\n]+`"
 NOMES = rf"{NOME}(?:, {NOME})*"
 VEDADO = rf"{NOME} \((?:lugar vedado ao agente|apagado, renomeado, link ou submódulo|binário)\)"
 RECUSAS = (
-    (r"git [a-z-]+ falhou", "Um comando do git falhou"),
+    (r"git (?:-C|[a-z-]+) falhou", "Um comando do git falhou"),
     (r"git merge-base não confirmou a relação entre os commits", "O git não relacionou os commits"),
     (r"git merge-tree não informou a árvore do conflito", "O git não informou a árvore do conflito"),
     (r"git merge-tree falhou sem produzir conflito", "A prévia da mescla falhou"),
