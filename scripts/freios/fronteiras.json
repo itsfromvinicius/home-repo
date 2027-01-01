@@ -45,6 +45,7 @@
     ],
     "scripts/fabrica": [
       "agente",
+      "espera_fluxo",
       "porta",
       "rigor"
     ],

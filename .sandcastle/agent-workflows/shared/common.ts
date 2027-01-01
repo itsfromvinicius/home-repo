@@ -41,12 +41,17 @@ export const claudeAgent = (role: keyof typeof models) =>
   );
 
 const closedWorkflows = (): string =>
-  process.env.FLUXOS_ABERTOS === "sim"
-    ? ""
+  (process.env.FLUXOS_ABERTOS === "sim"
+    ? [
+        "Change `.github/workflows/` and `.github/actions/` only if the request needs it: a",
+        "workflow that can write from a branch makes the whole delivery wait for the owner's",
+        "yes. When `scripts/` or `.sandcastle/` can solve it, prefer them.",
+      ]
     : [
         "Leave `.github/workflows/` and `.github/actions/` untouched: they are still closed",
         "to the factory, and the whole delivery is refused when a commit changes them.",
-      ].join("\n");
+      ]
+  ).join("\n");
 
 export const scriptsNote = (): string =>
   [
