@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { checked } from "./batch";
 import { explorePlanSchema } from "./plan-schema";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -26,30 +27,24 @@ const material = {
 };
 const cases = [
   { asked: "align the button, do it", tag: "easy-call" },
-  { asked: "only research how to align the button", tag: "step", route: "requested-step", kind: "research", material },
-  {
-    asked: "prototype the alignment before I choose",
-    tag: "step",
-    route: "requested-step",
-    kind: "prototype",
-    material: { ...material, html: "<button>OK</button>" },
-  },
   { asked: "align the button left or right?", tag: "needs-a-human", route: "grill-with-docs" },
   { asked: "new layout, then the buttons that depend on it", tag: "needs-a-human", route: "wayfinder" },
   { asked: "align the button and publish, no permission given", tag: "needs-a-human", route: "grill-with-docs" },
 ];
 
-const apply = <T extends { number: number }>(issues: T[]) => {
+const apply = <T extends { number: number }>(issues: T[], stage = "agent:explore") => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "explore-"));
   try {
     fs.mkdirSync(path.join(dir, "incoming"));
     fs.writeFileSync(path.join(dir, "incoming", "plan.json"), JSON.stringify({ issues }));
-    const fakes = 'gh() { echo "$*" >> "$CALLS"; }\npython3() { echo "$*" >> "$CALLS"; }\n';
+    const fakes =
+      'gh() { echo "$*" >> "$CALLS"; if [[ "$4" == --body-file ]]; then echo "$(<"$5")" >> "$CALLS"; fi; }\npython3() { echo "$*" >> "$CALLS"; }\n';
     for (const name of ["Check the plan", "Apply the plan"]) {
       execFileSync("bash", ["-e", "-c", fakes + step(name).replaceAll("/tmp/", `${dir}/`)], {
         env: {
           PATH: process.env.PATH,
           GH_REPO: "owner/repo",
+          ETAPA: stage,
           VERSOES: JSON.stringify(Object.fromEntries(issues.map(({ number }) => [number, "a".repeat(64)]))),
           RUN_URL: "https://example.invalid/run",
           BATCH: JSON.stringify(issues.map(({ number }) => number).sort((a, b) => a - b)),
@@ -66,7 +61,84 @@ const apply = <T extends { number: number }>(issues: T[]) => {
   }
 };
 
-describe("the six synthetic requests", () => {
+const verdicts = [
+  [
+    "triage",
+    {
+      tag: "easy-call",
+      reproduction: "run test",
+      observed: "500",
+      comment: "Erro em scripts/fabrica/entrada.py:12.",
+    },
+    "agent:implement",
+    "Observado: 500",
+  ],
+  [
+    "triage",
+    { tag: "needs-a-human", route: "duplicate", original: 7, comment: "Mesmo erro ao salvar." },
+    "needs-a-human",
+    "[#7](https://github.com/owner/repo/issues/7)",
+  ],
+  [
+    "triage",
+    { tag: "needs-a-human", route: "product-decision", comment: "Manter o rascunho?" },
+    "needs-a-human",
+    "Decisão de produto",
+  ],
+  [
+    "triage",
+    { tag: "needs-a-human", route: "owner-question", comment: "Qual tela você usou?" },
+    "needs-a-human",
+    "Pergunta ao dono",
+  ],
+  [
+    "triage",
+    { tag: "blocked", comment: "Falta o arquivo de entrada." },
+    "agent:blocked",
+    "Falta o arquivo de entrada.",
+  ],
+  ["explore", { tag: "easy-call", comment: "Corrigir a grafia do título." }, "agent:implement", "Corrigir a grafia"],
+  [
+    "explore",
+    { tag: "needs-a-human", route: "grill-with-docs", comment: "Qual nome usar?" },
+    "needs-a-human",
+    "grill-with-docs",
+  ],
+  [
+    "explore",
+    { tag: "needs-a-human", route: "wayfinder", comment: "A migração depende da política." },
+    "needs-a-human",
+    "wayfinder",
+  ],
+  ["explore", { tag: "blocked", comment: "O filtro já existe." }, "agent:blocked", "Não seguir: O filtro já existe."],
+] as const;
+describe("synthetic tickets through the real publisher with a fake GitHub", () => {
+  it.each(verdicts)("%s: %o", (stage, result, label, expected) => {
+    const name = "agent:" + stage;
+    const entry = checked(12, { issues: [{ number: 12, ...result }] }, name);
+    expect(entry).toBeDefined();
+    const calls = apply([entry!], name);
+    expect(calls.filter((call) => call.startsWith("-m scripts.fabrica.estado issue "))).toEqual([
+      "-m scripts.fabrica.estado issue 12 " + label,
+    ]);
+    expect(calls.join("\n")).toContain(expected);
+    expect(calls.join("\n")).not.toContain("state=closed");
+  });
+
+  it("refuses a duplicate without another ticket or a no-go without a reason", () => {
+    const check = (fields: object) =>
+      checked(
+        12,
+        { issues: [{ number: 12, comment: "Igual.", tag: "needs-a-human", route: "duplicate", ...fields }] },
+        "agent:triage",
+      );
+    expect(check({})).toBeUndefined();
+    expect(check({ original: 12 })).toBeUndefined();
+    expect(checked(12, { issues: [{ number: 12, comment: " ", tag: "blocked" }] }, "agent:explore")).toBeUndefined();
+  });
+});
+
+describe("idea requests", () => {
   const plan = explorePlanSchema.parse({
     issues: cases.map(({ asked, ...verdict }, index) => ({ number: index + 1, comment: asked, ...verdict })),
   });
@@ -79,17 +151,14 @@ describe("the six synthetic requests", () => {
       edits.filter((call) => call.endsWith(` ${label}`)).map((call) => Number(call.split(" ")[3]));
 
     expect(labelled("agent:implement")).toEqual([1]);
-    expect(labelled("needs-a-human")).toEqual([4, 5, 6]);
-    expect(apply(plan.issues).filter((call) => call.includes("scripts.fabrica.etapa"))).toEqual([
-      "-m scripts.fabrica.etapa 2",
-      "-m scripts.fabrica.etapa 3",
-    ]);
+    expect(labelled("needs-a-human")).toEqual([2, 3, 4]);
+    expect(apply(plan.issues).filter((call) => call.includes("scripts.fabrica.etapa"))).toEqual([]);
   });
 });
 
 describe("an interview needing an answer next to the change itself", () => {
   const change = { number: 1, comment: "align the button", tag: "easy-call" };
-  const step = { number: 2, comment: "interview me first", tag: "needs-a-human", route: "requested-step" };
+  const step = { number: 2, comment: "interview me first", tag: "needs-a-human", route: "grill-with-docs" };
   const run = (...issues: object[]) => apply(explorePlanSchema.parse({ issues }).issues);
 
   it("is never closed onto the change, which would build it", () => {
@@ -138,43 +207,17 @@ describe("step material", () => {
     }
   });
 
-  it("requires the complete work, and HTML only for a prototype", () => {
-    for (const kind of ["research", "comparison", "benchmark"]) expect(accepts({ kind })).toBe(true);
-    const raw = "  title\n  value\n";
-    const parsed = explorePlanSchema.parse({ issues: [{ ...entry, material: { ...material, data: raw } }] });
-    expect(parsed.issues[0]).toMatchObject({ material: { data: raw } });
-    expect(accepts({ kind: "prototype" })).toBe(false);
-    expect(accepts({ material: { ...material, html: "x" } })).toBe(false);
-    for (const field of Object.keys(material)) expect(accepts({ material: { ...material, [field]: "" } })).toBe(false);
-    expect(accepts({ tag: "easy-call" })).toBe(false);
+  it("cannot do another stage or hand off research", () => {
+    for (const kind of ["research", "comparison", "benchmark", "prototype"]) {
+      expect(accepts({ kind })).toBe(false);
+      expect(() => apply([{ ...entry, kind }])).toThrow();
+    }
     expect(() => apply([{ ...entry, tag: "easy-call" }])).toThrow();
     expect(() => apply([{ ...entry, route: "wayfinder" }])).toThrow();
-    expect(accepts({ route: "grill-with-docs" })).toBe(false);
   });
 });
 
-describe("the explore prompt", () => {
-  it("names every route the schema takes", () => {
-    for (const route of ["requested-step", "grill-with-docs", "wayfinder"]) {
-      expect(prompt).toContain(`- \`${route}\`:`);
-    }
-  });
-
-  it.each([
-    "explicit ask for a mock, a prototype, research, a comparison, a benchmark or an interview before, or instead of, the change.",
-    "Only a mock or interview requiring the owner's answer waits as `needs-a-human`.",
-    "permission to do it is missing, a mock or interview needs an answer, or",
-    "names its route, as `requested-step`, `grill-with-docs` or `wayfinder`",
-    "An issue that asks for a step (see VERDICT) and one that asks for the change itself are never duplicates",
-    "A plan whose duplicate has another tag or route than its survivor is refused.",
-    "It authorizes that step, never the product.",
-    "A clear objective does not skip it",
-    "A step you would merely suggest is not a requested step.",
-    "what was asked for is the change itself",
-    "is no reason to ask a question",
-    "DO the requested work now",
-    "data including raw outputs",
-    "never what the issue or its comments already answer",
-    "labelling `agent:implement` would build the product",
-  ])("keeps the rule: %s", (rule) => expect(prompt).toContain(rule));
+it("only selects among the three paths and leans to the interview", () => {
+  for (const word of ["grill-with-docs", "wayfinder", "easy-call"]) expect(prompt).toContain(word);
+  expect(prompt).toContain("When in doubt between easy-call and an interview, choose the interview.");
 });

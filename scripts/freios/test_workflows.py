@@ -23,7 +23,16 @@ class AsActionsEstaoFixadasPorSha(unittest.TestCase):
             usadas = USES.findall(arquivo.read_text(encoding="utf-8"))
             for usada in usadas:
                 if usada == "./.github/workflows/agent-etapa.yml":
-                    self.assertIn(arquivo.name, ("agent-explore.yml", "agent-research.yml"))
+                    self.assertIn(
+                        arquivo.name,
+                        (
+                            "agent-explore.yml",
+                            "agent-research.yml",
+                            "agent-triage.yml",
+                            "agent-prototype.yml",
+                            "agent-benchmark.yml",
+                        ),
+                    )
                     continue
                 with self.subTest(arquivo=arquivo.name, action=usada):
                     self.assertRegex(usada, r"^(?:[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./\.github/workflows/fabrica\.yml)$")

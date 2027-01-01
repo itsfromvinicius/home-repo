@@ -1,0 +1,37 @@
+{
+  "agent:research": {
+    "prompt": "research/prompt.md",
+    "skills": ["research/SKILL.md"],
+    "formato": "pesquisa",
+    "fecha": false,
+    "fechaNoMapa": true
+  },
+  "agent:triage": {
+    "prompt": "triage/prompt.md",
+    "skills": [],
+    "formato": "triagem",
+    "fecha": false,
+    "fechaNoMapa": false
+  },
+  "agent:explore": {
+    "prompt": "explore/prompt.md",
+    "skills": [],
+    "formato": "ideia",
+    "fecha": false,
+    "fechaNoMapa": false
+  },
+  "agent:prototype": {
+    "prompt": "prototype/prompt.md",
+    "skills": ["prototype/SKILL.md", "prototype/LOGIC.md", "prototype/UI.md"],
+    "formato": "prototipo",
+    "fecha": false,
+    "fechaNoMapa": false
+  },
+  "agent:benchmark": {
+    "prompt": "benchmark/prompt.md",
+    "skills": [],
+    "formato": "benchmark",
+    "fecha": false,
+    "fechaNoMapa": true
+  }
+}
