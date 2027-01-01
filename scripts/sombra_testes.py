@@ -18,6 +18,7 @@ CAMINHO = re.compile(r"[\w./-]+\.(?:py|ts|mts|js|mjs|cjs|sh)\b")
 PARA_CIMA = re.compile(r"^(?:(?:\.\.)?/)+")
 PONTUADO = re.compile(r"\bscripts(?:\.\w+)+")
 PARENTESES = re.compile(r"\(([\w.]+)\)")
+NAO_CARREGOU = "unittest.loader._FailedTest."
 
 
 @dataclass(frozen=True)
@@ -217,6 +218,7 @@ def _escapes(falhas, testes, escolhidos):
     for falha in falhas:
         achado = PARENTESES.search(falha)
         nome = achado[1] if achado else falha.removesuffix(".py").replace("/", ".")
+        nome = nome.removeprefix(NAO_CARREGOU)
         donos = [t for t in testes if f"{nome}.".startswith(f"{t.removesuffix('.py').replace('/', '.')}.")]
         if not donos or not set(donos) <= escolhidos:
             escapes.append(falha)

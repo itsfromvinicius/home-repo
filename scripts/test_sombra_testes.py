@@ -139,11 +139,14 @@ class Selecao(Repositorio):
             "test_nome_fixo": 'import_module("json")',
             "test_caminho_fixo": 'spec_from_file_location(NOME, "nada.txt")',
             "test_funcao_comum": "carregar(NOME)",
+            "test_embutida": "__import__(NOME)",
+            "test_roda_caminho": "run_path(CAMINHO)",
+            "test_roda_modulo": 'run_module("json", NOME)',
         }
         self.base = self.commit({f"scripts/{nome}.py": f"{texto}\n" for nome, texto in cargas.items()})
         resultado = self.calcular({"scripts/outro.py": "VALOR = 3\n"})
-        esperados = ["test_outro", "test_por_variavel", "test_relativa", "test_sem_argumento"]
-        self.assertEqual(resultado.testes, [f"scripts/{nome}.py" for nome in esperados])
+        esperados = ["embutida", "outro", "por_variavel", "relativa", "roda_caminho", "sem_argumento"]
+        self.assertEqual(resultado.testes, [f"scripts/test_{nome}.py" for nome in esperados])
 
     def test_modulo_com_carga_dinamica_que_mudou(self):
         self.base = self.commit(
@@ -227,7 +230,8 @@ class Completa(Repositorio):
         self.assert_completa(self.calcular({"scripts/solto.py": ""}), "nenhum teste")
 
     def test_arquivo_ilegivel(self):
-        self.assert_completa(self.calcular({"scripts/folha.py": "def (\n"}), "sintaxe")
+        resultado = self.calcular({"scripts/folha.py": "def (\n", "scripts/outro.py": "def (\n"})
+        self.assert_completa(resultado, "erro de sintaxe: scripts/folha.py erro de sintaxe: scripts/outro.py")
 
     def test_nenhuma_mudanca(self):
         self.assert_completa(self.calcular({}), "nenhum arquivo")
@@ -248,6 +252,16 @@ class Falhas(Repositorio):
         falhas = ["unittest.loader._FailedTest.test_x", "scripts.test_meio_extra.T.test_a", "scripts/test_meio.py"]
         resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"}, falhas)
         self.assertEqual(resultado.escapes, falhas[:2])
+
+    def test_teste_que_nao_carregou_segue_a_selecao_do_arquivo(self):
+        falhas = [f"ERROR: {n} (unittest.loader._FailedTest.{n})" for n in ("scripts.test_outro", "scripts.test_meio")]
+        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"}, falhas)
+        self.assertEqual(resultado.escapes, falhas[:1])
+
+    def test_falha_de_um_entre_varios_escolhidos_nao_e_escape(self):
+        resultado = self.calcular({"scripts/pacote/dentro.py": "VALOR = 1\n"}, ["scripts.test_vizinho.T.test_a"])
+        self.assertEqual(len(resultado.testes), 2)
+        self.assertEqual(resultado.escapes, [])
 
 
 class Comando(Repositorio):
