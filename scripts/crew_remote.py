@@ -238,7 +238,9 @@ def guardar_recusa(meta, recado):
 def entregar_recusas(meta):
     path, pendentes = recusas_de(meta)
     while pendentes:
-        crew.send("prompt", meta["pane"], pendentes.pop(0))
+        entregue = pendentes[0]
+        crew.send("prompt", meta["pane"], entregue)
+        pendentes = [recado for recado in recusas_de(meta)[1] if recado != entregue]
         crew.write_text(path, json.dumps(pendentes))
 
 
