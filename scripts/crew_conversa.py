@@ -162,7 +162,7 @@ def confirmar(meta, antes):
                 raise Fail("prompt", CAIU)
             if comecou(visto, voltas):
                 return None, visto.get("state", "starting")
-    anotar_parada(marca_do_painel(meta["pane"]), antes)
+    anotar_parada(marca_do_painel(meta["pane"]), voltas)
     return None
 
 
@@ -184,9 +184,9 @@ def segurar_ate_assentar():
     return None, None
 
 
-def anotar_parada(marca, antes):
+def anotar_parada(marca, voltas):
     with open(marca, "w", encoding="utf-8") as f:
-        f.write(str(antes.get("turns", 0)))
+        f.write(str(voltas))
 
 
 def soltar_se_comecou(marca, visto):

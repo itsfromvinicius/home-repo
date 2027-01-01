@@ -80,6 +80,18 @@ class Painel(ConversaCase):
                     self.tell()
         self.assertFalse(self.herdr.typed)
 
+    def test_estado_sem_contagem_de_turnos_conta_como_zero(self):
+        meta = self.crew.read_meta("t-job")
+        Path(meta["state_file"]).write_text('{"state":"idle"}')
+        self.falhar_parado()
+        self.add_worker(state="idle", turns=0)
+        with self.assertRaisesRegex(self.crew.Fail, "pendente"):
+            self.tell()
+        self.add_worker(state="idle", turns=1)
+        self.herdr.sent.clear()
+        self.tell()
+        self.assertEqual(self.herdr.sent[PAINEL], ["[chief] oi"])
+
     def test_sobra_de_entrega_incerta_nao_sai_sozinha(self):
         def falha(*args):
             raise self.crew.Fail("prompt", "sem Herdr")
