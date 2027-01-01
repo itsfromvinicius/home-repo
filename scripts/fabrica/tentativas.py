@@ -17,9 +17,11 @@ POR_PR = {
     d.CONFLITO: 2,
     d.REPROVADO: 2,
     d.TEMPO: 1,
+    d.MORTO: 1,
     d.NAO_GRAVADO: 1,
     d.SEM_COMMIT: 1,
 }
+MESMA_CONTA = {d.MORTO: d.TEMPO}
 
 SIM_OU_NAO = {"sim": True, "nao": False}
 
@@ -35,7 +37,8 @@ def esgotada(nova, historico):
     antes = [t for t in historico if t.pr == nova.pr and not (t.execucao and t.execucao == nova.execucao)]
     if antes and antes[-1].achado.chave == nova.achado.chave:
         return True
-    feitas = [t for t in antes if t.achado.causa == nova.achado.causa and not t.achado.travada]
+    conta = MESMA_CONTA.get(nova.achado.causa, nova.achado.causa)
+    feitas = [t for t in antes if MESMA_CONTA.get(t.achado.causa, t.achado.causa) == conta and not t.achado.travada]
     no_commit = sum(t.head == nova.head for t in feitas)
     return no_commit >= POR_COMMIT or len(feitas) >= POR_PR[nova.achado.causa]
 

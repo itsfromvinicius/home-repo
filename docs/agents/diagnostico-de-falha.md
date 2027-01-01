@@ -13,7 +13,7 @@ Informe a tentativa quando a execução foi repetida; sem ela, o `gh` mostra a �
 
 - Execução cancelada só ganha causa pelo aviso do GitHub no job: cancelada por pessoa ou pela fila não repete; prazo do job conta como tempo esgotado. Sem aviso, fica desconhecida.
 - Tempo esgotado e mudança deixada sem commit repetem uma vez.
-- Código 137 é processo morto à força (`morto-a-forca`): confira memória além do prazo. A frase de mudança sem commit só vale no passo que confere o commit.
+- Código 137 é `processo morto à força` (`morto-a-forca`), não `tempo esgotado`: confira memória além do prazo. Repete uma vez e divide a conta com o tempo esgotado. A frase de mudança sem commit só vale no passo que confere o commit.
 
 ## PR parada
 
@@ -64,7 +64,7 @@ Depende também de `FABRICA_AGENTES` e `FABRICA_REVISAO`.
 - só trata `agent:blocked` posto pelo job `finish` de uma execução que falhou, há até 24 horas. Bloqueio de pessoa, `needs-a-human`, `do-not-merge`, `agent:chief`, rascunho e PR fechada ficam como estão;
 - comenta causa, chave e link da execução, sem copiar linha do log;
 - grava o recibo antes de agir, então uma queda no meio não repete a tentativa;
-- repete `passageira`, `tempo esgotado` e `trabalho não gravado` uma vez. Cota espera a hora do aviso ou cinco horas; limite do GitHub espera uma hora;
+- repete `passageira`, `tempo esgotado`, `processo morto à força` e `trabalho não gravado` uma vez. Cota espera a hora do aviso ou cinco horas; limite do GitHub espera uma hora;
 - em `ramo atrasado`, atualiza o ramo e pede o trabalho na varredura seguinte, se o commit novo for só essa atualização;
 - relê o estado antes de trocar a etiqueta. Issue volta pela fila; PR respeita o teto diário;
 - nas outras causas, ou esgotada a tentativa, comenta uma vez motivo, quem resolve, próxima ação e o que libera (`decisao.py`).
