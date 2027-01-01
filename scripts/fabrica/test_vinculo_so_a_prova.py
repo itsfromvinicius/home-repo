@@ -258,6 +258,21 @@ class NoFimDaExecucao(unittest.TestCase):
                 self.assertEqual(["soltou"], self.terminar(erro=erro))
 
 
+class TextoDosFluxos(unittest.TestCase):
+    def test_fluxos_escrevem_o_rodape_que_o_recalculo_procura(self):
+        pasta = Path(__file__).parents[2] / ".github/workflows"
+        partes = {
+            "agent-implement.yml": 'echo "$link https://github.com/${GH_REPO}/issues/${ISSUE_NUMBER}"',
+            "agent-implement-pr.yml": "— [logs](${RUN_URL}).",
+            "agent-review.yml": "— [logs](${RUN_URL}).",
+        }
+        for nome, parte in partes.items():
+            with self.subTest(fluxo=nome):
+                texto = (pasta / nome).read_text(encoding="utf-8")
+                self.assertIn(parte, texto)
+                self.assertIn("/${{ github.repository }}/actions/runs/${{ github.run_id }}", texto)
+
+
 class PublicadoComOSimDoDono(unittest.TestCase):
     def test_conserto_que_esperava_o_sim_tambem_recalcula(self):
         api = GitHub(publicado(DA_1629))
