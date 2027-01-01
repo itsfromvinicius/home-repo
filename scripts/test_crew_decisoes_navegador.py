@@ -14,6 +14,7 @@ except ImportError:
 ESPERA_MS = 15000
 NAVEGADORES = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or os.path.expanduser("~/.cache/ms-playwright")
 MOTIVO_COM_LINK = "Veja https://github.com/itsfromvinicius/home-repo/issues/1222#issuecomment-8211201015"
+PERGUNTA_LONGA = "O que fazer com a issue que precisa de conversa?"
 MEDIR_OPCOES = """() => ({
     pagina: document.documentElement.scrollWidth,
     topo: document.querySelector('.opcoes').getBoundingClientRect().top,
@@ -136,14 +137,14 @@ class TeclasDuranteATroca(NavegadorCase):
 class LinkCompridoNoMotivo(NavegadorCase):
     motor = "webkit"
 
-    def conferir_larguras(self):
+    def conferir_larguras(self, pergunta="Seguimos?"):
         for largura, altura, celular in ((320, 640, True), (390, 844, True), (1366, 768, False)):
             with self.subTest(largura=largura):
                 tela = self.navegador.new_page(
                     viewport=dict(width=largura, height=altura), is_mobile=celular, has_touch=celular
                 )
                 tela.goto(self.casa)
-                tela.get_by_role("heading", name="Seguimos?").wait_for(timeout=ESPERA_MS)
+                tela.get_by_role("heading", name=pergunta).wait_for(timeout=ESPERA_MS)
                 tela.evaluate("document.fonts.ready")
                 medidas = tela.evaluate(MEDIR_OPCOES)
                 self.assertLessEqual(medidas["pagina"], largura)
@@ -161,8 +162,17 @@ class LinkCompridoNoMotivo(NavegadorCase):
 
     def test_comparando_textos_os_botoes_lado_a_lado_ficam_inteiros(self):
         opcoes = [dict(nome="Sim", texto="Segue agora."), dict(nome="Não", texto="Fica parada.")]
-        self.perguntar(motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None)
-        self.conferir_larguras()
+        self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None)
+        self.conferir_larguras(PERGUNTA_LONGA)
+
+    def test_comparando_textos_longos_com_motivo_comum_a_pagina_nao_rola(self):
+        opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]
+        self.perguntar(PERGUNTA_LONGA, opcoes=opcoes, visual=None)
+        tela = self.navegador.new_page(viewport=dict(width=320, height=640), is_mobile=True, has_touch=True)
+        tela.goto(self.casa)
+        tela.get_by_role("heading", name=PERGUNTA_LONGA).wait_for(timeout=ESPERA_MS)
+        tela.evaluate("document.fonts.ready")
+        self.assertLessEqual(tela.evaluate("document.documentElement.scrollHeight"), 640)
 
 
 if __name__ == "__main__":
