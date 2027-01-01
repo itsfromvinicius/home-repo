@@ -129,9 +129,16 @@ class Avisos(VoltaCase):
     def test_leitura_com_mais_de_quinze_minutos_e_velha(self):
         self.tudo_pronto()
         self.assertNotIn("Leitura velha", self.envelhecer(14))
-        corpo = self.envelhecer(16)
-        self.assertIn("Leitura velha", corpo)
+        corpo = self.envelhecer(15.5)
+        self.assertRegex(corpo, r"Leitura velha, de \d\d/\d\d às \d\d:\d\d\. Pode já ter mudado\.</p>")
         self.assertNotIn("<h1>Tudo ficou pronto.</h1>", corpo)
+
+    def test_sem_nada_pendente_os_numeros_e_as_listas_dizem_zero(self):
+        corpo = self.tudo_pronto()
+        self.assertIn('<div class="numeros-volta"><a class="numero-pronto" href="#pronto">', corpo)
+        self.assertIn('href="/"><b>0</b> decisões</a></div>', corpo)
+        self.assertIn("<ul><li>Servidor que se atualiza</li>", corpo)
+        self.assertIn("<p>Nada ficou sem terminar.</p>", corpo)
 
     def test_sem_leitura_boa_nao_conseguiu_ler(self):
         corpo = self.falhar()
