@@ -13,6 +13,14 @@ MARCA = "<!-- fabrica:historico-parada -->"
 FORMATO = re.compile(r"(Parada|Liberação) · (\S+) · (Fábrica|agente|dono|desconhecido) · (.+)")
 
 
+LIBERA_O_CONFLITO = "atualizar o ramo em conflito"
+TIROU_O_BLOQUEIO = f"{LIBERA_O_CONFLITO}; a PR estava em agent:blocked"
+
+
+def do_conflito(bloqueada):
+    return TIROU_O_BLOQUEIO if bloqueada else LIBERA_O_CONFLITO
+
+
 class Registro(NamedTuple):
     acao: str
     hora: dt.datetime

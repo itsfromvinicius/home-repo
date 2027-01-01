@@ -22,7 +22,7 @@ CHECK_VERMELHO = "- Check vermelho agora: "
 MARCA = "<!-- fabrica:parada-da-pr -->"
 LIBERA = {
     "chief": "CLEAN de revisor independente neste commit, prova quando exigida e checks verdes; só então o chief "
-    "retira a etiqueta. Correção do revisor em arquivo grave não vale como CLEAN. Commit novo exige conferir tudo de novo.",
+    "retira a etiqueta. O CLEAN vale mesmo com conserto do próprio revisor. Commit novo exige conferir tudo de novo.",
     "dono": "a resposta do dono, registrada na revisão oficial deste commit.",
 }
 

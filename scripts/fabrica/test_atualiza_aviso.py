@@ -69,8 +69,17 @@ class Marca(unittest.TestCase):
                 plano = dict(numero=7, novo=None, manual=aviso.RESOLVIDO) if sai else None
                 self.assertEqual(aviso.resolvido(marcada(*nomes), detalhe), plano)
                 cliente = MagicMock(ler=MagicMock(return_value=(marcada(*nomes), detalhe)))
+                cliente.bloqueio_anterior.return_value = None
                 aviso.so_etiqueta(gh, cliente, dict(numero=7, manual=aviso.RESOLVIDO))
                 self.assertEqual(edicoes(gh), [("7", "--remove-label", "agent:update-branch")] if sai else [])
+
+    def test_conflito_que_sumiu_sozinho_devolve_o_bloqueio(self):
+        gh = MagicMock()
+        cliente = MagicMock(ler=MagicMock(return_value=(marcada(aviso.ROTULO), {"mergeStateStatus": "CLEAN"})))
+        cliente.bloqueio_anterior.return_value = "a revisão pede o chief"
+        aviso.so_etiqueta(gh, cliente, dict(numero=7, manual=aviso.RESOLVIDO))
+        esperado = [("7", "--add-label", "agent:blocked"), ("7", "--remove-label", aviso.ROTULO)]
+        self.assertEqual(edicoes(gh), esperado)
 
     def test_pede_a_atualizacao_uma_vez_so(self):
         for nomes, pede in (((), True), (("agent:update-branch",), False)):

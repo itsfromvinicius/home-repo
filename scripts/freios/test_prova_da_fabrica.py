@@ -155,6 +155,28 @@ class Prova(unittest.TestCase):
                 self.assertIsNone(self.ler())
         self.assertEqual([], self.lidas)
 
+    def test_segunda_revisao_com_conserto_dela_prova_a_ponta_que_ela_publicou(self):
+        self.dados["registros"] = [registro() + f"- Commit do revisor: {HEAD}\n"]
+        self.execucao["head_sha"] = OUTRO
+        robo = {"email": prova.EMAIL_DA_FABRICA}
+        alheio = {"email": "pessoa@example.org"}
+        boa = {"status": "ahead", "total_commits": 1, "commits": [{"commit": {"author": robo, "committer": robo}}]}
+        trocas = (
+            ({}, "completa"),
+            ({"status": "diverged"}, None),
+            ({"total_commits": 2}, None),
+            ({"commits": [{"commit": {"author": alheio, "committer": robo}}]}, None),
+            ({"commits": [{"commit": {"author": robo, "committer": alheio}}]}, None),
+        )
+        original = self.pedir
+        for troca, esperada in trocas:
+            comparacao = f"compare/{OUTRO}...{HEAD}"
+            self.pedir = lambda metodo, rota, t=troca, c=comparacao: (
+                {**boa, **t} if rota == c else original(metodo, rota)
+            )
+            with self.subTest(troca=troca):
+                self.assertEqual(esperada, self.ler())
+
     def test_execucao_apagada_ou_sem_permissao_volta_ao_corpo_e_queda_nao_passa_calada(self):
         for texto in ("o GitHub respondeu 404 a x", f"o GitHub respondeu 403 a x{SEM_PERMISSAO}"):
             with self.subTest(texto):

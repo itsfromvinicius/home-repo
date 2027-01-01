@@ -33,21 +33,30 @@ flowchart TB
 flowchart TB
   D["PR aberta com agent:review"]:::ok --> E["review lê e conserta o que consegue (Opus 5.6)"]:::run
   E --> V{"Sobrou achado?"}
-  V -- "não: CLEAN" --> G["Vai para a porta da main"]:::ok
+  V -- "não" --> P{"O revisor consertou algo sério?"}
+  P -- "não: CLEAN, com os commits dele no registro" --> G["Vai para a porta da main"]:::ok
+  P -- "sim: sem registro" --> R["2ª e última review (Opus 5.6)"]:::run
   V -- "sim" --> F["implement-pr conserta com teste (Sonnet 5.6)"]:::run
-  F --> S{"Precisa rever?"}
+  F --> S{"Revisor consertou algo sério, ou falta o fecho ou a prova?"}
   S -- "não" --> G
-  S -- "sim" --> R["2ª e última review (Opus 5.6)"]:::run
-  R -- "CLEAN" --> G
-  R -- "sobrou achado" --> F2["2º e último conserto do implement-pr (Sonnet 5.6)"]:::run
+  S -- "sim" --> R
+  R --> T{"Conserto de código do revisor tem teste que falha sem ele?"}
+  T -- "não" --> C["agent:blocked: chief completa o teste"]:::stop
+  T -- "sim, ou só texto, ou conserto" --> W{"Sobrou achado?"}
+  W -- "não: CLEAN, com os commits do revisor no registro" --> G
+  W -- "sim" --> F2["2º e último conserto do implement-pr, sem nova leitura (Sonnet 5.6)"]:::run
   F2 -- "fechou com a prova pedida" --> G
-  F2 -- "falta a prova ou o fecho" --> C["agent:blocked: chief conserta à mão"]:::stop
+  F2 -- "falta a prova ou o fecho" --> C
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+O conserto do próprio revisor vale, também em arquivo grave ou da Fábrica. Sério é o código quem decide (`ultima_revisao.caso_serio`): ele consertou achado de Perigo 5, mudou código sem teste que falhe sem o conserto, ou não disse o Perigo de um commit.
+
+Não há terceira review. A porta continua pedindo o sim do dono (`needs-a-human`) quando a PR muda trava ou instrução dos agentes.
 
 ### 1C. Da porta até a main
 
@@ -151,7 +160,9 @@ flowchart TB
   B -- "não" --> J["Nada a resolver"]:::ok
   B -- "sim" --> T["agent:update-branch na hora"]:::run
   T --> C["update-branch junta as duas versões (Sonnet 5.6)"]:::run
-  C -- "juntou" --> R["review do novo commit (Opus 5.6)"]:::run --> M["Segue para a main"]:::ok
+  C -- "juntou" --> V{"O commit anterior era CLEAN?"}
+  V -- "sim" --> M["Segue para a main, só com os checks e o sim em trava"]:::ok
+  V -- "não" --> R["review do novo commit (Opus 5.6)"]:::run --> M
   C -- "não conseguiu" --> K["agent:blocked, com o motivo escrito"]:::stop
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
@@ -161,6 +172,8 @@ flowchart TB
 ```
 
 Ramo de fora da Fábrica espera 30 minutos sem commit antes da atualização.
+
+Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
 ## 5. A máquina de estados da PR
 
@@ -181,6 +194,7 @@ flowchart TB
   L -- "check vermelho" --> F
   L -- "conflito" --> U["agent:update-branch"]:::run
   U -- "resolvido" --> R
+  U -- "resolvido sobre CLEAN" --> L
   U -- "não conseguiu" --> B
   L -- "falta o sim" --> N
   L -- "tudo certo" --> M["Mesclada"]:::ok

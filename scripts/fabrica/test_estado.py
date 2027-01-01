@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.fabrica import atualiza_pr as pr
-from scripts.fabrica import estado, passo
+from scripts.fabrica import estado, historico_paradas, passo
 from scripts.fabrica.test_desbloqueio import Plataforma
 from scripts.fabrica.test_passo import HEAD
 from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, AtualizaLocal
@@ -113,6 +113,20 @@ class Conflito(AtualizaLocal):
         self.item["labels"] = [{"name": ATIVA}]
         pr.avisar_falha_da_revisao(self.cliente, 1, "ramo-1", self.novo)
         self.assertEqual(self.escritas[-1], set())
+
+    def test_avanco_do_ramo_devolve_o_bloqueio_que_a_atualizacao_tirou(self):
+        motivos = [("Parada", "a revisão pede o chief"), ("Liberação", historico_paradas.TIROU_O_BLOQUEIO)]
+        corpos = [historico_paradas.da_fabrica(acao, motivo) for acao, motivo in motivos]
+        self.item["head"]["sha"] = "a" * 40
+        for lidos, etiquetas in ((corpos, {BLOQUEIO}), (corpos[:1], set())):
+            self.item["labels"] = [{"name": ATIVA}]
+            with self.subTest(lidos=len(lidos)), patch.object(pr, "Cliente") as cliente:
+                cliente.return_value.repositorio = self.cliente.repo
+                cliente.return_value.pedir.return_value = self.item
+                comentarios = [{"body": corpo, "author_association": "OWNER"} for corpo in lidos]
+                cliente.return_value.todas.return_value = comentarios
+                pr.bloquear(1, self.head, self.base)
+                self.assertEqual(pr.etiquetas(self.item), etiquetas)
 
     def test_api_atrasada_depois_do_push(self):
         self.iniciar()

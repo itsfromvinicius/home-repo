@@ -1,0 +1,99 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+from time import sleep
+
+from scripts.fabrica import rigor
+from scripts.freios.github_api import Cliente, ler_pr, ler_prova
+from scripts.freios.registro_da_pr import (
+    COMPLETA,
+    DEPOIS,
+    com_veredito,
+    da_fabrica,
+    do_head_de,
+    falta_da_prova,
+    prova_depois_de_entrar,
+    risco_do_revisor,
+)
+from scripts.freios.registro_texto import igual, valores_de
+
+REVISOR = "junção da Fábrica"
+
+
+def estava_aprovado(dados, antes):
+    registros, autor = dados["registros"], dados["autor"]
+    if not rigor.clean(registros, antes, autor):
+        return False
+    return not rigor.falta_independente(registros, dados["arquivos"], antes, autor)
+
+
+def so_a_juncao(cliente, antes, base, novo):
+    lido = cliente.pedir("GET", f"commits/{novo}")
+    return [pai["sha"] for pai in lido["parents"]] == [antes, base] and da_fabrica(lido)
+
+
+def ler_publicada(cliente, numero, antes):
+    for tentativa in range(4):
+        if tentativa:
+            sleep(3)
+        dados = ler_pr(cliente, numero)
+        if dados["head"] != antes:
+            break
+    return dados
+
+
+def herdado(pareceres, campo):
+    ditos = [valor for textos in pareceres for valor in valores_de(textos, campo)]
+    return next((forte for forte in ("sim", "dúvida", "não") if any(igual(v, forte) for v in ditos)), "dúvida")
+
+
+def prova_herdada(cliente, numero, dados, antes):
+    if prova := ler_prova(cliente, numero, dict(dados, head=antes)):
+        return prova
+    if falta_da_prova(dados["corpo"], antes):
+        return "nenhuma"
+    return DEPOIS if prova_depois_de_entrar(dados["corpo"]) else COMPLETA
+
+
+def publicar(ambiente, registros):
+    antes, novo = ambiente["HEAD_SHA"], ambiente["NOVO"]
+    pareceres = do_head_de(com_veredito(registros), antes)
+    achados, nota = Path("/tmp/achados.json"), Path("/tmp/achados.md")
+    achados.write_text("[]", encoding="utf-8")
+    nota.write_text(
+        f"Sem nova revisão. A Fábrica juntou a principal ({ambiente['BASE_SHA']}) ao commit aprovado {antes}, "
+        "sem outro commit no meio. Os checks deste commit continuam obrigatórios.",
+        encoding="utf-8",
+    )
+    comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--publicar"]
+    comando += ["--pr", ambiente["PR_NUMBER"], "--head", novo, "--autor", "agent-update-branch"]
+    comando += ["--revisor", f"{REVISOR} (execução {ambiente['GITHUB_RUN_ID']})"]
+    comando += ["--risco", risco_do_revisor(registros, antes)]
+    comando += ["--muda-produto", herdado(pareceres, "Muda o produto")]
+    comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa")]
+    comando += ["--achados", str(achados), "--nota", str(nota)]
+    dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
+    if "Publicado; " not in dito:
+        raise SystemExit("o registrador não confirmou a publicação da junção")
+
+
+def registrar(ambiente):
+    cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
+    antes, base, novo = ambiente["HEAD_SHA"], ambiente["BASE_SHA"], ambiente["NOVO"]
+    dados = ler_publicada(cliente, numero, antes)
+    if dados["head"] != novo:
+        return print("a PR recebeu outro commit: a junção não herda a aprovação")
+    if not estava_aprovado(dados, antes):
+        return print("o commit anterior não estava aprovado: a junção segue para a revisão")
+    if not so_a_juncao(cliente, antes, base, novo):
+        return print("o commit novo não é só a junção da Fábrica: não herda a aprovação")
+    prova = prova_herdada(cliente, numero, dados, antes)
+    publicar(ambiente, dados["registros"])
+    with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
+        print(f"selo={novo} {prova}", file=saida)
+    return None
+
+
+if __name__ == "__main__":
+    registrar(dict(os.environ))

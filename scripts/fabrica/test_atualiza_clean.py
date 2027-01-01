@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_pr as pr
+from scripts.fabrica import estado, historico_paradas
 from scripts.fabrica.apoio_atualiza_pr import AUTOMATICO, AtualizaLocal
 
 
@@ -63,6 +64,27 @@ class ConflitoComClean(AtualizaLocal):
         item["arquivos"] = ["scripts/logins.py"]
         pr.pedir_revisao(self.cliente, 1, "ramo-1", novo)
         self.gh.assert_called_once_with("pr", "edit", "1", "--add-label", "agent:review")
+
+    def test_bloqueio_que_esperava_pessoa_volta_no_lugar_da_revisao(self):
+        head = self.abrir(1, etiquetas=(estado.ATIVA,))
+        hora = "2026-12-31T19:30:00Z"
+        historico = [("Parada", "a revisão pede o chief"), ("Liberação", historico_paradas.TIROU_O_BLOQUEIO)]
+        comentarios = [
+            {"body": f"{historico_paradas.MARCA}\n{acao} · {hora} · Fábrica · {motivo}", "author_association": "OWNER"}
+            for acao, motivo in historico
+        ]
+        github = pr.GitHub(self.cliente.repo, "main")
+        for lidos, etiqueta in (
+            (comentarios, estado.BLOQUEIO),
+            (comentarios[:1], "agent:review"),
+            ([], "agent:review"),
+        ):
+            self.gh.reset_mock()
+            with self.subTest(lidos=len(lidos)), patch.object(pr, "api", return_value=[lidos[:1], lidos[1:]]):
+                with patch.object(self.cliente, "bloqueio_anterior", github.bloqueio_anterior):
+                    pr.pedir_revisao(self.cliente, 1, "ramo-1", head)
+                postas = [um.args[-1] for um in self.gh.call_args_list if "--add-label" in um.args]
+                self.assertEqual([etiqueta], postas)
 
     def test_publicacao_unknown_usa_prova_de_conflito_do_git(self):
         head, base, novo = self.preparar_resolucao()

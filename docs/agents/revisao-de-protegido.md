@@ -5,7 +5,8 @@
 - **Trava da Fábrica** (`TRAVAS` de `rigor.py`), **configuração dos agentes** (`.pi/`, `.mcp.json`, `.sandcastle/`) e **instruções** (`AGENTS.md`, `CLAUDE.md` e `CODING_STANDARDS.md` de qualquer pasta, `.agents/skills/`), venham de onde vierem: `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
 - **Resto de `DA_FABRICA`** (lista em `porteiro.py`): revisão independente CLEAN no commit atual. O sim só entra se o revisor escrever `Exige pessoa: sim`.
 
-- Revisor que corrige arquivo grave ou de `DA_FABRICA` não aprova o próprio conserto: a PR ganha outra leitura.
+- O parecer vale mesmo quando o revisor consertou, também em arquivo grave ou de `DA_FABRICA` (regra do dono, de 01/01). Os commits dele saem no registro.
+- A segunda revisão só existe no caso sério, decidido por `ultima_revisao.caso_serio`: o revisor consertou achado de Perigo 5, mudou código sem teste que a Fábrica viu falhar sem o conserto e passar com ele, ou deixou um commit sem o Perigo declarado. Conserto só de Markdown ou de teste segue com os checks. Não há terceira.
 - `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, continua recusado só o fluxo que roda num ramo e pede permissão de escrita.
 - São protegidos (pedem o caminho rigoroso): tudo fora de `scripts/` e `docs/`, instruções, freios, mutação e `docs/agents/` (salvo imagem).
 
@@ -32,8 +33,8 @@ Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mesc
 | Arquivo | Para mesclar |
 |---|---|
 | `TRAVAS` de `rigor.py`, `.githooks/`, `.claude/`, `.github/` | `Sim do dono` |
-| `scripts/freios/` e fluxos | `Sim do dono` e outra leitura do revisor: os checks rodam os do próprio ramo |
-| `.pi/`, `.mcp.json`, `.sandcastle/` | `Sim do dono`; se o conserto os alterou, também outra leitura do revisor |
+| `scripts/freios/` e fluxos | `Sim do dono`: os checks rodam os do próprio ramo |
+| `.pi/`, `.mcp.json`, `.sandcastle/` | `Sim do dono` |
 | `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` |
 | achado de segurança | fecha como os outros, pelas regras de "Liberação do conserto". O detalhe nunca é publicado |
 
@@ -61,14 +62,24 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 
 - o commit publicado veio da própria execução do `agent-implement-pr` e ainda é o head;
 - cada achado que segura a PR tem resposta `fechado`, com commit deste conserto e teste ou prova;
-- achado de Perigo 4, ou de Perigo 5 na segunda revisão, traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
+- o revisor não consertou nada sério antes dele, ou já houve a segunda revisão;
+- achado de Perigo 4 ou 5 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
 
 - **Exceção:** segurança (Perigo 1 a 4; na segunda revisão, também 5) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
 
 Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
 
-- **Quando o revisor volta:** Perigo 5 na primeira revisão, recusa do robô, resposta que falta ou caso da tabela acima. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
-- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O Perigo 5 da segunda revisão ganha o último conserto: com o teste medido, a PR segue sem terceira revisão; sem ele, para aqui.
+## Junção da Fábrica
+
+Regra do dono: conflito resolvido depois de aprovado não pede nova revisão. Depois do push do `agent-update-branch`, `juncao.py` registra o CLEAN do commit novo, com o revisor `junção da Fábrica (execução N)`, só quando:
+
+- o commit anterior estava CLEAN (e, em arquivo de `DA_FABRICA`, de revisor independente);
+- o commit novo é o merge da própria Fábrica entre esse commit e a principal, e ainda é o head.
+
+Risco, Muda o produto e Exige pessoa vêm do parecer anterior. A prova do commit anterior também, pelo passo `Factory merge` da execução. Arquivo de trava continua pedindo o `Sim do dono` no head novo.
+
+- **Quando o revisor volta:** conserto sério do revisor, recusa do robô, resposta ou teste que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
+- **Quando para no chief:** teto esgotado (duas revisões ou dois consertos publicados, ou três rodadas sem publicar). O que sobrou da segunda revisão ganha o último conserto: fechado com a prova pedida, a PR segue sem terceira revisão; sem ela, para aqui. Para também o conserto de código do revisor sem teste na segunda.
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
@@ -79,7 +90,7 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
 - **Revisão independente.** Em PR com arquivo de `DA_FABRICA` basta uma, CLEAN na ponta (decisão do dono em 31/12). Depois de FINDINGS vale a liberação do conserto ou, se ela faltar, uma revisão CLEAN na ponta de quem não apontou achado nessa PR. Ficam fora da conta chief, autor, `agent-implement` e o registro que leva a linha `Sim do dono` (`rigor.independente`, também usado pelo Crew).
 - **Sim do dono.** Alterar os arquivos que seguram a própria mescla (a lista `TRAVAS` de `rigor.py`, que já inclui `SEMPRE` de `nivel.py`; renomeação vale pelos dois nomes) exige a autorização escrita do dono: revisão CLEAN da ponta com `Exige pessoa: sim` e a linha `Sim do dono`. Enquanto ela falta, o chief leva a pergunta a quem é dono. A lista de casos aceitos pela mutação (`scripts/mutar/equivalentes.json` e os `.json` diretos de `scripts/mutar/equivalentes/`) fica de fora, assim como o restante do classificador da #1321. Outro arquivo, subpasta ou extensão de `scripts/mutar/` segue na trava.
 - **Prova** dos arquivos graves, checks verdes e os vetos de sempre. Vale qualquer um: revisão CLEAN da Fábrica (`scripts/freios/prova_da_fabrica.py`), seção "Prova real" ou registro manual.
-  - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
+  - **Conferido por código:** a execução citada é do `agent-review.yml`, desta PR, neste head (ou só com commits do revisor depois do que ela leu) e com base na principal; o job `publish` terminou bem; e o passo `Factory proof` rodou, o que só acontece com CLEAN e lista de provas.
   - **Só declarado no parecer:** execução dos comandos, resultados citados e suficiência das provas.
   - **Prova pendente:** se um robô pode produzir a prova antes do merge, vira achado e volta ao robô; se ela só existe depois do merge, exige o sim do dono.
   - PR que altera `.github/workflows/` ou `.github/actions/` não usa a marca: segue com prova no corpo.

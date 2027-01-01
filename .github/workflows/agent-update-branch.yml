@@ -318,6 +318,28 @@ jobs:
           gh label create 'agent:blocked' --color B60205 || true
           python3 -m scripts.fabrica.atualiza_pr bloqueado
 
+      - name: Carry the approval over the Factory's own merge
+        id: juncao
+        if: always() && steps.push.outputs.enviado
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          NOVO: ${{ steps.verify.outputs.novo }}
+        run: python3 -m scripts.fabrica.juncao
+
+      - name: "Factory merge #${{ inputs.pr }} ${{ steps.juncao.outputs.selo }}"
+        id: selo
+        if: always() && steps.juncao.outputs.selo
+        run: echo "junção registrada pela Fábrica"
+
+      - name: Run the record check again with the merge proof
+        if: always() && steps.selo.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: python3 -m scripts.freios.reexecutar_registro
+
       - name: Request review of the new head
         id: review-request
         if: always() && steps.push.outputs.enviado

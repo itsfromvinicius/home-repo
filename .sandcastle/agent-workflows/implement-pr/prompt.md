@@ -50,8 +50,8 @@ finding about code an earlier commit already fixed needs nothing.
 - A security finding comes without its details, because this repository is public: read
   the file it names. Keep the details out of commits and of your reply. If you cannot
   tell what to fix, refuse it.
-- Finish with a clean working tree. The workflow pushes, and a new review reads
-  only what you changed.
+- Finish with a clean working tree. The workflow pushes. Most fixes get no
+  new review, so prove them here.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
   /tmp/evidence/.
 
@@ -75,8 +75,8 @@ the verdict gave it, in exactly one of these forms:
 - Achado 3: recusado | <why, in one sentence>
 ```
 
-The commit is one you made in this run. A finding with danger 4, or danger
-5 in the second review, closes only with `Teste`: a `unittest` that fails by assertion on the commit you received and passes
+The commit is one you made in this run. A finding with danger 4 or 5
+closes only with `Teste`: a `unittest` that fails by assertion on the commit you received and passes
 on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third; a security
 finding goes to the chief instead. Never

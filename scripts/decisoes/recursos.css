@@ -105,6 +105,8 @@ body:has(.ampliada) header { position: fixed; z-index: 41; inset: 0 0 auto; padd
   .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(1)) { grid-template-columns: 2.7fr 1fr 1fr; }
   .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(2)) { grid-template-columns: 1fr 2.7fr 1fr; }
   .de-comparar .opcoes[data-quantas="3"]:has(.recomendada:nth-child(3)) { grid-template-columns: 1fr 1fr 2.7fr; }
+  .de-comparar .opcoes[data-quantas="3"] .opcao:not(.recomendada) { flex-direction: column; min-width: auto; }
+  .de-comparar .opcoes[data-quantas="3"] .opcao:not(.recomendada) .nome { max-width: calc((100vw - 52px) / 3 - 16px); font-size: 18px; overflow-wrap: break-word; }
   .de-comparar .motivo { font-size: 16px; line-height: 1.1; }
   nav button { padding: 0 2px; font-size: 16px; white-space: nowrap; }
 }

@@ -56,6 +56,15 @@ class Variavel(unittest.TestCase):
             self.assertEqual([("a", "novo")], list(passos_sem_a_variavel(dados)))
             del onde["env"]
 
+    def test_quem_conta_as_vagas_recebe_o_teto_e_a_chave_do_conserto(self):
+        for arquivo, nome in (("agent-implement.yml", "liberar"), ("agent-promote-queued.yml", "promote")):
+            job = yaml.safe_load((FLUXOS / arquivo).read_text(encoding="utf-8"))["jobs"][nome]
+            (passo,) = [p for p in job["steps"] if "scripts.fabrica.fila" in p.get("run", "")]
+            ambiente = {**job.get("env", {}), **passo["env"]}
+            for chave in ("FABRICA_TETO", "FABRICA_REVISAO"):
+                with self.subTest(arquivo=arquivo, chave=chave):
+                    self.assertEqual(f"${{{{ vars.{chave} }}}}", ambiente.get(chave))
+
 
 if __name__ == "__main__":
     unittest.main()
