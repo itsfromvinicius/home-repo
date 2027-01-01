@@ -69,17 +69,12 @@ def prever(head, base):
         return None, False
     if ancestral.returncode != 1:
         raise Recusa("git merge-base não confirmou a relação entre os commits")
-    resultado = rodar("merge-tree", "--write-tree", head, base)
-    if resultado.returncode == 1:
-        arvore = resultado.stdout.partition("\n")[0]
-        if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", arvore):
-            raise Recusa("git merge-tree não informou a árvore do conflito")
-        return False, github_diferente(base, arvore)
-    if resultado.returncode != 0:
-        raise Recusa("git merge-tree falhou sem produzir conflito")
+    arvore, conflitos = juncao_automatica(head, base)
+    if conflitos:
+        return False, citar(em_github(conflitos)) or False
     novo = git(
         "commit-tree",
-        resultado.stdout.strip(),
+        arvore,
         "-p",
         head,
         "-p",
@@ -91,11 +86,28 @@ def prever(head, base):
     return novo, False
 
 
+def juncao_automatica(head, base):
+    resultado = rodar("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", head, base)
+    if resultado.returncode not in (0, 1):
+        raise Recusa("git merge-tree falhou sem produzir conflito")
+    arvore, *conflitos = resultado.stdout.split("\0")
+    if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", arvore):
+        raise Recusa("git merge-tree não informou a árvore do conflito")
+    return arvore, [nome for nome in conflitos if nome]
+
+
+def em_github(caminhos):
+    return [nome for nome in caminhos if nome.split("/")[0] == ".github"]
+
+
 def conferir(head, base, novo):
     if git("show", "-s", "--format=%P", novo) != f"{head} {base}":
         raise Recusa("o resultado não é um único merge do head com a principal")
-    if github_diferente(base, novo):
-        raise Recusa(".github não ficou idêntica à branch principal")
+    automatica, conflitos = juncao_automatica(head, base)
+    if vedados := em_github(conflitos):
+        raise Recusa(f"conflito dentro de `.github`: {citar(vedados)}")
+    if github_diferente(automatica, novo):
+        raise Recusa(".github não ficou idêntica à junção automática do git")
     diff = git("diff", "--no-ext-diff", "--no-textconv", "--unified=0", base, novo)
     if MARCAS.search(diff):
         raise Recusa("o merge deixou marcadores de conflito nas linhas da PR")

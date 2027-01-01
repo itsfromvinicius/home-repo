@@ -213,6 +213,8 @@ flowchart TB
 
 PR em conflito anda na primeira rodada do atualizador, sem esperar o último commit esfriar, venha o ramo da Fábrica ou de um worker. Antes de abrir a PR, o `agent:implement` junta a main ao ramo; havendo conflito, o ramo sobe como está e o atualizador cuida dele.
 
+PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
+
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
 ## 5. A máquina de estados da PR

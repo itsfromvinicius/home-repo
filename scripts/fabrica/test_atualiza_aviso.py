@@ -90,12 +90,12 @@ class Marca(unittest.TestCase):
                 self.assertEqual(edicoes(gh), [("7", "--add-label", "agent:update-branch")] if pede else [])
 
     def test_so_o_conflito_que_pede_agente_vira_aviso_no_modo_limpas(self):
-        for novo, manual, esperado in ((False, False, "limpas"), ("sha", False, False), (False, True, True)):
+        for novo, manual, esperado in ((False, False, "limpas"), ("sha", False, False), (False, "`a`", "`a`")):
             with self.subTest(novo=novo, manual=manual):
                 self.assertEqual(aviso.sem_agente(dict(novo=novo, manual=manual))["manual"], esperado)
 
     def test_cada_causa_tem_recibo_e_motivo_proprios(self):
-        casos = ((True, "github", "`.github`"), ("limpas", "limpas", "modo `limpas`"))
+        casos = (("`.github/a.yml`", "github", "`.github/a.yml`"), ("limpas", "limpas", "modo `limpas`"))
         for causa, recibo, motivo in casos:
             with self.subTest(causa=causa):
                 gh, api = MagicMock(), MagicMock(side_effect=lambda *a: {"login": "p"} if a == ("user",) else [[]])
@@ -129,7 +129,8 @@ class Marca(unittest.TestCase):
             "git merge-tree falhou sem produzir conflito",
             "git merge falhou sem informar conflito",
             "o resultado não é um único merge do head com a principal",
-            ".github não ficou idêntica à branch principal",
+            ".github não ficou idêntica à junção automática do git",
+            "conflito dentro de `.github`: `zzz`, `yyy`",
             "o merge deixou marcadores de conflito nas linhas da PR",
             "o merge ainda está em andamento",
             "o agente deixou mudanças fora do commit",
