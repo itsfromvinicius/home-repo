@@ -176,12 +176,38 @@ def sem_investigar(contexto, parada, nova, historico):
     return LIMITE if nova.achado.travada and not tentativas.mesma_falha(nova, historico) else None
 
 
+def soltar_do_conserto(contexto, parada):
+    if estado.ESPERA_CONSERTO not in parada.etiquetas:
+        return parada
+    contexto.escrita.pedir("DELETE", f"issues/{parada.numero}/labels/{estado.ESPERA_CONSERTO}")
+    return parada._replace(etiquetas=parada.etiquetas - {estado.ESPERA_CONSERTO})
+
+
+def voltou_a_falhar(nova, comentarios):
+    for comentario in comentarios:
+        for tipo, numero in recibo.do_conserto([comentario]):
+            if tipo == recibo.ENTROU and tentativas.recibos(nova.pr, [comentario])[0].achado.chave == nova.achado.chave:
+                return numero
+    return None
+
+
+def chamar_dono(contexto, alvo, numero, contado):
+    parada, nova = alvo
+    parou = nova._replace(achado=nova.achado._replace(travada=True))
+    motivo = f"Falhou de novo depois do conserto #{numero}. {contado}"
+    acao = f"Decida o que fazer: o #{numero} entrou na main e não resolveu esta causa."
+    texto = decisao.em_texto(motivo, decisao.Decisao("dono", acao, "a resposta registrada aqui."))
+    gravar(contexto, parou, texto, contexto.agora)
+    mudar(contexto, parada, estado.PESSOA, motivo)
+
+
 def decidir(contexto, parada, execucao, achado):
     numero = parada.numero
     if parada.head and achado.causa in tentativas.POR_PR:
         if pedido := d.espera_pessoa(ler_pr(contexto.cliente, numero)):
             achado = d.Diagnostico(d.DECISAO, "espera-pessoa", pedido)
-    historico = tentativas.recibos(numero, contexto.cliente.todas(f"issues/{numero}/comments"))
+    comentarios = contexto.cliente.todas(f"issues/{numero}/comments")
+    historico = tentativas.recibos(numero, comentarios)
     identidade = f"{execucao['id']}:{execucao['run_attempt']}"
     nova = tentativas.com_limite(tentativas.Tentativa(numero, parada.head, achado, identidade), historico)
     age = achado.causa in REPETE and not nova.achado.travada
@@ -191,6 +217,11 @@ def decidir(contexto, parada, execucao, achado):
     if not recibo.AGE[contexto.ambiente["FABRICA_DESTRAVA"]]:
         recibo.ensaiar(contexto.cliente, numero, identidade, explicar(contexto, nova, motivo, volta))
         return False
+    parada = soltar_do_conserto(contexto, parada)
+    conserto = voltou_a_falhar(nova, comentarios)
+    if conserto and achado.causa != d.DECISAO and not (achado.causa in REPETE and not nova.achado.travada):
+        chamar_dono(contexto, (parada, nova), conserto, f"Causa: {achado.causa} (`{achado.chave}`).")
+        return True
     anotada = anotar(contexto, nova, motivo, volta)
     if age and not motivo:
         if volta <= contexto.agora:
@@ -275,7 +306,7 @@ def tratar(contexto, numero, marca):
             execucao = cliente.pedir("GET", f"actions/runs/{ultima.execucao.partition(':')[0]}")
             retomar(contexto, parada, ultima, execucao)
         return
-    if retomada(cliente, numero, comentario):
+    if estado.ESPERA_CONSERTO in parada.etiquetas or retomada(cliente, numero, comentario):
         return
     if contexto.agora - datetime.fromisoformat(comentario["created_at"]) > PRAZO_DO_DIAGNOSTICO:
         esperava = ultima.achado.causa == d.SEM_COMMIT or investigacao.pede(ultima.achado)

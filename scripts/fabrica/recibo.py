@@ -16,6 +16,21 @@ def lidos(comentarios):
             yield marca.groups(), item["body"]
 
 
+ESPERA, ENTROU, DESISTIU = "espera", "entrou", "desistiu"
+DO_CONSERTO = re.compile(r"<!-- fabrica:conserto-(espera|entrou|desistiu) numero=([0-9]+) -->")
+
+
+def marca_do_conserto(tipo, numero):
+    return f"<!-- fabrica:conserto-{tipo} numero={numero} -->"
+
+
+def do_conserto(comentarios):
+    for _, corpo in lidos(comentarios):
+        linhas = corpo.splitlines()
+        if len(linhas) > 2 and (marca := DO_CONSERTO.fullmatch(linhas[2])):
+            yield marca[1], int(marca[2])
+
+
 def perdoadas(cliente, numero):
     travadas = {}
     for (_, _, _, travada, execucao), _ in lidos(cliente.todas(f"issues/{numero}/comments")):

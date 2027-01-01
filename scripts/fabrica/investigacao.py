@@ -58,11 +58,14 @@ def consertos(cliente, *, so_abertos=False):
     return achados
 
 
-def ja_existe(cliente, chave, causa="", *, so_abertos=False):
+def iguais(cliente, chave, causa="", *, so_abertos=False):
     for numero, dela, outra, _ in consertos(cliente, so_abertos=so_abertos):
         if (mecanica(chave) and dela == chave) or (causa and outra == causa):
-            return numero
-    return None
+            yield numero
+
+
+def ja_existe(cliente, chave, causa="", *, so_abertos=False):
+    return next(iguais(cliente, chave, causa, so_abertos=so_abertos), None)
 
 
 def lista(cliente):

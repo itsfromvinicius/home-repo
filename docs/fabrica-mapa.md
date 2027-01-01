@@ -142,13 +142,19 @@ flowchart TB
   M["Teste quebrado na main: abre uma issue de parada"]:::wait --> J
   P -- "sim" --> C["agent:blocked: chief"]:::stop
   P -- "não" --> J{"Essa chave já tem conserto?"}
-  J -- "sim" --> C
+  J -- "sim, aberto" --> E["agent:in-progress + fabrica:espera-conserto, com o número do conserto"]:::wait
+  J -- "sim, entrou na main, e este item esperou por ele" --> O["needs-a-human: o dono é chamado com a causa"]:::dono
+  J -- "sim, fechado, e este item não esperou por ele" --> C
   J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
   L -- "não reproduziu, a main já corrigiu, ou sem resposta em 6 h" --> C
   L -- "check, regra, conserto ou caminho novo" --> N["Issue nova com agent:implement"]:::ok
   L -- "problema maior" --> G["Issue nova com o tamanho: chief"]:::stop
   L -- "decisão do dono" --> D["needs-a-human com a pergunta"]:::dono
-  N --> C
+  N --> E
+  G --> E
+  E -- "a PR do conserto entrou na main" --> V["Volta à fila ou à etapa da PR e segue o caminho normal"]:::ok
+  E -- "o conserto fechou sem entrar" --> L
+  V -- "a mesma falha de novo" --> O
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
@@ -156,7 +162,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-A issue que parou fica com o chief até o conserto entrar; ela não volta sozinha à fila. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
+Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 
