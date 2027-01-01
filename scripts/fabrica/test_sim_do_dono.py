@@ -127,6 +127,24 @@ class Sim(unittest.TestCase):
             with self.assertRaisesRegex(crew_sim.Recusa, "não reconheceu"):
                 crew_sim.registrar_sim(self.api, 12, "sim")
 
+    def test_ponta_que_muda_durante_o_comando_vira_recusa(self):
+        self.esperando()
+        with mock.patch.object(self.api, "pedir", side_effect=self.empurra_depois):
+            with self.assertRaisesRegex(crew_sim.Recusa, "a ponta mudou"):
+                crew_sim.registrar_sim(self.api, 12, "sim")
+
+    def empurra_depois(self, metodo, caminho, corpo=None):
+        dito = Gravavel.pedir(self.api, metodo, caminho, corpo)
+        if metodo == "POST":
+            self.api.pr["head"]["sha"] = VELHO
+        return dito
+
+    def test_pr_bloqueada_grava_o_sim_e_avisa(self):
+        self.esperando()
+        self.assertNotIn("aviso", crew_sim.registrar_sim(self.api, 12, "sim"))
+        self.api.pr["labels"] = [{"name": estado.BLOQUEIO}]
+        self.assertIn(estado.BLOQUEIO, crew_sim.registrar_sim(self.api, 12, "sim")["aviso"])
+
     def sem_dono(self, metodo, caminho, corpo=None):
         if metodo == "POST":
             return self.api.revisoes.append(dict(corpo, author_association="MEMBER", submitted_at="2027-01-02"))

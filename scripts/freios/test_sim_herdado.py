@@ -73,6 +73,8 @@ class Repositorio(unittest.TestCase):
         vazio = self.enterContext(tempfile.TemporaryDirectory())
         head = self.juntar()
         self.git("update-ref", "refs/pull/7/head", head)
+        self.git("switch", "-q", "main")
+        self.git("branch", "-q", "-D", "ramo")
         subprocess.run(["git", "init", "-q", vazio], check=True)
         subprocess.run(["git", "-C", vazio, "remote", "add", "origin", self.pasta], check=True)
         self.pasta = vazio
@@ -118,8 +120,10 @@ class Repositorio(unittest.TestCase):
         return self.herdar(head, registro(self.assinado), recado)["registros"]
 
     def test_commit_com_conteudo_nao_herda(self):
-        self.assertFalse(self.vale(self.herdar(self.commit("novo", "novo.txt"))))
-        self.assertFalse(self.vale(self.herdar(self.juntar())))
+        for head in (self.commit("novo", "novo.txt"), self.juntar()):
+            dados = self.herdar(head)
+            self.assertFalse(self.vale(dados))
+            self.assertNotIn("herdado", dados)
 
     def test_juncao_que_mudou_conteudo_nao_herda(self):
         self.git("merge", "-q", "--no-ff", "--no-commit", "main")
@@ -137,7 +141,7 @@ class Repositorio(unittest.TestCase):
     def test_comentario_solto_sem_sim_ou_outra_base_nao_herdam(self):
         head = self.juntar()
         for um in (registro(self.assinado, "MEMBER"), registro(self.assinado, sim="")):
-            self.assertFalse(self.vale(self.herdar(head, um)))
+            self.assertNotIn("herdado", self.herdar(head, um))
         self.assertFalse(self.vale(self.herdar(head, base="outra")))
 
     def test_commit_desconhecido_nao_herda(self):
@@ -155,6 +159,8 @@ class Repositorio(unittest.TestCase):
         prova = f"## Prova real\n\nHead: {self.assinado}\n\nRodei o comando numa cópia e a saída foi a esperada.\n"
         self.assertIsNone(falta_da_prova_no_head(Pr(prova, head, herdado=dados["herdado"])))
         self.assertIsNotNone(falta_da_prova_no_head(Pr(prova, head)))
+        de_outro = prova.replace(self.assinado, "c" * 40)
+        self.assertIsNotNone(falta_da_prova_no_head(Pr(de_outro, head, herdado=dados["herdado"])))
 
 
 if __name__ == "__main__":
