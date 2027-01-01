@@ -35,7 +35,7 @@ USO = """A fábrica do home-repo nos outros repositórios.
   ensaio              roda as travas de um commit contra todos os repos de lista.json; não muda nada
   andar               confere os checks do commit, faz o ensaio e só então leva a etiqueta até ele, nunca para trás
   medir --desde <data> [--ate <data>]
-                      trabalhos, minutos, espera e pushes por PR mesclada (UTC); só lê
+                      trabalhos, minutos, espera e pushes por PR mesclada, custo por tarefa e cota por mapa (UTC); só lê
   retro --entrada <dia.json> --desde <data> --ate <data>
                       exceções, tempo parado, aceite e intervenções do recorte (UTC, --ate fica de fora); só lê
   resgate --desde <data> --ate <data>
