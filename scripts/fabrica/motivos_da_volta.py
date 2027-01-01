@@ -1,8 +1,8 @@
 import re
 from urllib.parse import unquote
 
-from scripts.fabrica import porteiro, recibo
-from scripts.fabrica.liberacao import situacao, solta
+from scripts.fabrica import divisao, porteiro, recibo
+from scripts.fabrica.liberacao import situacao, so_falta_a_prova
 
 PREFIXO_DA_TAREFA = re.compile(r"^#\d+ · \d+:\s*")
 DESCONHECIDO = "Parou, e a Fábrica ainda não disse por quê."
@@ -142,9 +142,14 @@ def parada(cliente, numero, prs, marcas):
     return frase or DESCONHECIDO, do_dono
 
 
+def entregue(cliente, tarefa):
+    provas = (divisao.prova_da_pr, divisao.entregue_pela_fabrica, so_falta_a_prova)
+    return any(prova(cliente, tarefa) for prova in provas)
+
+
 def da_espera(cliente, numero):
     bloqueios = cliente.todas(f"issues/{numero}/dependencies/blocked_by")
-    nomes = [f"“{nome_da(b)}”" for b in bloqueios if not solta(cliente, b)]
+    nomes = [f"“{nome_da(b)}”" for b in bloqueios if not entregue(cliente, b)]
     if not nomes:
         return None
     return "Espera a tarefa %s terminar." % " e a tarefa ".join(nomes)

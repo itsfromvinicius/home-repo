@@ -61,6 +61,17 @@ class NaoTerminou(VoltaCase):
         self.gh.entregar(11)
         self.confere("Painel com o resultado", "Está na fila da Fábrica.", NAO_PRECISA)
 
+    def test_dependencia_fechada_a_mao_continua_segurando_a_tarefa(self):
+        self.pedido()
+        self.gh.depende[12] = [11]
+        self.gh.parar(12, "agent:queued")
+        espera = "Espera a tarefa “Servidor que se atualiza” terminar."
+        fechada = dict(state="closed", state_reason="completed", closed_at="2026-03-01T10:00:00Z")
+        self.gh.issues[11].update(fechada)
+        self.confere("Painel com o resultado", espera, NAO_PRECISA)
+        self.gh.entregar_com_refs(11, "x")
+        self.confere("Painel com o resultado", "Está na fila da Fábrica.", NAO_PRECISA)
+
     def test_motivo_conhecido_da_pr_vira_frase_e_diz_quem_precisa_agir(self):
         self.pedido()
         pedido = self.gh.pr_aberta(11, "agent:blocked")
