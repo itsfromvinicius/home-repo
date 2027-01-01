@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.fabrica import entrada, estado, passo, reserva_pr
+from scripts.fabrica import entrada, estado, laco, passo, reserva_pr
 from scripts.fabrica.test_fluxos_dos_agentes import jobs
 from scripts.fabrica.test_passo import FUSAO, HEAD, RAMO, REPO, VELHO, simulado
 from scripts.freios.github_api import ErroDoGitHub
@@ -119,7 +119,7 @@ class AvisoAtrasado(Reserva):
             return original(metodo, rota, corpo)
 
         with (
-            patch.object(entrada, "execucoes", side_effect=[[VELHO, VELHO], []] * 4),
+            patch.object(entrada, "execucoes", side_effect=[[laco.Rodada(VELHO, True)] * 2, []] * 4),
             patch.object(entrada, "permissao_por_id", return_value="write"),
             patch.object(self.api, "pedir", side_effect=pedir),
         ):
@@ -243,7 +243,7 @@ class AvisoAtrasado(Reserva):
                 gh.side_effect = subprocess.CalledProcessError(1, "gh")
                 self.assertTrue(entrada.gastou(REPO, antiga))
             if fluxo == "review":
-                self.assertEqual(entrada.execucoes(self.api, arquivo, RAMO), [VELHO])
+                self.assertEqual([um.head for um in entrada.execucoes(self.api, arquivo, RAMO)], [VELHO])
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, REVIEW, "43"))
 
     def test_trava_apos_reservar_e_antes_de_publicar(self):

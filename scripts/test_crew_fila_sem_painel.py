@@ -76,6 +76,7 @@ class VpsDeMentira(FilaQueCai):
 
     def rodar_o_pi(self, step, *argumentos):
         self.herdr.launched[argumentos[2]] = argumentos[3]
+        self.herdr.panes[argumentos[2]] = dict(alive=True, agent="pi")
         self.passar_ou_cair("pane run")
         return {}
 

@@ -1,4 +1,5 @@
 import collections
+import functools
 import os
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -71,10 +72,14 @@ def pr_do_ramo(cliente, ramo):
     return abertas[0]["number"]
 
 
-def desarmar(pr, motivo):
+def desarmar(cliente, pr, motivo):
     print(f"#{pr['number']}: {motivo}")
-    if pr["auto_merge"]:
-        exigir("pr", "merge", str(pr["number"]), "--disable-auto")
+    armada = pr.get("auto_merge")
+    try:
+        armada = cliente.pedir("GET", f"pulls/{pr['number']}")["auto_merge"]
+    finally:
+        if armada:
+            exigir("pr", "merge", str(pr["number"]), "--disable-auto")
 
 
 def sem_prova(proposta, dados, motivo):
@@ -116,14 +121,14 @@ def automatico(cliente, numero, acao, head):
     if acao == "agenda" and not retomar(cliente, pr):
         return
     if pr["draft"] or pr["base"]["ref"] != "main" or atualiza_aviso.segura_o_laco(pr, acao):
-        return desarmar(pr, f"rascunho, base incorreta ou parada ({acao})")
+        return desarmar(cliente, pr, f"rascunho, base incorreta ou parada ({acao})")
     if entrada.permissao_por_id(repo, pr["user"]) not in entrada.PERMISSOES:
-        desarmar(pr, "autor sem escrita")
+        desarmar(cliente, pr, "autor sem escrita")
         if acao == "agenda":
             avisar(cliente, pr, "autor sem escrita")
         return
     if porteiro.parada(pr):
-        desarmar(pr, "parada")
+        desarmar(cliente, pr, "parada")
         return espera_sim.soltar(cliente, pr, exigir) or paradas.explicar(
             paradas.Alvo(cliente, numero, head, exigir), pr, acao == "falha-parada"
         )
@@ -145,7 +150,7 @@ def conferir_reserva(cliente, pr, agora):
     trabalho = {item["name"] for item in pr["labels"]} & laco.OCUPADA
     if not trabalho:
         return
-    desarmar(pr, "trabalho em curso")
+    desarmar(cliente, pr, "trabalho em curso")
     if trabalho == {"agent:queued"}:
         return
     eventos = cliente.todas(f"issues/{pr['number']}/events")
@@ -198,6 +203,8 @@ def ainda_pendente(cliente, pr, identidade, retirada):
 
 
 def pode_repor(cliente, pr):
+    ler = functools.cache(functools.partial(cliente.pedir, "GET"))
+
     def cobradas(fluxo):
         runs = entrada.encerradas(cliente, pr, fluxo)
         if runs is None:
@@ -206,17 +213,17 @@ def pode_repor(cliente, pr):
         for run in runs:
             if not run["head_sha"] or not run["id"] or not run["conclusion"]:
                 return None
-            if entrada.contou(run, fluxo, lambda rota: cliente.pedir("GET", rota), uso="reposicao"):
-                rodadas.append(run["head_sha"])
-            if len(rodadas) >= laco.VOLTAS:
+            if entrada.contou(run, fluxo, ler, uso="reposicao"):
+                rodadas.append(laco.Rodada(run["head_sha"], laco.publicou(run, fluxo, ler)))
+            if laco.acabou(rodadas):
                 break
         return rodadas
 
     revisoes = cobradas("agent-review.yml")
-    if revisoes is None or pr["head"]["sha"] in revisoes:
+    if revisoes is None or laco.no_commit(revisoes, pr):
         return False
     consertos = cobradas("agent-implement-pr.yml")
-    return consertos is not None and not laco.sem_revisao(len(revisoes))
+    return consertos is not None and not laco.acabou(revisoes)
 
 
 def mesma_reserva(cliente, pr, identidade, retirada):
@@ -269,7 +276,7 @@ def repor(cliente, pr, identidade):
 def avaliar(cliente, pr, acao):
     numero, head = pr["number"], pr["head"]["sha"]
     if {item["name"] for item in pr["labels"]} & laco.OCUPADA:
-        return desarmar(pr, "trabalho em curso")
+        return desarmar(cliente, pr, "trabalho em curso")
     if acao in ("reavaliar-parada", "falha-parada"):
         return
     if acao in ("agenda", "labeled", "retomar") and not autorizada(cliente, pr):
@@ -289,9 +296,9 @@ def avisar(cliente, pr, motivo):
 def aplicar(cliente, pr, dados, acao):
     numero, head = pr["number"], dados["head"]
     if dados["etiquetas"] & laco.OCUPADA:
-        return desarmar(pr, "há trabalho ou parada")
+        return desarmar(cliente, pr, "há trabalho ou parada")
     if pergunta := laco.pergunta(dados):
-        desarmar(pr, "espera decisão")
+        desarmar(cliente, pr, "espera decisão")
         return paradas.parar(paradas.Alvo(cliente, numero, head, exigir), pergunta, paradas.PESSOA)
     concluir(cliente, pr, dados, acao)
 
@@ -302,7 +309,7 @@ def destino_da_falha(alvo):
 
 def bloquear(cliente, pr, motivo, acao):
     alvo = paradas.Alvo(cliente, pr["number"], pr["head"]["sha"], exigir)
-    desarmar(pr, motivo)
+    desarmar(cliente, pr, motivo)
     if acao == "retomar":
         return avisar(cliente, pr, motivo)
     return paradas.parar(alvo, motivo, gravado=True)
@@ -315,11 +322,11 @@ def concluir(cliente, pr, dados, acao):
     if isinstance(pedido, travas.Bloqueio):
         return bloquear(cliente, pr, pedido.motivo, acao)
     if isinstance(pedido, paradas.Aviso):
-        desarmar(pr, pedido.motivo)
+        desarmar(cliente, pr, pedido.motivo)
         paradas.comentar(alvo, pedido)
         return pedido.gravado and estado.na_pr(exigir, pr, pedido.etiqueta, motivo=pedido.motivo)
     if pedido != "mesclar":
-        desarmar(pr, "falta uma trava neste head")
+        desarmar(cliente, pr, "falta uma trava neste head")
     if pedido == "agent:review" and not segunda and espera_merge_puro(pr, dados, acao):
         return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
     encaminhar(cliente, pr, alvo, Decisao(pedido, dados, acao, segunda))
@@ -366,11 +373,7 @@ def confirma_mescla(cliente, pr, dados):
 
 def mesmo_parecer(cliente, numero, dados):
     registros = corpos_em_ordem(cliente.todas(f"issues/{numero}/comments") + cliente.todas(f"pulls/{numero}/reviews"))
-    return assinatura(registros) == assinatura(dados["registros"])
-
-
-def assinatura(registros):
-    return [(r, r.quando, getattr(r, "revisao_do_dono", None), getattr(r, "commit_id", "")) for r in registros]
+    return laco.assinatura(registros) == laco.assinatura(dados["registros"])
 
 
 def desistir(numero, motivo):
@@ -391,7 +394,7 @@ def pedir_mescla(cliente, numero, dados):
             raise
         atual = cliente.pedir("GET", f"pulls/{numero}")
         if not confirma_mescla(cliente, atual, dados):
-            desarmar(atual, "a PR ou o parecer mudou depois da recusa do auto-merge")
+            desarmar(cliente, atual, "a PR ou o parecer mudou depois da recusa do auto-merge")
             return False
         exigir("pr", "merge", str(numero), "--merge", "--match-head-commit", head)
     return True
@@ -400,7 +403,7 @@ def pedir_mescla(cliente, numero, dados):
 def armar(cliente, pr, dados):
     numero, head = pr["number"], dados["head"]
     if not confirma_mescla(cliente, pr, dados):
-        return desarmar(pr, "a PR ou o parecer mudou ou faltam checks verdes")
+        return desarmar(cliente, pr, "a PR ou o parecer mudou ou faltam checks verdes")
     if pr["auto_merge"]:
         return
     if not pedir_mescla(cliente, numero, dados):
@@ -431,7 +434,7 @@ def publicar(cliente, pr, pedido, dados):
         or (atual.get("body") or "") != dados["corpo"]
     ):
         if pedido == "mesclar" and atual["head"]["sha"] == head:
-            return desarmar(atual, "a PR mudou durante a decisão")
+            return desarmar(cliente, atual, "a PR mudou durante a decisão")
         return print(f"#{numero}: a PR mudou durante a decisão")
     if pedido == "mesclar":
         armar(cliente, atual, dados)
@@ -479,7 +482,7 @@ def main(env):
     if acao == "synchronize":
         pr = cliente.pedir("GET", f"pulls/{env['PR']}")
         if pr["head"]["sha"] == env["HEAD_SHA"] and merge_puro(pr, env["ANTES"]):
-            desarmar(pr, "merge puro da main; falta conferir o parecer anterior")
+            desarmar(cliente, pr, "merge puro da main; falta conferir o parecer anterior")
             if clean_anterior(cliente, env):
                 return print(f"#{pr['number']}: aguarda CLEAN do novo head sem gastar revisão")
     automatico(cliente, env["PR"], acao if env["LIGADA"] == "true" else "desligado", env["HEAD_SHA"])

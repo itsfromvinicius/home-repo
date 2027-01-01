@@ -22,11 +22,29 @@ class Registro(unittest.TestCase):
         )
 
     def test_baixa_so_o_job_com_passo_vermelho(self):
-        jobs = [dict(id=1, steps=[PASSO | {"conclusion": "success"}]), dict(id=2, steps=[PASSO])]
+        jobs = [
+            dict(id=1, name="a", status="completed", steps=[PASSO | {"conclusion": "success"}]),
+            dict(id=2, name="b", status="completed", steps=[PASSO]),
+            dict(id=3, name="finish", status="in_progress", steps=[PASSO]),
+        ]
         cliente = mock.Mock()
         cliente.pedir.return_value = {"jobs": jobs}
         with mock.patch.object(na_hora, "baixar", lambda c, job: self.assertEqual(2, job) or LOG):
             self.assertIn("RPC failed", na_hora.registro(cliente, 55, 1))
+
+    def test_linha_com_tab_chega_inteira_ao_classificador(self):
+        cliente = mock.Mock()
+        cliente.pedir.return_value = {"jobs": [dict(id=2, name="b", status="completed", steps=[PASSO])]}
+        log = "2027-01-01T00:00:05.0000000Z um\tdois\ttres"
+        with mock.patch.object(na_hora, "baixar", return_value=log):
+            linhas = list(d.linhas_sem_eco_do_script(na_hora.registro(cliente, 55, 1)))
+        self.assertEqual(["um\tdois\ttres"], linhas)
+
+    def test_log_recusado_segue_pelos_nomes_dos_passos(self):
+        cliente = mock.Mock()
+        cliente.pedir.return_value = {"jobs": [dict(id=2, name="b", status="completed", steps=[PASSO])]}
+        with mock.patch.object(na_hora, "baixar", side_effect=OSError("404")), redirect_stdout(io.StringIO()):
+            self.assertEqual("", na_hora.registro(cliente, 55, 1))
 
     def test_a_chave_nao_segue_o_redirecionamento(self):
         cliente = mock.Mock(base="https://api", repositorio="a/b", token="segredo")

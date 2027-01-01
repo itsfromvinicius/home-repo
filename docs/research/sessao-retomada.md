@@ -68,7 +68,7 @@ Não houve como reproduzir aqui. O código e a doc dão duas causas prováveis, 
 - A referência da sessão não vale mais: o `.jsonl` foi apagado, ou o worker caiu antes da primeira mensagem e o arquivo nunca existiu. O painel volta como shell.
 - O Herdr apaga o agente do painel quando "the pane is back at its idle shell prompt" ([`add-herdr-support.mdx`, *Release on exit*](https://raw.githubusercontent.com/herdrdev/herdr/v0.9.5/docs/next/website/src/content/docs/add-herdr-support.mdx)). Entre o shell voltar e o pi subir, `herdr pane get` não diz `pi`.
 
-O vigia lê o `agent` do painel (`worker_view` em [`scripts/crew.py`](../../scripts/crew.py)) e marca `not_pi` quando ele vem diferente de `pi`.
+O vigia lê o `agent` do painel (`vista` em [`scripts/crew_encerrada.py`](../../scripts/crew_encerrada.py)) e marca `not_pi` quando ele vem diferente de `pi`.
 
 ### O report do crew prevalece sobre o da integração?
 

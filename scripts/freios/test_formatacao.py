@@ -16,8 +16,8 @@ MODULOS = RAIZ_PADRAO / "scripts/freios/node_modules"
 TEM = SH and shutil.which("ruff") and (MODULOS / ".bin").is_dir()
 TORTO = "x = {  'a':1 }\n"
 CERTO = 'x = {"a": 1}\n'
-TS_TORTO = "const  a = {b:1}\n"
-TS_CERTO = "const a = { b: 1 };\n"
+TS_TORTO = "export const  a = {b:1}\n"
+TS_CERTO = "export const a = { b: 1 };\n"
 
 
 class Clone:
@@ -168,7 +168,7 @@ class NoCommit(unittest.TestCase):
 
     def test_modelo_html_dentro_do_ts_nao_e_reescrito(self):
         clone = Clone(self)
-        modelo = "export const a = html`<p>x    y</p>`;\nexport const b = css`a{color:red}`;\n"
+        modelo = "export const a = (html) => html`<p>x    y</p>`;\nexport const b = (css) => css`a{color:red}`;\n"
         clone.repo.adicionar("m.ts", modelo)
         codigo, saida = clone.commit()
         self.assertEqual(codigo, 0, saida)

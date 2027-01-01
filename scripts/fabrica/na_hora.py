@@ -30,8 +30,14 @@ def registro(cliente, execucao, vez):
     jobs = cliente.pedir("GET", f"actions/runs/{execucao}/attempts/{vez}/jobs?per_page=100")["jobs"]
     linhas = []
     for job in jobs:
-        if falhos := [passo for passo in job["steps"] if passo["conclusion"] == "failure"]:
-            linhas += dos_passos(baixar(cliente, job["id"]), falhos)
+        falhos = [passo for passo in job["steps"] if passo["conclusion"] == "failure"]
+        if falhos and job["status"] == "completed":
+            try:
+                log = baixar(cliente, job["id"])
+            except OSError as erro:
+                print(f"::warning::sem o log do job {job['id']}: {erro}")
+                continue
+            linhas += (f"{job['name']}\t\t{linha}" for linha in dos_passos(log, falhos))
     return "\n".join(linhas)
 
 
