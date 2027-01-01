@@ -32,7 +32,8 @@ class GitHub:
         self.execucao = dict(id=55, run_attempt=1, head_sha=base, head_branch="main")
         self.execucao |= dict(path=f".github/workflows/{fluxo}", display_title="Implementar issue #7")
         if da_pr:
-            self.execucao["display_title"] = f"agent:implement #7 {base}"
+            etiqueta = "agent:review" if fluxo == "agent-review.yml" else "agent:implement"
+            self.execucao["display_title"] = f"{etiqueta} #7 {base}"
 
     def todas(self, rota):
         return self.comentarios[:] if rota == "issues/7/comments" else []
@@ -157,6 +158,15 @@ class Pergunta(Base):
         self.assertEqual([estado.PESSOA], api.marcas)
         self.assertIn("+on: push", api.comentarios[0]["body"])
 
+    def test_revisao_recusada_pergunta_e_o_sim_atualiza_o_ramo(self):
+        api = self.esperando(fluxo="agent-review.yml", da_pr=True)
+        self.assertEqual([estado.PESSOA], api.marcas)
+        self.assertIn("+on: push", api.comentarios[0]["body"])
+        self.assertEqual(self.base, self.no_remoto("ramo"))
+        self.sim(api)
+        self.assertEqual(self.sha, self.no_remoto("ramo"))
+        self.assertEqual(([], []), (api.marcas, self.corpos))
+
     def test_mesmo_sha_nao_repete_o_comentario(self):
         api = self.esperando()
         api.marcas = [estado.ATIVA]
@@ -164,7 +174,7 @@ class Pergunta(Base):
         self.assertEqual((1, [estado.PESSOA]), (len(api.comentarios), api.marcas))
 
     def test_outro_fluxo_segue_o_caminho_de_antes(self):
-        api = GitHub(self.base, fluxo="agent-review.yml")
+        api = GitHub(self.base, fluxo="agent-update-branch.yml")
         with self.assertRaises(SystemExit):
             self.falhar(api, "desligada")
         self.assertEqual(([], [estado.ATIVA]), (api.comentarios, api.marcas))
@@ -319,6 +329,18 @@ class Bordas(Base):
         for ramo in ("a", "z"):
             api.execucao["head_branch"] = ramo
             with self.subTest(ramo), self.assertRaisesRegex(espera_fluxo.Recusa, "não é a entrega"):
+                espera_fluxo.conferir_execucao(api, pendencia, pr)
+
+    def test_execucao_da_revisao_vale_pelo_titulo_dela_ou_pelo_ramo(self):
+        api = GitHub(self.base, fluxo="agent-review.yml", da_pr=True)
+        pendencia = espera_fluxo.Pendencia(7, self.sha, self.base, "55", {})
+        pr = api.pedir("GET", "pulls/7")
+        espera_fluxo.conferir_execucao(api, pendencia, pr)
+        api.execucao.update(display_title="Título", head_branch="ramo")
+        espera_fluxo.conferir_execucao(api, pendencia, pr)
+        for titulo in (f"agent:implement #7 {self.base}", f"agent:review #8 {self.base}"):
+            api.execucao.update(display_title=titulo, head_branch="main")
+            with self.subTest(titulo), self.assertRaisesRegex(espera_fluxo.Recusa, "não é a entrega"):
                 espera_fluxo.conferir_execucao(api, pendencia, pr)
 
     def test_corpo_vazio_ganha_texto_e_fotos_que_o_gh_recusa_ficam_de_fora(self):

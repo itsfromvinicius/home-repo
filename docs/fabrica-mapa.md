@@ -127,7 +127,7 @@ flowchart TB
   R --> V["review de novo (Opus 5.6) ou implement-pr de novo (Sonnet 5.6)"]:::run
   U --> V
   D -- "decisão do dono" --> N["needs-a-human"]:::dono
-  D -- "o conserto mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
+  D -- "a review ou o implement-pr mudou fluxo que escreve num ramo" --> F["needs-a-human: trabalho guardado, comentário com o diff dos fluxos"]:::dono
   F -- "crew.py sim atualiza o ramo com o mesmo commit" --> V
   D -- "mesma falha de novo, erro da Fábrica ou causa desconhecida" --> X["Ver o quadro 2C"]:::wait
   D -- "limite, impedimento ou o próprio leitor falhou" --> C["agent:blocked: chief"]:::stop
@@ -138,7 +138,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
+A entrega recusada por fluxo não é falha: não gasta diagnóstico, não conta tentativa nem recebe `agent:blocked` (`scripts/fabrica/espera_fluxo.py`). Vale também para os consertos da review; em PR em rascunho, ela segue para `agent:blocked`. O sim vale para o SHA do comentário e só publica; a mescla pede o dela. Artefato vencido, ramo da PR que andou, worker, chefe de frente ou Actions recusam o comando.
 
 ### 2C. Erro novo: investigação e conserto direto
 

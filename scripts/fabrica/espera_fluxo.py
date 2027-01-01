@@ -8,7 +8,8 @@ from typing import NamedTuple
 from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, porteiro, recibo
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
-DA_ISSUE, DA_PR = "agent-implement.yml", "agent-implement-pr.yml"
+DA_ISSUE = "agent-implement.yml"
+DE_PR = {"agent-implement-pr.yml": "agent:implement", "agent-review.yml": "agent:review"}
 COM_ESCRITA = {"OWNER", "MEMBER", "COLLABORATOR"}
 CREDENCIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 MAIOR_DIFF = 50000
@@ -89,7 +90,7 @@ def pergunta(repo, pendencia, mudanca):
 
 
 def perguntar(cliente, escrita, parada, execucao):
-    if fluxo_da(execucao) not in (DA_ISSUE, DA_PR):
+    if fluxo_da(execucao) not in (DA_ISSUE, *DE_PR):
         return False
     repo, numero = cliente.repositorio, parada.numero
     base = parada.head or execucao["head_sha"]
@@ -147,11 +148,14 @@ def conferir_execucao(cliente, pendencia, pr):
     numero = pendencia.numero
     execucao = cliente.pedir("GET", f"actions/runs/{pendencia.execucao}")
     titulo = execucao.get("display_title") or ""
+    fluxo = fluxo_da(execucao)
     if pr:
-        dela = titulo.startswith(f"agent:implement #{numero} ") or execucao.get("head_branch") == pr["head"]["ref"]
+        etiqueta = DE_PR.get(fluxo)
+        pelo_titulo = titulo.startswith(f"{etiqueta} #{numero} ")
+        dela = etiqueta and (pelo_titulo or execucao.get("head_branch") == pr["head"]["ref"])
     else:
-        dela = titulo.endswith(f"#{numero}")
-    if fluxo_da(execucao) != (DA_PR if pr else DA_ISSUE) or not dela:
+        dela = fluxo == DA_ISSUE and titulo.endswith(f"#{numero}")
+    if not dela:
         raise Recusa(f"a execução {pendencia.execucao} não é a entrega de #{numero}")
 
 
