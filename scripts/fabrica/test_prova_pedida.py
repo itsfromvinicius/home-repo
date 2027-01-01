@@ -62,6 +62,9 @@ class Passo(unittest.TestCase):
         self.assertIn("agent:blocked", chamadas)
         self.assertNotIn("--add-label agent:implement", chamadas)
         self.assertIn("a prova deste commit não saiu: o teste passa mesmo sem a mudança", chamadas)
+        dados = {"registros": [recusado("a" * 40, HEAD)], "head": HEAD}
+        motivo = prova_pedida.desistencia(dados, "teto de rodadas da PR atingido")
+        self.assertIn("prove à mão no ramo", passo.paradas.acao_de(motivo))
 
 
 class Protecao(unittest.TestCase):

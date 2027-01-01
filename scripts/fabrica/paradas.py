@@ -54,6 +54,8 @@ FALHA_RESERVADA = Aviso(
 )
 ACOES = {
     "teto de rodadas": "Leia o último parecer e conserte à mão no ramo; o robô não abre outra rodada.",
+    "a prova deste commit não saiu": "Leia a saída da última tentativa, na revisão deste commit, e prove à mão no ramo; "
+    "o robô não tenta de novo.",
     "o registro de revisão diz Exige pessoa": "Leve a pergunta do parecer ao dono e registre a resposta neste commit.",
     "o veredito deste commit": "Peça ao revisor um registro com Veredito CLEAN ou FINDINGS neste commit.",
 }
