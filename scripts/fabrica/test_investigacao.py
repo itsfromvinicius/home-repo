@@ -7,6 +7,7 @@ from scripts.fabrica import destravar, estado, investigacao, laudo, principal_qu
 from scripts.fabrica import diagnostico as d
 from scripts.fabrica.test_destravar import AGORA, HEAD, REDE
 from scripts.fabrica.test_laudo import COMUM, PERGUNTA, RESOLVIDO, Api, Diagnostico
+from scripts.freios.github_api import ErroDoGitHub
 
 CHAVE = "traceback: scripts/fabrica/x.py: KeyError"
 DEFEITO = d.Diagnostico(d.DEFEITO, CHAVE, "KeyError: 'a'")
@@ -33,7 +34,7 @@ class Repo(Api):
     def nova(self, corpo, etiquetas, estado_="open", titulo="t"):
         numero = 100 + len(self.issues)
         labels = [{"name": nome} for nome in etiquetas]
-        self.issues.append(dict(number=numero, body=corpo, labels=labels, state=estado_, title=titulo))
+        self.issues.append(dict(number=numero, body=corpo, labels=labels, state=estado_, title=titulo, comments=0))
         return self.issues[-1]
 
     def com_etiqueta(self, rota):
@@ -67,6 +68,9 @@ class Repo(Api):
             if partes[2] == "labels":
                 self.issues[int(partes[1]) - 100]["labels"] += [{"name": nome} for nome in corpo["labels"]]
             else:
+                if self.recusar and self.recusar in rota:
+                    raise ErroDoGitHub("o GitHub respondeu 502")
+                self.issues[int(partes[1]) - 100]["comments"] += 1
                 self.comentarios.append(dict(corpo, user={"login": recibo.BOT}, numero=int(partes[1])))
             return None
         return super().escrever(metodo, rota, corpo)
@@ -269,8 +273,8 @@ class Formato(Caso):
 
 
 class Principal(Caso):
-    def vigiar(self, achado=NA_MAIN, conclusao="failure"):
-        self.api.runs = [dict(id=90, run_attempt=1, conclusion=conclusao)]
+    def vigiar(self, achado=NA_MAIN, conclusao="failure", execucao=90):
+        self.api.runs = [dict(id=execucao, run_attempt=1, conclusion=conclusao)]
         with mock.patch.object(d, "ler", lambda *a: "lida"), mock.patch.object(d, "diagnosticar", lambda _: achado):
             return principal_quebrada.vigiar(self.contexto())
 
@@ -291,6 +295,36 @@ class Principal(Caso):
         self.api.nova(f"<!-- fabrica:conserto chave={quote(NA_MAIN.chave)} causa=x -->", [investigacao.ETIQUETA])
         self.assertIsNone(self.vigiar())
         self.assertEqual(1, len(self.api.issues))
+
+    def test_parada_aberta_cobre_a_mesma_chave_e_so_ela(self):
+        self.api = Repo()
+        self.assertEqual(100, self.vigiar())
+        for execucao in (89, 91):
+            self.assertIsNone(self.vigiar(execucao=execucao))
+        for teste in ("scripts.test_a.T", "scripts.test_z.T"):
+            outra = NA_MAIN._replace(chave=f"teste-na-principal: {teste}")
+            self.assertIsNotNone(self.vigiar(outra, execucao=92 + len(self.api.issues)))
+
+    def test_parada_que_ficou_sem_recibo_recebe_um_na_proxima_varredura(self):
+        self.api = Repo()
+        self.api.recusar = "100/comments"
+        with self.assertRaises(ErroDoGitHub):
+            self.vigiar()
+        self.api.recusar = ""
+        for _ in range(2):
+            self.assertIsNone(self.vigiar())
+            self.assertEqual(1, len(tentativas.recibos(100, self.api.todas("issues/100/comments"))))
+        self.assertEqual(1, len(self.api.issues))
+        self.api.issues[0].update(state="closed", comments=0)
+        self.assertIsNone(self.vigiar())
+        self.assertEqual(1, len(self.api.comentarios))
+
+    def test_teste_que_quebra_de_novo_depois_do_conserto_chega_ao_chief(self):
+        self.api = Repo()
+        marca = f"<!-- fabrica:conserto chave={quote(NA_MAIN.chave)} causa=x -->"
+        self.api.nova(marca, [investigacao.ETIQUETA], "closed")
+        self.assertEqual(101, self.vigiar())
+        self.assertEqual(100, investigacao.ja_existe(self.api, NA_MAIN.chave))
 
 
 if __name__ == "__main__":

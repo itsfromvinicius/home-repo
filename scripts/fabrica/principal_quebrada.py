@@ -10,12 +10,12 @@ TESTE_NA_MAIN = "teste-na-principal"
 ULTIMA = "actions/workflows/freios.yml/runs?branch=main&event=push&status=completed&per_page=1"
 
 
-def ja_registrada(cliente, execucao, chave):
+def registrada(cliente, execucao, chave):
     for issue in investigacao.com_etiqueta(cliente, ETIQUETA):
         marca = MARCA.fullmatch((issue.get("body") or "").partition("\n")[0].strip())
         if marca and (marca[1] == execucao or (issue["state"] == "open" and unquote(marca[2]) == chave)):
-            return True
-    return False
+            return issue
+    return None
 
 
 def vigiar(contexto):
@@ -27,18 +27,31 @@ def vigiar(contexto):
     achado = d.diagnosticar(d.ler(execucao, vez))
     if not achado.chave.startswith(TESTE_NA_MAIN):
         return None
-    if ja_registrada(cliente, execucao, achado.chave) or investigacao.ja_existe(cliente, achado.chave):
+    if issue := registrada(cliente, execucao, achado.chave):
+        if issue["state"] == "open" and not issue["comments"]:
+            anotar(contexto, issue["number"], achado, f"{execucao}:{vez}")
+        return None
+    if investigacao.ja_existe(cliente, achado.chave, so_abertos=True):
         return None
     return registrar(contexto, achado, f"{execucao}:{vez}")
+
+
+def em_texto(contexto, achado, execucao):
+    url = f"https://github.com/{contexto.cliente.repositorio}/actions/runs/{execucao}"
+    return f"Os freios da main falharam nesta [execução]({url}) (`{achado.chave}`)."
 
 
 def registrar(contexto, achado, identidade):
     execucao = identidade.partition(":")[0]
     marca = f"<!-- fabrica:main-quebrada execucao={execucao} chave={quote(achado.chave)} -->"
-    url = f"https://github.com/{contexto.cliente.repositorio}/actions/runs/{execucao}"
-    texto = f"Os freios da main falharam nesta [execução]({url}) (`{achado.chave}`)."
-    pedido = {"title": "Teste quebrado na main", "body": f"{marca}\n{texto}", "labels": [ETIQUETA, estado.ATIVA]}
+    corpo = f"{marca}\n{em_texto(contexto, achado, execucao)}"
+    pedido = {"title": "Teste quebrado na main", "body": corpo, "labels": [ETIQUETA, estado.ATIVA]}
     numero = contexto.escrita.pedir("POST", "issues", pedido)["number"]
+    anotar(contexto, numero, achado, identidade)
+    return numero
+
+
+def anotar(contexto, numero, achado, identidade):
+    texto = em_texto(contexto, achado, identidade.partition(":")[0])
     parou = tentativas.Tentativa(numero, "", achado._replace(travada=True), identidade)
     destravar.gravar(contexto, parou, f"{texto} Espera o diagnóstico automático.", contexto.agora)
-    return numero

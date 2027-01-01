@@ -49,17 +49,17 @@ def com_etiqueta(cliente, etiqueta):
             return
 
 
-def consertos(cliente):
+def consertos(cliente, *, so_abertos=False):
     achados = []
     for issue in com_etiqueta(cliente, ETIQUETA):
         marca = MARCA.fullmatch((issue.get("body") or "").partition("\n")[0].strip())
-        if marca:
+        if marca and (issue["state"] == "open" or not so_abertos):
             achados.append((issue["number"], unquote(marca[1]), marca[2], issue["title"]))
     return achados
 
 
-def ja_existe(cliente, chave, causa=""):
-    for numero, dela, outra, _ in consertos(cliente):
+def ja_existe(cliente, chave, causa="", *, so_abertos=False):
+    for numero, dela, outra, _ in consertos(cliente, so_abertos=so_abertos):
         if (mecanica(chave) and dela == chave) or (causa and outra == causa):
             return numero
     return None
@@ -73,7 +73,7 @@ def lista(cliente):
 def caso(achado):
     return (
         f"Modo: investigar\nCausa lida pelo código: {achado.causa}\nChave: {achado.chave}\n"
-        f"Linha: {achado.evidencia}\nSegunda vez da mesma falha: {'sim' if achado.travada else 'não'}\n"
+        f"Segunda vez da mesma falha: {'sim' if achado.travada else 'não'}\n"
     )
 
 
