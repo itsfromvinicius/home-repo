@@ -28,8 +28,8 @@ class Marca(unittest.TestCase):
     def test_rotular_cria_a_etiqueta_antes_de_por(self):
         gh = MagicMock()
         aviso.rotular(gh, 7)
-        self.assertEqual(gh.call_args_list[0].args[:3], ("label", "create", "agent:conflito"))
-        self.assertEqual(edicoes(gh), [("7", "--add-label", "agent:conflito")])
+        self.assertEqual(gh.call_args_list[0].args[:3], ("label", "create", "agent:update-branch"))
+        self.assertEqual(edicoes(gh), [("7", "--add-label", "agent:update-branch")])
 
     def test_falha_marca_e_comenta_salvo_decisao_do_dono(self):
         for nomes, esperado in ((("agent:in-progress",), True), (("needs-a-human",), False)):
@@ -42,52 +42,43 @@ class Marca(unittest.TestCase):
 
     def test_falha_ao_marcar_nao_solta_a_reserva(self):
         gh = MagicMock(side_effect=RuntimeError("o GitHub recusou"))
-        alvo = alvo_com(gh)
         with self.assertRaises(RuntimeError):
-            aviso.marcar_falha(alvo, marcada("agent:in-progress"), "recibo")
-        self.assertEqual(edicoes(gh), [])
+            aviso.marcar_falha(alvo_com(gh), marcada("agent:in-progress"), "recibo")
+        self.assertNotIn("--remove-label", [edicao[1] for edicao in edicoes(gh)])
 
-    def test_falha_devolve_so_o_bloqueio_que_esta_tentativa_tirou(self):
-        tomou, tirou = ("labeled", "agent:in-progress"), ("unlabeled", "agent:blocked")
-        casos = (((tomou, tirou), True), ((tomou, tirou, tomou), False), ((tomou,), False), ((), False))
-        for eventos, volta in casos:
-            with self.subTest(eventos=eventos), patch.object(aviso.paradas, "comentar") as comentar:
-                gh = MagicMock()
-                aviso.marcar_falha(alvo_com(gh, *eventos), marcada("agent:in-progress"), "recibo")
-                postas = [e[2] for e in edicoes(gh) if e[1] == "--add-label"]
-                self.assertEqual(postas, ["agent:conflito"] + ["agent:blocked"] * volta)
-                self.assertEqual(edicoes(gh)[-1], ("7", "--remove-label", "agent:in-progress"))
-                self.assertEqual(comentar.call_args.args[1].libera == "", volta)
-
-    def test_troca_de_outra_etiqueta_nao_muda_quem_tirou_o_bloqueio(self):
-        tomou, tirou = ("labeled", "agent:in-progress"), ("unlabeled", "agent:blocked")
-        outras = [(evento, nome) for evento in ("labeled", "unlabeled") for nome in ("aaa", "zelo")]
-        for outra in outras:
-            for eventos, volta in (((tomou, tirou, outra), True), ((tomou, outra), False)):
-                with self.subTest(eventos=eventos):
-                    self.assertEqual(aviso.estava_bloqueada(alvo_com(MagicMock(), *eventos)), volta)
-
-    def test_etiqueta_vizinha_nao_vale_como_marca_nem_decisao(self):
-        for nome in ("agent:blocked", "zelo"):
-            with self.subTest(nome=nome), patch.object(aviso.paradas, "comentar") as comentar:
-                self.assertIsNone(aviso.resolvido(marcada(nome), {"mergeStateStatus": "CLEAN"}))
-                aviso.marcar_falha(alvo_com(MagicMock()), marcada(nome), "recibo")
-                comentar.assert_called_once()
+    def test_falha_troca_resolvendo_por_bloqueio_com_motivo(self):
+        gh = MagicMock()
+        with patch.object(aviso.paradas, "comentar") as comentar:
+            aviso.marcar_falha(alvo_com(gh), marcada("agent:update-branch", "agent:in-progress"), "recibo")
+        esperado = [("--remove-label", "agent:update-branch"), ("--add-label", "agent:blocked")]
+        esperado.append(("--remove-label", "agent:in-progress"))
+        self.assertEqual([edicao[1:] for edicao in edicoes(gh)], esperado)
+        comentar.assert_called_once()
 
     def test_so_solta_a_marca_sem_conflito_confirmado(self):
         casos = (
-            (("agent:conflito",), "CLEAN", True),
-            (("agent:conflito",), "DIRTY", False),
-            (("agent:conflito",), "UNKNOWN", False),
+            (("agent:update-branch",), "CLEAN", True),
+            (("agent:update-branch",), "DIRTY", False),
+            (("agent:update-branch",), "UNKNOWN", False),
             (("outra",), "CLEAN", False),
+            (("zelo",), "CLEAN", False),
         )
         for nomes, estado, sai in casos:
             with self.subTest(nomes=nomes, estado=estado):
                 gh, detalhe = MagicMock(), {"mergeStateStatus": estado}
                 plano = dict(numero=7, novo=None, manual=aviso.RESOLVIDO) if sai else None
                 self.assertEqual(aviso.resolvido(marcada(*nomes), detalhe), plano)
-                aviso.desmarcar(gh, marcada(*nomes), detalhe)
-                self.assertEqual(edicoes(gh), [("7", "--remove-label", "agent:conflito")] if sai else [])
+                cliente = MagicMock(ler=MagicMock(return_value=(marcada(*nomes), detalhe)))
+                aviso.so_etiqueta(gh, cliente, dict(numero=7, manual=aviso.RESOLVIDO))
+                self.assertEqual(edicoes(gh), [("7", "--remove-label", "agent:update-branch")] if sai else [])
+
+    def test_pede_a_atualizacao_uma_vez_so(self):
+        for nomes, pede in (((), True), (("agent:update-branch",), False)):
+            with self.subTest(nomes=nomes):
+                gh = MagicMock()
+                cliente = MagicMock(ler=MagicMock(return_value=(marcada(*nomes), {})))
+                aviso.so_etiqueta(gh, cliente, dict(numero=7, manual=aviso.PEDIR))
+                self.assertEqual(edicoes(gh), [("7", "--add-label", "agent:update-branch")] if pede else [])
 
     def test_so_o_conflito_que_pede_agente_vira_aviso_no_modo_limpas(self):
         for novo, manual, esperado in ((False, False, "limpas"), ("sha", False, False), (False, True, True)):
@@ -99,7 +90,9 @@ class Marca(unittest.TestCase):
         for causa, recibo, motivo in casos:
             with self.subTest(causa=causa):
                 gh, api = MagicMock(), MagicMock(side_effect=lambda *a: {"login": "p"} if a == ("user",) else [[]])
-                aviso.avisar(api, gh, "dono/projeto", dict(numero=7, head="abc", manual=causa))
+                cliente = MagicMock(repo="dono/projeto", ler=MagicMock(return_value=(marcada(), {})))
+                aviso.avisar(api, cliente, gh, dict(numero=7, head="abc", manual=causa))
+                self.assertIn(("7", "--add-label", "agent:blocked"), edicoes(gh))
                 corpo = gh.call_args.args[-1]
                 self.assertEqual(corpo.splitlines()[0], f"<!-- agent:update-branch {recibo} abc -->")
                 self.assertIn(motivo, corpo)
@@ -210,21 +203,16 @@ class Marca(unittest.TestCase):
             with patch.dict(os.environ, OUTPUT_DIR=pasta):
                 self.assertEqual(aviso.causa_registrada(), "Motivo não reconhecido; veja a execução")
 
-    def test_espera_so_dispensa_a_marca_que_ja_existe(self):
-        for nome in ("agent:blocked", "zelo"):
-            with self.subTest(nome=nome):
-                self.assertEqual(aviso.na_espera(marcada(nome))["manual"], aviso.MARCAR)
-
     def test_so_o_conflito_marcado_e_vivo_segura_o_laco(self):
         casos = (
-            (("agent:conflito",), False, "freios.yml", True),
-            (("agent:conflito",), None, "freios.yml", True),
-            (("agent:conflito",), True, "freios.yml", False),
-            (("agent:conflito",), False, "falha", False),
-            (("agent:conflito",), False, "agenda", True),
-            (("agent:conflito",), False, "synchronize", True),
-            (("agent:conflito", "agent:blocked"), False, "freios.yml", False),
-            (("agent:conflito", "needs-a-human"), False, "freios.yml", False),
+            (("agent:update-branch",), False, "freios.yml", True),
+            (("agent:update-branch",), None, "freios.yml", True),
+            (("agent:update-branch",), True, "freios.yml", False),
+            (("agent:update-branch",), False, "falha", False),
+            (("agent:update-branch",), False, "agenda", True),
+            (("agent:update-branch",), False, "synchronize", True),
+            (("agent:update-branch", "agent:blocked"), False, "freios.yml", False),
+            (("agent:update-branch", "needs-a-human"), False, "freios.yml", False),
             (("aaa",), False, "freios.yml", False),
             (("zelo",), False, "freios.yml", False),
             ((), True, "sem-escrita", True),
@@ -262,11 +250,6 @@ class Marca(unittest.TestCase):
         textos = [c.args[-1] for c in gh.call_args_list if c.args[:2] == ("pr", "comment")]
         self.assertEqual(len(textos), 1)
         self.assertRegex(textos[0], "Parada · .* · falha ao atualizar o ramo$")
-
-    def test_bloqueio_posto_durante_a_tentativa_pede_o_chief(self):
-        with patch.object(aviso.paradas, "comentar") as comentar:
-            aviso.marcar_falha(alvo_com(MagicMock()), marcada("agent:blocked"), "recibo")
-        self.assertEqual(comentar.call_args.args[1].libera, "")
 
 
 if __name__ == "__main__":

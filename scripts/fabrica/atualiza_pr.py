@@ -11,11 +11,11 @@ from scripts.fabrica import atualiza_aviso, espera_sim, estado, paradas
 from scripts.fabrica.agente import PERMISSOES
 from scripts.fabrica.atualiza_espera import OCUPADA, TRAVADA, etiquetas, impedimento, ler_com_calma, novo_folego
 from scripts.fabrica.entrega import limpar_texto
-from scripts.fabrica.porteiro import da_pr
+from scripts.fabrica.porteiro import RAMO, da_pr
 from scripts.freios.github_api import Cliente, corpos_em_ordem
 from scripts.freios.registro_da_pr import falta_da_revisao
 
-ROTULO = "agent:update-branch"
+ROTULO = atualiza_aviso.ROTULO
 BOT = "github-actions[bot]"
 CAMPOS = "number,headRefOid,mergeStateStatus,reviewDecision"
 
@@ -83,16 +83,6 @@ class GitHub:
             "workflow", "run", "agent-update-branch.yml", "--repo", self.repo, "--ref", self.ramo, "-f", f"pr={numero}"
         )
 
-    def pedido_por_etiqueta(self, numero):
-        rota = f"{self.raiz}/issues/{numero}/events?per_page=100"
-        paginas = api("--paginate", "--slurp", rota)
-        for pagina in reversed(paginas):
-            for evento in reversed(pagina):
-                if evento.get("event") in {"labeled", "unlabeled"} and evento.get("label", {}).get("name") == ROTULO:
-                    pessoa = (evento.get("actor") or {}).get("login")
-                    return evento["event"] == "labeled" and bool(pessoa) and self.autorizar(pessoa)
-        return False
-
     def autorizar(self, pessoa):
         dados = api(f"{self.raiz}/collaborators/{pessoa}/permission")
         return dados["permission"] in PERMISSOES
@@ -130,8 +120,9 @@ def planejar_merge(cliente, pr, detalhe, momento):
         return pular(numero, motivo)
     head = pr["head"]["sha"]
     cliente.tomar(numero, head)
-    if ROTULO not in etiquetas(pr) and arvore.recente(head, agora):
-        return pular(numero, "o último commit do ramo tem menos de 30 minutos") or atualiza_aviso.na_espera(pr)
+    sem_espera = ROTULO in etiquetas(pr) or RAMO.fullmatch(pr["head"]["ref"])
+    if not sem_espera and arvore.recente(head, agora):
+        return pular(numero, "o último commit do ramo tem menos de 30 minutos")
     novo, manual = arvore.prever(head, base)
     if novo is None:
         return pular(numero, "o ramo já contém a principal")
@@ -188,9 +179,12 @@ def aplicar_um(cliente, plano, token):
         return atualiza_aviso.so_etiqueta(gh, cliente, plano)
     if plano["manual"]:
         if plano_atual(cliente, plano):
-            atualiza_aviso.avisar(api, gh, cliente.repo, plano)
+            atualiza_aviso.avisar(api, cliente, gh, plano)
         return False
-    if not plano["novo"] or not (detalhe := plano_atual(cliente, plano)):
+    if plano["novo"] is None or not (detalhe := plano_atual(cliente, plano)):
+        return False
+    if not plano["novo"]:
+        atualiza_aviso.so_etiqueta(gh, cliente, plano | {"manual": atualiza_aviso.PEDIR})
         return False
     if detalhe["reviewDecision"] == "APPROVED":
         pular(plano["numero"], "o merge limpo invalidaria uma aprovação do GitHub")
@@ -222,14 +216,7 @@ def selecionar(cliente, numero, pedido, conflitos=True):
     pr, detalhe = cliente.ler(numero)
     if motivo := impedimento(pr, detalhe, cliente.ramo, cliente.repo):
         return pular(numero, motivo)
-    plano = preparar_etiquetada(cliente, pr, detalhe, conflitos)
-    if plano and ROTULO in etiquetas(pr):
-        try:
-            if cliente.pedido_por_etiqueta(numero):
-                saida(consumir="true")
-        except subprocess.CalledProcessError:
-            print(f"::warning::#{numero} seguiu pela atualização normal, sem consumir a etiqueta")
-    return plano
+    return preparar_etiquetada(cliente, pr, detalhe, conflitos)
 
 
 def iniciar(cliente, numero, head):
@@ -239,6 +226,7 @@ def iniciar(cliente, numero, head):
     if pr.get("auto_merge"):
         gh("pr", "merge", str(numero), "--disable-auto")
     estado.reservar_conflito(gh, pr, detalhe.get("espera_sim"))
+    atualiza_aviso.retirar(gh, pr)
 
 
 def preparar_etiquetada(cliente, pr, detalhe, conflitos):

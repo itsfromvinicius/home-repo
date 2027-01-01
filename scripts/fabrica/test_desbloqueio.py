@@ -92,7 +92,7 @@ class Desbloqueio(unittest.TestCase):
     def test_conflito_marcado_nao_ganha_pedido(self):
         for mergeavel, pede in ((False, False), (None, False), (True, True)):
             with self.subTest(mergeavel=mergeavel):
-                self.api.pr.update(labels=[dict(name="agent:conflito")], mergeable=mergeavel)
+                self.api.pr.update(labels=[dict(name="agent:update-branch")], mergeable=mergeavel)
                 self.api.revisoes = []
                 self.assertEqual("agent:review" in self.rodar("freios.yml"), pede)
 
@@ -336,9 +336,8 @@ class Desbloqueio(unittest.TestCase):
         with patch.object(atualiza_pr, "Cliente", return_value=self.api), patch.object(atualiza_pr, "gh") as gh:
             self.api.rotular("agent:in-progress")
             atualiza_pr.bloquear(12, HEAD, VELHO)
-            gh.assert_any_call("pr", "edit", "12", "--add-label", "agent:conflito")
+            gh.assert_any_call("pr", "edit", "12", "--add-label", paradas.BLOQUEIO)
             gh.assert_any_call("pr", "edit", "12", "--remove-label", "agent:in-progress")
-            self.assertNotIn(paradas.BLOQUEIO, [v for c in gh.call_args_list for v in c.args])
             self.api.rotular(paradas.BLOQUEIO)
         self.api.pr["mergeable"] = False
         self.rodar()
@@ -346,7 +345,7 @@ class Desbloqueio(unittest.TestCase):
         self.assertIn(atualiza_pr.marca(HEAD, VELHO), self.api.comentarios[0]["body"])
         self.conferir("conflito", "chief")
 
-    def test_conflito_resolvido_depois_da_falha_pede_revisao_sozinho(self):
+    def test_depois_da_falha_a_pr_bloqueada_espera_o_chief(self):
         self.api.revisoes = []
         self.api.rotular("agent:in-progress")
 
@@ -360,14 +359,14 @@ class Desbloqueio(unittest.TestCase):
             atualiza_pr.bloquear(12, HEAD, VELHO)
         self.assertIn("O que libera: o fim do conflito", self.api.comentarios[0]["body"])
         self.assertNotIn("CLEAN", self.api.comentarios[0]["body"])
-        self.assertIn("agent:review", self.rodar("synchronize"))
+        self.assertNotIn("agent:review", self.rodar("synchronize"))
 
     def test_so_a_saida_do_conflito_pede_a_primeira_revisao_sem_push(self):
         self.api.pr["labels"] = []
         self.api.eventos.clear()
         self.api.revisoes = []
         with patch.object(passo, "Cliente", return_value=self.api):
-            for nome, pedidos in (("outra", 0), ("agent:in-progress", 0), ("agent:conflito", 1)):
+            for nome, pedidos in (("outra", 0), ("agent:in-progress", 0), ("agent:update-branch", 1)):
                 with self.subTest(nome=nome):
                     passo.main(dict(ACAO="unlabeled", ETIQUETA=nome, PR=12, HEAD_SHA=HEAD, LIGADA="true"))
                     self.assertEqual(self.gh.call_count, pedidos)

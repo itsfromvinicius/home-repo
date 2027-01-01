@@ -43,9 +43,6 @@ class GitLocal:
     def autorizar(self, pessoa):
         return pessoa == "mantenedor"
 
-    def pedido_por_etiqueta(self, numero):
-        return self.prs[numero].get("etiqueta_autorizada", False)
-
     def despachar(self, numero):
         return pr.GitHub(self.repo, self.ramo).despachar(numero)
 
@@ -115,8 +112,9 @@ class AtualizaLocal(unittest.TestCase):
 
     def rodada(self):
         fila = pr.preparar(self.cliente, AGORA)
+        enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
         pr.despachar_conflitos(self.cliente, fila)
-        return pr.aplicar(self.cliente, fila, "credencial-sintetica")
+        return enviados
 
     def remoto(self, numero):
         return arvore.remoto(self.url, f"ramo-{numero}")
