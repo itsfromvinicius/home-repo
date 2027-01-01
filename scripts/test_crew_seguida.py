@@ -1,0 +1,176 @@
+import argparse
+import json
+import types
+import unittest
+
+from scripts.test_crew_decisoes import DecisoesCase, ha
+
+PR = "dono/projeto#12"
+LINK = "https://github.com/dono/projeto/pull/12"
+MERGE = "a" * 40
+
+
+class SeguidaCase(DecisoesCase):
+    def setUp(self):
+        super().setUp()
+        self.s = self.crew.module("crew_seguida")
+        self.pr = dict(state="OPEN", mergeCommit=None)
+        self.leituras = []
+        self.crew.module("crew_mesclar").gh = self.gh
+
+    def gh(self, ficha, acao, *opcoes, **_):
+        self.leituras.append((ficha["slug"], ficha["numero"]))
+        falhou = self.pr is None
+        return types.SimpleNamespace(
+            returncode=int(falhou), stdout="" if falhou else json.dumps(self.pr), stderr="sem rede"
+        )
+
+    def mesclada(self):
+        self.pr = dict(state="MERGED", mergeCommit=dict(oid=MERGE))
+
+    def seguir(self, ident, pr=PR, opcao=None):
+        parser = argparse.ArgumentParser()
+        parser.add_argument("id", nargs="?")
+        parser.add_argument("--servir", action="store_true")
+        self.d.argumentos_do_comando(parser)
+        args = [ident, "--seguida"] + (["--pr", pr] if pr else []) + (["--opcao", opcao] if opcao else [])
+        return self.d.comando(parser.parse_args(args))
+
+    def registro(self, ident):
+        return self.crew.decisions()[ident].get("seguida")
+
+    def aviso(self, ident, **pedido):
+        self.responder(ident, **pedido)
+        self.passar(ident)
+        return self.told_chief()[-1]
+
+
+class Registro(SeguidaCase):
+    def test_guarda_a_opcao_recomendada_a_pr_e_o_commit_de_merge(self):
+        ident = self.perguntar()
+        self.mesclada()
+        self.seguir(ident)
+        self.assertEqual(self.registro(ident), dict(opcao="Sim", pr=LINK, merge=MERGE))
+        self.assertEqual(self.crew.decisions()[ident]["status"], "open")
+        self.assertEqual(self.leituras, [("dono/projeto", 12)])
+
+    def test_aceita_o_link_da_pr_outra_opcao_e_pergunta_sem_slide(self):
+        ident = self.perguntar()
+        self.seguir(ident, pr=LINK, opcao="Não")
+        self.assertEqual(self.registro(ident), dict(opcao="Não", pr=LINK, merge=None))
+        solta = self.ask("faço?", para="dono")["id"]
+        self.seguir(solta)
+        self.assertEqual(self.registro(solta)["opcao"], self.d.RECOMENDADO)
+
+    def test_o_commit_entra_quando_a_pr_e_mesclada_depois(self):
+        ident = self.perguntar()
+        self.seguir(ident)
+        self.d.rodada()
+        self.assertIsNone(self.registro(ident)["merge"])
+        self.mesclada()
+        self.d.rodada()
+        self.assertIsNone(self.registro(ident)["merge"])
+        self.s.LIDAS.clear()
+        self.d.rodada()
+        self.assertEqual(self.registro(ident)["merge"], MERGE)
+
+    def test_recusa_o_que_nao_se_segue_sem_resposta(self):
+        aprovacao = self.perguntar(
+            "publico?",
+            tipo="publicar",
+            efeito="o post",
+            opcoes=[dict(nome="Sim", aprova=True), dict(nome="Não", nada=True)],
+        )
+        respondida = self.perguntar()
+        self.responder(respondida, opcao="Sim")
+        aberta = self.perguntar("outra?")
+        casos = [
+            (aprovacao, {}, "aprovação"),
+            (respondida, {}, "já foi respondida"),
+            (aberta, dict(opcao="Talvez"), "não existe"),
+            (aberta, dict(pr=None), "--pr"),
+            (aberta, dict(pr="12"), "--pr"),
+            (None, {}, "diga qual"),
+        ]
+        for ident, extra, erro in casos:
+            with self.subTest(erro=erro), self.assertRaisesRegex(self.crew.Fail, erro):
+                self.seguir(ident or "", **extra)
+        self.assertEqual([self.registro(i) for i in (aprovacao, respondida, aberta)], [None] * 3)
+
+
+class Resposta(SeguidaCase):
+    def seguida(self, mesclada=True):
+        ident = self.perguntar()
+        if mesclada:
+            self.mesclada()
+        self.seguir(ident)
+        return ident
+
+    def test_resposta_diferente_localiza_a_entrega_e_deixa_escolher(self):
+        aviso = self.aviso(self.seguida(), opcao="Não")
+        for trecho in ("DIFERENTE", "«Sim»", LINK, MERGE, "git revert -m 1 " + MERGE, "trocar"):
+            self.assertIn(trecho, aviso)
+
+    def test_sem_merge_registrado_o_aviso_le_a_pr_na_hora(self):
+        ident = self.seguida(mesclada=False)
+        self.mesclada()
+        self.assertIn(MERGE, self.aviso(ident, opcao="Não"))
+        self.assertEqual(self.registro(ident)["merge"], MERGE)
+
+    def test_pr_ainda_aberta_se_refaz_no_ramo(self):
+        aviso = self.aviso(self.seguida(mesclada=False), opcao="Não")
+        self.assertIn("ainda sem merge", aviso)
+        self.assertNotIn("git revert", aviso)
+
+    def test_github_mudo_nao_afirma_que_falta_o_merge(self):
+        ident = self.seguida(mesclada=False)
+        self.pr = None
+        aviso = self.aviso(ident, opcao="Não")
+        self.assertIn("não consegui ler a PR", aviso)
+        self.assertIn(LINK, aviso)
+        self.assertNotIn("ainda sem merge", aviso)
+
+    def test_a_mesma_opcao_nao_pede_troca_e_texto_solto_pede_conferencia(self):
+        igual = self.aviso(self.seguida(), opcao="Sim")
+        self.assertIn("nada a trocar", igual)
+        self.assertNotIn("git revert", igual)
+        com_texto = self.aviso(self.seguida(), opcao="Sim", texto="mas em azul")
+        self.assertIn("acrescentou", com_texto)
+        self.assertNotIn("nada a trocar", com_texto)
+        solto = self.aviso(self.seguida(), texto="prefiro outra coisa")
+        self.assertIn("confira se diverge", solto)
+        self.assertIn(MERGE, solto)
+
+    def test_decisao_comum_nao_ganha_recado_de_entrega(self):
+        aviso = self.aviso(self.perguntar(), opcao="Não")
+        self.assertNotIn("seguida", aviso)
+        self.assertEqual(self.leituras, [])
+
+    def test_resposta_anotada_pelo_chief_devolve_a_entrega(self):
+        ident = self.seguida()
+        volta = self.crew.cmd_answer(types.SimpleNamespace(id=ident, answer="não"))
+        self.assertIn(MERGE, volta["seguida"])
+        comum = self.perguntar()
+        self.assertNotIn("seguida", self.crew.cmd_answer(types.SimpleNamespace(id=comum, answer="não")))
+
+
+class Espera(SeguidaCase):
+    def test_continua_na_lista_depois_que_o_worker_fecha_e_envelhece(self):
+        ident, comum = self.perguntar(), self.perguntar("outra?")
+        self.seguir(ident)
+        self.crew.module("crew_prazos")
+        for d in (ident, comum):
+            self.mudar(d, at=ha(8 * 86400))
+        self.assertEqual(self.faltam(), [ident])
+
+    def test_nao_prende_o_fechamento_do_worker(self):
+        prazos, meta = self.crew.module("crew_prazos"), self.crew.read_meta("t-job")
+        ident = self.perguntar()
+        with self.assertRaisesRegex(self.crew.Fail, ident):
+            prazos.recusar_fechar(meta)
+        self.seguir(ident)
+        prazos.recusar_fechar(meta)
+
+
+if __name__ == "__main__":
+    unittest.main()

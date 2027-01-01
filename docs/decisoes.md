@@ -31,6 +31,16 @@ Com `tipo`, só a opção `nada` vale com um toque; as outras pedem o segundo, n
 
 Tudo que aparece na tela vai entre aspas, até número. O comando recusa o que foge disso e diz o motivo. Arquivos são copiados para `state/crew/_decisoes/midia`.
 
+## Seguida sem resposta
+
+Quem segue uma opção antes de o dono responder registra na própria Decisão o que fez:
+
+`python scripts/crew.py decisoes D12 --seguida --pr home-repo#34`
+
+Fica em `seguida`: a `opcao` (a recomendada, ou a de `--opcao`), o link da `pr` e o `merge`. Sem merge ainda, o servidor da página confere a PR de 5 em 5 minutos e completa. Decisão com `tipo` não se segue: espera o dono. O registro não autoriza seguir nem reverte nada.
+
+A Decisão continua aberta na página, mesmo com o Worker fechado ou com mais de 7 dias. Quando a resposta chega, o aviso ao chief (ou a saída do `crew.py answer`) traz a PR e o commit de merge; se ela for diferente, o chief escolhe entre reverter e trocar por uma entrega nova.
+
 ## Marcar várias
 
 Um toque responde na hora. "Marcar várias" troca o toque por marcação: com duas ou mais marcadas, "Enviar" abre a observação (opcional) e manda uma resposta só. Enquanto marca, "Escrever" some, porque mandaria só o texto. O registro guarda os nomes em `marcadas` e o que ele escreveu em `observacao`. Não aparece em pergunta com `tipo` (gasto, publicar, merge, sem volta) nem em "Fazer o recomendado", e o servidor recusa. Com `pagina` aberta a tela só mostra "Abrir"; fechada a página, as opções voltam e podem ser marcadas.
