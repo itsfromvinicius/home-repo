@@ -18,7 +18,10 @@ Vêm dos workflows do dono. Nascem desligados: sem a variável `FABRICA_AGENTES`
 
 | Etiqueta | O que dispara | O que sai |
 |---|---|---|
-| `agent:explore` na issue | `agent-explore.yml` faz triagem | pesquisa, [etapa](#etapa-pedida), implementação, pergunta ou duplicata |
+| `agent:triage` na issue | reproduz o erro | implementação, pessoa ou bloqueio |
+| `agent:explore` na issue | avalia ideia | tamanho e caminho |
+| `agent:prototype` na issue | protótipo | HTML para escolher |
+| `agent:benchmark` na issue | mede | protocolo, dados e limites |
 | `agent:research` na issue | `agent-research.yml` investiga | evidência e limites em `etapa/N` |
 | `agent:implement` na issue | `agent-implement.yml`, depois do porteiro e da fila | PR pronta; a abertura pede `agent:review`; sem vaga ou com dependência aberta fica `agent:queued` |
 | `agent:review` na PR | `agent-review.yml`, outra execução | parecer e comentários nas linhas, ou reaproveita o CLEAN válido do commit |
@@ -66,9 +69,7 @@ Veja também a [simulação da seleção por dependências](agents/selecao-por-d
 
 ## Etapa pedida
 
-Use `agent:research` para pesquisar sem implementar. Para triagem, medir ou prototipar, use `agent:explore`. Mock e entrevista só esperam o dono se dependerem de resposta. A [pesquisa por pedido](fabrica-pesquisa.md) descarta fotos da etapa e isola recusas. O publicador salva sem executar em `etapa/<issue>`, fora da principal. Veja `ETAPA.md` e abra `prototipo.html` em cópia local.
-
-A issue recebe o link e **Aprendizado:** “nenhuma” se nada mudar. Produto: pergunte ao dono (`needs-a-human`). Conclusão técnica clara: o criador do ramo abre um só pedido pelo fluxo usual, citando a issue inicial e o ramo. Estudo fora de docs.
+Use a [etiqueta da etapa](fabrica-pesquisa.md) que corresponde ao tipo do ticket. Pesquisa e medição entregam `ETAPA.md`; protótipo entrega `prototipo.html`. O publicador salva sem executar em `etapa/<issue>`, fora da principal. A issue recebe o link. Pesquisa e medição de mapa registram a resposta antes de fechar. Protótipo espera a escolha do dono. Estudo fora de docs.
 
 Ramo já criado ou falha depois? Confira comentário e pedido antes de repetir. Não apague o ramo. Se o GitHub confirmar o ramo exato após falha, só essa issue recebe `agent:blocked`; o lote segue.
 
@@ -134,9 +135,11 @@ Para repositório em que um GitHub App empurra o commit da versão direto na mai
 - `ligar` reconhece o ruleset e não recria a proteção antiga.
 - Sem proteção antiga, `ligar` para com erro se o ruleset mira outra branch, tem exclusão ou não mira só a principal (`~DEFAULT_BRANCH`).
 
-## Encaminhamento (em observação, nada usa ainda)
+## Mapas
 
-Em mapas, veja como [os recibos determinam a próxima etapa](agents/passo-do-mapa.md).
+Veja como [autorizar etapas livres](agents/passo-do-mapa.md) com `agent:map`. O interruptor vem desligado.
+
+## Encaminhamento (em observação, nada usa ainda)
 
 `scripts/fabrica/encaminhar.py` separa cada caso em `nada`, `esperar`, `recuperar`, `chief` ou `dono`. Não chama modelo, não envia e não grava. Quem chama entrega os fatos já conferidos (o módulo não lê texto livre) e guarda as chaves já vistas para `varrer`.
 

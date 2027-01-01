@@ -9,7 +9,7 @@ describe("explorePlanSchema", () => {
   it("takes needs-a-human only with a known route", () => {
     expect(accepts({ tag: "needs-a-human", route: "grill-with-docs" })).toBe(true);
     expect(accepts({ tag: "needs-a-human", route: "wayfinder" })).toBe(true);
-    expect(accepts({ tag: "needs-a-human", route: "requested-step" })).toBe(true);
+    expect(accepts({ tag: "needs-a-human", route: "requested-step" })).toBe(false);
     expect(accepts({ tag: "needs-a-human", route: "wayfinder", duplicate_of: 2 })).toBe(true);
     expect(accepts({ tag: "needs-a-human" })).toBe(false);
     expect(accepts({ tag: "needs-a-human", route: "grilling" })).toBe(false);
@@ -25,7 +25,7 @@ describe("explorePlanSchema", () => {
 
   it("refuses a duplicate whose verdict is not the survivor's", () => {
     const change = { tag: "easy-call" };
-    const step = { tag: "needs-a-human", route: "requested-step" };
+    const step = { tag: "needs-a-human", route: "wayfinder" };
     const talk = { tag: "needs-a-human", route: "grill-with-docs" };
     const pair = (survivor: object, duplicate: object) =>
       explorePlanSchema.safeParse({
@@ -43,7 +43,7 @@ describe("explorePlanSchema", () => {
 
     const [problem] = pair(change, step).error!.issues;
     expect(problem!.path).toEqual(["issues", 0, "duplicate_of"]);
-    expect(problem!.message).toContain("#2 (needs-a-human / requested-step) cannot be a duplicate of #1 (easy-call)");
+    expect(problem!.message).toContain("#2 (needs-a-human / wayfinder) cannot be a duplicate of #1 (easy-call)");
     expect(problem!.message).toContain("leave duplicate_of out and keep both verdicts");
   });
 
@@ -53,7 +53,7 @@ describe("explorePlanSchema", () => {
     const routed = schema.properties.issues.items.oneOf.find((entry: any) => entry.properties.route);
     expect(routed.properties.tag.const).toBe("needs-a-human");
     expect(routed.required).toContain("route");
-    expect(routed.properties.route.description).toContain("authorizes the step and not the product");
+    expect(routed.properties.route.description).toContain("dependent decisions");
     for (const entry of schema.properties.issues.items.oneOf) {
       expect(entry.properties.duplicate_of.description).toContain(
         "asks for a step and one that asks for the change itself are never duplicates",
