@@ -43,16 +43,15 @@ finding about code an earlier commit already fixed needs nothing.
 - No `Co-authored-by` line in a commit.
 - {{SCRIPTS_NOTE}}
 - Commit with `git commit` on the current branch. When the pre-commit hook
-  rejects a commit, fix the work and commit again. The hook stays as it is:
-  no `--no-verify`, no edits to `.githooks/`, `scripts/freios/` or
-  `core.hooksPath`.
-- Leave `.github/` untouched. In this workflow the delivery is also refused, whole,
-  when a commit touches `.claude/`, `.agents/skills/`, `AGENTS.md`, `CLAUDE.md` or
-  `CODING_STANDARDS.md` in any folder, `.githooks/`, `scripts/freios/`, `scripts/mutar/`
-  (except `equivalentes*.json`), `docs/agents/nivel-da-regra.md` or, under
-  `scripts/fabrica/`, `porteiro.py`, `pastas_vedadas.json`, `nivel.py`, `test_nivel.py`,
-  `travas.py`, `rigor.py`, `passo.py`, `entrada.py`, `laco.py`, `puro.py`, `recibo.py`,
-  `tentativas.py`, `destravar.py`, `laudo.py`, `conserto.py`, `vermelho.py` and `entrega.py`. Do not rewrite commits that are already there.
+  rejects a commit, fix the work and commit again: no `--no-verify` and no
+  change to `core.hooksPath`.
+- Change whatever the fix needs, including the factory's own locks, hooks, checks and
+  agent instructions. Only `.github/workflows/` and `.github/actions/` stay untouched:
+  the delivery is refused, whole, when a commit changes them. Never loosen a lock just
+  to get past it. Do not rewrite commits that are already there.
+- A security finding comes without its details, because this repository is public: read
+  the file it names. Keep the details out of commits and of your reply. If you cannot
+  tell what to fix, refuse it.
 - Finish with a clean working tree. The workflow pushes, and a new review reads
   only what you changed.
 - When a fix shows in the UI, save a before and an after screenshot as PNGs in
@@ -82,4 +81,7 @@ The commit is one you made in this run. A finding with danger 4 closes only with
 `Teste`: a `unittest` that fails by assertion on the commit you received and passes
 on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third. Never
-claim a finding is closed when it is not. Then add one line per failed check.
+claim a finding is closed when it is not. When you change a lock, a hook, a check,
+`.github/`, `.claude/` or agent instructions, also add one line the owner can
+understand without reading code: `- Trava: aperta: <one plain sentence>`, with
+`afrouxa` or `neutra` instead of `aperta` when that is the truth. Then add one line per failed check.

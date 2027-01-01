@@ -167,7 +167,7 @@ class Parada(base.Caminho):
         for rodadas, acao in ((["success"], "peça agent:review"), (["success", "success"], "leve ao dono")):
             with self.subTest(rodadas=len(rodadas)):
                 api = base.Protegida(base.DA_FABRICA)
-                api.revisoes = [base.oficial(achado=ACHADO.replace("scripts/x.py", "scripts/freios/x.py"))]
+                api.revisoes = [base.oficial(achado=ACHADO.replace("scripts/x.py", ".github/workflows/x.yml"))]
                 api.execucoes["agent-review.yml"] = rodadas
                 self.rodar(api)
                 self.assertIn(acao, self.parada(api))

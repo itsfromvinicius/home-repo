@@ -19,13 +19,21 @@ Vale para arquivo protegido e para `DA_FABRICA` (`.github/`, `.sandcastle/`, `sc
 
 `Exige pessoa` trava a mescla, não o conserto. Depois do conserto, o `sim` dito num commit anterior (e a `dúvida`, em PR da Fábrica) continua pedindo o `Sim do dono` no head final. Vão ao dono antes do conserto: `Door: one-way` e pergunta de produto.
 
-Um só destes achados leva o parecer inteiro ao chief:
+Registro ilegível ou achado em `.github/workflows/` e `.github/actions/` leva o parecer inteiro ao chief, porque o `implement-pr` não altera esses caminhos.
 
-- arquivo de trava: `SEMPRE` de `nivel.py` e a lista `TRAVAS` de `rigor.py`;
-- instrução de agente: `.claude/`, `.agents/skills/`, `AGENTS.md`, `CLAUDE.md` e `CODING_STANDARDS.md` em qualquer pasta;
-- `scripts/fabrica/entrega.py`;
-- segurança com detalhe reservado;
-- registro ilegível.
+### Alcance do `implement-pr`
+
+Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mescla. Uma proteção por caso:
+
+| Arquivo | Para mesclar |
+|---|---|
+| `TRAVAS` de `rigor.py`, `.githooks/`, `.claude/`, `.github/` | `Sim do dono` |
+| `scripts/freios/` | `Sim do dono` e outra leitura do revisor: os checks rodam os freios do próprio ramo |
+| `.pi/`, `.mcp.json`, `.sandcastle/` alterados pelo conserto | outra leitura do revisor |
+| `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` quando a alteração veio do `implement-pr` |
+| achado de segurança | outra leitura do revisor; o detalhe não é publicado |
+
+Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim, com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
 
 ### Liberação do conserto
 
@@ -37,12 +45,12 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 
 Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
 
-- **Quando o revisor volta:** Perigo 5, recusa do robô ou resposta que falta. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
+- **Quando o revisor volta:** Perigo 5, recusa do robô, resposta que falta ou caso da tabela acima. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
 - **Quando para no chief:** Perigo 5 nessa volta, ou teto esgotado (duas revisões, dois consertos).
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 
-Na entrega, `entrega.proibidos_no_conserto` (código da principal) recusa inteiro o conserto que altera trava ou outro arquivo de `rigor.fora_do_conserto`, e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
+Na entrega, `entrega.recusadas_na_entrega` (código da principal) recusa inteiro o conserto que altera `.github/workflows/` ou `.github/actions/`, e a PR recebe um comentário com os arquivos. `agent-implement` não conta como revisor.
 
 Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decisão do dono em 31/12): o worker ou o chief continuam pedindo à parte, e a falta dela não bloqueia.
 

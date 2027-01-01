@@ -155,15 +155,19 @@ def mexidos_pelo_agente(commit, pais, principal):
     return [nome for pai in pais for nome in mexidos(pai, commit)]
 
 
-def proibidos_no_conserto(base, novo):
-    if "/agent-implement-pr.yml@" not in os.environ.get("GITHUB_WORKFLOW_REF", ""):
-        return []
+def mexidos_no_conserto(base, novo):
     principal = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").strip()
     nomes = set()
     for linha in git("rev-list", "--parents", novo, f"^{base}", f"^{principal}").splitlines():
         commit, *pais = linha.split()
         nomes.update(mexidos_pelo_agente(commit, pais, principal))
-    return sorted(porteiro.caminho_seguro(nome) for nome in nomes if nome and rigor.fora_do_conserto(nome))
+    return sorted(nome for nome in nomes if nome)
+
+
+def recusadas_na_entrega(base, novo):
+    if "/agent-implement-pr.yml@" not in os.environ.get("GITHUB_WORKFLOW_REF", ""):
+        return vedadas_tocadas(base, novo)
+    return [porteiro.caminho_seguro(nome) for nome in mexidos_no_conserto(base, novo) if rigor.fora_do_conserto(nome)]
 
 
 def conferir_dados(valor):
@@ -242,7 +246,7 @@ def receber(pasta, base, saida, tipo=None):
     if tipo == "revisao" and not parecer_da_ponta(pasta, novo):
         raise Recusa("parecer incompatível com a entrega")
     conferir_commits(base, novo)
-    recusadas = ", ".join(vedadas_tocadas(base, novo) or proibidos_no_conserto(base, novo))
+    recusadas = ", ".join(recusadas_na_entrega(base, novo))
     for texto in [*pasta.glob("*.md"), *pasta.glob("*.json")]:
         limpar_texto(texto)
     with open(saida, "a", encoding="utf-8") as arquivo:

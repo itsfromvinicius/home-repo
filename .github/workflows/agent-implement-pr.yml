@@ -154,6 +154,8 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.358
 
       - name: Keep the Claude key away from the agent's commands
+        env:
+          CONSERTO_DE_PR: sim
         run: bash "$RUNNER_TEMP/fabrica/scripts/fabrica/blindar.sh"
 
       - name: Cache agent-browser's Chrome
@@ -288,6 +290,7 @@ jobs:
             exit 0
           fi
           git log --oneline "$HEAD_SHA..$LEFT_SHA"
+          python3 -m scripts.fabrica.conserto avisar
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c core.hooksPath=/dev/null \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \

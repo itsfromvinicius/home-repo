@@ -1,14 +1,32 @@
+import re
+
 from scripts.fabrica import entrada, paradas, porteiro, rigor
 from scripts.freios.registro_da_pr import sim_registrado
+from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
 FLUXOS_DA_PROPOSTA = rigor.FLUXOS_DA_PROPOSTA
+MARCA = re.compile(r"<!-- fabrica:sim-do-conserto instrucao=(sim|nao) -->\nO que muda: (.+)")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
 
 
 def muda_trava(nomes):
-    return any(
-        nome.lower().startswith(rigor.TRAVAS) and not rigor.NAO_AFROUXA.fullmatch(nome.lower()) for nome in nomes
-    )
+    return any(rigor.trava_da_fabrica(nome) for nome in nomes)
+
+
+def do_conserto(registros):
+    return [achado for texto in registros if (achado := MARCA.match(texto))]
+
+
+def pede_sim(dados):
+    nomes = dados["arquivos"]
+    pelo_robo = any(achado[1] == "sim" for achado in do_conserto(dados["registros"]))
+    return muda_trava(nomes) or (pelo_robo and any(rigor.instrucao(nome) for nome in nomes))
+
+
+def o_que_muda(dados):
+    ditas = [achado[2] for achado in do_conserto(dados["registros"])]
+    corpo = [linha.texto for linha in linhas_que_valem(dados.get("corpo") or "")]
+    return (ditas or valores_de(corpo, "Muda") or ["a PR não diz; leia o diff antes de perguntar"])[-1]
 
 
 def dos_arquivos(cliente, pr, nomes, **como):
@@ -63,16 +81,17 @@ def na_mescla(cliente, pr, dados):
 
 def conferir(cliente, pr, dados):
     head, nomes = dados["head"], dados["arquivos"]
-    sem_sim = muda_trava(nomes) and not any(sim_registrado(r, head) for r in dados["registros"])
+    sem_sim = pede_sim(dados) and not any(sim_registrado(r, head) for r in dados["registros"])
+    pedido = f"O que muda: {o_que_muda(dados)}. {PEDIR_SIM}" if sem_sim else ""
     if any(nome.lower().startswith(FLUXOS_DA_PROPOSTA) for nome in nomes):
         acao = "Confira o fluxo alterado e mescle pelas regras habituais."
         return paradas.Aviso(
             "os checks deste commit rodam com o fluxo da própria proposta",
             "chief",
-            f"Falta o sim do dono. {PEDIR_SIM} {acao}" if sem_sim else acao,
+            f"Falta o sim do dono. {pedido} {acao}" if sem_sim else acao,
         )
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
     if sem_sim:
-        return paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", PEDIR_SIM)
+        return paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
     return "mesclar"

@@ -7,7 +7,6 @@ from scripts.freios.registro_da_pr import (
     PERIGO_QUE_SEMPRE_CONSERTA,
     Pr,
     com_veredito,
-    de_seguranca,
     do_head_de,
     falta_da_prova_no_head,
     falta_da_revisao,
@@ -33,8 +32,9 @@ TRAVAS = (
     "scripts/fabrica/laudo.py",
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",
+    "scripts/fabrica/entrega.py",
+    ".claude/",
 )
-FORA_DO_CONSERTO = (*TRAVAS, ".claude/", ".agents/skills/", "scripts/fabrica/entrega.py")
 FLUXOS_DA_PROPOSTA = (".github/workflows/", ".github/actions/")
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}
 NAO_AFROUXA = re.compile(r"scripts/mutar/equivalentes(/[^/]+)?\.json")
@@ -122,10 +122,17 @@ def trava(dados, pedido, julgado):
 
 
 def fora_do_conserto(nome):
+    return posixpath.normpath(nome).lower().startswith(FLUXOS_DA_PROPOSTA)
+
+
+def instrucao(nome):
     limpo = posixpath.normpath(nome).lower()
-    if posixpath.basename(limpo) in REGRAS_DOS_AGENTES:
-        return True
-    return limpo.startswith(FORA_DO_CONSERTO) and not NAO_AFROUXA.fullmatch(limpo)
+    return limpo.startswith(".agents/skills/") or posixpath.basename(limpo) in REGRAS_DOS_AGENTES
+
+
+def trava_da_fabrica(nome):
+    limpo = posixpath.normpath(nome).lower()
+    return limpo.startswith(TRAVAS) and not NAO_AFROUXA.fullmatch(limpo)
 
 
 def produto_em_duvida(textos):
@@ -156,8 +163,6 @@ def motivo_nos_achados(registro):
     ditas, achados, erros = ler_registro(registro)
     if erros or not achados or ditas != [len(achados)]:
         return "não consegui ler todos os achados do registro"
-    if any(de_seguranca(um) for um in achados):
-        return "achado de segurança com detalhe reservado"
     for um in achados:
         if fora_do_conserto(um.arquivo):
             return f"achado em arquivo que o robô não altera: {porteiro.caminho_seguro(um.arquivo)}"
