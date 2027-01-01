@@ -29,6 +29,7 @@ class TrocaDeCodigo(DecisoesCase):
         with socket.socket() as livre:
             livre.bind(("127.0.0.1", 0))
             self.porta = livre.getsockname()[1]
+        self.crew.module("crew_volta").conectar = lambda: None
 
     def subir(self):
         comando = [sys.executable, os.path.join(self.codigo, "crew.py"), "decisoes", "--servir"]
