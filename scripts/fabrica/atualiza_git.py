@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 from base64 import b64encode
-from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
 
@@ -58,11 +57,6 @@ def git(*args, env=None):
     if resultado.returncode:
         raise Recusa(f"git {args[0]} falhou")
     return resultado.stdout.strip()
-
-
-def recente(head, agora):
-    segundos = int(git("show", "-s", "--format=%ct", head))
-    return agora.timestamp() - segundos < timedelta(minutes=30).total_seconds()
 
 
 def merge_limpo(head, base):
@@ -280,7 +274,47 @@ def juntar():
     entregar(comentario, True)
 
 
+def endereco(repo):
+    return f"https://github.com/{repo}.git"
+
+
+def autorizacao(token):
+    auth = b64encode(f"x-access-token:{token}".encode()).decode()
+    return "-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {auth}"
+
+
+def juntada(url, head, principal, token):
+    if rodar(*autorizacao(token), "fetch", "--no-tags", url, f"refs/heads/{principal}").returncode:
+        raise Recusa("git fetch falhou")
+    novo = prever(head, git("rev-parse", "FETCH_HEAD"))[0]
+    if novo is False:
+        print("::warning::Há conflito com a principal; o ramo sobe como está, para o atualizador.")
+    return novo or head
+
+
+def subir(url, commit, ramo, token):
+    resultado = rodar(*autorizacao(token), "push", url, f"{commit}:refs/heads/{ramo}")
+    print(resultado.stderr, file=sys.stderr)
+    return resultado.returncode == 0
+
+
+def publicar_ramo(destino, head, principal, token):
+    url, ramo = destino
+    try:
+        novo = juntada(url, head, principal, token)
+    except (Recusa, subprocess.CalledProcessError) as erro:
+        print(f"::warning::Não juntei a principal antes de abrir a PR: {erro}")
+        novo = head
+    if novo != head and subir(url, novo, ramo, token):
+        return
+    if not subir(url, head, ramo, token):
+        raise Recusa("git push falhou")
+
+
 def main(acao):
+    if acao == "publicar-ramo":
+        ramo, head, principal, token = (os.environ[nome] for nome in ("BRANCH", "HEAD_SHA", "BASE_REF", "GH_TOKEN"))
+        return publicar_ramo((endereco(os.environ["GH_REPO"]), ramo), head, principal, token)
     try:
         if acao == "preparar":
             print(json.dumps(preparar()))
@@ -303,7 +337,6 @@ def empurrar(destino, head, novo, token):
     url, ramo = destino
     if remoto(url, ramo) != head:
         raise RamoAndou("Branch advanced during update-branch run.")
-    auth = b64encode(f"x-access-token:{token}".encode()).decode()
     with tempfile.TemporaryDirectory() as pasta:
         hook = Path(pasta) / "pre-push"
         hook.write_text(TRAVA, encoding="utf-8")
@@ -311,8 +344,7 @@ def empurrar(destino, head, novo, token):
         git(
             "-c",
             f"core.hooksPath={pasta}",
-            "-c",
-            f"http.https://github.com/.extraheader=AUTHORIZATION: basic {auth}",
+            *autorizacao(token),
             "push",
             "--porcelain",
             url,

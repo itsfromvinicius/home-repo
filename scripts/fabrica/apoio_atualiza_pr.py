@@ -1,7 +1,6 @@
 import os
 import tempfile
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,7 +8,6 @@ from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_pr as pr
 
 REPO = "dono/projeto"
-AGORA = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
 MANUAL = ("mantenedor", "workflow_dispatch", "refs/heads/main")
 AUTOMATICO = (pr.BOT, *MANUAL[1:])
 
@@ -114,7 +112,7 @@ class AtualizaLocal(unittest.TestCase):
         return base
 
     def rodada(self):
-        fila = pr.preparar(self.cliente, AGORA)
+        fila = pr.preparar(self.cliente)
         enviados = pr.aplicar(self.cliente, fila, "credencial-sintetica")
         pr.despachar_conflitos(self.cliente, fila)
         return enviados
