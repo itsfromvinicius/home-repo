@@ -42,5 +42,26 @@ class Laco(unittest.TestCase):
         self.assertIn("a execução falhou", aviso)
 
 
+class Teto(unittest.TestCase):
+    def teto(self, *comentarios):
+        api = Protegida(COMUM)
+        api.comentarios = list(comentarios)
+        runs = [dict(id=n, conclusion="failure", head_sha=HEAD) for n in (55, 56, 57)]
+        with (
+            mock.patch.object(entrada.rodadas, "todas", lambda c, fluxo, pr: runs if "implement" in fluxo else []),
+            mock.patch.object(entrada, "contou", return_value=True),
+            mock.patch.object(entrada.laco, "publicou", return_value=False),
+        ):
+            return entrada.teto_da_pr(api, api.pr, "agent:implement", "")
+
+    def test_entrega_recusada_por_fluxo_nao_conta_como_tentativa_falhada(self):
+        self.assertIsNone(self.teto(pergunta()))
+
+    def test_falhas_sem_pergunta_do_robo_continuam_contando(self):
+        for conversa in ([], [pergunta(execucao=99)], [pergunta(autor={"login": "x"})]):
+            with self.subTest(conversa):
+                self.assertIn("teto de rodadas", self.teto(*conversa))
+
+
 if __name__ == "__main__":
     unittest.main()

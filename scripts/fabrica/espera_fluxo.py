@@ -5,10 +5,8 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import entrega, estado, fluxos, historico_paradas, porteiro
-from scripts.fabrica.espera_sim import BOT
+from scripts.fabrica import entrega, estado, fluxos, historico_paradas, porteiro, recibo
 
-MARCA = re.compile(r"\A<!-- fabrica:fluxo-espera-sim ([0-9a-f]{40}) ([0-9a-f]{40}) (\d+) -->")
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE, DA_PR = "agent-implement.yml", "agent-implement-pr.yml"
 COM_ESCRITA = {"OWNER", "MEMBER", "COLLABORATOR"}
@@ -90,11 +88,6 @@ def pergunta(repo, pendencia, mudanca):
     )
 
 
-def marcadas(comentarios):
-    do_robo = (item for item in comentarios if (item.get("user") or {}).get("login") == BOT)
-    return [achada for item in do_robo if (achada := MARCA.match(item["body"] or ""))]
-
-
 def perguntar(cliente, escrita, parada, execucao):
     if fluxo_da(execucao) not in (DA_ISSUE, DA_PR):
         return False
@@ -104,7 +97,8 @@ def perguntar(cliente, escrita, parada, execucao):
         baixar(repo, execucao["id"], temporaria)
         novo = abrir(Path(temporaria), base)
     pendencia = Pendencia(numero, novo, base, str(execucao["id"]), {})
-    if not any(achada[1] == novo for achada in marcadas(cliente.todas(f"issues/{numero}/comments"))):
+    feitas = recibo.esperam_sim_do_fluxo(cliente.todas(f"issues/{numero}/comments"))
+    if not any(achada[1] == novo for achada in feitas):
         corpo = pergunta(repo, pendencia, mudanca_nos_fluxos(base, novo))
         cliente.pedir("POST", f"issues/{numero}/comments", {"body": corpo})
     atuais = {item["name"] for item in cliente.pedir("GET", f"issues/{numero}")["labels"]}
@@ -113,7 +107,7 @@ def perguntar(cliente, escrita, parada, execucao):
 
 
 def sem_resposta(comentarios):
-    achadas = marcadas(comentarios)
+    achadas = recibo.esperam_sim_do_fluxo(comentarios)
     if not achadas:
         return None
     publicada = PUBLICADO.format(achadas[-1][1])
