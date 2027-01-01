@@ -46,6 +46,7 @@ TRAVAS = (
     "scripts/fabrica/ultima_revisao.py",
     "scripts/fabrica/juncao.py",
     "scripts/fabrica/prova_do_revisor.py",
+    "scripts/fabrica/prova_pedida.py",
     "scripts/fabrica/registro_do_revisor.py",
     ".claude/",
     *CONFIG_DOS_AGENTES,

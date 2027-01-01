@@ -6,11 +6,12 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import Mock, patch
 
-from scripts.fabrica import conserto, passo, prova_pedida, retorno
+from scripts.fabrica import conserto, passo, prova_pedida, retorno, rigor
 from scripts.fabrica.entrega import git
 from scripts.fabrica.test_conserto import CASO, INICIAL, PONTA, TESTE, parecer
 from scripts.fabrica.test_passo import HEAD, SEM_PROVA, GitHub, registro
 from scripts.freios.github_api import corpos_em_ordem
+from scripts.freios.registro_da_pr import grave
 
 GRAVE = "scripts/freios/graves.py"
 
@@ -61,6 +62,14 @@ class Passo(unittest.TestCase):
         self.assertIn("agent:blocked", chamadas)
         self.assertNotIn("--add-label agent:implement", chamadas)
         self.assertIn("a prova deste commit não saiu: o teste passa mesmo sem a mudança", chamadas)
+
+
+class Protecao(unittest.TestCase):
+    def test_mudar_a_regra_da_prova_pede_prova_e_o_sim_do_dono(self):
+        regra = "scripts/fabrica/prova_pedida.py"
+        self.assertTrue(grave([regra]))
+        self.assertTrue(rigor.trava_da_fabrica(regra))
+        self.assertFalse(grave(["scripts/fabrica/test_prova_pedida.py"]))
 
 
 class Marca(unittest.TestCase):
