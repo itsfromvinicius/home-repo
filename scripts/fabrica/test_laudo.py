@@ -36,10 +36,9 @@ class Api(GitHub):
     def pedir(self, metodo, rota, corpo=None):
         if rota.startswith("actions/workflows/freios.yml/"):
             return {"workflow_runs": []}
+        if rota.startswith("issues?state=all&"):
+            return []
         return super().pedir(metodo, rota, corpo)
-
-    def todas(self, rota):
-        return [] if rota.startswith("issues?state=all&") else super().todas(rota)
 
     def escrever(self, metodo, rota, corpo):
         if metodo == "PATCH":

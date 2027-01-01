@@ -36,9 +36,14 @@ class Repo(Api):
         self.issues.append(dict(number=numero, body=corpo, labels=labels, state=estado_, title=titulo))
         return self.issues[-1]
 
+    def com_etiqueta(self, rota):
+        filtro, pagina = rota.split("&per_page=100&page=")
+        nome = filtro.removeprefix("issues?state=all&labels=")
+        todas = [i for i in self.issues if any(quote(m["name"]) == nome for m in i["labels"])]
+        return todas[(int(pagina) - 1) * 100 : int(pagina) * 100]
+
     def todas(self, rota):
-        if rota.startswith("issues?state=all&labels="):
-            return [i for i in self.issues if any(f"={quote(m['name'])}" in rota for m in i["labels"])]
+        assert "?" not in rota, rota
         if rota not in ("issues/7/events", "issues/7/comments"):
             numero = int(rota.split("/")[1])
             return [c for c in self.comentarios if c.get("numero") == numero]
@@ -47,6 +52,8 @@ class Repo(Api):
     def pedir(self, metodo, rota, corpo=None):
         if (metodo, rota) == ("GET", ULTIMA):
             return {"workflow_runs": self.runs}
+        if rota.startswith("issues?state=all&"):
+            return self.com_etiqueta(rota)
         lido = super().pedir(metodo, rota, corpo)
         return lido | {"title": "PR", "body": None} if (metodo, rota) == ("GET", "pulls/7") else lido
 
@@ -180,6 +187,17 @@ class Destinos(Caso):
                 self.aplicar(FEITO)
                 self.assertEqual(1, len(self.api.issues))
                 self.parou("já há o conserto #100")
+
+    def test_conserto_alem_da_primeira_pagina_tambem_conta(self):
+        api = Repo()
+        for _ in range(100):
+            api.nova("sem marca", [investigacao.ETIQUETA])
+        api.nova(f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=x -->", [investigacao.ETIQUETA])
+        self.assertEqual(200, investigacao.ja_existe(api, CHAVE))
+        self.assertIsNone(investigacao.ja_existe(api, "traceback: outro", "outra"))
+        self.assertIsNone(investigacao.ja_existe(api, "desconhecida: x"))
+        self.assertIn("- #200 `x`: t", investigacao.lista(api))
+        self.assertEqual("Nenhum conserto aberto até agora.", investigacao.lista(Repo()))
 
     def test_chave_ja_consertada_nem_gasta_diagnostico(self):
         self.parar_em(da_pr=False)

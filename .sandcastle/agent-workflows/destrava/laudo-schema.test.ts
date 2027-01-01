@@ -29,7 +29,15 @@ describe("laudo", () => {
     expect([feito, maior, comDono].map(aceita)).toEqual([true, true, true]);
   });
 
+  it.each(["x", " x", "x ", "Ler a chave "])("accepts the one-line title %j", (titulo) => {
+    expect(aceita({ ...feito, titulo })).toBe(true);
+  });
+
   it.each([
+    { chave: "X-chave" },
+    { chave: "chave-X" },
+    { titulo: "\nb" },
+    { titulo: "a\n" },
     { destinos: [] },
     { destinos: ["dono"], ...dono },
     { destinos: ["outro"] },
