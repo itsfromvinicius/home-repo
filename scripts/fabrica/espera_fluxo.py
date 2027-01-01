@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
-from scripts.fabrica import entrega, estado, fluxos, porteiro
+from scripts.fabrica import entrega, estado, fluxos, historico_paradas, porteiro
 from scripts.fabrica.espera_sim import BOT
 
 MARCA = re.compile(r"\A<!-- fabrica:fluxo-espera-sim ([0-9a-f]{40}) ([0-9a-f]{40}) (\d+) -->")
@@ -112,16 +112,29 @@ def perguntar(cliente, escrita, parada, execucao):
     return True
 
 
-def esperando(cliente, numero):
-    comentarios = cliente.todas(f"issues/{numero}/comments")
+def sem_resposta(comentarios):
     achadas = marcadas(comentarios)
     if not achadas:
         return None
-    sha, base, execucao = achadas[-1].groups()
-    publicada = PUBLICADO.format(sha)
+    publicada = PUBLICADO.format(achadas[-1][1])
     de_pessoa = (item for item in comentarios if item.get("author_association") in COM_ESCRITA)
     if any((item["body"] or "").startswith(publicada) for item in de_pessoa):
         return None
+    return achadas[-1]
+
+
+def explica_a_parada(cliente, pr):
+    if {marca["name"] for marca in pr["labels"]} & historico_paradas.PARADAS != {estado.PESSOA}:
+        return False
+    achada = sem_resposta(cliente.todas(f"issues/{pr['number']}/comments"))
+    return bool(achada) and achada[2] == pr["head"]["sha"]
+
+
+def esperando(cliente, numero):
+    achada = sem_resposta(cliente.todas(f"issues/{numero}/comments"))
+    if not achada:
+        return None
+    sha, base, execucao = achada.groups()
     item = cliente.pedir("GET", f"issues/{numero}")
     if estado.PESSOA not in {marca["name"] for marca in item["labels"]}:
         return None
