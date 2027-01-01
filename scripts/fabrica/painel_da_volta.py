@@ -103,7 +103,7 @@ def resumo(cliente):
     numero, selo, comentarios, tarefas = atual
     entregas, prontas = [], set()
     for tarefa in tarefas:
-        pr = divisao.prova_da_pr(cliente, tarefa)
+        pr = divisao.prova_da_pr(cliente, tarefa) or divisao.entregue_pela_fabrica(cliente, tarefa)
         if pr:
             prontas.add(tarefa["number"])
             entregas.append(muda_da_pr(pr) or PREFIXO_DA_TAREFA.sub("", tarefa["title"]))

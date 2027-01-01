@@ -19,6 +19,7 @@ class GitHubSimulado:
 
     def __init__(self):
         self.issues, self.comentarios, self.prs, self.fechadas_por = {}, {}, {}, {}
+        self.citadas = {}
 
     def pedir(self, metodo, caminho, corpo=None):
         assert metodo == "GET", "o painel não escreve no GitHub"
@@ -31,7 +32,12 @@ class GitHubSimulado:
         return dict(permission="read" if pessoa is ESTRANHO else "write", user=pessoa)
 
     def todas(self, caminho):
-        return self.comentarios.get(int(caminho.split("/")[1]), [])
+        numero = int(caminho.split("/")[1])
+        if not caminho.endswith("/timeline"):
+            return self.comentarios.get(numero, [])
+        rota = "https://api.github.com/repos/%s/pulls/%d"
+        citadas = [dict(number=n, pull_request=dict(url=rota % (REPO, n))) for n in self.citadas.get(numero, [])]
+        return [dict(event="cross-referenced", source=dict(issue=i)) for i in citadas]
 
     def graphql(self, consulta, variaveis):
         assert consulta.lstrip().startswith("query"), "o painel não escreve no GitHub"
@@ -97,6 +103,15 @@ class GitHubSimulado:
         self.prs[pedido] = dict(dados, **pr)
         self.fechadas_por[numero] = pedido
 
+    def entregar_com_refs(self, numero, muda, **pr):
+        self.entregar(numero)
+        pedido = self.fechadas_por.pop(numero)
+        casa = dict(full_name=REPO)
+        corpo = "## Para decidir\n\n- **Muda:** %s\n\nRefs #%d\n\n" % (muda, numero)
+        corpo += "Built unattended by [this run](https://github.com/%s/actions/runs/99)." % REPO
+        self.prs[pedido].update(dict(body=corpo, head=dict(ref="agent/issue-%d-99" % numero, repo=casa)), **pr)
+        self.citadas[numero] = [pedido]
+
 
 class VoltaCase(DecisoesCase):
     def setUp(self):
@@ -161,6 +176,24 @@ class Painel(VoltaCase):
         self.assertIn("<b>1</b> entrega para testar", corpo)
         self.assertNotIn("Tudo ficou pronto", corpo)
         self.assertNotIn("Painel com o resultado", corpo)
+
+    def test_entrega_da_fabrica_com_refs_conta_depois_de_concluida(self):
+        self.pedido()
+        self.gh.entregar(11)
+        self.gh.entregar_com_refs(12, "o painel abre no celular")
+        corpo = self.painel()
+        self.assertIn("<h1>Tudo ficou pronto.</h1>", corpo)
+        self.assertIn("<li>o painel abre no celular</li>", corpo)
+        self.gh.issues[12].update(state="open", state_reason=None)
+        self.assertIn("<b>1</b> entrega para testar", self.painel())
+        self.gh.entregar_com_refs(12, "o painel abre no celular", merged_at=None)
+        self.assertIn("<b>1</b> entrega para testar", self.painel())
+
+    def test_a_frase_separa_parte_pronta_de_nada_pronto(self):
+        self.pedido()
+        self.assertIn("<h1>Nada do pedido ficou pronto ainda.</h1>", self.painel())
+        self.gh.entregar(11)
+        self.assertIn("<h1>Parte do pedido já ficou pronta.</h1>", self.painel())
 
     def test_pr_fora_da_main_aberta_ou_tarefa_descartada_nao_conta(self):
         self.pedido()

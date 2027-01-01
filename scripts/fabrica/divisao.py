@@ -252,7 +252,7 @@ def local_na_main(pr, repositorio):
 
 def entregue_pela_fabrica(cliente, tarefa):
     if not concluida(tarefa):
-        return False
+        return None
     numero = tarefa["number"]
     for evento in cliente.todas(f"issues/{numero}/timeline"):
         if evento.get("event") != "cross-referenced":
@@ -264,8 +264,8 @@ def entregue_pela_fabrica(cliente, tarefa):
         pr = cliente.pedir("GET", rota)
         ramo = local_na_main(pr, cliente.repositorio) and pr["head"]["ref"].startswith(f"agent/issue-{numero}-")
         if ramo and porteiro.da_fabrica(pr, cliente.repositorio):
-            return True
-    return False
+            return pr
+    return None
 
 
 def avulsa(cliente, numero, bloqueios=None):
