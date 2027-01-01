@@ -4,7 +4,7 @@
 
 Conta PRs `agent/issue*` mescladas na principal. Sem resgate significa que antes da mescla não houve `agent:blocked` nem `needs-a-human` e que autor e committer de cada commit são `agent-factory[bot]`. Trocar uma etiqueta de parada pela outra não abre outra parada. Um commit externo sozinho tira a entrega do numerador, mas não gera uma parada.
 
-A coleta mostra à parte as paradas em ramos `pi/`, sem incluí-las na taxa nem nos totais da Fábrica. A retirada da última etiqueta antes da mescla aparece como intervenção, com hora e etiqueta. Não prova, sozinha, se foi manual ou automática. Na [#1272](https://github.com/itsfromvinicius/home-repo/pull/1272), por exemplo, a conta compartilhada retirou `agent:blocked` às 03:25:22 UTC de 31/12/2026. A coleta não atribui papel pelo campo “Quem resolve” do aviso.
+A coleta mostra à parte as paradas em ramos `pi/`, sem incluí-las na taxa nem nos totais da Fábrica. A retirada da última etiqueta antes da mescla aparece como intervenção, com hora e etiqueta. Não prova, sozinha, se foi manual ou automática. “Quem destravou” conta só as paradas liberadas antes da mescla; a nunca liberada continua nos motivos e no detalhe. Na [#1272](https://github.com/itsfromvinicius/home-repo/pull/1272), por exemplo, a conta compartilhada retirou `agent:blocked` às 03:25:22 UTC de 31/12/2026. A coleta não atribui papel pelo campo “Quem resolve” do aviso.
 
 Cada transição ganha um comentário próprio na PR. O aviso de estado continua separado e os comentários antigos ficam intactos. Se o laço estiver ativo, uma mudança de etiqueta também aciona a busca de lacunas no histórico das 24 horas anteriores. A Fábrica indica quando falta uma justificativa, sem tentar adivinhá-la.
 
