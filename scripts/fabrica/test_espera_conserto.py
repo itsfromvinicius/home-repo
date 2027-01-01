@@ -16,6 +16,7 @@ MARCA = f"<!-- fabrica:conserto chave={quote(CHAVE)} causa=chave-ausente -->"
 
 class Consertos(Repo):
     entrados = ()
+    refs_mesclada = None
 
     def escrever(self, metodo, rota, corpo):
         if (metodo, rota) == ("PATCH", "issues/7"):
@@ -33,7 +34,20 @@ class Consertos(Repo):
             url = f"https://github.com/{self.repositorio}/issues/"
             corpo_da_pr = "\n".join(f"Closes {url}{numero}" for numero in self.entrados)
             return dict(number=300, merged_at="2026-12-31T04:00:00Z", base=base, head=casa, body=corpo_da_pr)
+        if (metodo, rota) == ("GET", "pulls/301"):
+            casa = {"repo": {"full_name": self.repositorio}}
+            execucao = f"https://github.com/{self.repositorio}/actions/runs/99"
+            corpo_da_pr = f"Refs #100\n\nBuilt unattended by [this run]({execucao})."
+            lados = dict(base=casa | {"ref": "main"}, head=casa | {"ref": "agent/issue-100-99"})
+            return dict(number=301, merged_at=self.refs_mesclada, body=corpo_da_pr, **lados)
         return super().pedir(metodo, rota, corpo)
+
+    def todas(self, rota):
+        if rota != "issues/100/timeline":
+            return super().todas(rota)
+        url = f"https://api.github.com/repos/{self.repositorio}/pulls/301"
+        citada = {"number": 301, "pull_request": {"url": url}}
+        return [{"event": "cross-referenced", "source": {"issue": citada}}]
 
     def graphql(self, consulta, variaveis):
         numero = variaveis["numero"]
@@ -117,6 +131,17 @@ class Entrou(Esperando):
                 self.assertEqual([etiqueta], self.api.marcas)
                 self.assertIn("O conserto #100 entrou na main", self.ultimo())
                 self.assertFalse(self.recibos()[-1].achado.travada)
+
+    def test_pr_da_fabrica_com_refs_conta_como_entrada_quando_a_issue_fecha(self):
+        for mesclada, etiqueta in (("2026-12-31T03:00:00Z", fila.ESPERA), (None, estado.ATIVA)):
+            with self.subTest(mesclada=mesclada):
+                self.esperar()
+                self.api.refs_mesclada = mesclada
+                self.vigiar()
+                self.assertEqual([estado.ATIVA, ESPERA], self.api.marcas)
+                self.api.fechar(100, entrou=False)
+                self.vigiar()
+                self.assertEqual([etiqueta], self.api.marcas)
 
     def test_mesma_falha_depois_do_conserto_chama_o_dono(self):
         self.esperar()

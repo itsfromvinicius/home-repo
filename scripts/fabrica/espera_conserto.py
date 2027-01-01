@@ -54,7 +54,7 @@ def conferir(contexto, numero):
     conserto = cliente.pedir("GET", f"issues/{esperado[0]}")
     if conserto["state"] == "open":
         return
-    entrou = divisao.prova_da_pr(cliente, conserto)
+    entrou = divisao.prova_da_pr(cliente, conserto) or divisao.entregue_pela_fabrica(cliente, conserto)
     seguir = voltar_a_fila if entrou else voltar_ao_diagnostico
     seguir(contexto, parada, tentativa, esperado[0])
 
