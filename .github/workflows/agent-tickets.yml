@@ -12,6 +12,7 @@ concurrency:
   queue: max
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   FABRICA_AGENTES: ${{ vars.FABRICA_AGENTES }}
   FABRICA_DIVISAO: ${{ vars.FABRICA_DIVISAO }}
 

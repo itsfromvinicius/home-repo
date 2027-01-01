@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   GH_REPO: ${{ github.repository }}
   BASE_REF: ${{ github.event.repository.default_branch }}
   FABRICA_ATUALIZA: ${{ vars.FABRICA_ATUALIZA }}

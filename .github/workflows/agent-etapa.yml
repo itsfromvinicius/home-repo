@@ -14,6 +14,7 @@ concurrency:
   queue: max
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   ETAPA: ${{ github.event.label.name }}
 
 permissions:

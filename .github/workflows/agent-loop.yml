@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
+
 jobs:
   next-step:
     concurrency:
@@ -107,6 +110,5 @@ jobs:
       - name: Start the pending reviews and fixes from main
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
           FABRICA_REVISAO: ${{ vars.FABRICA_REVISAO }}
         run: python3 -m scripts.fabrica.disparo

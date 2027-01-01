@@ -7,23 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       numero:
-        description: Número da PR
         required: true
         type: string
       head:
-        description: SHA completo da ponta da PR
         required: true
         type: string
       ramo:
-        description: Ramo da PR
         required: true
         type: string
       autor:
-        description: Login de quem abriu a PR
         required: true
         type: string
       rascunho:
-        description: A PR é rascunho
         required: true
         type: string
 
@@ -39,6 +34,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   GH_REPO: ${{ github.repository }}
   PR_NUMBER: ${{ github.event.pull_request.number || inputs.numero }}
   BRANCH: ${{ github.event.pull_request.head.ref || inputs.ramo }}

@@ -22,6 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  FABRICA_AMBIENTE: ${{ vars.FABRICA_AMBIENTE }}
   GH_REPO: ${{ github.repository }}
   FABRICA_DESTRAVA: ${{ vars.FABRICA_DESTRAVA }}
   FABRICA_FILA: ${{ vars.FABRICA_FILA }}
