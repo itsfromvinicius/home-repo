@@ -58,6 +58,8 @@ def nomes_de(arquivos):
 def acrescenta_acesso(arquivo):
     if not any(nome.lower().startswith(".github/") for nome in nomes_de([arquivo])):
         return False
+    if len({posixpath.dirname(nome.lower()) for nome in nomes_de([arquivo])}) > 1:
+        return True
     if "patch" not in arquivo:
         return arquivo.get("changes") != 0
     return any(linha.startswith("+") and ACESSO_NOVO.search(linha) for linha in arquivo["patch"].splitlines())

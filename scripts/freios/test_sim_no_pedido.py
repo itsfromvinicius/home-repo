@@ -158,6 +158,13 @@ class ContinuaPedindoODono(unittest.TestCase):
                 self.assertFalse(cobre(arquivos=[arquivo(nome, linha)]))
         self.assertTrue(cobre(arquivos=[arquivo(nome, "+          X: ${{ vars.NOVO }}")]))
 
+    def test_arquivo_que_muda_de_pasta_no_github_pede_o_dono(self):
+        novo = ".github/workflows/x.yml"
+        for antigo, entra in (("docs/x.yml", False), (".github/x.yml", False), (".github/workflows/y.yml", True)):
+            with self.subTest(antigo):
+                movido = {"filename": novo, "previous_filename": antigo, "changes": 0}
+                self.assertEqual(entra, cobre(arquivos=[movido]))
+
     def test_diff_que_o_github_nao_entrega(self):
         sem_patch = {"filename": ".github/workflows/agent-implement.yml", "changes": 9000}
         self.assertTrue(regra.acrescenta_acesso(sem_patch))
