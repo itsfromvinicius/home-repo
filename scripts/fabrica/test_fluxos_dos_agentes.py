@@ -252,7 +252,7 @@ class Fluxos(unittest.TestCase):
     def test_recusa_tira_o_pedido_e_explicita_quem_decide(self):
         for nome in DE_PR:
             gate = jobs(nome)[1]["liberar"]
-            parada = gate.split("Transition labels")[1].split("Collect the ticket")[0]
+            parada = gate.split("Transition labels")[1].split("Collect ticket")[0]
             self.assertNotIn("vars.FABRICA_REVISAO", parada)
             self.assertNotIn("needs-a-human", jobs(nome)[0])
             self.assertIn("MOTIVO: ${{ steps.liberar.outputs.motivo }}", parada)

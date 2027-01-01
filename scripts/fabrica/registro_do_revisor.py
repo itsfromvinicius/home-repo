@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import estado, reserva_pr, ultima_revisao
+from scripts.fabrica import estado, prova_pedida, reserva_pr, ultima_revisao
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
@@ -66,14 +66,25 @@ def commits_conferidos(pasta, inicial, ponta):
     return ultima_revisao.commits_do_revisor(inicial, ponta)
 
 
-def nota_das_provas(parecer):
+def nota_das_provas(parecer, medidas):
     linhas = [f"- Comando: {uma_linha(p['command'])} | {uma_linha(p['result'])}" for p in parecer["proofs"]]
     linhas += [f"- Só depois do merge: {uma_linha(falta)}" for falta in parecer.get("proofAfterMerge", [])]
+    if medidas:
+        linhas += ["", f"Provas medidas pelo script:{medidas}"]
     return "\n".join(["Provas que o revisor diz ter rodado:", "", *linhas])
 
 
-def anotar_prova(ambiente, parecer, limpo):
+def falta_o_teste(ambiente, provas):
+    if not prova_pedida.reprovada(provas):
+        return False
+    dados = ler_pr(Cliente(ambiente), ambiente["PR_NUMBER"])
+    return prova_pedida.falta_no_commit(dados, dados["head"], None)
+
+
+def anotar_prova(ambiente, parecer, limpo, provas):
     if not limpo or not parecer.get("proofs"):
+        return
+    if not parecer.get("proofAfterMerge") and falta_o_teste(ambiente, provas):
         return
     with open(ambiente["GITHUB_OUTPUT"], "a", encoding="utf-8") as saida:
         print(f"prova={DEPOIS if parecer.get('proofAfterMerge') else COMPLETA}", file=saida)
@@ -101,7 +112,7 @@ def registrador(ambiente, parecer, *extra):
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
     if parecer.get("proofs"):
-        notas.append(nota_das_provas(parecer))
+        notas.append(nota_das_provas(parecer, ambiente.get("PROVA_MEDIDA", "")))
     if parecer["findings"]:
         achados = [dict(um, security=achado_reservado(em_achado(um))) for um in parecer["findings"]]
         notas.append(nota_dos_testes(achados))
@@ -182,6 +193,8 @@ def registrar(ambiente, pasta):
         return "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
     parecer = json.loads((pasta / "review-findings.json").read_text(encoding="utf-8"))
     Path(ACHADOS).write_text(json.dumps([em_achado(um) for um in parecer["findings"]]), encoding="utf-8")
+    provas = ultima_revisao.provas_medidas(pasta, head)
+    ambiente = dict(ambiente, PROVA_MEDIDA=prova_pedida.linhas_da_prova(provas))
     saida = registrador(ambiente, parecer)
     ensaio = re.findall(r"(?m)^ *Veredito: (CLEAN|FINDINGS)$", saida)
     if len(ensaio) != 1:
@@ -198,7 +211,7 @@ def registrar(ambiente, pasta):
     atual, registros = head_e_registros(ambiente)
     if atual != head or not any(not falta_do_head(textos, head, "") for textos in registros):
         raise Recusa("o registro não apareceu na PR")
-    anotar_prova(ambiente, parecer, limpo)
+    anotar_prova(ambiente, parecer, limpo, provas)
     return f"Registro publicado no head {head}."
 
 

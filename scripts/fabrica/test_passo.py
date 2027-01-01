@@ -312,7 +312,7 @@ class EnsaioDaMescla(Ensaios, unittest.TestCase):
         pr["body"] = SEM_PROVA
         self.operar(github)
         self.assertNotIn(FUSAO, github.efeitos)
-        self.assertEqual([dict(name="agent:review")], pr["labels"])
+        self.assertEqual([dict(name="agent:implement")], pr["labels"])
         pr.update(body=CORPO, labels=[])
         checks = github.recursos[f"commits/{HEAD}/check-runs?per_page=100"]
         for um in checks["check_runs"]:
