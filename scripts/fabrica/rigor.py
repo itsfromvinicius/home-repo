@@ -48,6 +48,8 @@ TRAVAS = (
     "scripts/fabrica/juncao.py",
     "scripts/fabrica/prova_do_revisor.py",
     "scripts/fabrica/registro_do_revisor.py",
+    "scripts/fabrica/assinatura.py",
+    "scripts/fabrica/passkey_do_dono.json",
     ".claude/",
     *CONFIG_DOS_AGENTES,
 )

@@ -30,6 +30,14 @@ Cada critério faz o papel da história: precisa aparecer em ao menos uma tarefa
 
 **Proposta, não disponível:** no modo rascunho, a etiqueta apenas comentaria a lista numerada, sem marca de plano retomável, reservas nem filhas. O Chief poderia avaliar tamanho, bloqueios e possíveis junções ou divisões antes da primeira publicação.
 
+## Início automático
+
+Quem iniciar tarefas sozinho deve pedir a lista a `scripts.fabrica.assinatura.iniciaveis`, rodando o código da `main`. Além da cadeia acima, ela exige o sim assinado: a passkey do dono sobre repositório, número, versão da spec e o sorteio do último pedido. A frase sozinha não basta. O pedido é um comentário sem edição do Actions (`comentario_do_pedido`); o recibo é `<!-- sim-assinado -->` e, na linha seguinte, o JSON com `id`, `clientDataJSON`, `authenticatorData` e `signature`, de qualquer conta. Pedido novo invalida o anterior; não há prazo.
+
+`scripts/fabrica/passkey_do_dono.json` guarda só o que é público: `rpId`, `origem` e, em `chaves`, o id de cada passkey com a chave pública ES256 (SPKI em base64). Vazio, nada começa sozinho. A divisão e o pedido manual de construção não mudam.
+
+Ainda faltam, antes de ligar: quem inicie as tarefas, o cadastro, a tela que mostra a spec e assina, e o ensaio no celular. Apagar no GitHub um pedido mais novo faz o anterior voltar a valer.
+
 ## Se parar
 
 Antes de salvar o plano, a Fábrica verifica se cada tarefa cabe numa issue, reservando espaço para os números das dependências. Cada tentativa de criar uma filha deixa uma reserva com o link da execução. Se a criação ficar incerta:
