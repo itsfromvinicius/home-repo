@@ -10,6 +10,7 @@ from scripts.freios.github_api import corpos_em_ordem
 COMUM = "docs/agents/fluxo-de-teste.md"
 DA_FABRICA = "scripts/fabrica/x.py"
 FLUXO = ".github/workflows/x.yml"
+MARCADO = "<!-- fabrica:sim-do-conserto instrucao=sim -->\nO que muda: x"
 ARMA = ("pr", "merge", "12", "--auto", "--merge", "--match-head-commit", HEAD)
 
 
@@ -334,6 +335,15 @@ class Caminho(unittest.TestCase):
                 api = Protegida(nome)
                 api.revisoes = [oficial(1), oficial(2)]
                 self.assertIn(ARMA, self.rodar(api))
+
+    def test_quem_dispara_confere_e_conta_as_rodadas_pede_o_sim(self):
+        for nome in ("rodadas.py", "pedido_da_pr.py", "disparo.py", "sino.py", "cercar.py", "leitor_de_fluxo.sh"):
+            for origem, registros in (("implement", []), ("conserto", [MARCADO])):
+                with self.subTest(nome=nome, origem=origem):
+                    dados = {"arquivos": [f"scripts/fabrica/{nome}"], "registros": registros}
+                    self.assertTrue(travas.pede_sim(dados))
+                    dados["arquivos"] = ["scripts/fabrica/medicao.py"]
+                    self.assertFalse(travas.pede_sim(dados))
 
     def test_o_resto_da_mutacao_continua_na_trava(self):
         for nome in (

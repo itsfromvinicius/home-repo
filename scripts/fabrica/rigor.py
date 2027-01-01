@@ -33,6 +33,12 @@ TRAVAS = (
     "scripts/fabrica/conserto.py",
     "scripts/fabrica/vermelho.py",
     "scripts/fabrica/entrega.py",
+    "scripts/fabrica/rodadas.py",
+    "scripts/fabrica/pedido_da_pr.py",
+    "scripts/fabrica/disparo.py",
+    "scripts/fabrica/sino.py",
+    "scripts/fabrica/cercar.py",
+    "scripts/fabrica/leitor_de_fluxo.sh",
     ".claude/",
 )
 REGRAS_DOS_AGENTES = {"agents.md", "claude.md", "coding_standards.md"}

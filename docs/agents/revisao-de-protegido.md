@@ -1,6 +1,9 @@
 # Revisão de PR com arquivo protegido
 
-`implement`, `review` e `implement-pr` podem alterar qualquer arquivo. A barreira é uma só, na mescla: `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
+`implement`, `review` e `implement-pr` podem alterar qualquer arquivo; a barreira fica na mescla.
+
+- **Trava da Fábrica** (`TRAVAS` de `rigor.py`): `needs-a-human`, uma frase com o que aperta ou afrouxa e o `Sim do dono`.
+- **Resto de `DA_FABRICA`** (lista em `porteiro.py`): revisão independente CLEAN no commit atual. O sim só entra se o revisor escrever `Exige pessoa: sim` ou se o `implement-pr` alterar instrução ou skill.
 
 - Revisor que corrige arquivo grave ou de `DA_FABRICA` não aprova o próprio conserto: a PR ganha outra leitura.
 - `.github/workflows/` e `.github/actions/` ainda dependem de o dono [ligar as chaves restritas à principal](../fabrica-chaves.md). Até lá a entrega que os altera é recusada inteira, com código da principal. Depois, continua recusado só o fluxo que roda num ramo e pede permissão de escrita.
@@ -83,4 +86,4 @@ Travas do CLEAN. Valem para o head atual. A revisão não roda mutação (decis�
 - Instruções, skills, `.claude/` e `.mcp.json` são copiados da principal por `abrir_revisao.sh`, mesmo quando a proposta os apaga. Links novos viram texto.
 - `.sandcastle/.env` não chega ao Claude: cada chamada para se ele for arquivo e repassa só as variáveis do agente (`without-env-file.ts`). Para ler a versão proposta, use `git show HEAD:<caminho>`.
 
-**Limite.** O evento `pull_request` executa o YAML proposto. Alterar `agent-review.yml` permite, portanto, executar outro fluxo com acesso às chaves do repositório. Qualquer colaborador com escrita já tinha esse alcance: a recusa anterior ficava no mesmo YAML e não o limitava. Pendência: iniciar por `workflow_run` e restringir as chaves à principal.
+**Limite.** Com `FABRICA_AMBIENTE` vazia, o evento `pull_request` executa o YAML proposto: alterar `agent-review.yml` permite executar outro fluxo com acesso às chaves do repositório, alcance que qualquer colaborador com escrita já tinha. [Ligar as chaves restritas à principal](../fabrica-chaves.md) fecha isso.
