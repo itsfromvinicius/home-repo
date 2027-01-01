@@ -58,6 +58,12 @@ def bloqueio_a_devolver(comentarios):
     return None
 
 
+def devolver_bloqueio(gh, pr, anterior):
+    if anterior:
+        estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=anterior)
+    return bool(anterior)
+
+
 def rotular(gh, pr):
     gh("label", "create", ROTULO, "--color", "1D76DB", "--force")
     estado.pedir_atualizacao(gh, pr)
@@ -121,7 +127,7 @@ def so_etiqueta(gh, cliente, plano):
     pr, detalhe = cliente.ler(plano["numero"])
     if plano["manual"] == PEDIR:
         return None if marcada(pr) else rotular(gh, pr)
-    if resolvido(pr, detalhe):
+    if resolvido(pr, detalhe) and not devolver_bloqueio(gh, pr, cliente.bloqueio_anterior(pr["number"])):
         retirar(gh, pr)
 
 

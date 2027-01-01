@@ -342,9 +342,7 @@ def tentar_pedir_revisao(cliente, numero, ramo, novo):
         return None
     if not head_publicado(pr, detalhe, ramo, novo):
         return "o GitHub ainda não informa o head publicado"
-    if anterior := cliente.bloqueio_anterior(numero):
-        estado.na_pr(gh, pr, estado.BLOQUEIO, motivo=anterior)
-        print(f"#{numero}: o bloqueio anterior voltou: {anterior}")
+    if atualiza_aviso.devolver_bloqueio(gh, pr, cliente.bloqueio_anterior(numero)):
         return None
     if cliente.clean_registrado(pr):
         estado.soltar(gh, pr)
@@ -403,7 +401,8 @@ def bloquear(numero, head, base):
     if pr["state"] != "open" or pr["head"]["repo"]["full_name"] != cliente.repositorio:
         return
     if pr["head"]["sha"] != head:
-        return estado.soltar(gh, pr)
+        anterior = atualiza_aviso.bloqueio_a_devolver(cliente.todas(f"issues/{numero}/comments"))
+        return atualiza_aviso.devolver_bloqueio(gh, pr, anterior) or estado.soltar(gh, pr)
     alvo = paradas.Alvo(cliente, numero, head, gh)
     atualiza_aviso.marcar_falha(alvo, pr, marca(head, base))
 
