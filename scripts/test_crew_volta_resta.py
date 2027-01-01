@@ -45,6 +45,12 @@ class NaoTerminou(VoltaCase):
         self.gh.entregar(11)
         self.confere("Painel com o resultado", "Ainda não começou.", NAO_PRECISA)
 
+    def test_numeros_do_topo_nao_partem_a_palavra_em_tela_estreita(self):
+        estilo = self.abrir("/volta.css")[2]
+        regra = estilo.split(".numero-pronto {")[1].split("}")[0]
+        self.assertIn("min-width: min-content;", regra)
+        self.assertIn("overflow-wrap: normal;", regra)
+
     def test_tarefa_na_fila_diz_de_qual_depende(self):
         self.pedido()
         self.gh.depende[12] = [11]
