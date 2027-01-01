@@ -106,8 +106,10 @@ class Relatorio(unittest.TestCase):
         self.assertEqual(ci.resumir([dict(jobs=jobs)])["segura"], {"A": 1, "B": 1})
 
     def test_aviso_de_total_ausente_so_quando_falta(self):
-        aviso = "falta horário de algum job"
-        self.assertNotIn(aviso, ci.relatorio(resumo("normal")))
+        aviso = "falta horário de algum job ou nenhum rodou"
+        pulada = ci.resumir([dict(jobs=[dict(name="J", conclusion="skipped")])])
+        self.assertIn(f"ausente em 1 de 1: {aviso}", ci.relatorio(pulada))
+        self.assertNotIn("falta horário", ci.relatorio(resumo("normal")))
         self.assertIn(f"ausente em 1 de 1: {aviso}", ci.relatorio(resumo("andando")))
         self.assertIn(f"ausente em 0 de 0: {aviso}", ci.relatorio(resumo("cancelada")))
 

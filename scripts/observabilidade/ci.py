@@ -148,7 +148,7 @@ def relatorio(resumo):
     texto.append("Job que segura o total (o mais longo de cada rodada):")
     texto += [f"- {nome}: o mais longo em {vezes} de {total}" for nome, vezes in resumo["segura"].items()]
     if resumo["sem_segura"] or not total:
-        texto.append(f"- ausente em {resumo['sem_segura']} de {total}: falta horário de algum job")
+        texto.append(f"- ausente em {resumo['sem_segura']} de {total}: falta horário de algum job ou nenhum rodou")
     texto += ["", "A espera conta do início da rodada até o job começar, incluindo os jobs de que ele depende.", ""]
     texto.append("| Job / passo | Mediana | Pior | Espera mediana | Pior espera | Amostras |")
     texto.append("|---|---|---|---|---|---|")
