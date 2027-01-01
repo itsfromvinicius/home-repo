@@ -1,0 +1,88 @@
+import unittest
+from unittest import mock
+
+from scripts.fabrica import entrada, escolha_do_passo as e, paradas, passo, travas
+
+HEAD, VELHO = "b" * 40, "a" * 40
+AVISO = paradas.Aviso("motivo do aviso", "chief", "agir")
+
+
+def registro(veredito="CLEAN", head=HEAD, pessoa="não"):
+    return (
+        f"Veredito: {veredito}\nHead: {head}\nAutor: agent-implement\nRevisor: agent-review (execução 1)\n"
+        f"Risco: BAIXA\nExige pessoa: {pessoa}\nAchados: 0"
+    )
+
+
+def dados(*registros, arquivos=("docs/x.md",), corpo="- **Door:** two-way\n"):
+    return {"head": HEAD, "registros": list(registros), "autor": "dono", "corpo": corpo, "arquivos": list(arquivos)}
+
+
+class Decidir(unittest.TestCase):
+    def pedido(self, lidos, acao="avaliar"):
+        return e.decidir({}, lidos, acao)
+
+    def test_cada_estado_do_parecer(self):
+        self.assertEqual(self.pedido(dados(registro()), "falha"), "agent:blocked")
+        self.assertEqual(self.pedido(dados()), "agent:review")
+        self.assertEqual(self.pedido(dados(registro(head=VELHO))), "agent:review")
+        self.assertEqual(self.pedido(dados(registro())), "mesclar")
+        self.assertEqual(self.pedido(dados(registro("FINDINGS"))), "agent:implement")
+        self.assertEqual(self.pedido(dados(registro("OUTRO"))), "agent:blocked")
+
+    def test_veto_vira_aviso_ao_chief(self):
+        aviso = self.pedido(dados(registro(pessoa="sim")))
+        self.assertEqual((aviso.quem, aviso.acao), ("chief", "Confira o veto e regularize o registro deste commit."))
+        self.assertTrue(aviso.motivo.startswith("Exige pessoa: sim"))
+
+    def test_caso_grave_sem_prova_pede_revisao_salvo_em_fluxo(self):
+        self.assertEqual(self.pedido(dados(registro(), arquivos=["scripts/logins.py"])), "agent:review")
+        aviso = self.pedido(dados(registro(), arquivos=[".github/workflows/x.yml"]))
+        self.assertEqual(aviso.acao, travas.REGISTRAR_PROVA)
+
+    def test_motivo_do_desarme(self):
+        self.assertEqual(e.motivo_do_desarme(AVISO), "motivo do aviso")
+        self.assertEqual(e.motivo_do_desarme(travas.Bloqueio("travado")), "travado")
+        self.assertEqual(e.motivo_do_desarme("agent:review"), "falta uma trava neste head")
+        self.assertIsNone(e.motivo_do_desarme("mesclar"))
+
+
+class Escolher(unittest.TestCase):
+    def setUp(self):
+        self.teto = self.enterContext(mock.patch.object(entrada, "teto_da_pr", return_value=None))
+        self.reposta = mock.Mock(return_value=None)
+
+    def escolher(self, pedido, acao="avaliar", segunda=False):
+        return e.escolher("cliente", "pr", passo.Decisao(pedido, {}, acao, segunda), self.reposta)
+
+    def test_bloqueio_avisa_na_retomada_e_para_no_resto(self):
+        travado = travas.Bloqueio("travado")
+        self.assertEqual(self.escolher(travado, "retomar"), e.Escolha(e.AVISAR, "travado", False))
+        self.assertEqual(self.escolher(travado), e.Escolha(e.PARAR, "travado", True))
+
+    def test_decididos_sem_consultar_o_teto(self):
+        self.assertEqual(self.escolher(AVISO, "falha"), e.Escolha(e.COMENTAR, AVISO))
+        self.assertEqual(self.escolher("agent:review", "falha"), e.Escolha(e.PARAR, "a execução falhou"))
+        motivo = "o veredito deste commit não vale como achado a consertar"
+        self.assertEqual(self.escolher("agent:blocked"), e.Escolha(e.PARAR, motivo, True))
+        self.assertEqual(self.escolher("mesclar"), e.Escolha(e.PUBLICAR, "mesclar"))
+        self.teto.assert_not_called()
+
+    def test_teto(self):
+        self.teto.return_value = entrada.REPETIDA
+        self.assertEqual(self.escolher("agent:review"), e.Escolha(e.AVISAR, entrada.REPETIDA))
+        self.teto.assert_called_with("cliente", "pr", "agent:review", None)
+        self.teto.return_value = "acabou"
+        self.assertEqual(self.escolher("agent:implement", segunda=True), e.Escolha(e.PARAR, "acabou", True))
+        self.teto.assert_called_with("cliente", "pr", "agent:implement", "")
+
+    def test_reposicao_so_barra_a_revisao(self):
+        self.assertEqual(self.escolher("agent:review"), e.Escolha(e.PUBLICAR, "agent:review"))
+        self.reposta.return_value = {"body": "x"}
+        motivo = "já houve tentativa de repor a revisão neste commit"
+        self.assertEqual(self.escolher("agent:review"), e.Escolha(e.AVISAR, motivo))
+        self.assertEqual(self.escolher("agent:implement"), e.Escolha(e.PUBLICAR, "agent:implement"))
+
+
+if __name__ == "__main__":
+    unittest.main()
