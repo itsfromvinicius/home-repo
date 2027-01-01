@@ -125,7 +125,6 @@ def investigar(cliente, parada, tentativa):
     return {
         "caso.md": investigacao.caso(tentativa.achado, repetida),
         "anteriores.txt": logs_anteriores(comentarios, tentativa),
-        "consertos.md": investigacao.lista(cliente),
     }
 
 
@@ -135,7 +134,7 @@ def preparar(cliente, parada, tentativa):
         return False
     log = d.ler(*tentativa.execucao.split(":")).log
     arquivos = {"pedido.md": pedido[0], "mudanca.diff": pedido[1], "log.txt": log[-ULTIMAS_LETRAS:]}
-    arquivos |= {"caso.md": "Modo: sem commit\n", "anteriores.txt": "", "consertos.md": ""}
+    arquivos |= {"caso.md": "Modo: sem commit\n", "anteriores.txt": "", "consertos.md": investigacao.lista(cliente)}
     if investigacao.pede(tentativa.achado):
         arquivos |= investigar(cliente, parada, tentativa)
     DOSSIE.mkdir(parents=True, exist_ok=True)

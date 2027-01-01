@@ -231,6 +231,13 @@ class Conhecidos(Caso):
 
 
 class Laudo(Caso):
+    def test_o_diagnostico_sem_commit_recebe_as_causas_que_ja_tem_conserto(self):
+        self.parar_com("")
+        with mock.patch.object(investigacao, "consertos", lambda *a, **k: [(33, "", "falta-arquivo", "Dizer")]):
+            self.escolher()
+        lidos = (self.pasta / "dossie/consertos.md").read_text(encoding="utf-8")
+        self.assertIn("- #33 `falta-arquivo`: Dizer", lidos)
+
     def test_causa_nova_abre_conserto_e_a_issue_segue(self):
         self.parar_com("")
         self.escolher()
