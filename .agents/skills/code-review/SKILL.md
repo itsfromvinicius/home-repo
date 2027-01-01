@@ -108,4 +108,4 @@ Each finding gets **nota = repetição (0 a 5) × perigo (1 a 5)** from the revi
 | 4 | every day | loses work or stops a front |
 | 5 | every time | leaks data or secret, spends money, publishes wrong, deletes for good |
 
-Write the findings as JSON and let the recorder do the sum: `python -m scripts.freios.registrar_na_pr revisao --help`. Nota 5 or more, or perigo 5, is fixed before merge; the rest becomes a `bug P3` issue by itself. Free remarks go in `--nota`, without severity labels. A second review after a fix looks only at what was fixed and what the fix changed.
+Write the findings as JSON and let the recorder do the sum: `python -m scripts.freios.registrar_na_pr revisao --help`. Nota 5 or more, or perigo 5, is fixed before merge; the rest stays only in the review record on the PR, with file, line and proof (a security finding keeps its detail out of it): no issue is opened, so do not promise one. Free remarks go in `--nota`, without severity labels. A second review after a fix looks only at what was fixed and what the fix changed.
