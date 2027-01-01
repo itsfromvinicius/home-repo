@@ -40,7 +40,7 @@ DECIDEM_A_MESCLA = {
     ".github/workflows/registro-da-pr.yml": "roda o check obrigatório do registro",
     ".github/workflows/freios.yml": "roda o check obrigatório dos freios",
 }
-ACESSO_NOVO = re.compile(r"\bsecrets\s*[.\[:]|:\s*[\"']?write\b|\bwrite-all\b")
+ACESSO_NOVO = re.compile(r"(?i)\bsecrets\b|:\s*[\"']?write\b|\bwrite-all\b")
 PEDIDOS = ("agent:implement", "fabrica:conserto")
 ESCREVEM = ("admin", "write", "maintain")
 MARCA_DE_TAREFA = "<!-- tarefa-da-spec:"

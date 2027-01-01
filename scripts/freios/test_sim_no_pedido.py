@@ -151,6 +151,13 @@ class ContinuaPedindoODono(unittest.TestCase):
         self.assertTrue(cobre(arquivos=[arquivo(nome, "-      contents: write\n+      contents: read")]))
         self.assertTrue(cobre(arquivos=[arquivo("scripts/x.py", "+secrets.token_hex()")]))
 
+    def test_toda_citacao_a_segredo_no_github_pede_o_dono(self):
+        nome = ".github/workflows/agent-implement.yml"
+        for linha in ("+          X: ${{ toJSON(secrets) }}", "+          X: ${{ Secrets.NOVO }}"):
+            with self.subTest(linha):
+                self.assertFalse(cobre(arquivos=[arquivo(nome, linha)]))
+        self.assertTrue(cobre(arquivos=[arquivo(nome, "+          X: ${{ vars.NOVO }}")]))
+
     def test_diff_que_o_github_nao_entrega(self):
         sem_patch = {"filename": ".github/workflows/agent-implement.yml", "changes": 9000}
         self.assertTrue(regra.acrescenta_acesso(sem_patch))
