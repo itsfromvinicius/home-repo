@@ -5,7 +5,6 @@ from collections.abc import Callable
 from typing import NamedTuple
 from urllib.parse import quote
 
-from scripts import crew
 from scripts.fabrica import custo_por_tarefa
 from scripts.freios.instalar import Falha, rodar
 
@@ -152,6 +151,8 @@ def entregas(ler, repo, desde, ate):
 
 
 def cota_dos_mapas(desde, ate):
+    from scripts import crew
+
     return crew.module("crew_cota_mapas").no_periodo(desde, ate)
 
 
