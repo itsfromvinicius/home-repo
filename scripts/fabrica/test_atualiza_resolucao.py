@@ -141,6 +141,15 @@ class Resolucao(unittest.TestCase):
         self.assertEqual(self.ler("should_push.txt"), "true", self.ler("comment.md"))
         self.assertEqual(arvore.ajustes_extras(*self.pais.split(), "HEAD"), [])
 
+    def test_arquivo_intocado_com_fim_de_linha_convertido_nao_vira_ajuste(self):
+        self.commit({".gitattributes": "*.bat text eol=crlf"})
+        self.quebra_fora_do_conflito("usa.bat")
+        self.assertEqual((self.pr / "usa.bat").read_bytes(), b"pr\r\n")
+        self.concluir()
+        os.chdir(self.limpo)
+        self.assertEqual(self.ler("should_push.txt"), "true", self.ler("comment.md"))
+        self.assertEqual(arvore.ajustes_extras(*self.pais.split(), "HEAD"), [])
+
     def test_so_arquivo_gravavel_que_a_pr_mudou_e_ajustavel(self):
         comum = {"a.py": "0", "sai.py": "0", "scripts/freios/x.py": "0", "so_main.py": "0"}
         na_pr = {"a.py": "pr", "sai.py": None, "scripts/freios/x.py": "pr", "b.bin": b"\0", "novo.py": "pr"}
