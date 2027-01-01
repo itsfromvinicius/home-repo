@@ -112,6 +112,33 @@ class Partida(Base):
         self.partir()
         self.assertEqual([7], self.classificou)
 
+    def test_rotulo_do_mesmo_segundo_da_execucao_e_desta_execucao(self):
+        self.preparar("review", ["agent:review"])
+        self.api.eventos = [self.api.marcado(INICIO, "agent:review")]
+        self.partir()
+        self.assertEqual([7], self.classificou)
+
+    def test_outros_eventos_depois_nao_escondem_o_pedido(self):
+        for nome, acao in (("agent:zzz", "labeled"), ("aaa", "labeled"), ("agent:review", "unlabeled")):
+            with self.subTest(nome=nome, acao=acao):
+                self.preparar("review", ["agent:review"])
+                self.api.eventos.append(self.api.marcado(AGORA, nome) | dict(event=acao))
+                self.partir()
+                self.assertEqual([7], self.classificou)
+
+    def test_commit_novo_com_sha_menor_tambem_substitui(self):
+        self.preparar("review", [estado.ATIVA])
+        self.api.head = "0" * 40
+        self.partir(cancelada=True)
+        self.assertEqual([], self.api.marcas)
+
+    def test_pr_de_fork_nao_e_tocada(self):
+        self.preparar("review", ["agent:review"])
+        with mock.patch.object(partida.porteiro, "da_pr", return_value="a PR vem de um fork"):
+            self.partir()
+        self.assertEqual(["agent:review"], self.api.marcas)
+        self.assertEqual([], self.classificou)
+
     def test_sem_classificador_a_etiqueta_vira_bloqueio(self):
         for fluxo, pedido in PEDIDOS.items():
             with self.subTest(fluxo=fluxo):
@@ -143,6 +170,19 @@ class Partida(Base):
         self.assertEqual([], self.classificou)
 
 
+class Classificador(unittest.TestCase):
+    def test_so_o_codigo_zero_conta_como_decidido_e_o_prazo_e_de_200_segundos(self):
+        for codigo, decidiu in ((-1, False), (0, True), (1, False)):
+            with self.subTest(codigo=codigo), mock.patch.object(partida.subprocess, "run") as rodar:
+                rodar.return_value.returncode = codigo
+                self.assertIs(decidiu, partida.classificar({}, 7))
+                self.assertEqual(200, rodar.call_args.kwargs["timeout"])
+
+    def test_classificador_que_nao_responde_nao_decidiu(self):
+        with mock.patch.object(partida.subprocess, "run", side_effect=OSError), redirect_stdout(io.StringIO()):
+            self.assertIs(False, partida.classificar({}, 7))
+
+
 class FimSubstituido(Reserva):
     def setUp(self):
         super().setUp()
@@ -152,7 +192,8 @@ class FimSubstituido(Reserva):
 
     def test_commit_mais_novo_solta_so_a_propria_reserva_cancelada(self):
         self.pr["head"]["sha"] = "c" * 40
-        for identidade, efeitos in (("outra", []), ("77", [("pr", "edit", "12", "--remove-label", estado.ATIVA)])):
+        solta = [("pr", "edit", "12", "--remove-label", estado.ATIVA)]
+        for identidade, efeitos in (("0", []), ("999", []), ("77", solta)):
             with self.subTest(identidade=identidade), redirect_stdout(io.StringIO()):
                 reserva_pr.main(dict(self.env, IDENTIDADE=identidade), ["vigiar", "fim"])
                 self.assertEqual(efeitos, self.api.efeitos)
