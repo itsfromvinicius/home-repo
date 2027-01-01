@@ -29,6 +29,21 @@ MEDIR_OPCOES = """() => ({
         };
     }),
 })"""
+MOTIVO_COMUM = "mantém compatibilidade e responsabilidade"
+PALAVRAS_PARTIDAS = """() => {
+    const nos = document.createTreeWalker(document.querySelector('.motivo'), NodeFilter.SHOW_TEXT);
+    const partidas = [];
+    while (nos.nextNode()) {
+        const texto = nos.currentNode;
+        for (const palavra of texto.textContent.matchAll(/\\S+/g)) {
+            const trecho = document.createRange();
+            trecho.setStart(texto, palavra.index);
+            trecho.setEnd(texto, palavra.index + palavra[0].length);
+            if (trecho.getClientRects().length > 1) partidas.push(palavra[0]);
+        }
+    }
+    return partidas;
+}"""
 CAMPO_DA_CONVERSA = (
     "document.body.insertAdjacentHTML('beforeend', '<div class=\"cv-casa\"><textarea id=\"fala\"></textarea></div>')"
 )
@@ -137,6 +152,14 @@ class TeclasDuranteATroca(NavegadorCase):
 class LinkCompridoNoMotivo(NavegadorCase):
     motor = "webkit"
 
+    def conferir_botoes(self, medidas, largura, quantos):
+        self.assertLessEqual(medidas["pagina"], largura)
+        self.assertEqual(len(medidas["botoes"]), quantos)
+        for botao in medidas["botoes"]:
+            self.assertGreaterEqual(botao["esquerda"], 0)
+            self.assertLessEqual(botao["direita"], largura)
+            self.assertLessEqual(botao["largura_do_conteudo"], botao["largura_visivel"])
+
     def conferir_larguras(self, pergunta="Seguimos?"):
         for largura, altura, celular in ((320, 640, True), (390, 844, True), (1366, 768, False)):
             with self.subTest(largura=largura):
@@ -147,13 +170,8 @@ class LinkCompridoNoMotivo(NavegadorCase):
                 tela.get_by_role("heading", name=pergunta).wait_for(timeout=ESPERA_MS)
                 tela.evaluate("document.fonts.ready")
                 medidas = tela.evaluate(MEDIR_OPCOES)
-                self.assertLessEqual(medidas["pagina"], largura)
                 self.assertLessEqual(medidas["ferramentas"], medidas["topo"])
-                self.assertEqual(len(medidas["botoes"]), 2)
-                for botao in medidas["botoes"]:
-                    self.assertGreaterEqual(botao["esquerda"], 0)
-                    self.assertLessEqual(botao["direita"], largura)
-                    self.assertLessEqual(botao["largura_do_conteudo"], botao["largura_visivel"])
+                self.conferir_botoes(medidas, largura, 2)
                 tela.close()
 
     def test_a_pagina_cabe_na_tela_e_os_botoes_ficam_inteiros(self):
@@ -165,6 +183,33 @@ class LinkCompridoNoMotivo(NavegadorCase):
         cheia = dict(trava="a montagem do vídeo", se_errar="Dá para trocar a resposta depois, sem perder nada.")
         self.perguntar(PERGUNTA_LONGA, motivo=MOTIVO_COM_LINK, opcoes=opcoes, visual=None, **cheia)
         self.conferir_larguras(PERGUNTA_LONGA)
+
+    def medir_motivo(self, motivo, nomes, recomendada, largura):
+        opcoes = [dict(nome=nome, texto="Segue agora.") for nome in nomes]
+        pergunta = self.perguntar(motivo=motivo, opcoes=opcoes, recomendada=recomendada, visual=None)
+        tela = self.navegador.new_page(viewport=dict(width=largura, height=844), is_mobile=True, has_touch=True)
+        tela.goto(self.casa)
+        tela.locator(".motivo", has_text=motivo).wait_for(timeout=ESPERA_MS)
+        tela.evaluate("document.fonts.ready")
+        partidas, medidas = tela.evaluate(PALAVRAS_PARTIDAS), tela.evaluate(MEDIR_OPCOES)
+        tela.close()
+        self.mudar(pergunta, status="closed", reason="o agente fechou")
+        self.conferir_botoes(medidas, largura, len(nomes))
+        return partidas
+
+    def test_palavra_comum_do_motivo_fica_inteira(self):
+        duas, tres = ("Sim", "Não"), ("Sim", "Não", "Talvez")
+        casos = [(duas, "Sim", 360), *((tres, recomendada, 360) for recomendada in tres), (tres, "Sim", 390)]
+        for nomes, recomendada, largura in casos:
+            with self.subTest(nomes=nomes, recomendada=recomendada, largura=largura):
+                self.assertEqual(self.medir_motivo(MOTIVO_COMUM, nomes, recomendada, largura), [])
+
+    def test_motivo_sem_espaco_quebra_em_vez_de_empurrar_botao_para_fora(self):
+        curtos, longos = ("Sim", "Não", "Talvez"), ("Publicar", "Descartar", "Esperar")
+        casos = [(motivo, curtos, 360) for motivo in ("W" * 18, MOTIVO_COM_LINK)]
+        for motivo, nomes, largura in [*casos, (MOTIVO_COMUM, longos, 390)]:
+            with self.subTest(motivo=motivo, nomes=nomes, largura=largura):
+                self.assertNotEqual(self.medir_motivo(motivo, nomes, nomes[0], largura), [])
 
     def test_comparando_textos_longos_a_pagina_nao_rola_e_o_topo_nao_encolhe(self):
         opcoes = [dict(nome="Sim", texto="Segue agora. " * 60), dict(nome="Não", texto="Fica parada. " * 60)]
