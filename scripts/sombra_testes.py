@@ -79,12 +79,11 @@ def _sufixos(partes):
 def _indice(arquivos):
     modulos, caminhos = {}, {}
     for arquivo in arquivos:
-        if arquivo.endswith(".py"):
-            partes = arquivo.removesuffix(".py").split("/")
-            if partes[-1] == "__init__":
-                partes = partes[:-1]
-            for nome in _sufixos(partes):
-                modulos.setdefault(nome, set()).add(arquivo)
+        partes = arquivo.removesuffix(".py").split("/")
+        if partes[-1] == "__init__":
+            partes = partes[:-1]
+        for nome in _sufixos(partes):
+            modulos.setdefault(nome, set()).add(arquivo)
         pedacos = arquivo.split("/")
         for i in range(len(pedacos)):
             caminhos.setdefault("/".join(pedacos[i:]), set()).add(arquivo)
@@ -169,8 +168,7 @@ def _grafo(fontes):
     grafo, dinamicos, ilegiveis = {}, set(), []
     for arquivo, fonte in fontes.items():
         if not arquivo.endswith(".py"):
-            alvos = _citados(fonte.decode("utf-8", errors="replace"), indice)
-            grafo[arquivo] = alvos.union(*(_pacotes(a, fontes) for a in alvos))
+            grafo[arquivo] = _citados(fonte.decode("utf-8", errors="replace"), indice)
             continue
         try:
             arvore = ast.parse(fonte)

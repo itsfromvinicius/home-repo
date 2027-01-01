@@ -139,8 +139,8 @@ class Selecao(Repositorio):
             "test_nome_fixo": 'import_module("json")',
             "test_caminho_fixo": 'spec_from_file_location(NOME, "nada.txt")',
             "test_funcao_comum": "carregar(NOME)",
-            "test_embutida": "__import__(NOME)",
-            "test_roda_caminho": "run_path(CAMINHO)",
+            "test_embutida": '__import__(NOME, "json")',
+            "test_roda_caminho": 'run_path(CAMINHO, "json")',
             "test_roda_modulo": 'run_module("json", NOME)',
         }
         self.base = self.commit({f"scripts/{nome}.py": f"{texto}\n" for nome, texto in cargas.items()})
@@ -179,12 +179,17 @@ class Selecao(Repositorio):
                 "ponte/aviso.ts": 'import { x } from "./lib/chama.ts";\n',
                 "ponte/lib/chama.ts": 'run("python", ["scripts/folha.py"]);\n',
                 "ponte/test_falso.ts": 'run("scripts/folha.py");\n',
-                "ponte/solto.sh": "python -m scripts.folha\n",
+                "ponte/roda.sh": "python -m scripts.folha\n",
+                "ponte/vizinho.js": 'run("scripts/pacote/vizinho.py");\n',
                 "scripts/test_ponte.py": 'ALVO = RAIZ / "ponte" / "aviso.ts"\n',
+                "scripts/test_roda.py": 'ALVO = "ponte/roda.sh"\n',
+                "scripts/test_pelo_init.py": 'ALVO = "ponte/vizinho.js"\n',
             }
         )
-        resultado = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
-        self.assertEqual(resultado.testes, ["scripts/test_meio.py", "scripts/test_ponte.py"])
+        folha = self.calcular({"scripts/folha.py": "VALOR = 3\n"})
+        self.assertEqual(folha.testes, ["scripts/test_meio.py", "scripts/test_ponte.py", "scripts/test_roda.py"])
+        self.base = self.git("rev-parse", "HEAD").strip()
+        self.assertIn("scripts/test_pelo_init.py", self.calcular({"scripts/pacote/dentro.py": "VALOR = 1\n"}).testes)
 
     def test_codigo_dentro_de_texto(self):
         self.base = self.commit(
