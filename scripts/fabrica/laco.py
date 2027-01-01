@@ -81,3 +81,7 @@ def checks(cliente, head):
     if dados.get("total_count", len(runs)) > len(runs):
         return []
     return runs
+
+
+def assinatura(registros):
+    return [(r, r.quando, getattr(r, "revisao_do_dono", None), getattr(r, "commit_id", "")) for r in registros]

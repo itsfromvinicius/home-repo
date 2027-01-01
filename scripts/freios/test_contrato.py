@@ -56,6 +56,19 @@ class ContratoDoFluxo(unittest.TestCase):
         agora = 'def main(env):\n    env["FLUXO"] = env["GITHUB_SHA"]\n'
         self.assertEqual(self.reprovados("def main(env):\n    return 1\n", agora), [])
 
+    def test_script_chamado_pelo_caminho_reprova(self):
+        agora = 'def main(env):\n    return env["FLUXO"]\n'
+        for chamada in ("python scripts/passo.py --tudo", 'python3 -I "$RUNNER_TEMP/fabrica/scripts/passo.py" x'):
+            with self.subTest(chamada):
+                fluxo = f"env:\n  PR: 1\nrun: {chamada}\n"
+                achados = self.reprovados("def main(env):\n    return 1\n", agora, fluxo=fluxo)
+                self.assertEqual(achados, [f"exige FLUXO, que {FLUXO} da main não manda"])
+
+    def test_caminho_so_citado_no_fluxo_passa(self):
+        agora = 'def main(env):\n    return env["FLUXO"]\n'
+        fluxo = "env:\n  PR: 1\npaths: [scripts/passo.py]\nrun: python scripts/outro_scripts/passo.pyi\n"
+        self.assertEqual(self.reprovados("def main(env):\n    return 1\n", agora, fluxo=fluxo), [])
+
     def test_codigo_que_nenhum_fluxo_chama_passa(self):
         agora = 'def main(env):\n    return env["FLUXO"]\n'
         fluxo = CHAMA.replace("scripts.passo", "scripts.passo_novo")

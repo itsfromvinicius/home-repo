@@ -266,14 +266,24 @@ class Pareceres(Calado):
 
 
 PARADA = [{"name": "needs-a-human"}]
+PERGUNTA = CORPO.replace("two-way", "one-way")
 NO_MEIO = {
     "parada": lambda r: r[PR].update(labels=PARADA),
     "armada e parada": lambda r: r[PR].update(labels=PARADA, auto_merge={"merge_method": "merge"}),
+    "armada e pergunta": lambda r: r[PR].update(body=PERGUNTA, auto_merge={"merge_method": "merge"}),
+    "armada e achado novo": lambda r: (
+        r[PR].update(auto_merge={"merge_method": "merge"}),
+        r["pulls/12/reviews"].append(oficial(2, achado=ACHADO)),
+    ),
     "commit novo": lambda r: r[PR]["head"].update(sha=VELHO),
     "achado novo": lambda r: r["pulls/12/reviews"].append(oficial(2, achado=ACHADO)),
     "check vermelho": lambda r: r[rota_dos_checks(HEAD)]["check_runs"][0].update(conclusion="failure"),
 }
-FONTES = {"achado novo": "pulls/12/reviews", "check vermelho": rota_dos_checks(HEAD)}
+FONTES = {
+    "achado novo": "pulls/12/reviews",
+    "armada e achado novo": "pulls/12/reviews",
+    "check vermelho": rota_dos_checks(HEAD),
+}
 
 
 class NoMeio(Calado):
@@ -299,8 +309,8 @@ class NoMeio(Calado):
         recusa = contextlib.suppress(SystemExit) if nome == "commit novo" else contextlib.nullcontext()
         with recusa, mock.patch.object(api, "_ler", ler_e_contar), mock.patch.object(passo, "exigir", escrever):
             passo.automatico(api, 12, "synchronize", HEAD)
-        if nome == "armada e parada" and PR in lidas[vez:] and api.recursos[PR]["auto_merge"]:
-            erros.append("viu a parada e deixou o merge armado")
+        if nome.startswith("armada") and FONTES.get(nome, PR) in lidas[vez:] and api.recursos[PR]["auto_merge"]:
+            erros.append("viu a mudança e deixou o merge armado")
         return len(lidas) > vez, erros
 
     def test_mudanca_em_cada_leitura_nunca_deixa_armado_o_que_ja_foi_lido(self):

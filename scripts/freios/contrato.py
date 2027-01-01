@@ -52,7 +52,11 @@ def _fluxos(raiz, ref):
 
 
 def _chamada(caminho):
-    return re.escape(caminho[:-3].replace("/", ".") if caminho.endswith(".py") else caminho) + r"(?![\w.])"
+    chamada = re.escape(caminho)
+    if caminho.endswith(".py"):
+        modulo = re.escape(caminho[:-3].replace("/", "."))
+        chamada = rf"(?:{modulo}|\bpython3?\b[^\n;|&]*[\s/\"']{chamada})"
+    return chamada + r"(?![\w.])"
 
 
 def _mudados(ctx, ponto):
