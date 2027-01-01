@@ -234,8 +234,13 @@ class Publicacao(Base):
             self.recusa(api, "Actions")
 
     def test_execucao_de_outro_fluxo_ou_de_outra_issue_e_recusada(self):
-        for campo, valor in (("path", ".github/workflows/outro.yml"), ("display_title", "Implementar issue #8")):
-            with self.subTest(campo):
+        for campo, valor in (
+            ("path", ".github/workflows/outro.yml"),
+            ("path", ".github/workflows/agent-implement-pr.yml"),
+            ("path", ".github/workflows/agent-review.yml"),
+            ("display_title", "Implementar issue #8"),
+        ):
+            with self.subTest(valor):
                 api = GitHub(self.base)
                 self.falhar(api)
                 api.execucao[campo] = valor
