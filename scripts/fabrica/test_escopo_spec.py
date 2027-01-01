@@ -175,6 +175,16 @@ class Parecer(unittest.TestCase):
         self.assertRegex(trecho, r"^`[^`]*@dona em https://example\.org[^`]*`\.$")
         self.assertLess(len(trecho), 70)
 
+    def test_trecho_tem_vinte_caracteres_de_cada_lado_e_preserva_barra(self):
+        casos = (
+            ("abcdefghijklmnopqrstuvwxyz#1ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ghijklmnopqrstuvwxyz#1ABCDEFGHIJKLMNOPQRST"),
+            (r"pasta\nova #1", r"pasta\nova #1"),
+        )
+        for texto, trecho in casos:
+            with self.subTest(texto=texto), self.assertRaises(Recusa) as erro:
+                escopo.conferir(REPO, SPEC, [self.sim], [A, dict(B, entrega=texto)])
+            self.assertTrue(str(erro.exception).endswith(f"o trecho `{trecho}`."))
+
     def test_recusa_nao_mostra_segredo_em_endereco(self):
         senha = "Zq9" + "vT4mLp2"
         texto = "x" * 30 + f" https://robo:{senha}@servidor.interno/caminho"
