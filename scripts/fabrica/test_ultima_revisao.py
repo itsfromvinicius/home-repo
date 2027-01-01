@@ -171,6 +171,14 @@ class BloqueioDepoisDaAtualizacao(unittest.TestCase):
         self.parar(atualiza_aviso.FALHA.motivo, estado.ATIVA)
         self.assertEqual("a revisão pede o chief", self.atualizar(estado.BLOQUEIO))
 
+    def test_so_a_liberacao_que_tirou_o_bloqueio_conta(self):
+        self.parar("a revisão pede o chief")
+        for motivo in (historico_paradas.LIBERA_O_CONFLITO, f"{historico_paradas.TIROU_O_BLOQUEIO} de novo"):
+            with self.subTest(motivo):
+                liberou = historico_paradas.da_fabrica("Liberação", motivo)
+                avisos = [*self.comentarios, {"body": liberou, "author_association": "OWNER"}]
+                self.assertIsNone(atualiza_aviso.bloqueio_a_devolver(avisos))
+
     def test_sem_bloqueio_agora_ou_liberado_por_alguem_nada_volta(self):
         self.parar("a revisão pede o chief")
         self.assertIsNone(self.atualizar())
