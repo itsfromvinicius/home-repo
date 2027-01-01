@@ -66,3 +66,20 @@ class TestesVizinhos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_so_confere_quando_o_push_leva_o_head(self):
+        head = self.repo.git("rev-parse", "HEAD").strip()
+        outro = "0" * 40
+        linha = "refs/heads/a {} refs/heads/a {}\n".format
+        self.assertTrue(vizinhos.envia_o_head(self.repo.raiz, linha(outro, outro) + linha(head, outro)))
+        self.assertFalse(vizinhos.envia_o_head(self.repo.raiz, linha(outro, head)))
+        self.assertFalse(vizinhos.envia_o_head(self.repo.raiz, ""))
+
+    def test_conta_os_que_ficaram_de_fora_e_cala_quando_coube_tudo(self):
+        self.repo.adicionar("pacote/test_conta.py", "X = 1\n")
+        self.mudar("X = 1\nY = 2\n")
+        self.assertNotIn("não cabem", self.empurrar()[1])
+        with patch.object(vizinhos, "carregar_json", return_value={"modulos": {"pacote.test_soma": 99}}):
+            codigo, saida = self.empurrar()
+        self.assertEqual(codigo, 0)
+        self.assertIn("aviso: 1 módulo(s)", saida)
