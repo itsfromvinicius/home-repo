@@ -174,13 +174,15 @@ flowchart TB
   P["agent:prototype"]:::run --> I["prototype monta o protótipo (Opus 5.6)"]:::run
   B["agent:benchmark"]:::run --> J["benchmark mede (Opus 5.6)"]:::run
   S["agent:spec"]:::run --> Z["spec redige (Opus 5.6)"]:::run
-  T["agent:implement-spec"]:::run --> W["tickets divide o documento em tarefas (modelo padrão do Claude Code)"]:::run
+  T["agent:implement-spec"]:::run --> W["tickets divide o documento ou a issue comum em tarefas (Opus 5.6)"]:::run
   classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
   classDef run fill:#ffe08a,stroke:#a86f00,color:#111
   classDef wait fill:#bcd7f5,stroke:#2f6fb0,color:#111
   classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
+
+`agent:implement-spec` aceita a spec nascida de um mapa e a issue comum do dono ou da conta da Fábrica, com pedido e critérios de pronto. Nos dois casos o dono confirma a versão antes. Na issue comum, se falta decisão, a Fábrica pergunta nela e põe `needs-a-human`. Ver [a divisão](agents/divisao-da-spec.md).
 
 Sem cota do modelo, a etapa espera em `agent:explore-queued`, `agent:triage-queued`, `agent:research-queued`, `agent:prototype-queued` ou `agent:benchmark-queued`. Se falhar por outro motivo, fica `agent:blocked` para o chief.
 
@@ -254,7 +256,7 @@ flowchart TB
 | `agent-prototype` | Monta o protótipo | Opus 5.6 |
 | `agent-benchmark` | Mede | Opus 5.6 |
 | `agent-spec` | Redige a spec | Opus 5.6 |
-| `agent-tickets` | Divide a spec em tickets | modelo padrão do Claude Code |
+| `agent-tickets` | Divide a spec ou a issue comum em tickets | Opus 5.6 |
 | `agent-loop` | Decide o próximo passo da PR | código |
 | `agent-sino` | Avisa o `agent-loop` de que a PR mudou, sem chave nem permissão | código |
 | `agent-chaves` | Confere onde as chaves moram antes de abrir a pasta de workflows | código |
