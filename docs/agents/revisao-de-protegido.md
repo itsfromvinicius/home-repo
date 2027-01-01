@@ -31,7 +31,7 @@ Regra do dono, de 31/12: o `implement-pr` conserta tudo; a barreira fica na mesc
 | `scripts/freios/` | `Sim do dono` e outra leitura do revisor: os checks rodam os freios do próprio ramo |
 | `.pi/`, `.mcp.json`, `.sandcastle/` alterados pelo conserto | outra leitura do revisor |
 | `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` | `Sim do dono` quando a alteração veio do `implement-pr` |
-| achado de segurança | Perigo 1 a 4 fecha como os outros; Perigo 5 pede outra leitura do revisor. O detalhe nunca é publicado |
+| achado de segurança | fecha como os outros, pelas regras de "Liberação do conserto". O detalhe nunca é publicado |
 
 Antes do push, `conserto.avisar` comenta na PR que o conserto pede o sim (se o comentário falhar, nada é publicado), com a frase do robô sobre o que aperta ou afrouxa. O pedido ao dono repete essa frase; sem ela, usa a linha `Muda` do corpo. A frase é só palavra do robô ou do autor.
 
@@ -52,14 +52,14 @@ Regra do dono, de 31/12. `conserto.py`, com código da principal, registra a lib
 
 - o commit publicado veio da própria execução do `agent-implement-pr` e ainda é o head;
 - cada achado que segura a PR tem resposta `fechado`, com commit deste conserto e teste ou prova;
-- achado de Perigo 4 traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
+- achado de Perigo 4, ou de Perigo 5 na segunda revisão, traz teste que a Fábrica rodou nos dois commits: falhava antes, passa agora. Só mede `unittest` de `scripts/`.
 
-- **Exceção:** segurança (Perigo 1 a 4) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
+- **Exceção:** segurança (Perigo 1 a 4; na segunda revisão, também 5) sem fecho recebe `agent:blocked`; quem age é o chief, e o comentário omite o detalhe.
 
 Os checks obrigatórios continuam valendo no commit novo, e push de outra pessoa não herda a liberação.
 
-- **Quando o revisor volta:** Perigo 5, recusa do robô, resposta que falta ou caso da tabela acima. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
-- **Quando para no chief:** Perigo 5 nessa volta, ou teto esgotado (duas revisões, dois consertos).
+- **Quando o revisor volta:** Perigo 5 na primeira revisão, recusa do robô, resposta que falta ou caso da tabela acima. O motivo sai na PR, e a leitura se limita à diferença desde o commit revisado.
+- **Quando para no chief:** teto esgotado (duas revisões, dois consertos). O Perigo 5 da segunda revisão ganha o último conserto: com o teste medido, a PR segue sem terceira revisão; sem ele, para aqui.
 
 **Só declarado pelo robô:** que o commit citado fecha mesmo um achado de Perigo até 3, e o resultado escrito em `Prova`.
 

@@ -77,8 +77,8 @@ the verdict gave it, in exactly one of these forms:
 - Achado 3: recusado | <why, in one sentence>
 ```
 
-The commit is one you made in this run. A finding with danger 4 closes only with
-`Teste`: a `unittest` that fails by assertion on the commit you received and passes
+The commit is one you made in this run. A finding with danger 4, or danger
+5 in the second review, closes only with `Teste`: a `unittest` that fails by assertion on the commit you received and passes
 on your last one; the factory runs it on both. A finding refused, or without its
 line, sends the pull request to a second review, and there is never a third; a security
 finding goes to the chief instead. Never

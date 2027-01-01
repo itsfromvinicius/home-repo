@@ -38,6 +38,17 @@ class Fecho(NamedTuple):
     prova: str
 
 
+class Conserto(NamedTuple):
+    fechos: dict
+    commits: tuple
+    medidos: tuple = ()
+    segunda: bool = False
+
+    def fecho(self, posicao):
+        dito = self.fechos.get(posicao)
+        return dito if dito and sum(c.startswith(dito.commit) for c in self.commits) == 1 else None
+
+
 def ler_resposta(texto):
     achadas = {}
     for linha in texto.replace("`", "").splitlines():
@@ -59,36 +70,33 @@ def falhava_e_passa(teste, inicial, ponta):
         return False
 
 
-def falta_no_fecho(posicao, achado, fecho, medidos):
-    if achado.perigo >= PEDE_REVISAO:
+def falta_no_fecho(posicao, achado, feito):
+    fecho = feito.fecho(posicao)
+    if achado.perigo >= PEDE_REVISAO and not feito.segunda:
         return f"o achado {posicao} tem Perigo {achado.perigo}"
     if not fecho:
         return f"o achado {posicao} foi recusado ou ficou sem resposta com commit deste conserto"
-    if achado.perigo == PEDE_TESTE and (fecho.tipo != "Teste" or fecho.prova not in medidos):
-        return f"o achado {posicao} tem Perigo 4 e não traz teste que falhava antes e passa agora"
+    if achado.perigo >= PEDE_TESTE and (fecho.tipo != "Teste" or fecho.prova not in feito.medidos):
+        return f"o achado {posicao} tem Perigo {achado.perigo} e não traz teste que falhava antes e passa agora"
     return None
 
 
-def do_conserto(fecho, commits):
-    return fecho if fecho and sum(c.startswith(fecho.commit) for c in commits) == 1 else None
-
-
-def seguranca_sem_fecho(registro, fechos, commits, medidos):
+def seguranca_sem_fecho(registro, feito):
     for n, achado in enumerate(ler_registro(registro)[1], 1):
-        if de_seguranca(achado) and achado.perigo < PEDE_REVISAO:
-            if falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos):
+        if de_seguranca(achado) and (feito.segunda or achado.perigo < PEDE_REVISAO):
+            if falta_no_fecho(n, achado, feito):
                 return True
     return False
 
 
-def falta(registro, fechos, commits, medidos):
+def falta(registro, feito):
     if valores_de(textos_do_registro(registro), "Veredito") == ["CLEAN"]:
         return None
     ditas, achados, erros = ler_registro(registro)
     if erros or not achados or ditas != [len(achados)]:
         return "não consegui ler todos os achados do parecer"
     motivos = (
-        falta_no_fecho(n, achado, do_conserto(fechos.get(n), commits), medidos)
+        falta_no_fecho(n, achado, feito)
         for n, achado in enumerate(achados, 1)
         if achado.conserta or de_seguranca(achado)
     )
@@ -160,8 +168,10 @@ def decidir(ambiente):
         fechos = ler_resposta(ENTREGA.read_text(encoding="utf-8", errors="replace"))
         medidos = json.loads(ambiente.get("MEDIDOS") or "[]")
         commits = commits_do_conserto(inicial, ponta)
-        motivo = falta(registro, fechos, commits, medidos)
-        aberta = bool(motivo) and seguranca_sem_fecho(registro, fechos, commits, medidos)
+        segunda = rigor.grave_na_segunda(dados["registros"], inicial)
+        feito = Conserto(fechos, commits, medidos, segunda)
+        motivo = falta(registro, feito)
+        aberta = bool(motivo) and seguranca_sem_fecho(registro, feito)
         motivo = motivo or pede_leitura(dados["arquivos"], mexidos_no_conserto(inicial, ponta))
     reserva_pr.main(dict(ambiente, PONTA=ponta), ["vigiar"])
     if motivo:
