@@ -15,7 +15,7 @@ from scripts.freios.github_api import Cliente, ErroDoGitHub, corpos_em_ordem
 FLUXOS = (
     "agent-implement.yml",
     "agent-review.yml",
-    *estado.FLUXOS,
+    estado.FLUXO,
     "agent-spec.yml",
     "agent-implement-pr.yml",
     "agent-tickets.yml",
@@ -78,7 +78,7 @@ def gastou(repo, execucao):
     fluxo = execucao.get("path", "").split("/")[-1]
     if fluxo in ("agent-review.yml", "agent-implement-pr.yml", "agent-spec.yml", "agent-tickets.yml"):
         return contou(execucao, fluxo, lambda rota: gh(f"repos/{repo}/{rota}"))
-    if execucao["conclusion"] == "success" and execucao.get("path", "").endswith(estado.FLUXOS):
+    if execucao["conclusion"] == "success" and fluxo in (estado.FLUXO, *estado.FLUXOS_ANTIGOS):
         jobs = gh(f"repos/{repo}/actions/runs/{execucao['id']}/jobs")["jobs"]
         return not any(
             passo["name"] == "Quota only" and passo["conclusion"] == "success"
@@ -105,16 +105,26 @@ def reservou_trabalho(job):
 
 
 def fluxos_da_casa():
-    return [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
+    presentes = [fluxo for fluxo in FLUXOS if (PASTA / fluxo).is_file()]
+    return [*presentes, *estado.FLUXOS_ANTIGOS] if estado.FLUXO in presentes else presentes
+
+
+def paginas_do_dia(repo, fluxo, hoje):
+    caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
+    try:
+        return gh(caminho, "--paginate", "--slurp")
+    except subprocess.CalledProcessError as erro:
+        if fluxo in estado.FLUXOS_ANTIGOS and "(HTTP 404)" in (erro.stderr or ""):
+            return []
+        raise
 
 
 def execucoes_de_hoje(repo, fila_ligada=False, teto=None, vagas=1):
     hoje = datetime.datetime.now(datetime.UTC).date().isoformat()
     candidatas = []
     for fluxo in fluxos_da_casa():
-        caminho = f"repos/{repo}/actions/workflows/{fluxo}/runs?created=%3E%3D{hoje}&per_page=100"
         conta = gastou_implementacao if fila_ligada and fluxo == "agent-implement.yml" else gastou
-        for pagina in gh(caminho, "--paginate", "--slurp"):
+        for pagina in paginas_do_dia(repo, fluxo, hoje):
             candidatas.extend((conta, uma) for uma in pagina["workflow_runs"] if uma["conclusion"] != "skipped")
     usadas = 0
     for indice, (conta, uma) in enumerate(candidatas):

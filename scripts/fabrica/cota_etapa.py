@@ -6,7 +6,7 @@ import time
 from typing import NamedTuple
 
 from scripts.fabrica import entrada, estado, fila, porteiro
-from scripts.freios.github_api import Cliente
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 SONDA = "agent:quota-probe"
 FIM = "cota: três tentativas sem disponibilidade."
@@ -76,8 +76,18 @@ def aguardando(cliente, numeros, autor):
 
 
 def execucoes(cliente, etapa, desde=None):
-    nome = etapa.split(":")[1]
-    caminho = f"actions/workflows/agent-{nome}.yml/runs?event=issues&per_page=100"
+    for run in do_fluxo(cliente, estado.FLUXO, desde):
+        if run["display_title"].startswith(etapa + " #"):
+            yield run
+    try:
+        yield from do_fluxo(cliente, f"agent-{etapa.split(':')[1]}.yml", desde)
+    except ErroDoGitHub as erro:
+        if "respondeu 404 " not in str(erro):
+            raise
+
+
+def do_fluxo(cliente, fluxo, desde):
+    caminho = f"actions/workflows/{fluxo}/runs?event=issues&per_page=100"
     pagina = 1
     while True:
         lote = cliente.pedir("GET", f"{caminho}&page={pagina}")["workflow_runs"]

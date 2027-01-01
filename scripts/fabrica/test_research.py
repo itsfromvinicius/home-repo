@@ -14,15 +14,16 @@ from scripts.fabrica import test_lote_etapas
 
 class Research(unittest.TestCase):
     def test_cinco_entradas_uma_reserva_e_filas_independentes(self):
+        roteador = (RAIZ / ".github/workflows" / estado.FLUXO).read_text()
+        self.assertIn("uses: ./.github/workflows/agent-etapa.yml", roteador)
+        self.assertNotIn("secrets: inherit", roteador)
+        self.assertIn(estado.FLUXO, entrada.fluxos_da_casa())
         for nome in ("explore", "research", "triage", "prototype", "benchmark"):
             marca = "agent:" + nome
             self.assertIn(marca, estado.ESTADOS)
             self.assertIn(marca, porteiro.DE_ISSUE)
             self.assertIn(f"agent-{nome}.yml", entrada.fluxos_da_casa())
-            texto = (RAIZ / f".github/workflows/agent-{nome}.yml").read_text()
-            self.assertIn("uses: ./.github/workflows/agent-etapa.yml", texto)
-            self.assertIn(f"github.event.label.name == '{marca}'", texto)
-            self.assertNotIn("secrets: inherit", texto)
+            self.assertIn(f'"{marca}"', roteador)
         texto, partes = jobs("etapa")
         self.assertIn("github.event.label.name", texto.split("jobs:")[0])
         self.assertIn("group: fabrica-reserva-etapa", partes["liberar"])
