@@ -136,6 +136,24 @@ class Parecer(unittest.TestCase):
                 with self.subTest(fatia=fatia):
                     self.assertEqual(escopo.conferir(REPO, SPEC, [self.sim], [A, fatia]), [A, fatia])
 
+    def test_prefixos_entre_aspas_colados_a_pontuacao_nao_param_a_divisao(self):
+        for texto in (
+            "aceita `https://`/`http://`",
+            '"https://"/"http://"',
+            "“https://”|‘http://’|nenhum",
+            "«https://»/outro",
+        ):
+            fatia = dict(B, titulo=texto, entrega=texto, criterios=[texto])
+            with self.subTest(texto=texto):
+                try:
+                    plano = escopo.conferir(REPO, SPEC, [self.sim], [A, fatia])
+                except Recusa as erro:
+                    self.fail(str(erro))
+                self.assertEqual(plano, [A, fatia])
+        for texto in ("https://'servidor/caminho", "https://`servidor", "`https://`/`http://servidor`"):
+            with self.subTest(texto=texto), self.assertRaises(Recusa):
+                escopo.conferir(REPO, SPEC, [self.sim], [A, dict(B, entrega=texto)])
+
     def test_continuam_recusados_endereco_link_numero_e_controle(self):
         for texto in (
             "https://example.org",

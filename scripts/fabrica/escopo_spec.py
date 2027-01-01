@@ -7,7 +7,7 @@ from scripts.fabrica.issue_comum import criterios, tem_secao
 
 REFERENCIA = re.compile(
     r"[<>\x00-\x1f]|#\d|\]\(|github\.com/"
-    r"|://(?![.,;:!?)\]}\"'`*»”’…–—]*(?:\s|\Z))",
+    r"|://(?![\"'`»”’](?!\w)|[.,;:!?)\]}\"'`*»”’…–—]*(?:\s|\Z))",
     re.I,
 )
 SINAIS_RECUSADOS = (
