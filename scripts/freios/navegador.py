@@ -14,10 +14,8 @@ NAO_COBRE = (
     ".agents/",
     ".claude/",
     ".pi/",
-    "docs/adr/",
-    "docs/video/",
-    "docs/decisoes.md",
-    "docs/fabrica.md",
+    "docs/",
+    ".github/workflows/agent-",
     "public-skills/",
     "wiki/",
     "scripts/aprender/",
@@ -36,6 +34,16 @@ NAO_COBRE = (
     "CODING_STANDARDS.md",
     "GLOSSARY.md",
     "model_routing.json",
+)
+DO_ROBO = (
+    "scripts/robo_facebook/",
+    "scripts/coletor/",
+    "scripts/__init__.py",
+    "scripts/testes_sem_pulo.py",
+    "scripts/video/requirements.txt",
+    "scripts/freios/aberturas.py",
+    "scripts/freios/navegador.py",
+    ".github/workflows/freios.yml",
 )
 SEGUNDOS = {
     "test_vps": 151.9,
@@ -92,15 +100,25 @@ def mudados(base, raiz=RAIZ):
     return []
 
 
-def precisa(arquivos):
-    return not arquivos or any(map(coberto, arquivos))
+def do_robo(arquivo):
+    return arquivo.startswith(DO_ROBO)
+
+
+def precisa(arquivos, cobre=coberto):
+    return not arquivos or any(map(cobre, arquivos))
 
 
 def decidir(arquivos):
-    if precisa(arquivos):
-        return "rodar=sim", "navegador: estes testes vão rodar"
-    motivo = f"nenhum dos {len(arquivos)} arquivos mudados está no que eles cobrem (lista NAO_COBRE em scripts/freios/navegador.py)"
-    return "rodar=nao", f"navegador: os testes do X NÃO rodaram: {motivo}"
+    saidas, avisos = [], []
+    for job, cobre, nao_rodou in (
+        ("navegador", coberto, "os testes do X NÃO rodaram"),
+        ("robo", do_robo, "o robô do Facebook NÃO rodou"),
+    ):
+        roda = precisa(arquivos, cobre)
+        motivo = f"nenhum dos {len(arquivos)} arquivos mudados está no que o job cobre (scripts/freios/navegador.py)"
+        saidas.append(f"{job}={'sim' if roda else 'nao'}")
+        avisos.append(f"{job}: vai rodar" if roda else f"{nao_rodou}: {motivo}")
+    return "\n".join(saidas), "\n".join(avisos)
 
 
 def pesos(testes):

@@ -76,4 +76,4 @@ jobs:
           apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
       - name: Executar todos os testes do robô sem pulos
-        run: python scripts/testes_sem_pulo.py scripts/robo_facebook
+        run: python -m scripts.freios.aberturas --robo python scripts/testes_sem_pulo.py scripts/robo_facebook
