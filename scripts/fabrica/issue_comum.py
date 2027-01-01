@@ -6,7 +6,8 @@ MARCA_DO_MAPA = re.compile(r"<!-- spec-do-mapa:(\d+) -->\s*\Z")
 CABECA_DO_MAPA = re.compile(r"# Especificação · (\d+)\n")
 DE_SPEC = re.compile(r"^## (?:Histórias(?: de usuário)?|Decisões de implementação)\s*$", re.M)
 SECAO = re.compile(r"##+\s+(?:Pronto quando|Critérios(?: de (?:pronto|aceite))?)\s*:?\s*", re.I)
-TITULO = re.compile(r"#{1,3}\s")
+TITULO = re.compile(r"(#{1,6})\s")
+CERCA = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.*)")
 REAPLIQUE = "e reaplique a etiqueta de divisão."
 
@@ -16,27 +17,40 @@ class FaltaDecisao(Recusa):
 
 
 def linhas(spec):
-    return re.sub(r"<!--.*?-->", "", spec.get("body") or "", flags=re.S).splitlines()
+    cerca = ""
+    for linha in re.sub(r"<!--.*?-->", "", spec.get("body") or "", flags=re.S).splitlines():
+        marca = CERCA.fullmatch(linha)
+        if cerca:
+            yield linha, True
+            if marca and marca[1].startswith(cerca) and not marca[2].strip():
+                cerca = ""
+        else:
+            cerca = marca[1] if marca else ""
+            yield linha, bool(marca)
+
+
+def tem_secao(spec):
+    return any(SECAO.fullmatch(linha) for linha, codigo in linhas(spec) if not codigo)
 
 
 def comum(spec):
     corpo = spec.get("body") or ""
     if MARCA_DO_MAPA.search(corpo) or CABECA_DO_MAPA.match(corpo) or corpo.startswith("Saiu do mapa ["):
         return False
-    return any(SECAO.fullmatch(linha) for linha in linhas(spec)) or not DE_SPEC.search(corpo)
+    return tem_secao(spec) or not DE_SPEC.search(corpo)
 
 
 def separar(spec):
-    pedido, secao, dentro = [], [], False
-    for linha in linhas(spec):
-        if SECAO.fullmatch(linha):
-            dentro = True
-        elif TITULO.match(linha):
-            dentro = False
-        elif dentro:
-            secao.append(linha)
-        else:
+    pedido, secao, nivel = [], [], 0
+    for linha, codigo in linhas(spec):
+        titulo = None if codigo else TITULO.match(linha)
+        if titulo:
+            if not nivel or len(titulo[1]) <= nivel:
+                nivel = len(titulo[1]) if SECAO.fullmatch(linha) else 0
+        elif not nivel:
             pedido.append(linha)
+        elif not codigo:
+            secao.append(linha)
     return "\n".join(pedido).strip(), secao
 
 

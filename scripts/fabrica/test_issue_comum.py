@@ -164,6 +164,29 @@ class IssueComum(unittest.TestCase):
         corpo = "Pedido:\n- solto\n\n## Pronto quando\n- Um.\n- Dois.\n- Três\n continua\n\taqui.\nnota solta"
         self.assertEqual(escopo_spec.historias({"body": corpo}), ["Um.", "Dois.", "Três continua aqui."])
 
+    def test_criterio_sob_subtitulo_ou_depois_de_codigo_tambem_precisa_de_tarefa(self):
+        secao = "Quero.\n\n## Pronto quando\n- Um."
+        for meio, esperados in [
+            ("\n### Celular\n- Dois.\n### Critérios\n- Três.", ["Um.", "Dois.", "Três."]),
+            ("\n```sh\n# comentário\n- saída\n~~~\n```sh\n```\n- Dois.", ["Um.", "Dois."]),
+            ("\n## Critérios\n- Dois.\n### Notas\n- Três.", ["Um.", "Dois.", "Três."]),
+            ("\n# Notas\n- solto", ["Um."]),
+        ]:
+            with self.subTest(meio=meio):
+                corpo = f"{secao}{meio}\n\n## Notas\n- Não é critério."
+                self.assertEqual(escopo_spec.historias({"body": corpo}), esperados)
+        gh = Comum(CORPO.replace("## Notas", "### Notas"))
+        gh.confirmar()
+        gh.rodar()
+        self.assertIn("Faltou (3): Não é critério.", gh.ultimo())
+
+    def test_secao_dentro_de_codigo_e_so_exemplo(self):
+        corpo = "Quero.\n\n```\n## Pronto quando\n- Exemplo.\n```\n"
+        gh = Comum(corpo)
+        gh.rodar()
+        self.assertIn("Quais são os critérios de pronto?", gh.ultimo())
+        self.assertEqual(escopo_spec.historias({"body": f"{corpo}## Pronto quando\n- Um."}), ["Um."])
+
     def test_marca_de_mapa_sozinha_nao_e_issue_comum(self):
         for corpo in (
             "Texto\n<!-- spec-do-mapa:1 -->",
