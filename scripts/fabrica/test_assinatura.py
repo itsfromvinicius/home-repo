@@ -215,6 +215,10 @@ class InicioAutomatico(unittest.TestCase):
         self.entregar(self.recibo())
         self.assertEqual(self.iniciaveis(), [3, 4])
 
+    def test_recibo_colado_pelo_site_do_github_vale(self):
+        comentar(self.gh, assinatura.SIM.replace("\n", "\r\n") + json.dumps(self.recibo()))
+        self.assertEqual(self.iniciaveis(), [3, 4])
+
     def iniciaveis_ou_erro(self):
         try:
             return self.iniciaveis()

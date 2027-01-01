@@ -81,9 +81,10 @@ def pedido_vigente(comentarios):
 
 def recibos(comentarios):
     for c in comentarios:
-        if c["body"].startswith(SIM):
+        corpo = c["body"].replace("\r\n", "\n")
+        if corpo.startswith(SIM):
             try:
-                yield json.loads(c["body"].removeprefix(SIM))
+                yield json.loads(corpo.removeprefix(SIM))
             except (ValueError, RecursionError):
                 continue
 
