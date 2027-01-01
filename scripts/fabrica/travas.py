@@ -137,7 +137,7 @@ def so_falta_adiar_a_prova(cliente, pr, dados, pedido):
     if not isinstance(pedido, paradas.Aviso) or not isinstance(pedido.motivo, SoFaltaOSim):
         return False
     estados = laco.situacoes(laco.checks(cliente, dados["head"]))
-    if laco.VERMELHO in [estados[nome] for nome in laco.DO_CODIGO]:
+    if any(estados[nome] not in (laco.VERDE, laco.RODANDO) for nome in laco.DO_CODIGO):
         return False
     lida = pr_lida(dados, cliente.repositorio, ".", exigir_historico=True)
     if not isinstance(decidir(lida)[1], SoFaltaOSim):

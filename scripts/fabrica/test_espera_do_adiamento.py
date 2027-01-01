@@ -76,6 +76,13 @@ class Adiamento(unittest.TestCase):
                 self.assertIn("autoriza mudar uma trava da Fábrica. O que muda: remove o teto de rodadas.", texto)
                 self.assertEqual(dos_checks, travas.CHECKS_DA_PROPOSTA in texto)
 
+    def test_check_ainda_rodando_ou_registro_vermelho_nao_tira_a_pergunta_do_dono(self):
+        prontos = [check("Auditoria de dependências"), check("Registro da PR", "failure")]
+        for freios in (check("Freios"), dict(check("Freios", None), status="in_progress")):
+            with self.subTest(freios["status"]):
+                self.parado(checks=[freios, *prontos])
+                self.assertEqual({estado.PESSOA}, self.nomes())
+
     def test_sem_trava_a_pergunta_fala_so_da_prova(self):
         self.assertNotIn("O mesmo sim", self.parado())
 
@@ -90,6 +97,8 @@ class Adiamento(unittest.TestCase):
         vermelho = [check("Freios", "failure"), check("Auditoria de dependências"), check("Registro da PR")]
         casos = {
             "check vermelho": dict(checks=vermelho),
+            "check cancelado": dict(checks=[check("Freios", "cancelled"), *vermelho[1:]]),
+            "segundo check cancelado": dict(checks=[check("Freios"), check("Auditoria de dependências", "timed_out")]),
             "registro incompleto": dict(corpo=ADIA.replace("Closes", "Ver")),
             "dúvida do revisor": dict(revisoes=[parecer(pessoa="dúvida")]),
             "link simbólico": dict(arvore=[{"mode": "120000", "path": GRAVE}]),
