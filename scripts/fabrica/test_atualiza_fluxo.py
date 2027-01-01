@@ -79,6 +79,20 @@ class FluxoNaPr(AtualizaLocal):
         with self.assertRaisesRegex(arvore.Recusa, motivo):
             arvore.conferir(head, base, self.resolver(head, base, [FLUXO]))
 
+    def test_pasta_vizinha_de_github_segue_para_o_agente(self):
+        vizinha = ".github-modelos/a.yml"
+        head = self.abrir(1, vizinha, estado="DIRTY")
+        self.assertEqual(arvore.prever(head, self.principal(vizinha)), (False, False))
+
+    def test_parada_por_conflito_dentro_de_github_nao_volta_depois_de_resolvida(self):
+        historico = aviso.historico_paradas
+        corpos = (
+            historico.da_fabrica("Parada", aviso.motivo_do_aviso(f"`{FLUXO}`")),
+            historico.da_fabrica("Liberação", historico.TIROU_O_BLOQUEIO),
+        )
+        registros = [{"body": corpo, "user": {"login": pr.BOT}} for corpo in corpos]
+        self.assertIsNone(aviso.bloqueio_a_devolver(registros))
+
     def test_pr_parada_pelo_motivo_antigo_volta_ao_caminho_normal(self):
         self.pr_que_muda_fluxo()
         self.cliente.prs[1]["labels"] = [{"name": "agent:blocked"}]
