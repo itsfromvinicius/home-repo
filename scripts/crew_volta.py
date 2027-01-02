@@ -206,14 +206,14 @@ def foto(imagem):
     return '<img src="%s" alt="%s" loading="lazy">' % atributos
 
 
-def aviso_de_entrada(entrega):
+def como_entrou(entrega):
     aviso = entrega.get("aviso")
     return '<p class="aviso-entrada">%s</p>' % html.escape(aviso) if aviso else ""
 
 
 def informacao(entrega):
-    nome, aviso = html.escape(entrega["nome"]), aviso_de_entrada(entrega)
-    return '<div class="entrega"><b>%s</b>%s<p>Não há o que abrir.</p></div>' % (nome, aviso)
+    partes = (html.escape(entrega["nome"]), como_entrou(entrega))
+    return '<div class="entrega"><b>%s</b>%s<p>Não há o que abrir.</p></div>' % partes
 
 
 def avaliar(entrega, feita):
@@ -241,7 +241,7 @@ def pronta(entrega, respostas):
     return '<div class="entrega" data-entrega="%d"><b>%s</b>%s%s%s</div>' % (
         entrega["pr"],
         html.escape(entrega["nome"]),
-        aviso_de_entrada(entrega),
+        como_entrou(entrega),
         abrir(entrega),
         avaliar(entrega, feita),
     )
