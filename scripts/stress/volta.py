@@ -6,6 +6,7 @@ from scripts.stress import banca
 
 PEDIDO = "Arrumar a tela de teste"
 CHEIA = 100
+RECUSADA = "(?i)refused|could not connect|blocked by web inspector"
 ATALHO = '.numero-pronto[href="#pronto"]'
 
 
@@ -68,7 +69,7 @@ class Volta(banca.Banca):
         self.passo("aviso de rede caída")
         self.entrar(["Uma entrega"])
         self.tela.context.route(f"{self.casa}/volta", lambda rota: rota.abort("connectionrefused"))
-        with self.assertRaisesRegex(Exception, "(?i)refused|could not connect", msg="recarregou sem avisar"):
+        with self.assertRaisesRegex(Exception, RECUSADA, msg="recarregou sem avisar"):
             self.tela.reload()
         self.fotografar()
 

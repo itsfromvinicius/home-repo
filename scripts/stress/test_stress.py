@@ -115,6 +115,15 @@ def tela_falsa(classe, caso):
 
 
 class SemNavegador(DecisoesCase):
+    def test_a_rede_caida_da_volta_e_reconhecida_no_webkit(self):
+        caso = tela_falsa(volta.Volta, "rede-caida")
+        caso.entrar = mock.Mock()
+        caso.tela.reload.side_effect = RuntimeError("Page.reload: Blocked by Web Inspector")
+        caso.rede_caida()
+        caso.tela.reload.side_effect = None
+        with self.assertRaisesRegex(AssertionError, "recarregou sem avisar"):
+            caso.rede_caida()
+
     def test_a_rede_caida_da_volta_deixa_print(self):
         caso = tela_falsa(volta.Volta, "rede-caida")
         caso.entrar = mock.Mock()
