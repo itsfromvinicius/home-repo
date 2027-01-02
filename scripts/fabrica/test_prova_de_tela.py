@@ -165,6 +165,21 @@ class Leitura(unittest.TestCase):
             self.assertEqual("/h/.cache/ms-playwright", observador.navegadores())
 
 
+class NavegadorNoIsolamento(Repositorio):
+    def test_quem_procura_o_navegador_na_pasta_de_casa_acha(self):
+        procura = (
+            "import unittest\nfrom pathlib import Path\n\n\nclass Casa(unittest.TestCase):\n    def test_casa(self):\n"
+            '        self.assertTrue(Path("~/.cache/ms-playwright/chromium-1").expanduser().is_dir())\n'
+        )
+        ponta = self.commit({"scripts/test_casa.py": procura})
+        instalados = Path("instalados").resolve()
+        (instalados / "chromium-1").mkdir(parents=True)
+        with mock.patch.dict(os.environ, {"PLAYWRIGHT_BROWSERS_PATH": str(instalados)}):
+            visto = observador.executar(ponta, "", observador.Alvo("scripts.test_casa.Casa.test_casa", ponta))[1]
+        self.assertEqual("passou", visto)
+        self.assertTrue((instalados / "chromium-1").is_dir())
+
+
 @unittest.skipUnless((RAIZ / ".sandcastle/node_modules/.bin/vitest").exists(), "precisa do vitest")
 class TesteDoVitest(Repositorio):
     def test_conserto_em_ts_com_teste_bom_segue(self):

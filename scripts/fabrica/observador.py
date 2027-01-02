@@ -66,18 +66,15 @@ def executar(head, fonte, alvo=None):
         destino = Path(pasta, "repo")
         recibo = Path(pasta, "resultado.json")
         git("worktree", "add", "--quiet", "--detach", str(destino), head)
+        Path(pasta, ".cache").mkdir()
+        Path(pasta, ".cache/ms-playwright").symlink_to(navegadores())
         try:
             if teste:
                 git("-C", str(destino), "checkout", origem, "--", teste.rsplit(".", 2)[0].replace(".", "/") + ".py")
             feito = subprocess.run(
                 [sys.executable, "-I", "-B", str(programa), str(recibo), *([teste] if teste else [])],
                 cwd=destino,
-                env={
-                    "PATH": os.environ["PATH"],
-                    "HOME": pasta,
-                    "TMPDIR": pasta,
-                    "PLAYWRIGHT_BROWSERS_PATH": navegadores(),
-                },
+                env={"PATH": os.environ["PATH"], "HOME": pasta, "TMPDIR": pasta},
                 input=fonte.encode(),
                 stdout=subprocess.DEVNULL,
                 stderr=eco or subprocess.DEVNULL,
