@@ -109,6 +109,7 @@ class Graves(unittest.TestCase):
             "scripts/fabrica/laco.py",
             "scripts/fabrica/porteiro.py",
             "scripts/fabrica/entrada.py",
+            "scripts/fabrica/dependencia_de_pr.py",
             "scripts/fabrica/cota_etapa.py",
             "scripts/fabrica/selecao.py",
             "scripts/fabrica/atualiza_pr.py",
