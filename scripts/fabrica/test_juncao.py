@@ -133,6 +133,15 @@ class Depois(unittest.TestCase):
         self.assertIn("needs-a-human", ditos)
         self.assertIn("Recomendo", ditos)
 
+    def test_registro_de_juncao_anterior_nao_conta_como_revisao(self):
+        api = Juntada()
+        herdado = base.oficial(2, head=VELHO)
+        herdado["body"] = herdado["body"].replace("agent-review (execução 2)", "junção da Fábrica (execução 54)")
+        self.assertIn("junção da Fábrica", herdado["body"])
+        api.revisoes = [base.oficial(1, head=OUTRO), herdado]
+        self.assertEqual("", self.juntar(api, ["scripts/usa.py"]))
+        self.dono.assert_not_called()
+
     def test_codigo_novo_provado_mantem_a_aprovacao(self):
         api = Juntada()
         self.assertTrue(self.juntar(api, ["scripts/usa.py"], "provada").startswith(HEAD))

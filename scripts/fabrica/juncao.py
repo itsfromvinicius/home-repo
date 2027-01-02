@@ -86,8 +86,9 @@ PERGUNTA = (
 
 
 def sem_terceira_revisao(cliente, numero, dados):
-    revisoes = rigor.revisoes_independentes(dados["registros"], dados["autor"])
-    if len({(revisor, head) for revisor, head, _ in revisoes}) < 2:
+    da_juncao = rigor.REVISOR_DA_JUNCAO.lower()
+    lidos = rigor.revisoes_independentes(dados["registros"], dados["autor"])
+    if len({(revisor, head) for revisor, head, _ in lidos if not revisor.startswith(da_juncao)}) < 2:
         return print("entrou código novo sem teste ou sumiu parte da mudança: segue para a revisão")
     pr = cliente.pedir("GET", f"pulls/{numero}")
     estado.na_pr(estado.gh, pr, estado.PESSOA, motivo="junção que precisa de leitura depois de duas revisões")
