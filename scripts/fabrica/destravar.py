@@ -7,7 +7,8 @@ from typing import NamedTuple
 from urllib.parse import quote
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import decisao, entrada, estado, fila, historico_paradas, investigacao, porteiro, recibo
+from scripts.fabrica import decisao, entrada, estado, etiqueta_repetida, fila, historico_paradas, investigacao
+from scripts.fabrica import porteiro, recibo
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica import tentativas, travas
 from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
@@ -332,6 +333,7 @@ def varrer(contexto):
         rota = f"issues?state=open&labels={quote(marca)}&sort=updated&direction=desc&per_page=100"
         for item in contexto.cliente.pedir("GET", rota):
             try:
+                etiqueta_repetida.acertar(contexto, item)
                 tratar(contexto, item["number"], marca)
             except NAO_LIDA as erro:
                 falhas += 1

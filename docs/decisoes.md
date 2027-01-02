@@ -31,9 +31,25 @@ Com `tipo`, só a opção `nada` vale com um toque; as outras pedem o segundo, n
 
 Tudo que aparece na tela vai entre aspas, até número. O comando recusa o que foge disso e diz o motivo. Arquivos são copiados para `state/crew/_decisoes/midia`.
 
+## Paradas da Fábrica
+
+Com `--conversa`, o servidor lê a cada 5 minutos as issues e PRs abertas com `needs-a-human` deste repo e aplica as respostas a cada 30 s (`scripts/crew_destrava.py`, `scripts/fabrica/paradas_do_dono.py`).
+
+| O que espera | Na tela | Depois da resposta |
+|---|---|---|
+| Sim para mesclar | a pergunta que a revisão deixou em "Para o dono decidir", se houver, com `Muda`, `Blast Radius` e `Desfazer` do cartão e a prova que o sim adia; Pode entrar / Não entra | o mesmo caminho do `crew.py sim`; com Não, fica parada e o chief sabe |
+| Sim para publicar mudança de fluxo | os arquivos que o robô quer mudar; mesmas opções | publica pelo mesmo caminho |
+| Pergunta de produto da atualização | a pergunta, a recomendada e a alternativa | a opção vai à descrição da PR, e `agent:update-branch` é pedido de novo |
+| Protótipo à espera de escolha | as versões e "Abrir versões" | a escolha fica na issue e a etiqueta sai |
+| Qualquer outro caso | nada | o chief recebe o motivo, uma vez |
+
+Pergunta de agente vem num bloco lido por código (`scripts/fabrica/pergunta_do_dono.py`), com `pergunta`, `opcoes`, `recomendada`, `motivo` e `se_errar`; só vale de conta que escreve no repo ou do robô. Sem bloco válido, ou falando de gasto, publicação, senha ou permissão, vai ao chief. Vale o mesmo para a pergunta da revisão: área proibida, ou pedido do dono sem a pergunta escrita, vai ao chief.
+
+O sim vale para o commit mostrado: com ponta nova nada é aplicado e a pergunta volta. Ao GitHub vão o nome da opção e a data; o texto escrito vai ao chief e não aprova. Etiqueta retirada ou PR fechada tira a pergunta da tela. O recibo mostra "Fábrica destravada" ou "Não deu: o GitHub recusou", e o que falhou por queda é tentado de novo. Depois que a aplicação começa, a resposta não se troca.
+
 ## A volta
 
-O mesmo servidor abre `/volta`, só de leitura. No topo, três números: entregas para testar, sem terminar e decisões pendentes (que leva à tela de Decisões, sem repetir a pergunta). A lista **Não terminou** diz, por tarefa, o motivo em uma frase e se o dono precisa agir; o motivo vem da tabela fixa de `scripts/fabrica/motivos_da_volta.py`, e o que ela não conhece aparece como "Parou, e a Fábrica ainda não disse por quê". Se a última leitura falhou ou passou de 15 minutos, a tela avisa e não afirma que tudo está pronto. Abaixo, a frase do resultado e a lista **Pronto para testar** da spec confirmada mais recente que tenha tarefas. Entrega pronta é tarefa fechada como concluída com a PR dela mesclada na main: a que a fechou com `Closes` ou, com `Refs`, a da Fábrica no ramo dela. Fechar à mão sem essa PR não conta. O texto é o campo `Muda` do cartão dela. O servidor lê o GitHub do `origin` do clone de 5 em 5 minutos, com o login do `gh`, e mostra a última leitura boa com a hora (`scripts/crew_volta.py`, `scripts/fabrica/painel_da_volta.py`).
+O mesmo servidor abre `/volta`. Cada entrega pronta tem **Testar** (a linha `Testar:` do `## Summary` da PR, só `https://` ou caminho do próprio servidor) ou, sem ela, as imagens da `## Evidence` hospedadas no GitHub. **Ficou bom** e **Pedir ajuste** ficam em `state/crew/volta_respostas.json`, só com `--conversa`, e nada vai ao GitHub; o ajuste (até 1500 letras) vai ao Chief com a tarefa e a PR, e a rodada repete se ele não atendeu (`scripts/crew_volta_respostas.py`). No topo, três números: entregas para testar, sem terminar e decisões pendentes (que leva à tela de Decisões, sem repetir a pergunta). A lista **Não terminou** diz, por tarefa, o motivo em uma frase e se o dono precisa agir; o motivo vem da tabela fixa de `scripts/fabrica/motivos_da_volta.py`, e o que ela não conhece aparece como "Parou, e a Fábrica ainda não disse por quê". Se a última leitura falhou ou passou de 15 minutos, a tela avisa e não afirma que tudo está pronto. Abaixo, a frase do resultado e a lista **Pronto para testar** da spec confirmada mais recente que tenha tarefas. Entrega pronta é tarefa fechada como concluída com a PR dela mesclada na main: a que a fechou com `Closes` ou, com `Refs`, a da Fábrica no ramo dela. Fechar à mão sem essa PR não conta. O texto é o campo `Muda` do cartão dela. O servidor lê o GitHub do `origin` do clone de 5 em 5 minutos, com o login do `gh`, e mostra a última leitura boa com a hora (`scripts/crew_volta.py`, `scripts/fabrica/painel_da_volta.py`).
 
 ## Seguida sem resposta
 

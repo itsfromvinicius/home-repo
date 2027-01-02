@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
+import { type OwnerQuestion, ownerQuestion, ownerQuestionBlock } from "../agent-workflows/shared/owner-question.ts";
 
 const factory = path.resolve(import.meta.dirname, "../..");
 const PRODUCT_QUESTION = "**Pergunta de produto da atualização**";
@@ -49,7 +50,7 @@ async function resolveWithAgent(cwd: string, adjustable: string[]): Promise<stri
       schema: z.object({
         comment: z.string().min(1),
         refusal: z.string().min(1).optional(),
-        question: z.string().min(1).optional(),
+        question: ownerQuestion.optional(),
       }),
     }),
     extractionPrompt: fs.readFileSync(path.join(import.meta.dirname, "extraction.md"), "utf8"),
@@ -64,8 +65,13 @@ export function adjustableList(files: string[]): string {
   return files.map((file) => JSON.stringify(file)).join("\n") || "(none)";
 }
 
-export function withQuestion({ comment, question }: { comment: string; question?: string }): string {
-  return question ? `${PRODUCT_QUESTION}\n\n${question}\n\n${comment}` : comment;
+export function withQuestion({ comment, question }: { comment: string; question?: OwnerQuestion }): string {
+  if (!question) return comment;
+  const options = question.opcoes.map(
+    (option) => `- ${option}${option === question.recomendada ? " (recomendada)" : ""}`,
+  );
+  const asked = [question.pergunta, options.join("\n"), `Motivo: ${question.motivo}. Se errar: ${question.se_errar}`];
+  return [PRODUCT_QUESTION, ...asked, ownerQuestionBlock(question), comment].join("\n\n");
 }
 
 export async function updateBranch(resolve = resolveWithAgent): Promise<void> {

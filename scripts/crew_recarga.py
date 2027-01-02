@@ -7,6 +7,8 @@ crew = None
 FORA_DA_PASTA = (
     os.path.join("video", "revisar", "sem_conferir.py"),
     os.path.join("fabrica", "painel_da_volta.py"),
+    os.path.join("fabrica", "paradas_do_dono.py"),
+    os.path.join("fabrica", "pergunta_do_dono.py"),
     os.path.join("fabrica", "motivos_da_volta.py"),
     os.path.join("fabrica", "recibo.py"),
     os.path.join("fabrica", "porteiro.py"),

@@ -180,7 +180,7 @@ flowchart TB
   M["Teste quebrado na main: abre uma issue de parada"]:::wait --> J
   P -- "sim" --> C["agent:blocked: chief"]:::stop
   P -- "não" --> J{"Essa chave já tem conserto?"}
-  J -- "sim, aberto" --> E["agent:in-progress + fabrica:espera-conserto, com o número do conserto"]:::wait
+  J -- "sim, aberto" --> E["só fabrica:espera-conserto, com o número do conserto"]:::wait
   J -- "sim, entrou na main, e este item esperou por ele" --> O["needs-a-human: o dono é chamado com a causa"]:::dono
   J -- "sim, fechado, e este item não esperou por ele" --> C
   J -- "não" --> L["agent:in-progress: destrava compara os logs e reproduz (Opus 5.6)"]:::run
@@ -200,7 +200,7 @@ flowchart TB
   classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
 ```
 
-Quem parou espera o conserto sozinho, sem ocupar vaga. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. O conserto ainda aberto em que falta só a prova (quadro 1D) também conta como entrado: ninguém volta a esperar por ele, e a main que quebra de novo abre outra parada. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
+Quem parou espera o conserto sozinho, sem ocupar vaga, só com `fabrica:espera-conserto`: `agent:in-progress` volta quando um robô volta a trabalhar nele. Pedido repetido da mesma etapa, no mesmo commit, é retirado pela execução viva, que segue até publicar; PR que ficou com `agent:in-progress` e o pedido sem execução viva é pedida de novo pela varredura. A varredura do `agent-destrava` (a cada 10 minutos) olha o conserto: só conta como entrado o que uma PR mesclada na main fechou, ou a issue fechada como concluída que tem PR da Fábrica mesclada na main, mesmo com `Refs`; fechado de outro jeito devolve o item ao diagnóstico. O conserto ainda aberto em que falta só a prova (quadro 1D) também conta como entrado: ninguém volta a esperar por ele, e a main que quebra de novo abre outra parada. A parada da main não volta à fila: ela é fechada quando o conserto entra. Se alguém mover o item, a espera acaba. O conserto leva a etiqueta `fabrica:conserto`, e a parada da main, `fabrica:main-quebrada`.
 
 ## 3. Etapas pedidas por etiqueta
 
@@ -259,6 +259,25 @@ PR em conflito anda na primeira rodada do atualizador, sem esperar o último com
 PR que muda `.github` anda igual. O publicador exige que a `.github` do resultado seja a que o git produz sozinho ao juntar o head publicado da PR com a main, então o agente não acrescenta nada nela. Se a PR não mexe em `.github`, a pasta tem de ficar idêntica à da main. Conflito dentro de `.github` para em `agent:blocked`, com o nome do arquivo no motivo.
 
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
+
+### 1E. O `needs-a-human` na tela do dono
+
+```mermaid
+flowchart TB
+  N["Issue ou PR aberta com needs-a-human"]:::dono --> Q{"O que espera?"}
+  Q -- "sim de mescla ou de publicar fluxo" --> T["Decisão no celular"]:::dono
+  Q -- "pergunta de produto ou protótipo, com bloco válido" --> T
+  Q -- "outro caso" --> C["Vai ao chief, com o motivo"]:::stop
+  T -- "resposta do dono" --> A["crew_destrava aplica no GitHub"]:::run
+  A -- "Não entra" --> P["Fica parada e o chief é avisado"]:::stop
+  A -- "sim, opção ou escolha" --> D["Fábrica destravada"]:::ok
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+Quem roda é o servidor de Decisões ([decisoes.md](decisoes.md#paradas-da-fábrica)), não um fluxo do Actions.
 
 ## 5. A máquina de estados da PR
 
