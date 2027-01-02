@@ -23,8 +23,9 @@ class GhFalso:
         self.rodadas, self.registro, self.falha = list(rodadas), registro, falha
         self.chamadas = []
 
-    def __call__(self, argv, **_opcoes):
+    def __call__(self, argv, **opcoes):
         self.chamadas.append(argv)
+        self.opcoes = opcoes
         if self.falha:
             raise self.falha
         saida = json.dumps(self.rodadas) if argv[:3] == ["gh", "run", "list"] else self.registro
@@ -55,6 +56,12 @@ class MedidasDoTicket(unittest.TestCase):
         busca = " ".join(gh.chamadas[0])
         for trecho in ("--workflow freios.yml", "--branch main", "--event push", "--status success", "--limit 1"):
             self.assertIn(trecho, busca)
+
+    def test_a_leitura_tem_prazo_e_erro_do_gh_vira_excecao(self):
+        gh = GhFalso()
+        self.anexar("tempos.json", gh)
+        pedidas = {nome: gh.opcoes[nome] for nome in ("capture_output", "text", "check", "timeout")}
+        self.assertEqual({"capture_output": True, "text": True, "check": True, "timeout": 120}, pedidas)
 
     def test_pedido_comum_nao_baixa_nada(self):
         gh = GhFalso()
