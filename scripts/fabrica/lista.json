@@ -36,6 +36,7 @@
     },
     "itsfromvinicius/PerpetualMiner": {
       "ligado": true,
+      "agente": {"botao": "FABRICA_AGENTE_PERPETUALMINER", "vagas": 1},
       "so_erro_novo": true,
       "globais_do_eslint": [
         {

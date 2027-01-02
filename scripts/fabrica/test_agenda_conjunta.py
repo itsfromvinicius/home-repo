@@ -12,8 +12,8 @@ class AgendaConjunta(unittest.TestCase):
     def test_um_agendamento_dois_destinos(self):
         texto, partes = jobs("promote-queued")
         self.assertEqual(texto.count("- cron:"), 1)
-        self.assertEqual(set(partes), {"promote", "listar", "retomar", "etapas"})
-        for nome in ("listar", "etapas"):
+        self.assertEqual(set(partes), {"promote", "outros-repos", "listar", "retomar", "etapas"})
+        for nome in ("outros-repos", "listar", "etapas"):
             self.assertIn("github.event_name == 'schedule'", partes[nome])
             self.assertNotIn("needs:", partes[nome])
         self.assertIn("needs: listar", partes["retomar"])
