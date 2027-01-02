@@ -189,6 +189,31 @@ class Aviso(NumRepo):
         self.escrever("zzz")
         self.assertNotIn(self.AVISO, self.rodar(bom)[1])
 
+    def test_avisa_tambem_quando_o_texto_novo_vem_antes_na_ordem_alfabetica(self):
+        self.escrever("aaa")
+        self.assertIn(self.AVISO, self.rodar(Falso(lambda *_: resposta("blocked")))[1])
+
+    def test_nao_avisa_quando_a_mudanca_consertou(self):
+        self.escrever("novo")
+        codigo, saida = self.rodar(Falso(lambda p, _: resposta("blocked" if "cuidado" in p else "easy-call")))
+        self.assertEqual(codigo, ensaio.PASSOU)
+        self.assertNotIn(self.AVISO, saida)
+
+    def test_nao_avisa_quando_o_novo_fica_inconclusivo(self):
+        self.escrever("novo")
+        codigo, saida = self.rodar(
+            Falso(lambda _, n: resposta("blocked" if n in (1, 2, 6, 7) or n > 10 else "easy-call"))
+        )
+        self.assertEqual(codigo, ensaio.INCONCLUSIVO)
+        self.assertNotIn(self.AVISO, saida)
+
+    def test_nao_avisa_quando_o_antes_era_so_inconclusivo(self):
+        self.escrever("novo")
+        codigo, saida = self.rodar(Falso(lambda _, n: resposta("blocked" if n <= 7 else "easy-call")))
+        self.assertEqual(codigo, ensaio.FALHOU)
+        self.assertIn("antes 3/5", saida)
+        self.assertNotIn(self.AVISO, saida)
+
     def test_nao_avisa_quando_nao_havia_antes(self):
         self.git("rm", "-q", "--cached", "prompt.md")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "tira")
