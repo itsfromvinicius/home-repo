@@ -260,6 +260,25 @@ PR que muda `.github` anda igual. O publicador exige que a `.github` do resultad
 
 Se a PR estava em `agent:blocked` por outro motivo que não o próprio conflito, o bloqueio volta depois da atualização, sem pedir review.
 
+### 1E. O `needs-a-human` na tela do dono
+
+```mermaid
+flowchart TB
+  N["Issue ou PR aberta com needs-a-human"]:::dono --> Q{"O que espera?"}
+  Q -- "sim de mescla ou de publicar fluxo" --> T["Decisão no celular"]:::dono
+  Q -- "pergunta de produto ou protótipo, com bloco válido" --> T
+  Q -- "outro caso" --> C["Vai ao chief, com o motivo"]:::stop
+  T -- "resposta do dono" --> A["crew_destrava aplica no GitHub"]:::run
+  A -- "Não entra" --> P["Fica parada e o chief é avisado"]:::stop
+  A -- "sim, opção ou escolha" --> D["Fábrica destravada"]:::ok
+  classDef ok fill:#8fd3a8,stroke:#1f7a43,color:#111
+  classDef run fill:#ffe08a,stroke:#a86f00,color:#111
+  classDef stop fill:#f5aaa0,stroke:#b03a2e,color:#111
+  classDef dono fill:#d0bcf7,stroke:#6941c6,color:#111
+```
+
+Quem roda é o servidor de Decisões ([decisoes.md](decisoes.md#paradas-da-fábrica)), não um fluxo do Actions.
+
 ## 5. A máquina de estados da PR
 
 Cada caixa é uma etiqueta ou a falta dela.

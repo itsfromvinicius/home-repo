@@ -1,4 +1,7 @@
 #guardado .recibo-curto { display: flex; justify-content: flex-end; gap: 8px; min-width: 0; }
+header:has(.da-fabrica) { flex-wrap: wrap; }
+header:has(.da-fabrica) #conta { margin-right: auto; }
+#guardado:has(.da-fabrica) { order: 1; flex-basis: 100%; }
 #guardado.nao { color: var(--risco); }
 .qual { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--letra); }
 .passos { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; flex-shrink: 0; }
