@@ -91,6 +91,10 @@ function limparPedidos() {
   pendentes = [];
   $("#sem-alvo")?.remove();
 }
+function repintarPedidos() {
+  $("#sem-alvo")?.remove();
+  $("#app").insertAdjacentHTML("beforeend", pedidos());
+}
 function pintar() {
   const quebrado = falha ? '<p class="nada ruim">Não consegui ler os rascunhos.</p>' : "";
   const vazio = itens.length || pendentes.length || falha ? "" : '<p class="nada">Nada para responder agora.</p>';
@@ -133,10 +137,9 @@ async function ler() {
     avisar("Sem resposta do servidor. A lista pode estar velha.");
     return;
   }
-  limparPedidos();
   pendentes = lido.pendentes ?? [];
   if (document.activeElement?.tagName === "TEXTAREA") {
-    $("#app").insertAdjacentHTML("beforeend", pedidos());
+    repintarPedidos();
     return;
   }
   ({ itens, falha } = lido);

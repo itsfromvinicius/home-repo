@@ -25,6 +25,7 @@ SOBRA = """() => Math.max(document.documentElement.scrollWidth - innerWidth,
 
 
 class UmPorTela(Tela):
+    APARELHO = {**Tela.APARELHO, "service_workers": "block"}
     item, escrever, anotado = ComRascunhos.item, ComRascunhos.escrever, ComRascunhos.anotado
 
     def setUp(self):
@@ -114,6 +115,24 @@ class UmPorTela(Tela):
         self.na_tela(DOIS)
         self.assertEqual(self.artigo(DOIS, '[data-tipo="quote"] textarea').input_value(), "Texto no meio da edição")
         self.assertTrue(self.artigo(DOIS, '[data-tipo="quote"] textarea').is_visible())
+
+    def test_reler_a_lista_guarda_o_lugar_em_quem_espera_o_comentario(self):
+        lido = self.pagina.evaluate("fetch('responder.json').then(r => r.json())")
+        pedido = {"versao": 1, "tipo": "reply", "truncado": False, "texto": "Um pedido. " * 30}
+        lido["pendentes"] = [pedido | {"pedido": f"p{n}"} for n in range(6)]
+        self.contexto.route("**/responder.json", lambda rota: rota.fulfill(json=lido))
+        self.reler()
+        self.na_tela(UM)
+        self.pagina.evaluate("document.querySelector('#app').scrollTop = 1e6")
+        self.na_tela()
+        espera = self.pagina.locator("#sem-alvo")
+        espera.evaluate("e => { e.scrollTop = 90; }")
+        self.reler()
+        self.assertEqual(self.pagina.evaluate(NA_TELA), [])
+        self.assertEqual(espera.evaluate("e => e.scrollTop"), 90)
+        lido["pendentes"] = []
+        self.reler()
+        self.na_tela(TRES)
 
     def test_deitado_o_post_continua_legivel_e_o_botao_se_alcanca(self):
         self.pagina.set_viewport_size({"width": 568, "height": 320})

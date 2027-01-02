@@ -1,30 +1,33 @@
 const { document, visualViewport } = globalThis;
 const TECLADO = 150;
 
-const visiveis = (app) => [...app.querySelectorAll("article[data-id]")].filter((a) => a.getClientRects().length);
+const visiveis = (app) =>
+  [...app.querySelectorAll("article[data-id], #sem-alvo")].filter((p) => p.getClientRects().length);
+const idDe = (pagina) => pagina.dataset.id ?? pagina.id;
+const leituraDe = (pagina) => pagina.querySelector(".ler") ?? pagina;
 
-function noMeio(artigos, app) {
+function noMeio(paginas, app) {
   const caixa = app.getBoundingClientRect();
   const meio = (caixa.top + caixa.bottom) / 2;
-  return artigos.find((a) => a.getBoundingClientRect().top <= meio && a.getBoundingClientRect().bottom > meio);
+  return paginas.find((p) => p.getBoundingClientRect().top <= meio && p.getBoundingClientRect().bottom > meio);
 }
-function mostrar(app, artigo) {
-  app.scrollTop += artigo.getBoundingClientRect().top - app.getBoundingClientRect().top;
+function mostrar(app, pagina) {
+  app.scrollTop += pagina.getBoundingClientRect().top - app.getBoundingClientRect().top;
 }
 export function guardarLugar(app) {
   if (!app.querySelectorAll) return () => {};
   const antes = visiveis(app);
   const atual = noMeio(antes, app);
-  const ids = antes.map((a) => a.dataset.id);
-  const lido = atual?.querySelector(".ler").scrollTop;
+  const ids = antes.map(idDe);
+  const i = antes.indexOf(atual);
+  const lido = atual && leituraDe(atual).scrollTop;
   return (pedido) => {
-    const agora = new Map(visiveis(app).map((a) => [a.dataset.id, a]));
-    const i = ids.indexOf(atual?.dataset.id);
+    const agora = new Map(visiveis(app).map((p) => [idDe(p), p]));
     const vizinhos = i < 0 ? [] : [...ids.slice(i), ...ids.slice(0, i).reverse()];
     const id = [pedido, ...vizinhos].find((um) => agora.has(um));
     if (!id) return;
     mostrar(app, agora.get(id));
-    if (id === atual?.dataset.id) agora.get(id).querySelector(".ler").scrollTop = lido;
+    if (id === ids[i]) leituraDe(agora.get(id)).scrollTop = lido;
   };
 }
 export function acompanharTeclado() {
