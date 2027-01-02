@@ -91,6 +91,11 @@ def anotar_prova(ambiente, parecer, limpo, provas):
         print(f"prova={DEPOIS if parecer.get('proofAfterMerge') else COMPLETA}", file=saida)
 
 
+def prova_da_porta(parecer):
+    dita = parecer.get("doorProof")
+    return [f"Prova da porta e do alcance: {uma_linha(dita)}"] if dita else []
+
+
 def registrador(ambiente, parecer, *extra):
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--achados", ACHADOS]
     quem = [
@@ -112,6 +117,8 @@ def registrador(ambiente, parecer, *extra):
         notas.append(f"{ultima_revisao.SEM_TESTE}{sem_teste}")
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
+    qual.extend(["--porta", parecer.get("door", "one-way"), "--alcance", parecer.get("blastRadius", "grande")])
+    notas.extend(prova_da_porta(parecer))
     if parecer.get("proofs"):
         notas.append(nota_das_provas(parecer, ambiente.get("PROVA_MEDIDA", "")))
     if parecer["findings"]:

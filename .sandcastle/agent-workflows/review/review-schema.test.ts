@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod/v4";
 import { reviewSchema as schema } from "./review-schema";
 
-const proven = { proofs: [{ command: "python3 -m unittest", result: "OK" }], proofAfterMerge: [], fixed: [] };
+const proven = {
+  proofs: [{ command: "python3 -m unittest", result: "OK" }],
+  proofAfterMerge: [],
+  fixed: [],
+  door: "two-way",
+  blastRadius: "pequeno",
+  doorProof: "git revert desfaz tudo",
+};
 const reviewSchema = { safeParse: (review: object) => schema.safeParse({ ...proven, ...review }) };
 
 const comment = (repetition: number, danger: number) => ({
@@ -38,6 +45,14 @@ describe("reviewSchema", () => {
       for (const requiresHuman of ["não", "dúvida"]) {
         expect(reviewSchema.safeParse({ ...clean, product, requiresHuman }).success).toBe(true);
       }
+    }
+  });
+
+  it("requires the door, the blast radius and their proof", () => {
+    const clean = { standards: "PASS", spec: "PASS", risk: "ALTA", product: "não", requiresHuman: "não", comments: [] };
+    expect(reviewSchema.safeParse(clean).success).toBe(true);
+    for (const missing of ["door", "blastRadius", "doorProof"]) {
+      expect(reviewSchema.safeParse({ ...clean, [missing]: undefined }).success).toBe(false);
     }
   });
 

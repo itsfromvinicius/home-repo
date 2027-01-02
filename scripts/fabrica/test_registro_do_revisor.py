@@ -203,6 +203,15 @@ class Registro(unittest.TestCase):
             esperado = self.parecer.get("requiresHuman", "dúvida")
             self.assertIn(f"Exige pessoa: {esperado}", self.publicados[0])
 
+    def test_door_e_blast_radius_do_revisor_vao_ao_registro_e_a_falta_conta_como_grave(self):
+        self.rodar()
+        self.assertIn("Door: one-way\nBlast Radius: grande\n", self.publicados[0])
+        self.parecer.update(door="two-way", blastRadius="pequeno", doorProof="git revert volta tudo")
+        self.publicados = []
+        self.rodar()
+        self.assertIn("Door: two-way\nBlast Radius: pequeno\n", self.publicados[0])
+        self.assertIn("Prova da porta e do alcance: git revert volta tudo", self.publicados[0])
+
     def test_registro_nao_desarma_auto_merge(self):
         self.rodar()
         self.assertEqual([], self.desarmes)

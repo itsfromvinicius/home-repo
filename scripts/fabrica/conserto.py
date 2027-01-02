@@ -163,6 +163,7 @@ def registrar(ambiente, registro, provas=""):
     comando += ["--pr", ambiente["PR_NUMBER"], "--head", ambiente["LEFT_SHA"], "--autor", "agent-implement-pr"]
     comando += ["--revisor", f"conserto conferido (execução {ambiente['GITHUB_RUN_ID']})", "--risco", campos["Risco"]]
     comando += ["--muda-produto", campos["Muda o produto"], "--exige-pessoa", pessoa]
+    comando += sim_no_pedido.porta_herdada([textos])
     comando += ["--achados", str(achados), "--nota", str(nota)]
     dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
     if "Publicado; " not in dito:

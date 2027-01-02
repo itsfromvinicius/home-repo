@@ -126,6 +126,17 @@ COM_VOLTA = re.compile(r"(?i)two-way$")
 PEQUENO = re.compile(r"(?i)pequeno(?![\w-])")
 
 
+def porta_herdada(pareceres):
+    opcoes = []
+    for opcao, campo, forma, leve, grave in (
+        ("--porta", "Door", COM_VOLTA, "two-way", "one-way"),
+        ("--alcance", "Blast Radius", PEQUENO, "pequeno", "grande"),
+    ):
+        if any(valores_de(textos, campo) for textos in pareceres):
+            opcoes += [opcao, leve if todos_dizem(pareceres, campo, forma) else grave]
+    return opcoes
+
+
 def motivo_do_dono(corpo, arquivos, registros, head):
     if marca := marca_do_script(arquivos):
         return marca
