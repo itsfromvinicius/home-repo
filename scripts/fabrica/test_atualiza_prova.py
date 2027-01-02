@@ -75,6 +75,17 @@ class Prova(unittest.TestCase):
         self.assertEqual(prova.codigo_novo(self.head, self.base, novo), ["c.py"])
         self.assertEqual(self.provar(novo), ([], prova.SEM_PROVA))
 
+    def test_codigo_que_o_git_trata_como_binario_tambem_e_novo(self):
+        casos = {
+            "com nulo": {"c.py": "x = '\0'\nmal()\n"},
+            "por atributo": {".gitattributes": "*.py -diff\n", "c.py": "mal()\n"},
+        }
+        for nome, arquivos in casos.items():
+            with self.subTest(nome=nome):
+                novo = self.juntar(arquivos)
+                self.assertIn("c.py", prova.codigo_novo(self.head, self.base, novo))
+                self.assertEqual(self.provar(novo), ([], prova.SEM_PROVA))
+
     def test_codigo_novo_com_teste_que_falha_sem_ele_passa(self):
         teste = TESTE.format("um", 2).replace("import a\n", "import a\nimport c\n")
         teste += "        self.assertEqual(c.dois(), 2)\n"

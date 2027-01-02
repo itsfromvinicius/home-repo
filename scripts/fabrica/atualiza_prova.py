@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from scripts.fabrica import atualiza_git as arvore
+from scripts.fabrica.atualiza_escrita import linhas_do_diff
 from scripts.fabrica.rigor import REGRAS_DOS_AGENTES
 
 PRAZO = 300
@@ -23,17 +24,11 @@ def e_codigo(nome):
 
 
 def linhas_mudadas(antes, depois):
-    diff = arvore.git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0", antes, depois)
-    nome, no_trecho = "", False
-    for linha in diff.split("\n"):
-        if linha.startswith("diff --git "):
-            nome, no_trecho = linha.rsplit(" b/", 1)[-1], False
-        elif linha.startswith("@@"):
-            no_trecho = True
-        elif no_trecho and linha[:1] in ("+", "-"):
-            texto = linha[1:].strip()
-            if texto and not IMPORTACAO.match(texto) and e_codigo(nome):
-                yield nome, (linha[0], texto)
+    opcoes = ("--text", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0")
+    for nome, sinal, linha in linhas_do_diff(arvore.git("diff", *opcoes, antes, depois)):
+        texto = linha.strip()
+        if texto and not IMPORTACAO.match(texto) and e_codigo(nome):
+            yield nome, (sinal, texto)
 
 
 def antes_e_depois(head, base, novo):
