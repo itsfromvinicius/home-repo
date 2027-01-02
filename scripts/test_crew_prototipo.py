@@ -92,6 +92,15 @@ class Link(Servida):
             with self.subTest(recusado):
                 self.assertIsNone(pagina("/prototipo/7" + recusado))
 
+    def test_respondida_perde_o_botao_e_desfazer_o_devolve(self):
+        self.servir(ComPrototipo())
+        cartao = self.cartao()
+        self.d.responder(dict(id=cartao["id"], versao=cartao["versao"], opcao="Versão B"))
+        (feita,) = self.d.lista()["respondidas"]
+        self.assertEqual("", feita["link"])
+        self.d.desfazer(dict(id=feita["id"], versao=feita["versao"]))
+        self.assertEqual("/prototipo/7", self.cartao()["link"])
+
     def test_arquivo_grande_vem_pelo_blob(self):
         cheio = dict(encoding="base64", content=base64.b64encode(b"<h1>Grande</h1>").decode())
         respostas = {"contents/prototipo.html?ref=c": dict(encoding="none", content="", sha="b"), "git/blobs/b": cheio}
