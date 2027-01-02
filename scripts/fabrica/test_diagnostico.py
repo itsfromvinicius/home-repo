@@ -76,6 +76,8 @@ class CadaCausaDaTabela(unittest.TestCase):
     def test_teste_que_cai_na_principal_e_defeito_e_nao_culpa_da_pr(self):
         achado = diagnosticar("FAILED (errors=1, skipped=89)", evento="push", ramo="main")
         self.assertEqual((d.DEFEITO, "teste-na-principal"), achado)
+        diaria = diagnosticar("FAILED (errors=1)", evento="schedule", ramo="main")
+        self.assertEqual((d.DEFEITO, "teste-na-principal"), diaria)
 
     def test_so_push_na_principal_faz_do_teste_um_defeito(self):
         for evento, ramo in (

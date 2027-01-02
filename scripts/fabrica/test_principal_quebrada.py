@@ -34,6 +34,13 @@ class Principal(Caso):
         self.assertIsNone(self.vigiar())
         self.assertEqual(1, len(self.api.issues))
 
+    def test_rodada_diaria_quebrada_abre_conserto_mesmo_com_o_push_verde(self):
+        self.api = Repo()
+        self.api.diarias = [dict(id=95, run_attempt=1, conclusion="failure")]
+        self.assertEqual(100, self.vigiar(conclusao="success"))
+        self.assertIn("actions/runs/95", self.api.issues[0]["body"])
+        self.assertIsNone(self.vigiar(conclusao="success"))
+
     def test_parada_aberta_cobre_a_mesma_chave_e_so_ela(self):
         self.api = Repo()
         self.assertEqual(100, self.vigiar())

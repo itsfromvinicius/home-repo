@@ -7,7 +7,9 @@ from scripts.fabrica import diagnostico as d
 ETIQUETA = "fabrica:main-quebrada"
 MARCA = re.compile(r"<!-- fabrica:main-quebrada execucao=([0-9]+) chave=(\S+) -->")
 TESTE_NA_MAIN = "teste-na-principal"
-ULTIMA = "actions/workflows/freios.yml/runs?branch=main&event=push&status=completed&per_page=1"
+RODADAS = "actions/workflows/freios.yml/runs?branch=main&event={}&status=completed&per_page=1"
+ULTIMA = RODADAS.format("push")
+DIARIA = RODADAS.format("schedule")
 
 
 def em_tratamento(issue):
@@ -23,8 +25,15 @@ def registrada(cliente, execucao, chave):
 
 
 def vigiar(contexto):
+    for ultima in (ULTIMA, DIARIA):
+        if numero := conferir(contexto, ultima):
+            return numero
+    return None
+
+
+def conferir(contexto, ultima):
     cliente = contexto.cliente
-    runs = cliente.pedir("GET", ULTIMA)["workflow_runs"]
+    runs = cliente.pedir("GET", ultima)["workflow_runs"]
     if not runs or runs[0]["conclusion"] != "failure":
         return None
     execucao, vez = str(runs[0]["id"]), runs[0]["run_attempt"]

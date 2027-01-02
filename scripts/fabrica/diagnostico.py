@@ -191,7 +191,7 @@ TESTE_NO_TS = r"^\s*(Test Files|Tests)\s+\d+ failed\b|^ℹ fail [1-9]"
 
 
 def reprovado(execucao, textos):
-    na_main = execucao.evento == "push" and execucao.ramo == "main"
+    na_main = execucao.evento in ("push", "schedule") and execucao.ramo == "main"
     prova = achar(textos, TESTE_OU_MUTACAO) or (achar(textos, TESTE_NO_TS) if na_main else None)
     if not prova:
         return None

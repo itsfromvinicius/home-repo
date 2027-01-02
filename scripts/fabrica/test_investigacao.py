@@ -28,7 +28,7 @@ ULTIMA = principal_quebrada.ULTIMA
 class Repo(Api):
     def __init__(self, *args):
         super().__init__(*args)
-        self.issues, self.runs = [], []
+        self.issues, self.runs, self.diarias = [], [], []
 
     def nova(self, corpo, etiquetas, estado_="open", titulo="t"):
         numero = 100 + len(self.issues)
@@ -52,6 +52,8 @@ class Repo(Api):
     def pedir(self, metodo, rota, corpo=None):
         if (metodo, rota) == ("GET", ULTIMA):
             return {"workflow_runs": self.runs}
+        if (metodo, rota) == ("GET", principal_quebrada.DIARIA):
+            return {"workflow_runs": self.diarias}
         if rota.startswith("issues?state=all&"):
             return self.com_etiqueta(rota)
         partes = rota.split("/")
