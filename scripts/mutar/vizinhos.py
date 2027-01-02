@@ -70,6 +70,7 @@ def coletar(alvo, segundos, executar):
         if not ruim or ruim.codigo is None or not culpado:
             return fora, feito.get("segundos", gasto), ruim
         fora[culpado] = FALHOU
+        prazo = max(0.0, prazo - gasto)
 
 
 def triar_js(testes, proprios, segundos, executar):

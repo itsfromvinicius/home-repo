@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from contextlib import chdir, suppress
@@ -391,6 +392,14 @@ def _rodar_js(copia, testes):
     return 0
 
 
+def _sair_sem_esperar_threads(codigo):
+    if any(not t.daemon for t in threading.enumerate() if t is not threading.main_thread()):
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(codigo)
+    return codigo
+
+
 def main(argv):
     arquivo, *testes = argv
     sys.path[0] = os.getcwd()
@@ -408,7 +417,7 @@ def main(argv):
         Path(pasta, "falha-restauracao").write_text(str(erro), encoding="utf-8")
         raise
     if os.environ.pop(COLETAR, None):
-        return coletar(pasta, arquivo, testes)
+        return _sair_sem_esperar_threads(coletar(pasta, arquivo, testes))
     pedidas = os.environ.pop(LINHAS, "")
     linhas = [int(n) for n in pedidas.split(",") if n] or linhas_trocadas(arquivo)
     escolhidos = selecionar(ler_mapa(pasta, arquivo), arquivo, linhas)

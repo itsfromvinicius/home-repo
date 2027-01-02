@@ -54,6 +54,19 @@ class Vizinhos(Repo):
         self.assertEqual([m["estado"] for m in dados["mutantes"]], ["morto"])
         self.assertEqual(dados["arquivos"][0]["fora"], dict.fromkeys(["test_y.py", "test_z.py"], vizinhos.DEMOROU))
 
+    def test_vizinho_que_deixa_uma_thread_presa_fica_de_fora(self):
+        presa = CASO.format("import threading; m.vale(1, 2); threading.Thread(target=time.sleep, args=(60,)).start()")
+        dados = self.rodar(20, test_m=PROPRIO, test_presa=presa)
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(dados["arquivos"][0]["fora"], {"test_presa.py": vizinhos.DEMOROU})
+
+    def test_cada_vizinho_que_derruba_o_processo_gasta_a_fatia_de_todos(self):
+        derruba = {f"test_x{n}": CASO.format("import os; time.sleep(1); os._exit(3)") for n in range(6)}
+        dados = self.rodar(20, test_m=PROPRIO, **derruba)
+        self.assertEqual(dados["problemas"], [])
+        self.assertEqual(len(dados["arquivos"][0]["fora"]), 6)
+        self.assertIn(vizinhos.ordem.SEM_PRAZO, dados["arquivos"][0]["fora"].values())
+
     def test_vizinho_que_sai_na_segunda_conferencia_nao_tira_as_copias_dos_mutantes(self):
         copias = []
 
