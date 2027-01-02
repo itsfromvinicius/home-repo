@@ -278,17 +278,17 @@ def sair_na_troca(servidor, partida):
 
 def girar(parar):
     while not parar.is_set():
-        try:
-            crew.module("crew_decisoes").rodada()
-            crew.module("crew_volta_respostas").rodada()
-        except Exception as e:
-            sys.stderr.write(
-                json.dumps(
-                    dict(ok=False, step="decisoes", error="%s: %s" % (type(e).__name__, getattr(e, "error", e))),
-                    ensure_ascii=False,
+        for passo in ("decisoes", "volta_respostas"):
+            try:
+                crew.module("crew_" + passo).rodada()
+            except Exception as e:
+                sys.stderr.write(
+                    json.dumps(
+                        dict(ok=False, step=passo, error="%s: %s" % (type(e).__name__, getattr(e, "error", e))),
+                        ensure_ascii=False,
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
         parar.wait(VOLTA_S)
 
 

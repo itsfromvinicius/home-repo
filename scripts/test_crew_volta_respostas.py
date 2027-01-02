@@ -172,6 +172,16 @@ class Avaliar(RespostasCase):
         self.assertEqual(len(self.avisos), 1)
         self.assertIn("Ajuste enviado: maior", self.abrir()[2])
 
+    def test_decisoes_quebradas_nao_seguram_o_ajuste(self):
+        with mock.patch.object(self.crew, "tell_chief", side_effect=OSError("caiu")), mock.patch("sys.stderr"):
+            self.enviar("ajuste", "maior")
+        parar = mock.Mock()
+        parar.is_set.side_effect = [False, True]
+        with mock.patch.object(self.d, "rodada", side_effect=OSError("disco")), mock.patch("sys.stderr") as erro:
+            self.crew.module("crew_decisoes_servidor").girar(parar)
+        self.assertEqual(len(self.avisos), 1)
+        self.assertIn('"step": "decisoes"', str(erro.write.call_args_list))
+
     def test_ajuste_trocado_antes_de_sair_nao_vai(self):
         with mock.patch.object(self.crew, "tell_chief", side_effect=OSError("caiu")), mock.patch("sys.stderr"):
             self.enviar("ajuste", "maior")
@@ -202,6 +212,10 @@ class Avaliar(RespostasCase):
                 self.assertEqual(self.enviar(**torto)[0], 409)
         self.assertEqual(self.avisos, [])
         self.assertFalse(os.path.exists(self.crew.module("crew_volta_respostas").arquivo()))
+
+    def test_ajuste_no_limite_de_letras_chega_inteiro(self):
+        self.assertEqual(self.enviar("ajuste", "x" * 1500)[0], 200)
+        self.assertIn("x" * 1500, self.avisos[0])
 
     def test_leitura_antiga_sem_numero_ainda_abre(self):
         volta = self.crew.module("crew_volta")
