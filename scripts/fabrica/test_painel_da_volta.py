@@ -29,6 +29,16 @@ class Destino(unittest.TestCase):
 
 
 class Entrega(unittest.TestCase):
+    def test_o_painel_diz_que_entrou_sem_volta_ou_mexeu_na_mescla_e_como_desfazer(self):
+        tarefa = dict(number=3, title="x")
+        desfazer = "- **Desfazer:** reverter esta PR.\n"
+        sem_volta = painel_da_volta.entrega_de(tarefa, pr(desfazer + "- **Door:** one-way\n"))
+        self.assertEqual(sem_volta["aviso"], "Entrou sem volta. Como desfazer: reverter esta PR.")
+        trava = [dict(filename="scripts/fabrica/travas.py")]
+        mudou = painel_da_volta.entrega_de(tarefa, pr(desfazer), trava)
+        self.assertEqual(mudou["aviso"], "Mudou o que decide a entrada na main. Como desfazer: reverter esta PR.")
+        self.assertNotIn("aviso", painel_da_volta.entrega_de(tarefa, pr(desfazer), [dict(filename="docs/a.md")]))
+
     def test_imagens_so_entram_sem_destino_e_do_github(self):
         corpo = "## Evidence\n![antes](%s) ![mau](https://github.com.mau.test/x) ![local](/tmp/a.png)\n" % FOTO
         tarefa = dict(number=3, title="#1 · 2: Nome da tarefa")

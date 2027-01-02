@@ -3,7 +3,8 @@ from urllib.parse import urlsplit
 
 from scripts.fabrica import divisao, motivos_da_volta
 from scripts.fabrica.sintese_mapa import robo
-from scripts.freios.registro_texto import linhas_do_corpo, trecho_da_secao, valores_de
+from scripts.freios.registro_texto import linhas_do_corpo, linhas_que_valem, trecho_da_secao, valores_de
+from scripts.freios.sim_no_pedido import decide_a_mescla
 
 PREFIXO_DA_SPEC = re.compile(r"^(?:Spec|Especificação)\s*[:·]\s*", re.I)
 CONFIRMACAO = re.compile(r"Confirmo a spec ([a-f0-9]{64})")
@@ -147,9 +148,23 @@ def imagens_da_pr(pr):
     return achadas
 
 
-def entrega_de(tarefa, pr):
+def aviso_da_entrada(pr, arquivos=()):
+    linhas = [linha.texto for linha in linhas_que_valem(pr.get("body"))]
+    if any(valor.casefold() == "one-way" for valor in valores_de(linhas, "Door")):
+        entrou = "Entrou sem volta."
+    elif any(decide_a_mescla(um.get("filename") or "") for um in arquivos):
+        entrou = "Mudou o que decide a entrada na main."
+    else:
+        return None
+    volta = valores_de(linhas, "Desfazer") or ["a PR não diz"]
+    return f"{entrou} Como desfazer: {volta[-1]}"
+
+
+def entrega_de(tarefa, pr, arquivos=()):
     testar, recusado = teste_da_pr(pr)
+    aviso = aviso_da_entrada(pr, arquivos)
     return dict(
+        **({"aviso": aviso} if aviso else {}),
         pr=pr["number"],
         tarefa=tarefa["number"],
         nome=muda_da_pr(pr) or motivos_da_volta.nome_da(tarefa),
@@ -175,7 +190,7 @@ def resumo(cliente):
     for tarefa in tarefas:
         pr = divisao.prova_da_pr(cliente, tarefa) or divisao.entregue_pela_fabrica(cliente, tarefa)
         if pr:
-            entregas.append(entrega_de(tarefa, pr))
+            entregas.append(entrega_de(tarefa, pr, cliente.todas(f"pulls/{pr['number']}/files")))
         else:
             abertas.append(nao_terminou(cliente, tarefa))
     sumida = dict(nome="Tarefa que saiu da lista", motivo=motivos_da_volta.DESCONHECIDO, precisa=False)
