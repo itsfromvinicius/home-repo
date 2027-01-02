@@ -1,9 +1,14 @@
 import contextlib
 import io
 import json
+import os
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from scripts.fabrica import ronda
@@ -239,6 +244,110 @@ class Ronda(unittest.TestCase):
             {"dono/tres": {"agente": {"botao": "NOVO", "vagas": 1}}},
         )
         self.assertEqual(self.estado(tres, 1), "aceito")
+
+    def test_so_um_entra_mesmo_com_tres_pedidos(self):
+        for numero in (1, 2, 3):
+            self.um.pedir_trabalho(numero)
+        self.rodar()
+        self.assertEqual([self.estado(self.um, n) for n in (1, 2, 3)], ["aceito", "fila", "fila"])
+
+    def test_botao_geral_so_vale_ligada(self):
+        self.um.pedir_trabalho(1)
+        for valor in ("", "sim", "desligada"):
+            self.rodar({**LIGADOS, "FABRICA_AGENTES": valor})
+        self.rodar({"BOTAO_UM": "ligada"})
+        self.assertEqual(self.um.efeitos, [])
+
+
+class Regras(unittest.TestCase):
+    def test_comecou_so_conta_a_etiqueta_posta(self):
+        def evento(nome, tipo="labeled"):
+            return {"event": tipo, "label": {"name": nome}}
+
+        pediu, comecou = evento("agent:implement"), evento("agent:in-progress")
+        casos = (
+            ([], False),
+            ([evento("bug")], False),
+            ([pediu], False),
+            ([pediu, comecou], True),
+            ([comecou, pediu], False),
+            ([pediu, comecou, evento("bug")], True),
+            ([pediu, comecou, evento("agent:implement", "unlabeled")], True),
+            ([pediu, evento("agent:in-progress", "unlabeled")], False),
+            ([pediu, evento("agent:in-progress", "assigned")], False),
+            ([pediu, evento("agent:in-progress", "milestoned")], False),
+        )
+        for eventos, esperado in casos:
+            self.assertEqual(ronda.comecou(eventos), esperado, eventos)
+
+    def test_escrita_exige_a_mesma_pessoa(self):
+        for id_lido, permissao, esperado in (
+            (5, "write", True),
+            (4, "write", False),
+            (6, "write", False),
+            (5, "read", False),
+        ):
+            dado = {"permission": permissao, "user": {"id": id_lido}}
+            cliente = SimpleNamespace(pedir=lambda *_, dado=dado: dado)
+            self.assertEqual(ronda.escrita(cliente, {"login": "x", "id": 5}), esperado, (id_lido, permissao))
+
+    def test_le_todas_as_paginas_e_ignora_prs(self):
+        for total in (99, 100, 201):
+            itens = [{"number": n} for n in range(total)]
+            lidas = []
+
+            def pedir(_, rota, itens=itens, lidas=lidas):
+                pagina = int(rota.rsplit("=", 1)[1])
+                lidas.append(pagina)
+                return itens[(pagina - 1) * 100 : pagina * 100]
+
+            achadas = ronda.com_marca(SimpleNamespace(pedir=pedir), "x")
+            self.assertEqual((len(achadas), lidas), (total, list(range(1, total // 100 + 2))))
+        com_pr = SimpleNamespace(pedir=lambda *_: [{"number": 1, "pull_request": {}}, {"number": 2}])
+        self.assertEqual(list(ronda.com_marca(com_pr, "x")), [2])
+
+
+class Comando(unittest.TestCase):
+    LIGADO = {"VARIAVEIS": json.dumps(LIGADOS), "GITHUB_REPOSITORY": "dono/fabrica", "FILA_PAT": "pat"}
+
+    def chamar(self, ambiente, falhas=0):
+        recebido = []
+
+        def rodar(cliente, repos, variaveis):
+            recebido.append((cliente.token, cliente.repositorio, repos, variaveis))
+            return falhas
+
+        with (
+            mock.patch.object(ronda, "ler_lista", return_value={"repos": LISTA}),
+            mock.patch.object(ronda, "rodar", rodar),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            return ronda.main(ambiente), recebido
+
+    def test_sem_nada_ligado_nao_pede_chave(self):
+        for ambiente in ({}, {"VARIAVEIS": ""}, {"VARIAVEIS": "{}"}):
+            self.assertEqual(self.chamar(ambiente), (0, []))
+
+    def test_ligado_exige_a_chave(self):
+        with self.assertRaises(SystemExit):
+            self.chamar({**self.LIGADO, "FILA_PAT": ""})
+
+    def test_responde_com_a_chave_e_diz_se_falhou(self):
+        ambiente = {**self.LIGADO, "GITHUB_TOKEN": "outra"}
+        self.assertEqual(self.chamar(ambiente), (0, [("pat", "dono/fabrica", LISTA, LIGADOS)]))
+        self.assertEqual(self.chamar(ambiente, falhas=2)[0], 1)
+
+    def test_o_modulo_roda_como_comando(self):
+        raiz = Path(__file__).resolve().parents[2]
+        feito = subprocess.run(
+            [sys.executable, "-m", "scripts.fabrica.ronda"],
+            cwd=raiz,
+            env={"PATH": os.environ["PATH"]},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("nenhum outro", feito.stdout)
 
 
 class Central(unittest.TestCase):
