@@ -1,3 +1,5 @@
+import json
+from functools import partial
 from unittest import main, mock
 from urllib.parse import quote
 
@@ -122,6 +124,64 @@ class Principal(Caso):
                 self.api.nova(marca, [investigacao.ETIQUETA])
                 self.api.refs_mesclada, self.api.declarado = "2026-12-31T03:00:00Z", declarado
                 self.assertEqual(numero, self.vigiar())
+
+
+PRAZO = "The job has exceeded the maximum execution time of 15m0s"
+TROCADA = "Canceling since a higher priority waiting request for freios-diaria exists"
+LER, DIAGNOSTICAR = d.ler, d.diagnosticar
+
+
+class DiariaSemPrazo(Caso):
+    def setUp(self):
+        super().setUp()
+        self.api = Repo()
+
+    def diaria(self, jobs, conclusao="cancelled", execucao=95, log=""):
+        self.api.diarias = [dict(id=execucao, run_attempt=1, conclusion=conclusao)]
+        self.api.jobs = [
+            dict(id=n, databaseId=n, name=nome, conclusion=fim, steps=[]) for n, (nome, fim, _) in enumerate(jobs, 1)
+        ]
+        self.api.avisos = {n: [{"message": aviso}] for n, (_, _, aviso) in enumerate(jobs, 1)}
+
+        def gh(*args):
+            if args[0] == "api":
+                return json.dumps(self.api.avisos[int(args[1].split("/")[-2])])
+            if "--log-failed" in args:
+                return log
+            base = {"event": "schedule", "headBranch": "main", "headSha": "a", "createdAt": "x"}
+            return json.dumps(dict(base, conclusion=conclusao, jobs=self.api.jobs))
+
+        with mock.patch.object(d, "ler", partial(LER, gh=gh)), mock.patch.object(d, "diagnosticar", DIAGNOSTICAR):
+            return principal_quebrada.vigiar(self.contexto())
+
+    def test_job_que_estoura_o_prazo_abre_parada_com_nome_e_link_uma_vez(self):
+        for conclusao in ("cancelled", "failure", "timed_out"):
+            with self.subTest(conclusao):
+                self.api = Repo()
+                jobs = [("Testes (2 de 5)", "cancelled", PRAZO), ("Regras dos freios", "success", "")]
+                self.assertEqual(100, self.diaria(jobs, conclusao))
+                parada = self.api.issues[0]
+                self.assertEqual("Teste quebrado na main", parada["title"])
+                self.assertIn("Testes (2 de 5)", parada["body"])
+                self.assertIn("actions/runs/95", parada["body"])
+                self.assertIsNone(self.diaria(jobs, conclusao))
+                self.assertIsNone(self.diaria(jobs, conclusao, execucao=96))
+                self.assertEqual(1, len(self.api.issues))
+
+    def test_cancelamento_comum_nao_abre_parada(self):
+        for aviso in (TROCADA, "The run was canceled by @alguem.", "The operation was canceled."):
+            with self.subTest(aviso):
+                self.assertIsNone(self.diaria([("Testes (2 de 5)", "cancelled", aviso)]))
+                self.assertEqual([], self.api.issues)
+
+    def test_prazo_e_teste_quebrado_na_mesma_rodada_viram_duas_paradas(self):
+        jobs = [("Testes (1 de 5)", "failure", ""), ("Testes (2 de 5)", "cancelled", PRAZO)]
+        falha = "FAIL: test_a (scripts.test_x.T)\nFAILED (failures=1)"
+        self.assertEqual(100, self.diaria(jobs, "failure", log=falha))
+        self.assertEqual(101, self.diaria(jobs, "failure", log=falha))
+        self.assertIsNone(self.diaria(jobs, "failure", log=falha))
+        self.assertIn("scripts.test_x.T", self.api.issues[0]["body"])
+        self.assertIn("Testes (2 de 5)", self.api.issues[1]["body"])
 
 
 if __name__ == "__main__":
