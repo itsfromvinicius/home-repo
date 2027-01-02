@@ -58,7 +58,9 @@ the owner decides. The chief is not an answer to a doubt. The owner decides:
 - an action that cannot be undone;
 - the merge rules: who may approve or merge, and the rule for when the owner must
   approve (`docs/agents/revisao-de-protegido.md`). A check, lock or agent
-  instruction the ticket asked for is not one: the request already carries the yes;
+  instruction the ticket asked for is not one: the request already carries the yes.
+  Neither is a change whose only effect in that file is adding a file path to
+  `GRAVES`, `TRAVAS` or `CAMINHOS_SENSIVEIS`, which only makes the rule stricter;
 - what `CODING_STANDARDS.md` lists under "O que é do dono", naming the `ownerDecision` area:
   - answer the merge rules area for a new exception in `scripts/freios/excecoes.json`,
     or a changed number in `scripts/freios/limites.json`;

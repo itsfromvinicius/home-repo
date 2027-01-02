@@ -19,9 +19,13 @@ A origem muda quando se olha, não o que o sim cobre. Tarefa de spec ou mapa con
 - mudança em quem pode aprovar ou mesclar, ou nesta regra: a lista curta `DECIDEM_A_MESCLA`, separada de `TRAVAS`, com o motivo de cada arquivo;
 - PR de fora, de fork ou sem issue autorizada, em tudo o que já pedia o sim: `TRAVAS` de `rigor.py`, `.pi/`, `.mcp.json`, `.sandcastle/`, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md` e `.agents/skills/`.
 
+Não chama o dono a mudança que só acrescenta o caminho de um arquivo a `GRAVES` (`graves.py`), `TRAVAS` (`rigor.py`) ou `CAMINHOS_SENSIVEIS` (`registro_da_pr.py`): essas listas só apertam. O código é `scripts/freios/so_acrescenta.py`. Tirar, trocar, acrescentar pasta ou mudar outra linha do arquivo continua chamando.
+
+Toda chamada numa PR traz a linha `Decisão nova:`. Quando só falta escrever o `Desfazer`, não há decisão: a PR para no chief.
+
 ### Prova que só existe depois da mescla
 
-No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e `Como desfazer`. Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere toda PR com `Primeiro caso real`, também a que só declara `Entrega: falta só a prova`:
+No pedido autorizado, em vez do sim, o corpo traz `Primeiro caso real` e a volta escrita (`Desfazer` ou `Como desfazer`). Depois da mescla, `scripts/fabrica/conferencia.py` (`agent-conferir`) confere toda PR com `Primeiro caso real`, também a que só declara `Entrega: falta só a prova`:
 
 - o resultado vem de um comentário `Conferência: passou` ou `Conferência: falhou`, de quem tem escrita; ou da primeira execução depois da mescla do fluxo citado em `Como conferir: fluxo <arquivo.yml>`;
 - falhou: abre um `fabrica:conserto` e a PR que desfaz, que passa pela revisão como as outras;
@@ -78,7 +82,7 @@ Quando o conserto pede o sim, antes do push `conserto.avisar` comenta na PR que 
 
 O dono disse sim? O chief roda `python3 scripts/crew.py sim <PR> "<fala do dono>"`. O comando copia risco, produto e achados do parecer CLEAN da ponta e grava `Sim do dono` nela. Recusa PR fechada, parecer ausente ou achado aberto. A Fábrica faz o resto, sem `crew.py mesclar`. O comando não retira `agent:blocked`.
 
-Na junção sem conflito, cada commit juntado precisa já estar na `main` e o resultado ser o que o git produz sozinho. Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
+Na junção sem conflito, cada commit juntado precisa já estar na `main` e o resultado ser o que o git produz sozinho. Com conflito, o sim só continua se a junção é da Fábrica, o conflito está só nos imports de arquivos Python (a resolução soma os imports dos dois lados e não muda o resto) e nenhum outro arquivo foi ajustado (`juncao_de_imports.py`). Aí os registros e a prova do commit assinado passam a valer para a ponta, inclusive FINDINGS e "Correção do registro" feitos nele ou numa junção do caminho. Só vale para commit com o sim registrado.
 
 ### Liberação do conserto
 

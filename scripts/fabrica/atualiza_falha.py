@@ -16,13 +16,18 @@ DE_PRODUTO = paradas.Aviso(
 )
 
 
+def pergunta_escrita():
+    resto = atualiza_aviso.comeco_do_arquivo("comment.md").removeprefix(PERGUNTA)
+    return next((linha.strip() for linha in resto.splitlines() if linha.strip()), "")
+
+
 def marcar(alvo, pr, marca):
     nomes = {item["name"] for item in pr["labels"]}
     if estado.PESSOA in nomes:
         return estado.soltar(alvo.exigir, pr)
     if atualiza_aviso.comeco_do_arquivo("comment.md").startswith(PERGUNTA):
         estado.na_pr(alvo.exigir, pr, estado.PESSOA, motivo=DE_PRODUTO.motivo)
-        return paradas.comentar(alvo, DE_PRODUTO)
+        return paradas.comentar(alvo, DE_PRODUTO._replace(decisao=pergunta_escrita()))
     if os.environ.get("FABRICA_DESTRAVA") == porteiro.LIGADA and not e_conserto(alvo, pr, nomes):
         return pedir_diagnostico(alvo, marca)
     return atualiza_aviso.marcar_falha(alvo, pr, marca)
