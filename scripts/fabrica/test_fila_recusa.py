@@ -61,6 +61,14 @@ class Solta(unittest.TestCase):
         self.assertIn("#7 não ficou elegível: espera a dependência #9", log)
         self.escrita.pedir.assert_not_called()
 
+    def test_pr_aberta_registrada_no_pedido_segura_so_ele(self):
+        aberta = {"state": "open", "merged": False, "base": {"ref": "main", "repo": {"default_branch": "main"}}}
+        self.cliente.pedir.side_effect = lambda _, rota: aberta if rota == "pulls/5" else {"title": "Avulsa"}
+        livres, log = rodar(self.cliente, self.escrita, [pedido(7, "Depende da PR: #5"), pedido(8, "Sem espera.")])
+        self.assertEqual({8}, livres)
+        self.assertIn("#7 não ficou elegível: espera a PR #5", log)
+        self.escrita.pedir.assert_not_called()
+
     def test_sem_vaga_e_parado_so_vao_para_o_log(self):
         self.issue = {"title": "Avulsa"}
         parado = pedido(8, "", fila.ESPERA, "agent:blocked")

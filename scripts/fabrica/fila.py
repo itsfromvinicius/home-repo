@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 
 from scripts.fabrica import achado, diagnostico, divisao, entrada, estado, liberacao, porteiro, recibo
+from scripts.fabrica import dependencia_de_pr
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
@@ -192,6 +193,10 @@ def registrar_fora(numero, motivo):
 def fora_por(cliente, escrita, pedido):
     if esperando(cliente, pedido):
         return "espera a hora marcada para tentar de novo"
+    if falta := dependencia_de_pr.impedimento(pedido.corpo, lambda pr: cliente.pedir("GET", f"pulls/{pr}")):
+        if falta.saida:
+            liberacao.recusar(cliente, escrita, pedido.numero, falta)
+        return falta.motivo
     bloqueios = cliente.todas(f"issues/{pedido.numero}/dependencies/blocked_by")
     abertas = [issue for issue in bloqueios if not liberacao.solta(cliente, issue)]
     if abertas:
