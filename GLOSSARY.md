@@ -86,6 +86,10 @@ O código ainda usa `projeto` (no `board`); renomear aos poucos.
 Reabrir um Chief ou Worker que parou, na mesma conversa, e dizer a ele por que parou.
 _Avoid_: resume, restore, relaunch, revive, reabertura
 
+**Ensaio de agente**:
+Rodada de um prompt ou skill num caso montado, várias vezes, antes e depois da mudança, conferida por script. Não publica e não é trava.
+_Avoid_: eval, benchmark
+
 ## Memória e contexto
 
 **Wiki**:
