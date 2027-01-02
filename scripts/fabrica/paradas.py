@@ -55,6 +55,13 @@ def pergunta_do_revisor(dados):
     return next((achada[1] for r in reversed(do_head) if (achada := PARA_O_DONO.search(r.replace("\r", "")))), None)
 
 
+def decisao_do_dono(dados, pergunta):
+    do_revisor, motivo = pergunta_do_revisor(dados), dados.get("sim_do_pedido")
+    if do_revisor and motivo:
+        return f"{do_revisor} Por que chama: {motivo}."
+    return do_revisor or pergunta
+
+
 def linha_da_decisao(aviso):
     decisao = aviso.decisao or (aviso.acao if aviso.quem == "dono" else "")
     if aviso.etiqueta != PESSOA or not decisao:
@@ -137,7 +144,7 @@ def teto_da_parada(alvo, pr, dados):
 
 def diagnostico(alvo, pr, dados):
     if pedido := laco.pergunta(dados):
-        return Aviso("espera decisão", "dono", pedido, PESSOA, decisao=pergunta_do_revisor(dados) or "")
+        return Aviso("espera decisão", "dono", pedido, PESSOA, decisao=decisao_do_dono(dados, pedido))
     if pr.get("mergeable") is False or pr.get("mergeable_state") == "dirty":
         return Aviso("conflito", "chief", "Resolva o conflito com a main e publique a atualização.")
     reservas = dados["etiquetas"] & {"agent:review", "agent:implement", "agent:in-progress"}

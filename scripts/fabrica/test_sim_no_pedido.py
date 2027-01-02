@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.fabrica import destravar, diagnostico, entrada, mescla_vps, passo
+from scripts.fabrica import destravar, diagnostico, entrada, mescla_vps, paradas, passo
 from scripts.fabrica.test_passo import ACHADO, HEAD, PROVA_DEPOIS, RAMO, SEM_PROVA
 from scripts.fabrica.test_rigor import ARMA, Protegida, oficial
 from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
@@ -83,6 +83,17 @@ class NoLaco(unittest.TestCase):
         self.assertFalse(self.mescla(api))
         self.assertIn("sem volta e de grande alcance", api.comentarios[0]["body"])
         self.assertIn("Quem resolve: dono", api.comentarios[0]["body"])
+
+    def test_pergunta_do_revisor_nao_esconde_o_que_o_script_achou(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        api.arquivos[0].update(filename="scripts/x.py", patch="+    shutil.rmtree(pasta_do_dono)")
+        api.revisoes[0]["body"] += "\n\n## Para o dono decidir\n\n**produto:** Fica azul?\n\nRecomendo: sim.\n"
+        self.assertFalse(self.mescla(api))
+        aviso = api.comentarios[0]["body"]
+        no_diagnostico = paradas.diagnostico(None, api.pr, destravar.ler_julgada(api, 12))
+        for linha in (aviso.split("Decisão nova: ")[1].split("\n")[0], no_diagnostico.decisao):
+            self.assertIn("Fica azul?", linha)
+            self.assertIn("apaga dado, ou o GitHub não mostrou o diff: scripts/x.py", linha)
 
     def test_porta_sem_volta_pequena_mescla(self):
         api = Pedida(TRAVA_QUE_SAI)
