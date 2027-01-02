@@ -135,6 +135,7 @@ async function ler() {
     .catch(() => null);
   if (vez !== leitura || document.hidden) return;
   if (!lido) {
+    voltarPara = undefined;
     limparPedidos();
     avisar("Sem resposta do servidor. A lista pode estar velha.");
     return;

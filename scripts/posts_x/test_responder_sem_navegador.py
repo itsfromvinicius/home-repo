@@ -19,3 +19,6 @@ class ResponderSemNavegador(unittest.TestCase):
 
     def test_reler_repoe_a_tela_na_altura_em_que_estava(self):
         self.provar("responder-paginas.test.cjs")
+
+    def test_desfazer_sem_leitura_nao_puxa_o_dono_depois(self):
+        self.provar("responder-desfazer.test.cjs")
