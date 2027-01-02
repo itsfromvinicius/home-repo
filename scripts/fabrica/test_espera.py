@@ -1,7 +1,8 @@
 import io
 import logging
+import os
 from contextlib import redirect_stdout
-from unittest import TestCase, main
+from unittest import TestCase, main, mock
 
 from scripts.fabrica import destravar, espera, estado, fila
 from scripts.fabrica.test_destravar import HEAD, NOVO
@@ -107,6 +108,17 @@ class Conferencia(Caso):
         self.assertEqual([fila.ESPERA], self.api.marcas)
         self.assertFalse(self.recibos()[-1].achado.travada)
         self.assertIn("cabeçalho\nO #12 entrou", self.textos())
+
+    def test_entrou_le_a_execucao_na_fabrica_e_a_parada_no_repo_de_trabalho(self):
+        self.esperando()
+        self.outra_pr(state="closed", merged=True)
+        fabrica = mock.Mock()
+        fabrica.pedir.return_value = self.api.execucao
+        self.api.em = mock.Mock(return_value=fabrica)
+        with mock.patch.dict(os.environ, FABRICA_REPO="dono/fabrica"):
+            self.assertTrue(self.conferir())
+        self.assertEqual([mock.call("GET", "actions/runs/55")], fabrica.pedir.call_args_list)
+        self.assertEqual([fila.ESPERA], self.api.marcas)
 
     def test_ramo_que_mudou_durante_a_espera_fica_para_o_laco(self):
         self.esperando(True)
