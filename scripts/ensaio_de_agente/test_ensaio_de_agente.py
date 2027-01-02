@@ -1,0 +1,253 @@
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.ensaio_de_agente import agente, caso, ensaio
+
+RAIZ = Path(__file__).resolve().parents[2]
+SELECAO = ".sandcastle/agent-workflows/explore/prompt.md"
+CASO = {
+    "nome": "pedido claro",
+    "alvo": ["prompt.md"],
+    "modelo": "claude-sonnet-5-6",
+    "variaveis": {"NUMBER": "7"},
+    "entrada": "pedido sintético",
+    "formato": "Responda em JSON.",
+    "confere": {"campos": {"tag": ["easy-call"]}},
+}
+
+
+def resposta(tag="easy-call", custo=0.01, tokens=100):
+    return agente.Resposta(json.dumps({"tag": tag}), custo, tokens)
+
+
+class Falso:
+    def __init__(self, decidir):
+        self.decidir = decidir
+        self.pedidos = []
+
+    def __call__(self, pedido, um):
+        self.pedidos.append(pedido)
+        return self.decidir(pedido, len(self.pedidos))
+
+
+class NumRepo(unittest.TestCase):
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.raiz = Path(pasta.name)
+        self.git("init", "-q")
+        self.escrever("bom: escolha com cuidado #{{NUMBER}}")
+        self.git("add", "prompt.md")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
+        self.casos = self.raiz / "casos"
+        self.casos.mkdir()
+        (self.casos / "um.json").write_text(json.dumps([CASO]), encoding="utf-8")
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.raiz, check=True, capture_output=True)
+
+    def escrever(self, texto, nome="prompt.md"):
+        (self.raiz / nome).write_text(texto, encoding="utf-8")
+
+    def rodar(self, falso, arquivos=("prompt.md",), base="HEAD"):
+        saida = io.StringIO()
+        pedido = ensaio.Pedido(self.raiz, list(arquivos), base, self.casos)
+        return ensaio.ensaiar(pedido, falso, saida), saida.getvalue()
+
+
+def por_texto(pedido, _):
+    return resposta("blocked" if "pior" in pedido else "easy-call")
+
+
+class Ensaio(NumRepo):
+    def test_prompt_atual_passa_e_nao_paga_duas_vezes_o_mesmo_texto(self):
+        falso = Falso(por_texto)
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.PASSOU)
+        self.assertEqual(len(falso.pedidos), 5)
+        self.assertIn("PASSA pedido claro: antes 5/5, depois 5/5", saida)
+        self.assertIn("sem mudança contra HEAD", saida)
+        self.assertIn("Gasto: 5 execuções, US$ 0.0500, 500 tokens", saida)
+
+    def test_prompt_piorado_falha_e_o_antes_continua_certo(self):
+        self.escrever("pior #{{NUMBER}}")
+        falso = Falso(por_texto)
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.FALHOU)
+        self.assertEqual(len(falso.pedidos), 10)
+        self.assertIn("FALHA pedido claro: antes 5/5, depois 0/5", saida)
+        self.assertIn("campo tag veio 'blocked'", saida)
+        self.assertIn("Gasto: 10 execuções, US$ 0.1000, 1000 tokens", saida)
+
+    def test_um_erro_em_cinco_e_variacao(self):
+        codigo, saida = self.rodar(Falso(lambda _, n: resposta("blocked" if n == 2 else "easy-call")))
+        self.assertEqual(codigo, ensaio.PASSOU)
+        self.assertIn("depois 4/5", saida)
+
+    def test_no_meio_repete_mais_antes_de_decidir(self):
+        falso = Falso(lambda _, n: resposta("blocked" if n in (1, 2) else "easy-call"))
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(len(falso.pedidos), 10)
+        self.assertEqual(codigo, ensaio.PASSOU)
+        self.assertIn("depois 8/10", saida)
+
+    def test_meio_que_persiste_fica_inconclusivo(self):
+        falso = Falso(lambda _, n: resposta("blocked" if n in (1, 2, 6, 7) else "easy-call"))
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.INCONCLUSIVO)
+        self.assertIn("INCONCLUSIVO pedido claro", saida)
+
+    def test_metade_certa_e_defeito(self):
+        falso = Falso(lambda _, n: resposta("blocked" if n in (1, 2, 6, 7, 8) else "easy-call"))
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.FALHOU)
+        self.assertIn("depois 5/10", saida)
+
+    def test_erro_do_agente_nao_vira_defeito_do_prompt(self):
+        falso = Falso(lambda _, n: agente.Resposta(erro="sem credencial") if n == 3 else resposta())
+        codigo, saida = self.rodar(falso)
+        self.assertEqual(codigo, ensaio.NAO_ENSAIOU)
+        self.assertEqual(len(falso.pedidos), 3)
+        self.assertIn("sem credencial", saida)
+        self.assertNotIn("FALHA", saida)
+        self.assertIn("Gasto: 3 execuções, US$ 0.0200, 200 tokens; 1 sem custo informado", saida)
+
+    def test_arquivo_sem_caso_nao_passa(self):
+        self.escrever("x", "outro.md")
+        falso = Falso(por_texto)
+        codigo, saida = self.rodar(falso, ["outro.md"])
+        self.assertEqual(codigo, ensaio.NAO_ENSAIOU)
+        self.assertEqual(falso.pedidos, [])
+        self.assertIn("outro.md: nenhum caso ligado", saida)
+
+    def test_defeito_pesa_mais_que_arquivo_sem_caso(self):
+        self.escrever("pior #{{NUMBER}}")
+        self.escrever("x", "outro.md")
+        codigo, _ = self.rodar(Falso(por_texto), ["outro.md", "prompt.md"])
+        self.assertEqual(codigo, ensaio.FALHOU)
+
+    def test_texto_novo_nao_tem_antes(self):
+        self.git("rm", "-q", "--cached", "prompt.md")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "tira")
+        falso = Falso(por_texto)
+        _, saida = self.rodar(falso)
+        self.assertEqual(len(falso.pedidos), 5)
+        self.assertIn("antes não existia", saida)
+
+    def test_base_errada_recusa_sem_gastar(self):
+        falso = Falso(por_texto)
+        codigo, saida = self.rodar(falso, base="nao-existe")
+        self.assertEqual(codigo, ensaio.NAO_ENSAIOU)
+        self.assertEqual(falso.pedidos, [])
+        self.assertIn("nao-existe", saida)
+
+    def test_pedido_leva_o_texto_a_variavel_a_entrada_e_o_formato(self):
+        falso = Falso(por_texto)
+        self.rodar(falso)
+        for trecho in ("cuidado #7", "pedido sintético", "Responda em JSON."):
+            self.assertIn(trecho, falso.pedidos[0])
+        self.assertNotIn("easy-call", falso.pedidos[0])
+
+    def test_ensaio_que_ja_existe_e_apontado_e_nao_conta_como_passado(self):
+        (self.casos / caso.EXISTENTES).write_text(
+            json.dumps([{"alvo": ["ext.ts"], "comando": "python3 scripts/crew.py drill-chief"}]), encoding="utf-8"
+        )
+        self.escrever("x", "ext.ts")
+        codigo, saida = self.rodar(Falso(por_texto), ["ext.ts"])
+        self.assertEqual(codigo, ensaio.NAO_ENSAIOU)
+        self.assertIn("python3 scripts/crew.py drill-chief", saida)
+
+
+class Conferencia(unittest.TestCase):
+    def test_confere_campo_e_trechos(self):
+        regras = {"campos": {"rota": ["nota"]}, "contem": ["porque"], "nao_contem": ["crew\\.py spawn"]}
+        self.assertEqual(caso.conferir('antes {"rota": "nota", "m": "porque sim"} depois', regras), [])
+        falhas = caso.conferir('{"rota": "fazer", "m": "crew.py spawn"}', regras)
+        self.assertEqual(len(falhas), 3)
+
+    def test_resposta_sem_json_falha(self):
+        self.assertEqual(caso.conferir("não sei", {"campos": {"tag": ["x"]}}), ["a resposta não trouxe um JSON"])
+
+    def test_caso_que_nao_confere_nada_e_recusado(self):
+        for regras in ({}, {"campo": {"tag": ["x"]}}):
+            with self.assertRaises(ValueError):
+                caso.conferir("qualquer", regras)
+
+
+class Catalogo(unittest.TestCase):
+    def test_casos_do_repo_apontam_para_textos_que_existem_e_ficam_completos(self):
+        casos = caso.carregar(caso.PASTA)
+        self.assertTrue(casos)
+        for um in casos:
+            caso.conferir("{}", um["confere"])
+            for alvo in um["alvo"]:
+                texto = (RAIZ / alvo).read_text(encoding="utf-8")
+                self.assertNotIn("{{", caso.montar(um, texto), um["nome"])
+        for um in caso.existentes(caso.PASTA):
+            for alvo in um["alvo"]:
+                self.assertTrue((RAIZ / alvo).is_file(), alvo)
+
+    def test_selecao_de_rota_tem_caso(self):
+        self.assertTrue(caso.ligados(caso.carregar(caso.PASTA), SELECAO))
+
+
+class Agente(unittest.TestCase):
+    AMBIENTE = {
+        "PATH": "/bin",
+        "CLAUDE_CODE_OAUTH_TOKEN": "t",
+        "GH_TOKEN": "g",
+        "GITHUB_TOKEN": "g",
+        "HOME": "/home/dono",
+        "SSH_AUTH_SOCK": "/s",
+        "X_SENHA": "s",
+    }
+
+    def chamar(self, saida, codigo=0, ambiente=None):
+        vistos = {}
+
+        def rodar(comando, **opcoes):
+            vistos.update(opcoes, comando=comando)
+            return subprocess.CompletedProcess(comando, codigo, saida, "")
+
+        um = {"modelo": "claude-sonnet-5-6", "esforco": "low"}
+        feito = agente.chamar("oi", um, ambiente or self.AMBIENTE, rodar)
+        return feito, vistos
+
+    def test_agente_nao_recebe_credencial_de_publicar_nem_ferramenta(self):
+        _, vistos = self.chamar(json.dumps({"result": "ok"}))
+        env = vistos["env"]
+        self.assertEqual(env["CLAUDE_CODE_OAUTH_TOKEN"], "t")
+        for nome in ("GH_TOKEN", "GITHUB_TOKEN", "SSH_AUTH_SOCK", "X_SENHA"):
+            self.assertNotIn(nome, env)
+        self.assertNotEqual(env["HOME"], "/home/dono")
+        self.assertEqual(vistos["cwd"], env["HOME"])
+        comando = vistos["comando"]
+        self.assertEqual(comando[comando.index("--tools") + 1], "")
+        self.assertIn("--safe-mode", comando)
+        self.assertEqual(comando[comando.index("--effort") + 1], "low")
+        self.assertEqual(vistos["input"], "oi")
+
+    def test_le_texto_custo_e_tokens(self):
+        uso = {"input_tokens": 1, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3, "output_tokens": 4}
+        feito, _ = self.chamar(json.dumps({"result": "ok", "total_cost_usd": 0.5, "usage": uso}))
+        self.assertEqual((feito.texto, feito.custo, feito.tokens, feito.erro), ("ok", 0.5, 10, ""))
+
+    def test_sem_custo_nem_uso_fica_ausente(self):
+        feito, _ = self.chamar(json.dumps({"result": "ok", "total_cost_usd": 0}))
+        self.assertIsNone(feito.custo)
+        self.assertIsNone(feito.tokens)
+
+    def test_erros(self):
+        self.assertIn("negado", self.chamar(json.dumps({"is_error": True, "result": "negado"}))[0].erro)
+        self.assertIn("1", self.chamar("lixo", codigo=1)[0].erro)
+        sem, vistos = self.chamar("", ambiente={"PATH": "/bin"})
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", sem.erro)
+        self.assertEqual((sem.chamou, vistos), (False, {}))
+
+
+if __name__ == "__main__":
+    unittest.main()
