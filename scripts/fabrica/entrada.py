@@ -167,7 +167,7 @@ def execucoes(cliente, fluxo, pr, fora=()):
     ler = functools.cache(functools.partial(cliente.pedir, "GET"))
     cobradas = []
     for uma in rodadas.todas(cliente, fluxo, pr):
-        if (str(uma.get("id")) not in fora or laco.deu_parecer(uma, fluxo, ler)) and contou(uma, fluxo, ler, uso="pr"):
+        if not laco.fora_do_teto(uma, fluxo, ler, fora) and contou(uma, fluxo, ler, uso="pr"):
             cobradas.append(laco.Rodada(uma.get("head_sha"), laco.publicou(uma, fluxo, ler)))
         if laco.acabou(cobradas):
             break
@@ -178,14 +178,15 @@ REPETIDA = "revisão já iniciada sem CLEAN válido neste commit"
 
 
 def teto_da_pr(cliente, pr, pedido, atual):
-    motivo = teto_sem(cliente, pr, pedido, (atual, {atual}))
+    motivo = teto_sem(cliente, pr, pedido, (atual, ()))
     if motivo and (perdoadas := recibo.perdoadas(cliente, pr["number"])):
-        return teto_sem(cliente, pr, pedido, (atual, {atual, *perdoadas}))
+        return teto_sem(cliente, pr, pedido, (atual, perdoadas))
     return motivo
 
 
 def teto_sem(cliente, pr, pedido, descontos):
-    atual, fora = descontos
+    atual, perdoadas = descontos
+    fora = {atual, *map(laco.PERDOADA.format, perdoadas)}
     revisoes = execucoes(cliente, "agent-review.yml", pr, fora)
     consertos = execucoes(cliente, "agent-implement-pr.yml", pr, fora)
     if pedido == "agent:review":

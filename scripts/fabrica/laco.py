@@ -12,6 +12,7 @@ REGISTRO = "Registro da PR"
 DO_CODIGO = ("Freios", "Auditoria de dependências")
 PUBLICADAS = 2
 SEM_PARECER = 3
+PERDOADA = "perdoada:{}"
 SEM_TERCEIRA = "não há terceira revisão; prove o conserto com um teste ou leve uma pergunta ao dono"
 PUBLICA = {"agent-review.yml": "Post the verdict on the pull request", "agent-implement-pr.yml": "Push the fixes"}
 Rodada = collections.namedtuple("Rodada", "head publicada")
@@ -53,6 +54,11 @@ def publicou(execucao, fluxo, ler):
 
 def deu_parecer(execucao, fluxo, ler):
     return fluxo == "agent-review.yml" and bool(execucao.get("conclusion")) and publicou(execucao, fluxo, ler)
+
+
+def fora_do_teto(execucao, fluxo, ler, fora):
+    ident = str(execucao.get("id"))
+    return ident in fora or (PERDOADA.format(ident) in fora and not deu_parecer(execucao, fluxo, ler))
 
 
 def no_commit(rodadas, pr):

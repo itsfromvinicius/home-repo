@@ -3,9 +3,9 @@ import sys
 import time
 from datetime import datetime
 
-from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro
+from scripts.fabrica import entrega, estado, partida, pedido_da_pr, porteiro, segunda
 from scripts.fabrica import repo_de_trabalho as rt
-from scripts.freios.github_api import Cliente
+from scripts.freios.github_api import Cliente, ErroDoGitHub
 
 
 def contexto_mudou(evento, pr, repo, head=None):
@@ -236,6 +236,15 @@ def main(env, etapa=None):
     motivo = porteiro.do_pedido(evento, env["GITHUB_REPOSITORY"]) or confirmar(Cliente(env), evento, env)
     if motivo:
         print(f"Aviso obsoleto: {motivo}; sem despacho.")
+    elif env["LIBERADO"] and evento["label"]["name"] == "agent:review":
+        dizer_o_motivo_da_segunda(Cliente(env), evento["pull_request"])
+
+
+def dizer_o_motivo_da_segunda(cliente, pr):
+    try:
+        segunda.anunciar(cliente, pr)
+    except ErroDoGitHub as erro:
+        print(f"::warning::não escrevi o motivo da segunda revisão: {erro}")
 
 
 if __name__ == "__main__":
