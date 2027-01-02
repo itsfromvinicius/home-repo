@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from scripts.fabrica import atualiza_git as arvore
 from scripts.fabrica import atualiza_prova as prova
+from scripts.freios.registro_da_pr import grave
 
 TESTE = "import unittest\n\nimport a\n\n\nclass T(unittest.TestCase):\n    def test_soma(self):\n        self.assertEqual(a.{}(), {})\n"
 
@@ -66,6 +67,14 @@ class Prova(unittest.TestCase):
     def test_teste_que_a_juncao_quebrou_segura_a_publicacao(self):
         novo = self.juntar({"a.py": "def um():\n    return 3\n"})
         self.assertEqual(self.provar(novo)[0], ["test_a.py"])
+
+    def test_pr_so_passa_a_pedir_o_sim_quando_a_juncao_mexe_em_protegido(self):
+        protegidos = {"scripts/freios/x.py": "x = 1\n", ".github/workflows/x.yml": "on: push\n"}
+        for arquivos, pede in (({}, False), (protegidos, True)):
+            with self.subTest(pede=pede):
+                novo = self.juntar(arquivos)
+                nomes = arvore.lista_z("diff", "--name-only", self.base, novo)
+                self.assertEqual(grave(nomes), pede)
 
     def test_documento_solto_nao_e_codigo_e_instrucao_e(self):
         self.assertFalse(prova.e_codigo("docs/x.md"))
