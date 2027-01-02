@@ -1,4 +1,6 @@
+import os
 import unittest
+from unittest import mock
 
 from scripts.freios import prova_da_fabrica as prova
 from scripts.freios.github_api import SEM_PERMISSAO, ErroDoGitHub, ler_prova
@@ -252,6 +254,32 @@ class CasoDaPr1556(unittest.TestCase):
             "head": self.head,
         }
         self.assertEqual(prova.DEPOIS, ler_prova(self, "1556", dados))
+
+
+class NoRepoDeTrabalho(unittest.TestCase):
+    def test_a_execucao_vem_da_fabrica_e_os_commits_do_repo_de_trabalho(self):
+        caso = CasoDaPr1556()
+        pedidos = []
+
+        def cliente(nome):
+            falso = mock.Mock(repositorio=nome)
+            falso.pedir.side_effect = lambda metodo, rota: pedidos.append((nome, rota)) or caso.pedir(metodo, rota)
+            return falso
+
+        trabalho = cliente("dono/trabalho")
+        trabalho.em.side_effect = cliente
+        texto = registro(caso.head, "agent-review (execução 53121893507)")
+        dados = {
+            "arquivos": [".github/workflows/agent-tickets.yml", "scripts/fabrica/divisao.py"],
+            "registros": [f"{texto}- Commit do revisor: {caso.head}\n"],
+            "head": caso.head,
+        }
+        with mock.patch.dict(os.environ, FABRICA_REPO="dono/fabrica"):
+            self.assertEqual(prova.DEPOIS, ler_prova(trabalho, "1556", dados))
+        donos = [(nome, rota.split("/")[0]) for nome, rota in pedidos]
+        self.assertEqual(
+            [("dono/fabrica", "actions"), ("dono/trabalho", "compare"), ("dono/fabrica", "actions")], donos
+        )
 
 
 class NaTrava(unittest.TestCase):

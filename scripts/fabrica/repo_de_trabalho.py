@@ -1,7 +1,10 @@
 import os
 
+from scripts.freios import execucao_da_pr
+
 PEDIDO = "REPO_DE_TRABALHO"
-DA_FABRICA = "FABRICA_REPO"
+DA_FABRICA = execucao_da_pr.DA_FABRICA
+cliente_da_fabrica = execucao_da_pr.cliente_da_fabrica
 
 
 def entrar(ambiente):
@@ -14,11 +17,6 @@ def entrar(ambiente):
 
 def da_fabrica(repo, ambiente=None):
     return (os.environ if ambiente is None else ambiente).get(DA_FABRICA) or repo
-
-
-def cliente_da_fabrica(cliente):
-    repo = os.environ.get(DA_FABRICA)
-    return cliente.em(repo) if repo and repo != cliente.repositorio else cliente
 
 
 def alvo_da_fabrica():
