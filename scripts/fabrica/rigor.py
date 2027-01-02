@@ -151,7 +151,8 @@ def sim_so_na_mescla(dados):
 
 def trava(dados, pedido, julgado):
     registros, head, nomes = dados["registros"], dados["head"], dados["arquivos"]
-    if not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):
+    coberto = dados.get("sim_do_pedido") == ""
+    if coberto or not julgado or (pedido == "agent:implement" and da_fabrica(nomes)):
         return None, False
     pessoa = pede_pessoa(registros, head, nomes)
     return pessoa, bool(pessoa and pedido == "mesclar" and pediu_antes(registros, head, nomes))

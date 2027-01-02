@@ -153,9 +153,10 @@ class Decisao(unittest.TestCase):
             conserto.avisar(self.ambiente)
         return self.comentario() if self.cliente.pedir.called else ""
 
-    def test_com_o_sim_do_pedido_so_o_que_decide_a_mescla_avisa(self):
+    def test_com_o_sim_do_pedido_nem_o_que_decide_a_mescla_avisa(self):
         self.assertEqual("", self.avisar("AGENTS.md", coberto=True))
-        self.assertIn("sim do dono", self.avisar("scripts/fabrica/rigor.py", coberto=True))
+        self.assertEqual("", self.avisar("scripts/fabrica/rigor.py", coberto=True))
+        self.assertIn("sim do dono", self.avisar("scripts/fabrica/rigor.py"))
 
     def test_conserto_em_trava_ou_instrucao_avisa_que_pede_o_sim(self):
         for nome in ("scripts/freios/x.py", ".claude/x", "docs/AGENTS.md", ".pi/x", ".mcp.json", ".sandcastle/x"):

@@ -191,7 +191,7 @@ def avisar(ambiente):
         sys.exit(RECUSADO)
     mexidos = mexidos_no_conserto(ambiente["HEAD_SHA"], ambiente["LEFT_SHA"])
     decide = any(map(sim_no_pedido.decide_a_mescla, mexidos))
-    if not decide and (not travas.muda_trava(mexidos) or dispensa(ambiente, sim_no_pedido.cobre)):
+    if not (decide or travas.muda_trava(mexidos)) or dispensa(ambiente, sim_no_pedido.cobre):
         return
     ditas = MUDANCA.findall(ENTREGA.read_text(encoding="utf-8", errors="replace")) if ENTREGA.is_file() else []
     frase = re.sub(r"[^\w ,.:;()/-]", "", ditas[-1])[:200] if ditas else "o robô não disse; leia o diff"

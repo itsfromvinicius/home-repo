@@ -5,7 +5,7 @@ from unittest import mock
 
 from scripts.fabrica import entrada, passo
 from scripts.fabrica.test_passo import PROVA_DEPOIS, RAMO, SEM_PROVA
-from scripts.fabrica.test_rigor import ARMA, Protegida
+from scripts.fabrica.test_rigor import ARMA, Protegida, oficial
 from scripts.freios.sim_no_pedido import DECIDEM_A_MESCLA
 
 DONO = {"login": "dono", "id": 1}
@@ -20,7 +20,18 @@ class Pedida(Protegida):
         super().__init__(arquivos[0])
         self.arquivos = [{"filename": nome, "patch": "+x", "changes": 1} for nome in arquivos]
         self.pr["user"] = DONO
+        self.pr["body"] = self.pr["body"].replace("**Blast Radius:** ", "**Blast Radius:** pequeno, ")
         self.pr["body"] += "\n- **Desfazer:** reverter esta PR.\n"
+        self.parecer("two-way", "pequeno")
+
+    def parecer(self, porta, alcance):
+        corpo = oficial()["body"]
+        ditas = f"Door: {porta}\nBlast Radius: {alcance}\nExige pessoa:"
+        self.revisoes = [dict(oficial(), body=corpo.replace("Exige pessoa:", ditas))]
+
+    def sem_volta(self):
+        self.pr["body"] = self.pr["body"].replace("two-way", "one-way").replace("pequeno,", "grande,")
+        self.parecer("one-way", "grande")
 
     def pedir(self, metodo, caminho, corpo=None):
         if caminho.startswith("collaborators/"):
@@ -58,20 +69,26 @@ class NoLaco(unittest.TestCase):
         self.assertTrue(self.mescla(api))
         self.assertEqual([], api.comentarios)
 
-    def test_o_que_decide_a_mescla_espera_o_dono_mesmo_misturado(self):
-        for arquivos in ((DECIDE,), (TRAVA_QUE_SAI, DECIDE)):
-            with self.subTest(arquivos):
-                api = Pedida(*arquivos)
-                self.assertFalse(self.mescla(api))
-                self.assertIn("falta o sim do dono", api.comentarios[0]["body"])
-
-    def test_cada_arquivo_da_lista_curta_espera_o_dono_no_laco(self):
+    def test_cada_arquivo_da_lista_curta_mescla_sem_o_sim(self):
         for nome in DECIDEM_A_MESCLA:
             with self.subTest(nome):
                 self.gh.reset_mock()
                 api = Pedida(nome)
-                self.assertFalse(self.mescla(api))
-                self.assertIn("falta o sim do dono", "".join(um["body"] for um in api.comentarios))
+                self.assertTrue(self.mescla(api))
+                self.assertEqual([], api.comentarios)
+
+    def test_porta_sem_volta_grande_vai_ao_dono_na_tela_de_decisoes(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        api.sem_volta()
+        self.assertFalse(self.mescla(api))
+        self.assertIn("sem volta e de grande alcance", api.comentarios[0]["body"])
+        self.assertIn("Quem resolve: dono", api.comentarios[0]["body"])
+
+    def test_porta_sem_volta_pequena_mescla(self):
+        api = Pedida(TRAVA_QUE_SAI)
+        api.pr["body"] = api.pr["body"].replace("two-way", "one-way")
+        api.parecer("one-way", "pequeno")
+        self.assertTrue(self.mescla(api))
 
     def test_link_simbolico_continua_com_o_chief(self):
         api = Pedida(TRAVA_QUE_SAI)

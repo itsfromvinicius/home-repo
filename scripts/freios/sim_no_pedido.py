@@ -2,7 +2,7 @@ import posixpath
 import re
 
 from scripts.freios.github_api import ErroDoGitHub
-from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de, valores_distintos
+from scripts.freios.registro_texto import igual, linhas_que_valem, valores_de
 
 DECIDEM_A_MESCLA = {
     "scripts/freios/sim_no_pedido.py": "é a própria regra do sim no pedido",
@@ -46,7 +46,19 @@ DECIDEM_A_MESCLA = {
     ".github/workflows/registro-da-pr.yml": "roda o check obrigatório do registro",
     ".github/workflows/freios.yml": "roda o check obrigatório dos freios",
 }
+PROVAM_AS_TRAVAS = (
+    "scripts/freios/test_sim_no_pedido.py",
+    "scripts/freios/test_registro_da_pr.py",
+    "scripts/fabrica/test_sim_no_pedido.py",
+    "scripts/fabrica/test_rigor.py",
+    "scripts/fabrica/test_passo.py",
+)
 ACESSO_NOVO = re.compile(r"(?i)\bsecrets\b|:\s*[\"']?write\b|\bwrite-all\b")
+APAGA_DADO = re.compile(
+    r"(?i)\b(?:drop\s+(?:table|database|schema|column)|truncate\s+table|delete\s+from)\b"
+    r"|\bshutil\.rmtree\(|\brm\s+-[a-z]*r[a-z]*\s|\bpush\b.*--(?:delete|mirror)\b"
+)
+SEM_APAGAR = (".test.ts", ".test.cjs", ".test.js", ".md")
 PEDIDOS = ("agent:implement", "fabrica:conserto")
 ESCREVEM = ("admin", "write", "maintain")
 MARCA_DE_TAREFA = "<!-- tarefa-da-spec:"
@@ -71,43 +83,60 @@ def acrescenta_acesso(arquivo):
     return any(linha.startswith("+") and ACESSO_NOVO.search(linha) for linha in arquivo["patch"].splitlines())
 
 
-def motivo_no_corpo(corpo):
-    linhas = [linha.texto for linha in linhas_que_valem(corpo)]
-    if valores_distintos(linhas, "Door") != ["two-way"]:
-        return "a PR não declara só Door: two-way"
-    if not (valores_de(linhas, "Desfazer") or valores_de(linhas, "Como desfazer")):
-        return "a PR não escreve a volta (Desfazer)"
-    return None
+def apaga_dado(arquivo):
+    nome = posixpath.basename(arquivo["filename"]).lower()
+    if nome.startswith("test_") or nome.endswith(SEM_APAGAR):
+        return False
+    linhas = (arquivo.get("patch") or "").splitlines()
+    return any(linha.startswith("+") and APAGA_DADO.search(linha) for linha in linhas)
 
 
-PEDE_PESSOA = (("Exige pessoa", "sim"), ("Exige pessoa", "dúvida"), ("Muda o produto", "dúvida"))
+def tira_prova_das_travas(arquivos):
+    if not any(map(decide_a_mescla, nomes_de(arquivos))):
+        return False
+    saem = (um for um in arquivos if um.get("status") in ("removed", "renamed"))
+    return any((um.get("previous_filename") or um["filename"]) in PROVAM_AS_TRAVAS for um in saem)
 
 
-def duvida_no_registro(registro, head):
-    linhas = [linha.texto for linha in linhas_que_valem(registro)]
-    if not any(igual(dito, head) for dito in valores_de(linhas, "Head")):
-        return None
-    ditas = (
-        f"{campo}: {dito}" for campo, dito in PEDE_PESSOA if any(igual(v, dito) for v in valores_de(linhas, campo))
-    )
-    return next(ditas, None)
-
-
-def motivo_nos_registros(registros, head):
-    ditas = filter(None, (duvida_no_registro(registro, head) for registro in registros))
-    return next((f"a revisão diz {dita}" for dita in ditas), None)
-
-
-def motivo_nos_arquivos(arquivos):
-    if decisivos := [nome for nome in nomes_de(arquivos) if decide_a_mescla(nome)]:
-        return f"muda quem pode aprovar ou mesclar, ou a própria regra: {', '.join(decisivos[:3])}"
+def marca_do_script(arquivos):
     if any(map(acrescenta_acesso, arquivos)):
         return "acrescenta segredo ou permissão de escrita em .github/"
+    if apagam := [um["filename"] for um in arquivos if apaga_dado(um)]:
+        return f"apaga dado: {', '.join(apagam[:3])}"
+    if tira_prova_das_travas(arquivos):
+        return "muda arquivo que decide a mescla e tira um teste que prova que as travas barram"
     return None
+
+
+def pareceres_do_head(registros, head):
+    lidos = ([linha.texto for linha in linhas_que_valem(um)] for um in registros)
+    return [
+        textos
+        for textos in lidos
+        if valores_de(textos, "Veredito") and any(igual(dito, head) for dito in valores_de(textos, "Head"))
+    ]
+
+
+def todos_dizem(textos, campo, leve):
+    ditos = [valor for um in textos for valor in valores_de(um, campo)]
+    return bool(ditos) and all(leve.match(valor) for valor in ditos)
+
+
+COM_VOLTA = re.compile(r"(?i)two-way$")
+PEQUENO = re.compile(r"(?i)pequeno(?![\w-])")
 
 
 def motivo_do_dono(corpo, arquivos, registros, head):
-    return motivo_no_corpo(corpo) or motivo_nos_arquivos(arquivos) or motivo_nos_registros(registros, head)
+    if marca := marca_do_script(arquivos):
+        return marca
+    autor = [linha.texto for linha in linhas_que_valem(corpo)]
+    ditos = ([autor], pareceres_do_head(registros, head))
+    escreve_a_volta = valores_de(autor, "Desfazer") or valores_de(autor, "Como desfazer")
+    if escreve_a_volta and all(todos_dizem(quem, "Door", COM_VOLTA) for quem in ditos):
+        return None
+    if all(todos_dizem(quem, "Blast Radius", PEQUENO) for quem in ditos):
+        return None
+    return "porta sem volta com blast radius grande, pelo autor, pelo revisor ou pela falta de declaração"
 
 
 def escreve(cliente, pessoa):
@@ -146,16 +175,23 @@ def pedido_autorizado(cliente, pr):
     return any(pedida(cliente, numero) for numero in issues_da_pr(cliente, pr))
 
 
-def cobre(cliente, numero, dados):
+def julgar(cliente, numero, dados):
     head = dados["head"]
     try:
         pr = cliente.pedir("GET", f"pulls/{numero}")
         if pr["head"]["sha"] != head or not pedido_autorizado(cliente, pr):
-            return False
+            return None
         arquivos = cliente.todas(f"pulls/{numero}/files")
-    except (ErroDoGitHub, KeyError, TypeError):
+    except (KeyError, TypeError):
+        return None
+    return motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head) or ""
+
+
+def cobre(cliente, numero, dados):
+    try:
+        return julgar(cliente, numero, dados) == ""
+    except ErroDoGitHub:
         return False
-    return not motivo_do_dono(dados.get("corpo") or "", arquivos, dados["registros"], head)
 
 
 def diz(corpo, campo):

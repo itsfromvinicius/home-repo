@@ -34,6 +34,7 @@ def decidir(pr, dados, acao):
         return "agent:implement" if prova_pedida.anterior(registros, head) else "agent:review"
     proposta = Pr(dados["corpo"], head, registros=registros, prova=dados.get("prova"), herdado=dados.get("herdado"))
     proposta.adia_prova = dados.get("adia_prova", False)
+    proposta.sim_do_pedido = dados.get("sim_do_pedido")
     if motivo := veto(proposta, do_head_de(todos, head), pessoa=not rigor.sim_so_na_mescla(dados)):
         return paradas.Aviso(motivo, "chief", "Confira o veto e regularize o registro deste commit.")
     if ruim:

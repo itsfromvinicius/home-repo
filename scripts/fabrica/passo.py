@@ -249,6 +249,7 @@ def avaliar(cliente, pr, acao):
     if dados["head"] != head:
         return print(f"#{numero}: head mudou")
     dados["adia_prova"] = sim_no_pedido.adia_prova(cliente, numero, dados)
+    dados["sim_do_pedido"] = sim_no_pedido.julgar(cliente, numero, dados)
     aplicar(cliente, pr, dados, acao)
 
 
