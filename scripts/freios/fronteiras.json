@@ -25,6 +25,7 @@
       "common.ts",
       "extraction-prompt.ts",
       "owner-areas.ts",
+      "owner-question.ts",
       "run-with-extraction.ts"
     ],
     "scripts/aprender": [
