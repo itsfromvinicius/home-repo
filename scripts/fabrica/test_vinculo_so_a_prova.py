@@ -76,17 +76,108 @@ DA_1629 = corpo_real(
 )
 HEAD = "0ade340c84ad1a8c8a1a5cc7cefede92435a7bdc"
 SO_A_PROVA = "Entrega: falta só a prova"
+DA_1714 = """## Para decidir
+
+- **Muda:** o navegador roda em menos mudanças; 1 rodada completa por dia.
+- **Blast Radius:** um defeito que a seleção não veja entra na main e só aparece na rodada diária.
+- **Desfazer:** reverter a PR.
+- **Provado:** testes novos, freios e replay das rodadas.
+- **Falta provar:** o cache na main e a rodada diária, que só rodam depois do merge.
+- **Decisão:** só aprovar o merge.
+- **Recomendo:** aprovar; teste que abrir arquivo fora da lista reprova o job.
+- **Tela:** não muda
+- **Door:** two-way
+- **Atenção:** ALTA
+
+## Summary
+
+Entrega: falta só a prova
+Primeiro caso real: o primeiro push na main depois do merge e a primeira rodada diária, às 09:23 UTC.
+
+- Trava: afrouxa: os testes de navegador passam a rodar em menos mudanças.
+
+## Evidence
+
+A medida é **parcial**: sem WebKit nesta máquina e com partes que não chegaram ao fim.
+
+## Merge Danger
+
+**Muda o produto:** não
+
+**Categoria:** freio
+"""
 
 
 def declarando(corpo, linha):
     return corpo.replace("Entrega: parcial", linha)
 
 
-def completar(corpo, head=HEAD):
+def completado(corpo, head=HEAD):
     with tempfile.TemporaryDirectory() as pasta:
         arquivo = Path(pasta) / "corpo.md"
         arquivo.write_text(corpo, encoding="utf-8")
-        return entrega.completar(arquivo, head)
+        return entrega.completar(arquivo, head), arquivo.read_text(encoding="utf-8")
+
+
+def completar(corpo, head=HEAD):
+    return completado(corpo, head)[0]
+
+
+def motivos(corpo):
+    return [linha for linha in corpo.splitlines() if linha.startswith("**Por que Refs:**")]
+
+
+class Motivo(unittest.TestCase):
+    def test_parcial_em_outro_assunto_nao_segura_a_issue(self):
+        link, novo = completado(DA_1714)
+        self.assertEqual("Closes", link)
+        self.assertEqual([], motivos(novo))
+
+    def test_refs_diz_o_motivo_em_uma_linha(self):
+        casos = {
+            "o campo `Entrega` diz parcial": DA_1714.replace(SO_A_PROVA, "Entrega: parcial"),
+            "falta a linha `Primeiro caso real`": DA_1714.replace("Primeiro caso real:", "Depois:"),
+            "a PR não tem o campo `Entrega`": DA_1714.replace(SO_A_PROVA, ""),
+            "a PR tem mais de um campo `Entrega`": DA_1714.replace(SO_A_PROVA, f"{SO_A_PROVA}\nEntrega: parcial"),
+            "o campo `Entrega` não é `integral` do commit final nem `falta só a prova`": DA_1714.replace(
+                SO_A_PROVA, f"Entrega: integral {'b' * 40}"
+            ),
+            "o campo `Falta provar` não diz só `nada`": DA_1714.replace(SO_A_PROVA, f"Entrega: integral {HEAD}"),
+            'o cartão tem falta: preencha a linha "Door:" do cartão': DA_1714.replace("- **Door:** two-way\n", ""),
+        }
+        for motivo, corpo in casos.items():
+            with self.subTest(motivo=motivo):
+                link, novo = completado(corpo)
+                self.assertEqual("Refs", link)
+                self.assertEqual(1, len(motivos(novo)), novo)
+                self.assertIn(motivo.split(":")[0], motivos(novo)[0])
+                self.assertEqual((link, novo), completado(novo))
+
+    def test_campo_posto_pela_fabrica_continua_no_corpo_publicado(self):
+        sem_categoria = DA_1714.replace("**Categoria:** freio\n", "")
+        for linha, esperado in ((SO_A_PROVA, "Closes"), ("Entrega: parcial", "Refs")):
+            with self.subTest(link=esperado):
+                link, novo = completado(sem_categoria.replace(SO_A_PROVA, linha))
+                self.assertEqual(esperado, link)
+                self.assertEqual(1, novo.count("**Categoria:** recurso\n"))
+
+    def test_commit_invalido_nao_fecha_e_diz_o_motivo(self):
+        link, novo = completado(DA_1714, "abc123")
+        self.assertEqual("Refs", link)
+        self.assertEqual(["**Por que Refs:** o commit da entrega não foi identificado."], motivos(novo))
+
+    def test_o_motivo_sai_quando_o_conserto_passa_a_fechar(self):
+        publicada = completado(DA_1629)[1]
+        self.assertEqual(1, len(motivos(publicada)))
+        novo = revincular(GitHub(publicado(publicada), comentario(PROVA)))
+        self.assertIn(f"Closes {ISSUE}", novo)
+        self.assertEqual([], motivos(novo))
+
+    def test_o_motivo_entra_quando_o_revisor_tira_o_fechamento(self):
+        corpo = publicado(declarando(DA_1606, SO_A_PROVA), "Closes")
+        novo = revincular(GitHub(corpo, comentario("Entrega: parcial\nFalta a tela.")))
+        self.assertEqual(["**Por que Refs:** o campo `Entrega` diz parcial."], motivos(novo))
+        self.assertIn(f"\n\n---\n\nRefs {ISSUE}\n", novo)
 
 
 class Vinculo(unittest.TestCase):
@@ -103,8 +194,8 @@ class Vinculo(unittest.TestCase):
         corpo = declarando(DA_1606, SO_A_PROVA).replace("Primeiro caso real:", "Depois:")
         self.assertEqual("Refs", completar(corpo))
 
-    def test_ressalva_ou_declaracao_dupla_nao_fecha(self):
-        for linha in (f"{SO_A_PROVA}\nEntrega parcial da tela.", f"{SO_A_PROVA}\nEntrega: integral {HEAD}"):
+    def test_declaracao_dupla_nao_fecha(self):
+        for linha in (f"{SO_A_PROVA}\nEntrega: parcial", f"{SO_A_PROVA}\nEntrega: integral {HEAD}"):
             with self.subTest(linha=linha):
                 self.assertEqual("Refs", completar(declarando(DA_1606, linha)))
 
@@ -217,7 +308,7 @@ class Recalculo(unittest.TestCase):
                 self.assertIn(f"- **Falta provar:** {falta}\n", revincular(GitHub(corpo, comentario(texto))))
 
     def test_campo_posto_pela_fabrica_depois_da_medicao_nao_impede_fechar(self):
-        for final, vinculo in (("**Categoria:** recurso", "Closes"), ("Entrega parcial da tela.", "Refs")):
+        for final, vinculo in (("**Categoria:** recurso", "Closes"), ("Entrega: parcial", "Refs")):
             with self.subTest(final=final):
                 corpo = f"{DA_1629.rstrip()}\n\n{final}\n"
                 self.assertIn(f"{vinculo} {ISSUE}", revincular(GitHub(publicado(corpo), comentario(PROVA))))
@@ -278,9 +369,9 @@ class PublicadoComOSimDoDono(unittest.TestCase):
         api = GitHub(publicado(DA_1629))
         api.pr["number"] = 9
 
-        def entregar(repo, pendencia, pr, pasta):
+        def entregar(cliente, pendencia, pr, pasta):
             (pasta / "pr-reply.md").write_text(f"{PROVA}\n", encoding="utf-8")
-            return espera_fluxo.atualizar_pr(repo, pr, pendencia, pasta)
+            return espera_fluxo.atualizar_pr(cliente.repositorio, pr, pendencia, pasta)
 
         def comentar(*args):
             texto = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")

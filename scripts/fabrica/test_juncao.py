@@ -54,9 +54,11 @@ class Depois(unittest.TestCase):
         ditos = dict(zip(comando[5::2], comando[6::2]))
         campos = ("head", "autor", "revisor", "risco", "muda-produto", "exige-pessoa")
         head, autor, revisor, risco, produto, pessoa = (ditos[f"--{campo}"] for campo in campos)
+        porta = f"Door: {ditos['--porta']}\nBlast Radius: {ditos['--alcance']}\n" if "--porta" in ditos else ""
         corpo = (
             f"Registro de revisão independente\n\nVeredito: CLEAN\nHead: {head}\nAutor: {autor}\n"
-            f"Revisor: {revisor}\nRisco: {risco}\nMuda o produto: {produto}\nExige pessoa: {pessoa}\nAchados: 0\n"
+            f"Revisor: {revisor}\nRisco: {risco}\nMuda o produto: {produto}\n{porta}"
+            f"Exige pessoa: {pessoa}\nAchados: 0\n"
         )
         api.pedir("POST", "pulls/12/reviews", {"body": corpo, "commit_id": head})
         return subprocess.CompletedProcess(comando, 0, "Publicado; ")
@@ -135,6 +137,15 @@ class Depois(unittest.TestCase):
         self.assertIn("needs-a-human", ditos)
         self.assertIn("Recomendo", ditos)
 
+    def test_pergunta_da_juncao_diz_a_decisao_nova_em_uma_linha(self):
+        api = Juntada()
+        api.revisoes = [base.oficial(1, head=OUTRO), base.oficial(2, head=VELHO)]
+        self.juntar(api, ["scripts/usa.py"])
+        linhas = self.dono.call_args_list[-1].args[-1].split("\n")
+        decisoes = [linha for linha in linhas if linha.startswith("Decisão nova: ")]
+        self.assertEqual(1, len(decisoes))
+        self.assertRegex(decisoes[0], "mesclar.*conferir")
+
     def test_registro_de_juncao_anterior_nao_conta_como_revisao(self):
         api = Juntada()
         herdado = base.oficial(2, head=VELHO)
@@ -186,6 +197,16 @@ class Depois(unittest.TestCase):
         chamadas = self.laco.rodar(api)
         self.assertNotIn(base.ARMA, chamadas)
         self.assertIn("needs-a-human", self.laco.etiquetas(chamadas))
+
+    def test_door_e_blast_radius_do_parecer_passam_para_a_juncao(self):
+        api = Juntada(GRAVE)
+        parecer = base.oficial(2, head=VELHO)
+        corpo = parecer["body"].replace("Exige pessoa:", "Door: two-way\nBlast Radius: grande\nExige pessoa:")
+        api.revisoes = [dict(parecer, body=corpo)]
+        self.juntar(api)
+        registro = corpos_em_ordem(api.revisoes)[-1]
+        self.assertIn(f"Head: {HEAD}", registro)
+        self.assertIn("Door: two-way\nBlast Radius: grande\n", registro)
 
     def test_origem_propria_prova_o_commit_novo(self):
         api = Juntada(GRAVE)

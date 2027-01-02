@@ -4,7 +4,7 @@ import logging
 import subprocess
 from pathlib import Path
 
-from scripts.fabrica import ultima_revisao
+from scripts.fabrica import prova_de_tela, ultima_revisao
 from scripts.fabrica.conserto import MAXIMO, falhava_e_passa, medir_provas
 from scripts.fabrica.entrega import git
 
@@ -35,7 +35,10 @@ def testes_novos(commit):
 
 
 def provado(commit, ponta):
-    return any(falhava_e_passa(teste, f"{commit}^", ponta) for teste in testes_novos(commit))
+    if any(falhava_e_passa(teste, f"{commit}^", ponta) for teste in testes_novos(commit)):
+        return True
+    de_tela = list(filter(ultima_revisao.de_tela, ultima_revisao.mexidos(commit)))[:MAXIMO]
+    return any(prova_de_tela.falhava_e_passa(arquivo, f"{commit}^", ponta) for arquivo in de_tela)
 
 
 def anotar(inicial):

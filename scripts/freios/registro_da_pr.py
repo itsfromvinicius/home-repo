@@ -20,7 +20,7 @@ from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.graves import correcao_do_registro as correcao_do_registro
 from scripts.freios.graves import grave, sim_registrado, veto
 from scripts.freios.prova_da_fabrica import COMPLETA as COMPLETA, DEPOIS, da_fabrica as da_fabrica
-from scripts.freios.sim_no_pedido import adia_prova
+from scripts.freios.sim_no_pedido import adia_prova, julgado
 from scripts.freios.registro_texto import (
     SHA_INTEIRO,
     falta_do_head,
@@ -96,6 +96,7 @@ class Pr:
     prova: Optional[str] = None
     herdado: Optional[str] = None
     adia_prova: bool = False
+    sim_do_pedido: Optional[str] = None
     sensiveis_do_repo: tuple = ()
 
 
@@ -483,6 +484,7 @@ def ler_da_api(env):
     if grave(dados.get("arquivos")):
         exigir_refs(cliente, dados["corpo"])
         dados["adia_prova"] = adia_prova(cliente, env["PR"], dados)
+    dados["sim_do_pedido"] = julgado(cliente, env["PR"], dados)
     checkout = env.get("GITHUB_WORKSPACE")
     actions = env.get("GITHUB_ACTIONS") == "true"
     if actions and not checkout:

@@ -46,8 +46,11 @@ class Decidir(unittest.TestCase):
 
     def test_caso_grave_sem_prova_pede_o_teste_salvo_em_fluxo(self):
         self.assertEqual(self.pedido(dados(registro(), arquivos=["scripts/logins.py"])), "agent:implement")
-        aviso = self.pedido(dados(registro(), arquivos=[".github/workflows/x.yml"]))
-        self.assertEqual(aviso.acao, travas.REGISTRAR_PROVA)
+        com_fluxo = dados(registro(), arquivos=[".github/workflows/x.yml"])
+        with mock.patch.dict("os.environ", {"FLUXOS_ABERTOS": ""}):
+            self.assertEqual(self.pedido(com_fluxo).acao, travas.REGISTRAR_PROVA)
+        with mock.patch.dict("os.environ", {"FLUXOS_ABERTOS": "sim"}):
+            self.assertEqual(self.pedido(com_fluxo), "agent:implement")
 
     def test_motivo_do_desarme(self):
         self.assertEqual(e.motivo_do_desarme(AVISO), "motivo do aviso")

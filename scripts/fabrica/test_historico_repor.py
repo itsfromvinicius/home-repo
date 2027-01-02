@@ -79,7 +79,7 @@ class Guardas(Cenario):
         pr = self.r[PR]
         for sha in (VELHO, "c" * 40):
             dados = passo.ler_pr(self.api, 12) | dict(head=sha)
-            with patch.object(passo, "ler_pr", return_value=dados):
+            with patch.object(passo.sim_no_pedido, "ler_julgada", return_value=dados):
                 self.assertFalse(passo.ainda_pendente(self.api, pr, 11, False))
         with patch.object(passo.laco, "pergunta", return_value="Decida"):
             self.assertFalse(passo.ainda_pendente(self.api, pr, 11, False))
@@ -206,7 +206,7 @@ class HistoricoRepor(unittest.TestCase):
         self.api.recursos["actions/runs/1/jobs?per_page=100"] = dict(total_count=0, jobs=[])
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, "agent:review", None))
         anterior = dict(self.run, id=2, head_sha=VELHO)
-        self.api.recursos[ROTA] = pagina(dict(self.run, id=3), run, anterior)
+        self.api.recursos[ROTA] = pagina(dict(self.run, id=3, conclusion=None), run, anterior)
         with patch.object(entrada, "gh", return_value=dict(total_count=0, jobs=[])):
             self.assertTrue(entrada.gastou("repo", dict(run, path="agent-review.yml")))
         self.assertIsNone(entrada.teto_da_pr(self.api, self.pr, "agent:review", "3"))

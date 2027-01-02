@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.fabrica import corpo_da_pr, fluxos, liberacao, porteiro
+from scripts.fabrica import corpo_da_pr, fluxos, liberacao, mudanca_de_fluxo, porteiro
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios.github_api import QUEM_REGISTRA, ErroDoGitHub
 from scripts.freios.registro_da_pr import faltas_do_cartao
@@ -24,7 +24,8 @@ SECAO_MEDIDA = (
 MEDICAO_NO_FIM = re.compile(rf"{SECAO_MEDIDA}\s*\Z", re.M)
 PNG = b"\x89PNG\r\n\x1a\n"
 DO_REGISTRO = {"Atenção": "MÉDIA", "Categoria": "recurso"}
-MEDICAO_E_CAMPOS = re.compile(rf"{SECAO_MEDIDA}(?=(?:\s*\*\*(?:{'|'.join(DO_REGISTRO)}):\*\* .*)*\s*\Z)", re.M)
+MOTIVO_DO_REFS = "**Por que Refs:** "
+LINHA_DO_MOTIVO = re.compile(rf"\n*^{re.escape(MOTIVO_DO_REFS)}.*$", re.M)
 REGISTRO = re.compile(r"(?i)veredito(?=\W{0,10}:)")
 PROVA_DO_REVISOR = "/tmp/prova-do-revisor.json"
 
@@ -157,7 +158,8 @@ def fluxos_do_commit(commit):
 
 def recusadas_na_entrega(base, novo):
     nomes = mexidos_no_conserto(base, novo)
-    return [porteiro.caminho_seguro(nome) for nome in fluxos.recusados(nomes, lambda: fluxos_do_commit(novo))]
+    barrados = mudanca_de_fluxo.recusados(nomes, lambda: fluxos_do_commit(novo), lambda: fluxos_do_commit(base))
+    return [porteiro.caminho_seguro(nome) for nome in barrados]
 
 
 def conferir_dados(valor):
@@ -277,17 +279,48 @@ def texto(*caminhos):
         limpar_texto(caminho)
 
 
-def vinculo(corpo, head):
-    campos = [linha.texto for linha in linhas_que_valem(corpo)]
-    if not re.fullmatch("[0-9a-f]{40}", head) or re.search(r"(?i)\bparcial\b", MEDICAO_E_CAMPOS.sub("", corpo)):
-        return "Refs"
+def e_parcial(valor):
+    return bool(re.match(r"parcial\b", sem_caixa_nem_acento(valor)))
+
+
+def motivo_do_campo_entrega(valores, head):
+    if valores == [f"integral {head}"]:
+        return None
+    if not valores:
+        return "a PR não tem o campo `Entrega`"
+    if len(valores) > 1:
+        return "a PR tem mais de um campo `Entrega`"
+    if e_parcial(valores[0]):
+        return "o campo `Entrega` diz parcial"
+    return f"o campo `Entrega` não é `integral` do commit final nem `{liberacao.FALTA_SO_A_PROVA}`"
+
+
+def motivo_do_refs(corpo, head):
+    if not re.fullmatch("[0-9a-f]{40}", head):
+        return "o commit da entrega não foi identificado"
     if liberacao.declara_so_a_prova(corpo):
-        return "Refs" if falta_o_caso_real(corpo) else "Closes"
+        return "falta a linha `Primeiro caso real`" if falta_o_caso_real(corpo) else None
+    campos = [linha.texto for linha in linhas_que_valem(corpo)]
+    if motivo := motivo_do_campo_entrega(valores_de(campos, "Entrega"), head):
+        return motivo
     pendencias = valores_de(campos, "Falta provar")
     if pendencias or "para decidir" in map(sem_caixa_nem_acento, campos):
         if [sem_caixa_nem_acento(p) for p in pendencias] != ["nada"]:
-            return "Refs"
-    return "Closes" if valores_de(campos, "Entrega") == [f"integral {head}"] else "Refs"
+            return "o campo `Falta provar` não diz só `nada`"
+    return None
+
+
+def vinculo(corpo, head):
+    return "Refs" if motivo_do_refs(corpo, head) else "Closes"
+
+
+def vincular(corpo, head):
+    faltas = faltas_do_cartao(corpo, formato=False)
+    motivo = "o cartão tem falta: " + "; ".join(faltas) if faltas else motivo_do_refs(corpo, head)
+    corpo = LINHA_DO_MOTIVO.sub("", corpo)
+    if not motivo:
+        return "Closes", corpo
+    return "Refs", f"{corpo.rstrip()}\n\n{MOTIVO_DO_REFS}{sem_palavras_de_fechar(motivo)}.\n"
 
 
 def arrumar(caminho):
@@ -320,7 +353,7 @@ def sem_palavras_de_fechar(texto):
 
 def falta_declarada(linha, head):
     dita = next(iter(valores_de([linha.texto], "Entrega")), "")
-    if re.match(r"parcial\b", sem_caixa_nem_acento(dita)):
+    if e_parcial(dita):
         return "o que falta construir, escrito na entrega."
     if liberacao.declara_so_a_prova(linha.texto):
         return "o primeiro caso real, escrito na PR."
@@ -372,7 +405,7 @@ def revincular(cliente, numero, execucao, head):
     corpo = redeclarar(antes, declaracao, head)
     if corpo == antes:
         return
-    link = "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
+    link, corpo = vincular(corpo, head)
     fim = re.sub(r"(?:Closes|Refs) ", f"{link} ", atual[rodape.start() :], count=1)
     cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo + fim})
 
@@ -394,10 +427,13 @@ def completar(caminho, head=None):
     if re.search(r"\b(atencao|alta)\b", sem_caixa_nem_acento(corpo)):
         faltam = [linha for linha in faltam if not linha.startswith("**Atenção")]
     if faltam:
-        Path(caminho).write_text("\n\n".join([corpo.rstrip(), *faltam]) + "\n", encoding="utf-8")
+        corpo = "\n\n".join([corpo.rstrip(), *faltam]) + "\n"
+        Path(caminho).write_text(corpo, encoding="utf-8")
     if not head:
         return None
-    return "Refs" if faltas_do_cartao(corpo, formato=False) else vinculo(corpo, head)
+    link, corpo = vincular(corpo, head)
+    Path(caminho).write_text(corpo, encoding="utf-8")
+    return link
 
 
 PASSOS = {

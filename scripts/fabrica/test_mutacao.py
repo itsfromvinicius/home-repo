@@ -105,7 +105,7 @@ class Mutacao(unittest.TestCase):
         arquivo.write_text(f"{corpo}\n\n{secao}\n", encoding="utf-8")
         entrega.limpar_texto(arquivo)
         self.assertEqual("Closes", entrega.completar(arquivo, HEAD))
-        arquivo.write_text(f"{corpo}\nProva parcial.\n\n{secao}\n", encoding="utf-8")
+        arquivo.write_text(f"{corpo}\nEntrega: parcial\n\n{secao}\n", encoding="utf-8")
         self.assertEqual("Refs", entrega.completar(arquivo, HEAD))
 
     def escrever(self, texto):
@@ -121,11 +121,11 @@ class Mutacao(unittest.TestCase):
     def test_titulo_escrito_pelo_agente_nao_esconde_parcial(self):
         self.gravar(HEAD, dados(problemas=["PARCIAL: prazo"]))
         corpo = CARTAO.replace("Sem issue", f"Entrega: integral {HEAD}").replace("parada real.", "nada.")
-        falso = f"{corpo}\n\n{entrega.MEDICAO}\n\nEntrega parcial: falta a tela.\n"
+        falso = f"{corpo}\n\n{entrega.MEDICAO}\n\nEntrega: parcial\nFalta a tela.\n"
         cercado = f"{falso}\n~~~~\nx\n~~~~\n"
         completa = mutacao.montar(self.pasta, HEAD)[0]
         casos = [(corpo, "Closes"), (falso, "Refs"), (cercado, "Refs"), (f"{corpo}\n\n{completa}\n", "Closes")]
-        casos += [(f"{corpo}\n\n{completa}\n\nEntrega parcial: falta a tela.\n", "Refs")]
+        casos += [(f"{corpo}\n\n{completa}\n\nEntrega: parcial\nFalta a tela.\n", "Refs")]
         for texto, esperado in casos:
             with self.subTest(fim=texto[-60:]):
                 self.assertEqual(esperado, entrega.vinculo(self.escrever(texto), HEAD))

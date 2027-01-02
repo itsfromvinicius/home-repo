@@ -1,7 +1,7 @@
 import re
 from typing import NamedTuple
 
-from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor
+from scripts.fabrica import entrada, espera_sim, fluxos, laco, paradas, porteiro, prova_pedida, rigor, segunda
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.freios import sim_no_pedido
 from scripts.freios.registro_da_pr import (
@@ -16,6 +16,9 @@ from scripts.freios.registro_texto import linhas_que_valem, valores_de
 
 MARCA = re.compile(r"<!-- fabrica:sim-do-conserto(?: instrucao=\w+)? -->\nO que muda: (.+)")
 PEDIR_SIM = "Pergunte ao dono e registre Exige pessoa: sim e o Sim do dono na revisão deste head."
+ESCREVA_A_VOLTA = "Escreva a linha Desfazer no corpo da PR; não há decisão nova para o dono."
+A_VOLTA_ESCRITA = "a linha Desfazer no corpo; a Fábrica confere de novo sozinha quando o corpo muda."
+FALTA_A_VOLTA = paradas.Aviso(sim_no_pedido.SEM_VOLTA, "chief", ESCREVA_A_VOLTA, libera=A_VOLTA_ESCRITA)
 
 REGISTRAR_PROVA = "Registre a prova da ponta atual no corpo da PR."
 CHECKS_DA_PROPOSTA = "Os checks deste commit rodaram com o fluxo da própria proposta."
@@ -55,6 +58,10 @@ def mudanca_da_trava(dados):
     return f"O que muda: {o_que_muda(dados)}.{ressalva}"
 
 
+def decisao_do_parecer(dados):
+    return paradas.pergunta_do_revisor(dados) or f"autorizar a entrada desta mudança ({o_que_muda(dados)})?"
+
+
 def dos_arquivos(cliente, pr, nomes):
     def origem():
         return porteiro.da_implementacao(
@@ -69,7 +76,7 @@ def sem_robo(cliente, pr, dados):
         return None
     if motivo := rigor.achado_do_chief(dados["registros"], dados["head"]):
         acao = "Corrija no mesmo ramo e peça agent:review."
-        if entrada.teto_da_pr(cliente, pr, "agent:review", ""):
+        if entrada.teto_da_pr(cliente, pr, "agent:review", "") not in (None, segunda.SEM_MOTIVO):
             acao = "Corrija no mesmo ramo e leve ao dono: o teto de rodadas não aceita outra revisão."
         texto = f"revisão com achados que o robô não conserta ({motivo})"
         return paradas.Aviso(texto, "chief", acao, gravado=True)
@@ -114,10 +121,14 @@ def conferir(cliente, pr, dados):
     sem_sim = pede_sim(dados) and not any(sim_registrado(r, head) for r in dados["registros"])
     if rigor.falta_independente(dados["registros"], nomes, head, dados["autor"]):
         return "agent:review"
-    if sem_sim and not sim_no_pedido.cobre(cliente, pr["number"], dados):
+    motivo = sem_sim and sim_no_pedido.motivo_da_chamada(cliente, pr["number"], dados)
+    if motivo == sim_no_pedido.SEM_VOLTA:
+        return FALTA_A_VOLTA
+    if motivo:
         pedido = f"{mudanca_da_trava(dados)} {PEDIR_SIM}"
         aviso = paradas.Aviso("muda uma trava da Fábrica: falta o sim do dono", "chief", pedido)
-        return a_espera(aviso, espera_sim.SIM_OU_COMMIT)
+        decisao = f"autorizar esta mudança numa trava ({o_que_muda(dados)})? Por que chama: {motivo}."
+        return a_espera(aviso._replace(decisao=decisao), espera_sim.SIM_OU_COMMIT)
     return "mesclar"
 
 
@@ -178,11 +189,12 @@ def travar(cliente, pr, dados, pedido):
     motivo = pessoa or (prova and pedido.motivo)
     if motivo and (antes or exige_caminho_rigoroso(cliente, pr, dados)):
         if so_falta_o_sim(pedido, pessoa):
-            aviso = paradas.Aviso(pessoa, "chief", paradas.acao_de(pessoa))
+            aviso = paradas.Aviso(pessoa, "chief", paradas.acao_de(pessoa), decisao=decisao_do_parecer(dados))
             return a_espera(aviso, espera_sim.SO_O_SIM), False
         return Bloqueio(motivo), False
     if so_falta_o_sim(pedido, pessoa) and pedido != "mesclar":
-        return a_espera(pedido._replace(acao=PEDIR_SIM), espera_sim.SIM_OU_COMMIT), False
+        aviso = pedido._replace(acao=PEDIR_SIM, decisao=decisao_do_parecer(dados))
+        return a_espera(aviso, espera_sim.SIM_OU_COMMIT), False
     return sem_pessoa(cliente, pr, dados, pedido)
 
 

@@ -184,7 +184,7 @@ class SemNavegador(DecisoesCase):
 
     def test_o_atalho_da_volta_aponta_um_link_so(self):
         dados = dict(pedido="Pedido", entregas=["Uma entrega"], abertas=[], tudo=True)
-        topo = self.crew.module("crew_volta").topo(dados)
+        topo = self.crew.module("crew_volta").topo(dados, 1)
         classe, _, destino = volta.ATALHO.lstrip(".").partition("[")
         links = [link for link in re.findall(r"<a [^>]*>", topo) if f'class="{classe}"' in link]
         self.assertEqual(len(links), 3)

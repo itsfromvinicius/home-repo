@@ -3,20 +3,22 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from scripts.fabrica import estado, funciona, prova_pedida, reserva_pr, ultima_revisao
+from scripts.fabrica import estado, funciona, prova_pedida, reserva_pr, segunda, ultima_revisao
 from scripts.fabrica import repo_de_trabalho as rt
 from scripts.fabrica.atualiza_git import IDENTIDADE
 from scripts.fabrica.entrega import git, parecer_da_ponta
 from scripts.fabrica.porteiro import da_fabrica, no_laco
 from scripts.fabrica.testes_do_parecer import nota_dos_testes
-from scripts.freios.github_api import Cliente, ler_pr
+from scripts.freios.github_api import Cliente, ErroDoGitHub, ler_pr
 from scripts.freios.registro_da_pr import COMPLETA, DEPOIS, achado_reservado, com_veredito
 from scripts.freios.registro_texto import falta_do_head
 
 ACHADOS = "/tmp/achados.json"
 SECOES = ("Standards", "Spec")
+OUTRO_COMMIT = "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
 
 
 class Recusa(Exception):
@@ -91,6 +93,11 @@ def anotar_prova(ambiente, parecer, limpo, provas):
         print(f"prova={DEPOIS if parecer.get('proofAfterMerge') else COMPLETA}", file=saida)
 
 
+def prova_da_porta(parecer):
+    dita = parecer.get("doorProof")
+    return [f"Prova da porta e do alcance: {uma_linha(dita)}"] if dita else []
+
+
 def registrador(ambiente, parecer, *extra):
     comando = [sys.executable, "-m", "scripts.freios.registrar_na_pr", "revisao", "--achados", ACHADOS]
     quem = [
@@ -112,6 +119,8 @@ def registrador(ambiente, parecer, *extra):
         notas.append(f"{ultima_revisao.SEM_TESTE}{sem_teste}")
     qual.extend(["--muda-produto", parecer.get("product", "dúvida")])
     qual.extend(["--exige-pessoa", parecer.get("requiresHuman", "dúvida")])
+    qual.extend(["--porta", parecer.get("door", "one-way"), "--alcance", parecer.get("blastRadius", "grande")])
+    notas.extend(prova_da_porta(parecer))
     if parecer.get("proofs"):
         notas.append(nota_das_provas(parecer, ambiente.get("PROVA_MEDIDA", "")))
     if parecer["findings"]:
@@ -121,8 +130,15 @@ def registrador(ambiente, parecer, *extra):
         nota = Path(ACHADOS).with_suffix(".md")
         nota.write_text("\n\n".join(notas), encoding="utf-8")
         qual.extend(["--nota", str(nota)])
+    raiz = ambiente.get("RAIZ")
     return subprocess.run(
-        [*comando, *quem, *qual, *extra], capture_output=True, text=True, encoding="utf-8", check=False
+        [*comando, *quem, *qual, *extra],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        cwd=raiz,
+        env=dict(ambiente) if raiz else None,
     ).stdout
 
 
@@ -152,15 +168,23 @@ def pedir_a_segunda(ambiente, serio):
     texto = (
         f"Conserto sério na primeira revisão, de `{ambiente['HEAD_SHA']}` para `{ambiente['LEFT_SHA']}`: {serio} "
         f"([execução]({ambiente['RUN_URL']})). A Fábrica pede a segunda e última revisão."
+        f"\n{segunda.MARCA.format(ambiente['LEFT_SHA'])}"
     )
     Cliente(ambiente).pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
     return texto
 
 
+def parar(ambiente, pr, motivo):
+    if ambiente.get("SEM_RESERVA"):
+        rota = f"issues/{ambiente['PR_NUMBER']}/labels"
+        Cliente(ambiente).pedir("POST", rota, {"labels": [estado.BLOQUEIO]})
+    estado.na_pr(estado.gh, pr, estado.BLOQUEIO, motivo=motivo)
+
+
 def parar_sem_prova(ambiente, faltam):
     cliente, numero = Cliente(ambiente), ambiente["PR_NUMBER"]
     motivo = "conserto de código da segunda revisão sem teste que falhe sem ele e passe com ele"
-    estado.na_pr(estado.gh, cliente.pedir("GET", f"pulls/{numero}"), estado.BLOQUEIO, motivo=motivo)
+    parar(ambiente, cliente.pedir("GET", f"pulls/{numero}"), motivo)
     commits = ", ".join(f"`{commit}`" for commit in faltam)
     texto = (
         f"A PR parou: {motivo} (commits {commits}; [execução]({ambiente['RUN_URL']})). "
@@ -179,8 +203,9 @@ def responder_se_funciona(ambiente, parecer):
     cliente.pedir("PATCH", f"pulls/{numero}", {"body": corpo})
     if not (motivo := funciona.motivo_da_parada(resposta)):
         return None
-    reserva_pr.main(dict(ambiente, PONTA=ambiente["LEFT_SHA"]), ["vigiar"])
-    estado.na_pr(estado.gh, pr, estado.BLOQUEIO, motivo=motivo)
+    if not ambiente.get("SEM_RESERVA"):
+        reserva_pr.main(dict(ambiente, PONTA=ambiente["LEFT_SHA"]), ["vigiar"])
+    parar(ambiente, pr, motivo)
     texto = f"A PR parou: {motivo} ([execução]({ambiente['RUN_URL']})). Não abre outra revisão por isso."
     cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
     return texto
@@ -198,7 +223,8 @@ def julgar_conserto(ambiente, pasta, parecer, limpo):
     serio = None if segunda else ultima_revisao.caso_serio(parecer.get("fixed") or [], commits, faltam)
     sem_teste = faltam if segunda else []
     if limpo and (sem_teste or serio):
-        reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
+        if not ambiente.get("SEM_RESERVA"):
+            reserva_pr.main(dict(ambiente, PONTA=head), ["vigiar"])
         return ambiente, parar_sem_prova(ambiente, sem_teste) if segunda else pedir_a_segunda(ambiente, serio)
     notas = {"COMMITS_DO_REVISOR": " ".join(commits), "CASO_SERIO": serio or "", "SEM_TESTE": " ".join(sem_teste)}
     return dict(ambiente, **notas), None
@@ -207,7 +233,7 @@ def julgar_conserto(ambiente, pasta, parecer, limpo):
 def registrar(ambiente, pasta):
     inicial, head = ambiente["HEAD_SHA"], ponta_da_revisao(ambiente, pasta)
     if head_e_registros(ambiente)[0] != head:
-        return "A PR recebeu outro commit durante a revisão: este parecer não vale para ele."
+        return OUTRO_COMMIT
     parecer = json.loads((pasta / "review-findings.json").read_text(encoding="utf-8"))
     Path(ACHADOS).write_text(json.dumps([em_achado(um) for um in parecer["findings"]]), encoding="utf-8")
     provas = ultima_revisao.provas_medidas(pasta, head)
@@ -234,6 +260,45 @@ def registrar(ambiente, pasta):
     return f"Registro publicado no head {head}."
 
 
+FALHAS = (Recusa, ErroDoGitHub, subprocess.CalledProcessError, OSError, ValueError, KeyError)
+
+
+def dito_da_falha(erro):
+    return str(erro) if isinstance(erro, Recusa) else type(erro).__name__
+
+
+def dizer_a_falha(cliente, ambiente, motivo):
+    texto = (
+        f"O registro desta revisão falhou: {motivo}. A revisão entregue conta no teto e nenhuma outra é pedida "
+        f"para cobrir o registro; o chief confere ([execução]({ambiente.get('RUN_URL', '')}))."
+    )
+    cliente.pedir("POST", f"issues/{ambiente['PR_NUMBER']}/comments", {"body": texto})
+
+
+def esperar_a_ponta(cliente, ambiente):
+    for pausa in (1, 2, 4, 8, 0):
+        if cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}")["head"]["sha"] == ambiente["LEFT_SHA"]:
+            return
+        time.sleep(pausa)
+
+
+def motivo_sem_registro(cliente, ambiente, pasta):
+    try:
+        esperar_a_ponta(cliente, ambiente)
+        dito = registrar(ambiente, pasta)
+    except FALHAS as erro:
+        return dito_da_falha(erro)
+    return dito if dito == OUTRO_COMMIT else None
+
+
+def registrar_guardada(cliente, ambiente, pasta):
+    motivo = motivo_sem_registro(cliente, ambiente, pasta)
+    if motivo:
+        numero = ambiente["PR_NUMBER"]
+        cliente.pedir("POST", f"issues/{numero}/labels", {"labels": [estado.BLOQUEIO]})
+        dizer_a_falha(cliente, ambiente, motivo)
+
+
 def main(ambiente):
     cliente = Cliente(ambiente)
     pr = cliente.pedir("GET", f"pulls/{ambiente['PR_NUMBER']}")
@@ -242,11 +307,21 @@ def main(ambiente):
         return 0
     try:
         print(registrar(ambiente, Path("/tmp/delivery")))
-    except Recusa as erro:
+    except FALHAS as erro:
+        dizer_a_falha(cliente, ambiente, dito_da_falha(erro))
+        if not isinstance(erro, Recusa):
+            raise
         print(f"::error::{erro}")
         return 1
     return 0
 
 
+def comando(argumentos, ambiente):
+    if not argumentos:
+        return main(ambiente)
+    registrar_guardada(Cliente(ambiente), ambiente, Path(argumentos[0]))
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main(dict(rt.entrar(os.environ))))
+    sys.exit(comando(sys.argv[1:], dict(rt.entrar(os.environ))))

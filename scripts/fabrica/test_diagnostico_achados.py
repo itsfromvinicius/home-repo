@@ -1,11 +1,16 @@
+import contextlib
 import io
+import os
+import subprocess
+import tempfile
 import traceback
 import unittest
 import urllib.error
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts.fabrica import diagnostico as d
-from scripts.fabrica import entrada
+from scripts.fabrica import entrada, etapa
 from scripts.fabrica.test_diagnostico import diagnosticar, execucao
 from scripts.freios.github_api import Cliente, ErroDoGitHub
 
@@ -198,6 +203,42 @@ class QueixaSemRede(unittest.TestCase):
         for fim in ("fatal: fetch-pack: invalid index-pack output", "error: could not fetch origin"):
             with self.subTest(fim):
                 self.assertEqual(d.DEFEITO, diagnosticar(*do_gh(fim, "git"))[0])
+
+
+class MotivoDoGhNoLog(unittest.TestCase):
+    def gh_que_falha(self, mensagem):
+        pasta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        falso = pasta / "gh"
+        falso.write_text(f'#!/bin/sh\necho "{mensagem}" >&2\nexit 1\n', encoding="utf-8")
+        falso.chmod(0o755)
+        caminho = f"{pasta}{os.pathsep}{os.environ['PATH']}"
+        self.enterContext(patch.dict(os.environ, {"PATH": caminho, "GITHUB_REPOSITORY": "o/r"}))
+
+    def log_da_falha(self, chamar):
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            try:
+                chamar()
+            except subprocess.CalledProcessError:
+                traceback.print_exc()
+        return log.getvalue()
+
+    def test_queda_do_github_na_entrada_e_na_etapa_e_passageira(self):
+        self.gh_que_falha("gh: Server Error (HTTP 502)")
+        enviado = "corpo-enviado"
+        for nome, chamar in (
+            ("entrada", lambda: entrada.paginas_do_dia("o/r", "agent-review.yml", "2027-01-02")),
+            ("etapa", lambda: etapa.api("git/commits", message=enviado)),
+        ):
+            with self.subTest(nome):
+                log = self.log_da_falha(chamar)
+                self.assertNotIn(enviado, log)
+                self.assertEqual((d.PASSAGEIRA, "rede"), diagnosticar(*log.splitlines()))
+
+    def test_404_de_fluxo_antigo_continua_lista_vazia(self):
+        self.gh_que_falha("gh: Not Found (HTTP 404)")
+        with contextlib.redirect_stderr(io.StringIO()):
+            paginas = entrada.paginas_do_dia("o/r", entrada.estado.FLUXOS_ANTIGOS[0], "2027-01-02")
+        self.assertEqual([], paginas)
 
 
 if __name__ == "__main__":

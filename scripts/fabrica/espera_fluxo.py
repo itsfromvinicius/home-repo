@@ -1,12 +1,16 @@
 import contextlib
+import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
 from scripts.fabrica import entrega, espera_sim, estado, fluxos, historico_paradas, pergunta_do_dono, porteiro, recibo
 from scripts.fabrica import repo_de_trabalho as rt
+
+RAIZ = Path(__file__).resolve().parents[2]
 
 PUBLICADO = "<!-- fabrica:fluxo-publicado {} -->"
 DA_ISSUE = "agent-implement.yml"
@@ -91,6 +95,7 @@ def pergunta(repo, pendencia, mudanca, cartao):
         "O robô quer mudar um fluxo protegido, e a Fábrica não publica isso sozinha. "
         "O trabalho está guardado e nada foi publicado.\n\n"
         f"{cartao}"
+        f"- Decisão nova: publicar a mudança que o robô fez em {lista}?\n"
         f"- Quer mudar: {lista}\n"
         f"- Commit entregue: `{pendencia.sha}`\n"
         f"- Execução: {url_da_execucao(repo, pendencia.execucao)}\n"
@@ -240,16 +245,47 @@ def atualizar_pr(repo, pr, pendencia, pacote):
     return f"https://github.com/{repo}/pull/{pr['number']}"
 
 
-def entregar(repo, pendencia, pr, temporaria):
+def ambiente_do_registro(cliente, pendencia, pr, temporaria):
+    repo = cliente.repositorio
+    ambiente = dict(os.environ, GITHUB_REPOSITORY=repo, GH_REPO=repo, RAIZ=str(RAIZ), SEM_RESERVA="sim")
+    ambiente |= dict(PR_NUMBER=str(pendencia.numero), HEAD_SHA=pendencia.base, LEFT_SHA=pendencia.sha)
+    ambiente |= dict(GITHUB_RUN_ID=pendencia.execucao, RUN_URL=url_da_execucao(repo, pendencia.execucao))
+    ambiente["GITHUB_OUTPUT"] = str(temporaria / "saida")
+    if token := getattr(cliente, "token", None):
+        ambiente["GITHUB_TOKEN"] = token
+    if autor := (pr.get("user") or {}).get("login"):
+        ambiente["PR_AUTHOR"] = autor
+    return ambiente
+
+
+def registrar_pacote(ambiente, pacote):
+    comando = [sys.executable, "-P", "-m", "scripts.fabrica.registro_do_revisor", str(pacote)]
+    return subprocess.run(comando, env=dict(ambiente, PYTHONPATH=ambiente["RAIZ"]), check=False).returncode
+
+
+def registrar_a_revisao(cliente, pendencia, pr, pacote):
+    ambiente = ambiente_do_registro(cliente, pendencia, pr, pacote.parent)
+    if registrar_pacote(ambiente, pacote):
+        numero = pendencia.numero
+        cliente.pedir("POST", f"issues/{numero}/labels", {"labels": [estado.BLOQUEIO]})
+        texto = f"O registro da revisão de `{pendencia.sha}` falhou ao rodar. Nenhuma revisão nova é pedida; chief: confira."
+        cliente.pedir("POST", f"issues/{numero}/comments", {"body": texto})
+
+
+def entregar(cliente, pendencia, pr, temporaria):
+    repo = cliente.repositorio
     pacote, clone = temporaria / "delivery", temporaria / "repo"
     baixar(repo, pendencia.execucao, pacote)
     entrega.git(*CREDENCIAL, "clone", "-q", "--no-checkout", remoto(repo), str(clone))
     with contextlib.chdir(clone):
         if abrir(pacote, pendencia.base) != pendencia.sha:
             raise Recusa("o commit do artefato não é o do comentário")
-        if pr:
-            return atualizar_pr(repo, pr, pendencia, pacote)
-        return abrir_pr(repo, pendencia, pacote)
+        if not pr:
+            return abrir_pr(repo, pendencia, pacote)
+        url = atualizar_pr(repo, pr, pendencia, pacote)
+        if (pacote / "review-findings.json").is_file():
+            registrar_a_revisao(cliente, pendencia, pr, pacote)
+        return url
 
 
 def registrar_fala(cliente, pendencia, fala):
@@ -270,12 +306,11 @@ def publicar(cliente, pendencia, fala, ambiente):
         raise Recusa("passe a fala do dono, numa linha só")
     if pendencia.item["state"] != "open":
         raise Recusa("a issue ou PR não está aberta")
-    repo = cliente.repositorio
     pr = pr_parada(cliente, pendencia)
     conferir_execucao(cliente, pendencia, pr)
     try:
         with tempfile.TemporaryDirectory() as temporaria:
-            url = entregar(repo, pendencia, pr, Path(temporaria).resolve())
+            url = entregar(cliente, pendencia, pr, Path(temporaria).resolve())
     except subprocess.CalledProcessError as erro:
         raise Recusa(f"a publicação falhou: {(erro.stderr or '').strip()[-300:]}") from erro
     if pr:

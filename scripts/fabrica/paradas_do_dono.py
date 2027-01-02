@@ -3,7 +3,7 @@ import re
 
 from scripts import crew
 from scripts.fabrica import atualiza_falha, espera_fluxo, espera_sim, estado, laco, pergunta_do_dono, rigor
-from scripts.freios import github_api
+from scripts.freios import github_api, sim_no_pedido
 from scripts.freios.registro_da_pr import com_veredito, do_head_de
 
 SIM, NAO = "Pode entrar", "Não entra"
@@ -90,12 +90,15 @@ def decisao_da_revisao(comentarios, so_a_ultima):
 
 
 def pedido_da_revisao(dados, comentarios):
-    registros, head = dados["registros"], dados["head"]
+    registros, head, motivo = dados["registros"], dados["head"], dados.get("sim_do_pedido")
+    if PROIBIDO.search(motivo or ""):
+        return FORA_DA_TELA
     if not laco.pergunta(dados) and not rigor.pede_pessoa(registros, head, dados["arquivos"]):
         return None
     pediu_agora = rigor.ditos_de_pessoa(do_head_de(com_veredito(registros), head))
     if not (decisao := decisao_da_revisao(comentarios, so_a_ultima=bool(pediu_agora))):
-        return "a revisão pede o dono e não deixou a pergunta escrita"
+        so_o_cartao = motivo and not pediu_agora
+        return None if so_o_cartao else "a revisão pede o dono e não deixou a pergunta escrita"
     area, pergunta, _ = decisao
     return decisao if area in AREAS_DA_TELA and not PROIBIDO.search(pergunta) else FORA_DA_TELA
 
@@ -121,7 +124,7 @@ def ficha_da_mescla(dados, pedido, aviso):
 
 
 def da_mescla(cliente, numero, comentarios, aviso):
-    dados = github_api.ler_pr(cliente, numero)
+    dados = sim_no_pedido.ler_julgada(cliente, numero)
     pedido = pedido_da_revisao(dados, comentarios)
     if isinstance(pedido, str):
         return pedido
@@ -191,7 +194,7 @@ def do_prototipo(cliente, numero, comentarios):
     if isinstance(ficha, str):
         return ficha
     sha, legivel = versao_do_prototipo(cliente, numero)
-    extra = dict(link=f"/prototipo/{numero}") if legivel else dict(saber=SEM_PROTOTIPO.format(numero))
+    extra = dict(link=f"/prototipo/{numero}") if legivel else dict(link="", saber=SEM_PROTOTIPO.format(numero))
     chave = f"prototipo:{numero}:{ident}:{sha}"
     return dict(caso="prototipo", sha=sha, chave=chave, ficha=dict(ficha, **extra))
 

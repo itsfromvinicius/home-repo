@@ -1,8 +1,7 @@
 "use strict";
 
-const doc = globalThis.document;
 const { criar, desenhar } = globalThis.visual;
-const { envio, comparar, notas, recibo, anotador, fim, marcas } = globalThis;
+const { envio, comparar, notas, recibo, anotador, fim, marcas, document: doc } = globalThis;
 const alvo = (id) => doc.getElementById(id);
 const TROCA_MS = 350;
 const MARCA_MS = 650;

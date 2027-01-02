@@ -10,9 +10,20 @@ from scripts.fabrica.test_fluxos_dos_agentes import RAIZ, jobs
 
 ABRIR = "scripts/fabrica/abrir_revisao.sh"
 PASTA_PR = "working-directory: ${{ runner.temp }}/pr"
+PLAYWRIGHT = "grep '^playwright==' scripts/video/requirements.txt"
 
 
 class Preparo(unittest.TestCase):
+    def test_o_pacote_do_playwright_entra_antes_de_baixar_o_navegador(self):
+        pacote = subprocess.run(["bash", "-c", PLAYWRIGHT], cwd=RAIZ, capture_output=True, text=True, check=False)
+        self.assertRegex(pacote.stdout, r"\Aplaywright==[\d.]+\n\Z")
+        medir = (RAIZ / "scripts/fabrica/medir.sh").read_text(encoding="utf-8")
+        for nome, texto in (("revisão", jobs("review")[1]["review"]), ("conserto", medir)):
+            with self.subTest(nome):
+                antes, baixa, _ = texto.partition("-m playwright install")
+                self.assertTrue(baixa)
+                self.assertIn(f'-m pip install --disable-pip-version-check "$({PLAYWRIGHT})"', antes)
+
     def test_so_a_principal_fornece_programas_ate_entregar_o_head_ao_agente(self):
         job = jobs("review")[1]["review"]
         antes, depois = job.split("      - name: Review the pull request\n")
@@ -41,6 +52,8 @@ class Preparo(unittest.TestCase):
                 "python3 -I scripts/fabrica/selar.py HEAD",
                 "python -I -m pip install --disable-pip-version-check -r scripts/freios/requirements.txt"
                 " -r scripts/video/requirements-montar.txt",
+                f'python -I -m pip install --disable-pip-version-check "$({PLAYWRIGHT})"',
+                "python -I -m playwright install --with-deps webkit chromium",
                 "npm ci --ignore-scripts --prefix scripts/freios",
                 "npm ci --ignore-scripts --prefix .sandcastle",
                 "npm install -g @anthropic-ai/claude-code@2.1.358",

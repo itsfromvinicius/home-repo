@@ -60,7 +60,8 @@ def escolher(achado, motivo):
 
 
 def em_texto(motivo, decisao):
+    nova = f"- Decisão nova: {' '.join(decisao.acao.split())}\n" if decisao.quem == "dono" else ""
     return (
         f"- Motivo: {motivo}\n- Quem resolve: {decisao.quem}\n"
-        f"- Próxima ação: {decisao.acao}\n- O que libera: {decisao.libera}"
+        f"- Próxima ação: {decisao.acao}\n{nova}- O que libera: {decisao.libera}"
     )

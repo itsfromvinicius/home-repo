@@ -19,6 +19,7 @@ from scripts.freios.registro_da_pr import (
     risco_do_revisor,
 )
 from scripts.freios.registro_texto import igual, valores_de
+from scripts.freios.sim_no_pedido import porta_herdada
 
 
 def estava_aprovado(dados, antes):
@@ -71,7 +72,7 @@ def publicar(ambiente, registros):
     comando += ["--revisor", f"{rigor.REVISOR_DA_JUNCAO} (execução {ambiente['GITHUB_RUN_ID']})"]
     comando += ["--risco", risco_do_revisor(registros, antes)]
     comando += ["--muda-produto", herdado(pareceres, "Muda o produto")]
-    comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa")]
+    comando += ["--exige-pessoa", herdado(pareceres, "Exige pessoa"), *porta_herdada(pareceres)]
     comando += ["--achados", str(achados), "--nota", str(nota)]
     dito = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", check=False).stdout
     if "Publicado; " not in dito:
@@ -80,7 +81,8 @@ def publicar(ambiente, registros):
 
 PERGUNTA = (
     "A junção da principal trouxe código novo sem teste que o prove, ou perdeu parte da mudança desta PR, "
-    "que já teve duas revisões. Posso mesclar assim que os checks ficarem verdes, ou o chief deve conferir "
+    "que já teve duas revisões.\n\n"
+    "Decisão nova: posso mesclar assim que os checks ficarem verdes, ou o chief deve conferir "
     "e escrever o teste antes? Recomendo conferir antes."
 )
 

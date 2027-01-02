@@ -27,3 +27,6 @@ li { padding: 12px 14px; border: 2px solid var(--fio); border-radius: var(--mao)
 .ajuste button { flex: none; }
 .ajuste textarea { box-sizing: border-box; min-height: 100px; }
 .resposta:empty { display: none; }
+ul:empty, ul:not(:empty) + .vazia, .vazia:empty { display: none; }
+summary { display: list-item; box-sizing: border-box; padding: 12px 0; }
+#respondidas ul { margin-top: 10px; }
