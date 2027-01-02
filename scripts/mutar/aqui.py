@@ -10,7 +10,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.mutar import diff, js_stryker, ligados, ordem, processos, python_cosmic, relatorio, vizinhos
+from scripts.mutar import diff, js_stryker, juntos, ligados, ordem, processos, python_cosmic, relatorio, vizinhos
+from scripts.mutar.juntos import CopiaSuja
 from scripts.mutar.pedido import CONTAGEM_S, Pedido, avisar_na_hora
 
 EQUIVALENTES = "scripts/mutar/equivalentes.json"
@@ -281,10 +282,6 @@ class Alvo:
     obrigatorios: tuple | list = ()
 
 
-class CopiaSuja(Exception):
-    pass
-
-
 def _conferir_copias(rodada, arquivo):
     try:
         if _dependencias(rodada.raiz) != rodada.dependencias:
@@ -455,10 +452,9 @@ def aceitar_equivalentes(raiz, dados, codigo):
 
 def _medir_arquivos(rodada, dados, codigo):
     numero, total = rodada.fatia
-    for item in dados["arquivos"]:
-        arquivo = item["arquivo"]
-        if item["testes"] and (not numero or Path(arquivo).suffix in diff.PYTHON):
-            _um_arquivo(rodada, item, codigo[arquivo], dados)
+    itens = [i for i in dados["arquivos"] if i["testes"]]
+    itens = [i for i in itens if not numero or Path(i["arquivo"]).suffix in diff.PYTHON]
+    juntos.medir(rodada, itens, dados, lambda r, i, d: _um_arquivo(r, i, codigo[i["arquivo"]], d))
     if total == 1:
         aceitar_equivalentes(rodada.raiz, dados, codigo)
     _repetir_sobreviventes(rodada, dados)
